@@ -18,26 +18,28 @@ import {
  * - Un rol sin plantilla recibe la plantilla por defecto completa.
  */
 export async function syncCatalog(db: DbOrTx) {
-  const existing = new Set((await db.select({ key: permission.key }).from(permission)).map((r) => r.key));
+  await db.transaction(async (tx) => {
+    const existing = new Set((await tx.select({ key: permission.key }).from(permission)).map((r) => r.key));
 
-  for (const p of PERMISSION_CATALOG) {
-    await db
-      .insert(permission)
-      .values({ key: p.key, label: p.label, description: p.description })
-      .onConflictDoUpdate({ target: permission.key, set: { label: p.label, description: p.description } });
-  }
-
-  for (const role of ROLE_KEYS) {
-    const current = await db.select().from(roleTemplate).where(eq(roleTemplate.role, role)).limit(1);
-    const defaults = DEFAULT_ROLE_TEMPLATES[role];
-    const toAdd = current.length === 0 ? defaults : defaults.filter((k) => !existing.has(k));
-    if (toAdd.length > 0) {
-      await db
-        .insert(roleTemplate)
-        .values(toAdd.map((k) => ({ role, permissionKey: k })))
-        .onConflictDoNothing();
+    for (const p of PERMISSION_CATALOG) {
+      await tx
+        .insert(permission)
+        .values({ key: p.key, label: p.label, description: p.description })
+        .onConflictDoUpdate({ target: permission.key, set: { label: p.label, description: p.description } });
     }
-  }
+
+    for (const role of ROLE_KEYS) {
+      const current = await tx.select().from(roleTemplate).where(eq(roleTemplate.role, role)).limit(1);
+      const defaults = DEFAULT_ROLE_TEMPLATES[role];
+      const toAdd = current.length === 0 ? defaults : defaults.filter((k) => !existing.has(k));
+      if (toAdd.length > 0) {
+        await tx
+          .insert(roleTemplate)
+          .values(toAdd.map((k) => ({ role, permissionKey: k })))
+          .onConflictDoNothing();
+      }
+    }
+  });
 }
 
 export async function getRoleTemplate(db: DbOrTx, role: RoleKey): Promise<PermissionKey[]> {
