@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createTestDb } from './helpers/db';
 
 describe('base de datos', () => {
@@ -16,6 +16,17 @@ describe('base de datos', () => {
 });
 
 describe('base compartida', () => {
+  const env = process.env as Record<string, string | undefined>;
+  const original = { url: env.DATABASE_URL, node: env.NODE_ENV };
+  const restore = (key: 'DATABASE_URL' | 'NODE_ENV', value: string | undefined) => {
+    if (value === undefined) delete env[key];
+    else env[key] = value;
+  };
+  afterEach(() => {
+    restore('DATABASE_URL', original.url);
+    restore('NODE_ENV', original.node);
+  });
+
   it('closeDb(db) cierra la instancia y la siguiente consulta abre una nueva', async () => {
     process.env.DATABASE_URL = 'pglite:memory';
     const { db, closeDb } = await import('@/db');
@@ -28,15 +39,8 @@ describe('base compartida', () => {
 
   it('exige DATABASE_URL en producción', async () => {
     const { databaseUrl } = await import('@/db');
-    const env = process.env as Record<string, string | undefined>;
-    const saved = { url: env.DATABASE_URL, node: env.NODE_ENV };
     delete env.DATABASE_URL;
     env.NODE_ENV = 'production';
-    try {
-      expect(() => databaseUrl()).toThrow('Falta DATABASE_URL en producción');
-    } finally {
-      env.DATABASE_URL = saved.url;
-      env.NODE_ENV = saved.node;
-    }
+    expect(() => databaseUrl()).toThrow('Falta DATABASE_URL en producción');
   });
 });
