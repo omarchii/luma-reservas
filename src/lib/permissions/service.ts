@@ -1,4 +1,4 @@
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { permission, roleTemplate, user, userPermission } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
@@ -79,11 +79,24 @@ export async function countActiveHolders(db: DbOrTx, key: PermissionKey, exceptU
   return rows.length;
 }
 
+/** Serializa los cambios que pueden dejar sin nadie que maneje cuentas. Llamar al inicio de la transacción. */
+export async function lockAccountAdmin(tx: DbOrTx) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:cuentas.gestionar'))`);
+}
+
 export async function setUserPermission(db: DbOrTx, actor: Actor, targetUserId: string, key: string, enabled: boolean) {
   assertCan(actor, 'cuentas.gestionar');
   if (!isPermissionKey(key)) throw new UserFacingError('Ese permiso no existe.');
 
   await db.transaction(async (tx) => {
+    await lockAccountAdmin(tx);
+
+    // Revisa a quien actúa contra la base: puede haberse desactivado o perdido el permiso.
+    const [self] = await tx.select({ active: user.active }).from(user).where(eq(user.id, actor.id));
+    if (!self?.active || !(await getUserPermissions(tx, actor.id)).has('cuentas.gestionar')) {
+      throw new UserFacingError('No tienes permiso para hacer esto. Pídele acceso a una dueña.');
+    }
+
     const [target] = await tx.select({ id: user.id, name: user.name, active: user.active }).from(user).where(eq(user.id, targetUserId));
     if (!target) throw new UserFacingError('No encontramos a esa persona.');
 
@@ -96,11 +109,17 @@ export async function setUserPermission(db: DbOrTx, actor: Actor, targetUserId: 
       }
     }
 
-    if (enabled) {
-      await tx.insert(userPermission).values({ userId: targetUserId, permissionKey: key }).onConflictDoNothing();
-    } else {
-      await tx.delete(userPermission).where(and(eq(userPermission.userId, targetUserId), eq(userPermission.permissionKey, key)));
-    }
+    const changed = enabled
+      ? await tx
+          .insert(userPermission)
+          .values({ userId: targetUserId, permissionKey: key })
+          .onConflictDoNothing()
+          .returning({ key: userPermission.permissionKey })
+      : await tx
+          .delete(userPermission)
+          .where(and(eq(userPermission.userId, targetUserId), eq(userPermission.permissionKey, key)))
+          .returning({ key: userPermission.permissionKey });
+    if (changed.length === 0) return;
 
     await logAudit(tx, {
       actorId: actor.id,

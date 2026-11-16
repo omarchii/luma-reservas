@@ -1,10 +1,16 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, permission, roleTemplate } from '@/db/schema';
+import { auditLog, permission, roleTemplate, user } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { PERMISSION_CATALOG } from '@/lib/permissions/catalog';
-import { getRoleTemplate, getUserPermissions, setUserPermission, syncCatalog } from '@/lib/permissions/service';
+import {
+  countActiveHolders,
+  getRoleTemplate,
+  getUserPermissions,
+  setUserPermission,
+  syncCatalog,
+} from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
@@ -51,16 +57,26 @@ describe('setUserPermission', () => {
 
     await setUserPermission(db, duena, coach.id, 'galeria.editar', true);
     expect((await getUserPermissions(db, coach.id)).has('galeria.editar')).toBe(true);
+    const afterGrant = await db.select().from(auditLog);
+    expect(afterGrant).toHaveLength(1);
+    expect(afterGrant[0].action).toBe('permiso.dar');
+    expect(afterGrant[0].summary).toBe('Le dio a Gaby el permiso "Cambiar las fotos de la galería"');
 
     await setUserPermission(db, duena, coach.id, 'galeria.editar', false);
     expect((await getUserPermissions(db, coach.id)).has('galeria.editar')).toBe(false);
-
-    // Sin columna de secuencia: si createdAt empata se conserva el orden de inserción.
-    const log = await db.select().from(auditLog).orderBy(auditLog.createdAt);
-    expect(log.map((l) => l.summary)).toEqual([
-      'Le dio a Gaby el permiso "Cambiar las fotos de la galería"',
+    const afterRemove = await db.select().from(auditLog);
+    expect(afterRemove).toHaveLength(2);
+    expect(afterRemove.find((l) => l.action === 'permiso.quitar')?.summary).toBe(
       'Le quitó a Gaby el permiso "Cambiar las fotos de la galería"',
-    ]);
+    );
+  });
+
+  it('no anota nada si el cambio no cambia nada', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { role: 'coach', permissions: ['galeria.editar'] });
+    await setUserPermission(db, duena, coach.id, 'galeria.editar', true);
+    await setUserPermission(db, duena, coach.id, 'web.publicar', false);
+    expect(await db.select().from(auditLog)).toHaveLength(0);
   });
 
   it('rechaza a quien no puede manejar cuentas', async () => {
@@ -85,13 +101,37 @@ describe('setUserPermission', () => {
     expect((await getUserPermissions(db, b.id)).has('cuentas.gestionar')).toBe(false);
   });
 
-  it('no deja sin ninguna persona activa que maneje cuentas (las inactivas no cuentan)', async () => {
-    const unica = await makeMember(db, { name: 'Ximena' });
-    // 'inactiva' tiene el permiso pero su cuenta está desactivada, así que 'unica' es la última activa.
-    // Se usa como Actor directamente: el servicio confía en el Actor que recibe; la sesión (Task 9) ya filtra inactivas.
-    const inactiva = await makeMember(db, { name: 'Valeria', active: false });
-    await expect(setUserPermission(db, inactiva, unica.id, 'cuentas.gestionar', false)).rejects.toThrow(
-      'Tiene que quedar al menos una persona que pueda manejar las cuentas.',
+  it('las personas inactivas no cuentan como quien maneja las cuentas', async () => {
+    const a = await makeMember(db, { name: 'Ximena' });
+    const c = await makeMember(db, { name: 'Valeria' });
+    await makeMember(db, { name: 'Inactiva', active: false });
+    expect(await countActiveHolders(db, 'cuentas.gestionar')).toBe(2);
+
+    await setUserPermission(db, a, c.id, 'cuentas.gestionar', false);
+    expect(await countActiveHolders(db, 'cuentas.gestionar')).toBe(1);
+
+    // C ya no lo tiene en la base, aunque su Actor en memoria sí.
+    await expect(setUserPermission(db, c, a.id, 'cuentas.gestionar', false)).rejects.toThrow(UserFacingError);
+    expect(await countActiveHolders(db, 'cuentas.gestionar')).toBe(1);
+  });
+
+  it('rechaza a quien fue desactivada en la base aunque su Actor aún tenga el permiso', async () => {
+    const a = await makeMember(db, { name: 'Ximena' });
+    const b = await makeMember(db, { name: 'Valeria' });
+    await db.update(user).set({ active: false }).where(eq(user.id, a.id));
+    await expect(setUserPermission(db, a, b.id, 'galeria.editar', false)).rejects.toThrow(
+      'No tienes permiso para hacer esto. Pídele acceso a una dueña.',
     );
+  });
+
+  it('dos personas que se quitan el permiso a la vez no dejan la cuenta sin nadie', async () => {
+    const a = await makeMember(db, { name: 'Ximena' });
+    const b = await makeMember(db, { name: 'Valeria' });
+    const results = await Promise.allSettled([
+      setUserPermission(db, a, b.id, 'cuentas.gestionar', false),
+      setUserPermission(db, b, a.id, 'cuentas.gestionar', false),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await countActiveHolders(db, 'cuentas.gestionar')).toBe(1);
   });
 });
