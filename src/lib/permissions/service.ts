@@ -84,6 +84,17 @@ export async function lockAccountAdmin(tx: DbOrTx) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:cuentas.gestionar'))`);
 }
 
+/**
+ * Revisa a quien actúa contra la base: puede haberse desactivado o perdido el permiso
+ * desde que se armó su sesión. Llamar dentro de la transacción, después de lockAccountAdmin.
+ */
+export async function assertActorStillCan(tx: DbOrTx, actor: Actor, key: PermissionKey) {
+  const [self] = await tx.select({ active: user.active }).from(user).where(eq(user.id, actor.id));
+  if (!self?.active || !(await getUserPermissions(tx, actor.id)).has(key)) {
+    throw new UserFacingError('No tienes permiso para hacer esto. Pídele acceso a una dueña.');
+  }
+}
+
 export async function setUserPermission(db: DbOrTx, actor: Actor, targetUserId: string, key: string, enabled: boolean) {
   assertCan(actor, 'cuentas.gestionar');
   if (!isPermissionKey(key)) throw new UserFacingError('Ese permiso no existe.');
@@ -91,11 +102,7 @@ export async function setUserPermission(db: DbOrTx, actor: Actor, targetUserId: 
   await db.transaction(async (tx) => {
     await lockAccountAdmin(tx);
 
-    // Revisa a quien actúa contra la base: puede haberse desactivado o perdido el permiso.
-    const [self] = await tx.select({ active: user.active }).from(user).where(eq(user.id, actor.id));
-    if (!self?.active || !(await getUserPermissions(tx, actor.id)).has('cuentas.gestionar')) {
-      throw new UserFacingError('No tienes permiso para hacer esto. Pídele acceso a una dueña.');
-    }
+    await assertActorStillCan(tx, actor, 'cuentas.gestionar');
 
     const [target] = await tx.select({ id: user.id, name: user.name, active: user.active }).from(user).where(eq(user.id, targetUserId));
     if (!target) throw new UserFacingError('No encontramos a esa persona.');
