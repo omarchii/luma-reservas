@@ -1,6 +1,6 @@
 # Núcleo de la plataforma de LÜMA Pilates (sub-proyecto 1)
 
-Fecha: 2026-11-15. Actualizada: 2026-11-16 (metodología por capas, base visual Opus v2, datos reales). Estado: diseño aprobado; el plan de implementación se escribe en una sesión aparte.
+Fecha: 2026-11-15. Actualizada: 2026-11-16 (metodología por capas, base visual Opus v2, datos reales; las coaches proponen cambios y la dueña los aprueba; límites de texto). Estado: diseño aprobado; el plan de implementación se escribe en una sesión aparte.
 
 ## Metodología y base visual (decidido 2026-11-16)
 
@@ -48,7 +48,8 @@ Next.js 16 + TypeScript, Drizzle ORM, Better Auth, Tailwind 4, shadcn/ui (Base U
 - **Usuarios y sesiones:** las gestiona Better Auth. Inicio de sesión con correo y contraseña, sin registro abierto. La dueña crea las cuentas.
 - **Permisos:** catálogo de permisos, permisos asignados por persona y plantilla por rol, todo en datos. Cambiar una plantilla no modifica cuentas ya creadas. Registro vivo en la memoria del proyecto (`luma-permisos`).
 - **Ajustes:** tabla por grupo (contacto, dirección, horario de atención, redes, enlace de reservas). Cada ajuste se valida con un esquema en código, de modo que los sub-proyectos siguientes agregan ajustes sin migrar la base.
-- **Equipo:** coaches y fundadoras (nombre, rol, certificación, bio, foto, orden, activa). Una coach puede ligarse a un usuario para editar su propio perfil. Se oculta, no se borra.
+- **Equipo:** coaches y fundadoras (nombre, rol, certificación, bio, foto, orden, activa). Una coach puede ligarse a un usuario para proponer cambios a su propio perfil. Se oculta, no se borra.
+- **Solicitudes de cambio de perfil:** lo que propone una coach (bio, certificación, foto) con su estado (en revisión, aprobada, rechazada), quién la revisó, cuándo y el motivo si se rechazó. Nunca toca la ficha real hasta que se aprueba.
 - **Galería:** 3 espacios de la home (1 vertical y 2 cuadrados), cada uno con foto y texto alternativo.
 - **Fotos:** referencia a cada archivo en R2, con versión chica y grande, recorte y reducción automáticos.
 - **Bitácora:** quién cambió qué y cuándo, y cuándo fue la última publicación.
@@ -59,7 +60,8 @@ Next.js 16 + TypeScript, Drizzle ORM, Better Auth, Tailwind 4, shadcn/ui (Base U
 | --- | --- | --- | --- |
 | Editar datos del estudio | sí | no | no |
 | Editar coaches y equipo | sí | no | no |
-| Editar su propio perfil de coach | sí | no | sí |
+| Proponer cambios a su propio perfil de coach | no | no | sí |
+| Aprobar o rechazar cambios de perfil de coaches | sí | no | no |
 | Editar galería | sí | no | no |
 | Gestionar cuentas y permisos del equipo | sí | no | no |
 | Publicar en la web | sí | no | no |
@@ -75,9 +77,29 @@ Cada función de los siguientes sub-proyectos declara sus permisos y los agrega 
 - **Equipo:** lista con fotos, ficha editable, reordenar arrastrando, Ocultar.
 - **Galería:** los 3 espacios; un toque cambia la foto con vista previa y recorte.
 - **Usuarios (Configuración):** lista, Agregar persona (el rol precarga las casillas, redactadas en español simple), editar y desactivar.
-- **Mi perfil:** la ficha propia de una coach.
+- **Mi perfil:** la ficha propia de una coach. Ella edita bio, certificación y foto y pulsa **Enviar para revisión**. Ve su perfil publicado y, aparte, lo que propuso con la etiqueta "En revisión". Mientras hay una solicitud abierta puede corregirla (se reemplaza, no se acumulan) o retirarla. Si se aprueba ve "Aprobado, se verá en la página cuando se publique"; si se rechaza ve el motivo y puede volver a intentarlo. No puede cambiar su nombre, su rol ni el orden.
+- **Solicitudes (dentro de Equipo):** quien tenga el permiso de aprobar ve un contador en Equipo y en Inicio ("Gaby pidió cambiar su bio") y recibe un correo. Cada solicitud muestra antes y ahora lado a lado, con **Aprobar**, **Rechazar** (motivo opcional, en palabras simples) y la opción de ajustar el texto antes de aprobar. Al aprobar, el cambio pasa a la ficha y queda como un cambio sin publicar más; sale en la web solo cuando alguien con permiso pulsa Publicar.
 - **Publicar en mi página:** botón siempre visible. Estados: "Tu página está al día", "Tienes cambios sin publicar", "Publicando… esto toma un par de minutos, puedes seguir trabajando", "¡Listo! Tu página ya está actualizada" (con la hora y aviso de que puede tardar un minuto en verse) y el mensaje de error con reintento. Antes de publicar muestra un resumen en palabras simples ("Cambiaste la foto de Gaby y el teléfono").
 - **Alta de una persona:** la dueña la agrega con su correo y el sistema le manda un enlace para que ponga su contraseña. Requiere un servicio de correo transaccional. La primera cuenta de la dueña se crea una vez con un comando.
+
+## Límites de texto
+
+Todo campo que aparece en la web tiene un largo máximo para no romper el diseño. Se cuenta en caracteres, no en palabras, porque lo que se desborda es el espacio (una palabra larga ocupa como tres cortas). Los límites salen del diseño actual de la web y viven en código, en un solo lugar compartido por el formulario, el servidor y el endpoint; no son un ajuste del estudio porque dependen del diseño, no del negocio.
+
+| Campo | Máximo | De dónde sale |
+| --- | --- | --- |
+| Nombre de la persona del equipo | 28 | "Valeria de Santiago Ruiz" (24) en una línea del título de la tarjeta |
+| Rol | 20 | "Co-Fundadora", "Instructora" |
+| Certificación | 40 | "Pilates Reformer · Avalada por la SEP" (37), en mayúsculas y una línea |
+| Bio | 180 | la web la corta a 5 líneas sobre la foto; la más larga hoy tiene ~170 |
+| Texto alternativo de una foto | 120 | lo lee el lector de pantalla, no se ve |
+| Dirección | 90 | la dirección actual tiene ~70 |
+| Horario de atención (cada renglón) | 32 | "6AM - 11AM · 5PM - 10PM" |
+
+- El campo muestra un contador ("142 de 180") que cambia de color cerca del límite y no deja escribir de más; al pegar un texto largo avisa "Se recortó a 180 letras, revisa cómo quedó".
+- El servidor vuelve a revisar el límite en cada guardado y en cada solicitud, aunque alguien salte el formulario.
+- La vista previa en vivo muestra la tarjeta tal como se verá en la web, para que se note si queda bien.
+- Si en el futuro cambia el diseño de la web, se ajusta el número en ese único lugar.
 
 ## Publicación a la web
 
@@ -104,7 +126,7 @@ Cambio frente al plan original: el aviso va a GitHub Actions, no a un deploy hoo
 
 ## Pruebas
 
-- Automáticas: permisos respetados en el servidor, formato del endpoint público, rechazo de fotos inválidas, uso de la copia guardada cuando el sistema no responde.
+- Automáticas: permisos respetados en el servidor, formato del endpoint público, rechazo de fotos inválidas, uso de la copia guardada cuando el sistema no responde, límites de texto rechazados en el servidor, y que una solicitud de coach no cambie la ficha ni la web hasta que se apruebe y se publique.
 - Navegador (Playwright): entrar, editar un dato, subir una foto y publicar.
 - Antes de dar algo por terminado se corre y se verifica a mano.
 
@@ -127,7 +149,7 @@ Datos reales confirmados por el usuario (2026-11-16):
 - El dominio en Cloudflare es necesario para `reservas.lumapilates.mx`; mientras tanto se usa la URL de Railway (depende del sub-proyecto 0).
 - Las fotos y el logo del mockup son de la clienta: confirmar permiso antes de publicarlos en producción.
 - Diseño de UI del 1: resuelto con el prototipo Opus v2 (ver "Metodología y base visual"). No hay más rondas de diseño para el 1; las pantallas restantes se ajustan sobre lo construido.
-- Pieza que falta definir en el plan: ligar una cuenta nueva de coach con su ficha del equipo (hoy el prototipo no lo permite).
+- Ligar cuenta y ficha: al agregar una persona con rol Coach, la dueña elige "¿Cuál es su ficha en el equipo?" de la lista (o "Todavía no tiene ficha"). Se puede cambiar después desde la persona.
 - "Avisar a las dueñas" por WhatsApp no se conecta en el 1; llega con el sub-proyecto 4.
 - La web publica un horario de clases (lun–sáb 6–10 y 17–21) que no coincide con el del sistema de citas; se corrige en la web cuando llegue el sub-proyecto 2.
 
