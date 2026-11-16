@@ -1,6 +1,14 @@
 # Núcleo de la plataforma de LÜMA Pilates (sub-proyecto 1)
 
-Fecha: 2026-11-15. Estado: diseño aprobado por secciones, pendiente de revisión de la spec escrita.
+Fecha: 2026-11-15. Actualizada: 2026-11-16 (metodología por capas, base visual Opus v2, datos reales). Estado: diseño aprobado; el plan de implementación se escribe en una sesión aparte.
+
+## Metodología y base visual (decidido 2026-11-16)
+
+- **Tres capas:** (1) base compartida, decidida una vez aquí: dirección visual marfil (`#F9F3E8` fondo, `#2B211B` tinta, `#9C5449` tierra, `#E3DBC9` arena), Young Serif en títulos y Outfit en texto, kit de componentes, armazón y permisos visibles con candado; se programa como componentes y variables (cambiar un color o radio es un solo lugar). (2) Pantallas de cada módulo: se diseñan justo antes de construirlo. (3) Inicio: se diseña al final; aquí es uno mínimo (saludo, estado de la página, atajos).
+- **Base elegida:** prototipo Opus v2 (artifact https://claude.ai/artifact/HKHqqHAFcaimLvB4n1Heqz): menú lateral fijo en escritorio, editor de dos columnas con vista previa en vivo de la web, cabecera con contador de cambios y Publicar, barra inferior de 5 destinos en teléfono (Usuarios entra por el avatar), "Ver como" para probar permisos. El flujo de publicar toma de la versión Sonnet: tarjeta oscura con frases humanas, barra que sube, hoja "Vas a publicar" con antes y ahora, publicar sin bloquear, éxito con palomita animada, error con "Reintentar". El prototipo es la referencia visual; los archivos viven en el scratchpad de diseño y no son código de producción.
+- **Fidelidad alta:** los diseños no son maquetas; el piso de calidad es `luma\mockups`.
+- **Reglas de UX adicionales:** letra de 18 px, áreas táctiles de 48 px, etiquetas siempre visibles, validar al salir del campo, errores humanos, máximo 5 pestañas con texto, sin jerga, "reducir movimiento" respetado.
+- **Decisiones de Opus aceptadas:** los permisos se guardan al instante y no pasan por Publicar (no se ven en la web); sin botón Publicar en la cabecera del teléfono (ya está en la barra inferior); si cambias una foto y falta su descripción cuenta como un solo cambio, con el aviso aparte; quitar persona pide confirmación y ofrece "Deshacer"; avisa al salir con cambios sin guardar; la foto se acomoda arrastrando, con zoom o con teclado.
 
 ## Objetivo
 
@@ -12,7 +20,7 @@ Definición de terminado: la dueña entra desde su celular, cambia un teléfono 
 
 - Usuarios de 20 a 60 años sin perfil técnico. Nada de jerga en pantalla (no "build", "deploy", "API"). Pocos pasos, textos cortos en español, botones y letra grandes, buen contraste.
 - Admin mobile-first (celular y tablet, una columna) con menú lateral y dos columnas en computadora. Todo lo del 1 debe poder hacerse completo desde el celular.
-- Las decisiones de UI, UX y efectos se toman viendo artifacts con 3 opciones: la del mockup (`luma\mockups`) y 2 alternativas. Los efectos usan Motion, respetan "reducir movimiento" y nunca estorban la tarea.
+- Las decisiones de UI, UX y efectos se toman viendo artifacts; el de 3 opciones solo para decisiones nuevas y grandes, y los ajustes pequeños se proponen una sola vez. Los efectos usan Motion, respetan "reducir movimiento" y nunca estorban la tarea.
 - Los mockups guían, no deciden. Para el 1 aplican `3j` (ajustes de la dueña) y la parte de coaches de `2g`.
 
 ## Alcance
@@ -102,7 +110,15 @@ Cambio frente al plan original: el aviso va a GitHub Actions, no a un deploy hoo
 
 ## Datos iniciales
 
-Se cargan como datos semilla los valores actuales de `site.ts` y `content.ts` (contacto, coaches, equipo, galería) para que la web se vea igual el día que se conecte. La web de Astro cambia para leer del endpoint con la copia guardada como respaldo.
+Se cargan como datos semilla los valores actuales de `site.ts` y `content.ts` (contacto, coaches, equipo, galería) para que la web se vea igual el día que se conecte.
+
+Datos reales confirmados por el usuario (2026-11-16):
+- **Dueñas** (rol Dueña): las tres fundadoras que la web muestra como "Co-Fundadora": Ximena, Valeria y Angelia. Recepción no tiene persona definida aún.
+- **Instructoras:** Mary Tere, Gaby, Vero, Valeria de Santiago Ruiz y Andrea Silva Tappan. La cofundadora Valeria y la instructora Valeria de Santiago Ruiz son personas distintas.
+- **Bios:** solo Angelia tiene bio en la web. Ximena y Valeria quedan sin bio (campo opcional; la web no muestra el bloque si está vacío).
+- **Horario de atención** (dato del estudio, capturado de la web actual): lunes a sábado 6:00 a 11:00 y 17:00 a 22:00; domingo cerrado.
+- **Horario de clases** (pertenece al sub-proyecto 2; referencia): según el sistema de citas actual, lunes a viernes 8, 9, 10, 18, 19 y 20 h; sábado 8, 9 y 10 h; domingo sin clases. No es lo mismo que el horario de atención y no se edita en el 1.
+- **Precios y vigencias** (sub-proyecto 2; referencia): Muestra $150, Suelta $200, 8 clases $1,450 (30 días), 12 clases $2,100 (30 días), 16 clases $2,650 (45 días), Ilimitado $3,400 (30 días). La web de Astro cambia para leer del endpoint con la copia guardada como respaldo.
 
 ## Dependencias y pendientes por verificar
 
@@ -110,7 +126,10 @@ Se cargan como datos semilla los valores actuales de `site.ts` y `content.ts` (c
 - Servicio de correo transaccional: verificar opciones y límites gratuitos antes de elegir.
 - El dominio en Cloudflare es necesario para `reservas.lumapilates.mx`; mientras tanto se usa la URL de Railway (depende del sub-proyecto 0).
 - Las fotos y el logo del mockup son de la clienta: confirmar permiso antes de publicarlos en producción.
-- Artifacts de UI antes de programar: estructura del admin (menú, inicio y ficha de coach) y botón Publicar con sus estados.
+- Diseño de UI del 1: resuelto con el prototipo Opus v2 (ver "Metodología y base visual"). No hay más rondas de diseño para el 1; las pantallas restantes se ajustan sobre lo construido.
+- Pieza que falta definir en el plan: ligar una cuenta nueva de coach con su ficha del equipo (hoy el prototipo no lo permite).
+- "Avisar a las dueñas" por WhatsApp no se conecta en el 1; llega con el sub-proyecto 4.
+- La web publica un horario de clases (lun–sáb 6–10 y 17–21) que no coincide con el del sistema de citas; se corrige en la web cuando llegue el sub-proyecto 2.
 
 ## Riesgos
 
