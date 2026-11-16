@@ -14,3 +14,29 @@ describe('base de datos', () => {
     );
   });
 });
+
+describe('base compartida', () => {
+  it('closeDb(db) cierra la instancia y la siguiente consulta abre una nueva', async () => {
+    process.env.DATABASE_URL = 'pglite:memory';
+    const { db, closeDb } = await import('@/db');
+    await db.execute(sql`select 1`);
+    await closeDb(db);
+    await expect(db.execute(sql`select 1`)).resolves.toBeDefined();
+    await closeDb();
+    await expect(closeDb()).resolves.toBeUndefined();
+  });
+
+  it('exige DATABASE_URL en producción', async () => {
+    const { databaseUrl } = await import('@/db');
+    const env = process.env as Record<string, string | undefined>;
+    const saved = { url: env.DATABASE_URL, node: env.NODE_ENV };
+    delete env.DATABASE_URL;
+    env.NODE_ENV = 'production';
+    try {
+      expect(() => databaseUrl()).toThrow('Falta DATABASE_URL en producción');
+    } finally {
+      env.DATABASE_URL = saved.url;
+      env.NODE_ENV = saved.node;
+    }
+  });
+});

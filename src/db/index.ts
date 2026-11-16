@@ -26,7 +26,10 @@ export function createDb(url: string): Db {
 }
 
 export function databaseUrl() {
-  return process.env.DATABASE_URL ?? 'pglite:./.pglite';
+  const url = process.env.DATABASE_URL;
+  if (url) return url;
+  if (process.env.NODE_ENV === 'production') throw new Error('Falta DATABASE_URL en producción');
+  return 'pglite:./.pglite';
 }
 
 const globalForDb = globalThis as unknown as { __lumaDb?: Db };
@@ -40,15 +43,18 @@ export const db: Db = new Proxy({} as Db, {
   get(_target, prop) {
     const real = getDb();
     const value = Reflect.get(real, prop, real);
-    return typeof value === 'function' ? value.bind(real) : value;
+    return typeof value === 'function' && prop !== 'constructor' ? value.bind(real) : value;
   },
+  has: (_target, prop) => Reflect.has(getDb(), prop),
+  getPrototypeOf: () => Reflect.getPrototypeOf(getDb()),
 });
 
 export async function closeDb(target?: Db) {
-  const resolved = target ?? globalForDb.__lumaDb;
+  const cached = globalForDb.__lumaDb;
+  const resolved = !target || target === db ? cached : target;
   if (!resolved) return;
+  if (resolved === cached) globalForDb.__lumaDb = undefined;
+  // El cast es necesario: `Db` está tipado como node-postgres, pero el cliente real puede ser PGlite.
   const client = (resolved as unknown as { $client: { close?: () => Promise<void>; end?: () => Promise<void> } }).$client;
-  if (client.close) await client.close();
-  else if (client.end) await client.end();
-  if (resolved === globalForDb.__lumaDb) globalForDb.__lumaDb = undefined;
+  await (client.close?.() ?? client.end?.());
 }
