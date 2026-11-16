@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { session, user } from '@/db/schema';
-import { createMember, getMember, listMembers, resendInvite, setMemberActive, updateMember } from '@/lib/accounts/service';
+import { auditLog, session, user } from '@/db/schema';
+import { createMember, getMember, insertMember, isUniqueViolation, listMembers, resendInvite, setMemberActive, updateMember } from '@/lib/accounts/service';
 import { UserFacingError } from '@/lib/errors';
 import { getUserPermissions, syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -118,5 +118,39 @@ describe('listMembers', () => {
     await makeMember(db, { name: 'Vero' });
     await makeMember(db, { name: 'Angelia' });
     expect((await listMembers(db)).map((m) => m.name)).toEqual(['Angelia', 'Vero']);
+  });
+});
+
+describe('ajustes', () => {
+  it('desactivar dos veces deja una sola fila de auditoría', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { name: 'Gaby', role: 'coach' });
+    await setMemberActive(db, duena, coach.id, false);
+    await setMemberActive(db, duena, coach.id, false);
+    const rows = await db.select().from(auditLog).where(eq(auditLog.action, 'cuenta.desactivar'));
+    expect(rows).toHaveLength(1);
+  });
+
+  it('permisos que no son lista dan un mensaje simple', async () => {
+    const duena = await makeMember(db);
+    await expect(
+      createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: 'x' as unknown as string[] }, { sendInvite }),
+    ).rejects.toThrow('Revisa los datos.');
+  });
+
+  it('insertMember normaliza el correo antes de revisar duplicados', async () => {
+    await insertMember(db, { name: 'G', email: 'g@x.mx', role: 'coach', permissions: [] }, null);
+    await expect(insertMember(db, { name: 'G', email: 'G@X.MX', role: 'coach', permissions: [] }, null)).rejects.toThrow('Ya hay una persona con ese correo.');
+  });
+
+  it('isUniqueViolation reconoce el error real de la base y un objeto simple', async () => {
+    const row = { id: 'u1', name: 'A', email: 'a@x.mx', role: 'coach', active: true, emailVerified: false };
+    await db.insert(user).values(row);
+    const err = await db.insert(user).values({ ...row, id: 'u2' }).then(() => null, (e: unknown) => e);
+    expect(err).not.toBeNull();
+    expect(isUniqueViolation(err)).toBe(true);
+    expect(isUniqueViolation({ code: '23505' })).toBe(true);
+    expect(isUniqueViolation({ code: '23503' })).toBe(false);
+    expect(isUniqueViolation(new Error('x'))).toBe(false);
   });
 });

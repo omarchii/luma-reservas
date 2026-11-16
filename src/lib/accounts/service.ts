@@ -19,14 +19,14 @@ export type InviteDeps = { sendInvite: (email: string) => Promise<void> };
 
 const DUPLICATE_EMAIL = 'Ya hay una persona con ese correo.';
 
-const nameSchema = z.string().trim().min(1, 'Escribe su nombre.').max(60, 'El nombre puede tener hasta 60 letras.');
+const nameSchema = z.string({ error: 'Revisa los datos.' }).trim().min(1, 'Escribe su nombre.').max(60, 'El nombre puede tener hasta 60 letras.');
 const roleSchema = z.enum(ROLE_KEYS, { error: 'Elige un rol.' });
 
 const memberInput = z.object({
   name: nameSchema,
-  email: z.string().trim().toLowerCase().pipe(z.email('Revisa el correo, parece que le falta algo.')),
+  email: z.string({ error: 'Revisa los datos.' }).trim().toLowerCase().pipe(z.email('Revisa el correo, parece que le falta algo.')),
   role: roleSchema,
-  permissions: z.array(z.string()).transform((arr) => [...new Set(arr.filter(isPermissionKey))]),
+  permissions: z.array(z.string(), { error: 'Revisa los datos.' }).transform((arr) => [...new Set(arr.filter(isPermissionKey))]),
 });
 export type MemberInput = z.input<typeof memberInput>;
 
@@ -42,7 +42,7 @@ async function findUser(db: DbOrTx, id: string) {
   return u;
 }
 
-function isUniqueViolation(err: unknown): boolean {
+export function isUniqueViolation(err: unknown): boolean {
   let e: unknown = err;
   for (let i = 0; e && i < 4; i++) {
     if ((e as { code?: unknown }).code === '23505') return true;
@@ -57,12 +57,13 @@ export async function insertMember(
   input: { name: string; email: string; role: RoleKey; permissions: PermissionKey[] },
   actorId: string | null,
 ) {
-  const dup = await db.select({ id: user.id }).from(user).where(eq(user.email, input.email)).limit(1);
+  const email = input.email.trim().toLowerCase();
+  const dup = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
   if (dup.length) throw new UserFacingError(DUPLICATE_EMAIL);
   const id = randomUUID();
   try {
     await db.transaction(async (tx) => {
-      await tx.insert(user).values({ id, name: input.name, email: input.email, role: input.role, active: true, emailVerified: false });
+      await tx.insert(user).values({ id, name: input.name, email, role: input.role, active: true, emailVerified: false });
       if (input.permissions.length) {
         await tx.insert(userPermission).values(input.permissions.map((k) => ({ userId: id, permissionKey: k })));
       }
@@ -107,6 +108,7 @@ export async function setMemberActive(db: Db, actor: Actor, targetId: string, ac
 
     if (!active && targetId === actor.id) throw new UserFacingError('No puedes desactivar tu propia cuenta.');
     const target = await findUser(tx, targetId);
+    if (target.active === active) return;
     if (!active && target.active) {
       const perms = await getUserPermissions(tx, targetId);
       if (perms.has('cuentas.gestionar') && (await countActiveHolders(tx, 'cuentas.gestionar', targetId)) === 0) {
