@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { photo } from '@/db/schema';
 import { centerCrop, normalizeCrop, processPhoto } from '@/lib/photos/process';
-import { photoViews, uploadPhoto } from '@/lib/photos/service';
+import { assertPhotoExists, photoViews, uploadPhoto } from '@/lib/photos/service';
 import { memoryStorage, storageFromEnv } from '@/lib/photos/storage';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -23,6 +23,9 @@ describe('normalizeCrop y centerCrop', () => {
   it('redondea y no se sale de la foto', () => {
     expect(normalizeCrop({ x: -3.4, y: 10.6, width: 900.2, height: 1200.7 }, 900, 1300, 3 / 4)).toEqual({ x: 0, y: 11, width: 900, height: 1201 });
   });
+  it('rechaza un recorte que empieza fuera de la foto', () => {
+    expect(() => normalizeCrop({ x: 1000, y: 0, width: 600, height: 800 }, 1000, 1400, 3 / 4)).toThrow('Vuelve a acomodar la foto');
+  });
   it('rechaza la forma equivocada', () => {
     expect(() => normalizeCrop({ x: 0, y: 0, width: 900, height: 900 }, 1000, 1000, 3 / 4)).toThrow('El recorte no tiene la forma correcta');
   });
@@ -40,6 +43,7 @@ describe('processPhoto', () => {
     expect(lg).toMatchObject({ format: 'webp', width: 1536, height: 2048 });
     expect(sm).toMatchObject({ format: 'webp', width: 720, height: 960 });
     expect(lg.exif).toBeUndefined();
+    expect(sm.exif).toBeUndefined();
     expect(out).toMatchObject({ width: 1536, height: 2048 });
   });
 
@@ -60,6 +64,11 @@ describe('processPhoto', () => {
 
   it('rechaza recortes muy chicos', async () => {
     await expect(processPhoto(await jpeg(1200, 1600), 'retrato', { x: 0, y: 0, width: 300, height: 400 })).rejects.toThrow('muy chica');
+  });
+
+  it('rechaza fotos con demasiados píxeles', async () => {
+    const png = await sharp({ create: { width: 8000, height: 8000, channels: 3, background: '#b2665a' } }).png().toBuffer();
+    await expect(processPhoto(png, 'cuadrada', 'center')).rejects.toThrow('demasiado grande');
   });
 
   it('rechaza archivos de más de 15 MB', async () => {
@@ -98,7 +107,17 @@ describe('uploadPhoto', () => {
   });
 });
 
+describe('fotos con id raro', () => {
+  it('un id que no es uuid se trata como foto que ya no está', async () => {
+    await expect(assertPhotoExists(db, 'no-soy-uuid')).rejects.toThrow('ya no está');
+    expect((await photoViews(db, memoryStorage(), ['no-soy-uuid'])).size).toBe(0);
+  });
+});
+
 describe('storageFromEnv', () => {
+  it('rechaza un PHOTO_STORAGE desconocido', () => {
+    expect(() => storageFromEnv({ PHOTO_STORAGE: 's3' })).toThrow('PHOTO_STORAGE no válido');
+  });
   it('en producción exige elegir almacén', () => {
     expect(() => storageFromEnv({ NODE_ENV: 'production' })).toThrow('Falta PHOTO_STORAGE');
   });

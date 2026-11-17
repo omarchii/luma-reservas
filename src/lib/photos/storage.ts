@@ -8,7 +8,7 @@ export interface PhotoStorage {
 
 /** Carpeta de fotos en disco. La misma que lee la ruta /fotos/[...key]. */
 export function photoDir(env: Record<string, string | undefined> = process.env) {
-  return path.join(process.cwd(), env.PHOTO_DIR || '.fotos');
+  return path.resolve(process.cwd(), env.PHOTO_DIR || '.fotos');
 }
 
 /** Disco local: para desarrollo y pruebas en navegador. Se sirve desde /fotos/<key>. */
@@ -53,6 +53,9 @@ export function r2Storage(cfg: { accountId: string; accessKeyId: string; secretA
 }
 
 export function storageFromEnv(env: Record<string, string | undefined> = process.env): PhotoStorage {
+  if (env.PHOTO_STORAGE && env.PHOTO_STORAGE !== 'local' && env.PHOTO_STORAGE !== 'r2') {
+    throw new Error(`PHOTO_STORAGE no válido: "${env.PHOTO_STORAGE}". Usa "local" o "r2".`);
+  }
   if (env.PHOTO_STORAGE === 'r2') {
     const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL } = env;
     if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET || !R2_PUBLIC_URL) {

@@ -12,6 +12,9 @@ export const MIN_SHORT_SIDE = 600;
 export const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 const FORMATS = new Set(['jpeg', 'png', 'webp']);
 const LARGE = 2048;
+/** Tope de píxeles al abrir una foto (60 MP): evita que un archivo pequeño se infle en memoria. */
+export const MAX_INPUT_PIXELS = 60_000_000;
+const SHARP_OPTS = { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'error' } as const;
 const SMALL = 960;
 
 export type Crop = { x: number; y: number; width: number; height: number };
@@ -42,28 +45,42 @@ export function centerCrop(width: number, height: number, aspect: number): Crop 
 
 export async function processPhoto(input: Buffer, shape: PhotoShape, crop: Crop | 'center') {
   if (input.length > MAX_UPLOAD_BYTES) {
-    throw new UserFacingError('La foto pesa más de 15 MB. Elige otra o mándatela por WhatsApp para que se haga más ligera.');
+    throw new UserFacingError('La foto pesa más de 15 MB. Mándatela a ti misma por WhatsApp y descárgala de ahí; así pesa menos.');
   }
   let meta: Metadata;
   try {
-    meta = await sharp(input).metadata();
+    // metadata() solo lee el encabezado (no decodifica). Con limitInputPixels fallaría antes de poder
+    // dar el aviso de foto demasiado grande, así que el tope se revisa abajo y se aplica al decodificar.
+    meta = await sharp(input, { failOn: 'error', limitInputPixels: false }).metadata();
   } catch {
     throw new UserFacingError(NOT_A_PHOTO);
   }
   if (!meta.format || !FORMATS.has(meta.format)) throw new UserFacingError(NOT_A_PHOTO);
+  if (meta.width * meta.height > MAX_INPUT_PIXELS) {
+    throw new UserFacingError('La foto es demasiado grande para abrirla. Usa una foto más chica, por ejemplo una captura de pantalla de la foto.');
+  }
 
-  // Primero se endereza según la cámara: el recorte se hizo sobre la foto como se ve en pantalla.
-  const upright = await sharp(input).rotate().toBuffer({ resolveWithObject: true });
-  const { width, height } = upright.info;
+  // Medidas ya enderezadas según la cámara: el recorte se hizo sobre la foto como se ve en pantalla.
+  const { width, height } = meta.autoOrient;
   const aspect = PHOTO_SHAPES[shape].aspect;
   const c = crop === 'center' ? centerCrop(width, height, aspect) : normalizeCrop(crop, width, height, aspect);
   if (Math.min(c.width, c.height) < MIN_SHORT_SIDE) {
     throw new UserFacingError('La foto quedó muy chica y se vería borrosa. Usa una foto más grande o acércala menos con el zoom.');
   }
 
-  const cropped = sharp(upright.data).extract({ left: c.x, top: c.y, width: c.width, height: c.height });
+  // Un solo paso por versión (enderezar, recortar, achicar, WebP): la foto se codifica una sola vez.
   // sharp no copia los datos de la cámara (ubicación, modelo) si no se le pide: la foto sale limpia.
-  const large = await cropped.clone().resize(LARGE, LARGE, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toBuffer({ resolveWithObject: true });
-  const small = await cropped.clone().resize(SMALL, SMALL, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
-  return { large: large.data, small, width: large.info.width, height: large.info.height };
+  const version = (size: number, quality: number) =>
+    sharp(input, SHARP_OPTS)
+      .rotate()
+      .extract({ left: c.x, top: c.y, width: c.width, height: c.height })
+      .resize(size, size, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality })
+      .toBuffer({ resolveWithObject: true });
+  try {
+    const [large, small] = await Promise.all([version(LARGE, 82), version(SMALL, 80)]);
+    return { large: large.data, small: small.data, width: large.info.width, height: large.info.height };
+  } catch {
+    throw new UserFacingError(NOT_A_PHOTO);
+  }
 }

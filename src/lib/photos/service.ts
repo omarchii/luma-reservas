@@ -17,6 +17,10 @@ export const PHOTO_PURPOSES = {
 } as const satisfies Record<string, { shape: PhotoShape; anyOf: readonly PermissionKey[] }>;
 export type PhotoPurpose = keyof typeof PHOTO_PURPOSES;
 
+// Cualquier uuid que Postgres acepte (z.guid no revisa la versión): así un id raro no rompe la consulta.
+const uuidSchema = z.guid();
+const isUuid = (v: string) => uuidSchema.safeParse(v).success;
+
 const cropSchema = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite().positive(), height: z.number().finite().positive() });
 
 export type PhotoView = { id: string; small: string; large: string; width: number; height: number };
@@ -52,14 +56,17 @@ export async function uploadPhoto(db: DbOrTx, actor: Actor, storage: PhotoStorag
 
 /** Direcciones de varias fotos a la vez. */
 export async function photoViews(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>, ids: (string | null | undefined)[]): Promise<Map<string, PhotoView>> {
-  const wanted = [...new Set(ids.filter((v): v is string => !!v))];
+  const wanted = [...new Set(ids.filter((v): v is string => !!v && isUuid(v)))];
   if (wanted.length === 0) return new Map();
   const rows = await db.select().from(photo).where(inArray(photo.id, wanted));
   return new Map(rows.map((r) => [r.id, { id: r.id, small: storage.url(r.smallKey), large: storage.url(r.largeKey), width: r.width, height: r.height }]));
 }
 
+const PHOTO_GONE = 'Esa foto ya no está. Súbela de nuevo.';
+
 export async function assertPhotoExists(db: DbOrTx, id: string | null) {
   if (!id) return;
+  if (!isUuid(id)) throw new UserFacingError(PHOTO_GONE, 'photoId');
   const rows = await db.select({ id: photo.id }).from(photo).where(inArray(photo.id, [id]));
-  if (rows.length === 0) throw new UserFacingError('Esa foto ya no está. Súbela de nuevo.', 'photoId');
+  if (rows.length === 0) throw new UserFacingError(PHOTO_GONE, 'photoId');
 }
