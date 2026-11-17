@@ -1,10 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, session, user } from '@/db/schema';
-import { createMember, getMember, insertMember, isUniqueViolation, listMembers, resendInvite, setMemberActive, updateMember } from '@/lib/accounts/service';
+import { auditLog, notification, profileChangeRequest, session, teamMember, user } from '@/db/schema';
+import { createMember, getMember, insertMember, isUniqueViolation, linkTeamMember, listLinkableTeamMembers, listMembers, resendInvite, setMemberActive, updateMember } from '@/lib/accounts/service';
 import { UserFacingError } from '@/lib/errors';
+import { countUnread } from '@/lib/notifications/service';
 import { getUserPermissions, syncCatalog } from '@/lib/permissions/service';
+import { submitProfileChange } from '@/lib/team/requests';
 import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
@@ -172,5 +174,111 @@ describe('ajustes', () => {
     expect(isUniqueViolation({ code: '23505' })).toBe(true);
     expect(isUniqueViolation({ code: '23503' })).toBe(false);
     expect(isUniqueViolation(new Error('x'))).toBe(false);
+  });
+});
+
+describe('ficha del equipo', () => {
+  async function ficha(name: string, userId: string | null = null) {
+    const [row] = await db.insert(teamMember).values({ name, role: 'Instructora', kind: 'instructora', sortOrder: 1, userId }).returning({ id: teamMember.id });
+    return row.id;
+  }
+
+  it('al agregar a una coach se liga con su ficha', async () => {
+    const duena = await makeMember(db);
+    const fichaId = await ficha('Gaby');
+    const { id } = await createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: ['perfil.proponer'], teamMemberId: fichaId }, { sendInvite });
+    expect((await getMember(db, id))?.teamMember).toEqual({ id: fichaId, name: 'Gaby' });
+  });
+
+  it('si la ficha ya es de otra persona, no crea la cuenta', async () => {
+    const duena = await makeMember(db);
+    const otra = await makeMember(db, { role: 'coach' });
+    const fichaId = await ficha('Gaby', otra.id);
+    await expect(
+      createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [], teamMemberId: fichaId }, { sendInvite }),
+    ).rejects.toThrow('Esa ficha ya está ligada a otra persona.');
+    expect((await listMembers(db)).some((m) => m.email === 'gaby@correo.mx')).toBe(false);
+    expect(sendInvite).not.toHaveBeenCalled();
+  });
+
+  it('una ficha que no existe o un id raro da un mensaje simple y no crea la cuenta', async () => {
+    const duena = await makeMember(db);
+    const base = { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' as const, permissions: [] };
+    await expect(createMember(db, duena, { ...base, teamMemberId: 'no-es-un-id' }, { sendInvite })).rejects.toThrow('Elige su ficha de la lista.');
+    await expect(createMember(db, duena, { ...base, teamMemberId: '00000000-0000-0000-0000-000000000000' }, { sendInvite })).rejects.toThrow('No encontramos esa ficha');
+    expect((await listMembers(db)).some((m) => m.email === 'gaby@correo.mx')).toBe(false);
+    expect(sendInvite).not.toHaveBeenCalled();
+  });
+
+  it('cambiar o quitar la ficha después', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { name: 'Vero', role: 'coach' });
+    const a = await ficha('Vero');
+    const b = await ficha('Vero Catzin');
+    await linkTeamMember(db, duena, coach.id, a);
+    await linkTeamMember(db, duena, coach.id, b);
+    expect((await getMember(db, coach.id))?.teamMember?.id).toBe(b);
+    expect((await listLinkableTeamMembers(db)).map((t) => t.id)).toContain(a);
+    expect((await listLinkableTeamMembers(db)).map((t) => t.id)).not.toContain(b);
+    expect((await listLinkableTeamMembers(db, coach.id)).map((t) => t.id)).toEqual(expect.arrayContaining([a, b]));
+    await linkTeamMember(db, duena, coach.id, null);
+    expect((await getMember(db, coach.id))?.teamMember).toBeNull();
+    const summaries = (await db.select().from(auditLog)).map((r) => r.summary);
+    expect(summaries).toContain('Ligó la cuenta de Vero con la ficha de Vero Catzin');
+    expect(summaries).toContain('Quitó la ficha del equipo de Vero');
+  });
+
+  it('ligar a la misma ficha otra vez no anota nada', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { name: 'Vero', role: 'coach' });
+    const a = await ficha('Vero');
+    await linkTeamMember(db, duena, coach.id, a);
+    await linkTeamMember(db, duena, coach.id, a);
+    await linkTeamMember(db, duena, coach.id, null);
+    await linkTeamMember(db, duena, coach.id, null);
+    expect((await db.select().from(auditLog)).map((r) => r.action)).toEqual(['cuenta.ligar_ficha', 'cuenta.quitar_ficha']);
+  });
+
+  it('no se puede tomar la ficha de otra persona ni ligar ids raros', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { role: 'coach' });
+    const otra = await makeMember(db, { role: 'coach' });
+    const a = await ficha('Vero');
+    const b = await ficha('Gaby', otra.id);
+    await linkTeamMember(db, duena, coach.id, a);
+    await expect(linkTeamMember(db, duena, coach.id, b)).rejects.toThrow('Esa ficha ya está ligada a otra persona.');
+    // Nada cambió: sigue con su ficha.
+    expect((await getMember(db, coach.id))?.teamMember?.id).toBe(a);
+    await expect(linkTeamMember(db, duena, coach.id, 'no-es-un-id')).rejects.toThrow('Elige su ficha de la lista.');
+    await expect(linkTeamMember(db, duena, 'no-existe', a)).rejects.toThrow('No encontramos a esa persona.');
+  });
+
+  it('al cambiar o quitar la ficha se retira la solicitud que la coach tenía abierta', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { name: 'Vero', role: 'coach' });
+    const a = await ficha('Vero');
+    const b = await ficha('Vero Catzin');
+    await linkTeamMember(db, duena, coach.id, a);
+    const { id: reqId } = await submitProfileChange(db, coach, { bio: 'Bio nueva.', certification: '', photoId: null });
+    expect(await countUnread(db, duena.id)).toBe(1);
+
+    await linkTeamMember(db, duena, coach.id, b);
+    const [r] = await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, reqId));
+    expect(r.status).toBe('retirada');
+    expect(await countUnread(db, duena.id)).toBe(0);
+    expect((await db.select().from(notification).where(eq(notification.refId, reqId))).every((n) => n.readAt)).toBe(true);
+    expect((await db.select().from(auditLog)).map((x) => x.summary)).toContain('Se retiró la solicitud de cambio de Vero porque cambió la cuenta ligada a su ficha');
+
+    // Con la ficha nueva puede pedir otra vez; al quitarla también se retira.
+    const { id: req2 } = await submitProfileChange(db, coach, { bio: 'Otra bio.', certification: '', photoId: null });
+    await linkTeamMember(db, duena, coach.id, null);
+    const [r2] = await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, req2));
+    expect(r2.status).toBe('retirada');
+  });
+
+  it('solo quien maneja cuentas puede ligar', async () => {
+    const coach = await makeMember(db, { role: 'coach' });
+    const a = await ficha('Vero');
+    await expect(linkTeamMember(db, coach, coach.id, a)).rejects.toThrow('No tienes permiso');
   });
 });

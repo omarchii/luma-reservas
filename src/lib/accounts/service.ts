@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { session, user, userPermission } from '@/db/schema';
+import { profileChangeRequest, session, teamMember, user, userPermission } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError } from '@/lib/errors';
+import { closeNotifications } from '@/lib/notifications/service';
 import { deleteResetTokens } from '@/lib/reset-tokens';
-import { parseInput } from '@/lib/validation';
+import { isUuid, parseInput } from '@/lib/validation';
 import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, toRoleKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import {
   assertActorStillCan,
@@ -20,6 +21,11 @@ import {
 export type InviteDeps = { sendInvite: (email: string) => Promise<void> };
 
 const DUPLICATE_EMAIL = 'Ya hay una persona con ese correo.';
+const TEAM_TAKEN = 'Esa ficha ya está ligada a otra persona.';
+const TEAM_NOT_FOUND = 'No encontramos esa ficha del equipo. Recarga la página y elígela de nuevo.';
+const TEAM_CHANGED = 'Alguien más cambió la ficha de esta persona hace un momento. Recarga la página e intenta de nuevo.';
+// Cualquier uuid que Postgres acepte (isUuid); un id raro nunca llega a la base.
+const teamMemberIdSchema = z.string({ error: 'Elige su ficha de la lista.' }).refine(isUuid, 'Elige su ficha de la lista.').nullable();
 
 const nameSchema = z.string({ error: 'Revisa los datos.' }).trim().min(1, 'Escribe su nombre.').max(60, 'El nombre puede tener hasta 60 letras.');
 const roleSchema = z.enum(ROLE_KEYS, { error: 'Elige un rol.' });
@@ -29,11 +35,13 @@ const memberInput = z.object({
   email: z.string({ error: 'Revisa los datos.' }).trim().toLowerCase().max(254, 'Revisa el correo, parece que le falta algo.').pipe(z.email('Revisa el correo, parece que le falta algo.')),
   role: roleSchema,
   permissions: z.array(z.string(), { error: 'Revisa los datos.' }).max(PERMISSION_CATALOG.length, 'Revisa los datos.').transform((arr) => [...new Set(arr.filter(isPermissionKey))]),
+  teamMemberId: teamMemberIdSchema.optional(),
 });
 export type MemberInput = z.input<typeof memberInput>;
 
-async function findUser(db: DbOrTx, id: string) {
-  const [u] = await db.select().from(user).where(eq(user.id, id));
+async function findUser(db: DbOrTx, id: string, lock = false) {
+  const q = db.select().from(user).where(eq(user.id, id));
+  const [u] = lock ? await q.for('update') : await q;
   if (!u) throw new UserFacingError('No encontramos a esa persona.');
   return u;
 }
@@ -47,10 +55,43 @@ export function isUniqueViolation(err: unknown): boolean {
   return false;
 }
 
+/**
+ * Retira la solicitud abierta de una ficha que cambia de cuenta: quien la pidió ya no es dueña de esa ficha,
+ * así que no debe quedar esperando aprobación (y sus avisos se cierran para todas).
+ */
+async function withdrawOpenRequest(tx: DbOrTx, actorId: string | null, ficha: { id: string; name: string }) {
+  const closed = await tx
+    .update(profileChangeRequest)
+    .set({ status: 'retirada', updatedAt: new Date() })
+    .where(and(eq(profileChangeRequest.teamMemberId, ficha.id), eq(profileChangeRequest.status, 'en_revision')))
+    .returning({ id: profileChangeRequest.id });
+  for (const { id } of closed) {
+    await closeNotifications(tx, id);
+    await logAudit(tx, { actorId, action: 'perfil.retirar', entity: 'solicitud', entityId: id, summary: `Se retiró la solicitud de cambio de ${ficha.name} porque cambió la cuenta ligada a su ficha` });
+  }
+}
+
+/** Liga la ficha a la cuenta si nadie más la tiene (la bloquea hasta que termine la transacción). Devuelve su nombre. */
+async function claimTeamMember(tx: DbOrTx, actorId: string | null, userId: string, teamMemberId: string) {
+  if (!isUuid(teamMemberId)) throw new UserFacingError(TEAM_NOT_FOUND, 'teamMemberId');
+  const [t] = await tx
+    .select({ id: teamMember.id, name: teamMember.name, userId: teamMember.userId })
+    .from(teamMember)
+    .where(eq(teamMember.id, teamMemberId))
+    .for('update');
+  if (!t) throw new UserFacingError(TEAM_NOT_FOUND, 'teamMemberId');
+  if (t.userId === userId) return t.name;
+  if (t.userId !== null) throw new UserFacingError(TEAM_TAKEN, 'teamMemberId');
+  // Una solicitud que quedó abierta de una cuenta anterior no pasa a la cuenta nueva.
+  await withdrawOpenRequest(tx, actorId, t);
+  await tx.update(teamMember).set({ userId, updatedAt: new Date() }).where(eq(teamMember.id, teamMemberId));
+  return t.name;
+}
+
 /** Inserta sin revisar permisos. Solo para createMember y el script crear-duena. */
 export async function insertMember(
   db: Db,
-  input: { name: string; email: string; role: RoleKey; permissions: PermissionKey[] },
+  input: { name: string; email: string; role: RoleKey; permissions: PermissionKey[]; teamMemberId?: string | null },
   actorId: string | null,
 ) {
   const email = input.email.trim().toLowerCase();
@@ -63,6 +104,7 @@ export async function insertMember(
       if (input.permissions.length) {
         await tx.insert(userPermission).values(input.permissions.map((k) => ({ userId: id, permissionKey: k })));
       }
+      if (input.teamMemberId) await claimTeamMember(tx, actorId, id, input.teamMemberId);
       await logAudit(tx, { actorId, action: 'cuenta.crear', entity: 'user', entityId: id, summary: `Agregó a ${input.name} (${ROLE_LABELS[input.role]})` });
     });
   } catch (err) {
@@ -145,8 +187,51 @@ export async function listMembers(db: DbOrTx): Promise<MemberSummary[]> {
   return rows.map(toSummary);
 }
 
-export async function getMember(db: DbOrTx, id: string): Promise<(MemberSummary & { permissions: PermissionKey[] }) | null> {
+export async function getMember(db: DbOrTx, id: string): Promise<(MemberSummary & { permissions: PermissionKey[]; teamMember: { id: string; name: string } | null }) | null> {
   const [u] = await db.select().from(user).where(eq(user.id, id));
   if (!u) return null;
-  return { ...toSummary(u), permissions: [...(await getUserPermissions(db, id))] };
+  const [t] = await db.select({ id: teamMember.id, name: teamMember.name }).from(teamMember).where(eq(teamMember.userId, id));
+  return { ...toSummary(u), permissions: [...(await getUserPermissions(db, id))], teamMember: t ?? null };
+}
+
+/** Cambia (o quita, con null) la ficha del equipo ligada a una cuenta. */
+export async function linkTeamMember(db: Db, actor: Actor, userId: string, teamMemberId: string | null) {
+  assertCan(actor, 'cuentas.gestionar');
+  const id = parseInput(teamMemberIdSchema, teamMemberId);
+  try {
+    await db.transaction(async (tx) => {
+      // Bloquea la cuenta: dos cambios de ficha a la vez para la misma persona se hacen uno tras otro.
+      const target = await findUser(tx, userId, true);
+      const current = await tx
+        .select({ id: teamMember.id, name: teamMember.name })
+        .from(teamMember)
+        .where(eq(teamMember.userId, userId))
+        .for('update');
+      if (id === null ? current.length === 0 : current.some((t) => t.id === id)) return; // ya estaba así
+      // Si la ficha nueva no se puede tomar, la transacción se deshace y la vieja (y su solicitud) se quedan igual.
+      for (const t of current) {
+        await withdrawOpenRequest(tx, actor.id, t);
+        await tx.update(teamMember).set({ userId: null, updatedAt: new Date() }).where(eq(teamMember.id, t.id));
+      }
+      if (id) {
+        const name = await claimTeamMember(tx, actor.id, userId, id);
+        await logAudit(tx, { actorId: actor.id, action: 'cuenta.ligar_ficha', entity: 'user', entityId: userId, summary: `Ligó la cuenta de ${target.name} con la ficha de ${name}` });
+      } else {
+        await logAudit(tx, { actorId: actor.id, action: 'cuenta.quitar_ficha', entity: 'user', entityId: userId, summary: `Quitó la ficha del equipo de ${target.name}` });
+      }
+    });
+  } catch (err) {
+    // team_member.user_id es único: otra pestaña ligó esta cuenta a otra ficha al mismo tiempo.
+    if (isUniqueViolation(err)) throw new UserFacingError(TEAM_CHANGED, 'teamMemberId');
+    throw err;
+  }
+}
+
+/** Fichas sin cuenta (más la de `userId`, si tiene). Para elegir "¿Cuál es su ficha en el equipo?". */
+export async function listLinkableTeamMembers(db: DbOrTx, userId?: string) {
+  return db
+    .select({ id: teamMember.id, name: teamMember.name })
+    .from(teamMember)
+    .where(userId ? or(isNull(teamMember.userId), eq(teamMember.userId, userId)) : isNull(teamMember.userId))
+    .orderBy(asc(teamMember.name));
 }
