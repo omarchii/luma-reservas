@@ -74,6 +74,16 @@ export async function createTeamMember(db: Db, actor: Actor, raw: unknown) {
   });
 }
 
+type TeamField = keyof typeof TEAM_FIELD_LABELS;
+
+/** "Cambió la bio de Gaby" o, si cambió el nombre, "Cambió el nombre de Gaby a Gabriela y también la bio". */
+function editSummary(before: string, after: string, changed: TeamField[]) {
+  const others = changed.filter((k) => k !== 'name').map((k) => TEAM_FIELD_LABELS[k]);
+  if (!changed.includes('name')) return `Cambió ${joinEs(others)} de ${before}`;
+  const rename = `Cambió el nombre de ${before} a ${after}`;
+  return others.length ? `${rename} y también ${joinEs(others)}` : rename;
+}
+
 export async function updateTeamMember(db: Db, actor: Actor, id: string, raw: unknown, opts: { expectedVersion: number; force?: boolean }) {
   assertCan(actor, 'equipo.editar');
   const input = parseInput(teamInput, raw);
@@ -83,7 +93,7 @@ export async function updateTeamMember(db: Db, actor: Actor, id: string, raw: un
     if (!current) throw new UserFacingError(NOT_FOUND);
 
     // Si lo enviado es igual a lo guardado no hay nada que hacer, aunque la pestaña tenga una versión vieja.
-    const changed = (Object.keys(TEAM_FIELD_LABELS) as (keyof typeof TEAM_FIELD_LABELS)[]).filter((k) => input[k] !== current[k]);
+    const changed = (Object.keys(TEAM_FIELD_LABELS) as TeamField[]).filter((k) => input[k] !== current[k]);
     if (changed.length === 0) return { version: current.version };
     if (!opts.force && current.version !== opts.expectedVersion) throw new ConflictError();
     if (input.photoId !== current.photoId) await assertPhotoExists(tx, input.photoId);
@@ -95,7 +105,7 @@ export async function updateTeamMember(db: Db, actor: Actor, id: string, raw: un
       action: 'equipo.editar',
       entity: 'equipo',
       entityId: id,
-      summary: `Cambió ${joinEs(changed.map((k) => TEAM_FIELD_LABELS[k]))} de ${input.name}`,
+      summary: editSummary(current.name, input.name, changed),
     });
     return { version };
   });

@@ -83,6 +83,29 @@ describe('equipo', () => {
     expect(await lastAudit()).toMatchObject({ summary: 'Cambió la foto de Gaby' });
   });
 
+  it('al cambiar el nombre anota el anterior y el nuevo', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, gaby);
+    await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabriela' }, { expectedVersion: 1 });
+    expect(await lastAudit()).toMatchObject({ summary: 'Cambió el nombre de Gaby a Gabriela' });
+    await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabs', bio: 'Otra bio.', role: 'Coach' }, { expectedVersion: 2 });
+    expect(await lastAudit()).toMatchObject({ summary: 'Cambió el nombre de Gabriela a Gabs y también el rol y la bio' });
+    await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabs', bio: 'Bio final.', role: 'Coach' }, { expectedVersion: 3 });
+    expect(await lastAudit()).toMatchObject({ summary: 'Cambió la bio de Gabs' });
+  });
+
+  it('la misma foto escrita en mayúsculas no cuenta como cambio', async () => {
+    const duena = await makeMember(db);
+    const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+    const p = await storePhoto(db, storage, img, 'retrato', 'center', duena.id);
+    const { id } = await createTeamMember(db, duena, { ...gaby, photoId: p.id.toUpperCase() });
+    expect((await getTeamMember(db, storage, id))?.photoId).toBe(p.id);
+    const before = await auditCount();
+    const r = await updateTeamMember(db, duena, id, { ...gaby, photoId: p.id.toUpperCase() }, { expectedVersion: 1 });
+    expect(r.version).toBe(1);
+    expect(await auditCount()).toBe(before);
+  });
+
   it('rechaza una foto que no existe', async () => {
     const duena = await makeMember(db);
     const { id } = await createTeamMember(db, duena, gaby);

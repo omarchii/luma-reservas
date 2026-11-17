@@ -7,8 +7,12 @@ export const TEAM_KIND_LABELS: Record<TeamKind, string> = { fundadora: 'Fundador
 
 export const bioField = limitedText('bio', { label: 'La bio' });
 export const certificationField = limitedText('certification', { label: 'La certificación' });
-// z.guid, como en las fotos: acepta cualquier uuid que Postgres acepte.
-export const photoIdField = z.guid({ error: 'Revisa los datos.' }).nullable();
+// z.guid, como en las fotos: acepta cualquier uuid que Postgres acepte. En minúsculas, como lo devuelve
+// Postgres, para que la misma foto escrita en mayúsculas no cuente como cambio.
+export const photoIdField = z
+  .guid({ error: 'Revisa los datos.' })
+  .nullable()
+  .transform((v) => v?.toLowerCase() ?? null);
 
 export const teamInput = z.object({
   name: limitedText('teamName', { label: 'El nombre', required: 'Escribe su nombre.' }),
