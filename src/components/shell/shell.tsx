@@ -28,7 +28,7 @@ function NavEntry({ item, allowed, pathname, compact }: { item: NavItem; allowed
             {item.label}
             <span className="sr-only">, sin acceso</span>
           </span>
-          <span aria-hidden className="text-xs leading-tight">
+          <span aria-hidden className={cn('leading-tight', compact ? 'text-xs' : 'text-sm')}>
             Pídele acceso a una dueña
           </span>
         </span>
@@ -60,10 +60,14 @@ export function Shell({ member, children }: { member: { name: string; permission
     <div className="min-h-dvh md:grid md:grid-cols-[16rem_1fr]">
       <aside className="hidden border-r border-border bg-card md:flex md:min-h-dvh md:flex-col md:gap-2 md:p-5">
         <p className="mb-6 px-4 font-heading text-2xl">LÜMA</p>
-        <nav aria-label="Menú principal" className="flex flex-col gap-1">
-          {NAV_ITEMS.map((item) => (
-            <NavEntry key={item.href} item={item} allowed={allowed(item)} pathname={pathname} />
-          ))}
+        <nav aria-label="Menú principal">
+          <ul className="flex flex-col gap-1">
+            {NAV_ITEMS.map((item) => (
+              <li key={item.href}>
+                <NavEntry item={item} allowed={allowed(item)} pathname={pathname} />
+              </li>
+            ))}
+          </ul>
         </nav>
         <Link
           href="/panel/cuenta"
@@ -80,20 +84,24 @@ export function Shell({ member, children }: { member: { name: string; permission
           <p className="font-heading text-xl">LÜMA</p>
           <Link
             href="/panel/cuenta"
-            aria-label="Mi cuenta"
             aria-current={onAccount ? 'page' : undefined}
-            className="flex size-12 items-center justify-center"
+            className={cn('flex min-h-12 items-center gap-2 rounded-full border border-border bg-background pl-1 pr-4 text-base', onAccount && 'ring-2 ring-ring')}
           >
-            <span aria-hidden className={cn('flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground', onAccount && 'ring-2 ring-ring ring-offset-2 ring-offset-card')}>{initial}</span>
+            <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">{initial}</span>
+            Mi cuenta
           </Link>
         </header>
 
         <main className="flex-1 px-4 pb-28 pt-6 md:px-10 md:pb-10 md:pt-10">{children}</main>
 
-        <nav aria-label="Menú inferior" className="fixed inset-x-0 bottom-0 flex border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
-          {NAV_ITEMS.filter((i) => i.mobileBar).map((item) => (
-            <NavEntry key={item.href} item={item} allowed={allowed(item)} pathname={pathname} compact />
-          ))}
+        <nav aria-label="Menú inferior" className="fixed inset-x-0 bottom-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
+          <ul className="flex">
+            {NAV_ITEMS.filter((i) => i.mobileBar).map((item) => (
+              <li key={item.href} className="flex flex-1">
+                <NavEntry item={item} allowed={allowed(item)} pathname={pathname} compact />
+              </li>
+            ))}
+          </ul>
         </nav>
       </div>
     </div>

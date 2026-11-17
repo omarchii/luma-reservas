@@ -12,7 +12,7 @@ export default async function InicioPage() {
       <h1 className="mb-2 font-heading text-4xl">
         {greetingFor(new Date())}, {firstName}
       </h1>
-      <p className="mb-8 text-muted-foreground">Desde aquí manejas lo que se ve en tu página.</p>
+      <p className="mb-8 text-muted-foreground">Este es tu espacio en LÜMA.</p>
       {canUsers ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <Link href="/panel/usuarios" className="flex min-h-24 items-center gap-4 rounded-2xl border border-border bg-card p-5 hover:border-primary">
