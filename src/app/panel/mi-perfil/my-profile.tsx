@@ -66,7 +66,10 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   }, [values]);
 
   useEffect(() => {
-    if (focusRequest) document.getElementById(focusRequest.id)?.focus();
+    if (!focusRequest) return;
+    // En la foto, el foco va al botón "Cambiar foto" o "Elegir foto" del selector.
+    const el = document.getElementById(focusRequest.id);
+    (el?.querySelector<HTMLElement>('button') ?? el)?.focus();
   }, [focusRequest]);
 
   function set(field: 'bio' | 'certification', v: string) {
@@ -210,9 +213,20 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
               onChange={(v) => set('bio', v)}
               hint="Cuenta en pocas palabras quién eres y cómo das tus clases."
             />
-            <PhotoPicker purpose="equipo" aspect={3 / 4} label="Foto" currentUrl={values.photoUrl} disabled={busy !== null} onUploaded={(p) => setPhoto(p.id, p.url)} />
+            <div id="perfil-photo" className="contents">
+              <PhotoPicker purpose="equipo" aspect={3 / 4} label="Foto" currentUrl={values.photoUrl} disabled={busy !== null} onUploaded={(p) => setPhoto(p.id, p.url)} />
+            </div>
             {values.photoId !== null && (
-              <Button type="button" variant="ghost" className="self-start" disabled={busy !== null} onClick={() => setPhoto(null, member.photoUrl)}>
+              <Button
+                type="button"
+                variant="ghost"
+                className="self-start"
+                disabled={busy !== null}
+                onClick={() => {
+                  setPhoto(null, member.photoUrl);
+                  setFocusRequest({ id: 'perfil-photo' });
+                }}
+              >
                 Dejar mi foto actual
               </Button>
             )}
