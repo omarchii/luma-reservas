@@ -5,6 +5,7 @@ import type { Db, DbOrTx } from '@/db';
 import { session, user, userPermission } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError } from '@/lib/errors';
+import { deleteResetTokens } from '@/lib/reset-tokens';
 import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import {
   assertActorStillCan,
@@ -121,7 +122,10 @@ export async function setMemberActive(db: Db, actor: Actor, targetId: string, ac
     }
 
     await tx.update(user).set({ active, updatedAt: new Date() }).where(eq(user.id, targetId));
-    if (!active) await tx.delete(session).where(eq(session.userId, targetId));
+    if (!active) {
+      await tx.delete(session).where(eq(session.userId, targetId));
+      await deleteResetTokens(tx, targetId); // los enlaces que ya mandamos dejan de servir
+    }
     await logAudit(tx, { actorId: actor.id, action: active ? 'cuenta.reactivar' : 'cuenta.desactivar', entity: 'user', entityId: targetId, summary: `${active ? 'Reactivó' : 'Desactivó'} a ${target.name}` });
   });
 }

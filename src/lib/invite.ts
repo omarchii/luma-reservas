@@ -7,6 +7,7 @@ import { sendEmail } from '@/lib/email';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { accountEmail } from '@/lib/email/templates';
 import { UserFacingError } from '@/lib/errors';
+import { deleteResetTokens } from '@/lib/reset-tokens';
 
 // Sin `import 'server-only'`: también lo usa el script crear-duena, que corre fuera de Next.
 
@@ -30,6 +31,7 @@ export function createInviteSender(deps: InviteSenderDeps) {
     if (!u.active) throw new UserFacingError('Primero reactiva a esta persona.');
 
     const ctx = await deps.auth.$context;
+    await deleteResetTokens(deps.db, u.id); // reenviar anula los enlaces anteriores
     const token = generateRandomString(24, 'a-z', 'A-Z', '0-9');
     const seconds = ctx.options.emailAndPassword?.resetPasswordTokenExpiresIn ?? RESET_LINK_SECONDS;
     await ctx.internalAdapter.createVerificationValue({

@@ -2,11 +2,12 @@ import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { user } from '@/db/schema';
-import { insertMember } from '@/lib/accounts/service';
+import { insertMember, setMemberActive } from '@/lib/accounts/service';
 import { createAuth, DISABLED_AUTH_PATHS, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { createInviteSender } from '@/lib/invite';
 import { syncCatalog } from '@/lib/permissions/service';
+import { makeMember } from './helpers/db';
 import { createTestDb } from './helpers/db';
 
 const BASE = 'http://localhost:3000';
@@ -69,6 +70,28 @@ describe('cuenta desactivada', () => {
     await setPassword();
     await auth.api.requestPasswordReset({ body: { email: 'gaby@correo.mx', redirectTo: '/poner-contrasena' } });
     expect(emailSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('enlaces pendientes', () => {
+  const tokenOf = (m: EmailMessage) => m.text.match(/reset-password\/([A-Za-z0-9]{24})/)![1];
+
+  it('al desactivar a la persona, su enlace de invitación deja de servir', async () => {
+    const duena = await makeMember(db, { name: 'Ximena' });
+    await createInviteSender({ db, auth, send })('gaby@correo.mx');
+    const token = tokenOf(sent[0]);
+    await setMemberActive(db, duena, id, false);
+    await expect(auth.api.resetPassword({ body: { token, newPassword: 'gaby-nueva-123' } })).rejects.toThrow();
+  });
+
+  it('al reenviar, el enlace anterior deja de servir y el nuevo sí', async () => {
+    const sendInvite = createInviteSender({ db, auth, send });
+    await sendInvite('gaby@correo.mx');
+    await sendInvite('gaby@correo.mx');
+    const [first, second] = sent.map(tokenOf);
+    expect(first).not.toBe(second);
+    await expect(auth.api.resetPassword({ body: { token: first, newPassword: 'gaby-nueva-123' } })).rejects.toThrow();
+    await expect(auth.api.resetPassword({ body: { token: second, newPassword: 'gaby-nueva-123' } })).resolves.toBeTruthy();
   });
 });
 
