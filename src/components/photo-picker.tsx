@@ -190,7 +190,7 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
               onZoomChange={setZoom}
               // onCropAreaChange también avisa cuando el recorte cambia desde fuera (botones de flechas, barra de zoom).
               onCropAreaChange={(_, px) => setArea(px)}
-              onMediaLoaded={setMediaSize}
+              setMediaSize={setMediaSize}
               onCropSizeChange={setCropSize}
               zoomWithScroll={false}
               keyboardStep={STEP}
