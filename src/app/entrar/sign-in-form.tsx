@@ -6,6 +6,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { FormError } from '@/components/form-error';
+import { PasswordInput } from '@/components/password-input';
 import { authClient } from '@/lib/auth-client';
 
 const NETWORK_ERROR = 'No pudimos conectar. Revisa tu internet e intenta de nuevo.';
@@ -35,13 +37,14 @@ export function SignInForm({ next }: { next: string }) {
         } else {
           setError('El correo o la contraseña no coinciden. Revísalos e intenta de nuevo.');
         }
+        setPending(false);
         return;
       }
+      // Sin setPending(false): el botón sigue desactivado hasta que cambie la página.
       router.replace(next);
       router.refresh();
     } catch {
       setError(NETWORK_ERROR);
-    } finally {
       setPending(false);
     }
   }
@@ -50,17 +53,28 @@ export function SignInForm({ next }: { next: string }) {
     <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
       <div className="flex flex-col gap-2">
         <Label htmlFor="email">Correo</Label>
-        <Input id="email" name="email" type="email" autoComplete="email" required />
+        <Input
+          id="email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'form-error' : undefined}
+          required
+        />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="password">Contraseña</Label>
-        <Input id="password" name="password" type="password" autoComplete="current-password" required />
+        <PasswordInput
+          id="password"
+          name="password"
+          autoComplete="current-password"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'form-error' : undefined}
+          required
+        />
       </div>
-      {error && (
-        <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-destructive">
-          {error}
-        </p>
-      )}
+      <FormError id="form-error" message={error} />
       <Button type="submit" size="lg" disabled={pending}>
         {pending ? 'Entrando…' : 'Entrar'}
       </Button>
