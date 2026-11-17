@@ -43,6 +43,7 @@ next-env.d.ts
 # base local
 .pglite/
 .pglite-e2e/
+.pglite-*/
 # pruebas
 /test-results/
 /playwright-report/
