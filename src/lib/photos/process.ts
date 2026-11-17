@@ -78,9 +78,12 @@ export async function processPhoto(input: Buffer, shape: PhotoShape, crop: Crop 
       .webp({ quality })
       .toBuffer({ resolveWithObject: true });
   try {
-    const [large, small] = await Promise.all([version(LARGE, 82), version(SMALL, 80)]);
+    // Una después de otra: así solo hay una foto decodificada en memoria a la vez.
+    const large = await version(LARGE, 82);
+    const small = await version(SMALL, 80);
     return { large: large.data, small: small.data, width: large.info.width, height: large.info.height };
-  } catch {
+  } catch (err) {
+    console.error('[fotos] no se pudo procesar la foto', err);
     throw new UserFacingError(NOT_A_PHOTO);
   }
 }
