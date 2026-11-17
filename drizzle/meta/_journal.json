@@ -8,6 +8,13 @@
       "when": 1794872019801,
       "tag": "0000_smooth_kid_colt",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794873926856,
+      "tag": "0001_luxuriant_doorman",
+      "breakpoints": true
     }
   ]
 }
