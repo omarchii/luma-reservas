@@ -2,10 +2,12 @@ import { ChevronRight, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { NoAccess } from '@/components/shell/no-access';
 import { Badge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
 import { db } from '@/db';
 import { listMembers } from '@/lib/accounts/service';
 import { ROLE_LABELS } from '@/lib/permissions/catalog';
 import { can, requireMember } from '@/lib/session';
+import { cn } from '@/lib/utils';
 
 export default async function UsuariosPage() {
   const member = await requireMember(); // cada página verifica; el layout no basta
@@ -18,7 +20,7 @@ export default async function UsuariosPage() {
           <h1 className="font-heading text-4xl">Usuarios</h1>
           <p className="text-muted-foreground">Las personas del equipo que entran al sistema.</p>
         </div>
-        <Link href="/panel/usuarios/nueva" className="inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 text-primary-foreground hover:bg-primary/90">
+        <Link href="/panel/usuarios/nueva" className={cn(buttonVariants(), 'rounded-full')}>
           <Plus className="size-5" aria-hidden /> Agregar persona
         </Link>
       </div>
@@ -36,8 +38,8 @@ export default async function UsuariosPage() {
                     {m.name}
                     {m.id === member.id && <span className="font-normal text-muted-foreground"> (tú)</span>}
                   </span>
-                  <span className="block truncate text-sm text-muted-foreground">{m.email}</span>
-                  <span className="block text-sm text-muted-foreground sm:hidden">
+                  <span className="block truncate text-base text-muted-foreground">{m.email}</span>
+                  <span className="block text-base text-muted-foreground sm:hidden">
                     {m.role ? ROLE_LABELS[m.role] : null}
                     {m.role && status ? ' · ' : null}
                     {status && <span className={!m.active ? 'font-medium text-destructive' : undefined}>{status}</span>}

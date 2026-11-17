@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { ROLE_KEYS, ROLE_LABELS, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { resendInviteAction, setActiveAction, setPermissionAction, updateMemberAction } from '../actions';
+import { NETWORK_ERROR } from '@/lib/messages';
 
 type CatalogEntry = { key: PermissionKey; label: string; description: string };
 type MemberData = {
@@ -23,7 +24,6 @@ type MemberData = {
   permissions: PermissionKey[];
 };
 
-const NETWORK_ERROR = 'No pudimos conectar. Revisa tu internet e intenta de nuevo.';
 
 export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; isSelf: boolean; catalog: CatalogEntry[] }) {
   const router = useRouter();
@@ -261,12 +261,12 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
               </label>
             ))}
           </div>
-          <p className="text-sm text-muted-foreground">Cambiar el rol no cambia sus permisos.</p>
+          <p className="text-base text-muted-foreground">Cambiar el rol no cambia sus permisos.</p>
         </fieldset>
         <Button type="submit" disabled={!dirty || !name.trim() || !role || savingDetails}>
           {savingDetails ? 'Guardando…' : 'Guardar'}
         </Button>
-        {!dirty && <p className="-mt-2 text-sm text-muted-foreground">Cambia algo para poder guardar.</p>}
+        {!dirty && <p className="-mt-2 text-base text-muted-foreground">Cambia algo para poder guardar.</p>}
       </form>
 
       <section aria-labelledby="perms-title" className="flex flex-col gap-1">
@@ -278,8 +278,8 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
             <label key={p.key} className="flex min-h-12 items-start justify-between gap-4 rounded-xl px-2 py-3 hover:bg-muted">
               <span>
                 <span id={`perm-${p.key}-title`} className="block font-medium">{p.label}</span>
-                <span id={`perm-${p.key}-desc`} className="block text-sm text-muted-foreground">{p.description}</span>
-                {locked && <span id={`perm-${p.key}-lock`} className="mt-1 block text-sm font-medium">No puedes quitarte este permiso a ti.</span>}
+                <span id={`perm-${p.key}-desc`} className="block text-base text-muted-foreground">{p.description}</span>
+                {locked && <span id={`perm-${p.key}-lock`} className="mt-1 block text-base font-medium">No puedes quitarte este permiso a ti.</span>}
               </span>
               <Switch
                 showState

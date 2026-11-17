@@ -8,8 +8,8 @@ import { Label } from '@/components/ui/label';
 import { AuthLayout } from '@/components/auth-layout';
 import { FormError } from '@/components/form-error';
 import { authClient } from '@/lib/auth-client';
+import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
-const NETWORK_ERROR = 'No pudimos conectar. Revisa tu internet e intenta de nuevo.';
 
 export default function OlvidePage() {
   const [sent, setSent] = useState(false);
@@ -32,7 +32,7 @@ export default function OlvidePage() {
     try {
       const { error } = await authClient.requestPasswordReset({ email, redirectTo: '/poner-contrasena' });
       if (error?.status === 429) {
-        setError('Hiciste varios intentos. Espera un minuto y vuelve a intentar.');
+        setError(TOO_MANY_ATTEMPTS);
       } else if (error && !error.status) {
         setError(NETWORK_ERROR);
       } else {

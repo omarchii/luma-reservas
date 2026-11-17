@@ -16,7 +16,7 @@ function isActive(pathname: string, href: string) {
 function NavEntry({ item, allowed, pathname, compact }: { item: NavItem; allowed: boolean; pathname: string; compact?: boolean }) {
   const Icon = ICONS[item.icon];
   const base = compact
-    ? 'flex min-h-12 flex-1 flex-col items-center justify-center gap-1 px-1 text-xs'
+    ? 'flex min-h-12 flex-1 flex-col items-center justify-center gap-1 px-1 text-sm'
     : 'flex min-h-12 items-center gap-3 rounded-xl px-4 text-base';
   if (!allowed) {
     // Sin acceso: se ve, con el motivo escrito (no depende de tooltip) y se lee como "Usuarios, sin acceso".
@@ -28,7 +28,7 @@ function NavEntry({ item, allowed, pathname, compact }: { item: NavItem; allowed
             {item.label}
             <span className="sr-only">, sin acceso</span>
           </span>
-          <span aria-hidden className={cn('leading-tight', compact ? 'text-xs' : 'text-sm')}>
+          <span aria-hidden className={cn('leading-tight', 'text-sm')}>
             Pídele acceso a una dueña
           </span>
         </span>

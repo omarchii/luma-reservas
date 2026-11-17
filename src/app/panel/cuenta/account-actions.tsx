@@ -5,9 +5,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
+import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
-const NETWORK_ERROR = 'No pudimos conectar. Revisa tu internet e intenta de nuevo.';
-const TOO_MANY = 'Hiciste varios intentos. Espera un minuto y vuelve a intentar.';
 
 export function AccountActions({ email }: { email: string }) {
   const router = useRouter();
@@ -21,7 +20,7 @@ export function AccountActions({ email }: { email: string }) {
       if (error) {
         toast.error(
           error.status === 429
-            ? TOO_MANY
+            ? TOO_MANY_ATTEMPTS
             : error.status
               ? 'No pudimos mandar el correo. Intenta de nuevo en unos minutos.'
               : NETWORK_ERROR,
@@ -41,7 +40,7 @@ export function AccountActions({ email }: { email: string }) {
     try {
       const { error } = await authClient.signOut();
       if (error) {
-        toast.error(error.status === 429 ? TOO_MANY : NETWORK_ERROR);
+        toast.error(error.status === 429 ? TOO_MANY_ATTEMPTS : NETWORK_ERROR);
         setLeaving(false);
         return;
       }

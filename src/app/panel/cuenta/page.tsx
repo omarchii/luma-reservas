@@ -11,7 +11,7 @@ export default async function CuentaPage() {
       <div className="mb-6 rounded-2xl border border-border bg-card p-6">
         <p className="text-xl font-medium">{member.name}</p>
         <p className="text-muted-foreground">{member.email}</p>
-        {member.role && <p className="mt-2 text-sm">{ROLE_LABELS[member.role]}</p>}
+        {member.role && <p className="mt-2 text-base">{ROLE_LABELS[member.role]}</p>}
       </div>
       {can(member, 'cuentas.gestionar') && (
         <Link href="/panel/usuarios" className="mb-4 flex min-h-12 items-center rounded-xl border border-border bg-card px-5 hover:border-primary">

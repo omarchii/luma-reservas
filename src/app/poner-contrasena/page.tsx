@@ -9,8 +9,8 @@ import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
+import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
-const NETWORK_ERROR = 'No pudimos conectar. Revisa tu internet e intenta de nuevo.';
 
 const TOO_SHORT = 'La contraseña necesita al menos 8 letras, números o signos.';
 const TOO_LONG = 'La contraseña es demasiado larga (máximo 128).';
@@ -64,7 +64,7 @@ function SetPasswordForm() {
       const { error } = await authClient.resetPassword({ newPassword: password, token: token! });
       if (error) {
         if (!error.status) fail({ message: NETWORK_ERROR });
-        else if (error.status === 429) fail({ message: 'Hiciste varios intentos. Espera un minuto y vuelve a intentar.' });
+        else if (error.status === 429) fail({ message: TOO_MANY_ATTEMPTS });
         else if (error.code === 'PASSWORD_TOO_SHORT') fail({ message: TOO_SHORT, field: 'password' });
         else if (error.code === 'PASSWORD_TOO_LONG') fail({ message: TOO_LONG, field: 'password' });
         else fail({ message: 'Este enlace ya no sirve. Pide uno nuevo.' });

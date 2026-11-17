@@ -1,4 +1,5 @@
 import { UserFacingError } from '@/lib/errors';
+import { GENERIC_ERROR } from '@/lib/messages';
 import { requireMember, type Member } from '@/lib/session';
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string };
@@ -12,6 +13,6 @@ export async function runAction<T>(fn: (actor: Member) => Promise<T>): Promise<A
   } catch (err) {
     if (err instanceof UserFacingError) return { ok: false, message: err.message, field: err.field };
     console.error(err);
-    return { ok: false, message: 'Algo salió mal. Intenta de nuevo en un momento.' };
+    return { ok: false, message: GENERIC_ERROR };
   }
 }

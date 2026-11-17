@@ -6,7 +6,7 @@ import { session, user, userPermission } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError } from '@/lib/errors';
 import { deleteResetTokens } from '@/lib/reset-tokens';
-import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, toRoleKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import {
   assertActorStillCan,
   assertCan,
@@ -143,7 +143,7 @@ export type MemberSummary = { id: string; name: string; email: string; role: Rol
 function toSummary(u: typeof user.$inferSelect): MemberSummary {
   return {
     id: u.id, name: u.name, email: u.email,
-    role: (ROLE_KEYS as readonly string[]).includes(u.role ?? '') ? (u.role as RoleKey) : null,
+    role: toRoleKey(u.role),
     active: u.active,
     invitationPending: !u.emailVerified,
   };

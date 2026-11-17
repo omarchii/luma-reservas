@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { getMember } from '@/lib/accounts/service';
-import { PERMISSION_CATALOG } from '@/lib/permissions/catalog';
+import { PERMISSION_OPTIONS } from '@/lib/permissions/catalog';
 import { can, requireMember } from '@/lib/session';
 import { MemberEditor } from './member-editor';
 
@@ -12,6 +12,5 @@ export default async function PersonaPage({ params }: { params: Promise<{ id: st
   if (!can(me, 'cuentas.gestionar')) return <NoAccess />;
   const member = await getMember(db, id);
   if (!member) notFound();
-  const catalog = PERMISSION_CATALOG.map(({ key, label, description }) => ({ key, label, description }));
-  return <MemberEditor member={member} isSelf={member.id === me.id} catalog={catalog} />;
+  return <MemberEditor member={member} isSelf={member.id === me.id} catalog={PERMISSION_OPTIONS} />;
 }

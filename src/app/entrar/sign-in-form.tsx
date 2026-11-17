@@ -9,8 +9,8 @@ import { Label } from '@/components/ui/label';
 import { FormError } from '@/components/form-error';
 import { PasswordInput } from '@/components/password-input';
 import { authClient } from '@/lib/auth-client';
+import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
-const NETWORK_ERROR = 'No pudimos conectar. Revisa tu internet e intenta de nuevo.';
 
 export function SignInForm({ next }: { next: string }) {
   const router = useRouter();
@@ -31,7 +31,7 @@ export function SignInForm({ next }: { next: string }) {
       });
       if (error) {
         if (error.status === 429) {
-          setError('Hiciste varios intentos. Espera un minuto y vuelve a intentar.');
+          setError(TOO_MANY_ATTEMPTS);
         } else if (error.code === 'FAILED_TO_CREATE_SESSION') {
           setError('Tu cuenta está desactivada. Habla con una de las dueñas del estudio.');
         } else if (!error.status) {

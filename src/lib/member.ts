@@ -1,14 +1,10 @@
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { user } from '@/db/schema';
-import { ROLE_KEYS, type RoleKey } from '@/lib/permissions/catalog';
+import { toRoleKey, type RoleKey } from '@/lib/permissions/catalog';
 import { getUserPermissions, type Actor } from '@/lib/permissions/service';
 
 export type Member = Actor & { email: string; role: RoleKey | null };
-
-function toRoleKey(value: string | null): RoleKey | null {
-  return ROLE_KEYS.find((k) => k === value) ?? null;
-}
 
 /**
  * Arma a la persona desde la base, sin confiar en lo que guarde la sesión.

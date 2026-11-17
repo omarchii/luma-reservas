@@ -19,7 +19,7 @@ export default async function InicioPage() {
             <Users className="size-6 text-primary" aria-hidden />
             <span>
               <span className="block text-lg font-medium">Usuarios</span>
-              <span className="text-sm text-muted-foreground">Quién entra al sistema y qué puede hacer</span>
+              <span className="text-base text-muted-foreground">Quién entra al sistema y qué puede hacer</span>
             </span>
           </Link>
         </div>

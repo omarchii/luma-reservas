@@ -11,10 +11,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ROLE_KEYS, ROLE_LABELS, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { createMemberAction } from '../actions';
+import { NETWORK_ERROR } from '@/lib/messages';
 
 type CatalogEntry = { key: PermissionKey; label: string; description: string };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const NETWORK_ERROR = 'No pudimos conectar. Revisa tu internet e intenta de nuevo.';
 
 export function NewMemberForm({ templates, catalog }: { templates: Record<RoleKey, PermissionKey[]>; catalog: CatalogEntry[] }) {
   const router = useRouter();
@@ -140,7 +140,7 @@ export function NewMemberForm({ templates, catalog }: { templates: Record<RoleKe
             <Checkbox checked={perms.has(p.key)} onCheckedChange={(checked) => togglePerm(p.key, checked)} className="mt-0.5" />
             <span>
               <span className="block font-medium">{p.label}</span>
-              <span className="block text-sm text-muted-foreground">{p.description}</span>
+              <span className="block text-base text-muted-foreground">{p.description}</span>
             </span>
           </label>
         ))}

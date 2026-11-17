@@ -19,6 +19,13 @@ export function isPermissionKey(value: string): value is PermissionKey {
 export const ROLE_KEYS = ['duena', 'recepcion', 'coach'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
+export function toRoleKey(value: string | null | undefined): RoleKey | null {
+  return ROLE_KEYS.find((k) => k === value) ?? null;
+}
+
+/** Lo que las pantallas necesitan del catálogo (sin las partes internas). */
+export const PERMISSION_OPTIONS = PERMISSION_CATALOG.map(({ key, label, description }) => ({ key, label, description }));
+
 export const ROLE_LABELS: Record<RoleKey, string> = {
   duena: 'Dueña',
   recepcion: 'Recepción',
