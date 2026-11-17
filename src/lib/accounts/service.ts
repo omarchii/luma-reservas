@@ -6,6 +6,7 @@ import { session, user, userPermission } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError } from '@/lib/errors';
 import { deleteResetTokens } from '@/lib/reset-tokens';
+import { parseInput } from '@/lib/validation';
 import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, toRoleKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import {
   assertActorStillCan,
@@ -30,16 +31,6 @@ const memberInput = z.object({
   permissions: z.array(z.string(), { error: 'Revisa los datos.' }).max(PERMISSION_CATALOG.length, 'Revisa los datos.').transform((arr) => [...new Set(arr.filter(isPermissionKey))]),
 });
 export type MemberInput = z.input<typeof memberInput>;
-
-function parse<T extends z.ZodType>(schema: T, raw: unknown): z.output<T> {
-  const r = schema.safeParse(raw);
-  if (!r.success) {
-    const issue = r.error.issues[0];
-    const field = typeof issue?.path[0] === 'string' ? issue.path[0] : undefined;
-    throw new UserFacingError(issue?.message ?? 'Revisa los datos.', field);
-  }
-  return r.data;
-}
 
 async function findUser(db: DbOrTx, id: string) {
   const [u] = await db.select().from(user).where(eq(user.id, id));
@@ -83,7 +74,7 @@ export async function insertMember(
 
 export async function createMember(db: Db, actor: Actor, raw: MemberInput, deps: InviteDeps) {
   assertCan(actor, 'cuentas.gestionar');
-  const input = parse(memberInput, raw);
+  const input = parseInput(memberInput, raw);
   const id = await insertMember(db, input, actor.id);
   let inviteSent = true;
   try {
@@ -97,7 +88,7 @@ export async function createMember(db: Db, actor: Actor, raw: MemberInput, deps:
 
 export async function updateMember(db: Db, actor: Actor, targetId: string, raw: { name: string; role: RoleKey }) {
   assertCan(actor, 'cuentas.gestionar');
-  const input = parse(z.object({ name: nameSchema, role: roleSchema }), raw);
+  const input = parseInput(z.object({ name: nameSchema, role: roleSchema }), raw);
   await db.transaction(async (tx) => {
     const target = await findUser(tx, targetId);
     await tx.update(user).set({ name: input.name, role: input.role, updatedAt: new Date() }).where(eq(user.id, targetId));
