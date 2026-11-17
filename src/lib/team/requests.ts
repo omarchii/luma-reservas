@@ -1,11 +1,10 @@
 import { and, asc, count, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { photo, profileChangeRequest, teamMember } from '@/db/schema';
-import { isUniqueViolation } from '@/lib/accounts/service';
+import { photo, profileChangeRequest, teamMember, user } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { limitedText } from '@/lib/content/schemas';
-import { ConflictError, UserFacingError } from '@/lib/errors';
+import { ConflictError, UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { approverIds, closeNotifications, notifyUsers } from '@/lib/notifications/service';
 import { assertCan, type Actor } from '@/lib/permissions/service';
 import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/service';
@@ -40,6 +39,7 @@ const reviewHref = (id: string) => `/panel/equipo/solicitudes/${id}`;
 const CORRECTED = 'La coach corrigió su solicitud hace un momento. Revísala de nuevo.';
 const MEMBER_CHANGED = 'El perfil de la coach cambió hace un momento. Revísalo de nuevo.';
 const PHOTO_GONE = 'Esa foto ya no está. Súbela de nuevo.';
+const NOT_OWNER = 'Esta solicitud ya no corresponde a la cuenta de la coach.';
 
 /**
  * Lo que vio quien revisa, de getRequestForReview: `request.updatedAt` (ISO) y `member.version`.
@@ -72,9 +72,47 @@ function toView(r: Row, photos: Map<string, PhotoView>): RequestView {
   };
 }
 
-async function linkedMember(db: DbOrTx, actor: Actor) {
-  const [m] = await db.select().from(teamMember).where(eq(teamMember.userId, actor.id));
+/** Ficha de la cuenta. Con `lock`, la bloquea (FOR UPDATE) hasta que termine la transacción. */
+async function linkedMember(db: DbOrTx, actor: Actor, lock = false) {
+  const q = db.select().from(teamMember).where(eq(teamMember.userId, actor.id));
+  const [m] = lock ? await q.for('update') : await q;
   return m ?? null;
+}
+
+/** Por qué se retira una solicitud abierta. */
+export type WithdrawReason = 'coach' | 'ficha_cambiada' | 'cuenta_desactivada';
+
+/**
+ * Retira la solicitud abierta de una ficha y cierra sus avisos para todas. Usar dentro de una transacción
+ * que ya bloqueó la ficha (orden de bloqueo: ficha y después solicitud).
+ * - 'coach': la coach la retiró ella misma.
+ * - 'ficha_cambiada': la ficha cambió de cuenta; si la coach que la pidió sigue activa, se le avisa.
+ * - 'cuenta_desactivada': se desactivó la cuenta de la coach (ya no puede entrar, no se le avisa).
+ */
+export async function withdrawOpenRequestForMember(tx: DbOrTx, actorId: string | null, ficha: { id: string; name: string }, reason: WithdrawReason) {
+  const closed = await tx
+    .update(profileChangeRequest)
+    .set({ status: 'retirada', updatedAt: new Date() })
+    .where(and(eq(profileChangeRequest.teamMemberId, ficha.id), eq(profileChangeRequest.status, 'en_revision')))
+    .returning({ id: profileChangeRequest.id, requestedBy: profileChangeRequest.requestedBy });
+  for (const r of closed) {
+    await closeNotifications(tx, r.id);
+    if (reason === 'ficha_cambiada' && r.requestedBy) {
+      const [coach] = await tx.select({ active: user.active }).from(user).where(eq(user.id, r.requestedBy));
+      if (coach?.active) {
+        await notifyUsers(tx, [r.requestedBy], {
+          message: 'Tu solicitud de cambio se retiró porque cambió tu ficha del equipo. Puedes mandarla de nuevo.',
+          href: '/panel/mi-perfil',
+        });
+      }
+    }
+    const summary = {
+      coach: `${ficha.name} retiró su solicitud de cambio`,
+      ficha_cambiada: `Se retiró la solicitud de cambio de ${ficha.name} porque cambió la cuenta ligada a su ficha`,
+      cuenta_desactivada: `Se retiró la solicitud de cambio de ${ficha.name} porque se desactivó su cuenta`,
+    }[reason];
+    await logAudit(tx, { actorId, action: 'perfil.retirar', entity: 'solicitud', entityId: r.id, summary });
+  }
 }
 
 /** Lo que ve la coach en "Mi perfil". null = su cuenta no está ligada a ninguna ficha. */
@@ -104,7 +142,8 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown) {
 
   return db
     .transaction(async (tx) => {
-      const m = await linkedMember(tx, actor);
+      // Orden de bloqueo: ficha y después solicitud. Así no choca con quien liga la ficha a otra cuenta.
+      const m = await linkedMember(tx, actor, true);
       if (!m) throw new UserFacingError(NOT_LINKED);
       // null = no lo cambia. La foto en null significa "dejo la que tengo".
       const proposal = {
@@ -147,16 +186,9 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown) {
 export async function withdrawProfileChange(db: Db, actor: Actor) {
   assertCan(actor, 'perfil.proponer');
   await db.transaction(async (tx) => {
-    const m = await linkedMember(tx, actor);
+    const m = await linkedMember(tx, actor, true);
     if (!m) throw new UserFacingError(NOT_LINKED);
-    const closed = await tx
-      .update(profileChangeRequest)
-      .set({ status: 'retirada', updatedAt: new Date() })
-      .where(and(eq(profileChangeRequest.teamMemberId, m.id), eq(profileChangeRequest.status, 'en_revision')))
-      .returning({ id: profileChangeRequest.id });
-    if (closed.length === 0) return;
-    await closeNotifications(tx, closed[0].id);
-    await logAudit(tx, { actorId: actor.id, action: 'perfil.retirar', entity: 'solicitud', entityId: closed[0].id, summary: `${m.name} retiró su solicitud de cambio` });
+    await withdrawOpenRequestForMember(tx, actor.id, m, 'coach');
   });
 }
 
@@ -192,22 +224,30 @@ export async function getRequestForReview(db: DbOrTx, storage: Pick<PhotoStorage
 }
 
 /**
- * Bloquea la solicitud y la ficha hasta que termine la transacción: así una solicitud no se aprueba y se
+ * Bloquea la ficha y la solicitud hasta que termine la transacción: así una solicitud no se aprueba y se
  * rechaza a la vez, y una aprobación no pisa (ni cuenta mal la versión de) lo que guarda al mismo tiempo
- * quien edita la ficha en Equipo. Orden fijo: primero la solicitud, luego la ficha.
+ * quien edita la ficha en Equipo.
+ *
+ * Orden de bloqueo en todo el código: primero la ficha (team_member) y después la solicitud
+ * (profile_change_request). Cualquier función nueva que bloquee las dos debe seguirlo para no interbloquearse.
  */
 async function openForReview(tx: DbOrTx, actor: Actor, id: string, rawOpts: unknown) {
+  // La ficha de una solicitud no cambia, así que se puede leer sin bloquear para saber cuál bloquear primero.
+  const [peek] = await tx.select({ teamMemberId: profileChangeRequest.teamMemberId }).from(profileChangeRequest).where(eq(profileChangeRequest.id, id));
+  if (!peek) throw new UserFacingError(NOT_FOUND);
+  const [m] = await tx.select().from(teamMember).where(eq(teamMember.id, peek.teamMemberId)).for('update');
+  if (!m) throw new UserFacingError(NOT_FOUND);
   const [r] = await tx.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, id)).for('update');
-  if (!r) throw new UserFacingError(NOT_FOUND);
+  if (!r || r.teamMemberId !== m.id) throw new UserFacingError(NOT_FOUND);
   if (r.status !== 'en_revision') throw new UserFacingError('Esta solicitud ya se revisó o la coach la retiró.');
   if (r.requestedBy === actor.id) throw new UserFacingError('No puedes aprobar tu propia solicitud. Pídeselo a otra dueña.');
+  // La ficha se ligó a otra cuenta (o a ninguna) después de que la coach la pidió.
+  if (!r.requestedBy || m.userId !== r.requestedBy) throw new UserFacingError(NOT_OWNER);
   const opts = reviewOpts.safeParse(rawOpts);
   if (!opts.success) throw new ConflictError();
   // La coach la corrigió después de que quien revisa la abrió: no se resuelve algo que no se vio.
   const seen = new Date(opts.data.seenUpdatedAt);
   if (Number.isNaN(seen.getTime()) || seen.getTime() !== r.updatedAt.getTime()) throw new ConflictError(CORRECTED);
-  const [m] = await tx.select().from(teamMember).where(eq(teamMember.id, r.teamMemberId)).for('update');
-  if (!m) throw new UserFacingError(NOT_FOUND);
   // Alguien editó la ficha en Equipo después de que se abrió la solicitud: el "antes" que se vio ya no es el de ahora.
   if (m.version !== opts.data.seenMemberVersion) throw new ConflictError(MEMBER_CHANGED);
   return { r, m };

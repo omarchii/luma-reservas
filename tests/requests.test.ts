@@ -190,6 +190,17 @@ describe('aprobar y rechazar', () => {
     await expect(approveProfileChange(db, both, own.id, {}, await visto(own.id))).rejects.toThrow('No puedes aprobar tu propia solicitud');
   });
 
+  it('si la ficha ya es de otra cuenta, la solicitud no se resuelve', async () => {
+    const id = await abrir();
+    const seen = await visto(id);
+    // La ficha pasó a otra cuenta sin pasar por linkTeamMember (que retiraría la solicitud).
+    const otra = await makeMember(db, { role: 'coach' });
+    await db.update(teamMember).set({ userId: otra.id }).where(eq(teamMember.id, fichaId));
+    await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toThrow('Esta solicitud ya no corresponde a la cuenta de la coach.');
+    await expect(rejectProfileChange(db, duena, id, '', seen)).rejects.toThrow('Esta solicitud ya no corresponde a la cuenta de la coach.');
+    expect((await ficha()).bio).toBe('Bio vieja.');
+  });
+
   it('el ajuste respeta los límites', async () => {
     const id = await abrir();
     await expect(approveProfileChange(db, duena, id, { bio: 'x'.repeat(181) }, await visto(id))).rejects.toThrow('hasta 180 letras');

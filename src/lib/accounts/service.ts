@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, isNull, or } from 'drizzle-orm';
+import { asc, eq, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { profileChangeRequest, session, teamMember, user, userPermission } from '@/db/schema';
+import { session, teamMember, user, userPermission } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
-import { UserFacingError } from '@/lib/errors';
-import { closeNotifications } from '@/lib/notifications/service';
+import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { deleteResetTokens } from '@/lib/reset-tokens';
+import { withdrawOpenRequestForMember } from '@/lib/team/requests';
 import { isUuid, parseInput } from '@/lib/validation';
 import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, toRoleKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import {
@@ -41,34 +41,9 @@ export type MemberInput = z.input<typeof memberInput>;
 
 async function findUser(db: DbOrTx, id: string, lock = false) {
   const q = db.select().from(user).where(eq(user.id, id));
-  const [u] = lock ? await q.for('update') : await q;
+  const [u] = lock ? await q.for('no key update') : await q;
   if (!u) throw new UserFacingError('No encontramos a esa persona.');
   return u;
-}
-
-export function isUniqueViolation(err: unknown): boolean {
-  let e: unknown = err;
-  for (let i = 0; e && i < 4; i++) {
-    if ((e as { code?: unknown }).code === '23505') return true;
-    e = (e as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
-/**
- * Retira la solicitud abierta de una ficha que cambia de cuenta: quien la pidió ya no es dueña de esa ficha,
- * así que no debe quedar esperando aprobación (y sus avisos se cierran para todas).
- */
-async function withdrawOpenRequest(tx: DbOrTx, actorId: string | null, ficha: { id: string; name: string }) {
-  const closed = await tx
-    .update(profileChangeRequest)
-    .set({ status: 'retirada', updatedAt: new Date() })
-    .where(and(eq(profileChangeRequest.teamMemberId, ficha.id), eq(profileChangeRequest.status, 'en_revision')))
-    .returning({ id: profileChangeRequest.id });
-  for (const { id } of closed) {
-    await closeNotifications(tx, id);
-    await logAudit(tx, { actorId, action: 'perfil.retirar', entity: 'solicitud', entityId: id, summary: `Se retiró la solicitud de cambio de ${ficha.name} porque cambió la cuenta ligada a su ficha` });
-  }
 }
 
 /** Liga la ficha a la cuenta si nadie más la tiene (la bloquea hasta que termine la transacción). Devuelve su nombre. */
@@ -83,7 +58,7 @@ async function claimTeamMember(tx: DbOrTx, actorId: string | null, userId: strin
   if (t.userId === userId) return t.name;
   if (t.userId !== null) throw new UserFacingError(TEAM_TAKEN, 'teamMemberId');
   // Una solicitud que quedó abierta de una cuenta anterior no pasa a la cuenta nueva.
-  await withdrawOpenRequest(tx, actorId, t);
+  await withdrawOpenRequestForMember(tx, actorId, t, 'ficha_cambiada');
   await tx.update(teamMember).set({ userId, updatedAt: new Date() }).where(eq(teamMember.id, teamMemberId));
   return t.name;
 }
@@ -158,6 +133,9 @@ export async function setMemberActive(db: Db, actor: Actor, targetId: string, ac
     if (!active) {
       await tx.delete(session).where(eq(session.userId, targetId));
       await deleteResetTokens(tx, targetId); // los enlaces que ya mandamos dejan de servir
+      // Su solicitud abierta ya no la puede seguir ni corregir. Orden de bloqueo: ficha y después solicitud.
+      const fichas = await tx.select({ id: teamMember.id, name: teamMember.name }).from(teamMember).where(eq(teamMember.userId, targetId)).for('update');
+      for (const t of fichas) await withdrawOpenRequestForMember(tx, actor.id, t, 'cuenta_desactivada');
     }
     await logAudit(tx, { actorId: actor.id, action: active ? 'cuenta.reactivar' : 'cuenta.desactivar', entity: 'user', entityId: targetId, summary: `${active ? 'Reactivó' : 'Desactivó'} a ${target.name}` });
   });
@@ -200,7 +178,9 @@ export async function linkTeamMember(db: Db, actor: Actor, userId: string, teamM
   const id = parseInput(teamMemberIdSchema, teamMemberId);
   try {
     await db.transaction(async (tx) => {
-      // Bloquea la cuenta: dos cambios de ficha a la vez para la misma persona se hacen uno tras otro.
+      await lockAccountAdmin(tx);
+      await assertActorStillCan(tx, actor, 'cuentas.gestionar');
+      // Bloquea la cuenta sin chocar con los avisos y solicitudes que apuntan a ella (esos solo piden FOR KEY SHARE).
       const target = await findUser(tx, userId, true);
       const current = await tx
         .select({ id: teamMember.id, name: teamMember.name })
@@ -210,7 +190,7 @@ export async function linkTeamMember(db: Db, actor: Actor, userId: string, teamM
       if (id === null ? current.length === 0 : current.some((t) => t.id === id)) return; // ya estaba así
       // Si la ficha nueva no se puede tomar, la transacción se deshace y la vieja (y su solicitud) se quedan igual.
       for (const t of current) {
-        await withdrawOpenRequest(tx, actor.id, t);
+        await withdrawOpenRequestForMember(tx, actor.id, t, 'ficha_cambiada');
         await tx.update(teamMember).set({ userId: null, updatedAt: new Date() }).where(eq(teamMember.id, t.id));
       }
       if (id) {

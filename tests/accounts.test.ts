@@ -2,9 +2,9 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, notification, profileChangeRequest, session, teamMember, user } from '@/db/schema';
-import { createMember, getMember, insertMember, isUniqueViolation, linkTeamMember, listLinkableTeamMembers, listMembers, resendInvite, setMemberActive, updateMember } from '@/lib/accounts/service';
-import { UserFacingError } from '@/lib/errors';
-import { countUnread } from '@/lib/notifications/service';
+import { createMember, getMember, insertMember, linkTeamMember, listLinkableTeamMembers, listMembers, resendInvite, setMemberActive, updateMember } from '@/lib/accounts/service';
+import { UserFacingError, isConcurrencyFailure, isPgCode, isUniqueViolation } from '@/lib/errors';
+import { countUnread, listNotifications } from '@/lib/notifications/service';
 import { getUserPermissions, syncCatalog } from '@/lib/permissions/service';
 import { submitProfileChange } from '@/lib/team/requests';
 import { createTestDb, makeMember } from './helpers/db';
@@ -175,6 +175,13 @@ describe('ajustes', () => {
     expect(isUniqueViolation({ code: '23503' })).toBe(false);
     expect(isUniqueViolation(new Error('x'))).toBe(false);
   });
+
+  it('reconoce interbloqueos y choques de transacciones, también envueltos', () => {
+    expect(isConcurrencyFailure({ code: '40P01' })).toBe(true);
+    expect(isConcurrencyFailure(new Error('x', { cause: { code: '40001' } }))).toBe(true);
+    expect(isConcurrencyFailure({ code: '23505' })).toBe(false);
+    expect(isPgCode(new Error('x', { cause: { code: '23503' } }), '23503')).toBe(true);
+  });
 });
 
 describe('ficha del equipo', () => {
@@ -269,6 +276,12 @@ describe('ficha del equipo', () => {
     expect((await db.select().from(notification).where(eq(notification.refId, reqId))).every((n) => n.readAt)).toBe(true);
     expect((await db.select().from(auditLog)).map((x) => x.summary)).toContain('Se retiró la solicitud de cambio de Vero porque cambió la cuenta ligada a su ficha');
 
+    // A la coach se le avisa para que la mande de nuevo.
+    expect((await listNotifications(db, coach.id))[0]).toMatchObject({
+      message: 'Tu solicitud de cambio se retiró porque cambió tu ficha del equipo. Puedes mandarla de nuevo.',
+      href: '/panel/mi-perfil',
+    });
+
     // Con la ficha nueva puede pedir otra vez; al quitarla también se retira.
     const { id: req2 } = await submitProfileChange(db, coach, { bio: 'Otra bio.', certification: '', photoId: null });
     await linkTeamMember(db, duena, coach.id, null);
@@ -280,5 +293,35 @@ describe('ficha del equipo', () => {
     const coach = await makeMember(db, { role: 'coach' });
     const a = await ficha('Vero');
     await expect(linkTeamMember(db, coach, coach.id, a)).rejects.toThrow('No tienes permiso');
+  });
+});
+
+describe('desactivar a una coach con solicitud abierta', () => {
+  it('retira su solicitud y cierra los avisos, sin avisarle a ella', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { name: 'Vero', role: 'coach' });
+    await db.insert(teamMember).values({ name: 'Vero', role: 'Instructora', kind: 'instructora', sortOrder: 1, userId: coach.id });
+    const { id: reqId } = await submitProfileChange(db, coach, { bio: 'Bio nueva.', certification: '', photoId: null });
+    expect(await countUnread(db, duena.id)).toBe(1);
+
+    await setMemberActive(db, duena, coach.id, false);
+    const [r] = await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, reqId));
+    expect(r.status).toBe('retirada');
+    expect(await countUnread(db, duena.id)).toBe(0);
+    expect(await countUnread(db, coach.id)).toBe(0);
+    expect((await db.select().from(auditLog)).map((x) => x.summary)).toContain('Se retiró la solicitud de cambio de Vero porque se desactivó su cuenta');
+    // La ficha sigue ligada: al reactivarla, puede volver a pedir.
+    expect((await getMember(db, coach.id))?.teamMember?.name).toBe('Vero');
+  });
+});
+
+describe('ligar ficha y permisos en la base', () => {
+  it('quien perdió el permiso en la base ya no puede ligar', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { role: 'coach' });
+    const [t] = await db.insert(teamMember).values({ name: 'Vero', role: 'Instructora', kind: 'instructora', sortOrder: 1 }).returning({ id: teamMember.id });
+    await db.update(user).set({ active: false }).where(eq(user.id, duena.id));
+    await expect(linkTeamMember(db, duena, coach.id, t.id)).rejects.toThrow(UserFacingError);
+    expect((await getMember(db, coach.id))?.teamMember).toBeNull();
   });
 });

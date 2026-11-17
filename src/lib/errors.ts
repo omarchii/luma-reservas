@@ -17,3 +17,20 @@ export class ConflictError extends UserFacingError {
     this.name = 'ConflictError';
   }
 }
+
+/** Revisa el código de error de Postgres, también si viene envuelto en `cause` (Drizzle, PGlite, pg). */
+export function isPgCode(err: unknown, code: string): boolean {
+  let e: unknown = err;
+  for (let i = 0; e && i < 4; i++) {
+    if ((e as { code?: unknown }).code === code) return true;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+export const isUniqueViolation = (err: unknown) => isPgCode(err, '23505');
+
+export const CONCURRENT_CHANGE = 'Alguien más estaba cambiando esto al mismo tiempo. Intenta de nuevo.';
+
+/** Dos transacciones se esperaron entre sí (40P01) o no se pudieron ordenar (40001): basta con volver a intentar. */
+export const isConcurrencyFailure = (err: unknown) => isPgCode(err, '40P01') || isPgCode(err, '40001');
