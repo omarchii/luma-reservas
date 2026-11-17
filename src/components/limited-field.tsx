@@ -19,10 +19,12 @@ type Props = {
   readOnly?: boolean;
   type?: 'text' | 'tel';
   onBlur?: () => void;
+  /** Se está guardando: se anuncia, pero se puede seguir escribiendo. */
+  busy?: boolean;
 };
 
 /** Campo con contador ("142 de 180") que no deja escribir de más y avisa si recortó algo pegado. */
-export function LimitedField({ id, label, value, onChange, max, multiline, hint, error, readOnly, type = 'text', onBlur }: Props) {
+export function LimitedField({ id, label, value, onChange, max, multiline, hint, error, readOnly, type = 'text', onBlur, busy }: Props) {
   // El aviso de recorte vale solo para el texto que quedó al pegar: si se escribe algo más
   // o el valor cambia desde fuera, deja de mostrarse.
   const [trim, setTrim] = useState<{ text: string; forValue: string } | null>(null);
@@ -62,6 +64,7 @@ export function LimitedField({ id, label, value, onChange, max, multiline, hint,
     onBlur,
     onPaste: handlePaste,
     'aria-invalid': error ? true : undefined,
+    'aria-busy': busy || undefined,
     'aria-describedby': describedBy || undefined,
   } as const;
 

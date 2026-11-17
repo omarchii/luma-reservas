@@ -22,8 +22,28 @@ const EMPTY: { [K in SettingKey]: SettingValue<K> } = {
   reservas: { enlaceReservas: '' },
 };
 
+/** Si a lo guardado le falta un campo (dato viejo o dañado), se completa con vacío para que la pantalla no truene. */
+function withDefaults<K extends SettingKey>(key: K, stored: unknown): SettingValue<K> {
+  const base = EMPTY[key];
+  const v = typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+  const merged = { ...base, ...v } as Record<string, unknown>;
+  for (const [f, empty] of Object.entries(base)) {
+    if (typeof empty === 'string' && typeof merged[f] !== 'string') merged[f] = empty;
+  }
+  if (key === 'horario') {
+    const rows = Array.isArray(merged.renglones) ? merged.renglones : [];
+    const clean = rows.map((r) => {
+      const o = typeof r === 'object' && r !== null ? (r as Record<string, unknown>) : {};
+      return { dias: typeof o.dias === 'string' ? o.dias : '', horas: typeof o.horas === 'string' ? o.horas : '' };
+    });
+    merged.renglones = clean.length > 0 ? clean : EMPTY.horario.renglones;
+  }
+  return merged as SettingValue<K>;
+}
+
 function initialFor<K extends SettingKey>(initial: Initial, key: K): Saved<K> {
-  return (initial[key] as Saved<K> | null) ?? { value: EMPTY[key], version: null };
+  const stored = initial[key] as Saved<K> | null;
+  return stored ? { value: withDefaults(key, stored.value), version: stored.version } : { value: EMPTY[key], version: null };
 }
 
 export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit: boolean }) {
@@ -73,6 +93,7 @@ function Section<K extends SettingKey>({
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
+          // Enter en un campo también envía: sin permiso o sin cambios no se hace nada (save lo revisa).
           void form.save();
         }}
         className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6"
@@ -84,7 +105,7 @@ function Section<K extends SettingKey>({
           {description && <p className="text-base text-muted-foreground">{description}</p>}
         </div>
         {children}
-        {form.conflict && <ConflictNotice busy={form.saving} onReload={() => void form.loadLatest()} onForce={() => void form.save(true)} />}
+        {form.conflict > 0 && <ConflictNotice key={form.conflict} busy={form.saving} onReload={() => void form.loadLatest()} onForce={() => void form.save(true)} />}
         <FormError id={`${k}-form-error`} message={form.formError} />
         {canEdit && (
           <div className="flex flex-wrap items-center gap-4">
@@ -104,7 +125,7 @@ function useDirtyReport<K extends SettingKey>(k: K, dirty: boolean, onDirty: Sec
 }
 
 function Contacto({ initial, canEdit, onDirty }: SectionProps<'contacto'>) {
-  const f = useSettingForm('contacto', initial);
+  const f = useSettingForm('contacto', initial, canEdit);
   useDirtyReport('contacto', f.dirty, onDirty);
   const v = f.value;
   return (
@@ -116,6 +137,7 @@ function Contacto({ initial, canEdit, onDirty }: SectionProps<'contacto'>) {
         max={TEXT_LIMITS.phone}
         value={v.telefono}
         readOnly={!canEdit}
+        busy={f.saving}
         error={f.errors.telefono}
         onChange={(t) => f.update({ ...v, telefono: t }, 'telefono')}
         hint="Así se ve en tu página, por ejemplo +52 998 407 8307."
@@ -127,6 +149,7 @@ function Contacto({ initial, canEdit, onDirty }: SectionProps<'contacto'>) {
         inputMode="tel"
         value={v.whatsapp}
         readOnly={!canEdit}
+        busy={f.saving}
         error={f.errors.whatsapp}
         onChange={(t) => f.update({ ...v, whatsapp: t }, 'whatsapp')}
         hint="El número con lada del país. Puedes escribirlo con espacios."
@@ -137,6 +160,7 @@ function Contacto({ initial, canEdit, onDirty }: SectionProps<'contacto'>) {
         type="email"
         value={v.correo}
         readOnly={!canEdit}
+        busy={f.saving}
         error={f.errors.correo}
         onChange={(t) => f.update({ ...v, correo: t }, 'correo')}
       />
@@ -145,7 +169,7 @@ function Contacto({ initial, canEdit, onDirty }: SectionProps<'contacto'>) {
 }
 
 function Direccion({ initial, canEdit, onDirty }: SectionProps<'direccion'>) {
-  const f = useSettingForm('direccion', initial);
+  const f = useSettingForm('direccion', initial, canEdit);
   useDirtyReport('direccion', f.dirty, onDirty);
   const v = f.value;
   return (
@@ -156,6 +180,7 @@ function Direccion({ initial, canEdit, onDirty }: SectionProps<'direccion'>) {
         max={TEXT_LIMITS.address}
         value={v.direccion}
         readOnly={!canEdit}
+        busy={f.saving}
         error={f.errors.direccion}
         onChange={(t) => f.update({ ...v, direccion: t }, 'direccion')}
       />
@@ -165,6 +190,7 @@ function Direccion({ initial, canEdit, onDirty }: SectionProps<'direccion'>) {
         type="url"
         value={v.enlaceMapa}
         readOnly={!canEdit}
+        busy={f.saving}
         error={f.errors.enlaceMapa}
         onChange={(t) => f.update({ ...v, enlaceMapa: t }, 'enlaceMapa')}
         hint="En Google Maps: busca el estudio, toca Compartir y copia el enlace."
@@ -173,23 +199,51 @@ function Direccion({ initial, canEdit, onDirty }: SectionProps<'direccion'>) {
   );
 }
 
+let rowSeq = 0;
+const newRowId = () => `r${++rowSeq}`;
+
 function Horario({ initial, canEdit, onDirty }: SectionProps<'horario'>) {
-  const f = useSettingForm('horario', initial);
+  const f = useSettingForm('horario', initial, canEdit);
   useDirtyReport('horario', f.dirty, onDirty);
   const rows = f.value.renglones;
+  // Claves estables de cada renglón (solo en pantalla, no van al servidor): así React no mezcla
+  // los campos al quitar uno. Si los renglones cambian desde fuera ("Ver lo nuevo"), se ajustan.
+  const [ids, setIds] = useState(() => rows.map(newRowId));
+  if (ids.length !== rows.length) setIds(rows.map((_, i) => ids[i] ?? newRowId()));
+  // Después de agregar o quitar, el foco va a donde siguen trabajando (cuando ya se dibujó).
+  const [focusAfter, setFocusAfter] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    if (focusAfter) document.getElementById(focusAfter.id)?.focus();
+  }, [focusAfter]);
+
   const setRow = (i: number, patch: Partial<(typeof rows)[number]>, field: string) =>
     f.update({ renglones: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) }, `renglones.${i}.${field}`);
+
+  function removeRow(i: number) {
+    setIds(ids.filter((_, j) => j !== i));
+    // Al quitar un renglón cambian las posiciones: se borran los errores para no señalar el campo equivocado.
+    f.update({ renglones: rows.filter((_, j) => j !== i) }, true);
+    setFocusAfter({ id: i > 0 ? `horario-renglones.${i - 1}.dias` : 'horario-agregar' });
+  }
+
+  function addRow() {
+    setIds([...ids, newRowId()]);
+    f.update({ renglones: [...rows, { dias: '', horas: '' }] }, 'renglones');
+    setFocusAfter({ id: `horario-renglones.${rows.length}.dias` });
+  }
+
   return (
     <Section k="horario" form={f} canEdit={canEdit} description="Cuándo abre el estudio. El horario de clases se cambia en otra sección más adelante.">
       <ul className="flex flex-col gap-6">
         {rows.map((r, i) => (
-          <li key={i} className="flex flex-col gap-3 border-b border-border pb-6 last:border-0 last:pb-0">
+          <li key={ids[i] ?? i} className="flex flex-col gap-3 border-b border-border pb-6 last:border-0 last:pb-0">
             <LimitedField
               id={`horario-renglones.${i}.dias`}
               label={`Días (renglón ${i + 1})`}
               max={TEXT_LIMITS.hoursDays}
               value={r.dias}
               readOnly={!canEdit}
+              busy={f.saving}
               error={f.errors[`renglones.${i}.dias`]}
               onChange={(t) => setRow(i, { dias: t }, 'dias')}
             />
@@ -199,13 +253,13 @@ function Horario({ initial, canEdit, onDirty }: SectionProps<'horario'>) {
               max={TEXT_LIMITS.hoursLine}
               value={r.horas}
               readOnly={!canEdit}
+              busy={f.saving}
               error={f.errors[`renglones.${i}.horas`]}
               onChange={(t) => setRow(i, { horas: t }, 'horas')}
               hint={i === 0 ? 'Ejemplo: 6AM - 11AM · 5PM - 10PM, o Cerrado.' : undefined}
             />
             {canEdit && rows.length > 1 && (
-              // Al quitar un renglón cambian las posiciones: se borran los errores para no señalar el campo equivocado.
-              <Button type="button" variant="ghost" className="self-start" onClick={() => f.update({ renglones: rows.filter((_, j) => j !== i) }, true)}>
+              <Button type="button" variant="ghost" className="self-start" onClick={() => removeRow(i)}>
                 <Trash2 className="size-5" aria-hidden /> Quitar renglón {i + 1}
               </Button>
             )}
@@ -218,7 +272,7 @@ function Horario({ initial, canEdit, onDirty }: SectionProps<'horario'>) {
         </p>
       )}
       {canEdit && rows.length < 7 && (
-        <Button type="button" variant="outline" className="self-start" onClick={() => f.update({ renglones: [...rows, { dias: '', horas: '' }] }, 'renglones')}>
+        <Button id="horario-agregar" type="button" variant="outline" className="self-start" onClick={addRow}>
           <Plus className="size-5" aria-hidden /> Agregar renglón
         </Button>
       )}
@@ -227,7 +281,7 @@ function Horario({ initial, canEdit, onDirty }: SectionProps<'horario'>) {
 }
 
 function Redes({ initial, canEdit, onDirty }: SectionProps<'redes'>) {
-  const f = useSettingForm('redes', initial);
+  const f = useSettingForm('redes', initial, canEdit);
   useDirtyReport('redes', f.dirty, onDirty);
   return (
     <Section k="redes" form={f} canEdit={canEdit}>
@@ -237,6 +291,7 @@ function Redes({ initial, canEdit, onDirty }: SectionProps<'redes'>) {
         type="url"
         value={f.value.instagram}
         readOnly={!canEdit}
+        busy={f.saving}
         error={f.errors.instagram}
         onChange={(t) => f.update({ instagram: t }, 'instagram')}
         hint="El enlace completo, por ejemplo https://instagram.com/lumapilates.cun. Déjalo vacío para no mostrarlo."
@@ -246,7 +301,7 @@ function Redes({ initial, canEdit, onDirty }: SectionProps<'redes'>) {
 }
 
 function Reservas({ initial, canEdit, onDirty }: SectionProps<'reservas'>) {
-  const f = useSettingForm('reservas', initial);
+  const f = useSettingForm('reservas', initial, canEdit);
   useDirtyReport('reservas', f.dirty, onDirty);
   return (
     <Section k="reservas" form={f} canEdit={canEdit} description="A dónde lleva el botón Reservar de tu página.">
@@ -256,6 +311,7 @@ function Reservas({ initial, canEdit, onDirty }: SectionProps<'reservas'>) {
         type="url"
         value={f.value.enlaceReservas}
         readOnly={!canEdit}
+        busy={f.saving}
         error={f.errors.enlaceReservas}
         onChange={(t) => f.update({ enlaceReservas: t }, 'enlaceReservas')}
       />

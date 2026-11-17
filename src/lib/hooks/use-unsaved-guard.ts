@@ -3,7 +3,10 @@
 import { useEffect } from 'react';
 import { UNSAVED_LEAVE } from '@/lib/messages';
 
-/** Con cambios sin guardar: avisa al cerrar la pestaña y pregunta antes de seguir un enlace de la página. */
+/**
+ * Con cambios sin guardar: avisa al cerrar la pestaña y pregunta antes de seguir un enlace de la página.
+ * Límites: no atrapa el botón Atrás del navegador ni la navegación desde código (`router.push`).
+ */
 export function useUnsavedGuard(dirty: boolean) {
   useEffect(() => {
     if (!dirty) return;

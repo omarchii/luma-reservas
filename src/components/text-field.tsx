@@ -14,10 +14,12 @@ type Props = {
   error?: string;
   readOnly?: boolean;
   maxLength?: number;
+  /** Se está guardando: se anuncia, pero se puede seguir escribiendo. */
+  busy?: boolean;
 };
 
 /** Campo sin contador, para lo que no se ve en la web o no tiene límite de diseño. */
-export function TextField({ id, label, value, onChange, type = 'text', inputMode, hint, error, readOnly, maxLength = 300 }: Props) {
+export function TextField({ id, label, value, onChange, type = 'text', inputMode, hint, error, readOnly, maxLength = 300, busy }: Props) {
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
   return (
     <div className="flex flex-col gap-2">
@@ -37,6 +39,7 @@ export function TextField({ id, label, value, onChange, type = 'text', inputMode
         autoComplete="off"
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={error ? true : undefined}
+        aria-busy={busy || undefined}
         aria-describedby={describedBy}
         className="read-only:bg-muted"
       />
