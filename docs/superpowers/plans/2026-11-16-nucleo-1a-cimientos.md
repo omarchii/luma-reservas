@@ -3082,3 +3082,10 @@ git commit -m "README del sistema"
 
 - **1B:** la tabla de ajustes con esquema por grupo; Datos del estudio con los límites de texto de la spec (contador, recorte al pegar y revisión en el servidor); fotos en R2 con recorte y vista previa; Equipo; solicitudes de las coaches con antes/ahora, aprobar o rechazar y aviso por correo; ligar la cuenta de una coach con su ficha (al agregar persona con rol Coach); Galería de 3 espacios; "Ver como"; los destinos nuevos en `NAV_ITEMS` con su permiso.
 - **1C:** cambios sin publicar y su resumen en palabras simples; `/api/public/site`; botón Publicar con `workflow_dispatch` y su flujo (tarjeta oscura, hoja "Vas a publicar", éxito con palomita, error con Reintentar); la web de Astro lee el endpoint con copia guardada; Motion; despliegue en Railway (verificar costo de un ambiente) y correo real (verificar Resend u otro: límites y precio en documentación oficial); `reservas.lumapilates.mx` cuando el dominio esté listo.
+
+### Pendientes que salieron al ejecutar 1A (para 1C)
+
+- **IP real detrás de Railway:** revisar qué cabeceras manda el proxy de Railway y configurar `advanced.ipAddress.ipAddressHeaders` (o `trustedProxies`) en Better Auth. Sin eso, el límite de intentos de entrada puede juntar a todas en una sola cubeta (bloqueo para todas) o dejarse saltar con IPs falsas.
+- **Variables obligatorias en producción:** `BETTER_AUTH_SECRET` (sin ella el servidor se cae al primer uso), `DATABASE_URL` (sin ella falla a propósito), `BETTER_AUTH_URL` con la URL pública (de ella dependen los orígenes confiables y los enlaces de los correos) y `EMAIL_PROVIDER` (sin ella falla a propósito).
+- **El límite de intentos vive en memoria:** se reinicia en cada despliegue. Aceptable con una sola instancia.
+- **Desviaciones de API ya resueltas en 1A:** el CLI de Better Auth 1.7 es el paquete `auth` (`npx -y auth@1.7.25 …`); los scripts de `tsx` corren como CommonJS (sin `await` de nivel superior); la invitación se manda con `src/lib/invite.ts` (no con `requestPasswordReset`, que esconde los errores de envío); el código de error de una cuenta desactivada al entrar es `FAILED_TO_CREATE_SESSION`.
