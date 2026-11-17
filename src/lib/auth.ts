@@ -25,6 +25,7 @@ export const DISABLED_AUTH_PATHS = [
   '/refresh-token',
   '/account-info',
   '/update-session',
+  '/verify-password', // permite adivinar la contraseña sin el límite de intentos del inicio de sesión
 ];
 
 export function createAuth(database: Db) {
