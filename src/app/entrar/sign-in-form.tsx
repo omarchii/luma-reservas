@@ -15,6 +15,7 @@ const NETWORK_ERROR = 'No pudimos conectar. Revisa tu internet e intenta de nuev
 export function SignInForm({ next }: { next: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [mismatch, setMismatch] = useState(false);
   const [pending, setPending] = useState(false);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -22,6 +23,7 @@ export function SignInForm({ next }: { next: string }) {
     const form = new FormData(e.currentTarget);
     setPending(true);
     setError(null);
+    setMismatch(false);
     try {
       const { error } = await authClient.signIn.email({
         email: String(form.get('email')).trim(),
@@ -35,6 +37,7 @@ export function SignInForm({ next }: { next: string }) {
         } else if (!error.status) {
           setError(NETWORK_ERROR);
         } else {
+          setMismatch(true);
           setError('El correo o la contraseña no coinciden. Revísalos e intenta de nuevo.');
         }
         setPending(false);
@@ -58,7 +61,7 @@ export function SignInForm({ next }: { next: string }) {
           name="email"
           type="email"
           autoComplete="email"
-          aria-invalid={error ? true : undefined}
+          aria-invalid={mismatch ? true : undefined}
           aria-describedby={error ? 'form-error' : undefined}
           required
         />
@@ -69,7 +72,7 @@ export function SignInForm({ next }: { next: string }) {
           id="password"
           name="password"
           autoComplete="current-password"
-          aria-invalid={error ? true : undefined}
+          aria-invalid={mismatch ? true : undefined}
           aria-describedby={error ? 'form-error' : undefined}
           required
         />

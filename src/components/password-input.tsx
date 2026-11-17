@@ -15,7 +15,7 @@ export function PasswordInput({ className, ...props }: Props) {
       <Input {...props} type={visible ? 'text' : 'password'} className={cn('pr-28', className)} />
       <button
         type="button"
-        aria-pressed={visible}
+        aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
         onClick={() => setVisible((v) => !v)}
         className="absolute inset-y-0 right-0 flex h-12 items-center gap-1.5 rounded-lg px-3 text-base text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
