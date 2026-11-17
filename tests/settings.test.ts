@@ -1,10 +1,10 @@
 import { desc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog } from '@/db/schema';
+import { auditLog, setting } from '@/db/schema';
 import { ConflictError, UserFacingError } from '@/lib/errors';
 import { syncCatalog } from '@/lib/permissions/service';
-import { getSetting, readAllSettings, saveSetting } from '@/lib/settings/service';
+import { getSetting, readAllSettings, saveSetting, writeSettingRow } from '@/lib/settings/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
@@ -86,5 +86,61 @@ describe('readAllSettings', () => {
     expect(all.contacto?.value.telefono).toBe('+52 998 407 8307');
     expect(all.horario).toBeNull();
     expect(Object.keys(all).sort()).toEqual(['contacto', 'direccion', 'horario', 'redes', 'reservas']);
+  });
+});
+
+describe('contacto', () => {
+  it('agrega el 52 a un WhatsApp de 10 dígitos', async () => {
+    const duena = await makeMember(db);
+    const r = await saveSetting(db, duena, 'contacto', { ...contacto, whatsapp: '998 407 8307' }, { expectedVersion: null });
+    expect((r.value as { whatsapp: string }).whatsapp).toBe('529984078307');
+  });
+
+  it('rechaza un teléfono con letras o con pocos números', async () => {
+    const duena = await makeMember(db);
+    const letras = await saveSetting(db, duena, 'contacto', { ...contacto, telefono: '998 abc' }, { expectedVersion: null }).catch((e) => e);
+    expect(letras.field).toBe('telefono');
+    expect(letras.message).toBe('Revisa el teléfono: usa solo números, espacios, +, paréntesis o guiones.');
+    const corto = await saveSetting(db, duena, 'contacto', { ...contacto, telefono: '998 12' }, { expectedVersion: null }).catch((e) => e);
+    expect(corto.message).toBe('Revisa el teléfono: le faltan números, escribe al menos 7.');
+    await expect(saveSetting(db, duena, 'contacto', { ...contacto, telefono: '(998) 407-8307' }, { expectedVersion: null })).resolves.toMatchObject({ version: 1 });
+  });
+});
+
+describe('guardar con una pestaña vieja', () => {
+  it('si lo enviado es igual a lo guardado, no hay conflicto', async () => {
+    const duena = await makeMember(db);
+    await saveSetting(db, duena, 'contacto', contacto, { expectedVersion: null });
+    await saveSetting(db, duena, 'contacto', { ...contacto, telefono: '998 111 2222' }, { expectedVersion: 1 });
+    const r = await saveSetting(db, duena, 'contacto', { ...contacto, telefono: '998 111 2222' }, { expectedVersion: 1 });
+    expect(r.version).toBe(2);
+  });
+});
+
+describe('primer guardado al mismo tiempo', () => {
+  const value = { telefono: '998 111 2222', whatsapp: '529984078307', correo: 'a@b.mx' };
+
+  it('si otra persona creó la fila entre la lectura y la escritura, es un conflicto', async () => {
+    const duena = await makeMember(db);
+    await db.insert(setting).values({ key: 'contacto', value: { ...value, telefono: '998 000 0000' }, version: 1, updatedBy: duena.id });
+    await expect(writeSettingRow(db, 'contacto', value, duena.id, null, false)).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it('con forzar, actualiza la fila que creó la otra persona', async () => {
+    const duena = await makeMember(db);
+    await db.insert(setting).values({ key: 'contacto', value: { ...value, telefono: '998 000 0000' }, version: 1, updatedBy: duena.id });
+    const r = await db.transaction((tx) => writeSettingRow(tx, 'contacto', value, duena.id, null, true));
+    expect(r).toEqual({ version: 2, labels: ['el teléfono'] });
+    expect((await getSetting(db, 'contacto'))?.value.telefono).toBe('998 111 2222');
+  });
+
+  it('dos primeros guardados forzados a la vez terminan bien', async () => {
+    const a = await makeMember(db);
+    const b = await makeMember(db);
+    await Promise.all([
+      saveSetting(db, a, 'contacto', contacto, { expectedVersion: null, force: true }),
+      saveSetting(db, b, 'contacto', { ...contacto, telefono: '998 333 4444' }, { expectedVersion: null, force: true }),
+    ]);
+    expect((await getSetting(db, 'contacto'))?.version).toBe(2);
   });
 });

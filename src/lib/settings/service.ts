@@ -36,6 +36,35 @@ function changedLabels<K extends SettingKey>(key: K, before: SettingValue<K> | n
   return Object.keys(labels).filter((f) => JSON.stringify(before?.[f as keyof typeof before]) !== JSON.stringify(after[f as keyof typeof after])).map((f) => labels[f]);
 }
 
+type SettingRow = typeof setting.$inferSelect;
+
+/**
+ * Escribe la fila del ajuste. Si no había fila al leer (`current` null) intenta crearla; si otra persona
+ * la creó en ese momento, sin `force` es un conflicto y con `force` se vuelve a leer y se actualiza.
+ * Devuelve la versión nueva y qué campos cambiaron (vacío si no cambió nada).
+ */
+export async function writeSettingRow<K extends SettingKey>(
+  tx: DbOrTx,
+  key: K,
+  value: SettingValue<K>,
+  actorId: string,
+  current: SettingRow | null,
+  force: boolean,
+): Promise<{ version: number; labels: string[] }> {
+  if (!current) {
+    const [inserted] = await tx.insert(setting).values({ key, value, version: 1, updatedBy: actorId }).onConflictDoNothing({ target: setting.key }).returning();
+    if (inserted) return { version: 1, labels: changedLabels(key, null, value) };
+    if (!force) throw new ConflictError();
+    [current] = await tx.select().from(setting).where(eq(setting.key, key)).for('update');
+    if (!current) throw new ConflictError();
+  }
+  const labels = changedLabels(key, toRecord(key, current).value, value);
+  if (labels.length === 0) return { version: current.version, labels };
+  const version = current.version + 1;
+  await tx.update(setting).set({ value, version, updatedBy: actorId, updatedAt: new Date() }).where(eq(setting.key, key));
+  return { version, labels };
+}
+
 export async function saveSetting(
   db: Db,
   actor: Actor,
@@ -49,19 +78,14 @@ export async function saveSetting(
 
   return db.transaction(async (tx) => {
     const [current] = await tx.select().from(setting).where(eq(setting.key, key)).for('update');
+    // Si lo enviado es igual a lo guardado no hay nada que hacer, aunque la pestaña tenga una versión vieja.
+    if (current && changedLabels(key, toRecord(key, current).value, value).length === 0) return { value, version: current.version };
     if (!opts.force && (current?.version ?? null) !== opts.expectedVersion) throw new ConflictError();
 
-    const before = current ? toRecord(key, current).value : null;
-    const labels = changedLabels(key, before, value);
-    if (current && labels.length === 0) return { value, version: current.version };
-
-    const version = (current?.version ?? 0) + 1;
-    if (current) {
-      await tx.update(setting).set({ value, version, updatedBy: actor.id, updatedAt: new Date() }).where(eq(setting.key, key));
-    } else {
-      await tx.insert(setting).values({ key, value, version, updatedBy: actor.id });
+    const { version, labels } = await writeSettingRow(tx, key, value, actor.id, current ?? null, !!opts.force);
+    if (labels.length > 0) {
+      await logAudit(tx, { actorId: actor.id, action: 'estudio.guardar', entity: 'estudio', entityId: key, summary: `Cambió ${joinEs(labels)} del estudio` });
     }
-    await logAudit(tx, { actorId: actor.id, action: 'estudio.guardar', entity: 'estudio', entityId: key, summary: `Cambió ${joinEs(labels)} del estudio` });
     return { value, version };
   });
 }

@@ -7,11 +7,15 @@ import { httpsUrl, limitedText, optionalHttpsUrl } from '@/lib/content/schemas';
  */
 export const SETTING_SCHEMAS = {
   contacto: z.object({
-    telefono: limitedText('phone', { label: 'El teléfono', required: 'Escribe el teléfono.' }),
+    telefono: limitedText('phone', { label: 'El teléfono', required: 'Escribe el teléfono.' })
+      .refine((v) => v === '' || /^[+\d\s()-]+$/.test(v), 'Revisa el teléfono: usa solo números, espacios, +, paréntesis o guiones.')
+      .refine((v) => v === '' || v.replace(/\D/g, '').length >= 7, 'Revisa el teléfono: le faltan números, escribe al menos 7.'),
     whatsapp: z
       .string({ error: 'Revisa los datos.' })
       .transform((v) => v.replace(/\D/g, ''))
-      .pipe(z.string().regex(/^\d{10,15}$/, 'Revisa el WhatsApp: escribe el número con lada, por ejemplo 52 998 407 8307.')),
+      // 10 dígitos es un número de México sin lada de país: se le agrega el 52.
+      .transform((v) => (v.length === 10 ? `52${v}` : v))
+      .pipe(z.string().regex(/^\d{11,15}$/, 'Revisa el WhatsApp: escribe el número con lada, por ejemplo 52 998 407 8307.')),
     correo: z
       .string({ error: 'Revisa los datos.' })
       .trim()
