@@ -15,6 +15,20 @@
       "when": 1794873926856,
       "tag": "0001_luxuriant_doorman",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794899270157,
+      "tag": "0002_broken_hellcat",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794899278904,
+      "tag": "0003_plantillas-sin-estudio-ver",
+      "breakpoints": true
     }
   ]
 }

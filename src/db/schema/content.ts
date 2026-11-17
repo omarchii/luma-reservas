@@ -1,0 +1,106 @@
+import { sql } from 'drizzle-orm';
+import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { user } from './auth';
+
+// Las tablas nuevas guardan la hora con zona horaria (las de 1A se unifican en 1C).
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+
+/** Una foto ya procesada: versión chica y grande en el almacén (disco o R2). */
+export const photo = pgTable('photo', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  smallKey: text('small_key').notNull(),
+  largeKey: text('large_key').notNull(),
+  /** Medidas de la versión grande. */
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+/** Ajustes del estudio: una fila por grupo (contacto, direccion, horario, redes, reservas). */
+export const setting = pgTable('setting', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  version: integer('version').notNull().default(1),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** Coaches y fundadoras que muestra la web. Se ocultan, no se borran. */
+export const teamMember = pgTable('team_member', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  role: text('role').notNull(),
+  certification: text('certification').notNull().default(''),
+  bio: text('bio').notNull().default(''),
+  /** 'fundadora' | 'instructora' */
+  kind: text('kind').notNull(),
+  photoId: uuid('photo_id').references(() => photo.id, { onDelete: 'set null' }),
+  sortOrder: integer('sort_order').notNull(),
+  visible: boolean('visible').notNull().default(true),
+  /** Cuenta de la coach que puede proponer cambios a esta ficha. */
+  userId: text('user_id')
+    .unique()
+    .references(() => user.id, { onDelete: 'set null' }),
+  version: integer('version').notNull().default(1),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/**
+ * Lo que propone una coach para su ficha. Un campo en null = "no lo cambia".
+ * status: 'en_revision' | 'aprobada' | 'rechazada' | 'retirada'.
+ */
+export const profileChangeRequest = pgTable(
+  'profile_change_request',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    teamMemberId: uuid('team_member_id')
+      .notNull()
+      .references(() => teamMember.id, { onDelete: 'cascade' }),
+    requestedBy: text('requested_by').references(() => user.id, { onDelete: 'set null' }),
+    status: text('status').notNull(),
+    bio: text('bio'),
+    certification: text('certification'),
+    photoId: uuid('photo_id').references(() => photo.id, { onDelete: 'set null' }),
+    reviewedBy: text('reviewed_by').references(() => user.id, { onDelete: 'set null' }),
+    reviewedAt: ts('reviewed_at'),
+    rejectReason: text('reject_reason'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('pcr_one_open_per_member').on(t.teamMemberId).where(sql`${t.status} = 'en_revision'`),
+    index('pcr_status_idx').on(t.status),
+  ],
+);
+
+/** Los 3 espacios de la galería de la home: 1 = vertical, 2 y 3 = cuadrados. */
+export const gallerySlot = pgTable('gallery_slot', {
+  slot: integer('slot').primaryKey(),
+  photoId: uuid('photo_id').references(() => photo.id, { onDelete: 'set null' }),
+  alt: text('alt').notNull().default(''),
+  version: integer('version').notNull().default(1),
+  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+/** Avisos dentro del panel (la campanita). Uno por persona que lo recibe. */
+export const notification = pgTable(
+  'notification',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** Frase lista para mostrar: "Gaby pidió cambiar la bio". */
+    message: text('message').notNull(),
+    /** A dónde lleva al tocarlo, siempre dentro de /panel. */
+    href: text('href').notNull(),
+    /** A qué se refiere (por ejemplo, el id de la solicitud), para cerrarlo cuando ya se resolvió. */
+    refId: text('ref_id'),
+    readAt: ts('read_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('notification_user_read_idx').on(t.userId, t.readAt), index('notification_ref_idx').on(t.refId)],
+);

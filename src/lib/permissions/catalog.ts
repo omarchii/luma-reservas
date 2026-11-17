@@ -35,8 +35,8 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
 /** Solo se usan la primera vez que aparece un rol o un permiso; después manda lo guardado en la base. */
 export const DEFAULT_ROLE_TEMPLATES: Record<RoleKey, readonly PermissionKey[]> = {
   duena: ['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'],
-  recepcion: ['estudio.ver'],
-  coach: ['estudio.ver', 'perfil.proponer'],
+  recepcion: [],
+  coach: ['perfil.proponer'],
 };
 
 export function permissionLabel(key: PermissionKey) {

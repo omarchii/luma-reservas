@@ -120,7 +120,7 @@ describe('updateMember y resendInvite', () => {
     const coach = await makeMember(db, { name: 'Gaby', role: 'coach' });
     await updateMember(db, duena, coach.id, { name: 'Gabriela', role: 'recepcion' });
     expect(await getMember(db, coach.id)).toMatchObject({ name: 'Gabriela', role: 'recepcion' });
-    expect([...(await getUserPermissions(db, coach.id))].sort()).toEqual(['estudio.ver', 'perfil.proponer']);
+    expect([...(await getUserPermissions(db, coach.id))].sort()).toEqual(['perfil.proponer']);
   });
 
   it('reenvía la invitación solo si no ha puesto contraseña', async () => {

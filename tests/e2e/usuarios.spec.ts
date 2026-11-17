@@ -17,14 +17,14 @@ test.describe('con la dueña', () => {
     await expect(page.getByText('Todavía no elige su contraseña.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reenviar invitación' })).toBeVisible();
 
-    const permiso = page.getByRole('switch', { name: /Ver los datos del estudio/ });
+    const permiso = page.getByRole('switch', { name: /Proponer cambios a su propio perfil/ });
     await expect(permiso).toBeChecked();
     await permiso.click();
     await expect(page.getByText('Guardado')).toBeVisible();
     await expect(permiso).not.toBeChecked();
 
     await page.reload();
-    await expect(page.getByRole('switch', { name: /Ver los datos del estudio/ })).not.toBeChecked();
+    await expect(page.getByRole('switch', { name: /Proponer cambios a su propio perfil/ })).not.toBeChecked();
 
     await page.getByRole('button', { name: 'Desactivar cuenta' }).click();
     await page.getByRole('button', { name: 'Sí, desactivar' }).click();
