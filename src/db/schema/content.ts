@@ -13,6 +13,8 @@ export const photo = pgTable('photo', {
   /** Medidas de la versión grande. */
   width: integer('width').notNull(),
   height: integer('height').notNull(),
+  /** Para qué se subió (PHOTO_PURPOSES): equipo, galeria_vertical o galeria_cuadrada. Una foto solo va donde corresponde. */
+  purpose: text('purpose').notNull(),
   createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
 });

@@ -95,6 +95,7 @@ async function assertOwnPhoto(tx: DbOrTx, actor: Actor, id: string | null) {
   if (!id) return;
   const [row] = await tx.select({ createdBy: photo.createdBy }).from(photo).where(eq(photo.id, id));
   if (!row || row.createdBy !== actor.id) throw new UserFacingError(PHOTO_GONE, 'photoId');
+  await assertPhotoExists(tx, id, 'equipo');
 }
 
 export async function submitProfileChange(db: Db, actor: Actor, raw: unknown) {
@@ -229,7 +230,7 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
     // Solo se ajustan los campos que la coach pidió cambiar.
     const bio = r.bio !== null ? (adj.bio ?? r.bio) : null;
     const certification = r.certification !== null ? (adj.certification ?? r.certification) : null;
-    if (r.photoId) await assertPhotoExists(tx, r.photoId);
+    if (r.photoId) await assertPhotoExists(tx, r.photoId, 'equipo');
 
     await tx
       .update(teamMember)

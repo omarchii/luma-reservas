@@ -5,7 +5,7 @@ import type { Db } from '@/db';
 import { auditLog } from '@/db/schema';
 import { ConflictError } from '@/lib/errors';
 import { GALLERY_SLOTS, listGallery, saveGallerySlot } from '@/lib/gallery/service';
-import { storePhoto } from '@/lib/photos/service';
+import { storePhoto, type PhotoPurpose } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -17,9 +17,9 @@ beforeEach(async () => {
   await syncCatalog(db);
 });
 
-async function foto(shape: 'retrato' | 'cuadrada') {
+async function foto(purpose: PhotoPurpose) {
   const img = await sharp({ create: { width: 1200, height: 1600, channels: 3, background: '#fff' } }).jpeg().toBuffer();
-  return storePhoto(db, storage, img, shape, 'center', null);
+  return storePhoto(db, storage, img, purpose, 'center', null);
 }
 
 describe('galería', () => {
@@ -34,7 +34,7 @@ describe('galería', () => {
 
   it('guarda foto y descripción, y avisa si falta la descripción', async () => {
     const duena = await makeMember(db);
-    const p = await foto('cuadrada');
+    const p = await foto('galeria_cuadrada');
     const r = await saveGallerySlot(db, duena, 2, { photoId: p.id, alt: '' }, { expectedVersion: null });
     expect(r).toEqual({ version: 1, missingAlt: true });
     const r2 = await saveGallerySlot(db, duena, 2, { photoId: p.id, alt: 'Grupo de alumnas en el estudio' }, { expectedVersion: 1 });
@@ -47,7 +47,7 @@ describe('galería', () => {
   it('revisa límites, espacio, permiso y versión', async () => {
     const duena = await makeMember(db);
     const coach = await makeMember(db, { role: 'coach' });
-    const p = await foto('retrato');
+    const p = await foto('galeria_vertical');
     await expect(saveGallerySlot(db, duena, 1, { photoId: p.id, alt: 'x'.repeat(121) }, { expectedVersion: null })).rejects.toThrow('hasta 120 letras');
     await expect(saveGallerySlot(db, duena, 4, { photoId: p.id, alt: '' }, { expectedVersion: null })).rejects.toThrow('Revisa los datos.');
     await expect(saveGallerySlot(db, coach, 1, { photoId: p.id, alt: '' }, { expectedVersion: null })).rejects.toThrow('No tienes permiso');
@@ -59,7 +59,7 @@ describe('galería', () => {
     const duena = await makeMember(db);
     await expect(saveGallerySlot(db, duena, 1, { photoId: 'no-es-id', alt: '' }, { expectedVersion: null })).rejects.toThrow('Elige una foto.');
     await expect(saveGallerySlot(db, duena, 1, { photoId: randomUUID(), alt: '' }, { expectedVersion: null })).rejects.toThrow('Esa foto ya no está');
-    const p = await foto('retrato');
+    const p = await foto('galeria_vertical');
     await saveGallerySlot(db, duena, 1, { photoId: p.id, alt: 'Arcos' }, { expectedVersion: null });
     // Igual a lo guardado (aunque el id venga en mayúsculas y la versión sea vieja): no cambia nada.
     const r = await saveGallerySlot(db, duena, 1, { photoId: p.id.toUpperCase(), alt: 'Arcos' }, { expectedVersion: null });
@@ -68,9 +68,20 @@ describe('galería', () => {
     expect(logs.filter((l) => l.action === 'galeria.guardar')).toHaveLength(1);
   });
 
+  it('solo acepta fotos subidas para ese espacio', async () => {
+    const duena = await makeMember(db);
+    const vertical = await foto('galeria_vertical');
+    const err = await saveGallerySlot(db, duena, 2, { photoId: vertical.id, alt: '' }, { expectedVersion: null }).catch((e) => e);
+    expect(err.message).toBe('Esa foto no es para este espacio. Súbela de nuevo desde aquí.');
+    expect(err.field).toBe('photoId');
+    const deEquipo = await foto('equipo');
+    await expect(saveGallerySlot(db, duena, 1, { photoId: deEquipo.id, alt: '' }, { expectedVersion: null })).rejects.toThrow('no es para este espacio');
+    expect((await listGallery(db, storage)).map((s) => s.version)).toEqual([null, null, null]);
+  });
+
   it('con "Guardar lo mío" gana aunque la versión cambió', async () => {
     const duena = await makeMember(db);
-    const p = await foto('cuadrada');
+    const p = await foto('galeria_cuadrada');
     await saveGallerySlot(db, duena, 3, { photoId: p.id, alt: 'Reformer' }, { expectedVersion: null });
     const r = await saveGallerySlot(db, duena, 3, { photoId: p.id, alt: 'Reformer junto a la ventana' }, { expectedVersion: null, force: true });
     expect(r).toEqual({ version: 2, missingAlt: false });

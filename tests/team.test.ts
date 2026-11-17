@@ -76,7 +76,7 @@ describe('equipo', () => {
     const duena = await makeMember(db);
     const { id } = await createTeamMember(db, duena, gaby);
     const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
-    const p = await storePhoto(db, storage, img, 'retrato', 'center', duena.id);
+    const p = await storePhoto(db, storage, img, 'equipo', 'center', duena.id);
     await updateTeamMember(db, duena, id, { ...gaby, photoId: p.id }, { expectedVersion: 1 });
     const m = await getTeamMember(db, storage, id);
     expect(m?.photo?.small).toBe(`memoria://${p.id}-sm.webp`);
@@ -97,13 +97,24 @@ describe('equipo', () => {
   it('la misma foto escrita en mayúsculas no cuenta como cambio', async () => {
     const duena = await makeMember(db);
     const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
-    const p = await storePhoto(db, storage, img, 'retrato', 'center', duena.id);
+    const p = await storePhoto(db, storage, img, 'equipo', 'center', duena.id);
     const { id } = await createTeamMember(db, duena, { ...gaby, photoId: p.id.toUpperCase() });
     expect((await getTeamMember(db, storage, id))?.photoId).toBe(p.id);
     const before = await auditCount();
     const r = await updateTeamMember(db, duena, id, { ...gaby, photoId: p.id.toUpperCase() }, { expectedVersion: 1 });
     expect(r.version).toBe(1);
     expect(await auditCount()).toBe(before);
+  });
+
+  it('rechaza una foto de la galería', async () => {
+    const duena = await makeMember(db);
+    const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+    const p = await storePhoto(db, storage, img, 'galeria_vertical', 'center', duena.id);
+    const err = await createTeamMember(db, duena, { ...gaby, photoId: p.id }).catch((e) => e);
+    expect(err.message).toBe('Esa foto no es para este espacio. Súbela de nuevo desde aquí.');
+    expect(err.field).toBe('photoId');
+    const { id } = await createTeamMember(db, duena, gaby);
+    await expect(updateTeamMember(db, duena, id, { ...gaby, photoId: p.id }, { expectedVersion: 1 })).rejects.toThrow('no es para este espacio');
   });
 
   it('rechaza una foto que no existe', async () => {

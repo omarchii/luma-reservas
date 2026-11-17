@@ -63,7 +63,7 @@ export async function createTeamMember(db: Db, actor: Actor, raw: unknown) {
   assertCan(actor, 'equipo.editar');
   const input = parseInput(teamInput, raw);
   return db.transaction(async (tx) => {
-    await assertPhotoExists(tx, input.photoId);
+    await assertPhotoExists(tx, input.photoId, 'equipo');
     const [{ last }] = await tx.select({ last: max(teamMember.sortOrder) }).from(teamMember);
     const [row] = await tx
       .insert(teamMember)
@@ -96,7 +96,7 @@ export async function updateTeamMember(db: Db, actor: Actor, id: string, raw: un
     const changed = (Object.keys(TEAM_FIELD_LABELS) as TeamField[]).filter((k) => input[k] !== current[k]);
     if (changed.length === 0) return { version: current.version };
     if (!opts.force && current.version !== opts.expectedVersion) throw new ConflictError();
-    if (input.photoId !== current.photoId) await assertPhotoExists(tx, input.photoId);
+    if (input.photoId !== current.photoId) await assertPhotoExists(tx, input.photoId, 'equipo');
 
     const version = current.version + 1;
     await tx.update(teamMember).set({ ...input, version, updatedAt: new Date() }).where(eq(teamMember.id, id));

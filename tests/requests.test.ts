@@ -139,7 +139,7 @@ describe('aprobar y rechazar', () => {
 
   it('aprobar con foto cambia la foto', async () => {
     const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
-    const p = await storePhoto(db, storage, img, 'retrato', 'center', coach.id);
+    const p = await storePhoto(db, storage, img, 'equipo', 'center', coach.id);
     const r = await submitProfileChange(db, coach, { bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: p.id });
     await approveProfileChange(db, duena, r.id, {}, await visto(r.id));
     expect((await ficha()).photoId).toBe(p.id);
@@ -147,16 +147,25 @@ describe('aprobar y rechazar', () => {
 
   it('la coach solo propone fotos que ella subió', async () => {
     const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
-    const ajena = await storePhoto(db, storage, img, 'retrato', 'center', duena.id);
+    const ajena = await storePhoto(db, storage, img, 'equipo', 'center', duena.id);
     const err = await submitProfileChange(db, coach, { bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: ajena.id }).catch((e) => e);
     expect(err.message).toBe('Esa foto ya no está. Súbela de nuevo.');
     expect(err.field).toBe('photoId');
     expect(await countPendingRequests(db, duena)).toBe(0);
   });
 
+  it('la coach no puede proponer una foto de la galería', async () => {
+    const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+    const p = await storePhoto(db, storage, img, 'galeria_vertical', 'center', coach.id);
+    await expect(submitProfileChange(db, coach, { bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: p.id })).rejects.toThrow(
+      'Esa foto no es para este espacio. Súbela de nuevo desde aquí.',
+    );
+    expect(await countPendingRequests(db, duena)).toBe(0);
+  });
+
   it('si se borró la foto que era lo único que pedía, no se aprueba', async () => {
     const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
-    const p = await storePhoto(db, storage, img, 'retrato', 'center', coach.id);
+    const p = await storePhoto(db, storage, img, 'equipo', 'center', coach.id);
     const r = await submitProfileChange(db, coach, { bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: p.id });
     await db.delete(photo).where(eq(photo.id, p.id));
     await expect(approveProfileChange(db, duena, r.id, {}, await visto(r.id))).rejects.toThrow(

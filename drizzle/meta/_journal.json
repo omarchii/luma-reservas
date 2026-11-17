@@ -29,6 +29,13 @@
       "when": 1794899278904,
       "tag": "0003_plantillas-sin-estudio-ver",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794947787659,
+      "tag": "0004_fotos-con-proposito",
+      "breakpoints": true
     }
   ]
 }
