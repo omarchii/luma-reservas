@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { ROLE_KEYS, ROLE_LABELS, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { resendInviteAction, setActiveAction, setPermissionAction, updateMemberAction } from '../actions';
 import { NETWORK_ERROR } from '@/lib/messages';
@@ -23,7 +24,6 @@ type MemberData = {
   invitationPending: boolean;
   permissions: PermissionKey[];
 };
-
 
 export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; isSelf: boolean; catalog: CatalogEntry[] }) {
   const router = useRouter();
@@ -55,33 +55,7 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
   const reactivateRef = useRef<HTMLButtonElement>(null);
   const focusReactivate = useRef(false);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-
-  // Con cambios sin guardar, cualquier enlace de la página pregunta antes de irse.
-  useEffect(() => {
-    if (!dirty) return;
-    const ask = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
-      if (!link || (link.getAttribute('target') ?? '_self') !== '_self') return;
-      const href = link.getAttribute('href') ?? '';
-      if (href.startsWith('#')) return;
-      if (!window.confirm('Tienes cambios sin guardar. ¿Salir de todos modos?')) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    document.addEventListener('click', ask, true);
-    return () => document.removeEventListener('click', ask, true);
-  }, [dirty]);
+  useUnsavedGuard(dirty);
 
   useEffect(() => {
     if (focusReactivate.current && !active && !changingActive) {
