@@ -60,7 +60,9 @@ function changedLabels(current: SlotRow | null | undefined, input: SlotInput): s
   return [input.photoId !== (current?.photoId ?? null) && 'la foto', input.alt !== (current?.alt ?? '') && 'la descripción'].filter((v): v is string => !!v);
 }
 
-export async function saveGallerySlot(db: Db, actor: Actor, slot: number, raw: unknown, opts: { expectedVersion: number | null; force?: boolean }) {
+export type GallerySlotSaved = { version: number; missingAlt: boolean; value: { photoId: string; alt: string } };
+
+export async function saveGallerySlot(db: Db, actor: Actor, slot: number, raw: unknown, opts: { expectedVersion: number | null; force?: boolean }): Promise<GallerySlotSaved> {
   assertCan(actor, 'galeria.editar');
   const def = GALLERY_SLOTS.find((s) => s.slot === slot);
   if (!def) throw new UserFacingError('Revisa los datos.');
@@ -71,7 +73,7 @@ export async function saveGallerySlot(db: Db, actor: Actor, slot: number, raw: u
     // A propósito no se puede dejar un espacio vacío: la web siempre muestra las 3 fotos, así que solo se cambia.
     let [current] = await tx.select().from(gallerySlot).where(eq(gallerySlot.slot, slot)).for('update');
     // Si lo enviado es igual a lo guardado no hay nada que hacer, aunque la pestaña tenga una versión vieja.
-    if (current && changedLabels(current, input).length === 0) return { version: current.version, missingAlt };
+    if (current && changedLabels(current, input).length === 0) return { version: current.version, missingAlt, value: input };
     if (!opts.force && (current?.version ?? null) !== opts.expectedVersion) throw new ConflictError();
     if (input.photoId !== current?.photoId) await assertPhotoExists(tx, input.photoId, def.purpose);
 
@@ -92,7 +94,7 @@ export async function saveGallerySlot(db: Db, actor: Actor, slot: number, raw: u
     const changes = changedLabels(current, input);
     if (current) {
       // Solo se llega aquí sin cambios por el camino de `force`, si otra persona guardó lo mismo al mismo tiempo.
-      if (changes.length === 0) return { version: current.version, missingAlt };
+      if (changes.length === 0) return { version: current.version, missingAlt, value: input };
       version = current.version + 1;
       await tx.update(gallerySlot).set({ ...input, version, updatedBy: actor.id, updatedAt: new Date() }).where(eq(gallerySlot.slot, slot));
     }
@@ -103,6 +105,7 @@ export async function saveGallerySlot(db: Db, actor: Actor, slot: number, raw: u
       entityId: String(slot),
       summary: `Cambió ${joinEs(changes)} de la galería (${def.label.toLowerCase()})`,
     });
-    return { version, missingAlt };
+    // Lo guardado ya limpio (sin espacios de más, la foto en minúsculas), para que la pantalla muestre eso.
+    return { version, missingAlt, value: input };
   });
 }

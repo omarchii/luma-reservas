@@ -37,9 +37,9 @@ describe('galería', () => {
     const duena = await makeMember(db);
     const p = await foto('galeria_cuadrada');
     const r = await saveGallerySlot(db, duena, 2, { photoId: p.id, alt: '' }, { expectedVersion: null });
-    expect(r).toEqual({ version: 1, missingAlt: true });
+    expect(r).toEqual({ version: 1, missingAlt: true, value: { photoId: p.id, alt: '' } });
     const r2 = await saveGallerySlot(db, duena, 2, { photoId: p.id, alt: 'Grupo de alumnas en el estudio' }, { expectedVersion: 1 });
-    expect(r2).toEqual({ version: 2, missingAlt: false });
+    expect(r2).toEqual({ version: 2, missingAlt: false, value: { photoId: p.id, alt: 'Grupo de alumnas en el estudio' } });
     const g = await listGallery(db, storage);
     expect(g[1]).toMatchObject({ slot: 2, alt: 'Grupo de alumnas en el estudio', version: 2 });
     expect(g[1].photo?.small).toBe(`memoria://${p.id}-sm.webp`);
@@ -64,7 +64,7 @@ describe('galería', () => {
     await saveGallerySlot(db, duena, 1, { photoId: p.id, alt: 'Arcos' }, { expectedVersion: null });
     // Igual a lo guardado (aunque el id venga en mayúsculas y la versión sea vieja): no cambia nada.
     const r = await saveGallerySlot(db, duena, 1, { photoId: p.id.toUpperCase(), alt: 'Arcos' }, { expectedVersion: null });
-    expect(r).toEqual({ version: 1, missingAlt: false });
+    expect(r).toEqual({ version: 1, missingAlt: false, value: { photoId: p.id, alt: 'Arcos' } });
     const logs = await db.select().from(auditLog);
     expect(logs.filter((l) => l.action === 'galeria.guardar')).toHaveLength(1);
   });
@@ -84,7 +84,8 @@ describe('galería', () => {
     const duena = await makeMember(db);
     const p = await foto('galeria_cuadrada');
     await saveGallerySlot(db, duena, 3, { photoId: p.id, alt: 'Reformer' }, { expectedVersion: null });
-    const r = await saveGallerySlot(db, duena, 3, { photoId: p.id, alt: 'Reformer junto a la ventana' }, { expectedVersion: null, force: true });
-    expect(r).toEqual({ version: 2, missingAlt: false });
+    // Lo que vuelve ya viene limpio, para que la pantalla muestre lo guardado.
+    const r = await saveGallerySlot(db, duena, 3, { photoId: p.id.toUpperCase(), alt: '  Reformer junto a la ventana ' }, { expectedVersion: null, force: true });
+    expect(r).toEqual({ version: 2, missingAlt: false, value: { photoId: p.id, alt: 'Reformer junto a la ventana' } });
   });
 });
