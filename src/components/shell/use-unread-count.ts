@@ -9,7 +9,7 @@ const EVERY_MINUTE = 60_000;
 export type UnreadStamp = { n: number; at: number };
 
 function announce(n: number) {
-  return n === 1 ? 'Tienes un aviso nuevo' : `Tienes ${n} avisos nuevos`;
+  return n === 1 ? 'Llegó un aviso. Tienes 1 sin leer.' : `Llegó un aviso. Tienes ${n} sin leer.`;
 }
 
 /**
