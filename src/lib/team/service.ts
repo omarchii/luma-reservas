@@ -1,0 +1,142 @@
+import { asc, eq, max } from 'drizzle-orm';
+import type { Db, DbOrTx } from '@/db';
+import { teamMember } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
+import { ConflictError, UserFacingError } from '@/lib/errors';
+import { assertCan, type Actor } from '@/lib/permissions/service';
+import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/service';
+import type { PhotoStorage } from '@/lib/photos/storage';
+import { joinEs } from '@/lib/text';
+import { isUuid, parseInput } from '@/lib/validation';
+import { TEAM_FIELD_LABELS, teamInput, type TeamKind } from './schemas';
+
+export type TeamMemberView = {
+  id: string;
+  name: string;
+  role: string;
+  certification: string;
+  bio: string;
+  kind: TeamKind;
+  photoId: string | null;
+  photo: PhotoView | null;
+  sortOrder: number;
+  visible: boolean;
+  userId: string | null;
+  version: number;
+};
+
+const NOT_FOUND = 'No encontramos a esa persona del equipo.';
+const LIST_CHANGED = 'La lista cambió mientras la ordenabas. Recarga la página e intenta de nuevo.';
+
+function toView(row: typeof teamMember.$inferSelect, photos: Map<string, PhotoView>): TeamMemberView {
+  return {
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    certification: row.certification,
+    bio: row.bio,
+    kind: row.kind as TeamKind,
+    photoId: row.photoId,
+    photo: row.photoId ? (photos.get(row.photoId) ?? null) : null,
+    sortOrder: row.sortOrder,
+    visible: row.visible,
+    userId: row.userId,
+    version: row.version,
+  };
+}
+
+export async function listTeam(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>): Promise<TeamMemberView[]> {
+  const rows = await db.select().from(teamMember).orderBy(asc(teamMember.sortOrder), asc(teamMember.name));
+  const photos = await photoViews(db, storage, rows.map((r) => r.photoId));
+  return rows.map((r) => toView(r, photos));
+}
+
+export async function getTeamMember(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>, id: string): Promise<TeamMemberView | null> {
+  // Un id que no es uuid haría fallar la consulta en Postgres: se trata como "no existe".
+  if (!isUuid(id)) return null;
+  const [row] = await db.select().from(teamMember).where(eq(teamMember.id, id));
+  if (!row) return null;
+  return toView(row, await photoViews(db, storage, [row.photoId]));
+}
+
+export async function createTeamMember(db: Db, actor: Actor, raw: unknown) {
+  assertCan(actor, 'equipo.editar');
+  const input = parseInput(teamInput, raw);
+  return db.transaction(async (tx) => {
+    await assertPhotoExists(tx, input.photoId);
+    const [{ last }] = await tx.select({ last: max(teamMember.sortOrder) }).from(teamMember);
+    const [row] = await tx
+      .insert(teamMember)
+      .values({ ...input, sortOrder: (last ?? 0) + 1 })
+      .returning({ id: teamMember.id });
+    await logAudit(tx, { actorId: actor.id, action: 'equipo.crear', entity: 'equipo', entityId: row.id, summary: `Agregó a ${input.name} al equipo` });
+    return { id: row.id };
+  });
+}
+
+export async function updateTeamMember(db: Db, actor: Actor, id: string, raw: unknown, opts: { expectedVersion: number; force?: boolean }) {
+  assertCan(actor, 'equipo.editar');
+  const input = parseInput(teamInput, raw);
+  if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
+    if (!current) throw new UserFacingError(NOT_FOUND);
+
+    // Si lo enviado es igual a lo guardado no hay nada que hacer, aunque la pestaña tenga una versión vieja.
+    const changed = (Object.keys(TEAM_FIELD_LABELS) as (keyof typeof TEAM_FIELD_LABELS)[]).filter((k) => input[k] !== current[k]);
+    if (changed.length === 0) return { version: current.version };
+    if (!opts.force && current.version !== opts.expectedVersion) throw new ConflictError();
+    if (input.photoId !== current.photoId) await assertPhotoExists(tx, input.photoId);
+
+    const version = current.version + 1;
+    await tx.update(teamMember).set({ ...input, version, updatedAt: new Date() }).where(eq(teamMember.id, id));
+    await logAudit(tx, {
+      actorId: actor.id,
+      action: 'equipo.editar',
+      entity: 'equipo',
+      entityId: id,
+      summary: `Cambió ${joinEs(changed.map((k) => TEAM_FIELD_LABELS[k]))} de ${input.name}`,
+    });
+    return { version };
+  });
+}
+
+export async function setTeamMemberVisible(db: Db, actor: Actor, id: string, visible: boolean) {
+  assertCan(actor, 'equipo.editar');
+  if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
+  await db.transaction(async (tx) => {
+    const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
+    if (!current) throw new UserFacingError(NOT_FOUND);
+    if (current.visible === visible) return;
+    await tx.update(teamMember).set({ visible, updatedAt: new Date() }).where(eq(teamMember.id, id));
+    await logAudit(tx, {
+      actorId: actor.id,
+      action: visible ? 'equipo.mostrar' : 'equipo.ocultar',
+      entity: 'equipo',
+      entityId: id,
+      summary: visible ? `Volvió a mostrar a ${current.name} en la página` : `Ocultó a ${current.name} de la página`,
+    });
+  });
+}
+
+/** `orderedIds` debe traer a todo el equipo, en el orden nuevo (viene del navegador, por eso se revisa). */
+export async function reorderTeam(db: Db, actor: Actor, orderedIds: unknown) {
+  assertCan(actor, 'equipo.editar');
+  if (!Array.isArray(orderedIds) || !orderedIds.every((i) => typeof i === 'string')) throw new UserFacingError(LIST_CHANGED);
+  const wanted = orderedIds as string[];
+  await db.transaction(async (tx) => {
+    const rows = await tx.select({ id: teamMember.id, sortOrder: teamMember.sortOrder }).from(teamMember).for('update');
+    const ids = new Set(rows.map((r) => r.id));
+    if (wanted.length !== ids.size || new Set(wanted).size !== ids.size || !wanted.every((i) => ids.has(i))) {
+      throw new UserFacingError(LIST_CHANGED);
+    }
+    const before = new Map(rows.map((r) => [r.id, r.sortOrder]));
+    const moved = wanted.map((id, i) => ({ id, sortOrder: i + 1 })).filter((r) => before.get(r.id) !== r.sortOrder);
+    // Mismo orden que ya estaba: no se anota nada en la bitácora.
+    if (moved.length === 0) return;
+    for (const r of moved) {
+      await tx.update(teamMember).set({ sortOrder: r.sortOrder }).where(eq(teamMember.id, r.id));
+    }
+    await logAudit(tx, { actorId: actor.id, action: 'equipo.ordenar', entity: 'equipo', summary: 'Cambió el orden del equipo' });
+  });
+}

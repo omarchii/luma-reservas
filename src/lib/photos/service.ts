@@ -6,6 +6,7 @@ import { photo } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { Actor } from '@/lib/permissions/service';
+import { isUuid } from '@/lib/validation';
 import { BAD_CROP, processPhoto, type Crop, type PhotoShape } from './process';
 import type { PhotoStorage } from './storage';
 
@@ -16,10 +17,6 @@ export const PHOTO_PURPOSES = {
   galeria_cuadrada: { shape: 'cuadrada', anyOf: ['galeria.editar'] },
 } as const satisfies Record<string, { shape: PhotoShape; anyOf: readonly PermissionKey[] }>;
 export type PhotoPurpose = keyof typeof PHOTO_PURPOSES;
-
-// Cualquier uuid que Postgres acepte (z.guid no revisa la versión): así un id raro no rompe la consulta.
-const uuidSchema = z.guid();
-const isUuid = (v: string) => uuidSchema.safeParse(v).success;
 
 const cropSchema = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite().positive(), height: z.number().finite().positive() });
 

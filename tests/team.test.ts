@@ -1,0 +1,119 @@
+import { desc } from 'drizzle-orm';
+import sharp from 'sharp';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { auditLog } from '@/db/schema';
+import { ConflictError } from '@/lib/errors';
+import { storePhoto } from '@/lib/photos/service';
+import { memoryStorage } from '@/lib/photos/storage';
+import { syncCatalog } from '@/lib/permissions/service';
+import { createTeamMember, getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
+import { createTestDb, makeMember } from './helpers/db';
+
+let db: Db;
+const storage = memoryStorage();
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+});
+
+const gaby = { name: 'Gaby', role: 'Instructora', certification: 'Pilates Reformer · Avalada por la SEP', bio: 'Combina fuerza y flexibilidad.', kind: 'instructora', photoId: null };
+
+async function lastAudit() {
+  const [a] = await db.select().from(auditLog).orderBy(desc(auditLog.createdAt), desc(auditLog.id)).limit(1);
+  return a;
+}
+
+async function auditCount() {
+  return (await db.select().from(auditLog)).length;
+}
+
+describe('equipo', () => {
+  it('agrega al final y lista en orden', async () => {
+    const duena = await makeMember(db);
+    await createTeamMember(db, duena, gaby);
+    await createTeamMember(db, duena, { ...gaby, name: 'Vero' });
+    const team = await listTeam(db, storage);
+    expect(team.map((t) => [t.name, t.sortOrder])).toEqual([['Gaby', 1], ['Vero', 2]]);
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.crear', entity: 'equipo', summary: 'Agregó a Vero al equipo' });
+  });
+
+  it('respeta los límites de texto en el servidor', async () => {
+    const duena = await makeMember(db);
+    const err = await createTeamMember(db, duena, { ...gaby, bio: 'x'.repeat(181) }).catch((e) => e);
+    expect(err.message).toBe('La bio puede tener hasta 180 letras.');
+    expect(err.field).toBe('bio');
+    await expect(createTeamMember(db, duena, { ...gaby, name: 'Valeria de Santiago Ruiz Pérez' })).rejects.toThrow('hasta 28 letras');
+  });
+
+  it('solo quien puede cambiar el equipo', async () => {
+    const coach = await makeMember(db, { role: 'coach' });
+    await expect(createTeamMember(db, coach, gaby)).rejects.toThrow('No tienes permiso');
+  });
+
+  it('edita, anota qué cambió y avisa si alguien más guardó antes', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, gaby);
+    const r = await updateTeamMember(db, duena, id, { ...gaby, bio: 'Nueva bio.' }, { expectedVersion: 1 });
+    expect(r.version).toBe(2);
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.editar', summary: 'Cambió la bio de Gaby' });
+    await expect(updateTeamMember(db, duena, id, { ...gaby, role: 'Coach' }, { expectedVersion: 1 })).rejects.toBeInstanceOf(ConflictError);
+    await updateTeamMember(db, duena, id, { ...gaby, role: 'Coach' }, { expectedVersion: 1, force: true });
+    expect((await getTeamMember(db, storage, id))?.role).toBe('Coach');
+  });
+
+  it('guardar lo mismo no cambia la versión ni la bitácora, aunque la pestaña sea vieja', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, gaby);
+    await updateTeamMember(db, duena, id, { ...gaby, bio: 'Nueva bio.' }, { expectedVersion: 1 });
+    const before = await auditCount();
+    const r = await updateTeamMember(db, duena, id, { ...gaby, bio: '  Nueva bio. ' }, { expectedVersion: 1 });
+    expect(r.version).toBe(2);
+    expect(await auditCount()).toBe(before);
+  });
+
+  it('cambia la foto y la muestra con su dirección', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, gaby);
+    const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+    const p = await storePhoto(db, storage, img, 'retrato', 'center', duena.id);
+    await updateTeamMember(db, duena, id, { ...gaby, photoId: p.id }, { expectedVersion: 1 });
+    const m = await getTeamMember(db, storage, id);
+    expect(m?.photo?.small).toBe(`memoria://${p.id}-sm.webp`);
+    expect(await lastAudit()).toMatchObject({ summary: 'Cambió la foto de Gaby' });
+  });
+
+  it('rechaza una foto que no existe', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, gaby);
+    await expect(updateTeamMember(db, duena, id, { ...gaby, photoId: '00000000-0000-4000-8000-000000000000' }, { expectedVersion: 1 })).rejects.toThrow('Esa foto ya no está');
+    await expect(createTeamMember(db, duena, { ...gaby, photoId: '00000000-0000-4000-8000-000000000000' })).rejects.toThrow('Esa foto ya no está');
+  });
+
+  it('un id raro no rompe la consulta', async () => {
+    const duena = await makeMember(db);
+    expect(await getTeamMember(db, storage, 'no-es-un-id')).toBeNull();
+    await expect(updateTeamMember(db, duena, 'no-es-un-id', gaby, { expectedVersion: 1 })).rejects.toThrow('No encontramos');
+    await expect(setTeamMemberVisible(db, duena, 'no-es-un-id', false)).rejects.toThrow('No encontramos');
+    await expect(reorderTeam(db, duena, ['no-es-un-id'])).rejects.toThrow('La lista cambió');
+  });
+
+  it('oculta y vuelve a mostrar', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, gaby);
+    await setTeamMemberVisible(db, duena, id, false);
+    expect((await getTeamMember(db, storage, id))?.visible).toBe(false);
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.ocultar', summary: 'Ocultó a Gaby de la página' });
+    await setTeamMemberVisible(db, duena, id, true);
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.mostrar', summary: 'Volvió a mostrar a Gaby en la página' });
+  });
+
+  it('reordena con la lista completa', async () => {
+    const duena = await makeMember(db);
+    const a = await createTeamMember(db, duena, gaby);
+    const b = await createTeamMember(db, duena, { ...gaby, name: 'Vero' });
+    await reorderTeam(db, duena, [b.id, a.id]);
+    expect((await listTeam(db, storage)).map((t) => t.name)).toEqual(['Vero', 'Gaby']);
+    await expect(reorderTeam(db, duena, [b.id])).rejects.toThrow('La lista cambió');
+  });
+});
