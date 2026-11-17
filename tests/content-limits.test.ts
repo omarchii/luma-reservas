@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { TEXT_LIMITS, applyPaste, counterTone } from '@/lib/content/limits';
-import { limitedText, optionalHttpsUrl } from '@/lib/content/schemas';
+import { httpsUrl, limitedText, optionalHttpsUrl } from '@/lib/content/schemas';
 import { UserFacingError } from '@/lib/errors';
 import { joinEs } from '@/lib/text';
 import { parseInput } from '@/lib/validation';
@@ -32,6 +32,12 @@ describe('límites de texto', () => {
     expect(s.safeParse('instagram.com/x').error?.issues[0].message).toBe('Revisa el enlace de Instagram: debe empezar con https://');
     expect(s.safeParse('http://x.com').success).toBe(false);
   });
+
+  it('httpsUrl pide escribir el enlace si viene vacío', () => {
+    const s = httpsUrl('el enlace de Instagram');
+    expect(s.safeParse('   ').error?.issues[0].message).toBe('Escribe el enlace de Instagram.');
+    expect(s.parse('https://instagram.com/x')).toBe('https://instagram.com/x');
+  });
 });
 
 describe('applyPaste', () => {
@@ -43,6 +49,20 @@ describe('applyPaste', () => {
   });
   it('respeta el texto seleccionado que se reemplaza', () => {
     expect(applyPaste('abcdef', 'XY', 1, 5, 6)).toEqual({ value: 'aXYf', trimmed: false });
+  });
+  it('al pegar al inicio o en medio solo recorta lo pegado, no el texto que ya estaba', () => {
+    expect(applyPaste('Hola mundo', 'XXXXX', 0, 0, 12)).toEqual({ value: 'XXHola mundo', trimmed: true });
+    expect(applyPaste('Hola mundo', '12345', 4, 4, 12)).toEqual({ value: 'Hola12 mundo', trimmed: true });
+  });
+  it('no parte un emoji a la mitad', () => {
+    // 'ab' + '😀' (2 unidades) no cabe en 3: se queda fuera el emoji entero.
+    expect(applyPaste('ab', '😀z', 2, 2, 3)).toEqual({ value: 'ab', trimmed: true });
+    expect(applyPaste('a', 'b😀c', 1, 1, 3)).toEqual({ value: 'ab', trimmed: true });
+    expect(applyPaste('a', '😀c', 1, 1, 3)).toEqual({ value: 'a😀', trimmed: true });
+  });
+  it('si lo que ya estaba pasa del límite, no lo borra', () => {
+    expect(applyPaste('abcdefghij', 'XY', 10, 10, 8)).toEqual({ value: 'abcdefghij', trimmed: true });
+    expect(applyPaste('abcdefghij', 'XY', 0, 4, 8)).toEqual({ value: 'XYefghij', trimmed: false });
   });
 });
 

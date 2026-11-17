@@ -17,11 +17,20 @@ export const TEXT_LIMITS = {
 } as const;
 export type LimitKey = keyof typeof TEXT_LIMITS;
 
-/** Lo que queda al pegar `pasted` sobre la selección [start, end), sin pasar de `max`. */
+/**
+ * Lo que queda al pegar `pasted` sobre la selección [start, end), sin pasar de `max`.
+ * Solo se recorta lo pegado: el texto que ya estaba nunca se borra (aunque ya pase del límite),
+ * y nunca se parte un emoji a la mitad.
+ */
 export function applyPaste(value: string, pasted: string, start: number, end: number, max: number) {
-  const next = value.slice(0, start) + pasted + value.slice(end);
-  if (next.length <= max) return { value: next, trimmed: false };
-  return { value: next.slice(0, max), trimmed: true };
+  const before = value.slice(0, start);
+  const after = value.slice(end);
+  const room = max - (before.length + after.length);
+  if (pasted.length <= room) return { value: before + pasted + after, trimmed: false };
+  let keep = Math.max(0, room);
+  const last = pasted.charCodeAt(keep - 1);
+  if (keep > 0 && last >= 0xd800 && last <= 0xdbff) keep -= 1;
+  return { value: before + pasted.slice(0, keep) + after, trimmed: true };
 }
 
 export function counterTone(length: number, max: number): 'normal' | 'near' | 'full' {

@@ -23,8 +23,16 @@ type Props = {
 
 /** Campo con contador ("142 de 180") que no deja escribir de más y avisa si recortó algo pegado. */
 export function LimitedField({ id, label, value, onChange, max, multiline, hint, error, readOnly, type = 'text', onBlur }: Props) {
-  const [notice, setNotice] = useState<string | null>(null);
+  // El aviso de recorte vale solo para el texto que quedó al pegar: si se escribe algo más
+  // o el valor cambia desde fuera, deja de mostrarse.
+  const [trim, setTrim] = useState<{ text: string; forValue: string } | null>(null);
+  const notice = trim && trim.forValue === value ? trim.text : null;
   const tone = counterTone(value.length, max);
+
+  function handleChange(next: string) {
+    setTrim(null);
+    onChange(next);
+  }
 
   function handlePaste(e: React.ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
     const el = e.currentTarget;
@@ -32,12 +40,15 @@ export function LimitedField({ id, label, value, onChange, max, multiline, hint,
     const end = el.selectionEnd ?? value.length;
     const r = applyPaste(value, e.clipboardData.getData('text'), start, end, max);
     if (!r.trimmed) {
-      setNotice(null);
+      setTrim(null);
       return;
     }
     e.preventDefault();
+    // El cursor queda justo después de lo pegado que sí cupo.
+    const caret = r.value.length - (value.length - end);
     onChange(r.value);
-    setNotice(`Se recortó a ${max} letras, revisa cómo quedó.`);
+    setTrim({ text: `Se recortó a ${max} letras, revisa cómo quedó.`, forValue: r.value });
+    requestAnimationFrame(() => el.setSelectionRange(caret, caret));
   }
 
   const describedBy = [hint && `${id}-hint`, !readOnly && `${id}-count`, notice && `${id}-notice`, error && `${id}-error`]
@@ -63,9 +74,9 @@ export function LimitedField({ id, label, value, onChange, max, multiline, hint,
         </p>
       )}
       {multiline ? (
-        <Textarea {...common} rows={4} onChange={(e) => onChange(e.target.value)} />
+        <Textarea {...common} rows={4} onChange={(e) => handleChange(e.target.value)} />
       ) : (
-        <Input {...common} type={type} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
+        <Input {...common} type={type} autoComplete="off" onChange={(e) => handleChange(e.target.value)} />
       )}
       {!readOnly && (
         <p
@@ -80,11 +91,10 @@ export function LimitedField({ id, label, value, onChange, max, multiline, hint,
           {value.length} de {max}
         </p>
       )}
-      {notice && (
-        <p id={`${id}-notice`} role="status" className="font-medium text-primary">
-          {notice}
-        </p>
-      )}
+      {/* Siempre montado y visible (vacío no ocupa lugar) para que el lector de pantalla anuncie el aviso. */}
+      <p id={`${id}-notice`} role="status" className="font-medium text-primary empty:-mt-2">
+        {notice ?? ''}
+      </p>
       {error && (
         <p id={`${id}-error`} className="text-destructive">
           {error}
