@@ -2,8 +2,9 @@ import { count } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { setting, teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
-import { SETTING_KEYS, SETTING_SCHEMAS } from '@/lib/settings/schemas';
+import { SETTING_KEYS, SETTING_LABELS, SETTING_SCHEMAS } from '@/lib/settings/schemas';
 import { teamInput } from '@/lib/team/schemas';
+import { joinEs } from '@/lib/text';
 import { SEED_SETTINGS, SEED_TEAM } from './seed-data';
 
 /**
@@ -13,9 +14,14 @@ import { SEED_SETTINGS, SEED_TEAM } from './seed-data';
  */
 export async function seedContent(db: Db) {
   await db.transaction(async (tx) => {
+    const added: string[] = [];
     for (const key of SETTING_KEYS) {
       const value = SETTING_SCHEMAS[key].parse(SEED_SETTINGS[key]);
-      await tx.insert(setting).values({ key, value }).onConflictDoNothing();
+      const inserted = await tx.insert(setting).values({ key, value }).onConflictDoNothing().returning({ key: setting.key });
+      if (inserted.length > 0) added.push(SETTING_LABELS[key].toLowerCase());
+    }
+    if (added.length > 0) {
+      await logAudit(tx, { actorId: null, action: 'contenido.cargar', entity: 'estudio', summary: `Se cargaron los datos del estudio que mostraba la página (${joinEs(added)})` });
     }
     const [{ n }] = await tx.select({ n: count() }).from(teamMember);
     if (n === 0) {

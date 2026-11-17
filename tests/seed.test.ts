@@ -1,6 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { gallerySlot, setting, teamMember } from '@/db/schema';
+import { auditLog, gallerySlot, setting, teamMember } from '@/db/schema';
 import { SEED_GALLERY, SEED_SETTINGS, SEED_TEAM } from '@/lib/content/seed-data';
 import { seedContent } from '@/lib/content/seed';
 import { listGallery } from '@/lib/gallery/service';
@@ -53,5 +54,19 @@ describe('seedContent', () => {
     expect(await db.select().from(teamMember)).toHaveLength(8);
     expect(await db.select().from(setting)).toHaveLength(5);
     expect(await db.select().from(gallerySlot)).toHaveLength(0);
+  });
+
+  it('anota en la bitácora solo lo que de verdad cargó', async () => {
+    await db.insert(setting).values({ key: 'redes', value: SEED_SETTINGS.redes });
+    await seedContent(db);
+    await seedContent(db);
+    const audits = await db.select().from(auditLog).where(eq(auditLog.action, 'contenido.cargar'));
+    expect(audits.map((a) => [a.entity, a.summary])).toEqual(
+      expect.arrayContaining([
+        ['estudio', 'Se cargaron los datos del estudio que mostraba la página (contacto, dirección, horario de atención y reservas)'],
+        ['equipo', 'Se cargó el equipo que mostraba la página'],
+      ]),
+    );
+    expect(audits).toHaveLength(2);
   });
 });

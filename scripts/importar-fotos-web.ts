@@ -1,49 +1,50 @@
 import './_env';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { eq, isNull } from 'drizzle-orm';
 
 /**
- * Sube las fotos que hoy usa la web a las fichas del equipo y a la galería que todavía no tienen foto.
- * Uso: pnpm fotos:importar ../web
+ * Sube las fotos que hoy usa la web, solo la primera vez: a las fichas del equipo recién cargadas
+ * (sin foto y sin cambios) y a los espacios de la galería que no tienen foto.
+ * Uso: PHOTO_STORAGE=local pnpm fotos:importar ../web   (o PHOTO_STORAGE=r2 con sus variables)
  */
+function fail(message: string): never {
+  console.error(message);
+  process.exit(1);
+}
+
+/** Dónde está la base, sin usuario ni contraseña. */
+function describeDatabase(url: string) {
+  if (url.startsWith('pglite:')) return `PGlite en ${url.slice('pglite:'.length)}`;
+  try {
+    const u = new URL(url);
+    return `Postgres en ${u.hostname}${u.port ? `:${u.port}` : ''}${u.pathname}`;
+  } catch {
+    return 'Postgres (no se pudo leer la dirección)';
+  }
+}
+
 async function main() {
   const webDir = process.argv[2];
-  if (!webDir) throw new Error('Falta la carpeta de la web. Ejemplo: pnpm fotos:importar ../web');
+  if (!webDir) fail('Falta la carpeta de la web. Ejemplo: pnpm fotos:importar ../web');
+  const mode = process.env.PHOTO_STORAGE;
+  if (mode !== 'local' && mode !== 'r2') {
+    fail('Falta decir dónde guardar las fotos: pon PHOTO_STORAGE=local (carpeta en disco) o PHOTO_STORAGE=r2 (Cloudflare R2) y vuelve a correrlo.');
+  }
   const images = path.resolve(webDir, 'public', 'images');
 
-  const { closeDb, db } = await import('../src/db');
-  const { gallerySlot, teamMember } = await import('../src/db/schema');
-  const { SEED_GALLERY, SEED_TEAM } = await import('../src/lib/content/seed-data');
-  const { storePhoto } = await import('../src/lib/photos/service');
-  const { getPhotoStorage } = await import('../src/lib/photos/storage');
-  const { GALLERY_SLOTS } = await import('../src/lib/gallery/service');
+  const { closeDb, databaseUrl, db } = await import('../src/db');
+  const { importWebPhotos } = await import('../src/lib/content/import-photos');
+  const { getPhotoStorage, photoDir } = await import('../src/lib/photos/storage');
   const storage = getPhotoStorage();
 
-  try {
-    const sinFoto = await db.select().from(teamMember).where(isNull(teamMember.photoId));
-    for (const m of sinFoto) {
-      const seed = SEED_TEAM.find((t) => t.name === m.name);
-      if (!seed) continue;
-      const p = await storePhoto(db, storage, await readFile(path.join(images, seed.photoFile)), 'equipo', 'center', null);
-      await db.update(teamMember).set({ photoId: p.id, version: m.version + 1, updatedAt: new Date() }).where(eq(teamMember.id, m.id));
-      console.log(`Foto de ${m.name} lista.`);
-    }
+  console.log(`Fotos de: ${images}`);
+  console.log(`Se guardan en: ${mode === 'r2' ? `R2, bucket ${process.env.R2_BUCKET}` : `la carpeta ${photoDir()}`}`);
+  console.log(`Base de datos: ${describeDatabase(databaseUrl())}`);
 
-    const slots = await db.select().from(gallerySlot);
-    for (const g of SEED_GALLERY) {
-      const current = slots.find((s) => s.slot === g.slot);
-      if (current?.photoId) continue;
-      const { purpose } = GALLERY_SLOTS.find((s) => s.slot === g.slot)!;
-      const p = await storePhoto(db, storage, await readFile(path.join(images, g.photoFile)), purpose, 'center', null);
-      if (current) {
-        // El espacio existe pero se quedó sin foto: se le pone la de la web sin tocar su descripción.
-        await db.update(gallerySlot).set({ photoId: p.id, version: current.version + 1, updatedAt: new Date() }).where(eq(gallerySlot.slot, g.slot));
-      } else {
-        await db.insert(gallerySlot).values({ slot: g.slot, photoId: p.id, alt: g.alt });
-      }
-      console.log(`Foto ${g.slot} de la galería lista.`);
-    }
+  try {
+    const done = await importWebPhotos(db, storage, (file) => readFile(path.join(images, file)));
+    for (const line of done) console.log(line);
+    if (done.length === 0) console.log('No había fotos que traer.');
   } finally {
     await closeDb();
   }
