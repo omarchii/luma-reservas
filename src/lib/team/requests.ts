@@ -115,6 +115,16 @@ export async function withdrawOpenRequestForMember(tx: DbOrTx, actorId: string |
   }
 }
 
+/** ¿La ficha tiene una solicitud en revisión? Para avisar antes de cambiar la ficha de una cuenta. */
+export async function hasOpenRequest(db: DbOrTx, teamMemberId: string): Promise<boolean> {
+  const [r] = await db
+    .select({ id: profileChangeRequest.id })
+    .from(profileChangeRequest)
+    .where(and(eq(profileChangeRequest.teamMemberId, teamMemberId), eq(profileChangeRequest.status, 'en_revision')))
+    .limit(1);
+  return !!r;
+}
+
 /**
  * Lo que ve la coach en "Mi perfil": su ficha, la solicitud abierta y la última respuesta (aprobada o rechazada),
  * si no retiró otra solicitud después. null = su cuenta no está ligada a ninguna ficha.

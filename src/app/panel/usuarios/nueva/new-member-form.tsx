@@ -2,7 +2,7 @@
 
 import { Check } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { FormError } from '@/components/form-error';
 import { Button } from '@/components/ui/button';
@@ -16,16 +16,35 @@ import { NETWORK_ERROR } from '@/lib/messages';
 type CatalogEntry = { key: PermissionKey; label: string; description: string };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function NewMemberForm({ templates, catalog }: { templates: Record<RoleKey, PermissionKey[]>; catalog: CatalogEntry[] }) {
+type TeamOption = { id: string; name: string };
+
+export function NewMemberForm({
+  templates,
+  catalog,
+  teamOptions,
+}: {
+  templates: Record<RoleKey, PermissionKey[]>;
+  catalog: CatalogEntry[];
+  teamOptions: TeamOption[];
+}) {
   const router = useRouter();
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+  const teamRef = useRef<HTMLSelectElement>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<RoleKey>('coach');
   const [perms, setPerms] = useState<Set<PermissionKey>>(new Set(templates.coach));
-  const [errors, setErrors] = useState<{ name?: string; email?: string; form?: string }>({});
+  const [teamMemberId, setTeamMemberId] = useState('');
+  const [errors, setErrors] = useState<{ name?: string; email?: string; team?: string; form?: string }>({});
   const [pending, setPending] = useState(false);
+  const inFlight = useRef(false);
+  // El foco va al campo con error después de que el error ya se ve en pantalla (así se lee junto con el campo).
+  const [focusRequest, setFocusRequest] = useState<{ ref: React.RefObject<HTMLElement | null> } | null>(null);
+
+  useEffect(() => {
+    focusRequest?.ref.current?.focus();
+  }, [focusRequest]);
 
   function chooseRole(r: RoleKey) {
     setRole(r);
@@ -46,26 +65,37 @@ export function NewMemberForm({ templates, catalog }: { templates: Record<RoleKe
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (pending) return;
+    if (inFlight.current) return;
     const nErr = nameError();
     const eErr = emailError();
     if (nErr || eErr) {
       setErrors({ name: nErr, email: eErr });
-      (nErr ? nameRef : emailRef).current?.focus();
+      setFocusRequest({ ref: nErr ? nameRef : emailRef });
       return;
     }
     setErrors({});
+    inFlight.current = true;
     setPending(true);
     try {
-      const r = await createMemberAction({ name, email, role, permissions: [...perms] });
+      const r = await createMemberAction({
+        name,
+        email,
+        role,
+        permissions: [...perms],
+        teamMemberId: role === 'coach' && teamMemberId ? teamMemberId : null,
+      });
       if (!r.ok) {
+        inFlight.current = false;
         setPending(false);
         if (r.field === 'email') {
           setErrors({ email: r.message });
-          emailRef.current?.focus();
+          setFocusRequest({ ref: emailRef });
         } else if (r.field === 'name') {
           setErrors({ name: r.message });
-          nameRef.current?.focus();
+          setFocusRequest({ ref: nameRef });
+        } else if (r.field === 'teamMemberId' && role === 'coach') {
+          setErrors({ team: r.message });
+          setFocusRequest({ ref: teamRef });
         } else {
           setErrors({ form: r.message });
         }
@@ -75,6 +105,7 @@ export function NewMemberForm({ templates, catalog }: { templates: Record<RoleKe
       else toast.warning('La agregamos, pero no se pudo mandar el correo. Usa "Reenviar invitación".');
       router.push(`/panel/usuarios/${r.data.id}`); // pending sigue en true: no se puede mandar dos veces
     } catch {
+      inFlight.current = false;
       setPending(false);
       setErrors({ form: NETWORK_ERROR });
     }
@@ -132,6 +163,37 @@ export function NewMemberForm({ templates, catalog }: { templates: Record<RoleKe
         </div>
         {perms.has('cuentas.gestionar') && <p className="text-muted-foreground">Tendrá acceso a todo, incluso a manejar las cuentas.</p>}
       </fieldset>
+
+      {role === 'coach' && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="team-member">¿Cuál es su ficha en el equipo?</Label>
+          <p id="team-member-hint" className="-mt-1 text-base text-muted-foreground">
+            {teamOptions.length > 0
+              ? 'Así podrá proponer cambios a su bio y su foto.'
+              : 'Todas las fichas del equipo ya están ligadas a una cuenta. Puedes agregar su ficha en Equipo y elegirla después.'}
+          </p>
+          <select
+            id="team-member"
+            ref={teamRef}
+            value={teamMemberId}
+            onChange={(e) => {
+              setTeamMemberId(e.target.value);
+              setErrors((er) => ({ ...er, team: undefined }));
+            }}
+            aria-describedby={errors.team ? 'team-member-hint team-member-error' : 'team-member-hint'}
+            aria-invalid={errors.team ? true : undefined}
+            className="h-12 w-full rounded-lg border border-input bg-card px-3 text-base focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-invalid:border-destructive"
+          >
+            <option value="">Todavía no tiene ficha</option>
+            {teamOptions.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          {errors.team && <p id="team-member-error" className="text-destructive">{errors.team}</p>}
+        </div>
+      )}
 
       <fieldset className="flex flex-col gap-1">
         <legend className="mb-2 font-heading text-2xl">Qué puede hacer</legend>

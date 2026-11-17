@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { ROLE_KEYS, ROLE_LABELS, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
-import { resendInviteAction, setActiveAction, setPermissionAction, updateMemberAction } from '../actions';
+import { linkTeamMemberAction, resendInviteAction, setActiveAction, setPermissionAction, updateMemberAction } from '../actions';
 import { NETWORK_ERROR } from '@/lib/messages';
 
 type CatalogEntry = { key: PermissionKey; label: string; description: string };
@@ -24,8 +24,21 @@ type MemberData = {
   invitationPending: boolean;
   permissions: PermissionKey[];
 };
+type TeamOption = { id: string; name: string };
+/** linked: su ficha actual; options: las fichas libres más la suya; openRequest: su ficha tiene una solicitud en revisión. */
+type TeamData = { linked: TeamOption | null; options: TeamOption[]; openRequest: boolean };
 
-export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; isSelf: boolean; catalog: CatalogEntry[] }) {
+export function MemberEditor({
+  member,
+  isSelf,
+  catalog,
+  team,
+}: {
+  member: MemberData;
+  isSelf: boolean;
+  catalog: CatalogEntry[];
+  team: TeamData;
+}) {
   const router = useRouter();
 
   // Datos guardados (base para saber si hay cambios sin guardar)
@@ -55,7 +68,23 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
   const reactivateRef = useRef<HTMLButtonElement>(null);
   const focusReactivate = useRef(false);
 
-  useUnsavedGuard(dirty);
+  const [teamChoice, setTeamChoice] = useState(team.linked?.id ?? '');
+  const [savedTeam, setSavedTeam] = useState(team.linked?.id ?? '');
+  const [savingTeam, setSavingTeam] = useState(false);
+  const [teamError, setTeamError] = useState<string | undefined>();
+  const [focusTeam, setFocusTeam] = useState(0); // cada error nuevo vuelve a llevar el foco al campo
+  const teamInFlight = useRef(false);
+  const teamRef = useRef<HTMLSelectElement>(null);
+  const showTeam = role === 'coach' || team.linked !== null;
+  const teamDirty = showTeam && teamChoice !== savedTeam;
+  // La solicitud abierta es de la ficha que tenía al abrir la pantalla; si ya se cambió, ya se retiró.
+  const withdrawsRequest = team.openRequest && savedTeam === (team.linked?.id ?? '') && teamDirty;
+
+  useUnsavedGuard(dirty || teamDirty);
+
+  useEffect(() => {
+    if (focusTeam) teamRef.current?.focus();
+  }, [focusTeam]);
 
   useEffect(() => {
     if (focusReactivate.current && !active && !changingActive) {
@@ -97,6 +126,33 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
       toast.error(NETWORK_ERROR);
     } finally {
       setSavingDetails(false);
+    }
+  }
+
+  async function saveTeam() {
+    if (teamInFlight.current || !teamDirty) return;
+    teamInFlight.current = true;
+    setSavingTeam(true);
+    setTeamError(undefined);
+    const sent = teamChoice;
+    const withdrew = withdrawsRequest;
+    try {
+      const r = await linkTeamMemberAction(member.id, sent || null);
+      if (r.ok) {
+        setSavedTeam(sent); // si eligió otra mientras se guardaba, esa queda como cambio sin guardar
+        toast.success(withdrew ? 'Guardado. Se retiró la solicitud que tenía en revisión.' : 'Guardado');
+        router.refresh();
+      } else if (r.field === 'teamMemberId') {
+        setTeamError(r.message);
+        setFocusTeam((n) => n + 1);
+      } else {
+        toast.error(r.message);
+      }
+    } catch {
+      toast.error(NETWORK_ERROR);
+    } finally {
+      teamInFlight.current = false;
+      setSavingTeam(false);
     }
   }
 
@@ -242,6 +298,46 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
         </Button>
         {!dirty && <p className="-mt-2 text-base text-muted-foreground">Cambia algo para poder guardar.</p>}
       </form>
+
+      {showTeam && (
+        <section aria-labelledby="team-title" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6">
+          <h2 id="team-title" className="font-heading text-2xl">Ficha en el equipo</h2>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="team-member">¿Cuál es su ficha en el equipo?</Label>
+            <p id="team-member-hint" className="-mt-1 text-base text-muted-foreground">
+              Así podrá proponer cambios a su bio y su foto.
+            </p>
+            <select
+              id="team-member"
+              ref={teamRef}
+              value={teamChoice}
+              onChange={(e) => {
+                setTeamChoice(e.target.value);
+                setTeamError(undefined);
+              }}
+              aria-invalid={teamError ? true : undefined}
+              aria-describedby={['team-member-hint', withdrawsRequest && 'team-member-warning', teamError && 'team-member-error'].filter(Boolean).join(' ')}
+              className="h-12 w-full rounded-lg border border-input bg-card px-3 text-base focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-invalid:border-destructive"
+            >
+              <option value="">Todavía no tiene ficha</option>
+              {team.options.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            {teamError && <p id="team-member-error" className="text-destructive">{teamError}</p>}
+            {withdrawsRequest && (
+              <p id="team-member-warning" className="font-medium">
+                Si cambias su ficha, se retira la solicitud que tiene en revisión.
+              </p>
+            )}
+          </div>
+          <Button variant="outline" className="self-start" onClick={() => void saveTeam()} disabled={savingTeam || !teamDirty}>
+            {savingTeam ? 'Guardando…' : 'Guardar ficha'}
+          </Button>
+        </section>
+      )}
 
       <section aria-labelledby="perms-title" className="flex flex-col gap-1">
         <h2 id="perms-title" className="font-heading text-2xl">Qué puede hacer</h2>

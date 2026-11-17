@@ -2,9 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { db } from '@/db';
-import { bool, obj, str } from '@/lib/action-input';
+import { bool, obj, str, strOrNull } from '@/lib/action-input';
 import { runAction, type ActionResult } from '@/lib/action-result';
-import { createMember, resendInvite, setMemberActive, updateMember, type MemberInput } from '@/lib/accounts/service';
+import { createMember, linkTeamMember, resendInvite, setMemberActive, updateMember, type MemberInput } from '@/lib/accounts/service';
 import { sendInvite } from '@/lib/invite';
 import type { RoleKey } from '@/lib/permissions/catalog';
 import { setUserPermission } from '@/lib/permissions/service';
@@ -46,4 +46,13 @@ export async function setActiveAction(id: string, active: boolean): Promise<Acti
 
 export async function resendInviteAction(id: string): Promise<ActionResult<void>> {
   return runAction((actor) => resendInvite(db, actor, str(id), { sendInvite }));
+}
+
+export async function linkTeamMemberAction(id: string, teamMemberId: string | null): Promise<ActionResult<void>> {
+  const r = await runAction((actor) => linkTeamMember(db, actor, str(id), strOrNull(teamMemberId)));
+  if (r.ok) {
+    refresh(id);
+    revalidatePath('/panel/equipo', 'layout'); // "Ligada a la cuenta de…" en la ficha del equipo
+  }
+  return r;
 }

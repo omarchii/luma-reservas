@@ -13,6 +13,7 @@ import {
   countPendingRequests,
   getMyProfile,
   getRequestForReview,
+  hasOpenRequest,
   listPendingRequests,
   rejectProfileChange,
   submitProfileChange,
@@ -108,6 +109,14 @@ describe('retirar', () => {
     expect(await countPendingRequests(db, duena)).toBe(0);
     expect((await getMyProfile(db, storage, coach))?.open).toBeNull();
     expect(await countUnread(db, duena.id)).toBe(0);
+  });
+
+  it('dice si la ficha tiene una solicitud en revisión (para avisar antes de cambiar la ficha)', async () => {
+    expect(await hasOpenRequest(db, fichaId)).toBe(false);
+    await submitProfileChange(db, coach, cambio('Uno.'));
+    expect(await hasOpenRequest(db, fichaId)).toBe(true);
+    await withdrawProfileChange(db, coach);
+    expect(await hasOpenRequest(db, fichaId)).toBe(false);
   });
 
   it('si la ficha se liga a otra cuenta, no ve lo que pidió la anterior', async () => {
