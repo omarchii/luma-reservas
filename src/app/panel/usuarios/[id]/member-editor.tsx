@@ -34,6 +34,14 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
   const [role, setRole] = useState<RoleKey | null>(member.role);
   const [savingDetails, setSavingDetails] = useState(false);
   const dirty = name.trim() !== saved.name || role !== saved.role;
+  const nameRef = useRef<HTMLInputElement>(null);
+  const [nameError, setNameError] = useState<string | undefined>();
+  const checkName = () => {
+    const t = name.trim();
+    if (!t) return 'Escribe su nombre.';
+    if (t.length > 60) return 'El nombre puede tener hasta 60 letras.';
+    return undefined;
+  };
 
   const [perms, setPerms] = useState<Set<PermissionKey>>(new Set(member.permissions));
   const [busyPerms, setBusyPerms] = useState<Set<PermissionKey>>(new Set());
@@ -57,6 +65,24 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
+  // Con cambios sin guardar, cualquier enlace de la página pregunta antes de irse.
+  useEffect(() => {
+    if (!dirty) return;
+    const ask = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
+      if (!link || (link.getAttribute('target') ?? '_self') !== '_self') return;
+      const href = link.getAttribute('href') ?? '';
+      if (href.startsWith('#')) return;
+      if (!window.confirm('Tienes cambios sin guardar. ¿Salir de todos modos?')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    document.addEventListener('click', ask, true);
+    return () => document.removeEventListener('click', ask, true);
+  }, [dirty]);
+
   useEffect(() => {
     if (focusReactivate.current && !active && !changingActive) {
       focusReactivate.current = false;
@@ -71,6 +97,13 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
   async function saveDetails(e: React.FormEvent) {
     e.preventDefault();
     if (!role || !dirty || savingDetails) return;
+    const nErr = checkName();
+    if (nErr) {
+      setNameError(nErr);
+      nameRef.current?.focus();
+      return;
+    }
+    setNameError(undefined);
     setSavingDetails(true);
     try {
       const r = await updateMemberAction(member.id, { name, role });
@@ -79,6 +112,10 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
         setName(name.trim());
         toast.success('Guardado');
         router.refresh();
+      } else if (r.field === 'name') {
+        setNameError(r.message);
+        nameRef.current?.focus();
+        toast.error(r.message);
       } else {
         toast.error(r.message);
       }
@@ -200,7 +237,18 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
       <form onSubmit={saveDetails} className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6" noValidate>
         <div className="flex flex-col gap-2">
           <Label htmlFor="name">Nombre</Label>
-          <Input id="name" value={name} maxLength={60} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+          <Input
+            id="name"
+            ref={nameRef}
+            value={name}
+            maxLength={60}
+            autoComplete="off"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => setNameError(checkName())}
+            aria-invalid={nameError ? true : undefined}
+            aria-describedby={nameError ? 'name-error' : undefined}
+          />
+          {nameError && <p id="name-error" className="text-destructive">{nameError}</p>}
         </div>
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-2 text-base font-medium">Rol</legend>

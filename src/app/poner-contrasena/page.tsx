@@ -12,6 +12,9 @@ import { authClient } from '@/lib/auth-client';
 
 const NETWORK_ERROR = 'No pudimos conectar. Revisa tu internet e intenta de nuevo.';
 
+const TOO_SHORT = 'La contraseña necesita al menos 8 letras, números o signos.';
+const TOO_LONG = 'La contraseña es demasiado larga (máximo 128).';
+
 type FormErrorState = { message: string; field?: 'password' | 'confirm' };
 
 function SetPasswordForm() {
@@ -47,10 +50,13 @@ function SetPasswordForm() {
     const form = new FormData(e.currentTarget);
     const password = String(form.get('password'));
     if (password.length < 8) {
-      return fail({ message: 'La contraseña necesita al menos 8 letras, números o signos.', field: 'password' });
+      return fail({ message: TOO_SHORT, field: 'password' });
     }
     if (password !== String(form.get('confirm'))) {
       return fail({ message: 'Las dos contraseñas no son iguales. Escríbela otra vez.', field: 'confirm' });
+    }
+    if (password.length > 128) {
+      return fail({ message: TOO_LONG, field: 'password' });
     }
     setPending(true);
     setError(null);
@@ -59,6 +65,8 @@ function SetPasswordForm() {
       if (error) {
         if (!error.status) fail({ message: NETWORK_ERROR });
         else if (error.status === 429) fail({ message: 'Hiciste varios intentos. Espera un minuto y vuelve a intentar.' });
+        else if (error.code === 'PASSWORD_TOO_SHORT') fail({ message: TOO_SHORT, field: 'password' });
+        else if (error.code === 'PASSWORD_TOO_LONG') fail({ message: TOO_LONG, field: 'password' });
         else fail({ message: 'Este enlace ya no sirve. Pide uno nuevo.' });
         setPending(false);
         return;
