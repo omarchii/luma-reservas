@@ -1,11 +1,13 @@
 import { ChevronRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { db } from '@/db';
 import { formatWhen } from '@/lib/dates';
 import { listNotifications } from '@/lib/notifications/service';
 import { requireMember } from '@/lib/session';
 import { cn } from '@/lib/utils';
-import { markAllReadAction, openNotificationAction } from './actions';
+import { openNotificationAction } from './actions';
+import { MarkAllReadButton } from './mark-all-read-button';
+
+const TITLE_ID = 'avisos-titulo';
 
 export default async function AvisosPage() {
   const member = await requireMember(); // cada página verifica; el layout no basta
@@ -16,16 +18,12 @@ export default async function AvisosPage() {
     <div className="mx-auto max-w-2xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-heading text-4xl">Avisos</h1>
+          <h1 id={TITLE_ID} tabIndex={-1} className="font-heading text-4xl outline-none">
+            Avisos
+          </h1>
           <p className="text-muted-foreground">Lo que necesita tu atención en el sistema.</p>
         </div>
-        {items.some((i) => !i.readAt) && (
-          <form action={markAllReadAction}>
-            <Button type="submit" variant="outline">
-              Marcar todo como leído
-            </Button>
-          </form>
-        )}
+        {items.some((i) => !i.readAt) && <MarkAllReadButton titleId={TITLE_ID} />}
       </div>
 
       {items.length === 0 ? (

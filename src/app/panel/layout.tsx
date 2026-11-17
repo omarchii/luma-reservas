@@ -4,6 +4,14 @@ import { countUnread } from '@/lib/notifications/service';
 import { can, requireMember } from '@/lib/session';
 import { countPendingRequests } from '@/lib/team/requests';
 
+/**
+ * Hora en que el servidor calculó el número: así el armazón sabe que es nuevo aunque sea igual al anterior
+ * (por ejemplo tras "Marcar todo como leído"). Es un componente de servidor: se ejecuta una vez por petición.
+ */
+function renderStamp() {
+  return Date.now();
+}
+
 // Los layouts no se vuelven a ejecutar al navegar entre páginas hermanas:
 // por eso cada página también llama a requireMember(). No dependas solo de este.
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
@@ -12,8 +20,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     can(member, 'perfil.aprobar') ? countPendingRequests(db, member) : 0,
     countUnread(db, member.id),
   ]);
+  const at = renderStamp();
   return (
-    <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} unread={unread}>
+    <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} unread={{ n: unread, at }}>
       {children}
     </Shell>
   );

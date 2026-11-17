@@ -7,6 +7,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
 import { NotificationBell } from './notification-bell';
+import { useUnreadCount, type UnreadStamp } from './use-unread-count';
 import { isAllowed, mobileBarItems, visibleItems, type NavItem } from './nav-items';
 
 
@@ -79,8 +80,8 @@ export function Shell({
   children,
 }: {
   member: { name: string; permissions: PermissionKey[] };
-  /** Avisos sin leer al cargar la página; la campanita lo actualiza sola. */
-  unread: number;
+  /** Avisos sin leer según el servidor y cuándo se calculó; el armazón lo mantiene al día. */
+  unread: UnreadStamp;
   /** Número junto a un destino del menú, por ejemplo solicitudes por revisar en Equipo. */
   badges?: Partial<Record<string, number>>;
   children: React.ReactNode;
@@ -90,13 +91,17 @@ export function Shell({
   const items = visibleItems(perms);
   const initial = member.name.trim().charAt(0).toUpperCase();
   const onAccount = pathname === '/panel/cuenta';
+  const { count: unreadCount, message: unreadMessage } = useUnreadCount(unread);
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[16rem_1fr]">
+      <p aria-live="polite" className="sr-only">
+        {unreadMessage}
+      </p>
       <aside className="hidden border-r border-border bg-card md:flex md:min-h-dvh md:flex-col md:gap-2 md:p-5">
         <div className="mb-6 flex items-center justify-between pl-4">
           <p className="font-heading text-2xl">LÜMA</p>
-          <NotificationBell initial={unread} />
+          <NotificationBell count={unreadCount} />
         </div>
         <nav aria-label="Menú principal">
           <ul className="flex flex-col gap-1">
@@ -121,7 +126,7 @@ export function Shell({
         <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3 md:hidden">
           <p className="font-heading text-xl">LÜMA</p>
           <div className="flex items-center gap-2">
-            <NotificationBell initial={unread} />
+            <NotificationBell count={unreadCount} />
             <Link
               href="/panel/cuenta"
               aria-current={onAccount ? 'page' : undefined}
