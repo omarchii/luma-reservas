@@ -182,11 +182,14 @@ export async function linkTeamMember(db: Db, actor: Actor, userId: string, teamM
       await assertActorStillCan(tx, actor, 'cuentas.gestionar');
       // Bloquea la cuenta sin chocar con los avisos y solicitudes que apuntan a ella (esos solo piden FOR KEY SHARE).
       const target = await findUser(tx, userId, true);
-      const current = await tx
-        .select({ id: teamMember.id, name: teamMember.name })
+      // Las fichas actuales y la nueva se bloquean juntas, en orden de id, para no interbloquearse.
+      const locked = await tx
+        .select({ id: teamMember.id, name: teamMember.name, userId: teamMember.userId })
         .from(teamMember)
-        .where(eq(teamMember.userId, userId))
+        .where(id ? or(eq(teamMember.userId, userId), eq(teamMember.id, id)) : eq(teamMember.userId, userId))
+        .orderBy(asc(teamMember.id))
         .for('update');
+      const current = locked.filter((t) => t.userId === userId).map((t) => ({ id: t.id, name: t.name }));
       if (id === null ? current.length === 0 : current.some((t) => t.id === id)) return; // ya estaba así
       // Si la ficha nueva no se puede tomar, la transacción se deshace y la vieja (y su solicitud) se quedan igual.
       for (const t of current) {

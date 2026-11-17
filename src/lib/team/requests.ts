@@ -231,7 +231,7 @@ export async function getRequestForReview(db: DbOrTx, storage: Pick<PhotoStorage
  * Orden de bloqueo en todo el código: primero la ficha (team_member) y después la solicitud
  * (profile_change_request). Cualquier función nueva que bloquee las dos debe seguirlo para no interbloquearse.
  */
-async function openForReview(tx: DbOrTx, actor: Actor, id: string, rawOpts: unknown) {
+async function openForReview(tx: DbOrTx, actor: Actor, id: string, rawOpts: unknown, mode: 'aprobar' | 'rechazar') {
   // La ficha de una solicitud no cambia, así que se puede leer sin bloquear para saber cuál bloquear primero.
   const [peek] = await tx.select({ teamMemberId: profileChangeRequest.teamMemberId }).from(profileChangeRequest).where(eq(profileChangeRequest.id, id));
   if (!peek) throw new UserFacingError(NOT_FOUND);
@@ -241,8 +241,9 @@ async function openForReview(tx: DbOrTx, actor: Actor, id: string, rawOpts: unkn
   if (!r || r.teamMemberId !== m.id) throw new UserFacingError(NOT_FOUND);
   if (r.status !== 'en_revision') throw new UserFacingError('Esta solicitud ya se revisó o la coach la retiró.');
   if (r.requestedBy === actor.id) throw new UserFacingError('No puedes aprobar tu propia solicitud. Pídeselo a otra dueña.');
-  // La ficha se ligó a otra cuenta (o a ninguna) después de que la coach la pidió.
-  if (!r.requestedBy || m.userId !== r.requestedBy) throw new UserFacingError(NOT_OWNER);
+  // La ficha se ligó a otra cuenta (o a ninguna) después de que la coach la pidió: no se aprueba,
+  // pero sí se puede rechazar, para que una dueña limpie una solicitud que se quedó atorada.
+  if (mode === 'aprobar' && (!r.requestedBy || m.userId !== r.requestedBy)) throw new UserFacingError(NOT_OWNER);
   const opts = reviewOpts.safeParse(rawOpts);
   if (!opts.success) throw new ConflictError();
   // La coach la corrigió después de que quien revisa la abrió: no se resuelve algo que no se vio.
@@ -264,7 +265,7 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
   const adj = parseInput(adjustmentsInput, rawAdjustments ?? {});
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   await db.transaction(async (tx) => {
-    const { r, m } = await openForReview(tx, actor, id, opts);
+    const { r, m } = await openForReview(tx, actor, id, opts, 'aprobar');
     // Si se borró la foto (y era lo único que pedía), la solicitud se quedó sin cambios.
     if (requestChanges(r).length === 0) throw new UserFacingError('La foto que mandó la coach ya no existe. Pídele que la suba de nuevo.');
     // Solo se ajustan los campos que la coach pidió cambiar.
@@ -298,7 +299,7 @@ export async function rejectProfileChange(db: Db, actor: Actor, id: string, rawR
   const reason = parseInput(limitedText('rejectReason', { label: 'El motivo' }), rawReason ?? '');
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   await db.transaction(async (tx) => {
-    const { r, m } = await openForReview(tx, actor, id, opts);
+    const { r, m } = await openForReview(tx, actor, id, opts, 'rechazar');
     await tx
       .update(profileChangeRequest)
       .set({ status: 'rechazada', rejectReason: reason || null, reviewedBy: actor.id, reviewedAt: new Date(), updatedAt: new Date() })

@@ -296,6 +296,42 @@ describe('ficha del equipo', () => {
   });
 });
 
+describe('aviso a la coach cuando cambia su ficha', () => {
+  async function fichaLibre(name: string) {
+    const [t] = await db.insert(teamMember).values({ name, role: 'Instructora', kind: 'instructora', sortOrder: 1 }).returning({ id: teamMember.id });
+    return t.id;
+  }
+  const AVISO = 'Tu solicitud de cambio se retiró porque cambió tu ficha del equipo. Puedes mandarla de nuevo.';
+
+  it('al quitarle la ficha le llega el aviso, solo a ella', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { name: 'Vero', role: 'coach' });
+    await linkTeamMember(db, duena, coach.id, await fichaLibre('Vero'));
+    await submitProfileChange(db, coach, { bio: 'Bio nueva.', certification: '', photoId: null });
+    await linkTeamMember(db, duena, coach.id, null);
+    const avisos = await listNotifications(db, coach.id);
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toMatchObject({ message: AVISO, href: '/panel/mi-perfil', readAt: null });
+    expect((await listNotifications(db, duena.id)).some((n) => n.message === AVISO)).toBe(false);
+  });
+
+  it('si la cuenta que la pidió ya no está activa, no se le avisa', async () => {
+    const duena = await makeMember(db);
+    const vieja = await makeMember(db, { name: 'Vero', role: 'coach' });
+    const nueva = await makeMember(db, { name: 'Vero nueva', role: 'coach' });
+    const t = await fichaLibre('Vero');
+    await linkTeamMember(db, duena, vieja.id, t);
+    const { id: reqId } = await submitProfileChange(db, vieja, { bio: 'Bio nueva.', certification: '', photoId: null });
+    // Una solicitud que quedó abierta de una cuenta que ya no está (sin pasar por setMemberActive).
+    await db.update(user).set({ active: false }).where(eq(user.id, vieja.id));
+    await db.update(teamMember).set({ userId: null }).where(eq(teamMember.id, t));
+    await linkTeamMember(db, duena, nueva.id, t);
+    const [r] = await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, reqId));
+    expect(r.status).toBe('retirada');
+    expect(await countUnread(db, vieja.id)).toBe(0);
+  });
+});
+
 describe('desactivar a una coach con solicitud abierta', () => {
   it('retira su solicitud y cierra los avisos, sin avisarle a ella', async () => {
     const duena = await makeMember(db);

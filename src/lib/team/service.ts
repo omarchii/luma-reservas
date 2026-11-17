@@ -135,7 +135,8 @@ export async function reorderTeam(db: Db, actor: Actor, orderedIds: unknown) {
   if (!Array.isArray(orderedIds) || !orderedIds.every((i) => typeof i === 'string')) throw new UserFacingError(LIST_CHANGED);
   const wanted = orderedIds as string[];
   await db.transaction(async (tx) => {
-    const rows = await tx.select({ id: teamMember.id, sortOrder: teamMember.sortOrder }).from(teamMember).for('update');
+    // Se bloquean en orden de id, igual que en linkTeamMember, para no interbloquearse.
+    const rows = await tx.select({ id: teamMember.id, sortOrder: teamMember.sortOrder }).from(teamMember).orderBy(asc(teamMember.id)).for('update');
     const ids = new Set(rows.map((r) => r.id));
     if (wanted.length !== ids.size || new Set(wanted).size !== ids.size || !wanted.every((i) => ids.has(i))) {
       throw new UserFacingError(LIST_CHANGED);

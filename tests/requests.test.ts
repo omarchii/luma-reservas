@@ -197,7 +197,11 @@ describe('aprobar y rechazar', () => {
     const otra = await makeMember(db, { role: 'coach' });
     await db.update(teamMember).set({ userId: otra.id }).where(eq(teamMember.id, fichaId));
     await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toThrow('Esta solicitud ya no corresponde a la cuenta de la coach.');
-    await expect(rejectProfileChange(db, duena, id, '', seen)).rejects.toThrow('Esta solicitud ya no corresponde a la cuenta de la coach.');
+    expect((await ficha()).bio).toBe('Bio vieja.');
+    // Rechazarla sí se puede, para que no se quede atorada.
+    await rejectProfileChange(db, duena, id, '', seen);
+    expect((await getRequestForReview(db, storage, duena, id))?.request.status).toBe('rechazada');
+    expect(await countPendingRequests(db, duena)).toBe(0);
     expect((await ficha()).bio).toBe('Bio vieja.');
   });
 
