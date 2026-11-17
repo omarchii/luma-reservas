@@ -1,20 +1,20 @@
 'use client';
 
-import { CircleUser, Contact, Home, Images, Lock, Store, Users } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
+import { NAV_ICONS } from './nav-icons';
 import { isAllowed, mobileBarItems, visibleItems, type NavItem } from './nav-items';
 
-const ICONS = { home: Home, users: Users, store: Store, team: Contact, gallery: Images, profile: CircleUser };
 
 function isActive(pathname: string, href: string) {
   return pathname === href || (href !== '/panel' && pathname.startsWith(href + '/'));
 }
 
 function NavEntry({ item, allowed, pathname, compact, badge }: { item: NavItem; allowed: boolean; pathname: string; compact?: boolean; badge?: number }) {
-  const Icon = ICONS[item.icon];
+  const Icon = NAV_ICONS[item.icon];
   const base = compact
     ? 'flex min-h-12 flex-1 flex-col items-center justify-center gap-1 px-1 text-sm'
     : 'flex min-h-12 items-center gap-3 rounded-xl px-4 text-base';
@@ -41,15 +41,31 @@ function NavEntry({ item, allowed, pathname, compact, badge }: { item: NavItem; 
     <Link
       href={item.href}
       aria-current={active ? 'page' : undefined}
-      className={cn(base, 'relative', active ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted')}
+      className={cn(base, active ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted')}
     >
-      <Icon className="size-5" aria-hidden />
+      {compact ? (
+        // En el teléfono el número va pegado al icono; el lector de pantalla lo lee después del nombre.
+        <span className="relative">
+          <Icon className="size-5" aria-hidden />
+          {badge ? (
+            <span aria-hidden className="absolute -right-3 -top-2 min-w-6 rounded-full bg-primary px-1.5 text-center text-sm font-medium leading-6 text-primary-foreground">
+              {badge}
+            </span>
+          ) : null}
+        </span>
+      ) : (
+        <Icon className="size-5" aria-hidden />
+      )}
       <span>{item.label}</span>
       {badge ? (
-        <span className={cn('rounded-full bg-primary px-2 text-sm font-medium leading-6 text-primary-foreground', compact ? 'absolute right-1/4 top-1' : 'ml-auto')}>
-          {badge}
-          <span className="sr-only"> por revisar</span>
-        </span>
+        compact ? (
+          <span className="sr-only">, {badge} por revisar</span>
+        ) : (
+          <span className="ml-auto rounded-full bg-primary px-2 text-sm font-medium leading-6 text-primary-foreground">
+            {badge}
+            <span className="sr-only"> por revisar</span>
+          </span>
+        )
       ) : null}
     </Link>
   );

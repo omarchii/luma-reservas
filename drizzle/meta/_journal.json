@@ -36,6 +36,13 @@
       "when": 1794947787659,
       "tag": "0004_fotos-con-proposito",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794949914183,
+      "tag": "0005_bitacora-por-fecha",
+      "breakpoints": true
     }
   ]
 }

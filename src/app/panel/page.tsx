@@ -1,6 +1,7 @@
-import { ChevronRight, CircleUser, Contact, Images, Store, Users } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { NAV_ITEMS, isAllowed, type NavIcon } from '@/components/shell/nav-items';
+import { NAV_ICONS } from '@/components/shell/nav-icons';
+import { NAV_ITEMS, isAllowed } from '@/components/shell/nav-items';
 import { db } from '@/db';
 import { listRecentAudit } from '@/lib/audit';
 import { formatWhen } from '@/lib/dates';
@@ -8,8 +9,6 @@ import { greetingFor } from '@/lib/greeting';
 import { can, requireMember } from '@/lib/session';
 import { listPendingRequests } from '@/lib/team/requests';
 import { joinEs } from '@/lib/text';
-
-const ICONS: Partial<Record<NavIcon, typeof Users>> = { users: Users, store: Store, team: Contact, gallery: Images, profile: CircleUser };
 
 export default async function InicioPage() {
   const member = await requireMember(); // cada página verifica; el layout no basta
@@ -49,7 +48,7 @@ export default async function InicioPage() {
       {shortcuts.length > 0 ? (
         <div className="grid gap-4 sm:grid-cols-2">
           {shortcuts.map((item) => {
-            const Icon = ICONS[item.icon] ?? Users;
+            const Icon = NAV_ICONS[item.icon];
             return (
               <Link key={item.href} href={item.href} className="flex min-h-24 items-center gap-4 rounded-2xl border border-border bg-card p-5 hover:border-primary">
                 <Icon className="size-6 shrink-0 text-primary" aria-hidden />
