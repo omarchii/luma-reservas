@@ -1,0 +1,65 @@
+import { and, count, desc, eq, isNull, ne } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { notification, user, userPermission } from '@/db/schema';
+import { isUuid } from '@/lib/validation';
+
+export type NotificationView = { id: string; message: string; href: string; readAt: Date | null; createdAt: Date };
+
+/** Crea un aviso para cada persona. Usar dentro de la misma transacción que el cambio que lo origina. */
+export async function notifyUsers(db: DbOrTx, userIds: string[], n: { message: string; href: string; refId?: string }) {
+  if (n.href !== '/panel' && !n.href.startsWith('/panel/')) throw new Error(`Un aviso solo puede llevar a /panel, no a ${n.href}`);
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) return;
+  await db.insert(notification).values(ids.map((userId) => ({ userId, message: n.message, href: n.href, refId: n.refId ?? null })));
+}
+
+/** Personas activas que pueden aprobar cambios de perfil, menos `exceptUserId`. */
+export async function approverIds(db: DbOrTx, exceptUserId?: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: user.id })
+    .from(userPermission)
+    .innerJoin(user, eq(user.id, userPermission.userId))
+    .where(and(eq(userPermission.permissionKey, 'perfil.aprobar'), eq(user.active, true), exceptUserId ? ne(user.id, exceptUserId) : undefined));
+  return rows.map((r) => r.id);
+}
+
+/** Marca como leídos, para todas, los avisos de algo que ya se resolvió. */
+export async function closeNotifications(db: DbOrTx, refId: string) {
+  await db.update(notification).set({ readAt: new Date() }).where(and(eq(notification.refId, refId), isNull(notification.readAt)));
+}
+
+export async function listNotifications(db: DbOrTx, userId: string, limit = 30): Promise<NotificationView[]> {
+  return db
+    .select({ id: notification.id, message: notification.message, href: notification.href, readAt: notification.readAt, createdAt: notification.createdAt })
+    .from(notification)
+    .where(eq(notification.userId, userId))
+    .orderBy(desc(notification.createdAt), desc(notification.id))
+    .limit(limit);
+}
+
+export async function countUnread(db: DbOrTx, userId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(notification)
+    .where(and(eq(notification.userId, userId), isNull(notification.readAt)));
+  return row?.n ?? 0;
+}
+
+/** Marca uno como leído y devuelve a dónde lleva. null si no existe o no es de esa persona. */
+export async function markRead(db: DbOrTx, userId: string, id: string): Promise<string | null> {
+  // Un id que no es uuid haría fallar la consulta en Postgres: se trata como "no existe".
+  if (!isUuid(id)) return null;
+  const [row] = await db
+    .update(notification)
+    .set({ readAt: new Date() })
+    .where(and(eq(notification.id, id), eq(notification.userId, userId), isNull(notification.readAt)))
+    .returning({ href: notification.href });
+  if (row) return row.href;
+  // Ya estaba leído: solo se devuelve a dónde lleva.
+  const [read] = await db.select({ href: notification.href }).from(notification).where(and(eq(notification.id, id), eq(notification.userId, userId)));
+  return read?.href ?? null;
+}
+
+export async function markAllRead(db: DbOrTx, userId: string) {
+  await db.update(notification).set({ readAt: new Date() }).where(and(eq(notification.userId, userId), isNull(notification.readAt)));
+}
