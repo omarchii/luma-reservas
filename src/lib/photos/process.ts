@@ -1,5 +1,8 @@
 import sharp, { type Metadata } from 'sharp';
 import { UserFacingError } from '@/lib/errors';
+import { MAX_UPLOAD_BYTES } from './limits';
+
+export { ACCEPTED_TYPES, MAX_UPLOAD_BYTES } from './limits';
 
 export const PHOTO_SHAPES = {
   retrato: { aspect: 3 / 4 },
@@ -7,9 +10,7 @@ export const PHOTO_SHAPES = {
 } as const;
 export type PhotoShape = keyof typeof PHOTO_SHAPES;
 
-export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 export const MIN_SHORT_SIDE = 600;
-export const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 const FORMATS = new Set(['jpeg', 'png', 'webp']);
 const LARGE = 2048;
 /** Tope de píxeles al abrir una foto (60 MP): evita que un archivo pequeño se infle en memoria. */

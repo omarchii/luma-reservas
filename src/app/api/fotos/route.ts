@@ -1,15 +1,12 @@
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
-import { MAX_UPLOAD_BYTES } from '@/lib/photos/process';
+import { MAX_UPLOAD_BYTES, TOO_BIG, UPLOAD_FAILED } from '@/lib/photos/limits';
 import { uploadPhoto } from '@/lib/photos/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { getCurrentMember } from '@/lib/session';
 
 export const runtime = 'nodejs';
-
-const UPLOAD_FAILED = 'No se pudo subir la foto. Tu foto anterior sigue igual. Intenta de nuevo.';
-const TOO_BIG = 'La foto pesa más de 15 MB. Elige otra o mándatela por WhatsApp para que se haga más ligera.';
 
 function reply(body: ActionResult<{ id: string; url: string; large: string }>, status = 200) {
   return Response.json(body, { status });
@@ -19,7 +16,10 @@ export async function POST(request: Request) {
   const member = await getCurrentMember();
   if (!member) return reply({ ok: false, message: 'Tu sesión terminó. Vuelve a entrar.' }, 401);
 
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_UPLOAD_BYTES + 512 * 1024) return reply({ ok: false, message: TOO_BIG }, 413);
+  // Sin tamaño declarado no se lee el cuerpo: así nadie manda un archivo enorme sin límite.
+  const length = request.headers.get('content-length');
+  if (length === null) return reply({ ok: false, message: 'No pudimos leer la foto. Vuelve a elegirla e intenta de nuevo.' }, 411);
+  if (Number(length) > MAX_UPLOAD_BYTES + 512 * 1024) return reply({ ok: false, message: TOO_BIG }, 413);
 
   let form: FormData;
   try {

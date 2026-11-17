@@ -1,0 +1,7 @@
+// Sin sharp ni nada de servidor: lo usan el selector de fotos (navegador) y la ruta de subida.
+
+export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+export const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+export const UPLOAD_FAILED = 'No se pudo subir la foto. Tu foto anterior sigue igual. Intenta de nuevo.';
+export const TOO_BIG = 'La foto pesa más de 15 MB. Elige otra o mándatela por WhatsApp para que se haga más ligera.';
