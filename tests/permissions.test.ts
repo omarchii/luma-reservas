@@ -124,6 +124,8 @@ describe('setUserPermission', () => {
     );
   });
 
+  // OJO: PGlite corre las transacciones una tras otra, así que esta prueba NO ejercita lockAccountAdmin
+  // (el candado que serializa los cambios en Postgres real). Eso se verifica contra Postgres real en 1C.
   it('dos personas que se quitan el permiso a la vez no dejan la cuenta sin nadie', async () => {
     const a = await makeMember(db, { name: 'Ximena' });
     const b = await makeMember(db, { name: 'Valeria' });

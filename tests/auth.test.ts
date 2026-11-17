@@ -1,0 +1,86 @@
+import { eq } from 'drizzle-orm';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { user } from '@/db/schema';
+import { insertMember } from '@/lib/accounts/service';
+import { createAuth, DISABLED_AUTH_PATHS, type Auth } from '@/lib/auth';
+import type { EmailMessage } from '@/lib/email/drivers';
+import { createInviteSender } from '@/lib/invite';
+import { syncCatalog } from '@/lib/permissions/service';
+import { createTestDb } from './helpers/db';
+
+const BASE = 'http://localhost:3000';
+const emailSpy = vi.hoisted(() => vi.fn(async (msg: unknown) => { void msg; }));
+vi.mock('@/lib/email', () => ({ sendEmail: emailSpy }));
+
+let db: Db;
+let auth: Auth;
+let id: string;
+const sent: EmailMessage[] = [];
+const send = async (msg: EmailMessage) => { sent.push(msg); };
+
+beforeAll(() => {
+  process.env.BETTER_AUTH_URL = BASE;
+});
+
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+  auth = createAuth(db);
+  sent.length = 0;
+  emailSpy.mockClear();
+  id = await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+});
+
+async function setPassword() {
+  await createInviteSender({ db, auth, send })('gaby@correo.mx');
+  const token = sent[0].text.match(/reset-password\/([A-Za-z0-9]{24})/)![1];
+  await auth.api.resetPassword({ body: { token, newPassword: 'gaby-nueva-123' } });
+}
+
+function post(path: string, body: unknown = {}) {
+  return auth.handler(new Request(`${BASE}/api/auth${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: BASE },
+    body: JSON.stringify(body),
+  }));
+}
+
+describe('cuenta desactivada', () => {
+  it('no puede iniciar sesión, y al reactivarla sí', async () => {
+    await setPassword();
+    await db.update(user).set({ active: false }).where(eq(user.id, id));
+    await expect(auth.api.signInEmail({ body: { email: 'gaby@correo.mx', password: 'gaby-nueva-123' } })).rejects.toMatchObject({
+      body: { code: 'FAILED_TO_CREATE_SESSION' },
+    });
+    await db.update(user).set({ active: true }).where(eq(user.id, id));
+    const res = await auth.api.signInEmail({ body: { email: 'gaby@correo.mx', password: 'gaby-nueva-123' } });
+    expect(res.user.id).toBe(id);
+  });
+
+  it('"olvidé mi contraseña" no manda nada a una cuenta desactivada', async () => {
+    await setPassword();
+    await db.update(user).set({ active: false }).where(eq(user.id, id));
+    await auth.api.requestPasswordReset({ body: { email: 'gaby@correo.mx', redirectTo: '/poner-contrasena' } });
+    expect(emailSpy).not.toHaveBeenCalled();
+  });
+
+  it('"olvidé mi contraseña" sí manda el correo a una cuenta activa', async () => {
+    await setPassword();
+    await auth.api.requestPasswordReset({ body: { email: 'gaby@correo.mx', redirectTo: '/poner-contrasena' } });
+    expect(emailSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('rutas apagadas', () => {
+  it.each(DISABLED_AUTH_PATHS)('%s responde 404', async (path) => {
+    expect((await post(path)).status).toBe(404);
+  });
+
+  it('/sign-up/email se rechaza y no crea a nadie', async () => {
+    const res = await post('/sign-up/email', { name: 'Intrusa', email: 'intrusa@correo.mx', password: 'una-clave-larga-1' });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    const rows = await db.select().from(user).where(eq(user.email, 'intrusa@correo.mx'));
+    expect(rows).toHaveLength(0);
+  });
+});

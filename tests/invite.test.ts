@@ -77,14 +77,3 @@ describe('sendInvite', () => {
     expect(send).not.toHaveBeenCalled();
   });
 });
-
-describe('rutas desactivadas', () => {
-  it.each(['/update-user', '/delete-user', '/change-email', '/sign-in/social'])('%s responde 404', async (path) => {
-    const res = await auth.handler(new Request(`${BASE}/api/auth${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: BASE },
-      body: '{}',
-    }));
-    expect(res.status).toBe(404);
-  });
-});
