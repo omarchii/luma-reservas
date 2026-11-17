@@ -3089,3 +3089,13 @@ git commit -m "README del sistema"
 - **Variables obligatorias en producción:** `BETTER_AUTH_SECRET` (sin ella el servidor se cae al primer uso), `DATABASE_URL` (sin ella falla a propósito), `BETTER_AUTH_URL` con la URL pública (de ella dependen los orígenes confiables y los enlaces de los correos) y `EMAIL_PROVIDER` (sin ella falla a propósito).
 - **El límite de intentos vive en memoria:** se reinicia en cada despliegue. Aceptable con una sola instancia.
 - **Desviaciones de API ya resueltas en 1A:** el CLI de Better Auth 1.7 es el paquete `auth` (`npx -y auth@1.7.25 …`); los scripts de `tsx` corren como CommonJS (sin `await` de nivel superior); la invitación se manda con `src/lib/invite.ts` (no con `requestPasswordReset`, que esconde los errores de envío); el código de error de una cuenta desactivada al entrar es `FAILED_TO_CREATE_SESSION`.
+- **Dependencias de los scripts:** en producción se instalan solo las dependencias (sin devDependencies), así que faltarán `tsx`, `@next/env` y `drizzle-kit`, y `db:migrate`, `db:seed` y `crear-duena` fallarán en Railway. Pasarlas a `dependencies` o compilar los scripts.
+- **Migrar y sincronizar en cada despliegue:** correr las migraciones y luego `syncCatalog` (`db:seed`) en cada deploy, como comando previo al despliegue o de arranque.
+- **Límite de intentos en la base:** guardarlo con `rateLimit.storage: 'database'` (y su tabla) para que sobreviva a los despliegues y a varias instancias. Considerar un contador de intentos por correo.
+- **Tokens con hash:** `verification.storeIdentifier: 'hashed'`. Revisar que `invite.ts` y `reset-tokens.ts` (que hoy buscan `reset-password:%` en texto plano) sigan funcionando.
+- **Cabeceras de seguridad:** `X-Frame-Options: DENY` o `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` y una CSP básica.
+- **Conexión a Postgres en Railway:** usar la URL interna, agregar SSL si se usa la pública y fijar el tamaño del pool.
+- **Probar `lockAccountAdmin` con Postgres real:** PGlite corre las transacciones una tras otra, así que la prueba de concurrencia actual no lo ejercita.
+- **Correos de "Olvidé mi contraseña" y "Cambiar mi contraseña":** usan el reset de Better Auth, que esconde los errores de envío. Con correo real, vigilar los registros del proveedor o pasarlos a `sendInvite`.
+- **Fechas:** unificar `timestamp` con o sin zona horaria antes de agregar más tablas.
+- **Para 1B:** decidir dónde se muestra la bitácora de cambios.
