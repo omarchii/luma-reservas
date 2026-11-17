@@ -1,19 +1,19 @@
 'use client';
 
-import { Home, Lock, Users } from 'lucide-react';
+import { CircleUser, Contact, Home, Images, Lock, Store, Users } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
-import { NAV_ITEMS, type NavItem } from './nav-items';
+import { isAllowed, mobileBarItems, visibleItems, type NavItem } from './nav-items';
 
-const ICONS = { home: Home, users: Users };
+const ICONS = { home: Home, users: Users, store: Store, team: Contact, gallery: Images, profile: CircleUser };
 
 function isActive(pathname: string, href: string) {
   return pathname === href || (href !== '/panel' && pathname.startsWith(href + '/'));
 }
 
-function NavEntry({ item, allowed, pathname, compact }: { item: NavItem; allowed: boolean; pathname: string; compact?: boolean }) {
+function NavEntry({ item, allowed, pathname, compact, badge }: { item: NavItem; allowed: boolean; pathname: string; compact?: boolean; badge?: number }) {
   const Icon = ICONS[item.icon];
   const base = compact
     ? 'flex min-h-12 flex-1 flex-col items-center justify-center gap-1 px-1 text-sm'
@@ -41,18 +41,33 @@ function NavEntry({ item, allowed, pathname, compact }: { item: NavItem; allowed
     <Link
       href={item.href}
       aria-current={active ? 'page' : undefined}
-      className={cn(base, active ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted')}
+      className={cn(base, 'relative', active ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted')}
     >
       <Icon className="size-5" aria-hidden />
       <span>{item.label}</span>
+      {badge ? (
+        <span className={cn('rounded-full bg-primary px-2 text-sm font-medium leading-6 text-primary-foreground', compact ? 'absolute right-1/4 top-1' : 'ml-auto')}>
+          {badge}
+          <span className="sr-only"> por revisar</span>
+        </span>
+      ) : null}
     </Link>
   );
 }
 
-export function Shell({ member, children }: { member: { name: string; permissions: PermissionKey[] }; children: React.ReactNode }) {
+export function Shell({
+  member,
+  badges,
+  children,
+}: {
+  member: { name: string; permissions: PermissionKey[] };
+  /** Número junto a un destino del menú, por ejemplo solicitudes por revisar en Equipo. */
+  badges?: Partial<Record<string, number>>;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const perms = new Set(member.permissions);
-  const allowed = (item: NavItem) => item.permission === null || perms.has(item.permission);
+  const items = visibleItems(perms);
   const initial = member.name.trim().charAt(0).toUpperCase();
   const onAccount = pathname === '/panel/cuenta';
 
@@ -62,9 +77,9 @@ export function Shell({ member, children }: { member: { name: string; permission
         <p className="mb-6 px-4 font-heading text-2xl">LÜMA</p>
         <nav aria-label="Menú principal">
           <ul className="flex flex-col gap-1">
-            {NAV_ITEMS.map((item) => (
+            {items.map((item) => (
               <li key={item.href}>
-                <NavEntry item={item} allowed={allowed(item)} pathname={pathname} />
+                <NavEntry item={item} allowed={isAllowed(item, perms)} pathname={pathname} badge={badges?.[item.href]} />
               </li>
             ))}
           </ul>
@@ -96,9 +111,9 @@ export function Shell({ member, children }: { member: { name: string; permission
 
         <nav aria-label="Menú inferior" className="fixed inset-x-0 bottom-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
           <ul className="flex">
-            {NAV_ITEMS.filter((i) => i.mobileBar).map((item) => (
+            {mobileBarItems(perms).map((item) => (
               <li key={item.href} className="flex flex-1">
-                <NavEntry item={item} allowed={allowed(item)} pathname={pathname} compact />
+                <NavEntry item={item} allowed pathname={pathname} compact badge={badges?.[item.href]} />
               </li>
             ))}
           </ul>
