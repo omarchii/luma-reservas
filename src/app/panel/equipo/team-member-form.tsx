@@ -25,6 +25,8 @@ const EMPTY: TeamFormValues = { name: '', role: 'Instructora', certification: ''
 const same = (a: TeamFormValues, b: TeamFormValues) => JSON.stringify(a) === JSON.stringify(b);
 const pick = (v: TeamFormValues): TeamFormValues => ({ name: v.name, role: v.role, certification: v.certification, bio: v.bio, kind: v.kind, photoId: v.photoId });
 
+const VISIBLE_TOAST = 'equipo-visible';
+
 const pill =
   'group/pill flex min-h-12 cursor-pointer items-center rounded-full border border-border bg-card px-5 text-base has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50';
 
@@ -46,9 +48,14 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
   const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
   const inFlight = useRef(false);
   const visibleInFlight = useRef(false);
+  // Lo que está guardado en el servidor, y lo pedido mientras otro cambio iba en camino (se manda después).
+  const visibleRef = useRef(visible);
+  const queuedVisible = useRef<boolean | null>(null);
   // Lo último escrito, para saber al volver del servidor si la persona siguió escribiendo.
   const latest = useRef(values);
   const dirty = !same(values, saved);
+  // Al agregar a alguien, lo escrito mientras se guarda no llegaría a su ficha: se bloquea hasta pasar a ella.
+  const locked = saving && !existing;
   useUnsavedGuard(dirty);
 
   useEffect(() => {
@@ -132,7 +139,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
   }
 
   function handleError(r: { message: string; field?: string }) {
-    if (r.field && r.field in EMPTY) {
+    if (r.field && Object.hasOwn(EMPTY, r.field)) {
       setConflict(0);
       setErrors({ [r.field]: r.message });
       setFocusRequest({ id: `team-${r.field}` });
@@ -154,6 +161,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
       accept(pick(r.data));
       setPhotoUrl(r.data.photo?.small ?? null);
       setVersion(r.data.version);
+      visibleRef.current = r.data.visible;
       setVisible(r.data.visible);
     } catch {
       toast.error(NETWORK_ERROR);
@@ -164,29 +172,47 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
   }
 
   async function changeVisible(next: boolean, offerUndo = true) {
-    if (!existing || visibleInFlight.current) return;
+    if (!existing) return;
+    if (visibleInFlight.current) {
+      // Por ejemplo, "Deshacer" mientras todavía se oculta: se hace en cuanto termine.
+      queuedVisible.current = next;
+      toast('Un momento, se está guardando el cambio anterior.', { id: VISIBLE_TOAST });
+      return;
+    }
     visibleInFlight.current = true;
     setChangingVisible(true);
     const name = saved.name;
     try {
       const r = await setTeamVisibleAction(existing.id, next);
       if (!r.ok) {
-        toast.error(r.message);
+        queuedVisible.current = null;
+        toast.error(r.message, { id: VISIBLE_TOAST });
         return;
       }
+      visibleRef.current = next;
       setVisible(next);
       router.refresh();
+      // Si hay otro cambio en espera, su aviso reemplaza a este (mismo id): no se juntan avisos repetidos.
+      if (queuedVisible.current !== null) return;
       if (!next && offerUndo) {
         toast(`Ocultaste a ${name}. No saldrá en tu página cuando publiques.`, {
+          id: VISIBLE_TOAST,
           duration: 10000,
           action: { label: 'Deshacer', onClick: () => void changeVisible(true, false) },
         });
-      } else if (next) toast.success(`${name} volverá a salir en tu página cuando publiques.`);
+      } else if (next) toast.success(`${name} volverá a salir en tu página cuando publiques.`, { id: VISIBLE_TOAST });
     } catch {
-      toast.error(NETWORK_ERROR);
+      queuedVisible.current = null;
+      toast.error(NETWORK_ERROR, { id: VISIBLE_TOAST });
     } finally {
       visibleInFlight.current = false;
       setChangingVisible(false);
+      const queued = queuedVisible.current;
+      queuedVisible.current = null;
+      if (queued !== null) {
+        if (queued !== visibleRef.current) void changeVisible(queued, false);
+        else toast.dismiss(VISIBLE_TOAST);
+      }
     }
   }
 
@@ -201,7 +227,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
         className="flex min-w-0 flex-col gap-6"
       >
         <div className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6">
-          <LimitedField id="team-name" label="Nombre" max={TEXT_LIMITS.teamName} value={values.name} error={errors.name} busy={saving} onChange={(v) => set('name', v)} />
+          <LimitedField id="team-name" label="Nombre" max={TEXT_LIMITS.teamName} value={values.name} error={errors.name} busy={saving} readOnly={locked} onChange={(v) => set('name', v)} />
           <LimitedField
             id="team-role"
             label="Rol"
@@ -209,6 +235,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
             value={values.role}
             error={errors.role}
             busy={saving}
+            readOnly={locked}
             onChange={(v) => set('role', v)}
             hint="Por ejemplo Instructora o Co-Fundadora."
           />
@@ -219,6 +246,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
             value={values.certification}
             error={errors.certification}
             busy={saving}
+            readOnly={locked}
             onChange={(v) => set('certification', v)}
             hint="En tu página se ve en mayúsculas, en una sola línea."
           />
@@ -230,6 +258,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
             value={values.bio}
             error={errors.bio}
             busy={saving}
+            readOnly={locked}
             onChange={(v) => set('bio', v)}
             hint="Opcional. Si la dejas vacía, la tarjeta sale sin bio."
           />
@@ -245,6 +274,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
                     value={k}
                     checked={values.kind === k}
                     onChange={() => set('kind', k)}
+                    disabled={locked}
                     className="sr-only"
                   />
                   <Check className="mr-2 hidden size-4 group-has-[:checked]/pill:block" aria-hidden />
@@ -263,6 +293,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
             aspect={3 / 4}
             label="Foto"
             currentUrl={photoUrl}
+            disabled={locked}
             onUploaded={(p) => {
               set('photoId', p.id);
               setPhotoUrl(p.url);
@@ -316,8 +347,10 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
         )}
       </form>
 
-      <aside aria-label="Vista previa" className="min-w-0 lg:sticky lg:top-10 lg:self-start">
-        <p className="mb-3 font-medium">Vista previa</p>
+      <aside aria-labelledby="team-preview-title" className="min-w-0 lg:sticky lg:top-10 lg:self-start">
+        <h2 id="team-preview-title" className="mb-3 text-lg font-medium">
+          Vista previa
+        </h2>
         <WebTeamCard name={values.name} role={values.role} certification={values.certification} bio={values.bio} photoUrl={photoUrl} />
       </aside>
     </div>
