@@ -26,7 +26,8 @@ export type TeamMemberView = {
 };
 
 const NOT_FOUND = 'No encontramos a esa persona del equipo.';
-const LIST_CHANGED = 'La lista cambió mientras la ordenabas. Recarga la página e intenta de nuevo.';
+// Solo lo usa la pantalla Equipo, que al recibirlo trae la lista nueva sola.
+const LIST_CHANGED = 'La lista cambió porque alguien más la editó. Ya ves la versión nueva; acomódala otra vez.';
 
 function toView(row: typeof teamMember.$inferSelect, photos: Map<string, PhotoView>): TeamMemberView {
   return {

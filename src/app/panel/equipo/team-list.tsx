@@ -20,7 +20,18 @@ const upId = (id: string) => `subir-${id}`;
 const downId = (id: string) => `bajar-${id}`;
 
 export function TeamList({ initial, canEdit }: { initial: Item[]; canEdit: boolean }) {
-  if (initial.length === 0) return <p className="text-muted-foreground">Todavía no hay nadie en el equipo.</p>;
+  if (initial.length === 0) {
+    return (
+      <section aria-labelledby="orden" className="flex flex-col gap-3">
+        <h2 id="orden" className="font-heading text-2xl">
+          Orden en tu página
+        </h2>
+        <p className="text-muted-foreground">
+          {canEdit ? 'Todavía no hay nadie en el equipo. Usa «Agregar al equipo» para empezar.' : 'Todavía no hay nadie en el equipo.'}
+        </p>
+      </section>
+    );
+  }
   if (!canEdit) return <ReadOnlyList items={initial} />;
   return <SortableList initial={initial} />;
 }
@@ -68,15 +79,15 @@ function SortableList({ initial }: { initial: Item[] }) {
   const nameOf = (id: UniqueIdentifier) => items.find((i) => i.id === id)?.name ?? '';
   const placeOf = (id: UniqueIdentifier) => items.findIndex((i) => i.id === id) + 1;
 
-  function fail(message: string, reload: boolean) {
+  function fail(message: string) {
     toast.error(message);
     setAnnounce(message);
-    // Vuelve al último orden guardado; si la lista cambió en el servidor, se trae la nueva.
+    // Vuelve al último orden guardado y trae del servidor la lista de ahora (por si alguien más la cambió).
     const byId = new Map(latest.current.map((i) => [i.id, i]));
     const back = saved.current.map((id) => byId.get(id)).filter((i): i is Item => !!i);
     latest.current = back;
     setItems(back);
-    if (reload) router.refresh();
+    router.refresh();
   }
 
   /** Guarda el orden en pantalla. Si la persona mueve a alguien mientras se guarda, se guarda otra vez al terminar. */
@@ -93,14 +104,14 @@ function SortableList({ initial }: { initial: Item[] }) {
         const ids = latest.current.map((i) => i.id);
         const r = await reorderTeamAction(ids);
         if (!r.ok) {
-          fail(r.message, true);
+          fail(r.message);
           return;
         }
         saved.current = ids;
       } while (queued.current);
       toast.success('Orden guardado');
     } catch {
-      fail(NETWORK_ERROR, false);
+      fail(NETWORK_ERROR);
     } finally {
       inFlight.current = false;
       queued.current = false;
@@ -144,6 +155,8 @@ function SortableList({ initial }: { initial: Item[] }) {
         sensors={sensors}
         collisionDetection={closestCenter}
         onDragEnd={onDragEnd}
+        // Los anuncios leen `items` tal como estaba antes de soltar (la lista se reordena en onDragEnd):
+        // por eso placeOf(over.id) es el lugar nuevo de la persona que se mueve.
         accessibility={{
           screenReaderInstructions: { draggable: 'Para mover a una persona, pulsa espacio, usa las flechas y pulsa espacio otra vez para dejarla. Escape cancela.' },
           announcements: {
@@ -225,7 +238,7 @@ function Photo({ url }: { url: string | null }) {
   return (
     <span className="h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-secondary sm:h-16 sm:w-12" aria-hidden>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {url && <img src={url} alt="" className="size-full object-cover" />}
+      {url && <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />}
     </span>
   );
 }

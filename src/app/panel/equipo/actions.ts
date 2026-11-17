@@ -52,7 +52,7 @@ export async function reorderTeamAction(ids: unknown): Promise<ActionResult<void
 
 /** `review` es lo que vio quien revisa (ReviewOpts); el servicio lo revisa con zod. */
 export async function approveRequestAction(id: string, adjustments: unknown, review: ReviewOpts): Promise<ActionResult<void>> {
-  const r = await runAction((actor) => approveProfileChange(db, actor, str(id), obj(adjustments), review));
+  const r = await runAction((actor) => approveProfileChange(db, actor, str(id), adjustments == null ? {} : obj(adjustments), review));
   if (r.ok) refresh();
   return r;
 }
