@@ -28,9 +28,17 @@ export const DISABLED_AUTH_PATHS = [
   '/verify-password', // permite adivinar la contraseña sin el límite de intentos del inicio de sesión
 ];
 
+/** En producción la URL pública es obligatoria: de ella salen los orígenes confiables y los enlaces de los correos. */
+export function authBaseUrl() {
+  const url = process.env.BETTER_AUTH_URL || undefined;
+  if (!url && process.env.NODE_ENV === 'production') throw new Error('Falta BETTER_AUTH_URL en producción');
+  return url;
+}
+
 export function createAuth(database: Db) {
   return betterAuth({
     appName: 'LÜMA Pilates',
+    baseURL: authBaseUrl(),
     database: drizzleAdapter(database, { provider: 'pg', schema }),
     disabledPaths: DISABLED_AUTH_PATHS,
     emailAndPassword: {
@@ -88,5 +96,17 @@ export function createAuth(database: Db) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
-// `db` es un proxy perezoso: la base se abre con la primera consulta, no al importar este archivo.
-export const auth = createAuth(db);
+const globalForAuth = globalThis as unknown as { __lumaAuth?: Auth };
+
+/** Se crea la primera vez que se usa, no al importar: así `next build` no necesita las variables de entorno. */
+export function getAuth(): Auth {
+  return (globalForAuth.__lumaAuth ??= createAuth(db));
+}
+
+export const auth: Auth = new Proxy({} as Auth, {
+  get(_target, prop) {
+    const real = getAuth();
+    const value = Reflect.get(real, prop, real);
+    return typeof value === 'function' ? value.bind(real) : value;
+  },
+});

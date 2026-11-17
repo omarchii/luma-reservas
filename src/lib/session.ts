@@ -11,7 +11,9 @@ export type { Member };
 
 /** Persona con sesión válida y cuenta activa. Nombre, rol y permisos se leen de la base en cada petición. */
 export const getCurrentMember = cache(async (): Promise<Member | null> => {
-  const s = await auth.api.getSession({ headers: await headers() });
+  // headers() primero: marca la página como dinámica antes de tocar Better Auth (así `next build` no la crea).
+  const h = await headers();
+  const s = await auth.api.getSession({ headers: h });
   if (!s) return null;
   return loadMember(db, s.user.id);
 });
