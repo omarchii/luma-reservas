@@ -69,6 +69,8 @@ describe('equipo', () => {
     const before = await auditCount();
     const r = await updateTeamMember(db, duena, id, { ...gaby, bio: '  Nueva bio. ' }, { expectedVersion: 1 });
     expect(r.version).toBe(2);
+    // Devuelve lo guardado ya limpio, para que la pantalla muestre eso.
+    expect(r.value.bio).toBe('Nueva bio.');
     expect(await auditCount()).toBe(before);
   });
 

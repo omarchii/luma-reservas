@@ -95,7 +95,7 @@ export async function updateTeamMember(db: Db, actor: Actor, id: string, raw: un
 
     // Si lo enviado es igual a lo guardado no hay nada que hacer, aunque la pestaña tenga una versión vieja.
     const changed = (Object.keys(TEAM_FIELD_LABELS) as TeamField[]).filter((k) => input[k] !== current[k]);
-    if (changed.length === 0) return { version: current.version };
+    if (changed.length === 0) return { version: current.version, value: input };
     if (!opts.force && current.version !== opts.expectedVersion) throw new ConflictError();
     if (input.photoId !== current.photoId) await assertPhotoExists(tx, input.photoId, 'equipo');
 
@@ -108,7 +108,8 @@ export async function updateTeamMember(db: Db, actor: Actor, id: string, raw: un
       entityId: id,
       summary: editSummary(current.name, input.name, changed),
     });
-    return { version };
+    // Lo guardado ya limpio (sin espacios de más, la foto en minúsculas), para que la pantalla muestre eso.
+    return { version, value: input };
   });
 }
 

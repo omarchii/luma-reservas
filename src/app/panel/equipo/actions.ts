@@ -8,6 +8,7 @@ import { UserFacingError } from '@/lib/errors';
 import { assertCan } from '@/lib/permissions/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { approveProfileChange, rejectProfileChange, type ReviewOpts } from '@/lib/team/requests';
+import type { TeamInputOutput } from '@/lib/team/schemas';
 import { createTeamMember, getTeamMember, reorderTeam, setTeamMemberVisible, updateTeamMember, type TeamMemberView } from '@/lib/team/service';
 
 // El layout de /panel lleva el número de solicitudes pendientes: se revalida entero.
@@ -22,7 +23,7 @@ export async function createTeamMemberAction(input: unknown): Promise<ActionResu
   return r;
 }
 
-export async function updateTeamMemberAction(id: string, input: unknown, expectedVersion: number, force: boolean): Promise<ActionResult<{ version: number }>> {
+export async function updateTeamMemberAction(id: string, input: unknown, expectedVersion: number, force: boolean): Promise<ActionResult<{ version: number; value: TeamInputOutput }>> {
   const r = await runAction((actor) => updateTeamMember(db, actor, str(id), obj(input), { expectedVersion: int(expectedVersion), force: bool(force) }));
   if (r.ok) refresh(id);
   return r;

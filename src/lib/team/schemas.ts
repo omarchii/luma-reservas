@@ -23,6 +23,7 @@ export const teamInput = z.object({
   photoId: photoIdField,
 });
 export type TeamInput = z.input<typeof teamInput>;
+export type TeamInputOutput = z.output<typeof teamInput>;
 
 /** Nombre de cada campo en la bitácora: "Cambió la bio de Gaby". */
 export const TEAM_FIELD_LABELS: Record<keyof z.output<typeof teamInput>, string> = {

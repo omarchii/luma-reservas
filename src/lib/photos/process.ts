@@ -1,6 +1,6 @@
 import sharp, { type Metadata } from 'sharp';
 import { UserFacingError } from '@/lib/errors';
-import { MAX_UPLOAD_BYTES } from './limits';
+import { MAX_UPLOAD_BYTES, NOT_A_PHOTO } from './limits';
 
 export { ACCEPTED_TYPES, MAX_UPLOAD_BYTES } from './limits';
 
@@ -20,7 +20,6 @@ const SMALL = 960;
 
 export type Crop = { x: number; y: number; width: number; height: number };
 
-const NOT_A_PHOTO = 'Ese archivo no es una foto que podamos abrir. Usa una foto JPG, PNG o WebP.';
 export const BAD_CROP = 'No pudimos leer cómo acomodaste la foto. Vuelve a acomodar la foto.';
 
 /** Redondea el recorte, lo mete dentro de la foto y revisa que tenga la forma pedida (±3 %). */

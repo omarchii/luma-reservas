@@ -6,7 +6,7 @@ import Cropper, { type Area, type MediaSize, type Size } from 'react-easy-crop';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES, TOO_BIG, UPLOAD_FAILED } from '@/lib/photos/limits';
+import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES, NOT_A_PHOTO, TOO_BIG, UPLOAD_FAILED } from '@/lib/photos/limits';
 import type { PhotoPurpose } from '@/lib/photos/service';
 import { cn } from '@/lib/utils';
 
@@ -77,7 +77,7 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
     if (!file) return;
     // Algunos teléfonos no dicen el tipo del archivo: en ese caso decide el servidor.
     if (file.type !== '' && !(ACCEPTED_TYPES as readonly string[]).includes(file.type)) {
-      showError('Ese archivo no es una foto que podamos abrir. Usa una foto JPG, PNG o WebP.');
+      showError(NOT_A_PHOTO);
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
@@ -194,6 +194,13 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
               onCropSizeChange={setCropSize}
               zoomWithScroll={false}
               keyboardStep={STEP}
+              // El navegador no pudo abrir el archivo (por ejemplo, un texto con nombre .jpg): no hay nada que recortar.
+              mediaProps={{
+                onError: () => {
+                  close();
+                  showError(NOT_A_PHOTO);
+                },
+              }}
               cropperProps={{ 'aria-label': 'Recuadro de la foto: usa las flechas del teclado para moverla', 'aria-describedby': labelId }}
             />
           </div>
