@@ -65,7 +65,8 @@ Next.js 16 + TypeScript, Drizzle ORM, Better Auth, Tailwind 4, shadcn/ui (Base U
 | Editar galería | sí | no | no |
 | Gestionar cuentas y permisos del equipo | sí | no | no |
 | Publicar en la web | sí | no | no |
-| Ver datos del estudio (solo lectura) | sí | sí | sí |
+| Ver datos del estudio (solo lectura) | sí | no | no |
+| Ver sus propios avisos (campanita) | sí | sí | sí (no es un permiso: cada quien ve los suyos) |
 
 Cada función de los siguientes sub-proyectos declara sus permisos y los agrega a esta lista, a la plantilla de cada rol y a la pantalla de usuarios.
 
@@ -78,7 +79,8 @@ Cada función de los siguientes sub-proyectos declara sus permisos y los agrega 
 - **Galería:** los 3 espacios; un toque cambia la foto con vista previa y recorte.
 - **Usuarios (Configuración):** lista, Agregar persona (el rol precarga las casillas, redactadas en español simple), editar y desactivar.
 - **Mi perfil:** la ficha propia de una coach. Ella edita bio, certificación y foto y pulsa **Enviar para revisión**. Ve su perfil publicado y, aparte, lo que propuso con la etiqueta "En revisión". Mientras hay una solicitud abierta puede corregirla (se reemplaza, no se acumulan) o retirarla. Si se aprueba ve "Aprobado, se verá en la página cuando se publique"; si se rechaza ve el motivo y puede volver a intentarlo. No puede cambiar su nombre, su rol ni el orden.
-- **Solicitudes (dentro de Equipo):** quien tenga el permiso de aprobar ve un contador en Equipo y en Inicio ("Gaby pidió cambiar su bio") y recibe un correo. Cada solicitud muestra antes y ahora lado a lado, con **Aprobar**, **Rechazar** (motivo opcional, en palabras simples) y la opción de ajustar el texto antes de aprobar. Al aprobar, el cambio pasa a la ficha y queda como un cambio sin publicar más; sale en la web solo cuando alguien con permiso pulsa Publicar.
+- **Solicitudes (dentro de Equipo):** quien tenga el permiso de aprobar ve un contador en Equipo y en Inicio ("Gaby pidió cambiar su bio") y recibe un aviso dentro del panel, no por correo (cambio del 2026-11-17). Cada solicitud nueva o corregida genera un aviso, y la coach recibe otro cuando se aprueba o se rechaza. Cada solicitud muestra antes y ahora lado a lado, con **Aprobar**, **Rechazar** (motivo opcional, en palabras simples) y la opción de ajustar el texto antes de aprobar. Al aprobar, el cambio pasa a la ficha y queda como un cambio sin publicar más; sale en la web solo cuando alguien con permiso pulsa Publicar.
+- **Avisos:** campanita con número de avisos sin leer, en el menú de computadora y en la cabecera del teléfono, y pantalla con la lista. Tocar un aviso lo marca como leído y lleva a lo que avisa. Es el canal de avisos del sistema; los sub-proyectos siguientes lo reusan.
 - **Publicar en mi página:** botón siempre visible. Estados: "Tu página está al día", "Tienes cambios sin publicar", "Publicando… esto toma un par de minutos, puedes seguir trabajando", "¡Listo! Tu página ya está actualizada" (con la hora y aviso de que puede tardar un minuto en verse) y el mensaje de error con reintento. Antes de publicar muestra un resumen en palabras simples ("Cambiaste la foto de Gaby y el teléfono").
 - **Alta de una persona:** la dueña la agrega con su correo y el sistema le manda un enlace para que ponga su contraseña. Requiere un servicio de correo transaccional. La primera cuenta de la dueña se crea una vez con un comando.
 

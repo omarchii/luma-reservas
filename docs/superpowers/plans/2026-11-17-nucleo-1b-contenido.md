@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Que la dueña cambie desde el panel los datos del estudio, el equipo (con foto recortada y vista previa de la tarjeta de la web) y las 3 fotos de la galería; que una coach proponga cambios a su propio perfil y una dueña los apruebe o rechace; todo con los límites de texto de la web y revisado en el servidor.
+**Goal:** Que la dueña cambie desde el panel los datos del estudio, el equipo (con foto recortada y vista previa de la tarjeta de la web) y las 3 fotos de la galería; que una coach proponga cambios a su propio perfil y a las dueñas les llegue un aviso dentro del panel para aprobarlos o rechazarlos; todo con los límites de texto de la web y revisado en el servidor.
 
-**Architecture:** Igual que 1A: la lógica vive en servicios puros (`src/lib/**/service.ts`) que reciben la base, a la persona que actúa y sus dependencias (almacén de fotos, envío de correo); las server actions y las rutas solo leen la sesión y llaman al servicio. Las fotos se procesan en el servidor con `sharp` (enderezar, recortar, versión chica y grande en WebP, sin datos de ubicación) y se guardan en un almacén intercambiable: disco en local y pruebas, Cloudflare R2 en producción (la cuenta real se conecta en 1C). Los ajustes del estudio son una fila JSON por grupo validada con zod, con número de versión para detectar que otra persona guardó antes.
+**Architecture:** Igual que 1A: la lógica vive en servicios puros (`src/lib/**/service.ts`) que reciben la base, a la persona que actúa y sus dependencias (el almacén de fotos); las server actions y las rutas solo leen la sesión y llaman al servicio. Las fotos se procesan en el servidor con `sharp` (enderezar, recortar, versión chica y grande en WebP, sin datos de ubicación) y se guardan en un almacén intercambiable: disco en local y pruebas, Cloudflare R2 en producción (la cuenta real se conecta en 1C). Los ajustes del estudio son una fila JSON por grupo validada con zod, con número de versión para detectar que otra persona guardó antes.
 
 **Tech Stack:** lo de 1A (Next.js 16, Drizzle, PGlite, Better Auth, zod 4, Vitest, Playwright, shadcn/Base UI) más `sharp` 0.35, `react-easy-crop` 6, `@dnd-kit/core` + `@dnd-kit/sortable` y `@aws-sdk/client-s3`.
 
@@ -17,7 +17,7 @@ Spec: `docs/superpowers/specs/2026-11-15-nucleo-plataforma-design.md`. Plan ante
 | Plan | Qué entrega | Estado |
 | --- | --- | --- |
 | 1A Cimientos | Proyecto, base, cuentas, permisos, armazón, Usuarios | hecho (main, 2026-11-17) |
-| **1B Contenido** (este) | Límites de texto, ajustes y Datos del estudio, fotos con recorte, Equipo con vista previa, solicitudes de las coaches, Mi perfil, Galería, ligar cuenta y ficha, "Ver como", bitácora en Inicio | por hacer |
+| **1B Contenido** (este) | Límites de texto, ajustes y Datos del estudio, fotos con recorte, Equipo con vista previa, solicitudes de las coaches, avisos dentro del panel, Mi perfil, Galería, ligar cuenta y ficha, "Ver como", bitácora en Inicio | por hacer |
 | 1C Publicación | Cambios sin publicar y resumen, `/api/public/site`, botón Publicar, la web lee el endpoint, Railway, R2 real, correo real | se escribe al terminar 1B |
 
 ## Reglas para quien ejecute
@@ -33,11 +33,17 @@ Spec: `docs/superpowers/specs/2026-11-15-nucleo-plataforma-design.md`. Plan ante
 - **Patrones de 1A que se reusan:** `runAction` (server actions), `UserFacingError(message, field?)`, `assertCan`, `logAudit`, `requireMember`/`can`, `NoAccess`, `FormError`, `toast` de sonner, `NETWORK_ERROR`/`GENERIC_ERROR` de `@/lib/messages`, píldoras de radio (`pill`) de `new-member-form.tsx`.
 - **Referencia visual:** prototipo Opus v2, https://claude.ai/artifact/HKHqqHAFcaimLvB4n1Heqz (leerlo con la herramienta Artifact, acción `read`). Piso de calidad: `..\mockups`. La tarjeta de la vista previa copia la de la web (`..\web\src\components\nosotras\ConoceAlEquipo.astro`).
 
+## Cambios pedidos al revisar el plan (2026-11-17)
+
+- **Datos del estudio, solo las dueñas.** Recepción y coaches dejan de traer "Ver los datos del estudio" en su plantilla. El permiso sigue existiendo por si la dueña quiere dárselo a alguien en particular (entonces ve la pantalla en modo de solo lectura). Las cuentas ya creadas no cambian, como en todo el modelo de permisos.
+- **Avisos dentro del panel, no por correo.** Cada solicitud nueva o corregida (bio, certificación o foto) le llega como aviso a todas las personas activas que pueden aprobar. Al aprobar o rechazar, le llega un aviso a la coach. Se ven en una campanita con número, en el menú de computadora y en la cabecera del teléfono, y en la pantalla "Avisos". Cuando una solicitud se resuelve, los avisos de esa solicitud se marcan como leídos para todas. El número se actualiza cada minuto y al volver a la pestaña. No hay correo de solicitudes.
+
 ## Decisiones de este plan (no estaban cerradas en la spec)
 
 - **Dos personas guardan lo mismo:** cada ajuste, ficha y espacio de galería lleva un número de versión. Si al guardar la versión ya cambió, no se guarda y aparece "Alguien más cambió esto hace un momento" con dos botones: **Ver lo nuevo** (carga lo guardado por la otra persona) y **Guardar lo mío** (gana el último guardado, como dice la spec, pero sabiéndolo).
 - **Bitácora:** se muestra en Inicio, en "Lo último que cambió" (últimos 8 cambios), solo para quien maneja cuentas.
 - **Equipo en el menú:** lo ve quien puede cambiar el equipo **o** aprobar solicitudes. "Mi perfil" solo aparece a quien puede proponer cambios (no se muestra con candado a las dueñas).
+- **Barra del teléfono:** solo muestra lo que la persona puede abrir (en 5 espacios no caben candados; una coach vería tres). En computadora, el menú lateral sigue mostrando lo demás con candado, como en 1A.
 - **"Ver como" es solo para mirar:** la dueña ve el panel con los permisos de otra persona; cualquier intento de guardar se rechaza con "Estás usando Ver como. Vuelve a tu cuenta para hacer cambios."
 - **Fotos:** se aceptan JPG, PNG y WebP de hasta 15 MB; el recorte debe medir al menos 600 px de lado corto. Equipo y la foto vertical de la galería son 3:4; las otras dos de la galería, cuadradas (spec). La foto original no se guarda, solo la versión chica (960 px) y la grande (2048 px).
 - **Horario de atención:** lista de renglones `días` (hasta 20 letras) + `horas` (hasta 32), de 1 a 7 renglones.
@@ -64,7 +70,7 @@ reservas/
       team/schemas.ts               teamInput, TEAM_KINDS
       team/service.ts               listTeam, create/update, ocultar, ordenar
       team/requests.ts              solicitudes de las coaches
-      team/notify.ts                correo a quien aprueba
+      notifications/service.ts      avisos dentro del panel
       gallery/service.ts            listGallery, saveGallerySlot
       view-as.ts                    resolveViewAs
       hooks/use-unsaved-guard.ts    aviso al salir con cambios sin guardar
@@ -74,8 +80,11 @@ reservas/
       photo-picker.tsx              elegir, recortar y subir foto
       ui/textarea.tsx
       web-preview/team-card.tsx     tarjeta tal como se ve en la web
+      shell/notification-bell.tsx   campanita con número
     app/
       api/fotos/route.ts            subir foto
+      api/avisos/route.ts           cuántos avisos sin leer (para la campanita)
+      panel/avisos/                 lista de avisos
       fotos/[...key]/route.ts       servir fotos del disco (solo local)
       panel/estudio/                Datos del estudio
       panel/equipo/                 lista, nueva, [id], solicitudes/[id]
@@ -85,7 +94,7 @@ reservas/
   scripts/importar-fotos-web.ts     trae las fotos actuales de ..\web
   tests/
     content-limits.test.ts, settings.test.ts, photos.test.ts, team.test.ts,
-    requests.test.ts, gallery.test.ts, seed.test.ts, view-as.test.ts, dates.test.ts
+    requests.test.ts, notifications.test.ts, gallery.test.ts, seed.test.ts, view-as.test.ts, dates.test.ts
     e2e/contenido.spec.ts
 ```
 
@@ -444,12 +453,12 @@ git commit -m "Límites de texto, campo con contador y librerías de fotos"
 
 ---
 
-### Task 2: Tablas de contenido y migración
+### Task 2: Tablas de contenido y avisos, y plantillas sin datos del estudio
 
 **Files:**
 - Create: `src/db/schema/content.ts`
-- Modify: `src/db/schema/index.ts`, `.gitignore`
-- Create (generado): `drizzle/0002_*.sql`
+- Modify: `src/db/schema/index.ts`, `.gitignore`, `src/lib/permissions/catalog.ts`, `tests/permissions.test.ts`, `tests/accounts.test.ts`, `tests/e2e/usuarios.spec.ts`
+- Create (generado): `drizzle/0002_*.sql`, `drizzle/0003_plantillas-sin-estudio-ver.sql`
 - Test: `tests/content-schema.test.ts`
 
 - [ ] **Step 1: Escribir la prueba que falla**
@@ -588,6 +597,26 @@ export const gallerySlot = pgTable('gallery_slot', {
   updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
+
+/** Avisos dentro del panel (la campanita). Uno por persona que lo recibe. */
+export const notification = pgTable(
+  'notification',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** Frase lista para mostrar: "Gaby pidió cambiar la bio". */
+    message: text('message').notNull(),
+    /** A dónde lleva al tocarlo, siempre dentro de /panel. */
+    href: text('href').notNull(),
+    /** A qué se refiere (por ejemplo, el id de la solicitud), para cerrarlo cuando ya se resolvió. */
+    refId: text('ref_id'),
+    readAt: ts('read_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('notification_user_read_idx').on(t.userId, t.readAt), index('notification_ref_idx').on(t.refId)],
+);
 ```
 
 En `src/db/schema/index.ts` agregar: `export * from './content';`
@@ -604,18 +633,64 @@ En `.gitignore`, bajo `# base local`, agregar:
 - [ ] **Step 4: Generar la migración**
 
 Run: `pnpm db:generate`
-Expected: crea `drizzle/0002_<nombre>.sql` con `CREATE TABLE "photo"`, `"setting"`, `"team_member"`, `"profile_change_request"`, `"gallery_slot"` y el índice `pcr_one_open_per_member ... WHERE`. Abrir el archivo y comprobar que el `WHERE` del índice dice `"profile_change_request"."status" = 'en_revision'` (o `"status" = 'en_revision'`).
+Expected: crea `drizzle/0002_<nombre>.sql` con `CREATE TABLE "photo"`, `"setting"`, `"team_member"`, `"profile_change_request"`, `"gallery_slot"`, `"notification"` y el índice `pcr_one_open_per_member ... WHERE`. Abrir el archivo y comprobar que el `WHERE` del índice dice `"profile_change_request"."status" = 'en_revision'` (o `"status" = 'en_revision'`).
 
-- [ ] **Step 5: Correr las pruebas**
+- [ ] **Step 5: Recepción y coaches ya no ven los datos del estudio**
+
+Decisión del usuario al revisar el plan: no tiene sentido que recepción y las coaches vean los datos del estudio. En `src/lib/permissions/catalog.ts`:
+
+```ts
+export const DEFAULT_ROLE_TEMPLATES: Record<RoleKey, readonly PermissionKey[]> = {
+  duena: ['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'],
+  recepcion: [],
+  coach: ['perfil.proponer'],
+};
+```
+
+`syncCatalog` solo agrega permisos nuevos a las plantillas, nunca quita. Para las bases que ya tienen las plantillas viejas (la local de desarrollo), una migración a mano:
+
+```bash
+pnpm exec drizzle-kit generate --custom --name=plantillas-sin-estudio-ver
+```
+
+y en el archivo que crea (`drizzle/0003_plantillas-sin-estudio-ver.sql`):
+
+```sql
+-- Recepción y coaches ya no traen "Ver los datos del estudio" al crear a alguien (2026-11-17).
+-- Solo cambia la plantilla: las cuentas ya creadas conservan sus permisos.
+DELETE FROM "role_template" WHERE "role" IN ('recepcion', 'coach') AND "permission_key" = 'estudio.ver';
+```
+
+En una base nueva no borra nada (las plantillas se cargan después, con `db:seed`). Las cuentas de prueba locales que ya tengan el permiso lo conservan: quitárselo a mano en Usuarios o volver a crear la base local.
+
+Ajustar las pruebas de 1A que esperaban la plantilla vieja:
+
+- `tests/permissions.test.ts`, "carga las plantillas por defecto":
+
+```ts
+    expect(await getRoleTemplate(db, 'coach')).toEqual(['perfil.proponer']);
+    expect(await getRoleTemplate(db, 'recepcion')).toEqual([]);
+```
+
+- `tests/accounts.test.ts`, "cambia nombre y rol sin tocar permisos": esperar `['perfil.proponer']`.
+- `tests/e2e/usuarios.spec.ts`: el permiso que se apaga pasa a ser el de proponer cambios (la coach nueva ya no trae el del estudio):
+
+```ts
+    const permiso = page.getByRole('switch', { name: /Proponer cambios a su propio perfil/ });
+    // … y lo mismo después de page.reload()
+    await expect(page.getByRole('switch', { name: /Proponer cambios a su propio perfil/ })).not.toBeChecked();
+```
+
+- [ ] **Step 6: Correr las pruebas**
 
 Run: `pnpm test`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add -A
-git commit -m "Tablas de fotos, ajustes, equipo, solicitudes y galería"
+git commit -m "Tablas de contenido y avisos; recepción y coaches sin datos del estudio"
 ```
 
 ---
@@ -1592,7 +1667,7 @@ git add -A
 git commit -m "Subir fotos: ruta, fotos en disco y selector con recorte"
 ```
 
-(El selector se prueba de punta a punta en la Task 20.)
+(El selector se prueba de punta a punta en la Task 21.)
 
 ---
 
@@ -1898,25 +1973,165 @@ git commit -m "Equipo: agregar, editar, ocultar y ordenar con bitácora"
 
 ---
 
-### Task 7: Solicitudes de cambio de las coaches (servicio y correo)
+### Task 7: Solicitudes de cambio de las coaches y avisos dentro del panel (servicio)
 
 **Files:**
-- Create: `src/lib/team/requests.ts`, `src/lib/team/notify.ts`
-- Modify: `src/lib/email/templates.ts`
-- Test: `tests/requests.test.ts`, `tests/email.test.ts` (agregar un caso)
+- Create: `src/lib/notifications/service.ts`, `src/lib/team/requests.ts`
+- Test: `tests/notifications.test.ts`, `tests/requests.test.ts`
 
-Reglas (spec, "Mi perfil" y "Solicitudes"): la coach propone bio, certificación y foto; nada toca la ficha hasta que se aprueba; una sola solicitud abierta por ficha (corregir la reemplaza); puede retirarla; quien aprueba puede ajustar el texto; al aprobar, el cambio pasa a la ficha y queda como un cambio más sin publicar (entidad `equipo` en la bitácora, que 1C usa para el resumen); al rechazar, motivo opcional.
+Reglas (spec, "Mi perfil" y "Solicitudes", con el cambio del 2026-11-17): la coach propone bio, certificación y foto; nada toca la ficha hasta que se aprueba; una sola solicitud abierta por ficha (corregir la reemplaza); puede retirarla; quien aprueba puede ajustar el texto; al aprobar, el cambio pasa a la ficha y queda como un cambio más sin publicar (entidad `equipo` en la bitácora, que 1C usa para el resumen); al rechazar, motivo opcional. **Cada solicitud nueva o corregida le llega como aviso dentro del panel a quien puede aprobar, y la respuesta le llega como aviso a la coach. No se manda correo.** Los avisos se crean en la misma transacción que la solicitud: si uno falla, no se guarda ninguno de los dos.
 
-- [ ] **Step 1: Escribir la prueba que falla**
+- [ ] **Step 1: Escribir las pruebas de avisos**
+
+`tests/notifications.test.ts`:
+
+```ts
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { approverIds, closeNotifications, countUnread, listNotifications, markAllRead, markRead, notifyUsers } from '@/lib/notifications/service';
+import { syncCatalog } from '@/lib/permissions/service';
+import { createTestDb, makeMember } from './helpers/db';
+
+let db: Db;
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+});
+
+describe('avisos', () => {
+  it('se crean, se cuentan y se marcan como leídos', async () => {
+    const a = await makeMember(db, { name: 'Ximena' });
+    const b = await makeMember(db, { name: 'Valeria' });
+    await notifyUsers(db, [a.id, b.id], { message: 'Gaby pidió cambiar la bio', href: '/panel/equipo/solicitudes/1', refId: 'r1' });
+    expect(await countUnread(db, a.id)).toBe(1);
+    const [n] = await listNotifications(db, a.id);
+    expect(n).toMatchObject({ message: 'Gaby pidió cambiar la bio', href: '/panel/equipo/solicitudes/1', readAt: null });
+
+    expect(await markRead(db, a.id, n.id)).toBe('/panel/equipo/solicitudes/1');
+    expect(await countUnread(db, a.id)).toBe(0);
+    expect(await countUnread(db, b.id)).toBe(1);
+  });
+
+  it('nadie abre los avisos de otra persona', async () => {
+    const a = await makeMember(db);
+    const b = await makeMember(db);
+    await notifyUsers(db, [a.id], { message: 'Hola', href: '/panel' });
+    const [n] = await listNotifications(db, a.id);
+    expect(await markRead(db, b.id, n.id)).toBeNull();
+    expect(await countUnread(db, a.id)).toBe(1);
+  });
+
+  it('cerrar por referencia los marca leídos para todas', async () => {
+    const a = await makeMember(db);
+    const b = await makeMember(db);
+    await notifyUsers(db, [a.id, b.id], { message: 'Uno', href: '/panel', refId: 'r1' });
+    await notifyUsers(db, [a.id], { message: 'Otro', href: '/panel', refId: 'r2' });
+    await closeNotifications(db, 'r1');
+    expect(await countUnread(db, a.id)).toBe(1);
+    expect(await countUnread(db, b.id)).toBe(0);
+    await markAllRead(db, a.id);
+    expect(await countUnread(db, a.id)).toBe(0);
+  });
+
+  it('quien aprueba: activas, con permiso, sin contar a quien pidió', async () => {
+    const x = await makeMember(db, { name: 'Ximena' });
+    await makeMember(db, { name: 'Valeria', active: false });
+    const both = await makeMember(db, { name: 'Andrea', role: 'coach', permissions: ['perfil.proponer', 'perfil.aprobar'] });
+    await makeMember(db, { name: 'Gaby', role: 'coach' });
+    expect((await approverIds(db, both.id)).sort()).toEqual([x.id]);
+    expect((await approverIds(db)).sort()).toEqual([x.id, both.id].sort());
+  });
+
+  it('el href siempre es del panel', async () => {
+    const a = await makeMember(db);
+    await expect(notifyUsers(db, [a.id], { message: 'x', href: 'https://otro.sitio' })).rejects.toThrow();
+  });
+});
+```
+
+- [ ] **Step 2: Correr y ver que falla**
+
+Run: `pnpm test tests/notifications.test.ts`
+Expected: FAIL, no encuentra `@/lib/notifications/service`.
+
+- [ ] **Step 3: Servicio de avisos**
+
+`src/lib/notifications/service.ts`:
+
+```ts
+import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { notification, user, userPermission } from '@/db/schema';
+
+export type NotificationView = { id: string; message: string; href: string; readAt: Date | null; createdAt: Date };
+
+/** Crea un aviso para cada persona. Usar dentro de la misma transacción que el cambio que lo origina. */
+export async function notifyUsers(db: DbOrTx, userIds: string[], n: { message: string; href: string; refId?: string }) {
+  if (!n.href.startsWith('/panel')) throw new Error(`Un aviso solo puede llevar a /panel, no a ${n.href}`);
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) return;
+  await db.insert(notification).values(ids.map((userId) => ({ userId, message: n.message, href: n.href, refId: n.refId ?? null })));
+}
+
+/** Personas activas que pueden aprobar cambios de perfil, menos `exceptUserId`. */
+export async function approverIds(db: DbOrTx, exceptUserId?: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: user.id })
+    .from(userPermission)
+    .innerJoin(user, eq(user.id, userPermission.userId))
+    .where(and(eq(userPermission.permissionKey, 'perfil.aprobar'), eq(user.active, true), exceptUserId ? ne(user.id, exceptUserId) : undefined));
+  return rows.map((r) => r.id);
+}
+
+/** Marca como leídos, para todas, los avisos de algo que ya se resolvió. */
+export async function closeNotifications(db: DbOrTx, refId: string) {
+  await db.update(notification).set({ readAt: new Date() }).where(and(eq(notification.refId, refId), isNull(notification.readAt)));
+}
+
+export async function listNotifications(db: DbOrTx, userId: string, limit = 30): Promise<NotificationView[]> {
+  return db
+    .select({ id: notification.id, message: notification.message, href: notification.href, readAt: notification.readAt, createdAt: notification.createdAt })
+    .from(notification)
+    .where(eq(notification.userId, userId))
+    .orderBy(desc(notification.createdAt), desc(notification.id))
+    .limit(limit);
+}
+
+export async function countUnread(db: DbOrTx, userId: string): Promise<number> {
+  const rows = await db
+    .select({ id: notification.id })
+    .from(notification)
+    .where(and(eq(notification.userId, userId), isNull(notification.readAt)));
+  return rows.length;
+}
+
+/** Marca uno como leído y devuelve a dónde lleva. null si no es de esa persona. */
+export async function markRead(db: DbOrTx, userId: string, id: string): Promise<string | null> {
+  const [row] = await db.select({ href: notification.href, readAt: notification.readAt }).from(notification).where(and(eq(notification.id, id), eq(notification.userId, userId)));
+  if (!row) return null;
+  if (!row.readAt) await db.update(notification).set({ readAt: new Date() }).where(inArray(notification.id, [id]));
+  return row.href;
+}
+
+export async function markAllRead(db: DbOrTx, userId: string) {
+  await db.update(notification).set({ readAt: new Date() }).where(and(eq(notification.userId, userId), isNull(notification.readAt)));
+}
+```
+
+Run: `pnpm test tests/notifications.test.ts`
+Expected: PASS.
+
+- [ ] **Step 4: Escribir las pruebas de solicitudes**
 
 `tests/requests.test.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { profileChangeRequest, teamMember } from '@/db/schema';
+import { countUnread, listNotifications } from '@/lib/notifications/service';
 import { syncCatalog, type Actor } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
@@ -1935,16 +2150,15 @@ import { createTestDb, makeMember } from './helpers/db';
 let db: Db;
 let coach: Actor;
 let duena: Actor;
+let duena2: Actor;
 let fichaId: string;
 const storage = memoryStorage();
-const notify = vi.fn(async () => {});
-const deps = { notify };
 
 beforeEach(async () => {
   db = await createTestDb();
   await syncCatalog(db);
-  notify.mockClear();
   duena = await makeMember(db, { name: 'Ximena' });
+  duena2 = await makeMember(db, { name: 'Valeria' });
   coach = await makeMember(db, { name: 'Gaby', role: 'coach' });
   const [row] = await db
     .insert(teamMember)
@@ -1958,65 +2172,67 @@ async function ficha() {
   return row;
 }
 
+const cambio = (bio: string) => ({ bio, certification: 'Pilates Reformer', photoId: null });
+
 describe('submitProfileChange', () => {
   it('no toca la ficha hasta que se aprueba', async () => {
-    await submitProfileChange(db, coach, { bio: 'Bio nueva.', certification: 'Pilates Reformer', photoId: null }, deps);
+    await submitProfileChange(db, coach, cambio('Bio nueva.'));
     expect((await ficha()).bio).toBe('Bio vieja.');
     const mine = await getMyProfile(db, storage, coach);
     expect(mine?.open).toMatchObject({ status: 'en_revision', bio: 'Bio nueva.', certification: null, photoId: null });
     expect(mine?.member.bio).toBe('Bio vieja.');
   });
 
-  it('avisa a quien aprueba solo cuando es nueva, no al corregir', async () => {
-    await submitProfileChange(db, coach, { bio: 'Uno.', certification: 'Pilates Reformer', photoId: null }, deps);
-    expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ coachName: 'Gaby', changes: ['la bio'] }));
-    const r = await submitProfileChange(db, coach, { bio: 'Dos.', certification: 'Pilates Reformer', photoId: null }, deps);
-    expect(r.replaced).toBe(true);
-    expect(notify).toHaveBeenCalledTimes(1);
+  it('avisa dentro del panel a cada dueña, al pedir y al corregir', async () => {
+    const r = await submitProfileChange(db, coach, cambio('Uno.'));
+    const [n] = await listNotifications(db, duena.id);
+    expect(n).toMatchObject({ message: 'Gaby pidió cambiar la bio', href: `/panel/equipo/solicitudes/${r.id}`, readAt: null });
+    expect(await countUnread(db, duena2.id)).toBe(1);
+    expect(await countUnread(db, coach.id)).toBe(0);
+
+    const again = await submitProfileChange(db, coach, { bio: 'Dos.', certification: 'Pilates Reformer', photoId: null });
+    expect(again.replaced).toBe(true);
+    // El aviso viejo se cierra y llega uno nuevo: siempre queda uno sin leer por dueña.
+    expect(await countUnread(db, duena.id)).toBe(1);
+    expect((await listNotifications(db, duena.id))[0].message).toBe('Gaby corrigió su solicitud: ahora pide cambiar la bio');
     const rows = await db.select().from(profileChangeRequest);
     expect(rows).toHaveLength(1);
     expect(rows[0].bio).toBe('Dos.');
   });
 
-  it('si el correo falla, la solicitud se guarda igual', async () => {
-    notify.mockRejectedValueOnce(new Error('sin internet'));
-    await expect(submitProfileChange(db, coach, { bio: 'Uno.', certification: 'Pilates Reformer', photoId: null }, deps)).resolves.toBeTruthy();
-    expect(await countPendingRequests(db)).toBe(1);
-  });
-
   it('pide cambiar algo', async () => {
-    await expect(submitProfileChange(db, coach, { bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: null }, deps)).rejects.toThrow('No cambiaste nada');
+    await expect(submitProfileChange(db, coach, cambio('Bio vieja.'))).rejects.toThrow('No cambiaste nada');
   });
 
   it('respeta los límites', async () => {
-    const err = await submitProfileChange(db, coach, { bio: 'x'.repeat(181), certification: '', photoId: null }, deps).catch((e) => e);
+    const err = await submitProfileChange(db, coach, { bio: 'x'.repeat(181), certification: '', photoId: null }).catch((e) => e);
     expect(err.field).toBe('bio');
   });
 
   it('pide tener la ficha ligada', async () => {
     const otra = await makeMember(db, { name: 'Vero', role: 'coach' });
-    await expect(submitProfileChange(db, otra, { bio: 'Hola.', certification: '', photoId: null }, deps)).rejects.toThrow('no está ligada');
+    await expect(submitProfileChange(db, otra, { bio: 'Hola.', certification: '', photoId: null })).rejects.toThrow('no está ligada');
     expect(await getMyProfile(db, storage, otra)).toBeNull();
   });
 
   it('quien no puede proponer, no propone', async () => {
-    await expect(submitProfileChange(db, duena, { bio: 'Hola.', certification: '', photoId: null }, deps)).rejects.toThrow('No tienes permiso');
+    await expect(submitProfileChange(db, duena, { bio: 'Hola.', certification: '', photoId: null })).rejects.toThrow('No tienes permiso');
   });
 });
 
 describe('retirar', () => {
-  it('cierra la solicitud abierta', async () => {
-    await submitProfileChange(db, coach, { bio: 'Uno.', certification: 'Pilates Reformer', photoId: null }, deps);
+  it('cierra la solicitud abierta y sus avisos', async () => {
+    await submitProfileChange(db, coach, cambio('Uno.'));
     await withdrawProfileChange(db, coach);
     expect(await countPendingRequests(db)).toBe(0);
     expect((await getMyProfile(db, storage, coach))?.open).toBeNull();
+    expect(await countUnread(db, duena.id)).toBe(0);
   });
 });
 
 describe('aprobar y rechazar', () => {
   async function abrir(bio = 'Bio nueva.') {
-    const r = await submitProfileChange(db, coach, { bio, certification: 'Certificada en Reformer', photoId: null }, deps);
+    const r = await submitProfileChange(db, coach, { bio, certification: 'Certificada en Reformer', photoId: null });
     return r.id;
   }
 
@@ -2025,7 +2241,7 @@ describe('aprobar y rechazar', () => {
     expect(await listPendingRequests(db)).toEqual([expect.objectContaining({ name: 'Gaby', changes: ['la bio', 'la certificación'] })]);
   });
 
-  it('aprobar pasa el cambio a la ficha, con ajuste de texto', async () => {
+  it('aprobar pasa el cambio a la ficha, con ajuste de texto, y avisa a la coach', async () => {
     const id = await abrir();
     await approveProfileChange(db, duena, id, { bio: 'Bio nueva, ajustada.' });
     const f = await ficha();
@@ -2033,12 +2249,17 @@ describe('aprobar y rechazar', () => {
     const review = await getRequestForReview(db, storage, id);
     expect(review?.request).toMatchObject({ status: 'aprobada', bio: 'Bio nueva, ajustada.', reviewedBy: duena.id });
     expect((await getMyProfile(db, storage, coach))?.last?.status).toBe('aprobada');
+
+    // A las dueñas se les cierra el aviso; a la coach le llega la respuesta.
+    expect(await countUnread(db, duena2.id)).toBe(0);
+    const [n] = await listNotifications(db, coach.id);
+    expect(n).toMatchObject({ message: 'Aprobaron tu cambio de la bio y la certificación. Se verá en la página cuando se publique.', href: '/panel/mi-perfil' });
   });
 
   it('aprobar con foto cambia la foto', async () => {
     const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
     const p = await storePhoto(db, storage, img, 'retrato', 'center', coach.id);
-    const r = await submitProfileChange(db, coach, { bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: p.id }, deps);
+    const r = await submitProfileChange(db, coach, { bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: p.id });
     await approveProfileChange(db, duena, r.id, {});
     expect((await ficha()).photoId).toBe(p.id);
   });
@@ -2050,7 +2271,8 @@ describe('aprobar y rechazar', () => {
 
     const both = await makeMember(db, { name: 'Andrea', role: 'coach', permissions: ['perfil.proponer', 'perfil.aprobar'] });
     await db.insert(teamMember).values({ name: 'Andrea', role: 'Instructora', kind: 'instructora', sortOrder: 2, userId: both.id });
-    const own = await submitProfileChange(db, both, { bio: 'Mía.', certification: '', photoId: null }, deps);
+    const own = await submitProfileChange(db, both, { bio: 'Mía.', certification: '', photoId: null });
+    expect(await countUnread(db, both.id)).toBe(0); // no se avisa a sí misma
     await expect(approveProfileChange(db, both, own.id, {})).rejects.toThrow('No puedes aprobar tu propia solicitud');
   });
 
@@ -2060,11 +2282,12 @@ describe('aprobar y rechazar', () => {
     expect((await ficha()).bio).toBe('Bio vieja.');
   });
 
-  it('rechazar guarda el motivo y no toca la ficha', async () => {
+  it('rechazar guarda el motivo, no toca la ficha y avisa a la coach', async () => {
     const id = await abrir();
     await rejectProfileChange(db, duena, id, 'Usa tu foto del estudio, por favor.');
     expect((await ficha()).bio).toBe('Bio vieja.');
     expect((await getMyProfile(db, storage, coach))?.last).toMatchObject({ status: 'rechazada', rejectReason: 'Usa tu foto del estudio, por favor.' });
+    expect((await listNotifications(db, coach.id))[0].message).toBe('No se aprobó tu cambio de la bio y la certificación. Toca para ver el motivo.');
   });
 
   it('solo quien puede aprobar', async () => {
@@ -2076,12 +2299,12 @@ describe('aprobar y rechazar', () => {
 });
 ```
 
-- [ ] **Step 2: Correr y ver que falla**
+- [ ] **Step 5: Correr y ver que falla**
 
 Run: `pnpm test tests/requests.test.ts`
 Expected: FAIL, no encuentra `@/lib/team/requests`.
 
-- [ ] **Step 3: Servicio de solicitudes**
+- [ ] **Step 6: Servicio de solicitudes**
 
 `src/lib/team/requests.ts`:
 
@@ -2094,6 +2317,7 @@ import { isUniqueViolation } from '@/lib/accounts/service';
 import { logAudit } from '@/lib/audit';
 import { limitedText } from '@/lib/content/schemas';
 import { UserFacingError } from '@/lib/errors';
+import { approverIds, closeNotifications, notifyUsers } from '@/lib/notifications/service';
 import { assertCan, type Actor } from '@/lib/permissions/service';
 import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
@@ -2117,13 +2341,13 @@ export type RequestView = {
   updatedAt: Date;
   reviewedAt: Date | null;
 };
-export type NotifyApprovers = (info: { requestId: string; coachName: string; changes: string[] }) => Promise<void>;
 
 const proposalInput = z.object({ bio: bioField, certification: certificationField, photoId: photoIdField });
 const adjustmentsInput = z.object({ bio: bioField.optional(), certification: certificationField.optional() });
 
 const NOT_LINKED = 'Tu cuenta todavía no está ligada a tu ficha del equipo. Pídele a una dueña que la ligue.';
 const NOT_FOUND = 'No encontramos esa solicitud.';
+const reviewHref = (id: string) => `/panel/equipo/solicitudes/${id}`;
 
 type Row = typeof profileChangeRequest.$inferSelect;
 
@@ -2167,11 +2391,11 @@ export async function getMyProfile(db: DbOrTx, storage: Pick<PhotoStorage, 'url'
   return { member, open: open ? toView(open, photos) : null, last: last ? toView(last, photos) : null };
 }
 
-export async function submitProfileChange(db: Db, actor: Actor, raw: unknown, deps: { notify: NotifyApprovers }) {
+export async function submitProfileChange(db: Db, actor: Actor, raw: unknown) {
   assertCan(actor, 'perfil.proponer');
   const input = parseInput(proposalInput, raw);
 
-  const result = await db
+  return db
     .transaction(async (tx) => {
       const m = await linkedMember(tx, actor);
       if (!m) throw new UserFacingError(NOT_LINKED);
@@ -2184,6 +2408,7 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown, de
       const changes = requestChanges(proposal);
       if (changes.length === 0) throw new UserFacingError('No cambiaste nada todavía. Cambia tu bio, tu certificación o tu foto.');
       await assertPhotoExists(tx, proposal.photoId);
+      const approvers = await approverIds(tx, actor.id);
 
       const [open] = await tx
         .select()
@@ -2192,30 +2417,24 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown, de
         .for('update');
       if (open) {
         await tx.update(profileChangeRequest).set({ ...proposal, updatedAt: new Date() }).where(eq(profileChangeRequest.id, open.id));
+        await closeNotifications(tx, open.id);
+        await notifyUsers(tx, approvers, { message: `${m.name} corrigió su solicitud: ahora pide cambiar ${joinEs(changes)}`, href: reviewHref(open.id), refId: open.id });
         await logAudit(tx, { actorId: actor.id, action: 'perfil.corregir', entity: 'solicitud', entityId: open.id, summary: `${m.name} corrigió su solicitud de cambio` });
-        return { id: open.id, replaced: true, coachName: m.name, changes };
+        return { id: open.id, replaced: true };
       }
       const [row] = await tx
         .insert(profileChangeRequest)
         .values({ teamMemberId: m.id, requestedBy: actor.id, status: 'en_revision', ...proposal })
         .returning({ id: profileChangeRequest.id });
+      await notifyUsers(tx, approvers, { message: `${m.name} pidió cambiar ${joinEs(changes)}`, href: reviewHref(row.id), refId: row.id });
       await logAudit(tx, { actorId: actor.id, action: 'perfil.solicitar', entity: 'solicitud', entityId: row.id, summary: `${m.name} pidió cambiar ${joinEs(changes)}` });
-      return { id: row.id, replaced: false, coachName: m.name, changes };
+      return { id: row.id, replaced: false };
     })
     .catch((err) => {
       // Dos envíos al mismo tiempo chocan con el índice de "una abierta por ficha".
       if (isUniqueViolation(err)) throw new UserFacingError('Ya estábamos guardando tu solicitud. Recarga la página para verla.');
       throw err;
     });
-
-  if (!result.replaced) {
-    try {
-      await deps.notify({ requestId: result.id, coachName: result.coachName, changes: result.changes });
-    } catch (err) {
-      console.error('No se pudo avisar de la solicitud de cambio', err);
-    }
-  }
-  return { id: result.id, replaced: result.replaced };
 }
 
 export async function withdrawProfileChange(db: Db, actor: Actor) {
@@ -2229,6 +2448,7 @@ export async function withdrawProfileChange(db: Db, actor: Actor) {
       .where(and(eq(profileChangeRequest.teamMemberId, m.id), eq(profileChangeRequest.status, 'en_revision')))
       .returning({ id: profileChangeRequest.id });
     if (closed.length === 0) return;
+    await closeNotifications(tx, closed[0].id);
     await logAudit(tx, { actorId: actor.id, action: 'perfil.retirar', entity: 'solicitud', entityId: closed[0].id, summary: `${m.name} retiró su solicitud de cambio` });
   });
 }
@@ -2268,6 +2488,12 @@ async function openForReview(tx: DbOrTx, actor: Actor, id: string) {
   return { r, m };
 }
 
+/** Cierra los avisos de las dueñas y le avisa a la coach la respuesta. */
+async function answerCoach(tx: DbOrTx, r: Row, message: string) {
+  await closeNotifications(tx, r.id);
+  if (r.requestedBy) await notifyUsers(tx, [r.requestedBy], { message, href: '/panel/mi-perfil' });
+}
+
 export async function approveProfileChange(db: Db, actor: Actor, id: string, rawAdjustments: unknown) {
   assertCan(actor, 'perfil.aprobar');
   const adj = parseInput(adjustmentsInput, rawAdjustments ?? {});
@@ -2292,8 +2518,10 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
       .update(profileChangeRequest)
       .set({ status: 'aprobada', bio, certification, reviewedBy: actor.id, reviewedAt: new Date(), updatedAt: new Date() })
       .where(eq(profileChangeRequest.id, r.id));
+    const what = joinEs(requestChanges(r));
+    await answerCoach(tx, r, `Aprobaron tu cambio de ${what}. Se verá en la página cuando se publique.`);
     // Entidad "equipo": cuenta como un cambio de la página sin publicar (1C).
-    await logAudit(tx, { actorId: actor.id, action: 'perfil.aprobar', entity: 'equipo', entityId: m.id, summary: `Aprobó el cambio de ${joinEs(requestChanges(r))} de ${m.name}` });
+    await logAudit(tx, { actorId: actor.id, action: 'perfil.aprobar', entity: 'equipo', entityId: m.id, summary: `Aprobó el cambio de ${what} de ${m.name}` });
   });
 }
 
@@ -2306,110 +2534,23 @@ export async function rejectProfileChange(db: Db, actor: Actor, id: string, rawR
       .update(profileChangeRequest)
       .set({ status: 'rechazada', rejectReason: reason || null, reviewedBy: actor.id, reviewedAt: new Date(), updatedAt: new Date() })
       .where(eq(profileChangeRequest.id, r.id));
+    const what = joinEs(requestChanges(r));
+    await answerCoach(tx, r, reason ? `No se aprobó tu cambio de ${what}. Toca para ver el motivo.` : `No se aprobó tu cambio de ${what}.`);
     await logAudit(tx, { actorId: actor.id, action: 'perfil.rechazar', entity: 'solicitud', entityId: r.id, summary: `Rechazó el cambio que pidió ${m.name}` });
   });
 }
 ```
 
-- [ ] **Step 4: Correo para quien aprueba**
-
-En `src/lib/email/templates.ts` agregar:
-
-```ts
-export function profileRequestEmail(opts: { approverName: string; coachName: string; changes: string[]; url: string }): Omit<EmailMessage, 'to'> {
-  const what = opts.changes.length === 1 ? opts.changes[0] : `${opts.changes.slice(0, -1).join(', ')} y ${opts.changes[opts.changes.length - 1]}`;
-  const subject = `${opts.coachName} pidió cambiar su perfil`;
-  const intro = `${opts.coachName} quiere cambiar ${what} de su perfil en la página. Revísalo y apruébalo o recházalo:`;
-  const outro = 'El cambio no se ve en la página hasta que lo apruebes y publiques.';
-  const text = `Hola, ${opts.approverName}.\n\n${intro}\n${opts.url}\n\n${outro}\n\nLÜMA Pilates`;
-  const html = `<div style="font-family:Arial,sans-serif;font-size:18px;color:#2b211b;background:#f9f3e8;padding:32px">
-<p>Hola, ${escapeHtml(opts.approverName)}.</p>
-<p>${escapeHtml(intro)}</p>
-<p><a href="${escapeHtml(opts.url)}" style="display:inline-block;background:#9c5449;color:#fffdf9;padding:14px 24px;border-radius:999px;text-decoration:none">Revisar el cambio</a></p>
-<p style="font-size:16px">${outro}</p>
-<p>LÜMA Pilates</p></div>`;
-  return { subject, text, html };
-}
-```
-
-En `tests/email.test.ts` agregar:
-
-```ts
-import { profileRequestEmail } from '@/lib/email/templates';
-
-describe('profileRequestEmail', () => {
-  it('dice quién pidió qué y escapa el nombre', () => {
-    const m = profileRequestEmail({ approverName: 'Ximena', coachName: 'Gaby <b>', changes: ['la bio', 'la foto'], url: 'http://localhost:3000/panel/equipo/solicitudes/1' });
-    expect(m.subject).toBe('Gaby <b> pidió cambiar su perfil');
-    expect(m.text).toContain('quiere cambiar la bio y la foto');
-    expect(m.html).toContain('Gaby &lt;b&gt;');
-    expect(m.html).not.toContain('<b>');
-  });
-});
-```
-
-(Ajustar los imports del archivo existente si `describe/expect/it` ya están importados.)
-
-`src/lib/team/notify.ts`:
-
-```ts
-import { and, eq } from 'drizzle-orm';
-import type { DbOrTx } from '@/db';
-import { user, userPermission } from '@/db/schema';
-import { authBaseUrl } from '@/lib/auth';
-import type { EmailMessage } from '@/lib/email/drivers';
-import { profileRequestEmail } from '@/lib/email/templates';
-import type { NotifyApprovers } from './requests';
-
-/** Manda el aviso a cada persona activa que puede aprobar. Un correo que falla no frena a los demás. */
-export function createNotifyApprovers(deps: { db: DbOrTx; send: (msg: EmailMessage) => Promise<void>; baseUrl?: string }): NotifyApprovers {
-  return async ({ requestId, coachName, changes }) => {
-    const approvers = await deps.db
-      .select({ name: user.name, email: user.email })
-      .from(userPermission)
-      .innerJoin(user, eq(user.id, userPermission.userId))
-      .where(and(eq(userPermission.permissionKey, 'perfil.aprobar'), eq(user.active, true)));
-    const base = deps.baseUrl ?? authBaseUrl() ?? 'http://localhost:3000';
-    const url = `${base.replace(/\/$/, '')}/panel/equipo/solicitudes/${requestId}`;
-    const results = await Promise.allSettled(
-      approvers.map((a) => deps.send({ to: a.email, ...profileRequestEmail({ approverName: a.name.split(/\s+/)[0], coachName, changes, url }) })),
-    );
-    for (const r of results) if (r.status === 'rejected') console.error('No se pudo mandar el aviso de solicitud', r.reason);
-  };
-}
-```
-
-Antes de usarlo, abrir `src/lib/auth.ts` y confirmar qué devuelve `authBaseUrl()` (en 1A devuelve la URL o `undefined` fuera de producción). Si su forma es otra, adaptar la línea de `base`.
-
-Agregar a `tests/requests.test.ts`:
-
-```ts
-import { createNotifyApprovers } from '@/lib/team/notify';
-
-describe('createNotifyApprovers', () => {
-  it('manda un correo a cada persona activa que aprueba', async () => {
-    const send = vi.fn(async () => {});
-    await makeMember(db, { name: 'Valeria', active: false });
-    const notifyReal = createNotifyApprovers({ db, send, baseUrl: 'http://localhost:3000' });
-    await notifyReal({ requestId: 'abc', coachName: 'Gaby', changes: ['la bio'] });
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: expect.stringContaining('@prueba.mx'), subject: 'Gaby pidió cambiar su perfil' }));
-  });
-});
-```
-
-(`makeMember` con `active: false` crea a una dueña desactivada, que no debe recibir correo; Ximena sí.)
-
-- [ ] **Step 5: Correr las pruebas**
+- [ ] **Step 7: Correr las pruebas**
 
 Run: `pnpm test`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add -A
-git commit -m "Solicitudes de cambio de las coaches con aprobación y aviso por correo"
+git commit -m "Solicitudes de cambio de las coaches con aprobación y avisos dentro del panel"
 ```
 
 ---
@@ -3061,16 +3202,22 @@ describe('formatWhen', () => {
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { NAV_ITEMS, isAllowed, visibleItems } from '@/components/shell/nav-items';
+import { NAV_ITEMS, isAllowed, mobileBarItems, visibleItems } from '@/components/shell/nav-items';
 import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
 
 const perms = (role: keyof typeof DEFAULT_ROLE_TEMPLATES) => new Set(DEFAULT_ROLE_TEMPLATES[role]);
 
 describe('menú', () => {
-  it('la barra del teléfono tiene como máximo 5 destinos', () => {
-    for (const role of ['duena', 'recepcion', 'coach'] as const) {
-      expect(visibleItems(perms(role)).filter((i) => i.mobileBar).length, role).toBeLessThanOrEqual(5);
-    }
+  it('la barra del teléfono solo trae lo que se puede abrir, máximo 5', () => {
+    const all = new Set(NAV_ITEMS.flatMap((i) => i.anyOf ?? []));
+    expect(mobileBarItems(all).length).toBeLessThanOrEqual(5);
+    expect(mobileBarItems(perms('duena')).map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Equipo', 'Galería']);
+    expect(mobileBarItems(perms('coach')).map((i) => i.label)).toEqual(['Inicio', 'Mi perfil']);
+    expect(mobileBarItems(perms('recepcion')).map((i) => i.label)).toEqual(['Inicio']);
+  });
+
+  it('en computadora, lo demás se ve con candado', () => {
+    expect(visibleItems(perms('coach')).map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Equipo', 'Galería', 'Mi perfil', 'Usuarios']);
   });
 
   it('Mi perfil solo aparece a quien puede proponer cambios', () => {
@@ -3158,16 +3305,21 @@ export function isAllowed(item: NavItem, perms: ReadonlySet<PermissionKey>) {
   return item.anyOf === null || item.anyOf.some((k) => perms.has(k));
 }
 
-/** Lo que se muestra en el menú: con candado o sin él, menos lo que se oculta sin permiso. */
+/** Menú lateral (computadora): con candado o sin él, menos lo que se oculta sin permiso. */
 export function visibleItems(perms: ReadonlySet<PermissionKey>) {
   return NAV_ITEMS.filter((i) => !i.hideWhenLocked || isAllowed(i, perms));
+}
+
+/** Barra del teléfono: solo lo que se puede abrir (en 5 espacios no caben candados). */
+export function mobileBarItems(perms: ReadonlySet<PermissionKey>) {
+  return NAV_ITEMS.filter((i) => i.mobileBar && isAllowed(i, perms));
 }
 ```
 
 En `src/components/shell/shell.tsx`:
 
 1. Iconos: `import { CircleUser, Contact, Home, Images, Lock, Store, Users } from 'lucide-react';` y `const ICONS = { home: Home, users: Users, store: Store, team: Contact, gallery: Images, profile: CircleUser };`
-2. `import { isAllowed, visibleItems, type NavItem } from './nav-items';`
+2. `import { isAllowed, mobileBarItems, visibleItems, type NavItem } from './nav-items';`
 3. `NavEntry` recibe `badge?: number` y, en la versión con enlace, después del `<span>{item.label}</span>`:
 
 ```tsx
@@ -3187,7 +3339,7 @@ En `src/components/shell/shell.tsx`:
   const items = visibleItems(perms);
 ```
 
-   En el menú lateral, `items.map(...)` con `allowed={isAllowed(item, perms)}` y `badge={badges?.[item.href]}`; en la barra inferior, `items.filter((i) => i.mobileBar).map(...)` igual.
+   En el menú lateral, `items.map(...)` con `allowed={isAllowed(item, perms)}` y `badge={badges?.[item.href]}`; en la barra inferior, `mobileBarItems(perms).map(...)` con `allowed` siempre `true` y el mismo `badge`.
 
 `src/app/panel/layout.tsx`:
 
@@ -3335,7 +3487,219 @@ git commit -m "Menú con Estudio, Equipo, Galería y Mi perfil; Inicio con pendi
 
 ---
 
-### Task 12: Pantalla Datos del estudio
+### Task 12: Avisos dentro del panel (campanita y pantalla Avisos)
+
+**Files:**
+- Create: `src/app/api/avisos/route.ts`, `src/components/shell/notification-bell.tsx`, `src/app/panel/avisos/page.tsx`, `src/app/panel/avisos/actions.ts`
+- Modify: `src/components/shell/shell.tsx`, `src/app/panel/layout.tsx`
+
+Los avisos los crea el servicio de solicitudes (Task 7). Aquí se ven: una campanita con el número de avisos sin leer, en el menú de computadora (junto a "LÜMA") y en la cabecera del teléfono (junto a "Mi cuenta"), y la pantalla `/panel/avisos`. Todas las personas del equipo tienen campanita: no requiere permiso, cada quien ve solo los suyos.
+
+- [ ] **Step 1: Número de avisos sin leer**
+
+`src/app/api/avisos/route.ts`:
+
+```ts
+import { db } from '@/db';
+import { countUnread } from '@/lib/notifications/service';
+import { getCurrentMember } from '@/lib/session';
+
+export const dynamic = 'force-dynamic';
+
+/** Lo consulta la campanita cada minuto y al volver a la pestaña. */
+export async function GET() {
+  const member = await getCurrentMember();
+  if (!member) return Response.json({ unread: 0 }, { status: 401 });
+  return Response.json({ unread: await countUnread(db, member.id) }, { headers: { 'Cache-Control': 'no-store' } });
+}
+```
+
+- [ ] **Step 2: Campanita**
+
+`src/components/shell/notification-bell.tsx`:
+
+```tsx
+'use client';
+
+import { Bell } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { cn } from '@/lib/utils';
+
+/** Campanita con el número de avisos sin leer. Se actualiza cada minuto, al volver a la pestaña y al cambiar de página. */
+export function NotificationBell({ initial }: { initial: number }) {
+  const pathname = usePathname();
+  const [count, setCount] = useState(initial);
+  useEffect(() => setCount(initial), [initial]);
+
+  useEffect(() => {
+    let alive = true;
+    const refresh = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await fetch('/api/avisos', { cache: 'no-store' });
+        if (res.ok && alive) setCount(((await res.json()) as { unread: number }).unread);
+      } catch {
+        // Sin internet: se queda el número anterior y se intenta en el siguiente minuto.
+      }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [pathname]);
+
+  const here = pathname === '/panel/avisos';
+  return (
+    <Link
+      href="/panel/avisos"
+      aria-label={count === 0 ? 'Avisos, ninguno nuevo' : `Avisos, ${count} sin leer`}
+      aria-current={here ? 'page' : undefined}
+      className={cn('relative flex size-12 shrink-0 items-center justify-center rounded-full hover:bg-muted', here && 'bg-secondary')}
+    >
+      <Bell className="size-6" aria-hidden />
+      {count > 0 && (
+        <span aria-hidden className="absolute -right-0.5 -top-0.5 min-w-6 rounded-full bg-primary px-1.5 text-center text-sm font-medium leading-6 text-primary-foreground">
+          {count > 9 ? '9+' : count}
+        </span>
+      )}
+    </Link>
+  );
+}
+```
+
+En `src/components/shell/shell.tsx`:
+
+1. `Shell` recibe `unread: number`.
+2. En el menú lateral, cambiar `<p className="mb-6 px-4 font-heading text-2xl">LÜMA</p>` por:
+
+```tsx
+        <div className="mb-6 flex items-center justify-between pl-4">
+          <p className="font-heading text-2xl">LÜMA</p>
+          <NotificationBell initial={unread} />
+        </div>
+```
+
+3. En la cabecera del teléfono, envolver el enlace "Mi cuenta" junto con la campanita:
+
+```tsx
+          <div className="flex items-center gap-2">
+            <NotificationBell initial={unread} />
+            {/* el Link de "Mi cuenta" que ya estaba */}
+          </div>
+```
+
+`src/app/panel/layout.tsx`: calcular `const unread = await countUnread(db, member.id);` (import de `@/lib/notifications/service`) y pasar `unread={unread}` a `Shell`.
+
+- [ ] **Step 3: Pantalla Avisos**
+
+`src/app/panel/avisos/actions.ts`:
+
+```ts
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { db } from '@/db';
+import { markAllRead, markRead } from '@/lib/notifications/service';
+import { requireMember } from '@/lib/session';
+
+/** Marca el aviso como leído y lleva a lo que avisa. Los enlaces de los avisos siempre son de /panel. */
+export async function openNotificationAction(id: string) {
+  const member = await requireMember();
+  const href = typeof id === 'string' ? await markRead(db, member.id, id) : null;
+  revalidatePath('/panel', 'layout');
+  redirect(href ?? '/panel/avisos');
+}
+
+export async function markAllReadAction() {
+  const member = await requireMember();
+  await markAllRead(db, member.id);
+  revalidatePath('/panel', 'layout');
+}
+```
+
+`src/app/panel/avisos/page.tsx`:
+
+```tsx
+import { ChevronRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { db } from '@/db';
+import { formatWhen } from '@/lib/dates';
+import { listNotifications } from '@/lib/notifications/service';
+import { requireMember } from '@/lib/session';
+import { cn } from '@/lib/utils';
+import { markAllReadAction, openNotificationAction } from './actions';
+
+export default async function AvisosPage() {
+  const member = await requireMember(); // cada página verifica; el layout no basta
+  const items = await listNotifications(db, member.id, 50);
+  const now = new Date();
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-4xl">Avisos</h1>
+          <p className="text-muted-foreground">Lo que necesita tu atención en el sistema.</p>
+        </div>
+        {items.some((i) => !i.readAt) && (
+          <form action={markAllReadAction}>
+            <Button type="submit" variant="outline">
+              Marcar todo como leído
+            </Button>
+          </form>
+        )}
+      </div>
+
+      {items.length === 0 ? (
+        <p className="rounded-2xl bg-secondary p-5">No tienes avisos. Cuando haya algo para ti, aparecerá aquí y en la campanita.</p>
+      ) : (
+        <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+          {items.map((n) => (
+            <li key={n.id}>
+              <form action={openNotificationAction.bind(null, n.id)}>
+                <button type="submit" className="flex min-h-16 w-full items-center gap-4 px-5 py-3 text-left hover:bg-muted">
+                  <span aria-hidden className={cn('size-3 shrink-0 rounded-full', n.readAt ? 'bg-transparent' : 'bg-primary')} />
+                  <span className="min-w-0 flex-1">
+                    <span className={cn('block', !n.readAt && 'font-medium')}>
+                      {!n.readAt && <span className="sr-only">Nuevo: </span>}
+                      {n.message}
+                    </span>
+                    <span className="block text-base text-muted-foreground">{formatWhen(n.createdAt, now)}</span>
+                  </span>
+                  <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+```
+
+- [ ] **Step 4: Revisar y probar a mano**
+
+Run: `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm test`
+Con `pnpm dev`: la campanita aparece en el menú de computadora y en la cabecera del teléfono, sin número. `/panel/avisos` dice "No tienes avisos…". El ciclo con avisos reales se prueba en la Task 17, cuando la coach ya puede mandar solicitudes. Con un lector de pantalla, la campanita se lee "Avisos, ninguno nuevo".
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A
+git commit -m "Avisos dentro del panel: campanita con número y pantalla Avisos"
+```
+
+---
+
+### Task 13: Pantalla Datos del estudio
 
 **Files:**
 - Create: `src/lib/action-input.ts`, `src/lib/hooks/use-unsaved-guard.ts`, `src/components/conflict-notice.tsx`, `src/components/text-field.tsx`, `src/app/panel/estudio/page.tsx`, `src/app/panel/estudio/actions.ts`, `src/app/panel/estudio/studio-settings.tsx`, `src/app/panel/estudio/use-setting-form.ts`
@@ -3827,7 +4191,7 @@ Con `pnpm dev` (después de `pnpm db:seed`):
 - Escribir 40 letras en "Horas" → el contador llega a "32 de 32" en rojo y no deja escribir más; pegar un texto largo → "Se recortó a 32 letras, revisa cómo quedó."
 - Abrir la página en dos pestañas, guardar en una, guardar en la otra → aparece "Alguien más cambió esto hace un momento." y funcionan los dos botones.
 - Con cambios sin guardar, tocar "Inicio" → pregunta antes de salir.
-- Como la coach: ve los datos con "Solo puedes ver estos datos…" y sin botones.
+- Como la coach: "No tienes acceso a esta sección". Si en Usuarios se le da a alguien solo "Ver los datos del estudio", ve los datos con "Solo puedes ver estos datos…" y sin botones.
 - Teléfono (375 px de ancho): una columna, sin scroll horizontal.
 
 - [ ] **Step 6: Commit**
@@ -3839,14 +4203,14 @@ git commit -m "Pantalla Datos del estudio con guardado por sección y aviso de c
 
 ---
 
-### Task 13: Pantalla Equipo: lista, ordenar y agregar
+### Task 14: Pantalla Equipo: lista, ordenar y agregar
 
 **Files:**
 - Create: `src/app/panel/equipo/actions.ts`, `src/app/panel/equipo/page.tsx`, `src/app/panel/equipo/team-list.tsx`
 
 - [ ] **Step 1: Acciones del servidor de todo Equipo**
 
-`src/app/panel/equipo/actions.ts` (también las usan las Tasks 14 y 15):
+`src/app/panel/equipo/actions.ts` (también las usan las Tasks 15 y 16):
 
 ```ts
 'use server';
@@ -4128,7 +4492,7 @@ git commit -m "Pantalla Equipo: lista con fotos y orden arrastrando o con flecha
 
 ---
 
-### Task 14: Ficha del equipo con vista previa de la web
+### Task 15: Ficha del equipo con vista previa de la web
 
 **Files:**
 - Create: `src/components/web-preview/team-card.tsx`, `src/app/panel/equipo/team-member-form.tsx`, `src/app/panel/equipo/[id]/page.tsx`, `src/app/panel/equipo/nueva/page.tsx`
@@ -4454,7 +4818,7 @@ git commit -m "Ficha del equipo con foto recortada y vista previa de la tarjeta 
 
 ---
 
-### Task 15: Revisar una solicitud (antes y ahora)
+### Task 16: Revisar una solicitud (antes y ahora)
 
 **Files:**
 - Create: `src/app/panel/equipo/solicitudes/[id]/page.tsx`, `src/app/panel/equipo/solicitudes/[id]/request-review.tsx`
@@ -4650,7 +5014,7 @@ El `id` de los campos de ajuste es `review-bio` y `review-certification`, para q
 - [ ] **Step 3: Revisar y probar a mano**
 
 Run: `pnpm exec tsc --noEmit`, `pnpm lint`
-La prueba a mano completa va junto con Mi perfil (Task 16, Step 4).
+La prueba a mano completa va junto con Mi perfil (Task 17, Step 4).
 
 - [ ] **Step 4: Commit**
 
@@ -4661,25 +5025,14 @@ git commit -m "Revisar solicitudes de las coaches: antes y ahora, aprobar con aj
 
 ---
 
-### Task 16: Mi perfil (la coach propone cambios)
+### Task 17: Mi perfil (la coach propone cambios)
 
 **Files:**
-- Create: `src/app/panel/mi-perfil/page.tsx`, `src/app/panel/mi-perfil/actions.ts`, `src/app/panel/mi-perfil/my-profile.tsx`, `src/lib/team/notify-default.ts`
+- Create: `src/app/panel/mi-perfil/page.tsx`, `src/app/panel/mi-perfil/actions.ts`, `src/app/panel/mi-perfil/my-profile.tsx`
 
-- [ ] **Step 1: Aviso real por correo**
+Los avisos a las dueñas los crea `submitProfileChange` dentro de su transacción (Task 7): aquí no hay que mandar nada aparte.
 
-`src/lib/team/notify-default.ts`:
-
-```ts
-import 'server-only';
-import { db } from '@/db';
-import { sendEmail } from '@/lib/email';
-import { createNotifyApprovers } from './notify';
-
-export const notifyApprovers = createNotifyApprovers({ db, send: sendEmail });
-```
-
-- [ ] **Step 2: Acciones**
+- [ ] **Step 1: Acciones**
 
 `src/app/panel/mi-perfil/actions.ts`:
 
@@ -4691,10 +5044,9 @@ import { db } from '@/db';
 import { obj } from '@/lib/action-input';
 import { runAction, type ActionResult } from '@/lib/action-result';
 import { submitProfileChange, withdrawProfileChange } from '@/lib/team/requests';
-import { notifyApprovers } from '@/lib/team/notify-default';
 
 export async function submitProfileAction(input: unknown): Promise<ActionResult<{ id: string; replaced: boolean }>> {
-  const r = await runAction((actor) => submitProfileChange(db, actor, obj(input), { notify: notifyApprovers }));
+  const r = await runAction((actor) => submitProfileChange(db, actor, obj(input)));
   if (r.ok) revalidatePath('/panel', 'layout');
   return r;
 }
@@ -4706,7 +5058,7 @@ export async function withdrawProfileAction(): Promise<ActionResult<void>> {
 }
 ```
 
-- [ ] **Step 3: Pantalla**
+- [ ] **Step 2: Pantalla**
 
 `src/app/panel/mi-perfil/page.tsx`:
 
@@ -4872,18 +5224,19 @@ export function MyProfile({ member, open, last }: { member: Current; open: Open 
 }
 ```
 
-- [ ] **Step 4: Probar a mano el ciclo completo**
+- [ ] **Step 3: Probar a mano el ciclo completo**
 
 Run: `pnpm exec tsc --noEmit`, `pnpm lint`
 
-Para probar con dos personas: crear en Usuarios una coach con correo de prueba ligada a la ficha de Gaby (eso llega en la Task 18; mientras tanto ligarla con `pnpm exec tsx -e` o directamente con la Task 18 hecha). Con la Task 18 lista:
-- Como la coach (otra ventana privada): Mi perfil → cambiar la bio → "Enviar para revisión" → "En revisión"; en la terminal de `pnpm dev` aparece el correo "Gaby pidió cambiar su perfil" para cada dueña.
-- Como la dueña: Inicio muestra "Por revisar: Gaby pidió cambiar la bio"; el menú Equipo tiene el número 1. Abrir → antes y ahora → ajustar una palabra → Aprobar → "Aprobado…".
-- La ficha de Gaby ya tiene la bio ajustada; la coach ve "Aprobado. Se verá en la página cuando se publique."
-- Repetir y Rechazar con motivo → la coach ve el motivo y su texto propuesto para corregir.
-- "Retirar solicitud" → vuelve a su perfil actual.
+Para probar con dos personas hace falta una coach ligada a la ficha de Gaby (eso llega en la Task 19). Con la Task 19 lista:
+- Como la coach (otra ventana privada): Mi perfil → cambiar la bio → "Enviar para revisión" → "En revisión".
+- Como la dueña, sin recargar: en menos de un minuto la campanita marca 1. Al tocarla, "Avisos" muestra "Gaby pidió cambiar la bio"; al tocar el aviso lleva a la solicitud y el aviso queda leído. Inicio muestra "Por revisar" y el menú Equipo tiene el número 1.
+- Antes y ahora → ajustar una palabra → Aprobar → "Aprobado…". La ficha de Gaby ya tiene la bio ajustada.
+- La coach recibe el aviso "Aprobaron tu cambio de la bio…" en su campanita, y Mi perfil dice "Aprobado. Se verá en la página cuando se publique."
+- Repetir, corregir la solicitud antes de que la revisen (a la dueña le queda un solo aviso, el de la corrección) y Rechazar con motivo → la coach recibe el aviso, ve el motivo y su texto propuesto para corregir.
+- "Retirar solicitud" → vuelve a su perfil actual y el aviso de la dueña queda leído.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
 git add -A
@@ -4892,7 +5245,7 @@ git commit -m "Mi perfil: la coach propone cambios y ve el estado de su solicitu
 
 ---
 
-### Task 17: Pantalla Galería
+### Task 18: Pantalla Galería
 
 **Files:**
 - Create: `src/app/panel/galeria/page.tsx`, `src/app/panel/galeria/actions.ts`, `src/app/panel/galeria/gallery-editor.tsx`
@@ -5123,14 +5476,14 @@ git commit -m "Pantalla Galería: cambiar las 3 fotos con recorte y descripción
 
 ---
 
-### Task 18: Usuarios: elegir la ficha de una coach
+### Task 19: Usuarios: elegir la ficha de una coach
 
 **Files:**
 - Modify: `src/app/panel/usuarios/actions.ts`, `src/app/panel/usuarios/nueva/page.tsx`, `src/app/panel/usuarios/nueva/new-member-form.tsx`, `src/app/panel/usuarios/[id]/page.tsx`, `src/app/panel/usuarios/[id]/member-editor.tsx`
 
 - [ ] **Step 1: Acción**
 
-En `src/app/panel/usuarios/actions.ts` (ya importa `str`, `bool` y `obj` de `@/lib/action-input` desde la Task 12):
+En `src/app/panel/usuarios/actions.ts` (ya importa `str`, `bool` y `obj` de `@/lib/action-input` desde la Task 13):
 
 ```ts
 import { createMember, linkTeamMember, resendInvite, setMemberActive, updateMember, type MemberInput } from '@/lib/accounts/service';
@@ -5260,7 +5613,7 @@ git commit -m "Usuarios: ligar a una coach con su ficha al agregarla o después"
 
 ---
 
-### Task 19: "Ver como" (la dueña prueba los permisos de otra persona)
+### Task 20: "Ver como" (la dueña prueba los permisos de otra persona)
 
 **Files:**
 - Create: `src/lib/view-as.ts`, `src/app/panel/ver-como/actions.ts`
@@ -5293,7 +5646,7 @@ describe('resolveViewAs', () => {
     const coach = await makeMember(db, { name: 'Gaby', role: 'coach' });
     const viewed = await resolveViewAs(db, duena, coach.id);
     expect(viewed).toMatchObject({ id: coach.id, name: 'Gaby' });
-    expect([...viewed!.permissions].sort()).toEqual(['estudio.ver', 'perfil.proponer']);
+    expect([...viewed!.permissions].sort()).toEqual(['perfil.proponer']);
   });
 
   it('nadie más puede, ni como sí misma, ni con cuentas desactivadas', async () => {
@@ -5412,6 +5765,26 @@ export async function runAction<T>(fn: (actor: Member) => Promise<T>): Promise<A
 
 (importando `getPanelSession` de `@/lib/session` y `VIEW_AS_BLOCKED` de `@/lib/view-as`).
 
+`src/app/panel/avisos/actions.ts`: en "Ver como" se pueden ver los avisos de la otra persona, pero no se marcan como leídos:
+
+```ts
+import { requirePanelSession } from '@/lib/session';
+
+export async function openNotificationAction(id: string) {
+  const { real, viewed } = await requirePanelSession();
+  const href = typeof id === 'string' ? (viewed ? null : await markRead(db, real.id, id)) : null;
+  revalidatePath('/panel', 'layout');
+  redirect(href ?? '/panel/avisos');
+}
+
+export async function markAllReadAction() {
+  const { real, viewed } = await requirePanelSession();
+  if (viewed) return;
+  await markAllRead(db, real.id);
+  revalidatePath('/panel', 'layout');
+}
+```
+
 `src/app/panel/ver-como/actions.ts`:
 
 ```ts
@@ -5451,6 +5824,7 @@ export async function stopViewAsAction() {
 ```tsx
 import { Shell } from '@/components/shell/shell';
 import { db } from '@/db';
+import { countUnread } from '@/lib/notifications/service';
 import { can, requirePanelSession } from '@/lib/session';
 import { countPendingRequests } from '@/lib/team/requests';
 
@@ -5459,9 +5833,9 @@ import { countPendingRequests } from '@/lib/team/requests';
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const { real, viewed } = await requirePanelSession();
   const member = viewed ?? real;
-  const pending = can(member, 'perfil.aprobar') ? await countPendingRequests(db) : 0;
+  const [pending, unread] = await Promise.all([can(member, 'perfil.aprobar') ? countPendingRequests(db) : 0, countUnread(db, member.id)]);
   return (
-    <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} viewingAs={viewed ? viewed.name : null}>
+    <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} unread={unread} viewingAs={viewed ? viewed.name : null}>
       {children}
     </Shell>
   );
@@ -5524,7 +5898,7 @@ git commit -m "Ver como: la dueña mira el sistema con los permisos de otra pers
 
 ---
 
-### Task 20: Pruebas en navegador del contenido
+### Task 21: Pruebas en navegador del contenido
 
 **Files:**
 - Modify: `scripts/e2e-prepare.ts`, `playwright.config.ts`
@@ -5625,12 +5999,20 @@ test('la coach propone un cambio y la dueña lo aprueba', async ({ browser }) =>
 
   const duena = await (await browser.newContext({ storageState: DUENA, baseURL })).newPage();
   await duena.goto('/panel');
-  await duena.getByRole('link', { name: 'Gaby pidió cambiar la bio' }).click();
-  await expect(duena.getByText('Bio de prueba desde el navegador.')).toBeVisible();
+  // El aviso llega a la campanita de la dueña, dentro del panel.
+  // getByRole ignora lo oculto: en computadora solo cuenta la campanita del menú lateral.
+  await duena.getByRole('link', { name: 'Avisos, 1 sin leer' }).click();
+  await duena.getByRole('button', { name: /Gaby pidió cambiar la bio/ }).click();
+  await expect(duena).toHaveURL(/\/panel\/equipo\/solicitudes\//);
+  await expect(duena.getByLabel('Puedes ajustar el texto antes de aprobar')).toHaveValue('Bio de prueba desde el navegador.');
   await duena.getByRole('button', { name: 'Aprobar' }).click();
   await expect(duena).toHaveURL(/\/panel\/equipo$/);
+  await expect(duena.getByRole('link', { name: 'Avisos, ninguno nuevo' })).toBeVisible();
 
-  await coach.reload();
+  // La respuesta le llega como aviso a la coach.
+  await coach.goto('/panel/avisos');
+  await expect(coach.getByText('Aprobaron tu cambio de la bio. Se verá en la página cuando se publique.')).toBeVisible();
+  await coach.goto('/panel/mi-perfil');
   await expect(coach.getByText('Aprobado. Se verá en la página cuando se publique.')).toBeVisible();
 });
 
@@ -5653,15 +6035,12 @@ test.describe('con la coach', () => {
     await expect(page.getByRole('heading', { name: 'Mi perfil', level: 1 })).toBeVisible();
   });
 
-  test('ve los datos del estudio sin poder cambiarlos', async ({ page }) => {
+  test('no entra a los datos del estudio', async ({ page }) => {
     await page.goto('/panel/estudio');
-    await expect(page.getByText('Solo puedes ver estos datos.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Guardar' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'No tienes acceso a esta sección' })).toBeVisible();
   });
 });
 ```
-
-Notas: en la prueba de aprobación, el campo "Ahora" de la bio es un `textarea` con el texto propuesto; `getByText` lo encuentra por su valor solo si Playwright lo expone así. Si falla, cambiarlo por `await expect(duena.getByLabel('Puedes ajustar el texto antes de aprobar')).toHaveValue('Bio de prueba desde el navegador.')`.
 
 - [ ] **Step 3: Correr todas las pruebas en navegador**
 
@@ -5672,12 +6051,12 @@ Expected: todas pasan; las que dicen "solo en computadora" o "solo en teléfono"
 
 ```bash
 git add -A
-git commit -m "Pruebas en navegador: datos del estudio, galería, solicitudes y Ver como"
+git commit -m "Pruebas en navegador: datos del estudio, galería, solicitudes con avisos y Ver como"
 ```
 
 ---
 
-### Task 21: README, pendientes para 1C y verificación final
+### Task 22: README, pendientes para 1C y verificación final
 
 **Files:**
 - Modify: `README.md`, `docs/superpowers/plans/2026-11-17-nucleo-1b-contenido.md` (este plan: marcar 1B como hecho y anotar pendientes)
@@ -5704,7 +6083,11 @@ y una sección nueva:
 Viven en `src/lib/content/limits.ts`. Salen del diseño de la web: si cambia el diseño, se cambia el número ahí y nada más.
 ```
 
-En la tabla o lista de "Permisos" del README, agregar que Equipo lo abre quien edita el equipo o aprueba solicitudes, y que "Ver como" solo lo usa quien maneja cuentas y no guarda nada.
+En la tabla o lista de "Permisos" del README, agregar que:
+- Datos del estudio es solo de las dueñas (recepción y coaches ya no lo traen en su plantilla).
+- Equipo lo abre quien edita el equipo o aprueba solicitudes.
+- "Ver como" solo lo usa quien maneja cuentas y no guarda nada.
+- Los avisos (campanita) los tiene todo el equipo; las solicitudes de las coaches llegan ahí, no por correo.
 
 - [ ] **Step 2: Pendientes para 1C**
 
