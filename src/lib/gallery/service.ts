@@ -4,6 +4,7 @@ import type { Db, DbOrTx } from '@/db';
 import { gallerySlot } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { limitedText } from '@/lib/content/schemas';
+import { SEED_GALLERY } from '@/lib/content/seed-data';
 import { ConflictError, UserFacingError } from '@/lib/errors';
 import { assertCan, type Actor } from '@/lib/permissions/service';
 import type { PhotoShape } from '@/lib/photos/process';
@@ -45,7 +46,8 @@ export async function listGallery(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>
       ...s,
       photoId: row?.photoId ?? null,
       photo: row?.photoId ? (photos.get(row.photoId) ?? null) : null,
-      alt: row?.alt ?? '',
+      // Sin fila todavía, el texto que hoy tiene la web, para que la dueña lo vea prellenado.
+      alt: row?.alt ?? SEED_GALLERY.find((g) => g.slot === s.slot)?.alt ?? '',
       version: row?.version ?? null,
     };
   });

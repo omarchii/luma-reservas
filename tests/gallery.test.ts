@@ -29,7 +29,8 @@ describe('galería', () => {
 
   it('lista los 3 aunque estén vacíos', async () => {
     const g = await listGallery(db, storage);
-    expect(g.map((s) => [s.slot, s.photo, s.alt, s.version])).toEqual([[1, null, '', null], [2, null, '', null], [3, null, '', null]]);
+    expect(g.map((s) => [s.slot, s.photo, s.version])).toEqual([[1, null, null], [2, null, null], [3, null, null]]);
+    expect(g[0].alt).toBe('Arcos y diseño interior del estudio LÜMA');
   });
 
   it('guarda foto y descripción, y avisa si falta la descripción', async () => {
