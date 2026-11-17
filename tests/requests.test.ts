@@ -110,6 +110,17 @@ describe('retirar', () => {
     expect(await countUnread(db, duena.id)).toBe(0);
   });
 
+  it('si la ficha se liga a otra cuenta, no ve lo que pidió la anterior', async () => {
+    const { id } = await submitProfileChange(db, coach, cambio('Uno.'));
+    await rejectProfileChange(db, duena, id, 'Muy corta.', await visto(id));
+    const otra = await makeMember(db, { name: 'Vero', role: 'coach' });
+    await db.update(teamMember).set({ userId: otra.id }).where(eq(teamMember.id, fichaId));
+    const mine = await getMyProfile(db, storage, otra);
+    expect(mine?.member.id).toBe(fichaId);
+    expect(mine?.open).toBeNull();
+    expect(mine?.last).toBeNull();
+  });
+
   it('después de retirar ya no muestra la respuesta anterior', async () => {
     const { id } = await submitProfileChange(db, coach, cambio('Uno.'));
     await rejectProfileChange(db, duena, id, 'Muy corta.', await visto(id));

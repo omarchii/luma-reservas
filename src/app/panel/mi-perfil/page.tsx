@@ -11,7 +11,10 @@ export default async function MiPerfilPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <h1 className="font-heading text-4xl">Mi perfil</h1>
+      {/* Recibe el foco al retirar la solicitud (el aviso de arriba desaparece). */}
+      <h1 id="mi-perfil-title" tabIndex={-1} className="font-heading text-4xl outline-none">
+        Mi perfil
+      </h1>
       <p className="mb-8 text-muted-foreground">Lo que tus alumnas ven de ti en la página del estudio.</p>
       {!data ? (
         <div role="status" className="flex max-w-2xl flex-col gap-2 rounded-2xl bg-secondary p-5">

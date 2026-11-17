@@ -124,7 +124,13 @@ export async function getMyProfile(db: DbOrTx, storage: Pick<PhotoStorage, 'url'
   const m = await linkedMember(db, actor);
   if (!m) return null;
   const member = (await getTeamMember(db, storage, m.id))!;
-  const rows = await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.teamMemberId, m.id)).orderBy(desc(profileChangeRequest.updatedAt)).limit(5);
+  // Solo las suyas: si la ficha se ligó antes a otra cuenta, lo que pidió esa persona no se le muestra.
+  const rows = await db
+    .select()
+    .from(profileChangeRequest)
+    .where(and(eq(profileChangeRequest.teamMemberId, m.id), eq(profileChangeRequest.requestedBy, actor.id)))
+    .orderBy(desc(profileChangeRequest.updatedAt))
+    .limit(5);
   const photos = await photoViews(db, storage, rows.map((r) => r.photoId));
   const open = rows.find((r) => r.status === 'en_revision');
   // La última respuesta solo cuenta si no hubo otra solicitud cerrada después (por ejemplo, una que retiró).

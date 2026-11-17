@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { FormError } from '@/components/form-error';
 import { LimitedField } from '@/components/limited-field';
@@ -44,8 +44,8 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   const start = startOf(profile);
   const dirty = !same(values, start);
   const { member, open, last } = profile;
-  // Solo se muestran las dos tarjetas si lo de la izquierda es distinto de lo que ya está en la página.
-  const differs = values.bio !== member.bio || values.certification !== member.certification || values.photoUrl !== member.photoUrl;
+  // Lo de la izquierda es distinto de lo que ya está en la página (photoId solo lleva una foto nueva).
+  const differs = values.bio !== member.bio || values.certification !== member.certification || values.photoId !== null;
   useUnsavedGuard(dirty);
 
   // La página se volvió a cargar desde el servidor (por ejemplo, al guardar): se toma lo nuevo sin perder lo que se escribe.
@@ -53,10 +53,15 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   if (initial !== prevInitial) {
     setPrevInitial(initial);
     setProfile(initial);
-    if (!dirty) setValues(startOf(initial));
+    // Al retirar se conserva lo escrito: no se reemplaza aunque la página llegue antes que la respuesta.
+    if (!dirty && busy !== 'retirar') {
+      setValues(startOf(initial));
+    }
   }
 
-  useEffect(() => {
+  // Un ref no se puede cambiar durante el render: se copia antes de que el navegador pinte, así ningún
+  // envío o tecla alcanza a leer el valor viejo después de que la página reemplazó lo escrito.
+  useLayoutEffect(() => {
     latest.current = values;
   }, [values]);
 
@@ -76,7 +81,8 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
     });
   }
 
-  function setPhoto(id: string, url: string) {
+  /** `id` null = dejar la foto que ya tiene. */
+  function setPhoto(id: string | null, url: string | null) {
     const next = { ...latest.current, photoId: id, photoUrl: url };
     latest.current = next;
     setValues(next);
@@ -88,11 +94,11 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
     });
   }
 
-  /** Lo que devolvió el servidor. Con `reset`, se descarta lo escrito; si no, solo si no cambió desde el envío. */
-  function accept(next: ProfileData | null, sent: Values | null) {
+  /** Lo que devolvió el servidor. Lo escrito se reemplaza por lo guardado solo si no cambió desde el envío. */
+  function accept(next: ProfileData | null, sent: Values) {
     if (!next) return;
     setProfile(next);
-    if (!sent || same(latest.current, sent)) {
+    if (same(latest.current, sent)) {
       const v = startOf(next);
       latest.current = v;
       setValues(v);
@@ -132,9 +138,11 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
     try {
       const r = await withdrawProfileAction();
       if (r.ok) {
+        // Lo escrito se queda en el formulario por si lo quiere mandar después.
         setErrors({});
-        accept(r.data.profile, null);
-        toast.success('Retiraste tu solicitud. Tu perfil sigue igual.');
+        if (r.data.profile) setProfile(r.data.profile);
+        setFocusRequest({ id: 'mi-perfil-title' });
+        toast.success('Retiraste tu solicitud. Tu perfil sigue igual; lo que escribiste sigue abajo por si lo quieres mandar después.');
       } else toast.error(r.message);
     } catch {
       toast.error(NETWORK_ERROR);
@@ -147,9 +155,9 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   return (
     <div className="flex flex-col gap-8">
       {open && (
-        <div role="status" className="flex flex-col gap-4 rounded-2xl bg-secondary p-5">
+        <div className="flex flex-col gap-4 rounded-2xl bg-secondary p-5">
           <div className="flex flex-col gap-1">
-            <p>
+            <p role="status">
               <Badge className="mr-2">En revisión</Badge>
               Pediste cambiar {open.changes} ({open.when}). Una dueña lo revisará.
             </p>
@@ -203,6 +211,11 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
               hint="Cuenta en pocas palabras quién eres y cómo das tus clases."
             />
             <PhotoPicker purpose="equipo" aspect={3 / 4} label="Foto" currentUrl={values.photoUrl} disabled={busy !== null} onUploaded={(p) => setPhoto(p.id, p.url)} />
+            {values.photoId !== null && (
+              <Button type="button" variant="ghost" className="self-start" disabled={busy !== null} onClick={() => setPhoto(null, member.photoUrl)}>
+                Dejar mi foto actual
+              </Button>
+            )}
             {errors.photoId && (
               <p id="perfil-photoId" tabIndex={-1} role="alert" className="text-destructive outline-none">
                 {errors.photoId}
@@ -211,7 +224,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
           </div>
           <FormError id="perfil-form-error" message={formError} />
           <div className="flex flex-wrap items-center gap-4">
-            <Button type="submit" size="lg" disabled={busy !== null || (!!open && !dirty)}>
+            <Button type="submit" size="lg" disabled={busy !== null || !differs || (!!open && !dirty)}>
               {busy === 'enviar' ? 'Enviando…' : open ? 'Guardar corrección' : 'Enviar para revisión'}
             </Button>
             {dirty && busy === null && <span className="text-base text-muted-foreground">Tienes cambios sin enviar.</span>}
