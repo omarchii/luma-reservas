@@ -32,13 +32,21 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
         ? 'Esta solicitud ya no corresponde a la cuenta de la coach, así que no se puede aprobar. Puedes rechazarla.'
         : null;
 
+  // La fecha que importa según cómo está: cuándo la mandó (o corrigió), cuándo se revisó o cuándo se retiró.
+  const when =
+    r.status === 'en_revision'
+      ? `Enviada ${formatWhen(r.updatedAt)}.`
+      : r.status === 'retirada'
+        ? `Retirada ${formatWhen(r.updatedAt)}.`
+        : `Revisada ${formatWhen(r.reviewedAt ?? r.updatedAt)}.`;
+
   return (
     <div className="mx-auto max-w-4xl">
       <Link href="/panel/equipo" className="mb-4 inline-flex min-h-12 items-center text-primary hover:underline">
         ← Equipo
       </Link>
       <h1 className="font-heading text-4xl">{changes.length ? `${m.name} pidió cambiar ${joinEs(changes)}` : `${m.name} pidió un cambio en su perfil`}</h1>
-      <p className="mb-8 text-muted-foreground">Enviada {formatWhen(r.updatedAt)}.</p>
+      <p className="mb-8 text-muted-foreground">{when}</p>
       {r.status === 'en_revision' ? (
         <RequestReview
           // Al cargar la versión nueva (la coach la corrigió o cambió la ficha) se empieza de cero con lo nuevo.

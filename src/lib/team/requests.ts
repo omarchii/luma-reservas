@@ -239,11 +239,13 @@ async function openForReview(tx: DbOrTx, actor: Actor, id: string, rawOpts: unkn
   if (!m) throw new UserFacingError(NOT_FOUND);
   const [r] = await tx.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, id)).for('update');
   if (!r || r.teamMemberId !== m.id) throw new UserFacingError(NOT_FOUND);
-  if (r.status !== 'en_revision') throw new UserFacingError('Esta solicitud ya se revisó o la coach la retiró.');
+  // Como conflicto: la pantalla ofrece "Ver la versión nueva", que muestra cómo quedó.
+  if (r.status !== 'en_revision') throw new ConflictError('Esta solicitud ya se revisó o la coach la retiró.');
   if (r.requestedBy === actor.id) throw new UserFacingError('No puedes aprobar tu propia solicitud. Pídeselo a otra dueña.');
   // La ficha se ligó a otra cuenta (o a ninguna) después de que la coach la pidió: no se aprueba,
   // pero sí se puede rechazar, para que una dueña limpie una solicitud que se quedó atorada.
-  if (mode === 'aprobar' && (!r.requestedBy || m.userId !== r.requestedBy)) throw new UserFacingError(NOT_OWNER);
+  // También como conflicto: al recargar, la pantalla ya no ofrece Aprobar.
+  if (mode === 'aprobar' && (!r.requestedBy || m.userId !== r.requestedBy)) throw new ConflictError(NOT_OWNER);
   const opts = reviewOpts.safeParse(rawOpts);
   if (!opts.success) throw new ConflictError();
   // La coach la corrigió después de que quien revisa la abrió: no se resuelve algo que no se vio.
@@ -273,24 +275,39 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
     const certification = r.certification !== null ? (adj.certification ?? r.certification) : null;
     if (r.photoId) await assertPhotoExists(tx, r.photoId, 'equipo');
 
-    await tx
-      .update(teamMember)
-      .set({
-        ...(bio !== null && { bio }),
-        ...(certification !== null && { certification }),
-        ...(r.photoId !== null && { photoId: r.photoId }),
-        version: m.version + 1,
-        updatedAt: new Date(),
-      })
-      .where(eq(teamMember.id, m.id));
+    // Solo se escribe en la ficha lo que de verdad cambia; si nada cambia, la versión no sube.
+    const changed = {
+      ...(bio !== null && bio !== m.bio && { bio }),
+      ...(certification !== null && certification !== m.certification && { certification }),
+      ...(r.photoId !== null && r.photoId !== m.photoId && { photoId: r.photoId }),
+    };
+    const anyChange = Object.keys(changed).length > 0;
+    if (anyChange) {
+      await tx
+        .update(teamMember)
+        .set({ ...changed, version: m.version + 1, updatedAt: new Date() })
+        .where(eq(teamMember.id, m.id));
+    }
     await tx
       .update(profileChangeRequest)
       .set({ status: 'aprobada', bio, certification, reviewedBy: actor.id, reviewedAt: new Date(), updatedAt: new Date() })
       .where(eq(profileChangeRequest.id, r.id));
     const what = joinEs(requestChanges(r));
     await answerCoach(tx, r, `Aprobaron tu cambio de ${what}. Se verá en la página cuando se publique.`);
-    // Entidad "equipo": cuenta como un cambio de la página sin publicar (1C).
-    await logAudit(tx, { actorId: actor.id, action: 'perfil.aprobar', entity: 'equipo', entityId: m.id, summary: `Aprobó el cambio de ${what} de ${m.name}` });
+    if (anyChange) {
+      // Entidad "equipo": cuenta como un cambio de la página sin publicar (1C).
+      const done = joinEs(requestChanges({ bio: changed.bio ?? null, certification: changed.certification ?? null, photoId: changed.photoId ?? null }));
+      await logAudit(tx, { actorId: actor.id, action: 'perfil.aprobar', entity: 'equipo', entityId: m.id, summary: `Aprobó el cambio de ${done} de ${m.name}` });
+    } else {
+      // Entidad "solicitud": no hay nada nuevo que publicar.
+      await logAudit(tx, {
+        actorId: actor.id,
+        action: 'perfil.aprobar',
+        entity: 'solicitud',
+        entityId: r.id,
+        summary: `Aprobó la solicitud de ${m.name}, pero su perfil ya decía eso: no cambió nada`,
+      });
+    }
   });
 }
 

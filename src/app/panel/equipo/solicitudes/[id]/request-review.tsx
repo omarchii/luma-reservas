@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { FormError } from '@/components/form-error';
 import { LimitedField } from '@/components/limited-field';
@@ -19,9 +19,12 @@ type After = { bio: string | null; certification: string | null; photoUrl: strin
 
 /** "Antes" y "Ahora" se distinguen por su título escrito y por el marco, no solo por el color. */
 function Pair({ title, name, before, children }: { title: string; name: string; before: React.ReactNode; children: React.ReactNode }) {
+  const headingId = useId();
   return (
-    <section aria-label={title} className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6">
-      <h2 className="font-heading text-2xl">{title}</h2>
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6">
+      <h2 id={headingId} className="font-heading text-2xl">
+        {title}
+      </h2>
       <div className="grid gap-6 md:grid-cols-2">
         <div className="flex flex-col gap-2">
           <p className="font-medium text-muted-foreground">Antes: lo que se ve hoy</p>
@@ -70,12 +73,20 @@ export function RequestReview({
   const [reloading, startReload] = useTransition();
   const inFlight = useRef(false);
   const conflictRef = useRef<HTMLDivElement>(null);
+  const rejectButtonRef = useRef<HTMLButtonElement>(null);
+  const wasRejecting = useRef(false);
 
-  const dirty = !leaving && (bio !== (after.bio ?? '') || certification !== (after.certification ?? '') || reason.trim() !== '');
+  // Mientras se escribe el motivo, los ajustes no cuentan: se está rechazando, no aprobando.
+  const adjusted = !rejecting && (bio !== (after.bio ?? '') || certification !== (after.certification ?? ''));
+  const dirty = !leaving && (adjusted || reason.trim() !== '');
+  const locked = isOwn || rejecting;
   useUnsavedGuard(dirty);
 
   useEffect(() => {
     if (rejecting) document.getElementById('reject-reason')?.focus();
+    // Al cancelar, el foco vuelve al botón Rechazar.
+    else if (wasRejecting.current) rejectButtonRef.current?.focus();
+    wasRejecting.current = rejecting;
   }, [rejecting]);
   useEffect(() => {
     if (conflict) conflictRef.current?.focus();
@@ -142,7 +153,7 @@ export function RequestReview({
             max={TEXT_LIMITS.certification}
             value={certification}
             onChange={setCertification}
-            readOnly={isOwn}
+            readOnly={locked}
             error={fieldError.field === 'certification' ? fieldError.message : undefined}
           />
         </Pair>
@@ -156,7 +167,7 @@ export function RequestReview({
             max={TEXT_LIMITS.bio}
             value={bio}
             onChange={setBio}
-            readOnly={isOwn}
+            readOnly={locked}
             error={fieldError.field === 'bio' ? fieldError.message : undefined}
           />
         </Pair>
@@ -213,7 +224,7 @@ export function RequestReview({
                 {busy ? 'Aprobando…' : 'Aprobar'}
               </Button>
             )}
-            <Button size="lg" variant="outline" onClick={() => setRejecting(true)} disabled={busy}>
+            <Button ref={rejectButtonRef} size="lg" variant="outline" onClick={() => setRejecting(true)} disabled={busy}>
               Rechazar
             </Button>
           </div>

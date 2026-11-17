@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { photo, profileChangeRequest, teamMember } from '@/db/schema';
+import { auditLog, photo, profileChangeRequest, teamMember } from '@/db/schema';
 import { ConflictError } from '@/lib/errors';
 import { countUnread, listNotifications } from '@/lib/notifications/service';
 import { syncCatalog, type Actor } from '@/lib/permissions/service';
@@ -137,6 +137,23 @@ describe('aprobar y rechazar', () => {
     expect(n).toMatchObject({ message: 'Aprobaron tu cambio de la bio y la certificación. Se verá en la página cuando se publique.', href: '/panel/mi-perfil' });
   });
 
+  it('si al ajustar queda igual que la ficha, se aprueba sin subir la versión y se anota en palabras simples', async () => {
+    const id = await abrir();
+    await approveProfileChange(db, duena, id, { bio: 'Bio vieja.', certification: 'Pilates Reformer' }, await visto(id));
+    expect(await ficha()).toMatchObject({ bio: 'Bio vieja.', certification: 'Pilates Reformer', version: 1 });
+    expect((await getRequestForReview(db, storage, duena, id))?.request.status).toBe('aprobada');
+    const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'perfil.aprobar'));
+    expect(log).toMatchObject({ entity: 'solicitud', entityId: id, summary: 'Aprobó la solicitud de Gaby, pero su perfil ya decía eso: no cambió nada' });
+  });
+
+  it('si solo un campo ajustado queda igual, se cambia el otro', async () => {
+    const id = await abrir();
+    await approveProfileChange(db, duena, id, { bio: 'Bio vieja.' }, await visto(id));
+    expect(await ficha()).toMatchObject({ bio: 'Bio vieja.', certification: 'Certificada en Reformer', version: 2 });
+    const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'perfil.aprobar'));
+    expect(log).toMatchObject({ entity: 'equipo', entityId: fichaId, summary: 'Aprobó el cambio de la certificación de Gaby' });
+  });
+
   it('aprobar con foto cambia la foto', async () => {
     const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
     const p = await storePhoto(db, storage, img, 'equipo', 'center', coach.id);
@@ -182,6 +199,9 @@ describe('aprobar y rechazar', () => {
     const seen = await visto(id);
     await approveProfileChange(db, duena, id, {}, seen);
     await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toThrow('ya se revisó');
+    // Conflicto: la pantalla ofrece "Ver la versión nueva".
+    await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toBeInstanceOf(ConflictError);
+    await expect(rejectProfileChange(db, duena, id, '', seen)).rejects.toBeInstanceOf(ConflictError);
 
     const both = await makeMember(db, { name: 'Andrea', role: 'coach', permissions: ['perfil.proponer', 'perfil.aprobar'] });
     await db.insert(teamMember).values({ name: 'Andrea', role: 'Instructora', kind: 'instructora', sortOrder: 2, userId: both.id });
@@ -197,6 +217,7 @@ describe('aprobar y rechazar', () => {
     const otra = await makeMember(db, { role: 'coach' });
     await db.update(teamMember).set({ userId: otra.id }).where(eq(teamMember.id, fichaId));
     await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toThrow('Esta solicitud ya no corresponde a la cuenta de la coach.');
+    await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toBeInstanceOf(ConflictError);
     expect((await ficha()).bio).toBe('Bio vieja.');
     // Rechazarla sí se puede, para que no se quede atorada.
     await rejectProfileChange(db, duena, id, '', seen);
