@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
+import { NotificationBell } from './notification-bell';
 import { isAllowed, mobileBarItems, visibleItems, type NavItem } from './nav-items';
 
 
@@ -74,9 +75,12 @@ function NavEntry({ item, allowed, pathname, compact, badge }: { item: NavItem; 
 export function Shell({
   member,
   badges,
+  unread,
   children,
 }: {
   member: { name: string; permissions: PermissionKey[] };
+  /** Avisos sin leer al cargar la página; la campanita lo actualiza sola. */
+  unread: number;
   /** Número junto a un destino del menú, por ejemplo solicitudes por revisar en Equipo. */
   badges?: Partial<Record<string, number>>;
   children: React.ReactNode;
@@ -90,7 +94,10 @@ export function Shell({
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[16rem_1fr]">
       <aside className="hidden border-r border-border bg-card md:flex md:min-h-dvh md:flex-col md:gap-2 md:p-5">
-        <p className="mb-6 px-4 font-heading text-2xl">LÜMA</p>
+        <div className="mb-6 flex items-center justify-between pl-4">
+          <p className="font-heading text-2xl">LÜMA</p>
+          <NotificationBell initial={unread} />
+        </div>
         <nav aria-label="Menú principal">
           <ul className="flex flex-col gap-1">
             {items.map((item) => (
@@ -113,14 +120,17 @@ export function Shell({
       <div className="flex min-h-dvh flex-col">
         <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3 md:hidden">
           <p className="font-heading text-xl">LÜMA</p>
-          <Link
-            href="/panel/cuenta"
-            aria-current={onAccount ? 'page' : undefined}
-            className={cn('flex min-h-12 items-center gap-2 rounded-full border border-border bg-background pl-1 pr-4 text-base', onAccount && 'ring-2 ring-ring')}
-          >
-            <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">{initial}</span>
-            Mi cuenta
-          </Link>
+          <div className="flex items-center gap-2">
+            <NotificationBell initial={unread} />
+            <Link
+              href="/panel/cuenta"
+              aria-current={onAccount ? 'page' : undefined}
+              className={cn('flex min-h-12 items-center gap-2 rounded-full border border-border bg-background pl-1 pr-4 text-base', onAccount && 'ring-2 ring-ring')}
+            >
+              <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground">{initial}</span>
+              Mi cuenta
+            </Link>
+          </div>
         </header>
 
         <main className="flex-1 px-4 pb-28 pt-6 md:px-10 md:pb-10 md:pt-10">{children}</main>
