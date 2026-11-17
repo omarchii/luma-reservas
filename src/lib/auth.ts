@@ -1,0 +1,112 @@
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { nextCookies } from 'better-auth/next-js';
+import { eq } from 'drizzle-orm';
+import { db, type Db } from '@/db';
+import * as schema from '@/db/schema';
+import { sendEmail } from '@/lib/email';
+import { accountEmail } from '@/lib/email/templates';
+
+/** El enlace de invitación o de cambio de contraseña dura lo mismo que promete el correo. */
+export const RESET_LINK_SECONDS = 60 * 60 * 24;
+
+/** Rutas de Better Auth que el sistema no usa. Responden 404. */
+export const DISABLED_AUTH_PATHS = [
+  '/update-user', // nombre y rol los cambia la dueña desde el admin
+  '/change-email',
+  '/delete-user',
+  '/delete-user/callback',
+  '/send-verification-email',
+  '/verify-email',
+  '/link-social',
+  '/unlink-account',
+  '/sign-in/social',
+  '/get-access-token',
+  '/refresh-token',
+  '/account-info',
+  '/update-session',
+  '/verify-password', // permite adivinar la contraseña sin el límite de intentos del inicio de sesión
+];
+
+/** En producción la URL pública es obligatoria: de ella salen los orígenes confiables y los enlaces de los correos. */
+export function authBaseUrl() {
+  const url = process.env.BETTER_AUTH_URL || undefined;
+  if (!url && process.env.NODE_ENV === 'production') throw new Error('Falta BETTER_AUTH_URL en producción');
+  return url;
+}
+
+export function createAuth(database: Db) {
+  return betterAuth({
+    appName: 'LÜMA Pilates',
+    baseURL: authBaseUrl(),
+    database: drizzleAdapter(database, { provider: 'pg', schema }),
+    disabledPaths: DISABLED_AUTH_PATHS,
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true, // nadie se registra sola: las cuentas las crea la dueña
+      minPasswordLength: 8,
+      resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
+      revokeSessionsOnPasswordReset: true,
+      // Para "olvidé mi contraseña". Better Auth atrapa los errores de esta función, así que
+      // las invitaciones del admin y del script usan sendInvite (src/lib/invite.ts), que sí avisa si falla.
+      sendResetPassword: async ({ user, url }) => {
+        // A una cuenta desactivada no se le manda nada: aunque pusiera contraseña, no podría entrar.
+        if ((user as { active?: boolean }).active === false) return;
+        const kind = user.emailVerified ? 'reset' : 'invite';
+        await sendEmail({ to: user.email, ...accountEmail({ kind, name: user.name, url }) });
+      },
+      // Poner contraseña desde el enlace del correo prueba que el correo es suyo.
+      onPasswordReset: async ({ user }) => {
+        await database.update(schema.user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(schema.user.id, user.id));
+      },
+    },
+    user: {
+      additionalFields: {
+        role: { type: 'string', required: false, input: false },
+        active: { type: 'boolean', required: false, defaultValue: true, input: false },
+      },
+      changeEmail: { enabled: false },
+      deleteUser: { enabled: false },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          // Una cuenta desactivada no puede iniciar sesión. Devolver false cancela la sesión
+          // y el inicio de sesión responde 401 (FAILED_TO_CREATE_SESSION).
+          before: async (s) => {
+            const [u] = await database.select({ active: schema.user.active }).from(schema.user).where(eq(schema.user.id, s.userId));
+            if (!u || !u.active) return false;
+          },
+        },
+      },
+    },
+    // En memoria: basta para una sola instancia en Railway. Se borra al reiniciar el servidor.
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 100,
+      customRules: {
+        '/sign-in/email': { window: 60, max: 5 },
+        '/request-password-reset': { window: 60, max: 3 },
+      },
+    },
+    plugins: [nextCookies()],
+  });
+}
+
+export type Auth = ReturnType<typeof createAuth>;
+
+const globalForAuth = globalThis as unknown as { __lumaAuth?: Auth };
+
+/** Se crea la primera vez que se usa, no al importar: así `next build` no necesita las variables de entorno. */
+export function getAuth(): Auth {
+  return (globalForAuth.__lumaAuth ??= createAuth(db));
+}
+
+export const auth: Auth = new Proxy({} as Auth, {
+  get(_target, prop) {
+    const real = getAuth();
+    const value = Reflect.get(real, prop, real);
+    return typeof value === 'function' ? value.bind(real) : value;
+  },
+});

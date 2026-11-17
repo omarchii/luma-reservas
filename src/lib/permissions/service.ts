@@ -1,0 +1,139 @@
+import { and, eq, ne, sql } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { permission, roleTemplate, user, userPermission } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
+import { UserFacingError } from '@/lib/errors';
+import {
+  DEFAULT_ROLE_TEMPLATES,
+  PERMISSION_CATALOG,
+  ROLE_KEYS,
+  isPermissionKey,
+  permissionLabel,
+  sortByCatalog,
+  type PermissionKey,
+  type RoleKey,
+} from './catalog';
+
+/**
+ * Pone la base al día con el catálogo del código. Se corre en cada despliegue (db:seed).
+ * - Actualiza textos de permisos existentes.
+ * - Un permiso nuevo se agrega a las plantillas cuyo valor por defecto lo incluye.
+ * - Un rol sin plantilla recibe la plantilla por defecto completa.
+ */
+export async function syncCatalog(db: DbOrTx) {
+  await db.transaction(async (tx) => {
+    const existing = new Set((await tx.select({ key: permission.key }).from(permission)).map((r) => r.key));
+
+    for (const p of PERMISSION_CATALOG) {
+      await tx
+        .insert(permission)
+        .values({ key: p.key, label: p.label, description: p.description })
+        .onConflictDoUpdate({ target: permission.key, set: { label: p.label, description: p.description } });
+    }
+
+    for (const role of ROLE_KEYS) {
+      const current = await tx.select().from(roleTemplate).where(eq(roleTemplate.role, role)).limit(1);
+      const defaults = DEFAULT_ROLE_TEMPLATES[role];
+      const toAdd = current.length === 0 ? defaults : defaults.filter((k) => !existing.has(k));
+      if (toAdd.length > 0) {
+        await tx
+          .insert(roleTemplate)
+          .values(toAdd.map((k) => ({ role, permissionKey: k })))
+          .onConflictDoNothing();
+      }
+    }
+  });
+}
+
+export async function getRoleTemplate(db: DbOrTx, role: RoleKey): Promise<PermissionKey[]> {
+  const rows = await db.select({ key: roleTemplate.permissionKey }).from(roleTemplate).where(eq(roleTemplate.role, role));
+  return sortByCatalog(rows.map((r) => r.key).filter(isPermissionKey));
+}
+
+export async function getAllRoleTemplates(db: DbOrTx): Promise<Record<RoleKey, PermissionKey[]>> {
+  const entries = await Promise.all(ROLE_KEYS.map(async (r) => [r, await getRoleTemplate(db, r)] as const));
+  return Object.fromEntries(entries) as Record<RoleKey, PermissionKey[]>;
+}
+
+/** Quien hace una acción. La sesión lo arma (Task 9); las pruebas lo arman con makeMember. */
+export type Actor = { id: string; name: string; permissions: ReadonlySet<PermissionKey> };
+
+export function assertCan(actor: Actor, key: PermissionKey) {
+  if (!actor.permissions.has(key)) {
+    throw new UserFacingError('No tienes permiso para hacer esto. Pídele acceso a una dueña.');
+  }
+}
+
+export async function getUserPermissions(db: DbOrTx, userId: string): Promise<Set<PermissionKey>> {
+  const rows = await db.select({ key: userPermission.permissionKey }).from(userPermission).where(eq(userPermission.userId, userId));
+  return new Set(rows.map((r) => r.key).filter(isPermissionKey));
+}
+
+/** Cuántas personas ACTIVAS tienen el permiso, sin contar a `exceptUserId`. */
+export async function countActiveHolders(db: DbOrTx, key: PermissionKey, exceptUserId?: string) {
+  const rows = await db
+    .select({ id: user.id })
+    .from(userPermission)
+    .innerJoin(user, eq(user.id, userPermission.userId))
+    .where(and(eq(userPermission.permissionKey, key), eq(user.active, true), exceptUserId ? ne(user.id, exceptUserId) : undefined));
+  return rows.length;
+}
+
+/** Serializa los cambios que pueden dejar sin nadie que maneje cuentas. Llamar al inicio de la transacción. */
+export async function lockAccountAdmin(tx: DbOrTx) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:cuentas.gestionar'))`);
+}
+
+/**
+ * Revisa a quien actúa contra la base: puede haberse desactivado o perdido el permiso
+ * desde que se armó su sesión. Llamar dentro de la transacción, después de lockAccountAdmin.
+ */
+export async function assertActorStillCan(tx: DbOrTx, actor: Actor, key: PermissionKey) {
+  const [self] = await tx.select({ active: user.active }).from(user).where(eq(user.id, actor.id));
+  if (!self?.active || !(await getUserPermissions(tx, actor.id)).has(key)) {
+    throw new UserFacingError('No tienes permiso para hacer esto. Pídele acceso a una dueña.');
+  }
+}
+
+export async function setUserPermission(db: DbOrTx, actor: Actor, targetUserId: string, key: string, enabled: boolean) {
+  assertCan(actor, 'cuentas.gestionar');
+  if (!isPermissionKey(key)) throw new UserFacingError('Ese permiso no existe.');
+
+  await db.transaction(async (tx) => {
+    await lockAccountAdmin(tx);
+
+    await assertActorStillCan(tx, actor, 'cuentas.gestionar');
+
+    const [target] = await tx.select({ id: user.id, name: user.name, active: user.active }).from(user).where(eq(user.id, targetUserId));
+    if (!target) throw new UserFacingError('No encontramos a esa persona.');
+
+    if (!enabled && key === 'cuentas.gestionar') {
+      if (targetUserId === actor.id) {
+        throw new UserFacingError('No puedes quitarte este permiso. Pídeselo a otra persona que maneje las cuentas.');
+      }
+      if (target.active && (await countActiveHolders(tx, key, targetUserId)) === 0) {
+        throw new UserFacingError('Tiene que quedar al menos una persona que pueda manejar las cuentas.');
+      }
+    }
+
+    const changed = enabled
+      ? await tx
+          .insert(userPermission)
+          .values({ userId: targetUserId, permissionKey: key })
+          .onConflictDoNothing()
+          .returning({ key: userPermission.permissionKey })
+      : await tx
+          .delete(userPermission)
+          .where(and(eq(userPermission.userId, targetUserId), eq(userPermission.permissionKey, key)))
+          .returning({ key: userPermission.permissionKey });
+    if (changed.length === 0) return;
+
+    await logAudit(tx, {
+      actorId: actor.id,
+      action: enabled ? 'permiso.dar' : 'permiso.quitar',
+      entity: 'user',
+      entityId: targetUserId,
+      summary: `${enabled ? 'Le dio' : 'Le quitó'} a ${target.name} el permiso "${permissionLabel(key)}"`,
+    });
+  });
+}

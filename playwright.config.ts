@@ -1,0 +1,23 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// Límite de Better Auth: 5 inicios de sesión por minuto. Por eso la sesión de cada persona se guarda
+// una sola vez (proyecto "preparar") y las pruebas la reutilizan; solo una prueba entra por la pantalla.
+export default defineConfig({
+  testDir: 'tests/e2e',
+  timeout: 60_000,
+  use: { baseURL: 'http://localhost:3100', locale: 'es-MX' },
+  projects: [
+    { name: 'preparar', testMatch: /preparar\.setup\.ts/ },
+    { name: 'computadora', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
+    { name: 'telefono', use: { ...devices['Pixel 7'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
+  ],
+  workers: 1,
+  webServer: {
+    // Si Playwright se lanzó con `npx -p pnpm …`, pnpm ya está en el PATH.
+    command: 'pnpm e2e:server',
+    url: 'http://localhost:3100/entrar',
+    reuseExistingServer: false,
+    timeout: 180_000,
+    env: { DATABASE_URL: 'pglite:./.pglite-e2e', BETTER_AUTH_URL: 'http://localhost:3100', EMAIL_PROVIDER: 'console' },
+  },
+});

@@ -1,0 +1,47 @@
+import { generateRandomString } from 'better-auth/crypto';
+import { eq } from 'drizzle-orm';
+import { db as defaultDb, type Db } from '@/db';
+import { user } from '@/db/schema';
+import { auth as defaultAuth, RESET_LINK_SECONDS, type Auth } from '@/lib/auth';
+import { sendEmail } from '@/lib/email';
+import type { EmailMessage } from '@/lib/email/drivers';
+import { accountEmail } from '@/lib/email/templates';
+import { UserFacingError } from '@/lib/errors';
+import { deleteResetTokens } from '@/lib/reset-tokens';
+
+// Sin `import 'server-only'`: también lo usa el script crear-duena, que corre fuera de Next.
+
+export const SET_PASSWORD_PATH = '/poner-contrasena';
+
+export type InviteSenderDeps = { db: Db; auth: Auth; send: (msg: EmailMessage) => Promise<void> };
+
+/**
+ * Manda la invitación (o el cambio de contraseña, si ya tiene una) y lanza un error si el correo
+ * no sale. Hace lo mismo que /request-password-reset de Better Auth 1.7, que en cambio
+ * atrapa los errores del envío:
+ *   token `generateId(24)` (a-z, A-Z, 0-9), identificador `reset-password:${token}`,
+ *   valor = id de la persona, vence en resetPasswordTokenExpiresIn,
+ *   enlace `${baseURL}/reset-password/${token}?callbackURL=${encodeURIComponent(destino)}`.
+ */
+export function createInviteSender(deps: InviteSenderDeps) {
+  return async function sendInvite(email: string): Promise<void> {
+    const normalized = email.trim().toLowerCase();
+    const [u] = await deps.db.select().from(user).where(eq(user.email, normalized)).limit(1);
+    if (!u) throw new UserFacingError('No encontramos a esa persona.');
+    if (!u.active) throw new UserFacingError('Primero reactiva a esta persona.');
+
+    const ctx = await deps.auth.$context;
+    await deleteResetTokens(deps.db, u.id); // reenviar anula los enlaces anteriores
+    const token = generateRandomString(24, 'a-z', 'A-Z', '0-9');
+    const seconds = ctx.options.emailAndPassword?.resetPasswordTokenExpiresIn ?? RESET_LINK_SECONDS;
+    await ctx.internalAdapter.createVerificationValue({
+      identifier: `reset-password:${token}`,
+      value: u.id,
+      expiresAt: new Date(Date.now() + seconds * 1000),
+    });
+    const url = `${ctx.baseURL}/reset-password/${token}?callbackURL=${encodeURIComponent(SET_PASSWORD_PATH)}`;
+    await deps.send({ to: u.email, ...accountEmail({ kind: u.emailVerified ? 'reset' : 'invite', name: u.name, url }) });
+  };
+}
+
+export const sendInvite = createInviteSender({ db: defaultDb, auth: defaultAuth, send: sendEmail });

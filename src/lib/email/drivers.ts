@@ -1,0 +1,36 @@
+export type EmailMessage = { to: string; subject: string; text: string; html: string };
+export interface EmailDriver {
+  send(msg: EmailMessage): Promise<void>;
+}
+
+export function consoleDriver(log: (...args: unknown[]) => void = console.log): EmailDriver {
+  return {
+    async send(msg) {
+      log(`\n— Correo para ${msg.to} —\nAsunto: ${msg.subject}\n\n${msg.text}\n— fin del correo —\n`);
+    },
+  };
+}
+
+export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fetch = fetch): EmailDriver {
+  return {
+    async send(msg) {
+      const res = await fetchImpl('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text }),
+      });
+      if (!res.ok) throw new Error(`Resend respondió ${res.status}: ${await res.text()}`);
+    },
+  };
+}
+
+export function driverFromEnv(env: Record<string, string | undefined> = process.env): EmailDriver {
+  if (env.EMAIL_PROVIDER === 'resend') {
+    if (!env.RESEND_API_KEY || !env.EMAIL_FROM) throw new Error('Faltan RESEND_API_KEY o EMAIL_FROM');
+    return resendDriver(env.RESEND_API_KEY, env.EMAIL_FROM);
+  }
+  if (!env.EMAIL_PROVIDER && env.NODE_ENV === 'production') {
+    throw new Error('Falta EMAIL_PROVIDER en producción');
+  }
+  return consoleDriver();
+}
