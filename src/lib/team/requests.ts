@@ -1,7 +1,7 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, count, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { profileChangeRequest, teamMember } from '@/db/schema';
+import { photo, profileChangeRequest, teamMember } from '@/db/schema';
 import { isUniqueViolation } from '@/lib/accounts/service';
 import { logAudit } from '@/lib/audit';
 import { limitedText } from '@/lib/content/schemas';
@@ -38,9 +38,15 @@ const NOT_LINKED = 'Tu cuenta todavía no está ligada a tu ficha del equipo. P�
 const NOT_FOUND = 'No encontramos esa solicitud.';
 const reviewHref = (id: string) => `/panel/equipo/solicitudes/${id}`;
 const CORRECTED = 'La coach corrigió su solicitud hace un momento. Revísala de nuevo.';
+const MEMBER_CHANGED = 'El perfil de la coach cambió hace un momento. Revísalo de nuevo.';
+const PHOTO_GONE = 'Esa foto ya no está. Súbela de nuevo.';
 
-/** `seenUpdatedAt`: el `updatedAt` de la solicitud que vio quien revisa (ISO), de getRequestForReview. */
-export type ReviewOpts = { seenUpdatedAt: string };
+/**
+ * Lo que vio quien revisa, de getRequestForReview: `request.updatedAt` (ISO) y `member.version`.
+ * Viene del navegador, por eso se revisa con zod; si falta o no sirve, cuenta como "alguien cambió esto".
+ */
+const reviewOpts = z.object({ seenUpdatedAt: z.string(), seenMemberVersion: z.number().int() });
+export type ReviewOpts = z.infer<typeof reviewOpts>;
 
 type Row = typeof profileChangeRequest.$inferSelect;
 
@@ -84,6 +90,13 @@ export async function getMyProfile(db: DbOrTx, storage: Pick<PhotoStorage, 'url'
   return { member, open: open ? toView(open, photos) : null, last: last ? toView(last, photos) : null };
 }
 
+/** La coach solo puede proponer una foto que ella misma subió. */
+async function assertOwnPhoto(tx: DbOrTx, actor: Actor, id: string | null) {
+  if (!id) return;
+  const [row] = await tx.select({ createdBy: photo.createdBy }).from(photo).where(eq(photo.id, id));
+  if (!row || row.createdBy !== actor.id) throw new UserFacingError(PHOTO_GONE, 'photoId');
+}
+
 export async function submitProfileChange(db: Db, actor: Actor, raw: unknown) {
   assertCan(actor, 'perfil.proponer');
   const input = parseInput(proposalInput, raw);
@@ -100,7 +113,7 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown) {
       };
       const changes = requestChanges(proposal);
       if (changes.length === 0) throw new UserFacingError('No cambiaste nada todavía. Cambia tu bio, tu certificación o tu foto.');
-      await assertPhotoExists(tx, proposal.photoId);
+      await assertOwnPhoto(tx, actor, proposal.photoId);
       const approvers = await approverIds(tx, actor.id);
 
       const [open] = await tx
@@ -148,7 +161,8 @@ export async function withdrawProfileChange(db: Db, actor: Actor) {
 
 export type PendingRequest = { id: string; teamMemberId: string; name: string; changes: string[]; updatedAt: Date };
 
-export async function listPendingRequests(db: DbOrTx): Promise<PendingRequest[]> {
+export async function listPendingRequests(db: DbOrTx, actor: Actor): Promise<PendingRequest[]> {
+  assertCan(actor, 'perfil.aprobar');
   const rows = await db
     .select({ r: profileChangeRequest, name: teamMember.name })
     .from(profileChangeRequest)
@@ -158,12 +172,15 @@ export async function listPendingRequests(db: DbOrTx): Promise<PendingRequest[]>
   return rows.map(({ r, name }) => ({ id: r.id, teamMemberId: r.teamMemberId, name, changes: requestChanges(r), updatedAt: r.updatedAt }));
 }
 
-export async function countPendingRequests(db: DbOrTx) {
-  return (await db.select({ id: profileChangeRequest.id }).from(profileChangeRequest).where(eq(profileChangeRequest.status, 'en_revision'))).length;
+export async function countPendingRequests(db: DbOrTx, actor: Actor): Promise<number> {
+  assertCan(actor, 'perfil.aprobar');
+  const [row] = await db.select({ n: count() }).from(profileChangeRequest).where(eq(profileChangeRequest.status, 'en_revision'));
+  return row?.n ?? 0;
 }
 
-/** Solicitud + ficha actual ("antes"). */
-export async function getRequestForReview(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>, id: string) {
+/** Solicitud + ficha actual ("antes"). La pantalla manda de vuelta `request.updatedAt` y `member.version` al resolverla. */
+export async function getRequestForReview(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>, actor: Actor, id: string) {
+  assertCan(actor, 'perfil.aprobar');
   // Un id que no es uuid haría fallar la consulta en Postgres: se trata como "no existe".
   if (!isUuid(id)) return null;
   const [r] = await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, id));
@@ -178,16 +195,20 @@ export async function getRequestForReview(db: DbOrTx, storage: Pick<PhotoStorage
  * rechaza a la vez, y una aprobación no pisa (ni cuenta mal la versión de) lo que guarda al mismo tiempo
  * quien edita la ficha en Equipo. Orden fijo: primero la solicitud, luego la ficha.
  */
-async function openForReview(tx: DbOrTx, actor: Actor, id: string, opts: ReviewOpts) {
+async function openForReview(tx: DbOrTx, actor: Actor, id: string, rawOpts: unknown) {
   const [r] = await tx.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, id)).for('update');
   if (!r) throw new UserFacingError(NOT_FOUND);
   if (r.status !== 'en_revision') throw new UserFacingError('Esta solicitud ya se revisó o la coach la retiró.');
   if (r.requestedBy === actor.id) throw new UserFacingError('No puedes aprobar tu propia solicitud. Pídeselo a otra dueña.');
+  const opts = reviewOpts.safeParse(rawOpts);
+  if (!opts.success) throw new ConflictError();
   // La coach la corrigió después de que quien revisa la abrió: no se resuelve algo que no se vio.
-  const seen = new Date(opts.seenUpdatedAt);
+  const seen = new Date(opts.data.seenUpdatedAt);
   if (Number.isNaN(seen.getTime()) || seen.getTime() !== r.updatedAt.getTime()) throw new ConflictError(CORRECTED);
   const [m] = await tx.select().from(teamMember).where(eq(teamMember.id, r.teamMemberId)).for('update');
   if (!m) throw new UserFacingError(NOT_FOUND);
+  // Alguien editó la ficha en Equipo después de que se abrió la solicitud: el "antes" que se vio ya no es el de ahora.
+  if (m.version !== opts.data.seenMemberVersion) throw new ConflictError(MEMBER_CHANGED);
   return { r, m };
 }
 
@@ -203,6 +224,8 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   await db.transaction(async (tx) => {
     const { r, m } = await openForReview(tx, actor, id, opts);
+    // Si se borró la foto (y era lo único que pedía), la solicitud se quedó sin cambios.
+    if (requestChanges(r).length === 0) throw new UserFacingError('La foto que mandó la coach ya no existe. Pídele que la suba de nuevo.');
     // Solo se ajustan los campos que la coach pidió cambiar.
     const bio = r.bio !== null ? (adj.bio ?? r.bio) : null;
     const certification = r.certification !== null ? (adj.certification ?? r.certification) : null;
@@ -239,8 +262,9 @@ export async function rejectProfileChange(db: Db, actor: Actor, id: string, rawR
       .update(profileChangeRequest)
       .set({ status: 'rechazada', rejectReason: reason || null, reviewedBy: actor.id, reviewedAt: new Date(), updatedAt: new Date() })
       .where(eq(profileChangeRequest.id, r.id));
-    const what = joinEs(requestChanges(r));
-    await answerCoach(tx, r, reason ? `No se aprobó tu cambio de ${what}. Toca para ver el motivo.` : `No se aprobó tu cambio de ${what}.`);
+    const changes = requestChanges(r);
+    const what = changes.length ? `tu cambio de ${joinEs(changes)}` : 'tu cambio';
+    await answerCoach(tx, r, reason ? `No se aprobó ${what}. Entra para ver el motivo.` : `No se aprobó ${what}.`);
     await logAudit(tx, { actorId: actor.id, action: 'perfil.rechazar', entity: 'solicitud', entityId: r.id, summary: `Rechazó el cambio que pidió ${m.name}` });
   });
 }
