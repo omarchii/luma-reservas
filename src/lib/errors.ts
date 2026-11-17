@@ -8,3 +8,12 @@ export class UserFacingError extends Error {
     this.name = 'UserFacingError';
   }
 }
+
+/** Otra persona guardó lo mismo después de que se abrió el formulario. */
+export class ConflictError extends UserFacingError {
+  readonly code = 'conflict' as const;
+  constructor() {
+    super('Alguien más cambió esto hace un momento.');
+    this.name = 'ConflictError';
+  }
+}
