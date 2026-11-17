@@ -115,7 +115,10 @@ export async function withdrawOpenRequestForMember(tx: DbOrTx, actorId: string |
   }
 }
 
-/** Lo que ve la coach en "Mi perfil". null = su cuenta no está ligada a ninguna ficha. */
+/**
+ * Lo que ve la coach en "Mi perfil": su ficha, la solicitud abierta y la última respuesta (aprobada o rechazada),
+ * si no retiró otra solicitud después. null = su cuenta no está ligada a ninguna ficha.
+ */
 export async function getMyProfile(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>, actor: Actor): Promise<{ member: TeamMemberView; open: RequestView | null; last: RequestView | null } | null> {
   assertCan(actor, 'perfil.proponer');
   const m = await linkedMember(db, actor);
@@ -124,7 +127,9 @@ export async function getMyProfile(db: DbOrTx, storage: Pick<PhotoStorage, 'url'
   const rows = await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.teamMemberId, m.id)).orderBy(desc(profileChangeRequest.updatedAt)).limit(5);
   const photos = await photoViews(db, storage, rows.map((r) => r.photoId));
   const open = rows.find((r) => r.status === 'en_revision');
-  const last = rows.find((r) => r.status === 'aprobada' || r.status === 'rechazada');
+  // La última respuesta solo cuenta si no hubo otra solicitud cerrada después (por ejemplo, una que retiró).
+  const closed = rows.find((r) => r.status !== 'en_revision');
+  const last = closed && (closed.status === 'aprobada' || closed.status === 'rechazada') ? closed : undefined;
   return { member, open: open ? toView(open, photos) : null, last: last ? toView(last, photos) : null };
 }
 

@@ -109,6 +109,17 @@ describe('retirar', () => {
     expect((await getMyProfile(db, storage, coach))?.open).toBeNull();
     expect(await countUnread(db, duena.id)).toBe(0);
   });
+
+  it('después de retirar ya no muestra la respuesta anterior', async () => {
+    const { id } = await submitProfileChange(db, coach, cambio('Uno.'));
+    await rejectProfileChange(db, duena, id, 'Muy corta.', await visto(id));
+    expect((await getMyProfile(db, storage, coach))?.last?.status).toBe('rechazada');
+    await submitProfileChange(db, coach, cambio('Dos.'));
+    await withdrawProfileChange(db, coach);
+    const mine = await getMyProfile(db, storage, coach);
+    expect(mine?.open).toBeNull();
+    expect(mine?.last).toBeNull();
+  });
 });
 
 describe('aprobar y rechazar', () => {
