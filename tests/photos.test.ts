@@ -1,10 +1,11 @@
+import path from 'node:path';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { photo } from '@/db/schema';
 import { centerCrop, normalizeCrop, processPhoto } from '@/lib/photos/process';
 import { assertPhotoExists, photoViews, uploadPhoto } from '@/lib/photos/service';
-import { memoryStorage, storageFromEnv } from '@/lib/photos/storage';
+import { diskPhotoPath, memoryStorage, storageFromEnv } from '@/lib/photos/storage';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
@@ -123,5 +124,29 @@ describe('storageFromEnv', () => {
   });
   it('R2 exige sus variables', () => {
     expect(() => storageFromEnv({ PHOTO_STORAGE: 'r2' })).toThrow('Faltan variables de R2');
+  });
+});
+
+describe('diskPhotoPath', () => {
+  const dir = path.resolve('/tmp/fotos-prueba');
+  const id = '3f2b8c1e-9a4d-4c2b-8e7f-1a2b3c4d5e6f';
+
+  it('acepta solo nombres como los que crea el servidor', () => {
+    expect(diskPhotoPath([`${id}-sm.webp`], dir)).toBe(path.join(dir, `${id}-sm.webp`));
+    expect(diskPhotoPath([`${id}-lg.webp`], dir)).toBe(path.join(dir, `${id}-lg.webp`));
+  });
+  it('rechaza subcarpetas, saltos hacia arriba y nombres raros', () => {
+    for (const key of [
+      ['..', `${id}-sm.webp`],
+      ['sub', `${id}-sm.webp`],
+      [`../${id}-sm.webp`],
+      [`${id}-xl.webp`],
+      [`${id.toUpperCase()}-sm.webp`],
+      [`${id}-sm.webp.png`],
+      ['------------------------------------sm.webp'],
+      [],
+    ]) {
+      expect(diskPhotoPath(key, dir)).toBeNull();
+    }
   });
 });

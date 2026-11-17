@@ -8,7 +8,22 @@ export interface PhotoStorage {
 
 /** Carpeta de fotos en disco. La misma que lee la ruta /fotos/[...key]. */
 export function photoDir(env: Record<string, string | undefined> = process.env) {
-  return path.resolve(process.cwd(), env.PHOTO_DIR || '.fotos');
+  // La carpeta es de datos, no de código: que el build no la rastree.
+  return path.resolve(/*turbopackIgnore: true*/ process.cwd(), env.PHOTO_DIR || '.fotos');
+}
+
+/** Nombre exacto que crea storePhoto: `<uuid en minúsculas>-sm.webp` o `-lg.webp`. */
+const DISK_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-(sm|lg)\.webp$/;
+
+/**
+ * Ruta en disco de una foto pedida por /fotos/[...key], o null si el nombre no es uno que el servidor
+ * crea o la ruta se saldría de la carpeta de fotos.
+ */
+export function diskPhotoPath(key: readonly string[], dir = photoDir()): string | null {
+  if (key.length !== 1 || !DISK_NAME.test(key[0])) return null;
+  const root = path.resolve(/*turbopackIgnore: true*/ dir);
+  const file = path.resolve(/*turbopackIgnore: true*/ root, key[0]);
+  return path.dirname(file) === root ? file : null;
 }
 
 /** Disco local: para desarrollo y pruebas en navegador. Se sirve desde /fotos/<key>. */
