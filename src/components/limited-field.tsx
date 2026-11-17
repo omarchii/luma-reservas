@@ -21,10 +21,12 @@ type Props = {
   onBlur?: () => void;
   /** Se está guardando: se anuncia, pero se puede seguir escribiendo. */
   busy?: boolean;
+  /** Otro texto que describe el campo (por ejemplo, el título de su sección cuando se repite en la página). */
+  describedBy?: string;
 };
 
 /** Campo con contador ("142 de 180") que no deja escribir de más y avisa si recortó algo pegado. */
-export function LimitedField({ id, label, value, onChange, max, multiline, hint, error, readOnly, type = 'text', onBlur, busy }: Props) {
+export function LimitedField({ id, label, value, onChange, max, multiline, hint, error, readOnly, type = 'text', onBlur, busy, describedBy: extraDescribedBy }: Props) {
   // El aviso de recorte vale solo para el texto que quedó al pegar: si se escribe algo más
   // o el valor cambia desde fuera, deja de mostrarse.
   const [trim, setTrim] = useState<{ text: string; forValue: string } | null>(null);
@@ -53,7 +55,7 @@ export function LimitedField({ id, label, value, onChange, max, multiline, hint,
     requestAnimationFrame(() => el.setSelectionRange(caret, caret));
   }
 
-  const describedBy = [hint && `${id}-hint`, !readOnly && `${id}-count`, notice && `${id}-notice`, error && `${id}-error`]
+  const describedBy = [extraDescribedBy, hint && `${id}-hint`, !readOnly && `${id}-count`, notice && `${id}-notice`, error && `${id}-error`]
     .filter(Boolean)
     .join(' ');
   const common = {
