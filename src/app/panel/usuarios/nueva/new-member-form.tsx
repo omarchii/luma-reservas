@@ -1,5 +1,6 @@
 'use client';
 
+import { Check } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -59,7 +60,15 @@ export function NewMemberForm({ templates, catalog }: { templates: Record<RoleKe
       const r = await createMemberAction({ name, email, role, permissions: [...perms] });
       if (!r.ok) {
         setPending(false);
-        setErrors({ form: r.message });
+        if (r.field === 'email') {
+          setErrors({ email: r.message });
+          emailRef.current?.focus();
+        } else if (r.field === 'name') {
+          setErrors({ name: r.message });
+          nameRef.current?.focus();
+        } else {
+          setErrors({ form: r.message });
+        }
         return;
       }
       if (r.data.inviteSent) toast.success(`Listo. Le mandamos la invitación a ${email.trim()}.`);
@@ -72,7 +81,7 @@ export function NewMemberForm({ templates, catalog }: { templates: Record<RoleKe
   }
 
   const pill =
-    'flex min-h-12 cursor-pointer items-center rounded-full border border-border bg-card px-5 text-base has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50';
+    'group/pill flex min-h-12 cursor-pointer items-center rounded-full border border-border bg-card px-5 text-base has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50';
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-8" noValidate>
@@ -116,11 +125,12 @@ export function NewMemberForm({ templates, catalog }: { templates: Record<RoleKe
           {ROLE_KEYS.map((r) => (
             <label key={r} className={pill}>
               <input type="radio" name="role" value={r} checked={role === r} onChange={() => chooseRole(r)} className="sr-only" />
+              <Check className="mr-2 hidden size-4 group-has-[:checked]/pill:block" aria-hidden />
               {ROLE_LABELS[r]}
             </label>
           ))}
         </div>
-        {role === 'duena' && <p className="text-muted-foreground">Tendrá acceso a todo, incluso a manejar las cuentas.</p>}
+        {perms.has('cuentas.gestionar') && <p className="text-muted-foreground">Tendrá acceso a todo, incluso a manejar las cuentas.</p>}
       </fieldset>
 
       <fieldset className="flex flex-col gap-1">

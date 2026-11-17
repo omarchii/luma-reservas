@@ -1,5 +1,6 @@
 'use client';
 
+import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -43,13 +44,25 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
   const [resending, setResending] = useState(false);
   const confirmRef = useRef<HTMLParagraphElement>(null);
   const deactivateRef = useRef<HTMLButtonElement>(null);
+  const reactivateRef = useRef<HTMLButtonElement>(null);
+  const focusReactivate = useRef(false);
 
   useEffect(() => {
     if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
+
+  useEffect(() => {
+    if (focusReactivate.current && !active && !changingActive) {
+      focusReactivate.current = false;
+      reactivateRef.current?.focus();
+    }
+  }, [active, changingActive]);
 
   useEffect(() => {
     if (confirming) confirmRef.current?.focus();
@@ -128,13 +141,15 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
 
   async function deactivate() {
     setChangingActive(true);
+    focusReactivate.current = true; // al desactivar, el foco pasa a "Reactivar cuenta"
     const ok = await changeActive(false);
     setChangingActive(false);
     setConfirming(false);
+    if (!ok) focusReactivate.current = false;
     if (ok) {
       toast(`Desactivaste a ${saved.name}. Ya no puede entrar.`, {
         duration: 10000,
-        action: { label: 'Deshacer', onClick: () => void changeActive(true) },
+        action: { label: 'Deshacer', onClick: () => void reactivate() },
       });
     }
   }
@@ -160,7 +175,7 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
   }
 
   const pill =
-    'flex min-h-12 cursor-pointer items-center rounded-full border border-border bg-card px-5 text-base has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50';
+    'group/pill flex min-h-12 cursor-pointer items-center rounded-full border border-border bg-card px-5 text-base has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50';
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-8">
@@ -193,6 +208,7 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
             {ROLE_KEYS.map((r) => (
               <label key={r} className={pill}>
                 <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} className="sr-only" />
+                <Check className="mr-2 hidden size-4 group-has-[:checked]/pill:block" aria-hidden />
                 {ROLE_LABELS[r]}
               </label>
             ))}
@@ -202,6 +218,7 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
         <Button type="submit" disabled={!dirty || !name.trim() || !role || savingDetails}>
           {savingDetails ? 'Guardando…' : 'Guardar'}
         </Button>
+        {!dirty && <p className="-mt-2 text-sm text-muted-foreground">Cambia algo para poder guardar.</p>}
       </form>
 
       <section aria-labelledby="perms-title" className="flex flex-col gap-1">
@@ -212,12 +229,14 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
           return (
             <label key={p.key} className="flex min-h-12 items-start justify-between gap-4 rounded-xl px-2 py-3 hover:bg-muted">
               <span>
-                <span className="block font-medium">{p.label}</span>
-                <span className="block text-sm text-muted-foreground">{p.description}</span>
-                {locked && <span className="mt-1 block text-sm font-medium">No puedes quitarte este permiso a ti.</span>}
+                <span id={`perm-${p.key}-title`} className="block font-medium">{p.label}</span>
+                <span id={`perm-${p.key}-desc`} className="block text-sm text-muted-foreground">{p.description}</span>
+                {locked && <span id={`perm-${p.key}-lock`} className="mt-1 block text-sm font-medium">No puedes quitarte este permiso a ti.</span>}
               </span>
               <Switch
-                aria-label={p.label}
+                showState
+                aria-labelledby={`perm-${p.key}-title`}
+                aria-describedby={locked ? `perm-${p.key}-desc perm-${p.key}-lock` : `perm-${p.key}-desc`}
                 checked={perms.has(p.key)}
                 disabled={locked || busyPerms.has(p.key)}
                 onCheckedChange={(checked) => void togglePermission(p.key, checked)}
@@ -258,7 +277,7 @@ export function MemberEditor({ member, isSelf, catalog }: { member: MemberData; 
               </Button>
             )
           ) : (
-            <Button variant="outline" onClick={reactivate} disabled={changingActive} className="self-start">
+            <Button ref={reactivateRef} variant="outline" onClick={reactivate} disabled={changingActive} className="self-start">
               {changingActive ? 'Reactivando…' : 'Reactivar cuenta'}
             </Button>
           )}

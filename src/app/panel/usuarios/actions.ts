@@ -12,6 +12,7 @@ import { setUserPermission } from '@/lib/permissions/service';
 const BAD_DATA = 'Revisa los datos.';
 
 function refresh(id?: string) {
+  revalidatePath('/panel', 'layout'); // el armazón (menú, saludo) depende de los permisos
   revalidatePath('/panel/usuarios');
   if (id) revalidatePath(`/panel/usuarios/${id}`);
 }

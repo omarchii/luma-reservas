@@ -5,7 +5,7 @@ import type { Db, DbOrTx } from '@/db';
 import { session, user, userPermission } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError } from '@/lib/errors';
-import { ROLE_KEYS, ROLE_LABELS, isPermissionKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import {
   assertActorStillCan,
   assertCan,
@@ -24,15 +24,19 @@ const roleSchema = z.enum(ROLE_KEYS, { error: 'Elige un rol.' });
 
 const memberInput = z.object({
   name: nameSchema,
-  email: z.string({ error: 'Revisa los datos.' }).trim().toLowerCase().pipe(z.email('Revisa el correo, parece que le falta algo.')),
+  email: z.string({ error: 'Revisa los datos.' }).trim().toLowerCase().max(254, 'Revisa el correo, parece que le falta algo.').pipe(z.email('Revisa el correo, parece que le falta algo.')),
   role: roleSchema,
-  permissions: z.array(z.string(), { error: 'Revisa los datos.' }).transform((arr) => [...new Set(arr.filter(isPermissionKey))]),
+  permissions: z.array(z.string(), { error: 'Revisa los datos.' }).max(PERMISSION_CATALOG.length, 'Revisa los datos.').transform((arr) => [...new Set(arr.filter(isPermissionKey))]),
 });
 export type MemberInput = z.input<typeof memberInput>;
 
 function parse<T extends z.ZodType>(schema: T, raw: unknown): z.output<T> {
   const r = schema.safeParse(raw);
-  if (!r.success) throw new UserFacingError(r.error.issues[0]?.message ?? 'Revisa los datos.');
+  if (!r.success) {
+    const issue = r.error.issues[0];
+    const field = typeof issue?.path[0] === 'string' ? issue.path[0] : undefined;
+    throw new UserFacingError(issue?.message ?? 'Revisa los datos.', field);
+  }
   return r.data;
 }
 
@@ -59,7 +63,7 @@ export async function insertMember(
 ) {
   const email = input.email.trim().toLowerCase();
   const dup = await db.select({ id: user.id }).from(user).where(eq(user.email, email)).limit(1);
-  if (dup.length) throw new UserFacingError(DUPLICATE_EMAIL);
+  if (dup.length) throw new UserFacingError(DUPLICATE_EMAIL, 'email');
   const id = randomUUID();
   try {
     await db.transaction(async (tx) => {
@@ -70,7 +74,7 @@ export async function insertMember(
       await logAudit(tx, { actorId, action: 'cuenta.crear', entity: 'user', entityId: id, summary: `Agregó a ${input.name} (${ROLE_LABELS[input.role]})` });
     });
   } catch (err) {
-    if (isUniqueViolation(err)) throw new UserFacingError(DUPLICATE_EMAIL);
+    if (isUniqueViolation(err)) throw new UserFacingError(DUPLICATE_EMAIL, 'email');
     throw err;
   }
   return id;

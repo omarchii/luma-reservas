@@ -38,7 +38,9 @@ export default async function UsuariosPage() {
                   </span>
                   <span className="block truncate text-sm text-muted-foreground">{m.email}</span>
                   <span className="block text-sm text-muted-foreground sm:hidden">
-                    {[m.role ? ROLE_LABELS[m.role] : null, status].filter(Boolean).join(' · ')}
+                    {m.role ? ROLE_LABELS[m.role] : null}
+                    {m.role && status ? ' · ' : null}
+                    {status && <span className={!m.active ? 'font-medium text-destructive' : undefined}>{status}</span>}
                   </span>
                 </span>
                 <span className="hidden flex-wrap justify-end gap-2 sm:flex">

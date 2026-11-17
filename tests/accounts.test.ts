@@ -31,6 +31,26 @@ describe('createMember', () => {
     expect([...(await getUserPermissions(db, id))].sort()).toEqual(['estudio.ver', 'perfil.proponer']);
   });
 
+  it('rechaza correos de más de 254 letras', async () => {
+    const duena = await makeMember(db);
+    const email = `${'a'.repeat(250)}@correo.mx`;
+    await expect(createMember(db, duena, { name: 'Gaby', email, role: 'coach', permissions: [] }, { sendInvite })).rejects.toThrow('Revisa el correo');
+    expect(sendInvite).not.toHaveBeenCalled();
+  });
+
+  it('rechaza listas de permisos más largas que el catálogo', async () => {
+    const duena = await makeMember(db);
+    const permissions = Array.from({ length: 50 }, () => 'estudio.ver');
+    await expect(createMember(db, duena, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions }, { sendInvite })).rejects.toThrow('Revisa los datos.');
+  });
+
+  it('marca el error como del campo correo cuando se repite', async () => {
+    const duena = await makeMember(db);
+    const input = { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' as const, permissions: [] };
+    await createMember(db, duena, input, { sendInvite });
+    await expect(createMember(db, duena, input, { sendInvite })).rejects.toMatchObject({ field: 'email' });
+  });
+
   it('no repite correos', async () => {
     const duena = await makeMember(db);
     const input = { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach' as const, permissions: [] };
