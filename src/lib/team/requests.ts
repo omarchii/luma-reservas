@@ -5,7 +5,7 @@ import { profileChangeRequest, teamMember } from '@/db/schema';
 import { isUniqueViolation } from '@/lib/accounts/service';
 import { logAudit } from '@/lib/audit';
 import { limitedText } from '@/lib/content/schemas';
-import { UserFacingError } from '@/lib/errors';
+import { ConflictError, UserFacingError } from '@/lib/errors';
 import { approverIds, closeNotifications, notifyUsers } from '@/lib/notifications/service';
 import { assertCan, type Actor } from '@/lib/permissions/service';
 import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/service';
@@ -37,6 +37,10 @@ const adjustmentsInput = z.object({ bio: bioField.optional(), certification: cer
 const NOT_LINKED = 'Tu cuenta todavía no está ligada a tu ficha del equipo. Pídele a una dueña que la ligue.';
 const NOT_FOUND = 'No encontramos esa solicitud.';
 const reviewHref = (id: string) => `/panel/equipo/solicitudes/${id}`;
+const CORRECTED = 'La coach corrigió su solicitud hace un momento. Revísala de nuevo.';
+
+/** `seenUpdatedAt`: el `updatedAt` de la solicitud que vio quien revisa (ISO), de getRequestForReview. */
+export type ReviewOpts = { seenUpdatedAt: string };
 
 type Row = typeof profileChangeRequest.$inferSelect;
 
@@ -174,11 +178,14 @@ export async function getRequestForReview(db: DbOrTx, storage: Pick<PhotoStorage
  * rechaza a la vez, y una aprobación no pisa (ni cuenta mal la versión de) lo que guarda al mismo tiempo
  * quien edita la ficha en Equipo. Orden fijo: primero la solicitud, luego la ficha.
  */
-async function openForReview(tx: DbOrTx, actor: Actor, id: string) {
+async function openForReview(tx: DbOrTx, actor: Actor, id: string, opts: ReviewOpts) {
   const [r] = await tx.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, id)).for('update');
   if (!r) throw new UserFacingError(NOT_FOUND);
   if (r.status !== 'en_revision') throw new UserFacingError('Esta solicitud ya se revisó o la coach la retiró.');
   if (r.requestedBy === actor.id) throw new UserFacingError('No puedes aprobar tu propia solicitud. Pídeselo a otra dueña.');
+  // La coach la corrigió después de que quien revisa la abrió: no se resuelve algo que no se vio.
+  const seen = new Date(opts.seenUpdatedAt);
+  if (Number.isNaN(seen.getTime()) || seen.getTime() !== r.updatedAt.getTime()) throw new ConflictError(CORRECTED);
   const [m] = await tx.select().from(teamMember).where(eq(teamMember.id, r.teamMemberId)).for('update');
   if (!m) throw new UserFacingError(NOT_FOUND);
   return { r, m };
@@ -190,12 +197,12 @@ async function answerCoach(tx: DbOrTx, r: Row, message: string) {
   if (r.requestedBy) await notifyUsers(tx, [r.requestedBy], { message, href: '/panel/mi-perfil' });
 }
 
-export async function approveProfileChange(db: Db, actor: Actor, id: string, rawAdjustments: unknown) {
+export async function approveProfileChange(db: Db, actor: Actor, id: string, rawAdjustments: unknown, opts: ReviewOpts) {
   assertCan(actor, 'perfil.aprobar');
   const adj = parseInput(adjustmentsInput, rawAdjustments ?? {});
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   await db.transaction(async (tx) => {
-    const { r, m } = await openForReview(tx, actor, id);
+    const { r, m } = await openForReview(tx, actor, id, opts);
     // Solo se ajustan los campos que la coach pidió cambiar.
     const bio = r.bio !== null ? (adj.bio ?? r.bio) : null;
     const certification = r.certification !== null ? (adj.certification ?? r.certification) : null;
@@ -222,12 +229,12 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
   });
 }
 
-export async function rejectProfileChange(db: Db, actor: Actor, id: string, rawReason: unknown) {
+export async function rejectProfileChange(db: Db, actor: Actor, id: string, rawReason: unknown, opts: ReviewOpts) {
   assertCan(actor, 'perfil.aprobar');
   const reason = parseInput(limitedText('rejectReason', { label: 'El motivo' }), rawReason ?? '');
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   await db.transaction(async (tx) => {
-    const { r, m } = await openForReview(tx, actor, id);
+    const { r, m } = await openForReview(tx, actor, id, opts);
     await tx
       .update(profileChangeRequest)
       .set({ status: 'rechazada', rejectReason: reason || null, reviewedBy: actor.id, reviewedAt: new Date(), updatedAt: new Date() })
