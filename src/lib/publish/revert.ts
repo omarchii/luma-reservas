@@ -9,8 +9,8 @@ import { SETTING_FIELD_LABELS, isSettingKey } from '@/lib/settings/schemas';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { LIST_CHANGED, getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
 import { sameJson, type ChangeTarget } from './diff';
-import { CHANGE_GONE, NOT_REVERTIBLE } from './messages';
-import { pendingChanges } from './service';
+import { CHANGE_GONE, NOT_REVERTIBLE, WAIT_PUBLISHING } from './messages';
+import { pendingChanges, running } from './service';
 
 type Json = z.core.util.JSONType;
 
@@ -130,6 +130,7 @@ function entityOf(t: ChangeTarget): { entity: string; entityId?: string } {
  */
 export async function revertChange(db: Db, actor: Actor, storage: Storage, changeId: string, fingerprint: string): Promise<{ undo: UndoPayload; message: string }> {
   assertCan(actor, 'web.publicar');
+  if (await running(db)) throw new UserFacingError(WAIT_PUBLISHING);
   const { done, published, current, changes } = await pendingChanges(db);
   const change = changes.find((c) => c.id === changeId);
   if (!done || !change || change.fingerprint !== fingerprint) throw new ConflictError(CHANGE_GONE);
@@ -188,6 +189,7 @@ export async function revertChange(db: Db, actor: Actor, storage: Storage, chang
 /** Deshacer: vuelve a poner lo que había antes de regresar, si nadie lo cambió desde entonces. `raw` viene del navegador y se revisa. */
 export async function applyUndo(db: Db, actor: Actor, storage: Storage, raw: unknown) {
   assertCan(actor, 'web.publicar');
+  if (await running(db)) throw new UserFacingError(WAIT_PUBLISHING);
   // Los mensajes de zod de esta forma no son para la pantalla: cualquier cosa rara es "Revisa los datos."
   const parsed = setSchema.safeParse(raw);
   if (!parsed.success) throw new UserFacingError('Revisa los datos.');

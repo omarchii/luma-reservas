@@ -44,7 +44,7 @@ export async function loadProfileData(db: DbOrTx, actor: Actor): Promise<Profile
     member: { visible: member.visible, name: member.name, role: member.role, bio: member.bio, certification: member.certification, photoUrl: member.photo?.small ?? null },
     open: open && proposal(open, open.updatedAt),
     published: pub ? { bio: pub.bio, certification: pub.certification, photoUrl: pub.photo ? storage.url(pub.photo.smallKey) : null } : null,
-    approvedUnpublished: !!last && last.status === 'aprobada' && !!done && (last.reviewedAt ?? last.updatedAt) > (done.finishedAt ?? done.startedAt),
+    approvedUnpublished: !!last && last.status === 'aprobada' && !!done && (last.reviewedAt ?? last.updatedAt) > done.startedAt,
     last: last && { ...proposal(last, last.reviewedAt ?? last.updatedAt), status: last.status as 'aprobada' | 'rechazada', reason: last.rejectReason },
   };
 }

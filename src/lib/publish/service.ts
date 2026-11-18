@@ -22,7 +22,7 @@ export async function lastDone(db: DbOrTx): Promise<PublicationRow | undefined> 
   return row;
 }
 
-async function running(db: DbOrTx): Promise<PublicationRow | undefined> {
+export async function running(db: DbOrTx): Promise<PublicationRow | undefined> {
   const [row] = await db.select().from(publication).where(eq(publication.status, 'publicando')).limit(1);
   return row;
 }

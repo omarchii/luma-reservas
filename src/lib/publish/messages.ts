@@ -6,6 +6,7 @@ export const NOTHING_TO_PUBLISH = 'Tu página está al día. No hay nada nuevo p
 export const MISSING_ALT = 'Primero describe la foto que falta en la galería. Después podrás publicar.';
 export const CHANGE_GONE = 'Alguien más cambió esto hace un momento. Ya ves lo nuevo.';
 export const NOT_REVERTIBLE = 'Este cambio no se puede regresar desde aquí. Cámbialo desde su pantalla.';
+export const WAIT_PUBLISHING = 'Espera a que termine de publicarse tu página.';
 export const PUBLISH_DONE = '¡Listo! Tu página ya está actualizada';
 
 export const countText = (n: number) => (n === 1 ? '1 cambio sin publicar' : `${n} cambios sin publicar`);

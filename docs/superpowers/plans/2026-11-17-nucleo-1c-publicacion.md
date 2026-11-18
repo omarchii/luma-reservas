@@ -4175,6 +4175,7 @@ git commit -m "README de publicar y pendientes para 1D"
 - **Producción del sistema:** Railway (Postgres con recuperación a un punto en el tiempo, un solo ambiente; verificar costo), variables obligatorias (incluida `PUBLISH_PROVIDER=github`), migraciones y `db:seed` en cada despliegue, scripts disponibles sin devDependencies.
 - **R2 real:** bucket con dominio público (`R2_PUBLIC_URL`) y prueba de `r2Storage`; `fotos:importar` contra R2.
 - **Correo real:** proveedor (Resend u otro) verificado con límites y precio oficiales.
+- **Publicar en producción:** rechazar o avisar `PUBLISH_PROVIDER=simulado` en producción (`.env.example` lo trae y `checkEnv` lo acepta: la dueña vería ¡Listo! sin que nada se despliegue).
 - **GitHub:** token de grano fino solo con Actions (lectura y escritura) de `luma-web`; variable del repo `SISTEMA_URL`; primera publicación real y revisión de que el commit de la copia no dispare otro despliegue.
 - **Fotos:** la limpieza de fotos huérfanas debe contar como usadas las fotos de cualquier copia publicada (si no, "Regresar" se quedaría sin foto).
 - **Puerta pública:** revisar `x-forwarded-for` detrás del proxy de Railway para el límite de consultas, y que `BETTER_AUTH_URL` sea la dirección pública con la que se arman las fotos.
@@ -4185,11 +4186,11 @@ git commit -m "README de publicar y pendientes para 1D"
 
 **Sistema: publicar y servicio**
 
+- Código repetido: el `z.enum` de `revert.ts:27` repite `MEMBER_FIELDS`; la frase "publicada <cuándo>, por <quién>" se arma en tres lugares; `NO_STORE` está duplicado.
 - Un ajuste guardado inválido entra crudo a la copia (`toRecord` solo lo registra); falta además una prueba de galería con foto.
 - La huella del orden del equipo usa nombres: dos fichas con el mismo nombre no detectan el choque. La huella de "Ahora saldrá X" solo cubre la foto. `SLOT_SHAPES` está duplicado de `GALLERY_SLOTS`.
 - El refresh y el ensure de arranque no son atómicos (dos `db:seed` a la vez en Postgres real). El refresh exige "única publicación": si la primera de la dueña falla, las fotos importadas después cuentan como cambios.
 - Bases locales sembradas en 1B: recrear la base para que la copia de arranque tome lo editado.
-- Rechazar `PUBLISH_PROVIDER=simulado` en producción (o avisar). Hoy `PUBLISH_PROVIDER` y las variables de GitHub solo se revisan al primer uso de Publicar, no al arrancar (`src/lib/env-check.ts`).
 - Validar la forma de `GITHUB_REPO`.
 - El nombre de corrida "Publicación N" puede chocar si otra base (staging o local con `github`) dispara al mismo repo, o tras restaurar la base a un punto en el tiempo. Verificar si `dispatches` devuelve `workflow_run_id` (`return_run_details`) y usarlo.
 - Confirmar en Postgres real que repeatable read da 23505 (no 40001) con dos Publicar a la vez.
@@ -4204,6 +4205,7 @@ git commit -m "README de publicar y pendientes para 1D"
 
 **Puerta pública (`/api/public/site`)**
 
+- Sin número, la puerta escribe `checkedAt` y puede preguntar a GitHub sin sesión (tope de 1 cada 5 s).
 - El límite de consultas toma el primer valor de `x-forwarded-for` (falsificable): usar el que añade el proxy de Railway (último salto o cabecera documentada). El límite está en memoria, o sea una sola instancia. El prune ordena unas 5000 entradas por llave nueva bajo ataque: quitar en bloque.
 - `estudio` entrega todos los `SETTING_KEYS` sin lista de permitidos: en los sub-proyectos 2 a 4 puede filtrar ajustes privados. Usar una lista explícita o una prueba que falle si crecen.
 - `max-age=60` con CDN puede dar una copia vieja a un build por push.
@@ -4219,15 +4221,22 @@ git commit -m "README de publicar y pendientes para 1D"
 - Al cerrar el panel por un enlace a la misma pantalla, el foco queda en el body. El panel queda abierto al angostar la ventana.
 - Tras una falla y "regresar todo", la línea y la cabecera dicen "tus cambios siguen guardados" sin que haya cambios. "Revisa que tengas internet" no aplica si falló el build.
 - Diseño: textos alt de fotos genéricos ("Foto nueva de Gaby" en el diseño; "Tu foto nueva" aunque solo cambió la bio). La lista de ¡Listo! va en futuro ("Ya no saldrá") y el diseño dice "Ya no sale". `diff.ts:78` usa `JSON.stringify` para ajustes que no son texto ni horario y llegaría a pantalla.
-- Diseño: el aviso cuenta todos los cambios del sitio, no los de esa pantalla. Faltan el ícono, las miniaturas y la línea "Antes de publicar verás..." de la tarjeta. Mostrar nombre y puesto publicados en "Hoy en tu página" y las tarjetas lado a lado, como el diseño.
+- Diseño: el aviso cuenta todos los cambios del sitio, no los de esa pantalla. Faltan el ícono, las miniaturas y la línea "Antes de publicar verás..." de la tarjeta.
 - Consulta doble al primer montaje del panel de publicar.
 
 **Mi perfil**
 
+- Si la ficha no está en lo publicado pero ya está visible, falta el texto "Al publicarse saldrás así".
 - Mostrar en "Hoy en tu página" el nombre y el puesto publicados, y las tarjetas lado a lado como el diseño (mismo punto que el de arriba, de la pantalla de la coach).
 
 **Web: datos y workflow**
 
+- La copia que sube `guardar-copia` solo valida formato y número, no `sistemaError`.
+- Si `enlaceReservas` deja de ser Acuity, `Precios.astro` sigue armando enlaces de Acuity.
+- Un espacio de galería sin foto deja una caja vacía.
+- `openingHoursSpecification` y la dirección del JSON-LD en `Layout.astro` siguen fijos en el código.
+- Con el correo vacío, Footer, Contacto, Privacidad y Términos muestran "mailto:" y "Email:" vacíos: ocultarlos.
+- Revisar cómo sale el alt de una foto de galería con descripción vacía.
 - Sin reintento del fetch en el build de publicación: una falla pasajera tumba la publicación.
 - Un `main` protegido rompe el push de la copia. La copia viene de una segunda consulta (no de lo que usó el build) y su fecha es `startedAt`.
 - Timeout a nivel de job en `guardar-copia`.
@@ -4235,7 +4244,8 @@ git commit -m "README de publicar y pendientes para 1D"
 
 **Pruebas**
 
+- Web: el build ahora deja lo que usó en `node_modules/.cache/luma-web/sistema-usado.json` y `pnpm test` incluye `scripts/probar-otro-sistema.mjs` (commit 7bc7914 de la web).
 - `preparar.setup.ts`: `toHaveURL` de 5 s intermitente en la primera compilación de `next dev`.
 - `publicar.spec` depende de que `contenido.spec` deje la foto de galería descrita (acoplamiento entre archivos).
-- No hay prueba e2e de la tarjeta flotante de la coach durante una publicación (haría falta un modo "espera" del simulador), ni del cierre del panel al navegar ni de la tarjeta sin `canPublish`.
-- Las pruebas unitarias dan timeouts con la máquina cargada: usar `--maxWorkers=3` y timeouts de 60 s.
+- Falta probar que la coach NO ve la tarjeta flotante mientras hay una publicación en curso (haría falta un modo "espera" del simulador). Tampoco hay prueba e2e del cierre del panel al navegar ni de la tarjeta sin `canPublish`.
+- Los unitarios fallan con el timeout de 10 s de los hooks cuando la máquina está cargada. Pasan con `pnpm exec vitest run --maxWorkers=3 --hookTimeout=60000 --testTimeout=60000`; `pnpm test -- --flags` no aplica esas banderas.

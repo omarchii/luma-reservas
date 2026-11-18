@@ -5,13 +5,13 @@ import type { Db } from '@/db';
 import { auditLog, publication, teamMember } from '@/db/schema';
 import { seedContent } from '@/lib/content/seed';
 import { ConflictError } from '@/lib/errors';
-import { CHANGE_GONE, NOT_REVERTIBLE } from '@/lib/publish/messages';
+import { CHANGE_GONE, NOT_REVERTIBLE, WAIT_PUBLISHING } from '@/lib/publish/messages';
 import { listGallery, saveGallerySlot } from '@/lib/gallery/service';
 import { syncCatalog } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import { applyUndo, orderLike, revertChange } from '@/lib/publish/revert';
-import { pendingChanges } from '@/lib/publish/service';
+import { lastDone, pendingChanges } from '@/lib/publish/service';
 import { refreshStartupPublication } from '@/lib/publish/startup';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { createTeamMember, getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
@@ -211,6 +211,20 @@ describe('regresar y deshacer', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ actorId: duena.id, entity: 'estudio', entityId: 'contacto' });
     expect(rows[0].summary).toMatch(/^Regresó a como está en la página: cambió /);
+  });
+
+  it('mientras se publica, regresar y Deshacer esperan', async () => {
+    const duena = await makeMember(db);
+    await telefono(duena, '+52 998 407 8310');
+    const c = await one('estudio:contacto.telefono');
+    const r = await revertChange(db, duena, storage, c.id, c.fingerprint);
+    await telefono(duena, '+52 998 407 8311');
+    const c2 = await one('estudio:contacto.telefono');
+    const done = (await lastDone(db))!;
+    await db.insert(publication).values({ status: 'publicando', snapshot: done.snapshot, requestedBy: duena.id });
+    await expect(revertChange(db, duena, storage, c2.id, c2.fingerprint)).rejects.toThrow(WAIT_PUBLISHING);
+    await expect(applyUndo(db, duena, storage, r.undo)).rejects.toThrow(WAIT_PUBLISHING);
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8311');
   });
 
   it('si la copia publicada no tiene ese dato, no se puede regresar', async () => {

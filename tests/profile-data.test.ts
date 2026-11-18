@@ -3,8 +3,9 @@ import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadProfileData } from '@/app/panel/mi-perfil/profile-data';
 import type { Db } from '@/db';
-import { teamMember } from '@/db/schema';
+import { profileChangeRequest, publication, teamMember } from '@/db/schema';
 import { seedContent } from '@/lib/content/seed';
+import { approveProfileChange, submitProfileChange } from '@/lib/team/requests';
 import { syncCatalog } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
@@ -76,5 +77,19 @@ describe('Mi perfil: lo publicado', () => {
     const data = (await loadProfileData(db, coach))!;
     expect(data.member.visible).toBe(false);
     expect(data.published).not.toBeNull();
+  });
+
+  it('una solicitud aprobada mientras se publicaba (después de empezar) sigue sin estar en la página', async () => {
+    const duena = await makeMember(db);
+    const { coach, gaby } = await coachDeGaby();
+    await submitProfileChange(db, coach, { bio: 'Bio aprobada.', certification: gaby.certification, photoId: null });
+    const [req] = await db.select().from(profileChangeRequest);
+    const [fresh] = await db.select().from(teamMember).where(eq(teamMember.id, gaby.id));
+    await approveProfileChange(db, duena, req.id, {}, { seenUpdatedAt: req.updatedAt.toISOString(), seenMemberVersion: fresh.version });
+    const [approved] = await db.select().from(profileChangeRequest);
+    const at = (approved.reviewedAt ?? approved.updatedAt).getTime();
+    // La copia se congeló una hora antes de aprobar y terminó una hora después.
+    await db.update(publication).set({ startedAt: new Date(at - 3_600_000), finishedAt: new Date(at + 3_600_000) });
+    expect((await loadProfileData(db, coach))!.approvedUnpublished).toBe(true);
   });
 });

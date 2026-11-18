@@ -14,7 +14,9 @@ export function PublishHeader() {
   const pathname = usePathname();
   // En /panel/publicar la revisión ya está en la pantalla: el panel lateral no se abre encima.
   const onReview = pathname === '/panel/publicar';
-  const status = view.running
+  // Quien no publica no consulta cada pocos segundos: no se le dice "publicando" (quedaría desactualizado).
+  const running = view.canPublish && view.running;
+  const status = running
     ? 'publicando tus cambios…'
     : view.lastFailed
       ? view.canPublish
@@ -26,7 +28,7 @@ export function PublishHeader() {
   return (
     <header className="flex min-h-16 flex-wrap items-center gap-4 border-b border-border bg-card px-10 py-3">
       <p className="flex min-w-0 flex-1 items-center gap-3 text-base text-muted-foreground">
-        {view.running ? <Spinner className="size-5 border-2" /> : <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-primary" />}
+        {running ? <Spinner className="size-5 border-2" /> : <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-primary" />}
         <span>
           <strong className="font-medium text-foreground">Tu página</strong> · {status}
         </span>
