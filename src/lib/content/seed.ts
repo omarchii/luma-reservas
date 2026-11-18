@@ -1,4 +1,4 @@
-import { count } from 'drizzle-orm';
+import { count, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { setting, teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
@@ -15,6 +15,8 @@ import { SEED_SETTINGS, SEED_TEAM } from './seed-data';
  */
 export async function seedContent(db: Db) {
   await db.transaction(async (tx) => {
+    // Dos db:seed a la vez: el candado los pone en fila desde el inicio (si no, ambos verían el equipo vacío).
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:publicacion.arranque'))`);
     const added: string[] = [];
     for (const key of SETTING_KEYS) {
       const value = SETTING_SCHEMAS[key].parse(SEED_SETTINGS[key]);
