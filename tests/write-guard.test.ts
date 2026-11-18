@@ -79,6 +79,15 @@ describe('guardia de escritura en "Ver como"', () => {
     }
   });
 
+  it('los archivos "use server" exportan solo con "export async function" (la forma que la guardia revisa)', () => {
+    for (const { rel, code } of files) {
+      if (!/^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '')) continue;
+      expect(/export\s+const\s+\w+\s*(:[^=]+)?=\s*(async|\()/.test(code), `${rel}: usa export const; usa export async function`).toBe(false);
+      expect(/export\s+default/.test(code), `${rel}: usa export default`).toBe(false);
+      expect(/export\s*\{/.test(code), `${rel}: usa export { }`).toBe(false);
+    }
+  });
+
   it('toda acción exportada de un archivo "use server" pasa por runAction o runReadAction', () => {
     for (const { rel, code } of files) {
       if (!/^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '')) continue;

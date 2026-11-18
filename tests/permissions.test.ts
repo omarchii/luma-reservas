@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, permission, roleTemplate, user } from '@/db/schema';
+import { auditLog, permission, roleTemplate, systemState, user } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { PERMISSION_CATALOG } from '@/lib/permissions/catalog';
 import {
@@ -42,6 +42,14 @@ describe('syncCatalog', () => {
 
   it('una plantilla que la dueña vació no se vuelve a llenar al desplegar', async () => {
     await syncCatalog(db);
+    await db.delete(roleTemplate).where(eq(roleTemplate.role, 'coach'));
+    await syncCatalog(db);
+    expect(await getRoleTemplate(db, 'coach')).toEqual([]);
+  });
+
+  it('una base sembrada antes de la clave de roles iniciados no rellena una plantilla vaciada', async () => {
+    await syncCatalog(db);
+    await db.delete(systemState).where(eq(systemState.key, 'permisos.roles_iniciados'));
     await db.delete(roleTemplate).where(eq(roleTemplate.role, 'coach'));
     await syncCatalog(db);
     expect(await getRoleTemplate(db, 'coach')).toEqual([]);

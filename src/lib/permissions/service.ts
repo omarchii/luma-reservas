@@ -34,7 +34,9 @@ export async function syncCatalog(db: DbOrTx) {
         .onConflictDoUpdate({ target: permission.key, set: { label: p.label, description: p.description } });
     }
 
-    const started = new Set((await readState<string[]>(tx, 'permisos.roles_iniciados')) ?? []);
+    const saved = await readState<string[]>(tx, 'permisos.roles_iniciados');
+    // Base sembrada antes de que existiera esta clave: sus plantillas ya se iniciaron, aunque la dueña las haya vaciado.
+    const started = new Set(saved ?? (existing.size > 0 ? [...ROLE_KEYS] : []));
     for (const role of ROLE_KEYS) {
       const current = await tx.select().from(roleTemplate).where(eq(roleTemplate.role, role)).limit(1);
       // Un rol se llena completo solo la primera vez. Después solo recibe los permisos nuevos del catálogo:

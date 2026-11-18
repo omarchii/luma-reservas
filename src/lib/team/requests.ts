@@ -6,6 +6,7 @@ import { logAudit } from '@/lib/audit';
 import { limitedText } from '@/lib/content/schemas';
 import { ConflictError, UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { approverIds, closeNotifications, notifyUsers } from '@/lib/notifications/service';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 import { assertCan, getUserPermissions, type Actor } from '@/lib/permissions/service';
 import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
@@ -293,7 +294,7 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   await db.transaction(async (tx) => {
     const { r, m } = await openForReview(tx, actor, id, opts, 'aprobar');
-    const coachPerms = r.requestedBy ? await getUserPermissions(tx, r.requestedBy) : new Set();
+    const coachPerms = r.requestedBy ? await getUserPermissions(tx, r.requestedBy) : new Set<PermissionKey>();
     if (!coachPerms.has('perfil.proponer')) throw new UserFacingError('Esta persona ya no puede proponer cambios. Rechaza la solicitud.');
     // Si se borró la foto (y era lo único que pedía), la solicitud se quedó sin cambios.
     if (requestChanges(r).length === 0) throw new UserFacingError('La foto que mandó la coach ya no existe. Pídele que la suba de nuevo.');
