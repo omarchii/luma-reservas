@@ -1,10 +1,9 @@
 import { db } from '@/db';
+import { NO_STORE } from '@/lib/http';
 import { countUnread } from '@/lib/notifications/service';
 import { getCurrentMember } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
-
-const NO_STORE = { 'Cache-Control': 'no-store' };
 
 /**
  * Lo consulta la campanita cada minuto y al volver a la pestaña. Solo da el número de quien ve la pantalla:

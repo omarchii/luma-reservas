@@ -128,6 +128,10 @@ describe('storageFromEnv', () => {
     expect(storageFromEnv({ NODE_ENV: 'production', PHOTO_STORAGE: 'local', PHOTO_ALLOW_LOCAL_IN_PRODUCTION: '1' }).url('a.webp')).toBe('/fotos/a.webp');
     expect(storageFromEnv({ NODE_ENV: 'development', PHOTO_STORAGE: 'local' }).url('a.webp')).toBe('/fotos/a.webp');
   });
+  it('R2 con todas sus variables crea el almacén sin tocar la red', () => {
+    const s = storageFromEnv({ PHOTO_STORAGE: 'r2', R2_ACCOUNT_ID: 'a', R2_ACCESS_KEY_ID: 'k', R2_SECRET_ACCESS_KEY: 's', R2_BUCKET: 'b', R2_PUBLIC_URL: 'https://fotos.example.com/' });
+    expect(s.url('x.webp')).toBe('https://fotos.example.com/x.webp');
+  });
   it('R2 exige sus variables', () => {
     expect(() => storageFromEnv({ PHOTO_STORAGE: 'r2' })).toThrow('Faltan variables de R2');
   });

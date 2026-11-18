@@ -4,14 +4,15 @@ import { publication } from '@/db/schema';
 import { seedContent } from '@/lib/content/seed';
 import { syncCatalog } from '@/lib/permissions/service';
 import type { Publisher } from '@/lib/publish/providers';
-import { publicSiteFor } from '@/lib/publish/public';
+import { PRIVATE_SETTING_KEYS, PUBLIC_SETTING_KEYS, publicSiteFor } from '@/lib/publish/public';
 import { startPublication } from '@/lib/publish/service';
+import { SETTING_KEYS } from '@/lib/settings/schemas';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
 const storage = { url: (k: string) => `/fotos/${k}` };
-const publisher: Publisher = { dispatch: async () => {}, check: async () => ({ state: 'running' }) };
+const publisher: Publisher = { dispatch: async () => ({ runId: null }), check: async () => ({ state: 'running' }), tokenExpiration: async () => null };
 beforeEach(async () => {
   db = await createTestDb();
   await syncCatalog(db);
@@ -30,6 +31,16 @@ describe('publicSiteFor', () => {
     expect(site.estudio.contacto.telefono).toBe('+52 998 407 8307');
     expect(site.equipo[0]).toEqual({ name: 'Ximena', role: 'Co-Fundadora', certification: 'Barista UMAMI', bio: '', kind: 'fundadora', photo: null });
     expect(site.galeria).toHaveLength(3);
+  });
+
+  it('la puerta solo entrega la lista permitida de datos del estudio', async () => {
+    const site = await publicSiteFor(db, storage, 'http://x', null);
+    expect(Object.keys(site!.estudio).sort()).toEqual([...PUBLIC_SETTING_KEYS].sort());
+  });
+
+  it('cada grupo de ajustes está en una de las dos listas', () => {
+    // Al agregar un grupo nuevo, esta prueba falla hasta decidir si es público. Así nada privado sale por olvido.
+    expect([...PUBLIC_SETTING_KEYS, ...PRIVATE_SETTING_KEYS].sort()).toEqual([...SETTING_KEYS].sort());
   });
 
   it('con número entrega esa copia congelada, aunque haya ediciones después', async () => {

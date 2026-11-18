@@ -50,6 +50,13 @@
       "when": 1794973960618,
       "tag": "0006_publicaciones",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795026912274,
+      "tag": "0007_produccion",
+      "breakpoints": true
     }
   ]
 }

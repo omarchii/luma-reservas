@@ -19,6 +19,8 @@ export const publication = pgTable(
     /** Última vez que se le preguntó a GitHub cómo va; evita preguntar desde cada pantalla abierta. */
     checkedAt: ts('checked_at'),
     runId: text('run_id'),
+    /** Cuándo empezó a trabajar la corrida en GitHub; null mientras espera en la fila. */
+    runStartedAt: ts('run_started_at'),
     /** Para el desarrollador; nunca se muestra en pantalla. */
     errorDetail: text('error_detail'),
   },

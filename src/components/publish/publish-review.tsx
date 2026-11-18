@@ -4,7 +4,7 @@ import { Check, CircleAlert, ExternalLink, RotateCcw, Send } from 'lucide-react'
 import Link from 'next/link';
 import { useCallback, useEffect, useRef } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { LAST_PUBLISH_FAILED, PUBLISH_DONE, publishButtonText, reviewTitle } from '@/lib/publish/messages';
+import { FAIL_HINT, invalidSettingsMessage, LAST_PUBLISH_FAILED, PUBLISH_DONE, publishButtonText, reviewTitle, VIEW_AS_NO_PUBLISH, whenByText } from '@/lib/publish/messages';
 import type { ChangeView, PublishView } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
 import { ChangeList } from './change-list';
@@ -62,7 +62,7 @@ function Done({ items, when, onBack }: { items: string[]; when: string; onBack: 
   );
 }
 
-function Failed({ disabled, onRetry }: { disabled: boolean; onRetry: () => void }) {
+function Failed({ view, disabled, onRetry }: { view: PublishView; disabled: boolean; onRetry: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   return (
@@ -73,8 +73,9 @@ function Failed({ disabled, onRetry }: { disabled: boolean; onRetry: () => void 
           No se pudo publicar
         </h2>
       </div>
-      <p>Tus cambios siguen guardados; no se perdió nada. Tu página sigue como estaba.</p>
-      <p className="text-base text-muted-foreground">Revisa que tengas internet y vuelve a intentar. Si vuelve a pasar, avísale a quien te ayuda con el sistema.</p>
+      <p>{view.count > 0 ? 'Tus cambios siguen guardados; no se perdió nada. Tu página sigue como estaba.' : 'Tu página sigue como estaba.'}</p>
+      {/* Sin la vista nueva todavía, la falla es la del aviso que acaba de responder el servidor. */}
+      <p className="text-base text-muted-foreground">{FAIL_HINT[view.lastFailedReason ?? 'aviso']}</p>
       <Button size="lg" className="w-fit rounded-full bg-destructive text-white hover:bg-destructive/90" disabled={disabled} onClick={onRetry}>
         <RotateCcw className="size-5" aria-hidden />
         Reintentar
@@ -84,7 +85,7 @@ function Failed({ disabled, onRetry }: { disabled: boolean; onRetry: () => void 
 }
 
 function UpToDate({ view, ref }: { view: PublishView; ref: React.Ref<HTMLHeadingElement> }) {
-  const last = view.lastDone ? `Última publicación: ${view.lastDone.when}${view.lastDone.by ? `, por ${view.lastDone.by}` : ''}. ` : '';
+  const last = view.lastDone ? `Última publicación: ${whenByText(view.lastDone.when, view.lastDone.by)}. ` : '';
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card p-8 text-center">
       <span className="flex size-16 items-center justify-center rounded-full bg-secondary">
@@ -144,6 +145,8 @@ export function PublishReview() {
   );
 
   const missing = view.missingAlt.length;
+  const invalid = view.invalidSettings;
+  const blocked = missing > 0 || invalid.length > 0;
   const failed = outcome?.type === 'fail';
   let content: React.ReactNode;
   if (outcome?.type === 'ok') content = <Done items={outcome.items} when={outcome.when} onBack={clearOutcome} />;
@@ -151,7 +154,7 @@ export function PublishReview() {
   else {
     content = (
       <div className="flex flex-col gap-6">
-        {failed && <Failed disabled={busy || missing > 0} onRetry={() => void publish()} />}
+        {failed && <Failed view={view} disabled={busy || blocked || view.readOnly} onRetry={() => void publish()} />}
         {!failed && view.lastFailed && view.count > 0 && (
           <p className="flex items-start gap-3 rounded-2xl bg-secondary p-5">
             <CircleAlert className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden />
@@ -175,14 +178,34 @@ export function PublishReview() {
                 </Link>
               </div>
             )}
-            <ChangeList changes={view.changes} busy={busy} onRevert={onRevert} />
+            {invalid.length > 0 && (
+              <div role="status" className="flex flex-col gap-2 rounded-2xl bg-secondary p-5">
+                <p>{invalidSettingsMessage(invalid)}</p>
+                <Link href="/panel/estudio" className="min-h-12 w-fit content-center font-medium text-primary underline underline-offset-4">
+                  Revisar Datos del estudio
+                </Link>
+              </div>
+            )}
+            <ChangeList changes={view.changes} busy={busy || view.readOnly} onRevert={onRevert} />
             {!failed && (
               <div className="flex flex-col gap-2">
-                <Button size="lg" className="min-h-14 rounded-full text-lg" disabled={busy || missing > 0} onClick={() => void publish()}>
+                <Button
+                  size="lg"
+                  className="min-h-14 rounded-full text-lg"
+                  disabled={busy || blocked || view.readOnly}
+                  aria-describedby={view.readOnly ? 'revision-ver-como' : undefined}
+                  onClick={() => void publish()}
+                >
                   <Send className="size-5" aria-hidden />
                   {busy ? 'Publicando…' : publishButtonText(view.count)}
                 </Button>
-                <p className="text-center text-base text-muted-foreground">Toma un par de minutos. Puedes seguir trabajando mientras tanto.</p>
+                {view.readOnly ? (
+                  <p id="revision-ver-como" className="text-center text-base text-muted-foreground">
+                    {VIEW_AS_NO_PUBLISH}
+                  </p>
+                ) : (
+                  <p className="text-center text-base text-muted-foreground">Toma un par de minutos. Puedes seguir trabajando mientras tanto.</p>
+                )}
               </div>
             )}
           </>

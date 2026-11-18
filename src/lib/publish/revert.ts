@@ -1,14 +1,16 @@
 import { z } from 'zod';
-import type { Db } from '@/db';
+import type { Db, DbOrTx } from '@/db';
 import { logAudit } from '@/lib/audit';
-import { ConflictError, UserFacingError } from '@/lib/errors';
+import { ConflictError, ListChangedError, UserFacingError } from '@/lib/errors';
 import { listGallery, saveGallerySlot } from '@/lib/gallery/service';
 import { assertCan, type Actor } from '@/lib/permissions/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
-import { SETTING_FIELD_LABELS, isSettingKey } from '@/lib/settings/schemas';
+import { GALLERY_SLOTS } from '@/lib/gallery/slots';
+import { SETTING_FIELD_LABELS, isSettingKey, type SettingKey } from '@/lib/settings/schemas';
+import { TEAM_FIELD_LABELS } from '@/lib/team/schemas';
 import { getSetting, saveSetting } from '@/lib/settings/service';
-import { LIST_CHANGED, getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
-import { sameJson, type ChangeTarget } from './diff';
+import { getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
+import { MEMBER_FIELDS, auditKeyOf, sameJson, type ChangeTarget } from './diff';
 import { CHANGE_GONE, NOT_REVERTIBLE, WAIT_PUBLISHING } from './messages';
 import { pendingChanges, running } from './service';
 
@@ -24,7 +26,7 @@ const setSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('member'),
     id: z.string(),
-    field: z.enum(['name', 'role', 'certification', 'bio', 'kind', 'photo']),
+    field: z.enum(MEMBER_FIELDS),
     value: z.string().nullable(),
     expect: z.string().nullable(),
   }),
@@ -52,11 +54,11 @@ function assertExpected(actual: unknown, expected: unknown) {
  * Pone el valor con los servicios de siempre (permisos, versiones, bitácora) y devuelve cómo deshacerlo.
  * Cualquier choque (lo guardado ya no es `expect`, otra versión, la lista cambió) sale como CHANGE_GONE.
  */
-async function setValue(db: Db, actor: Actor, storage: Storage, p: UndoPayload): Promise<UndoPayload> {
+async function setValue(db: DbOrTx, actor: Actor, storage: Storage, p: UndoPayload): Promise<Written> {
   try {
     return await writeValue(db, actor, storage, p);
   } catch (e) {
-    if (e instanceof ConflictError || (e instanceof UserFacingError && e.message === LIST_CHANGED)) throw new ConflictError(CHANGE_GONE);
+    if (e instanceof ConflictError || e instanceof ListChangedError) throw new ConflictError(CHANGE_GONE);
     throw e;
   }
 }
@@ -66,7 +68,10 @@ async function setValue(db: Db, actor: Actor, storage: Storage, p: UndoPayload):
  * después de esa lectura, el servicio ve otra versión y no escribe. `visible` y el orden no llevan versión:
  * se comparan con la lectura justo anterior.
  */
-async function writeValue(db: Db, actor: Actor, storage: Storage, p: UndoPayload): Promise<UndoPayload> {
+type Written = { undo: UndoPayload; what: string };
+
+/** Escribe sin anotar en la bitácora (la entrada la pone quien llama) y dice qué cambió, para esa entrada. */
+async function writeValue(db: DbOrTx, actor: Actor, storage: Storage, p: UndoPayload): Promise<Written> {
   // El permiso va antes de comparar: a quien no puede editar esa parte no se le dice si alguien la cambió.
   assertCan(actor, p.kind === 'setting' ? 'estudio.editar' : p.kind === 'gallery' ? 'galeria.editar' : 'equipo.editar');
   switch (p.kind) {
@@ -76,8 +81,9 @@ async function writeValue(db: Db, actor: Actor, storage: Storage, p: UndoPayload
       if (!rec) throw new ConflictError(CHANGE_GONE);
       const before = rec.value as Record<string, Json>;
       assertExpected(before[p.field], p.expect);
-      await saveSetting(db, actor, p.key, { ...before, [p.field]: p.value }, { expectedVersion: rec.version });
-      return { ...p, value: before[p.field], expect: p.value };
+      await saveSetting(db, actor, p.key, { ...before, [p.field]: p.value }, { expectedVersion: rec.version, audit: false });
+      const labels = SETTING_FIELD_LABELS[p.key] as Record<string, string>;
+      return { undo: { ...p, value: before[p.field], expect: p.value }, what: `${labels[p.field]} del estudio` };
     }
     case 'member': {
       const m = await getTeamMember(db, storage, p.id);
@@ -86,22 +92,22 @@ async function writeValue(db: Db, actor: Actor, storage: Storage, p: UndoPayload
       const key = p.field === 'photo' ? 'photoId' : p.field;
       const prev = input[key];
       assertExpected(prev, p.expect);
-      await updateTeamMember(db, actor, p.id, { ...input, [key]: p.value }, { expectedVersion: m.version });
-      return { ...p, value: prev, expect: p.value };
+      await updateTeamMember(db, actor, p.id, { ...input, [key]: p.value }, { expectedVersion: m.version, audit: false });
+      return { undo: { ...p, value: prev, expect: p.value }, what: `${TEAM_FIELD_LABELS[key as keyof typeof TEAM_FIELD_LABELS]} de ${m.name}` };
     }
     case 'visible': {
       const m = await getTeamMember(db, storage, p.id);
       if (!m) throw new ConflictError(CHANGE_GONE);
       assertExpected(m.visible, p.expect);
-      await setTeamMemberVisible(db, actor, p.id, p.value);
-      return { ...p, value: m.visible, expect: p.value };
+      await setTeamMemberVisible(db, actor, p.id, p.value, { expectedVersion: m.version, audit: false });
+      return { undo: { ...p, value: m.visible, expect: p.value }, what: `si ${m.name} sale en la página` };
     }
     case 'order': {
       // reorderTeam además revisa que sea el mismo equipo (si no, LIST_CHANGED, que aquí es un choque).
       const ids = (await listTeam(db, storage)).map((m) => m.id);
       assertExpected(ids, p.expect);
-      await reorderTeam(db, actor, p.ids);
-      return { kind: 'order', ids, expect: p.ids };
+      await reorderTeam(db, actor, p.ids, { expect: p.expect, audit: false });
+      return { undo: { kind: 'order', ids, expect: p.ids }, what: 'el orden del equipo' };
     }
     case 'gallery': {
       const view = (await listGallery(db, storage)).find((s) => s.slot === p.slot);
@@ -110,17 +116,37 @@ async function writeValue(db: Db, actor: Actor, storage: Storage, p: UndoPayload
       assertExpected(now, p.expect);
       const photoId = p.field === 'photo' ? p.value : view.photoId;
       if (!photoId) throw new UserFacingError(NOT_REVERTIBLE);
-      await saveGallerySlot(db, actor, p.slot, { photoId, alt: p.field === 'alt' ? p.value : view.alt }, { expectedVersion: view.version });
-      return { ...p, value: now, expect: p.value };
+      await saveGallerySlot(db, actor, p.slot, { photoId, alt: p.field === 'alt' ? p.value : view.alt }, { expectedVersion: view.version, audit: false });
+      const label = GALLERY_SLOTS.find((s) => s.slot === p.slot)?.label.toLowerCase() ?? String(p.slot);
+      return { undo: { ...p, value: now, expect: p.value }, what: `${p.field === 'photo' ? 'la foto' : 'la descripción'} de la galería (${label})` };
     }
   }
 }
 
-function entityOf(t: ChangeTarget): { entity: string; entityId?: string } {
-  if (t.kind === 'setting') return { entity: 'estudio', entityId: t.key };
-  if (t.kind === 'gallery') return { entity: 'galeria', entityId: String(t.slot) };
-  if (t.kind === 'order') return { entity: 'equipo' };
-  return { entity: 'equipo', entityId: t.id };
+/** La entrada de la bitácora de un cambio: su entidad y solo su campo, para que "quién y cuándo" no tome otros del mismo grupo. */
+function auditOf(t: ChangeTarget): { entity: string; entityId?: string; fields: string[] } {
+  const { entity, entityId, field } = auditKeyOf(t);
+  return { entity, entityId, fields: [field] };
+}
+
+/** A qué renglón corresponde lo que puso Deshacer (la clave ya la revisó writeValue). */
+function targetOf(p: UndoPayload): ChangeTarget {
+  switch (p.kind) {
+    case 'setting':
+      return { kind: 'setting', key: p.key as SettingKey, field: p.field };
+    case 'member':
+      return { kind: 'member', id: p.id, field: p.field };
+    case 'visible':
+      return { kind: 'visible', id: p.id };
+    case 'order':
+      return { kind: 'order' };
+    case 'gallery':
+      return { kind: 'gallery', slot: p.slot, field: p.field };
+    default: {
+      const never: never = p;
+      throw new Error(`Deshacer: tipo desconocido ${JSON.stringify(never)}`);
+    }
+  }
 }
 
 /**
@@ -130,6 +156,11 @@ function entityOf(t: ChangeTarget): { entity: string; entityId?: string } {
  */
 export async function revertChange(db: Db, actor: Actor, storage: Storage, changeId: string, fingerprint: string): Promise<{ undo: UndoPayload; message: string }> {
   assertCan(actor, 'web.publicar');
+  // Todo en una transacción: si algo falla después de escribir (la bitácora, por ejemplo), no queda nada a medias.
+  return db.transaction((tx) => revertIn(tx, actor, storage, changeId, fingerprint));
+}
+
+async function revertIn(db: DbOrTx, actor: Actor, storage: Storage, changeId: string, fingerprint: string): Promise<{ undo: UndoPayload; message: string }> {
   if (await running(db)) throw new UserFacingError(WAIT_PUBLISHING);
   const { done, published, current, changes } = await pendingChanges(db);
   const change = changes.find((c) => c.id === changeId);
@@ -176,11 +207,11 @@ export async function revertChange(db: Db, actor: Actor, storage: Storage, chang
       break;
     }
   }
-  const undo = await setValue(db, actor, storage, set);
+  const { undo } = await setValue(db, actor, storage, set);
   await logAudit(db, {
     actorId: actor.id,
     action: 'publicar.regresar',
-    ...entityOf(t),
+    ...auditOf(t),
     summary: `Regresó a como está en la página: ${change.summary.charAt(0).toLowerCase()}${change.summary.slice(1)}`,
   });
   return { undo, message: change.doneMessage };
@@ -189,9 +220,13 @@ export async function revertChange(db: Db, actor: Actor, storage: Storage, chang
 /** Deshacer: vuelve a poner lo que había antes de regresar, si nadie lo cambió desde entonces. `raw` viene del navegador y se revisa. */
 export async function applyUndo(db: Db, actor: Actor, storage: Storage, raw: unknown) {
   assertCan(actor, 'web.publicar');
-  if (await running(db)) throw new UserFacingError(WAIT_PUBLISHING);
   // Los mensajes de zod de esta forma no son para la pantalla: cualquier cosa rara es "Revisa los datos."
   const parsed = setSchema.safeParse(raw);
   if (!parsed.success) throw new UserFacingError('Revisa los datos.');
-  await setValue(db, actor, storage, parsed.data);
+  const p = parsed.data;
+  await db.transaction(async (tx) => {
+    if (await running(tx)) throw new UserFacingError(WAIT_PUBLISHING);
+    const { what } = await setValue(tx, actor, storage, p);
+    await logAudit(tx, { actorId: actor.id, action: 'publicar.deshacer', ...auditOf(targetOf(p)), summary: `Deshizo el regreso: ${what}` });
+  });
 }

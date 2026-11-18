@@ -34,3 +34,11 @@ export const CONCURRENT_CHANGE = 'Alguien más estaba cambiando esto al mismo ti
 
 /** Dos transacciones se esperaron entre sí (40P01) o no se pudieron ordenar (40001): basta con volver a intentar. */
 export const isConcurrencyFailure = (err: unknown) => isPgCode(err, '40P01') || isPgCode(err, '40001');
+
+/** La lista del equipo ya no es la que vio la pantalla. */
+export class ListChangedError extends UserFacingError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ListChangedError';
+  }
+}

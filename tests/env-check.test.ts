@@ -7,7 +7,10 @@ const prod = {
   BETTER_AUTH_SECRET: 'secreto',
   BETTER_AUTH_URL: 'https://sistema.lumapilates.mx',
   EMAIL_PROVIDER: 'console',
-  PUBLISH_PROVIDER: 'simulado',
+  PUBLISH_PROVIDER: 'github',
+  GITHUB_TOKEN_PUBLICAR: 'tok',
+  GITHUB_REPO: 'dueno/luma-web',
+  CORREO_DESARROLLADOR: 'x@y.mx',
   PHOTO_STORAGE: 'r2',
   R2_ACCOUNT_ID: 'a',
   R2_ACCESS_KEY_ID: 'b',
@@ -40,5 +43,18 @@ describe('checkEnv (al arrancar)', () => {
   it('en producción no arranca con fotos en disco salvo que se pida a propósito', () => {
     expect(() => checkEnv({ ...prod, PHOTO_STORAGE: 'local' })).toThrow('PHOTO_STORAGE=local no se permite');
     expect(() => checkEnv({ ...prod, PHOTO_STORAGE: 'local', PHOTO_ALLOW_LOCAL_IN_PRODUCTION: '1' })).not.toThrow();
+  });
+
+  it('en producción no arranca con el simulador de publicar', () => {
+    expect(() => checkEnv({ ...prod, PUBLISH_PROVIDER: 'simulado' })).toThrow('PUBLISH_PROVIDER=simulado no se permite en producción');
+  });
+
+  it('en producción pide el correo para avisos técnicos', () => {
+    const { CORREO_DESARROLLADOR: _, ...sin } = prod;
+    expect(() => checkEnv(sin)).toThrow('Falta CORREO_DESARROLLADOR');
+  });
+
+  it('en local el simulador sigue permitido', () => {
+    expect(() => checkEnv({ NODE_ENV: 'development', PUBLISH_PROVIDER: 'simulado' })).not.toThrow();
   });
 });

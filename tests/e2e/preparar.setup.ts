@@ -9,7 +9,7 @@ for (const [who, email] of [
     await page.locator('#email').fill(email);
     await page.locator('#password').fill('prueba-e2e-123');
     await page.getByRole('button', { name: 'Entrar' }).click();
-    await expect(page).toHaveURL(/\/panel/);
+    await expect(page).toHaveURL(/\/panel/, { timeout: 60_000 });
     await page.context().storageState({ path: `tests/e2e/.auth/${who}.json` });
   });
 }

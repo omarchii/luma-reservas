@@ -1,9 +1,10 @@
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
-import { MAX_UPLOAD_BYTES, TOO_BIG, UPLOAD_FAILED } from '@/lib/photos/limits';
+import { MAX_UPLOAD_BYTES, TOO_BIG, TOO_MANY_UPLOADS, UPLOAD_FAILED } from '@/lib/photos/limits';
 import { uploadPhoto } from '@/lib/photos/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
+import { uploadAllowed } from '@/lib/photos/upload-limit';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { getPanelSession, type Member } from '@/lib/session';
 import { assertWritable } from '@/lib/view-as';
@@ -24,6 +25,8 @@ export async function POST(request: Request) {
   } catch (err) {
     return reply({ ok: false, message: err instanceof Error ? err.message : GENERIC_ERROR }, 403);
   }
+
+  if (!uploadAllowed(member.id)) return reply({ ok: false, message: TOO_MANY_UPLOADS }, 429);
 
   // Sin tamaño declarado no se lee el cuerpo: así nadie manda un archivo enorme sin límite.
   const length = request.headers.get('content-length');

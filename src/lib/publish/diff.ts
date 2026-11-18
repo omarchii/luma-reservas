@@ -1,10 +1,11 @@
+import { GALLERY_SLOTS } from '@/lib/gallery/slots';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { SETTING_FIELD_LABELS, SETTING_KEYS, type SettingKey } from '@/lib/settings/schemas';
 import { TEAM_FIELD_LABELS, TEAM_KIND_LABELS } from '@/lib/team/schemas';
 import type { SiteMember, SitePhoto, SiteSnapshot } from './site';
 
-export type MemberField = 'name' | 'role' | 'certification' | 'bio' | 'kind' | 'photo';
-export const MEMBER_FIELDS: readonly MemberField[] = ['name', 'role', 'certification', 'bio', 'kind', 'photo'];
+export const MEMBER_FIELDS = ['name', 'role', 'certification', 'bio', 'kind', 'photo'] as const;
+export type MemberField = (typeof MEMBER_FIELDS)[number];
 
 /** Qué cosa cambió, para poder regresarla. */
 export type ChangeTarget =
@@ -13,6 +14,18 @@ export type ChangeTarget =
   | { kind: 'visible'; id: string }
   | { kind: 'order' }
   | { kind: 'gallery'; slot: number; field: 'photo' | 'alt' };
+
+/**
+ * Dónde anotan los servicios un cambio de ese renglón en `audit_log`: la entidad, su id (ninguno para el orden)
+ * y el campo, con los mismos nombres de "Vas a publicar". Lo usan "quién y cuándo" y Regresar o Deshacer.
+ */
+export function auditKeyOf(t: ChangeTarget): { entity: string; entityId?: string; field: string } {
+  if (t.kind === 'setting') return { entity: 'estudio', entityId: t.key, field: t.field };
+  if (t.kind === 'gallery') return { entity: 'galeria', entityId: String(t.slot), field: t.field };
+  if (t.kind === 'order') return { entity: 'equipo', field: 'order' };
+  if (t.kind === 'visible') return { entity: 'equipo', entityId: t.id, field: 'visible' };
+  return { entity: 'equipo', entityId: t.id, field: t.field };
+}
 
 /** Un lado del "antes y ahora". `P` es la foto: claves en el servidor, direcciones en la pantalla. */
 export type ChangeSide<P = SitePhoto> =
@@ -41,7 +54,6 @@ export type SiteChange = {
 export const REVERT_LABEL = 'Regresar a como está en la página';
 export const REMOVE_LABEL = 'Quitar de la página';
 
-const SLOT_SHAPES: Record<number, 'retrato' | 'cuadrada'> = { 1: 'retrato', 2: 'cuadrada', 3: 'cuadrada' };
 const EMPTY = 'Sin dato';
 /** JSON con las claves ordenadas: jsonb de Postgres reordena las claves, y la comparación no debe depender de eso. */
 function stableJson(v: unknown): string {
@@ -71,13 +83,29 @@ export function changeId(t: ChangeTarget): string {
   }
 }
 
-function settingSide(key: SettingKey, value: unknown): ChangeSide {
+/**
+ * Cómo se ve un dato del estudio: texto, horario renglón por renglón, Sí o No, o el número.
+ * Cualquier otra cosa no se muestra como JSON: sale "Sin dato" y se anota en el registro.
+ */
+// Un aviso por clave y campo en la vida del proceso: la vista se arma en cada consulta y no debe llenar el registro.
+const warnedSides = new Set<string>();
+
+function settingSide(key: SettingKey, value: unknown, field = ''): ChangeSide {
   if (key === 'horario' && Array.isArray(value)) {
     return { type: 'list', items: (value as { dias: string; horas: string }[]).map((r) => `${r.dias}: ${r.horas}`) };
   }
-  const text = typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
-  return { type: 'text', text: text === '' ? EMPTY : text };
+  if (typeof value === 'string') return { type: 'text', text: value === '' ? EMPTY : value };
+  if (typeof value === 'boolean') return { type: 'text', text: value ? 'Sí' : 'No' };
+  if (typeof value === 'number') return { type: 'text', text: String(value) };
+  const id = `${key}.${field}`;
+  if (value != null && !warnedSides.has(id)) {
+    warnedSides.add(id);
+    console.warn(`[publicar] el dato "${id}" no es texto ni horario; se muestra como "${EMPTY}"`, value);
+  }
+  return { type: 'text', text: EMPTY };
 }
+/** Solo para las pruebas. */
+export const settingSideForTest = settingSide;
 
 function memberSide(m: SiteMember, f: MemberField): ChangeSide {
   if (f === 'photo') return { type: 'photo', photo: m.photo, shape: 'retrato' };
@@ -85,7 +113,7 @@ function memberSide(m: SiteMember, f: MemberField): ChangeSide {
   return { type: 'text', text: m[f] === '' ? EMPTY : m[f] };
 }
 
-type Extra = { revertLabel?: string; revertible?: boolean };
+type Extra = { revertLabel?: string; revertible?: boolean; fingerprint?: string };
 
 function make(target: ChangeTarget, summary: string, doneMessage: string, before: ChangeSide, after: ChangeSide, permission: PermissionKey, extra: Extra = {}): SiteChange {
   return {
@@ -98,7 +126,7 @@ function make(target: ChangeTarget, summary: string, doneMessage: string, before
     after,
     permission,
     revertible: extra.revertible ?? true,
-    fingerprint: JSON.stringify(after),
+    fingerprint: extra.fingerprint ?? JSON.stringify(after),
   };
 }
 
@@ -120,8 +148,8 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
           { kind: 'setting', key, field },
           `Cambió ${labels[field]} del estudio`,
           `${capitalize(labels[field])} quedó como está en tu página.`,
-          settingSide(key, a[field]),
-          settingSide(key, b[field]),
+          settingSide(key, a[field], field),
+          settingSide(key, b[field], field),
           'estudio.editar',
         ),
       );
@@ -134,8 +162,10 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
     const old = before.get(m.id);
     if (!old) {
       out.push(
-        make({ kind: 'visible', id: m.id }, `Ahora saldrá ${m.name} en tu página`, `${m.name} ya no saldrá en tu página.`, { type: 'none' }, memberSide(m, 'photo'), 'equipo.editar', {
+        make({ kind: 'visible', id: m.id }, `${m.name} sale en tu página`, `${m.name} ya no saldrá en tu página.`, { type: 'none' }, memberSide(m, 'photo'), 'equipo.editar', {
           revertLabel: REMOVE_LABEL,
+          // La huella cubre toda la ficha: si alguien cambia su bio mientras tanto, quitarla ya no es lo que se vio.
+          fingerprint: stableJson(m),
         }),
       );
       continue;
@@ -151,7 +181,7 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
   }
   for (const old of published.equipo) {
     if (now.has(old.id)) continue;
-    out.push(make({ kind: 'visible', id: old.id }, `Ya no saldrá ${old.name}`, `${old.name} vuelve a salir en tu página.`, memberSide(old, 'photo'), { type: 'none' }, 'equipo.editar'));
+    out.push(make({ kind: 'visible', id: old.id }, `${old.name} ya no sale en tu página`, `${old.name} vuelve a salir en tu página.`, memberSide(old, 'photo'), { type: 'none' }, 'equipo.editar'));
   }
   const keptBefore = published.equipo.filter((m) => now.has(m.id));
   const keptNow = current.equipo.filter((m) => before.has(m.id));
@@ -164,13 +194,15 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
         { type: 'list', items: keptBefore.map((m) => m.name) },
         { type: 'list', items: keptNow.map((m) => before.get(m.id)!.name) },
         'equipo.editar',
+        // Con ids: dos fichas con el mismo nombre intercambiadas también cambian la huella.
+        { fingerprint: JSON.stringify(keptNow.map((m) => m.id)) },
       ),
     );
   }
 
   for (const g of current.galeria) {
     const old = published.galeria.find((x) => x.slot === g.slot);
-    const shape = SLOT_SHAPES[g.slot] ?? 'cuadrada';
+    const shape = GALLERY_SLOTS.find((s) => s.slot === g.slot)?.shape ?? 'cuadrada';
     if (photoId(old?.photo) !== photoId(g.photo)) {
       out.push(
         make(

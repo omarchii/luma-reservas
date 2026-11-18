@@ -1,25 +1,28 @@
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Db } from '@/db';
+import type { Db, DbOrTx } from '@/db';
 import { auditLog, publication, teamMember } from '@/db/schema';
 import { seedContent } from '@/lib/content/seed';
-import { ConflictError } from '@/lib/errors';
+import * as auditModule from '@/lib/audit';
+import { ConflictError, ListChangedError } from '@/lib/errors';
 import { CHANGE_GONE, NOT_REVERTIBLE, WAIT_PUBLISHING } from '@/lib/publish/messages';
 import { listGallery, saveGallerySlot } from '@/lib/gallery/service';
+import { cleanupPhotos } from '@/lib/maintenance/cleanup';
 import { syncCatalog } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import { applyUndo, orderLike, revertChange } from '@/lib/publish/revert';
-import { lastDone, pendingChanges } from '@/lib/publish/service';
+import { getPublishView, lastDone, pendingChanges } from '@/lib/publish/service';
 import { refreshStartupPublication } from '@/lib/publish/startup';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { createTeamMember, getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 // Para simular que otra persona guarda justo entre la revisión de la huella y la escritura:
-// si `beforeRead` está puesto, corre una vez antes de la siguiente lectura de un ajuste.
-const hook = vi.hoisted(() => ({ beforeRead: null as null | (() => Promise<void>) }));
+// si `beforeRead` está puesto, corre una vez antes de la siguiente lectura de un ajuste, con la misma
+// conexión de esa lectura (Regresar ya va en una transacción y PGlite tiene una sola conexión).
+const hook = vi.hoisted(() => ({ beforeRead: null as null | ((d: DbOrTx) => Promise<void>) }));
 vi.mock('@/lib/settings/service', async (orig) => {
   const real = await orig<typeof import('@/lib/settings/service')>();
   return {
@@ -27,7 +30,7 @@ vi.mock('@/lib/settings/service', async (orig) => {
     getSetting: async (...args: Parameters<typeof real.getSetting>) => {
       const run = hook.beforeRead;
       hook.beforeRead = null;
-      if (run) await run();
+      if (run) await run(args[0]);
       return real.getSetting(...args);
     },
   };
@@ -47,9 +50,9 @@ async function one(id: string) {
   expect(c, id).toBeDefined();
   return c!;
 }
-async function telefono(actor: Awaited<ReturnType<typeof makeMember>>, v: string) {
-  const rec = (await getSetting(db, 'contacto'))!;
-  await saveSetting(db, actor, 'contacto', { ...rec.value, telefono: v }, { expectedVersion: rec.version });
+async function telefono(actor: Awaited<ReturnType<typeof makeMember>>, v: string, on: DbOrTx = db) {
+  const rec = (await getSetting(on, 'contacto'))!;
+  await saveSetting(on, actor, 'contacto', { ...rec.value, telefono: v }, { expectedVersion: rec.version });
 }
 const idOf = async (name: string) => (await db.select().from(teamMember).where(eq(teamMember.name, name)))[0].id;
 
@@ -88,6 +91,24 @@ describe('regresar y deshacer', () => {
     expect((await changes()).map((c) => c.id)).toEqual([`equipo:${id}:bio`]);
     await applyUndo(db, duena, storage, r.undo);
     expect((await getTeamMember(db, storage, id))!.photoId).toBe(p.id);
+  });
+
+  it('la foto vieja de una ficha sobrevive a la limpieza y se puede regresar', async () => {
+    const duena = await makeMember(db);
+    const img = await sharp({ create: { width: 1200, height: 1600, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+    const vieja = await storePhoto(db, storage, img, 'equipo', 'center', null);
+    const id = await idOf('Gaby');
+    const m = (await getTeamMember(db, storage, id))!;
+    await updateTeamMember(db, duena, id, { name: m.name, role: m.role, certification: m.certification, bio: m.bio, kind: m.kind, photoId: vieja.id }, { expectedVersion: m.version });
+    await refreshStartupPublication(db);
+    const nueva = await storePhoto(db, storage, img, 'equipo', 'center', null);
+    const m2 = (await getTeamMember(db, storage, id))!;
+    await updateTeamMember(db, duena, id, { name: m2.name, role: m2.role, certification: m2.certification, bio: m2.bio, kind: m2.kind, photoId: nueva.id }, { expectedVersion: m2.version });
+    // La vieja ya solo está en la copia publicada.
+    await cleanupPhotos(db, storage, new Date(Date.now() + 24 * 60 * 60_000 + 60_000));
+    const foto = await one(`equipo:${id}:photo`);
+    await revertChange(db, duena, storage, foto.id, foto.fingerprint);
+    expect((await getTeamMember(db, storage, id))!.photoId).toBe(vieja.id);
   });
 
   it('persona nueva: se quita de la página; persona oculta: vuelve a salir', async () => {
@@ -159,9 +180,16 @@ describe('regresar y deshacer', () => {
     const otra = await makeMember(db);
     await telefono(duena, '+52 998 407 8310');
     const c = await one('estudio:contacto.telefono');
-    hook.beforeRead = () => telefono(otra, '+52 998 407 8311');
+    // El guardado de la otra persona va dentro de la misma transacción (PGlite no tiene dos conexiones), así
+    // que se deshace junto con el regreso; lo que importa es que Regresar ve el valor nuevo y no lo pisa.
+    let seen = '';
+    hook.beforeRead = async (d) => {
+      await telefono(otra, '+52 998 407 8311', d);
+      seen = (await getSetting(d, 'contacto'))!.value.telefono;
+    };
     await expect(revertChange(db, duena, storage, c.id, c.fingerprint)).rejects.toThrow(CHANGE_GONE);
-    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8311');
+    expect(seen).toBe('+52 998 407 8311');
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8310');
   });
 
   it('Deshacer no pisa lo que otra persona guardó después de regresar', async () => {
@@ -236,5 +264,73 @@ describe('regresar y deshacer', () => {
     const c = await one('estudio:contacto.telefono');
     await expect(revertChange(db, duena, storage, c.id, c.fingerprint)).rejects.toThrow(NOT_REVERTIBLE);
     expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8307');
+  });
+});
+
+describe('regresar y deshacer: atómicos y con versión', () => {
+  it('regresar deja una sola entrada en la bitácora, con su campo', async () => {
+    const duena = await makeMember(db);
+    await telefono(duena, '+52 998 407 8310');
+    const c = await one('estudio:contacto.telefono');
+    const before = (await db.select().from(auditLog)).length;
+    await revertChange(db, duena, storage, c.id, c.fingerprint);
+    const after = await db.select().from(auditLog).orderBy(auditLog.createdAt, auditLog.id);
+    expect(after.length).toBe(before + 1);
+    const last = after.find((r) => r.action === 'publicar.regresar')!;
+    expect(last.fields).toEqual(['telefono']);
+  });
+
+  it('si falla algo después de escribir, regresar no deja nada a medias', async () => {
+    const duena = await makeMember(db);
+    await telefono(duena, '+52 998 407 8310');
+    const c = await one('estudio:contacto.telefono');
+    const before = (await db.select().from(auditLog)).length;
+    const spy = vi.spyOn(auditModule, 'logAudit').mockRejectedValueOnce(new Error('x'));
+    try {
+      await expect(revertChange(db, duena, storage, c.id, c.fingerprint)).rejects.toThrow('x');
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8310');
+    expect((await db.select().from(auditLog)).length).toBe(before);
+  });
+
+  it('Deshacer deja su propia entrada, con su campo', async () => {
+    const duena = await makeMember(db);
+    await telefono(duena, '+52 998 407 8310');
+    const c = await one('estudio:contacto.telefono');
+    const { undo } = await revertChange(db, duena, storage, c.id, c.fingerprint);
+    await applyUndo(db, duena, storage, undo);
+    const [last] = await db.select().from(auditLog).where(eq(auditLog.action, 'publicar.deshacer'));
+    expect(last).toMatchObject({ actorId: duena.id, entity: 'estudio', entityId: 'contacto', fields: ['telefono'] });
+    expect(last.summary).toBe('Deshizo el regreso: el teléfono del estudio');
+  });
+
+  it('regresar el teléfono no cambia quién cambió el WhatsApp', async () => {
+    const duena = await makeMember(db, { name: 'Ximena' });
+    const otra = await makeMember(db, { name: 'Valeria' });
+    const { value: contacto, version: v1 } = (await getSetting(db, 'contacto'))!;
+    await saveSetting(db, otra, 'contacto', { ...contacto, telefono: '998 000 0000', whatsapp: '529981112233' }, { expectedVersion: v1 });
+    const c = await one('estudio:contacto.telefono');
+    await revertChange(db, duena, storage, c.id, c.fingerprint);
+    const view = await getPublishView(db, duena, storage);
+    expect(view.changes.find((x) => x.id === 'estudio:contacto.telefono')).toBeUndefined();
+    expect(view.changes.find((x) => x.id === 'estudio:contacto.whatsapp')!.who).toBe('Valeria');
+  });
+
+  it('ocultar con una versión vieja es un choque', async () => {
+    const duena = await makeMember(db);
+    const m = (await listTeam(db, storage))[0];
+    await setTeamMemberVisible(db, duena, m.id, false, { expectedVersion: m.version });
+    expect((await getTeamMember(db, storage, m.id))!.version).toBe(m.version + 1);
+    await expect(setTeamMemberVisible(db, duena, m.id, true, { expectedVersion: m.version })).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it('el orden con una lista esperada que ya no es la de ahora es un choque', async () => {
+    const duena = await makeMember(db);
+    const ids = (await listTeam(db, storage)).map((m) => m.id);
+    await reorderTeam(db, duena, [...ids].reverse());
+    await expect(reorderTeam(db, duena, ids, { expect: ids })).rejects.toBeInstanceOf(ListChangedError);
+    expect((await listTeam(db, storage)).map((m) => m.id)).toEqual([...ids].reverse());
   });
 });

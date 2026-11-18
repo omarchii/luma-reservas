@@ -56,7 +56,7 @@ describe('equipo', () => {
     const { id } = await createTeamMember(db, duena, gaby);
     const r = await updateTeamMember(db, duena, id, { ...gaby, bio: 'Nueva bio.' }, { expectedVersion: 1 });
     expect(r.version).toBe(2);
-    expect(await lastAudit()).toMatchObject({ action: 'equipo.editar', summary: 'Cambió la bio de Gaby' });
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.editar', summary: 'Cambió la bio de Gaby', fields: ['bio'] });
     await expect(updateTeamMember(db, duena, id, { ...gaby, role: 'Coach' }, { expectedVersion: 1 })).rejects.toBeInstanceOf(ConflictError);
     await updateTeamMember(db, duena, id, { ...gaby, role: 'Coach' }, { expectedVersion: 1, force: true });
     expect((await getTeamMember(db, storage, id))?.role).toBe('Coach');
@@ -139,9 +139,22 @@ describe('equipo', () => {
     const { id } = await createTeamMember(db, duena, gaby);
     await setTeamMemberVisible(db, duena, id, false);
     expect((await getTeamMember(db, storage, id))?.visible).toBe(false);
-    expect(await lastAudit()).toMatchObject({ action: 'equipo.ocultar', summary: 'Ocultó a Gaby de la página' });
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.ocultar', summary: 'Ocultó a Gaby de la página', fields: ['visible'] });
     await setTeamMemberVisible(db, duena, id, true);
     expect(await lastAudit()).toMatchObject({ action: 'equipo.mostrar', summary: 'Volvió a mostrar a Gaby en la página' });
+  });
+
+  it('ocultar devuelve la versión nueva y con ella se puede guardar otro campo sin choque', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, gaby);
+    const v0 = (await getTeamMember(db, storage, id))!.version;
+    const hidden = await setTeamMemberVisible(db, duena, id, false, { expectedVersion: v0 });
+    expect(hidden.version).toBe(v0 + 1);
+    const shown = await setTeamMemberVisible(db, duena, id, true, { expectedVersion: hidden.version });
+    const saved = await updateTeamMember(db, duena, id, { ...gaby, bio: 'Otra bio' }, { expectedVersion: shown.version });
+    expect(saved.version).toBe(shown.version + 1);
+    // Ya como se pide pero con una versión vieja: sigue siendo un choque.
+    await expect(setTeamMemberVisible(db, duena, id, true, { expectedVersion: v0 })).rejects.toBeInstanceOf(ConflictError);
   });
 
   it('reordena con la lista completa', async () => {
@@ -150,6 +163,7 @@ describe('equipo', () => {
     const b = await createTeamMember(db, duena, { ...gaby, name: 'Vero' });
     await reorderTeam(db, duena, [b.id, a.id]);
     expect((await listTeam(db, storage)).map((t) => t.name)).toEqual(['Vero', 'Gaby']);
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.ordenar', fields: ['order'] });
     await expect(reorderTeam(db, duena, [b.id])).rejects.toThrow('La lista cambió');
   });
 });

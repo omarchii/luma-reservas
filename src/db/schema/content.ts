@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 
-// Las tablas nuevas guardan la hora con zona horaria (las de 1A se unifican en 1C).
+// Todas las tablas guardan la hora con zona horaria (las de 1A se unificaron en 1D, migración 0007).
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 /** Una foto ya procesada: versión chica y grande en el almacén (disco o R2). */
@@ -17,7 +17,7 @@ export const photo = pgTable('photo', {
   purpose: text('purpose').notNull(),
   createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
-});
+}, (t) => [check('photo_purpose_check', sql`${t.purpose} in ('equipo', 'galeria_vertical', 'galeria_cuadrada')`)]);
 
 /** Ajustes del estudio: una fila por grupo (contacto, direccion, horario, redes, reservas). */
 export const setting = pgTable('setting', {
@@ -47,7 +47,7 @@ export const teamMember = pgTable('team_member', {
   version: integer('version').notNull().default(1),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
-});
+}, (t) => [check('team_member_kind_check', sql`${t.kind} in ('fundadora', 'instructora')`)]);
 
 /**
  * Lo que propone una coach para su ficha. Un campo en null = "no lo cambia".
@@ -74,6 +74,8 @@ export const profileChangeRequest = pgTable(
   (t) => [
     uniqueIndex('pcr_one_open_per_member').on(t.teamMemberId).where(sql`${t.status} = 'en_revision'`),
     index('pcr_status_idx').on(t.status),
+    index('pcr_member_idx').on(t.teamMemberId),
+    check('pcr_status_check', sql`${t.status} in ('en_revision', 'aprobada', 'rechazada', 'retirada')`),
   ],
 );
 
@@ -85,7 +87,7 @@ export const gallerySlot = pgTable('gallery_slot', {
   version: integer('version').notNull().default(1),
   updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
   updatedAt: ts('updated_at').notNull().defaultNow(),
-});
+}, (t) => [check('gallery_slot_check', sql`${t.slot} in (1, 2, 3)`)]);
 
 /** Avisos dentro del panel (la campanita). Uno por persona que lo recibe. */
 export const notification = pgTable(
@@ -104,5 +106,9 @@ export const notification = pgTable(
     readAt: ts('read_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
-  (t) => [index('notification_user_read_idx').on(t.userId, t.readAt), index('notification_ref_idx').on(t.refId)],
+  (t) => [
+    index('notification_user_read_idx').on(t.userId, t.readAt),
+    index('notification_ref_idx').on(t.refId),
+    index('notification_user_created_idx').on(t.userId, t.createdAt),
+  ],
 );

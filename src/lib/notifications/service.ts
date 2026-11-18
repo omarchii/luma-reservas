@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNull, ne } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, like, ne } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { notification, user, userPermission } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
@@ -26,6 +26,14 @@ export async function approverIds(db: DbOrTx, exceptUserId?: string): Promise<st
 /** Marca como leídos, para todas, los avisos de algo que ya se resolvió. */
 export async function closeNotifications(db: DbOrTx, refId: string) {
   await db.update(notification).set({ readAt: new Date() }).where(and(eq(notification.refId, refId), isNull(notification.readAt)));
+}
+
+/** Cierra los avisos de solicitudes por revisar de una persona (cuando deja de poder aprobar). */
+export async function closeApprovalNotifications(db: DbOrTx, userId: string) {
+  await db
+    .update(notification)
+    .set({ readAt: new Date() })
+    .where(and(eq(notification.userId, userId), isNull(notification.readAt), like(notification.href, '/panel/equipo/solicitudes/%')));
 }
 
 export async function listNotifications(db: DbOrTx, userId: string, limit = 30): Promise<NotificationView[]> {

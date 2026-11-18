@@ -16,6 +16,7 @@ export function checkEnv(env: Record<string, string | undefined> = process.env) 
   if (env.NODE_ENV === 'production') {
     if (!env.BETTER_AUTH_SECRET) throw new Error('Falta BETTER_AUTH_SECRET en producción');
     if (!env.BETTER_AUTH_URL) throw new Error('Falta BETTER_AUTH_URL en producción');
+    if (!env.CORREO_DESARROLLADOR) throw new Error('Falta CORREO_DESARROLLADOR en producción (a dónde llegan los avisos técnicos, como el vencimiento del token)');
   }
 }
 

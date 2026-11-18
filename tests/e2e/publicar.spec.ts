@@ -2,7 +2,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { LAST_PUBLISH_FAILED, PUBLISH_DONE } from '../../src/lib/publish/messages';
-import { COACH, DUENA, reload, visit } from './helpers';
+import { COACH, DUENA, ensureGalleryDescribed, reload, visit } from './helpers';
 
 // El servidor de pruebas lee este archivo (playwright.config): "falla" hace que la publicación termine mal.
 // Sin archivo, todo sale bien. Cada prueba lo pone si lo necesita y se borra al terminar.
@@ -27,6 +27,8 @@ test.describe('publicar (dueña)', () => {
   // Por si una corrida anterior se cortó y dejó el archivo.
   test.beforeEach(() => rmSync(SIM, { force: true }));
   test.afterEach(() => rmSync(SIM, { force: true }));
+  // No depende de que otra prueba haya descrito las fotos de la galería.
+  test.beforeEach(async ({ page }) => ensureGalleryDescribed(page));
 
   test('revisa, regresa, deshace y publica', async ({ page }) => {
     const telefono = telefonoNuevo();
@@ -42,7 +44,6 @@ test.describe('publicar (dueña)', () => {
     await expect(page.getByText('Listo, quedó como lo tenías.')).toBeVisible();
     await expect(renglon(page)).toContainText(telefono);
 
-    // Otras pruebas pudieron dejar una foto de la galería sin describir: entonces no se podría publicar.
     await expect(page.getByText('Antes de publicar:')).toHaveCount(0);
     await page.getByRole('button', { name: PUBLISH_BUTTON }).click();
     await expect(page.getByRole('heading', { name: 'Publicando tu página…' })).toBeVisible();
@@ -114,6 +115,8 @@ test.describe('publicar (dueña)', () => {
   test('en el teléfono, Publicar está en la barra de abajo', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'Solo teléfono');
     await cambiarTelefono(page, telefonoNuevo());
+    // El lector lee el número pegado al nombre, sin espacios antes de la coma.
+    await expect(page.getByRole('navigation', { name: 'Menú inferior' }).getByRole('link', { name: /^Publicar, \d+ sin publicar$/ })).toBeVisible();
     await page.getByRole('navigation', { name: 'Menú inferior' }).getByRole('link', { name: /^Publicar/ }).click();
     await expect(page).toHaveURL(/\/panel\/publicar$/);
     await expect(renglon(page)).toBeVisible();

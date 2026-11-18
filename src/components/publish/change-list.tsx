@@ -10,7 +10,10 @@ import { cn } from '@/lib/utils';
 /** Textos más largos que esto se pliegan en el teléfono ("Ver el antes y el ahora"). */
 const LONG_TEXT = 80;
 
-function SideBox({ side, label, now }: { side: ChangeSide<PhotoUrls>; label: string; now?: boolean }) {
+/** El texto de una foto del antes y el ahora: "Foto nueva de Gaby", "Foto de la galería, foto 3 que está hoy en tu página". */
+export const photoAlt = (subject: string, now: boolean) => (now ? `Foto nueva de ${subject}` : `Foto de ${subject} que está hoy en tu página`);
+
+function SideBox({ side, label, subject, now = false }: { side: ChangeSide<PhotoUrls>; label: string; subject: string; now?: boolean }) {
   const tag = <span className={cn('mb-1 block text-sm tracking-wider uppercase', now ? 'font-medium text-primary' : 'text-muted-foreground')}>{label}</span>;
   if (side.type === 'photo') {
     const size = side.shape === 'retrato' ? 'h-28 w-21' : 'size-24';
@@ -18,7 +21,7 @@ function SideBox({ side, label, now }: { side: ChangeSide<PhotoUrls>; label: str
       <div>
         {tag}
         {side.photo ? (
-          <img src={side.photo.small} alt={now ? 'Foto nueva' : 'Foto que está hoy en tu página'} className={cn(size, 'rounded-xl object-cover', now ? 'outline-2 outline-offset-2 outline-foreground' : 'opacity-85')} />
+          <img src={side.photo.small} alt={photoAlt(subject, now)} className={cn(size, 'rounded-xl object-cover', now ? 'outline-2 outline-offset-2 outline-foreground' : 'opacity-85')} />
         ) : (
           <span className={cn(size, 'flex items-center justify-center rounded-xl bg-muted text-sm text-muted-foreground')}>Sin foto</span>
         )}
@@ -53,8 +56,8 @@ function BeforeAfter({ change }: { change: ChangeView }) {
   const photos = change.before.type === 'photo' || change.after.type === 'photo';
   const pair = (
     <div className={cn('mt-3 grid gap-3', photos ? 'grid-cols-[auto_auto] items-end justify-start' : 'sm:grid-cols-2')}>
-      <SideBox side={change.before} label="En tu página" />
-      <SideBox side={change.after} label="Se verá así" now />
+      <SideBox side={change.before} label="En tu página" subject={change.subject} />
+      <SideBox side={change.after} label="Se verá así" subject={change.subject} now />
     </div>
   );
   const long = [change.before, change.after].some((s) => s.type === 'text' && s.text.length > LONG_TEXT);

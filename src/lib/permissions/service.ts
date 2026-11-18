@@ -3,6 +3,8 @@ import type { DbOrTx } from '@/db';
 import { permission, roleTemplate, user, userPermission } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError } from '@/lib/errors';
+import { closeApprovalNotifications } from '@/lib/notifications/service';
+import { readState, writeState } from '@/lib/system-state';
 import {
   DEFAULT_ROLE_TEMPLATES,
   PERMISSION_CATALOG,
@@ -18,7 +20,8 @@ import {
  * Pone la base al día con el catálogo del código. Se corre en cada despliegue (db:seed).
  * - Actualiza textos de permisos existentes.
  * - Un permiso nuevo se agrega a las plantillas cuyo valor por defecto lo incluye.
- * - Un rol sin plantilla recibe la plantilla por defecto completa.
+ * - Un rol recibe la plantilla por defecto completa solo la primera vez (se anota en system_state).
+ *   Después solo recibe los permisos nuevos del catálogo: si la dueña vació su plantilla, se queda vacía.
  */
 export async function syncCatalog(db: DbOrTx) {
   await db.transaction(async (tx) => {
@@ -31,17 +34,24 @@ export async function syncCatalog(db: DbOrTx) {
         .onConflictDoUpdate({ target: permission.key, set: { label: p.label, description: p.description } });
     }
 
+    const saved = await readState<string[]>(tx, 'permisos.roles_iniciados');
+    // Base sembrada antes de que existiera esta clave: sus plantillas ya se iniciaron, aunque la dueña las haya vaciado.
+    const started = new Set(saved ?? (existing.size > 0 ? [...ROLE_KEYS] : []));
     for (const role of ROLE_KEYS) {
       const current = await tx.select().from(roleTemplate).where(eq(roleTemplate.role, role)).limit(1);
-      const defaults = DEFAULT_ROLE_TEMPLATES[role];
-      const toAdd = current.length === 0 ? defaults : defaults.filter((k) => !existing.has(k));
+      // Un rol se llena completo solo la primera vez. Después solo recibe los permisos nuevos del catálogo:
+      // si la dueña vació su plantilla, se queda vacía.
+      const first = !started.has(role) && current.length === 0;
+      const toAdd = first ? DEFAULT_ROLE_TEMPLATES[role] : DEFAULT_ROLE_TEMPLATES[role].filter((k) => !existing.has(k));
       if (toAdd.length > 0) {
         await tx
           .insert(roleTemplate)
           .values(toAdd.map((k) => ({ role, permissionKey: k })))
           .onConflictDoNothing();
       }
+      started.add(role);
     }
+    await writeState(tx, 'permisos.roles_iniciados', [...started].sort());
   });
 }
 
@@ -127,6 +137,7 @@ export async function setUserPermission(db: DbOrTx, actor: Actor, targetUserId: 
           .where(and(eq(userPermission.userId, targetUserId), eq(userPermission.permissionKey, key)))
           .returning({ key: userPermission.permissionKey });
     if (changed.length === 0) return;
+    if (!enabled && key === 'perfil.aprobar') await closeApprovalNotifications(tx, targetUserId);
 
     await logAudit(tx, {
       actorId: actor.id,
