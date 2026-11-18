@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/session', () => ({ getCurrentMember: async () => ({ id: 'm1' }) }));
+vi.mock('@/lib/session', () => ({ getPanelSession: async () => ({ real: { id: 'm1' }, viewed: null }) }));
 vi.mock('@/lib/publish/service', () => ({
   refreshPublication: async () => {},
   getPublishView: async () => {

@@ -19,7 +19,7 @@ export function PublishHeader() {
   const status = running
     ? 'publicando tus cambios…'
     : view.lastFailed
-      ? view.canPublish
+      ? view.canPublish && view.count > 0
         ? 'no se pudo publicar la última vez; tus cambios siguen guardados'
         : 'la última vez no se pudo publicar'
       : view.lastDone

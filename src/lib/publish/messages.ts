@@ -18,6 +18,15 @@ export const reviewTitle = (n: number) => (n === 1 ? 'Vas a publicar 1 cambio' :
 export const VIEW_AS_NO_PUBLISH = 'Estás viendo como otra persona: aquí no se publica.';
 
 export const LAST_PUBLISH_FAILED = 'La última vez no se pudo publicar. Tus cambios siguen guardados; puedes intentarlo otra vez.';
+/** Sin cambios pendientes no hay nada "guardado" que prometer: solo se dice que falló. */
+export const LAST_PUBLISH_FAILED_SHORT = 'La última vez no se pudo publicar.';
+/** Cuánto dura el aviso con Deshacer después de regresar un cambio (se pausa con el puntero o el foco encima). */
+export const UNDO_MS = 20_000;
+/** Qué hacer después de una falla, según dónde falló: el aviso a GitHub (internet) o el armado de la página. */
+export const FAIL_HINT = {
+  aviso: 'Revisa que tengas internet y vuelve a intentar. Si vuelve a pasar, avísale a quien te ayuda con el sistema.',
+  construccion: 'Tu página no se pudo armar esta vez. Vuelve a intentar; si vuelve a pasar, avísale a quien te ayuda con el sistema.',
+} as const;
 export const savedWaitText = (n: number) =>
   n === 1 ? 'Ya está guardado. Una dueña lo revisa y lo publica en tu página.' : 'Ya están guardados. Una dueña los revisa y los publica en tu página.';
 export const savedNotVisibleText = (n: number) =>

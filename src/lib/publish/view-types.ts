@@ -7,6 +7,8 @@ export type ChangeView = {
   id: string;
   target: ChangeTarget;
   summary: string;
+  /** De quién o de qué es: el nombre de la persona, "la galería, foto 3"… (para describir las fotos). */
+  subject: string;
   doneMessage: string;
   revertLabel: string;
   before: ChangeSide<PhotoUrls>;
@@ -29,8 +31,12 @@ export type PublishView = {
   changes: ChangeView[];
   /** Espacios de la galería con foto y sin descripción. */
   missingAlt: number[];
+  /** Grupos de Datos del estudio cuyo valor guardado ya no sirve: con alguno no se puede publicar. Vacía para quien no publica. */
+  invalidSettings: string[];
   running: { numero: number } | null;
   lastDone: { numero: number; when: string; by: string | null } | null;
   /** La última publicación terminó mal (y es más nueva que la última buena). */
   lastFailed: { numero: number } | null;
+  /** Dónde falló la última: al pedir la publicación ('aviso') o al armar la página ('construccion'). */
+  lastFailedReason: 'aviso' | 'construccion' | null;
 };

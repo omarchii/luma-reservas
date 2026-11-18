@@ -3,6 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { useRef } from 'react';
+import { usePublish } from './publish-provider';
 import { PublishReview, useReviewTitle } from './publish-review';
 
 /**
@@ -12,19 +13,24 @@ import { PublishReview, useReviewTitle } from './publish-review';
 export function PublishDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const title = useReviewTitle();
   const heading = useRef<HTMLHeadingElement>(null);
-  // Se cerró porque un enlace de adentro lleva a otra pantalla: el foco no regresa al botón de la cabecera.
-  const navigated = useRef(false);
+  const { reviewOpener } = usePublish();
+  // Se cerró porque un enlace de adentro lleva a otra pantalla: el foco no regresa (esa pantalla lo pone donde va).
+  const leftScreen = useRef(false);
   const onClickCapture = (e: React.MouseEvent) => {
     // Un enlace interno cierra el panel aunque lleve a la pantalla donde ya estás ("Volver al inicio" desde Inicio).
-    if ((e.target as Element).closest('a[href^="/"]')) {
-      navigated.current = true;
+    const link = (e.target as Element).closest<HTMLAnchorElement>('a[href^="/"]');
+    if (link) {
+      leftScreen.current = link.pathname !== window.location.pathname;
       onOpenChange(false);
     }
   };
+  // Al cerrar, el foco vuelve a lo que abrió el panel (el botón de la cabecera o el de la tarjeta de Inicio).
   const finalFocus = () => {
-    const back = !navigated.current;
-    navigated.current = false;
-    return back;
+    const away = leftScreen.current;
+    leftScreen.current = false;
+    if (away) return false;
+    const opener = reviewOpener.current;
+    return opener?.isConnected ? opener : true;
   };
   return (
     <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
