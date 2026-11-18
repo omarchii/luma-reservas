@@ -43,7 +43,16 @@ export const REMOVE_LABEL = 'Quitar de la página';
 
 const SLOT_SHAPES: Record<number, 'retrato' | 'cuadrada'> = { 1: 'retrato', 2: 'cuadrada', 3: 'cuadrada' };
 const EMPTY = 'Sin dato';
-const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** JSON con las claves ordenadas: jsonb de Postgres reordena las claves, y la comparación no debe depender de eso. */
+function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return '[' + v.map((x) => stableJson(x === undefined ? null : x)).join(',') + ']';
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return '{' + Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + stableJson(o[k])).join(',') + '}';
+  }
+  return JSON.stringify(v) ?? 'null';
+}
+const sameJson = (a: unknown, b: unknown) => stableJson(a) === stableJson(b);
 const photoId = (p: SitePhoto | null | undefined) => p?.id ?? null;
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

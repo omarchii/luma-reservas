@@ -120,3 +120,59 @@ describe('diffSite', () => {
     expect(missingAltSlots(now)).toEqual([3]);
   });
 });
+
+describe('diffSite: más casos', () => {
+  it('las claves en otro orden (jsonb) no cuentan como cambio', () => {
+    const published = base();
+    published.estudio.horario.renglones = [{ horas: '7AM - 9PM', dias: 'Lunes a sábado' }] as never;
+    const now = base();
+    now.estudio.horario.renglones = [{ dias: 'Lunes a sábado', horas: '7AM - 9PM' }];
+    expect(diffSite(published, now)).toEqual([]);
+  });
+
+  it('cambiar solo el grupo de una persona', () => {
+    const now = base();
+    now.equipo[0] = { ...now.equipo[0], kind: 'fundadora' };
+    const [c, ...rest] = diffSite(base(), now);
+    expect(rest).toEqual([]);
+    expect(c).toMatchObject({
+      id: 'equipo:a:kind',
+      summary: 'Cambió el grupo de Gaby',
+      doneMessage: 'El grupo de Gaby quedó como está en tu página.',
+      before: { type: 'text', text: 'Instructora' },
+      after: { type: 'text', text: 'Fundadora' },
+    });
+  });
+
+  it('cambiar solo la descripción de la galería', () => {
+    const now = base();
+    now.galeria[0] = { ...now.galeria[0], alt: 'Otra' };
+    const [c, ...rest] = diffSite(base(), now);
+    expect(rest).toEqual([]);
+    expect(c).toMatchObject({ id: 'galeria:1:alt', before: { type: 'text', text: 'Foto 1' }, after: { type: 'text', text: 'Otra' }, revertible: true });
+  });
+
+  it('foto de galería quitada: se puede regresar', () => {
+    const now = base();
+    now.galeria[0] = { slot: 1, alt: 'Foto 1', photo: null };
+    const [c] = diffSite(base(), now);
+    expect(c).toMatchObject({ id: 'galeria:1:photo', revertible: true });
+  });
+
+  it('nada publicado: todo cuenta como cambio', () => {
+    const empty = { formato: 1, estudio: {}, equipo: [], galeria: [] } as unknown as SiteSnapshot;
+    const changes = diffSite(empty, base());
+    const ids = changes.map((c) => c.id);
+    expect(ids).toContain('estudio:contacto.telefono');
+    expect(ids).toContain('equipo:a:visible');
+    expect(ids).toContain('galeria:1:photo');
+    expect(ids).toContain('galeria:1:alt');
+    expect(ids).not.toContain('equipo:orden');
+  });
+
+  it('ocultar a alguien y cambiar el orden a la vez', () => {
+    const now = base();
+    now.equipo = [now.equipo[2], now.equipo[0]];
+    expect(diffSite(base(), now).map((c) => c.id)).toEqual(['equipo:b:visible', 'equipo:orden']);
+  });
+});
