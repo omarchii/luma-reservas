@@ -7,7 +7,7 @@ import { getPhotoStorage } from '@/lib/photos/storage';
 import { can, requireMember } from '@/lib/session';
 import { listPendingRequests } from '@/lib/team/requests';
 import { listTeam } from '@/lib/team/service';
-import { joinEs } from '@/lib/text';
+import { requestTitle } from '@/lib/text';
 import { cn } from '@/lib/utils';
 import { TeamList } from './team-list';
 
@@ -45,7 +45,7 @@ export default async function EquipoPage() {
                 <li key={p.id}>
                   <Link href={`/panel/equipo/solicitudes/${p.id}`} className="flex min-h-16 items-center gap-4 px-5 py-3 hover:bg-muted">
                     <span className="flex-1">
-                      {p.changes.length ? `${p.name} pidió cambiar ${joinEs(p.changes)}` : `${p.name} pidió un cambio en su perfil`}
+                      {requestTitle(p.name, p.changes)}
                     </span>
                     <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
                   </Link>

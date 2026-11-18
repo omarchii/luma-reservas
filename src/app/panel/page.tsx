@@ -8,7 +8,7 @@ import { formatWhen } from '@/lib/dates';
 import { greetingFor } from '@/lib/greeting';
 import { can, requireMember } from '@/lib/session';
 import { listPendingRequests } from '@/lib/team/requests';
-import { joinEs } from '@/lib/text';
+import { requestTitle } from '@/lib/text';
 
 export default async function InicioPage() {
   const member = await requireMember(); // cada página verifica; el layout no basta
@@ -35,7 +35,7 @@ export default async function InicioPage() {
               <li key={p.id}>
                 <Link href={`/panel/equipo/solicitudes/${p.id}`} className="flex min-h-16 items-center gap-4 px-5 py-3 hover:bg-muted">
                   <span className="flex-1">
-                    {p.name} pidió cambiar {joinEs(p.changes)}
+                    {requestTitle(p.name, p.changes)}
                   </span>
                   <ChevronRight className="size-5 text-muted-foreground" aria-hidden />
                 </Link>

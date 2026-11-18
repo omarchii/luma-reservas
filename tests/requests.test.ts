@@ -82,6 +82,18 @@ describe('submitProfileChange', () => {
     expect(rows[0].bio).toBe('Dos.');
   });
 
+  it('corregir con la misma propuesta no guarda ni vuelve a avisar', async () => {
+    const r = await submitProfileChange(db, coach, cambio('Uno.'));
+    const [before] = await db.select().from(profileChangeRequest);
+    const notices = (await listNotifications(db, duena.id)).length;
+    const again = await submitProfileChange(db, coach, cambio('Uno.'));
+    expect(again).toEqual({ id: r.id, replaced: true });
+    const [after] = await db.select().from(profileChangeRequest);
+    expect(after.updatedAt.getTime()).toBe(before.updatedAt.getTime());
+    expect(await listNotifications(db, duena.id)).toHaveLength(notices);
+    expect(await countUnread(db, duena.id)).toBe(1);
+  });
+
   it('pide cambiar algo', async () => {
     await expect(submitProfileChange(db, coach, cambio('Bio vieja.'))).rejects.toThrow('No cambiaste nada');
   });

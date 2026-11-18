@@ -122,6 +122,12 @@ describe('storageFromEnv', () => {
   it('en producción exige elegir almacén', () => {
     expect(() => storageFromEnv({ NODE_ENV: 'production' })).toThrow('Falta PHOTO_STORAGE');
   });
+  it('en producción no acepta disco local salvo que se pida a propósito', () => {
+    expect(() => storageFromEnv({ NODE_ENV: 'production', PHOTO_STORAGE: 'local' })).toThrow('PHOTO_STORAGE=local no se permite en producción');
+    expect(() => storageFromEnv({ NODE_ENV: 'production', PHOTO_STORAGE: 'local', PHOTO_ALLOW_LOCAL_IN_PRODUCTION: 'true' })).toThrow('no se permite');
+    expect(storageFromEnv({ NODE_ENV: 'production', PHOTO_STORAGE: 'local', PHOTO_ALLOW_LOCAL_IN_PRODUCTION: '1' }).url('a.webp')).toBe('/fotos/a.webp');
+    expect(storageFromEnv({ NODE_ENV: 'development', PHOTO_STORAGE: 'local' }).url('a.webp')).toBe('/fotos/a.webp');
+  });
   it('R2 exige sus variables', () => {
     expect(() => storageFromEnv({ PHOTO_STORAGE: 'r2' })).toThrow('Faltan variables de R2');
   });

@@ -6,7 +6,7 @@ import { formatWhen } from '@/lib/dates';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { can, requireMember } from '@/lib/session';
 import { getRequestForReview } from '@/lib/team/requests';
-import { joinEs } from '@/lib/text';
+import { requestTitle } from '@/lib/text';
 import { RequestReview } from './request-review';
 
 const CLOSED: Record<string, string> = {
@@ -45,7 +45,7 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
       <Link href="/panel/equipo" className="mb-4 inline-flex min-h-12 items-center text-primary hover:underline">
         ← Equipo
       </Link>
-      <h1 className="font-heading text-4xl">{changes.length ? `${m.name} pidió cambiar ${joinEs(changes)}` : `${m.name} pidió un cambio en su perfil`}</h1>
+      <h1 className="font-heading text-4xl">{requestTitle(m.name, changes)}</h1>
       <p className="mb-8 text-muted-foreground">{when}</p>
       {r.status === 'en_revision' ? (
         <RequestReview

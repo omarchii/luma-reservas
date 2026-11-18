@@ -20,6 +20,18 @@ const SMALL = 960;
 
 export type Crop = { x: number; y: number; width: number; height: number };
 
+// Un servidor chico: sharp usa un solo hilo por foto y no guarda fotos en su caché.
+sharp.concurrency(1);
+sharp.cache(false);
+
+/** Una sola foto a la vez en este proceso: dos subidas juntas esperan su turno en vez de llenar la memoria. */
+let queue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
 export const BAD_CROP = 'No pudimos leer cómo acomodaste la foto. Vuelve a acomodar la foto.';
 
 /** Redondea el recorte, lo mete dentro de la foto y revisa que tenga la forma pedida (±3 %). */
@@ -43,7 +55,11 @@ export function centerCrop(width: number, height: number, aspect: number): Crop 
   return { x: 0, y: Math.round((height - h) / 2), width, height: h };
 }
 
-export async function processPhoto(input: Buffer, shape: PhotoShape, crop: Crop | 'center') {
+export function processPhoto(input: Buffer, shape: PhotoShape, crop: Crop | 'center') {
+  return oneAtATime(() => processPhotoNow(input, shape, crop));
+}
+
+async function processPhotoNow(input: Buffer, shape: PhotoShape, crop: Crop | 'center') {
   if (input.length > MAX_UPLOAD_BYTES) {
     throw new UserFacingError('La foto pesa más de 15 MB. Mándatela a ti misma por WhatsApp y descárgala de ahí; así pesa menos.');
   }

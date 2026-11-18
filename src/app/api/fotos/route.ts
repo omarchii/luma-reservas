@@ -27,7 +27,7 @@ export async function POST(request: Request) {
 
   // Sin tamaño declarado no se lee el cuerpo: así nadie manda un archivo enorme sin límite.
   const length = request.headers.get('content-length');
-  if (length === null) return reply({ ok: false, message: 'No pudimos leer la foto. Vuelve a elegirla e intenta de nuevo.' }, 411);
+  if (length === null || !/^\d+$/.test(length.trim())) return reply({ ok: false, message: 'No pudimos leer la foto. Vuelve a elegirla e intenta de nuevo.' }, 411);
   if (Number(length) > MAX_UPLOAD_BYTES + 512 * 1024) return reply({ ok: false, message: TOO_BIG }, 413);
 
   let form: FormData;

@@ -129,6 +129,14 @@ describe('subir foto', () => {
     expect(await res.json()).toEqual({ ok: false, message: VIEW_AS_ENDED });
   });
 
+  it('un Content-Length que no es número cuenta como si faltara (411)', async () => {
+    state.session = as(await load());
+    for (const length of ['abc', '-5', '1e9', '']) {
+      const res = await uploadPhoto(new Request('http://localhost/api/fotos', { method: 'POST', headers: { 'content-length': length } }));
+      expect(res.status, length).toBe(411);
+    }
+  });
+
   it('sin Ver como sigue a la revisión normal', async () => {
     state.session = as(await load());
     expect((await post()).status).not.toBe(403);

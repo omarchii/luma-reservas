@@ -183,6 +183,10 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown) {
         .where(and(eq(profileChangeRequest.teamMemberId, m.id), eq(profileChangeRequest.status, 'en_revision')))
         .for('update');
       if (open) {
+        // La misma propuesta otra vez (doble clic, o mandó sin cambiar nada): no se toca ni se vuelve a avisar.
+        if (open.bio === proposal.bio && open.certification === proposal.certification && open.photoId === proposal.photoId) {
+          return { id: open.id, replaced: true };
+        }
         await tx.update(profileChangeRequest).set({ ...proposal, updatedAt: new Date() }).where(eq(profileChangeRequest.id, open.id));
         await closeNotifications(tx, open.id);
         await notifyUsers(tx, approvers, { message: `${m.name} corrigió su solicitud: ahora pide cambiar ${joinEs(changes)}`, href: reviewHref(open.id), refId: open.id });

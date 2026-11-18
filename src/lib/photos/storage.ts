@@ -78,7 +78,13 @@ export function storageFromEnv(env: Record<string, string | undefined> = process
     }
     return r2Storage({ accountId: R2_ACCOUNT_ID, accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY, bucket: R2_BUCKET, publicUrl: R2_PUBLIC_URL });
   }
-  if (!env.PHOTO_STORAGE && env.NODE_ENV === 'production') throw new Error('Falta PHOTO_STORAGE en producción');
+  if (env.NODE_ENV === 'production') {
+    if (!env.PHOTO_STORAGE) throw new Error('Falta PHOTO_STORAGE en producción');
+    // En producción el disco del servidor suele borrarse en cada despliegue: las fotos se perderían.
+    if (env.PHOTO_ALLOW_LOCAL_IN_PRODUCTION !== '1') {
+      throw new Error('PHOTO_STORAGE=local no se permite en producción: usa PHOTO_STORAGE=r2, o pon PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1 si la carpeta de fotos es un volumen que no se borra.');
+    }
+  }
   return diskStorage(photoDir(env));
 }
 
