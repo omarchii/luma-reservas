@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { account, user } from '@/db/schema';
+import { account, user, verification } from '@/db/schema';
 import { insertMember } from '@/lib/accounts/service';
 import { createAuth, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
@@ -75,5 +75,23 @@ describe('sendInvite', () => {
     await db.update(user).set({ active: false }).where(eq(user.id, id));
     await expect(sendInvite('gaby@correo.mx')).rejects.toThrow('Primero reactiva a esta persona.');
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('el enlace se guarda con hash, no en texto', async () => {
+    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    await createInviteSender({ db, auth, send })('gaby@correo.mx');
+    const token = tokenFrom(sent[0].text.split('\n').find((l) => l.startsWith(BASE))!);
+    const rows = await db.select().from(verification);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].identifier).not.toContain(token);
+    expect(rows[0].identifier.startsWith('reset-password:')).toBe(false);
+  });
+
+  it('reenviar borra el enlace anterior (también con hash)', async () => {
+    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    const sender = createInviteSender({ db, auth, send });
+    await sender('gaby@correo.mx');
+    await sender('gaby@correo.mx');
+    expect(await db.select().from(verification)).toHaveLength(1);
   });
 });

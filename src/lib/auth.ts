@@ -5,6 +5,7 @@ import { nextCookies } from 'better-auth/next-js';
 import { eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import * as schema from '@/db/schema';
+import { IP_HEADER } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
 import { accountEmail } from '@/lib/email/templates';
 import { VIEW_AS_COOKIE } from '@/lib/view-as';
@@ -55,7 +56,13 @@ export function createAuth(database: Db) {
         // A una cuenta desactivada no se le manda nada: aunque pusiera contraseña, no podría entrar.
         if ((user as { active?: boolean }).active === false) return;
         const kind = user.emailVerified ? 'reset' : 'invite';
-        await sendEmail({ to: user.email, ...accountEmail({ kind, name: user.name, url }) });
+        try {
+          await sendEmail({ to: user.email, ...accountEmail({ kind, name: user.name, url }) });
+        } catch (err) {
+          // Better Auth esconde este error (para no revelar si el correo existe): queda en el registro del servidor.
+          console.error(`[correo] no salió el correo de "${kind === 'reset' ? 'cambiar contraseña' : 'invitación'}" para la cuenta ${user.id}`, err);
+          throw err;
+        }
       },
       // Poner contraseña desde el enlace del correo prueba que el correo es suyo.
       onPasswordReset: async ({ user }) => {
@@ -82,9 +89,19 @@ export function createAuth(database: Db) {
         },
       },
     },
-    // En memoria: basta para una sola instancia en Railway. Se borra al reiniciar el servidor.
+    advanced: {
+      // La IP del límite de intentos y de las sesiones sale de X-Real-IP (ver src/lib/client-ip.ts).
+      // En local no hay esa cabecera y Better Auth usa 127.0.0.1.
+      ipAddress: { ipAddressHeaders: [IP_HEADER] },
+    },
+    verification: {
+      // Los enlaces de invitación y de cambio de contraseña se guardan con hash: quien lea la base no los puede usar.
+      storeIdentifier: 'hashed',
+    },
+    // En la base (tabla rate_limit): sobrevive a los despliegues.
     rateLimit: {
       enabled: true,
+      storage: 'database',
       window: 60,
       max: 100,
       customRules: {
