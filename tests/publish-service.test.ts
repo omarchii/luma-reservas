@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { profileChangeRequest, publication, teamMember } from '@/db/schema';
+import { auditLog, profileChangeRequest, publication, teamMember } from '@/db/schema';
 import { seedContent } from '@/lib/content/seed';
 import { saveGallerySlot } from '@/lib/gallery/service';
 import { syncCatalog } from '@/lib/permissions/service';
@@ -10,7 +10,7 @@ import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import { ALREADY_PUBLISHING, MISSING_ALT, NOTHING_TO_PUBLISH, PUBLISH_FAILED } from '@/lib/publish/messages';
 import type { Publisher, RunCheck } from '@/lib/publish/providers';
-import { CHECK_EVERY_MS, RUN_TIMEOUT_MS, getPublishView, refreshPublication, startPublication } from '@/lib/publish/service';
+import { CHECK_EVERY_MS, RUN_TIMEOUT_MS, finishPublication, getPublishView, refreshPublication, startPublication } from '@/lib/publish/service';
 import type { SiteSnapshot } from '@/lib/publish/site';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { approveProfileChange, submitProfileChange } from '@/lib/team/requests';
@@ -165,5 +165,91 @@ describe('publicar', () => {
     expect(((await row(1)).snapshot as SiteSnapshot).equipo.find((m) => m.id === gaby.id)!.bio).not.toBe('Bio aprobada.');
     const v = await getPublishView(db, duena, storage);
     expect(v.changes.map((c) => c.summary)).toEqual(['Cambió la bio de Gaby']);
+  });
+});
+
+describe('publicar: casos de carrera y fallas', () => {
+  it('dos consultas al mismo tiempo le preguntan a GitHub una sola vez', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    await startPublication(db, duena, f.publisher);
+    const t = new Date();
+    await Promise.all([refreshPublication(db, f.publisher, t), refreshPublication(db, f.publisher, t)]);
+    expect(f.publisher.check).toHaveBeenCalledTimes(1);
+  });
+
+  it('dos terminaciones de la misma publicación dejan una sola entrada en la bitácora', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    await startPublication(db, duena, f.publisher);
+    await Promise.all([finishPublication(db, 2, true, 'ok'), finishPublication(db, 2, true, 'ok')]);
+    const entries = await db.select().from(auditLog).where(eq(auditLog.action, 'web.publicada'));
+    expect(entries).toHaveLength(1);
+    expect((await row(2)).status).toBe('lista');
+  });
+
+  it('si no se puede preguntar a GitHub, sigue publicando dentro del plazo y falla fuera de él', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    await startPublication(db, duena, f.publisher);
+    vi.mocked(f.publisher.check).mockRejectedValue(new Error('sin red'));
+    const started = (await row(2)).startedAt;
+    await refreshPublication(db, f.publisher, new Date(started.getTime() + 60_000));
+    expect((await row(2)).status).toBe('publicando');
+    await refreshPublication(db, f.publisher, new Date(started.getTime() + RUN_TIMEOUT_MS + 1000));
+    expect((await row(2)).status).toBe('fallo');
+  });
+
+  it('guarda el número de corrida aunque todavía no termine', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    await startPublication(db, duena, f.publisher);
+    f.finish({ state: 'running', runId: 'r9' });
+    await refreshPublication(db, f.publisher);
+    expect(await row(2)).toMatchObject({ status: 'publicando', runId: 'r9' });
+  });
+
+  it('la vista nunca muestra el detalle del error', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    await startPublication(db, duena, f.publisher);
+    f.finish({ state: 'done', ok: false, detail: 'detalle-secreto-del-build' });
+    await refreshPublication(db, f.publisher);
+    expect((await row(2)).errorDetail).toBe('detalle-secreto-del-build');
+    expect(JSON.stringify(await getPublishView(db, duena, storage))).not.toContain('detalle-secreto-del-build');
+  });
+
+  it('una publicación trabada de hace 16 minutos no impide publicar', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    const now = new Date();
+    await db.insert(publication).values({ status: 'publicando', snapshot: {}, requestedBy: duena.id, startedAt: new Date(now.getTime() - 16 * 60_000) });
+    const { numero } = await startPublication(db, duena, f.publisher, now);
+    expect(numero).toBe(3);
+    expect((await row(2)).status).toBe('fallo');
+    expect((await row(3)).status).toBe('publicando');
+  });
+
+  it('si no se puede anotar la falla del aviso, igual responde que no se pudo publicar', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    f.failDispatch();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const realUpdate = db.update.bind(db);
+    const upd = vi.spyOn(db, 'update').mockImplementation(((t: typeof publication) => {
+      if (t === publication) throw new Error('base caída');
+      return realUpdate(t);
+    }) as typeof db.update);
+    await expect(startPublication(db, duena, f.publisher)).rejects.toThrow(PUBLISH_FAILED);
+    upd.mockRestore();
+    expect(spy.mock.calls.some((c) => String(c[0]).includes('no se pudo anotar'))).toBe(true);
+    spy.mockRestore();
   });
 });

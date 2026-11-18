@@ -42,7 +42,8 @@ export async function pendingChanges(db: DbOrTx) {
   return { done, published, current, changes: diffSite(published, current) };
 }
 
-async function finish(db: DbOrTx, numero: number, ok: boolean, detail: string | null) {
+/** Cierra la publicación en curso. Si ya estaba cerrada, no hace nada (ni anota en la bitácora). */
+export async function finishPublication(db: DbOrTx, numero: number, ok: boolean, detail: string | null) {
   const updated = await db
     .update(publication)
     .set({ status: ok ? 'lista' : 'fallo', finishedAt: new Date(), errorDetail: ok ? null : detail })
@@ -59,8 +60,10 @@ async function finish(db: DbOrTx, numero: number, ok: boolean, detail: string | 
 }
 
 /** Congela lo guardado, lo anota como "publicando" y le pide a GitHub que reconstruya la web. */
-export async function startPublication(db: Db, actor: Actor, publisher: Publisher): Promise<{ numero: number }> {
+export async function startPublication(db: Db, actor: Actor, publisher: Publisher, now = new Date()): Promise<{ numero: number }> {
   assertCan(actor, 'web.publicar');
+  // Una publicación que pasó el plazo sin que nadie consultara se cierra como falla antes de intentar.
+  await refreshPublication(db, publisher, now);
   let numero: number;
   try {
     // La copia se arma y se guarda en la misma transacción, con una sola vista de la base
@@ -91,7 +94,11 @@ export async function startPublication(db: Db, actor: Actor, publisher: Publishe
     await publisher.dispatch(numero);
   } catch (err) {
     console.error(`[publicar] no se pudo pedir la publicación ${numero}`, err);
-    await finish(db, numero, false, err instanceof Error ? err.message : String(err));
+    try {
+      await finishPublication(db, numero, false, err instanceof Error ? err.message : String(err));
+    } catch (finishErr) {
+      console.error(`[publicar] no se pudo anotar la falla de la publicación ${numero}`, finishErr);
+    }
     throw new UserFacingError(PUBLISH_FAILED);
   }
   return { numero };
@@ -124,9 +131,9 @@ export async function refreshPublication(db: Db, publisher: Publisher, now = new
   if (result.state !== 'not_found' && result.runId && result.runId !== run.runId) {
     await db.update(publication).set({ runId: result.runId }).where(eq(publication.numero, run.numero));
   }
-  if (result.state === 'done') return finish(db, run.numero, result.ok, result.detail);
+  if (result.state === 'done') return finishPublication(db, run.numero, result.ok, result.detail);
   if (now.getTime() - run.startedAt.getTime() > RUN_TIMEOUT_MS) {
-    return finish(db, run.numero, false, `Sin terminar después de 15 minutos (${result.state})`);
+    return finishPublication(db, run.numero, false, `Sin terminar después de 15 minutos (${result.state})`);
   }
 }
 
