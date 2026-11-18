@@ -2,7 +2,6 @@
 
 import { Lock, Send } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { countText } from '@/lib/publish/messages';
 import { PublishDrawer } from './publish-drawer';
@@ -11,15 +10,8 @@ import { Spinner } from './spinner';
 
 /** Arriba del contenido en computadora: cómo está tu página y el botón Publicar. */
 export function PublishHeader() {
-  const { view } = usePublish();
+  const { view, reviewOpen, openReview, closeReview } = usePublish();
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-  // Un enlace dentro del panel ("Volver al inicio", "Describir la foto") lleva a otra pantalla: el panel se cierra.
-  const [openedAt, setOpenedAt] = useState(pathname);
-  if (pathname !== openedAt) {
-    setOpenedAt(pathname);
-    if (open) setOpen(false);
-  }
   // En /panel/publicar la revisión ya está en la pantalla: el panel lateral no se abre encima.
   const onReview = pathname === '/panel/publicar';
   const status = view.running
@@ -46,7 +38,7 @@ export function PublishHeader() {
             <Button
               size="lg"
               aria-haspopup="dialog"
-              onClick={() => setOpen(true)}
+              onClick={openReview}
               className={view.count > 0 && !view.running ? 'rounded-full bg-foreground text-background hover:bg-foreground/90' : 'rounded-full'}
               variant={view.count > 0 && !view.running ? 'default' : 'outline'}
             >
@@ -54,7 +46,7 @@ export function PublishHeader() {
               {view.running ? 'Publicando…' : 'Publicar'}
             </Button>
           )}
-          <PublishDrawer open={open && !onReview} onOpenChange={setOpen} />
+          <PublishDrawer open={reviewOpen && !onReview} onOpenChange={(o) => (o ? openReview() : closeReview())} />
         </>
       ) : view.count > 0 ? (
         <p className="flex items-center gap-2 text-base text-muted-foreground">

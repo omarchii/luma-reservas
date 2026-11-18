@@ -2,13 +2,16 @@
 
 import { Send } from 'lucide-react';
 import Link from 'next/link';
+import { LAST_PUBLISH_FAILED, savedNotVisibleText } from '@/lib/publish/messages';
 import { usePublish } from './publish-provider';
 
 const SHOWN = 4;
+const BUTTON =
+  'min-h-12 w-fit items-center gap-2 rounded-full bg-background px-6 font-medium text-foreground hover:bg-background/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background';
 
 /** En Inicio, para quien publica: "Tienes N cambios sin publicar" con las frases y "Revisar y publicar". */
 export function PendingCard() {
-  const { view } = usePublish();
+  const { view, openReview } = usePublish();
   if (!view.canPublish || view.count === 0 || view.running) return null;
   const shown = view.changes.slice(0, SHOWN);
   const rest = view.count - shown.length;
@@ -18,7 +21,7 @@ export function PendingCard() {
         <h2 id="sin-publicar" className="font-heading text-3xl">
           Tienes {view.count === 1 ? '1 cambio' : `${view.count} cambios`} sin publicar
         </h2>
-        <p className="text-background/80">Ya están guardados. Todavía no se ven en tu página.</p>
+        <p className="text-background/80">{savedNotVisibleText(view.count)}</p>
       </div>
       <ul className="grid gap-2 sm:grid-cols-2">
         {shown.map((c) => (
@@ -28,7 +31,12 @@ export function PendingCard() {
         ))}
       </ul>
       {rest > 0 && <p className="text-background/80">y {rest === 1 ? '1 más' : `${rest} más`}</p>}
-      <Link href="/panel/publicar" className="inline-flex min-h-12 w-fit items-center gap-2 rounded-full bg-background px-6 font-medium text-foreground hover:bg-background/90">
+      {/* Computadora: abre el panel lateral, como el botón de la cabecera. Teléfono: la pantalla de revisión. */}
+      <button type="button" aria-haspopup="dialog" onClick={openReview} className={`hidden md:inline-flex ${BUTTON}`}>
+        <Send className="size-5" aria-hidden />
+        Revisar y publicar
+      </button>
+      <Link href="/panel/publicar" className={`inline-flex md:hidden ${BUTTON}`}>
         <Send className="size-5" aria-hidden />
         Revisar y publicar
       </Link>
@@ -39,10 +47,16 @@ export function PendingCard() {
 /** En el teléfono no hay cabecera: Inicio dice cómo está la página. */
 export function PublishStatusLine() {
   const { view } = usePublish();
-  const text = view.running
-    ? 'Tu página se está publicando…'
-    : view.lastDone
-      ? `Tu página se publicó ${view.lastDone.when}${view.lastDone.by ? `, por ${view.lastDone.by}` : ''}.`
-      : null;
+  // Quien no publica no consulta cada pocos segundos: no se le dice "publicando" (quedaría desactualizado).
+  const text =
+    view.canPublish && view.running
+      ? 'Tu página se está publicando…'
+      : view.lastFailed
+        ? view.canPublish
+          ? LAST_PUBLISH_FAILED
+          : 'La última vez no se pudo publicar.'
+        : view.lastDone
+          ? `Tu página se publicó ${view.lastDone.when}${view.lastDone.by ? `, por ${view.lastDone.by}` : ''}.`
+          : null;
   return text ? <p className="text-base text-muted-foreground md:hidden">{text}</p> : null;
 }

@@ -12,3 +12,7 @@ export const countText = (n: number) => (n === 1 ? '1 cambio sin publicar' : `${
 export const publishButtonText = (n: number) => (n === 1 ? 'Publicar 1 cambio' : `Publicar ${n} cambios`);
 export const reviewTitle = (n: number) => (n === 1 ? 'Vas a publicar 1 cambio' : `Vas a publicar ${n} cambios`);
 export const LAST_PUBLISH_FAILED = 'La última vez no se pudo publicar. Tus cambios siguen guardados; puedes intentarlo otra vez.';
+export const savedWaitText = (n: number) =>
+  n === 1 ? 'Ya está guardado. Una dueña lo revisa y lo publica en tu página.' : 'Ya están guardados. Una dueña los revisa y los publica en tu página.';
+export const savedNotVisibleText = (n: number) =>
+  n === 1 ? 'Ya está guardado. Todavía no se ve en tu página.' : 'Ya están guardados. Todavía no se ven en tu página.';

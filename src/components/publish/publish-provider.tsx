@@ -23,6 +23,10 @@ type Ctx = {
   revert: (c: ChangeView) => Promise<void>;
   /** La pantalla de revisión avisa que está a la vista: entonces el resultado se muestra ahí y no en un aviso. */
   registerReview: () => () => void;
+  /** Panel lateral de revisión (computadora): lo abren el botón de la cabecera y la tarjeta de Inicio. */
+  reviewOpen: boolean;
+  openReview: () => void;
+  closeReview: () => void;
 };
 
 const PublishContext = createContext<Ctx | null>(null);
@@ -50,6 +54,15 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
     setPrevInitial(initial);
     setView(initial);
   }
+  const [reviewOpen, setReviewOpen] = useState(false);
+  // Un enlace dentro del panel lleva a otra pantalla: el panel se cierra.
+  const [openedAt, setOpenedAt] = useState(pathname);
+  if (pathname !== openedAt) {
+    setOpenedAt(pathname);
+    if (reviewOpen) setReviewOpen(false);
+  }
+  const openReview = useCallback(() => setReviewOpen(true), []);
+  const closeReview = useCallback(() => setReviewOpen(false), []);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const reviews = useRef(0);
@@ -236,6 +249,6 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
   }, []);
 
   const clearOutcome = useCallback(() => setOutcome(null), []);
-  const value = useMemo<Ctx>(() => ({ view, busy, outcome, clearOutcome, publish, revert, registerReview }), [view, busy, outcome, clearOutcome, publish, revert, registerReview]);
+  const value = useMemo<Ctx>(() => ({ view, busy, outcome, clearOutcome, publish, revert, registerReview, reviewOpen, openReview, closeReview }), [view, busy, outcome, clearOutcome, publish, revert, registerReview, reviewOpen, openReview, closeReview]);
   return <PublishContext.Provider value={value}>{children}</PublishContext.Provider>;
 }
