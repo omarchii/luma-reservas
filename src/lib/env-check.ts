@@ -1,6 +1,7 @@
 import { databaseUrl } from '@/db';
 import { driverFromEnv } from '@/lib/email/drivers';
 import { storageFromEnv } from '@/lib/photos/storage';
+import { publisherFromEnv } from '@/lib/publish/providers';
 
 /**
  * Revisa las variables de entorno al arrancar el servidor (src/instrumentation.ts): si falta algo,
@@ -11,6 +12,7 @@ export function checkEnv(env: Record<string, string | undefined> = process.env) 
   databaseUrl(env);
   storageFromEnv(env);
   driverFromEnv(env);
+  publisherFromEnv(env);
   if (env.NODE_ENV === 'production') {
     if (!env.BETTER_AUTH_SECRET) throw new Error('Falta BETTER_AUTH_SECRET en producción');
     if (!env.BETTER_AUTH_URL) throw new Error('Falta BETTER_AUTH_URL en producción');

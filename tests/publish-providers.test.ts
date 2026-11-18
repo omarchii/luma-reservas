@@ -1,0 +1,83 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { githubPublisher, publisherFromEnv, runName, simulatedPublisher } from '@/lib/publish/providers';
+
+const cfg = { token: 'tok', repo: 'estudio/luma-web', workflow: 'pages-deploy.yml', branch: 'main' };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const run = (over: Record<string, unknown> = {}) => ({ id: 99, display_title: runName(12), status: 'completed', conclusion: 'success', html_url: 'https://github.com/x/runs/99', ...over });
+const ref = { numero: 12, startedAt: new Date('2026-11-18T10:00:00Z'), runId: null };
+
+describe('githubPublisher', () => {
+  it('pide el workflow con el número de publicación', async () => {
+    const f = vi.fn(async () => new Response(null, { status: 204 }));
+    await githubPublisher(cfg, f).dispatch(12);
+    expect(f).toHaveBeenCalledWith('https://api.github.com/repos/estudio/luma-web/actions/workflows/pages-deploy.yml/dispatches', {
+      method: 'POST',
+      headers: expect.objectContaining({ Authorization: 'Bearer tok', Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }),
+      body: JSON.stringify({ ref: 'main', inputs: { publicacion: '12' } }),
+    });
+  });
+
+  it('si GitHub no acepta, falla con el detalle', async () => {
+    const f = vi.fn(async () => new Response('Bad credentials', { status: 401 }));
+    await expect(githubPublisher(cfg, f).dispatch(12)).rejects.toThrow('GitHub respondió 401');
+  });
+
+  it('encuentra la corrida por su nombre y dice cómo terminó', async () => {
+    const f = vi.fn(async () => json({ workflow_runs: [run({ id: 1, display_title: 'Despliegue de main' }), run()] }));
+    expect(await githubPublisher(cfg, f).check(ref)).toEqual({ state: 'done', ok: true, runId: '99', detail: expect.stringContaining('success') });
+    const url = String((f.mock.calls[0] as unknown[])[0]);
+    expect(url).toContain('/actions/workflows/pages-deploy.yml/runs?');
+    expect(url).toContain('event=workflow_dispatch');
+  });
+
+  it('en curso, fallida y no encontrada', async () => {
+    expect(await githubPublisher(cfg, async () => json({ workflow_runs: [run({ status: 'in_progress', conclusion: null })] })).check(ref)).toEqual({ state: 'running', runId: '99' });
+    expect(await githubPublisher(cfg, async () => json({ workflow_runs: [run({ conclusion: 'failure' })] })).check(ref)).toMatchObject({ state: 'done', ok: false });
+    expect(await githubPublisher(cfg, async () => json({ workflow_runs: [] })).check(ref)).toEqual({ state: 'not_found' });
+  });
+
+  it('con el número de corrida ya conocido, la consulta directo', async () => {
+    const f = vi.fn(async () => json(run()));
+    await githubPublisher(cfg, f).check({ ...ref, runId: '99' });
+    expect((f.mock.calls[0] as unknown[])[0]).toBe('https://api.github.com/repos/estudio/luma-web/actions/runs/99');
+  });
+});
+
+describe('simulatedPublisher', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'luma-sim-'));
+  const file = path.join(dir, 'modo');
+
+  it('termina bien después de los segundos indicados', async () => {
+    const p = simulatedPublisher({ seconds: 3, file });
+    await p.dispatch(5);
+    const start = new Date('2026-11-18T10:00:00Z');
+    expect(await p.check({ numero: 5, startedAt: start, runId: null }, new Date(start.getTime() + 1000))).toMatchObject({ state: 'running' });
+    expect(await p.check({ numero: 5, startedAt: start, runId: null }, new Date(start.getTime() + 4000))).toMatchObject({ state: 'done', ok: true });
+  });
+
+  it('el archivo decide si falla la corrida o el aviso', async () => {
+    const p = simulatedPublisher({ seconds: 0, file });
+    writeFileSync(file, 'falla');
+    expect(await p.check({ numero: 5, startedAt: new Date(0), runId: null }, new Date())).toMatchObject({ state: 'done', ok: false });
+    writeFileSync(file, 'no-dispara');
+    await expect(p.dispatch(5)).rejects.toThrow('Simulador');
+  });
+});
+
+describe('publisherFromEnv', () => {
+  it('en desarrollo, sin nada, usa el simulador', () => {
+    expect(() => publisherFromEnv({ NODE_ENV: 'development' })).not.toThrow();
+  });
+  it('en producción hay que decirlo', () => {
+    expect(() => publisherFromEnv({ NODE_ENV: 'production' })).toThrow('Falta PUBLISH_PROVIDER en producción');
+    expect(() => publisherFromEnv({ NODE_ENV: 'production', PUBLISH_PROVIDER: 'simulado' })).not.toThrow();
+  });
+  it('GitHub necesita su token y el repo', () => {
+    expect(() => publisherFromEnv({ PUBLISH_PROVIDER: 'github' })).toThrow('Faltan GITHUB_TOKEN_PUBLICAR o GITHUB_REPO');
+    expect(() => publisherFromEnv({ PUBLISH_PROVIDER: 'github', GITHUB_TOKEN_PUBLICAR: 't', GITHUB_REPO: 'a/b' })).not.toThrow();
+    expect(() => publisherFromEnv({ PUBLISH_PROVIDER: 'otro' })).toThrow('PUBLISH_PROVIDER no válido');
+  });
+});
