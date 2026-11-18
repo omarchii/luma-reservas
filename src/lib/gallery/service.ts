@@ -12,12 +12,9 @@ import { assertPhotoExists, photoViews, type PhotoPurpose, type PhotoView } from
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { joinEs } from '@/lib/text';
 import { parseInput } from '@/lib/validation';
+import { GALLERY_SLOTS } from './slots';
 
-export const GALLERY_SLOTS = [
-  { slot: 1, shape: 'retrato', purpose: 'galeria_vertical', label: 'Foto grande de la izquierda' },
-  { slot: 2, shape: 'cuadrada', purpose: 'galeria_cuadrada', label: 'Foto de arriba a la derecha' },
-  { slot: 3, shape: 'cuadrada', purpose: 'galeria_cuadrada', label: 'Foto de abajo a la derecha' },
-] as const satisfies readonly { slot: number; shape: PhotoShape; purpose: PhotoPurpose; label: string }[];
+export { GALLERY_SLOTS } from './slots';
 
 export type GallerySlotView = {
   slot: number;
@@ -56,8 +53,12 @@ export async function listGallery(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>
 type SlotRow = typeof gallerySlot.$inferSelect;
 type SlotInput = z.output<typeof slotInput>;
 
-function changedLabels(current: SlotRow | null | undefined, input: SlotInput): string[] {
-  return [input.photoId !== (current?.photoId ?? null) && 'la foto', input.alt !== (current?.alt ?? '') && 'la descripción'].filter((v): v is string => !!v);
+/** Qué cambió: la clave de cada campo (para la bitácora, como en "Vas a publicar") y su nombre. */
+function changedFields(current: SlotRow | null | undefined, input: SlotInput): { key: 'photo' | 'alt'; label: string }[] {
+  const out: { key: 'photo' | 'alt'; label: string }[] = [];
+  if (input.photoId !== (current?.photoId ?? null)) out.push({ key: 'photo', label: 'la foto' });
+  if (input.alt !== (current?.alt ?? '')) out.push({ key: 'alt', label: 'la descripción' });
+  return out;
 }
 
 export type GallerySlotSaved = { version: number; missingAlt: boolean; value: { photoId: string; alt: string } };
@@ -73,7 +74,7 @@ export async function saveGallerySlot(db: Db, actor: Actor, slot: number, raw: u
     // A propósito no se puede dejar un espacio vacío: la web siempre muestra las 3 fotos, así que solo se cambia.
     let [current] = await tx.select().from(gallerySlot).where(eq(gallerySlot.slot, slot)).for('update');
     // Si lo enviado es igual a lo guardado no hay nada que hacer, aunque la pestaña tenga una versión vieja.
-    if (current && changedLabels(current, input).length === 0) return { version: current.version, missingAlt, value: input };
+    if (current && changedFields(current, input).length === 0) return { version: current.version, missingAlt, value: input };
     if (!opts.force && (current?.version ?? null) !== opts.expectedVersion) throw new ConflictError();
     if (input.photoId !== current?.photoId) await assertPhotoExists(tx, input.photoId, def.purpose);
 
@@ -91,7 +92,7 @@ export async function saveGallerySlot(db: Db, actor: Actor, slot: number, raw: u
         if (!current) throw new ConflictError();
       }
     }
-    const changes = changedLabels(current, input);
+    const changes = changedFields(current, input);
     if (current) {
       // Solo se llega aquí sin cambios por el camino de `force`, si otra persona guardó lo mismo al mismo tiempo.
       if (changes.length === 0) return { version: current.version, missingAlt, value: input };
@@ -103,7 +104,8 @@ export async function saveGallerySlot(db: Db, actor: Actor, slot: number, raw: u
       action: 'galeria.guardar',
       entity: 'galeria',
       entityId: String(slot),
-      summary: `Cambió ${joinEs(changes)} de la galería (${def.label.toLowerCase()})`,
+      fields: changes.map((c) => c.key),
+      summary: `Cambió ${joinEs(changes.map((c) => c.label))} de la galería (${def.label.toLowerCase()})`,
     });
     // Lo guardado ya limpio (sin espacios de más, la foto en minúsculas), para que la pantalla muestre eso.
     return { version, missingAlt, value: input };

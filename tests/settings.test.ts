@@ -130,7 +130,7 @@ describe('primer guardado al mismo tiempo', () => {
     const duena = await makeMember(db);
     await db.insert(setting).values({ key: 'contacto', value: { ...value, telefono: '998 000 0000' }, version: 1, updatedBy: duena.id });
     const r = await db.transaction((tx) => writeSettingRow(tx, 'contacto', value, duena.id, null, true));
-    expect(r).toEqual({ version: 2, labels: ['el teléfono'] });
+    expect(r).toEqual({ version: 2, labels: ['el teléfono'], keys: ['telefono'] });
     expect((await getSetting(db, 'contacto'))?.value.telefono).toBe('998 111 2222');
   });
 

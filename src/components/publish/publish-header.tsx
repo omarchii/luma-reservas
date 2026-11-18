@@ -3,7 +3,7 @@
 import { Lock, Send } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { countText } from '@/lib/publish/messages';
+import { countText, whenByText } from '@/lib/publish/messages';
 import { PublishDrawer } from './publish-drawer';
 import { usePublish } from './publish-provider';
 import { Spinner } from './spinner';
@@ -23,7 +23,7 @@ export function PublishHeader() {
         ? 'no se pudo publicar la última vez; tus cambios siguen guardados'
         : 'la última vez no se pudo publicar'
       : view.lastDone
-        ? `publicada ${view.lastDone.when}${view.lastDone.by ? `, por ${view.lastDone.by}` : ''}`
+        ? `publicada ${whenByText(view.lastDone.when, view.lastDone.by)}`
         : 'todavía no se ha publicado';
   return (
     <header className="flex min-h-16 flex-wrap items-center gap-4 border-b border-border bg-card px-10 py-3">

@@ -56,7 +56,7 @@ describe('equipo', () => {
     const { id } = await createTeamMember(db, duena, gaby);
     const r = await updateTeamMember(db, duena, id, { ...gaby, bio: 'Nueva bio.' }, { expectedVersion: 1 });
     expect(r.version).toBe(2);
-    expect(await lastAudit()).toMatchObject({ action: 'equipo.editar', summary: 'Cambió la bio de Gaby' });
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.editar', summary: 'Cambió la bio de Gaby', fields: ['bio'] });
     await expect(updateTeamMember(db, duena, id, { ...gaby, role: 'Coach' }, { expectedVersion: 1 })).rejects.toBeInstanceOf(ConflictError);
     await updateTeamMember(db, duena, id, { ...gaby, role: 'Coach' }, { expectedVersion: 1, force: true });
     expect((await getTeamMember(db, storage, id))?.role).toBe('Coach');
@@ -139,7 +139,7 @@ describe('equipo', () => {
     const { id } = await createTeamMember(db, duena, gaby);
     await setTeamMemberVisible(db, duena, id, false);
     expect((await getTeamMember(db, storage, id))?.visible).toBe(false);
-    expect(await lastAudit()).toMatchObject({ action: 'equipo.ocultar', summary: 'Ocultó a Gaby de la página' });
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.ocultar', summary: 'Ocultó a Gaby de la página', fields: ['visible'] });
     await setTeamMemberVisible(db, duena, id, true);
     expect(await lastAudit()).toMatchObject({ action: 'equipo.mostrar', summary: 'Volvió a mostrar a Gaby en la página' });
   });
@@ -150,6 +150,7 @@ describe('equipo', () => {
     const b = await createTeamMember(db, duena, { ...gaby, name: 'Vero' });
     await reorderTeam(db, duena, [b.id, a.id]);
     expect((await listTeam(db, storage)).map((t) => t.name)).toEqual(['Vero', 'Gaby']);
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.ordenar', fields: ['order'] });
     await expect(reorderTeam(db, duena, [b.id])).rejects.toThrow('La lista cambió');
   });
 });

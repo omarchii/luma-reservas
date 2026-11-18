@@ -8,7 +8,7 @@ import type { PhotoStorage } from '@/lib/photos/storage';
 import { SETTING_FIELD_LABELS, isSettingKey } from '@/lib/settings/schemas';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { LIST_CHANGED, getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
-import { sameJson, type ChangeTarget } from './diff';
+import { MEMBER_FIELDS, sameJson, type ChangeTarget } from './diff';
 import { CHANGE_GONE, NOT_REVERTIBLE, WAIT_PUBLISHING } from './messages';
 import { pendingChanges, running } from './service';
 
@@ -24,7 +24,7 @@ const setSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('member'),
     id: z.string(),
-    field: z.enum(['name', 'role', 'certification', 'bio', 'kind', 'photo']),
+    field: z.enum(MEMBER_FIELDS),
     value: z.string().nullable(),
     expect: z.string().nullable(),
   }),

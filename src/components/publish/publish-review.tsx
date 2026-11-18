@@ -4,7 +4,7 @@ import { Check, CircleAlert, ExternalLink, RotateCcw, Send } from 'lucide-react'
 import Link from 'next/link';
 import { useCallback, useEffect, useRef } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { LAST_PUBLISH_FAILED, PUBLISH_DONE, publishButtonText, reviewTitle } from '@/lib/publish/messages';
+import { LAST_PUBLISH_FAILED, PUBLISH_DONE, publishButtonText, reviewTitle, whenByText } from '@/lib/publish/messages';
 import type { ChangeView, PublishView } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
 import { ChangeList } from './change-list';
@@ -84,7 +84,7 @@ function Failed({ disabled, onRetry }: { disabled: boolean; onRetry: () => void 
 }
 
 function UpToDate({ view, ref }: { view: PublishView; ref: React.Ref<HTMLHeadingElement> }) {
-  const last = view.lastDone ? `Última publicación: ${view.lastDone.when}${view.lastDone.by ? `, por ${view.lastDone.by}` : ''}. ` : '';
+  const last = view.lastDone ? `Última publicación: ${whenByText(view.lastDone.when, view.lastDone.by)}. ` : '';
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card p-8 text-center">
       <span className="flex size-16 items-center justify-center rounded-full bg-secondary">
