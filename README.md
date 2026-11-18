@@ -1,6 +1,6 @@
 # LÜMA · Sistema
 
-Panel del estudio LÜMA Pilates: cuentas del equipo, permisos y (próximamente) datos del estudio, equipo, galería y reservas.
+Panel del estudio LÜMA Pilates: cuentas del equipo y permisos, datos del estudio, equipo (con foto y vista previa de la tarjeta de la web), solicitudes de cambio de las coaches, avisos dentro del panel, galería y "Ver como". Las reservas llegan después.
 
 Next.js 16 + TypeScript + Drizzle + Better Auth + Tailwind 4 + shadcn/ui (Base UI). Base local con PGlite; en producción, Postgres.
 
@@ -19,6 +19,7 @@ pnpm install
 cp .env.example .env.local        # y llenar BETTER_AUTH_SECRET
 pnpm db:migrate
 pnpm db:seed
+PHOTO_STORAGE=local pnpm fotos:importar ../web   # una vez: trae las fotos que hoy usa la web
 pnpm crear-duena --nombre "Ximena" --correo ximena@prueba.mx --contrasena "una-contraseña-local"
 pnpm dev
 ```
@@ -30,6 +31,8 @@ Notas:
 - **Puerto 3000.** El servidor local debe correr en el puerto 3000, porque `BETTER_AUTH_URL=http://localhost:3000` y Better Auth revisa el Origin. En otro puerto responde 403 "Invalid origin".
 - **Una sola conexión a la base.** La base local es PGlite (carpeta `.pglite/`). Solo un proceso puede abrirla a la vez: detén `pnpm dev` antes de `db:migrate`, `db:seed` o `crear-duena`. Para empezar de cero, borra `.pglite/`.
 - **Correos.** Con `EMAIL_PROVIDER=console`, los correos (invitaciones, cambio de contraseña) se escriben en la terminal de `pnpm dev`, o del script que los manda.
+- **Datos iniciales.** `pnpm db:seed` sincroniza permisos y plantillas y carga los datos actuales de la web (datos del estudio y equipo, sin fotos). Se puede correr varias veces: lo que ya existe no se toca.
+- **Fotos de la web.** `pnpm fotos:importar ../web` lee `../web/public/images` y solo llena lo que sigue sin foto: fichas recién cargadas (sin foto y sin cambios) y espacios vacíos de la galería. Pide `PHOTO_STORAGE` explícito (`local` o `r2`) para no subir fotos al lugar equivocado; en PowerShell: `$env:PHOTO_STORAGE='local'; pnpm fotos:importar ../web`.
 - **Crear a la dueña.** `pnpm crear-duena --nombre "X" --correo y@z.mx` manda una invitación por correo. `--contrasena` es solo para pruebas locales y se rechaza en producción.
 
 ## Variables de entorno
@@ -44,8 +47,11 @@ Se leen de `.env.local` (ver `.env.example`).
 | `EMAIL_PROVIDER` | `console` (escribe el correo en la terminal) o `resend` | sí | obligatoria |
 | `EMAIL_FROM` | Remitente de los correos | opcional | recomendada |
 | `RESEND_API_KEY` | Llave de Resend | no | solo con `resend` |
+| `PHOTO_STORAGE` | Dónde se guardan las fotos: `local` (carpeta en disco) o `r2` (Cloudflare R2) | opcional (sin ella, disco) | obligatoria |
+| `PHOTO_DIR` | Carpeta de las fotos con `local` | opcional (`.fotos`) | no |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Cuenta, llaves, bucket y dominio público de R2 | no | todas, con `r2` |
 
-En producción faltar `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` o `EMAIL_PROVIDER` hace que la app falle a propósito.
+En producción faltar `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` o `EMAIL_PROVIDER` hace que la app falle a propósito. Lo mismo si falta `PHOTO_STORAGE`, si tiene un valor que no es `local` ni `r2`, o si con `r2` falta alguna variable `R2_*`.
 
 ## Pruebas
 
@@ -56,6 +62,13 @@ pnpm test:e2e    # navegador (Playwright, puerto 3100, base .pglite-e2e)
 
 La primera vez de las pruebas e2e hace falta `pnpm exec playwright install chromium`.
 
+Cómo están armadas las e2e:
+
+- `scripts/e2e-prepare.ts` borra y vuelve a crear `.pglite-e2e/` y `.fotos-e2e/` en cada corrida: migra, siembra, crea a la dueña (`ximena@prueba.mx`) y a una coach ligada a la ficha de Gaby (`coach@prueba.mx`), y genera las fotos de prueba en `tests/e2e/fixtures/` (no van a git). Luego levanta `next dev -p 3100`, que no choca con el servidor de desarrollo.
+- Proyectos de Playwright, en orden: `preparar` (entra una vez con cada persona y guarda la sesión en `tests/e2e/.auth/`, por el límite de 5 entradas por minuto), `computadora` y `telefono` (los `*.spec.ts`), y al final `solicitudes` (`solicitudes.flujo.ts`), que deja avisos que las otras pruebas no esperan.
+- Las pantallas marcan `<html data-hydrated>` cuando React ya tomó la página (`src/components/shell/hydration-marker.tsx`); las pruebas lo esperan antes de tocar algo (`tests/e2e/helpers.ts`).
+- Corren con un solo worker: comparten la misma base.
+
 Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
 
 ## Mapa de carpetas
@@ -63,12 +76,19 @@ Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm 
 ```
 src/app/            rutas: entrar, olvide-mi-contrasena, poner-contrasena, panel, api
 src/components/     piezas de pantalla: shell (armazón del panel), ui (kit shadcn), formularios de acceso
-src/lib/accounts/   servicio de cuentas (crear, desactivar, invitar)
+src/lib/accounts/   servicio de cuentas (crear, desactivar, invitar, ligar con su ficha)
+src/lib/content/    límites de texto, datos iniciales de la web e importación de fotos
+src/lib/settings/   ajustes del estudio (un grupo por fila, con versión)
+src/lib/photos/     procesar fotos (sharp), almacén (disco, memoria, R2) y para qué es cada foto
+src/lib/team/       equipo y solicitudes de cambio de las coaches
+src/lib/notifications/ avisos dentro del panel (campanita)
+src/lib/gallery/    los 3 espacios de la galería
+src/lib/view-as.ts  "Ver como": cookie firmada y guardia de escritura
 src/lib/permissions/ catálogo de permisos, plantillas por rol y servicio (assertCan)
 src/lib/email/      envío de correos (drivers console y resend) y plantillas
 src/lib/            auth, sesión, invitaciones, auditoría, errores y utilidades
 src/db/             esquema de Drizzle y conexión
-scripts/            migrate, seed, crear-duena y preparación de e2e
+scripts/            migrate, seed, crear-duena, importar-fotos-web y preparación de e2e
 tests/              pruebas de Vitest; tests/e2e para Playwright
 drizzle/            migraciones generadas (se suben al repo)
 docs/superpowers/   specs/ (diseño) y plans/ (planes de trabajo)
@@ -82,7 +102,28 @@ El catálogo vive en `src/lib/permissions/catalog.ts`. Para agregar un permiso:
 2. Correr `pnpm db:seed` (sincroniza el catálogo y lo agrega a las plantillas que lo traen por defecto).
 3. Verificarlo en el servidor con `assertCan` (y `assertActorStillCan` en cambios delicados).
 
+Plantillas por defecto: la dueña trae todo menos proponer cambios a su perfil; coach, solo "Proponer cambios a su propio perfil"; recepción, nada (la dueña le da lo que haga falta al crearla). Las plantillas solo cuentan al crear a alguien: cambiarlas no toca las cuentas que ya existen.
+
+- **Datos del estudio** es solo de las dueñas. Recepción y coaches ya no traen "Ver los datos del estudio" (migración `0003`); el permiso sigue existiendo para dárselo a alguien en particular, que entonces ve la pantalla en solo lectura.
+- **Equipo** aparece en el menú para quien puede cambiar el equipo **o** aprobar solicitudes. **Mi perfil**, solo para quien puede proponer cambios.
+- **Avisos** (campanita) los tiene todo el equipo. Las solicitudes de las coaches llegan ahí a todas las personas activas que pueden aprobarlas, no por correo; al aprobar o rechazar, le llega un aviso a la coach.
+- **"Ver como"** solo lo usa quien maneja cuentas, y es solo para mirar. Va en una cookie firmada (`luma_ver_como`, con una llave sacada de `BETTER_AUTH_SECRET`), atada a la sesión y que vence a las 2 horas. Falla cerrado: si vence, si la persona vista se desactiva o si a la dueña le quitan el permiso, el panel no guarda nada hasta que toque «Volver a mi cuenta».
+- **Guardia de escritura.** Toda server action pasa por `runAction`, y toda ruta que guarda llama a `assertWritable`; las dos rechazan los cambios en "Ver como". `tests/write-guard.test.ts` revisa el código de `src/` y falla si un archivo nuevo lee la sesión por su cuenta sin estar en su lista de excepciones con el motivo.
+- **Orden de bloqueo.** Quien bloquee una ficha del equipo y una solicitud en la misma transacción lo hace siempre en este orden: primero la ficha (`team_member`) y después la solicitud (`profile_change_request`). Así dos cambios a la vez no se traban.
+- **Dos personas guardan lo mismo.** Cada ajuste, ficha y espacio de galería lleva versión. Si cambió mientras alguien editaba, no se guarda y aparece "Alguien más cambió esto hace un momento" con **Ver lo nuevo** y **Guardar lo mío**.
+
 El registro de permisos del proyecto se mantiene al día en la spec.
+
+## Fotos
+
+- Se suben por `/api/fotos` y se guardan ya recortadas: versión chica (960 px) y grande (2048 px), en WebP, enderezadas y sin datos de la cámara ni de ubicación. La original no se guarda.
+- Se aceptan JPG, PNG y WebP de hasta 15 MB. El recorte debe medir al menos 600 px de lado corto. La ruta pide `Content-Length` (sin él responde 411).
+- Cada foto se sube para algo (`purpose`, en `src/lib/photos/service.ts`), que fija su forma y quién la puede subir: `equipo` (3:4; quien edita el equipo, o la coach para su perfil), `galeria_vertical` (3:4, espacio 1) y `galeria_cuadrada` (cuadrada, espacios 2 y 3); las dos de galería, quien edita la galería. Una foto solo se puede usar en el lugar para el que se subió. La migración `0004` clasificó las fotos que ya había según dónde se usaban.
+- En local van a la carpeta `.fotos/` (o `PHOTO_DIR`) y se ven en `/fotos/<archivo>`; esa ruta solo sirve nombres que crea el servidor. En producción van a Cloudflare R2 (`PHOTO_STORAGE=r2` y las variables `R2_*`), con caché para siempre porque el nombre de cada archivo es único.
+
+## Límites de texto
+
+Viven en `src/lib/content/limits.ts` (`TEXT_LIMITS`). Salen del diseño de la web: si cambia el diseño, se cambia el número ahí y nada más. Los formularios muestran el contador ("142 de 180"), al pegar solo se recorta lo pegado, y el servidor vuelve a revisar cada límite al guardar.
 
 ## Cambios al esquema
 
@@ -90,7 +131,7 @@ Editar `src/db/schema`, correr `pnpm db:generate`, subir la carpeta `drizzle/` y
 
 ## Qué falta
 
-Ver la sección "Qué queda para 1B y 1C" del plan `docs/superpowers/plans/2026-11-16-nucleo-1a-cimientos.md`. En resumen: despliegue en Railway, correo real (Resend u otro) y configurar las cabeceras de IP de Railway para el límite de intentos de entrada.
+Ver "Qué queda para 1C" al final del plan `docs/superpowers/plans/2026-11-17-nucleo-1b-contenido.md` y los pendientes de 1A en `docs/superpowers/plans/2026-11-16-nucleo-1a-cimientos.md`. En resumen: Publicar (cambios sin publicar, `/api/public/site`, la web lee el endpoint), despliegue en Railway, R2 y correo reales, y configurar las cabeceras de IP de Railway para el límite de intentos de entrada.
 
 ## Reglas
 
