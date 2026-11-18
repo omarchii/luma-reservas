@@ -16,6 +16,7 @@ describe('GET /api/publicacion', () => {
     const res = await GET();
     expect(res.status).toBe(500);
     expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(spy).toHaveBeenCalled();
     expect(await res.json()).toEqual({ error: 'No se pudo revisar tu página. Intenta de nuevo.' });
     spy.mockRestore();
   });

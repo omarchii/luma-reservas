@@ -7,7 +7,6 @@ import { getCurrentMember } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
-
 /**
  * La consulta el panel al cambiar de página, al volver a la pestaña y, mientras se publica, cada pocos
  * segundos. Primero pone al día la publicación en curso (eso es del sistema, no de la persona) y luego

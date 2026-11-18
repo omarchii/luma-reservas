@@ -15,6 +15,7 @@ vi.mock('@/lib/publish/providers', async (orig) => ({
 
 import { GET } from '@/app/api/public/site/route';
 
+// El limitador es del módulo y dura toda la corrida del archivo: por eso cada prueba usa IPs propias.
 let n = 0;
 const call = (qs = '', ip = `10.0.0.${++n}`) => GET(new Request(`http://localhost:3000/api/public/site${qs}`, { headers: { 'x-real-ip': ip } }));
 
@@ -26,6 +27,21 @@ describe('GET /api/public/site', () => {
   it('404 sin publicación', async () => {
     const res = await call();
     expect(res.status).toBe(404);
+  });
+
+  it('si armar la copia falla, responde 500 con no-store y un mensaje simple', async () => {
+    holder.db = {
+      select: () => {
+        throw new Error('falla de prueba');
+      },
+    };
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await call('?publicacion=1');
+    expect(res.status).toBe(500);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.json()).toEqual({ error: 'No se pudo leer la página' });
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 
   it('400 con número inválido', async () => {
