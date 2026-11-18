@@ -6,7 +6,7 @@ import { logAudit } from '@/lib/audit';
 import { limitedText } from '@/lib/content/schemas';
 import { ConflictError, UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { approverIds, closeNotifications, notifyUsers } from '@/lib/notifications/service';
-import { assertCan, type Actor } from '@/lib/permissions/service';
+import { assertCan, getUserPermissions, type Actor } from '@/lib/permissions/service';
 import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { joinEs } from '@/lib/text';
@@ -293,6 +293,8 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   await db.transaction(async (tx) => {
     const { r, m } = await openForReview(tx, actor, id, opts, 'aprobar');
+    const coachPerms = r.requestedBy ? await getUserPermissions(tx, r.requestedBy) : new Set();
+    if (!coachPerms.has('perfil.proponer')) throw new UserFacingError('Esta persona ya no puede proponer cambios. Rechaza la solicitud.');
     // Si se borró la foto (y era lo único que pedía), la solicitud se quedó sin cambios.
     if (requestChanges(r).length === 0) throw new UserFacingError('La foto que mandó la coach ya no existe. Pídele que la suba de nuevo.');
     // Solo se ajustan los campos que la coach pidió cambiar.
@@ -318,7 +320,11 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
       .set({ status: 'aprobada', bio, certification, reviewedBy: actor.id, reviewedAt: new Date(), updatedAt: new Date() })
       .where(eq(profileChangeRequest.id, r.id));
     const what = joinEs(requestChanges(r));
-    await answerCoach(tx, r, `Aprobaron tu cambio de ${what}. Se verá en la página cuando se publique.`);
+    await answerCoach(
+      tx,
+      r,
+      anyChange ? `Aprobaron tu cambio de ${what}. Se verá en la página cuando se publique.` : 'Revisaron tu propuesta; tu perfil ya estaba así.',
+    );
     if (anyChange) {
       // Entidad "equipo": cuenta como un cambio de la página sin publicar (1C).
       const done = joinEs(requestChanges({ bio: changed.bio ?? null, certification: changed.certification ?? null, photoId: changed.photoId ?? null }));

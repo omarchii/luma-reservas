@@ -5,7 +5,7 @@ import type { Db } from '@/db';
 import { auditLog, photo, profileChangeRequest, teamMember } from '@/db/schema';
 import { ConflictError } from '@/lib/errors';
 import { countUnread, listNotifications } from '@/lib/notifications/service';
-import { syncCatalog, type Actor } from '@/lib/permissions/service';
+import { setUserPermission, syncCatalog, type Actor } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import {
@@ -187,6 +187,32 @@ describe('aprobar y rechazar', () => {
     expect((await getRequestForReview(db, storage, duena, id))?.request.status).toBe('aprobada');
     const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'perfil.aprobar'));
     expect(log).toMatchObject({ entity: 'solicitud', entityId: id, summary: 'Aprobó la solicitud de Gaby, pero su perfil ya decía eso: no cambió nada' });
+  });
+
+  it('quien pierde "aprobar" deja de tener avisos de solicitudes por revisar', async () => {
+    await abrir();
+    expect(await countUnread(db, duena2.id)).toBe(1);
+    await setUserPermission(db, duena, duena2.id, 'perfil.aprobar', false);
+    expect(await countUnread(db, duena2.id)).toBe(0);
+    // A quien conserva el permiso no se le toca.
+    expect(await countUnread(db, duena.id)).toBe(1);
+  });
+
+  it('no se aprueba si la coach ya no puede proponer cambios', async () => {
+    const id = await abrir();
+    const seen = await visto(id);
+    await setUserPermission(db, duena, coach.id, 'perfil.proponer', false);
+    await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toThrow('Esta persona ya no puede proponer cambios. Rechaza la solicitud.');
+    expect((await ficha()).bio).toBe('Bio vieja.');
+  });
+
+  it('aprobar algo que no cambia nada le dice a la coach que ya estaba así', async () => {
+    const id = (await submitProfileChange(db, coach, cambio('Otra bio.'))).id;
+    // La ficha pasa a decir lo mismo que pide la coach (la versión sube, así que se vuelve a abrir).
+    await db.update(teamMember).set({ bio: 'Otra bio.', version: 2 }).where(eq(teamMember.id, fichaId));
+    await approveProfileChange(db, duena, id, {}, await visto(id));
+    const [n] = await listNotifications(db, coach.id);
+    expect(n.message).toBe('Revisaron tu propuesta; tu perfil ya estaba así.');
   });
 
   it('si solo un campo ajustado queda igual, se cambia el otro', async () => {
