@@ -33,6 +33,7 @@ Notas:
 - **Correos.** Con `EMAIL_PROVIDER=console`, los correos (invitaciones, cambio de contraseña) se escriben en la terminal de `pnpm dev`, o del script que los manda.
 - **Datos iniciales.** `pnpm db:seed` sincroniza permisos y plantillas y carga los datos actuales de la web (datos del estudio y equipo, sin fotos). Se puede correr varias veces: lo que ya existe no se toca.
 - **Fotos de la web.** `pnpm fotos:importar ../web` lee `../web/public/images` y solo llena lo que sigue sin foto: fichas recién cargadas (sin foto y sin cambios) y espacios vacíos de la galería. Pide `PHOTO_STORAGE` explícito (`local` o `r2`) para no subir fotos al lugar equivocado; en PowerShell: `$env:PHOTO_STORAGE='local'; pnpm fotos:importar ../web`.
+- **Bases locales de antes de 1C.** Si tu `.pglite` se sembró antes de 1C, bórrala y vuelve a crearla, para que la publicación de arranque tome lo que tienes.
 - **Crear a la dueña.** `pnpm crear-duena --nombre "X" --correo y@z.mx` manda una invitación por correo. `--contrasena` es solo para pruebas locales y se rechaza en producción.
 
 ## Variables de entorno
@@ -54,6 +55,9 @@ Se leen de `.env.local` (ver `.env.example`).
 | `PUBLISH_PROVIDER` | `simulado` (termina solo a los pocos segundos) o `github` | opcional (sin ella, simulado) | obligatoria |
 | `PUBLISH_SIMULATED_SECONDS`, `PUBLISH_SIMULATED_FILE` | Cuánto tarda el simulador (3 s por defecto) y el archivo que lo hace fallar (por defecto `.publicar-simulado`; si dice `falla` o `no-dispara`, falla a propósito) | opcional | no |
 | `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO`, `GITHUB_WORKFLOW`, `GITHUB_BRANCH` | Token (solo Actions de `luma-web`), repo (`dueño/luma-web`), workflow (`pages-deploy.yml`) y rama (`main`) | no | token y repo con `github`; workflow y rama tienen valor por defecto |
+| `CORREO_DESARROLLADOR` | A dónde llegan los avisos técnicos (vencimiento del token) | opcional | obligatoria |
+| `DATABASE_SSL`, `DATABASE_PUBLIC_URL`, `USAR_URL_PUBLICA` | Solo para la carga inicial desde la computadora (ver Producción) | no | temporales |
+| `LIMPIEZA` | `1` corre la limpieza diaria también en local | opcional | no |
 | `NEXT_PUBLIC_WEB_URL` | Dirección de la web para "Ver mi página" | opcional (sin ella, `https://lumapilates.mx`) | recomendada |
 
 Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; si falta `PUBLISH_PROVIDER`, trae un valor que no es `simulado` ni `github`, o es `github` sin `GITHUB_TOKEN_PUBLICAR` o `GITHUB_REPO`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace la revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`.
@@ -62,6 +66,7 @@ Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que lla
 
 ```
 pnpm test        # lógica y permisos (Vitest, base en memoria)
+pnpm test:pg     # Postgres real (la primera vez descarga sus binarios)
 pnpm test:e2e    # navegador (Playwright, puerto 3100, base .pglite-e2e)
 ```
 
@@ -86,6 +91,63 @@ Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm 
 - `/api/public/site` es la puerta que lee la web. Sin número, primero pone al día la publicación en curso (si ya terminó, la marca lista o fallida) y entrega la última publicación lista. Con `?publicacion=N` entrega esa copia solo si está publicando o es la última lista; una lista vieja, una fallida o una inexistente no salen.
 - Para probar el simulador: escribe `falla` (o `no-dispara`) en `.publicar-simulado` y publica; borra el archivo para que vuelva a salir bien.
 - Para ver la web local con lo publicado: con `pnpm dev` corriendo aquí, en `..\web` corre `SISTEMA_URL=http://localhost:3000 pnpm build` y `pnpm preview`.
+
+## Producción (Railway)
+
+Un proyecto en Railway con dos servicios: **Postgres** y la **app**, que se despliega sola con cada push a `main`. Postgres debe estar en zona horaria UTC (Railway lo trae así); el código anterior a la migración 0007 solo lee bien las fechas en UTC.
+
+### Ajustes de la app (en el panel de Railway; Railway ya no lee `railway.json`)
+
+| Ajuste | Valor |
+| --- | --- |
+| Rama | `main` |
+| Build command | `pnpm build` |
+| Start command | `pnpm start` |
+| Pre-deploy command | `pnpm release` |
+| Healthcheck path | `/api/salud` |
+| Dominio | `reservas.lumapilates.mx` (CNAME en Cloudflare con la nube **gris**) |
+
+Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.1).
+
+### Variables
+
+`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://reservas.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <no-responder@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `CORREO_DESARROLLADOR`.
+
+`R2_PUBLIC_URL` y `NEXT_PUBLIC_WEB_URL` se leen al construir: si cambian, hay que volver a desplegar.
+
+### Lista de comprobación del despliegue
+
+- El healthcheck `/api/salud` responde y el despliegue queda activo.
+- Revisar en el registro de Railway que no salga el aviso [ip] (falta X-Real-IP): si sale, `reservas.lumapilates.mx` tiene la nube naranja de Cloudflare y hay que ponerla gris.
+
+### Token de GitHub para publicar
+
+- De grano fino, dueño `omarchii`, solo el repo `luma-web`, permiso **Actions: lectura y escritura**, 1 año.
+- **Vence el: (anotar la fecha al crearlo).**
+- 30 días antes, el sistema manda un correo a `CORREO_DESARROLLADOR`. Para cambiarlo: crear uno nuevo igual, pegarlo en `GITHUB_TOKEN_PUBLICAR` en Railway y anotar la fecha nueva aquí.
+
+### Carga inicial (una vez, desde la computadora)
+
+Con la herramienta de Railway (`npm i -g @railway/cli` y `railway login`, `railway link` al proyecto):
+
+1. En Railway › Postgres › Settings › Networking, activar la conexión pública (TCP proxy) solo para esto. En la app, agregar la variable `DATABASE_PUBLIC_URL=${{Postgres.DATABASE_PUBLIC_URL}}`.
+2. En PowerShell, desde `reservas`: `$env:USAR_URL_PUBLICA='1'; $env:PHOTO_STORAGE='r2'`.
+3. Fotos de la web a R2: `railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm fotos:importar ../web`.
+4. Las dueñas: `railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm crear-duena --nombre "Ximena" --correo <su correo>` (y Valeria y Angelia). Les llega la invitación.
+5. Quitar `DATABASE_PUBLIC_URL` de la app y desactivar la conexión pública de Postgres.
+
+### Migraciones
+
+- Toda migración es compatible con la versión anterior del código: primero se agrega lo nuevo; lo viejo se quita en un despliegue posterior. Así, si `release` migra y luego falla, la versión anterior sigue funcionando.
+- `db:seed` se puede correr muchas veces; no puede fallar por datos que ya existen.
+
+### Respaldos
+
+Railway › Postgres › Backups: diarios (6 días), semanales (27) y mensuales (89). PITR (recuperación a un punto en el tiempo), si el plan lo permite. Restaurar crea un servicio nuevo: se cambia `DATABASE_URL` de la app a ese servicio y se vuelve a desplegar. Antes de abrir reservas (sub-proyecto 2): plan Pro o PITR activo.
+
+### Limpieza diaria
+
+En producción el servidor borra cada día las fotos que nada usa (con más de 24 horas; cuentan como usadas las de cualquier publicación) y los avisos de más de 180 días. A mano: `pnpm limpiar`.
 
 ## Mapa de carpetas
 
@@ -149,7 +211,7 @@ Editar `src/db/schema`, correr `pnpm db:generate`, subir la carpeta `drizzle/` y
 
 ## Qué falta
 
-Ver "Qué queda para 1D" al final del plan `docs/superpowers/plans/2026-11-17-nucleo-1c-publicacion.md` y los pendientes de 1A y 1B en sus planes. En resumen: despliegue en Railway, R2 y correo reales, la primera publicación real con GitHub y las cabeceras de IP de Railway.
+Lo que salió al ejecutar 1D y su destino está al final de `docs/superpowers/plans/2026-11-18-nucleo-1d-produccion.md`, en "Pendientes que salieron al ejecutar 1D".
 
 ## Reglas
 

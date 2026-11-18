@@ -3186,4 +3186,13 @@ Todo sin texto técnico en pantalla. Con esto queda cerrado el proyecto 1.
 
 ## Pendientes que salieron al ejecutar 1D
 
-(Se llenan en la Task 22 y al cerrar.)
+- Código postal y ciudad del JSON-LD de la web siguen fijos aunque la dirección es editable → sub-proyecto 2 (separar el CP en Datos del estudio).
+- Los botones de compra de la web siguen en Acuity → sub-proyecto 2.
+- La tabla `rate_limit` se limpia de forma oportunista (Better Auth) → vigilar; limpiar en la tarea diaria si crece.
+- Diferencia de tiempo de "Olvidé mi contraseña" entre correo existente y no existente (permite saber si un correo existe) → sub-proyecto 2 (enviar en segundo plano).
+- `embedded-postgres` está fijado en una beta (17.11.0-beta.19) → cambiar a estable cuando salga.
+- `readState` no tipa el valor por clave → mejora menor.
+- Si se activa two-factor, `deleteResetTokens` (borra por `value`) también borraría sus filas → acotar por tipo antes de activarlo.
+- Railway Pro o PITR antes de abrir reservas (condición del sub-proyecto 2).
+- Traspaso del dominio (propiedad y titular) antes del 13-feb-2027 y cuentas al estudio → pasos del usuario.
+- Galería en computadora queda más alta (cuadros cuadrados de verdad) → confirmar con la dueña en la prueba real.

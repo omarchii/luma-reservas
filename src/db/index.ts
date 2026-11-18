@@ -15,7 +15,11 @@ export function isPglite(url: string) {
   return url.startsWith('pglite:');
 }
 
-/** Conexión a Postgres: pool de 10 (una sola instancia en Railway). SSL solo con DATABASE_SSL=1 (la URL pública). */
+/**
+ * Conexión a Postgres: pool de 10 (una sola instancia en Railway). SSL solo con DATABASE_SSL=1 (la URL pública).
+ * `rejectUnauthorized: false` porque el proxy público de Railway usa un certificado propio; solo se usa
+ * para la carga inicial desde la computadora (la app usa la URL interna).
+ */
 export function pgConfig(url: string, env: Record<string, string | undefined> = process.env) {
   return { connectionString: url, max: 10, ...(env.DATABASE_SSL === '1' && { ssl: { rejectUnauthorized: false } }) };
 }
