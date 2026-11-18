@@ -1,6 +1,6 @@
 # LÜMA · Sistema
 
-Panel del estudio LÜMA Pilates: cuentas del equipo y permisos, datos del estudio, equipo (con foto y vista previa de la tarjeta de la web), solicitudes de cambio de las coaches, avisos dentro del panel, galería y "Ver como". Las reservas llegan después.
+Panel del estudio LÜMA Pilates: cuentas del equipo y permisos, datos del estudio, equipo (con foto y vista previa de la tarjeta de la web), solicitudes de cambio de las coaches, avisos dentro del panel, galería, publicar la página con su resumen de cambios y "Ver como". Las reservas llegan después.
 
 Next.js 16 + TypeScript + Drizzle + Better Auth + Tailwind 4 + shadcn/ui (Base UI). Base local con PGlite; en producción, Postgres.
 
@@ -51,8 +51,12 @@ Se leen de `.env.local` (ver `.env.example`).
 | `PHOTO_DIR` | Carpeta de las fotos con `local` | opcional (`.fotos`) | no |
 | `PHOTO_ALLOW_LOCAL_IN_PRODUCTION` | `1` para aceptar `PHOTO_STORAGE=local` en producción (solo si la carpeta es un volumen que no se borra al desplegar) | no | casi nunca |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Cuenta, llaves, bucket y dominio público de R2 | no | todas, con `r2` |
+| `PUBLISH_PROVIDER` | `simulado` (termina solo a los pocos segundos) o `github` | opcional (sin ella, simulado) | obligatoria |
+| `PUBLISH_SIMULATED_SECONDS`, `PUBLISH_SIMULATED_FILE` | Cuánto tarda el simulador (3 s por defecto) y el archivo que lo hace fallar (por defecto `.publicar-simulado`; si dice `falla` o `no-dispara`, falla a propósito) | opcional | no |
+| `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO`, `GITHUB_WORKFLOW`, `GITHUB_BRANCH` | Token (solo Actions de `luma-web`), repo (`dueño/luma-web`), workflow (`pages-deploy.yml`) y rama (`main`) | no | token y repo con `github`; workflow y rama tienen valor por defecto |
+| `NEXT_PUBLIC_WEB_URL` | Dirección de la web para "Ver mi página" | opcional (sin ella, `https://lumapilates.mx`) | recomendada |
 
-Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace esta revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`.
+Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. Las variables de publicar no entran en esta revisión: `PUBLISH_PROVIDER` (que falte en producción, un valor que no sea `simulado` ni `github`, o `github` sin `GITHUB_TOKEN_PUBLICAR` o `GITHUB_REPO`) falla al primer uso de Publicar, no al arrancar. `pnpm build` no hace la revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`.
 
 ## Pruebas
 
@@ -65,12 +69,22 @@ La primera vez de las pruebas e2e hace falta `pnpm exec playwright install chrom
 
 Cómo están armadas las e2e:
 
+- El servidor e2e usa `PUBLISH_PROVIDER=simulado`, `PUBLISH_SIMULATED_SECONDS=2` y `PUBLISH_SIMULATED_FILE=.publicar-simulado-e2e` (ver `playwright.config.ts`), para no pisar el archivo del simulador de desarrollo.
 - `scripts/e2e-prepare.ts` borra y vuelve a crear `.pglite-e2e/` y `.fotos-e2e/` en cada corrida: migra, siembra, crea a la dueña (`ximena@prueba.mx`) y a una coach ligada a la ficha de Gaby (`coach@prueba.mx`), y genera las fotos de prueba en `tests/e2e/fixtures/` (no van a git). Luego levanta `next dev -p 3100`, que no choca con el servidor de desarrollo.
 - Proyectos de Playwright, en orden: `preparar` (entra una vez con cada persona y guarda la sesión en `tests/e2e/.auth/`, por el límite de 5 entradas por minuto), `computadora` y `telefono` (los `*.spec.ts`), y al final `solicitudes` (`solicitudes.flujo.ts`), que deja avisos que las otras pruebas no esperan.
 - Las pantallas marcan `<html data-hydrated>` cuando React ya tomó la página (`src/components/shell/hydration-marker.tsx`); las pruebas lo esperan antes de tocar algo (`tests/e2e/helpers.ts`).
 - Corren con un solo worker: comparten la misma base.
 
 Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
+
+## Publicar
+
+- Cada publicación congela una copia de lo que sale en la página (tabla `publication`). "Sin publicar" es la diferencia entre lo guardado y la última copia buena (`src/lib/publish/diff.ts`).
+- Al sembrar se crea la publicación de arranque con lo que hoy muestra la web; `fotos:importar` la pone al día mientras sea la única.
+- Publicar dispara el workflow de `luma-web` y el panel pregunta cómo va cada pocos segundos (como mucho una consulta a GitHub cada 5 s, aunque haya varias pantallas abiertas); a los 15 minutos sin terminar cuenta como falla.
+- `/api/public/site` es la puerta que lee la web. Sin número, primero pone al día la publicación en curso (si ya terminó, la marca lista o fallida) y entrega la última publicación lista. Con `?publicacion=N` entrega esa copia solo si está publicando o es la última lista; una lista vieja, una fallida o una inexistente no salen.
+- Para probar el simulador: escribe `falla` (o `no-dispara`) en `.publicar-simulado` y publica; borra el archivo para que vuelva a salir bien.
+- Para ver la web local con lo publicado: con `pnpm dev` corriendo aquí, en `..\web` corre `SISTEMA_URL=http://localhost:3000 pnpm build` y `pnpm preview`.
 
 ## Mapa de carpetas
 
@@ -84,6 +98,7 @@ src/lib/photos/     procesar fotos (sharp), almacén (disco, memoria, R2) y para
 src/lib/team/       equipo y solicitudes de cambio de las coaches
 src/lib/notifications/ avisos dentro del panel (campanita)
 src/lib/gallery/    los 3 espacios de la galería
+src/lib/publish/    copias publicadas, cambios sin publicar, regresar y puerta pública
 src/lib/view-as.ts  "Ver como": cookie firmada y guardia de escritura
 src/lib/permissions/ catálogo de permisos, plantillas por rol y servicio (assertCan)
 src/lib/email/      envío de correos (drivers console y resend) y plantillas
@@ -133,7 +148,7 @@ Editar `src/db/schema`, correr `pnpm db:generate`, subir la carpeta `drizzle/` y
 
 ## Qué falta
 
-Ver "Qué queda para 1C" al final del plan `docs/superpowers/plans/2026-11-17-nucleo-1b-contenido.md` y los pendientes de 1A en `docs/superpowers/plans/2026-11-16-nucleo-1a-cimientos.md`. En resumen: Publicar (cambios sin publicar, `/api/public/site`, la web lee el endpoint), despliegue en Railway, R2 y correo reales, y configurar las cabeceras de IP de Railway para el límite de intentos de entrada.
+Ver "Qué queda para 1D" al final del plan `docs/superpowers/plans/2026-11-17-nucleo-1c-publicacion.md` y los pendientes de 1A y 1B en sus planes. En resumen: despliegue en Railway, R2 y correo reales, la primera publicación real con GitHub y las cabeceras de IP de Railway.
 
 ## Reglas
 

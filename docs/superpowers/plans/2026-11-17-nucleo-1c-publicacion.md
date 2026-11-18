@@ -4180,3 +4180,62 @@ git commit -m "README de publicar y pendientes para 1D"
 - **Puerta pública:** revisar `x-forwarded-for` detrás del proxy de Railway para el límite de consultas, y que `BETTER_AUTH_URL` sea la dirección pública con la que se arman las fotos.
 - **Pendientes de endurecimiento de 1A y 1B:** ver "Pendientes que salieron al ejecutar 1A" (plan 1A) y "Pendientes que salieron al ejecutar 1B" (plan 1B).
 - **Web:** los dos espacios "cuadrados" de la galería (revisar el recorte con fotos del sistema).
+
+### Pendientes que salieron al ejecutar 1C
+
+**Sistema: publicar y servicio**
+
+- Un ajuste guardado inválido entra crudo a la copia (`toRecord` solo lo registra); falta además una prueba de galería con foto.
+- La huella del orden del equipo usa nombres: dos fichas con el mismo nombre no detectan el choque. La huella de "Ahora saldrá X" solo cubre la foto. `SLOT_SHAPES` está duplicado de `GALLERY_SLOTS`.
+- El refresh y el ensure de arranque no son atómicos (dos `db:seed` a la vez en Postgres real). El refresh exige "única publicación": si la primera de la dueña falla, las fotos importadas después cuentan como cambios.
+- Bases locales sembradas en 1B: recrear la base para que la copia de arranque tome lo editado.
+- Rechazar `PUBLISH_PROVIDER=simulado` en producción (o avisar). Hoy `PUBLISH_PROVIDER` y las variables de GitHub solo se revisan al primer uso de Publicar, no al arrancar (`src/lib/env-check.ts`).
+- Validar la forma de `GITHUB_REPO`.
+- El nombre de corrida "Publicación N" puede chocar si otra base (staging o local con `github`) dispara al mismo repo, o tras restaurar la base a un punto en el tiempo. Verificar si `dispatches` devuelve `workflow_run_id` (`return_run_details`) y usarlo.
+- Confirmar en Postgres real que repeatable read da 23505 (no 40001) con dos Publicar a la vez.
+- Un dispatch que GitHub aceptó pero se cortó por tiempo marca fallo aunque despliegue: decidir qué entrega `/api/public/site` de una fila `fallo`.
+- El plazo mezcla el reloj de la app y el de Postgres. Los 15 minutos cuentan desde `startedAt` e incluyen la espera por concurrencia: una publicación detrás de un push largo puede marcarse fallo aunque despliegue.
+- "Quién y cuándo" se calcula por cosa, no por campo, y queda vacío si la transacción confirmó después de la copia (`authorsFor` por entidad). `getPublishView` lee fuera de transacción.
+- Regresar deja bitácora doble (servicio y `publicar.regresar`) y no es atómica; Deshacer no deja entrada propia. Regresar un campo de una solicitud aprobada no avisa a la coach (decisión de diseño pendiente).
+- `revert.ts` reconoce `LIST_CHANGED` comparando texto: usar un error con tipo.
+- Visible y orden no llevan versión esperada en los servicios (ventana mínima de choque). Si 1D limpia fotos, hay choque falso con el `photoId` de una foto borrada.
+- Prueba unitaria de `approvedUnpublished`.
+- Carrera teórica: si alguien del panel preguntó hace menos de 5 s y GitHub aún decía "corriendo", la puerta sin número entrega la copia N-1.
+
+**Puerta pública (`/api/public/site`)**
+
+- El límite de consultas toma el primer valor de `x-forwarded-for` (falsificable): usar el que añade el proxy de Railway (último salto o cabecera documentada). El límite está en memoria, o sea una sola instancia. El prune ordena unas 5000 entradas por llave nueva bajo ataque: quitar en bloque.
+- `estudio` entrega todos los `SETTING_KEYS` sin lista de permitidos: en los sub-proyectos 2 a 4 puede filtrar ajustes privados. Usar una lista explícita o una prueba que falle si crecen.
+- `max-age=60` con CDN puede dar una copia vieja a un build por push.
+- `/api/publicacion` no tiene try/catch (500 genérico sin `no-store`). Cada GET arma `buildPublicSite` y el diff (costo con varias pestañas); faltan pruebas de las acciones y de la ruta de estado.
+
+**Interfaz y accesibilidad**
+
+- El Toaster no tiene `containerAriaLabel`: anuncia "Notifications alt+T" en inglés. Los avisos de sonner salen arriba al centro y tapan el estado de la cabecera en computadora: moverlos abajo a la derecha.
+- Deshacer dura 8 s, que puede ser poco (WCAG 2.2.1).
+- El lector lee "Publicar , 1 sin publicar" (espacio antes de la coma; también en Equipo).
+- El layout no usa `viewportFit: cover`, así que safe-area vale 0.
+- En "Ver como" de una dueña, Publicar se ve activo (el servidor lo bloquea).
+- Al cerrar el panel por un enlace a la misma pantalla, el foco queda en el body. El panel queda abierto al angostar la ventana.
+- Tras una falla y "regresar todo", la línea y la cabecera dicen "tus cambios siguen guardados" sin que haya cambios. "Revisa que tengas internet" no aplica si falló el build.
+- Diseño: textos alt de fotos genéricos ("Foto nueva de Gaby" en el diseño; "Tu foto nueva" aunque solo cambió la bio). La lista de ¡Listo! va en futuro ("Ya no saldrá") y el diseño dice "Ya no sale". `diff.ts:78` usa `JSON.stringify` para ajustes que no son texto ni horario y llegaría a pantalla.
+- Diseño: el aviso cuenta todos los cambios del sitio, no los de esa pantalla. Faltan el ícono, las miniaturas y la línea "Antes de publicar verás..." de la tarjeta. Mostrar nombre y puesto publicados en "Hoy en tu página" y las tarjetas lado a lado, como el diseño.
+- Consulta doble al primer montaje del panel de publicar.
+
+**Mi perfil**
+
+- Mostrar en "Hoy en tu página" el nombre y el puesto publicados, y las tarjetas lado a lado como el diseño (mismo punto que el de arriba, de la pantalla de la coach).
+
+**Web: datos y workflow**
+
+- Sin reintento del fetch en el build de publicación: una falla pasajera tumba la publicación.
+- Un `main` protegido rompe el push de la copia. La copia viene de una segunda consulta (no de lo que usó el build) y su fecha es `startedAt`.
+- Timeout a nivel de job en `guardar-copia`.
+- Para la dueña: Contacto › Ubicación ahora dice "…SM.523, CP 77535" (antes "…, Cancún") porque viene del sistema. La dirección del JSON-LD sigue en código (no cambia si se edita en el sistema). El fondo de las tarjetas del equipo alterna (solo se nota sin foto). Los cuadros de la galería usan fotos cuadradas del sistema.
+
+**Pruebas**
+
+- `preparar.setup.ts`: `toHaveURL` de 5 s intermitente en la primera compilación de `next dev`.
+- `publicar.spec` depende de que `contenido.spec` deje la foto de galería descrita (acoplamiento entre archivos).
+- No hay prueba e2e de la tarjeta flotante de la coach durante una publicación (haría falta un modo "espera" del simulador), ni del cierre del panel al navegar ni de la tarjeta sin `canPublish`.
+- Las pruebas unitarias dan timeouts con la máquina cargada: usar `--maxWorkers=3` y timeouts de 60 s.
