@@ -15,6 +15,18 @@ export type ChangeTarget =
   | { kind: 'order' }
   | { kind: 'gallery'; slot: number; field: 'photo' | 'alt' };
 
+/**
+ * Dónde anotan los servicios un cambio de ese renglón en `audit_log`: la entidad, su id (ninguno para el orden)
+ * y el campo, con los mismos nombres de "Vas a publicar". Lo usan "quién y cuándo" y Regresar o Deshacer.
+ */
+export function auditKeyOf(t: ChangeTarget): { entity: string; entityId?: string; field: string } {
+  if (t.kind === 'setting') return { entity: 'estudio', entityId: t.key, field: t.field };
+  if (t.kind === 'gallery') return { entity: 'galeria', entityId: String(t.slot), field: t.field };
+  if (t.kind === 'order') return { entity: 'equipo', field: 'order' };
+  if (t.kind === 'visible') return { entity: 'equipo', entityId: t.id, field: 'visible' };
+  return { entity: 'equipo', entityId: t.id, field: t.field };
+}
+
 /** Un lado del "antes y ahora". `P` es la foto: claves en el servidor, direcciones en la pantalla. */
 export type ChangeSide<P = SitePhoto> =
   | { type: 'text'; text: string }
@@ -75,14 +87,21 @@ export function changeId(t: ChangeTarget): string {
  * Cómo se ve un dato del estudio: texto, horario renglón por renglón, Sí o No, o el número.
  * Cualquier otra cosa no se muestra como JSON: sale "Sin dato" y se anota en el registro.
  */
-function settingSide(key: SettingKey, value: unknown): ChangeSide {
+// Un aviso por clave y campo en la vida del proceso: la vista se arma en cada consulta y no debe llenar el registro.
+const warnedSides = new Set<string>();
+
+function settingSide(key: SettingKey, value: unknown, field = ''): ChangeSide {
   if (key === 'horario' && Array.isArray(value)) {
     return { type: 'list', items: (value as { dias: string; horas: string }[]).map((r) => `${r.dias}: ${r.horas}`) };
   }
   if (typeof value === 'string') return { type: 'text', text: value === '' ? EMPTY : value };
   if (typeof value === 'boolean') return { type: 'text', text: value ? 'Sí' : 'No' };
   if (typeof value === 'number') return { type: 'text', text: String(value) };
-  if (value != null) console.warn(`[publicar] el dato "${key}" no es texto ni horario; se muestra como "${EMPTY}"`, value);
+  const id = `${key}.${field}`;
+  if (value != null && !warnedSides.has(id)) {
+    warnedSides.add(id);
+    console.warn(`[publicar] el dato "${id}" no es texto ni horario; se muestra como "${EMPTY}"`, value);
+  }
   return { type: 'text', text: EMPTY };
 }
 /** Solo para las pruebas. */
@@ -129,8 +148,8 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
           { kind: 'setting', key, field },
           `Cambió ${labels[field]} del estudio`,
           `${capitalize(labels[field])} quedó como está en tu página.`,
-          settingSide(key, a[field]),
-          settingSide(key, b[field]),
+          settingSide(key, a[field], field),
+          settingSide(key, b[field], field),
           'estudio.editar',
         ),
       );

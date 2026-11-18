@@ -144,6 +144,19 @@ describe('equipo', () => {
     expect(await lastAudit()).toMatchObject({ action: 'equipo.mostrar', summary: 'Volvió a mostrar a Gaby en la página' });
   });
 
+  it('ocultar devuelve la versión nueva y con ella se puede guardar otro campo sin choque', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, gaby);
+    const v0 = (await getTeamMember(db, storage, id))!.version;
+    const hidden = await setTeamMemberVisible(db, duena, id, false, { expectedVersion: v0 });
+    expect(hidden.version).toBe(v0 + 1);
+    const shown = await setTeamMemberVisible(db, duena, id, true, { expectedVersion: hidden.version });
+    const saved = await updateTeamMember(db, duena, id, { ...gaby, bio: 'Otra bio' }, { expectedVersion: shown.version });
+    expect(saved.version).toBe(shown.version + 1);
+    // Ya como se pide pero con una versión vieja: sigue siendo un choque.
+    await expect(setTeamMemberVisible(db, duena, id, true, { expectedVersion: v0 })).rejects.toBeInstanceOf(ConflictError);
+  });
+
   it('reordena con la lista completa', async () => {
     const duena = await makeMember(db);
     const a = await createTeamMember(db, duena, gaby);

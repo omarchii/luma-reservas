@@ -9,7 +9,7 @@ import { assertCan, type Actor } from '@/lib/permissions/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { SETTING_LABELS } from '@/lib/settings/schemas';
 import { invalidSettingKeys } from '@/lib/settings/service';
-import { diffSite, missingAltSlots, type ChangeSide, type ChangeTarget, type SiteChange } from './diff';
+import { auditKeyOf, diffSite, missingAltSlots, type ChangeSide, type SiteChange } from './diff';
 import { ALREADY_PUBLISHING, MISSING_ALT, NOTHING_TO_PUBLISH, PUBLISH_FAILED, invalidSettingsMessage } from './messages';
 import { DispatchUncertainError, type Publisher, type RunCheck } from './providers';
 import { buildPublicSite, type SiteSnapshot } from './site';
@@ -43,7 +43,9 @@ const NOTHING_PUBLISHED = { formato: 1, estudio: {}, equipo: [], galeria: [] } a
 
 /** Lo publicado, lo guardado hoy y la diferencia entre los dos. */
 export async function pendingChanges(db: DbOrTx) {
-  const [done, current] = await Promise.all([lastDone(db), buildPublicSite(db)]);
+  // Una tras otra: dentro de una transacción (Regresar, la vista) las consultas van en fila de todos modos.
+  const done = await lastDone(db);
+  const current = await buildPublicSite(db);
   const published = (done?.snapshot as SiteSnapshot | undefined) ?? NOTHING_PUBLISHED;
   return { done, published, current, changes: diffSite(published, current) };
 }
@@ -180,13 +182,6 @@ export async function refreshPublication(db: Db, publisher: Publisher, now?: Dat
   }
 }
 
-/** El nombre del campo de un renglón, como lo anotan los servicios en `audit_log.fields`. */
-function fieldOf(t: ChangeTarget): string {
-  if (t.kind === 'visible') return 'visible';
-  if (t.kind === 'order') return 'order';
-  return t.field;
-}
-
 /** Margen antes de la publicación anterior: la fecha de una entrada es la del inicio de su transacción. */
 const AUTHOR_MARGIN_MS = 10 * 60_000;
 
@@ -199,21 +194,15 @@ async function authorsFor(db: DbOrTx, changes: SiteChange[], since: Date | null)
   if (changes.length === 0) return out;
   const from = since ? new Date(since.getTime() - AUTHOR_MARGIN_MS) : null;
   const rows = await db
-    .select({ entity: auditLog.entity, entityId: auditLog.entityId, action: auditLog.action, fields: auditLog.fields, createdAt: auditLog.createdAt, name: user.name })
+    .select({ entity: auditLog.entity, entityId: auditLog.entityId, fields: auditLog.fields, createdAt: auditLog.createdAt, name: user.name })
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
     .where(and(inArray(auditLog.entity, ['estudio', 'equipo', 'galeria']), from ? gt(auditLog.createdAt, from) : undefined))
     .orderBy(desc(auditLog.createdAt));
   for (const c of changes) {
-    const t = c.target;
-    const field = fieldOf(t);
-    const hit = rows.find((r) => {
-      if (r.fields && !r.fields.includes(field)) return false;
-      if (t.kind === 'setting') return r.entity === 'estudio' && r.entityId === t.key;
-      if (t.kind === 'order') return r.action === 'equipo.ordenar';
-      if (t.kind === 'gallery') return r.entity === 'galeria' && r.entityId === String(t.slot);
-      return r.entity === 'equipo' && r.entityId === t.id;
-    });
+    const k = auditKeyOf(c.target);
+    // El orden no lleva id: sus entradas son las de `equipo` sin id (ordenar, y regresar o deshacer el orden).
+    const hit = rows.find((r) => r.entity === k.entity && r.entityId === (k.entityId ?? null) && (!r.fields || r.fields.includes(k.field)));
     if (hit) out.set(c.id, { name: hit.name, at: hit.createdAt });
   }
   return out;
@@ -239,7 +228,7 @@ export function getPublishView(db: Db, viewer: Actor, storage: Pick<PhotoStorage
 }
 
 async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now: Date): Promise<PublishView> {
-  // En orden y no con Promise.all: dentro de una transacción las consultas van una tras otra de todos modos.
+  // Una tras otra, como en pendingChanges: dentro de una transacción no se pueden mandar a la vez.
   const { done, current, changes } = await pendingChanges(db);
   const run = await running(db);
   const latest = await latestFinished(db);

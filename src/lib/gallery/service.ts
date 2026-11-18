@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { Db, DbOrTx } from '@/db';
+import type { DbOrTx } from '@/db';
 import { gallerySlot } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { limitedText } from '@/lib/content/schemas';
@@ -63,7 +63,14 @@ function changedFields(current: SlotRow | null | undefined, input: SlotInput): {
 
 export type GallerySlotSaved = { version: number; missingAlt: boolean; value: { photoId: string; alt: string } };
 
-export async function saveGallerySlot(db: Db, actor: Actor, slot: number, raw: unknown, opts: { expectedVersion: number | null; force?: boolean }): Promise<GallerySlotSaved> {
+/** Con `audit: false` no se anota en la bitácora: quien llama escribe su propia entrada (Regresar y Deshacer). */
+export async function saveGallerySlot(
+  db: DbOrTx,
+  actor: Actor,
+  slot: number,
+  raw: unknown,
+  opts: { expectedVersion: number | null; force?: boolean; audit?: false },
+): Promise<GallerySlotSaved> {
   assertCan(actor, 'galeria.editar');
   const def = GALLERY_SLOTS.find((s) => s.slot === slot);
   if (!def) throw new UserFacingError('Revisa los datos.');
@@ -99,7 +106,7 @@ export async function saveGallerySlot(db: Db, actor: Actor, slot: number, raw: u
       version = current.version + 1;
       await tx.update(gallerySlot).set({ ...input, version, updatedBy: actor.id, updatedAt: new Date() }).where(eq(gallerySlot.slot, slot));
     }
-    await logAudit(tx, {
+    if (opts.audit !== false) await logAudit(tx, {
       actorId: actor.id,
       action: 'galeria.guardar',
       entity: 'galeria',

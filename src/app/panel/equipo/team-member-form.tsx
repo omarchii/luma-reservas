@@ -106,6 +106,8 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
       }
       visibleRef.current = next;
       setVisible(next);
+      // Ocultar o mostrar sube la versión: sin esto, guardar otro campo después sería un falso choque.
+      form.setSavedVersion(r.data.version);
       router.refresh();
       // Si hay otro cambio en espera, su aviso reemplaza a este (mismo id): no se juntan avisos repetidos.
       if (queuedVisible.current !== null) return;
