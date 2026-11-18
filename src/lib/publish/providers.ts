@@ -207,6 +207,7 @@ export function publisherFromEnv(env: Record<string, string | undefined> = proce
   }
   if (provider && provider !== 'simulado') throw new Error(`PUBLISH_PROVIDER no válido: "${provider}". Usa "github" o "simulado".`);
   if (!provider && env.NODE_ENV === 'production') throw new Error('Falta PUBLISH_PROVIDER en producción');
+  if (env.NODE_ENV === 'production') throw new Error('PUBLISH_PROVIDER=simulado no se permite en producción: la dueña vería "¡Listo!" sin que su página cambie. Usa PUBLISH_PROVIDER=github.');
   const seconds = Number(env.PUBLISH_SIMULATED_SECONDS ?? 3);
   return simulatedPublisher({
     seconds: Number.isFinite(seconds) ? seconds : 3,

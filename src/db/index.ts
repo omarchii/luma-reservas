@@ -15,6 +15,11 @@ export function isPglite(url: string) {
   return url.startsWith('pglite:');
 }
 
+/** Conexión a Postgres: pool de 10 (una sola instancia en Railway). SSL solo con DATABASE_SSL=1 (la URL pública). */
+export function pgConfig(url: string, env: Record<string, string | undefined> = process.env) {
+  return { connectionString: url, max: 10, ...(env.DATABASE_SSL === '1' && { ssl: { rejectUnauthorized: false } }) };
+}
+
 /** `pglite:memory` = en memoria · `pglite:./carpeta` = archivo local · `postgres://…` = servidor. */
 export function createDb(url: string): Db {
   if (isPglite(url)) {
@@ -22,7 +27,7 @@ export function createDb(url: string): Db {
     const client = dir === 'memory' ? new PGlite() : new PGlite(dir);
     return drizzleLite({ client, schema }) as unknown as Db;
   }
-  return drizzlePg({ connection: url, schema });
+  return drizzlePg({ connection: pgConfig(url), schema });
 }
 
 export function databaseUrl(env: Record<string, string | undefined> = process.env) {

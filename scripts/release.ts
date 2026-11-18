@@ -1,0 +1,20 @@
+import './_env';
+import { closeDb, databaseUrl, db } from '../src/db';
+import { runMigrations } from '../src/db/migrate';
+import { seedContent } from '../src/lib/content/seed';
+import { syncCatalog } from '../src/lib/permissions/service';
+
+/** Lo que corre Railway antes de cada despliegue: migrar y luego sembrar. Si algo falla, el despliegue no sigue. */
+async function main() {
+  await runMigrations(db, databaseUrl());
+  console.log('[release] base de datos al día');
+  await syncCatalog(db);
+  await seedContent(db);
+  console.log('[release] permisos, plantillas y datos al día');
+  await closeDb();
+}
+
+main().catch((error) => {
+  console.error('[release] falló', error);
+  process.exit(1);
+});

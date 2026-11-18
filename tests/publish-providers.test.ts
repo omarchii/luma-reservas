@@ -198,7 +198,7 @@ describe('publisherFromEnv', () => {
   });
   it('en producción hay que decirlo', () => {
     expect(() => publisherFromEnv({ NODE_ENV: 'production' })).toThrow('Falta PUBLISH_PROVIDER en producción');
-    expect(() => publisherFromEnv({ NODE_ENV: 'production', PUBLISH_PROVIDER: 'simulado' })).not.toThrow();
+    expect(() => publisherFromEnv({ NODE_ENV: 'production', PUBLISH_PROVIDER: 'simulado' })).toThrow('no se permite en producción');
   });
   it('GitHub necesita su token y el repo', () => {
     expect(() => publisherFromEnv({ PUBLISH_PROVIDER: 'github' })).toThrow('Faltan GITHUB_TOKEN_PUBLICAR o GITHUB_REPO');
