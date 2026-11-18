@@ -78,7 +78,7 @@ export function Shell({
   member,
   badges,
   unread,
-  viewingAs,
+  viewAs,
   children,
 }: {
   member: { name: string; permissions: PermissionKey[] };
@@ -86,8 +86,8 @@ export function Shell({
   unread: UnreadStamp;
   /** Número junto a un destino del menú, por ejemplo solicitudes por revisar en Equipo. */
   badges?: Partial<Record<string, number>>;
-  /** Nombre de la persona que se ve con "Ver como", o null. */
-  viewingAs: string | null;
+  /** "Ver como": a quién se ve, o que terminó solo (venció o ya no vale) y hay que volver a la cuenta propia. */
+  viewAs: { name: string } | { ended: true } | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -127,11 +127,15 @@ export function Shell({
       </aside>
 
       <div className="flex min-h-dvh flex-col">
-        {viewingAs && (
-          <div role="status" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background md:px-10">
-            <p>
-              Estás viendo el sistema como <strong className="font-medium">{viewingAs}</strong>. En este modo no se guarda nada.
-            </p>
+        {viewAs && (
+          <div role="region" aria-label="Ver como" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background md:px-10">
+            {'name' in viewAs ? (
+              <p>
+                Estás viendo el sistema como <strong className="font-medium">{viewAs.name}</strong>. En este modo no se guarda nada.
+              </p>
+            ) : (
+              <p>&quot;Ver como&quot; terminó. Toca «Volver a mi cuenta» para seguir.</p>
+            )}
             <form action={stopViewAsAction}>
               <button type="submit" className="min-h-12 rounded-full bg-background px-5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background">
                 Volver a mi cuenta

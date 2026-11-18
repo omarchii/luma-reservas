@@ -3,26 +3,32 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { db } from '@/db';
-import type { ActionResult } from '@/lib/action-result';
+import { toActionError, type ActionResult } from '@/lib/action-result';
 import { logAudit } from '@/lib/audit';
 import { getPanelSession, requirePanelSession, viewAsSecret } from '@/lib/session';
-import { VIEW_AS_BLOCKED, VIEW_AS_COOKIE, VIEW_AS_SECONDS, resolveViewAs, signViewAs } from '@/lib/view-as';
+import { VIEW_AS_COOKIE, VIEW_AS_COOKIE_SECONDS, assertWritable, resolveViewAs, signViewAs } from '@/lib/view-as';
 
 /** Empieza "Ver como". Solo quien maneja cuentas, con otra persona activa. Al salir bien, el cliente lleva a Inicio. */
 export async function startViewAsAction(userId: string): Promise<ActionResult<void>> {
-  const { real, viewed, sessionId } = await requirePanelSession();
-  // Desde "Ver como" no se empieza otro: primero hay que volver a la cuenta propia.
-  if (viewed) return { ok: false, message: VIEW_AS_BLOCKED };
+  const session = await requirePanelSession();
+  const { real, sessionId } = session;
+  // Desde "Ver como" (o uno que terminó solo) no se empieza otro: primero hay que volver a la cuenta propia.
+  try {
+    assertWritable(session);
+  } catch (err) {
+    return toActionError(err);
+  }
   const target = typeof userId === 'string' ? await resolveViewAs(db, real, userId) : null;
   if (!target) return { ok: false, message: 'No se puede ver el sistema como esta persona.' };
+  // Primero la bitácora: si no se puede anotar, no empieza.
+  await logAudit(db, { actorId: real.id, action: 'cuenta.ver_como', entity: 'user', entityId: target.id, summary: `Empezó a ver el sistema como ${target.name}` });
   (await cookies()).set(VIEW_AS_COOKIE, signViewAs(await viewAsSecret(), sessionId, target.id), {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge: VIEW_AS_SECONDS,
+    maxAge: VIEW_AS_COOKIE_SECONDS,
   });
-  await logAudit(db, { actorId: real.id, action: 'cuenta.ver_como', entity: 'user', entityId: target.id, summary: `Empezó a ver el sistema como ${target.name}` });
   return { ok: true, data: undefined };
 }
 

@@ -1,8 +1,20 @@
+import { createHmac } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { loadMember, type Member } from '@/lib/member';
 import { syncCatalog } from '@/lib/permissions/service';
-import { VIEW_AS_BLOCKED, VIEW_AS_SECONDS, assertWritable, readViewAs, resolveViewAs, signViewAs, type PanelSession } from '@/lib/view-as';
+import {
+  VIEW_AS_BLOCKED,
+  VIEW_AS_COOKIE_SECONDS,
+  VIEW_AS_ENDED,
+  VIEW_AS_SECONDS,
+  assertWritable,
+  readViewAs,
+  resolvePanelViewAs,
+  resolveViewAs,
+  signViewAs,
+  type PanelSession,
+} from '@/lib/view-as';
 import { createTestDb, makeMember } from './helpers/db';
 
 // runAction lee la sesión de Next: aquí se reemplaza por una sesión de prueba.
@@ -50,25 +62,64 @@ describe('resolveViewAs', () => {
 describe('cookie firmada', () => {
   const secret = 'secreto-de-prueba-con-mas-de-32-letras';
   const now = Date.UTC(2026, 10, 17, 12);
+  const none = { status: 'none' };
 
-  it('vale para la misma sesión hasta que vence', () => {
+  it('vale para la misma sesión hasta que vence, y después se sabe que venció', () => {
     const v = signViewAs(secret, 'sesion-1', 'persona-1', now);
-    expect(readViewAs(secret, 'sesion-1', v, now)).toBe('persona-1');
-    expect(readViewAs(secret, 'sesion-1', v, now + (VIEW_AS_SECONDS - 1) * 1000)).toBe('persona-1');
-    expect(readViewAs(secret, 'sesion-1', v, now + VIEW_AS_SECONDS * 1000)).toBeUndefined();
+    expect(readViewAs(secret, 'sesion-1', v, now)).toEqual({ status: 'valid', targetId: 'persona-1' });
+    expect(readViewAs(secret, 'sesion-1', v, now + (VIEW_AS_SECONDS - 1) * 1000)).toEqual({ status: 'valid', targetId: 'persona-1' });
+    expect(readViewAs(secret, 'sesion-1', v, now + VIEW_AS_SECONDS * 1000)).toEqual({ status: 'expired', targetId: 'persona-1' });
+  });
+
+  it('la cookie dura más que la firma, para notar que venció', () => {
+    expect(VIEW_AS_COOKIE_SECONDS).toBeGreaterThan(VIEW_AS_SECONDS);
   });
 
   it('no sirve en otra sesión, con otro secreto ni modificada', () => {
     const v = signViewAs(secret, 'sesion-1', 'persona-1', now);
-    expect(readViewAs(secret, 'sesion-2', v, now)).toBeUndefined();
-    expect(readViewAs('otro-secreto-de-prueba-con-32-letras', 'sesion-1', v, now)).toBeUndefined();
+    expect(readViewAs(secret, 'sesion-2', v, now)).toEqual(none);
+    expect(readViewAs('otro-secreto-de-prueba-con-32-letras', 'sesion-1', v, now)).toEqual(none);
     const [, exp, sig] = v.split('.');
-    expect(readViewAs(secret, 'sesion-1', `persona-2.${exp}.${sig}`, now)).toBeUndefined();
-    expect(readViewAs(secret, 'sesion-1', `persona-1.${Number(exp) + 3600}.${sig}`, now)).toBeUndefined();
-    expect(readViewAs(secret, 'sesion-1', 'persona-1', now)).toBeUndefined();
-    expect(readViewAs(secret, 'sesion-1', '', now)).toBeUndefined();
-    expect(readViewAs(secret, 'sesion-1', undefined, now)).toBeUndefined();
-    expect(readViewAs(secret, 'sesion-1', `persona-1.abc.${sig}`, now)).toBeUndefined();
+    expect(readViewAs(secret, 'sesion-1', `persona-2.${exp}.${sig}`, now)).toEqual(none);
+    expect(readViewAs(secret, 'sesion-1', `persona-1.${Number(exp) + 3600}.${sig}`, now)).toEqual(none);
+    expect(readViewAs(secret, 'sesion-1', 'persona-1', now)).toEqual(none);
+    expect(readViewAs(secret, 'sesion-1', '', now)).toEqual(none);
+    expect(readViewAs(secret, 'sesion-1', undefined, now)).toEqual(none);
+    expect(readViewAs(secret, 'sesion-1', `persona-1.abc.${sig}`, now)).toEqual(none);
+  });
+
+  it('no firma con el secreto tal cual, sino con una llave propia', () => {
+    const v = signViewAs(secret, 'sesion-1', 'persona-1', now);
+    const [, exp, sig] = v.split('.');
+    const raw = createHmac('sha256', secret).update(`sesion-1:persona-1:${exp}`).digest('base64url');
+    expect(sig).not.toBe(raw);
+  });
+});
+
+describe('Ver como que terminó solo', () => {
+  it('sin cookie o de otra sesión: no hay Ver como', async () => {
+    const duena = (await loadMember(db, (await makeMember(db)).id))!;
+    expect(await resolvePanelViewAs(db, duena, { status: 'none' })).toEqual({ viewed: null, viewAsEnded: false });
+  });
+
+  it('vigente y con persona activa: se ve como ella', async () => {
+    const duena = (await loadMember(db, (await makeMember(db)).id))!;
+    const coach = await makeMember(db, { role: 'coach' });
+    const r = await resolvePanelViewAs(db, duena, { status: 'valid', targetId: coach.id });
+    expect(r.viewed?.id).toBe(coach.id);
+    expect(r.viewAsEnded).toBe(false);
+  });
+
+  it('vencida, persona desactivada o dueña sin permiso: terminó y no deja guardar', async () => {
+    const duena = (await loadMember(db, (await makeMember(db)).id))!;
+    const coach = await makeMember(db, { role: 'coach' });
+    const off = await makeMember(db, { active: false });
+    const sinPermiso: Member = { ...duena, permissions: new Set() };
+    const ended = { viewed: null, viewAsEnded: true };
+    expect(await resolvePanelViewAs(db, duena, { status: 'expired', targetId: coach.id })).toEqual(ended);
+    expect(await resolvePanelViewAs(db, duena, { status: 'valid', targetId: off.id })).toEqual(ended);
+    expect(await resolvePanelViewAs(db, sinPermiso, { status: 'valid', targetId: coach.id })).toEqual(ended);
+    expect(() => assertWritable({ real: duena, ...ended })).toThrow(VIEW_AS_ENDED);
   });
 });
 
@@ -95,6 +146,14 @@ describe('en "Ver como" no se guarda nada', () => {
     session.current = { real, viewed: null };
     expect(await runAction(fn)).toEqual({ ok: true, data: 'hecho' });
     expect(fn).toHaveBeenCalledWith(real);
+  });
+
+  it('runAction tampoco guarda si Ver como terminó solo', async () => {
+    const { real } = await sessions();
+    const fn = vi.fn(async () => 'hecho');
+    session.current = { real, viewed: null, viewAsEnded: true };
+    expect(await runAction(fn)).toMatchObject({ ok: false, message: VIEW_AS_ENDED });
+    expect(fn).not.toHaveBeenCalled();
   });
 
   it('runReadAction lee con la persona vista y sus permisos', async () => {

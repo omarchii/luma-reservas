@@ -15,7 +15,7 @@ function renderStamp() {
 // Los layouts no se vuelven a ejecutar al navegar entre páginas hermanas:
 // por eso cada página también llama a requireMember(). No dependas solo de este.
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  const { real, viewed } = await requirePanelSession();
+  const { real, viewed, viewAsEnded } = await requirePanelSession();
   // En "Ver como" todo el armazón (menú, número de solicitudes y avisos) es el de la persona vista.
   // De la cuenta real no se pasa nada a la pantalla.
   const member = viewed ?? real;
@@ -26,7 +26,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const at = renderStamp();
   return (
     <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} unread={{ n: unread, at }}
-      viewingAs={viewed ? viewed.name : null}
+      viewAs={viewed ? { name: viewed.name } : viewAsEnded ? { ended: true } : null}
     >
       {children}
     </Shell>

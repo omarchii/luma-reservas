@@ -6,7 +6,7 @@ import { db } from '@/db';
 import { auth } from '@/lib/auth';
 import { loadMember, type Member } from '@/lib/member';
 import type { PermissionKey } from '@/lib/permissions/catalog';
-import { VIEW_AS_COOKIE, readViewAs, resolveViewAs, type PanelSession } from '@/lib/view-as';
+import { VIEW_AS_COOKIE, readViewAs, resolvePanelViewAs, type PanelSession } from '@/lib/view-as';
 
 export type { Member, PanelSession };
 
@@ -19,17 +19,16 @@ export async function viewAsSecret() {
  * La cuenta que entró (real) y, si usa "Ver como", la persona que está viendo.
  * Nombre, rol y permisos de las dos se leen de la base en cada petición.
  */
-export const getPanelSession = cache(async (): Promise<(PanelSession & { sessionId: string }) | null> => {
+export const getPanelSession = cache(async (): Promise<(PanelSession & { viewAsEnded: boolean; sessionId: string }) | null> => {
   // headers() primero: marca la página como dinámica antes de tocar Better Auth (así `next build` no la crea).
   const h = await headers();
   const s = await auth.api.getSession({ headers: h });
   if (!s) return null;
   const real = await loadMember(db, s.user.id);
   if (!real) return null;
-  const cookie = (await cookies()).get(VIEW_AS_COOKIE)?.value;
-  const targetId = cookie ? readViewAs(await viewAsSecret(), s.session.id, cookie) : undefined;
-  const viewed = await resolveViewAs(db, real, targetId);
-  return { real, viewed, sessionId: s.session.id };
+  const value = (await cookies()).get(VIEW_AS_COOKIE)?.value;
+  const cookie = value ? readViewAs(await viewAsSecret(), s.session.id, value) : ({ status: 'none' } as const);
+  return { real, ...(await resolvePanelViewAs(db, real, cookie)), sessionId: s.session.id };
 });
 
 /** Lo que ve la pantalla: la persona vista con "Ver como", o la que entró. Solo para leer; para guardar usa runAction. */

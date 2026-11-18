@@ -107,3 +107,19 @@ describe('rutas apagadas', () => {
     expect(rows).toHaveLength(0);
   });
 });
+
+describe('salir', () => {
+  it('borra también la cookie de "Ver como"', async () => {
+    await setPassword();
+    const login = await post('/sign-in/email', { email: 'gaby@correo.mx', password: 'gaby-nueva-123' });
+    expect(login.status).toBe(200);
+    const sessionCookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    const res = await auth.handler(new Request(`${BASE}/api/auth/sign-out`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: BASE, Cookie: `${sessionCookie}; luma_ver_como=x.1.y` },
+      body: '{}',
+    }));
+    expect(res.status).toBe(200);
+    expect(res.headers.getSetCookie().some((c) => /^luma_ver_como=;/.test(c) && /Max-Age=0/i.test(c))).toBe(true);
+  });
+});

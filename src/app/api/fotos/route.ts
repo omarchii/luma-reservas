@@ -4,8 +4,9 @@ import { UserFacingError } from '@/lib/errors';
 import { MAX_UPLOAD_BYTES, TOO_BIG, UPLOAD_FAILED } from '@/lib/photos/limits';
 import { uploadPhoto } from '@/lib/photos/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
-import { getPanelSession } from '@/lib/session';
-import { VIEW_AS_BLOCKED } from '@/lib/view-as';
+import { GENERIC_ERROR } from '@/lib/messages';
+import { getPanelSession, type Member } from '@/lib/session';
+import { assertWritable } from '@/lib/view-as';
 
 export const runtime = 'nodejs';
 
@@ -16,9 +17,13 @@ function reply(body: ActionResult<{ id: string; url: string; large: string }>, s
 export async function POST(request: Request) {
   const session = await getPanelSession();
   if (!session) return reply({ ok: false, message: 'Tu sesión terminó. Vuelve a entrar.' }, 401);
-  // Subir una foto guarda en el almacén: en "Ver como" no se permite.
-  if (session.viewed) return reply({ ok: false, message: VIEW_AS_BLOCKED }, 403);
-  const member = session.real;
+  // Subir una foto guarda en el almacén: en "Ver como" (o si terminó solo) no se permite.
+  let member: Member;
+  try {
+    member = assertWritable(session);
+  } catch (err) {
+    return reply({ ok: false, message: err instanceof Error ? err.message : GENERIC_ERROR }, 403);
+  }
 
   // Sin tamaño declarado no se lee el cuerpo: así nadie manda un archivo enorme sin límite.
   const length = request.headers.get('content-length');
