@@ -38,7 +38,7 @@ export async function getTeamMemberAction(id: string): Promise<ActionResult<Team
   });
 }
 
-export async function setTeamVisibleAction(id: string, visible: boolean): Promise<ActionResult<void>> {
+export async function setTeamVisibleAction(id: string, visible: boolean): Promise<ActionResult<{ version: number }>> {
   const r = await runAction((actor) => setTeamMemberVisible(db, actor, str(id), bool(visible)));
   if (r.ok) refresh(id);
   return r;

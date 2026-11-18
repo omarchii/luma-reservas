@@ -123,13 +123,15 @@ export async function updateTeamMember(db: DbOrTx, actor: Actor, id: string, raw
 export async function setTeamMemberVisible(db: DbOrTx, actor: Actor, id: string, visible: boolean, opts: { expectedVersion?: number } & AuditOpt = {}) {
   assertCan(actor, 'equipo.editar');
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx): Promise<{ version: number }> => {
     const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
     if (!current) throw new UserFacingError(NOT_FOUND);
-    if (current.visible === visible) return;
+    // La versión se revisa antes: con una versión vieja es un choque aunque ya esté como se pide.
     if (opts.expectedVersion !== undefined && current.version !== opts.expectedVersion) throw new ConflictError();
-    await tx.update(teamMember).set({ visible, version: current.version + 1, updatedAt: new Date() }).where(eq(teamMember.id, id));
-    if (opts.audit === false) return;
+    if (current.visible === visible) return { version: current.version };
+    const version = current.version + 1;
+    await tx.update(teamMember).set({ visible, version, updatedAt: new Date() }).where(eq(teamMember.id, id));
+    if (opts.audit === false) return { version };
     await logAudit(tx, {
       actorId: actor.id,
       action: visible ? 'equipo.mostrar' : 'equipo.ocultar',
@@ -138,6 +140,7 @@ export async function setTeamMemberVisible(db: DbOrTx, actor: Actor, id: string,
       fields: ['visible'],
       summary: visible ? `Volvió a mostrar a ${current.name} en la página` : `Ocultó a ${current.name} de la página`,
     });
+    return { version };
   });
 }
 

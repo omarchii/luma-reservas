@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { ActionResult } from '@/lib/action-result';
 import { NETWORK_ERROR, SAVE_FAILED } from '@/lib/messages';
@@ -176,5 +176,7 @@ export function useVersionedForm<T>(opts: VersionedFormOptions<T>) {
     }
   }
 
-  return { value, saved: saved.value, update, errors, formError, conflict, saving, dirty, save, loadLatest };
+  /** Otra acción sobre lo mismo (por ejemplo, ocultar a una persona) subió la versión: se fija sin tocar lo escrito. */
+  const setSavedVersion = useCallback((version: number) => setSaved((s) => ({ ...s, version })), []);
+  return { value, saved: saved.value, update, errors, formError, conflict, saving, dirty, save, loadLatest, setSavedVersion };
 }

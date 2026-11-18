@@ -131,11 +131,22 @@ function auditOf(t: ChangeTarget): { entity: string; entityId?: string; fields: 
 
 /** A qué renglón corresponde lo que puso Deshacer (la clave ya la revisó writeValue). */
 function targetOf(p: UndoPayload): ChangeTarget {
-  if (p.kind === 'setting') return { kind: 'setting', key: p.key as SettingKey, field: p.field };
-  if (p.kind === 'member') return { kind: 'member', id: p.id, field: p.field };
-  if (p.kind === 'visible') return { kind: 'visible', id: p.id };
-  if (p.kind === 'order') return { kind: 'order' };
-  return { kind: 'gallery', slot: p.slot, field: p.field };
+  switch (p.kind) {
+    case 'setting':
+      return { kind: 'setting', key: p.key as SettingKey, field: p.field };
+    case 'member':
+      return { kind: 'member', id: p.id, field: p.field };
+    case 'visible':
+      return { kind: 'visible', id: p.id };
+    case 'order':
+      return { kind: 'order' };
+    case 'gallery':
+      return { kind: 'gallery', slot: p.slot, field: p.field };
+    default: {
+      const never: never = p;
+      throw new Error(`Deshacer: tipo desconocido ${JSON.stringify(never)}`);
+    }
+  }
 }
 
 /**
