@@ -17,9 +17,21 @@ async function open(browser: Browser, storageState: string) {
 
 const bell = (p: Page, name: string) => p.getByRole('link', { name }).locator('visible=true');
 
+/** Deja los avisos de esa persona en cero, así la historia no depende de lo que hicieron otras pruebas. */
+async function markAllRead(p: Page) {
+  await visit(p, '/panel/avisos');
+  const button = p.getByRole('button', { name: 'Marcar todo como leído' });
+  if (await button.isVisible()) {
+    await button.click();
+    await expect(bell(p, 'Avisos, ninguno nuevo')).toBeVisible();
+  }
+}
+
 test.beforeAll(async ({ browser }) => {
   coach = await open(browser, COACH);
   duena = await open(browser, DUENA);
+  await markAllRead(coach);
+  await markAllRead(duena);
 });
 
 test.afterAll(async () => {
@@ -63,7 +75,7 @@ test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respues
   await expect(bell(duena, 'Avisos, ninguno nuevo')).toBeVisible();
   await expect(duena.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: 'Equipo', exact: true })).toBeVisible();
 
-  // La respuesta le llega como aviso a la coach (además de los 2 de la base de prueba, ya leídos).
+  // La respuesta le llega como aviso a la coach (sus avisos anteriores se marcaron como leídos al empezar).
   await visit(coach, '/panel/avisos');
   await expect(bell(coach, 'Avisos, 1 sin leer')).toBeVisible();
   await expect(coach.getByText('Aprobaron tu cambio de la bio y la certificación. Se verá en la página cuando se publique.')).toBeVisible();

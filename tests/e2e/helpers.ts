@@ -18,11 +18,44 @@ export async function uploadPhoto(scope: Page | Locator, file: string) {
   await panel.getByRole('button', { name: 'Usar esta foto' }).click();
 }
 
-/**
- * Abre una pantalla y espera a que termine de cargar su código. En desarrollo React tarda en tomar la
- * página: lo que se escribe antes se pierde y la prueba fallaría sin que la pantalla tenga un error.
- */
+/** Espera a que React tome la página (lo marca HydrationMarker en el panel). Antes, lo escrito se pierde. */
+export async function ready(page: Page) {
+  await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
+}
+
+/** Abre una pantalla del panel lista para usarse. */
 export async function visit(page: Page, path: string) {
   await page.goto(path);
-  await page.waitForLoadState('networkidle');
+  await ready(page);
+}
+
+/** Recarga la pantalla y espera a que esté lista. */
+export async function reload(page: Page) {
+  await page.reload();
+  await ready(page);
+}
+
+/** Medidas reales (en píxeles) de una foto servida por el panel. */
+async function naturalSize(page: Page, url: string) {
+  return page.evaluate(async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return { width: img.naturalWidth, height: img.naturalHeight };
+  }, url);
+}
+
+/**
+ * Revisa la forma de la versión chica (la que muestra el panel) y de la grande: proporción `aspect`
+ * (ancho / alto, ±1 px), la chica con su lado largo de 960 px y la grande más grande, hasta 2048 px.
+ * Las fotos de prueba son lo bastante grandes para que el recorte pase de 960 px.
+ */
+export async function expectPhotoShape(page: Page, smallUrl: string | null, aspect: number) {
+  expect(smallUrl).toMatch(PHOTO_SRC);
+  const small = await naturalSize(page, smallUrl!);
+  const large = await naturalSize(page, smallUrl!.replace(/-sm\.webp$/, '-lg.webp'));
+  for (const v of [small, large]) expect(Math.abs(v.width - v.height * aspect), JSON.stringify(v)).toBeLessThanOrEqual(1);
+  expect(Math.max(small.width, small.height)).toBe(960);
+  expect(Math.max(large.width, large.height)).toBeGreaterThan(960);
+  expect(Math.max(large.width, large.height)).toBeLessThanOrEqual(2048);
 }

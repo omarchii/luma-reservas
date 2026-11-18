@@ -57,8 +57,8 @@ async function main() {
 
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });
-    await sharp(await solid(1200, 1600, '#b2665a')).toFile(`${FIXTURES}/foto-vertical.jpg`);
-    await sharp(await solid(1400, 1000, '#2c2c2c')).toFile(`${FIXTURES}/foto-horizontal.jpg`);
+    await sharp(await solid(1800, 2400, '#b2665a')).toFile(`${FIXTURES}/foto-vertical.jpg`);
+    await sharp(await solid(2400, 1800, '#2c2c2c')).toFile(`${FIXTURES}/foto-horizontal.jpg`);
   } finally {
     await closeDb();
   }

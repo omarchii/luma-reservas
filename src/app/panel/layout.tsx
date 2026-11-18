@@ -1,3 +1,4 @@
+import { HydrationMarker } from '@/components/shell/hydration-marker';
 import { Shell } from '@/components/shell/shell';
 import { db } from '@/db';
 import { countUnread } from '@/lib/notifications/service';
@@ -29,6 +30,8 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       viewAs={viewed ? { name: viewed.name } : viewAsEnded ? { ended: true } : null}
     >
       {children}
+      {/* Después de la página: su efecto corre cuando ya se hidrató lo de arriba. */}
+      <HydrationMarker />
     </Shell>
   );
 }
