@@ -27,6 +27,7 @@ async function main() {
   const { seedContent } = await import('../src/lib/content/seed');
   const { storePhoto } = await import('../src/lib/photos/service');
   const { diskStorage } = await import('../src/lib/photos/storage');
+  const { refreshStartupPublication } = await import('../src/lib/publish/startup');
 
   try {
     await runMigrations(db, URL);
@@ -54,6 +55,8 @@ async function main() {
     // La coach de prueba es la ficha de Gaby (así puede proponer cambios), con una foto que ya está en la página.
     const gabyPhoto = await storePhoto(db, diskStorage(), await solid(900, 1200, '#9c5449'), 'equipo', 'center', null);
     await db.update(teamMember).set({ userId: coachId, photoId: gabyPhoto.id }).where(eq(teamMember.name, 'Gaby'));
+    // La foto de Gaby es "la que ya está en la página": la publicación de arranque la incluye.
+    await refreshStartupPublication(db);
 
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });

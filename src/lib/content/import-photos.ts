@@ -5,6 +5,7 @@ import { logAudit } from '@/lib/audit';
 import { GALLERY_SLOTS } from '@/lib/gallery/service';
 import { storePhoto } from '@/lib/photos/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
+import { refreshStartupPublication } from '@/lib/publish/startup';
 import { SEED_GALLERY, SEED_TEAM } from './seed-data';
 
 /** Otra persona cambió la ficha o el espacio mientras se subía la foto: se deshace y se salta. */
@@ -77,5 +78,7 @@ export async function importWebPhotos(db: Db, storage: PhotoStorage, readImage: 
       if (!(error instanceof Skip)) throw error;
     }
   }
+  // Las fotos vienen de la web: si nadie ha publicado todavía, no cuentan como cambios.
+  if (done.length > 0) await refreshStartupPublication(db);
   return done;
 }

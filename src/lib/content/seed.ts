@@ -2,6 +2,7 @@ import { count } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { setting, teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
+import { ensureStartupPublication } from '@/lib/publish/startup';
 import { SETTING_KEYS, SETTING_LABELS, SETTING_SCHEMAS } from '@/lib/settings/schemas';
 import { teamInput } from '@/lib/team/schemas';
 import { joinEs } from '@/lib/text';
@@ -29,5 +30,7 @@ export async function seedContent(db: Db) {
       await tx.insert(teamMember).values(rows);
       await logAudit(tx, { actorId: null, action: 'contenido.cargar', entity: 'equipo', summary: 'Se cargó el equipo que mostraba la página' });
     }
+    // Lo sembrado es lo que hoy muestra la web: queda como la publicación de arranque.
+    await ensureStartupPublication(tx);
   });
 }
