@@ -13,7 +13,7 @@ import { requestTitle } from '@/lib/text';
 export default async function InicioPage() {
   const member = await requireMember(); // cada página verifica; el layout no basta
   const firstName = member.name.trim().split(/\s+/)[0];
-  const shortcuts = NAV_ITEMS.filter((i) => i.href !== '/panel' && isAllowed(i, member.permissions));
+  const shortcuts = NAV_ITEMS.filter((i) => i.href !== '/panel' && i.sidebar !== false && isAllowed(i, member.permissions));
   const pending = can(member, 'perfil.aprobar') ? await listPendingRequests(db, member) : [];
   const recent = can(member, 'cuentas.gestionar') ? await listRecentAudit(db, 8) : [];
   const now = new Date();

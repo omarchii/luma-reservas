@@ -4,6 +4,10 @@ import { Lock } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { stopViewAsAction } from '@/app/panel/ver-como/actions';
+import { PublishFloat } from '@/components/publish/publish-float';
+import { PublishHeader } from '@/components/publish/publish-header';
+import { usePublish } from '@/components/publish/publish-provider';
+import { Spinner } from '@/components/publish/spinner';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
@@ -16,7 +20,7 @@ function isActive(pathname: string, href: string) {
   return pathname === href || (href !== '/panel' && pathname.startsWith(href + '/'));
 }
 
-function NavEntry({ item, allowed, pathname, compact, badge }: { item: NavItem; allowed: boolean; pathname: string; compact?: boolean; badge?: number }) {
+function NavEntry({ item, allowed, pathname, compact, badge, busy }: { item: NavItem; allowed: boolean; pathname: string; compact?: boolean; badge?: number; busy?: boolean }) {
   const Icon = NAV_ICONS[item.icon];
   const base = compact
     ? 'flex min-h-12 flex-1 flex-col items-center justify-center gap-1 px-1 text-sm'
@@ -49,7 +53,7 @@ function NavEntry({ item, allowed, pathname, compact, badge }: { item: NavItem; 
       {compact ? (
         // En el teléfono el número va pegado al icono; el lector de pantalla lo lee después del nombre.
         <span className="relative">
-          <Icon className="size-5" aria-hidden />
+          {busy ? <Spinner className="size-5 border-2" /> : <Icon className="size-5" aria-hidden />}
           {badge ? (
             <span aria-hidden className="absolute -right-3 -top-2 min-w-6 rounded-full bg-primary px-1.5 text-center text-sm font-medium leading-6 text-primary-foreground">
               {badge}
@@ -59,14 +63,14 @@ function NavEntry({ item, allowed, pathname, compact, badge }: { item: NavItem; 
       ) : (
         <Icon className="size-5" aria-hidden />
       )}
-      <span>{item.label}</span>
+      <span>{busy ? 'Publicando' : item.label}</span>
       {badge ? (
         compact ? (
-          <span className="sr-only">, {badge} por revisar</span>
+          <span className="sr-only">, {badge} {item.badgeLabel ?? 'por revisar'}</span>
         ) : (
           <span className="ml-auto rounded-full bg-primary px-2 text-sm font-medium leading-6 text-primary-foreground">
             {badge}
-            <span className="sr-only"> por revisar</span>
+            <span className="sr-only"> {item.badgeLabel ?? 'por revisar'}</span>
           </span>
         )
       ) : null}
@@ -96,6 +100,7 @@ export function Shell({
   const initial = member.name.trim().charAt(0).toUpperCase();
   const onAccount = pathname === '/panel/cuenta';
   const { count: unreadCount, message: unreadMessage } = useUnreadCount(unread);
+  const publish = usePublish();
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[16rem_1fr]">
@@ -143,6 +148,9 @@ export function Shell({
             </form>
           </div>
         )}
+        <div className="hidden md:block">
+          <PublishHeader />
+        </div>
         <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3 md:hidden">
           <p className="font-heading text-xl">LÜMA</p>
           <div className="flex items-center gap-2">
@@ -159,12 +167,20 @@ export function Shell({
         </header>
 
         <main className="flex-1 px-4 pb-28 pt-6 md:px-10 md:pb-10 md:pt-10">{children}</main>
+        <PublishFloat />
 
         <nav aria-label="Menú inferior" className="fixed inset-x-0 bottom-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
           <ul className="flex">
             {mobileBarItems(perms).map((item) => (
               <li key={item.href} className="flex flex-1">
-                <NavEntry item={item} allowed pathname={pathname} compact badge={badges?.[item.href]} />
+                <NavEntry
+                  item={item}
+                  allowed
+                  pathname={pathname}
+                  compact
+                  badge={item.href === '/panel/publicar' ? publish.view.count || undefined : badges?.[item.href]}
+                  busy={item.href === '/panel/publicar' && !!publish.view.running}
+                />
               </li>
             ))}
           </ul>

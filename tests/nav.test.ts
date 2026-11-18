@@ -8,7 +8,7 @@ describe('menú', () => {
   it('la barra del teléfono solo trae lo que se puede abrir, máximo 5', () => {
     const all = new Set(NAV_ITEMS.flatMap((i) => i.anyOf ?? []));
     expect(mobileBarItems(all).length).toBeLessThanOrEqual(5);
-    expect(mobileBarItems(perms('duena')).map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Equipo', 'Galería']);
+    expect(mobileBarItems(perms('duena')).map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Equipo', 'Galería', 'Publicar']);
     expect(mobileBarItems(perms('coach')).map((i) => i.label)).toEqual(['Inicio', 'Mi perfil']);
     expect(mobileBarItems(perms('recepcion')).map((i) => i.label)).toEqual(['Inicio']);
   });
@@ -27,5 +27,18 @@ describe('menú', () => {
     expect(isAllowed(equipo, new Set(['perfil.aprobar']))).toBe(true);
     expect(isAllowed(equipo, new Set(['equipo.editar']))).toBe(true);
     expect(isAllowed(equipo, perms('coach'))).toBe(false);
+  });
+
+  it('Publicar va en la barra del teléfono, no en el menú lateral', () => {
+    expect(visibleItems(perms('duena')).map((i) => i.href)).not.toContain('/panel/publicar');
+    expect(visibleItems(perms('coach')).map((i) => i.href)).not.toContain('/panel/publicar');
+    expect(mobileBarItems(perms('coach')).map((i) => i.href)).not.toContain('/panel/publicar');
+  });
+
+  it('si no caben, Publicar se queda en la barra', () => {
+    const all = new Set(NAV_ITEMS.flatMap((i) => i.anyOf ?? []));
+    const bar = mobileBarItems(all);
+    expect(bar).toHaveLength(5);
+    expect(bar.at(-1)!.href).toBe('/panel/publicar');
   });
 });
