@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
-import { pgConfig } from '@/db';
+import type { Pool } from 'pg';
+import { closeDb, createDb, pgConfig } from '@/db';
 import { createTestDb } from './helpers/db';
 
 describe('base de datos', () => {
@@ -50,5 +51,13 @@ describe('pgConfig', () => {
   it('pool de tamaño fijo y SSL solo si se pide', () => {
     expect(pgConfig('postgres://u:p@postgres.railway.internal:5432/railway', {})).toEqual({ connectionString: 'postgres://u:p@postgres.railway.internal:5432/railway', max: 10 });
     expect(pgConfig('postgres://u:p@x.proxy.rlwy.net:123/railway', { DATABASE_SSL: '1' })).toMatchObject({ ssl: { rejectUnauthorized: false } });
+  });
+});
+
+describe('createDb con servidor', () => {
+  it('el pool escucha errores para no tumbar el proceso si Postgres cierra una conexión inactiva', async () => {
+    const db = createDb('postgres://u:p@localhost:5432/x');
+    expect((db as unknown as { $client: Pool }).$client.listenerCount('error')).toBeGreaterThanOrEqual(1);
+    await closeDb(db);
   });
 });
