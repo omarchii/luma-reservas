@@ -41,16 +41,24 @@ export function usePublish() {
 
 const isDesktop = () => window.matchMedia('(min-width: 768px)').matches;
 
+let undoCount = 0;
+
 /**
  * El aviso de "Deshacer" dura UNDO_MS. Sonner (2.0) lo pausa con el puntero encima, pero no con el foco del
  * teclado: mientras el foco está dentro del aviso se vuelve a mostrar sin límite, y al salir vuelve a contar.
+ * Devuelve la función que deja de escuchar el foco (también la llaman el botón y el cierre del aviso).
  */
-function showUndo(message: string, onUndo: () => void) {
-  const id = `deshacer-${Date.now()}-${Math.random()}`;
+function showUndo(message: string, onUndo: () => void): () => void {
+  undoCount += 1;
+  const id = `deshacer-${undoCount}`;
+  // Sonner no pone el id en la página: el aviso lleva una clase propia para reconocerlo.
+  const mark = `luma-${id}`;
   let focused = false;
-  // Sonner no pone el id en la página: el aviso es el que lleva este texto.
-  const inThisToast = (n: EventTarget | null) => n instanceof Element && (n.closest('[data-sonner-toast]')?.textContent?.includes(message) ?? false);
+  const inThisToast = (n: EventTarget | null) => n instanceof Element && !!n.closest(`.${mark}`);
+  let stopped = false;
   const stop = () => {
+    if (stopped) return;
+    stopped = true;
     document.removeEventListener('focusin', onIn);
     document.removeEventListener('focusout', onOut);
   };
@@ -58,6 +66,7 @@ function showUndo(message: string, onUndo: () => void) {
     toast(message, {
       id,
       duration,
+      className: mark,
       action: {
         label: 'Deshacer',
         onClick: () => {
@@ -81,6 +90,7 @@ function showUndo(message: string, onUndo: () => void) {
   show(UNDO_MS);
   document.addEventListener('focusin', onIn);
   document.addEventListener('focusout', onOut);
+  return stop;
 }
 
 /**
@@ -253,6 +263,10 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
     publishRef.current = publish;
   }, [publish]);
 
+  // Deja de escuchar el foco del último Deshacer; también al desmontar el provider (al salir del panel).
+  const stopUndo = useRef<() => void>(() => {});
+  useEffect(() => () => stopUndo.current(), []);
+
   const undo = useCallback(
     async (payload: UndoPayload) => {
       newEpoch();
@@ -291,7 +305,9 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
         }
         setView(r.data.view);
         router.refresh();
-        showUndo(r.data.message, () => void undo(r.data.undo));
+        // Solo un Deshacer a la vez escucha el foco: el anterior deja de hacerlo.
+        stopUndo.current();
+        stopUndo.current = showUndo(r.data.message, () => void undo(r.data.undo));
       } catch {
         newEpoch();
         toast.error(NETWORK_ERROR);

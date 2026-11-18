@@ -30,7 +30,12 @@ export function PublishDrawer({ open, onOpenChange }: { open: boolean; onOpenCha
     leftScreen.current = false;
     if (away) return false;
     const opener = reviewOpener.current;
-    return opener?.isConnected ? opener : true;
+    if (opener?.isConnected && opener.checkVisibility()) return opener;
+    // El botón ya no está o no se ve (la tarjeta se fue al publicar): el foco va al título de la pantalla.
+    const heading = document.querySelector<HTMLElement>('main h1');
+    if (!heading) return true;
+    if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+    return heading;
   };
   return (
     <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>

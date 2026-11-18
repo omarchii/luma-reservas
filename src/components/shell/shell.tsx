@@ -23,7 +23,8 @@ function isActive(pathname: string, href: string) {
 function NavEntry({ item, allowed, pathname, compact, badge, busy }: { item: NavItem; allowed: boolean; pathname: string; compact?: boolean; badge?: number; busy?: boolean }) {
   const Icon = NAV_ICONS[item.icon];
   const base = compact
-    ? 'flex min-h-12 flex-1 flex-col items-center justify-center gap-1 px-1 text-sm'
+    ? // Cinco destinos a 320 px: 64 px cada uno. La palabra no se corta ni se sale de su lugar.
+      'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-[0.8125rem] leading-tight tracking-tight'
     : 'flex min-h-12 items-center gap-3 rounded-xl px-4 text-base';
   if (!allowed) {
     // Sin acceso: se ve, con el motivo escrito (no depende de tooltip) y se lee como "Usuarios, sin acceso".
@@ -50,7 +51,8 @@ function NavEntry({ item, allowed, pathname, compact, badge, busy }: { item: Nav
       href={item.href}
       aria-current={active ? 'page' : undefined}
       // Con número, el lector lee "Publicar, 3 sin publicar": el texto completo va en el nombre, sin espacios de más.
-      aria-label={badge ? `${name}, ${badge} ${item.badgeLabel ?? 'por revisar'}` : undefined}
+      // En la barra del teléfono "Publicando" no cabe a 320 px: se ve "Publicar" con el círculo girando y el lector oye "Publicando".
+      aria-label={badge ? `${name}, ${badge} ${item.badgeLabel ?? 'por revisar'}` : compact && busy ? name : undefined}
       className={cn(base, active ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted')}
     >
       {compact ? (
@@ -66,7 +68,7 @@ function NavEntry({ item, allowed, pathname, compact, badge, busy }: { item: Nav
       ) : (
         <Icon className="size-5" aria-hidden />
       )}
-      <span>{name}</span>
+      <span>{compact ? item.label : name}</span>
       {badge && !compact ? (
         <span aria-hidden className="ml-auto rounded-full bg-primary px-2 text-sm font-medium leading-6 text-primary-foreground">
           {badge}
@@ -172,7 +174,7 @@ export function Shell({
         <nav aria-label="Menú inferior" className="fixed inset-x-0 bottom-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
           <ul className="flex">
             {mobileBarItems(perms).map((item) => (
-              <li key={item.href} className="flex flex-1">
+              <li key={item.href} className="flex min-w-0 flex-1">
                 <NavEntry
                   item={item}
                   allowed
