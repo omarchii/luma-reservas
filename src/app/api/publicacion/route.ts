@@ -1,12 +1,11 @@
 import { db } from '@/db';
+import { NO_STORE } from '@/lib/http';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { getPublisher } from '@/lib/publish/providers';
 import { getPublishView, refreshPublication } from '@/lib/publish/service';
 import { getCurrentMember } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
-
-const NO_STORE = { 'Cache-Control': 'no-store' };
 
 /**
  * La consulta el panel al cambiar de página, al volver a la pestaña y, mientras se publica, cada pocos
@@ -16,6 +15,11 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 export async function GET() {
   const member = await getCurrentMember();
   if (!member) return Response.json({ error: 'Sin sesión' }, { status: 401, headers: NO_STORE });
-  await refreshPublication(db, getPublisher());
-  return Response.json(await getPublishView(db, member, getPhotoStorage()), { headers: NO_STORE });
+  try {
+    await refreshPublication(db, getPublisher());
+    return Response.json(await getPublishView(db, member, getPhotoStorage()), { headers: NO_STORE });
+  } catch (err) {
+    console.error('[publicar] no se pudo armar el estado de la página', err);
+    return Response.json({ error: 'No se pudo revisar tu página. Intenta de nuevo.' }, { status: 500, headers: NO_STORE });
+  }
 }
