@@ -52,7 +52,7 @@ function stableJson(v: unknown): string {
   }
   return JSON.stringify(v) ?? 'null';
 }
-const sameJson = (a: unknown, b: unknown) => stableJson(a) === stableJson(b);
+export const sameJson = (a: unknown, b: unknown) => stableJson(a) === stableJson(b);
 const photoId = (p: SitePhoto | null | undefined) => p?.id ?? null;
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

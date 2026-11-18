@@ -1,11 +1,12 @@
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { teamMember } from '@/db/schema';
+import { auditLog, publication, teamMember } from '@/db/schema';
 import { seedContent } from '@/lib/content/seed';
 import { ConflictError } from '@/lib/errors';
-import { saveGallerySlot } from '@/lib/gallery/service';
+import { CHANGE_GONE, NOT_REVERTIBLE } from '@/lib/publish/messages';
+import { listGallery, saveGallerySlot } from '@/lib/gallery/service';
 import { syncCatalog } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
@@ -15,6 +16,22 @@ import { refreshStartupPublication } from '@/lib/publish/startup';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { createTeamMember, getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
 import { createTestDb, makeMember } from './helpers/db';
+
+// Para simular que otra persona guarda justo entre la revisión de la huella y la escritura:
+// si `beforeRead` está puesto, corre una vez antes de la siguiente lectura de un ajuste.
+const hook = vi.hoisted(() => ({ beforeRead: null as null | (() => Promise<void>) }));
+vi.mock('@/lib/settings/service', async (orig) => {
+  const real = await orig<typeof import('@/lib/settings/service')>();
+  return {
+    ...real,
+    getSetting: async (...args: Parameters<typeof real.getSetting>) => {
+      const run = hook.beforeRead;
+      hook.beforeRead = null;
+      if (run) await run();
+      return real.getSetting(...args);
+    },
+  };
+});
 
 let db: Db;
 const storage = memoryStorage();
@@ -113,8 +130,11 @@ describe('regresar y deshacer', () => {
     const nueva = await storePhoto(db, storage, img, 'galeria_cuadrada', 'center', null);
     await saveGallerySlot(db, duena, 2, { photoId: nueva.id, alt: 'Alumnas' }, { expectedVersion: 1 });
     const c = await one('galeria:2:photo');
-    await revertChange(db, duena, storage, c.id, c.fingerprint);
+    const r = await revertChange(db, duena, storage, c.id, c.fingerprint);
     expect(await changes()).toEqual([]);
+    expect((await listGallery(db, storage)).find((s) => s.slot === 2)!.photoId).toBe(vieja.id);
+    await applyUndo(db, duena, storage, r.undo);
+    expect((await listGallery(db, storage)).find((s) => s.slot === 2)!.photoId).toBe(nueva.id);
   });
 
   it('pide el permiso de esa parte además del de publicar', async () => {
@@ -123,12 +143,84 @@ describe('regresar y deshacer', () => {
     await telefono(duena, '+52 998 407 8310');
     const c = await one('estudio:contacto.telefono');
     await expect(revertChange(db, soloPublica, storage, c.id, c.fingerprint)).rejects.toThrow('No tienes permiso');
-    await expect(applyUndo(db, soloPublica, storage, { kind: 'setting', key: 'contacto', field: 'telefono', value: 'x' })).rejects.toThrow('No tienes permiso');
+    await expect(applyUndo(db, soloPublica, storage, { kind: 'setting', key: 'contacto', field: 'telefono', value: 'x', expect: 'y' })).rejects.toThrow('No tienes permiso');
   });
 
   it('Deshacer revisa lo que manda el navegador', async () => {
     const duena = await makeMember(db);
     await expect(applyUndo(db, duena, storage, { kind: 'otra' })).rejects.toThrow('Revisa los datos.');
-    await expect(applyUndo(db, duena, storage, { kind: 'setting', key: 'contacto', field: 'inventado', value: 'x' })).rejects.toThrow('Revisa los datos.');
+    await expect(applyUndo(db, duena, storage, { kind: 'setting', key: 'contacto', field: 'inventado', value: 'x', expect: 'y' })).rejects.toThrow('Revisa los datos.');
+    // Sin lo que puso el Regresar no se puede saber si alguien lo cambió después.
+    await expect(applyUndo(db, duena, storage, { kind: 'setting', key: 'contacto', field: 'telefono', value: 'x' })).rejects.toThrow('Revisa los datos.');
+  });
+
+  it('si otra persona guarda entre la revisión y la escritura, no se pisa', async () => {
+    const duena = await makeMember(db);
+    const otra = await makeMember(db);
+    await telefono(duena, '+52 998 407 8310');
+    const c = await one('estudio:contacto.telefono');
+    hook.beforeRead = () => telefono(otra, '+52 998 407 8311');
+    await expect(revertChange(db, duena, storage, c.id, c.fingerprint)).rejects.toThrow(CHANGE_GONE);
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8311');
+  });
+
+  it('Deshacer no pisa lo que otra persona guardó después de regresar', async () => {
+    const duena = await makeMember(db);
+    const otra = await makeMember(db);
+    await telefono(duena, '+52 998 407 8310');
+    const c = await one('estudio:contacto.telefono');
+    const r = await revertChange(db, duena, storage, c.id, c.fingerprint);
+    await telefono(otra, '+52 998 407 8399');
+    await expect(applyUndo(db, duena, storage, r.undo)).rejects.toThrow(CHANGE_GONE);
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8399');
+  });
+
+  it('Deshacer del orden no pisa un orden nuevo de otra persona', async () => {
+    const duena = await makeMember(db);
+    const ids = (await listTeam(db, storage)).map((m) => m.id);
+    await reorderTeam(db, duena, [...ids].reverse());
+    const c = await one('equipo:orden');
+    const r = await revertChange(db, duena, storage, c.id, c.fingerprint);
+    const otro = [ids[1], ids[0], ...ids.slice(2)];
+    await reorderTeam(db, duena, otro);
+    await expect(applyUndo(db, duena, storage, r.undo)).rejects.toThrow(CHANGE_GONE);
+    expect((await listTeam(db, storage)).map((m) => m.id)).toEqual(otro);
+  });
+
+  it('Deshacer con una persona que no existe o una foto de otro espacio se rechaza', async () => {
+    const duena = await makeMember(db);
+    const id = await idOf('Gaby');
+    await expect(
+      applyUndo(db, duena, storage, { kind: 'member', id: '00000000-0000-4000-8000-000000000000', field: 'bio', value: 'x', expect: '' }),
+    ).rejects.toThrow(CHANGE_GONE);
+    const img = await sharp({ create: { width: 1600, height: 1600, channels: 3, background: '#ccc' } }).jpeg().toBuffer();
+    const deGaleria = await storePhoto(db, storage, img, 'galeria_cuadrada', 'center', null);
+    const antes = (await getTeamMember(db, storage, id))!.photoId;
+    await expect(applyUndo(db, duena, storage, { kind: 'member', id, field: 'photo', value: deGaleria.id, expect: antes })).rejects.toThrow(
+      'Esa foto no es para este espacio',
+    );
+    expect((await getTeamMember(db, storage, id))!.photoId).toBe(antes);
+  });
+
+  it('regresar queda en la bitácora', async () => {
+    const duena = await makeMember(db);
+    await telefono(duena, '+52 998 407 8310');
+    const c = await one('estudio:contacto.telefono');
+    await revertChange(db, duena, storage, c.id, c.fingerprint);
+    const rows = await db.select().from(auditLog).where(eq(auditLog.action, 'publicar.regresar'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ actorId: duena.id, entity: 'estudio', entityId: 'contacto' });
+    expect(rows[0].summary).toMatch(/^Regresó a como está en la página: cambió /);
+  });
+
+  it('si la copia publicada no tiene ese dato, no se puede regresar', async () => {
+    const duena = await makeMember(db);
+    const [done] = await db.select().from(publication).where(eq(publication.status, 'lista'));
+    const snap = structuredClone(done.snapshot) as { estudio: { contacto: Record<string, unknown> } };
+    delete snap.estudio.contacto.telefono;
+    await db.update(publication).set({ snapshot: snap }).where(eq(publication.numero, done.numero));
+    const c = await one('estudio:contacto.telefono');
+    await expect(revertChange(db, duena, storage, c.id, c.fingerprint)).rejects.toThrow(NOT_REVERTIBLE);
+    expect((await getSetting(db, 'contacto'))!.value.telefono).toBe('+52 998 407 8307');
   });
 });
