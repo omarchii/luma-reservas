@@ -9,8 +9,10 @@ export type Saved<T> = { value: T; version: number | null };
 
 /**
  * Lo que devuelve `save` al guardar bien: lo guardado ya limpio y, si hace falta, otro aviso.
- * `leaving`: la pantalla se va (por ejemplo, al agregar a alguien se pasa a su ficha). El formulario se
- * queda ocupado hasta irse, para no mandar lo mismo dos veces.
+ * `leaving`: la pantalla se va (por ejemplo, al agregar a alguien se pasa a su ficha). A propósito, el
+ * formulario se queda ocupado para siempre (no se vuelve a habilitar), para no mandar lo mismo dos veces.
+ * Con `leaving`, el `value` devuelto debe ser igual a lo enviado: así no quedan cambios sin guardar y el
+ * aviso al salir no detiene el paso a la otra pantalla.
  */
 export type SaveDone<T> = Saved<T> & { message?: string; leaving?: boolean };
 
@@ -22,7 +24,10 @@ export type VersionedFormOptions<T> = {
   save: (value: T, version: number | null, force: boolean) => Promise<ActionResult<SaveDone<T>>>;
   /** Trae lo último guardado (para "Ver lo nuevo"). null = no hay nada guardado todavía. */
   load: () => Promise<ActionResult<Saved<T> | null>>;
-  /** id del campo al que va el foco cuando el servidor señala un error en `field`. null = no es un campo de este formulario: se muestra como error general. */
+  /**
+   * id del campo al que va el foco cuando el servidor señala un error en `field`.
+   * null = no es un campo de este formulario: el error se muestra como error general.
+   */
   fieldId: (field: string) => string | null;
   same?: (a: T, b: T) => boolean;
   /** Revisión antes de mandar. Si devuelve un error, no se manda nada y el foco va a ese campo. */
@@ -47,11 +52,11 @@ export function nextAfterSave<T>(latest: T, sent: T, server: T, same: (a: T, b: 
 }
 
 /** Estado de un formulario con versión: lo guardado, lo que se escribe, los errores y el aviso de cambios ajenos. */
-export function useVersionedForm<T>(o: VersionedFormOptions<T>) {
-  const canEdit = o.canEdit ?? true;
-  const same = o.same ?? jsonSame;
-  const [saved, setSaved] = useState(o.initial);
-  const [value, setValue] = useState(o.initial.value);
+export function useVersionedForm<T>(opts: VersionedFormOptions<T>) {
+  const canEdit = opts.canEdit ?? true;
+  const same = opts.same ?? jsonSame;
+  const [saved, setSaved] = useState(opts.initial);
+  const [value, setValue] = useState(opts.initial.value);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   // 0 = sin aviso. Cada choque nuevo suma uno: el aviso se vuelve a montar, toma el foco y se anuncia.
@@ -61,7 +66,7 @@ export function useVersionedForm<T>(o: VersionedFormOptions<T>) {
   const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
   const inFlight = useRef(false);
   // Lo último escrito, para saber al volver del servidor si la persona siguió escribiendo.
-  const latest = useRef(o.initial.value);
+  const latest = useRef(opts.initial.value);
   const dirty = !same(value, saved.value);
 
   useEffect(() => {
@@ -98,7 +103,7 @@ export function useVersionedForm<T>(o: VersionedFormOptions<T>) {
   }
 
   function fieldError(field: string, message: string) {
-    const id = o.fieldId(field);
+    const id = opts.fieldId(field);
     if (id === null) {
       setFormError(message);
       return;
@@ -109,16 +114,18 @@ export function useVersionedForm<T>(o: VersionedFormOptions<T>) {
   }
 
   async function save(force = false) {
-    if (!canEdit || inFlight.current || (!dirty && !force && !o.canSaveUnchanged)) return;
-    const sent = value;
-    const invalid = o.validate?.(sent);
+    // Lo último escrito, no el `value` de este render: así no se manda algo viejo si llegó un cambio antes de volver a pintar.
+    const sent = latest.current;
+    const changed = !same(sent, saved.value);
+    if (!canEdit || inFlight.current || (!changed && !force && !opts.canSaveUnchanged)) return;
+    setFormError(null);
+    const invalid = opts.validate?.(sent);
     if (invalid) return fieldError(invalid.field, invalid.message);
     inFlight.current = true;
     setSaving(true);
-    setFormError(null);
     let leaving = false;
     try {
-      const r = await o.save(sent, saved.version, force);
+      const r = await opts.save(sent, saved.version, force);
       if (r.ok) {
         const server: Saved<T> = { value: r.data.value, version: r.data.version };
         if (r.data.leaving) {
@@ -132,7 +139,7 @@ export function useVersionedForm<T>(o: VersionedFormOptions<T>) {
           setConflict(0);
           setErrors({});
         }
-        if (force && o.resolvedFocusId) setFocusRequest({ id: o.resolvedFocusId });
+        if (force && opts.resolvedFocusId) setFocusRequest({ id: opts.resolvedFocusId });
         toast.success(r.data.message ?? DEFAULT_SAVED_MESSAGE);
       } else if (r.code === 'conflict') {
         setConflict((n) => n + 1);
@@ -156,10 +163,10 @@ export function useVersionedForm<T>(o: VersionedFormOptions<T>) {
     inFlight.current = true;
     setSaving(true);
     try {
-      const r = await o.load();
+      const r = await opts.load();
       if (r.ok) {
         accept(r.data ?? saved);
-        if (o.resolvedFocusId) setFocusRequest({ id: o.resolvedFocusId });
+        if (opts.resolvedFocusId) setFocusRequest({ id: opts.resolvedFocusId });
       } else toast.error(r.message);
     } catch {
       toast.error(NETWORK_ERROR);

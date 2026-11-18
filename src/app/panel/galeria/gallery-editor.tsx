@@ -77,7 +77,7 @@ function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (sl
     onPhoto(n, url);
   }
 
-  const f = useVersionedForm<Values>({
+  const form = useVersionedForm<Values>({
     initial: { value: { photoId: initial.photoId, alt: initial.alt }, version: initial.version },
     same,
     fieldId: (field) => (field === 'alt' || field === 'photoId' ? ids[field] : null),
@@ -99,7 +99,7 @@ function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (sl
       return { ok: true, data: { value: { photoId: r.data.photoId, alt: r.data.alt }, version: r.data.version } };
     },
   });
-  const { value: values, errors, formError, conflict, saving, dirty } = f;
+  const { value: values, errors, formError, conflict, saving, dirty } = form;
 
   useEffect(() => onDirty(n, dirty), [n, dirty, onDirty]);
 
@@ -109,7 +109,7 @@ function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (sl
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void f.save();
+          void form.save();
         }}
         className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6"
       >
@@ -122,7 +122,7 @@ function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (sl
           label={`Foto ${n} (${initial.shape === 'cuadrada' ? 'cuadrada' : 'vertical'})`}
           currentUrl={photoUrl}
           onUploaded={(p) => {
-            f.update((cur) => ({ ...cur, photoId: p.id }), 'photoId');
+            form.update((cur) => ({ ...cur, photoId: p.id }), 'photoId');
             showPhoto(p.url);
           }}
         />
@@ -139,11 +139,11 @@ function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (sl
           error={errors.alt}
           busy={saving}
           describedBy={ids.title}
-          onChange={(v) => f.update((cur) => ({ ...cur, alt: v }), 'alt')}
+          onChange={(v) => form.update((cur) => ({ ...cur, alt: v }), 'alt')}
           hint="No se ve en la página: la escucha quien usa un lector de pantalla. Ejemplo: Reformers frente a la ventana del estudio."
         />
         {values.photoId && !values.alt.trim() && <p className="font-medium text-primary">Falta describir esta foto. Puedes guardar así y agregarla después.</p>}
-        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void f.loadLatest()} onForce={() => void f.save(true)} />}
+        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void form.loadLatest()} onForce={() => void form.save(true)} />}
         <FormError id={ids.form} message={formError} />
         <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" size="lg" aria-describedby={ids.title} disabled={!dirty || saving}>

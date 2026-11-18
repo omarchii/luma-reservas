@@ -48,7 +48,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
   const visibleToastRound = useRef(0);
   const visibleToast = () => `${VISIBLE_TOAST}-${visibleToastRound.current}`;
 
-  const f = useVersionedForm<TeamFormValues>({
+  const form = useVersionedForm<TeamFormValues>({
     initial: { value: initial ?? EMPTY, version: existing?.version ?? 0 },
     same,
     fieldId: (field) => (Object.hasOwn(EMPTY, field) ? `team-${field}` : null),
@@ -77,13 +77,13 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
       return { ok: true, data: { value: pick(r.data), version: r.data.version } };
     },
   });
-  const { value: values, saved, errors, formError, conflict, saving, dirty } = f;
+  const { value: values, saved, errors, formError, conflict, saving, dirty } = form;
   // Al agregar a alguien, lo escrito mientras se guarda no llegaría a su ficha: se bloquea hasta pasar a ella.
   const locked = saving && !existing;
   useUnsavedGuard(dirty);
 
   function set<F extends keyof TeamFormValues>(field: F, v: TeamFormValues[F]) {
-    f.update((cur) => ({ ...cur, [field]: v }), field);
+    form.update((cur) => ({ ...cur, [field]: v }), field);
   }
 
   async function changeVisible(next: boolean, offerUndo = true) {
@@ -143,7 +143,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void f.save();
+          void form.save();
         }}
         className="flex min-w-0 flex-col gap-6"
       >
@@ -227,7 +227,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
           )}
         </div>
 
-        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void f.loadLatest()} onForce={() => void f.save(true)} />}
+        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void form.loadLatest()} onForce={() => void form.save(true)} />}
         <FormError id="team-form-error" message={formError} />
         <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" size="lg" disabled={saving || (!!existing && !dirty)}>
