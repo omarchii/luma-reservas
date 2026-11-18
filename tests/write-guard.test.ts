@@ -15,6 +15,8 @@ const ALLOWED: Record<string, string> = {
   'app/panel/ver-como/actions.ts': 'Empieza y termina Ver como: empezar pasa por assertWritable; terminar solo borra la cookie y anota en la bitácora.',
   'app/api/fotos/route.ts': 'Subir foto: llama a assertWritable antes de leer el archivo.',
   'app/api/avisos/route.ts': 'Solo GET: cuenta los avisos sin leer, no guarda nada.',
+  'app/api/publicacion/route.ts':
+    'Solo GET: da el estado de la publicación a quien ve la pantalla; poner al día la publicación en curso es del sistema y no guarda nada de la persona.',
 };
 
 const SESSION_READ = /\b(requireMember|getCurrentMember|requirePanelSession|getPanelSession)\s*\(/;
