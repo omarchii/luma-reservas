@@ -37,7 +37,13 @@ export async function stopViewAsAction() {
   const s = await getPanelSession();
   (await cookies()).delete(VIEW_AS_COOKIE);
   if (!s) redirect('/entrar');
-  if (!s.viewed) redirect('/panel');
+  if (!s.viewed) {
+    // Terminó solo (venció, la persona se desactivó o se quitó el permiso): se anota sin depender de ella.
+    if (s.viewAsEnded) {
+      await logAudit(db, { actorId: s.real.id, action: 'cuenta.ver_como_fin', entity: 'user', entityId: s.real.id, summary: 'Volvió a su cuenta (el modo Ver como ya había terminado)' });
+    }
+    redirect('/panel');
+  }
   await logAudit(db, { actorId: s.real.id, action: 'cuenta.ver_como_fin', entity: 'user', entityId: s.viewed.id, summary: `Dejó de ver el sistema como ${s.viewed.name}` });
   redirect(`/panel/usuarios/${encodeURIComponent(s.viewed.id)}`);
 }

@@ -27,12 +27,19 @@ function walk(dir: string): string[] {
   });
 }
 
-const files = walk(join(SRC, 'app'))
+// Todo src: el 'use server' puede ir al principio del archivo o dentro de una función (acción en línea).
+const USE_SERVER = /(^|[\s{;])['"]use server['"]/;
+const files = walk(SRC)
   .filter((p) => /\.(ts|tsx)$/.test(p))
   .map((p) => ({ rel: relative(SRC, p).split(sep).join('/'), code: readFileSync(p, 'utf8') }))
-  .filter(({ rel, code }) => /^\s*['"]use server['"]/.test(code) || /\/route\.ts$/.test(rel));
+  .filter(({ rel, code }) => USE_SERVER.test(code) || /(^|\/)route\.ts$/.test(rel));
 
 describe('guardia de escritura en "Ver como"', () => {
+  it('reconoce el use server en línea, dentro de una función', () => {
+    expect(USE_SERVER.test("export default function P() {\n  async function guardar() {\n    'use server';\n  }\n}")).toBe(true);
+    expect(USE_SERVER.test('const s = "no use server aquí";')).toBe(false);
+  });
+
   it('encuentra las server actions y las rutas', () => {
     expect(files.some((f) => f.rel === 'app/panel/usuarios/actions.ts')).toBe(true);
     expect(files.some((f) => f.rel === 'app/api/fotos/route.ts')).toBe(true);

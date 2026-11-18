@@ -101,6 +101,14 @@ describe('stopViewAsAction', () => {
     state.session = as(duena, null, true);
     await expect(stopViewAsAction()).rejects.toThrow('redirect:/panel');
     expect(state.cookies.has(VIEW_AS_COOKIE)).toBe(false);
+    const [entry] = await db.select().from(auditLog);
+    expect(entry).toMatchObject({ actorId: duena.id, action: 'cuenta.ver_como_fin', summary: 'Volvió a su cuenta (el modo Ver como ya había terminado)' });
+  });
+
+  it('sin Ver como no anota nada', async () => {
+    state.session = as(await load());
+    await expect(stopViewAsAction()).rejects.toThrow('redirect:/panel');
+    expect(await db.select().from(auditLog)).toHaveLength(0);
   });
 });
 
