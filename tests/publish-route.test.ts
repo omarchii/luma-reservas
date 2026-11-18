@@ -10,7 +10,7 @@ vi.mock('@/db', async (orig) => ({ ...(await orig<typeof import('@/db')>()), db:
 
 vi.mock('@/lib/publish/providers', async (orig) => ({
   ...(await orig<typeof import('@/lib/publish/providers')>()),
-  getPublisher: () => ({ dispatch: async () => {}, check: async () => ({ state: 'done', ok: true, detail: '' }) }),
+  getPublisher: () => ({ dispatch: async () => ({ runId: null }), check: async () => ({ state: 'done', ok: true, detail: '' }), tokenExpiration: async () => null }),
 }));
 
 import { GET } from '@/app/api/public/site/route';

@@ -1,18 +1,22 @@
-import { and, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { auditLog, publication, user } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
+import { dbNow } from '@/lib/db-time';
 import { formatWhen } from '@/lib/dates';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { assertCan, type Actor } from '@/lib/permissions/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { diffSite, missingAltSlots, type ChangeSide, type SiteChange } from './diff';
 import { ALREADY_PUBLISHING, MISSING_ALT, NOTHING_TO_PUBLISH, PUBLISH_FAILED } from './messages';
-import type { Publisher, RunCheck } from './providers';
+import { DispatchUncertainError, type Publisher, type RunCheck } from './providers';
 import { buildPublicSite, type SiteSnapshot } from './site';
 import type { ChangeView, PhotoUrls, PublishView } from './view-types';
 
+/** Plazo desde que la corrida empieza a trabajar (sale de la fila de GitHub). */
 export const RUN_TIMEOUT_MS = 15 * 60_000;
+/** Tope total desde el aviso, aunque la corrida se quede en la fila (por ejemplo detrás de un push largo). */
+export const TOTAL_TIMEOUT_MS = 30 * 60_000;
 export const CHECK_EVERY_MS = 5_000;
 
 type PublicationRow = typeof publication.$inferSelect;
@@ -46,7 +50,7 @@ export async function pendingChanges(db: DbOrTx) {
 export async function finishPublication(db: DbOrTx, numero: number, ok: boolean, detail: string | null) {
   const updated = await db
     .update(publication)
-    .set({ status: ok ? 'lista' : 'fallo', finishedAt: new Date(), errorDetail: ok ? null : detail })
+    .set({ status: ok ? 'lista' : 'fallo', finishedAt: sql`now()`, errorDetail: ok ? null : detail })
     .where(and(eq(publication.numero, numero), eq(publication.status, 'publicando')))
     .returning({ numero: publication.numero });
   if (updated.length === 0) return;
@@ -60,10 +64,11 @@ export async function finishPublication(db: DbOrTx, numero: number, ok: boolean,
 }
 
 /** Congela lo guardado, lo anota como "publicando" y le pide a GitHub que reconstruya la web. */
-export async function startPublication(db: Db, actor: Actor, publisher: Publisher, now = new Date()): Promise<{ numero: number }> {
+export async function startPublication(db: Db, actor: Actor, publisher: Publisher, now?: Date): Promise<{ numero: number }> {
   assertCan(actor, 'web.publicar');
+  const at = now ?? (await dbNow(db));
   // Una publicación que pasó el plazo sin que nadie consultara se cierra como falla antes de intentar.
-  await refreshPublication(db, publisher, now);
+  await refreshPublication(db, publisher, at);
   let numero: number;
   try {
     // La copia se arma y se guarda en la misma transacción, con una sola vista de la base
@@ -90,9 +95,15 @@ export async function startPublication(db: Db, actor: Actor, publisher: Publishe
     throw err;
   }
 
+  let runId: string | null;
   try {
-    await publisher.dispatch(numero);
+    ({ runId } = await publisher.dispatch(numero));
   } catch (err) {
+    if (err instanceof DispatchUncertainError) {
+      // GitHub pudo haberlo aceptado: la publicación sigue "publicando" y la búsqueda por nombre decide.
+      console.warn(`[publicar] ${err.message}; se buscará la corrida por nombre`);
+      return { numero };
+    }
     console.error(`[publicar] no se pudo pedir la publicación ${numero}`, err);
     try {
       await finishPublication(db, numero, false, err instanceof Error ? err.message : String(err));
@@ -101,28 +112,39 @@ export async function startPublication(db: Db, actor: Actor, publisher: Publishe
     }
     throw new UserFacingError(PUBLISH_FAILED);
   }
+  if (runId) {
+    // GitHub ya aceptó el aviso: si esto falla, la búsqueda por nombre encuentra la corrida igual.
+    try {
+      await db.update(publication).set({ runId }).where(eq(publication.numero, numero));
+    } catch (err) {
+      console.error(`[publicar] no se pudo guardar el número de corrida de la publicación ${numero}`, err);
+    }
+  }
   return { numero };
 }
 
 /**
  * Pone al día la publicación en curso: le pregunta a GitHub cómo va, como mucho una vez cada
- * CHECK_EVERY_MS aunque haya varias pantallas abiertas. Pasados 15 minutos sin terminar, cuenta como falla.
+ * CHECK_EVERY_MS aunque haya varias pantallas abiertas. Cuenta como falla si la corrida lleva más de
+ * 15 minutos trabajando, o si pasan 30 minutos desde el aviso sin terminar (aunque siga en la fila).
+ * El reloj es el de Postgres, salvo que se pase `now`.
  */
-export async function refreshPublication(db: Db, publisher: Publisher, now = new Date()) {
+export async function refreshPublication(db: Db, publisher: Publisher, now?: Date) {
   const run = await running(db);
   if (!run) return;
-  if (run.checkedAt && now.getTime() - run.checkedAt.getTime() < CHECK_EVERY_MS) return;
+  const at = now ?? (await dbNow(db));
+  if (run.checkedAt && at.getTime() - run.checkedAt.getTime() < CHECK_EVERY_MS) return;
   // Se aparta antes de preguntar: si otra pantalla ya la apartó, esta no pregunta.
   const claimed = await db
     .update(publication)
-    .set({ checkedAt: now })
+    .set({ checkedAt: at })
     .where(and(eq(publication.numero, run.numero), eq(publication.status, 'publicando'), run.checkedAt ? eq(publication.checkedAt, run.checkedAt) : isNull(publication.checkedAt)))
     .returning({ numero: publication.numero });
   if (claimed.length === 0) return;
 
   let result: RunCheck;
   try {
-    result = await publisher.check({ numero: run.numero, startedAt: run.startedAt, runId: run.runId }, now);
+    result = await publisher.check({ numero: run.numero, startedAt: run.startedAt, runId: run.runId }, at);
   } catch (err) {
     // No se pudo preguntar: se vuelve a intentar en la siguiente consulta, hasta el límite de tiempo.
     console.error(`[publicar] no se pudo saber cómo va la publicación ${run.numero}`, err);
@@ -131,9 +153,16 @@ export async function refreshPublication(db: Db, publisher: Publisher, now = new
   if (result.state !== 'not_found' && result.runId && result.runId !== run.runId) {
     await db.update(publication).set({ runId: result.runId }).where(eq(publication.numero, run.numero));
   }
+  if (result.state === 'running' && result.startedRunningAt && !run.runStartedAt) {
+    await db.update(publication).set({ runStartedAt: result.startedRunningAt }).where(eq(publication.numero, run.numero));
+  }
   if (result.state === 'done') return finishPublication(db, run.numero, result.ok, result.detail);
-  if (now.getTime() - run.startedAt.getTime() > RUN_TIMEOUT_MS) {
-    return finishPublication(db, run.numero, false, `Sin terminar después de 15 minutos (${result.state})`);
+  const runningSince = run.runStartedAt ?? (result.state === 'running' ? result.startedRunningAt : undefined);
+  if (runningSince && at.getTime() - runningSince.getTime() > RUN_TIMEOUT_MS) {
+    return finishPublication(db, run.numero, false, `La corrida no terminó en 15 minutos (${result.state})`);
+  }
+  if (at.getTime() - run.startedAt.getTime() > TOTAL_TIMEOUT_MS) {
+    return finishPublication(db, run.numero, false, `Sin terminar 30 minutos después del aviso (${result.state})`);
   }
 }
 

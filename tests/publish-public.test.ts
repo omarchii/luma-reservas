@@ -11,7 +11,7 @@ import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
 const storage = { url: (k: string) => `/fotos/${k}` };
-const publisher: Publisher = { dispatch: async () => {}, check: async () => ({ state: 'running' }) };
+const publisher: Publisher = { dispatch: async () => ({ runId: null }), check: async () => ({ state: 'running' }), tokenExpiration: async () => null };
 beforeEach(async () => {
   db = await createTestDb();
   await syncCatalog(db);

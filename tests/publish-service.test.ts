@@ -9,8 +9,8 @@ import { syncCatalog } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import { ALREADY_PUBLISHING, MISSING_ALT, NOTHING_TO_PUBLISH, PUBLISH_FAILED } from '@/lib/publish/messages';
-import type { Publisher, RunCheck } from '@/lib/publish/providers';
-import { CHECK_EVERY_MS, RUN_TIMEOUT_MS, finishPublication, getPublishView, refreshPublication, startPublication } from '@/lib/publish/service';
+import { DispatchUncertainError, type Publisher, type RunCheck } from '@/lib/publish/providers';
+import { CHECK_EVERY_MS, RUN_TIMEOUT_MS, TOTAL_TIMEOUT_MS, finishPublication, getPublishView, refreshPublication, startPublication } from '@/lib/publish/service';
 import type { SiteSnapshot } from '@/lib/publish/site';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { approveProfileChange, submitProfileChange } from '@/lib/team/requests';
@@ -24,16 +24,20 @@ beforeEach(async () => {
   await seedContent(db);
 });
 
-function fake() {
+function fake(opts: { dispatchRunId?: string; dispatchError?: Error } = {}) {
   let next: RunCheck = { state: 'running', runId: 'r1' };
   let failDispatch = false;
   const publisher: Publisher = {
     dispatch: vi.fn(async () => {
+      if (opts.dispatchError) throw opts.dispatchError;
       if (failDispatch) throw new Error('sin red');
+      return { runId: opts.dispatchRunId ?? null };
     }),
     check: vi.fn(async () => next),
+    tokenExpiration: async () => null,
   };
-  return { publisher, finish: (r: RunCheck) => (next = r), failDispatch: () => (failDispatch = true) };
+  const setNext = (r: RunCheck) => (next = r);
+  return { publisher, finish: setNext, next: setNext, failDispatch: () => (failDispatch = true) };
 }
 
 async function cambiarTelefono(actor: Awaited<ReturnType<typeof makeMember>>, telefono: string) {
@@ -106,7 +110,7 @@ describe('publicar', () => {
     expect((await getPublishView(db, duena, storage)).running).toBeNull();
   });
 
-  it('15 minutos sin terminar cuenta como falla', async () => {
+  it('sin encontrar la corrida, falla a los 30 minutos del aviso (a los 15 todavía no)', async () => {
     const duena = await makeMember(db);
     const f = fake();
     await cambiarTelefono(duena, '+52 998 407 8310');
@@ -114,7 +118,9 @@ describe('publicar', () => {
     f.finish({ state: 'not_found' });
     const started = (await row(2)).startedAt;
     await refreshPublication(db, f.publisher, new Date(started.getTime() + RUN_TIMEOUT_MS + 1000));
-    expect((await row(2)).status).toBe('fallo');
+    expect((await row(2)).status).toBe('publicando');
+    await refreshPublication(db, f.publisher, new Date(started.getTime() + TOTAL_TIMEOUT_MS + 1000));
+    expect(await row(2)).toMatchObject({ status: 'fallo', errorDetail: 'Sin terminar 30 minutos después del aviso (not_found)' });
   });
 
   it('no le pregunta a GitHub más de una vez cada pocos segundos', async () => {
@@ -199,7 +205,7 @@ describe('publicar: casos de carrera y fallas', () => {
     const started = (await row(2)).startedAt;
     await refreshPublication(db, f.publisher, new Date(started.getTime() + 60_000));
     expect((await row(2)).status).toBe('publicando');
-    await refreshPublication(db, f.publisher, new Date(started.getTime() + RUN_TIMEOUT_MS + 1000));
+    await refreshPublication(db, f.publisher, new Date(started.getTime() + TOTAL_TIMEOUT_MS + 1000));
     expect((await row(2)).status).toBe('fallo');
   });
 
@@ -224,12 +230,13 @@ describe('publicar: casos de carrera y fallas', () => {
     expect(JSON.stringify(await getPublishView(db, duena, storage))).not.toContain('detalle-secreto-del-build');
   });
 
-  it('una publicación trabada de hace 16 minutos no impide publicar', async () => {
+  it('una corrida trabada que lleva 16 minutos trabajando no impide publicar', async () => {
     const duena = await makeMember(db);
     const f = fake();
     await cambiarTelefono(duena, '+52 998 407 8310');
     const now = new Date();
-    await db.insert(publication).values({ status: 'publicando', snapshot: {}, requestedBy: duena.id, startedAt: new Date(now.getTime() - 16 * 60_000) });
+    const hace16 = new Date(now.getTime() - 16 * 60_000);
+    await db.insert(publication).values({ status: 'publicando', snapshot: {}, requestedBy: duena.id, startedAt: hace16, runStartedAt: hace16 });
     const { numero } = await startPublication(db, duena, f.publisher, now);
     expect(numero).toBe(3);
     expect((await row(2)).status).toBe('fallo');
@@ -251,5 +258,87 @@ describe('publicar: casos de carrera y fallas', () => {
     upd.mockRestore();
     expect(spy.mock.calls.some((c) => String(c[0]).includes('no se pudo anotar'))).toBe(true);
     spy.mockRestore();
+  });
+});
+
+describe('publicar: número de corrida, aviso incierto y plazos', () => {
+  it('guarda el número de corrida si GitHub lo devuelve', async () => {
+    const duena = await makeMember(db);
+    const f = fake({ dispatchRunId: '777' });
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    const { numero } = await startPublication(db, duena, f.publisher);
+    expect(await row(numero)).toMatchObject({ status: 'publicando', runId: '777' });
+  });
+
+  it('un aviso incierto deja la publicación en curso', async () => {
+    const duena = await makeMember(db);
+    const f = fake({ dispatchError: new DispatchUncertainError('x') });
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { numero } = await startPublication(db, duena, f.publisher);
+    warn.mockRestore();
+    expect(await row(numero)).toMatchObject({ status: 'publicando', runId: null, errorDetail: null });
+    expect((await getPublishView(db, duena, storage)).running).toEqual({ numero });
+  });
+
+  it('los 15 minutos cuentan desde que la corrida empieza, no desde la fila', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    const { numero } = await startPublication(db, duena, f.publisher);
+    const t0 = (await row(numero)).startedAt.getTime();
+    // 20 minutos en la fila: sigue en curso.
+    f.next({ state: 'running', runId: '1' });
+    await refreshPublication(db, f.publisher, new Date(t0 + 20 * 60_000));
+    expect((await row(numero)).status).toBe('publicando');
+    // Empieza a los 20 y se guarda cuándo empezó.
+    f.next({ state: 'running', runId: '1', startedRunningAt: new Date(t0 + 20 * 60_000) });
+    await refreshPublication(db, f.publisher, new Date(t0 + 20 * 60_000 + CHECK_EVERY_MS + 1));
+    expect(await row(numero)).toMatchObject({ status: 'publicando', runStartedAt: new Date(t0 + 20 * 60_000) });
+    // A los 29 lleva 9 de trabajo: sigue.
+    f.next({ state: 'running', runId: '1' });
+    await refreshPublication(db, f.publisher, new Date(t0 + 29 * 60_000));
+    expect((await row(numero)).status).toBe('publicando');
+    // A los 36 pasan 16 de trabajo: falla por la regla de los 15 minutos.
+    await refreshPublication(db, f.publisher, new Date(t0 + 36 * 60_000));
+    expect(await row(numero)).toMatchObject({ status: 'fallo', errorDetail: 'La corrida no terminó en 15 minutos (running)' });
+  });
+
+  it('si empieza pronto, los 15 minutos de trabajo bastan para fallar antes de los 30', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    const { numero } = await startPublication(db, duena, f.publisher);
+    const t0 = (await row(numero)).startedAt.getTime();
+    f.next({ state: 'running', runId: '1', startedRunningAt: new Date(t0 + 60_000) });
+    await refreshPublication(db, f.publisher, new Date(t0 + 15 * 60_000));
+    expect((await row(numero)).status).toBe('publicando');
+    await refreshPublication(db, f.publisher, new Date(t0 + 17 * 60_000));
+    expect(await row(numero)).toMatchObject({ status: 'fallo', errorDetail: 'La corrida no terminó en 15 minutos (running)' });
+  });
+
+  it('a los 30 minutos del aviso falla aunque siga en la fila', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    const { numero } = await startPublication(db, duena, f.publisher);
+    const t0 = (await row(numero)).startedAt.getTime();
+    f.next({ state: 'running', runId: '1' });
+    await refreshPublication(db, f.publisher, new Date(t0 + 29 * 60_000));
+    expect((await row(numero)).status).toBe('publicando');
+    await refreshPublication(db, f.publisher, new Date(t0 + 31 * 60_000));
+    expect((await row(numero)).status).toBe('fallo');
+  });
+
+  it('sin hora dada, usa el reloj de Postgres', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    const { numero } = await startPublication(db, duena, f.publisher);
+    const antes = Date.now();
+    await refreshPublication(db, f.publisher);
+    const { checkedAt } = await row(numero);
+    expect(checkedAt).toBeInstanceOf(Date);
+    expect(Math.abs(checkedAt!.getTime() - antes)).toBeLessThan(60_000);
   });
 });
