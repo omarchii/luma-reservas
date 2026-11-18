@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, permission, roleTemplate, user } from '@/db/schema';
+import { auditLog, permission, roleTemplate, systemState, user } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { PERMISSION_CATALOG } from '@/lib/permissions/catalog';
 import {
@@ -38,6 +38,29 @@ describe('syncCatalog', () => {
     await db.insert(roleTemplate).values({ role: 'coach', permissionKey: 'estudio.ver' });
     await syncCatalog(db);
     expect(await getRoleTemplate(db, 'coach')).toEqual(['estudio.ver']);
+  });
+
+  it('una plantilla que la dueña vació no se vuelve a llenar al desplegar', async () => {
+    await syncCatalog(db);
+    await db.delete(roleTemplate).where(eq(roleTemplate.role, 'coach'));
+    await syncCatalog(db);
+    expect(await getRoleTemplate(db, 'coach')).toEqual([]);
+  });
+
+  it('una base sembrada antes de la clave de roles iniciados no rellena una plantilla vaciada', async () => {
+    await syncCatalog(db);
+    await db.delete(systemState).where(eq(systemState.key, 'permisos.roles_iniciados'));
+    await db.delete(roleTemplate).where(eq(roleTemplate.role, 'coach'));
+    await syncCatalog(db);
+    expect(await getRoleTemplate(db, 'coach')).toEqual([]);
+  });
+
+  it('un permiso nuevo del catálogo sí se agrega a la plantilla de la dueña aunque esté iniciada', async () => {
+    await syncCatalog(db);
+    await db.delete(roleTemplate).where(and(eq(roleTemplate.role, 'duena'), eq(roleTemplate.permissionKey, 'web.publicar')));
+    await db.delete(permission).where(eq(permission.key, 'web.publicar'));
+    await syncCatalog(db);
+    expect(await getRoleTemplate(db, 'duena')).toContain('web.publicar');
   });
 
   it('un permiso nuevo se agrega a las plantillas que lo traen por defecto', async () => {

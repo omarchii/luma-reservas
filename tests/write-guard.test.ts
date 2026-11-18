@@ -36,6 +36,17 @@ const files = walk(SRC)
   .map((p) => ({ rel: relative(SRC, p).split(sep).join('/'), code: readFileSync(p, 'utf8') }))
   .filter(({ rel, code }) => USE_SERVER.test(code) || /(^|\/)route\.ts$/.test(rel));
 
+/** Las funciones exportadas de un archivo 'use server' (al principio del archivo). */
+function exportedActions(code: string): { name: string; body: string }[] {
+  const out: { name: string; body: string }[] = [];
+  const re = /export\s+async\s+function\s+(\w+)\s*\(/g;
+  let m: RegExpExecArray | null;
+  const starts: { name: string; at: number }[] = [];
+  while ((m = re.exec(code))) starts.push({ name: m[1], at: m.index });
+  starts.forEach((s, i) => out.push({ name: s.name, body: code.slice(s.at, starts[i + 1]?.at ?? code.length) }));
+  return out;
+}
+
 describe('guardia de escritura en "Ver como"', () => {
   it('reconoce el use server en línea, dentro de una función', () => {
     expect(USE_SERVER.test("export default function P() {\n  async function guardar() {\n    'use server';\n  }\n}")).toBe(true);
@@ -65,6 +76,25 @@ describe('guardia de escritura en "Ver como"', () => {
       const f = files.find((x) => x.rel === rel);
       expect(f, rel).toBeDefined();
       expect(SESSION_READ.test(f!.code), rel).toBe(true);
+    }
+  });
+
+  it('los archivos "use server" exportan solo con "export async function" (la forma que la guardia revisa)', () => {
+    for (const { rel, code } of files) {
+      if (!/^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '')) continue;
+      expect(/export\s+const\s+\w+\s*(:[^=]+)?=\s*(async|\()/.test(code), `${rel}: usa export const; usa export async function`).toBe(false);
+      expect(/export\s+default/.test(code), `${rel}: usa export default`).toBe(false);
+      expect(/export\s*\{/.test(code), `${rel}: usa export { }`).toBe(false);
+    }
+  });
+
+  it('toda acción exportada de un archivo "use server" pasa por runAction o runReadAction', () => {
+    for (const { rel, code } of files) {
+      if (!/^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '')) continue;
+      if (ALLOWED[rel]) continue;
+      for (const a of exportedActions(code)) {
+        expect(/\b(runAction|runReadAction)\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAction ni runReadAction`).toBe(true);
+      }
     }
   });
 });
