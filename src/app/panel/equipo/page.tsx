@@ -33,7 +33,7 @@ export default async function EquipoPage() {
         )}
       </div>
 
-      <UnpublishedNote canEdit={canEdit} />
+      <UnpublishedNote canEdit={canEdit} area="equipo" />
 
       {canApprove && (
         <section aria-labelledby="solicitudes" className="flex flex-col gap-3">

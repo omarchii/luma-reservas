@@ -71,6 +71,23 @@ describe('publicar', () => {
     expect(await getPublishView(db, otra, storage)).toMatchObject({ canPublish: false, count: 1, changes: [] });
   });
 
+  it('cuenta los cambios por pantalla, también para quien no publica', async () => {
+    const duena = await makeMember(db);
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    const [gaby] = await db.select().from(teamMember).where(eq(teamMember.name, 'Gaby'));
+    await db.update(teamMember).set({ bio: 'Bio nueva.' }).where(eq(teamMember.id, gaby.id));
+    const coach = await makeMember(db, { role: 'coach' });
+    const view = await getPublishView(db, coach, storage);
+    expect(view.changes).toEqual([]);
+    expect(view.countByArea).toEqual({ estudio: 1, equipo: 1, galeria: 0 });
+  });
+
+  it('en "Ver como" la vista dice que no se publica', async () => {
+    const duena = await makeMember(db);
+    expect((await getPublishView(db, duena, storage)).readOnly).toBe(false);
+    expect((await getPublishView(db, duena, storage, { readOnly: true })).readOnly).toBe(true);
+  });
+
   it('publica una copia congelada y la da por buena cuando GitHub termina', async () => {
     const duena = await makeMember(db);
     const f = fake();

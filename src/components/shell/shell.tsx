@@ -44,10 +44,13 @@ function NavEntry({ item, allowed, pathname, compact, badge, busy }: { item: Nav
     );
   }
   const active = isActive(pathname, item.href);
+  const name = busy ? 'Publicando' : item.label;
   return (
     <Link
       href={item.href}
       aria-current={active ? 'page' : undefined}
+      // Con número, el lector lee "Publicar, 3 sin publicar": el texto completo va en el nombre, sin espacios de más.
+      aria-label={badge ? `${name}, ${badge} ${item.badgeLabel ?? 'por revisar'}` : undefined}
       className={cn(base, active ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground hover:bg-muted')}
     >
       {compact ? (
@@ -63,16 +66,11 @@ function NavEntry({ item, allowed, pathname, compact, badge, busy }: { item: Nav
       ) : (
         <Icon className="size-5" aria-hidden />
       )}
-      <span>{busy ? 'Publicando' : item.label}</span>
-      {badge ? (
-        compact ? (
-          <span className="sr-only">, {badge} {item.badgeLabel ?? 'por revisar'}</span>
-        ) : (
-          <span className="ml-auto rounded-full bg-primary px-2 text-sm font-medium leading-6 text-primary-foreground">
-            {badge}
-            <span className="sr-only"> {item.badgeLabel ?? 'por revisar'}</span>
-          </span>
-        )
+      <span>{name}</span>
+      {badge && !compact ? (
+        <span aria-hidden className="ml-auto rounded-full bg-primary px-2 text-sm font-medium leading-6 text-primary-foreground">
+          {badge}
+        </span>
       ) : null}
     </Link>
   );

@@ -33,9 +33,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
+      containerAriaLabel="Avisos"
       toastOptions={{
+        closeButtonAriaLabel: "Cerrar aviso",
         classNames: {
-          toast: "cn-toast",
+          toast: "cn-toast !text-lg",
           actionButton: "!h-11 !min-h-11 !px-4 !text-base",
           cancelButton: "!h-11 !min-h-11 !px-4 !text-base",
         },

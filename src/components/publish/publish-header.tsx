@@ -3,7 +3,7 @@
 import { Lock, Send } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { countText, whenByText } from '@/lib/publish/messages';
+import { countText, VIEW_AS_NO_PUBLISH, whenByText } from '@/lib/publish/messages';
 import { PublishDrawer } from './publish-drawer';
 import { usePublish } from './publish-provider';
 import { Spinner } from './spinner';
@@ -41,14 +41,21 @@ export function PublishHeader() {
               size="lg"
               aria-haspopup="dialog"
               onClick={openReview}
-              className={view.count > 0 && !view.running ? 'rounded-full bg-foreground text-background hover:bg-foreground/90' : 'rounded-full'}
-              variant={view.count > 0 && !view.running ? 'default' : 'outline'}
+              disabled={view.readOnly}
+              aria-describedby={view.readOnly ? 'publicar-ver-como' : undefined}
+              className={view.count > 0 && !view.running && !view.readOnly ? 'rounded-full bg-foreground text-background hover:bg-foreground/90' : 'rounded-full'}
+              variant={view.count > 0 && !view.running && !view.readOnly ? 'default' : 'outline'}
             >
               <Send className="size-5" aria-hidden />
               {view.running ? 'Publicando…' : 'Publicar'}
             </Button>
           )}
-          <PublishDrawer open={reviewOpen && !onReview} onOpenChange={(o) => (o ? openReview() : closeReview())} />
+          {view.readOnly && (
+            <p id="publicar-ver-como" className="basis-full text-right text-base text-muted-foreground">
+              {VIEW_AS_NO_PUBLISH}
+            </p>
+          )}
+          <PublishDrawer open={reviewOpen && !onReview && !view.readOnly} onOpenChange={(o) => (o ? openReview() : closeReview())} />
         </>
       ) : view.count > 0 ? (
         <p className="flex items-center gap-2 text-base text-muted-foreground">

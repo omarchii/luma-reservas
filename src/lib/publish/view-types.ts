@@ -20,7 +20,11 @@ export type ChangeView = {
 /** Lo que sabe el panel sobre la página publicada. */
 export type PublishView = {
   canPublish: boolean;
+  /** "Ver como": se ve lo mismo que la persona vista, pero Publicar y Regresar van apagados. */
+  readOnly: boolean;
   count: number;
+  /** Cambios sin publicar de cada pantalla, para todas las personas (también para quien no publica). */
+  countByArea: { estudio: number; equipo: number; galeria: number };
   /** Vacía para quien no puede publicar: solo ve el número. */
   changes: ChangeView[];
   /** Espacios de la galería con foto y sin descripción. */

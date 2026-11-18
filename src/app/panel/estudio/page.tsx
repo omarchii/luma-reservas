@@ -15,7 +15,7 @@ export default async function EstudioPage() {
       <h1 className="font-heading text-4xl">Datos del estudio</h1>
       <p className="mb-8 text-muted-foreground">Lo que tus alumnas ven en tu página para encontrarte y escribirte.</p>
       <div className="-mt-4 mb-8 empty:hidden">
-        <UnpublishedNote canEdit={can(member, 'estudio.editar')} />
+        <UnpublishedNote canEdit={can(member, 'estudio.editar')} area="estudio" />
       </div>
       <StudioSettings initial={plain as Parameters<typeof StudioSettings>[0]['initial']} canEdit={can(member, 'estudio.editar')} />
     </div>

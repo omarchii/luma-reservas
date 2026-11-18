@@ -14,6 +14,9 @@ export const PUBLISH_DONE = '¡Listo! Tu página ya está actualizada';
 export const countText = (n: number) => (n === 1 ? '1 cambio sin publicar' : `${n} cambios sin publicar`);
 export const publishButtonText = (n: number) => (n === 1 ? 'Publicar 1 cambio' : `Publicar ${n} cambios`);
 export const reviewTitle = (n: number) => (n === 1 ? 'Vas a publicar 1 cambio' : `Vas a publicar ${n} cambios`);
+/** Debajo de Publicar en "Ver como": se ve todo, pero no se publica ni se regresa nada. */
+export const VIEW_AS_NO_PUBLISH = 'Estás viendo como otra persona: aquí no se publica.';
+
 export const LAST_PUBLISH_FAILED = 'La última vez no se pudo publicar. Tus cambios siguen guardados; puedes intentarlo otra vez.';
 export const savedWaitText = (n: number) =>
   n === 1 ? 'Ya está guardado. Una dueña lo revisa y lo publica en tu página.' : 'Ya están guardados. Una dueña los revisa y los publica en tu página.';

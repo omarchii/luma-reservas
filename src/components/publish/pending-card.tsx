@@ -2,7 +2,7 @@
 
 import { Send } from 'lucide-react';
 import Link from 'next/link';
-import { LAST_PUBLISH_FAILED, savedNotVisibleText, whenByText } from '@/lib/publish/messages';
+import { LAST_PUBLISH_FAILED, savedNotVisibleText, VIEW_AS_NO_PUBLISH, whenByText } from '@/lib/publish/messages';
 import { usePublish } from './publish-provider';
 
 const SHOWN = 4;
@@ -31,15 +31,30 @@ export function PendingCard() {
         ))}
       </ul>
       {rest > 0 && <p className="text-background/80">y {rest === 1 ? '1 más' : `${rest} más`}</p>}
-      {/* Computadora: abre el panel lateral, como el botón de la cabecera. Teléfono: la pantalla de revisión. */}
-      <button type="button" aria-haspopup="dialog" onClick={openReview} className={`hidden md:inline-flex ${BUTTON}`}>
-        <Send className="size-5" aria-hidden />
-        Revisar y publicar
-      </button>
-      <Link href="/panel/publicar" className={`inline-flex md:hidden ${BUTTON}`}>
-        <Send className="size-5" aria-hidden />
-        Revisar y publicar
-      </Link>
+      {view.readOnly ? (
+        // "Ver como": se ve la tarjeta, pero el botón va apagado y dice por qué.
+        <div className="flex flex-col gap-2">
+          <button type="button" disabled aria-describedby="inicio-ver-como" className={`inline-flex opacity-60 ${BUTTON}`}>
+            <Send className="size-5" aria-hidden />
+            Revisar y publicar
+          </button>
+          <p id="inicio-ver-como" className="text-base text-background/80">
+            {VIEW_AS_NO_PUBLISH}
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Computadora: abre el panel lateral, como el botón de la cabecera. Teléfono: la pantalla de revisión. */}
+          <button type="button" aria-haspopup="dialog" onClick={openReview} className={`hidden md:inline-flex ${BUTTON}`}>
+            <Send className="size-5" aria-hidden />
+            Revisar y publicar
+          </button>
+          <Link href="/panel/publicar" className={`inline-flex md:hidden ${BUTTON}`}>
+            <Send className="size-5" aria-hidden />
+            Revisar y publicar
+          </Link>
+        </>
+      )}
     </section>
   );
 }
