@@ -2,8 +2,8 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { gallerySlot, notification, photo, profileChangeRequest, publication, teamMember } from '@/db/schema';
-import { cleanupNotifications, cleanupPhotos } from '@/lib/maintenance/cleanup';
-import { runMaintenanceIfDue } from '@/lib/maintenance/run';
+import { cleanupNotifications, cleanupPhotos, deletePhotoIfUnused, unusedPhotoCandidates } from '@/lib/maintenance/cleanup';
+import { claimMaintenance, runMaintenanceIfDue } from '@/lib/maintenance/run';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import type { Publisher } from '@/lib/publish/providers';
@@ -83,6 +83,25 @@ describe('limpieza de fotos', () => {
   });
 });
 
+describe('limpieza de fotos: alguien la usa entre medio', () => {
+  it('si se conecta a una ficha después de la primera lectura, no se borra', async () => {
+    const id = await photoAt(3);
+    expect(await unusedPhotoCandidates(db)).toEqual([id]);
+    await member(id);
+    expect(await deletePhotoIfUnused(db, storage, id)).toBe(false);
+    expect((await db.select().from(photo)).map((p) => p.id)).toEqual([id]);
+    expect(storage.files.size).toBe(2);
+  });
+
+  it('si entra en una copia publicada entre medio, tampoco', async () => {
+    const id = await photoAt(3);
+    expect(await unusedPhotoCandidates(db)).toEqual([id]);
+    await db.insert(publication).values({ status: 'publicando', snapshot: { equipo: [{ photo: { id } }], galeria: [] } });
+    expect(await deletePhotoIfUnused(db, storage, id)).toBe(false);
+    expect(await db.select().from(photo)).toHaveLength(1);
+  });
+});
+
 describe('limpieza de avisos', () => {
   it('borra los de más de 180 días, leídos o no', async () => {
     const u = await makeMember(db, { permissions: [] });
@@ -111,6 +130,22 @@ describe('corrida diaria', () => {
       expect(await runMaintenanceIfDue({ db, storage, publisher: publisher(null), now: new Date(now.getTime() + 2 * 60 * 60_000) })).toBe(false);
       expect(await db.select().from(photo)).toHaveLength(1);
       expect(await runMaintenanceIfDue({ db, storage, publisher: publisher(null), now: new Date(now.getTime() + DAY + 1000) })).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('dos procesos a la vez: solo uno marca el día', async () => {
+    const now = new Date();
+    const got = await Promise.all([claimMaintenance(db, now), claimMaintenance(db, now), claimMaintenance(db, new Date(now.getTime() + 1000))]);
+    expect(got.filter(Boolean)).toHaveLength(1);
+    expect(await claimMaintenance(db, new Date(now.getTime() + DAY - 2000))).toBe(false);
+    expect(await claimMaintenance(db, new Date(now.getTime() + DAY + 1000))).toBe(true);
+    const spy = log();
+    try {
+      const later = new Date(now.getTime() + 3 * DAY);
+      const runs = await Promise.all([1, 2].map(() => runMaintenanceIfDue({ db, storage, publisher: publisher(null), now: later })));
+      expect(runs.filter(Boolean)).toHaveLength(1);
     } finally {
       spy.mockRestore();
     }

@@ -1,4 +1,4 @@
-import { and, inArray, isNotNull, lt, notInArray } from 'drizzle-orm';
+import { and, eq, isNotNull, lt, notInArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { gallerySlot, notification, photo, profileChangeRequest, publication, teamMember } from '@/db/schema';
 import type { PhotoStorage } from '@/lib/photos/storage';
@@ -27,25 +27,50 @@ async function usedPhotoIds(db: DbOrTx): Promise<Set<string>> {
   return used;
 }
 
-/** Borra las fotos que nada usa y tienen más de 24 horas: primero sus archivos, luego la fila. Devuelve cuántas. */
-export async function cleanupPhotos(db: DbOrTx, storage: Pick<PhotoStorage, 'delete'>, now = new Date()): Promise<number> {
+/** ¿Algo usa esta foto ahora? Mismas fuentes que usedPhotoIds, para una sola foto. */
+async function isPhotoUsed(db: DbOrTx, id: string): Promise<boolean> {
+  if ((await db.select({ id: teamMember.id }).from(teamMember).where(eq(teamMember.photoId, id)).limit(1)).length) return true;
+  if ((await db.select({ slot: gallerySlot.slot }).from(gallerySlot).where(eq(gallerySlot.photoId, id)).limit(1)).length) return true;
+  if ((await db.select({ id: profileChangeRequest.id }).from(profileChangeRequest).where(eq(profileChangeRequest.photoId, id)).limit(1)).length) return true;
+  for (const r of await db.select({ snapshot: publication.snapshot }).from(publication)) if (photoIdsIn(r.snapshot).includes(id)) return true;
+  return false;
+}
+
+/** Ids de las fotos que hoy parecen sueltas y tienen más de 24 horas. Cada una se vuelve a revisar al borrarla. */
+export async function unusedPhotoCandidates(db: DbOrTx, now = new Date()): Promise<string[]> {
   const used = [...(await usedPhotoIds(db))];
-  const old = await db
-    .select()
+  const rows = await db
+    .select({ id: photo.id })
     .from(photo)
     .where(and(lt(photo.createdAt, new Date(now.getTime() - PHOTO_GRACE_MS)), used.length ? notInArray(photo.id, used) : undefined));
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Borra una foto si, con su fila bloqueada, nada la usa. El bloqueo detiene a quien quiera conectarla
+ * (la llave foránea espera a que termine) y la nueva revisión ve a quien la conectó entre medio.
+ * Si borrar un archivo falla, la transacción se deshace y la fila se queda para el siguiente intento.
+ */
+export async function deletePhotoIfUnused(db: DbOrTx, storage: Pick<PhotoStorage, 'delete'>, id: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(photo).where(eq(photo.id, id)).for('update');
+    if (!row || (await isPhotoUsed(tx, id))) return false;
+    await tx.delete(photo).where(eq(photo.id, id));
+    await storage.delete(row.largeKey);
+    await storage.delete(row.smallKey);
+    return true;
+  });
+}
+
+/** Borra las fotos que nada usa y tienen más de 24 horas, con sus archivos. Devuelve cuántas. */
+export async function cleanupPhotos(db: DbOrTx, storage: Pick<PhotoStorage, 'delete'>, now = new Date()): Promise<number> {
   let n = 0;
-  for (const p of old) {
+  for (const id of await unusedPhotoCandidates(db, now)) {
     try {
-      await storage.delete(p.largeKey);
-      await storage.delete(p.smallKey);
+      if (await deletePhotoIfUnused(db, storage, id)) n++;
     } catch (err) {
-      // La fila se queda para el siguiente intento: así nunca queda un archivo sin su fila.
-      console.error(`[limpieza] no se pudo borrar el archivo de la foto ${p.id}`, err);
-      continue;
+      console.error(`[limpieza] no se pudo borrar la foto ${id}`, err);
     }
-    await db.delete(photo).where(inArray(photo.id, [p.id]));
-    n++;
   }
   return n;
 }
