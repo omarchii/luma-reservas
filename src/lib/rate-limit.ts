@@ -1,28 +1,36 @@
 /**
- * Límite de consultas en memoria, por llave (por ejemplo la IP). Se reinicia en cada despliegue;
- * alcanza con una sola instancia (ver pendientes de 1D).
+ * Límite de consultas en memoria, por llave (la IP o la persona). Se reinicia en cada despliegue y
+ * alcanza con una sola instancia. Al llegar a MAX_KEYS se quitan las vencidas y, si no basta, las más
+ * viejas hasta quedar en KEEP_KEYS, de un solo golpe: así no se ordena la tabla en cada llave nueva.
  */
 const MAX_KEYS = 5000;
+const KEEP_KEYS = 4000;
 
-/** Quita las entradas vencidas; si aun así sigue arriba del tope, quita las más viejas. */
-function prune(hits: Map<string, { n: number; reset: number }>, now: number) {
+type Hit = { n: number; reset: number };
+
+function prune(hits: Map<string, Hit>, now: number) {
   for (const [k, h] of hits) if (h.reset <= now) hits.delete(k);
-  if (hits.size <= MAX_KEYS) return;
-  const oldest = [...hits.entries()].sort((a, b) => a[1].reset - b[1].reset).slice(0, hits.size - MAX_KEYS);
-  for (const [k] of oldest) hits.delete(k);
+  // Map guarda el orden de entrada: las primeras son las más viejas.
+  let extra = hits.size - KEEP_KEYS;
+  for (const k of hits.keys()) {
+    if (extra-- <= 0) break;
+    hits.delete(k);
+  }
 }
 
 export function createRateLimiter(limit: number, windowMs: number) {
-  const hits = new Map<string, { n: number; reset: number }>();
-  return (key: string, now = Date.now()) => {
+  const hits = new Map<string, Hit>();
+  const allow = (key: string, now = Date.now()) => {
     const h = hits.get(key);
     if (!h || h.reset <= now) {
-      // Que la tabla no crezca sin fin.
-      if (hits.size > MAX_KEYS) prune(hits, now);
+      if (hits.size >= MAX_KEYS) prune(hits, now);
+      // Se borra y se vuelve a poner para que quede al final (la más nueva).
+      hits.delete(key);
       hits.set(key, { n: 1, reset: now + windowMs });
       return true;
     }
     h.n += 1;
     return h.n <= limit;
   };
+  return Object.assign(allow, { size: () => hits.size });
 }
