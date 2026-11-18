@@ -1,3 +1,4 @@
+import { UnpublishedNote } from '@/components/publish/unpublished-note';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { can, requireMember } from '@/lib/session';
@@ -13,6 +14,9 @@ export default async function EstudioPage() {
     <div className="mx-auto max-w-2xl">
       <h1 className="font-heading text-4xl">Datos del estudio</h1>
       <p className="mb-8 text-muted-foreground">Lo que tus alumnas ven en tu página para encontrarte y escribirte.</p>
+      <div className="-mt-4 mb-8 empty:hidden">
+        <UnpublishedNote canEdit={can(member, 'estudio.editar')} />
+      </div>
       <StudioSettings initial={plain as Parameters<typeof StudioSettings>[0]['initial']} canEdit={can(member, 'estudio.editar')} />
     </div>
   );

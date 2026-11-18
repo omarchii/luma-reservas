@@ -1,3 +1,4 @@
+import { UnpublishedNote } from '@/components/publish/unpublished-note';
 import { ChevronRight, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { NoAccess } from '@/components/shell/no-access';
@@ -31,6 +32,8 @@ export default async function EquipoPage() {
           </Link>
         )}
       </div>
+
+      <UnpublishedNote canEdit={canEdit} />
 
       {canApprove && (
         <section aria-labelledby="solicitudes" className="flex flex-col gap-3">

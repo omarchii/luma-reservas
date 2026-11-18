@@ -1,3 +1,5 @@
+import { PendingCard, PublishStatusLine } from '@/components/publish/pending-card';
+import { UnpublishedNote } from '@/components/publish/unpublished-note';
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { NAV_ICONS } from '@/components/shell/nav-icons';
@@ -25,7 +27,11 @@ export default async function InicioPage() {
           {greetingFor(now)}, {firstName}
         </h1>
         <p className="text-muted-foreground">Este es tu espacio en LÜMA.</p>
+        <PublishStatusLine />
       </header>
+
+      <PendingCard />
+      <UnpublishedNote canEdit={can(member, 'estudio.editar') || can(member, 'equipo.editar') || can(member, 'galeria.editar')} />
 
       {pending.length > 0 && (
         <section aria-labelledby="pendientes" className="flex flex-col gap-3">
