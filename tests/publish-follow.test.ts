@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEpoch, followStep } from '@/components/publish/follow';
+import { createEpoch, followStep, outcomeAfterReviewClosed } from '@/components/publish/follow';
 import type { PublishView } from '@/lib/publish/view-types';
 
 function view(p: Partial<PublishView> = {}): PublishView {
@@ -48,5 +48,13 @@ describe('followStep', () => {
     const step = followStep({ numero: 3, items: [] }, view({ running: { numero: 4 }, lastDone: { numero: 3, when: 'hoy', by: null } }));
     expect(step.result).toEqual({ type: 'ok', when: 'hoy', items: [] });
     expect(step.watching).toEqual({ numero: 4, items: [] });
+  });
+});
+
+describe('outcomeAfterReviewClosed', () => {
+  it('al cerrar la revisión se borra "¡Listo!" pero no la falla', () => {
+    expect(outcomeAfterReviewClosed({ type: 'ok', when: 'hoy, 10:52', items: ['Cambió el teléfono del estudio'] })).toBeNull();
+    expect(outcomeAfterReviewClosed({ type: 'fail' })).toEqual({ type: 'fail' });
+    expect(outcomeAfterReviewClosed(null)).toBeNull();
   });
 });

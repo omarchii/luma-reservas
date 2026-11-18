@@ -2,10 +2,10 @@
 
 import { Check, CircleAlert, ExternalLink, RotateCcw, Send } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { PUBLISH_DONE, publishButtonText, reviewTitle } from '@/lib/publish/messages';
-import type { PublishView } from '@/lib/publish/view-types';
+import { LAST_PUBLISH_FAILED, PUBLISH_DONE, publishButtonText, reviewTitle } from '@/lib/publish/messages';
+import type { ChangeView, PublishView } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
 import { ChangeList } from './change-list';
 import { usePublish } from './publish-provider';
@@ -51,6 +51,7 @@ function Done({ items, when, onBack }: { items: string[]; when: string; onBack: 
       <div className="flex w-full flex-col gap-3">
         <a href={WEB_URL} target="_blank" rel="noopener" className={cn(buttonVariants({ size: 'lg' }), 'min-h-13 rounded-full bg-foreground text-background hover:bg-foreground/90')}>
           Ver mi página
+          <span className="sr-only">(se abre en otra pestaña)</span>
           <ExternalLink className="size-5" aria-hidden />
         </a>
         <Link href="/panel" onClick={onBack} className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'min-h-13 rounded-full')}>
@@ -61,16 +62,20 @@ function Done({ items, when, onBack }: { items: string[]; when: string; onBack: 
   );
 }
 
-function Failed({ busy, onRetry }: { busy: boolean; onRetry: () => void }) {
+function Failed({ disabled, onRetry }: { disabled: boolean; onRetry: () => void }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
     <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-6">
       <div className="flex items-center gap-3">
         <CircleAlert className="size-6 shrink-0 text-destructive" aria-hidden />
-        <h2 className="font-heading text-2xl">No se pudo publicar</h2>
+        <h2 ref={heading} tabIndex={-1} className="font-heading text-2xl outline-none">
+          No se pudo publicar
+        </h2>
       </div>
       <p>Tus cambios siguen guardados; no se perdió nada. Tu página sigue como estaba.</p>
       <p className="text-base text-muted-foreground">Revisa que tengas internet y vuelve a intentar. Si vuelve a pasar, avísale a quien te ayuda con el sistema.</p>
-      <Button size="lg" className="w-fit rounded-full bg-destructive text-white hover:bg-destructive/90" disabled={busy} onClick={onRetry}>
+      <Button size="lg" className="w-fit rounded-full bg-destructive text-white hover:bg-destructive/90" disabled={disabled} onClick={onRetry}>
         <RotateCcw className="size-5" aria-hidden />
         Reintentar
       </Button>
@@ -78,15 +83,32 @@ function Failed({ busy, onRetry }: { busy: boolean; onRetry: () => void }) {
   );
 }
 
-function UpToDate({ view }: { view: PublishView }) {
+function UpToDate({ view, ref }: { view: PublishView; ref: React.Ref<HTMLHeadingElement> }) {
   const last = view.lastDone ? `Última publicación: ${view.lastDone.when}${view.lastDone.by ? `, por ${view.lastDone.by}` : ''}. ` : '';
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card p-8 text-center">
       <span className="flex size-16 items-center justify-center rounded-full bg-secondary">
         <Check className="size-8" aria-hidden />
       </span>
-      <p className="font-heading text-2xl">Tu página está al día</p>
+      <h2 ref={ref} tabIndex={-1} className="font-heading text-2xl outline-none">
+        Tu página está al día
+      </h2>
       <p className="text-muted-foreground">{last}Cuando guardes un cambio, aparecerá aquí.</p>
+    </div>
+  );
+}
+
+function Publishing() {
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6">
+      <div className="flex items-center gap-4">
+        <Spinner />
+        <h2 className="font-heading text-2xl">Publicando tu página…</h2>
+      </div>
+      <p className="text-muted-foreground">Toma un par de minutos. Puedes seguir trabajando; aquí te avisamos cuando esté lista.</p>
+      <div aria-hidden className="h-2 overflow-hidden rounded-full bg-secondary">
+        <div className="luma-progress h-full w-2/5 rounded-full bg-foreground" />
+      </div>
     </div>
   );
 }
@@ -96,50 +118,85 @@ export function PublishReview() {
   const { view, busy, outcome, clearOutcome, publish, revert, registerReview } = usePublish();
   useEffect(() => registerReview(), [registerReview]);
 
-  if (outcome?.type === 'ok') return <Done items={outcome.items} when={outcome.when} onBack={clearOutcome} />;
-  if (view.running) {
-    return (
-      <div role="status" className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6">
-        <div className="flex items-center gap-4">
-          <Spinner />
-          <p className="font-heading text-2xl">Publicando tu página…</p>
-        </div>
-        <p className="text-muted-foreground">Toma un par de minutos. Puedes seguir trabajando; aquí te avisamos cuando esté lista.</p>
-        <div aria-hidden className="h-2 overflow-hidden rounded-full bg-secondary">
-          <div className="luma-progress h-full w-2/5 rounded-full bg-foreground" />
-        </div>
+  // Después de regresar un cambio, el foco pasa al renglón siguiente (o al anterior, o al título de la lista).
+  const box = useRef<HTMLDivElement>(null);
+  const intro = useRef<HTMLParagraphElement>(null);
+  const upToDate = useRef<HTMLHeadingElement>(null);
+  const pendingFocus = useRef<{ gone: string; next: string | null } | null>(null);
+  useEffect(() => {
+    const p = pendingFocus.current;
+    if (!p) return;
+    pendingFocus.current = null;
+    // Sigue el renglón (no se pudo regresar): el foco se queda donde está.
+    if (view.changes.some((c) => c.id === p.gone)) return;
+    const row = p.next ? box.current?.querySelector<HTMLElement>(`[data-change-id="${CSS.escape(p.next)}"]`) : null;
+    (row ?? intro.current ?? upToDate.current)?.focus();
+  }, [view.changes]);
+
+  const onRevert = useCallback(
+    (c: ChangeView) => {
+      const i = view.changes.findIndex((x) => x.id === c.id);
+      const next = view.changes[i + 1] ?? view.changes[i - 1] ?? null;
+      pendingFocus.current = { gone: c.id, next: next?.id ?? null };
+      void revert(c);
+    },
+    [view.changes, revert],
+  );
+
+  const missing = view.missingAlt.length;
+  const failed = outcome?.type === 'fail';
+  let content: React.ReactNode;
+  if (outcome?.type === 'ok') content = <Done items={outcome.items} when={outcome.when} onBack={clearOutcome} />;
+  else if (view.running) content = <Publishing />;
+  else {
+    content = (
+      <div className="flex flex-col gap-6">
+        {failed && <Failed disabled={busy || missing > 0} onRetry={() => void publish()} />}
+        {!failed && view.lastFailed && view.count > 0 && (
+          <p className="flex items-start gap-3 rounded-2xl bg-secondary p-5">
+            <CircleAlert className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden />
+            {LAST_PUBLISH_FAILED}
+          </p>
+        )}
+        {view.count === 0 ? (
+          <UpToDate view={view} ref={upToDate} />
+        ) : (
+          <>
+            <p ref={intro} tabIndex={-1} className="text-muted-foreground outline-none">
+              Así está hoy en tu página y así se verá cuando publiques.
+            </p>
+            {missing > 0 && (
+              <div role="status" className="flex flex-col gap-2 rounded-2xl bg-secondary p-5">
+                <p>
+                  <strong className="font-medium">Antes de publicar:</strong> falta describir {missing === 1 ? '1 foto' : `${missing} fotos`} de la galería, para que todas las personas sepan qué muestra.
+                </p>
+                <Link href="/panel/galeria" className="min-h-12 w-fit content-center font-medium text-primary underline underline-offset-4">
+                  Describir la foto
+                </Link>
+              </div>
+            )}
+            <ChangeList changes={view.changes} busy={busy} onRevert={onRevert} />
+            {!failed && (
+              <div className="flex flex-col gap-2">
+                <Button size="lg" className="min-h-14 rounded-full text-lg" disabled={busy || missing > 0} onClick={() => void publish()}>
+                  <Send className="size-5" aria-hidden />
+                  {busy ? 'Publicando…' : publishButtonText(view.count)}
+                </Button>
+                <p className="text-center text-base text-muted-foreground">Toma un par de minutos. Puedes seguir trabajando mientras tanto.</p>
+              </div>
+            )}
+          </>
+        )}
       </div>
     );
   }
-  const missing = view.missingAlt.length;
   return (
-    <div className="flex flex-col gap-6">
-      {outcome?.type === 'fail' && <Failed busy={busy} onRetry={() => void publish()} />}
-      {view.count === 0 ? (
-        <UpToDate view={view} />
-      ) : (
-        <>
-          <p className="text-muted-foreground">Así está hoy en tu página y así se verá cuando publiques.</p>
-          {missing > 0 && (
-            <div role="alert" className="flex flex-col gap-2 rounded-2xl bg-secondary p-5">
-              <p>
-                <strong className="font-medium">Antes de publicar:</strong> falta describir {missing === 1 ? '1 foto' : `${missing} fotos`} de la galería, para que todas las personas sepan qué muestra.
-              </p>
-              <Link href="/panel/galeria" className="min-h-12 w-fit content-center font-medium text-primary underline underline-offset-4">
-                Describir la foto
-              </Link>
-            </div>
-          )}
-          <ChangeList changes={view.changes} busy={busy} onRevert={(c) => void revert(c)} />
-          <div className="flex flex-col gap-2">
-            <Button size="lg" className="min-h-14 rounded-full text-lg" disabled={busy || missing > 0} onClick={() => void publish()}>
-              <Send className="size-5" aria-hidden />
-              {busy ? 'Publicando…' : publishButtonText(view.count)}
-            </Button>
-            <p className="text-center text-base text-muted-foreground">Toma un par de minutos. Puedes seguir trabajando mientras tanto.</p>
-          </div>
-        </>
-      )}
+    <div ref={box}>
+      {/* Siempre en la página, para que el lector de pantalla anuncie cuando empieza a publicarse. */}
+      <p aria-live="polite" className="sr-only">
+        {view.running && outcome?.type !== 'ok' ? 'Publicando tu página…' : ''}
+      </p>
+      {content}
     </div>
   );
 }

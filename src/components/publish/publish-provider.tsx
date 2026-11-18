@@ -8,7 +8,7 @@ import { NETWORK_ERROR } from '@/lib/messages';
 import { PUBLISH_DONE, PUBLISH_FAILED } from '@/lib/publish/messages';
 import type { UndoPayload } from '@/lib/publish/revert';
 import type { ChangeView, PublishView } from '@/lib/publish/view-types';
-import { createEpoch, followStep, type Outcome, type Watching } from './follow';
+import { createEpoch, followStep, outcomeAfterReviewClosed, type Outcome, type Watching } from './follow';
 
 export type { Outcome } from './follow';
 
@@ -231,6 +231,7 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
     reviews.current += 1;
     return () => {
       reviews.current -= 1;
+      if (reviews.current === 0) setOutcome(outcomeAfterReviewClosed);
     };
   }, []);
 

@@ -1,7 +1,8 @@
 'use client';
 /* eslint-disable @next/next/no-img-element */
 
-import { RotateCcw } from 'lucide-react';
+import { ChevronDown, RotateCcw } from 'lucide-react';
+import { useId } from 'react';
 import type { ChangeSide } from '@/lib/publish/diff';
 import type { ChangeView, PhotoUrls } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
@@ -28,7 +29,7 @@ function SideBox({ side, label, now }: { side: ChangeSide<PhotoUrls>; label: str
     return (
       <div className="min-w-0 rounded-xl bg-muted px-4 py-3 text-base text-muted-foreground">
         {tag}
-        <p>No sale en tu página</p>
+        <p>{now ? 'No saldrá en tu página' : 'No sale en tu página'}</p>
       </div>
     );
   }
@@ -60,8 +61,11 @@ function BeforeAfter({ change }: { change: ChangeView }) {
   if (!long) return pair;
   return (
     <>
-      <details className="md:hidden">
-        <summary className="flex min-h-12 cursor-pointer items-center text-base text-primary underline underline-offset-4">Ver el antes y el ahora</summary>
+      <details className="group md:hidden">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-base text-primary underline underline-offset-4 [&::-webkit-details-marker]:hidden">
+          Ver el antes y el ahora
+          <ChevronDown className="size-5 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+        </summary>
         {pair}
       </details>
       <div className="hidden md:block">{pair}</div>
@@ -69,32 +73,42 @@ function BeforeAfter({ change }: { change: ChangeView }) {
   );
 }
 
+function ChangeRow({ c, busy, onRevert }: { c: ChangeView; busy: boolean; onRevert: (c: ChangeView) => void }) {
+  const summaryId = useId();
+  return (
+    <li data-change-id={c.id} tabIndex={-1} className="rounded-2xl border border-border bg-card px-5 pt-4 pb-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+      <p id={summaryId} className="font-medium">
+        {c.summary}
+      </p>
+      {c.who && (
+        <p className="text-base text-muted-foreground">
+          {c.who} · {c.when}
+        </p>
+      )}
+      <BeforeAfter change={c} />
+      {c.canRevert ? (
+        <button
+          type="button"
+          disabled={busy}
+          aria-describedby={summaryId}
+          onClick={() => onRevert(c)}
+          className="mt-1 inline-flex min-h-12 items-center gap-2 px-1 font-medium text-primary underline underline-offset-4 hover:text-primary/80 disabled:opacity-60"
+        >
+          <RotateCcw className="size-4" aria-hidden />
+          {c.revertLabel}
+        </button>
+      ) : (
+        <div className="h-2" />
+      )}
+    </li>
+  );
+}
+
 export function ChangeList({ changes, busy, onRevert }: { changes: ChangeView[]; busy: boolean; onRevert: (c: ChangeView) => void }) {
   return (
     <ul className="flex flex-col gap-3">
       {changes.map((c) => (
-        <li key={c.id} className="rounded-2xl border border-border bg-card px-5 pt-4 pb-2">
-          <p className="font-medium">{c.summary}</p>
-          {c.who && (
-            <p className="text-base text-muted-foreground">
-              {c.who} · {c.when}
-            </p>
-          )}
-          <BeforeAfter change={c} />
-          {c.canRevert ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onRevert(c)}
-              className="mt-1 inline-flex min-h-12 items-center gap-2 px-1 font-medium text-primary underline underline-offset-4 hover:text-primary/80 disabled:opacity-60"
-            >
-              <RotateCcw className="size-4" aria-hidden />
-              {c.revertLabel}
-            </button>
-          ) : (
-            <div className="h-2" />
-          )}
-        </li>
+        <ChangeRow key={c.id} c={c} busy={busy} onRevert={onRevert} />
       ))}
     </ul>
   );

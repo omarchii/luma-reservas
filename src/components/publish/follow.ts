@@ -35,3 +35,11 @@ export function createEpoch() {
     isCurrent: (e: number) => e === n,
   };
 }
+
+/**
+ * La revisión se cerró (se salió de la página o se cerró el panel lateral): "¡Listo!" ya se vio y se borra,
+ * para que no vuelva a salir al abrirla otra vez. Una falla se queda: la tarjeta del teléfono la sigue mostrando.
+ */
+export function outcomeAfterReviewClosed(outcome: Outcome): Outcome {
+  return outcome?.type === 'ok' ? null : outcome;
+}
