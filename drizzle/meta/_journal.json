@@ -43,6 +43,13 @@
       "when": 1794949914183,
       "tag": "0005_bitacora-por-fecha",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794973960618,
+      "tag": "0006_publicaciones",
+      "breakpoints": true
     }
   ]
 }

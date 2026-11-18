@@ -55,3 +55,6 @@ next-env.d.ts
 
 # e2e
 /tests/e2e/.auth/
+
+# Simulador de publicar (lo escriben las pruebas en navegador)
+.publicar-simulado*
