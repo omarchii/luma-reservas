@@ -90,7 +90,7 @@ Todo se construye y se prueba en la computadora, sin cuentas.
 - Regresar un cambio es atómico y deja una sola entrada en la bitácora. Deshacer deja su propia entrada.
 - `revert.ts` reconoce el choque de lista con un error con tipo, no comparando texto.
 - Visible y orden llevan versión esperada en los servicios.
-- Un ajuste guardado inválido no entra a la copia: se omite y se anota en el registro.
+- Un ajuste guardado inválido no entra a la copia: mientras exista, Publicar se detiene con "Antes de publicar, revisa Datos del estudio: <grupo> tiene un dato que no sirve" y se anota en el registro. (Ajuste del plan: omitirlo dejaría la web sin ese dato, porque la web necesita todos los grupos.)
 - Las huellas de orden usan ids, no nombres. La huella de "Ahora saldrá X" cubre todos los campos de la ficha, no solo la foto.
 - Pruebas que faltan: `approvedUnpublished`, galería con foto en la copia, las acciones de publicar y la ruta de estado.
 - **Aviso del token.** Cada respuesta de GitHub trae la fecha de vencimiento del token (`github-authentication-token-expiration`). El sistema la guarda y, 30 días antes, manda un correo a `CORREO_DESARROLLADOR`, una vez por semana hasta que cambie el token. La dueña no ve nada de esto. Si el token ya venció, el detalle de la publicación fallida dice "token vencido".
