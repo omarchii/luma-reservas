@@ -4,7 +4,7 @@ import { Lock } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { stopViewAsAction } from '@/app/panel/ver-como/actions';
-import { PublishFloat } from '@/components/publish/publish-float';
+import { PublishFloat, useFloatCard } from '@/components/publish/publish-float';
 import { PublishHeader } from '@/components/publish/publish-header';
 import { usePublish } from '@/components/publish/publish-provider';
 import { Spinner } from '@/components/publish/spinner';
@@ -101,6 +101,8 @@ export function Shell({
   const onAccount = pathname === '/panel/cuenta';
   const { count: unreadCount, message: unreadMessage } = useUnreadCount(unread);
   const publish = usePublish();
+  // La tarjeta flotante del teléfono mide hasta ~165 px sobre la barra: el contenido deja ese espacio abajo.
+  const floating = useFloatCard() !== null;
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[16rem_1fr]">
@@ -166,7 +168,7 @@ export function Shell({
           </div>
         </header>
 
-        <main className="flex-1 px-4 pb-28 pt-6 md:px-10 md:pb-10 md:pt-10">{children}</main>
+        <main className={cn('flex-1 px-4 pt-6 md:px-10 md:pb-10 md:pt-10', floating ? 'pb-[calc(18rem+env(safe-area-inset-bottom))]' : 'pb-28')}>{children}</main>
         <PublishFloat />
 
         <nav aria-label="Menú inferior" className="fixed inset-x-0 bottom-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden">

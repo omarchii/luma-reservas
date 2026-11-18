@@ -20,10 +20,14 @@ export function PublishHeader() {
     setOpenedAt(pathname);
     if (open) setOpen(false);
   }
+  // En /panel/publicar la revisión ya está en la pantalla: el panel lateral no se abre encima.
+  const onReview = pathname === '/panel/publicar';
   const status = view.running
     ? 'publicando tus cambios…'
     : view.lastFailed
-      ? 'no se pudo publicar la última vez; tus cambios siguen guardados'
+      ? view.canPublish
+        ? 'no se pudo publicar la última vez; tus cambios siguen guardados'
+        : 'la última vez no se pudo publicar'
       : view.lastDone
         ? `publicada ${view.lastDone.when}${view.lastDone.by ? `, por ${view.lastDone.by}` : ''}`
         : 'todavía no se ha publicado';
@@ -38,17 +42,19 @@ export function PublishHeader() {
       {view.canPublish ? (
         <>
           <span className="rounded-full bg-muted px-4 py-1.5 text-base font-medium">{view.count === 0 ? 'Todo publicado' : countText(view.count)}</span>
-          <Button
-            size="lg"
-            aria-haspopup="dialog"
-            onClick={() => setOpen(true)}
-            className={view.count > 0 && !view.running ? 'rounded-full bg-foreground text-background hover:bg-foreground/90' : 'rounded-full'}
-            variant={view.count > 0 && !view.running ? 'default' : 'outline'}
-          >
-            <Send className="size-5" aria-hidden />
-            {view.running ? 'Publicando…' : 'Publicar'}
-          </Button>
-          <PublishDrawer open={open} onOpenChange={setOpen} />
+          {!onReview && (
+            <Button
+              size="lg"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+              className={view.count > 0 && !view.running ? 'rounded-full bg-foreground text-background hover:bg-foreground/90' : 'rounded-full'}
+              variant={view.count > 0 && !view.running ? 'default' : 'outline'}
+            >
+              <Send className="size-5" aria-hidden />
+              {view.running ? 'Publicando…' : 'Publicar'}
+            </Button>
+          )}
+          <PublishDrawer open={open && !onReview} onOpenChange={setOpen} />
         </>
       ) : view.count > 0 ? (
         <p className="flex items-center gap-2 text-base text-muted-foreground">
