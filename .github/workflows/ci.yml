@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+    branches: [main, nucleo-1d]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.4
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm test
+      - run: pnpm test:pg
+      - run: pnpm build
+        env:
+          # El build no revisa variables (lo hace el arranque), pero next.config lee R2_PUBLIC_URL para la CSP.
+          R2_PUBLIC_URL: https://fotos.lumapilates.mx
