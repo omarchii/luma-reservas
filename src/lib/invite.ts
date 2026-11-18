@@ -19,7 +19,8 @@ export type InviteSenderDeps = { db: Db; auth: Auth; send: (msg: EmailMessage) =
  * Manda la invitación (o el cambio de contraseña, si ya tiene una) y lanza un error si el correo
  * no sale. Hace lo mismo que /request-password-reset de Better Auth 1.7, que en cambio
  * atrapa los errores del envío:
- *   token `generateId(24)` (a-z, A-Z, 0-9), identificador `reset-password:${token}`,
+ *   token `generateId(24)` (a-z, A-Z, 0-9), identificador `reset-password:${token}`, guardado con hash
+ *   (createVerificationValue aplica verification.storeIdentifier),
  *   valor = id de la persona, vence en resetPasswordTokenExpiresIn,
  *   enlace `${baseURL}/reset-password/${token}?callbackURL=${encodeURIComponent(destino)}`.
  */

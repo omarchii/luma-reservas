@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { user } from '@/db/schema';
+import { rateLimit, user } from '@/db/schema';
 import { insertMember, setMemberActive } from '@/lib/accounts/service';
 import { createAuth, DISABLED_AUTH_PATHS, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
@@ -121,5 +121,24 @@ describe('salir', () => {
     }));
     expect(res.status).toBe(200);
     expect(res.headers.getSetCookie().some((c) => /^luma_ver_como=;/.test(c) && /Max-Age=0/i.test(c))).toBe(true);
+  });
+});
+
+describe('límite de intentos', () => {
+  const tryLogin = (ip: string) =>
+    auth.handler(
+      new Request(`${BASE}/api/auth/sign-in/email`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: BASE, 'x-real-ip': ip },
+        body: JSON.stringify({ email: 'gaby@correo.mx', password: 'mal-mal-mal' }),
+      }),
+    );
+
+  it('se guarda en la base y es por IP', async () => {
+    for (let i = 0; i < 5; i++) await tryLogin('203.0.113.9');
+    const rows = await db.select().from(rateLimit);
+    expect(rows.some((r) => r.key.startsWith('203.0.113.9|'))).toBe(true);
+    expect((await tryLogin('203.0.113.9')).status).toBe(429);
+    expect((await tryLogin('203.0.113.10')).status).not.toBe(429);
   });
 });
