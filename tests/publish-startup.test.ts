@@ -68,4 +68,11 @@ describe('publicación de arranque', () => {
     await db.insert(publication).values({ status: 'lista', snapshot: {}, requestedBy: owner.id, finishedAt: new Date() });
     expect(await refreshStartupPublication(db)).toBe(false);
   });
+
+  it('el refresh no toca nada mientras una persona está publicando', async () => {
+    await ensureStartupPublication(db);
+    const owner = await makeMember(db);
+    await db.insert(publication).values({ status: 'publicando', snapshot: {}, requestedBy: owner.id });
+    expect(await refreshStartupPublication(db)).toBe(false);
+  });
 });

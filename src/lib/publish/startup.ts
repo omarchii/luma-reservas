@@ -1,9 +1,9 @@
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { publication } from '@/db/schema';
 import { buildPublicSite } from './site';
 
-/** Dos `db:seed` a la vez (dos despliegues seguidos) no deben crear dos publicaciones de arranque. */
+/** Dos `db:seed` a la vez (dos despliegues seguidos) no deben crear dos publicaciones de arranque. Llamar al inicio de la transacción. */
 async function lockStartup(db: DbOrTx) {
   await db.execute(sql`select pg_advisory_xact_lock(hashtext('luma:publicacion.arranque'))`);
 }
@@ -30,10 +30,11 @@ export async function ensureStartupPublication(db: DbOrTx): Promise<boolean> {
 export async function refreshStartupPublication(db: DbOrTx): Promise<boolean> {
   return db.transaction(async (tx) => {
     await lockStartup(tx);
+    // Una publicación de persona lista o en curso: no se reescribe la de arranque.
     const [byPerson] = await tx
       .select({ numero: publication.numero })
       .from(publication)
-      .where(and(eq(publication.status, 'lista'), isNotNull(publication.requestedBy)))
+      .where(and(isNotNull(publication.requestedBy), inArray(publication.status, ['lista', 'publicando'])))
       .limit(1);
     if (byPerson) return false;
     const [startup] = await tx
