@@ -6095,9 +6095,12 @@ Al final de este plan, en "Qué queda para 1C", dejar anotado lo que salga al ej
 
 - Fotos que se subieron y no se usaron (se eligió y no se guardó): limpiarlas de vez en cuando.
 - Crear el bucket de R2 con dominio público (`R2_PUBLIC_URL`) y probar `r2Storage` de verdad.
+- Punto de partida de "cambios sin publicar": las filas de bitácora de la carga inicial (`contenido.cargar` y `contenido.importar_foto`) no deben contar como cambios sin publicar en la primera publicación.
 - "Mi perfil" muestra la ficha guardada; cuando exista Publicar, mostrar aparte lo publicado.
 - Los dos espacios "cuadrados" de la galería en la web hoy se ven más anchos que altos en computadora (`object-cover`): revisar al conectar la web.
 - El color de fondo de cada tarjeta del equipo en la web (`color`) no se guarda en el sistema: la web lo puede alternar por posición.
+- Correr las pruebas y las migraciones 0000 a 0005 contra un Postgres de verdad en CI, con pruebas de transacciones al mismo tiempo (bloqueos y choques de versión).
+- `DATABASE_URL` de Railway: `sslmode` y tamaño del pool de conexiones.
 - Unificar las fechas de las tablas de 1A a `timestamp with time zone`.
 
 - [ ] **Step 3: Verificación completa**
@@ -6137,7 +6140,8 @@ git commit -m "README y pendientes del plan 1B"
 
 Fotos y R2:
 
-- Fotos huérfanas (se subieron y nunca se guardaron, o se reemplazaron): limpiar de vez en cuando las filas de `photo` que nada usa y sus archivos.
+- Fotos huérfanas (se subieron y nunca se guardaron, o se reemplazaron): limpiar de vez en cuando las filas de `photo` que nada usa, y borrar sus archivos del almacén junto con la fila. Cuentan como usadas las fotos de `profile_change_request`, tanto de solicitudes abiertas como del historial.
+- Límite de subidas o cuota en `/api/fotos` (por persona y por tiempo).
 - Crear el bucket de R2 con dominio público (`R2_PUBLIC_URL`) y probar `r2Storage` de verdad, incluido `requestChecksumCalculation` y `responseChecksumValidation` en `'WHEN_REQUIRED'` en el `S3Client` si el bucket real se queja de las sumas de verificación.
 - Railway: confirmar que el encabezado `Content-Length` llega hasta `/api/fotos`; si el proxy lo quita, la revisión del 411 rechaza todas las subidas.
 
@@ -6149,6 +6153,8 @@ Web:
 
 Permisos:
 
+- Cerrar u ocultar los avisos de aprobación de quien pierde `perfil.aprobar`. Al aprobar, revisar también que la coach todavía tenga `perfil.proponer`.
+- La guardia de escritura (`tests/write-guard.test.ts`) solo atrapa archivos que leen la sesión. Pensar en exigir que toda acción exportada de un archivo `'use server'` pase por `runAction` o `runReadAction`.
 - `syncCatalog` (de 1A) vuelve a llenar en cada despliegue la plantilla de un rol que la dueña dejó vacía (solo recepción, que ya viene en `[]`, se salva). Corregir para que una plantilla vaciada a propósito se quede vacía.
 
 Base de datos:
@@ -6158,6 +6164,10 @@ Base de datos:
 - Restricciones `CHECK` para `team_member.kind`, el estado de la solicitud, `gallery_slot.slot` y `photo.purpose` (hoy solo las revisa el código).
 - Los avisos nunca se borran: definir cuánto tiempo se guardan y limpiarlos.
 - Si dos personas agregan a alguien al equipo en el mismo instante, pueden quedar con el mismo `sortOrder` (menor: el orden se arregla al mover a alguien).
+
+Código:
+
+- Sacar un hook compartido `useVersionedForm` (estudio, equipo, galería y mi perfil) para que las cuatro pantallas no se separen con el tiempo.
 
 Textos:
 

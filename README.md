@@ -49,9 +49,10 @@ Se leen de `.env.local` (ver `.env.example`).
 | `RESEND_API_KEY` | Llave de Resend | no | solo con `resend` |
 | `PHOTO_STORAGE` | Dónde se guardan las fotos: `local` (carpeta en disco) o `r2` (Cloudflare R2) | opcional (sin ella, disco) | obligatoria |
 | `PHOTO_DIR` | Carpeta de las fotos con `local` | opcional (`.fotos`) | no |
+| `PHOTO_ALLOW_LOCAL_IN_PRODUCTION` | `1` para aceptar `PHOTO_STORAGE=local` en producción (solo si la carpeta es un volumen que no se borra al desplegar) | no | casi nunca |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Cuenta, llaves, bucket y dominio público de R2 | no | todas, con `r2` |
 
-En producción faltar `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` o `EMAIL_PROVIDER` hace que la app falle a propósito. Lo mismo si falta `PHOTO_STORAGE`, si tiene un valor que no es `local` ni `r2`, o si con `r2` falta alguna variable `R2_*`.
+Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace esta revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`.
 
 ## Pruebas
 
@@ -117,7 +118,8 @@ El registro de permisos del proyecto se mantiene al día en la spec.
 ## Fotos
 
 - Se suben por `/api/fotos` y se guardan ya recortadas: versión chica (960 px) y grande (2048 px), en WebP, enderezadas y sin datos de la cámara ni de ubicación. La original no se guarda.
-- Se aceptan JPG, PNG y WebP de hasta 15 MB. El recorte debe medir al menos 600 px de lado corto. La ruta pide `Content-Length` (sin él responde 411).
+- Se aceptan JPG, PNG y WebP de hasta 15 MB. El recorte debe medir al menos 600 px de lado corto. La ruta pide un `Content-Length` con número (sin él, o si no es número, responde 411).
+- El servidor procesa una sola foto a la vez (`sharp` con un hilo y sin caché): si dos personas suben al mismo tiempo, la segunda espera su turno.
 - Cada foto se sube para algo (`purpose`, en `src/lib/photos/service.ts`), que fija su forma y quién la puede subir: `equipo` (3:4; quien edita el equipo, o la coach para su perfil), `galeria_vertical` (3:4, espacio 1) y `galeria_cuadrada` (cuadrada, espacios 2 y 3); las dos de galería, quien edita la galería. Una foto solo se puede usar en el lugar para el que se subió. La migración `0004` clasificó las fotos que ya había según dónde se usaban.
 - En local van a la carpeta `.fotos/` (o `PHOTO_DIR`) y se ven en `/fotos/<archivo>`; esa ruta solo sirve nombres que crea el servidor. En producción van a Cloudflare R2 (`PHOTO_STORAGE=r2` y las variables `R2_*`), con caché para siempre porque el nombre de cada archivo es único.
 
