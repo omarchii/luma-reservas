@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { db } from '@/db';
 import { formatWhen } from '@/lib/dates';
 import { listNotifications } from '@/lib/notifications/service';
-import { requireMember } from '@/lib/session';
+import { requirePanelSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { openNotificationAction } from './actions';
 import { MarkAllReadButton } from './mark-all-read-button';
@@ -10,7 +10,8 @@ import { MarkAllReadButton } from './mark-all-read-button';
 const TITLE_ID = 'avisos-titulo';
 
 export default async function AvisosPage() {
-  const member = await requireMember(); // cada página verifica; el layout no basta
+  const { real, viewed } = await requirePanelSession(); // cada página verifica; el layout no basta
+  const member = viewed ?? real; // en "Ver como", los avisos de la persona vista, solo para mirar
   const items = await listNotifications(db, member.id, 50);
   const now = new Date();
 
@@ -23,7 +24,7 @@ export default async function AvisosPage() {
           </h1>
           <p className="text-muted-foreground">Lo que necesita tu atención en el sistema.</p>
         </div>
-        {items.some((i) => !i.readAt) && <MarkAllReadButton titleId={TITLE_ID} />}
+        {!viewed && items.some((i) => !i.readAt) && <MarkAllReadButton titleId={TITLE_ID} />}
       </div>
 
       {items.length === 0 ? (

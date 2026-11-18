@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { db } from '@/db';
 import { bool, str, versionOrNull } from '@/lib/action-input';
-import { runAction, type ActionResult } from '@/lib/action-result';
+import { runAction, runReadAction, type ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
 import { assertCan } from '@/lib/permissions/service';
 import { isSettingKey } from '@/lib/settings/schemas';
@@ -21,7 +21,7 @@ export async function saveSettingAction(
 }
 
 export async function getSettingAction(key: string): Promise<ActionResult<{ value: unknown; version: number } | null>> {
-  return runAction(async (actor) => {
+  return runReadAction(async (actor) => {
     assertCan(actor, 'estudio.ver');
     const k = str(key);
     if (!isSettingKey(k)) throw new UserFacingError('Revisa los datos.');

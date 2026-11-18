@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { db } from '@/db';
 import { bool, int, obj, versionOrNull } from '@/lib/action-input';
-import { runAction, type ActionResult } from '@/lib/action-result';
+import { runAction, runReadAction, type ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
 import { listGallery, saveGallerySlot, type GallerySlotSaved, type GallerySlotView } from '@/lib/gallery/service';
 import { assertCan } from '@/lib/permissions/service';
@@ -16,7 +16,7 @@ export async function saveGallerySlotAction(slot: number, input: unknown, expect
 }
 
 export async function getGallerySlotAction(slot: number): Promise<ActionResult<GallerySlotView>> {
-  return runAction(async (actor) => {
+  return runReadAction(async (actor) => {
     assertCan(actor, 'galeria.editar');
     const n = int(slot);
     const found = (await listGallery(db, getPhotoStorage())).find((s) => s.slot === n);

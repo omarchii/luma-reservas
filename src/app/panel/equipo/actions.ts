@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { db } from '@/db';
 import { bool, int, obj, str } from '@/lib/action-input';
-import { runAction, type ActionResult } from '@/lib/action-result';
+import { runAction, runReadAction, type ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
 import { assertCan } from '@/lib/permissions/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
@@ -30,7 +30,7 @@ export async function updateTeamMemberAction(id: string, input: unknown, expecte
 }
 
 export async function getTeamMemberAction(id: string): Promise<ActionResult<TeamMemberView>> {
-  return runAction(async (actor) => {
+  return runReadAction(async (actor) => {
     assertCan(actor, 'equipo.editar');
     const m = await getTeamMember(db, getPhotoStorage(), str(id));
     if (!m) throw new UserFacingError('No encontramos a esa persona del equipo.');

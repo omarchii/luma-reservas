@@ -3,6 +3,7 @@
 import { Lock } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { stopViewAsAction } from '@/app/panel/ver-como/actions';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
@@ -77,6 +78,7 @@ export function Shell({
   member,
   badges,
   unread,
+  viewingAs,
   children,
 }: {
   member: { name: string; permissions: PermissionKey[] };
@@ -84,6 +86,8 @@ export function Shell({
   unread: UnreadStamp;
   /** Número junto a un destino del menú, por ejemplo solicitudes por revisar en Equipo. */
   badges?: Partial<Record<string, number>>;
+  /** Nombre de la persona que se ve con "Ver como", o null. */
+  viewingAs: string | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -123,6 +127,18 @@ export function Shell({
       </aside>
 
       <div className="flex min-h-dvh flex-col">
+        {viewingAs && (
+          <div role="status" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background md:px-10">
+            <p>
+              Estás viendo el sistema como <strong className="font-medium">{viewingAs}</strong>. En este modo no se guarda nada.
+            </p>
+            <form action={stopViewAsAction}>
+              <button type="submit" className="min-h-12 rounded-full bg-background px-5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background">
+                Volver a mi cuenta
+              </button>
+            </form>
+          </div>
+        )}
         <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3 md:hidden">
           <p className="font-heading text-xl">LÜMA</p>
           <div className="flex items-center gap-2">

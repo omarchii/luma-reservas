@@ -1,7 +1,7 @@
 import { Shell } from '@/components/shell/shell';
 import { db } from '@/db';
 import { countUnread } from '@/lib/notifications/service';
-import { can, requireMember } from '@/lib/session';
+import { can, requirePanelSession } from '@/lib/session';
 import { countPendingRequests } from '@/lib/team/requests';
 
 /**
@@ -15,14 +15,19 @@ function renderStamp() {
 // Los layouts no se vuelven a ejecutar al navegar entre páginas hermanas:
 // por eso cada página también llama a requireMember(). No dependas solo de este.
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  const member = await requireMember();
+  const { real, viewed } = await requirePanelSession();
+  // En "Ver como" todo el armazón (menú, número de solicitudes y avisos) es el de la persona vista.
+  // De la cuenta real no se pasa nada a la pantalla.
+  const member = viewed ?? real;
   const [pending, unread] = await Promise.all([
     can(member, 'perfil.aprobar') ? countPendingRequests(db, member) : 0,
     countUnread(db, member.id),
   ]);
   const at = renderStamp();
   return (
-    <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} unread={{ n: unread, at }}>
+    <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} unread={{ n: unread, at }}
+      viewingAs={viewed ? viewed.name : null}
+    >
       {children}
     </Shell>
   );

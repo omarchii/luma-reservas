@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { approverIds, closeNotifications, countUnread, listNotifications, markAllRead, markRead, notifyUsers } from '@/lib/notifications/service';
+import { approverIds, closeNotifications, countUnread, listNotifications, markAllRead, markRead, notificationHref, notifyUsers } from '@/lib/notifications/service';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
@@ -35,6 +35,17 @@ describe('avisos', () => {
     expect(await markRead(db, a.id, 'no-es-un-id')).toBeNull();
     expect(await markRead(db, a.id, n.id)).toBe('/panel');
     expect(await markRead(db, a.id, n.id)).toBe('/panel');
+  });
+
+  it('en "Ver como" se sabe a dónde lleva sin marcarlo', async () => {
+    const a = await makeMember(db);
+    const b = await makeMember(db);
+    await notifyUsers(db, [a.id], { message: 'Hola', href: '/panel/equipo' });
+    const [n] = await listNotifications(db, a.id);
+    expect(await notificationHref(db, a.id, n.id)).toBe('/panel/equipo');
+    expect(await countUnread(db, a.id)).toBe(1);
+    expect(await notificationHref(db, b.id, n.id)).toBeNull();
+    expect(await notificationHref(db, a.id, 'no-es-un-id')).toBeNull();
   });
 
   it('cerrar por referencia los marca leídos para todas', async () => {

@@ -6,7 +6,10 @@ export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
-/** Lo consulta la campanita cada minuto y al volver a la pestaña. Solo da el número de quien pregunta. */
+/**
+ * Lo consulta la campanita cada minuto y al volver a la pestaña. Solo da el número de quien ve la pantalla:
+ * en "Ver como", el de la persona vista (igual que el armazón y la pantalla Avisos).
+ */
 export async function GET() {
   const member = await getCurrentMember();
   if (!member) return Response.json({ unread: 0 }, { status: 401, headers: NO_STORE });

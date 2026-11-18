@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { ROLE_KEYS, ROLE_LABELS, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { startViewAsAction } from '@/app/panel/ver-como/actions';
 import { linkTeamMemberAction, resendInviteAction, setActiveAction, setPermissionAction, updateMemberAction } from '../actions';
 import { NETWORK_ERROR } from '@/lib/messages';
 
@@ -31,11 +32,14 @@ type TeamData = { linked: TeamOption | null; options: TeamOption[]; openRequest:
 export function MemberEditor({
   member,
   isSelf,
+  canViewAs,
   catalog,
   team,
 }: {
   member: MemberData;
   isSelf: boolean;
+  /** Mostrar "Ver el sistema como…" (no es ella misma, la cuenta está activa y no se está usando "Ver como"). */
+  canViewAs: boolean;
   catalog: CatalogEntry[];
   team: TeamData;
 }) {
@@ -277,6 +281,23 @@ export function MemberEditor({
     }
   }
 
+  const [startingViewAs, setStartingViewAs] = useState(false);
+  async function viewAs() {
+    setStartingViewAs(true);
+    try {
+      const r = await startViewAsAction(member.id);
+      if (r.ok) {
+        router.replace('/panel');
+        router.refresh();
+        return; // el botón queda ocupado hasta que cambie la pantalla
+      }
+      toast.error(r.message);
+    } catch {
+      toast.error(NETWORK_ERROR);
+    }
+    setStartingViewAs(false);
+  }
+
   const pill =
     'group/pill flex min-h-12 cursor-pointer items-center rounded-full border border-border bg-card px-5 text-base has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50';
 
@@ -440,6 +461,14 @@ export function MemberEditor({
             <Button ref={reactivateRef} variant="outline" onClick={reactivate} disabled={changingActive} className="self-start">
               {changingActive ? 'Reactivando…' : 'Reactivar cuenta'}
             </Button>
+          )}
+          {canViewAs && active && !confirming && (
+            <div className="flex flex-col gap-1">
+              <Button variant="ghost" className="self-start" onClick={() => void viewAs()} disabled={startingViewAs}>
+                {startingViewAs ? 'Abriendo…' : `Ver el sistema como ${saved.name}`}
+              </Button>
+              <p className="text-base text-muted-foreground">Para revisar qué ve y qué puede hacer. Mientras lo usas no se guarda nada.</p>
+            </div>
           )}
         </section>
       )}

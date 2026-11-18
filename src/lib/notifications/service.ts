@@ -56,8 +56,14 @@ export async function markRead(db: DbOrTx, userId: string, id: string): Promise<
     .returning({ href: notification.href });
   if (row) return row.href;
   // Ya estaba leído: solo se devuelve a dónde lleva.
-  const [read] = await db.select({ href: notification.href }).from(notification).where(and(eq(notification.id, id), eq(notification.userId, userId)));
-  return read?.href ?? null;
+  return notificationHref(db, userId, id);
+}
+
+/** A dónde lleva un aviso, sin marcarlo como leído (para "Ver como"). null si no existe o no es de esa persona. */
+export async function notificationHref(db: DbOrTx, userId: string, id: string): Promise<string | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await db.select({ href: notification.href }).from(notification).where(and(eq(notification.id, id), eq(notification.userId, userId)));
+  return row?.href ?? null;
 }
 
 export async function markAllRead(db: DbOrTx, userId: string) {
