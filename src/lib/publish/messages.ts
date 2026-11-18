@@ -1,0 +1,13 @@
+// Sin dependencias del servidor: lo usan también los componentes del navegador.
+
+export const PUBLISH_FAILED = 'No se pudo publicar. Tus cambios siguen guardados. Intenta de nuevo.';
+export const ALREADY_PUBLISHING = 'Ya se está publicando. Cuando termine podrás publicar lo que falte.';
+export const NOTHING_TO_PUBLISH = 'Tu página está al día. No hay nada nuevo por publicar.';
+export const MISSING_ALT = 'Primero describe la foto que falta en la galería. Después podrás publicar.';
+export const CHANGE_GONE = 'Alguien más cambió esto hace un momento. Ya ves lo nuevo.';
+export const NOT_REVERTIBLE = 'Este cambio no se puede regresar desde aquí. Cámbialo desde su pantalla.';
+export const PUBLISH_DONE = '¡Listo! Tu página ya está actualizada';
+
+export const countText = (n: number) => (n === 1 ? '1 cambio sin publicar' : `${n} cambios sin publicar`);
+export const publishButtonText = (n: number) => (n === 1 ? 'Publicar 1 cambio' : `Publicar ${n} cambios`);
+export const reviewTitle = (n: number) => (n === 1 ? 'Vas a publicar 1 cambio' : `Vas a publicar ${n} cambios`);

@@ -1,0 +1,32 @@
+import type { ChangeSide, ChangeTarget } from './diff';
+
+export type PhotoUrls = { small: string; large: string };
+
+/** Un renglón de "Vas a publicar", listo para la pantalla (fotos con dirección, no con clave). */
+export type ChangeView = {
+  id: string;
+  target: ChangeTarget;
+  summary: string;
+  doneMessage: string;
+  revertLabel: string;
+  before: ChangeSide<PhotoUrls>;
+  after: ChangeSide<PhotoUrls>;
+  canRevert: boolean;
+  fingerprint: string;
+  who: string | null;
+  when: string | null;
+};
+
+/** Lo que sabe el panel sobre la página publicada. */
+export type PublishView = {
+  canPublish: boolean;
+  count: number;
+  /** Vacía para quien no puede publicar: solo ve el número. */
+  changes: ChangeView[];
+  /** Espacios de la galería con foto y sin descripción. */
+  missingAlt: number[];
+  running: { numero: number } | null;
+  lastDone: { numero: number; when: string; by: string | null } | null;
+  /** La última publicación terminó mal (y es más nueva que la última buena). */
+  lastFailed: { numero: number } | null;
+};
