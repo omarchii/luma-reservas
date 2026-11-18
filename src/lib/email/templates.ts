@@ -24,3 +24,28 @@ export function accountEmail(opts: { kind: 'invite' | 'reset'; name: string; url
 <p>LÜMA Pilates</p></div>`;
   return { subject, text, html };
 }
+
+/** Para el desarrollador: el token con que el botón Publicar arranca el build en GitHub está por vencer (o venció). */
+export function tokenEmail(opts: { daysLeft: number; repo: string }): Omit<EmailMessage, 'to'> {
+  const gone = opts.daysLeft < 0;
+  const days = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
+  const subject = gone ? 'El botón Publicar de LÜMA dejó de funcionar' : 'El botón Publicar de LÜMA deja de funcionar pronto';
+  const when = gone
+    ? `El token de GitHub que usa el botón Publicar venció hace ${days(-opts.daysLeft)}.`
+    : opts.daysLeft === 0
+      ? 'El token de GitHub que usa el botón Publicar vence hoy.'
+      : `El token de GitHub que usa el botón Publicar vence en ${days(opts.daysLeft)}.`;
+  const repo = opts.repo || 'el repo de la web';
+  const steps = [
+    `Crea un token nuevo de grano fino en GitHub, solo para ${repo}, con el permiso Actions en lectura y escritura y vigencia de 1 año.`,
+    'Ponlo en Railway, en la variable GITHUB_TOKEN_PUBLICAR.',
+    'Anota la fecha de vencimiento nueva en el README del sistema.',
+  ];
+  const text = `${when}\n\nPasos:\n${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n\nSistema de LÜMA`;
+  const html = `<div style="font-family:Arial,sans-serif;font-size:18px;color:#2b211b;background:#f9f3e8;padding:32px">
+<p>${escapeHtml(when)}</p>
+<p>Pasos:</p>
+<ol>${steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ol>
+<p>Sistema de LÜMA</p></div>`;
+  return { subject, text, html };
+}

@@ -1,8 +1,10 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export interface PhotoStorage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** Borra un archivo. Si ya no existe, no pasa nada. */
+  delete(key: string): Promise<void>;
   url(key: string): string;
 }
 
@@ -33,6 +35,9 @@ export function diskStorage(dir = photoDir()): PhotoStorage {
       await mkdir(dir, { recursive: true });
       await writeFile(path.join(dir, key), body);
     },
+    async delete(key) {
+      await rm(path.join(dir, key), { force: true });
+    },
     url: (key) => `/fotos/${key}`,
   };
 }
@@ -45,6 +50,9 @@ export function memoryStorage(): PhotoStorage & { files: Map<string, Buffer> } {
     async put(key, body) {
       files.set(key, body);
     },
+    async delete(key) {
+      files.delete(key);
+    },
     url: (key) => `memoria://${key}`,
   };
 }
@@ -52,16 +60,26 @@ export function memoryStorage(): PhotoStorage & { files: Map<string, Buffer> } {
 /** Cloudflare R2 (compatible con S3). La cuenta y el bucket reales se conectan en 1C. */
 export function r2Storage(cfg: { accountId: string; accessKeyId: string; secretAccessKey: string; bucket: string; publicUrl: string }): PhotoStorage {
   let client: import('@aws-sdk/client-s3').S3Client | undefined;
+  async function getClient() {
+    const { S3Client } = await import('@aws-sdk/client-s3');
+    client ??= new S3Client({
+      region: 'auto',
+      endpoint: `https://${cfg.accountId}.r2.cloudflarestorage.com`,
+      credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
+    });
+    return client;
+  }
   return {
     async put(key, body, contentType) {
-      const { S3Client, PutObjectCommand } = await import('@aws-sdk/client-s3');
-      client ??= new S3Client({
-        region: 'auto',
-        endpoint: `https://${cfg.accountId}.r2.cloudflarestorage.com`,
-        credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
-      });
+      const { PutObjectCommand } = await import('@aws-sdk/client-s3');
+      const c = await getClient();
       // El nombre de cada archivo es único (uuid) y nunca cambia: se puede guardar en caché para siempre.
-      await client.send(new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: body, ContentType: contentType, CacheControl: 'public, max-age=31536000, immutable' }));
+      await c.send(new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: body, ContentType: contentType, CacheControl: 'public, max-age=31536000, immutable' }));
+    },
+    async delete(key) {
+      const { DeleteObjectCommand } = await import('@aws-sdk/client-s3');
+      const c = await getClient();
+      await c.send(new DeleteObjectCommand({ Bucket: cfg.bucket, Key: key }));
     },
     url: (key) => `${cfg.publicUrl.replace(/\/$/, '')}/${key}`,
   };

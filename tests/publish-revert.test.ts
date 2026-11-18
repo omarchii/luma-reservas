@@ -8,6 +8,7 @@ import * as auditModule from '@/lib/audit';
 import { ConflictError, ListChangedError } from '@/lib/errors';
 import { CHANGE_GONE, NOT_REVERTIBLE, WAIT_PUBLISHING } from '@/lib/publish/messages';
 import { listGallery, saveGallerySlot } from '@/lib/gallery/service';
+import { cleanupPhotos } from '@/lib/maintenance/cleanup';
 import { syncCatalog } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
@@ -90,6 +91,24 @@ describe('regresar y deshacer', () => {
     expect((await changes()).map((c) => c.id)).toEqual([`equipo:${id}:bio`]);
     await applyUndo(db, duena, storage, r.undo);
     expect((await getTeamMember(db, storage, id))!.photoId).toBe(p.id);
+  });
+
+  it('la foto vieja de una ficha sobrevive a la limpieza y se puede regresar', async () => {
+    const duena = await makeMember(db);
+    const img = await sharp({ create: { width: 1200, height: 1600, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+    const vieja = await storePhoto(db, storage, img, 'equipo', 'center', null);
+    const id = await idOf('Gaby');
+    const m = (await getTeamMember(db, storage, id))!;
+    await updateTeamMember(db, duena, id, { name: m.name, role: m.role, certification: m.certification, bio: m.bio, kind: m.kind, photoId: vieja.id }, { expectedVersion: m.version });
+    await refreshStartupPublication(db);
+    const nueva = await storePhoto(db, storage, img, 'equipo', 'center', null);
+    const m2 = (await getTeamMember(db, storage, id))!;
+    await updateTeamMember(db, duena, id, { name: m2.name, role: m2.role, certification: m2.certification, bio: m2.bio, kind: m2.kind, photoId: nueva.id }, { expectedVersion: m2.version });
+    // La vieja ya solo está en la copia publicada.
+    await cleanupPhotos(db, storage, new Date(Date.now() + 24 * 60 * 60_000 + 60_000));
+    const foto = await one(`equipo:${id}:photo`);
+    await revertChange(db, duena, storage, foto.id, foto.fingerprint);
+    expect((await getTeamMember(db, storage, id))!.photoId).toBe(vieja.id);
   });
 
   it('persona nueva: se quita de la página; persona oculta: vuelve a salir', async () => {
