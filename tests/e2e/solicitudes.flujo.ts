@@ -110,7 +110,7 @@ test('la coach manda otra vez y retira su solicitud', async () => {
   await expect(bell(duena, 'Avisos, 1 sin leer')).toBeVisible();
 
   await coach.getByRole('button', { name: 'Retirar solicitud' }).click();
-  await expect(coach.getByText('Retiraste tu solicitud.', { exact: false })).toBeVisible();
+  await expect(coach.getByText('Retiraste tu solicitud. Tu perfil sigue igual. Lo que escribiste sigue abajo mientras no salgas de esta página.')).toBeVisible();
   await expect(coach.getByText('En revisión')).toHaveCount(0);
   await expect(coach.getByRole('heading', { name: 'Mi perfil', level: 1 })).toBeFocused();
 

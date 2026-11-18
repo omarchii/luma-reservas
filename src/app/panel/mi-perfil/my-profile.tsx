@@ -145,7 +145,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
         setErrors({});
         if (r.data.profile) setProfile(r.data.profile);
         setFocusRequest({ id: 'mi-perfil-title' });
-        toast.success('Retiraste tu solicitud. Tu perfil sigue igual; lo que escribiste sigue abajo por si lo quieres mandar después.');
+        toast.success('Retiraste tu solicitud. Tu perfil sigue igual. Lo que escribiste sigue abajo mientras no salgas de esta página.');
       } else toast.error(r.message);
     } catch {
       toast.error(NETWORK_ERROR);
