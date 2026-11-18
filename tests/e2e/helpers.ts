@@ -65,6 +65,7 @@ export async function ensureGalleryDescribed(page: Page) {
   await visit(page, '/panel/galeria');
   const slots = page.getByRole('region', { name: /^Foto \d+ / });
   const total = await slots.count();
+  expect(total, 'no se encontraron espacios de foto en Galería').toBeGreaterThan(0);
   for (let i = 0; i < total; i++) {
     const slot = slots.nth(i);
     if ((await slot.getByText('Falta describir esta foto.', { exact: false }).count()) === 0) continue;
