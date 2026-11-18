@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { publication } from '@/db/schema';
+import { seedContent } from '@/lib/content/seed';
+import { syncCatalog } from '@/lib/permissions/service';
+import type { Publisher } from '@/lib/publish/providers';
+import { publicSiteFor } from '@/lib/publish/public';
+import { startPublication } from '@/lib/publish/service';
+import { getSetting, saveSetting } from '@/lib/settings/service';
+import { createTestDb, makeMember } from './helpers/db';
+
+let db: Db;
+const storage = { url: (k: string) => `/fotos/${k}` };
+const publisher: Publisher = { dispatch: async () => {}, check: async () => ({ state: 'running' }) };
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+  await seedContent(db);
+});
+async function telefono(actor: Awaited<ReturnType<typeof makeMember>>, v: string) {
+  const rec = (await getSetting(db, 'contacto'))!;
+  await saveSetting(db, actor, 'contacto', { ...rec.value, telefono: v }, { expectedVersion: rec.version });
+}
+
+describe('publicSiteFor', () => {
+  it('sin número entrega la última publicación lista, sin datos privados', async () => {
+    const site = (await publicSiteFor(db, storage, 'http://localhost:3000', null))!;
+    expect(site.formato).toBe(1);
+    expect(site.publicacion.numero).toBe(1);
+    expect(site.estudio.contacto.telefono).toBe('+52 998 407 8307');
+    expect(site.equipo[0]).toEqual({ name: 'Ximena', role: 'Co-Fundadora', certification: 'Barista UMAMI', bio: '', kind: 'fundadora', photo: null });
+    expect(site.galeria).toHaveLength(3);
+  });
+
+  it('con número entrega esa copia congelada, aunque haya ediciones después', async () => {
+    const duena = await makeMember(db);
+    await telefono(duena, '+52 998 407 8310');
+    const { numero } = await startPublication(db, duena, publisher);
+    await telefono(duena, '+52 998 407 8399');
+    expect((await publicSiteFor(db, storage, 'http://x', numero))!.estudio.contacto.telefono).toBe('+52 998 407 8310');
+    // Mientras no termine, la de "sin número" sigue siendo la anterior.
+    expect((await publicSiteFor(db, storage, 'http://x', null))!.publicacion.numero).toBe(1);
+  });
+
+  it('una publicación que falló o no existe no se entrega', async () => {
+    const [{ numero }] = await db.insert(publication).values({ status: 'fallo', snapshot: {} }).returning();
+    expect(await publicSiteFor(db, storage, 'http://x', numero)).toBeNull();
+    expect(await publicSiteFor(db, storage, 'http://x', 999)).toBeNull();
+  });
+
+  it('las fotos van con dirección completa', async () => {
+    const [p] = await db.select().from(publication);
+    const snap = p.snapshot as { equipo: { photo: unknown }[] };
+    snap.equipo[0].photo = { id: 'x', smallKey: 'x-sm.webp', largeKey: 'x-lg.webp', width: 720, height: 960 };
+    await db.update(publication).set({ snapshot: snap });
+    const site = (await publicSiteFor(db, storage, 'http://localhost:3000', null))!;
+    expect(site.equipo[0].photo).toEqual({ small: 'http://localhost:3000/fotos/x-sm.webp', large: 'http://localhost:3000/fotos/x-lg.webp', width: 720, height: 960 });
+  });
+});
