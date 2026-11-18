@@ -81,7 +81,8 @@ test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respues
   await expect(coach.getByText('Aprobaron tu cambio de la bio y la certificación. Se verá en la página cuando se publique.')).toBeVisible();
   await visit(coach, '/panel/mi-perfil');
   await expect(coach.getByText('Aprobaron tu cambio de la bio y la certificación', { exact: false })).toBeVisible();
-  const now = coach.getByRole('region', { name: 'Tu perfil ahora' });
+  const now = coach.getByRole('region', { name: 'Al publicarse' });
+  await expect(coach.getByRole('region', { name: 'Hoy en tu página' })).toBeVisible();
   await expect(now).toContainText('Bio ajustada por la dueña.');
   await expect(now).toContainText('Stott Pilates Reformer');
 });

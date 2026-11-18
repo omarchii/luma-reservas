@@ -2,6 +2,8 @@ import type { DbOrTx } from '@/db';
 import { formatWhen } from '@/lib/dates';
 import type { Actor } from '@/lib/permissions/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
+import { lastDone } from '@/lib/publish/service';
+import type { SiteSnapshot } from '@/lib/publish/site';
 import { getMyProfile, requestChanges, type RequestView } from '@/lib/team/requests';
 import { joinEs } from '@/lib/text';
 
@@ -10,6 +12,8 @@ export type ProfileData = {
   member: { name: string; role: string; bio: string; certification: string; photoUrl: string | null };
   open: Proposal | null;
   last: (Proposal & { status: 'aprobada' | 'rechazada'; reason: string | null }) | null;
+  /** Lo que hoy sale en la página para su ficha (de la última publicación buena). null = no sale. */
+  published: { bio: string; certification: string; photoUrl: string | null } | null;
 };
 
 function proposal(r: RequestView, when: Date): Proposal {
@@ -29,9 +33,14 @@ export async function loadProfileData(db: DbOrTx, actor: Actor): Promise<Profile
   const data = await getMyProfile(db, getPhotoStorage(), actor);
   if (!data) return null;
   const { member, open, last } = data;
+  const storage = getPhotoStorage();
+  // Lo que hoy sale en la página para su ficha (de la última publicación buena), para mostrarlo aparte.
+  const snap = (await lastDone(db))?.snapshot as SiteSnapshot | undefined;
+  const pub = snap?.equipo.find((m) => m.id === member.id);
   return {
     member: { name: member.name, role: member.role, bio: member.bio, certification: member.certification, photoUrl: member.photo?.small ?? null },
     open: open && proposal(open, open.updatedAt),
+    published: pub ? { bio: pub.bio, certification: pub.certification, photoUrl: pub.photo ? storage.url(pub.photo.smallKey) : null } : null,
     last: last && { ...proposal(last, last.reviewedAt ?? last.updatedAt), status: last.status as 'aprobada' | 'rechazada', reason: last.rejectReason },
   };
 }

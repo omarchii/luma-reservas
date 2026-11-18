@@ -327,7 +327,7 @@ test.describe('con la coach', () => {
 
   test('sube una foto nueva y puede dejar la que ya tiene', async ({ page }) => {
     await visit(page, '/panel/mi-perfil');
-    const now = page.getByRole('region', { name: 'Tu perfil ahora' });
+    const now = page.getByRole('region', { name: 'Así te ven hoy en tu página' });
     const current = await now.locator('img').getAttribute('src');
     expect(current).toMatch(PHOTO_SRC);
     await expect(page.getByRole('region', { name: 'Cómo quedaría' })).toHaveCount(0);
