@@ -63,7 +63,11 @@ export async function finishPublication(db: DbOrTx, numero: number, ok: boolean,
   });
 }
 
-/** Congela lo guardado, lo anota como "publicando" y le pide a GitHub que reconstruya la web. */
+/**
+ * Congela lo guardado, lo anota como "publicando" y le pide a GitHub que reconstruya la web.
+ * @param now La hora de Postgres si se omite. Si se inyecta (pruebas), inyectarlo siempre en todas
+ *   las llamadas de esa publicación: mezclar una hora inyectada con la de Postgres descuadra los plazos.
+ */
 export async function startPublication(db: Db, actor: Actor, publisher: Publisher, now?: Date): Promise<{ numero: number }> {
   assertCan(actor, 'web.publicar');
   const at = now ?? (await dbNow(db));
@@ -127,7 +131,8 @@ export async function startPublication(db: Db, actor: Actor, publisher: Publishe
  * Pone al día la publicación en curso: le pregunta a GitHub cómo va, como mucho una vez cada
  * CHECK_EVERY_MS aunque haya varias pantallas abiertas. Cuenta como falla si la corrida lleva más de
  * 15 minutos trabajando, o si pasan 30 minutos desde el aviso sin terminar (aunque siga en la fila).
- * El reloj es el de Postgres, salvo que se pase `now`.
+ * @param now La hora de Postgres si se omite. Si se inyecta (pruebas), inyectarlo siempre en todas
+ *   las llamadas de esa publicación: mezclar una hora inyectada con la de Postgres descuadra los plazos.
  */
 export async function refreshPublication(db: Db, publisher: Publisher, now?: Date) {
   const run = await running(db);
@@ -153,6 +158,8 @@ export async function refreshPublication(db: Db, publisher: Publisher, now?: Dat
   if (result.state !== 'not_found' && result.runId && result.runId !== run.runId) {
     await db.update(publication).set({ runId: result.runId }).where(eq(publication.numero, run.numero));
   }
+  // Se anota solo la primera vez: si alguien re-ejecuta la corrida en GitHub, el plazo sigue
+  // contando desde el primer intento, no desde la re-ejecución.
   if (result.state === 'running' && result.startedRunningAt && !run.runStartedAt) {
     await db.update(publication).set({ runStartedAt: result.startedRunningAt }).where(eq(publication.numero, run.numero));
   }

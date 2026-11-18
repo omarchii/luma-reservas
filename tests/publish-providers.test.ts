@@ -114,6 +114,48 @@ describe('githubPublisher: número de corrida, plazo y token', () => {
     expect((f.mock.calls[0][1] as RequestInit | undefined)?.method).toBeUndefined();
   });
 
+  it('anota el vencimiento solo cuando cambia, y tokenExpiration no lo anota dos veces', async () => {
+    const seen: Date[] = [];
+    let header = '2027-11-18 12:00:00 UTC';
+    const f = async () => new Response('{}', { status: 200, headers: { 'github-authentication-token-expiration': header } });
+    const p = githubPublisher({ ...cfg, onTokenExpiration: (d) => seen.push(d) }, f);
+    await p.check({ ...ref, runId: '99' }).catch(() => {});
+    await p.check({ ...ref, runId: '99' }).catch(() => {});
+    expect(await p.tokenExpiration()).toEqual(new Date('2027-11-18T12:00:00Z'));
+    expect(seen).toEqual([new Date('2027-11-18T12:00:00Z')]);
+    header = '2028-01-01 00:00:00 UTC';
+    expect(await p.tokenExpiration()).toEqual(new Date('2028-01-01T00:00:00Z'));
+    expect(seen).toEqual([new Date('2027-11-18T12:00:00Z'), new Date('2028-01-01T00:00:00Z')]);
+  });
+
+  it('entiende la zona como desfase', async () => {
+    const at = async (header: string) =>
+      githubPublisher(cfg, async () => new Response('{}', { status: 200, headers: { 'github-authentication-token-expiration': header } })).tokenExpiration();
+    expect(await at('2027-11-18 12:00:00 +0000')).toEqual(new Date('2027-11-18T12:00:00Z'));
+    expect(await at('2027-11-18 12:00:00 -0700')).toEqual(new Date('2027-11-18T19:00:00Z'));
+    expect(await at('2027-11-18 12:00:00 +05:30')).toEqual(new Date('2027-11-18T06:30:00Z'));
+  });
+
+  it('si la cabecera no se entiende, avisa una sola vez y no anota nada', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const seen: Date[] = [];
+    const f = async () => new Response('{}', { status: 200, headers: { 'github-authentication-token-expiration': 'mañana temprano' } });
+    const p = githubPublisher({ ...cfg, onTokenExpiration: (d) => seen.push(d) }, f);
+    expect(await p.tokenExpiration()).toBeNull();
+    expect(await p.tokenExpiration()).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('mañana temprano');
+    expect(seen).toEqual([]);
+    warn.mockRestore();
+  });
+
+  it('sin la cabecera no avisa nada', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await githubPublisher(cfg, async () => new Response('{}', { status: 200 })).tokenExpiration()).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it('un token vencido o sin permiso se dice claro en el detalle', async () => {
     const f = vi.fn(async () => new Response('Bad credentials', { status: 401 }));
     await expect(githubPublisher(cfg, f).dispatch(12)).rejects.toThrow('token vencido o sin permiso');

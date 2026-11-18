@@ -45,13 +45,23 @@ function fromRun(run: GithubRun): RunCheck {
   return { state: 'done', ok: run.conclusion === 'success', runId, detail: `La corrida ${run.html_url} terminó con "${run.conclusion}"` };
 }
 
-/** "2027-11-18 12:00:00 UTC" → Date. */
-function parseExpiration(v: string | null): Date | null {
-  if (!v) return null;
-  const d = new Date(v.replace(' UTC', 'Z').replace(' ', 'T'));
+const EXPIRATION_PATTERN = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})\s*(UTC|Z|[+-]\d{2}:?\d{2})$/;
+
+/** "2027-11-18 12:00:00 UTC", "… +0000" o "… -0700" → Date. Lo que no se entienda da null. */
+function parseExpiration(v: string): Date | null {
+  const m = EXPIRATION_PATTERN.exec(v.trim());
+  if (!m) return null;
+  const [, day, time, zone] = m;
+  const offset = zone === 'UTC' || zone === 'Z' ? 'Z' : zone.includes(':') ? zone : `${zone.slice(0, 3)}:${zone.slice(3)}`;
+  const d = new Date(`${day}T${time}${offset}`);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/*
+ * Solo un corte por tiempo es "incierto". Cualquier otro error de red (aunque el aviso ya se hubiera
+ * enviado) se trata como falla segura: la publicación queda en fallo y la web no cambia, porque la
+ * puerta pública no entrega una publicación en fallo aunque GitHub llegara a construirla.
+ */
 const isTimeout = (err: unknown) => err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
 
 export function githubPublisher(
@@ -62,31 +72,52 @@ export function githubPublisher(
   const workflow = `${api}/workflows/${encodeURIComponent(cfg.workflow)}`;
   const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
   /** Toda llamada lleva plazo y, de paso, anota cuándo vence el token si GitHub lo dice. */
+  // La última fecha anotada: solo se avisa cuando cambia (no en cada consulta cada 5 segundos).
+  let lastExpiration: number | null = null;
+  let warnedBadExpiration = false;
+  /** Lee la cabecera del vencimiento; si llega pero no se entiende, lo dice una sola vez. */
+  const expirationOf = (res: Response): Date | null => {
+    const raw = res.headers.get('github-authentication-token-expiration');
+    if (!raw) return null;
+    const d = parseExpiration(raw);
+    if (!d && !warnedBadExpiration) {
+      warnedBadExpiration = true;
+      console.warn(`[publicar] no se entiende el vencimiento del token que mandó GitHub: "${raw.slice(0, 60)}"`);
+    }
+    return d;
+  };
   const call = async (url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
     const res = await fetchImpl(url, { ...init, headers: { ...headers, ...init.headers }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    const exp = parseExpiration(res.headers.get('github-authentication-token-expiration'));
-    if (exp) cfg.onTokenExpiration?.(exp);
-    return res;
+    const exp = expirationOf(res);
+    if (exp && exp.getTime() !== lastExpiration) {
+      lastExpiration = exp.getTime();
+      cfg.onTokenExpiration?.(exp);
+    }
+    return { res, exp };
   };
   const fail = async (res: Response, what: string) => {
     const hint = res.status === 401 || res.status === 403 ? ' (token vencido o sin permiso)' : '';
     return new Error(`GitHub respondió ${res.status}${hint} ${what}: ${await errorBody(res)}`);
   };
   async function get<T>(url: string): Promise<T> {
-    const res = await call(url);
+    const { res } = await call(url);
     if (!res.ok) throw await fail(res, `en ${url}`);
     return (await res.json()) as T;
   }
   return {
     async dispatch(numero) {
       const body = { ref: cfg.branch, inputs: { publicacion: String(numero) } };
-      const send = (b: object) => call(`${workflow}/dispatches`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+      const send = async (b: object) => (await call(`${workflow}/dispatches`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).res;
       let res: Response;
       try {
         // return_run_details hace que GitHub devuelva el número de corrida (200) en vez de 204.
         res = await send({ ...body, return_run_details: true });
         // Un GitHub que no conoce la opción responde 422: se repite sin ella.
-        if (res.status === 422) res = await send(body);
+        if (res.status === 422) {
+          // Se suelta el cuerpo de la primera respuesta antes de repetir.
+          await res.body?.cancel();
+          res = await send(body);
+        }
       } catch (err) {
         if (isTimeout(err)) throw new DispatchUncertainError(`GitHub no contestó a tiempo al pedir la publicación ${numero}`);
         throw err;
@@ -108,9 +139,11 @@ export function githubPublisher(
       return found ? fromRun(found) : { state: 'not_found' };
     },
     async tokenExpiration() {
-      const res = await call(workflow);
+      // `call` ya leyó la cabecera y la anotó si cambió: aquí solo se devuelve.
+      const { res, exp } = await call(workflow);
       if (!res.ok) throw await fail(res, 'al revisar el token');
-      return parseExpiration(res.headers.get('github-authentication-token-expiration'));
+      await res.body?.cancel();
+      return exp;
     },
   };
 }
