@@ -1,18 +1,47 @@
-import { UserFacingError } from '@/lib/errors';
+import { CONCURRENT_CHANGE, ConflictError, UserFacingError, isConcurrencyFailure } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
-import { requireMember, type Member } from '@/lib/session';
+import { requireMember, requirePanelSession, type Member } from '@/lib/session';
+import { assertWritable } from '@/lib/view-as';
 
-export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string };
+export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string; code?: 'conflict' };
 
-/** Envuelve una server action: lee la sesión, corre el servicio y traduce errores a palabras simples. */
+/** Traduce un error a lo que ve la persona. Lo que no es para mostrar se anota en el servidor. */
+export function toActionError(err: unknown): Extract<ActionResult, { ok: false }> {
+  if (err instanceof UserFacingError) {
+    return { ok: false, message: err.message, field: err.field, code: err instanceof ConflictError ? 'conflict' : undefined };
+  }
+  // Interbloqueo o choque de transacciones: no es culpa de nadie, basta con volver a intentar.
+  if (isConcurrencyFailure(err)) {
+    console.warn('Choque de transacciones', err);
+    return { ok: false, message: CONCURRENT_CHANGE };
+  }
+  console.error(err);
+  return { ok: false, message: GENERIC_ERROR };
+}
+
+/**
+ * Envuelve una server action que guarda: lee la sesión, corre el servicio con la cuenta real y traduce
+ * errores a palabras simples. En "Ver como" no deja guardar nada.
+ */
 export async function runAction<T>(fn: (actor: Member) => Promise<T>): Promise<ActionResult<T>> {
   // Fuera del try a propósito: redirect() lanza un error especial de Next que no se debe atrapar.
-  const actor = await requireMember();
+  const session = await requirePanelSession();
   try {
-    return { ok: true, data: await fn(actor) };
+    return { ok: true, data: await fn(assertWritable(session)) };
   } catch (err) {
-    if (err instanceof UserFacingError) return { ok: false, message: err.message, field: err.field };
-    console.error(err);
-    return { ok: false, message: GENERIC_ERROR };
+    return toActionError(err);
+  }
+}
+
+/**
+ * Para server actions que solo leen (por ejemplo "Ver lo nuevo"): usa a la persona que ve la pantalla,
+ * también en "Ver como", con sus permisos. Nunca guardar nada desde aquí.
+ */
+export async function runReadAction<T>(fn: (viewer: Member) => Promise<T>): Promise<ActionResult<T>> {
+  const viewer = await requireMember();
+  try {
+    return { ok: true, data: await fn(viewer) };
+  } catch (err) {
+    return toActionError(err);
   }
 }

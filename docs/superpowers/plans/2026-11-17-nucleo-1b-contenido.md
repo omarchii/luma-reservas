@@ -17,7 +17,7 @@ Spec: `docs/superpowers/specs/2026-11-15-nucleo-plataforma-design.md`. Plan ante
 | Plan | Qué entrega | Estado |
 | --- | --- | --- |
 | 1A Cimientos | Proyecto, base, cuentas, permisos, armazón, Usuarios | hecho (main, 2026-11-17) |
-| **1B Contenido** (este) | Límites de texto, ajustes y Datos del estudio, fotos con recorte, Equipo con vista previa, solicitudes de las coaches, avisos dentro del panel, Mi perfil, Galería, ligar cuenta y ficha, "Ver como", bitácora en Inicio | por hacer |
+| **1B Contenido** (este) | Límites de texto, ajustes y Datos del estudio, fotos con recorte, Equipo con vista previa, solicitudes de las coaches, avisos dentro del panel, Mi perfil, Galería, ligar cuenta y ficha, "Ver como", bitácora en Inicio | hecho (rama nucleo-1b, 2026-11-17) |
 | 1C Publicación | Cambios sin publicar y resumen, `/api/public/site`, botón Publicar, la web lee el endpoint, Railway, R2 real, correo real | se escribe al terminar 1B |
 
 ## Reglas para quien ejecute
@@ -6095,9 +6095,12 @@ Al final de este plan, en "Qué queda para 1C", dejar anotado lo que salga al ej
 
 - Fotos que se subieron y no se usaron (se eligió y no se guardó): limpiarlas de vez en cuando.
 - Crear el bucket de R2 con dominio público (`R2_PUBLIC_URL`) y probar `r2Storage` de verdad.
+- Punto de partida de "cambios sin publicar": las filas de bitácora de la carga inicial (`contenido.cargar` y `contenido.importar_foto`) no deben contar como cambios sin publicar en la primera publicación.
 - "Mi perfil" muestra la ficha guardada; cuando exista Publicar, mostrar aparte lo publicado.
 - Los dos espacios "cuadrados" de la galería en la web hoy se ven más anchos que altos en computadora (`object-cover`): revisar al conectar la web.
 - El color de fondo de cada tarjeta del equipo en la web (`color`) no se guarda en el sistema: la web lo puede alternar por posición.
+- Correr las pruebas y las migraciones 0000 a 0005 contra un Postgres de verdad en CI, con pruebas de transacciones al mismo tiempo (bloqueos y choques de versión).
+- `DATABASE_URL` de Railway: `sslmode` y tamaño del pool de conexiones.
 - Unificar las fechas de las tablas de 1A a `timestamp with time zone`.
 
 - [ ] **Step 3: Verificación completa**
@@ -6132,3 +6135,40 @@ git commit -m "README y pendientes del plan 1B"
 - `/api/public/site` con `readAllSettings`, `listTeam` (solo `visible`) y `listGallery`, más los límites de `TEXT_LIMITS` para que la web no se rompa.
 - Botón Publicar y su flujo; la web de Astro lee el endpoint con copia guardada.
 - Railway, R2 real, correo real, dominio, y los pendientes de 1A (sección "Pendientes que salieron al ejecutar 1A" del plan 1A).
+
+### Pendientes que salieron al ejecutar 1B
+
+Fotos y R2:
+
+- Fotos huérfanas (se subieron y nunca se guardaron, o se reemplazaron): limpiar de vez en cuando las filas de `photo` que nada usa, y borrar sus archivos del almacén junto con la fila. Cuentan como usadas las fotos de `profile_change_request`, tanto de solicitudes abiertas como del historial.
+- Límite de subidas o cuota en `/api/fotos` (por persona y por tiempo).
+- Crear el bucket de R2 con dominio público (`R2_PUBLIC_URL`) y probar `r2Storage` de verdad, incluido `requestChecksumCalculation` y `responseChecksumValidation` en `'WHEN_REQUIRED'` en el `S3Client` si el bucket real se queja de las sumas de verificación.
+- Railway: confirmar que el encabezado `Content-Length` llega hasta `/api/fotos`; si el proxy lo quita, la revisión del 411 rechaza todas las subidas.
+
+Web:
+
+- "Mi perfil" muestra la ficha guardada; cuando exista Publicar, mostrar aparte lo publicado.
+- Los dos espacios "cuadrados" de la galería en la web hoy se ven más anchos que altos en computadora (`object-cover`): revisar al conectar la web.
+- El color de fondo de cada tarjeta del equipo en la web (`color`) no se guarda en el sistema: la web lo puede alternar por posición.
+
+Permisos:
+
+- Cerrar u ocultar los avisos de aprobación de quien pierde `perfil.aprobar`. Al aprobar, revisar también que la coach todavía tenga `perfil.proponer`.
+- La guardia de escritura (`tests/write-guard.test.ts`) solo atrapa archivos que leen la sesión. Pensar en exigir que toda acción exportada de un archivo `'use server'` pase por `runAction` o `runReadAction`.
+- `syncCatalog` (de 1A) vuelve a llenar en cada despliegue la plantilla de un rol que la dueña dejó vacía (solo recepción, que ya viene en `[]`, se salva). Corregir para que una plantilla vaciada a propósito se quede vacía.
+
+Base de datos:
+
+- Unificar las fechas de las tablas de 1A (todavía `timestamp` sin zona horaria) a `timestamp with time zone`.
+- Índices: `notification (user_id, created_at)` y `profile_change_request (team_member_id)`.
+- Restricciones `CHECK` para `team_member.kind`, el estado de la solicitud, `gallery_slot.slot` y `photo.purpose` (hoy solo las revisa el código).
+- Los avisos nunca se borran: definir cuánto tiempo se guardan y limpiarlos.
+- Si dos personas agregan a alguien al equipo en el mismo instante, pueden quedar con el mismo `sortOrder` (menor: el orden se arregla al mover a alguien).
+
+Código:
+
+- Sacar un hook compartido `useVersionedForm` (estudio, equipo, galería y mi perfil) para que las cuatro pantallas no se separen con el tiempo.
+
+Textos:
+
+- Una aprobación que no cambia nada igual le dice a la coach "Aprobaron tu cambio… se verá cuando se publique": suavizar el texto para ese caso.

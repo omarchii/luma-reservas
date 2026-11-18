@@ -1,11 +1,13 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { createAuthMiddleware } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import * as schema from '@/db/schema';
 import { sendEmail } from '@/lib/email';
 import { accountEmail } from '@/lib/email/templates';
+import { VIEW_AS_COOKIE } from '@/lib/view-as';
 
 /** El enlace de invitación o de cambio de contraseña dura lo mismo que promete el correo. */
 export const RESET_LINK_SECONDS = 60 * 60 * 24;
@@ -89,6 +91,12 @@ export function createAuth(database: Db) {
         '/sign-in/email': { window: 60, max: 5 },
         '/request-password-reset': { window: 60, max: 3 },
       },
+    },
+    hooks: {
+      // Al salir se borra también "Ver como" (aunque ya no valdría: va atado a la sesión).
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-out') ctx.setCookie(VIEW_AS_COOKIE, '', { path: '/', maxAge: 0 });
+      }),
     },
     plugins: [nextCookies()],
   });

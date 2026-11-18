@@ -44,6 +44,10 @@ next-env.d.ts
 .pglite/
 .pglite-e2e/
 .pglite-*/
+# fotos guardadas en disco (local y pruebas)
+/.fotos/
+/.fotos-*/
+/tests/e2e/fixtures/
 # pruebas
 /test-results/
 /playwright-report/

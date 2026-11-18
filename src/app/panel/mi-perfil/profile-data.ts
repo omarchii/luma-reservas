@@ -1,0 +1,37 @@
+import type { DbOrTx } from '@/db';
+import { formatWhen } from '@/lib/dates';
+import type { Actor } from '@/lib/permissions/service';
+import { getPhotoStorage } from '@/lib/photos/storage';
+import { getMyProfile, requestChanges, type RequestView } from '@/lib/team/requests';
+import { joinEs } from '@/lib/text';
+
+export type Proposal = { bio: string | null; certification: string | null; photoId: string | null; photoUrl: string | null; changes: string; when: string };
+export type ProfileData = {
+  member: { name: string; role: string; bio: string; certification: string; photoUrl: string | null };
+  open: Proposal | null;
+  last: (Proposal & { status: 'aprobada' | 'rechazada'; reason: string | null }) | null;
+};
+
+function proposal(r: RequestView, when: Date): Proposal {
+  return {
+    bio: r.bio,
+    certification: r.certification,
+    // Si la foto que propuso ya no existe, se trata como "sin foto nueva".
+    photoId: r.photo ? r.photoId : null,
+    photoUrl: r.photo?.small ?? null,
+    changes: joinEs(requestChanges(r)),
+    when: formatWhen(when),
+  };
+}
+
+/** Lo que necesita la pantalla de Mi perfil, ya listo para mandarlo al navegador. null = cuenta sin ficha. */
+export async function loadProfileData(db: DbOrTx, actor: Actor): Promise<ProfileData | null> {
+  const data = await getMyProfile(db, getPhotoStorage(), actor);
+  if (!data) return null;
+  const { member, open, last } = data;
+  return {
+    member: { name: member.name, role: member.role, bio: member.bio, certification: member.certification, photoUrl: member.photo?.small ?? null },
+    open: open && proposal(open, open.updatedAt),
+    last: last && { ...proposal(last, last.reviewedAt ?? last.updatedAt), status: last.status as 'aprobada' | 'rechazada', reason: last.rejectReason },
+  };
+}

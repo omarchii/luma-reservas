@@ -1,0 +1,28 @@
+import { databaseUrl } from '@/db';
+import { driverFromEnv } from '@/lib/email/drivers';
+import { storageFromEnv } from '@/lib/photos/storage';
+
+/**
+ * Revisa las variables de entorno al arrancar el servidor (src/instrumentation.ts): si falta algo,
+ * el servidor no arranca, en vez de fallar la primera vez que alguien entra, manda un correo o sube una foto.
+ * Usa las mismas funciones que la app, así los mensajes son los mismos.
+ */
+export function checkEnv(env: Record<string, string | undefined> = process.env) {
+  databaseUrl(env);
+  storageFromEnv(env);
+  driverFromEnv(env);
+  if (env.NODE_ENV === 'production') {
+    if (!env.BETTER_AUTH_SECRET) throw new Error('Falta BETTER_AUTH_SECRET en producción');
+    if (!env.BETTER_AUTH_URL) throw new Error('Falta BETTER_AUTH_URL en producción');
+  }
+}
+
+/** Para el arranque: Next solo anota el error y deja el proceso vivo sin atender, así que mejor salir y que el despliegue falle a la vista. */
+export function checkEnvOrExit() {
+  try {
+    checkEnv();
+  } catch (err) {
+    console.error(`[arranque] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}

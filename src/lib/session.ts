@@ -1,27 +1,52 @@
 import 'server-only';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { db } from '@/db';
 import { auth } from '@/lib/auth';
 import { loadMember, type Member } from '@/lib/member';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { VIEW_AS_COOKIE, readViewAs, resolvePanelViewAs, type PanelSession } from '@/lib/view-as';
 
-export type { Member };
+export type { Member, PanelSession };
 
-/** Persona con sesión válida y cuenta activa. Nombre, rol y permisos se leen de la base en cada petición. */
-export const getCurrentMember = cache(async (): Promise<Member | null> => {
+/** Secreto para firmar la cookie de "Ver como": el mismo que usa Better Auth (incluye el de desarrollo). */
+export async function viewAsSecret() {
+  return (await auth.$context).secret;
+}
+
+/**
+ * La cuenta que entró (real) y, si usa "Ver como", la persona que está viendo.
+ * Nombre, rol y permisos de las dos se leen de la base en cada petición.
+ */
+export const getPanelSession = cache(async (): Promise<(PanelSession & { viewAsEnded: boolean; sessionId: string }) | null> => {
   // headers() primero: marca la página como dinámica antes de tocar Better Auth (así `next build` no la crea).
   const h = await headers();
   const s = await auth.api.getSession({ headers: h });
   if (!s) return null;
-  return loadMember(db, s.user.id);
+  const real = await loadMember(db, s.user.id);
+  if (!real) return null;
+  const value = (await cookies()).get(VIEW_AS_COOKIE)?.value;
+  const cookie = value ? readViewAs(await viewAsSecret(), s.session.id, value) : ({ status: 'none' } as const);
+  return { real, ...(await resolvePanelViewAs(db, real, cookie)), sessionId: s.session.id };
+});
+
+/** Lo que ve la pantalla: la persona vista con "Ver como", o la que entró. Solo para leer; para guardar usa runAction. */
+export const getCurrentMember = cache(async (): Promise<Member | null> => {
+  const s = await getPanelSession();
+  return s ? (s.viewed ?? s.real) : null;
 });
 
 export async function requireMember(): Promise<Member> {
   const m = await getCurrentMember();
   if (!m) redirect('/entrar');
   return m;
+}
+
+export async function requirePanelSession() {
+  const s = await getPanelSession();
+  if (!s) redirect('/entrar');
+  return s;
 }
 
 export function can(member: Member, key: PermissionKey) {

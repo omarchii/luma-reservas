@@ -25,10 +25,10 @@ export function createDb(url: string): Db {
   return drizzlePg({ connection: url, schema });
 }
 
-export function databaseUrl() {
-  const url = process.env.DATABASE_URL;
+export function databaseUrl(env: Record<string, string | undefined> = process.env) {
+  const url = env.DATABASE_URL;
   if (url) return url;
-  if (process.env.NODE_ENV === 'production') throw new Error('Falta DATABASE_URL en producción');
+  if (env.NODE_ENV === 'production') throw new Error('Falta DATABASE_URL en producción');
   return 'pglite:./.pglite';
 }
 

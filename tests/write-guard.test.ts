@@ -1,0 +1,68 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * Guardia de "Ver como": toda server action y toda ruta que guarda debe pasar por runAction
+ * o assertWritable, que rechazan los cambios mientras se ve como otra persona.
+ * Aquí se revisa el código: un archivo de server actions o de rutas que lee la sesión por su cuenta
+ * (requireMember, getCurrentMember, requirePanelSession, getPanelSession) tiene que estar en esta lista,
+ * con el motivo por el que es seguro.
+ */
+const ALLOWED: Record<string, string> = {
+  'app/panel/avisos/actions.ts':
+    'Marcar avisos como leídos: revisa viewed y viewAsEnded a mano; en Ver como solo lee a dónde lleva el aviso (notificationHref).',
+  'app/panel/ver-como/actions.ts': 'Empieza y termina Ver como: empezar pasa por assertWritable; terminar solo borra la cookie y anota en la bitácora.',
+  'app/api/fotos/route.ts': 'Subir foto: llama a assertWritable antes de leer el archivo.',
+  'app/api/avisos/route.ts': 'Solo GET: cuenta los avisos sin leer, no guarda nada.',
+};
+
+const SESSION_READ = /\b(requireMember|getCurrentMember|requirePanelSession|getPanelSession)\s*\(/;
+const SRC = join(__dirname, '..', 'src');
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
+}
+
+// Todo src: el 'use server' puede ir al principio del archivo o dentro de una función (acción en línea).
+const USE_SERVER = /(^|[\s{;])['"]use server['"]/;
+const files = walk(SRC)
+  .filter((p) => /\.(ts|tsx)$/.test(p))
+  .map((p) => ({ rel: relative(SRC, p).split(sep).join('/'), code: readFileSync(p, 'utf8') }))
+  .filter(({ rel, code }) => USE_SERVER.test(code) || /(^|\/)route\.ts$/.test(rel));
+
+describe('guardia de escritura en "Ver como"', () => {
+  it('reconoce el use server en línea, dentro de una función', () => {
+    expect(USE_SERVER.test("export default function P() {\n  async function guardar() {\n    'use server';\n  }\n}")).toBe(true);
+    expect(USE_SERVER.test('const s = "no use server aquí";')).toBe(false);
+  });
+
+  it('encuentra las server actions y las rutas', () => {
+    expect(files.some((f) => f.rel === 'app/panel/usuarios/actions.ts')).toBe(true);
+    expect(files.some((f) => f.rel === 'app/api/fotos/route.ts')).toBe(true);
+  });
+
+  it.each(files.map((f) => [f.rel, f.code] as const))('%s pasa por runAction o está en la lista', (rel, code) => {
+    if (SESSION_READ.test(code)) {
+      expect(ALLOWED[rel], `${rel} lee la sesión sin runAction: usa runAction/assertWritable o agrégalo a ALLOWED con el motivo`).toBeDefined();
+    }
+  });
+
+  it('las rutas que guardan (POST, PUT, PATCH, DELETE) llaman a assertWritable', () => {
+    for (const { rel, code } of files) {
+      if (!rel.endsWith('/route.ts') || rel.startsWith('app/api/auth/')) continue; // Better Auth usa la sesión real
+      if (/export\s+(async\s+)?function\s+(POST|PUT|PATCH|DELETE)\b/.test(code)) expect(code, rel).toMatch(/assertWritable\(/);
+    }
+  });
+
+  it('la lista no tiene archivos que ya no existen o que ya no leen la sesión', () => {
+    for (const rel of Object.keys(ALLOWED)) {
+      const f = files.find((x) => x.rel === rel);
+      expect(f, rel).toBeDefined();
+      expect(SESSION_READ.test(f!.code), rel).toBe(true);
+    }
+  });
+});

@@ -10,6 +10,8 @@ export default defineConfig({
     { name: 'preparar', testMatch: /preparar\.setup\.ts/ },
     { name: 'computadora', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
     { name: 'telefono', use: { ...devices['Pixel 7'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
+    // Al final: la historia de las solicitudes deja avisos a la dueña y a la coach que las otras pruebas no esperan.
+    { name: 'solicitudes', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.flujo\.ts/, dependencies: ['computadora', 'telefono'] },
   ],
   workers: 1,
   webServer: {
@@ -18,6 +20,6 @@ export default defineConfig({
     url: 'http://localhost:3100/entrar',
     reuseExistingServer: false,
     timeout: 180_000,
-    env: { DATABASE_URL: 'pglite:./.pglite-e2e', BETTER_AUTH_URL: 'http://localhost:3100', EMAIL_PROVIDER: 'console' },
+    env: { DATABASE_URL: 'pglite:./.pglite-e2e', BETTER_AUTH_URL: 'http://localhost:3100', EMAIL_PROVIDER: 'console', PHOTO_STORAGE: 'local', PHOTO_DIR: '.fotos-e2e' },
   },
 });

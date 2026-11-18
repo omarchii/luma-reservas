@@ -1,0 +1,34 @@
+'use client';
+
+import { useEffect } from 'react';
+import { UNSAVED_LEAVE } from '@/lib/messages';
+
+/**
+ * Con cambios sin guardar: avisa al cerrar la pestaña y pregunta antes de seguir un enlace de la página.
+ * Límites: no atrapa el botón Atrás del navegador ni la navegación desde código (`router.push`).
+ */
+export function useUnsavedGuard(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    const ask = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
+      if (!link || (link.getAttribute('target') ?? '_self') !== '_self') return;
+      if ((link.getAttribute('href') ?? '').startsWith('#')) return;
+      if (!window.confirm(UNSAVED_LEAVE)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener('beforeunload', warn);
+    document.addEventListener('click', ask, true);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      document.removeEventListener('click', ask, true);
+    };
+  }, [dirty]);
+}

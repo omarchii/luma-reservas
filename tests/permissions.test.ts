@@ -28,8 +28,8 @@ describe('syncCatalog', () => {
 
   it('carga las plantillas por defecto', async () => {
     await syncCatalog(db);
-    expect(await getRoleTemplate(db, 'coach')).toEqual(['estudio.ver', 'perfil.proponer']);
-    expect(await getRoleTemplate(db, 'recepcion')).toEqual(['estudio.ver']);
+    expect(await getRoleTemplate(db, 'coach')).toEqual(['perfil.proponer']);
+    expect(await getRoleTemplate(db, 'recepcion')).toEqual([]);
   });
 
   it('no pisa una plantilla que la dueña ya cambió', async () => {
