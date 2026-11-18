@@ -57,6 +57,9 @@ async function changeStamp(db: DbOrTx): Promise<string> {
     (select max(updated_at) from team_member)::text as t,
     (select count(*) from team_member)::text as tc,
     (select max(updated_at) from gallery_slot)::text as g,
+    (select count(*) from gallery_slot)::text as gc,
+    (select count(*) from photo)::text as fc,
+    (select max(created_at) from photo)::text as fm,
     (select max(numero) from publication where status = 'lista')::text as p`);
   return JSON.stringify(r.rows[0]);
 }
@@ -66,6 +69,7 @@ const cache = new WeakMap<object, { stamp: string; value: Awaited<ReturnType<typ
 
 /**
  * Como pendingChanges, pero reutiliza el resultado mientras no cambie el sello. Solo para el panel (lectura).
+ * El valor guardado es compartido: quien lo recibe no debe mutarlo.
  * `key` es la base de la que sale `db` (la raíz, no la transacción), para que el resultado sirva entre consultas.
  */
 export async function pendingChangesCached(db: DbOrTx, key: object = db) {
@@ -256,7 +260,7 @@ export function getPublishView(db: Db, viewer: Actor, storage: Pick<PhotoStorage
 
 async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now: Date, root: object): Promise<PublishView> {
   // Una tras otra, como en pendingChanges: dentro de una transacción no se pueden mandar a la vez.
-  const { done, current, changes } = await pendingChanges(db);
+  const { done, current, changes } = await pendingChangesCached(db, root);
   const run = await running(db);
   const latest = await latestFinished(db);
   const canPublish = viewer.permissions.has('web.publicar');

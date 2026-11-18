@@ -452,4 +452,22 @@ describe('publicar: reutilización del estado', () => {
     expect(spy).toHaveBeenCalledTimes(2);
     spy.mockRestore();
   });
+
+  it('getPublishView reutiliza la copia y aprobar una solicitud la invalida', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { role: 'coach' });
+    const spy = vi.spyOn(siteModule, 'buildPublicSite');
+    await getPublishView(db, duena, storage);
+    await getPublishView(db, duena, storage);
+    expect(spy).toHaveBeenCalledTimes(1);
+    const [gaby] = await db.select().from(teamMember).where(eq(teamMember.name, 'Gaby'));
+    await db.update(teamMember).set({ userId: coach.id }).where(eq(teamMember.id, gaby.id));
+    await submitProfileChange(db, coach, { bio: 'Bio aprobada.', certification: gaby.certification, photoId: null });
+    const [req] = await db.select().from(profileChangeRequest);
+    const [fresh] = await db.select().from(teamMember).where(eq(teamMember.id, gaby.id));
+    await approveProfileChange(db, duena, req.id, {}, { seenUpdatedAt: req.updatedAt.toISOString(), seenMemberVersion: fresh.version });
+    const v = await getPublishView(db, duena, storage);
+    expect(v.changes.map((c) => c.summary)).toEqual(['Cambió la bio de Gaby']);
+    spy.mockRestore();
+  });
 });
