@@ -1,6 +1,6 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { Check, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -49,6 +49,8 @@ export function MemberEditor({
   const dirty = name.trim() !== saved.name || role !== saved.role;
   const nameRef = useRef<HTMLInputElement>(null);
   const [nameError, setNameError] = useState<string | undefined>();
+  const [focusName, setFocusName] = useState(0); // cada error nuevo vuelve a llevar el foco al nombre
+  const detailsInFlight = useRef(false);
   const checkName = () => {
     const t = name.trim();
     if (!t) return 'Escribe su nombre.';
@@ -75,6 +77,21 @@ export function MemberEditor({
   const [focusTeam, setFocusTeam] = useState(0); // cada error nuevo vuelve a llevar el foco al campo
   const teamInFlight = useRef(false);
   const teamRef = useRef<HTMLSelectElement>(null);
+  const permsTitleRef = useRef<HTMLHeadingElement>(null);
+  const focusAfterUnlink = useRef(false);
+
+  // Al volver del servidor (router.refresh) la ficha ligada o la lista pueden haber cambiado, aquí o en otra pestaña.
+  const linkedId = team.linked?.id ?? '';
+  const [prevLinkedId, setPrevLinkedId] = useState(linkedId);
+  if (linkedId !== prevLinkedId) {
+    setPrevLinkedId(linkedId);
+    setSavedTeam(linkedId);
+    if (teamChoice === savedTeam) setTeamChoice(linkedId); // sin cambios sin guardar: muestra lo guardado
+  }
+  if (teamChoice && !team.options.some((t) => t.id === teamChoice)) {
+    setTeamChoice(linkedId); // la ficha elegida ya no se puede elegir (otra persona la tomó)
+  }
+
   const showTeam = role === 'coach' || team.linked !== null;
   const teamDirty = showTeam && teamChoice !== savedTeam;
   // La solicitud abierta es de la ficha que tenía al abrir la pantalla; si ya se cambió, ya se retiró.
@@ -85,6 +102,18 @@ export function MemberEditor({
   useEffect(() => {
     if (focusTeam) teamRef.current?.focus();
   }, [focusTeam]);
+
+  useEffect(() => {
+    if (focusName) nameRef.current?.focus();
+  }, [focusName]);
+
+  // Si al quitar la ficha la sección desaparece (ya no es coach), el foco pasa al título siguiente.
+  useEffect(() => {
+    if (!showTeam && focusAfterUnlink.current) {
+      focusAfterUnlink.current = false;
+      permsTitleRef.current?.focus();
+    }
+  }, [showTeam]);
 
   useEffect(() => {
     if (focusReactivate.current && !active && !changingActive) {
@@ -99,25 +128,29 @@ export function MemberEditor({
 
   async function saveDetails(e: React.FormEvent) {
     e.preventDefault();
-    if (!role || !dirty || savingDetails) return;
+    if (!role || !dirty || detailsInFlight.current) return;
     const nErr = checkName();
     if (nErr) {
       setNameError(nErr);
-      nameRef.current?.focus();
+      setFocusName((n) => n + 1);
       return;
     }
     setNameError(undefined);
+    detailsInFlight.current = true;
     setSavingDetails(true);
+    const sentName = name;
+    const sentRole = role;
     try {
-      const r = await updateMemberAction(member.id, { name, role });
+      const r = await updateMemberAction(member.id, { name: sentName, role: sentRole });
       if (r.ok) {
-        setSaved({ name: name.trim(), role });
-        setName(name.trim());
+        setSaved({ name: sentName.trim(), role: sentRole });
+        // Si siguió escribiendo mientras se guardaba, se conserva lo nuevo como cambio sin guardar.
+        setName((cur) => (cur === sentName ? sentName.trim() : cur));
         toast.success('Guardado');
         router.refresh();
       } else if (r.field === 'name') {
         setNameError(r.message);
-        nameRef.current?.focus();
+        setFocusName((n) => n + 1);
         toast.error(r.message);
       } else {
         toast.error(r.message);
@@ -125,6 +158,7 @@ export function MemberEditor({
     } catch {
       toast.error(NETWORK_ERROR);
     } finally {
+      detailsInFlight.current = false;
       setSavingDetails(false);
     }
   }
@@ -140,11 +174,13 @@ export function MemberEditor({
       const r = await linkTeamMemberAction(member.id, sent || null);
       if (r.ok) {
         setSavedTeam(sent); // si eligió otra mientras se guardaba, esa queda como cambio sin guardar
+        if (!sent && role !== 'coach') focusAfterUnlink.current = true;
         toast.success(withdrew ? 'Guardado. Se retiró la solicitud que tenía en revisión.' : 'Guardado');
         router.refresh();
       } else if (r.field === 'teamMemberId') {
         setTeamError(r.message);
         setFocusTeam((n) => n + 1);
+        router.refresh(); // trae la lista al día: la ficha que tomó otra persona sale de las opciones
       } else {
         toast.error(r.message);
       }
@@ -305,7 +341,9 @@ export function MemberEditor({
           <div className="flex flex-col gap-2">
             <Label htmlFor="team-member">¿Cuál es su ficha en el equipo?</Label>
             <p id="team-member-hint" className="-mt-1 text-base text-muted-foreground">
-              Así podrá proponer cambios a su bio y su foto.
+              {team.linked && role !== 'coach'
+                ? `Sigue ligada a la ficha de ${team.linked.name} aunque ya no sea coach.`
+                : 'Así podrá proponer cambios a su bio y su foto.'}
             </p>
             <select
               id="team-member"
@@ -327,11 +365,15 @@ export function MemberEditor({
               ))}
             </select>
             {teamError && <p id="team-member-error" className="text-destructive">{teamError}</p>}
-            {withdrawsRequest && (
-              <p id="team-member-warning" className="font-medium">
-                Si cambias su ficha, se retira la solicitud que tiene en revisión.
-              </p>
-            )}
+            {/* Siempre presente para que el lector de pantalla anuncie el aviso cuando aparece. */}
+            <div id="team-member-warning" role="status">
+              {withdrawsRequest && (
+                <p className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 font-medium text-destructive">
+                  <TriangleAlert className="mt-1 size-5 shrink-0" aria-hidden />
+                  Si cambias su ficha, se retira la solicitud que tiene en revisión.
+                </p>
+              )}
+            </div>
           </div>
           <Button variant="outline" className="self-start" onClick={() => void saveTeam()} disabled={savingTeam || !teamDirty}>
             {savingTeam ? 'Guardando…' : 'Guardar ficha'}
@@ -340,7 +382,7 @@ export function MemberEditor({
       )}
 
       <section aria-labelledby="perms-title" className="flex flex-col gap-1">
-        <h2 id="perms-title" className="font-heading text-2xl">Qué puede hacer</h2>
+        <h2 id="perms-title" ref={permsTitleRef} tabIndex={-1} className="font-heading text-2xl outline-none">Qué puede hacer</h2>
         <p className="mb-2 text-muted-foreground">Cada cambio se guarda al momento.</p>
         {catalog.map((p) => {
           const locked = isSelf && p.key === 'cuentas.gestionar';
