@@ -30,12 +30,12 @@ describe('Mi perfil: lo publicado', () => {
   it('trae lo que está hoy en la página aunque lo guardado sea distinto', async () => {
     const duena = await makeMember(db);
     const { coach, gaby } = await coachDeGaby();
-    expect((await loadProfileData(db, coach))!.published).toEqual({ bio: gaby.bio, certification: gaby.certification, photoUrl: null });
+    expect((await loadProfileData(db, coach))!.publishedCard).toEqual({ name: gaby.name, role: gaby.role, bio: gaby.bio, certification: gaby.certification, photoUrl: null });
     const m = (await getTeamMember(db, memoryStorage(), gaby.id))!;
     await updateTeamMember(db, duena, gaby.id, { name: m.name, role: m.role, certification: m.certification, bio: 'Bio nueva.', kind: m.kind, photoId: null }, { expectedVersion: m.version });
     const data = (await loadProfileData(db, coach))!;
     expect(data.member.bio).toBe('Bio nueva.');
-    expect(data.published!.bio).toBe(gaby.bio);
+    expect(data.publishedCard!.bio).toBe(gaby.bio);
   });
 
   it('si no está en la página publicada, no hay nada publicado que mostrar', async () => {
@@ -44,7 +44,7 @@ describe('Mi perfil: lo publicado', () => {
     await setTeamMemberVisible(db, duena, gaby.id, false);
     const { refreshStartupPublication } = await import('@/lib/publish/startup');
     await refreshStartupPublication(db);
-    expect((await loadProfileData(db, coach))!.published).toBeNull();
+    expect((await loadProfileData(db, coach))!.publishedCard).toBeNull();
   });
 
   it('con una foto nueva guardada, la publicada sigue siendo la de antes', async () => {
@@ -56,7 +56,7 @@ describe('Mi perfil: lo publicado', () => {
     await updateTeamMember(db, duena, gaby.id, { name: m.name, role: m.role, certification: m.certification, bio: m.bio, kind: m.kind, photoId: p.id }, { expectedVersion: m.version });
     const data = (await loadProfileData(db, coach))!;
     expect(data.member.photoUrl).not.toBeNull();
-    expect(data.published!.photoUrl).toBeNull();
+    expect(data.publishedCard!.photoUrl).toBeNull();
     expect(data.member.visible).toBe(true);
   });
 
@@ -66,8 +66,21 @@ describe('Mi perfil: lo publicado', () => {
     const { id } = await createTeamMember(db, duena, { name: 'Nueva', role: 'Instructora', certification: 'Reformer', bio: 'Hola.', kind: 'instructora', photoId: null });
     await db.update(teamMember).set({ userId: coach.id }).where(eq(teamMember.id, id));
     const data = (await loadProfileData(db, coach))!;
-    expect(data.published).toBeNull();
+    expect(data.publishedCard).toBeNull();
     expect(data.member.name).toBe('Nueva');
+    expect(data.pendingTitle).toBe('Al publicarse saldrás así');
+  });
+
+  it('"Hoy en tu página" trae el nombre y el puesto publicados aunque en Equipo ya sean otros', async () => {
+    const duena = await makeMember(db);
+    const { coach, gaby } = await coachDeGaby();
+    const m = (await getTeamMember(db, memoryStorage(), gaby.id))!;
+    await updateTeamMember(db, duena, gaby.id, { name: 'Gabriela', role: 'Directora', certification: m.certification, bio: m.bio, kind: m.kind, photoId: null }, { expectedVersion: m.version });
+    const data = (await loadProfileData(db, coach))!;
+    expect(data.member.name).toBe('Gabriela');
+    expect(data.publishedCard!.name).toBe(gaby.name);
+    expect(data.publishedCard!.role).toBe(gaby.role);
+    expect(data.pendingTitle).toBe('Al publicarse');
   });
 
   it('avisa cuando la ficha se ocultó después de la última publicación', async () => {
@@ -76,7 +89,7 @@ describe('Mi perfil: lo publicado', () => {
     await setTeamMemberVisible(db, duena, gaby.id, false);
     const data = (await loadProfileData(db, coach))!;
     expect(data.member.visible).toBe(false);
-    expect(data.published).not.toBeNull();
+    expect(data.publishedCard).not.toBeNull();
   });
 
   it('una solicitud aprobada mientras se publicaba (después de empezar) sigue sin estar en la página', async () => {
