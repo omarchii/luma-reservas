@@ -107,4 +107,6 @@ html {
 }
 @media (prefers-reduced-motion: reduce) {
   .luma-check path { stroke-dashoffset: 0; }
+  /* La barra se queda quieta y a la vista: la regla de arriba solo la acelera y brincaría. */
+  .luma-progress { animation: none; transform: translateX(75%); }
 }

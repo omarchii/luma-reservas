@@ -8,11 +8,11 @@ import { NETWORK_ERROR } from '@/lib/messages';
 import { PUBLISH_DONE, PUBLISH_FAILED } from '@/lib/publish/messages';
 import type { UndoPayload } from '@/lib/publish/revert';
 import type { ChangeView, PublishView } from '@/lib/publish/view-types';
+import { createEpoch, followStep, type Outcome, type Watching } from './follow';
+
+export type { Outcome } from './follow';
 
 const EVERY_FEW_SECONDS = 5_000;
-
-/** Cómo terminó la publicación que se siguió desde esta pestaña. */
-export type Outcome = { type: 'ok'; when: string; items: string[] } | { type: 'fail' } | null;
 
 type Ctx = {
   view: PublishView;
@@ -38,6 +38,8 @@ const isDesktop = () => window.matchMedia('(min-width: 768px)').matches;
 /**
  * Único dueño del estado de la publicación en el navegador (como useUnreadCount con los avisos).
  * Consulta /api/publicacion al cambiar de página, al volver a la pestaña y, mientras se publica, cada 5 s.
+ * Nunca hay dos consultas a la vez, y la respuesta de una consulta que salió antes de una acción
+ * (publicar, regresar, deshacer) o de una vista nueva del servidor se descarta: trae datos viejos.
  */
 export function PublishProvider({ initial, children }: { initial: PublishView; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -52,48 +54,81 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
   const [outcome, setOutcome] = useState<Outcome>(null);
   const reviews = useRef(0);
   // La publicación que se sigue y lo que se publicó, para la pantalla de "¡Listo!".
-  const watching = useRef<{ numero: number; items: string[] } | null>(null);
+  const watching = useRef<Watching>(null);
   const latest = useRef(view);
   const publishRef = useRef<() => Promise<void>>(async () => {});
+  // Publicar o regresar en curso: un doble clic no manda dos.
+  const acting = useRef(false);
+  const epoch = useRef(createEpoch());
+  const query = useRef<AbortController | null>(null);
+  // Sesión terminada: no se vuelve a consultar en esta página.
+  const ended = useRef(false);
 
+  /** Abre una época nueva: la consulta en vuelo ya trae datos viejos y se cancela. */
+  const newEpoch = useCallback(() => {
+    epoch.current.bump();
+    query.current?.abort();
+    query.current = null;
+  }, []);
+
+  /** Muestra cómo terminó: en la revisión si está a la vista; si no, aviso en computadora o tarjeta en el teléfono. */
+  const report = useCallback((result: NonNullable<Outcome>) => {
+    if (reviews.current > 0) setOutcome(result);
+    else if (result.type === 'ok') toast.success(`${PUBLISH_DONE}.`);
+    else if (isDesktop()) toast.error(PUBLISH_FAILED, { action: { label: 'Reintentar', onClick: () => void publishRef.current() } });
+    else setOutcome(result);
+  }, []);
+
+  // Toda vista nueva (consulta, acción o layout) pasa por aquí para saber si terminó la que se seguía.
   useEffect(() => {
     latest.current = view;
-    // Una publicación que empezó en otra pestaña u otra persona también se sigue.
-    if (view.running && !watching.current) watching.current = { numero: view.running.numero, items: view.changes.map((c) => c.summary) };
-  }, [view]);
+    const step = followStep(watching.current, view);
+    watching.current = step.watching;
+    if (step.result) {
+      report(step.result);
+      router.refresh();
+    }
+  }, [view, report, router]);
 
-  const apply = useCallback(
-    (next: PublishView) => {
-      const w = watching.current;
-      if (w && next.running?.numero !== w.numero) {
-        watching.current = null;
-        const ok = next.lastDone?.numero === w.numero;
-        const result: Outcome = ok ? { type: 'ok', when: next.lastDone!.when, items: w.items } : { type: 'fail' };
-        if (reviews.current > 0) setOutcome(result);
-        else if (ok) toast.success(`${PUBLISH_DONE}.`);
-        else if (isDesktop()) toast.error(PUBLISH_FAILED, { action: { label: 'Reintentar', onClick: () => void publishRef.current() } });
-        else setOutcome(result);
-        router.refresh();
-      }
-      setView(next);
-    },
-    [router],
-  );
+  // El layout mandó una vista nueva: lo que venía en camino es más viejo.
+  useEffect(() => {
+    newEpoch();
+  }, [initial, newEpoch]);
+
+  /** Vista que trajo una consulta: entra solo si sigue siendo de esta época. */
+  const accept = useCallback((e: number, next: PublishView) => {
+    if (epoch.current.isCurrent(e)) setView(next);
+  }, []);
 
   const refresh = useCallback(async () => {
+    if (ended.current || query.current) return;
+    const controller = new AbortController();
+    query.current = controller;
+    const e = epoch.current.current();
     try {
-      const res = await fetch('/api/publicacion', { cache: 'no-store' });
-      if (res.ok) apply((await res.json()) as PublishView);
+      const res = await fetch('/api/publicacion', { cache: 'no-store', signal: controller.signal });
+      if (!epoch.current.isCurrent(e)) return;
+      if (res.status === 401) {
+        // Se acabó la sesión: se deja de consultar y el servidor la manda a Entrar.
+        ended.current = true;
+        router.refresh();
+        return;
+      }
+      if (!res.ok) return;
+      accept(e, (await res.json()) as PublishView);
     } catch {
-      // Sin internet: se vuelve a intentar en la siguiente vuelta.
+      // Sin internet o cancelada: se vuelve a intentar en la siguiente vuelta.
+    } finally {
+      if (query.current === controller) query.current = null;
     }
-  }, [apply]);
+  }, [accept, router]);
 
   useEffect(() => {
     void refresh();
   }, [pathname, refresh]);
 
-  const runningNumero = view.running?.numero;
+  // Solo quien publica sigue la publicación en curso.
+  const runningNumero = view.canPublish ? view.running?.numero : undefined;
   useEffect(() => {
     if (runningNumero === undefined) return;
     const t = setInterval(() => {
@@ -111,35 +146,43 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
   }, [refresh]);
 
   const publish = useCallback(async () => {
+    if (acting.current || !latest.current.canPublish) return;
+    acting.current = true;
     setBusy(true);
     setOutcome(null);
     const items = latest.current.changes.map((c) => c.summary);
+    newEpoch();
     try {
       const r = await publishAction();
+      newEpoch();
       if (r.ok) {
         watching.current = r.data.running ? { numero: r.data.running.numero, items } : null;
         setView(r.data);
       } else if (r.message === PUBLISH_FAILED) {
-        setOutcome({ type: 'fail' });
+        report({ type: 'fail' });
         await refresh();
       } else {
         toast.error(r.message);
         await refresh();
       }
     } catch {
+      newEpoch();
       toast.error(NETWORK_ERROR);
     } finally {
+      acting.current = false;
       setBusy(false);
     }
-  }, [refresh]);
+  }, [newEpoch, refresh, report]);
   useEffect(() => {
     publishRef.current = publish;
   }, [publish]);
 
   const undo = useCallback(
     async (payload: UndoPayload) => {
+      newEpoch();
       try {
         const r = await undoRevertAction(payload);
+        newEpoch();
         if (r.ok) {
           setView(r.data);
           router.refresh();
@@ -149,17 +192,22 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
           await refresh();
         }
       } catch {
+        newEpoch();
         toast.error(NETWORK_ERROR);
       }
     },
-    [refresh, router],
+    [newEpoch, refresh, router],
   );
 
   const revert = useCallback(
     async (c: ChangeView) => {
+      if (acting.current) return;
+      acting.current = true;
       setBusy(true);
+      newEpoch();
       try {
         const r = await revertChangeAction(c.id, c.fingerprint);
+        newEpoch();
         if (!r.ok) {
           toast.error(r.message);
           await refresh();
@@ -169,12 +217,14 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
         router.refresh();
         toast(r.data.message, { duration: 8000, action: { label: 'Deshacer', onClick: () => void undo(r.data.undo) } });
       } catch {
+        newEpoch();
         toast.error(NETWORK_ERROR);
       } finally {
+        acting.current = false;
         setBusy(false);
       }
     },
-    [refresh, router, undo],
+    [newEpoch, refresh, router, undo],
   );
 
   const registerReview = useCallback(() => {

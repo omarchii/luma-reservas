@@ -24,7 +24,12 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   // En "Ver como" todo el armazón (menú, número de solicitudes y avisos) es el de la persona vista.
   // De la cuenta real no se pasa nada a la pantalla.
   const member = viewed ?? real;
-  await refreshPublication(db, getPublisher());
+  // Poner al día la publicación en curso no debe tumbar el panel: si falla, se reintenta en la siguiente consulta.
+  try {
+    await refreshPublication(db, getPublisher());
+  } catch (err) {
+    console.error('No se pudo poner al día la publicación', err);
+  }
   const [pending, unread, publish] = await Promise.all([
     can(member, 'perfil.aprobar') ? countPendingRequests(db, member) : 0,
     countUnread(db, member.id),
