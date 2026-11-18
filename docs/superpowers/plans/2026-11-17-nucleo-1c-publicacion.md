@@ -4199,6 +4199,7 @@ git commit -m "README de publicar y pendientes para 1D"
 - "Quién y cuándo" se calcula por cosa, no por campo, y queda vacío si la transacción confirmó después de la copia (`authorsFor` por entidad). `getPublishView` lee fuera de transacción.
 - Regresar deja bitácora doble (servicio y `publicar.regresar`) y no es atómica; Deshacer no deja entrada propia. Regresar un campo de una solicitud aprobada no avisa a la coach (decisión de diseño pendiente).
 - `revert.ts` reconoce `LIST_CHANGED` comparando texto: usar un error con tipo.
+- Si la dueña regresa un cambio y publica dentro de los 8 s del aviso, Deshacer responde "Espera a que termine de publicarse tu página." y ese regreso ya no se puede deshacer (se puede cambiar a mano).
 - Visible y orden no llevan versión esperada en los servicios (ventana mínima de choque). Si 1D limpia fotos, hay choque falso con el `photoId` de una foto borrada.
 - Prueba unitaria de `approvedUnpublished`.
 - Carrera teórica: si alguien del panel preguntó hace menos de 5 s y GitHub aún decía "corriendo", la puerta sin número entrega la copia N-1.
@@ -4247,5 +4248,6 @@ git commit -m "README de publicar y pendientes para 1D"
 - Web: el build ahora deja lo que usó en `node_modules/.cache/luma-web/sistema-usado.json` y `pnpm test` incluye `scripts/probar-otro-sistema.mjs` (commit 7bc7914 de la web).
 - `preparar.setup.ts`: `toHaveURL` de 5 s intermitente en la primera compilación de `next dev`.
 - `publicar.spec` depende de que `contenido.spec` deje la foto de galería descrita (acoplamiento entre archivos).
-- Falta probar que la coach NO ve la tarjeta flotante mientras hay una publicación en curso (haría falta un modo "espera" del simulador). Tampoco hay prueba e2e del cierre del panel al navegar ni de la tarjeta sin `canPublish`.
+- Falta probar que la coach NO ve la tarjeta flotante mientras hay una publicación en curso (haría falta un modo "espera" del simulador).
+- Web: la prueba de la galería no comprueba que un espacio con `photo: null` quede sin imagen; "booking URL on clases page" (`tests/smoke.test.ts`) busca el texto en toda la página en vez de un `href`; un `vitest run` sin build previo lee un `sistema-usado.json` viejo.
 - Los unitarios fallan con el timeout de 10 s de los hooks cuando la máquina está cargada. Pasan con `pnpm exec vitest run --maxWorkers=3 --hookTimeout=60000 --testTimeout=60000`; `pnpm test -- --flags` no aplica esas banderas.
