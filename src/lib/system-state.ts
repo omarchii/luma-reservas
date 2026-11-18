@@ -1,0 +1,22 @@
+import { eq, sql } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { systemState } from '@/db/schema';
+
+/** Claves conocidas. Agregar aquí cada clave nueva, con lo que guarda. */
+export type StateKey =
+  | 'limpieza.ultima' // fecha ISO de la última limpieza diaria
+  | 'github.token_vence' // fecha ISO en que vence el token de publicar, según GitHub
+  | 'github.token_aviso' // fecha ISO del último correo de "tu token vence pronto"
+  | 'permisos.roles_iniciados'; // roles cuya plantilla ya se llenó una vez (string[])
+
+export async function readState<T>(db: DbOrTx, key: StateKey): Promise<T | null> {
+  const [row] = await db.select({ value: systemState.value }).from(systemState).where(eq(systemState.key, key));
+  return row ? (row.value as T) : null;
+}
+
+export async function writeState(db: DbOrTx, key: StateKey, value: unknown) {
+  await db
+    .insert(systemState)
+    .values({ key, value })
+    .onConflictDoUpdate({ target: systemState.key, set: { value, updatedAt: sql`now()` } });
+}

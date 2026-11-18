@@ -9,6 +9,8 @@ export const auditLog = pgTable('audit_log', {
   entityId: text('entity_id'),
   /** Frase en español simple, por ejemplo "Agregó a Gaby (Coach)". */
   summary: text('summary').notNull(),
+  /** Qué campos cambió esta entrada (por ejemplo ['telefono'] o ['bio', 'photo']). null = no aplica o entrada vieja. */
+  fields: text('fields').array(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   // "Lo último que cambió" en Inicio ordena por fecha y luego por id.
