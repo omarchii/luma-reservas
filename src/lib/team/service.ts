@@ -1,4 +1,4 @@
-import { asc, eq, max } from 'drizzle-orm';
+import { asc, eq, max, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
@@ -64,6 +64,8 @@ export async function createTeamMember(db: Db, actor: Actor, raw: unknown) {
   assertCan(actor, 'equipo.editar');
   const input = parseInput(teamInput, raw);
   return db.transaction(async (tx) => {
+    // Dos altas al mismo tiempo leerían el mismo máximo: el candado las pone en fila.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:equipo.orden'))`);
     await assertPhotoExists(tx, input.photoId, 'equipo');
     const [{ last }] = await tx.select({ last: max(teamMember.sortOrder) }).from(teamMember);
     const [row] = await tx
