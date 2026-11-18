@@ -17,6 +17,7 @@ describe('githubPublisher', () => {
       method: 'POST',
       headers: expect.objectContaining({ Authorization: 'Bearer tok', Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }),
       body: JSON.stringify({ ref: 'main', inputs: { publicacion: '12' } }),
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -25,12 +26,29 @@ describe('githubPublisher', () => {
     await expect(githubPublisher(cfg, f).dispatch(12)).rejects.toThrow('GitHub respondió 401');
   });
 
+  it('si la red falla o se agota el tiempo, rechaza sin mostrar el token', async () => {
+    const f = vi.fn(async () => {
+      throw new TypeError('fetch failed');
+    });
+    const err = await githubPublisher(cfg, f as unknown as typeof fetch).dispatch(12).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(String((err as Error).message)).not.toContain('tok');
+    expect((f.mock.calls[0] as unknown as [string, { signal: AbortSignal }])[1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('recorta el cuerpo del error de GitHub', async () => {
+    const f = vi.fn(async () => new Response('x'.repeat(2000), { status: 500 }));
+    const err = await githubPublisher(cfg, f).dispatch(12).catch((e: Error) => e);
+    expect((err as Error).message.length).toBeLessThan(700);
+  });
+
   it('encuentra la corrida por su nombre y dice cómo terminó', async () => {
     const f = vi.fn(async () => json({ workflow_runs: [run({ id: 1, display_title: 'Despliegue de main' }), run()] }));
     expect(await githubPublisher(cfg, f).check(ref)).toEqual({ state: 'done', ok: true, runId: '99', detail: expect.stringContaining('success') });
     const url = String((f.mock.calls[0] as unknown[])[0]);
     expect(url).toContain('/actions/workflows/pages-deploy.yml/runs?');
     expect(url).toContain('event=workflow_dispatch');
+    expect(url).toContain('created=%3E%3D2026-11-18T09%3A58%3A00Z');
   });
 
   it('en curso, fallida y no encontrada', async () => {

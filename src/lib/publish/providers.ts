@@ -14,6 +14,10 @@ export interface Publisher {
 /** El workflow de la web lleva este nombre (`run-name`); así se encuentra la corrida. */
 export const runName = (numero: number) => `Publicación ${numero}`;
 
+const TIMEOUT_MS = 10_000;
+/** El cuerpo de error de GitHub puede ser largo; se recorta para no llenar la bitácora. */
+const errorBody = async (res: Response) => (await res.text()).slice(0, 500);
+
 type GithubRun = { id: number; display_title: string; status: string; conclusion: string | null; html_url: string };
 
 function fromRun(run: GithubRun): RunCheck {
@@ -27,8 +31,8 @@ export function githubPublisher(cfg: { token: string; repo: string; workflow: st
   const workflow = `${api}/workflows/${encodeURIComponent(cfg.workflow)}`;
   const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
   async function get<T>(url: string): Promise<T> {
-    const res = await fetchImpl(url, { headers });
-    if (!res.ok) throw new Error(`GitHub respondió ${res.status} en ${url}: ${await res.text()}`);
+    const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`GitHub respondió ${res.status} en ${url}: ${await errorBody(res)}`);
     return (await res.json()) as T;
   }
   return {
@@ -37,13 +41,14 @@ export function githubPublisher(cfg: { token: string; repo: string; workflow: st
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ ref: cfg.branch, inputs: { publicacion: String(numero) } }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      if (!res.ok) throw new Error(`GitHub respondió ${res.status} al pedir la publicación ${numero}: ${await res.text()}`);
+      if (!res.ok) throw new Error(`GitHub respondió ${res.status} al pedir la publicación ${numero}: ${await errorBody(res)}`);
     },
     async check(run) {
       if (run.runId) return fromRun(await get<GithubRun>(`${api}/runs/${run.runId}`));
       // Un margen hacia atrás por si los relojes no coinciden.
-      const since = new Date(run.startedAt.getTime() - 2 * 60_000).toISOString();
+      const since = new Date(run.startedAt.getTime() - 2 * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
       const q = new URLSearchParams({ event: 'workflow_dispatch', created: `>=${since}`, per_page: '30' });
       const data = await get<{ workflow_runs: GithubRun[] }>(`${workflow}/runs?${q}`);
       const found = data.workflow_runs.find((r) => r.display_title === runName(run.numero));
