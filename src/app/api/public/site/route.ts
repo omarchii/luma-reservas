@@ -1,6 +1,8 @@
 import { db } from '@/db';
 import { getPhotoStorage } from '@/lib/photos/storage';
+import { getPublisher } from '@/lib/publish/providers';
 import { publicSiteFor } from '@/lib/publish/public';
+import { refreshPublication } from '@/lib/publish/service';
 import { createRateLimiter } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +22,15 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const raw = url.searchParams.get('publicacion');
   if (raw !== null && !/^\d{1,9}$/.test(raw)) return Response.json({ error: 'Publicación no válida' }, { status: 400, headers: NO_STORE });
+  // Sin número, antes de entregar se pone al día la publicación en curso: si una publicación ya terminó pero
+  // nadie del panel preguntó, seguiría "publicando" y un build en espera desplegaría la copia anterior.
+  if (raw === null) {
+    try {
+      await refreshPublication(db, getPublisher());
+    } catch (err) {
+      console.error('[publicar] no se pudo poner al día la publicación antes de entregar la copia', err);
+    }
+  }
   const origin = process.env.BETTER_AUTH_URL || url.origin;
   const site = await publicSiteFor(db, getPhotoStorage(), origin, raw === null ? null : Number(raw));
   if (!site) return Response.json({ error: 'No hay publicación' }, { status: 404, headers: NO_STORE });

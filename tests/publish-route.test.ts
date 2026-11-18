@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
+import { publication } from '@/db/schema';
 import { seedContent } from '@/lib/content/seed';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb } from './helpers/db';
 
 const holder = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('@/db', async (orig) => ({ ...(await orig<typeof import('@/db')>()), db: new Proxy({}, { get: (_t, k) => (holder.db as Record<string | symbol, unknown>)[k] }) }));
+
+vi.mock('@/lib/publish/providers', async (orig) => ({
+  ...(await orig<typeof import('@/lib/publish/providers')>()),
+  getPublisher: () => ({ dispatch: async () => {}, check: async () => ({ state: 'done', ok: true, detail: '' }) }),
+}));
 
 import { GET } from '@/app/api/public/site/route';
 
@@ -43,5 +49,15 @@ describe('GET /api/public/site', () => {
     for (let i = 0; i < 61; i++) last = await call('', ip);
     expect(last!.status).toBe(429);
     expect(last!.headers.get('Retry-After')).toBe('60');
+  });
+
+  it('sin número pone al día la publicación en curso y entrega esa, no la anterior', async () => {
+    await syncCatalog(holder.db as Db);
+    await seedContent(holder.db as Db);
+    const d = holder.db as Db;
+    const [first] = await d.select().from(publication);
+    const [{ numero }] = await d.insert(publication).values({ status: 'publicando', snapshot: first.snapshot }).returning();
+    const res = await call();
+    expect(((await res.json()) as { publicacion: { numero: number } }).publicacion.numero).toBe(numero);
   });
 });
