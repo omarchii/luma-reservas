@@ -91,7 +91,8 @@ export function createAuth(database: Db) {
     },
     advanced: {
       // La IP del límite de intentos y de las sesiones sale de X-Real-IP (ver src/lib/client-ip.ts).
-      // En local no hay esa cabecera y Better Auth usa 127.0.0.1.
+      // En local no hay esa cabecera y Better Auth usa 127.0.0.1. Si en producción faltara, todas las personas
+      // compartirían cubeta: client-ip.ts avisa con un console.warn (una vez por proceso).
       ipAddress: { ipAddressHeaders: [IP_HEADER] },
     },
     verification: {

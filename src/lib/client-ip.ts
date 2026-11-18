@@ -7,8 +7,22 @@ import { isIP } from 'node:net';
  */
 export const IP_HEADER = 'x-real-ip';
 
+let avisado = false;
+
+/** Solo para pruebas: permite que el aviso vuelva a salir. */
+export function resetIpWarningForTests() {
+  avisado = false;
+}
+
 /** IP real, o "local" si no hay (en la computadora no pasa por el proxy). */
 export function clientIp(request: Request): string {
   const v = request.headers.get(IP_HEADER)?.trim();
-  return v && isIP(v) ? v : 'local';
+  if (v && isIP(v)) return v;
+  if (process.env.NODE_ENV === 'production' && !avisado) {
+    avisado = true;
+    console.warn(
+      '[ip] Una petición llegó sin X-Real-IP: los límites de intentos se comparten entre todas las personas. Revisa que reservas.lumapilates.mx vaya sin la nube naranja de Cloudflare.',
+    );
+  }
+  return 'local';
 }

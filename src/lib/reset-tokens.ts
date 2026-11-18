@@ -7,6 +7,8 @@ import { verification } from '@/db/schema';
  * Better Auth 1.7 guarda el identificador con hash (storeIdentifier: 'hashed'), así que ya no se puede
  * buscar por "reset-password:". Se busca por el valor, que es el id de la persona. En este sistema
  * `verification` solo guarda esos enlaces: no hay verificación de correo ni códigos.
+ * Si algún día se activa two-factor o la confirmación para borrar cuenta, este borrado por `value` también
+ * se llevaría esas filas: habría que acotarlo por tipo de identificador.
  */
 export async function deleteResetTokens(db: DbOrTx, userId: string) {
   await db.delete(verification).where(eq(verification.value, userId));
