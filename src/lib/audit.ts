@@ -8,6 +8,8 @@ export type AuditEntry = {
   entity: string;
   entityId?: string;
   summary: string;
+  /** Qué campos cambió (los mismos nombres que usa "Vas a publicar"), para decir quién cambió cada uno. */
+  fields?: string[];
 };
 
 export async function logAudit(db: DbOrTx, entry: AuditEntry) {
@@ -17,6 +19,7 @@ export async function logAudit(db: DbOrTx, entry: AuditEntry) {
     entity: entry.entity,
     entityId: entry.entityId ?? null,
     summary: entry.summary,
+    fields: entry.fields ?? null,
   });
 }
 

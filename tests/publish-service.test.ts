@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadProfileData } from '@/app/panel/mi-perfil/profile-data';
 import type { Db } from '@/db';
-import { auditLog, profileChangeRequest, publication, teamMember } from '@/db/schema';
+import { auditLog, profileChangeRequest, publication, setting, teamMember } from '@/db/schema';
 import { seedContent } from '@/lib/content/seed';
 import { saveGallerySlot } from '@/lib/gallery/service';
 import { syncCatalog } from '@/lib/permissions/service';
@@ -10,8 +11,8 @@ import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import { ALREADY_PUBLISHING, MISSING_ALT, NOTHING_TO_PUBLISH, PUBLISH_FAILED } from '@/lib/publish/messages';
 import { DispatchUncertainError, type Publisher, type RunCheck } from '@/lib/publish/providers';
-import { CHECK_EVERY_MS, RUN_TIMEOUT_MS, TOTAL_TIMEOUT_MS, finishPublication, getPublishView, refreshPublication, startPublication } from '@/lib/publish/service';
-import type { SiteSnapshot } from '@/lib/publish/site';
+import { CHECK_EVERY_MS, RUN_TIMEOUT_MS, TOTAL_TIMEOUT_MS, finishPublication, getPublishView, lastDone, refreshPublication, startPublication } from '@/lib/publish/service';
+import { buildPublicSite, type SiteSnapshot } from '@/lib/publish/site';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { approveProfileChange, submitProfileChange } from '@/lib/team/requests';
 import { createTestDb, makeMember } from './helpers/db';
@@ -340,5 +341,99 @@ describe('publicar: número de corrida, aviso incierto y plazos', () => {
     const { checkedAt } = await row(numero);
     expect(checkedAt).toBeInstanceOf(Date);
     expect(Math.abs(checkedAt!.getTime() - antes)).toBeLessThan(60_000);
+  });
+});
+
+describe('publicar: quién, cuándo y qué entra', () => {
+  it('quién y cuándo es por campo: cambiar el WhatsApp no se atribuye a quien cambió el teléfono', async () => {
+    const duena = await makeMember(db, { name: 'Ximena' });
+    const otra = await makeMember(db, { name: 'Valeria' });
+    const { value: contacto, version: v1 } = (await getSetting(db, 'contacto'))!;
+    await saveSetting(db, duena, 'contacto', { ...contacto, telefono: '998 000 0000' }, { expectedVersion: v1 });
+    await saveSetting(db, otra, 'contacto', { ...contacto, telefono: '998 000 0000', whatsapp: '529981112233' }, { expectedVersion: v1 + 1 });
+    const view = await getPublishView(db, duena, storage);
+    expect(view.changes.find((c) => c.id === 'estudio:contacto.telefono')!.who).toBe('Ximena');
+    expect(view.changes.find((c) => c.id === 'estudio:contacto.whatsapp')!.who).toBe('Valeria');
+    const [log] = await db.select().from(auditLog).where(eq(auditLog.actorId, otra.id));
+    expect(log.fields).toEqual(['whatsapp']);
+  });
+
+  it('quién y cuándo aparece aunque la edición haya empezado justo antes de la publicación anterior', async () => {
+    const duena = await makeMember(db, { name: 'Ximena' });
+    const done = (await lastDone(db))!;
+    // La entrada de la bitácora tiene fecha 1 minuto antes del inicio de la última publicación lista…
+    await db.insert(auditLog).values({
+      actorId: duena.id,
+      action: 'estudio.guardar',
+      entity: 'estudio',
+      entityId: 'contacto',
+      fields: ['telefono'],
+      summary: 'x',
+      createdAt: new Date(done.startedAt.getTime() - 60_000),
+    });
+    // …y el teléfono guardado es distinto del publicado.
+    const { value: contacto } = (await getSetting(db, 'contacto'))!;
+    await db.update(setting).set({ value: { ...contacto, telefono: '+52 998 000 0000' } }).where(eq(setting.key, 'contacto'));
+    const view = await getPublishView(db, duena, storage);
+    expect(view.changes.find((c) => c.id === 'estudio:contacto.telefono')!.who).toBe('Ximena');
+  });
+
+  it('una entrada sin campos (de antes de 1D) vale para cualquier campo de esa cosa', async () => {
+    const duena = await makeMember(db, { name: 'Ximena' });
+    await cambiarTelefono(duena, '+52 998 407 8310');
+    await db.update(auditLog).set({ fields: null }).where(eq(auditLog.action, 'estudio.guardar'));
+    expect((await getPublishView(db, duena, storage)).changes[0].who).toBe('Ximena');
+  });
+
+  it('una solicitud aprobada cuenta como cambio sin publicar (approvedUnpublished)', async () => {
+    const duena = await makeMember(db, { name: 'Ximena' });
+    const coach = await makeMember(db, { role: 'coach' });
+    const f = fake();
+    const [gaby] = await db.select().from(teamMember).where(eq(teamMember.name, 'Gaby'));
+    await db.update(teamMember).set({ userId: coach.id }).where(eq(teamMember.id, gaby.id));
+    await submitProfileChange(db, coach, { bio: 'Bio aprobada.', certification: gaby.certification, photoId: null });
+    const [req] = await db.select().from(profileChangeRequest);
+    const [fresh] = await db.select().from(teamMember).where(eq(teamMember.id, gaby.id));
+    await approveProfileChange(db, duena, req.id, {}, { seenUpdatedAt: req.updatedAt.toISOString(), seenMemberVersion: fresh.version });
+
+    // Sale en la vista con quién lo aprobó, y la coach ve que todavía no está en la página.
+    const view = await getPublishView(db, duena, storage);
+    expect(view.changes.find((c) => c.id === `equipo:${gaby.id}:bio`)).toMatchObject({ summary: 'Cambió la bio de Gaby', who: 'Ximena' });
+    expect((await loadProfileData(db, coach))!.approvedUnpublished).toBe(true);
+    // La copia publicada (la que sirve la puerta pública) sigue con la bio de antes.
+    expect(((await lastDone(db))!.snapshot as SiteSnapshot).equipo.find((m) => m.id === gaby.id)!.bio).toBe(gaby.bio);
+
+    const { numero } = await startPublication(db, duena, f.publisher);
+    await finishPublication(db, numero, true, 'ok');
+    expect(((await lastDone(db))!.snapshot as SiteSnapshot).equipo.find((m) => m.id === gaby.id)!.bio).toBe('Bio aprobada.');
+    expect((await loadProfileData(db, coach))!.approvedUnpublished).toBe(false);
+    expect((await getPublishView(db, duena, storage)).count).toBe(0);
+  });
+
+  it('la copia incluye las fotos de la galería', async () => {
+    const duena = await makeMember(db, { name: 'Ximena' });
+    const img = await sharp({ create: { width: 1600, height: 1600, channels: 3, background: '#ddd' } }).jpeg().toBuffer();
+    const p = await storePhoto(db, storage, img, 'galeria_cuadrada', 'center', null);
+    await saveGallerySlot(db, duena, 2, { photoId: p.id, alt: 'Alumnas en el reformer' }, { expectedVersion: null });
+    const slot = (await buildPublicSite(db)).galeria.find((g) => g.slot === 2)!;
+    expect(slot).toMatchObject({ slot: 2, alt: 'Alumnas en el reformer', photo: { id: p.id } });
+    expect(slot.photo!.smallKey).toEqual(expect.any(String));
+    expect(slot.photo!.largeKey).toEqual(expect.any(String));
+    expect(slot.photo!.smallKey).not.toBe(slot.photo!.largeKey);
+    const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'galeria.guardar'));
+    expect(log.fields).toEqual(['photo', 'alt']);
+    const view = await getPublishView(db, duena, storage);
+    expect(view.changes.find((c) => c.id === 'galeria:2:photo')).toMatchObject({ who: 'Ximena', after: { type: 'photo', shape: 'cuadrada' } });
+  });
+
+  it('no deja publicar si un ajuste guardado ya no pasa su esquema', async () => {
+    const duena = await makeMember(db);
+    const f = fake();
+    await db.update(setting).set({ value: { telefono: '', whatsapp: 'x', correo: 'no' } }).where(eq(setting.key, 'contacto'));
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(startPublication(db, duena, f.publisher)).rejects.toThrow('Antes de publicar, revisa Datos del estudio: Contacto tiene un dato que no sirve.');
+    err.mockRestore();
+    expect(f.publisher.dispatch).not.toHaveBeenCalled();
+    expect((await getPublishView(db, duena, storage)).running).toBeNull();
   });
 });

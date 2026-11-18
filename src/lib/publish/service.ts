@@ -7,8 +7,10 @@ import { formatWhen } from '@/lib/dates';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { assertCan, type Actor } from '@/lib/permissions/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
-import { diffSite, missingAltSlots, type ChangeSide, type SiteChange } from './diff';
-import { ALREADY_PUBLISHING, MISSING_ALT, NOTHING_TO_PUBLISH, PUBLISH_FAILED } from './messages';
+import { SETTING_LABELS } from '@/lib/settings/schemas';
+import { invalidSettingKeys } from '@/lib/settings/service';
+import { diffSite, missingAltSlots, type ChangeSide, type ChangeTarget, type SiteChange } from './diff';
+import { ALREADY_PUBLISHING, MISSING_ALT, NOTHING_TO_PUBLISH, PUBLISH_FAILED, invalidSettingsMessage } from './messages';
 import { DispatchUncertainError, type Publisher, type RunCheck } from './providers';
 import { buildPublicSite, type SiteSnapshot } from './site';
 import type { ChangeView, PhotoUrls, PublishView } from './view-types';
@@ -81,6 +83,11 @@ export async function startPublication(db: Db, actor: Actor, publisher: Publishe
       async (tx) => {
         const { current, changes } = await pendingChanges(tx);
         if (changes.length === 0) throw new UserFacingError(NOTHING_TO_PUBLISH);
+        const bad = await invalidSettingKeys(tx);
+        if (bad.length > 0) {
+          console.error('[publicar] ajustes guardados que no pasan su esquema', bad);
+          throw new UserFacingError(invalidSettingsMessage(bad.map((k) => SETTING_LABELS[k])));
+        }
         if (missingAltSlots(current).length > 0) throw new UserFacingError(MISSING_ALT);
         const [row] = await tx.insert(publication).values({ status: 'publicando', snapshot: current, requestedBy: actor.id }).returning({ numero: publication.numero });
         await logAudit(tx, {
@@ -173,19 +180,35 @@ export async function refreshPublication(db: Db, publisher: Publisher, now?: Dat
   }
 }
 
-/** Quién hizo y cuándo el último cambio de cada renglón desde `since`, según la bitácora. */
+/** El nombre del campo de un renglón, como lo anotan los servicios en `audit_log.fields`. */
+function fieldOf(t: ChangeTarget): string {
+  if (t.kind === 'visible') return 'visible';
+  if (t.kind === 'order') return 'order';
+  return t.field;
+}
+
+/** Margen antes de la publicación anterior: la fecha de una entrada es la del inicio de su transacción. */
+const AUTHOR_MARGIN_MS = 10 * 60_000;
+
+/**
+ * Quién hizo y cuándo el último cambio de cada renglón, según la bitácora: la entrada más nueva de esa cosa
+ * que tocó ese campo. Las entradas viejas sin `fields` valen para cualquier campo de la cosa.
+ */
 async function authorsFor(db: DbOrTx, changes: SiteChange[], since: Date | null) {
   const out = new Map<string, { name: string | null; at: Date }>();
   if (changes.length === 0) return out;
+  const from = since ? new Date(since.getTime() - AUTHOR_MARGIN_MS) : null;
   const rows = await db
-    .select({ entity: auditLog.entity, entityId: auditLog.entityId, action: auditLog.action, createdAt: auditLog.createdAt, name: user.name })
+    .select({ entity: auditLog.entity, entityId: auditLog.entityId, action: auditLog.action, fields: auditLog.fields, createdAt: auditLog.createdAt, name: user.name })
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
-    .where(and(inArray(auditLog.entity, ['estudio', 'equipo', 'galeria']), since ? gt(auditLog.createdAt, since) : undefined))
+    .where(and(inArray(auditLog.entity, ['estudio', 'equipo', 'galeria']), from ? gt(auditLog.createdAt, from) : undefined))
     .orderBy(desc(auditLog.createdAt));
   for (const c of changes) {
     const t = c.target;
+    const field = fieldOf(t);
     const hit = rows.find((r) => {
+      if (r.fields && !r.fields.includes(field)) return false;
       if (t.kind === 'setting') return r.entity === 'estudio' && r.entityId === t.key;
       if (t.kind === 'order') return r.action === 'equipo.ordenar';
       if (t.kind === 'gallery') return r.entity === 'galeria' && r.entityId === String(t.slot);
@@ -207,9 +230,19 @@ async function userName(db: DbOrTx, id: string | null) {
   return row?.name ?? null;
 }
 
-/** Todo lo que el panel muestra sobre la página publicada, para la persona que ve la pantalla. */
-export async function getPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now = new Date()): Promise<PublishView> {
-  const [{ done, current, changes }, run, latest] = await Promise.all([pendingChanges(db), running(db), latestFinished(db)]);
+/**
+ * Todo lo que el panel muestra sobre la página publicada, para la persona que ve la pantalla. Se arma en una
+ * sola lectura (repeatable read): el número, los renglones y quién hizo cada uno salen de la misma vista de la base.
+ */
+export function getPublishView(db: Db, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now = new Date()): Promise<PublishView> {
+  return db.transaction((tx) => buildPublishView(tx, viewer, storage, now), { isolationLevel: 'repeatable read' });
+}
+
+async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now: Date): Promise<PublishView> {
+  // En orden y no con Promise.all: dentro de una transacción las consultas van una tras otra de todos modos.
+  const { done, current, changes } = await pendingChanges(db);
+  const run = await running(db);
+  const latest = await latestFinished(db);
   const canPublish = viewer.permissions.has('web.publicar');
   const authors = canPublish ? await authorsFor(db, changes, done?.startedAt ?? null) : new Map();
   const changeViews: ChangeView[] = canPublish

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SEED_SETTINGS } from '@/lib/content/seed-data';
-import { REMOVE_LABEL, REVERT_LABEL, diffSite, missingAltSlots } from '@/lib/publish/diff';
+import { REMOVE_LABEL, REVERT_LABEL, diffSite, missingAltSlots, settingSideForTest } from '@/lib/publish/diff';
 import type { SiteMember, SitePhoto, SiteSnapshot } from '@/lib/publish/site';
 
 const foto = (id: string): SitePhoto => ({ id, smallKey: `${id}-sm.webp`, largeKey: `${id}-lg.webp`, width: 1536, height: 2048 });
@@ -72,8 +72,8 @@ describe('diffSite', () => {
     now.equipo = [now.equipo[0], now.equipo[2], persona('d', 'Sofía')];
     const changes = diffSite(base(), now);
     expect(changes.map((c) => [c.summary, c.revertLabel])).toEqual([
-      ['Ahora saldrá Sofía en tu página', REMOVE_LABEL],
-      ['Ya no saldrá Vero', REVERT_LABEL],
+      ['Sofía sale en tu página', REMOVE_LABEL],
+      ['Vero ya no sale en tu página', REVERT_LABEL],
     ]);
     expect(changes[0].target).toEqual({ kind: 'visible', id: 'd' });
     expect(changes[0].doneMessage).toBe('Sofía ya no saldrá en tu página.');
@@ -174,5 +174,39 @@ describe('diffSite: más casos', () => {
     const now = base();
     now.equipo = [now.equipo[2], now.equipo[0]];
     expect(diffSite(base(), now).map((c) => c.id)).toEqual(['equipo:b:visible', 'equipo:orden']);
+  });
+
+  it('la huella de "X sale en tu página" cubre toda la ficha, no solo la foto', () => {
+    const nueva: SiteMember = { id: 'n1', name: 'Ana', role: 'Instructora', certification: '', bio: 'a', kind: 'instructora', photo: null };
+    const a = diffSite(base(), { ...base(), equipo: [...base().equipo, nueva] }).find((c) => c.target.kind === 'visible')!;
+    const b = diffSite(base(), { ...base(), equipo: [...base().equipo, { ...nueva, bio: 'b' }] }).find((c) => c.target.kind === 'visible')!;
+    expect(a.after).toEqual(b.after);
+    expect(a.fingerprint).not.toBe(b.fingerprint);
+  });
+
+  it('la huella del orden usa ids: dos fichas con el mismo nombre sí detectan el cambio', () => {
+    const twins: SiteSnapshot = { ...base(), equipo: [{ ...base().equipo[0], id: 'a', name: 'Vero' }, { ...base().equipo[0], id: 'b', name: 'Vero' }] };
+    const swapped = { ...twins, equipo: [...twins.equipo].reverse() };
+    const order = diffSite(twins, swapped).find((c) => c.target.kind === 'order')!;
+    expect(order.fingerprint).toBe(JSON.stringify(['b', 'a']));
+  });
+
+  it('un ajuste que no es texto ni horario no sale como JSON en pantalla', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(settingSideForTest('reservas', { url: 'x' })).toEqual({ type: 'text', text: 'Sin dato' });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+    expect(settingSideForTest('reservas', true)).toEqual({ type: 'text', text: 'Sí' });
+    expect(settingSideForTest('reservas', false)).toEqual({ type: 'text', text: 'No' });
+    expect(settingSideForTest('reservas', 3)).toEqual({ type: 'text', text: '3' });
+    expect(settingSideForTest('reservas', '')).toEqual({ type: 'text', text: 'Sin dato' });
+  });
+
+  it('la forma de la foto de la galería sale de sus espacios', () => {
+    const now = base();
+    now.galeria[0] = { ...now.galeria[0], photo: foto('otra') };
+    now.galeria[2] = { ...now.galeria[2], photo: foto('otra3') };
+    const shapes = diffSite(base(), now).map((c) => (c.after.type === 'photo' ? c.after.shape : null));
+    expect(shapes).toEqual(['retrato', 'cuadrada']);
   });
 });

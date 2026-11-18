@@ -322,7 +322,14 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
     if (anyChange) {
       // Entidad "equipo": cuenta como un cambio de la página sin publicar (1C).
       const done = joinEs(requestChanges({ bio: changed.bio ?? null, certification: changed.certification ?? null, photoId: changed.photoId ?? null }));
-      await logAudit(tx, { actorId: actor.id, action: 'perfil.aprobar', entity: 'equipo', entityId: m.id, summary: `Aprobó el cambio de ${done} de ${m.name}` });
+      await logAudit(tx, {
+        actorId: actor.id,
+        action: 'perfil.aprobar',
+        entity: 'equipo',
+        entityId: m.id,
+        fields: Object.keys(changed).map((k) => (k === 'photoId' ? 'photo' : k)),
+        summary: `Aprobó el cambio de ${done} de ${m.name}`,
+      });
     } else {
       // Entidad "solicitud": no hay nada nuevo que publicar.
       await logAudit(tx, {

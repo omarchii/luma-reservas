@@ -108,6 +108,7 @@ export async function updateTeamMember(db: Db, actor: Actor, id: string, raw: un
       action: 'equipo.editar',
       entity: 'equipo',
       entityId: id,
+      fields: changed.map((k) => (k === 'photoId' ? 'photo' : k)),
       summary: editSummary(current.name, input.name, changed),
     });
     // Lo guardado ya limpio (sin espacios de más, la foto en minúsculas), para que la pantalla muestre eso.
@@ -128,6 +129,7 @@ export async function setTeamMemberVisible(db: Db, actor: Actor, id: string, vis
       action: visible ? 'equipo.mostrar' : 'equipo.ocultar',
       entity: 'equipo',
       entityId: id,
+      fields: ['visible'],
       summary: visible ? `Volvió a mostrar a ${current.name} en la página` : `Ocultó a ${current.name} de la página`,
     });
   });
@@ -152,6 +154,6 @@ export async function reorderTeam(db: Db, actor: Actor, orderedIds: unknown) {
     for (const r of moved) {
       await tx.update(teamMember).set({ sortOrder: r.sortOrder }).where(eq(teamMember.id, r.id));
     }
-    await logAudit(tx, { actorId: actor.id, action: 'equipo.ordenar', entity: 'equipo', summary: 'Cambió el orden del equipo' });
+    await logAudit(tx, { actorId: actor.id, action: 'equipo.ordenar', entity: 'equipo', fields: ['order'], summary: 'Cambió el orden del equipo' });
   });
 }

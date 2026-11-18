@@ -31,9 +31,11 @@ export async function readAllSettings(db: DbOrTx): Promise<AllSettings> {
   return out as AllSettings;
 }
 
-function changedLabels<K extends SettingKey>(key: K, before: SettingValue<K> | null, after: SettingValue<K>): string[] {
+/** Qué campos cambiaron: sus claves (para la bitácora) y sus nombres (para el resumen). */
+function changedLabels<K extends SettingKey>(key: K, before: SettingValue<K> | null, after: SettingValue<K>): { keys: string[]; labels: string[] } {
   const labels = SETTING_FIELD_LABELS[key] as Record<string, string>;
-  return Object.keys(labels).filter((f) => JSON.stringify(before?.[f as keyof typeof before]) !== JSON.stringify(after[f as keyof typeof after])).map((f) => labels[f]);
+  const keys = Object.keys(labels).filter((f) => JSON.stringify(before?.[f as keyof typeof before]) !== JSON.stringify(after[f as keyof typeof after]));
+  return { keys, labels: keys.map((f) => labels[f]) };
 }
 
 type SettingRow = typeof setting.$inferSelect;
@@ -50,19 +52,19 @@ export async function writeSettingRow<K extends SettingKey>(
   actorId: string,
   current: SettingRow | null,
   force: boolean,
-): Promise<{ version: number; labels: string[] }> {
+): Promise<{ version: number; labels: string[]; keys: string[] }> {
   if (!current) {
     const [inserted] = await tx.insert(setting).values({ key, value, version: 1, updatedBy: actorId }).onConflictDoNothing({ target: setting.key }).returning();
-    if (inserted) return { version: 1, labels: changedLabels(key, null, value) };
+    if (inserted) return { version: 1, ...changedLabels(key, null, value) };
     if (!force) throw new ConflictError();
     [current] = await tx.select().from(setting).where(eq(setting.key, key)).for('update');
     if (!current) throw new ConflictError();
   }
-  const labels = changedLabels(key, toRecord(key, current).value, value);
-  if (labels.length === 0) return { version: current.version, labels };
+  const changed = changedLabels(key, toRecord(key, current).value, value);
+  if (changed.keys.length === 0) return { version: current.version, ...changed };
   const version = current.version + 1;
   await tx.update(setting).set({ value, version, updatedBy: actorId, updatedAt: new Date() }).where(eq(setting.key, key));
-  return { version, labels };
+  return { version, ...changed };
 }
 
 export async function saveSetting(
@@ -79,13 +81,19 @@ export async function saveSetting(
   return db.transaction(async (tx) => {
     const [current] = await tx.select().from(setting).where(eq(setting.key, key)).for('update');
     // Si lo enviado es igual a lo guardado no hay nada que hacer, aunque la pestaña tenga una versión vieja.
-    if (current && changedLabels(key, toRecord(key, current).value, value).length === 0) return { value, version: current.version };
+    if (current && changedLabels(key, toRecord(key, current).value, value).keys.length === 0) return { value, version: current.version };
     if (!opts.force && (current?.version ?? null) !== opts.expectedVersion) throw new ConflictError();
 
-    const { version, labels } = await writeSettingRow(tx, key, value, actor.id, current ?? null, !!opts.force);
+    const { version, labels, keys } = await writeSettingRow(tx, key, value, actor.id, current ?? null, !!opts.force);
     if (labels.length > 0) {
-      await logAudit(tx, { actorId: actor.id, action: 'estudio.guardar', entity: 'estudio', entityId: key, summary: `Cambió ${joinEs(labels)} del estudio` });
+      await logAudit(tx, { actorId: actor.id, action: 'estudio.guardar', entity: 'estudio', entityId: key, fields: keys, summary: `Cambió ${joinEs(labels)} del estudio` });
     }
     return { value, version };
   });
+}
+
+/** Grupos guardados que ya no pasan su esquema (por ejemplo, tras cambiar una regla). Con alguno así no se publica. */
+export async function invalidSettingKeys(db: DbOrTx): Promise<SettingKey[]> {
+  const rows = await db.select().from(setting);
+  return rows.filter((r) => isSettingKey(r.key) && !SETTING_SCHEMAS[r.key].safeParse(r.value).success).map((r) => r.key as SettingKey);
 }

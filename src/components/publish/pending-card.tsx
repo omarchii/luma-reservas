@@ -2,7 +2,7 @@
 
 import { Send } from 'lucide-react';
 import Link from 'next/link';
-import { LAST_PUBLISH_FAILED, savedNotVisibleText } from '@/lib/publish/messages';
+import { LAST_PUBLISH_FAILED, savedNotVisibleText, whenByText } from '@/lib/publish/messages';
 import { usePublish } from './publish-provider';
 
 const SHOWN = 4;
@@ -56,7 +56,7 @@ export function PublishStatusLine() {
           ? LAST_PUBLISH_FAILED
           : 'La última vez no se pudo publicar.'
         : view.lastDone
-          ? `Tu página se publicó ${view.lastDone.when}${view.lastDone.by ? `, por ${view.lastDone.by}` : ''}.`
+          ? `Tu página se publicó ${whenByText(view.lastDone.when, view.lastDone.by)}.`
           : null;
   return text ? <p className="text-base text-muted-foreground md:hidden">{text}</p> : null;
 }

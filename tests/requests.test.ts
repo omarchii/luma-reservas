@@ -195,6 +195,8 @@ describe('aprobar y rechazar', () => {
     expect(await ficha()).toMatchObject({ bio: 'Bio vieja.', certification: 'Certificada en Reformer', version: 2 });
     const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'perfil.aprobar'));
     expect(log).toMatchObject({ entity: 'equipo', entityId: fichaId, summary: 'Aprobó el cambio de la certificación de Gaby' });
+    // Solo el campo que de verdad cambió, para que "Vas a publicar" diga quién lo aprobó.
+    expect(log.fields).toEqual(['certification']);
   });
 
   it('aprobar con foto cambia la foto', async () => {
@@ -203,6 +205,8 @@ describe('aprobar y rechazar', () => {
     const r = await submitProfileChange(db, coach, { bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: p.id });
     await approveProfileChange(db, duena, r.id, {}, await visto(r.id));
     expect((await ficha()).photoId).toBe(p.id);
+    const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'perfil.aprobar'));
+    expect(log.fields).toEqual(['photo']);
   });
 
   it('la coach solo propone fotos que ella subió', async () => {
