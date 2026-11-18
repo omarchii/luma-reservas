@@ -13,7 +13,9 @@ export type ProfileData = {
   open: Proposal | null;
   last: (Proposal & { status: 'aprobada' | 'rechazada'; reason: string | null }) | null;
   /** Lo que hoy sale en la página para su ficha (de la última publicación buena). null = no sale. */
-  published: { bio: string; certification: string; photoUrl: string | null } | null;
+  publishedCard: { name: string; role: string; bio: string; certification: string; photoUrl: string | null } | null;
+  /** Título de la tarjeta guardada cuando no hay nada publicado y la ficha ya es visible. */
+  pendingTitle: string;
   /** La última solicitud aprobada llegó después de la última publicación (todavía no sale en la página). */
   approvedUnpublished: boolean;
 };
@@ -43,7 +45,8 @@ export async function loadProfileData(db: DbOrTx, actor: Actor): Promise<Profile
   return {
     member: { visible: member.visible, name: member.name, role: member.role, bio: member.bio, certification: member.certification, photoUrl: member.photo?.small ?? null },
     open: open && proposal(open, open.updatedAt),
-    published: pub ? { bio: pub.bio, certification: pub.certification, photoUrl: pub.photo ? storage.url(pub.photo.smallKey) : null } : null,
+    publishedCard: pub ? { name: pub.name, role: pub.role, bio: pub.bio, certification: pub.certification, photoUrl: pub.photo ? storage.url(pub.photo.smallKey) : null } : null,
+    pendingTitle: !pub && member.visible ? 'Al publicarse saldrás así' : 'Al publicarse',
     approvedUnpublished: !!last && last.status === 'aprobada' && !!done && (last.reviewedAt ?? last.updatedAt) > done.startedAt,
     last: last && { ...proposal(last, last.reviewedAt ?? last.updatedAt), status: last.status as 'aprobada' | 'rechazada', reason: last.rejectReason },
   };

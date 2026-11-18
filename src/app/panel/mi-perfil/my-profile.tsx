@@ -47,8 +47,9 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   // Lo de la izquierda es distinto de lo que ya está en la página (photoId solo lleva una foto nueva).
   const differs = values.bio !== member.bio || values.certification !== member.certification || values.photoId !== null;
   // Lo guardado (aprobado) es distinto de lo que hoy sale en la página: se muestran los dos.
-  const published = profile.published;
-  const savedDiffers = !!published && (published.bio !== member.bio || published.certification !== member.certification || published.photoUrl !== member.photoUrl);
+  const published = profile.publishedCard;
+  const savedDiffers = !!published && (published.name !== member.name || published.role !== member.role || published.bio !== member.bio || published.certification !== member.certification || published.photoUrl !== member.photoUrl);
+  const photoChanged = !!published && published.photoUrl !== member.photoUrl;
   // Si la ficha se ocultó después de la última publicación, al publicar dejará de salir.
   const hiddenSince = !!published && !member.visible;
   const noteText = hiddenSince
@@ -259,58 +260,61 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
               <WebTeamCard name={member.name} role={member.role} certification={values.certification} bio={values.bio} photoUrl={values.photoUrl} />
             </section>
           )}
-          {savedDiffers || hiddenSince ? (
-            <>
-              <section aria-labelledby="perfil-web-title">
-                <h2 id="perfil-web-title" className="mb-3 text-lg font-medium">
-                  Hoy en tu página
-                </h2>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-8 md:grid md:grid-cols-2 md:items-start md:gap-10">
+        {savedDiffers || hiddenSince ? (
+          <>
+            <section aria-labelledby="perfil-web-title">
+              <h2 id="perfil-web-title" className="mb-3 text-lg font-medium">
+                Hoy en tu página
+              </h2>
+              <WebTeamCard
+                name={published!.name}
+                role={published!.role}
+                certification={published!.certification}
+                bio={published!.bio}
+                photoUrl={published!.photoUrl}
+                caption="Así sale hoy en tu página."
+                photoAlt="Tu foto que sale hoy en la página"
+              />
+            </section>
+            <section aria-labelledby="perfil-now-title">
+              <h2 id="perfil-now-title" className="mb-3 text-lg font-medium">
+                {profile.pendingTitle}
+              </h2>
+              <p className="mb-3 rounded-2xl bg-secondary p-4 text-base">{noteText}</p>
+              {!hiddenSince && (
                 <WebTeamCard
                   name={member.name}
                   role={member.role}
-                  certification={published!.certification}
-                  bio={published!.bio}
-                  photoUrl={published!.photoUrl}
-                  caption="Así sale hoy en tu página."
-                  photoAlt="Tu foto que sale hoy en la página"
+                  certification={member.certification}
+                  bio={member.bio}
+                  photoUrl={member.photoUrl}
+                  caption="Así se verá cuando una dueña publique."
+                  photoAlt={photoChanged ? 'Tu foto nueva, sin publicar todavía' : 'Tu foto en tu perfil'}
                 />
-              </section>
-              <section aria-labelledby="perfil-now-title">
-                <h2 id="perfil-now-title" className="mb-3 text-lg font-medium">
-                  Al publicarse
-                </h2>
-                <p className="mb-3 rounded-2xl bg-secondary p-4 text-base">{noteText}</p>
-                {!hiddenSince && (
-                  <WebTeamCard
-                    name={member.name}
-                    role={member.role}
-                    certification={member.certification}
-                    bio={member.bio}
-                    photoUrl={member.photoUrl}
-                    caption="Así se verá cuando una dueña publique."
-                    photoAlt="Tu foto nueva, sin publicar todavía"
-                  />
-                )}
-              </section>
-            </>
-          ) : (
-            <section aria-labelledby="perfil-now-title">
-              <h2 id="perfil-now-title" className="mb-3 text-lg font-medium">
-                {published ? 'Así te ven hoy en tu página' : 'Tu perfil ahora'}
-              </h2>
-              {!published && <p className="mb-3 rounded-2xl bg-secondary p-4 text-base">Hoy no sales en la página.</p>}
-              <WebTeamCard
-                name={member.name}
-                role={member.role}
-                certification={member.certification}
-                bio={member.bio}
-                photoUrl={member.photoUrl}
-                caption={published ? 'Así sale hoy en tu página. Allá la bio aparece sobre la foto al tocarla o al pasar el ratón.' : null}
-                photoAlt="Tu foto en tu perfil"
-              />
+              )}
             </section>
-          )}
-        </div>
+          </>
+        ) : (
+          <section aria-labelledby="perfil-now-title" className="md:col-span-2 md:max-w-[332px]">
+            <h2 id="perfil-now-title" className="mb-3 text-lg font-medium">
+              {published ? 'Así te ven hoy en tu página' : member.visible ? profile.pendingTitle : 'Tu perfil ahora'}
+            </h2>
+            {!published && !member.visible && <p className="mb-3 rounded-2xl bg-secondary p-4 text-base">Hoy no sales en la página.</p>}
+            <WebTeamCard
+              name={member.name}
+              role={member.role}
+              certification={member.certification}
+              bio={member.bio}
+              photoUrl={member.photoUrl}
+              caption={published ? 'Así sale hoy en tu página. Allá la bio aparece sobre la foto al tocarla o al pasar el ratón.' : null}
+              photoAlt="Tu foto en tu perfil"
+            />
+          </section>
+        )}
       </div>
     </div>
   );
