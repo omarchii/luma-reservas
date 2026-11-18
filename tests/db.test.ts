@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
+import { pgConfig } from '@/db';
 import { createTestDb } from './helpers/db';
 
 describe('base de datos', () => {
@@ -42,5 +43,12 @@ describe('base compartida', () => {
     delete env.DATABASE_URL;
     env.NODE_ENV = 'production';
     expect(() => databaseUrl()).toThrow('Falta DATABASE_URL en producción');
+  });
+});
+
+describe('pgConfig', () => {
+  it('pool de tamaño fijo y SSL solo si se pide', () => {
+    expect(pgConfig('postgres://u:p@postgres.railway.internal:5432/railway', {})).toEqual({ connectionString: 'postgres://u:p@postgres.railway.internal:5432/railway', max: 10 });
+    expect(pgConfig('postgres://u:p@x.proxy.rlwy.net:123/railway', { DATABASE_SSL: '1' })).toMatchObject({ ssl: { rejectUnauthorized: false } });
   });
 });
