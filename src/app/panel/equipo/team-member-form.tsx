@@ -3,7 +3,7 @@
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { FormError } from '@/components/form-error';
@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/button';
 import { WebTeamCard } from '@/components/web-preview/team-card';
 import { TEXT_LIMITS } from '@/lib/content/limits';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
-import { NETWORK_ERROR, SAVE_FAILED } from '@/lib/messages';
+import { useVersionedForm } from '@/lib/hooks/use-versioned-form';
+import { NETWORK_ERROR } from '@/lib/messages';
 import { TEAM_KINDS, TEAM_KIND_LABELS, type TeamKind } from '@/lib/team/schemas';
 import { createTeamMemberAction, getTeamMemberAction, setTeamVisibleAction, updateTeamMemberAction } from './actions';
 
@@ -34,20 +35,9 @@ const pill =
 /** Ficha de una persona del equipo, con la tarjeta de la web al lado. Sin `existing`, agrega a alguien nuevo. */
 export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues; existing?: Existing }) {
   const router = useRouter();
-  const [saved, setSaved] = useState(initial ?? EMPTY);
-  const [values, setValues] = useState(initial ?? EMPTY);
   const [photoUrl, setPhotoUrl] = useState(existing?.photoUrl ?? null);
-  const [version, setVersion] = useState(existing?.version ?? 0);
   const [visible, setVisible] = useState(existing?.visible ?? true);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  // 0 = sin aviso. Cada choque nuevo suma uno: el aviso se vuelve a montar, toma el foco y se anuncia.
-  const [conflict, setConflict] = useState(0);
-  const [saving, setSaving] = useState(false);
   const [changingVisible, setChangingVisible] = useState(false);
-  // El foco va al campo con error después de que el error ya se ve en pantalla.
-  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
-  const inFlight = useRef(false);
   const visibleInFlight = useRef(false);
   // Lo que está guardado en el servidor, y lo pedido mientras otro cambio iba en camino (se manda después).
   const visibleRef = useRef(visible);
@@ -57,124 +47,43 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
   // "Deshacer" estrena id para lo que sigue.
   const visibleToastRound = useRef(0);
   const visibleToast = () => `${VISIBLE_TOAST}-${visibleToastRound.current}`;
-  // Lo último escrito, para saber al volver del servidor si la persona siguió escribiendo.
-  const latest = useRef(values);
-  const dirty = !same(values, saved);
+
+  const form = useVersionedForm<TeamFormValues>({
+    initial: { value: initial ?? EMPTY, version: existing?.version ?? 0 },
+    same,
+    fieldId: (field) => (Object.hasOwn(EMPTY, field) ? `team-${field}` : null),
+    // Al agregar a alguien se puede mandar aunque no se haya escrito nada: el servidor dice qué falta.
+    canSaveUnchanged: !existing,
+    save: async (v, version, force) => {
+      if (existing) {
+        const r = await updateTeamMemberAction(existing.id, v, version ?? 0, force);
+        if (!r.ok) return r;
+        router.refresh();
+        return { ok: true, data: { value: pick(r.data.value), version: r.data.version, message: 'Guardado. Se verá en tu página cuando publiques.' } };
+      }
+      const r = await createTeamMemberAction(v);
+      if (!r.ok) return r;
+      router.push(`/panel/equipo/${r.data.id}`);
+      // Se queda bloqueado hasta pasar a su ficha, para no agregarla dos veces.
+      return { ok: true, data: { value: v, version: null, leaving: true, message: `Listo, agregaste a ${v.name.trim()}. Se verá en tu página cuando publiques.` } };
+    },
+    load: async () => {
+      if (!existing) return { ok: true, data: null };
+      const r = await getTeamMemberAction(existing.id);
+      if (!r.ok) return r;
+      setPhotoUrl(r.data.photo?.small ?? null);
+      visibleRef.current = r.data.visible;
+      setVisible(r.data.visible);
+      return { ok: true, data: { value: pick(r.data), version: r.data.version } };
+    },
+  });
+  const { value: values, saved, errors, formError, conflict, saving, dirty } = form;
   // Al agregar a alguien, lo escrito mientras se guarda no llegaría a su ficha: se bloquea hasta pasar a ella.
   const locked = saving && !existing;
   useUnsavedGuard(dirty);
 
-  useEffect(() => {
-    if (focusRequest) document.getElementById(focusRequest.id)?.focus();
-  }, [focusRequest]);
-
-  function setLocal(next: TeamFormValues) {
-    latest.current = next;
-    setValues(next);
-  }
-
   function set<F extends keyof TeamFormValues>(field: F, v: TeamFormValues[F]) {
-    setLocal({ ...latest.current, [field]: v });
-    setErrors((e) => {
-      if (!(field in e)) return e;
-      const n = { ...e };
-      delete n[field];
-      return n;
-    });
-  }
-
-  function accept(next: TeamFormValues) {
-    setSaved(next);
-    setLocal(next);
-    setConflict(0);
-    setErrors({});
-    setFormError(null);
-  }
-
-  async function save(force = false) {
-    if (inFlight.current || (existing && !dirty && !force)) return;
-    inFlight.current = true;
-    setSaving(true);
-    setFormError(null);
-    const sent = values;
-    // Al agregar a alguien se queda bloqueado hasta pasar a su ficha, para no agregarla dos veces.
-    let leaving = false;
-    try {
-      if (existing) {
-        const r = await updateTeamMemberAction(existing.id, sent, version, force);
-        if (r.ok) {
-          const server = pick(r.data.value);
-          setVersion(r.data.version);
-          if (same(latest.current, sent)) {
-            // Lo que devuelve el servidor ya viene limpio (sin espacios de más): se muestra eso.
-            accept(server);
-          } else {
-            // Siguió escribiendo mientras se guardaba: se conserva lo nuevo y queda como cambio sin guardar.
-            setSaved(server);
-            setConflict(0);
-            setErrors({});
-          }
-          toast.success('Guardado. Se verá en tu página cuando publiques.');
-          router.refresh();
-          return;
-        }
-        if (r.code === 'conflict') {
-          setConflict((n) => n + 1);
-          return;
-        }
-        handleError(r);
-      } else {
-        const r = await createTeamMemberAction(sent);
-        if (r.ok) {
-          leaving = true;
-          setSaved(sent);
-          toast.success(`Listo, agregaste a ${sent.name.trim()}. Se verá en tu página cuando publiques.`);
-          router.push(`/panel/equipo/${r.data.id}`);
-          return;
-        }
-        handleError(r);
-      }
-    } catch {
-      setFormError(`${SAVE_FAILED} ${NETWORK_ERROR}`);
-    } finally {
-      if (!leaving) {
-        inFlight.current = false;
-        setSaving(false);
-      }
-    }
-  }
-
-  function handleError(r: { message: string; field?: string }) {
-    if (r.field && Object.hasOwn(EMPTY, r.field)) {
-      setConflict(0);
-      setErrors({ [r.field]: r.message });
-      setFocusRequest({ id: `team-${r.field}` });
-    } else {
-      setFormError(r.message);
-    }
-  }
-
-  async function loadLatest() {
-    if (!existing || inFlight.current) return;
-    inFlight.current = true;
-    setSaving(true);
-    try {
-      const r = await getTeamMemberAction(existing.id);
-      if (!r.ok) {
-        toast.error(r.message);
-        return;
-      }
-      accept(pick(r.data));
-      setPhotoUrl(r.data.photo?.small ?? null);
-      setVersion(r.data.version);
-      visibleRef.current = r.data.visible;
-      setVisible(r.data.visible);
-    } catch {
-      toast.error(NETWORK_ERROR);
-    } finally {
-      inFlight.current = false;
-      setSaving(false);
-    }
+    form.update((cur) => ({ ...cur, [field]: v }), field);
   }
 
   async function changeVisible(next: boolean, offerUndo = true) {
@@ -234,7 +143,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          void form.save();
         }}
         className="flex min-w-0 flex-col gap-6"
       >
@@ -318,7 +227,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
           )}
         </div>
 
-        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void loadLatest()} onForce={() => void save(true)} />}
+        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void form.loadLatest()} onForce={() => void form.save(true)} />}
         <FormError id="team-form-error" message={formError} />
         <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" size="lg" disabled={saving || (!!existing && !dirty)}>

@@ -1,8 +1,7 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useCallback, useEffect, useState } from 'react';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { FormError } from '@/components/form-error';
 import { LimitedField } from '@/components/limited-field';
@@ -10,7 +9,7 @@ import { PhotoPicker } from '@/components/photo-picker';
 import { Button } from '@/components/ui/button';
 import { TEXT_LIMITS } from '@/lib/content/limits';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
-import { NETWORK_ERROR, SAVE_FAILED } from '@/lib/messages';
+import { useVersionedForm } from '@/lib/hooks/use-versioned-form';
 import type { PhotoShape } from '@/lib/photos/process';
 import type { PhotoPurpose } from '@/lib/photos/service';
 import { cn } from '@/lib/utils';
@@ -71,111 +70,38 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
 function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (slot: number, d: boolean) => void; onPhoto: (slot: number, url: string | null) => void }) {
   const n = initial.slot;
   const ids = { alt: `galeria-${n}-alt`, photoId: `galeria-${n}-photo-error`, form: `galeria-${n}-error`, title: `galeria-${n}-title` };
-  const [saved, setSaved] = useState<Values>({ photoId: initial.photoId, alt: initial.alt });
-  const [version, setVersion] = useState(initial.version);
-  const [values, setValues] = useState<Values>({ photoId: initial.photoId, alt: initial.alt });
   const [photoUrl, setPhotoUrl] = useState(initial.photoUrl);
-  const [errors, setErrors] = useState<{ alt?: string; photoId?: string }>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  // 0 = sin aviso. Cada choque nuevo suma uno: el aviso se vuelve a montar, toma el foco y se anuncia.
-  const [conflict, setConflict] = useState(0);
-  const [saving, setSaving] = useState(false);
-  // El foco va al campo con error después de que el error ya se ve en pantalla.
-  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
-  const inFlight = useRef(false);
-  // Lo último escrito, para saber al volver del servidor si la persona siguió escribiendo.
-  const latest = useRef(values);
-  const dirty = !same(values, saved);
-
-  useEffect(() => onDirty(n, dirty), [n, dirty, onDirty]);
-
-  useEffect(() => {
-    if (focusRequest) document.getElementById(focusRequest.id)?.focus();
-  }, [focusRequest]);
-
-  function setLocal(next: Values) {
-    latest.current = next;
-    setValues(next);
-  }
 
   function showPhoto(url: string | null) {
     setPhotoUrl(url);
     onPhoto(n, url);
   }
 
-  function fieldError(field: 'alt' | 'photoId', message: string) {
-    setConflict(0);
-    setErrors({ [field]: message });
-    setFocusRequest({ id: ids[field] });
-  }
-
-  async function save(force = false) {
-    if (inFlight.current || (!dirty && !force)) return;
-    const sent = values;
-    if (!sent.photoId) return fieldError('photoId', 'Elige una foto.');
-    inFlight.current = true;
-    setSaving(true);
-    setFormError(null);
-    try {
-      const r = await saveGallerySlotAction(n, sent, version, force);
-      if (r.ok) {
-        const server = r.data.value;
-        setVersion(r.data.version);
-        setSaved(server);
-        setConflict(0);
-        setErrors({});
-        // Se cerró el aviso de cambio ajeno ("Guardar lo mío"): el foco vuelve al título de esta foto.
-        if (force) setFocusRequest({ id: ids.title });
-        // Lo que devuelve el servidor ya viene limpio (sin espacios de más): se muestra eso.
-        // Si siguió escribiendo mientras se guardaba, se conserva lo nuevo y queda como cambio sin guardar.
-        if (same(latest.current, sent)) setLocal(server);
-        toast.success(
-          r.data.missingAlt
-            ? 'Guardado. Cuando puedas, describe la foto. Se verá en tu página cuando publiques.'
-            : 'Guardado. Se verá en tu página cuando publiques.',
-        );
-      } else if (r.code === 'conflict') {
-        setConflict((c) => c + 1);
-      } else if (r.field === 'alt' || r.field === 'photoId') {
-        fieldError(r.field, r.message);
-      } else {
-        setFormError(r.message);
-      }
-    } catch {
-      setFormError(`${SAVE_FAILED} ${NETWORK_ERROR}`);
-    } finally {
-      inFlight.current = false;
-      setSaving(false);
-    }
-  }
-
-  async function loadLatest() {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setSaving(true);
-    try {
+  const form = useVersionedForm<Values>({
+    initial: { value: { photoId: initial.photoId, alt: initial.alt }, version: initial.version },
+    same,
+    fieldId: (field) => (field === 'alt' || field === 'photoId' ? ids[field] : null),
+    validate: (v) => (v.photoId ? null : { field: 'photoId', message: 'Elige una foto.' }),
+    // Se cerró el aviso de cambio ajeno: el foco vuelve al título de esta foto.
+    resolvedFocusId: ids.title,
+    save: async (v, version, force) => {
+      const r = await saveGallerySlotAction(n, v, version, force);
+      if (!r.ok) return r;
+      const message = r.data.missingAlt
+        ? 'Guardado. Cuando puedas, describe la foto. Se verá en tu página cuando publiques.'
+        : 'Guardado. Se verá en tu página cuando publiques.';
+      return { ok: true, data: { value: r.data.value, version: r.data.version, message } };
+    },
+    load: async () => {
       const r = await getGallerySlotAction(n);
-      if (!r.ok) {
-        toast.error(r.message);
-        return;
-      }
-      const next = { photoId: r.data.photoId, alt: r.data.alt };
-      setSaved(next);
-      setLocal(next);
-      setVersion(r.data.version);
+      if (!r.ok) return r;
       showPhoto(r.data.photo?.small ?? null);
-      setConflict(0);
-      setErrors({});
-      setFormError(null);
-      // El aviso de cambio ajeno se cerró: el foco vuelve al título de esta foto.
-      setFocusRequest({ id: ids.title });
-    } catch {
-      toast.error(NETWORK_ERROR);
-    } finally {
-      inFlight.current = false;
-      setSaving(false);
-    }
-  }
+      return { ok: true, data: { value: { photoId: r.data.photoId, alt: r.data.alt }, version: r.data.version } };
+    },
+  });
+  const { value: values, errors, formError, conflict, saving, dirty } = form;
+
+  useEffect(() => onDirty(n, dirty), [n, dirty, onDirty]);
 
   return (
     <section aria-labelledby={ids.title}>
@@ -183,7 +109,7 @@ function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (sl
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          void form.save();
         }}
         className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6"
       >
@@ -196,9 +122,8 @@ function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (sl
           label={`Foto ${n} (${initial.shape === 'cuadrada' ? 'cuadrada' : 'vertical'})`}
           currentUrl={photoUrl}
           onUploaded={(p) => {
-            setLocal({ ...latest.current, photoId: p.id });
+            form.update((cur) => ({ ...cur, photoId: p.id }), 'photoId');
             showPhoto(p.url);
-            setErrors((e) => (e.photoId ? { ...e, photoId: undefined } : e));
           }}
         />
         {errors.photoId && (
@@ -214,14 +139,11 @@ function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (sl
           error={errors.alt}
           busy={saving}
           describedBy={ids.title}
-          onChange={(v) => {
-            setLocal({ ...latest.current, alt: v });
-            setErrors((e) => (e.alt ? { ...e, alt: undefined } : e));
-          }}
+          onChange={(v) => form.update((cur) => ({ ...cur, alt: v }), 'alt')}
           hint="No se ve en la página: la escucha quien usa un lector de pantalla. Ejemplo: Reformers frente a la ventana del estudio."
         />
         {values.photoId && !values.alt.trim() && <p className="font-medium text-primary">Falta describir esta foto. Puedes guardar así y agregarla después.</p>}
-        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void loadLatest()} onForce={() => void save(true)} />}
+        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void form.loadLatest()} onForce={() => void form.save(true)} />}
         <FormError id={ids.form} message={formError} />
         <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" size="lg" aria-describedby={ids.title} disabled={!dirty || saving}>
