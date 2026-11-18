@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { Pool } from 'pg';
 import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { drizzle as drizzleLite } from 'drizzle-orm/pglite';
 import * as schema from './schema';
@@ -31,7 +32,10 @@ export function createDb(url: string): Db {
     const client = dir === 'memory' ? new PGlite() : new PGlite(dir);
     return drizzleLite({ client, schema }) as unknown as Db;
   }
-  return drizzlePg({ connection: pgConfig(url), schema });
+  const pool = new Pool(pgConfig(url));
+  // Sin este listener, un reinicio de Postgres con conexiones inactivas tumba todo el proceso.
+  pool.on('error', (err) => console.error('[db] conexión inactiva cerrada por el servidor:', err.message));
+  return drizzlePg({ client: pool, schema });
 }
 
 export function databaseUrl(env: Record<string, string | undefined> = process.env) {
