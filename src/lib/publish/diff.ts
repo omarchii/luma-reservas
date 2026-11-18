@@ -1,0 +1,198 @@
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import { SETTING_FIELD_LABELS, SETTING_KEYS, type SettingKey } from '@/lib/settings/schemas';
+import { TEAM_FIELD_LABELS, TEAM_KIND_LABELS } from '@/lib/team/schemas';
+import type { SiteMember, SitePhoto, SiteSnapshot } from './site';
+
+export type MemberField = 'name' | 'role' | 'certification' | 'bio' | 'kind' | 'photo';
+export const MEMBER_FIELDS: readonly MemberField[] = ['name', 'role', 'certification', 'bio', 'kind', 'photo'];
+
+/** Qué cosa cambió, para poder regresarla. */
+export type ChangeTarget =
+  | { kind: 'setting'; key: SettingKey; field: string }
+  | { kind: 'member'; id: string; field: MemberField }
+  | { kind: 'visible'; id: string }
+  | { kind: 'order' }
+  | { kind: 'gallery'; slot: number; field: 'photo' | 'alt' };
+
+/** Un lado del "antes y ahora". `P` es la foto: claves en el servidor, direcciones en la pantalla. */
+export type ChangeSide<P = SitePhoto> =
+  | { type: 'text'; text: string }
+  | { type: 'photo'; photo: P | null; shape: 'retrato' | 'cuadrada' }
+  | { type: 'list'; items: string[] }
+  | { type: 'none' };
+
+export type SiteChange = {
+  id: string;
+  target: ChangeTarget;
+  /** "Cambió el teléfono del estudio". */
+  summary: string;
+  /** Lo que dice el aviso al regresarlo: "El teléfono quedó como está en tu página." */
+  doneMessage: string;
+  revertLabel: string;
+  before: ChangeSide;
+  after: ChangeSide;
+  /** Permiso para regresarlo. */
+  permission: PermissionKey;
+  revertible: boolean;
+  /** Huella del "ahora": al regresar, si ya no coincide, alguien más lo cambió. */
+  fingerprint: string;
+};
+
+export const REVERT_LABEL = 'Regresar a como está en la página';
+export const REMOVE_LABEL = 'Quitar de la página';
+
+const SLOT_SHAPES: Record<number, 'retrato' | 'cuadrada'> = { 1: 'retrato', 2: 'cuadrada', 3: 'cuadrada' };
+const EMPTY = 'Sin dato';
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const photoId = (p: SitePhoto | null | undefined) => p?.id ?? null;
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function changeId(t: ChangeTarget): string {
+  switch (t.kind) {
+    case 'setting':
+      return `estudio:${t.key}.${t.field}`;
+    case 'member':
+      return `equipo:${t.id}:${t.field}`;
+    case 'visible':
+      return `equipo:${t.id}:visible`;
+    case 'order':
+      return 'equipo:orden';
+    case 'gallery':
+      return `galeria:${t.slot}:${t.field}`;
+  }
+}
+
+function settingSide(key: SettingKey, value: unknown): ChangeSide {
+  if (key === 'horario' && Array.isArray(value)) {
+    return { type: 'list', items: (value as { dias: string; horas: string }[]).map((r) => `${r.dias}: ${r.horas}`) };
+  }
+  const text = typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value);
+  return { type: 'text', text: text === '' ? EMPTY : text };
+}
+
+function memberSide(m: SiteMember, f: MemberField): ChangeSide {
+  if (f === 'photo') return { type: 'photo', photo: m.photo, shape: 'retrato' };
+  if (f === 'kind') return { type: 'text', text: TEAM_KIND_LABELS[m.kind] };
+  return { type: 'text', text: m[f] === '' ? EMPTY : m[f] };
+}
+
+type Extra = { revertLabel?: string; revertible?: boolean };
+
+function make(target: ChangeTarget, summary: string, doneMessage: string, before: ChangeSide, after: ChangeSide, permission: PermissionKey, extra: Extra = {}): SiteChange {
+  return {
+    id: changeId(target),
+    target,
+    summary,
+    doneMessage,
+    revertLabel: extra.revertLabel ?? REVERT_LABEL,
+    before,
+    after,
+    permission,
+    revertible: extra.revertible ?? true,
+    fingerprint: JSON.stringify(after),
+  };
+}
+
+/**
+ * Lo que cambió entre la copia publicada y lo guardado hoy, en el orden de las pantallas:
+ * estudio, equipo (campos, quién aparece, quién desaparece, orden) y galería.
+ */
+export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteChange[] {
+  const out: SiteChange[] = [];
+
+  for (const key of SETTING_KEYS) {
+    const labels = SETTING_FIELD_LABELS[key] as Record<string, string>;
+    const a = (published.estudio?.[key] ?? {}) as Record<string, unknown>;
+    const b = (current.estudio?.[key] ?? {}) as Record<string, unknown>;
+    for (const field of Object.keys(labels)) {
+      if (sameJson(a[field], b[field])) continue;
+      out.push(
+        make(
+          { kind: 'setting', key, field },
+          `Cambió ${labels[field]} del estudio`,
+          `${capitalize(labels[field])} quedó como está en tu página.`,
+          settingSide(key, a[field]),
+          settingSide(key, b[field]),
+          'estudio.editar',
+        ),
+      );
+    }
+  }
+
+  const before = new Map(published.equipo.map((m) => [m.id, m]));
+  const now = new Map(current.equipo.map((m) => [m.id, m]));
+  for (const m of current.equipo) {
+    const old = before.get(m.id);
+    if (!old) {
+      out.push(
+        make({ kind: 'visible', id: m.id }, `Ahora saldrá ${m.name} en tu página`, `${m.name} ya no saldrá en tu página.`, { type: 'none' }, memberSide(m, 'photo'), 'equipo.editar', {
+          revertLabel: REMOVE_LABEL,
+        }),
+      );
+      continue;
+    }
+    for (const f of MEMBER_FIELDS) {
+      const changed = f === 'photo' ? photoId(old.photo) !== photoId(m.photo) : old[f] !== m[f];
+      if (!changed) continue;
+      const label = f === 'photo' ? 'la foto' : TEAM_FIELD_LABELS[f];
+      out.push(
+        make({ kind: 'member', id: m.id, field: f }, `Cambió ${label} de ${old.name}`, `${capitalize(label)} de ${old.name} quedó como está en tu página.`, memberSide(old, f), memberSide(m, f), 'equipo.editar'),
+      );
+    }
+  }
+  for (const old of published.equipo) {
+    if (now.has(old.id)) continue;
+    out.push(make({ kind: 'visible', id: old.id }, `Ya no saldrá ${old.name}`, `${old.name} vuelve a salir en tu página.`, memberSide(old, 'photo'), { type: 'none' }, 'equipo.editar'));
+  }
+  const keptBefore = published.equipo.filter((m) => now.has(m.id));
+  const keptNow = current.equipo.filter((m) => before.has(m.id));
+  if (!sameJson(keptBefore.map((m) => m.id), keptNow.map((m) => m.id))) {
+    out.push(
+      make(
+        { kind: 'order' },
+        'Cambió el orden del equipo',
+        'El orden del equipo quedó como está en tu página.',
+        { type: 'list', items: keptBefore.map((m) => m.name) },
+        { type: 'list', items: keptNow.map((m) => before.get(m.id)!.name) },
+        'equipo.editar',
+      ),
+    );
+  }
+
+  for (const g of current.galeria) {
+    const old = published.galeria.find((x) => x.slot === g.slot);
+    const shape = SLOT_SHAPES[g.slot] ?? 'cuadrada';
+    if (photoId(old?.photo) !== photoId(g.photo)) {
+      out.push(
+        make(
+          { kind: 'gallery', slot: g.slot, field: 'photo' },
+          `Cambió la foto ${g.slot} de la galería`,
+          `La foto ${g.slot} de la galería quedó como está en tu página.`,
+          { type: 'photo', photo: old?.photo ?? null, shape },
+          { type: 'photo', photo: g.photo, shape },
+          'galeria.editar',
+          // Un espacio no se puede dejar sin foto: si no había foto publicada, no hay a dónde regresar.
+          { revertible: !!old?.photo },
+        ),
+      );
+    }
+    if ((old?.alt ?? '') !== g.alt) {
+      out.push(
+        make(
+          { kind: 'gallery', slot: g.slot, field: 'alt' },
+          `Cambió la descripción de la foto ${g.slot} de la galería`,
+          `La descripción de la foto ${g.slot} quedó como está en tu página.`,
+          { type: 'text', text: old?.alt || 'Sin descripción' },
+          { type: 'text', text: g.alt || 'Sin descripción' },
+          'galeria.editar',
+        ),
+      );
+    }
+  }
+  return out;
+}
+
+/** Espacios de la galería con foto y sin descripción: mientras haya, no se puede publicar. */
+export function missingAltSlots(site: SiteSnapshot): number[] {
+  return site.galeria.filter((g) => g.photo && g.alt.trim() === '').map((g) => g.slot);
+}
