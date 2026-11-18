@@ -50,6 +50,37 @@ export async function pendingChanges(db: DbOrTx) {
   return { done, published, current, changes: diffSite(published, current) };
 }
 
+/** Cambia cada vez que se guarda algo que sale en la página o termina una publicación. */
+async function changeStamp(db: DbOrTx): Promise<string> {
+  const r = await db.execute(sql`select
+    (select max(updated_at) from setting)::text as s,
+    (select max(updated_at) from team_member)::text as t,
+    (select count(*) from team_member)::text as tc,
+    (select max(updated_at) from gallery_slot)::text as g,
+    (select count(*) from gallery_slot)::text as gc,
+    (select count(*) from photo)::text as fc,
+    (select max(created_at) from photo)::text as fm,
+    (select max(numero) from publication where status = 'lista')::text as p`);
+  return JSON.stringify(r.rows[0]);
+}
+
+/** Un resultado por base (en pruebas hay muchas bases a la vez; en el servidor, una). */
+const cache = new WeakMap<object, { stamp: string; value: Awaited<ReturnType<typeof pendingChanges>> }>();
+
+/**
+ * Como pendingChanges, pero reutiliza el resultado mientras no cambie el sello. Solo para el panel (lectura).
+ * El valor guardado es compartido: quien lo recibe no debe mutarlo.
+ * `key` es la base de la que sale `db` (la raíz, no la transacción), para que el resultado sirva entre consultas.
+ */
+export async function pendingChangesCached(db: DbOrTx, key: object = db) {
+  const stamp = await changeStamp(db);
+  const hit = cache.get(key);
+  if (hit && hit.stamp === stamp) return hit.value;
+  const value = await pendingChanges(db);
+  cache.set(key, { stamp, value });
+  return value;
+}
+
 /** Cierra la publicación en curso. Si ya estaba cerrada, no hace nada (ni anota en la bitácora). */
 export async function finishPublication(db: DbOrTx, numero: number, ok: boolean, detail: string | null) {
   const updated = await db
@@ -224,12 +255,12 @@ async function userName(db: DbOrTx, id: string | null) {
  * sola lectura (repeatable read): el número, los renglones y quién hizo cada uno salen de la misma vista de la base.
  */
 export function getPublishView(db: Db, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now = new Date()): Promise<PublishView> {
-  return db.transaction((tx) => buildPublishView(tx, viewer, storage, now), { isolationLevel: 'repeatable read' });
+  return db.transaction((tx) => buildPublishView(tx, viewer, storage, now, db), { isolationLevel: 'repeatable read' });
 }
 
-async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now: Date): Promise<PublishView> {
+async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now: Date, root: object): Promise<PublishView> {
   // Una tras otra, como en pendingChanges: dentro de una transacción no se pueden mandar a la vez.
-  const { done, current, changes } = await pendingChanges(db);
+  const { done, current, changes } = await pendingChangesCached(db, root);
   const run = await running(db);
   const latest = await latestFinished(db);
   const canPublish = viewer.permissions.has('web.publicar');
