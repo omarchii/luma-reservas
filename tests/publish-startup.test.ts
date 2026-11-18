@@ -8,7 +8,7 @@ import { syncCatalog } from '@/lib/permissions/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import { diffSite } from '@/lib/publish/diff';
 import { buildPublicSite, type SiteSnapshot } from '@/lib/publish/site';
-import { refreshStartupPublication } from '@/lib/publish/startup';
+import { ensureStartupPublication, refreshStartupPublication } from '@/lib/publish/startup';
 import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
@@ -52,6 +52,20 @@ describe('publicación de arranque', () => {
     await seedContent(db);
     const duena = await makeMember(db);
     await db.insert(publication).values({ status: 'lista', snapshot: {}, requestedBy: duena.id });
+    expect(await refreshStartupPublication(db)).toBe(false);
+  });
+
+  it('el refresh sigue funcionando si la primera publicación de la dueña falló', async () => {
+    await ensureStartupPublication(db);
+    const owner = await makeMember(db);
+    await db.insert(publication).values({ status: 'fallo', snapshot: {}, requestedBy: owner.id, finishedAt: new Date() });
+    expect(await refreshStartupPublication(db)).toBe(true);
+  });
+
+  it('el refresh no toca nada si ya hay una publicación lista de una persona', async () => {
+    await ensureStartupPublication(db);
+    const owner = await makeMember(db);
+    await db.insert(publication).values({ status: 'lista', snapshot: {}, requestedBy: owner.id, finishedAt: new Date() });
     expect(await refreshStartupPublication(db)).toBe(false);
   });
 });

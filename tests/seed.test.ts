@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, gallerySlot, setting, teamMember } from '@/db/schema';
+import { auditLog, gallerySlot, publication, setting, teamMember } from '@/db/schema';
 import { SEED_GALLERY, SEED_SETTINGS, SEED_TEAM } from '@/lib/content/seed-data';
 import { seedContent } from '@/lib/content/seed';
 import { listGallery } from '@/lib/gallery/service';
@@ -54,6 +54,15 @@ describe('seedContent', () => {
     expect(await db.select().from(teamMember)).toHaveLength(8);
     expect(await db.select().from(setting)).toHaveLength(5);
     expect(await db.select().from(gallerySlot)).toHaveLength(0);
+  });
+
+  it('db:seed se puede correr muchas veces seguidas sin fallar ni duplicar', async () => {
+    for (let i = 0; i < 3; i++) {
+      await syncCatalog(db);
+      await seedContent(db);
+    }
+    expect(await db.select().from(publication)).toHaveLength(1);
+    expect((await db.select().from(teamMember)).length).toBe(SEED_TEAM.length);
   });
 
   it('anota en la bitácora solo lo que de verdad cargó', async () => {
