@@ -26,7 +26,14 @@ function freePort(): Promise<number> {
   });
 }
 
-const removeDir = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+const removeDir = (dir: string) => {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  } catch (err) {
+    const mensaje = err instanceof Error ? err.message : String(err);
+    console.warn(`No se pudo borrar la carpeta temporal ${dir}: ${mensaje}; se puede borrar a mano`);
+  }
+};
 
 /** Un Postgres de verdad (no PGlite) en una carpeta temporal, con todas las migraciones. */
 export async function startRealPostgres(): Promise<RealPostgres> {
@@ -38,7 +45,11 @@ export async function startRealPostgres(): Promise<RealPostgres> {
   const shutdown = async () => {
     await Promise.allSettled([db, ...extra].filter((d): d is Db => !!d).map((d) => closeDb(d)));
     try {
-      await pg.stop();
+      // Con persistent:false, stop() también borra la carpeta y en Windows puede lanzar EBUSY.
+      await pg.stop().catch((err: NodeJS.ErrnoException) => {
+        if (err?.code !== 'EBUSY') throw err;
+        console.warn(`No se pudo borrar la carpeta temporal ${dir}: ${err.message}; se puede borrar a mano`);
+      });
     } finally {
       removeDir(dir);
     }

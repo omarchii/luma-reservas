@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 
-// Las tablas nuevas guardan la hora con zona horaria (las de 1A se unifican en 1C).
+// Todas las tablas guardan la hora con zona horaria (las de 1A se unificaron en 1D, migración 0007).
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 /** Una foto ya procesada: versión chica y grande en el almacén (disco o R2). */
