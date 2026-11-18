@@ -49,6 +49,13 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   // Lo guardado (aprobado) es distinto de lo que hoy sale en la página: se muestran los dos.
   const published = profile.published;
   const savedDiffers = !!published && (published.bio !== member.bio || published.certification !== member.certification || published.photoUrl !== member.photoUrl);
+  // Si la ficha se ocultó después de la última publicación, al publicar dejará de salir.
+  const hiddenSince = !!published && !member.visible;
+  const noteText = hiddenSince
+    ? 'Ocultaron tu ficha después de la última publicación. Cuando una dueña publique, ya no saldrás en la página.'
+    : profile.approvedUnpublished && last?.status === 'aprobada'
+      ? `Aprobaron tu cambio de ${last.changes} (${last.when}). Se verá en tu página cuando una dueña publique. No tienes que hacer nada más.`
+      : 'Estos cambios ya están guardados. Se verán en tu página cuando una dueña publique.';
   useUnsavedGuard(dirty);
 
   // La página se volvió a cargar desde el servidor (por ejemplo, al guardar): se toma lo nuevo sin perder lo que se escribe.
@@ -174,11 +181,6 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
           </Button>
         </div>
       )}
-      {!open && last?.status === 'aprobada' && (
-        <p role="status" className="rounded-2xl bg-secondary p-5">
-          Aprobaron tu cambio de {last.changes} ({last.when}). Se verá en la página cuando se publique.
-        </p>
-      )}
       {!open && last?.status === 'rechazada' && (
         <div role="status" className="flex flex-col gap-2 rounded-2xl border border-destructive/30 bg-destructive/5 p-5">
           <p className="font-medium">
@@ -257,22 +259,38 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
               <WebTeamCard name={member.name} role={member.role} certification={values.certification} bio={values.bio} photoUrl={values.photoUrl} />
             </section>
           )}
-          {savedDiffers ? (
+          {savedDiffers || hiddenSince ? (
             <>
               <section aria-labelledby="perfil-web-title">
                 <h2 id="perfil-web-title" className="mb-3 text-lg font-medium">
                   Hoy en tu página
                 </h2>
-                <WebTeamCard name={member.name} role={member.role} certification={published!.certification} bio={published!.bio} photoUrl={published!.photoUrl} />
+                <WebTeamCard
+                  name={member.name}
+                  role={member.role}
+                  certification={published!.certification}
+                  bio={published!.bio}
+                  photoUrl={published!.photoUrl}
+                  caption="Así sale hoy en tu página."
+                  photoAlt="Tu foto que sale hoy en la página"
+                />
               </section>
               <section aria-labelledby="perfil-now-title">
                 <h2 id="perfil-now-title" className="mb-3 text-lg font-medium">
                   Al publicarse
                 </h2>
-                <p role="status" className="mb-3 rounded-2xl bg-secondary p-4 text-base">
-                  Ya aprobaron estos cambios. Se verán en tu página cuando una dueña publique. No tienes que hacer nada más.
-                </p>
-                <WebTeamCard name={member.name} role={member.role} certification={member.certification} bio={member.bio} photoUrl={member.photoUrl} />
+                <p className="mb-3 rounded-2xl bg-secondary p-4 text-base">{noteText}</p>
+                {!hiddenSince && (
+                  <WebTeamCard
+                    name={member.name}
+                    role={member.role}
+                    certification={member.certification}
+                    bio={member.bio}
+                    photoUrl={member.photoUrl}
+                    caption="Así se verá cuando una dueña publique."
+                    photoAlt="Tu foto nueva, sin publicar todavía"
+                  />
+                )}
               </section>
             </>
           ) : (
@@ -280,7 +298,16 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
               <h2 id="perfil-now-title" className="mb-3 text-lg font-medium">
                 {published ? 'Así te ven hoy en tu página' : 'Tu perfil ahora'}
               </h2>
-              <WebTeamCard name={member.name} role={member.role} certification={member.certification} bio={member.bio} photoUrl={member.photoUrl} />
+              {!published && <p className="mb-3 rounded-2xl bg-secondary p-4 text-base">Hoy no sales en la página.</p>}
+              <WebTeamCard
+                name={member.name}
+                role={member.role}
+                certification={member.certification}
+                bio={member.bio}
+                photoUrl={member.photoUrl}
+                caption={published ? 'Así sale hoy en tu página. Allá la bio aparece sobre la foto al tocarla o al pasar el ratón.' : null}
+                photoAlt="Tu foto en tu perfil"
+              />
             </section>
           )}
         </div>

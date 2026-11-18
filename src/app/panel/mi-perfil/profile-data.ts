@@ -9,11 +9,13 @@ import { joinEs } from '@/lib/text';
 
 export type Proposal = { bio: string | null; certification: string | null; photoId: string | null; photoUrl: string | null; changes: string; when: string };
 export type ProfileData = {
-  member: { name: string; role: string; bio: string; certification: string; photoUrl: string | null };
+  member: { visible: boolean; name: string; role: string; bio: string; certification: string; photoUrl: string | null };
   open: Proposal | null;
   last: (Proposal & { status: 'aprobada' | 'rechazada'; reason: string | null }) | null;
   /** Lo que hoy sale en la página para su ficha (de la última publicación buena). null = no sale. */
   published: { bio: string; certification: string; photoUrl: string | null } | null;
+  /** La última solicitud aprobada llegó después de la última publicación (todavía no sale en la página). */
+  approvedUnpublished: boolean;
 };
 
 function proposal(r: RequestView, when: Date): Proposal {
@@ -33,14 +35,16 @@ export async function loadProfileData(db: DbOrTx, actor: Actor): Promise<Profile
   const data = await getMyProfile(db, getPhotoStorage(), actor);
   if (!data) return null;
   const { member, open, last } = data;
+  const done = await lastDone(db);
   const storage = getPhotoStorage();
   // Lo que hoy sale en la página para su ficha (de la última publicación buena), para mostrarlo aparte.
-  const snap = (await lastDone(db))?.snapshot as SiteSnapshot | undefined;
+  const snap = done?.snapshot as SiteSnapshot | undefined;
   const pub = snap?.equipo.find((m) => m.id === member.id);
   return {
-    member: { name: member.name, role: member.role, bio: member.bio, certification: member.certification, photoUrl: member.photo?.small ?? null },
+    member: { visible: member.visible, name: member.name, role: member.role, bio: member.bio, certification: member.certification, photoUrl: member.photo?.small ?? null },
     open: open && proposal(open, open.updatedAt),
     published: pub ? { bio: pub.bio, certification: pub.certification, photoUrl: pub.photo ? storage.url(pub.photo.smallKey) : null } : null,
+    approvedUnpublished: !!last && last.status === 'aprobada' && !!done && (last.reviewedAt ?? last.updatedAt) > (done.finishedAt ?? done.startedAt),
     last: last && { ...proposal(last, last.reviewedAt ?? last.updatedAt), status: last.status as 'aprobada' | 'rechazada', reason: last.rejectReason },
   };
 }

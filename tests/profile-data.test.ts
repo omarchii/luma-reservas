@@ -1,12 +1,14 @@
 import { eq } from 'drizzle-orm';
+import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadProfileData } from '@/app/panel/mi-perfil/profile-data';
 import type { Db } from '@/db';
 import { teamMember } from '@/db/schema';
 import { seedContent } from '@/lib/content/seed';
 import { syncCatalog } from '@/lib/permissions/service';
+import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
-import { getTeamMember, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
+import { createTeamMember, getTeamMember, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
@@ -42,5 +44,37 @@ describe('Mi perfil: lo publicado', () => {
     const { refreshStartupPublication } = await import('@/lib/publish/startup');
     await refreshStartupPublication(db);
     expect((await loadProfileData(db, coach))!.published).toBeNull();
+  });
+
+  it('con una foto nueva guardada, la publicada sigue siendo la de antes', async () => {
+    const duena = await makeMember(db);
+    const { coach, gaby } = await coachDeGaby();
+    const m = (await getTeamMember(db, memoryStorage(), gaby.id))!;
+    const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+    const p = await storePhoto(db, memoryStorage(), img, 'equipo', 'center', duena.id);
+    await updateTeamMember(db, duena, gaby.id, { name: m.name, role: m.role, certification: m.certification, bio: m.bio, kind: m.kind, photoId: p.id }, { expectedVersion: m.version });
+    const data = (await loadProfileData(db, coach))!;
+    expect(data.member.photoUrl).not.toBeNull();
+    expect(data.published!.photoUrl).toBeNull();
+    expect(data.member.visible).toBe(true);
+  });
+
+  it('una ficha agregada después de la última publicación todavía no sale en la página', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { role: 'coach' });
+    const { id } = await createTeamMember(db, duena, { name: 'Nueva', role: 'Instructora', certification: 'Reformer', bio: 'Hola.', kind: 'instructora', photoId: null });
+    await db.update(teamMember).set({ userId: coach.id }).where(eq(teamMember.id, id));
+    const data = (await loadProfileData(db, coach))!;
+    expect(data.published).toBeNull();
+    expect(data.member.name).toBe('Nueva');
+  });
+
+  it('avisa cuando la ficha se ocultó después de la última publicación', async () => {
+    const duena = await makeMember(db);
+    const { coach, gaby } = await coachDeGaby();
+    await setTeamMemberVisible(db, duena, gaby.id, false);
+    const data = (await loadProfileData(db, coach))!;
+    expect(data.member.visible).toBe(false);
+    expect(data.published).not.toBeNull();
   });
 });
