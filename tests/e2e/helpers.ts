@@ -59,3 +59,18 @@ export async function expectPhotoShape(page: Page, smallUrl: string | null, aspe
   expect(Math.max(large.width, large.height)).toBeGreaterThan(960);
   expect(Math.max(large.width, large.height)).toBeLessThanOrEqual(2048);
 }
+
+/** Si algún espacio de la galería tiene foto sin descripción, la describe y guarda (sin eso no se puede publicar). */
+export async function ensureGalleryDescribed(page: Page) {
+  await visit(page, '/panel/galeria');
+  const slots = page.getByRole('region', { name: /^Foto \d+ / });
+  const total = await slots.count();
+  for (let i = 0; i < total; i++) {
+    const slot = slots.nth(i);
+    if ((await slot.getByText('Falta describir esta foto.', { exact: false }).count()) === 0) continue;
+    await slot.getByLabel('Describe la foto').fill('Reformers frente a la ventana del estudio');
+    await slot.getByRole('button', { name: 'Guardar' }).click();
+    await expect(slot.getByText('Falta describir esta foto.', { exact: false })).toHaveCount(0);
+    await expect(page.getByText('Guardado. Se verá en tu página cuando publiques.')).toBeVisible();
+  }
+}

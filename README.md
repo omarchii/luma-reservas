@@ -72,6 +72,7 @@ Cómo están armadas las e2e:
 - El servidor e2e usa `PUBLISH_PROVIDER=simulado`, `PUBLISH_SIMULATED_SECONDS=2` y `PUBLISH_SIMULATED_FILE=.publicar-simulado-e2e` (ver `playwright.config.ts`), para no pisar el archivo del simulador de desarrollo.
 - `scripts/e2e-prepare.ts` borra y vuelve a crear `.pglite-e2e/` y `.fotos-e2e/` en cada corrida: migra, siembra, crea a la dueña (`ximena@prueba.mx`) y a una coach ligada a la ficha de Gaby (`coach@prueba.mx`), y genera las fotos de prueba en `tests/e2e/fixtures/` (no van a git). Luego levanta `next dev -p 3100`, que no choca con el servidor de desarrollo.
 - Proyectos de Playwright, en orden: `preparar` (entra una vez con cada persona y guarda la sesión en `tests/e2e/.auth/`, por el límite de 5 entradas por minuto), `computadora` y `telefono` (los `*.spec.ts`), y al final `solicitudes` (`solicitudes.flujo.ts`), que deja avisos que las otras pruebas no esperan.
+- `publicar.spec.ts` prepara lo suyo (describe las fotos de la galería que lo necesiten) y `publicar-coach.spec.ts` revisa que la coach no vea la tarjeta de publicación mientras una dueña publica; esa prueba deja la publicación terminada. La primera compilación de `next dev` puede tardar: la preparación espera hasta 60 s.
 - Las pantallas marcan `<html data-hydrated>` cuando React ya tomó la página (`src/components/shell/hydration-marker.tsx`); las pruebas lo esperan antes de tocar algo (`tests/e2e/helpers.ts`).
 - Corren con un solo worker: comparten la misma base.
 
