@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { startRealPostgres } from './helpers';
+import { startRealPostgres, type RealPostgres } from './helpers';
 
-let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+let ctx: RealPostgres;
 beforeAll(async () => {
   ctx = await startRealPostgres();
 });
