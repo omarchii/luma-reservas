@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import type { Db, DbOrTx } from '@/db';
+import type { DbOrTx } from '@/db';
 import { setting } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { ConflictError, UserFacingError } from '@/lib/errors';
@@ -68,11 +68,12 @@ export async function writeSettingRow<K extends SettingKey>(
 }
 
 export async function saveSetting(
-  db: Db,
+  db: DbOrTx,
   actor: Actor,
   key: string,
   raw: unknown,
-  opts: { expectedVersion: number | null; force?: boolean },
+  /** `audit: false`: quien llama escribe su propia entrada (Regresar y Deshacer). */
+  opts: { expectedVersion: number | null; force?: boolean; audit?: false },
 ): Promise<{ value: unknown; version: number }> {
   assertCan(actor, 'estudio.editar');
   if (!isSettingKey(key)) throw new UserFacingError('Revisa los datos.');
@@ -85,7 +86,7 @@ export async function saveSetting(
     if (!opts.force && (current?.version ?? null) !== opts.expectedVersion) throw new ConflictError();
 
     const { version, labels, keys } = await writeSettingRow(tx, key, value, actor.id, current ?? null, !!opts.force);
-    if (labels.length > 0) {
+    if (labels.length > 0 && opts.audit !== false) {
       await logAudit(tx, { actorId: actor.id, action: 'estudio.guardar', entity: 'estudio', entityId: key, fields: keys, summary: `Cambió ${joinEs(labels)} del estudio` });
     }
     return { value, version };
