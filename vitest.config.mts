@@ -6,6 +6,11 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
-    testTimeout: 20000,
+    // Las de Postgres real van aparte (pnpm test:pg): arrancan un servidor de verdad.
+    exclude: ['tests/pg/**', 'node_modules/**'],
+    // Con la máquina cargada, PGlite tarda en migrar: 3 workers y 60 s alcanzan sin banderas.
+    maxWorkers: 3,
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });
