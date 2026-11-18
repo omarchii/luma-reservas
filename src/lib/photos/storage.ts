@@ -66,6 +66,9 @@ export function r2Storage(cfg: { accountId: string; accessKeyId: string; secretA
       region: 'auto',
       endpoint: `https://${cfg.accountId}.r2.cloudflarestorage.com`,
       credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
+      // Las versiones recientes del SDK calculan sumas que R2 a veces rechaza: solo se mandan cuando hacen falta.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
     return client;
   }

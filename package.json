@@ -18,6 +18,7 @@
     "crear-duena": "tsx scripts/crear-duena.ts",
     "fotos:importar": "tsx scripts/importar-fotos-web.ts",
     "limpiar": "tsx scripts/limpiar.ts",
+    "fotos:probar-r2": "tsx scripts/probar-r2.ts",
     "e2e:server": "tsx scripts/e2e-prepare.ts && next dev -p 3100"
   },
   "dependencies": {
