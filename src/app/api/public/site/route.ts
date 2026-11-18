@@ -1,4 +1,6 @@
 import { db } from '@/db';
+import { clientIp } from '@/lib/client-ip';
+import { NO_CACHE, NO_STORE } from '@/lib/http';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { getPublisher } from '@/lib/publish/providers';
 import { publicSiteFor } from '@/lib/publish/public';
@@ -8,15 +10,13 @@ import { createRateLimiter } from '@/lib/rate-limit';
 export const dynamic = 'force-dynamic';
 
 const allow = createRateLimiter(60, 60_000);
-const NO_STORE = { 'Cache-Control': 'no-store' };
 
 /**
  * La lee la web en cada build. Sin sesión: solo trae lo que ya es público.
  * `?publicacion=N` la usa el build que disparó el botón Publicar; sin número, la última publicación lista.
  */
 export async function GET(request: Request) {
-  // Detrás del proxy de Railway la IP viene en x-forwarded-for (se revisa en 1D).
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+  const ip = clientIp(request);
   if (!allow(ip)) return Response.json({ error: 'Demasiadas consultas' }, { status: 429, headers: { ...NO_STORE, 'Retry-After': '60' } });
 
   const url = new URL(request.url);
@@ -31,8 +31,13 @@ export async function GET(request: Request) {
       console.error('[publicar] no se pudo poner al día la publicación antes de entregar la copia', err);
     }
   }
-  const origin = process.env.BETTER_AUTH_URL || url.origin;
-  const site = await publicSiteFor(db, getPhotoStorage(), origin, raw === null ? null : Number(raw));
-  if (!site) return Response.json({ error: 'No hay publicación' }, { status: 404, headers: NO_STORE });
-  return Response.json(site, { headers: raw === null ? { 'Cache-Control': 'public, max-age=60' } : NO_STORE });
+  try {
+    const origin = process.env.BETTER_AUTH_URL || url.origin;
+    const site = await publicSiteFor(db, getPhotoStorage(), origin, raw === null ? null : Number(raw));
+    if (!site) return Response.json({ error: 'No hay publicación' }, { status: 404, headers: NO_STORE });
+    return Response.json(site, { headers: raw === null ? NO_CACHE : NO_STORE });
+  } catch (err) {
+    console.error('[puerta] no se pudo armar la copia pública', err);
+    return Response.json({ error: 'No se pudo leer la página' }, { status: 500, headers: NO_STORE });
+  }
 }

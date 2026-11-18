@@ -4,14 +4,20 @@ import { publication } from '@/db/schema';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { lastDone } from './service';
 import type { TeamKind } from '@/lib/team/schemas';
+import type { SettingKey } from '@/lib/settings/schemas';
 import type { SITE_FORMAT, SitePhoto, SiteSnapshot } from './site';
+
+/** Lo que sí sale en la web. Todo grupo de ajustes va en una de las dos listas (lo exige una prueba). */
+export const PUBLIC_SETTING_KEYS = ['contacto', 'direccion', 'horario', 'redes', 'reservas'] as const satisfies readonly SettingKey[];
+export const PRIVATE_SETTING_KEYS = [] as const satisfies readonly SettingKey[];
+type PublicKey = (typeof PUBLIC_SETTING_KEYS)[number];
 
 export type PublicPhoto = { small: string; large: string; width: number; height: number };
 /** Lo que lee la web en cada build. Cambiar su forma exige subir SITE_FORMAT y avisar a la web. */
 export type PublicSite = {
   formato: typeof SITE_FORMAT;
   publicacion: { numero: number; fecha: string };
-  estudio: SiteSnapshot['estudio'];
+  estudio: Pick<SiteSnapshot['estudio'], PublicKey>;
   equipo: { name: string; role: string; certification: string; bio: string; kind: TeamKind; photo: PublicPhoto | null }[];
   galeria: { slot: number; alt: string; photo: PublicPhoto | null }[];
 };
@@ -35,7 +41,7 @@ export async function publicSiteFor(db: DbOrTx, storage: Pick<PhotoStorage, 'url
   return {
     formato: s.formato,
     publicacion: { numero: row.numero, fecha: (row.finishedAt ?? row.startedAt).toISOString() },
-    estudio: s.estudio,
+    estudio: Object.fromEntries(PUBLIC_SETTING_KEYS.map((k) => [k, s.estudio[k]])) as PublicSite['estudio'],
     equipo: s.equipo.map((m) => ({ name: m.name, role: m.role, certification: m.certification, bio: m.bio, kind: m.kind, photo: photo(m.photo) })),
     galeria: s.galeria.map((g) => ({ slot: g.slot, alt: g.alt, photo: photo(g.photo) })),
   };
