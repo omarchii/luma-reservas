@@ -1,7 +1,11 @@
 import { HydrationMarker } from '@/components/shell/hydration-marker';
+import { PublishProvider } from '@/components/publish/publish-provider';
 import { Shell } from '@/components/shell/shell';
 import { db } from '@/db';
 import { countUnread } from '@/lib/notifications/service';
+import { getPhotoStorage } from '@/lib/photos/storage';
+import { getPublisher } from '@/lib/publish/providers';
+import { getPublishView, refreshPublication } from '@/lib/publish/service';
 import { can, requirePanelSession } from '@/lib/session';
 import { countPendingRequests } from '@/lib/team/requests';
 
@@ -20,18 +24,22 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   // En "Ver como" todo el armazón (menú, número de solicitudes y avisos) es el de la persona vista.
   // De la cuenta real no se pasa nada a la pantalla.
   const member = viewed ?? real;
-  const [pending, unread] = await Promise.all([
+  await refreshPublication(db, getPublisher());
+  const [pending, unread, publish] = await Promise.all([
     can(member, 'perfil.aprobar') ? countPendingRequests(db, member) : 0,
     countUnread(db, member.id),
+    getPublishView(db, member, getPhotoStorage()),
   ]);
   const at = renderStamp();
   return (
-    <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} unread={{ n: unread, at }}
-      viewAs={viewed ? { name: viewed.name } : viewAsEnded ? { ended: true } : null}
-    >
-      {children}
-      {/* Después de la página: su efecto corre cuando ya se hidrató lo de arriba. */}
-      <HydrationMarker />
-    </Shell>
+    <PublishProvider initial={publish}>
+      <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} unread={{ n: unread, at }}
+        viewAs={viewed ? { name: viewed.name } : viewAsEnded ? { ended: true } : null}
+      >
+        {children}
+        {/* Después de la página: su efecto corre cuando ya se hidrató lo de arriba. */}
+        <HydrationMarker />
+      </Shell>
+    </PublishProvider>
   );
 }

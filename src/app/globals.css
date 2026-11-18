@@ -21,6 +21,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-success: var(--success);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -54,6 +55,7 @@
   --input: #938673;
   --ring: #9c5449;
   --radius: 0.875rem;
+  --success: #3f6b4f;
 }
 
 @layer base {
@@ -77,4 +79,32 @@ html {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Palomita de "¡Listo!": el círculo aparece y el trazo se dibuja. "Reducir movimiento" la deja quieta (regla de arriba). */
+@keyframes luma-pop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes luma-draw {
+  to { stroke-dashoffset: 0; }
+}
+.luma-check {
+  animation: luma-pop 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.luma-check path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: luma-draw 450ms 200ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+/* Barra de "publicando": no sabemos cuánto falta, así que avanza y vuelve a empezar. */
+@keyframes luma-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+.luma-progress {
+  animation: luma-progress 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .luma-check path { stroke-dashoffset: 0; }
 }
