@@ -16,6 +16,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "crear-duena": "tsx scripts/crear-duena.ts",
     "fotos:importar": "tsx scripts/importar-fotos-web.ts",
+    "limpiar": "tsx scripts/limpiar.ts",
     "e2e:server": "tsx scripts/e2e-prepare.ts && next dev -p 3100"
   },
   "dependencies": {
