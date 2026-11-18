@@ -1,0 +1,142 @@
+import { rmSync, writeFileSync } from 'node:fs';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { LAST_PUBLISH_FAILED, PUBLISH_DONE } from '../../src/lib/publish/messages';
+import { COACH, DUENA, reload, visit } from './helpers';
+
+// El servidor de pruebas lee este archivo (playwright.config): "falla" hace que la publicación termine mal.
+// Sin archivo, todo sale bien. Cada prueba lo pone si lo necesita y se borra al terminar.
+const SIM = '.publicar-simulado-e2e';
+const PUBLISH_BUTTON = /^Publicar \d+ cambios?$/;
+const PHONE_CHANGE = 'Cambió el teléfono del estudio';
+// La publicación del simulador dura 2 s; el panel pregunta cada 5 s cómo va.
+const PUBLISHING = { timeout: 30_000 };
+
+async function cambiarTelefono(page: Page, telefono: string) {
+  await visit(page, '/panel/estudio');
+  const contacto = page.getByRole('region', { name: 'Contacto' });
+  await contacto.getByLabel('Teléfono').fill(telefono);
+  await contacto.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
+}
+const telefonoNuevo = () => `+52 998 ${String(Date.now()).slice(-7)}`;
+const renglon = (scope: Page | Locator) => scope.getByRole('listitem').filter({ hasText: PHONE_CHANGE });
+
+test.describe('publicar (dueña)', () => {
+  test.use({ storageState: DUENA });
+  // Por si una corrida anterior se cortó y dejó el archivo.
+  test.beforeEach(() => rmSync(SIM, { force: true }));
+  test.afterEach(() => rmSync(SIM, { force: true }));
+
+  test('revisa, regresa, deshace y publica', async ({ page }) => {
+    const telefono = telefonoNuevo();
+    await cambiarTelefono(page, telefono);
+    await visit(page, '/panel/publicar');
+    await expect(page.getByRole('heading', { level: 1, name: /^Vas a publicar/ })).toBeVisible();
+    await expect(renglon(page)).toContainText(telefono);
+
+    await renglon(page).getByRole('button', { name: 'Regresar a como está en la página' }).click();
+    await expect(page.getByText('El teléfono quedó como está en tu página.')).toBeVisible();
+    await expect(renglon(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como lo tenías.')).toBeVisible();
+    await expect(renglon(page)).toContainText(telefono);
+
+    // Otras pruebas pudieron dejar una foto de la galería sin describir: entonces no se podría publicar.
+    await expect(page.getByText('Antes de publicar:')).toHaveCount(0);
+    await page.getByRole('button', { name: PUBLISH_BUTTON }).click();
+    await expect(page.getByRole('heading', { name: 'Publicando tu página…' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: PUBLISH_DONE })).toBeVisible(PUBLISHING);
+    await expect(page.getByRole('heading', { name: PUBLISH_DONE })).toBeFocused();
+
+    const site = await (await page.request.get('/api/public/site')).json();
+    expect(site.estudio.contacto.telefono).toBe(telefono);
+
+    // Ya no queda nada: al volver a entrar, la página está al día.
+    await reload(page);
+    await expect(page.getByRole('heading', { name: 'Tu página está al día' })).toBeVisible();
+  });
+
+  test('si falla, los cambios siguen y se puede reintentar', async ({ page }) => {
+    await cambiarTelefono(page, telefonoNuevo());
+    writeFileSync(SIM, 'falla');
+    await visit(page, '/panel/publicar');
+    await page.getByRole('button', { name: PUBLISH_BUTTON }).click();
+    const failed = page.getByRole('heading', { name: 'No se pudo publicar' });
+    await expect(failed).toBeVisible(PUBLISHING);
+    await expect(failed).toBeFocused();
+    await expect(renglon(page)).toBeVisible();
+    // Con la falla a la vista solo se ofrece Reintentar.
+    await expect(page.getByRole('button', { name: PUBLISH_BUTTON })).toHaveCount(0);
+
+    // Al volver a entrar, una nota dice que la última vez falló y se puede publicar otra vez.
+    await reload(page);
+    await expect(page.getByText(LAST_PUBLISH_FAILED)).toBeVisible();
+    await expect(renglon(page)).toBeVisible();
+    await page.getByRole('button', { name: PUBLISH_BUTTON }).click();
+    await expect(failed).toBeVisible(PUBLISHING);
+
+    rmSync(SIM, { force: true });
+    await page.getByRole('button', { name: 'Reintentar' }).click();
+    await expect(page.getByRole('heading', { name: PUBLISH_DONE })).toBeVisible(PUBLISHING);
+  });
+
+  test('en computadora, la cabecera abre el panel lateral', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Solo computadora');
+    await cambiarTelefono(page, telefonoNuevo());
+    await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: /^Vas a publicar/ })).toBeVisible();
+    await expect(renglon(dialog)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Publicar', exact: true })).toBeFocused();
+  });
+
+  test('en computadora, Inicio abre el panel y "Volver al inicio" lo cierra', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'Solo computadora');
+    await cambiarTelefono(page, telefonoNuevo());
+    await visit(page, '/panel');
+    const card = page.getByRole('region', { name: /sin publicar$/ });
+    await expect(card.getByRole('listitem').filter({ hasText: PHONE_CHANGE })).toBeVisible();
+    await card.getByRole('button', { name: 'Revisar y publicar' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(renglon(dialog)).toBeVisible();
+    await dialog.getByRole('button', { name: PUBLISH_BUTTON }).click();
+    await expect(dialog.getByRole('heading', { name: PUBLISH_DONE })).toBeVisible(PUBLISHING);
+    // Ya está en Inicio: el enlace no cambia de pantalla, pero el panel se cierra igual.
+    await dialog.getByRole('link', { name: 'Volver al inicio' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/panel$/);
+  });
+
+  test('en el teléfono, Publicar está en la barra de abajo', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'Solo teléfono');
+    await cambiarTelefono(page, telefonoNuevo());
+    await page.getByRole('navigation', { name: 'Menú inferior' }).getByRole('link', { name: /^Publicar/ }).click();
+    await expect(page).toHaveURL(/\/panel\/publicar$/);
+    await expect(renglon(page)).toBeVisible();
+  });
+});
+
+test.describe('Mi perfil (coach)', () => {
+  test.use({ storageState: COACH });
+
+  test('ve cómo sale hoy en la página y no puede publicar', async ({ page }) => {
+    await visit(page, '/panel/mi-perfil');
+    await expect(page.getByRole('heading', { name: /^(Así te ven hoy en tu página|Hoy en tu página)$/ })).toBeVisible();
+    // La coach no publica: no ve el botón, la barra de Publicar ni la tarjeta de Inicio.
+    await expect(page.getByRole('link', { name: /^Publicar/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Publicar/ })).toHaveCount(0);
+    await visit(page, '/panel');
+    await expect(page.getByRole('link', { name: /^Publicar/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Publicar/ })).toHaveCount(0);
+    await expect(page.getByText('Revisar y publicar')).toHaveCount(0);
+    await expect(page.getByText('Publicando tu página…')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reintentar' })).toHaveCount(0);
+  });
+
+  test('no entra a revisar y publicar', async ({ page }) => {
+    await visit(page, '/panel/publicar');
+    await expect(page.getByRole('button', { name: PUBLISH_BUTTON })).toHaveCount(0);
+  });
+});

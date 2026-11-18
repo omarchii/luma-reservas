@@ -20,6 +20,16 @@ export default defineConfig({
     url: 'http://localhost:3100/entrar',
     reuseExistingServer: false,
     timeout: 180_000,
-    env: { DATABASE_URL: 'pglite:./.pglite-e2e', BETTER_AUTH_URL: 'http://localhost:3100', EMAIL_PROVIDER: 'console', PHOTO_STORAGE: 'local', PHOTO_DIR: '.fotos-e2e' },
+    env: {
+      DATABASE_URL: 'pglite:./.pglite-e2e',
+      BETTER_AUTH_URL: 'http://localhost:3100',
+      EMAIL_PROVIDER: 'console',
+      PHOTO_STORAGE: 'local',
+      PHOTO_DIR: '.fotos-e2e',
+      // Publicar con el simulador. Las pruebas escriben "falla" en este archivo para probar el error (publicar.spec.ts).
+      PUBLISH_PROVIDER: 'simulado',
+      PUBLISH_SIMULATED_SECONDS: '2',
+      PUBLISH_SIMULATED_FILE: '.publicar-simulado-e2e',
+    },
   },
 });
