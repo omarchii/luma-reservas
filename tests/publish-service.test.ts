@@ -52,7 +52,7 @@ describe('publicar', () => {
   it('recién sembrado: al día, con la publicación de arranque', async () => {
     const duena = await makeMember(db);
     const v = await getPublishView(db, duena, storage);
-    expect(v).toMatchObject({ canPublish: true, count: 0, changes: [], running: null, lastFailed: null, lastDone: { numero: 1, by: null } });
+    expect(v).toMatchObject({ canPublish: true, count: 0, changes: [], invalidSettings: [], running: null, lastFailed: null, lastFailedReason: null, lastDone: { numero: 1, by: null } });
   });
 
   it('cuenta los cambios y dice quién y cuándo', async () => {
@@ -80,6 +80,7 @@ describe('publicar', () => {
     const view = await getPublishView(db, coach, storage);
     expect(view.changes).toEqual([]);
     expect(view.countByArea).toEqual({ estudio: 1, equipo: 1, galeria: 0 });
+    expect((await getPublishView(db, duena, storage)).changes.find((c) => c.target.kind === 'member')).toMatchObject({ subject: 'Gaby' });
   });
 
   it('en "Ver como" la vista dice que no se publica', async () => {
@@ -116,7 +117,7 @@ describe('publicar', () => {
     f.finish({ state: 'done', ok: false, detail: 'falló el build' });
     await refreshPublication(db, f.publisher);
     expect(await row(2)).toMatchObject({ status: 'fallo', errorDetail: 'falló el build' });
-    expect(await getPublishView(db, duena, storage)).toMatchObject({ count: 1, running: null, lastFailed: { numero: 2 }, lastDone: { numero: 1 } });
+    expect(await getPublishView(db, duena, storage)).toMatchObject({ count: 1, running: null, lastFailed: { numero: 2 }, lastFailedReason: 'construccion', lastDone: { numero: 1 } });
   });
 
   it('si GitHub no acepta el aviso, falla al momento y no queda nada en curso', async () => {
@@ -125,8 +126,8 @@ describe('publicar', () => {
     f.failDispatch();
     await cambiarTelefono(duena, '+52 998 407 8310');
     await expect(startPublication(db, duena, f.publisher)).rejects.toThrow(PUBLISH_FAILED);
-    expect(await row(2)).toMatchObject({ status: 'fallo', errorDetail: 'sin red' });
-    expect((await getPublishView(db, duena, storage)).running).toBeNull();
+    expect(await row(2)).toMatchObject({ status: 'fallo', errorDetail: '[aviso] sin red' });
+    expect(await getPublishView(db, duena, storage)).toMatchObject({ running: null, lastFailed: { numero: 2 }, lastFailedReason: 'aviso' });
   });
 
   it('sin encontrar la corrida, falla a los 30 minutos del aviso (a los 15 todavía no)', async () => {
@@ -441,7 +442,7 @@ describe('publicar: quién, cuándo y qué entra', () => {
     const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'galeria.guardar'));
     expect(log.fields).toEqual(['photo', 'alt']);
     const view = await getPublishView(db, duena, storage);
-    expect(view.changes.find((c) => c.id === 'galeria:2:photo')).toMatchObject({ who: 'Ximena', after: { type: 'photo', shape: 'cuadrada' } });
+    expect(view.changes.find((c) => c.id === 'galeria:2:photo')).toMatchObject({ who: 'Ximena', subject: 'la galería, foto 2', after: { type: 'photo', shape: 'cuadrada' } });
   });
 
   it('no deja publicar si un ajuste guardado ya no pasa su esquema', async () => {
@@ -452,7 +453,9 @@ describe('publicar: quién, cuándo y qué entra', () => {
     await expect(startPublication(db, duena, f.publisher)).rejects.toThrow('Antes de publicar, revisa Datos del estudio: Contacto tiene un dato que no sirve.');
     err.mockRestore();
     expect(f.publisher.dispatch).not.toHaveBeenCalled();
-    expect((await getPublishView(db, duena, storage)).running).toBeNull();
+    expect(await getPublishView(db, duena, storage)).toMatchObject({ running: null, invalidSettings: ['Contacto'] });
+    const otra = await makeMember(db, { permissions: ['estudio.ver'] });
+    expect((await getPublishView(db, otra, storage)).invalidSettings).toEqual([]);
   });
 });
 

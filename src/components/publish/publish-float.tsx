@@ -24,7 +24,7 @@ export function useFloatCard(): 'running' | 'fail' | null {
 
 /** En el teléfono, sobre la barra de abajo: "Publicando…" mientras dura, o el error con Reintentar. */
 export function PublishFloat() {
-  const { clearOutcome, publish, busy } = usePublish();
+  const { view, clearOutcome, publish, busy } = usePublish();
   const card = useFloatCard();
   return (
     <>
@@ -49,7 +49,7 @@ export function PublishFloat() {
           <CircleAlert className="size-6 shrink-0 text-destructive" aria-hidden />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="font-medium">No se pudo publicar</p>
-            <p className="text-base">Tus cambios siguen guardados.</p>
+            {view.count > 0 && <p className="text-base">Tus cambios siguen guardados.</p>}
           </div>
           <button type="button" onClick={clearOutcome} aria-label="Ocultar este aviso" className="flex size-12 items-center justify-center rounded-full hover:bg-destructive/10">
             <X className="size-5" aria-hidden />

@@ -3,7 +3,7 @@ import { createEpoch, followStep, outcomeAfterReviewClosed } from '@/components/
 import type { PublishView } from '@/lib/publish/view-types';
 
 function view(p: Partial<PublishView> = {}): PublishView {
-  return { canPublish: true, readOnly: false, count: 0, countByArea: { estudio: 0, equipo: 0, galeria: 0 }, changes: [], missingAlt: [], running: null, lastDone: null, lastFailed: null, ...p };
+  return { canPublish: true, readOnly: false, count: 0, countByArea: { estudio: 0, equipo: 0, galeria: 0 }, changes: [], missingAlt: [], invalidSettings: [], running: null, lastDone: null, lastFailed: null, lastFailedReason: null, ...p };
 }
 
 describe('createEpoch', () => {

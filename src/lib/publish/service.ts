@@ -23,6 +23,9 @@ export const CHECK_EVERY_MS = 5_000;
 
 type PublicationRow = typeof publication.$inferSelect;
 
+/** Marca al principio del detalle de una falla al pedir la publicación (no del build): así la pantalla sabe qué decir. */
+export const DISPATCH_FAIL_MARK = '[aviso] ';
+
 export async function lastDone(db: DbOrTx): Promise<PublicationRow | undefined> {
   const [row] = await db.select().from(publication).where(eq(publication.status, 'lista')).orderBy(desc(publication.numero)).limit(1);
   return row;
@@ -150,7 +153,7 @@ export async function startPublication(db: Db, actor: Actor, publisher: Publishe
     }
     console.error(`[publicar] no se pudo pedir la publicación ${numero}`, err);
     try {
-      await finishPublication(db, numero, false, err instanceof Error ? err.message : String(err));
+      await finishPublication(db, numero, false, `${DISPATCH_FAIL_MARK}${err instanceof Error ? err.message : String(err)}`);
     } catch (finishErr) {
       console.error(`[publicar] no se pudo anotar la falla de la publicación ${numero}`, finishErr);
     }
@@ -269,16 +272,50 @@ export function getPublishView(
 function countByArea(changes: SiteChange[]): PublishView['countByArea'] {
   const out = { estudio: 0, equipo: 0, galeria: 0 };
   for (const c of changes) {
-    if (c.target.kind === 'setting') out.estudio++;
-    else if (c.target.kind === 'gallery') out.galeria++;
-    else out.equipo++;
+    const t = c.target;
+    switch (t.kind) {
+      case 'setting':
+        out.estudio++;
+        break;
+      case 'gallery':
+        out.galeria++;
+        break;
+      case 'member':
+      case 'visible':
+      case 'order':
+        out.equipo++;
+        break;
+      default: {
+        const never: never = t;
+        throw new Error(`Cambio sin pantalla: ${JSON.stringify(never)}`);
+      }
+    }
   }
   return out;
 }
 
+/** De quién o de qué es el cambio, para describir sus fotos: "Foto nueva de Gaby". */
+function subjectOf(t: SiteChange['target'], published: SiteSnapshot, current: SiteSnapshot): string {
+  switch (t.kind) {
+    case 'member':
+    case 'visible':
+      return current.equipo.find((m) => m.id === t.id)?.name ?? published.equipo.find((m) => m.id === t.id)?.name ?? 'el equipo';
+    case 'order':
+      return 'el equipo';
+    case 'gallery':
+      return `la galería, foto ${t.slot}`;
+    case 'setting':
+      return SETTING_LABELS[t.key];
+    default: {
+      const never: never = t;
+      throw new Error(`Cambio sin nombre: ${JSON.stringify(never)}`);
+    }
+  }
+}
+
 async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now: Date, root: object, readOnly: boolean): Promise<PublishView> {
   // Una tras otra, como en pendingChanges: dentro de una transacción no se pueden mandar a la vez.
-  const { done, current, changes } = await pendingChangesCached(db, root);
+  const { done, published, current, changes } = await pendingChangesCached(db, root);
   const run = await running(db);
   const latest = await latestFinished(db);
   const canPublish = viewer.permissions.has('web.publicar');
@@ -290,6 +327,7 @@ async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoSt
           id: c.id,
           target: c.target,
           summary: c.summary,
+          subject: subjectOf(c.target, published, current),
           doneMessage: c.doneMessage,
           revertLabel: c.revertLabel,
           before: sideView(c.before, storage),
@@ -301,6 +339,9 @@ async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoSt
         };
       })
     : [];
+  // Fuera del caché, como todo lo que depende de quién ve: solo a quien publica le sirve saberlo.
+  const invalidSettings = canPublish ? (await invalidSettingKeys(db)).map((k) => SETTING_LABELS[k]) : [];
+  const failed = latest && latest.status === 'fallo' && (!done || latest.numero > done.numero) ? latest : null;
   return {
     canPublish,
     readOnly,
@@ -308,8 +349,10 @@ async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoSt
     countByArea: countByArea(changes),
     changes: changeViews,
     missingAlt: missingAltSlots(current),
+    invalidSettings,
     running: run ? { numero: run.numero } : null,
     lastDone: done ? { numero: done.numero, when: formatWhen(done.finishedAt ?? done.startedAt, now), by: await userName(db, done.requestedBy) } : null,
-    lastFailed: latest && latest.status === 'fallo' && (!done || latest.numero > done.numero) ? { numero: latest.numero } : null,
+    lastFailed: failed ? { numero: failed.numero } : null,
+    lastFailedReason: failed ? (failed.errorDetail?.startsWith(DISPATCH_FAIL_MARK) ? 'aviso' : 'construccion') : null,
   };
 }

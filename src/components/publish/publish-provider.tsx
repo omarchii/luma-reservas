@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from 'sonner';
 import { publishAction, revertChangeAction, undoRevertAction } from '@/app/panel/publicar/actions';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { PUBLISH_DONE, PUBLISH_FAILED } from '@/lib/publish/messages';
+import { PUBLISH_DONE, PUBLISH_FAILED, UNDO_MS } from '@/lib/publish/messages';
 import type { UndoPayload } from '@/lib/publish/revert';
 import type { ChangeView, PublishView } from '@/lib/publish/view-types';
 import { createEpoch, followStep, outcomeAfterReviewClosed, type Outcome, type Watching } from './follow';
@@ -27,6 +27,8 @@ type Ctx = {
   reviewOpen: boolean;
   openReview: () => void;
   closeReview: () => void;
+  /** Lo que tenía el foco al abrir el panel (el botón de la cabecera o el de la tarjeta de Inicio): ahí regresa al cerrarlo. */
+  reviewOpener: React.RefObject<HTMLElement | null>;
 };
 
 const PublishContext = createContext<Ctx | null>(null);
@@ -38,6 +40,58 @@ export function usePublish() {
 }
 
 const isDesktop = () => window.matchMedia('(min-width: 768px)').matches;
+
+let undoCount = 0;
+
+/**
+ * El aviso de "Deshacer" dura UNDO_MS. Sonner (2.0) lo pausa con el puntero encima, pero no con el foco del
+ * teclado: mientras el foco está dentro del aviso se vuelve a mostrar sin límite, y al salir vuelve a contar.
+ * Devuelve la función que deja de escuchar el foco (también la llaman el botón y el cierre del aviso).
+ */
+function showUndo(message: string, onUndo: () => void): () => void {
+  undoCount += 1;
+  const id = `deshacer-${undoCount}`;
+  // Sonner no pone el id en la página: el aviso lleva una clase propia para reconocerlo.
+  const mark = `luma-${id}`;
+  let focused = false;
+  const inThisToast = (n: EventTarget | null) => n instanceof Element && !!n.closest(`.${mark}`);
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    document.removeEventListener('focusin', onIn);
+    document.removeEventListener('focusout', onOut);
+  };
+  const show = (duration: number) =>
+    toast(message, {
+      id,
+      duration,
+      className: mark,
+      action: {
+        label: 'Deshacer',
+        onClick: () => {
+          stop();
+          onUndo();
+        },
+      },
+      onDismiss: stop,
+      onAutoClose: stop,
+    });
+  function onIn(e: FocusEvent) {
+    if (focused || !inThisToast(e.target)) return;
+    focused = true;
+    show(Infinity);
+  }
+  function onOut(e: FocusEvent) {
+    if (!focused || inThisToast(e.relatedTarget)) return;
+    focused = false;
+    show(UNDO_MS);
+  }
+  show(UNDO_MS);
+  document.addEventListener('focusin', onIn);
+  document.addEventListener('focusout', onOut);
+  return stop;
+}
 
 /**
  * Único dueño del estado de la publicación en el navegador (como useUnreadCount con los avisos).
@@ -61,8 +115,21 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
     setOpenedAt(pathname);
     if (reviewOpen) setReviewOpen(false);
   }
-  const openReview = useCallback(() => setReviewOpen(true), []);
+  const reviewOpener = useRef<HTMLElement | null>(null);
+  const openReview = useCallback(() => {
+    reviewOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setReviewOpen(true);
+  }, []);
   const closeReview = useCallback(() => setReviewOpen(false), []);
+  // El panel lateral es solo para computadora: si la ventana se angosta con el panel abierto, se cierra.
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 768px)');
+    const onChange = () => {
+      if (!wide.matches) closeReview();
+    };
+    wide.addEventListener('change', onChange);
+    return () => wide.removeEventListener('change', onChange);
+  }, [closeReview]);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
   const reviews = useRef(0);
@@ -136,7 +203,13 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
     }
   }, [accept, router]);
 
+  // Al cambiar de pantalla. No al montar: `initial` viene recién calculada por el layout.
+  const mounted = useRef(false);
   useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
     void refresh();
   }, [pathname, refresh]);
 
@@ -190,6 +263,10 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
     publishRef.current = publish;
   }, [publish]);
 
+  // Deja de escuchar el foco del último Deshacer; también al desmontar el provider (al salir del panel).
+  const stopUndo = useRef<() => void>(() => {});
+  useEffect(() => () => stopUndo.current(), []);
+
   const undo = useCallback(
     async (payload: UndoPayload) => {
       newEpoch();
@@ -228,7 +305,9 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
         }
         setView(r.data.view);
         router.refresh();
-        toast(r.data.message, { duration: 8000, action: { label: 'Deshacer', onClick: () => void undo(r.data.undo) } });
+        // Solo un Deshacer a la vez escucha el foco: el anterior deja de hacerlo.
+        stopUndo.current();
+        stopUndo.current = showUndo(r.data.message, () => void undo(r.data.undo));
       } catch {
         newEpoch();
         toast.error(NETWORK_ERROR);
@@ -249,6 +328,6 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
   }, []);
 
   const clearOutcome = useCallback(() => setOutcome(null), []);
-  const value = useMemo<Ctx>(() => ({ view, busy, outcome, clearOutcome, publish, revert, registerReview, reviewOpen, openReview, closeReview }), [view, busy, outcome, clearOutcome, publish, revert, registerReview, reviewOpen, openReview, closeReview]);
+  const value = useMemo<Ctx>(() => ({ view, busy, outcome, clearOutcome, publish, revert, registerReview, reviewOpen, openReview, closeReview, reviewOpener }), [view, busy, outcome, clearOutcome, publish, revert, registerReview, reviewOpen, openReview, closeReview]);
   return <PublishContext.Provider value={value}>{children}</PublishContext.Provider>;
 }
