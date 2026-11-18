@@ -56,4 +56,17 @@ describe('publicSiteFor', () => {
     const site = (await publicSiteFor(db, storage, 'http://localhost:3000', null))!;
     expect(site.equipo[0].photo).toEqual({ small: 'http://localhost:3000/fotos/x-sm.webp', large: 'http://localhost:3000/fotos/x-lg.webp', width: 720, height: 960 });
   });
+
+  it('con número solo sale la que está publicando o la última lista', async () => {
+    expect((await publicSiteFor(db, storage, 'http://x', 1))!.publicacion.numero).toBe(1);
+    const [{ numero }] = await db.insert(publication).values({ status: 'lista', snapshot: (await db.select().from(publication))[0].snapshot, finishedAt: new Date() }).returning();
+    expect(await publicSiteFor(db, storage, 'http://x', 1)).toBeNull();
+    expect((await publicSiteFor(db, storage, 'http://x', numero))!.publicacion.numero).toBe(numero);
+  });
+
+  it('el formato sale de la copia', async () => {
+    const [p] = await db.select().from(publication);
+    await db.update(publication).set({ snapshot: { ...(p.snapshot as object), formato: 1 } });
+    expect((await publicSiteFor(db, storage, 'http://x', null))!.formato).toBe(1);
+  });
 });
