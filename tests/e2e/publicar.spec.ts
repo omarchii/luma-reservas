@@ -1,11 +1,12 @@
 import { rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { LAST_PUBLISH_FAILED, PUBLISH_DONE } from '../../src/lib/publish/messages';
 import { COACH, DUENA, reload, visit } from './helpers';
 
 // El servidor de pruebas lee este archivo (playwright.config): "falla" hace que la publicación termine mal.
 // Sin archivo, todo sale bien. Cada prueba lo pone si lo necesita y se borra al terminar.
-const SIM = '.publicar-simulado-e2e';
+const SIM = path.resolve(__dirname, '../../.publicar-simulado-e2e');
 const PUBLISH_BUTTON = /^Publicar \d+ cambios?$/;
 const PHONE_CHANGE = 'Cambió el teléfono del estudio';
 // La publicación del simulador dura 2 s; el panel pregunta cada 5 s cómo va.
@@ -73,6 +74,7 @@ test.describe('publicar (dueña)', () => {
     await expect(page.getByText(LAST_PUBLISH_FAILED)).toBeVisible();
     await expect(renglon(page)).toBeVisible();
     await page.getByRole('button', { name: PUBLISH_BUTTON }).click();
+    await expect(page.getByRole('heading', { name: 'Publicando tu página…' })).toBeVisible();
     await expect(failed).toBeVisible(PUBLISHING);
 
     rmSync(SIM, { force: true });
@@ -137,6 +139,7 @@ test.describe('Mi perfil (coach)', () => {
 
   test('no entra a revisar y publicar', async ({ page }) => {
     await visit(page, '/panel/publicar');
+    await expect(page.getByRole('heading', { name: 'No tienes acceso a esta sección' })).toBeVisible();
     await expect(page.getByRole('button', { name: PUBLISH_BUTTON })).toHaveCount(0);
   });
 });
