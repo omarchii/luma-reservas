@@ -246,8 +246,15 @@ function Photo({ url }: { url: string | null }) {
 function Details({ item }: { item: Item }) {
   return (
     <>
-      <span className="block font-medium break-words">{item.name}</span>
-      <span className="block text-base break-words text-muted-foreground">{item.role}</span>
+      {/* Las comas van pegadas al texto: el lector lee "Ana, Coach, oculta de la página" sin espacios antes de la coma. */}
+      <span className="block font-medium break-words">
+        {item.name}
+        <span className="sr-only">,</span>
+      </span>
+      <span className="block text-base break-words text-muted-foreground">
+        {item.role}
+        {!item.visible && <span className="sr-only">,</span>}
+      </span>
       {!item.visible && (
         <Badge variant="outline" className="mt-1 h-auto px-2.5 py-0.5 text-sm">
           Oculta de la página

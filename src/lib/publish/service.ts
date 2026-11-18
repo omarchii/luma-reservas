@@ -254,11 +254,29 @@ async function userName(db: DbOrTx, id: string | null) {
  * Todo lo que el panel muestra sobre la página publicada, para la persona que ve la pantalla. Se arma en una
  * sola lectura (repeatable read): el número, los renglones y quién hizo cada uno salen de la misma vista de la base.
  */
-export function getPublishView(db: Db, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now = new Date()): Promise<PublishView> {
-  return db.transaction((tx) => buildPublishView(tx, viewer, storage, now, db), { isolationLevel: 'repeatable read' });
+export function getPublishView(
+  db: Db,
+  viewer: Actor,
+  storage: Pick<PhotoStorage, 'url'>,
+  opts: { readOnly?: boolean; now?: Date } = {},
+): Promise<PublishView> {
+  const now = opts.now ?? new Date();
+  const readOnly = opts.readOnly ?? false;
+  return db.transaction((tx) => buildPublishView(tx, viewer, storage, now, db, readOnly), { isolationLevel: 'repeatable read' });
 }
 
-async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now: Date, root: object): Promise<PublishView> {
+/** Cuántos cambios hay en cada pantalla del panel: el aviso de Estudio, Equipo y Galería dice solo los suyos. */
+function countByArea(changes: SiteChange[]): PublishView['countByArea'] {
+  const out = { estudio: 0, equipo: 0, galeria: 0 };
+  for (const c of changes) {
+    if (c.target.kind === 'setting') out.estudio++;
+    else if (c.target.kind === 'gallery') out.galeria++;
+    else out.equipo++;
+  }
+  return out;
+}
+
+async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoStorage, 'url'>, now: Date, root: object, readOnly: boolean): Promise<PublishView> {
   // Una tras otra, como en pendingChanges: dentro de una transacción no se pueden mandar a la vez.
   const { done, current, changes } = await pendingChangesCached(db, root);
   const run = await running(db);
@@ -285,7 +303,9 @@ async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoSt
     : [];
   return {
     canPublish,
+    readOnly,
     count: changes.length,
+    countByArea: countByArea(changes),
     changes: changeViews,
     missingAlt: missingAltSlots(current),
     running: run ? { numero: run.numero } : null,

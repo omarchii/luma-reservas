@@ -33,7 +33,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const [pending, unread, publish] = await Promise.all([
     can(member, 'perfil.aprobar') ? countPendingRequests(db, member) : 0,
     countUnread(db, member.id),
-    getPublishView(db, member, getPhotoStorage()),
+    getPublishView(db, member, getPhotoStorage(), { readOnly: !!viewed }),
   ]);
   const at = renderStamp();
   return (

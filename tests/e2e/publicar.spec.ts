@@ -114,6 +114,8 @@ test.describe('publicar (dueña)', () => {
   test('en el teléfono, Publicar está en la barra de abajo', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'Solo teléfono');
     await cambiarTelefono(page, telefonoNuevo());
+    // El lector lee el número pegado al nombre, sin espacios antes de la coma.
+    await expect(page.getByRole('navigation', { name: 'Menú inferior' }).getByRole('link', { name: /^Publicar, \d+ sin publicar$/ })).toBeVisible();
     await page.getByRole('navigation', { name: 'Menú inferior' }).getByRole('link', { name: /^Publicar/ }).click();
     await expect(page).toHaveURL(/\/panel\/publicar$/);
     await expect(renglon(page)).toBeVisible();

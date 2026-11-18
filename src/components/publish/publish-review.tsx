@@ -4,7 +4,7 @@ import { Check, CircleAlert, ExternalLink, RotateCcw, Send } from 'lucide-react'
 import Link from 'next/link';
 import { useCallback, useEffect, useRef } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { LAST_PUBLISH_FAILED, PUBLISH_DONE, publishButtonText, reviewTitle, whenByText } from '@/lib/publish/messages';
+import { LAST_PUBLISH_FAILED, PUBLISH_DONE, publishButtonText, reviewTitle, VIEW_AS_NO_PUBLISH, whenByText } from '@/lib/publish/messages';
 import type { ChangeView, PublishView } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
 import { ChangeList } from './change-list';
@@ -151,7 +151,7 @@ export function PublishReview() {
   else {
     content = (
       <div className="flex flex-col gap-6">
-        {failed && <Failed disabled={busy || missing > 0} onRetry={() => void publish()} />}
+        {failed && <Failed disabled={busy || missing > 0 || view.readOnly} onRetry={() => void publish()} />}
         {!failed && view.lastFailed && view.count > 0 && (
           <p className="flex items-start gap-3 rounded-2xl bg-secondary p-5">
             <CircleAlert className="mt-1 size-5 shrink-0 text-muted-foreground" aria-hidden />
@@ -175,14 +175,26 @@ export function PublishReview() {
                 </Link>
               </div>
             )}
-            <ChangeList changes={view.changes} busy={busy} onRevert={onRevert} />
+            <ChangeList changes={view.changes} busy={busy || view.readOnly} onRevert={onRevert} />
             {!failed && (
               <div className="flex flex-col gap-2">
-                <Button size="lg" className="min-h-14 rounded-full text-lg" disabled={busy || missing > 0} onClick={() => void publish()}>
+                <Button
+                  size="lg"
+                  className="min-h-14 rounded-full text-lg"
+                  disabled={busy || missing > 0 || view.readOnly}
+                  aria-describedby={view.readOnly ? 'revision-ver-como' : undefined}
+                  onClick={() => void publish()}
+                >
                   <Send className="size-5" aria-hidden />
                   {busy ? 'Publicando…' : publishButtonText(view.count)}
                 </Button>
-                <p className="text-center text-base text-muted-foreground">Toma un par de minutos. Puedes seguir trabajando mientras tanto.</p>
+                {view.readOnly ? (
+                  <p id="revision-ver-como" className="text-center text-base text-muted-foreground">
+                    {VIEW_AS_NO_PUBLISH}
+                  </p>
+                ) : (
+                  <p className="text-center text-base text-muted-foreground">Toma un par de minutos. Puedes seguir trabajando mientras tanto.</p>
+                )}
               </div>
             )}
           </>
