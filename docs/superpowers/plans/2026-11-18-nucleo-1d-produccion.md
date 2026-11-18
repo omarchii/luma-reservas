@@ -3196,3 +3196,6 @@ Todo sin texto técnico en pantalla. Con esto queda cerrado el proyecto 1.
 - Railway Pro o PITR antes de abrir reservas (condición del sub-proyecto 2).
 - Traspaso del dominio (propiedad y titular) antes del 13-feb-2027 y cuentas al estudio → pasos del usuario.
 - Galería en computadora queda más alta (cuadros cuadrados de verdad) → confirmar con la dueña en la prueba real.
+- El sello del caché de la vista de publicar usa `max(updated_at)` con la hora de la app: dos guardados que se traslapan pueden dejar la diferencia vieja en pantalla hasta el siguiente guardado → mejora menor (sumar `version` al sello).
+- La limpieza de fotos relee todas las copias publicadas por cada foto candidata (crece con el tiempo) → optimizar cuando haya muchas publicaciones.
+- Mi perfil no usa `useVersionedForm`: no tiene versión ni choque (es "enviar para revisión"), así que se dejó fuera a propósito.
