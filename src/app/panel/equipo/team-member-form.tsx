@@ -25,6 +25,7 @@ const EMPTY: TeamFormValues = { name: '', role: 'Instructora', certification: ''
 const same = (a: TeamFormValues, b: TeamFormValues) => JSON.stringify(a) === JSON.stringify(b);
 const pick = (v: TeamFormValues): TeamFormValues => ({ name: v.name, role: v.role, certification: v.certification, bio: v.bio, kind: v.kind, photoId: v.photoId });
 
+// Los avisos de ocultar y mostrar comparten un id para reemplazarse entre sí, no para juntarse.
 const VISIBLE_TOAST = 'equipo-visible';
 
 const pill =
@@ -51,6 +52,11 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
   // Lo que está guardado en el servidor, y lo pedido mientras otro cambio iba en camino (se manda después).
   const visibleRef = useRef(visible);
   const queuedVisible = useRef<boolean | null>(null);
+  // Al tocar "Deshacer", sonner quita ese aviso 200 ms después por su id. Si el siguiente aviso usara el
+  // mismo id y llegara antes, sonner lo tomaría como el mismo aviso y lo quitaría también. Por eso, cada
+  // "Deshacer" estrena id para lo que sigue.
+  const visibleToastRound = useRef(0);
+  const visibleToast = () => `${VISIBLE_TOAST}-${visibleToastRound.current}`;
   // Lo último escrito, para saber al volver del servidor si la persona siguió escribiendo.
   const latest = useRef(values);
   const dirty = !same(values, saved);
@@ -176,7 +182,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
     if (visibleInFlight.current) {
       // Por ejemplo, "Deshacer" mientras todavía se oculta: se hace en cuanto termine.
       queuedVisible.current = next;
-      toast('Un momento, se está guardando el cambio anterior.', { id: VISIBLE_TOAST });
+      toast('Un momento, se está guardando el cambio anterior.', { id: visibleToast() });
       return;
     }
     visibleInFlight.current = true;
@@ -186,7 +192,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
       const r = await setTeamVisibleAction(existing.id, next);
       if (!r.ok) {
         queuedVisible.current = null;
-        toast.error(r.message, { id: VISIBLE_TOAST });
+        toast.error(r.message, { id: visibleToast() });
         return;
       }
       visibleRef.current = next;
@@ -196,14 +202,20 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
       if (queuedVisible.current !== null) return;
       if (!next && offerUndo) {
         toast(`Ocultaste a ${name}. No saldrá en tu página cuando publiques.`, {
-          id: VISIBLE_TOAST,
+          id: visibleToast(),
           duration: 10000,
-          action: { label: 'Deshacer', onClick: () => void changeVisible(true, false) },
+          action: {
+            label: 'Deshacer',
+            onClick: () => {
+              visibleToastRound.current += 1;
+              void changeVisible(true, false);
+            },
+          },
         });
-      } else if (next) toast.success(`${name} volverá a salir en tu página cuando publiques.`, { id: VISIBLE_TOAST });
+      } else if (next) toast.success(`${name} volverá a salir en tu página cuando publiques.`, { id: visibleToast() });
     } catch {
       queuedVisible.current = null;
-      toast.error(NETWORK_ERROR, { id: VISIBLE_TOAST });
+      toast.error(NETWORK_ERROR, { id: visibleToast() });
     } finally {
       visibleInFlight.current = false;
       setChangingVisible(false);
@@ -211,7 +223,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
       queuedVisible.current = null;
       if (queued !== null) {
         if (queued !== visibleRef.current) void changeVisible(queued, false);
-        else toast.dismiss(VISIBLE_TOAST);
+        else toast.dismiss(visibleToast());
       }
     }
   }
