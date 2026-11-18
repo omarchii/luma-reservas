@@ -11,7 +11,8 @@ import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import { ALREADY_PUBLISHING, MISSING_ALT, NOTHING_TO_PUBLISH, PUBLISH_FAILED } from '@/lib/publish/messages';
 import { DispatchUncertainError, type Publisher, type RunCheck } from '@/lib/publish/providers';
-import { CHECK_EVERY_MS, RUN_TIMEOUT_MS, TOTAL_TIMEOUT_MS, finishPublication, getPublishView, lastDone, refreshPublication, startPublication } from '@/lib/publish/service';
+import { CHECK_EVERY_MS, RUN_TIMEOUT_MS, TOTAL_TIMEOUT_MS, finishPublication, getPublishView, pendingChangesCached, lastDone, refreshPublication, startPublication } from '@/lib/publish/service';
+import * as siteModule from '@/lib/publish/site';
 import { buildPublicSite, type SiteSnapshot } from '@/lib/publish/site';
 import { getSetting, saveSetting } from '@/lib/settings/service';
 import { approveProfileChange, submitProfileChange } from '@/lib/team/requests';
@@ -435,5 +436,20 @@ describe('publicar: quién, cuándo y qué entra', () => {
     err.mockRestore();
     expect(f.publisher.dispatch).not.toHaveBeenCalled();
     expect((await getPublishView(db, duena, storage)).running).toBeNull();
+  });
+});
+
+describe('publicar: reutilización del estado', () => {
+  it('pendingChangesCached no vuelve a armar la copia si nada cambió', async () => {
+    const duena = await makeMember(db);
+    const spy = vi.spyOn(siteModule, 'buildPublicSite');
+    await pendingChangesCached(db);
+    await pendingChangesCached(db);
+    expect(spy).toHaveBeenCalledTimes(1);
+    const rec = (await getSetting(db, 'redes'))!;
+    await saveSetting(db, duena, 'redes', { ...rec.value, instagram: 'https://instagram.com/otra' }, { expectedVersion: rec.version });
+    await pendingChangesCached(db);
+    expect(spy).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
   });
 });
