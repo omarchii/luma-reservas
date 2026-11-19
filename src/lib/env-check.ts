@@ -17,6 +17,9 @@ export function checkEnv(env: Record<string, string | undefined> = process.env) 
     if (!env.BETTER_AUTH_SECRET) throw new Error('Falta BETTER_AUTH_SECRET en producción');
     if (!env.BETTER_AUTH_URL) throw new Error('Falta BETTER_AUTH_URL en producción');
     if (!env.CORREO_DESARROLLADOR) throw new Error('Falta CORREO_DESARROLLADOR en producción (a dónde llegan los avisos técnicos, como el vencimiento del token)');
+    if (env.PHOTO_STORAGE === 'r2' && !/^[0-9a-f]{32}$/.test(env.R2_ACCOUNT_ID ?? '')) {
+      throw new Error('R2_ACCOUNT_ID debe ser el Account ID de Cloudflare (32 caracteres, letras a-f y números). No pegues ahí el "Token value".');
+    }
   }
 }
 
