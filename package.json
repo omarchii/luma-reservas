@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "correos:vista": "tsx scripts/vista-correos.ts",
     "test:watch": "vitest",
     "test:pg": "vitest run --config vitest.pg.config.mts",
     "test:e2e": "playwright test",
