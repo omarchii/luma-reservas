@@ -60,7 +60,7 @@ Se leen de `.env.local` (ver `.env.example`).
 | `LIMPIEZA` | `1` corre la limpieza diaria también en local | opcional | no |
 | `NEXT_PUBLIC_WEB_URL` | Dirección de la web para "Ver mi página" | opcional (sin ella, `https://lumapilates.mx`) | recomendada |
 
-Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; si falta `PUBLISH_PROVIDER`, trae un valor que no es `simulado` ni `github`, o es `github` sin `GITHUB_TOKEN_PUBLICAR` o `GITHUB_REPO`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace la revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`.
+Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `r2` `R2_ACCOUNT_ID` no es el Account ID de Cloudflare (32 caracteres, letras a-f y números); si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; si falta `PUBLISH_PROVIDER`, trae un valor que no es `simulado` ni `github`, o es `github` sin `GITHUB_TOKEN_PUBLICAR` o `GITHUB_REPO`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace la revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`.
 
 ## Pruebas
 
@@ -111,7 +111,7 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 
 ### Variables
 
-`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <no-responder@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `CORREO_DESARROLLADOR`.
+`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <hola@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `CORREO_DESARROLLADOR`.
 
 `R2_PUBLIC_URL` y `NEXT_PUBLIC_WEB_URL` se leen al construir: si cambian, hay que volver a desplegar.
 
@@ -119,6 +119,13 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 
 - El healthcheck `/api/salud` responde y el despliegue queda activo.
 - Revisar en el registro de Railway que no salga el aviso [ip] (falta X-Real-IP): si sale, `app.lumapilates.mx` tiene la nube naranja de Cloudflare y hay que ponerla gris.
+
+### Correo `hola@` (Cloudflare Email Routing)
+
+- Se activa en Cloudflare › lumapilates.mx › Email › Email Routing, y se verifica el buzón de destino.
+- Regla `hola@lumapilates.mx` → buzón de pruebas del desarrollador; en la entrega, al del estudio.
+- Cloudflare agrega los registros MX y cambia el SPF de la raíz.
+- DMARC y los registros de Resend no se tocan.
 
 ### Token de GitHub para publicar
 
@@ -130,11 +137,12 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 
 Con la herramienta de Railway (`npm i -g @railway/cli` y `railway login`, `railway link` al proyecto):
 
-1. En Railway › Postgres › Settings › Networking, activar la conexión pública (TCP proxy) solo para esto. En la app, agregar la variable `DATABASE_PUBLIC_URL=${{Postgres.DATABASE_PUBLIC_URL}}`.
+1. En Railway › Postgres › Settings › Networking, activar el acceso público (**Add Public Access**) solo para esto. En la **app**, agregar la variable `DATABASE_PUBLIC_URL=${{Postgres.DATABASE_PUBLIC_URL}}`. Nunca va en las variables de Postgres: allá debe quedar la fórmula original, `postgresql://${{PGUSER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_TCP_PROXY_DOMAIN}}:${{RAILWAY_TCP_PROXY_PORT}}/${{PGDATABASE}}`.
 2. En PowerShell, desde `reservas`: `$env:USAR_URL_PUBLICA='1'; $env:PHOTO_STORAGE='r2'`.
 3. Fotos de la web a R2: `railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm fotos:importar ../web`.
-4. Las dueñas: `railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm crear-duena --nombre "Ximena" --correo <su correo>` (y Valeria y Angelia). Les llega la invitación.
-5. Quitar `DATABASE_PUBLIC_URL` de la app y desactivar la conexión pública de Postgres.
+4. Quitar `DATABASE_PUBLIC_URL` de la app y desactivar el acceso público de Postgres.
+
+Las cuentas de las dueñas **no** se crean en la carga inicial, porque la invitación les llega en ese momento. Se crean al entregar, con `railway ssh --service app -- pnpm crear-duena --nombre "…" --correo …` (una por cada dueña). Corre dentro de Railway y no necesita abrir la base.
 
 ### Migraciones
 
