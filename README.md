@@ -123,7 +123,7 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 ### Token de GitHub para publicar
 
 - De grano fino, dueño `omarchii`, solo el repo `luma-web`, permiso **Actions: lectura y escritura**, 1 año.
-- **Vence el: (anotar la fecha al crearlo).**
+- **Vence el: 18 de noviembre de 2027** (creado el 18 de noviembre de 2026, nombre `luma-reservas-publicar`).
 - 30 días antes, el sistema manda un correo a `CORREO_DESARROLLADOR`. Para cambiarlo: crear uno nuevo igual, pegarlo en `GITHUB_TOKEN_PUBLICAR` en Railway y anotar la fecha nueva aquí.
 
 ### Carga inicial (una vez, desde la computadora)
