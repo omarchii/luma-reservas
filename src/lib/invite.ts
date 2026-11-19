@@ -5,6 +5,8 @@ import { user } from '@/db/schema';
 import { auth as defaultAuth, RESET_LINK_SECONDS, type Auth } from '@/lib/auth';
 import { sendEmail } from '@/lib/email';
 import type { EmailMessage } from '@/lib/email/drivers';
+import { emailAssetsBase } from '@/lib/email/assets';
+import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
 import { UserFacingError } from '@/lib/errors';
 import { deleteResetTokens } from '@/lib/reset-tokens';
@@ -41,7 +43,8 @@ export function createInviteSender(deps: InviteSenderDeps) {
       expiresAt: new Date(Date.now() + seconds * 1000),
     });
     const url = `${ctx.baseURL}/reset-password/${token}?callbackURL=${encodeURIComponent(SET_PASSWORD_PATH)}`;
-    await deps.send({ to: u.email, ...accountEmail({ kind: u.emailVerified ? 'reset' : 'invite', name: u.name, url }) });
+    const footer = await loadEmailFooter(deps.db);
+    await deps.send({ to: u.email, ...accountEmail({ kind: u.emailVerified ? 'reset' : 'invite', name: u.name, url, footer, assetsBase: emailAssetsBase() }) });
   };
 }
 

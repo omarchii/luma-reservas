@@ -7,6 +7,8 @@ import { db, type Db } from '@/db';
 import * as schema from '@/db/schema';
 import { IP_HEADER } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
+import { emailAssetsBase } from '@/lib/email/assets';
+import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
 import { VIEW_AS_COOKIE } from '@/lib/view-as';
 
@@ -57,7 +59,8 @@ export function createAuth(database: Db) {
         if ((user as { active?: boolean }).active === false) return;
         const kind = user.emailVerified ? 'reset' : 'invite';
         try {
-          await sendEmail({ to: user.email, ...accountEmail({ kind, name: user.name, url }) });
+          const footer = await loadEmailFooter(database);
+          await sendEmail({ to: user.email, ...accountEmail({ kind, name: user.name, url, footer, assetsBase: emailAssetsBase() }) });
         } catch (err) {
           // Better Auth esconde este error (para no revelar si el correo existe): queda en el registro del servidor.
           console.error(`[correo] no salió el correo de "${kind === 'reset' ? 'cambiar contraseña' : 'invitación'}" para la cuenta ${user.id}`, err);

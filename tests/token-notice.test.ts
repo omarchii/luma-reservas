@@ -23,14 +23,14 @@ describe('aviso del token', () => {
 
 describe('correo del token', () => {
   it('antes de vencer: dice cuántos días faltan y los pasos', () => {
-    const m = tokenEmail({ daysLeft: 20, repo: 'dueno/luma-web' });
+    const m = tokenEmail({ daysLeft: 20, repo: 'dueno/luma-web', footer: {}, assetsBase: 'https://x.mx/correo' });
     expect(m.subject).toBe('El botón Publicar de LÜMA deja de funcionar pronto');
     expect(m.text).toContain('vence en 20 días');
     expect(m.text).toContain('dueno/luma-web');
     expect(m.text).toContain('GITHUB_TOKEN_PUBLICAR');
   });
   it('ya vencido: cambia el asunto', () => {
-    const m = tokenEmail({ daysLeft: -1, repo: '' });
+    const m = tokenEmail({ daysLeft: -1, repo: '', footer: {}, assetsBase: 'https://x.mx/correo' });
     expect(m.subject).toBe('El botón Publicar de LÜMA dejó de funcionar');
     expect(m.text).toContain('venció hace 1 día');
   });
