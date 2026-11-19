@@ -43,6 +43,20 @@ function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+/** Solo https, http, mailto y tel. Cualquier otro esquema, o lo que no se pueda leer, queda en "#". */
+export function safeUrl(u: string): string {
+  try {
+    return ['https:', 'http:', 'mailto:', 'tel:'].includes(new URL(u).protocol) ? u : '#';
+  } catch {
+    return '#';
+  }
+}
+
+/** Para el texto simple: "etiqueta: url", o solo la etiqueta si la URL se rechazó. */
+function textLink(label: string, url: string): string {
+  return safeUrl(url) === '#' ? label : `${label}: ${url}`;
+}
+
 /** Texto de datos con saltos de línea: se escapa y cada salto queda como <br>. */
 function escLines(s: string): string {
   return esc(s).replace(/\r?\n/g, '<br>');
@@ -64,11 +78,11 @@ function small(content: string, cls: 't-ink' | 't-soft', marginBottom: number): 
 }
 
 function accentLink(url: string, label: string): string {
-  return `<a class="t-accent" href="${esc(url)}" target="_blank" style="color:#9c5449;font-weight:500;text-decoration:underline;">${label}</a>`;
+  return `<a class="t-accent" href="${esc(safeUrl(url))}" target="_blank" style="color:#9c5449;font-weight:500;text-decoration:underline;">${label}</a>`;
 }
 
 function footerLink(url: string, label: string): string {
-  return `<a href="${esc(url)}" class="t-soft" target="_blank" style="color:#6b625b;text-decoration:underline;">${label}</a>`;
+  return `<a href="${esc(safeUrl(url))}" class="t-soft" target="_blank" style="color:#6b625b;text-decoration:underline;">${label}</a>`;
 }
 
 const PREHEADER_FILL = '&#847;&zwnj;&nbsp;'.repeat(90);
@@ -182,7 +196,7 @@ function button(b: { label: string; url: string }): string {
   return `<table role="presentation" class="btn-t" cellpadding="0" cellspacing="0" border="0" style="margin:0;">
   <tr>
     <td class="btn-td" align="center" bgcolor="#9c5449" style="background-color:#9c5449;border-radius:28px;mso-padding-alt:16px 34px 16px 34px;">
-      <a class="btn-a" href="${esc(b.url)}" target="_blank" style="display:inline-block;padding:16px 34px 16px 34px;border:1px solid #9c5449;border-radius:28px;background-color:#9c5449;${SANS.replace('mso-line-height-rule:exactly;', '')}font-size:17px;line-height:22px;font-weight:600;color:#fffdf8;text-decoration:none;text-align:center;mso-line-height-rule:exactly;">${esc(b.label)}</a>
+      <a class="btn-a" href="${esc(safeUrl(b.url))}" target="_blank" style="display:inline-block;padding:16px 34px 16px 34px;border:1px solid #9c5449;border-radius:28px;background-color:#9c5449;${SANS.replace('mso-line-height-rule:exactly;', '')}font-size:17px;line-height:22px;font-weight:600;color:#fffdf8;text-decoration:none;text-align:center;mso-line-height-rule:exactly;">${esc(b.label)}</a>
     </td>
   </tr>
 </table>`;
@@ -211,7 +225,7 @@ ${body}
 }
 
 function fallback(url: string): string {
-  const u = esc(url);
+  const u = esc(safeUrl(url));
   return small(
     `Si el botón no abre, copia y pega esta dirección en tu navegador:<br><a class="t-soft" href="${u}" target="_blank" style="color:#6b625b;text-decoration:underline;word-break:break-all;">${u}</a>`,
     't-soft',
@@ -249,7 +263,7 @@ function card(input: EmailInput): string {
 
   // Lo que sigue a los párrafos de entrada decide su último margen (26 antes del botón, 24 antes de la ficha).
   const nextMargin = input.button ? 26 : hasDetails ? 24 : hasTail ? 14 : 0;
-  input.intro.forEach((p, i) => out.push(para(esc(p), i === input.intro.length - 1 ? nextMargin : 14)));
+  input.intro.forEach((p, i) => out.push(para(escLines(p), i === input.intro.length - 1 ? nextMargin : 14)));
 
   if (input.button) {
     out.push(button(input.button));
@@ -260,7 +274,7 @@ function card(input: EmailInput): string {
     out.push(details(input.details!));
     if (hasTail) out.push(spacer(22));
   }
-  after.forEach((p, i) => out.push(para(esc(p), i === after.length - 1 && !showFallback ? 0 : 14)));
+  after.forEach((p, i) => out.push(para(escLines(p), i === after.length - 1 && !showFallback ? 0 : 14)));
   if (showFallback) out.push(fallback(input.button!.url));
 
   const wa = input.footer.whatsapp;
@@ -304,17 +318,17 @@ ${out.join('\n')}
 
 function toText(input: EmailInput): string {
   const blocks: string[] = [input.heading, ...input.intro];
-  if (input.button) blocks.push(`${input.button.label}: ${input.button.url}`);
-  if (input.details?.length) blocks.push(input.details.map((r) => `${r.label}: ${r.value.replace(/\s*\r?\n\s*/g, ' ')}`).join('\n'));
+  if (input.button) blocks.push(textLink(input.button.label, input.button.url));
+  if (input.details?.length) blocks.push(input.details.map((r) => `${r.label}: ${r.value.replace(/[ \t]*\r?\n\s*/g, '\n  ')}`).join('\n'));
   blocks.push(...(input.after ?? []));
   const f = input.footer;
-  if (input.help && f.whatsapp) blocks.push(`${input.help} Escríbenos por WhatsApp ${f.whatsapp.texto}: ${f.whatsapp.url}`);
+  if (input.help && f.whatsapp) blocks.push(`${input.help} Escríbenos por ${textLink(`WhatsApp ${f.whatsapp.texto}`, f.whatsapp.url)}`);
   if (input.signoff) blocks.push(`${input.signoff}\n${SIGNATURE}`);
   const pie = ['LÜMA Pilates'];
   if (f.direccion) pie.push(f.direccion);
-  if (f.mapa) pie.push(`Mapa: ${f.mapa}`);
-  if (f.whatsapp) pie.push(`WhatsApp ${f.whatsapp.texto}: ${f.whatsapp.url}`);
-  if (f.instagram) pie.push(`Instagram ${f.instagram.texto}: ${f.instagram.url}`);
+  if (f.mapa && safeUrl(f.mapa) !== '#') pie.push(`Mapa: ${f.mapa}`);
+  if (f.whatsapp) pie.push(textLink(`WhatsApp ${f.whatsapp.texto}`, f.whatsapp.url));
+  if (f.instagram) pie.push(textLink(`Instagram ${f.instagram.texto}`, f.instagram.url));
   pie.push(input.reason);
   blocks.push(pie.join('\n'));
   return blocks.join('\n\n') + '\n';
