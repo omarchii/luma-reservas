@@ -6,7 +6,7 @@ Spec madre: `2026-11-15-nucleo-plataforma-design.md` (su definición de terminad
 
 ## Objetivo
 
-Poner el sistema en producción y cerrar el proyecto 1. Al terminar, la dueña entra desde su celular a `reservas.lumapilates.mx`, cambia un teléfono y la foto de una coach, pulsa **Publicar en mi página** y en unos minutos `lumapilates.mx` muestra el cambio, sin tocar código ni terminal.
+Poner el sistema en producción y cerrar el proyecto 1. Al terminar, la dueña entra desde su celular a `app.lumapilates.mx`, cambia un teléfono y la foto de una coach, pulsa **Publicar en mi página** y en unos minutos `lumapilates.mx` muestra el cambio, sin tocar código ni terminal.
 
 1D incluye, además, todos los pendientes de endurecimiento, pantalla, accesibilidad y código que dejaron 1A, 1B y 1C, salvo los que esta spec manda a otro sub-proyecto o descarta con su razón.
 
@@ -27,9 +27,11 @@ Poner el sistema en producción y cerrar el proyecto 1. Al terminar, la dueña e
 | Correo | Resend, plan gratis (3,000 correos al mes, 100 al día). Remitente `LÜMA Pilates <no-responder@lumapilates.mx>`. |
 | Fotos | Cloudflare R2, bucket `luma-fotos`, dominio `fotos.lumapilates.mx`. Capa gratis: 10 GB y 1 millón de escrituras al mes. |
 | Publicar | Token de grano fino del usuario, solo el repo `luma-web`, permiso **Actions: lectura y escritura**, vigencia de 1 año. |
-| Dirección del sistema | `reservas.lumapilates.mx`, CNAME a Railway **solo DNS** (nube gris), para que Railway vea la IP real. |
+| Dirección del sistema | `app.lumapilates.mx`, CNAME a Railway **solo DNS** (nube gris), para que Railway vea la IP real. |
 | Configuración de Railway | En su panel, a mano, documentada en el README. Railway retiró `railway.json`: un servicio nuevo no lo puede usar y deja de leerse el 2026-12-01 (docs.railway.com/infrastructure-as-code). |
 | Pruebas con Postgres real | `embedded-postgres` en local (Postgres de verdad, sin Docker), en un comando aparte `pnpm test:pg`. |
+
+Cambio del 2026-11-18, durante B3: el sistema y su admin quedan en `app.lumapilates.mx`, porque van a ser más que reservas. `reservas.lumapilates.mx` se guarda para la parte de las clientas (reservar y comprar paquetes), que se diseña en el sub-proyecto 2. El dominio no se conecta hasta que todo esté probado.
 
 Fuentes de precios y límites, leídas el 2026-11-18: railway.com/pricing, docs.railway.com (plans, backups, point-in-time-recovery, pre-deploy-command, public-networking/specs-and-limits), resend.com/pricing, resend.com/docs/add-a-domain, developers.cloudflare.com/r2/pricing y r2/buckets/public-buckets, docs.github.com (workflows REST 2026-03-10, permisos de tokens de grano fino), support.squarespace.com (permisos y propiedad de dominios).
 
@@ -37,10 +39,10 @@ Fuentes de precios y límites, leídas el 2026-11-18: railway.com/pricing, docs.
 
 ```
 lumapilates.mx ──────────── Cloudflare Pages (luma-web)
-reservas.lumapilates.mx ─── Railway: app Next.js ── Postgres (Railway, red interna)
+app.lumapilates.mx ─── Railway: app Next.js ── Postgres (Railway, red interna)
 fotos.lumapilates.mx ────── Cloudflare R2 (bucket luma-fotos)
 correo ─────────────────── Resend
-Publicar ───────────────── token de GitHub → workflow Deploy Pages de luma-web → lee reservas.lumapilates.mx/api/public/site
+Publicar ───────────────── token de GitHub → workflow Deploy Pages de luma-web → lee app.lumapilates.mx/api/public/site
 ```
 
 - **Railway.** Un proyecto con dos servicios, Postgres y la app. La app se despliega con cada push a `main` del repo privado `omarchii/luma-reservas`.
@@ -48,9 +50,9 @@ Publicar ───────────────── token de GitHub →
   - Ruta de salud: `/api/salud`. Railway espera a que conteste antes de cambiar de versión. Contesta 200 si la app arrancó y la base responde; no expone nada privado.
   - Comandos de construcción y arranque: `pnpm build` y `pnpm start`. Node 22.23.4 fijo (`engines` y `.node-version`) y pnpm 11.1.1 (`packageManager`).
   - `DATABASE_URL` usa la URL interna de Postgres (`${{Postgres.DATABASE_URL}}`). El pool de conexiones tiene tamaño fijo.
-- **Variables de producción.** `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://reservas.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx` (se lee al construir), `CORREO_DESARROLLADOR` (avisos técnicos, ver abajo).
+- **Variables de producción.** `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx` (se lee al construir), `CORREO_DESARROLLADOR` (avisos técnicos, ver abajo).
 - **Correo con DMARC `reject`.** Los TXT de la raíz se quedan. Resend pone su SPF en su subdominio de envío y firma con DKIM propio (`resend._domainkey`), así que DMARC pasa por DKIM alineado.
-- **Web.** Variable del repo `luma-web`: `SISTEMA_URL=https://reservas.lumapilates.mx`.
+- **Web.** Variable del repo `luma-web`: `SISTEMA_URL=https://app.lumapilates.mx`.
 
 ## Bloque B1: endurecer en local
 
@@ -177,7 +179,7 @@ Lo que crea o cambia algo en GitHub, Railway, Cloudflare o Resend se hace solo d
    3. En Postgres › Backups, activar los respaldos programados y, si aparece, "Enable PITR".
    4. Agregar la app desde el repo `luma-reservas`, rama `main`.
    5. En los ajustes de la app, copiar del README los comandos (construir, arrancar, previo al despliegue) y la ruta de salud.
-   6. Agregar el dominio `reservas.lumapilates.mx`. Railway da un CNAME y un TXT de verificación.
+   6. Agregar el dominio `app.lumapilates.mx`. Railway da un CNAME y un TXT de verificación.
 3. **Cloudflare DNS.** En la zona `lumapilates.mx`, agregar el CNAME y el TXT de Railway con la nube **gris** (solo DNS).
 4. **Cloudflare R2.**
    1. Activar R2 (puede pedir una tarjeta aunque no cobre).
@@ -193,7 +195,7 @@ Lo que crea o cambia algo en GitHub, Railway, Cloudflare o Resend se hace solo d
 6. **Token de GitHub.**
    1. En GitHub › Settings › Developer settings › Fine-grained tokens, crear uno con dueño `omarchii`, solo el repo `luma-web`, el permiso Actions en lectura y escritura, y 1 año de vigencia.
    2. Anotar la fecha de vencimiento en el README.
-   3. En `luma-web` › Settings › Variables › Actions, agregar `SISTEMA_URL=https://reservas.lumapilates.mx`.
+   3. En `luma-web` › Settings › Variables › Actions, agregar `SISTEMA_URL=https://app.lumapilates.mx`.
 7. **Secretos en Railway.** Pegar en las variables de la app los valores de los pasos 4 a 6, el secreto de sesiones (se genera con `npx -y auth@1.7.25 secret`) y el correo para avisos técnicos.
 8. **Carga inicial, una vez, desde la computadora.**
    1. Instalar la herramienta de Railway e iniciar sesión.
@@ -211,7 +213,7 @@ Las corre el desarrollador con permiso del usuario:
 
 1. `/api/salud` contesta, y el registro de Railway muestra que corrió `release`.
 2. Subir una foto desde el panel: llega a R2 y se ve en `fotos.lumapilates.mx`. Con esto se confirma que `Content-Length` llega hasta `/api/fotos`; si no llegara, se ajusta la revisión del 411.
-3. Una invitación de prueba llega por Resend, no cae en spam y su enlace abre `reservas.lumapilates.mx`.
+3. Una invitación de prueba llega por Resend, no cae en spam y su enlace abre `app.lumapilates.mx`.
 4. Una primera publicación real: la corrida sale en GitHub como "Publicación N", termina bien y el commit de la copia no dispara otro despliegue. `lumapilates.mx` no cambia, porque los datos son iguales.
 5. Cinco intentos fallidos de entrar desde una IP bloquean solo esa IP.
 
@@ -224,7 +226,7 @@ Las corre el desarrollador con permiso del usuario:
    4. Repetir en la vista de teléfono (375 px) con otro cambio.
    5. Probar la falla del simulador y Reintentar.
 2. **Prueba real de la spec madre:**
-   1. La dueña entra desde su celular a `reservas.lumapilates.mx`.
+   1. La dueña entra desde su celular a `app.lumapilates.mx`.
    2. Cambia un teléfono y la foto de una coach.
    3. Pulsa **Publicar en mi página**. En unos minutos `lumapilates.mx` muestra el cambio.
    4. Si era una prueba, lo regresa y publica otra vez.

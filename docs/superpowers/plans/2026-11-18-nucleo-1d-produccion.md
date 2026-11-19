@@ -1,5 +1,7 @@
 # Núcleo 1D: producción. Plan de implementación
 
+> **Cambio del 2026-11-18 (B3):** donde este plan dice `reservas.lumapilates.mx`, ahora es `app.lumapilates.mx`. Ver la spec de 1D.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Poner el sistema en producción (Railway, R2, Resend, token de GitHub) y cerrar el proyecto 1 con todos los pendientes de endurecimiento, pantalla y código de 1A, 1B y 1C.
