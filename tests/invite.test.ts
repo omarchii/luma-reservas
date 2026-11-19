@@ -10,6 +10,7 @@ import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb } from './helpers/db';
 
 const BASE = 'http://localhost:3000';
+const linkOf = (text: string) => text.match(/\S*reset-password\/\S+/)![0];
 let db: Db;
 let auth: Auth;
 const sent: EmailMessage[] = [];
@@ -40,8 +41,8 @@ describe('sendInvite', () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe('gaby@correo.mx');
-    expect(sent[0].subject).toBe('Te damos la bienvenida al sistema de LÜMA');
-    const url = sent[0].text.split('\n').find((l) => l.startsWith(BASE))!;
+    expect(sent[0].subject).toBe('Ya eres parte del equipo de LÜMA');
+    const url = linkOf(sent[0].text);
     expect(url.startsWith(`${BASE}/api/auth/reset-password/`)).toBe(true);
     const token = tokenFrom(url);
 
@@ -80,7 +81,7 @@ describe('sendInvite', () => {
   it('el enlace se guarda con hash, no en texto', async () => {
     await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
     await createInviteSender({ db, auth, send })('gaby@correo.mx');
-    const token = tokenFrom(sent[0].text.split('\n').find((l) => l.startsWith(BASE))!);
+    const token = tokenFrom(linkOf(sent[0].text));
     const rows = await db.select().from(verification);
     expect(rows).toHaveLength(1);
     expect(rows[0].identifier).not.toContain(token);

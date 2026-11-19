@@ -2,6 +2,8 @@ import { sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { systemState } from '@/db/schema';
 import { sendEmail } from '@/lib/email';
+import { emailAssetsBase } from '@/lib/email/assets';
+import { loadEmailFooter } from '@/lib/email/footer';
 import { tokenEmail } from '@/lib/email/templates';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import type { Publisher } from '@/lib/publish/providers';
@@ -55,7 +57,7 @@ async function checkToken(d: MaintenanceDeps, now: Date) {
   const last = await readState<string>(d.db, 'github.token_aviso');
   const notice = tokenNotice(exp ? new Date(exp) : null, last ? new Date(last) : null, now);
   if (!notice || !d.developerEmail) return;
-  await sendEmail({ to: d.developerEmail, ...tokenEmail({ daysLeft: notice.daysLeft, repo: d.repo ?? '' }) });
+  await sendEmail({ to: d.developerEmail, ...tokenEmail({ daysLeft: notice.daysLeft, repo: d.repo ?? '', footer: await loadEmailFooter(d.db), assetsBase: emailAssetsBase() }) });
   await writeState(d.db, 'github.token_aviso', now.toISOString());
 }
 

@@ -1,25 +1,59 @@
 import { describe, expect, it, vi } from 'vitest';
+import { emailAssetsBase } from '@/lib/email/assets';
 import { consoleDriver, driverFromEnv, resendDriver } from '@/lib/email/drivers';
-import { accountEmail } from '@/lib/email/templates';
+import type { EmailFooter } from '@/lib/email/footer';
+import { accountEmail, tokenEmail } from '@/lib/email/templates';
+
+const footer: EmailFooter = { whatsapp: { texto: '+52 998 407 8307', url: 'https://wa.me/529984078307' }, direccion: 'Av. Las Torres' };
+const assetsBase = 'https://app.lumapilates.mx/correo';
 
 describe('accountEmail', () => {
-  it('invitación con nombre y enlace', () => {
-    const m = accountEmail({ kind: 'invite', name: 'Gaby', url: 'https://x.mx/r/abc' });
-    expect(m.subject).toBe('Te damos la bienvenida al sistema de LÜMA');
-    expect(m.text).toContain('Hola, Gaby.');
+  it('invitación con nombre, enlace, pie y versión en texto', () => {
+    const m = accountEmail({ kind: 'invite', name: 'Gaby', url: 'https://x.mx/r/abc', footer, assetsBase });
+    expect(m.subject).toBe('Ya eres parte del equipo de LÜMA');
+    expect(m.text).toContain('Hola, Gaby');
     expect(m.text).toContain('https://x.mx/r/abc');
     expect(m.text).toContain('24 horas');
+    expect(m.text).toContain('Entras cuando quieras en x.mx');
+    expect(m.html).toContain('href="https://x.mx/r/abc"');
+    expect(m.html).toContain('Av. Las Torres');
+    expect(m.html).toContain(`${assetsBase}/logo-carbon.png`);
   });
 
   it('cambio de contraseña', () => {
-    const m = accountEmail({ kind: 'reset', name: 'Gaby', url: 'https://x.mx/r/abc' });
+    const m = accountEmail({ kind: 'reset', name: 'Gaby', url: 'https://x.mx/r/abc', footer, assetsBase });
     expect(m.subject).toBe('Cambia tu contraseña de LÜMA');
+    expect(m.text).toContain('Si no lo pediste');
   });
 
   it('escapa el nombre en el HTML', () => {
-    const m = accountEmail({ kind: 'invite', name: '<b>Gaby</b>', url: 'https://x.mx' });
+    const m = accountEmail({ kind: 'invite', name: '<b>Gaby</b>', url: 'https://x.mx', footer, assetsBase });
     expect(m.html).toContain('&lt;b&gt;Gaby&lt;/b&gt;');
     expect(m.html).not.toContain('<b>Gaby</b>');
+  });
+});
+
+describe('tokenEmail', () => {
+  it('habla del permiso de GitHub y da los 3 pasos', () => {
+    const m = tokenEmail({ daysLeft: 30, repo: 'omarchii/luma-web', footer, assetsBase });
+    expect(m.subject).toBe('El botón Publicar de LÜMA deja de funcionar pronto');
+    expect(m.text).toContain('30 días');
+    expect(m.text).toContain('GitHub');
+    expect(m.text).toContain('GITHUB_TOKEN_PUBLICAR');
+    expect(m.text).toContain('Paso 3');
+    expect(m.html).not.toContain('El equipo de LÜMA');
+  });
+  it('vencido', () => {
+    expect(tokenEmail({ daysLeft: -2, repo: '', footer, assetsBase }).subject).toBe('El botón Publicar de LÜMA dejó de funcionar');
+  });
+});
+
+describe('emailAssetsBase', () => {
+  it('usa BETTER_AUTH_URL sin la diagonal final', () => {
+    expect(emailAssetsBase({ BETTER_AUTH_URL: 'https://app.lumapilates.mx/' })).toBe('https://app.lumapilates.mx/correo');
+  });
+  it('sin la variable usa localhost', () => {
+    expect(emailAssetsBase({})).toBe('http://localhost:3000/correo');
   });
 });
 

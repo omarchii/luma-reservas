@@ -58,3 +58,4 @@ next-env.d.ts
 
 # Simulador de publicar (lo escriben las pruebas en navegador)
 .publicar-simulado*
+.correos-vista/

@@ -12,7 +12,7 @@ const prod = {
   GITHUB_REPO: 'dueno/luma-web',
   CORREO_DESARROLLADOR: 'x@y.mx',
   PHOTO_STORAGE: 'r2',
-  R2_ACCOUNT_ID: 'a',
+  R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
   R2_ACCESS_KEY_ID: 'b',
   R2_SECRET_ACCESS_KEY: 'c',
   R2_BUCKET: 'd',
@@ -52,6 +52,16 @@ describe('checkEnv (al arrancar)', () => {
   it('en producción pide el correo para avisos técnicos', () => {
     const { CORREO_DESARROLLADOR: _, ...sin } = prod;
     expect(() => checkEnv(sin)).toThrow('Falta CORREO_DESARROLLADOR');
+  });
+
+  it('en producción con R2, R2_ACCOUNT_ID debe ser el Account ID de Cloudflare y no el Token value', () => {
+    const tokenValue = 'Zx9_Qw3-Lm7p'.repeat(4) + 'Rt2Vb'; // 53 caracteres, con letras fuera de a-f
+    expect(tokenValue).toHaveLength(53);
+    expect(() => checkEnv({ ...prod, R2_ACCOUNT_ID: tokenValue })).toThrow(
+      'R2_ACCOUNT_ID debe ser el Account ID de Cloudflare (32 caracteres, letras a-f y números). No pegues ahí el "Token value".',
+    );
+    expect(() => checkEnv({ ...prod, R2_ACCOUNT_ID: 'ABCDEF0123456789abcdef0123456789' })).toThrow('R2_ACCOUNT_ID debe ser');
+    expect(() => checkEnv({ ...prod, R2_ACCOUNT_ID: 'abcdef0123456789abcdef0123456789' })).not.toThrow();
   });
 
   it('en local el simulador sigue permitido', () => {
