@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 
 /**
  * Railway pone la IP de quien se conecta en X-Real-IP (docs.railway.com, public networking › specs and limits).
- * X-Forwarded-For no se usa: su primer valor lo puede escribir cualquiera. Por eso reservas.lumapilates.mx
+ * X-Forwarded-For no se usa: su primer valor lo puede escribir cualquiera. Por eso app.lumapilates.mx
  * va sin la nube naranja de Cloudflare: con ella, X-Real-IP sería la de Cloudflare.
  */
 export const IP_HEADER = 'x-real-ip';
@@ -21,7 +21,7 @@ export function clientIp(request: Request): string {
   if (process.env.NODE_ENV === 'production' && !avisado) {
     avisado = true;
     console.warn(
-      '[ip] Una petición llegó sin X-Real-IP: los límites de intentos se comparten entre todas las personas. Revisa que reservas.lumapilates.mx vaya sin la nube naranja de Cloudflare.',
+      '[ip] Una petición llegó sin X-Real-IP: los límites de intentos se comparten entre todas las personas. Revisa que app.lumapilates.mx vaya sin la nube naranja de Cloudflare.',
     );
   }
   return 'local';

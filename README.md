@@ -105,20 +105,20 @@ Un proyecto en Railway con dos servicios: **Postgres** y la **app**, que se desp
 | Start command | `pnpm start` |
 | Pre-deploy command | `pnpm release` |
 | Healthcheck path | `/api/salud` |
-| Dominio | `reservas.lumapilates.mx` (CNAME en Cloudflare con la nube **gris**) |
+| Dominio | `app.lumapilates.mx` (CNAME en Cloudflare con la nube **gris**) |
 
 Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.1).
 
 ### Variables
 
-`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://reservas.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <no-responder@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `CORREO_DESARROLLADOR`.
+`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <no-responder@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `CORREO_DESARROLLADOR`.
 
 `R2_PUBLIC_URL` y `NEXT_PUBLIC_WEB_URL` se leen al construir: si cambian, hay que volver a desplegar.
 
 ### Lista de comprobación del despliegue
 
 - El healthcheck `/api/salud` responde y el despliegue queda activo.
-- Revisar en el registro de Railway que no salga el aviso [ip] (falta X-Real-IP): si sale, `reservas.lumapilates.mx` tiene la nube naranja de Cloudflare y hay que ponerla gris.
+- Revisar en el registro de Railway que no salga el aviso [ip] (falta X-Real-IP): si sale, `app.lumapilates.mx` tiene la nube naranja de Cloudflare y hay que ponerla gris.
 
 ### Token de GitHub para publicar
 
