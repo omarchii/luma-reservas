@@ -52,9 +52,9 @@ const Toaster = () => {
           classNames: {
             toast: "cn-toast !min-h-14 !text-base !py-2 !pr-2 !pl-4 !shadow-[0_18px_40px_-12px_rgba(0,0,0,.55)]",
             success: "!bg-ok-soft !text-ok !border-transparent",
-          info: "!bg-ink !text-background !border-transparent",
-          warning: "!bg-ink !text-background !border-transparent",
-          error: "!bg-err-soft !text-err-ink !border-transparent",
+            info: "!bg-ink !text-background !border-transparent",
+            warning: "!bg-ink !text-background !border-transparent",
+            error: "!bg-err-soft !text-err-ink !border-transparent",
             actionButton:
               "!h-11 !min-h-11 !px-4 !text-base !font-medium !bg-transparent !text-[var(--bg)] !underline !underline-offset-4 hover:!bg-white/15",
             cancelButton: "!h-11 !min-h-11 !px-4 !text-base",
