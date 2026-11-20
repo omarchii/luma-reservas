@@ -10,7 +10,7 @@ import type { PhotoStorage } from '@/lib/photos/storage';
 import { SETTING_LABELS } from '@/lib/settings/schemas';
 import { invalidSettingKeys } from '@/lib/settings/service';
 import { auditKeyOf, diffSite, missingAltSlots, type ChangeSide, type SiteChange } from './diff';
-import { ALREADY_PUBLISHING, MISSING_ALT, NOTHING_TO_PUBLISH, PUBLISH_FAILED, invalidSettingsMessage } from './messages';
+import { ALREADY_PUBLISHING, NOTHING_TO_PUBLISH, PUBLISH_FAILED, invalidSettingsMessage } from './messages';
 import { DispatchUncertainError, type Publisher, type RunCheck } from './providers';
 import { buildPublicSite, type SiteSnapshot } from './site';
 import type { ChangeView, PhotoUrls, PublishView } from './view-types';
@@ -124,7 +124,7 @@ export async function startPublication(db: Db, actor: Actor, publisher: Publishe
           console.error('[publicar] ajustes guardados que no pasan su esquema', bad);
           throw new UserFacingError(invalidSettingsMessage(bad.map((k) => SETTING_LABELS[k])));
         }
-        if (missingAltSlots(current).length > 0) throw new UserFacingError(MISSING_ALT);
+        // Una foto de la galería sin descripción no detiene la publicación: sale como decorativa (alt="").
         const [row] = await tx.insert(publication).values({ status: 'publicando', snapshot: current, requestedBy: actor.id }).returning({ numero: publication.numero });
         await logAudit(tx, {
           actorId: actor.id,

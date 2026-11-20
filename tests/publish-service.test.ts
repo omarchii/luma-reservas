@@ -9,7 +9,7 @@ import { saveGallerySlot } from '@/lib/gallery/service';
 import { syncCatalog } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
-import { ALREADY_PUBLISHING, MISSING_ALT, NOTHING_TO_PUBLISH, PUBLISH_FAILED } from '@/lib/publish/messages';
+import { ALREADY_PUBLISHING, NOTHING_TO_PUBLISH, PUBLISH_FAILED } from '@/lib/publish/messages';
 import { DispatchUncertainError, type Publisher, type RunCheck } from '@/lib/publish/providers';
 import { CHECK_EVERY_MS, RUN_TIMEOUT_MS, TOTAL_TIMEOUT_MS, finishPublication, getPublishView, pendingChangesCached, lastDone, refreshPublication, startPublication } from '@/lib/publish/service';
 import * as siteModule from '@/lib/publish/site';
@@ -165,7 +165,7 @@ describe('publicar', () => {
     await expect(startPublication(db, duena, f.publisher)).rejects.toThrow(ALREADY_PUBLISHING);
   });
 
-  it('revisa permiso, que haya cambios y que no falten descripciones', async () => {
+  it('revisa permiso y que haya cambios; una foto sin descripción sale como decorativa', async () => {
     const duena = await makeMember(db);
     const coach = await makeMember(db, { role: 'coach' });
     const f = fake();
@@ -175,8 +175,12 @@ describe('publicar', () => {
     const img = await sharp({ create: { width: 1600, height: 1600, channels: 3, background: '#eee' } }).jpeg().toBuffer();
     const p = await storePhoto(db, storage, img, 'galeria_cuadrada', 'center', null);
     await saveGallerySlot(db, duena, 2, { photoId: p.id, alt: '' }, { expectedVersion: null });
-    await expect(startPublication(db, duena, f.publisher)).rejects.toThrow(MISSING_ALT);
+    // Sin descripción no se detiene: la vista solo lo avisa y la copia la lleva con alt vacío.
     expect((await getPublishView(db, duena, storage)).missingAlt).toEqual([2]);
+    const { numero } = await startPublication(db, duena, f.publisher);
+    const espacio = ((await row(numero)).snapshot as SiteSnapshot).galeria.find((g) => g.slot === 2)!;
+    expect(espacio.photo).not.toBeNull();
+    expect(espacio.alt).toBe('');
   });
 
   it('una solicitud aprobada no sale en la copia hasta que se publica', async () => {

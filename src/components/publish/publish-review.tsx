@@ -146,7 +146,8 @@ export function PublishReview() {
 
   const missing = view.missingAlt.length;
   const invalid = view.invalidSettings;
-  const blocked = missing > 0 || invalid.length > 0;
+  // Una foto sin descripción no detiene la publicación (sale como decorativa); solo se avisa.
+  const blocked = invalid.length > 0;
   const failed = outcome?.type === 'fail';
   let content: React.ReactNode;
   if (outcome?.type === 'ok') content = <Done items={outcome.items} when={outcome.when} onBack={clearOutcome} />;
@@ -171,10 +172,10 @@ export function PublishReview() {
             {missing > 0 && (
               <div role="status" className="flex flex-col gap-2 rounded-2xl bg-secondary p-5">
                 <p>
-                  <strong className="font-medium">Antes de publicar:</strong> falta describir {missing === 1 ? '1 foto' : `${missing} fotos`} de la galería, para que todas las personas sepan qué muestra.
+                  {missing === 1 ? '1 foto de la galería no tiene descripción y saldrá como decorativa.' : `${missing} fotos de la galería no tienen descripción y saldrán como decorativas.`} Puedes publicar así.
                 </p>
                 <Link href="/panel/galeria" className="min-h-12 w-fit content-center font-medium text-primary underline underline-offset-4">
-                  Describir la foto
+                  {missing === 1 ? 'Describir la foto' : 'Describir las fotos'}
                 </Link>
               </div>
             )}

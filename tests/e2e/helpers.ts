@@ -63,7 +63,7 @@ export async function expectPhotoShape(page: Page, smallUrl: string | null, aspe
   expect(Math.max(large.width, large.height)).toBeLessThanOrEqual(2048);
 }
 
-/** Si algún espacio de la galería tiene foto sin descripción, la describe y guarda (sin eso no se puede publicar). */
+/** Si algún espacio de la galería tiene foto sin descripción, la describe y guarda (así la publicación no lleva fotos decorativas). */
 export async function ensureGalleryDescribed(page: Page) {
   await visit(page, '/panel/galeria');
   // El acomodo de la web es el selector: cada foto abre su editor.
