@@ -12,8 +12,8 @@ import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
 import { NAV_ITEMS } from './nav-items';
 
-/** El buscador es de computadora: en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica. */
-const DESKTOP = '(min-width: 768px)';
+/** El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica. */
+const DESKTOP = '(width >= 64rem)';
 const isDesktop = () => window.matchMedia(DESKTOP).matches;
 
 const noop = () => () => {};
@@ -51,7 +51,7 @@ const LOAD_FAILED = 'No pude cargar la búsqueda. Revisa tu conexión y toca «V
 
 /**
  * Buscador "Buscar o ir a…" (P3 `.cmdk`): ventana al centro que se abre con Ctrl K / ⌘ K o con el botón
- * del menú lateral. Encuentra secciones y personas; las flechas eligen, Enter abre y Esc cierra.
+ * de la barra de arriba. Encuentra secciones y personas; las flechas eligen, Enter abre y Esc cierra.
  * Sigue el patrón de combobox: el foco se queda en el campo y el resultado elegido se anuncia
  * con aria-activedescendant. Lo que puede encontrar lo pide al servidor una vez cada vez que se abre.
  */
@@ -202,10 +202,11 @@ export function CommandPalette() {
         onClick={openPalette}
         aria-haspopup="dialog"
         aria-keyshortcuts="Control+K Meta+K"
-        className="flex min-h-11 w-full items-center gap-2.5 rounded-full border border-border bg-surface pr-2.5 pl-3.5 text-muted-ink hover:border-ink hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors motion-safe:duration-[var(--t-fast)]"
+        className="flex min-h-11 shrink-0 items-center gap-2.5 xl:min-w-[14.375rem] rounded-full border border-border bg-surface pr-2.5 pl-3.5 text-muted-ink hover:border-ink hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors motion-safe:duration-[var(--t-fast)]"
       >
         <Search className="size-4.5 shrink-0" aria-hidden />
-        <span>Buscar o ir a…</span>
+        {/* De 1024 a 1279 px el texto se lee pero no se ve: así caben las migas, Publicar y la campanita. */}
+        <span className="sr-only xl:not-sr-only">Buscar o ir a…</span>
         <kbd aria-hidden className="ml-auto rounded-[7px] bg-tint px-2 py-1 font-sans text-sm leading-none font-medium">
           {shortcut}
         </kbd>
@@ -218,7 +219,7 @@ export function CommandPalette() {
             ref={popup}
             aria-label="Buscar o ir a"
             initialFocus={input}
-            // Al cerrar, el foco vuelve al botón del menú (también si se abrió con el atajo).
+            // Al cerrar, el foco vuelve al botón de la barra de arriba (también si se abrió con el atajo).
             finalFocus={trigger}
             className="fixed top-[12vh] left-1/2 z-[71] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-[var(--r-l)] bg-surface text-ink shadow-lift ring-1 ring-border outline-none transition-[translate,scale,opacity] duration-(--t-base) ease-out-soft data-starting-style:-translate-y-3 data-starting-style:scale-[.97] data-starting-style:opacity-0 data-ending-style:-translate-y-3 data-ending-style:scale-[.97] data-ending-style:opacity-0 motion-reduce:transition-none"
           >

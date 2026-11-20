@@ -3,15 +3,20 @@
 import Link from 'next/link';
 import { PublishPill } from '@/components/publish/publish-header';
 import { BackLink, Breadcrumbs } from './breadcrumbs';
+import { CommandPalette } from './command-palette';
 import { NotificationBell } from './notification-bell';
 
-/** Arriba de la hoja en computadora (P3 `.top`): las migas (solo en páginas hijas), la pastilla de Publicar y la campanita. */
+/**
+ * Arriba de la hoja en computadora (P3 `.top`): las migas (solo en páginas hijas), el buscador, la pastilla de
+ * Publicar y la campanita. El buscador se monta solo aquí: su atajo (Ctrl K / ⌘ K) vale en todo el panel, una vez.
+ */
 export function DesktopTopBar({ unreadCount }: { unreadCount: number }) {
   return (
-    <div className="hidden min-h-[4.25rem] items-center gap-2.5 py-2.5 pr-5 pl-10 md:flex">
+    <div className="hidden min-h-[4.25rem] items-center gap-2.5 py-2.5 pr-5 pl-10 lg:flex">
       <div className="min-w-0 flex-1">
         <Breadcrumbs />
       </div>
+      <CommandPalette />
       <PublishPill variant="desktop" />
       <NotificationBell count={unreadCount} />
     </div>
@@ -21,7 +26,7 @@ export function DesktopTopBar({ unreadCount }: { unreadCount: number }) {
 /** Celular: la marca (o "‹ Equipo" en una página hija), la pastilla de Publicar y la campanita. Mi cuenta está en la barra o en "Más". */
 export function PhoneHeader({ unreadCount }: { unreadCount: number }) {
   return (
-    <header className="flex min-h-15 items-center gap-2 border-b border-border bg-background py-2 pr-3 pl-5 md:hidden">
+    <header className="flex min-h-15 items-center gap-2 border-b border-border bg-background py-2 pr-3 pl-5 lg:hidden">
       <div className="flex min-w-0 flex-1 items-center">
         <BackLink
           fallback={

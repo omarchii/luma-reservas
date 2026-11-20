@@ -41,7 +41,7 @@ export function usePublish() {
   return ctx;
 }
 
-const isDesktop = () => window.matchMedia('(min-width: 768px)').matches;
+const isDesktop = () => window.matchMedia('(width >= 64rem)').matches;
 
 /**
  * Único dueño del estado de la publicación en el navegador (como useUnreadCount con los avisos).
@@ -73,7 +73,7 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
   const closeReview = useCallback(() => setReviewOpen(false), []);
   // El panel lateral es solo para computadora: si la ventana se angosta con el panel abierto, se cierra.
   useEffect(() => {
-    const wide = window.matchMedia('(min-width: 768px)');
+    const wide = window.matchMedia('(width >= 64rem)');
     const onChange = () => {
       if (!wide.matches) closeReview();
     };

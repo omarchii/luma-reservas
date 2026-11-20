@@ -43,7 +43,7 @@ export function Dock({ permissions, badges, person, away = false }: { permission
         inert={away}
         // Alto y margen suman 4.875rem: es el --bottom-h del armazón (globals.css). Si cambian, cambiar los dos.
         className={cn(
-          'fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex h-[4.125rem] rounded-[1.625rem] bg-dock p-1.5 text-on-dock shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-opacity motion-safe:duration-(--t-base) md:hidden',
+          'fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex h-[4.125rem] rounded-[1.625rem] bg-dock p-1.5 text-on-dock shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-opacity motion-safe:duration-(--t-base) lg:hidden',
           away && 'pointer-events-none opacity-0',
         )}
       >

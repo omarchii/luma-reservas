@@ -29,7 +29,7 @@ export function SaveBar() {
     const el = ref.current;
     if (!shown || !el) return;
     const root = document.documentElement;
-    const narrow = window.matchMedia('(width < 48rem)');
+    const narrow = window.matchMedia('(width < 64rem)');
     const apply = () => {
       if (narrow.matches) {
         root.style.setProperty('--bottom-h', `calc(${el.offsetHeight}px + 0.75rem + env(safe-area-inset-bottom))`);
@@ -68,9 +68,9 @@ export function SaveBar() {
         'fixed z-30 flex flex-col gap-2 overflow-hidden rounded-[1.625rem] p-2.5 pl-4.5 shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-[opacity,translate,background-color] motion-safe:duration-(--t-base)',
         // Celular: donde está la barra de secciones. Computadora: centrada en la hoja (menú de 248 px y 12 px de orilla).
         'inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))]',
-        'md:right-auto md:bottom-[26px] md:left-[calc(50vw+118px)] md:w-[min(42rem,calc(100vw-308px))] md:-translate-x-1/2 md:flex-row md:items-center md:pl-5.5',
+        'lg:right-auto lg:bottom-[26px] lg:left-[calc(50vw+118px)] lg:w-[min(42rem,calc(100vw-308px))] lg:-translate-x-1/2 lg:flex-row lg:items-center lg:pl-5.5',
         error ? 'bg-err-soft text-err-ink' : 'bg-dock text-[#fffdf8]',
-        shown ? 'opacity-100' : 'pointer-events-none opacity-0 md:translate-y-[120px]',
+        shown ? 'opacity-100' : 'pointer-events-none opacity-0 lg:translate-y-[120px]',
       )}
     >
       {/* El parpadeo va en una capa aparte: .flash anima el fondo y no debe borrar el de la barra. */}
@@ -101,7 +101,7 @@ export function SaveBar() {
             if (!state.saving) state.onSave();
           }}
           aria-disabled={state.saving || undefined}
-          className={cn(BTN, 'flex-1 md:flex-none', error ? 'bg-ink text-background focus-visible:outline-err-ink' : 'bg-[var(--dock-on)] text-[var(--on-dock-on)] hover:brightness-105 focus-visible:outline-[#fffdf8]')}
+          className={cn(BTN, 'flex-1 lg:flex-none', error ? 'bg-ink text-background focus-visible:outline-err-ink' : 'bg-[var(--dock-on)] text-[var(--on-dock-on)] hover:brightness-105 focus-visible:outline-[#fffdf8]')}
         >
           {state.saving && <Spinner className="size-5 border-2" />}
           {state.saving ? (labels?.saving ?? 'Guardando…') : (labels?.save ?? 'Guardar cambios')}
