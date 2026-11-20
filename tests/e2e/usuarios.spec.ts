@@ -6,7 +6,8 @@ test.describe('con la dueña', () => {
   test.use({ storageState: 'tests/e2e/.auth/duena.json' });
 
   test('agrega a una coach, le quita un permiso y la desactiva', async ({ page }, info) => {
-    const email = `gaby-${info.project.name}@prueba.mx`;
+    // Un correo por repetición y reintento: la base no se limpia entre corridas del mismo servidor.
+    const email = `gaby-${info.project.name}-${info.repeatEachIndex}-${info.retry}@prueba.mx`;
     await page.goto('/panel/usuarios/nueva');
     await page.getByLabel('Nombre').fill('Gaby');
     await page.getByLabel('Correo').fill(email);
@@ -20,7 +21,9 @@ test.describe('con la dueña', () => {
     const permiso = page.getByRole('switch', { name: /Proponer cambios a su propio perfil/ });
     await expect(permiso).toBeChecked();
     await permiso.click();
-    await expect(page.getByText('Guardado')).toBeVisible();
+    // Exacto: sin `exact`, "Guardado" también encuentra la descripción de "Publicar en la página"
+    // ("…los cambios guardados…"), la espera pasa antes de que el servidor conteste y el reload corta el guardado.
+    await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
     await expect(permiso).not.toBeChecked();
 
     await page.reload();
