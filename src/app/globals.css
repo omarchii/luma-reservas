@@ -4,109 +4,203 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Tokens LÜMA de la Propuesta 3 (docs/diseno/p3/_fuente/base.css, bloque LÜMA). Cambiar un color o radio es aquí. */
+:root {
+  --frame: #efe7d6; --bg: #f9f3e8; --surface: #fffdf8; --sunk: #f3ecdd; --tint: #f0ead8;
+  --line: rgba(44, 44, 44, 0.13); --field: #7a705f;
+  --ink: #2c2c2c; --muted-ink: #5b524a;
+  --primary-ink: #2c2c2c; --on-primary: #f9f3e8; --primary-hover: #9c5449;
+  --accent-ink: #7f4238; --accent-soft: #f4e3da; --em: #9c5449; --em-photo: #b2665a;
+  --hi: #9c5449; --on-hi: #fffdf8; --glow: 241 196 140;
+  --rose: #d8c6ba; --sage: #d4dec2;
+  --ok: #3f5a2e; --ok-soft: #e3ebd5; --warn: #5f4200; --warn-soft: #f3e8c6; --err: #a3362a; --err-soft: #f9e6e0; --err-ink: #7d241b;
+  --dock: #2c2c2c; --on-dock: #efe7d6; --dock-on: #f9f3e8; --on-dock-on: #2c2c2c;
+  --shadow: 0 1px 2px rgba(70, 48, 24, 0.06), 0 14px 34px -16px rgba(70, 48, 24, 0.22);
+  --shadow-lg: 0 2px 6px rgba(70, 48, 24, 0.08), 0 32px 64px -24px rgba(70, 48, 24, 0.34);
+  --r-s: 10px; --r-m: 14px; --r-l: 22px; --r-xl: 28px;
+  --e-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --e-in: cubic-bezier(0.55, 0, 0.8, 0.3);
+  --e-spring: linear(0, 0.006, 0.025 2.8%, 0.101 6.1%, 0.539 18.9%, 0.721 25.3%, 0.849 31.5%, 0.937 38.1%, 0.968 41.8%, 0.991 45.7%, 1.006 50.1%, 1.015 55%, 1.017 63.9%, 1.001 85.9%, 1);
+  --t-press: 110ms; --t-fast: 180ms; --t-base: 280ms; --t-sheet: 520ms; --t-slow: 800ms;
+
+  /* Nombres que usan los componentes de shadcn, apuntando a los tokens de arriba. */
+  --background: var(--bg); --foreground: var(--ink);
+  --card: var(--surface); --card-foreground: var(--ink);
+  --popover: var(--surface); --popover-foreground: var(--ink);
+  --primary: var(--primary-ink); --primary-foreground: var(--on-primary);
+  --secondary: var(--tint); --secondary-foreground: var(--ink);
+  --muted: var(--sunk); --muted-foreground: var(--muted-ink);
+  --accent: var(--accent-soft); --accent-foreground: var(--accent-ink);
+  --destructive: var(--err); --border: var(--line); --input: var(--field); --ring: var(--em);
+  --success: var(--ok); --radius: 0.875rem;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-frame: var(--frame); --color-surface: var(--surface); --color-sunk: var(--sunk); --color-tint: var(--tint);
+  --color-ink: var(--ink); --color-em: var(--em); --color-em-photo: var(--em-photo);
+  --color-ok: var(--ok); --color-ok-soft: var(--ok-soft); --color-warn: var(--warn); --color-warn-soft: var(--warn-soft);
+  --color-err: var(--err); --color-err-soft: var(--err-soft); --color-err-ink: var(--err-ink);
+  --color-dock: var(--dock); --color-on-dock: var(--on-dock); --color-rose: var(--rose); --color-sage: var(--sage);
   --font-heading: var(--font-young-serif);
   --font-sans: var(--font-outfit);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
+  --font-photo: var(--font-fraunces), Georgia, serif;
+  --color-ring: var(--ring); --color-input: var(--input); --color-border: var(--border);
   --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
+  --color-accent-foreground: var(--accent-foreground); --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground); --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground); --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground); --color-primary: var(--primary);
   --color-success: var(--success);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
-}
-
-:root {
-  --background: #f9f3e8;
-  --foreground: #2b211b;
-  --card: #fffdf9;
-  --card-foreground: #2b211b;
-  --popover: #fffdf9;
-  --popover-foreground: #2b211b;
-  --primary: #9c5449;
-  --primary-foreground: #fffdf9;
-  --secondary: #e3dbc9;
-  --secondary-foreground: #2b211b;
-  --muted: #efe7d8;
-  --muted-foreground: #5c4f45;
-  --accent: #efe7d8;
-  --accent-foreground: #2b211b;
-  --destructive: #a3362a;
-  --border: #e3dbc9;
-  --input: #938673;
-  --ring: #9c5449;
-  --radius: 0.875rem;
-  --success: #3f6b4f;
+  --color-popover-foreground: var(--popover-foreground); --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground); --color-card: var(--card);
+  --radius-sm: var(--r-s); --radius-md: var(--r-m); --radius-lg: var(--r-l); --radius-xl: var(--r-xl);
+  /* Radios de la P3 a propósito: rounded-lg y rounded-xl ahora siguen --r-l (22px) y --r-xl (28px). rounded-2xl es igual a xl a propósito; 3xl y 4xl escalan desde él. */
+  --radius-2xl: var(--r-xl); --radius-3xl: calc(var(--r-xl) * 1.2); --radius-4xl: calc(var(--r-xl) * 1.4);
+  --shadow-soft: var(--shadow); --shadow-lift: var(--shadow-lg);
+  --ease-out-soft: var(--e-out); --ease-in-soft: var(--e-in); --ease-spring: var(--e-spring);
 }
 
 @layer base {
-  * {
-    @apply border-border outline-ring;
-  }
-  body {
-    @apply bg-background text-foreground;
-  }
-  html {
-    @apply font-sans;
+  * { @apply border-border outline-ring; }
+  body { @apply bg-background text-foreground; }
+  html { @apply font-sans; }
+  h1, h2, .display { font-family: var(--font-young-serif), Georgia, serif; font-weight: 400; letter-spacing: -0.01em; line-height: 1.1; text-wrap: balance; }
+  /* Palabra destacada: tierra, sin itálica. Sobre foto, Fraunces itálica en tierra clara (ver .font-photo). */
+  em.hl { font-style: normal; color: var(--em); }
+  .font-photo em.hl { font-style: italic; color: var(--em-photo); }
+}
+
+/* Letra base de 16 px; cada persona elige Normal, Grande o Más grande en Mi cuenta. */
+html { font-size: 100%; }
+html[data-letra="grande"] { font-size: 112.5%; }
+html[data-letra="mas-grande"] { font-size: 125%; }
+
+/*
+ * Lo que ocupa abajo el armazón del celular, para que nada quede tapado: el contenido deja ese espacio
+ * y la tarjeta de Publicar y los avisos (sonner) flotan encima.
+ * --bottom-h: la barra de abajo (4.125rem de alto + 0.75rem de margen, ver shell/dock.tsx) y el área segura.
+ * --float-h: la tarjeta de "Publicando…" o del error, mientras se ve (data-float en el armazón).
+ * En :root (con :has) y no en el armazón: el Toaster vive fuera de él, en el layout raíz.
+ */
+:root { --bottom-h: 0px; --float-h: 0px; }
+@media (width < 48rem) {
+  :root:has([data-shell]) { --bottom-h: calc(4.875rem + env(safe-area-inset-bottom)); }
+  :root:has([data-shell][data-float]) { --float-h: 10rem; }
+}
+
+/*
+ * Vista previa de la web (src/components/web-preview). Los componentes usan las mismas clases que los
+ * .astro de lumapilates.mx; aquí se reproduce el entorno de la web dentro de .web-scope.
+ * Colores: web/src/styles/global.css @ 49ee7a2, copiados tal cual (con el prefijo luma- de la web).
+ */
+@theme {
+  --color-luma-ivory: #f9f3e8;
+  --color-luma-sand: #e3dbc9;
+  --color-luma-oatmilk: #f0ead8;
+  --color-luma-clay: #c5bcaa;
+  --color-luma-pistachio: #d6cca8;
+  --color-luma-arcilla: #d4dec2;
+  --color-luma-luz: #efefe5;
+  --color-luma-brisa: #e0e5da;
+  --color-luma-bruma: #d8c6ba;
+  --color-luma-tierra: #b2665a;
+  --color-luma-tierra-deep: #9c5449;
+  --color-luma-charcoal: #2c2c2c;
+}
+
+/*
+ * Los sm:, md: y lg: de la web son media queries del ancho de la ventana; en el panel la vista previa
+ * simula una ventana (1280 o 390 px) que no es la del navegador. WebScope pone data-web-sm/md/lg según
+ * ese ancho y los componentes escriben web-md:p-6 donde el .astro dice md:p-6 (mismo orden: lg gana).
+ */
+@custom-variant web-sm (&:where([data-web-sm] *));
+@custom-variant web-md (&:where([data-web-md] *));
+@custom-variant web-lg (&:where([data-web-lg] *));
+
+/*
+ * Medidas en px: las utilidades de Tailwind (p-4, text-sm, max-w-sm…) se calculan con variables en rem,
+ * y el rem del panel crece con data-letra. Dentro de .web-scope esas variables valen lo mismo que en la
+ * web con su letra de 16 px, así que el markup conserva las clases del .astro y no crece con el panel.
+ * Los radios del panel van con @theme inline (no se pueden redefinir aquí): los componentes usan
+ * rounded-[16px] y rounded-[24px] donde la web dice rounded-2xl y rounded-3xl.
+ */
+@layer base {
+  .web-scope {
+    --spacing: 4px;
+    --text-xs: 12px; --text-sm: 14px; --text-base: 16px; --text-lg: 18px; --text-xl: 20px;
+    --text-2xl: 24px; --text-3xl: 30px; --text-4xl: 36px; --text-5xl: 48px;
+    --container-sm: 384px; --container-md: 448px; --container-2xl: 672px;
+    /* Los --luma-*-rgb de la web, completos aunque aquí solo se use el de carbón: misma lista que la web. */
+    --luma-ivory-rgb: 249 243 232; --luma-sand-rgb: 227 219 201; --luma-charcoal-rgb: 44 44 44;
+    --luma-tierra-rgb: 178 102 90; --luma-brisa-rgb: 224 229 218;
+    font-size: 16px;
+    line-height: 1.5;
+    font-family: var(--font-outfit), system-ui, sans-serif;
+    color: var(--color-luma-charcoal);
+    overflow-wrap: break-word;
+    /* La web no suaviza la letra (el panel sí, con antialiased). */
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
   }
 }
 
-html {
-  font-size: 112.5%; /* 18 px de letra base */
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+@layer base {
+  /* Lo que el panel les pone a los títulos y bordes no existe en la web. Hoy los componentes no usan
+     h1-h6 (van en <p className="font-heading">), pero se deja como red: si un título llega a la vista
+     previa, sale como en la web y no con el estilo del panel. */
+  .web-scope :where(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--font-young-serif), Georgia, serif;
+    font-weight: inherit; letter-spacing: normal; line-height: inherit; text-wrap: wrap;
   }
+  .web-scope, .web-scope * { border-color: currentColor; }
 }
 
-/* Palomita de "¡Listo!": el círculo aparece y el trazo se dibuja. "Reducir movimiento" la deja quieta (regla de arriba). */
-@keyframes luma-pop {
-  from { transform: scale(0.6); opacity: 0; }
-  to { transform: none; opacity: 1; }
+@layer components {
+  .web-scope .container-luma { width: 100%; max-width: 1200px; margin-left: auto; margin-right: auto; padding-left: 24px; padding-right: 24px; }
+  .web-scope[data-web-md] .container-luma { padding-left: 48px; padding-right: 48px; }
+  .web-scope .section-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.2em; color: rgba(44, 44, 44, 0.75); }
 }
-@keyframes luma-draw {
-  to { stroke-dashoffset: 0; }
+
+@layer utilities {
+  .web-scope .text-charcoal-70 { color: rgb(var(--luma-charcoal-rgb) / 0.75); }
 }
-.luma-check {
-  animation: luma-pop 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.luma-check path {
-  stroke-dasharray: 24;
-  stroke-dashoffset: 24;
-  animation: luma-draw 450ms 200ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-}
+
+/* Entrada escalonada: las piezas suben 16 px, 70 ms entre una y otra (ver .rise y --i en el diseño). */
+@keyframes luma-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.rise { animation: luma-rise var(--t-slow) var(--e-out) both; animation-delay: calc(var(--i, 0) * 70ms); }
+/* La luz que late en "N cambios sin publicar". */
+@keyframes luma-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(var(--glow) / 0.55); } 50% { box-shadow: 0 0 0 8px rgb(var(--glow) / 0); } }
+.glow { animation: luma-glow 2.4s var(--e-out) infinite; }
+/* Destello donde cambió algo en la vista previa. */
+@keyframes luma-flash { from { background-color: rgb(var(--glow) / 0.55); } to { background-color: transparent; } }
+.flash { animation: luma-flash 1.2s var(--e-out); }
+
+/* Palomita de "¡Listo!": el círculo aparece y el trazo se dibuja. "Reducir movimiento" la deja quieta. */
+@keyframes luma-pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes luma-draw { to { stroke-dashoffset: 0; } }
+.luma-check { animation: luma-pop var(--t-sheet) var(--e-spring); }
+.luma-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: luma-draw 450ms 200ms var(--e-out) forwards; }
+/* La foto que "se asienta" al entrar (login) y el temblor corto del formulario cuando algo no coincide. */
+@keyframes luma-settle { from { transform: scale(1.07); } to { transform: none; } }
+.settle { animation: luma-settle 1.8s var(--e-out) both; }
+@keyframes luma-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.shake { animation: luma-shake 0.36s var(--e-out); }
 /* Barra de "publicando": no sabemos cuánto falta, así que avanza y vuelve a empezar. */
-@keyframes luma-progress {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(250%); }
-}
-.luma-progress {
-  animation: luma-progress 1.6s ease-in-out infinite;
-}
+@keyframes luma-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.luma-progress { animation: luma-progress 1.6s ease-in-out infinite; }
+/* Bloque "cargando" (kit .sk): un brillo que cruza el tinte. */
+@keyframes luma-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.luma-skel { background: linear-gradient(100deg, var(--tint) 30%, var(--surface) 50%, var(--tint) 70%); background-size: 300% 100%; animation: luma-shimmer 1.6s linear infinite; }
+
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
   .luma-check path { stroke-dashoffset: 0; }
   /* La barra se queda quieta y a la vista: la regla de arriba solo la acelera y brincaría. */
   .luma-progress { animation: none; transform: translateX(75%); }
+  .glow { animation: none; }
+  .settle, .shake { animation: none; }
+  /* Quieto, con el tinte parejo. */
+  .luma-skel { animation: none; background: var(--tint); }
 }

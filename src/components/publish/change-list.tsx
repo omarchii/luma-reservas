@@ -1,118 +1,118 @@
 'use client';
 /* eslint-disable @next/next/no-img-element */
 
-import { ChevronDown, RotateCcw } from 'lucide-react';
+import { ArrowRight, Undo2 } from 'lucide-react';
 import { useId } from 'react';
+import { Button } from '@/components/ui/button';
 import type { ChangeSide } from '@/lib/publish/diff';
 import type { ChangeView, PhotoUrls } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
 
-/** Textos más largos que esto se pliegan en el teléfono ("Ver el antes y el ahora"). */
-const LONG_TEXT = 80;
-
 /** El texto de una foto del antes y el ahora: "Foto nueva de Gaby", "Foto de la galería, foto 3 que está hoy en tu página". */
 export const photoAlt = (subject: string, now: boolean) => (now ? `Foto nueva de ${subject}` : `Foto de ${subject} que está hoy en tu página`);
 
-function SideBox({ side, label, subject, now = false }: { side: ChangeSide<PhotoUrls>; label: string; subject: string; now?: boolean }) {
-  const tag = <span className={cn('mb-1 block text-sm tracking-wider uppercase', now ? 'font-medium text-primary' : 'text-muted-foreground')}>{label}</span>;
+const EYEBROW = 'mb-1.5 block text-[13px] leading-tight font-medium tracking-[.14em] uppercase';
+
+/** Una mitad del antes y el ahora (diseño .chg .ba): "Hoy en tu página" en tinte, "Cómo va a quedar" en verde suave. */
+function SideBox({ side, subject, now = false }: { side: ChangeSide<PhotoUrls>; subject: string; now?: boolean }) {
+  const label = now ? 'Cómo va a quedar' : 'Hoy en tu página';
+  const box = cn('min-w-0 rounded-md px-4 py-3.5 text-base leading-normal', now ? 'bg-ok-soft text-ink' : 'bg-tint text-muted-foreground');
+  const tag = <span className={cn(EYEBROW, now ? 'text-ok' : 'text-muted-foreground')}>{label}</span>;
   if (side.type === 'photo') {
-    const size = side.shape === 'retrato' ? 'h-28 w-21' : 'size-24';
+    const shape = side.shape === 'retrato' ? 'aspect-[3/4] max-w-[160px]' : 'aspect-square max-w-[200px]';
     return (
-      <div>
+      <div className={box}>
         {tag}
         {side.photo ? (
-          <img src={side.photo.small} alt={photoAlt(subject, now)} className={cn(size, 'rounded-xl object-cover', now ? 'outline-2 outline-offset-2 outline-foreground' : 'opacity-85')} />
+          <img src={side.photo.small} alt={photoAlt(subject, now)} className={cn('w-full rounded-xl object-cover', shape)} />
         ) : (
-          <span className={cn(size, 'flex items-center justify-center rounded-xl bg-muted text-sm text-muted-foreground')}>Sin foto</span>
+          <span className={cn('flex w-full items-center justify-center rounded-xl bg-sunk text-sm text-muted-foreground', shape)}>Sin foto</span>
         )}
       </div>
     );
   }
-  if (side.type === 'none') {
-    return (
-      <div className="min-w-0 rounded-xl bg-muted px-4 py-3 text-base text-muted-foreground">
-        {tag}
-        <p>{now ? 'No saldrá en tu página' : 'No sale en tu página'}</p>
-      </div>
-    );
-  }
   return (
-    <div className={cn('min-w-0 rounded-xl px-4 py-3 text-base', now ? 'border-[1.5px] border-foreground bg-card' : 'bg-muted text-muted-foreground')}>
+    <div className={box}>
       {tag}
-      {side.type === 'list' ? (
+      {side.type === 'none' ? (
+        <p>{now ? 'No saldrá en tu página' : 'No sale en tu página'}</p>
+      ) : side.type === 'list' ? (
         <ul className="list-disc pl-5">
           {side.items.map((item, i) => (
             <li key={i}>{item}</li>
           ))}
         </ul>
       ) : (
-        <p className="break-words">{side.text}</p>
+        <p className="break-words whitespace-pre-line">{side.text}</p>
       )}
     </div>
   );
 }
 
-function BeforeAfter({ change }: { change: ChangeView }) {
-  const photos = change.before.type === 'photo' || change.after.type === 'photo';
-  const pair = (
-    <div className={cn('mt-3 grid gap-3', photos ? 'grid-cols-[auto_auto] items-end justify-start' : 'sm:grid-cols-2')}>
-      <SideBox side={change.before} label="En tu página" subject={change.subject} />
-      <SideBox side={change.after} label="Se verá así" subject={change.subject} now />
-    </div>
-  );
-  const long = [change.before, change.after].some((s) => s.type === 'text' && s.text.length > LONG_TEXT);
-  if (!long) return pair;
+/** Quién lo cambió: su inicial en un círculo (decorativo, el nombre va al lado). */
+function WhoMark({ who }: { who: string | null }) {
   return (
-    <>
-      <details className="group md:hidden">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-base text-primary underline underline-offset-4 [&::-webkit-details-marker]:hidden">
-          Ver el antes y el ahora
-          <ChevronDown className="size-5 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-        </summary>
-        {pair}
-      </details>
-      <div className="hidden md:block">{pair}</div>
-    </>
+    <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tint text-base font-medium text-ink">
+      {who ? who.trim().charAt(0).toUpperCase() : '·'}
+    </span>
   );
 }
 
-function ChangeRow({ c, busy, onRevert }: { c: ChangeView; busy: boolean; onRevert: (c: ChangeView) => void }) {
+function ChangeCard({ c, busy, canRevert, onRevert, index }: { c: ChangeView; busy: boolean; canRevert: boolean; onRevert: (c: ChangeView) => void; index: number }) {
   const summaryId = useId();
   return (
-    <li data-change-id={c.id} tabIndex={-1} className="rounded-2xl border border-border bg-card px-5 pt-4 pb-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-      <p id={summaryId} className="font-medium">
-        {c.summary}
-      </p>
-      {c.who && (
-        <p className="text-base text-muted-foreground">
-          {c.who} · {c.when}
-        </p>
-      )}
-      <BeforeAfter change={c} />
-      {c.canRevert ? (
-        <button
-          type="button"
-          disabled={busy}
-          aria-describedby={summaryId}
-          onClick={() => onRevert(c)}
-          className="mt-1 inline-flex min-h-12 items-center gap-2 px-1 font-medium text-primary underline underline-offset-4 hover:text-primary/80 disabled:opacity-60"
-        >
-          <RotateCcw className="size-4" aria-hidden />
+    <li
+      data-change-id={c.id}
+      tabIndex={-1}
+      style={{ '--i': Math.min(index, 6) } as React.CSSProperties}
+      className="rise flex flex-col items-start gap-3.5 rounded-lg bg-surface p-5 shadow-[0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-(--em) md:p-6"
+    >
+      <div className="flex items-center gap-3.5">
+        <WhoMark who={c.who} />
+        <div className="min-w-0">
+          <h3 id={summaryId} className="text-lg leading-snug font-medium">
+            {c.summary}
+          </h3>
+          {c.who && (
+            <p className="text-base text-muted-foreground">
+              {c.who} · {c.when}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="grid w-full gap-2 @xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @xl:items-center">
+        <SideBox side={c.before} subject={c.subject} />
+        <ArrowRight aria-hidden className="hidden size-5 text-muted-foreground @xl:block" />
+        <SideBox side={c.after} subject={c.subject} now />
+      </div>
+      {canRevert && c.canRevert && (
+        <Button variant="ghost" size="sm" className="-ml-3.5" disabled={busy} aria-describedby={summaryId} onClick={() => onRevert(c)}>
+          <Undo2 aria-hidden />
           {c.revertLabel}
-        </button>
-      ) : (
-        <div className="h-2" />
+        </Button>
       )}
     </li>
   );
 }
 
-export function ChangeList({ changes, busy, onRevert }: { changes: ChangeView[]; busy: boolean; onRevert: (c: ChangeView) => void }) {
+/** Los cambios por publicar, cada uno en su tarjeta con quién, cuándo, el antes y el ahora, y "Regresar". */
+export function ChangeList({
+  changes,
+  busy,
+  onRevert,
+  canRevert = true,
+}: {
+  changes: ChangeView[];
+  busy: boolean;
+  onRevert: (c: ChangeView) => void;
+  /** Mientras se publica, los cambios se ven pero ya no se regresan. */
+  canRevert?: boolean;
+}) {
   return (
-    <ul className="flex flex-col gap-3">
-      {changes.map((c) => (
-        <ChangeRow key={c.id} c={c} busy={busy} onRevert={onRevert} />
+    <ol aria-label="Cambios por publicar" className="flex flex-col gap-3.5">
+      {changes.map((c, i) => (
+        <ChangeCard key={c.id} c={c} index={i} busy={busy} canRevert={canRevert} onRevert={onRevert} />
       ))}
-    </ul>
+    </ol>
   );
 }

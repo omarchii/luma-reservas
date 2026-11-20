@@ -6,6 +6,7 @@ import { insertMember } from '@/lib/accounts/service';
 import { createAuth, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { createInviteSender } from '@/lib/invite';
+import { findResetLinkPerson } from '@/lib/reset-link';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb } from './helpers/db';
 
@@ -94,5 +95,29 @@ describe('sendInvite', () => {
     await sender('gaby@correo.mx');
     await sender('gaby@correo.mx');
     expect(await db.select().from(verification)).toHaveLength(1);
+  });
+});
+
+describe('findResetLinkPerson', () => {
+  it('reconoce el enlace vivo y deja de reconocerlo al usarse o vencer', async () => {
+    await insertMember(db, { name: 'Gaby López', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    await createInviteSender({ db, auth, send })('gaby@correo.mx');
+    const token = tokenFrom(linkOf(sent[0].text));
+
+    expect(await findResetLinkPerson(auth, token)).toEqual({ name: 'Gaby López', email: 'gaby@correo.mx' });
+    expect(await findResetLinkPerson(auth, 'x'.repeat(24))).toBeNull();
+    expect(await findResetLinkPerson(auth, '')).toBeNull();
+    expect(await findResetLinkPerson(auth, '../../etc')).toBeNull();
+
+    await db.update(verification).set({ expiresAt: new Date(Date.now() - 1000) });
+    expect(await findResetLinkPerson(auth, token)).toBeNull();
+  });
+
+  it('un enlace ya usado no sirve', async () => {
+    await insertMember(db, { name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', permissions: [] }, null);
+    await createInviteSender({ db, auth, send })('gaby@correo.mx');
+    const token = tokenFrom(linkOf(sent[0].text));
+    await auth.api.resetPassword({ body: { token, newPassword: 'gaby-nueva-123' } });
+    expect(await findResetLinkPerson(auth, token)).toBeNull();
   });
 });

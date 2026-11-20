@@ -1,25 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { NAV_ITEMS, isAllowed, mobileBarItems, visibleItems } from '@/components/shell/nav-items';
-import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
+import { NAV_ITEMS, dockItems, isAllowed, navGroups } from '@/components/shell/nav-items';
+import { DEFAULT_ROLE_TEMPLATES, type PermissionKey } from '@/lib/permissions/catalog';
 
 const perms = (role: keyof typeof DEFAULT_ROLE_TEMPLATES) => new Set(DEFAULT_ROLE_TEMPLATES[role]);
+const hrefs = (p: ReadonlySet<PermissionKey>) => navGroups(p).flatMap((g) => g.items.map((i) => i.href));
 
 describe('menú', () => {
-  it('la barra del teléfono solo trae lo que se puede abrir, máximo 5', () => {
-    const all = new Set(NAV_ITEMS.flatMap((i) => i.anyOf ?? []));
-    expect(mobileBarItems(all).length).toBeLessThanOrEqual(5);
-    expect(mobileBarItems(perms('duena')).map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Equipo', 'Galería', 'Publicar']);
-    expect(mobileBarItems(perms('coach')).map((i) => i.label)).toEqual(['Inicio', 'Mi perfil']);
-    expect(mobileBarItems(perms('recepcion')).map((i) => i.label)).toEqual(['Inicio']);
+  it('agrupa el menú como en P3 y oculta lo que no se puede abrir', () => {
+    const duena = new Set(['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'] as const);
+    expect(navGroups(duena).map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
+      ['Tu página', ['Inicio', 'Estudio', 'Equipo', 'Galería']],
+      ['Accesos', ['Usuarios']],
+      ['Para ti', ['Avisos', 'Mi cuenta']],
+    ]);
+    const coach = new Set(['perfil.proponer'] as const);
+    expect(navGroups(coach).map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
+      ['Tu página', ['Inicio', 'Mi perfil']],
+      ['Para ti', ['Avisos', 'Mi cuenta']],
+    ]);
   });
 
-  it('en computadora, lo demás se ve con candado', () => {
-    expect(visibleItems(perms('coach')).map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Equipo', 'Galería', 'Mi perfil', 'Usuarios']);
+  it('sin ningún permiso quedan Inicio, Avisos y Mi cuenta', () => {
+    expect(hrefs(new Set())).toEqual(['/panel', '/panel/avisos', '/panel/cuenta']);
+  });
+
+  it('la barra del celular lleva 4 secciones y "Más" con el resto', () => {
+    // Con las plantillas reales: si cambia lo que trae una dueña o una coach, la barra también cambia y esto avisa.
+    const d = dockItems(perms('duena'));
+    expect(d.main.map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Equipo', 'Galería']);
+    expect(d.more.map((i) => i.label)).toEqual(['Usuarios', 'Avisos', 'Mi cuenta']);
+    expect(dockItems(perms('coach')).main.map((i) => i.label)).toEqual(['Inicio', 'Mi perfil', 'Avisos', 'Mi cuenta']);
+    expect(dockItems(perms('coach')).more).toEqual([]);
+  });
+
+  it('si todo cabe en 5 lugares, no hay "Más"', () => {
+    const five = new Set(['estudio.ver', 'galeria.editar'] as const);
+    expect(dockItems(five).main.map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Galería', 'Avisos', 'Mi cuenta']);
+    expect(dockItems(five).more).toEqual([]);
+    expect(dockItems(new Set()).main.map((i) => i.label)).toEqual(['Inicio', 'Avisos', 'Mi cuenta']);
   });
 
   it('Mi perfil solo aparece a quien puede proponer cambios', () => {
-    expect(visibleItems(perms('duena')).map((i) => i.href)).not.toContain('/panel/mi-perfil');
-    expect(visibleItems(perms('coach')).map((i) => i.href)).toContain('/panel/mi-perfil');
+    expect(hrefs(perms('duena'))).not.toContain('/panel/mi-perfil');
+    expect(hrefs(perms('coach'))).toContain('/panel/mi-perfil');
   });
 
   it('Equipo lo abre quien edita el equipo o aprueba solicitudes', () => {
@@ -29,16 +52,10 @@ describe('menú', () => {
     expect(isAllowed(equipo, perms('coach'))).toBe(false);
   });
 
-  it('Publicar va en la barra del teléfono, no en el menú lateral', () => {
-    expect(visibleItems(perms('duena')).map((i) => i.href)).not.toContain('/panel/publicar');
-    expect(visibleItems(perms('coach')).map((i) => i.href)).not.toContain('/panel/publicar');
-    expect(mobileBarItems(perms('coach')).map((i) => i.href)).not.toContain('/panel/publicar');
-  });
-
-  it('si no caben, Publicar se queda en la barra', () => {
+  it('Publicar no va en el menú lateral ni en la barra del celular (vive arriba)', () => {
     const all = new Set(NAV_ITEMS.flatMap((i) => i.anyOf ?? []));
-    const bar = mobileBarItems(all);
-    expect(bar).toHaveLength(5);
-    expect(bar.at(-1)!.href).toBe('/panel/publicar');
+    expect(hrefs(perms('duena'))).not.toContain('/panel/publicar');
+    const d = dockItems(all);
+    expect([...d.main, ...d.more].map((i) => i.href)).not.toContain('/panel/publicar');
   });
 });

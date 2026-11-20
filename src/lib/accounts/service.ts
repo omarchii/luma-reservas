@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { asc, eq, isNull, or } from 'drizzle-orm';
+import { asc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { session, teamMember, user, userPermission } from '@/db/schema';
+import { photo, session, teamMember, user, userPermission } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { deleteResetTokens } from '@/lib/reset-tokens';
 import { withdrawOpenRequestForMember } from '@/lib/team/requests';
 import { isUuid, parseInput } from '@/lib/validation';
-import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, toRoleKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, sortByCatalog, toRoleKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import {
   assertActorStillCan,
   assertCan,
@@ -149,27 +149,60 @@ export async function resendInvite(db: Db, actor: Actor, targetId: string, deps:
   await deps.sendInvite(target.email);
 }
 
-export type MemberSummary = { id: string; name: string; email: string; role: RoleKey | null; active: boolean; invitationPending: boolean };
+export type MemberSummary = { id: string; name: string; email: string; role: RoleKey | null; active: boolean; invitationPending: boolean; lastSignInAt: Date | null; createdAt: Date };
 
+/** lastSignInAt lo anota Better Auth al entrar (src/lib/auth.ts); la migración 0009 lo llenó desde las sesiones de antes. */
 function toSummary(u: typeof user.$inferSelect): MemberSummary {
   return {
     id: u.id, name: u.name, email: u.email,
     role: toRoleKey(u.role),
     active: u.active,
     invitationPending: !u.emailVerified,
+    lastSignInAt: u.lastSignInAt,
+    createdAt: u.createdAt,
   };
 }
 
-export async function listMembers(db: DbOrTx): Promise<MemberSummary[]> {
-  const rows = await db.select().from(user).orderBy(asc(user.name));
-  return rows.map(toSummary);
+export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permissions: PermissionKey[]; photoKey: string | null })[]> {
+  const [rows, perms, photos] = await Promise.all([
+    db.select().from(user).orderBy(asc(user.name)),
+    db.select({ userId: userPermission.userId, key: userPermission.permissionKey }).from(userPermission),
+    // La foto chica de su ficha del equipo, si tiene.
+    db
+      .select({ userId: teamMember.userId, key: photo.smallKey })
+      .from(teamMember)
+      .innerJoin(photo, eq(photo.id, teamMember.photoId))
+      .where(isNotNull(teamMember.userId)),
+  ]);
+  const byUser = new Map<string, PermissionKey[]>();
+  for (const p of perms) {
+    if (!isPermissionKey(p.key)) continue;
+    const list = byUser.get(p.userId);
+    if (list) list.push(p.key);
+    else byUser.set(p.userId, [p.key]);
+  }
+  const photoOf = new Map(photos.map((p) => [p.userId!, p.key]));
+  return rows.map((u) => ({
+    ...toSummary(u),
+    permissions: sortByCatalog(byUser.get(u.id) ?? []),
+    photoKey: photoOf.get(u.id) ?? null,
+  }));
 }
 
-export async function getMember(db: DbOrTx, id: string): Promise<(MemberSummary & { permissions: PermissionKey[]; teamMember: { id: string; name: string } | null }) | null> {
+export async function getMember(db: DbOrTx, id: string): Promise<(MemberSummary & { permissions: PermissionKey[]; teamMember: { id: string; name: string } | null; photoKey: string | null }) | null> {
   const [u] = await db.select().from(user).where(eq(user.id, id));
   if (!u) return null;
-  const [t] = await db.select({ id: teamMember.id, name: teamMember.name }).from(teamMember).where(eq(teamMember.userId, id));
-  return { ...toSummary(u), permissions: [...(await getUserPermissions(db, id))], teamMember: t ?? null };
+  const [t] = await db
+    .select({ id: teamMember.id, name: teamMember.name, photoKey: photo.smallKey })
+    .from(teamMember)
+    .leftJoin(photo, eq(photo.id, teamMember.photoId))
+    .where(eq(teamMember.userId, id));
+  return {
+    ...toSummary(u),
+    permissions: [...(await getUserPermissions(db, id))],
+    teamMember: t ? { id: t.id, name: t.name } : null,
+    photoKey: t?.photoKey ?? null,
+  };
 }
 
 /** Cambia (o quita, con null) la ficha del equipo ligada a una cuenta. */

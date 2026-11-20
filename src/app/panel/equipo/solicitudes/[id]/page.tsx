@@ -1,5 +1,6 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Avatar } from '@/components/kit/avatar';
+import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { formatWhen } from '@/lib/dates';
@@ -11,7 +12,7 @@ import { RequestReview } from './request-review';
 
 const CLOSED: Record<string, string> = {
   aprobada: 'Esta solicitud ya se aprobó.',
-  rechazada: 'Esta solicitud ya se rechazó.',
+  rechazada: 'A esta solicitud ya se le pidió un ajuste.',
   retirada: 'La coach retiró esta solicitud.',
 };
 
@@ -24,35 +25,46 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
   const { request: r, member: m, changes } = data;
   const seen = { seenUpdatedAt: r.updatedAt.toISOString(), seenMemberVersion: m.version };
 
-  // Por qué no se puede aprobar (sí se puede rechazar, para limpiar la solicitud).
+  // Por qué no se puede aprobar (sí se puede pedir un ajuste, para limpiar la solicitud).
   const cannotApprove =
     changes.length === 0
-      ? 'La foto que mandó la coach ya no existe. Puedes rechazar la solicitud y pedirle que la suba de nuevo.'
+      ? 'La foto que mandó la coach ya no existe. Pídele un ajuste para que la suba de nuevo.'
       : !r.requestedBy || m.userId !== r.requestedBy
-        ? 'Esta solicitud ya no corresponde a la cuenta de la coach, así que no se puede aprobar. Puedes rechazarla.'
+        ? 'Esta solicitud ya no corresponde a la cuenta de la coach, así que no se puede aprobar. Pídele un ajuste para cerrarla.'
         : null;
 
   // La fecha que importa según cómo está: cuándo la mandó (o corrigió), cuándo se revisó o cuándo se retiró.
   const when =
     r.status === 'en_revision'
-      ? `Enviada ${formatWhen(r.updatedAt)}.`
+      ? formatWhen(r.updatedAt)
       : r.status === 'retirada'
-        ? `Retirada ${formatWhen(r.updatedAt)}.`
-        : `Revisada ${formatWhen(r.reviewedAt ?? r.updatedAt)}.`;
+        ? `retirada ${formatWhen(r.updatedAt)}`
+        : `revisada ${formatWhen(r.reviewedAt ?? r.updatedAt)}`;
+  const n = changes.length;
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <Link href="/panel/equipo" className="mb-4 inline-flex min-h-12 items-center text-primary hover:underline">
-        ← Equipo
-      </Link>
-      <h1 className="font-heading text-4xl">{requestTitle(m.name, changes)}</h1>
-      <p className="mb-8 text-muted-foreground">{when}</p>
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 lg:gap-8">
+      <CrumbName name={`Solicitud de ${m.name}`} />
+      <header className="flex items-center gap-4">
+        <Avatar name={m.name} src={m.photo?.small} className="size-16 text-2xl" />
+        <div className="min-w-0">
+          <p className="text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase">Solicitud · {when}</p>
+          {r.status === 'en_revision' && n > 0 ? (
+            <h1 className="mt-1.5 text-[clamp(30px,6.4vw,38px)] lg:text-[44px]">
+              {m.name} propone <em className="hl">{n === 1 ? '1 cambio' : `${n} cambios`}</em>
+            </h1>
+          ) : (
+            <h1 className="mt-1.5 text-[clamp(30px,6.4vw,38px)] lg:text-[44px]">{requestTitle(m.name, changes)}</h1>
+          )}
+        </div>
+      </header>
       {r.status === 'en_revision' ? (
         <RequestReview
           // Al cargar la versión nueva (la coach la corrigió o cambió la ficha) se empieza de cero con lo nuevo.
           key={`${seen.seenUpdatedAt}-${seen.seenMemberVersion}`}
           id={r.id}
           name={m.name}
+          role={m.role}
           seen={seen}
           before={{ bio: m.bio, certification: m.certification, photoUrl: m.photo?.small ?? null }}
           after={{ bio: r.bio, certification: r.certification, photoUrl: r.photo?.small ?? null }}
@@ -60,7 +72,7 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
           cannotApprove={cannotApprove}
         />
       ) : (
-        <p className="rounded-2xl bg-secondary p-5">{CLOSED[r.status]}</p>
+        <p className="max-w-2xl rounded-[var(--r-l)] bg-tint p-5">{CLOSED[r.status]}</p>
       )}
     </div>
   );

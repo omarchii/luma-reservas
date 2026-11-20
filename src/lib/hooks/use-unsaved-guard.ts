@@ -6,8 +6,11 @@ import { UNSAVED_LEAVE } from '@/lib/messages';
 /**
  * Con cambios sin guardar: avisa al cerrar la pestaña y pregunta antes de seguir un enlace de la página.
  * Límites: no atrapa el botón Atrás del navegador ni la navegación desde código (`router.push`).
+ *
+ * Con `links: false` solo queda el aviso al cerrar la pestaña: lo usa la barra de guardar (useSaveBar),
+ * porque ahí los enlaces los detiene el armazón y la barra parpadea en vez de preguntar.
  */
-export function useUnsavedGuard(dirty: boolean) {
+export function useUnsavedGuard(dirty: boolean, { links = true }: { links?: boolean } = {}) {
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -25,10 +28,10 @@ export function useUnsavedGuard(dirty: boolean) {
       }
     };
     window.addEventListener('beforeunload', warn);
-    document.addEventListener('click', ask, true);
+    if (links) document.addEventListener('click', ask, true);
     return () => {
       window.removeEventListener('beforeunload', warn);
       document.removeEventListener('click', ask, true);
     };
-  }, [dirty]);
+  }, [dirty, links]);
 }

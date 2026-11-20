@@ -10,10 +10,8 @@ import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
+import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
 import { VIEW_AS_COOKIE } from '@/lib/view-as';
-
-/** El enlace de invitación o de cambio de contraseña dura lo mismo que promete el correo. */
-export const RESET_LINK_SECONDS = 60 * 60 * 24;
 
 /** Rutas de Better Auth que el sistema no usa. Responden 404. */
 export const DISABLED_AUTH_PATHS = [
@@ -88,6 +86,15 @@ export function createAuth(database: Db) {
           before: async (s) => {
             const [u] = await database.select({ active: schema.user.active }).from(schema.user).where(eq(schema.user.id, s.userId));
             if (!u || !u.active) return false;
+          },
+          // "Entró por última vez" en Usuarios. Va en la cuenta porque las sesiones se borran al salir.
+          // Si no se puede anotar, la persona entra igual: solo queda en el registro del servidor.
+          after: async (s) => {
+            try {
+              await database.update(schema.user).set({ lastSignInAt: s.createdAt ?? new Date() }).where(eq(schema.user.id, s.userId));
+            } catch (err) {
+              console.error(`[entrar] no se pudo anotar el último ingreso de la cuenta ${s.userId}`, err);
+            }
           },
         },
       },

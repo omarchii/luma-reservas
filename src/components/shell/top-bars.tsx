@@ -1,0 +1,39 @@
+'use client';
+
+import Link from 'next/link';
+import { PublishPill } from '@/components/publish/publish-header';
+import { BackLink, Breadcrumbs } from './breadcrumbs';
+import { NotificationBell } from './notification-bell';
+
+/** Arriba de la hoja en computadora (P3 `.top`): las migas (solo en páginas hijas), la pastilla de Publicar y la campanita. */
+export function DesktopTopBar({ unreadCount }: { unreadCount: number }) {
+  return (
+    <div className="hidden min-h-[4.25rem] items-center gap-2.5 py-2.5 pr-5 pl-10 md:flex">
+      <div className="min-w-0 flex-1">
+        <Breadcrumbs />
+      </div>
+      <PublishPill variant="desktop" />
+      <NotificationBell count={unreadCount} />
+    </div>
+  );
+}
+
+/** Celular: la marca (o "‹ Equipo" en una página hija), la pastilla de Publicar y la campanita. Mi cuenta está en la barra o en "Más". */
+export function PhoneHeader({ unreadCount }: { unreadCount: number }) {
+  return (
+    <header className="flex min-h-15 items-center gap-2 border-b border-border bg-background py-2 pr-3 pl-5 md:hidden">
+      <div className="flex min-w-0 flex-1 items-center">
+        <BackLink
+          fallback={
+            // La marca no crece con la letra grande (no es texto para leer): así caben Publicar y la campanita a 360 px.
+            <Link href="/panel" aria-label="LÜMA, ir a Inicio" className="inline-flex min-h-11 items-center rounded-md font-heading text-[26px] leading-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink">
+              LÜMA
+            </Link>
+          }
+        />
+      </div>
+      <PublishPill variant="phone" />
+      <NotificationBell count={unreadCount} />
+    </header>
+  );
+}

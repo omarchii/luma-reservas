@@ -1,157 +1,315 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element */
-import { useCallback, useEffect, useState } from 'react';
+import { ImagePlus, Info, Sparkles } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { ConflictNotice } from '@/components/conflict-notice';
-import { FormError } from '@/components/form-error';
-import { LimitedField } from '@/components/limited-field';
+import { Notice } from '@/components/kit/notice';
+import { LimitedField, isFormOverLimit } from '@/components/limited-field';
 import { PhotoPicker } from '@/components/photo-picker';
-import { Button } from '@/components/ui/button';
+import { SAVED_FOR_PUBLISH, useSaveBar } from '@/components/shell/save-bar-context';
+import { Card } from '@/components/ui/card';
+import { FlashLayer } from '@/components/web-preview/web-scope';
 import { TEXT_LIMITS } from '@/lib/content/limits';
-import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
-import { useVersionedForm } from '@/lib/hooks/use-versioned-form';
+import { NETWORK_ERROR, SAVE_FAILED } from '@/lib/messages';
 import type { PhotoShape } from '@/lib/photos/process';
 import type { PhotoPurpose } from '@/lib/photos/service';
 import { cn } from '@/lib/utils';
 import { getGallerySlotAction, saveGallerySlotAction } from './actions';
 
-type Slot = { slot: number; label: string; shape: PhotoShape; purpose: PhotoPurpose; photoId: string | null; photoUrl: string | null; alt: string; version: number | null };
+type Slot = {
+  slot: number;
+  label: string;
+  shape: PhotoShape;
+  purpose: PhotoPurpose;
+  photoId: string | null;
+  photoUrl: string | null;
+  alt: string;
+  version: number | null;
+  /** Descripción que se ofrece con "Usar sugerencia" cuando está vacía. */
+  suggestion: string;
+};
 type Values = { photoId: string | null; alt: string };
+type SlotState = { value: Values; saved: Values; version: number | null; photoUrl: string | null; savedPhotoUrl: string | null };
+type SlotError = { slot: number; field: 'photoId' | 'alt' | null; message: string };
 
-const same = (a: Values, b: Values) => a.photoId === b.photoId && a.alt === b.alt;
+/** Dónde queda cada espacio en la web (Gallery.astro): la vertical a la izquierda, dos cuadradas a la derecha. */
+const PLACE: Record<number, string> = { 1: 'Vertical, a la izquierda', 2: 'Cuadrada, arriba a la derecha', 3: 'Cuadrada, abajo a la derecha' };
+const place = (s: Slot) => PLACE[s.slot] ?? s.label;
+const isDirty = (s: SlotState) => s.value.photoId !== s.saved.photoId || s.value.alt !== s.saved.alt;
 
-/** Las 3 fotos de la galería: una vista previa como en la web y un formulario por foto. Cada una se guarda aparte. */
+/**
+ * Las 3 fotos de la galería. El acomodo de la web (la vertical a la izquierda, dos cuadradas a la derecha) es el
+ * selector: al tocar una foto se abre su editor (a la derecha en computadora, abajo en el celular). Todo se guarda
+ * junto con la barra de guardar.
+ */
 export function GalleryEditor({ slots }: { slots: Slot[] }) {
-  // Lo que se ve en la vista previa: la foto elegida en cada espacio, aunque todavía no se guarde.
-  const [live, setLive] = useState<Record<number, string | null>>(() => Object.fromEntries(slots.map((s) => [s.slot, s.photoUrl])));
-  const [dirty, setDirty] = useState<Set<number>>(() => new Set());
-  const onDirty = useCallback((slot: number, d: boolean) => {
-    setDirty((prev) => {
-      if (prev.has(slot) === d) return prev;
-      const next = new Set(prev);
-      if (d) next.add(slot);
-      else next.delete(slot);
-      return next;
-    });
-  }, []);
-  const onPhoto = useCallback((slot: number, url: string | null) => setLive((l) => ({ ...l, [slot]: url })), []);
-  // Un solo aviso al salir para las 3 fotos.
-  useUnsavedGuard(dirty.size > 0);
-
-  const cell = (n: number, className: string) => (
-    <div className={cn('overflow-hidden rounded-2xl bg-secondary', className)}>
-      {live[n] ? (
-        <img src={live[n]!} alt={`Foto ${n}`} className="size-full object-cover" />
-      ) : (
-        <span className="flex size-full items-center justify-center text-base text-muted-foreground">Foto {n}</span>
-      )}
-    </div>
+  const [state, setState] = useState<Record<number, SlotState>>(() =>
+    Object.fromEntries(
+      slots.map((s) => {
+        const v = { photoId: s.photoId, alt: s.alt };
+        return [s.slot, { value: v, saved: v, version: s.version, photoUrl: s.photoUrl, savedPhotoUrl: s.photoUrl }];
+      }),
+    ),
   );
-
-  return (
-    <div className="flex flex-col gap-10">
-      <section aria-labelledby="galeria-preview-title">
-        <h2 id="galeria-preview-title" className="mb-3 text-lg font-medium">
-          Así se acomodan en tu página
-        </h2>
-        <div className="grid auto-rows-[120px] grid-cols-2 gap-3 sm:auto-rows-[180px]">
-          {cell(1, 'row-span-2')}
-          {cell(2, '')}
-          {cell(3, '')}
-        </div>
-      </section>
-      {slots.map((s) => (
-        <SlotEditor key={s.slot} initial={s} onDirty={onDirty} onPhoto={onPhoto} />
-      ))}
-    </div>
-  );
-}
-
-function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (slot: number, d: boolean) => void; onPhoto: (slot: number, url: string | null) => void }) {
-  const n = initial.slot;
-  const ids = { alt: `galeria-${n}-alt`, photoId: `galeria-${n}-photo-error`, form: `galeria-${n}-error`, title: `galeria-${n}-title` };
-  const [photoUrl, setPhotoUrl] = useState(initial.photoUrl);
-
-  function showPhoto(url: string | null) {
-    setPhotoUrl(url);
-    onPhoto(n, url);
+  // Lo último de cada espacio, para no mandar algo viejo si llegó un cambio antes de volver a pintar.
+  const latest = useRef(state);
+  function update(fn: (prev: Record<number, SlotState>) => Record<number, SlotState>) {
+    latest.current = fn(latest.current);
+    setState(latest.current);
+  }
+  function patch(n: number, fn: (s: SlotState) => SlotState) {
+    update((prev) => ({ ...prev, [n]: fn(prev[n]) }));
   }
 
-  const form = useVersionedForm<Values>({
-    initial: { value: { photoId: initial.photoId, alt: initial.alt }, version: initial.version },
-    same,
-    fieldId: (field) => (field === 'alt' || field === 'photoId' ? ids[field] : null),
-    validate: (v) => (v.photoId ? null : { field: 'photoId', message: 'Elige una foto.' }),
-    // Se cerró el aviso de cambio ajeno: el foco vuelve al título de esta foto.
-    resolvedFocusId: ids.title,
-    save: async (v, version, force) => {
-      const r = await saveGallerySlotAction(n, v, version, force);
-      if (!r.ok) return r;
-      const message = r.data.missingAlt
-        ? 'Guardado. Cuando puedas, describe la foto. Se verá en tu página cuando publiques.'
-        : 'Guardado. Se verá en tu página cuando publiques.';
-      return { ok: true, data: { value: r.data.value, version: r.data.version, message } };
-    },
-    load: async () => {
-      const r = await getGallerySlotAction(n);
-      if (!r.ok) return r;
-      showPhoto(r.data.photo?.small ?? null);
-      return { ok: true, data: { value: { photoId: r.data.photoId, alt: r.data.alt }, version: r.data.version } };
+  const [selected, setSelected] = useState(slots[0]?.slot ?? 1);
+  const [error, setError] = useState<SlotError | null>(null);
+  const [conflicts, setConflicts] = useState<number[]>([]);
+  // Cada choque nuevo vuelve a montar el aviso (toma el foco y se anuncia).
+  const [conflictRound, setConflictRound] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [flash, setFlash] = useState<Record<number, number>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const editorRef = useRef<HTMLHeadingElement>(null);
+
+  const dirtySlots = slots.filter((s) => isDirty(state[s.slot])).map((s) => s.slot);
+  const dirty = dirtySlots.length > 0;
+
+  function select(n: number) {
+    setSelected(n);
+    // En el celular el editor queda abajo: se lleva la vista hasta él.
+    if (typeof window !== 'undefined' && window.matchMedia('(width < 64rem)').matches) {
+      requestAnimationFrame(() => {
+        const h = editorRef.current;
+        h?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        // El foco va al título del editor (sin otro salto): el lector de pantalla dice qué foto se abrió.
+        h?.focus({ preventScroll: true });
+      });
+    }
+  }
+
+  function fail(e: SlotError) {
+    setError(e);
+    setSelected(e.slot);
+  }
+
+  /** Guarda los espacios con cambios, en orden. true si todos quedaron guardados. */
+  async function saveAll(force: boolean): Promise<boolean> {
+    setError(null);
+    const pending = slots.map((s) => s.slot).filter((n) => isDirty(latest.current[n]) || (force && conflicts.includes(n)));
+    for (const n of pending) {
+      if (!latest.current[n].value.photoId) {
+        fail({ slot: n, field: 'photoId', message: 'Elige una foto para este espacio, o descarta lo que escribiste.' });
+        return false;
+      }
+    }
+    setSaving(true);
+    try {
+      for (const n of pending) {
+        const sent = latest.current[n].value;
+        const sentUrl = latest.current[n].photoUrl;
+        let r;
+        try {
+          r = await saveGallerySlotAction(n, sent, latest.current[n].version, force);
+        } catch {
+          fail({ slot: n, field: null, message: `${SAVE_FAILED} ${NETWORK_ERROR}` });
+          return false;
+        }
+        if (r.ok) {
+          const data = r.data;
+          patch(n, (s) => ({ ...s, saved: data.value, version: data.version, savedPhotoUrl: sentUrl, value: s.value.photoId === sent.photoId && s.value.alt === sent.alt ? data.value : s.value }));
+          setConflicts((c) => c.filter((x) => x !== n));
+        } else if (r.code === 'conflict') {
+          setConflicts((c) => (c.includes(n) ? c : [...c, n]));
+          setConflictRound((k) => k + 1);
+          setSelected(n);
+          return false;
+        } else {
+          fail({ slot: n, field: r.field === 'alt' || r.field === 'photoId' ? r.field : null, message: r.message });
+          return false;
+        }
+      }
+      return true;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function loadLatest() {
+    setSaving(true);
+    try {
+      for (const n of conflicts) {
+        const r = await getGallerySlotAction(n);
+        if (!r.ok) {
+          toast.error(r.message);
+          return;
+        }
+        const v = { photoId: r.data.photoId, alt: r.data.alt };
+        const url = r.data.photo?.small ?? null;
+        patch(n, () => ({ value: v, saved: v, version: r.data.version, photoUrl: url, savedPhotoUrl: url }));
+      }
+      setConflicts([]);
+    } catch {
+      toast.error(NETWORK_ERROR);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const barError = conflicts.length > 0 ? 'Alguien más cambió la galería. Elige abajo qué hacer.' : (error?.message ?? null);
+
+  const bar = useSaveBar({
+    dirty,
+    saving,
+    error: barError,
+    form: formRef,
+    onSave: () => saveAll(false),
+    onDiscard: () => {
+      const before = latest.current;
+      update((prev) => Object.fromEntries(Object.entries(prev).map(([k, s]) => [k, { ...s, value: s.saved, photoUrl: s.savedPhotoUrl }])));
+      setError(null);
+      toast('Descartaste tus cambios.', { action: { label: 'Deshacer', onClick: () => update(() => before) } });
     },
   });
-  const { value: values, errors, formError, conflict, saving, dirty } = form;
 
-  useEffect(() => onDirty(n, dirty), [n, dirty, onDirty]);
+  const current = slots.find((s) => s.slot === selected) ?? slots[0];
+  const cur = state[current.slot];
+  const n = current.slot;
+  const ids = { title: `galeria-${n}-title`, place: `galeria-${n}-place`, alt: `galeria-${n}-alt`, photoId: `galeria-${n}-photo-error` };
+  const slotError = error?.slot === n ? error : null;
+  const noAlt = !!cur.value.photoId && !cur.value.alt.trim();
 
   return (
-    <section aria-labelledby={ids.title}>
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          void form.save();
-        }}
-        className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-6"
-      >
-        <h2 id={ids.title} tabIndex={-1} className="font-heading text-2xl outline-none">
-          Foto {n} · {initial.label.replace(/^Foto /, '')}
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-8">
+      <section aria-labelledby="galeria-mosaico-title" className="min-w-0">
+        <h2 id="galeria-mosaico-title" className="sr-only">
+          Elige una foto para cambiarla
         </h2>
-        <PhotoPicker
-          purpose={initial.purpose}
-          aspect={initial.shape === 'cuadrada' ? 1 : 3 / 4}
-          label={`Foto ${n} (${initial.shape === 'cuadrada' ? 'cuadrada' : 'vertical'})`}
-          currentUrl={photoUrl}
-          onUploaded={(p) => {
-            form.update((cur) => ({ ...cur, photoId: p.id }), 'photoId');
-            showPhoto(p.url);
-          }}
-        />
-        {errors.photoId && (
-          <p id={ids.photoId} tabIndex={-1} role="alert" className="text-destructive outline-none">
-            {errors.photoId}
-          </p>
-        )}
-        <LimitedField
-          id={ids.alt}
-          label="Describe la foto"
-          max={TEXT_LIMITS.alt}
-          value={values.alt}
-          error={errors.alt}
-          busy={saving}
-          describedBy={ids.title}
-          onChange={(v) => form.update((cur) => ({ ...cur, alt: v }), 'alt')}
-          hint="No se ve en la página: la escucha quien usa un lector de pantalla. Ejemplo: Reformers frente a la ventana del estudio."
-        />
-        {values.photoId && !values.alt.trim() && <p className="font-medium text-primary">Falta describir esta foto. Puedes guardar así y agregarla después.</p>}
-        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void form.loadLatest()} onForce={() => void form.save(true)} />}
-        <FormError id={ids.form} message={formError} />
-        <div className="flex flex-wrap items-center gap-4">
-          <Button type="submit" size="lg" aria-describedby={ids.title} disabled={!dirty || saving}>
-            {saving ? 'Guardando…' : 'Guardar'}
-          </Button>
-          {dirty && !saving && <span className="text-base text-muted-foreground">Tienes cambios sin guardar.</span>}
+        <div className="grid grid-cols-2 gap-3 md:gap-4">
+          {slots.map((s) => {
+            const st = state[s.slot];
+            const on = s.slot === selected;
+            return (
+              <button
+                key={s.slot}
+                type="button"
+                aria-current={on ? 'true' : undefined}
+                aria-label={`Foto ${s.slot}, ${place(s).toLowerCase()}${isDirty(st) ? ', con cambios sin guardar' : ''}${st.value.photoId && !st.value.alt.trim() ? ', sin descripción' : ''}`}
+                onClick={() => select(s.slot)}
+                className={cn(
+                  'group relative overflow-hidden rounded-[16px] bg-tint text-left outline-none md:rounded-[24px]',
+                  'shadow-[0_0_0_1px_var(--line)] transition-[box-shadow,transform] duration-(--t-fast) motion-reduce:transition-none',
+                  'focus-visible:ring-2 focus-visible:ring-[var(--em)] focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                  s.slot === 1 ? 'row-span-2 min-h-[260px]' : 'aspect-square',
+                  on && 'shadow-[0_0_0_3px_var(--em)]',
+                )}
+              >
+                {st.photoUrl ? (
+                  <img src={st.photoUrl} alt="" draggable={false} className="absolute inset-0 size-full object-cover transition-transform duration-(--t-slow) ease-(--e-out) group-hover:scale-[1.03] motion-reduce:transition-none" />
+                ) : (
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-[inherit] border-2 border-dashed border-[var(--field)] text-center">
+                    <ImagePlus aria-hidden className="size-7" />
+                    <b className="font-medium">Agregar una foto</b>
+                  </span>
+                )}
+                <FlashLayer on={!!flash[s.slot]} flashKey={flash[s.slot]} />
+                <span aria-hidden className="absolute top-3 left-3 grid size-9 place-items-center rounded-full bg-[rgba(255,253,248,.92)] font-heading text-lg text-[#2c2c2c]">
+                  {s.slot}
+                </span>
+                {(isDirty(st) || (st.value.photoId && !st.value.alt.trim())) && (
+                  <span aria-hidden className="absolute right-3 bottom-3 left-3 flex flex-wrap justify-end gap-1.5">
+                    {isDirty(st) && <span className="rounded-full bg-dock px-2.5 py-1 text-sm font-medium text-[#fffdf8]">Sin guardar</span>}
+                    {st.value.photoId && !st.value.alt.trim() && <span className="rounded-full bg-[rgba(255,253,248,.92)] px-2.5 py-1 text-sm font-medium text-[#2c2c2c]">Sin descripción</span>}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
+        <p className="mt-3 text-base text-muted-foreground">Toca una foto para cambiarla o describirla.</p>
+      </section>
+
+      <form ref={formRef} noValidate onSubmit={bar.onSubmit} className="min-w-0 lg:sticky lg:top-22">
+        {/* key={n}: cada foto estrena su editor (campos y selector de foto). Mientras una foto se sube, la hoja
+            "Acomodar la foto" tapa la pantalla, así que no se puede cambiar de foto a media subida. */}
+        <Card key={n} className="gap-5 px-5 md:px-6" role="region" aria-labelledby={`${ids.title} ${ids.place}`}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <h2 ref={editorRef} id={ids.title} tabIndex={-1} className="scroll-mt-24 text-[22px] outline-none">
+              Foto {n}
+            </h2>
+            <span id={ids.place} className="text-base text-muted-foreground">
+              {place(current)}
+            </span>
+          </div>
+          <PhotoPicker
+            purpose={current.purpose}
+            aspect={current.shape === 'cuadrada' ? 1 : 3 / 4}
+            label={`Foto ${n} (${current.shape === 'cuadrada' ? 'cuadrada' : 'vertical'})`}
+            currentUrl={cur.photoUrl}
+            hidePreview
+            onUploaded={(p) => {
+              patch(n, (s) => ({ ...s, value: { ...s.value, photoId: p.id }, photoUrl: p.url }));
+              setFlash((f) => ({ ...f, [n]: (f[n] ?? 0) + 1 }));
+              if (error?.slot === n && error.field === 'photoId') setError(null);
+            }}
+          />
+          {slotError?.field === 'photoId' && (
+            <p id={ids.photoId} tabIndex={-1} role="alert" className="font-medium text-err outline-none">
+              {slotError.message}
+            </p>
+          )}
+          {cur.value.photoId && (
+            <div className="flex flex-col gap-3">
+              <LimitedField
+                id={ids.alt}
+                label="Descripción"
+                max={TEXT_LIMITS.alt}
+                value={cur.value.alt}
+                error={slotError?.field === 'alt' ? slotError.message : undefined}
+                busy={saving}
+                describedBy={ids.title}
+                onChange={(v) => {
+                  patch(n, (s) => ({ ...s, value: { ...s.value, alt: v } }));
+                  if (slotError?.field === 'alt') setError(null);
+                }}
+                hint="Opcional. No se ve en la página: la leen los lectores de pantalla y le ayuda a Google a encontrarte."
+              />
+              {noAlt && (
+                <Notice tone="warn" icon={Info}>
+                  <p>Sin descripción, la foto se toma como decorativa.</p>
+                  <button
+                    type="button"
+                    onClick={() => patch(n, (s) => ({ ...s, value: { ...s.value, alt: current.suggestion } }))}
+                    className="mt-2.5 inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-4 py-2 text-left font-medium text-ink shadow-[inset_0_0_0_1px_var(--line)] hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  >
+                    <Sparkles aria-hidden className="size-4 shrink-0" />
+                    <span>
+                      Usar sugerencia: <span className="font-normal">“{current.suggestion}”</span>
+                    </span>
+                  </button>
+                </Notice>
+              )}
+            </div>
+          )}
+          {slotError?.field === null && (
+            <p role="alert" className="font-medium text-err">
+              {slotError.message}
+            </p>
+          )}
+          {conflicts.includes(n) && (
+            <ConflictNotice
+              key={conflictRound}
+              busy={saving}
+              onReload={() => void loadLatest()}
+              onForce={() => {
+                if (isFormOverLimit(formRef.current)) formRef.current!.requestSubmit();
+                else void saveAll(true).then((ok) => ok && toast.success(SAVED_FOR_PUBLISH));
+              }}
+            />
+          )}
+        </Card>
       </form>
-    </section>
+    </div>
   );
 }

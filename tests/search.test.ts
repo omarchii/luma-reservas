@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { groupItems, matchItems, type SearchItem } from '@/lib/search';
+
+const items = [
+  { kind: 'seccion' as const, label: 'Datos del estudio', href: '/panel/estudio' },
+  { kind: 'persona' as const, label: 'Valeria de Santiago Ruiz', href: '/panel/equipo/1' },
+  { kind: 'persona' as const, label: 'Vero', href: '/panel/equipo/2' },
+];
+
+describe('matchItems', () => {
+  it('encuentra sin acentos ni mayúsculas, por inicio de palabra primero', () => {
+    expect(matchItems(items, 'vero').map((i) => i.label)).toEqual(['Vero']);
+    expect(matchItems(items, 'santiago').map((i) => i.label)).toEqual(['Valeria de Santiago Ruiz']);
+    expect(matchItems(items, 'ESTUDIO')[0].href).toBe('/panel/estudio');
+  });
+  it('sin texto devuelve las secciones', () => {
+    expect(matchItems(items, '').every((i) => i.kind === 'seccion')).toBe(true);
+  });
+  it('sin texto muestra todas las secciones; con texto, máximo 8', () => {
+    const many: SearchItem[] = Array.from({ length: 10 }, (_, n) => ({ kind: 'seccion', label: `Sección ${n}`, href: `/panel/s${n}` }));
+    expect(matchItems(many, '')).toHaveLength(10);
+    expect(matchItems(many, 'seccion')).toHaveLength(8);
+  });
+  it('busca también en la pista, después del nombre', () => {
+    const more: SearchItem[] = [
+      { kind: 'seccion', label: 'Estudio', hint: 'Teléfono, dirección, horario y redes', href: '/panel/estudio' },
+      { kind: 'seccion', label: 'Horario de clases', href: '/panel/horario' },
+      { kind: 'cuenta', label: 'Ana López', hint: 'ana@prueba.mx', href: '/panel/usuarios/a' },
+    ];
+    expect(matchItems(more, 'horario').map((i) => i.label)).toEqual(['Horario de clases', 'Estudio']);
+    expect(matchItems(more, 'ana@').map((i) => i.label)).toEqual(['Ana López']);
+    expect(matchItems(more, 'direccion').map((i) => i.label)).toEqual(['Estudio']);
+  });
+  it('agrupa por tipo en un orden fijo, sin mezclar', () => {
+    const mixed: SearchItem[] = [
+      { kind: 'cuenta', label: 'Gaby R', href: '/panel/usuarios/g' },
+      { kind: 'persona', label: 'Gaby', href: '/panel/equipo/g' },
+      { kind: 'seccion', label: 'Galería', href: '/panel/galeria' },
+    ];
+    const groups = groupItems(matchItems(mixed, 'ga'));
+    expect(groups.map((g) => g.label)).toEqual(['Secciones', 'Equipo', 'Cuentas']);
+    expect(groups.flatMap((g) => g.items.map((i) => i.href))).toEqual(['/panel/galeria', '/panel/equipo/g', '/panel/usuarios/g']);
+  });
+});

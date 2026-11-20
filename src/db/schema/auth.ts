@@ -10,6 +10,10 @@ export const user = pgTable('user', {
   image: text('image'),
   role: text('role'),
   active: boolean('active').notNull().default(true),
+  /** Tamaño de letra del panel que eligió la persona en Mi cuenta: 'normal' | 'grande' | 'mas-grande'. */
+  textSize: text('text_size').notNull().default('normal'),
+  /** Cuándo entró por última vez. Las sesiones se borran al salir; esto se queda. */
+  lastSignInAt: ts('last_sign_in_at'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });

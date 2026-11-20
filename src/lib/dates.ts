@@ -27,3 +27,56 @@ export function formatWhen(date: Date, now = new Date()): string {
   const day = `${a.d} ${MONTHS[a.m - 1]}`;
   return a.y === today.y ? `${day}, ${a.time}` : `${day} ${a.y}, ${a.time}`;
 }
+
+const LONG = new Intl.DateTimeFormat('es-MX', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+
+/** "Hoy" · "Ayer" · "lunes 17 de noviembre" (día de Cancún). */
+export function dayLabel(date: Date, now = new Date()): string {
+  const a = parts(date);
+  const today = parts(now);
+  const yesterday = parts(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  if (a.y === today.y && a.m === today.m && a.d === today.d) return 'Hoy';
+  if (a.y === yesterday.y && a.m === yesterday.m && a.d === yesterday.d) return 'Ayer';
+  const p = Object.fromEntries(LONG.formatToParts(date).map((x) => [x.type, x.value]));
+  return `${p.weekday} ${p.day} de ${p.month}`;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LONG_DATE = new Intl.DateTimeFormat('es-MX', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' });
+
+/** "3:20 p. m." (hora de Cancún). */
+function time12(time: string): string {
+  const [h, m] = time.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}`;
+}
+
+/** Días de calendario (de Cancún) entre dos fechas. */
+function calendarDays(from: Date, to: Date): number {
+  const a = parts(from);
+  const b = parts(to);
+  return Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / DAY_MS);
+}
+
+/** "12 de noviembre de 2026" (día de Cancún). */
+export function longDate(date: Date): string {
+  const p = Object.fromEntries(LONG_DATE.formatToParts(date).map((x) => [x.type, x.value]));
+  return `${p.day} de ${p.month} de ${p.year}`;
+}
+
+/**
+ * "Entró por última vez": "Ahora" · "Hoy, 3:20 p. m." · "Ayer, 7:12 p. m." · "Hace 3 días" · "Hace 2 semanas" ·
+ * "12 de noviembre de 2026". Sin fecha: "Todavía no entra".
+ */
+export function lastSignInLabel(date: Date | null, now = new Date()): string {
+  if (!date) return 'Todavía no entra';
+  if (now.getTime() - date.getTime() < 5 * 60 * 1000) return 'Ahora';
+  const days = calendarDays(date, now);
+  if (days <= 0) return `Hoy, ${time12(parts(date).time)}`;
+  if (days === 1) return `Ayer, ${time12(parts(date).time)}`;
+  if (days < 7) return `Hace ${days} días`;
+  if (days < 30) {
+    const weeks = Math.floor(days / 7);
+    return weeks === 1 ? 'Hace 1 semana' : `Hace ${weeks} semanas`;
+  }
+  return longDate(date);
+}
