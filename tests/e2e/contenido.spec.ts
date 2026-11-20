@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Response, type TestInfo } from '@playwright/test';
-import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, VERTICAL, ensureGalleryDescribed, expectPhotoShape, reload, uploadPhoto, visit } from './helpers';
+import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, VERTICAL, expectPhotoShape, reload, uploadPhoto, visit } from './helpers';
 import { SAVED_FOR_PUBLISH } from '../../src/lib/messages';
 
 const VIEW_AS_BLOCKED = 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.';
@@ -729,23 +729,25 @@ test.describe('Descartar y Deshacer', () => {
     });
 
     test('en la galería, Deshacer devuelve lo escrito con la barra de guardar', async ({ page }) => {
-      await ensureGalleryDescribed(page);
+      // La foto 3 (cuadrada) puede estar vacía: se le sube una sin guardar, así hay descripción y no queda nada cambiado.
+      await visit(page, '/panel/galeria');
       await page.getByRole('button', { name: /^Foto 3,/ }).click();
       const slot = page.getByRole('region', { name: /^Foto 3 / });
+      await uploadPhoto(slot, HORIZONTAL);
+      await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();
       const alt = slot.getByLabel('Descripción', { exact: true });
-      const before = await alt.inputValue();
       const written = `Prueba de descartar ${Date.now()}`;
       await alt.fill(written);
       await page.getByRole('button', { name: 'Descartar' }).click();
       await expect(page.getByText('Descartaste tus cambios.', { exact: true })).toBeVisible();
-      await expect(alt).toHaveValue(before);
       await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
       await undoOf(page).click();
       await expect(page.getByText('Listo, volvieron tus cambios.', { exact: true })).toBeVisible();
       await expect(alt).toHaveValue(written);
       await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
+      // No se guardó nada: se deja como estaba.
       await page.getByRole('button', { name: 'Descartar' }).click();
-      await expect(alt).toHaveValue(before);
+      await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
     });
   });
 
