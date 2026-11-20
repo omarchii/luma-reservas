@@ -17,8 +17,6 @@ export type SheetProps = {
   /** Botones de abajo: se quedan fijos mientras el contenido se desplaza. */
   footer?: ReactNode;
   className?: string;
-  /** Nombre para el lector cuando el título no basta (por omisión, el título). */
-  'aria-label'?: string;
   /** A dónde va el foco al cerrar. Por omisión, a lo que abrió la hoja. */
   finalFocus?: FocusTarget;
   onClickCapture?: (e: React.MouseEvent<HTMLDivElement>) => void;
@@ -30,39 +28,55 @@ export type SheetProps = {
  * En el celular sube desde abajo; se cierra con "Cerrar" o arrastrando la manija hacia abajo.
  * Con "Reducir movimiento" solo aparece, sin deslizarse.
  */
-export function Sheet({ open, onOpenChange, title, description, children, footer, className, 'aria-label': ariaLabel, finalFocus, onClickCapture }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, description, children, footer, className, finalFocus, onClickCapture }: SheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  // Dónde se tocó la manija (null si no se está arrastrando). Va en una ref: soltar y perder la captura
+  // llegan seguidos y el segundo no debe ver un valor viejo.
   const start = useRef<number | null>(null);
-  const [drag, setDrag] = useState<number | null>(null);
+  // y: cuánto bajó la hoja. dismissed: se soltó más abajo del límite y termina de bajar desde ahí, sin regresar.
+  const [drag, setDrag] = useState<{ y: number; dragging: boolean; dismissed: boolean } | null>(null);
+  // Si se abre o se cierra por otro lado, el arrastre de antes ya no cuenta.
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setDrag(null);
+  }
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary || e.button !== 0) return;
     start.current = e.clientY;
     e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag(0);
+    setDrag({ y: 0, dragging: true, dismissed: false });
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (start.current == null) return;
-    setDrag(sheetDragOffset(e.clientY - start.current));
+    if (!e.isPrimary || start.current == null) return;
+    setDrag({ y: sheetDragOffset(e.clientY - start.current), dragging: true, dismissed: false });
   };
   const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (start.current == null) return;
+    if (!e.isPrimary || start.current == null) return;
     const delta = e.clientY - start.current;
     start.current = null;
-    setDrag(null);
-    if (e.type === 'pointerup' && shouldCloseOnDrag(delta)) onOpenChange(false);
+    if (e.type === 'pointerup' && shouldCloseOnDrag(delta)) {
+      setDrag({ y: sheetDragOffset(delta), dragging: false, dismissed: true });
+      onOpenChange(false);
+    } else {
+      setDrag(null);
+    }
   };
+  const dragging = drag?.dragging ?? false;
+  // Mientras se arrastra, la hoja sigue al dedo; al soltarla abajo, termina de bajar desde donde quedó.
+  const dragStyle = drag?.dismissed ? { translate: '0 105%' } : drag?.y ? { translate: `0 ${drag.y}px` } : undefined;
 
   return (
-    <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
+    <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)} onOpenChangeComplete={(o) => { if (!o) { start.current = null; setDrag(null); } }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-[rgba(44,44,44,.28)] transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup
-          aria-label={ariaLabel}
           initialFocus={heading}
           finalFocus={finalFocus}
           onClickCapture={onClickCapture}
-          data-dragging={drag != null ? '' : undefined}
-          style={drag ? { translate: `0 ${drag}px` } : undefined}
+          data-dragging={dragging ? '' : undefined}
+          style={dragStyle}
           className={cn(
             'fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-28px)] flex-col rounded-t-xl bg-background text-ink shadow-lift outline-none',
             'transition-[translate] duration-(--t-sheet) ease-spring data-dragging:transition-none motion-reduce:transition-none',
@@ -75,15 +89,16 @@ export function Sheet({ open, onOpenChange, title, description, children, footer
           {/* Manija para arrastrar hacia abajo (solo celular). El botón "Cerrar" hace lo mismo para quien no arrastra. */}
           <div
             aria-hidden
-            className="flex h-6 shrink-0 cursor-grab touch-none items-center justify-center md:hidden"
+            className="flex h-9 shrink-0 cursor-grab touch-none items-center justify-center md:hidden"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerEnd}
             onPointerCancel={onPointerEnd}
+            onLostPointerCapture={onPointerEnd}
           >
             <span className="h-1.5 w-10 rounded-full bg-input/60" />
           </div>
-          <div className="flex shrink-0 items-start gap-3 py-1 pr-3 pl-5 pb-3 md:pt-5 md:pr-4 md:pb-4 md:pl-7">
+          <div className="flex shrink-0 items-start gap-3 pt-1 pr-3 pb-3 pl-5 md:pt-5 md:pr-4 md:pb-4 md:pl-7">
             <div className="min-w-0 flex-1 pt-1.5">
               <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[26px] leading-tight outline-none">{title}</Dialog.Title>
               {description ? <Dialog.Description className="mt-1 text-base text-muted-foreground">{description}</Dialog.Description> : null}
