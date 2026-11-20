@@ -199,6 +199,8 @@ export function PermissionsCard({
           busyValue={savingRole}
           disabled={savingRole !== null}
           onChange={onChangeRole}
+          // El rol se guarda solo: con el teclado, las flechas no guardan cada rol por el que pasa.
+          selectOnFocus={false}
           className="self-start"
         />
         {!role && <p className="text-muted-foreground">Todavía no tiene rol. Elige uno.</p>}

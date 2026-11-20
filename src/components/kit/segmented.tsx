@@ -7,7 +7,8 @@ export type SegmentedOption<T extends string> = { value: T; label: string };
 
 /**
  * Selector de pocas opciones (kit .seg): pastillas dentro de una pista clara; la elegida va en superficie.
- * Es un grupo de opciones (radiogroup): Tab entra a la elegida y las flechas cambian de opción.
+ * Es un grupo de opciones (radiogroup): Tab entra a la elegida y las flechas cambian de opción
+ * (o solo mueven el foco, con selectOnFocus={false}; Espacio o Enter eligen).
  * En el celular la pista se desplaza de lado si no cabe.
  *
  * `disabled` no apaga los botones: los marca con aria-disabled e ignora los toques, así el foco no se pierde
@@ -21,6 +22,7 @@ export function Segmented<T extends string>({
   labelledBy,
   disabled = false,
   busyValue,
+  selectOnFocus = true,
   className,
 }: {
   options: readonly SegmentedOption<T>[];
@@ -33,6 +35,12 @@ export function Segmented<T extends string>({
   disabled?: boolean;
   /** La opción que se está guardando: se marca como ocupada. */
   busyValue?: T | null;
+  /**
+   * true (por omisión): las flechas mueven y eligen, como un grupo de opciones normal.
+   * false: las flechas solo mueven el foco y Espacio o Enter eligen. Para lo que se guarda solo
+   * (por ejemplo el rol), así no se guardan las opciones por las que solo se pasó.
+   */
+  selectOnFocus?: boolean;
   className?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -58,7 +66,7 @@ export function Segmented<T extends string>({
     e.preventDefault();
     if (disabled) return; // mientras guarda, el foco se queda donde está
     refs.current[to]?.focus();
-    pick(to);
+    if (selectOnFocus) pick(to);
   }
 
   return (
