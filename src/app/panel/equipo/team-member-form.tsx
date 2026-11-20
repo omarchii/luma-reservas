@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -18,6 +18,7 @@ import { SAVED_FOR_PUBLISH, useSaveBar } from '@/components/shell/save-bar-conte
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { type TeamCardField, WebTeamCard } from '@/components/web-preview/team-card';
 import type { ActionResult } from '@/lib/action-result';
@@ -25,17 +26,18 @@ import { TEXT_LIMITS } from '@/lib/content/limits';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { useVersionedForm } from '@/lib/hooks/use-versioned-form';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { TEAM_KINDS, TEAM_KIND_LABELS, type TeamKind } from '@/lib/team/schemas';
+import { TEAM_KINDS, TEAM_ROLES, roleOfKind, type TeamKind } from '@/lib/team/schemas';
 import { cn } from '@/lib/utils';
-import { createTeamMemberAction, getTeamMemberAction, setTeamVisibleAction, updateTeamMemberAction } from './actions';
+import { createTeamMemberAction, getTeamMemberAction, removeTeamMemberAction, restoreTeamMemberAction, setTeamVisibleAction, updateTeamMemberAction } from './actions';
 
-export type TeamFormValues = { name: string; role: string; certification: string; bio: string; kind: TeamKind; photoId: string | null };
+/** Sin `role`: sale de `kind` ("Qué es en LÜMA"), en el servidor y en la vista previa. */
+export type TeamFormValues = { name: string; certification: string; bio: string; kind: TeamKind; photoId: string | null };
 type Existing = { id: string; version: number; visible: boolean; photoUrl: string | null; linkedAccount: { name: string; email: string } | null };
 
-const EMPTY: TeamFormValues = { name: '', role: 'Instructora', certification: '', bio: '', kind: 'instructora', photoId: null };
+const EMPTY: TeamFormValues = { name: '', certification: '', bio: '', kind: 'instructora', photoId: null };
 
 const same = (a: TeamFormValues, b: TeamFormValues) => JSON.stringify(a) === JSON.stringify(b);
-const pick = (v: TeamFormValues): TeamFormValues => ({ name: v.name, role: v.role, certification: v.certification, bio: v.bio, kind: v.kind, photoId: v.photoId });
+const pick = (v: TeamFormValues): TeamFormValues => ({ name: v.name, certification: v.certification, bio: v.bio, kind: v.kind, photoId: v.photoId });
 
 /** Lo que se ve en la tarjeta: lo que destella en la vista previa cuando cambia. */
 type CardText = { name: string; role: string; certification: string; bio: string; photo: string | null };
@@ -43,8 +45,8 @@ const CARD_FIELDS = ['name', 'role', 'certification', 'bio', 'photo'] as const s
 
 const BIO_OVER = 'El texto no cabe en la tarjeta. Quítale unas palabras: lo tachado es lo que sobra.';
 
-const pill =
-  'group/pill flex min-h-12 cursor-pointer items-center rounded-full bg-surface px-5 text-base shadow-[inset_0_0_0_1.5px_var(--field)] has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:checked]:shadow-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--em)] has-[:focus-visible]:ring-offset-2';
+const selectClass =
+  'h-12 w-full rounded-(--r-m) border-[1.5px] border-(--field) bg-surface px-3 text-base text-ink hover:border-ink focus-visible:border-ink focus-visible:shadow-[0_0_0_3px_var(--bg),0_0_0_6px_var(--em)] focus-visible:outline-none disabled:cursor-not-allowed disabled:border-border disabled:bg-sunk disabled:text-muted-foreground aria-invalid:border-err';
 
 /** Ficha de una persona del equipo, con su tarjeta de la web al lado. Sin `existing`, agrega a alguien nuevo. */
 export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues; existing?: Existing }) {
@@ -59,23 +61,35 @@ type FieldsProps = {
   set: <F extends keyof TeamFormValues>(field: F, v: TeamFormValues[F]) => void;
 };
 
-/** Nombre, rol, certificación, bio y grupo: lo mismo al agregar y en la ficha. */
+/** Nombre, qué es en LÜMA, certificación y bio: lo mismo al agregar y en la ficha. */
 function CardFields({ values, errors, saving, locked, set }: FieldsProps) {
   return (
     <>
       <div className="grid gap-5 md:grid-cols-2">
         <LimitedField id="team-name" label="Nombre" max={TEXT_LIMITS.teamName} value={values.name} error={errors.name} busy={saving} readOnly={locked} onChange={(v) => set('name', v)} />
-        <LimitedField
-          id="team-role"
-          label="Rol"
-          max={TEXT_LIMITS.teamRole}
-          value={values.role}
-          error={errors.role}
-          busy={saving}
-          readOnly={locked}
-          onChange={(v) => set('role', v)}
-          hint="Por ejemplo Instructora o Co-Fundadora."
-        />
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="team-kind">Qué es en LÜMA</Label>
+          <select
+            id="team-kind"
+            value={values.kind}
+            onChange={(e) => set('kind', e.target.value as TeamKind)}
+            disabled={locked}
+            aria-invalid={errors.kind ? true : undefined}
+            aria-describedby={errors.kind ? 'team-kind-error' : undefined}
+            className={selectClass}
+          >
+            {TEAM_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {TEAM_ROLES[k]}
+              </option>
+            ))}
+          </select>
+          {errors.kind && (
+            <p id="team-kind-error" role="alert" className="font-medium text-err">
+              {errors.kind}
+            </p>
+          )}
+        </div>
       </div>
       <LimitedField
         id="team-certification"
@@ -101,32 +115,6 @@ function CardFields({ values, errors, saving, locked, set }: FieldsProps) {
         overMessage={BIO_OVER}
         hint="Opcional. Dos o tres frases: aparecen cuando alguien toca su tarjeta."
       />
-      <fieldset className="flex flex-col gap-3" aria-describedby={errors.kind ? 'team-kind-error' : undefined}>
-        <legend className="mb-2 font-medium">Grupo</legend>
-        <div className="flex flex-wrap gap-3">
-          {TEAM_KINDS.map((k, i) => (
-            <label key={k} className={pill}>
-              <input
-                id={i === 0 ? 'team-kind' : undefined}
-                type="radio"
-                name="kind"
-                value={k}
-                checked={values.kind === k}
-                onChange={() => set('kind', k)}
-                disabled={locked}
-                className="sr-only"
-              />
-              <Check className="mr-2 hidden size-4 group-has-[:checked]/pill:block" aria-hidden />
-              {TEAM_KIND_LABELS[k]}
-            </label>
-          ))}
-        </div>
-        {errors.kind && (
-          <p id="team-kind-error" className="font-medium text-err">
-            {errors.kind}
-          </p>
-        )}
-      </fieldset>
     </>
   );
 }
@@ -200,7 +188,7 @@ function NewMember() {
         <h2 id="team-preview-title" className="mb-3 text-lg font-medium">
           Vista previa
         </h2>
-        <WebTeamCard name={values.name} role={values.role} certification={values.certification} bio={values.bio} photoUrl={photoUrl} />
+        <WebTeamCard name={values.name} role={roleOfKind(values.kind)} certification={values.certification} bio={values.bio} photoUrl={photoUrl} />
       </aside>
     </div>
   );
@@ -323,8 +311,37 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
 
   const shownVisible = pendingVisible ?? visible;
 
+  // ── Quitar del equipo: al momento, sin diálogo, con Deshacer. ──
+  const [removing, setRemoving] = useState(false);
+  async function removeFromTeam() {
+    if (removing) return;
+    setRemoving(true);
+    try {
+      const r = await removeTeamMemberAction(existing.id, form.savedVersion ?? existing.version);
+      if (!r.ok) {
+        if (r.code !== 'conflict') {
+          toast.error(r.message);
+          return;
+        }
+        // Otra persona la cambió: se le muestra cómo quedó (si no hay nada escrito sin guardar) antes de quitarla.
+        toast.error('Alguien más cambió esta ficha hace un momento. Revisa cómo quedó y vuelve a quitarla.');
+        if (!dirty) void form.loadLatest();
+        return;
+      }
+      // Lo que no se guardó se descarta: la ficha ya no está en el equipo.
+      form.update(saved, true);
+      const { id, name } = r.data;
+      router.push('/panel/equipo');
+      showUndo(`Quitaste a ${name} del equipo. Sigue en tu página hasta que publiques.`, () => restoreTeamMemberAction(id), `Listo, ${name} volvió al equipo.`);
+    } catch {
+      toast.error(NETWORK_ERROR);
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   // ── Destello: lo que cambió en la tarjeta destella cuando se deja de escribir. ──
-  const card: CardText = { name: values.name, role: values.role, certification: values.certification, bio: values.bio, photo: photoUrl };
+  const card: CardText = { name: values.name, role: roleOfKind(values.kind), certification: values.certification, bio: values.bio, photo: photoUrl };
   const [flash, setFlash] = useState<{ changed: TeamCardField[]; key: number }>({ changed: [], key: 0 });
   const lastCard = useRef(card);
   const cardKey = JSON.stringify(card);
@@ -418,6 +435,18 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
               />
             </div>
           </Card>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="self-start text-err shadow-[inset_0_0_0_1.5px_var(--err)] not-disabled:not-aria-busy:hover:bg-err not-disabled:not-aria-busy:hover:text-white"
+            loading={removing}
+            disabled={saving || pendingVisible !== null}
+            onClick={() => void removeFromTeam()}
+          >
+            {!removing && <Trash2 aria-hidden />}
+            {removing ? 'Quitando…' : 'Quitar del equipo'}
+          </Button>
           <p className="text-base text-muted-foreground">
             {existing.linkedAccount ? (
               <>
@@ -492,7 +521,7 @@ function CardPreview({
         <WebTeamCard
           size={size}
           name={values.name}
-          role={values.role}
+          role={roleOfKind(values.kind)}
           certification={values.certification}
           bio={values.bio}
           photoUrl={photoUrl}

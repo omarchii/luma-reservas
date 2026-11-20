@@ -9,7 +9,16 @@ import { assertCan } from '@/lib/permissions/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { approveProfileChange, rejectProfileChange, type ReviewOpts } from '@/lib/team/requests';
 import type { TeamInputOutput } from '@/lib/team/schemas';
-import { createTeamMember, getTeamMember, reorderTeam, setTeamMemberVisible, updateTeamMember, type TeamMemberView } from '@/lib/team/service';
+import {
+  createTeamMember,
+  getTeamMember,
+  removeTeamMember,
+  reorderTeam,
+  restoreTeamMember,
+  setTeamMemberVisible,
+  updateTeamMember,
+  type TeamMemberView,
+} from '@/lib/team/service';
 
 // El layout de /panel lleva el número de solicitudes pendientes: se revalida entero.
 function refresh(id?: string) {
@@ -40,6 +49,19 @@ export async function getTeamMemberAction(id: string): Promise<ActionResult<Team
 
 export async function setTeamVisibleAction(id: string, visible: boolean): Promise<ActionResult<{ version: number }>> {
   const r = await runAction((actor) => setTeamMemberVisible(db, actor, str(id), bool(visible)));
+  if (r.ok) refresh(id);
+  return r;
+}
+
+/** "Quitar del equipo": al momento, sin diálogo; la pantalla ofrece Deshacer (restoreTeamMemberAction). */
+export async function removeTeamMemberAction(id: string, expectedVersion: number): Promise<ActionResult<{ id: string; name: string }>> {
+  const r = await runAction((actor) => removeTeamMember(db, actor, str(id), { expectedVersion: int(expectedVersion) }));
+  if (r.ok) refresh(r.data.id);
+  return r;
+}
+
+export async function restoreTeamMemberAction(id: string): Promise<ActionResult<{ version: number }>> {
+  const r = await runAction((actor) => restoreTeamMember(db, actor, str(id)));
   if (r.ok) refresh(id);
   return r;
 }

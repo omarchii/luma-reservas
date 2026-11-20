@@ -1,5 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
+import { teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { ConflictError, ListChangedError, UserFacingError } from '@/lib/errors';
 import { listGallery, saveGallerySlot } from '@/lib/gallery/service';
@@ -9,7 +11,8 @@ import { GALLERY_SLOTS } from '@/lib/gallery/slots';
 import { SETTING_FIELD_LABELS, isSettingKey, type SettingKey } from '@/lib/settings/schemas';
 import { TEAM_FIELD_LABELS } from '@/lib/team/schemas';
 import { getSetting, saveSetting } from '@/lib/settings/service';
-import { getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
+import { getTeamMember, listTeam, reorderTeam, restoreTeamMember, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
+import { isUuid } from '@/lib/validation';
 import { MEMBER_FIELDS, auditKeyOf, sameJson, type ChangeTarget } from './diff';
 import { CHANGE_GONE, NOT_REVERTIBLE, WAIT_PUBLISHING } from './messages';
 import { pendingChanges, running } from './service';
@@ -96,11 +99,20 @@ async function writeValue(db: DbOrTx, actor: Actor, storage: Storage, p: UndoPay
       return { undo: { ...p, value: prev, expect: p.value }, what: `${TEAM_FIELD_LABELS[key as keyof typeof TEAM_FIELD_LABELS]} de ${m.name}` };
     }
     case 'visible': {
-      const m = await getTeamMember(db, storage, p.id);
+      // Se lee directo de la tabla: una ficha quitada del equipo (getTeamMember da null) también se puede regresar.
+      const [m] = isUuid(p.id)
+        ? await db.select({ name: teamMember.name, visible: teamMember.visible, version: teamMember.version, removedAt: teamMember.removedAt }).from(teamMember).where(eq(teamMember.id, p.id))
+        : [];
       if (!m) throw new ConflictError(CHANGE_GONE);
-      assertExpected(m.visible, p.expect);
-      await setTeamMemberVisible(db, actor, p.id, p.value, { expectedVersion: m.version, audit: false });
-      return { undo: { ...p, value: m.visible, expect: p.value }, what: `si ${m.name} sale en la página` };
+      const shown = m.visible && !m.removedAt;
+      assertExpected(shown, p.expect);
+      if (!m.removedAt) await setTeamMemberVisible(db, actor, p.id, p.value, { expectedVersion: m.version, audit: false });
+      else if (p.value) {
+        // Regresar una ficha quitada la devuelve al equipo y a la página. Su Deshacer solo la oculta: no la vuelve a quitar.
+        const { version } = await restoreTeamMember(db, actor, p.id, { audit: false });
+        await setTeamMemberVisible(db, actor, p.id, true, { expectedVersion: version, audit: false });
+      }
+      return { undo: { ...p, value: shown, expect: p.value }, what: `si ${m.name} sale en la página` };
     }
     case 'order': {
       // reorderTeam además revisa que sea el mismo equipo (si no, LIST_CHANGED, que aquí es un choque).

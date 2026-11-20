@@ -237,6 +237,15 @@ describe('ficha del equipo', () => {
     expect(summaries).toContain('Quitó la ficha del equipo de Vero');
   });
 
+  it('una ficha quitada del equipo no sale para ligar ni se puede ligar', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { name: 'Vero', role: 'coach' });
+    const a = await ficha('Vero');
+    await db.update(teamMember).set({ removedAt: new Date() }).where(eq(teamMember.id, a));
+    expect((await listLinkableTeamMembers(db)).map((t) => t.id)).not.toContain(a);
+    await expect(linkTeamMember(db, duena, coach.id, a)).rejects.toThrow('No encontramos esa ficha');
+  });
+
   it('ligar a la misma ficha otra vez no anota nada', async () => {
     const duena = await makeMember(db);
     const coach = await makeMember(db, { name: 'Vero', role: 'coach' });
