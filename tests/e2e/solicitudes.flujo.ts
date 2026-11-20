@@ -90,7 +90,7 @@ test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respues
   await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación', { exact: false })).toBeVisible();
   await expect(coach.getByRole('listitem').filter({ hasText: 'Sale en la página' })).toHaveAttribute('aria-current', 'step');
   // Su tarjeta: "Como quedaría" trae lo aprobado; "Hoy en tu página", lo de antes.
-  const card = coach.getByRole('region', { name: 'Tu tarjeta' });
+  const card = coach.getByRole('region', { name: 'Tu tarjeta', exact: true });
   await expect(card).toContainText('Bio ajustada por la dueña.');
   await expect(card).toContainText('Stott Pilates Reformer');
   await card.getByRole('radio', { name: 'Hoy en tu página' }).click();
