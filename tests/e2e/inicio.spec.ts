@@ -11,7 +11,7 @@ test.describe('Inicio (dueña)', () => {
     await page.getByRole('link', { name: /Coach Prueba/ }).click();
     await page.getByRole('button', { name: 'Ver el panel como Coach Prueba' }).click();
     await expect(page).toHaveURL(/\/panel$/);
-    await page.getByRole('region', { name: 'Ver como' }).getByRole('button', { name: 'Volver a mi cuenta' }).click();
+    await page.getByRole('region', { name: 'Ver como' }).getByRole('button', { name: 'Salir de esta vista' }).click();
     await expect(page.getByRole('region', { name: 'Ver como' })).toHaveCount(0);
 
     await visit(page, '/panel');

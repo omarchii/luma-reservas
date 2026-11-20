@@ -52,7 +52,7 @@ export function PageHead({
         </h1>
         {description && <div className="mt-2 max-w-[56ch] text-[17px] text-muted-foreground">{description}</div>}
       </div>
-      {actions && <div className="mt-1.5 flex flex-wrap gap-2.5 lg:mt-0 lg:flex-none">{actions}</div>}
+      {actions && <div className="mt-1.5 flex max-w-full flex-wrap gap-2.5 lg:mt-0 lg:flex-none [&>*]:max-w-full [&>button]:h-auto [&>button]:min-h-12 [&>button]:whitespace-normal md:[&>button]:min-h-11">{actions}</div>}
     </header>
   );
 }

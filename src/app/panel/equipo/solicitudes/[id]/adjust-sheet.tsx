@@ -61,6 +61,7 @@ ${message}`);
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
+      eyebrow="Solicitud"
       title={`Pedirle un ajuste a ${name}`}
       description={`Su perfil en la página se queda como está. ${name} recibe tu mensaje y puede volver a mandarlo.`}
       footer={

@@ -19,7 +19,7 @@ export async function startViewAsAction(userId: string): Promise<ActionResult<vo
     return toActionError(err);
   }
   const target = typeof userId === 'string' ? await resolveViewAs(db, real, userId) : null;
-  if (!target) return { ok: false, message: 'No se puede ver el sistema como esta persona.' };
+  if (!target) return { ok: false, message: 'No se puede ver el panel como esta persona.' };
   // Primero la bitácora: si no se puede anotar, no empieza.
   await logAudit(db, { actorId: real.id, action: 'cuenta.ver_como', entity: 'user', entityId: target.id, summary: `Empezó a ver el sistema como ${target.name}` });
   (await cookies()).set(VIEW_AS_COOKIE, signViewAs(await viewAsSecret(), sessionId, target.id), {

@@ -392,7 +392,7 @@ test.describe('Usuarios, con la dueña', () => {
 test.describe('Ver como, con la dueña', () => {
   test.use({ storageState: DUENA });
 
-  test('mira el sistema como la coach sin poder guardar ni subir fotos', async ({ page }, info) => {
+  test('mira el panel como la coach sin poder guardar ni subir fotos', async ({ page }, info) => {
     // La cookie de "Ver como" es de cada pestaña de prueba, pero basta con un tamaño de pantalla.
     soloComputadora(info);
     await visit(page, '/panel/usuarios');
@@ -403,7 +403,7 @@ test.describe('Ver como, con la dueña', () => {
 
     await expect(page).toHaveURL(/\/panel$/);
     const banner = page.getByRole('region', { name: 'Ver como' });
-    await expect(banner).toContainText('Estás viendo el sistema como Coach Prueba. En este modo no se guarda nada.');
+    await expect(banner).toContainText('Estás viendo el panel como Coach Prueba. Solo puedes mirar; nada de lo que toques se guarda.');
     // El menú es el de la coach.
     const menu = page.getByRole('navigation', { name: 'Menú principal' });
     await expect(menu.getByRole('link', { name: 'Mi perfil' })).toBeVisible();
@@ -427,7 +427,7 @@ test.describe('Ver como, con la dueña', () => {
     await expect(page.getByRole('region', { name: 'Cambios sin guardar' }).getByText(VIEW_AS_BLOCKED)).toBeVisible();
     await expect(page.getByText('En revisión')).toHaveCount(0);
 
-    await banner.getByRole('button', { name: 'Volver a mi cuenta' }).click();
+    await banner.getByRole('button', { name: 'Salir de esta vista' }).click();
     await expect(page).toHaveURL(memberUrl);
     await expect(page.getByRole('region', { name: 'Ver como' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Coach Prueba', level: 1 })).toBeVisible();
