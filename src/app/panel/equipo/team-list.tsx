@@ -256,7 +256,7 @@ function Details({ item }: { item: Item }) {
         {!item.visible && <span className="sr-only">,</span>}
       </span>
       {!item.visible && (
-        <Badge variant="outline" className="mt-1 h-auto px-2.5 py-0.5 text-sm">
+        <Badge variant="outline" className="mt-1">
           Oculta de la página
         </Badge>
       )}
