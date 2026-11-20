@@ -39,11 +39,13 @@ describe('importWebPhotos', () => {
     expect(done).toHaveLength(11);
     expect(done[0]).toBe('Foto de Ximena lista.');
     expect(done.at(-1)).toBe('Foto 3 de la galería lista.');
-    expect(storage.files.size).toBe(22);
+    expect(storage.files.size).toBe(33);
     expect(read).toContain('instructoras/angelina.webp');
 
     const team = await listTeam(db, storage);
     expect(team.every((t) => t.photo && t.version === 2)).toBe(true);
+    // Las fotos traídas de la web guardan su original: así se pueden acomodar.
+    expect(team.every((t) => t.photo?.original)).toBe(true);
     const g = await listGallery(db, storage);
     expect(g.map((s) => [s.slot, !!s.photo, s.version])).toEqual([[1, true, 1], [2, true, 1], [3, true, 1]]);
     expect(g[1].alt).toBe('Grupo de alumnas en el estudio LÜMA Pilates');
@@ -81,7 +83,7 @@ describe('importWebPhotos', () => {
     const [slot2] = await db.select().from(gallerySlot).where(eq(gallerySlot.slot, 2));
     expect(slot2).toMatchObject({ alt: 'Mi texto', version: 5 });
     expect(slot2.photoId).not.toBeNull();
-    expect(storage.files.size).toBe(before + 18);
+    expect(storage.files.size).toBe(before + 27);
 
     read = [];
     const filesAfter = storage.files.size;
