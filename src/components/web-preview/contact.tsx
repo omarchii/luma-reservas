@@ -98,7 +98,7 @@ export function WebContact({ contacto, direccion, horario, viewport = WEB_DESKTO
   // Cada tarjeta destella si cambió cualquiera de sus campos.
   const flashOf = (...fields: WebContactField[]) => {
     const hit = fields.find((f) => flashIf(changed, f));
-    return { flash: hit && 'flash', flashKey: hit ? flashKeyOf(changed, hit, flashKey) : 'still' };
+    return { flash: hit && 'flash', flashKey: flashKeyOf(changed, hit ?? fields[0], flashKey) };
   };
   return (
     <WebScope viewport={viewport} className={className}>
