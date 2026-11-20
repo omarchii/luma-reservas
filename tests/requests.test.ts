@@ -18,7 +18,8 @@ import {
   hasOpenRequest,
   listPendingRequests,
   rejectProfileChange,
-  submitProfileChange,
+  submitProfileChange as submitReal,
+  type RequestEmailDeps,
   undoApproval,
   withdrawProfileChange,
 } from '@/lib/team/requests';
@@ -27,6 +28,9 @@ import { updateTeamMember } from '@/lib/team/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
+/** Por defecto las pruebas no mandan nada: así no quedan envíos sueltos. Las de correo pasan el suyo. */
+const sinCorreo: RequestEmailDeps = { send: async () => {}, defer: () => {} };
+const submitProfileChange = (d: Db, actor: Actor, raw: unknown, deps: RequestEmailDeps = sinCorreo) => submitReal(d, actor, raw, deps);
 let coach: Actor;
 let duena: Actor;
 let duena2: Actor;

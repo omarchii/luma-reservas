@@ -12,7 +12,8 @@ const BUSY = 'Espera un momento: todavía estamos cambiando tu aviso.';
 
 /**
  * Mi cuenta › Avisos por correo (diseño 12): se guarda al tocarlo y sale el aviso con Deshacer.
- * Mientras guarda, el interruptor queda deshabilitado para que dos toques seguidos no se crucen.
+ * Mientras guarda, el interruptor no se puede mover (readOnly, sin el candado de "sin permiso") para que dos
+ * toques seguidos no se crucen.
  */
 export function RequestEmailToggle({ initial }: { initial: boolean }) {
   const titleId = useId();
@@ -64,7 +65,7 @@ export function RequestEmailToggle({ initial }: { initial: boolean }) {
         aria-describedby={descId}
         aria-busy={saving || undefined}
         checked={on}
-        disabled={saving}
+        readOnly={saving}
         onCheckedChange={(checked) => void toggle(checked)}
       />
     </div>

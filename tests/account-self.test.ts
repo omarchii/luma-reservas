@@ -91,11 +91,20 @@ describe('setEmailOnRequests', () => {
     expect((await getAccountExtras(db, me.id)).emailOnRequests).toBe(false);
     expect(await setEmailOnRequests(db, me, true)).toBe(true);
     expect((await getAccountExtras(db, me.id)).emailOnRequests).toBe(true);
+    const rows = await db.select().from(auditLog).where(eq(auditLog.actorId, me.id));
+    expect(rows.map((r) => [r.action, r.summary])).toEqual(
+      expect.arrayContaining([
+        ['cuenta.avisos', 'Apagó el correo de las propuestas'],
+        ['cuenta.avisos', 'Encendió el correo de las propuestas'],
+      ]),
+    );
+    expect(rows).toHaveLength(2);
   });
 
   it('sin permiso de revisar solicitudes da error y no cambia nada', async () => {
     const coach = await makeMember(db, { name: 'Gaby', role: 'coach' });
     await expect(setEmailOnRequests(db, coach, false)).rejects.toThrow('No tienes permiso');
     expect((await getAccountExtras(db, coach.id)).emailOnRequests).toBe(true);
+    expect(await db.select().from(auditLog)).toHaveLength(0);
   });
 });

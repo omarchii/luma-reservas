@@ -91,6 +91,25 @@ test.describe('Mi cuenta: avisos por correo', () => {
       await expect(page.getByText('Para que no se quede esperando.', { exact: true })).toBeVisible();
       await expect(page.getByRole('switch', { name: 'Cuando una coach propone un cambio' })).toBeChecked();
     });
+
+    test('en "Ver como" no sale la tarjeta', async ({ page }, info) => {
+      // La cookie de "Ver como" es de cada pestaña de prueba, pero basta con un tamaño de pantalla.
+      test.skip(info.project.name !== 'computadora', 'Solo computadora');
+      await visit(page, '/panel/usuarios');
+      await page.getByRole('link', { name: /Coach Prueba/ }).click();
+      await page.getByRole('button', { name: 'Ver el panel como Coach Prueba' }).click();
+      await expect(page).toHaveURL(/\/panel$/);
+      const banner = page.getByRole('region', { name: 'Ver como' });
+      try {
+        await visit(page, '/panel/cuenta');
+        await expect(page.getByRole('heading', { name: 'Cómo se ve el panel' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Avisos por correo' })).toHaveCount(0);
+        await expect(page.getByRole('switch', { name: 'Cuando una coach propone un cambio' })).toHaveCount(0);
+      } finally {
+        await banner.getByRole('button', { name: 'Salir de esta vista' }).click();
+        await expect(banner).toHaveCount(0);
+      }
+    });
   });
 
   test.describe('la coach', () => {

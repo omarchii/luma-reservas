@@ -152,8 +152,9 @@ async function assertOwnPhoto(tx: DbOrTx, actor: Actor, id: string | null) {
 }
 
 /**
- * Cómo sale el correo a quienes revisan. `defer` recibe los envíos, que siguen después de responder; sin él no
- * se espera a que terminen (el repo no usa `after()` de next/server). Las pruebas lo usan para esperarlos.
+ * Cómo sale el correo a quienes revisan. `defer` recibe los envíos para que sigan después de responder: la acción
+ * pasa `after()` de next/server, que hace que el proceso los espere antes de apagarse en un deploy; las pruebas
+ * pasan uno que los junta para esperarlos. Sin `defer`, los envíos corren sueltos.
  */
 export type RequestEmailDeps = { send: (msg: EmailMessage) => Promise<void>; defer?: (p: Promise<unknown>) => void };
 const defaultEmailDeps: RequestEmailDeps = { send: sendEmail };
@@ -240,8 +241,7 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown, de
     const sending = emailApprovers(db, deps, result.email.recipients, { id: result.id, ...result.email }).catch((err: unknown) =>
       console.error(`[correo] no salió el aviso de solicitud ${result.id}`, err),
     );
-    if (deps.defer) deps.defer(sending);
-    else void sending;
+    deps.defer?.(sending);
   }
   return { id: result.id, replaced: result.replaced };
 }
