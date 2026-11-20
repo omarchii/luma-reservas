@@ -392,7 +392,7 @@ test.describe('Usuarios, con la dueña', () => {
 test.describe('Ver como, con la dueña', () => {
   test.use({ storageState: DUENA });
 
-  test('mira el sistema como la coach sin poder guardar ni subir fotos', async ({ page }, info) => {
+  test('mira el panel como la coach sin poder guardar ni subir fotos', async ({ page }, info) => {
     // La cookie de "Ver como" es de cada pestaña de prueba, pero basta con un tamaño de pantalla.
     soloComputadora(info);
     await visit(page, '/panel/usuarios');
