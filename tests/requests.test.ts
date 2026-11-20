@@ -158,6 +158,16 @@ describe('correo al proponer un cambio', () => {
     expect(c.sent.map((m) => m.to)).toEqual([`${duena.id}@prueba.mx`]);
   });
 
+  it('no le llega a quien aún no acepta su invitación', async () => {
+    await db.update(user).set({ emailVerified: false }).where(eq(user.id, duena2.id));
+    const c = correos();
+    await submitProfileChange(db, coach, cambio('Bio nueva.'), c.deps);
+    await c.listos();
+    expect(c.sent.map((m) => m.to)).toEqual([`${duena.id}@prueba.mx`]);
+    // El aviso dentro del panel sí le queda, para cuando entre.
+    expect(await countUnread(db, duena2.id)).toBe(1);
+  });
+
   it('corregir una propuesta abierta no manda correo', async () => {
     await submitProfileChange(db, coach, cambio('Uno.'), correos().deps);
     const c = correos();

@@ -223,11 +223,12 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown, de
       await notifyUsers(tx, approvers, { message: `${m.name} pidió cambiar ${joinEs(changes)}`, href: reviewHref(row.id), refId: row.id });
       await logAudit(tx, { actorId: actor.id, action: 'perfil.solicitar', entity: 'solicitud', entityId: row.id, summary: `${m.name} pidió cambiar ${joinEs(changes)}` });
       // Solo en una propuesta nueva: quienes revisan (ya sin la autora y solo activas) con el correo encendido.
+      // Quien aún no acepta su invitación (correo sin verificar) no recibe correos: todavía no entra al panel.
       const recipients = approvers.length
         ? await tx
             .select({ id: user.id, name: user.name, email: user.email })
             .from(user)
-            .where(and(inArray(user.id, approvers), eq(user.emailOnRequests, true)))
+            .where(and(inArray(user.id, approvers), eq(user.emailOnRequests, true), eq(user.emailVerified, true)))
         : [];
       return { id: row.id, replaced: false, email: { recipients, coach: m.name, changes } };
     })
