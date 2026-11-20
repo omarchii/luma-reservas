@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 export const DUENA = 'tests/e2e/.auth/duena.json';
@@ -84,4 +85,21 @@ export async function ensureGalleryDescribed(page: Page) {
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+}
+
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
+
+/** Revisa con axe la pantalla tal como está (WCAG 2.2 AA). La usan accesibilidad.spec.ts y la historia de las solicitudes. */
+export async function revisarAccesibilidad(page: Page) {
+  // Se revisa la pantalla ya quieta: a media entrada (fundidos) los colores aún no son los finales.
+  await page.evaluate(async () => {
+    // Las que se repiten sin fin (cargas, latidos) no terminan nunca: solo se esperan las de entrada.
+    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+    await Promise.all(finite.map((a) => a.finished.catch(() => undefined)));
+    // Solo las fotos ya pedidas: una diferida fuera de la vista no se decodifica hasta que se ve.
+    const images = [...document.images].filter((img) => img.loading !== 'lazy' || img.complete);
+    await Promise.all(images.map((img) => img.decode().catch(() => undefined)));
+  });
+  const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(r.violations.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);
 }

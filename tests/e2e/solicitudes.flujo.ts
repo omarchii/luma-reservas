@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { COACH, DUENA, VERTICAL, uploadPhoto, visit } from './helpers';
+import { COACH, DUENA, VERTICAL, revisarAccesibilidad, uploadPhoto, visit } from './helpers';
 
 // Proyecto "solicitudes" (playwright.config.ts): corre al final, después de computadora y teléfono,
 // porque estos avisos llegan a la dueña y a la coach de prueba, y avisos.spec.ts revisa que la
@@ -111,6 +111,8 @@ test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a apro
   // Al volver a abrirla, el título no toma el foco: no acaba de responderse.
   await expect(approved).not.toBeFocused();
   await expect(duena.getByRole('button', { name: 'Deshacer la aprobación' })).toBeVisible();
+  // La solicitud aprobada pasa axe (accesibilidad.spec.ts no la puede preparar sin cambiar los avisos de las demás pruebas).
+  await revisarAccesibilidad(duena);
   await duena.getByRole('link', { name: 'Volver al equipo' }).click();
   await expect(duena).toHaveURL(/\/panel\/equipo$/);
   await expect(duena.getByText('No hay solicitudes.', { exact: false })).toBeVisible();

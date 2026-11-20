@@ -921,9 +921,9 @@ showUndo('Descartaste tus cambios.', async () => { /* devolver lo escrito */ ret
   - y además que `git log --format=%B main..HEAD | grep -ci claude` dé 0.
 
   Todo tiene que pasar; lo que falle se arregla antes de seguir.
-- [ ] **Step 2: Accesibilidad.** `tests/e2e/accesibilidad.spec.ts` recorre también Mi cuenta (con el formulario de contraseña abierto), Avisos con "Sin leer", la solicitud aprobada y el recortador abierto. Si falta alguna, agregarla.
-- [ ] **Step 3: Capturas.** A 1440 y 390 px, de Mi cuenta, Ficha, Solicitud aprobada, Avisos y el armazón, junto a su HTML de `docs/diseno/p3/`. Se pueden reutilizar los scripts de capturas de P3. Anotar en el plan las diferencias que queden.
-- [ ] **Step 4: Documentos.** Actualizar los que están en la lista de Files de arriba, y la memoria de permisos (`luma-permisos`) si una pantalla cambió lo que muestra según el permiso.
+- [x] **Step 2: Accesibilidad.** `tests/e2e/accesibilidad.spec.ts` recorre también Mi cuenta (con el formulario de contraseña abierto), Avisos con "Sin leer", la solicitud aprobada y el recortador abierto. Si falta alguna, agregarla.
+- [x] **Step 3: Capturas.** A 1440 y 390 px, de Mi cuenta, Ficha, Solicitud aprobada, Avisos y el armazón, junto a su HTML de `docs/diseno/p3/`. Se pueden reutilizar los scripts de capturas de P3. Anotar en el plan las diferencias que queden.
+- [x] **Step 4: Documentos.** Actualizar los que están en la lista de Files de arriba, y la memoria de permisos (`luma-permisos`) si una pantalla cambió lo que muestra según el permiso.
 - [ ] **Step 5:** Commit: "P3b: verificación final, README y pendientes".
 - [ ] **Step 6: Entrega.**
   - Avisar al usuario que está listo para revisarlo en local:
@@ -936,4 +936,37 @@ showUndo('Descartaste tus cambios.', async () => { /* devolver lo escrito */ ret
 
 ## Pendientes que salieron al ejecutar P3b
 
-(Se llena en la tarea 12.)
+Ninguno impide usar el panel.
+
+### Fotos
+- **Dos limpiezas a la vez** (la diaria y `pnpm limpiar` al mismo tiempo) pueden dejar una original sin borrar en R2: cada una ve que la otra foto todavía la comparte. Ocupa espacio, no rompe nada; una limpieza posterior no la vuelve a encontrar porque ya no hay fila que la nombre.
+- **`get` del almacén de R2 no tiene tope de tamaño:** lee el archivo entero en memoria. Hoy solo lee originales que el propio servidor guardó (hasta 4096 px en WebP), pero conviene ponerle un tope.
+- **`/api/fotos/acomodar` no tiene pruebas propias** de la ruta (permisos, tamaños, errores); se prueba por el servicio y por el e2e de Acomodar.
+- **La foto "de antes" de una solicitud aprobada queda protegida de la limpieza para siempre** (y su original), aunque ya no se pueda deshacer la aprobación. Conviene soltarla cuando deshacer ya no sea posible (al publicar o al cambiar la ficha).
+- **Las fotos subidas antes de 0011 no tienen recorte guardado:** al acomodarlas abren centradas, no donde estaban. Las de antes de 0010 tampoco tienen original y solo se pueden acercar.
+- **Galería acomoda en la hoja** del espacio, no dentro del mosaico como en el diseño (`06-galeria.html`).
+
+### Solicitudes
+- **Publicar justo mientras alguien deshace una aprobación:** la web puede llevarse lo aprobado. La siguiente publicación lo corrige, porque la ficha ya volvió a como estaba.
+- **Deshacer se bloquea si la coach propone justo lo que ya está publicado**. Es el lado seguro: no se pierde nada, solo no sale el botón.
+
+### Armazón y pantallas
+- **Entre 1024 y 1279 px el buscador de la barra de arriba muestra solo la lupa y Ctrl K**, sin el texto "Buscar o ir a…".
+- **En Usuarios, las listas tomaron el estilo compartido del select**: cambió su aspecto sin que se pidiera.
+- **En Publicar y en Agregar al equipo, el grupo dice "Co-Fundadora"** (el texto de "Qué es en LÜMA").
+- **"Ver como" en Mi cuenta:** el e2e usa una coach, que no tiene el interruptor de correo, así que no distingue si la regla de "Ver como" lo esconde o si es el permiso.
+- **Aviso con Deshacer:** si sonner pausa por el cursor, el tiempo que se descuenta puede ser de más; por eso el aviso queda al menos 1 s.
+
+### Diferencias contra los diseños (capturas del 20-nov)
+Capturas a 1440 y 390 px de Mi cuenta (cerrada y con la contraseña abierta), Ficha (normal y Acomodar), Avisos (Todos, Sin leer y vacío), la solicitud aprobada y el armazón (Inicio), junto a `docs/diseno/p3/`, con la base de prueba (`scripts/e2e-prepare.ts`) más una propuesta de Gaby aprobada.
+- **Menú lateral:** el título de grupo "Tu página" va encima de Inicio; en el diseño, Inicio va solo arriba y "Tu página" empieza en Estudio. El icono de Mi cuenta es un círculo con persona; en el diseño, un candado.
+- **Barra de arriba:** la pastilla dice "1 cambio sin publicar · Publicar" con un punto como separador; el diseño no lleva el punto.
+- **Mi cuenta:** "Guardar nombre" va debajo del nombre, con el conteo de letras, y se ve apagado hasta que hay cambios; en el diseño va debajo del correo y oscuro. No está "Cuando alguien publica" (fuera de este paquete, por decisión). Sin foto, sale la inicial en lugar del retrato.
+- **Ficha:** "Qué es en LÜMA" es la lista nativa del navegador (otra flecha). La tarjeta de la derecha es la copia fiel de la web: nombre y certificación debajo de la foto, no encima.
+- **Acomodar:** la hoja trae la barra "Acercar" con su nombre y cuatro flechas para mover sin arrastrar (accesibilidad), en lugar de los botones − y +. En la ficha el recuadro dice "Aquí va su bio"; el diseño, "Aquí va su nombre".
+- **Avisos:** el número de "Sin leer" es texto, no la pastilla roja del diseño. Los avisos no traen la foto de quién lo hizo ni botones como "Revisar" o "Mandarla otra vez" (ya era así antes de P3b).
+- **Solicitud aprobada:** la tarjeta es la de la web a tamaño completo (en el celular ocupa casi toda la pantalla); el diseño la muestra chica, con el nombre encima de la foto.
+- Las capturas del diseño salen cortadas a la altura de la ventana (sus páginas se desplazan por dentro), así que la comparación es solo de la parte de arriba.
+
+### Pruebas
+- La solicitud aprobada se revisa con axe dentro de `solicitudes.flujo.ts` (solo en computadora), no en `accesibilidad.spec.ts`: prepararla ahí dejaría avisos que las demás pruebas de Avisos no esperan.
