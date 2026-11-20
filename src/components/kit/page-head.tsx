@@ -1,5 +1,8 @@
 import { cn } from '@/lib/utils';
 
+/** Antetítulo del kit (.eyebrow): letra chica, espaciada y en mayúsculas. PageHead le agrega la raya. */
+export const EYEBROW_CLASS = 'text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase';
+
 /**
  * Encabezado de pantalla (kit .ph): antetítulo con raya, título en serif con una sola palabra destacada,
  * una línea que explica y, a la derecha en computadora, los botones.
@@ -33,7 +36,7 @@ export function PageHead({
     <header className={cn('flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between lg:gap-6', className)}>
       <div className="min-w-0">
         {eyebrow && (
-          <p className="flex items-center gap-2.5 text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase before:h-px before:w-7 before:bg-current before:opacity-60 before:content-['']">
+          <p className={cn("flex items-center gap-2.5 before:h-px before:w-7 before:bg-current before:opacity-60 before:content-['']", EYEBROW_CLASS)}>
             {eyebrow}
           </p>
         )}

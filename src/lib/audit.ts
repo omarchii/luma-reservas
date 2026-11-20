@@ -26,7 +26,7 @@ export async function logAudit(db: DbOrTx, entry: AuditEntry) {
 /** Los últimos cambios, del más nuevo al más viejo, con el nombre de quien los hizo. */
 export async function listRecentAudit(db: DbOrTx, limit: number) {
   return db
-    .select({ id: auditLog.id, summary: auditLog.summary, createdAt: auditLog.createdAt, actorName: user.name })
+    .select({ id: auditLog.id, action: auditLog.action, summary: auditLog.summary, createdAt: auditLog.createdAt, actorName: user.name })
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))

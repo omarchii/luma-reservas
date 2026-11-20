@@ -101,8 +101,9 @@ test.describe('publicar (dueña)', () => {
     test.skip(isMobile, 'Solo computadora');
     await cambiarTelefono(page, telefonoNuevo());
     await visit(page, '/panel');
-    const card = page.getByRole('region', { name: /sin publicar$/ });
-    await expect(card.getByRole('listitem').filter({ hasText: PHONE_CHANGE })).toBeVisible();
+    // La portada con foto dice cuántos cambios esperan; cuáles son se ve en el panel lateral.
+    const card = page.getByRole('region', { name: 'Tu página tiene cambios esperando.' });
+    await expect(card.getByText(/^\d+ cambios? sin publicar$/)).toBeVisible();
     await card.getByRole('button', { name: 'Revisar y publicar' }).click();
     const dialog = page.getByRole('dialog');
     await expect(renglon(dialog)).toBeVisible();

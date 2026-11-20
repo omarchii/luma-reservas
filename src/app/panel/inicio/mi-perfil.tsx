@@ -1,0 +1,134 @@
+import { Check, Eye, Globe, Info, Pencil, TriangleAlert } from 'lucide-react';
+import Link from 'next/link';
+import { buttonVariants } from '@/components/ui/button';
+import { WebTeamCard } from '@/components/web-preview/team-card';
+import type { ProfileData } from '@/app/panel/mi-perfil/profile-data';
+import { cn } from '@/lib/utils';
+import { CARD, EYEBROW, order } from './estilos';
+
+type StepState = 'done' | 'now' | 'back' | null;
+
+const STEPS = [
+  { icon: Pencil, title: 'Tú propones', text: 'Cambia tu foto o tu texto.' },
+  { icon: Eye, title: 'Una dueña revisa', text: 'Antes de que salga en la página.' },
+  { icon: Globe, title: 'Sale en la página', text: 'Cuando ellas publican.' },
+] as const;
+
+/** En qué paso va su cambio, y la frase que lo explica. */
+function proposalStatus(data: ProfileData): { states: [StepState, StepState, StepState]; text: string } {
+  if (data.open) return { states: ['done', 'now', null], text: `Mandaste tu cambio ${data.open.when}. Una dueña lo está revisando.` };
+  if (data.last?.status === 'rechazada') return { states: ['done', 'back', null], text: 'Una dueña te pidió un ajuste. Ábrelo en Mi perfil para verlo y mandarlo otra vez.' };
+  if (data.approvedUnpublished) return { states: ['done', 'done', 'now'], text: 'Una dueña aprobó tu cambio. Saldrá en la página cuando ellas publiquen.' };
+  return { states: [null, null, null], text: '¿Quieres cambiar algo? Propón el cambio y una dueña lo revisa antes de que salga en la página.' };
+}
+
+const DOT: Record<Exclude<StepState, null> | 'idle', string> = {
+  idle: 'bg-tint text-ink',
+  done: 'bg-ok text-white',
+  now: 'bg-[var(--hi)] text-[var(--on-hi)] shadow-[0_0_0_4px_rgb(var(--glow)/.6)]',
+  back: 'bg-warn-soft text-warn',
+};
+const STATE_LABEL: Record<Exclude<StepState, null>, string> = { done: 'Listo', now: 'Va aquí', back: 'Te pidieron un ajuste' };
+
+/** Los 3 pasos de Mi perfil, en pequeño y uno debajo de otro. */
+function Pasos({ states }: { states: StepState[] }) {
+  return (
+    <ol aria-label="Cómo llega tu cambio a la página" className="grid gap-3">
+      {STEPS.map((s, i) => {
+        const st = states[i];
+        const Icon = st === 'done' ? Check : st === 'back' ? TriangleAlert : s.icon;
+        return (
+          <li key={s.title} className="grid grid-cols-[36px_1fr] items-center gap-x-3 text-base">
+            <span aria-hidden className={cn('row-span-2 grid size-9 place-items-center rounded-full', DOT[st ?? 'idle'])}>
+              <Icon className="size-4" />
+            </span>
+            <b className="self-end leading-tight font-medium text-ink">
+              {s.title}
+              {st && <span className="sr-only"> ({STATE_LABEL[st]})</span>}
+            </b>
+            <span className="self-start leading-snug text-muted-foreground">{s.text}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Inicio de la coach: cómo sale en la página, en qué va su cambio y el botón a Mi perfil. */
+/** `index`: lugar en la entrada escalonada (kit .rise), según lo que va antes en el mosaico. */
+export function MiPerfilInicio({ data, index }: { data: ProfileData | null; index: number }) {
+  if (!data) {
+    return (
+      <section aria-labelledby="perfil-t" className={cn(CARD, 'rise flex max-w-2xl flex-col gap-2 lg:col-span-12')} style={order(index)}>
+        <h2 id="perfil-t" className={EYEBROW}>
+          Tu perfil
+        </h2>
+        <p className="font-medium">Tu cuenta todavía no está ligada a tu ficha del equipo.</p>
+        <p className="text-muted-foreground">Pídele a una dueña del estudio que la ligue desde Usuarios. Después podrás proponer cambios a tu bio, tu certificación y tu foto.</p>
+      </section>
+    );
+  }
+  const card = data.publishedCard ?? data.member;
+  const ticks = [
+    { label: 'Foto', ok: !!card.photoUrl },
+    { label: 'Certificación', ok: !!card.certification.trim() },
+    { label: 'Texto de presentación', ok: !!card.bio.trim() },
+  ];
+  const complete = ticks.every((t) => t.ok);
+  const status = proposalStatus(data);
+  return (
+    <>
+      <section aria-labelledby="perfil-t" className={cn(CARD, 'rise grid gap-5 shadow-[var(--shadow),0_0_0_1px_var(--line)] sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center lg:col-span-7 lg:gap-8 lg:p-7')} style={order(index)}>
+        <WebTeamCard
+          name={card.name}
+          role={card.role}
+          certification={card.certification}
+          bio={card.bio}
+          photoUrl={card.photoUrl}
+          showBio={false}
+          caption={null}
+          photoAlt={data.publishedCard ? 'Tu foto que sale hoy en la página' : 'Tu foto'}
+          viewport={1100}
+        />
+        <div className="flex flex-col items-start gap-3.5">
+          <p className={EYEBROW}>{data.publishedCard ? 'Así apareces en tu página' : 'Así saldrás en tu página'}</p>
+          <h2 id="perfil-t" className="text-[28px] lg:text-[32px]">
+            {complete ? (
+              <>
+                Tu perfil está <em className="hl">completo</em>.
+              </>
+            ) : (
+              <>
+                A tu perfil le <em className="hl">falta</em> algo.
+              </>
+            )}
+          </h2>
+          <ul className="flex flex-wrap gap-2">
+            {ticks.map((t) => (
+              <li key={t.label} className={cn('inline-flex min-h-8 items-center gap-1.5 rounded-full pr-3 pl-2.5 font-medium', t.ok ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn')}>
+                {t.ok ? <Check className="size-4" aria-hidden /> : <TriangleAlert className="size-4" aria-hidden />}
+                {t.label}
+                {!t.ok && <span className="sr-only">: falta</span>}
+              </li>
+            ))}
+          </ul>
+          <Link href="/panel/mi-perfil" className={buttonVariants()}>
+            <Pencil className="size-4" aria-hidden />
+            Editar mi perfil
+          </Link>
+        </div>
+      </section>
+      <section aria-labelledby="cambio-t" className={cn(CARD, 'rise flex flex-col gap-4 lg:col-span-5')} style={order(index + 1)}>
+        <h2 id="cambio-t" className={EYEBROW}>
+          Tu cambio
+        </h2>
+        <p>{status.text}</p>
+        <Pasos states={status.states} />
+        <div className="mt-auto flex items-start gap-3 rounded-[var(--r-m)] bg-tint px-4 py-3.5">
+          <Info className="mt-0.5 size-5 flex-none" aria-hidden />
+          <p>Los horarios, la galería y los datos del estudio los llevan las dueñas.</p>
+        </div>
+      </section>
+    </>
+  );
+}
