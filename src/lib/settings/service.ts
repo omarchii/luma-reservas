@@ -93,6 +93,46 @@ export async function saveSetting(
   });
 }
 
+export type SettingEntry = { key: string; value: unknown; expectedVersion: number | null };
+
+/** Un Guardar por pantalla: todo o nada, con la versión esperada de cada grupo. Los errores de campo llevan el grupo delante ("horario-renglones.0.horas"). */
+export async function saveSettings(db: DbOrTx, actor: Actor, entries: SettingEntry[], opts: { force?: boolean } = {}) {
+  assertCan(actor, 'estudio.editar');
+  const parsed = entries.map((e) => {
+    if (!isSettingKey(e.key)) throw new UserFacingError('Revisa los datos.');
+    try {
+      return { key: e.key, value: parseInput(SETTING_SCHEMAS[e.key], e.value), expectedVersion: e.expectedVersion };
+    } catch (err) {
+      if (err instanceof UserFacingError && err.field) throw new UserFacingError(err.message, `${e.key}-${err.field}`);
+      throw err;
+    }
+  });
+  return db.transaction(async (tx) => {
+    const current = new Map<SettingKey, SettingRow | undefined>();
+    for (const e of parsed) {
+      const [row] = await tx.select().from(setting).where(eq(setting.key, e.key)).for('update');
+      current.set(e.key, row);
+    }
+    const clash = parsed.filter((e) => {
+      const c = current.get(e.key);
+      const same = c && changedLabels(e.key, toRecord(e.key, c).value, e.value as never).keys.length === 0;
+      return !same && !opts.force && (c?.version ?? null) !== e.expectedVersion;
+    });
+    if (clash.length) throw Object.assign(new ConflictError(), { keys: clash.map((e) => e.key) });
+    const out: { key: SettingKey; value: unknown; version: number }[] = [];
+    const allLabels: string[] = [];
+    const allKeys: string[] = [];
+    for (const e of parsed) {
+      const { version, labels, keys } = await writeSettingRow(tx, e.key, e.value as never, actor.id, current.get(e.key) ?? null, !!opts.force);
+      out.push({ key: e.key, value: e.value, version });
+      allLabels.push(...labels);
+      allKeys.push(...keys);
+    }
+    if (allLabels.length) await logAudit(tx, { actorId: actor.id, action: 'estudio.guardar', entity: 'estudio', entityId: parsed.map((e) => e.key).join(','), fields: allKeys, summary: `Cambió ${joinEs(allLabels)} del estudio` });
+    return out;
+  });
+}
+
 /** Grupos guardados que ya no pasan su esquema (por ejemplo, tras cambiar una regla). Con alguno así no se publica. */
 export async function invalidSettingKeys(db: DbOrTx): Promise<SettingKey[]> {
   const rows = await db.select().from(setting);

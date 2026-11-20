@@ -3,12 +3,12 @@ import { GENERIC_ERROR } from '@/lib/messages';
 import { requireMember, requirePanelSession, type Member } from '@/lib/session';
 import { assertWritable } from '@/lib/view-as';
 
-export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string; code?: 'conflict' };
+export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string; code?: 'conflict'; conflictKeys?: string[] };
 
 /** Traduce un error a lo que ve la persona. Lo que no es para mostrar se anota en el servidor. */
 export function toActionError(err: unknown): Extract<ActionResult, { ok: false }> {
   if (err instanceof UserFacingError) {
-    return { ok: false, message: err.message, field: err.field, code: err instanceof ConflictError ? 'conflict' : undefined };
+    return { ok: false, message: err.message, field: err.field, code: err instanceof ConflictError ? 'conflict' : undefined, ...(err instanceof ConflictError && err.keys ? { conflictKeys: err.keys } : {}) };
   }
   // Interbloqueo o choque de transacciones: no es culpa de nadie, basta con volver a intentar.
   if (isConcurrencyFailure(err)) {
