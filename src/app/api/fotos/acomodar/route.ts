@@ -1,7 +1,8 @@
 import { db } from '@/db';
+import type { Crop } from '@/lib/photos/process';
 import type { ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
-import { TOO_MANY_UPLOADS } from '@/lib/photos/limits';
+import { RECROP_FAILED, TOO_MANY_UPLOADS } from '@/lib/photos/limits';
 import { recropPhoto } from '@/lib/photos/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { uploadAllowed } from '@/lib/photos/upload-limit';
@@ -13,9 +14,8 @@ export const runtime = 'nodejs';
 
 /** El cuerpo es solo `{ photoId, recorte }`: con 4 KB sobra. */
 const MAX_BODY = 4 * 1024;
-const BAD_REQUEST = 'No pudimos acomodar la foto. Intenta de nuevo.';
 
-type Data = { id: string; url: string; large: string; original: string | null };
+type Data = { id: string; url: string; large: string; original: string | null; crop: Crop | null };
 
 function reply(body: ActionResult<Data>, status = 200) {
   return Response.json(body, { status });
@@ -38,16 +38,16 @@ export async function POST(request: Request) {
 
   // Sin tamaño declarado no se lee el cuerpo: así nadie manda algo enorme sin límite.
   const length = request.headers.get('content-length');
-  if (length === null || !/^\d+$/.test(length.trim())) return reply({ ok: false, message: BAD_REQUEST }, 411);
-  if (Number(length) > MAX_BODY) return reply({ ok: false, message: BAD_REQUEST }, 413);
+  if (length === null || !/^\d+$/.test(length.trim())) return reply({ ok: false, message: RECROP_FAILED }, 411);
+  if (Number(length) > MAX_BODY) return reply({ ok: false, message: RECROP_FAILED }, 413);
 
   let body: unknown;
   try {
     const text = await request.text();
-    if (text.length > MAX_BODY) return reply({ ok: false, message: BAD_REQUEST }, 413);
+    if (text.length > MAX_BODY) return reply({ ok: false, message: RECROP_FAILED }, 413);
     body = JSON.parse(text);
   } catch {
-    return reply({ ok: false, message: BAD_REQUEST }, 400);
+    return reply({ ok: false, message: RECROP_FAILED }, 400);
   }
   const { photoId, recorte } = (body && typeof body === 'object' ? body : {}) as { photoId?: unknown; recorte?: unknown };
   if (typeof photoId !== 'string') return reply({ ok: false, message: 'Esa foto ya no está. Súbela de nuevo.' }, 400);
@@ -58,6 +58,6 @@ export async function POST(request: Request) {
   } catch (err) {
     if (err instanceof UserFacingError) return reply({ ok: false, message: err.message }, 400);
     console.error('No se pudo acomodar una foto', err);
-    return reply({ ok: false, message: BAD_REQUEST }, 500);
+    return reply({ ok: false, message: RECROP_FAILED }, 500);
   }
 }

@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { photo } from '@/db/schema';
-import { BAD_CROP, centerCrop, normalizeCrop, processOriginal, processPhoto } from '@/lib/photos/process';
+import { BAD_CROP, centerCrop, normalizeCrop, processOriginal, processPhoto, scaleCrop } from '@/lib/photos/process';
 import { assertPhotoExists, photoViews, recropPhoto, storePhoto, uploadPhoto } from '@/lib/photos/service';
 import { diskPhotoPath, diskStorage, memoryStorage, storageFromEnv } from '@/lib/photos/storage';
 import { syncCatalog } from '@/lib/permissions/service';
@@ -161,6 +161,45 @@ describe('la original', () => {
     expect(p.original).toBeNull();
     const [row] = await db.select().from(photo);
     expect(row.originalKey).toBeNull();
+  });
+});
+
+describe('el recorte guardado (para abrir Acomodar donde estaba)', () => {
+  it('al subir guarda el recorte que se usó, en píxeles de la original', async () => {
+    const storage = memoryStorage();
+    const p = await storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', { x: 100.4, y: 49.6, width: 900, height: 1200 }, null);
+    expect(p.crop).toEqual({ x: 100, y: 50, width: 900, height: 1200 });
+    const [row] = await db.select().from(photo).where(eq(photo.id, p.id));
+    expect(row.crop).toEqual({ x: 100, y: 50, width: 900, height: 1200 });
+    expect((await photoViews(db, storage, [p.id])).get(p.id)?.crop).toEqual({ x: 100, y: 50, width: 900, height: 1200 });
+  });
+
+  it('si la original se redujo a 4096 px, el recorte se escala a ella', async () => {
+    const storage = memoryStorage();
+    const p = await storePhoto(db, storage, await jpeg(3000, 5000), 'equipo', { x: 500, y: 1000, width: 2400, height: 3200 }, null);
+    const or = await sharp(storage.files.get(p.original!.replace('memoria://', ''))!).metadata();
+    expect(or).toMatchObject({ width: 2458, height: 4096 });
+    expect(p.crop).toEqual({ x: 410, y: 819, width: 1966, height: 2621 });
+  });
+
+  it('sin original no se guarda recorte (abre centrada)', async () => {
+    const p = await storePhoto(db, memoryStorage(), await jpeg(1200, 1600), 'equipo', 'center', null, { keepOriginal: false });
+    expect(p.crop).toBeNull();
+  });
+
+  it('al acomodar guarda el recorte nuevo sobre la original', async () => {
+    const duena = await makeMember(db);
+    const storage = memoryStorage();
+    const antes = await storePhoto(db, storage, await jpeg(1800, 1600), 'equipo', 'center', duena.id);
+    expect(antes.crop).toEqual({ x: 300, y: 0, width: 1200, height: 1600 });
+    const r = await recropPhoto(db, duena, storage, { photoId: antes.id, crop: { x: 0, y: 0, width: 900, height: 1200 } });
+    expect(r.crop).toEqual({ x: 0, y: 0, width: 900, height: 1200 });
+    expect((await photoViews(db, storage, [r.id])).get(r.id)?.crop).toEqual({ x: 0, y: 0, width: 900, height: 1200 });
+  });
+
+  it('scaleCrop redondea y no se sale de la foto', () => {
+    expect(scaleCrop({ x: 10, y: 10, width: 100, height: 100 }, { width: 200, height: 200 }, { width: 200, height: 200 })).toEqual({ x: 10, y: 10, width: 100, height: 100 });
+    expect(scaleCrop({ x: 1000, y: 0, width: 1001, height: 2000 }, { width: 2001, height: 2000 }, { width: 1000, height: 1000 })).toEqual({ x: 500, y: 0, width: 500, height: 1000 });
   });
 });
 

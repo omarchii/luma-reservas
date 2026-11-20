@@ -1,5 +1,6 @@
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Response, type TestInfo } from '@playwright/test';
 import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, VERTICAL, expectPhotoShape, reload, uploadPhoto, visit } from './helpers';
+import { SAVED_FOR_PUBLISH } from '../../src/lib/messages';
 
 const VIEW_AS_BLOCKED = 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.';
 
@@ -15,7 +16,7 @@ test.describe('Datos del estudio, con la dueña', () => {
 
   // Una barra por pantalla (save-bar.tsx): "Guardar cambios" y "Descartar".
   const save = (p: Page) => p.getByRole('button', { name: 'Guardar cambios' });
-  const saved = (p: Page) => p.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true });
+  const saved = (p: Page) => p.getByText(SAVED_FOR_PUBLISH, { exact: true });
 
   test('guarda el contacto y al WhatsApp le pone el 52', async ({ page }, info) => {
     soloComputadora(info);
@@ -209,7 +210,7 @@ test.describe('Equipo, con la dueña', () => {
 
     // Se guarda con la barra.
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
-    await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
+    await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
 
     await reload(page);
@@ -343,6 +344,96 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
   });
 });
 
+test.describe('Acomodar la foto, con la dueña', () => {
+  test.use({ storageState: DUENA });
+
+  type Area = { x: number; y: number; width: number; height: number };
+  /** El recorte que devuelve el servidor al subir (/api/fotos) o al acomodar (/api/fotos/acomodar). */
+  const cropFrom = async (res: Response) => ((await res.json()) as { ok: true; data: { crop: Area | null } }).data.crop;
+  const photoResponse = (page: Page, path: string) => page.waitForResponse((r) => new URL(r.url()).pathname === path && r.request().method() === 'POST');
+  const near = (a: Area | null, b: Area | null) => {
+    expect(a).not.toBeNull();
+    expect(b).not.toBeNull();
+    for (const k of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(a![k] - b![k]), `${k}: ${JSON.stringify(a)} y ${JSON.stringify(b)}`).toBeLessThanOrEqual(2);
+  };
+
+  test('en la ficha abre donde estaba, se mueve con el teclado, queda sin guardar y Deshacer vuelve a la de antes', async ({ page }, info) => {
+    soloComputadora(info);
+    const name = 'Inés Acomodar';
+    await visit(page, '/panel/equipo');
+    await page.getByRole('button', { name: 'Agregar al equipo' }).click();
+    const add = page.getByRole('dialog', { name: 'Agregar al equipo' });
+    await add.getByLabel('Nombre como sale en la página').fill(name);
+    await add.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+
+    // Sin foto no hay nada que acomodar.
+    await expect(page.getByRole('button', { name: 'Acomodar', exact: true })).toHaveCount(0);
+    const uploaded = photoResponse(page, '/api/fotos');
+    await uploadPhoto(page, VERTICAL);
+    const uploadCrop = await cropFrom(await uploaded);
+    await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+    const img = page.getByRole('complementary', { name: 'Su tarjeta en tu página' }).locator('img');
+    await expect(img).toHaveAttribute('src', PHOTO_SRC);
+    const saved = (await img.getAttribute('src'))!;
+
+    const sheet = page.getByRole('dialog', { name: 'Acomodar la foto' });
+    const toasts = page.locator('[data-sonner-toast]').filter({ hasText: 'Foto acomodada.' });
+
+    // 1. Abre en el recorte de ahora: "Usar así" sin mover nada deja el mismo recorte.
+    await page.getByRole('button', { name: 'Acomodar', exact: true }).click();
+    await expect(sheet).toBeVisible();
+    // Se subió con su original: no sale el aviso de las fotos de antes.
+    await expect(sheet.getByText(/^Esta foto se subió antes de poder acomodarla/)).toHaveCount(0);
+    await expect(sheet.getByText('Cargando tu foto…')).toHaveCount(0);
+    let done = photoResponse(page, '/api/fotos/acomodar');
+    await sheet.getByRole('button', { name: 'Usar así' }).click();
+    const sameCrop = await cropFrom(await done);
+    near(sameCrop, uploadCrop);
+    await expect(sheet).toBeHidden();
+    await expect(toasts).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
+    await expect(img).not.toHaveAttribute('src', saved);
+    const first = (await img.getAttribute('src'))!;
+
+    // 2. Acercar y mover con las flechas sí cambia el recorte. El aviso anterior se va: solo queda uno.
+    await page.getByRole('button', { name: 'Acomodar', exact: true }).click();
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText('Cargando tu foto…')).toHaveCount(0);
+    await sheet.getByLabel('Acercar', { exact: true }).fill('1.5');
+    await sheet.getByLabel('Recuadro de la foto: usa las flechas del teclado para moverla').focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    done = photoResponse(page, '/api/fotos/acomodar');
+    await sheet.getByRole('button', { name: 'Usar así' }).click();
+    const moved = (await cropFrom(await done))!;
+    expect(moved.width).toBeLessThan(sameCrop!.width - 10);
+    expect(moved.x).not.toBe(sameCrop!.x);
+    await expect(sheet).toBeHidden();
+    await expect(toasts).toHaveCount(1);
+    await expect(img).not.toHaveAttribute('src', first);
+    await expect(img).toHaveAttribute('src', PHOTO_SRC);
+    await expectPhotoShape(page, await img.getAttribute('src'), 3 / 4);
+
+    // 3. Deshacer vuelve a la foto de antes (la del paso 1), que sigue sin guardar.
+    await toasts.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(img).toHaveAttribute('src', first);
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+
+    // Se quita del equipo para no dejarla.
+    await page.getByRole('button', { name: 'Quitar del equipo' }).click();
+    await expect(page).toHaveURL(/\/panel\/equipo$/);
+  });
+});
+
 test.describe('Galería, con la dueña', () => {
   test.use({ storageState: DUENA });
 
@@ -372,7 +463,7 @@ test.describe('Galería, con la dueña', () => {
     await expect(slot.getByText('Sin descripción, la foto se toma como decorativa.')).toHaveCount(0);
     await alt.fill('Reformers frente a la ventana del estudio');
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
-    await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
+    await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
 
     await reload(page);

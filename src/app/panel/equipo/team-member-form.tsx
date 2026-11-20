@@ -14,7 +14,7 @@ import { Sheet } from '@/components/kit/sheet';
 import { SELECT_CLASS } from '@/components/kit/select-class';
 import { dismissUndo, showUndo } from '@/components/kit/undo-toast';
 import { LimitedField, isFormOverLimit } from '@/components/limited-field';
-import { PhotoPicker } from '@/components/photo-picker';
+import { PhotoPicker, type PhotoSources, recropOf } from '@/components/photo-picker';
 import { SAVED_FOR_PUBLISH, useSaveBar } from '@/components/shell/save-bar-context';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,7 +33,15 @@ import { createTeamMemberAction, getTeamMemberAction, removeTeamMemberAction, re
 
 /** Sin `role`: sale de `kind` ("Qué es en LÜMA"), en el servidor y en la vista previa. */
 export type TeamFormValues = { name: string; certification: string; bio: string; kind: TeamKind; photoId: string | null };
-type Existing = { id: string; version: number; visible: boolean; photoUrl: string | null; linkedAccount: { name: string; email: string } | null };
+type Existing = {
+  id: string;
+  version: number;
+  visible: boolean;
+  photoUrl: string | null;
+  /** Las versiones de la foto guardada que usa "Acomodar". */
+  photoSources: PhotoSources | null;
+  linkedAccount: { name: string; email: string } | null;
+};
 
 const EMPTY: TeamFormValues = { name: '', certification: '', bio: '', kind: 'instructora', photoId: null };
 
@@ -206,6 +214,17 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
     photoUrlRef.current = url;
     setPhotoUrl(url);
   }
+  // Lo que "Acomodar" necesita de cada foto que pasó por la ficha (la guardada, las subidas y las acomodadas).
+  const [sources, setSources] = useState<Record<string, PhotoSources>>(() =>
+    initial.photoId && existing.photoSources ? { [initial.photoId]: existing.photoSources } : {},
+  );
+  const remember = (id: string, src: PhotoSources) => setSources((m) => (m[id] ? m : { ...m, [id]: src }));
+  // El aviso "Foto acomodada." con Deshacer: se quita cuando la foto vuelve a cambiar, se guarda o se recarga.
+  const photoUndo = useRef<string | null>(null);
+  function dropPhotoUndo() {
+    if (photoUndo.current) dismissUndo(photoUndo.current);
+    photoUndo.current = null;
+  }
   const [visible, setVisible] = useState(existing.visible);
   // Lo que se está guardando (null si nada): el interruptor ya lo muestra y dice "Guardando…".
   const [pendingVisible, setPendingVisible] = useState<boolean | null>(null);
@@ -222,6 +241,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       if (!r.ok) return r;
       savedOk.current = true;
       savedPhotoUrl.current = sentPhoto;
+      dropPhotoUndo();
       router.refresh();
       return { ok: true, data: { value: pick(r.data.value), version: r.data.version, message: SAVED_FOR_PUBLISH } };
     },
@@ -229,6 +249,8 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       const r = await getTeamMemberAction(existing.id);
       if (!r.ok) return r;
       const url = r.data.photo?.small ?? null;
+      if (r.data.photo) remember(r.data.photo.id, { large: r.data.photo.large, original: r.data.photo.original, crop: r.data.photo.crop });
+      dropPhotoUndo();
       showPhoto(url);
       savedPhotoUrl.current = url;
       setVisible(r.data.visible);
@@ -400,9 +422,23 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
               label="Foto"
               labelHidden
               currentUrl={photoUrl}
-              onUploaded={(p) => {
+              recrop={recropOf(values.photoId, values.photoId ? sources[values.photoId] : null)}
+              sheetEyebrow={saved.name}
+              onUploaded={(p, how) => {
+                remember(p.id, { large: p.large, original: p.original, crop: p.crop });
+                dropPhotoUndo();
+                const before = { id: values.photoId, url: photoUrlRef.current };
                 set('photoId', p.id);
                 showPhoto(p.url);
+                // Queda como cambio sin guardar (con la barra); Deshacer vuelve a la foto de antes en el formulario.
+                if (how === 'acomodada') {
+                  photoUndo.current = showUndo('Foto acomodada.', async () => {
+                    photoUndo.current = null;
+                    set('photoId', before.id);
+                    showPhoto(before.url);
+                    return { ok: true, data: undefined };
+                  });
+                }
               }}
             />
             <PhotoError message={errors.photoId} />
