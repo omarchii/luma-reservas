@@ -9,7 +9,7 @@ test.describe('Inicio (dueña)', () => {
     test.skip(info.project.name !== 'computadora', 'Solo computadora');
     await visit(page, '/panel/usuarios');
     await page.getByRole('link', { name: /Coach Prueba/ }).click();
-    await page.getByRole('button', { name: 'Ver el sistema como Coach Prueba' }).click();
+    await page.getByRole('button', { name: 'Ver el panel como Coach Prueba' }).click();
     await expect(page).toHaveURL(/\/panel$/);
     await page.getByRole('region', { name: 'Ver como' }).getByRole('button', { name: 'Volver a mi cuenta' }).click();
     await expect(page.getByRole('region', { name: 'Ver como' })).toHaveCount(0);

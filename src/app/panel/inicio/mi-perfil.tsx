@@ -55,10 +55,14 @@ function Pasos({ states }: { states: StepState[] }) {
 }
 
 /** Inicio de la coach: cómo sale en la página, en qué va su cambio y el botón a Mi perfil. */
-export function MiPerfilInicio({ data }: { data: ProfileData | null }) {
+/** `index`: lugar en la entrada escalonada (kit .rise), según lo que va antes en el mosaico. */
+export function MiPerfilInicio({ data, index }: { data: ProfileData | null; index: number }) {
   if (!data) {
     return (
-      <section className={cn(CARD, 'rise flex max-w-2xl flex-col gap-2 lg:col-span-12')} style={order(1)}>
+      <section aria-labelledby="perfil-t" className={cn(CARD, 'rise flex max-w-2xl flex-col gap-2 lg:col-span-12')} style={order(index)}>
+        <h2 id="perfil-t" className={EYEBROW}>
+          Tu perfil
+        </h2>
         <p className="font-medium">Tu cuenta todavía no está ligada a tu ficha del equipo.</p>
         <p className="text-muted-foreground">Pídele a una dueña del estudio que la ligue desde Usuarios. Después podrás proponer cambios a tu bio, tu certificación y tu foto.</p>
       </section>
@@ -74,7 +78,7 @@ export function MiPerfilInicio({ data }: { data: ProfileData | null }) {
   const status = proposalStatus(data);
   return (
     <>
-      <section aria-labelledby="perfil-t" className={cn(CARD, 'rise grid gap-5 shadow-[var(--shadow),0_0_0_1px_var(--line)] sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center lg:col-span-7 lg:gap-8 lg:p-7')} style={order(1)}>
+      <section aria-labelledby="perfil-t" className={cn(CARD, 'rise grid gap-5 shadow-[var(--shadow),0_0_0_1px_var(--line)] sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center lg:col-span-7 lg:gap-8 lg:p-7')} style={order(index)}>
         <WebTeamCard
           name={card.name}
           role={card.role}
@@ -114,7 +118,7 @@ export function MiPerfilInicio({ data }: { data: ProfileData | null }) {
           </Link>
         </div>
       </section>
-      <section aria-labelledby="cambio-t" className={cn(CARD, 'rise flex flex-col gap-4 lg:col-span-5')} style={order(2)}>
+      <section aria-labelledby="cambio-t" className={cn(CARD, 'rise flex flex-col gap-4 lg:col-span-5')} style={order(index + 1)}>
         <h2 id="cambio-t" className={EYEBROW}>
           Tu cambio
         </h2>

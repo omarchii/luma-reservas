@@ -1,5 +1,6 @@
 'use client';
 
+import { Pill } from '@/components/kit/pill';
 import { usePublish } from '@/components/publish/publish-provider';
 import type { PublishView } from '@/lib/publish/view-types';
 
@@ -9,9 +10,9 @@ export function CambiosArea({ area }: { area: keyof PublishView['countByArea'] }
   const n = view.countByArea[area];
   if (n === 0) return null;
   return (
-    <span className="inline-flex min-h-7 items-center rounded-full bg-accent px-[11px] py-[3px] text-sm leading-[1.2] font-medium whitespace-nowrap text-accent-foreground">
+    <Pill tone="accent">
       {n === 1 ? '1 cambio' : `${n} cambios`}
       <span className="sr-only"> sin publicar</span>
-    </span>
+    </Pill>
   );
 }

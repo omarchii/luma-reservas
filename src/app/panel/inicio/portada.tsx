@@ -3,6 +3,7 @@
 import { ArrowRight, Check, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import { PhotoHero } from '@/components/kit/photo-hero';
+import { Pill } from '@/components/kit/pill';
 import { usePublish } from '@/components/publish/publish-provider';
 import { buttonVariants } from '@/components/ui/button';
 import { countText, LAST_PUBLISH_FAILED, LAST_PUBLISH_FAILED_SHORT, VIEW_AS_NO_PUBLISH, whenByText } from '@/lib/publish/messages';
@@ -24,7 +25,8 @@ const GLASS = cn(
   'bg-[rgba(255,253,248,.16)] text-[#fffdf8] shadow-[inset_0_0_0_1px_rgba(255,253,248,.5)] backdrop-blur-[10px] not-disabled:not-aria-busy:hover:bg-[rgba(255,253,248,.28)] focus-visible:ring-[#fffdf8] focus-visible:ring-offset-transparent',
 );
 const ACTS = 'mt-1.5 flex w-full flex-wrap gap-2.5 [&>*]:flex-auto lg:[&>*]:flex-none';
-const PILL = 'inline-flex min-h-7 items-center gap-1.5 rounded-full px-[11px] py-[3px] text-sm leading-[1.2] font-medium tracking-normal normal-case';
+// La pastilla va dentro del antetítulo de la portada (mayúsculas espaciadas): se le quita eso.
+const PILL = 'tracking-normal normal-case';
 
 function SeePage() {
   return (
@@ -62,10 +64,10 @@ export function Portada({ className }: { className?: string }) {
       <PhotoHero
         {...common}
         eyebrow={
-          <span className={cn(PILL, 'bg-[#fffdf8] text-[#2c2c2c]')}>
+          <Pill className={cn(PILL, 'bg-[#fffdf8] text-[#2c2c2c]')}>
             <Check className="size-4" aria-hidden />
             Al día
-          </span>
+          </Pill>
         }
         title="Tu página está"
         highlight="al día"
@@ -83,10 +85,10 @@ export function Portada({ className }: { className?: string }) {
     <PhotoHero
       {...common}
       eyebrow={
-        <span className={cn(PILL, 'bg-[var(--hi)] text-[var(--on-hi)]')}>
+        <Pill className={cn(PILL, 'bg-[var(--hi)] text-[var(--on-hi)]')}>
           <span aria-hidden className="size-2 rounded-full bg-current" />
           {countText(view.count)}
-        </span>
+        </Pill>
       }
       title="Tu página tiene cambios"
       highlight="esperando"
@@ -94,9 +96,9 @@ export function Portada({ className }: { className?: string }) {
     >
       <p>{view.lastFailed ? LAST_PUBLISH_FAILED : `Ya están guardados. Saldrán en ${WEB_NAME} cuando los publiques.`}</p>
       {view.readOnly ? (
-        // "Ver como": se ve la portada, pero el botón va apagado y dice por qué.
+        // "Ver como": se ve la portada; el botón va apagado (aria-disabled, sigue al alcance del Tab) y dice por qué.
         <div className="flex flex-col gap-2">
-          <button type="button" disabled aria-describedby="inicio-ver-como" className={cn(LIGHT, 'opacity-60')}>
+          <button type="button" aria-disabled="true" aria-describedby="inicio-ver-como" className={cn(LIGHT, 'cursor-not-allowed opacity-60 active:scale-100')}>
             Revisar y publicar
           </button>
           <p id="inicio-ver-como">{VIEW_AS_NO_PUBLISH}</p>

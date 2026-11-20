@@ -1,28 +1,11 @@
 import type { groupActivity } from '@/lib/activity';
+import { Avatar } from '@/components/kit/avatar';
 import { cn } from '@/lib/utils';
+import { activityText, timeLabel } from './actividad-texto';
 import { CARD, EYEBROW, order } from './estilos';
 
 /** Cuántos renglones caben en la tarjeta; lo demás se ve en el historial de cada pantalla. */
 const SHOWN = 6;
-
-const TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Cancun', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' });
-
-/** "3:20 p. m." (hora de Cancún). */
-export function timeLabel(date: Date): string {
-  const p = Object.fromEntries(TIME.formatToParts(date).map((x) => [x.type, x.value]));
-  const h = Number(p.hour) % 24;
-  return `${h % 12 || 12}:${p.minute} ${h < 12 ? 'a. m.' : 'p. m.'}`;
-}
-
-/**
- * "Ximena cambió el teléfono del estudio". La bitácora guarda la frase sin quién ("Cambió el teléfono…");
- * si ya empieza con el nombre ("Gaby pidió cambiar…") o la hizo LÜMA sola, se deja como está.
- */
-export function activityText(actorName: string, summary: string, isLuma: boolean): string {
-  const first = actorName.trim().split(/\s+/)[0];
-  if (isLuma || summary.startsWith(first)) return summary;
-  return `${first} ${summary.charAt(0).toLowerCase()}${summary.slice(1)}`;
-}
 
 type Days = ReturnType<typeof groupActivity>;
 
@@ -54,23 +37,18 @@ export function Actividad({ days, className }: { days: Days; className?: string 
           <div key={d.label}>
             <h3 className="mt-2 text-sm font-medium text-muted-foreground first-letter:uppercase">{d.label}</h3>
             <ul className="flex flex-col">
-              {d.items.map((a) => {
-                const isLuma = a.actorName === 'LÜMA';
-                return (
-                  <li key={a.id} className="flex min-h-[72px] items-center gap-3.5 border-t border-[var(--line)] px-1 py-3 first:border-t-0">
-                    <span aria-hidden className="grid size-11 flex-none place-items-center rounded-full bg-accent font-semibold text-accent-foreground">
-                      {isLuma ? 'L' : a.actorName.trim().charAt(0).toUpperCase()}
+              {d.items.map((a) => (
+                <li key={a.id} className="flex min-h-[72px] items-center gap-3.5 border-t border-[var(--line)] px-1 py-3 first:border-t-0">
+                  <Avatar name={a.actorName} />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-medium">{activityText(a)}</span>
+                    <span className="text-base text-muted-foreground">
+                      {timeLabel(a.createdAt)}
+                      {a.times > 1 && ` · ${a.times} veces`}
                     </span>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="font-medium">{activityText(a.actorName, a.summary, isLuma)}</span>
-                      <span className="text-base text-muted-foreground">
-                        {timeLabel(a.createdAt)}
-                        {a.times > 1 && ` · ${a.times} veces`}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
+                  </span>
+                </li>
+              ))}
             </ul>
           </div>
         ))

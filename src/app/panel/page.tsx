@@ -45,13 +45,15 @@ export default async function InicioPage() {
   const showGallery = can(member, 'galeria.editar');
   const showActivity = can(member, 'cuentas.gestionar');
   const canEdit = can(member, 'estudio.editar') || can(member, 'equipo.editar') || can(member, 'galeria.editar');
-  const showProfile = can(member, 'perfil.proponer');
+  // Quien publica ya ve el estado de su página en la portada: la tarjeta de su perfil es para quien solo propone.
+  const showProfile = can(member, 'perfil.proponer') && !canPublish;
 
   const [pending, team, settings, gallery, recent, profile] = await Promise.all([
     canReview ? listPendingRequests(db, member) : [],
-    showTeam || canReview ? listTeam(db, storage) : [],
+    showTeam ? listTeam(db, storage) : [],
     showStudio ? readAllSettings(db) : null,
     showGallery ? listGallery(db, storage) : [],
+    // Se piden 30 aunque se muestren 6: groupActivity quita "Ver como" y junta repetidos, y sin margen la tarjeta quedaría corta.
     showActivity ? listRecentAudit(db, 30) : [],
     showProfile ? loadProfileData(db, member) : null,
   ]);
@@ -97,7 +99,7 @@ export default async function InicioPage() {
             ))}
           </>
         )}
-        {showProfile && (coachOnly || !canPublish) && <MiPerfilInicio data={profile} />}
+        {showProfile && <MiPerfilInicio data={profile} index={coachOnly ? 1 : 3 + sections.length} />}
         {showActivity && <Actividad days={days} className={hasShortcuts ? 'lg:col-span-7' : 'lg:col-span-12'} />}
         {hasShortcuts && <Atajos perms={member.permissions} className={cn(showActivity ? 'lg:col-span-5' : 'lg:col-span-12')} />}
       </div>
