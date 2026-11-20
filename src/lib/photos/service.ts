@@ -7,7 +7,7 @@ import { UserFacingError } from '@/lib/errors';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { Actor } from '@/lib/permissions/service';
 import { isUuid } from '@/lib/validation';
-import { BAD_CROP, processOriginal, processPhoto, type Crop, type PhotoShape } from './process';
+import { BAD_CROP, imageSize, processOriginal, processPhoto, scaleCrop, type Crop, type PhotoShape } from './process';
 import type { PhotoStorage } from './storage';
 
 /** Para qué se sube una foto: define su forma y quién puede subirla. */
@@ -33,8 +33,9 @@ const cropSchema = z.object({ x: z.number().finite(), y: z.number().finite(), wi
 /**
  * `original`: la foto entera (sin recortar) que el recortador carga para acomodarla. null en las fotos
  * de antes de 0010: esas se acomodan sobre `large`. No se publica en la web.
+ * `crop`: el recorte de la foto en píxeles de `original` (null si no hay original o es de antes de 0011).
  */
-export type PhotoView = { id: string; small: string; large: string; original: string | null; width: number; height: number };
+export type PhotoView = { id: string; small: string; large: string; original: string | null; crop: Crop | null; width: number; height: number };
 
 const PHOTO_GONE = 'Esa foto ya no está. Súbela de nuevo.';
 const NO_PERMISSION = 'No tienes permiso para hacer esto. Pídele acceso a una dueña.';
@@ -55,6 +56,11 @@ export async function storePhoto(
   const out = await processPhoto(data, PHOTO_PURPOSES[purpose].shape, crop);
   // Después de processPhoto: el archivo ya se revisó (formato, peso y píxeles).
   const original = opts.keepOriginal === false ? null : await processOriginal(data);
+  // El recorte se midió sobre el archivo subido; la original guardada puede venir reducida a 4096 px.
+  let savedCrop: Crop | null = null;
+  if (original) {
+    savedCrop = scaleCrop(out.crop, out.source, await imageSize(original));
+  }
   const id = randomUUID();
   const smallKey = `${id}-sm.webp`;
   const largeKey = `${id}-lg.webp`;
@@ -70,13 +76,13 @@ export async function storePhoto(
       await storage.put(originalKey, original, 'image/webp');
       written.push(originalKey);
     }
-    await db.insert(photo).values({ id, smallKey, largeKey, originalKey, width: out.width, height: out.height, purpose, createdBy: actorId });
+    await db.insert(photo).values({ id, smallKey, largeKey, originalKey, crop: savedCrop, width: out.width, height: out.height, purpose, createdBy: actorId });
   } catch (err) {
     // Sin fila, la limpieza no encontraría estos archivos: se borran aquí.
     await Promise.allSettled(written.map((k) => storage.delete(k)));
     throw err;
   }
-  return { id, small: storage.url(smallKey), large: storage.url(largeKey), original: originalKey ? storage.url(originalKey) : null, width: out.width, height: out.height };
+  return { id, small: storage.url(smallKey), large: storage.url(largeKey), original: originalKey ? storage.url(originalKey) : null, crop: savedCrop, width: out.width, height: out.height };
 }
 
 export async function uploadPhoto(db: DbOrTx, actor: Actor, storage: PhotoStorage, input: { data: Buffer; purpose: string; crop: unknown }) {
@@ -94,7 +100,7 @@ export async function uploadPhoto(db: DbOrTx, actor: Actor, storage: PhotoStorag
     crop = parsed.data;
   }
   const view = await storePhoto(db, storage, input.data, purposeKey, crop, actor.id);
-  return { id: view.id, url: view.small, large: view.large, original: view.original };
+  return { id: view.id, url: view.small, large: view.large, original: view.original, crop: view.crop };
 }
 
 /**
@@ -116,6 +122,9 @@ export async function recropPhoto(db: DbOrTx, actor: Actor, storage: PhotoStorag
   const source = await storage.get(row.originalKey ?? row.largeKey);
   if (!source) throw new UserFacingError(PHOTO_GONE);
   const out = await processPhoto(source, PHOTO_PURPOSES[purpose].shape, parsed.data);
+  // El recorte ya está en píxeles de la original. Sin original se recortó la grande de la foto de antes,
+  // que no es la de la foto nueva: esa abre centrada la próxima vez.
+  const savedCrop = row.originalKey ? out.crop : null;
   const id = randomUUID();
   const smallKey = `${id}-sm.webp`;
   const largeKey = `${id}-lg.webp`;
@@ -127,14 +136,14 @@ export async function recropPhoto(db: DbOrTx, actor: Actor, storage: PhotoStorag
       // conecta la nueva; si ya la borró, la original pudo irse con ella y no se crea la foto.
       const [still] = await tx.select({ id: photo.id }).from(photo).where(eq(photo.id, row.id)).for('share');
       if (!still) throw new UserFacingError(PHOTO_GONE);
-      await tx.insert(photo).values({ id, smallKey, largeKey, originalKey: row.originalKey, width: out.width, height: out.height, purpose, createdBy: actor.id });
+      await tx.insert(photo).values({ id, smallKey, largeKey, originalKey: row.originalKey, crop: savedCrop, width: out.width, height: out.height, purpose, createdBy: actor.id });
     });
   } catch (err) {
     // La fila no se creó: los archivos nuevos quedarían sueltos y la limpieza no los encontraría.
     await Promise.allSettled([storage.delete(largeKey), storage.delete(smallKey)]);
     throw err;
   }
-  return { id, url: storage.url(smallKey), large: storage.url(largeKey), original: row.originalKey ? storage.url(row.originalKey) : null };
+  return { id, url: storage.url(smallKey), large: storage.url(largeKey), original: row.originalKey ? storage.url(row.originalKey) : null, crop: savedCrop };
 }
 
 /** Direcciones de varias fotos a la vez. */
@@ -145,7 +154,7 @@ export async function photoViews(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>,
   return new Map(
     rows.map((r) => [
       r.id,
-      { id: r.id, small: storage.url(r.smallKey), large: storage.url(r.largeKey), original: r.originalKey ? storage.url(r.originalKey) : null, width: r.width, height: r.height },
+      { id: r.id, small: storage.url(r.smallKey), large: storage.url(r.largeKey), original: r.originalKey ? storage.url(r.originalKey) : null, crop: r.crop ?? null, width: r.width, height: r.height },
     ]),
   );
 }

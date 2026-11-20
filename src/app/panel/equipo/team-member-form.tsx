@@ -219,6 +219,12 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
     initial.photoId && existing.photoSources ? { [initial.photoId]: existing.photoSources } : {},
   );
   const remember = (id: string, src: PhotoSources) => setSources((m) => (m[id] ? m : { ...m, [id]: src }));
+  // El aviso "Foto acomodada." con Deshacer: se quita cuando la foto vuelve a cambiar, se guarda o se recarga.
+  const photoUndo = useRef<string | null>(null);
+  function dropPhotoUndo() {
+    if (photoUndo.current) dismissUndo(photoUndo.current);
+    photoUndo.current = null;
+  }
   const [visible, setVisible] = useState(existing.visible);
   // Lo que se está guardando (null si nada): el interruptor ya lo muestra y dice "Guardando…".
   const [pendingVisible, setPendingVisible] = useState<boolean | null>(null);
@@ -235,6 +241,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       if (!r.ok) return r;
       savedOk.current = true;
       savedPhotoUrl.current = sentPhoto;
+      dropPhotoUndo();
       router.refresh();
       return { ok: true, data: { value: pick(r.data.value), version: r.data.version, message: SAVED_FOR_PUBLISH } };
     },
@@ -242,7 +249,8 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       const r = await getTeamMemberAction(existing.id);
       if (!r.ok) return r;
       const url = r.data.photo?.small ?? null;
-      if (r.data.photo) remember(r.data.photo.id, { large: r.data.photo.large, original: r.data.photo.original });
+      if (r.data.photo) remember(r.data.photo.id, { large: r.data.photo.large, original: r.data.photo.original, crop: r.data.photo.crop });
+      dropPhotoUndo();
       showPhoto(url);
       savedPhotoUrl.current = url;
       setVisible(r.data.visible);
@@ -417,13 +425,15 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
               recrop={recropOf(values.photoId, values.photoId ? sources[values.photoId] : null)}
               sheetEyebrow={saved.name}
               onUploaded={(p, how) => {
-                remember(p.id, { large: p.large, original: p.original });
+                remember(p.id, { large: p.large, original: p.original, crop: p.crop });
+                dropPhotoUndo();
                 const before = { id: values.photoId, url: photoUrlRef.current };
                 set('photoId', p.id);
                 showPhoto(p.url);
                 // Queda como cambio sin guardar (con la barra); Deshacer vuelve a la foto de antes en el formulario.
                 if (how === 'acomodada') {
-                  showUndo('Foto acomodada.', async () => {
+                  photoUndo.current = showUndo('Foto acomodada.', async () => {
+                    photoUndo.current = null;
                     set('photoId', before.id);
                     showPhoto(before.url);
                     return { ok: true, data: undefined };

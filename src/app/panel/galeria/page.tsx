@@ -29,7 +29,7 @@ export default async function GaleriaPage() {
           purpose: s.purpose,
           photoId: s.photoId,
           photoUrl: s.photo?.small ?? null,
-          photoSources: s.photo ? { large: s.photo.large, original: s.photo.original } : null,
+          photoSources: s.photo ? { large: s.photo.large, original: s.photo.original, crop: s.photo.crop } : null,
           alt: s.alt,
           version: s.version,
           suggestion: SEED_GALLERY.find((g) => g.slot === s.slot)?.alt ?? FALLBACK_SUGGESTION,

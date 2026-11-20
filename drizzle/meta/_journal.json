@@ -78,6 +78,13 @@
       "when": 1795190582967,
       "tag": "0010_pendientes-p3",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795194587886,
+      "tag": "0011_recorte-de-fotos",
+      "breakpoints": true
     }
   ]
 }

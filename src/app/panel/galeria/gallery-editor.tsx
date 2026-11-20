@@ -8,7 +8,7 @@ import { ConflictNotice } from '@/components/conflict-notice';
 import { Notice } from '@/components/kit/notice';
 import { LimitedField, isFormOverLimit } from '@/components/limited-field';
 import { PhotoPicker, type PhotoSources, recropOf } from '@/components/photo-picker';
-import { showUndo } from '@/components/kit/undo-toast';
+import { dismissUndo, showUndo } from '@/components/kit/undo-toast';
 import { SAVED_FOR_PUBLISH, useSaveBar } from '@/components/shell/save-bar-context';
 import { Card } from '@/components/ui/card';
 import { FlashLayer } from '@/components/web-preview/web-scope';
@@ -62,6 +62,13 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
     Object.fromEntries(slots.flatMap((s) => (s.photoId && s.photoSources ? [[s.photoId, s.photoSources]] : []))),
   );
   const remember = (id: string, src: PhotoSources) => setSources((m) => (m[id] ? m : { ...m, [id]: src }));
+  // El aviso "Foto N acomodada." de cada lugar: se quita cuando esa foto vuelve a cambiar, se guarda o se recarga.
+  const photoUndo = useRef<Record<number, string>>({});
+  function dropPhotoUndo(n: number) {
+    const id = photoUndo.current[n];
+    if (id) dismissUndo(id);
+    delete photoUndo.current[n];
+  }
   // Lo último de cada espacio, para no mandar algo viejo si llegó un cambio antes de volver a pintar.
   const latest = useRef(state);
   function update(fn: (prev: Record<number, SlotState>) => Record<number, SlotState>) {
@@ -127,6 +134,7 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
         }
         if (r.ok) {
           const data = r.data;
+          dropPhotoUndo(n);
           patch(n, (s) => ({ ...s, saved: data.value, version: data.version, savedPhotoUrl: sentUrl, value: s.value.photoId === sent.photoId && s.value.alt === sent.alt ? data.value : s.value }));
           setConflicts((c) => c.filter((x) => x !== n));
         } else if (r.code === 'conflict') {
@@ -156,7 +164,8 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
         }
         const v = { photoId: r.data.photoId, alt: r.data.alt };
         const url = r.data.photo?.small ?? null;
-        if (r.data.photo) remember(r.data.photo.id, { large: r.data.photo.large, original: r.data.photo.original });
+        if (r.data.photo) remember(r.data.photo.id, { large: r.data.photo.large, original: r.data.photo.original, crop: r.data.photo.crop });
+        dropPhotoUndo(n);
         patch(n, () => ({ value: v, saved: v, version: r.data.version, photoUrl: url, savedPhotoUrl: url }));
       }
       setConflicts([]);
@@ -260,15 +269,19 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
             hidePreview
             recrop={recropOf(cur.value.photoId, cur.value.photoId ? sources[cur.value.photoId] : null)}
             sheetEyebrow={`Foto ${n}`}
+            recropLabel={`Acomodar la foto ${n}`}
+            recropAfter
             onUploaded={(p, how) => {
-              remember(p.id, { large: p.large, original: p.original });
+              remember(p.id, { large: p.large, original: p.original, crop: p.crop });
+              dropPhotoUndo(n);
               const before = { photoId: latest.current[n].value.photoId, photoUrl: latest.current[n].photoUrl };
               patch(n, (s) => ({ ...s, value: { ...s.value, photoId: p.id }, photoUrl: p.url }));
               setFlash((f) => ({ ...f, [n]: (f[n] ?? 0) + 1 }));
               if (error?.slot === n && error.field === 'photoId') setError(null);
               // Queda como cambio sin guardar (con la barra); Deshacer vuelve a la foto de antes en ese lugar.
               if (how === 'acomodada') {
-                showUndo(`Foto ${n} acomodada.`, async () => {
+                photoUndo.current[n] = showUndo(`Foto ${n} acomodada.`, async () => {
+                  delete photoUndo.current[n];
                   patch(n, (s) => ({ ...s, value: { ...s.value, photoId: before.photoId }, photoUrl: before.photoUrl }));
                   setFlash((f) => ({ ...f, [n]: (f[n] ?? 0) + 1 }));
                   return { ok: true, data: undefined };

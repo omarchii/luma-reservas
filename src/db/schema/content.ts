@@ -12,6 +12,11 @@ export const photo = pgTable('photo', {
   largeKey: text('large_key').notNull(),
   /** La foto como se subió (enderezada, sin datos de la cámara, WebP, hasta 4096 px), para volver a recortarla. Vacío en las de antes de 0010. */
   originalKey: text('original_key'),
+  /**
+   * El recorte de esta foto, en píxeles de la original guardada: con él, "Acomodar" abre donde estaba.
+   * Vacío sin original (las de antes de 0010) y en las de antes de 0011: esas abren centradas.
+   */
+  crop: jsonb('crop').$type<{ x: number; y: number; width: number; height: number }>(),
   /** Medidas de la versión grande. */
   width: integer('width').notNull(),
   height: integer('height').notNull(),

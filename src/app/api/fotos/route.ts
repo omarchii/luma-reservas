@@ -1,4 +1,5 @@
 import { db } from '@/db';
+import type { Crop } from '@/lib/photos/process';
 import type { ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
 import { MAX_UPLOAD_BYTES, TOO_BIG, TOO_MANY_UPLOADS, UPLOAD_FAILED } from '@/lib/photos/limits';
@@ -11,7 +12,7 @@ import { assertWritable } from '@/lib/view-as';
 
 export const runtime = 'nodejs';
 
-function reply(body: ActionResult<{ id: string; url: string; large: string; original: string | null }>, status = 200) {
+function reply(body: ActionResult<{ id: string; url: string; large: string; original: string | null; crop: Crop | null }>, status = 200) {
   return Response.json(body, { status });
 }
 
