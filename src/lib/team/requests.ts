@@ -52,9 +52,9 @@ export type ReviewOpts = z.infer<typeof reviewOpts>;
 
 type Row = typeof profileChangeRequest.$inferSelect;
 
-/** Frases de lo que cambia una solicitud: ["la bio", "la foto"]. */
+/** Frases de lo que cambia una solicitud: ["la presentación", "la foto"] (la bio se llama "Tu presentación" en Mi perfil). */
 export function requestChanges(r: Pick<Row, 'bio' | 'certification' | 'photoId'>): string[] {
-  return [r.bio !== null && 'la bio', r.certification !== null && 'la certificación', r.photoId !== null && 'la foto'].filter((v): v is string => !!v);
+  return [r.bio !== null && 'la presentación', r.certification !== null && 'la certificación', r.photoId !== null && 'la foto'].filter((v): v is string => !!v);
 }
 
 function toView(r: Row, photos: Map<string, PhotoView>): RequestView {
@@ -306,7 +306,7 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
   await db.transaction(async (tx) => {
     const { r, m } = await openForReview(tx, actor, id, opts, 'aprobar');
     const coachPerms = r.requestedBy ? await getUserPermissions(tx, r.requestedBy) : new Set<PermissionKey>();
-    if (!coachPerms.has('perfil.proponer')) throw new UserFacingError('Esta persona ya no puede proponer cambios. Rechaza la solicitud.');
+    if (!coachPerms.has('perfil.proponer')) throw new UserFacingError('Esta persona ya no puede proponer cambios. Pídele un ajuste para cerrar la solicitud.');
     // Si se borró la foto (y era lo único que pedía), la solicitud se quedó sin cambios.
     if (requestChanges(r).length === 0) throw new UserFacingError('La foto que mandó la coach ya no existe. Pídele que la suba de nuevo.');
     // Solo se ajustan los campos que la coach pidió cambiar.

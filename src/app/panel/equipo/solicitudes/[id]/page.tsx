@@ -30,7 +30,7 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
     changes.length === 0
       ? 'La foto que mandó la coach ya no existe. Pídele un ajuste para que la suba de nuevo.'
       : !r.requestedBy || m.userId !== r.requestedBy
-        ? 'Esta solicitud ya no corresponde a la cuenta de la coach, así que no se puede aprobar. Puedes pedirle un ajuste para cerrarla.'
+        ? 'Esta solicitud ya no corresponde a la cuenta de la coach, así que no se puede aprobar. Pídele un ajuste para cerrarla.'
         : null;
 
   // La fecha que importa según cómo está: cuándo la mandó (o corrigió), cuándo se revisó o cuándo se retiró.

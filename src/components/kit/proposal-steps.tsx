@@ -52,7 +52,7 @@ export function ProposalSteps({ stage, reviewers = [], size = 'md', className }:
         return (
           <li
             key={s.title}
-            aria-current={mark === 'now' ? 'step' : undefined}
+            aria-current={mark === 'now' || mark === 'back' ? 'step' : undefined}
             className={cn(
               'relative grid text-muted-foreground',
               sm

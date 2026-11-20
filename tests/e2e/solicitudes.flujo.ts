@@ -47,14 +47,14 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
   await coach.getByRole('button', { name: 'Mandar a revisión' }).click();
   await expect(coach.getByText('Propuesta mandada. Te avisamos cuando la revisen.')).toBeVisible();
   await expect(coach.getByText('Tu propuesta está en revisión.')).toBeVisible();
-  await expect(coach.getByText('Pediste cambiar la bio', { exact: false })).toBeVisible();
+  await expect(coach.getByText('Pediste cambiar la presentación', { exact: false })).toBeVisible();
   await expect(coach.getByRole('listitem').filter({ hasText: 'Una dueña revisa' })).toHaveAttribute('aria-current', 'step');
 
   // Corrige la propuesta: ahora también la certificación.
   await coach.getByLabel('Certificación', { exact: true }).fill('Stott Pilates Reformer');
   await coach.getByRole('button', { name: 'Mandar corrección' }).click();
   await expect(coach.getByText('Listo, corregiste tu propuesta. Una dueña la revisará.')).toBeVisible();
-  await expect(coach.getByText('Pediste cambiar la bio y la certificación', { exact: false })).toBeVisible();
+  await expect(coach.getByText('Pediste cambiar la presentación y la certificación', { exact: false })).toBeVisible();
 
   // Corregir cierra el aviso anterior: la dueña ve uno solo, y el número en Equipo.
   await visit(duena, '/panel');
@@ -64,7 +64,7 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
 
 test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respuesta', async () => {
   await bell(duena, 'Avisos, 1 sin leer').click();
-  await duena.getByRole('button', { name: /Gaby corrigió su solicitud: ahora pide cambiar la bio y la certificación/ }).click();
+  await duena.getByRole('button', { name: /Gaby corrigió su solicitud: ahora pide cambiar la presentación y la certificación/ }).click();
   // El aviso redirige desde una acción del servidor, que arma ahí mismo la página de la solicitud. Ninguna
   // prueba anterior la abre: el servidor de desarrollo la compila en esa primera vez (de 4 a 8 s), más que
   // los 5 s de espera normales.
@@ -85,9 +85,9 @@ test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respues
   // La respuesta le llega como aviso a la coach (sus avisos anteriores se marcaron como leídos al empezar).
   await visit(coach, '/panel/avisos');
   await expect(bell(coach, 'Avisos, 1 sin leer')).toBeVisible();
-  await expect(coach.getByText('Aprobaron tu cambio de la bio y la certificación. Se verá en la página cuando se publique.')).toBeVisible();
+  await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.')).toBeVisible();
   await visit(coach, '/panel/mi-perfil');
-  await expect(coach.getByText('Aprobaron tu cambio de la bio y la certificación', { exact: false })).toBeVisible();
+  await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación', { exact: false })).toBeVisible();
   await expect(coach.getByRole('listitem').filter({ hasText: 'Sale en la página' })).toHaveAttribute('aria-current', 'step');
   // Su tarjeta: "Como quedaría" trae lo aprobado; "Hoy en tu página", lo de antes.
   const card = coach.getByRole('region', { name: 'Tu tarjeta' });

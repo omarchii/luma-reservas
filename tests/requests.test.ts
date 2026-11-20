@@ -69,7 +69,7 @@ describe('submitProfileChange', () => {
   it('avisa dentro del panel a cada dueña, al pedir y al corregir', async () => {
     const r = await submitProfileChange(db, coach, cambio('Uno.'));
     const [n] = await listNotifications(db, duena.id);
-    expect(n).toMatchObject({ message: 'Gaby pidió cambiar la bio', href: `/panel/equipo/solicitudes/${r.id}`, readAt: null });
+    expect(n).toMatchObject({ message: 'Gaby pidió cambiar la presentación', href: `/panel/equipo/solicitudes/${r.id}`, readAt: null });
     expect(await countUnread(db, duena2.id)).toBe(1);
     expect(await countUnread(db, coach.id)).toBe(0);
 
@@ -77,7 +77,7 @@ describe('submitProfileChange', () => {
     expect(again.replaced).toBe(true);
     // El aviso viejo se cierra y llega uno nuevo: siempre queda uno sin leer por dueña.
     expect(await countUnread(db, duena.id)).toBe(1);
-    expect((await listNotifications(db, duena.id))[0].message).toBe('Gaby corrigió su solicitud: ahora pide cambiar la bio');
+    expect((await listNotifications(db, duena.id))[0].message).toBe('Gaby corrigió su solicitud: ahora pide cambiar la presentación');
     const rows = await db.select().from(profileChangeRequest);
     expect(rows).toHaveLength(1);
     expect(rows[0].bio).toBe('Dos.');
@@ -163,7 +163,7 @@ describe('aprobar y rechazar', () => {
 
   it('lista lo pendiente con frases simples', async () => {
     await abrir();
-    expect(await listPendingRequests(db, duena)).toEqual([expect.objectContaining({ name: 'Gaby', changes: ['la bio', 'la certificación'] })]);
+    expect(await listPendingRequests(db, duena)).toEqual([expect.objectContaining({ name: 'Gaby', changes: ['la presentación', 'la certificación'] })]);
   });
 
   it('aprobar pasa el cambio a la ficha, con ajuste de texto, y avisa a la coach', async () => {
@@ -178,7 +178,7 @@ describe('aprobar y rechazar', () => {
     // A las dueñas se les cierra el aviso; a la coach le llega la respuesta.
     expect(await countUnread(db, duena2.id)).toBe(0);
     const [n] = await listNotifications(db, coach.id);
-    expect(n).toMatchObject({ message: 'Aprobaron tu cambio de la bio y la certificación. Se verá en la página cuando se publique.', href: '/panel/mi-perfil' });
+    expect(n).toMatchObject({ message: 'Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.', href: '/panel/mi-perfil' });
   });
 
   it('si al ajustar queda igual que la ficha, se aprueba sin subir la versión y se anota en palabras simples', async () => {
@@ -203,7 +203,7 @@ describe('aprobar y rechazar', () => {
     const id = await abrir();
     const seen = await visto(id);
     await setUserPermission(db, duena, coach.id, 'perfil.proponer', false);
-    await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toThrow('Esta persona ya no puede proponer cambios. Rechaza la solicitud.');
+    await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toThrow('Esta persona ya no puede proponer cambios. Pídele un ajuste para cerrar la solicitud.');
     expect((await ficha()).bio).toBe('Bio vieja.');
   });
 
@@ -316,7 +316,7 @@ describe('aprobar y rechazar', () => {
   it('el aviso a la coach dice quién le pidió el ajuste', async () => {
     const id = await abrir();
     await rejectProfileChange(db, duena, id, 'Muy larga, ¿la acortas?', await visto(id));
-    expect((await listNotifications(db, coach.id))[0].message).toBe('Ximena te pidió un ajuste a tu cambio de la bio y la certificación. Entra para leerlo.');
+    expect((await listNotifications(db, coach.id))[0].message).toBe('Ximena te pidió un ajuste a tu cambio de la presentación y la certificación. Entra para leerlo.');
     expect((await getMyProfile(db, storage, coach))?.last?.reviewer?.name).toBe(duena.name);
   });
 
@@ -330,7 +330,7 @@ describe('aprobar y rechazar', () => {
     await rejectProfileChange(db, duena, id, 'Usa tu foto del estudio, por favor.', await visto(id));
     expect((await ficha()).bio).toBe('Bio vieja.');
     expect((await getMyProfile(db, storage, coach))?.last).toMatchObject({ status: 'rechazada', rejectReason: 'Usa tu foto del estudio, por favor.' });
-    expect((await listNotifications(db, coach.id))[0].message).toBe('Ximena te pidió un ajuste a tu cambio de la bio y la certificación. Entra para leerlo.');
+    expect((await listNotifications(db, coach.id))[0].message).toBe('Ximena te pidió un ajuste a tu cambio de la presentación y la certificación. Entra para leerlo.');
   });
 
   it('si la coach corrigió después de abrirla, no se aprueba ni se rechaza', async () => {
