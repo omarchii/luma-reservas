@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { COACH, DUENA, VERTICAL, uploadPhoto, visit } from './helpers';
+import { COACH, DUENA, VERTICAL, revisarAccesibilidad, uploadPhoto, visit } from './helpers';
 
 // Proyecto "solicitudes" (playwright.config.ts): corre al final, después de computadora y teléfono,
 // porque estos avisos llegan a la dueña y a la coach de prueba, y avisos.spec.ts revisa que la
@@ -62,7 +62,7 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
   await expect(duena.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: /^Equipo.*1 por revisar$/ })).toBeVisible();
 });
 
-test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respuesta', async () => {
+test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a aprobar; la coach ve la respuesta', async () => {
   await bell(duena, 'Avisos, 1 sin leer').click();
   await duena.getByRole('button', { name: /Gaby corrigió su solicitud: ahora pide cambiar la presentación y la certificación/ }).click();
   // El aviso redirige desde una acción del servidor, que arma ahí mismo la página de la solicitud. Ninguna
@@ -76,7 +76,44 @@ test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respues
   await expect(bio).toHaveValue('Bio de prueba desde el navegador.');
   await bio.fill('Bio ajustada por la dueña.');
   await duena.getByRole('button', { name: 'Aprobar con mis ajustes' }).click();
-  await expect(duena.getByText('Aprobado. El cambio de Gaby se verá en tu página cuando publiques.')).toBeVisible();
+
+  // La solicitud misma cuenta lo que pasó.
+  const approved = duena.getByRole('heading', { name: 'Aprobado. Gracias.', level: 1 });
+  await expect(approved).toBeVisible();
+  await expect(approved).toBeFocused();
+  await expect(duena.getByText('El perfil nuevo de Gaby se sumó a tus cambios sin publicar. Ella ya recibió el aviso.')).toBeVisible();
+  await expect(duena.getByRole('link', { name: /^(Revisar y publicar \d+ cambios?|Ver Publicar)$/ })).toHaveAttribute('href', '/panel/publicar');
+  await expect(duena).toHaveURL(/\/panel\/equipo\/solicitudes\/[0-9a-f-]{36}$/);
+  await visit(coach, '/panel/avisos');
+  await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.')).toBeVisible();
+
+  // Deshacer regresa a la revisión, con el foco en su título, y le quita el aviso a la coach (no lo había leído).
+  // A quien deshace no le llega un aviso nuevo: ya está viendo la solicitud.
+  await duena.getByRole('button', { name: 'Deshacer la aprobación' }).click();
+  await expect(duena.getByText('Deshiciste la aprobación. La solicitud sigue por revisar.')).toBeVisible();
+  const review = duena.getByRole('heading', { name: 'Gaby propone 2 cambios', level: 1 });
+  await expect(review).toBeVisible();
+  await expect(review).toBeFocused();
+  await expect(bell(duena, 'Avisos, ninguno nuevo')).toBeVisible();
+  await coach.reload();
+  await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.')).toHaveCount(0);
+
+  // La solicitud vuelve con lo que mandó la coach, sin el ajuste: se ajusta otra vez y se aprueba.
+  await duena.getByRole('button', { name: 'Ajustar el texto' }).click();
+  await expect(bio).toHaveValue('Bio de prueba desde el navegador.');
+  await bio.fill('Bio ajustada por la dueña.');
+  await duena.getByRole('button', { name: 'Aprobar con mis ajustes' }).click();
+  // Al volver a abrirla después de aprobar, sale otra vez "Aprobado".
+  await expect(approved).toBeVisible();
+  await expect(approved).toBeFocused();
+  await duena.reload();
+  await expect(approved).toBeVisible();
+  // Al volver a abrirla, el título no toma el foco: no acaba de responderse.
+  await expect(approved).not.toBeFocused();
+  await expect(duena.getByRole('button', { name: 'Deshacer la aprobación' })).toBeVisible();
+  // La solicitud aprobada pasa axe (accesibilidad.spec.ts no la puede preparar sin cambiar los avisos de las demás pruebas).
+  await revisarAccesibilidad(duena);
+  await duena.getByRole('link', { name: 'Volver al equipo' }).click();
   await expect(duena).toHaveURL(/\/panel\/equipo$/);
   await expect(duena.getByText('No hay solicitudes.', { exact: false })).toBeVisible();
   await expect(bell(duena, 'Avisos, ninguno nuevo')).toBeVisible();
@@ -127,7 +164,12 @@ test('la dueña le pide un ajuste a una foto con un mensaje y la coach lo ve', a
   await expect(sheet.getByText('Escríbele qué ajustar.')).toHaveCount(0);
   await message.fill('La foto salió muy oscura, manda otra con más luz.');
   await sheet.getByRole('button', { name: 'Mandar a Gaby' }).click();
-  await expect(duena.getByText('Listo. Gaby recibió tu mensaje y puede ajustar su propuesta.')).toBeVisible();
+  await expect(duena.getByRole('heading', { name: 'Mensaje mandado.', level: 1 })).toBeFocused();
+  await expect(duena.getByText('Gaby recibió tu mensaje y puede ajustar su propuesta. Su perfil en tu página se queda como estaba.')).toBeVisible();
+  await expect(duena.getByText('Le escribiste', { exact: true })).toBeVisible();
+  await expect(duena.getByText('La foto salió muy oscura, manda otra con más luz.', { exact: true })).toBeVisible();
+  await expect(duena.getByRole('button', { name: 'Deshacer la aprobación' })).toHaveCount(0);
+  await duena.getByRole('link', { name: 'Volver al equipo' }).click();
   await expect(duena).toHaveURL(/\/panel\/equipo$/);
 
   // La coach ve el mensaje y quién se lo pidió.
@@ -187,7 +229,7 @@ test('al cambiar la ficha de la coach se avisa que se retira su solicitud', asyn
   await ficha.selectOption({ label: 'Todavía no tiene ficha' });
   await expect(warning).toBeVisible();
   await duena.getByRole('button', { name: 'Guardar ficha' }).click();
-  await expect(duena.getByText('Guardado. Se retiró la solicitud que tenía en revisión.')).toBeVisible();
+  await expect(duena.getByText('Listo. Se retiró la solicitud que tenía en revisión.')).toBeVisible();
   await expect(warning).toHaveCount(0);
 
   await visit(coach, '/panel/avisos');
@@ -198,7 +240,7 @@ test('al cambiar la ficha de la coach se avisa que se retira su solicitud', asyn
   // Se vuelve a ligar, como estaba.
   await ficha.selectOption({ label: 'Gaby' });
   await duena.getByRole('button', { name: 'Guardar ficha' }).click();
-  await expect(duena.getByText('Guardado', { exact: true })).toBeVisible();
+  await expect(duena.getByText('Listo, ya quedó.', { exact: true })).toBeVisible();
   await coach.reload();
   await expect(coach.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
   await expect(coach.getByText('Tu cuenta todavía no está ligada', { exact: false })).toHaveCount(0);

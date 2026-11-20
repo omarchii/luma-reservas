@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
+import { SAVED_FOR_PUBLISH } from '@/lib/messages';
 
 /**
  * Lo que el armazón necesita para dibujar la barra. `onSave` y `onDiscard` son lo que hacen sus dos botones.
@@ -40,8 +41,6 @@ export function SaveBarProvider({ children }: { children: React.ReactNode }) {
 }
 
 export const useSaveBarSlot = () => useContext(Ctx);
-
-export const SAVED_FOR_PUBLISH = 'Guardado. Saldrá en tu página cuando publiques.';
 
 /** Marca del botón Guardar de la barra: ahí va el foco si un guardado falla sin campo marcado. */
 export const SAVE_BUTTON_ATTR = 'data-savebar-save';

@@ -51,6 +51,12 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   };
   // El aviso de Deshacer de retirar, para quitarlo si después manda otra propuesta.
   const undoId = useRef<string | null>(null);
+  // El aviso "Descartaste tus cambios.": se quita al mandar o al escribir algo nuevo, para que su Deshacer no lo borre.
+  const discardUndo = useRef<string | null>(null);
+  function dropDiscardUndo() {
+    if (discardUndo.current) dismissUndo(discardUndo.current);
+    discardUndo.current = null;
+  }
   // "Corregir y mandar otra vez": la barra sale aunque no cambie nada, para mandarla tal cual.
   const [resend, setResend] = useState(false);
   const [show, setShow] = useState<'hoy' | 'nueva'>('nueva');
@@ -104,6 +110,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   }, [focusRequest]);
 
   function update(next: Values, field: string) {
+    dropDiscardUndo();
     latest.current = next;
     setValues(next);
     setShow('nueva');
@@ -144,6 +151,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
           dismissUndo(undoId.current);
           undoId.current = null;
         }
+        dropDiscardUndo();
         toast.success(r.data.replaced ? 'Listo, corregiste tu propuesta. Una dueña la revisará.' : 'Propuesta mandada. Te avisamos cuando la revisen.');
         return true;
       }
@@ -162,13 +170,24 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   }
 
   function discard() {
+    dropDiscardUndo();
+    // Lo escrito antes de descartar, para que Deshacer lo regrese tal cual.
+    const kept = { values: latest.current, resend };
     const v = startOf(profile);
     latest.current = v;
     setValues(v);
     setErrors({});
     setFormError(null);
     setResend(false);
-    toast('Descartaste tus cambios.');
+    // Deshacer devuelve lo escrito como cambio sin mandar: la barra vuelve a salir.
+    discardUndo.current = showUndo('Descartaste tus cambios.', async () => {
+      discardUndo.current = null;
+      latest.current = kept.values;
+      setValues(kept.values);
+      setResend(kept.resend);
+      setShow('nueva');
+      return { ok: true, data: undefined };
+    }, 'Listo, volvieron tus cambios.');
   }
 
   const bar = useSaveBar({

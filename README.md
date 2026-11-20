@@ -30,7 +30,7 @@ Notas:
 - **Secreto.** Genéralo con `npx -y auth@1.7.25 secret` o `openssl rand -base64 32` (el CLI de Better Auth 1.7 es el paquete `auth`).
 - **Puerto 3000.** El servidor local debe correr en el puerto 3000, porque `BETTER_AUTH_URL=http://localhost:3000` y Better Auth revisa el Origin. En otro puerto responde 403 "Invalid origin".
 - **Una sola conexión a la base.** La base local es PGlite (carpeta `.pglite/`). Solo un proceso puede abrirla a la vez: detén `pnpm dev` antes de `db:migrate`, `db:seed` o `crear-duena`. Para empezar de cero, borra `.pglite/`.
-- **Correos.** Con `EMAIL_PROVIDER=console`, los correos (invitaciones, cambio de contraseña) se escriben en la terminal de `pnpm dev`, o del script que los manda.
+- **Correos.** Con `EMAIL_PROVIDER=console`, los correos (invitaciones, cambio de contraseña, propuesta de una coach) se escriben en la terminal de `pnpm dev`, o del script que los manda.
 - **Datos iniciales.** `pnpm db:seed` sincroniza permisos y plantillas y carga los datos actuales de la web (datos del estudio y equipo, sin fotos). Se puede correr varias veces: lo que ya existe no se toca.
 - **Fotos de la web.** `pnpm fotos:importar ../web` lee `../web/public/images` y solo llena lo que sigue sin foto: fichas recién cargadas (sin foto y sin cambios) y espacios vacíos de la galería. Pide `PHOTO_STORAGE` explícito (`local` o `r2`) para no subir fotos al lugar equivocado; en PowerShell: `$env:PHOTO_STORAGE='local'; pnpm fotos:importar ../web`.
 - **Bases locales de antes de 1C.** Si tu `.pglite` se sembró antes de 1C, bórrala y vuelve a crearla, para que la publicación de arranque tome lo que tienes.
@@ -90,7 +90,7 @@ Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm 
 El rediseño P3 dejó la base compartida en componentes; una pantalla nueva se arma con ellos y, si necesita una pieza que se repite, la pieza va al kit, no a la pantalla.
 
 - **Kit** (`src/components/kit/`): encabezado de página (`PageHead`, con palabra destacada), foto con velo (`PhotoHero`), retrato en arco, pastillas, avatar, estado de la cuenta, avisos en línea, mensaje de campo, sello, control segmentado, estado vacío, esqueletos de carga, anillo de límite (`LimitRing`), hoja que sube desde abajo (`Sheet`), confirmación (`ConfirmDialog`), pasos de una propuesta, barra de guardar (`SaveBar`) y Deshacer (`undo-toast.ts`). Los básicos (botón, campo, interruptor, casilla, etiqueta, tarjeta) siguen en `src/components/ui/`, y el campo con límite de letras en `src/components/limited-field.tsx` (no corta al escribir: tacha lo que sobra y no deja mandar el formulario).
-- **Armazón** (`src/components/shell/`): menú lateral en grupos, migas (`<CrumbName name="…"/>` en las páginas hijas), barra inferior del celular con «Más», buscador (Ctrl K), pastilla de Publicar y barra de guardar. Los colores, radios, tiempos y animaciones son variables de `src/app/globals.css`; solo la paleta LÜMA.
+- **Armazón** (`src/components/shell/`): desde 1024 px (`lg`), menú lateral en grupos, con «Panel del equipo» bajo el logo y «Ver mi página» arriba de la tarjeta de la persona, y barra de arriba con el buscador (Ctrl K / ⌘K), la pastilla de Publicar («N cambios sin publicar · Publicar» o «Todo publicado») y la campanita. Por debajo de 1024 px, la barra inferior del celular con «Más», que también trae «Ver mi página». Además, migas (`<CrumbName name="…"/>` en las páginas hijas) y la barra de guardar. Los colores, radios, tiempos y animaciones son variables de `src/app/globals.css`; solo la paleta LÜMA.
 - **Barra de guardar** (`src/components/shell/save-bar-context.tsx`). Una por pantalla:
 
   ```tsx
@@ -101,9 +101,18 @@ El rediseño P3 dejó la base compartida en componentes; una pantalla nueva se a
   - Aparece cuando hay cambios. Guardar y Ctrl S mandan el formulario (`requestSubmit`), así corren `required` y el bloqueo de `LimitedField`.
   - `onSave` devuelve `true` o `false` (o una promesa). Con `true` sale «Guardado. Saldrá en tu página cuando publiques.» (`savedMessage` cambia el texto; `null` lo quita). Con `false` o un error, la pantalla pone `error` y `aria-invalid="true"` en sus campos; la barra se pone en rojo suave y lleva el foco al primer campo con error.
   - Mientras hay cambios sin guardar avisa al cerrar la pestaña y no deja seguir enlaces internos («Guarda o descarta antes de salir»). Un enlace al mismo path con otra `?búsqueda` cuenta como salir: las pestañas dentro de una pantalla van con botones y estado.
-- **Deshacer en lugar de preguntar.** `showUndo(mensaje, deshacer)` (`src/components/kit/undo-toast.ts`) muestra el aviso con «Deshacer» durante 7 s; el tiempo se detiene con el cursor o el foco encima. Para lo que no tiene vuelta atrás se usa `ConfirmDialog`.
+- **Deshacer en lugar de preguntar.** `showUndo(mensaje, deshacer)` (`src/components/kit/undo-toast.ts`) muestra el aviso con «Deshacer» durante 7 s; el tiempo se detiene con el cursor o el foco encima y, al salir, sigue con lo que le quedaba. Descartar funciona igual en Estudio, Ficha, Galería y Mi perfil: los cambios vuelven al momento, sale «Descartaste tus cambios.» y Deshacer devuelve lo escrito sin guardarlo. Quitar a alguien del equipo y Acomodar una foto también se deshacen así. Para lo que no tiene vuelta atrás se usa `ConfirmDialog`.
+- **Mi cuenta** (`/panel/cuenta`, `src/lib/accounts/self.ts`). Cada persona cambia ahí lo suyo, y solo lo suyo:
+  - **Nombre** (`user.name`, el del menú, Usuarios, Avisos y el registro; no cambia su ficha del equipo). El correo no se edita.
+  - **Contraseña ahí mismo:** «Cambiar contraseña» abre «Contraseña de ahora» y «Contraseña nueva» (de 8 a 128 caracteres, la regla de Poner contraseña). Usa `changePassword` de Better Auth con `revokeOtherSessions`: la sesión actual sigue y las demás se cierran. `/change-password` admite 5 intentos por minuto. La fecha queda en `user.password_changed_at`, que se llena al cambiarla, al ponerla por primera vez y al restablecerla con el correo; en las cuentas de antes de 0010 está vacía y la página dice «Aún no la has cambiado desde que entraste por primera vez.»
+  - **Cerrar en todos mis dispositivos:** pide confirmar, cierra todas las sesiones de la cuenta (también la actual, con `revokeSessions`) y lleva a Entrar.
+  - **Avisos por correo:** un interruptor, «Cuando una coach propone un cambio», solo para quien tiene `perfil.aprobar`. Viene encendido (`user.email_on_requests`), se guarda al tocarlo y sale un aviso con Deshacer.
+- **Correo de solicitudes** (`src/lib/team/requests.ts`, plantilla en `src/lib/email/templates.ts`). Cuando una coach manda una propuesta nueva (no al corregirla sin mandarla), le llega un correo a cada persona activa con `perfil.aprobar` y el interruptor encendido, menos a quien la mandó. Dice quién propuso y qué ficha, y trae «Revisar la propuesta», que lleva a la solicitud. Si el envío falla, la propuesta queda igual y el error va al registro del servidor. En local no sale: se ve con `pnpm correos:vista`.
+- **Equipo.** En la ficha, «Qué es en LÜMA» (Instructora o Co-Fundadora) llena `kind` y `role` a la vez. «Quitar del equipo» la quita al momento (`team_member.removed_at`, con Deshacer 7 s): deja de salir en el panel, el buscador y las vistas previas, cierra sus solicitudes abiertas con aviso a la coach, desliga la cuenta y sigue en la página hasta la siguiente publicación. No se borra de la base.
+- **Solicitudes respondidas.** Una solicitud aprobada muestra «Aprobado. Gracias.» con la tarjeta, «Revisar y publicar N cambios» (solo con `web.publicar`), «Volver al equipo» y «Deshacer la aprobación». Al aprobar se guarda en `profile_change_request.before` lo que tenía la ficha; deshacer la devuelve y regresa la solicitud a «por revisar», siempre que nadie haya cambiado la ficha, no se haya publicado desde entonces y la coach no haya mandado otra propuesta. Si no se puede, dice por qué. Con un ajuste pedido muestra «Mensaje mandado.» y lo que se le escribió.
+- **Avisos.** Chips «Todos» y «Sin leer» (con cuántos hay); el filtro va en la dirección (`?ver=sin-leer`).
 - **Tamaño de letra por persona.** En Mi cuenta: normal, grande (112.5 %) o más grande (125 %). Se guarda en la cuenta (`setTextSizeAction`) y en la cookie `luma_letra`; un script del layout raíz pone `data-letra` en `<html>` antes de pintar, solo dentro de `/panel`, para que la letra no salte. Todo el panel está en `rem`, así que crece entero; las vistas previas de la web no crecen (ver Vista previa).
-- **Accesibilidad.** `tests/e2e/accesibilidad.spec.ts` pasa axe (WCAG 2.2 AA) por las pantallas principales como dueña y como coach, ya quietas (sin animaciones a medias). Una pantalla nueva se agrega a su lista.
+- **Accesibilidad.** `tests/e2e/accesibilidad.spec.ts` pasa axe (WCAG 2.2 AA) por las pantallas principales como dueña y como coach, ya quietas (sin animaciones a medias), más Mi cuenta con el formulario de contraseña abierto, Avisos con «Sin leer» y el recortador abierto en una ficha. La solicitud aprobada se revisa dentro de la historia de `solicitudes.flujo.ts`. La revisión vive en `revisarAccesibilidad` (`tests/e2e/helpers.ts`). Una pantalla nueva se agrega a su lista.
 
 ## Vista previa
 
@@ -190,6 +199,7 @@ Las cuentas de las dueñas **no** se crean en la carga inicial, porque la invita
 
 - Toda migración es compatible con la versión anterior del código: primero se agrega lo nuevo; lo viejo se quita en un despliegue posterior. Así, si `release` migra y luego falla, la versión anterior sigue funcionando.
 - `db:seed` se puede correr muchas veces; no puede fallar por datos que ya existen.
+- **0010** (`0010_pendientes-p3.sql`) solo agrega columnas: `user.password_changed_at`, `user.email_on_requests` (por defecto `true`), `team_member.removed_at`, `photo.original_key` y `profile_change_request.before`. **0011** (`0011_recorte-de-fotos.sql`) agrega `photo.crop`. No quitan nada ni mueven datos, así que el código anterior sigue funcionando sobre ellas.
 
 ### Respaldos
 
@@ -197,7 +207,7 @@ Railway › Postgres › Backups: diarios (6 días), semanales (27) y mensuales 
 
 ### Limpieza diaria
 
-En producción el servidor borra cada día las fotos que nada usa (con más de 24 horas; cuentan como usadas las de cualquier publicación) y los avisos de más de 180 días. A mano: `pnpm limpiar`.
+En producción el servidor borra cada día las fotos que nada usa (con más de 24 horas; cuentan como usadas las de cualquier publicación y la foto «de antes» guardada en una solicitud aprobada), con su original cuando ninguna otra foto la comparte, y los avisos de más de 180 días. A mano: `pnpm limpiar`.
 
 ## Mapa de carpetas
 
@@ -246,7 +256,9 @@ El registro de permisos del proyecto se mantiene al día en la spec.
 
 ## Fotos
 
-- Se suben por `/api/fotos` y se guardan ya recortadas: versión chica (960 px) y grande (2048 px), en WebP, enderezadas y sin datos de la cámara ni de ubicación. La original no se guarda.
+- Se suben por `/api/fotos` y se guardan ya recortadas: versión chica (960 px) y grande (2048 px), en WebP, enderezadas y sin datos de la cámara ni de ubicación.
+- **La original y su recorte también se guardan** (desde 0010 y 0011): la foto entera, enderezada, sin datos de la cámara, en WebP y con 4096 px de lado como máximo, en el mismo almacén (R2 en producción), con un nombre al azar propio (`…-or.webp`) para que no se adivine desde la url publicada. Su clave va en `photo.original_key` y el recorte, en píxeles de la original, en `photo.crop`. La original no se publica en la web.
+- **Acomodar** (Ficha y Galería, solo con `equipo.editar` o `galeria.editar`): abre el recortador (`src/components/photo-picker.tsx`) con la foto ya cargada y en su recorte, con «Volver a como estaba», «Cancelar» y «Usar así». `/api/fotos/acomodar` recorta otra vez desde la original (el almacén la lee con `get`) y crea una foto nueva, con sus versiones chica y grande, que comparte la misma original; la ficha o el espacio de la galería pasa a usarla sin guardar, con «Foto acomodada.» y Deshacer. Las fotos de antes de 0010 no tienen original: se acomodan sobre la versión grande y solo se pueden acercar (la hoja lo explica). Las de antes de 0011 no tienen recorte guardado y abren centradas.
 - Se aceptan JPG, PNG y WebP de hasta 15 MB. El recorte debe medir al menos 600 px de lado corto. La ruta pide un `Content-Length` con número (sin él, o si no es número, responde 411).
 - El servidor procesa una sola foto a la vez (`sharp` con un hilo y sin caché): si dos personas suben al mismo tiempo, la segunda espera su turno.
 - Cada foto se sube para algo (`purpose`, en `src/lib/photos/service.ts`), que fija su forma y quién la puede subir: `equipo` (3:4; quien edita el equipo, o la coach para su perfil), `galeria_vertical` (3:4, espacio 1) y `galeria_cuadrada` (cuadrada, espacios 2 y 3); las dos de galería, quien edita la galería. Una foto solo se puede usar en el lugar para el que se subió. La migración `0004` clasificó las fotos que ya había según dónde se usaban.
@@ -262,7 +274,7 @@ Editar `src/db/schema`, correr `pnpm db:generate`, subir la carpeta `drizzle/` y
 
 ## Qué falta
 
-Lo que salió al ejecutar 1D y su destino está al final de `docs/superpowers/plans/2026-11-18-nucleo-1d-produccion.md`, en "Pendientes que salieron al ejecutar 1D". Lo del rediseño del panel, al final de `docs/superpowers/plans/2026-11-19-rediseno-p3.md`, en "Pendientes que salieron al ejecutar P3".
+Lo que salió al ejecutar 1D y su destino está al final de `docs/superpowers/plans/2026-11-18-nucleo-1d-produccion.md`, en "Pendientes que salieron al ejecutar 1D". Lo del rediseño del panel, al final de `docs/superpowers/plans/2026-11-19-rediseno-p3.md`, en "Pendientes que salieron al ejecutar P3", y lo de P3b al final de `docs/superpowers/plans/2026-11-20-pendientes-p3.md`, en "Pendientes que salieron al ejecutar P3b".
 
 ## Reglas
 

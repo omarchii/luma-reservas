@@ -45,6 +45,19 @@ export function normalizeCrop(crop: Crop, width: number, height: number, aspect:
   return { x, y, width: w, height: h };
 }
 
+/**
+ * Pasa un recorte medido en una foto de `from` a la misma foto en otro tamaño (`to`), por ejemplo a la
+ * original guardada, que se reduce a 4096 px. Se redondea y se queda dentro de la foto.
+ */
+export function scaleCrop(crop: Crop, from: { width: number; height: number }, to: { width: number; height: number }): Crop {
+  if (from.width === to.width && from.height === to.height) return crop;
+  const sx = to.width / from.width;
+  const sy = to.height / from.height;
+  const x = Math.min(to.width - 1, Math.max(0, Math.round(crop.x * sx)));
+  const y = Math.min(to.height - 1, Math.max(0, Math.round(crop.y * sy)));
+  return { x, y, width: Math.max(1, Math.min(to.width - x, Math.round(crop.width * sx))), height: Math.max(1, Math.min(to.height - y, Math.round(crop.height * sy))) };
+}
+
 /** El recorte más grande posible al centro, con la forma pedida. */
 export function centerCrop(width: number, height: number, aspect: number): Crop {
   if (width / height > aspect) {
@@ -97,9 +110,38 @@ async function processPhotoNow(input: Buffer, shape: PhotoShape, crop: Crop | 'c
     // Una después de otra: así solo hay una foto decodificada en memoria a la vez.
     const large = await version(LARGE, 82);
     const small = await version(SMALL, 80);
-    return { large: large.data, small: small.data, width: large.info.width, height: large.info.height };
+    // `crop` y `source`: el recorte que se usó y las medidas (enderezadas) de la foto que se recortó.
+    return { large: large.data, small: small.data, width: large.info.width, height: large.info.height, crop: c, source: { width, height } };
   } catch (err) {
     console.error('[fotos] no se pudo procesar la foto', err);
     throw new UserFacingError(NOT_A_PHOTO);
   }
+}
+
+/** Medidas de una foto que ya hicimos nosotros (solo lee el encabezado). */
+export async function imageSize(input: Buffer): Promise<{ width: number; height: number }> {
+  const meta = await sharp(input).metadata();
+  return { width: meta.width, height: meta.height };
+}
+
+const ORIGINAL = 4096;
+
+/**
+ * La original que se guarda para volver a recortar: enderezada, sin datos de la cámara (ubicación, modelo),
+ * WebP, hasta 4096 px de lado. Va después de processPhoto, que ya revisó que el archivo se pueda abrir.
+ */
+export function processOriginal(input: Buffer): Promise<Buffer> {
+  return oneAtATime(async () => {
+    try {
+      // Sin withMetadata(): sharp no copia EXIF, GPS ni la orientación (ya se aplicó con rotate()).
+      return await sharp(input, SHARP_OPTS)
+        .rotate()
+        .resize(ORIGINAL, ORIGINAL, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 90 })
+        .toBuffer();
+    } catch (err) {
+      console.error('[fotos] no se pudo guardar la original', err);
+      throw new UserFacingError(NOT_A_PHOTO);
+    }
+  });
 }

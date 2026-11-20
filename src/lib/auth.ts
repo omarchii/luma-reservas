@@ -1,10 +1,11 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { createAuthMiddleware } from 'better-auth/api';
+import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import * as schema from '@/db/schema';
+import { markPasswordChanged } from '@/lib/accounts/self';
 import { IP_HEADER } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
@@ -65,9 +66,11 @@ export function createAuth(database: Db) {
           throw err;
         }
       },
-      // Poner contraseña desde el enlace del correo prueba que el correo es suyo.
+      // Poner contraseña desde el enlace del correo prueba que el correo es suyo. Cubre la invitación y el
+      // restablecer, así que aquí también se anota cuándo cambió (Mi cuenta › Contraseña).
       onPasswordReset: async ({ user }) => {
-        await database.update(schema.user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(schema.user.id, user.id));
+        const now = new Date();
+        await database.update(schema.user).set({ emailVerified: true, passwordChangedAt: now, updatedAt: now }).where(eq(schema.user.id, user.id));
       },
     },
     user: {
@@ -118,12 +121,19 @@ export function createAuth(database: Db) {
       customRules: {
         '/sign-in/email': { window: 60, max: 5 },
         '/request-password-reset': { window: 60, max: 3 },
+        // Mi cuenta › Cambiar contraseña: si no, se podría adivinar la de ahora con una sesión abierta.
+        '/change-password': { window: 60, max: 5 },
       },
     },
     hooks: {
       // Al salir se borra también "Ver como" (aunque ya no valdría: va atado a la sesión).
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path === '/sign-out') ctx.setCookie(VIEW_AS_COOKIE, '', { path: '/', maxAge: 0 });
+        // Mi cuenta › Cambiar contraseña. Si la de ahora no era, `returned` es el APIError y no se anota nada.
+        if (ctx.path === '/change-password' && !isAPIError(ctx.context.returned)) {
+          const id = ctx.context.session?.user.id;
+          if (id) await markPasswordChanged(database, id);
+        }
       }),
     },
     plugins: [nextCookies()],

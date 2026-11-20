@@ -80,3 +80,16 @@ export function lastSignInLabel(date: Date | null, now = new Date()): string {
   }
   return longDate(date);
 }
+
+/** Mi cuenta › Contraseña: "2 de noviembre" este año; "2 de noviembre de 2025" si es de otro (día de Cancún). */
+export function longDateShort(date: Date, now = new Date()): string {
+  return parts(date).y === parts(now).y ? longDate(date).replace(/ de \d{4}$/, '') : longDate(date);
+}
+
+/** Mi cuenta › Sesión: "hoy a las 12:40 p. m." · "ayer a las 7:12 p. m." · "el 12 de noviembre de 2026" (Cancún). */
+export function sessionStartLabel(date: Date, now = new Date()): string {
+  const days = calendarDays(date, now);
+  if (days <= 0) return `hoy a las ${time12(parts(date).time)}`;
+  if (days === 1) return `ayer a las ${time12(parts(date).time)}`;
+  return `el ${longDate(date)}`;
+}

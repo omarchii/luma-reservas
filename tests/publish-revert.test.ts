@@ -16,7 +16,7 @@ import { applyUndo, orderLike, revertChange } from '@/lib/publish/revert';
 import { getPublishView, lastDone, pendingChanges } from '@/lib/publish/service';
 import { refreshStartupPublication } from '@/lib/publish/startup';
 import { getSetting, saveSetting } from '@/lib/settings/service';
-import { createTeamMember, getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
+import { createTeamMember, getTeamMember, listTeam, removeTeamMember, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 // Para simular que otra persona guarda justo entre la revisión de la huella y la escritura:
@@ -125,6 +125,27 @@ describe('regresar y deshacer', () => {
     expect((await getTeamMember(db, storage, vero))!.visible).toBe(true);
     await applyUndo(db, duena, storage, r.undo);
     expect((await getTeamMember(db, storage, vero))!.visible).toBe(false);
+  });
+
+  it('una ficha quitada sale como "ya no sale en tu página" y Regresar la devuelve al equipo', async () => {
+    const duena = await makeMember(db);
+    const vero = await idOf('Vero');
+    const m = (await getTeamMember(db, storage, vero))!;
+    await removeTeamMember(db, duena, vero, { expectedVersion: m.version });
+    const c = await one(`equipo:${vero}:visible`);
+    expect(c.summary).toBe('Vero ya no sale en tu página');
+    // Solo ese cambio: el orden de las demás no cuenta como cambio.
+    expect((await changes()).map((x) => x.id)).toEqual([c.id]);
+    const r = await revertChange(db, duena, storage, c.id, c.fingerprint);
+    const [row] = await db.select().from(teamMember).where(eq(teamMember.id, vero));
+    expect(row.removedAt).toBeNull();
+    expect(row.visible).toBe(true);
+    expect(await changes()).toEqual([]);
+    // Deshacer de ese Regresar solo la oculta: no la vuelve a quitar.
+    await applyUndo(db, duena, storage, r.undo);
+    const [after] = await db.select().from(teamMember).where(eq(teamMember.id, vero));
+    expect(after.removedAt).toBeNull();
+    expect(after.visible).toBe(false);
   });
 
   it('el orden vuelve al publicado', async () => {

@@ -1,15 +1,16 @@
 'use client';
 
 import { ChevronRight } from 'lucide-react';
+import { motion } from 'motion/react';
 import Link from 'next/link';
-import { useId, type RefObject } from 'react';
+import { useId } from 'react';
 import { ArchPortrait } from '@/components/kit/arch-portrait';
 import { Pill } from '@/components/kit/pill';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import type { TeamItem } from './use-team-order';
+import { SLIDE, type TeamItem } from './use-team-order';
 
 /** Una solicitud por revisar, ya en palabras ("Gaby pidió cambiar la foto"). */
 export type TeamRequest = { id: string; name: string; title: string; when: string; photoUrl: string | null };
@@ -81,7 +82,7 @@ export function PhoneRequests({ requests }: { requests: TeamRequest[] }) {
 }
 
 /** La tira de la página (solo quienes salen), en el orden de la lista; se desliza al reordenar. */
-export function Film({ items, filmRef }: { items: TeamItem[]; filmRef: RefObject<HTMLDivElement | null> }) {
+export function Film({ items, moves }: { items: TeamItem[]; moves: number }) {
   const titleId = useId();
   const shown = items.filter((i) => i.visible);
   return (
@@ -99,20 +100,19 @@ export function Film({ items, filmRef }: { items: TeamItem[]; filmRef: RefObject
         <>
           {/* Se desliza de lado: con tabIndex se puede recorrer con las flechas del teclado. */}
           <div
-            ref={filmRef}
             tabIndex={0}
             aria-labelledby={titleId}
             className="relative flex snap-x snap-proximity gap-2.5 overflow-x-auto rounded-[var(--r-m)] px-1 pt-1 pb-3 outline-none [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-(--em)"
             role="list"
           >
             {shown.map((i) => (
-              <figure key={i.id} data-k={i.id} role="listitem" className="relative aspect-[3/4] w-[92px] flex-none snap-start overflow-hidden rounded-[16px] bg-rose">
+              <motion.figure layout="position" layoutDependency={moves} transition={SLIDE} key={i.id} role="listitem" className="relative aspect-[3/4] w-[92px] flex-none snap-start overflow-hidden rounded-[16px] bg-rose">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {i.photoUrl ? <img src={i.photoUrl} alt="" className="size-full object-cover object-[50%_18%]" /> : <span className="block size-full bg-tint" />}
                 <figcaption className="absolute inset-x-0 bottom-0 truncate bg-[linear-gradient(to_top,rgba(0,0,0,.78),transparent)] px-2 pt-[18px] pb-[7px] font-heading text-sm leading-[1.1] text-white">
                   {i.name}
                 </figcaption>
-              </figure>
+              </motion.figure>
             ))}
           </div>
           <p className="mt-2.5 text-base text-muted-foreground">Tus alumnas las ven de izquierda a derecha.</p>

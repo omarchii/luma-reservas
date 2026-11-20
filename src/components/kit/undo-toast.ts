@@ -7,10 +7,14 @@ import { GENERIC_ERROR } from '@/lib/messages';
 /**
  * Deshacer en lugar de preguntar (spec P3): el aviso dura 7 s. El tiempo se detiene mientras el aviso
  * tiene el cursor (lo hace sonner) o el foco del teclado (lo hacemos aquí: pauseUndoToasts/resumeUndoToasts).
+ * Al salir el foco, el aviso sigue con lo que le quedaba, no vuelve a empezar.
  */
 export const UNDO_MS = 7000;
+/** Lo mínimo que le queda a un aviso al salir el foco, para que no desaparezca de golpe. */
+const MIN_LEFT_MS = 1000;
 
-type Active = { message: string; action: { label: string; onClick: () => void } };
+/** `left`: lo que le queda; `startedAt`: cuándo empezó a correr con ese `left` (sin pausa). */
+type Active = { message: string; action: { label: string; onClick: () => void }; left: number; startedAt: number };
 const active = new Map<string, Active>();
 let seq = 0;
 let paused = false;
@@ -27,6 +31,7 @@ function focusInToaster() {
 }
 
 function issue(id: string, a: Active, duration: number) {
+  a.startedAt = Date.now();
   toast(a.message, {
     id,
     duration,
@@ -51,8 +56,11 @@ export function showUndo(message: string, undo: () => Promise<ActionResult<unkno
           .catch(() => toast.error(GENERIC_ERROR));
       },
     },
+    left: UNDO_MS,
+    startedAt: 0,
   };
-  if (paused && !focusInToaster()) paused = false;
+  // El foco ya no está en los avisos (Firefox no siempre manda blur): se reanudan, para que ninguno se quede sin límite.
+  if (paused && !focusInToaster()) resumeUndoToasts();
   active.set(id, a);
   issue(id, a, paused ? Infinity : UNDO_MS);
   return id;
@@ -68,12 +76,18 @@ export function dismissUndo(id: string) {
 export function pauseUndoToasts() {
   if (paused) return;
   paused = true;
-  for (const [id, a] of active) issue(id, a, Infinity);
+  const now = Date.now();
+  for (const [id, a] of active) {
+    // Se descuenta lo que ya corrió. Límite: si sonner ya lo tenía en pausa por el cursor, no lo sabemos y se
+    // descuenta de más; por eso le queda al menos 1 s.
+    a.left = Math.max(MIN_LEFT_MS, a.left - Math.max(0, now - a.startedAt));
+    issue(id, a, Infinity);
+  }
 }
 
-/** El foco salió del aviso: vuelve a correr el tiempo completo. */
+/** El foco salió del aviso: sigue con lo que le quedaba. */
 export function resumeUndoToasts() {
   if (!paused) return;
   paused = false;
-  for (const [id, a] of active) issue(id, a, UNDO_MS);
+  for (const [id, a] of active) issue(id, a, a.left);
 }

@@ -3,10 +3,11 @@
 import { asc } from 'drizzle-orm';
 import { NAV_ITEMS, isAllowed } from '@/components/shell/nav-items';
 import { db } from '@/db';
-import { teamMember, user } from '@/db/schema';
+import { user } from '@/db/schema';
 import { runReadAction, type ActionResult } from '@/lib/action-result';
 import type { SearchItem } from '@/lib/search';
 import { can } from '@/lib/session';
+import { listSearchTeam } from '@/lib/team/service';
 
 /**
  * Todo lo que el buscador puede encontrar para quien ve la pantalla (en "Ver como", con los permisos
@@ -22,9 +23,7 @@ export async function searchItemsAction(): Promise<ActionResult<SearchItem[]>> {
       ...(i.description ? { hint: i.description } : {}),
     }));
     const [team, accounts] = await Promise.all([
-      can(viewer, 'equipo.editar')
-        ? db.select({ id: teamMember.id, name: teamMember.name, role: teamMember.role }).from(teamMember).orderBy(asc(teamMember.sortOrder), asc(teamMember.name))
-        : [],
+      can(viewer, 'equipo.editar') ? listSearchTeam(db) : [],
       // Hoy toda cuenta es del panel. Cuando lleguen las cuentas de clientas (reservas), aquí se filtra
       // a las del equipo: Usuarios solo gestiona a quien entra al panel.
       can(viewer, 'cuentas.gestionar') ? db.select({ id: user.id, name: user.name, email: user.email }).from(user).orderBy(asc(user.name)) : [],

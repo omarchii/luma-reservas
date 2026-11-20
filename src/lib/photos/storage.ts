@@ -1,8 +1,10 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export interface PhotoStorage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** Lee un archivo guardado. null si no está. */
+  get(key: string): Promise<Buffer | null>;
   /** Borra un archivo. Si ya no existe, no pasa nada. */
   delete(key: string): Promise<void>;
   url(key: string): string;
@@ -14,8 +16,11 @@ export function photoDir(env: Record<string, string | undefined> = process.env) 
   return path.resolve(/*turbopackIgnore: true*/ process.cwd(), env.PHOTO_DIR || '.fotos');
 }
 
-/** Nombre exacto que crea storePhoto: `<uuid en minúsculas>-sm.webp` o `-lg.webp`. */
-const DISK_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-(sm|lg)\.webp$/;
+/**
+ * Nombre exacto que crea storePhoto: `<uuid en minúsculas>-sm.webp`, `-lg.webp` u `-or.webp` (la original,
+ * que el recortador del panel carga para acomodar la foto; ya va sin datos de la cámara).
+ */
+const DISK_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-(sm|lg|or)\.webp$/;
 
 /**
  * Ruta en disco de una foto pedida por /fotos/[...key], o null si el nombre no es uno que el servidor
@@ -35,6 +40,14 @@ export function diskStorage(dir = photoDir()): PhotoStorage {
       await mkdir(dir, { recursive: true });
       await writeFile(path.join(dir, key), body);
     },
+    async get(key) {
+      try {
+        return await readFile(path.join(dir, key));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        throw err;
+      }
+    },
     async delete(key) {
       await rm(path.join(dir, key), { force: true });
     },
@@ -49,6 +62,9 @@ export function memoryStorage(): PhotoStorage & { files: Map<string, Buffer> } {
     files,
     async put(key, body) {
       files.set(key, body);
+    },
+    async get(key) {
+      return files.get(key) ?? null;
     },
     async delete(key) {
       files.delete(key);
@@ -78,6 +94,18 @@ export function r2Storage(cfg: { accountId: string; accessKeyId: string; secretA
       const c = await getClient();
       // El nombre de cada archivo es único (uuid) y nunca cambia: se puede guardar en caché para siempre.
       await c.send(new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: body, ContentType: contentType, CacheControl: 'public, max-age=31536000, immutable' }));
+    },
+    async get(key) {
+      const { GetObjectCommand, NoSuchKey } = await import('@aws-sdk/client-s3');
+      const c = await getClient();
+      try {
+        const res = await c.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
+        if (!res.Body) return null;
+        return Buffer.from(await res.Body.transformToByteArray());
+      } catch (err) {
+        if (err instanceof NoSuchKey || (err as { name?: string }).name === 'NoSuchKey') return null;
+        throw err;
+      }
     },
     async delete(key) {
       const { DeleteObjectCommand } = await import('@aws-sdk/client-s3');

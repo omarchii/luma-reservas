@@ -29,15 +29,16 @@ describe('menú', () => {
     const d = dockItems(perms('duena'));
     expect(d.main.map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Equipo', 'Galería']);
     expect(d.more.map((i) => i.label)).toEqual(['Usuarios', 'Avisos', 'Mi cuenta']);
-    expect(dockItems(perms('coach')).main.map((i) => i.label)).toEqual(['Inicio', 'Mi perfil', 'Avisos', 'Mi cuenta']);
-    expect(dockItems(perms('coach')).more).toEqual([]);
+    expect(dockItems(perms('coach')).main.map((i) => i.label)).toEqual(['Inicio', 'Mi perfil', 'Avisos']);
+    expect(dockItems(perms('coach')).more.map((i) => i.label)).toEqual(['Mi cuenta']);
   });
 
-  it('si todo cabe en 5 lugares, no hay "Más"', () => {
-    const five = new Set(['estudio.ver', 'galeria.editar'] as const);
-    expect(dockItems(five).main.map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Galería', 'Avisos', 'Mi cuenta']);
-    expect(dockItems(five).more).toEqual([]);
-    expect(dockItems(new Set()).main.map((i) => i.label)).toEqual(['Inicio', 'Avisos', 'Mi cuenta']);
+  it('Mi cuenta va siempre en "Más", aunque haya lugar en la barra', () => {
+    const four = new Set(['estudio.ver', 'galeria.editar'] as const);
+    expect(dockItems(four).main.map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Galería', 'Avisos']);
+    expect(dockItems(four).more.map((i) => i.label)).toEqual(['Mi cuenta']);
+    expect(dockItems(new Set()).main.map((i) => i.label)).toEqual(['Inicio', 'Avisos']);
+    expect(dockItems(new Set()).more.map((i) => i.label)).toEqual(['Mi cuenta']);
   });
 
   it('Mi perfil solo aparece a quien puede proponer cambios', () => {

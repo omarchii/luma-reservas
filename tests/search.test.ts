@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { syncCatalog } from '@/lib/permissions/service';
 import { groupItems, matchItems, type SearchItem } from '@/lib/search';
+import { createTeamMember, listSearchTeam, removeTeamMember } from '@/lib/team/service';
+import { createTestDb, makeMember } from './helpers/db';
 
 const items = [
   { kind: 'seccion' as const, label: 'Datos del estudio', href: '/panel/estudio' },
@@ -40,5 +43,17 @@ describe('matchItems', () => {
     const groups = groupItems(matchItems(mixed, 'ga'));
     expect(groups.map((g) => g.label)).toEqual(['Secciones', 'Equipo', 'Cuentas']);
     expect(groups.flatMap((g) => g.items.map((i) => i.href))).toEqual(['/panel/galeria', '/panel/equipo/g', '/panel/usuarios/g']);
+  });
+});
+
+describe('fichas del buscador', () => {
+  it('no trae a quien se quitó del equipo', async () => {
+    const db = await createTestDb();
+    await syncCatalog(db);
+    const duena = await makeMember(db);
+    const a = await createTeamMember(db, duena, { name: 'Gaby', certification: '', bio: '', kind: 'instructora', photoId: null });
+    await createTeamMember(db, duena, { name: 'Vero', certification: '', bio: '', kind: 'instructora', photoId: null });
+    await removeTeamMember(db, duena, a.id, { expectedVersion: 1 });
+    expect(await listSearchTeam(db)).toEqual([expect.objectContaining({ name: 'Vero', role: 'Instructora' })]);
   });
 });

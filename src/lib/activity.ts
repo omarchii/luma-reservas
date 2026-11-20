@@ -4,7 +4,7 @@ export type ActivityRow = { id: string; action?: string; summary: string; actorN
 export type ActivityItem = { id: string; action: string | null; summary: string; actorName: string; createdAt: Date; times: number };
 
 /** Lo que no le dice nada a la dueña en "Lo último que pasó" (frases reales de "Ver como"). */
-const HIDDEN = [/ver el sistema como/i, /modo Ver como/i];
+const HIDDEN = [/ver el (?:sistema|panel) como/i, /modo Ver como/i];
 
 /**
  * Agrupa por día de Cancún. Espera los renglones de más nuevo a más viejo.

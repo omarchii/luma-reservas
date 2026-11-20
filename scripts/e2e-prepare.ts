@@ -52,6 +52,14 @@ async function main() {
       }
     }
 
+    // Una cuenta solo para Mi cuenta (cuenta.spec.ts): cambia su contraseña y cierra sus sesiones, así que
+    // no puede ser la de la dueña ni la de la coach, que usan las demás pruebas.
+    const selfId = await insertMember(db, { name: 'Cuenta Prueba', email: 'cuenta@prueba.mx', role: 'coach', permissions: await getRoleTemplate(db, 'coach') }, null);
+    await db.transaction(async (tx) => {
+      await tx.insert(account).values({ id: randomUUID(), accountId: selfId, providerId: 'credential', userId: selfId, password: hash });
+      await tx.update(user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(user.id, selfId));
+    });
+
     // La coach de prueba es la ficha de Gaby (así puede proponer cambios), con una foto que ya está en la página.
     const gabyPhoto = await storePhoto(db, diskStorage(), await solid(900, 1200, '#9c5449'), 'equipo', 'center', null);
     await db.update(teamMember).set({ userId: coachId, photoId: gabyPhoto.id }).where(eq(teamMember.name, 'Gaby'));

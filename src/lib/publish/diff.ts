@@ -1,7 +1,7 @@
 import { GALLERY_SLOTS } from '@/lib/gallery/slots';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { SETTING_FIELD_LABELS, SETTING_KEYS, type SettingKey } from '@/lib/settings/schemas';
-import { TEAM_FIELD_LABELS, TEAM_KIND_LABELS } from '@/lib/team/schemas';
+import { TEAM_FIELD_LABELS, TEAM_ROLES, roleOfKind } from '@/lib/team/schemas';
 import type { SiteMember, SitePhoto, SiteSnapshot } from './site';
 
 export const MEMBER_FIELDS = ['name', 'role', 'certification', 'bio', 'kind', 'photo'] as const;
@@ -109,7 +109,7 @@ export const settingSideForTest = settingSide;
 
 function memberSide(m: SiteMember, f: MemberField): ChangeSide {
   if (f === 'photo') return { type: 'photo', photo: m.photo, shape: 'retrato' };
-  if (f === 'kind') return { type: 'text', text: TEAM_KIND_LABELS[m.kind] };
+  if (f === 'kind') return { type: 'text', text: TEAM_ROLES[m.kind] };
   return { type: 'text', text: m[f] === '' ? EMPTY : m[f] };
 }
 
@@ -173,9 +173,21 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
     for (const f of MEMBER_FIELDS) {
       const changed = f === 'photo' ? photoId(old.photo) !== photoId(m.photo) : old[f] !== m[f];
       if (!changed) continue;
+      // "Qué es en LÜMA" cambia el grupo y el rol a la vez: es un solo cambio, y regresar el grupo regresa los dos.
+      if (f === 'role' && old.kind !== m.kind) continue;
+      // El rol sale del grupo: uno de antes que no va con su grupo no se puede poner desde aquí.
+      const extra = f === 'role' && old.role !== roleOfKind(old.kind) ? { revertible: false } : {};
       const label = f === 'photo' ? 'la foto' : TEAM_FIELD_LABELS[f];
       out.push(
-        make({ kind: 'member', id: m.id, field: f }, `Cambió ${label} de ${old.name}`, `${capitalize(label)} de ${old.name} quedó como está en tu página.`, memberSide(old, f), memberSide(m, f), 'equipo.editar'),
+        make(
+          { kind: 'member', id: m.id, field: f },
+          `Cambió ${label} de ${old.name}`,
+          `${capitalize(label)} de ${old.name} quedó como está en tu página.`,
+          memberSide(old, f),
+          memberSide(m, f),
+          'equipo.editar',
+          extra,
+        ),
       );
     }
   }

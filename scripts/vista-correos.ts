@@ -3,9 +3,9 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { SEED_SETTINGS } from '@/lib/content/seed-data';
 import { footerFrom } from '@/lib/email/footer';
-import { accountEmail, tokenEmail } from '@/lib/email/templates';
+import { accountEmail, requestEmail, tokenEmail } from '@/lib/email/templates';
 
-// Escribe los 3 correos del equipo en .correos-vista/ para revisarlos en el navegador, sin servidor ni base de datos.
+// Escribe los correos del equipo en .correos-vista/ para revisarlos en el navegador, sin servidor ni base de datos.
 const out = resolve('.correos-vista');
 mkdirSync(out, { recursive: true });
 
@@ -17,6 +17,7 @@ const correos = {
   invitacion: accountEmail({ kind: 'invite', name: 'Gaby', url, footer, assetsBase }),
   contrasena: accountEmail({ kind: 'reset', name: 'Gaby', url, footer, assetsBase }),
   'aviso-tecnico': tokenEmail({ daysLeft: 30, repo: 'omarchii/luma-web', footer, assetsBase }),
+  'aviso-solicitud': requestEmail({ name: 'Ximena', coach: 'Gaby', changes: ['la presentación', 'la foto'], url: 'https://app.lumapilates.mx/panel/equipo/solicitudes/abc', footer, assetsBase }),
 };
 
 for (const [name, m] of Object.entries(correos)) {

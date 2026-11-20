@@ -14,6 +14,7 @@ const ALLOWED: Record<string, string> = {
     'Marcar avisos como leídos: revisa viewed y viewAsEnded a mano; en Ver como solo lee a dónde lleva el aviso (notificationHref).',
   'app/panel/ver-como/actions.ts': 'Empieza y termina Ver como: empezar pasa por assertWritable; terminar solo borra la cookie y anota en la bitácora.',
   'app/api/fotos/route.ts': 'Subir foto: llama a assertWritable antes de leer el archivo.',
+  'app/api/fotos/acomodar/route.ts': 'Acomodar foto: llama a assertWritable antes de leer el cuerpo.',
   'app/api/avisos/route.ts': 'Solo GET: cuenta los avisos sin leer, no guarda nada.',
   'app/api/publicacion/route.ts':
     'Solo GET: da el estado de la publicación a quien ve la pantalla (lee la sesión para saber si es Ver como y apagar Publicar); poner al día la publicación en curso es del sistema y no guarda nada de la persona.',

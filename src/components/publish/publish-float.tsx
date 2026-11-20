@@ -7,7 +7,7 @@ import { usePublish } from './publish-provider';
 import { Spinner } from './spinner';
 
 // Sobre lo que va abajo en el celular (--bottom-h, globals.css), con 0.75rem de aire. Debajo de la barra (z-30).
-const PLACE = 'fixed inset-x-3 bottom-[calc(var(--bottom-h)+0.75rem)] z-20 rounded-2xl p-4 shadow-lg md:hidden';
+const PLACE = 'fixed inset-x-3 bottom-[calc(var(--bottom-h)+0.75rem)] z-20 rounded-2xl p-4 shadow-lg lg:hidden';
 
 /**
  * Qué tarjeta flotante se ve en el teléfono, si alguna. El armazón lo usa para dejar espacio abajo
@@ -30,7 +30,7 @@ export function PublishFloat() {
   return (
     <>
       {/* Siempre en la página (solo en el teléfono), para que el lector de pantalla anuncie cuando empieza. */}
-      <p aria-live="polite" className="sr-only md:hidden">
+      <p aria-live="polite" className="sr-only lg:hidden">
         {card === 'running' ? 'Publicando tu página…' : ''}
       </p>
       {card === 'running' && (
@@ -50,7 +50,7 @@ export function PublishFloat() {
           <CircleAlert className="size-6 shrink-0 text-destructive" aria-hidden />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="font-medium">No se pudo publicar</p>
-            {view.count > 0 && <p className="text-base">Tus cambios siguen guardados.</p>}
+            {view.count > 0 && <p className="text-base">Tus cambios siguen aquí.</p>}
           </div>
           <button type="button" onClick={clearOutcome} aria-label="Ocultar este aviso" className="flex size-12 items-center justify-center rounded-full hover:bg-destructive/10">
             <X className="size-5" aria-hidden />

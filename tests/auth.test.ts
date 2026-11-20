@@ -157,3 +157,82 @@ describe('límite de intentos', () => {
     expect((await tryLogin('203.0.113.10')).status).not.toBe(429);
   });
 });
+
+describe('cambiar la contraseña desde Mi cuenta', () => {
+  /** Abre una sesión y devuelve las cabeceras con su cookie, como las mandaría el navegador. */
+  async function signIn(password = 'gaby-nueva-123') {
+    const login = await post('/sign-in/email', { email: 'gaby@correo.mx', password });
+    expect(login.status).toBe(200);
+    const cookie = login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    return new Headers({ Cookie: cookie, Origin: BASE });
+  }
+  const changedAt = async () => (await db.select({ at: user.passwordChangedAt }).from(user).where(eq(user.id, id)))[0].at;
+  const sessionsOf = async () => db.select({ id: session.id }).from(session).where(eq(session.userId, id));
+
+  it('poner la contraseña con el enlace del correo llena la fecha', async () => {
+    expect(await changedAt()).toBeNull();
+    await setPassword();
+    expect(await changedAt()).toBeInstanceOf(Date);
+  });
+
+  it('con la contraseña de ahora correcta, la cambia y llena la fecha', async () => {
+    await setPassword();
+    await db.update(user).set({ passwordChangedAt: null }).where(eq(user.id, id));
+    const headers = await signIn();
+    const before = Date.now();
+    await auth.api.changePassword({ body: { currentPassword: 'gaby-nueva-123', newPassword: 'otra-clave-456', revokeOtherSessions: true }, headers });
+    expect((await changedAt())!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    await signIn('otra-clave-456');
+  });
+
+  it('con la contraseña de ahora incorrecta, no cambia nada', async () => {
+    await setPassword();
+    await db.update(user).set({ passwordChangedAt: null }).where(eq(user.id, id));
+    const headers = await signIn();
+    await expect(
+      auth.api.changePassword({ body: { currentPassword: 'no-es-esta-1', newPassword: 'otra-clave-456', revokeOtherSessions: true }, headers }),
+    ).rejects.toMatchObject({ body: { code: 'INVALID_PASSWORD' } });
+    expect(await changedAt()).toBeNull();
+  });
+
+  it('cierra las demás sesiones y la de ahora sigue', async () => {
+    await setPassword();
+    await signIn(); // otro dispositivo
+    const headers = await signIn();
+    expect(await sessionsOf()).toHaveLength(2);
+    const res = await auth.api.changePassword({
+      body: { currentPassword: 'gaby-nueva-123', newPassword: 'otra-clave-456', revokeOtherSessions: true },
+      headers,
+      returnHeaders: true,
+    });
+    expect(await sessionsOf()).toHaveLength(1);
+    // La cookie nueva sigue sirviendo en este dispositivo.
+    const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    const now = await auth.api.getSession({ headers: new Headers({ Cookie: cookie }) });
+    expect(now?.user.id).toBe(id);
+  });
+
+  it('"Cerrar en todos mis dispositivos" cierra todas, también la de ahora', async () => {
+    await setPassword();
+    await signIn();
+    const headers = await signIn();
+    await auth.api.revokeSessions({ headers });
+    expect(await sessionsOf()).toHaveLength(0);
+    expect(await auth.api.getSession({ headers })).toBeNull();
+  });
+
+  it('tiene el mismo límite de intentos que entrar', async () => {
+    await setPassword();
+    const headers = await signIn();
+    const attempt = () =>
+      auth.handler(
+        new Request(`${BASE}/api/auth/change-password`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: BASE, 'x-real-ip': '203.0.113.20', cookie: headers.get('Cookie')! },
+          body: JSON.stringify({ currentPassword: 'no-es-esta-1', newPassword: 'otra-clave-456' }),
+        }),
+      );
+    for (let i = 0; i < 5; i++) expect((await attempt()).status).toBe(400);
+    expect((await attempt()).status).toBe(429);
+  });
+});

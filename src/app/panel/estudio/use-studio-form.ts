@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { showUndo } from '@/components/kit/undo-toast';
+import { dismissUndo, showUndo } from '@/components/kit/undo-toast';
 import { jsonSame } from '@/lib/hooks/use-versioned-form';
 import { NETWORK_ERROR, SAVE_FAILED } from '@/lib/messages';
 import { SETTING_KEYS, type SettingKey, type SettingValue } from '@/lib/settings/schemas';
@@ -55,7 +55,15 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   const dirty = canEdit && dirtyKeys.length > 0;
   const errorCount = Object.keys(errors).length;
 
+  // El aviso "Descartaste tus cambios.": se quita al guardar o al escribir algo nuevo, para que su Deshacer no lo borre.
+  const discardUndo = useRef<string | null>(null);
+  function dropDiscardUndo() {
+    if (discardUndo.current) dismissUndo(discardUndo.current);
+    discardUndo.current = null;
+  }
+
   function setSaved(next: typeof saved) {
+    dropDiscardUndo();
     generation.current += 1;
     setSavedState(next);
   }
@@ -72,9 +80,9 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   }
 
   /** Deshacer que solo vale mientras lo guardado no cambie. */
-  function undoable(message: string, undo: () => { ok: true; data: undefined } | { ok: false; message: string }) {
+  function undoable(message: string, undo: () => { ok: true; data: undefined } | { ok: false; message: string }, done?: string) {
     const gen = generation.current;
-    showUndo(message, async () => (generation.current === gen ? undo() : { ok: false, message: STALE_UNDO }));
+    return showUndo(message, async () => (generation.current === gen ? undo() : { ok: false, message: STALE_UNDO }), done);
   }
 
   /**
@@ -99,6 +107,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   /** Cambia un campo. Si tenía error, se revisa al momento: en cuanto queda bien, el error se va. */
   function set<K extends SettingKey>(key: K, groupValue: SettingValue<K>, field: string) {
     if (!canEdit) return;
+    dropDiscardUndo();
     setValues({ ...latest.current, [key]: groupValue });
     if (errors[fieldId(key, field)]) recheck(key, field, groupValue, true);
     const f = FLASH_FIELD[key]?.(field.split('.')[0]);
@@ -114,6 +123,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   }
 
   function setRows(rows: HourRow[], ids: (prev: string[]) => string[]) {
+    dropDiscardUndo();
     setValues({ ...latest.current, horario: { renglones: rows } }, ids);
     // Al quitar o devolver un horario cambian las posiciones: se borran sus errores para no señalar el campo equivocado.
     setErrors((e) => Object.fromEntries(Object.entries(e).filter(([id]) => groupOf(id) !== 'horario')));
@@ -160,14 +170,16 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
     const keptIds = rowIds;
     // Lo de antes (incluido un Deshacer de quitar un horario) ya no aplica.
     generation.current += 1;
+    dropDiscardUndo();
     setValues(saved.values);
     resetMessages();
     bumpFlash(changedPreviewFields(kept, saved.values));
-    undoable('Descartaste tus cambios.', () => {
+    discardUndo.current = undoable('Descartaste tus cambios.', () => {
+      discardUndo.current = null;
       bumpFlash(changedPreviewFields(latest.current, kept));
       setValues(kept, keptIds);
       return { ok: true, data: undefined };
-    });
+    }, 'Listo, volvieron tus cambios.');
   }
 
   /** Guarda los grupos que cambiaron, juntos. true si quedó guardado. `force`: gana lo mío aunque alguien más haya cambiado algo. */

@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { gallerySlot, photo, teamMember } from '@/db/schema';
 import { SEED_GALLERY, SEED_SETTINGS } from '@/lib/content/seed-data';
@@ -32,7 +32,8 @@ export async function buildPublicSite(db: DbOrTx): Promise<SiteSnapshot> {
     SETTING_KEYS.map((k) => [k, settings[k]?.value ?? SETTING_SCHEMAS[k].parse(SEED_SETTINGS[k])]),
   ) as SiteSnapshot['estudio'];
 
-  const members = await db.select().from(teamMember).where(eq(teamMember.visible, true)).orderBy(asc(teamMember.sortOrder), asc(teamMember.name));
+  // Ni las ocultas ni las quitadas del equipo.
+  const members = await db.select().from(teamMember).where(and(eq(teamMember.visible, true), isNull(teamMember.removedAt))).orderBy(asc(teamMember.sortOrder), asc(teamMember.name));
   const slots = await db.select().from(gallerySlot);
   const ids = [...members.map((m) => m.photoId), ...slots.map((s) => s.photoId)].filter((v): v is string => !!v);
   const rows = ids.length ? await db.select().from(photo).where(inArray(photo.id, [...new Set(ids)])) : [];

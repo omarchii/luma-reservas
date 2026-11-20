@@ -37,7 +37,7 @@ export const SETTING_SCHEMAS = {
         { error: 'Revisa los datos.' },
       )
       .min(1, 'Agrega al menos un horario.')
-      .max(7, 'Puedes tener hasta 7 renglones.'),
+      .max(7, 'Puedes tener hasta 7 horarios.'),
   }),
   redes: z.object({
     instagram: optionalHttpsUrl('el enlace de Instagram'),

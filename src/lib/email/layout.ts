@@ -33,6 +33,8 @@ export type EmailInput = {
   assetsBase: string;
 };
 
+// Fija a propósito, sin NEXT_PUBLIC_WEB_URL (src/lib/site-url.ts): un correo sale de la bandeja de alguien y
+// siempre debe llevar a la web real, aunque se haya mandado desde un panel de pruebas.
 const WEB = { texto: 'lumapilates.mx', url: 'https://lumapilates.mx' };
 const SIGNATURE = 'El equipo de LÜMA';
 

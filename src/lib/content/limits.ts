@@ -5,6 +5,7 @@
  */
 export const TEXT_LIMITS = {
   teamName: 28,
+  // El rol ya no se escribe a mano: sale de "Qué es en LÜMA" (TEAM_ROLES). Se queda por las pruebas de límites.
   teamRole: 20,
   certification: 40,
   bio: 180,

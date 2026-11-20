@@ -10,6 +10,13 @@ export const photo = pgTable('photo', {
   id: uuid('id').primaryKey().defaultRandom(),
   smallKey: text('small_key').notNull(),
   largeKey: text('large_key').notNull(),
+  /** La foto como se subió (enderezada, sin datos de la cámara, WebP, hasta 4096 px), para volver a recortarla. Vacío en las de antes de 0010. */
+  originalKey: text('original_key'),
+  /**
+   * El recorte de esta foto, en píxeles de la original guardada: con él, "Acomodar" abre donde estaba.
+   * Vacío sin original (las de antes de 0010) y en las de antes de 0011: esas abren centradas.
+   */
+  crop: jsonb('crop').$type<{ x: number; y: number; width: number; height: number }>(),
   /** Medidas de la versión grande. */
   width: integer('width').notNull(),
   height: integer('height').notNull(),
@@ -40,6 +47,8 @@ export const teamMember = pgTable('team_member', {
   photoId: uuid('photo_id').references(() => photo.id, { onDelete: 'set null' }),
   sortOrder: integer('sort_order').notNull(),
   visible: boolean('visible').notNull().default(true),
+  /** "Quitar del equipo": deja de verse en el panel y sale de la página al publicar. No se borra. */
+  removedAt: ts('removed_at'),
   /** Cuenta de la coach que puede proponer cambios a esta ficha. */
   userId: text('user_id')
     .unique()
@@ -68,6 +77,17 @@ export const profileChangeRequest = pgTable(
     reviewedBy: text('reviewed_by').references(() => user.id, { onDelete: 'set null' }),
     reviewedAt: ts('reviewed_at'),
     rejectReason: text('reject_reason'),
+    /**
+     * Cómo estaba la ficha antes de aprobar y la versión que quedó, más lo que mandó la coach (`proposal`, antes de
+     * los ajustes de la dueña): para "Deshacer la aprobación".
+     */
+    before: jsonb('before').$type<{
+      bio: string;
+      certification: string;
+      photoId: string | null;
+      version: number;
+      proposal: { bio: string | null; certification: string | null };
+    }>(),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },

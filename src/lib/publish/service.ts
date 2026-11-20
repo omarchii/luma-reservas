@@ -334,7 +334,7 @@ async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoSt
           after: sideView(c.after, storage),
           canRevert: c.revertible && viewer.permissions.has(c.permission),
           fingerprint: c.fingerprint,
-          who: a ? (a.name ?? 'El sistema') : null,
+          who: a ? (a.name ?? 'LÜMA') : null,
           when: a ? formatWhen(a.at, now) : null,
         };
       })

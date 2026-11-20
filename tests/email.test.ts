@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { consoleDriver, driverFromEnv, resendDriver } from '@/lib/email/drivers';
 import type { EmailFooter } from '@/lib/email/footer';
-import { accountEmail, tokenEmail } from '@/lib/email/templates';
+import { accountEmail, requestEmail, tokenEmail } from '@/lib/email/templates';
 
 const footer: EmailFooter = { whatsapp: { texto: '+52 998 407 8307', url: 'https://wa.me/529984078307' }, direccion: 'Av. Las Torres' };
 const assetsBase = 'https://app.lumapilates.mx/correo';
@@ -45,6 +45,25 @@ describe('tokenEmail', () => {
   });
   it('vencido', () => {
     expect(tokenEmail({ daysLeft: -2, repo: '', footer, assetsBase }).subject).toBe('El botón Publicar de LÜMA dejó de funcionar');
+  });
+});
+
+describe('requestEmail', () => {
+  it('dice quién propone y qué, con el botón a la solicitud y por qué le llega', () => {
+    const url = 'https://app.lumapilates.mx/panel/equipo/solicitudes/abc';
+    const m = requestEmail({ name: 'Ximena', coach: 'Gaby', changes: ['la presentación', 'la foto'], url, footer, assetsBase });
+    expect(m.subject).toBe('Gaby propone un cambio a su perfil');
+    expect(m.text).toContain('Hola, Ximena: Gaby quiere cambiar la presentación y la foto de su perfil');
+    expect(m.text).toContain('Revisar la propuesta');
+    expect(m.text).toContain(url);
+    expect(m.html).toContain(`href="${url}"`);
+    expect(m.text).toContain('Cuando una coach propone un cambio');
+    expect(m.text).toContain('Lo apagas en Mi cuenta');
+  });
+
+  it('escapa el nombre de la coach en el HTML', () => {
+    const m = requestEmail({ name: 'Ximena', coach: '<b>Gaby</b>', changes: ['la foto'], url: 'https://x.mx', footer, assetsBase });
+    expect(m.html).not.toContain('<b>Gaby</b>');
   });
 });
 

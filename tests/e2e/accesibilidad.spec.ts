@@ -1,37 +1,51 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-import { COACH, DUENA, visit } from './helpers';
+import { expect, test } from '@playwright/test';
+import { COACH, DUENA, revisarAccesibilidad as revisar, visit } from './helpers';
 
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
-
-async function revisar(page: Page) {
-  // Se revisa la pantalla ya quieta: a media entrada (fundidos) los colores aún no son los finales.
-  await page.evaluate(async () => {
-    // Las que se repiten sin fin (cargas, latidos) no terminan nunca: solo se esperan las de entrada.
-    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
-    await Promise.all(finite.map((a) => a.finished.catch(() => undefined)));
-    // Solo las fotos ya pedidas: una diferida fuera de la vista no se decodifica hasta que se ve.
-    const images = [...document.images].filter((img) => img.loading !== 'lazy' || img.complete);
-    await Promise.all(images.map((img) => img.decode().catch(() => undefined)));
-  });
-  const r = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  expect(r.violations.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);
-}
+// La solicitud ya aprobada se revisa en la historia de las solicitudes (solicitudes.flujo.ts): para
+// tenerla hace falta que la coach proponga y la dueña apruebe, y esos avisos cambiarían lo que esperan
+// las demás pruebas de Avisos.
 
 test.describe('Accesibilidad: dueña', () => {
   test.use({ storageState: DUENA });
-  for (const path of ['/panel', '/panel/estudio', '/panel/equipo', '/panel/galeria', '/panel/usuarios', '/panel/avisos', '/panel/cuenta', '/panel/publicar']) {
+  for (const path of ['/panel', '/panel/estudio', '/panel/equipo', '/panel/galeria', '/panel/usuarios', '/panel/avisos', '/panel/avisos?ver=sin-leer', '/panel/cuenta', '/panel/publicar']) {
     test(`sin problemas de accesibilidad en ${path}`, async ({ page }) => {
       await visit(page, path);
       await revisar(page);
     });
   }
+
+  test('sin problemas de accesibilidad en Mi cuenta con el formulario de contraseña abierto', async ({ page }) => {
+    await visit(page, '/panel/cuenta');
+    await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
+    await expect(page.getByRole('form', { name: 'Cambiar contraseña' })).toBeVisible();
+    await revisar(page);
+  });
+
+  test('sin problemas de accesibilidad con el recortador abierto en una ficha (Acomodar)', async ({ page }) => {
+    // Gaby trae foto desde la base de prueba. Abrir y cerrar sin "Usar así" no cambia nada.
+    await visit(page, '/panel/equipo');
+    await page.getByRole('link', { name: /Gaby/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: /Gaby/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Acomodar', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Acomodar la foto' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByText('Cargando tu foto…')).toHaveCount(0);
+    await revisar(page);
+    await sheet.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(sheet).toBeHidden();
+  });
 });
 
 test.describe('Accesibilidad: coach', () => {
   test.use({ storageState: COACH });
   test('sin problemas de accesibilidad en /panel/mi-perfil', async ({ page }) => {
     await visit(page, '/panel/mi-perfil');
+    await revisar(page);
+  });
+
+  // Con avisos sin leer (los de la base de prueba): la lista filtrada, no el estado vacío. Solo mirar no los marca.
+  test('sin problemas de accesibilidad en /panel/avisos?ver=sin-leer con avisos', async ({ page }) => {
+    await visit(page, '/panel/avisos?ver=sin-leer');
     await revisar(page);
   });
 });

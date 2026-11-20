@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { cn } from '@/lib/utils';
+import { SEG_PILL, SEG_PILL_OFF, SEG_PILL_ON, SEG_TRACK } from './segmented-styles';
 
 export type SegmentedOption<T extends string> = { value: T; label: string };
 
@@ -79,7 +80,7 @@ export function Segmented<T extends string>({
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       aria-disabled={disabled || undefined}
-      className={cn('inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-tint p-1 [scrollbar-width:none]', className)}
+      className={cn(SEG_TRACK, 'overflow-x-auto [scrollbar-width:none]', className)}
     >
       {options.map((o, i) => {
         const on = i === current;
@@ -98,8 +99,8 @@ export function Segmented<T extends string>({
             onClick={() => pick(i)}
             onKeyDown={(e) => onKeyDown(e, i)}
             className={cn(
-              'min-h-11 shrink-0 rounded-full px-4 text-base font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-(--t-fast) outline-none focus-visible:ring-2 focus-visible:ring-(--em) motion-reduce:transition-none',
-              on ? 'bg-surface text-ink shadow-[0_1px_3px_rgba(0,0,0,.14)]' : 'text-muted-foreground hover:text-ink',
+              SEG_PILL,
+              on ? SEG_PILL_ON : SEG_PILL_OFF,
               'aria-disabled:cursor-not-allowed aria-busy:cursor-progress',
             )}
           >

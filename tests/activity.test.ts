@@ -35,6 +35,8 @@ describe('groupActivity', () => {
     const g = groupActivity([
       row('1', 'Empezó a ver el sistema como Gaby'),
       row('2', 'Dejó de ver el sistema como Gaby'),
+      row('4', 'Empezó a ver el panel como Gaby'),
+      row('5', 'Dejó de ver el panel como Gaby'),
       row('3', 'Volvió a su cuenta (el modo Ver como ya había terminado)'),
     ], at('2026-11-19T21:00:00Z'));
     expect(g).toEqual([]);

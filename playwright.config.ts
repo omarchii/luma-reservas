@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // Límite de Better Auth: 5 inicios de sesión por minuto. Por eso la sesión de cada persona se guarda
-// una sola vez (proyecto "preparar") y las pruebas la reutilizan; solo una prueba entra por la pantalla.
+// una sola vez (proyecto "preparar": dueña, coach y la cuenta de cuenta.spec.ts, 3 de los 5) y las pruebas
+// la reutilizan; solo una prueba más entra por la pantalla.
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,

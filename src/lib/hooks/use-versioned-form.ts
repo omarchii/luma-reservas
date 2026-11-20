@@ -38,7 +38,7 @@ export type VersionedFormOptions<T> = {
   canSaveUnchanged?: boolean;
 };
 
-const DEFAULT_SAVED_MESSAGE = 'Guardado';
+const DEFAULT_SAVED_MESSAGE = 'Listo, ya quedó.';
 
 export const jsonSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -178,5 +178,5 @@ export function useVersionedForm<T>(opts: VersionedFormOptions<T>) {
 
   /** Otra acción sobre lo mismo (por ejemplo, ocultar a una persona) subió la versión: se fija sin tocar lo escrito. */
   const setSavedVersion = useCallback((version: number) => setSaved((s) => ({ ...s, version })), []);
-  return { value, saved: saved.value, update, errors, formError, conflict, saving, dirty, save, loadLatest, setSavedVersion };
+  return { value, saved: saved.value, savedVersion: saved.version, update, errors, formError, conflict, saving, dirty, save, loadLatest, setSavedVersion };
 }

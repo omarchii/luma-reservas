@@ -5,22 +5,31 @@ import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
-type Props = Omit<React.ComponentProps<'input'>, 'type'>;
+type Props = Omit<React.ComponentProps<'input'>, 'type' | 'id'> & {
+  id: string;
+  /**
+   * Nombre fijo del botón "Mostrar" (empieza con lo que se ve). Si hay dos en la misma pantalla, cada uno
+   * dice cuál muestra, por ejemplo "Mostrar la contraseña nueva". Si está mostrada lo dice aria-pressed.
+   */
+  showLabel?: string;
+};
 
-export function PasswordInput({ className, ...props }: Props) {
+export function PasswordInput({ className, id, showLabel = 'Mostrar contraseña', ...props }: Props) {
   const [visible, setVisible] = useState(false);
   const Icon = visible ? EyeOff : Eye;
   return (
     <div className="relative">
-      <Input {...props} type={visible ? 'text' : 'password'} className={cn('pr-28', className)} />
+      <Input {...props} id={id} type={visible ? 'text' : 'password'} className={cn('pr-28', className)} />
       <button
         type="button"
-        aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+        aria-label={showLabel}
+        aria-pressed={visible}
+        aria-controls={id}
         onClick={() => setVisible((v) => !v)}
         className="absolute inset-y-0 right-0 flex h-12 items-center gap-1.5 rounded-lg px-3 text-base text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <Icon aria-hidden className="size-5" />
-        {visible ? 'Ocultar' : 'Mostrar'}
+        Mostrar
       </button>
     </div>
   );

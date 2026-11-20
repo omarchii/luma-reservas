@@ -7,10 +7,9 @@ import { Pill } from '@/components/kit/pill';
 import { usePublish } from '@/components/publish/publish-provider';
 import { buttonVariants } from '@/components/ui/button';
 import { countText, LAST_PUBLISH_FAILED, LAST_PUBLISH_FAILED_SHORT, VIEW_AS_NO_PUBLISH, whenByText } from '@/lib/publish/messages';
+import { SITE_HOST, SITE_URL } from '@/lib/site-url';
 import { cn } from '@/lib/utils';
 
-const WEB_URL = process.env.NEXT_PUBLIC_WEB_URL || 'https://lumapilates.mx';
-const WEB_NAME = WEB_URL.replace(/^https?:\/\//, '').replace(/\/$/, '');
 /** La misma foto del estudio que Entrar (public/entrar): horizontal, de tono medio y siempre la misma. */
 const PHOTO = '/entrar/estudio.webp';
 const PHOTO_ALT = 'Dos alumnas en clase de reformer frente a los espejos de arco del estudio LÜMA';
@@ -30,7 +29,7 @@ const PILL = 'tracking-normal normal-case';
 
 function SeePage() {
   return (
-    <a href={WEB_URL} target="_blank" rel="noopener" className={GLASS}>
+    <a href={SITE_URL} target="_blank" rel="noopener" className={GLASS}>
       Ver mi página
       <ExternalLink className="size-4" aria-hidden />
       <span className="sr-only">(se abre en otra pestaña)</span>
@@ -58,8 +57,8 @@ export function Portada({ className }: { className?: string }) {
     const text = view.lastFailed
       ? LAST_PUBLISH_FAILED_SHORT
       : view.lastDone
-        ? `Se publicó ${whenByText(view.lastDone.when, view.lastDone.by)}. Todo lo que ves aquí ya está en ${WEB_NAME}.`
-        : `Todo lo que ves aquí ya está en ${WEB_NAME}.`;
+        ? `Se publicó ${whenByText(view.lastDone.when, view.lastDone.by)}. Todo lo que ves aquí ya está en ${SITE_HOST}.`
+        : `Todo lo que ves aquí ya está en ${SITE_HOST}.`;
     return (
       <PhotoHero
         {...common}
@@ -94,7 +93,7 @@ export function Portada({ className }: { className?: string }) {
       highlight="esperando"
       titleEnd="."
     >
-      <p>{view.lastFailed ? LAST_PUBLISH_FAILED : `Ya están guardados. Saldrán en ${WEB_NAME} cuando los publiques.`}</p>
+      <p>{view.lastFailed ? LAST_PUBLISH_FAILED : `Ya quedaron listos. Saldrán en ${SITE_HOST} cuando los publiques.`}</p>
       {view.readOnly ? (
         // "Ver como": se ve la portada; el botón va apagado (aria-disabled, sigue al alcance del Tab) y dice por qué.
         <div className="flex flex-col gap-2">
@@ -106,11 +105,11 @@ export function Portada({ className }: { className?: string }) {
       ) : (
         <div className={ACTS}>
           {/* Computadora: abre el panel lateral, como la pastilla de arriba. Teléfono: la pantalla de revisión. */}
-          <button type="button" aria-haspopup="dialog" onClick={openReview} className={cn(LIGHT, 'hidden md:inline-flex')}>
+          <button type="button" aria-haspopup="dialog" onClick={openReview} className={cn(LIGHT, 'hidden lg:inline-flex')}>
             Revisar y publicar
             <ArrowRight aria-hidden />
           </button>
-          <Link href="/panel/publicar" className={cn(LIGHT, 'md:hidden')}>
+          <Link href="/panel/publicar" className={cn(LIGHT, 'lg:hidden')}>
             Revisar y publicar
             <ArrowRight aria-hidden />
           </Link>

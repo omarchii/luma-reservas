@@ -46,10 +46,25 @@ test.describe('con una coach', () => {
     await expect(bell('Avisos, 1 sin leer')).toBeVisible();
     await expect(page).toHaveURL(/\/panel\/avisos$/);
 
+    // Filtro "Sin leer": solo el que falta, la dirección lo recuerda y sobrevive a recargar.
+    await page.getByRole('link', { name: /Sin leer/ }).click();
+    await expect(page).toHaveURL(/\/panel\/avisos\?ver=sin-leer$/);
+    await expect(page.getByRole('link', { name: /Sin leer/ })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('button', { name: /Revisa tu horario de la semana/ })).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
+    await reload(page);
+    await expect(page).toHaveURL(/\?ver=sin-leer$/);
+    await expect(page.getByRole('link', { name: /Sin leer/ })).toHaveAttribute('aria-current', 'page');
+
     await page.getByRole('button', { name: 'Marcar todo como leído' }).click();
+    await expect(page.getByRole('heading', { name: 'No tienes avisos sin leer' })).toBeVisible();
+    // Al marcar todo, el botón desaparece y el foco pasa al título.
+    await expect(page.getByRole('heading', { name: 'Avisos', exact: true })).toBeFocused();
+    await expect(page.getByText('Ya viste todo. Buen trabajo.', { exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Ver todos' }).click();
+    await expect(page).toHaveURL(/\/panel\/avisos$/);
     await expect(bell('Avisos, ninguno nuevo')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Marcar todo como leído' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Avisos' })).toBeFocused();
   });
 });
 
@@ -72,8 +87,8 @@ test.describe('Mi cuenta', () => {
     const html = page.locator('html');
     const sizes = page.getByRole('radiogroup', { name: 'Tamaño de la letra' });
     await expect(page.getByRole('heading', { name: 'Tus datos' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Cambiar mi contraseña' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cambiar contraseña' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cerrar sesión', exact: true })).toBeVisible();
     try {
       await chooseSize(page, 'Grande');
       await expect(html).toHaveAttribute('data-letra', 'grande');

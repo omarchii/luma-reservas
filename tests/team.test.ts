@@ -1,13 +1,15 @@
-import { desc } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog } from '@/db/schema';
+import { auditLog, profileChangeRequest, teamMember } from '@/db/schema';
 import { ConflictError } from '@/lib/errors';
+import { listNotifications } from '@/lib/notifications/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import { syncCatalog } from '@/lib/permissions/service';
-import { createTeamMember, getTeamMember, listTeam, reorderTeam, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
+import { submitProfileChange } from '@/lib/team/requests';
+import { createTeamMember, getTeamMember, listTeam, removeTeamMember, reorderTeam, restoreTeamMember, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
@@ -57,9 +59,9 @@ describe('equipo', () => {
     const r = await updateTeamMember(db, duena, id, { ...gaby, bio: 'Nueva bio.' }, { expectedVersion: 1 });
     expect(r.version).toBe(2);
     expect(await lastAudit()).toMatchObject({ action: 'equipo.editar', summary: 'Cambió la bio de Gaby', fields: ['bio'] });
-    await expect(updateTeamMember(db, duena, id, { ...gaby, role: 'Coach' }, { expectedVersion: 1 })).rejects.toBeInstanceOf(ConflictError);
-    await updateTeamMember(db, duena, id, { ...gaby, role: 'Coach' }, { expectedVersion: 1, force: true });
-    expect((await getTeamMember(db, storage, id))?.role).toBe('Coach');
+    await expect(updateTeamMember(db, duena, id, { ...gaby, kind: 'fundadora' }, { expectedVersion: 1 })).rejects.toBeInstanceOf(ConflictError);
+    await updateTeamMember(db, duena, id, { ...gaby, kind: 'fundadora' }, { expectedVersion: 1, force: true });
+    expect((await getTeamMember(db, storage, id))?.role).toBe('Co-Fundadora');
   });
 
   it('guardar lo mismo no cambia la versión ni la bitácora, aunque la pestaña sea vieja', async () => {
@@ -90,9 +92,9 @@ describe('equipo', () => {
     const { id } = await createTeamMember(db, duena, gaby);
     await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabriela' }, { expectedVersion: 1 });
     expect(await lastAudit()).toMatchObject({ summary: 'Cambió el nombre de Gaby a Gabriela' });
-    await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabs', bio: 'Otra bio.', role: 'Coach' }, { expectedVersion: 2 });
-    expect(await lastAudit()).toMatchObject({ summary: 'Cambió el nombre de Gabriela a Gabs y también el rol y la bio' });
-    await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabs', bio: 'Bio final.', role: 'Coach' }, { expectedVersion: 3 });
+    await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabs', bio: 'Otra bio.', kind: 'fundadora' }, { expectedVersion: 2 });
+    expect(await lastAudit()).toMatchObject({ summary: 'Cambió el nombre de Gabriela a Gabs y también la bio y lo que es en LÜMA' });
+    await updateTeamMember(db, duena, id, { ...gaby, name: 'Gabs', bio: 'Bio final.', kind: 'fundadora' }, { expectedVersion: 3 });
     expect(await lastAudit()).toMatchObject({ summary: 'Cambió la bio de Gabs' });
   });
 
@@ -165,5 +167,120 @@ describe('equipo', () => {
     expect((await listTeam(db, storage)).map((t) => t.name)).toEqual(['Vero', 'Gaby']);
     expect(await lastAudit()).toMatchObject({ action: 'equipo.ordenar', fields: ['order'] });
     await expect(reorderTeam(db, duena, [b.id])).rejects.toThrow('La lista cambió');
+  });
+});
+
+describe('qué es en LÜMA', () => {
+  it('el rol sale de lo que es: fundadora es Co-Fundadora', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, { ...gaby, kind: 'fundadora' });
+    expect(await getTeamMember(db, storage, id)).toMatchObject({ kind: 'fundadora', role: 'Co-Fundadora' });
+  });
+
+  it('cambiar de instructora a fundadora cambia los dos y se anota una sola vez', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, gaby);
+    await updateTeamMember(db, duena, id, { ...gaby, kind: 'fundadora' }, { expectedVersion: 1 });
+    expect(await getTeamMember(db, storage, id)).toMatchObject({ kind: 'fundadora', role: 'Co-Fundadora' });
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.editar', summary: 'Cambió lo que es en LÜMA de Gaby' });
+  });
+
+  it('un rol que manda el navegador se ignora', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, { ...gaby, role: 'Otra' });
+    expect((await getTeamMember(db, storage, id))?.role).toBe('Instructora');
+    const r = await updateTeamMember(db, duena, id, { ...gaby, role: 'Otra' }, { expectedVersion: 1 });
+    expect(r.version).toBe(1);
+    expect((await getTeamMember(db, storage, id))?.role).toBe('Instructora');
+  });
+
+  it('un rol de antes que no va con lo que es se corrige al guardar', async () => {
+    const duena = await makeMember(db);
+    const { id } = await createTeamMember(db, duena, gaby);
+    await db.update(teamMember).set({ role: 'Coach' }).where(eq(teamMember.id, id));
+    await updateTeamMember(db, duena, id, { ...gaby, bio: 'Otra bio.' }, { expectedVersion: 1 });
+    expect((await getTeamMember(db, storage, id))?.role).toBe('Instructora');
+  });
+});
+
+describe('quitar del equipo', () => {
+  async function fichaConCoach() {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { name: 'Gaby', role: 'coach' });
+    const a = await createTeamMember(db, duena, gaby);
+    const b = await createTeamMember(db, duena, { ...gaby, name: 'Vero' });
+    await db.update(teamMember).set({ userId: coach.id }).where(eq(teamMember.id, a.id));
+    return { duena, coach, id: a.id, otra: b.id };
+  }
+
+  it('la saca de la lista y suelta su cuenta, sin borrarla', async () => {
+    const { duena, id } = await fichaConCoach();
+    const r = await removeTeamMember(db, duena, id, { expectedVersion: 1 });
+    expect(r).toEqual({ id, name: 'Gaby' });
+    expect((await listTeam(db, storage)).map((t) => t.name)).toEqual(['Vero']);
+    expect(await getTeamMember(db, storage, id)).toBeNull();
+    const [row] = await db.select().from(teamMember).where(eq(teamMember.id, id));
+    expect(row.removedAt).not.toBeNull();
+    expect(row.userId).toBeNull();
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.quitar', entity: 'equipo', entityId: id, summary: 'Quitó a Gaby del equipo' });
+  });
+
+  it('cierra su solicitud abierta y le avisa a la coach', async () => {
+    const { duena, coach, id } = await fichaConCoach();
+    await submitProfileChange(db, coach, { bio: 'Bio nueva.', certification: gaby.certification, photoId: null });
+    await removeTeamMember(db, duena, id, { expectedVersion: 1 });
+    const [req] = await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.teamMemberId, id));
+    expect(req.status).toBe('retirada');
+    const avisos = await listNotifications(db, coach.id);
+    expect(avisos.map((n) => n.message)).toContain('Tu solicitud de cambio se cerró porque tu ficha ya no está en el equipo.');
+    const retiro = (await db.select().from(auditLog)).find((a) => a.action === 'perfil.retirar');
+    expect(retiro?.summary).toBe('Se retiró la solicitud de cambio de Gaby porque se quitó su ficha del equipo');
+  });
+
+  it('con una versión vieja es un choque, y una quitada ya no se edita', async () => {
+    const { duena, id } = await fichaConCoach();
+    await updateTeamMember(db, duena, id, { ...gaby, bio: 'Otra.' }, { expectedVersion: 1 });
+    await expect(removeTeamMember(db, duena, id, { expectedVersion: 1 })).rejects.toBeInstanceOf(ConflictError);
+    await removeTeamMember(db, duena, id, { expectedVersion: 2 });
+    await expect(removeTeamMember(db, duena, id, { expectedVersion: 3 })).rejects.toThrow('No encontramos');
+    await expect(updateTeamMember(db, duena, id, { ...gaby, bio: 'Más.' }, { expectedVersion: 3 })).rejects.toThrow('No encontramos');
+    await expect(setTeamMemberVisible(db, duena, id, false)).rejects.toThrow('No encontramos');
+  });
+
+  it('solo quien puede cambiar el equipo', async () => {
+    const { coach, id } = await fichaConCoach();
+    await expect(removeTeamMember(db, coach, id, { expectedVersion: 1 })).rejects.toThrow('No tienes permiso');
+    await expect(restoreTeamMember(db, coach, id)).rejects.toThrow('No tienes permiso');
+  });
+
+  it('una quitada no cuenta al reordenar', async () => {
+    const { duena, id, otra } = await fichaConCoach();
+    const c = await createTeamMember(db, duena, { ...gaby, name: 'Ana' });
+    await removeTeamMember(db, duena, id, { expectedVersion: 1 });
+    await reorderTeam(db, duena, [c.id, otra], { expect: [otra, c.id] });
+    expect((await listTeam(db, storage)).map((t) => t.name)).toEqual(['Ana', 'Vero']);
+  });
+
+  it('si se reordenó mientras estaba quitada, Deshacer le hace espacio sin repetir lugares', async () => {
+    const { duena, id, otra } = await fichaConCoach();
+    const c = await createTeamMember(db, duena, { ...gaby, name: 'Ana' });
+    // Gaby 1, Vero 2, Ana 3. Se quita a Gaby y se reordena: Ana 1, Vero 2.
+    await removeTeamMember(db, duena, id, { expectedVersion: 1 });
+    await reorderTeam(db, duena, [c.id, otra]);
+    await restoreTeamMember(db, duena, id);
+    const team = await listTeam(db, storage);
+    expect(team.map((t) => [t.name, t.sortOrder])).toEqual([['Gaby', 1], ['Ana', 2], ['Vero', 3]]);
+  });
+
+  it('Deshacer la devuelve en su orden, sin volver a ligar la cuenta', async () => {
+    const { duena, id } = await fichaConCoach();
+    await removeTeamMember(db, duena, id, { expectedVersion: 1 });
+    const r = await restoreTeamMember(db, duena, id);
+    expect(r.version).toBe(3);
+    expect((await listTeam(db, storage)).map((t) => t.name)).toEqual(['Gaby', 'Vero']);
+    expect((await getTeamMember(db, storage, id))?.userId).toBeNull();
+    expect(await lastAudit()).toMatchObject({ action: 'equipo.devolver', summary: 'Devolvió a Gaby al equipo' });
+    // Ya estaba de vuelta: no hace nada.
+    expect((await restoreTeamMember(db, duena, id)).version).toBe(3);
   });
 });

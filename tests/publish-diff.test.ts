@@ -137,11 +137,26 @@ describe('diffSite: más casos', () => {
     expect(rest).toEqual([]);
     expect(c).toMatchObject({
       id: 'equipo:a:kind',
-      summary: 'Cambió el grupo de Gaby',
-      doneMessage: 'El grupo de Gaby quedó como está en tu página.',
+      summary: 'Cambió lo que es en LÜMA de Gaby',
+      doneMessage: 'Lo que es en LÜMA de Gaby quedó como está en tu página.',
       before: { type: 'text', text: 'Instructora' },
-      after: { type: 'text', text: 'Fundadora' },
+      after: { type: 'text', text: 'Co-Fundadora' },
     });
+  });
+
+  it('"Qué es en LÜMA" cambia el grupo y el rol, pero cuenta como un solo cambio', () => {
+    const now = base();
+    now.equipo[0] = { ...now.equipo[0], kind: 'fundadora', role: 'Co-Fundadora' };
+    const list = diffSite(base(), now);
+    expect(list.map((c) => c.id)).toEqual(['equipo:a:kind']);
+  });
+
+  it('un rol de antes que no va con su grupo no se puede regresar solo', () => {
+    const published = base();
+    published.equipo[0] = { ...published.equipo[0], role: 'Coach' };
+    const [c, ...rest] = diffSite(published, base());
+    expect(rest).toEqual([]);
+    expect(c).toMatchObject({ id: 'equipo:a:role', revertible: false });
   });
 
   it('cambiar solo la descripción de la galería', () => {

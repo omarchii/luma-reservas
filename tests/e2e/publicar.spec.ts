@@ -1,6 +1,7 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { SAVED_FOR_PUBLISH } from '../../src/lib/messages';
 import { LAST_PUBLISH_FAILED, PUBLISH_DONE } from '../../src/lib/publish/messages';
 import { COACH, DUENA, HORIZONTAL, ensureGalleryDescribed, reload, uploadPhoto, visit } from './helpers';
 
@@ -19,7 +20,7 @@ async function cambiarTelefono(page: Page, telefono: string) {
   const contacto = page.getByRole('region', { name: 'Contacto' });
   await contacto.getByLabel('Teléfono').fill(telefono);
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
-  await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
+  await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
 }
 const telefonoNuevo = () => `+52 998 ${String(Date.now()).slice(-7)}`;
 const renglon = (scope: Page | Locator) => scope.getByRole('listitem').filter({ hasText: PHONE_CHANGE });
@@ -188,7 +189,7 @@ test.describe('Publicar con una foto sin descripción (dueña)', () => {
     const alt = slot.getByLabel('Descripción', { exact: true });
     const save = async () => {
       await page.getByRole('button', { name: 'Guardar cambios' }).click();
-      await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
+      await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
     };
     await visit(page, '/panel/galeria');
