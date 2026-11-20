@@ -81,11 +81,33 @@ Cómo están armadas las e2e:
 - Las pantallas marcan `<html data-hydrated>` cuando React ya tomó la página (`src/components/shell/hydration-marker.tsx`); las pruebas lo esperan antes de tocar algo (`tests/e2e/helpers.ts`).
 - Corren con un solo worker: comparten la misma base.
 
+Las pruebas de accesibilidad (`accesibilidad.spec.ts`) corren con las demás e2e.
+
 Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
+
+## Piezas del panel
+
+El rediseño P3 dejó la base compartida en componentes; una pantalla nueva se arma con ellos y, si necesita una pieza que se repite, la pieza va al kit, no a la pantalla.
+
+- **Kit** (`src/components/kit/`): encabezado de página (`PageHead`, con palabra destacada), foto con velo (`PhotoHero`), retrato en arco, pastillas, avatar, estado de la cuenta, avisos en línea, mensaje de campo, sello, control segmentado, estado vacío, esqueletos de carga, anillo de límite (`LimitRing`), hoja que sube desde abajo (`Sheet`), confirmación (`ConfirmDialog`), pasos de una propuesta, barra de guardar (`SaveBar`) y Deshacer (`undo-toast.ts`). Los básicos (botón, campo, interruptor, casilla, etiqueta, tarjeta) siguen en `src/components/ui/`, y el campo con límite de letras en `src/components/limited-field.tsx` (no corta al escribir: tacha lo que sobra y no deja mandar el formulario).
+- **Armazón** (`src/components/shell/`): menú lateral en grupos, migas (`<CrumbName name="…"/>` en las páginas hijas), barra inferior del celular con «Más», buscador (Ctrl K), pastilla de Publicar y barra de guardar. Los colores, radios, tiempos y animaciones son variables de `src/app/globals.css`; solo la paleta LÜMA.
+- **Barra de guardar** (`src/components/shell/save-bar-context.tsx`). Una por pantalla:
+
+  ```tsx
+  const bar = useSaveBar({ dirty, saving, error, onSave, onDiscard, form: formRef, savedMessage });
+  <form ref={formRef} onSubmit={bar.onSubmit}>…</form>   // sin botón de enviar: Enter no guarda
+  ```
+
+  - Aparece cuando hay cambios. Guardar y Ctrl S mandan el formulario (`requestSubmit`), así corren `required` y el bloqueo de `LimitedField`.
+  - `onSave` devuelve `true` o `false` (o una promesa). Con `true` sale «Guardado. Saldrá en tu página cuando publiques.» (`savedMessage` cambia el texto; `null` lo quita). Con `false` o un error, la pantalla pone `error` y `aria-invalid="true"` en sus campos; la barra se pone en rojo suave y lleva el foco al primer campo con error.
+  - Mientras hay cambios sin guardar avisa al cerrar la pestaña y no deja seguir enlaces internos («Guarda o descarta antes de salir»). Un enlace al mismo path con otra `?búsqueda` cuenta como salir: las pestañas dentro de una pantalla van con botones y estado.
+- **Deshacer en lugar de preguntar.** `showUndo(mensaje, deshacer)` (`src/components/kit/undo-toast.ts`) muestra el aviso con «Deshacer» durante 7 s; el tiempo se detiene con el cursor o el foco encima. Para lo que no tiene vuelta atrás se usa `ConfirmDialog`.
+- **Tamaño de letra por persona.** En Mi cuenta: normal, grande (112.5 %) o más grande (125 %). Se guarda en la cuenta (`setTextSizeAction`) y en la cookie `luma_letra`; un script del layout raíz pone `data-letra` en `<html>` antes de pintar, solo dentro de `/panel`, para que la letra no salte. Todo el panel está en `rem`, así que crece entero; las vistas previas de la web no crecen (ver Vista previa).
+- **Accesibilidad.** `tests/e2e/accesibilidad.spec.ts` pasa axe (WCAG 2.2 AA) por las pantallas principales como dueña y como coach, ya quietas (sin animaciones a medias). Una pantalla nueva se agrega a su lista.
 
 ## Vista previa
 
-Las vistas previas del panel (tarjeta del equipo, franja de Contacto, horario del pie y galería de Inicio, en `src/components/web-preview/`) son copias del markup y las clases de los `.astro` de la web, dentro de `WebScope`, que simula la ventana de la web (1280 px de computadora, 390 px de teléfono). Se ven idénticas a lumapilates.mx; la única diferencia a propósito es que en el panel la bio del equipo queda a la vista (en la web aparece al pasar el ratón o tocar la foto). Cada componente dice en su primer comentario de qué archivo y commit de la web es copia.
+Las vistas previas del panel (tarjeta del equipo, franja de Contacto, horario del pie y galería de Inicio, en `src/components/web-preview/`) son copias del markup y las clases de los `.astro` de la web, dentro de `WebScope`, que simula la ventana de la web (1280 px de computadora, 390 px de teléfono) y no crece con el tamaño de letra del panel. Se ven idénticas a lumapilates.mx; la única diferencia a propósito es que en el panel la bio del equipo queda a la vista (en la web aparece al pasar el ratón o tocar la foto). Cada componente dice en su primer comentario de qué archivo y commit de la web es copia.
 
 Cuando cambie la web (o uno de estos componentes), compruébalo con `pnpm fidelidad`:
 
@@ -181,7 +203,8 @@ En producción el servidor borra cada día las fotos que nada usa (con más de 2
 
 ```
 src/app/            rutas: entrar, olvide-mi-contrasena, poner-contrasena, panel, api
-src/components/     piezas de pantalla: shell (armazón del panel), ui (kit shadcn), formularios de acceso
+src/components/     piezas de pantalla: shell (armazón del panel), kit (piezas del rediseño), ui (básicos shadcn),
+                    web-preview (copias fieles de la web), formularios de acceso
 src/lib/accounts/   servicio de cuentas (crear, desactivar, invitar, ligar con su ficha)
 src/lib/content/    límites de texto, datos iniciales de la web e importación de fotos
 src/lib/settings/   ajustes del estudio (un grupo por fila, con versión)
@@ -239,7 +262,7 @@ Editar `src/db/schema`, correr `pnpm db:generate`, subir la carpeta `drizzle/` y
 
 ## Qué falta
 
-Lo que salió al ejecutar 1D y su destino está al final de `docs/superpowers/plans/2026-11-18-nucleo-1d-produccion.md`, en "Pendientes que salieron al ejecutar 1D".
+Lo que salió al ejecutar 1D y su destino está al final de `docs/superpowers/plans/2026-11-18-nucleo-1d-produccion.md`, en "Pendientes que salieron al ejecutar 1D". Lo del rediseño del panel, al final de `docs/superpowers/plans/2026-11-19-rediseno-p3.md`, en "Pendientes que salieron al ejecutar P3".
 
 ## Reglas
 
