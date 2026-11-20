@@ -1,4 +1,4 @@
-import { Bell, ChevronRight } from 'lucide-react';
+import { Bell, Check, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useId } from 'react';
 import { EmptyState } from '@/components/kit/empty-state';
@@ -10,15 +10,19 @@ import { listNotifications, type NotificationView } from '@/lib/notifications/se
 import { requirePanelSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { openNotificationAction } from './actions';
+import { FilterChips } from './filter-chips';
 import { MarkAllReadButton } from './mark-all-read-button';
 
 const TITLE_ID = 'avisos-titulo';
 
-export default async function AvisosPage() {
+export default async function AvisosPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
   const { real, viewed, viewAsEnded } = await requirePanelSession(); // cada página verifica; el layout no basta
   const member = viewed ?? real; // en "Ver como", los avisos de la persona vista, solo para mirar
+  const onlyUnread = (await searchParams).ver === 'sin-leer';
   const items = await listNotifications(db, member.id, 50);
-  const days = groupByDay(items, new Date());
+  const unreadCount = items.filter((i) => !i.readAt).length;
+  const shown = onlyUnread ? items.filter((i) => !i.readAt) : items;
+  const days = groupByDay(shown, new Date());
 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-[26px]">
@@ -29,6 +33,8 @@ export default async function AvisosPage() {
         className="rise"
         actions={!viewed && !viewAsEnded && items.some((i) => !i.readAt) ? <MarkAllReadButton titleId={TITLE_ID} /> : undefined}
       />
+
+      {items.length > 0 && <FilterChips onlyUnread={onlyUnread} unreadCount={unreadCount} className="rise" />}
 
       {items.length === 0 ? (
         <EmptyState
@@ -46,6 +52,19 @@ export default async function AvisosPage() {
           }
         >
           <p>Cuando haya algo para ti, te avisamos aquí y en la campanita.</p>
+        </EmptyState>
+      ) : shown.length === 0 ? (
+        <EmptyState
+          className="rise"
+          icon={<Check />}
+          title="No tienes avisos sin leer"
+          action={
+            <Link href="/panel/avisos" scroll={false} className={buttonVariants({ variant: 'outline' })}>
+              Ver todos
+            </Link>
+          }
+        >
+          <p>Ya viste todo. Buen trabajo.</p>
         </EmptyState>
       ) : (
         days.map((day, i) => <DaySection key={day.items[0].id} label={day.label} items={day.items} order={i + 1} />)
