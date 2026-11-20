@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ImageUp, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, ImageUp, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import Cropper, { type Area, type MediaSize, type Size } from 'react-easy-crop';
 import { toast } from 'sonner';
@@ -8,11 +8,31 @@ import { ArchPortrait } from '@/components/kit/arch-portrait';
 import { Sheet } from '@/components/kit/sheet';
 import { Button } from '@/components/ui/button';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES, NOT_A_PHOTO, TOO_BIG, UPLOAD_FAILED } from '@/lib/photos/limits';
+import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES, NOT_A_PHOTO, RECROP_FAILED, TOO_BIG, UPLOAD_FAILED } from '@/lib/photos/limits';
 import type { PhotoPurpose } from '@/lib/photos/service';
 import { cn } from '@/lib/utils';
 
-export type UploadedPhoto = { id: string; url: string };
+/** `large` y `original` sirven para volver a acomodarla (`recrop`). */
+export type UploadedPhoto = { id: string; url: string; large: string; original: string | null };
+
+/** Cómo llegó la foto nueva: subida de un archivo o acomodada desde la que ya estaba. */
+export type PhotoChange = 'subida' | 'acomodada';
+
+/**
+ * Lo que necesita "Acomodar" de la foto que ya está. `src` es la original (la foto entera) o, en las fotos
+ * de antes que no la guardaron, la versión grande. El servidor recorta esa misma imagen, así que el recorte
+ * (en píxeles de la imagen que se carga) le sirve tal cual.
+ */
+export type Recrop = { photoId: string; src: string; hasOriginal: boolean };
+
+/** Las versiones de una foto que hacen falta para acomodarla. */
+export type PhotoSources = { large: string; original: string | null };
+
+/** Arma `recrop` con lo que se sabe de una foto (nada si no hay foto). */
+export function recropOf(photoId: string | null, sources: PhotoSources | null | undefined): Recrop | undefined {
+  if (!photoId || !sources) return undefined;
+  return { photoId, src: sources.original ?? sources.large, hasOriginal: sources.original !== null };
+}
 
 type Props = {
   purpose: PhotoPurpose;
@@ -20,8 +40,12 @@ type Props = {
   aspect: number;
   label: string;
   currentUrl: string | null;
-  onUploaded: (photo: UploadedPhoto) => void;
+  onUploaded: (photo: UploadedPhoto, how: PhotoChange) => void;
   disabled?: boolean;
+  /** Con la foto que ya está: sale el botón "Acomodar". Solo en las pantallas de quien edita (Ficha y Galería). */
+  recrop?: Recrop;
+  /** Antetítulo de la hoja (por ejemplo, el nombre de la persona). */
+  sheetEyebrow?: string;
   /** Sin la foto actual a un lado: solo el botón (cuando la pantalla ya la muestra en grande, como en Galería). */
   hidePreview?: boolean;
   /** El nombre del campo solo para lectores de pantalla (cuando la pantalla ya lo pone de título). */
@@ -32,19 +56,25 @@ type Reply = { ok: true; data: UploadedPhoto } | { ok: false; message: string };
 
 const STEP = 12;
 
+/** La foto en el recortador: un archivo elegido (`file`) o la que ya estaba (`recrop`). */
+type Source = { file: File; url: string; recrop?: undefined } | { file?: undefined; url: string; recrop: Recrop };
+
 /**
  * Elegir foto → acomodarla en una hoja (arrastrar, barra para acercar o flechas) → "Usar así".
  * La anterior se queda si algo falla. En las fotos del equipo, la franja oscura de abajo es donde la tarjeta
  * de la web pone la bio: así se ve que la cara no quede debajo.
  */
-export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, disabled, hidePreview, labelHidden }: Props) {
+export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow }: Props) {
   const inputId = useId();
   const labelId = `${inputId}-label`;
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const recropRef = useRef<HTMLButtonElement>(null);
+  // Al cerrar la hoja, el foco vuelve al botón que la abrió.
+  const returnFocus = useRef<HTMLElement | null>(null);
   const uploadingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
-  const [source, setSource] = useState<{ file: File; url: string } | null>(null);
+  const [source, setSource] = useState<Source | null>(null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [area, setArea] = useState<Area | null>(null);
@@ -56,7 +86,7 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
   const team = purpose === 'equipo';
 
   useEffect(() => () => {
-    if (source) URL.revokeObjectURL(source.url);
+    if (source?.file) URL.revokeObjectURL(source.url);
   }, [source]);
 
   // Si la pantalla se cierra a media subida, se cancela.
@@ -88,7 +118,19 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
     reset();
     setArea(null);
     setMediaSize(null);
+    returnFocus.current = triggerRef.current;
     setSource({ file, url: URL.createObjectURL(file) });
+  }
+
+  /** "Acomodar": abre el recortador con la foto que ya está, sin pedir archivo. */
+  function openRecrop() {
+    if (!recrop) return;
+    setError(null);
+    reset();
+    setArea(null);
+    setMediaSize(null);
+    returnFocus.current = recropRef.current;
+    setSource({ url: recrop.src, recrop });
   }
 
   function reset() {
@@ -114,12 +156,20 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
     setError(null);
     const controller = new AbortController();
     abortRef.current = controller;
-    const body = new FormData();
-    body.set('foto', source.file);
-    body.set('uso', purpose);
-    body.set('recorte', JSON.stringify(area));
+    const how: PhotoChange = source.recrop ? 'acomodada' : 'subida';
+    let request: RequestInit;
+    if (source.recrop) {
+      // El recorte está en píxeles de la imagen cargada (la original o la grande): la misma que recorta el servidor.
+      request = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ photoId: source.recrop.photoId, recorte: area }) };
+    } else {
+      const body = new FormData();
+      body.set('foto', source.file);
+      body.set('uso', purpose);
+      body.set('recorte', JSON.stringify(area));
+      request = { method: 'POST', body };
+    }
     try {
-      const res = await fetch('/api/fotos', { method: 'POST', body, signal: controller.signal });
+      const res = await fetch(source.recrop ? '/api/fotos/acomodar' : '/api/fotos', { ...request, signal: controller.signal });
       let r: Reply | null = null;
       try {
         r = (await res.json()) as Reply;
@@ -128,12 +178,13 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
       }
       if (!r || typeof r.ok !== 'boolean') {
         // Respuesta que no es nuestra (por ejemplo, una página de error del servidor).
-        showError(res.status === 413 ? TOO_BIG : UPLOAD_FAILED);
+        showError(how === 'acomodada' ? RECROP_FAILED : res.status === 413 ? TOO_BIG : UPLOAD_FAILED);
       } else if (!r.ok) {
         showError(r.message);
       } else {
-        onUploaded(r.data);
-        toast.success('Listo, la foto se subió.');
+        onUploaded(r.data, how);
+        // Al acomodar, el aviso (con Deshacer) lo da la pantalla.
+        if (how === 'subida') toast.success('Listo, la foto se subió.');
         close();
       }
     } catch (err) {
@@ -187,9 +238,16 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
             onChange={choose}
             disabled={disabled}
           />
-          <Button ref={triggerRef} type="button" variant="secondary" aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
-            <ImageUp aria-hidden /> {currentUrl ? 'Cambiar foto' : 'Elegir foto'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {recrop && currentUrl && (
+              <Button ref={recropRef} type="button" variant="secondary" aria-describedby={labelId} onClick={openRecrop} disabled={disabled}>
+                <Crop aria-hidden /> Acomodar
+              </Button>
+            )}
+            <Button ref={triggerRef} type="button" variant="secondary" aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
+              <ImageUp aria-hidden /> {currentUrl ? 'Cambiar foto' : 'Elegir foto'}
+            </Button>
+          </div>
           <p className="text-base text-muted-foreground">JPG, PNG o WebP. Entre más luz, mejor.</p>
         </div>
       </div>
@@ -201,25 +259,29 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
           if (!open && !uploadingRef.current) close();
         }}
         title="Acomodar la foto"
+        eyebrow={sheetEyebrow}
         description={
           team
             ? 'Mueve la foto con el dedo o el cursor hasta que su cara quede en la parte clara.'
             : 'Mueve la foto con el dedo o el cursor hasta que quede como te gusta.'
         }
-        finalFocus={triggerRef}
+        finalFocus={returnFocus}
         footer={
           <>
             <Button type="button" variant="outline" onClick={close} disabled={uploading}>
               Cancelar
             </Button>
             <Button type="button" onClick={upload} disabled={!area} loading={uploading}>
-              {uploading ? 'Subiendo foto…' : error ? 'Reintentar' : 'Usar así'}
+              {uploading ? (source?.recrop ? 'Acomodando…' : 'Subiendo foto…') : error ? 'Reintentar' : 'Usar así'}
             </Button>
           </>
         }
       >
         {source && (
           <div role="group" aria-label={`Acomodar la foto: ${label}`} className="flex flex-col gap-4">
+            {source.recrop && !source.recrop.hasOriginal && (
+              <p className="text-base text-muted-foreground">Esta foto se subió antes de poder acomodarla: puedes acercarla, pero no alejarla.</p>
+            )}
             <div
               className="relative mx-auto w-full overflow-hidden rounded-[24px] bg-ink shadow-[var(--shadow)]"
               style={{ aspectRatio: aspect, maxWidth: aspect < 1 ? 300 : 340 }}
@@ -240,10 +302,12 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
                 keyboardStep={STEP}
                 style={{ cropAreaStyle: { border: 'none', color: 'transparent' } }}
                 // El navegador no pudo abrir el archivo (por ejemplo, un texto con nombre .jpg): no hay nada que recortar.
+                // Al acomodar, es que la foto guardada no se pudo traer.
                 mediaProps={{
                   onError: () => {
+                    const recropping = !!source.recrop;
                     close();
-                    showError(NOT_A_PHOTO);
+                    showError(recropping ? RECROP_FAILED : NOT_A_PHOTO);
                   },
                 }}
                 cropperProps={{ 'aria-label': 'Recuadro de la foto: usa las flechas del teclado para moverla', 'aria-describedby': labelId }}

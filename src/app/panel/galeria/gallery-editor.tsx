@@ -7,7 +7,8 @@ import { toast } from 'sonner';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { Notice } from '@/components/kit/notice';
 import { LimitedField, isFormOverLimit } from '@/components/limited-field';
-import { PhotoPicker } from '@/components/photo-picker';
+import { PhotoPicker, type PhotoSources, recropOf } from '@/components/photo-picker';
+import { showUndo } from '@/components/kit/undo-toast';
 import { SAVED_FOR_PUBLISH, useSaveBar } from '@/components/shell/save-bar-context';
 import { Card } from '@/components/ui/card';
 import { FlashLayer } from '@/components/web-preview/web-scope';
@@ -26,6 +27,8 @@ type Slot = {
   purpose: PhotoPurpose;
   photoId: string | null;
   photoUrl: string | null;
+  /** Las versiones de la foto guardada que usa "Acomodar". */
+  photoSources: PhotoSources | null;
   alt: string;
   version: number | null;
   /** Descripción que se ofrece con "Usar sugerencia" cuando está vacía. */
@@ -54,6 +57,11 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
       }),
     ),
   );
+  // Lo que "Acomodar" necesita de cada foto que pasó por aquí (las guardadas, las subidas y las acomodadas).
+  const [sources, setSources] = useState<Record<string, PhotoSources>>(() =>
+    Object.fromEntries(slots.flatMap((s) => (s.photoId && s.photoSources ? [[s.photoId, s.photoSources]] : []))),
+  );
+  const remember = (id: string, src: PhotoSources) => setSources((m) => (m[id] ? m : { ...m, [id]: src }));
   // Lo último de cada espacio, para no mandar algo viejo si llegó un cambio antes de volver a pintar.
   const latest = useRef(state);
   function update(fn: (prev: Record<number, SlotState>) => Record<number, SlotState>) {
@@ -148,6 +156,7 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
         }
         const v = { photoId: r.data.photoId, alt: r.data.alt };
         const url = r.data.photo?.small ?? null;
+        if (r.data.photo) remember(r.data.photo.id, { large: r.data.photo.large, original: r.data.photo.original });
         patch(n, () => ({ value: v, saved: v, version: r.data.version, photoUrl: url, savedPhotoUrl: url }));
       }
       setConflicts([]);
@@ -249,10 +258,22 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
             label={`Foto ${n} (${current.shape === 'cuadrada' ? 'cuadrada' : 'vertical'})`}
             currentUrl={cur.photoUrl}
             hidePreview
-            onUploaded={(p) => {
+            recrop={recropOf(cur.value.photoId, cur.value.photoId ? sources[cur.value.photoId] : null)}
+            sheetEyebrow={`Foto ${n}`}
+            onUploaded={(p, how) => {
+              remember(p.id, { large: p.large, original: p.original });
+              const before = { photoId: latest.current[n].value.photoId, photoUrl: latest.current[n].photoUrl };
               patch(n, (s) => ({ ...s, value: { ...s.value, photoId: p.id }, photoUrl: p.url }));
               setFlash((f) => ({ ...f, [n]: (f[n] ?? 0) + 1 }));
               if (error?.slot === n && error.field === 'photoId') setError(null);
+              // Queda como cambio sin guardar (con la barra); Deshacer vuelve a la foto de antes en ese lugar.
+              if (how === 'acomodada') {
+                showUndo(`Foto ${n} acomodada.`, async () => {
+                  patch(n, (s) => ({ ...s, value: { ...s.value, photoId: before.photoId }, photoUrl: before.photoUrl }));
+                  setFlash((f) => ({ ...f, [n]: (f[n] ?? 0) + 1 }));
+                  return { ok: true, data: undefined };
+                });
+              }
             }}
           />
           {slotError?.field === 'photoId' && (
