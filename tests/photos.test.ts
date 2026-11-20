@@ -85,14 +85,17 @@ describe('uploadPhoto', () => {
     const duena = await makeMember(db);
     const storage = memoryStorage();
     const r = await uploadPhoto(db, duena, storage, { data: await jpeg(1200, 1600), purpose: 'equipo', crop: { x: 0, y: 0, width: 1200, height: 1600 } });
-    expect([...storage.files.keys()].sort()).toEqual([`${r.id}-lg.webp`, `${r.id}-or.webp`, `${r.id}-sm.webp`]);
-    expect(r.url).toBe(`memoria://${r.id}-sm.webp`);
-    expect(r.original).toBe(`memoria://${r.id}-or.webp`);
     const rows = await db.select().from(photo);
     expect(rows).toHaveLength(1);
-    expect(rows[0].originalKey).toBe(`${r.id}-or.webp`);
+    const originalKey = rows[0].originalKey!;
+    expect(originalKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-or\.webp$/);
+    // La original lleva su propio uuid: no se adivina desde la url publicada de la foto.
+    expect(originalKey.startsWith(r.id)).toBe(false);
+    expect([...storage.files.keys()].sort()).toEqual([`${r.id}-lg.webp`, `${r.id}-sm.webp`, originalKey].sort());
+    expect(r.url).toBe(`memoria://${r.id}-sm.webp`);
+    expect(r.original).toBe(`memoria://${originalKey}`);
     const views = await photoViews(db, storage, [r.id]);
-    expect(views.get(r.id)).toMatchObject({ small: `memoria://${r.id}-sm.webp`, large: `memoria://${r.id}-lg.webp`, original: `memoria://${r.id}-or.webp`, width: 1200, height: 1600 });
+    expect(views.get(r.id)).toMatchObject({ small: `memoria://${r.id}-sm.webp`, large: `memoria://${r.id}-lg.webp`, original: `memoria://${originalKey}`, width: 1200, height: 1600 });
   });
 
   it('la coach puede subir foto de equipo, pero no de galería', async () => {
@@ -125,7 +128,8 @@ describe('la original', () => {
       .toBuffer();
     expect((await sharp(conDatos).metadata()).exif).toBeDefined();
     const p = await storePhoto(db, storage, conDatos, 'equipo', 'center', null);
-    const or = storage.files.get(`${p.id}-or.webp`)!;
+    const [row] = await db.select().from(photo).where(eq(photo.id, p.id));
+    const or = storage.files.get(row.originalKey!)!;
     const meta = await sharp(or).metadata();
     expect(meta).toMatchObject({ format: 'webp', width: 1200, height: 1600 });
     expect(meta.exif).toBeUndefined();
@@ -135,12 +139,19 @@ describe('la original', () => {
 
   it('una foto de 5000 px queda en 4096 como máximo', async () => {
     const out = await processOriginal(await jpeg(5000, 3000));
-    expect(out).toMatchObject({ width: 4096, height: 2458 });
-    expect(await sharp(out.data).metadata()).toMatchObject({ format: 'webp', width: 4096, height: 2458 });
+    expect(await sharp(out).metadata()).toMatchObject({ format: 'webp', width: 4096, height: 2458 });
   });
 
   it('una foto chica no se agranda', async () => {
-    expect(await processOriginal(await jpeg(1200, 1600))).toMatchObject({ width: 1200, height: 1600 });
+    expect(await sharp(await processOriginal(await jpeg(1200, 1600))).metadata()).toMatchObject({ width: 1200, height: 1600 });
+  });
+
+  it('si no se puede crear la fila, borra los archivos que ya subió (la original incluida)', async () => {
+    const storage = memoryStorage();
+    // Una persona que no existe: la llave foránea hace fallar el insert.
+    await expect(storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', 'center', '3f2b8c1e-9a4d-4c2b-8e7f-1a2b3c4d5e6f')).rejects.toThrow();
+    expect(storage.files.size).toBe(0);
+    expect(await db.select().from(photo)).toHaveLength(0);
   });
 
   it('keepOriginal: false no la guarda', async () => {
@@ -160,20 +171,21 @@ describe('recropPhoto (acomodar)', () => {
     const antes = await storePhoto(db, storage, await jpeg(1800, 1600), 'equipo', 'center', duena.id);
     const r = await recropPhoto(db, duena, storage, { photoId: antes.id, crop: { x: 0, y: 0, width: 900, height: 1200 } });
     expect(r.id).not.toBe(antes.id);
-    expect(r).toMatchObject({ url: `memoria://${r.id}-sm.webp`, large: `memoria://${r.id}-lg.webp`, original: `memoria://${antes.id}-or.webp` });
+    expect(antes.original).not.toBeNull();
+    expect(r).toMatchObject({ url: `memoria://${r.id}-sm.webp`, large: `memoria://${r.id}-lg.webp`, original: antes.original });
     const rows = await db.select().from(photo);
     expect(rows).toHaveLength(2);
     const nueva = rows.find((x) => x.id === r.id)!;
     const vieja = rows.find((x) => x.id === antes.id)!;
-    expect(nueva).toMatchObject({ originalKey: `${antes.id}-or.webp`, purpose: 'equipo', createdBy: duena.id, width: 900, height: 1200 });
+    expect(nueva).toMatchObject({ originalKey: vieja.originalKey, purpose: 'equipo', createdBy: duena.id, width: 900, height: 1200 });
     expect(vieja).toMatchObject({ width: 1200, height: 1600 });
     // La de antes sigue igual y no se crea otra original.
     expect(storage.files.has(`${antes.id}-lg.webp`)).toBe(true);
-    expect(storage.files.has(`${r.id}-or.webp`)).toBe(false);
+    expect(storage.files.size).toBe(5);
     expect(await sharp(storage.files.get(`${r.id}-lg.webp`)!).metadata()).toMatchObject({ width: 900, height: 1200 });
     // Se puede volver a acomodar la nueva, desde la misma original.
     const otra = await recropPhoto(db, duena, storage, { photoId: r.id, crop: { x: 600, y: 0, width: 1200, height: 1600 } });
-    expect(otra.original).toBe(`memoria://${antes.id}-or.webp`);
+    expect(otra.original).toBe(antes.original);
   });
 
   it('sin original (fotos de antes) recorta la versión grande', async () => {
@@ -202,6 +214,36 @@ describe('recropPhoto (acomodar)', () => {
     expect(await db.select().from(photo)).toHaveLength(2);
   });
 
+  it('una coach (solo propone su perfil) no acomoda ninguna foto de equipo, ni la suya', async () => {
+    const coach = await makeMember(db, { role: 'coach' });
+    const otra = await makeMember(db, { role: 'coach' });
+    expect(coach.permissions.has('perfil.proponer')).toBe(true);
+    const storage = memoryStorage();
+    const suya = await uploadPhoto(db, coach, storage, { data: await jpeg(1200, 1600), purpose: 'equipo', crop: 'center' });
+    const deOtra = await uploadPhoto(db, otra, storage, { data: await jpeg(1200, 1600), purpose: 'equipo', crop: 'center' });
+    const crop = { x: 0, y: 0, width: 1200, height: 1600 };
+    await expect(recropPhoto(db, coach, storage, { photoId: suya.id, crop })).rejects.toThrow('No tienes permiso');
+    await expect(recropPhoto(db, coach, storage, { photoId: deOtra.id, crop })).rejects.toThrow('No tienes permiso');
+    expect(await db.select().from(photo)).toHaveLength(2);
+  });
+
+  it('si la foto de origen se borra mientras se acomoda, da "ya no está" y no deja archivos sueltos', async () => {
+    const duena = await makeMember(db);
+    const storage = memoryStorage();
+    const p = await storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', 'center', null);
+    const before = [...storage.files.keys()].sort();
+    const read = storage.get;
+    // La limpieza la borra justo después de leer la original.
+    storage.get = async (key) => {
+      const data = await read(key);
+      await db.delete(photo).where(eq(photo.id, p.id));
+      return data;
+    };
+    await expect(recropPhoto(db, duena, storage, { photoId: p.id, crop: { x: 0, y: 0, width: 1200, height: 1600 } })).rejects.toThrow('ya no está');
+    expect([...storage.files.keys()].sort()).toEqual(before);
+    expect(await db.select().from(photo)).toHaveLength(0);
+  });
+
   it('un recorte inválido da BAD_CROP', async () => {
     const duena = await makeMember(db);
     const storage = memoryStorage();
@@ -226,7 +268,7 @@ describe('recropPhoto (acomodar)', () => {
     await expect(recropPhoto(db, duena, storage, { photoId: 'no-soy-uuid', crop })).rejects.toThrow('ya no está');
     await expect(recropPhoto(db, duena, storage, { photoId: '3f2b8c1e-9a4d-4c2b-8e7f-1a2b3c4d5e6f', crop })).rejects.toThrow('ya no está');
     const p = await storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', 'center', null);
-    storage.files.delete(`${p.id}-or.webp`);
+    storage.files.delete(p.original!.replace('memoria://', ''));
     await expect(recropPhoto(db, duena, storage, { photoId: p.id, crop })).rejects.toThrow('ya no está');
   });
 });

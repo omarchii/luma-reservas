@@ -110,16 +110,15 @@ const ORIGINAL = 4096;
  * La original que se guarda para volver a recortar: enderezada, sin datos de la cámara (ubicación, modelo),
  * WebP, hasta 4096 px de lado. Va después de processPhoto, que ya revisó que el archivo se pueda abrir.
  */
-export function processOriginal(input: Buffer): Promise<{ data: Buffer; width: number; height: number }> {
+export function processOriginal(input: Buffer): Promise<Buffer> {
   return oneAtATime(async () => {
     try {
       // Sin withMetadata(): sharp no copia EXIF, GPS ni la orientación (ya se aplicó con rotate()).
-      const out = await sharp(input, SHARP_OPTS)
+      return await sharp(input, SHARP_OPTS)
         .rotate()
         .resize(ORIGINAL, ORIGINAL, { fit: 'inside', withoutEnlargement: true })
         .webp({ quality: 90 })
-        .toBuffer({ resolveWithObject: true });
-      return { data: out.data, width: out.info.width, height: out.info.height };
+        .toBuffer();
     } catch (err) {
       console.error('[fotos] no se pudo guardar la original', err);
       throw new UserFacingError(NOT_A_PHOTO);

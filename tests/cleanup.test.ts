@@ -75,7 +75,8 @@ describe('limpieza de fotos', () => {
     const duena = { ...(await makeMember(db, { permissions: [] })), permissions: new Set(['equipo.editar'] as const) };
     const a = await photoAt(3);
     const b = (await recropPhoto(db, duena, storage, { photoId: a, crop: { x: 0, y: 0, width: 600, height: 800 } })).id;
-    const original = `${a}-or.webp`;
+    const original = (await db.select().from(photo).where(eq(photo.id, a)))[0].originalKey!;
+    expect(original).toBeTruthy();
     expect((await db.select().from(photo).where(eq(photo.id, b)))[0].originalKey).toBe(original);
     expect(await deletePhotoIfUnused(db, storage, a)).toBe(true);
     expect(storage.files.has(`${a}-lg.webp`)).toBe(false);

@@ -18,6 +18,16 @@ export const PHOTO_PURPOSES = {
 } as const satisfies Record<string, { shape: PhotoShape; anyOf: readonly PermissionKey[] }>;
 export type PhotoPurpose = keyof typeof PHOTO_PURPOSES;
 
+/**
+ * Quién puede acomodar (volver a recortar) una foto ya subida: solo quien edita el equipo o la galería.
+ * Más estricto que subir: una coach con solo `perfil.proponer` sube su foto, pero no acomoda ninguna.
+ */
+const RECROP_PERMISSIONS = {
+  equipo: ['equipo.editar'],
+  galeria_vertical: ['galeria.editar'],
+  galeria_cuadrada: ['galeria.editar'],
+} as const satisfies Record<PhotoPurpose, readonly PermissionKey[]>;
+
 const cropSchema = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite().positive(), height: z.number().finite().positive() });
 
 /**
@@ -48,11 +58,24 @@ export async function storePhoto(
   const id = randomUUID();
   const smallKey = `${id}-sm.webp`;
   const largeKey = `${id}-lg.webp`;
-  const originalKey = original ? `${id}-or.webp` : null;
-  await storage.put(largeKey, out.large, 'image/webp');
-  await storage.put(smallKey, out.small, 'image/webp');
-  if (original && originalKey) await storage.put(originalKey, original.data, 'image/webp');
-  await db.insert(photo).values({ id, smallKey, largeKey, originalKey, width: out.width, height: out.height, purpose, createdBy: actorId });
+  // Su propio uuid al azar: la original no se adivina cambiando `-lg` por `-or` en la url publicada.
+  const originalKey = original ? `${randomUUID()}-or.webp` : null;
+  const written: string[] = [];
+  try {
+    await storage.put(largeKey, out.large, 'image/webp');
+    written.push(largeKey);
+    await storage.put(smallKey, out.small, 'image/webp');
+    written.push(smallKey);
+    if (original && originalKey) {
+      await storage.put(originalKey, original, 'image/webp');
+      written.push(originalKey);
+    }
+    await db.insert(photo).values({ id, smallKey, largeKey, originalKey, width: out.width, height: out.height, purpose, createdBy: actorId });
+  } catch (err) {
+    // Sin fila, la limpieza no encontraría estos archivos: se borran aquí.
+    await Promise.allSettled(written.map((k) => storage.delete(k)));
+    throw err;
+  }
   return { id, small: storage.url(smallKey), large: storage.url(largeKey), original: originalKey ? storage.url(originalKey) : null, width: out.width, height: out.height };
 }
 
@@ -86,7 +109,7 @@ export async function recropPhoto(db: DbOrTx, actor: Actor, storage: PhotoStorag
   if (!row) throw new UserFacingError(PHOTO_GONE);
   const purpose = row.purpose as PhotoPurpose;
   if (!Object.hasOwn(PHOTO_PURPOSES, purpose)) throw new UserFacingError(PHOTO_GONE);
-  if (!PHOTO_PURPOSES[purpose].anyOf.some((k) => actor.permissions.has(k))) throw new UserFacingError(NO_PERMISSION);
+  if (!RECROP_PERMISSIONS[purpose].some((k) => actor.permissions.has(k))) throw new UserFacingError(NO_PERMISSION);
   const parsed = cropSchema.safeParse(input.crop);
   if (!parsed.success) throw new UserFacingError(BAD_CROP);
 
@@ -96,9 +119,9 @@ export async function recropPhoto(db: DbOrTx, actor: Actor, storage: PhotoStorag
   const id = randomUUID();
   const smallKey = `${id}-sm.webp`;
   const largeKey = `${id}-lg.webp`;
-  await storage.put(largeKey, out.large, 'image/webp');
-  await storage.put(smallKey, out.small, 'image/webp');
   try {
+    await storage.put(largeKey, out.large, 'image/webp');
+    await storage.put(smallKey, out.small, 'image/webp');
     await db.transaction(async (tx) => {
       // Con la foto de origen bloqueada, la limpieza no puede borrarla (ni su original) mientras se
       // conecta la nueva; si ya la borró, la original pudo irse con ella y no se crea la foto.
