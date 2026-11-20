@@ -95,8 +95,12 @@ test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a apro
   await coach.reload();
   await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.')).toHaveCount(0);
 
+  // La solicitud vuelve con lo que mandó la coach, sin el ajuste: se ajusta otra vez y se aprueba.
+  await duena.getByRole('button', { name: 'Ajustar el texto' }).click();
+  await expect(bio).toHaveValue('Bio de prueba desde el navegador.');
+  await bio.fill('Bio ajustada por la dueña.');
+  await duena.getByRole('button', { name: 'Aprobar con mis ajustes' }).click();
   // Al volver a abrirla después de aprobar, sale otra vez "Aprobado".
-  await duena.getByRole('button', { name: 'Aprobar', exact: true }).click();
   await expect(approved).toBeVisible();
   await duena.reload();
   await expect(approved).toBeVisible();

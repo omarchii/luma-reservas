@@ -445,7 +445,13 @@ describe('deshacer la aprobación', () => {
 
   it('al aprobar se guarda cómo estaba la ficha y la versión que quedó', async () => {
     const id = await aprobada();
-    expect((await solicitud(id)).before).toEqual({ bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: null, version: 2 });
+    expect((await solicitud(id)).before).toEqual({
+      bio: 'Bio vieja.',
+      certification: 'Pilates Reformer',
+      photoId: null,
+      version: 2,
+      proposal: { bio: 'Bio nueva.', certification: 'Certificada en Reformer' },
+    });
   });
 
   it('la revisión dice quién aprobó y que sí se puede deshacer', async () => {
@@ -500,6 +506,15 @@ describe('deshacer la aprobación', () => {
     await db.delete(photo).where(eq(photo.id, vieja.id));
     await expect(undoApproval(db, duena, otra.id)).rejects.toThrow('Ya no se puede deshacer: la foto que tenía antes ya no está.');
     expect((await ficha()).photoId).toBe(nueva.id);
+  });
+
+  it('la solicitud vuelve con lo que mandó la coach, sin los ajustes de la dueña', async () => {
+    const { id } = await submitProfileChange(db, coach, { bio: 'Bio de la coach.', certification: 'Certificada en Reformer', photoId: null });
+    await approveProfileChange(db, duena, id, { bio: 'Bio ajustada por la dueña.' }, await visto(id));
+    expect(await solicitud(id)).toMatchObject({ bio: 'Bio ajustada por la dueña.' });
+    await undoApproval(db, duena, id);
+    expect(await solicitud(id)).toMatchObject({ status: 'en_revision', bio: 'Bio de la coach.', certification: 'Certificada en Reformer' });
+    expect((await getRequestForReview(db, storage, duena, id))?.request.bio).toBe('Bio de la coach.');
   });
 
   it('no se deshace si la ficha cambió después', async () => {

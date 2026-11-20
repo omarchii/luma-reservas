@@ -366,7 +366,9 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
         reviewedAt: new Date(),
         updatedAt: new Date(),
         // Cómo estaba la ficha y la versión que quedó: para poder deshacer la aprobación.
-        before: anyChange ? { bio: m.bio, certification: m.certification, photoId: m.photoId, version: m.version + 1 } : null,
+        before: anyChange
+          ? { bio: m.bio, certification: m.certification, photoId: m.photoId, version: m.version + 1, proposal: { bio: r.bio, certification: r.certification } }
+          : null,
       })
       .where(eq(profileChangeRequest.id, r.id));
     const what = joinEs(requestChanges(r));
@@ -424,7 +426,8 @@ export async function undoApproval(db: Db, actor: Actor, id: string) {
       .where(eq(teamMember.id, m.id));
     await tx
       .update(profileChangeRequest)
-      .set({ status: 'en_revision', reviewedBy: null, reviewedAt: null, before: null, updatedAt: new Date() })
+      // La solicitud vuelve con lo que mandó la coach, no con los ajustes de la dueña.
+      .set({ status: 'en_revision', bio: b.proposal.bio, certification: b.proposal.certification, reviewedBy: null, reviewedAt: null, before: null, updatedAt: new Date() })
       .where(eq(profileChangeRequest.id, r.id));
     // La coach ya no tiene el aviso de "aprobaron tu cambio"; a quienes aprueban se les vuelve a avisar.
     await tx.delete(notification).where(eq(notification.refId, answerRef(r.id)));
