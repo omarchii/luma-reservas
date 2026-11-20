@@ -82,6 +82,8 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
     setState(latest.current);
   }
   function patch(n: number, fn: (s: SlotState) => SlotState) {
+    // Algo cambiado después de descartar: el Deshacer de Descartar ya no debe borrarlo.
+    dropDiscardUndo();
     update((prev) => ({ ...prev, [n]: fn(prev[n]) }));
   }
 

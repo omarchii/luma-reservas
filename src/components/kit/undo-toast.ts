@@ -59,7 +59,8 @@ export function showUndo(message: string, undo: () => Promise<ActionResult<unkno
     left: UNDO_MS,
     startedAt: 0,
   };
-  if (paused && !focusInToaster()) paused = false;
+  // El foco ya no está en los avisos (Firefox no siempre manda blur): se reanudan, para que ninguno se quede sin límite.
+  if (paused && !focusInToaster()) resumeUndoToasts();
   active.set(id, a);
   issue(id, a, paused ? Infinity : UNDO_MS);
   return id;
@@ -77,7 +78,8 @@ export function pauseUndoToasts() {
   paused = true;
   const now = Date.now();
   for (const [id, a] of active) {
-    // Se descuenta lo que ya corrió. (Si sonner lo tuvo en pausa por el cursor, el mínimo evita que se vaya de golpe.)
+    // Se descuenta lo que ya corrió. Límite: si sonner ya lo tenía en pausa por el cursor, no lo sabemos y se
+    // descuenta de más; por eso le queda al menos 1 s.
     a.left = Math.max(MIN_LEFT_MS, a.left - Math.max(0, now - a.startedAt));
     issue(id, a, Infinity);
   }

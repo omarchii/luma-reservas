@@ -266,7 +266,11 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
     },
   });
   const { value: values, saved, errors, formError, conflict, saving, dirty } = form;
-  const set: FieldsProps['set'] = (field, v) => form.update((cur) => ({ ...cur, [field]: v }), field);
+  const set: FieldsProps['set'] = (field, v) => {
+    // Algo escrito después de descartar: el Deshacer de Descartar ya no debe borrarlo.
+    dropDiscardUndo();
+    form.update((cur) => ({ ...cur, [field]: v }), field);
+  };
 
   const hasFieldError = Object.keys(errors).length > 0;
   const barError = conflict > 0 ? 'Alguien más cambió esta ficha. Elige abajo qué hacer.' : (formError ?? (hasFieldError ? 'Revisa lo marcado y vuelve a guardar.' : null));

@@ -709,7 +709,7 @@ test.describe('Descartar y Deshacer', () => {
 
     test('en la ficha, Deshacer devuelve lo escrito con la barra de guardar', async ({ page }) => {
       await visit(page, '/panel/equipo');
-      await page.getByRole('link', { name: /Gaby/ }).first().click();
+      await page.getByRole('region', { name: 'Orden en tu página' }).getByRole('link', { name: /^Gaby/ }).first().click();
       await expect(page.getByRole('heading', { level: 1, name: /Gaby/ })).toBeVisible();
       const bio = page.getByLabel('Bio', { exact: true });
       const before = await bio.inputValue();

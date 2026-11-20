@@ -64,15 +64,21 @@ describe('showUndo', () => {
 });
 
 describe('pausa por foco', () => {
-  it('con foco queda sin límite y, si no corrió nada, al salir sigue con 7 s', async () => {
+  beforeEach(() => {
     vi.useFakeTimers();
+  });
+  afterEach(() => {
+    resumeUndoToasts();
+    vi.useRealTimers();
+  });
+
+  it('con foco queda sin límite y, si no corrió nada, al salir sigue con 7 s', async () => {
     showUndo('uno', async () => ({ ok: true as const, data: undefined }));
     const id = (last().opts as unknown as { id: string }).id;
     pauseUndoToasts();
     expect(last().opts).toMatchObject({ id, duration: Infinity });
   resumeUndoToasts();
     expect(last().opts).toMatchObject({ id, duration: UNDO_MS });
-    vi.useRealTimers();
   });
 
   it('un aviso que ya cerró no se vuelve a emitir', async () => {
@@ -152,5 +158,21 @@ describe('el tiempo sigue donde iba', () => {
     pauseUndoToasts();
     resumeUndoToasts();
     expect(last().opts.duration).toBe(4000);
+  });
+
+  it('un aviso que sale mientras está en pausa recibe 7 s al reanudar', () => {
+    showUndo('nueve', async () => ({ ok: true as const, data: undefined }));
+    pauseUndoToasts();
+    // El foco sigue dentro de los avisos (aquí no hay navegador: se simula).
+    vi.stubGlobal('document', { activeElement: { closest: () => ({}) } });
+    try {
+      showUndo('diez', async () => ({ ok: true as const, data: undefined }));
+      expect(last()).toMatchObject({ msg: 'diez', opts: { duration: Infinity } });
+      vi.advanceTimersByTime(5000);
+      resumeUndoToasts();
+      expect(last()).toMatchObject({ msg: 'diez', opts: { duration: UNDO_MS } });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
