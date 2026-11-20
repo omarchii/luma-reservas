@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, CircleAlert, Loader2 } from 'lucide-react';
+import { Check, Circle, CircleAlert, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { historyAction } from '@/app/panel/publicar/actions';
 import type { PublicationRow } from '@/lib/publish/view-types';
@@ -12,6 +12,8 @@ const ENDED = {
   fallo: { text: 'No se pudo publicar', icon: CircleAlert, tone: 'text-err-ink' },
   publicando: { text: 'Publicando…', icon: Loader2, tone: 'text-muted-foreground' },
 } as const;
+/** Un estado que no conocemos: se dice sin color ni ícono que prometa algo. */
+const UNKNOWN = { text: 'Sin datos de cómo terminó', icon: Circle, tone: 'text-muted-foreground' } as const;
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -43,7 +45,7 @@ export function HistoryList() {
       </h2>
       <ol aria-labelledby="historial">
         {rows.map((r) => {
-          const end = ENDED[r.status] ?? ENDED.lista;
+          const end: { text: string; icon: typeof Check; tone: string } = ENDED[r.status] ?? UNKNOWN;
           const Icon = end.icon;
           return (
             <li key={r.numero} className="flex min-h-16 items-center gap-3.5 border-t border-(--line) px-5 py-3 first:border-t-0 md:px-6">
@@ -51,7 +53,7 @@ export function HistoryList() {
                 {r.byName ? r.byName.trim().charAt(0).toUpperCase() : 'L'}
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
-                <b className="font-medium">{r.byName ? `${r.byName} publicó` : 'Publicación de arranque'}</b>
+                <b className="font-medium">{r.byName ? `${r.byName} ${r.status === 'publicando' ? 'está publicando' : 'publicó'}` : 'Publicación de arranque'}</b>
                 <span className="text-base text-muted-foreground">
                   Publicación {r.numero} · {capital(r.when)}
                 </span>

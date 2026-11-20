@@ -350,7 +350,7 @@ async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoSt
     changes: changeViews,
     missingAlt: missingAltSlots(current),
     invalidSettings,
-    running: run ? { numero: run.numero } : null,
+    running: run ? { numero: run.numero, startedAt: run.startedAt.toISOString() } : null,
     lastDone: done ? { numero: done.numero, when: formatWhen(done.finishedAt ?? done.startedAt, now), by: await userName(db, done.requestedBy) } : null,
     lastFailed: failed ? { numero: failed.numero } : null,
     lastFailedReason: failed ? (failed.errorDetail?.startsWith(DISPATCH_FAIL_MARK) ? 'aviso' : 'construccion') : null,

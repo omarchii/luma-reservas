@@ -33,7 +33,8 @@ export type PublishView = {
   missingAlt: number[];
   /** Grupos de Datos del estudio cuyo valor guardado ya no sirve: con alguno no se puede publicar. Vacía para quien no publica. */
   invalidSettings: string[];
-  running: { numero: number } | null;
+  /** La que está en curso; startedAt (ISO) para retomar los pasos de "Publicando" donde van. */
+  running: { numero: number; startedAt: string } | null;
   lastDone: { numero: number; when: string; by: string | null } | null;
   /** La última publicación terminó mal (y es más nueva que la última buena). */
   lastFailed: { numero: number } | null;

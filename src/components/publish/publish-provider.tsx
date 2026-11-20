@@ -227,9 +227,9 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
           await refresh();
         }
         return r;
-      } catch (err) {
+      } catch {
         newEpoch();
-        throw err;
+        return { ok: false as const, message: NETWORK_ERROR };
       }
     },
     [newEpoch, refresh, router],

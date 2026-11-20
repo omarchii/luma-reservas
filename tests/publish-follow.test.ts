@@ -20,13 +20,13 @@ describe('createEpoch', () => {
 describe('followStep', () => {
   it('empieza a seguir una publicación que arrancó en otra pestaña', () => {
     const changes = [{ summary: 'Teléfono' }] as PublishView['changes'];
-    const step = followStep(null, view({ running: { numero: 3 }, changes }));
+    const step = followStep(null, view({ running: { numero: 3, startedAt: '2026-11-19T15:00:00.000Z' }, changes }));
     expect(step).toEqual({ watching: { numero: 3, items: ['Teléfono'] }, result: null });
   });
 
   it('mientras sigue en curso no hay resultado', () => {
     const w = { numero: 3, items: ['a'] };
-    expect(followStep(w, view({ running: { numero: 3 } }))).toEqual({ watching: w, result: null });
+    expect(followStep(w, view({ running: { numero: 3, startedAt: '2026-11-19T15:00:00.000Z' } }))).toEqual({ watching: w, result: null });
   });
 
   it('terminó bien si es la última lista', () => {
@@ -40,12 +40,12 @@ describe('followStep', () => {
   });
 
   it('quien no puede publicar no sigue nada ni recibe resultado', () => {
-    expect(followStep(null, view({ canPublish: false, running: { numero: 3 } }))).toEqual({ watching: null, result: null });
+    expect(followStep(null, view({ canPublish: false, running: { numero: 3, startedAt: '2026-11-19T15:00:00.000Z' } }))).toEqual({ watching: null, result: null });
     expect(followStep({ numero: 3, items: [] }, view({ canPublish: false }))).toEqual({ watching: null, result: null });
   });
 
   it('si ya empezó otra, cierra la anterior y sigue la nueva', () => {
-    const step = followStep({ numero: 3, items: [] }, view({ running: { numero: 4 }, lastDone: { numero: 3, when: 'hoy', by: null } }));
+    const step = followStep({ numero: 3, items: [] }, view({ running: { numero: 4, startedAt: '2026-11-19T15:00:00.000Z' }, lastDone: { numero: 3, when: 'hoy', by: null } }));
     expect(step.result).toEqual({ type: 'ok', when: 'hoy', items: [] });
     expect(step.watching).toEqual({ numero: 4, items: [] });
   });

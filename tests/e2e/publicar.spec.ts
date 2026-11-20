@@ -138,7 +138,8 @@ test.describe('Publicar · historial', () => {
     await cambiarTelefono(page, telefonoNuevo());
     await visit(page, '/panel/publicar');
     await page.getByRole('button', { name: PUBLISH_BUTTON }).click();
-    // Mientras se publica se ven los pasos.
+    // Mientras se publica se ven los pasos. Igual de seguro que "Publicando tu página…" en la otra prueba: el
+    // simulador tarda 2 s y el panel pregunta cada 5 s, así que los pasos siguen a la vista al menos hasta esa consulta.
     await expect(page.getByText('Juntando tus cambios')).toBeVisible();
     await expect(page.getByRole('heading', { name: PUBLISH_DONE })).toBeVisible(PUBLISHING);
     const { lastDone } = await (await page.request.get('/api/publicacion')).json();

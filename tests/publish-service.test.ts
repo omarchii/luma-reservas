@@ -99,7 +99,7 @@ describe('publicar', () => {
     // Lo que se guarde mientras tanto no entra en esta publicación.
     await cambiarTelefono(duena, '+52 998 407 8399');
     expect(((await row(2)).snapshot as SiteSnapshot).estudio.contacto.telefono).toBe('+52 998 407 8310');
-    expect((await getPublishView(db, duena, storage)).running).toEqual({ numero: 2 });
+    expect((await getPublishView(db, duena, storage)).running).toMatchObject({ numero: 2 });
 
     f.finish({ state: 'done', ok: true, runId: 'r1', detail: 'ok' });
     await refreshPublication(db, f.publisher);
@@ -298,7 +298,7 @@ describe('publicar: número de corrida, aviso incierto y plazos', () => {
     const { numero } = await startPublication(db, duena, f.publisher);
     warn.mockRestore();
     expect(await row(numero)).toMatchObject({ status: 'publicando', runId: null, errorDetail: null });
-    expect((await getPublishView(db, duena, storage)).running).toEqual({ numero });
+    expect((await getPublishView(db, duena, storage)).running).toMatchObject({ numero });
   });
 
   it('los 15 minutos cuentan desde que la corrida empieza, no desde la fila', async () => {

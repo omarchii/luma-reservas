@@ -13,9 +13,9 @@ export const photoAlt = (subject: string, now: boolean) => (now ? `Foto nueva de
 
 const EYEBROW = 'mb-1.5 block text-[13px] leading-tight font-medium tracking-[.14em] uppercase';
 
-/** Una mitad del antes y el ahora (diseño .chg .ba): "Hoy en tu página" en tinte, "Como va a quedar" en verde suave. */
+/** Una mitad del antes y el ahora (diseño .chg .ba): "Hoy en tu página" en tinte, "Cómo va a quedar" en verde suave. */
 function SideBox({ side, subject, now = false }: { side: ChangeSide<PhotoUrls>; subject: string; now?: boolean }) {
-  const label = now ? 'Como va a quedar' : 'Hoy en tu página';
+  const label = now ? 'Cómo va a quedar' : 'Hoy en tu página';
   const box = cn('min-w-0 rounded-md px-4 py-3.5 text-base leading-normal', now ? 'bg-ok-soft text-ink' : 'bg-tint text-muted-foreground');
   const tag = <span className={cn(EYEBROW, now ? 'text-ok' : 'text-muted-foreground')}>{label}</span>;
   if (side.type === 'photo') {
