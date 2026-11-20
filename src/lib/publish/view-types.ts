@@ -40,3 +40,6 @@ export type PublishView = {
   /** Dónde falló la última: al pedir la publicación ('aviso') o al armar la página ('construccion'). */
   lastFailedReason: 'aviso' | 'construccion' | null;
 };
+
+/** Un renglón del historial de publicaciones. `byName` null: la publicación de arranque (la hizo el sistema). */
+export type PublicationRow = { numero: number; status: 'publicando' | 'lista' | 'fallo'; when: string; byName: string | null };

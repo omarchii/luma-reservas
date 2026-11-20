@@ -5,7 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from 'sonner';
 import { publishAction, revertChangeAction, undoRevertAction } from '@/app/panel/publicar/actions';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { PUBLISH_DONE, PUBLISH_FAILED, UNDO_MS } from '@/lib/publish/messages';
+import { showUndo } from '@/components/kit/undo-toast';
+import { PUBLISH_DONE, PUBLISH_FAILED } from '@/lib/publish/messages';
 import type { UndoPayload } from '@/lib/publish/revert';
 import type { ChangeView, PublishView } from '@/lib/publish/view-types';
 import { createEpoch, followStep, outcomeAfterReviewClosed, type Outcome, type Watching } from './follow';
@@ -13,6 +14,7 @@ import { createEpoch, followStep, outcomeAfterReviewClosed, type Outcome, type W
 export type { Outcome } from './follow';
 
 const EVERY_FEW_SECONDS = 5_000;
+const UNDONE = 'Listo, quedó como lo tenías.';
 
 type Ctx = {
   view: PublishView;
@@ -40,58 +42,6 @@ export function usePublish() {
 }
 
 const isDesktop = () => window.matchMedia('(min-width: 768px)').matches;
-
-let undoCount = 0;
-
-/**
- * El aviso de "Deshacer" dura UNDO_MS. Sonner (2.0) lo pausa con el puntero encima, pero no con el foco del
- * teclado: mientras el foco está dentro del aviso se vuelve a mostrar sin límite, y al salir vuelve a contar.
- * Devuelve la función que deja de escuchar el foco (también la llaman el botón y el cierre del aviso).
- */
-function showUndo(message: string, onUndo: () => void): () => void {
-  undoCount += 1;
-  const id = `deshacer-${undoCount}`;
-  // Sonner no pone el id en la página: el aviso lleva una clase propia para reconocerlo.
-  const mark = `luma-${id}`;
-  let focused = false;
-  const inThisToast = (n: EventTarget | null) => n instanceof Element && !!n.closest(`.${mark}`);
-  let stopped = false;
-  const stop = () => {
-    if (stopped) return;
-    stopped = true;
-    document.removeEventListener('focusin', onIn);
-    document.removeEventListener('focusout', onOut);
-  };
-  const show = (duration: number) =>
-    toast(message, {
-      id,
-      duration,
-      className: mark,
-      action: {
-        label: 'Deshacer',
-        onClick: () => {
-          stop();
-          onUndo();
-        },
-      },
-      onDismiss: stop,
-      onAutoClose: stop,
-    });
-  function onIn(e: FocusEvent) {
-    if (focused || !inThisToast(e.target)) return;
-    focused = true;
-    show(Infinity);
-  }
-  function onOut(e: FocusEvent) {
-    if (!focused || inThisToast(e.relatedTarget)) return;
-    focused = false;
-    show(UNDO_MS);
-  }
-  show(UNDO_MS);
-  document.addEventListener('focusin', onIn);
-  document.addEventListener('focusout', onOut);
-  return stop;
-}
 
 /**
  * Único dueño del estado de la publicación en el navegador (como useUnreadCount con los avisos).
@@ -263,10 +213,7 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
     publishRef.current = publish;
   }, [publish]);
 
-  // Deja de escuchar el foco del último Deshacer; también al desmontar el provider (al salir del panel).
-  const stopUndo = useRef<() => void>(() => {});
-  useEffect(() => () => stopUndo.current(), []);
-
+  /** El Deshacer del aviso (kit showUndo): vuelve a poner el cambio y trae la vista nueva. El aviso dice cómo terminó. */
   const undo = useCallback(
     async (payload: UndoPayload) => {
       newEpoch();
@@ -276,14 +223,13 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
         if (r.ok) {
           setView(r.data);
           router.refresh();
-          toast.success('Listo, quedó como lo tenías.');
         } else {
-          toast.error(r.message);
           await refresh();
         }
-      } catch {
+        return r;
+      } catch (err) {
         newEpoch();
-        toast.error(NETWORK_ERROR);
+        throw err;
       }
     },
     [newEpoch, refresh, router],
@@ -305,9 +251,7 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
         }
         setView(r.data.view);
         router.refresh();
-        // Solo un Deshacer a la vez escucha el foco: el anterior deja de hacerlo.
-        stopUndo.current();
-        stopUndo.current = showUndo(r.data.message, () => void undo(r.data.undo));
+        showUndo(r.data.message, () => undo(r.data.undo), UNDONE);
       } catch {
         newEpoch();
         toast.error(NETWORK_ERROR);

@@ -128,6 +128,29 @@ test.describe('publicar (dueña)', () => {
   });
 });
 
+test.describe('Publicar · historial', () => {
+  test.use({ storageState: DUENA });
+  test.beforeEach(() => rmSync(SIM, { force: true }));
+  test.beforeEach(async ({ page }) => ensureGalleryDescribed(page));
+
+  test('después de publicar, el historial muestra la publicación nueva arriba', async ({ page }) => {
+    await cambiarTelefono(page, telefonoNuevo());
+    await visit(page, '/panel/publicar');
+    await page.getByRole('button', { name: PUBLISH_BUTTON }).click();
+    // Mientras se publica se ven los pasos.
+    await expect(page.getByText('Juntando tus cambios')).toBeVisible();
+    await expect(page.getByRole('heading', { name: PUBLISH_DONE })).toBeVisible(PUBLISHING);
+    const { lastDone } = await (await page.request.get('/api/publicacion')).json();
+
+    await reload(page);
+    await expect(page.getByRole('heading', { name: 'Tu página está al día' })).toBeVisible();
+    const historial = page.getByRole('list', { name: 'Lo que se ha publicado' });
+    const primera = historial.getByRole('listitem').first();
+    await expect(primera).toContainText(`Publicación ${lastDone.numero}`);
+    await expect(primera).toContainText('Ximena publicó');
+  });
+});
+
 test.describe('Mi perfil (coach)', () => {
   test.use({ storageState: COACH });
 

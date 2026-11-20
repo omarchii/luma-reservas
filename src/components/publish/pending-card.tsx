@@ -20,13 +20,13 @@ export function PendingCard() {
   const rest = view.count - shown.length;
   const photos = view.changes.flatMap((c) => (c.after.type === 'photo' && c.after.photo ? [{ id: c.id, src: c.after.photo.small, alt: photoAlt(c.subject, true) }] : [])).slice(0, PHOTOS);
   return (
-    <section aria-labelledby="sin-publicar" className="flex flex-col gap-5 rounded-3xl bg-foreground p-7 text-background shadow-xl">
+    <section aria-labelledby="sin-publicar" className="flex flex-col gap-5 rounded-xl bg-ink p-7 text-background shadow-[var(--shadow)]">
       <div className="flex items-start gap-4">
         <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-background/15">
           <Send className="size-6" />
         </span>
         <div>
-          <h2 id="sin-publicar" className="font-heading text-3xl">
+          <h2 id="sin-publicar" className="text-3xl">
             Tienes {view.count === 1 ? '1 cambio' : `${view.count} cambios`} sin publicar
           </h2>
           <p className="text-background/80">{savedNotVisibleText(view.count)}</p>
@@ -34,7 +34,7 @@ export function PendingCard() {
       </div>
       <ul className="grid gap-2 sm:grid-cols-2">
         {shown.map((c) => (
-          <li key={c.id} className="rounded-xl bg-background/10 px-4 py-3">
+          <li key={c.id} className="rounded-md bg-background/10 px-4 py-3">
             {c.summary}
           </li>
         ))}
@@ -49,7 +49,7 @@ export function PendingCard() {
           ))}
         </ul>
       )}
-      <p className="text-base text-background/80">Antes de publicar verás el antes y el ahora de cada cambio.</p>
+      <p className="text-base text-background/80">Antes de publicar verás cómo está hoy y cómo va a quedar cada cambio.</p>
       {view.readOnly ? (
         // "Ver como": se ve la tarjeta, pero el botón va apagado y dice por qué.
         <div className="flex flex-col gap-2">

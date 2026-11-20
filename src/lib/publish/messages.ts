@@ -9,7 +9,7 @@ export const MISSING_ALT = 'Primero describe la foto que falta en la galería. D
 export const CHANGE_GONE = 'Alguien más cambió esto hace un momento. Ya ves lo nuevo.';
 export const NOT_REVERTIBLE = 'Este cambio no se puede regresar desde aquí. Cámbialo desde su pantalla.';
 export const WAIT_PUBLISHING = 'Espera a que termine de publicarse tu página.';
-export const PUBLISH_DONE = '¡Listo! Tu página ya está actualizada';
+export const PUBLISH_DONE = '¡Listo! Ya está en tu página';
 
 export const countText = (n: number) => (n === 1 ? '1 cambio sin publicar' : `${n} cambios sin publicar`);
 /**
@@ -29,8 +29,6 @@ export const VIEW_AS_NO_PUBLISH = 'Estás viendo como otra persona: aquí no se 
 export const LAST_PUBLISH_FAILED = 'La última vez no se pudo publicar. Tus cambios siguen guardados; puedes intentarlo otra vez.';
 /** Sin cambios pendientes no hay nada "guardado" que prometer: solo se dice que falló. */
 export const LAST_PUBLISH_FAILED_SHORT = 'La última vez no se pudo publicar.';
-/** Cuánto dura el aviso con Deshacer después de regresar un cambio (se pausa con el puntero o el foco encima). */
-export const UNDO_MS = 20_000;
 /** Qué hacer después de una falla, según dónde falló: el aviso a GitHub (internet) o el armado de la página. */
 export const FAIL_HINT = {
   aviso: 'Revisa que tengas internet y vuelve a intentar. Si vuelve a pasar, avísale a quien te ayuda con el sistema.',
