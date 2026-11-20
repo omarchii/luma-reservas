@@ -1,5 +1,4 @@
 import { eq } from 'drizzle-orm';
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
@@ -20,12 +19,9 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
   const [account] = t.userId ? await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, t.userId)) : [];
 
   return (
-    <div className="mx-auto max-w-5xl">
+    // El encabezado (con el nombre guardado) lo pone la ficha; la vuelta a Equipo, las migas del armazón.
+    <div className="mx-auto max-w-[1100px] pb-8">
       <CrumbName name={t.name} />
-      <Link href="/panel/equipo" className="mb-4 inline-flex min-h-12 items-center text-primary hover:underline">
-        ← Equipo
-      </Link>
-      <h1 className="mb-6 font-heading text-4xl">{t.name}</h1>
       <TeamMemberForm
         initial={{ name: t.name, role: t.role, certification: t.certification, bio: t.bio, kind: t.kind, photoId: t.photoId }}
         existing={{ id: t.id, version: t.version, visible: t.visible, photoUrl: t.photo?.small ?? null, linkedAccount: account ?? null }}
