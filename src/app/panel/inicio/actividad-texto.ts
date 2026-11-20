@@ -13,16 +13,23 @@ export function timeLabel(date: Date): string {
  */
 const WITH_SUBJECT = new Set(['perfil.solicitar', 'perfil.corregir']);
 
+/** Frases completas que escribe LÜMA sola al terminar una publicación (publish/service): van tal cual. */
+const AS_IS = new Set(['web.publicada', 'web.publicar_fallo']);
+
+/** Empieza con "se", artículo o "no": ya es una frase completa y no lleva "LÜMA" adelante. */
+const NOT_A_VERB = /^(se|la|el|los|las|no)\s/i;
+
 /**
  * La frase de "Lo último que pasó". La bitácora guarda el verbo sin quién ("Cambió el teléfono…"):
  * se antepone el nombre de pila ("Ximena cambió el teléfono…"). Lo que hizo LÜMA sola (sin cuenta)
- * lleva "LÜMA" si empieza con verbo ("LÜMA trajo la foto…"); si es impersonal ("Se cargó…"), va tal cual.
+ * lleva "LÜMA" si empieza con verbo ("LÜMA trajo la foto…"); si ya es una frase completa
+ * ("Se cargó…", "La página quedó publicada"), va tal cual.
  */
 export function activityText(item: { actorName: string | null; summary: string; action?: string | null }): string {
   const { summary } = item;
-  if (item.action && WITH_SUBJECT.has(item.action)) return summary;
+  if (item.action && (WITH_SUBJECT.has(item.action) || AS_IS.has(item.action))) return summary;
   const lower = `${summary.charAt(0).toLowerCase()}${summary.slice(1)}`;
-  if (item.actorName === null || item.actorName === 'LÜMA') return /^se\s/i.test(summary) ? summary : `LÜMA ${lower}`;
+  if (item.actorName === null || item.actorName === 'LÜMA') return NOT_A_VERB.test(summary) ? summary : `LÜMA ${lower}`;
   const first = item.actorName.trim().split(/\s+/)[0];
   if (summary.startsWith(`${first} `)) return summary;
   return `${first} ${lower}`;

@@ -15,10 +15,10 @@ const WEB_NAME = WEB_URL.replace(/^https?:\/\//, '').replace(/\/$/, '');
 const PHOTO = '/entrar/estudio.webp';
 const PHOTO_ALT = 'Dos alumnas en clase de reformer frente a los espejos de arco del estudio LÜMA';
 
-// Botones sobre la foto (kit .btn.light y .btn.glass).
+// Botones sobre la foto (kit .btn.light y .btn.glass). El halo del cursor no sale si el botón está apagado (aria-disabled).
 const LIGHT = cn(
   buttonVariants({ size: 'lg' }),
-  'bg-[#fffdf8] text-[#2c2c2c] not-disabled:not-aria-busy:hover:bg-white hover:shadow-[0_0_0_4px_rgba(255,255,255,.28)] focus-visible:ring-[#fffdf8] focus-visible:ring-offset-transparent',
+  'bg-[#fffdf8] text-[#2c2c2c] not-disabled:not-aria-busy:hover:bg-white not-aria-disabled:hover:shadow-[0_0_0_4px_rgba(255,255,255,.28)] focus-visible:ring-[#fffdf8] focus-visible:ring-offset-transparent',
 );
 const GLASS = cn(
   buttonVariants({ size: 'lg' }),
@@ -98,7 +98,7 @@ export function Portada({ className }: { className?: string }) {
       {view.readOnly ? (
         // "Ver como": se ve la portada; el botón va apagado (aria-disabled, sigue al alcance del Tab) y dice por qué.
         <div className="flex flex-col gap-2">
-          <button type="button" aria-disabled="true" aria-describedby="inicio-ver-como" className={cn(LIGHT, 'cursor-not-allowed opacity-60 active:scale-100')}>
+          <button type="button" aria-disabled="true" aria-describedby="inicio-ver-como" className={cn(LIGHT, 'cursor-not-allowed opacity-60 not-disabled:not-aria-busy:hover:bg-[#fffdf8] active:scale-100')}>
             Revisar y publicar
           </button>
           <p id="inicio-ver-como">{VIEW_AS_NO_PUBLISH}</p>

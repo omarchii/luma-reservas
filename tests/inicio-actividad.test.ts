@@ -17,6 +17,12 @@ describe('activityText', () => {
     expect(activityText({ actorName: null, summary: 'Agregó a Ximena (Dueña)' })).toBe('LÜMA agregó a Ximena (Dueña)');
     expect(activityText({ actorName: 'LÜMA', summary: 'Se cargó el equipo que mostraba la página', action: 'contenido.cargar' })).toBe('Se cargó el equipo que mostraba la página');
   });
+  it('deja tal cual el final de una publicación', () => {
+    expect(activityText({ actorName: 'LÜMA', summary: 'La página quedó publicada', action: 'web.publicada' })).toBe('La página quedó publicada');
+    expect(activityText({ actorName: 'LÜMA', summary: 'No se pudo publicar la página', action: 'web.publicar_fallo' })).toBe('No se pudo publicar la página');
+    // Aunque falte la acción, una frase que empieza con artículo no lleva "LÜMA".
+    expect(activityText({ actorName: null, summary: 'La página quedó publicada' })).toBe('La página quedó publicada');
+  });
 });
 
 describe('timeLabel', () => {
