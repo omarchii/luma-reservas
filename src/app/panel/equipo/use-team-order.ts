@@ -13,6 +13,9 @@ export type TeamItem = { id: string; name: string; role: string; certification: 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 const idsOf = (items: readonly TeamItem[]) => items.map((i) => i.id);
 
+/** Cómo se deslizan las filas al reordenar (parecido al resorte de --e-spring). */
+export const SLIDE = { type: 'spring', stiffness: 238, damping: 24.5, mass: 1 } as const;
+
 export type TeamOrder = ReturnType<typeof useTeamOrder>;
 
 /**
@@ -22,6 +25,7 @@ export type TeamOrder = ReturnType<typeof useTeamOrder>;
 export function useTeamOrder(initial: TeamItem[]) {
   const router = useRouter();
   const [items, setItems] = useState(initial);
+  const [moves, setMoves] = useState(0); // sube solo al mover o regresar: las filas se animan solo entonces
   const [saving, setSaving] = useState(false);
   const [announce, setAnnounce] = useState('');
   const listRef = useRef<HTMLUListElement>(null); // para encontrar la fila que destella
@@ -57,6 +61,7 @@ export function useTeamOrder(initial: TeamItem[]) {
   function show(next: TeamItem[]) {
     latest.current = next;
     setItems(next);
+    setMoves((m) => m + 1);
   }
 
   function fail(message: string, quiet: boolean) {
@@ -149,5 +154,5 @@ export function useTeamOrder(initial: TeamItem[]) {
     });
   }
 
-  return { items, announce, move, listRef };
+  return { items, announce, move, listRef, moves };
 }

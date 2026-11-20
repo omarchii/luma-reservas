@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import type { TeamItem } from './use-team-order';
+import { SLIDE, type TeamItem } from './use-team-order';
 
 /** Una solicitud por revisar, ya en palabras ("Gaby pidió cambiar la foto"). */
 export type TeamRequest = { id: string; name: string; title: string; when: string; photoUrl: string | null };
@@ -81,10 +81,8 @@ export function PhoneRequests({ requests }: { requests: TeamRequest[] }) {
   );
 }
 
-const SLIDE = { duration: 0.52, ease: [0.22, 1, 0.36, 1] } as const;
-
 /** La tira de la página (solo quienes salen), en el orden de la lista; se desliza al reordenar. */
-export function Film({ items }: { items: TeamItem[] }) {
+export function Film({ items, moves }: { items: TeamItem[]; moves: number }) {
   const titleId = useId();
   const shown = items.filter((i) => i.visible);
   return (
@@ -108,7 +106,7 @@ export function Film({ items }: { items: TeamItem[] }) {
             role="list"
           >
             {shown.map((i) => (
-              <motion.figure layout transition={SLIDE} key={i.id} role="listitem" className="relative aspect-[3/4] w-[92px] flex-none snap-start overflow-hidden rounded-[16px] bg-rose">
+              <motion.figure layout="position" layoutDependency={moves} transition={SLIDE} key={i.id} role="listitem" className="relative aspect-[3/4] w-[92px] flex-none snap-start overflow-hidden rounded-[16px] bg-rose">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {i.photoUrl ? <img src={i.photoUrl} alt="" className="size-full object-cover object-[50%_18%]" /> : <span className="block size-full bg-tint" />}
                 <figcaption className="absolute inset-x-0 bottom-0 truncate bg-[linear-gradient(to_top,rgba(0,0,0,.78),transparent)] px-2 pt-[18px] pb-[7px] font-heading text-sm leading-[1.1] text-white">

@@ -15,13 +15,12 @@ import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { AddMemberSheet } from './add-member-sheet';
 import { DesktopRequests, Film, PhoneRequests, type TeamRequest } from './team-aside';
-import { useTeamOrder, type TeamItem as Item, type TeamOrder as Order } from './use-team-order';
+import { useTeamOrder, type TeamItem as Item, SLIDE, type TeamOrder as Order } from './use-team-order';
 
 type Dir = -1 | 1;
 
 const upId = (id: string) => `subir-${id}`;
 const downId = (id: string) => `bajar-${id}`;
-const SLIDE = { duration: 0.52, ease: [0.22, 1, 0.36, 1] } as const;
 const LIST_LABEL = 'Orden en tu página';
 
 /**
@@ -104,7 +103,7 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
 
           <aside className="flex min-w-0 flex-col gap-6" aria-label={requests?.length ? 'Solicitudes y vista previa' : undefined}>
             {requests && <DesktopRequests requests={requests} />}
-            {n > 0 && <Film items={order.items} />}
+            {n > 0 && <Film items={order.items} moves={order.moves} />}
           </aside>
         </div>
 
@@ -118,9 +117,8 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
 // Lista que se puede reordenar.
 
 function SortableList({ order, ordering }: { order: Order; ordering: boolean }) {
-  const { items, announce, move, listRef } = order;
+  const { items, announce, move, listRef, moves } = order;
   const dndId = useId(); // ids iguales en servidor y navegador (evita error de hidratación)
-  // Después de mover con flechas, el foco sigue a la persona movida (se aplica ya pintada la lista nueva).
   // Mientras se arrastra (y un momento después, lo que tarda dnd-kit en asentar la fila) las filas no se
   // animan con Motion: dnd-kit ya las mueve y se animarían dos veces.
   const [dragging, setDragging] = useState(false);
@@ -134,6 +132,7 @@ function SortableList({ order, ordering }: { order: Order; ordering: boolean }) 
     clearTimeout(settle.current);
     settle.current = setTimeout(() => setDragging(false), 300);
   };
+  // Después de mover con flechas, el foco sigue a la persona movida (se aplica ya pintada la lista nueva).
   const [focusAfter, setFocusAfter] = useState<{ id: string; dir: Dir } | null>(null);
 
   useEffect(() => {
@@ -164,6 +163,8 @@ function SortableList({ order, ordering }: { order: Order; ordering: boolean }) 
     const to = index + dir;
     if (to < 0 || to >= items.length) return;
     const moved = items[index];
+    clearTimeout(settle.current);
+    setDragging(false);
     // El aviso de deshacer ("Moviste a … al lugar …") ya lo anuncia: no se repite aquí.
     move(arrayMove(items, index, to), moved);
     setFocusAfter({ id: moved.id, dir });
@@ -197,7 +198,7 @@ function SortableList({ order, ordering }: { order: Order; ordering: boolean }) 
         <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
           <ul ref={listRef} className="relative flex flex-col">
             {items.map((item, index) => (
-              <SortableRow key={item.id} item={item} index={index} total={items.length} ordering={ordering} dragging={dragging} onStep={step} />
+              <SortableRow key={item.id} item={item} index={index} total={items.length} ordering={ordering} dragging={dragging} moves={moves} onStep={step} />
             ))}
           </ul>
         </SortableContext>
@@ -208,7 +209,7 @@ function SortableList({ order, ordering }: { order: Order; ordering: boolean }) 
 
 const rowClass = 'relative rounded-[14px] border-t border-border bg-surface first:border-t-transparent';
 
-function SortableRow({ item, index, total, ordering, dragging, onStep }: { item: Item; index: number; total: number; ordering: boolean; dragging: boolean; onStep: (i: number, d: Dir) => void }) {
+function SortableRow({ item, index, total, ordering, dragging, moves, onStep }: { item: Item; index: number; total: number; ordering: boolean; dragging: boolean; moves: number; onStep: (i: number, d: Dir) => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
     attributes: { roleDescription: 'persona que se puede mover' },
@@ -219,7 +220,8 @@ function SortableRow({ item, index, total, ordering, dragging, onStep }: { item:
     <motion.li
       ref={setNodeRef}
       data-k={item.id}
-      layout={!dragging}
+      layout={dragging ? false : 'position'}
+      layoutDependency={moves}
       transition={SLIDE}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(rowClass, isDragging && 'z-10 border-t-transparent shadow-[var(--shadow-lg),0_0_0_1.5px_var(--ink)]')}
