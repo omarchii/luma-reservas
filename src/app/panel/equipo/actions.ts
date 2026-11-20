@@ -7,7 +7,7 @@ import { runAction, runReadAction, type ActionResult } from '@/lib/action-result
 import { UserFacingError } from '@/lib/errors';
 import { assertCan } from '@/lib/permissions/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
-import { approveProfileChange, rejectProfileChange, type ReviewOpts } from '@/lib/team/requests';
+import { approveProfileChange, rejectProfileChange, undoApproval, type ReviewOpts } from '@/lib/team/requests';
 import type { TeamInputOutput } from '@/lib/team/schemas';
 import {
   createTeamMember,
@@ -82,6 +82,12 @@ export async function approveRequestAction(id: string, adjustments: unknown, rev
 
 export async function rejectRequestAction(id: string, reason: string, review: ReviewOpts): Promise<ActionResult<void>> {
   const r = await runAction((actor) => rejectProfileChange(db, actor, str(id), typeof reason === 'string' ? reason : '', review));
+  if (r.ok) refresh();
+  return r;
+}
+
+export async function undoApprovalAction(id: string): Promise<ActionResult<void>> {
+  const r = await runAction((actor) => undoApproval(db, actor, str(id)));
   if (r.ok) refresh();
   return r;
 }

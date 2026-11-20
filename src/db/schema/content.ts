@@ -72,8 +72,17 @@ export const profileChangeRequest = pgTable(
     reviewedBy: text('reviewed_by').references(() => user.id, { onDelete: 'set null' }),
     reviewedAt: ts('reviewed_at'),
     rejectReason: text('reject_reason'),
-    /** Cómo estaba la ficha antes de aprobar y la versión que quedó: para "Deshacer la aprobación". */
-    before: jsonb('before').$type<{ bio: string; certification: string; photoId: string | null; version: number }>(),
+    /**
+     * Cómo estaba la ficha antes de aprobar y la versión que quedó, más lo que mandó la coach (`proposal`, antes de
+     * los ajustes de la dueña): para "Deshacer la aprobación".
+     */
+    before: jsonb('before').$type<{
+      bio: string;
+      certification: string;
+      photoId: string | null;
+      version: number;
+      proposal: { bio: string | null; certification: string | null };
+    }>(),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
