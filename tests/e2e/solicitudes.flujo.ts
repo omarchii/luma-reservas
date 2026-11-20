@@ -107,7 +107,7 @@ test('la dueña rechaza una foto con un motivo y la coach lo ve', async () => {
   await expect(duena).toHaveURL(/\/panel\/equipo$/);
 
   await visit(coach, '/panel/avisos');
-  await expect(coach.getByText('No se aprobó tu cambio de la foto. Entra para ver el motivo.')).toBeVisible();
+  await expect(coach.getByText('Ximena te pidió un ajuste a tu cambio de la foto. Entra para leerlo.')).toBeVisible();
   await visit(coach, '/panel/mi-perfil');
   await expect(coach.getByText('No se aprobó tu cambio de la foto', { exact: false })).toBeVisible();
   await expect(coach.getByText('Motivo: La foto salió muy oscura, manda otra con más luz.')).toBeVisible();

@@ -19,6 +19,7 @@ import {
   submitProfileChange,
   withdrawProfileChange,
 } from '@/lib/team/requests';
+import { ADJUST_REASONS } from '@/lib/team/adjust-reasons';
 import { updateTeamMember } from '@/lib/team/service';
 import { createTestDb, makeMember } from './helpers/db';
 
@@ -263,8 +264,8 @@ describe('aprobar y rechazar', () => {
     );
     expect((await ficha()).version).toBe(1);
     // Rechazarla sí se puede, con una frase que tiene sentido.
-    await rejectProfileChange(db, duena, r.id, '', await visto(r.id));
-    expect((await listNotifications(db, coach.id))[0].message).toBe('No se aprobó tu cambio.');
+    await rejectProfileChange(db, duena, r.id, 'Ajusta esto, por favor.', await visto(r.id));
+    expect((await listNotifications(db, coach.id))[0].message).toBe('Ximena te pidió un ajuste a tu cambio. Entra para leerlo.');
   });
 
   it('no se aprueba dos veces ni la propia', async () => {
@@ -274,7 +275,7 @@ describe('aprobar y rechazar', () => {
     await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toThrow('ya se revisó');
     // Conflicto: la pantalla ofrece "Ver la versión nueva".
     await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toBeInstanceOf(ConflictError);
-    await expect(rejectProfileChange(db, duena, id, '', seen)).rejects.toBeInstanceOf(ConflictError);
+    await expect(rejectProfileChange(db, duena, id, 'Ajusta esto, por favor.', seen)).rejects.toBeInstanceOf(ConflictError);
 
     const both = await makeMember(db, { name: 'Andrea', role: 'coach', permissions: ['perfil.proponer', 'perfil.aprobar'] });
     await db.insert(teamMember).values({ name: 'Andrea', role: 'Instructora', kind: 'instructora', sortOrder: 2, userId: both.id });
@@ -293,7 +294,7 @@ describe('aprobar y rechazar', () => {
     await expect(approveProfileChange(db, duena, id, {}, seen)).rejects.toBeInstanceOf(ConflictError);
     expect((await ficha()).bio).toBe('Bio vieja.');
     // Rechazarla sí se puede, para que no se quede atorada.
-    await rejectProfileChange(db, duena, id, '', seen);
+    await rejectProfileChange(db, duena, id, 'Ajusta esto, por favor.', seen);
     expect((await getRequestForReview(db, storage, duena, id))?.request.status).toBe('rechazada');
     expect(await countPendingRequests(db, duena)).toBe(0);
     expect((await ficha()).bio).toBe('Bio vieja.');
@@ -305,12 +306,31 @@ describe('aprobar y rechazar', () => {
     expect((await ficha()).bio).toBe('Bio vieja.');
   });
 
+  it('pedir un ajuste exige el mensaje', async () => {
+    const id = await abrir();
+    await expect(rejectProfileChange(db, duena, id, '   ', await visto(id))).rejects.toThrow('Escríbele qué ajustar.');
+    const err = await rejectProfileChange(db, duena, id, '   ', await visto(id)).catch((e) => e);
+    expect(err.field).toBe('rejectReason');
+  });
+
+  it('el aviso a la coach dice quién le pidió el ajuste', async () => {
+    const id = await abrir();
+    await rejectProfileChange(db, duena, id, 'Muy larga, ¿la acortas?', await visto(id));
+    expect((await listNotifications(db, coach.id))[0].message).toBe('Ximena te pidió un ajuste a tu cambio de la bio y la certificación. Entra para leerlo.');
+    expect((await getMyProfile(db, storage, coach))?.last?.reviewer?.name).toBe(duena.name);
+  });
+
+  it('los motivos de un toque escriben un mensaje completo', () => {
+    expect(ADJUST_REASONS.map((r) => r.label)).toEqual(['Foto movida o oscura', 'Texto muy largo', 'Falta un dato', 'Otra cosa']);
+    expect(ADJUST_REASONS[0].message).toMatch(/foto/);
+  });
+
   it('rechazar guarda el motivo, no toca la ficha y avisa a la coach', async () => {
     const id = await abrir();
     await rejectProfileChange(db, duena, id, 'Usa tu foto del estudio, por favor.', await visto(id));
     expect((await ficha()).bio).toBe('Bio vieja.');
     expect((await getMyProfile(db, storage, coach))?.last).toMatchObject({ status: 'rechazada', rejectReason: 'Usa tu foto del estudio, por favor.' });
-    expect((await listNotifications(db, coach.id))[0].message).toBe('No se aprobó tu cambio de la bio y la certificación. Entra para ver el motivo.');
+    expect((await listNotifications(db, coach.id))[0].message).toBe('Ximena te pidió un ajuste a tu cambio de la bio y la certificación. Entra para leerlo.');
   });
 
   it('si la coach corrigió después de abrirla, no se aprueba ni se rechaza', async () => {
@@ -321,7 +341,7 @@ describe('aprobar y rechazar', () => {
     const approve = await approveProfileChange(db, duena, id, {}, seen).catch((e) => e);
     expect(approve).toBeInstanceOf(ConflictError);
     expect(approve.message).toBe(msg);
-    const reject = await rejectProfileChange(db, duena, id, '', seen).catch((e) => e);
+    const reject = await rejectProfileChange(db, duena, id, 'Ajusta esto, por favor.', seen).catch((e) => e);
     expect(reject).toBeInstanceOf(ConflictError);
     expect(reject.message).toBe(msg);
     // Una fecha que no es fecha tampoco pasa.
@@ -349,7 +369,7 @@ describe('aprobar y rechazar', () => {
     const approve = await approveProfileChange(db, duena, id, {}, seen).catch((e) => e);
     expect(approve).toBeInstanceOf(ConflictError);
     expect(approve.message).toBe(msg);
-    await expect(rejectProfileChange(db, duena, id, '', seen)).rejects.toThrow(msg);
+    await expect(rejectProfileChange(db, duena, id, 'Ajusta esto, por favor.', seen)).rejects.toThrow(msg);
     expect((await ficha()).bio).toBe('Bio vieja.');
 
     await approveProfileChange(db, duena, id, {}, await visto(id));
@@ -361,7 +381,7 @@ describe('aprobar y rechazar', () => {
     for (const bad of [undefined, null, {}, { seenUpdatedAt: 'x' }, { seenUpdatedAt: new Date().toISOString(), seenMemberVersion: '1' }]) {
       const err = await approveProfileChange(db, duena, id, {}, bad as never).catch((e) => e);
       expect(err).toBeInstanceOf(ConflictError);
-      await expect(rejectProfileChange(db, duena, id, '', bad as never)).rejects.toBeInstanceOf(ConflictError);
+      await expect(rejectProfileChange(db, duena, id, 'Ajusta esto, por favor.', bad as never)).rejects.toBeInstanceOf(ConflictError);
     }
     expect(await countPendingRequests(db, duena)).toBe(1);
   });
@@ -371,7 +391,7 @@ describe('aprobar y rechazar', () => {
   it('aprobar y rechazar al mismo tiempo: solo una gana', async () => {
     const id = await abrir();
     const seen = await visto(id);
-    const results = await Promise.allSettled([approveProfileChange(db, duena, id, {}, seen), rejectProfileChange(db, duena2, id, '', seen)]);
+    const results = await Promise.allSettled([approveProfileChange(db, duena, id, {}, seen), rejectProfileChange(db, duena2, id, 'Ajusta esto, por favor.', seen)]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const failed = results.find((r) => r.status === 'rejected');
     expect(String((failed as PromiseRejectedResult).reason.message)).toContain('ya se revisó');
@@ -399,14 +419,14 @@ describe('aprobar y rechazar', () => {
   it('un id raro no llega a la base', async () => {
     expect(await getRequestForReview(db, storage, duena, 'no-es-un-id')).toBeNull();
     await expect(approveProfileChange(db, duena, 'no-es-un-id', {}, ahora())).rejects.toThrow('No encontramos esa solicitud');
-    await expect(rejectProfileChange(db, duena, 'no-es-un-id', '', ahora())).rejects.toThrow('No encontramos esa solicitud');
+    await expect(rejectProfileChange(db, duena, 'no-es-un-id', 'Ajusta esto, por favor.', ahora())).rejects.toThrow('No encontramos esa solicitud');
   });
 
   it('solo quien puede aprobar', async () => {
     const id = await abrir();
     const recepcion = await makeMember(db, { role: 'recepcion' });
     await expect(approveProfileChange(db, recepcion, id, {}, await visto(id))).rejects.toThrow('No tienes permiso');
-    await expect(rejectProfileChange(db, recepcion, id, '', await visto(id))).rejects.toThrow('No tienes permiso');
+    await expect(rejectProfileChange(db, recepcion, id, 'Ajusta esto, por favor.', await visto(id))).rejects.toThrow('No tienes permiso');
     // Ver la lista, el número y la solicitud también es solo para quien aprueba.
     await expect(listPendingRequests(db, coach)).rejects.toThrow('No tienes permiso');
     await expect(countPendingRequests(db, recepcion)).rejects.toThrow('No tienes permiso');
