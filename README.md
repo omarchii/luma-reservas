@@ -83,6 +83,26 @@ Cómo están armadas las e2e:
 
 Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
 
+## Vista previa
+
+Las vistas previas del panel (tarjeta del equipo, franja de Contacto, horario del pie y galería de Inicio, en `src/components/web-preview/`) son copias del markup y las clases de los `.astro` de la web, dentro de `WebScope`, que simula la ventana de la web (1280 px de computadora, 390 px de teléfono). Se ven idénticas a lumapilates.mx; la única diferencia a propósito es que en el panel la bio del equipo queda a la vista (en la web aparece al pasar el ratón o tocar la foto). Cada componente dice en su primer comentario de qué archivo y commit de la web es copia.
+
+Cuando cambie la web (o uno de estos componentes), compruébalo con `pnpm fidelidad`:
+
+```
+pnpm dev                                          # en otra terminal, en el puerto 3000
+FIDELIDAD_CONTRASENA=<la de crear-duena> pnpm fidelidad
+```
+
+En PowerShell: `$env:FIDELIDAD_CONTRASENA='<la de crear-duena>'; pnpm fidelidad`.
+
+- Arma la web de `../web` en cada corrida (siempre con lo último de la web y de este panel), con `SISTEMA_URL` apuntando a este panel, en `fidelidad/.web-dist` (no toca `web/dist`), y la sirve en el puerto 4321.
+- Entra al panel como `ximena@prueba.mx` y abre `/panel/vista-previa-prueba?bio=oculta`: las vistas previas con lo último publicado, a 1280 y 390 px. Esa página solo existe fuera de producción.
+- Captura cada pieza en la web y en el panel (sin animaciones, con las fuentes y las fotos cargadas) y las compara con pixelmatch. Si una difiere en más del 1 % de sus píxeles, o mide distinto, termina con error y deja `fidelidad/<pieza>-<ancho>-{web,panel,diff}.png`. Se corrige el componente, nunca el umbral.
+- Hace falta una publicación lista (la de arranque basta) y, para comparar fotos, haberlas importado (`fotos:importar`).
+- Variables: `PANEL_URL` (por defecto `http://localhost:3000`; debe ser el `BETTER_AUTH_URL` de ese servidor), `WEB_PORT` (4321), `WEB_DIR` (`../web`), `FIDELIDAD_CORREO` (`ximena@prueba.mx`), `FIDELIDAD_CONTRASENA` (obligatoria) y `FIDELIDAD_GUARDAR=1` para guardar las capturas de todas las piezas. Por ejemplo, con el panel en otro puerto: `BETTER_AUTH_URL=http://localhost:3201 pnpm exec next dev -p 3201` y `PANEL_URL=http://localhost:3201 WEB_PORT=4401 pnpm fidelidad`.
+- Cómo se mide: el horario es la columna "Horarios" del pie de `/contacto/` más los 24 px de margen de `WebHours`; la tarjeta del equipo, hasta su último renglón (en el carrusel las tarjetas se estiran al alto de la más alta). La pieza del panel se corre menos de 1 px para empezar en la misma fracción de píxel que la de la web.
+
 ## Publicar
 
 - Cada publicación congela una copia de lo que sale en la página (tabla `publication`). "Sin publicar" es la diferencia entre lo guardado y la última copia buena (`src/lib/publish/diff.ts`).
