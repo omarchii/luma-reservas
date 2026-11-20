@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Response, type TestInfo } from '@playwright/test';
-import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, VERTICAL, expectPhotoShape, reload, uploadPhoto, visit } from './helpers';
+import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, VERTICAL, ensureGalleryDescribed, expectPhotoShape, reload, uploadPhoto, visit } from './helpers';
 import { SAVED_FOR_PUBLISH } from '../../src/lib/messages';
 
 const VIEW_AS_BLOCKED = 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.';
@@ -697,5 +697,79 @@ test.describe('Barra de guardar, con la dueña', () => {
     await page.getByRole('button', { name: 'Descartar' }).click();
     await page.getByRole('link', { name: 'Equipo' }).first().click();
     await expect(page).toHaveURL(/\/panel\/equipo$/);
+  });
+});
+
+// Descartar es igual en todas las pantallas: avisa con Deshacer, y Deshacer devuelve lo escrito sin guardarlo.
+test.describe('Descartar y Deshacer', () => {
+  const undoOf = (p: Page) => p.locator('[data-sonner-toast]').filter({ hasText: 'Descartaste tus cambios.' }).getByRole('button', { name: 'Deshacer' });
+
+  test.describe('con la dueña', () => {
+    test.use({ storageState: DUENA });
+
+    test('en la ficha, Deshacer devuelve lo escrito con la barra de guardar', async ({ page }) => {
+      await visit(page, '/panel/equipo');
+      await page.getByRole('link', { name: /Gaby/ }).first().click();
+      await expect(page.getByRole('heading', { level: 1, name: /Gaby/ })).toBeVisible();
+      const bio = page.getByLabel('Bio', { exact: true });
+      const before = await bio.inputValue();
+      const written = `Prueba de descartar ${Date.now()}`;
+      await bio.fill(written);
+      await page.getByRole('button', { name: 'Descartar' }).click();
+      await expect(page.getByText('Descartaste tus cambios.', { exact: true })).toBeVisible();
+      await expect(bio).toHaveValue(before);
+      await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+      await undoOf(page).click();
+      await expect(page.getByText('Listo, volvieron tus cambios.', { exact: true })).toBeVisible();
+      await expect(bio).toHaveValue(written);
+      await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
+      // No se guardó nada: se deja como estaba.
+      await page.getByRole('button', { name: 'Descartar' }).click();
+      await expect(bio).toHaveValue(before);
+    });
+
+    test('en la galería, Deshacer devuelve lo escrito con la barra de guardar', async ({ page }) => {
+      await ensureGalleryDescribed(page);
+      await page.getByRole('button', { name: /^Foto 3,/ }).click();
+      const slot = page.getByRole('region', { name: /^Foto 3 / });
+      const alt = slot.getByLabel('Descripción', { exact: true });
+      const before = await alt.inputValue();
+      const written = `Prueba de descartar ${Date.now()}`;
+      await alt.fill(written);
+      await page.getByRole('button', { name: 'Descartar' }).click();
+      await expect(page.getByText('Descartaste tus cambios.', { exact: true })).toBeVisible();
+      await expect(alt).toHaveValue(before);
+      await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+      await undoOf(page).click();
+      await expect(page.getByText('Listo, volvieron tus cambios.', { exact: true })).toBeVisible();
+      await expect(alt).toHaveValue(written);
+      await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
+      await page.getByRole('button', { name: 'Descartar' }).click();
+      await expect(alt).toHaveValue(before);
+    });
+  });
+
+  test.describe('con la coach', () => {
+    test.use({ storageState: COACH });
+
+    test('en Mi perfil, Deshacer devuelve lo escrito con la barra de mandar', async ({ page }) => {
+      await visit(page, '/panel/mi-perfil');
+      const bio = page.getByLabel('Tu presentación', { exact: true });
+      const before = await bio.inputValue();
+      const written = `Prueba de descartar ${Date.now()}`;
+      await bio.fill(written);
+      const send = page.getByRole('button', { name: /^Mandar (a revisión|corrección)$/ });
+      await expect(send).toBeVisible();
+      await page.getByRole('button', { name: 'Descartar' }).click();
+      await expect(page.getByText('Descartaste tus cambios.', { exact: true })).toBeVisible();
+      await expect(bio).toHaveValue(before);
+      await expect(send).toHaveCount(0);
+      await undoOf(page).click();
+      await expect(page.getByText('Listo, volvieron tus cambios.', { exact: true })).toBeVisible();
+      await expect(bio).toHaveValue(written);
+      await expect(send).toBeVisible();
+      await page.getByRole('button', { name: 'Descartar' }).click();
+      await expect(bio).toHaveValue(before);
+    });
   });
 });

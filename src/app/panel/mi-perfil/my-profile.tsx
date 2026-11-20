@@ -144,6 +144,10 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
           dismissUndo(undoId.current);
           undoId.current = null;
         }
+        if (discardUndo.current) {
+          dismissUndo(discardUndo.current);
+          discardUndo.current = null;
+        }
         toast.success(r.data.replaced ? 'Listo, corregiste tu propuesta. Una dueña la revisará.' : 'Propuesta mandada. Te avisamos cuando la revisen.');
         return true;
       }
@@ -161,14 +165,27 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
     }
   }
 
+  // El aviso "Descartaste tus cambios.": se quita al mandar, para que su Deshacer no traiga algo viejo.
+  const discardUndo = useRef<string | null>(null);
   function discard() {
+    if (discardUndo.current) dismissUndo(discardUndo.current);
+    // Lo escrito antes de descartar, para que Deshacer lo regrese tal cual.
+    const kept = { values: latest.current, resend };
     const v = startOf(profile);
     latest.current = v;
     setValues(v);
     setErrors({});
     setFormError(null);
     setResend(false);
-    toast('Descartaste tus cambios.');
+    // Deshacer devuelve lo escrito como cambio sin mandar: la barra vuelve a salir.
+    discardUndo.current = showUndo('Descartaste tus cambios.', async () => {
+      discardUndo.current = null;
+      latest.current = kept.values;
+      setValues(kept.values);
+      setResend(kept.resend);
+      setShow('nueva');
+      return { ok: true, data: undefined };
+    }, 'Listo, volvieron tus cambios.');
   }
 
   const bar = useSaveBar({

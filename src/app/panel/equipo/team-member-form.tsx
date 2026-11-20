@@ -225,6 +225,12 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
     if (photoUndo.current) dismissUndo(photoUndo.current);
     photoUndo.current = null;
   }
+  // El aviso "Descartaste tus cambios.": se quita al guardar o al recargar, para que su Deshacer no traiga algo viejo.
+  const discardUndo = useRef<string | null>(null);
+  function dropDiscardUndo() {
+    if (discardUndo.current) dismissUndo(discardUndo.current);
+    discardUndo.current = null;
+  }
   const [visible, setVisible] = useState(existing.visible);
   // Lo que se está guardando (null si nada): el interruptor ya lo muestra y dice "Guardando…".
   const [pendingVisible, setPendingVisible] = useState<boolean | null>(null);
@@ -242,6 +248,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       savedOk.current = true;
       savedPhotoUrl.current = sentPhoto;
       dropPhotoUndo();
+      dropDiscardUndo();
       router.refresh();
       return { ok: true, data: { value: pick(r.data.value), version: r.data.version, message: SAVED_FOR_PUBLISH } };
     },
@@ -251,6 +258,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       const url = r.data.photo?.small ?? null;
       if (r.data.photo) remember(r.data.photo.id, { large: r.data.photo.large, original: r.data.photo.original, crop: r.data.photo.crop });
       dropPhotoUndo();
+      dropDiscardUndo();
       showPhoto(url);
       savedPhotoUrl.current = url;
       setVisible(r.data.visible);
@@ -277,18 +285,19 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       return savedOk.current;
     },
     onDiscard: () => {
-      const before = { values, photoUrl };
+      // Un Deshacer de "Foto acomodada." de antes ya no aplica: pisaría lo descartado.
+      dropPhotoUndo();
+      dropDiscardUndo();
+      const before = { values, photoUrl: photoUrlRef.current };
       form.update(saved, true);
       showPhoto(savedPhotoUrl.current);
-      toast('Descartaste tus cambios.', {
-        action: {
-          label: 'Deshacer',
-          onClick: () => {
-            form.update(before.values);
-            showPhoto(before.photoUrl);
-          },
-        },
-      });
+      // Deshacer devuelve lo escrito como cambio sin guardar: la barra vuelve a salir.
+      discardUndo.current = showUndo('Descartaste tus cambios.', async () => {
+        discardUndo.current = null;
+        form.update(before.values);
+        showPhoto(before.photoUrl);
+        return { ok: true, data: undefined };
+      }, 'Listo, volvieron tus cambios.');
     },
   });
 
@@ -358,6 +367,8 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       form.update(saved, true);
       // El aviso de "Ocultaste a…" ya no sirve: su Deshacer chocaría con una ficha que no está.
       if (visibleUndo.current) dismissUndo(visibleUndo.current);
+      dropPhotoUndo();
+      dropDiscardUndo();
       const { id, name } = r.data;
       router.push('/panel/equipo');
       showUndo(`Quitaste a ${name} del equipo. Sigue en tu página hasta que publiques.`, () => restoreTeamMemberAction(id), `Listo, ${name} volvió al equipo.`);

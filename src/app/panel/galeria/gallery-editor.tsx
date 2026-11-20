@@ -69,6 +69,12 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
     if (id) dismissUndo(id);
     delete photoUndo.current[n];
   }
+  // El aviso "Descartaste tus cambios.": se quita al guardar o al recargar, para que su Deshacer no traiga algo viejo.
+  const discardUndo = useRef<string | null>(null);
+  function dropDiscardUndo() {
+    if (discardUndo.current) dismissUndo(discardUndo.current);
+    discardUndo.current = null;
+  }
   // Lo último de cada espacio, para no mandar algo viejo si llegó un cambio antes de volver a pintar.
   const latest = useRef(state);
   function update(fn: (prev: Record<number, SlotState>) => Record<number, SlotState>) {
@@ -135,6 +141,7 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
         if (r.ok) {
           const data = r.data;
           dropPhotoUndo(n);
+          dropDiscardUndo();
           patch(n, (s) => ({ ...s, saved: data.value, version: data.version, savedPhotoUrl: sentUrl, value: s.value.photoId === sent.photoId && s.value.alt === sent.alt ? data.value : s.value }));
           setConflicts((c) => c.filter((x) => x !== n));
         } else if (r.code === 'conflict') {
@@ -166,6 +173,7 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
         const url = r.data.photo?.small ?? null;
         if (r.data.photo) remember(r.data.photo.id, { large: r.data.photo.large, original: r.data.photo.original, crop: r.data.photo.crop });
         dropPhotoUndo(n);
+        dropDiscardUndo();
         patch(n, () => ({ value: v, saved: v, version: r.data.version, photoUrl: url, savedPhotoUrl: url }));
       }
       setConflicts([]);
@@ -185,10 +193,18 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
     form: formRef,
     onSave: () => saveAll(false),
     onDiscard: () => {
+      // Un Deshacer de "Foto N acomodada." de antes ya no aplica: pisaría lo descartado.
+      for (const s of slots) dropPhotoUndo(s.slot);
+      dropDiscardUndo();
       const before = latest.current;
       update((prev) => Object.fromEntries(Object.entries(prev).map(([k, s]) => [k, { ...s, value: s.saved, photoUrl: s.savedPhotoUrl }])));
       setError(null);
-      toast('Descartaste tus cambios.', { action: { label: 'Deshacer', onClick: () => update(() => before) } });
+      // Deshacer devuelve solo lo escrito (no lo guardado ni su versión), como cambio sin guardar.
+      discardUndo.current = showUndo('Descartaste tus cambios.', async () => {
+        discardUndo.current = null;
+        update((prev) => Object.fromEntries(Object.entries(prev).map(([k, s]) => [k, before[Number(k)] ? { ...s, value: before[Number(k)].value, photoUrl: before[Number(k)].photoUrl } : s])));
+        return { ok: true, data: undefined };
+      }, 'Listo, volvieron tus cambios.');
     },
   });
 

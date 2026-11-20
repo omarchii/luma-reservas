@@ -72,9 +72,9 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   }
 
   /** Deshacer que solo vale mientras lo guardado no cambie. */
-  function undoable(message: string, undo: () => { ok: true; data: undefined } | { ok: false; message: string }) {
+  function undoable(message: string, undo: () => { ok: true; data: undefined } | { ok: false; message: string }, done?: string) {
     const gen = generation.current;
-    showUndo(message, async () => (generation.current === gen ? undo() : { ok: false, message: STALE_UNDO }));
+    showUndo(message, async () => (generation.current === gen ? undo() : { ok: false, message: STALE_UNDO }), done);
   }
 
   /**
@@ -167,7 +167,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
       bumpFlash(changedPreviewFields(latest.current, kept));
       setValues(kept, keptIds);
       return { ok: true, data: undefined };
-    });
+    }, 'Listo, volvieron tus cambios.');
   }
 
   /** Guarda los grupos que cambiaron, juntos. true si quedó guardado. `force`: gana lo mío aunque alguien más haya cambiado algo. */
