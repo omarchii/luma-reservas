@@ -87,6 +87,10 @@ export function createAuth(database: Db) {
             const [u] = await database.select({ active: schema.user.active }).from(schema.user).where(eq(schema.user.id, s.userId));
             if (!u || !u.active) return false;
           },
+          // "Entró por última vez" en Usuarios. Va en la cuenta porque las sesiones se borran al salir.
+          after: async (s) => {
+            await database.update(schema.user).set({ lastSignInAt: s.createdAt ?? new Date() }).where(eq(schema.user.id, s.userId));
+          },
         },
       },
     },

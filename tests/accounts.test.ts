@@ -375,4 +375,12 @@ describe('ligar ficha y permisos en la base', () => {
     expect((await getMember(db, a.id))?.lastSignInAt?.toISOString()).toBe(t2.toISOString());
     expect((await getMember(db, b.id))?.lastSignInAt).toBeNull();
   });
+
+  it('el último ingreso guardado en la cuenta manda sobre las sesiones', async () => {
+    const a = await makeMember(db);
+    const saved = new Date('2026-11-17T08:00:00Z');
+    await db.update(user).set({ lastSignInAt: saved }).where(eq(user.id, a.id));
+    expect((await listMembers(db)).find((m) => m.id === a.id)?.lastSignInAt?.toISOString()).toBe(saved.toISOString());
+    expect((await getMember(db, a.id))?.lastSignInAt?.toISOString()).toBe(saved.toISOString());
+  });
 });
