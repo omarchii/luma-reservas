@@ -13,6 +13,7 @@ export const UNDO_MS = 7000;
 type Active = { message: string; action: { label: string; onClick: () => void } };
 const active = new Map<string, Active>();
 let seq = 0;
+let paused = false;
 
 function issue(id: string, a: Active, duration: number) {
   toast(a.message, {
@@ -31,6 +32,8 @@ export function showUndo(message: string, undo: () => Promise<ActionResult<unkno
     action: {
       label: 'Deshacer',
       onClick: () => {
+        // Sonner cierra el aviso al pulsar la acción sin avisarnos: se olvida aquí para que no reviva.
+        active.delete(id);
         void undo()
           .then((r) => (r.ok ? toast.success(done) : toast.error(r.message || GENERIC_ERROR)))
           .catch(() => toast.error(GENERIC_ERROR));
@@ -38,15 +41,19 @@ export function showUndo(message: string, undo: () => Promise<ActionResult<unkno
     },
   };
   active.set(id, a);
-  issue(id, a, UNDO_MS);
+  issue(id, a, paused ? Infinity : UNDO_MS);
 }
 
 /** El foco entró al aviso: sin tiempo límite mientras se queda ahí (WCAG 2.2.1). */
 export function pauseUndoToasts() {
+  if (paused) return;
+  paused = true;
   for (const [id, a] of active) issue(id, a, Infinity);
 }
 
 /** El foco salió del aviso: vuelve a correr el tiempo completo. */
 export function resumeUndoToasts() {
+  if (!paused) return;
+  paused = false;
   for (const [id, a] of active) issue(id, a, UNDO_MS);
 }

@@ -83,3 +83,16 @@ describe('pausa por foco', () => {
     expect(reissued).toBe(false);
   });
 });
+
+describe('Deshacer pulsado', () => {
+  it('no revive el aviso al pausar y reanudar', async () => {
+    const { pauseUndoToasts, resumeUndoToasts } = await import('@/components/kit/undo-toast');
+    resumeUndoToasts();
+    showUndo('tres', async () => ({ ok: true as const, data: undefined }));
+    last().opts.action.onClick();
+    const n = calls.length;
+    pauseUndoToasts();
+    resumeUndoToasts();
+    expect((calls.slice(n) as { msg: string }[]).some((c) => c.msg === 'tres')).toBe(false);
+  });
+});

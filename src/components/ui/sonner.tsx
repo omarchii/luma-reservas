@@ -6,7 +6,7 @@ import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon
 
 /**
  * Avisos P3: superficie de carbón con texto marfil; "Deshacer" en marfil subrayado.
- * Éxito y error usan los tonos suaves de la marca. Contrastes: marfil/carbón ~12:1,
+ * Éxito y error (classNames, no richColors) usan los tonos suaves de la marca. Contrastes: marfil/carbón ~12:1,
  * ok sobre ok-soft ~6:1, err-ink sobre err-soft ~8:1.
  */
 const Toaster = () => {
@@ -15,7 +15,12 @@ const Toaster = () => {
     <div
       onFocusCapture={pauseUndoToasts}
       onBlurCapture={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resumeUndoToasts()
+        const box = e.currentTarget
+        if (box.contains(e.relatedTarget as Node | null)) return
+        // Un blur sin destino (relatedTarget nulo) puede ser solo un cambio entre botones: se revisa al siguiente turno.
+        setTimeout(() => {
+          if (!box.contains(document.activeElement)) resumeUndoToasts()
+        }, 0)
       }}
     >
     <Sonner
@@ -37,12 +42,6 @@ const Toaster = () => {
           "--normal-bg": "var(--ink)",
           "--normal-text": "var(--bg)",
           "--normal-border": "transparent",
-          "--success-bg": "var(--ok-soft)",
-          "--success-text": "var(--ok)",
-          "--success-border": "transparent",
-          "--error-bg": "var(--err-soft)",
-          "--error-text": "var(--err-ink)",
-          "--error-border": "transparent",
           "--border-radius": "20px",
           "--width": "min(460px, calc(100vw - 24px))",
         } as React.CSSProperties
@@ -50,7 +49,9 @@ const Toaster = () => {
       toastOptions={{
         closeButtonAriaLabel: "Cerrar aviso",
         classNames: {
-          toast: "cn-toast !min-h-14 !text-base !shadow-lg",
+          toast: "cn-toast !min-h-14 !text-base !py-2 !pr-2 !pl-4 !shadow-[0_18px_40px_-12px_rgba(0,0,0,.55)]",
+          success: "!bg-[var(--ok-soft)] !text-[var(--ok)] !border-transparent",
+          error: "!bg-[var(--err-soft)] !text-[var(--err-ink)] !border-transparent",
           actionButton:
             "!h-11 !min-h-11 !px-4 !text-base !font-medium !bg-transparent !text-[var(--bg)] !underline !underline-offset-4 hover:!bg-white/15",
           cancelButton: "!h-11 !min-h-11 !px-4 !text-base",
