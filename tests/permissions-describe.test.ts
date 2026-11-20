@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { describePermissions, extrasForRole, missingForRole, shortPermissions } from '@/lib/permissions/describe';
+
+describe('permisos en palabras', () => {
+  it('coach con un extra', () => {
+    expect(describePermissions('Gaby', ['perfil.proponer', 'galeria.editar'])).toBe('Gaby puede proponer cambios a su perfil y cambiar las fotos de la galería. Nada más.');
+  });
+  it('sin permisos', () => {
+    expect(describePermissions('Mariana', [])).toBe('Mariana todavía no puede cambiar nada. Puede entrar y ver sus avisos.');
+  });
+  it('dueña completa', () => {
+    expect(describePermissions('Ximena', ['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'])).toBe('Ximena puede hacer todo en el panel.');
+  });
+  it('"ver" sobra si también puede cambiar', () => {
+    expect(describePermissions('Recepción', ['estudio.ver', 'estudio.editar'])).toBe('Recepción puede cambiar los datos del estudio. Nada más.');
+    expect(describePermissions('Recepción', ['estudio.ver'])).toBe('Recepción puede ver los datos del estudio. Nada más.');
+  });
+  it('tres o más se juntan con comas y "y"', () => {
+    expect(describePermissions('Vero', ['perfil.proponer', 'equipo.editar', 'web.publicar'])).toBe('Vero puede cambiar el equipo, proponer cambios a su perfil y publicar en la página. Nada más.');
+  });
+  it('marca lo que se sale del rol', () => {
+    expect(extrasForRole('coach', ['perfil.proponer', 'galeria.editar'])).toEqual(['galeria.editar']);
+    expect(extrasForRole('duena', ['estudio.ver'])).toEqual([]);
+    expect(extrasForRole(null, ['estudio.ver'])).toEqual(['estudio.ver']);
+  });
+  it('usa la plantilla guardada si se la dan', () => {
+    expect(extrasForRole('coach', ['perfil.proponer', 'galeria.editar'], ['perfil.proponer', 'galeria.editar'])).toEqual([]);
+    expect(missingForRole('coach', ['galeria.editar'])).toEqual(['perfil.proponer']);
+    expect(missingForRole('coach', ['galeria.editar'], [])).toEqual([]);
+  });
+  it('frase corta para la tabla', () => {
+    expect(shortPermissions(['perfil.proponer'])).toBe('Su perfil');
+    expect(shortPermissions(['perfil.proponer', 'galeria.editar'])).toBe('Su perfil y la galería');
+    expect(shortPermissions(['estudio.ver', 'estudio.editar'])).toBe('Datos del estudio');
+    expect(shortPermissions([])).toBe('Nada todavía');
+    expect(shortPermissions(['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'])).toBe('Todo');
+  });
+});
