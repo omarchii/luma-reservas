@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { asc, eq, isNull, or } from 'drizzle-orm';
+import { asc, eq, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { session, teamMember, user, userPermission } from '@/db/schema';
@@ -149,27 +149,43 @@ export async function resendInvite(db: Db, actor: Actor, targetId: string, deps:
   await deps.sendInvite(target.email);
 }
 
-export type MemberSummary = { id: string; name: string; email: string; role: RoleKey | null; active: boolean; invitationPending: boolean };
+export type MemberSummary = { id: string; name: string; email: string; role: RoleKey | null; active: boolean; invitationPending: boolean; lastSignInAt: Date | null };
 
-function toSummary(u: typeof user.$inferSelect): MemberSummary {
+function toSummary(u: typeof user.$inferSelect, lastSignInAt: Date | null): MemberSummary {
   return {
     id: u.id, name: u.name, email: u.email,
     role: toRoleKey(u.role),
     active: u.active,
     invitationPending: !u.emailVerified,
+    lastSignInAt,
   };
+}
+
+/**
+ * Última sesión creada por persona. Se pide en milisegundos (float8) para que PGlite y node-postgres
+ * entreguen lo mismo: un max() de timestamps llega como texto en uno y como Date en el otro.
+ */
+async function lastSignIns(db: DbOrTx, userId?: string): Promise<Map<string, Date>> {
+  const q = db
+    .select({ userId: session.userId, ms: sql<number | string>`(extract(epoch from max(${session.createdAt})) * 1000)::float8` })
+    .from(session)
+    .groupBy(session.userId);
+  const rows = await (userId ? q.where(eq(session.userId, userId)) : q);
+  return new Map(rows.map((r) => [r.userId, new Date(Number(r.ms))]));
 }
 
 export async function listMembers(db: DbOrTx): Promise<MemberSummary[]> {
   const rows = await db.select().from(user).orderBy(asc(user.name));
-  return rows.map(toSummary);
+  const last = await lastSignIns(db);
+  return rows.map((u) => toSummary(u, last.get(u.id) ?? null));
 }
 
 export async function getMember(db: DbOrTx, id: string): Promise<(MemberSummary & { permissions: PermissionKey[]; teamMember: { id: string; name: string } | null }) | null> {
   const [u] = await db.select().from(user).where(eq(user.id, id));
   if (!u) return null;
   const [t] = await db.select({ id: teamMember.id, name: teamMember.name }).from(teamMember).where(eq(teamMember.userId, id));
-  return { ...toSummary(u), permissions: [...(await getUserPermissions(db, id))], teamMember: t ?? null };
+  const last = await lastSignIns(db, id);
+  return { ...toSummary(u, last.get(id) ?? null), permissions: [...(await getUserPermissions(db, id))], teamMember: t ?? null };
 }
 
 /** Cambia (o quita, con null) la ficha del equipo ligada a una cuenta. */
