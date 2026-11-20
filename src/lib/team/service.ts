@@ -8,8 +8,8 @@ import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/serv
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { joinEs } from '@/lib/text';
 import { isUuid, parseInput } from '@/lib/validation';
-import { withdrawOpenRequestForMember } from './requests';
 import { TEAM_FIELD_LABELS, teamInput, type TeamKind } from './schemas';
+import { withdrawOpenRequestForMember } from './withdraw';
 
 export type TeamMemberView = {
   id: string;

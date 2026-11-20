@@ -6,7 +6,7 @@ import { photo, session, teamMember, user, userPermission } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { deleteResetTokens } from '@/lib/reset-tokens';
-import { withdrawOpenRequestForMember } from '@/lib/team/requests';
+import { withdrawOpenRequestForMember } from '@/lib/team/withdraw';
 import { isUuid, parseInput } from '@/lib/validation';
 import { PERMISSION_CATALOG, ROLE_KEYS, ROLE_LABELS, isPermissionKey, sortByCatalog, toRoleKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import {
