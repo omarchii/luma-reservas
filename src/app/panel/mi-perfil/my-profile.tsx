@@ -67,6 +67,15 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   const adjust = !open && last?.status === 'rechazada' ? last : null;
   const approved = !open && !adjust && profile.approvedUnpublished && last?.status === 'aprobada' ? last : null;
   const stage: ProposalStage = open ? 'review' : adjust ? 'adjust' : approved ? 'approved' : dirty ? 'editing' : 'idle';
+  // Lo que anuncia el lector cuando cambia el aviso. Va en un solo lugar que siempre existe (un role="status"
+  // que aparece junto con su texto no siempre se lee) y con otras palabras que el titular que se ve.
+  const statusText = open
+    ? 'Tu propuesta va en el paso 2: una dueña la revisa.'
+    : adjust
+      ? `Te pidieron un ajuste${adjust.reviewer ? ` (${adjust.reviewer.name})` : ''}. Lee su mensaje abajo.`
+      : approved
+        ? 'Tu cambio ya está aprobado: sale cuando una dueña publique.'
+        : '';
   const over = limitState(values.bio, TEXT_LIMITS.bio).over > 0 || limitState(values.certification, TEXT_LIMITS.certification).over > 0;
 
   // La página se volvió a cargar desde el servidor (por ejemplo, al mandar): se toma lo nuevo sin perder lo que se escribe.
@@ -255,11 +264,14 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
 
       <section aria-label="Tu propuesta" className="flex flex-col gap-4 rounded-[var(--r-l)] bg-surface p-5 shadow-[0_0_0_1px_var(--line)] lg:p-6">
         <ProposalSteps stage={stage} reviewers={profile.reviewers} />
+        <span role="status" className="sr-only">
+          {statusText}
+        </span>
         <div className="empty:hidden">
           {open && (
             <Notice tone="ok" icon={Clock}>
               <p>
-                <b role="status" className="font-semibold">Tu propuesta está en revisión.</b> Pediste cambiar {open.changes} ({open.when}). Te avisamos en cuanto te respondan.
+                <b className="font-semibold">Tu propuesta está en revisión.</b> Pediste cambiar {open.changes} ({open.when}). Te avisamos en cuanto te respondan.
               </p>
               <p>Mientras tanto, en la página sigue tu perfil de siempre. Si quieres, puedes corregirla abajo.</p>
               <Button type="button" variant="outline" size="sm" className="mt-2.5" onClick={() => void withdraw()} disabled={busy !== null} aria-busy={busy === 'retirar' || undefined}>
@@ -271,7 +283,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
           {adjust && <AdjustNotice adjust={adjust} disabled={busy !== null} onCorrect={correct} />}
           {approved && (
             <Notice tone="ok">
-              <p role="status">Aprobaron tu cambio de {approved.changes} ({approved.when}).</p>
+              <p>Aprobaron tu cambio de {approved.changes} ({approved.when}).</p>
               <p>Se verá en tu página cuando una dueña publique. No tienes que hacer nada más.</p>
             </Notice>
           )}

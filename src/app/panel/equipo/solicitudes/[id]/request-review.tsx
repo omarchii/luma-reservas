@@ -61,6 +61,8 @@ export function RequestReview({
   const inFlight = useRef(false);
   const conflictRef = useRef<HTMLDivElement>(null);
   const wasEditing = useRef(false);
+  // El campo que debe recibir el foco por un aviso, mientras todavía no se pinta.
+  const pendingFocus = useRef<string | null>(null);
 
   const hasText = after.bio !== null || after.certification !== null;
   const adjusted = editing && (bio !== (after.bio ?? '') || certification !== (after.certification ?? ''));
@@ -68,13 +70,16 @@ export function RequestReview({
   useUnsavedGuard(dirty);
 
   useEffect(() => {
-    // Al ajustar, el foco va al primer texto; al dejar su texto, al botón que lo abrió.
-    if (editing && !wasEditing.current) setFocusRequest({ id: after.certification !== null ? 'review-certification' : 'review-bio' });
+    // Al ajustar, el foco va al primer texto; al dejar su texto, al botón que lo abrió. Si se abrió por un
+    // aviso del servidor, el foco ya va a ese campo (pendingFocus) y aquí no se toca.
+    if (editing && !wasEditing.current && !pendingFocus.current) setFocusRequest({ id: after.certification !== null ? 'review-certification' : 'review-bio' });
     else if (!editing && wasEditing.current) setFocusRequest({ id: 'review-edit' });
     wasEditing.current = editing;
   }, [editing, after.certification]);
   useEffect(() => {
-    if (focusRequest) document.getElementById(focusRequest.id)?.focus();
+    if (!focusRequest) return;
+    pendingFocus.current = null;
+    document.getElementById(focusRequest.id)?.focus();
   }, [focusRequest]);
   useEffect(() => {
     if (conflict) conflictRef.current?.focus();
@@ -82,8 +87,10 @@ export function RequestReview({
 
   /** Marca el campo con su aviso y le pide el foco para cuando ya se vea. */
   function fieldFail(field: 'bio' | 'certification' | 'reason', message: string) {
+    const target = field === 'reason' ? 'reject-reason' : `review-${field}`;
+    pendingFocus.current = target;
     setFieldError({ field, message });
-    setFocusRequest({ id: field === 'reason' ? 'reject-reason' : `review-${field}` });
+    setFocusRequest({ id: target });
   }
 
   async function run(kind: 'aprobar' | 'ajuste', fn: () => Promise<ActionResult<void>>, done: string) {

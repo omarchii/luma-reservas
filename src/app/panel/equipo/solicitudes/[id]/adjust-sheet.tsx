@@ -15,7 +15,8 @@ const REASON_OVER = 'Acórtalo para que quepa.';
 /**
  * "Pedirle un ajuste": motivos de un toque que escriben el mensaje y el mensaje para la coach (obligatorio).
  * El texto lo guarda la pantalla: si se cierra la hoja, sigue ahí al volver a abrirla.
- * Un motivo solo reemplaza el texto si está vacío o sigue siendo el del motivo anterior; "Otra cosa" no borra.
+ * Un motivo reemplaza el texto si está vacío o sigue siendo el del motivo anterior; si es texto propio, se
+ * agrega abajo. "Otra cosa" no borra: solo lleva al campo.
  */
 export function AdjustSheet({
   open,
@@ -42,17 +43,18 @@ export function AdjustSheet({
   function pick(i: number) {
     const message = ADJUST_REASONS[i].message;
     const previous = picked !== null ? ADJUST_REASONS[picked].message : null;
-    if (message && (!reason.trim() || reason === previous)) {
-      onReason(message);
-      setPicked(i);
-    } else if (!message) setPicked(i);
+    if (message && (!reason.trim() || reason === previous)) onReason(message);
+    // Sobre un texto propio, el motivo se agrega en un renglón nuevo (no borra lo escrito).
+    else if (message && !reason.includes(message)) onReason(`${reason.trimEnd()}
+${message}`);
+    setPicked(i);
     focusField();
   }
 
   function type(v: string) {
     onReason(v);
-    // Si el texto ya no es el del motivo elegido, el motivo deja de estar marcado.
-    if (picked !== null && v !== ADJUST_REASONS[picked].message) setPicked(null);
+    // Si el texto ya no trae el mensaje del motivo elegido, el motivo deja de estar marcado.
+    if (picked !== null && !v.includes(ADJUST_REASONS[picked].message)) setPicked(null);
   }
 
   return (
