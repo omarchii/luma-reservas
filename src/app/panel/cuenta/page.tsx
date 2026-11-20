@@ -66,7 +66,7 @@ export default async function CuentaPage() {
 
         <Card className="rise gap-3.5 px-5 md:px-6" style={{ '--i': 3 } as React.CSSProperties}>
           <h2 className="text-[22px]">Cómo se ve el panel</h2>
-          <TextSizePicker initial={textSize} />
+          {viewed ? <p className="text-muted-foreground">En «Ver como» no se cambia la letra.</p> : <TextSizePicker initial={textSize} />}
         </Card>
 
         <Card variant="sunk" className="rise gap-3.5 px-5 md:px-6 lg:col-span-2 lg:flex-row lg:items-center lg:justify-between" style={{ '--i': 4 } as React.CSSProperties}>

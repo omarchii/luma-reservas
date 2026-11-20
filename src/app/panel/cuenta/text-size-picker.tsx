@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, useTransition } from 'react';
+import { useId, useRef, useState } from 'react';
 import { FieldMessage } from '@/components/kit/field-message';
 import { Segmented } from '@/components/kit/segmented';
 import { TEXT_SIZES, TEXT_SIZE_LABELS, type TextSize } from '@/lib/accounts/text-size';
@@ -13,35 +13,39 @@ const OPTIONS = TEXT_SIZES.map((s) => ({ value: s, label: TEXT_SIZE_LABELS[s] })
 /**
  * Tamaño de letra (diseño 12, "Cómo se ve el panel"): las tres opciones en el Segmented del kit; las flechas
  * solo mueven el foco (selectOnFocus={false}) porque cada elección se guarda. La letra cambia al tocar,
- * sin esperar; si no se pudo guardar (por ejemplo en "Ver como"), regresa a la de antes y dice por qué.
+ * sin esperar; si no se pudo guardar, regresa a la última guardada y dice por qué. En "Ver como" no se muestra.
  */
 export function TextSizePicker({ initial }: { initial: TextSize }) {
   const labelId = useId();
   const msgId = useId();
   const [value, setValue] = useState<TextSize>(initial);
   const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  // Lo último que el servidor confirmó, y el número de la elección más nueva: si se tocan dos opciones
+  // seguidas, solo cuenta la respuesta de la última; si falla, se regresa a lo confirmado.
+  const saved = useRef<{ size: TextSize; seq: number }>({ size: initial, seq: 0 });
+  const seq = useRef(0);
 
-  function choose(next: TextSize) {
+  async function choose(next: TextSize) {
     if (next === value) return;
-    const prev = value;
+    const mine = ++seq.current;
     setValue(next);
     setError(null);
     applyTextSize(next);
-    startTransition(async () => {
-      let message: string | null = null;
-      try {
-        const r = await setTextSizeAction(next);
-        if (!r.ok) message = r.message;
-      } catch {
-        message = NETWORK_ERROR;
-      }
-      if (message) {
-        setValue(prev);
-        applyTextSize(prev);
-        setError(message);
-      }
-    });
+    let message: string | null = null;
+    try {
+      const r = await setTextSizeAction(next);
+      // Una confirmación vieja no pisa a una más nueva que ya llegó.
+      if (!r.ok) message = r.message;
+      else if (mine > saved.current.seq) saved.current = { size: r.data, seq: mine };
+    } catch {
+      message = NETWORK_ERROR;
+    }
+    if (mine !== seq.current) return; // ya hay una elección más nueva
+    if (message) {
+      setValue(saved.current.size);
+      applyTextSize(saved.current.size);
+      setError(message);
+    }
   }
 
   return (
@@ -49,7 +53,15 @@ export function TextSizePicker({ initial }: { initial: TextSize }) {
       <span id={labelId} className="font-medium">
         Tamaño de la letra
       </span>
-      <Segmented options={OPTIONS} value={value} onChange={choose} labelledBy={labelId} selectOnFocus={false} className="self-start" />
+      <Segmented
+        options={OPTIONS}
+        value={value}
+        onChange={choose}
+        labelledBy={labelId}
+        describedBy={error ? msgId : undefined}
+        selectOnFocus={false}
+        className="self-start"
+      />
       <FieldMessage id={msgId}>{error}</FieldMessage>
       <p className="text-base text-muted-foreground">Se queda así cada vez que entres, desde cualquier teléfono o computadora.</p>
     </div>

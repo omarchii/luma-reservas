@@ -13,9 +13,8 @@ export function MarkAllReadButton({ titleId }: { titleId: string }) {
   return (
     <Button
       type="button"
-      variant="secondary"
+      variant="tint"
       loading={pending}
-      className="border-transparent bg-tint"
       onClick={() =>
         startTransition(async () => {
           try {

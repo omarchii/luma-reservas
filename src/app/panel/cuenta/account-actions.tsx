@@ -35,7 +35,7 @@ export function ChangePasswordButton({ email }: { email: string }) {
   }
 
   return (
-    <Button variant="secondary" onClick={changePassword} loading={resetting} className="self-start border-transparent bg-tint">
+    <Button variant="tint" onClick={changePassword} loading={resetting} className="self-start">
       {!resetting && <Lock aria-hidden className="size-4" />}
       Cambiar mi contraseña
     </Button>
