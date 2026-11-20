@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { SAVED_FOR_PUBLISH } from '../../src/lib/messages';
 
 export const DUENA = 'tests/e2e/.auth/duena.json';
 export const COACH = 'tests/e2e/.auth/coach.json';
@@ -83,7 +84,7 @@ export async function ensureGalleryDescribed(page: Page) {
   }
   if (!changed) return;
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
-  await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
+  await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
 }
 

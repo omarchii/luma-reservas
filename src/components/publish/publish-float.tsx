@@ -50,7 +50,7 @@ export function PublishFloat() {
           <CircleAlert className="size-6 shrink-0 text-destructive" aria-hidden />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="font-medium">No se pudo publicar</p>
-            {view.count > 0 && <p className="text-base">Tus cambios siguen guardados.</p>}
+            {view.count > 0 && <p className="text-base">Tus cambios siguen aquí.</p>}
           </div>
           <button type="button" onClick={clearOutcome} aria-label="Ocultar este aviso" className="flex size-12 items-center justify-center rounded-full hover:bg-destructive/10">
             <X className="size-5" aria-hidden />

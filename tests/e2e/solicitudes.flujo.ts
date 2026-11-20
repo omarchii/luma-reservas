@@ -229,7 +229,7 @@ test('al cambiar la ficha de la coach se avisa que se retira su solicitud', asyn
   await ficha.selectOption({ label: 'Todavía no tiene ficha' });
   await expect(warning).toBeVisible();
   await duena.getByRole('button', { name: 'Guardar ficha' }).click();
-  await expect(duena.getByText('Guardado. Se retiró la solicitud que tenía en revisión.')).toBeVisible();
+  await expect(duena.getByText('Listo. Se retiró la solicitud que tenía en revisión.')).toBeVisible();
   await expect(warning).toHaveCount(0);
 
   await visit(coach, '/panel/avisos');
@@ -240,7 +240,7 @@ test('al cambiar la ficha de la coach se avisa que se retira su solicitud', asyn
   // Se vuelve a ligar, como estaba.
   await ficha.selectOption({ label: 'Gaby' });
   await duena.getByRole('button', { name: 'Guardar ficha' }).click();
-  await expect(duena.getByText('Guardado', { exact: true })).toBeVisible();
+  await expect(duena.getByText('Listo, ya quedó.', { exact: true })).toBeVisible();
   await coach.reload();
   await expect(coach.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
   await expect(coach.getByText('Tu cuenta todavía no está ligada', { exact: false })).toHaveCount(0);

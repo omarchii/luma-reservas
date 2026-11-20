@@ -295,7 +295,7 @@ export function MemberEditor({
       if (r.ok) {
         setSavedTeam(sent); // si eligió otra mientras se guardaba, esa queda como cambio sin guardar
         if (!sent && role !== 'coach') focusAfterUnlink.current = true;
-        toast.success(withdrew ? 'Guardado. Se retiró la solicitud que tenía en revisión.' : 'Guardado');
+        toast.success(withdrew ? 'Listo. Se retiró la solicitud que tenía en revisión.' : 'Listo, ya quedó.');
         router.refresh();
       } else if (r.field === 'teamMemberId') {
         setTeamError(r.message);

@@ -38,7 +38,7 @@ export type VersionedFormOptions<T> = {
   canSaveUnchanged?: boolean;
 };
 
-const DEFAULT_SAVED_MESSAGE = 'Guardado';
+const DEFAULT_SAVED_MESSAGE = 'Listo, ya quedó.';
 
 export const jsonSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 

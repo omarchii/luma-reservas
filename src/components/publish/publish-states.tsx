@@ -103,7 +103,7 @@ export function Failed({
         <h2 ref={heading} tabIndex={-1} className="font-sans text-base font-semibold outline-none">
           No se pudo publicar
         </h2>
-        <p>{view.count > 0 ? 'Tus cambios siguen guardados; no se perdió nada. Tu página sigue como estaba.' : 'No se perdió nada: tu página sigue como estaba.'}</p>
+        <p>{view.count > 0 ? 'Tus cambios siguen aquí; no se perdió nada. Tu página sigue como estaba.' : 'No se perdió nada: tu página sigue como estaba.'}</p>
         {/* Sin la vista nueva todavía, la falla es la del aviso que acaba de responder el servidor. */}
         <p>{FAIL_HINT[view.lastFailedReason ?? 'aviso']}</p>
         <Button size="sm" className="mt-1.5 w-fit" disabled={disabled} onClick={onRetry}>

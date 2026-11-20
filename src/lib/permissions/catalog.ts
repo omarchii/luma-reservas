@@ -6,7 +6,7 @@ export const PERMISSION_CATALOG = [
   { key: 'perfil.aprobar', label: 'Aprobar cambios de perfil de las coaches', description: 'Revisa lo que proponen las coaches y lo acepta o lo rechaza.' },
   { key: 'galeria.editar', label: 'Cambiar las fotos de la galería', description: 'Las 3 fotos de la página de inicio.' },
   { key: 'cuentas.gestionar', label: 'Manejar las cuentas del equipo', description: 'Agregar personas, darles o quitarles permisos y desactivarlas.' },
-  { key: 'web.publicar', label: 'Publicar en la página', description: 'Hace que los cambios guardados se vean en lumapilates.mx.' },
+  { key: 'web.publicar', label: 'Publicar en la página', description: 'Hace que los cambios hechos en el panel se vean en lumapilates.mx.' },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]['key'];

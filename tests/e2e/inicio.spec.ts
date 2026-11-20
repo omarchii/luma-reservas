@@ -24,7 +24,7 @@ test.describe('Inicio (dueña)', () => {
     const actividad = page.getByRole('region', { name: 'Lo último que pasó' });
     await expect(actividad).toBeVisible();
     await expect(actividad.getByRole('listitem').first()).toBeVisible();
-    await expect(actividad.getByText(/ver el sistema como/i)).toHaveCount(0);
+    await expect(actividad.getByText(/ver el (?:sistema|panel) como/i)).toHaveCount(0);
     await expect(actividad.getByText(/modo Ver como/i)).toHaveCount(0);
   });
 });

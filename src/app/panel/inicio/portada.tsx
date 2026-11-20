@@ -93,7 +93,7 @@ export function Portada({ className }: { className?: string }) {
       highlight="esperando"
       titleEnd="."
     >
-      <p>{view.lastFailed ? LAST_PUBLISH_FAILED : `Ya están guardados. Saldrán en ${SITE_HOST} cuando los publiques.`}</p>
+      <p>{view.lastFailed ? LAST_PUBLISH_FAILED : `Ya quedaron listos. Saldrán en ${SITE_HOST} cuando los publiques.`}</p>
       {view.readOnly ? (
         // "Ver como": se ve la portada; el botón va apagado (aria-disabled, sigue al alcance del Tab) y dice por qué.
         <div className="flex flex-col gap-2">
