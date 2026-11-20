@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { showUndo } from '@/components/kit/undo-toast';
 import type { ActionResult } from '@/lib/action-result';
@@ -24,8 +24,7 @@ export function useTeamOrder(initial: TeamItem[]) {
   const [items, setItems] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [announce, setAnnounce] = useState('');
-  const listFlip = useFlip<HTMLUListElement>(items);
-  const filmFlip = useFlip<HTMLDivElement>(items);
+  const listRef = useRef<HTMLUListElement>(null); // para encontrar la fila que destella
 
   // Lo que manda el servidor (al guardar o al recargar) reemplaza la lista. Mientras se guarda se aparta
   // y se decide al terminar el último guardado (ver save).
@@ -55,9 +54,7 @@ export function useTeamOrder(initial: TeamItem[]) {
     if (!saving) saved.current = idsOf(initial);
   }, [initial, saving]);
 
-  function show(next: TeamItem[], flipList: boolean) {
-    if (flipList) listFlip.capture();
-    filmFlip.capture();
+  function show(next: TeamItem[]) {
     latest.current = next;
     setItems(next);
   }
@@ -69,7 +66,6 @@ export function useTeamOrder(initial: TeamItem[]) {
     const byId = new Map(latest.current.map((i) => [i.id, i]));
     show(
       saved.current.map((id) => byId.get(id)).filter((i): i is TeamItem => !!i),
-      true,
     );
     router.refresh();
   }
@@ -128,15 +124,15 @@ export function useTeamOrder(initial: TeamItem[]) {
       router.refresh();
       return Promise.resolve({ ok: false, message: 'La lista cambió mientras tanto. Acomódala otra vez con las flechas.' });
     }
-    show(back, true);
+    show(back);
     setAnnounce('Regresaste el orden a como estaba.');
     return save(true);
   }
 
-  /** Mueve y guarda. `flipList`: la lista se desliza (con flechas); al arrastrar ya se animó sola. */
-  function move(next: TeamItem[], moved: TeamItem, flipList: boolean) {
+  /** Mueve y guarda. Las filas se deslizan solas (Motion, `layout`); al arrastrar la lista ya se animó. */
+  function move(next: TeamItem[], moved: TeamItem) {
     const before = idsOf(latest.current);
-    show(next, flipList);
+    show(next);
     void save();
     const place = next.findIndex((i) => i.id === moved.id) + 1;
     // El aviso dice el lugar nuevo (y el lector lo anuncia): no se repite en la región de estado.
@@ -145,7 +141,7 @@ export function useTeamOrder(initial: TeamItem[]) {
     showUndo(`Moviste a ${moved.name} al lugar ${place}.`, () => restore(before));
     // El renglón que se movió destella un momento.
     requestAnimationFrame(() => {
-      const row = listFlip.ref.current?.querySelector<HTMLElement>(`[data-k="${CSS.escape(moved.id)}"]`);
+      const row = listRef.current?.querySelector<HTMLElement>(`[data-k="${CSS.escape(moved.id)}"]`);
       if (!row) return;
       row.classList.remove('flash');
       void row.offsetWidth;
@@ -153,39 +149,5 @@ export function useTeamOrder(initial: TeamItem[]) {
     });
   }
 
-  return { items, announce, move, listRef: listFlip.ref, filmRef: filmFlip.ref };
+  return { items, announce, move, listRef };
 }
-
-/**
- * FLIP a mano: `capture()` anota dónde se ve cada hijo con data-k justo antes de cambiar el orden (con la
- * animación que lleve en ese momento); al pintarse el orden nuevo, se cancela la animación anterior y
- * cada uno sale de donde se veía y se desliza a su lugar. Con "Reducir movimiento" solo cambia de lugar.
- */
-export function useFlip<T extends HTMLElement>(trigger: unknown) {
-  const ref = useRef<T>(null);
-  const first = useRef<Map<string, DOMRect> | null>(null);
-  const capture = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    first.current = new Map(children(el).map((n) => [n.dataset.k!, n.getBoundingClientRect()]));
-  }, []);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    const before = first.current;
-    first.current = null;
-    if (!el || !before || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const easing = getComputedStyle(document.documentElement).getPropertyValue('--e-spring').trim() || 'ease-out';
-    for (const n of children(el)) {
-      const a = before.get(n.dataset.k!);
-      if (!a) continue;
-      for (const anim of n.getAnimations()) if (!(anim instanceof CSSAnimation) && !(anim instanceof CSSTransition)) anim.cancel(); // solo los FLIP, no el destello
-      const b = n.getBoundingClientRect();
-      const dx = a.left - b.left;
-      const dy = a.top - b.top;
-      if (dx || dy) n.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 520, easing });
-    }
-  }, [trigger]);
-  return { ref, capture };
-}
-
-const children = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>(':scope > [data-k]'));
