@@ -72,7 +72,7 @@ test.describe('Mi cuenta', () => {
     const html = page.locator('html');
     const sizes = page.getByRole('radiogroup', { name: 'Tamaño de la letra' });
     await expect(page.getByRole('heading', { name: 'Tus datos' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Cambiar mi contraseña' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cambiar contraseña' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible();
     try {
       await chooseSize(page, 'Grande');

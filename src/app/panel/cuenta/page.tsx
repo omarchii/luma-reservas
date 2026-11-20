@@ -1,17 +1,31 @@
+import { eq } from 'drizzle-orm';
 import { Lock } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { db } from '@/db';
+import { session } from '@/db/schema';
+import { getAccountExtras } from '@/lib/accounts/self';
 import { getTextSize } from '@/lib/accounts/text-size';
+import { longDate, sessionStartLabel } from '@/lib/dates';
 import { ROLE_LABELS } from '@/lib/permissions/catalog';
 import { requirePanelSession } from '@/lib/session';
-import { ChangePasswordButton, SignOutButton } from './account-actions';
+import { NameForm } from './name-form';
+import { PasswordForm } from './password-form';
+import { SessionsCard } from './sessions-card';
 import { TextSizePicker } from './text-size-picker';
 
 export default async function CuentaPage() {
-  const { real, viewed } = await requirePanelSession(); // cada página verifica; el layout no basta
+  const { real, viewed, sessionId } = await requirePanelSession(); // cada página verifica; el layout no basta
   const member = viewed ?? real;
   // La letra es de la persona real con sesión, también en "Ver como" (igual que en el layout del panel).
-  const textSize = await getTextSize(db, real.id);
+  const [textSize, extras, [current]] = await Promise.all([
+    getTextSize(db, real.id),
+    getAccountExtras(db, real.id),
+    db.select({ createdAt: session.createdAt }).from(session).where(eq(session.id, sessionId)),
+  ]);
+  // A una dueña le toca pedírselo a otra dueña; a los demás, a cualquier dueña.
+  const askWho = member.role === 'duena' ? 'otra dueña' : 'una dueña';
   const initial = member.name.trim().charAt(0).toUpperCase() || '·';
 
   return (
@@ -29,38 +43,54 @@ export default async function CuentaPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
         <Card className="rise gap-3.5 px-5 md:px-6" style={{ '--i': 1 } as React.CSSProperties}>
           <h2 className="text-[22px]">Tus datos</h2>
-          <dl className="flex flex-col gap-3.5">
-            <div>
-              <dt className="text-base text-muted-foreground">Nombre</dt>
-              <dd className="font-medium">{member.name}</dd>
-            </div>
-            <div>
-              <dt className="text-base text-muted-foreground">Correo</dt>
-              <dd className="font-medium break-all">{member.email}</dd>
-              <dd className="mt-1 flex items-start gap-1.5 text-base text-muted-foreground">
-                <Lock aria-hidden className="mt-1 size-4 shrink-0" />
-                Con este correo entras. Para cambiarlo, pídeselo a una dueña.
-              </dd>
-            </div>
-            {member.role && (
+          {viewed ? (
+            <dl className="flex flex-col gap-3.5">
               <div>
-                <dt className="text-base text-muted-foreground">Rol</dt>
-                <dd className="font-medium">{ROLE_LABELS[member.role]}</dd>
+                <dt className="text-base text-muted-foreground">Nombre</dt>
+                <dd className="font-medium">{member.name}</dd>
               </div>
-            )}
-          </dl>
+              <div>
+                <dt className="text-base text-muted-foreground">Correo</dt>
+                <dd className="font-medium break-all">{member.email}</dd>
+                <dd className="mt-1 flex items-start gap-1.5 text-base text-muted-foreground">
+                  <Lock aria-hidden className="mt-1 size-4 shrink-0" />
+                  Con este correo entras. Para cambiarlo, pídeselo a {askWho}.
+                </dd>
+              </div>
+              {member.role && (
+                <div>
+                  <dt className="text-base text-muted-foreground">Rol</dt>
+                  <dd className="font-medium">{ROLE_LABELS[member.role]}</dd>
+                </div>
+              )}
+            </dl>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <NameForm initial={member.name} />
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="c-m">Correo</Label>
+                <Input id="c-m" value={member.email} readOnly aria-describedby="h-cm" />
+                <p id="h-cm" className="flex items-start gap-1.5 text-base text-muted-foreground">
+                  <Lock aria-hidden className="mt-1 size-4 shrink-0" />
+                  Con este correo entras. Para cambiarlo, pídeselo a {askWho}.
+                </p>
+              </div>
+              {member.role && (
+                <p>
+                  <span className="text-muted-foreground">Rol: </span>
+                  <span className="font-medium">{ROLE_LABELS[member.role]}</span>
+                </p>
+              )}
+            </div>
+          )}
         </Card>
 
         <Card className="rise gap-3.5 px-5 md:px-6" style={{ '--i': 2 } as React.CSSProperties}>
           <h2 className="text-[22px]">Contraseña</h2>
           {viewed ? (
-            // Cambiar la contraseña mandaría un correo a la persona vista: en "Ver como" no se hace nada.
             <p className="text-muted-foreground">En &quot;Ver como&quot; no se cambia la contraseña de nadie.</p>
           ) : (
-            <>
-              <p className="text-muted-foreground">Te mandamos un correo con un enlace para poner una nueva.</p>
-              <ChangePasswordButton email={member.email} />
-            </>
+            <PasswordForm lastChanged={extras.passwordChangedAt ? longDate(extras.passwordChangedAt) : null} />
           )}
         </Card>
 
@@ -69,13 +99,14 @@ export default async function CuentaPage() {
           {viewed ? <p className="text-muted-foreground">En «Ver como» no se cambia la letra.</p> : <TextSizePicker initial={textSize} />}
         </Card>
 
-        <Card variant="sunk" className="rise gap-3.5 px-5 md:px-6 lg:col-span-2 lg:flex-row lg:items-center lg:justify-between" style={{ '--i': 4 } as React.CSSProperties}>
-          <div>
+        {viewed ? (
+          <Card variant="sunk" className="rise gap-3.5 px-5 md:px-6 lg:col-span-2" style={{ '--i': 4 } as React.CSSProperties}>
             <h2 className="font-sans text-lg font-medium">Sesión</h2>
-            <p className="text-muted-foreground">{viewed ? 'En "Ver como" no se sale. Usa "Salir de esta vista" arriba.' : 'Para salir del panel en este teléfono o computadora.'}</p>
-          </div>
-          {!viewed && <SignOutButton />}
-        </Card>
+            <p className="text-muted-foreground">En &quot;Ver como&quot; no se sale. Usa &quot;Salir de esta vista&quot; arriba.</p>
+          </Card>
+        ) : (
+          <SessionsCard started={current ? sessionStartLabel(current.createdAt) : null} style={{ '--i': 4 } as React.CSSProperties} />
+        )}
       </div>
     </div>
   );
