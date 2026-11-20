@@ -77,6 +77,80 @@ html { font-size: 100%; }
 html[data-letra="grande"] { font-size: 112.5%; }
 html[data-letra="mas-grande"] { font-size: 125%; }
 
+/*
+ * Vista previa de la web (src/components/web-preview). Los componentes usan las mismas clases que los
+ * .astro de lumapilates.mx; aquí se reproduce el entorno de la web dentro de .web-scope.
+ * Colores: web/src/styles/global.css @ 49ee7a2, copiados tal cual (con el prefijo luma- de la web).
+ */
+@theme {
+  --color-luma-ivory: #f9f3e8;
+  --color-luma-sand: #e3dbc9;
+  --color-luma-oatmilk: #f0ead8;
+  --color-luma-clay: #c5bcaa;
+  --color-luma-pistachio: #d6cca8;
+  --color-luma-arcilla: #d4dec2;
+  --color-luma-luz: #efefe5;
+  --color-luma-brisa: #e0e5da;
+  --color-luma-bruma: #d8c6ba;
+  --color-luma-tierra: #b2665a;
+  --color-luma-tierra-deep: #9c5449;
+  --color-luma-charcoal: #2c2c2c;
+}
+
+/*
+ * Los sm:, md: y lg: de la web son media queries del ancho de la ventana; en el panel la vista previa
+ * simula una ventana (1280 o 390 px) que no es la del navegador. WebScope pone data-web-sm/md/lg según
+ * ese ancho y los componentes escriben web-md:p-6 donde el .astro dice md:p-6 (mismo orden: lg gana).
+ */
+@custom-variant web-sm (&:where([data-web-sm] *));
+@custom-variant web-md (&:where([data-web-md] *));
+@custom-variant web-lg (&:where([data-web-lg] *));
+
+/*
+ * Medidas en px: las utilidades de Tailwind (p-4, text-sm, max-w-sm…) se calculan con variables en rem,
+ * y el rem del panel crece con data-letra. Dentro de .web-scope esas variables valen lo mismo que en la
+ * web con su letra de 16 px, así que el markup conserva las clases del .astro y no crece con el panel.
+ * Los radios del panel van con @theme inline (no se pueden redefinir aquí): los componentes usan
+ * rounded-[16px] y rounded-[24px] donde la web dice rounded-2xl y rounded-3xl.
+ */
+@layer base {
+  .web-scope {
+    --spacing: 4px;
+    --text-xs: 12px; --text-sm: 14px; --text-base: 16px; --text-lg: 18px; --text-xl: 20px;
+    --text-2xl: 24px; --text-3xl: 30px; --text-4xl: 36px; --text-5xl: 48px;
+    --container-sm: 384px; --container-md: 448px; --container-2xl: 672px;
+    --luma-ivory-rgb: 249 243 232; --luma-sand-rgb: 227 219 201; --luma-charcoal-rgb: 44 44 44;
+    --luma-tierra-rgb: 178 102 90; --luma-brisa-rgb: 224 229 218;
+    font-size: 16px;
+    line-height: 1.5;
+    font-family: var(--font-outfit), system-ui, sans-serif;
+    color: var(--color-luma-charcoal);
+    overflow-wrap: break-word;
+    /* La web no suaviza la letra (el panel sí, con antialiased). */
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
+  }
+}
+
+@layer base {
+  /* Lo que el panel les pone a los títulos y bordes no existe en la web. */
+  .web-scope :where(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--font-young-serif), Georgia, serif;
+    font-weight: inherit; letter-spacing: normal; line-height: inherit; text-wrap: wrap;
+  }
+  .web-scope, .web-scope * { border-color: currentColor; }
+}
+
+@layer components {
+  .web-scope .container-luma { width: 100%; max-width: 1200px; margin-left: auto; margin-right: auto; padding-left: 24px; padding-right: 24px; }
+  .web-scope[data-web-md] .container-luma { padding-left: 48px; padding-right: 48px; }
+  .web-scope .section-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.2em; color: rgba(44, 44, 44, 0.75); }
+}
+
+@layer utilities {
+  .web-scope .text-charcoal-70 { color: rgb(var(--luma-charcoal-rgb) / 0.75); }
+}
+
 /* Entrada escalonada: las piezas suben 16 px, 70 ms entre una y otra (ver .rise y --i en el diseño). */
 @keyframes luma-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 .rise { animation: luma-rise var(--t-slow) var(--e-out) both; animation-delay: calc(var(--i, 0) * 70ms); }
