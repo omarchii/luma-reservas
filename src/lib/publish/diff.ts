@@ -233,7 +233,7 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
   return out;
 }
 
-/** Espacios de la galería con foto y sin descripción: mientras haya, no se puede publicar. */
+/** Espacios de la galería con foto y sin descripción. No detienen la publicación: salen como fotos decorativas (alt=""). */
 export function missingAltSlots(site: SiteSnapshot): number[] {
   return site.galeria.filter((g) => g.photo && g.alt.trim() === '').map((g) => g.slot);
 }

@@ -166,7 +166,7 @@ test.describe('Equipo, con la dueña', () => {
     await expect(rows().first()).toContainText('Ximena');
   });
 
-  test('agrega a alguien, la edita con la vista previa, le pone foto y la oculta', async ({ page }, info) => {
+  test('agrega a alguien, la edita con la vista previa, le pone foto y la oculta', async ({ page, isMobile }, info) => {
     // Cada proyecto agrega a su propia persona: las dos corridas no chocan.
     const name = info.project.name === 'computadora' ? 'Renata Prueba' : 'Renata Teléfono';
     // En computadora Equipo abre una hoja (ver "Equipo: lista y orden"); la pantalla completa sigue en /nueva.
@@ -184,37 +184,62 @@ test.describe('Equipo, con la dueña', () => {
     await expect(page).toHaveURL(/\/panel\/equipo\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
 
-    // Editar: la tarjeta cambia mientras escribe.
+    // La ficha: la tarjeta cambia mientras escribe. En el celular se ve en la hoja "Ver su tarjeta".
+    const openCard = async () => {
+      if (!isMobile) return page.getByRole('complementary', { name: 'Su tarjeta en tu página' });
+      await page.getByRole('button', { name: 'Ver su tarjeta' }).click();
+      return page.getByRole('dialog', { name: 'Su tarjeta en tu página' });
+    };
+    const closeCard = async () => {
+      if (isMobile) await page.getByRole('dialog', { name: 'Su tarjeta en tu página' }).getByRole('button', { name: 'Cerrar' }).click();
+    };
     await page.getByLabel('Bio', { exact: true }).fill('Da clases suaves y con mucha paciencia.');
-    await expect(preview).toContainText('Da clases suaves y con mucha paciencia.');
+    let card = await openCard();
+    await expect(card).toContainText('Da clases suaves y con mucha paciencia.');
+    await closeCard();
 
-    // Foto con recorte: se ve en la tarjeta antes de guardar, en 3:4.
+    // Foto con recorte (en su hoja): se ve en la tarjeta antes de guardar, en 3:4.
     await uploadPhoto(page, VERTICAL);
     await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();
-    await expect(preview.locator('img')).toHaveAttribute('src', PHOTO_SRC);
-    await expectPhotoShape(page, await preview.locator('img').getAttribute('src'), 3 / 4);
+    card = await openCard();
+    await expect(card.locator('img')).toHaveAttribute('src', PHOTO_SRC);
+    await expectPhotoShape(page, await card.locator('img').getAttribute('src'), 3 / 4);
+    await closeCard();
     await expect(page.getByRole('button', { name: 'Cambiar foto' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-    await expect(page.getByText('Guardado. Se verá en tu página cuando publiques.')).toBeVisible();
-    await expect(page.getByText('Tienes cambios sin guardar.')).toHaveCount(0);
+    // Se guarda con la barra.
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
 
     await reload(page);
     await expect(page.getByLabel('Bio', { exact: true })).toHaveValue('Da clases suaves y con mucha paciencia.');
-    await expect(page.getByRole('complementary', { name: 'Vista previa' }).locator('img')).toHaveAttribute('src', PHOTO_SRC);
+    card = await openCard();
+    await expect(card.locator('img')).toHaveAttribute('src', PHOTO_SRC);
+    await closeCard();
 
-    // Ocultar y deshacer desde el aviso.
-    await page.getByRole('button', { name: 'Ocultar de la página' }).click();
-    await expect(page.getByText('Oculta: no sale en tu página.')).toBeVisible();
+    // "Mostrar en tu página": apagarlo la oculta al momento, y Deshacer la vuelve a mostrar.
+    const show = page.getByRole('switch', { name: 'Mostrar en tu página' });
+    await expect(show).toBeChecked();
+    await show.click();
     await expect(page.getByText(`Ocultaste a ${name}. No saldrá en tu página cuando publiques.`)).toBeVisible();
+    await expect(show).not.toBeChecked();
+    await expect(page.getByText('Oculta de tu página.')).toBeVisible();
+    card = await openCard();
+    await expect(card.getByText('No sale en tu página')).toBeVisible();
+    await expect(card.getByText('Oculta', { exact: true })).toBeVisible();
+    await closeCard();
     await page.getByRole('button', { name: 'Deshacer' }).click();
-    await expect(page.getByText(`${name} volverá a salir en tu página cuando publiques.`)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Ocultar de la página' })).toBeVisible();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(show).toBeChecked();
+    await expect(page.getByText('Oculta de tu página.')).toHaveCount(0);
 
     // Otra vez oculta, para ver la marca en la lista.
-    await page.getByRole('button', { name: 'Ocultar de la página' }).click();
-    await expect(page.getByText('Oculta: no sale en tu página.')).toBeVisible();
-    await page.getByRole('link', { name: '← Equipo' }).click();
+    await expect(show).toBeEnabled();
+    await show.click();
+    await expect(show).not.toBeChecked();
+    await expect(show).toBeEnabled();
+    await visit(page, '/panel/equipo');
     const row = page.getByRole('region', { name: 'Orden en tu página' }).getByRole('listitem').filter({ hasText: name });
     await expect(row.getByText('Oculta', { exact: true })).toBeVisible();
     await expect(row.locator('img')).toHaveAttribute('src', PHOTO_SRC);
@@ -281,36 +306,61 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
 test.describe('Galería, con la dueña', () => {
   test.use({ storageState: DUENA });
 
-  test('sube una foto, avisa si falta describirla y la guarda', async ({ page }, info) => {
+  test('el acomodo de la web es el selector: cambia una foto, la describe y guarda con la barra', async ({ page }, info) => {
     // Cada proyecto usa su propio espacio: la computadora la foto cuadrada 2, el teléfono la vertical 1.
     const desktop = info.project.name === 'computadora';
     const n = desktop ? 2 : 1;
     const aspect = desktop ? 1 : 3 / 4;
     await visit(page, '/panel/galeria');
+    const tile = page.getByRole('button', { name: new RegExp(`^Foto ${n},`) });
+    await tile.click();
+    await expect(tile).toHaveAttribute('aria-current', 'true');
     const slot = page.getByRole('region', { name: new RegExp(`^Foto ${n} `) });
     await uploadPhoto(slot, desktop ? HORIZONTAL : VERTICAL);
     await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();
     await expect(slot.getByRole('button', { name: 'Cambiar foto' })).toBeVisible();
-    // La vista previa de la página ya la muestra, con la forma de su espacio.
-    const cell = page.getByRole('region', { name: 'Así se acomodan en tu página' }).getByRole('img', { name: `Foto ${n}` });
-    await expect(cell).toHaveAttribute('src', PHOTO_SRC);
-    await expectPhotoShape(page, await cell.getAttribute('src'), aspect);
+    // El acomodo ya la muestra, con la forma de su espacio.
+    await expect(tile.locator('img')).toHaveAttribute('src', PHOTO_SRC);
+    await expectPhotoShape(page, await tile.locator('img').getAttribute('src'), aspect);
 
-    const alt = slot.getByLabel('Describe la foto');
+    // La descripción es opcional: vacía, se avisa y se ofrece una sugerencia.
+    const alt = slot.getByLabel('Descripción', { exact: true });
     await alt.fill('');
-    await expect(slot.getByText('Falta describir esta foto. Puedes guardar así y agregarla después.')).toBeVisible();
-    await slot.getByRole('button', { name: 'Guardar' }).click();
-    await expect(page.getByText('Guardado. Cuando puedas, describe la foto. Se verá en tu página cuando publiques.')).toBeVisible();
-
+    await expect(slot.getByText('Sin descripción, la foto se toma como decorativa.')).toBeVisible();
+    await slot.getByRole('button', { name: /^Usar sugerencia/ }).click();
+    await expect(alt).not.toHaveValue('');
+    await expect(slot.getByText('Sin descripción, la foto se toma como decorativa.')).toHaveCount(0);
     await alt.fill('Reformers frente a la ventana del estudio');
-    await expect(slot.getByText('Falta describir esta foto.', { exact: false })).toHaveCount(0);
-    await slot.getByRole('button', { name: 'Guardar' }).click();
-    await expect(page.getByText('Guardado. Se verá en tu página cuando publiques.')).toBeVisible();
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
 
     await reload(page);
+    await page.getByRole('button', { name: new RegExp(`^Foto ${n},`) }).click();
     const again = page.getByRole('region', { name: new RegExp(`^Foto ${n} `) });
-    await expect(again.getByLabel('Describe la foto')).toHaveValue('Reformers frente a la ventana del estudio');
-    await expect(again.locator('img').first()).toHaveAttribute('src', PHOTO_SRC);
+    await expect(again.getByLabel('Descripción', { exact: true })).toHaveValue('Reformers frente a la ventana del estudio');
+    await expect(page.getByRole('button', { name: new RegExp(`^Foto ${n},`) }).locator('img')).toHaveAttribute('src', PHOTO_SRC);
+  });
+});
+
+test.describe('Ficha de una coach, con la dueña', () => {
+  test.use({ storageState: DUENA });
+
+  test('una bio de 190 letras dice cuánto sobra y no se guarda', async ({ page }) => {
+    await visit(page, '/panel/equipo');
+    await page.getByRole('link', { name: /Gaby/ }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: /Gaby/ })).toBeVisible();
+    const bio = page.getByLabel('Bio', { exact: true });
+    const before = await bio.inputValue();
+    await bio.fill('x'.repeat(190));
+    await expect(page.getByText('Te pasaste por 10')).toBeVisible();
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByText('El texto no cabe en la tarjeta. Quítale unas palabras: lo tachado es lo que sobra.')).toBeVisible();
+    await expect(bio).toBeFocused();
+    // No se mandó: los cambios siguen sin guardar. Descartar la deja como estaba.
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
+    await page.getByRole('button', { name: 'Descartar' }).click();
+    await expect(bio).toHaveValue(before);
   });
 });
 

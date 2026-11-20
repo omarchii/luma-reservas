@@ -8,14 +8,17 @@ export const HORIZONTAL = 'tests/e2e/fixtures/foto-horizontal.jpg';
 /** Una foto guardada en el disco de pruebas (versión chica). */
 export const PHOTO_SRC = /^\/fotos\/[0-9a-f-]{36}-sm\.webp$/;
 
-/** Elige la foto en el selector, la mueve un poco y la sube. */
+/** Elige la foto en el selector, la mueve un poco en la hoja "Acomodar la foto" y la sube. */
 export async function uploadPhoto(scope: Page | Locator, file: string) {
   await scope.locator('input[type=file]').setInputFiles(file);
-  const panel = scope.getByRole('group', { name: /^Acomodar la foto/ });
+  // La hoja se abre encima de la pantalla, fuera de `scope`.
+  const page = 'goto' in scope ? scope : scope.page();
+  const sheet = page.getByRole('dialog', { name: 'Acomodar la foto' });
+  const panel = sheet.getByRole('group', { name: /^Acomodar la foto/ });
   await expect(panel).toBeVisible();
   await panel.getByLabel('Acercar').fill('1.5');
   await panel.getByRole('button', { name: 'Mover abajo' }).click();
-  await panel.getByRole('button', { name: 'Usar esta foto' }).click();
+  await sheet.getByRole('button', { name: 'Usar así' }).click();
 }
 
 /** Espera a que React tome la página (lo marca HydrationMarker en el panel). Antes, lo escrito se pierde. */
@@ -60,18 +63,23 @@ export async function expectPhotoShape(page: Page, smallUrl: string | null, aspe
   expect(Math.max(large.width, large.height)).toBeLessThanOrEqual(2048);
 }
 
-/** Si algún espacio de la galería tiene foto sin descripción, la describe y guarda (sin eso no se puede publicar). */
+/** Si algún espacio de la galería tiene foto sin descripción, la describe y guarda (así la publicación no lleva fotos decorativas). */
 export async function ensureGalleryDescribed(page: Page) {
   await visit(page, '/panel/galeria');
-  const slots = page.getByRole('region', { name: /^Foto \d+ / });
-  const total = await slots.count();
+  // El acomodo de la web es el selector: cada foto abre su editor.
+  const total = await page.getByRole('button', { name: /^Foto \d+,/ }).count();
   expect(total, 'no se encontraron espacios de foto en Galería').toBeGreaterThan(0);
-  for (let i = 0; i < total; i++) {
-    const slot = slots.nth(i);
-    if ((await slot.getByText('Falta describir esta foto.', { exact: false }).count()) === 0) continue;
-    await slot.getByLabel('Describe la foto').fill('Reformers frente a la ventana del estudio');
-    await slot.getByRole('button', { name: 'Guardar' }).click();
-    await expect(slot.getByText('Falta describir esta foto.', { exact: false })).toHaveCount(0);
-    await expect(page.getByText('Guardado. Se verá en tu página cuando publiques.')).toBeVisible();
+  let changed = false;
+  for (let n = 1; n <= total; n++) {
+    await page.getByRole('button', { name: new RegExp(`^Foto ${n},`) }).click();
+    const slot = page.getByRole('region', { name: new RegExp(`^Foto ${n} `) });
+    await expect(slot).toBeVisible();
+    if ((await slot.getByText('Sin descripción, la foto se toma como decorativa.').count()) === 0) continue;
+    await slot.getByLabel('Descripción', { exact: true }).fill('Reformers frente a la ventana del estudio');
+    changed = true;
   }
+  if (!changed) return;
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
 }

@@ -176,3 +176,34 @@ test.describe('Mi perfil (coach)', () => {
     await expect(page.getByRole('button', { name: PUBLISH_BUTTON })).toHaveCount(0);
   });
 });
+
+test.describe('Publicar con una foto sin descripción (dueña)', () => {
+  test.use({ storageState: DUENA });
+
+  test('se puede publicar: la foto sale como decorativa', async ({ page }, info) => {
+    // Cambia la galería que comparten los dos proyectos: solo en computadora.
+    test.skip(info.project.name !== 'computadora', 'Cambia datos que comparten los dos proyectos: solo en computadora.');
+    await visit(page, '/panel/galeria');
+    await page.getByRole('button', { name: /^Foto 3,/ }).click();
+    const alt = page.getByRole('region', { name: /^Foto 3 / }).getByLabel('Descripción', { exact: true });
+    const before = await alt.inputValue();
+    const save = async () => {
+      await page.getByRole('button', { name: 'Guardar cambios' }).click();
+      await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+    };
+    await alt.fill('');
+    await save();
+    try {
+      await visit(page, '/panel/publicar');
+      await expect(page.getByText('1 foto de la galería no tiene descripción y saldrá como decorativa.', { exact: false })).toBeVisible();
+      await expect(page.getByRole('button', { name: PUBLISH_BUTTON })).toBeEnabled();
+    } finally {
+      // Se deja como estaba (sin publicar nada).
+      await visit(page, '/panel/galeria');
+      await page.getByRole('button', { name: /^Foto 3,/ }).click();
+      await page.getByRole('region', { name: /^Foto 3 / }).getByLabel('Descripción', { exact: true }).fill(before);
+      if (before !== '') await save();
+    }
+  });
+});
