@@ -18,6 +18,18 @@ export const TEXT_LIMITS = {
 export type LimitKey = keyof typeof TEXT_LIMITS;
 
 /**
+ * Las letras que se ven (grafemas): "ñ", "é" o un emoji cuentan como una. Así cuentan el panel
+ * (contador del campo) y el servidor (limitedText), para que nunca digan cosas distintas.
+ */
+export function graphemes(text: string): string[] {
+  return Array.from(new Intl.Segmenter('es', { granularity: 'grapheme' }).segment(text), (s) => s.segment);
+}
+
+export function letterCount(text: string): number {
+  return graphemes(text).length;
+}
+
+/**
  * Lo que queda al pegar `pasted` sobre la selección [start, end), sin pasar de `max`.
  * Solo se recorta lo pegado: el texto que ya estaba nunca se borra (aunque ya pase del límite),
  * y nunca se parte un emoji a la mitad.
