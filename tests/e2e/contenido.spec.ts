@@ -286,7 +286,7 @@ test.describe('Usuarios, con la dueña', () => {
     await page.getByLabel('Correo', { exact: true }).fill(email);
     await page.getByRole('radio', { name: 'Coach', exact: true }).check();
     await fichaSelect.selectOption({ label: ficha });
-    await page.getByRole('button', { name: 'Agregar y mandar invitación' }).click();
+    await page.getByRole('button', { name: 'Mandar invitación' }).click();
 
     await expect(page.getByRole('heading', { name: `Coach ${ficha}`, level: 1 })).toBeVisible();
     await expect(fichaSelect.locator('option:checked')).toHaveText(ficha);
@@ -308,7 +308,7 @@ test.describe('Ver como, con la dueña', () => {
     await page.getByRole('link', { name: /Coach Prueba/ }).click();
     await expect(page.getByRole('heading', { name: 'Coach Prueba', level: 1 })).toBeVisible();
     const memberUrl = page.url();
-    await page.getByRole('button', { name: 'Ver el sistema como Coach Prueba' }).click();
+    await page.getByRole('button', { name: 'Ver el panel como Coach Prueba' }).click();
 
     await expect(page).toHaveURL(/\/panel$/);
     const banner = page.getByRole('region', { name: 'Ver como' });
