@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { COACH, DUENA, HORIZONTAL, PHOTO_SRC, VERTICAL, expectPhotoShape, reload, uploadPhoto, visit } from './helpers';
 
 const VIEW_AS_BLOCKED = 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.';
@@ -306,7 +306,7 @@ test.describe('con la coach', () => {
       await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', 'Avisos', 'Mi cuenta']);
       await expect(bar.getByRole('button', { name: /^Más/ })).toHaveCount(0);
       await bar.getByRole('link', { name: 'Mi perfil' }).click();
-      await expect(page.getByRole('heading', { name: 'Mi perfil', level: 1 })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
     } else {
       // En computadora tampoco: lo que no puede abrir no aparece. Avisos puede traer su número.
       const menu = page.getByRole('navigation', { name: 'Menú principal' });
@@ -317,45 +317,67 @@ test.describe('con la coach', () => {
     }
   });
 
-  test('la bio se puede pasar de 180 letras, pero no se envía hasta acortarla', async ({ page }) => {
+  test('la presentación se puede pasar de 180 letras, pero no se manda hasta acortarla', async ({ page }) => {
     await visit(page, '/panel/mi-perfil');
-    const bio = page.getByLabel('Bio', { exact: true });
+    const bio = page.getByLabel('Tu presentación', { exact: true });
     await bio.fill('x'.repeat(178));
     await expect(page.getByText('178 de 180')).toBeVisible();
     await bio.pressSequentially('xxyyy');
     await expect(bio).toHaveValue('x'.repeat(180) + 'yyy');
     await expect(page.getByText('Te pasaste por 3')).toBeVisible();
     await expect(page.locator('del')).toHaveText('yyy');
-    await page.getByRole('button', { name: 'Enviar para revisión' }).click();
-    await expect(page.getByText('Acórtalo para que quepa en tu página.')).toBeVisible();
+    await expect(page.getByText('Tu texto no cabe todavía')).toBeVisible();
+    await page.getByRole('button', { name: 'Mandar a revisión' }).click();
+    await expect(page.getByText('No cabe en la tarjeta. Quítale unas palabras para poder mandarla.')).toBeVisible();
     await expect(bio).toBeFocused();
     await bio.press('Backspace');
     await bio.press('Backspace');
     await bio.press('Backspace');
     await expect(page.getByText('180 de 180')).toBeVisible();
-    await expect(page.getByText('Acórtalo para que quepa en tu página.')).toHaveCount(0);
+    await expect(page.getByText('No cabe en la tarjeta. Quítale unas palabras para poder mandarla.')).toHaveCount(0);
+    // Descartar la deja como estaba.
+    await page.getByRole('button', { name: 'Descartar' }).click();
+    await expect(page.getByText('Descartaste tus cambios.')).toBeVisible();
+    await expect(bio).not.toHaveValue('x'.repeat(180));
   });
 
-  test('sube una foto nueva y puede dejar la que ya tiene', async ({ page }) => {
+  test('sube una foto nueva y puede dejar la que ya tiene', async ({ page, isMobile }) => {
+    // Su tarjeta: a la derecha en computadora; en el teléfono, en una hoja con "Ver mi tarjeta".
+    async function card(look: (c: Locator) => Promise<void>) {
+      if (!isMobile) return look(page.getByRole('region', { name: 'Tu tarjeta' }));
+      await page.getByRole('button', { name: 'Ver mi tarjeta' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Tu tarjeta' });
+      await look(sheet);
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+    }
     await visit(page, '/panel/mi-perfil');
-    const now = page.getByRole('region', { name: 'Así te ven hoy en tu página' });
-    const current = await now.locator('img').getAttribute('src');
-    expect(current).toMatch(PHOTO_SRC);
-    await expect(page.getByRole('region', { name: 'Cómo quedaría' })).toHaveCount(0);
+    let current: string | null = null;
+    await card(async (c) => {
+      await expect(c.getByText('En vivo')).toBeVisible();
+      current = await c.locator('img').getAttribute('src');
+      expect(current).toMatch(PHOTO_SRC);
+      await expect(c.getByRole('button', { name: 'Como quedaría' })).toHaveCount(0);
+    });
 
     await uploadPhoto(page, VERTICAL);
     await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();
-    const after = page.getByRole('region', { name: 'Cómo quedaría' });
-    await expect(after.locator('img')).toHaveAttribute('src', PHOTO_SRC);
-    await expect(after.locator('img')).not.toHaveAttribute('src', current!);
-    await expect(page.getByRole('button', { name: 'Enviar para revisión' })).toBeEnabled();
+    await card(async (c) => {
+      await expect(c.getByRole('button', { name: 'Como quedaría' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(c.locator('img')).toHaveAttribute('src', PHOTO_SRC);
+      await expect(c.locator('img')).not.toHaveAttribute('src', current!);
+    });
+    await expect(page.getByRole('button', { name: 'Mandar a revisión' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Dejar mi foto actual' }).click();
     await expect(page.getByRole('button', { name: 'Dejar mi foto actual' })).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Cómo quedaría' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Enviar para revisión' })).toBeDisabled();
     // El foco vuelve al botón de la foto.
     await expect(page.getByRole('button', { name: 'Cambiar foto' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Mandar a revisión' })).toHaveCount(0);
+    await card(async (c) => {
+      await expect(c.getByText('En vivo')).toBeVisible();
+      await expect(c.locator('img')).toHaveAttribute('src', current!);
+    });
   });
 });
 

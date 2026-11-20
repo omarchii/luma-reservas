@@ -1,3 +1,4 @@
+import { PageHead } from '@/components/kit/page-head';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { can, requireMember } from '@/lib/session';
@@ -10,16 +11,14 @@ export default async function MiPerfilPage() {
   const data = await loadProfileData(db, member);
 
   return (
-    <div className="mx-auto max-w-5xl">
-      {/* Recibe el foco al retirar la solicitud (el aviso de arriba desaparece). */}
-      <h1 id="mi-perfil-title" tabIndex={-1} className="font-heading text-4xl outline-none">
-        Mi perfil
-      </h1>
-      <p className="mb-8 text-muted-foreground">Lo que tus alumnas ven de ti en la página del estudio.</p>
+    <div className="mx-auto max-w-6xl">
       {!data ? (
-        <div role="status" className="flex max-w-2xl flex-col gap-2 rounded-2xl bg-secondary p-5">
-          <p className="font-medium">Tu cuenta todavía no está ligada a tu ficha del equipo.</p>
-          <p>Pídele a una dueña del estudio que la ligue desde Usuarios. Después podrás proponer cambios a tu bio, tu certificación y tu foto aquí.</p>
+        <div className="flex flex-col gap-6">
+          <PageHead eyebrow="Mi perfil" title="Así te ven en" highlight="LÜMA" description="Tu foto y tu texto en lumapilates.mx. Lo que cambies pasa primero por una dueña." />
+          <div role="status" className="flex max-w-2xl flex-col gap-2 rounded-[var(--r-l)] bg-tint p-5">
+            <p className="font-medium">Tu cuenta todavía no está ligada a tu ficha del equipo.</p>
+            <p>Pídele a una dueña del estudio que la ligue desde Usuarios. Después podrás proponer cambios a tu presentación, tu certificación y tu foto aquí.</p>
+          </div>
         </div>
       ) : (
         <MyProfile initial={data} />

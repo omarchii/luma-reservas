@@ -8,7 +8,10 @@ import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
  * Lo que el armazón necesita para dibujar la barra. `onSave` y `onDiscard` son lo que hacen sus dos botones.
  * `owner` es quién la registró (useSaveBar): al desmontarse, una pantalla solo borra su propia barra.
  */
-export type SaveBarState = { dirty: boolean; saving: boolean; error: string | null; onSave: () => void; onDiscard: () => void; owner?: string } | null;
+export type SaveBarState = { dirty: boolean; saving: boolean; error: string | null; onSave: () => void; onDiscard: () => void; owner?: string; labels?: SaveBarLabels } | null;
+
+/** Textos propios de una pantalla para la barra (por ejemplo, la coach "manda" en vez de "guardar"). */
+export type SaveBarLabels = { text?: string; save?: string; saving?: string };
 
 type SetSaveBar = (next: SaveBarState | ((prev: SaveBarState) => SaveBarState)) => void;
 
@@ -73,6 +76,8 @@ export type UseSaveBarOptions = {
   form?: React.RefObject<HTMLFormElement | null>;
   /** El aviso al guardar. Por omisión, "Guardado. Saldrá en tu página cuando publiques."; null para no mostrar ninguno. */
   savedMessage?: string | null;
+  /** Textos de la barra si no son los de guardar: "Cambios sin mandar", "Mandar a revisión", "Mandando…". */
+  labels?: SaveBarLabels;
 };
 
 /**
@@ -136,14 +141,16 @@ export function useSaveBar(opts: UseSaveBarOptions) {
   const discard = useCallback(() => latest.current.onDiscard(), []);
 
   const { dirty, saving, error } = opts;
+  const { text, save: saveLabel, saving: savingLabel } = opts.labels ?? {};
   useEffect(() => {
     set((prev) => {
       if (process.env.NODE_ENV !== 'production' && prev && prev.owner !== owner) {
         console.warn('useSaveBar: hay dos barras de guardar en la misma pantalla; se usa la última. Debe haber una por pantalla.');
       }
-      return { dirty, saving, error, onSave: save, onDiscard: discard, owner };
+      const labels = text || saveLabel || savingLabel ? { text, save: saveLabel, saving: savingLabel } : undefined;
+      return { dirty, saving, error, onSave: save, onDiscard: discard, owner, labels };
     });
-  }, [set, owner, dirty, saving, error, save, discard]);
+  }, [set, owner, dirty, saving, error, save, discard, text, saveLabel, savingLabel]);
   // Al salir solo se borra la barra propia: la de otra pantalla que ya se registró se queda.
   useEffect(() => () => set((prev) => (prev?.owner === owner ? null : prev)), [set, owner]);
 
