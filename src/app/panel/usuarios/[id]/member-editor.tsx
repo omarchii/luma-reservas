@@ -23,6 +23,7 @@ import { ROLE_LABELS, type PermissionKey, type RoleKey } from '@/lib/permissions
 import { cn } from '@/lib/utils';
 import { linkTeamMemberAction, resendInviteAction, setActiveAction, updateMemberAction } from '../actions';
 import { PermissionsCard } from './permissions-card';
+import { SELECT_CLASS } from '@/components/kit/select-class';
 
 type MemberData = {
   id: string;
@@ -464,7 +465,7 @@ export function MemberEditor({
                   }}
                   aria-invalid={teamError ? true : undefined}
                   aria-describedby={['team-member-hint', withdrawsRequest && 'team-member-warning', teamError && 'team-member-error'].filter(Boolean).join(' ')}
-                  className="h-12 w-full rounded-(--r-m) border-[1.5px] border-(--field) bg-surface px-3 text-base focus-visible:border-ink focus-visible:shadow-[0_0_0_3px_var(--bg),0_0_0_6px_var(--em)] focus-visible:outline-none aria-invalid:border-err"
+                  className={SELECT_CLASS}
                 >
                   <option value="">Todavía no tiene ficha</option>
                   {team.options.map((t) => (

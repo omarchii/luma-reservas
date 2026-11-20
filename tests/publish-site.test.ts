@@ -9,7 +9,7 @@ import { syncCatalog } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import { buildPublicSite } from '@/lib/publish/site';
-import { setTeamMemberVisible } from '@/lib/team/service';
+import { removeTeamMember, setTeamMemberVisible } from '@/lib/team/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
@@ -41,6 +41,14 @@ describe('buildPublicSite', () => {
     const site = await buildPublicSite(db);
     expect(site.equipo.some((m) => m.name === 'Vero')).toBe(false);
     expect(Object.keys(site.equipo[0]).sort()).toEqual(['bio', 'certification', 'id', 'kind', 'name', 'photo', 'role']);
+  });
+
+  it('no trae a quien se quitó del equipo', async () => {
+    const duena = await makeMember(db);
+    const [vero] = await db.select().from(teamMember).where(eq(teamMember.name, 'Vero'));
+    await removeTeamMember(db, duena, vero.id, { expectedVersion: vero.version });
+    const site = await buildPublicSite(db);
+    expect(site.equipo.some((m) => m.name === 'Vero')).toBe(false);
   });
 
   it('guarda la foto por su clave del almacén y sus medidas', async () => {

@@ -56,7 +56,8 @@ export function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     setFormError(null);
     try {
       const name = values.name.trim();
-      const r = await createTeamMemberAction({ ...values, role: TEAM_KIND_LABELS[values.kind], photoId: null });
+      // El rol sale de lo que es en LÜMA (lo pone el servidor).
+      const r = await createTeamMemberAction({ ...values, photoId: null });
       if (!r.ok) {
         const field = FIELDS.find((f) => r.field === f);
         if (field) {

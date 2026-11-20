@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { asc, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { photo, session, teamMember, user, userPermission } from '@/db/schema';
@@ -50,11 +50,12 @@ async function findUser(db: DbOrTx, id: string, lock = false) {
 async function claimTeamMember(tx: DbOrTx, actorId: string | null, userId: string, teamMemberId: string) {
   if (!isUuid(teamMemberId)) throw new UserFacingError(TEAM_NOT_FOUND, 'teamMemberId');
   const [t] = await tx
-    .select({ id: teamMember.id, name: teamMember.name, userId: teamMember.userId })
+    .select({ id: teamMember.id, name: teamMember.name, userId: teamMember.userId, removedAt: teamMember.removedAt })
     .from(teamMember)
     .where(eq(teamMember.id, teamMemberId))
     .for('update');
-  if (!t) throw new UserFacingError(TEAM_NOT_FOUND, 'teamMemberId');
+  // Una ficha quitada del equipo no se puede ligar.
+  if (!t || t.removedAt) throw new UserFacingError(TEAM_NOT_FOUND, 'teamMemberId');
   if (t.userId === userId) return t.name;
   if (t.userId !== null) throw new UserFacingError(TEAM_TAKEN, 'teamMemberId');
   // Una solicitud que quedó abierta de una cuenta anterior no pasa a la cuenta nueva.
@@ -243,11 +244,11 @@ export async function linkTeamMember(db: Db, actor: Actor, userId: string, teamM
   }
 }
 
-/** Fichas sin cuenta (más la de `userId`, si tiene). Para elegir "¿Cuál es su ficha en el equipo?". */
+/** Fichas sin cuenta (más la de `userId`, si tiene), sin las quitadas del equipo. Para elegir "¿Cuál es su ficha en el equipo?". */
 export async function listLinkableTeamMembers(db: DbOrTx, userId?: string) {
   return db
     .select({ id: teamMember.id, name: teamMember.name })
     .from(teamMember)
-    .where(userId ? or(isNull(teamMember.userId), eq(teamMember.userId, userId)) : isNull(teamMember.userId))
+    .where(and(isNull(teamMember.removedAt), userId ? or(isNull(teamMember.userId), eq(teamMember.userId, userId)) : isNull(teamMember.userId)))
     .orderBy(asc(teamMember.name));
 }

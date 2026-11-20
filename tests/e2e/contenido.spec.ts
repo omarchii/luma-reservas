@@ -289,6 +289,46 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
     await expect(page.getByRole('heading', { name: 'Sofía Hoja', level: 1 })).toBeVisible();
   });
 
+  test('"Qué es en LÜMA" cambia la tarjeta, y Quitar del equipo se deshace', async ({ page }, info) => {
+    soloComputadora(info);
+    const name = 'Paula Quitar';
+    await visit(page, '/panel/equipo');
+    await page.getByRole('button', { name: 'Agregar al equipo' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Agregar al equipo' });
+    await sheet.getByLabel('Nombre como sale en la página').fill(name);
+    await sheet.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+    const fichaUrl = page.url();
+
+    // Una sola lista llena el rol de la tarjeta.
+    const card = page.getByRole('complementary', { name: 'Su tarjeta en tu página' });
+    await expect(card).toContainText('Instructora');
+    await page.getByLabel('Qué es en LÜMA', { exact: true }).selectOption({ label: 'Co-Fundadora' });
+    await expect(card).toContainText('Co-Fundadora');
+
+    // Quitar es al momento, sin preguntar; lo que no se guardó se descarta.
+    await page.getByRole('button', { name: 'Quitar del equipo' }).click();
+    await expect(page.getByText(`Quitaste a ${name} del equipo. Sigue en tu página hasta que publiques.`, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/panel\/equipo$/);
+    await expect(rows(page).filter({ hasText: name })).toHaveCount(0);
+
+    await page.locator('[data-sonner-toast]').filter({ hasText: `Quitaste a ${name}` }).getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText(`Listo, ${name} volvió al equipo.`, { exact: true })).toBeVisible();
+    await reload(page);
+    await expect(rows(page).filter({ hasText: name })).toHaveCount(1);
+
+    // Volvió como estaba: Instructora (el cambio sin guardar no quedó). Se quita otra vez para no dejarla.
+    await visit(page, fichaUrl);
+    await expect(page.getByLabel('Qué es en LÜMA', { exact: true })).toHaveValue('instructora');
+    await page.getByRole('button', { name: 'Quitar del equipo' }).click();
+    await expect(page).toHaveURL(/\/panel\/equipo$/);
+    await expect(rows(page).filter({ hasText: name })).toHaveCount(0);
+    // Su ficha ya no se abre (la página de "no existe").
+    const res = await page.goto(fichaUrl);
+    expect(res?.status()).toBe(404);
+    await expect(page.getByRole('heading', { name, level: 1 })).toHaveCount(0);
+  });
+
   test('en el celular el orden se cambia en un modo aparte', async ({ page }, info) => {
     test.skip(info.project.name !== 'telefono', 'Solo en el celular.');
     await visit(page, '/panel/equipo');

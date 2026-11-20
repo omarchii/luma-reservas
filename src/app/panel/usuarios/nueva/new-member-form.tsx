@@ -16,6 +16,7 @@ import { describePermissions } from '@/lib/permissions/describe';
 import { resetLinkDurationText } from '@/lib/reset-link-duration';
 import { cn } from '@/lib/utils';
 import { createMemberAction } from '../actions';
+import { SELECT_CLASS } from '@/components/kit/select-class';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -232,7 +233,7 @@ export function NewMemberForm({
             }}
             aria-describedby={errors.team ? 'team-member-hint team-member-error' : 'team-member-hint'}
             aria-invalid={errors.team ? true : undefined}
-            className="h-12 w-full rounded-(--r-m) border-[1.5px] border-(--field) bg-surface px-3 text-base focus-visible:border-ink focus-visible:shadow-[0_0_0_3px_var(--bg),0_0_0_6px_var(--em)] focus-visible:outline-none aria-invalid:border-err"
+            className={SELECT_CLASS}
           >
             <option value="">Todavía no tiene ficha</option>
             {teamOptions.map((t) => (
