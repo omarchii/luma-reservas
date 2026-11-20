@@ -83,7 +83,7 @@ test.describe('sin sesión', () => {
   test('olvidé mi contraseña: confirma el envío sin decir si el correo existe', async ({ page }) => {
     await page.goto('/olvide-mi-contrasena');
     await page.getByRole('button', { name: 'Mandarme el enlace' }).click();
-    await expect(page.getByText('Escribe tu correo')).toBeVisible();
+    await expect(page.getByText('Escribe tu correo.', { exact: true })).toBeVisible();
     await page.getByLabel('Correo').fill('nadie@prueba.mx');
     await page.getByRole('button', { name: 'Mandarme el enlace' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Revisa tu correo' })).toBeFocused();
