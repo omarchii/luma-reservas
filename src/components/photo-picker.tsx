@@ -333,7 +333,7 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
                     showError(recropping ? RECROP_FAILED : NOT_A_PHOTO);
                   },
                 }}
-                cropperProps={{ 'aria-label': 'Recuadro de la foto: usa las flechas del teclado para moverla', 'aria-describedby': labelId }}
+                cropperProps={{ role: 'group', 'aria-label': 'Recuadro de la foto: usa las flechas del teclado para moverla', 'aria-describedby': labelId }}
               />
               {team && (
                 // El degradado de abajo de la tarjeta en la web (ConoceAlEquipo.astro): ahí va la bio, encima de la foto.
