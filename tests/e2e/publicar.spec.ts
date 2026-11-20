@@ -18,8 +18,8 @@ async function cambiarTelefono(page: Page, telefono: string) {
   await visit(page, '/panel/estudio');
   const contacto = page.getByRole('region', { name: 'Contacto' });
   await contacto.getByLabel('Teléfono').fill(telefono);
-  await contacto.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
 }
 const telefonoNuevo = () => `+52 998 ${String(Date.now()).slice(-7)}`;
 const renglon = (scope: Page | Locator) => scope.getByRole('listitem').filter({ hasText: PHONE_CHANGE });

@@ -17,8 +17,8 @@ test('la coach no ve la tarjeta de publicación mientras una dueña publica', as
     await visit(page, '/panel/estudio');
     const contacto = page.getByRole('region', { name: 'Contacto' });
     await contacto.getByLabel('Teléfono').fill(`+52 998 ${String(Date.now()).slice(-7)}`);
-    await contacto.getByRole('button', { name: 'Guardar' }).click();
-    await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
 
     writeFileSync(SIM, 'espera');
     await visit(page, '/panel/publicar');

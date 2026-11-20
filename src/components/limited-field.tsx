@@ -34,6 +34,9 @@ type Props = {
   describedBy?: string;
   /** Qué decir si se intenta guardar pasado del límite. Por omisión, "Acórtalo para que quepa en tu página." */
   overMessage?: string;
+  /** Clases de la etiqueta; p. ej. `sr-only` cuando un encabezado de columna ya la dice en pantalla. */
+  labelClassName?: string;
+  placeholder?: string;
 };
 
 /**
@@ -58,6 +61,8 @@ export function LimitedField({
   busy,
   describedBy: extraDescribedBy,
   overMessage = OVER_LIMIT,
+  labelClassName,
+  placeholder,
 }: Props) {
   const s = limitState(value, max);
   const over = !readOnly && s.over > 0;
@@ -107,6 +112,7 @@ export function LimitedField({
     readOnly,
     required,
     onBlur,
+    placeholder,
     'data-over-limit': over || undefined,
     'aria-required': required || undefined,
     // Inválido mientras sobre algo, aunque todavía no se intente guardar: el anillo ya está en rojo
@@ -118,7 +124,9 @@ export function LimitedField({
 
   return (
     <div ref={wrap} className="flex flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className={labelClassName}>
+        {label}
+      </Label>
       {hint && (
         <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground">
           {hint}
