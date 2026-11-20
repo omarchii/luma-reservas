@@ -113,7 +113,6 @@ export function SetPasswordForm({ token, firstName, email }: { token: string; fi
         </div>
         <ul id="password-rules" className="-mt-1 flex flex-col gap-1.5">
           <Rule ok={rules.length}>8 letras o números, o más</Rule>
-          <Rule ok={rules.mix}>Al menos una letra y un número</Rule>
         </ul>
         <Button type="submit" size="lg" className="w-full" loading={pending}>
           {pending ? 'Guardando…' : 'Guardar y entrar'}
