@@ -1,10 +1,11 @@
 'use client';
 
+import { ExternalLink, Globe } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { SITE_URL } from '@/lib/site-url';
 import { cn } from '@/lib/utils';
-import { CommandPalette } from './command-palette';
 import { NAV_ICONS } from './nav-icons';
 import { NavBadge } from './nav-badge';
 import { badgeText, isActive, navGroups } from './nav-items';
@@ -14,20 +15,19 @@ export type SidePerson = { name: string; role: string | null; photoUrl: string |
 
 /**
  * Menú lateral de computadora (P3 `.side`): sobre el marco, con los destinos en grupos.
- * Lo que la persona no puede abrir no aparece. Abajo, quién tiene la sesión (lleva a Mi cuenta).
+ * Aparece desde 1024 px (lg); por debajo, el armazón del celular. Lo que la persona no puede abrir no aparece.
+ * Abajo, el enlace a la página (en otra pestaña) y quién tiene la sesión (lleva a Mi cuenta).
  */
 export function SideNav({ permissions, badges, person }: { permissions: ReadonlySet<PermissionKey>; badges: Partial<Record<string, number>>; person: SidePerson }) {
   const pathname = usePathname();
   const groups = navGroups(permissions);
   return (
     // Un <div>: el punto de referencia para el lector de pantalla ya es el <nav> de adentro.
-    <div className="hidden text-ink md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:gap-1.5 md:overflow-y-auto md:px-3.5 md:pt-6.5 md:pb-3.5">
+    <div className="hidden text-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:gap-1.5 lg:overflow-y-auto lg:px-3.5 lg:pt-6.5 lg:pb-3.5">
       <Link href="/panel" aria-label="LÜMA, ir a Inicio" className="ml-3 w-fit rounded-md font-heading text-[2rem] leading-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink">
         LÜMA
       </Link>
-      <p className="mt-1 mb-4.5 ml-3 text-[13px] leading-[1.4] font-medium tracking-[.12em] text-muted-ink uppercase">Pilates • Coffee • Nutrition</p>
-      {/* Buscar o ir a… (Ctrl K). El menú lateral solo existe en computadora, igual que el buscador. */}
-      <CommandPalette />
+      <p className="mt-1 mb-4.5 ml-3 text-[13px] leading-[1.4] font-medium tracking-[.12em] text-muted-ink uppercase">Panel del equipo</p>
       <nav aria-label="Menú principal">
         {groups.map((g) => (
           <div key={g.key}>
@@ -63,6 +63,17 @@ export function SideNav({ permissions, badges, person }: { permissions: Readonly
         ))}
       </nav>
       <span className="flex-1" />
+      <a
+        href={SITE_URL}
+        target="_blank"
+        rel="noopener"
+        className="flex min-h-11 items-center gap-3 rounded-[var(--r-m)] px-3 font-medium text-ink hover:bg-ink/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      >
+        <Globe className="size-5 shrink-0" aria-hidden />
+        <span>Ver mi página</span>
+        <ExternalLink className="ml-auto size-4 shrink-0 text-muted-ink" aria-hidden />
+        <span className="sr-only">(se abre en otra pestaña)</span>
+      </a>
       <Link
         href="/panel/cuenta"
         aria-label={`${person.name}, Mi cuenta`}

@@ -1,11 +1,14 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { photo } from '@/db/schema';
-import { centerCrop, normalizeCrop, processPhoto } from '@/lib/photos/process';
-import { assertPhotoExists, photoViews, uploadPhoto } from '@/lib/photos/service';
-import { diskPhotoPath, memoryStorage, storageFromEnv } from '@/lib/photos/storage';
+import { BAD_CROP, centerCrop, normalizeCrop, processOriginal, processPhoto } from '@/lib/photos/process';
+import { assertPhotoExists, photoViews, recropPhoto, storePhoto, uploadPhoto } from '@/lib/photos/service';
+import { diskPhotoPath, diskStorage, memoryStorage, storageFromEnv } from '@/lib/photos/storage';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
@@ -82,11 +85,17 @@ describe('uploadPhoto', () => {
     const duena = await makeMember(db);
     const storage = memoryStorage();
     const r = await uploadPhoto(db, duena, storage, { data: await jpeg(1200, 1600), purpose: 'equipo', crop: { x: 0, y: 0, width: 1200, height: 1600 } });
-    expect([...storage.files.keys()].sort()).toEqual([`${r.id}-lg.webp`, `${r.id}-sm.webp`]);
+    const rows = await db.select().from(photo);
+    expect(rows).toHaveLength(1);
+    const originalKey = rows[0].originalKey!;
+    expect(originalKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-or\.webp$/);
+    // La original lleva su propio uuid: no se adivina desde la url publicada de la foto.
+    expect(originalKey.startsWith(r.id)).toBe(false);
+    expect([...storage.files.keys()].sort()).toEqual([`${r.id}-lg.webp`, `${r.id}-sm.webp`, originalKey].sort());
     expect(r.url).toBe(`memoria://${r.id}-sm.webp`);
-    expect(await db.select().from(photo)).toHaveLength(1);
+    expect(r.original).toBe(`memoria://${originalKey}`);
     const views = await photoViews(db, storage, [r.id]);
-    expect(views.get(r.id)).toMatchObject({ small: `memoria://${r.id}-sm.webp`, large: `memoria://${r.id}-lg.webp`, width: 1200, height: 1600 });
+    expect(views.get(r.id)).toMatchObject({ small: `memoria://${r.id}-sm.webp`, large: `memoria://${r.id}-lg.webp`, original: `memoria://${originalKey}`, width: 1200, height: 1600 });
   });
 
   it('la coach puede subir foto de equipo, pero no de galería', async () => {
@@ -105,6 +114,185 @@ describe('uploadPhoto', () => {
   it('rechaza un recorte con datos raros', async () => {
     const duena = await makeMember(db);
     await expect(uploadPhoto(db, duena, memoryStorage(), { data: await jpeg(1200, 1600), purpose: 'equipo', crop: { x: 'a' } })).rejects.toThrow('Vuelve a acomodar la foto');
+  });
+});
+
+describe('la original', () => {
+  it('se guarda enderezada, en WebP y sin datos de la cámara ni ubicación', async () => {
+    const storage = memoryStorage();
+    // Acostada (1600x1200) con orientación 6 y datos de cámara y GPS: se ve parada (1200x1600).
+    const conDatos = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: '#b2665a' } })
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .withExifMerge({ IFD0: { Make: 'Camara', Model: 'Modelo X' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '21/1 9/1 0/1' } })
+      .toBuffer();
+    expect((await sharp(conDatos).metadata()).exif).toBeDefined();
+    const p = await storePhoto(db, storage, conDatos, 'equipo', 'center', null);
+    const [row] = await db.select().from(photo).where(eq(photo.id, p.id));
+    const or = storage.files.get(row.originalKey!)!;
+    const meta = await sharp(or).metadata();
+    expect(meta).toMatchObject({ format: 'webp', width: 1200, height: 1600 });
+    expect(meta.exif).toBeUndefined();
+    expect(meta.orientation).toBeUndefined();
+    expect(or.includes(Buffer.from('Modelo X'))).toBe(false);
+  });
+
+  it('una foto de 5000 px queda en 4096 como máximo', async () => {
+    const out = await processOriginal(await jpeg(5000, 3000));
+    expect(await sharp(out).metadata()).toMatchObject({ format: 'webp', width: 4096, height: 2458 });
+  });
+
+  it('una foto chica no se agranda', async () => {
+    expect(await sharp(await processOriginal(await jpeg(1200, 1600))).metadata()).toMatchObject({ width: 1200, height: 1600 });
+  });
+
+  it('si no se puede crear la fila, borra los archivos que ya subió (la original incluida)', async () => {
+    const storage = memoryStorage();
+    // Una persona que no existe: la llave foránea hace fallar el insert.
+    await expect(storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', 'center', '3f2b8c1e-9a4d-4c2b-8e7f-1a2b3c4d5e6f')).rejects.toThrow();
+    expect(storage.files.size).toBe(0);
+    expect(await db.select().from(photo)).toHaveLength(0);
+  });
+
+  it('keepOriginal: false no la guarda', async () => {
+    const storage = memoryStorage();
+    const p = await storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', 'center', null, { keepOriginal: false });
+    expect(storage.files.size).toBe(2);
+    expect(p.original).toBeNull();
+    const [row] = await db.select().from(photo);
+    expect(row.originalKey).toBeNull();
+  });
+});
+
+describe('recropPhoto (acomodar)', () => {
+  it('crea una foto nueva con otro recorte y la misma original', async () => {
+    const duena = await makeMember(db);
+    const storage = memoryStorage();
+    const antes = await storePhoto(db, storage, await jpeg(1800, 1600), 'equipo', 'center', duena.id);
+    const r = await recropPhoto(db, duena, storage, { photoId: antes.id, crop: { x: 0, y: 0, width: 900, height: 1200 } });
+    expect(r.id).not.toBe(antes.id);
+    expect(antes.original).not.toBeNull();
+    expect(r).toMatchObject({ url: `memoria://${r.id}-sm.webp`, large: `memoria://${r.id}-lg.webp`, original: antes.original });
+    const rows = await db.select().from(photo);
+    expect(rows).toHaveLength(2);
+    const nueva = rows.find((x) => x.id === r.id)!;
+    const vieja = rows.find((x) => x.id === antes.id)!;
+    expect(nueva).toMatchObject({ originalKey: vieja.originalKey, purpose: 'equipo', createdBy: duena.id, width: 900, height: 1200 });
+    expect(vieja).toMatchObject({ width: 1200, height: 1600 });
+    // La de antes sigue igual y no se crea otra original.
+    expect(storage.files.has(`${antes.id}-lg.webp`)).toBe(true);
+    expect(storage.files.size).toBe(5);
+    expect(await sharp(storage.files.get(`${r.id}-lg.webp`)!).metadata()).toMatchObject({ width: 900, height: 1200 });
+    // Se puede volver a acomodar la nueva, desde la misma original.
+    const otra = await recropPhoto(db, duena, storage, { photoId: r.id, crop: { x: 600, y: 0, width: 1200, height: 1600 } });
+    expect(otra.original).toBe(antes.original);
+  });
+
+  it('sin original (fotos de antes) recorta la versión grande', async () => {
+    const duena = await makeMember(db);
+    const storage = memoryStorage();
+    const antes = await storePhoto(db, storage, await jpeg(1800, 2400), 'equipo', 'center', null, { keepOriginal: false });
+    // La grande mide 1536x2048: el recorte se mide sobre ella.
+    const r = await recropPhoto(db, duena, storage, { photoId: antes.id, crop: { x: 300, y: 400, width: 900, height: 1200 } });
+    expect(r.original).toBeNull();
+    const [nueva] = await db.select().from(photo).where(eq(photo.id, r.id));
+    expect(nueva).toMatchObject({ originalKey: null, width: 900, height: 1200 });
+    const views = await photoViews(db, storage, [r.id]);
+    expect(views.get(r.id)?.original).toBeNull();
+  });
+
+  it('sin permiso para ese uso, no deja', async () => {
+    const duena = await makeMember(db);
+    const coach = await makeMember(db, { role: 'coach' });
+    const recepcion = await makeMember(db, { role: 'recepcion' });
+    const storage = memoryStorage();
+    const galeria = await storePhoto(db, storage, await jpeg(1200, 1600), 'galeria_vertical', 'center', duena.id);
+    const equipo = await storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', 'center', duena.id);
+    const crop = { x: 0, y: 0, width: 1200, height: 1600 };
+    await expect(recropPhoto(db, coach, storage, { photoId: galeria.id, crop })).rejects.toThrow('No tienes permiso');
+    await expect(recropPhoto(db, recepcion, storage, { photoId: equipo.id, crop })).rejects.toThrow('No tienes permiso');
+    expect(await db.select().from(photo)).toHaveLength(2);
+  });
+
+  it('una coach (solo propone su perfil) no acomoda ninguna foto de equipo, ni la suya', async () => {
+    const coach = await makeMember(db, { role: 'coach' });
+    const otra = await makeMember(db, { role: 'coach' });
+    expect(coach.permissions.has('perfil.proponer')).toBe(true);
+    const storage = memoryStorage();
+    const suya = await uploadPhoto(db, coach, storage, { data: await jpeg(1200, 1600), purpose: 'equipo', crop: 'center' });
+    const deOtra = await uploadPhoto(db, otra, storage, { data: await jpeg(1200, 1600), purpose: 'equipo', crop: 'center' });
+    const crop = { x: 0, y: 0, width: 1200, height: 1600 };
+    await expect(recropPhoto(db, coach, storage, { photoId: suya.id, crop })).rejects.toThrow('No tienes permiso');
+    await expect(recropPhoto(db, coach, storage, { photoId: deOtra.id, crop })).rejects.toThrow('No tienes permiso');
+    expect(await db.select().from(photo)).toHaveLength(2);
+  });
+
+  it('si la foto de origen se borra mientras se acomoda, da "ya no está" y no deja archivos sueltos', async () => {
+    const duena = await makeMember(db);
+    const storage = memoryStorage();
+    const p = await storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', 'center', null);
+    const before = [...storage.files.keys()].sort();
+    const read = storage.get;
+    // La limpieza la borra justo después de leer la original.
+    storage.get = async (key) => {
+      const data = await read(key);
+      await db.delete(photo).where(eq(photo.id, p.id));
+      return data;
+    };
+    await expect(recropPhoto(db, duena, storage, { photoId: p.id, crop: { x: 0, y: 0, width: 1200, height: 1600 } })).rejects.toThrow('ya no está');
+    expect([...storage.files.keys()].sort()).toEqual(before);
+    expect(await db.select().from(photo)).toHaveLength(0);
+  });
+
+  it('un recorte inválido da BAD_CROP', async () => {
+    const duena = await makeMember(db);
+    const storage = memoryStorage();
+    const p = await storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', 'center', null);
+    for (const crop of [null, 'center', { x: 'a' }, { x: 0, y: 0, width: -1, height: 10 }]) {
+      await expect(recropPhoto(db, duena, storage, { photoId: p.id, crop })).rejects.toThrow(BAD_CROP);
+    }
+  });
+
+  it('respeta la forma y el tamaño mínimo', async () => {
+    const duena = await makeMember(db);
+    const storage = memoryStorage();
+    const p = await storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', 'center', null);
+    await expect(recropPhoto(db, duena, storage, { photoId: p.id, crop: { x: 0, y: 0, width: 1000, height: 1000 } })).rejects.toThrow('forma correcta');
+    await expect(recropPhoto(db, duena, storage, { photoId: p.id, crop: { x: 0, y: 0, width: 300, height: 400 } })).rejects.toThrow('muy chica');
+  });
+
+  it('una foto que no existe, un id raro o un archivo perdido da "ya no está"', async () => {
+    const duena = await makeMember(db);
+    const storage = memoryStorage();
+    const crop = { x: 0, y: 0, width: 1200, height: 1600 };
+    await expect(recropPhoto(db, duena, storage, { photoId: 'no-soy-uuid', crop })).rejects.toThrow('ya no está');
+    await expect(recropPhoto(db, duena, storage, { photoId: '3f2b8c1e-9a4d-4c2b-8e7f-1a2b3c4d5e6f', crop })).rejects.toThrow('ya no está');
+    const p = await storePhoto(db, storage, await jpeg(1200, 1600), 'equipo', 'center', null);
+    storage.files.delete(p.original!.replace('memoria://', ''));
+    await expect(recropPhoto(db, duena, storage, { photoId: p.id, crop })).rejects.toThrow('ya no está');
+  });
+});
+
+describe('memoryStorage', () => {
+  it('get devuelve lo guardado o null', async () => {
+    const s = memoryStorage();
+    await s.put('a.webp', Buffer.from('hola'), 'image/webp');
+    expect((await s.get('a.webp'))?.toString()).toBe('hola');
+    expect(await s.get('b.webp')).toBeNull();
+    await s.delete('a.webp');
+    expect(await s.get('a.webp')).toBeNull();
+  });
+
+  it('en disco, get devuelve lo guardado o null', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'luma-fotos-'));
+    try {
+      const s = diskStorage(dir);
+      await s.put('a.webp', Buffer.from('hola'), 'image/webp');
+      expect((await s.get('a.webp'))?.toString()).toBe('hola');
+      expect(await s.get('b.webp')).toBeNull();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -144,6 +332,7 @@ describe('diskPhotoPath', () => {
   it('acepta solo nombres como los que crea el servidor', () => {
     expect(diskPhotoPath([`${id}-sm.webp`], dir)).toBe(path.join(dir, `${id}-sm.webp`));
     expect(diskPhotoPath([`${id}-lg.webp`], dir)).toBe(path.join(dir, `${id}-lg.webp`));
+    expect(diskPhotoPath([`${id}-or.webp`], dir)).toBe(path.join(dir, `${id}-or.webp`));
   });
   it('rechaza subcarpetas, saltos hacia arriba y nombres raros', () => {
     for (const key of [

@@ -21,7 +21,7 @@ const BADGE = 'absolute top-[0.3125rem] left-[calc(50%+0.375rem)]';
 
 /**
  * Barra flotante del celular (P3 `.dock`): una pastilla de carbón a 12 px de las orillas, sobre el área segura.
- * Lleva hasta 5 lugares; si no cabe todo, el último es "Más" y abre una hoja con el resto.
+ * Lleva hasta 4 secciones y "Más", que abre una hoja con Mi cuenta, lo que no cupo y "Ver mi página".
  * La sección abierta se ve en marfil. En computadora no aparece: ahí está el menú lateral.
  * Con `away`, cede su lugar a la barra de guardar: se desvanece y no se puede tocar ni enfocar.
  */
@@ -43,7 +43,7 @@ export function Dock({ permissions, badges, person, away = false }: { permission
         inert={away}
         // Alto y margen suman 4.875rem: es el --bottom-h del armazón (globals.css). Si cambian, cambiar los dos.
         className={cn(
-          'fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex h-[4.125rem] rounded-[1.625rem] bg-dock p-1.5 text-on-dock shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-opacity motion-safe:duration-(--t-base) md:hidden',
+          'fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex h-[4.125rem] rounded-[1.625rem] bg-dock p-1.5 text-on-dock shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-opacity motion-safe:duration-(--t-base) lg:hidden',
           away && 'pointer-events-none opacity-0',
         )}
       >

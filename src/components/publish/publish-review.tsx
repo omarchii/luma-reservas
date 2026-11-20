@@ -8,11 +8,12 @@ import { PageHead } from '@/components/kit/page-head';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { invalidSettingsMessage, LAST_PUBLISH_FAILED, publishButtonText, reviewTitle, VIEW_AS_NO_PUBLISH } from '@/lib/publish/messages';
 import type { ChangeView } from '@/lib/publish/view-types';
+import { SITE_URL } from '@/lib/site-url';
 import { joinEs } from '@/lib/text';
 import { cn } from '@/lib/utils';
 import { ChangeList } from './change-list';
 import { usePublish } from './publish-provider';
-import { Done, Failed, Publishing, SummaryCard, UpToDate, WEB_URL } from './publish-states';
+import { Done, Failed, Publishing, SummaryCard, UpToDate } from './publish-states';
 
 const changesText = (n: number) => (n === 1 ? '1 cambio' : `${n} cambios`);
 
@@ -162,7 +163,7 @@ export function PublishReview() {
                   </li>
                 </ul>
                 {!failed && publishBlock('costado', 'hidden @3xl:flex')}
-                <a href={WEB_URL} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: 'link' }), 'gap-1.5 self-center')}>
+                <a href={SITE_URL} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: 'link' }), 'gap-1.5 self-center')}>
                   Ver mi página como está hoy
                   <span className="sr-only">(se abre en otra pestaña)</span>
                   <ExternalLink className="size-4" aria-hidden />

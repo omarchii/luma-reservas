@@ -1,4 +1,4 @@
-import { Bell, ChevronRight } from 'lucide-react';
+import { Bell, Check, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useId } from 'react';
 import { EmptyState } from '@/components/kit/empty-state';
@@ -6,19 +6,24 @@ import { PageHead } from '@/components/kit/page-head';
 import { buttonVariants } from '@/components/ui/button';
 import { db } from '@/db';
 import { groupByDay, timeLabel } from '@/lib/notifications/group';
-import { listNotifications, type NotificationView } from '@/lib/notifications/service';
+import { countUnread, listNotifications, type NotificationView } from '@/lib/notifications/service';
 import { requirePanelSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { openNotificationAction } from './actions';
+import { FilterChips } from './filter-chips';
 import { MarkAllReadButton } from './mark-all-read-button';
 
 const TITLE_ID = 'avisos-titulo';
 
-export default async function AvisosPage() {
+export default async function AvisosPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
   const { real, viewed, viewAsEnded } = await requirePanelSession(); // cada página verifica; el layout no basta
   const member = viewed ?? real; // en "Ver como", los avisos de la persona vista, solo para mirar
+  const onlyUnread = (await searchParams).ver === 'sin-leer';
   const items = await listNotifications(db, member.id, 50);
-  const days = groupByDay(items, new Date());
+  // El número es el de la campanita (todos los sin leer); la lista filtrada sale de los 50 que se cargaron.
+  const unreadCount = await countUnread(db, member.id);
+  const shown = onlyUnread ? items.filter((i) => !i.readAt) : items;
+  const days = groupByDay(shown, new Date());
 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-[26px]">
@@ -29,6 +34,8 @@ export default async function AvisosPage() {
         className="rise"
         actions={!viewed && !viewAsEnded && items.some((i) => !i.readAt) ? <MarkAllReadButton titleId={TITLE_ID} /> : undefined}
       />
+
+      {items.length > 0 && <FilterChips onlyUnread={onlyUnread} unreadCount={unreadCount} className="rise" order={1} />}
 
       {items.length === 0 ? (
         <EmptyState
@@ -47,8 +54,21 @@ export default async function AvisosPage() {
         >
           <p>Cuando haya algo para ti, te avisamos aquí y en la campanita.</p>
         </EmptyState>
+      ) : shown.length === 0 ? (
+        <EmptyState
+          className="rise [--i:2]"
+          icon={<Check />}
+          title="No tienes avisos sin leer"
+          action={
+            <Link href="/panel/avisos" scroll={false} className={buttonVariants({ variant: 'outline' })}>
+              Ver todos
+            </Link>
+          }
+        >
+          <p>Ya viste todo. Buen trabajo.</p>
+        </EmptyState>
       ) : (
-        days.map((day, i) => <DaySection key={day.items[0].id} label={day.label} items={day.items} order={i + 1} />)
+        days.map((day, i) => <DaySection key={day.items[0].id} label={day.label} items={day.items} order={i + 2} />)
       )}
     </div>
   );

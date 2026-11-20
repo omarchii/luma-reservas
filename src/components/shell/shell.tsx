@@ -51,7 +51,7 @@ function ShellFrame({
     <CrumbsProvider>
       {/* En computadora todo va sobre el marco: el menú a la izquierda y el contenido en una hoja redondeada. */}
       {/* data-shell y data-float fijan --bottom-h y --float-h (globals.css): el espacio que se deja abajo en el celular. */}
-      <div data-shell="" data-float={floating ? '' : undefined} className="min-h-dvh bg-background md:grid md:grid-cols-[248px_minmax(0,1fr)] md:bg-frame">
+      <div data-shell="" data-float={floating ? '' : undefined} className="min-h-dvh bg-background lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:bg-frame">
         <a
           href="#contenido"
           className="sr-only z-50 rounded-full bg-ink px-5 py-3 font-medium text-background focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
@@ -63,9 +63,9 @@ function ShellFrame({
         </p>
         <SideNav permissions={perms} badges={navBadges} person={person} />
 
-        <div className="flex min-h-dvh min-w-0 flex-col md:my-3 md:mr-3 md:min-h-[calc(100dvh-1.5rem)] md:rounded-[var(--r-xl)] md:bg-surface md:shadow-[var(--shadow)]">
+        <div className="flex min-h-dvh min-w-0 flex-col lg:my-3 lg:mr-3 lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-[var(--r-xl)] lg:bg-surface lg:shadow-[var(--shadow)]">
           {viewAs && (
-            <div role="region" aria-label="Ver como" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background md:rounded-t-[var(--r-xl)] md:px-10">
+            <div role="region" aria-label="Ver como" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background lg:rounded-t-[var(--r-xl)] lg:px-10">
               {'name' in viewAs ? (
                 <p className="flex items-start gap-2.5">
                   <Eye className="mt-1 size-5 shrink-0" aria-hidden />
@@ -86,7 +86,7 @@ function ShellFrame({
           <DesktopTopBar unreadCount={unreadCount} />
           <PhoneHeader unreadCount={unreadCount} />
 
-          <main id="contenido" tabIndex={-1} className={cn('flex-1 px-4 pt-6 outline-none md:px-10 md:pb-10 md:pt-10', dirty && 'md:pb-32', floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2rem)]' : 'pb-[calc(var(--bottom-h)+2rem)]')}>
+          <main id="contenido" tabIndex={-1} className={cn('flex-1 px-4 pt-6 outline-none lg:px-10 lg:pb-10 lg:pt-10', dirty && 'lg:pb-32', floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2rem)]' : 'pb-[calc(var(--bottom-h)+2rem)]')}>
             {children}
           </main>
           <PublishFloat />

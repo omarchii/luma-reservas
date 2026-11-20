@@ -4,17 +4,19 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Info, Move, Plus } from 'lucide-react';
+import { MotionConfig, motion } from 'motion/react';
 import Link from 'next/link';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArchPortrait } from '@/components/kit/arch-portrait';
 import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 import { AddMemberSheet } from './add-member-sheet';
 import { DesktopRequests, Film, PhoneRequests, type TeamRequest } from './team-aside';
-import { useTeamOrder, type TeamItem as Item, type TeamOrder as Order } from './use-team-order';
+import { useTeamOrder, type TeamItem as Item, SLIDE, type TeamOrder as Order } from './use-team-order';
 
 type Dir = -1 | 1;
 
@@ -34,7 +36,7 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
   // El modo "Cambiar el orden" es del celular: al pasar a computadora (girar la tableta, agrandar la
   // ventana) se sale de él, para que no quede escondido y activo.
   useEffect(() => {
-    const wide = window.matchMedia('(min-width: 1024px)');
+    const wide = window.matchMedia(DESKTOP_MQ);
     const onChange = () => {
       if (wide.matches) setOrdering(false);
     };
@@ -47,66 +49,68 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
     n === 0 ? 'Las coaches y fundadoras que salen en tu página.' : n === 1 ? '1 persona en tu página.' : `${n} personas, en el orden en que salen en tu página.`;
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 lg:gap-8">
-      <PageHead
-        eyebrow="Tu página"
-        title="Tu"
-        highlight="equipo"
-        description={lead}
-        actions={
-          canEdit ? (
-            <>
-              {canOrder && (
-                <Button type="button" variant={ordering ? 'default' : 'secondary'} className={cn('lg:hidden', !ordering && 'border-transparent bg-tint')} onClick={() => setOrdering((o) => !o)}>
-                  <Move className="size-4" aria-hidden />
-                  {ordering ? 'Listo' : 'Cambiar el orden'}
-                </Button>
-              )}
-              {/* Celular: pantalla completa. Computadora: una hoja sin salir de la lista. */}
-              {!ordering && (
-                <Link href="/panel/equipo/nueva" className={cn(buttonVariants(), 'lg:hidden')}>
+    <MotionConfig reducedMotion="user">
+      <div className="mx-auto flex max-w-6xl flex-col gap-6 lg:gap-8">
+        <PageHead
+          eyebrow="Tu página"
+          title="Tu"
+          highlight="equipo"
+          description={lead}
+          actions={
+            canEdit ? (
+              <>
+                {canOrder && (
+                  <Button type="button" variant={ordering ? 'default' : 'secondary'} className={cn('lg:hidden', !ordering && 'border-transparent bg-tint')} onClick={() => setOrdering((o) => !o)}>
+                    <Move className="size-4" aria-hidden />
+                    {ordering ? 'Listo' : 'Cambiar el orden'}
+                  </Button>
+                )}
+                {/* Celular: pantalla completa. Computadora: una hoja sin salir de la lista. */}
+                {!ordering && (
+                  <Link href="/panel/equipo/nueva" className={cn(buttonVariants(), 'lg:hidden')}>
+                    <Plus className="size-4" aria-hidden /> Agregar al equipo
+                  </Link>
+                )}
+                <Button type="button" className="max-lg:hidden" onClick={() => setAdding(true)}>
                   <Plus className="size-4" aria-hidden /> Agregar al equipo
-                </Link>
-              )}
-              <Button type="button" className="max-lg:hidden" onClick={() => setAdding(true)}>
-                <Plus className="size-4" aria-hidden /> Agregar al equipo
-              </Button>
-            </>
-          ) : null
-        }
-      />
-      {note}
+                </Button>
+              </>
+            ) : null
+          }
+        />
+        {note}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex min-w-0 flex-col gap-4">
-          {requests && requests.length > 0 && <PhoneRequests requests={requests} />}
-          {n === 0 ? (
-            <Card className="px-6">
-              <p className="text-muted-foreground">
-                {canEdit ? 'Todavía no hay nadie en el equipo. Usa «Agregar al equipo» para empezar.' : 'Todavía no hay nadie en el equipo.'}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            {requests && requests.length > 0 && <PhoneRequests requests={requests} />}
+            {n === 0 ? (
+              <Card className="px-6">
+                <p className="text-muted-foreground">
+                  {canEdit ? 'Todavía no hay nadie en el equipo. Usa «Agregar al equipo» para empezar.' : 'Todavía no hay nadie en el equipo.'}
+                </p>
+              </Card>
+            ) : canEdit ? (
+              <SortableList order={order} ordering={ordering} />
+            ) : (
+              <ReadOnlyList items={order.items} />
+            )}
+            {canOrder && (
+              <p className="flex items-start gap-2 text-base text-muted-foreground max-lg:hidden">
+                <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+                Arrastra del asa o usa las flechas. Con el teclado, enfoca el asa, presiona espacio y muévela con ↑ o ↓. Se guarda al momento.
               </p>
-            </Card>
-          ) : canEdit ? (
-            <SortableList order={order} ordering={ordering} />
-          ) : (
-            <ReadOnlyList items={order.items} />
-          )}
-          {canOrder && (
-            <p className="flex items-start gap-2 text-base text-muted-foreground max-lg:hidden">
-              <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-              Arrastra del asa o usa las flechas. Con el teclado, enfoca el asa, presiona espacio y muévela con ↑ o ↓. Se guarda al momento.
-            </p>
-          )}
+            )}
+          </div>
+
+          <aside className="flex min-w-0 flex-col gap-6" aria-label={requests?.length ? 'Solicitudes y vista previa' : undefined}>
+            {requests && <DesktopRequests requests={requests} />}
+            {n > 0 && <Film items={order.items} moves={order.moves} />}
+          </aside>
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-6" aria-label={requests?.length ? 'Solicitudes y vista previa' : undefined}>
-          {requests && <DesktopRequests requests={requests} />}
-          {n > 0 && <Film items={order.items} filmRef={order.filmRef} />}
-        </aside>
+        {canEdit && <AddMemberSheet open={adding} onOpenChange={setAdding} />}
       </div>
-
-      {canEdit && <AddMemberSheet open={adding} onOpenChange={setAdding} />}
-    </div>
+    </MotionConfig>
   );
 }
 
@@ -114,8 +118,21 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
 // Lista que se puede reordenar.
 
 function SortableList({ order, ordering }: { order: Order; ordering: boolean }) {
-  const { items, announce, move, listRef } = order;
+  const { items, announce, move, listRef, moves } = order;
   const dndId = useId(); // ids iguales en servidor y navegador (evita error de hidratación)
+  // Mientras se arrastra (y un momento después, lo que tarda dnd-kit en asentar la fila) las filas no se
+  // animan con Motion: dnd-kit ya las mueve y se animarían dos veces.
+  const [dragging, setDragging] = useState(false);
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(settle.current), []);
+  const startDrag = () => {
+    clearTimeout(settle.current);
+    setDragging(true);
+  };
+  const endDrag = () => {
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => setDragging(false), 300);
+  };
   // Después de mover con flechas, el foco sigue a la persona movida (se aplica ya pintada la lista nueva).
   const [focusAfter, setFocusAfter] = useState<{ id: string; dir: Dir } | null>(null);
 
@@ -136,18 +153,21 @@ function SortableList({ order, ordering }: { order: Order; ordering: boolean }) 
   const placeOf = (id: UniqueIdentifier) => items.findIndex((i) => i.id === id) + 1;
 
   function onDragEnd({ active, over }: DragEndEvent) {
+    endDrag();
     if (!over || active.id === over.id) return;
     const moved = items[placeOf(active.id) - 1];
     // La lista ya se animó al arrastrar: solo la tira se desliza.
-    move(arrayMove(items, placeOf(active.id) - 1, placeOf(over.id) - 1), moved, false);
+    move(arrayMove(items, placeOf(active.id) - 1, placeOf(over.id) - 1), moved);
   }
 
   function step(index: number, dir: Dir) {
     const to = index + dir;
     if (to < 0 || to >= items.length) return;
     const moved = items[index];
+    clearTimeout(settle.current);
+    setDragging(false);
     // El aviso de deshacer ("Moviste a … al lugar …") ya lo anuncia: no se repite aquí.
-    move(arrayMove(items, index, to), moved, true);
+    move(arrayMove(items, index, to), moved);
     setFocusAfter({ id: moved.id, dir });
   }
 
@@ -161,7 +181,9 @@ function SortableList({ order, ordering }: { order: Order; ordering: boolean }) 
         id={dndId}
         sensors={sensors}
         collisionDetection={closestCenter}
+        onDragStart={startDrag}
         onDragEnd={onDragEnd}
+        onDragCancel={endDrag}
         // Los anuncios leen `items` tal como estaba antes de soltar (la lista se reordena en onDragEnd):
         // por eso placeOf(over.id) es el lugar nuevo de la persona que se mueve.
         accessibility={{
@@ -177,7 +199,7 @@ function SortableList({ order, ordering }: { order: Order; ordering: boolean }) 
         <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
           <ul ref={listRef} className="relative flex flex-col">
             {items.map((item, index) => (
-              <SortableRow key={item.id} item={item} index={index} total={items.length} ordering={ordering} onStep={step} />
+              <SortableRow key={item.id} item={item} index={index} total={items.length} ordering={ordering} dragging={dragging} moves={moves} onStep={step} />
             ))}
           </ul>
         </SortableContext>
@@ -188,7 +210,7 @@ function SortableList({ order, ordering }: { order: Order; ordering: boolean }) 
 
 const rowClass = 'relative rounded-[14px] border-t border-border bg-surface first:border-t-transparent';
 
-function SortableRow({ item, index, total, ordering, onStep }: { item: Item; index: number; total: number; ordering: boolean; onStep: (i: number, d: Dir) => void }) {
+function SortableRow({ item, index, total, ordering, dragging, moves, onStep }: { item: Item; index: number; total: number; ordering: boolean; dragging: boolean; moves: number; onStep: (i: number, d: Dir) => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
     attributes: { roleDescription: 'persona que se puede mover' },
@@ -196,9 +218,12 @@ function SortableRow({ item, index, total, ordering, onStep }: { item: Item; ind
   // Celular: asa y flechas solo en el modo "Cambiar el orden"; ahí la ficha no se abre por accidente.
   const tools = ordering ? 'flex' : 'hidden lg:flex';
   return (
-    <li
+    <motion.li
       ref={setNodeRef}
       data-k={item.id}
+      layout={dragging ? false : 'position'}
+      layoutDependency={moves}
+      transition={SLIDE}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(rowClass, isDragging && 'z-10 border-t-transparent shadow-[var(--shadow-lg),0_0_0_1.5px_var(--ink)]')}
     >
@@ -230,7 +255,7 @@ function SortableRow({ item, index, total, ordering, onStep }: { item: Item; ind
         </span>
         {!ordering && <GoLink item={item} />}
       </div>
-    </li>
+    </motion.li>
   );
 }
 

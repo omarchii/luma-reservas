@@ -85,7 +85,7 @@ html[data-letra="mas-grande"] { font-size: 125%; }
  * En :root (con :has) y no en el armazón: el Toaster vive fuera de él, en el layout raíz.
  */
 :root { --bottom-h: 0px; --float-h: 0px; }
-@media (width < 48rem) {
+@media (width < 64rem) {
   :root:has([data-shell]) { --bottom-h: calc(4.875rem + env(safe-area-inset-bottom)); }
   :root:has([data-shell][data-float]) { --float-h: 10rem; }
 }
