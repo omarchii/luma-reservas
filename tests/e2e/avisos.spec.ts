@@ -58,8 +58,8 @@ test.describe('Mi cuenta', () => {
 
   /** Toca un tamaño y espera a que el servidor lo guarde (la acción se manda a la misma página). */
   async function chooseSize(page: Page, name: string) {
-    const button = page.getByRole('group', { name: 'Tamaño de la letra' }).getByRole('button', { name, exact: true });
-    if ((await button.getAttribute('aria-pressed')) === 'true') return;
+    const button = page.getByRole('radiogroup', { name: 'Tamaño de la letra' }).getByRole('radio', { name, exact: true });
+    if ((await button.getAttribute('aria-checked')) === 'true') return;
     const saved = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/panel/cuenta');
     await button.click();
     await saved;
@@ -70,18 +70,18 @@ test.describe('Mi cuenta', () => {
     test.skip(info.project.name !== 'computadora', 'Cambia la letra de la cuenta compartida de la dueña');
     await visit(page, '/panel/cuenta');
     const html = page.locator('html');
-    const sizes = page.getByRole('group', { name: 'Tamaño de la letra' });
+    const sizes = page.getByRole('radiogroup', { name: 'Tamaño de la letra' });
     await expect(page.getByRole('heading', { name: 'Tus datos' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Cambiar mi contraseña' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible();
     try {
       await chooseSize(page, 'Grande');
       await expect(html).toHaveAttribute('data-letra', 'grande');
-      await expect(sizes.getByRole('button', { name: 'Grande', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(sizes.getByRole('radio', { name: 'Grande', exact: true })).toBeChecked();
 
       await reload(page);
       await expect(html).toHaveAttribute('data-letra', 'grande');
-      await expect(sizes.getByRole('button', { name: 'Grande', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(sizes.getByRole('radio', { name: 'Grande', exact: true })).toBeChecked();
     } finally {
       await chooseSize(page, 'Normal');
     }

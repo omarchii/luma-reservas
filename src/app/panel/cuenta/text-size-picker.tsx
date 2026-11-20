@@ -2,14 +2,17 @@
 
 import { useId, useState, useTransition } from 'react';
 import { FieldMessage } from '@/components/kit/field-message';
+import { Segmented } from '@/components/kit/segmented';
 import { TEXT_SIZES, TEXT_SIZE_LABELS, type TextSize } from '@/lib/accounts/text-size';
 import { applyTextSize } from '@/lib/accounts/text-size-cookie';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { cn } from '@/lib/utils';
 import { setTextSizeAction } from './text-size-action';
 
+const OPTIONS = TEXT_SIZES.map((s) => ({ value: s, label: TEXT_SIZE_LABELS[s] }));
+
 /**
- * Tamaño de letra (diseño 12, "Cómo se ve el panel"): tres botones juntos. La letra cambia al tocar,
+ * Tamaño de letra (diseño 12, "Cómo se ve el panel"): las tres opciones en el Segmented del kit; las flechas
+ * solo mueven el foco (selectOnFocus={false}) porque cada elección se guarda. La letra cambia al tocar,
  * sin esperar; si no se pudo guardar (por ejemplo en "Ver como"), regresa a la de antes y dice por qué.
  */
 export function TextSizePicker({ initial }: { initial: TextSize }) {
@@ -46,27 +49,7 @@ export function TextSizePicker({ initial }: { initial: TextSize }) {
       <span id={labelId} className="font-medium">
         Tamaño de la letra
       </span>
-      <div
-        role="group"
-        aria-labelledby={labelId}
-        aria-describedby={error ? msgId : undefined}
-        className="inline-flex max-w-full gap-0.5 self-start rounded-full bg-tint p-1"
-      >
-        {TEXT_SIZES.map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={value === s}
-            onClick={() => choose(s)}
-            className={cn(
-              'min-h-11 rounded-full px-4 font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-[var(--t-fast)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--em)] motion-reduce:transition-none',
-              value === s ? 'bg-surface text-ink shadow-[0_1px_3px_rgba(0,0,0,.14)]' : 'text-muted-foreground hover:text-ink',
-            )}
-          >
-            {TEXT_SIZE_LABELS[s]}
-          </button>
-        ))}
-      </div>
+      <Segmented options={OPTIONS} value={value} onChange={choose} labelledBy={labelId} selectOnFocus={false} className="self-start" />
       <FieldMessage id={msgId}>{error}</FieldMessage>
       <p className="text-base text-muted-foreground">Se queda así cada vez que entres, desde cualquier teléfono o computadora.</p>
     </div>
