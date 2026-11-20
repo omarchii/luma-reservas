@@ -7,14 +7,14 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { searchItemsAction } from '@/app/panel/buscar/actions';
 import { Spinner } from '@/components/publish/spinner';
+import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { groupItems, matchItems, type SearchItem } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
 import { NAV_ITEMS } from './nav-items';
 
 /** El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica. */
-const DESKTOP = '(width >= 64rem)';
-const isDesktop = () => window.matchMedia(DESKTOP).matches;
+const isDesktop = () => window.matchMedia(DESKTOP_MQ).matches;
 
 const noop = () => () => {};
 /** En Mac el atajo es ⌘ K. En el servidor se pinta "Ctrl K" y se corrige al hidratar. */
@@ -148,7 +148,7 @@ export function CommandPalette() {
   // Si la ventana pasa a tamaño teléfono con el buscador abierto, se cierra.
   useEffect(() => {
     if (!open) return;
-    const mq = window.matchMedia(DESKTOP);
+    const mq = window.matchMedia(DESKTOP_MQ);
     const onChange = () => {
       if (!mq.matches) close();
     };

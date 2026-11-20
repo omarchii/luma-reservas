@@ -53,8 +53,7 @@ test.describe('Armazón (dueña)', () => {
     await expect(page.getByText('Panel del equipo', { exact: true })).toBeVisible();
     // Un solo buscador, en la barra de arriba (ya no en el menú).
     await expect(page.getByRole('button', { name: /Buscar o ir a/ })).toHaveCount(1);
-    await expect(page.getByRole('button', { name: /Buscar o ir a/ })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Menú principal' }).getByRole('button', { name: /Buscar o ir a/ })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /Buscar o ir a/ })).toBeVisible();
     const web = page.getByRole('link', { name: /^Ver mi página/ });
     await expect(web).toBeVisible();
     await expect(web).toHaveAttribute('href', /^https?:\/\/[^/]+/);
@@ -69,6 +68,21 @@ test.describe('Armazón (dueña)', () => {
     await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeHidden();
     await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
     const web = page.getByRole('dialog', { name: 'Más' }).getByRole('link', { name: /^Ver mi página/ });
+    await expect(web).toBeVisible();
+    await expect(web).toHaveAttribute('target', '_blank');
+  });
+});
+
+test.describe('Armazón (coach)', () => {
+  test.use({ storageState: COACH });
+
+  test('en el teléfono, "Más" lleva Mi cuenta y "Ver mi página"', async ({ page }, info) => {
+    test.skip(info.project.name !== 'telefono', 'Solo teléfono');
+    await visit(page, '/panel/avisos');
+    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
+    const more = page.getByRole('dialog', { name: 'Más' });
+    await expect(more.getByRole('link', { name: /Mi cuenta$/ })).toBeVisible();
+    const web = more.getByRole('link', { name: /^Ver mi página/ });
     await expect(web).toBeVisible();
     await expect(web).toHaveAttribute('target', '_blank');
   });

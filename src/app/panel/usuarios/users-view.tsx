@@ -13,6 +13,7 @@ import { Segmented } from '@/components/kit/segmented';
 import { Sheet } from '@/components/kit/sheet';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DESKTOP_MQ } from '@/lib/breakpoints';
 import type { RoleKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { NewMemberForm, SendInviteButton, type NewMemberData } from './nueva/new-member-form';
@@ -71,7 +72,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
             onClick={(e) => {
               // En computadora se agrega en una hoja sin salir de la lista; en el celular, en su propia pantalla.
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-              if (window.matchMedia('(min-width: 1024px)').matches) {
+              if (window.matchMedia(DESKTOP_MQ).matches) {
                 e.preventDefault();
                 setAdding(true);
               }

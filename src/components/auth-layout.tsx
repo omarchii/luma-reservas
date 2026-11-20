@@ -1,8 +1,8 @@
 /* eslint-disable @next/next/no-img-element -- la foto y el logo ya salen recortados y comprimidos en public/entrar */
 import { Globe } from 'lucide-react';
 import { PhotoHero } from '@/components/kit/photo-hero';
+import { SITE_HOST, SITE_URL } from '@/lib/site-url';
 
-const WEB_URL = process.env.NEXT_PUBLIC_WEB_URL || 'https://lumapilates.mx';
 const PHOTO = '/entrar/estudio.webp';
 /** La misma foto a 800 px, para la franja del celular. */
 const PHOTO_PHONE = '/entrar/estudio-800.webp';
@@ -60,13 +60,13 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
           </p>
         </PhotoHero>
         <a
-          href={WEB_URL}
+          href={SITE_URL}
           target="_blank"
           rel="noopener"
           className="absolute top-5.5 left-5.5 inline-flex min-h-11 items-center gap-2 rounded-full bg-[rgba(255,253,248,.18)] px-4 font-medium text-[#fffdf8] no-underline shadow-[inset_0_0_0_1px_rgba(255,253,248,.4)] backdrop-blur-md transition-colors duration-[var(--t-fast)] outline-none hover:bg-[rgba(255,253,248,.3)] focus-visible:ring-2 focus-visible:ring-[#fffdf8]"
         >
           <Globe aria-hidden className="size-4" />
-          {WEB_URL.replace(/^https?:\/\//, '')}
+          {SITE_HOST}
           <span className="sr-only"> (se abre en otra pestaña)</span>
         </a>
       </div>

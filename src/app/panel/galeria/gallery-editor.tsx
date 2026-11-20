@@ -11,6 +11,7 @@ import { PhotoPicker } from '@/components/photo-picker';
 import { SAVED_FOR_PUBLISH, useSaveBar } from '@/components/shell/save-bar-context';
 import { Card } from '@/components/ui/card';
 import { FlashLayer } from '@/components/web-preview/web-scope';
+import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { TEXT_LIMITS } from '@/lib/content/limits';
 import { NETWORK_ERROR, SAVE_FAILED } from '@/lib/messages';
 import type { PhotoShape } from '@/lib/photos/process';
@@ -79,7 +80,7 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
   function select(n: number) {
     setSelected(n);
     // En el celular el editor queda abajo: se lleva la vista hasta él.
-    if (typeof window !== 'undefined' && window.matchMedia('(width < 64rem)').matches) {
+    if (typeof window !== 'undefined' && !window.matchMedia(DESKTOP_MQ).matches) {
       requestAnimationFrame(() => {
         const h = editorRef.current;
         h?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });

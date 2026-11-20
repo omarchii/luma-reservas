@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Spinner } from '@/components/publish/spinner';
 import { blocksNavigation, isSaveShortcut } from '@/components/shell/link-guard';
 import { useSaveBarSlot } from '@/components/shell/save-bar-context';
+import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 
 export const SAVE_BAR_TEXT = 'Tienes cambios sin guardar';
@@ -29,9 +30,9 @@ export function SaveBar() {
     const el = ref.current;
     if (!shown || !el) return;
     const root = document.documentElement;
-    const narrow = window.matchMedia('(width < 64rem)');
+    const wide = window.matchMedia(DESKTOP_MQ);
     const apply = () => {
-      if (narrow.matches) {
+      if (!wide.matches) {
         root.style.setProperty('--bottom-h', `calc(${el.offsetHeight}px + 0.75rem + env(safe-area-inset-bottom))`);
         root.style.removeProperty('--savebar-h');
       } else {
@@ -43,10 +44,10 @@ export function SaveBar() {
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(el);
-    narrow.addEventListener('change', apply);
+    wide.addEventListener('change', apply);
     return () => {
       ro.disconnect();
-      narrow.removeEventListener('change', apply);
+      wide.removeEventListener('change', apply);
       root.style.removeProperty('--bottom-h');
       root.style.removeProperty('--savebar-h');
     };

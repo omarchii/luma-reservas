@@ -12,7 +12,8 @@ import { NotificationBell } from './notification-bell';
  */
 export function DesktopTopBar({ unreadCount }: { unreadCount: number }) {
   return (
-    <div className="hidden min-h-[4.25rem] items-center gap-2.5 py-2.5 pr-5 pl-10 lg:flex">
+    // Con nombre, para que el lector de pantalla la encuentre (un <header> sería otro "banner" junto al del celular).
+    <div role="region" aria-label="Barra de arriba" className="hidden min-h-[4.25rem] items-center gap-2.5 py-2.5 pr-5 pl-10 lg:flex">
       <div className="min-w-0 flex-1">
         <Breadcrumbs />
       </div>

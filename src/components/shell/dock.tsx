@@ -21,7 +21,7 @@ const BADGE = 'absolute top-[0.3125rem] left-[calc(50%+0.375rem)]';
 
 /**
  * Barra flotante del celular (P3 `.dock`): una pastilla de carbón a 12 px de las orillas, sobre el área segura.
- * Lleva hasta 5 lugares; si no cabe todo, el último es "Más" y abre una hoja con el resto.
+ * Lleva hasta 4 secciones y "Más", que abre una hoja con Mi cuenta, lo que no cupo y "Ver mi página".
  * La sección abierta se ve en marfil. En computadora no aparece: ahí está el menú lateral.
  * Con `away`, cede su lugar a la barra de guardar: se desvanece y no se puede tocar ni enfocar.
  */
