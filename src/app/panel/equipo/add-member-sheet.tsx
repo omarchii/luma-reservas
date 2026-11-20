@@ -1,26 +1,23 @@
 'use client';
 
-import { Check } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { FieldMessage } from '@/components/kit/field-message';
+import { Segmented } from '@/components/kit/segmented';
 import { Sheet } from '@/components/kit/sheet';
 import { LimitedField } from '@/components/limited-field';
 import { Button } from '@/components/ui/button';
 import { TEXT_LIMITS } from '@/lib/content/limits';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { TEAM_KIND_LABELS, type TeamKind } from '@/lib/team/schemas';
+import { TEAM_KINDS, TEAM_KIND_LABELS, type TeamKind } from '@/lib/team/schemas';
 import { createTeamMemberAction } from './actions';
 
 type Values = { name: string; kind: TeamKind; certification: string; bio: string };
 const EMPTY: Values = { name: '', kind: 'instructora', certification: '', bio: '' };
-// Primero la que más se agrega.
-const KINDS: TeamKind[] = ['instructora', 'fundadora'];
+const KIND_OPTIONS = TEAM_KINDS.map((k) => ({ value: k, label: TEAM_KIND_LABELS[k] }));
 const FIELDS = ['name', 'certification', 'bio'] as const;
-
-const pill =
-  'group/pill flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-full bg-surface px-5 text-base shadow-[inset_0_0_0_1px_var(--field)] has-[:checked]:bg-primary has-[:checked]:text-primary-foreground has-[:checked]:shadow-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-(--em) has-[:focus-visible]:ring-offset-2';
+const FORM_ID = 'agregar-al-equipo';
 
 /**
  * "Agregar al equipo" en computadora: una hoja con lo básico. La foto y el resto se ponen en su ficha,
@@ -28,7 +25,6 @@ const pill =
  */
 export function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
-  const formRef = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState<Values>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof Values, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -90,14 +86,15 @@ export function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenCh
           <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button type="button" loading={saving} onClick={() => formRef.current?.requestSubmit()}>
+          {/* Fuera del <form> pero ligado a él: Enter en un campo también agrega. */}
+          <Button type="submit" form={FORM_ID} loading={saving}>
             Agregar
           </Button>
         </>
       }
     >
       <form
-        ref={formRef}
+        id={FORM_ID}
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
@@ -114,18 +111,12 @@ export function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenCh
           busy={saving}
           onChange={(v) => set('name', v)}
         />
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 font-medium">¿Qué es en LÜMA?</legend>
-          <div className="flex gap-2.5">
-            {KINDS.map((k) => (
-              <label key={k} className={pill}>
-                <input type="radio" name="add-kind" value={k} checked={values.kind === k} onChange={() => set('kind', k)} className="sr-only" />
-                <Check className="mr-2 hidden size-4 group-has-[:checked]/pill:block" aria-hidden />
-                {TEAM_KIND_LABELS[k]}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <div className="flex flex-col gap-2">
+          <span id="add-kind-label" className="font-medium">
+            ¿Qué es en LÜMA?
+          </span>
+          <Segmented labelledBy="add-kind-label" options={KIND_OPTIONS} value={values.kind} onChange={(k) => set('kind', k)} className="self-start" />
+        </div>
         <LimitedField
           id="add-certification"
           label="Certificación"

@@ -5,29 +5,21 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Info, Move, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { toast } from 'sonner';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { ArchPortrait } from '@/components/kit/arch-portrait';
+import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
-import { showUndo } from '@/components/kit/undo-toast';
-import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { PageHead } from '@/components/kit/page-head';
-import type { ActionResult } from '@/lib/action-result';
-import { NETWORK_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
-import { reorderTeamAction } from './actions';
 import { AddMemberSheet } from './add-member-sheet';
+import { DesktopRequests, Film, PhoneRequests, type TeamRequest } from './team-aside';
+import { useTeamOrder, type TeamItem as Item, type TeamOrder as Order } from './use-team-order';
 
-type Item = { id: string; name: string; role: string; certification: string; visible: boolean; photoUrl: string | null };
-type TeamRequest = { id: string; name: string; title: string; when: string; photoUrl: string | null };
 type Dir = -1 | 1;
 
 const upId = (id: string) => `subir-${id}`;
 const downId = (id: string) => `bajar-${id}`;
-const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 const LIST_LABEL = 'Orden en tu página';
 
 /**
@@ -39,6 +31,16 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
   const order = useTeamOrder(initial);
   const [ordering, setOrdering] = useState(false);
   const [adding, setAdding] = useState(false);
+  // El modo "Cambiar el orden" es del celular: al pasar a computadora (girar la tableta, agrandar la
+  // ventana) se sale de él, para que no quede escondido y activo.
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const onChange = () => {
+      if (wide.matches) setOrdering(false);
+    };
+    wide.addEventListener('change', onChange);
+    return () => wide.removeEventListener('change', onChange);
+  }, []);
   const n = initial.length;
   const canOrder = canEdit && n > 1;
   const lead =
@@ -97,7 +99,7 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
           )}
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-6" aria-label="Solicitudes y vista previa">
+        <aside className="flex min-w-0 flex-col gap-6" aria-label={requests?.length ? 'Solicitudes y vista previa' : undefined}>
           {requests && <DesktopRequests requests={requests} />}
           {n > 0 && <Film items={order.items} filmRef={order.filmRef} />}
         </aside>
@@ -109,157 +111,10 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Orden: lo que se ve, lo que se guarda y el deshacer.
-
-type Order = ReturnType<typeof useTeamOrder>;
-
-function useTeamOrder(initial: Item[]) {
-  const router = useRouter();
-  const [items, setItems] = useState(initial);
-  const [saving, setSaving] = useState(false);
-  const [announce, setAnnounce] = useState('');
-  const listFlip = useFlip<HTMLUListElement>(items);
-  const filmFlip = useFlip<HTMLDivElement>(items);
-
-  // Lo que manda el servidor (al guardar o al recargar) reemplaza la lista, salvo mientras se guarda.
-  const [prevInitial, setPrevInitial] = useState(initial);
-  if (initial !== prevInitial) {
-    setPrevInitial(initial);
-    if (!saving) setItems(initial);
-  }
-
-  const latest = useRef(items); // el orden en pantalla, para leerlo cuando le toque guardar
-  const saved = useRef(initial.map((i) => i.id)); // el último orden que el servidor tiene
-  const chain = useRef<Promise<unknown>>(Promise.resolve()); // los guardados, uno detrás de otro
-  const jobs = useRef(0);
-  useEffect(() => {
-    latest.current = items;
-  }, [items]);
-  useEffect(() => {
-    saved.current = initial.map((i) => i.id);
-  }, [initial]);
-
-  function show(next: Item[], flipList: boolean) {
-    if (flipList) listFlip.capture();
-    filmFlip.capture();
-    latest.current = next;
-    setItems(next);
-  }
-
-  function fail(message: string, quiet: boolean) {
-    if (!quiet) toast.error(message);
-    setAnnounce(message);
-    // Vuelve al último orden guardado y trae del servidor la lista de ahora (por si alguien más la cambió).
-    const byId = new Map(latest.current.map((i) => [i.id, i]));
-    show(
-      saved.current.map((id) => byId.get(id)).filter((i): i is Item => !!i),
-      true,
-    );
-    router.refresh();
-  }
-
-  /**
-   * Guarda el orden en pantalla. Si se mueve a alguien mientras otro guardado va en camino, este espera
-   * su turno y manda el orden de ese momento: nunca van dos a la vez ni llega uno viejo después.
-   * `quiet`: el error lo muestra quien llama (el aviso de deshacer).
-   */
-  function save(quiet = false): Promise<ActionResult<void>> {
-    jobs.current += 1;
-    setSaving(true);
-    const run = chain.current
-      .then(async (): Promise<ActionResult<void>> => {
-        const ids = latest.current.map((i) => i.id);
-        if (sameIds(ids, saved.current)) return { ok: true, data: undefined };
-        try {
-          const r = await reorderTeamAction(ids);
-          if (!r.ok) {
-            fail(r.message, quiet);
-            return r;
-          }
-          saved.current = ids;
-          return r;
-        } catch {
-          fail(NETWORK_ERROR, quiet);
-          return { ok: false, message: NETWORK_ERROR };
-        }
-      })
-      .finally(() => {
-        jobs.current -= 1;
-        if (jobs.current === 0) setSaving(false);
-      });
-    chain.current = run;
-    return run;
-  }
-
-  /** Deja el orden como estaba antes de un movimiento (aunque después haya habido otros). */
-  function restore(ids: string[]): Promise<ActionResult<void>> {
-    const byId = new Map(latest.current.map((i) => [i.id, i]));
-    const back = ids.map((id) => byId.get(id)).filter((i): i is Item => !!i);
-    if (back.length !== latest.current.length) {
-      router.refresh();
-      return Promise.resolve({ ok: false, message: 'La lista cambió mientras tanto. Acomódala otra vez con las flechas.' });
-    }
-    show(back, true);
-    setAnnounce('Regresaste el orden a como estaba.');
-    return save(true);
-  }
-
-  function move(next: Item[], moved: Item, flipList: boolean) {
-    const before = latest.current.map((i) => i.id);
-    show(next, flipList);
-    void save();
-    const place = next.findIndex((i) => i.id === moved.id) + 1;
-    showUndo(`Moviste a ${moved.name} al lugar ${place}.`, () => restore(before));
-    // El renglón que se movió destella un momento.
-    requestAnimationFrame(() => {
-      const row = listFlip.ref.current?.querySelector<HTMLElement>(`[data-k="${moved.id}"]`);
-      if (!row) return;
-      row.classList.remove('flash');
-      void row.offsetWidth;
-      row.classList.add('flash');
-    });
-  }
-
-  return { items, announce, setAnnounce, move, listRef: listFlip.ref, filmRef: filmFlip.ref };
-}
-
-/**
- * FLIP a mano: `capture()` anota dónde está cada hijo con data-k justo antes de cambiar el orden; al
- * pintarse el orden nuevo, cada uno sale de su lugar anterior y se desliza al nuevo. Con "Reducir
- * movimiento" solo cambia de lugar.
- */
-function useFlip<T extends HTMLElement>(trigger: unknown) {
-  const ref = useRef<T>(null);
-  const first = useRef<Map<string, { x: number; y: number }> | null>(null);
-  const capture = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    first.current = new Map(rows(el).map((n) => [n.dataset.k!, { x: n.offsetLeft, y: n.offsetTop }]));
-  }, []);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    const before = first.current;
-    first.current = null;
-    if (!el || !before || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const easing = getComputedStyle(document.documentElement).getPropertyValue('--e-spring').trim() || 'ease-out';
-    for (const n of rows(el)) {
-      const a = before.get(n.dataset.k!);
-      if (!a) continue;
-      const dx = a.x - n.offsetLeft;
-      const dy = a.y - n.offsetTop;
-      if (dx || dy) n.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 520, easing });
-    }
-  }, [trigger]);
-  return { ref, capture };
-}
-
-const rows = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>(':scope > [data-k]'));
-
-// ---------------------------------------------------------------------------------------------------
 // Lista que se puede reordenar.
 
 function SortableList({ order, ordering }: { order: Order; ordering: boolean }) {
-  const { items, announce, setAnnounce, move, listRef } = order;
+  const { items, announce, move, listRef } = order;
   const dndId = useId(); // ids iguales en servidor y navegador (evita error de hidratación)
   // Después de mover con flechas, el foco sigue a la persona movida (se aplica ya pintada la lista nueva).
   const [focusAfter, setFocusAfter] = useState<{ id: string; dir: Dir } | null>(null);
@@ -291,8 +146,8 @@ function SortableList({ order, ordering }: { order: Order; ordering: boolean }) 
     const to = index + dir;
     if (to < 0 || to >= items.length) return;
     const moved = items[index];
+    // El aviso de deshacer ("Moviste a … al lugar …") ya lo anuncia: no se repite aquí.
     move(arrayMove(items, index, to), moved, true);
-    setAnnounce(`${moved.name} ahora está en el lugar ${to + 1} de ${items.length}.`);
     setFocusAfter({ id: moved.id, dir });
   }
 
@@ -437,106 +292,6 @@ function ReadOnlyList({ items }: { items: Item[] }) {
           </li>
         ))}
       </ol>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------------
-// A la derecha: solicitudes y la tira de la página.
-
-function DesktopRequests({ requests }: { requests: TeamRequest[] }) {
-  return (
-    <Card variant="raised" className="px-6 max-lg:hidden">
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <h2 id="rq-t" className="font-sans text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase">
-          Por revisar
-        </h2>
-        {requests.length > 0 && <Badge variant="accent">{requests.length}</Badge>}
-      </div>
-      {requests.length === 0 ? (
-        <p className="text-muted-foreground">No hay solicitudes. Cuando una coach pida cambiar su perfil, aparecerá aquí.</p>
-      ) : (
-        <ul className="flex flex-col gap-6">
-          {requests.map((r) => (
-            <li key={r.id} className="flex flex-col gap-4">
-              <div className="flex items-center gap-4">
-                <span aria-hidden>
-                  <ArchPortrait src={r.photoUrl} alt="" className="w-[84px] rounded-[999px_999px_var(--r-m)_var(--r-m)]" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="font-heading text-xl leading-tight">{r.title}</h3>
-                  <p className="mt-1 text-base text-muted-foreground">{r.when}</p>
-                </div>
-              </div>
-              <Link href={`/panel/equipo/solicitudes/${r.id}`} aria-label={`Revisar: ${r.title}`} className={cn(buttonVariants(), 'w-full')}>
-                Revisar
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-function PhoneRequests({ requests }: { requests: TeamRequest[] }) {
-  return (
-    <ul className="flex flex-col gap-3 lg:hidden" aria-label="Por revisar">
-      {requests.map((r) => (
-        <li key={r.id}>
-          <Link
-            href={`/panel/equipo/solicitudes/${r.id}`}
-            className="flex items-center gap-3.5 rounded-lg bg-surface p-4 shadow-[var(--shadow),0_0_0_1px_var(--line)] active:scale-[.99]"
-          >
-            <span aria-hidden className="size-12 shrink-0 overflow-hidden rounded-full bg-tint">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {r.photoUrl && <img src={r.photoUrl} alt="" className="size-full object-cover object-[50%_18%]" />}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-[13px] leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase">Por revisar</span>
-              <span className="font-medium">{r.title}</span>
-              <span className="text-base text-muted-foreground">{r.when}</span>
-            </span>
-            <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** La tira de la página (solo quienes salen), en el orden de la lista; se desliza al reordenar. */
-function Film({ items, filmRef }: { items: Item[]; filmRef: RefObject<HTMLDivElement | null> }) {
-  const shown = items.filter((i) => i.visible);
-  return (
-    <section aria-labelledby="fl-t">
-      <div className="mb-3 flex items-center justify-between gap-2.5">
-        <h2 id="fl-t" className="font-sans text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase">
-          Así salen en tu página
-        </h2>
-        <Pill tone="ok">
-          <span className="size-2 rounded-full bg-current" aria-hidden />
-          En vivo
-        </Pill>
-      </div>
-      {shown.length === 0 ? (
-        <p className="text-base text-muted-foreground">Nadie sale en tu página por ahora.</p>
-      ) : (
-        <>
-          <div ref={filmRef} className="relative flex snap-x snap-proximity gap-2.5 overflow-x-auto px-1 pt-1 pb-3 [scrollbar-width:thin]" role="list">
-            {shown.map((i) => (
-              <figure key={i.id} data-k={i.id} role="listitem" className="relative aspect-[3/4] w-[92px] flex-none snap-start overflow-hidden rounded-[16px] bg-rose">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {i.photoUrl ? <img src={i.photoUrl} alt="" className="size-full object-cover object-[50%_18%]" /> : <span className="block size-full bg-tint" />}
-                <figcaption className="absolute inset-x-0 bottom-0 truncate bg-[linear-gradient(to_top,rgba(0,0,0,.78),transparent)] px-2 pt-[18px] pb-[7px] font-heading text-sm leading-[1.1] text-white">
-                  {i.name}
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-          <p className="mt-2.5 text-base text-muted-foreground">Tus alumnas las ven de izquierda a derecha.</p>
-        </>
-      )}
     </section>
   );
 }
