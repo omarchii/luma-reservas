@@ -97,7 +97,14 @@ export function Film({ items, filmRef }: { items: TeamItem[]; filmRef: RefObject
         <p className="text-base text-muted-foreground">Nadie sale en tu página por ahora.</p>
       ) : (
         <>
-          <div ref={filmRef} className="relative flex snap-x snap-proximity gap-2.5 overflow-x-auto px-1 pt-1 pb-3 [scrollbar-width:thin]" role="list">
+          {/* Se desliza de lado: con tabIndex se puede recorrer con las flechas del teclado. */}
+          <div
+            ref={filmRef}
+            tabIndex={0}
+            aria-labelledby={titleId}
+            className="relative flex snap-x snap-proximity gap-2.5 overflow-x-auto rounded-[var(--r-m)] px-1 pt-1 pb-3 outline-none [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-(--em)"
+            role="list"
+          >
             {shown.map((i) => (
               <figure key={i.id} data-k={i.id} role="listitem" className="relative aspect-[3/4] w-[92px] flex-none snap-start overflow-hidden rounded-[16px] bg-rose">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

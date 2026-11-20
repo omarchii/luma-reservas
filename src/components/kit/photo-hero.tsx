@@ -59,9 +59,10 @@ export function PhotoHero({
         className,
       )}
     >
-      <img src={src} alt={alt} fetchPriority="high" decoding="async" className="absolute inset-0 -z-10 size-full object-cover object-[50%_30%]" />
-      <div aria-hidden className="absolute inset-0 -z-10" style={{ background: SCRIMS[scrim] }} />
-      <div className="flex w-full flex-col items-start gap-3 px-5 py-6 lg:px-10 lg:py-9">
+      {/* Capas en orden normal (sin z-index negativo): así los revisores de contraste ven que el texto va sobre la foto. */}
+      <img src={src} alt={alt} fetchPriority="high" decoding="async" className="absolute inset-0 size-full object-cover object-[50%_30%]" />
+      <div aria-hidden className="absolute inset-0" style={{ background: SCRIMS[scrim] }} />
+      <div className="relative flex w-full flex-col items-start gap-3 px-5 py-6 lg:px-10 lg:py-9">
         {eyebrow && <p className="text-sm leading-[1.2] font-medium tracking-[.16em] uppercase">{eyebrow}</p>}
         <Heading id={id} className="font-photo max-w-[16ch] text-[32px] lg:text-[40px]">
           {title}
