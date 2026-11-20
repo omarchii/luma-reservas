@@ -69,17 +69,20 @@ export function navGroups(perms: ReadonlySet<PermissionKey>): NavGroup[] {
   return GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.key) })).filter((g) => g.items.length > 0);
 }
 
-/** Lugares de la barra del celular. Si no cabe todo, el último es "Más". */
-const DOCK_SLOTS = 5;
+/** Secciones en la barra del celular; el quinto lugar siempre es "Más". */
+const DOCK_SLOTS = 4;
+const ACCOUNT_HREF = '/panel/cuenta';
 
 export type DockItems = { main: NavItem[]; more: NavItem[] };
 
 /**
- * Barra flotante del celular: lo que se puede abrir, en el orden del menú.
- * Si cabe en 5 lugares va todo en la barra; si no, las 4 primeras y "Más" con el resto.
+ * Barra flotante del celular (P3 `.dock`): hasta 4 secciones, en el orden del menú, y "Más".
+ * Mi cuenta va siempre en "Más" (el renglón con la foto de la persona), junto con lo que no cupo
+ * y "Ver mi página". Por eso "Más" está siempre.
  */
 export function dockItems(perms: ReadonlySet<PermissionKey>): DockItems {
   const items = visibleNavItems(perms);
-  if (items.length <= DOCK_SLOTS) return { main: items, more: [] };
-  return { main: items.slice(0, DOCK_SLOTS - 1), more: items.slice(DOCK_SLOTS - 1) };
+  const others = items.filter((i) => i.href !== ACCOUNT_HREF);
+  const account = items.filter((i) => i.href === ACCOUNT_HREF);
+  return { main: others.slice(0, DOCK_SLOTS), more: [...others.slice(DOCK_SLOTS), ...account] };
 }

@@ -12,6 +12,7 @@ import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { cn } from '@/lib/utils';
 import { AddMemberSheet } from './add-member-sheet';
 import { DesktopRequests, Film, PhoneRequests, type TeamRequest } from './team-aside';
@@ -35,7 +36,7 @@ export function TeamScreen({ initial, canEdit, requests, note }: { initial: Item
   // El modo "Cambiar el orden" es del celular: al pasar a computadora (girar la tableta, agrandar la
   // ventana) se sale de él, para que no quede escondido y activo.
   useEffect(() => {
-    const wide = window.matchMedia('(min-width: 1024px)');
+    const wide = window.matchMedia(DESKTOP_MQ);
     const onChange = () => {
       if (wide.matches) setOrdering(false);
     };

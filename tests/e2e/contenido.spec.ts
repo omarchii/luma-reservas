@@ -452,10 +452,10 @@ test.describe('con la coach', () => {
   test('el menú solo le ofrece lo que puede abrir', async ({ page, isMobile }) => {
     await visit(page, '/panel');
     if (isMobile) {
-      // En el teléfono: Inicio, Mi perfil, Avisos y Mi cuenta; todo cabe, así que no hay "Más". Avisos puede traer su número.
+      // En el teléfono: Inicio, Mi perfil, Avisos y "Más" (con Mi cuenta). Avisos puede traer su número.
       const bar = page.getByRole('navigation', { name: 'Secciones' });
-      await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', /^Avisos/, 'Mi cuenta']);
-      await expect(bar.getByRole('button', { name: /^Más/ })).toHaveCount(0);
+      await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', /^Avisos/]);
+      await expect(bar.getByRole('button', { name: /^Más/ })).toHaveCount(1);
       await bar.getByRole('link', { name: 'Mi perfil' }).click();
       await expect(page.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
     } else {

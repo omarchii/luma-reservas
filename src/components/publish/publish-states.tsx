@@ -8,11 +8,11 @@ import { EmptyState } from '@/components/kit/empty-state';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { FAIL_HINT, PUBLISH_DONE, whenByText } from '@/lib/publish/messages';
 import type { PublishView } from '@/lib/publish/view-types';
+import { SITE_URL } from '@/lib/site-url';
 import { cn } from '@/lib/utils';
 import { HistoryList } from './history-list';
 import { STEP_AT, STEPS } from './steps';
 
-export const WEB_URL = process.env.NEXT_PUBLIC_WEB_URL || 'https://lumapilates.mx';
 /** La foto del estudio que acompaña el resumen y el "¡Listo!" (los arcos iluminados). */
 const STUDIO_PHOTO = '/entrar/estudio-800.webp';
 
@@ -62,7 +62,7 @@ export function Done({ items, when, onBack }: { items: string[]; when: string; o
         </div>
       )}
       <div className="flex w-full max-w-[420px] flex-col gap-2.5 md:max-w-none md:flex-row md:justify-center">
-        <a href={WEB_URL} target="_blank" rel="noopener" className={buttonVariants({ size: 'lg' })}>
+        <a href={SITE_URL} target="_blank" rel="noopener" className={buttonVariants({ size: 'lg' })}>
           Ver mi página
           <span className="sr-only">(se abre en otra pestaña)</span>
           <ExternalLink className="size-5" aria-hidden />
@@ -128,7 +128,7 @@ export function UpToDate({ view, ref }: { view: PublishView; ref: React.Ref<HTML
           </span>
         }
         action={
-          <a href={WEB_URL} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline' })}>
+          <a href={SITE_URL} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline' })}>
             Ver mi página
             <span className="sr-only">(se abre en otra pestaña)</span>
             <ExternalLink className="size-4" aria-hidden />
