@@ -21,13 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="es-MX" className={`${outfit.variable} ${youngSerif.variable} ${fraunces.variable}`}>
       <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
         {children}
-        <Toaster
-          position="bottom-right"
-          richColors
-          containerAriaLabel="Avisos"
-          // En el teléfono, arriba de la barra inferior (5rem) y del área segura.
-          mobileOffset={{ bottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
-        />
+        <Toaster />
       </body>
     </html>
   );
