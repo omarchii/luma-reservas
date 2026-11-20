@@ -6,13 +6,7 @@ import { ArchPortrait } from '@/components/kit/arch-portrait';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
-import { AVISOS_HREF, isActive, navGroups, type NavItem } from './nav-items';
-
-/** Lo que lee el lector de pantalla después del nombre. No repite el de la campanita ("Avisos, 2 sin leer"). */
-function badgeText(item: NavItem, n: number) {
-  if (item.href === AVISOS_HREF) return n === 1 ? '1 aviso sin leer' : `${n} avisos sin leer`;
-  return `${n} ${item.badgeLabel ?? 'por revisar'}`;
-}
+import { badgeText, isActive, navGroups } from './nav-items';
 
 export type SidePerson = { name: string; role: string | null; photoUrl: string | null };
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, use, useLayoutEffect, useState } from 'react';
@@ -78,5 +78,24 @@ export function Breadcrumbs() {
         )}
       </ol>
     </nav>
+  );
+}
+
+/**
+ * Celular: en una página hija, arriba a la izquierda va la flecha con el nombre de la sección ("‹ Equipo").
+ * Fuera de las páginas hijas no pinta nada (el armazón pone la marca).
+ */
+export function BackLink() {
+  const parent = crumbsFor(usePathname(), null)[0];
+  if (!parent?.href) return null;
+  return (
+    <Link
+      href={parent.href}
+      aria-label={`Volver a ${parent.label}`}
+      className="-ml-2 inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-full pr-2.5 pl-1.5 font-medium hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+    >
+      <ChevronLeft className="size-6 shrink-0" aria-hidden />
+      <span className="truncate">{parent.label}</span>
+    </Link>
   );
 }

@@ -70,13 +70,13 @@ test.describe('Datos del estudio, con la dueña', () => {
   });
 
   test('pregunta antes de salir con cambios sin guardar', async ({ page }) => {
-    // No guarda nada: corre en los dos tamaños. En el teléfono el enlace es el de la barra de abajo.
+    // No guarda nada: corre en los dos tamaños. En el teléfono el enlace es el de la barra flotante.
     await visit(page, '/panel/estudio');
     const direccion = page.getByRole('region', { name: 'Dirección' }).getByLabel('Dirección');
     const before = await direccion.inputValue();
     await direccion.fill(`${before} (borrador)`);
 
-    const menu = page.getByRole('navigation', { name: test.info().project.name === 'computadora' ? 'Menú principal' : 'Menú inferior' });
+    const menu = page.getByRole('navigation', { name: test.info().project.name === 'computadora' ? 'Menú principal' : 'Secciones' });
     let asked = '';
     page.once('dialog', (d) => {
       asked = d.message();
@@ -301,9 +301,10 @@ test.describe('con la coach', () => {
   test('el menú solo le ofrece lo que puede abrir', async ({ page, isMobile }) => {
     await visit(page, '/panel');
     if (isMobile) {
-      // En el teléfono: solo Inicio y Mi perfil.
-      const bar = page.getByRole('navigation', { name: 'Menú inferior' });
-      await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil']);
+      // En el teléfono: Inicio, Mi perfil, Avisos y Mi cuenta; todo cabe, así que no hay "Más".
+      const bar = page.getByRole('navigation', { name: 'Secciones' });
+      await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', 'Avisos', 'Mi cuenta']);
+      await expect(bar.getByRole('button', { name: /^Más/ })).toHaveCount(0);
       await bar.getByRole('link', { name: 'Mi perfil' }).click();
       await expect(page.getByRole('heading', { name: 'Mi perfil', level: 1 })).toBeVisible();
     } else {

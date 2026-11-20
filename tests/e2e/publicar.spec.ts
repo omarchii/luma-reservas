@@ -112,12 +112,15 @@ test.describe('publicar (dueña)', () => {
     await expect(page).toHaveURL(/\/panel$/);
   });
 
-  test('en el teléfono, Publicar está en la barra de abajo', async ({ page, isMobile }) => {
+  test('en el teléfono, Publicar está arriba, junto a la campanita', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'Solo teléfono');
     await cambiarTelefono(page, telefonoNuevo());
+    // La barra flotante ya no lo lleva: vive en la cabecera (provisional hasta la pastilla de Publicar).
+    await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: /^Publicar/ })).toHaveCount(0);
     // El lector lee el número pegado al nombre, sin espacios antes de la coma.
-    await expect(page.getByRole('navigation', { name: 'Menú inferior' }).getByRole('link', { name: /^Publicar, \d+ sin publicar$/ })).toBeVisible();
-    await page.getByRole('navigation', { name: 'Menú inferior' }).getByRole('link', { name: /^Publicar/ }).click();
+    const top = page.getByRole('banner');
+    await expect(top.getByRole('link', { name: /^Publicar, \d+ sin publicar$/ })).toBeVisible();
+    await top.getByRole('link', { name: /^Publicar/ }).click();
     await expect(page).toHaveURL(/\/panel\/publicar$/);
     await expect(renglon(page)).toBeVisible();
   });
