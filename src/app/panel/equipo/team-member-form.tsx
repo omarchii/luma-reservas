@@ -350,7 +350,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
   // ── Quitar del equipo: al momento, sin diálogo, con Deshacer. ──
   const [removing, setRemoving] = useState(false);
   async function removeFromTeam() {
-    if (removing) return;
+    if (removing || dirty) return;
     setRemoving(true);
     try {
       const r = await removeTeamMemberAction(existing.id, form.savedVersion ?? existing.version);
@@ -359,15 +359,12 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
           toast.error(r.message);
           return;
         }
-        // Otra persona la cambió. Sin nada escrito, se le muestra cómo quedó; con cambios, decide ella qué hacer con ellos.
-        if (dirty) toast.error('Alguien más cambió esta ficha. Guarda o descarta tus cambios y vuelve a quitarla.');
-        else {
-          toast.error('Alguien más cambió esta ficha hace un momento. Revisa cómo quedó y vuelve a quitarla.');
-          void form.loadLatest();
-        }
+        // Otra persona la cambió (aquí no hay nada escrito: con cambios el botón va apagado). Se le muestra cómo quedó.
+        toast.error('Alguien más cambió esta ficha hace un momento. Revisa cómo quedó y vuelve a quitarla.');
+        void form.loadLatest();
         return;
       }
-      // Lo que no se guardó se descarta: la ficha ya no está en el equipo.
+      // No hay cambios sin guardar (el botón va apagado con ellos); se limpia por si llegó algo mientras tanto.
       form.update(saved, true);
       // El aviso de "Ocultaste a…" ya no sirve: su Deshacer chocaría con una ficha que no está.
       if (visibleUndo.current) dismissUndo(visibleUndo.current);
@@ -496,14 +493,24 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
             type="button"
             variant="ghost"
             size="sm"
-            className="self-start text-err shadow-[inset_0_0_0_1.5px_var(--err)] not-disabled:not-aria-busy:hover:bg-err not-disabled:not-aria-busy:hover:text-white"
+            className="self-start text-err shadow-[inset_0_0_0_1.5px_var(--err)] not-disabled:not-aria-busy:not-aria-disabled:hover:bg-err not-disabled:not-aria-busy:not-aria-disabled:hover:text-white aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
             loading={removing}
             disabled={saving || pendingVisible !== null}
-            onClick={() => void removeFromTeam()}
+            // Con cambios sin guardar va apagado (aria-disabled, sigue al alcance del Tab) y dice por qué: quitarla los perdería sin aviso.
+            aria-disabled={dirty || undefined}
+            aria-describedby={dirty ? 'team-remove-dirty' : undefined}
+            onClick={() => {
+              if (!dirty) void removeFromTeam();
+            }}
           >
             {!removing && <Trash2 aria-hidden />}
             {removing ? 'Quitando…' : 'Quitar del equipo'}
           </Button>
+          {dirty && (
+            <p id="team-remove-dirty" className="-mt-2 text-base text-muted-foreground">
+              Guarda o descarta tus cambios para quitarla del equipo.
+            </p>
+          )}
           <p className="text-base text-muted-foreground">
             {existing.linkedAccount ? (
               <>

@@ -307,8 +307,18 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
     await page.getByLabel('Qué es en LÜMA', { exact: true }).selectOption({ label: 'Co-Fundadora' });
     await expect(card).toContainText('Co-Fundadora');
 
-    // Quitar es al momento, sin preguntar; lo que no se guardó se descarta.
-    await page.getByRole('button', { name: 'Quitar del equipo' }).click();
+    // Con cambios sin guardar, Quitar va apagado y dice por qué; no se pierde nada sin aviso.
+    const quitar = page.getByRole('button', { name: 'Quitar del equipo' });
+    await expect(quitar).toHaveAttribute('aria-disabled', 'true');
+    await expect(quitar).toHaveAccessibleDescription('Guarda o descarta tus cambios para quitarla del equipo.');
+    await quitar.click();
+    await expect(page).toHaveURL(fichaUrl);
+    await page.getByRole('button', { name: 'Descartar' }).click();
+    await expect(card).toContainText('Instructora');
+    await expect(quitar).not.toHaveAttribute('aria-disabled', 'true');
+
+    // Sin cambios, Quitar es al momento, sin preguntar.
+    await quitar.click();
     await expect(page.getByText(`Quitaste a ${name} del equipo. Sigue en tu página hasta que publiques.`, { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/\/panel\/equipo$/);
     await expect(rows(page).filter({ hasText: name })).toHaveCount(0);
@@ -318,7 +328,7 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
     await reload(page);
     await expect(rows(page).filter({ hasText: name })).toHaveCount(1);
 
-    // Volvió como estaba: Instructora (el cambio sin guardar no quedó). Se quita otra vez para no dejarla.
+    // Volvió como estaba: Instructora. Se quita otra vez para no dejarla.
     await visit(page, fichaUrl);
     await expect(page.getByLabel('Qué es en LÜMA', { exact: true })).toHaveValue('instructora');
     await page.getByRole('button', { name: 'Quitar del equipo' }).click();
