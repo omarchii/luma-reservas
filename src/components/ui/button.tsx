@@ -10,35 +10,35 @@ const SOLID_DISABLED =
   "disabled:not-aria-busy:bg-sunk disabled:not-aria-busy:text-muted-foreground disabled:not-aria-busy:shadow-[inset_0_0_0_1px_var(--line)] disabled:not-aria-busy:border-transparent"
 
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding font-medium tracking-[.01em] whitespace-nowrap no-underline outline-none select-none transition-[transform,background-color,color,box-shadow,border-color] duration-[var(--t-press)] ease-[var(--e-out)] active:not-aria-[haspopup]:scale-[.97] focus-visible:ring-2 focus-visible:ring-[var(--em)] focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:active:scale-100 aria-busy:cursor-progress motion-reduce:transition-none motion-reduce:active:scale-100 aria-invalid:ring-2 aria-invalid:ring-err [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+  "group/button relative inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-transparent bg-clip-padding font-medium tracking-[.01em] whitespace-nowrap no-underline outline-none select-none transition-[transform,background-color,color,box-shadow,border-color] duration-[var(--t-press)] ease-[var(--e-out)] active:not-aria-[haspopup]:scale-[.97] focus-visible:ring-2 focus-visible:ring-[var(--em)] focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:active:not-aria-[haspopup]:scale-100 aria-busy:cursor-progress aria-busy:active:not-aria-[haspopup]:scale-100 motion-reduce:transition-none motion-reduce:active:not-aria-[haspopup]:scale-100 aria-invalid:ring-2 aria-invalid:ring-err [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
   {
     variants: {
       variant: {
         // Principal: carbón con texto marfil; tierra bajo el cursor.
         default: cn(
-          "bg-primary text-primary-foreground hover:bg-[var(--primary-hover)]",
+          "bg-primary text-primary-foreground not-disabled:not-aria-busy:hover:bg-[var(--primary-hover)]",
           SOLID_DISABLED
         ),
         // Secundario: superficie con borde suave.
         secondary: cn(
-          "border-border bg-surface text-ink hover:border-ink hover:bg-tint aria-expanded:bg-tint",
+          "border-border bg-surface text-ink not-disabled:not-aria-busy:hover:border-ink not-disabled:not-aria-busy:hover:bg-tint aria-expanded:bg-tint",
           SOLID_DISABLED
         ),
         // Contorno (kit .btn.ghost, "Cancelar"): borde de 1.5px en tinta; se invierte bajo el cursor.
         outline: cn(
-          "bg-transparent text-ink shadow-[inset_0_0_0_1.5px_var(--ink)] hover:bg-ink hover:text-background aria-expanded:bg-ink aria-expanded:text-background",
+          "bg-transparent text-ink shadow-[inset_0_0_0_1.5px_var(--ink)] not-disabled:not-aria-busy:hover:bg-ink not-disabled:not-aria-busy:hover:text-background aria-expanded:bg-ink aria-expanded:text-background",
           SOLID_DISABLED
         ),
         // Botón de texto (kit .btn.quiet).
         ghost:
-          "bg-transparent text-em hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground disabled:opacity-45",
+          "bg-transparent text-em not-disabled:not-aria-busy:hover:bg-accent not-disabled:not-aria-busy:hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground disabled:opacity-45",
         // Peligro (kit .btn.danger).
         destructive: cn(
-          "bg-err text-white hover:bg-err-ink",
+          "bg-err text-white not-disabled:not-aria-busy:hover:bg-err-ink",
           SOLID_DISABLED
         ),
         // Enlace (kit .link): subrayado fino que engrosa bajo el cursor.
-        link: "h-auto! min-h-11 rounded-md px-0! text-em underline decoration-1 underline-offset-4 hover:text-accent-foreground hover:decoration-2 active:scale-100 disabled:opacity-45",
+        link: "h-auto! min-h-11 rounded-md px-0! text-em underline decoration-1 underline-offset-4 not-disabled:not-aria-busy:hover:text-accent-foreground not-disabled:not-aria-busy:hover:decoration-2 active:not-aria-[haspopup]:scale-100 disabled:opacity-45",
       },
       size: {
         default:
@@ -63,6 +63,7 @@ function Button({
   size = "default",
   loading = false,
   disabled,
+  focusableWhenDisabled,
   children,
   ...props
 }: ButtonPrimitive.Props &
@@ -75,6 +76,9 @@ function Button({
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
       disabled={disabled || loading}
+      // Mientras carga, el botón sigue enfocable (aria-disabled en vez de disabled)
+      // para que el foco no se pierda y el lector anuncie aria-busy.
+      focusableWhenDisabled={(loading && !disabled) || focusableWhenDisabled}
       aria-busy={loading || undefined}
       {...props}
     >

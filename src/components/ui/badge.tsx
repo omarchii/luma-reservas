@@ -10,7 +10,7 @@ const ACCENT = "bg-accent text-accent-foreground"
 const ERR = "bg-err-soft text-err-ink"
 
 const badgeVariants = cva(
-  "group/badge inline-flex min-h-7 w-fit shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-full border-0 px-[11px] py-[3px] text-sm leading-[1.2] font-medium whitespace-nowrap transition-colors duration-[var(--t-fast)] focus-visible:ring-2 focus-visible:ring-[var(--em)] focus-visible:ring-offset-2 focus-visible:outline-none has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&>svg]:pointer-events-none [&>svg]:size-4!",
+  "group/badge inline-flex min-h-7 w-fit shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-full border-0 px-[11px] py-[3px] text-sm leading-[1.2] font-medium whitespace-nowrap transition-colors duration-[var(--t-fast)] focus-visible:ring-2 focus-visible:ring-[var(--em)] focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&>svg]:pointer-events-none [&>svg]:size-4!",
   {
     variants: {
       variant: {
