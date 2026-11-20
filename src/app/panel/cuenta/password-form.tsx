@@ -9,8 +9,8 @@ import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
-import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MISSING_RULE, PASSWORD_TOO_LONG, passwordRules } from '@/lib/password-rules';
+import { GENERIC_ERROR, NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MISSING_RULE, PASSWORD_RULE, PASSWORD_TOO_LONG, passwordRules } from '@/lib/password-rules';
 
 const MISSING_CURRENT = 'Escribe tu contraseña de ahora.';
 const WRONG_CURRENT = 'Esa no es tu contraseña de ahora.';
@@ -68,9 +68,11 @@ export function PasswordForm({ lastChanged }: { lastChanged: string | null }) {
         if (!error.status) toast.error(NETWORK_ERROR);
         else if (error.status === 429) toast.error(TOO_MANY_ATTEMPTS);
         else if (error.code === 'PASSWORD_TOO_SHORT') fail({ next: PASSWORD_MISSING_RULE });
-        else if (error.code === 'PASSWORD_TOO_LONG') fail({ next: PASSWORD_TOO_LONG });
-        else if (error.code === 'INVALID_PASSWORD' || error.status === 400) fail({ current: WRONG_CURRENT });
-        else toast.error(SERVER_ERROR);
+        // Better Auth mide también la de ahora: si la nueva cabe (se revisó arriba), la larga es la de ahora, que no puede ser.
+        else if (error.code === 'PASSWORD_TOO_LONG') fail(next.length > PASSWORD_MAX_LENGTH ? { next: PASSWORD_TOO_LONG } : { current: WRONG_CURRENT });
+        // Solo INVALID_PASSWORD es "esa no es"; otro 400 (p. ej. CREDENTIAL_ACCOUNT_NOT_FOUND) no es culpa de lo que escribió.
+        else if (error.code === 'INVALID_PASSWORD') fail({ current: WRONG_CURRENT });
+        else toast.error(error.status >= 500 ? SERVER_ERROR : GENERIC_ERROR);
         return;
       }
       close();
@@ -137,7 +139,7 @@ export function PasswordForm({ lastChanged }: { lastChanged: string | null }) {
         />
         <FieldMessage id="m-p2">{errors.next}</FieldMessage>
         <p id="h-p2" className="text-base text-muted-foreground">
-          8 letras o números, o más.
+          {PASSWORD_RULE}.
         </p>
       </div>
       <div className="flex flex-wrap gap-2.5">

@@ -28,7 +28,7 @@ test.describe('Mi cuenta: ver', () => {
     // Abrir y cancelar no cambia nada.
     await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
     await expect(page.getByLabel('Contraseña de ahora', { exact: true })).toBeFocused();
-    await expect(page.getByText('8 letras o números, o más.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Al menos 8 letras, números o signos.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Cancelar' }).click();
     await expect(page.getByRole('button', { name: 'Cambiar contraseña' })).toBeFocused();
   });

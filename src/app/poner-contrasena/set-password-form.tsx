@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
 import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MISSING_RULE as MISSING_RULE, PASSWORD_TOO_LONG as TOO_LONG, passwordRules } from '@/lib/password-rules';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MISSING_RULE as MISSING_RULE, PASSWORD_RULE, PASSWORD_TOO_LONG as TOO_LONG, passwordRules } from '@/lib/password-rules';
 import { cn } from '@/lib/utils';
 import { ExpiredLink } from './expired-link';
 
@@ -113,7 +113,7 @@ export function SetPasswordForm({ token, firstName, email }: { token: string; fi
           <FieldMessage id="password-msg">{fieldError}</FieldMessage>
         </div>
         <ul id="password-rules" className="-mt-1 flex flex-col gap-1.5">
-          <Rule ok={rules.length}>Al menos 8 letras, números o signos</Rule>
+          <Rule ok={rules.length}>{PASSWORD_RULE}</Rule>
         </ul>
         <Button type="submit" size="lg" className="w-full" loading={pending}>
           {pending ? 'Guardando…' : 'Guardar y entrar'}
