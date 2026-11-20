@@ -2,13 +2,14 @@ import { generateRandomString } from 'better-auth/crypto';
 import { eq } from 'drizzle-orm';
 import { db as defaultDb, type Db } from '@/db';
 import { user } from '@/db/schema';
-import { auth as defaultAuth, RESET_LINK_SECONDS, type Auth } from '@/lib/auth';
+import { auth as defaultAuth, type Auth } from '@/lib/auth';
 import { sendEmail } from '@/lib/email';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
 import { UserFacingError } from '@/lib/errors';
+import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
 import { deleteResetTokens } from '@/lib/reset-tokens';
 
 // Sin `import 'server-only'`: también lo usa el script crear-duena, que corre fuera de Next.
