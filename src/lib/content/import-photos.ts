@@ -29,7 +29,7 @@ export async function importWebPhotos(db: Db, storage: PhotoStorage, readImage: 
     const data = await readImage(seed.photoFile);
     try {
       await db.transaction(async (tx) => {
-        const p = await storePhoto(tx, storage, data, 'equipo', 'center', null, { keepOriginal: true });
+        const p = await storePhoto(tx, storage, data, 'equipo', 'center', null);
         const updated = await tx
           .update(teamMember)
           .set({ photoId: p.id, version: m.version + 1, updatedAt: new Date() })
@@ -53,7 +53,7 @@ export async function importWebPhotos(db: Db, storage: PhotoStorage, readImage: 
       await db.transaction(async (tx) => {
         const [current] = await tx.select().from(gallerySlot).where(eq(gallerySlot.slot, g.slot)).for('update');
         if (current?.photoId) throw new Skip();
-        const p = await storePhoto(tx, storage, data, def.purpose, 'center', null, { keepOriginal: true });
+        const p = await storePhoto(tx, storage, data, def.purpose, 'center', null);
         if (current) {
           // El espacio existe pero se quedó sin foto: se le pone la de la web sin tocar su descripción.
           await tx.update(gallerySlot).set({ photoId: p.id, version: current.version + 1, updatedAt: new Date() }).where(eq(gallerySlot.slot, g.slot));

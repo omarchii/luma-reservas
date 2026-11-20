@@ -27,7 +27,6 @@ export type TeamMemberView = {
 };
 
 export const TEAM_NOT_FOUND = 'No encontramos a esa persona del equipo.';
-const NOT_FOUND = TEAM_NOT_FOUND;
 // Lo usa la pantalla Equipo, que al recibirlo trae la lista nueva sola, y Regresar el orden (lo vuelve un choque).
 export const LIST_CHANGED = 'La lista cambió porque alguien más la editó. Ya ves la versión nueva; acomódala otra vez.';
 
@@ -105,11 +104,11 @@ type AuditOpt = { audit?: false };
 export async function updateTeamMember(db: DbOrTx, actor: Actor, id: string, raw: unknown, opts: { expectedVersion: number; force?: boolean } & AuditOpt) {
   assertCan(actor, 'equipo.editar');
   const input = parseInput(teamInput, raw);
-  if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
+  if (!isUuid(id)) throw new UserFacingError(TEAM_NOT_FOUND);
   return db.transaction(async (tx) => {
     const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
     // Una ficha quitada ya no se edita.
-    if (!current || current.removedAt) throw new UserFacingError(NOT_FOUND);
+    if (!current || current.removedAt) throw new UserFacingError(TEAM_NOT_FOUND);
 
     // Si lo enviado es igual a lo guardado no hay nada que hacer, aunque la pestaña tenga una versión vieja.
     const changed = (Object.keys(TEAM_FIELD_LABELS) as TeamField[]).filter((k) => input[k] !== current[k]);
@@ -135,10 +134,10 @@ export async function updateTeamMember(db: DbOrTx, actor: Actor, id: string, raw
 /** Con `expectedVersion`, si otra persona cambió a esa persona desde que se leyó, es un choque. Ocultar o mostrar sube la versión. */
 export async function setTeamMemberVisible(db: DbOrTx, actor: Actor, id: string, visible: boolean, opts: { expectedVersion?: number } & AuditOpt = {}) {
   assertCan(actor, 'equipo.editar');
-  if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
+  if (!isUuid(id)) throw new UserFacingError(TEAM_NOT_FOUND);
   return db.transaction(async (tx): Promise<{ version: number }> => {
     const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
-    if (!current || current.removedAt) throw new UserFacingError(NOT_FOUND);
+    if (!current || current.removedAt) throw new UserFacingError(TEAM_NOT_FOUND);
     // La versión se revisa antes: con una versión vieja es un choque aunque ya esté como se pide.
     if (opts.expectedVersion !== undefined && current.version !== opts.expectedVersion) throw new ConflictError();
     if (current.visible === visible) return { version: current.version };
@@ -197,11 +196,11 @@ export async function reorderTeam(db: DbOrTx, actor: Actor, orderedIds: unknown,
  */
 export async function removeTeamMember(db: DbOrTx, actor: Actor, id: string, opts: { expectedVersion: number }): Promise<{ id: string; name: string }> {
   assertCan(actor, 'equipo.editar');
-  if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
+  if (!isUuid(id)) throw new UserFacingError(TEAM_NOT_FOUND);
   return db.transaction(async (tx) => {
     // Orden de bloqueo de siempre: primero la ficha y después su solicitud.
     const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
-    if (!current || current.removedAt) throw new UserFacingError(NOT_FOUND);
+    if (!current || current.removedAt) throw new UserFacingError(TEAM_NOT_FOUND);
     if (current.version !== opts.expectedVersion) throw new ConflictError();
     await withdrawOpenRequestForMember(tx, actor.id, { id, name: current.name }, 'ficha_quitada');
     const at = new Date();
@@ -217,12 +216,12 @@ export async function removeTeamMember(db: DbOrTx, actor: Actor, id: string, opt
  */
 export async function restoreTeamMember(db: DbOrTx, actor: Actor, id: string, opts: AuditOpt = {}): Promise<{ version: number }> {
   assertCan(actor, 'equipo.editar');
-  if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
+  if (!isUuid(id)) throw new UserFacingError(TEAM_NOT_FOUND);
   return db.transaction(async (tx) => {
     // El mismo candado que agregar: nadie mueve los lugares mientras se le hace espacio.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:equipo.orden'))`);
     const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
-    if (!current) throw new UserFacingError(NOT_FOUND);
+    if (!current) throw new UserFacingError(TEAM_NOT_FOUND);
     if (!current.removedAt) return { version: current.version };
     // Si mientras estaba quitada se reordenó y otra ocupa su lugar, las de ese lugar en adelante se recorren uno.
     const [taken] = await tx.select({ id: teamMember.id }).from(teamMember).where(and(inTeam, eq(teamMember.sortOrder, current.sortOrder))).limit(1);

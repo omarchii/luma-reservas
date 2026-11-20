@@ -1,7 +1,7 @@
 import { GALLERY_SLOTS } from '@/lib/gallery/slots';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { SETTING_FIELD_LABELS, SETTING_KEYS, type SettingKey } from '@/lib/settings/schemas';
-import { TEAM_FIELD_LABELS, TEAM_KIND_LABELS, roleOfKind } from '@/lib/team/schemas';
+import { TEAM_FIELD_LABELS, TEAM_ROLES, roleOfKind } from '@/lib/team/schemas';
 import type { SiteMember, SitePhoto, SiteSnapshot } from './site';
 
 export const MEMBER_FIELDS = ['name', 'role', 'certification', 'bio', 'kind', 'photo'] as const;
@@ -109,7 +109,7 @@ export const settingSideForTest = settingSide;
 
 function memberSide(m: SiteMember, f: MemberField): ChangeSide {
   if (f === 'photo') return { type: 'photo', photo: m.photo, shape: 'retrato' };
-  if (f === 'kind') return { type: 'text', text: TEAM_KIND_LABELS[m.kind] };
+  if (f === 'kind') return { type: 'text', text: TEAM_ROLES[m.kind] };
   return { type: 'text', text: m[f] === '' ? EMPTY : m[f] };
 }
 

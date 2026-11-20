@@ -10,12 +10,12 @@ import { LimitedField } from '@/components/limited-field';
 import { Button } from '@/components/ui/button';
 import { TEXT_LIMITS } from '@/lib/content/limits';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { TEAM_KINDS, TEAM_KIND_LABELS, type TeamKind } from '@/lib/team/schemas';
+import { TEAM_KINDS, TEAM_ROLES, type TeamKind } from '@/lib/team/schemas';
 import { createTeamMemberAction } from './actions';
 
 type Values = { name: string; kind: TeamKind; certification: string; bio: string };
 const EMPTY: Values = { name: '', kind: 'instructora', certification: '', bio: '' };
-const KIND_OPTIONS = TEAM_KINDS.map((k) => ({ value: k, label: TEAM_KIND_LABELS[k] }));
+const KIND_OPTIONS = TEAM_KINDS.map((k) => ({ value: k, label: TEAM_ROLES[k] }));
 const FIELDS = ['name', 'certification', 'bio'] as const;
 const FORM_ID = 'agregar-al-equipo';
 

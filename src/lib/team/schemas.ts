@@ -7,8 +7,6 @@ export type TeamKind = (typeof TEAM_KINDS)[number];
 /** "Qué es en LÜMA": una sola lista que llena `kind` y `role` (la web lee los dos). */
 export const TEAM_ROLES = { instructora: 'Instructora', fundadora: 'Co-Fundadora' } as const satisfies Record<TeamKind, string>;
 export const roleOfKind = (kind: TeamKind) => TEAM_ROLES[kind];
-/** Cómo se nombra cada opción en las pantallas: lo mismo que su rol. */
-export const TEAM_KIND_LABELS: Record<TeamKind, string> = TEAM_ROLES;
 
 export const bioField = limitedText('bio', { label: 'La bio' });
 export const certificationField = limitedText('certification', { label: 'La certificación' });

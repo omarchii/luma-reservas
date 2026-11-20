@@ -42,8 +42,6 @@ export function SaveBarProvider({ children }: { children: React.ReactNode }) {
 
 export const useSaveBarSlot = () => useContext(Ctx);
 
-export { SAVED_FOR_PUBLISH };
-
 /** Marca del botón Guardar de la barra: ahí va el foco si un guardado falla sin campo marcado. */
 export const SAVE_BUTTON_ATTR = 'data-savebar-save';
 
