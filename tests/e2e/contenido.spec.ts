@@ -357,13 +357,13 @@ test.describe('con la coach', () => {
       await expect(c.getByText('En vivo')).toBeVisible();
       current = await c.locator('img').getAttribute('src');
       expect(current).toMatch(PHOTO_SRC);
-      await expect(c.getByRole('button', { name: 'Como quedaría' })).toHaveCount(0);
+      await expect(c.getByRole('radio', { name: 'Como quedaría' })).toHaveCount(0);
     });
 
     await uploadPhoto(page, VERTICAL);
     await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();
     await card(async (c) => {
-      await expect(c.getByRole('button', { name: 'Como quedaría' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(c.getByRole('radio', { name: 'Como quedaría' })).toBeChecked();
       await expect(c.locator('img')).toHaveAttribute('src', PHOTO_SRC);
       await expect(c.locator('img')).not.toHaveAttribute('src', current!);
     });

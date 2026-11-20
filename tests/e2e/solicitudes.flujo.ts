@@ -90,7 +90,8 @@ test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respues
   const card = coach.getByRole('region', { name: 'Tu tarjeta' });
   await expect(card).toContainText('Bio ajustada por la dueña.');
   await expect(card).toContainText('Stott Pilates Reformer');
-  await card.getByRole('button', { name: 'Hoy en tu página' }).click();
+  await card.getByRole('radio', { name: 'Hoy en tu página' }).click();
+  await expect(card.getByRole('radio', { name: 'Hoy en tu página' })).toBeChecked();
   await expect(card).not.toContainText('Bio ajustada por la dueña.');
 });
 
