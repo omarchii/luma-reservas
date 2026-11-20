@@ -360,4 +360,19 @@ describe('ligar ficha y permisos en la base', () => {
     await expect(linkTeamMember(db, duena, coach.id, t.id)).rejects.toThrow(UserFacingError);
     expect((await getMember(db, coach.id))?.teamMember).toBeNull();
   });
+
+  it('listMembers y getMember traen el último ingreso de cada persona', async () => {
+    const a = await makeMember(db);
+    const b = await makeMember(db, { name: 'Vero', role: 'coach' });
+    const t1 = new Date('2026-11-18T10:00:00Z'), t2 = new Date('2026-11-19T09:00:00Z');
+    await db.insert(session).values([
+      { id: 's1', token: 't1', userId: a.id, expiresAt: new Date('2027-01-01'), createdAt: t1, updatedAt: t1 },
+      { id: 's2', token: 't2', userId: a.id, expiresAt: new Date('2027-01-01'), createdAt: t2, updatedAt: t2 },
+    ]);
+    const list = await listMembers(db);
+    expect(list.find((m) => m.id === a.id)?.lastSignInAt?.toISOString()).toBe(t2.toISOString());
+    expect(list.find((m) => m.id === b.id)?.lastSignInAt).toBeNull();
+    expect((await getMember(db, a.id))?.lastSignInAt?.toISOString()).toBe(t2.toISOString());
+    expect((await getMember(db, b.id))?.lastSignInAt).toBeNull();
+  });
 });
