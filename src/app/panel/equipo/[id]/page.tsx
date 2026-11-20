@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { user } from '@/db/schema';
@@ -20,6 +21,7 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="mx-auto max-w-5xl">
+      <CrumbName name={t.name} />
       <Link href="/panel/equipo" className="mb-4 inline-flex min-h-12 items-center text-primary hover:underline">
         ← Equipo
       </Link>

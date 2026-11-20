@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { formatWhen } from '@/lib/dates';
@@ -42,6 +43,7 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="mx-auto max-w-4xl">
+      <CrumbName name={`Solicitud de ${m.name}`} />
       <Link href="/panel/equipo" className="mb-4 inline-flex min-h-12 items-center text-primary hover:underline">
         ← Equipo
       </Link>

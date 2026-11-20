@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { getMember, listLinkableTeamMembers } from '@/lib/accounts/service';
@@ -19,12 +20,15 @@ export default async function PersonaPage({ params }: { params: Promise<{ id: st
     member.teamMember ? hasOpenRequest(db, member.teamMember.id) : false,
   ]);
   return (
-    <MemberEditor
-      member={member}
-      isSelf={member.id === me.id}
-      canViewAs={!viewed && member.id !== me.id && member.active}
-      catalog={PERMISSION_OPTIONS}
-      team={{ linked: member.teamMember, options, openRequest }}
-    />
+    <>
+      <CrumbName name={member.name} />
+      <MemberEditor
+        member={member}
+        isSelf={member.id === me.id}
+        canViewAs={!viewed && member.id !== me.id && member.active}
+        catalog={PERMISSION_OPTIONS}
+        team={{ linked: member.teamMember, options, openRequest }}
+      />
+    </>
   );
 }

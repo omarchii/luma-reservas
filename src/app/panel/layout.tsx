@@ -2,9 +2,12 @@ import { HydrationMarker } from '@/components/shell/hydration-marker';
 import { PublishProvider } from '@/components/publish/publish-provider';
 import { TextSizeAttr } from '@/components/shell/text-size-attr';
 import { Shell } from '@/components/shell/shell';
-import { db } from '@/db';
+import { eq } from 'drizzle-orm';
+import { db, type DbOrTx } from '@/db';
+import { photo, teamMember } from '@/db/schema';
 import { TEXT_SIZES, getTextSize } from '@/lib/accounts/text-size';
 import { countUnread } from '@/lib/notifications/service';
+import { ROLE_LABELS } from '@/lib/permissions/catalog';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { getPublisher } from '@/lib/publish/providers';
 import { getPublishView, refreshPublication } from '@/lib/publish/service';
@@ -17,6 +20,16 @@ import { countPendingRequests } from '@/lib/team/requests';
  */
 function renderStamp() {
   return Date.now();
+}
+
+/** Foto de la ficha del equipo ligada a la cuenta, para el retrato en arco del menú. null = sin ficha o sin foto. */
+async function portraitOf(db: DbOrTx, userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ smallKey: photo.smallKey })
+    .from(teamMember)
+    .leftJoin(photo, eq(photo.id, teamMember.photoId))
+    .where(eq(teamMember.userId, userId));
+  return row?.smallKey ? getPhotoStorage().url(row.smallKey) : null;
 }
 
 // Los layouts no se vuelven a ejecutar al navegar entre páginas hermanas:
@@ -32,12 +45,13 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   } catch (err) {
     console.error('No se pudo poner al día la publicación', err);
   }
-  const [pending, unread, publish, textSize] = await Promise.all([
+  const [pending, unread, publish, textSize, photoUrl] = await Promise.all([
     can(member, 'perfil.aprobar') ? countPendingRequests(db, member) : 0,
     countUnread(db, member.id),
     getPublishView(db, member, getPhotoStorage(), { readOnly: !!viewed }),
     // La letra es de la persona real con sesión, también en "Ver como": es su pantalla, no la de la persona vista.
     getTextSize(db, real.id),
+    portraitOf(db, member.id),
   ]);
   // Guarda deliberada: solo un valor de la lista cerrada se interpola en el script de abajo.
   const letra = TEXT_SIZES.find((s) => s === textSize) ?? 'normal';
@@ -47,7 +61,10 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       {/* Antes de pintar, para que la letra no salte al cargar. El valor sale de una lista cerrada. */}
       <script dangerouslySetInnerHTML={{ __html: letra === 'normal' ? 'delete document.documentElement.dataset.letra' : `document.documentElement.dataset.letra = '${letra}'` }} />
       <TextSizeAttr value={letra} />
-      <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} unread={{ n: unread, at }}
+      <Shell
+        member={{ name: member.name, permissions: [...member.permissions], role: member.role ? ROLE_LABELS[member.role] : null, photoUrl }}
+        badges={{ '/panel/equipo': pending }}
+        unread={{ n: unread, at }}
         viewAs={viewed ? { name: viewed.name } : viewAsEnded ? { ended: true } : null}
       >
         {children}
