@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from 'next';
-import { Outfit, Young_Serif } from 'next/font/google';
+import { Fraunces, Outfit, Young_Serif } from 'next/font/google';
 import { Toaster } from '@/components/ui/sonner';
 import './globals.css';
 
 const outfit = Outfit({ subsets: ['latin'], variable: '--font-outfit' });
 const youngSerif = Young_Serif({ subsets: ['latin'], weight: '400', variable: '--font-young-serif' });
+// Solo para los textos sobre foto (regla del usuario, spec P3): regular e itálica.
+const fraunces = Fraunces({ subsets: ['latin'], style: ['normal', 'italic'], weight: ['400'], variable: '--font-fraunces' });
 
 export const metadata: Metadata = {
   title: 'LÜMA Pilates · Panel',
@@ -16,7 +18,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es-MX" className={`${outfit.variable} ${youngSerif.variable}`}>
+    <html lang="es-MX" className={`${outfit.variable} ${youngSerif.variable} ${fraunces.variable}`}>
       <body className="min-h-dvh bg-background font-sans text-foreground antialiased">
         {children}
         <Toaster
