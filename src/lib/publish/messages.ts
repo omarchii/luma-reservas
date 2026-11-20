@@ -12,6 +12,15 @@ export const WAIT_PUBLISHING = 'Espera a que termine de publicarse tu página.';
 export const PUBLISH_DONE = '¡Listo! Tu página ya está actualizada';
 
 export const countText = (n: number) => (n === 1 ? '1 cambio sin publicar' : `${n} cambios sin publicar`);
+/**
+ * La pastilla de Publicar (arriba, en computadora y en el celular). `text` es lo que se ve; `label`, el nombre
+ * que lee el lector de pantalla: siempre empieza con "Publicar" ("Publicar, 3 cambios sin publicar").
+ */
+export function pillText(view: { count: number; running: boolean }): { state: 'running' | 'changes' | 'done'; text: string; label: string } {
+  if (view.running) return { state: 'running', text: 'Publicando…', label: 'Publicar, publicando…' };
+  if (view.count > 0) return { state: 'changes', text: countText(view.count), label: `Publicar, ${countText(view.count)}` };
+  return { state: 'done', text: 'Todo publicado', label: 'Publicar, todo publicado' };
+}
 export const publishButtonText = (n: number) => (n === 1 ? 'Publicar 1 cambio' : `Publicar ${n} cambios`);
 export const reviewTitle = (n: number) => (n === 1 ? 'Vas a publicar 1 cambio' : `Vas a publicar ${n} cambios`);
 /** Debajo de Publicar en "Ver como": se ve todo, pero no se publica ni se regresa nada. */

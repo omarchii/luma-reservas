@@ -23,8 +23,9 @@ const BADGE = 'absolute top-[0.3125rem] left-[calc(50%+0.375rem)]';
  * Barra flotante del celular (P3 `.dock`): una pastilla de carbón a 12 px de las orillas, sobre el área segura.
  * Lleva hasta 5 lugares; si no cabe todo, el último es "Más" y abre una hoja con el resto.
  * La sección abierta se ve en marfil. En computadora no aparece: ahí está el menú lateral.
+ * Con `away`, cede su lugar a la barra de guardar: se desvanece y no se puede tocar ni enfocar.
  */
-export function Dock({ permissions, badges, person }: { permissions: ReadonlySet<PermissionKey>; badges: Partial<Record<string, number>>; person: SidePerson }) {
+export function Dock({ permissions, badges, person, away = false }: { permissions: ReadonlySet<PermissionKey>; badges: Partial<Record<string, number>>; person: SidePerson; away?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const { main, more } = dockItems(permissions);
@@ -38,8 +39,13 @@ export function Dock({ permissions, badges, person }: { permissions: ReadonlySet
     <>
       <nav
         aria-label="Secciones"
+        aria-hidden={away || undefined}
+        inert={away}
         // Alto y margen suman 4.875rem: es el --bottom-h del armazón (globals.css). Si cambian, cambiar los dos.
-        className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex h-[4.125rem] rounded-[1.625rem] bg-dock p-1.5 text-on-dock shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] md:hidden"
+        className={cn(
+          'fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex h-[4.125rem] rounded-[1.625rem] bg-dock p-1.5 text-on-dock shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-opacity motion-safe:duration-(--t-base) md:hidden',
+          away && 'pointer-events-none opacity-0',
+        )}
       >
         <ul className="flex w-full">
           {main.map((item) => {

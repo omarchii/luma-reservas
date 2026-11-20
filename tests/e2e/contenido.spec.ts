@@ -377,3 +377,21 @@ test.describe('Buscador, con la dueña', () => {
     await expect(page.getByRole('heading', { level: 1, name: /Gaby/ })).toBeVisible();
   });
 });
+
+test.describe('Barra de guardar, con la dueña', () => {
+  test.use({ storageState: DUENA });
+
+  // Se activa con la tarea 19: hasta entonces Datos del estudio guarda por tarjeta y no registra la barra.
+  test.fixme('con cambios sin guardar no se sale de la pantalla', async ({ page }, info) => {
+    soloComputadora(info);
+    await visit(page, '/panel/estudio');
+    await page.getByLabel('Teléfono').fill('+52 998 000 2222');
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeVisible();
+    await page.getByRole('link', { name: 'Equipo' }).first().click();
+    await expect(page).toHaveURL(/\/panel\/estudio$/);
+    await expect(page.getByText('Guarda o descarta antes de salir')).toBeVisible();
+    await page.getByRole('button', { name: 'Descartar' }).click();
+    await page.getByRole('link', { name: 'Equipo' }).first().click();
+    await expect(page).toHaveURL(/\/panel\/equipo$/);
+  });
+});
