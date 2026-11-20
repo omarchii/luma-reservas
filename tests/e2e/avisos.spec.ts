@@ -58,12 +58,13 @@ test.describe('con una coach', () => {
 
     await page.getByRole('button', { name: 'Marcar todo como leído' }).click();
     await expect(page.getByRole('heading', { name: 'No tienes avisos sin leer' })).toBeVisible();
+    // Al marcar todo, el botón desaparece y el foco pasa al título.
+    await expect(page.getByRole('heading', { name: 'Avisos', exact: true })).toBeFocused();
     await expect(page.getByText('Ya viste todo. Buen trabajo.', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Ver todos' }).click();
     await expect(page).toHaveURL(/\/panel\/avisos$/);
     await expect(bell('Avisos, ninguno nuevo')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Marcar todo como leído' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Avisos' })).toBeFocused();
   });
 });
 

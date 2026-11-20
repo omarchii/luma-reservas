@@ -8,8 +8,8 @@ const OTHER = 'otra-clave-e2e-456';
 async function changePassword(page: Page, current: string, next: string) {
   await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
   const form = page.getByRole('form', { name: 'Cambiar contraseña' });
-  await form.getByLabel('Contraseña de ahora').fill(current);
-  await form.getByLabel('Contraseña nueva').fill(next);
+  await form.getByLabel('Contraseña de ahora', { exact: true }).fill(current);
+  await form.getByLabel('Contraseña nueva', { exact: true }).fill(next);
   await form.getByRole('button', { name: 'Guardar contraseña' }).click();
   return form;
 }
@@ -27,7 +27,7 @@ test.describe('Mi cuenta: ver', () => {
 
     // Abrir y cancelar no cambia nada.
     await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
-    await expect(page.getByLabel('Contraseña de ahora')).toBeFocused();
+    await expect(page.getByLabel('Contraseña de ahora', { exact: true })).toBeFocused();
     await expect(page.getByText('8 letras o números, o más.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Cancelar' }).click();
     await expect(page.getByRole('button', { name: 'Cambiar contraseña' })).toBeFocused();
@@ -57,7 +57,7 @@ test.describe('Mi cuenta: cambiar', () => {
     await expect(page.getByText('Aún no la has cambiado desde que entraste por primera vez.')).toBeVisible();
     const form = await changePassword(page, 'no-es-esta-123', OTHER);
     await expect(form.getByText('Esa no es tu contraseña de ahora.')).toBeVisible();
-    await expect(form.getByLabel('Contraseña de ahora')).toBeFocused();
+    await expect(form.getByLabel('Contraseña de ahora', { exact: true })).toBeFocused();
     await form.getByRole('button', { name: 'Cancelar' }).click();
 
     // Contraseña: la cambia y la regresa a la original. La sesión de aquí sigue abierta.
