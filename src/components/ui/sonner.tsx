@@ -1,15 +1,23 @@
 "use client"
 
 import { Toaster as Sonner } from "sonner"
+import { pauseUndoToasts, resumeUndoToasts } from "@/components/kit/undo-toast"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 /**
  * Avisos P3: superficie de carbón con texto marfil; "Deshacer" en marfil subrayado.
- * Éxito y error usan los tonos suaves de la marca. Contrastes: marfil/carbón ~13:1,
+ * Éxito y error usan los tonos suaves de la marca. Contrastes: marfil/carbón ~12:1,
  * ok sobre ok-soft ~6:1, err-ink sobre err-soft ~8:1.
  */
 const Toaster = () => {
   return (
+    // El foco dentro de un aviso con Deshacer pausa su tiempo (el cursor ya lo pausa sonner).
+    <div
+      onFocusCapture={pauseUndoToasts}
+      onBlurCapture={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resumeUndoToasts()
+      }}
+    >
     <Sonner
       theme="light"
       position="bottom-right"
@@ -26,8 +34,8 @@ const Toaster = () => {
       }}
       style={
         {
-          "--normal-bg": "#262321",
-          "--normal-text": "var(--surface)",
+          "--normal-bg": "var(--ink)",
+          "--normal-text": "var(--bg)",
           "--normal-border": "transparent",
           "--success-bg": "var(--ok-soft)",
           "--success-text": "var(--ok)",
@@ -44,11 +52,12 @@ const Toaster = () => {
         classNames: {
           toast: "cn-toast !min-h-14 !text-base !shadow-lg",
           actionButton:
-            "!h-11 !min-h-11 !px-4 !text-base !font-medium !bg-transparent !text-[var(--surface)] !underline !underline-offset-4 hover:!bg-white/15",
+            "!h-11 !min-h-11 !px-4 !text-base !font-medium !bg-transparent !text-[var(--bg)] !underline !underline-offset-4 hover:!bg-white/15",
           cancelButton: "!h-11 !min-h-11 !px-4 !text-base",
         },
       }}
     />
+    </div>
   )
 }
 

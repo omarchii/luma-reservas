@@ -60,3 +60,26 @@ describe('showUndo', () => {
     expect(error).toHaveBeenCalledWith(GENERIC_ERROR);
   });
 });
+
+describe('pausa por foco', () => {
+  it('con foco queda sin límite y al salir vuelve a 7 s', async () => {
+    const { pauseUndoToasts, resumeUndoToasts } = await import('@/components/kit/undo-toast');
+    showUndo('uno', async () => ({ ok: true as const, data: undefined }));
+    const id = (last().opts as unknown as { id: string }).id;
+    pauseUndoToasts();
+    expect(last().opts).toMatchObject({ id, duration: Infinity });
+    resumeUndoToasts();
+    expect(last().opts).toMatchObject({ id, duration: UNDO_MS });
+  });
+
+  it('un aviso que ya cerró no se vuelve a emitir', async () => {
+    const { pauseUndoToasts } = await import('@/components/kit/undo-toast');
+    showUndo('dos', async () => ({ ok: true as const, data: undefined }));
+    const o = last().opts as unknown as { onAutoClose: () => void };
+    o.onAutoClose();
+    const n = calls.length;
+    pauseUndoToasts();
+    const reissued = (calls.slice(n) as { msg: string }[]).some((c) => c.msg === 'dos');
+    expect(reissued).toBe(false);
+  });
+});
