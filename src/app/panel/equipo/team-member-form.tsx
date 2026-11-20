@@ -11,7 +11,8 @@ import { Notice } from '@/components/kit/notice';
 import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
 import { Sheet } from '@/components/kit/sheet';
-import { showUndo } from '@/components/kit/undo-toast';
+import { SELECT_CLASS } from '@/components/kit/select-class';
+import { dismissUndo, showUndo } from '@/components/kit/undo-toast';
 import { LimitedField, isFormOverLimit } from '@/components/limited-field';
 import { PhotoPicker } from '@/components/photo-picker';
 import { SAVED_FOR_PUBLISH, useSaveBar } from '@/components/shell/save-bar-context';
@@ -45,8 +46,6 @@ const CARD_FIELDS = ['name', 'role', 'certification', 'bio', 'photo'] as const s
 
 const BIO_OVER = 'El texto no cabe en la tarjeta. Quítale unas palabras: lo tachado es lo que sobra.';
 
-const selectClass =
-  'h-12 w-full rounded-(--r-m) border-[1.5px] border-(--field) bg-surface px-3 text-base text-ink hover:border-ink focus-visible:border-ink focus-visible:shadow-[0_0_0_3px_var(--bg),0_0_0_6px_var(--em)] focus-visible:outline-none disabled:cursor-not-allowed disabled:border-border disabled:bg-sunk disabled:text-muted-foreground aria-invalid:border-err';
 
 /** Ficha de una persona del equipo, con su tarjeta de la web al lado. Sin `existing`, agrega a alguien nuevo. */
 export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues; existing?: Existing }) {
@@ -73,10 +72,10 @@ function CardFields({ values, errors, saving, locked, set }: FieldsProps) {
             id="team-kind"
             value={values.kind}
             onChange={(e) => set('kind', e.target.value as TeamKind)}
-            disabled={locked}
+            disabled={locked || saving}
             aria-invalid={errors.kind ? true : undefined}
             aria-describedby={errors.kind ? 'team-kind-error' : undefined}
-            className={selectClass}
+            className={SELECT_CLASS}
           >
             {TEAM_KINDS.map((k) => (
               <option key={k} value={k}>
@@ -298,6 +297,8 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
     return p;
   }
 
+  // El último aviso con Deshacer de "Mostrar en tu página", para quitarlo si se quita la ficha.
+  const visibleUndo = useRef<string | null>(null);
   async function toggleVisible(next: boolean) {
     const name = saved.name.trim();
     // El aviso con Deshacer sale cuando ya quedó guardado.
@@ -306,7 +307,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       toast.error(r.message);
       return;
     }
-    showUndo(next ? `${name} volverá a salir en tu página cuando publiques.` : `Ocultaste a ${name}. No saldrá en tu página cuando publiques.`, () => applyVisible(!next));
+    visibleUndo.current = showUndo(next ? `${name} volverá a salir en tu página cuando publiques.` : `Ocultaste a ${name}. No saldrá en tu página cuando publiques.`, () => applyVisible(!next));
   }
 
   const shownVisible = pendingVisible ?? visible;
@@ -323,13 +324,18 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
           toast.error(r.message);
           return;
         }
-        // Otra persona la cambió: se le muestra cómo quedó (si no hay nada escrito sin guardar) antes de quitarla.
-        toast.error('Alguien más cambió esta ficha hace un momento. Revisa cómo quedó y vuelve a quitarla.');
-        if (!dirty) void form.loadLatest();
+        // Otra persona la cambió. Sin nada escrito, se le muestra cómo quedó; con cambios, decide ella qué hacer con ellos.
+        if (dirty) toast.error('Alguien más cambió esta ficha. Guarda o descarta tus cambios y vuelve a quitarla.');
+        else {
+          toast.error('Alguien más cambió esta ficha hace un momento. Revisa cómo quedó y vuelve a quitarla.');
+          void form.loadLatest();
+        }
         return;
       }
       // Lo que no se guardó se descarta: la ficha ya no está en el equipo.
       form.update(saved, true);
+      // El aviso de "Ocultaste a…" ya no sirve: su Deshacer chocaría con una ficha que no está.
+      if (visibleUndo.current) dismissUndo(visibleUndo.current);
       const { id, name } = r.data;
       router.push('/panel/equipo');
       showUndo(`Quitaste a ${name} del equipo. Sigue en tu página hasta que publiques.`, () => restoreTeamMemberAction(id), `Listo, ${name} volvió al equipo.`);

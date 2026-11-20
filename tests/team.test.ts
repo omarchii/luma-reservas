@@ -261,6 +261,17 @@ describe('quitar del equipo', () => {
     expect((await listTeam(db, storage)).map((t) => t.name)).toEqual(['Ana', 'Vero']);
   });
 
+  it('si se reordenó mientras estaba quitada, Deshacer le hace espacio sin repetir lugares', async () => {
+    const { duena, id, otra } = await fichaConCoach();
+    const c = await createTeamMember(db, duena, { ...gaby, name: 'Ana' });
+    // Gaby 1, Vero 2, Ana 3. Se quita a Gaby y se reordena: Ana 1, Vero 2.
+    await removeTeamMember(db, duena, id, { expectedVersion: 1 });
+    await reorderTeam(db, duena, [c.id, otra]);
+    await restoreTeamMember(db, duena, id);
+    const team = await listTeam(db, storage);
+    expect(team.map((t) => [t.name, t.sortOrder])).toEqual([['Gaby', 1], ['Ana', 2], ['Vero', 3]]);
+  });
+
   it('Deshacer la devuelve en su orden, sin volver a ligar la cuenta', async () => {
     const { duena, id } = await fichaConCoach();
     await removeTeamMember(db, duena, id, { expectedVersion: 1 });

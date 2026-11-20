@@ -11,7 +11,7 @@ import { GALLERY_SLOTS } from '@/lib/gallery/slots';
 import { SETTING_FIELD_LABELS, isSettingKey, type SettingKey } from '@/lib/settings/schemas';
 import { TEAM_FIELD_LABELS } from '@/lib/team/schemas';
 import { getSetting, saveSetting } from '@/lib/settings/service';
-import { getTeamMember, listTeam, reorderTeam, restoreTeamMember, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
+import { TEAM_NOT_FOUND, getTeamMember, listTeam, reorderTeam, restoreTeamMember, setTeamMemberVisible, updateTeamMember } from '@/lib/team/service';
 import { isUuid } from '@/lib/validation';
 import { MEMBER_FIELDS, auditKeyOf, sameJson, type ChangeTarget } from './diff';
 import { CHANGE_GONE, NOT_REVERTIBLE, WAIT_PUBLISHING } from './messages';
@@ -106,11 +106,15 @@ async function writeValue(db: DbOrTx, actor: Actor, storage: Storage, p: UndoPay
       if (!m) throw new ConflictError(CHANGE_GONE);
       const shown = m.visible && !m.removedAt;
       assertExpected(shown, p.expect);
-      if (!m.removedAt) await setTeamMemberVisible(db, actor, p.id, p.value, { expectedVersion: m.version, audit: false });
+      // Si alguien la quita entre esta lectura y la escritura, setTeamMemberVisible da "No encontramos": es un choque.
+      const gone = (e: unknown) => {
+        throw e instanceof UserFacingError && !(e instanceof ConflictError) && e.message === TEAM_NOT_FOUND ? new ConflictError(CHANGE_GONE) : e;
+      };
+      if (!m.removedAt) await setTeamMemberVisible(db, actor, p.id, p.value, { expectedVersion: m.version, audit: false }).catch(gone);
       else if (p.value) {
         // Regresar una ficha quitada la devuelve al equipo y a la página. Su Deshacer solo la oculta: no la vuelve a quitar.
         const { version } = await restoreTeamMember(db, actor, p.id, { audit: false });
-        await setTeamMemberVisible(db, actor, p.id, true, { expectedVersion: version, audit: false });
+        await setTeamMemberVisible(db, actor, p.id, true, { expectedVersion: version, audit: false }).catch(gone);
       }
       return { undo: { ...p, value: shown, expect: p.value }, what: `si ${m.name} sale en la página` };
     }

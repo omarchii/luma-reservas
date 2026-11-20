@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, max, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, max, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
@@ -26,7 +26,8 @@ export type TeamMemberView = {
   version: number;
 };
 
-const NOT_FOUND = 'No encontramos a esa persona del equipo.';
+export const TEAM_NOT_FOUND = 'No encontramos a esa persona del equipo.';
+const NOT_FOUND = TEAM_NOT_FOUND;
 // Lo usa la pantalla Equipo, que al recibirlo trae la lista nueva sola, y Regresar el orden (lo vuelve un choque).
 export const LIST_CHANGED = 'La lista cambió porque alguien más la editó. Ya ves la versión nueva; acomódala otra vez.';
 
@@ -190,13 +191,11 @@ export async function reorderTeam(db: DbOrTx, actor: Actor, orderedIds: unknown,
   });
 }
 
-export type RemoveUndo = { id: string };
-
 /**
  * "Quitar del equipo": deja de verse en el panel y sale de la página cuando se publique. No se borra.
  * Cierra su solicitud abierta (con aviso a la coach) y suelta su cuenta.
  */
-export async function removeTeamMember(db: DbOrTx, actor: Actor, id: string, opts: { expectedVersion: number }): Promise<RemoveUndo & { name: string }> {
+export async function removeTeamMember(db: DbOrTx, actor: Actor, id: string, opts: { expectedVersion: number }): Promise<{ id: string; name: string }> {
   assertCan(actor, 'equipo.editar');
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   return db.transaction(async (tx) => {
@@ -220,9 +219,19 @@ export async function restoreTeamMember(db: DbOrTx, actor: Actor, id: string, op
   assertCan(actor, 'equipo.editar');
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   return db.transaction(async (tx) => {
+    // El mismo candado que agregar: nadie mueve los lugares mientras se le hace espacio.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:equipo.orden'))`);
     const [current] = await tx.select().from(teamMember).where(eq(teamMember.id, id)).for('update');
     if (!current) throw new UserFacingError(NOT_FOUND);
     if (!current.removedAt) return { version: current.version };
+    // Si mientras estaba quitada se reordenó y otra ocupa su lugar, las de ese lugar en adelante se recorren uno.
+    const [taken] = await tx.select({ id: teamMember.id }).from(teamMember).where(and(inTeam, eq(teamMember.sortOrder, current.sortOrder))).limit(1);
+    if (taken) {
+      await tx
+        .update(teamMember)
+        .set({ sortOrder: sql`${teamMember.sortOrder} + 1`, updatedAt: new Date() })
+        .where(and(inTeam, gte(teamMember.sortOrder, current.sortOrder)));
+    }
     const version = current.version + 1;
     await tx.update(teamMember).set({ removedAt: null, version, updatedAt: new Date() }).where(eq(teamMember.id, id));
     if (opts.audit !== false) {

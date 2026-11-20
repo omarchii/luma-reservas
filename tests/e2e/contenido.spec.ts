@@ -324,7 +324,8 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
     await expect(page).toHaveURL(/\/panel\/equipo$/);
     await expect(rows(page).filter({ hasText: name })).toHaveCount(0);
     // Su ficha ya no se abre (la página de "no existe").
-    await page.goto(fichaUrl);
+    const res = await page.goto(fichaUrl);
+    expect(res?.status()).toBe(404);
     await expect(page.getByRole('heading', { name, level: 1 })).toHaveCount(0);
   });
 
