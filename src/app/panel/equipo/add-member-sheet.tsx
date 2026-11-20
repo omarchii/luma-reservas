@@ -79,6 +79,7 @@ export function AddMemberSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     <Sheet
       open={open}
       onOpenChange={(o) => !saving && onOpenChange(o)}
+      eyebrow="Equipo"
       title="Agregar al equipo"
       description="Lo básico para empezar. La foto se la pones en su ficha, al terminar."
       footer={

@@ -30,7 +30,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, tone = 'danger'
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => { if (!next && !confirming) onCancel(); }}>
       <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="fixed inset-0 z-[60] bg-[rgba(44,44,44,.28)] transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
+        <AlertDialog.Backdrop className="fixed inset-0 z-[60] bg-[rgba(24,18,12,.44)] backdrop-blur-[3px] transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
         <AlertDialog.Popup
           finalFocus={finalFocus}
           className="fixed top-1/2 left-1/2 z-[61] w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-background px-6 pt-6.5 pb-5 text-ink shadow-lift outline-none transition-[translate,scale,opacity] duration-(--t-sheet) ease-spring data-starting-style:translate-y-[-46%] data-starting-style:scale-[.94] data-starting-style:opacity-0 data-ending-style:translate-y-[-46%] data-ending-style:scale-[.94] data-ending-style:opacity-0 motion-reduce:transition-none"

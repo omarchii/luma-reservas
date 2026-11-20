@@ -5,7 +5,7 @@ import { loadMember, type Member } from '@/lib/member';
 
 export const VIEW_AS_COOKIE = 'luma_ver_como';
 export const VIEW_AS_BLOCKED = 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.';
-export const VIEW_AS_ENDED = '"Ver como" terminó. Toca «Volver a mi cuenta» para seguir.';
+export const VIEW_AS_ENDED = '"Ver como" terminó. Toca «Salir de esta vista» para seguir.';
 /** Cuánto dura "Ver como" si nadie lo cierra (va firmado en la cookie). */
 export const VIEW_AS_SECONDS = 60 * 60 * 2;
 /**

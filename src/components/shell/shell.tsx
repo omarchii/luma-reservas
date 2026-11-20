@@ -1,5 +1,6 @@
 'use client';
 
+import { Eye } from 'lucide-react';
 import { stopViewAsAction } from '@/app/panel/ver-como/actions';
 import { SaveBar, SaveBarGuard } from '@/components/kit/save-bar';
 import { PublishFloat, useFloatCard } from '@/components/publish/publish-float';
@@ -66,15 +67,18 @@ function ShellFrame({
           {viewAs && (
             <div role="region" aria-label="Ver como" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-foreground px-4 py-3 text-background md:rounded-t-[var(--r-xl)] md:px-10">
               {'name' in viewAs ? (
-                <p>
-                  Estás viendo el sistema como <strong className="font-medium">{viewAs.name}</strong>. En este modo no se guarda nada.
+                <p className="flex items-start gap-2.5">
+                  <Eye className="mt-1 size-5 shrink-0" aria-hidden />
+                  <span>
+                    <strong className="font-semibold">Estás viendo el panel como {viewAs.name}.</strong> Solo puedes mirar; nada de lo que toques se guarda.
+                  </span>
                 </p>
               ) : (
-                <p>&quot;Ver como&quot; terminó. Toca «Volver a mi cuenta» para seguir.</p>
+                <p>&quot;Ver como&quot; terminó. Toca «Salir de esta vista» para seguir.</p>
               )}
               <form action={stopViewAsAction}>
                 <button type="submit" className="min-h-12 rounded-full bg-background px-5 font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background">
-                  Volver a mi cuenta
+                  Salir de esta vista
                 </button>
               </form>
             </div>

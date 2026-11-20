@@ -1,5 +1,6 @@
 'use client';
 
+import { EYEBROW_CLASS } from './page-head';
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
@@ -12,6 +13,8 @@ export type SheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: ReactNode;
+  /** Antetítulo chico arriba del título (kit .eyebrow), p. ej. la sección de donde sale la hoja. */
+  eyebrow?: ReactNode;
   description?: ReactNode;
   children: ReactNode;
   /** Botones de abajo: se quedan fijos mientras el contenido se desplaza. */
@@ -28,7 +31,7 @@ export type SheetProps = {
  * En el celular sube desde abajo; se cierra con "Cerrar" o arrastrando la manija hacia abajo.
  * Con "Reducir movimiento" solo aparece, sin deslizarse.
  */
-export function Sheet({ open, onOpenChange, title, description, children, footer, className, finalFocus, onClickCapture }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, eyebrow, description, children, footer, className, finalFocus, onClickCapture }: SheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Dónde se tocó la manija (null si no se está arrastrando). Va en una ref: soltar y perder la captura
   // llegan seguidos y el segundo no debe ver un valor viejo.
@@ -70,7 +73,7 @@ export function Sheet({ open, onOpenChange, title, description, children, footer
   return (
     <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)} onOpenChangeComplete={(o) => { if (!o) { start.current = null; setDrag(null); } }}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-[rgba(44,44,44,.28)] transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-[rgba(24,18,12,.44)] backdrop-blur-[3px] transition-opacity duration-(--t-base) data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup
           initialFocus={heading}
           finalFocus={finalFocus}
@@ -100,6 +103,7 @@ export function Sheet({ open, onOpenChange, title, description, children, footer
           </div>
           <div className="flex shrink-0 items-start gap-3 pt-1 pr-3 pb-3 pl-5 md:pt-5 md:pr-4 md:pb-4 md:pl-7">
             <div className="min-w-0 flex-1 pt-1.5">
+              {eyebrow ? <p className={cn('mb-1.5', EYEBROW_CLASS)}>{eyebrow}</p> : null}
               <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[26px] leading-tight outline-none">{title}</Dialog.Title>
               {description ? <Dialog.Description className="mt-1 text-base text-muted-foreground">{description}</Dialog.Description> : null}
             </div>

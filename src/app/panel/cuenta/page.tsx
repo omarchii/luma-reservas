@@ -72,7 +72,7 @@ export default async function CuentaPage() {
         <Card variant="sunk" className="rise gap-3.5 px-5 md:px-6 lg:col-span-2 lg:flex-row lg:items-center lg:justify-between" style={{ '--i': 4 } as React.CSSProperties}>
           <div>
             <h2 className="font-sans text-lg font-medium">Sesión</h2>
-            <p className="text-muted-foreground">{viewed ? 'En "Ver como" no se sale. Usa "Volver a mi cuenta" arriba.' : 'Para salir del panel en este teléfono o computadora.'}</p>
+            <p className="text-muted-foreground">{viewed ? 'En "Ver como" no se sale. Usa "Salir de esta vista" arriba.' : 'Para salir del panel en este teléfono o computadora.'}</p>
           </div>
           {!viewed && <SignOutButton />}
         </Card>

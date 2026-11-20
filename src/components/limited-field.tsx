@@ -128,7 +128,7 @@ export function LimitedField({
         {label}
       </Label>
       {hint && (
-        <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground">
+        <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground [overflow-wrap:anywhere]">
           {hint}
         </p>
       )}

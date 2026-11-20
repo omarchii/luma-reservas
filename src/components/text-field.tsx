@@ -27,7 +27,7 @@ export function TextField({ id, label, value, onChange, type = 'text', inputMode
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
       {hint && (
-        <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground">
+        <p id={`${id}-hint`} className="-mt-1 text-base text-muted-foreground [overflow-wrap:anywhere]">
           {hint}
         </p>
       )}

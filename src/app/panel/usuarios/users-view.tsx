@@ -186,6 +186,7 @@ export function UsersView({ rows, newMember }: { rows: UserRow[]; newMember: New
         onOpenChange={(o) => {
           if (!sending) setAdding(o);
         }}
+        eyebrow="Usuarios"
         title="Agregar persona"
         footer={
           <>
