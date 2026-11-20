@@ -1,7 +1,7 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { notification, photo, profileChangeRequest, teamMember, user } from '@/db/schema';
+import { auditLog, notification, photo, profileChangeRequest, teamMember, user } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { sendEmail } from '@/lib/email';
 import { appBaseUrl, emailAssetsBase } from '@/lib/email/assets';
@@ -54,6 +54,7 @@ const UNDO_CHANGED = 'Ya no se puede deshacer: el perfil cambió después de apr
 const UNDO_PUBLISHED = 'Ya no se puede deshacer: el cambio ya se publicó.';
 const UNDO_NEW_REQUEST = 'Ya no se puede deshacer: la coach mandó otra propuesta.';
 const UNDO_NOTHING = 'Esta aprobación no cambió nada, así que no hay nada que deshacer.';
+const UNDO_TOO_OLD = 'Esta aprobación es de antes de que se pudiera deshacer, así que no se puede deshacer.';
 const UNDO_PHOTO_GONE = 'Ya no se puede deshacer: la foto que tenía antes ya no está.';
 const UNDO_NOT_OWNER = 'Ya no se puede deshacer: la ficha ya no es de la cuenta de la coach.';
 const UNDO_CANNOT_PROPOSE = 'Ya no se puede deshacer: esta persona ya no puede proponer cambios.';
@@ -289,14 +290,15 @@ export async function getRequestForReview(db: DbOrTx, storage: Pick<PhotoStorage
   const outcome: ApprovalOutcome | null = !approved
     ? null
     : !r.before
-      ? 'sin_cambios'
+      ? await outcomeWithoutBefore(db, r, member)
       : (await approvalPublished(db, member, r.before))
         ? 'publicado'
         : 'sin_publicar';
   return { request: toView(r, await photoViews(db, storage, [r.photoId])), member, changes: requestChanges(r), undoBlocker, outcome };
 }
 
-export type ApprovalOutcome = 'sin_cambios' | 'publicado' | 'sin_publicar';
+/** `desconocido`: una aprobación de antes de 0010 (sin `before`) de la que el registro no dice si cambió algo. */
+export type ApprovalOutcome = 'sin_cambios' | 'publicado' | 'sin_publicar' | 'desconocido';
 
 type UndoMember = { id: string; version: number; bio: string; certification: string; photoId: string | null; userId: string | null };
 type Profile = { bio: string; certification: string; photoId: string | null };
@@ -317,13 +319,50 @@ async function approvalPublished(db: DbOrTx, m: UndoMember, before: Profile): Pr
   return false;
 }
 
+/** Margen entre la hora de la aprobación y la de su entrada en el registro (antes de 0010 venían de relojes distintos). */
+const AUDIT_MATCH_MS = 2 * 60_000;
+
+/**
+ * Una aprobación sin `before`: o no cambió nada, o es de antes de 0010 (cuando `before` no existía). Lo dice el
+ * registro: "sin cambios" se anota con la solicitud; un cambio, con la ficha, por quien aprobó y a la misma hora.
+ */
+async function approvalWithoutBefore(db: DbOrTx, r: Row): Promise<'sin_cambios' | 'cambio' | 'desconocido'> {
+  const rows = await db
+    .select({ entity: auditLog.entity, actorId: auditLog.actorId, createdAt: auditLog.createdAt })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.action, 'perfil.aprobar'),
+        or(and(eq(auditLog.entity, 'solicitud'), eq(auditLog.entityId, r.id)), and(eq(auditLog.entity, 'equipo'), eq(auditLog.entityId, r.teamMemberId))),
+      ),
+    );
+  if (rows.some((a) => a.entity === 'solicitud')) return 'sin_cambios';
+  const at = r.reviewedAt?.getTime();
+  const changed = at !== undefined && rows.some((a) => a.entity === 'equipo' && a.actorId === r.reviewedBy && Math.abs(a.createdAt.getTime() - at) <= AUDIT_MATCH_MS);
+  return changed ? 'cambio' : 'desconocido';
+}
+
+/** El resultado de una aprobación sin `before`. Si cambió, no se sabe cómo estaba: se mira si la página ya la trae como hoy. */
+async function outcomeWithoutBefore(db: DbOrTx, r: Row, m: UndoMember): Promise<ApprovalOutcome> {
+  const kind = await approvalWithoutBefore(db, r);
+  if (kind !== 'cambio') return kind;
+  return (await publishedAsToday(db, m)) ? 'publicado' : 'sin_publicar';
+}
+
+async function publishedAsToday(db: DbOrTx, m: UndoMember): Promise<boolean> {
+  const p = (await lastDone(db))?.snapshot as Partial<SiteSnapshot> | undefined;
+  const shown = Array.isArray(p?.equipo) ? p.equipo.find((x) => x?.id === m.id) : undefined;
+  return !!shown && sameProfile({ bio: shown.bio, certification: shown.certification, photoId: shown.photo?.id ?? null }, m);
+}
+
 /**
  * Por qué ya no se puede deshacer una aprobación; null si sí se puede. Solo se deshace si la aprobación cambió
  * la ficha, nadie la tocó después (misma versión), la ficha sigue siendo de la coach, la foto de antes existe,
  * el cambio no se publicó y la coach no mandó otra propuesta.
  */
 export async function approvalUndoBlocker(db: DbOrTx, r: Row, m: UndoMember): Promise<string | null> {
-  if (r.status !== 'aprobada' || !r.before) return UNDO_NOTHING;
+  if (r.status !== 'aprobada') return UNDO_NOTHING;
+  if (!r.before) return (await approvalWithoutBefore(db, r)) === 'sin_cambios' ? UNDO_NOTHING : UNDO_TOO_OLD;
   const b = r.before;
   if (m.version !== b.version) return UNDO_CHANGED;
   if (!r.requestedBy || m.userId !== r.requestedBy) return UNDO_NOT_OWNER;

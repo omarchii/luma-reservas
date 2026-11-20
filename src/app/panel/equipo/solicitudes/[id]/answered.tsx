@@ -94,6 +94,7 @@ export function Answered(props: Props) {
     sin_publicar: `El perfil nuevo de ${card.name} se sumó a tus cambios sin publicar. Ella ya recibió el aviso.`,
     publicado: `El perfil nuevo de ${card.name} ya está en tu página. Ella ya recibió el aviso.`,
     sin_cambios: `El perfil de ${card.name} ya decía eso, así que no cambió nada. Ella ya recibió el aviso.`,
+    desconocido: 'Ella ya recibió el aviso.',
   }[outcome];
   return (
     <section className="mx-auto flex w-full max-w-[640px] flex-col items-center gap-4 py-6 text-center lg:py-10">

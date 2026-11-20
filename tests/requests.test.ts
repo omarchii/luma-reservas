@@ -669,6 +669,37 @@ describe('deshacer la aprobación', () => {
     await expect(undoApproval(db, duena, id)).rejects.toThrow('Esta aprobación no cambió nada, así que no hay nada que deshacer.');
   });
 
+  it('una aprobación de antes de 0010 (sin cómo estaba) que sí cambió la ficha no dice que no cambió nada', async () => {
+    const id = await aprobada();
+    // Antes de 0010 no se guardaba cómo estaba la ficha: el registro es lo único que dice si cambió.
+    await db.update(profileChangeRequest).set({ before: null }).where(eq(profileChangeRequest.id, id));
+    const review = await getRequestForReview(db, storage, duena, id);
+    expect(review).toMatchObject({ outcome: 'sin_publicar', undoBlocker: 'Esta aprobación es de antes de que se pudiera deshacer, así que no se puede deshacer.' });
+    await expect(undoApproval(db, duena, id)).rejects.toThrow('es de antes de que se pudiera deshacer');
+    expect(await ficha()).toMatchObject({ bio: 'Bio nueva.' });
+
+    // Ya publicada como está hoy, dice que ya está en la página.
+    await publicar('lista');
+    expect((await getRequestForReview(db, storage, duena, id))?.outcome).toBe('publicado');
+  });
+
+  it('una aprobación vieja de otra persona o de otra hora no cuenta como el cambio de esta solicitud', async () => {
+    const id = await aprobada();
+    await db.update(profileChangeRequest).set({ before: null }).where(eq(profileChangeRequest.id, id));
+    await db.update(auditLog).set({ actorId: duena2.id }).where(eq(auditLog.entityId, fichaId));
+    expect((await getRequestForReview(db, storage, duena, id))?.outcome).toBe('desconocido');
+    await db.update(auditLog).set({ actorId: duena.id, createdAt: new Date(Date.now() - 60 * 60_000) }).where(eq(auditLog.entityId, fichaId));
+    expect((await getRequestForReview(db, storage, duena, id))?.outcome).toBe('desconocido');
+  });
+
+  it('sin nada en el registro no se puede saber si cambió', async () => {
+    const id = await aprobada();
+    await db.update(profileChangeRequest).set({ before: null }).where(eq(profileChangeRequest.id, id));
+    await db.delete(auditLog);
+    const review = await getRequestForReview(db, storage, duena, id);
+    expect(review).toMatchObject({ outcome: 'desconocido', undoBlocker: 'Esta aprobación es de antes de que se pudiera deshacer, así que no se puede deshacer.' });
+  });
+
   it('una solicitud por revisar o con ajuste pedido no se deshace', async () => {
     const { id } = await submitProfileChange(db, coach, cambio('Bio nueva.'));
     expect((await getRequestForReview(db, storage, duena, id))?.undoBlocker).toBeNull();
