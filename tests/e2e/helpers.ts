@@ -2,6 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 export const DUENA = 'tests/e2e/.auth/duena.json';
 export const COACH = 'tests/e2e/.auth/coach.json';
+/** Cuenta propia de cuenta.spec.ts: cambia su contraseña y cierra sus sesiones. */
+export const CUENTA = 'tests/e2e/.auth/cuenta.json';
 /** Las crea scripts/e2e-prepare.ts. */
 export const VERTICAL = 'tests/e2e/fixtures/foto-vertical.jpg';
 export const HORIZONTAL = 'tests/e2e/fixtures/foto-horizontal.jpg';
