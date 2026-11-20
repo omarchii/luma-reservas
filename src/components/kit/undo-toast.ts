@@ -15,13 +15,24 @@ const active = new Map<string, Active>();
 let seq = 0;
 let paused = false;
 
+/** Olvida un aviso; si ya no queda ninguno, nadie puede tener el foco en uno, así que se quita la pausa. */
+function forget(id: string) {
+  active.delete(id);
+  if (active.size === 0) paused = false;
+}
+
+/** ¿El foco está de verdad dentro del contenedor de avisos? (Firefox no siempre manda blur al quitar un aviso.) */
+function focusInToaster() {
+  return typeof document !== 'undefined' && !!document.activeElement?.closest('[data-sonner-toaster]');
+}
+
 function issue(id: string, a: Active, duration: number) {
   toast(a.message, {
     id,
     duration,
     action: a.action,
-    onDismiss: () => active.delete(id),
-    onAutoClose: () => active.delete(id),
+    onDismiss: () => forget(id),
+    onAutoClose: () => forget(id),
   });
 }
 
@@ -33,13 +44,14 @@ export function showUndo(message: string, undo: () => Promise<ActionResult<unkno
       label: 'Deshacer',
       onClick: () => {
         // Sonner cierra el aviso al pulsar la acción sin avisarnos: se olvida aquí para que no reviva.
-        active.delete(id);
+        forget(id);
         void undo()
           .then((r) => (r.ok ? toast.success(done) : toast.error(r.message || GENERIC_ERROR)))
           .catch(() => toast.error(GENERIC_ERROR));
       },
     },
   };
+  if (paused && !focusInToaster()) paused = false;
   active.set(id, a);
   issue(id, a, paused ? Infinity : UNDO_MS);
 }

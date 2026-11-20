@@ -96,3 +96,19 @@ describe('Deshacer pulsado', () => {
     expect((calls.slice(n) as { msg: string }[]).some((c) => c.msg === 'tres')).toBe(false);
   });
 });
+
+describe('pausa y avisos que desaparecen', () => {
+  it('al quedar sin avisos se quita la pausa', async () => {
+    const { pauseUndoToasts, resumeUndoToasts } = await import('@/components/kit/undo-toast');
+    resumeUndoToasts();
+    showUndo('cuatro', async () => ({ ok: true as const, data: undefined }));
+    pauseUndoToasts(); // foco dentro
+    last().opts.action.onClick(); // el aviso se quita sin blur
+    showUndo('cinco', async () => ({ ok: true as const, data: undefined }));
+    expect(last().opts.duration).toBe(UNDO_MS);
+    const n = calls.length;
+    pauseUndoToasts(); // si seguía "pausado" esto no haría nada
+    expect(calls.length).toBeGreaterThan(n);
+    resumeUndoToasts();
+  });
+});
