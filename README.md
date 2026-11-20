@@ -94,7 +94,9 @@ pnpm dev                                          # en otra terminal, en el puer
 FIDELIDAD_CONTRASENA=<la de crear-duena> pnpm fidelidad
 ```
 
-- Arma la web de `../web` con `SISTEMA_URL` apuntando a este panel, en `fidelidad/.web-dist` (no toca `web/dist`), y la sirve en el puerto 4321.
+En PowerShell: `$env:FIDELIDAD_CONTRASENA='<la de crear-duena>'; pnpm fidelidad`.
+
+- Arma la web de `../web` en cada corrida (siempre con lo último de la web y de este panel), con `SISTEMA_URL` apuntando a este panel, en `fidelidad/.web-dist` (no toca `web/dist`), y la sirve en el puerto 4321.
 - Entra al panel como `ximena@prueba.mx` y abre `/panel/vista-previa-prueba?bio=oculta`: las vistas previas con lo último publicado, a 1280 y 390 px. Esa página solo existe fuera de producción.
 - Captura cada pieza en la web y en el panel (sin animaciones, con las fuentes y las fotos cargadas) y las compara con pixelmatch. Si una difiere en más del 1 % de sus píxeles, o mide distinto, termina con error y deja `fidelidad/<pieza>-<ancho>-{web,panel,diff}.png`. Se corrige el componente, nunca el umbral.
 - Hace falta una publicación lista (la de arranque basta) y, para comparar fotos, haberlas importado (`fotos:importar`).

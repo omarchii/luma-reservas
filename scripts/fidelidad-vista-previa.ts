@@ -13,7 +13,7 @@
 // - FIDELIDAD_GUARDAR=1: guarda las capturas de todas las piezas, no solo las que fallan.
 // La web se arma en fidelidad/.web-dist (no toca web/dist ni nada de la web). Si una pieza difiere, quedan
 // fidelidad/<pieza>-<ancho>-{web,panel,diff}.png.
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
@@ -109,15 +109,39 @@ const PIEZAS: Pieza[] = [
   },
 ];
 
+// Lo que hay que cerrar si el script termina antes de tiempo (error, Ctrl+C).
+let buildChild: ChildProcess | undefined;
+let preview: Server | undefined;
+let browser: Browser | undefined;
+
+async function cleanup() {
+  buildChild?.kill();
+  buildChild = undefined;
+  await browser?.close().catch(() => {});
+  browser = undefined;
+  preview?.close();
+  preview = undefined;
+}
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    void cleanup().finally(() => process.exit(130));
+  });
+}
+
 function build() {
-  const child = spawn(process.execPath, [ASTRO, 'build', '--outDir', DIST], {
+  const child = (buildChild = spawn(process.execPath, [ASTRO, 'build', '--outDir', DIST], {
     cwd: WEB_DIR,
     env: { ...process.env, SISTEMA_URL: PANEL_URL },
     stdio: 'inherit',
-  });
+  }));
   return new Promise<void>((ok, fail) => {
     child.on('error', fail);
-    child.on('exit', (code) => (code === 0 ? ok() : fail(new Error(`astro build terminó con código ${code}`))));
+    child.on('exit', (code) => {
+      buildChild = undefined;
+      if (code === 0) ok();
+      else fail(new Error(`astro build terminó con código ${code}`));
+    });
   });
 }
 
@@ -127,14 +151,21 @@ const TYPES: Record<string, string> = {
   '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.xml': 'application/xml', '.txt': 'text/plain',
 };
 
-/** Sirve la web armada: /ruta/ → /ruta/index.html; lo que no existe, 404.html. */
+/** Sirve la web armada: /ruta/ → /ruta/index.html; lo que no existe (o una carpeta sin index.html), 404.html. */
 function serve(): Promise<Server> {
   const server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url ?? '/', WEB_URL).pathname);
+    let path: string;
+    try {
+      path = decodeURIComponent(new URL(req.url ?? '/', WEB_URL).pathname);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Dirección no válida');
+      return;
+    }
     let file = resolve(DIST, `.${path}`);
     if (file !== DIST && !file.startsWith(DIST + sep)) file = DIST;
     if (existsSync(file) && statSync(file).isDirectory()) file = resolve(file, 'index.html');
-    const found = existsSync(file);
+    const found = existsSync(file) && statSync(file).isFile();
     if (!found) file = resolve(DIST, '404.html');
     res.writeHead(found ? 200 : 404, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' });
     res.end(readFileSync(file));
@@ -227,7 +258,9 @@ async function signIn(context: BrowserContext) {
   await page.locator('#email').fill(EMAIL);
   await page.locator('#password').fill(PASSWORD!);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await page.waitForURL(/\/panel/, { timeout: 60_000 });
+  await page.waitForURL(/\/panel/, { timeout: 15_000 }).catch(() => {
+    throw new Error(`No se pudo entrar al panel como ${EMAIL}: contraseña incorrecta o el correo no existe (revisa FIDELIDAD_CORREO y FIDELIDAD_CONTRASENA).`);
+  });
   await page.close();
 }
 
@@ -241,11 +274,10 @@ async function main() {
   mkdirSync(OUT, { recursive: true });
 
   console.log(`Armando la web (${WEB_DIR}) con SISTEMA_URL=${PANEL_URL}…`);
-  await build();
-  const preview = await serve();
-  let browser: Browser | undefined;
   let failed = 0;
   try {
+    await build();
+    preview = await serve();
     browser = await chromium.launch();
     // El panel es un solo contexto con sesión y una ventana ancha: la pieza de 1280 px cabe junto al menú.
     const panelContext = await newContext(browser, 2200);
@@ -287,8 +319,7 @@ async function main() {
       await webContext.close();
     }
   } finally {
-    await browser?.close();
-    preview.close();
+    await cleanup();
   }
   if (failed) {
     console.error(`\n${failed} pieza(s) no se ven igual que la web. Capturas en ${OUT}. Se corrige el componente (src/components/web-preview), no el umbral.`);
