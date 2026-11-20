@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls: unknown[] = [];
 const { success, error } = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -64,13 +64,15 @@ describe('showUndo', () => {
 });
 
 describe('pausa por foco', () => {
-  it('con foco queda sin límite y al salir vuelve a 7 s', async () => {
+  it('con foco queda sin límite y, si no corrió nada, al salir sigue con 7 s', async () => {
+    vi.useFakeTimers();
     showUndo('uno', async () => ({ ok: true as const, data: undefined }));
     const id = (last().opts as unknown as { id: string }).id;
     pauseUndoToasts();
     expect(last().opts).toMatchObject({ id, duration: Infinity });
   resumeUndoToasts();
     expect(last().opts).toMatchObject({ id, duration: UNDO_MS });
+    vi.useRealTimers();
   });
 
   it('un aviso que ya cerró no se vuelve a emitir', async () => {
@@ -108,5 +110,47 @@ describe('pausa y avisos que desaparecen', () => {
     pauseUndoToasts(); // si seguía "pausado" esto no haría nada
     expect(calls.length).toBeGreaterThan(n);
   resumeUndoToasts();
+  });
+});
+
+describe('el tiempo sigue donde iba', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+  });
+  afterEach(() => {
+    resumeUndoToasts();
+    vi.useRealTimers();
+  });
+
+  it('al salir el foco le queda lo que faltaba, no 7 s otra vez', () => {
+    showUndo('seis', async () => ({ ok: true as const, data: undefined }));
+    vi.advanceTimersByTime(3000);
+    pauseUndoToasts();
+    expect(last().opts.duration).toBe(Infinity);
+    vi.advanceTimersByTime(10000);
+    resumeUndoToasts();
+    expect(last().msg).toBe('seis');
+    expect(last().opts.duration).toBe(4000);
+  });
+
+  it('si casi se acababa, al salir le queda al menos 1 s', () => {
+    showUndo('siete', async () => ({ ok: true as const, data: undefined }));
+    vi.advanceTimersByTime(6500);
+    pauseUndoToasts();
+    resumeUndoToasts();
+    expect(last().opts.duration).toBe(1000);
+  });
+
+  it('dos pausas seguidas descuentan solo lo que corrió', () => {
+    showUndo('ocho', async () => ({ ok: true as const, data: undefined }));
+    vi.advanceTimersByTime(2000);
+    pauseUndoToasts();
+    vi.advanceTimersByTime(5000);
+    resumeUndoToasts();
+    vi.advanceTimersByTime(1000);
+    pauseUndoToasts();
+    resumeUndoToasts();
+    expect(last().opts.duration).toBe(4000);
   });
 });
