@@ -7,18 +7,7 @@ import { runAction, runReadAction, type ActionResult } from '@/lib/action-result
 import { UserFacingError } from '@/lib/errors';
 import { assertCan } from '@/lib/permissions/service';
 import { SETTING_KEYS, isSettingKey } from '@/lib/settings/schemas';
-import { getSetting, saveSetting, saveSettings } from '@/lib/settings/service';
-
-export async function saveSettingAction(
-  key: string,
-  value: unknown,
-  expectedVersion: number | null,
-  force: boolean,
-): Promise<ActionResult<{ value: unknown; version: number }>> {
-  const r = await runAction((actor) => saveSetting(db, actor, str(key), value, { expectedVersion: versionOrNull(expectedVersion), force: bool(force) }));
-  if (r.ok) revalidatePath('/panel', 'layout');
-  return r;
-}
+import { getSetting, saveSettings } from '@/lib/settings/service';
 
 /** Valida la forma de lo que llega del navegador antes de tocar el servicio. */
 function entriesFrom(raw: unknown): { key: string; value: unknown; expectedVersion: number | null }[] {

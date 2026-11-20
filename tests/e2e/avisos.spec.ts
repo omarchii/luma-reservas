@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { DUENA, reload, visit } from './helpers';
 
 test('sin sesión, /api/avisos responde 401 y no se guarda en caché', async ({ request }) => {
   const res = await request.get('/api/avisos');
@@ -25,7 +26,8 @@ test.describe('con la dueña', () => {
 
     await bell.click();
     await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible();
-    await expect(page.getByText('No tienes avisos.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Todo en calma.' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Volver al inicio' })).toBeVisible();
   });
 });
 
@@ -48,5 +50,43 @@ test.describe('con una coach', () => {
     await expect(bell('Avisos, ninguno nuevo')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Marcar todo como leído' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Avisos' })).toBeFocused();
+  });
+});
+
+test.describe('Mi cuenta', () => {
+  test.use({ storageState: DUENA });
+
+  /** Toca un tamaño y espera a que el servidor lo guarde (la acción se manda a la misma página). */
+  async function chooseSize(page: Page, name: string) {
+    const button = page.getByRole('radiogroup', { name: 'Tamaño de la letra' }).getByRole('radio', { name, exact: true });
+    if ((await button.getAttribute('aria-checked')) === 'true') return;
+    const saved = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/panel/cuenta');
+    await button.click();
+    await saved;
+  }
+
+  test('el tamaño de letra cambia al momento y se queda al recargar', async ({ page }, info) => {
+    // La cuenta de prueba es compartida: basta con un tamaño de pantalla, y al final regresa a Normal.
+    test.skip(info.project.name !== 'computadora', 'Cambia la letra de la cuenta compartida de la dueña');
+    await visit(page, '/panel/cuenta');
+    const html = page.locator('html');
+    const sizes = page.getByRole('radiogroup', { name: 'Tamaño de la letra' });
+    await expect(page.getByRole('heading', { name: 'Tus datos' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cambiar mi contraseña' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible();
+    try {
+      await chooseSize(page, 'Grande');
+      await expect(html).toHaveAttribute('data-letra', 'grande');
+      await expect(sizes.getByRole('radio', { name: 'Grande', exact: true })).toBeChecked();
+
+      await reload(page);
+      await expect(html).toHaveAttribute('data-letra', 'grande');
+      await expect(sizes.getByRole('radio', { name: 'Grande', exact: true })).toBeChecked();
+    } finally {
+      await chooseSize(page, 'Normal');
+    }
+    await expect(html).not.toHaveAttribute('data-letra', /.+/);
+    await reload(page);
+    await expect(html).not.toHaveAttribute('data-letra', /.+/);
   });
 });

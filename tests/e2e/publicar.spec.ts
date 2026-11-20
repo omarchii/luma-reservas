@@ -18,8 +18,8 @@ async function cambiarTelefono(page: Page, telefono: string) {
   await visit(page, '/panel/estudio');
   const contacto = page.getByRole('region', { name: 'Contacto' });
   await contacto.getByLabel('Teléfono').fill(telefono);
-  await contacto.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
 }
 const telefonoNuevo = () => `+52 998 ${String(Date.now()).slice(-7)}`;
 const renglon = (scope: Page | Locator) => scope.getByRole('listitem').filter({ hasText: PHONE_CHANGE });
@@ -101,8 +101,9 @@ test.describe('publicar (dueña)', () => {
     test.skip(isMobile, 'Solo computadora');
     await cambiarTelefono(page, telefonoNuevo());
     await visit(page, '/panel');
-    const card = page.getByRole('region', { name: /sin publicar$/ });
-    await expect(card.getByRole('listitem').filter({ hasText: PHONE_CHANGE })).toBeVisible();
+    // La portada con foto dice cuántos cambios esperan; cuáles son se ve en el panel lateral.
+    const card = page.getByRole('region', { name: 'Tu página tiene cambios esperando.' });
+    await expect(card.getByText(/^\d+ cambios? sin publicar$/)).toBeVisible();
     await card.getByRole('button', { name: 'Revisar y publicar' }).click();
     const dialog = page.getByRole('dialog');
     await expect(renglon(dialog)).toBeVisible();
@@ -170,7 +171,7 @@ test.describe('Mi perfil (coach)', () => {
 
   test('no entra a revisar y publicar', async ({ page }) => {
     await visit(page, '/panel/publicar');
-    await expect(page.getByRole('heading', { name: 'No tienes acceso a esta sección' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Esta parte la llevan las dueñas' })).toBeVisible();
     await expect(page.getByRole('button', { name: PUBLISH_BUTTON })).toHaveCount(0);
   });
 });

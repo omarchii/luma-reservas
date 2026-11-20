@@ -3,7 +3,8 @@ import { cn } from '@/lib/utils';
 /**
  * Vacío con nicho (kit .empty .niche): un arco claro con luz cálida, el título, una explicación y,
  * si hace falta, un botón. `level` 2 para un vacío que ocupa la pantalla (título en serif) y 3 dentro
- * de una tarjeta (título en Outfit y nicho más chico, como en el kit).
+ * de una tarjeta (título en Outfit y nicho más chico, como en el kit). `level` 1 cuando el vacío es toda la
+ * pantalla y no hay otro título (por ejemplo "Sin acceso").
  */
 export function EmptyState({
   title,
@@ -18,10 +19,10 @@ export function EmptyState({
   action?: React.ReactNode;
   /** Ícono de lucide dentro del nicho (36 px, trazo fino). */
   icon?: React.ReactNode;
-  level?: 2 | 3;
+  level?: 1 | 2 | 3;
   className?: string;
 }) {
-  const Heading = level === 2 ? 'h2' : 'h3';
+  const Heading = level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3';
   const small = level === 3;
   return (
     <div className={cn('mx-auto flex max-w-[440px] flex-col items-center gap-3 text-center', small ? 'px-5 py-4' : 'px-5 py-11', className)}>
@@ -38,7 +39,7 @@ export function EmptyState({
       >
         {icon}
       </div>
-      <Heading className={level === 2 ? 'text-2xl lg:text-[26px]' : 'text-lg leading-[1.3] font-medium'}>{title}</Heading>
+      <Heading className={level === 1 ? 'text-[34px]' : level === 2 ? 'text-2xl lg:text-[26px]' : 'text-lg leading-[1.3] font-medium'}>{title}</Heading>
       {children && <div className="text-base text-muted-foreground">{children}</div>}
       {action && <div className="mt-1">{action}</div>}
     </div>

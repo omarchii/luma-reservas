@@ -24,6 +24,11 @@ const buttonVariants = cva(
           "border-border bg-surface text-ink not-disabled:not-aria-busy:hover:border-ink not-disabled:not-aria-busy:hover:bg-tint aria-expanded:bg-tint",
           SOLID_DISABLED
         ),
+        // Suave (kit .btn.soft): tinte claro sin borde; filo de tinta bajo el cursor.
+        tint: cn(
+          "bg-tint text-ink not-disabled:not-aria-busy:hover:bg-sunk not-disabled:not-aria-busy:hover:shadow-[inset_0_0_0_1.5px_var(--ink)] aria-expanded:bg-sunk",
+          SOLID_DISABLED
+        ),
         // Contorno (kit .btn.ghost, "Cancelar"): borde de 1.5px en tinta; se invierte bajo el cursor.
         outline: cn(
           "bg-transparent text-ink shadow-[inset_0_0_0_1.5px_var(--ink)] not-disabled:not-aria-busy:hover:bg-ink not-disabled:not-aria-busy:hover:text-background aria-expanded:bg-ink aria-expanded:text-background",

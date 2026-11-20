@@ -1,7 +1,7 @@
 import { dayLabel } from './dates';
 
-export type ActivityRow = { id: string; summary: string; actorName: string | null; createdAt: Date };
-export type ActivityItem = { id: string; summary: string; actorName: string; createdAt: Date; times: number };
+export type ActivityRow = { id: string; action?: string; summary: string; actorName: string | null; createdAt: Date };
+export type ActivityItem = { id: string; action: string | null; summary: string; actorName: string; createdAt: Date; times: number };
 
 /** Lo que no le dice nada a la dueña en "Lo último que pasó" (frases reales de "Ver como"). */
 const HIDDEN = [/ver el sistema como/i, /modo Ver como/i];
@@ -21,7 +21,7 @@ export function groupActivity(rows: ActivityRow[], now: Date): { label: string; 
     const actorName = r.actorName ?? 'LÜMA';
     const last = day.items.at(-1);
     if (last && last.summary === r.summary && last.actorName === actorName) last.times += 1;
-    else day.items.push({ id: r.id, summary: r.summary, actorName, createdAt: r.createdAt, times: 1 });
+    else day.items.push({ id: r.id, action: r.action ?? null, summary: r.summary, actorName, createdAt: r.createdAt, times: 1 });
   }
   return days;
 }
