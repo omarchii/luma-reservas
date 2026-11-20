@@ -311,7 +311,8 @@ test.describe('Equipo: lista y orden, con la dueña', () => {
     const quitar = page.getByRole('button', { name: 'Quitar del equipo' });
     await expect(quitar).toHaveAttribute('aria-disabled', 'true');
     await expect(quitar).toHaveAccessibleDescription('Guarda o descarta tus cambios para quitarla del equipo.');
-    await quitar.click();
+    // Playwright no toca un botón apagado: se fuerza el clic para comprobar que no hace nada.
+    await quitar.click({ force: true });
     await expect(page).toHaveURL(fichaUrl);
     await page.getByRole('button', { name: 'Descartar' }).click();
     await expect(card).toContainText('Instructora');
