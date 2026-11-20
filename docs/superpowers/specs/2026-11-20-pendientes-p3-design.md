@@ -79,7 +79,7 @@ La fuente de verdad visual siguen siendo los HTML de `docs/diseno/p3/`. Si el c�
 - Se quita al momento, sin diálogo, con el aviso "Quitaste a … del equipo. Sigue en tu página hasta que publiques." y Deshacer durante 7 s.
 - Columna nueva `team_member.removed_at` (migración 0010). Una ficha quitada:
   - no sale en la lista del equipo, ni en el buscador, ni en las vistas previas;
-  - sigue en la página publicada hasta la siguiente publicación, y Publicar la cuenta como un cambio ("Quitaste a …");
+  - sigue en la página publicada hasta la siguiente publicación, y Publicar la cuenta como un cambio con el texto que ya existe para una ficha que sale de la página ("… ya no sale en tu página"). Regresar ese cambio desde Publicar la devuelve al equipo;
   - no se puede editar ni recibir solicitudes.
 - Al quitarla:
   - sus solicitudes abiertas se cierran con un aviso a la coach;
@@ -91,7 +91,8 @@ La fuente de verdad visual siguen siendo los HTML de `docs/diseno/p3/`. Si el c�
 ### "Acomodar" (Ficha y Galería)
 - Botón en la foto: abre el recortador de hoy (`photo-picker.tsx`) con la foto ya cargada, con "Volver a como estaba", "Cancelar" y "Usar así".
 - Al usarla sale el aviso "Foto acomodada." con Deshacer.
-- Desde ahora, al subir una foto se guarda también la original en R2, en la columna nueva `photo.original_key` (migración 0010). La original no se publica en la web. El recorte vale como hoy.
+- Desde ahora, al subir una foto se guarda también la original en R2, en la columna nueva `photo.original_key` (migración 0010). Se guarda enderezada, sin los datos de la cámara (ubicación, modelo), en WebP y con 4096 px como máximo de lado. La original no se publica en la web. El recorte vale como hoy.
+- El almacén de fotos gana `get(key)` para leer un archivo (disco, memoria y R2).
 - **Con original:** Acomodar recorta otra vez desde la original. Se crea una foto nueva, con sus versiones chica y grande, y la ficha o el lugar de la galería pasa a usarla. Deshacer vuelve a la foto anterior.
 - **Sin original** (las que ya estaban subidas): Acomodar trabaja sobre la versión grande. Solo deja mover y acercar dentro de lo que hay, y un texto lo explica: "Esta foto se subió antes de poder acomodarla: puedes acercarla, pero no alejarla."
 - El resultado se publica como cualquier cambio de foto: sale en tu página cuando publiques.
@@ -113,7 +114,9 @@ La fuente de verdad visual siguen siendo los HTML de `docs/diseno/p3/`. Si el c�
   - borra el aviso de aprobada que recibió la coach, o lo marca como deshecho si ya lo leyó;
   - queda en el registro;
   - sale el aviso "Deshiciste la aprobación. La solicitud sigue por revisar."
-- Solo se puede deshacer si nadie ha cambiado la ficha desde la aprobación (se compara la versión) y si no se ha publicado desde entonces. Si no se puede, el botón no sale y en su lugar dice por qué.
+- Solo se puede deshacer si nadie ha cambiado la ficha desde la aprobación (se compara la versión), si no se ha publicado desde entonces y si la coach no mandó otra propuesta después. Si no se puede, el botón no sale y en su lugar dice por qué.
+- Para poder devolverla, al aprobar se guarda en la solicitud lo que tenía la ficha antes (columna nueva `profile_change_request.before`, migración 0010).
+- Las pantallas "Aprobado" y "Mensaje mandado" son cómo se ve la solicitud una vez respondida, así que también salen al volver a abrirla.
 
 ### Después de pedir un ajuste
 - Sale "Mensaje mandado." con "… recibió tu mensaje y puede ajustar su propuesta. Su perfil en tu página se queda como estaba."
@@ -158,6 +161,7 @@ La fuente de verdad visual siguen siendo los HTML de `docs/diseno/p3/`. Si el c�
 | `user` | `email_on_requests` | booleano, `true` | Ver sección 1. |
 | `team_member` | `removed_at` | timestamp con zona, nulo | Las consultas del panel y de la vista previa filtran `removed_at is null`. La publicación lo usa para sacar la ficha. |
 | `photo` | `original_key` | texto, nulo | Ver sección 2. |
+| `profile_change_request` | `before` | jsonb, nulo | `{ bio, certification, photoId, version }` de la ficha antes de aprobar, y la versión que quedó. Ver sección 3. |
 
 Todas las columnas se agregan sin quitar nada, así que la versión anterior del código sigue funcionando si `release` migra y luego falla (regla del README).
 
