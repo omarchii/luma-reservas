@@ -403,7 +403,8 @@ test.describe('Acomodar la foto, con la dueña', () => {
     await page.getByRole('button', { name: 'Acomodar', exact: true }).click();
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText('Cargando tu foto…')).toHaveCount(0);
-    await sheet.getByLabel('Acercar', { exact: true }).fill('1.5');
+    // Ya abre con el zoom de la subida (1.5): se acerca más para que el recorte cambie de verdad.
+    await sheet.getByLabel('Acercar', { exact: true }).fill('2');
     await sheet.getByLabel('Recuadro de la foto: usa las flechas del teclado para moverla').focus();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowLeft');
