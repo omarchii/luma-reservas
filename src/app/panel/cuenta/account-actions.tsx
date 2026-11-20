@@ -1,5 +1,6 @@
 'use client';
 
+import { Lock, LogOut } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -7,11 +8,9 @@ import { Button } from '@/components/ui/button';
 import { authClient } from '@/lib/auth-client';
 import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
-
-export function AccountActions({ email }: { email: string }) {
-  const router = useRouter();
+/** "Cambiar mi contraseña": manda el correo con el enlace para poner una nueva. */
+export function ChangePasswordButton({ email }: { email: string }) {
   const [resetting, setResetting] = useState(false);
-  const [leaving, setLeaving] = useState(false);
 
   async function changePassword() {
     setResetting(true);
@@ -35,6 +34,19 @@ export function AccountActions({ email }: { email: string }) {
     }
   }
 
+  return (
+    <Button variant="secondary" onClick={changePassword} loading={resetting} className="self-start border-transparent bg-tint">
+      {!resetting && <Lock aria-hidden className="size-4" />}
+      Cambiar mi contraseña
+    </Button>
+  );
+}
+
+/** "Salir": cierra la sesión en este navegador y lleva a Entrar. */
+export function SignOutButton() {
+  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
+
   async function signOut() {
     setLeaving(true);
     try {
@@ -53,13 +65,9 @@ export function AccountActions({ email }: { email: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <Button variant="outline" onClick={changePassword} disabled={resetting || leaving}>
-        {resetting ? 'Enviando…' : 'Cambiar mi contraseña'}
-      </Button>
-      <Button variant="ghost" onClick={signOut} disabled={resetting || leaving}>
-        {leaving ? 'Saliendo…' : 'Salir'}
-      </Button>
-    </div>
+    <Button variant="outline" onClick={signOut} loading={leaving} className="self-start">
+      {!leaving && <LogOut aria-hidden className="size-4" />}
+      Salir
+    </Button>
   );
 }

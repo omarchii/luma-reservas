@@ -1,5 +1,6 @@
 'use client';
 
+import { Check } from 'lucide-react';
 import { useTransition } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -12,8 +13,9 @@ export function MarkAllReadButton({ titleId }: { titleId: string }) {
   return (
     <Button
       type="button"
-      variant="outline"
-      disabled={pending}
+      variant="secondary"
+      loading={pending}
+      className="border-transparent bg-tint"
       onClick={() =>
         startTransition(async () => {
           try {
@@ -25,7 +27,8 @@ export function MarkAllReadButton({ titleId }: { titleId: string }) {
         })
       }
     >
-      {pending ? 'Marcando…' : 'Marcar todo como leído'}
+      {!pending && <Check aria-hidden />}
+      Marcar todo como leído
     </Button>
   );
 }

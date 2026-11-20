@@ -294,7 +294,7 @@ test.describe('con la coach', () => {
   test('no entra a Estudio, Galería ni Usuarios', async ({ page }) => {
     for (const path of ['/panel/estudio', '/panel/galeria', '/panel/usuarios']) {
       await visit(page, path);
-      await expect(page.getByRole('heading', { name: 'No tienes acceso a esta sección' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Esta parte la llevan las dueñas' })).toBeVisible();
     }
   });
 

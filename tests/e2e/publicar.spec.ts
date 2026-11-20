@@ -147,7 +147,7 @@ test.describe('Mi perfil (coach)', () => {
 
   test('no entra a revisar y publicar', async ({ page }) => {
     await visit(page, '/panel/publicar');
-    await expect(page.getByRole('heading', { name: 'No tienes acceso a esta sección' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Esta parte la llevan las dueñas' })).toBeVisible();
     await expect(page.getByRole('button', { name: PUBLISH_BUTTON })).toHaveCount(0);
   });
 });

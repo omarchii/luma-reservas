@@ -43,7 +43,7 @@ test.describe('con una coach', () => {
 
   test('no entra a Usuarios', async ({ page, isMobile }) => {
     await page.goto('/panel/usuarios');
-    await expect(page.getByRole('heading', { name: 'No tienes acceso a esta sección' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Esta parte la llevan las dueñas' })).toBeVisible();
     if (!isMobile) {
       // Sin permiso, Usuarios no aparece en el menú (antes salía con candado).
       const menu = page.getByRole('navigation', { name: 'Menú principal' });
