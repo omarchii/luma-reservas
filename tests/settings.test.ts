@@ -1,10 +1,10 @@
 import { desc } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, setting } from '@/db/schema';
 import { ConflictError, UserFacingError } from '@/lib/errors';
 import { syncCatalog } from '@/lib/permissions/service';
-import { getSetting, readAllSettings, saveSetting, writeSettingRow } from '@/lib/settings/service';
+import { getSetting, readAllSettings, saveSetting, saveSettings, writeSettingRow } from '@/lib/settings/service';
 import { createTestDb, makeMember } from './helpers/db';
 
 let db: Db;
@@ -142,5 +142,96 @@ describe('primer guardado al mismo tiempo', () => {
       saveSetting(db, b, 'contacto', { ...contacto, telefono: '998 333 4444' }, { expectedVersion: null, force: true }),
     ]);
     expect((await getSetting(db, 'contacto'))?.version).toBe(2);
+  });
+});
+
+describe('saveSettings (un Guardar por pantalla)', () => {
+  const redes = { instagram: 'https://instagram.com/lumapilates.cun' };
+
+  it('guarda varios grupos en una sola vez', async () => {
+    const duena = await makeMember(db);
+    const r = await saveSettings(db, duena, [
+      { key: 'contacto', value: contacto, expectedVersion: null },
+      { key: 'redes', value: redes, expectedVersion: null },
+    ]);
+    expect(r.map((x) => [x.key, x.version])).toEqual([['contacto', 1], ['redes', 1]]);
+    expect((await getSetting(db, 'redes'))?.version).toBe(1);
+  });
+
+  it('si una parte choca, no guarda ninguna y dice cuál', async () => {
+    const duena = await makeMember(db);
+    await saveSetting(db, duena, 'redes', redes, { expectedVersion: null });
+    const err = await saveSettings(db, duena, [
+      { key: 'contacto', value: contacto, expectedVersion: null },
+      { key: 'redes', value: { instagram: 'https://instagram.com/otra' }, expectedVersion: null },
+    ]).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect(err.keys).toEqual(['redes']);
+    expect(await getSetting(db, 'contacto')).toBeNull();
+  });
+
+  it('si una parte trae un dato malo, no guarda ninguna y marca el campo con su grupo', async () => {
+    const duena = await makeMember(db);
+    const err = await saveSettings(db, duena, [
+      { key: 'contacto', value: contacto, expectedVersion: null },
+      { key: 'horario', value: { renglones: [{ dias: 'Lunes', horas: 'x'.repeat(40) }] }, expectedVersion: null },
+    ]).catch((e) => e);
+    expect(err).toBeInstanceOf(UserFacingError);
+    expect(err.field).toBe('horario-renglones.0.horas');
+    expect(await getSetting(db, 'contacto')).toBeNull();
+  });
+
+  it('una sola entrada en la bitácora con todo lo que cambió', async () => {
+    const duena = await makeMember(db);
+    await saveSettings(db, duena, [
+      { key: 'contacto', value: contacto, expectedVersion: null },
+      { key: 'redes', value: redes, expectedVersion: null },
+    ]);
+    const rows = await db.select().from(auditLog).orderBy(desc(auditLog.createdAt));
+    expect(rows.filter((r) => r.action === 'estudio.guardar')).toHaveLength(1);
+    expect(rows[0].summary).toMatch(/^Cambió .* del estudio$/);
+  });
+
+  it('rechaza claves repetidas', async () => {
+    const duena = await makeMember(db);
+    const err = await saveSettings(db, duena, [
+      { key: 'redes', value: redes, expectedVersion: null },
+      { key: 'redes', value: redes, expectedVersion: null },
+    ]).catch((e) => e);
+    expect(err).toBeInstanceOf(UserFacingError);
+    expect(err.message).toBe('Revisa los datos.');
+  });
+
+  it('un grupo igual a lo guardado no choca aunque traiga una versión vieja', async () => {
+    const duena = await makeMember(db);
+    await saveSetting(db, duena, 'redes', redes, { expectedVersion: null });
+    const r = await saveSettings(db, duena, [
+      { key: 'redes', value: redes, expectedVersion: 99 },
+      { key: 'contacto', value: contacto, expectedVersion: null },
+    ]);
+    expect(r.map((x) => [x.key, x.version])).toEqual([['redes', 1], ['contacto', 1]]);
+  });
+
+  it('si falla una escritura, deshace las anteriores', async () => {
+    const duena = await makeMember(db);
+    const real = db.transaction.bind(db);
+    vi.spyOn(db, 'transaction').mockImplementationOnce(((fn: (tx: Db) => Promise<unknown>) =>
+      real(async (tx) => {
+        const insert = tx.insert.bind(tx);
+        let n = 0;
+        (tx as { insert: unknown }).insert = ((t: never) => {
+          if (++n === 2) throw new Error('falla simulada');
+          return insert(t);
+        }) as never;
+        return fn(tx as Db);
+      })) as never);
+    await expect(
+      saveSettings(db, duena, [
+        { key: 'contacto', value: contacto, expectedVersion: null },
+        { key: 'redes', value: redes, expectedVersion: null },
+      ]),
+    ).rejects.toThrow('falla simulada');
+    expect(await getSetting(db, 'contacto')).toBeNull();
+    expect(await getSetting(db, 'redes')).toBeNull();
   });
 });
