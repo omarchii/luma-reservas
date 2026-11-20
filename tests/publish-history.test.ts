@@ -11,10 +11,10 @@ beforeEach(async () => { db = await createTestDb(); await syncCatalog(db); });
 describe('listPublications', () => {
   it('lista de la más nueva a la más vieja con quién y cómo terminó', async () => {
     const a = await makeMember(db);
-    await db.insert(publication).values({ status: 'lista', snapshot: {}, requestedBy: null, startedAt: new Date('2026-11-18T10:00:00Z'), finishedAt: new Date('2026-11-18T10:01:00Z') });
-    await db.insert(publication).values({ status: 'fallo', snapshot: {}, requestedBy: a.id, startedAt: new Date('2026-11-19T10:00:00Z'), finishedAt: new Date('2026-11-19T10:01:00Z') });
+    const [p1] = await db.insert(publication).values({ status: 'lista', snapshot: {}, requestedBy: null, startedAt: new Date('2026-11-18T10:00:00Z'), finishedAt: new Date('2026-11-18T10:01:00Z') }).returning({ numero: publication.numero });
+    const [p2] = await db.insert(publication).values({ status: 'fallo', snapshot: {}, requestedBy: a.id, startedAt: new Date('2026-11-19T10:00:00Z'), finishedAt: new Date('2026-11-19T10:01:00Z') }).returning({ numero: publication.numero });
     const h = await listPublications(db, 10);
     expect(h.map((p) => [p.status, p.byName])).toEqual([['fallo', a.name], ['lista', null]]);
-    expect(h[0].numero).toBeGreaterThan(h[1].numero);
+    expect(h.map((p) => p.numero)).toEqual([p2.numero, p1.numero]);
   });
 });

@@ -37,6 +37,6 @@ export function dayLabel(date: Date, now = new Date()): string {
   const yesterday = parts(new Date(now.getTime() - 24 * 60 * 60 * 1000));
   if (a.y === today.y && a.m === today.m && a.d === today.d) return 'Hoy';
   if (a.y === yesterday.y && a.m === yesterday.m && a.d === yesterday.d) return 'Ayer';
-  // "lunes, 17 de noviembre" -> "lunes 17 de noviembre"
-  return LONG.format(date).replace(',', '');
+  const p = Object.fromEntries(LONG.formatToParts(date).map((x) => [x.type, x.value]));
+  return `${p.weekday} ${p.day} de ${p.month}`;
 }

@@ -6,6 +6,11 @@ export type ActivityItem = { id: string; summary: string; actorName: string; cre
 /** Lo que no le dice nada a la dueña en "Lo último que pasó" (frases reales de "Ver como"). */
 const HIDDEN = [/ver el sistema como/i, /modo Ver como/i];
 
+/**
+ * Agrupa por día de Cancún. Espera los renglones de más nuevo a más viejo.
+ * Solo junta renglones iguales (mismo texto y misma persona) que quedan seguidos;
+ * si otro renglón se interpone, no se juntan. En un renglón junto, `createdAt` es el más nuevo.
+ */
 export function groupActivity(rows: ActivityRow[], now: Date): { label: string; items: ActivityItem[] }[] {
   const days: { label: string; items: ActivityItem[] }[] = [];
   for (const r of rows) {
