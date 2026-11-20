@@ -62,7 +62,7 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
   await expect(duena.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: /^Equipo.*1 por revisar$/ })).toBeVisible();
 });
 
-test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respuesta', async () => {
+test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a aprobar; la coach ve la respuesta', async () => {
   await bell(duena, 'Avisos, 1 sin leer').click();
   await duena.getByRole('button', { name: /Gaby corrigió su solicitud: ahora pide cambiar la presentación y la certificación/ }).click();
   // El aviso redirige desde una acción del servidor, que arma ahí mismo la página de la solicitud. Ninguna
@@ -76,7 +76,32 @@ test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respues
   await expect(bio).toHaveValue('Bio de prueba desde el navegador.');
   await bio.fill('Bio ajustada por la dueña.');
   await duena.getByRole('button', { name: 'Aprobar con mis ajustes' }).click();
-  await expect(duena.getByText('Aprobado. El cambio de Gaby se verá en tu página cuando publiques.')).toBeVisible();
+
+  // La solicitud misma cuenta lo que pasó.
+  const approved = duena.getByRole('heading', { name: 'Aprobado. Gracias.', level: 1 });
+  await expect(approved).toBeVisible();
+  await expect(approved).toBeFocused();
+  await expect(duena.getByText('El perfil nuevo de Gaby se sumó a tus cambios sin publicar. Ella ya recibió el aviso.')).toBeVisible();
+  await expect(duena.getByRole('link', { name: /^(Revisar y publicar \d+ cambios?|Ver Publicar)$/ })).toHaveAttribute('href', '/panel/publicar');
+  await expect(duena).toHaveURL(/\/panel\/equipo\/solicitudes\/[0-9a-f-]{36}$/);
+  await visit(coach, '/panel/avisos');
+  await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.')).toBeVisible();
+
+  // Deshacer regresa a la revisión, le quita el aviso a la coach y se lo vuelve a dar a la dueña.
+  await duena.getByRole('button', { name: 'Deshacer la aprobación' }).click();
+  await expect(duena.getByText('Deshiciste la aprobación. La solicitud sigue por revisar.')).toBeVisible();
+  await expect(duena.getByRole('heading', { name: 'Gaby propone 2 cambios', level: 1 })).toBeVisible();
+  await expect(bell(duena, 'Avisos, 1 sin leer')).toBeVisible();
+  await coach.reload();
+  await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.')).toHaveCount(0);
+
+  // Al volver a abrirla después de aprobar, sale otra vez "Aprobado".
+  await duena.getByRole('button', { name: 'Aprobar', exact: true }).click();
+  await expect(approved).toBeVisible();
+  await duena.reload();
+  await expect(approved).toBeVisible();
+  await expect(duena.getByRole('button', { name: 'Deshacer la aprobación' })).toBeVisible();
+  await duena.getByRole('link', { name: 'Volver al equipo' }).click();
   await expect(duena).toHaveURL(/\/panel\/equipo$/);
   await expect(duena.getByText('No hay solicitudes.', { exact: false })).toBeVisible();
   await expect(bell(duena, 'Avisos, ninguno nuevo')).toBeVisible();
@@ -127,7 +152,12 @@ test('la dueña le pide un ajuste a una foto con un mensaje y la coach lo ve', a
   await expect(sheet.getByText('Escríbele qué ajustar.')).toHaveCount(0);
   await message.fill('La foto salió muy oscura, manda otra con más luz.');
   await sheet.getByRole('button', { name: 'Mandar a Gaby' }).click();
-  await expect(duena.getByText('Listo. Gaby recibió tu mensaje y puede ajustar su propuesta.')).toBeVisible();
+  await expect(duena.getByRole('heading', { name: 'Mensaje mandado.', level: 1 })).toBeVisible();
+  await expect(duena.getByText('Gaby recibió tu mensaje y puede ajustar su propuesta. Su perfil en tu página se queda como estaba.')).toBeVisible();
+  await expect(duena.getByText('Le escribiste', { exact: true })).toBeVisible();
+  await expect(duena.getByText('La foto salió muy oscura, manda otra con más luz.', { exact: true })).toBeVisible();
+  await expect(duena.getByRole('button', { name: 'Deshacer la aprobación' })).toHaveCount(0);
+  await duena.getByRole('link', { name: 'Volver al equipo' }).click();
   await expect(duena).toHaveURL(/\/panel\/equipo$/);
 
   // La coach ve el mensaje y quién se lo pidió.

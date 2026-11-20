@@ -4,7 +4,6 @@
 import { Check, Pencil } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { toast } from 'sonner';
 import { FormError } from '@/components/form-error';
 import { OVER_LIMIT, limitState } from '@/components/kit/limit-ring';
 import { LimitedField } from '@/components/limited-field';
@@ -93,7 +92,7 @@ export function RequestReview({
     setFocusRequest({ id: target });
   }
 
-  async function run(kind: 'aprobar' | 'ajuste', fn: () => Promise<ActionResult<void>>, done: string) {
+  async function run(kind: 'aprobar' | 'ajuste', fn: () => Promise<ActionResult<void>>) {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(kind);
@@ -106,8 +105,8 @@ export function RequestReview({
       if (r.ok) {
         left = true;
         setLeaving(true);
-        toast.success(done);
-        router.push('/panel/equipo');
+        // La página misma cuenta lo que pasó: pasa a "Aprobado" o "Mensaje mandado".
+        router.refresh();
       } else if (r.code === 'conflict') {
         setAsking(false);
         setConflict(r.message);
@@ -145,14 +144,14 @@ export function RequestReview({
       ].find((x) => limitState(x.value, x.max).over > 0);
       if (over) return fieldFail(over.field, OVER_LIMIT);
     }
-    void run('aprobar', () => approveRequestAction(id, adj, seen), `Aprobado. El cambio de ${name} se verá en tu página cuando publiques.`);
+    void run('aprobar', () => approveRequestAction(id, adj, seen));
   }
 
   /** El mensaje es obligatorio; LimitedField detiene el envío si no cabe. Se borra solo al mandarlo. */
   function sendAdjust(e: React.FormEvent) {
     e.preventDefault();
     if (!reason.trim()) return fieldFail('reason', REASON_EMPTY);
-    void run('ajuste', () => rejectRequestAction(id, reason, seen), `Listo. ${name} recibió tu mensaje y puede ajustar su propuesta.`);
+    void run('ajuste', () => rejectRequestAction(id, reason, seen));
   }
 
   function stopEditing() {

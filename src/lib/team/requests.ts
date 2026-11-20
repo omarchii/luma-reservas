@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { photo, profileChangeRequest, teamMember, user } from '@/db/schema';
+import { notification, photo, profileChangeRequest, teamMember, user } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { limitedText } from '@/lib/content/schemas';
 import { ConflictError, UserFacingError, isUniqueViolation } from '@/lib/errors';
@@ -9,6 +9,7 @@ import { approverIds, closeNotifications, notifyUsers } from '@/lib/notification
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { assertCan, getUserPermissions, type Actor } from '@/lib/permissions/service';
 import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/service';
+import { lastDone, running } from '@/lib/publish/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { joinEs } from '@/lib/text';
 import { isUuid, parseInput } from '@/lib/validation';
@@ -42,6 +43,13 @@ const CORRECTED = 'La coach corrigió su solicitud hace un momento. Revísala de
 const MEMBER_CHANGED = 'El perfil de la coach cambió hace un momento. Revísalo de nuevo.';
 const PHOTO_GONE = 'Esa foto ya no está. Súbela de nuevo.';
 const NOT_OWNER = 'Esta solicitud ya no corresponde a la cuenta de la coach.';
+const UNDO_CHANGED = 'Ya no se puede deshacer: el perfil cambió después de aprobarlo.';
+const UNDO_PUBLISHED = 'Ya no se puede deshacer: el cambio ya se publicó.';
+const UNDO_NEW_REQUEST = 'Ya no se puede deshacer: la coach mandó otra propuesta.';
+const UNDO_NOTHING = 'Esta aprobación no cambió nada, así que no hay nada que deshacer.';
+const UNDO_PHOTO_GONE = 'Ya no se puede deshacer: la foto que tenía antes ya no está.';
+/** refId del aviso con la respuesta a la coach. Distinto del de las dueñas (el id de la solicitud), para que no se cierren juntos. */
+const answerRef = (id: string) => `respuesta:${id}`;
 
 /**
  * Lo que vio quien revisa, de getRequestForReview: `request.updatedAt` (ISO) y `member.version`.
@@ -257,7 +265,27 @@ export async function getRequestForReview(db: DbOrTx, storage: Pick<PhotoStorage
   if (!r) return null;
   const member = await getTeamMember(db, storage, r.teamMemberId);
   if (!member) return null;
-  return { request: toView(r, await photoViews(db, storage, [r.photoId])), member, changes: requestChanges(r) };
+  const undoBlocker = r.status === 'aprobada' ? await approvalUndoBlocker(db, r, member) : null;
+  let reviewerName: string | null = null;
+  if (r.reviewedBy) {
+    const [u] = await db.select({ name: user.name }).from(user).where(eq(user.id, r.reviewedBy));
+    reviewerName = u?.name ?? null;
+  }
+  return { request: toView(r, await photoViews(db, storage, [r.photoId])), member, changes: requestChanges(r), undoBlocker, reviewerName };
+}
+
+/**
+ * Por qué ya no se puede deshacer una aprobación; null si sí se puede. Solo se deshace si la aprobación cambió
+ * la ficha, nadie la tocó después (misma versión), no se publicó desde entonces y la coach no mandó otra propuesta.
+ */
+export async function approvalUndoBlocker(db: DbOrTx, r: Row, m: { version: number }): Promise<string | null> {
+  if (r.status !== 'aprobada' || !r.before) return UNDO_NOTHING;
+  if (m.version !== r.before.version) return UNDO_CHANGED;
+  const reviewedAt = r.reviewedAt;
+  const after = (d: { startedAt: Date } | undefined) => !!d && !!reviewedAt && d.startedAt.getTime() >= reviewedAt.getTime();
+  if (after(await lastDone(db)) || after(await running(db))) return UNDO_PUBLISHED;
+  if (await hasOpenRequest(db, r.teamMemberId)) return UNDO_NEW_REQUEST;
+  return null;
 }
 
 /**
@@ -296,7 +324,8 @@ async function openForReview(tx: DbOrTx, actor: Actor, id: string, rawOpts: unkn
 /** Cierra los avisos de las dueñas y le avisa a la coach la respuesta. */
 async function answerCoach(tx: DbOrTx, r: Row, message: string) {
   await closeNotifications(tx, r.id);
-  if (r.requestedBy) await notifyUsers(tx, [r.requestedBy], { message, href: '/panel/mi-perfil' });
+  // Con su propio refId: así se puede borrar si se deshace la aprobación, sin cerrarse con los de las dueñas.
+  if (r.requestedBy) await notifyUsers(tx, [r.requestedBy], { message, href: '/panel/mi-perfil', refId: answerRef(r.id) });
 }
 
 export async function approveProfileChange(db: Db, actor: Actor, id: string, rawAdjustments: unknown, opts: ReviewOpts) {
@@ -329,7 +358,16 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
     }
     await tx
       .update(profileChangeRequest)
-      .set({ status: 'aprobada', bio, certification, reviewedBy: actor.id, reviewedAt: new Date(), updatedAt: new Date() })
+      .set({
+        status: 'aprobada',
+        bio,
+        certification,
+        reviewedBy: actor.id,
+        reviewedAt: new Date(),
+        updatedAt: new Date(),
+        // Cómo estaba la ficha y la versión que quedó: para poder deshacer la aprobación.
+        before: anyChange ? { bio: m.bio, certification: m.certification, photoId: m.photoId, version: m.version + 1 } : null,
+      })
       .where(eq(profileChangeRequest.id, r.id));
     const what = joinEs(requestChanges(r));
     await answerCoach(
@@ -358,6 +396,48 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
         summary: `Aprobó la solicitud de ${m.name}, pero su perfil ya decía eso: no cambió nada`,
       });
     }
+  });
+}
+
+/** Devuelve la ficha a como estaba antes de aprobar y la solicitud a "por revisar". */
+export async function undoApproval(db: Db, actor: Actor, id: string) {
+  assertCan(actor, 'perfil.aprobar');
+  if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
+  await db.transaction(async (tx) => {
+    const [peek] = await tx.select({ teamMemberId: profileChangeRequest.teamMemberId }).from(profileChangeRequest).where(eq(profileChangeRequest.id, id));
+    if (!peek) throw new UserFacingError(NOT_FOUND);
+    // Orden de bloqueo: ficha y después solicitud.
+    const [m] = await tx.select().from(teamMember).where(eq(teamMember.id, peek.teamMemberId)).for('update');
+    const [r] = await tx.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, id)).for('update');
+    if (!m || !r || r.teamMemberId !== m.id) throw new UserFacingError(NOT_FOUND);
+    const blocker = await approvalUndoBlocker(tx, r, m);
+    if (blocker) throw new UserFacingError(blocker);
+    const b = r.before!;
+    // La foto de antes pudo borrarse mientras nadie la usaba: sin ella no se puede devolver la ficha.
+    if (b.photoId) {
+      const [p] = await tx.select({ id: photo.id }).from(photo).where(eq(photo.id, b.photoId));
+      if (!p) throw new UserFacingError(UNDO_PHOTO_GONE);
+    }
+    await tx
+      .update(teamMember)
+      .set({ bio: b.bio, certification: b.certification, photoId: b.photoId, version: m.version + 1, updatedAt: new Date() })
+      .where(eq(teamMember.id, m.id));
+    await tx
+      .update(profileChangeRequest)
+      .set({ status: 'en_revision', reviewedBy: null, reviewedAt: null, before: null, updatedAt: new Date() })
+      .where(eq(profileChangeRequest.id, r.id));
+    // La coach ya no tiene el aviso de "aprobaron tu cambio"; a quienes aprueban se les vuelve a avisar.
+    await tx.delete(notification).where(eq(notification.refId, answerRef(r.id)));
+    await notifyUsers(tx, await approverIds(tx, r.requestedBy ?? undefined), { message: `${m.name} pidió cambiar ${joinEs(requestChanges(r))}`, href: reviewHref(r.id), refId: r.id });
+    // Entidad "equipo": la ficha cambia, así que cuenta para lo que hay por publicar.
+    await logAudit(tx, {
+      actorId: actor.id,
+      action: 'perfil.deshacer_aprobacion',
+      entity: 'equipo',
+      entityId: m.id,
+      fields: ['bio', 'certification', 'photo'],
+      summary: `Deshizo la aprobación del cambio de ${m.name}`,
+    });
   });
 }
 

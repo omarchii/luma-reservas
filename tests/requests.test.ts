@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, photo, profileChangeRequest, teamMember } from '@/db/schema';
+import { auditLog, notification, photo, profileChangeRequest, publication, teamMember } from '@/db/schema';
 import { ConflictError } from '@/lib/errors';
 import { countUnread, listNotifications } from '@/lib/notifications/service';
 import { setUserPermission, syncCatalog, type Actor } from '@/lib/permissions/service';
@@ -17,6 +17,7 @@ import {
   listPendingRequests,
   rejectProfileChange,
   submitProfileChange,
+  undoApproval,
   withdrawProfileChange,
 } from '@/lib/team/requests';
 import { ADJUST_REASONS } from '@/lib/team/adjust-reasons';
@@ -431,5 +432,121 @@ describe('aprobar y rechazar', () => {
     await expect(listPendingRequests(db, coach)).rejects.toThrow('No tienes permiso');
     await expect(countPendingRequests(db, recepcion)).rejects.toThrow('No tienes permiso');
     await expect(getRequestForReview(db, storage, coach, id)).rejects.toThrow('No tienes permiso');
+  });
+});
+
+describe('deshacer la aprobación', () => {
+  async function aprobada(bio = 'Bio nueva.') {
+    const { id } = await submitProfileChange(db, coach, { bio, certification: 'Certificada en Reformer', photoId: null });
+    await approveProfileChange(db, duena, id, {}, await visto(id));
+    return id;
+  }
+  const solicitud = async (id: string) => (await db.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, id)))[0];
+
+  it('al aprobar se guarda cómo estaba la ficha y la versión que quedó', async () => {
+    const id = await aprobada();
+    expect((await solicitud(id)).before).toEqual({ bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: null, version: 2 });
+  });
+
+  it('la revisión dice quién aprobó y que sí se puede deshacer', async () => {
+    const id = await aprobada();
+    const review = await getRequestForReview(db, storage, duena, id);
+    expect(review).toMatchObject({ undoBlocker: null, reviewerName: 'Ximena' });
+  });
+
+  it('devuelve la ficha y deja la solicitud por revisar', async () => {
+    const id = await aprobada();
+    await undoApproval(db, duena, id);
+    expect(await ficha()).toMatchObject({ bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: null, version: 3 });
+    expect(await solicitud(id)).toMatchObject({ status: 'en_revision', reviewedBy: null, reviewedAt: null, before: null });
+    expect(await listPendingRequests(db, duena)).toHaveLength(1);
+    expect((await getMyProfile(db, storage, coach))?.open?.id).toBe(id);
+    const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'perfil.deshacer_aprobacion'));
+    expect(log).toMatchObject({ entity: 'equipo', entityId: fichaId, summary: 'Deshizo la aprobación del cambio de Gaby' });
+  });
+
+  it('borra el aviso de la coach y vuelve a avisar a quienes aprueban', async () => {
+    const id = await aprobada();
+    expect((await listNotifications(db, coach.id)).map((n) => n.message)).toContain('Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.');
+    await undoApproval(db, duena, id);
+    expect(await listNotifications(db, coach.id)).toHaveLength(0);
+    expect(await countUnread(db, duena2.id)).toBe(1);
+    const [n] = await listNotifications(db, duena2.id);
+    expect(n).toMatchObject({ message: 'Gaby pidió cambiar la presentación y la certificación', href: `/panel/equipo/solicitudes/${id}` });
+    // Y se puede volver a aprobar.
+    await approveProfileChange(db, duena, id, {}, await visto(id));
+    expect(await ficha()).toMatchObject({ bio: 'Bio nueva.', version: 4 });
+  });
+
+  it('el aviso de la respuesta no se cierra con los de las dueñas', async () => {
+    const id = await aprobada();
+    const rows = await db.select().from(notification).where(eq(notification.userId, coach.id));
+    expect(rows).toEqual([expect.objectContaining({ refId: `respuesta:${id}`, readAt: null })]);
+  });
+
+  it('devuelve la foto de antes, si todavía existe', async () => {
+    const img = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+    const vieja = await storePhoto(db, storage, img, 'equipo', 'center', duena.id);
+    await db.update(teamMember).set({ photoId: vieja.id }).where(eq(teamMember.id, fichaId));
+    const nueva = await storePhoto(db, storage, img, 'equipo', 'center', coach.id);
+    const otra = await submitProfileChange(db, coach, { bio: 'Bio vieja.', certification: 'Pilates Reformer', photoId: nueva.id });
+    await approveProfileChange(db, duena, otra.id, {}, await visto(otra.id));
+    expect((await ficha()).photoId).toBe(nueva.id);
+    await undoApproval(db, duena, otra.id);
+    expect((await ficha()).photoId).toBe(vieja.id);
+
+    // Si la foto de antes ya se borró, no se deshace.
+    await approveProfileChange(db, duena, otra.id, {}, await visto(otra.id));
+    await db.delete(photo).where(eq(photo.id, vieja.id));
+    await expect(undoApproval(db, duena, otra.id)).rejects.toThrow('Ya no se puede deshacer: la foto que tenía antes ya no está.');
+    expect((await ficha()).photoId).toBe(nueva.id);
+  });
+
+  it('no se deshace si la ficha cambió después', async () => {
+    const id = await aprobada();
+    const f = await ficha();
+    await updateTeamMember(db, duena, fichaId, { name: f.name, role: f.role, certification: f.certification, bio: 'Otra cosa.', kind: f.kind, photoId: f.photoId }, { expectedVersion: f.version });
+    await expect(undoApproval(db, duena, id)).rejects.toThrow('Ya no se puede deshacer: el perfil cambió después de aprobarlo.');
+    expect((await getRequestForReview(db, storage, duena, id))?.undoBlocker).toBe('Ya no se puede deshacer: el perfil cambió después de aprobarlo.');
+  });
+
+  it('no se deshace si se publicó después', async () => {
+    const id = await aprobada();
+    await db.insert(publication).values({ status: 'lista', snapshot: {}, requestedBy: duena.id, startedAt: new Date(Date.now() + 1000), finishedAt: new Date(Date.now() + 2000) });
+    await expect(undoApproval(db, duena, id)).rejects.toThrow('Ya no se puede deshacer: el cambio ya se publicó.');
+  });
+
+  it('no se deshace si está publicando desde después', async () => {
+    const id = await aprobada();
+    await db.insert(publication).values({ status: 'publicando', snapshot: {}, requestedBy: duena.id, startedAt: new Date(Date.now() + 1000) });
+    await expect(undoApproval(db, duena, id)).rejects.toThrow('Ya no se puede deshacer: el cambio ya se publicó.');
+  });
+
+  it('no se deshace si la coach mandó otra propuesta', async () => {
+    const id = await aprobada();
+    await submitProfileChange(db, coach, cambio('Bio más nueva.'));
+    await expect(undoApproval(db, duena, id)).rejects.toThrow('Ya no se puede deshacer: la coach mandó otra propuesta.');
+  });
+
+  it('una aprobación que no cambió nada no se deshace', async () => {
+    const { id } = await submitProfileChange(db, coach, { bio: 'Bio nueva.', certification: 'Pilates Reformer', photoId: null });
+    await approveProfileChange(db, duena, id, { bio: 'Bio vieja.' }, await visto(id));
+    expect((await solicitud(id)).before).toBeNull();
+    await expect(undoApproval(db, duena, id)).rejects.toThrow('Esta aprobación no cambió nada, así que no hay nada que deshacer.');
+  });
+
+  it('una solicitud por revisar o con ajuste pedido no se deshace', async () => {
+    const { id } = await submitProfileChange(db, coach, cambio('Bio nueva.'));
+    expect((await getRequestForReview(db, storage, duena, id))?.undoBlocker).toBeNull();
+    await expect(undoApproval(db, duena, id)).rejects.toThrow('no hay nada que deshacer');
+    await rejectProfileChange(db, duena, id, 'Ajusta esto, por favor.', await visto(id));
+    await expect(undoApproval(db, duena, id)).rejects.toThrow('no hay nada que deshacer');
+  });
+
+  it('solo quien puede aprobar, y con un id que existe', async () => {
+    const id = await aprobada();
+    await expect(undoApproval(db, coach, id)).rejects.toThrow('No tienes permiso');
+    await expect(undoApproval(db, duena, 'no-es-un-id')).rejects.toThrow('No encontramos esa solicitud');
+    expect(await ficha()).toMatchObject({ bio: 'Bio nueva.' });
   });
 });
