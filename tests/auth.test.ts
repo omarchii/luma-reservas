@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { rateLimit, user } from '@/db/schema';
-import { insertMember, setMemberActive } from '@/lib/accounts/service';
+import { rateLimit, session, user } from '@/db/schema';
+import { getMember, insertMember, setMemberActive } from '@/lib/accounts/service';
 import { createAuth, DISABLED_AUTH_PATHS, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { createInviteSender } from '@/lib/invite';
@@ -46,6 +46,21 @@ function post(path: string, body: unknown = {}) {
     body: JSON.stringify(body),
   }));
 }
+
+describe('último ingreso', () => {
+  it('se guarda en la cuenta al entrar y se queda aunque salga o la desactiven', async () => {
+    await setPassword();
+    const before = Date.now();
+    const res = await auth.api.signInEmail({ body: { email: 'gaby@correo.mx', password: 'gaby-nueva-123' } });
+    const [u] = await db.select({ last: user.lastSignInAt }).from(user).where(eq(user.id, id));
+    expect(u.last).toBeInstanceOf(Date);
+    expect(u.last!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    await auth.api.signOut({ headers: new Headers({ Authorization: `Bearer ${res.token}` }) }).catch(() => undefined);
+    await db.delete(session).where(eq(session.userId, id));
+    await db.update(user).set({ active: false }).where(eq(user.id, id));
+    expect((await getMember(db, id))?.lastSignInAt?.getTime()).toBe(u.last!.getTime());
+  });
+});
 
 describe('cuenta desactivada', () => {
   it('no puede iniciar sesión, y al reactivarla sí', async () => {
