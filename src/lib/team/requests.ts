@@ -363,7 +363,8 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
 
 export async function rejectProfileChange(db: Db, actor: Actor, id: string, rawReason: unknown, opts: ReviewOpts) {
   assertCan(actor, 'perfil.aprobar');
-  const reason = parseInput(limitedText('rejectReason', { label: 'El mensaje', required: 'Escríbele qué ajustar.' }), rawReason ?? '');
+  const { rejectReason: reason } = parseInput(z.object({ rejectReason: limitedText('rejectReason', { label: 'El mensaje' }) }), { rejectReason: rawReason ?? '' });
+  if (!reason) throw new UserFacingError('Escríbele qué ajustar.', 'rejectReason');
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   await db.transaction(async (tx) => {
     const { r, m } = await openForReview(tx, actor, id, opts, 'rechazar');

@@ -309,6 +309,8 @@ describe('aprobar y rechazar', () => {
   it('pedir un ajuste exige el mensaje', async () => {
     const id = await abrir();
     await expect(rejectProfileChange(db, duena, id, '   ', await visto(id))).rejects.toThrow('Escríbele qué ajustar.');
+    const err = await rejectProfileChange(db, duena, id, '   ', await visto(id)).catch((e) => e);
+    expect(err.field).toBe('rejectReason');
   });
 
   it('el aviso a la coach dice quién le pidió el ajuste', async () => {
