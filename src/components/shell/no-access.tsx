@@ -1,11 +1,30 @@
 import { Lock } from 'lucide-react';
+import Link from 'next/link';
+import { EmptyState } from '@/components/kit/empty-state';
+import { buttonVariants } from '@/components/ui/button';
 
+/**
+ * Sección sin permiso (diseño 12, "Sin acceso"): un vacío con nicho, no un error. Dice quién la lleva
+ * y deja volver a Inicio.
+ */
 export function NoAccess() {
   return (
-    <div className="mx-auto max-w-md rounded-2xl border border-border bg-card p-8 text-center">
-      <Lock className="mx-auto mb-4 size-8 text-muted-foreground" aria-hidden />
-      <h1 className="mb-2 font-heading text-2xl">No tienes acceso a esta sección</h1>
-      <p className="text-muted-foreground">Si la necesitas, pídele acceso a una dueña.</p>
-    </div>
+    <EmptyState
+      level={1}
+      className="rise max-w-[520px] pt-14"
+      icon={<Lock />}
+      title={
+        <>
+          Esta parte la llevan <em className="hl">las dueñas</em>
+        </>
+      }
+      action={
+        <Link href="/panel" className={buttonVariants({ size: 'lg' })}>
+          Volver al inicio
+        </Link>
+      }
+    >
+      <p className="text-[17px]">Si necesitas algo de aquí, pídeselo a cualquiera de ellas.</p>
+    </EmptyState>
   );
 }

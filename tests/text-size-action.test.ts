@@ -11,7 +11,6 @@ vi.mock('@/lib/session', () => ({
   requirePanelSession: async () => state.session,
   requireMember: async () => null,
 }));
-vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 
 const { setTextSizeAction } = await import('@/app/panel/cuenta/text-size-action');
 

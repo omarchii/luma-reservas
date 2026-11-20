@@ -20,6 +20,7 @@ export function Segmented<T extends string>({
   onChange,
   label,
   labelledBy,
+  describedBy,
   disabled = false,
   busyValue,
   selectOnFocus = true,
@@ -32,6 +33,8 @@ export function Segmented<T extends string>({
   /** Nombre del grupo para el lector (si no hay un texto visible que lo nombre). */
   label?: string;
   labelledBy?: string;
+  /** Id del texto que describe el grupo (por ejemplo, un mensaje de error). */
+  describedBy?: string;
   disabled?: boolean;
   /** La opción que se está guardando: se marca como ocupada. */
   busyValue?: T | null;
@@ -74,6 +77,7 @@ export function Segmented<T extends string>({
       role="radiogroup"
       aria-label={label}
       aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
       aria-disabled={disabled || undefined}
       className={cn('inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-tint p-1 [scrollbar-width:none]', className)}
     >
