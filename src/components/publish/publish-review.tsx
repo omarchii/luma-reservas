@@ -35,6 +35,28 @@ export function PublishPageHead() {
 }
 
 /** "Vas a publicar": la usan la página /panel/publicar (teléfono) y el panel lateral (computadora). */
+function useStickyHeight() {
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => stop.current?.(), []);
+  return useCallback((el: HTMLDivElement | null) => {
+    stop.current?.();
+    stop.current = null;
+    if (!el) return;
+    const root = document.documentElement;
+    const apply = () => {
+      if (el.offsetHeight === 0) root.style.removeProperty('--sticky-h');
+      else root.style.setProperty('--sticky-h', `${el.offsetHeight + 12}px`);
+    };
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    stop.current = () => {
+      ro.disconnect();
+      root.style.removeProperty('--sticky-h');
+    };
+  }, []);
+}
+
 export function PublishReview() {
   const { view, busy, outcome, clearOutcome, publish, revert, registerReview } = usePublish();
   useEffect(() => registerReview(), [registerReview]);
@@ -81,8 +103,10 @@ export function PublishReview() {
   const names = [...new Set(view.changes.flatMap((c) => (c.who ? [c.who] : [])))];
 
   // Va en dos lugares (al costado en ancho, pegado abajo en angosto) y solo uno se ve: cada uno con su nota.
-  const publishBlock = (where: string, className: string) => (
-    <div className={cn('flex flex-col gap-2', className)}>
+  // Los avisos (sonner) van arriba del botón pegado: su alto queda en --sticky-h mientras se ve en angosto.
+  const stickyBar = useStickyHeight();
+  const publishBlock = (where: string, className: string, ref?: React.Ref<HTMLDivElement>) => (
+    <div ref={ref} className={cn('flex flex-col gap-2', className)}>
       <Button size="lg" className="w-full" disabled={disabled} aria-describedby={view.readOnly ? `ver-como-${where}` : undefined} onClick={() => void publish()}>
         <Send aria-hidden />
         {busy ? 'Publicando…' : publishButtonText(view.count)}
@@ -178,7 +202,7 @@ export function PublishReview() {
             )}
             <ChangeList changes={view.changes} busy={busy || view.readOnly} canRevert={!running} onRevert={onRevert} />
             {/* En angosto (teléfono y panel lateral) el botón se queda pegado abajo (diseño .actbar). */}
-            {!failed && !running && publishBlock('abajo', 'sticky bottom-[calc(var(--bottom-h)+0.75rem)] z-10 rounded-xl bg-background/90 p-2 backdrop-blur-sm @3xl:hidden')}
+            {!failed && !running && publishBlock('abajo', 'sticky bottom-[calc(var(--bottom-h)+0.75rem)] z-10 rounded-xl bg-background/90 p-2 backdrop-blur-sm @3xl:hidden', stickyBar)}
           </div>
         </div>
       </div>

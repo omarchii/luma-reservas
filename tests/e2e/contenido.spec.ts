@@ -411,19 +411,20 @@ test.describe('Ver como, con la dueña', () => {
     await expect(menu.getByRole('link', { name: 'Usuarios' })).toHaveCount(0);
 
     await menu.getByRole('link', { name: 'Mi perfil' }).click();
-    await expect(page.getByRole('heading', { name: 'Mi perfil', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
 
-    // Subir una foto se rechaza en el mismo selector, y no queda como propuesta.
+    // Subir una foto se rechaza y no queda como propuesta.
     await uploadPhoto(page, VERTICAL);
-    await expect(page.getByRole('group', { name: 'Foto', exact: true }).getByRole('alert')).toHaveText(VIEW_AS_BLOCKED);
+    // El rechazo se avisa dentro de la hoja "Acomodar la foto", que sigue abierta para reintentar o cancelar.
+    await expect(page.getByRole('dialog', { name: 'Acomodar la foto' }).getByRole('alert')).toHaveText(VIEW_AS_BLOCKED);
     await expect(page.getByRole('region', { name: 'Cómo quedaría' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Dejar mi foto actual' })).toHaveCount(0);
 
     // Guardar también se rechaza.
     await reload(page);
-    await page.getByLabel('Bio', { exact: true }).fill('Esto no se debe guardar.');
-    await page.getByRole('button', { name: 'Enviar para revisión' }).click();
-    await expect(page.getByRole('alert').filter({ hasText: VIEW_AS_BLOCKED })).toBeVisible();
+    await page.getByLabel('Tu presentación', { exact: true }).fill('Esto no se debe guardar.');
+    await page.getByRole('button', { name: 'Mandar a revisión' }).click();
+    await expect(page.getByRole('region', { name: 'Cambios sin guardar' }).getByText(VIEW_AS_BLOCKED)).toBeVisible();
     await expect(page.getByText('En revisión')).toHaveCount(0);
 
     await banner.getByRole('button', { name: 'Volver a mi cuenta' }).click();
@@ -494,7 +495,7 @@ test.describe('con la coach', () => {
   test('sube una foto nueva y puede dejar la que ya tiene', async ({ page, isMobile }) => {
     // Su tarjeta: a la derecha en computadora; en el teléfono, en una hoja con "Ver mi tarjeta".
     async function card(look: (c: Locator) => Promise<void>) {
-      if (!isMobile) return look(page.getByRole('region', { name: 'Tu tarjeta' }));
+      if (!isMobile) return look(page.getByRole('region', { name: 'Tu tarjeta', exact: true }));
       await page.getByRole('button', { name: 'Ver mi tarjeta' }).click();
       const sheet = page.getByRole('dialog', { name: 'Tu tarjeta' });
       await look(sheet);

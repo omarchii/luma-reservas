@@ -2,7 +2,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { LAST_PUBLISH_FAILED, PUBLISH_DONE } from '../../src/lib/publish/messages';
-import { COACH, DUENA, ensureGalleryDescribed, reload, visit } from './helpers';
+import { COACH, DUENA, HORIZONTAL, ensureGalleryDescribed, reload, uploadPhoto, visit } from './helpers';
 
 // El servidor de pruebas lee este archivo (playwright.config): "falla" hace que la publicación termine mal.
 // Sin archivo, todo sale bien. Cada prueba lo pone si lo necesita y se borra al terminar.
@@ -183,15 +183,23 @@ test.describe('Publicar con una foto sin descripción (dueña)', () => {
   test('se puede publicar: la foto sale como decorativa', async ({ page }, info) => {
     // Cambia la galería que comparten los dos proyectos: solo en computadora.
     test.skip(info.project.name !== 'computadora', 'Cambia datos que comparten los dos proyectos: solo en computadora.');
-    await visit(page, '/panel/galeria');
-    await page.getByRole('button', { name: /^Foto 3,/ }).click();
-    const alt = page.getByRole('region', { name: /^Foto 3 / }).getByLabel('Descripción', { exact: true });
-    const before = await alt.inputValue();
+    // Se usa la foto cuadrada 2: si el espacio aún no tiene foto, se sube una y se describe.
+    const slot = page.getByRole('region', { name: /^Foto 2 / });
+    const alt = slot.getByLabel('Descripción', { exact: true });
     const save = async () => {
       await page.getByRole('button', { name: 'Guardar cambios' }).click();
       await expect(page.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
     };
+    await visit(page, '/panel/galeria');
+    await page.getByRole('button', { name: /^Foto 2,/ }).click();
+    if ((await alt.count()) === 0) {
+      await uploadPhoto(slot, HORIZONTAL);
+      await expect(alt).toBeVisible();
+      await alt.fill('Reformers frente a la ventana del estudio');
+      await save();
+    }
+    const before = await alt.inputValue();
     await alt.fill('');
     await save();
     try {
@@ -201,8 +209,8 @@ test.describe('Publicar con una foto sin descripción (dueña)', () => {
     } finally {
       // Se deja como estaba (sin publicar nada).
       await visit(page, '/panel/galeria');
-      await page.getByRole('button', { name: /^Foto 3,/ }).click();
-      await page.getByRole('region', { name: /^Foto 3 / }).getByLabel('Descripción', { exact: true }).fill(before);
+      await page.getByRole('button', { name: /^Foto 2,/ }).click();
+      await alt.fill(before);
       if (before !== '') await save();
     }
   });
