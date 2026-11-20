@@ -16,6 +16,11 @@ describe('matchItems', () => {
   it('sin texto devuelve las secciones', () => {
     expect(matchItems(items, '').every((i) => i.kind === 'seccion')).toBe(true);
   });
+  it('sin texto muestra todas las secciones; con texto, máximo 8', () => {
+    const many: SearchItem[] = Array.from({ length: 10 }, (_, n) => ({ kind: 'seccion', label: `Sección ${n}`, href: `/panel/s${n}` }));
+    expect(matchItems(many, '')).toHaveLength(10);
+    expect(matchItems(many, 'seccion')).toHaveLength(8);
+  });
   it('busca también en la pista, después del nombre', () => {
     const more: SearchItem[] = [
       { kind: 'seccion', label: 'Estudio', hint: 'Teléfono, dirección, horario y redes', href: '/panel/estudio' },

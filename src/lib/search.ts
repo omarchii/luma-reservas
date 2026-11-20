@@ -39,10 +39,13 @@ function score(item: SearchItem, q: string) {
   return -1;
 }
 
-/** Primero lo que empieza una palabra con lo escrito, luego lo que lo contiene. Sin texto, las secciones. Máximo 8. */
+/**
+ * Primero lo que empieza una palabra con lo escrito, luego lo que lo contiene. Máximo 8.
+ * Sin texto, todas las secciones que la persona puede abrir (sin tope: es su menú completo).
+ */
 export function matchItems(items: SearchItem[], query: string): SearchItem[] {
   const q = norm(query);
-  if (!q) return items.filter((i) => i.kind === 'seccion').slice(0, MAX);
+  if (!q) return items.filter((i) => i.kind === 'seccion');
   return items
     .map((i) => ({ i, score: score(i, q) }))
     .filter((x) => x.score >= 0)

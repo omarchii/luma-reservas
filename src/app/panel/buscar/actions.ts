@@ -25,6 +25,8 @@ export async function searchItemsAction(): Promise<ActionResult<SearchItem[]>> {
       can(viewer, 'equipo.editar')
         ? db.select({ id: teamMember.id, name: teamMember.name, role: teamMember.role }).from(teamMember).orderBy(asc(teamMember.sortOrder), asc(teamMember.name))
         : [],
+      // Hoy toda cuenta es del panel. Cuando lleguen las cuentas de clientas (reservas), aquí se filtra
+      // a las del equipo: Usuarios solo gestiona a quien entra al panel.
       can(viewer, 'cuentas.gestionar') ? db.select({ id: user.id, name: user.name, email: user.email }).from(user).orderBy(asc(user.name)) : [],
     ]);
     return [

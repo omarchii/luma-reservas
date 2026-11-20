@@ -2,6 +2,7 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { KeyRound, Search, UserRound, X, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { searchItemsAction } from '@/app/panel/buscar/actions';
@@ -32,10 +33,21 @@ function iconFor(item: SearchItem): LucideIcon {
   return nav ? NAV_ICONS[nav.icon] : Search;
 }
 
-/** Hay otra ventana encima (una hoja, una confirmación): el atajo no la tapa. */
+/**
+ * Hay otra ventana a la vista (una hoja, una confirmación): el atajo no la tapa. Solo cuentan las visibles:
+ * una ventana que se queda en la página oculta no bloquea. El aviso de errores de Next en desarrollo
+ * vive dentro de su propio shadow DOM: querySelectorAll no lo ve y tampoco bloquea.
+ */
 function anotherDialogOpen(own: HTMLElement | null) {
-  return [...document.querySelectorAll('[role="dialog"],[role="alertdialog"]')].some((el) => el !== own);
+  return [...document.querySelectorAll<HTMLElement>('[role="dialog"],[role="alertdialog"]')].some(
+    (el) => el !== own && (typeof el.checkVisibility === 'function' ? el.checkVisibility() : el.getClientRects().length > 0),
+  );
 }
+
+/** Ctrl, ⌘, Mayús o la rueda: el navegador abre el enlace en otra pestaña o ventana, como siempre. */
+const opensElsewhere = (e: React.MouseEvent) => e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
+
+const LOAD_FAILED = 'No pude cargar la búsqueda. Revisa tu conexión y toca «Volver a intentar».';
 
 /**
  * Buscador "Buscar o ir a…" (P3 `.cmdk`): ventana al centro que se abre con Ctrl K / ⌘ K o con el botón
@@ -57,11 +69,11 @@ export function CommandPalette() {
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDivElement>(null);
-  // Cada apertura pide la lista de nuevo; una respuesta de una apertura anterior se ignora.
+  const trigger = useRef<HTMLButtonElement>(null);
+  // Cada carga lleva su número; una respuesta de una carga anterior (o de una apertura anterior) se ignora.
   const request = useRef(0);
-  // Enter antes de que llegue la lista: se abre el primer resultado en cuanto llegue.
-  const pendingEnter = useRef(false);
-  const queryRef = useRef('');
+  // Enter antes de que llegue la lista: lo escrito en ese momento. Se abre su primer resultado cuando llegue.
+  const pendingEnter = useRef<string | null>(null);
 
   const go = useCallback(
     (item: SearchItem | undefined) => {
@@ -72,38 +84,46 @@ export function CommandPalette() {
     [router],
   );
 
-  const openPalette = useCallback(() => {
-    if (!isDesktop()) return;
+  /** Pide lo que se puede encontrar. Al abrir y con «Volver a intentar». */
+  const load = useCallback(() => {
     const n = ++request.current;
-    pendingEnter.current = false;
-    queryRef.current = '';
-    setQuery('');
-    setActive(0);
     setItems(null);
     setError(null);
-    setOpen(true);
     searchItemsAction().then(
       (r) => {
         if (n !== request.current) return;
         if (!r.ok) {
-          setError(r.message);
+          pendingEnter.current = null;
+          setError(`${r.message} Toca «Volver a intentar».`);
           return;
         }
         setItems(r.data);
-        if (pendingEnter.current) {
-          pendingEnter.current = false;
-          go(groupItems(matchItems(r.data, queryRef.current)).flatMap((g) => g.items)[0]);
+        const typed = pendingEnter.current;
+        if (typed !== null) {
+          pendingEnter.current = null;
+          go(groupItems(matchItems(r.data, typed)).flatMap((g) => g.items)[0]);
         }
       },
       () => {
-        if (n === request.current) setError('No pude cargar la búsqueda. Revisa tu conexión y vuelve a abrirla.');
+        if (n !== request.current) return;
+        pendingEnter.current = null;
+        setError(LOAD_FAILED);
       },
     );
   }, [go]);
 
+  const openPalette = useCallback(() => {
+    if (!isDesktop()) return;
+    pendingEnter.current = null;
+    setQuery('');
+    setActive(0);
+    setOpen(true);
+    load();
+  }, [load]);
+
   const close = useCallback(() => {
     request.current++;
-    pendingEnter.current = false;
+    pendingEnter.current = null;
     setOpen(false);
   }, []);
 
@@ -142,9 +162,10 @@ export function CommandPalette() {
   const loading = open && items === null && !error;
 
   // El resultado elegido siempre a la vista.
+  const hasResults = flat.length > 0;
   useEffect(() => {
-    if (open && flat.length) document.getElementById(optionId(current))?.scrollIntoView({ block: 'nearest' });
-  });
+    if (open && hasResults) document.getElementById(`${id}-op-${current}`)?.scrollIntoView({ block: 'nearest' });
+  }, [open, hasResults, current, id]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
@@ -154,9 +175,12 @@ export function CommandPalette() {
       e.preventDefault();
       setActive(Math.max(0, current - 1));
     } else if (e.key === 'Enter') {
+      // Enter que confirma una palabra del teclado del idioma (IME) no abre nada.
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       e.preventDefault();
-      if (items === null) pendingEnter.current = !error;
-      else go(flat[current]);
+      if (items === null) {
+        if (!error) pendingEnter.current = query;
+      } else go(flat[current]);
     }
   };
 
@@ -173,6 +197,7 @@ export function CommandPalette() {
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         onClick={openPalette}
         aria-haspopup="dialog"
@@ -193,6 +218,8 @@ export function CommandPalette() {
             ref={popup}
             aria-label="Buscar o ir a"
             initialFocus={input}
+            // Al cerrar, el foco vuelve al botón del menú (también si se abrió con el atajo).
+            finalFocus={trigger}
             className="fixed top-[12vh] left-1/2 z-[71] w-[min(600px,calc(100vw-24px))] -translate-x-1/2 overflow-hidden rounded-[var(--r-l)] bg-surface text-ink shadow-lift ring-1 ring-border outline-none transition-[translate,scale,opacity] duration-(--t-base) ease-out-soft data-starting-style:-translate-y-3 data-starting-style:scale-[.97] data-starting-style:opacity-0 data-ending-style:-translate-y-3 data-ending-style:scale-[.97] data-ending-style:opacity-0 motion-reduce:transition-none"
           >
             <div className="flex items-center gap-3 border-b border-border pr-2 pl-4.5">
@@ -211,7 +238,6 @@ export function CommandPalette() {
                 placeholder="¿A dónde vamos?"
                 value={query}
                 onChange={(e) => {
-                  queryRef.current = e.target.value;
                   setQuery(e.target.value);
                   setActive(0);
                 }}
@@ -234,8 +260,13 @@ export function CommandPalette() {
                     const Icon = iconFor(item);
                     const selected = i === current;
                     return (
-                      <div
+                      // Enlace de verdad para que Ctrl/⌘ + clic o la rueda lo abran en otra pestaña.
+                      // Fuera del orden del Tab: con el teclado se elige desde el campo.
+                      <Link
                         key={item.href}
+                        href={item.href}
+                        prefetch={false}
+                        tabIndex={-1}
                         id={optionId(i)}
                         role="option"
                         aria-selected={selected}
@@ -244,13 +275,17 @@ export function CommandPalette() {
                         onMouseMove={() => {
                           if (!selected) setActive(i);
                         }}
-                        onClick={() => go(item)}
-                        className={cn('flex min-h-12 cursor-pointer items-center gap-3 rounded-[12px] px-3', selected && 'bg-tint')}
+                        onClick={(e) => {
+                          if (opensElsewhere(e)) return;
+                          e.preventDefault();
+                          go(item);
+                        }}
+                        className={cn('flex min-h-12 items-center gap-3 rounded-[12px] px-3 text-ink no-underline', selected && 'bg-tint')}
                       >
                         <Icon className="size-5 shrink-0" aria-hidden />
                         <span className="min-w-0 truncate">{item.label}</span>
                         {item.hint ? <span className="ml-auto min-w-0 shrink truncate pl-3 text-base text-muted-ink">{item.hint}</span> : null}
-                      </div>
+                      </Link>
                     );
                   })}
                 </div>
@@ -263,9 +298,22 @@ export function CommandPalette() {
                 Cargando…
               </p>
             ) : error ? (
-              <p role="alert" className="px-5 py-4.5 text-err-ink">
-                {error}
-              </p>
+              <div className="flex flex-wrap items-center gap-3 px-5 py-4.5">
+                <p role="alert" className="min-w-0 flex-1 text-err-ink">
+                  {error}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    // El botón desaparece al cargar: el foco vuelve al campo.
+                    input.current?.focus();
+                    load();
+                  }}
+                  className="min-h-11 shrink-0 rounded-full border border-ink px-5 font-medium text-ink hover:bg-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                >
+                  Volver a intentar
+                </button>
+              </div>
             ) : flat.length === 0 ? (
               <p className="px-5 py-4.5 text-muted-ink">{status}</p>
             ) : null}
