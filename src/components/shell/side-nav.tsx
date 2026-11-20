@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { ArchPortrait } from '@/components/kit/arch-portrait';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
+import { CommandPalette } from './command-palette';
 import { NAV_ICONS } from './nav-icons';
 import { AVISOS_HREF, isActive, navGroups, type NavItem } from './nav-items';
 
@@ -31,6 +32,8 @@ export function SideNav({ permissions, badges, person }: { permissions: Readonly
         LÜMA
       </Link>
       <p className="mt-1 mb-4.5 ml-3 text-[13px] leading-[1.4] font-medium tracking-[.12em] text-muted-ink uppercase">Pilates • Coffee • Nutrition</p>
+      {/* Buscar o ir a… (Ctrl K). El menú lateral solo existe en computadora, igual que el buscador. */}
+      <CommandPalette />
       <nav aria-label="Menú principal">
         {groups.map((g) => (
           <div key={g.key}>

@@ -357,3 +357,17 @@ test.describe('con la coach', () => {
     await expect(page.getByRole('button', { name: 'Cambiar foto' })).toBeFocused();
   });
 });
+
+test.describe('Buscador, con la dueña', () => {
+  test.use({ storageState: DUENA });
+
+  test('Ctrl K lleva a la ficha de una coach', async ({ page }, info) => {
+    // El buscador es solo de computadora: en el teléfono no existe.
+    test.skip(info.project.name !== 'computadora', 'El buscador con Ctrl K es solo de computadora.');
+    await visit(page, '/panel');
+    await page.keyboard.press('Control+k');
+    await page.getByRole('combobox', { name: 'Buscar' }).fill('gaby');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1, name: /Gaby/ })).toBeVisible();
+  });
+});
