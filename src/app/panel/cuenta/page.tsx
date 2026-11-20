@@ -8,9 +8,10 @@ import { session } from '@/db/schema';
 import { getAccountExtras } from '@/lib/accounts/self';
 import { getTextSize } from '@/lib/accounts/text-size';
 import { longDateShort, sessionStartLabel } from '@/lib/dates';
-import { requirePanelSession } from '@/lib/session';
+import { can, requirePanelSession } from '@/lib/session';
 import { NameForm } from './name-form';
 import { PasswordForm } from './password-form';
+import { RequestEmailToggle } from './request-email-toggle';
 import { SessionsCard } from './sessions-card';
 import { TextSizePicker } from './text-size-picker';
 
@@ -26,6 +27,10 @@ export default async function CuentaPage() {
   // A una dueña le toca pedírselo a otra dueña; a los demás, a cualquier dueña.
   const askWho = member.role === 'duena' ? 'otra dueña' : 'una dueña';
   const initial = member.name.trim().charAt(0).toUpperCase() || '·';
+  // Solo quien revisa solicitudes, y no en "Ver como" (es un ajuste de la persona real).
+  const showEmailCard = !viewed && can(real, 'perfil.aprobar');
+  // Con la tarjeta de avisos, las siguientes recorren un lugar en la entrada escalonada.
+  const nextI = showEmailCard ? 4 : 3;
 
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col gap-[26px]">
@@ -81,18 +86,25 @@ export default async function CuentaPage() {
           )}
         </Card>
 
-        <Card className="rise gap-3.5 px-5 md:px-6" style={{ '--i': 3 } as React.CSSProperties}>
+        {showEmailCard && (
+          <Card className="rise gap-1 px-5 md:px-6" style={{ '--i': 3 } as React.CSSProperties}>
+            <h2 className="text-[22px]">Avisos por correo</h2>
+            <RequestEmailToggle initial={extras.emailOnRequests} />
+          </Card>
+        )}
+
+        <Card className="rise gap-3.5 px-5 md:px-6" style={{ '--i': nextI } as React.CSSProperties}>
           <h2 className="text-[22px]">Cómo se ve el panel</h2>
           {viewed ? <p className="text-muted-foreground">En «Ver como» no se cambia la letra.</p> : <TextSizePicker initial={textSize} />}
         </Card>
 
         {viewed ? (
-          <Card variant="sunk" className="rise gap-3.5 px-5 md:px-6 lg:col-span-2" style={{ '--i': 4 } as React.CSSProperties}>
+          <Card variant="sunk" className="rise gap-3.5 px-5 md:px-6 lg:col-span-2" style={{ '--i': nextI + 1 } as React.CSSProperties}>
             <h2 className="font-sans text-lg font-medium">Sesión</h2>
             <p className="text-muted-foreground">En &quot;Ver como&quot; no se sale. Usa &quot;Salir de esta vista&quot; arriba.</p>
           </Card>
         ) : (
-          <SessionsCard started={current ? sessionStartLabel(current.createdAt) : null} style={{ '--i': 4 } as React.CSSProperties} />
+          <SessionsCard started={current ? sessionStartLabel(current.createdAt) : null} style={{ '--i': nextI + 1 } as React.CSSProperties} />
         )}
       </div>
     </div>

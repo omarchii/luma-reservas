@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, user } from '@/db/schema';
-import { getAccountExtras, markPasswordChanged, setMyName } from '@/lib/accounts/self';
+import { getAccountExtras, markPasswordChanged, setEmailOnRequests, setMyName } from '@/lib/accounts/self';
 import { longDateShort, sessionStartLabel } from '@/lib/dates';
 import { UserFacingError } from '@/lib/errors';
 import { syncCatalog } from '@/lib/permissions/service';
@@ -81,5 +81,21 @@ describe('cuándo entró', () => {
     expect(sessionStartLabel(new Date('2026-11-20T17:40:00Z'), now)).toBe('hoy a las 12:40 p. m.');
     expect(sessionStartLabel(new Date('2026-11-20T00:12:00Z'), now)).toBe('ayer a las 7:12 p. m.');
     expect(sessionStartLabel(new Date('2026-11-12T18:00:00Z'), now)).toBe('el 12 de noviembre de 2026');
+  });
+});
+
+describe('setEmailOnRequests', () => {
+  it('apaga y enciende el correo de las propuestas', async () => {
+    const me = await makeMember(db, { name: 'Ximena' });
+    expect(await setEmailOnRequests(db, me, false)).toBe(false);
+    expect((await getAccountExtras(db, me.id)).emailOnRequests).toBe(false);
+    expect(await setEmailOnRequests(db, me, true)).toBe(true);
+    expect((await getAccountExtras(db, me.id)).emailOnRequests).toBe(true);
+  });
+
+  it('sin permiso de revisar solicitudes da error y no cambia nada', async () => {
+    const coach = await makeMember(db, { name: 'Gaby', role: 'coach' });
+    await expect(setEmailOnRequests(db, coach, false)).rejects.toThrow('No tienes permiso');
+    expect((await getAccountExtras(db, coach.id)).emailOnRequests).toBe(true);
   });
 });

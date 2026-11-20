@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { user } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
-import type { Actor } from '@/lib/permissions/service';
+import { assertCan, type Actor } from '@/lib/permissions/service';
 import { parseInput } from '@/lib/validation';
 
 // La misma regla que el nombre en Usuarios (src/lib/accounts/service.ts, nameSchema), dicha en tú.
@@ -36,4 +36,12 @@ export async function markPasswordChanged(db: DbOrTx, userId: string, when = new
 export async function getAccountExtras(db: DbOrTx, userId: string): Promise<{ passwordChangedAt: Date | null; emailOnRequests: boolean }> {
   const [u] = await db.select({ passwordChangedAt: user.passwordChangedAt, emailOnRequests: user.emailOnRequests }).from(user).where(eq(user.id, userId));
   return u ?? { passwordChangedAt: null, emailOnRequests: true };
+}
+
+/** Mi cuenta › Avisos por correo: si le llega correo cuando una coach propone un cambio. Devuelve cómo quedó. */
+export async function setEmailOnRequests(db: DbOrTx, actor: Actor, on: boolean): Promise<boolean> {
+  assertCan(actor, 'perfil.aprobar');
+  const value = on === true;
+  await db.update(user).set({ emailOnRequests: value }).where(eq(user.id, actor.id));
+  return value;
 }

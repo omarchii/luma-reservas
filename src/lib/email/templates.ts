@@ -1,5 +1,6 @@
 import type { EmailMessage } from './drivers';
 import type { EmailFooter } from './footer';
+import { joinEs } from '@/lib/text';
 import { renderEmail } from './layout';
 
 export function accountEmail(opts: { kind: 'invite' | 'reset'; name: string; url: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
@@ -77,6 +78,29 @@ export function tokenEmail(opts: { daysLeft: number; repo: string; footer: Email
       intro: [`${when} Mientras tanto, el botón Publicar en mi página del panel no podrá actualizar la web.`],
       details: steps.map((value, i) => ({ label: `Paso ${i + 1}`, value })),
       reason: 'Recibes este aviso porque tu correo está en CORREO_DESARROLLADOR del sistema de LÜMA.',
+      footer: opts.footer,
+      assetsBase: opts.assetsBase,
+    }),
+  };
+}
+
+/** A quien revisa solicitudes: una coach mandó una propuesta nueva para su perfil. */
+export function requestEmail(opts: { name: string; coach: string; changes: string[]; url: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+  const what = joinEs(opts.changes);
+  const subject = `${opts.coach} propone un cambio a su perfil`;
+  return {
+    subject,
+    ...renderEmail({
+      subject,
+      preheader: `Quiere cambiar ${what}. Revísalo cuando puedas para que no se quede esperando.`,
+      eyebrow: 'Equipo',
+      heading: subject,
+      intro: [`Hola, ${opts.name}: ${opts.coach} quiere cambiar ${what} de su perfil en la página. Nada cambia hasta que lo apruebes y publiques.`],
+      button: { label: 'Revisar la propuesta', url: opts.url },
+      after: ['Puedes aprobarlo tal cual, ajustarlo o pedirle un cambio.'],
+      fallbackLink: true,
+      signoff: 'Nos vemos en el estudio,',
+      reason: 'Recibes este correo porque en tu cuenta de LÜMA tienes encendido "Cuando una coach propone un cambio". Lo apagas en Mi cuenta.',
       footer: opts.footer,
       assetsBase: opts.assetsBase,
     }),

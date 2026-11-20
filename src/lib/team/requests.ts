@@ -1,8 +1,13 @@
-import { and, asc, count, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { notification, photo, profileChangeRequest, teamMember, user } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
+import { sendEmail } from '@/lib/email';
+import { appBaseUrl, emailAssetsBase } from '@/lib/email/assets';
+import type { EmailMessage } from '@/lib/email/drivers';
+import { loadEmailFooter } from '@/lib/email/footer';
+import { requestEmail } from '@/lib/email/templates';
 import { limitedText } from '@/lib/content/schemas';
 import { ConflictError, UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { approverIds, closeNotifications, notifyUsers } from '@/lib/notifications/service';
@@ -146,11 +151,37 @@ async function assertOwnPhoto(tx: DbOrTx, actor: Actor, id: string | null) {
   await assertPhotoExists(tx, id, 'equipo');
 }
 
-export async function submitProfileChange(db: Db, actor: Actor, raw: unknown) {
+/**
+ * Cómo sale el correo a quienes revisan. `defer` recibe los envíos, que siguen después de responder; sin él no
+ * se espera a que terminen (el repo no usa `after()` de next/server). Las pruebas lo usan para esperarlos.
+ */
+export type RequestEmailDeps = { send: (msg: EmailMessage) => Promise<void>; defer?: (p: Promise<unknown>) => void };
+const defaultEmailDeps: RequestEmailDeps = { send: sendEmail };
+
+type Recipient = { id: string; name: string; email: string };
+
+/** Un correo por persona. Si uno no sale, se anota en el registro del servidor y los demás siguen. */
+async function emailApprovers(db: Db, deps: RequestEmailDeps, recipients: Recipient[], req: { id: string; coach: string; changes: string[] }) {
+  if (recipients.length === 0) return;
+  const footer = await loadEmailFooter(db);
+  const assetsBase = emailAssetsBase();
+  const url = `${appBaseUrl()}${reviewHref(req.id)}`;
+  await Promise.allSettled(
+    recipients.map(async (r) => {
+      try {
+        await deps.send({ to: r.email, ...requestEmail({ name: r.name, coach: req.coach, changes: req.changes, url, footer, assetsBase }) });
+      } catch (err) {
+        console.error(`[correo] no salió el aviso de solicitud ${req.id} a ${r.id}`, err);
+      }
+    }),
+  );
+}
+
+export async function submitProfileChange(db: Db, actor: Actor, raw: unknown, deps: RequestEmailDeps = defaultEmailDeps) {
   assertCan(actor, 'perfil.proponer');
   const input = parseInput(proposalInput, raw);
 
-  return db
+  const result = await db
     .transaction(async (tx) => {
       // Orden de bloqueo: ficha y después solicitud. Así no choca con quien liga la ficha a otra cuenta.
       const m = await linkedMember(tx, actor, true);
@@ -174,13 +205,14 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown) {
       if (open) {
         // La misma propuesta otra vez (doble clic, o mandó sin cambiar nada): no se toca ni se vuelve a avisar.
         if (open.bio === proposal.bio && open.certification === proposal.certification && open.photoId === proposal.photoId) {
-          return { id: open.id, replaced: true };
+          return { id: open.id, replaced: true, email: null };
         }
         await tx.update(profileChangeRequest).set({ ...proposal, updatedAt: new Date() }).where(eq(profileChangeRequest.id, open.id));
         await closeNotifications(tx, open.id);
         await notifyUsers(tx, approvers, { message: `${m.name} corrigió su solicitud: ahora pide cambiar ${joinEs(changes)}`, href: reviewHref(open.id), refId: open.id });
         await logAudit(tx, { actorId: actor.id, action: 'perfil.corregir', entity: 'solicitud', entityId: open.id, summary: `${m.name} corrigió su solicitud de cambio` });
-        return { id: open.id, replaced: true };
+        // Corregir no manda correo: el aviso del panel basta.
+        return { id: open.id, replaced: true, email: null };
       }
       const [row] = await tx
         .insert(profileChangeRequest)
@@ -188,13 +220,30 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown) {
         .returning({ id: profileChangeRequest.id });
       await notifyUsers(tx, approvers, { message: `${m.name} pidió cambiar ${joinEs(changes)}`, href: reviewHref(row.id), refId: row.id });
       await logAudit(tx, { actorId: actor.id, action: 'perfil.solicitar', entity: 'solicitud', entityId: row.id, summary: `${m.name} pidió cambiar ${joinEs(changes)}` });
-      return { id: row.id, replaced: false };
+      // Solo en una propuesta nueva: quienes revisan (ya sin la autora y solo activas) con el correo encendido.
+      const recipients = approvers.length
+        ? await tx
+            .select({ id: user.id, name: user.name, email: user.email })
+            .from(user)
+            .where(and(inArray(user.id, approvers), eq(user.emailOnRequests, true)))
+        : [];
+      return { id: row.id, replaced: false, email: { recipients, coach: m.name, changes } };
     })
     .catch((err) => {
       // Dos envíos al mismo tiempo chocan con el índice de "una abierta por ficha".
       if (isUniqueViolation(err)) throw new UserFacingError('Ya estábamos guardando tu solicitud. Recarga la página para verla.');
       throw err;
     });
+
+  // Ya guardada: los correos salen sin hacer esperar a la coach, y un fallo no tumba la propuesta.
+  if (result.email) {
+    const sending = emailApprovers(db, deps, result.email.recipients, { id: result.id, ...result.email }).catch((err: unknown) =>
+      console.error(`[correo] no salió el aviso de solicitud ${result.id}`, err),
+    );
+    if (deps.defer) deps.defer(sending);
+    else void sending;
+  }
+  return { id: result.id, replaced: result.replaced };
 }
 
 export async function withdrawProfileChange(db: Db, actor: Actor) {

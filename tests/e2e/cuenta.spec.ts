@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CUENTA, DUENA, visit } from './helpers';
+import { COACH, CUENTA, DUENA, visit } from './helpers';
 
 const PASSWORD = 'prueba-e2e-123';
 const OTHER = 'otra-clave-e2e-456';
@@ -78,5 +78,29 @@ test.describe('Mi cuenta: cambiar', () => {
     await expect(page).toHaveURL(/\/entrar/);
     await page.goto('/panel/cuenta');
     await expect(page).toHaveURL(/\/entrar/);
+  });
+});
+
+test.describe('Mi cuenta: avisos por correo', () => {
+  test.describe('la dueña', () => {
+    test.use({ storageState: DUENA });
+
+    test('ve el interruptor de las propuestas, encendido', async ({ page }) => {
+      await visit(page, '/panel/cuenta');
+      await expect(page.getByRole('heading', { name: 'Avisos por correo' })).toBeVisible();
+      await expect(page.getByText('Para que no se quede esperando.', { exact: true })).toBeVisible();
+      await expect(page.getByRole('switch', { name: 'Cuando una coach propone un cambio' })).toBeChecked();
+    });
+  });
+
+  test.describe('la coach', () => {
+    test.use({ storageState: COACH });
+
+    test('no ve los avisos por correo', async ({ page }) => {
+      await visit(page, '/panel/cuenta');
+      await expect(page.getByRole('heading', { name: 'Cómo se ve el panel' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Avisos por correo' })).toHaveCount(0);
+      await expect(page.getByRole('switch', { name: 'Cuando una coach propone un cambio' })).toHaveCount(0);
+    });
   });
 });

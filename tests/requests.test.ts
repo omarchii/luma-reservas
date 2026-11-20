@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, notification, photo, profileChangeRequest, publication, teamMember, user } from '@/db/schema';
+import type { EmailMessage } from '@/lib/email/drivers';
 import { ConflictError } from '@/lib/errors';
 import { closeNotifications, countUnread, listNotifications, markAllRead } from '@/lib/notifications/service';
 import { buildPublicSite } from '@/lib/publish/site';
@@ -114,6 +115,67 @@ describe('submitProfileChange', () => {
 
   it('quien no puede proponer, no propone', async () => {
     await expect(submitProfileChange(db, duena, { bio: 'Hola.', certification: '', photoId: null })).rejects.toThrow('No tienes permiso');
+  });
+});
+
+/** Envío de prueba: guarda lo que "salió" y deja esperar a que terminen los envíos de después de responder. */
+function correos(opts: { falla?: boolean } = {}) {
+  const sent: EmailMessage[] = [];
+  const pending: Promise<unknown>[] = [];
+  const send = vi.fn(async (m: EmailMessage) => {
+    if (opts.falla) throw new Error('sin conexión');
+    sent.push(m);
+  });
+  return { sent, send, deps: { send, defer: (p: Promise<unknown>) => void pending.push(p) }, listos: () => Promise.all(pending) };
+}
+
+describe('correo al proponer un cambio', () => {
+  it('le llega a cada dueña con el aviso encendido, con el botón a la solicitud', async () => {
+    const c = correos();
+    const r = await submitProfileChange(db, coach, cambio('Bio nueva.'), c.deps);
+    await c.listos();
+    expect(c.send).toHaveBeenCalledTimes(2);
+    const [xime, vale] = [duena, duena2].map((d) => c.sent.find((m) => m.to === `${d.id}@prueba.mx`)!);
+    expect(xime.subject).toBe('Gaby propone un cambio a su perfil');
+    expect(xime.text).toContain('Hola, Ximena');
+    expect(vale.text).toContain('Hola, Valeria');
+    expect(xime.text).toContain(`/panel/equipo/solicitudes/${r.id}`);
+  });
+
+  it('no le llega a quien lo apagó, ni a una cuenta desactivada, ni a quien la mandó', async () => {
+    await db.update(user).set({ emailOnRequests: false }).where(eq(user.id, duena2.id));
+    await makeMember(db, { name: 'Inés', active: false });
+    // Una coach que también puede revisar: no se avisa a sí misma.
+    const ana = await makeMember(db, { name: 'Ana', role: 'coach', permissions: ['perfil.proponer', 'perfil.aprobar'] });
+    await db.insert(teamMember).values({ name: 'Ana', role: 'Instructora', certification: '', bio: 'Hola.', kind: 'instructora', sortOrder: 2, userId: ana.id });
+    const c = correos();
+    await submitProfileChange(db, ana, { bio: 'Hola de nuevo.', certification: '', photoId: null }, c.deps);
+    await c.listos();
+    expect(c.sent.map((m) => m.to)).toEqual([`${duena.id}@prueba.mx`]);
+  });
+
+  it('corregir una propuesta abierta no manda correo', async () => {
+    await submitProfileChange(db, coach, cambio('Uno.'), correos().deps);
+    const c = correos();
+    const again = await submitProfileChange(db, coach, cambio('Dos.'), c.deps);
+    await c.listos();
+    expect(again.replaced).toBe(true);
+    expect(c.send).not.toHaveBeenCalled();
+  });
+
+  it('si el correo no sale, la solicitud igual queda', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const c = correos({ falla: true });
+      const r = await submitProfileChange(db, coach, cambio('Bio nueva.'), c.deps);
+      await c.listos();
+      expect(c.send).toHaveBeenCalledTimes(2);
+      expect(r.replaced).toBe(false);
+      expect((await getMyProfile(db, storage, coach))?.open?.id).toBe(r.id);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('[correo] no salió el aviso de solicitud'), expect.any(Error));
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 
