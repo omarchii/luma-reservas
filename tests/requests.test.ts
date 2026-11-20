@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, notification, photo, profileChangeRequest, publication, teamMember } from '@/db/schema';
 import { ConflictError } from '@/lib/errors';
-import { countUnread, listNotifications } from '@/lib/notifications/service';
+import { closeNotifications, countUnread, listNotifications, markAllRead } from '@/lib/notifications/service';
+import { buildPublicSite } from '@/lib/publish/site';
 import { setUserPermission, syncCatalog, type Actor } from '@/lib/permissions/service';
 import { storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
@@ -454,10 +455,10 @@ describe('deshacer la aprobación', () => {
     });
   });
 
-  it('la revisión dice quién aprobó y que sí se puede deshacer', async () => {
+  it('la revisión dice que sí se puede deshacer y que el cambio está por publicar', async () => {
     const id = await aprobada();
     const review = await getRequestForReview(db, storage, duena, id);
-    expect(review).toMatchObject({ undoBlocker: null, reviewerName: 'Ximena' });
+    expect(review).toMatchObject({ undoBlocker: null, outcome: 'sin_publicar' });
   });
 
   it('devuelve la ficha y deja la solicitud por revisar', async () => {
@@ -468,14 +469,16 @@ describe('deshacer la aprobación', () => {
     expect(await listPendingRequests(db, duena)).toHaveLength(1);
     expect((await getMyProfile(db, storage, coach))?.open?.id).toBe(id);
     const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'perfil.deshacer_aprobacion'));
-    expect(log).toMatchObject({ entity: 'equipo', entityId: fichaId, summary: 'Deshizo la aprobación del cambio de Gaby' });
+    // Solo los campos que de verdad regresan: la foto no cambió.
+    expect(log).toMatchObject({ entity: 'equipo', entityId: fichaId, fields: ['bio', 'certification'], summary: 'Deshizo la aprobación del cambio de Gaby' });
   });
 
-  it('borra el aviso de la coach y vuelve a avisar a quienes aprueban', async () => {
+  it('borra el aviso de la coach si no lo leyó y vuelve a avisar a quienes aprueban, menos a quien deshizo', async () => {
     const id = await aprobada();
     expect((await listNotifications(db, coach.id)).map((n) => n.message)).toContain('Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.');
     await undoApproval(db, duena, id);
     expect(await listNotifications(db, coach.id)).toHaveLength(0);
+    expect(await countUnread(db, duena.id)).toBe(0);
     expect(await countUnread(db, duena2.id)).toBe(1);
     const [n] = await listNotifications(db, duena2.id);
     expect(n).toMatchObject({ message: 'Gaby pidió cambiar la presentación y la certificación', href: `/panel/equipo/solicitudes/${id}` });
@@ -484,8 +487,18 @@ describe('deshacer la aprobación', () => {
     expect(await ficha()).toMatchObject({ bio: 'Bio nueva.', version: 4 });
   });
 
+  it('si la coach ya leyó el aviso, se queda y dice que se deshizo', async () => {
+    const id = await aprobada();
+    await markAllRead(db, coach.id);
+    await undoApproval(db, duena, id);
+    const [n] = await listNotifications(db, coach.id);
+    expect(n).toMatchObject({ message: 'Se deshizo la aprobación de tu cambio. Tu solicitud sigue por revisar.' });
+    expect(n.readAt).not.toBeNull();
+  });
+
   it('el aviso de la respuesta no se cierra con los de las dueñas', async () => {
     const id = await aprobada();
+    await closeNotifications(db, id);
     const rows = await db.select().from(notification).where(eq(notification.userId, coach.id));
     expect(rows).toEqual([expect.objectContaining({ refId: `respuesta:${id}`, readAt: null })]);
   });
@@ -501,10 +514,12 @@ describe('deshacer la aprobación', () => {
     await undoApproval(db, duena, otra.id);
     expect((await ficha()).photoId).toBe(vieja.id);
 
-    // Si la foto de antes ya se borró, no se deshace.
+    // Si la foto de antes ya se borró, no se deshace, y la pantalla dice por qué.
     await approveProfileChange(db, duena, otra.id, {}, await visto(otra.id));
     await db.delete(photo).where(eq(photo.id, vieja.id));
-    await expect(undoApproval(db, duena, otra.id)).rejects.toThrow('Ya no se puede deshacer: la foto que tenía antes ya no está.');
+    const gone = 'Ya no se puede deshacer: la foto que tenía antes ya no está.';
+    expect((await getRequestForReview(db, storage, duena, otra.id))?.undoBlocker).toBe(gone);
+    await expect(undoApproval(db, duena, otra.id)).rejects.toThrow(gone);
     expect((await ficha()).photoId).toBe(nueva.id);
   });
 
@@ -525,16 +540,45 @@ describe('deshacer la aprobación', () => {
     expect((await getRequestForReview(db, storage, duena, id))?.undoBlocker).toBe('Ya no se puede deshacer: el perfil cambió después de aprobarlo.');
   });
 
-  it('no se deshace si se publicó después', async () => {
+  /** Una copia de la página como está ahora, como la que guarda cada publicación. */
+  const publicar = async (status: 'lista' | 'publicando') =>
+    db.insert(publication).values({ status, snapshot: await buildPublicSite(db), requestedBy: duena.id, finishedAt: status === 'lista' ? new Date() : null });
+
+  it('si se publicó antes de aprobar, sí se deshace', async () => {
+    await publicar('lista');
     const id = await aprobada();
-    await db.insert(publication).values({ status: 'lista', snapshot: {}, requestedBy: duena.id, startedAt: new Date(Date.now() + 1000), finishedAt: new Date(Date.now() + 2000) });
+    expect((await getRequestForReview(db, storage, duena, id))?.undoBlocker).toBeNull();
+    await undoApproval(db, duena, id);
+    expect(await ficha()).toMatchObject({ bio: 'Bio vieja.' });
+  });
+
+  it('si se publicó después de aprobar, no se deshace', async () => {
+    const id = await aprobada();
+    await publicar('lista');
+    const review = await getRequestForReview(db, storage, duena, id);
+    expect(review).toMatchObject({ undoBlocker: 'Ya no se puede deshacer: el cambio ya se publicó.', outcome: 'publicado' });
     await expect(undoApproval(db, duena, id)).rejects.toThrow('Ya no se puede deshacer: el cambio ya se publicó.');
   });
 
-  it('no se deshace si está publicando desde después', async () => {
+  it('si se está publicando con el cambio, tampoco', async () => {
     const id = await aprobada();
-    await db.insert(publication).values({ status: 'publicando', snapshot: {}, requestedBy: duena.id, startedAt: new Date(Date.now() + 1000) });
+    await publicar('publicando');
     await expect(undoApproval(db, duena, id)).rejects.toThrow('Ya no se puede deshacer: el cambio ya se publicó.');
+  });
+
+  it('no se deshace si la ficha ya no es de la cuenta de la coach', async () => {
+    const id = await aprobada();
+    const otra = await makeMember(db, { name: 'Otra', role: 'coach' });
+    await db.update(teamMember).set({ userId: otra.id }).where(eq(teamMember.id, fichaId));
+    const msg = 'Ya no se puede deshacer: la ficha ya no es de la cuenta de la coach.';
+    expect((await getRequestForReview(db, storage, duena, id))?.undoBlocker).toBe(msg);
+    await expect(undoApproval(db, duena, id)).rejects.toThrow(msg);
+  });
+
+  it('no se deshace si la coach ya no puede proponer cambios', async () => {
+    const id = await aprobada();
+    await setUserPermission(db, duena, coach.id, 'perfil.proponer', false);
+    await expect(undoApproval(db, duena, id)).rejects.toThrow('Ya no se puede deshacer: la ficha ya no es de la cuenta de la coach.');
   });
 
   it('no se deshace si la coach mandó otra propuesta', async () => {
@@ -547,6 +591,7 @@ describe('deshacer la aprobación', () => {
     const { id } = await submitProfileChange(db, coach, { bio: 'Bio nueva.', certification: 'Pilates Reformer', photoId: null });
     await approveProfileChange(db, duena, id, { bio: 'Bio vieja.' }, await visto(id));
     expect((await solicitud(id)).before).toBeNull();
+    expect((await getRequestForReview(db, storage, duena, id))?.outcome).toBe('sin_cambios');
     await expect(undoApproval(db, duena, id)).rejects.toThrow('Esta aprobación no cambió nada, así que no hay nada que deshacer.');
   });
 

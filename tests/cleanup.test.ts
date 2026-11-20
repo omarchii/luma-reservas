@@ -70,6 +70,19 @@ describe('limpieza de fotos', () => {
     void suelta;
   });
 
+  it('no borra la foto que tenía la ficha antes de una aprobación (para poder deshacerla)', async () => {
+    const antes = await photoAt(5);
+    const ahora = await photoAt(5);
+    const before = { bio: 'B', certification: 'C', photoId: antes, version: 2, proposal: { bio: null, certification: null } };
+    await db.insert(profileChangeRequest).values({ teamMemberId: await member(ahora), status: 'aprobada', photoId: ahora, before });
+    expect(await unusedPhotoCandidates(db)).toEqual([]);
+    expect(await deletePhotoIfUnused(db, storage, antes)).toBe(false);
+    // Si la solicitud ya no está aprobada (se deshizo y se pidió un ajuste), deja de contar.
+    await db.update(profileChangeRequest).set({ status: 'rechazada' });
+    expect(await unusedPhotoCandidates(db)).toEqual([antes]);
+    expect(await deletePhotoIfUnused(db, storage, antes)).toBe(true);
+  });
+
   it('la original compartida por dos fotos (acomodar) se borra solo cuando ninguna la usa', async () => {
     // Sin catálogo de permisos en esta base: el permiso se le da solo en memoria.
     const duena = { ...(await makeMember(db, { permissions: [] })), permissions: new Set(['equipo.editar'] as const) };

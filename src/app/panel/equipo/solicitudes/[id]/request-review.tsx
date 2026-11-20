@@ -16,6 +16,7 @@ import type { ReviewOpts } from '@/lib/team/requests';
 import { cn } from '@/lib/utils';
 import { approveRequestAction, rejectRequestAction } from '../../actions';
 import { AdjustSheet } from './adjust-sheet';
+import { REVIEW_TITLE_ID, focusNext, takeFocus } from './answer-focus';
 import { CompareCards, EYEBROW, Field, Now, Text } from './review-parts';
 
 const REASON_EMPTY = 'Escríbele qué ajustar.';
@@ -83,6 +84,10 @@ export function RequestReview({
   useEffect(() => {
     if (conflict) conflictRef.current?.focus();
   }, [conflict]);
+  // Recién deshecha la aprobación, el foco va al título de la revisión.
+  useEffect(() => {
+    if (takeFocus('revision')) document.getElementById(REVIEW_TITLE_ID)?.focus({ preventScroll: true });
+  }, []);
 
   /** Marca el campo con su aviso y le pide el foco para cuando ya se vea. */
   function fieldFail(field: 'bio' | 'certification' | 'reason', message: string) {
@@ -105,7 +110,8 @@ export function RequestReview({
       if (r.ok) {
         left = true;
         setLeaving(true);
-        // La página misma cuenta lo que pasó: pasa a "Aprobado" o "Mensaje mandado".
+        // La página misma cuenta lo que pasó: pasa a "Aprobado" o "Mensaje mandado", con el foco en su título.
+        focusNext('respuesta');
         router.refresh();
       } else if (r.code === 'conflict') {
         setAsking(false);

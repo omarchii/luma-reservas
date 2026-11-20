@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, lt, notInArray } from 'drizzle-orm';
+import { and, eq, isNotNull, lt, notInArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { gallerySlot, notification, photo, profileChangeRequest, publication, teamMember } from '@/db/schema';
 import type { PhotoStorage } from '@/lib/photos/storage';
@@ -6,6 +6,9 @@ import type { PhotoStorage } from '@/lib/photos/storage';
 const DAY = 24 * 60 * 60_000;
 export const PHOTO_GRACE_MS = DAY;
 export const NOTIFICATION_KEEP_DAYS = 180;
+
+/** before->>'photoId' de una solicitud: la foto que tenía la ficha antes de aprobarla. */
+const beforePhotoId = sql<string | null>`${profileChangeRequest.before}->>'photoId'`;
 
 type SnapshotPhotos = { equipo?: { photo?: { id?: unknown } | null }[]; galeria?: { photo?: { id?: unknown } | null }[] };
 
@@ -22,6 +25,8 @@ async function usedPhotoIds(db: DbOrTx): Promise<Set<string>> {
   for (const r of await db.select({ id: teamMember.photoId }).from(teamMember).where(isNotNull(teamMember.photoId))) used.add(r.id!);
   for (const r of await db.select({ id: gallerySlot.photoId }).from(gallerySlot).where(isNotNull(gallerySlot.photoId))) used.add(r.id!);
   for (const r of await db.select({ id: profileChangeRequest.photoId }).from(profileChangeRequest).where(isNotNull(profileChangeRequest.photoId))) used.add(r.id!);
+  // La foto que tenía la ficha antes de aprobar: se necesita para "Deshacer la aprobación".
+  for (const r of await db.select({ id: beforePhotoId }).from(profileChangeRequest).where(and(eq(profileChangeRequest.status, 'aprobada'), isNotNull(beforePhotoId)))) used.add(r.id!);
   // Las copias se leen aquí y no en SQL: cuenta cualquier copia, sin importar su estado.
   for (const r of await db.select({ snapshot: publication.snapshot }).from(publication)) for (const id of photoIdsIn(r.snapshot)) used.add(id);
   return used;
@@ -32,6 +37,7 @@ async function isPhotoUsed(db: DbOrTx, id: string): Promise<boolean> {
   if ((await db.select({ id: teamMember.id }).from(teamMember).where(eq(teamMember.photoId, id)).limit(1)).length) return true;
   if ((await db.select({ slot: gallerySlot.slot }).from(gallerySlot).where(eq(gallerySlot.photoId, id)).limit(1)).length) return true;
   if ((await db.select({ id: profileChangeRequest.id }).from(profileChangeRequest).where(eq(profileChangeRequest.photoId, id)).limit(1)).length) return true;
+  if ((await db.select({ id: profileChangeRequest.id }).from(profileChangeRequest).where(and(eq(profileChangeRequest.status, 'aprobada'), eq(beforePhotoId, id))).limit(1)).length) return true;
   for (const r of await db.select({ snapshot: publication.snapshot }).from(publication)) if (photoIdsIn(r.snapshot).includes(id)) return true;
   return false;
 }
