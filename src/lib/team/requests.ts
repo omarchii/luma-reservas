@@ -50,6 +50,7 @@ const UNDO_NEW_REQUEST = 'Ya no se puede deshacer: la coach mandó otra propuest
 const UNDO_NOTHING = 'Esta aprobación no cambió nada, así que no hay nada que deshacer.';
 const UNDO_PHOTO_GONE = 'Ya no se puede deshacer: la foto que tenía antes ya no está.';
 const UNDO_NOT_OWNER = 'Ya no se puede deshacer: la ficha ya no es de la cuenta de la coach.';
+const UNDO_CANNOT_PROPOSE = 'Ya no se puede deshacer: esta persona ya no puede proponer cambios.';
 const UNDONE_MESSAGE = 'Se deshizo la aprobación de tu cambio. Tu solicitud sigue por revisar.';
 /** refId del aviso con la respuesta a la coach. Distinto del de las dueñas (el id de la solicitud), para que no se cierren juntos. */
 const answerRef = (id: string) => `respuesta:${id}`;
@@ -313,7 +314,7 @@ export async function approvalUndoBlocker(db: DbOrTx, r: Row, m: UndoMember): Pr
   if (m.version !== b.version) return UNDO_CHANGED;
   if (!r.requestedBy || m.userId !== r.requestedBy) return UNDO_NOT_OWNER;
   const [coach] = await db.select({ active: user.active }).from(user).where(eq(user.id, r.requestedBy));
-  if (!coach?.active || !(await getUserPermissions(db, r.requestedBy)).has('perfil.proponer')) return UNDO_NOT_OWNER;
+  if (!coach?.active || !(await getUserPermissions(db, r.requestedBy)).has('perfil.proponer')) return UNDO_CANNOT_PROPOSE;
   // La foto de antes pudo borrarse: sin ella no se puede devolver la ficha.
   if (b.photoId && (await db.select({ id: photo.id }).from(photo).where(eq(photo.id, b.photoId))).length === 0) return UNDO_PHOTO_GONE;
   if (await approvalPublished(db, m, b)) return UNDO_PUBLISHED;
@@ -446,6 +447,8 @@ export async function undoApproval(db: Db, actor: Actor, id: string) {
     const [m] = await tx.select().from(teamMember).where(eq(teamMember.id, peek.teamMemberId)).for('update');
     const [r] = await tx.select().from(profileChangeRequest).where(eq(profileChangeRequest.id, id)).for('update');
     if (!m || !r || r.teamMemberId !== m.id) throw new UserFacingError(NOT_FOUND);
+    // Si alguien publica justo mientras se deshace, la página puede llevarse el cambio aprobado (la copia se arma
+    // fuera de este bloqueo). No se rompe nada: la ficha queda como antes y la siguiente publicación lo corrige.
     const blocker = await approvalUndoBlocker(tx, r, m);
     if (blocker) throw new UserFacingError(blocker);
     const b = r.before!;

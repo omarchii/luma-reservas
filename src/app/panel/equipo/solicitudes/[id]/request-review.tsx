@@ -86,8 +86,8 @@ export function RequestReview({
   }, [conflict]);
   // Recién deshecha la aprobación, el foco va al título de la revisión.
   useEffect(() => {
-    if (takeFocus('revision')) document.getElementById(REVIEW_TITLE_ID)?.focus({ preventScroll: true });
-  }, []);
+    if (takeFocus('revision', id)) document.getElementById(REVIEW_TITLE_ID)?.focus({ preventScroll: true });
+  }, [id]);
 
   /** Marca el campo con su aviso y le pide el foco para cuando ya se vea. */
   function fieldFail(field: 'bio' | 'certification' | 'reason', message: string) {
@@ -111,7 +111,7 @@ export function RequestReview({
         left = true;
         setLeaving(true);
         // La página misma cuenta lo que pasó: pasa a "Aprobado" o "Mensaje mandado", con el foco en su título.
-        focusNext('respuesta');
+        focusNext({ target: 'respuesta', id });
         router.refresh();
       } else if (r.code === 'conflict') {
         setAsking(false);

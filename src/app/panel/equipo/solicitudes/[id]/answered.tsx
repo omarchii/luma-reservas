@@ -20,7 +20,7 @@ type Card = { name: string; role: string; certification: string; bio: string; ph
 type Props =
   // pending: cuántos cambios hay sin publicar; null si quien ve no puede publicar.
   | { status: 'aprobada'; id: string; card: Card; outcome: ApprovalOutcome; pending: number | null; undoBlocker: string | null }
-  | { status: 'rechazada'; name: string; rejectReason: string | null };
+  | { status: 'rechazada'; id: string; name: string; rejectReason: string | null };
 
 const TITLE = 'text-[clamp(30px,6.4vw,38px)] outline-none lg:text-[44px]';
 const LEAD = 'mx-auto max-w-[56ch] text-[17px] text-muted-foreground';
@@ -32,12 +32,13 @@ export function Answered(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [, startRefresh] = useTransition();
+  const answerId = props.id;
 
   // Recién respondida, la pantalla cambia sola: el foco va al título para que se lea lo que pasó.
   // Al abrirla desde la lista o al recargar, no.
   useEffect(() => {
-    if (takeFocus('respuesta')) titleRef.current?.focus({ preventScroll: true });
-  }, []);
+    if (takeFocus('respuesta', answerId)) titleRef.current?.focus({ preventScroll: true });
+  }, [answerId]);
 
   async function undo(id: string) {
     if (busy) return;
@@ -48,7 +49,7 @@ export function Answered(props: Props) {
       if (r.ok) {
         toast('Deshiciste la aprobación. La solicitud sigue por revisar.');
         // La página vuelve a la revisión, con el foco en su título; el botón se queda ocupado hasta entonces.
-        focusNext('revision');
+        focusNext({ target: 'revision', id });
         startRefresh(() => router.refresh());
         return;
       }

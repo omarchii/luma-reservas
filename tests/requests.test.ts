@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, notification, photo, profileChangeRequest, publication, teamMember } from '@/db/schema';
+import { auditLog, notification, photo, profileChangeRequest, publication, teamMember, user } from '@/db/schema';
 import { ConflictError } from '@/lib/errors';
 import { closeNotifications, countUnread, listNotifications, markAllRead } from '@/lib/notifications/service';
 import { buildPublicSite } from '@/lib/publish/site';
@@ -577,8 +577,16 @@ describe('deshacer la aprobación', () => {
 
   it('no se deshace si la coach ya no puede proponer cambios', async () => {
     const id = await aprobada();
+    const msg = 'Ya no se puede deshacer: esta persona ya no puede proponer cambios.';
     await setUserPermission(db, duena, coach.id, 'perfil.proponer', false);
-    await expect(undoApproval(db, duena, id)).rejects.toThrow('Ya no se puede deshacer: la ficha ya no es de la cuenta de la coach.');
+    expect((await getRequestForReview(db, storage, duena, id))?.undoBlocker).toBe(msg);
+    await expect(undoApproval(db, duena, id)).rejects.toThrow(msg);
+  });
+
+  it('no se deshace si la cuenta de la coach está desactivada', async () => {
+    const id = await aprobada();
+    await db.update(user).set({ active: false }).where(eq(user.id, coach.id));
+    await expect(undoApproval(db, duena, id)).rejects.toThrow('Ya no se puede deshacer: esta persona ya no puede proponer cambios.');
   });
 
   it('no se deshace si la coach mandó otra propuesta', async () => {

@@ -40,7 +40,7 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
             undoBlocker={undoBlocker}
           />
         ) : (
-          <Answered status="rechazada" name={m.name} rejectReason={r.rejectReason} />
+          <Answered status="rechazada" id={r.id} name={m.name} rejectReason={r.rejectReason} />
         )}
       </div>
     );
