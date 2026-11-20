@@ -12,9 +12,11 @@ export class UserFacingError extends Error {
 /** Otra persona guardó lo mismo después de que se abrió el formulario. */
 export class ConflictError extends UserFacingError {
   readonly code = 'conflict' as const;
-  /** Grupos o partes que chocaron, cuando se guardan varios a la vez. */
-  keys?: string[];
-  constructor(message = 'Alguien más cambió esto hace un momento.') {
+  constructor(
+    message = 'Alguien más cambió esto hace un momento.',
+    /** Grupos que chocaron, cuando se guardan varios a la vez. */
+    readonly keys?: string[],
+  ) {
     super(message);
     this.name = 'ConflictError';
   }

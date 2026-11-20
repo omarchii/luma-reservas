@@ -67,6 +67,12 @@ export async function writeSettingRow<K extends SettingKey>(
   return { version, ...changed };
 }
 
+/** Hay choque si lo enviado difiere de lo guardado y la versión esperada ya no es la actual. Igual a lo guardado nunca choca. */
+function isClash<K extends SettingKey>(key: K, current: SettingRow | undefined, value: SettingValue<K>, expectedVersion: number | null, force: boolean): boolean {
+  if (current && changedLabels(key, toRecord(key, current).value, value).keys.length === 0) return false;
+  return !force && (current?.version ?? null) !== expectedVersion;
+}
+
 export async function saveSetting(
   db: DbOrTx,
   actor: Actor,
@@ -83,7 +89,7 @@ export async function saveSetting(
     const [current] = await tx.select().from(setting).where(eq(setting.key, key)).for('update');
     // Si lo enviado es igual a lo guardado no hay nada que hacer, aunque la pestaña tenga una versión vieja.
     if (current && changedLabels(key, toRecord(key, current).value, value).keys.length === 0) return { value, version: current.version };
-    if (!opts.force && (current?.version ?? null) !== opts.expectedVersion) throw new ConflictError();
+    if (isClash(key, current, value, opts.expectedVersion, !!opts.force)) throw new ConflictError();
 
     const { version, labels, keys } = await writeSettingRow(tx, key, value, actor.id, current ?? null, !!opts.force);
     if (labels.length > 0 && opts.audit !== false) {
@@ -107,29 +113,40 @@ export async function saveSettings(db: DbOrTx, actor: Actor, entries: SettingEnt
       throw err;
     }
   });
+  if (new Set(parsed.map((e) => e.key)).size !== parsed.length) throw new UserFacingError('Revisa los datos.');
+  const force = !!opts.force;
+  // Siempre en el mismo orden (por nombre) para que dos guardados a la vez no se bloqueen entre sí.
+  const ordered = [...parsed].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return db.transaction(async (tx) => {
     const current = new Map<SettingKey, SettingRow | undefined>();
-    for (const e of parsed) {
+    for (const e of ordered) {
       const [row] = await tx.select().from(setting).where(eq(setting.key, e.key)).for('update');
       current.set(e.key, row);
     }
-    const clash = parsed.filter((e) => {
-      const c = current.get(e.key);
-      const same = c && changedLabels(e.key, toRecord(e.key, c).value, e.value as never).keys.length === 0;
-      return !same && !opts.force && (c?.version ?? null) !== e.expectedVersion;
-    });
-    if (clash.length) throw Object.assign(new ConflictError(), { keys: clash.map((e) => e.key) });
-    const out: { key: SettingKey; value: unknown; version: number }[] = [];
-    const allLabels: string[] = [];
-    const allKeys: string[] = [];
-    for (const e of parsed) {
-      const { version, labels, keys } = await writeSettingRow(tx, e.key, e.value as never, actor.id, current.get(e.key) ?? null, !!opts.force);
-      out.push({ key: e.key, value: e.value, version });
-      allLabels.push(...labels);
-      allKeys.push(...keys);
+    const clash = ordered.filter((e) => isClash(e.key, current.get(e.key), e.value as never, e.expectedVersion, force));
+    if (clash.length) throw new ConflictError(undefined, clash.map((e) => e.key));
+    const written = new Map<SettingKey, number>();
+    const labels: string[] = [];
+    const fields: string[] = [];
+    const changedKeys: string[] = [];
+    for (const e of ordered) {
+      let r;
+      try {
+        r = await writeSettingRow(tx, e.key, e.value as never, actor.id, current.get(e.key) ?? null, force);
+      } catch (err) {
+        if (err instanceof ConflictError && !err.keys) throw new ConflictError(err.message, [e.key]);
+        throw err;
+      }
+      written.set(e.key, r.version);
+      if (r.labels.length) changedKeys.push(e.key);
+      labels.push(...r.labels);
+      fields.push(...r.keys);
     }
-    if (allLabels.length) await logAudit(tx, { actorId: actor.id, action: 'estudio.guardar', entity: 'estudio', entityId: parsed.map((e) => e.key).join(','), fields: allKeys, summary: `Cambió ${joinEs(allLabels)} del estudio` });
-    return out;
+    if (labels.length) {
+      // Los nombres de campo no se repiten entre grupos, así que `fields` no necesita el grupo delante.
+      await logAudit(tx, { actorId: actor.id, action: 'estudio.guardar', entity: 'estudio', entityId: changedKeys.join(','), fields, summary: `Cambió ${joinEs([...new Set(labels)])} del estudio` });
+    }
+    return parsed.map((e) => ({ key: e.key, value: e.value as unknown, version: written.get(e.key)! }));
   });
 }
 
