@@ -119,6 +119,7 @@ html[data-letra="mas-grande"] { font-size: 125%; }
     --text-xs: 12px; --text-sm: 14px; --text-base: 16px; --text-lg: 18px; --text-xl: 20px;
     --text-2xl: 24px; --text-3xl: 30px; --text-4xl: 36px; --text-5xl: 48px;
     --container-sm: 384px; --container-md: 448px; --container-2xl: 672px;
+    /* Los --luma-*-rgb de la web, completos aunque aquí solo se use el de carbón: misma lista que la web. */
     --luma-ivory-rgb: 249 243 232; --luma-sand-rgb: 227 219 201; --luma-charcoal-rgb: 44 44 44;
     --luma-tierra-rgb: 178 102 90; --luma-brisa-rgb: 224 229 218;
     font-size: 16px;
@@ -133,7 +134,9 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 }
 
 @layer base {
-  /* Lo que el panel les pone a los títulos y bordes no existe en la web. */
+  /* Lo que el panel les pone a los títulos y bordes no existe en la web. Hoy los componentes no usan
+     h1-h6 (van en <p className="font-heading">), pero se deja como red: si un título llega a la vista
+     previa, sale como en la web y no con el estilo del panel. */
   .web-scope :where(h1, h2, h3, h4, h5, h6) {
     font-family: var(--font-young-serif), Georgia, serif;
     font-weight: inherit; letter-spacing: normal; line-height: inherit; text-wrap: wrap;

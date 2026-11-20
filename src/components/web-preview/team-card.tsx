@@ -5,7 +5,8 @@
 // rounded-3xl → rounded-[24px], el nombre va en <p> (no <h3>) para no meterse en los títulos del panel,
 // y sin el zoom ni el aparecer de la bio al pasar el ratón.
 import type { CSSProperties } from 'react';
-import { FlashLayer, flashIf, WEB_DESKTOP, WEB_PHONE, WebScope } from './web-scope';
+import { cn } from '@/lib/utils';
+import { type FlashProps, FlashLayer, flashIf, flashKeyOf, WEB_DESKTOP, WEB_PHONE, WebScope } from './web-scope';
 
 /** Campos que pueden destellar en `changed`. */
 export type TeamCardField = 'name' | 'role' | 'certification' | 'bio' | 'photo';
@@ -19,9 +20,9 @@ type Props = {
   certification: string;
   bio: string;
   photoUrl: string | null;
-  /** Texto del pie. Sin él sale el aviso de "así se verá"; null = sin pie. */
+  /** Texto del pie. Sin él sale el aviso de "así se verá"; null = sin pie. Si la bio se ve, se le agrega la nota de la bio. */
   caption?: string | null;
-  /** Descripción de la foto para lectores de pantalla. Sin ella, la de la web. */
+  /** Descripción de la foto para lectores de pantalla. Sin ella, vacía: la vista previa ya es un grupo con nombre. */
   photoAlt?: string;
   /** Computadora (300 px de ancho) o teléfono (el ancho de la web en una pantalla de 390 px). */
   size?: 'desktop' | 'phone';
@@ -34,9 +35,9 @@ type Props = {
   showBio?: boolean;
   /** Lugar en el carrusel: decide el color de fondo cuando no hay foto. */
   index?: number;
-  /** Campos que cambiaron: destellan. */
-  changed?: readonly TeamCardField[];
-};
+} & FlashProps<TeamCardField>;
+
+const BIO_NOTE = 'Allá la bio aparece sobre la foto al tocarla o al pasar el ratón.';
 
 /**
  * La tarjeta del equipo tal como se ve en lumapilates.mx (página Nosotras). En la web la bio aparece al
@@ -49,17 +50,22 @@ export function WebTeamCard({
   bio,
   photoUrl,
   caption,
-  photoAlt,
+  photoAlt = '',
   size = 'desktop',
   viewport,
   showBio = true,
   index = 0,
   changed,
+  flashKey,
 }: Props) {
   const trimmedBio = bio.trim();
   const shownName = name.trim() || 'Su nombre';
   const vp = viewport ?? (size === 'phone' ? WEB_PHONE : WEB_DESKTOP);
   // Computadora sin ventana dada: 300 px fijos (lo que mide en una pantalla de unos 1366 px).
+  // La nota de la bio va siempre que la bio se muestre; con un pie propio se agrega al final.
+  const shownCaption =
+    caption === undefined ? `Así se verá en tu página. ${BIO_NOTE}` : caption !== null && showBio && !caption.includes(BIO_NOTE) ? `${caption} ${BIO_NOTE}` : caption;
+  const fk = (field: TeamCardField) => flashKeyOf(changed, field, flashKey);
   const fixed: CSSProperties | undefined = viewport === undefined && size === 'desktop' ? { width: 300 } : undefined;
   return (
     <figure className="flex flex-col gap-4">
@@ -73,31 +79,27 @@ export function WebTeamCard({
             {photoUrl ? (
               <img
                 src={photoUrl}
-                alt={photoAlt ?? `${shownName} — ${role.trim()} en LÜMA Pilates`}
+                alt={photoAlt}
                 className="w-full h-full object-cover"
               />
             ) : (
               <div className={`w-full h-full ${CARD_COLORS[index % CARD_COLORS.length]}`} />
             )}
-            <FlashLayer on={!!flashIf(changed, 'photo')} />
+            <FlashLayer on={!!flashIf(changed, 'photo')} flashKey={flashKey} />
             {showBio && trimmedBio && (
               <div className="instructor-overlay absolute inset-0 flex items-end p-4 web-md:p-6 rounded-[inherit] bg-[linear-gradient(to_top,rgba(44,44,44,0.9)_0%,rgba(44,44,44,0.7)_50%,transparent_100%)]">
-                <p className={`text-white/90 text-xs web-md:text-sm leading-relaxed line-clamp-5 ${flashIf(changed, 'bio') ?? ''}`}>
+                <p key={fk('bio')} className={cn('text-white/90 text-xs web-md:text-sm leading-relaxed line-clamp-5', flashIf(changed, 'bio'))}>
                   {trimmedBio}
                 </p>
               </div>
             )}
           </div>
-          <p className={`font-heading text-xl web-md:text-2xl text-luma-charcoal mb-0.5 ${flashIf(changed, 'name') ?? ''}`}>{shownName}</p>
-          <p className={`text-luma-tierra-deep font-medium text-sm mb-0.5 ${flashIf(changed, 'role') ?? ''}`}>{role.trim()}</p>
-          <p className={`text-charcoal-70 text-xs uppercase tracking-wider ${flashIf(changed, 'certification') ?? ''}`}>{certification.trim()}</p>
+          <p key={fk('name')} className={cn('font-heading text-xl web-md:text-2xl text-luma-charcoal mb-0.5', flashIf(changed, 'name'))}>{shownName}</p>
+          <p key={fk('role')} className={cn('text-luma-tierra-deep font-medium text-sm mb-0.5', flashIf(changed, 'role'))}>{role.trim()}</p>
+          <p key={fk('certification')} className={cn('text-charcoal-70 text-xs uppercase tracking-wider', flashIf(changed, 'certification'))}>{certification.trim()}</p>
         </div>
       </WebScope>
-      {caption !== null && (
-        <figcaption className="text-base text-muted-foreground">
-          {caption ?? 'Así se verá en tu página. Allá la bio aparece sobre la foto al tocarla o al pasar el ratón.'}
-        </figcaption>
-      )}
+      {shownCaption !== null && <figcaption className="text-base text-muted-foreground">{shownCaption}</figcaption>}
     </figure>
   );
 }

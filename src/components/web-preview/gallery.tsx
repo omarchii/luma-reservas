@@ -4,24 +4,26 @@
 // Mismas clases que el .astro, con md:/lg: → web-md:/web-lg: (ver WebScope), rounded-2xl/3xl →
 // rounded-[16px]/[24px], el título en <p className="font-heading"> (no <h2>, para no meterse en los títulos
 // del panel), sin id="galeria", una sola foto en vez de srcset y sin la entrada animada (reveal).
-import { FlashLayer, flashIf, WEB_DESKTOP, WebScope } from './web-scope';
+import { cn } from '@/lib/utils';
+import { type FlashProps, FlashLayer, flashIf, WEB_DESKTOP, WebScope } from './web-scope';
 
 export type WebGallerySlot = { slot: number; alt: string; photoUrl: string | null };
 
 type Props = {
   slots: readonly WebGallerySlot[];
   viewport?: number;
-  /** Espacios que cambiaron, por número ("1", "2", "3"): su foto destella. */
-  changed?: readonly string[];
   className?: string;
-};
+  /** changed: espacios que cambiaron, por número ("1", "2", "3"): su foto destella. */
+} & FlashProps;
 
 // Las mismas reglas de caja que la web (ver Gallery.astro).
 const CUADRADO = 'h-[200px] web-md:h-auto web-md:aspect-square';
 
-export function WebGallery({ slots, viewport = WEB_DESKTOP, changed, className }: Props) {
+export function WebGallery({ slots, viewport = WEB_DESKTOP, changed, flashKey, className }: Props) {
   // Solo los espacios con foto: uno sin foto no deja una caja vacía.
-  const conFoto = slots.filter((s) => s.photoUrl).sort((a, b) => a.slot - b.slot);
+  const conFoto = slots
+    .filter((s): s is WebGallerySlot & { photoUrl: string } => !!s.photoUrl)
+    .sort((a, b) => a.slot - b.slot);
   const conVertical = conFoto.some((s) => s.slot === 1);
   function caja(slot: number) {
     if (conFoto.length === 1) return 'col-span-2 aspect-[3/2]';
@@ -50,9 +52,9 @@ export function WebGallery({ slots, viewport = WEB_DESKTOP, changed, className }
           {conFoto.length > 0 && (
             <div className="grid grid-cols-2 gap-3 web-md:gap-4">
               {conFoto.map((s) => (
-                <div key={s.slot} data-slot={s.slot} className={`relative rounded-[16px] web-md:rounded-[24px] overflow-hidden ${caja(s.slot)}`}>
-                  <img alt={s.alt} src={s.photoUrl!} className="absolute inset-0 w-full h-full object-cover" />
-                  <FlashLayer on={!!flashIf(changed, String(s.slot))} />
+                <div key={s.slot} data-slot={s.slot} className={cn('relative rounded-[16px] web-md:rounded-[24px] overflow-hidden', caja(s.slot))}>
+                  <img alt={s.alt} src={s.photoUrl} className="absolute inset-0 w-full h-full object-cover" />
+                  <FlashLayer on={!!flashIf(changed, String(s.slot))} flashKey={flashKey} />
                 </div>
               ))}
             </div>

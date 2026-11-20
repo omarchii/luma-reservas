@@ -1,11 +1,12 @@
 // Copia de la franja de datos de web/src/pages/contacto.astro @ 8b5bece ("Contact Info Section")
-// y de web/src/components/ui/ContactCard.astro @ 88aec53 y ui/EmailText.astro.
+// y de web/src/components/ui/ContactCard.astro @ 88aec53 y web/src/components/ui/EmailText.astro @ 49ee7a2.
 // Si cambian (git -C ../web log -1 --format=%h -- <ruta>), revisar esto.
 // Mismas clases que el .astro, con md:/lg: → web-md:/web-lg: (ver WebScope). Los enlaces van sin href:
 // se ven igual y en la vista previa no llevan fuera del panel.
 import { Fragment } from 'react';
 import type { SettingValue } from '@/lib/settings/schemas';
-import { flashIf, WEB_DESKTOP, WebScope } from './web-scope';
+import { cn } from '@/lib/utils';
+import { type FlashProps, flashIf, flashKeyOf, WEB_DESKTOP, WebScope } from './web-scope';
 
 /** Lo que muestra la franja; los mismos campos que los ajustes del estudio (sirven valores del formulario). */
 export type WebContactData = {
@@ -13,10 +14,13 @@ export type WebContactData = {
   direccion: Pick<SettingValue<'direccion'>, 'direccion'>;
   horario: Pick<SettingValue<'horario'>, 'renglones'>;
 };
-/** Campos que pueden destellar en `changed`: los nombres de los ajustes. */
+/**
+ * Campos que pueden destellar en `changed`: los nombres de los ajustes. 'whatsapp' y 'enlaceMapa' no se ven
+ * (solo cambian a dónde lleva el enlace), así que destellan la tarjeta de WhatsApp y la de Ubicación.
+ */
 export type WebContactField = 'telefono' | 'whatsapp' | 'correo' | 'direccion' | 'enlaceMapa' | 'renglones';
 
-type Props = WebContactData & { viewport?: number; changed?: readonly WebContactField[]; className?: string };
+type Props = WebContactData & FlashProps<WebContactField> & { viewport?: number; className?: string };
 
 const ICON_PATHS = {
   whatsapp:
@@ -28,13 +32,15 @@ const ICON_PATHS = {
 
 /** EmailText.astro: corta de preferencia antes de la "@" y, si no cabe, antes de un punto. */
 function EmailText({ email }: { email: string }) {
+  const hasAt = email.includes('@');
   const [local, domain = ''] = email.split('@');
   const dotted = (parts: string[]) => parts.map((part, i) => (i === 0 ? part : <Fragment key={i}><wbr />.{part}</Fragment>));
   return (
     <>
       <span className="inline-block">{dotted(local.split('.'))}</span>
       <wbr />
-      <span className="inline-block">@{dotted(domain.split('.'))}</span>
+      {/* Mientras se escribe puede no haber "@" todavía: entonces solo la primera parte. */}
+      {hasAt && <span className="inline-block">@{dotted(domain.split('.'))}</span>}
     </>
   );
 }
@@ -47,13 +53,16 @@ function ContactCard({
   subValue,
   link = false,
   flash,
+  flashKey,
 }: {
   icon: keyof typeof ICON_PATHS;
   label: string;
   value: string;
   subValue?: string;
   link?: boolean;
+  /** "flash" o nada, y la key que repite el destello (ver FlashProps). */
   flash?: string;
+  flashKey: string;
 }) {
   const isFilled = icon === 'whatsapp';
   return (
@@ -66,17 +75,17 @@ function ContactCard({
       <div className="min-w-0">
         <p className="text-sm font-semibold uppercase tracking-wider text-luma-charcoal mb-1">{label}</p>
         {link ? (
-          <a className={`text-base web-md:text-lg text-luma-charcoal hover:text-luma-tierra-deep transition-colors ${flash ?? ''}`}>
+          <a key={flashKey} className={cn('text-base web-md:text-lg text-luma-charcoal hover:text-luma-tierra-deep transition-colors', flash)}>
             {icon === 'email' ? <EmailText email={value} /> : value}
           </a>
         ) : subValue ? (
-          <p className={`text-luma-charcoal text-sm ${flash ?? ''}`}>
+          <p key={flashKey} className={cn('text-luma-charcoal text-sm', flash)}>
             {value}
             <br />
             {subValue}
           </p>
         ) : (
-          <p className={`text-base web-md:text-lg text-luma-charcoal ${flash ?? ''}`}>{value}</p>
+          <p key={flashKey} className={cn('text-base web-md:text-lg text-luma-charcoal', flash)}>{value}</p>
         )}
       </div>
     </div>
@@ -84,18 +93,21 @@ function ContactCard({
 }
 
 /** La franja de WhatsApp, correo, ubicación y horario de la página Contacto. */
-export function WebContact({ contacto, direccion, horario, viewport = WEB_DESKTOP, changed, className }: Props) {
+export function WebContact({ contacto, direccion, horario, viewport = WEB_DESKTOP, changed, flashKey, className }: Props) {
   const rows = horario.renglones;
-  const phoneFlash = flashIf(changed, 'telefono') ?? flashIf(changed, 'whatsapp');
-  const addressFlash = flashIf(changed, 'direccion') ?? flashIf(changed, 'enlaceMapa');
+  // Cada tarjeta destella si cambió cualquiera de sus campos.
+  const flashOf = (...fields: WebContactField[]) => {
+    const hit = fields.find((f) => flashIf(changed, f));
+    return { flash: hit && 'flash', flashKey: hit ? flashKeyOf(changed, hit, flashKey) : 'still' };
+  };
   return (
     <WebScope viewport={viewport} className={className}>
       <section className="py-16 web-md:py-20 bg-luma-sand">
         <div className="container-luma">
           <div className="grid grid-cols-1 web-md:grid-cols-2 web-lg:grid-cols-4 gap-10 web-lg:gap-8">
-            <ContactCard icon="whatsapp" label="WhatsApp" value={contacto.telefono} link flash={phoneFlash} />
-            {contacto.correo && <ContactCard icon="email" label="Email" value={contacto.correo} link flash={flashIf(changed, 'correo')} />}
-            <ContactCard icon="location" label="Ubicación" value={direccion.direccion} link flash={addressFlash} />
+            <ContactCard icon="whatsapp" label="WhatsApp" value={contacto.telefono} link {...flashOf('telefono', 'whatsapp')} />
+            {contacto.correo && <ContactCard icon="email" label="Email" value={contacto.correo} link {...flashOf('correo')} />}
+            <ContactCard icon="location" label="Ubicación" value={direccion.direccion} link {...flashOf('direccion', 'enlaceMapa')} />
             {rows.length > 0 && (
               <ContactCard
                 icon="clock"
@@ -105,7 +117,7 @@ export function WebContact({ contacto, direccion, horario, viewport = WEB_DESKTO
                   .slice(1)
                   .map((r) => `${r.dias}: ${r.horas}`)
                   .join(' · ')}
-                flash={flashIf(changed, 'renglones')}
+                {...flashOf('renglones')}
               />
             )}
           </div>
