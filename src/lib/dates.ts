@@ -27,3 +27,16 @@ export function formatWhen(date: Date, now = new Date()): string {
   const day = `${a.d} ${MONTHS[a.m - 1]}`;
   return a.y === today.y ? `${day}, ${a.time}` : `${day} ${a.y}, ${a.time}`;
 }
+
+const LONG = new Intl.DateTimeFormat('es-MX', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+
+/** "Hoy" · "Ayer" · "lunes 17 de noviembre" (día de Cancún). */
+export function dayLabel(date: Date, now = new Date()): string {
+  const a = parts(date);
+  const today = parts(now);
+  const yesterday = parts(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  if (a.y === today.y && a.m === today.m && a.d === today.d) return 'Hoy';
+  if (a.y === yesterday.y && a.m === yesterday.m && a.d === yesterday.d) return 'Ayer';
+  // "lunes, 17 de noviembre" -> "lunes 17 de noviembre"
+  return LONG.format(date).replace(',', '');
+}

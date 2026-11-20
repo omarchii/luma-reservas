@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatWhen } from '@/lib/dates';
+import { dayLabel, formatWhen } from '@/lib/dates';
 
 // Cancún no cambia de horario: siempre UTC-5.
 const now = new Date('2026-11-17T20:00:00Z'); // 15:00 en Cancún
@@ -25,5 +25,17 @@ describe('formatWhen', () => {
     expect(formatWhen(new Date('2027-01-01T05:30:00Z'), newYear)).toBe('hoy, 00:30');
     expect(formatWhen(new Date('2026-12-31T22:15:00Z'), newYear)).toBe('ayer, 17:15');
     expect(formatWhen(new Date('2026-12-30T22:15:00Z'), newYear)).toBe('30 dic 2026, 17:15');
+  });
+});
+
+describe('dayLabel', () => {
+  it('Hoy, Ayer y fecha larga', () => {
+    expect(dayLabel(new Date('2026-11-17T15:42:00Z'), now)).toBe('Hoy');
+    expect(dayLabel(new Date('2026-11-16T23:05:00Z'), now)).toBe('Ayer');
+    expect(dayLabel(new Date('2026-11-12T15:42:00Z'), now)).toBe('jueves 12 de noviembre');
+  });
+  it('usa la medianoche de Cancún (UTC-5)', () => {
+    expect(dayLabel(new Date('2026-11-17T04:30:00Z'), now)).toBe('Ayer'); // 23:30 del 16
+    expect(dayLabel(new Date('2026-11-17T05:05:00Z'), now)).toBe('Hoy'); // 00:05 del 17
   });
 });

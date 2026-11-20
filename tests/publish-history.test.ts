@@ -1,0 +1,20 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { publication } from '@/db/schema';
+import { listPublications } from '@/lib/publish/history';
+import { syncCatalog } from '@/lib/permissions/service';
+import { createTestDb, makeMember } from './helpers/db';
+
+let db: Db;
+beforeEach(async () => { db = await createTestDb(); await syncCatalog(db); });
+
+describe('listPublications', () => {
+  it('lista de la más nueva a la más vieja con quién y cómo terminó', async () => {
+    const a = await makeMember(db);
+    await db.insert(publication).values({ status: 'lista', snapshot: {}, requestedBy: null, startedAt: new Date('2026-11-18T10:00:00Z'), finishedAt: new Date('2026-11-18T10:01:00Z') });
+    await db.insert(publication).values({ status: 'fallo', snapshot: {}, requestedBy: a.id, startedAt: new Date('2026-11-19T10:00:00Z'), finishedAt: new Date('2026-11-19T10:01:00Z') });
+    const h = await listPublications(db, 10);
+    expect(h.map((p) => [p.status, p.byName])).toEqual([['fallo', a.name], ['lista', null]]);
+    expect(h[0].numero).toBeGreaterThan(h[1].numero);
+  });
+});
