@@ -39,6 +39,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     // La letra es de la persona real con sesión, también en "Ver como": es su pantalla, no la de la persona vista.
     getTextSize(db, real.id),
   ]);
+  // Guarda deliberada: solo un valor de la lista cerrada se interpola en el script de abajo.
   const letra = TEXT_SIZES.find((s) => s === textSize) ?? 'normal';
   const at = renderStamp();
   return (
