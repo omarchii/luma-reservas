@@ -53,13 +53,12 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     getTextSize(db, real.id),
     portraitOf(db, member.id),
   ]);
-  // Guarda deliberada: solo un valor de la lista cerrada se interpola en el script de abajo.
+  // Guarda deliberada: solo un valor de la lista cerrada llega a la página y a la cookie.
   const letra = TEXT_SIZES.find((s) => s === textSize) ?? 'normal';
   const at = renderStamp();
   return (
     <PublishProvider initial={publish}>
-      {/* Antes de pintar, para que la letra no salte al cargar. El valor sale de una lista cerrada. */}
-      <script dangerouslySetInnerHTML={{ __html: letra === 'normal' ? 'delete document.documentElement.dataset.letra' : `document.documentElement.dataset.letra = '${letra}'` }} />
+      {/* Pone data-letra y la cookie que lee el script del layout raíz al cargar (sin salto de letra). */}
       <TextSizeAttr value={letra} />
       <Shell
         member={{ name: member.name, permissions: [...member.permissions], role: member.role ? ROLE_LABELS[member.role] : null, photoUrl }}
