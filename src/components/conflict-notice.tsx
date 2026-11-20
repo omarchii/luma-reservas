@@ -7,8 +7,9 @@ import { Button } from '@/components/ui/button';
 export function ConflictNotice({ onReload, onForce, busy }: { onReload: () => void; onForce: () => void; busy?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), []);
+  // data-savebar-focus: si aparece al fallar un guardado de la barra, el foco se queda aquí.
   return (
-    <div ref={ref} tabIndex={-1} role="alert" className="flex flex-col gap-3 rounded-2xl border border-primary/40 bg-secondary p-5 outline-none">
+    <div ref={ref} tabIndex={-1} role="alert" data-savebar-focus="" className="flex flex-col gap-3 rounded-2xl border border-primary/40 bg-secondary p-5 outline-none">
       <p className="font-medium">Alguien más cambió esto hace un momento.</p>
       <p className="text-base text-muted-foreground">Puedes ver lo que guardó (se pierde lo que escribiste) o guardar lo tuyo encima.</p>
       <div className="flex flex-wrap gap-3">

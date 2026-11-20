@@ -13,22 +13,87 @@ function soloComputadora(info: TestInfo) {
 test.describe('Datos del estudio, con la dueña', () => {
   test.use({ storageState: DUENA });
 
+  // Una barra por pantalla (save-bar.tsx): "Guardar cambios" y "Descartar".
+  const save = (p: Page) => p.getByRole('button', { name: 'Guardar cambios' });
+  const saved = (p: Page) => p.getByText('Guardado. Saldrá en tu página cuando publiques.', { exact: true });
+
   test('guarda el contacto y al WhatsApp le pone el 52', async ({ page }, info) => {
     soloComputadora(info);
     await visit(page, '/panel/estudio');
     const contacto = page.getByRole('region', { name: 'Contacto' });
     await contacto.getByLabel('Teléfono').fill('+52 998 000 1111');
     await contacto.getByLabel('WhatsApp').fill('998 000 1111');
-    await expect(contacto.getByText('Tienes cambios sin guardar.')).toBeVisible();
-    await contacto.getByRole('button', { name: 'Guardar' }).click();
-    await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
+    await expect(page.getByText('Tienes cambios sin guardar', { exact: true })).toBeVisible();
+    await save(page).click();
+    await expect(saved(page)).toBeVisible();
     await expect(contacto.getByLabel('WhatsApp')).toHaveValue('529980001111');
-    await expect(contacto.getByText('Tienes cambios sin guardar.')).toHaveCount(0);
+    await expect(save(page)).toBeHidden();
 
     await reload(page);
     const again = page.getByRole('region', { name: 'Contacto' });
     await expect(again.getByLabel('Teléfono')).toHaveValue('+52 998 000 1111');
     await expect(again.getByLabel('WhatsApp')).toHaveValue('529980001111');
+  });
+
+  test('cambia el teléfono y el Instagram y los guarda de una vez', async ({ page }, info) => {
+    soloComputadora(info);
+    const stamp = String(Date.now()).slice(-7);
+    const telefono = `+52 998 ${stamp}`;
+    const instagram = `https://instagram.com/luma${stamp}`;
+    await visit(page, '/panel/estudio');
+    await page.getByRole('region', { name: 'Contacto' }).getByLabel('Teléfono').fill(telefono);
+    await page.getByRole('region', { name: 'Redes y reservas' }).getByLabel('Instagram').fill(instagram);
+    // La vista previa ya lo muestra antes de guardar.
+    await expect(page.getByRole('complementary', { name: 'Vista previa' }).getByText(telefono)).toBeVisible();
+    await save(page).click();
+    await expect(saved(page)).toBeVisible();
+    await expect(save(page)).toBeHidden();
+
+    await reload(page);
+    await expect(page.getByRole('region', { name: 'Contacto' }).getByLabel('Teléfono')).toHaveValue(telefono);
+    await expect(page.getByRole('region', { name: 'Redes y reservas' }).getByLabel('Instagram')).toHaveValue(instagram);
+  });
+
+  test('un dato malo en el horario no guarda el teléfono', async ({ page }) => {
+    // No guarda nada: corre en los dos tamaños.
+    await visit(page, '/panel/estudio');
+    const telefono = page.getByRole('region', { name: 'Contacto' }).getByLabel('Teléfono');
+    const before = await telefono.inputValue();
+    await telefono.fill('+52 998 000 9999');
+    const horas = page.getByRole('region', { name: 'Horario' }).getByLabel('Horas (horario 1)');
+    await horas.fill('');
+    await save(page).click();
+    await expect(page.getByText('Corrige 1 dato para guardar', { exact: true })).toBeVisible();
+    await expect(horas).toHaveAttribute('aria-invalid', 'true');
+    await expect(horas).toBeFocused();
+    await expect(page.getByText('Escribe el horario o "Cerrado".')).toBeVisible();
+    await expect(saved(page)).toHaveCount(0);
+
+    // Al corregirlo, el error se va al momento.
+    await horas.fill('Cerrado');
+    await expect(page.getByText('Escribe el horario o "Cerrado".')).toHaveCount(0);
+    await expect(horas).not.toHaveAttribute('aria-invalid', 'true');
+
+    await page.getByRole('button', { name: 'Descartar' }).click();
+    await reload(page);
+    await expect(page.getByRole('region', { name: 'Contacto' }).getByLabel('Teléfono')).toHaveValue(before);
+  });
+
+  test('quitar un horario es al momento y Deshacer lo devuelve', async ({ page }) => {
+    // No guarda nada: corre en los dos tamaños.
+    await visit(page, '/panel/estudio');
+    const horario = page.getByRole('region', { name: 'Horario' });
+    const days = horario.getByRole('textbox', { name: /^Días/ });
+    const count = await days.count();
+    expect(count).toBeGreaterThan(1);
+    const last = await days.nth(count - 1).inputValue();
+    await horario.getByRole('button', { name: new RegExp(`^Quitar el horario ${count}`) }).click();
+    await expect(days).toHaveCount(count - 1);
+    await expect(page.getByText(/^Quitaste el horario de /)).toBeVisible();
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(days).toHaveCount(count);
+    await expect(days.nth(count - 1)).toHaveValue(last);
+    await page.getByRole('button', { name: 'Descartar' }).click();
   });
 
   test('si otra pestaña guardó antes: Ver lo nuevo y Guardar lo mío', async ({ page }, info) => {
@@ -37,12 +102,11 @@ test.describe('Datos del estudio, con la dueña', () => {
     await visit(page, '/panel/estudio');
     await visit(other, '/panel/estudio');
     const mail = (p: Page) => p.getByRole('region', { name: 'Contacto' }).getByLabel('Correo');
-    const save = (p: Page) => p.getByRole('region', { name: 'Contacto' }).getByRole('button', { name: 'Guardar' });
     const conflict = (p: Page) => p.getByRole('alert').filter({ hasText: 'Alguien más cambió esto hace un momento.' });
 
     await mail(page).fill('primera@prueba.mx');
     await save(page).click();
-    await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
+    await expect(saved(page)).toBeVisible();
 
     // La otra pestaña todavía tenía lo de antes: no pisa lo guardado sin avisar.
     await mail(other).fill('segunda@prueba.mx');
@@ -57,40 +121,16 @@ test.describe('Datos del estudio, con la dueña', () => {
     await mail(page).fill('tercera@prueba.mx');
     await save(page).click();
     await expect(mail(page)).toHaveValue('tercera@prueba.mx');
-    await expect(save(page)).toBeDisabled();
+    await expect(save(page)).toBeHidden();
     await mail(other).fill('segunda@prueba.mx');
     await save(other).click();
     await expect(conflict(other)).toBeVisible();
     await other.getByRole('button', { name: 'Guardar lo mío' }).click();
     await expect(conflict(other)).toHaveCount(0);
-    await expect(save(other)).toBeDisabled();
+    await expect(save(other)).toBeHidden();
 
     await reload(page);
     await expect(mail(page)).toHaveValue('segunda@prueba.mx');
-  });
-
-  test('pregunta antes de salir con cambios sin guardar', async ({ page }) => {
-    // No guarda nada: corre en los dos tamaños. En el teléfono el enlace es el de la barra flotante.
-    await visit(page, '/panel/estudio');
-    const direccion = page.getByRole('region', { name: 'Dirección' }).getByLabel('Dirección');
-    const before = await direccion.inputValue();
-    await direccion.fill(`${before} (borrador)`);
-
-    const menu = page.getByRole('navigation', { name: test.info().project.name === 'computadora' ? 'Menú principal' : 'Secciones' });
-    let asked = '';
-    page.once('dialog', (d) => {
-      asked = d.message();
-      void d.dismiss();
-    });
-    // Equipo y no Inicio: en desarrollo, el botón de Next.js tapa la esquina de abajo a la izquierda del teléfono.
-    await menu.getByRole('link', { name: /^Equipo/ }).click();
-    await expect.poll(() => asked).toBe('Tienes cambios sin guardar. ¿Salir de todos modos?');
-    await expect(page).toHaveURL(/\/panel\/estudio$/);
-    await expect(direccion).toHaveValue(`${before} (borrador)`);
-
-    page.once('dialog', (d) => void d.accept());
-    await menu.getByRole('link', { name: /^Equipo/ }).click();
-    await expect(page).toHaveURL(/\/panel\/equipo$/);
   });
 });
 
@@ -381,8 +421,7 @@ test.describe('Buscador, con la dueña', () => {
 test.describe('Barra de guardar, con la dueña', () => {
   test.use({ storageState: DUENA });
 
-  // Se activa con la tarea 19: hasta entonces Datos del estudio guarda por tarjeta y no registra la barra.
-  test.fixme('con cambios sin guardar no se sale de la pantalla', async ({ page }, info) => {
+  test('con cambios sin guardar no se sale de la pantalla', async ({ page }, info) => {
     soloComputadora(info);
     await visit(page, '/panel/estudio');
     await page.getByLabel('Teléfono').fill('+52 998 000 2222');

@@ -50,7 +50,8 @@ export const SAVE_BUTTON_ATTR = 'data-savebar-save';
 function focusFirstInvalid() {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
-      const target = document.querySelector<HTMLElement>('main [aria-invalid="true"]') ?? document.querySelector<HTMLElement>(`[${SAVE_BUTTON_ATTR}]`);
+      // data-savebar-focus: un aviso que pide decidir algo (por ejemplo, el de cambio ajeno) va antes que los campos.
+      const target = document.querySelector<HTMLElement>('main [data-savebar-focus]') ?? document.querySelector<HTMLElement>('main [aria-invalid="true"]') ?? document.querySelector<HTMLElement>(`[${SAVE_BUTTON_ATTR}]`);
       target?.focus();
     }),
   );
