@@ -71,6 +71,13 @@
       "when": 1795145389747,
       "tag": "0009_ultimo-ingreso",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795190582967,
+      "tag": "0010_pendientes-p3",
+      "breakpoints": true
     }
   ]
 }
