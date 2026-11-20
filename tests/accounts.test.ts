@@ -1,4 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, notification, profileChangeRequest, session, teamMember, user } from '@/db/schema';
@@ -361,7 +363,20 @@ describe('ligar ficha y permisos en la base', () => {
     expect((await getMember(db, coach.id))?.teamMember).toBeNull();
   });
 
-  it('listMembers y getMember traen el último ingreso de cada persona', async () => {
+  it('listMembers y getMember traen el último ingreso guardado en la cuenta (las sesiones no cuentan)', async () => {
+    const a = await makeMember(db);
+    const b = await makeMember(db, { name: 'Vero', role: 'coach' });
+    const saved = new Date('2026-11-17T08:00:00Z'), newer = new Date('2026-11-19T09:00:00Z');
+    await db.update(user).set({ lastSignInAt: saved }).where(eq(user.id, a.id));
+    await db.insert(session).values({ id: 's1', token: 't1', userId: b.id, expiresAt: new Date('2027-01-01'), createdAt: newer, updatedAt: newer });
+    const list = await listMembers(db);
+    expect(list.find((m) => m.id === a.id)?.lastSignInAt?.toISOString()).toBe(saved.toISOString());
+    expect(list.find((m) => m.id === b.id)?.lastSignInAt).toBeNull();
+    expect((await getMember(db, a.id))?.lastSignInAt?.toISOString()).toBe(saved.toISOString());
+    expect((await getMember(db, b.id))?.lastSignInAt).toBeNull();
+  });
+
+  it('la migración 0009 llena el último ingreso con la sesión más nueva de cada persona', async () => {
     const a = await makeMember(db);
     const b = await makeMember(db, { name: 'Vero', role: 'coach' });
     const t1 = new Date('2026-11-18T10:00:00Z'), t2 = new Date('2026-11-19T09:00:00Z');
@@ -369,18 +384,10 @@ describe('ligar ficha y permisos en la base', () => {
       { id: 's1', token: 't1', userId: a.id, expiresAt: new Date('2027-01-01'), createdAt: t1, updatedAt: t1 },
       { id: 's2', token: 't2', userId: a.id, expiresAt: new Date('2027-01-01'), createdAt: t2, updatedAt: t2 },
     ]);
-    const list = await listMembers(db);
-    expect(list.find((m) => m.id === a.id)?.lastSignInAt?.toISOString()).toBe(t2.toISOString());
-    expect(list.find((m) => m.id === b.id)?.lastSignInAt).toBeNull();
+    const file = readFileSync(join(process.cwd(), 'drizzle', '0009_ultimo-ingreso.sql'), 'utf8');
+    const backfill = file.split('--> statement-breakpoint')[1];
+    await db.execute(sql.raw(backfill));
     expect((await getMember(db, a.id))?.lastSignInAt?.toISOString()).toBe(t2.toISOString());
     expect((await getMember(db, b.id))?.lastSignInAt).toBeNull();
-  });
-
-  it('el último ingreso guardado en la cuenta manda sobre las sesiones', async () => {
-    const a = await makeMember(db);
-    const saved = new Date('2026-11-17T08:00:00Z');
-    await db.update(user).set({ lastSignInAt: saved }).where(eq(user.id, a.id));
-    expect((await listMembers(db)).find((m) => m.id === a.id)?.lastSignInAt?.toISOString()).toBe(saved.toISOString());
-    expect((await getMember(db, a.id))?.lastSignInAt?.toISOString()).toBe(saved.toISOString());
   });
 });

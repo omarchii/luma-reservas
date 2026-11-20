@@ -11,15 +11,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { ROLE_LABELS, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { ROLE_LABELS, ROLE_ORDER, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { describePermissions } from '@/lib/permissions/describe';
 import { resetLinkDurationText } from '@/lib/reset-link-duration';
 import { cn } from '@/lib/utils';
 import { createMemberAction } from '../actions';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** En el orden del diseño: de lo más común a lo que da más acceso. */
-export const ROLE_ORDER: readonly RoleKey[] = ['coach', 'recepcion', 'duena'];
 
 type TeamOption = { id: string; name: string };
 export type NewMemberData = { templates: Record<RoleKey, PermissionKey[]>; teamOptions: TeamOption[] };
@@ -190,14 +188,27 @@ export function NewMemberForm({
               'has-checked:bg-tint has-checked:shadow-[inset_0_0_0_2px_var(--primary)] has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-(--em)',
             )}
           >
-            <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} className="peer absolute inset-0 size-full cursor-pointer opacity-0" />
+            <input
+              type="radio"
+              name="role"
+              value={r}
+              checked={role === r}
+              onChange={() => setRole(r)}
+              aria-labelledby={`role-${r}`}
+              aria-describedby={`role-${r}-hint`}
+              className="peer absolute inset-0 size-full cursor-pointer opacity-0"
+            />
             <span
               aria-hidden
               className="mt-px grid size-6 flex-none place-items-center rounded-full shadow-[inset_0_0_0_2px_var(--field)] peer-checked:shadow-[inset_0_0_0_2px_var(--primary)] after:size-3 after:scale-0 after:rounded-full after:bg-primary after:transition-transform after:content-[''] peer-checked:after:scale-100 motion-reduce:after:transition-none"
             />
             <span className="min-w-0">
-              <b className="block font-medium">{ROLE_LABELS[r]}</b>
-              <span className="block leading-snug text-muted-foreground">{roleHint(templates[r])}</span>
+              <b id={`role-${r}`} className="block font-medium">
+                {ROLE_LABELS[r]}
+              </b>
+              <span id={`role-${r}-hint`} className="block leading-snug text-muted-foreground">
+                {roleHint(templates[r])}
+              </span>
             </span>
           </label>
         ))}

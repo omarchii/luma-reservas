@@ -1,12 +1,17 @@
 'use client';
 
+import { useRef } from 'react';
 import { cn } from '@/lib/utils';
 
 export type SegmentedOption<T extends string> = { value: T; label: string };
 
 /**
  * Selector de pocas opciones (kit .seg): pastillas dentro de una pista clara; la elegida va en superficie.
- * Cada opción es un botón con aria-pressed. En el celular la pista se desplaza de lado si no cabe.
+ * Es un grupo de opciones (radiogroup): Tab entra a la elegida y las flechas cambian de opción.
+ * En el celular la pista se desplaza de lado si no cabe.
+ *
+ * `disabled` no apaga los botones: los marca con aria-disabled e ignora los toques, así el foco no se pierde
+ * mientras se guarda.
  */
 export function Segmented<T extends string>({
   options,
@@ -14,12 +19,13 @@ export function Segmented<T extends string>({
   onChange,
   label,
   labelledBy,
-  disabled,
+  disabled = false,
   busyValue,
   className,
 }: {
   options: readonly SegmentedOption<T>[];
-  value: T;
+  /** null: ninguna elegida todavía. */
+  value: T | null;
   onChange: (value: T) => void;
   /** Nombre del grupo para el lector (si no hay un texto visible que lo nombre). */
   label?: string;
@@ -29,29 +35,60 @@ export function Segmented<T extends string>({
   busyValue?: T | null;
   className?: string;
 }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const current = options.findIndex((o) => o.value === value);
+  // Sin elegida, la primera recibe el Tab.
+  const tabStop = current >= 0 ? current : 0;
+
+  function pick(i: number) {
+    if (disabled) return;
+    const o = options[i];
+    if (o.value !== value) onChange(o.value);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent, i: number) {
+    const last = options.length - 1;
+    const to =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i === last ? 0 : i + 1)
+      : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i === 0 ? last : i - 1)
+      : e.key === 'Home' ? 0
+      : e.key === 'End' ? last
+      : null;
+    if (to === null) return;
+    e.preventDefault();
+    if (disabled) return; // mientras guarda, el foco se queda donde está
+    refs.current[to]?.focus();
+    pick(to);
+  }
+
   return (
     <div
-      role="group"
+      role="radiogroup"
       aria-label={label}
       aria-labelledby={labelledBy}
+      aria-disabled={disabled || undefined}
       className={cn('inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-tint p-1 [scrollbar-width:none]', className)}
     >
-      {options.map((o) => {
-        const on = o.value === value;
+      {options.map((o, i) => {
+        const on = i === current;
         return (
           <button
             key={o.value}
-            type="button"
-            aria-pressed={on}
-            aria-busy={busyValue === o.value || undefined}
-            disabled={disabled}
-            onClick={() => {
-              if (!on) onChange(o.value);
+            ref={(el) => {
+              refs.current[i] = el;
             }}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-disabled={disabled || undefined}
+            aria-busy={busyValue === o.value || undefined}
+            tabIndex={i === tabStop ? 0 : -1}
+            onClick={() => pick(i)}
+            onKeyDown={(e) => onKeyDown(e, i)}
             className={cn(
               'min-h-11 shrink-0 rounded-full px-4 text-base font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-(--t-fast) outline-none focus-visible:ring-2 focus-visible:ring-(--em) motion-reduce:transition-none',
               on ? 'bg-surface text-ink shadow-[0_1px_3px_rgba(0,0,0,.14)]' : 'text-muted-foreground hover:text-ink',
-              'disabled:cursor-not-allowed aria-busy:cursor-progress',
+              'aria-disabled:cursor-not-allowed aria-busy:cursor-progress',
             )}
           >
             {o.label}

@@ -88,8 +88,13 @@ export function createAuth(database: Db) {
             if (!u || !u.active) return false;
           },
           // "Entró por última vez" en Usuarios. Va en la cuenta porque las sesiones se borran al salir.
+          // Si no se puede anotar, la persona entra igual: solo queda en el registro del servidor.
           after: async (s) => {
-            await database.update(schema.user).set({ lastSignInAt: s.createdAt ?? new Date() }).where(eq(schema.user.id, s.userId));
+            try {
+              await database.update(schema.user).set({ lastSignInAt: s.createdAt ?? new Date() }).where(eq(schema.user.id, s.userId));
+            } catch (err) {
+              console.error(`[entrar] no se pudo anotar el último ingreso de la cuenta ${s.userId}`, err);
+            }
           },
         },
       },

@@ -19,6 +19,9 @@ export function isPermissionKey(value: string): value is PermissionKey {
 export const ROLE_KEYS = ['duena', 'recepcion', 'coach'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
+/** Orden para mostrar los roles en pantalla: de lo más común a lo que da más acceso. */
+export const ROLE_ORDER: readonly RoleKey[] = ['coach', 'recepcion', 'duena'];
+
 export function toRoleKey(value: string | null | undefined): RoleKey | null {
   return ROLE_KEYS.find((k) => k === value) ?? null;
 }

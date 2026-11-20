@@ -225,7 +225,7 @@ test.describe('Usuarios, con la dueña', () => {
     await visit(page, '/panel/usuarios/nueva');
     await page.getByLabel('Nombre', { exact: true }).fill(`Coach ${ficha}`);
     await page.getByLabel('Correo', { exact: true }).fill(email);
-    await page.getByRole('radio', { name: /^Coach/ }).check();
+    await page.getByRole('radio', { name: 'Coach', exact: true }).check();
     await fichaSelect.selectOption({ label: ficha });
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
 

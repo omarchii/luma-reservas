@@ -1,8 +1,8 @@
 'use client';
 
-import { Eye, Lock, Mail, TriangleAlert, Undo2 } from 'lucide-react';
+import { Eye, Lock, Mail, TriangleAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ArchPortrait } from '@/components/kit/arch-portrait';
 import { Avatar } from '@/components/kit/avatar';
@@ -10,22 +10,19 @@ import { ConfirmDialog } from '@/components/kit/confirm-dialog';
 import { FieldMessage } from '@/components/kit/field-message';
 import { PageHead } from '@/components/kit/page-head';
 import { Pill } from '@/components/kit/pill';
-import { Segmented } from '@/components/kit/segmented';
 import { AccountStatus } from '@/components/kit/account-status';
 import { showUndo } from '@/components/kit/undo-toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { startViewAsAction } from '@/app/panel/ver-como/actions';
 import type { ActionResult } from '@/lib/action-result';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { ROLE_LABELS, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
-import { describePermissions, extrasForRole, missingForRole, permissionPhrase } from '@/lib/permissions/describe';
 import { cn } from '@/lib/utils';
-import { ROLE_ORDER } from '../nueva/new-member-form';
-import { linkTeamMemberAction, resendInviteAction, setActiveAction, setPermissionAction, updateMemberAction } from '../actions';
+import { linkTeamMemberAction, resendInviteAction, setActiveAction, updateMemberAction } from '../actions';
+import { PermissionsCard } from './permissions-card';
 
 type MemberData = {
   id: string;
@@ -44,35 +41,6 @@ type MemberData = {
 type TeamOption = { id: string; name: string };
 /** linked: su ficha actual; options: las fichas libres más la suya; openRequest: su ficha tiene una solicitud en revisión. */
 type TeamData = { linked: TeamOption | null; options: TeamOption[]; openRequest: boolean };
-
-/** Los permisos en grupos, con las palabras de esta pantalla. Cubren todo el catálogo. */
-const GROUPS: { title: string; items: { key: PermissionKey; label: string; description: string }[] }[] = [
-  {
-    title: 'Su perfil',
-    items: [{ key: 'perfil.proponer', label: 'Proponer cambios a su perfil', description: 'Su foto y su texto. Una dueña los revisa antes de publicarse.' }],
-  },
-  {
-    title: 'Tu página',
-    items: [
-      { key: 'estudio.ver', label: 'Ver los datos del estudio', description: 'Teléfono, dirección y horarios, sin cambiarlos.' },
-      { key: 'estudio.editar', label: 'Editar los datos del estudio', description: 'Horario, dirección, contacto y redes.' },
-      { key: 'equipo.editar', label: 'Editar el equipo', description: 'Fichas de todas, orden y quién se muestra.' },
-      { key: 'galeria.editar', label: 'Editar la galería', description: 'Las 3 fotos del estudio y sus descripciones.' },
-      // Sin "guardados": esa palabra es la señal de que algo terminó de guardarse.
-      { key: 'web.publicar', label: 'Publicar', description: 'Mandar a lumapilates.mx los cambios que ya están listos.' },
-    ],
-  },
-  {
-    title: 'Accesos',
-    items: [
-      { key: 'perfil.aprobar', label: 'Aprobar lo que proponen las coaches', description: 'Revisar, ajustar, aprobar o regresar solicitudes.' },
-      { key: 'cuentas.gestionar', label: 'Decidir quién entra al panel', description: 'Invitar, cambiar permisos y desactivar cuentas.' },
-    ],
-  },
-];
-
-/** "una coach" · "una dueña" · "recepción", para "Extra para …" y "Volver a lo normal de …". */
-const ROLE_NORMAL: Record<RoleKey, string> = { coach: 'una coach', duena: 'una dueña', recepcion: 'recepción' };
 
 const card = 'rounded-lg bg-surface p-5 shadow-[0_0_0_1px_var(--line)] md:p-6';
 
@@ -107,13 +75,6 @@ export function MemberEditor({
   const [savingRole, setSavingRole] = useState<RoleKey | null>(null);
   const roleInFlight = useRef(false);
 
-  // ── Permisos ─────────────────────────────────────────────────
-  const [perms, setPerms] = useState<Set<PermissionKey>>(new Set(member.permissions));
-  /** Cuántos guardados hay en curso por permiso (un permiso no manda dos a la vez: van en fila). */
-  const [saving, setSaving] = useState<Partial<Record<PermissionKey, number>>>({});
-  const chains = useRef(new Map<PermissionKey, Promise<unknown>>());
-  const [resetting, setResetting] = useState(false);
-
   // ── Cuenta ───────────────────────────────────────────────────
   const [active, setActive] = useState(member.active);
   const [confirming, setConfirming] = useState(false);
@@ -121,7 +82,9 @@ export function MemberEditor({
   const [resending, setResending] = useState(false);
   const reactivateRef = useRef<HTMLButtonElement>(null);
   const deactivateRef = useRef<HTMLButtonElement>(null);
-  const [focusReactivate, setFocusReactivate] = useState(0);
+  /** Si la última confirmación desactivó la cuenta (el foco va a "Volver a activar"). */
+  const deactivated = useRef(false);
+  const [permsBusy, setPermsBusy] = useState(false);
 
   // ── Ficha del equipo ─────────────────────────────────────────
   const [teamChoice, setTeamChoice] = useState(team.linked?.id ?? '');
@@ -151,7 +114,7 @@ export function MemberEditor({
   const teamDirty = showTeam && teamChoice !== savedTeam;
   // La solicitud abierta es de la ficha que tenía al abrir la pantalla; si ya se cambió, ya se retiró.
   const withdrawsRequest = team.openRequest && savedTeam === (team.linked?.id ?? '') && teamDirty;
-  const anySaving = Object.values(saving).some((n) => (n ?? 0) > 0) || resetting || savingRole !== null;
+  const anySaving = permsBusy || savingRole !== null;
 
   // Un interruptor cambia antes de que el servidor conteste: mientras guarda, se avisa antes de salir.
   useUnsavedGuard(nameDirty || teamDirty || anySaving);
@@ -165,9 +128,6 @@ export function MemberEditor({
   useEffect(() => {
     if (editingName) nameRef.current?.focus();
   }, [editingName]);
-  useEffect(() => {
-    if (focusReactivate) reactivateRef.current?.focus();
-  }, [focusReactivate]);
   // Si al quitar la ficha la sección desaparece (ya no es coach), el foco pasa al título siguiente.
   useEffect(() => {
     if (!showTeam && focusAfterUnlink.current) {
@@ -226,6 +186,8 @@ export function MemberEditor({
 
   // ── Rol (se guarda solo, con Deshacer) ───────────────────────
   async function sendRole(next: RoleKey): Promise<ActionResult<void>> {
+    // Un Deshacer no se cruza con otro cambio de rol que todavía se está guardando.
+    if (roleInFlight.current) return { ok: false, message: 'Espera a que termine de guardarse su rol e intenta de nuevo.' };
     roleInFlight.current = true;
     setSavingRole(next);
     try {
@@ -244,7 +206,6 @@ export function MemberEditor({
   }
 
   async function changeRole(next: RoleKey) {
-    if (roleInFlight.current) return;
     const before = saved.role;
     const r = await sendRole(next);
     if (!r.ok) {
@@ -253,69 +214,6 @@ export function MemberEditor({
     }
     if (before) showUndo(`${saved.name} ahora es ${ROLE_LABELS[next]}. Sus permisos no cambiaron.`, () => sendRole(before));
     else toast.success(`${saved.name} ahora es ${ROLE_LABELS[next]}.`);
-  }
-
-  // ── Permisos (cada uno se guarda solo, con Deshacer) ─────────
-  const bump = useCallback((key: PermissionKey, by: 1 | -1) => {
-    setSaving((s) => ({ ...s, [key]: Math.max(0, (s[key] ?? 0) + by) }));
-  }, []);
-
-  /** Guarda un permiso. Si ese permiso ya se está guardando, espera a que termine (nunca dos a la vez). */
-  function savePerm(key: PermissionKey, on: boolean): Promise<ActionResult<void>> {
-    bump(key, 1);
-    const prev = chains.current.get(key) ?? Promise.resolve();
-    const run = prev.then(async (): Promise<ActionResult<void>> => {
-      setPerms((p) => withKey(p, key, on)); // se ve al momento; si falla, regresa
-      let r: ActionResult<void>;
-      try {
-        r = await setPermissionAction(member.id, key, on);
-      } catch {
-        r = { ok: false, message: NETWORK_ERROR };
-      }
-      if (!r.ok) setPerms((p) => withKey(p, key, !on));
-      return r;
-    });
-    const settled = run.finally(() => bump(key, -1));
-    chains.current.set(key, settled.catch(() => undefined));
-    return settled;
-  }
-
-  async function togglePermission(key: PermissionKey, on: boolean) {
-    if ((saving[key] ?? 0) > 0) return;
-    const r = await savePerm(key, on);
-    if (!r.ok) {
-      toast.error(r.message);
-      return;
-    }
-    // El Deshacer aparece cuando el primer guardado ya terminó: el contrario nunca se le adelanta.
-    showUndo(`Listo. ${saved.name} ${on ? 'ya' : 'ya no'} puede ${permissionPhrase(key)}.`, () => savePerm(key, !on));
-  }
-
-  const locked = (key: PermissionKey) => isSelf && key === 'cuentas.gestionar';
-  const template = role ? templates[role] : null;
-  const extras = new Set(role ? extrasForRole(role, perms, template!) : []);
-  // A ella misma no se le quita "Decidir quién entra" (el servidor tampoco lo deja).
-  const toAdd = role ? missingForRole(role, perms, template!) : [];
-  const toRemove = [...extras].filter((k) => !locked(k));
-  const differs = toAdd.length + toRemove.length > 0;
-
-  /** Cambia varios permisos (cada uno en su fila) y dice si todos salieron bien. */
-  async function applyMany(changes: { key: PermissionKey; on: boolean }[]): Promise<ActionResult<void>> {
-    const results = await Promise.all(changes.map((c) => savePerm(c.key, c.on)));
-    return results.find((r) => !r.ok) ?? { ok: true, data: undefined };
-  }
-
-  async function backToNormal() {
-    if (!role || resetting) return;
-    const changes = [...toRemove.map((key) => ({ key, on: false })), ...toAdd.map((key) => ({ key, on: true }))];
-    setResetting(true);
-    const r = await applyMany(changes);
-    setResetting(false);
-    if (!r.ok) {
-      toast.error(r.message);
-      return;
-    }
-    showUndo(`Listo. ${saved.name} quedó con lo normal de ${ROLE_NORMAL[role]}.`, () => applyMany(changes.map((c) => ({ key: c.key, on: !c.on }))));
   }
 
   // ── Activa / desactivada ─────────────────────────────────────
@@ -335,13 +233,13 @@ export function MemberEditor({
   async function deactivate() {
     setChangingActive(true);
     const r = await sendActive(false);
+    deactivated.current = r.ok; // al cerrar el diálogo, el foco va a "Volver a activar" (o se queda en "Desactivar cuenta")
     setChangingActive(false);
     setConfirming(false);
     if (!r.ok) {
       toast.error(r.message);
       return;
     }
-    setFocusReactivate((n) => n + 1); // el foco pasa a "Volver a activar"
     showUndo(`Desactivaste la cuenta de ${saved.name}.`, () => sendActive(true), `Listo. ${saved.name} puede entrar otra vez.`);
   }
 
@@ -529,95 +427,20 @@ export function MemberEditor({
         </aside>
 
         <div className="flex min-w-0 flex-col gap-6">
-          {/* Qué puede hacer */}
-          <section aria-labelledby="perms-title" className={card}>
-            <h2 id="perms-title" ref={permsTitleRef} tabIndex={-1} className="mb-3.5 text-2xl outline-none">
-              Qué puede hacer
-            </h2>
-            <div className="flex flex-col gap-2">
-              <span id="role-label" className="text-[15px] font-medium">
-                Su rol
-              </span>
-              <Segmented
-                labelledBy="role-label"
-                options={ROLE_ORDER.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
-                value={(savingRole ?? role ?? '') as RoleKey}
-                busyValue={savingRole}
-                disabled={savingRole !== null}
-                onChange={(r) => void changeRole(r)}
-                className="self-start"
-              />
-              {!role && <p className="text-muted-foreground">Todavía no tiene rol. Elige uno.</p>}
-            </div>
-
-            <div className="mt-3 flex flex-col items-start gap-1 rounded-(--r-m) bg-tint px-4.5 py-4">
-              <span className="text-[13px] font-medium tracking-[.16em] text-muted-foreground uppercase">En pocas palabras</span>
-              <p aria-live="polite" className="text-lg leading-snug">
-                {describePermissions(name0, perms)}
-              </p>
-              {role && differs && active && (
-                <Button variant="link" onClick={() => void backToNormal()} loading={resetting}>
-                  {!resetting && <Undo2 className="size-4" aria-hidden />}
-                  {`Volver a lo normal de ${ROLE_NORMAL[role]}`}
-                </Button>
-              )}
-            </div>
-
-            {GROUPS.map((g) => (
-              <div key={g.title} role="group" aria-labelledby={`g-${g.title}`}>
-                <h3 id={`g-${g.title}`} className="mt-5.5 mb-0.5 border-t border-border pt-4.5 text-sm leading-tight font-medium tracking-[.14em] text-muted-foreground uppercase">
-                  {g.title}
-                </h3>
-                {g.items.map((p, i) => {
-                  const isLocked = locked(p.key);
-                  const busy = (saving[p.key] ?? 0) > 0;
-                  const extra = extras.has(p.key) && role;
-                  return (
-                    <div key={p.key} className={cn('flex min-h-16 items-center justify-between gap-4 py-3', i > 0 && 'border-t border-border')}>
-                      <div className="min-w-0">
-                        <p className="flex flex-col gap-1 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2">
-                          <b id={`perm-${p.key}-title`} className="font-medium">
-                            {p.label}
-                          </b>
-                          {extra && (
-                            <Pill className="min-h-[22px] w-max bg-[var(--hi)] px-2.5 py-px text-[var(--on-hi)]">{`Extra para ${ROLE_NORMAL[role]}`}</Pill>
-                          )}
-                        </p>
-                        <p id={`perm-${p.key}-desc`} className="text-muted-foreground">
-                          {p.description}
-                        </p>
-                        {isLocked && (
-                          <p id={`perm-${p.key}-lock`} className="mt-1 font-medium">
-                            No puedes quitarte este permiso a ti.
-                          </p>
-                        )}
-                      </div>
-                      <span className="flex shrink-0 items-center gap-2.5">
-                        {busy && (
-                          <span aria-hidden className="text-base text-muted-foreground">
-                            Guardando…
-                          </span>
-                        )}
-                        <Switch
-                          aria-labelledby={`perm-${p.key}-title`}
-                          aria-describedby={isLocked ? `perm-${p.key}-desc perm-${p.key}-lock` : `perm-${p.key}-desc`}
-                          aria-busy={busy || undefined}
-                          checked={perms.has(p.key)}
-                          disabled={isLocked || !active}
-                          readOnly={busy}
-                          onCheckedChange={(checked) => void togglePermission(p.key, checked)}
-                        />
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-            {/* El lector oye cuándo terminó: el texto visible "Guardando…" va escondido para no repetirse. */}
-            <p role="status" className="sr-only">
-              {anySaving ? 'Guardando…' : ''}
-            </p>
-          </section>
+          <PermissionsCard
+            memberId={member.id}
+            name={name0}
+            role={role}
+            savingRole={savingRole}
+            onChangeRole={(r) => void changeRole(r)}
+            initial={member.permissions}
+            templates={templates}
+            isSelf={isSelf}
+            active={active}
+            onBusyChange={setPermsBusy}
+            titleRef={permsTitleRef}
+            className={card}
+          />
 
           {showTeam && (
             <section aria-labelledby="team-title" className={cn(card, 'flex flex-col gap-3')}>
@@ -680,7 +503,10 @@ export function MemberEditor({
                 variant="outline"
                 size="sm"
                 className="shrink-0 text-err shadow-[inset_0_0_0_1.5px_var(--err)] not-disabled:hover:bg-err not-disabled:hover:text-white"
-                onClick={() => setConfirming(true)}
+                onClick={() => {
+                  deactivated.current = false;
+                  setConfirming(true);
+                }}
               >
                 Desactivar cuenta
               </Button>
@@ -697,14 +523,8 @@ export function MemberEditor({
         confirming={changingActive}
         onConfirm={() => void deactivate()}
         onCancel={() => setConfirming(false)}
+        finalFocus={() => (deactivated.current ? reactivateRef.current : deactivateRef.current)}
       />
     </div>
   );
-}
-
-function withKey(set: Set<PermissionKey>, key: PermissionKey, on: boolean) {
-  const next = new Set(set);
-  if (on) next.add(key);
-  else next.delete(key);
-  return next;
 }

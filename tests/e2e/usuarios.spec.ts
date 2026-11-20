@@ -16,7 +16,7 @@ test.describe('con la dueña', () => {
     else await expect(page.getByRole('dialog', { name: 'Agregar persona' })).toBeVisible();
     await page.getByLabel('Nombre', { exact: true }).fill('Gaby');
     await page.getByLabel('Correo', { exact: true }).fill(email);
-    await page.getByRole('radio', { name: /^Coach/ }).check();
+    await page.getByRole('radio', { name: 'Coach', exact: true }).check();
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
     await expect(page.getByText(`Invitación enviada a ${email}.`, { exact: false })).toBeVisible();
 
@@ -63,7 +63,7 @@ test.describe('con la dueña', () => {
     await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
     await page.getByLabel('Nombre', { exact: true }).fill('Mariana');
     await page.getByLabel('Correo', { exact: true }).fill(email);
-    await page.getByRole('radio', { name: /^Coach/ }).check();
+    await page.getByRole('radio', { name: 'Coach', exact: true }).check();
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
     await expect(page.getByRole('heading', { name: 'La cuenta de Mariana', level: 1 })).toBeVisible();
     await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });

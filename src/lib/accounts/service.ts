@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { asc, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { asc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { photo, session, teamMember, user, userPermission } from '@/db/schema';
@@ -151,39 +151,21 @@ export async function resendInvite(db: Db, actor: Actor, targetId: string, deps:
 
 export type MemberSummary = { id: string; name: string; email: string; role: RoleKey | null; active: boolean; invitationPending: boolean; lastSignInAt: Date | null; createdAt: Date };
 
-function toSummary(u: typeof user.$inferSelect, lastSignInAt: Date | null): MemberSummary {
+/** lastSignInAt lo anota Better Auth al entrar (src/lib/auth.ts); la migración 0009 lo llenó desde las sesiones de antes. */
+function toSummary(u: typeof user.$inferSelect): MemberSummary {
   return {
     id: u.id, name: u.name, email: u.email,
     role: toRoleKey(u.role),
     active: u.active,
     invitationPending: !u.emailVerified,
-    lastSignInAt,
+    lastSignInAt: u.lastSignInAt,
     createdAt: u.createdAt,
   };
 }
 
-/** El último ingreso guardado en la cuenta; para cuentas de antes de guardarlo, la sesión más nueva que quede. */
-function lastSignIn(u: typeof user.$inferSelect, fromSessions: Date | undefined): Date | null {
-  return u.lastSignInAt ?? fromSessions ?? null;
-}
-
-/**
- * Última sesión creada por persona. Se pide en milisegundos (float8) para que PGlite y node-postgres
- * entreguen lo mismo: un max() de timestamps llega como texto en uno y como Date en el otro.
- */
-async function lastSignIns(db: DbOrTx, userId?: string): Promise<Map<string, Date>> {
-  const q = db
-    .select({ userId: session.userId, ms: sql<number | string>`(extract(epoch from max(${session.createdAt})) * 1000)::float8` })
-    .from(session)
-    .groupBy(session.userId);
-  const rows = await (userId ? q.where(eq(session.userId, userId)) : q);
-  return new Map(rows.map((r) => [r.userId, new Date(Number(r.ms))]));
-}
-
 export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permissions: PermissionKey[]; photoKey: string | null })[]> {
-  const [rows, last, perms, photos] = await Promise.all([
+  const [rows, perms, photos] = await Promise.all([
     db.select().from(user).orderBy(asc(user.name)),
-    lastSignIns(db),
     db.select({ userId: userPermission.userId, key: userPermission.permissionKey }).from(userPermission),
     // La foto chica de su ficha del equipo, si tiene.
     db
@@ -195,11 +177,13 @@ export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permis
   const byUser = new Map<string, PermissionKey[]>();
   for (const p of perms) {
     if (!isPermissionKey(p.key)) continue;
-    byUser.set(p.userId, [...(byUser.get(p.userId) ?? []), p.key]);
+    const list = byUser.get(p.userId);
+    if (list) list.push(p.key);
+    else byUser.set(p.userId, [p.key]);
   }
   const photoOf = new Map(photos.map((p) => [p.userId!, p.key]));
   return rows.map((u) => ({
-    ...toSummary(u, lastSignIn(u, last.get(u.id))),
+    ...toSummary(u),
     permissions: sortByCatalog(byUser.get(u.id) ?? []),
     photoKey: photoOf.get(u.id) ?? null,
   }));
@@ -213,9 +197,8 @@ export async function getMember(db: DbOrTx, id: string): Promise<(MemberSummary 
     .from(teamMember)
     .leftJoin(photo, eq(photo.id, teamMember.photoId))
     .where(eq(teamMember.userId, id));
-  const last = await lastSignIns(db, id);
   return {
-    ...toSummary(u, lastSignIn(u, last.get(id))),
+    ...toSummary(u),
     permissions: [...(await getUserPermissions(db, id))],
     teamMember: t ? { id: t.id, name: t.name } : null,
     photoKey: t?.photoKey ?? null,
