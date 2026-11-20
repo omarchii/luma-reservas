@@ -23,11 +23,10 @@ export default function OlvidePage() {
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
-  const sentRef = useRef<HTMLHeadingElement>(null);
 
   // Al mandar el enlace, el foco pasa al título "Revisa tu correo".
   useEffect(() => {
-    if (sentTo) sentRef.current?.focus();
+    if (sentTo) document.getElementById('t-enviado')?.focus();
   }, [sentTo]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -64,18 +63,21 @@ export default function OlvidePage() {
   if (sentTo) {
     return (
       <AuthLayout>
-        <Seal tone="accent">
+        <Seal tone="accent" className="mb-4.5">
           <MailCheck />
         </Seal>
-        <div className="mt-4.5">
-          <h1 ref={sentRef} tabIndex={-1} id="t-enviado" className="text-4xl outline-none lg:text-[46px]">
-            Revisa tu <em className="hl">correo</em>
-          </h1>
-        </div>
-        <p role="status" className="mt-2.5 text-[17px] text-muted-foreground">
-          Si <b className="font-medium [overflow-wrap:anywhere] text-ink">{sentTo}</b> tiene cuenta en el panel, en unos minutos le llega un
-          enlace para elegir una contraseña nueva. El enlace sirve durante {resetLinkDurationText()}.
-        </p>
+        <AuthHeading
+          title="Revisa tu"
+          highlight="correo"
+          id="t-enviado"
+          focusable
+          lead={
+            <>
+              Si <b className="font-medium [overflow-wrap:anywhere] text-ink">{sentTo}</b> tiene cuenta en el panel, en unos minutos le
+              llega un enlace para elegir una contraseña nueva. El enlace sirve durante {resetLinkDurationText()}.
+            </>
+          }
+        />
         <div className="mt-6 flex flex-col">
           <Link href="/entrar" className={buttonVariants({ variant: 'outline', size: 'lg', className: 'w-full' })}>
             Volver a entrar
@@ -102,7 +104,7 @@ export default function OlvidePage() {
         lead="Escribe tu correo y te mandamos un enlace para elegir una nueva."
       />
       <form onSubmit={onSubmit} noValidate aria-labelledby="t-olvide" className="mt-6 flex flex-col gap-4 lg:mt-6.5 lg:gap-[18px]">
-        <div role="alert" aria-live="assertive" id="form-error" className="empty:hidden">
+        <div role="alert" id="form-error" className="empty:sr-only">
           {alert && <Notice tone={alert.tone}>{alert.message}</Notice>}
         </div>
         <div className="flex flex-col gap-1.5">

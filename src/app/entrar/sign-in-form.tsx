@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
 import { checkEmail } from '@/lib/email-check';
-import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
+import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
 const MISMATCH = 'El correo o la contraseña no coinciden. Revísalos e intenta de nuevo.';
 const DISABLED = 'Tu cuenta está desactivada. Habla con una de las dueñas del estudio.';
@@ -20,7 +20,7 @@ const BLOCK_SECONDS = 60;
 /** Cada cuánto se anuncia al lector de pantalla cuánto falta. */
 const ANNOUNCE_EVERY = 15;
 
-type Alert = { kind: 'mismatch' | 'disabled' | 'network' | 'blocked' } | null;
+type Alert = { kind: 'mismatch' | 'disabled' | 'network' | 'blocked' | 'server' } | null;
 type FieldErrors = { email?: string; password?: string };
 
 export function SignInForm({ next }: { next: string }) {
@@ -55,6 +55,9 @@ export function SignInForm({ next }: { next: string }) {
     el.classList.remove('shake');
     void el.offsetWidth;
     el.classList.add('shake');
+    const done = () => el.classList.remove('shake');
+    el.addEventListener('animationend', done, { once: true });
+    return () => el.removeEventListener('animationend', done);
   }, [shakeKey]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -89,11 +92,13 @@ export function SignInForm({ next }: { next: string }) {
           setAlert({ kind: 'disabled' });
         } else if (!error.status) {
           setAlert({ kind: 'network' });
-        } else {
+        } else if (error.status === 401 || error.code === 'INVALID_EMAIL_OR_PASSWORD') {
           setAlert({ kind: 'mismatch' });
           setShakeKey((k) => k + 1);
           passwordRef.current?.focus();
           passwordRef.current?.select();
+        } else {
+          setAlert({ kind: 'server' });
         }
         return;
       }
@@ -121,11 +126,12 @@ export function SignInForm({ next }: { next: string }) {
       aria-labelledby="t-entrar"
       className="mt-6 flex flex-col gap-4 lg:mt-6.5 lg:gap-[18px]"
     >
-      <div role="alert" aria-live="assertive" id="form-error" className="empty:hidden">
+      <div role="alert" id="form-error" className="empty:sr-only">
         {alert?.kind === 'mismatch' && <Notice tone="err">{MISMATCH}</Notice>}
         {alert?.kind === 'blocked' && blocked && <Notice tone="warn">{TOO_MANY_ATTEMPTS}</Notice>}
         {alert?.kind === 'disabled' && <Notice tone="err">{DISABLED}</Notice>}
         {alert?.kind === 'network' && <Notice tone="err">{NETWORK_ERROR}</Notice>}
+        {alert?.kind === 'server' && <Notice tone="err">{SERVER_ERROR}</Notice>}
       </div>
       <p aria-live="polite" className="sr-only">
         {spoken}

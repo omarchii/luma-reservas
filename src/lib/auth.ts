@@ -10,11 +10,8 @@ import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
-import { VIEW_AS_COOKIE } from '@/lib/view-as';
-
 import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
-
-export { RESET_LINK_SECONDS };
+import { VIEW_AS_COOKIE } from '@/lib/view-as';
 
 /** Rutas de Better Auth que el sistema no usa. Responden 404. */
 export const DISABLED_AUTH_PATHS = [

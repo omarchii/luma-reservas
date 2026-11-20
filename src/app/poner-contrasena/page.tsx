@@ -19,7 +19,7 @@ export default async function PonerContrasenaPage({
   return (
     <AuthLayout>
       {person && token ? (
-        <SetPasswordForm token={token} firstName={person.name.trim().split(/\s+/)[0]} email={person.email} />
+        <SetPasswordForm token={token} firstName={person.name.trim().split(/\s+/)[0] ?? ''} email={person.email} />
       ) : (
         <ExpiredLink />
       )}

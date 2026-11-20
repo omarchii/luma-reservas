@@ -4,6 +4,8 @@ import { PhotoHero } from '@/components/kit/photo-hero';
 
 const WEB_URL = process.env.NEXT_PUBLIC_WEB_URL || 'https://lumapilates.mx';
 const PHOTO = '/entrar/estudio.webp';
+/** La misma foto a 800 px, para la franja del celular. */
+const PHOTO_PHONE = '/entrar/estudio-800.webp';
 const PHOTO_ALT = 'Dos alumnas en clase de reformer frente a los espejos de arco del estudio LÜMA';
 
 /**
@@ -31,7 +33,15 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
 
       {/* Celular: franja de foto, decorativa (la misma foto lleva su descripción en computadora). */}
       <div aria-hidden className="relative order-first h-[clamp(140px,24vh,196px)] overflow-hidden bg-rose lg:hidden">
-        <img src={PHOTO} alt="" fetchPriority="high" decoding="async" className="settle size-full object-cover object-[50%_16%]" />
+        <img
+          src={PHOTO_PHONE}
+          srcSet={`${PHOTO_PHONE} 800w, ${PHOTO} 1600w`}
+          sizes="100vw"
+          alt=""
+          fetchPriority="high"
+          decoding="async"
+          className="settle size-full object-cover object-[50%_16%]"
+        />
       </div>
 
       {/* Computadora: la foto en su marco, con la frase de la web y el enlace a la página. */}

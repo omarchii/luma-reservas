@@ -10,13 +10,15 @@ import { PasswordInput } from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
-import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
+import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 import { passwordRules } from '@/lib/password-rules';
 import { cn } from '@/lib/utils';
 import { ExpiredLink } from './expired-link';
 
-const MISSING_RULE = 'Todavía le falta algo de la lista de abajo.';
-const TOO_LONG = 'La contraseña es demasiado larga (máximo 128).';
+const MISSING_RULE = 'Escribe al menos 8 letras, números o signos.';
+const TOO_LONG = 'Es demasiado larga: usa máximo 128 letras, números o signos.';
+/** Solo estos dos quieren decir que el enlace ya no sirve (venció, ya se usó o la cuenta ya no existe). */
+const EXPIRED_CODES = ['INVALID_TOKEN', 'USER_NOT_FOUND'];
 
 export function SetPasswordForm({ token, firstName, email }: { token: string; firstName: string; email: string }) {
   const router = useRouter();
@@ -56,7 +58,8 @@ export function SetPasswordForm({ token, firstName, email }: { token: string; fi
         else if (error.status === 429) setAlert({ tone: 'warn', message: TOO_MANY_ATTEMPTS });
         else if (error.code === 'PASSWORD_TOO_SHORT') fail(MISSING_RULE);
         else if (error.code === 'PASSWORD_TOO_LONG') fail(TOO_LONG);
-        else setExpired(true); // INVALID_TOKEN: venció o ya se usó
+        else if (error.code && EXPIRED_CODES.includes(error.code)) setExpired(true);
+        else setAlert({ tone: 'err', message: SERVER_ERROR });
         return;
       }
       // Guardada. Entra de una vez; si no se puede (cuenta desactivada, límite de intentos), va a Entrar con el aviso.
@@ -77,7 +80,7 @@ export function SetPasswordForm({ token, firstName, email }: { token: string; fi
   return (
     <>
       <AuthHeading
-        eyebrow={`Hola, ${firstName}`}
+        eyebrow={firstName ? `Hola, ${firstName}` : undefined}
         title="Elige tu"
         highlight="contraseña"
         id="t-elegir"
@@ -88,7 +91,7 @@ export function SetPasswordForm({ token, firstName, email }: { token: string; fi
         }
       />
       <form onSubmit={onSubmit} noValidate aria-labelledby="t-elegir" className="mt-6 flex flex-col gap-4 lg:mt-6.5 lg:gap-[18px]">
-        <div role="alert" aria-live="assertive" id="form-error" className="empty:hidden">
+        <div role="alert" id="form-error" className="empty:sr-only">
           {alert && <Notice tone={alert.tone}>{alert.message}</Notice>}
         </div>
         {/* Para que el gestor de contraseñas la guarde con su correo. */}
@@ -112,7 +115,7 @@ export function SetPasswordForm({ token, firstName, email }: { token: string; fi
           <FieldMessage id="password-msg">{fieldError}</FieldMessage>
         </div>
         <ul id="password-rules" className="-mt-1 flex flex-col gap-1.5">
-          <Rule ok={rules.length}>8 letras o números, o más</Rule>
+          <Rule ok={rules.length}>Al menos 8 letras, números o signos</Rule>
         </ul>
         <Button type="submit" size="lg" className="w-full" loading={pending}>
           {pending ? 'Guardando…' : 'Guardar y entrar'}
