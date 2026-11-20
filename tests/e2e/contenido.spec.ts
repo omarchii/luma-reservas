@@ -214,7 +214,7 @@ test.describe('Galería, con la dueña', () => {
     await visit(page, '/panel/galeria');
     const tile = page.getByRole('button', { name: new RegExp(`^Foto ${n},`) });
     await tile.click();
-    await expect(tile).toHaveAttribute('aria-pressed', 'true');
+    await expect(tile).toHaveAttribute('aria-current', 'true');
     const slot = page.getByRole('region', { name: new RegExp(`^Foto ${n} `) });
     await uploadPhoto(slot, desktop ? HORIZONTAL : VERTICAL);
     await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();

@@ -213,11 +213,15 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
   const [photoUrl, setPhotoUrl] = useState(existing.photoUrl);
   // La foto de lo guardado: Descartar vuelve a ella.
   const savedPhotoUrl = useRef(existing.photoUrl);
+  // La foto a la vista, para saber al guardar cuál se mandó. Se pone junto con setPhotoUrl (showPhoto).
   const photoUrlRef = useRef(photoUrl);
-  useEffect(() => {
-    photoUrlRef.current = photoUrl;
-  }, [photoUrl]);
+  function showPhoto(url: string | null) {
+    photoUrlRef.current = url;
+    setPhotoUrl(url);
+  }
   const [visible, setVisible] = useState(existing.visible);
+  // Lo que se está guardando (null si nada): el interruptor ya lo muestra y dice "Guardando…".
+  const [pendingVisible, setPendingVisible] = useState<boolean | null>(null);
   // El último guardado salió bien (lo lee la barra al terminar).
   const savedOk = useRef(false);
 
@@ -238,7 +242,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
       const r = await getTeamMemberAction(existing.id);
       if (!r.ok) return r;
       const url = r.data.photo?.small ?? null;
-      setPhotoUrl(url);
+      showPhoto(url);
       savedPhotoUrl.current = url;
       setVisible(r.data.visible);
       return { ok: true, data: { value: pick(r.data), version: r.data.version } };
@@ -252,7 +256,8 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
 
   const bar = useSaveBar({
     dirty,
-    saving,
+    // Mientras se guarda "Mostrar en tu página", la barra espera: así no se cruzan las versiones.
+    saving: saving || pendingVisible !== null,
     error: barError,
     form: formRef,
     // El aviso de guardado lo da el formulario (useVersionedForm), no la barra.
@@ -265,13 +270,13 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
     onDiscard: () => {
       const before = { values, photoUrl };
       form.update(saved, true);
-      setPhotoUrl(savedPhotoUrl.current);
+      showPhoto(savedPhotoUrl.current);
       toast('Descartaste tus cambios.', {
         action: {
           label: 'Deshacer',
           onClick: () => {
             form.update(before.values);
-            setPhotoUrl(before.photoUrl);
+            showPhoto(before.photoUrl);
           },
         },
       });
@@ -279,8 +284,6 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
   });
 
   // ── Mostrar en tu página: se guarda al momento, con Deshacer. ──
-  // Lo que se está guardando (null si nada): el interruptor ya lo muestra y dice "Guardando…".
-  const [pendingVisible, setPendingVisible] = useState<boolean | null>(null);
   // Un cambio espera a que termine el anterior (por ejemplo, "Deshacer" mientras todavía se oculta).
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -376,7 +379,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
               currentUrl={photoUrl}
               onUploaded={(p) => {
                 set('photoId', p.id);
-                setPhotoUrl(p.url);
+                showPhoto(p.url);
               }}
             />
             <PhotoError message={errors.photoId} />
@@ -410,7 +413,7 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
               <Switch
                 aria-labelledby="team-visible-label"
                 checked={shownVisible}
-                disabled={pendingVisible !== null}
+                disabled={pendingVisible !== null || saving}
                 onCheckedChange={(on) => void toggleVisible(on)}
               />
             </div>

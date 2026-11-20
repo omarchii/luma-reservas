@@ -80,7 +80,12 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
     setSelected(n);
     // En el celular el editor queda abajo: se lleva la vista hasta él.
     if (typeof window !== 'undefined' && window.matchMedia('(width < 64rem)').matches) {
-      requestAnimationFrame(() => editorRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }));
+      requestAnimationFrame(() => {
+        const h = editorRef.current;
+        h?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+        // El foco va al título del editor (sin otro salto): el lector de pantalla dice qué foto se abrió.
+        h?.focus({ preventScroll: true });
+      });
     }
   }
 
@@ -189,7 +194,7 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
               <button
                 key={s.slot}
                 type="button"
-                aria-pressed={on}
+                aria-current={on ? 'true' : undefined}
                 aria-label={`Foto ${s.slot}, ${place(s).toLowerCase()}${isDirty(st) ? ', con cambios sin guardar' : ''}${st.value.photoId && !st.value.alt.trim() ? ', sin descripción' : ''}`}
                 onClick={() => select(s.slot)}
                 className={cn(
@@ -226,6 +231,8 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
       </section>
 
       <form ref={formRef} noValidate onSubmit={bar.onSubmit} className="min-w-0 lg:sticky lg:top-22">
+        {/* key={n}: cada foto estrena su editor (campos y selector de foto). Mientras una foto se sube, la hoja
+            "Acomodar la foto" tapa la pantalla, así que no se puede cambiar de foto a media subida. */}
         <Card key={n} className="gap-5 px-5 md:px-6" role="region" aria-labelledby={`${ids.title} ${ids.place}`}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h2 ref={editorRef} id={ids.title} tabIndex={-1} className="scroll-mt-24 text-[22px] outline-none">
