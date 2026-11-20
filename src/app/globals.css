@@ -45,7 +45,7 @@
   --color-dock: var(--dock); --color-on-dock: var(--on-dock); --color-rose: var(--rose); --color-sage: var(--sage);
   --font-heading: var(--font-young-serif);
   --font-sans: var(--font-outfit);
-  --font-photo: var(--font-fraunces);
+  --font-photo: var(--font-fraunces), Georgia, serif;
   --color-ring: var(--ring); --color-input: var(--input); --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground); --color-accent: var(--accent);
@@ -56,7 +56,7 @@
   --color-popover-foreground: var(--popover-foreground); --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground); --color-card: var(--card);
   --radius-sm: var(--r-s); --radius-md: var(--r-m); --radius-lg: var(--r-l); --radius-xl: var(--r-xl);
-  /* Las pantallas actuales usan rounded-2xl a 4xl: se mantienen, escalando desde el radio XL. */
+  /* Radios de la P3 a propósito: rounded-lg y rounded-xl ahora siguen --r-l (22px) y --r-xl (28px). rounded-2xl es igual a xl a propósito; 3xl y 4xl escalan desde él. */
   --radius-2xl: var(--r-xl); --radius-3xl: calc(var(--r-xl) * 1.2); --radius-4xl: calc(var(--r-xl) * 1.4);
   --shadow-soft: var(--shadow); --shadow-lift: var(--shadow-lg);
   --ease-out-soft: var(--e-out); --ease-in-soft: var(--e-in); --ease-spring: var(--e-spring);
@@ -69,7 +69,6 @@
   h1, h2, .display { font-family: var(--font-young-serif), Georgia, serif; font-weight: 400; letter-spacing: -0.01em; line-height: 1.1; text-wrap: balance; }
   /* Palabra destacada: tierra, sin itálica. Sobre foto, Fraunces itálica en tierra clara (ver .font-photo). */
   em.hl { font-style: normal; color: var(--em); }
-  .font-photo { font-family: var(--font-fraunces), Georgia, serif; }
   .font-photo em.hl { font-style: italic; color: var(--em-photo); }
 }
 
@@ -98,7 +97,7 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 .luma-progress { animation: luma-progress 1.6s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
   .luma-check path { stroke-dashoffset: 0; }
   /* La barra se queda quieta y a la vista: la regla de arriba solo la acelera y brincaría. */
   .luma-progress { animation: none; transform: translateX(75%); }

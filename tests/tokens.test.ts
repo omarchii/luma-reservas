@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync('src/app/globals.css', 'utf8');
+const css = readFileSync(join(__dirname, '..', 'src', 'app', 'globals.css'), 'utf8');
 const token = (name: string) => css.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1].trim();
 
 describe('tokens LÜMA de la P3', () => {
@@ -27,5 +28,12 @@ describe('tokens LÜMA de la P3', () => {
     expect(token('muted-ink')).toBe('#5b524a');
     expect(token('muted-foreground')).toBe('var(--muted-ink)');
     expect(token('muted')).toBe('var(--sunk)');
+  });
+  it('con movimiento reducido no queda nada invisible esperando', () => {
+    const block = css.slice(css.indexOf('prefers-reduced-motion'));
+    for (const s of ['.glow', '.luma-progress', 'animation-delay']) expect(block).toContain(s);
+  });
+  it('la fuente sobre foto sale de Fraunces', () => {
+    expect(token('font-photo')).toContain('--font-fraunces');
   });
 });

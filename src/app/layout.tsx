@@ -6,7 +6,7 @@ import './globals.css';
 const outfit = Outfit({ subsets: ['latin'], variable: '--font-outfit' });
 const youngSerif = Young_Serif({ subsets: ['latin'], weight: '400', variable: '--font-young-serif' });
 // Solo para los textos sobre foto (regla del usuario, spec P3): regular e itálica.
-const fraunces = Fraunces({ subsets: ['latin'], style: ['normal', 'italic'], weight: ['400'], variable: '--font-fraunces' });
+const fraunces = Fraunces({ subsets: ['latin'], style: ['normal', 'italic'], weight: ['400'], preload: false, variable: '--font-fraunces' });
 
 export const metadata: Metadata = {
   title: 'LÜMA Pilates · Panel',
