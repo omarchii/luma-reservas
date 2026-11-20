@@ -5,36 +5,81 @@ const PASSWORD = 'prueba-e2e-123';
 test.describe('con la dueña', () => {
   test.use({ storageState: 'tests/e2e/.auth/duena.json' });
 
-  test('agrega a una coach, le quita un permiso y la desactiva', async ({ page }, info) => {
+  test('agrega a una coach, le quita un permiso y la desactiva', async ({ page, isMobile }, info) => {
     // Un correo por repetición y reintento: la base no se limpia entre corridas del mismo servidor.
     const email = `gaby-${info.project.name}-${info.repeatEachIndex}-${info.retry}@prueba.mx`;
-    await page.goto('/panel/usuarios/nueva');
-    await page.getByLabel('Nombre').fill('Gaby');
-    await page.getByLabel('Correo').fill(email);
-    await page.getByText('Coach', { exact: true }).click();
-    await page.getByRole('button', { name: 'Agregar y mandar invitación' }).click();
+    await page.goto('/panel/usuarios');
+    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
+    // En computadora se agrega en una hoja; en el celular, en su propia pantalla.
+    await page.getByRole('link', { name: 'Agregar persona' }).click();
+    if (isMobile) await expect(page).toHaveURL(/\/panel\/usuarios\/nueva$/);
+    else await expect(page.getByRole('dialog', { name: 'Agregar persona' })).toBeVisible();
+    await page.getByLabel('Nombre', { exact: true }).fill('Gaby');
+    await page.getByLabel('Correo', { exact: true }).fill(email);
+    await page.getByRole('radio', { name: 'Coach', exact: true }).check();
+    await page.getByRole('button', { name: 'Mandar invitación' }).click();
+    await expect(page.getByText(`Invitación enviada a ${email}.`, { exact: false })).toBeVisible();
 
-    await expect(page.getByRole('heading', { name: 'Gaby' })).toBeVisible();
+    if (!isMobile) {
+      // La hoja se cierra y la persona nueva aparece en la tabla, con su invitación pendiente.
+      await expect(page.getByRole('dialog', { name: 'Agregar persona' })).toHaveCount(0);
+      const row = page.getByRole('row').filter({ hasText: email });
+      await expect(row.getByText('Invitación enviada')).toBeVisible();
+      await expect(row.getByText('Todavía no entra')).toBeVisible();
+      await row.getByRole('link').click();
+    }
+
+    await expect(page.getByRole('heading', { name: 'La cuenta de Gaby', level: 1 })).toBeVisible();
     await expect(page.getByText('Todavía no elige su contraseña.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reenviar invitación' })).toBeVisible();
+    await expect(page.getByText('Gaby puede proponer cambios a su perfil. Nada más.')).toBeVisible();
 
-    const permiso = page.getByRole('switch', { name: /Proponer cambios a su propio perfil/ });
+    const permiso = page.getByRole('switch', { name: 'Proponer cambios a su perfil' });
     await expect(permiso).toBeChecked();
     await permiso.click();
-    // Exacto: sin `exact`, "Guardado" también encuentra la descripción de "Publicar en la página"
-    // ("…los cambios guardados…"), la espera pasa antes de que el servidor conteste y el reload corta el guardado.
-    await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
+    // La frase cambia al momento; lo guardado se sabe cuando aparece Deshacer y el interruptor ya no está ocupado.
+    await expect(page.getByText('Gaby todavía no puede cambiar nada.', { exact: false })).toBeVisible();
+    await expect(page.getByText('Listo. Gaby ya no puede proponer cambios a su perfil.')).toBeVisible();
+    await expect(permiso).not.toHaveAttribute('aria-busy', 'true');
     await expect(permiso).not.toBeChecked();
 
     await page.reload();
-    await expect(page.getByRole('switch', { name: /Proponer cambios a su propio perfil/ })).not.toBeChecked();
+    await expect(page.getByRole('switch', { name: 'Proponer cambios a su perfil' })).not.toBeChecked();
 
     await page.getByRole('button', { name: 'Desactivar cuenta' }).click();
-    await page.getByRole('button', { name: 'Sí, desactivar' }).click();
+    const confirm = page.getByRole('alertdialog', { name: '¿Desactivar la cuenta de Gaby?' });
+    await expect(confirm).toContainText('Gaby ya no podrá entrar. Puedes reactivarla cuando quieras.');
+    await confirm.getByRole('button', { name: 'Sí, desactivar' }).click();
     await expect(page.getByText('Esta cuenta está desactivada.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Volver a activar' })).toBeVisible();
 
     await page.goto('/panel/usuarios');
-    await expect(page.getByRole('listitem').filter({ hasText: email }).getByText('Desactivada').locator('visible=true').first()).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: email }).getByText('Desactivada')).toBeVisible();
+  });
+
+  test('al quitar un permiso, Deshacer lo regresa', async ({ page }, info) => {
+    const email = `deshacer-${info.project.name}-${info.repeatEachIndex}-${info.retry}@prueba.mx`;
+    await page.goto('/panel/usuarios/nueva');
+    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
+    await page.getByLabel('Nombre', { exact: true }).fill('Mariana');
+    await page.getByLabel('Correo', { exact: true }).fill(email);
+    await page.getByRole('radio', { name: 'Coach', exact: true }).check();
+    await page.getByRole('button', { name: 'Mandar invitación' }).click();
+    await expect(page.getByRole('heading', { name: 'La cuenta de Mariana', level: 1 })).toBeVisible();
+    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
+
+    const permiso = page.getByRole('switch', { name: 'Proponer cambios a su perfil' });
+    await expect(permiso).toBeChecked();
+    await permiso.click();
+    const toast = page.getByText('Listo. Mariana ya no puede proponer cambios a su perfil.');
+    await expect(toast).toBeVisible();
+    await page.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(permiso).toBeChecked();
+    await expect(permiso).not.toHaveAttribute('aria-busy', 'true');
+
+    await page.reload();
+    await expect(page.getByRole('switch', { name: 'Proponer cambios a su perfil' })).toBeChecked();
   });
 });
 

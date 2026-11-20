@@ -1,0 +1,78 @@
+import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey, type RoleKey } from './catalog';
+import { joinEs } from '@/lib/text';
+
+/** Cómo se dice cada permiso dentro de una frase ("Gaby puede …"). */
+const PHRASE: Record<PermissionKey, string> = {
+  'estudio.ver': 'ver los datos del estudio',
+  'estudio.editar': 'cambiar los datos del estudio',
+  'equipo.editar': 'cambiar el equipo',
+  'perfil.proponer': 'proponer cambios a su perfil',
+  'perfil.aprobar': 'aprobar los cambios de las coaches',
+  'galeria.editar': 'cambiar las fotos de la galería',
+  'cuentas.gestionar': 'manejar las cuentas del equipo',
+  'web.publicar': 'publicar en la página',
+};
+
+/** Lo mismo, corto, para la columna "Qué puede cambiar" de Usuarios. */
+const SHORT: Record<PermissionKey, string> = {
+  'estudio.ver': 'ver los datos del estudio',
+  'estudio.editar': 'datos del estudio',
+  'equipo.editar': 'el equipo',
+  'perfil.proponer': 'su perfil',
+  'perfil.aprobar': 'aprobar perfiles',
+  'galeria.editar': 'la galería',
+  'cuentas.gestionar': 'las cuentas',
+  'web.publicar': 'publicar',
+};
+
+/** Todo, salvo proponer cambios a su perfil (quien puede cambiar el equipo no lo necesita). */
+function hasEverything(set: ReadonlySet<PermissionKey>) {
+  return PERMISSION_CATALOG.every((p) => set.has(p.key) || p.key === 'perfil.proponer');
+}
+
+/** En orden del catálogo; "ver" sobra si también puede cambiar. */
+function shownKeys(set: ReadonlySet<PermissionKey>): PermissionKey[] {
+  return PERMISSION_CATALOG.map((p) => p.key).filter((k) => set.has(k) && !(k === 'estudio.ver' && set.has('estudio.editar')));
+}
+
+export function describePermissions(name: string, perms: Iterable<PermissionKey>): string {
+  const set = new Set(perms);
+  if (hasEverything(set)) return `${name} puede hacer todo en el panel.`;
+  const shown = shownKeys(set);
+  if (shown.length === 0) return `${name} todavía no puede cambiar nada. Puede entrar y ver sus avisos.`;
+  return `${name} puede ${joinEs(shown.map((k) => PHRASE[k]))}. Nada más.`;
+}
+
+/** "Su perfil y la galería" · "Todo" · "Nada todavía". */
+export function shortPermissions(perms: Iterable<PermissionKey>): string {
+  const set = new Set(perms);
+  if (hasEverything(set)) return 'Todo';
+  const shown = shownKeys(set);
+  if (shown.length === 0) return 'Nada todavía';
+  const text = joinEs(shown.map((k) => SHORT[k]));
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function baseFor(role: RoleKey | null, template?: readonly PermissionKey[]) {
+  return new Set<PermissionKey>(template ?? (role ? DEFAULT_ROLE_TEMPLATES[role] : []));
+}
+
+/**
+ * Lo que tiene de más frente a la plantilla de su rol: se marca "Extra para una coach".
+ * `template` es la plantilla guardada del rol (getRoleTemplate); sin ella, la de fábrica.
+ */
+export function extrasForRole(role: RoleKey | null, perms: Iterable<PermissionKey>, template?: readonly PermissionKey[]): PermissionKey[] {
+  const base = baseFor(role, template);
+  return [...perms].filter((k) => !base.has(k));
+}
+
+/** Lo que le falta frente a la plantilla de su rol (para "Volver a lo normal"). */
+export function missingForRole(role: RoleKey | null, perms: Iterable<PermissionKey>, template?: readonly PermissionKey[]): PermissionKey[] {
+  const set = new Set(perms);
+  return [...baseFor(role, template)].filter((k) => !set.has(k));
+}
+
+/** "cambiar las fotos de la galería": para "Listo. Gaby ya puede …". */
+export function permissionPhrase(key: PermissionKey): string {
+  return PHRASE[key];
+}
