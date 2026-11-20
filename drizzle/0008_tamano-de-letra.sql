@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "text_size" text DEFAULT 'normal' NOT NULL;

@@ -1,7 +1,9 @@
 import { HydrationMarker } from '@/components/shell/hydration-marker';
 import { PublishProvider } from '@/components/publish/publish-provider';
+import { TextSizeAttr } from '@/components/shell/text-size-attr';
 import { Shell } from '@/components/shell/shell';
 import { db } from '@/db';
+import { TEXT_SIZES, getTextSize } from '@/lib/accounts/text-size';
 import { countUnread } from '@/lib/notifications/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { getPublisher } from '@/lib/publish/providers';
@@ -30,14 +32,20 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   } catch (err) {
     console.error('No se pudo poner al día la publicación', err);
   }
-  const [pending, unread, publish] = await Promise.all([
+  const [pending, unread, publish, textSize] = await Promise.all([
     can(member, 'perfil.aprobar') ? countPendingRequests(db, member) : 0,
     countUnread(db, member.id),
     getPublishView(db, member, getPhotoStorage(), { readOnly: !!viewed }),
+    // La letra es de la persona real con sesión, también en "Ver como": es su pantalla, no la de la persona vista.
+    getTextSize(db, real.id),
   ]);
+  const letra = TEXT_SIZES.find((s) => s === textSize) ?? 'normal';
   const at = renderStamp();
   return (
     <PublishProvider initial={publish}>
+      {/* Antes de pintar, para que la letra no salte al cargar. El valor sale de una lista cerrada. */}
+      <script dangerouslySetInnerHTML={{ __html: letra === 'normal' ? 'delete document.documentElement.dataset.letra' : `document.documentElement.dataset.letra = '${letra}'` }} />
+      <TextSizeAttr value={letra} />
       <Shell member={{ name: member.name, permissions: [...member.permissions] }} badges={{ '/panel/equipo': pending }} unread={{ n: unread, at }}
         viewAs={viewed ? { name: viewed.name } : viewAsEnded ? { ended: true } : null}
       >

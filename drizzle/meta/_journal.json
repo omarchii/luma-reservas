@@ -57,6 +57,13 @@
       "when": 1795026912274,
       "tag": "0007_produccion",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795136861716,
+      "tag": "0008_tamano-de-letra",
+      "breakpoints": true
     }
   ]
 }

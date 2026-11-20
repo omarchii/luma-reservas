@@ -10,6 +10,8 @@ export const user = pgTable('user', {
   image: text('image'),
   role: text('role'),
   active: boolean('active').notNull().default(true),
+  /** Tamaño de letra del panel que eligió la persona en Mi cuenta: 'normal' | 'grande' | 'mas-grande'. */
+  textSize: text('text_size').notNull().default('normal'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
