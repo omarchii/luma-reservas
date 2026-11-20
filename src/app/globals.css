@@ -169,6 +169,11 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 @keyframes luma-draw { to { stroke-dashoffset: 0; } }
 .luma-check { animation: luma-pop var(--t-sheet) var(--e-spring); }
 .luma-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: luma-draw 450ms 200ms var(--e-out) forwards; }
+/* La foto que "se asienta" al entrar (login) y el temblor corto del formulario cuando algo no coincide. */
+@keyframes luma-settle { from { transform: scale(1.07); } to { transform: none; } }
+.settle { animation: luma-settle 1.8s var(--e-out) both; }
+@keyframes luma-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.shake { animation: luma-shake 0.36s var(--e-out); }
 /* Barra de "publicando": no sabemos cuánto falta, así que avanza y vuelve a empezar. */
 @keyframes luma-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 .luma-progress { animation: luma-progress 1.6s ease-in-out infinite; }
@@ -182,6 +187,7 @@ html[data-letra="mas-grande"] { font-size: 125%; }
   /* La barra se queda quieta y a la vista: la regla de arriba solo la acelera y brincaría. */
   .luma-progress { animation: none; transform: translateX(75%); }
   .glow { animation: none; }
+  .settle, .shake { animation: none; }
   /* Quieto, con el tinte parejo. */
   .luma-skel { animation: none; background: var(--tint); }
 }

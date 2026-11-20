@@ -53,6 +53,37 @@ test.describe('sin sesión', () => {
     await expect(page).toHaveURL(/\/entrar\?volver=%2Fpanel%2Fusuarios/);
   });
 
+  test('entrar con campos vacíos dice qué falta, no que no coinciden', async ({ page }) => {
+    await page.goto('/entrar');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await expect(page.getByText('Escribe tu correo')).toBeVisible();
+    await expect(page.getByText('Escribe tu contraseña')).toBeVisible();
+    await expect(page.getByText('no coinciden')).toHaveCount(0);
+    // Al escribir el correo, su aviso se va; el de la contraseña sigue.
+    await page.getByLabel('Correo').fill('ximena@prueba.mx');
+    await expect(page.getByText('Escribe tu correo')).toHaveCount(0);
+    await expect(page.getByText('Escribe tu contraseña')).toBeVisible();
+  });
+
+  test('un enlace para elegir contraseña vencido lo dice y ofrece pedir otro', async ({ page }) => {
+    await page.goto('/poner-contrasena?token=enlaceQueNoExiste1234567');
+    await expect(page.getByRole('heading', { level: 1, name: 'Este enlace ya no sirve' })).toBeVisible();
+    await expect(page.getByLabel('Contraseña nueva')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Pedir otro enlace' }).click();
+    await expect(page).toHaveURL(/\/olvide-mi-contrasena$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Olvidé mi contraseña' })).toBeVisible();
+  });
+
+  test('olvidé mi contraseña: confirma el envío sin decir si el correo existe', async ({ page }) => {
+    await page.goto('/olvide-mi-contrasena');
+    await page.getByRole('button', { name: 'Mandarme el enlace' }).click();
+    await expect(page.getByText('Escribe tu correo')).toBeVisible();
+    await page.getByLabel('Correo').fill('nadie@prueba.mx');
+    await page.getByRole('button', { name: 'Mandarme el enlace' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Revisa tu correo' })).toBeFocused();
+    await expect(page.getByText('Si nadie@prueba.mx tiene cuenta en el panel')).toBeVisible();
+  });
+
   test('entrar por la pantalla: error con contraseña mala y luego acierto', async ({ page }, info) => {
     // Cuenta contra el límite de 5 por minuto: solo se corre en un proyecto.
     test.skip(info.project.name !== 'computadora', 'Solo en computadora, por el límite de intentos.');

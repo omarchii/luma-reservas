@@ -12,8 +12,9 @@ import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
 import { VIEW_AS_COOKIE } from '@/lib/view-as';
 
-/** El enlace de invitación o de cambio de contraseña dura lo mismo que promete el correo. */
-export const RESET_LINK_SECONDS = 60 * 60 * 24;
+import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
+
+export { RESET_LINK_SECONDS };
 
 /** Rutas de Better Auth que el sistema no usa. Responden 404. */
 export const DISABLED_AUTH_PATHS = [

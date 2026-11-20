@@ -10,9 +10,12 @@ import { cn } from '@/lib/utils';
  *   tiene al menos 4.5:1 aunque la foto sea blanca. Sirve para las fotos del estudio, que son de tono medio.
  * - strong: para fotos claras, donde la palabra destacada (tierra sobre un fondo poco oscuro) no llega
  *   a 3:1; oscurece más y antes (0.94 a la mitad).
+ * - low: para portadas altas (la foto de Entrar), donde el texto ocupa solo el último tercio: la mitad de
+ *   arriba queda sin velo y el degradado llega a 0.84 al pie, donde va el texto chico.
  */
 const SCRIMS = {
   normal: 'linear-gradient(180deg, rgba(30, 22, 16, 0) 8%, rgba(30, 22, 16, 0.68) 42%, rgba(30, 22, 16, 0.9) 100%)',
+  low: 'linear-gradient(180deg, rgba(30, 22, 16, 0) 50%, rgba(30, 22, 16, 0.36) 72%, rgba(30, 22, 16, 0.84) 100%)',
   strong: 'linear-gradient(180deg, rgba(30, 22, 16, 0) 0%, rgba(30, 22, 16, 0.8) 30%, rgba(30, 22, 16, 0.94) 55%, rgba(30, 22, 16, 0.96) 100%)',
 } as const;
 
