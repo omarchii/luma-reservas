@@ -257,7 +257,8 @@ test.describe('Ver como, con la dueña', () => {
     // El menú es el de la coach.
     const menu = page.getByRole('navigation', { name: 'Menú principal' });
     await expect(menu.getByRole('link', { name: 'Mi perfil' })).toBeVisible();
-    await expect(menu.getByText('Usuarios, sin acceso')).toBeAttached();
+    // Lo que la coach no puede abrir ya no aparece en el menú.
+    await expect(menu.getByRole('link', { name: 'Usuarios' })).toHaveCount(0);
 
     await menu.getByRole('link', { name: 'Mi perfil' }).click();
     await expect(page.getByRole('heading', { name: 'Mi perfil', level: 1 })).toBeVisible();
@@ -300,17 +301,17 @@ test.describe('con la coach', () => {
   test('el menú solo le ofrece lo que puede abrir', async ({ page, isMobile }) => {
     await visit(page, '/panel');
     if (isMobile) {
-      // En el teléfono no caben candados: solo Inicio y Mi perfil.
+      // En el teléfono: solo Inicio y Mi perfil.
       const bar = page.getByRole('navigation', { name: 'Menú inferior' });
       await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil']);
       await bar.getByRole('link', { name: 'Mi perfil' }).click();
       await expect(page.getByRole('heading', { name: 'Mi perfil', level: 1 })).toBeVisible();
     } else {
-      // En computadora lo demás se ve con candado.
+      // En computadora tampoco: lo que no puede abrir no aparece. Avisos puede traer su número.
       const menu = page.getByRole('navigation', { name: 'Menú principal' });
-      await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Mi perfil']);
+      await expect(menu.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', /^Avisos/, 'Mi cuenta']);
       for (const name of ['Estudio', 'Equipo', 'Galería', 'Usuarios']) {
-        await expect(menu.getByText(`${name}, sin acceso`)).toBeAttached();
+        await expect(menu.getByText(name, { exact: true })).toHaveCount(0);
       }
     }
   });
