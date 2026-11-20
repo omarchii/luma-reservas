@@ -62,7 +62,10 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
 test('la dueña abre el aviso, ajusta el texto y aprueba; la coach ve la respuesta', async () => {
   await bell(duena, 'Avisos, 1 sin leer').click();
   await duena.getByRole('button', { name: /Gaby corrigió su solicitud: ahora pide cambiar la bio y la certificación/ }).click();
-  await expect(duena).toHaveURL(/\/panel\/equipo\/solicitudes\/[0-9a-f-]{36}$/);
+  // El aviso redirige desde una acción del servidor, que arma ahí mismo la página de la solicitud. Ninguna
+  // prueba anterior la abre: el servidor de desarrollo la compila en esa primera vez (de 4 a 8 s), más que
+  // los 5 s de espera normales.
+  await expect(duena).toHaveURL(/\/panel\/equipo\/solicitudes\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   await expect(duena.getByRole('heading', { name: 'Gaby pidió cambiar la bio y la certificación', level: 1 })).toBeVisible();
 
   const bio = duena.getByRole('region', { name: 'Bio' }).getByLabel('Puedes ajustar el texto antes de aprobar');
