@@ -6,7 +6,7 @@ import { PageHead } from '@/components/kit/page-head';
 import { buttonVariants } from '@/components/ui/button';
 import { db } from '@/db';
 import { groupByDay, timeLabel } from '@/lib/notifications/group';
-import { listNotifications, type NotificationView } from '@/lib/notifications/service';
+import { countUnread, listNotifications, type NotificationView } from '@/lib/notifications/service';
 import { requirePanelSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { openNotificationAction } from './actions';
@@ -20,7 +20,8 @@ export default async function AvisosPage({ searchParams }: { searchParams: Promi
   const member = viewed ?? real; // en "Ver como", los avisos de la persona vista, solo para mirar
   const onlyUnread = (await searchParams).ver === 'sin-leer';
   const items = await listNotifications(db, member.id, 50);
-  const unreadCount = items.filter((i) => !i.readAt).length;
+  // El número es el de la campanita (todos los sin leer); la lista filtrada sale de los 50 que se cargaron.
+  const unreadCount = await countUnread(db, member.id);
   const shown = onlyUnread ? items.filter((i) => !i.readAt) : items;
   const days = groupByDay(shown, new Date());
 
