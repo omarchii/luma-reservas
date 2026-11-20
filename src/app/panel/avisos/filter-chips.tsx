@@ -1,21 +1,17 @@
 import Link from 'next/link';
+import { SEG_PILL, SEG_PILL_OFF, SEG_PILL_ON, SEG_TRACK } from '@/components/kit/segmented-styles';
 import { cn } from '@/lib/utils';
 
-const CHIP =
-  'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-[background-color,border-color,color,transform] motion-safe:duration-(--t-fast) motion-safe:active:scale-[.96]';
-
-/** Chips "Todos" y "Sin leer N" (kit .chip). El elegido lleva aria-current; el filtro va en la dirección. */
-export function FilterChips({ onlyUnread, unreadCount, className, style }: { onlyUnread: boolean; unreadCount: number; className?: string; style?: React.CSSProperties }) {
-  const on = 'border-primary bg-primary text-primary-foreground';
-  const off = 'border-field bg-surface hover:border-ink';
+/** Filtro "Todos" / "Sin leer N" con la apariencia del selector del kit (.seg). El elegido lleva aria-current; el filtro va en la dirección. */
+export function FilterChips({ onlyUnread, unreadCount, order, className }: { onlyUnread: boolean; unreadCount: number; order?: number; className?: string }) {
   return (
-    <nav aria-label="Filtrar avisos" className={cn('flex flex-wrap gap-2.5', className)} style={style}>
-      <Link href="/panel/avisos" scroll={false} aria-current={onlyUnread ? undefined : 'page'} className={cn(CHIP, onlyUnread ? off : on)}>
+    <nav aria-label="Filtrar avisos" className={cn(SEG_TRACK, 'self-start', className)} style={order === undefined ? undefined : ({ '--i': order } as React.CSSProperties)}>
+      <Link href="/panel/avisos" scroll={false} aria-current={onlyUnread ? undefined : 'page'} className={cn(SEG_PILL, 'inline-flex items-center', onlyUnread ? SEG_PILL_OFF : SEG_PILL_ON)}>
         Todos
       </Link>
-      <Link href="/panel/avisos?ver=sin-leer" scroll={false} aria-current={onlyUnread ? 'page' : undefined} className={cn(CHIP, onlyUnread ? on : off)}>
+      <Link href="/panel/avisos?ver=sin-leer" scroll={false} aria-current={onlyUnread ? 'page' : undefined} className={cn(SEG_PILL, 'inline-flex items-center gap-2', onlyUnread ? SEG_PILL_ON : SEG_PILL_OFF)}>
         Sin leer
-        <span className="tabular-nums">{unreadCount}</span>
+        {unreadCount > 0 && <span className="tabular-nums">{unreadCount}</span>}
       </Link>
     </nav>
   );

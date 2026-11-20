@@ -34,7 +34,7 @@ export default async function AvisosPage({ searchParams }: { searchParams: Promi
         actions={!viewed && !viewAsEnded && items.some((i) => !i.readAt) ? <MarkAllReadButton titleId={TITLE_ID} /> : undefined}
       />
 
-      {items.length > 0 && <FilterChips onlyUnread={onlyUnread} unreadCount={unreadCount} className="rise" />}
+      {items.length > 0 && <FilterChips onlyUnread={onlyUnread} unreadCount={unreadCount} className="rise" order={1} />}
 
       {items.length === 0 ? (
         <EmptyState
@@ -55,7 +55,7 @@ export default async function AvisosPage({ searchParams }: { searchParams: Promi
         </EmptyState>
       ) : shown.length === 0 ? (
         <EmptyState
-          className="rise"
+          className="rise [--i:2]"
           icon={<Check />}
           title="No tienes avisos sin leer"
           action={
@@ -67,7 +67,7 @@ export default async function AvisosPage({ searchParams }: { searchParams: Promi
           <p>Ya viste todo. Buen trabajo.</p>
         </EmptyState>
       ) : (
-        days.map((day, i) => <DaySection key={day.items[0].id} label={day.label} items={day.items} order={i + 1} />)
+        days.map((day, i) => <DaySection key={day.items[0].id} label={day.label} items={day.items} order={i + 2} />)
       )}
     </div>
   );
