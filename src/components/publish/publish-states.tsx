@@ -10,6 +10,7 @@ import { FAIL_HINT, PUBLISH_DONE, whenByText } from '@/lib/publish/messages';
 import type { PublishView } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
 import { HistoryList } from './history-list';
+import { STEP_AT, STEPS } from './steps';
 
 export const WEB_URL = process.env.NEXT_PUBLIC_WEB_URL || 'https://lumapilates.mx';
 /** La foto del estudio que acompaña el resumen y el "¡Listo!" (los arcos iluminados). */
@@ -141,28 +142,17 @@ export function UpToDate({ view, ref }: { view: PublishView; ref: React.Ref<HTML
   );
 }
 
-const STEPS = ['Juntando tus cambios', 'Armando tu página', 'Listo en unos minutos'] as const;
-/** Cuándo pasa a cada paso (ms desde que empezó la publicación). No sabemos cuánto falta: el último se queda hasta que termine. */
-const STEP_AT = [0, 1200, 2600];
-
-/** El paso que toca a los `elapsed` ms de empezada. */
-export function stepAt(elapsed: number) {
-  let step = 0;
-  STEP_AT.forEach((at, i) => {
-    if (elapsed >= at) step = i;
-  });
-  return step;
-}
-
 /**
  * Los pasos de "Publicando…": el que va con su rueda, los anteriores con palomita. Se cuentan desde que
  * empezó la publicación (`startedAt`), así que al volver a la pantalla siguen donde iban.
  */
 export function PublishSteps({ startedAt }: { startedAt: string }) {
-  const [now, setNow] = useState(() => stepAt(Date.now() - Date.parse(startedAt)));
+  // Empieza en 0 (igual en el servidor y en el navegador) y el efecto la lleva al paso real: los pasos ya
+  // pasados se marcan enseguida, en orden, y los que faltan, a su hora.
+  const [now, setNow] = useState(0);
   useEffect(() => {
     const elapsed = Date.now() - Date.parse(startedAt);
-    const timers = STEP_AT.flatMap((at, i) => (at > elapsed ? [setTimeout(() => setNow(i), at - elapsed)] : []));
+    const timers = STEP_AT.map((at, i) => setTimeout(() => setNow(i), Math.max(0, at - elapsed)));
     return () => timers.forEach(clearTimeout);
   }, [startedAt]);
   return (
