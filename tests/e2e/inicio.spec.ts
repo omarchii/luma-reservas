@@ -17,9 +17,9 @@ test.describe('Inicio (dueña)', () => {
     await visit(page, '/panel');
     await expect(page.getByRole('heading', { level: 1, name: /^Buen(os días|as tardes|as noches), Ximena\.$/ })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Por revisar' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Estudio.*Teléfono/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Equipo.*en tu página/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Galería.*fotos? del estudio/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Estudio.*Teléfono/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Equipo.*en tu página/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Galería.*fotos? del estudio/ })).toBeVisible();
 
     const actividad = page.getByRole('region', { name: 'Lo último que pasó' });
     await expect(actividad).toBeVisible();

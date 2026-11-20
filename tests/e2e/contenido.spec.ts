@@ -93,7 +93,8 @@ test.describe('Datos del estudio, con la dueña', () => {
     await page.getByRole('button', { name: 'Deshacer' }).click();
     await expect(days).toHaveCount(count);
     await expect(days.nth(count - 1)).toHaveValue(last);
-    await page.getByRole('button', { name: 'Descartar' }).click();
+    // Con Deshacer el horario quedó como estaba: ya no hay cambios y la barra se va.
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeHidden();
   });
 
   test('si otra pestaña guardó antes: Ver lo nuevo y Guardar lo mío', async ({ page }, info) => {
@@ -400,9 +401,9 @@ test.describe('con la coach', () => {
   test('el menú solo le ofrece lo que puede abrir', async ({ page, isMobile }) => {
     await visit(page, '/panel');
     if (isMobile) {
-      // En el teléfono: Inicio, Mi perfil, Avisos y Mi cuenta; todo cabe, así que no hay "Más".
+      // En el teléfono: Inicio, Mi perfil, Avisos y Mi cuenta; todo cabe, así que no hay "Más". Avisos puede traer su número.
       const bar = page.getByRole('navigation', { name: 'Secciones' });
-      await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', 'Avisos', 'Mi cuenta']);
+      await expect(bar.getByRole('link')).toHaveText(['Inicio', 'Mi perfil', /^Avisos/, 'Mi cuenta']);
       await expect(bar.getByRole('button', { name: /^Más/ })).toHaveCount(0);
       await bar.getByRole('link', { name: 'Mi perfil' }).click();
       await expect(page.getByRole('heading', { name: 'Mi perfil', level: 1 })).toBeVisible();
