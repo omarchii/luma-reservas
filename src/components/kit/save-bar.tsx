@@ -54,7 +54,8 @@ export function SaveBar() {
 
   if (!state) return null;
   const error = state.error;
-  const text = state.saving ? 'Guardando tus cambios…' : (error ?? (nudge > 0 ? SAVE_BAR_LEAVE : SAVE_BAR_TEXT));
+  const labels = state.labels;
+  const text = state.saving ? (labels?.saving ?? 'Guardando tus cambios…') : (error ?? (nudge > 0 ? SAVE_BAR_LEAVE : (labels?.text ?? SAVE_BAR_TEXT)));
 
   return (
     <div
@@ -103,7 +104,7 @@ export function SaveBar() {
           className={cn(BTN, 'flex-1 md:flex-none', error ? 'bg-ink text-background focus-visible:outline-err-ink' : 'bg-[var(--dock-on)] text-[var(--on-dock-on)] hover:brightness-105 focus-visible:outline-[#fffdf8]')}
         >
           {state.saving && <Spinner className="size-5 border-2" />}
-          {state.saving ? 'Guardando…' : 'Guardar cambios'}
+          {state.saving ? (labels?.saving ?? 'Guardando…') : (labels?.save ?? 'Guardar cambios')}
         </button>
       </div>
     </div>

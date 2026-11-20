@@ -1,8 +1,9 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element */
+import { Check, Pencil } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { FormError } from '@/components/form-error';
 import { OVER_LIMIT, limitState } from '@/components/kit/limit-ring';
@@ -13,43 +14,20 @@ import { TEXT_LIMITS } from '@/lib/content/limits';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
 import type { ReviewOpts } from '@/lib/team/requests';
+import { cn } from '@/lib/utils';
 import { approveRequestAction, rejectRequestAction } from '../../actions';
+import { AdjustSheet } from './adjust-sheet';
+import { CompareCards, EYEBROW, Field, Now, Text } from './review-parts';
 
-// El motivo no sale en la página (lo ve la coach en su perfil): por eso no dice "en tu página".
-const REASON_OVER = 'Acórtalo para que quepa.';
+const REASON_EMPTY = 'Escríbele qué ajustar.';
 
 type Before = { bio: string; certification: string; photoUrl: string | null };
 type After = { bio: string | null; certification: string | null; photoUrl: string | null };
 
-/** "Antes" y "Ahora" se distinguen por su título escrito y por el marco, no solo por el color. */
-function Pair({ title, name, before, children }: { title: string; name: string; before: React.ReactNode; children: React.ReactNode }) {
-  const headingId = useId();
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-6">
-      <h2 id={headingId} className="font-heading text-2xl">
-        {title}
-      </h2>
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <p className="font-medium text-muted-foreground">Antes: lo que se ve hoy</p>
-          <div className="rounded-xl border border-dashed border-border bg-muted/40 p-4">{before}</div>
-        </div>
-        <div className="flex flex-col gap-2">
-          <p className="font-medium text-primary">Ahora: lo que pide {name}</p>
-          {children}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Text({ value }: { value: string }) {
-  return value ? <p className="whitespace-pre-line">{value}</p> : <p className="text-muted-foreground">(vacía)</p>;
-}
-
 export function RequestReview({
   id,
   name,
+  role,
   seen,
   before,
   after,
@@ -58,6 +36,7 @@ export function RequestReview({
 }: {
   id: string;
   name: string;
+  role: string;
   seen: ReviewOpts;
   before: Before;
   after: After;
@@ -67,39 +46,57 @@ export function RequestReview({
   const router = useRouter();
   const [bio, setBio] = useState(after.bio ?? '');
   const [certification, setCertification] = useState(after.certification ?? '');
-  const [rejecting, setRejecting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<'hoy' | 'nueva'>('nueva');
+  const [busy, setBusy] = useState<'aprobar' | 'ajuste' | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<{ field?: string; message?: string }>({});
+  // A dónde va el foco, cuando el campo (y su aviso) ya se pintó.
+  const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null);
   const [reloading, startReload] = useTransition();
   const inFlight = useRef(false);
   const conflictRef = useRef<HTMLDivElement>(null);
-  const rejectButtonRef = useRef<HTMLButtonElement>(null);
-  const wasRejecting = useRef(false);
+  const wasEditing = useRef(false);
+  // El campo que debe recibir el foco por un aviso, mientras todavía no se pinta.
+  const pendingFocus = useRef<string | null>(null);
 
-  // Mientras se escribe el motivo, los ajustes no cuentan: se está rechazando, no aprobando.
-  const adjusted = !rejecting && (bio !== (after.bio ?? '') || certification !== (after.certification ?? ''));
+  const hasText = after.bio !== null || after.certification !== null;
+  const adjusted = editing && (bio !== (after.bio ?? '') || certification !== (after.certification ?? ''));
   const dirty = !leaving && (adjusted || reason.trim() !== '');
-  const locked = isOwn || rejecting;
   useUnsavedGuard(dirty);
 
   useEffect(() => {
-    if (rejecting) document.getElementById('reject-reason')?.focus();
-    // Al cancelar, el foco vuelve al botón Rechazar.
-    else if (wasRejecting.current) rejectButtonRef.current?.focus();
-    wasRejecting.current = rejecting;
-  }, [rejecting]);
+    // Al ajustar, el foco va al primer texto; al dejar su texto, al botón que lo abrió. Si se abrió por un
+    // aviso del servidor, el foco ya va a ese campo (pendingFocus) y aquí no se toca.
+    if (editing && !wasEditing.current && !pendingFocus.current) setFocusRequest({ id: after.certification !== null ? 'review-certification' : 'review-bio' });
+    else if (!editing && wasEditing.current) setFocusRequest({ id: 'review-edit' });
+    wasEditing.current = editing;
+  }, [editing, after.certification]);
+  useEffect(() => {
+    if (!focusRequest) return;
+    pendingFocus.current = null;
+    document.getElementById(focusRequest.id)?.focus();
+  }, [focusRequest]);
   useEffect(() => {
     if (conflict) conflictRef.current?.focus();
   }, [conflict]);
 
-  async function run(fn: () => Promise<ActionResult<void>>, done: string) {
+  /** Marca el campo con su aviso y le pide el foco para cuando ya se vea. */
+  function fieldFail(field: 'bio' | 'certification' | 'reason', message: string) {
+    const target = field === 'reason' ? 'reject-reason' : `review-${field}`;
+    pendingFocus.current = target;
+    setFieldError({ field, message });
+    setFocusRequest({ id: target });
+  }
+
+  async function run(kind: 'aprobar' | 'ajuste', fn: () => Promise<ActionResult<void>>, done: string) {
     if (inFlight.current) return;
     inFlight.current = true;
-    setBusy(true);
+    setBusy(kind);
     setError(null);
     setConflict(null);
     setFieldError({});
@@ -112,18 +109,22 @@ export function RequestReview({
         toast.success(done);
         router.push('/panel/equipo');
       } else if (r.code === 'conflict') {
+        setAsking(false);
         setConflict(r.message);
       } else if (r.field === 'bio' || r.field === 'certification') {
-        setFieldError({ field: r.field, message: r.message });
-        document.getElementById(`review-${r.field}`)?.focus();
+        setEditing(true);
+        fieldFail(r.field, r.message);
+      } else if (r.field === 'rejectReason' || kind === 'ajuste') {
+        fieldFail('reason', r.message);
       } else setError(r.message);
     } catch {
-      setError(NETWORK_ERROR);
+      if (kind === 'ajuste') fieldFail('reason', NETWORK_ERROR);
+      else setError(NETWORK_ERROR);
     } finally {
       // Al salir se queda bloqueado para no mandar la respuesta dos veces.
       if (!left) {
         inFlight.current = false;
-        setBusy(false);
+        setBusy(null);
       }
     }
   }
@@ -134,128 +135,180 @@ export function RequestReview({
     setFieldError((e) => (e.field === field ? {} : e));
   };
 
-  /** Estos botones no están en un formulario: si un texto no cabe, se avisa en su campo y no se manda. */
-  function overLimit(fields: { field: string; value: string; max: number }[]) {
-    const f = fields.find((x) => limitState(x.value, x.max).over > 0);
-    if (!f) return false;
-    setFieldError({ field: f.field, message: f.field === 'reason' ? REASON_OVER : OVER_LIMIT });
-    document.getElementById(f.field === 'reason' ? 'reject-reason' : `review-${f.field}`)?.focus();
-    return true;
+  function approve() {
+    const adj = editing ? { ...(after.bio !== null && { bio }), ...(after.certification !== null && { certification }) } : {};
+    if (editing) {
+      // Aprobar no está en un formulario: si un texto no cabe, se avisa en su campo y no se manda.
+      const over = [
+        ...(after.certification !== null ? [{ field: 'certification' as const, value: certification, max: TEXT_LIMITS.certification }] : []),
+        ...(after.bio !== null ? [{ field: 'bio' as const, value: bio, max: TEXT_LIMITS.bio }] : []),
+      ].find((x) => limitState(x.value, x.max).over > 0);
+      if (over) return fieldFail(over.field, OVER_LIMIT);
+    }
+    void run('aprobar', () => approveRequestAction(id, adj, seen), `Aprobado. El cambio de ${name} se verá en tu página cuando publiques.`);
   }
 
-  const approve = () =>
-    !overLimit([
-      ...(after.certification !== null ? [{ field: 'certification', value: certification, max: TEXT_LIMITS.certification }] : []),
-      ...(after.bio !== null ? [{ field: 'bio', value: bio, max: TEXT_LIMITS.bio }] : []),
-    ]) &&
-    run(
-      () => approveRequestAction(id, { ...(after.bio !== null && { bio }), ...(after.certification !== null && { certification }) }, seen),
-      `Aprobado. El cambio de ${name} se verá en tu página cuando publiques.`,
-    );
-  const reject = () => !overLimit([{ field: 'reason', value: reason, max: TEXT_LIMITS.rejectReason }]) && run(() => rejectRequestAction(id, reason, seen), `Listo. ${name} verá que no se aprobó${reason.trim() ? ' y el motivo' : ''}.`);
+  /** El mensaje es obligatorio; LimitedField detiene el envío si no cabe. Se borra solo al mandarlo. */
+  function sendAdjust(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reason.trim()) return fieldFail('reason', REASON_EMPTY);
+    void run('ajuste', () => rejectRequestAction(id, reason, seen), `Listo. ${name} recibió tu mensaje y puede ajustar su propuesta.`);
+  }
+
+  function stopEditing() {
+    setEditing(false);
+    setBio(after.bio ?? '');
+    setCertification(after.certification ?? '');
+    setFieldError({});
+  }
 
   // Carga lo último guardado; la página vuelve a montar este bloque con los datos nuevos.
   const reload = () => startReload(() => router.refresh());
 
+  const today = { name, role, certification: before.certification, bio: before.bio, photoUrl: before.photoUrl };
+  const next = {
+    name,
+    role,
+    certification: after.certification !== null ? certification : before.certification,
+    bio: after.bio !== null ? bio : before.bio,
+    photoUrl: after.photoUrl ?? before.photoUrl,
+  };
+
   return (
-    <div className="flex flex-col gap-6">
-      {after.photoUrl && (
-        <Pair
-          title="Foto"
-          name={name}
-          before={before.photoUrl ? <img src={before.photoUrl} alt={`Foto actual de ${name}`} className="aspect-[3/4] w-48 rounded-2xl object-cover" /> : <p className="text-muted-foreground">Sin foto</p>}
-        >
-          <img src={after.photoUrl} alt={`Foto nueva que mandó ${name}`} className="aspect-[3/4] w-48 rounded-2xl border-2 border-primary object-cover" />
-        </Pair>
-      )}
-      {after.certification !== null && (
-        <Pair title="Certificación" name={name} before={<Text value={before.certification} />}>
-          <LimitedField
-            id="review-certification"
-            label="Puedes ajustar el texto antes de aprobar"
-            max={TEXT_LIMITS.certification}
-            value={certification}
-            onChange={edit('certification', setCertification)}
-            readOnly={locked}
-            error={fieldError.field === 'certification' ? fieldError.message : undefined}
-          />
-        </Pair>
-      )}
-      {after.bio !== null && (
-        <Pair title="Bio" name={name} before={<Text value={before.bio} />}>
-          <LimitedField
-            id="review-bio"
-            label="Puedes ajustar el texto antes de aprobar"
-            multiline
-            max={TEXT_LIMITS.bio}
-            value={bio}
-            onChange={edit('bio', setBio)}
-            readOnly={locked}
-            error={fieldError.field === 'bio' ? fieldError.message : undefined}
-          />
-        </Pair>
-      )}
+    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
+      <div className="flex min-w-0 flex-col gap-6">
+        <CompareCards today={today} next={next} view={view} onView={setView} />
 
-      {conflict && (
-        <div ref={conflictRef} tabIndex={-1} role="alert" className="flex flex-col gap-3 rounded-2xl border border-primary/40 bg-secondary p-5 outline-none">
-          <p className="font-medium">{conflict}</p>
-          <p className="text-base text-muted-foreground">Carga la versión nueva para ver qué cambió. Lo que ajustaste aquí se pierde.</p>
-          <div>
-            <Button type="button" variant="outline" onClick={reload} disabled={reloading}>
-              {reloading ? 'Cargando…' : 'Ver la versión nueva'}
-            </Button>
-          </div>
-        </div>
-      )}
-      <FormError id="review-error" message={error} />
-
-      {isOwn ? (
-        <p className="rounded-2xl bg-secondary p-5">Es tu propia solicitud: tiene que revisarla otra dueña.</p>
-      ) : rejecting ? (
-        <div className="flex flex-col gap-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-5">
-          <LimitedField
-            id="reject-reason"
-            label="¿Por qué no? (opcional)"
-            multiline
-            max={TEXT_LIMITS.rejectReason}
-            value={reason}
-            onChange={edit('reason', setReason)}
-            busy={busy}
-            error={fieldError.field === 'reason' ? fieldError.message : undefined}
-            overMessage={REASON_OVER}
-            hint={`${name} lo verá en su perfil. Escríbelo en palabras simples.`}
-          />
-          <div className="flex flex-wrap gap-3">
-            <Button variant="destructive" onClick={() => void reject()} disabled={busy}>
-              {busy ? 'Guardando…' : 'Rechazar solicitud'}
-            </Button>
-            <Button variant="ghost" 
-              onClick={() => {
-                setRejecting(false);
-                setReason('');
-              }}
-              disabled={busy}
-            >
-              Cancelar
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {cannotApprove && <p className="rounded-2xl bg-secondary p-5">{cannotApprove}</p>}
-          <div className="flex flex-wrap gap-3">
-            {!cannotApprove && (
-              <Button size="lg" onClick={() => void approve()} disabled={busy}>
-                {busy ? 'Aprobando…' : 'Aprobar'}
-              </Button>
+        {after.photoUrl && (
+          <Field
+            title="Foto"
+            before={
+              before.photoUrl ? <img src={before.photoUrl} alt={`Foto actual de ${name}`} className="aspect-[3/4] w-36 rounded-[var(--r-m)] object-cover" /> : <p className="text-muted-foreground">Sin foto</p>
+            }
+          >
+            <Now>
+              <img src={after.photoUrl} alt={`Foto nueva que mandó ${name}`} className="aspect-[3/4] w-36 rounded-[var(--r-m)] object-cover" />
+            </Now>
+          </Field>
+        )}
+        {after.certification !== null && (
+          <Field title="Certificación" before={<Text value={before.certification} muted />}>
+            {editing ? (
+              <LimitedField
+                id="review-certification"
+                label="Ajusta su certificación"
+                max={TEXT_LIMITS.certification}
+                value={certification}
+                onChange={edit('certification', setCertification)}
+                busy={busy === 'aprobar'}
+                error={fieldError.field === 'certification' ? fieldError.message : undefined}
+              />
+            ) : (
+              <Now>
+                <Text value={after.certification} />
+              </Now>
             )}
-            <Button ref={rejectButtonRef} size="lg" variant="outline" onClick={() => setRejecting(true)} disabled={busy}>
-              Rechazar
-            </Button>
+          </Field>
+        )}
+        {after.bio !== null && (
+          <Field title="Presentación" before={<Text value={before.bio} muted />}>
+            {editing ? (
+              <LimitedField
+                id="review-bio"
+                label="Ajusta su texto"
+                multiline
+                max={TEXT_LIMITS.bio}
+                value={bio}
+                onChange={edit('bio', setBio)}
+                busy={busy === 'aprobar'}
+                error={fieldError.field === 'bio' ? fieldError.message : undefined}
+                hint={`${name} verá cómo quedó en su perfil.`}
+              />
+            ) : (
+              <Now>
+                <Text value={after.bio} />
+              </Now>
+            )}
+          </Field>
+        )}
+
+        {conflict && (
+          <div ref={conflictRef} tabIndex={-1} role="alert" className="flex flex-col gap-3 rounded-[var(--r-l)] bg-warn-soft p-5 text-warn outline-none">
+            <p className="font-medium">{conflict}</p>
+            <p className="text-base">Carga la versión nueva para ver qué cambió. Lo que ajustaste aquí se pierde.</p>
+            <div>
+              <Button type="button" variant="outline" onClick={reload} loading={reloading}>
+                {reloading ? 'Cargando…' : 'Ver la versión nueva'}
+              </Button>
+            </div>
           </div>
+        )}
+        <FormError id="review-error" message={error} />
+      </div>
+
+      {/*
+        La decisión: en computadora, fija a la derecha; en el celular, una barra pegada abajo (sobre la barra de
+        secciones y la tarjeta de Publicar) mientras se recorre la solicitud.
+      */}
+      <aside aria-label="Tu decisión" className={cn('z-20 lg:sticky lg:top-10', !isOwn && 'sticky bottom-[calc(var(--bottom-h)+var(--float-h)+0.75rem)] lg:bottom-auto')}>
+        <div className={cn('flex flex-col gap-3 rounded-[26px] bg-surface p-2.5 shadow-[var(--shadow-lg),0_0_0_1px_var(--line)] lg:rounded-[var(--r-l)] lg:p-6', isOwn && 'p-5')}>
+          <p className={cn(EYEBROW, 'max-lg:hidden')}>Tu decisión</p>
+          {isOwn ? (
+            <p>Es tu propia solicitud: tiene que revisarla otra dueña.</p>
+          ) : (
+            <>
+              {cannotApprove ? (
+                <p className="px-2 pt-1 text-base lg:p-0">{cannotApprove}</p>
+              ) : (
+                <p className="text-base text-muted-foreground max-lg:hidden">
+                  {editing ? 'Se aprueba con tu versión del texto y se suma a tus cambios sin publicar.' : 'Si apruebas, se suma a tus cambios sin publicar. Todavía no sale en tu página.'}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 lg:flex-col">
+                {!cannotApprove && (
+                  <Button size="lg" className="max-lg:grow max-lg:basis-full" onClick={approve} loading={busy === 'aprobar'} disabled={busy !== null && busy !== 'aprobar'}>
+                    <Check aria-hidden />
+                    {busy === 'aprobar' ? 'Aprobando…' : editing ? 'Aprobar con mis ajustes' : 'Aprobar'}
+                  </Button>
+                )}
+                {!cannotApprove && hasText && (
+                  <Button id="review-edit" variant="secondary" className="flex-1 px-4 lg:flex-none" onClick={() => (editing ? stopEditing() : setEditing(true))} disabled={busy !== null}>
+                    {editing ? (
+                      'Dejar su texto'
+                    ) : (
+                      <>
+                        <Pencil aria-hidden />
+                        Ajustar el texto
+                      </>
+                    )}
+                  </Button>
+                )}
+                {!editing && (
+                  <Button variant="ghost" className="flex-1 px-4 lg:flex-none" onClick={() => setAsking(true)} disabled={busy !== null}>
+                    Pedirle un ajuste
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
         </div>
-      )}
-      {!isOwn && !cannotApprove && <p className="text-base text-muted-foreground">Aprobar no lo publica: el cambio sale en tu página cuando pulses Publicar.</p>}
+      </aside>
+
+      <AdjustSheet
+        open={asking}
+        onOpenChange={(o) => {
+          if (busy === 'ajuste') return;
+          setAsking(o);
+          // El mensaje se queda; el aviso de "falta" se va hasta que se intente mandar otra vez.
+          if (!o) setFieldError((e) => (e.field === 'reason' ? {} : e));
+        }}
+        name={name}
+        reason={reason}
+        onReason={edit('reason', setReason)}
+        error={fieldError.field === 'reason' ? fieldError.message : undefined}
+        busy={busy === 'ajuste'}
+        onSubmit={sendAdjust}
+      />
     </div>
   );
 }

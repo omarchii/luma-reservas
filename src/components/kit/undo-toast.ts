@@ -36,7 +36,8 @@ function issue(id: string, a: Active, duration: number) {
   });
 }
 
-export function showUndo(message: string, undo: () => Promise<ActionResult<unknown>>, done = 'Listo, quedó como estaba.') {
+/** Muestra el aviso con Deshacer. Devuelve su id, por si hay que quitarlo antes (dismissUndo). */
+export function showUndo(message: string, undo: () => Promise<ActionResult<unknown>>, done = 'Listo, quedó como estaba.'): string {
   const id = `undo-${++seq}`;
   const a: Active = {
     message,
@@ -54,6 +55,13 @@ export function showUndo(message: string, undo: () => Promise<ActionResult<unkno
   if (paused && !focusInToaster()) paused = false;
   active.set(id, a);
   issue(id, a, paused ? Infinity : UNDO_MS);
+  return id;
+}
+
+/** Quita un aviso de Deshacer que ya no tiene sentido (por ejemplo, porque después se mandó otra cosa). */
+export function dismissUndo(id: string) {
+  forget(id);
+  toast.dismiss(id);
 }
 
 /** El foco entró al aviso: sin tiempo límite mientras se queda ahí (WCAG 2.2.1). */

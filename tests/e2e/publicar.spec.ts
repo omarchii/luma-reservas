@@ -158,7 +158,7 @@ test.describe('Mi perfil (coach)', () => {
 
   test('ve cómo sale hoy en la página y no puede publicar', async ({ page }) => {
     await visit(page, '/panel/mi-perfil');
-    await expect(page.getByRole('heading', { name: /^(Así te ven hoy en tu página|Hoy en tu página)$/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Así te ven en LÜMA', level: 1 })).toBeVisible();
     // La coach no publica: no ve el botón, la barra de Publicar ni la tarjeta de Inicio.
     await expect(page.getByRole('link', { name: /^Publicar/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Publicar/ })).toHaveCount(0);

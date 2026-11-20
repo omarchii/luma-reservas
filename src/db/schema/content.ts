@@ -97,7 +97,7 @@ export const notification = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    /** Frase lista para mostrar: "Gaby pidió cambiar la bio". */
+    /** Frase lista para mostrar: "Gaby pidió cambiar la presentación". */
     message: text('message').notNull(),
     /** A dónde lleva al tocarlo, siempre dentro de /panel. */
     href: text('href').notNull(),
