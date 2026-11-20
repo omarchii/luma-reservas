@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { FormError } from '@/components/form-error';
-import { LimitedField } from '@/components/limited-field';
+import { LimitedField, isFormOverLimit } from '@/components/limited-field';
 import { PhotoPicker } from '@/components/photo-picker';
 import { Button } from '@/components/ui/button';
 import { WebTeamCard } from '@/components/web-preview/team-card';
@@ -39,6 +39,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
   const [visible, setVisible] = useState(existing?.visible ?? true);
   const [changingVisible, setChangingVisible] = useState(false);
   const visibleInFlight = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   // Lo que está guardado en el servidor, y lo pedido mientras otro cambio iba en camino (se manda después).
   const visibleRef = useRef(visible);
   const queuedVisible = useRef<boolean | null>(null);
@@ -142,6 +143,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_332px]">
       <form
+        ref={formRef}
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
@@ -229,7 +231,7 @@ export function TeamMemberForm({ initial, existing }: { initial?: TeamFormValues
           )}
         </div>
 
-        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void form.loadLatest()} onForce={() => void form.save(true)} />}
+        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void form.loadLatest()} onForce={() => (isFormOverLimit(formRef.current) ? formRef.current!.requestSubmit() : void form.save(true))} />}
         <FormError id="team-form-error" message={formError} />
         <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" size="lg" disabled={saving || (!!existing && !dirty)}>

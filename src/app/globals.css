@@ -95,6 +95,9 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 /* Barra de "publicando": no sabemos cuánto falta, así que avanza y vuelve a empezar. */
 @keyframes luma-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 .luma-progress { animation: luma-progress 1.6s ease-in-out infinite; }
+/* Bloque "cargando" (kit .sk): un brillo que cruza el tinte. */
+@keyframes luma-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.luma-skel { background: linear-gradient(100deg, var(--tint) 30%, var(--surface) 50%, var(--tint) 70%); background-size: 300% 100%; animation: luma-shimmer 1.6s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
@@ -102,4 +105,6 @@ html[data-letra="mas-grande"] { font-size: 125%; }
   /* La barra se queda quieta y a la vista: la regla de arriba solo la acelera y brincaría. */
   .luma-progress { animation: none; transform: translateX(75%); }
   .glow { animation: none; }
+  /* Quieto, con el tinte parejo. */
+  .luma-skel { animation: none; background: var(--tint); }
 }

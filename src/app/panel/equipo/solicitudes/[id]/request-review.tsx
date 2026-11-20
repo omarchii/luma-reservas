@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { FormError } from '@/components/form-error';
+import { OVER_LIMIT, limitState } from '@/components/kit/limit-ring';
 import { LimitedField } from '@/components/limited-field';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
@@ -13,6 +14,9 @@ import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
 import type { ReviewOpts } from '@/lib/team/requests';
 import { approveRequestAction, rejectRequestAction } from '../../actions';
+
+// El motivo no sale en la página (lo ve la coach en su perfil): por eso no dice "en tu página".
+const REASON_OVER = 'Acórtalo para que quepa.';
 
 type Before = { bio: string; certification: string; photoUrl: string | null };
 type After = { bio: string | null; certification: string | null; photoUrl: string | null };
@@ -124,12 +128,31 @@ export function RequestReview({
     }
   }
 
+  // Al escribir en el campo con aviso, el aviso se va: se vuelve a revisar al enviar.
+  const edit = (field: string, setter: (v: string) => void) => (v: string) => {
+    setter(v);
+    setFieldError((e) => (e.field === field ? {} : e));
+  };
+
+  /** Estos botones no están en un formulario: si un texto no cabe, se avisa en su campo y no se manda. */
+  function overLimit(fields: { field: string; value: string; max: number }[]) {
+    const f = fields.find((x) => limitState(x.value, x.max).over > 0);
+    if (!f) return false;
+    setFieldError({ field: f.field, message: f.field === 'reason' ? REASON_OVER : OVER_LIMIT });
+    document.getElementById(f.field === 'reason' ? 'reject-reason' : `review-${f.field}`)?.focus();
+    return true;
+  }
+
   const approve = () =>
+    !overLimit([
+      ...(after.certification !== null ? [{ field: 'certification', value: certification, max: TEXT_LIMITS.certification }] : []),
+      ...(after.bio !== null ? [{ field: 'bio', value: bio, max: TEXT_LIMITS.bio }] : []),
+    ]) &&
     run(
       () => approveRequestAction(id, { ...(after.bio !== null && { bio }), ...(after.certification !== null && { certification }) }, seen),
       `Aprobado. El cambio de ${name} se verá en tu página cuando publiques.`,
     );
-  const reject = () => run(() => rejectRequestAction(id, reason, seen), `Listo. ${name} verá que no se aprobó${reason.trim() ? ' y el motivo' : ''}.`);
+  const reject = () => !overLimit([{ field: 'reason', value: reason, max: TEXT_LIMITS.rejectReason }]) && run(() => rejectRequestAction(id, reason, seen), `Listo. ${name} verá que no se aprobó${reason.trim() ? ' y el motivo' : ''}.`);
 
   // Carga lo último guardado; la página vuelve a montar este bloque con los datos nuevos.
   const reload = () => startReload(() => router.refresh());
@@ -152,7 +175,7 @@ export function RequestReview({
             label="Puedes ajustar el texto antes de aprobar"
             max={TEXT_LIMITS.certification}
             value={certification}
-            onChange={setCertification}
+            onChange={edit('certification', setCertification)}
             readOnly={locked}
             error={fieldError.field === 'certification' ? fieldError.message : undefined}
           />
@@ -166,7 +189,7 @@ export function RequestReview({
             multiline
             max={TEXT_LIMITS.bio}
             value={bio}
-            onChange={setBio}
+            onChange={edit('bio', setBio)}
             readOnly={locked}
             error={fieldError.field === 'bio' ? fieldError.message : undefined}
           />
@@ -196,8 +219,10 @@ export function RequestReview({
             multiline
             max={TEXT_LIMITS.rejectReason}
             value={reason}
-            onChange={setReason}
+            onChange={edit('reason', setReason)}
             busy={busy}
+            error={fieldError.field === 'reason' ? fieldError.message : undefined}
+            overMessage={REASON_OVER}
             hint={`${name} lo verá en su perfil. Escríbelo en palabras simples.`}
           />
           <div className="flex flex-wrap gap-3">

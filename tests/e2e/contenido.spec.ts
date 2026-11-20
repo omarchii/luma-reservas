@@ -315,14 +315,23 @@ test.describe('con la coach', () => {
     }
   });
 
-  test('la bio no pasa de 180 letras', async ({ page }) => {
+  test('la bio se puede pasar de 180 letras, pero no se envía hasta acortarla', async ({ page }) => {
     await visit(page, '/panel/mi-perfil');
     const bio = page.getByLabel('Bio', { exact: true });
     await bio.fill('x'.repeat(178));
     await expect(page.getByText('178 de 180')).toBeVisible();
-    await bio.pressSequentially('xxxxx');
-    await expect(bio).toHaveValue('x'.repeat(180));
+    await bio.pressSequentially('xxyyy');
+    await expect(bio).toHaveValue('x'.repeat(180) + 'yyy');
+    await expect(page.getByText('Te pasaste por 3')).toBeVisible();
+    await expect(page.locator('del')).toHaveText('yyy');
+    await page.getByRole('button', { name: 'Enviar para revisión' }).click();
+    await expect(page.getByText('Acórtalo para que quepa en tu página.')).toBeVisible();
+    await expect(bio).toBeFocused();
+    await bio.press('Backspace');
+    await bio.press('Backspace');
+    await bio.press('Backspace');
     await expect(page.getByText('180 de 180')).toBeVisible();
+    await expect(page.getByText('Acórtalo para que quepa en tu página.')).toHaveCount(0);
   });
 
   test('sube una foto nueva y puede dejar la que ya tiene', async ({ page }) => {
