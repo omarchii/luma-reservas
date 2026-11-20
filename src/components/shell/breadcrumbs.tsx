@@ -60,7 +60,7 @@ export function Breadcrumbs() {
   const trail = crumbsFor(pathname, named?.path === pathname ? named.name : null);
   if (trail.length === 0) return null;
   return (
-    <nav aria-label="Estás en" className="flex min-h-14 min-w-0 items-center gap-2 px-10 pt-2 text-base text-muted-foreground">
+    <nav aria-label="Estás en" className="flex min-h-11 min-w-0 items-center gap-2 text-base text-muted-foreground">
       <ol className="flex min-w-0 items-center gap-2">
         {trail.map((c) =>
           c.href ? (
