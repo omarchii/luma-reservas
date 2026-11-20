@@ -925,7 +925,7 @@ showUndo('Descartaste tus cambios.', async () => { /* devolver lo escrito */ ret
 - [x] **Step 3: Capturas.** A 1440 y 390 px, de Mi cuenta, Ficha, Solicitud aprobada, Avisos y el armazón, junto a su HTML de `docs/diseno/p3/`. Se pueden reutilizar los scripts de capturas de P3. Anotar en el plan las diferencias que queden.
 - [x] **Step 4: Documentos.** Actualizar los que están en la lista de Files de arriba, y la memoria de permisos (`luma-permisos`) si una pantalla cambió lo que muestra según el permiso.
 - [ ] **Step 5:** Commit: "P3b: verificación final, README y pendientes".
-- [ ] **Step 6: Entrega.**
+- [x] **Step 6: Entrega.**
   - Avisar al usuario que está listo para revisarlo en local:
     - `P db:migrate` aplica la 0010;
     - luego `P dev`, con la cuenta local;
@@ -967,6 +967,13 @@ Capturas a 1440 y 390 px de Mi cuenta (cerrada y con la contraseña abierta), Fi
 - **Avisos:** el número de "Sin leer" es texto, no la pastilla roja del diseño. Los avisos no traen la foto de quién lo hizo ni botones como "Revisar" o "Mandarla otra vez" (ya era así antes de P3b).
 - **Solicitud aprobada:** la tarjeta es la de la web a tamaño completo (en el celular ocupa casi toda la pantalla); el diseño la muestra chica, con el nombre encima de la foto.
 - Las capturas del diseño salen cortadas a la altura de la ventana (sus páginas se desplazan por dentro), así que la comparación es solo de la parte de arriba.
+
+### De la revisión final de la rama
+- **Cambiar la contraseña crea una sesión nueva** (Better Auth, `revokeOtherSessions`): "Entró por última vez" en Usuarios y "Entraste hoy a las…" en Mi cuenta pasan a la hora del cambio.
+- **"Revisar y publicar N cambios" en la solicitud aprobada** lleva a la página `/panel/publicar` también en computadora; desde Inicio se abre el panel lateral.
+- **No hay e2e entre 768 y 1023 px**, donde el panel usa el armazón del celular: los proyectos de Playwright son de 1280 px y Pixel 7.
+- **Volver al código de antes de P3b** después de usarlo: las fichas quitadas volverían a salir y la limpieza vieja no conoce las originales ni la foto "de antes" (quedarían en R2 ocupando espacio).
+- **Choque improbable entre `restoreTeamMember` y `reorderTeam`:** recorren `sort_order` sin bloquear en el mismo orden; si coinciden, Postgres corta una y sale un error genérico.
 
 ### Pruebas
 - La solicitud aprobada se revisa con axe dentro de `solicitudes.flujo.ts` (solo en computadora), no en `accesibilidad.spec.ts`: prepararla ahí dejaría avisos que las demás pruebas de Avisos no esperan.
