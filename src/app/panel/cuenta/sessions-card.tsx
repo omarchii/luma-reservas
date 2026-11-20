@@ -7,11 +7,11 @@ import { ConfirmDialog } from '@/components/kit/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { authClient } from '@/lib/auth-client';
-import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
+import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 import { SignOutButton } from './account-actions';
 
 /**
- * Mi cuenta › Sesión: cuándo entró, "Salir" de aquí, o cerrar la sesión en todos lados (también aquí) y volver
+ * Mi cuenta › Sesión: cuándo entró, "Cerrar sesión" aquí, o cerrar la sesión en todos lados (también aquí) y volver
  * a Entrar. En "Ver como" la página no la usa: muestra solo el texto.
  */
 export function SessionsCard({ started, style }: { started: string | null; style?: React.CSSProperties }) {
@@ -24,7 +24,7 @@ export function SessionsCard({ started, style }: { started: string | null; style
     try {
       const { error } = await authClient.revokeSessions();
       if (error) {
-        toast.error(error.status === 429 ? TOO_MANY_ATTEMPTS : NETWORK_ERROR);
+        toast.error(!error.status ? NETWORK_ERROR : error.status === 429 ? TOO_MANY_ATTEMPTS : SERVER_ERROR);
         setClosing(false);
         return;
       }
@@ -46,19 +46,19 @@ export function SessionsCard({ started, style }: { started: string | null; style
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2.5">
-      <SignOutButton />
-      <Button variant="ghost" onClick={() => setAsking(true)}>
-        Cerrar en todos mis dispositivos
-      </Button>
-      <ConfirmDialog
-        open={asking}
-        title="¿Cerrar tu sesión en todos lados?"
-        body="Sales de este teléfono o computadora y de todos los demás. Para volver, entra con tu contraseña."
-        confirmLabel="Cerrar en todos"
-        onConfirm={closeEverywhere}
-        onCancel={() => setAsking(false)}
-        confirming={closing}
-      />
+        <SignOutButton />
+        <Button variant="ghost" onClick={() => setAsking(true)}>
+          Cerrar en todos mis dispositivos
+        </Button>
+        <ConfirmDialog
+          open={asking}
+          title="¿Cerrar tu sesión en todos lados?"
+          body="Sales de este teléfono o computadora y de todos los demás. Para volver, entra con tu contraseña."
+          confirmLabel="Cerrar en todos"
+          onConfirm={closeEverywhere}
+          onCancel={() => setAsking(false)}
+          confirming={closing}
+        />
       </div>
     </Card>
   );

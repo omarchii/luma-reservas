@@ -65,6 +65,9 @@ test.describe('Mi cuenta: cambiar', () => {
     await expect(page.getByText('Listo. Cambiaste tu contraseña y cerramos tu sesión en los demás dispositivos.')).toBeVisible();
     await expect(page.getByText(/^La cambiaste por última vez el /)).toBeVisible();
     await changePassword(page, OTHER, PASSWORD);
+    // El formulario solo se cierra si se guardó: la de ahora vuelve a ser la original.
+    await expect(page.getByRole('form', { name: 'Cambiar contraseña' })).toHaveCount(0);
+    await expect(page.getByText('Esa no es tu contraseña de ahora.')).toHaveCount(0);
     await expect(page.getByText(/^La cambiaste por última vez el /)).toBeVisible();
 
     // Cerrar en todos: pide confirmar y lleva a Entrar.

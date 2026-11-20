@@ -7,8 +7,7 @@ import { db } from '@/db';
 import { session } from '@/db/schema';
 import { getAccountExtras } from '@/lib/accounts/self';
 import { getTextSize } from '@/lib/accounts/text-size';
-import { longDate, sessionStartLabel } from '@/lib/dates';
-import { ROLE_LABELS } from '@/lib/permissions/catalog';
+import { longDateShort, sessionStartLabel } from '@/lib/dates';
 import { requirePanelSession } from '@/lib/session';
 import { NameForm } from './name-form';
 import { PasswordForm } from './password-form';
@@ -57,12 +56,6 @@ export default async function CuentaPage() {
                   Con este correo entras. Para cambiarlo, pídeselo a {askWho}.
                 </dd>
               </div>
-              {member.role && (
-                <div>
-                  <dt className="text-base text-muted-foreground">Rol</dt>
-                  <dd className="font-medium">{ROLE_LABELS[member.role]}</dd>
-                </div>
-              )}
             </dl>
           ) : (
             <div className="flex flex-col gap-4">
@@ -75,12 +68,6 @@ export default async function CuentaPage() {
                   Con este correo entras. Para cambiarlo, pídeselo a {askWho}.
                 </p>
               </div>
-              {member.role && (
-                <p>
-                  <span className="text-muted-foreground">Rol: </span>
-                  <span className="font-medium">{ROLE_LABELS[member.role]}</span>
-                </p>
-              )}
             </div>
           )}
         </Card>
@@ -90,7 +77,7 @@ export default async function CuentaPage() {
           {viewed ? (
             <p className="text-muted-foreground">En &quot;Ver como&quot; no se cambia la contraseña de nadie.</p>
           ) : (
-            <PasswordForm lastChanged={extras.passwordChangedAt ? longDate(extras.passwordChangedAt) : null} />
+            <PasswordForm lastChanged={extras.passwordChangedAt ? longDateShort(extras.passwordChangedAt) : null} />
           )}
         </Card>
 

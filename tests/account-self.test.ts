@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, user } from '@/db/schema';
 import { getAccountExtras, markPasswordChanged, setMyName } from '@/lib/accounts/self';
-import { sessionStartLabel } from '@/lib/dates';
+import { longDateShort, sessionStartLabel } from '@/lib/dates';
 import { UserFacingError } from '@/lib/errors';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
@@ -64,6 +64,14 @@ describe('fecha de la contraseña', () => {
     const when = new Date('2026-11-02T18:00:00Z');
     await markPasswordChanged(db, me.id, when);
     expect((await getAccountExtras(db, me.id)).passwordChangedAt?.getTime()).toBe(when.getTime());
+  });
+});
+
+describe('cuándo la cambió', () => {
+  const now = new Date('2026-11-20T17:40:00Z');
+  it('lleva el año solo si no es el de ahora', () => {
+    expect(longDateShort(new Date('2026-11-02T17:00:00Z'), now)).toBe('2 de noviembre');
+    expect(longDateShort(new Date('2025-11-02T17:00:00Z'), now)).toBe('2 de noviembre de 2025');
   });
 });
 

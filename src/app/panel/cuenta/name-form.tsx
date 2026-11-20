@@ -47,6 +47,7 @@ export function NameForm({ initial }: { initial: string }) {
           setError(undefined);
         }}
         max={60}
+        overMessage="Tu nombre puede tener hasta 60 letras."
         error={error}
         busy={pending}
         required

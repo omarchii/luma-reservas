@@ -104,6 +104,7 @@ export function PasswordForm({ lastChanged }: { lastChanged: string | null }) {
         <PasswordInput
           ref={currentRef}
           id="p1"
+          showLabel="Mostrar la contraseña de ahora"
           name="current-password"
           autoComplete="current-password"
           value={current}
@@ -122,6 +123,7 @@ export function PasswordForm({ lastChanged }: { lastChanged: string | null }) {
         <PasswordInput
           ref={nextRef}
           id="p2"
+          showLabel="Mostrar la contraseña nueva"
           name="new-password"
           autoComplete="new-password"
           value={next}
