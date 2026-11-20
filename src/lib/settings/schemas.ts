@@ -36,7 +36,7 @@ export const SETTING_SCHEMAS = {
         }),
         { error: 'Revisa los datos.' },
       )
-      .min(1, 'Agrega al menos un renglón.')
+      .min(1, 'Agrega al menos un horario.')
       .max(7, 'Puedes tener hasta 7 renglones.'),
   }),
   redes: z.object({

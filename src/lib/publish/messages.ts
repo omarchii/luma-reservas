@@ -30,13 +30,11 @@ export const LAST_PUBLISH_FAILED = 'La última vez no se pudo publicar. Tus camb
 export const LAST_PUBLISH_FAILED_SHORT = 'La última vez no se pudo publicar.';
 /** Qué hacer después de una falla, según dónde falló: el aviso a GitHub (internet) o el armado de la página. */
 export const FAIL_HINT = {
-  aviso: 'Revisa que tengas internet y vuelve a intentar. Si vuelve a pasar, avísale a quien te ayuda con el sistema.',
-  construccion: 'Tu página no se pudo armar esta vez. Vuelve a intentar; si vuelve a pasar, avísale a quien te ayuda con el sistema.',
+  aviso: 'Revisa que tengas internet y vuelve a intentar. Si vuelve a pasar, avísale a quien te ayuda con el panel.',
+  construccion: 'Tu página no se pudo armar esta vez. Vuelve a intentar; si vuelve a pasar, avísale a quien te ayuda con el panel.',
 } as const;
 export const savedWaitText = (n: number) =>
   n === 1 ? 'Ya está guardado. Una dueña lo revisa y lo publica en tu página.' : 'Ya están guardados. Una dueña los revisa y los publica en tu página.';
-export const savedNotVisibleText = (n: number) =>
-  n === 1 ? 'Ya está guardado. Todavía no se ve en tu página.' : 'Ya están guardados. Todavía no se ven en tu página.';
 
 /**
  * "hoy, 10:32, por Ximena" (o sin "por" si la hizo el sistema): el final de las tres frases de la última
