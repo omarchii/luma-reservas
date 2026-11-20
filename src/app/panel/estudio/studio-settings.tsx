@@ -22,21 +22,46 @@ import { MAX_HOUR_ROWS, fieldId, useStudioForm, type Initial, type Values } from
 
 type Form = ReturnType<typeof useStudioForm>;
 
+/** Las tarjetas de la pantalla, en orden, y los grupos de ajustes de cada una. */
+const SECTIONS = [
+  { id: 'contacto', keys: ['contacto'] },
+  { id: 'direccion', keys: ['direccion'] },
+  { id: 'horario', keys: ['horario'] },
+  { id: 'redes', keys: ['redes', 'reservas'] },
+] as const satisfies readonly { id: string; keys: readonly SettingKey[] }[];
+type SectionId = (typeof SECTIONS)[number]['id'];
+
+const afterPaint = (fn: () => void) => requestAnimationFrame(() => requestAnimationFrame(fn));
+
 export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit: boolean }) {
   const f = useStudioForm(initial, canEdit);
   const formRef = useRef<HTMLFormElement>(null);
   const bar = useSaveBar({ dirty: f.dirty, saving: f.saving, error: f.barError, onSave: () => f.save(), onDiscard: f.discard, form: formRef });
   const [previewOpen, setPreviewOpen] = useState(false);
 
+  // La primera tarjeta con cambio ajeno: su aviso es el que se anuncia y toma el foco.
+  const firstClash = f.conflict ? SECTIONS.find((s) => s.keys.some((k) => f.conflict!.keys.includes(k)))?.id : undefined;
+
   // "Guardar lo mío": si algo se pasó de su límite, el envío normal lo avisa y lleva el foco ahí.
   async function force() {
     if (isFormOverLimit(formRef.current)) return formRef.current!.requestSubmit();
-    if (await f.save(true)) toast.success(SAVED_FOR_PUBLISH);
+    const section = firstClash;
+    const ok = await f.save(true);
+    if (ok) toast.success(SAVED_FOR_PUBLISH);
+    // Cuando ya se pintó: si quedó guardado, al título de la tarjeta (el aviso se fue); si no, al dato por corregir.
+    afterPaint(() => {
+      const target = ok
+        ? document.getElementById(`${section ?? 'contacto'}-title`)
+        : (document.querySelector<HTMLElement>('main [aria-invalid="true"]') ?? document.querySelector<HTMLElement>('main [data-savebar-focus]'));
+      target?.focus();
+    });
   }
-  const conflictFor = (...keys: SettingKey[]) =>
-    f.conflict && keys.some((k) => f.conflict!.keys.includes(k)) ? (
-      <ConflictNotice key={f.conflict.n} busy={f.saving} onReload={() => void f.loadLatest()} onForce={() => void force()} />
+  const conflictFor = (id: SectionId) => {
+    const keys = SECTIONS.find((s) => s.id === id)!.keys;
+    return f.conflict && keys.some((k) => f.conflict!.keys.includes(k)) ? (
+      <ConflictNotice key={f.conflict.n} primary={firstClash === id} busy={f.saving} onReload={() => void f.loadLatest()} onForce={() => void force()} />
     ) : null;
+  };
 
   const field = (key: SettingKey, name: string) => {
     const id = fieldId(key, name);
@@ -135,7 +160,7 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
 
           <Hours f={f} canEdit={canEdit} notice={conflictFor('horario')} />
 
-          <Section id="redes" title="Redes y reservas" notice={conflictFor('redes', 'reservas')}>
+          <Section id="redes" title="Redes y reservas" notice={conflictFor('redes')}>
             <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2">
               <TextField
                 {...field('redes', 'instagram')}
@@ -184,7 +209,7 @@ function Section({ id, title, description, notice, children }: { id: string; tit
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-[18px] rounded-lg bg-surface p-5 shadow-[0_0_0_1px_var(--line)] lg:p-6">
       <div className="flex flex-col gap-1">
-        <h2 id={`${id}-title`} className="text-[22px]">
+        <h2 id={`${id}-title`} tabIndex={-1} className="text-[22px] outline-none">
           {title}
         </h2>
         {description && <p className="text-base text-muted-foreground">{description}</p>}
@@ -253,7 +278,7 @@ function Hours({ f, canEdit, notice }: { f: Form; canEdit: boolean; notice: Reac
                   <LimitedField
                     id={dias}
                     label={`Días (horario ${n})`}
-                    labelClassName="sr-only"
+                    labelClassName="lg:sr-only"
                     placeholder="Ej. Sábado"
                     max={TEXT_LIMITS.hoursDays}
                     value={r.dias}
@@ -268,7 +293,7 @@ function Hours({ f, canEdit, notice }: { f: Form; canEdit: boolean; notice: Reac
                   <LimitedField
                     id={horas}
                     label={`Horas (horario ${n})`}
-                    labelClassName="sr-only"
+                    labelClassName="lg:sr-only"
                     placeholder="Ej. 7AM - 12PM o Cerrado"
                     max={TEXT_LIMITS.hoursLine}
                     value={r.horas}
@@ -297,7 +322,7 @@ function Hours({ f, canEdit, notice }: { f: Form; canEdit: boolean; notice: Reac
         </ul>
       </div>
       {rowsError && (
-        <p id="horario-renglones" tabIndex={-1} aria-invalid="true" className="font-medium text-err outline-none">
+        <p id="horario-renglones" role="alert" tabIndex={-1} data-savebar-focus="" className="font-medium text-err outline-none">
           {rowsError}
         </p>
       )}

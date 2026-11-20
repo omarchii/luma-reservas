@@ -4,83 +4,16 @@ import { useRef, useState } from 'react';
 import { showUndo } from '@/components/kit/undo-toast';
 import { jsonSame } from '@/lib/hooks/use-versioned-form';
 import { NETWORK_ERROR, SAVE_FAILED } from '@/lib/messages';
-import { SETTING_KEYS, SETTING_SCHEMAS, type SettingKey, type SettingValue } from '@/lib/settings/schemas';
+import { SETTING_KEYS, type SettingKey, type SettingValue } from '@/lib/settings/schemas';
 import { getSettingAction, saveStudioAction } from './actions';
+import { EMPTY, MAX_HOUR_ROWS, changedPreviewFields, fieldId, fromInitial, groupIssues, groupOf, removedHoursMessage, withDefaults, type Initial, type Values } from './studio-form-utils';
 
-export type Values = { [K in SettingKey]: SettingValue<K> };
-type Versions = { [K in SettingKey]: number | null };
-export type Initial = { [K in SettingKey]: { value: unknown; version: number } | null };
+export { MAX_HOUR_ROWS, fieldId, type Initial, type Values };
+
 type HourRow = Values['horario']['renglones'][number];
-
-/** Hasta cuántos horarios acepta el esquema. */
-export const MAX_HOUR_ROWS = 7;
-
-const EMPTY: Values = {
-  contacto: { telefono: '', whatsapp: '', correo: '' },
-  direccion: { direccion: '', enlaceMapa: '' },
-  horario: { renglones: [{ dias: '', horas: '' }] },
-  redes: { instagram: '' },
-  reservas: { enlaceReservas: '' },
-};
-
-/** Si a lo guardado le falta un campo (dato viejo o dañado), se completa con vacío para que la pantalla no truene. */
-function withDefaults<K extends SettingKey>(key: K, stored: unknown): SettingValue<K> {
-  const base = EMPTY[key];
-  const v = typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
-  const merged = { ...base, ...v } as Record<string, unknown>;
-  for (const [f, empty] of Object.entries(base)) {
-    if (typeof empty === 'string' && typeof merged[f] !== 'string') merged[f] = empty;
-  }
-  if (key === 'horario') {
-    const rows = Array.isArray(merged.renglones) ? merged.renglones : [];
-    const clean = rows.map((r) => {
-      const o = typeof r === 'object' && r !== null ? (r as Record<string, unknown>) : {};
-      return { dias: typeof o.dias === 'string' ? o.dias : '', horas: typeof o.horas === 'string' ? o.horas : '' };
-    });
-    merged.renglones = clean.length > 0 ? clean : EMPTY.horario.renglones;
-  }
-  return merged as SettingValue<K>;
-}
-
-function fromInitial(initial: Initial): { values: Values; versions: Versions } {
-  const values = {} as Record<SettingKey, unknown>;
-  const versions = {} as Versions;
-  for (const k of SETTING_KEYS) {
-    const s = initial[k];
-    values[k] = s ? withDefaults(k, s.value) : EMPTY[k];
-    versions[k] = s ? s.version : null;
-  }
-  return { values: values as Values, versions };
-}
-
-/** id del campo en pantalla (y como lo nombra el servidor al marcar un error): `grupo-campo`, p. ej. `horario-renglones.0.horas`. */
-export const fieldId = (key: SettingKey, field: string) => `${key}-${field}`;
-
-/** Lo que el esquema le reprocha a cada campo del grupo: { id del campo: mensaje }, el primero de cada uno. */
-function groupIssues<K extends SettingKey>(key: K, value: SettingValue<K>): Record<string, string> {
-  const r = SETTING_SCHEMAS[key].safeParse(value);
-  if (r.success) return {};
-  const out: Record<string, string> = {};
-  for (const issue of r.error.issues) {
-    const id = fieldId(key, issue.path.length ? issue.path.map(String).join('.') : '');
-    if (!(id in out)) out[id] = issue.message;
-  }
-  return out;
-}
 
 /** El campo pasado de su límite ya lo avisa su anillo ("Te pasaste por N"): no se repite el aviso al salir de él. */
 const overLimit = (id: string) => typeof document !== 'undefined' && !!document.getElementById(id)?.hasAttribute('data-over-limit');
-
-const WEEKDAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
-
-/** "Domingo" → "Quitaste el horario de los domingos."; "Lunes a viernes" → "…de lunes a viernes." */
-export function removedHoursMessage(dias: string) {
-  const d = dias.trim().toLowerCase();
-  if (!d) return 'Quitaste un horario.';
-  const single = WEEKDAYS.find((w) => d === w || d === `${w}s`);
-  if (single) return `Quitaste el horario de los ${single.endsWith('s') ? single : `${single}s`}.`;
-  return `Quitaste el horario de ${d}.`;
-}
 
 let rowSeq = 0;
 const newRowId = () => `h${++rowSeq}`;
@@ -94,6 +27,7 @@ const FLASH_FIELD: Partial<Record<SettingKey, (field: string) => string>> = {
 };
 
 const plural = (n: number) => (n === 1 ? 'Corrige 1 dato para guardar' : `Corrige ${n} datos para guardar`);
+const STALE_UNDO = 'Ya no se puede deshacer: los datos cambiaron después.';
 
 /**
  * Un solo formulario para todos los datos del estudio: lo guardado (con la versión de cada grupo), lo que se
@@ -101,10 +35,12 @@ const plural = (n: number) => (n === 1 ? 'Corrige 1 dato para guardar' : `Corrig
  * Al guardar se mandan solo los grupos que cambiaron, juntos: o se guardan todos o ninguno.
  */
 export function useStudioForm(initial: Initial, canEdit: boolean) {
-  const [saved, setSaved] = useState(() => fromInitial(initial));
+  const [saved, setSavedState] = useState(() => fromInitial(initial));
   const [values, setValuesState] = useState(saved.values);
   // Lo último escrito, para no mandar algo viejo y para saber al volver del servidor si siguió escribiendo.
   const latest = useRef(values);
+  // Sube cada vez que cambia lo guardado (guardar, Ver lo nuevo, Descartar): un Deshacer de antes ya no aplica.
+  const generation = useRef(0);
   const [rowIds, setRowIds] = useState(() => values.horario.renglones.map(newRowId));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -119,6 +55,11 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   const dirty = canEdit && dirtyKeys.length > 0;
   const errorCount = Object.keys(errors).length;
 
+  function setSaved(next: typeof saved) {
+    generation.current += 1;
+    setSavedState(next);
+  }
+
   function setValues(next: Values, ids?: string[] | ((prev: string[]) => string[])) {
     latest.current = next;
     setValuesState(next);
@@ -127,7 +68,13 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   }
 
   function bumpFlash(changed: string[]) {
-    setFlash((f) => ({ changed, key: f.key + 1 }));
+    if (changed.length) setFlash((f) => ({ changed, key: f.key + 1 }));
+  }
+
+  /** Deshacer que solo vale mientras lo guardado no cambie. */
+  function undoable(message: string, undo: () => { ok: true; data: undefined } | { ok: false; message: string }) {
+    const gen = generation.current;
+    showUndo(message, async () => (generation.current === gen ? undo() : { ok: false, message: STALE_UNDO }));
   }
 
   /**
@@ -136,7 +83,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
    */
   function recheck<K extends SettingKey>(key: K, field: string, groupValue: SettingValue<K>, onlyUpdate: boolean) {
     const id = fieldId(key, field);
-    const msg = overLimit(id) ? undefined : groupIssues(key, groupValue)[id];
+    const msg = overLimit(id) ? undefined : groupIssues(key, groupValue).fields[id];
     setErrors((e) => {
       if (!msg) {
         if (!(id in e)) return e;
@@ -169,7 +116,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   function setRows(rows: HourRow[], ids: (prev: string[]) => string[]) {
     setValues({ ...latest.current, horario: { renglones: rows } }, ids);
     // Al quitar o devolver un horario cambian las posiciones: se borran sus errores para no señalar el campo equivocado.
-    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([id]) => !id.startsWith('horario-'))));
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([id]) => groupOf(id) !== 'horario')));
     bumpFlash(['renglones']);
   }
 
@@ -191,7 +138,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
       rows.filter((_, j) => j !== i),
       (prev) => prev.filter((_, j) => j !== i),
     );
-    showUndo(removedHoursMessage(row.dias), async () => {
+    undoable(removedHoursMessage(row.dias), () => {
       const now = latest.current.horario.renglones;
       if (now.length >= MAX_HOUR_ROWS) return { ok: false, message: `Puedes tener hasta ${MAX_HOUR_ROWS} horarios. Quita uno para devolver este.` };
       const at = Math.min(i, now.length);
@@ -199,6 +146,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
       return { ok: true, data: undefined };
     });
   }
+
   function resetMessages() {
     setErrors({});
     setFormError(null);
@@ -210,10 +158,13 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   function discard() {
     const kept = latest.current;
     const keptIds = rowIds;
+    // Lo de antes (incluido un Deshacer de quitar un horario) ya no aplica.
+    generation.current += 1;
     setValues(saved.values);
     resetMessages();
-    bumpFlash(['telefono', 'whatsapp', 'correo', 'direccion', 'enlaceMapa', 'renglones']);
-    showUndo('Descartaste tus cambios.', async () => {
+    bumpFlash(changedPreviewFields(kept, saved.values));
+    undoable('Descartaste tus cambios.', () => {
+      bumpFlash(changedPreviewFields(latest.current, kept));
       setValues(kept, keptIds);
       return { ok: true, data: undefined };
     });
@@ -227,10 +178,12 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
     if (keys.length === 0) return true;
     setAttempted(true);
     // Se revisa todo lo que se va a mandar antes: si algo está mal no se manda nada.
-    const issues = Object.assign({}, ...keys.map((k) => groupIssues(k, sent[k] as never))) as Record<string, string>;
-    if (Object.keys(issues).length) {
+    const checks = keys.map((k) => groupIssues(k, sent[k] as never));
+    const issues = Object.assign({}, ...checks.map((c) => c.fields)) as Record<string, string>;
+    const general = checks.find((c) => c.general)?.general ?? null;
+    if (Object.keys(issues).length || general) {
       setErrors(issues);
-      setFormError(null);
+      setFormError(general);
       return false;
     }
     inFlight.current = true;
@@ -254,7 +207,19 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
         }
         setSaved(nextSaved);
         setValues(now);
-        resetMessages();
+        setFormError(null);
+        setConflict(null);
+        // Lo que escribió mientras se guardaba sigue sin guardar: sus errores se quedan, revisados con lo de ahora.
+        const pending = SETTING_KEYS.filter((k) => !jsonSame(now[k], nextSaved.values[k]));
+        setErrors((e) => {
+          const kept: Record<string, string> = {};
+          for (const k of pending) {
+            const fresh = groupIssues(k, now[k] as never).fields;
+            for (const id of Object.keys(e)) if (groupOf(id) === k && fresh[id]) kept[id] = fresh[id];
+          }
+          return kept;
+        });
+        if (pending.length === 0) setAttempted(false);
         return true;
       }
       if (r.code === 'conflict') {
@@ -291,7 +256,8 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
         return;
       }
       const nextSaved = { values: { ...saved.values }, versions: { ...saved.versions } };
-      const now = { ...latest.current } as Record<SettingKey, unknown>;
+      const before = latest.current;
+      const now = { ...before } as Record<SettingKey, unknown>;
       for (const [k, r] of got) {
         if (!r.ok) continue;
         const v = r.data ? withDefaults(k, r.data.value) : EMPTY[k];
@@ -302,7 +268,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
       setSaved(nextSaved);
       setValues(now as Values);
       resetMessages();
-      bumpFlash(['telefono', 'whatsapp', 'correo', 'direccion', 'enlaceMapa', 'renglones']);
+      bumpFlash(changedPreviewFields(before, now as Values));
     } catch {
       setFormError(NETWORK_ERROR);
     } finally {
