@@ -1,17 +1,27 @@
 'use client';
 
 import { stopViewAsAction } from '@/app/panel/ver-como/actions';
+import { SaveBar, SaveBarGuard } from '@/components/kit/save-bar';
 import { PublishFloat, useFloatCard } from '@/components/publish/publish-float';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { CrumbsProvider } from './breadcrumbs';
 import { AVISOS_HREF } from './nav-items';
 import { PhoneBottom } from './phone-bottom';
+import { SaveBarProvider, useSaveBarSlot } from './save-bar-context';
 import { SideNav, type SidePerson } from './side-nav';
 import { DesktopTopBar, PhoneHeader } from './top-bars';
 import { useUnreadCount, type UnreadStamp } from './use-unread-count';
 
-export function Shell({
+export function Shell(props: React.ComponentProps<typeof ShellFrame>) {
+  return (
+    <SaveBarProvider>
+      <ShellFrame {...props} />
+    </SaveBarProvider>
+  );
+}
+
+function ShellFrame({
   member,
   badges,
   unread,
@@ -33,6 +43,8 @@ export function Shell({
   const person = { name: member.name, role: member.role, photoUrl: member.photoUrl };
   // Con la tarjeta flotante del teléfono, el contenido y los avisos dejan también su espacio (--float-h).
   const floating = useFloatCard() !== null;
+  // Con cambios sin guardar, en computadora el final de la pantalla deja lugar a la barra de guardar.
+  const dirty = !!useSaveBarSlot().state?.dirty;
 
   return (
     <CrumbsProvider>
@@ -68,12 +80,14 @@ export function Shell({
             </div>
           )}
           <DesktopTopBar unreadCount={unreadCount} />
-          <PhoneHeader unreadCount={unreadCount} canPublish={perms.has('web.publicar')} />
+          <PhoneHeader unreadCount={unreadCount} />
 
-          <main id="contenido" tabIndex={-1} className={cn('flex-1 px-4 pt-6 outline-none md:px-10 md:pb-10 md:pt-10', floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2rem)]' : 'pb-[calc(var(--bottom-h)+2rem)]')}>
+          <main id="contenido" tabIndex={-1} className={cn('flex-1 px-4 pt-6 outline-none md:px-10 md:pb-10 md:pt-10', dirty && 'md:pb-32', floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2rem)]' : 'pb-[calc(var(--bottom-h)+2rem)]')}>
             {children}
           </main>
           <PublishFloat />
+          <SaveBar />
+          <SaveBarGuard />
 
           <PhoneBottom permissions={perms} badges={navBadges} person={person} />
         </div>
