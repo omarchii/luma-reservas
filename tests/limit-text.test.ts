@@ -24,4 +24,8 @@ describe('el servidor cuenta igual que el panel', () => {
     expect(s.safeParse('😊'.repeat(20)).success).toBe(true);
     expect(s.safeParse('ñ'.repeat(21)).error?.issues[0].message).toBe('El rol puede tener hasta 20 letras.');
   });
+  it('un texto con marcas encimadas ("zalgo") no pasa aunque cuente pocas letras', () => {
+    const s = limitedText('teamRole', { label: 'El rol' });
+    expect(s.safeParse('a' + '́'.repeat(200)).success).toBe(false);
+  });
 });

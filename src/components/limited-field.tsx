@@ -6,6 +6,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
+/**
+ * ¿Hay en este formulario algún LimitedField pasado de su límite? Para guardar por otro camino que no
+ * sea el envío normal (por ejemplo "Guardar de todos modos" o una barra de guardar): si da true, llama a
+ * `form.requestSubmit()` en vez de guardar, y cada campo pasado muestra su aviso y se lleva el foco.
+ */
+export function isFormOverLimit(form: HTMLFormElement | null | undefined): boolean {
+  return !!form?.querySelector('[data-over-limit]');
+}
+
 type Props = {
   id: string;
   label: string;
@@ -100,6 +109,8 @@ export function LimitedField({
     onBlur,
     'data-over-limit': over || undefined,
     'aria-required': required || undefined,
+    // Inválido mientras sobre algo, aunque todavía no se intente guardar: el anillo ya está en rojo
+    // y dice "Te pasaste por N", así que el lector de pantalla debe oír lo mismo que se ve.
     'aria-invalid': shownError || over ? true : undefined,
     'aria-busy': busy || undefined,
     'aria-describedby': describedBy || undefined,
@@ -125,7 +136,9 @@ export function LimitedField({
         </p>
       )}
       {shownError && (
-        <p id={`${id}-error`} className="font-medium text-err">
+        // role="alert": se anuncia aunque el foco ya esté en el campo; la key lo vuelve a montar en
+        // cada intento de guardar para que se oiga otra vez.
+        <p key={attempts} id={`${id}-error`} role="alert" className="font-medium text-err">
           {shownError}
         </p>
       )}

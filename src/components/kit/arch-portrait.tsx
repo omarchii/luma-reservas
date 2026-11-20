@@ -18,6 +18,7 @@ export function ArchPortrait({ src, alt, size = 'md', className }: { src?: strin
       {src ? (
         <img src={src} alt={alt} loading="lazy" decoding="async" className="size-full object-cover object-[50%_18%]" />
       ) : (
+        // Sin foto no hay <img> ni alt: "Sin foto" se lee como texto (en el chico, solo para lector de pantalla).
         <span className={cn('grid size-full place-items-center text-center text-muted-foreground', size === 'sm' ? 'sr-only' : 'p-2 text-base')}>Sin foto</span>
       )}
     </span>

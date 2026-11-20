@@ -2,13 +2,18 @@
 import { cn } from '@/lib/utils';
 
 /**
- * Degradado oscuro solo abajo: arriba la foto se ve limpia, sin velo. Siempre el mismo color
- * (rgb 30 22 16). Si una foto clara no deja leer el texto con contraste de 3:1, se usa `scrim="strong"`,
- * que sube la opacidad y empieza un poco antes. Nunca se cambia el color del texto ni el del degradado.
+ * Degradado oscuro solo abajo: el borde de arriba de la foto queda limpio, sin velo. El color es siempre
+ * el mismo (rgb 30 22 16) y el de los textos también: la palabra destacada va en --em-photo (#b2665a),
+ * regla fija de la marca que nunca se cambia. Lo único que se ajusta es la fuerza del degradado.
+ *
+ * - normal: desde el 42 % de alto ya va a 0.68, así el texto chico (antetítulo, children, marfil al 92 %)
+ *   tiene al menos 4.5:1 aunque la foto sea blanca. Sirve para las fotos del estudio, que son de tono medio.
+ * - strong: para fotos claras, donde la palabra destacada (tierra sobre un fondo poco oscuro) no llega
+ *   a 3:1; oscurece más y antes (0.94 a la mitad).
  */
 const SCRIMS = {
-  normal: 'linear-gradient(180deg, rgba(30, 22, 16, 0) 22%, rgba(30, 22, 16, 0.5) 55%, rgba(30, 22, 16, 0.9) 100%)',
-  strong: 'linear-gradient(180deg, rgba(30, 22, 16, 0) 12%, rgba(30, 22, 16, 0.64) 45%, rgba(30, 22, 16, 0.95) 100%)',
+  normal: 'linear-gradient(180deg, rgba(30, 22, 16, 0) 8%, rgba(30, 22, 16, 0.68) 42%, rgba(30, 22, 16, 0.9) 100%)',
+  strong: 'linear-gradient(180deg, rgba(30, 22, 16, 0) 0%, rgba(30, 22, 16, 0.8) 30%, rgba(30, 22, 16, 0.94) 55%, rgba(30, 22, 16, 0.96) 100%)',
 } as const;
 
 /**
@@ -51,7 +56,7 @@ export function PhotoHero({
         className,
       )}
     >
-      <img src={src} alt={alt} className="absolute inset-0 -z-10 size-full object-cover object-[50%_30%]" />
+      <img src={src} alt={alt} fetchPriority="high" decoding="async" className="absolute inset-0 -z-10 size-full object-cover object-[50%_30%]" />
       <div aria-hidden className="absolute inset-0 -z-10" style={{ background: SCRIMS[scrim] }} />
       <div className="flex w-full flex-col items-start gap-3 px-5 py-6 lg:px-10 lg:py-9">
         {eyebrow && <p className="text-sm leading-[1.2] font-medium tracking-[.16em] uppercase">{eyebrow}</p>}

@@ -1,10 +1,10 @@
 'use client';
 
 import { Plus, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { FormError } from '@/components/form-error';
-import { LimitedField } from '@/components/limited-field';
+import { LimitedField, isFormOverLimit } from '@/components/limited-field';
 import { TextField } from '@/components/text-field';
 import { Button } from '@/components/ui/button';
 import { TEXT_LIMITS } from '@/lib/content/limits';
@@ -87,9 +87,11 @@ function Section<K extends SettingKey>({
   description?: string;
   children: React.ReactNode;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   return (
     <section aria-labelledby={`${k}-title`}>
       <form
+        ref={formRef}
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
@@ -105,7 +107,7 @@ function Section<K extends SettingKey>({
           {description && <p className="text-base text-muted-foreground">{description}</p>}
         </div>
         {children}
-        {form.conflict > 0 && <ConflictNotice key={form.conflict} busy={form.saving} onReload={() => void form.loadLatest()} onForce={() => void form.save(true)} />}
+        {form.conflict > 0 && <ConflictNotice key={form.conflict} busy={form.saving} onReload={() => void form.loadLatest()} onForce={() => (isFormOverLimit(formRef.current) ? formRef.current!.requestSubmit() : void form.save(true))} />}
         <FormError id={`${k}-form-error`} message={form.formError} />
         {canEdit && (
           <div className="flex flex-wrap items-center gap-4">

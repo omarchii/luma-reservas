@@ -1,10 +1,10 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { FormError } from '@/components/form-error';
-import { LimitedField } from '@/components/limited-field';
+import { LimitedField, isFormOverLimit } from '@/components/limited-field';
 import { PhotoPicker } from '@/components/photo-picker';
 import { Button } from '@/components/ui/button';
 import { TEXT_LIMITS } from '@/lib/content/limits';
@@ -100,12 +100,14 @@ function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (sl
     },
   });
   const { value: values, errors, formError, conflict, saving, dirty } = form;
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => onDirty(n, dirty), [n, dirty, onDirty]);
 
   return (
     <section aria-labelledby={ids.title}>
       <form
+        ref={formRef}
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
@@ -143,7 +145,7 @@ function SlotEditor({ initial, onDirty, onPhoto }: { initial: Slot; onDirty: (sl
           hint="No se ve en la página: la escucha quien usa un lector de pantalla. Ejemplo: Reformers frente a la ventana del estudio."
         />
         {values.photoId && !values.alt.trim() && <p className="font-medium text-primary">Falta describir esta foto. Puedes guardar así y agregarla después.</p>}
-        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void form.loadLatest()} onForce={() => void form.save(true)} />}
+        {conflict > 0 && <ConflictNotice key={conflict} busy={saving} onReload={() => void form.loadLatest()} onForce={() => (isFormOverLimit(formRef.current) ? formRef.current!.requestSubmit() : void form.save(true))} />}
         <FormError id={ids.form} message={formError} />
         <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" size="lg" aria-describedby={ids.title} disabled={!dirty || saving}>

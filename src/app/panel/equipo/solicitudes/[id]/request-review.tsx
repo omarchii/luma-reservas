@@ -15,6 +15,7 @@ import { NETWORK_ERROR } from '@/lib/messages';
 import type { ReviewOpts } from '@/lib/team/requests';
 import { approveRequestAction, rejectRequestAction } from '../../actions';
 
+// El motivo no sale en la página (lo ve la coach en su perfil): por eso no dice "en tu página".
 const REASON_OVER = 'Acórtalo para que quepa.';
 
 type Before = { bio: string; certification: string; photoUrl: string | null };

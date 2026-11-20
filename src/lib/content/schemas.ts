@@ -10,6 +10,9 @@ export function limitedText(key: LimitKey, opts: { label: string; required?: str
   const base = z
     .string({ error: 'Revisa los datos.' })
     .trim()
+    // Tope crudo de seguridad: un texto con muchísimas marcas encimadas sobre una letra ("zalgo")
+    // cuenta como pocas letras pero pesa mucho. Ningún texto normal se acerca a esto.
+    .max(max * 8, `${opts.label} puede tener hasta ${max} letras.`)
     .refine((v) => letterCount(v) <= max, `${opts.label} puede tener hasta ${max} letras.`);
   return opts.required ? base.min(1, opts.required) : base;
 }
