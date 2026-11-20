@@ -4,7 +4,7 @@ import type { Db } from '@/db';
 import { gallerySlot, notification, photo, profileChangeRequest, publication, teamMember } from '@/db/schema';
 import { cleanupNotifications, cleanupPhotos, deletePhotoIfUnused, unusedPhotoCandidates } from '@/lib/maintenance/cleanup';
 import { claimMaintenance, runMaintenanceIfDue } from '@/lib/maintenance/run';
-import { storePhoto } from '@/lib/photos/service';
+import { recropPhoto, storePhoto } from '@/lib/photos/service';
 import { memoryStorage } from '@/lib/photos/storage';
 import type { Publisher } from '@/lib/publish/providers';
 import { readState } from '@/lib/system-state';
@@ -38,7 +38,7 @@ async function member(photoId: string | null = null) {
 describe('limpieza de fotos', () => {
   it('borra la foto que nada usa y tiene más de 24 horas, con sus archivos', async () => {
     await photoAt(2);
-    expect(storage.files.size).toBe(2);
+    expect(storage.files.size).toBe(3);
     expect(await cleanupPhotos(db, storage)).toBe(1);
     expect(await db.select().from(photo)).toHaveLength(0);
     expect(storage.files.size).toBe(0);
@@ -47,7 +47,7 @@ describe('limpieza de fotos', () => {
   it('no borra una foto de menos de 24 horas (se puede estar guardando)', async () => {
     await photoAt(0);
     expect(await cleanupPhotos(db, storage)).toBe(0);
-    expect(storage.files.size).toBe(2);
+    expect(storage.files.size).toBe(3);
   });
 
   it('no borra la foto de una ficha, de la galería, de una solicitud ni de ninguna copia publicada', async () => {
@@ -66,8 +66,23 @@ describe('limpieza de fotos', () => {
     expect((await db.select({ id: photo.id }).from(photo)).map((p) => p.id).sort()).toEqual(
       [enFicha, enGaleria, enSolicitud, enCopia, enCopiaFallida].sort(),
     );
-    expect(storage.files.size).toBe(10);
+    expect(storage.files.size).toBe(15);
     void suelta;
+  });
+
+  it('la original compartida por dos fotos (acomodar) se borra solo cuando ninguna la usa', async () => {
+    // Sin catálogo de permisos en esta base: el permiso se le da solo en memoria.
+    const duena = { ...(await makeMember(db, { permissions: [] })), permissions: new Set(['equipo.editar'] as const) };
+    const a = await photoAt(3);
+    const b = (await recropPhoto(db, duena, storage, { photoId: a, crop: { x: 0, y: 0, width: 600, height: 800 } })).id;
+    const original = `${a}-or.webp`;
+    expect((await db.select().from(photo).where(eq(photo.id, b)))[0].originalKey).toBe(original);
+    expect(await deletePhotoIfUnused(db, storage, a)).toBe(true);
+    expect(storage.files.has(`${a}-lg.webp`)).toBe(false);
+    expect(storage.files.has(original)).toBe(true);
+    expect(await deletePhotoIfUnused(db, storage, b)).toBe(true);
+    expect(storage.files.has(original)).toBe(false);
+    expect(storage.files.size).toBe(0);
   });
 
   it('si no se puede borrar el archivo, la fila se queda para el siguiente intento', async () => {
@@ -90,7 +105,7 @@ describe('limpieza de fotos: alguien la usa entre medio', () => {
     await member(id);
     expect(await deletePhotoIfUnused(db, storage, id)).toBe(false);
     expect((await db.select().from(photo)).map((p) => p.id)).toEqual([id]);
-    expect(storage.files.size).toBe(2);
+    expect(storage.files.size).toBe(3);
   });
 
   it('si entra en una copia publicada entre medio, tampoco', async () => {

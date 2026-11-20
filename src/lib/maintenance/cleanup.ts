@@ -50,6 +50,7 @@ export async function unusedPhotoCandidates(db: DbOrTx, now = new Date()): Promi
  * Borra una foto si, con su fila bloqueada, nada la usa. El bloqueo detiene a quien quiera conectarla
  * (la llave foránea espera a que termine) y la nueva revisión ve a quien la conectó entre medio.
  * Si borrar un archivo falla, la transacción se deshace y la fila se queda para el siguiente intento.
+ * La original se borra solo si ninguna otra foto la comparte.
  */
 export async function deletePhotoIfUnused(db: DbOrTx, storage: Pick<PhotoStorage, 'delete'>, id: string): Promise<boolean> {
   return db.transaction(async (tx) => {
@@ -58,6 +59,12 @@ export async function deletePhotoIfUnused(db: DbOrTx, storage: Pick<PhotoStorage
     await tx.delete(photo).where(eq(photo.id, id));
     await storage.delete(row.largeKey);
     await storage.delete(row.smallKey);
+    // Las fotos acomodadas comparten la original: solo se borra cuando ya ninguna la usa.
+    // Quien acomoda bloquea la foto de origen al conectar la nueva, así que esta revisión la ve.
+    if (row.originalKey) {
+      const others = await tx.select({ id: photo.id }).from(photo).where(eq(photo.originalKey, row.originalKey)).limit(1);
+      if (others.length === 0) await storage.delete(row.originalKey);
+    }
     return true;
   });
 }

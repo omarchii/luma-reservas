@@ -11,7 +11,7 @@ import { assertWritable } from '@/lib/view-as';
 
 export const runtime = 'nodejs';
 
-function reply(body: ActionResult<{ id: string; url: string; large: string }>, status = 200) {
+function reply(body: ActionResult<{ id: string; url: string; large: string; original: string | null }>, status = 200) {
   return Response.json(body, { status });
 }
 
