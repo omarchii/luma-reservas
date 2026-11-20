@@ -55,7 +55,8 @@ export function flashIf(changed: readonly string[] | undefined, field: string) {
 
 /** La `key` de un nodo que puede destellar: cambia con `flashKey` solo si el campo cambió (ver FlashProps). */
 export function flashKeyOf(changed: readonly string[] | undefined, field: string, flashKey = 0) {
-  return changed?.includes(field) ? `flash-${flashKey}` : 'still';
+  // Con el nombre del campo: los nodos hermanos (nombre, rol, certificación) necesitan keys distintas.
+  return changed?.includes(field) ? `${field}-flash-${flashKey}` : `${field}-still`;
 }
 
 /**
