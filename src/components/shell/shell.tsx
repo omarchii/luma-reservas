@@ -13,8 +13,8 @@ import { Breadcrumbs, CrumbsProvider } from './breadcrumbs';
 import { NAV_ICONS } from './nav-icons';
 import { NotificationBell } from './notification-bell';
 import { useUnreadCount, type UnreadStamp } from './use-unread-count';
-import { mobileBarItems, type NavItem } from './nav-items';
-import { AVISOS_HREF, isActive, SideNav, type SidePerson } from './side-nav';
+import { AVISOS_HREF, isActive, mobileBarItems, type NavItem } from './nav-items';
+import { SideNav, type SidePerson } from './side-nav';
 
 /** Un destino de la barra del teléfono (la cambia la tarea del dock). */
 function NavEntry({ item, pathname, badge, busy }: { item: NavItem; pathname: string; badge?: number; busy?: boolean }) {
@@ -111,6 +111,7 @@ export function Shell({
           <div className="hidden md:block">
             <Breadcrumbs />
           </div>
+          {/* Provisional: lo reemplaza la tarea 8 (la pastilla de Publicar). */}
           <div className="hidden items-center border-b border-border pr-5 md:flex [&>div>header]:border-b-0 [&>div>header]:bg-transparent">
             <div className="min-w-0 flex-1">
               <PublishHeader />

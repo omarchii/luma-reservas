@@ -6,13 +6,7 @@ import { ArchPortrait } from '@/components/kit/arch-portrait';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
-import { navGroups, type NavItem } from './nav-items';
-
-export const AVISOS_HREF = '/panel/avisos';
-
-export function isActive(pathname: string, href: string) {
-  return pathname === href || (href !== '/panel' && pathname.startsWith(href + '/'));
-}
+import { AVISOS_HREF, isActive, navGroups, type NavItem } from './nav-items';
 
 /** Lo que lee el lector de pantalla después del nombre. No repite el de la campanita ("Avisos, 2 sin leer"). */
 function badgeText(item: NavItem, n: number) {
@@ -31,7 +25,8 @@ export function SideNav({ permissions, badges, person }: { permissions: Readonly
   const groups = navGroups(permissions);
   const initial = person.name.trim().charAt(0).toUpperCase();
   return (
-    <aside className="hidden text-ink md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:gap-1.5 md:overflow-y-auto md:px-3.5 md:pt-6.5 md:pb-3.5">
+    // Un <div>: el punto de referencia para el lector de pantalla ya es el <nav> de adentro.
+    <div className="hidden text-ink md:sticky md:top-0 md:flex md:h-dvh md:flex-col md:gap-1.5 md:overflow-y-auto md:px-3.5 md:pt-6.5 md:pb-3.5">
       <Link href="/panel" aria-label="LÜMA, ir a Inicio" className="ml-3 w-fit rounded-md font-heading text-[2rem] leading-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink">
         LÜMA
       </Link>
@@ -77,6 +72,8 @@ export function SideNav({ permissions, badges, person }: { permissions: Readonly
       <span className="flex-1" />
       <Link
         href="/panel/cuenta"
+        aria-label={`${person.name}, Mi cuenta`}
+        aria-current={pathname === '/panel/cuenta' ? 'page' : undefined}
         className="mt-2 flex items-center gap-3 rounded-b-[18px] border-t border-ink/10 px-3 pt-4 pb-2.5 hover:bg-ink/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         {person.photoUrl ? (
@@ -91,6 +88,6 @@ export function SideNav({ permissions, badges, person }: { permissions: Readonly
           {person.role && <span className="block text-base text-muted-ink">{person.role}</span>}
         </span>
       </Link>
-    </aside>
+    </div>
   );
 }

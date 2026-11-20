@@ -4,11 +4,10 @@ import { TextSizeAttr } from '@/components/shell/text-size-attr';
 import { Shell } from '@/components/shell/shell';
 import { eq } from 'drizzle-orm';
 import { db, type DbOrTx } from '@/db';
-import { teamMember } from '@/db/schema';
+import { photo, teamMember } from '@/db/schema';
 import { TEXT_SIZES, getTextSize } from '@/lib/accounts/text-size';
 import { countUnread } from '@/lib/notifications/service';
 import { ROLE_LABELS } from '@/lib/permissions/catalog';
-import { photoViews } from '@/lib/photos/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { getPublisher } from '@/lib/publish/providers';
 import { getPublishView, refreshPublication } from '@/lib/publish/service';
@@ -25,9 +24,12 @@ function renderStamp() {
 
 /** Foto de la ficha del equipo ligada a la cuenta, para el retrato en arco del menú. null = sin ficha o sin foto. */
 async function portraitOf(db: DbOrTx, userId: string): Promise<string | null> {
-  const [row] = await db.select({ photoId: teamMember.photoId }).from(teamMember).where(eq(teamMember.userId, userId));
-  if (!row?.photoId) return null;
-  return (await photoViews(db, getPhotoStorage(), [row.photoId])).get(row.photoId)?.small ?? null;
+  const [row] = await db
+    .select({ smallKey: photo.smallKey })
+    .from(teamMember)
+    .leftJoin(photo, eq(photo.id, teamMember.photoId))
+    .where(eq(teamMember.userId, userId));
+  return row?.smallKey ? getPhotoStorage().url(row.smallKey) : null;
 }
 
 // Los layouts no se vuelven a ejecutar al navegar entre páginas hermanas:
@@ -60,7 +62,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       <script dangerouslySetInnerHTML={{ __html: letra === 'normal' ? 'delete document.documentElement.dataset.letra' : `document.documentElement.dataset.letra = '${letra}'` }} />
       <TextSizeAttr value={letra} />
       <Shell
-        member={{ name: member.name, permissions: [...member.permissions], role: member.role ? ROLE_LABELS[member.role] : null, photoUrl }} badges={{ '/panel/equipo': pending }} unread={{ n: unread, at }}
+        member={{ name: member.name, permissions: [...member.permissions], role: member.role ? ROLE_LABELS[member.role] : null, photoUrl }}
+        badges={{ '/panel/equipo': pending }}
+        unread={{ n: unread, at }}
         viewAs={viewed ? { name: viewed.name } : viewAsEnded ? { ended: true } : null}
       >
         {children}

@@ -35,6 +35,13 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/panel/cuenta', label: 'Mi cuenta', description: 'Tu contraseña, el tamaño de la letra y cerrar sesión', icon: 'account', group: 'para-ti', anyOf: null, mobileBar: false },
 ];
 
+export const AVISOS_HREF = '/panel/avisos';
+
+/** La sección está abierta: la misma ruta o una página hija (Inicio solo en su ruta exacta). */
+export function isActive(pathname: string, href: string) {
+  return pathname === href || (href !== '/panel' && pathname.startsWith(href + '/'));
+}
+
 export function isAllowed(item: NavItem, perms: ReadonlySet<PermissionKey>) {
   return item.anyOf === null || item.anyOf.some((k) => perms.has(k));
 }

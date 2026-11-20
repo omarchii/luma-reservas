@@ -13,6 +13,8 @@ import { NAV_ITEMS } from './nav-items';
  * El nombre de la última miga (la coach, la persona) lo pone la página con `<CrumbName name="Vero" />`.
  * Se guarda junto con la ruta en la que se puso: al cambiar de página, un nombre viejo no se muestra.
  * Mientras no llega (o si la página no lo pone), se ve un nombre genérico, por ejemplo "Ficha".
+ * Al cargar la página de cero, el HTML del servidor trae el genérico y el nombre aparece al hidratarse;
+ * al navegar dentro del panel no parpadea (se pone antes de pintar).
  */
 
 type Named = { path: string; name: string } | null;
@@ -63,7 +65,7 @@ export function Breadcrumbs() {
         {trail.map((c) =>
           c.href ? (
             <li key={c.href} className="flex shrink-0 items-center gap-2">
-              <Link href={c.href} className="inline-flex min-h-11 items-center underline-offset-4 hover:text-ink hover:underline">
+              <Link href={c.href} className="inline-flex min-h-11 items-center rounded-md underline-offset-4 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
                 {c.label}
               </Link>
               <ChevronRight className="size-4" aria-hidden />
