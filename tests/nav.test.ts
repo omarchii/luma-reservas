@@ -25,13 +25,12 @@ describe('menú', () => {
   });
 
   it('la barra del celular lleva 4 secciones y "Más" con el resto', () => {
-    const duena = new Set(['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'] as const);
-    const d = dockItems(duena);
+    // Con las plantillas reales: si cambia lo que trae una dueña o una coach, la barra también cambia y esto avisa.
+    const d = dockItems(perms('duena'));
     expect(d.main.map((i) => i.label)).toEqual(['Inicio', 'Estudio', 'Equipo', 'Galería']);
     expect(d.more.map((i) => i.label)).toEqual(['Usuarios', 'Avisos', 'Mi cuenta']);
-    const coach = new Set(['perfil.proponer'] as const);
-    expect(dockItems(coach).main.map((i) => i.label)).toEqual(['Inicio', 'Mi perfil', 'Avisos', 'Mi cuenta']);
-    expect(dockItems(coach).more).toEqual([]);
+    expect(dockItems(perms('coach')).main.map((i) => i.label)).toEqual(['Inicio', 'Mi perfil', 'Avisos', 'Mi cuenta']);
+    expect(dockItems(perms('coach')).more).toEqual([]);
   });
 
   it('si todo cabe en 5 lugares, no hay "Más"', () => {

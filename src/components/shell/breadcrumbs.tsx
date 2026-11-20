@@ -83,11 +83,11 @@ export function Breadcrumbs() {
 
 /**
  * Celular: en una página hija, arriba a la izquierda va la flecha con el nombre de la sección ("‹ Equipo").
- * Fuera de las páginas hijas no pinta nada (el armazón pone la marca).
+ * En las demás páginas pinta `fallback` (la marca).
  */
-export function BackLink() {
+export function BackLink({ fallback }: { fallback: React.ReactNode }) {
   const parent = crumbsFor(usePathname(), null)[0];
-  if (!parent?.href) return null;
+  if (!parent?.href) return fallback;
   return (
     <Link
       href={parent.href}

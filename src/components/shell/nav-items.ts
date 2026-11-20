@@ -58,9 +58,14 @@ const GROUPS: { key: NavGroupKey; label: string }[] = [
 
 export type NavGroup = { key: NavGroupKey; label: string; items: NavItem[] };
 
+/** Lo que va en el menú lateral y en la barra del celular: lo que se puede abrir, sin Publicar (vive arriba). */
+export function visibleNavItems(perms: ReadonlySet<PermissionKey>): NavItem[] {
+  return NAV_ITEMS.filter((i) => i.sidebar !== false && isAllowed(i, perms));
+}
+
 /** Menú lateral (computadora): solo lo que se puede abrir, en grupos y sin grupos vacíos. */
 export function navGroups(perms: ReadonlySet<PermissionKey>): NavGroup[] {
-  const items = NAV_ITEMS.filter((i) => i.sidebar !== false && isAllowed(i, perms));
+  const items = visibleNavItems(perms);
   return GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.group === g.key) })).filter((g) => g.items.length > 0);
 }
 
@@ -74,7 +79,7 @@ export type DockItems = { main: NavItem[]; more: NavItem[] };
  * Si cabe en 5 lugares va todo en la barra; si no, las 4 primeras y "Más" con el resto.
  */
 export function dockItems(perms: ReadonlySet<PermissionKey>): DockItems {
-  const items = NAV_ITEMS.filter((i) => i.sidebar !== false && isAllowed(i, perms));
+  const items = visibleNavItems(perms);
   if (items.length <= DOCK_SLOTS) return { main: items, more: [] };
   return { main: items.slice(0, DOCK_SLOTS - 1), more: items.slice(DOCK_SLOTS - 1) };
 }

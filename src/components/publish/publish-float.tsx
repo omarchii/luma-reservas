@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button';
 import { usePublish } from './publish-provider';
 import { Spinner } from './spinner';
 
-// Sobre la barra flotante (66 px + 12 px de margen), con 12 px de aire.
-const PLACE = 'fixed inset-x-3 bottom-[calc(90px+env(safe-area-inset-bottom))] z-30 rounded-2xl p-4 shadow-lg md:hidden';
+// Sobre lo que va abajo en el celular (--bottom-h, globals.css), con 0.75rem de aire. Debajo de la barra (z-30).
+const PLACE = 'fixed inset-x-3 bottom-[calc(var(--bottom-h)+0.75rem)] z-20 rounded-2xl p-4 shadow-lg md:hidden';
 
 /**
  * Qué tarjeta flotante se ve en el teléfono, si alguna. El armazón lo usa para dejar espacio abajo

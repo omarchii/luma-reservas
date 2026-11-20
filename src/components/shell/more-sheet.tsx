@@ -2,11 +2,12 @@
 
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { ArchPortrait } from '@/components/kit/arch-portrait';
 import { Sheet } from '@/components/kit/sheet';
 import { cn } from '@/lib/utils';
+import { NavBadge } from './nav-badge';
 import { NAV_ICONS } from './nav-icons';
 import { badgeText, isActive, type NavItem } from './nav-items';
+import { PersonAvatar } from './person-avatar';
 import type { SidePerson } from './side-nav';
 
 const ACCOUNT_HREF = '/panel/cuenta';
@@ -36,7 +37,6 @@ export function MoreSheet({
   const account = items.find((i) => i.href === ACCOUNT_HREF);
   const rest = items.filter((i) => i.href !== ACCOUNT_HREF);
   const close = () => onOpenChange(false);
-  const initial = person.name.trim().charAt(0).toUpperCase();
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Más">
@@ -49,15 +49,9 @@ export function MoreSheet({
             aria-current={isActive(pathname, account.href) ? 'page' : undefined}
             className={cn(ROW, 'mb-3', isActive(pathname, account.href) && 'bg-tint')}
           >
-            {person.photoUrl ? (
-              <ArchPortrait src={person.photoUrl} alt="" size="sm" />
-            ) : (
-              <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-tint text-lg font-medium">
-                {initial}
-              </span>
-            )}
+            <PersonAvatar person={person} className="w-12 text-lg" />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[17px] leading-tight font-medium">{person.name}</span>
+              <span className="block truncate text-[1.0625rem] leading-tight font-medium">{person.name}</span>
               <span className="block text-base text-muted-ink">{person.role ? `${person.role} · Mi cuenta` : 'Mi cuenta'}</span>
             </span>
             <ChevronRight className="size-5 shrink-0 text-muted-ink" aria-hidden />
@@ -82,14 +76,10 @@ export function MoreSheet({
                       <Icon className="size-5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[17px] leading-tight font-medium">{item.label}</span>
+                      <span className="block text-[1.0625rem] leading-tight font-medium">{item.label}</span>
                       {item.description && <span className="block text-base text-muted-ink">{item.description}</span>}
                     </span>
-                    {n ? (
-                      <span aria-hidden className="inline-grid h-6 min-w-6 place-items-center rounded-full bg-[var(--hi)] px-1.5 text-sm leading-none font-semibold text-[var(--on-hi)] tabular-nums">
-                        {n > 99 ? '99+' : n}
-                      </span>
-                    ) : null}
+                    {n ? <NavBadge n={n} /> : null}
                     <ChevronRight className="size-5 shrink-0 text-muted-ink" aria-hidden />
                   </Link>
                 </li>
