@@ -30,6 +30,7 @@ export type RequestView = {
   updatedAt: Date;
   reviewedAt: Date | null;
 };
+export type LastRequestView = RequestView & { reviewer: { name: string; photo: PhotoView | null } | null };
 
 const proposalInput = z.object({ bio: bioField, certification: certificationField, photoId: photoIdField });
 const adjustmentsInput = z.object({ bio: bioField.optional(), certification: certificationField.optional() });
@@ -130,7 +131,7 @@ export async function hasOpenRequest(db: DbOrTx, teamMemberId: string): Promise<
  * Lo que ve la coach en "Mi perfil": su ficha, la solicitud abierta y la última respuesta (aprobada o rechazada),
  * si no retiró otra solicitud después. null = su cuenta no está ligada a ninguna ficha.
  */
-export async function getMyProfile(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>, actor: Actor): Promise<{ member: TeamMemberView; open: RequestView | null; last: RequestView | null } | null> {
+export async function getMyProfile(db: DbOrTx, storage: Pick<PhotoStorage, 'url'>, actor: Actor): Promise<{ member: TeamMemberView; open: RequestView | null; last: LastRequestView | null } | null> {
   assertCan(actor, 'perfil.proponer');
   const m = await linkedMember(db, actor);
   if (!m) return null;
@@ -147,7 +148,17 @@ export async function getMyProfile(db: DbOrTx, storage: Pick<PhotoStorage, 'url'
   // La última respuesta solo cuenta si no hubo otra solicitud cerrada después (por ejemplo, una que retiró).
   const closed = rows.find((r) => r.status !== 'en_revision');
   const last = closed && (closed.status === 'aprobada' || closed.status === 'rechazada') ? closed : undefined;
-  return { member, open: open ? toView(open, photos) : null, last: last ? toView(last, photos) : null };
+  let reviewer: LastRequestView['reviewer'] = null;
+  if (last?.reviewedBy) {
+    const [u] = await db.select({ name: user.name }).from(user).where(eq(user.id, last.reviewedBy));
+    if (u) {
+      // La foto sale de su ficha del equipo, si tiene una.
+      const [f] = await db.select({ photoId: teamMember.photoId }).from(teamMember).where(eq(teamMember.userId, last.reviewedBy));
+      const rp = await photoViews(db, storage, [f?.photoId ?? null]);
+      reviewer = { name: u.name, photo: f?.photoId ? (rp.get(f.photoId) ?? null) : null };
+    }
+  }
+  return { member, open: open ? toView(open, photos) : null, last: last ? { ...toView(last, photos), reviewer } : null };
 }
 
 /** La coach solo puede proponer una foto que ella misma subió. */
@@ -352,17 +363,17 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
 
 export async function rejectProfileChange(db: Db, actor: Actor, id: string, rawReason: unknown, opts: ReviewOpts) {
   assertCan(actor, 'perfil.aprobar');
-  const reason = parseInput(limitedText('rejectReason', { label: 'El motivo' }), rawReason ?? '');
+  const reason = parseInput(limitedText('rejectReason', { label: 'El mensaje', required: 'Escríbele qué ajustar.' }), rawReason ?? '');
   if (!isUuid(id)) throw new UserFacingError(NOT_FOUND);
   await db.transaction(async (tx) => {
     const { r, m } = await openForReview(tx, actor, id, opts, 'rechazar');
     await tx
       .update(profileChangeRequest)
-      .set({ status: 'rechazada', rejectReason: reason || null, reviewedBy: actor.id, reviewedAt: new Date(), updatedAt: new Date() })
+      .set({ status: 'rechazada', rejectReason: reason, reviewedBy: actor.id, reviewedAt: new Date(), updatedAt: new Date() })
       .where(eq(profileChangeRequest.id, r.id));
     const changes = requestChanges(r);
     const what = changes.length ? `tu cambio de ${joinEs(changes)}` : 'tu cambio';
-    await answerCoach(tx, r, reason ? `No se aprobó ${what}. Entra para ver el motivo.` : `No se aprobó ${what}.`);
-    await logAudit(tx, { actorId: actor.id, action: 'perfil.rechazar', entity: 'solicitud', entityId: r.id, summary: `Rechazó el cambio que pidió ${m.name}` });
+    await answerCoach(tx, r, `${actor.name} te pidió un ajuste a ${what}. Entra para leerlo.`);
+    await logAudit(tx, { actorId: actor.id, action: 'perfil.rechazar', entity: 'solicitud', entityId: r.id, summary: `Le pidió un ajuste a ${m.name}` });
   });
 }
