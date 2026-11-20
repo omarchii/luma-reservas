@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksNavigation } from '@/components/shell/link-guard';
+import { blocksNavigation, isSaveShortcut } from '@/components/shell/link-guard';
 import { pillText } from '@/lib/publish/messages';
 
 const HERE = 'http://localhost:3000/panel/estudio';
@@ -33,8 +33,25 @@ describe('pastilla de Publicar', () => {
     expect(pillText({ count: 3, running: false })).toEqual({ state: 'changes', text: '3 cambios sin publicar', label: 'Publicar, 3 cambios sin publicar' });
   });
 
-  it('sin cambios, "Todo publicado"; mientras publica, "Publicando…"', () => {
-    expect(pillText({ count: 0, running: false })).toEqual({ state: 'done', text: 'Todo publicado' });
-    expect(pillText({ count: 2, running: true })).toEqual({ state: 'running', text: 'Publicando…' });
+  it('sin cambios, "Todo publicado"; mientras publica, "Publicando…"; el nombre siempre empieza con Publicar', () => {
+    expect(pillText({ count: 0, running: false })).toEqual({ state: 'done', text: 'Todo publicado', label: 'Publicar, todo publicado' });
+    expect(pillText({ count: 2, running: true })).toEqual({ state: 'running', text: 'Publicando…', label: 'Publicar, publicando…' });
+  });
+});
+
+describe('Ctrl S / ⌘ S', () => {
+  const key = (o: Partial<Parameters<typeof isSaveShortcut>[0]> = {}) => ({ key: 's', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, isComposing: false, ...o });
+  it('guarda con Ctrl S o ⌘ S, también con mayúscula', () => {
+    expect(isSaveShortcut(key(), false)).toBe(true);
+    expect(isSaveShortcut(key({ ctrlKey: false, metaKey: true }), false)).toBe(true);
+    expect(isSaveShortcut(key({ key: 'S' }), false)).toBe(true);
+  });
+  it('no con un diálogo abierto, componiendo un acento, con otras teclas o sin Ctrl/⌘', () => {
+    expect(isSaveShortcut(key(), true)).toBe(false);
+    expect(isSaveShortcut(key({ isComposing: true }), false)).toBe(false);
+    expect(isSaveShortcut(key({ shiftKey: true }), false)).toBe(false);
+    expect(isSaveShortcut(key({ altKey: true }), false)).toBe(false);
+    expect(isSaveShortcut(key({ ctrlKey: false }), false)).toBe(false);
+    expect(isSaveShortcut(key({ key: 'a' }), false)).toBe(false);
   });
 });

@@ -10,9 +10,13 @@ import { usePublish } from './publish-provider';
 
 const PUBLISH_HREF = '/panel/publicar';
 
-// P3 `.pub`: pastilla blanca con borde fino; con cambios, la luz late (glow) y "Publicar" va en tierra.
+// P3 `.pub`: pastilla blanca con borde fino; con cambios, la luz late (glow) y "Publicar" va en carbón
+// (--primary), en tierra al pasar el puntero (--primary-hover).
 const PILL =
-  'relative inline-flex min-h-11 shrink-0 items-center gap-2 overflow-hidden rounded-full bg-surface font-medium whitespace-nowrap shadow-[0_0_0_1px_var(--line)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-(--t-press) motion-safe:active:scale-[.97] disabled:opacity-60';
+  'relative inline-flex min-h-11 shrink-0 items-center gap-2 overflow-hidden rounded-full bg-surface font-medium whitespace-nowrap shadow-[0_0_0_1px_var(--line)]';
+// Solo para la que se toca (botón o enlace), no para la que solo informa en /panel/publicar.
+const ACTION =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-(--t-press) motion-safe:active:scale-[.97] aria-disabled:opacity-60 aria-disabled:motion-safe:active:scale-100';
 
 /**
  * Arriba a la derecha: "3 cambios sin publicar · Publicar" (con la luz), "Publicando…" mientras dura o
@@ -25,7 +29,8 @@ export function PublishPill({ variant }: { variant: 'desktop' | 'phone' }) {
   if (!view.canPublish) return null;
   const pill = pillText({ count: view.count, running: !!view.running });
   const body = <PillBody pill={pill} count={view.count} compact={variant === 'phone'} action />;
-  const className = cn(PILL, pill.state === 'changes' ? 'pr-1.5 pl-3.5' : 'px-3.5', pill.state === 'done' && 'bg-transparent text-ok shadow-none');
+  // `group`: el botón Publicar de adentro se pinta al pasar el puntero, salvo en "Ver como".
+  const className = cn(PILL, ACTION, !view.readOnly && 'group', pill.state === 'changes' ? 'pr-1.5 pl-3.5' : 'px-3.5', pill.state === 'done' && 'bg-transparent text-ok shadow-none');
 
   if (variant === 'phone') {
     const here = pathname === PUBLISH_HREF;
@@ -50,8 +55,9 @@ export function PublishPill({ variant }: { variant: 'desktop' | 'phone' }) {
         type="button"
         aria-haspopup="dialog"
         aria-label={pill.label}
-        onClick={openReview}
-        disabled={view.readOnly}
+        // En "Ver como" se puede enfocar y leer por qué no se publica, pero tocarla no hace nada.
+        onClick={view.readOnly ? undefined : openReview}
+        aria-disabled={view.readOnly || undefined}
         aria-describedby={view.readOnly ? 'publicar-ver-como' : undefined}
         className={className}
       >
@@ -95,7 +101,9 @@ function PillBody({ pill, count, compact, action }: { pill: ReturnType<typeof pi
       {action && (
         <>
           {!compact && <span aria-hidden>·</span>}
-          <span className="inline-flex min-h-[2.125rem] items-center rounded-full bg-primary px-3.5 text-primary-foreground">Publicar</span>
+          <span className="inline-flex min-h-[2.125rem] items-center rounded-full bg-primary px-3.5 text-primary-foreground motion-safe:transition-colors motion-safe:duration-(--t-base) group-hover:bg-[var(--primary-hover)]">
+            Publicar
+          </span>
         </>
       )}
     </>

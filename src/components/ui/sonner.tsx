@@ -31,8 +31,9 @@ const Toaster = () => {
         containerAriaLabel="Avisos"
         // Arriba de la barra del celular y de la tarjeta de Publicar (--bottom-h y --float-h, globals.css).
         // También de 600 a 767 px, donde sonner ya usa el margen de computadora pero la barra sigue ahí.
-        offset={{ bottom: "calc(var(--bottom-h, 0px) + var(--float-h, 0px) + 24px)" }}
-        mobileOffset={{ bottom: "calc(var(--bottom-h, 0px) + var(--float-h, 0px) + 1.125rem)" }}
+        // En computadora, también arriba de la barra de guardar mientras se ve (--savebar-h, kit/save-bar.tsx).
+        offset={{ bottom: "calc(var(--bottom-h, 0px) + var(--float-h, 0px) + var(--savebar-h, 0px) + 24px)" }}
+        mobileOffset={{ bottom: "calc(var(--bottom-h, 0px) + var(--float-h, 0px) + var(--savebar-h, 0px) + 1.125rem)" }}
         icons={{
           success: <CircleCheckIcon className="size-5" />,
           info: <InfoIcon className="size-5" />,
