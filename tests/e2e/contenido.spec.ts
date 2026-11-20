@@ -144,8 +144,10 @@ test.describe('Equipo, con la dueña', () => {
     await expect(rows().first()).toContainText('Ximena');
     await expect(rows().nth(1)).toContainText('Valeria');
 
+    const saved1 = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/panel/equipo'));
     await page.getByRole('button', { name: 'Bajar a Ximena', exact: true }).click();
-    await expect(page.getByText('Orden guardado')).toBeVisible();
+    await expect(page.getByText('Moviste a Ximena al lugar 2.')).toBeVisible();
+    await saved1;
     await expect(rows().first()).toContainText('Valeria');
     // El foco sigue a la persona que se movió.
     await expect(page.getByRole('button', { name: 'Bajar a Ximena', exact: true })).toBeFocused();
@@ -166,8 +168,8 @@ test.describe('Equipo, con la dueña', () => {
   test('agrega a alguien, la edita con la vista previa, le pone foto y la oculta', async ({ page }, info) => {
     // Cada proyecto agrega a su propia persona: las dos corridas no chocan.
     const name = info.project.name === 'computadora' ? 'Renata Prueba' : 'Renata Teléfono';
-    await visit(page, '/panel/equipo');
-    await page.getByRole('link', { name: 'Agregar al equipo' }).click();
+    // En computadora Equipo abre una hoja (ver "Equipo: lista y orden"); la pantalla completa sigue en /nueva.
+    await visit(page, '/panel/equipo/nueva');
     await expect(page.getByRole('heading', { name: 'Agregar al equipo', level: 1 })).toBeVisible();
 
     const preview = page.getByRole('complementary', { name: 'Vista previa' });
@@ -213,8 +215,65 @@ test.describe('Equipo, con la dueña', () => {
     await expect(page.getByText('Oculta: no sale en tu página.')).toBeVisible();
     await page.getByRole('link', { name: '← Equipo' }).click();
     const row = page.getByRole('region', { name: 'Orden en tu página' }).getByRole('listitem').filter({ hasText: name });
-    await expect(row.getByText('Oculta de la página')).toBeVisible();
+    await expect(row.getByText('Oculta', { exact: true })).toBeVisible();
     await expect(row.locator('img')).toHaveAttribute('src', PHOTO_SRC);
+  });
+});
+
+test.describe('Equipo: lista y orden, con la dueña', () => {
+  test.use({ storageState: DUENA });
+  const rows = (page: Page) => page.getByRole('region', { name: 'Orden en tu página' }).getByRole('listitem');
+
+  test('mover a Ximena hacia abajo y Deshacer deja el orden como estaba', async ({ page }, info) => {
+    soloComputadora(info);
+    await visit(page, '/panel/equipo');
+    await expect(rows(page).first()).toContainText('Ximena');
+    await expect(rows(page).nth(1)).toContainText('Valeria');
+    const film = page.getByRole('region', { name: 'Así salen en tu página' }).getByRole('listitem');
+    await expect(film.first()).toHaveText('Ximena');
+
+    await page.getByRole('button', { name: 'Bajar a Ximena', exact: true }).click();
+    await expect(rows(page).first()).toContainText('Valeria');
+    // La tira de la página se reacomoda al momento.
+    await expect(film.first()).toHaveText('Valeria');
+    const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Moviste a Ximena al lugar 2.' });
+    await toast.getByRole('button', { name: 'Deshacer' }).click();
+    await expect(page.getByText('Listo, quedó como estaba.')).toBeVisible();
+    await expect(rows(page).first()).toContainText('Ximena');
+
+    await reload(page);
+    await expect(rows(page).first()).toContainText('Ximena');
+    await expect(rows(page).nth(1)).toContainText('Valeria');
+  });
+
+  test('Agregar al equipo se abre en una hoja y lleva a su ficha', async ({ page }, info) => {
+    soloComputadora(info);
+    await visit(page, '/panel/equipo');
+    await page.getByRole('button', { name: 'Agregar al equipo' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Agregar al equipo' });
+    await expect(sheet).toBeVisible();
+    // Sin nombre no se agrega y dice qué falta.
+    await sheet.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await expect(sheet.getByText('Falta su nombre para agregarla.')).toBeVisible();
+    await sheet.getByLabel('Nombre como sale en la página').fill('Sofía Hoja');
+    await sheet.getByLabel('Certificación', { exact: true }).fill('Pilates Reformer');
+    await sheet.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await expect(page.getByText('Listo, agregaste a Sofía Hoja. Se verá en tu página cuando publiques.')).toBeVisible();
+    await expect(page).toHaveURL(/\/panel\/equipo\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { name: 'Sofía Hoja', level: 1 })).toBeVisible();
+  });
+
+  test('en el celular el orden se cambia en un modo aparte', async ({ page }, info) => {
+    test.skip(info.project.name !== 'telefono', 'Solo en el celular.');
+    await visit(page, '/panel/equipo');
+    // Lista limpia: sin flechas hasta entrar al modo.
+    await expect(page.getByRole('button', { name: 'Bajar a Ximena', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cambiar el orden' }).click();
+    await expect(page.getByRole('button', { name: 'Bajar a Ximena', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mover a Ximena' })).toBeVisible();
+    await page.getByRole('button', { name: 'Listo', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Bajar a Ximena', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Agregar al equipo' })).toBeVisible();
   });
 });
 
