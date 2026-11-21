@@ -52,8 +52,8 @@ test.describe('Armazón (dueña)', () => {
     await visit(page, '/panel/avisos');
     await expect(page.getByText('Panel del equipo', { exact: true })).toBeVisible();
     // Un solo buscador, en la barra de arriba (ya no en el menú).
-    await expect(page.getByRole('button', { name: /Buscar o ir a/ })).toHaveCount(1);
-    await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /Buscar o ir a/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Buscar/ })).toHaveCount(1);
+    await expect(page.getByRole('region', { name: 'Barra de arriba' }).getByRole('button', { name: /^Buscar/ })).toBeVisible();
     const web = page.getByRole('link', { name: /^Ver mi página/ });
     await expect(web).toBeVisible();
     await expect(web).toHaveAttribute('href', /^https?:\/\/[^/]+/);

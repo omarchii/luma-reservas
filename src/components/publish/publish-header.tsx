@@ -19,7 +19,7 @@ const ACTION =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-transform motion-safe:duration-(--t-press) motion-safe:active:scale-[.97] aria-disabled:opacity-60 aria-disabled:motion-safe:active:scale-100';
 
 /**
- * Arriba a la derecha: "3 cambios sin publicar · Publicar" (con la luz), "Publicando…" mientras dura o
+ * Arriba a la derecha: "3 cambios sin publicar [Publicar]" (con la luz), "Publicando…" mientras dura o
  * "Todo publicado". En computadora abre el panel lateral de Publicar; en el celular lleva a /panel/publicar.
  * Solo para quien publica: las demás personas no ven nada (P3: la coach no tiene pastilla).
  */
@@ -100,7 +100,6 @@ function PillBody({ pill, count, compact, action }: { pill: ReturnType<typeof pi
       <span className="tabular-nums">{compact ? count : pill.text}</span>
       {action && (
         <>
-          {!compact && <span aria-hidden>·</span>}
           <span className="inline-flex min-h-[2.125rem] items-center rounded-full bg-primary px-3.5 text-primary-foreground motion-safe:transition-colors motion-safe:duration-(--t-base) group-hover:bg-[var(--primary-hover)]">
             Publicar
           </span>

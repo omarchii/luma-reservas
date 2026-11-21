@@ -205,9 +205,10 @@ export function CommandPalette() {
         className="flex min-h-11 shrink-0 items-center gap-2.5 xl:min-w-[14.375rem] rounded-full border border-border bg-surface pr-2.5 pl-3.5 text-muted-ink hover:border-ink hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors motion-safe:duration-[var(--t-fast)]"
       >
         <Search className="size-4.5 shrink-0" aria-hidden />
-        {/* De 1024 a 1279 px el texto se lee pero no se ve: así caben las migas, Publicar y la campanita. */}
-        <span className="sr-only xl:not-sr-only">Buscar o ir a…</span>
-        <kbd aria-hidden className="ml-auto rounded-[7px] bg-tint px-2 py-1 font-sans text-sm leading-none font-medium">
+        {/* De 1024 a 1279 px: "Buscar". Desde 1280 px: la frase completa y el atajo. Una tableta no tiene teclado. */}
+        <span className="xl:hidden">Buscar</span>
+        <span className="hidden xl:inline">Buscar o ir a…</span>
+        <kbd aria-hidden className="ml-auto hidden rounded-[7px] bg-tint px-2 py-1 font-sans text-sm leading-none font-medium xl:inline-block">
           {shortcut}
         </kbd>
       </button>
