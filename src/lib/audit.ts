@@ -1,6 +1,9 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, isNull, or, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { auditLog, user } from '@/db/schema';
+
+/** El nombre de una persona como lo ve el estudio: el de Soporte no se muestra. */
+export const shownName = sql<string | null>`case when ${user.support} then null else ${user.name} end`;
 
 export type AuditEntry = {
   actorId: string | null;
@@ -29,6 +32,8 @@ export async function listRecentAudit(db: DbOrTx, limit: number) {
     .select({ id: auditLog.id, action: auditLog.action, summary: auditLog.summary, createdAt: auditLog.createdAt, actorName: user.name })
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
+    // Lo que hizo Soporte no se muestra al estudio (queda en la base). Sin autor (null) sí sale.
+    .where(or(isNull(user.id), eq(user.support, false)))
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
     .limit(limit);
 }

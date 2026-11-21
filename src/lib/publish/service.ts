@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { auditLog, publication, user } from '@/db/schema';
-import { logAudit } from '@/lib/audit';
+import { logAudit, shownName } from '@/lib/audit';
 import { dbNow } from '@/lib/db-time';
 import { formatWhen } from '@/lib/dates';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
@@ -117,7 +117,8 @@ export async function startPublication(db: Db, actor: Actor, publisher: Publishe
     // (repeatable read): no puede mezclar un ajuste de antes con una ficha de después.
     numero = await db.transaction(
       async (tx) => {
-        const { current, changes } = await pendingChanges(tx);
+        const { done, current, changes } = await pendingChanges(tx);
+        // Con la lista completa: Soporte publica lo suyo, y a quien no lo ve no se le ofrece Publicar con 0.
         if (changes.length === 0) throw new UserFacingError(NOTHING_TO_PUBLISH);
         const bad = await invalidSettingKeys(tx);
         if (bad.length > 0) {
@@ -126,12 +127,14 @@ export async function startPublication(db: Db, actor: Actor, publisher: Publishe
         }
         // Una foto de la galería sin descripción no detiene la publicación: sale como decorativa (alt="").
         const [row] = await tx.insert(publication).values({ status: 'publicando', snapshot: current, requestedBy: actor.id }).returning({ numero: publication.numero });
+        // La bitácora cuenta lo que esta persona revisó, sin lo de Soporte (salvo que publique Soporte).
+        const n = (await reviewableChanges(tx, actor.id, changes, done?.startedAt ?? null)).shown.length;
         await logAudit(tx, {
           actorId: actor.id,
           action: 'web.publicar',
           entity: 'publicacion',
           entityId: String(row.numero),
-          summary: `Publicó la página (${changes.length === 1 ? '1 cambio' : `${changes.length} cambios`})`,
+          summary: n === 0 ? 'Publicó la página' : `Publicó la página (${n === 1 ? '1 cambio' : `${n} cambios`})`,
         });
         return row.numero;
       },
@@ -224,11 +227,11 @@ const AUTHOR_MARGIN_MS = 10 * 60_000;
  * que tocó ese campo. Las entradas viejas sin `fields` valen para cualquier campo de la cosa.
  */
 async function authorsFor(db: DbOrTx, changes: SiteChange[], since: Date | null) {
-  const out = new Map<string, { name: string | null; at: Date }>();
+  const out = new Map<string, { name: string | null; at: Date; support: boolean }>();
   if (changes.length === 0) return out;
   const from = since ? new Date(since.getTime() - AUTHOR_MARGIN_MS) : null;
   const rows = await db
-    .select({ entity: auditLog.entity, entityId: auditLog.entityId, fields: auditLog.fields, createdAt: auditLog.createdAt, name: user.name })
+    .select({ entity: auditLog.entity, entityId: auditLog.entityId, fields: auditLog.fields, createdAt: auditLog.createdAt, name: shownName, support: user.support })
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
     .where(and(inArray(auditLog.entity, ['estudio', 'equipo', 'galeria']), from ? gt(auditLog.createdAt, from) : undefined))
@@ -237,9 +240,24 @@ async function authorsFor(db: DbOrTx, changes: SiteChange[], since: Date | null)
     const k = auditKeyOf(c.target);
     // El orden no lleva id: sus entradas son las de `equipo` sin id (ordenar, y regresar o deshacer el orden).
     const hit = rows.find((r) => r.entity === k.entity && r.entityId === (k.entityId ?? null) && (!r.fields || r.fields.includes(k.field)));
-    if (hit) out.set(c.id, { name: hit.name, at: hit.createdAt });
+    if (hit) out.set(c.id, { name: hit.name, at: hit.createdAt, support: hit.support ?? false });
   }
   return out;
+}
+
+async function isSupport(db: DbOrTx, id: string) {
+  const [row] = await db.select({ support: user.support }).from(user).where(eq(user.id, id));
+  return row?.support ?? false;
+}
+
+/**
+ * Lo que hizo Soporte ya está aprobado: el estudio no lo revisa (ni lo cuenta). Sale a la página con la
+ * siguiente publicación, porque la publicación lleva todo. La cuenta de Soporte sí lo ve todo.
+ */
+async function reviewableChanges(db: DbOrTx, viewerId: string, changes: SiteChange[], since: Date | null) {
+  const authors = await authorsFor(db, changes, since);
+  const shown = (await isSupport(db, viewerId)) ? changes : changes.filter((c) => !authors.get(c.id)?.support);
+  return { authors, shown };
 }
 
 function sideView(s: ChangeSide, storage: Pick<PhotoStorage, 'url'>): ChangeSide<PhotoUrls> {
@@ -249,7 +267,7 @@ function sideView(s: ChangeSide, storage: Pick<PhotoStorage, 'url'>): ChangeSide
 
 async function userName(db: DbOrTx, id: string | null) {
   if (!id) return null;
-  const [row] = await db.select({ name: user.name }).from(user).where(eq(user.id, id));
+  const [row] = await db.select({ name: shownName }).from(user).where(eq(user.id, id));
   return row?.name ?? null;
 }
 
@@ -319,9 +337,10 @@ async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoSt
   const run = await running(db);
   const latest = await latestFinished(db);
   const canPublish = viewer.permissions.has('web.publicar');
-  const authors = canPublish ? await authorsFor(db, changes, done?.startedAt ?? null) : new Map();
+  // Siempre, no solo para quien publica: el número también se filtra. Va fuera del caché, que es por contenido y no por persona.
+  const { authors, shown } = await reviewableChanges(db, viewer.id, changes, done?.startedAt ?? null);
   const changeViews: ChangeView[] = canPublish
-    ? changes.map((c) => {
+    ? shown.map((c) => {
         const a = authors.get(c.id);
         return {
           id: c.id,
@@ -345,8 +364,8 @@ async function buildPublishView(db: DbOrTx, viewer: Actor, storage: Pick<PhotoSt
   return {
     canPublish,
     readOnly,
-    count: changes.length,
-    countByArea: countByArea(changes),
+    count: shown.length,
+    countByArea: countByArea(shown),
     changes: changeViews,
     missingAlt: missingAltSlots(current),
     invalidSettings,

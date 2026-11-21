@@ -17,4 +17,10 @@ describe('listPublications', () => {
     expect(h.map((p) => [p.status, p.byName])).toEqual([['fallo', a.name], ['lista', null]]);
     expect(h.map((p) => p.numero)).toEqual([p2.numero, p1.numero]);
   });
+
+  it('una publicación de Soporte sale sin nombre', async () => {
+    const soporte = await makeMember(db, { name: 'Soporte', support: true });
+    await db.insert(publication).values({ status: 'lista', snapshot: {}, requestedBy: soporte.id, startedAt: new Date('2026-11-18T10:00:00Z'), finishedAt: new Date('2026-11-18T10:01:00Z') });
+    expect((await listPublications(db, 10)).map((p) => p.byName)).toEqual([null]);
+  });
 });

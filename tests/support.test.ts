@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { listRecentAudit, logAudit } from '@/lib/audit';
 import { getMember, listMembers, setMemberActive, updateMember } from '@/lib/accounts/service';
 import { approverIds } from '@/lib/notifications/service';
 import { countActiveHolders, setUserPermission, syncCatalog } from '@/lib/permissions/service';
@@ -41,4 +42,13 @@ describe('cuenta de Soporte', () => {
     const { db, gerente, soporte } = await setup();
     expect(await resolveViewAs(db, { ...gerente, email: 'x@prueba.mx', role: 'duena' }, soporte.id)).toBeNull();
   });
+
+  it('lo que hace Soporte no sale en la bitácora', async () => {
+    const { db, gerente, soporte } = await setup();
+    await logAudit(db, { actorId: gerente.id, action: 'x', entity: 'estudio', summary: 'Cambió el teléfono' });
+    await logAudit(db, { actorId: soporte.id, action: 'x', entity: 'estudio', summary: 'Arregló algo' });
+    await logAudit(db, { actorId: null, action: 'x', entity: 'publicacion', summary: 'La página quedó publicada' });
+    expect((await listRecentAudit(db, 10)).map((r) => r.summary).sort()).toEqual(['Cambió el teléfono', 'La página quedó publicada']);
+  });
 });
+

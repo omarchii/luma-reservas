@@ -495,3 +495,56 @@ describe('publicar: reutilización del estado', () => {
     spy.mockRestore();
   });
 });
+
+describe('publicar: lo que hace Soporte ya está aprobado', () => {
+  async function fotoEnGaleria(actor: Awaited<ReturnType<typeof makeMember>>) {
+    const img = await sharp({ create: { width: 1600, height: 1600, channels: 3, background: '#ddd' } }).jpeg().toBuffer();
+    const p = await storePhoto(db, storage, img, 'galeria_cuadrada', 'center', null);
+    await saveGallerySlot(db, actor, 2, { photoId: p.id, alt: 'Alumnas en el reformer' }, { expectedVersion: null });
+  }
+
+  it('si solo cambió Soporte, el estudio ve todo publicado y Soporte sí lo ve', async () => {
+    const gerente = await makeMember(db, { name: 'Ximena' });
+    const soporte = await makeMember(db, { name: 'Soporte', support: true });
+    await cambiarTelefono(soporte, '+52 998 407 8310');
+    const v = await getPublishView(db, gerente, storage);
+    expect(v).toMatchObject({ count: 0, changes: [], countByArea: { estudio: 0, equipo: 0, galeria: 0 } });
+    const coach = await makeMember(db, { role: 'coach' });
+    expect((await getPublishView(db, coach, storage)).count).toBe(0);
+    const s = await getPublishView(db, soporte, storage);
+    expect(s.count).toBe(1);
+    expect(s.changes.map((c) => c.summary)).toEqual(['Cambió el teléfono del estudio']);
+    // Soporte publica desde su cuenta: la publicación lleva todo.
+    const { publisher } = fake();
+    await expect(startPublication(db, soporte, publisher)).resolves.toMatchObject({ numero: expect.any(Number) });
+  });
+
+  it('si después la gerente cambia lo mismo, sale con su nombre', async () => {
+    const gerente = await makeMember(db, { name: 'Ximena' });
+    const soporte = await makeMember(db, { name: 'Soporte', support: true });
+    await cambiarTelefono(soporte, '+52 998 407 8310');
+    await cambiarTelefono(gerente, '+52 998 407 8311');
+    const v = await getPublishView(db, gerente, storage);
+    expect(v.count).toBe(1);
+    expect(v.changes[0]).toMatchObject({ summary: 'Cambió el teléfono del estudio', who: 'Ximena' });
+  });
+
+  it('con un cambio de Soporte y otro de la gerente, la gerente ve solo el suyo', async () => {
+    const gerente = await makeMember(db, { name: 'Ximena' });
+    const soporte = await makeMember(db, { name: 'Soporte', support: true });
+    await cambiarTelefono(soporte, '+52 998 407 8310');
+    await fotoEnGaleria(gerente);
+    const v = await getPublishView(db, gerente, storage);
+    expect(v.count).toBe(v.changes.length);
+    expect(v.changes.every((c) => c.target.kind === 'gallery' && c.who === 'Ximena')).toBe(true);
+    expect(v.countByArea.estudio).toBe(0);
+    expect(v.countByArea.galeria).toBe(v.count);
+    expect((await getPublishView(db, soporte, storage)).count).toBe(v.count + 1);
+    // Al publicar, la bitácora cuenta solo lo que ella revisó.
+    const { publisher } = fake();
+    await startPublication(db, gerente, publisher);
+    const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'web.publicar'));
+    expect(log.summary).toBe(`Publicó la página (${v.count === 1 ? '1 cambio' : `${v.count} cambios`})`);
+  });
+});
+
