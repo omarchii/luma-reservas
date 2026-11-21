@@ -92,6 +92,13 @@
       "when": 1795223151355,
       "tag": "0012_soporte-y-avisos",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795282574563,
+      "tag": "0013_foto-de-cuenta",
+      "breakpoints": true
     }
   ]
 }

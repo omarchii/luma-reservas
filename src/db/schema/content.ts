@@ -20,11 +20,11 @@ export const photo = pgTable('photo', {
   /** Medidas de la versión grande. */
   width: integer('width').notNull(),
   height: integer('height').notNull(),
-  /** Para qué se subió (PHOTO_PURPOSES): equipo, galeria_vertical o galeria_cuadrada. Una foto solo va donde corresponde. */
+  /** Para qué se subió (PHOTO_PURPOSES): equipo, galeria_vertical, galeria_cuadrada o cuenta. Una foto solo va donde corresponde. */
   purpose: text('purpose').notNull(),
   createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
-}, (t) => [check('photo_purpose_check', sql`${t.purpose} in ('equipo', 'galeria_vertical', 'galeria_cuadrada')`)]);
+}, (t) => [check('photo_purpose_check', sql`${t.purpose} in ('equipo', 'galeria_vertical', 'galeria_cuadrada', 'cuenta')`)]);
 
 /** Ajustes del estudio: una fila por grupo (contacto, direccion, horario, redes, reservas). */
 export const setting = pgTable('setting', {
