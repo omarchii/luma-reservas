@@ -1,7 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { user } from '@/db/schema';
+import { isSupportUser } from '@/lib/audit';
 import { UserFacingError } from '@/lib/errors';
 import { loadMember, type Member } from '@/lib/member';
 
@@ -29,8 +28,7 @@ export async function resolveViewAs(db: Db, real: Member, targetId: string | und
   // Se revisa en cada petición: si a la dueña le quitan el permiso, "Ver como" deja de valer.
   if (!real.permissions.has('cuentas.gestionar')) return null;
   // A la cuenta de Soporte no se le ve el panel. loadMember no se toca: también arma su propia sesión.
-  const [t] = await db.select({ support: user.support }).from(user).where(eq(user.id, targetId));
-  if (t?.support) return null;
+  if (await isSupportUser(db, targetId)) return null;
   return loadMember(db, targetId);
 }
 

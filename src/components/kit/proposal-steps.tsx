@@ -5,8 +5,8 @@ import { cn } from '@/lib/utils';
  * Dónde va el cambio de una coach:
  * - idle: no hay nada en camino (ningún paso marcado).
  * - editing: está escribiendo su propuesta.
- * - review: la mandó y una dueña la revisa.
- * - adjust: una dueña le pidió un ajuste (el paso 2 regresa a ella).
+ * - review: la mandó y gerencia la revisa.
+ * - adjust: gerencia le pidió un ajuste (el paso 2 regresa a ella).
  * - approved: la aprobaron y sale cuando se publique.
  */
 export type ProposalStage = 'idle' | 'editing' | 'review' | 'adjust' | 'approved';
@@ -23,7 +23,7 @@ const MARKS: Record<ProposalStage, [Mark, Mark, Mark]> = {
 // Para el lector: el color y la luz no se leen.
 const SR: Record<Exclude<Mark, null>, string> = { done: 'listo', now: 'aquí vas', back: 'te pidieron un ajuste' };
 
-/** Cómo se llaman las dueñas que revisan, para el paso 2: "Ximena, Valeria o Angelia". */
+/** Cómo se llaman las personas de gerencia que revisan, para el paso 2: "Ximena, Valeria o Angelia". */
 export function reviewersText(names: readonly string[]) {
   if (names.length === 0) return 'Te avisamos cuando responda.';
   if (names.length === 1) return `${names[0]}.`;
@@ -31,7 +31,7 @@ export function reviewersText(names: readonly string[]) {
 }
 
 /**
- * El camino de un cambio de la coach en 3 pasos (P3 09 .steps): "Tú propones", "Una dueña revisa",
+ * El camino de un cambio de la coach en 3 pasos (P3 09 .steps): "Tú propones", "Gerencia revisa",
  * "Sale en la página". Se marca el paso actual (con luz, quieta si se pidió reducir movimiento).
  * En el celular van uno debajo de otro con una línea; en computadora, en tres columnas.
  * `size="sm"` es la versión chica (para Inicio): en fila y sin la línea de explicación.

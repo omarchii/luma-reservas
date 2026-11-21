@@ -20,8 +20,8 @@ import { EYEBROW } from './review-parts';
 type Card = { name: string; role: string; certification: string; bio: string; photoUrl: string | null };
 
 type Props =
-  // pending: cuántos cambios hay sin publicar; null si quien ve no puede publicar.
-  | { status: 'aprobada'; id: string; card: Card; outcome: ApprovalOutcome; pending: number | null; undoBlocker: string | null }
+  // canPublish: quien ve puede publicar (ve el botón de Publicar).
+  | { status: 'aprobada'; id: string; card: Card; outcome: ApprovalOutcome; canPublish: boolean; undoBlocker: string | null }
   | { status: 'rechazada'; id: string; name: string; rejectReason: string | null };
 
 const TITLE = 'text-[clamp(30px,6.4vw,38px)] outline-none lg:text-[44px]';
@@ -92,7 +92,9 @@ export function Answered(props: Props) {
     );
   }
 
-  const { id, card, outcome, pending, undoBlocker } = props;
+  const { id, card, outcome, canPublish, undoBlocker } = props;
+  // El mismo número que la pastilla y el panel: sin lo que hizo Soporte (eso no se revisa).
+  const pending = canPublish ? view.count : null;
   const lead = {
     sin_publicar: `El perfil nuevo de ${card.name} se sumó a tus cambios sin publicar. Ella ya recibió el aviso.`,
     publicado: `El perfil nuevo de ${card.name} ya está en tu página. Ella ya recibió el aviso.`,
