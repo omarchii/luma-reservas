@@ -40,6 +40,9 @@ test.describe('con una coach', () => {
     await page.goto('/panel/avisos');
     const bell = (name: string) => page.getByRole('link', { name }).locator('visible=true');
     await expect(bell('Avisos, 2 sin leer')).toBeVisible();
+    // La pastilla de "Sin leer" muestra el número; estos avisos no llevan botón y, sin autor, llevan el ícono.
+    await expect(page.getByRole('link', { name: /Sin leer/ })).toContainText('2');
+    await expect(page.getByRole('button', { name: 'Revisar', exact: true })).toHaveCount(0);
 
     // Este aviso lleva a la misma pantalla: el número igual se actualiza.
     await page.getByRole('button', { name: /Revisa tu horario de la semana/ }).click();

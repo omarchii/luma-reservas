@@ -64,7 +64,9 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
 
 test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a aprobar; la coach ve la respuesta', async () => {
   await bell(duena, 'Avisos, 1 sin leer').click();
-  await duena.getByRole('button', { name: /Gaby corrigió su solicitud: ahora pide cambiar la presentación y la certificación/ }).click();
+  // El aviso lleva la foto de quien lo originó y el botón "Revisar", que abre la misma solicitud.
+  await expect(duena.getByRole('button', { name: /Gaby corrigió su solicitud: ahora pide cambiar la presentación y la certificación/ })).toBeVisible();
+  await duena.getByRole('button', { name: 'Revisar', exact: true }).click();
   // El aviso redirige desde una acción del servidor, que arma ahí mismo la página de la solicitud. Ninguna
   // prueba anterior la abre: el servidor de desarrollo la compila en esa primera vez (de 4 a 8 s), más que
   // los 5 s de espera normales.
