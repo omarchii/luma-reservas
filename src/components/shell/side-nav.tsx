@@ -31,10 +31,12 @@ export function SideNav({ permissions, badges, person }: { permissions: Readonly
       <nav aria-label="Menú principal">
         {groups.map((g) => (
           <div key={g.key}>
-            <p id={`menu-${g.key}`} className="mx-3 mt-4.5 mb-1.5 text-[13px] leading-[1.2] font-medium tracking-[.16em] text-muted-ink uppercase">
-              {g.label}
-            </p>
-            <ul aria-labelledby={`menu-${g.key}`} className="flex flex-col gap-1.5">
+            {g.label && (
+              <p id={`menu-${g.key}`} className="mx-3 mt-4.5 mb-1.5 text-[13px] leading-[1.2] font-medium tracking-[.16em] text-muted-ink uppercase">
+                {g.label}
+              </p>
+            )}
+            <ul aria-labelledby={g.label ? `menu-${g.key}` : undefined} className="flex flex-col gap-1.5">
               {g.items.map((item) => {
                 const Icon = NAV_ICONS[item.icon];
                 const active = isActive(pathname, item.href);

@@ -686,7 +686,7 @@ test.describe('Buscador, con la dueña', () => {
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('combobox', { name: 'Buscar' })).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: /Buscar o ir a/ })).toBeFocused();
+    await expect(page.getByRole('button', { name: /^Buscar/ })).toBeFocused();
     await page.keyboard.press('Control+k');
     await page.getByRole('combobox', { name: 'Buscar' }).fill('gaby');
     await page.keyboard.press('Enter');
