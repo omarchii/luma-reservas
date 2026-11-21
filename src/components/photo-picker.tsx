@@ -307,6 +307,7 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
               className="relative mx-auto w-full overflow-hidden rounded-[24px] bg-ink shadow-[var(--shadow)]"
               style={{
                 aspectRatio: aspect,
+                maxWidth: aspect < 1 ? 300 : 340, // respaldo para navegadores sin dvh
                 // En el celular el alto manda: así la barra, las flechas y "Usar así" se ven sin bajar.
                 width: `min(100%, ${aspect < 1 ? 300 : 340}px, calc(40dvh * ${aspect}))`,
               }}

@@ -73,7 +73,7 @@ export function WebTeamCard({
   return (
     <figure className="flex flex-col gap-4">
       {/* El fondo de la sección (bg-luma-luz); el margen es del panel. */}
-      <WebScope viewport={vp} className={cn('rounded-[24px] bg-luma-luz p-[16px]', small ? 'w-[70%] max-w-[260px]' : 'w-fit max-w-full')}>
+      <WebScope viewport={vp} className={cn('rounded-[24px] bg-luma-luz p-[16px]', small ? 'w-[min(70vw,260px)]' : 'w-fit max-w-full')}>
         <div
           className="group max-w-full flex-shrink-0 w-[calc(var(--web-vw)*80)] web-sm:w-[calc(var(--web-vw)*45)] web-md:w-[calc(var(--web-vw)*30)] web-lg:w-[calc(var(--web-vw)*22)] snap-center"
           style={small ? { width: '100%' } : fixed}

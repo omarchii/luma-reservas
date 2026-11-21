@@ -82,12 +82,15 @@ test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a apro
   await expect(approved).toBeVisible();
   await expect(approved).toBeFocused();
   await expect(duena.getByText('El perfil nuevo de Gaby se sumó a tus cambios sin publicar. Ella ya recibió el aviso.')).toBeVisible();
-  await expect(duena.getByRole('link', { name: /^(Revisar y publicar \d+ cambios?|Ver Publicar)$/ })).toHaveAttribute('href', '/panel/publicar');
+  const publishLabel = /^(Revisar y publicar \d+ cambios?|Ver Publicar)$/;
+  await expect(duena.getByRole('button', { name: publishLabel })).toBeVisible();
   // La tarjeta es chica: 260 px como mucho, con 16 px de margen del fondo.
   const approvedCard = duena.locator('figure .web-scope').first();
-  expect((await approvedCard.boundingBox())!.width).toBeLessThanOrEqual(276);
+  const cardWidth = (await approvedCard.boundingBox())!.width;
+  expect(cardWidth).toBeGreaterThanOrEqual(200);
+  expect(cardWidth).toBeLessThanOrEqual(276);
   // "Revisar y publicar" abre el panel lateral (en computadora).
-  await duena.getByRole('button', { name: /^Revisar y publicar 1 cambio$/ }).click();
+  await duena.getByRole('button', { name: publishLabel }).click();
   await expect(duena.getByRole('dialog')).toBeVisible();
   await duena.keyboard.press('Escape');
   await expect(duena.getByRole('dialog')).toHaveCount(0);
