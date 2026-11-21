@@ -18,6 +18,8 @@ export const user = pgTable('user', {
   passwordChangedAt: ts('password_changed_at'),
   /** Mi cuenta › Avisos por correo: "Cuando una coach propone un cambio". Solo cuenta si puede aprobar. */
   emailOnRequests: boolean('email_on_requests').notNull().default(true),
+  /** Cuenta de Soporte (el desarrollador): oculta para el estudio en Usuarios, Equipo, conteos, "Ver como" y la bitácora. Se marca con `pnpm crear-soporte`. */
+  support: boolean('support').notNull().default(false),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });

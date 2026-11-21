@@ -48,6 +48,6 @@ export async function historyAction(): Promise<ActionResult<PublicationRow[]>> {
     if (!can(viewer, 'web.publicar')) return [];
     const now = new Date();
     const rows = await listPublications(db, HISTORY_SIZE);
-    return rows.map((r) => ({ numero: r.numero, status: r.status as PublicationRow['status'], when: formatWhen(r.finishedAt ?? r.startedAt, now), byName: r.byName }));
+    return rows.map((r) => ({ numero: r.numero, status: r.status as PublicationRow['status'], when: formatWhen(r.finishedAt ?? r.startedAt, now), byName: r.byName, startup: r.startup }));
   });
 }

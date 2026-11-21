@@ -17,6 +17,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "crear-duena": "tsx scripts/crear-duena.ts",
+    "crear-soporte": "tsx scripts/crear-soporte.ts",
     "fotos:importar": "tsx scripts/importar-fotos-web.ts",
     "limpiar": "tsx scripts/limpiar.ts",
     "fotos:probar-r2": "tsx scripts/probar-r2.ts",

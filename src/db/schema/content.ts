@@ -117,6 +117,8 @@ export const notification = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    /** Quién originó el aviso (su foto sale en Avisos). null = lo originó el panel, o la persona ya no existe. */
+    actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
     /** Frase lista para mostrar: "Gaby pidió cambiar la presentación". */
     message: text('message').notNull(),
     /** A dónde lleva al tocarlo, siempre dentro de /panel. */

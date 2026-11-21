@@ -13,13 +13,13 @@ export async function notifyUsers(db: DbOrTx, userIds: string[], n: { message: s
   await db.insert(notification).values(ids.map((userId) => ({ userId, message: n.message, href: n.href, refId: n.refId ?? null })));
 }
 
-/** Personas activas que pueden aprobar cambios de perfil, menos `exceptUserId`. */
+/** Personas activas que pueden aprobar cambios de perfil, menos `exceptUserId`. Soporte no es de ellas. */
 export async function approverIds(db: DbOrTx, exceptUserId?: string): Promise<string[]> {
   const rows = await db
     .select({ id: user.id })
     .from(userPermission)
     .innerJoin(user, eq(user.id, userPermission.userId))
-    .where(and(eq(userPermission.permissionKey, 'perfil.aprobar'), eq(user.active, true), exceptUserId ? ne(user.id, exceptUserId) : undefined));
+    .where(and(eq(userPermission.permissionKey, 'perfil.aprobar'), eq(user.active, true), eq(user.support, false), exceptUserId ? ne(user.id, exceptUserId) : undefined));
   return rows.map((r) => r.id);
 }
 
