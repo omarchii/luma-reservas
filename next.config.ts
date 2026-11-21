@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 import { securityHeaders } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
-  // El botón de Next (solo en desarrollo) va a la derecha: a la izquierda tapaba la foto del menú.
-  devIndicators: { position: "bottom-right" },
+  // Sin el botón de Next en desarrollo: abajo tapaba la foto del menú o el botón "Más" (los errores siguen saliendo).
+  devIndicators: false,
   serverExternalPackages: ["@electric-sql/pglite"],
   async headers() {
     return [

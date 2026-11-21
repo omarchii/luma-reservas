@@ -85,5 +85,17 @@ test.describe('Armazón (coach)', () => {
     const web = more.getByRole('link', { name: /^Ver mi página/ });
     await expect(web).toBeVisible();
     await expect(web).toHaveAttribute('target', '_blank');
+    await expect(more.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
+  });
+
+  test('en la computadora, el nombre de abajo abre Mi cuenta o Cerrar sesión', async ({ page }, info) => {
+    test.skip(info.project.name !== 'computadora', 'Solo computadora');
+    await visit(page, '/panel/avisos');
+    await page.getByRole('button', { name: /, tu cuenta$/ }).click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem')).toHaveText(['Mi cuenta', 'Cerrar sesión']);
+    await menu.getByRole('menuitem', { name: 'Mi cuenta' }).click();
+    await expect(page).toHaveURL(/\/panel\/cuenta$/);
+    await expect(page.getByRole('menu')).toHaveCount(0);
   });
 });
