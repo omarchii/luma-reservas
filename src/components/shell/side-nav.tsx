@@ -1,9 +1,10 @@
 'use client';
 
-import { ExternalLink, Globe } from 'lucide-react';
+import { ExternalLink, Globe, LogOut } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
 import { SITE_URL } from '@/lib/site-url';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
@@ -16,11 +17,12 @@ export type SidePerson = { name: string; role: string | null; photoUrl: string |
 /**
  * Menú lateral de computadora (P3 `.side`): sobre el marco, con los destinos en grupos.
  * Aparece desde 1024 px (lg); por debajo, el armazón del celular. Lo que la persona no puede abrir no aparece.
- * Abajo, el enlace a la página (en otra pestaña) y quién tiene la sesión (lleva a Mi cuenta).
+ * Abajo, el enlace a la página (en otra pestaña), Cerrar sesión y quién tiene la sesión (lleva a Mi cuenta).
  */
 export function SideNav({ permissions, badges, person }: { permissions: ReadonlySet<PermissionKey>; badges: Partial<Record<string, number>>; person: SidePerson }) {
   const pathname = usePathname();
   const groups = navGroups(permissions);
+  const { signOut, leaving } = useSignOut();
   return (
     // Un <div>: el punto de referencia para el lector de pantalla ya es el <nav> de adentro.
     <div className="hidden text-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:gap-1.5 lg:overflow-y-auto lg:px-3.5 lg:pt-6.5 lg:pb-3.5">
@@ -76,6 +78,15 @@ export function SideNav({ permissions, badges, person }: { permissions: Readonly
         <ExternalLink className="ml-auto size-4 shrink-0 text-muted-ink" aria-hidden />
         <span className="sr-only">(se abre en otra pestaña)</span>
       </a>
+      <button
+        type="button"
+        onClick={signOut}
+        disabled={leaving}
+        className="flex min-h-11 items-center gap-3 rounded-[var(--r-m)] px-3 text-left font-medium text-ink hover:bg-ink/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-60"
+      >
+        <LogOut className="size-5 shrink-0" aria-hidden />
+        <span>{leaving ? 'Cerrando sesión…' : 'Cerrar sesión'}</span>
+      </button>
       <Link
         href="/panel/cuenta"
         aria-label={`${person.name}, Mi cuenta`}

@@ -1,8 +1,9 @@
 'use client';
 
-import { ChevronRight, ExternalLink, Globe } from 'lucide-react';
+import { ChevronRight, ExternalLink, Globe, LogOut } from 'lucide-react';
 import Link from 'next/link';
 import { Sheet } from '@/components/kit/sheet';
+import { useSignOut } from '@/lib/hooks/use-sign-out';
 import { SITE_HOST, SITE_URL } from '@/lib/site-url';
 import { cn } from '@/lib/utils';
 import { NavBadge } from './nav-badge';
@@ -19,7 +20,7 @@ const ROW =
 /**
  * "Más" del celular (P3 `#mas`): las secciones que no caben en la barra, en renglones grandes.
  * Mi cuenta va arriba con la foto y el nombre de quien tiene la sesión, como en el menú de computadora.
- * Al final, "Ver mi página" abre la web en otra pestaña.
+ * Al final, "Ver mi página" abre la web en otra pestaña y "Cerrar sesión".
  */
 export function MoreSheet({
   open,
@@ -39,6 +40,7 @@ export function MoreSheet({
   const account = items.find((i) => i.href === ACCOUNT_HREF);
   const rest = items.filter((i) => i.href !== ACCOUNT_HREF);
   const close = () => onOpenChange(false);
+  const { signOut, leaving } = useSignOut();
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Más">
@@ -98,6 +100,14 @@ export function MoreSheet({
               <span className="sr-only">(se abre en otra pestaña)</span>
               <ExternalLink className="size-5 shrink-0 text-muted-ink" aria-hidden />
             </a>
+          </li>
+          <li>
+            <button type="button" onClick={signOut} disabled={leaving} className={cn(ROW, 'w-full text-left disabled:opacity-60')}>
+              <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-tint">
+                <LogOut className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1 text-[1.0625rem] leading-tight font-medium">{leaving ? 'Cerrando sesión…' : 'Cerrar sesión'}</span>
+            </button>
           </li>
         </ul>
       </nav>

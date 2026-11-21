@@ -35,7 +35,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
       <div aria-hidden className="relative order-first h-[clamp(140px,24vh,196px)] overflow-hidden bg-rose lg:hidden">
         <img
           src={PHOTO_PHONE}
-          srcSet={`${PHOTO_PHONE} 800w, ${PHOTO} 1600w`}
+          srcSet={`${PHOTO_PHONE} 800w, ${PHOTO} 2560w`}
           sizes="100vw"
           alt=""
           fetchPriority="high"

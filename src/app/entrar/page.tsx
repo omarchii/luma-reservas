@@ -22,9 +22,6 @@ export default async function EntrarPage({
       )}
       <AuthHeading eyebrow="Panel del equipo" title="Qué gusto" highlight="verte." id="t-entrar" />
       <SignInForm next={next} />
-      <p className="mt-5.5 border-t border-border pt-4.5 text-muted-foreground">
-        Las cuentas del panel son por invitación. Si necesitas una, pídesela a gerencia del estudio.
-      </p>
     </AuthLayout>
   );
 }

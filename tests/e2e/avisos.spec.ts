@@ -91,7 +91,7 @@ test.describe('Mi cuenta', () => {
     const sizes = page.getByRole('radiogroup', { name: 'Tamaño de la letra' });
     await expect(page.getByRole('heading', { name: 'Tus datos' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Cambiar contraseña' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Cerrar sesión', exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('button', { name: 'Cerrar sesión', exact: true })).toBeVisible();
     try {
       await chooseSize(page, 'Grande');
       await expect(html).toHaveAttribute('data-letra', 'grande');

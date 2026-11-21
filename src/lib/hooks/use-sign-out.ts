@@ -1,0 +1,32 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { authClient } from '@/lib/auth-client';
+import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
+
+/** Cierra la sesión en este navegador y lleva a Entrar. `leaving` mientras espera (para el botón). */
+export function useSignOut() {
+  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
+
+  async function signOut() {
+    setLeaving(true);
+    try {
+      const { error } = await authClient.signOut();
+      if (error) {
+        toast.error(error.status === 429 ? TOO_MANY_ATTEMPTS : NETWORK_ERROR);
+        setLeaving(false);
+        return;
+      }
+      router.replace('/entrar');
+      router.refresh();
+    } catch {
+      toast.error(NETWORK_ERROR);
+      setLeaving(false);
+    }
+  }
+
+  return { signOut, leaving };
+}
