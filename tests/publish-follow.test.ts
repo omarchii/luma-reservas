@@ -24,6 +24,12 @@ describe('followStep', () => {
     expect(step).toEqual({ watching: { numero: 3, items: ['Teléfono'], path: '/contacto' }, result: null });
   });
 
+  it('lleva la ruta de la sección del equipo', () => {
+    const changes = [{ summary: 'Bio', target: { kind: 'member', id: 'a', field: 'bio' } }] as PublishView['changes'];
+    const step = followStep(null, view({ running: { numero: 5, startedAt: '2026-11-19T15:00:00.000Z' }, changes }));
+    expect(step.watching).toEqual({ numero: 5, items: ['Bio'], path: '/nosotras#equipo' });
+  });
+
   it('mientras sigue en curso no hay resultado', () => {
     const w = { numero: 3, items: ['a'], path: '/' };
     expect(followStep(w, view({ running: { numero: 3, startedAt: '2026-11-19T15:00:00.000Z' } }))).toEqual({ watching: w, result: null });

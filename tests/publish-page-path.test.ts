@@ -12,6 +12,12 @@ describe('a dónde lleva "Ver mi página"', () => {
     expect(pagePath([{ kind: 'setting', key: 'contacto', field: 'telefono' }])).toBe('/contacto');
     expect(pagePath([{ kind: 'setting', key: 'horario', field: 'renglones' }])).toBe('/contacto');
   });
+  it('la dirección también es de contacto', () => {
+    expect(pagePath([{ kind: 'setting', key: 'direccion', field: 'direccion' }])).toBe('/contacto');
+  });
+  it('contacto junto con redes: el inicio', () => {
+    expect(pagePath([{ kind: 'setting', key: 'contacto', field: 'telefono' }, { kind: 'setting', key: 'redes', field: 'instagram' }])).toBe('/');
+  });
   it('los ajustes que salen en todas las páginas llevan al inicio', () => {
     expect(pagePath([{ kind: 'setting', key: 'reservas', field: 'enlaceReservas' }])).toBe('/');
     expect(pagePath([{ kind: 'setting', key: 'redes', field: 'instagram' }])).toBe('/');
