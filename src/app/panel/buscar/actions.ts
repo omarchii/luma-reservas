@@ -1,9 +1,8 @@
 'use server';
 
-import { asc, eq } from 'drizzle-orm';
 import { NAV_ITEMS, isAllowed } from '@/components/shell/nav-items';
 import { db } from '@/db';
-import { user } from '@/db/schema';
+import { listSearchAccounts } from '@/lib/accounts/service';
 import { runReadAction, type ActionResult } from '@/lib/action-result';
 import type { SearchItem } from '@/lib/search';
 import { can } from '@/lib/session';
@@ -26,9 +25,7 @@ export async function searchItemsAction(): Promise<ActionResult<SearchItem[]>> {
       can(viewer, 'equipo.editar') ? listSearchTeam(db) : [],
       // Hoy toda cuenta es del panel. Cuando lleguen las cuentas de clientas (reservas), aquí se filtra
       // a las del equipo: Usuarios solo gestiona a quien entra al panel. La de Soporte no sale.
-      can(viewer, 'cuentas.gestionar')
-        ? db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.support, false)).orderBy(asc(user.name))
-        : [],
+      can(viewer, 'cuentas.gestionar') ? listSearchAccounts(db) : [],
     ]);
     return [
       ...sections,

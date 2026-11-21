@@ -5,6 +5,17 @@ import { auditLog, user } from '@/db/schema';
 /** El nombre de una persona como lo ve el estudio: el de Soporte no se muestra. */
 export const shownName = sql<string | null>`case when ${user.support} then null else ${user.name} end`;
 
+/** Si la cuenta es la de Soporte (oculta para el estudio). */
+export async function isSupportUser(db: DbOrTx, id: string) {
+  const [row] = await db.select({ support: user.support }).from(user).where(eq(user.id, id));
+  return row?.support ?? false;
+}
+
+/** Cómo firma ante el estudio quien revisa o aprueba: Soporte firma como "Gerencia". */
+export async function reviewerName(db: DbOrTx, actor: { id: string; name: string }) {
+  return (await isSupportUser(db, actor.id)) ? 'Gerencia' : actor.name;
+}
+
 export type AuditEntry = {
   actorId: string | null;
   action: string;

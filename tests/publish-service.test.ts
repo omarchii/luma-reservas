@@ -529,6 +529,16 @@ describe('publicar: lo que hace Soporte ya está aprobado', () => {
     expect(v.changes[0]).toMatchObject({ summary: 'Cambió el teléfono del estudio', who: 'Ximena' });
   });
 
+  it('si la gerente cambia y después Soporte toca lo mismo, se oculta para la gerente', async () => {
+    const gerente = await makeMember(db, { name: 'Ximena' });
+    const soporte = await makeMember(db, { name: 'Soporte', support: true });
+    await cambiarTelefono(gerente, '+52 998 407 8310');
+    expect((await getPublishView(db, gerente, storage)).count).toBe(1);
+    await cambiarTelefono(soporte, '+52 998 407 8311');
+    expect(await getPublishView(db, gerente, storage)).toMatchObject({ count: 0, changes: [] });
+    expect((await getPublishView(db, soporte, storage)).count).toBe(1);
+  });
+
   it('con un cambio de Soporte y otro de la gerente, la gerente ve solo el suyo', async () => {
     const gerente = await makeMember(db, { name: 'Ximena' });
     const soporte = await makeMember(db, { name: 'Soporte', support: true });

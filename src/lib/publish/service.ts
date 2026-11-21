@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { auditLog, publication, user } from '@/db/schema';
-import { logAudit, shownName } from '@/lib/audit';
+import { isSupportUser, logAudit, shownName } from '@/lib/audit';
 import { dbNow } from '@/lib/db-time';
 import { formatWhen } from '@/lib/dates';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
@@ -235,7 +235,7 @@ async function authorsFor(db: DbOrTx, changes: SiteChange[], since: Date | null)
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
     .where(and(inArray(auditLog.entity, ['estudio', 'equipo', 'galeria']), from ? gt(auditLog.createdAt, from) : undefined))
-    .orderBy(desc(auditLog.createdAt));
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id));
   for (const c of changes) {
     const k = auditKeyOf(c.target);
     // El orden no lleva id: sus entradas son las de `equipo` sin id (ordenar, y regresar o deshacer el orden).
@@ -245,18 +245,15 @@ async function authorsFor(db: DbOrTx, changes: SiteChange[], since: Date | null)
   return out;
 }
 
-async function isSupport(db: DbOrTx, id: string) {
-  const [row] = await db.select({ support: user.support }).from(user).where(eq(user.id, id));
-  return row?.support ?? false;
-}
-
 /**
  * Lo que hizo Soporte ya está aprobado: el estudio no lo revisa (ni lo cuenta). Sale a la página con la
  * siguiente publicación, porque la publicación lleva todo. La cuenta de Soporte sí lo ve todo.
  */
 async function reviewableChanges(db: DbOrTx, viewerId: string, changes: SiteChange[], since: Date | null) {
   const authors = await authorsFor(db, changes, since);
-  const shown = (await isSupport(db, viewerId)) ? changes : changes.filter((c) => !authors.get(c.id)?.support);
+  // Sin cambios de Soporte (o sin cambios) no hace falta saber quién ve.
+  if (!changes.some((c) => authors.get(c.id)?.support)) return { authors, shown: changes };
+  const shown = (await isSupportUser(db, viewerId)) ? changes : changes.filter((c) => !authors.get(c.id)?.support);
   return { authors, shown };
 }
 

@@ -42,5 +42,8 @@ export type PublishView = {
   lastFailedReason: 'aviso' | 'construccion' | null;
 };
 
-/** Un renglón del historial de publicaciones. `byName` null: la publicación de arranque (la hizo el sistema). */
-export type PublicationRow = { numero: number; status: 'publicando' | 'lista' | 'fallo'; when: string; byName: string | null };
+/**
+ * Un renglón del historial de publicaciones. `startup`: la publicación de arranque (no la pidió nadie).
+ * `byName` null sin ser el arranque: la pidió alguien cuyo nombre no se muestra (Soporte).
+ */
+export type PublicationRow = { numero: number; status: 'publicando' | 'lista' | 'fallo'; when: string; byName: string | null; startup: boolean };

@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { describe, expect, it, vi } from 'vitest';
+import { teamMember } from '@/db/schema';
 import { listRecentAudit, logAudit } from '@/lib/audit';
-import { getMember, listMembers, setMemberActive, updateMember } from '@/lib/accounts/service';
+import { getMember, linkTeamMember, listMembers, listSearchAccounts, resendInvite, setMemberActive, updateMember } from '@/lib/accounts/service';
 import { approverIds } from '@/lib/notifications/service';
 import { countActiveHolders, setUserPermission, syncCatalog } from '@/lib/permissions/service';
 import { resolveViewAs } from '@/lib/view-as';
@@ -26,6 +28,24 @@ describe('cuenta de Soporte', () => {
     await expect(updateMember(db, gerente, soporte.id, { name: 'Otro', role: 'coach' })).rejects.toThrow('No encontramos a esa persona.');
     await expect(setMemberActive(db, gerente, soporte.id, false)).rejects.toThrow('No encontramos a esa persona.');
     await expect(setUserPermission(db, gerente, soporte.id, 'web.publicar', false)).rejects.toThrow('No encontramos a esa persona.');
+  });
+
+  it('no se le liga una ficha ni se le reenvía la invitación', async () => {
+    const { db, gerente, soporte } = await setup();
+    const [f] = await db
+      .insert(teamMember)
+      .values({ name: 'Gaby', role: 'Instructora', certification: 'Pilates Reformer', bio: 'Bio.', kind: 'instructora', sortOrder: 1 })
+      .returning({ id: teamMember.id });
+    await expect(linkTeamMember(db, gerente, soporte.id, f.id)).rejects.toThrow('No encontramos a esa persona.');
+    expect((await db.select({ userId: teamMember.userId }).from(teamMember).where(eq(teamMember.id, f.id)))[0].userId).toBeNull();
+    const sendInvite = vi.fn(async () => {});
+    await expect(resendInvite(db, gerente, soporte.id, { sendInvite })).rejects.toThrow('No encontramos a esa persona.');
+    expect(sendInvite).not.toHaveBeenCalled();
+  });
+
+  it('no sale en el buscador', async () => {
+    const { db } = await setup();
+    expect((await listSearchAccounts(db)).map((a) => a.name)).toEqual(['Ximena']);
   });
 
   it('no cuenta como quien maneja las cuentas', async () => {

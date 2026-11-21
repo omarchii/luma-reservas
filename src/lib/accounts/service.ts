@@ -191,6 +191,11 @@ export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permis
   }));
 }
 
+/** Las cuentas que el buscador ofrece a quien maneja las cuentas. La de Soporte no sale. */
+export async function listSearchAccounts(db: DbOrTx) {
+  return db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.support, false)).orderBy(asc(user.name));
+}
+
 export async function getMember(db: DbOrTx, id: string): Promise<(MemberSummary & { permissions: PermissionKey[]; teamMember: { id: string; name: string } | null; photoKey: string | null }) | null> {
   const [u] = await db.select().from(user).where(eq(user.id, id));
   if (!u || u.support) return null;

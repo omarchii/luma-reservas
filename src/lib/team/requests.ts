@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from '
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { auditLog, notification, photo, profileChangeRequest, teamMember, user } from '@/db/schema';
-import { logAudit, shownName } from '@/lib/audit';
+import { logAudit, reviewerName, shownName } from '@/lib/audit';
 import { sendEmail } from '@/lib/email';
 import { appBaseUrl, emailAssetsBase } from '@/lib/email/assets';
 import type { EmailMessage } from '@/lib/email/drivers';
@@ -551,7 +551,7 @@ export async function rejectProfileChange(db: Db, actor: Actor, id: string, rawR
       .where(eq(profileChangeRequest.id, r.id));
     const changes = requestChanges(r);
     const what = changes.length ? `tu cambio de ${joinEs(changes)}` : 'tu cambio';
-    await answerCoach(tx, r, `${actor.name} te pidió un ajuste a ${what}. Entra para leerlo.`);
+    await answerCoach(tx, r, `${await reviewerName(tx, actor)} te pidió un ajuste a ${what}. Entra para leerlo.`);
     await logAudit(tx, { actorId: actor.id, action: 'perfil.rechazar', entity: 'solicitud', entityId: r.id, summary: `Le pidió un ajuste a ${m.name}` });
   });
 }

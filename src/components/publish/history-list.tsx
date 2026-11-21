@@ -3,6 +3,7 @@
 import { Check, Circle, CircleAlert, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { historyAction } from '@/app/panel/publicar/actions';
+import { publicationByText } from '@/lib/publish/messages';
 import type { PublicationRow } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
 import { usePublish } from './publish-provider';
@@ -53,7 +54,7 @@ export function HistoryList() {
                 {r.byName ? r.byName.trim().charAt(0).toUpperCase() : 'L'}
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
-                <b className="font-medium">{r.byName ? `${r.byName} ${r.status === 'publicando' ? 'está publicando' : 'publicó'}` : 'Publicación de arranque'}</b>
+                <b className="font-medium">{publicationByText(r)}</b>
                 <span className="text-base text-muted-foreground">
                   Publicación {r.numero} · {capital(r.when)}
                 </span>

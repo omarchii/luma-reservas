@@ -725,3 +725,22 @@ describe('deshacer la aprobación', () => {
     expect(await ficha()).toMatchObject({ bio: 'Bio nueva.' });
   });
 });
+
+describe('cuando revisa Soporte', () => {
+  it('el ajuste le llega a la coach firmado por Gerencia, sin nombre ni foto de Soporte', async () => {
+    const soporte = await makeMember(db, { name: 'Soporte', support: true });
+    const { id } = await submitProfileChange(db, coach, cambio('Uno.'));
+    await rejectProfileChange(db, soporte, id, 'Muy corta.', await visto(id));
+    const [n] = await listNotifications(db, coach.id);
+    expect(n.message).toBe('Gerencia te pidió un ajuste a tu cambio de la presentación. Entra para leerlo.');
+    const mine = await getMyProfile(db, storage, coach);
+    expect(mine?.last).toMatchObject({ status: 'rechazada', reviewer: null });
+  });
+
+  it('si revisa alguien del estudio, sale su nombre', async () => {
+    const { id } = await submitProfileChange(db, coach, cambio('Uno.'));
+    await rejectProfileChange(db, duena, id, 'Muy corta.', await visto(id));
+    const [n] = await listNotifications(db, coach.id);
+    expect(n.message).toBe('Ximena te pidió un ajuste a tu cambio de la presentación. Entra para leerlo.');
+  });
+});
