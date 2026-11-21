@@ -9,10 +9,13 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:3100', locale: 'es-MX' },
   projects: [
     { name: 'preparar', testMatch: /preparar\.setup\.ts/ },
+    // Entre 768 y 1023 px: armazón del celular con pantalla de tableta (iPad Mini vertical, 768×1024, en Chromium: es el único navegador instalado).
+    // Va antes de computadora: ahí se gastan los avisos de la coach, y "Sin leer" necesita verlos sin leer.
+    { name: 'tableta', use: { ...devices['iPad Mini'], defaultBrowserType: 'chromium' }, testMatch: /.*\.tableta\.ts/, dependencies: ['preparar'] },
     { name: 'computadora', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
     { name: 'telefono', use: { ...devices['Pixel 7'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
     // Al final: la historia de las solicitudes deja avisos a la dueña y a la coach que las otras pruebas no esperan.
-    { name: 'solicitudes', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.flujo\.ts/, dependencies: ['computadora', 'telefono'] },
+    { name: 'solicitudes', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.flujo\.ts/, dependencies: ['computadora', 'telefono', 'tableta'] },
   ],
   workers: 1,
   webServer: {
