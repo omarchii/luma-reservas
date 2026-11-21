@@ -1,5 +1,13 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { MAX_STORED_BYTES } from './limits';
+
+export { MAX_STORED_BYTES };
+
+/** Antes de leer: si el almacén dice que pesa más que el tope, no se lee. */
+export function assertReadable(size: number | undefined, key: string) {
+  if (size !== undefined && size > MAX_STORED_BYTES) throw new Error(`La foto ${key} pesa ${size} bytes: más que el tope de ${MAX_STORED_BYTES}.`);
+}
 
 export interface PhotoStorage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
@@ -42,7 +50,9 @@ export function diskStorage(dir = photoDir()): PhotoStorage {
     },
     async get(key) {
       try {
-        return await readFile(path.join(dir, key));
+        const file = path.join(dir, key);
+        assertReadable((await stat(file)).size, key);
+        return await readFile(file);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
         throw err;
@@ -99,9 +109,12 @@ export function r2Storage(cfg: { accountId: string; accessKeyId: string; secretA
       const { GetObjectCommand, NoSuchKey } = await import('@aws-sdk/client-s3');
       const c = await getClient();
       try {
-        const res = await c.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
+        const res = await c.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key, Range: `bytes=0-${MAX_STORED_BYTES}` }));
         if (!res.Body) return null;
-        return Buffer.from(await res.Body.transformToByteArray());
+        // El Range hace que R2 nunca mande más de tope + 1 bytes: si llega ese byte de más, la foto pasa el tope.
+        const bytes = await res.Body.transformToByteArray();
+        assertReadable(bytes.byteLength, key);
+        return Buffer.from(bytes);
       } catch (err) {
         if (err instanceof NoSuchKey || (err as { name?: string }).name === 'NoSuchKey') return null;
         throw err;
