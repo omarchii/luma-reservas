@@ -35,6 +35,8 @@ type Props = {
   showBio?: boolean;
   /** Lugar en el carrusel: decide el color de fondo cuando no hay foto. */
   index?: number;
+  /** Tarjeta chica (como mucho 260 px de ancho), para confirmaciones donde la tarjeta no es lo principal. */
+  small?: boolean;
 } & FlashProps<TeamCardField>;
 
 const BIO_NOTE = 'Allá la bio aparece sobre la foto al tocarla o al pasar el ratón.';
@@ -55,6 +57,7 @@ export function WebTeamCard({
   viewport,
   showBio = true,
   index = 0,
+  small = false,
   changed,
   flashKey,
 }: Props) {
@@ -70,10 +73,10 @@ export function WebTeamCard({
   return (
     <figure className="flex flex-col gap-4">
       {/* El fondo de la sección (bg-luma-luz); el margen es del panel. */}
-      <WebScope viewport={vp} className="w-fit max-w-full rounded-[24px] bg-luma-luz p-[16px]">
+      <WebScope viewport={vp} className={cn('rounded-[24px] bg-luma-luz p-[16px]', small ? 'w-[min(70vw,260px)]' : 'w-fit max-w-full')}>
         <div
           className="group max-w-full flex-shrink-0 w-[calc(var(--web-vw)*80)] web-sm:w-[calc(var(--web-vw)*45)] web-md:w-[calc(var(--web-vw)*30)] web-lg:w-[calc(var(--web-vw)*22)] snap-center"
-          style={fixed}
+          style={small ? { width: '100%' } : fixed}
         >
           <div className="instructor-card relative aspect-[3/4] rounded-[24px] overflow-hidden mb-3">
             {photoUrl ? (

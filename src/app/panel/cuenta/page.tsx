@@ -8,7 +8,8 @@ import { session } from '@/db/schema';
 import { getAccountExtras } from '@/lib/accounts/self';
 import { getTextSize } from '@/lib/accounts/text-size';
 import { longDateShort, sessionStartLabel } from '@/lib/dates';
-import { can, requirePanelSession } from '@/lib/session';
+import { requirePanelSession } from '@/lib/session';
+import { showRequestEmailToggle } from './show-email-toggle';
 import { NameForm } from './name-form';
 import { PasswordForm } from './password-form';
 import { RequestEmailToggle } from './request-email-toggle';
@@ -28,7 +29,7 @@ export default async function CuentaPage() {
   const askWho = member.role === 'duena' ? 'otra persona de gerencia' : 'gerencia';
   const initial = member.name.trim().charAt(0).toUpperCase() || '·';
   // Solo quien revisa solicitudes, y no en "Ver como" (es un ajuste de la persona real).
-  const showEmailCard = !viewed && can(real, 'perfil.aprobar');
+  const showEmailCard = showRequestEmailToggle({ member: real, viewing: !!viewed });
   // Con la tarjeta de avisos, las siguientes recorren un lugar en la entrada escalonada.
   const nextI = showEmailCard ? 4 : 3;
 

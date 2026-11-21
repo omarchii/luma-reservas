@@ -20,7 +20,7 @@ export async function uploadPhoto(scope: Page | Locator, file: string) {
   const sheet = page.getByRole('dialog', { name: 'Acomodar la foto' });
   const panel = sheet.getByRole('group', { name: /^Acomodar la foto/ });
   await expect(panel).toBeVisible();
-  await panel.getByLabel('Acercar').fill('1.5');
+  await panel.getByLabel('Acercar la foto').fill('1.5');
   await panel.getByRole('button', { name: 'Mover abajo' }).click();
   await sheet.getByRole('button', { name: 'Usar así' }).click();
 }
