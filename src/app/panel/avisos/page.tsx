@@ -1,12 +1,15 @@
-import { Bell, Check, ChevronRight } from 'lucide-react';
+import { Bell, Check } from 'lucide-react';
 import Link from 'next/link';
 import { useId } from 'react';
+import { Avatar } from '@/components/kit/avatar';
 import { EmptyState } from '@/components/kit/empty-state';
 import { PageHead } from '@/components/kit/page-head';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { db } from '@/db';
 import { groupByDay, timeLabel } from '@/lib/notifications/group';
+import { notificationAction } from '@/lib/notifications/action-label';
 import { countUnread, listNotifications, type NotificationView } from '@/lib/notifications/service';
+import { getPhotoStorage } from '@/lib/photos/storage';
 import { requirePanelSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { openNotificationAction } from './actions';
@@ -68,14 +71,14 @@ export default async function AvisosPage({ searchParams }: { searchParams: Promi
           <p>Ya viste todo. Buen trabajo.</p>
         </EmptyState>
       ) : (
-        days.map((day, i) => <DaySection key={day.items[0].id} label={day.label} items={day.items} order={i + 2} />)
+        days.map((day, i) => <DaySection key={day.items[0].id} label={day.label} items={day.items} order={i + 2} canOpen={!viewed && !viewAsEnded} />)
       )}
     </div>
   );
 }
 
 /** Un día de avisos: su título y su lista. El id del título sale de useId, no del orden ni del texto. */
-function DaySection({ label, items, order }: { label: string; items: NotificationView[]; order: number }) {
+function DaySection({ label, items, order, canOpen }: { label: string; items: NotificationView[]; order: number; canOpen: boolean }) {
   const headingId = useId();
   return (
     <section className="rise" style={{ '--i': order } as React.CSSProperties} aria-labelledby={headingId}>
@@ -86,32 +89,46 @@ function DaySection({ label, items, order }: { label: string; items: Notificatio
         {items.map((n, j) => {
           const unread = !n.readAt;
           const prevUnread = j > 0 && !items[j - 1].readAt;
+          const action = notificationAction(n.href);
           return (
             <li
               key={n.id}
               className={cn(
-                'rounded-[var(--r-m)] border-t transition-colors duration-[var(--t-base)]',
+                'flex flex-wrap items-center gap-x-3 rounded-[var(--r-m)] border-t px-2 py-1.5 transition-colors duration-[var(--t-base)] lg:flex-nowrap',
                 j === 0 || unread || prevUnread ? 'border-transparent' : 'border-border',
                 unread && 'bg-accent',
                 unread && prevUnread && 'mt-1',
               )}
             >
-              <form action={openNotificationAction.bind(null, n.id)}>
+              <form action={openNotificationAction.bind(null, n.id)} className="min-w-0 flex-1 basis-full lg:basis-0">
                 <button
                   type="submit"
-                  className="group flex min-h-16 w-full items-center gap-3.5 rounded-[var(--r-m)] px-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--em)]"
+                  className="group flex min-h-16 w-full items-start gap-3.5 rounded-[var(--r-m)] py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--em)]"
                 >
+                  {n.actor ? (
+                    <Avatar name={n.actor.name} src={n.actor.photoKey ? getPhotoStorage().url(n.actor.photoKey) : null} className="text-ink" />
+                  ) : (
+                    <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tint text-ink">
+                      <Bell className="size-5" />
+                    </span>
+                  )}
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className={cn('leading-[1.4]', unread ? 'text-ink' : 'text-muted-foreground')}>
+                    <span id={`aviso-${n.id}`} className={cn('leading-[1.4]', unread ? 'text-ink' : 'text-muted-foreground')}>
                       {unread && <span className="sr-only">Sin leer: </span>}
                       {n.message}
                     </span>
                     <span className="text-[15px] text-muted-foreground">{timeLabel(n.createdAt)}</span>
                   </span>
-                  {unread && <span aria-hidden className="glow size-[11px] shrink-0 rounded-full bg-[var(--hi)]" />}
-                  <ChevronRight className="size-5 shrink-0 text-muted-foreground transition-transform duration-[var(--t-fast)] group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
+                  {unread && <span aria-hidden className="glow mt-2 size-[11px] shrink-0 rounded-full bg-[var(--hi)]" />}
                 </button>
               </form>
+              {action && unread && canOpen && (
+                <form action={openNotificationAction.bind(null, n.id)} className="mb-2.5 ml-[58px] lg:m-0 lg:mr-1">
+                  <Button type="submit" variant="tint" size="sm" aria-describedby={`aviso-${n.id}`}>
+                    {action}
+                  </Button>
+                </form>
+              )}
             </li>
           );
         })}

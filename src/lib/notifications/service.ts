@@ -1,16 +1,25 @@
 import { and, count, desc, eq, isNull, like, ne } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { notification, user, userPermission } from '@/db/schema';
+import { notification, photo, teamMember, user, userPermission } from '@/db/schema';
+import { shownName } from '@/lib/audit';
 import { isUuid } from '@/lib/validation';
 
-export type NotificationView = { id: string; message: string; href: string; readAt: Date | null; createdAt: Date };
+export type NotificationView = {
+  id: string;
+  message: string;
+  href: string;
+  readAt: Date | null;
+  createdAt: Date;
+  /** Quién lo originó (foto chica de su ficha, si tiene). null = el panel, o Soporte. */
+  actor: { name: string; photoKey: string | null } | null;
+};
 
 /** Crea un aviso para cada persona. Usar dentro de la misma transacción que el cambio que lo origina. */
-export async function notifyUsers(db: DbOrTx, userIds: string[], n: { message: string; href: string; refId?: string }) {
+export async function notifyUsers(db: DbOrTx, userIds: string[], n: { message: string; href: string; refId?: string; actorId?: string | null }) {
   if (n.href !== '/panel' && !n.href.startsWith('/panel/')) throw new Error(`Un aviso solo puede llevar a /panel, no a ${n.href}`);
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return;
-  await db.insert(notification).values(ids.map((userId) => ({ userId, message: n.message, href: n.href, refId: n.refId ?? null })));
+  await db.insert(notification).values(ids.map((userId) => ({ userId, message: n.message, href: n.href, refId: n.refId ?? null, actorId: n.actorId ?? null })));
 }
 
 /** Personas activas que pueden aprobar cambios de perfil, menos `exceptUserId`. Soporte no es de ellas. */
@@ -37,12 +46,24 @@ export async function closeApprovalNotifications(db: DbOrTx, userId: string) {
 }
 
 export async function listNotifications(db: DbOrTx, userId: string, limit = 30): Promise<NotificationView[]> {
-  return db
-    .select({ id: notification.id, message: notification.message, href: notification.href, readAt: notification.readAt, createdAt: notification.createdAt })
+  const rows = await db
+    .select({
+      id: notification.id,
+      message: notification.message,
+      href: notification.href,
+      readAt: notification.readAt,
+      createdAt: notification.createdAt,
+      actorName: shownName,
+      photoKey: photo.smallKey,
+    })
     .from(notification)
+    .leftJoin(user, eq(user.id, notification.actorId))
+    .leftJoin(teamMember, eq(teamMember.userId, notification.actorId))
+    .leftJoin(photo, eq(photo.id, teamMember.photoId))
     .where(eq(notification.userId, userId))
     .orderBy(desc(notification.createdAt), desc(notification.id))
     .limit(limit);
+  return rows.map(({ actorName, photoKey, ...r }) => ({ ...r, actor: actorName ? { name: actorName, photoKey } : null }));
 }
 
 export async function countUnread(db: DbOrTx, userId: string): Promise<number> {

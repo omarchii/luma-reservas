@@ -32,7 +32,7 @@ export async function withdrawOpenRequestForMember(tx: DbOrTx, actorId: string |
     )[reason];
     if (coachMessage && r.requestedBy) {
       const [coach] = await tx.select({ active: user.active }).from(user).where(eq(user.id, r.requestedBy));
-      if (coach?.active) await notifyUsers(tx, [r.requestedBy], { message: coachMessage, href: '/panel/mi-perfil' });
+      if (coach?.active) await notifyUsers(tx, [r.requestedBy], { message: coachMessage, href: '/panel/mi-perfil', actorId });
     }
     const summary = {
       coach: `${ficha.name} retiró su solicitud de cambio`,

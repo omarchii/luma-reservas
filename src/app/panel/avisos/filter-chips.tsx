@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { NavBadge } from '@/components/shell/nav-badge';
 import { SEG_PILL, SEG_PILL_OFF, SEG_PILL_ON, SEG_TRACK } from '@/components/kit/segmented-styles';
 import { cn } from '@/lib/utils';
 
@@ -11,7 +12,12 @@ export function FilterChips({ onlyUnread, unreadCount, order, className }: { onl
       </Link>
       <Link href="/panel/avisos?ver=sin-leer" scroll={false} aria-current={onlyUnread ? 'page' : undefined} className={cn(SEG_PILL, 'inline-flex items-center gap-2', onlyUnread ? SEG_PILL_ON : SEG_PILL_OFF)}>
         Sin leer
-        {unreadCount > 0 && <span className="tabular-nums">{unreadCount}</span>}
+        {unreadCount > 0 && (
+          <>
+            <span className="sr-only">{unreadCount}</span>
+            <NavBadge n={unreadCount} />
+          </>
+        )}
       </Link>
     </nav>
   );
