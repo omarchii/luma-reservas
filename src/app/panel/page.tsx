@@ -87,7 +87,7 @@ export default async function InicioPage() {
 
       <UnpublishedNote canEdit={canEdit} />
 
-      {nothing && <p className="text-muted-foreground">Todavía no tienes secciones. Si necesitas una, pídele acceso a una dueña.</p>}
+      {nothing && <p className="text-muted-foreground">Todavía no tienes secciones. Si necesitas una, pídele acceso a gerencia.</p>}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
         {!coachOnly && (

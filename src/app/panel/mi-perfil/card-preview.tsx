@@ -36,9 +36,9 @@ export function CardPreview({
   const compare = !!today && !!next && !sameCard(today, next);
   const shown = compare ? (show === 'hoy' ? today : next) : (today ?? next);
   const pending = !!profile.open || !sameValues(values, { bio: member.bio, certification: member.certification, photoId: null, photoUrl: null });
-  const caption = shown === today ? 'Así sales hoy en tu página.' : pending ? 'Así quedaría si la aprueban.' : 'Así se verá cuando una dueña publique.';
+  const caption = shown === today ? 'Así sales hoy en tu página.' : pending ? 'Así quedaría si la aprueban.' : 'Así se verá cuando gerencia publique.';
   const note = hiddenSince
-    ? 'Ocultaron tu ficha después de la última publicación. Cuando una dueña publique, ya no saldrás en la página.'
+    ? 'Ocultaron tu ficha después de la última publicación. Cuando gerencia publique, ya no saldrás en la página.'
     : !today && !member.visible
       ? 'Hoy no sales en la página.'
       : !today

@@ -40,8 +40,8 @@ export function ProposalSteps({ stage, reviewers = [], size = 'md', className }:
   const marks = MARKS[stage];
   const steps: { icon: LucideIcon; title: string; text: string }[] = [
     { icon: Pencil, title: 'Tú propones', text: 'Cambia tu foto o tu texto.' },
-    { icon: Eye, title: 'Una dueña revisa', text: reviewersText(reviewers) },
-    { icon: Globe, title: 'Sale en la página', text: 'Cuando ellas publican.' },
+    { icon: Eye, title: 'Gerencia revisa', text: reviewersText(reviewers) },
+    { icon: Globe, title: 'Sale en la página', text: 'Cuando gerencia publica.' },
   ];
   const sm = size === 'sm';
   return (

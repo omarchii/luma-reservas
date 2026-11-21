@@ -43,7 +43,7 @@ export type LastRequestView = RequestView & { reviewer: { name: string; photo: P
 const proposalInput = z.object({ bio: bioField, certification: certificationField, photoId: photoIdField });
 const adjustmentsInput = z.object({ bio: bioField.optional(), certification: certificationField.optional() });
 
-const NOT_LINKED = 'Tu cuenta todavía no está ligada a tu ficha del equipo. Pídele a una dueña que la ligue.';
+const NOT_LINKED = 'Tu cuenta todavía no está ligada a tu ficha del equipo. Pídele a gerencia que la ligue.';
 const NOT_FOUND = 'No encontramos esa solicitud.';
 const reviewHref = (id: string) => `/panel/equipo/solicitudes/${id}`;
 const CORRECTED = 'La coach corrigió su solicitud hace un momento. Revísala de nuevo.';
@@ -394,7 +394,7 @@ async function openForReview(tx: DbOrTx, actor: Actor, id: string, rawOpts: unkn
   if (!r || r.teamMemberId !== m.id) throw new UserFacingError(NOT_FOUND);
   // Como conflicto: la pantalla ofrece "Ver la versión nueva", que muestra cómo quedó.
   if (r.status !== 'en_revision') throw new ConflictError('Esta solicitud ya se revisó o la coach la retiró.');
-  if (r.requestedBy === actor.id) throw new UserFacingError('No puedes aprobar tu propia solicitud. Pídeselo a otra dueña.');
+  if (r.requestedBy === actor.id) throw new UserFacingError('No puedes aprobar tu propia solicitud. Pídeselo a otra persona de gerencia.');
   // La ficha se ligó a otra cuenta (o a ninguna) después de que la coach la pidió: no se aprueba,
   // pero sí se puede rechazar, para que una dueña limpie una solicitud que se quedó atorada.
   // También como conflicto: al recargar, la pantalla ya no ofrece Aprobar.

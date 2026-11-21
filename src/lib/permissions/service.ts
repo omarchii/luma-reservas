@@ -70,7 +70,7 @@ export type Actor = { id: string; name: string; permissions: ReadonlySet<Permiss
 
 export function assertCan(actor: Actor, key: PermissionKey) {
   if (!actor.permissions.has(key)) {
-    throw new UserFacingError('No tienes permiso para hacer esto. Pídele acceso a una dueña.');
+    throw new UserFacingError('No tienes permiso para hacer esto. Pídele acceso a gerencia.');
   }
 }
 
@@ -101,7 +101,7 @@ export async function lockAccountAdmin(tx: DbOrTx) {
 export async function assertActorStillCan(tx: DbOrTx, actor: Actor, key: PermissionKey) {
   const [self] = await tx.select({ active: user.active }).from(user).where(eq(user.id, actor.id));
   if (!self?.active || !(await getUserPermissions(tx, actor.id)).has(key)) {
-    throw new UserFacingError('No tienes permiso para hacer esto. Pídele acceso a una dueña.');
+    throw new UserFacingError('No tienes permiso para hacer esto. Pídele acceso a gerencia.');
   }
 }
 

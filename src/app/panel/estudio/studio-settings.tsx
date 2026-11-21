@@ -88,7 +88,7 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
       </div>
       {!canEdit && (
         <Notice tone="info" icon={Lock}>
-          Solo puedes ver estos datos. Para cambiarlos, pídele acceso a una dueña.
+          Solo puedes ver estos datos. Para cambiarlos, pídele acceso a gerencia.
         </Notice>
       )}
       {f.errorCount > 0 && (

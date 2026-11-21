@@ -48,12 +48,12 @@ test('la coach propone un cambio y lo corrige; a la dueña le llega el aviso', a
   await expect(coach.getByText('Propuesta mandada. Te avisamos cuando la revisen.')).toBeVisible();
   await expect(coach.getByText('Tu propuesta está en revisión.')).toBeVisible();
   await expect(coach.getByText('Pediste cambiar la presentación', { exact: false })).toBeVisible();
-  await expect(coach.getByRole('listitem').filter({ hasText: 'Una dueña revisa' })).toHaveAttribute('aria-current', 'step');
+  await expect(coach.getByRole('listitem').filter({ hasText: 'Gerencia revisa' })).toHaveAttribute('aria-current', 'step');
 
   // Corrige la propuesta: ahora también la certificación.
   await coach.getByLabel('Certificación', { exact: true }).fill('Stott Pilates Reformer');
   await coach.getByRole('button', { name: 'Mandar corrección' }).click();
-  await expect(coach.getByText('Listo, corregiste tu propuesta. Una dueña la revisará.')).toBeVisible();
+  await expect(coach.getByText('Listo, corregiste tu propuesta. Gerencia la revisará.')).toBeVisible();
   await expect(coach.getByText('Pediste cambiar la presentación y la certificación', { exact: false })).toBeVisible();
 
   // Corregir cierra el aviso anterior: la dueña ve uno solo, y el número en Equipo.
@@ -179,7 +179,7 @@ test('la dueña le pide un ajuste a una foto con un mensaje y la coach lo ve', a
   await expect(coach.getByText('Ximena te pidió un ajuste.')).toBeVisible();
   await expect(coach.getByText('Ajuste pedido', { exact: true })).toBeVisible();
   await expect(coach.getByText('“La foto salió muy oscura, manda otra con más luz.”')).toBeVisible();
-  await expect(coach.getByRole('listitem').filter({ hasText: 'Una dueña revisa' })).toContainText('te pidieron un ajuste');
+  await expect(coach.getByRole('listitem').filter({ hasText: 'Gerencia revisa' })).toContainText('te pidieron un ajuste');
 });
 
 test('la coach manda otra vez y retira su propuesta, con deshacer', async () => {
