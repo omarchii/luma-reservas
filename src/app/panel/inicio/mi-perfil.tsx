@@ -10,16 +10,16 @@ type StepState = 'done' | 'now' | 'back' | null;
 
 const STEPS = [
   { icon: Pencil, title: 'Tú propones', text: 'Cambia tu foto o tu texto.' },
-  { icon: Eye, title: 'Una dueña revisa', text: 'Antes de que salga en la página.' },
-  { icon: Globe, title: 'Sale en la página', text: 'Cuando ellas publican.' },
+  { icon: Eye, title: 'Gerencia revisa', text: 'Antes de que salga en la página.' },
+  { icon: Globe, title: 'Sale en la página', text: 'Cuando gerencia publica.' },
 ] as const;
 
 /** En qué paso va su cambio, y la frase que lo explica. */
 function proposalStatus(data: ProfileData): { states: [StepState, StepState, StepState]; text: string } {
-  if (data.open) return { states: ['done', 'now', null], text: `Mandaste tu cambio ${data.open.when}. Una dueña lo está revisando.` };
-  if (data.last?.status === 'rechazada') return { states: ['done', 'back', null], text: 'Una dueña te pidió un ajuste. Ábrelo en Mi perfil para verlo y mandarlo otra vez.' };
-  if (data.approvedUnpublished) return { states: ['done', 'done', 'now'], text: 'Una dueña aprobó tu cambio. Saldrá en la página cuando ellas publiquen.' };
-  return { states: [null, null, null], text: '¿Quieres cambiar algo? Propón el cambio y una dueña lo revisa antes de que salga en la página.' };
+  if (data.open) return { states: ['done', 'now', null], text: `Mandaste tu cambio ${data.open.when}. Gerencia lo está revisando.` };
+  if (data.last?.status === 'rechazada') return { states: ['done', 'back', null], text: 'Gerencia te pidió un ajuste. Ábrelo en Mi perfil para verlo y mandarlo otra vez.' };
+  if (data.approvedUnpublished) return { states: ['done', 'done', 'now'], text: 'Gerencia aprobó tu cambio. Saldrá en la página cuando se publique.' };
+  return { states: [null, null, null], text: '¿Quieres cambiar algo? Propón el cambio y gerencia lo revisa antes de que salga en la página.' };
 }
 
 const DOT: Record<Exclude<StepState, null> | 'idle', string> = {
@@ -64,7 +64,7 @@ export function MiPerfilInicio({ data, index }: { data: ProfileData | null; inde
           Tu perfil
         </h2>
         <p className="font-medium">Tu cuenta todavía no está ligada a tu ficha del equipo.</p>
-        <p className="text-muted-foreground">Pídele a una dueña del estudio que la ligue desde Usuarios. Después podrás proponer cambios a tu bio, tu certificación y tu foto.</p>
+        <p className="text-muted-foreground">Pídele a gerencia que la ligue desde Usuarios. Después podrás proponer cambios a tu bio, tu certificación y tu foto.</p>
       </section>
     );
   }
@@ -126,7 +126,7 @@ export function MiPerfilInicio({ data, index }: { data: ProfileData | null; inde
         <Pasos states={status.states} />
         <div className="mt-auto flex items-start gap-3 rounded-[var(--r-m)] bg-tint px-4 py-3.5">
           <Info className="mt-0.5 size-5 flex-none" aria-hidden />
-          <p>Los horarios, la galería y los datos del estudio los llevan las dueñas.</p>
+          <p>Los horarios, la galería y los datos del estudio los lleva gerencia.</p>
         </div>
       </section>
     </>

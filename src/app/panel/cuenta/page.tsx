@@ -25,7 +25,7 @@ export default async function CuentaPage() {
     db.select({ createdAt: session.createdAt }).from(session).where(eq(session.id, sessionId)),
   ]);
   // A una dueña le toca pedírselo a otra dueña; a los demás, a cualquier dueña.
-  const askWho = member.role === 'duena' ? 'otra dueña' : 'una dueña';
+  const askWho = member.role === 'duena' ? 'otra persona de gerencia' : 'gerencia';
   const initial = member.name.trim().charAt(0).toUpperCase() || '·';
   // Solo quien revisa solicitudes, y no en "Ver como" (es un ajuste de la persona real).
   const showEmailCard = !viewed && can(real, 'perfil.aprobar');

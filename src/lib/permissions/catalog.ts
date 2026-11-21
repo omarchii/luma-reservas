@@ -30,7 +30,7 @@ export function toRoleKey(value: string | null | undefined): RoleKey | null {
 export const PERMISSION_OPTIONS = PERMISSION_CATALOG.map(({ key, label, description }) => ({ key, label, description }));
 
 export const ROLE_LABELS: Record<RoleKey, string> = {
-  duena: 'Dueña',
+  duena: 'Gerencia',
   recepcion: 'Recepción',
   coach: 'Coach',
 };

@@ -38,7 +38,7 @@ const cropSchema = z.object({ x: z.number().finite(), y: z.number().finite(), wi
 export type PhotoView = { id: string; small: string; large: string; original: string | null; crop: Crop | null; width: number; height: number };
 
 const PHOTO_GONE = 'Esa foto ya no está. Súbela de nuevo.';
-const NO_PERMISSION = 'No tienes permiso para hacer esto. Pídele acceso a una dueña.';
+const NO_PERMISSION = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
 
 /**
  * Procesa y guarda una foto, sin revisar permisos (lo usan uploadPhoto y los scripts de carga). La forma sale de `purpose`.

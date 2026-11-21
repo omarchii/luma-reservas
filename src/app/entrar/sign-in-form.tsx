@@ -14,7 +14,7 @@ import { checkEmail } from '@/lib/email-check';
 import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
 const MISMATCH = 'El correo o la contraseña no coinciden. Revísalos e intenta de nuevo.';
-const DISABLED = 'Tu cuenta está desactivada. Habla con una de las dueñas del estudio.';
+const DISABLED = 'Tu cuenta está desactivada. Habla con gerencia del estudio.';
 /** Lo que dura el bloqueo del inicio de sesión (Better Auth: 5 intentos por minuto). */
 const BLOCK_SECONDS = 60;
 /** Cada cuánto se anuncia al lector de pantalla cuánto falta. */

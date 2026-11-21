@@ -17,7 +17,7 @@ export function AdjustNotice({ adjust, disabled, onCorrect }: { adjust: Adjust; 
   return (
     <div className="flex flex-col gap-3 rounded-[var(--r-m)] bg-warn-soft px-4 py-3.5 text-warn motion-safe:animate-in motion-safe:fade-in-0">
       <div className="flex items-center gap-3.5">
-        <Avatar name={who?.name ?? 'Dueña'} src={who?.photoUrl} className="bg-surface/70" />
+        <Avatar name={who?.name ?? 'Gerencia'} src={who?.photoUrl} className="bg-surface/70" />
         <div className="flex min-w-0 flex-col gap-1">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <b className="font-semibold">{who ? `${who.name} te pidió un ajuste.` : 'Te pidieron un ajuste.'}</b>

@@ -19,7 +19,7 @@ import { setPermissionAction } from '../actions';
 const GROUPS: { title: string; items: { key: PermissionKey; label: string; description: string }[] }[] = [
   {
     title: 'Su perfil',
-    items: [{ key: 'perfil.proponer', label: 'Proponer cambios a su perfil', description: 'Su foto y su texto. Una dueña los revisa antes de publicarse.' }],
+    items: [{ key: 'perfil.proponer', label: 'Proponer cambios a su perfil', description: 'Su foto y su texto. Gerencia los revisa antes de publicarse.' }],
   },
   {
     title: 'Tu página',
@@ -41,8 +41,8 @@ const GROUPS: { title: string; items: { key: PermissionKey; label: string; descr
   },
 ];
 
-/** "una coach" · "una dueña" · "recepción", para "Extra para …" y "Volver a lo normal de …". */
-const ROLE_NORMAL: Record<RoleKey, string> = { coach: 'una coach', duena: 'una dueña', recepcion: 'recepción' };
+/** "una coach" · "gerencia" · "recepción", para "Extra para …" y "Volver a lo normal de …". */
+const ROLE_NORMAL: Record<RoleKey, string> = { coach: 'una coach', duena: 'gerencia', recepcion: 'recepción' };
 
 type Change = { key: PermissionKey; on: boolean };
 

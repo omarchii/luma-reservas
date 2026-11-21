@@ -76,11 +76,11 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
   // Lo que anuncia el lector cuando cambia el aviso. Va en un solo lugar que siempre existe (un role="status"
   // que aparece junto con su texto no siempre se lee) y con otras palabras que el titular que se ve.
   const statusText = open
-    ? 'Tu propuesta va en el paso 2: una dueña la revisa.'
+    ? 'Tu propuesta va en el paso 2: gerencia la revisa.'
     : adjust
       ? `Te pidieron un ajuste${adjust.reviewer ? ` (${adjust.reviewer.name})` : ''}. Lee su mensaje abajo.`
       : approved
-        ? 'Tu cambio ya está aprobado: sale cuando una dueña publique.'
+        ? 'Tu cambio ya está aprobado: sale cuando gerencia publique.'
         : '';
   const over = limitState(values.bio, TEXT_LIMITS.bio).over > 0 || limitState(values.certification, TEXT_LIMITS.certification).over > 0;
 
@@ -152,7 +152,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
           undoId.current = null;
         }
         dropDiscardUndo();
-        toast.success(r.data.replaced ? 'Listo, corregiste tu propuesta. Una dueña la revisará.' : 'Propuesta mandada. Te avisamos cuando la revisen.');
+        toast.success(r.data.replaced ? 'Listo, corregiste tu propuesta. Gerencia la revisará.' : 'Propuesta mandada. Te avisamos cuando la revisen.');
         return true;
       }
       if (r.field && (FIELDS as readonly string[]).includes(r.field)) {
@@ -272,7 +272,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
         eyebrow="Mi perfil"
         title="Así te ven en"
         highlight="LÜMA"
-        description="Tu foto y tu texto en lumapilates.mx. Lo que cambies pasa primero por una dueña."
+        description="Tu foto y tu texto en lumapilates.mx. Lo que cambies pasa primero por gerencia."
         actions={
           <Button type="button" variant="secondary" className="lg:hidden" onClick={() => setSheetOpen(true)}>
             <Eye aria-hidden />
@@ -303,7 +303,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
           {approved && (
             <Notice tone="ok">
               <p>Aprobaron tu cambio de {approved.changes} ({approved.when}).</p>
-              <p>Se verá en tu página cuando una dueña publique. No tienes que hacer nada más.</p>
+              <p>Se verá en tu página cuando gerencia publique. No tienes que hacer nada más.</p>
             </Notice>
           )}
         </div>
@@ -345,7 +345,7 @@ export function MyProfile({ initial }: { initial: ProfileData }) {
               Lo que dice tu tarjeta
             </h2>
             <p className="text-base text-muted-foreground">
-              Sales como <b className="font-medium text-ink">{member.name}</b>, {member.role}. Tu nombre y tu rol los cambia una dueña.
+              Sales como <b className="font-medium text-ink">{member.name}</b>, {member.role}. Tu nombre y tu rol los cambia gerencia.
             </p>
             <LimitedField
               id="perfil-certification"
