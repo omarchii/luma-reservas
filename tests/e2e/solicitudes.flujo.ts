@@ -83,6 +83,14 @@ test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a apro
   await expect(approved).toBeFocused();
   await expect(duena.getByText('El perfil nuevo de Gaby se sumó a tus cambios sin publicar. Ella ya recibió el aviso.')).toBeVisible();
   await expect(duena.getByRole('link', { name: /^(Revisar y publicar \d+ cambios?|Ver Publicar)$/ })).toHaveAttribute('href', '/panel/publicar');
+  // La tarjeta es chica: 260 px como mucho, con 16 px de margen del fondo.
+  const approvedCard = duena.locator('figure .web-scope').first();
+  expect((await approvedCard.boundingBox())!.width).toBeLessThanOrEqual(276);
+  // "Revisar y publicar" abre el panel lateral (en computadora).
+  await duena.getByRole('button', { name: /^Revisar y publicar 1 cambio$/ }).click();
+  await expect(duena.getByRole('dialog')).toBeVisible();
+  await duena.keyboard.press('Escape');
+  await expect(duena.getByRole('dialog')).toHaveCount(0);
   await expect(duena).toHaveURL(/\/panel\/equipo\/solicitudes\/[0-9a-f-]{36}$/);
   await visit(coach, '/panel/avisos');
   await expect(coach.getByText('Aprobaron tu cambio de la presentación y la certificación. Se verá en la página cuando se publique.')).toBeVisible();
