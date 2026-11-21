@@ -8,6 +8,7 @@ import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { showUndo } from '@/components/kit/undo-toast';
 import { PUBLISH_DONE, PUBLISH_FAILED } from '@/lib/publish/messages';
+import { pagePath } from '@/lib/publish/page-path';
 import type { UndoPayload } from '@/lib/publish/revert';
 import type { ChangeView, PublishView } from '@/lib/publish/view-types';
 import { createEpoch, followStep, outcomeAfterReviewClosed, type Outcome, type Watching } from './follow';
@@ -188,12 +189,13 @@ export function PublishProvider({ initial, children }: { initial: PublishView; c
     setBusy(true);
     setOutcome(null);
     const items = latest.current.changes.map((c) => c.summary);
+    const path = pagePath(latest.current.changes.map((c) => c.target));
     newEpoch();
     try {
       const r = await publishAction();
       newEpoch();
       if (r.ok) {
-        watching.current = r.data.running ? { numero: r.data.running.numero, items } : null;
+        watching.current = r.data.running ? { numero: r.data.running.numero, items, path } : null;
         setView(r.data);
       } else if (r.message === PUBLISH_FAILED) {
         report({ type: 'fail' });

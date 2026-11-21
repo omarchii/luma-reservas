@@ -121,7 +121,7 @@ export function PublishReview() {
   );
 
   let content: React.ReactNode;
-  if (outcome?.type === 'ok') content = <Done items={outcome.items} when={outcome.when} onBack={clearOutcome} />;
+  if (outcome?.type === 'ok') content = <Done items={outcome.items} when={outcome.when} path={outcome.path} onBack={clearOutcome} />;
   else if (view.count === 0 && !view.running) {
     content = (
       <div className="flex flex-col gap-6">
