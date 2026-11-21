@@ -31,7 +31,7 @@ function DoneTitle() {
   );
 }
 
-export function Done({ items, when, onBack }: { items: string[]; when: string; onBack: () => void }) {
+export function Done({ items, when, path, onBack }: { items: string[]; when: string; path: string; onBack: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   return (
@@ -62,7 +62,7 @@ export function Done({ items, when, onBack }: { items: string[]; when: string; o
         </div>
       )}
       <div className="flex w-full max-w-[420px] flex-col gap-2.5 md:max-w-none md:flex-row md:justify-center">
-        <a href={SITE_URL} target="_blank" rel="noopener" className={buttonVariants({ size: 'lg' })}>
+        <a href={new URL(path, SITE_URL).toString()} target="_blank" rel="noopener" className={buttonVariants({ size: 'lg' })}>
           Ver mi página
           <span className="sr-only">(se abre en otra pestaña)</span>
           <ExternalLink className="size-5" aria-hidden />
