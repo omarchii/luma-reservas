@@ -1,6 +1,7 @@
 import { and, count, desc, eq, isNull, like, ne } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { notification, photo, teamMember, user, userPermission } from '@/db/schema';
+import { notification, user, userPermission } from '@/db/schema';
+import { personPhotoKey } from '@/lib/accounts/photo';
 import { shownName } from '@/lib/audit';
 import { isUuid } from '@/lib/validation';
 
@@ -10,7 +11,7 @@ export type NotificationView = {
   href: string;
   readAt: Date | null;
   createdAt: Date;
-  /** Quién lo originó (foto chica de su ficha, si tiene). null = el panel, o Soporte. */
+  /** Quién lo originó (la foto chica que se ve de esa persona: personPhotoKey). null = el panel, o Soporte. */
   actor: { name: string; photoKey: string | null } | null;
 };
 
@@ -54,12 +55,10 @@ export async function listNotifications(db: DbOrTx, userId: string, limit = 30):
       readAt: notification.readAt,
       createdAt: notification.createdAt,
       actorName: shownName,
-      photoKey: photo.smallKey,
+      photoKey: personPhotoKey(notification.actorId),
     })
     .from(notification)
     .leftJoin(user, eq(user.id, notification.actorId))
-    .leftJoin(teamMember, eq(teamMember.userId, notification.actorId))
-    .leftJoin(photo, eq(photo.id, teamMember.photoId))
     .where(eq(notification.userId, userId))
     .orderBy(desc(notification.createdAt), desc(notification.id))
     .limit(limit);

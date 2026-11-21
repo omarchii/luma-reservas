@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from '
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { auditLog, notification, photo, profileChangeRequest, teamMember, user } from '@/db/schema';
+import { personPhotoId } from '@/lib/accounts/photo';
 import { logAudit, reviewerName, shownName } from '@/lib/audit';
 import { sendEmail } from '@/lib/email';
 import { appBaseUrl, emailAssetsBase } from '@/lib/email/assets';
@@ -136,8 +137,8 @@ export async function getMyProfile(db: DbOrTx, storage: Pick<PhotoStorage, 'url'
     // Si respondió Soporte, no sale su nombre ni su foto: el aviso dice lo de siempre, sin persona.
     const [u] = await db.select({ name: shownName }).from(user).where(eq(user.id, last.reviewedBy));
     if (u?.name) {
-      // La foto sale de su ficha del equipo, si tiene una.
-      const [f] = await db.select({ photoId: teamMember.photoId }).from(teamMember).where(eq(teamMember.userId, last.reviewedBy));
+      // La foto que se ve de esa persona: la de su cuenta o, si no, la de su ficha del equipo.
+      const [f] = await db.select({ photoId: personPhotoId(last.reviewedBy) }).from(user).where(eq(user.id, last.reviewedBy));
       const rp = await photoViews(db, storage, [f?.photoId ?? null]);
       reviewer = { name: u.name, photo: f?.photoId ? (rp.get(f.photoId) ?? null) : null };
     }
