@@ -94,9 +94,14 @@ describe('limpieza de fotos', () => {
     await db.insert(profileChangeRequest).values({ teamMemberId: memberId, status: 'aprobada', photoId: ahora, before, reviewedAt: new Date() });
     expect(await unusedPhotoCandidates(db)).toEqual([]);
     await db.update(teamMember).set({ version: 3 }).where(eq(teamMember.id, memberId));
+    const original = (await db.select().from(photo).where(eq(photo.id, antes)))[0].originalKey;
+    expect(original).toBeTruthy();
+    expect(storage.files.has(original!)).toBe(true);
     expect(await cleanupPhotos(db, storage)).toBe(1);
     expect((await db.select({ id: photo.id }).from(photo).where(eq(photo.id, antes))).length).toBe(0);
     expect(storage.files.has(`${antes}-lg.webp`)).toBe(false);
+    expect(storage.files.has(`${antes}-sm.webp`)).toBe(false);
+    expect(storage.files.has(original!)).toBe(false);
   });
 
   it('suelta la foto de antes cuando una publicación buena empezó después de aprobar', async () => {
@@ -110,9 +115,23 @@ describe('limpieza de fotos', () => {
     // Una publicación anterior a la aprobación no cuenta.
     await db.insert(publication).values({ status: 'lista', snapshot: { equipo: [], galeria: [] }, startedAt: new Date(reviewedAt.getTime() - DAY), finishedAt: new Date() });
     expect(await unusedPhotoCandidates(db)).toEqual([]);
-    await db.insert(publication).values({ status: 'lista', snapshot: { equipo: [], galeria: [] }, startedAt: new Date(reviewedAt.getTime() + DAY), finishedAt: new Date() });
+    await db.insert(publication).values({ status: 'lista', snapshot: { equipo: [{ id: memberId, photo: { id: ahora } }], galeria: [] }, startedAt: new Date(reviewedAt.getTime() + DAY), finishedAt: new Date() });
     expect(await unusedPhotoCandidates(db)).toEqual([antes]);
     expect(await cleanupPhotos(db, storage)).toBe(1);
+  });
+
+  it('con la ficha oculta, una publicación buena posterior no suelta la foto de antes', async () => {
+    const antes = await photoAt(5);
+    const ahora = await photoAt(5);
+    const before = { bio: 'B', certification: 'C', photoId: antes, version: 2, proposal: { bio: null, certification: null } };
+    const memberId = await member(ahora);
+    await db.update(teamMember).set({ version: 2, visible: false }).where(eq(teamMember.id, memberId));
+    const reviewedAt = new Date(Date.now() - 2 * DAY);
+    await db.insert(profileChangeRequest).values({ teamMemberId: memberId, status: 'aprobada', photoId: ahora, before, reviewedAt });
+    // La ficha oculta no sale en la copia: la publicación no la lleva y deshacer sigue siendo posible.
+    await db.insert(publication).values({ status: 'lista', snapshot: { equipo: [], galeria: [] }, startedAt: new Date(reviewedAt.getTime() + DAY), finishedAt: new Date() });
+    expect(await unusedPhotoCandidates(db)).toEqual([]);
+    expect(await deletePhotoIfUnused(db, storage, antes)).toBe(false);
   });
 
   it('la original compartida por dos fotos (acomodar) se borra solo cuando ninguna la usa', async () => {

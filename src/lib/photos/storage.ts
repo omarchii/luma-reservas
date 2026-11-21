@@ -109,9 +109,9 @@ export function r2Storage(cfg: { accountId: string; accessKeyId: string; secretA
       const { GetObjectCommand, NoSuchKey } = await import('@aws-sdk/client-s3');
       const c = await getClient();
       try {
-        const res = await c.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
+        const res = await c.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key, Range: `bytes=0-${MAX_STORED_BYTES}` }));
         if (!res.Body) return null;
-        assertReadable(res.ContentLength, key);
+        // El Range hace que R2 nunca mande más de tope + 1 bytes: si llega ese byte de más, la foto pasa el tope.
         const bytes = await res.Body.transformToByteArray();
         assertReadable(bytes.byteLength, key);
         return Buffer.from(bytes);

@@ -12,13 +12,13 @@ const beforePhotoId = sql<string | null>`${profileChangeRequest.before}->>'photo
 
 /**
  * Una aprobación que todavía se puede deshacer: la ficha sigue en la versión que dejó la aprobación
- * y ninguna publicación buena empezó después. Solo entonces se guarda la foto de antes.
+ * y ninguna publicación buena que lleve a esa persona empezó después (una ficha oculta no sale en la copia, y ahí deshacer sigue siendo posible). Solo entonces se guarda la foto de antes.
  */
 const undoStillPossible = and(
   eq(profileChangeRequest.status, 'aprobada'),
   isNotNull(beforePhotoId),
   sql`exists (select 1 from ${teamMember} where ${teamMember.id} = ${profileChangeRequest.teamMemberId} and ${teamMember.version} = (${profileChangeRequest.before}->>'version')::int)`,
-  sql`not exists (select 1 from ${publication} where ${publication.status} = 'lista' and ${publication.startedAt} > ${profileChangeRequest.reviewedAt})`,
+  sql`not exists (select 1 from ${publication} where ${publication.status} = 'lista' and ${publication.startedAt} > ${profileChangeRequest.reviewedAt} and ${publication.snapshot}->'equipo' @> jsonb_build_array(jsonb_build_object('id', ${profileChangeRequest.teamMemberId}::text)))`,
 );
 
 type SnapshotPhotos = { equipo?: { photo?: { id?: unknown } | null }[]; galeria?: { photo?: { id?: unknown } | null }[] };
