@@ -21,7 +21,7 @@ test.describe('Accesibilidad: dueña', () => {
     await revisar(page);
   });
 
-  test('sin problemas de accesibilidad con el recortador abierto en una ficha (Acomodar)', async ({ page }) => {
+  test('sin problemas de accesibilidad con el recortador abierto en una ficha (Acomodar)', async ({ page, isMobile }) => {
     // Gaby trae foto desde la base de prueba. Abrir y cerrar sin "Usar así" no cambia nada.
     await visit(page, '/panel/equipo');
     await page.getByRole('link', { name: /Gaby/ }).first().click();
@@ -30,6 +30,18 @@ test.describe('Accesibilidad: dueña', () => {
     const sheet = page.getByRole('dialog', { name: 'Acomodar la foto' });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText('Cargando tu foto…')).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: 'Alejar' })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Acercar', exact: true })).toBeVisible();
+    if (isMobile) {
+      // En el celular todo cabe sin bajar: las flechas y "Usar así" se ven completas y las flechas no quedan tapadas por el pie.
+      const arrowDown = sheet.getByRole('button', { name: 'Mover abajo' });
+      const use = sheet.getByRole('button', { name: 'Usar así' });
+      await expect(arrowDown).toBeInViewport({ ratio: 1 });
+      await expect(use).toBeInViewport({ ratio: 1 });
+      const arrow = await arrowDown.boundingBox();
+      const footer = await use.boundingBox();
+      expect(arrow!.y + arrow!.height).toBeLessThanOrEqual(footer!.y);
+    }
     await revisar(page);
     await sheet.getByRole('button', { name: 'Cancelar' }).click();
     await expect(sheet).toBeHidden();
