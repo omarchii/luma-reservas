@@ -5,6 +5,7 @@ import type { Db } from '@/db';
 import { auditLog, photo, teamMember, user } from '@/db/schema';
 import { getMyPhotos, personPhotoKey, removeMyPhoto, setMyPhoto } from '@/lib/accounts/photo';
 import { getMember, listMembers } from '@/lib/accounts/service';
+import { listRecentAudit, logAudit } from '@/lib/audit';
 import { cleanupPhotos } from '@/lib/maintenance/cleanup';
 import { loadMember, type Member } from '@/lib/member';
 import { listNotifications, notifyUsers } from '@/lib/notifications/service';
@@ -79,6 +80,21 @@ describe('setMyPhoto y removeMyPhoto', () => {
     expect(await photoIdOf(me.id)).toBe(p.id);
     const rows = await db.select().from(auditLog).where(eq(auditLog.actorId, me.id));
     expect(rows.map((r) => [r.entity, r.entityId, r.summary])).toEqual([['user', me.id, 'Cambió su foto']]);
+  });
+
+  it('en "Lo último que pasó" sale la foto de quien lo hizo: la de cuenta, la de su ficha o ninguna', async () => {
+    const me = await makeMember(db, { name: 'Ximena' });
+    const coach = await makeMember(db, { name: 'Gaby' });
+    const p = await upload(me);
+    await setMyPhoto(db, me, storage, { photoId: p.id });
+    const teamPhoto = await linkTeamPhoto(coach.id);
+    await logAudit(db, { actorId: coach.id, action: 'x', entity: 'equipo', summary: 'Cambió su bio' });
+    await logAudit(db, { actorId: null, action: 'x', entity: 'publicacion', summary: 'La página quedó publicada' });
+    const rows = await listRecentAudit(db, 10);
+    const by = (summary: string) => rows.find((r) => r.summary === summary)?.actorPhotoKey;
+    expect(by('Cambió su foto')).toBe(p.url.split('/').pop());
+    expect(by('Cambió su bio')).toBe(await keyOf(teamPhoto));
+    expect(by('La página quedó publicada')).toBeNull();
   });
 
   it('al reemplazarla, la vieja se borra del almacén y de la tabla', async () => {
