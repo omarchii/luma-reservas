@@ -70,5 +70,14 @@ describe('cuenta de Soporte', () => {
     await logAudit(db, { actorId: null, action: 'x', entity: 'publicacion', summary: 'La página quedó publicada' });
     expect((await listRecentAudit(db, 10)).map((r) => r.summary).sort()).toEqual(['Cambió el teléfono', 'La página quedó publicada']);
   });
+
+  it('la bitácora tampoco muestra lo que se hizo sobre la cuenta de Soporte (crearla, editarla, ligarla)', async () => {
+    const { db, gerente, soporte } = await setup();
+    await logAudit(db, { actorId: null, action: 'cuenta.crear', entity: 'user', entityId: soporte.id, summary: 'Agregó a Soporte (Gerencia)' });
+    await logAudit(db, { actorId: gerente.id, action: 'cuenta.editar', entity: 'user', entityId: soporte.id, summary: 'Editó los datos de Soporte' });
+    await logAudit(db, { actorId: null, action: 'cuenta.crear', entity: 'user', entityId: gerente.id, summary: 'Agregó a Ximena (Gerencia)' });
+    await logAudit(db, { actorId: gerente.id, action: 'x', entity: 'equipo', entityId: soporte.id, summary: 'Cambió una ficha' });
+    expect((await listRecentAudit(db, 10)).map((r) => r.summary).sort()).toEqual(['Agregó a Ximena (Gerencia)', 'Cambió una ficha']);
+  });
 });
 

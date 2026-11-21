@@ -1,4 +1,5 @@
-import { desc, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
 import { auditLog, user } from '@/db/schema';
 
@@ -37,14 +38,17 @@ export async function logAudit(db: DbOrTx, entry: AuditEntry) {
   });
 }
 
+const target = alias(user, 'target');
+
 /** Los últimos cambios, del más nuevo al más viejo, con el nombre de quien los hizo. */
 export async function listRecentAudit(db: DbOrTx, limit: number) {
   return db
     .select({ id: auditLog.id, action: auditLog.action, summary: auditLog.summary, createdAt: auditLog.createdAt, actorName: user.name })
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
-    // Lo que hizo Soporte no se muestra al estudio (queda en la base). Sin autor (null) sí sale.
-    .where(or(isNull(user.id), eq(user.support, false)))
+    .leftJoin(target, and(eq(auditLog.entity, 'user'), eq(target.id, auditLog.entityId)))
+    // Lo que hizo Soporte, o se hizo sobre su cuenta, no se muestra al estudio (queda en la base). Sin autor (null) sí sale.
+    .where(and(or(isNull(user.id), eq(user.support, false)), or(isNull(target.id), eq(target.support, false))))
     .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
     .limit(limit);
 }
