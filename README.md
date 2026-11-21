@@ -35,6 +35,7 @@ Notas:
 - **Fotos de la web.** `pnpm fotos:importar ../web` lee `../web/public/images` y solo llena lo que sigue sin foto: fichas recién cargadas (sin foto y sin cambios) y espacios vacíos de la galería. Pide `PHOTO_STORAGE` explícito (`local` o `r2`) para no subir fotos al lugar equivocado; en PowerShell: `$env:PHOTO_STORAGE='local'; pnpm fotos:importar ../web`.
 - **Bases locales de antes de 1C.** Si tu `.pglite` se sembró antes de 1C, bórrala y vuelve a crearla, para que la publicación de arranque tome lo que tienes.
 - **Crear a la dueña.** `pnpm crear-duena --nombre "X" --correo y@z.mx` manda una invitación por correo. `--contrasena` es solo para pruebas locales y se rechaza en producción.
+- **Cuenta de Soporte (el programador).** `pnpm crear-soporte --correo y@z.mx` marca una cuenta que ya existe como Soporte: le da todos los permisos y la oculta para el estudio (Usuarios, buscador, Ver como, quienes aprueban, bitácora y avisos). Lo que cambia ya cuenta como aprobado: no sale en "Revisar y publicar" para Gerencia y va a la página con la siguiente publicación. Si la cuenta tenía ficha del equipo, se la quita. En producción se corre con `railway run`.
 
 ## Variables de entorno
 
