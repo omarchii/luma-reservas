@@ -71,7 +71,7 @@ export default async function AvisosPage({ searchParams }: { searchParams: Promi
           <p>Ya viste todo. Buen trabajo.</p>
         </EmptyState>
       ) : (
-        days.map((day, i) => <DaySection key={day.items[0].id} label={day.label} items={day.items} order={i + 2} canOpen={!viewed} />)
+        days.map((day, i) => <DaySection key={day.items[0].id} label={day.label} items={day.items} order={i + 2} canOpen={!viewed && !viewAsEnded} />)
       )}
     </div>
   );
@@ -106,14 +106,14 @@ function DaySection({ label, items, order, canOpen }: { label: string; items: No
                   className="group flex min-h-16 w-full items-start gap-3.5 rounded-[var(--r-m)] py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--em)]"
                 >
                   {n.actor ? (
-                    <Avatar name={n.actor.name} src={n.actor.photoKey ? getPhotoStorage().url(n.actor.photoKey) : null} />
+                    <Avatar name={n.actor.name} src={n.actor.photoKey ? getPhotoStorage().url(n.actor.photoKey) : null} className="text-ink" />
                   ) : (
                     <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tint text-ink">
                       <Bell className="size-5" />
                     </span>
                   )}
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className={cn('leading-[1.4]', unread ? 'text-ink' : 'text-muted-foreground')}>
+                    <span id={`aviso-${n.id}`} className={cn('leading-[1.4]', unread ? 'text-ink' : 'text-muted-foreground')}>
                       {unread && <span className="sr-only">Sin leer: </span>}
                       {n.message}
                     </span>
@@ -123,8 +123,8 @@ function DaySection({ label, items, order, canOpen }: { label: string; items: No
                 </button>
               </form>
               {action && unread && canOpen && (
-                <form action={openNotificationAction.bind(null, n.id)} className="mr-1 mb-2.5 ml-[58px] lg:mx-0 lg:mr-1 lg:mb-0 lg:ml-0">
-                  <Button type="submit" variant="tint" size="sm">
+                <form action={openNotificationAction.bind(null, n.id)} className="mb-2.5 ml-[58px] lg:m-0 lg:mr-1">
+                  <Button type="submit" variant="tint" size="sm" aria-describedby={`aviso-${n.id}`}>
                     {action}
                   </Button>
                 </form>
