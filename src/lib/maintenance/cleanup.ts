@@ -10,6 +10,17 @@ export const NOTIFICATION_KEEP_DAYS = 180;
 /** before->>'photoId' de una solicitud: la foto que tenía la ficha antes de aprobarla. */
 const beforePhotoId = sql<string | null>`${profileChangeRequest.before}->>'photoId'`;
 
+/**
+ * Una aprobación que todavía se puede deshacer: la ficha sigue en la versión que dejó la aprobación
+ * y ninguna publicación buena empezó después. Solo entonces se guarda la foto de antes.
+ */
+const undoStillPossible = and(
+  eq(profileChangeRequest.status, 'aprobada'),
+  isNotNull(beforePhotoId),
+  sql`exists (select 1 from ${teamMember} where ${teamMember.id} = ${profileChangeRequest.teamMemberId} and ${teamMember.version} = (${profileChangeRequest.before}->>'version')::int)`,
+  sql`not exists (select 1 from ${publication} where ${publication.status} = 'lista' and ${publication.startedAt} > ${profileChangeRequest.reviewedAt})`,
+);
+
 type SnapshotPhotos = { equipo?: { photo?: { id?: unknown } | null }[]; galeria?: { photo?: { id?: unknown } | null }[] };
 
 /** Ids de foto dentro de una copia publicada (equipo[].photo.id y galeria[].photo.id). */
@@ -25,8 +36,8 @@ async function usedPhotoIds(db: DbOrTx): Promise<Set<string>> {
   for (const r of await db.select({ id: teamMember.photoId }).from(teamMember).where(isNotNull(teamMember.photoId))) used.add(r.id!);
   for (const r of await db.select({ id: gallerySlot.photoId }).from(gallerySlot).where(isNotNull(gallerySlot.photoId))) used.add(r.id!);
   for (const r of await db.select({ id: profileChangeRequest.photoId }).from(profileChangeRequest).where(isNotNull(profileChangeRequest.photoId))) used.add(r.id!);
-  // La foto que tenía la ficha antes de aprobar: se necesita para "Deshacer la aprobación".
-  for (const r of await db.select({ id: beforePhotoId }).from(profileChangeRequest).where(and(eq(profileChangeRequest.status, 'aprobada'), isNotNull(beforePhotoId)))) used.add(r.id!);
+  // La foto que tenía la ficha antes de aprobar: se guarda mientras "Deshacer la aprobación" siga siendo posible.
+  for (const r of await db.select({ id: beforePhotoId }).from(profileChangeRequest).where(undoStillPossible)) used.add(r.id!);
   // Las copias se leen aquí y no en SQL: cuenta cualquier copia, sin importar su estado.
   for (const r of await db.select({ snapshot: publication.snapshot }).from(publication)) for (const id of photoIdsIn(r.snapshot)) used.add(id);
   return used;
@@ -37,7 +48,7 @@ async function isPhotoUsed(db: DbOrTx, id: string): Promise<boolean> {
   if ((await db.select({ id: teamMember.id }).from(teamMember).where(eq(teamMember.photoId, id)).limit(1)).length) return true;
   if ((await db.select({ slot: gallerySlot.slot }).from(gallerySlot).where(eq(gallerySlot.photoId, id)).limit(1)).length) return true;
   if ((await db.select({ id: profileChangeRequest.id }).from(profileChangeRequest).where(eq(profileChangeRequest.photoId, id)).limit(1)).length) return true;
-  if ((await db.select({ id: profileChangeRequest.id }).from(profileChangeRequest).where(and(eq(profileChangeRequest.status, 'aprobada'), eq(beforePhotoId, id))).limit(1)).length) return true;
+  if ((await db.select({ id: profileChangeRequest.id }).from(profileChangeRequest).where(and(undoStillPossible, eq(beforePhotoId, id))).limit(1)).length) return true;
   for (const r of await db.select({ snapshot: publication.snapshot }).from(publication)) if (photoIdsIn(r.snapshot).includes(id)) return true;
   return false;
 }

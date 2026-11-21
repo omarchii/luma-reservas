@@ -74,13 +74,45 @@ describe('limpieza de fotos', () => {
     const antes = await photoAt(5);
     const ahora = await photoAt(5);
     const before = { bio: 'B', certification: 'C', photoId: antes, version: 2, proposal: { bio: null, certification: null } };
-    await db.insert(profileChangeRequest).values({ teamMemberId: await member(ahora), status: 'aprobada', photoId: ahora, before });
+    const memberId = await member(ahora);
+    await db.update(teamMember).set({ version: 2 }).where(eq(teamMember.id, memberId));
+    await db.insert(profileChangeRequest).values({ teamMemberId: memberId, status: 'aprobada', photoId: ahora, before, reviewedAt: new Date() });
     expect(await unusedPhotoCandidates(db)).toEqual([]);
     expect(await deletePhotoIfUnused(db, storage, antes)).toBe(false);
     // Si la solicitud ya no está aprobada (se deshizo y se pidió un ajuste), deja de contar.
     await db.update(profileChangeRequest).set({ status: 'rechazada' });
     expect(await unusedPhotoCandidates(db)).toEqual([antes]);
     expect(await deletePhotoIfUnused(db, storage, antes)).toBe(true);
+  });
+
+  it('suelta la foto de antes cuando la ficha cambió después de aprobar', async () => {
+    const antes = await photoAt(5);
+    const ahora = await photoAt(5);
+    const before = { bio: 'B', certification: 'C', photoId: antes, version: 2, proposal: { bio: null, certification: null } };
+    const memberId = await member(ahora);
+    await db.update(teamMember).set({ version: 2 }).where(eq(teamMember.id, memberId));
+    await db.insert(profileChangeRequest).values({ teamMemberId: memberId, status: 'aprobada', photoId: ahora, before, reviewedAt: new Date() });
+    expect(await unusedPhotoCandidates(db)).toEqual([]);
+    await db.update(teamMember).set({ version: 3 }).where(eq(teamMember.id, memberId));
+    expect(await cleanupPhotos(db, storage)).toBe(1);
+    expect((await db.select({ id: photo.id }).from(photo).where(eq(photo.id, antes))).length).toBe(0);
+    expect(storage.files.has(`${antes}-lg.webp`)).toBe(false);
+  });
+
+  it('suelta la foto de antes cuando una publicación buena empezó después de aprobar', async () => {
+    const antes = await photoAt(5);
+    const ahora = await photoAt(5);
+    const before = { bio: 'B', certification: 'C', photoId: antes, version: 2, proposal: { bio: null, certification: null } };
+    const memberId = await member(ahora);
+    await db.update(teamMember).set({ version: 2 }).where(eq(teamMember.id, memberId));
+    const reviewedAt = new Date(Date.now() - 2 * DAY);
+    await db.insert(profileChangeRequest).values({ teamMemberId: memberId, status: 'aprobada', photoId: ahora, before, reviewedAt });
+    // Una publicación anterior a la aprobación no cuenta.
+    await db.insert(publication).values({ status: 'lista', snapshot: { equipo: [], galeria: [] }, startedAt: new Date(reviewedAt.getTime() - DAY), finishedAt: new Date() });
+    expect(await unusedPhotoCandidates(db)).toEqual([]);
+    await db.insert(publication).values({ status: 'lista', snapshot: { equipo: [], galeria: [] }, startedAt: new Date(reviewedAt.getTime() + DAY), finishedAt: new Date() });
+    expect(await unusedPhotoCandidates(db)).toEqual([antes]);
+    expect(await cleanupPhotos(db, storage)).toBe(1);
   });
 
   it('la original compartida por dos fotos (acomodar) se borra solo cuando ninguna la usa', async () => {
