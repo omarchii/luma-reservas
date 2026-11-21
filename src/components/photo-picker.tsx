@@ -61,6 +61,8 @@ type Props = {
   hidePreview?: boolean;
   /** El nombre del campo solo para lectores de pantalla (cuando la pantalla ya lo pone de título). */
   labelHidden?: boolean;
+  /** Lo que dice el botón cuando todavía no hay foto (por omisión, "Elegir foto"). */
+  chooseText?: string;
 };
 
 type Reply = { ok: true; data: UploadedPhoto } | { ok: false; message: string };
@@ -75,7 +77,7 @@ type Source = { file: File; url: string; recrop?: undefined } | { file?: undefin
  * La anterior se queda si algo falla. En las fotos del equipo, la franja oscura de abajo es donde la tarjeta
  * de la web pone la bio: así se ve que la cara no quede debajo.
  */
-export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter }: Props) {
+export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto' }: Props) {
   const inputId = useId();
   const labelId = `${inputId}-label`;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -265,7 +267,7 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
           <div className="flex flex-wrap gap-2">
             {!recropAfter && recropButton}
             <Button ref={triggerRef} type="button" variant="secondary" aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
-              <ImageUp aria-hidden /> {currentUrl ? 'Cambiar foto' : 'Elegir foto'}
+              <ImageUp aria-hidden /> {currentUrl ? 'Cambiar foto' : chooseText}
             </Button>
             {recropAfter && recropButton}
           </div>

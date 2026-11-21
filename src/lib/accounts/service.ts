@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { photo, session, teamMember, user, userPermission } from '@/db/schema';
+import { session, teamMember, user, userPermission } from '@/db/schema';
+import { personPhotoKey } from '@/lib/accounts/photo';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { deleteResetTokens } from '@/lib/reset-tokens';
@@ -166,15 +167,10 @@ function toSummary(u: typeof user.$inferSelect): MemberSummary {
 }
 
 export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permissions: PermissionKey[]; photoKey: string | null })[]> {
-  const [rows, perms, photos] = await Promise.all([
-    db.select().from(user).where(eq(user.support, false)).orderBy(asc(user.name)),
+  const [rows, perms] = await Promise.all([
+    // Con la foto chica que se ve de cada persona: la de su cuenta o, si no, la de su ficha del equipo.
+    db.select({ u: user, photoKey: personPhotoKey(user.id) }).from(user).where(eq(user.support, false)).orderBy(asc(user.name)),
     db.select({ userId: userPermission.userId, key: userPermission.permissionKey }).from(userPermission),
-    // La foto chica de su ficha del equipo, si tiene.
-    db
-      .select({ userId: teamMember.userId, key: photo.smallKey })
-      .from(teamMember)
-      .innerJoin(photo, eq(photo.id, teamMember.photoId))
-      .where(isNotNull(teamMember.userId)),
   ]);
   const byUser = new Map<string, PermissionKey[]>();
   for (const p of perms) {
@@ -183,11 +179,10 @@ export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permis
     if (list) list.push(p.key);
     else byUser.set(p.userId, [p.key]);
   }
-  const photoOf = new Map(photos.map((p) => [p.userId!, p.key]));
-  return rows.map((u) => ({
+  return rows.map(({ u, photoKey }) => ({
     ...toSummary(u),
     permissions: sortByCatalog(byUser.get(u.id) ?? []),
-    photoKey: photoOf.get(u.id) ?? null,
+    photoKey,
   }));
 }
 
@@ -197,18 +192,14 @@ export async function listSearchAccounts(db: DbOrTx) {
 }
 
 export async function getMember(db: DbOrTx, id: string): Promise<(MemberSummary & { permissions: PermissionKey[]; teamMember: { id: string; name: string } | null; photoKey: string | null }) | null> {
-  const [u] = await db.select().from(user).where(eq(user.id, id));
-  if (!u || u.support) return null;
-  const [t] = await db
-    .select({ id: teamMember.id, name: teamMember.name, photoKey: photo.smallKey })
-    .from(teamMember)
-    .leftJoin(photo, eq(photo.id, teamMember.photoId))
-    .where(eq(teamMember.userId, id));
+  const [row] = await db.select({ u: user, photoKey: personPhotoKey(user.id) }).from(user).where(eq(user.id, id));
+  if (!row || row.u.support) return null;
+  const [t] = await db.select({ id: teamMember.id, name: teamMember.name }).from(teamMember).where(eq(teamMember.userId, id));
   return {
-    ...toSummary(u),
+    ...toSummary(row.u),
     permissions: [...(await getUserPermissions(db, id))],
     teamMember: t ? { id: t.id, name: t.name } : null,
-    photoKey: t?.photoKey ?? null,
+    photoKey: row.photoKey,
   };
 }
 

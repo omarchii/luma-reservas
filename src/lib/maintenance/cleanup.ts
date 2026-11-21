@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, lt, notInArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { gallerySlot, notification, photo, profileChangeRequest, publication, teamMember } from '@/db/schema';
+import { gallerySlot, notification, photo, profileChangeRequest, publication, teamMember, user } from '@/db/schema';
 import type { PhotoStorage } from '@/lib/photos/storage';
 
 const DAY = 24 * 60 * 60_000;
@@ -30,9 +30,10 @@ export function photoIdsIn(snapshot: unknown): string[] {
   return list.map((x) => x?.photo?.id).filter((v): v is string => typeof v === 'string');
 }
 
-/** Fotos que algo usa: fichas, galería, solicitudes (abiertas e historial) y cualquier copia publicada. */
+/** Fotos que algo usa: fotos de cuenta (Mi cuenta), fichas, galería, solicitudes (abiertas e historial) y cualquier copia publicada. */
 async function usedPhotoIds(db: DbOrTx): Promise<Set<string>> {
   const used = new Set<string>();
+  for (const r of await db.select({ id: user.photoId }).from(user).where(isNotNull(user.photoId))) used.add(r.id!);
   for (const r of await db.select({ id: teamMember.photoId }).from(teamMember).where(isNotNull(teamMember.photoId))) used.add(r.id!);
   for (const r of await db.select({ id: gallerySlot.photoId }).from(gallerySlot).where(isNotNull(gallerySlot.photoId))) used.add(r.id!);
   for (const r of await db.select({ id: profileChangeRequest.photoId }).from(profileChangeRequest).where(isNotNull(profileChangeRequest.photoId))) used.add(r.id!);
@@ -45,6 +46,7 @@ async function usedPhotoIds(db: DbOrTx): Promise<Set<string>> {
 
 /** ¿Algo usa esta foto ahora? Mismas fuentes que usedPhotoIds, para una sola foto. */
 async function isPhotoUsed(db: DbOrTx, id: string): Promise<boolean> {
+  if ((await db.select({ id: user.id }).from(user).where(eq(user.photoId, id)).limit(1)).length) return true;
   if ((await db.select({ id: teamMember.id }).from(teamMember).where(eq(teamMember.photoId, id)).limit(1)).length) return true;
   if ((await db.select({ slot: gallerySlot.slot }).from(gallerySlot).where(eq(gallerySlot.photoId, id)).limit(1)).length) return true;
   if ((await db.select({ id: profileChangeRequest.id }).from(profileChangeRequest).where(eq(profileChangeRequest.photoId, id)).limit(1)).length) return true;
