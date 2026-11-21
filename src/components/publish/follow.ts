@@ -1,10 +1,11 @@
+import { pagePath } from '@/lib/publish/page-path';
 import type { PublishView } from '@/lib/publish/view-types';
 
 /** Cómo terminó la publicación que se siguió desde esta pestaña. */
-export type Outcome = { type: 'ok'; when: string; items: string[] } | { type: 'fail' } | null;
+export type Outcome = { type: 'ok'; when: string; items: string[]; path: string } | { type: 'fail' } | null;
 
 /** La publicación que se sigue y lo que se iba a publicar (para la pantalla de "¡Listo!"). */
-export type Watching = { numero: number; items: string[] } | null;
+export type Watching = { numero: number; items: string[]; path: string } | null;
 
 /**
  * Un paso de seguir la publicación con la vista más nueva, venga de una consulta, de una acción o del layout.
@@ -16,10 +17,10 @@ export function followStep(watching: Watching, next: PublishView): { watching: W
   let result: Outcome = null;
   let w = watching;
   if (w && next.running?.numero !== w.numero) {
-    result = next.lastDone?.numero === w.numero ? { type: 'ok', when: next.lastDone.when, items: w.items } : { type: 'fail' };
+    result = next.lastDone?.numero === w.numero ? { type: 'ok', when: next.lastDone.when, items: w.items, path: w.path } : { type: 'fail' };
     w = null;
   }
-  if (next.running && !w) w = { numero: next.running.numero, items: next.changes.map((c) => c.summary) };
+  if (next.running && !w) w = { numero: next.running.numero, items: next.changes.map((c) => c.summary), path: pagePath(next.changes.map((c) => c.target)) };
   return { watching: w, result };
 }
 

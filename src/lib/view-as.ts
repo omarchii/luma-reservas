@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Db } from '@/db';
+import { isSupportUser } from '@/lib/audit';
 import { UserFacingError } from '@/lib/errors';
 import { loadMember, type Member } from '@/lib/member';
 
@@ -26,6 +27,8 @@ export async function resolveViewAs(db: Db, real: Member, targetId: string | und
   if (!targetId || targetId === real.id) return null;
   // Se revisa en cada petición: si a la dueña le quitan el permiso, "Ver como" deja de valer.
   if (!real.permissions.has('cuentas.gestionar')) return null;
+  // A la cuenta de Soporte no se le ve el panel. loadMember no se toca: también arma su propia sesión.
+  if (await isSupportUser(db, targetId)) return null;
   return loadMember(db, targetId);
 }
 

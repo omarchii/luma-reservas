@@ -9,13 +9,15 @@ describe('menú', () => {
   it('agrupa el menú como en P3 y oculta lo que no se puede abrir', () => {
     const duena = new Set(['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'] as const);
     expect(navGroups(duena).map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
-      ['Tu página', ['Inicio', 'Estudio', 'Equipo', 'Galería']],
+      [null, ['Inicio']],
+      ['Tu página', ['Estudio', 'Equipo', 'Galería']],
       ['Accesos', ['Usuarios']],
       ['Para ti', ['Avisos', 'Mi cuenta']],
     ]);
     const coach = new Set(['perfil.proponer'] as const);
     expect(navGroups(coach).map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
-      ['Tu página', ['Inicio', 'Mi perfil']],
+      [null, ['Inicio']],
+      ['Tu página', ['Mi perfil']],
       ['Para ti', ['Avisos', 'Mi cuenta']],
     ]);
   });

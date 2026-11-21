@@ -14,10 +14,10 @@ export default async function MiPerfilPage() {
     <div className="mx-auto max-w-6xl">
       {!data ? (
         <div className="flex flex-col gap-6">
-          <PageHead eyebrow="Mi perfil" title="Así te ven en" highlight="LÜMA" description="Tu foto y tu texto en lumapilates.mx. Lo que cambies pasa primero por una dueña." />
+          <PageHead eyebrow="Mi perfil" title="Así te ven en" highlight="LÜMA" description="Tu foto y tu texto en lumapilates.mx. Lo que cambies pasa primero por gerencia." />
           <div role="status" className="flex max-w-2xl flex-col gap-2 rounded-[var(--r-l)] bg-tint p-5">
             <p className="font-medium">Tu cuenta todavía no está ligada a tu ficha del equipo.</p>
-            <p>Pídele a una dueña del estudio que la ligue desde Usuarios. Después podrás proponer cambios a tu presentación, tu certificación y tu foto aquí.</p>
+            <p>Pídele a gerencia que la ligue desde Usuarios. Después podrás proponer cambios a tu presentación, tu certificación y tu foto aquí.</p>
           </div>
         </div>
       ) : (

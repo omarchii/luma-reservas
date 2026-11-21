@@ -34,7 +34,7 @@ export type UserRow = {
 type Filter = '' | RoleKey;
 const FILTERS: { value: Filter; label: string }[] = [
   { value: '', label: 'Todas' },
-  { value: 'duena', label: 'Dueñas' },
+  { value: 'duena', label: 'Gerencia' },
   { value: 'recepcion', label: 'Recepción' },
   { value: 'coach', label: 'Coaches' },
 ];

@@ -5,7 +5,6 @@ import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { formatWhen } from '@/lib/dates';
 import { getPhotoStorage } from '@/lib/photos/storage';
-import { pendingChangesCached } from '@/lib/publish/service';
 import { can, requireMember } from '@/lib/session';
 import { getRequestForReview } from '@/lib/team/requests';
 import { requestTitle } from '@/lib/text';
@@ -36,7 +35,7 @@ export default async function SolicitudPage({ params }: { params: Promise<{ id: 
             card={{ name: m.name, role: m.role, certification: m.certification, bio: m.bio, photoUrl: m.photo?.small ?? null }}
             outcome={outcome ?? 'sin_publicar'}
             // Solo quien publica ve el botón de Publicar.
-            pending={canPublish ? (await pendingChangesCached(db)).changes.length : null}
+            canPublish={canPublish}
             undoBlocker={undoBlocker}
           />
         ) : (

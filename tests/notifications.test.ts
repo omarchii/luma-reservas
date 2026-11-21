@@ -75,3 +75,24 @@ describe('avisos', () => {
     await expect(notifyUsers(db, [a.id], { message: 'x', href: '/panelfalso' })).rejects.toThrow();
   });
 });
+
+describe('avisos: quién los originó', () => {
+  it('el aviso trae el nombre y la foto de quien lo originó; sin autor, no', async () => {
+    const a = await makeMember(db, { name: 'Ximena' });
+    const gaby = await makeMember(db, { name: 'Gaby', role: 'coach' });
+    await notifyUsers(db, [a.id], { message: 'Gaby pidió cambiar su bio', href: '/panel/equipo/solicitudes/x', actorId: gaby.id });
+    await notifyUsers(db, [a.id], { message: 'Se cerró', href: '/panel' });
+    const lista = await listNotifications(db, a.id, 10);
+    const conAutor = lista.find((n) => n.message.startsWith('Gaby'))!;
+    const sinAutor = lista.find((n) => n.message === 'Se cerró')!;
+    expect(conAutor.actor).toEqual({ name: 'Gaby', photoKey: null });
+    expect(sinAutor.actor).toBeNull();
+  });
+
+  it('si lo originó Soporte, sale sin autor', async () => {
+    const a = await makeMember(db);
+    const s = await makeMember(db, { support: true });
+    await notifyUsers(db, [a.id], { message: 'x', href: '/panel', actorId: s.id });
+    expect((await listNotifications(db, a.id, 10))[0].actor).toBeNull();
+  });
+});

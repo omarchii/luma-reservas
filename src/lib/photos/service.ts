@@ -10,12 +10,17 @@ import { isUuid } from '@/lib/validation';
 import { BAD_CROP, imageSize, processOriginal, processPhoto, scaleCrop, type Crop, type PhotoShape } from './process';
 import type { PhotoStorage } from './storage';
 
-/** Para qué se sube una foto: define su forma y quién puede subirla. */
+/**
+ * Para qué se sube una foto: define su forma y quién puede subirla.
+ * `anyOf: null` = cualquier cuenta activa, sin permiso especial (la foto de Mi cuenta, que solo se pone en la propia).
+ * `keepOriginal: false` = no se guarda la original (esa foto no se acomoda después).
+ */
 export const PHOTO_PURPOSES = {
   equipo: { shape: 'retrato', anyOf: ['equipo.editar', 'perfil.proponer'] },
   galeria_vertical: { shape: 'retrato', anyOf: ['galeria.editar'] },
   galeria_cuadrada: { shape: 'cuadrada', anyOf: ['galeria.editar'] },
-} as const satisfies Record<string, { shape: PhotoShape; anyOf: readonly PermissionKey[] }>;
+  cuenta: { shape: 'cuadrada', anyOf: null, keepOriginal: false },
+} as const satisfies Record<string, { shape: PhotoShape; anyOf: readonly PermissionKey[] | null; keepOriginal?: false }>;
 export type PhotoPurpose = keyof typeof PHOTO_PURPOSES;
 
 /**
@@ -26,6 +31,8 @@ const RECROP_PERMISSIONS = {
   equipo: ['equipo.editar'],
   galeria_vertical: ['galeria.editar'],
   galeria_cuadrada: ['galeria.editar'],
+  // Sin original no hay nada que acomodar: en Mi cuenta se sube otra.
+  cuenta: [],
 } as const satisfies Record<PhotoPurpose, readonly PermissionKey[]>;
 
 const cropSchema = z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite().positive(), height: z.number().finite().positive() });
@@ -38,7 +45,7 @@ const cropSchema = z.object({ x: z.number().finite(), y: z.number().finite(), wi
 export type PhotoView = { id: string; small: string; large: string; original: string | null; crop: Crop | null; width: number; height: number };
 
 const PHOTO_GONE = 'Esa foto ya no está. Súbela de nuevo.';
-const NO_PERMISSION = 'No tienes permiso para hacer esto. Pídele acceso a una dueña.';
+const NO_PERMISSION = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
 
 /**
  * Procesa y guarda una foto, sin revisar permisos (lo usan uploadPhoto y los scripts de carga). La forma sale de `purpose`.
@@ -89,7 +96,7 @@ export async function uploadPhoto(db: DbOrTx, actor: Actor, storage: PhotoStorag
   if (!Object.hasOwn(PHOTO_PURPOSES, input.purpose)) throw new UserFacingError('Revisa los datos.');
   const purposeKey = input.purpose as PhotoPurpose;
   const purpose = PHOTO_PURPOSES[purposeKey];
-  if (!purpose.anyOf.some((k) => actor.permissions.has(k))) {
+  if (purpose.anyOf !== null && !purpose.anyOf.some((k) => actor.permissions.has(k))) {
     throw new UserFacingError(NO_PERMISSION);
   }
   let crop: Crop | 'center';
@@ -99,7 +106,8 @@ export async function uploadPhoto(db: DbOrTx, actor: Actor, storage: PhotoStorag
     if (!parsed.success) throw new UserFacingError(BAD_CROP);
     crop = parsed.data;
   }
-  const view = await storePhoto(db, storage, input.data, purposeKey, crop, actor.id);
+  const keepOriginal = !('keepOriginal' in purpose && purpose.keepOriginal === false);
+  const view = await storePhoto(db, storage, input.data, purposeKey, crop, actor.id, { keepOriginal });
   return { id: view.id, url: view.small, large: view.large, original: view.original, crop: view.crop };
 }
 

@@ -4,7 +4,8 @@ import { TextSizeAttr } from '@/components/shell/text-size-attr';
 import { Shell } from '@/components/shell/shell';
 import { eq } from 'drizzle-orm';
 import { db, type DbOrTx } from '@/db';
-import { photo, teamMember } from '@/db/schema';
+import { user } from '@/db/schema';
+import { personPhotoKey } from '@/lib/accounts/photo';
 import { TEXT_SIZES, getTextSize } from '@/lib/accounts/text-size';
 import { countUnread } from '@/lib/notifications/service';
 import { ROLE_LABELS } from '@/lib/permissions/catalog';
@@ -22,13 +23,9 @@ function renderStamp() {
   return Date.now();
 }
 
-/** Foto de la ficha del equipo ligada a la cuenta, para el retrato en arco del menú. null = sin ficha o sin foto. */
+/** La foto que se ve de la persona (la de su cuenta o, si no, la de su ficha), para el retrato del menú. null = sin foto. */
 async function portraitOf(db: DbOrTx, userId: string): Promise<string | null> {
-  const [row] = await db
-    .select({ smallKey: photo.smallKey })
-    .from(teamMember)
-    .leftJoin(photo, eq(photo.id, teamMember.photoId))
-    .where(eq(teamMember.userId, userId));
+  const [row] = await db.select({ smallKey: personPhotoKey(userId) }).from(user).where(eq(user.id, userId));
   return row?.smallKey ? getPhotoStorage().url(row.smallKey) : null;
 }
 

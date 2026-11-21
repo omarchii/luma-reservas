@@ -2,7 +2,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 
 export type NavIcon = 'home' | 'users' | 'store' | 'team' | 'gallery' | 'profile' | 'publish' | 'bell' | 'account';
 
-export type NavGroupKey = 'pagina' | 'accesos' | 'para-ti';
+export type NavGroupKey = 'inicio' | 'pagina' | 'accesos' | 'para-ti';
 
 export type NavItem = {
   href: string;
@@ -22,7 +22,7 @@ export type NavItem = {
 
 /** Cada módulo nuevo agrega aquí su destino, su grupo y su permiso. En el celular, los que no caben van a "Más". */
 export const NAV_ITEMS: NavItem[] = [
-  { href: '/panel', label: 'Inicio', description: '', icon: 'home', group: 'pagina', anyOf: null },
+  { href: '/panel', label: 'Inicio', description: '', icon: 'home', group: 'inicio', anyOf: null },
   { href: '/panel/estudio', label: 'Estudio', description: 'Teléfono, dirección, horario y redes', icon: 'store', group: 'pagina', anyOf: ['estudio.ver'] },
   { href: '/panel/equipo', label: 'Equipo', description: 'Coaches y fundadoras que salen en tu página', icon: 'team', group: 'pagina', anyOf: ['equipo.editar', 'perfil.aprobar'] },
   { href: '/panel/galeria', label: 'Galería', description: 'Las 3 fotos del estudio en tu página', icon: 'gallery', group: 'pagina', anyOf: ['galeria.editar'] },
@@ -50,13 +50,14 @@ export function isAllowed(item: NavItem, perms: ReadonlySet<PermissionKey>) {
   return item.anyOf === null || item.anyOf.some((k) => perms.has(k));
 }
 
-const GROUPS: { key: NavGroupKey; label: string }[] = [
+const GROUPS: { key: NavGroupKey; label: string | null }[] = [
+  { key: 'inicio', label: null },
   { key: 'pagina', label: 'Tu página' },
   { key: 'accesos', label: 'Accesos' },
   { key: 'para-ti', label: 'Para ti' },
 ];
 
-export type NavGroup = { key: NavGroupKey; label: string; items: NavItem[] };
+export type NavGroup = { key: NavGroupKey; label: string | null; items: NavItem[] };
 
 /** Lo que va en el menú lateral y en la barra del celular: lo que se puede abrir, sin Publicar (vive arriba). */
 export function visibleNavItems(perms: ReadonlySet<PermissionKey>): NavItem[] {

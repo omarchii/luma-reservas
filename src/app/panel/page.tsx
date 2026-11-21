@@ -75,7 +75,10 @@ export default async function InicioPage() {
       : []),
     ...(showGallery ? [{ area: 'galeria' as const, photos: gallery.flatMap((g) => (g.photo ? [{ slot: g.slot, url: g.photo.small }] : [])) }] : []),
   ];
-  const days = groupActivity(recent, now);
+  const days = groupActivity(
+    recent.map((r) => ({ ...r, actorPhotoUrl: r.actorPhotoKey ? storage.url(r.actorPhotoKey) : null })),
+    now,
+  );
   const hasShortcuts = allowedShortcuts(member.permissions).length > 0;
   // Solo Mi perfil (la coach): su Inicio es su perfil y en qué va su cambio, sin la portada de publicar.
   const coachOnly = !canPublish && !canReview && sections.length === 0 && !showActivity;
@@ -87,7 +90,7 @@ export default async function InicioPage() {
 
       <UnpublishedNote canEdit={canEdit} />
 
-      {nothing && <p className="text-muted-foreground">Todavía no tienes secciones. Si necesitas una, pídele acceso a una dueña.</p>}
+      {nothing && <p className="text-muted-foreground">Todavía no tienes secciones. Si necesitas una, pídele acceso a gerencia.</p>}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
         {!coachOnly && (

@@ -415,7 +415,7 @@ test.describe('Acomodar la foto, con la dueña', () => {
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText('Cargando tu foto…')).toHaveCount(0);
     // Ya abre con el zoom de la subida (1.5): se acerca más para que el recorte cambie de verdad.
-    await sheet.getByLabel('Acercar', { exact: true }).fill('2');
+    await sheet.getByLabel('Acercar la foto', { exact: true }).fill('2');
     await sheet.getByLabel('Recuadro de la foto: usa las flechas del teclado para moverla').focus();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowLeft');
@@ -588,7 +588,7 @@ test.describe('con la coach', () => {
   test('no entra a Estudio, Galería ni Usuarios', async ({ page }) => {
     for (const path of ['/panel/estudio', '/panel/galeria', '/panel/usuarios']) {
       await visit(page, path);
-      await expect(page.getByRole('heading', { name: 'Esta parte la llevan las dueñas' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Esta parte la lleva gerencia' })).toBeVisible();
     }
   });
 
@@ -686,7 +686,7 @@ test.describe('Buscador, con la dueña', () => {
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('combobox', { name: 'Buscar' })).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('button', { name: /Buscar o ir a/ })).toBeFocused();
+    await expect(page.getByRole('button', { name: /^Buscar/ })).toBeFocused();
     await page.keyboard.press('Control+k');
     await page.getByRole('combobox', { name: 'Buscar' }).fill('gaby');
     await page.keyboard.press('Enter');

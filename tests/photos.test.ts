@@ -8,7 +8,7 @@ import type { Db } from '@/db';
 import { photo } from '@/db/schema';
 import { BAD_CROP, centerCrop, normalizeCrop, processOriginal, processPhoto, scaleCrop } from '@/lib/photos/process';
 import { assertPhotoExists, photoViews, recropPhoto, storePhoto, uploadPhoto } from '@/lib/photos/service';
-import { diskPhotoPath, diskStorage, memoryStorage, storageFromEnv } from '@/lib/photos/storage';
+import { assertReadable, MAX_STORED_BYTES, diskPhotoPath, diskStorage, memoryStorage, storageFromEnv } from '@/lib/photos/storage';
 import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
@@ -386,5 +386,13 @@ describe('diskPhotoPath', () => {
     ]) {
       expect(diskPhotoPath(key, dir)).toBeNull();
     }
+  });
+});
+
+describe('tope al leer del almacén', () => {
+  it('no lee archivos más grandes que el tope', () => {
+    expect(() => assertReadable(MAX_STORED_BYTES + 1, 'x-or.webp')).toThrow(/x-or\.webp/);
+    expect(() => assertReadable(MAX_STORED_BYTES, 'x-or.webp')).not.toThrow();
+    expect(() => assertReadable(undefined, 'x-or.webp')).not.toThrow();
   });
 });

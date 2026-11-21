@@ -34,7 +34,7 @@ export const FAIL_HINT = {
   construccion: 'Tu página no se pudo armar esta vez. Vuelve a intentar; si vuelve a pasar, avísale a quien te ayuda con el panel.',
 } as const;
 export const savedWaitText = (n: number) =>
-  n === 1 ? 'Listo. Una dueña lo revisa y lo publica en tu página.' : 'Listo. Una dueña los revisa y los publica en tu página.';
+  n === 1 ? 'Listo. Gerencia lo revisa y lo publica en tu página.' : 'Listo. Gerencia los revisa y los publica en tu página.';
 
 /**
  * "hoy, 10:32, por Ximena" (o sin "por" si la hizo el sistema): el final de las tres frases de la última
@@ -44,3 +44,9 @@ export const whenByText = (when: string, by: string | null) => `${when}${by ? `,
 
 export const invalidSettingsMessage = (labels: string[]) =>
   `Antes de publicar, revisa Datos del estudio: ${joinEs(labels)} ${labels.length === 1 ? 'tiene un dato' : 'tienen datos'} que no sirve${labels.length === 1 ? '' : 'n'}.`;
+
+/** Quién publicó, en el historial. Sin nombre visible (Soporte) firma LÜMA; el arranque lo dice tal cual. */
+export function publicationByText(r: { byName: string | null; startup: boolean; status: string }): string {
+  if (r.startup) return 'Publicación de arranque';
+  return `${r.byName ?? 'LÜMA'} ${r.status === 'publicando' ? 'está publicando' : 'publicó'}`;
+}

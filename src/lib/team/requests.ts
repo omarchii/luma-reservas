@@ -2,7 +2,8 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from '
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { auditLog, notification, photo, profileChangeRequest, teamMember, user } from '@/db/schema';
-import { logAudit } from '@/lib/audit';
+import { personPhotoId } from '@/lib/accounts/photo';
+import { logAudit, reviewerName, shownName } from '@/lib/audit';
 import { sendEmail } from '@/lib/email';
 import { appBaseUrl, emailAssetsBase } from '@/lib/email/assets';
 import type { EmailMessage } from '@/lib/email/drivers';
@@ -43,7 +44,7 @@ export type LastRequestView = RequestView & { reviewer: { name: string; photo: P
 const proposalInput = z.object({ bio: bioField, certification: certificationField, photoId: photoIdField });
 const adjustmentsInput = z.object({ bio: bioField.optional(), certification: certificationField.optional() });
 
-const NOT_LINKED = 'Tu cuenta todavía no está ligada a tu ficha del equipo. Pídele a una dueña que la ligue.';
+const NOT_LINKED = 'Tu cuenta todavía no está ligada a tu ficha del equipo. Pídele a gerencia que la ligue.';
 const NOT_FOUND = 'No encontramos esa solicitud.';
 const reviewHref = (id: string) => `/panel/equipo/solicitudes/${id}`;
 const CORRECTED = 'La coach corrigió su solicitud hace un momento. Revísala de nuevo.';
@@ -133,10 +134,11 @@ export async function getMyProfile(db: DbOrTx, storage: Pick<PhotoStorage, 'url'
   const last = closed && (closed.status === 'aprobada' || closed.status === 'rechazada') ? closed : undefined;
   let reviewer: LastRequestView['reviewer'] = null;
   if (last?.reviewedBy) {
-    const [u] = await db.select({ name: user.name }).from(user).where(eq(user.id, last.reviewedBy));
-    if (u) {
-      // La foto sale de su ficha del equipo, si tiene una.
-      const [f] = await db.select({ photoId: teamMember.photoId }).from(teamMember).where(eq(teamMember.userId, last.reviewedBy));
+    // Si respondió Soporte, no sale su nombre ni su foto: el aviso dice lo de siempre, sin persona.
+    const [u] = await db.select({ name: shownName }).from(user).where(eq(user.id, last.reviewedBy));
+    if (u?.name) {
+      // La foto que se ve de esa persona: la de su cuenta o, si no, la de su ficha del equipo.
+      const [f] = await db.select({ photoId: personPhotoId(last.reviewedBy) }).from(user).where(eq(user.id, last.reviewedBy));
       const rp = await photoViews(db, storage, [f?.photoId ?? null]);
       reviewer = { name: u.name, photo: f?.photoId ? (rp.get(f.photoId) ?? null) : null };
     }
@@ -211,7 +213,7 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown, de
         }
         await tx.update(profileChangeRequest).set({ ...proposal, updatedAt: new Date() }).where(eq(profileChangeRequest.id, open.id));
         await closeNotifications(tx, open.id);
-        await notifyUsers(tx, approvers, { message: `${m.name} corrigió su solicitud: ahora pide cambiar ${joinEs(changes)}`, href: reviewHref(open.id), refId: open.id });
+        await notifyUsers(tx, approvers, { message: `${m.name} corrigió su solicitud: ahora pide cambiar ${joinEs(changes)}`, href: reviewHref(open.id), refId: open.id, actorId: actor.id });
         await logAudit(tx, { actorId: actor.id, action: 'perfil.corregir', entity: 'solicitud', entityId: open.id, summary: `${m.name} corrigió su solicitud de cambio` });
         // Corregir no manda correo: el aviso del panel basta.
         return { id: open.id, replaced: true, email: null };
@@ -220,7 +222,7 @@ export async function submitProfileChange(db: Db, actor: Actor, raw: unknown, de
         .insert(profileChangeRequest)
         .values({ teamMemberId: m.id, requestedBy: actor.id, status: 'en_revision', ...proposal })
         .returning({ id: profileChangeRequest.id });
-      await notifyUsers(tx, approvers, { message: `${m.name} pidió cambiar ${joinEs(changes)}`, href: reviewHref(row.id), refId: row.id });
+      await notifyUsers(tx, approvers, { message: `${m.name} pidió cambiar ${joinEs(changes)}`, href: reviewHref(row.id), refId: row.id, actorId: actor.id });
       await logAudit(tx, { actorId: actor.id, action: 'perfil.solicitar', entity: 'solicitud', entityId: row.id, summary: `${m.name} pidió cambiar ${joinEs(changes)}` });
       // Solo en una propuesta nueva: quienes revisan (ya sin la autora y solo activas) con el correo encendido.
       // Quien aún no acepta su invitación (correo sin verificar) no recibe correos: todavía no entra al panel.
@@ -394,7 +396,7 @@ async function openForReview(tx: DbOrTx, actor: Actor, id: string, rawOpts: unkn
   if (!r || r.teamMemberId !== m.id) throw new UserFacingError(NOT_FOUND);
   // Como conflicto: la pantalla ofrece "Ver la versión nueva", que muestra cómo quedó.
   if (r.status !== 'en_revision') throw new ConflictError('Esta solicitud ya se revisó o la coach la retiró.');
-  if (r.requestedBy === actor.id) throw new UserFacingError('No puedes aprobar tu propia solicitud. Pídeselo a otra dueña.');
+  if (r.requestedBy === actor.id) throw new UserFacingError('No puedes aprobar tu propia solicitud. Pídeselo a otra persona de gerencia.');
   // La ficha se ligó a otra cuenta (o a ninguna) después de que la coach la pidió: no se aprueba,
   // pero sí se puede rechazar, para que una dueña limpie una solicitud que se quedó atorada.
   // También como conflicto: al recargar, la pantalla ya no ofrece Aprobar.
@@ -410,10 +412,10 @@ async function openForReview(tx: DbOrTx, actor: Actor, id: string, rawOpts: unkn
 }
 
 /** Cierra los avisos de las dueñas y le avisa a la coach la respuesta. */
-async function answerCoach(tx: DbOrTx, r: Row, message: string) {
+async function answerCoach(tx: DbOrTx, r: Row, message: string, actorId: string) {
   await closeNotifications(tx, r.id);
   // Con su propio refId: así se puede borrar si se deshace la aprobación, sin cerrarse con los de las dueñas.
-  if (r.requestedBy) await notifyUsers(tx, [r.requestedBy], { message, href: '/panel/mi-perfil', refId: answerRef(r.id) });
+  if (r.requestedBy) await notifyUsers(tx, [r.requestedBy], { message, href: '/panel/mi-perfil', refId: answerRef(r.id), actorId });
 }
 
 export async function approveProfileChange(db: Db, actor: Actor, id: string, rawAdjustments: unknown, opts: ReviewOpts) {
@@ -465,6 +467,7 @@ export async function approveProfileChange(db: Db, actor: Actor, id: string, raw
       tx,
       r,
       anyChange ? `Aprobaron tu cambio de ${what}. Se verá en la página cuando se publique.` : 'Revisaron tu propuesta; tu perfil ya estaba así.',
+      actor.id,
     );
     if (anyChange) {
       // Entidad "equipo": cuenta como un cambio de la página sin publicar (1C).
@@ -524,7 +527,7 @@ export async function undoApproval(db: Db, actor: Actor, id: string) {
     await tx.update(notification).set({ message: UNDONE_MESSAGE }).where(and(eq(notification.refId, answerRef(r.id)), isNotNull(notification.readAt)));
     // A quienes aprueban se les vuelve a avisar, menos a quien deshizo.
     const approvers = (await approverIds(tx, r.requestedBy ?? undefined)).filter((u) => u !== actor.id);
-    await notifyUsers(tx, approvers, { message: `${m.name} pidió cambiar ${joinEs(requestChanges(r))}`, href: reviewHref(r.id), refId: r.id });
+    await notifyUsers(tx, approvers, { message: `${m.name} pidió cambiar ${joinEs(requestChanges(r))}`, href: reviewHref(r.id), refId: r.id, actorId: r.requestedBy });
     // Entidad "equipo": la ficha cambia, así que cuenta para lo que hay por publicar.
     await logAudit(tx, {
       actorId: actor.id,
@@ -550,7 +553,7 @@ export async function rejectProfileChange(db: Db, actor: Actor, id: string, rawR
       .where(eq(profileChangeRequest.id, r.id));
     const changes = requestChanges(r);
     const what = changes.length ? `tu cambio de ${joinEs(changes)}` : 'tu cambio';
-    await answerCoach(tx, r, `${actor.name} te pidió un ajuste a ${what}. Entra para leerlo.`);
+    await answerCoach(tx, r, `${await reviewerName(tx, actor)} te pidió un ajuste a ${what}. Entra para leerlo.`, actor.id);
     await logAudit(tx, { actorId: actor.id, action: 'perfil.rechazar', entity: 'solicitud', entityId: r.id, summary: `Le pidió un ajuste a ${m.name}` });
   });
 }

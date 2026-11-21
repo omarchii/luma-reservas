@@ -39,7 +39,7 @@ export function Actividad({ days, className }: { days: Days; className?: string 
             <ul className="flex flex-col">
               {d.items.map((a) => (
                 <li key={a.id} className="flex min-h-[72px] items-center gap-3.5 border-t border-[var(--line)] px-1 py-3 first:border-t-0">
-                  <Avatar name={a.actorName} />
+                  <Avatar name={a.actorName} src={a.actorPhotoUrl} />
                   <span className="flex min-w-0 flex-col">
                     <span className="font-medium">{activityText(a)}</span>
                     <span className="text-base text-muted-foreground">

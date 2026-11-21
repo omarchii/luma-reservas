@@ -20,11 +20,11 @@ export const photo = pgTable('photo', {
   /** Medidas de la versión grande. */
   width: integer('width').notNull(),
   height: integer('height').notNull(),
-  /** Para qué se subió (PHOTO_PURPOSES): equipo, galeria_vertical o galeria_cuadrada. Una foto solo va donde corresponde. */
+  /** Para qué se subió (PHOTO_PURPOSES): equipo, galeria_vertical, galeria_cuadrada o cuenta. Una foto solo va donde corresponde. */
   purpose: text('purpose').notNull(),
   createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
-}, (t) => [check('photo_purpose_check', sql`${t.purpose} in ('equipo', 'galeria_vertical', 'galeria_cuadrada')`)]);
+}, (t) => [check('photo_purpose_check', sql`${t.purpose} in ('equipo', 'galeria_vertical', 'galeria_cuadrada', 'cuenta')`)]);
 
 /** Ajustes del estudio: una fila por grupo (contacto, direccion, horario, redes, reservas). */
 export const setting = pgTable('setting', {
@@ -117,6 +117,8 @@ export const notification = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    /** Quién originó el aviso (su foto sale en Avisos). null = lo originó el panel, o la persona ya no existe. */
+    actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
     /** Frase lista para mostrar: "Gaby pidió cambiar la presentación". */
     message: text('message').notNull(),
     /** A dónde lleva al tocarlo, siempre dentro de /panel. */

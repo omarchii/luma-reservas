@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, ImageUp, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, ImageUp, Minus, Plus, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import Cropper, { type Area, getInitialCropFromCroppedAreaPixels, type MediaSize, type Size } from 'react-easy-crop';
 import { toast } from 'sonner';
@@ -61,6 +61,8 @@ type Props = {
   hidePreview?: boolean;
   /** El nombre del campo solo para lectores de pantalla (cuando la pantalla ya lo pone de título). */
   labelHidden?: boolean;
+  /** Lo que dice el botón cuando todavía no hay foto (por omisión, "Elegir foto"). */
+  chooseText?: string;
 };
 
 type Reply = { ok: true; data: UploadedPhoto } | { ok: false; message: string };
@@ -75,7 +77,7 @@ type Source = { file: File; url: string; recrop?: undefined } | { file?: undefin
  * La anterior se queda si algo falla. En las fotos del equipo, la franja oscura de abajo es donde la tarjeta
  * de la web pone la bio: así se ve que la cara no quede debajo.
  */
-export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter }: Props) {
+export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto' }: Props) {
   const inputId = useId();
   const labelId = `${inputId}-label`;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -265,7 +267,7 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
           <div className="flex flex-wrap gap-2">
             {!recropAfter && recropButton}
             <Button ref={triggerRef} type="button" variant="secondary" aria-describedby={labelId} onClick={() => inputRef.current?.click()} disabled={disabled}>
-              <ImageUp aria-hidden /> {currentUrl ? 'Cambiar foto' : 'Elegir foto'}
+              <ImageUp aria-hidden /> {currentUrl ? 'Cambiar foto' : chooseText}
             </Button>
             {recropAfter && recropButton}
           </div>
@@ -305,7 +307,12 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
             )}
             <div
               className="relative mx-auto w-full overflow-hidden rounded-[24px] bg-ink shadow-[var(--shadow)]"
-              style={{ aspectRatio: aspect, maxWidth: aspect < 1 ? 300 : 340 }}
+              style={{
+                aspectRatio: aspect,
+                maxWidth: aspect < 1 ? 300 : 340, // respaldo para navegadores sin dvh
+                // En el celular el alto manda: así la barra, las flechas y "Usar así" se ven sin bajar.
+                width: `min(100%, ${aspect < 1 ? 300 : 340}px, calc(40dvh * ${aspect}))`,
+              }}
             >
               <Cropper
                 image={source.url}
@@ -348,10 +355,10 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
             <p aria-live="polite" className="text-center text-base text-muted-foreground empty:hidden">
               {mediaSize ? '' : 'Cargando tu foto…'}
             </p>
-            <div className="mx-auto flex w-full max-w-[340px] flex-col gap-1">
-              <label htmlFor={`${inputId}-zoom`} className="font-medium">
-                Acercar
-              </label>
+            <div className="mx-auto flex w-full max-w-[340px] items-center gap-2">
+              <Button type="button" variant="outline" size="icon" aria-label="Alejar" aria-describedby={labelId} onClick={() => setZoom((z) => Math.max(1, +(z - 0.2).toFixed(2)))} disabled={zoom <= 1}>
+                <Minus aria-hidden />
+              </Button>
               <input
                 id={`${inputId}-zoom`}
                 type="range"
@@ -359,10 +366,14 @@ export function PhotoPicker({ purpose, aspect, label, currentUrl, onUploaded, di
                 max={3}
                 step={0.05}
                 value={zoom}
+                aria-label="Acercar la foto"
                 aria-describedby={labelId}
                 onChange={(e) => setZoom(Number(e.target.value))}
-                className="h-11 w-full accent-primary"
+                className="h-11 min-w-0 flex-1 accent-primary"
               />
+              <Button type="button" variant="outline" size="icon" aria-label="Acercar" aria-describedby={labelId} onClick={() => setZoom((z) => Math.min(3, +(z + 0.2).toFixed(2)))} disabled={zoom >= 3}>
+                <Plus aria-hidden />
+              </Button>
             </div>
             <div className="flex flex-wrap justify-center gap-2" aria-label="Mover la foto" role="group">
               <Button type="button" variant="outline" size="icon" aria-label="Mover a la izquierda" aria-describedby={labelId} onClick={() => nudge(-1, 0)}>

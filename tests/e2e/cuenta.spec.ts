@@ -21,7 +21,7 @@ test.describe('Mi cuenta: ver', () => {
     await visit(page, '/panel/cuenta');
     await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Ximena');
     await expect(page.getByRole('button', { name: 'Guardar nombre' })).toBeDisabled();
-    await expect(page.getByText('Con este correo entras. Para cambiarlo, pídeselo a otra dueña.')).toBeVisible();
+    await expect(page.getByText('Con este correo entras. Para cambiarlo, pídeselo a otra persona de gerencia.')).toBeVisible();
     await expect(page.getByText(/^Entraste (hoy|ayer|el) /)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Cerrar en todos mis dispositivos' })).toBeVisible();
 
@@ -41,7 +41,7 @@ test.describe('Mi cuenta: cambiar', () => {
   test('nombre, contraseña y cerrar en todos los dispositivos', async ({ page }, info) => {
     test.skip(info.project.name !== 'computadora', 'Cambia la cuenta de prueba y la deja sin sesión: basta con un tamaño de pantalla');
     await visit(page, '/panel/cuenta');
-    const menuLink = (name: string) => page.getByRole('link', { name: `${name}, Mi cuenta` });
+    const menuLink = (name: string) => page.getByRole('button', { name: `${name}, tu cuenta` });
 
     // Nombre: se ve en el menú y se devuelve.
     const name = page.getByLabel('Nombre', { exact: true });

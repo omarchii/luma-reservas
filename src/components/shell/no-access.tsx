@@ -15,7 +15,7 @@ export function NoAccess() {
       icon={<Lock />}
       title={
         <>
-          Esta parte la llevan <em className="hl">las dueñas</em>
+          Esta parte la lleva <em className="hl">gerencia</em>
         </>
       }
       action={
@@ -24,7 +24,7 @@ export function NoAccess() {
         </Link>
       }
     >
-      <p className="text-[17px]">Si necesitas algo de aquí, pídeselo a cualquiera de ellas.</p>
+      <p className="text-[17px]">Si necesitas algo de aquí, pídeselo a gerencia.</p>
     </EmptyState>
   );
 }

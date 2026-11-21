@@ -2,7 +2,8 @@ import type { NextConfig } from "next";
 import { securityHeaders } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Sin el botón de Next en desarrollo: abajo tapaba la foto del menú o el botón "Más" (los errores siguen saliendo).
+  devIndicators: false,
   serverExternalPackages: ["@electric-sql/pglite"],
   async headers() {
     return [

@@ -259,7 +259,7 @@ export function RequestReview({
         <div className={cn('flex flex-col gap-3 rounded-[26px] bg-surface p-2.5 shadow-[var(--shadow-lg),0_0_0_1px_var(--line)] lg:rounded-[var(--r-l)] lg:p-6', isOwn && 'p-5')}>
           <p className={cn(EYEBROW, 'max-lg:hidden')}>Tu decisión</p>
           {isOwn ? (
-            <p>Es tu propia solicitud: tiene que revisarla otra dueña.</p>
+            <p>Es tu propia solicitud: tiene que revisarla otra persona de gerencia.</p>
           ) : (
             <>
               {cannotApprove ? (

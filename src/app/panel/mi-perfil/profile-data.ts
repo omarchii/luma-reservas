@@ -16,7 +16,7 @@ export type ProfileData = {
   open: Proposal | null;
   /** La última respuesta. `reviewer`: quién respondió (nombre y foto de su ficha), para el "te pidió un ajuste". */
   last: (Proposal & { status: 'aprobada' | 'rechazada'; reason: string | null; reviewer: { name: string; photoUrl: string | null } | null }) | null;
-  /** Los nombres (de pila) de quienes pueden revisar su cambio, para el paso "Una dueña revisa". */
+  /** Los nombres (de pila) de quienes pueden revisar su cambio, para el paso "Gerencia revisa". */
   reviewers: string[];
   /** Lo que hoy sale en la página para su ficha (de la última publicación buena). null = no sale. */
   publishedCard: { name: string; role: string; bio: string; certification: string; photoUrl: string | null } | null;
