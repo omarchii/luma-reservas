@@ -85,7 +85,7 @@ export async function countActiveHolders(db: DbOrTx, key: PermissionKey, exceptU
     .select({ id: user.id })
     .from(userPermission)
     .innerJoin(user, eq(user.id, userPermission.userId))
-    .where(and(eq(userPermission.permissionKey, key), eq(user.active, true), exceptUserId ? ne(user.id, exceptUserId) : undefined));
+    .where(and(eq(userPermission.permissionKey, key), eq(user.active, true), eq(user.support, false), exceptUserId ? ne(user.id, exceptUserId) : undefined));
   return rows.length;
 }
 
@@ -114,8 +114,9 @@ export async function setUserPermission(db: DbOrTx, actor: Actor, targetUserId: 
 
     await assertActorStillCan(tx, actor, 'cuentas.gestionar');
 
-    const [target] = await tx.select({ id: user.id, name: user.name, active: user.active }).from(user).where(eq(user.id, targetUserId));
-    if (!target) throw new UserFacingError('No encontramos a esa persona.');
+    const [target] = await tx.select({ id: user.id, name: user.name, active: user.active, support: user.support }).from(user).where(eq(user.id, targetUserId));
+    // La cuenta de Soporte no existe para el estudio.
+    if (!target || target.support) throw new UserFacingError('No encontramos a esa persona.');
 
     if (!enabled && key === 'cuentas.gestionar') {
       if (targetUserId === actor.id) {

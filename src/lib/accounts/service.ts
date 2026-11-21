@@ -42,7 +42,8 @@ export type MemberInput = z.input<typeof memberInput>;
 async function findUser(db: DbOrTx, id: string, lock = false) {
   const q = db.select().from(user).where(eq(user.id, id));
   const [u] = lock ? await q.for('no key update') : await q;
-  if (!u) throw new UserFacingError('No encontramos a esa persona.');
+  // La cuenta de Soporte no existe para el estudio: se responde igual que si no estuviera.
+  if (!u || u.support) throw new UserFacingError('No encontramos a esa persona.');
   return u;
 }
 
@@ -166,7 +167,7 @@ function toSummary(u: typeof user.$inferSelect): MemberSummary {
 
 export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permissions: PermissionKey[]; photoKey: string | null })[]> {
   const [rows, perms, photos] = await Promise.all([
-    db.select().from(user).orderBy(asc(user.name)),
+    db.select().from(user).where(eq(user.support, false)).orderBy(asc(user.name)),
     db.select({ userId: userPermission.userId, key: userPermission.permissionKey }).from(userPermission),
     // La foto chica de su ficha del equipo, si tiene.
     db
@@ -192,7 +193,7 @@ export async function listMembers(db: DbOrTx): Promise<(MemberSummary & { permis
 
 export async function getMember(db: DbOrTx, id: string): Promise<(MemberSummary & { permissions: PermissionKey[]; teamMember: { id: string; name: string } | null; photoKey: string | null }) | null> {
   const [u] = await db.select().from(user).where(eq(user.id, id));
-  if (!u) return null;
+  if (!u || u.support) return null;
   const [t] = await db
     .select({ id: teamMember.id, name: teamMember.name, photoKey: photo.smallKey })
     .from(teamMember)
