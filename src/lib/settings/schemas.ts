@@ -1,5 +1,14 @@
 import { z } from 'zod';
 import { httpsUrl, limitedText, optionalHttpsUrl } from '@/lib/content/schemas';
+import { normalizePhone } from '@/lib/phone';
+
+/** Anota lo que le falta a un teléfono; el largo es amplio porque aquí solo se guarda ya limpio. */
+function phone(v: string, ctx: z.RefinementCtx<string>, label: string) {
+  const wrong = /[^+\d\s().-]/.test(v);
+  const n = wrong || v.length > 40 ? null : normalizePhone(v);
+  if (!n) ctx.addIssue({ code: 'custom', message: wrong ? `Revisa ${label}: usa solo números.` : `Revisa ${label}: le faltan o le sobran números.` });
+  return n;
+}
 
 /**
  * Un esquema por grupo. Agregar un ajuste nuevo = agregar un campo aquí (con .default() si ya hay
@@ -7,15 +16,9 @@ import { httpsUrl, limitedText, optionalHttpsUrl } from '@/lib/content/schemas';
  */
 export const SETTING_SCHEMAS = {
   contacto: z.object({
-    telefono: limitedText('phone', { label: 'El teléfono', required: 'Escribe el teléfono.' })
-      .refine((v) => v === '' || /^[+\d\s()-]+$/.test(v), 'Revisa el teléfono: usa solo números, espacios, +, paréntesis o guiones.')
-      .refine((v) => v === '' || v.replace(/\D/g, '').length >= 7, 'Revisa el teléfono: le faltan números, escribe al menos 7.'),
-    whatsapp: z
-      .string({ error: 'Revisa los datos.' })
-      .transform((v) => v.replace(/\D/g, ''))
-      // 10 dígitos es un número de México sin lada de país: se le agrega el 52.
-      .transform((v) => (v.length === 10 ? `52${v}` : v))
-      .pipe(z.string().regex(/^\d{11,15}$/, 'Revisa el WhatsApp: escribe el número con lada, por ejemplo 52 998 407 8307.')),
+    // Los dos se guardan en un solo formato: el teléfono como se lee en la página, el WhatsApp en dígitos (wa.me).
+    telefono: z.string({ error: 'Revisa los datos.' }).trim().min(1, 'Escribe el teléfono.').transform((v, ctx) => phone(v, ctx, 'el teléfono')?.display ?? z.NEVER),
+    whatsapp: z.string({ error: 'Revisa los datos.' }).trim().min(1, 'Escribe el WhatsApp.').transform((v, ctx) => phone(v, ctx, 'el WhatsApp')?.digits ?? z.NEVER),
     correo: z
       .string({ error: 'Revisa los datos.' })
       .trim()

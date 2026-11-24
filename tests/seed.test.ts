@@ -50,7 +50,7 @@ describe('seedContent', () => {
     const duena = await makeMember(db);
     await saveSetting(db, duena, 'contacto', { ...SEED_SETTINGS.contacto, telefono: '998 111 2222' }, { expectedVersion: 1 });
     await seedContent(db);
-    expect((await getSetting(db, 'contacto'))?.value.telefono).toBe('998 111 2222');
+    expect((await getSetting(db, 'contacto'))?.value.telefono).toBe('+52 998 111 2222');
     expect(await db.select().from(teamMember)).toHaveLength(8);
     expect(await db.select().from(setting)).toHaveLength(5);
     expect(await db.select().from(gallerySlot)).toHaveLength(0);

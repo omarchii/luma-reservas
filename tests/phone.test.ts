@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { countryOptions, formatNational, joinPhone, normalizePhone, splitPhone } from '@/lib/phone';
+
+describe('teléfono', () => {
+  it('separa lo guardado, con o sin +', () => {
+    expect(splitPhone('+52 998 407 8307')).toEqual({ country: 'MX', national: '9984078307' });
+    expect(splitPhone('529984078307')).toEqual({ country: 'MX', national: '9984078307' });
+    expect(splitPhone('998 407 8307')).toEqual({ country: 'MX', national: '9984078307' });
+    expect(splitPhone('')).toEqual({ country: 'MX', national: '' });
+    expect(splitPhone('', 'US')).toEqual({ country: 'US', national: '' });
+    expect(splitPhone('+34 612 345 678').country).toBe('ES');
+  });
+  it('la lada +1 respeta el país elegido', () => {
+    expect(splitPhone('+1 305 555 0123', 'US').country).toBe('US');
+    expect(splitPhone('+1 305 555 0123', 'CA').country).toBe('CA');
+  });
+  it('escribe con espacios y no deja pasar dígitos de más', () => {
+    expect(joinPhone('MX', '9984078307')).toBe('+52 998 407 8307');
+    expect(joinPhone('MX', '99840783079999')).toBe('+52 998 407 8307');
+    expect(joinPhone('MX', '')).toBe('');
+    expect(formatNational('MX', '9984078307')).toBe('998 407 8307');
+    expect(formatNational('MX', '998')).toBe('998');
+  });
+  it('guarda un solo formato y rechaza lo incompleto', () => {
+    const one = { display: '+52 998 407 8307', digits: '529984078307' };
+    for (const v of ['+52 998 407 8307', '529984078307', '9984078307', '+52 (998) 407-8307']) expect(normalizePhone(v)).toEqual(one);
+    for (const v of ['', '123', '+52 998 407', 'hola']) expect(normalizePhone(v)).toBeNull();
+    expect(normalizePhone('+1 305 555 0123')?.digits).toBe('13055550123');
+  });
+  it('México va primero', () => {
+    expect(countryOptions().slice(0, 3).map((c) => c.code)).toEqual(['MX', 'US', 'CA']);
+    expect(countryOptions()[0].name).toBe('México');
+  });
+});

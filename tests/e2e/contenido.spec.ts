@@ -18,28 +18,38 @@ test.describe('Datos del estudio, con la dueña', () => {
   const save = (p: Page) => p.getByRole('button', { name: 'Guardar cambios' });
   const saved = (p: Page) => p.getByText(SAVED_FOR_PUBLISH, { exact: true });
 
-  test('guarda el contacto y al WhatsApp le pone el 52', async ({ page }, info) => {
+  test('teléfono y WhatsApp: un solo formato, y pueden ser distintos', async ({ page }, info) => {
     soloComputadora(info);
     await visit(page, '/panel/estudio');
     const contacto = page.getByRole('region', { name: 'Contacto' });
     await contacto.getByLabel('Teléfono').fill('+52 998 000 1111');
-    await contacto.getByLabel('WhatsApp').fill('998 000 1111');
+    // Traen el mismo número: el WhatsApp lo sigue hasta que se separan.
+    const same = contacto.getByRole('switch', { name: 'Es el mismo número' });
+    await expect(same).toBeChecked();
+    await same.click();
+    await contacto.getByLabel('WhatsApp').fill('9980003333999');
+    await expect(contacto.getByLabel('WhatsApp')).toHaveValue('998 000 3333');
+    await expect(page.getByRole('complementary', { name: 'Vista previa' }).getByText('+52 998 000 3333')).toBeVisible();
     await expect(page.getByText('Tienes cambios sin guardar', { exact: true })).toBeVisible();
     await save(page).click();
     await expect(saved(page)).toBeVisible();
-    await expect(contacto.getByLabel('WhatsApp')).toHaveValue('529980001111');
+    await expect(contacto.getByLabel('WhatsApp')).toHaveValue('998 000 3333');
     await expect(save(page)).toBeHidden();
 
     await reload(page);
     const again = page.getByRole('region', { name: 'Contacto' });
-    await expect(again.getByLabel('Teléfono')).toHaveValue('+52 998 000 1111');
-    await expect(again.getByLabel('WhatsApp')).toHaveValue('529980001111');
+    await expect(again.getByLabel('Teléfono')).toHaveValue('998 000 1111');
+    await expect(again.getByLabel('WhatsApp')).toHaveValue('998 000 3333');
+    // Se juntan otra vez (las demás pruebas cambian solo el teléfono).
+    await again.getByRole('switch', { name: 'Es el mismo número' }).click();
+    await save(page).click();
+    await expect(saved(page)).toBeVisible();
   });
 
   test('cambia el teléfono y el Instagram y los guarda de una vez', async ({ page }, info) => {
     soloComputadora(info);
     const stamp = String(Date.now()).slice(-7);
-    const telefono = `+52 998 ${stamp}`;
+    const telefono = `+52 998 ${stamp.slice(0, 3)} ${stamp.slice(3)}`;
     const instagram = `https://instagram.com/luma${stamp}`;
     await visit(page, '/panel/estudio');
     await page.getByRole('region', { name: 'Contacto' }).getByLabel('Teléfono').fill(telefono);
@@ -51,7 +61,7 @@ test.describe('Datos del estudio, con la dueña', () => {
     await expect(save(page)).toBeHidden();
 
     await reload(page);
-    await expect(page.getByRole('region', { name: 'Contacto' }).getByLabel('Teléfono')).toHaveValue(telefono);
+    await expect(page.getByRole('region', { name: 'Contacto' }).getByLabel('Teléfono')).toHaveValue(telefono.slice(4));
     await expect(page.getByRole('region', { name: 'Redes y reservas' }).getByLabel('Instagram')).toHaveValue(instagram);
   });
 

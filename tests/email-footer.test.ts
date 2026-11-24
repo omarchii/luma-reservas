@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { publication, setting } from '@/db/schema';
-import { footerFrom, instagramHandle, loadEmailFooter, whatsappDisplay } from '@/lib/email/footer';
+import { footerFrom, instagramHandle, loadEmailFooter } from '@/lib/email/footer';
+import { whatsappDisplay } from '@/lib/phone';
 import { createTestDb } from './helpers/db';
 
 describe('pie de los correos', () => {
@@ -27,7 +28,7 @@ describe('pie de los correos', () => {
 
   it('da formato al WhatsApp y al Instagram', () => {
     expect(whatsappDisplay('529984078307')).toBe('+52 998 407 8307');
-    expect(whatsappDisplay('15551234567')).toBe('+15551234567');
+    expect(whatsappDisplay('15551234567')).toBe('+1 555 123 4567');
     expect(instagramHandle('https://www.instagram.com/lumapilates.cun/')).toBe('@lumapilates.cun');
   });
 });

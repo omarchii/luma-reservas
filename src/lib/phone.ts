@@ -1,0 +1,70 @@
+import { AsYouType, getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
+
+export type { CountryCode };
+
+// Teléfono y WhatsApp del estudio: país + número, con un solo formato ("+52 998 407 8307"). Sin dependencias del
+// servidor: lo usan el campo del panel y el esquema que valida al guardar.
+
+export const HOME_COUNTRY: CountryCode = 'MX';
+/** Arriba de la lista, antes del resto por orden alfabético. */
+const FIRST: CountryCode[] = ['MX', 'US', 'CA'];
+
+/** Un número completo tiene hasta 15 dígitos con todo y lada de país (E.164). */
+const MAX_DIGITS = 15;
+
+export const digitsOf = (v: string) => v.replace(/\D/g, '');
+export const callingCode = (country: CountryCode) => getCountryCallingCode(country);
+
+/** Cuántos dígitos se pueden escribir después de la lada. En México, los 10 de siempre. */
+export const maxNational = (country: CountryCode) => (country === 'MX' ? 10 : MAX_DIGITS - callingCode(country).length);
+
+/** "+52 998 407 8307" (o lo que se lleve escrito de él). Sin dígitos, vacío. */
+export function joinPhone(country: CountryCode, national: string): string {
+  const digits = digitsOf(national).slice(0, maxNational(country));
+  return digits ? new AsYouType().input(`+${callingCode(country)}${digits}`) : '';
+}
+
+/**
+ * Separa lo guardado en país y número. Sin "+", 10 dígitos son de México; con más, la lada de país va incluida
+ * (así se guarda el WhatsApp). `prefer` desempata las ladas que comparten varios países (+1).
+ */
+export function splitPhone(value: string, prefer: CountryCode = HOME_COUNTRY): { country: CountryCode; national: string } {
+  const digits = digitsOf(value);
+  if (!digits) return { country: prefer, national: '' };
+  if (!value.trim().startsWith('+') && digits.length <= 10) return { country: HOME_COUNTRY, national: digits };
+  const typed = new AsYouType();
+  typed.input(`+${digits}`);
+  const code = typed.getCallingCode();
+  if (!code) return { country: prefer, national: digits };
+  const country = callingCode(prefer) === code ? prefer : (typed.getCountry() ?? getCountries().find((c) => callingCode(c) === code) ?? prefer);
+  return { country, national: digits.slice(code.length) };
+}
+
+/** Lo que se ve en el campo después de la lada: "998 407 8307". */
+export function formatNational(country: CountryCode, national: string): string {
+  return joinPhone(country, national).slice(callingCode(country).length + 1).trim();
+}
+
+/** El número en su formato único, o null si está incompleto o no existe. */
+export function normalizePhone(value: string): { display: string; digits: string } | null {
+  const { country, national } = splitPhone(value);
+  const p = parsePhoneNumberFromString(`+${callingCode(country)}${national}`);
+  if (!p?.isPossible()) return null;
+  return { display: p.formatInternational(), digits: p.number.slice(1) };
+}
+
+export type CountryOption = { code: CountryCode; name: string; calling: string };
+
+/** Los países para elegir, con su nombre en español. */
+export function countryOptions(): CountryOption[] {
+  const names = new Intl.DisplayNames(['es-MX'], { type: 'region' });
+  const all = getCountries().map((code) => ({ code, name: names.of(code) ?? code, calling: callingCode(code) }));
+  const rest = all.filter((c) => !FIRST.includes(c.code)).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  return [...FIRST.map((f) => all.find((c) => c.code === f)!), ...rest];
+}
+
+/** El WhatsApp guardado (dígitos con lada) como se lee: "+52 998 407 8307". */
+export function whatsappDisplay(digits: string): string {
+  const { country, national } = splitPhone(digits);
+  return joinPhone(country, national);
+}

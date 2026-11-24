@@ -13,7 +13,6 @@ export const TEXT_LIMITS = {
   address: 90,
   hoursLine: 32,
   hoursDays: 20,
-  phone: 20,
   rejectReason: 300,
 } as const;
 export type LimitKey = keyof typeof TEXT_LIMITS;

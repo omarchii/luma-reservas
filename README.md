@@ -35,6 +35,7 @@ Notas:
 - **Fotos de la web.** `pnpm fotos:importar ../web` lee `../web/public/images` y solo llena lo que sigue sin foto: fichas recién cargadas (sin foto y sin cambios) y espacios vacíos de la galería. Pide `PHOTO_STORAGE` explícito (`local` o `r2`) para no subir fotos al lugar equivocado; en PowerShell: `$env:PHOTO_STORAGE='local'; pnpm fotos:importar ../web`.
 - **Bases locales de antes de 1C.** Si tu `.pglite` se sembró antes de 1C, bórrala y vuelve a crearla, para que la publicación de arranque tome lo que tienes.
 - **Crear a la dueña.** `pnpm crear-duena --nombre "X" --correo y@z.mx` manda una invitación por correo. `--contrasena` es solo para pruebas locales y se rechaza en producción.
+- **Correo con el que entra cada quien.** Gerencia cambia el de coaches y recepción en Usuarios; el de Gerencia, solo Soporte. Se confirma desde un enlace que llega al correo nuevo (`src/lib/accounts/email-change.ts`). El de Soporte no se cambia desde el panel.
 - **Cuenta de Soporte (el programador).** `pnpm crear-soporte --correo y@z.mx` marca una cuenta que ya existe como Soporte: le da todos los permisos y la oculta para el estudio (Usuarios, buscador, Ver como, quienes aprueban, bitácora y avisos). Lo que cambia ya cuenta como aprobado: no sale en "Revisar y publicar" para Gerencia y va a la página con la siguiente publicación. Si la cuenta tenía ficha del equipo, se la quita. En producción se corre con `railway run`.
 
 ## Variables de entorno
@@ -146,7 +147,7 @@ En PowerShell: `$env:FIDELIDAD_CONTRASENA='<la de crear-duena>'; pnpm fidelidad`
 
 ## Producción (Railway)
 
-Un proyecto en Railway con dos servicios: **Postgres** y la **app**, que se despliega sola con cada push a `main`. Postgres debe estar en zona horaria UTC (Railway lo trae así); el código anterior a la migración 0007 solo lee bien las fechas en UTC.
+Un proyecto en Railway con dos servicios: **Postgres** y la **app**, que se despliega sola con cada push a `main`. Los dos van en la **misma región** (US East, Virginia, la más cercana a Cancún): con la base en otra, cada consulta tardaba 75 ms de más. Postgres debe estar en zona horaria UTC (Railway lo trae así); el código anterior a la migración 0007 solo lee bien las fechas en UTC.
 
 ### Ajustes de la app (en el panel de Railway; Railway ya no lee `railway.json`)
 
@@ -154,7 +155,7 @@ Un proyecto en Railway con dos servicios: **Postgres** y la **app**, que se desp
 | --- | --- |
 | Rama | `main` |
 | Build command | `pnpm build` |
-| Start command | `pnpm start` |
+| Start command | `node node_modules/next/dist/bin/next start` (sin pnpm: se queda vivo junto a la app y ocupa unos 80 MB) |
 | Pre-deploy command | `pnpm release` |
 | Healthcheck path | `/api/salud` |
 | Dominio | `app.lumapilates.mx` (CNAME en Cloudflare con la nube **gris**) |

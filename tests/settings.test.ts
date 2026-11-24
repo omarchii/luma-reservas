@@ -57,7 +57,7 @@ describe('saveSetting', () => {
     await expect(saveSetting(db, b, 'contacto', { ...contacto, telefono: '998 333 4444' }, { expectedVersion: 1 })).rejects.toBeInstanceOf(ConflictError);
     const forced = await saveSetting(db, b, 'contacto', { ...contacto, telefono: '998 333 4444' }, { expectedVersion: 1, force: true });
     expect(forced.version).toBe(3);
-    expect((await getSetting(db, 'contacto'))?.value.telefono).toBe('998 333 4444');
+    expect((await getSetting(db, 'contacto'))?.value.telefono).toBe('+52 998 333 4444');
   });
 
   it('anota en la bitácora qué cambió, en palabras simples', async () => {
@@ -100,9 +100,9 @@ describe('contacto', () => {
     const duena = await makeMember(db);
     const letras = await saveSetting(db, duena, 'contacto', { ...contacto, telefono: '998 abc' }, { expectedVersion: null }).catch((e) => e);
     expect(letras.field).toBe('telefono');
-    expect(letras.message).toBe('Revisa el teléfono: usa solo números, espacios, +, paréntesis o guiones.');
+    expect(letras.message).toBe('Revisa el teléfono: usa solo números.');
     const corto = await saveSetting(db, duena, 'contacto', { ...contacto, telefono: '998 12' }, { expectedVersion: null }).catch((e) => e);
-    expect(corto.message).toBe('Revisa el teléfono: le faltan números, escribe al menos 7.');
+    expect(corto.message).toBe('Revisa el teléfono: le faltan o le sobran números.');
     await expect(saveSetting(db, duena, 'contacto', { ...contacto, telefono: '(998) 407-8307' }, { expectedVersion: null })).resolves.toMatchObject({ version: 1 });
   });
 });
@@ -131,7 +131,7 @@ describe('primer guardado al mismo tiempo', () => {
     await db.insert(setting).values({ key: 'contacto', value: { ...value, telefono: '998 000 0000' }, version: 1, updatedBy: duena.id });
     const r = await db.transaction((tx) => writeSettingRow(tx, 'contacto', value, duena.id, null, true));
     expect(r).toEqual({ version: 2, labels: ['el teléfono'], keys: ['telefono'] });
-    expect((await getSetting(db, 'contacto'))?.value.telefono).toBe('998 111 2222');
+    expect((await getSetting(db, 'contacto'))?.value.telefono).toBe('+52 998 111 2222');
   });
 
   it('dos primeros guardados forzados a la vez terminan bien', async () => {

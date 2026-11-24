@@ -17,12 +17,13 @@ export function isPglite(url: string) {
 }
 
 /**
- * Conexión a Postgres: pool de 10 (una sola instancia en Railway). SSL solo con DATABASE_SSL=1 (la URL pública).
+ * Conexión a Postgres: pool de 10 (una sola instancia en Railway). Una conexión sin uso se queda
+ * 5 minutos; por omisión serían 10 segundos y casi cada pantalla volvería a conectarse. SSL solo con DATABASE_SSL=1 (la URL pública).
  * `rejectUnauthorized: false` porque el proxy público de Railway usa un certificado propio; solo se usa
  * para la carga inicial desde la computadora (la app usa la URL interna).
  */
 export function pgConfig(url: string, env: Record<string, string | undefined> = process.env) {
-  return { connectionString: url, max: 10, ...(env.DATABASE_SSL === '1' && { ssl: { rejectUnauthorized: false } }) };
+  return { connectionString: url, max: 10, idleTimeoutMillis: 5 * 60_000, keepAlive: true, ...(env.DATABASE_SSL === '1' && { ssl: { rejectUnauthorized: false } }) };
 }
 
 /** `pglite:memory` = en memoria · `pglite:./carpeta` = archivo local · `postgres://…` = servidor. */

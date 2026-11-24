@@ -37,6 +37,8 @@ type Props = {
   /** Clases de la etiqueta; p. ej. `sr-only` cuando un encabezado de columna ya la dice en pantalla. */
   labelClassName?: string;
   placeholder?: string;
+  /** El límite sigue, pero el contador solo sale si se pasan. Para lo que casi nunca se acerca a su límite. */
+  quiet?: boolean;
 };
 
 /**
@@ -63,9 +65,11 @@ export function LimitedField({
   overMessage = OVER_LIMIT,
   labelClassName,
   placeholder,
+  quiet,
 }: Props) {
   const s = limitState(value, max);
   const over = !readOnly && s.over > 0;
+  const showCount = !readOnly && (!quiet || over);
   // Veces que se intentó guardar pasado del límite (0 = ninguna desde que volvió a caber).
   const [attempts, setAttempts] = useState(0);
   const shownError = error ?? (attempts > 0 && over ? overMessage : undefined);
@@ -103,7 +107,7 @@ export function LimitedField({
     onChange(next);
   }
 
-  const describedBy = [extraDescribedBy, hint && `${id}-hint`, !readOnly && `${id}-count`, over && `${id}-extra`, shownError && `${id}-error`]
+  const describedBy = [extraDescribedBy, hint && `${id}-hint`, showCount && `${id}-count`, over && `${id}-extra`, shownError && `${id}-error`]
     .filter(Boolean)
     .join(' ');
   const common = {
@@ -137,7 +141,7 @@ export function LimitedField({
       ) : (
         <Input {...common} type={type} autoComplete="off" onChange={(e) => handleChange(e.target.value)} />
       )}
-      {!readOnly && <LimitRing id={`${id}-count`} text={value} max={max} className="self-end" />}
+      {showCount && <LimitRing id={`${id}-count`} text={value} max={max} className="self-end" />}
       {over && (
         <p id={`${id}-extra`} className="text-base break-words text-muted-foreground">
           Esto no cabe: <del className="text-err">{s.extra}</del>

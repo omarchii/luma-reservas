@@ -1,4 +1,5 @@
 import type { DbOrTx } from '@/db';
+import { whatsappDisplay } from '@/lib/phone';
 import { lastDone } from '@/lib/publish/service';
 import type { SiteSnapshot } from '@/lib/publish/site';
 import { readAllSettings } from '@/lib/settings/service';
@@ -12,10 +13,6 @@ export type EmailFooter = {
 };
 
 type Estudio = Partial<Pick<SiteSnapshot['estudio'], 'contacto' | 'direccion' | 'redes'>>;
-
-export function whatsappDisplay(digits: string) {
-  return digits.length === 12 && digits.startsWith('52') ? `+52 ${digits.slice(2, 5)} ${digits.slice(5, 8)} ${digits.slice(8)}` : `+${digits}`;
-}
 
 export function instagramHandle(url: string) {
   const name = new URL(url).pathname.split('/').filter(Boolean)[0];

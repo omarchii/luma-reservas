@@ -12,12 +12,15 @@ import { LimitedField, isFormOverLimit } from '@/components/limited-field';
 import { UnpublishedNote } from '@/components/publish/unpublished-note';
 import { useSaveBar } from '@/components/shell/save-bar-context';
 import { SAVED_FOR_PUBLISH } from '@/lib/messages';
+import { PhoneField } from '@/components/phone-field';
 import { TextField } from '@/components/text-field';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { WebContact } from '@/components/web-preview/contact';
 import { WebHours } from '@/components/web-preview/hours';
 import { WEB_PHONE } from '@/components/web-preview/web-scope';
 import { TEXT_LIMITS } from '@/lib/content/limits';
+import { digitsOf } from '@/lib/phone';
 import type { SettingKey } from '@/lib/settings/schemas';
 import { MAX_HOUR_ROWS, fieldId, useStudioForm, type Initial, type Values } from './use-studio-form';
 
@@ -70,6 +73,14 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
   };
   const v = f.values;
 
+  // "Es el mismo número": mientras esté prendido, el WhatsApp sigue al teléfono. Al apagarlo se queda el que había, para cambiarlo.
+  const [splitNumbers, setSplitNumbers] = useState(false);
+  const sameNumber = !splitNumbers && digitsOf(v.contacto.telefono) === v.contacto.whatsapp;
+  function toggleSameNumber(on: boolean) {
+    setSplitNumbers(!on);
+    if (on) f.set('contacto', { ...v.contacto, whatsapp: digitsOf(v.contacto.telefono) }, 'whatsapp');
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <PageHead
@@ -102,24 +113,33 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
         <form ref={formRef} noValidate onSubmit={bar.onSubmit} className="flex min-w-0 flex-col gap-4 lg:gap-5">
           <Section id="contacto" title="Contacto" notice={conflictFor('contacto')}>
             <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2">
-              <LimitedField
+              <PhoneField
                 {...field('contacto', 'telefono')}
                 label="Teléfono"
-                type="tel"
-                max={TEXT_LIMITS.phone}
                 value={v.contacto.telefono}
-                onChange={(t) => f.set('contacto', { ...v.contacto, telefono: t }, 'telefono')}
-                hint="Así se ve en tu página, por ejemplo +52 998 407 8307."
+                onChange={(t) => f.set('contacto', { ...v.contacto, telefono: t, ...(sameNumber && { whatsapp: digitsOf(t) }) }, 'telefono')}
               />
-              <TextField
-                {...field('contacto', 'whatsapp')}
-                label="WhatsApp"
-                type="tel"
-                inputMode="tel"
-                value={v.contacto.whatsapp}
-                onChange={(t) => f.set('contacto', { ...v.contacto, whatsapp: t }, 'whatsapp')}
-                hint="Es el número del botón de WhatsApp, con lada. Puedes escribirlo con espacios."
-              />
+              <div className="flex flex-col gap-2">
+                {sameNumber ? (
+                  <>
+                    <p className="text-[15px] leading-snug font-medium">WhatsApp</p>
+                    <p className="flex h-12 items-center rounded-(--r-m) bg-sunk px-4 text-muted-foreground tabular-nums">{v.contacto.telefono}</p>
+                  </>
+                ) : (
+                  <PhoneField
+                    {...field('contacto', 'whatsapp')}
+                    label="WhatsApp"
+                    value={v.contacto.whatsapp}
+                    onChange={(t) => f.set('contacto', { ...v.contacto, whatsapp: digitsOf(t) }, 'whatsapp')}
+                  />
+                )}
+                {canEdit && (
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 self-start">
+                    <Switch checked={sameNumber} onCheckedChange={toggleSameNumber} />
+                    Es el mismo número
+                  </label>
+                )}
+              </div>
               <TextField
                 {...field('contacto', 'correo')}
                 label="Correo"
@@ -281,6 +301,7 @@ function Hours({ f, canEdit, notice }: { f: Form; canEdit: boolean; notice: Reac
                     label={`Días (horario ${n})`}
                     labelClassName="lg:sr-only"
                     placeholder="Ej. Sábado"
+                    quiet
                     max={TEXT_LIMITS.hoursDays}
                     value={r.dias}
                     readOnly={!canEdit}
@@ -296,6 +317,7 @@ function Hours({ f, canEdit, notice }: { f: Form; canEdit: boolean; notice: Reac
                     label={`Horas (horario ${n})`}
                     labelClassName="lg:sr-only"
                     placeholder="Ej. 7AM - 12PM o Cerrado"
+                    quiet
                     max={TEXT_LIMITS.hoursLine}
                     value={r.horas}
                     readOnly={!canEdit}

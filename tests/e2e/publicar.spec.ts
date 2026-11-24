@@ -22,7 +22,7 @@ async function cambiarTelefono(page: Page, telefono: string) {
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
 }
-const telefonoNuevo = () => `+52 998 ${String(Date.now()).slice(-7)}`;
+const telefonoNuevo = () => String(Date.now()).slice(-7).replace(/^(\d{3})(\d{4})$/, '+52 998 $1 $2');
 const renglon = (scope: Page | Locator) => scope.getByRole('listitem').filter({ hasText: PHONE_CHANGE });
 
 test.describe('publicar (dueña)', () => {

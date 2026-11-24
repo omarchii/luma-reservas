@@ -49,7 +49,7 @@ describe('base compartida', () => {
 
 describe('pgConfig', () => {
   it('pool de tamaño fijo y SSL solo si se pide', () => {
-    expect(pgConfig('postgres://u:p@postgres.railway.internal:5432/railway', {})).toEqual({ connectionString: 'postgres://u:p@postgres.railway.internal:5432/railway', max: 10 });
+    expect(pgConfig('postgres://u:p@postgres.railway.internal:5432/railway', {})).toEqual({ connectionString: 'postgres://u:p@postgres.railway.internal:5432/railway', max: 10, idleTimeoutMillis: 300_000, keepAlive: true });
     expect(pgConfig('postgres://u:p@x.proxy.rlwy.net:123/railway', { DATABASE_SSL: '1' })).toMatchObject({ ssl: { rejectUnauthorized: false } });
   });
 });
