@@ -22,6 +22,7 @@ import { NETWORK_ERROR } from '@/lib/messages';
 import { ROLE_LABELS, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { linkTeamMemberAction, resendInviteAction, setActiveAction, updateMemberAction } from '../actions';
+import { EmailEditor } from './email-editor';
 import { PermissionsCard } from './permissions-card';
 import { SELECT_CLASS } from '@/components/kit/select-class';
 
@@ -47,12 +48,15 @@ const card = 'rounded-lg bg-surface p-5 shadow-[0_0_0_1px_var(--line)] md:p-6';
 
 export function MemberEditor({
   member,
+  email,
   isSelf,
   canViewAs,
   templates,
   team,
 }: {
   member: MemberData;
+  /** Si quien ve la pantalla puede cambiar su correo, y el que falta confirmar. */
+  email: { canChange: boolean; pending: string | null };
   isSelf: boolean;
   /** Mostrar "Ver el panel como…" (no es ella misma, la cuenta está activa y no se está usando "Ver como"). */
   canViewAs: boolean;
@@ -398,6 +402,7 @@ export function MemberEditor({
                     {isSelf && <Pill className="font-sans text-sm">Tú</Pill>}
                   </h2>
                   <p className="break-words text-muted-foreground">{member.email}</p>
+                  {email.pending && <p className="mt-1 text-base break-words">Falta que confirme {email.pending}</p>}
                 </>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -409,6 +414,7 @@ export function MemberEditor({
                 )}
               </div>
             </div>
+            {email.canChange && <EmailEditor memberId={member.id} name={name0} />}
             <dl className="grid gap-0.5">
               <dt className="text-muted-foreground">Entró por última vez</dt>
               <dd className="mb-2.5 font-medium">{member.lastSignIn}</dd>

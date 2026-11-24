@@ -21,7 +21,7 @@ test.describe('Mi cuenta: ver', () => {
     await visit(page, '/panel/cuenta');
     await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Ximena');
     await expect(page.getByRole('button', { name: 'Guardar nombre' })).toBeDisabled();
-    await expect(page.getByText('Con este correo entras. Para cambiarlo, pídeselo a otra persona de gerencia.')).toBeVisible();
+    await expect(page.getByText('Con este correo entras. Para cambiarlo, contacta a Soporte.')).toBeVisible();
     await expect(page.getByText(/^Entraste (hoy|ayer|el) /)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Cerrar en todos mis dispositivos' })).toBeVisible();
 

@@ -3,6 +3,7 @@ import { and, asc, eq, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { session, teamMember, user, userPermission } from '@/db/schema';
+import { deleteEmailChangeTokens } from '@/lib/accounts/email-change';
 import { personPhotoKey } from '@/lib/accounts/photo';
 import { logAudit } from '@/lib/audit';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
@@ -136,6 +137,7 @@ export async function setMemberActive(db: Db, actor: Actor, targetId: string, ac
     if (!active) {
       await tx.delete(session).where(eq(session.userId, targetId));
       await deleteResetTokens(tx, targetId); // los enlaces que ya mandamos dejan de servir
+      await deleteEmailChangeTokens(tx, targetId);
       // Su solicitud abierta ya no la puede seguir ni corregir. Orden de bloqueo: ficha y después solicitud.
       const fichas = await tx.select({ id: teamMember.id, name: teamMember.name }).from(teamMember).where(eq(teamMember.userId, targetId)).for('update');
       for (const t of fichas) await withdrawOpenRequestForMember(tx, actor.id, t, 'cuenta_desactivada');

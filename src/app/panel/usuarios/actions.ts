@@ -4,7 +4,10 @@ import { revalidatePath } from 'next/cache';
 import { db } from '@/db';
 import { bool, obj, str, strOrNull } from '@/lib/action-input';
 import { runAction, type ActionResult } from '@/lib/action-result';
+import { requestEmailChange } from '@/lib/accounts/email-change';
 import { createMember, linkTeamMember, resendInvite, setMemberActive, updateMember, type MemberInput } from '@/lib/accounts/service';
+import { auth } from '@/lib/auth';
+import { sendEmail } from '@/lib/email';
 import { sendInvite } from '@/lib/invite';
 import type { RoleKey } from '@/lib/permissions/catalog';
 import { setUserPermission } from '@/lib/permissions/service';
@@ -46,6 +49,12 @@ export async function setActiveAction(id: string, active: boolean): Promise<Acti
 
 export async function resendInviteAction(id: string): Promise<ActionResult<void>> {
   return runAction((actor) => resendInvite(db, actor, str(id), { sendInvite }));
+}
+
+export async function changeEmailAction(id: string, email: string): Promise<ActionResult<'invitacion' | 'por_confirmar'>> {
+  const r = await runAction((actor) => requestEmailChange(db, actor, str(id), { email }, { auth, send: sendEmail, sendInvite }));
+  if (r.ok) refresh(id);
+  return r;
 }
 
 export async function linkTeamMemberAction(id: string, teamMemberId: string | null): Promise<ActionResult<void>> {

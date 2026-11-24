@@ -52,6 +52,50 @@ export function accountEmail(opts: { kind: 'invite' | 'reset'; name: string; url
   };
 }
 
+/** Al correo nuevo: confirmar que es suyo. Hasta entonces entra con el de siempre. */
+export function emailChangeEmail(opts: { name: string; url: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+  const subject = 'Confirma tu correo de LÜMA';
+  return {
+    subject,
+    ...renderEmail({
+      subject,
+      preheader: 'Con este correo vas a entrar al panel. El enlace vence en 24 horas.',
+      eyebrow: 'Tu cuenta',
+      heading: 'Confirma tu correo',
+      intro: [`Hola, ${opts.name}: de ahora en adelante vas a entrar al panel con este correo. Confírmalo con el botón; tu contraseña sigue igual.`],
+      button: { label: 'Confirmar mi correo', url: opts.url },
+      details: [{ label: 'Vence', value: 'En 24 horas a partir de este correo' }],
+      after: ['Si no sabes de qué se trata, ignora este correo: no cambia nada.'],
+      fallbackLink: true,
+      help: '¿Algo no cuadra?',
+      signoff: 'Nos vemos en el estudio,',
+      reason: 'Recibes este correo porque alguien de LÜMA Pilates lo puso como el correo de tu cuenta.',
+      footer: opts.footer,
+      assetsBase: opts.assetsBase,
+    }),
+  };
+}
+
+/** Al correo de antes, cuando el cambio ya quedó. */
+export function emailChangedEmail(opts: { name: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+  const subject = 'Cambió tu correo de LÜMA';
+  return {
+    subject,
+    ...renderEmail({
+      subject,
+      preheader: 'Desde hoy entras al panel con otro correo.',
+      eyebrow: 'Tu cuenta',
+      heading: 'Cambió tu correo',
+      intro: [`Hola, ${opts.name}: desde hoy entras al panel con tu correo nuevo. Este ya no sirve para entrar.`],
+      help: '¿No fuiste tú?',
+      signoff: 'Nos vemos en el estudio,',
+      reason: 'Recibes este correo porque era el de tu cuenta de LÜMA Pilates.',
+      footer: opts.footer,
+      assetsBase: opts.assetsBase,
+    }),
+  };
+}
+
 /** Para el desarrollador: el token con que el botón Publicar arranca el build en GitHub está por vencer (o venció). */
 export function tokenEmail(opts: { daysLeft: number; repo: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
   const gone = opts.daysLeft < 0;

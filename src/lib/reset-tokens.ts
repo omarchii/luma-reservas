@@ -6,7 +6,7 @@ import { verification } from '@/db/schema';
  * Borra los enlaces de invitación o de cambio de contraseña que sigan vivos para una persona.
  * Better Auth 1.7 guarda el identificador con hash (storeIdentifier: 'hashed'), así que ya no se puede
  * buscar por "reset-password:". Se busca por el valor, que es el id de la persona. En este sistema
- * `verification` solo guarda esos enlaces: no hay verificación de correo ni códigos.
+ * `verification` guarda esos enlaces y los de cambio de correo, que llevan otro valor (src/lib/accounts/email-change.ts).
  * Si algún día se activa two-factor o la confirmación para borrar cuenta, este borrado por `value` también
  * se llevaría esas filas: habría que acotarlo por tipo de identificador.
  */

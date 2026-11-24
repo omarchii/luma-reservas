@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { CrumbName } from '@/components/shell/breadcrumbs';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
+import { canChangeEmail, pendingEmailChange } from '@/lib/accounts/email-change';
 import { getMember, listLinkableTeamMembers } from '@/lib/accounts/service';
 import { lastSignInLabel, longDate } from '@/lib/dates';
 import { getAllRoleTemplates } from '@/lib/permissions/service';
@@ -17,11 +18,13 @@ export default async function PersonaPage({ params }: { params: Promise<{ id: st
   if (!can(me, 'cuentas.gestionar')) return <NoAccess />;
   const member = await getMember(db, id);
   if (!member) notFound();
-  const [options, openRequest, templates] = await Promise.all([
+  const [options, openRequest, templates, canEmail, pendingEmail] = await Promise.all([
     listLinkableTeamMembers(db, id),
     member.teamMember ? hasOpenRequest(db, member.teamMember.id) : false,
     // Las plantillas guardadas (no las de fábrica): "Volver a lo normal" y "Extra para una coach" se miden contra ellas.
     getAllRoleTemplates(db),
+    canChangeEmail(db, me, id),
+    pendingEmailChange(db, id),
   ]);
   return (
     <>
@@ -39,6 +42,7 @@ export default async function PersonaPage({ params }: { params: Promise<{ id: st
           since: longDate(member.createdAt),
           photoUrl: member.photoKey ? getPhotoStorage().url(member.photoKey) : null,
         }}
+        email={{ canChange: canEmail && member.active, pending: pendingEmail }}
         isSelf={member.id === me.id}
         canViewAs={!viewed && member.id !== me.id && member.active}
         templates={templates}

@@ -8,9 +8,10 @@ import { session } from '@/db/schema';
 import { getMyPhotos } from '@/lib/accounts/photo';
 import { getAccountExtras } from '@/lib/accounts/self';
 import { getTextSize } from '@/lib/accounts/text-size';
+import { isSupportUser } from '@/lib/audit';
 import { longDateShort, sessionStartLabel } from '@/lib/dates';
 import { getPhotoStorage } from '@/lib/photos/storage';
-import { requirePanelSession } from '@/lib/session';
+import { can, requirePanelSession } from '@/lib/session';
 import { AccountPhoto } from './account-photo';
 import { showRequestEmailToggle } from './show-email-toggle';
 import { NameForm } from './name-form';
@@ -23,16 +24,18 @@ export default async function CuentaPage() {
   const { real, viewed, sessionId } = await requirePanelSession(); // cada página verifica; el layout no basta
   const member = viewed ?? real;
   // La letra es de la persona real con sesión, también en "Ver como" (igual que en el layout del panel).
-  const [textSize, extras, [current], photos] = await Promise.all([
+  const [textSize, extras, [current], photos, support] = await Promise.all([
     getTextSize(db, real.id),
     getAccountExtras(db, real.id),
     db.select({ createdAt: session.createdAt }).from(session).where(eq(session.id, sessionId)),
     // La foto es de la persona que se ve (en "Ver como", la vista), como el nombre y el correo.
     getMyPhotos(db, getPhotoStorage(), member.id),
+    isSupportUser(db, member.id),
   ]);
   const shownPhoto = photos.own ?? photos.team;
-  // A una dueña le toca pedírselo a otra dueña; a los demás, a cualquier dueña.
-  const askWho = member.role === 'duena' ? 'otra persona de gerencia' : 'gerencia';
+  // El de Gerencia lo cambia Soporte; el de los demás, Gerencia (src/lib/accounts/email-change.ts).
+  const manager = member.role === 'duena' || can(member, 'cuentas.gestionar');
+  const emailHelp = support ? 'Con este correo entras.' : `Con este correo entras. Para cambiarlo, contacta a ${manager ? 'Soporte' : 'Gerencia'}.`;
   const initial = member.name.trim().charAt(0).toUpperCase() || '·';
   // Solo quien revisa solicitudes, y no en "Ver como" (es un ajuste de la persona real).
   const showEmailCard = showRequestEmailToggle({ member: real, viewing: !!viewed });
@@ -71,7 +74,7 @@ export default async function CuentaPage() {
                 <dd className="font-medium break-all">{member.email}</dd>
                 <dd className="mt-1 flex items-start gap-1.5 text-base text-muted-foreground">
                   <Lock aria-hidden className="mt-1 size-4 shrink-0" />
-                  Con este correo entras. Para cambiarlo, pídeselo a {askWho}.
+                  {emailHelp}
                 </dd>
               </div>
             </dl>
@@ -83,7 +86,7 @@ export default async function CuentaPage() {
                 <Input id="c-m" value={member.email} readOnly aria-describedby="h-cm" />
                 <p id="h-cm" className="flex items-start gap-1.5 text-base text-muted-foreground">
                   <Lock aria-hidden className="mt-1 size-4 shrink-0" />
-                  Con este correo entras. Para cambiarlo, pídeselo a {askWho}.
+                  {emailHelp}
                 </p>
               </div>
             </div>

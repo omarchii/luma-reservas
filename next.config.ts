@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
         source: "/poner-contrasena",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },
+      {
+        source: "/confirmar-correo",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
     ];
   },
   turbopack: {

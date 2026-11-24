@@ -20,6 +20,11 @@ const ALLOWED: Record<string, string> = {
     'Solo GET: da el estado de la publicación a quien ve la pantalla (lee la sesión para saber si es Ver como y apagar Publicar); poner al día la publicación en curso es del sistema y no guarda nada de la persona.',
 };
 
+/** Acciones sin sesión: las autoriza otra cosa. Nunca leen la sesión, así que "Ver como" no las toca. */
+const NO_SESSION: Record<string, string> = {
+  'app/confirmar-correo/actions.ts': 'Confirmar el correo: lo autoriza el enlace de un solo uso que llegó al correo nuevo.',
+};
+
 const SESSION_READ = /\b(requireMember|getCurrentMember|requirePanelSession|getPanelSession)\s*\(/;
 const SRC = join(__dirname, '..', 'src');
 
@@ -73,6 +78,11 @@ describe('guardia de escritura en "Ver como"', () => {
   });
 
   it('la lista no tiene archivos que ya no existen o que ya no leen la sesión', () => {
+    for (const rel of Object.keys(NO_SESSION)) {
+      const f = files.find((x) => x.rel === rel);
+      expect(f, rel).toBeDefined();
+      expect(SESSION_READ.test(f!.code), rel).toBe(false);
+    }
     for (const rel of Object.keys(ALLOWED)) {
       const f = files.find((x) => x.rel === rel);
       expect(f, rel).toBeDefined();
@@ -92,7 +102,7 @@ describe('guardia de escritura en "Ver como"', () => {
   it('toda acción exportada de un archivo "use server" pasa por runAction o runReadAction', () => {
     for (const { rel, code } of files) {
       if (!/^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '')) continue;
-      if (ALLOWED[rel]) continue;
+      if (ALLOWED[rel] || NO_SESSION[rel]) continue;
       for (const a of exportedActions(code)) {
         expect(/\b(runAction|runReadAction)\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAction ni runReadAction`).toBe(true);
       }
