@@ -514,12 +514,12 @@ function Ficha({ initial, existing }: { initial: TeamFormValues; existing: Exist
           <p className="text-base text-muted-foreground">
             {existing.linkedAccount ? (
               <>
-                Ligada a la cuenta de {existing.linkedAccount.name} ({existing.linkedAccount.email}). Desde esa cuenta se pueden proponer cambios a la bio, la
-                certificación y la foto.
+                Ligada a la cuenta de {existing.linkedAccount.name} ({existing.linkedAccount.email}). De aquí sale su foto en el panel y, si es coach, puede proponer cambios a su bio, su
+                certificación y su foto.
               </>
             ) : (
               <>
-                Sin cuenta ligada. Para poder proponer cambios a este perfil, liga una cuenta desde{' '}
+                Sin cuenta ligada. Si entra al panel, se liga desde su cuenta en{' '}
                 <Link href="/panel/usuarios" className="text-primary underline">
                   Usuarios
                 </Link>

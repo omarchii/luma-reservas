@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { ROLE_LABELS, ROLE_ORDER, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { ROLES_WITH_CARD, ROLE_LABELS, ROLE_ORDER, cardHint, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { describePermissions } from '@/lib/permissions/describe';
 import { resetLinkDurationText } from '@/lib/reset-link-duration';
 import { cn } from '@/lib/utils';
@@ -55,6 +55,7 @@ export function NewMemberForm({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<RoleKey>('coach');
+  const hasCard = ROLES_WITH_CARD.includes(role);
   const [teamMemberId, setTeamMemberId] = useState('');
   const [errors, setErrors] = useState<{ name?: string; email?: string; team?: string; form?: string }>({});
   const [pending, setPendingState] = useState(false);
@@ -96,7 +97,7 @@ export function NewMemberForm({
         email,
         role,
         permissions: templates[role],
-        teamMemberId: role === 'coach' && teamMemberId ? teamMemberId : null,
+        teamMemberId: hasCard && teamMemberId ? teamMemberId : null,
       });
       if (!r.ok) {
         inFlight.current = false;
@@ -107,7 +108,7 @@ export function NewMemberForm({
         } else if (r.field === 'name') {
           setErrors({ name: r.message });
           setFocusRequest({ ref: nameRef });
-        } else if (r.field === 'teamMemberId' && role === 'coach') {
+        } else if (r.field === 'teamMemberId' && hasCard) {
           setErrors({ team: r.message });
           setFocusRequest({ ref: teamRef });
         } else {
@@ -215,12 +216,12 @@ export function NewMemberForm({
         ))}
       </fieldset>
 
-      {role === 'coach' && (
+      {hasCard && (
         <div className="flex flex-col gap-2">
           <Label htmlFor="team-member">¿Cuál es su ficha en el equipo?</Label>
           <p id="team-member-hint" className="-mt-1 text-base text-muted-foreground">
             {teamOptions.length > 0
-              ? 'Así podrá proponer cambios a su bio y su foto.'
+              ? cardHint(role)
               : 'Todas las fichas del equipo ya están ligadas a una cuenta. Puedes agregar su ficha en Equipo y elegirla después.'}
           </p>
           <select

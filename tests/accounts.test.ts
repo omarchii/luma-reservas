@@ -199,6 +199,15 @@ describe('ficha del equipo', () => {
     expect((await getMember(db, id))?.teamMember).toEqual({ id: fichaId, name: 'Gaby' });
   });
 
+  it('Gerencia también se liga con su ficha, sin permisos de más', async () => {
+    const duena = await makeMember(db);
+    const fichaId = await ficha('Ximena');
+    const { id } = await createMember(db, duena, { name: 'Ximena', email: 'ximena2@correo.mx', role: 'duena', permissions: ['estudio.ver'], teamMemberId: fichaId }, { sendInvite });
+    const m = await getMember(db, id);
+    expect(m?.teamMember).toEqual({ id: fichaId, name: 'Ximena' });
+    expect(m?.permissions).toEqual(['estudio.ver']);
+  });
+
   it('si la ficha ya es de otra persona, no crea la cuenta', async () => {
     const duena = await makeMember(db);
     const otra = await makeMember(db, { role: 'coach' });

@@ -57,6 +57,20 @@ test.describe('con la dueña', () => {
     await expect(page.getByRole('row').filter({ hasText: email }).getByText('Desactivada')).toBeVisible();
   });
 
+  test('la ficha se ofrece a Coach y a Gerencia, no a Recepción', async ({ page }) => {
+    // No guarda nada: corre en los dos tamaños.
+    await page.goto('/panel/usuarios/nueva');
+    await page.locator('html[data-hydrated]').waitFor({ state: 'attached' });
+    const ficha = page.getByLabel('¿Cuál es su ficha en el equipo?');
+    await expect(ficha).toBeVisible();
+    await expect(page.getByText('podrá proponer cambios a su bio y su foto.')).toBeVisible();
+    await page.getByRole('radio', { name: 'Gerencia', exact: true }).check();
+    await expect(ficha).toBeVisible();
+    await expect(page.getByText('Así su foto sale sola en el panel.', { exact: true })).toBeVisible();
+    await page.getByRole('radio', { name: 'Recepción', exact: true }).check();
+    await expect(ficha).toHaveCount(0);
+  });
+
   test('al quitar un permiso, Deshacer lo regresa', async ({ page }, info) => {
     const email = `deshacer-${info.project.name}-${info.repeatEachIndex}-${info.retry}@prueba.mx`;
     await page.goto('/panel/usuarios/nueva');
