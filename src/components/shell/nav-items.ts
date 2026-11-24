@@ -1,4 +1,5 @@
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import type { SearchItem } from '@/lib/search';
 
 export type NavIcon = 'home' | 'users' | 'store' | 'team' | 'gallery' | 'profile' | 'publish' | 'bell' | 'account';
 
@@ -86,4 +87,14 @@ export function dockItems(perms: ReadonlySet<PermissionKey>): DockItems {
   const others = items.filter((i) => i.href !== ACCOUNT_HREF);
   const account = items.filter((i) => i.href === ACCOUNT_HREF);
   return { main: others.slice(0, DOCK_SLOTS), more: [...others.slice(DOCK_SLOTS), ...account] };
+}
+
+/** Las secciones que el buscador ofrece, sin preguntarle nada al servidor. */
+export function searchSections(perms: ReadonlySet<PermissionKey>): SearchItem[] {
+  return NAV_ITEMS.filter((i) => isAllowed(i, perms)).map((i) => ({ kind: 'seccion', label: i.label, href: i.href, ...(i.description ? { hint: i.description } : {}) }));
+}
+
+/** Además de secciones, encuentra personas: solo entonces hace falta pedir la lista. */
+export function searchesPeople(perms: ReadonlySet<PermissionKey>) {
+  return perms.has('equipo.editar') || perms.has('cuentas.gestionar');
 }

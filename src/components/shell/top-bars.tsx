@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 import { PublishPill } from '@/components/publish/publish-header';
 import { BackLink, Breadcrumbs } from './breadcrumbs';
 import { CommandPalette } from './command-palette';
@@ -10,14 +11,14 @@ import { NotificationBell } from './notification-bell';
  * Arriba de la hoja en computadora (P3 `.top`): las migas (solo en páginas hijas), el buscador, la pastilla de
  * Publicar y la campanita. El buscador se monta solo aquí: su atajo (Ctrl K / ⌘ K) vale en todo el panel, una vez.
  */
-export function DesktopTopBar({ unreadCount }: { unreadCount: number }) {
+export function DesktopTopBar({ unreadCount, permissions }: { unreadCount: number; permissions: ReadonlySet<PermissionKey> }) {
   return (
     // Con nombre, para que el lector de pantalla la encuentre (un <header> sería otro "banner" junto al del celular).
     <div role="region" aria-label="Barra de arriba" className="hidden min-h-[4.25rem] items-center gap-2.5 py-2.5 pr-5 pl-10 lg:flex">
       <div className="min-w-0 flex-1">
         <Breadcrumbs />
       </div>
-      <CommandPalette />
+      <CommandPalette permissions={permissions} />
       <PublishPill variant="desktop" />
       <NotificationBell count={unreadCount} />
     </div>

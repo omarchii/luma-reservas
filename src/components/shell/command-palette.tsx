@@ -4,14 +4,15 @@ import { Dialog } from '@base-ui/react/dialog';
 import { KeyRound, Search, UserRound, X, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { searchItemsAction } from '@/app/panel/buscar/actions';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { searchPeopleAction } from '@/app/panel/buscar/actions';
 import { Spinner } from '@/components/publish/spinner';
 import { DESKTOP_MQ } from '@/lib/breakpoints';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 import { groupItems, matchItems, type SearchItem } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import { NAV_ICONS } from './nav-icons';
-import { NAV_ITEMS } from './nav-items';
+import { NAV_ITEMS, searchSections, searchesPeople } from './nav-items';
 
 /** El buscador es de computadora (desde 1024 px, como el menú lateral): en el teléfono no se abre (ni con el atajo) y se cierra si la ventana se achica. */
 const isDesktop = () => window.matchMedia(DESKTOP_MQ).matches;
@@ -53,9 +54,10 @@ const LOAD_FAILED = 'No pude cargar la búsqueda. Revisa tu conexión y toca «V
  * Buscador "Buscar o ir a…" (P3 `.cmdk`): ventana al centro que se abre con Ctrl K / ⌘ K o con el botón
  * de la barra de arriba. Encuentra secciones y personas; las flechas eligen, Enter abre y Esc cierra.
  * Sigue el patrón de combobox: el foco se queda en el campo y el resultado elegido se anuncia
- * con aria-activedescendant. Lo que puede encontrar lo pide al servidor una vez cada vez que se abre.
+ * con aria-activedescendant. Las secciones salen al instante; las personas se piden al acercarse al botón
+ * (o al abrir) y, mientras llegan las nuevas, se ven las de la vez anterior.
  */
-export function CommandPalette() {
+export function CommandPalette({ permissions }: { permissions: ReadonlySet<PermissionKey> }) {
   const router = useRouter();
   const shortcut = useShortcutLabel();
   const id = useId();
@@ -64,7 +66,10 @@ export function CommandPalette() {
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [items, setItems] = useState<SearchItem[] | null>(null);
+  const sections = useMemo(() => searchSections(permissions), [permissions]);
+  const wantsPeople = searchesPeople(permissions);
+  const [people, setPeople] = useState<SearchItem[] | null>(null);
+  const items = useMemo(() => [...sections, ...(people ?? [])], [sections, people]);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -84,33 +89,39 @@ export function CommandPalette() {
     [router],
   );
 
-  /** Pide lo que se puede encontrar. Al abrir y con «Volver a intentar». */
+  /** Pide las personas. Al acercarse al botón, al abrir y con «Volver a intentar». Una sola consulta a la vez. */
+  const loading = useRef(false);
   const load = useCallback(() => {
+    if (!wantsPeople || loading.current) return;
+    loading.current = true;
     const n = ++request.current;
-    setItems(null);
     setError(null);
-    searchItemsAction().then(
-      (r) => {
-        if (n !== request.current) return;
-        if (!r.ok) {
+    searchPeopleAction()
+      .then(
+        (r) => {
+          if (n !== request.current) return;
+          if (!r.ok) {
+            pendingEnter.current = null;
+            setError(`${r.message} Toca «Volver a intentar».`);
+            return;
+          }
+          setPeople(r.data);
+          const typed = pendingEnter.current;
+          if (typed !== null) {
+            pendingEnter.current = null;
+            go(groupItems(matchItems(r.data, typed)).flatMap((g) => g.items)[0]);
+          }
+        },
+        () => {
+          if (n !== request.current) return;
           pendingEnter.current = null;
-          setError(`${r.message} Toca «Volver a intentar».`);
-          return;
-        }
-        setItems(r.data);
-        const typed = pendingEnter.current;
-        if (typed !== null) {
-          pendingEnter.current = null;
-          go(groupItems(matchItems(r.data, typed)).flatMap((g) => g.items)[0]);
-        }
-      },
-      () => {
-        if (n !== request.current) return;
-        pendingEnter.current = null;
-        setError(LOAD_FAILED);
-      },
-    );
-  }, [go]);
+          setError(LOAD_FAILED);
+        },
+      )
+      .finally(() => {
+        loading.current = false;
+      });
+  }, [go, wantsPeople]);
 
   const openPalette = useCallback(() => {
     if (!isDesktop()) return;
@@ -122,7 +133,6 @@ export function CommandPalette() {
   }, [load]);
 
   const close = useCallback(() => {
-    request.current++;
     pendingEnter.current = null;
     setOpen(false);
   }, []);
@@ -156,10 +166,13 @@ export function CommandPalette() {
     return () => mq.removeEventListener('change', onChange);
   }, [open, close]);
 
-  const groups = items ? groupItems(matchItems(items, query)) : [];
+  const groups = groupItems(matchItems(items, query));
   const flat = groups.flatMap((g) => g.items);
   const current = Math.min(active, Math.max(flat.length - 1, 0));
-  const loading = open && items === null && !error;
+  // Solo se espera cuando lo escrito no es una sección y todavía no llegan las personas.
+  const waiting = open && wantsPeople && people === null && !error && flat.length === 0;
+  // Si las personas no cargaron, se dice solo cuando hacen falta: las secciones siguen sirviendo.
+  const failed = people === null && flat.length === 0 ? error : null;
 
   // El resultado elegido siempre a la vista.
   const hasResults = flat.length > 0;
@@ -178,15 +191,14 @@ export function CommandPalette() {
       // Enter que confirma una palabra del teclado del idioma (IME) no abre nada.
       if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       e.preventDefault();
-      if (items === null) {
-        if (!error) pendingEnter.current = query;
-      } else go(flat[current]);
+      if (waiting) pendingEnter.current = query;
+      else go(flat[current]);
     }
   };
 
-  const status = loading
+  const status = waiting
     ? 'Cargando…'
-    : error
+    : failed
       ? ''
       : flat.length === 0
         ? 'No encontré eso. Prueba con “equipo”, “horario” o “publicar”.'
@@ -200,6 +212,8 @@ export function CommandPalette() {
         ref={trigger}
         type="button"
         onClick={openPalette}
+        onPointerEnter={load}
+        onFocus={load}
         aria-haspopup="dialog"
         aria-keyshortcuts="Control+K Meta+K"
         className="flex min-h-11 shrink-0 items-center gap-2.5 xl:min-w-[14.375rem] rounded-full border border-border bg-surface pr-2.5 pl-3.5 text-muted-ink hover:border-ink hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-safe:transition-colors motion-safe:duration-[var(--t-fast)]"
@@ -251,7 +265,7 @@ export function CommandPalette() {
               </Dialog.Close>
             </div>
 
-            <div id={listId} role="listbox" aria-label="Resultados" aria-busy={loading || undefined} className="max-h-[46vh] overflow-y-auto overscroll-contain p-2 empty:hidden">
+            <div id={listId} role="listbox" aria-label="Resultados" aria-busy={waiting || undefined} className="max-h-[46vh] overflow-y-auto overscroll-contain p-2 empty:hidden">
               {groups.map((g) => (
                 <div key={g.kind} role="group" aria-labelledby={`${id}-${g.kind}`}>
                   <p id={`${id}-${g.kind}`} role="presentation" className="px-3 pt-2.5 pb-1 text-[13px] leading-[1.2] font-medium tracking-[.16em] text-muted-ink uppercase">
@@ -294,15 +308,15 @@ export function CommandPalette() {
               ))}
             </div>
 
-            {loading ? (
+            {waiting ? (
               <p className="flex items-center gap-3 px-5 py-4.5 text-muted-ink">
                 <Spinner className="size-5 border-2" />
                 Cargando…
               </p>
-            ) : error ? (
+            ) : failed ? (
               <div className="flex flex-wrap items-center gap-3 px-5 py-4.5">
                 <p role="alert" className="min-w-0 flex-1 text-err-ink">
-                  {error}
+                  {failed}
                 </p>
                 <button
                   type="button"

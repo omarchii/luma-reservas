@@ -1,6 +1,7 @@
 'use client';
 
 import { Eye } from 'lucide-react';
+import { useMemo } from 'react';
 import { stopViewAsAction } from '@/app/panel/ver-como/actions';
 import { SaveBar, SaveBarGuard } from '@/components/kit/save-bar';
 import { PublishFloat, useFloatCard } from '@/components/publish/publish-float';
@@ -38,7 +39,9 @@ function ShellFrame({
   viewAs: { name: string } | { ended: true } | null;
   children: React.ReactNode;
 }) {
-  const perms = new Set(member.permissions);
+  // Estable mientras no cambien los permisos: el buscador arma su lista con esto.
+  const permsKey = member.permissions.join();
+  const perms = useMemo(() => new Set(permsKey.split(',').filter(Boolean) as PermissionKey[]), [permsKey]);
   const { count: unreadCount, message: unreadMessage } = useUnreadCount(unread);
   const navBadges = { ...badges, [AVISOS_HREF]: unreadCount || undefined };
   const person = { name: member.name, role: member.role, photoUrl: member.photoUrl };
@@ -83,7 +86,7 @@ function ShellFrame({
               </form>
             </div>
           )}
-          <DesktopTopBar unreadCount={unreadCount} />
+          <DesktopTopBar unreadCount={unreadCount} permissions={perms} />
           <PhoneHeader unreadCount={unreadCount} />
 
           <main id="contenido" tabIndex={-1} className={cn('flex-1 px-4 pt-6 outline-none lg:px-10 lg:pb-10 lg:pt-10', dirty && 'lg:pb-32', floating ? 'pb-[calc(var(--bottom-h)+var(--float-h)+2rem)]' : 'pb-[calc(var(--bottom-h)+2rem)]')}>
