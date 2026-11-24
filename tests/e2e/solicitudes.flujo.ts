@@ -76,6 +76,8 @@ test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a apro
   await duena.getByRole('button', { name: 'Ajustar el texto' }).click();
   const bio = duena.getByRole('region', { name: 'Presentación' }).getByLabel('Ajusta su texto');
   await expect(bio).toHaveValue('Bio de prueba desde el navegador.');
+  // Al abrir, el foco va al primer campo: si se escribe antes de que llegue, el texto cae ahí.
+  await expect(duena.locator('#review-certification')).toBeFocused();
   await bio.fill('Bio ajustada por la dueña.');
   await duena.getByRole('button', { name: 'Aprobar con mis ajustes' }).click();
 
@@ -114,6 +116,8 @@ test('la dueña abre el aviso, ajusta el texto, aprueba, deshace y vuelve a apro
   // La solicitud vuelve con lo que mandó la coach, sin el ajuste: se ajusta otra vez y se aprueba.
   await duena.getByRole('button', { name: 'Ajustar el texto' }).click();
   await expect(bio).toHaveValue('Bio de prueba desde el navegador.');
+  // Al abrir, el foco va al primer campo: si se escribe antes de que llegue, el texto cae ahí.
+  await expect(duena.locator('#review-certification')).toBeFocused();
   await bio.fill('Bio ajustada por la dueña.');
   await duena.getByRole('button', { name: 'Aprobar con mis ajustes' }).click();
   // Al volver a abrirla después de aprobar, sale otra vez "Aprobado".
