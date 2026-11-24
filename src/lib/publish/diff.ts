@@ -1,5 +1,6 @@
 import { GALLERY_SLOTS } from '@/lib/gallery/slots';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { normalizeRows } from '@/lib/settings/hours';
 import { SETTING_FIELD_LABELS, SETTING_KEYS, type SettingKey } from '@/lib/settings/schemas';
 import { TEAM_FIELD_LABELS, TEAM_ROLES, roleOfKind } from '@/lib/team/schemas';
 import type { SiteMember, SitePhoto, SiteSnapshot } from './site';
@@ -151,6 +152,8 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
           settingSide(key, a[field], field),
           settingSide(key, b[field], field),
           'estudio.editar',
+          // El horario de antes, escrito a mano, se arma de nuevo al guardarlo: regresarlo daría lo mismo que ya está.
+          { revertible: !(key === 'horario' && sameJson(normalizeRows(a[field]), b[field])) },
         ),
       );
     }

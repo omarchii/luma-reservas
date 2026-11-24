@@ -11,8 +11,8 @@ export const SEED_SETTINGS: { [K in SettingKey]: SettingValue<K> } = {
   },
   horario: {
     renglones: [
-      { dias: 'Lunes a sábado', horas: '6AM - 11AM · 5PM - 10PM' },
-      { dias: 'Domingo', horas: 'Cerrado' },
+      { dias: 'Lunes a Sábado', horas: '6AM - 11AM · 5PM - 10PM', semana: [0, 1, 2, 3, 4, 5], turnos: [['06:00', '11:00'], ['17:00', '22:00']] },
+      { dias: 'Domingo', horas: 'Cerrado', semana: [6], turnos: [] },
     ],
   },
   redes: { instagram: 'https://instagram.com/lumapilates.cun' },

@@ -11,8 +11,9 @@ export const TEXT_LIMITS = {
   bio: 180,
   alt: 120,
   address: 90,
-  hoursLine: 32,
-  hoursDays: 20,
+  // El horario ya no se escribe a mano: aquí caben los textos más largos que arma hours.ts.
+  hoursLine: 40,
+  hoursDays: 32,
   rejectReason: 300,
 } as const;
 export type LimitKey = keyof typeof TEXT_LIMITS;

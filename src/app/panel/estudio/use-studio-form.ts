@@ -4,26 +4,21 @@ import { useRef, useState } from 'react';
 import { dismissUndo, showUndo } from '@/components/kit/undo-toast';
 import { jsonSame } from '@/lib/hooks/use-versioned-form';
 import { NETWORK_ERROR, SAVE_FAILED } from '@/lib/messages';
+import { rowsFromWeek, type Semana } from '@/lib/settings/hours';
 import { SETTING_KEYS, type SettingKey, type SettingValue } from '@/lib/settings/schemas';
 import { getSettingAction, saveStudioAction } from './actions';
-import { EMPTY, MAX_HOUR_ROWS, changedPreviewFields, fieldId, fromInitial, groupIssues, groupOf, removedHoursMessage, withDefaults, type Initial, type Values } from './studio-form-utils';
+import { EMPTY, changedPreviewFields, fieldId, fromInitial, groupIssues, groupOf, withDefaults, type Initial, type Values } from './studio-form-utils';
 
-export { MAX_HOUR_ROWS, fieldId, type Initial, type Values };
-
-type HourRow = Values['horario']['renglones'][number];
+export { fieldId, type Initial, type Values };
 
 /** El campo pasado de su límite ya lo avisa su anillo ("Te pasaste por N"): no se repite el aviso al salir de él. */
 const overLimit = (id: string) => typeof document !== 'undefined' && !!document.getElementById(id)?.hasAttribute('data-over-limit');
-
-let rowSeq = 0;
-const newRowId = () => `h${++rowSeq}`;
 
 /** Lo que la vista previa destella: el campo de la web que cambió (ver FlashProps de web-preview). */
 type Flash = { changed: string[]; key: number };
 const FLASH_FIELD: Partial<Record<SettingKey, (field: string) => string>> = {
   contacto: (f) => f,
   direccion: (f) => f,
-  horario: () => 'renglones',
 };
 
 const plural = (n: number) => (n === 1 ? 'Corrige 1 dato para guardar' : `Corrige ${n} datos para guardar`);
@@ -41,7 +36,6 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   const latest = useRef(values);
   // Sube cada vez que cambia lo guardado (guardar, Ver lo nuevo, Descartar): un Deshacer de antes ya no aplica.
   const generation = useRef(0);
-  const [rowIds, setRowIds] = useState(() => values.horario.renglones.map(newRowId));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   // Ya intentó guardar con datos por corregir: la barra y el resumen de arriba lo dicen.
@@ -68,11 +62,9 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
     setSavedState(next);
   }
 
-  function setValues(next: Values, ids?: string[] | ((prev: string[]) => string[])) {
+  function setValues(next: Values) {
     latest.current = next;
     setValuesState(next);
-    // Las claves de cada horario (solo en pantalla) siguen a los renglones; si llegan otros de fuera, se ajustan.
-    setRowIds((prev) => (typeof ids === 'function' ? ids(prev) : ids) ?? (prev.length === next.horario.renglones.length ? prev : next.horario.renglones.map((_, i) => prev[i] ?? newRowId())));
   }
 
   function bumpFlash(changed: string[]) {
@@ -122,41 +114,6 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
     recheck(key, field, v as never, false);
   }
 
-  function setRows(rows: HourRow[], ids: (prev: string[]) => string[]) {
-    dropDiscardUndo();
-    setValues({ ...latest.current, horario: { renglones: rows } }, ids);
-    // Al quitar o devolver un horario cambian las posiciones: se borran sus errores para no señalar el campo equivocado.
-    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([id]) => groupOf(id) !== 'horario')));
-    bumpFlash(['renglones']);
-  }
-
-  function addRow() {
-    if (!canEdit) return;
-    const rows = latest.current.horario.renglones;
-    if (rows.length >= MAX_HOUR_ROWS) return;
-    setRows([...rows, { dias: '', horas: '' }], (prev) => [...prev, newRowId()]);
-  }
-
-  /** Quita el horario al momento; Deshacer lo devuelve a su lugar (todo es local hasta guardar). */
-  function removeRow(i: number) {
-    if (!canEdit) return;
-    const rows = latest.current.horario.renglones;
-    const row = rows[i];
-    const id = rowIds[i];
-    if (!row || rows.length <= 1) return;
-    setRows(
-      rows.filter((_, j) => j !== i),
-      (prev) => prev.filter((_, j) => j !== i),
-    );
-    undoable(removedHoursMessage(row.dias), () => {
-      const now = latest.current.horario.renglones;
-      if (now.length >= MAX_HOUR_ROWS) return { ok: false, message: `Puedes tener hasta ${MAX_HOUR_ROWS} horarios. Quita uno para devolver este.` };
-      const at = Math.min(i, now.length);
-      setRows([...now.slice(0, at), row, ...now.slice(at)], (prev) => [...prev.slice(0, at), id, ...prev.slice(at)]);
-      return { ok: true, data: undefined };
-    });
-  }
-
   function resetMessages() {
     setErrors({});
     setFormError(null);
@@ -167,8 +124,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
   /** Descarta lo escrito; Deshacer lo regresa. */
   function discard() {
     const kept = latest.current;
-    const keptIds = rowIds;
-    // Lo de antes (incluido un Deshacer de quitar un horario) ya no aplica.
+    // Lo de antes ya no aplica.
     generation.current += 1;
     dropDiscardUndo();
     setValues(saved.values);
@@ -177,7 +133,7 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
     discardUndo.current = undoable('Descartaste tus cambios.', () => {
       discardUndo.current = null;
       bumpFlash(changedPreviewFields(latest.current, kept));
-      setValues(kept, keptIds);
+      setValues(kept);
       return { ok: true, data: undefined };
     }, 'Listo, volvieron tus cambios.');
   }
@@ -289,12 +245,51 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
     }
   }
 
+  /**
+   * El horario se guarda de una vez desde su ventana, aparte de la barra: lo demás que se esté escribiendo se queda
+   * como está. `force`: gana lo mío aunque alguien más lo haya cambiado.
+   */
+  async function saveHours(week: Semana, force = false): Promise<'ok' | 'conflict' | { message: string }> {
+    if (!canEdit || inFlight.current) return { message: SAVE_FAILED };
+    inFlight.current = true;
+    setSaving(true);
+    try {
+      const r = await saveStudioAction([{ key: 'horario', value: { renglones: rowsFromWeek(week) }, expectedVersion: saved.versions.horario }], force);
+      if (!r.ok) return r.code === 'conflict' ? 'conflict' : { message: r.message };
+      applyHours(r.data[0]);
+      return 'ok';
+    } catch {
+      return { message: `${SAVE_FAILED} ${NETWORK_ERROR}` };
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  }
+
+  /** Trae el horario que guardó la otra persona. */
+  async function loadHours(): Promise<Values['horario']['renglones'] | { message: string }> {
+    try {
+      const r = await getSettingAction('horario');
+      if (!r.ok) return { message: r.message };
+      return applyHours(r.data ?? { value: EMPTY.horario, version: null });
+    } catch {
+      return { message: NETWORK_ERROR };
+    }
+  }
+
+  function applyHours(e: { value: unknown; version: number | null }) {
+    const horario = withDefaults('horario', e.value);
+    setSaved({ values: { ...saved.values, horario }, versions: { ...saved.versions, horario: e.version } });
+    setValues({ ...latest.current, horario });
+    bumpFlash(['renglones']);
+    return horario.renglones;
+  }
+
   // Lo que dice la barra cuando no se pudo guardar.
   const barError = attempted && errorCount > 0 ? plural(errorCount) : formError;
 
   return {
     values,
-    rowIds,
     errors,
     errorCount: attempted ? errorCount : 0,
     barError,
@@ -304,10 +299,10 @@ export function useStudioForm(initial: Initial, canEdit: boolean) {
     flash,
     set,
     blur,
-    addRow,
-    removeRow,
     discard,
     save,
     loadLatest,
+    saveHours,
+    loadHours,
   };
 }

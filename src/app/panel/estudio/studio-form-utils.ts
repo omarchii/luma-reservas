@@ -1,3 +1,4 @@
+import { normalizeRows, type HourRow } from '@/lib/settings/hours';
 import { SETTING_KEYS, SETTING_SCHEMAS, type SettingKey, type SettingValue } from '@/lib/settings/schemas';
 
 // Lo que no depende de React en el formulario de Datos del estudio (ver use-studio-form.ts).
@@ -6,13 +7,10 @@ export type Values = { [K in SettingKey]: SettingValue<K> };
 export type Versions = { [K in SettingKey]: number | null };
 export type Initial = { [K in SettingKey]: { value: unknown; version: number } | null };
 
-/** Hasta cuántos horarios acepta el esquema. */
-export const MAX_HOUR_ROWS = 7;
-
 export const EMPTY: Values = {
   contacto: { telefono: '', whatsapp: '', correo: '' },
   direccion: { direccion: '', enlaceMapa: '' },
-  horario: { renglones: [{ dias: '', horas: '' }] },
+  horario: { renglones: [] },
   redes: { instagram: '' },
   reservas: { enlaceReservas: '' },
 };
@@ -26,12 +24,11 @@ export function withDefaults<K extends SettingKey>(key: K, stored: unknown): Set
     if (typeof empty === 'string' && typeof merged[f] !== 'string') merged[f] = empty;
   }
   if (key === 'horario') {
-    const rows = Array.isArray(merged.renglones) ? merged.renglones : [];
-    const clean = rows.map((r) => {
-      const o = typeof r === 'object' && r !== null ? (r as Record<string, unknown>) : {};
-      return { dias: typeof o.dias === 'string' ? o.dias : '', horas: typeof o.horas === 'string' ? o.horas : '' };
+    const rows = Array.isArray(merged.renglones) ? (normalizeRows(merged.renglones) as unknown[]) : [];
+    merged.renglones = rows.flatMap((r) => {
+      const o = typeof r === 'object' && r !== null ? (r as Partial<HourRow>) : {};
+      return typeof o.dias === 'string' && typeof o.horas === 'string' ? [o] : [];
     });
-    merged.renglones = clean.length > 0 ? clean : EMPTY.horario.renglones;
   }
   return merged as SettingValue<K>;
 }
@@ -71,17 +68,6 @@ export function groupIssues<K extends SettingKey>(key: K, value: SettingValue<K>
     if (!(id in fields)) fields[id] = issue.message;
   }
   return { fields, general };
-}
-
-const WEEKDAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
-
-/** "Domingo" → "Quitaste el horario de los domingos."; "Lunes a viernes" → "…de lunes a viernes." */
-export function removedHoursMessage(dias: string) {
-  const d = dias.trim().toLowerCase();
-  if (!d) return 'Quitaste un horario.';
-  const single = WEEKDAYS.find((w) => d === w || d === `${w}s`);
-  if (single) return `Quitaste el horario de los ${single.endsWith('s') ? single : `${single}s`}.`;
-  return `Quitaste el horario de ${d}.`;
 }
 
 /** Los campos de la vista previa (ver WebContactField) que difieren entre `a` y `b`, para destellar solo esos. */

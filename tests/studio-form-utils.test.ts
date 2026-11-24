@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY, changedPreviewFields, groupIssues, groupOf, removedHoursMessage, withDefaults, type Values } from '@/app/panel/estudio/studio-form-utils';
+import { EMPTY, changedPreviewFields, groupIssues, groupOf, withDefaults, type Values } from '@/app/panel/estudio/studio-form-utils';
 import { SEED_SETTINGS } from '@/lib/content/seed-data';
 
 const base = (): Values => structuredClone(SEED_SETTINGS) as Values;
@@ -10,22 +10,10 @@ describe('withDefaults', () => {
     expect(withDefaults('redes', null)).toEqual(EMPTY.redes);
   });
 
-  it('limpia los horarios y deja al menos uno', () => {
-    expect(withDefaults('horario', { renglones: [{ dias: 'Lunes' }, 'x'] })).toEqual({ renglones: [{ dias: 'Lunes', horas: '' }, { dias: '', horas: '' }] });
-    expect(withDefaults('horario', { renglones: [] })).toEqual(EMPTY.horario);
-  });
-});
-
-describe('removedHoursMessage', () => {
-  it('un solo día va en plural', () => {
-    expect(removedHoursMessage('Domingo')).toBe('Quitaste el horario de los domingos.');
-    expect(removedHoursMessage(' sábados ')).toBe('Quitaste el horario de los sábados.');
-    expect(removedHoursMessage('Lunes')).toBe('Quitaste el horario de los lunes.');
-  });
-
-  it('un grupo de días se lee tal cual; vacío, sin días', () => {
-    expect(removedHoursMessage('Lunes a viernes')).toBe('Quitaste el horario de lunes a viernes.');
-    expect(removedHoursMessage('  ')).toBe('Quitaste un horario.');
+  it('del horario quita lo dañado y convierte lo que se entiende', () => {
+    expect(withDefaults('horario', { renglones: [{ dias: 'Lunes' }, 'x', { dias: 'A ratos', horas: 'temprano' }] })).toEqual({ renglones: [{ dias: 'A ratos', horas: 'temprano' }] });
+    expect(withDefaults('horario', { renglones: [{ dias: 'lunes a domingo', horas: '7AM - 9AM' }] }).renglones[0]).toMatchObject({ dias: 'Todos los Días', turnos: [['07:00', '09:00']] });
+    expect(withDefaults('horario', { renglones: 'x' })).toEqual(EMPTY.horario);
   });
 });
 

@@ -65,47 +65,118 @@ test.describe('Datos del estudio, con la dueña', () => {
     await expect(page.getByRole('region', { name: 'Redes y reservas' }).getByLabel('Instagram')).toHaveValue(instagram);
   });
 
-  test('un dato malo en el horario no guarda el teléfono', async ({ page }) => {
+  test('un dato malo no guarda los demás', async ({ page }) => {
     // No guarda nada: corre en los dos tamaños.
     await visit(page, '/panel/estudio');
     const telefono = page.getByRole('region', { name: 'Contacto' }).getByLabel('Teléfono');
     const before = await telefono.inputValue();
     await telefono.fill('+52 998 000 9999');
-    const horas = page.getByRole('region', { name: 'Horario' }).getByLabel('Horas (horario 1)');
-    await horas.fill('');
+    const direccion = page.getByRole('region', { name: 'Dirección' }).getByLabel('Dirección como se lee en tu página');
+    await direccion.fill('');
     await save(page).click();
     await expect(page.getByText('Corrige 1 dato para guardar', { exact: true })).toBeVisible();
-    await expect(horas).toHaveAttribute('aria-invalid', 'true');
-    await expect(horas).toBeFocused();
-    await expect(page.getByText('Escribe el horario o "Cerrado".')).toBeVisible();
+    await expect(direccion).toHaveAttribute('aria-invalid', 'true');
+    await expect(direccion).toBeFocused();
     await expect(saved(page)).toHaveCount(0);
 
     // Al corregirlo, el error se va al momento.
-    await horas.fill('Cerrado');
-    await expect(page.getByText('Escribe el horario o "Cerrado".')).toHaveCount(0);
-    await expect(horas).not.toHaveAttribute('aria-invalid', 'true');
+    await direccion.fill('Plaza Vivo, Cancún');
+    await expect(direccion).not.toHaveAttribute('aria-invalid', 'true');
 
     await page.getByRole('button', { name: 'Descartar' }).click();
     await reload(page);
     await expect(page.getByRole('region', { name: 'Contacto' }).getByLabel('Teléfono')).toHaveValue(before);
   });
 
-  test('quitar un horario es al momento y Deshacer lo devuelve', async ({ page }) => {
+  const ventana = (p: Page) => p.getByRole('dialog', { name: 'Horario del estudio' });
+  const dia = (p: Page, n: string) => ventana(p).getByRole('group', { name: n, exact: true });
+
+  /** Abre la ventana y deja a la vista las horas de un día (en el celular se abre al tocarlo). */
+  async function abreDia(p: Page, n: string) {
+    if (!(await ventana(p).isVisible())) await p.getByRole('button', { name: 'Cambiar horario' }).click();
+    const renglon = dia(p, n).getByRole('button', { name: new RegExp(`^${n}`), expanded: false });
+    if (await renglon.filter({ visible: true }).count()) await renglon.first().click();
+  }
+  async function eligeHora(p: Page, n: string, lado: 'abre' | 'cierra', cual: 'first' | 'last', hora: string) {
+    await dia(p, n).getByRole('button', { name: new RegExp(`^${n}, ${lado} a las`) })[cual]().click();
+    await p.getByRole('button', { name: hora, exact: true }).click();
+  }
+
+  test('el horario: la pregunta sale al cambiar un día, copia a otros y se deshace', async ({ page }) => {
     // No guarda nada: corre en los dos tamaños.
     await visit(page, '/panel/estudio');
-    const horario = page.getByRole('region', { name: 'Horario' });
-    const days = horario.getByRole('textbox', { name: /^Días/ });
-    const count = await days.count();
-    expect(count).toBeGreaterThan(1);
-    const last = await days.nth(count - 1).inputValue();
-    await horario.getByRole('button', { name: new RegExp(`^Quitar el horario ${count}`) }).click();
-    await expect(days).toHaveCount(count - 1);
-    await expect(page.getByText(/^Quitaste el horario de /)).toBeVisible();
+    await abreDia(page, 'Miércoles');
+    await expect(ventana(page).getByText('¿Igual en otros días?')).toHaveCount(0);
+    await eligeHora(page, 'Miércoles', 'cierra', 'last', '9:00 p. m.');
+    // Solo la pregunta; los días y Copiar salen al tocarla.
+    await expect(page.getByRole('button', { name: 'Copiar', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: '¿Igual en otros días?' }).click();
+    const copiar = page.getByRole('group', { name: 'Copiar las horas del Miércoles' });
+    await expect(copiar.getByRole('button', { name: 'Lunes' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(copiar.getByRole('button', { name: 'Domingo' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(copiar.getByRole('button', { name: 'Miércoles' })).toBeDisabled();
+    for (const n of ['Lunes', 'Martes', 'Jueves', 'Viernes']) await copiar.getByRole('button', { name: n }).click();
+    await copiar.getByRole('button', { name: 'Copiar', exact: true }).click();
+    await expect(ventana(page).getByText('Quedó igual en Sábado')).toBeVisible();
+    await ventana(page).getByRole('button', { name: 'Deshacer' }).click();
+    await expect(ventana(page).getByText('Quedó igual en Sábado')).toHaveCount(0);
+
+    // Cerrar sin guardar no pierde nada: Deshacer vuelve a abrir la ventana con los cambios.
+    await ventana(page).getByRole('button', { name: 'Cancelar' }).click();
+    await expect(ventana(page)).toBeHidden();
     await page.getByRole('button', { name: 'Deshacer' }).click();
-    await expect(days).toHaveCount(count);
-    await expect(days.nth(count - 1)).toHaveValue(last);
-    // Con Deshacer el horario quedó como estaba: ya no hay cambios y la barra se va.
-    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeHidden();
+    await abreDia(page, 'Miércoles');
+    await expect(dia(page, 'Miércoles').getByRole('button', { name: 'Miércoles, cierra a las 9:00 p. m.' })).toBeVisible();
+  });
+
+  test('el horario se guarda de una vez y el texto se arma solo', async ({ page }, info) => {
+    soloComputadora(info);
+    await visit(page, '/panel/estudio');
+    // Algo a medio escribir en otra tarjeta se queda como está.
+    const correo = page.getByRole('region', { name: 'Contacto' }).getByLabel('Correo');
+    await correo.fill('a-medias@prueba.mx');
+    const horario = page.getByRole('region', { name: 'Horario' });
+    await expect(horario.getByText('Lunes a Sábado')).toBeVisible();
+    await abreDia(page, 'Miércoles');
+    await dia(page, 'Miércoles').getByRole('switch').click();
+    await ventana(page).getByRole('button', { name: 'Guardar horario' }).click();
+    await expect(saved(page)).toBeVisible();
+    await expect(ventana(page)).toBeHidden();
+    await expect(horario.getByText('Lun, Mar, Jue, Vie y Sáb')).toBeVisible();
+    await expect(horario.getByText('Miércoles y Domingo')).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Vista previa' }).getByText('Miércoles y Domingo: Cerrado').first()).toBeVisible();
+    await expect(correo).toHaveValue('a-medias@prueba.mx');
+    await page.getByRole('button', { name: 'Descartar' }).click();
+
+    // De vuelta: al abrir el día otra vez toma las horas de los demás.
+    await reload(page);
+    await abreDia(page, 'Miércoles');
+    await dia(page, 'Miércoles').getByRole('switch').click();
+    await ventana(page).getByRole('button', { name: 'Guardar horario' }).click();
+    await expect(horario.getByText('Lunes a Sábado')).toBeVisible();
+  });
+
+  test('el horario: si otra pestaña lo cambió, se avisa en la ventana', async ({ page }, info) => {
+    soloComputadora(info);
+    const other = await page.context().newPage();
+    await visit(page, '/panel/estudio');
+    await visit(other, '/panel/estudio');
+    const guarda = (p: Page) => ventana(p).getByRole('button', { name: 'Guardar horario' }).click();
+    await abreDia(page, 'Sábado');
+    await eligeHora(page, 'Sábado', 'cierra', 'last', '8:00 p. m.');
+    await guarda(page);
+    await expect(ventana(page)).toBeHidden();
+    await abreDia(other, 'Lunes');
+    await eligeHora(other, 'Lunes', 'cierra', 'last', '7:00 p. m.');
+    await guarda(other);
+    await expect(ventana(other).getByText('Alguien más cambió esto hace un momento.')).toBeVisible();
+    await ventana(other).getByRole('button', { name: 'Ver lo nuevo' }).click();
+    await expect(dia(other, 'Sábado').getByRole('button', { name: 'Sábado, cierra a las 8:00 p. m.' })).toBeVisible();
+    await expect(dia(other, 'Lunes').getByRole('button', { name: 'Lunes, cierra a las 10:00 p. m.' })).toBeVisible();
+    await eligeHora(other, 'Sábado', 'cierra', 'last', '10:00 p. m.');
+    await guarda(other);
+    await expect(other.getByRole('region', { name: 'Horario' }).getByText('Lunes a Sábado')).toBeVisible();
+    await other.close();
   });
 
   test('si otra pestaña guardó antes: Ver lo nuevo y Guardar lo mío', async ({ page }, info) => {

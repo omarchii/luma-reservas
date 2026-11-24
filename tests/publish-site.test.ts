@@ -25,7 +25,7 @@ describe('buildPublicSite', () => {
     const site = await buildPublicSite(db);
     expect(site.formato).toBe(1);
     expect(site.estudio.contacto.telefono).toBe('+52 998 407 8307');
-    expect(site.estudio.horario.renglones[0]).toEqual({ dias: 'Lunes a sábado', horas: '6AM - 11AM · 5PM - 10PM' });
+    expect(site.estudio.horario.renglones[0]).toEqual({ dias: 'Lunes a Sábado', horas: '6AM - 11AM · 5PM - 10PM', semana: [0, 1, 2, 3, 4, 5], turnos: [['06:00', '11:00'], ['17:00', '22:00']] });
     expect(site.equipo.map((m) => m.name)).toEqual(SEED_TEAM.map((t) => t.name));
     expect(site.galeria.map((g) => [g.slot, g.alt, g.photo])).toEqual([
       [1, 'Arcos y diseño interior del estudio LÜMA', null],

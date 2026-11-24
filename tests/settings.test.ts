@@ -38,10 +38,10 @@ describe('saveSetting', () => {
 
   it('marca el campo con error, incluso dentro del horario', async () => {
     const duena = await makeMember(db);
-    const err = await saveSetting(db, duena, 'horario', { renglones: [{ dias: 'Lunes a viernes', horas: 'x'.repeat(33) }] }, { expectedVersion: null }).catch((e) => e);
+    const err = await saveSetting(db, duena, 'horario', { renglones: [{ dias: 'Lunes a viernes', horas: 'x'.repeat(41) }] }, { expectedVersion: null }).catch((e) => e);
     expect(err).toBeInstanceOf(UserFacingError);
     expect(err.field).toBe('renglones.0.horas');
-    expect(err.message).toBe('El horario puede tener hasta 32 letras.');
+    expect(err.message).toBe('El horario puede tener hasta 40 letras.');
   });
 
   it('rechaza enlaces que no son https', async () => {
@@ -174,7 +174,7 @@ describe('saveSettings (un Guardar por pantalla)', () => {
     const duena = await makeMember(db);
     const err = await saveSettings(db, duena, [
       { key: 'contacto', value: contacto, expectedVersion: null },
-      { key: 'horario', value: { renglones: [{ dias: 'Lunes', horas: 'x'.repeat(40) }] }, expectedVersion: null },
+      { key: 'horario', value: { renglones: [{ dias: 'Lunes', horas: 'x'.repeat(41) }] }, expectedVersion: null },
     ]).catch((e) => e);
     expect(err).toBeInstanceOf(UserFacingError);
     expect(err.field).toBe('horario-renglones.0.horas');

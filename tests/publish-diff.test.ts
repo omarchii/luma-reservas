@@ -55,6 +55,20 @@ describe('diffSite', () => {
     expect(c.summary).toBe('Cambió el horario de atención del estudio');
   });
 
+  it('el horario de antes, ya con días y horas, sale por publicar pero no hay a qué regresarlo', () => {
+    const published = base();
+    published.estudio.horario.renglones = [{ dias: 'Lunes a sábado', horas: '7AM - 9PM' }];
+    const now = base();
+    now.estudio.horario.renglones = [{ dias: 'Lunes a Sábado', horas: '7AM - 9PM', semana: [0, 1, 2, 3, 4, 5], turnos: [['07:00', '21:00']] }];
+    // Sin el domingo no es la misma semana: se puede regresar.
+    expect(diffSite(published, now)[0].revertible).toBe(true);
+    published.estudio.horario.renglones.push({ dias: 'Domingo', horas: 'Cerrado' });
+    now.estudio.horario.renglones.push({ dias: 'Domingo', horas: 'Cerrado', semana: [6], turnos: [] });
+    const [c] = diffSite(published, now);
+    expect(c.revertible).toBe(false);
+    expect(c.after).toEqual({ type: 'list', items: ['Lunes a Sábado: 7AM - 9PM', 'Domingo: Cerrado'] });
+  });
+
   it('la foto y la bio de una persona son renglones distintos', () => {
     const now = base();
     now.equipo[0] = { ...now.equipo[0], photo: foto('nueva'), bio: 'Bio nueva.' };

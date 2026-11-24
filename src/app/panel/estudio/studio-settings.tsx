@@ -1,7 +1,7 @@
 'use client';
 
-import { ExternalLink, Eye, Lock, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ExternalLink, Eye, Lock } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConflictNotice } from '@/components/conflict-notice';
 import { Notice } from '@/components/kit/notice';
@@ -22,7 +22,8 @@ import { WEB_PHONE } from '@/components/web-preview/web-scope';
 import { TEXT_LIMITS } from '@/lib/content/limits';
 import { digitsOf } from '@/lib/phone';
 import type { SettingKey } from '@/lib/settings/schemas';
-import { MAX_HOUR_ROWS, fieldId, useStudioForm, type Initial, type Values } from './use-studio-form';
+import { HoursCard } from './hours-card';
+import { fieldId, useStudioForm, type Initial, type Values } from './use-studio-form';
 
 type Form = ReturnType<typeof useStudioForm>;
 
@@ -30,7 +31,6 @@ type Form = ReturnType<typeof useStudioForm>;
 const SECTIONS = [
   { id: 'contacto', keys: ['contacto'] },
   { id: 'direccion', keys: ['direccion'] },
-  { id: 'horario', keys: ['horario'] },
   { id: 'redes', keys: ['redes', 'reservas'] },
 ] as const satisfies readonly { id: string; keys: readonly SettingKey[] }[];
 type SectionId = (typeof SECTIONS)[number]['id'];
@@ -179,7 +179,9 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
             </div>
           </Section>
 
-          <Hours f={f} canEdit={canEdit} notice={conflictFor('horario')} />
+          <Section id="horario" title="Horario" description="Cuándo abre el estudio. El horario de clases se cambia en otra sección.">
+            <HoursCard rows={v.horario.renglones} canEdit={canEdit} saving={f.saving} save={f.saveHours} load={f.loadHours} />
+          </Section>
 
           <Section id="redes" title="Redes y reservas" notice={conflictFor('redes')}>
             <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2">
@@ -259,101 +261,5 @@ function Preview({ values, flash }: { values: Values; flash: Form['flash'] }) {
       <WebContact viewport={WEB_PHONE} contacto={values.contacto} direccion={values.direccion} horario={horario} changed={changed} flashKey={flash.key} />
       <WebHours viewport={WEB_PHONE} horario={horario} changed={changed.filter((c) => c === 'renglones')} flashKey={flash.key} />
     </div>
-  );
-}
-
-function Hours({ f, canEdit, notice }: { f: Form; canEdit: boolean; notice: React.ReactNode }) {
-  const rows = f.values.horario.renglones;
-  const rowsError = f.errors['horario-renglones'];
-  // Después de agregar o quitar, el foco va a donde siguen trabajando (cuando ya se dibujó).
-  const [focusAfter, setFocusAfter] = useState<{ id: string } | null>(null);
-  useEffect(() => {
-    if (focusAfter) document.getElementById(focusAfter.id)?.focus();
-  }, [focusAfter]);
-  function remove(i: number) {
-    f.removeRow(i);
-    setFocusAfter({ id: i > 0 ? fieldId('horario', `renglones.${i - 1}.dias`) : fieldId('horario', 'renglones.0.dias') });
-  }
-  function add() {
-    f.addRow();
-    setFocusAfter({ id: fieldId('horario', `renglones.${rows.length}.dias`) });
-  }
-  return (
-    <Section id="horario" title="Horario" description="Cuándo abre el estudio, escrito tal como quieres que se lea: uno por cada grupo de días. El horario de clases se cambia en otra sección." notice={notice}>
-      <div>
-        <div aria-hidden className="hidden grid-cols-[minmax(0,5fr)_minmax(0,7fr)_44px] gap-2 pb-1.5 font-medium text-muted-foreground lg:grid">
-          <span>Días</span>
-          <span>Horas</span>
-        </div>
-        <ul className="flex flex-col">
-          {rows.map((r, i) => {
-            const n = i + 1;
-            const dias = fieldId('horario', `renglones.${i}.dias`);
-            const horas = fieldId('horario', `renglones.${i}.horas`);
-            return (
-              <li
-                key={f.rowIds[i] ?? i}
-                className="grid grid-cols-[minmax(0,1fr)_44px] items-start gap-2 border-t border-line py-3 first:border-t-0 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)_44px] lg:border-t-0 lg:py-2"
-              >
-                <div className="col-start-1 lg:col-start-1">
-                  <LimitedField
-                    id={dias}
-                    label={`Días (horario ${n})`}
-                    labelClassName="lg:sr-only"
-                    placeholder="Ej. Sábado"
-                    quiet
-                    max={TEXT_LIMITS.hoursDays}
-                    value={r.dias}
-                    readOnly={!canEdit}
-                    busy={f.saving}
-                    error={f.errors[dias]}
-                    onBlur={() => f.blur('horario', `renglones.${i}.dias`)}
-                    onChange={(t) => f.set('horario', { renglones: rows.map((x, j) => (j === i ? { ...x, dias: t } : x)) }, `renglones.${i}.dias`)}
-                  />
-                </div>
-                <div className="col-start-1 row-start-2 lg:col-start-2 lg:row-start-1">
-                  <LimitedField
-                    id={horas}
-                    label={`Horas (horario ${n})`}
-                    labelClassName="lg:sr-only"
-                    placeholder="Ej. 7AM - 12PM o Cerrado"
-                    quiet
-                    max={TEXT_LIMITS.hoursLine}
-                    value={r.horas}
-                    readOnly={!canEdit}
-                    busy={f.saving}
-                    error={f.errors[horas]}
-                    onBlur={() => f.blur('horario', `renglones.${i}.horas`)}
-                    onChange={(t) => f.set('horario', { renglones: rows.map((x, j) => (j === i ? { ...x, horas: t } : x)) }, `renglones.${i}.horas`)}
-                  />
-                </div>
-                {canEdit && rows.length > 1 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="col-start-2 row-span-2 row-start-1 self-start text-muted-foreground hover:bg-err-soft! hover:text-err! lg:col-start-3 lg:row-span-1"
-                    aria-label={`Quitar el horario ${n}${r.dias.trim() ? ` (${r.dias.trim()})` : ''}`}
-                    onClick={() => remove(i)}
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-      {rowsError && (
-        <p id="horario-renglones" role="alert" tabIndex={-1} data-savebar-focus="" className="font-medium text-err outline-none">
-          {rowsError}
-        </p>
-      )}
-      {canEdit && rows.length < MAX_HOUR_ROWS && (
-        <Button type="button" variant="secondary" size="sm" className="self-start" onClick={add}>
-          <Plus aria-hidden /> Agregar otro horario
-        </Button>
-      )}
-    </Section>
   );
 }

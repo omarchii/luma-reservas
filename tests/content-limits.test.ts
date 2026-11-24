@@ -8,7 +8,7 @@ import { parseInput } from '@/lib/validation';
 
 describe('límites de texto', () => {
   it('tiene los números de la spec', () => {
-    expect(TEXT_LIMITS).toMatchObject({ teamName: 28, teamRole: 20, certification: 40, bio: 180, alt: 120, address: 90, hoursLine: 32 });
+    expect(TEXT_LIMITS).toMatchObject({ teamName: 28, teamRole: 20, certification: 40, bio: 180, alt: 120, address: 90, hoursLine: 40 });
   });
 
   it('limitedText recorta espacios y rechaza de más con un mensaje claro', () => {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { httpsUrl, limitedText, optionalHttpsUrl } from '@/lib/content/schemas';
 import { normalizePhone } from '@/lib/phone';
+import { normalizeRows, validTurnos, type Turno } from './hours';
 
 /** Anota lo que le falta a un teléfono; el largo es amplio porque aquí solo se guarda ya limpio. */
 function phone(v: string, ctx: z.RefinementCtx<string>, label: string) {
@@ -31,16 +32,23 @@ export const SETTING_SCHEMAS = {
     enlaceMapa: httpsUrl('el enlace del mapa'),
   }),
   horario: z.object({
-    renglones: z
-      .array(
-        z.object({
-          dias: limitedText('hoursDays', { label: 'Los días', required: 'Escribe los días, por ejemplo Lunes a viernes.' }),
-          horas: limitedText('hoursLine', { label: 'El horario', required: 'Escribe el horario o "Cerrado".' }),
-        }),
-        { error: 'Revisa los datos.' },
-      )
-      .min(1, 'Agrega al menos un horario.')
-      .max(7, 'Puedes tener hasta 7 horarios.'),
+    // Antes de revisarlos, los renglones se arman de nuevo desde sus días y horas (ver hours.ts): al guardar y al leer.
+    renglones: z.preprocess(
+      normalizeRows,
+      z
+        .array(
+          z.object({
+            dias: limitedText('hoursDays', { label: 'Los días', required: 'Escribe los días, por ejemplo Lunes a viernes.' }),
+            horas: limitedText('hoursLine', { label: 'El horario', required: 'Escribe el horario o "Cerrado".' }),
+            // De dónde salió el texto: los días (0 = lunes) y sus turnos. Los lleva todo renglón que se entiende.
+            semana: z.array(z.number().int().min(0).max(6)).optional(),
+            turnos: z.custom<Turno[]>(validTurnos).optional(),
+          }),
+          { error: 'Revisa los datos.' },
+        )
+        .min(1, 'Agrega al menos un horario.')
+        .max(7, 'Puedes tener hasta 7 horarios.'),
+    ),
   }),
   redes: z.object({
     instagram: optionalHttpsUrl('el enlace de Instagram'),
