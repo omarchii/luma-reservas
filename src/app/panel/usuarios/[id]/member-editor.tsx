@@ -356,8 +356,8 @@ export function MemberEditor({
         {/* Quién es */}
         <aside className="lg:sticky lg:top-22">
           <section aria-label="Datos de la cuenta" className={cn(card, 'flex flex-col gap-4')}>
-            {member.photoUrl ? <ArchPortrait src={member.photoUrl} alt="" className="w-28" /> : <Avatar name={name0} className="size-16 text-2xl" />}
-            <div className="min-w-0">
+            {member.photoUrl ? <ArchPortrait src={member.photoUrl} alt="" className="w-28 self-center" /> : <Avatar name={name0} className="size-16 self-center text-2xl" />}
+            <div className={cn('min-w-0', !editingName && 'text-center')}>
               {editingName ? (
                 <form onSubmit={saveName} noValidate className="flex flex-col gap-2">
                   <Label htmlFor="name">Nombre</Label>
@@ -397,7 +397,7 @@ export function MemberEditor({
                 </form>
               ) : (
                 <>
-                  <h2 className="flex flex-wrap items-center gap-2 text-[26px] leading-tight">
+                  <h2 className="flex flex-wrap items-center justify-center gap-2 text-[26px] leading-tight">
                     {name0}
                     {isSelf && <Pill className="font-sans text-sm">Tú</Pill>}
                   </h2>
@@ -405,7 +405,7 @@ export function MemberEditor({
                   {email.pending && <p className="mt-1 text-base break-words">Falta que confirme {email.pending}</p>}
                 </>
               )}
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className={cn('mt-2 flex flex-wrap items-center gap-x-3 gap-y-1', !editingName && 'justify-center')}>
                 <AccountStatus status={!active ? 'off' : member.invitationPending ? 'invited' : 'active'} />
                 {!editingName && saved.role && (
                   <Button ref={editNameRef} variant="link" onClick={() => setEditingName(true)}>

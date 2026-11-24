@@ -3,7 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Label } from '@/components/ui/label';
-import { callingCode, countryOptions, digitsOf, formatNational, joinPhone, splitPhone, type CountryCode } from '@/lib/phone';
+import { callingCode, countryOptions, digitsOf, formatNational, joinPhone, sharesCode, splitPhone, type CountryCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
 const noop = () => () => {};
@@ -80,14 +80,16 @@ export function PhoneField({ id, label, value, onChange, hint, error, readOnly, 
           readOnly && 'border-border bg-sunk text-muted-foreground',
         )}
       >
-        <div className={cn('relative flex shrink-0 items-center gap-1.5 border-r border-border pr-2.5 pl-4', !readOnly && 'bg-tint')}>
-          <span aria-hidden className="text-sm font-medium tracking-[.06em] text-muted-foreground">
-            {country}
-          </span>
-          <span aria-hidden className="tabular-nums">
+        <div className={cn('relative flex shrink-0 items-center gap-1 border-r border-border pr-2 pl-3', !readOnly && 'bg-tint')}>
+          {sharesCode(country) && (
+            <span aria-hidden className="text-sm font-medium text-muted-foreground">
+              {country}
+            </span>
+          )}
+          <span aria-hidden className="text-[15px] tabular-nums">
             +{callingCode(country)}
           </span>
-          {!readOnly && <ChevronDown aria-hidden className="size-4 text-muted-foreground" />}
+          {!readOnly && <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />}
           <select
             aria-label="Lada del país"
             value={country}
@@ -117,7 +119,7 @@ export function PhoneField({ id, label, value, onChange, hint, error, readOnly, 
           aria-invalid={error ? true : undefined}
           aria-busy={busy || undefined}
           aria-describedby={describedBy}
-          className="min-w-0 flex-1 bg-transparent px-4 text-base tabular-nums outline-none"
+          className="min-w-0 flex-1 bg-transparent px-3.5 text-base tabular-nums outline-none"
         />
       </div>
       {error && (

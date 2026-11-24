@@ -8,19 +8,21 @@ import { CommandPalette } from './command-palette';
 import { NotificationBell } from './notification-bell';
 
 /**
- * Arriba de la hoja en computadora (P3 `.top`): las migas (solo en páginas hijas), el buscador, la pastilla de
- * Publicar y la campanita. El buscador se monta solo aquí: su atajo (Ctrl K / ⌘ K) vale en todo el panel, una vez.
+ * Arriba de la hoja en computadora (P3 `.top`): las migas (solo en páginas hijas), el buscador al centro y, a la
+ * derecha, la pastilla de Publicar y la campanita. Si la pastilla crece, se recorren las migas, no el buscador. El buscador se monta solo aquí: su atajo (Ctrl K / ⌘ K) vale en todo el panel, una vez.
  */
 export function DesktopTopBar({ unreadCount, permissions }: { unreadCount: number; permissions: ReadonlySet<PermissionKey> }) {
   return (
     // Con nombre, para que el lector de pantalla la encuentre (un <header> sería otro "banner" junto al del celular).
-    <div role="region" aria-label="Barra de arriba" className="hidden min-h-[4.25rem] items-center gap-2.5 py-2.5 pr-5 pl-10 lg:flex">
-      <div className="min-w-0 flex-1">
+    <div role="region" aria-label="Barra de arriba" className="hidden min-h-[4.25rem] grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] items-center gap-2.5 px-5 py-2.5 lg:grid">
+      <div className="min-w-0 pl-5">
         <Breadcrumbs />
       </div>
       <CommandPalette permissions={permissions} />
-      <PublishPill variant="desktop" />
-      <NotificationBell count={unreadCount} />
+      <div className="flex items-center gap-2.5 justify-self-end">
+        <PublishPill variant="desktop" />
+        <NotificationBell count={unreadCount} />
+      </div>
     </div>
   );
 }

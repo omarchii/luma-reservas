@@ -15,6 +15,9 @@ const MAX_DIGITS = 15;
 export const digitsOf = (v: string) => v.replace(/\D/g, '');
 export const callingCode = (country: CountryCode) => getCountryCallingCode(country);
 
+/** ¿Varios países usan esta lada (como +1)? Solo entonces hace falta decir cuál es. */
+export const sharesCode = (country: CountryCode) => getCountries().some((c) => c !== country && callingCode(c) === callingCode(country));
+
 /** Cuántos dígitos se pueden escribir después de la lada. En México, los 10 de siempre. */
 export const maxNational = (country: CountryCode) => (country === 'MX' ? 10 : MAX_DIGITS - callingCode(country).length);
 

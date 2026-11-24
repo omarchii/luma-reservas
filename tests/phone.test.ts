@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countryOptions, formatNational, joinPhone, normalizePhone, splitPhone } from '@/lib/phone';
+import { countryOptions, formatNational, joinPhone, normalizePhone, sharesCode, splitPhone } from '@/lib/phone';
 
 describe('teléfono', () => {
   it('separa lo guardado, con o sin +', () => {
@@ -26,6 +26,10 @@ describe('teléfono', () => {
     for (const v of ['+52 998 407 8307', '529984078307', '9984078307', '+52 (998) 407-8307']) expect(normalizePhone(v)).toEqual(one);
     for (const v of ['', '123', '+52 998 407', 'hola']) expect(normalizePhone(v)).toBeNull();
     expect(normalizePhone('+1 305 555 0123')?.digits).toBe('13055550123');
+  });
+  it('dice el país solo si la lada es de varios', () => {
+    expect(sharesCode('MX')).toBe(false);
+    expect(sharesCode('US')).toBe(true);
   });
   it('México va primero', () => {
     expect(countryOptions().slice(0, 3).map((c) => c.code)).toEqual(['MX', 'US', 'CA']);

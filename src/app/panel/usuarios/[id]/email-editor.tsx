@@ -67,7 +67,7 @@ export function EmailEditor({ memberId, name }: { memberId: string; name: string
 
   if (!open) {
     return (
-      <Button ref={opener} variant="link" className="self-start" onClick={() => setOpen(true)}>
+      <Button ref={opener} variant="link" className="-mt-3 self-center" onClick={() => setOpen(true)}>
         Cambiar correo
       </Button>
     );
