@@ -185,7 +185,7 @@ test.describe('Publicar con una foto sin descripción (dueña)', () => {
     // Cambia la galería que comparten los dos proyectos: solo en computadora.
     test.skip(info.project.name !== 'computadora', 'Cambia datos que comparten los dos proyectos: solo en computadora.');
     // Se usa la foto cuadrada 2: si el espacio aún no tiene foto, se sube una y se describe.
-    const slot = page.getByRole('region', { name: /^Foto 2 / });
+    const slot = page.getByRole('region', { name: 'Galería, arriba Inicio' });
     const alt = slot.getByLabel('Descripción', { exact: true });
     const save = async () => {
       await page.getByRole('button', { name: 'Guardar cambios' }).click();
@@ -193,7 +193,7 @@ test.describe('Publicar con una foto sin descripción (dueña)', () => {
       await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
     };
     await visit(page, '/panel/galeria');
-    await page.getByRole('button', { name: /^Foto 2,/ }).click();
+    await page.getByRole('button', { name: /^Galería, arriba/ }).click();
     if ((await alt.count()) === 0) {
       await uploadPhoto(slot, HORIZONTAL);
       await expect(alt).toBeVisible();
@@ -210,7 +210,7 @@ test.describe('Publicar con una foto sin descripción (dueña)', () => {
     } finally {
       // Se deja como estaba (sin publicar nada).
       await visit(page, '/panel/galeria');
-      await page.getByRole('button', { name: /^Foto 2,/ }).click();
+      await page.getByRole('button', { name: /^Galería, arriba/ }).click();
       await alt.fill(before);
       if (before !== '') await save();
     }

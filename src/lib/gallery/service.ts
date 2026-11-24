@@ -7,20 +7,15 @@ import { limitedText } from '@/lib/content/schemas';
 import { SEED_GALLERY } from '@/lib/content/seed-data';
 import { ConflictError, UserFacingError } from '@/lib/errors';
 import { assertCan, type Actor } from '@/lib/permissions/service';
-import type { PhotoShape } from '@/lib/photos/process';
-import { assertPhotoExists, photoViews, type PhotoPurpose, type PhotoView } from '@/lib/photos/service';
+import { assertPhotoExists, photoViews, type PhotoView } from '@/lib/photos/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { joinEs } from '@/lib/text';
 import { parseInput } from '@/lib/validation';
-import { GALLERY_SLOTS } from './slots';
+import { GALLERY_SLOTS, LEGACY_PURPOSE, gallerySlotOf, placeName, type GallerySlotDef } from './slots';
 
 export { GALLERY_SLOTS } from './slots';
 
-export type GallerySlotView = {
-  slot: number;
-  label: string;
-  shape: PhotoShape;
-  purpose: PhotoPurpose;
+export type GallerySlotView = GallerySlotDef & {
   photo: PhotoView | null;
   photoId: string | null;
   alt: string;
@@ -72,18 +67,18 @@ export async function saveGallerySlot(
   opts: { expectedVersion: number | null; force?: boolean; audit?: false },
 ): Promise<GallerySlotSaved> {
   assertCan(actor, 'galeria.editar');
-  const def = GALLERY_SLOTS.find((s) => s.slot === slot);
+  const def = gallerySlotOf(slot);
   if (!def) throw new UserFacingError('Revisa los datos.');
   const input = parseInput(slotInput, raw);
   const missingAlt = input.alt === '';
 
   return db.transaction(async (tx) => {
-    // A propósito no se puede dejar un espacio vacío: la web siempre muestra las 3 fotos, así que solo se cambia.
+    // A propósito no se puede dejar un espacio vacío: la web siempre muestra todas sus fotos, así que solo se cambia.
     let [current] = await tx.select().from(gallerySlot).where(eq(gallerySlot.slot, slot)).for('update');
     // Si lo enviado es igual a lo guardado no hay nada que hacer, aunque la pestaña tenga una versión vieja.
     if (current && changedFields(current, input).length === 0) return { version: current.version, missingAlt, value: input };
     if (!opts.force && (current?.version ?? null) !== opts.expectedVersion) throw new ConflictError();
-    if (input.photoId !== current?.photoId) await assertPhotoExists(tx, input.photoId, def.purpose);
+    if (input.photoId !== current?.photoId) await assertPhotoExists(tx, input.photoId, [def.purpose, ...(LEGACY_PURPOSE[slot] ? [LEGACY_PURPOSE[slot]] : [])]);
 
     let version = 1;
     if (!current) {
@@ -112,7 +107,7 @@ export async function saveGallerySlot(
       entity: 'galeria',
       entityId: String(slot),
       fields: changes.map((c) => c.key),
-      summary: `Cambió ${joinEs(changes.map((c) => c.label))} de la galería (${def.label.toLowerCase()})`,
+      summary: `Cambió ${joinEs(changes.map((c) => c.label))} de ${placeName(slot)}`,
     });
     // Lo guardado ya limpio (sin espacios de más, la foto en minúsculas), para que la pantalla muestre eso.
     return { version, missingAlt, value: input };

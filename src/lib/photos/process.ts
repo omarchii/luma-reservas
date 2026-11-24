@@ -1,14 +1,18 @@
 import sharp, { type Metadata } from 'sharp';
 import { UserFacingError } from '@/lib/errors';
+import { MIN_MOBILE_WIDTH, centerCrop, mobileCropFor, type Crop } from './frame';
 import { MAX_UPLOAD_BYTES, NOT_A_PHOTO } from './limits';
 
 export { ACCEPTED_TYPES, MAX_UPLOAD_BYTES } from './limits';
+export { centerCrop, type Crop } from './frame';
 
 export const PHOTO_SHAPES = {
   retrato: { aspect: 3 / 4 },
   cuadrada: { aspect: 1 },
 } as const;
 export type PhotoShape = keyof typeof PHOTO_SHAPES;
+/** La forma de una foto y lo que hay que sacar de ella. `mobile`: su forma en el celular, si ahí es otra. */
+export type PhotoSpec = { aspect: number; mobile?: number | null; minWidth?: number; large?: number };
 
 export const MIN_SHORT_SIDE = 600;
 const FORMATS = new Set(['jpeg', 'png', 'webp']);
@@ -17,8 +21,10 @@ const LARGE = 2048;
 export const MAX_INPUT_PIXELS = 60_000_000;
 const SHARP_OPTS = { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'error' } as const;
 const SMALL = 960;
-
-export type Crop = { x: number; y: number; width: number; height: number };
+/** Versión grande de las fotos a todo lo ancho: en una pantalla de 1440 a 2560 px no se ve estirada. */
+export const LARGE_WIDE = 2560;
+/** La del celular: hasta 1280 de ancho (las horizontales) o 1600 de alto. */
+const MOBILE = { width: 1280, height: 1600 };
 
 // Un servidor chico: sharp usa un solo hilo por foto y no guarda fotos en su caché.
 sharp.concurrency(1);
@@ -58,21 +64,12 @@ export function scaleCrop(crop: Crop, from: { width: number; height: number }, t
   return { x, y, width: Math.max(1, Math.min(to.width - x, Math.round(crop.width * sx))), height: Math.max(1, Math.min(to.height - y, Math.round(crop.height * sy))) };
 }
 
-/** El recorte más grande posible al centro, con la forma pedida. */
-export function centerCrop(width: number, height: number, aspect: number): Crop {
-  if (width / height > aspect) {
-    const w = Math.round(height * aspect);
-    return { x: Math.round((width - w) / 2), y: 0, width: w, height };
-  }
-  const h = Math.round(width / aspect);
-  return { x: 0, y: Math.round((height - h) / 2), width, height: h };
+/** `mobileCrop`: el recorte del celular; 'auto' lo saca del de computadora. Solo cuenta si la forma lleva celular. */
+export function processPhoto(input: Buffer, spec: PhotoShape | PhotoSpec, crop: Crop | 'center', mobileCrop: Crop | 'auto' = 'auto') {
+  return oneAtATime(() => processPhotoNow(input, typeof spec === 'string' ? PHOTO_SHAPES[spec] : spec, crop, mobileCrop));
 }
 
-export function processPhoto(input: Buffer, shape: PhotoShape, crop: Crop | 'center') {
-  return oneAtATime(() => processPhotoNow(input, shape, crop));
-}
-
-async function processPhotoNow(input: Buffer, shape: PhotoShape, crop: Crop | 'center') {
+async function processPhotoNow(input: Buffer, spec: PhotoSpec, crop: Crop | 'center', mobileCrop: Crop | 'auto') {
   if (input.length > MAX_UPLOAD_BYTES) {
     throw new UserFacingError('La foto pesa más de 15 MB. Mándatela a ti misma por WhatsApp y descárgala de ahí; así pesa menos.');
   }
@@ -91,27 +88,35 @@ async function processPhotoNow(input: Buffer, shape: PhotoShape, crop: Crop | 'c
 
   // Medidas ya enderezadas según la cámara: el recorte se hizo sobre la foto como se ve en pantalla.
   const { width, height } = meta.autoOrient;
-  const aspect = PHOTO_SHAPES[shape].aspect;
+  const { aspect } = spec;
   const c = crop === 'center' ? centerCrop(width, height, aspect) : normalizeCrop(crop, width, height, aspect);
-  if (Math.min(c.width, c.height) < MIN_SHORT_SIDE) {
+  // Se mide el recorte, no la foto: acercarla de más también la deja borrosa.
+  if (Math.min(c.width, c.height) < (spec.minWidth ? Math.min(MIN_SHORT_SIDE, spec.minWidth) : MIN_SHORT_SIDE) || c.width < (spec.minWidth ?? 0)) {
     throw new UserFacingError('La foto quedó muy chica y se vería borrosa. Usa una foto más grande o acércala menos con el zoom.');
+  }
+  const auto = mobileCrop === 'auto';
+  const m = !spec.mobile ? null : auto ? mobileCropFor(c, { width, height }, aspect, spec.mobile) : normalizeCrop(mobileCrop, width, height, spec.mobile);
+  if (m && !auto && m.width < MIN_MOBILE_WIDTH) {
+    throw new UserFacingError('En el celular la foto quedó muy chica y se vería borrosa. Acércala menos con el zoom.');
   }
 
   // Un solo paso por versión (enderezar, recortar, achicar, WebP): la foto se codifica una sola vez.
   // sharp no copia los datos de la cámara (ubicación, modelo) si no se le pide: la foto sale limpia.
-  const version = (size: number, quality: number) =>
+  const version = (w: number, h: number, quality: number, r = c) =>
     sharp(input, SHARP_OPTS)
       .rotate()
-      .extract({ left: c.x, top: c.y, width: c.width, height: c.height })
-      .resize(size, size, { fit: 'inside', withoutEnlargement: true })
+      .extract({ left: r.x, top: r.y, width: r.width, height: r.height })
+      .resize(w, h, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality })
       .toBuffer({ resolveWithObject: true });
   try {
     // Una después de otra: así solo hay una foto decodificada en memoria a la vez.
-    const large = await version(LARGE, 82);
-    const small = await version(SMALL, 80);
+    const max = spec.large ?? LARGE;
+    const large = await version(max, max, 82);
+    const small = await version(SMALL, SMALL, 80);
+    const cel = m ? await version(MOBILE.width, MOBILE.height, 80, m) : null;
     // `crop` y `source`: el recorte que se usó y las medidas (enderezadas) de la foto que se recortó.
-    return { large: large.data, small: small.data, width: large.info.width, height: large.info.height, crop: c, source: { width, height } };
+    return { large: large.data, small: small.data, width: large.info.width, height: large.info.height, crop: c, source: { width, height }, mobile: m && cel ? { data: cel.data, width: cel.info.width, height: cel.info.height, crop: m, auto } : null };
   } catch (err) {
     console.error('[fotos] no se pudo procesar la foto', err);
     throw new UserFacingError(NOT_A_PHOTO);

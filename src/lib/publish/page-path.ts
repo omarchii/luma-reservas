@@ -1,9 +1,10 @@
+import { gallerySlotOf, isHomeGallery } from '@/lib/gallery/slots';
 import type { ChangeTarget } from './diff';
 
-const AREA_PATH = { equipo: '/nosotras#equipo', galeria: '/#galeria', contacto: '/contacto', inicio: '/' } as const;
+const AREA_PATH = { equipo: '/nosotras#equipo', galeria: '/#galeria', contacto: '/contacto', inicio: '/', clases: '/clases', nosotras: '/nosotras' } as const;
 
 function areaOf(t: ChangeTarget): keyof typeof AREA_PATH {
-  if (t.kind === 'gallery') return 'galeria';
+  if (t.kind === 'gallery') return isHomeGallery(t.slot) ? 'galeria' : (gallerySlotOf(t.slot)?.page ?? 'inicio');
   if (t.kind === 'setting') {
     // El Instagram y el enlace para reservar salen en el encabezado y el pie de todas las páginas, no solo en contacto.
     return t.key === 'redes' || t.key === 'reservas' ? 'inicio' : 'contacto';

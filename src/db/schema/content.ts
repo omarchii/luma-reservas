@@ -17,14 +17,19 @@ export const photo = pgTable('photo', {
    * Vacío sin original (las de antes de 0010) y en las de antes de 0011: esas abren centradas.
    */
   crop: jsonb('crop').$type<{ x: number; y: number; width: number; height: number }>(),
+  /**
+   * La misma foto como se ve en el celular, en los lugares donde ahí tiene otra forma. `crop` se mide como el de
+   * arriba; `auto`: salió sola del recorte de computadora. Vacío = en el celular se usa la de siempre.
+   */
+  mobile: jsonb('mobile').$type<{ key: string; width: number; height: number; crop: { x: number; y: number; width: number; height: number } | null; auto: boolean }>(),
   /** Medidas de la versión grande. */
   width: integer('width').notNull(),
   height: integer('height').notNull(),
-  /** Para qué se subió (PHOTO_PURPOSES): equipo, galeria_vertical, galeria_cuadrada o cuenta. Una foto solo va donde corresponde. */
+  /** Para qué se subió (PHOTO_PURPOSES): equipo, cuenta, lugar_N (un lugar de la página) o, en las de antes, galeria_vertical y galeria_cuadrada. Una foto solo va donde corresponde. */
   purpose: text('purpose').notNull(),
   createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
-}, (t) => [check('photo_purpose_check', sql`${t.purpose} in ('equipo', 'galeria_vertical', 'galeria_cuadrada', 'cuenta')`)]);
+}, (t) => [check('photo_purpose_check', sql`${t.purpose} in ('equipo', 'galeria_vertical', 'galeria_cuadrada', 'cuenta') or ${t.purpose} ~ '^lugar_([1-9]|1[0-3])$'`)]);
 
 /** Ajustes del estudio: una fila por grupo (contacto, direccion, horario, redes, reservas). */
 export const setting = pgTable('setting', {
@@ -99,7 +104,7 @@ export const profileChangeRequest = pgTable(
   ],
 );
 
-/** Los 3 espacios de la galería de la home: 1 = vertical, 2 y 3 = cuadrados. */
+/** Los 13 lugares con foto de la página (lib/gallery/slots.ts): 1 a 3 son la galería de Inicio. */
 export const gallerySlot = pgTable('gallery_slot', {
   slot: integer('slot').primaryKey(),
   photoId: uuid('photo_id').references(() => photo.id, { onDelete: 'set null' }),
@@ -107,7 +112,7 @@ export const gallerySlot = pgTable('gallery_slot', {
   version: integer('version').notNull().default(1),
   updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
   updatedAt: ts('updated_at').notNull().defaultNow(),
-}, (t) => [check('gallery_slot_check', sql`${t.slot} in (1, 2, 3)`)]);
+}, (t) => [check('gallery_slot_check', sql`${t.slot} between 1 and 13`)]);
 
 /** Avisos dentro del panel (la campanita). Uno por persona que lo recibe. */
 export const notification = pgTable(

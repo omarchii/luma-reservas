@@ -372,6 +372,7 @@ describe('diskPhotoPath', () => {
     expect(diskPhotoPath([`${id}-sm.webp`], dir)).toBe(path.join(dir, `${id}-sm.webp`));
     expect(diskPhotoPath([`${id}-lg.webp`], dir)).toBe(path.join(dir, `${id}-lg.webp`));
     expect(diskPhotoPath([`${id}-or.webp`], dir)).toBe(path.join(dir, `${id}-or.webp`));
+    expect(diskPhotoPath([`${id}-cel.webp`], dir)).toBe(path.join(dir, `${id}-cel.webp`));
   });
   it('rechaza subcarpetas, saltos hacia arriba y nombres raros', () => {
     for (const key of [

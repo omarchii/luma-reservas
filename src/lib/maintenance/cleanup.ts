@@ -78,6 +78,7 @@ export async function deletePhotoIfUnused(db: DbOrTx, storage: Pick<PhotoStorage
     await tx.delete(photo).where(eq(photo.id, id));
     await storage.delete(row.largeKey);
     await storage.delete(row.smallKey);
+    if (row.mobile) await storage.delete(row.mobile.key);
     // Las fotos acomodadas comparten la original: solo se borra cuando ya ninguna la usa.
     // Quien acomoda bloquea la foto de origen al conectar la nueva, así que esta revisión la ve.
     if (row.originalKey) {

@@ -49,7 +49,7 @@ function Top({ data }: { data: SectionData }) {
   }
   return (
     <span aria-hidden className="flex gap-1.5">
-      {data.photos.map((p) => (
+      {data.photos.slice(0, 4).map((p) => (
         <img key={p.slot} src={p.url} alt="" className="size-11 rounded-[12px] object-cover" />
       ))}
     </span>
@@ -89,7 +89,7 @@ function Lines({ data }: { data: SectionData }) {
     <>
       {n === 0 ? 'Todavía no hay fotos del estudio' : plural(n, 'foto del estudio', 'fotos del estudio')}
       <br />
-      en la portada de tu página
+      en tu página
     </>
   );
 }

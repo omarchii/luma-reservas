@@ -7,7 +7,7 @@ import { ConflictError, ListChangedError, UserFacingError } from '@/lib/errors';
 import { listGallery, saveGallerySlot } from '@/lib/gallery/service';
 import { assertCan, type Actor } from '@/lib/permissions/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
-import { GALLERY_SLOTS } from '@/lib/gallery/slots';
+import { placeName } from '@/lib/gallery/slots';
 import { SETTING_FIELD_LABELS, isSettingKey, type SettingKey } from '@/lib/settings/schemas';
 import { TEAM_FIELD_LABELS } from '@/lib/team/schemas';
 import { getSetting, saveSetting } from '@/lib/settings/service';
@@ -133,8 +133,7 @@ async function writeValue(db: DbOrTx, actor: Actor, storage: Storage, p: UndoPay
       const photoId = p.field === 'photo' ? p.value : view.photoId;
       if (!photoId) throw new UserFacingError(NOT_REVERTIBLE);
       await saveGallerySlot(db, actor, p.slot, { photoId, alt: p.field === 'alt' ? p.value : view.alt }, { expectedVersion: view.version, audit: false });
-      const label = GALLERY_SLOTS.find((s) => s.slot === p.slot)?.label.toLowerCase() ?? String(p.slot);
-      return { undo: { ...p, value: now, expect: p.value }, what: `${p.field === 'photo' ? 'la foto' : 'la descripción'} de la galería (${label})` };
+      return { undo: { ...p, value: now, expect: p.value }, what: `${p.field === 'photo' ? 'la foto' : 'la descripción'} ${placeName(p.slot)}` };
     }
   }
 }

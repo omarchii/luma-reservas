@@ -25,10 +25,10 @@ export function photoDir(env: Record<string, string | undefined> = process.env) 
 }
 
 /**
- * Nombre exacto que crea storePhoto: `<uuid en minúsculas>-sm.webp`, `-lg.webp` u `-or.webp` (la original,
- * que el recortador del panel carga para acomodar la foto; ya va sin datos de la cámara).
+ * Nombre exacto que crea storePhoto: `<uuid en minúsculas>-sm.webp`, `-lg.webp`, `-cel.webp` (la del celular) u
+ * `-or.webp` (la original, que el recortador del panel carga para acomodar la foto; ya va sin datos de la cámara).
  */
-const DISK_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-(sm|lg|or)\.webp$/;
+const DISK_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-(sm|lg|or|cel)\.webp$/;
 
 /**
  * Ruta en disco de una foto pedida por /fotos/[...key], o null si el nombre no es uno que el servidor

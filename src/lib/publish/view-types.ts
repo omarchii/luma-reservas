@@ -1,6 +1,6 @@
 import type { ChangeSide, ChangeTarget } from './diff';
 
-export type PhotoUrls = { small: string; large: string };
+export type PhotoUrls = { small: string; large: string; mobile?: string };
 
 /** Un renglón de "Vas a publicar", listo para la pantalla (fotos con dirección, no con clave). */
 export type ChangeView = {

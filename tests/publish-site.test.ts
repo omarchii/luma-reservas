@@ -27,7 +27,8 @@ describe('buildPublicSite', () => {
     expect(site.estudio.contacto.telefono).toBe('+52 998 407 8307');
     expect(site.estudio.horario.renglones[0]).toEqual({ dias: 'Lunes a sábado', horas: '6AM - 11AM · 5PM - 10PM' });
     expect(site.equipo.map((m) => m.name)).toEqual(SEED_TEAM.map((t) => t.name));
-    expect(site.galeria.map((g) => [g.slot, g.alt, g.photo])).toEqual([
+    expect(site.galeria).toHaveLength(13);
+    expect(site.galeria.filter((g) => g.slot <= 3).map((g) => [g.slot, g.alt, g.photo])).toEqual([
       [1, 'Arcos y diseño interior del estudio LÜMA', null],
       [2, 'Grupo de alumnas en el estudio LÜMA Pilates', null],
       [3, 'Reformers en el estudio LÜMA Pilates', null],

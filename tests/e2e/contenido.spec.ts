@@ -460,15 +460,15 @@ test.describe('Galería, con la dueña', () => {
   test.use({ storageState: DUENA });
 
   test('el acomodo de la web es el selector: cambia una foto, la describe y guarda con la barra', async ({ page }, info) => {
-    // Cada proyecto usa su propio espacio: la computadora la foto cuadrada 2, el teléfono la vertical 1.
+    // Cada proyecto usa su propio lugar: la computadora una cuadrada, el teléfono la grande.
     const desktop = info.project.name === 'computadora';
-    const n = desktop ? 2 : 1;
-    const aspect = desktop ? 1 : 3 / 4;
+    const n = desktop ? 'Galería, arriba' : 'Galería, la grande';
+    const aspect = desktop ? 1 : 1 / 2;
     await visit(page, '/panel/galeria');
-    const tile = page.getByRole('button', { name: new RegExp(`^Foto ${n},`) });
+    const tile = page.getByRole('button', { name: new RegExp(`^${n}`) });
     await tile.click();
     await expect(tile).toHaveAttribute('aria-current', 'true');
-    const slot = page.getByRole('region', { name: new RegExp(`^Foto ${n} `) });
+    const slot = page.getByRole('region', { name: `${n} Inicio` });
     await uploadPhoto(slot, desktop ? HORIZONTAL : VERTICAL);
     await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();
     await expect(slot.getByRole('button', { name: 'Cambiar foto' })).toBeVisible();
@@ -489,10 +489,47 @@ test.describe('Galería, con la dueña', () => {
     await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
 
     await reload(page);
-    await page.getByRole('button', { name: new RegExp(`^Foto ${n},`) }).click();
-    const again = page.getByRole('region', { name: new RegExp(`^Foto ${n} `) });
+    await tile.click();
+    const again = page.getByRole('region', { name: `${n} Inicio` });
     await expect(again.getByLabel('Descripción', { exact: true })).toHaveValue('Reformers frente a la ventana del estudio');
-    await expect(page.getByRole('button', { name: new RegExp(`^Foto ${n},`) }).locator('img')).toHaveAttribute('src', PHOTO_SRC);
+    await expect(tile.locator('img')).toHaveAttribute('src', PHOTO_SRC);
+  });
+
+  test('una portada: se acomoda una vez, el celular se ajusta solo y se puede mover aparte', async ({ page }, info) => {
+    // Cada proyecto usa su propia portada.
+    const desktop = info.project.name === 'computadora';
+    const pagina = desktop ? 'Clases' : 'Nosotras';
+    await visit(page, '/panel/galeria');
+    await page.getByRole('radio', { name: pagina, exact: true }).click();
+    const slot = page.getByRole('region', { name: `Portada ${pagina}` });
+    await slot.locator('input[type=file]').setInputFiles(HORIZONTAL);
+    const hoja = page.getByRole('dialog', { name: 'Acomodar la foto' });
+    await expect(hoja.getByText('Se ajusta sola.')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Mover solo el celular' }).click();
+    await hoja.getByRole('button', { name: 'Mover a la izquierda' }).click();
+    await hoja.getByRole('button', { name: 'Volver a la de computadora' }).click();
+    await expect(hoja.getByText('La moviste aparte.')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Que se ajuste sola' }).click();
+    await expect(hoja.getByText('Se ajusta sola.')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Usar así' }).click();
+    await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();
+    await expect(slot.getByText('En celular', { exact: true })).toBeVisible();
+    // Y de verdad carga, con su forma.
+    const cel = slot.locator('img[src$="-cel.webp"]');
+    await expect.poll(() => cel.evaluate((i: HTMLImageElement) => i.naturalWidth / i.naturalHeight)).toBeCloseTo(1.6, 1);
+    await slot.getByLabel('Descripción', { exact: true }).fill('Clase en el estudio');
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(page.getByText(SAVED_FOR_PUBLISH, { exact: true })).toBeVisible();
+
+    await reload(page);
+    await page.getByRole('radio', { name: pagina, exact: true }).click();
+    const img = page.getByRole('button', { name: /^Portada/ }).locator('img');
+    await expect(img).toHaveAttribute('src', PHOTO_SRC);
+    await expectPhotoShape(page, await img.getAttribute('src'), 16 / 7);
+    // Acomodar abre con la que está.
+    await page.getByRole('button', { name: 'Acomodar Portada' }).click();
+    await expect(hoja.getByText('Se ajusta sola.')).toBeVisible();
+    await hoja.getByRole('button', { name: 'Cancelar' }).click();
   });
 });
 
@@ -752,8 +789,8 @@ test.describe('Descartar y Deshacer', () => {
     test('en la galería, Deshacer devuelve lo escrito con la barra de guardar', async ({ page }) => {
       // La foto 3 (cuadrada) puede estar vacía: se le sube una sin guardar, así hay descripción y no queda nada cambiado.
       await visit(page, '/panel/galeria');
-      await page.getByRole('button', { name: /^Foto 3,/ }).click();
-      const slot = page.getByRole('region', { name: /^Foto 3 / });
+      await page.getByRole('button', { name: /^Galería, abajo/ }).click();
+      const slot = page.getByRole('region', { name: 'Galería, abajo Inicio' });
       await uploadPhoto(slot, HORIZONTAL);
       await expect(page.getByText('Listo, la foto se subió.')).toBeVisible();
       const alt = slot.getByLabel('Descripción', { exact: true });

@@ -1,4 +1,4 @@
-import { GALLERY_SLOTS } from '@/lib/gallery/slots';
+import { gallerySlotOf, placeName, sideShape } from '@/lib/gallery/slots';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { SETTING_FIELD_LABELS, SETTING_KEYS, type SettingKey } from '@/lib/settings/schemas';
 import { TEAM_FIELD_LABELS, TEAM_ROLES, roleOfKind } from '@/lib/team/schemas';
@@ -30,7 +30,7 @@ export function auditKeyOf(t: ChangeTarget): { entity: string; entityId?: string
 /** Un lado del "antes y ahora". `P` es la foto: claves en el servidor, direcciones en la pantalla. */
 export type ChangeSide<P = SitePhoto> =
   | { type: 'text'; text: string }
-  | { type: 'photo'; photo: P | null; shape: 'retrato' | 'cuadrada' }
+  | { type: 'photo'; photo: P | null; shape: 'retrato' | 'cuadrada' | 'horizontal' }
   | { type: 'list'; items: string[] }
   | { type: 'none' };
 
@@ -214,13 +214,16 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
 
   for (const g of current.galeria) {
     const old = published.galeria.find((x) => x.slot === g.slot);
-    const shape = GALLERY_SLOTS.find((s) => s.slot === g.slot)?.shape ?? 'cuadrada';
+    // Un lugar que la copia publicada no conocía y sigue sin foto: en la página está la de la web.
+    if (!old && !g.photo) continue;
+    const shape = sideShape(gallerySlotOf(g.slot)?.aspect ?? 1);
+    const name = placeName(g.slot);
     if (photoId(old?.photo) !== photoId(g.photo)) {
       out.push(
         make(
           { kind: 'gallery', slot: g.slot, field: 'photo' },
-          `Cambió la foto ${g.slot} de la galería`,
-          `La foto ${g.slot} de la galería quedó como está en tu página.`,
+          `Cambió la foto ${name}`,
+          `La foto ${name} quedó como está en tu página.`,
           { type: 'photo', photo: old?.photo ?? null, shape },
           { type: 'photo', photo: g.photo, shape },
           'galeria.editar',
@@ -233,8 +236,8 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
       out.push(
         make(
           { kind: 'gallery', slot: g.slot, field: 'alt' },
-          `Cambió la descripción de la foto ${g.slot} de la galería`,
-          `La descripción de la foto ${g.slot} quedó como está en tu página.`,
+          `Cambió la descripción de la foto ${name}`,
+          `La descripción de la foto ${name} quedó como está en tu página.`,
           { type: 'text', text: old?.alt || 'Sin descripción' },
           { type: 'text', text: g.alt || 'Sin descripción' },
           'galeria.editar',

@@ -32,7 +32,7 @@ describe('migración de 1D', () => {
 
   it('CHECK rechaza valores que el código no usa', async () => {
     await expect(db.insert(teamMember).values({ name: 'X', role: 'Y', kind: 'otra', sortOrder: 99 })).rejects.toThrow();
-    await expect(db.insert(gallerySlot).values({ slot: 4 })).rejects.toThrow();
+    await expect(db.insert(gallerySlot).values({ slot: 14 })).rejects.toThrow();
     await expect(db.insert(photo).values({ id: randomUUID(), smallKey: 'a', largeKey: 'b', width: 1, height: 1, purpose: 'otra' })).rejects.toThrow();
   });
 

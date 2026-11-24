@@ -29,7 +29,7 @@ describe('datos de la web', () => {
     }
     for (const t of SEED_TEAM) expect(teamInput.safeParse({ ...t, photoId: null }).success, t.name).toBe(true);
     expect(SEED_TEAM.map((t) => t.name)).toEqual(['Ximena', 'Valeria', 'Angelia', 'Mary Tere', 'Gaby', 'Vero', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan']);
-    expect(SEED_GALLERY.map((g) => g.slot)).toEqual([1, 2, 3]);
+    expect(SEED_GALLERY.map((g) => g.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   });
 });
 
@@ -42,7 +42,7 @@ describe('seedContent', () => {
     expect(team[0]).toMatchObject({ name: 'Ximena', kind: 'fundadora', sortOrder: 1, visible: true, photoId: null });
     expect(team[7]).toMatchObject({ name: 'Andrea Silva Tappan', kind: 'instructora', sortOrder: 8 });
     const g = await listGallery(db, memoryStorage());
-    expect(g[0].alt).toBe('Arcos y diseño interior del estudio LÜMA');
+    expect(g.find((s) => s.slot === 1)!.alt).toBe('Arcos y diseño interior del estudio LÜMA');
   });
 
   it('no repite ni pisa lo que ya cambió la dueña', async () => {
