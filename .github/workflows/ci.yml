@@ -1,8 +1,9 @@
 name: CI
-# Railway espera a que todo esto salga bien antes de publicar. Va en varias máquinas a la vez para tardar menos.
+# Railway espera a que todo esto salga bien antes de publicar. Va en muchas máquinas a la vez para tardar menos:
+# cada una tarda casi 2 minutos en prepararse, así que cada grupo lleva alrededor de un minuto de pruebas.
 on:
   push:
-    branches: [main]
+    branches: [main, ci-rapida]
   pull_request:
     branches: [main]
 
@@ -11,32 +12,19 @@ permissions:
 
 jobs:
   revisar:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm exec tsc --noEmit
-      - run: pnpm test:pg
-      - run: pnpm build
-        env:
-          # El build no revisa variables (lo hace el arranque), pero next.config lee R2_PUBLIC_URL para la CSP.
-          R2_PUBLIC_URL: https://fotos.lumapilates.mx
-
-  pruebas:
-    name: pruebas (${{ matrix.parte }} de 2)
+    name: revisar (${{ matrix.paso }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2]
+        include:
+          - paso: estilo
+            run: pnpm lint
+          - paso: tipos y Postgres
+            run: pnpm exec tsc --noEmit && pnpm test:pg
+          - paso: armado
+            run: pnpm build
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -45,7 +33,28 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test --shard=${{ matrix.parte }}/2
+      - run: ${{ matrix.run }}
+        env:
+          # El build no revisa variables (lo hace el arranque), pero next.config lee R2_PUBLIC_URL para la CSP.
+          R2_PUBLIC_URL: https://fotos.lumapilates.mx
+
+  pruebas:
+    name: pruebas (${{ matrix.parte }} de 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test --shard=${{ matrix.parte }}/4
 
   navegador:
     name: navegador (${{ matrix.grupo }})
@@ -55,18 +64,31 @@ jobs:
       fail-fast: false
       matrix:
         # Cada grupo tiene su servidor y su base: no dependen uno de otro (--no-deps), salvo de "preparar".
-        # "resto" lleva todo lo que no está en otro grupo: un archivo nuevo cae ahí solo.
+        # Los "resto" llevan todo lo que no está nombrado en otro grupo de su tamaño: un archivo o un bloque
+        # nuevo cae ahí solo. Un *proyecto* nuevo de Playwright hay que agregarlo aquí.
         include:
-          - grupo: computadora contenido
-            pruebas: --project=computadora --grep "preparar|contenido.spec"
+          - grupo: tableta y solicitudes
+            pruebas: '--project=tableta --project=solicitudes'
+          - grupo: computadora publicar
+            pruebas: '--project=computadora --grep "preparar|publicar\.spec"'
+          - grupo: computadora accesibilidad y usuarios
+            pruebas: '--project=computadora --grep "preparar|accesibilidad\.spec|usuarios\.spec"'
+          - grupo: computadora estudio y equipo
+            pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña) "'
+          - grupo: computadora fotos
+            pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña) "'
+          - grupo: computadora formularios
+            pruebas: '--project=computadora --grep "preparar|contenido\.spec\.ts (Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
           - grupo: computadora resto
-            pruebas: --project=tableta --project=computadora --grep-invert "contenido.spec"
+            pruebas: '--project=computadora --grep-invert "publicar\.spec|accesibilidad\.spec|usuarios\.spec|contenido\.spec\.ts (Datos del estudio, con la dueña|Equipo, con la dueña|Equipo: lista y orden, con la dueña|Galería, con la dueña|Acomodar la foto, con la dueña|Ver como, con la dueña|Descartar y Deshacer|con la coach|Usuarios, con la dueña|Ficha de una coach, con la dueña|Buscador, con la dueña|Barra de guardar, con la dueña) "'
+          - grupo: telefono accesibilidad
+            pruebas: '--project=telefono --grep "preparar|accesibilidad\.spec"'
+          - grupo: telefono publicar
+            pruebas: '--project=telefono --grep "preparar|publicar\.spec|publicar-coach\.spec"'
           - grupo: telefono contenido
-            pruebas: --project=telefono --grep "preparar|contenido.spec|accesibilidad.spec"
+            pruebas: '--project=telefono --grep "preparar|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
           - grupo: telefono resto
-            pruebas: --project=telefono --grep-invert "contenido.spec|accesibilidad.spec"
-          - grupo: solicitudes
-            pruebas: --project=solicitudes
+            pruebas: '--project=telefono --grep-invert "accesibilidad\.spec|publicar\.spec|publicar-coach\.spec|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
