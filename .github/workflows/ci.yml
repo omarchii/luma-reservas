@@ -55,13 +55,18 @@ jobs:
       fail-fast: false
       matrix:
         # Cada grupo tiene su servidor y su base: no dependen uno de otro (--no-deps), salvo de "preparar".
+        # "resto" lleva todo lo que no está en otro grupo: un archivo nuevo cae ahí solo.
         include:
-          - grupo: computadora
-            proyectos: --project=tableta --project=computadora
-          - grupo: telefono
-            proyectos: --project=telefono
+          - grupo: computadora contenido
+            pruebas: --project=computadora --grep "preparar|contenido.spec"
+          - grupo: computadora resto
+            pruebas: --project=tableta --project=computadora --grep-invert "contenido.spec"
+          - grupo: telefono contenido
+            pruebas: --project=telefono --grep "preparar|contenido.spec|accesibilidad.spec"
+          - grupo: telefono resto
+            pruebas: --project=telefono --grep-invert "contenido.spec|accesibilidad.spec"
           - grupo: solicitudes
-            proyectos: --project=solicitudes
+            pruebas: --project=solicitudes
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -71,10 +76,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.proyectos }}
+      - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: navegador-${{ matrix.grupo }}
+          name: navegador ${{ matrix.grupo }}
           path: test-results
           retention-days: 7

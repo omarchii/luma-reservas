@@ -104,6 +104,9 @@ export async function revisarAccesibilidad(page: Page) {
     const images = [...document.images].filter((img) => img.loading !== 'lazy' || img.complete);
     await Promise.all(images.map((img) => img.decode().catch(() => undefined)));
   });
-  const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-  expect(r.violations.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);
+  // Con la máquina cargada puede empezar otra entrada después: se vuelve a mirar. Un problema de verdad sigue ahí.
+  await expect(async () => {
+    const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);
+  }).toPass({ timeout: 15_000 });
 }

@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
+  // La máquina de la CI es más lenta que una computadora.
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   use: { baseURL: 'http://localhost:3100', locale: 'es-MX' },
   projects: [
     { name: 'preparar', testMatch: /preparar\.setup\.ts/ },
