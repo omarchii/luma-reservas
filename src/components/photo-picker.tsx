@@ -333,7 +333,7 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
               <Cropper
                 image={source.url}
                 // Al acomodar, abre en el recorte de ahora (si la foto lo guardó); al subir, centrada.
-                initialCroppedAreaPixels={area ?? initialArea}
+                initialCroppedAreaPixels={initialArea}
                 crop={crop}
                 zoom={zoom}
                 aspect={aspect}
