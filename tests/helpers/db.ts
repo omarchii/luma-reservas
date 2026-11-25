@@ -1,15 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { createDb, type Db } from '@/db';
-import { runMigrations } from '@/db/migrate';
+import { readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
+import { inject } from 'vitest';
+import type { Db } from '@/db';
+import * as schema from '@/db/schema';
 import { user, userPermission } from '@/db/schema';
 import { DEFAULT_ROLE_TEMPLATES, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import type { Actor } from '@/lib/permissions/service';
 
-/** Base nueva en memoria, con todas las migraciones aplicadas. */
+let base: Promise<Blob> | undefined;
+
+/** Base nueva en memoria, con todas las migraciones aplicadas: copia de la que prepara global-setup.ts. */
 export async function createTestDb(): Promise<Db> {
-  const db = createDb('pglite:memory');
-  await runMigrations(db, 'pglite:memory');
-  return db;
+  base ??= readFile(inject('baseLista')).then((b) => new Blob([new Uint8Array(b)]));
+  const client = await PGlite.create({ loadDataDir: await base });
+  return drizzle({ client, schema }) as unknown as Db;
 }
 
 /** Inserta una persona activa con los permisos indicados (o los de la plantilla de su rol). */
