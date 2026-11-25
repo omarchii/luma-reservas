@@ -1,7 +1,8 @@
 name: CI
+# Railway espera a que todo esto salga bien antes de publicar. Va en varias máquinas a la vez para tardar menos.
 on:
   push:
-    branches: [main, nucleo-1d]
+    branches: [main, ci-rapida]
   pull_request:
     branches: [main]
 
@@ -11,7 +12,7 @@ permissions:
 jobs:
   revisar:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -22,9 +23,58 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm exec tsc --noEmit
-      - run: pnpm test
       - run: pnpm test:pg
       - run: pnpm build
         env:
           # El build no revisa variables (lo hace el arranque), pero next.config lee R2_PUBLIC_URL para la CSP.
           R2_PUBLIC_URL: https://fotos.lumapilates.mx
+
+  pruebas:
+    name: pruebas (${{ matrix.parte }} de 2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test --shard=${{ matrix.parte }}/2
+
+  navegador:
+    name: navegador (${{ matrix.grupo }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Cada grupo tiene su servidor y su base: no dependen uno de otro (--no-deps), salvo de "preparar".
+        include:
+          - grupo: computadora
+            proyectos: --project=tableta --project=computadora
+          - grupo: telefono
+            proyectos: --project=telefono
+          - grupo: solicitudes
+            proyectos: --project=solicitudes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.proyectos }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: navegador-${{ matrix.grupo }}
+          path: test-results
+          retention-days: 7

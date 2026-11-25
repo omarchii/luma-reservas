@@ -18,6 +18,9 @@ export default defineConfig({
     { name: 'solicitudes', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.flujo\.ts/, dependencies: ['computadora', 'telefono', 'tableta'] },
   ],
   workers: 1,
+  // En la CI se intenta una vez más: una carga lenta no frena una publicación, pero queda marcada como "flaky".
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['list'], ['github']] : 'list',
   webServer: {
     // Si Playwright se lanzó con `npx -p pnpm …`, pnpm ya está en el PATH.
     command: 'pnpm e2e:server',
