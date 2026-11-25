@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { publication } from '@/db/schema';
-import { buildPublicSite } from './site';
+import { buildPublicSite, type SiteSnapshot } from './site';
 
 /** Dos `db:seed` a la vez (dos despliegues seguidos) no deben crear dos publicaciones de arranque. Llamar al inicio de la transacción. */
 async function lockStartup(db: DbOrTx) {
@@ -47,4 +47,21 @@ export async function refreshStartupPublication(db: DbOrTx): Promise<boolean> {
     await tx.update(publication).set({ snapshot: await buildPublicSite(tx) }).where(eq(publication.numero, startup.numero));
     return true;
   });
+}
+
+/**
+ * Un lugar nuevo con la foto que la página ya muestra: se agrega a la última copia publicada (si no lo tenía), para
+ * que no cuente como cambio. Nunca pisa un lugar que esa copia ya conocía.
+ */
+export async function addPlaceToPublished(tx: DbOrTx, slot: number): Promise<boolean> {
+  const [done] = await tx.select().from(publication).where(eq(publication.status, 'lista')).orderBy(desc(publication.numero)).limit(1).for('update');
+  const snapshot = done?.snapshot as SiteSnapshot | undefined;
+  if (!snapshot || !Array.isArray(snapshot.galeria) || snapshot.galeria.some((g) => g.slot === slot && g.photo)) return false;
+  const place = (await buildPublicSite(tx)).galeria.find((g) => g.slot === slot);
+  if (!place?.photo) return false;
+  await tx
+    .update(publication)
+    .set({ snapshot: { ...snapshot, galeria: [...snapshot.galeria.filter((g) => g.slot !== slot), place] } })
+    .where(eq(publication.numero, done.numero));
+  return true;
 }

@@ -11,7 +11,7 @@ import type { TeamKind } from '@/lib/team/schemas';
 export const SITE_FORMAT = 1;
 
 /** La foto se guarda por su clave en el almacén, no por su dirección: la dirección depende de dónde corre el sistema. */
-export type SitePhoto = { id: string; smallKey: string; largeKey: string; width: number; height: number };
+export type SitePhoto = { id: string; smallKey: string; largeKey: string; width: number; height: number; mobile?: { key: string; width: number; height: number } };
 export type SiteMember = { id: string; name: string; role: string; certification: string; bio: string; kind: TeamKind; photo: SitePhoto | null };
 export type SiteGallerySlot = { slot: number; alt: string; photo: SitePhoto | null };
 export type SiteSnapshot = {
@@ -20,6 +20,11 @@ export type SiteSnapshot = {
   equipo: SiteMember[];
   galeria: SiteGallerySlot[];
 };
+
+export function toSitePhoto(p: typeof photo.$inferSelect): SitePhoto {
+  const base = { id: p.id, smallKey: p.smallKey, largeKey: p.largeKey, width: p.width, height: p.height };
+  return p.mobile ? { ...base, mobile: { key: p.mobile.key, width: p.mobile.width, height: p.mobile.height } } : base;
+}
 
 /**
  * Todo lo que sale en la página, tal como está guardado ahora. Solo lo público: nada de cuentas,
@@ -37,7 +42,7 @@ export async function buildPublicSite(db: DbOrTx): Promise<SiteSnapshot> {
   const slots = await db.select().from(gallerySlot);
   const ids = [...members.map((m) => m.photoId), ...slots.map((s) => s.photoId)].filter((v): v is string => !!v);
   const rows = ids.length ? await db.select().from(photo).where(inArray(photo.id, [...new Set(ids)])) : [];
-  const photos = new Map(rows.map((p) => [p.id, { id: p.id, smallKey: p.smallKey, largeKey: p.largeKey, width: p.width, height: p.height }]));
+  const photos = new Map(rows.map((p) => [p.id, toSitePhoto(p)]));
   const photoOf = (id: string | null) => (id ? (photos.get(id) ?? null) : null);
 
   return {

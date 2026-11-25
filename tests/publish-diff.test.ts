@@ -105,12 +105,21 @@ describe('diffSite', () => {
     expect(diffSite(base(), hidden).map((x) => x.id)).toEqual(['equipo:b:visible']);
   });
 
+  it('un lugar que lo publicado no conoce: sin foto no cuenta; con foto, sí, y no hay a qué regresarlo', () => {
+    const now = base();
+    now.galeria.push({ slot: 7, alt: 'Portada', photo: null });
+    expect(diffSite(base(), now)).toEqual([]);
+    now.galeria[3].photo = foto('portada');
+    const [c] = diffSite(base(), now);
+    expect(c).toMatchObject({ id: 'galeria:7:photo', summary: 'Cambió la foto «Portada» de Clases', revertible: false, after: { shape: 'horizontal' } });
+  });
+
   it('la galería: foto y descripción por separado', () => {
     const now = base();
     now.galeria[1] = { slot: 2, alt: 'Alumnas', photo: foto('nueva') };
     expect(diffSite(base(), now).map((c) => [c.id, c.summary, c.permission])).toEqual([
-      ['galeria:2:photo', 'Cambió la foto 2 de la galería', 'galeria.editar'],
-      ['galeria:2:alt', 'Cambió la descripción de la foto 2 de la galería', 'galeria.editar'],
+      ['galeria:2:photo', 'Cambió la foto «Galería, arriba» de Inicio', 'galeria.editar'],
+      ['galeria:2:alt', 'Cambió la descripción de la foto «Galería, arriba» de Inicio', 'galeria.editar'],
     ]);
   });
 

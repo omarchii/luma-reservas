@@ -26,7 +26,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/panel', label: 'Inicio', description: '', icon: 'home', group: 'inicio', anyOf: null },
   { href: '/panel/estudio', label: 'Estudio', description: 'Teléfono, dirección, horario y redes', icon: 'store', group: 'pagina', anyOf: ['estudio.ver'] },
   { href: '/panel/equipo', label: 'Equipo', description: 'Coaches y fundadoras que salen en tu página', icon: 'team', group: 'pagina', anyOf: ['equipo.editar', 'perfil.aprobar'] },
-  { href: '/panel/galeria', label: 'Galería', description: 'Las 3 fotos del estudio en tu página', icon: 'gallery', group: 'pagina', anyOf: ['galeria.editar'] },
+  { href: '/panel/galeria', label: 'Galería', description: 'Las fotos de tu página', icon: 'gallery', group: 'pagina', anyOf: ['galeria.editar'] },
   { href: '/panel/mi-perfil', label: 'Mi perfil', description: 'Tu bio, tu certificación y tu foto', icon: 'profile', group: 'pagina', anyOf: ['perfil.proponer'] },
   { href: '/panel/publicar', label: 'Publicar', description: 'Revisa tus cambios y publícalos en tu página', icon: 'publish', group: 'pagina', anyOf: ['web.publicar'], sidebar: false, badgeLabel: 'sin publicar' },
   { href: '/panel/usuarios', label: 'Usuarios', description: 'Quién entra al panel y qué puede hacer', icon: 'users', group: 'accesos', anyOf: ['cuentas.gestionar'] },

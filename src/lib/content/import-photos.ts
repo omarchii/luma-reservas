@@ -2,10 +2,10 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { gallerySlot, teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
-import { GALLERY_SLOTS } from '@/lib/gallery/service';
+import { gallerySlotOf, isHomeGallery, placeName } from '@/lib/gallery/slots';
 import { storePhoto } from '@/lib/photos/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
-import { refreshStartupPublication } from '@/lib/publish/startup';
+import { addPlaceToPublished, refreshStartupPublication } from '@/lib/publish/startup';
 import { SEED_GALLERY, SEED_TEAM } from './seed-data';
 
 /** Otra persona cambió la ficha o el espacio mientras se subía la foto: se deshace y se salta. */
@@ -45,7 +45,7 @@ export async function importWebPhotos(db: Db, storage: PhotoStorage, readImage: 
   }
 
   for (const g of SEED_GALLERY) {
-    const def = GALLERY_SLOTS.find((s) => s.slot === g.slot)!;
+    const def = gallerySlotOf(g.slot)!;
     const [existing] = await db.select().from(gallerySlot).where(eq(gallerySlot.slot, g.slot));
     if (existing?.photoId) continue;
     const data = await readImage(g.photoFile);
@@ -65,15 +65,17 @@ export async function importWebPhotos(db: Db, storage: PhotoStorage, readImage: 
             .returning({ slot: gallerySlot.slot });
           if (inserted.length === 0) throw new Skip();
         }
+        // La página ya muestra esta foto en ese lugar: entra a lo publicado, para que no salga como cambio por publicar.
+        if (!isHomeGallery(g.slot)) await addPlaceToPublished(tx, g.slot);
         await logAudit(tx, {
           actorId: null,
           action: 'contenido.importar_foto',
           entity: 'galeria',
           entityId: String(g.slot),
-          summary: `Trajo la foto de la galería (${def.label.toLowerCase()}) desde la web`,
+          summary: `Trajo la foto ${placeName(g.slot)} desde la web`,
         });
       });
-      done.push(`Foto ${g.slot} de la galería lista.`);
+      done.push(`Foto ${placeName(g.slot)} lista.`);
     } catch (error) {
       if (!(error instanceof Skip)) throw error;
     }

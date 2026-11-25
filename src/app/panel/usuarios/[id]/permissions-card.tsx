@@ -27,7 +27,7 @@ const GROUPS: { title: string; items: { key: PermissionKey; label: string; descr
       { key: 'estudio.ver', label: 'Ver los datos del estudio', description: 'Teléfono, dirección y horarios, sin cambiarlos.' },
       { key: 'estudio.editar', label: 'Editar los datos del estudio', description: 'Horario, dirección, contacto y redes.' },
       { key: 'equipo.editar', label: 'Editar el equipo', description: 'Fichas de todas, orden y quién se muestra.' },
-      { key: 'galeria.editar', label: 'Editar la galería', description: 'Las 3 fotos del estudio y sus descripciones.' },
+      { key: 'galeria.editar', label: 'Editar la galería', description: 'Las fotos de tu página y sus descripciones, menos las del equipo.' },
       // Sin "guardados": esa palabra es la señal de que algo terminó de guardarse.
       { key: 'web.publicar', label: 'Publicar', description: 'Mandar a lumapilates.mx los cambios que ya están listos.' },
     ],

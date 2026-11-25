@@ -30,7 +30,9 @@ describe('publicSiteFor', () => {
     expect(site.publicacion.numero).toBe(1);
     expect(site.estudio.contacto.telefono).toBe('+52 998 407 8307');
     expect(site.equipo[0]).toEqual({ name: 'Ximena', role: 'Co-Fundadora', certification: 'Barista UMAMI', bio: '', kind: 'fundadora', photo: null });
-    expect(site.galeria).toHaveLength(3);
+    // La web de antes exige justo 3; los demás lugares van aparte.
+    expect(site.galeria.map((g) => g.slot)).toEqual([1, 2, 3]);
+    expect(site.fotos.map((g) => g.slot).sort((a, b) => a - b)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   });
 
   it('la puerta solo entrega la lista permitida de datos del estudio', async () => {

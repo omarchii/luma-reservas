@@ -7,6 +7,7 @@ import { formatWhen } from '@/lib/dates';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { assertCan, type Actor } from '@/lib/permissions/service';
 import type { PhotoStorage } from '@/lib/photos/storage';
+import { placeName } from '@/lib/gallery/slots';
 import { SETTING_LABELS } from '@/lib/settings/schemas';
 import { invalidSettingKeys } from '@/lib/settings/service';
 import { auditKeyOf, diffSite, missingAltSlots, type ChangeSide, type SiteChange } from './diff';
@@ -259,7 +260,7 @@ async function reviewableChanges(db: DbOrTx, viewerId: string, changes: SiteChan
 
 function sideView(s: ChangeSide, storage: Pick<PhotoStorage, 'url'>): ChangeSide<PhotoUrls> {
   if (s.type !== 'photo') return s;
-  return { ...s, photo: s.photo ? { small: storage.url(s.photo.smallKey), large: storage.url(s.photo.largeKey) } : null };
+  return { ...s, photo: s.photo ? { small: storage.url(s.photo.smallKey), large: storage.url(s.photo.largeKey), ...(s.photo.mobile && { mobile: storage.url(s.photo.mobile.key) }) } : null };
 }
 
 async function userName(db: DbOrTx, id: string | null) {
@@ -318,7 +319,7 @@ function subjectOf(t: SiteChange['target'], published: SiteSnapshot, current: Si
     case 'order':
       return 'el equipo';
     case 'gallery':
-      return `la galería, foto ${t.slot}`;
+      return placeName(t.slot);
     case 'setting':
       return SETTING_LABELS[t.key];
     default: {

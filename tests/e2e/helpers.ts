@@ -64,23 +64,22 @@ export async function expectPhotoShape(page: Page, smallUrl: string | null, aspe
   for (const v of [small, large]) expect(Math.abs(v.width - v.height * aspect), JSON.stringify(v)).toBeLessThanOrEqual(1);
   expect(Math.max(small.width, small.height)).toBe(960);
   expect(Math.max(large.width, large.height)).toBeGreaterThan(960);
-  expect(Math.max(large.width, large.height)).toBeLessThanOrEqual(2048);
+  expect(Math.max(large.width, large.height)).toBeLessThanOrEqual(2560);
 }
 
 /** Si algún espacio de la galería tiene foto sin descripción, la describe y guarda (así la publicación no lleva fotos decorativas). */
 export async function ensureGalleryDescribed(page: Page) {
   await visit(page, '/panel/galeria');
-  // El acomodo de la web es el selector: cada foto abre su editor.
-  const total = await page.getByRole('button', { name: /^Foto \d+,/ }).count();
-  expect(total, 'no se encontraron espacios de foto en Galería').toBeGreaterThan(0);
+  // El acomodo de la web es el selector: cada foto abre su editor. Una pestaña por página.
   let changed = false;
-  for (let n = 1; n <= total; n++) {
-    await page.getByRole('button', { name: new RegExp(`^Foto ${n},`) }).click();
-    const slot = page.getByRole('region', { name: new RegExp(`^Foto ${n} `) });
-    await expect(slot).toBeVisible();
-    if ((await slot.getByText('Sin descripción, la foto se toma como decorativa.').count()) === 0) continue;
-    await slot.getByLabel('Descripción', { exact: true }).fill('Reformers frente a la ventana del estudio');
-    changed = true;
+  for (const pagina of ['Inicio', 'Clases', 'Nosotras', 'Contacto']) {
+    await page.getByRole('radio', { name: pagina, exact: true }).click();
+    const sin = page.getByRole('region', { name: new RegExp(`Elige una foto de ${pagina}`) }).getByRole('button', { name: /sin descripción/ });
+    while ((await sin.count()) > 0) {
+      await sin.first().click();
+      await page.getByLabel('Descripción', { exact: true }).fill('Reformers frente a la ventana del estudio');
+      changed = true;
+    }
   }
   if (!changed) return;
   await page.getByRole('button', { name: 'Guardar cambios' }).click();

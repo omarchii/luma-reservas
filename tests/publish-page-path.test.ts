@@ -7,6 +7,9 @@ describe('a dónde lleva "Ver mi página"', () => {
   });
   it('solo galería: la galería del inicio', () => {
     expect(pagePath([{ kind: 'gallery', slot: 1, field: 'photo' }])).toBe('/#galeria');
+    expect(pagePath([{ kind: 'gallery', slot: 6, field: 'photo' }])).toBe('/');
+    expect(pagePath([{ kind: 'gallery', slot: 7, field: 'photo' }])).toBe('/clases');
+    expect(pagePath([{ kind: 'gallery', slot: 13, field: 'photo' }])).toBe('/contacto');
   });
   it('solo estudio: contacto', () => {
     expect(pagePath([{ kind: 'setting', key: 'contacto', field: 'telefono' }])).toBe('/contacto');

@@ -99,6 +99,13 @@
       "when": 1795282574563,
       "tag": "0013_foto-de-cuenta",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795562460223,
+      "tag": "0014_galeria-13",
+      "breakpoints": true
     }
   ]
 }

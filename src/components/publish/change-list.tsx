@@ -19,12 +19,20 @@ function SideBox({ side, subject, now = false }: { side: ChangeSide<PhotoUrls>; 
   const box = cn('min-w-0 rounded-md px-4 py-3.5 text-base leading-normal', now ? 'bg-ok-soft text-ink' : 'bg-tint text-muted-foreground');
   const tag = <span className={cn(EYEBROW, now ? 'text-ok' : 'text-muted-foreground')}>{label}</span>;
   if (side.type === 'photo') {
-    const shape = side.shape === 'retrato' ? 'aspect-[3/4] max-w-[160px]' : 'aspect-square max-w-[200px]';
+    const shape = { retrato: 'aspect-[3/4] max-w-[160px]', cuadrada: 'aspect-square max-w-[200px]', horizontal: 'aspect-[16/9] max-w-[280px]' }[side.shape];
     return (
       <div className={box}>
         {tag}
         {side.photo ? (
-          <img src={side.photo.small} alt={photoAlt(subject, now)} className={cn('w-full rounded-xl object-cover', shape)} />
+          <div className="flex flex-wrap items-end gap-3">
+            <img src={side.photo.small} alt={photoAlt(subject, now)} className={cn('w-full rounded-xl object-cover', shape)} />
+            {side.photo.mobile && (
+              <figure className="flex flex-col gap-1">
+                <img src={side.photo.mobile} alt="" className="max-h-[120px] w-auto max-w-[120px] rounded-xl" />
+                <figcaption className="text-sm">En celular</figcaption>
+              </figure>
+            )}
+          </div>
         ) : (
           <span className={cn('flex w-full items-center justify-center rounded-xl bg-sunk text-sm text-muted-foreground', shape)}>Sin foto</span>
         )}

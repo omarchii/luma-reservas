@@ -2,11 +2,15 @@ import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, gallerySlot, teamMember } from '@/db/schema';
+import { auditLog, gallerySlot, publication, teamMember } from '@/db/schema';
 import { importWebPhotos } from '@/lib/content/import-photos';
 import { seedContent } from '@/lib/content/seed';
 import { listGallery } from '@/lib/gallery/service';
 import { storePhoto } from '@/lib/photos/service';
+import { diffSite } from '@/lib/publish/diff';
+import { addPlaceToPublished, ensureStartupPublication } from '@/lib/publish/startup';
+import { buildPublicSite, type SiteSnapshot } from '@/lib/publish/site';
+import { makeMember } from './helpers/db';
 import { memoryStorage } from '@/lib/photos/storage';
 import { syncCatalog } from '@/lib/permissions/service';
 import { listTeam } from '@/lib/team/service';
@@ -24,7 +28,7 @@ beforeEach(async () => {
   db = await createTestDb();
   await syncCatalog(db);
   await seedContent(db);
-  img ??= await sharp({ create: { width: 600, height: 800, channels: 3, background: '#b2665a' } }).jpeg().toBuffer();
+  img ??= await sharp({ create: { width: 1920, height: 2560, channels: 3, background: '#b2665a' } }).jpeg().toBuffer();
   read = [];
 });
 
@@ -36,10 +40,11 @@ describe('importWebPhotos', () => {
   it('pone las fotos de la web en el equipo y la galería, con bitácora', async () => {
     const storage = memoryStorage();
     const done = await importWebPhotos(db, storage, readImage);
-    expect(done).toHaveLength(11);
+    expect(done).toHaveLength(21);
     expect(done[0]).toBe('Foto de Ximena lista.');
-    expect(done.at(-1)).toBe('Foto 3 de la galería lista.');
-    expect(storage.files.size).toBe(33);
+    expect(done.at(-1)).toBe('Foto «El estudio» de Contacto lista.');
+    // 21 fotos por 3 versiones (chica, grande y original) y 10 con la del celular.
+    expect(storage.files.size).toBe(73);
     expect(read).toContain('instructoras/angelina.webp');
 
     const team = await listTeam(db, storage);
@@ -47,17 +52,19 @@ describe('importWebPhotos', () => {
     // Las fotos traídas de la web guardan su original: así se pueden acomodar.
     expect(team.every((t) => t.photo?.original)).toBe(true);
     const g = await listGallery(db, storage);
-    expect(g.map((s) => [s.slot, !!s.photo, s.version])).toEqual([[1, true, 1], [2, true, 1], [3, true, 1]]);
-    expect(g[1].alt).toBe('Grupo de alumnas en el estudio LÜMA Pilates');
-    const vertical = g[0].photo;
-    expect(vertical && vertical.width / vertical.height).toBeCloseTo(3 / 4, 2);
-    expect(g[1].photo?.width).toBe(g[1].photo?.height);
+    expect(g).toHaveLength(13);
+    expect(g.every((s) => s.photo && s.version === 1)).toBe(true);
+    const at = (slot: number) => g.find((s) => s.slot === slot)!;
+    expect(at(2).alt).toBe('Grupo de alumnas en el estudio LÜMA Pilates');
+    const vertical = at(1).photo;
+    expect(vertical && vertical.width / vertical.height).toBeCloseTo(1 / 2, 2);
+    expect(at(2).photo?.width).toBe(at(2).photo?.height);
 
     const audits = await importAudits();
-    expect(audits).toHaveLength(11);
+    expect(audits).toHaveLength(21);
     expect(audits.every((a) => a.actorId === null)).toBe(true);
     expect(audits.map((a) => a.summary)).toContain('Trajo la foto de Gaby desde la web');
-    expect(audits.map((a) => a.summary)).toContain('Trajo la foto de la galería (foto de arriba a la derecha) desde la web');
+    expect(audits.map((a) => a.summary)).toContain('Trajo la foto «Galería, arriba» de Inicio desde la web');
   });
 
   it('no toca fichas con foto o ya cambiadas, respeta la descripción de un espacio y la segunda vez no hace nada', async () => {
@@ -71,7 +78,7 @@ describe('importWebPhotos', () => {
     const before = storage.files.size;
 
     const done = await importWebPhotos(db, storage, readImage);
-    expect(done).toHaveLength(9);
+    expect(done).toHaveLength(19);
     expect(done).not.toContain('Foto de Ximena lista.');
     expect(done).not.toContain('Foto de Gaby lista.');
     expect(read).not.toContain('instructoras/ximena.webp');
@@ -83,13 +90,39 @@ describe('importWebPhotos', () => {
     const [slot2] = await db.select().from(gallerySlot).where(eq(gallerySlot.slot, 2));
     expect(slot2).toMatchObject({ alt: 'Mi texto', version: 5 });
     expect(slot2.photoId).not.toBeNull();
-    expect(storage.files.size).toBe(before + 27);
+    expect(storage.files.size).toBe(before + 67);
 
     read = [];
     const filesAfter = storage.files.size;
     expect(await importWebPhotos(db, storage, readImage)).toEqual([]);
     expect(read).toEqual([]);
     expect(storage.files.size).toBe(filesAfter);
-    expect(await importAudits()).toHaveLength(9);
+    expect(await importAudits()).toHaveLength(19);
+  });
+
+  it('con algo ya publicado, los lugares nuevos no salen como cambios por publicar', async () => {
+    const storage = memoryStorage();
+    const duena = await makeMember(db);
+    await importWebPhotos(db, storage, readImage);
+    // Como en producción: una publicación de persona que solo conoce los 3 de siempre, y sin los demás lugares.
+    const site = await buildPublicSite(db);
+    await db.delete(publication);
+    await db.insert(publication).values({ status: 'lista', requestedBy: duena.id, snapshot: { ...site, galeria: site.galeria.filter((g) => g.slot <= 3) }, finishedAt: new Date() });
+    for (let slot = 4; slot <= 13; slot++) await db.delete(gallerySlot).where(eq(gallerySlot.slot, slot));
+    const published = async () => (await db.select().from(publication))[0].snapshot as SiteSnapshot;
+    // Antes de traerlas, tampoco salen cambios: son lugares sin foto que lo publicado no conoce.
+    expect(diffSite(await published(), await buildPublicSite(db))).toEqual([]);
+
+    expect(await importWebPhotos(db, storage, readImage)).toHaveLength(10);
+    expect((await published()).galeria).toHaveLength(13);
+    expect(diffSite(await published(), await buildPublicSite(db))).toEqual([]);
+    // Nunca pisa un lugar que ya estaba publicado.
+    expect(await addPlaceToPublished(db, 7)).toBe(false);
+    expect(await addPlaceToPublished(db, 1)).toBe(false);
+  });
+
+  it('sin ninguna publicación, no hay a qué agregarlas', async () => {
+    expect(await addPlaceToPublished(db, 7)).toBe(false);
+    expect(await ensureStartupPublication(db)).toBe(false);
   });
 });

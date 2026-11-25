@@ -3,7 +3,7 @@ import type { Crop } from '@/lib/photos/process';
 import type { ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
 import { MAX_UPLOAD_BYTES, TOO_BIG, TOO_MANY_UPLOADS, UPLOAD_FAILED } from '@/lib/photos/limits';
-import { uploadPhoto } from '@/lib/photos/service';
+import { uploadPhoto, type MobileView } from '@/lib/photos/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { uploadAllowed } from '@/lib/photos/upload-limit';
 import { GENERIC_ERROR } from '@/lib/messages';
@@ -12,7 +12,7 @@ import { assertWritable } from '@/lib/view-as';
 
 export const runtime = 'nodejs';
 
-function reply(body: ActionResult<{ id: string; url: string; large: string; original: string | null; crop: Crop | null }>, status = 200) {
+function reply(body: ActionResult<{ id: string; url: string; large: string; original: string | null; crop: Crop | null; mobile: MobileView | null }>, status = 200) {
   return Response.json(body, { status });
 }
 
@@ -44,18 +44,20 @@ export async function POST(request: Request) {
   if (!(file instanceof File)) return reply({ ok: false, message: 'Elige una foto.' }, 400);
   if (file.size > MAX_UPLOAD_BYTES) return reply({ ok: false, message: TOO_BIG }, 413);
 
-  let crop: unknown = null;
-  try {
-    crop = JSON.parse(String(form.get('recorte') ?? 'null'));
-  } catch {
-    crop = null;
-  }
+  const json = (name: string): unknown => {
+    try {
+      return JSON.parse(String(form.get(name) ?? 'null'));
+    } catch {
+      return null;
+    }
+  };
 
   try {
     const data = await uploadPhoto(db, member, getPhotoStorage(), {
       data: Buffer.from(await file.arrayBuffer()),
       purpose: String(form.get('uso') ?? ''),
-      crop,
+      crop: json('recorte'),
+      mobileCrop: json('recorteCel'),
     });
     return reply({ ok: true, data });
   } catch (err) {

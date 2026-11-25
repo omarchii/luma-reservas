@@ -17,7 +17,7 @@ export default async function GaleriaPage() {
   const slots = await listGallery(db, getPhotoStorage());
   return (
     <div className="mx-auto flex max-w-[1100px] flex-col gap-6 pb-8">
-      <PageHead eyebrow="Tu página" title="Tu" highlight="galería" description="Tres fotos del estudio. Aquí están acomodadas igual que en tu página." />
+      <PageHead eyebrow="Tu página" title="Tu" highlight="galería" description="Las fotos de tu página, acomodadas como se ven. Las del equipo se cambian en Equipo." />
       <div className="empty:hidden">
         <UnpublishedNote canEdit={can(member, 'galeria.editar')} area="galeria" />
       </div>
@@ -25,11 +25,15 @@ export default async function GaleriaPage() {
         slots={slots.map((s) => ({
           slot: s.slot,
           label: s.label,
-          shape: s.shape,
+          page: s.page,
+          aspect: s.aspect,
+          mobile: s.mobile,
+          minWidth: s.minWidth,
           purpose: s.purpose,
           photoId: s.photoId,
           photoUrl: s.photo?.small ?? null,
-          photoSources: s.photo ? { large: s.photo.large, original: s.photo.original, crop: s.photo.crop } : null,
+          mobileUrl: s.photo?.mobile?.url ?? null,
+          photoSources: s.photo ? { large: s.photo.large, original: s.photo.original, crop: s.photo.crop, mobile: s.photo.mobile } : null,
           alt: s.alt,
           version: s.version,
           suggestion: SEED_GALLERY.find((g) => g.slot === s.slot)?.alt ?? FALLBACK_SUGGESTION,
