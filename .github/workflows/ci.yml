@@ -2,7 +2,7 @@ name: CI
 # Railway espera a que todo esto salga bien antes de publicar. Va en varias máquinas a la vez para tardar menos.
 on:
   push:
-    branches: [main, ci-rapida]
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -78,8 +78,9 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm exec playwright test --no-deps --project=preparar ${{ matrix.pruebas }}
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: navegador ${{ matrix.grupo }}
           path: test-results
           retention-days: 7
+          if-no-files-found: ignore
