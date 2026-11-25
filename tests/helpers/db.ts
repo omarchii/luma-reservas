@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
-import { inject } from 'vitest';
+import { afterEach, inject } from 'vitest';
 import type { Db } from '@/db';
 import * as schema from '@/db/schema';
 import { user, userPermission } from '@/db/schema';
@@ -10,11 +10,21 @@ import { DEFAULT_ROLE_TEMPLATES, type PermissionKey, type RoleKey } from '@/lib/
 import type { Actor } from '@/lib/permissions/service';
 
 let base: Promise<Blob> | undefined;
+const abiertas: PGlite[] = [];
 
-/** Base nueva en memoria, con todas las migraciones aplicadas: copia de la que prepara global-setup.ts. */
-export async function createTestDb(): Promise<Db> {
+// Cada base ocupa mucha memoria: al terminar la prueba se cierran las suyas.
+afterEach(async () => {
+  await Promise.all(abiertas.splice(0).map((c) => c.close()));
+});
+
+/**
+ * Base nueva en memoria, con todas las migraciones aplicadas: copia de la que prepara global-setup.ts.
+ * Se cierra al terminar la prueba; con `compartida` (la de un beforeAll) dura todo el archivo.
+ */
+export async function createTestDb(opts: { compartida?: boolean } = {}): Promise<Db> {
   base ??= readFile(inject('baseLista')).then((b) => new Blob([new Uint8Array(b)]));
   const client = await PGlite.create({ loadDataDir: await base });
+  if (!opts.compartida) abiertas.push(client);
   return drizzle({ client, schema }) as unknown as Db;
 }
 

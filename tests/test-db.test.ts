@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
+import type { PGlite } from '@electric-sql/pglite';
 import { sql } from 'drizzle-orm';
-import { describe, expect, inject, it } from 'vitest';
+import { beforeAll, describe, expect, inject, it } from 'vitest';
+import type { Db } from '@/db';
 import { user } from '@/db/schema';
 import { createTestDb, makeMember } from './helpers/db';
 import { syncCatalog } from '@/lib/permissions/service';
@@ -24,5 +26,24 @@ describe('base de prueba', () => {
     const b = await createTestDb();
     expect(await a.select().from(user)).toHaveLength(1);
     expect(await b.select().from(user)).toHaveLength(0);
+  });
+});
+
+describe('cierre de las bases de prueba', () => {
+  const cerrada = (db: Db) => (db as unknown as { $client: PGlite }).$client.closed;
+  let deUnaPrueba: Db;
+  let compartida: Db;
+  beforeAll(async () => {
+    compartida = await createTestDb({ compartida: true });
+  });
+
+  it('abre una', async () => {
+    deUnaPrueba = await createTestDb();
+    expect(cerrada(deUnaPrueba)).toBe(false);
+  });
+
+  it('al terminar la prueba se cierra sola (si no, la CI se queda sin memoria); la compartida, no', () => {
+    expect(cerrada(deUnaPrueba)).toBe(true);
+    expect(cerrada(compartida)).toBe(false);
   });
 });

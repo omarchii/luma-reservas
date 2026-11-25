@@ -8,7 +8,7 @@ import { createTestDb } from './helpers/db';
 
 let db: Db;
 beforeAll(async () => {
-  db = await createTestDb();
+  db = await createTestDb({ compartida: true });
 });
 
 const colType = async (table: string, column: string) => {
