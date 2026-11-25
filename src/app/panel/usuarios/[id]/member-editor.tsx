@@ -19,7 +19,7 @@ import { startViewAsAction } from '@/app/panel/ver-como/actions';
 import type { ActionResult } from '@/lib/action-result';
 import { useUnsavedGuard } from '@/lib/hooks/use-unsaved-guard';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { ROLE_LABELS, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { ROLES_WITH_CARD, ROLE_LABELS, cardHint, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 import { linkTeamMemberAction, resendInviteAction, setActiveAction, updateMemberAction } from '../actions';
 import { EmailEditor } from './email-editor';
@@ -115,7 +115,8 @@ export function MemberEditor({
   }
 
   const role = saved.role;
-  const showTeam = role === 'coach' || team.linked !== null;
+  const hasCard = role !== null && ROLES_WITH_CARD.includes(role);
+  const showTeam = hasCard || team.linked !== null;
   const teamDirty = showTeam && teamChoice !== savedTeam;
   // La solicitud abierta es de la ficha que tenía al abrir la pantalla; si ya se cambió, ya se retiró.
   const withdrawsRequest = team.openRequest && savedTeam === (team.linked?.id ?? '') && teamDirty;
@@ -133,7 +134,7 @@ export function MemberEditor({
   useEffect(() => {
     if (editingName) nameRef.current?.focus();
   }, [editingName]);
-  // Si al quitar la ficha la sección desaparece (ya no es coach), el foco pasa al título siguiente.
+  // Si al quitar la ficha la sección desaparece (recepción, por ejemplo), el foco pasa al título siguiente.
   useEffect(() => {
     if (!showTeam && focusAfterUnlink.current) {
       focusAfterUnlink.current = false;
@@ -298,7 +299,7 @@ export function MemberEditor({
       const r = await linkTeamMemberAction(member.id, sent || null);
       if (r.ok) {
         setSavedTeam(sent); // si eligió otra mientras se guardaba, esa queda como cambio sin guardar
-        if (!sent && role !== 'coach') focusAfterUnlink.current = true;
+        if (!sent && !hasCard) focusAfterUnlink.current = true;
         toast.success(withdrew ? 'Listo. Se retiró la solicitud que tenía en revisión.' : 'Listo, ya quedó.');
         router.refresh();
       } else if (r.field === 'teamMemberId') {
@@ -457,9 +458,7 @@ export function MemberEditor({
               <div className="flex flex-col gap-2">
                 <Label htmlFor="team-member">¿Cuál es su ficha en el equipo?</Label>
                 <p id="team-member-hint" className="-mt-1 text-base text-muted-foreground">
-                  {team.linked && role !== 'coach'
-                    ? `Sigue ligada a la ficha de ${team.linked.name} aunque ya no sea coach.`
-                    : 'Así podrá proponer cambios a su bio y su foto.'}
+                  {hasCard ? cardHint(role) : `Sigue ligada a la ficha de ${team.linked?.name}. De ahí sale su foto en el panel.`}
                 </p>
                 <select
                   id="team-member"
