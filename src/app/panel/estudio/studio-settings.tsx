@@ -16,7 +16,7 @@ import { PhoneField } from '@/components/phone-field';
 import { TextField } from '@/components/text-field';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { WebContact } from '@/components/web-preview/contact';
+import { WebContact, type WebContactField } from '@/components/web-preview/contact';
 import { WebHours } from '@/components/web-preview/hours';
 import { WEB_PHONE } from '@/components/web-preview/web-scope';
 import { TEXT_LIMITS } from '@/lib/content/limits';
@@ -151,15 +151,26 @@ export function StudioSettings({ initial, canEdit }: { initial: Initial; canEdit
             </div>
           </Section>
 
-          <Section id="direccion" title="Dirección" notice={conflictFor('direccion')}>
+          <Section id="direccion" title="Dirección" description="La escribes una vez y sale igual en tu página, en Google y en los correos." notice={conflictFor('direccion')}>
             <LimitedField
               {...field('direccion', 'direccion')}
-              label="Dirección como se lee en tu página"
+              label="Calle y local"
               multiline
               max={TEXT_LIMITS.address}
               value={v.direccion.direccion}
               onChange={(t) => f.set('direccion', { ...v.direccion, direccion: t }, 'direccion')}
             />
+            <div className="grid grid-cols-1 gap-[18px] sm:grid-cols-3">
+              <TextField
+                {...field('direccion', 'cp')}
+                label="Código postal"
+                inputMode="numeric"
+                value={v.direccion.cp}
+                onChange={(t) => f.set('direccion', { ...v.direccion, cp: t.replace(/\D/g, '').slice(0, 5) }, 'cp')}
+              />
+              <TextField {...field('direccion', 'ciudad')} label="Ciudad" value={v.direccion.ciudad} onChange={(t) => f.set('direccion', { ...v.direccion, ciudad: t }, 'ciudad')} />
+              <TextField {...field('direccion', 'estado')} label="Estado" value={v.direccion.estado} onChange={(t) => f.set('direccion', { ...v.direccion, estado: t }, 'estado')} />
+            </div>
             <div className="flex flex-col gap-2">
               <TextField
                 {...field('direccion', 'enlaceMapa')}
@@ -245,7 +256,7 @@ function Section({ id, title, description, notice, children }: { id: string; tit
 
 /** El navegador de mentiras con la página de Contacto y el pie (fieles a la web), con destello en lo que cambió. */
 function Preview({ values, flash }: { values: Values; flash: Form['flash'] }) {
-  const changed = flash.changed as ('telefono' | 'whatsapp' | 'correo' | 'direccion' | 'enlaceMapa' | 'renglones')[];
+  const changed = flash.changed as WebContactField[];
   const horario = { renglones: values.horario.renglones.filter((r) => r.dias.trim() || r.horas.trim()) };
   return (
     <div className="overflow-hidden rounded-lg bg-[#f9f3e8] shadow-[var(--shadow),0_0_0_1px_var(--line)]">

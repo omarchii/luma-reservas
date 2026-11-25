@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { httpsUrl, limitedText, optionalHttpsUrl } from '@/lib/content/schemas';
 import { normalizePhone } from '@/lib/phone';
+import { splitAddress } from './address';
 import { normalizeRows, validTurnos, type Turno } from './hours';
 
 /** Anota lo que le falta a un teléfono; el largo es amplio porque aquí solo se guarda ya limpio. */
@@ -27,10 +28,17 @@ export const SETTING_SCHEMAS = {
       .max(254, 'Revisa el correo, parece que le falta algo.')
       .pipe(z.email('Revisa el correo, parece que le falta algo.')),
   }),
-  direccion: z.object({
-    direccion: limitedText('address', { label: 'La dirección', required: 'Escribe la dirección.' }),
-    enlaceMapa: httpsUrl('el enlace del mapa'),
-  }),
+  // La de antes venía en un solo renglón: se separa al guardar y al leer (ver address.ts).
+  direccion: z.preprocess(
+    splitAddress,
+    z.object({
+      direccion: limitedText('address', { label: 'La calle y el local', required: 'Escribe la calle y el local.' }),
+      cp: z.string({ error: 'Revisa los datos.' }).trim().regex(/^\d{5}$/, 'El código postal lleva 5 números.'),
+      ciudad: limitedText('addressCity', { label: 'La ciudad', required: 'Escribe la ciudad.' }),
+      estado: limitedText('addressState', { label: 'El estado', required: 'Escribe el estado.' }),
+      enlaceMapa: httpsUrl('el enlace del mapa'),
+    }),
+  ),
   horario: z.object({
     // Antes de revisarlos, los renglones se arman de nuevo desde sus días y horas (ver hours.ts): al guardar y al leer.
     renglones: z.preprocess(
@@ -77,7 +85,7 @@ export const SETTING_LABELS: Record<SettingKey, string> = {
 /** Nombre de cada campo para la bitácora y el resumen de publicar: "Cambió el teléfono del estudio". */
 export const SETTING_FIELD_LABELS: { [K in SettingKey]: Record<keyof SettingValue<K>, string> } = {
   contacto: { telefono: 'el teléfono', whatsapp: 'el WhatsApp', correo: 'el correo' },
-  direccion: { direccion: 'la dirección', enlaceMapa: 'el enlace del mapa' },
+  direccion: { direccion: 'la calle y el local', cp: 'el código postal', ciudad: 'la ciudad', estado: 'el estado', enlaceMapa: 'el enlace del mapa' },
   horario: { renglones: 'el horario de atención' },
   redes: { instagram: 'el Instagram' },
   reservas: { enlaceReservas: 'el enlace para reservar' },

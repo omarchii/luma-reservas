@@ -99,8 +99,8 @@ describe('galería', () => {
     await saveGallerySlot(db, duena, 2, { photoId: nueva.id, alt: 'Nueva' }, { expectedVersion: null });
     await saveGallerySlot(db, duena, 2, { photoId: (await foto('galeria_cuadrada')).id, alt: 'De antes' }, { expectedVersion: 1 });
     const g = await listGallery(db, storage);
-    expect(g.find((s) => s.slot === 7)!.photo?.mobile).toMatchObject({ auto: true });
-    expect(g.find((s) => s.slot === 2)!.photo?.mobile).toBeNull();
+    expect(g.find((s) => s.slot === 7)!.photo?.focus).toEqual({ x: 50, y: 50 });
+    expect(g.find((s) => s.slot === 2)!.photo?.focus).toBeNull();
   });
 
   it('con "Guardar lo mío" gana aunque la versión cambió', async () => {

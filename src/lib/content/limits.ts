@@ -11,6 +11,8 @@ export const TEXT_LIMITS = {
   bio: 180,
   alt: 120,
   address: 90,
+  addressCity: 40,
+  addressState: 40,
   // El horario ya no se escribe a mano: aquí caben los textos más largos que arma hours.ts.
   hoursLine: 40,
   hoursDays: 32,

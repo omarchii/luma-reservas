@@ -6,7 +6,10 @@ import type { TeamKind } from '@/lib/team/schemas';
 export const SEED_SETTINGS: { [K in SettingKey]: SettingValue<K> } = {
   contacto: { telefono: '+52 998 407 8307', whatsapp: '529984078307', correo: 'lumapilates.cun@gmail.com' },
   direccion: {
-    direccion: 'Av. Las Torres MZA.30 Lote 01, Local 1 Altos, SM.523, CP 77535',
+    direccion: 'Av. Las Torres MZA.30 Lote 01, Local 1 Altos, SM.523',
+    cp: '77535',
+    ciudad: 'Cancún',
+    estado: 'Quintana Roo',
     enlaceMapa: 'https://maps.app.goo.gl/c5hfiXKgQQLLyUUUA',
   },
   horario: {

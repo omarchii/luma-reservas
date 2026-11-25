@@ -43,8 +43,8 @@ describe('importWebPhotos', () => {
     expect(done).toHaveLength(21);
     expect(done[0]).toBe('Foto de Ximena lista.');
     expect(done.at(-1)).toBe('Foto «El estudio» de Contacto lista.');
-    // 21 fotos por 3 versiones (chica, grande y original) y 10 con la del celular.
-    expect(storage.files.size).toBe(73);
+    // 21 fotos por 3 versiones (chica, grande y original).
+    expect(storage.files.size).toBe(63);
     expect(read).toContain('instructoras/angelina.webp');
 
     const team = await listTeam(db, storage);
@@ -57,8 +57,9 @@ describe('importWebPhotos', () => {
     const at = (slot: number) => g.find((s) => s.slot === slot)!;
     expect(at(2).alt).toBe('Grupo de alumnas en el estudio LÜMA Pilates');
     const vertical = at(1).photo;
-    expect(vertical && vertical.width / vertical.height).toBeCloseTo(1 / 2, 2);
-    expect(at(2).photo?.width).toBe(at(2).photo?.height);
+    // Van enteras y al centro, como en la página.
+    expect(vertical && vertical.width / vertical.height).toBeCloseTo(3 / 4, 2);
+    expect(g.every((s) => s.photo?.focus?.x === 50 && s.photo.focus.y === 50)).toBe(true);
 
     const audits = await importAudits();
     expect(audits).toHaveLength(21);
@@ -90,7 +91,7 @@ describe('importWebPhotos', () => {
     const [slot2] = await db.select().from(gallerySlot).where(eq(gallerySlot.slot, 2));
     expect(slot2).toMatchObject({ alt: 'Mi texto', version: 5 });
     expect(slot2.photoId).not.toBeNull();
-    expect(storage.files.size).toBe(before + 67);
+    expect(storage.files.size).toBe(before + 57);
 
     read = [];
     const filesAfter = storage.files.size;

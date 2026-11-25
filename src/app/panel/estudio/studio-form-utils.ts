@@ -1,4 +1,5 @@
 import { normalizeRows, type HourRow } from '@/lib/settings/hours';
+import { splitAddress } from '@/lib/settings/address';
 import { SETTING_KEYS, SETTING_SCHEMAS, type SettingKey, type SettingValue } from '@/lib/settings/schemas';
 
 // Lo que no depende de React en el formulario de Datos del estudio (ver use-studio-form.ts).
@@ -9,7 +10,7 @@ export type Initial = { [K in SettingKey]: { value: unknown; version: number } |
 
 export const EMPTY: Values = {
   contacto: { telefono: '', whatsapp: '', correo: '' },
-  direccion: { direccion: '', enlaceMapa: '' },
+  direccion: { direccion: '', cp: '', ciudad: '', estado: '', enlaceMapa: '' },
   horario: { renglones: [] },
   redes: { instagram: '' },
   reservas: { enlaceReservas: '' },
@@ -18,6 +19,7 @@ export const EMPTY: Values = {
 /** Si a lo guardado le falta un campo (dato viejo o dañado), se completa con vacío para que la pantalla no truene. */
 export function withDefaults<K extends SettingKey>(key: K, stored: unknown): SettingValue<K> {
   const base = EMPTY[key];
+  if (key === 'direccion') stored = splitAddress(stored);
   const v = typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
   const merged = { ...base, ...v } as Record<string, unknown>;
   for (const [f, empty] of Object.entries(base)) {
@@ -74,7 +76,7 @@ export function groupIssues<K extends SettingKey>(key: K, value: SettingValue<K>
 export function changedPreviewFields(a: Values, b: Values): string[] {
   const out: string[] = [];
   for (const f of ['telefono', 'whatsapp', 'correo'] as const) if (a.contacto[f] !== b.contacto[f]) out.push(f);
-  for (const f of ['direccion', 'enlaceMapa'] as const) if (a.direccion[f] !== b.direccion[f]) out.push(f);
+  for (const f of ['direccion', 'cp', 'ciudad', 'estado', 'enlaceMapa'] as const) if (a.direccion[f] !== b.direccion[f]) out.push(f);
   if (JSON.stringify(a.horario.renglones) !== JSON.stringify(b.horario.renglones)) out.push('renglones');
   return out;
 }

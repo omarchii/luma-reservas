@@ -11,7 +11,7 @@ import type { TeamKind } from '@/lib/team/schemas';
 export const SITE_FORMAT = 1;
 
 /** La foto se guarda por su clave en el almacén, no por su dirección: la dirección depende de dónde corre el sistema. */
-export type SitePhoto = { id: string; smallKey: string; largeKey: string; width: number; height: number; mobile?: { key: string; width: number; height: number } };
+export type SitePhoto = { id: string; smallKey: string; largeKey: string; width: number; height: number; focus?: { x: number; y: number } };
 export type SiteMember = { id: string; name: string; role: string; certification: string; bio: string; kind: TeamKind; photo: SitePhoto | null };
 export type SiteGallerySlot = { slot: number; alt: string; photo: SitePhoto | null };
 export type SiteSnapshot = {
@@ -23,7 +23,7 @@ export type SiteSnapshot = {
 
 export function toSitePhoto(p: typeof photo.$inferSelect): SitePhoto {
   const base = { id: p.id, smallKey: p.smallKey, largeKey: p.largeKey, width: p.width, height: p.height };
-  return p.mobile ? { ...base, mobile: { key: p.mobile.key, width: p.mobile.width, height: p.mobile.height } } : base;
+  return p.focus ? { ...base, focus: p.focus } : base;
 }
 
 /**

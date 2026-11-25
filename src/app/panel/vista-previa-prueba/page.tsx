@@ -38,7 +38,7 @@ export default async function VistaPreviaPruebaPage({ searchParams }: { searchPa
   if (!site) return <p>No hay publicación lista: publica una vez antes de correr la prueba.</p>;
   const first = site.equipo[0];
   const { contacto, direccion, horario } = site.estudio;
-  const slots = site.galeria.filter((g) => isHomeGallery(g.slot)).map((g) => ({ slot: g.slot, alt: g.alt, photoUrl: g.photo?.small ?? null }));
+  const slots = site.galeria.filter((g) => isHomeGallery(g.slot)).map((g) => ({ slot: g.slot, alt: g.alt, photoUrl: g.photo?.small ?? null, focus: g.photo?.foco ?? null }));
 
   return (
     <div className="flex flex-col gap-16">

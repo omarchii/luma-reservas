@@ -260,7 +260,7 @@ async function reviewableChanges(db: DbOrTx, viewerId: string, changes: SiteChan
 
 function sideView(s: ChangeSide, storage: Pick<PhotoStorage, 'url'>): ChangeSide<PhotoUrls> {
   if (s.type !== 'photo') return s;
-  return { ...s, photo: s.photo ? { small: storage.url(s.photo.smallKey), large: storage.url(s.photo.largeKey), ...(s.photo.mobile && { mobile: storage.url(s.photo.mobile.key) }) } : null };
+  return { ...s, photo: s.photo ? { small: storage.url(s.photo.smallKey), large: storage.url(s.photo.largeKey), ...(s.photo.focus && { focus: s.photo.focus }) } : null };
 }
 
 async function userName(db: DbOrTx, id: string | null) {

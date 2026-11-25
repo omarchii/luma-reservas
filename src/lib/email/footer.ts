@@ -2,6 +2,7 @@ import type { DbOrTx } from '@/db';
 import { whatsappDisplay } from '@/lib/phone';
 import { lastDone } from '@/lib/publish/service';
 import type { SiteSnapshot } from '@/lib/publish/site';
+import { fullAddress } from '@/lib/settings/address';
 import { readAllSettings } from '@/lib/settings/service';
 
 /** Lo que va en el pie de cada correo. Una línea sin dato no se muestra. */
@@ -21,7 +22,7 @@ export function instagramHandle(url: string) {
 
 export function footerFrom(e: Estudio): EmailFooter {
   const out: EmailFooter = {};
-  const dir = e.direccion?.direccion?.trim();
+  const dir = e.direccion?.direccion?.trim() ? fullAddress(e.direccion) : '';
   if (dir) out.direccion = dir;
   const mapa = e.direccion?.enlaceMapa?.trim();
   if (mapa) out.mapa = mapa;

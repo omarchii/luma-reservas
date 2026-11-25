@@ -4,6 +4,7 @@
 import { ArrowRight, Undo2 } from 'lucide-react';
 import { useId } from 'react';
 import { Button } from '@/components/ui/button';
+import { focusPosition } from '@/lib/photos/frame';
 import type { ChangeSide } from '@/lib/publish/diff';
 import type { ChangeView, PhotoUrls } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
@@ -24,15 +25,8 @@ function SideBox({ side, subject, now = false }: { side: ChangeSide<PhotoUrls>; 
       <div className={box}>
         {tag}
         {side.photo ? (
-          <div className="flex flex-wrap items-end gap-3">
-            <img src={side.photo.small} alt={photoAlt(subject, now)} className={cn('w-full rounded-xl object-cover', shape)} />
-            {side.photo.mobile && (
-              <figure className="flex flex-col gap-1">
-                <img src={side.photo.mobile} alt="" className="max-h-[120px] w-auto max-w-[120px] rounded-xl" />
-                <figcaption className="text-sm">En celular</figcaption>
-              </figure>
-            )}
-          </div>
+          // En su marco, como en la página (las fotos que no son de un lugar no traen `aspect`).
+          <img src={side.photo.small} alt={photoAlt(subject, now)} className={cn('w-full object-cover', !side.square && 'rounded-xl', shape)} style={{ aspectRatio: side.aspect, objectPosition: focusPosition(side.photo.focus) }} />
         ) : (
           <span className={cn('flex w-full items-center justify-center rounded-xl bg-sunk text-sm text-muted-foreground', shape)}>Sin foto</span>
         )}

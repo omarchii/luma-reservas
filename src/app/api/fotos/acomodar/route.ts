@@ -3,7 +3,8 @@ import type { Crop } from '@/lib/photos/process';
 import type { ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
 import { RECROP_FAILED, TOO_MANY_UPLOADS } from '@/lib/photos/limits';
-import { recropPhoto, type MobileView } from '@/lib/photos/service';
+import type { Focus } from '@/lib/photos/frame';
+import { recropPhoto } from '@/lib/photos/service';
 import { getPhotoStorage } from '@/lib/photos/storage';
 import { uploadAllowed } from '@/lib/photos/upload-limit';
 import { GENERIC_ERROR } from '@/lib/messages';
@@ -12,10 +13,10 @@ import { assertWritable } from '@/lib/view-as';
 
 export const runtime = 'nodejs';
 
-/** El cuerpo es solo `{ photoId, recorte, recorteCel, uso }`: con 4 KB sobra. */
+/** El cuerpo es solo `{ photoId, recorte, uso }`: con 4 KB sobra. */
 const MAX_BODY = 4 * 1024;
 
-type Data = { id: string; url: string; large: string; original: string | null; crop: Crop | null; mobile: MobileView | null };
+type Data = { id: string; url: string; large: string; original: string | null; crop: Crop | null; focus: Focus | null };
 
 function reply(body: ActionResult<Data>, status = 200) {
   return Response.json(body, { status });
@@ -49,11 +50,11 @@ export async function POST(request: Request) {
   } catch {
     return reply({ ok: false, message: RECROP_FAILED }, 400);
   }
-  const { photoId, recorte, recorteCel, uso } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const { photoId, recorte, uso } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   if (typeof photoId !== 'string') return reply({ ok: false, message: 'Esa foto ya no está. Súbela de nuevo.' }, 400);
 
   try {
-    const data = await recropPhoto(db, member, getPhotoStorage(), { photoId, crop: recorte, mobileCrop: recorteCel, purpose: typeof uso === 'string' ? uso : undefined });
+    const data = await recropPhoto(db, member, getPhotoStorage(), { photoId, crop: recorte, purpose: typeof uso === 'string' ? uso : undefined });
     return reply({ ok: true, data });
   } catch (err) {
     if (err instanceof UserFacingError) return reply({ ok: false, message: err.message }, 400);

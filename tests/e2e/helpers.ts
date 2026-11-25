@@ -9,6 +9,10 @@ export const CUENTA = 'tests/e2e/.auth/cuenta.json';
 /** Las crea scripts/e2e-prepare.ts. */
 export const VERTICAL = 'tests/e2e/fixtures/foto-vertical.jpg';
 export const HORIZONTAL = 'tests/e2e/fixtures/foto-horizontal.jpg';
+/** La forma de HORIZONTAL y VERTICAL, y el lado largo de la versión chica de una foto de la página (va entera). */
+export const ANCHA = 4 / 3;
+export const ALTA = 3 / 4;
+export const CHICA = 1280;
 /** Una foto guardada en el disco de pruebas (versión chica). */
 export const PHOTO_SRC = /^\/fotos\/[0-9a-f-]{36}-sm\.webp$/;
 
@@ -54,16 +58,16 @@ async function naturalSize(page: Page, url: string) {
 
 /**
  * Revisa la forma de la versión chica (la que muestra el panel) y de la grande: proporción `aspect`
- * (ancho / alto, ±1 px), la chica con su lado largo de 960 px y la grande más grande, hasta 2048 px.
+ * (ancho / alto, ±1 px), la chica con su lado largo de `smallSide` px y la grande más grande, hasta 2048 px.
  * Las fotos de prueba son lo bastante grandes para que el recorte pase de 960 px.
  */
-export async function expectPhotoShape(page: Page, smallUrl: string | null, aspect: number) {
+export async function expectPhotoShape(page: Page, smallUrl: string | null, aspect: number, smallSide = 960) {
   expect(smallUrl).toMatch(PHOTO_SRC);
   const small = await naturalSize(page, smallUrl!);
   const large = await naturalSize(page, smallUrl!.replace(/-sm\.webp$/, '-lg.webp'));
   for (const v of [small, large]) expect(Math.abs(v.width - v.height * aspect), JSON.stringify(v)).toBeLessThanOrEqual(1);
-  expect(Math.max(small.width, small.height)).toBe(960);
-  expect(Math.max(large.width, large.height)).toBeGreaterThan(960);
+  expect(Math.max(small.width, small.height)).toBe(smallSide);
+  expect(Math.max(large.width, large.height)).toBeGreaterThan(smallSide);
   expect(Math.max(large.width, large.height)).toBeLessThanOrEqual(2560);
 }
 

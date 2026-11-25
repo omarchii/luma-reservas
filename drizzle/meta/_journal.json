@@ -106,6 +106,13 @@
       "when": 1795562460223,
       "tag": "0014_galeria-13",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795629408121,
+      "tag": "0015_marcos-fijos",
+      "breakpoints": true
     }
   ]
 }

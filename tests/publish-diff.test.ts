@@ -245,6 +245,6 @@ describe('diffSite: más casos', () => {
     now.galeria[0] = { ...now.galeria[0], photo: foto('otra') };
     now.galeria[2] = { ...now.galeria[2], photo: foto('otra3') };
     const shapes = diffSite(base(), now).map((c) => (c.after.type === 'photo' ? c.after.shape : null));
-    expect(shapes).toEqual(['retrato', 'cuadrada']);
+    expect(shapes).toEqual(['cuadrada', 'horizontal']);
   });
 });

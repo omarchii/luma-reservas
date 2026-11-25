@@ -73,7 +73,7 @@ export default async function InicioPage() {
           },
         ]
       : []),
-    ...(showGallery ? [{ area: 'galeria' as const, photos: gallery.flatMap((g) => (g.photo ? [{ slot: g.slot, url: g.photo.small }] : [])) }] : []),
+    ...(showGallery ? [{ area: 'galeria' as const, photos: gallery.flatMap((g) => (g.photo ? [{ slot: g.slot, url: g.photo.small, focus: g.photo.focus }] : [])) }] : []),
   ];
   const days = groupActivity(
     recent.map((r) => ({ ...r, actorPhotoUrl: r.actorPhotoKey ? storage.url(r.actorPhotoKey) : null })),

@@ -8,13 +8,13 @@ import { createTestDb } from './helpers/db';
 describe('pie de los correos', () => {
   const estudio = {
     contacto: { telefono: '+52 998 407 8307', whatsapp: '529984078307', correo: 'x@y.mx' },
-    direccion: { direccion: 'Av. Las Torres MZA.30 Lote 01', enlaceMapa: 'https://maps.app.goo.gl/abc' },
+    direccion: { direccion: 'Av. Las Torres MZA.30 Lote 01', cp: '77535', ciudad: 'Cancún', estado: 'Quintana Roo', enlaceMapa: 'https://maps.app.goo.gl/abc' },
     redes: { instagram: 'https://instagram.com/lumapilates.cun' },
   };
 
   it('arma el pie con los datos del estudio', () => {
     expect(footerFrom(estudio)).toEqual({
-      direccion: 'Av. Las Torres MZA.30 Lote 01',
+      direccion: 'Av. Las Torres MZA.30 Lote 01, CP 77535, Cancún, Quintana Roo',
       mapa: 'https://maps.app.goo.gl/abc',
       whatsapp: { texto: '+52 998 407 8307', url: 'https://wa.me/529984078307' },
       instagram: { texto: '@lumapilates.cun', url: 'https://instagram.com/lumapilates.cun' },
@@ -23,7 +23,7 @@ describe('pie de los correos', () => {
 
   it('sin datos no inventa nada', () => {
     expect(footerFrom({})).toEqual({});
-    expect(footerFrom({ contacto: { telefono: '', whatsapp: '', correo: '' }, direccion: { direccion: '', enlaceMapa: '' }, redes: { instagram: '' } })).toEqual({});
+    expect(footerFrom({ contacto: { telefono: '', whatsapp: '', correo: '' }, direccion: { direccion: '', cp: '', ciudad: '', estado: '', enlaceMapa: '' }, redes: { instagram: '' } })).toEqual({});
   });
 
   it('da formato al WhatsApp y al Instagram', () => {

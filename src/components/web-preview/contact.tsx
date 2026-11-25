@@ -5,6 +5,7 @@
 // se ven igual y en la vista previa no llevan fuera del panel.
 import { Fragment } from 'react';
 import { digitsOf, whatsappDisplay } from '@/lib/phone';
+import { shortAddress } from '@/lib/settings/address';
 import type { SettingValue } from '@/lib/settings/schemas';
 import { cn } from '@/lib/utils';
 import { type FlashProps, flashIf, flashKeyOf, WEB_DESKTOP, WebScope } from './web-scope';
@@ -12,14 +13,14 @@ import { type FlashProps, flashIf, flashKeyOf, WEB_DESKTOP, WebScope } from './w
 /** Lo que muestra la franja; los mismos campos que los ajustes del estudio (sirven valores del formulario). */
 export type WebContactData = {
   contacto: SettingValue<'contacto'>;
-  direccion: Pick<SettingValue<'direccion'>, 'direccion'>;
+  direccion: Pick<SettingValue<'direccion'>, 'direccion' | 'ciudad'>;
   horario: Pick<SettingValue<'horario'>, 'renglones'>;
 };
 /**
- * Campos que pueden destellar en `changed`: los nombres de los ajustes. 'enlaceMapa' no se ve (solo cambia a dónde
- * lleva el enlace), así que destella la tarjeta de Ubicación. El teléfono solo tiene tarjeta si no es el del WhatsApp.
+ * Campos que pueden destellar en `changed`: los nombres de los ajustes. 'enlaceMapa', 'cp' y 'estado' no se ven aquí
+ * (van en el enlace y junto al mapa), así que destella la tarjeta de Ubicación. El teléfono solo tiene tarjeta si no es el del WhatsApp.
  */
-export type WebContactField = 'telefono' | 'whatsapp' | 'correo' | 'direccion' | 'enlaceMapa' | 'renglones';
+export type WebContactField = 'telefono' | 'whatsapp' | 'correo' | 'direccion' | 'cp' | 'ciudad' | 'estado' | 'enlaceMapa' | 'renglones';
 
 type Props = WebContactData & FlashProps<WebContactField> & { viewport?: number; className?: string };
 
@@ -110,7 +111,7 @@ export function WebContact({ contacto, direccion, horario, viewport = WEB_DESKTO
             <ContactCard icon="whatsapp" label="WhatsApp" value={whatsappDisplay(contacto.whatsapp)} link {...flashOf('whatsapp')} />
             {digitsOf(contacto.telefono) !== contacto.whatsapp && <ContactCard icon="phone" label="Teléfono" value={contacto.telefono} link {...flashOf('telefono')} />}
             {contacto.correo && <ContactCard icon="email" label="Email" value={contacto.correo} link {...flashOf('correo')} />}
-            <ContactCard icon="location" label="Ubicación" value={direccion.direccion} link {...flashOf('direccion', 'enlaceMapa')} />
+            <ContactCard icon="location" label="Ubicación" value={shortAddress(direccion)} link {...flashOf('direccion', 'cp', 'ciudad', 'estado', 'enlaceMapa')} />
             {rows.length > 0 && (
               <ContactCard
                 icon="clock"

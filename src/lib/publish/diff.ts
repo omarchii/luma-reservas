@@ -31,7 +31,7 @@ export function auditKeyOf(t: ChangeTarget): { entity: string; entityId?: string
 /** Un lado del "antes y ahora". `P` es la foto: claves en el servidor, direcciones en la pantalla. */
 export type ChangeSide<P = SitePhoto> =
   | { type: 'text'; text: string }
-  | { type: 'photo'; photo: P | null; shape: 'retrato' | 'cuadrada' | 'horizontal' }
+  | { type: 'photo'; photo: P | null; shape: 'retrato' | 'cuadrada' | 'horizontal'; aspect?: number; square?: boolean }
   | { type: 'list'; items: string[] }
   | { type: 'none' };
 
@@ -219,7 +219,8 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
     const old = published.galeria.find((x) => x.slot === g.slot);
     // Un lugar que la copia publicada no conocía y sigue sin foto: en la página está la de la web.
     if (!old && !g.photo) continue;
-    const shape = sideShape(gallerySlotOf(g.slot)?.aspect ?? 1);
+    const def = gallerySlotOf(g.slot);
+    const frame = { shape: sideShape(def?.aspect ?? 1), ...(def && { aspect: def.aspect, square: def.square }) } as const;
     const name = placeName(g.slot);
     if (photoId(old?.photo) !== photoId(g.photo)) {
       out.push(
@@ -227,8 +228,8 @@ export function diffSite(published: SiteSnapshot, current: SiteSnapshot): SiteCh
           { kind: 'gallery', slot: g.slot, field: 'photo' },
           `Cambió la foto ${name}`,
           `La foto ${name} quedó como está en tu página.`,
-          { type: 'photo', photo: old?.photo ?? null, shape },
-          { type: 'photo', photo: g.photo, shape },
+          { type: 'photo', photo: old?.photo ?? null, ...frame },
+          { type: 'photo', photo: g.photo, ...frame },
           'galeria.editar',
           // Un espacio no se puede dejar sin foto: si no había foto publicada, no hay a dónde regresar.
           { revertible: !!old?.photo },

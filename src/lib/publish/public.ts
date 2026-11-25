@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { publication } from '@/db/schema';
 import { isHomeGallery } from '@/lib/gallery/slots';
+import { SMALL_PLACE } from '@/lib/photos/process';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { lastDone } from './service';
 import type { TeamKind } from '@/lib/team/schemas';
@@ -13,8 +14,8 @@ export const PUBLIC_SETTING_KEYS = ['contacto', 'direccion', 'horario', 'redes',
 export const PRIVATE_SETTING_KEYS = [] as const satisfies readonly SettingKey[];
 type PublicKey = (typeof PUBLIC_SETTING_KEYS)[number];
 
-/** `cel`: la foto como va en el celular, en los lugares donde ahí tiene otra forma. La web que no lo conoce lo ignora. */
-export type PublicPhoto = { small: string; large: string; width: number; height: number; cel?: { src: string; width: number; height: number } };
+/** `foco`: en las fotos que van enteras, qué parte queda a la vista (en %). `smallWidth`: el ancho de su versión chica. */
+export type PublicPhoto = { small: string; large: string; width: number; height: number; smallWidth?: number; foco?: { x: number; y: number } };
 /** Lo que lee la web en cada build. Cambiar su forma exige subir SITE_FORMAT y avisar a la web. */
 export type PublicSite = {
   formato: typeof SITE_FORMAT;
@@ -43,7 +44,7 @@ export async function publicSiteFor(db: DbOrTx, storage: Pick<PhotoStorage, 'url
   const s = row.snapshot as SiteSnapshot;
   const abs = (key: string) => new URL(storage.url(key), origin).toString();
   const photo = (p: SitePhoto | null): PublicPhoto | null => (p
-    ? { small: abs(p.smallKey), large: abs(p.largeKey), width: p.width, height: p.height, ...(p.mobile && { cel: { src: abs(p.mobile.key), width: p.mobile.width, height: p.mobile.height } }) }
+    ? { small: abs(p.smallKey), large: abs(p.largeKey), width: p.width, height: p.height, ...(p.focus && { smallWidth: Math.round(p.width * Math.min(1, SMALL_PLACE / Math.max(p.width, p.height))), foco: p.focus }) }
     : null);
   const slots = (home: boolean) => s.galeria.filter((g) => isHomeGallery(g.slot) === home).map((g) => ({ slot: g.slot, alt: g.alt, photo: photo(g.photo) }));
   return {

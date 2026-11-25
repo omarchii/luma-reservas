@@ -18,10 +18,15 @@ export const photo = pgTable('photo', {
    */
   crop: jsonb('crop').$type<{ x: number; y: number; width: number; height: number }>(),
   /**
-   * La misma foto como se ve en el celular, en los lugares donde ahí tiene otra forma. `crop` se mide como el de
-   * arriba; `auto`: salió sola del recorte de computadora. Vacío = en el celular se usa la de siempre.
+   * Solo en fotos de antes de 0015, que llevaban una versión aparte para el celular. Ya no se usa ni se llena: queda
+   * para que la limpieza sepa qué archivo borrar con ellas.
    */
   mobile: jsonb('mobile').$type<{ key: string; width: number; height: number; crop: { x: number; y: number; width: number; height: number } | null; auto: boolean }>(),
+  /**
+   * Las fotos de los lugares de la página van enteras: qué parte queda a la vista, en % (object-position).
+   * Vacío en las del equipo y Mi cuenta, que sí van recortadas.
+   */
+  focus: jsonb('focus').$type<{ x: number; y: number }>(),
   /** Medidas de la versión grande. */
   width: integer('width').notNull(),
   height: integer('height').notNull(),

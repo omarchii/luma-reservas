@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, ImageUp, Minus, Monitor, Plus, Smartphone, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crop, ImageUp, Minus, Plus, Undo2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import Cropper, { type Area, getInitialCropFromCroppedAreaPixels, type MediaSize, type Size } from 'react-easy-crop';
 import { toast } from 'sonner';
@@ -8,13 +8,13 @@ import { ArchPortrait } from '@/components/kit/arch-portrait';
 import { Sheet } from '@/components/kit/sheet';
 import { Button } from '@/components/ui/button';
 import { NETWORK_ERROR } from '@/lib/messages';
-import { mobileCropFor } from '@/lib/photos/frame';
+import { maxZoomFor, type Focus } from '@/lib/photos/frame';
 import { ACCEPTED_TYPES, MAX_UPLOAD_BYTES, NOT_A_PHOTO, RECROP_FAILED, TOO_BIG, UPLOAD_FAILED } from '@/lib/photos/limits';
-import type { MobileView, PhotoPurpose } from '@/lib/photos/service';
+import type { PhotoPurpose } from '@/lib/photos/service';
 import { cn } from '@/lib/utils';
 
 /** `large`, `original` y `crop` sirven para volver a acomodarla (`recrop`). */
-export type UploadedPhoto = { id: string; url: string; large: string; original: string | null; crop: Area | null; mobile: MobileView | null };
+export type UploadedPhoto = { id: string; url: string; large: string; original: string | null; crop: Area | null; focus: Focus | null };
 
 /** Cómo llegó la foto nueva: subida de un archivo o acomodada desde la que ya estaba. */
 export type PhotoChange = 'subida' | 'acomodada';
@@ -30,26 +30,27 @@ export type Recrop = {
   hasOriginal: boolean;
   /** El recorte de ahora, en píxeles de `src`: la hoja abre ahí. Sin él, abre centrada. */
   initialArea?: Area | null;
-  /** El recorte del celular, solo si lo movió aparte: si no, sale del de computadora. */
-  mobileArea?: Area | null;
 };
 
 /** Las versiones de una foto (y su recorte) que hacen falta para acomodarla. */
-export type PhotoSources = { large: string; original: string | null; crop: Area | null; mobile?: MobileView | null };
+export type PhotoSources = { large: string; original: string | null; crop: Area | null };
 
 /** Arma `recrop` con lo que se sabe de una foto (nada si no hay foto). */
 export function recropOf(photoId: string | null, sources: PhotoSources | null | undefined): Recrop | undefined {
   if (!photoId || !sources) return undefined;
   // El recorte se mide sobre la original: sin ella, la grande ya es el recorte entero (abre centrada).
-  return { photoId, src: sources.original ?? sources.large, hasOriginal: sources.original !== null, initialArea: sources.original ? sources.crop : null, mobileArea: sources.original && sources.mobile && !sources.mobile.auto ? sources.mobile.crop : null };
+  return { photoId, src: sources.original ?? sources.large, hasOriginal: sources.original !== null, initialArea: sources.original ? sources.crop : null };
 }
 
 type Props = {
   purpose: PhotoPurpose;
   /** La forma (ancho entre alto): 3/4 para retrato, 1 para cuadrada… */
   aspect: number;
-  /** La forma en el celular, si ahí es otra: el recortador enseña cómo queda y deja moverla aparte. */
-  mobileAspect?: number | null;
+  /**
+   * Una foto de la página: el marco es el de la página y la foto se mueve, se acerca y se aleja dentro de él. Se acerca
+   * hasta que lo que se ve mida esto de ancho. `square`: en la página va con las esquinas rectas.
+   */
+  frame?: { minWidth: number; square: boolean };
   /** Lo que dice debajo de los botones. */
   hint?: string;
   label: string;
@@ -75,25 +76,6 @@ type Props = {
 /** ¿El recorte tiene esta forma? (±3 %, como lo revisa el servidor.) */
 const fits = (a: Area, aspect: number | null | undefined) => !!aspect && Math.abs(a.width / a.height - aspect) / aspect <= 0.03;
 
-/** El pedazo de la foto que se ve, en chico. */
-function CropPreview({ src, area, natural, aspect }: { src: string; area: Area | null; natural: { width: number; height: number } | null; aspect: number }) {
-  const width = aspect > 1.2 ? 150 : aspect < 0.6 ? 64 : 96;
-  return (
-    <div aria-hidden className="relative shrink-0 overflow-hidden rounded-[12px] bg-tint shadow-[0_0_0_4px_var(--tint)]" style={{ width, aspectRatio: aspect }}>
-      {area && natural && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={src}
-          alt=""
-          draggable={false}
-          className="absolute max-w-none"
-          style={{ width: `${(natural.width / area.width) * 100}%`, left: `${(-area.x / area.width) * 100}%`, top: `${(-area.y / area.height) * 100}%` }}
-        />
-      )}
-    </div>
-  );
-}
-
 type Reply = { ok: true; data: UploadedPhoto } | { ok: false; message: string };
 
 const STEP = 12;
@@ -106,7 +88,7 @@ type Source = { file: File; url: string; recrop?: undefined } | { file?: undefin
  * La anterior se queda si algo falla. En las fotos del equipo, la franja oscura de abajo es donde la tarjeta
  * de la web pone la bio: así se ve que la cara no quede debajo.
  */
-export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o WebP. Entre más luz, mejor.', label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto' }: Props) {
+export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. Entre más luz, mejor.', label, currentUrl, onUploaded, disabled, hidePreview, labelHidden, recrop, sheetEyebrow, recropLabel, recropAfter, chooseText = 'Elegir foto' }: Props) {
   const inputId = useId();
   const labelId = `${inputId}-label`;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -120,9 +102,6 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [area, setArea] = useState<Area | null>(null);
-  // El celular sigue a la computadora (null) hasta que se mueve aparte. `view`: cuál se está moviendo.
-  const [mobileArea, setMobileArea] = useState<Area | null>(null);
-  const [view, setView] = useState<'com' | 'cel'>('com');
   const [mediaSize, setMediaSize] = useState<MediaSize | null>(null);
   const [cropSize, setCropSize] = useState<Size | null>(null);
   const [status, setStatus] = useState<'idle' | 'uploading'>('idle');
@@ -143,8 +122,6 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
 
   function close() {
     setArea(null);
-    setMobileArea(null);
-    setView('com');
     setSource(null);
   }
 
@@ -165,8 +142,6 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
     reset();
     setArea(null);
     setMediaSize(null);
-    setMobileArea(null);
-    setView('com');
     returnFocus.current = triggerRef.current;
     setSource({ file, url: URL.createObjectURL(file) });
   }
@@ -178,31 +153,20 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
     reset();
     setArea(null);
     setMediaSize(null);
-    setMobileArea(recrop.mobileArea && fits(recrop.mobileArea, mobileAspect) ? recrop.mobileArea : null);
-    setView('com');
     returnFocus.current = recropRef.current;
     setSource({ url: recrop.src, recrop });
   }
 
   /** "Volver a como estaba": al recorte de ahora si la foto lo tiene; si no, al centro y sin acercar. */
   function reset() {
-    const initial = view === 'com' ? initialArea : autoMobile;
-    if (initial && mediaSize && cropSize) {
-      const r = getInitialCropFromCroppedAreaPixels(initial, mediaSize, 0, cropSize, 1, 3);
+    if (initialArea && mediaSize && cropSize) {
+      const r = getInitialCropFromCroppedAreaPixels(initialArea, mediaSize, 0, cropSize, 1, maxZoom);
       setCrop(r.crop);
       setZoom(r.zoom);
       return;
     }
     setCrop({ x: 0, y: 0 });
     setZoom(1);
-  }
-
-  /** Cambia entre la de computadora y la del celular; cada una abre donde se quedó. */
-  function switchView(next: 'com' | 'cel') {
-    if (next === 'cel' && !mobileArea) setMobileArea(autoMobile);
-    setCrop({ x: 0, y: 0 });
-    setZoom(1);
-    setView(next);
   }
 
   function nudge(dx: number, dy: number) {
@@ -227,13 +191,12 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
     let request: RequestInit;
     if (source.recrop) {
       // El recorte está en píxeles de la imagen cargada (la original o la grande): la misma que recorta el servidor.
-      request = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ photoId: source.recrop.photoId, recorte: area, recorteCel: mobileArea, uso: purpose }) };
+      request = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ photoId: source.recrop.photoId, recorte: area, uso: purpose }) };
     } else {
       const body = new FormData();
       body.set('foto', source.file);
       body.set('uso', purpose);
       body.set('recorte', JSON.stringify(area));
-      if (mobileArea) body.set('recorteCel', JSON.stringify(mobileArea));
       request = { method: 'POST', body };
     }
     try {
@@ -271,10 +234,8 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
   const uploading = status === 'uploading';
   // Una foto de antes con otra forma (las 3 de la galería) abre centrada.
   const initialArea = source?.recrop?.initialArea && fits(source.recrop.initialArea, aspect) ? source.recrop.initialArea : undefined;
-  const natural = mediaSize ? { width: mediaSize.naturalWidth, height: mediaSize.naturalHeight } : null;
-  const autoMobile = mobileAspect && area && natural ? mobileCropFor(area, natural, aspect, mobileAspect) : null;
-  const shownAspect = view === 'cel' && mobileAspect ? mobileAspect : aspect;
-  const boxWidth = shownAspect < 0.9 ? 300 : shownAspect > 1.2 ? 424 : 340;
+  const maxZoom = frame && mediaSize ? maxZoomFor({ width: mediaSize.naturalWidth, height: mediaSize.naturalHeight }, aspect, frame.minWidth) : 3;
+  const boxWidth = aspect < 0.9 ? 300 : aspect > 1.2 ? 424 : 340;
   const recropButton = recrop && currentUrl && (
     <Button ref={recropRef} type="button" variant="secondary" aria-label={recropLabel} aria-describedby={labelId} onClick={openRecrop} disabled={disabled}>
       <Crop aria-hidden /> Acomodar
@@ -339,8 +300,8 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
         description={
           team
             ? 'Mueve la foto con el dedo o el cursor hasta que su cara quede en la parte clara.'
-            : view === 'cel'
-              ? 'Así se ve en el celular. Muévela hasta que quede como te gusta; la de computadora no cambia.'
+            : frame
+              ? 'Muévela, acércala o aléjala dentro de su marco.'
               : 'Mueve la foto con el dedo o el cursor hasta que quede como te gusta.'
         }
         finalFocus={returnFocus}
@@ -361,27 +322,27 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
               <p className="text-base text-muted-foreground">Esta foto se subió antes de poder acomodarla: puedes acercarla, pero no alejarla.</p>
             )}
             <div
-              className="relative mx-auto w-full overflow-hidden rounded-[24px] bg-ink shadow-[var(--shadow)]"
+              className={cn('relative mx-auto w-full overflow-hidden bg-ink shadow-[var(--shadow)]', !frame?.square && 'rounded-[24px]')}
               style={{
-                aspectRatio: shownAspect,
+                aspectRatio: aspect,
                 maxWidth: boxWidth, // respaldo para navegadores sin dvh
                 // En el celular el alto manda: así la barra, las flechas y "Usar así" se ven sin bajar.
-                width: `min(100%, ${boxWidth}px, calc(${mobileAspect ? 34 : 40}dvh * ${shownAspect}))`,
+                width: `min(100%, ${boxWidth}px, calc(40dvh * ${aspect}))`,
               }}
             >
               <Cropper
-                key={view}
                 image={source.url}
                 // Al acomodar, abre en el recorte de ahora (si la foto lo guardó); al subir, centrada.
-                initialCroppedAreaPixels={view === 'cel' ? (mobileArea ?? undefined) : (area ?? initialArea)}
+                initialCroppedAreaPixels={area ?? initialArea}
                 crop={crop}
                 zoom={zoom}
-                aspect={shownAspect}
+                aspect={aspect}
+                maxZoom={maxZoom}
                 objectFit="cover"
                 onCropChange={setCrop}
                 onZoomChange={setZoom}
                 // onCropAreaChange también avisa cuando el recorte cambia desde fuera (botones de flechas, barra de zoom).
-                onCropAreaChange={(_, px) => (view === 'cel' ? setMobileArea(px) : setArea(px))}
+                onCropAreaChange={(_, px) => setArea(px)}
                 setMediaSize={setMediaSize}
                 onCropSizeChange={setCropSize}
                 zoomWithScroll={false}
@@ -408,35 +369,7 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
                 </div>
               )}
             </div>
-            {mobileAspect && (
-              <div className="flex items-center justify-center gap-4">
-                <CropPreview src={source.url} area={view === 'com' ? (mobileArea ?? autoMobile) : area} natural={natural} aspect={view === 'com' ? mobileAspect : aspect} />
-                <div className="flex min-w-0 flex-col items-start">
-                  <p className="flex items-center gap-2 font-medium">
-                    {view === 'com' ? <Smartphone aria-hidden className="size-4" /> : <Monitor aria-hidden className="size-4" />}
-                    {view === 'com' ? 'En celular' : 'En computadora'}
-                  </p>
-                  {view === 'com' && <p className="text-base text-muted-foreground">{mobileArea ? 'La moviste aparte.' : 'Se ajusta sola.'}</p>}
-                  <Button type="button" variant="link" disabled={uploading || !area} onClick={() => switchView(view === 'com' ? 'cel' : 'com')}>
-                    {view === 'com' ? 'Mover solo el celular' : 'Volver a la de computadora'}
-                  </Button>
-                  {mobileArea && (
-                    <Button
-                      type="button"
-                      variant="link"
-                      disabled={uploading}
-                      onClick={() => {
-                        setMobileArea(null);
-                        if (view === 'cel') switchView('com');
-                        setMobileArea(null);
-                      }}
-                    >
-                      Que se ajuste sola
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
+            {frame && <p className="text-center text-base text-muted-foreground">El marco cambia un poco de forma en cada pantalla: deja lo importante al centro.</p>}
             <p aria-live="polite" className="text-center text-base text-muted-foreground empty:hidden">
               {mediaSize ? '' : 'Cargando tu foto…'}
             </p>
@@ -448,7 +381,8 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
                 id={`${inputId}-zoom`}
                 type="range"
                 min={1}
-                max={3}
+                max={maxZoom}
+                disabled={maxZoom <= 1}
                 step={0.05}
                 value={zoom}
                 aria-label="Acercar la foto"
@@ -456,7 +390,7 @@ export function PhotoPicker({ purpose, aspect, mobileAspect, hint = 'JPG, PNG o 
                 onChange={(e) => setZoom(Number(e.target.value))}
                 className="h-11 min-w-0 flex-1 accent-primary"
               />
-              <Button type="button" variant="outline" size="icon" aria-label="Acercar" aria-describedby={labelId} onClick={() => setZoom((z) => Math.min(3, +(z + 0.2).toFixed(2)))} disabled={zoom >= 3}>
+              <Button type="button" variant="outline" size="icon" aria-label="Acercar" aria-describedby={labelId} onClick={() => setZoom((z) => Math.min(maxZoom, +(z + 0.2).toFixed(2)))} disabled={zoom >= maxZoom}>
                 <Plus aria-hidden />
               </Button>
             </div>

@@ -1,7 +1,7 @@
 'use client';
 
 /* eslint-disable @next/next/no-img-element */
-import { ImagePlus, Info, Monitor, Smartphone, Sparkles } from 'lucide-react';
+import { ImagePlus, Info, Sparkles } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ConflictNotice } from '@/components/conflict-notice';
@@ -17,6 +17,7 @@ import { DESKTOP_MQ } from '@/lib/breakpoints';
 import { TEXT_LIMITS } from '@/lib/content/limits';
 import { NETWORK_ERROR, SAVE_FAILED, SAVED_FOR_PUBLISH } from '@/lib/messages';
 import { GALLERY_PAGES, type GalleryPage } from '@/lib/gallery/slots';
+import { focusPosition, type Focus } from '@/lib/photos/frame';
 import type { PhotoPurpose } from '@/lib/photos/service';
 import { cn } from '@/lib/utils';
 import { getGallerySlotAction, saveGallerySlotAction } from './actions';
@@ -26,13 +27,14 @@ type Slot = {
   label: string;
   page: GalleryPage;
   aspect: number;
-  /** Su forma en el celular, si ahí es otra. */
-  mobile: number | null;
   minWidth: number;
+  /** En la página va con las esquinas rectas. */
+  square: boolean;
   purpose: PhotoPurpose;
   photoId: string | null;
   photoUrl: string | null;
-  mobileUrl: string | null;
+  /** Qué parte de la foto queda a la vista en su marco. */
+  focus: Focus | null;
   /** Las versiones de la foto guardada que usa "Acomodar". */
   photoSources: PhotoSources | null;
   alt: string;
@@ -40,14 +42,14 @@ type Slot = {
   /** Descripción que se ofrece con "Usar sugerencia" cuando está vacía. */
   suggestion: string;
 };
-/** Las direcciones de la foto: la de computadora y, donde cambia de forma, la del celular. */
-type Urls = { url: string | null; mobile: string | null };
+/** La foto y cómo va en su marco. */
+type Urls = { url: string | null; focus: Focus | null };
 type Values = { photoId: string | null; alt: string };
 type SlotState = { value: Values; saved: Values; version: number | null; photo: Urls; savedPhoto: Urls };
 type SlotError = { slot: number; field: 'photoId' | 'alt' | null; message: string };
 
 const pageLabel = (p: GalleryPage) => GALLERY_PAGES.find((x) => x.key === p)!.label;
-const urlsOf = (s: Slot): Urls => ({ url: s.photoUrl, mobile: s.mobileUrl });
+const urlsOf = (s: Slot): Urls => ({ url: s.photoUrl, focus: s.focus });
 const isDirty = (s: SlotState) => s.value.photoId !== s.saved.photoId || s.value.alt !== s.saved.alt;
 
 /**
@@ -179,8 +181,8 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
           return;
         }
         const v = { photoId: r.data.photoId, alt: r.data.alt };
-        const urls: Urls = { url: r.data.photo?.small ?? null, mobile: r.data.photo?.mobile?.url ?? null };
-        if (r.data.photo) remember(r.data.photo.id, { large: r.data.photo.large, original: r.data.photo.original, crop: r.data.photo.crop, mobile: r.data.photo.mobile });
+        const urls: Urls = { url: r.data.photo?.small ?? null, focus: r.data.photo?.focus ?? null };
+        if (r.data.photo) remember(r.data.photo.id, { large: r.data.photo.large, original: r.data.photo.original, crop: r.data.photo.crop });
         dropPhotoUndo(n);
         dropDiscardUndo();
         patch(n, () => ({ value: v, saved: v, version: r.data.version, photo: urls, savedPhoto: urls }));
@@ -276,16 +278,10 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
                 {place}
               </span>
             </div>
-            {cur.photo.url && (
-              <div className="flex flex-wrap items-end gap-4">
-                <Seen icon={Monitor} text={current.mobile ? 'En computadora' : 'En computadora y celular'} src={cur.photo.url} aspect={current.aspect} />
-                {current.mobile && <Seen icon={Smartphone} text="En celular" src={cur.photo.mobile ?? cur.photo.url} aspect={current.mobile} small />}
-              </div>
-            )}
             <PhotoPicker
               purpose={current.purpose}
               aspect={current.aspect}
-              mobileAspect={current.mobile}
+              frame={{ minWidth: current.minWidth, square: current.square }}
               label={`${current.label} (${place})`}
               hint={`De ${current.minWidth.toLocaleString('es-MX')} puntos de ancho o más. JPG, PNG o WebP.`}
               currentUrl={cur.photo.url}
@@ -295,10 +291,10 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
               recropLabel={`Acomodar ${current.label}`}
               recropAfter
               onUploaded={(p, how) => {
-                remember(p.id, { large: p.large, original: p.original, crop: p.crop, mobile: p.mobile });
+                remember(p.id, { large: p.large, original: p.original, crop: p.crop });
                 dropPhotoUndo(n);
                 const before = { photoId: latest.current[n].value.photoId, photo: latest.current[n].photo };
-                patch(n, (s) => ({ ...s, value: { ...s.value, photoId: p.id }, photo: { url: p.url, mobile: p.mobile?.url ?? null } }));
+                patch(n, (s) => ({ ...s, value: { ...s.value, photoId: p.id }, photo: { url: p.url, focus: p.focus } }));
                 setFlash((f) => ({ ...f, [n]: (f[n] ?? 0) + 1 }));
                 if (error?.slot === n && error.field === 'photoId') setError(null);
                 // Queda como cambio sin guardar (con la barra); Deshacer vuelve a la foto de antes en ese lugar.
@@ -373,7 +369,7 @@ export function GalleryEditor({ slots }: { slots: Slot[] }) {
   );
 }
 
-/** Una foto en el acomodo de la página: con la forma del celular en el celular y la de computadora en computadora. */
+/** Una foto en el acomodo de la página, en su marco. */
 function Tile({ def, photo, on, dirty, noAlt, flashKey, className, onSelect }: { def: Slot; photo: Urls; on: boolean; dirty: boolean; noAlt: boolean; flashKey: number | undefined; className?: string; onSelect: () => void }) {
   return (
     <button
@@ -381,10 +377,10 @@ function Tile({ def, photo, on, dirty, noAlt, flashKey, className, onSelect }: {
       aria-current={on ? 'true' : undefined}
       aria-label={`${def.label}${dirty ? ', con cambios sin guardar' : ''}${noAlt ? ', sin descripción' : ''}`}
       onClick={onSelect}
-      style={{ '--cel': def.mobile ?? def.aspect, '--com': def.aspect } as React.CSSProperties}
+      style={{ aspectRatio: def.aspect }}
       className={cn(
-        'group relative block w-full min-w-0 overflow-hidden rounded-[16px] bg-tint text-left outline-none',
-        'aspect-[var(--cel)] lg:aspect-[var(--com)]',
+        'group relative block w-full min-w-0 overflow-hidden bg-tint text-left outline-none',
+        !def.square && 'rounded-[16px]',
         'shadow-[0_0_0_1px_var(--line)] transition-[box-shadow] duration-(--t-fast) motion-reduce:transition-none',
         'focus-visible:ring-2 focus-visible:ring-[var(--em)] focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         on && 'z-1 shadow-[0_0_0_3px_var(--em)]',
@@ -392,10 +388,7 @@ function Tile({ def, photo, on, dirty, noAlt, flashKey, className, onSelect }: {
       )}
     >
       {photo.url ? (
-        <picture>
-          {photo.mobile && <source media="(width < 64rem)" srcSet={photo.mobile} />}
-          <img src={photo.url} alt="" draggable={false} className="absolute inset-0 size-full object-cover transition-transform duration-(--t-slow) ease-(--e-out) group-hover:scale-[1.03] motion-reduce:transition-none" />
-        </picture>
+        <img src={photo.url} alt="" draggable={false} style={{ objectPosition: focusPosition(photo.focus) }} className="absolute inset-0 size-full object-cover transition-transform duration-(--t-slow) ease-(--e-out) group-hover:scale-[1.03] motion-reduce:transition-none" />
       ) : (
         <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-[inherit] border-2 border-dashed border-[var(--field)] text-center">
           <ImagePlus aria-hidden className="size-6" />
@@ -438,7 +431,7 @@ function PageMap({ page, tile }: { page: GalleryPage; tile: (slot: number, class
           {tile(5, 'mx-auto max-w-[240px]')}
           <Lines />
         </div>
-        <div className="mx-auto grid w-full max-w-[420px] grid-cols-2 gap-3">
+        <div className="mx-auto grid w-full max-w-[560px] grid-cols-2 gap-2">
           {tile(1, 'row-span-2 aspect-auto! h-full')}
           {tile(2)}
           {tile(3)}
@@ -477,18 +470,5 @@ function PageMap({ page, tile }: { page: GalleryPage; tile: (slot: number, class
       <Lines />
       {tile(13, 'mx-auto lg:max-w-[260px]')}
     </div>
-  );
-}
-
-/** Cómo se ve la foto elegida en un tamaño. */
-function Seen({ icon: Icon, text, src, aspect, small }: { icon: typeof Monitor; text: string; src: string; aspect: number; small?: boolean }) {
-  const width = small ? (aspect > 1 ? 120 : 76) : aspect > 1.2 ? 200 : 120;
-  return (
-    <figure className="flex min-w-0 flex-col gap-1.5">
-      <img src={src} alt="" className="rounded-[12px] object-cover shadow-[0_0_0_1px_var(--line)]" style={{ width, aspectRatio: aspect }} />
-      <figcaption className="flex items-center gap-1.5 text-base text-muted-foreground">
-        <Icon aria-hidden className="size-4" /> {text}
-      </figcaption>
-    </figure>
   );
 }

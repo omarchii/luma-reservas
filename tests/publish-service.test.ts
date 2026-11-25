@@ -446,7 +446,7 @@ describe('publicar: quién, cuándo y qué entra', () => {
     const [log] = await db.select().from(auditLog).where(eq(auditLog.action, 'galeria.guardar'));
     expect(log.fields).toEqual(['photo', 'alt']);
     const view = await getPublishView(db, duena, storage);
-    expect(view.changes.find((c) => c.id === 'galeria:2:photo')).toMatchObject({ who: 'Ximena', subject: '«Galería, arriba» de Inicio', after: { type: 'photo', shape: 'cuadrada' } });
+    expect(view.changes.find((c) => c.id === 'galeria:2:photo')).toMatchObject({ who: 'Ximena', subject: '«Galería, arriba» de Inicio', after: { type: 'photo', shape: 'horizontal', aspect: 544 / 260, square: false } });
   });
 
   it('no deja publicar si un ajuste guardado ya no pasa su esquema', async () => {

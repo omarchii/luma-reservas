@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- las fotos ya salen recortadas y comprimidas del almacén, como en el resto del panel */
 import { ArrowRight, Store } from 'lucide-react';
 import Link from 'next/link';
+import { focusPosition, type Focus } from '@/lib/photos/frame';
 import type { PublishView } from '@/lib/publish/view-types';
 import { cn } from '@/lib/utils';
 import { CambiosArea } from './cambios-area';
@@ -11,7 +12,7 @@ const AVATARS = 6;
 export type SectionData =
   | { area: 'estudio'; phone: string; email: string }
   | { area: 'equipo'; people: { id: string; name: string; photoUrl: string | null }[]; founders: number; coaches: number }
-  | { area: 'galeria'; photos: { slot: number; url: string }[] };
+  | { area: 'galeria'; photos: { slot: number; url: string; focus: Focus | null }[] };
 
 const HREF: Record<keyof PublishView['countByArea'], string> = { estudio: '/panel/estudio', equipo: '/panel/equipo', galeria: '/panel/galeria' };
 const TITLE = { estudio: 'Estudio', equipo: 'Equipo', galeria: 'Galería' } as const;
@@ -50,7 +51,7 @@ function Top({ data }: { data: SectionData }) {
   return (
     <span aria-hidden className="flex gap-1.5">
       {data.photos.slice(0, 4).map((p) => (
-        <img key={p.slot} src={p.url} alt="" className="size-11 rounded-[12px] object-cover" />
+        <img key={p.slot} src={p.url} alt="" className="size-11 rounded-[12px] object-cover" style={{ objectPosition: focusPosition(p.focus) }} />
       ))}
     </span>
   );
