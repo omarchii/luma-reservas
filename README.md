@@ -85,6 +85,9 @@ Cómo están armadas las e2e:
 
 Las pruebas de accesibilidad (`accesibilidad.spec.ts`) corren con las demás e2e.
 
+- Las de lógica copian una base ya preparada (`tests/helpers/global-setup.ts` la migra una vez por corrida) y `createTestDb` la cierra al terminar cada prueba; en un `beforeAll` va `createTestDb({ compartida: true })`.
+- **CI** (`.github/workflows/ci.yml`): Railway espera a que termine. Corre a la vez estilo, tipos, Postgres real y build; las de lógica en dos partes; y las de navegador en cinco grupos, cada uno con su servidor y su base. Un archivo e2e nuevo cae solo en su grupo "resto"; un *proyecto* nuevo de Playwright hay que agregarlo. En la CI cada prueba de navegador se intenta una vez más: si pasa a la segunda queda como `flaky` en el registro, y conviene arreglarla.
+
 Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
 
 ## Piezas del panel
