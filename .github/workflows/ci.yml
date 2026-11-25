@@ -3,7 +3,7 @@ name: CI
 # cada una tarda casi 2 minutos en prepararse, así que cada grupo lleva alrededor de un minuto de pruebas.
 on:
   push:
-    branches: [main, ci-rapida]
+    branches: [main]
   pull_request:
     branches: [main]
 
