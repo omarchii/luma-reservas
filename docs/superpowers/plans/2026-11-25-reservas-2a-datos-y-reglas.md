@@ -1687,6 +1687,13 @@ git add src/lib/booking/notices.ts src/lib/booking/core.ts src/lib/booking/packa
 git commit -m "Reservas: base de las operaciones, dar un paquete y la bandeja de avisos"
 ```
 
+> **Corrección tras la revisión (2026-11-25, commits `3a9e64e` y `25d75ca`).** `core.ts` cambió respecto al código de arriba:
+> - `lockClass`, `lockStudent` y `lockOwnBooking` bloquean con `for('no key update')`. Con `for('update')`, dos alumnas que se avisan entre sí (un lugar que se libera y se le ofrece a la otra) podían trabarse, porque cada llave foránea pide `FOR KEY SHARE` sobre la fila a la que apunta.
+> - `inBookingTx` espera entre 10 y 50 ms entre intentos y, si los tres fallan, lanza `UserFacingError(CONCURRENT_CHANGE)` en vez del error de la base.
+> - Solo el choque en `booking_class_reformer_idx` se vuelve «Alguien acaba de tomar ese lugar» (`pgConstraint` lee el nombre del índice).
+> - Nuevo `assertActsFor(actor, studentId, mensaje?)`: una alumna solo actúa por sí misma. **Cada operación de las tareas 6 a 10 que recibe `studentId` lo llama al empezar.**
+> - Avisos en singular cuando queda 1 clase. Pruebas nuevas en `tests/booking-core.test.ts`.
+
 ---
 
 ### Task 6: Reservar
