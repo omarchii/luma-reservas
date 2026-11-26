@@ -1,0 +1,186 @@
+import { and, eq, gt, gte, inArray, lte } from 'drizzle-orm';
+import type { Db, Tx } from '@/db';
+import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } from '@/db/schema';
+import { UserFacingError } from '@/lib/errors';
+import { isUuid } from '@/lib/validation';
+import { addMovement, assertActsFor, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor } from './core';
+import { freezeProblem, type PackageView } from './decide';
+import { notices } from './notices';
+import { offerFreePlaces } from './offers';
+import { getBookingRules } from './rules';
+import { addDays, daysBetween, studioDate } from './time';
+
+export const FREEZE_REASONS = ['viaje', 'enfermedad', 'otro'] as const;
+export type FreezeReason = (typeof FREEZE_REASONS)[number];
+
+const NOT_IN_REVIEW = 'Esa solicitud ya no está en revisión.';
+
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) && addDays(v, 0) === v;
+const spanDays = (from: string, to: string) => daysBetween(from, to) + 1;
+/** Días de pausa que ya lleva aceptados el paquete. */
+const pausedDays = (pkg: PackageView) => pkg.pauses.reduce((n, x) => n + spanDays(x.from, x.to), 0);
+
+/**
+ * Los días que de verdad se pausan al aceptar: de la fecha que pidió, o de hoy si esa ya pasó, a la última.
+ * Los días que ya pasaron no se pausan: lo que tomó en ellos se queda y no se recorre el vencimiento por ellos
+ * (es lo mismo que obtendría si la pidiera otra vez hoy). Si `from` queda después de `to`, ya pasaron todos.
+ */
+export function effectiveSpan(req: { fromDate: string; toDate: string }, today: string): { from: string; to: string } {
+  return { from: req.fromDate < today ? today : req.fromDate, to: req.toDate };
+}
+
+/** Pedir una pausa (regla 8). Queda en revisión; mientras, nada cambia. Devuelve cuántos días son y cuándo vencería. */
+export async function requestFreeze(
+  db: Db,
+  actor: BookingActor,
+  input: { studentId: string; packageId: string; fromDate: string; toDate: string; reason: FreezeReason },
+  now: Date,
+): Promise<{ requestId: string; days: number; newExpiry: string }> {
+  assertActsFor(actor, input.studentId, 'No encontramos ese paquete.');
+  if (!FREEZE_REASONS.includes(input.reason)) throw new UserFacingError('Elige un motivo.');
+  if (!isDate(input.fromDate) || !isDate(input.toDate)) throw new UserFacingError('Revisa las fechas.');
+  return inBookingTx(db, async (tx) => {
+    const rules = await getBookingRules(tx);
+    await lockStudent(tx, input.studentId);
+    const pkg = (await loadPackages(tx, input.studentId)).find((p) => p.id === input.packageId);
+    if (!pkg) throw new UserFacingError('No encontramos ese paquete.');
+    const open = await tx
+      .select({ id: freezeRequest.id })
+      .from(freezeRequest)
+      .where(and(eq(freezeRequest.packageId, pkg.id), eq(freezeRequest.status, 'en_revision')));
+    const problem = freezeProblem({ pkg, from: input.fromDate, to: input.toDate, today: studioDate(now), usedDays: pausedDays(pkg), hasOpen: open.length > 0 }, rules);
+    if (problem) throw new UserFacingError(problem);
+    const [row] = await tx
+      .insert(freezeRequest)
+      .values({ packageId: pkg.id, studentId: input.studentId, fromDate: input.fromDate, toDate: input.toDate, reason: input.reason, createdAt: now })
+      .returning({ id: freezeRequest.id });
+    const days = spanDays(input.fromDate, input.toDate);
+    return { requestId: row.id, days, newExpiry: addDays(pkg.expiresOn, days) };
+  });
+}
+
+/** Retirar una solicitud que sigue en revisión. */
+export async function withdrawFreeze(db: Db, actor: BookingActor, input: { studentId: string; requestId: string }, now: Date): Promise<void> {
+  assertActsFor(actor, input.studentId, NOT_IN_REVIEW);
+  await inBookingTx(db, async (tx) => {
+    await lockStudent(tx, input.studentId);
+    const [req] = isUuid(input.requestId)
+      ? await tx
+          .select()
+          .from(freezeRequest)
+          .where(and(eq(freezeRequest.id, input.requestId), eq(freezeRequest.studentId, input.studentId)))
+          .for('no key update')
+      : [];
+    if (!req || req.status !== 'en_revision') throw new UserFacingError(NOT_IN_REVIEW);
+    await tx.update(freezeRequest).set({ status: 'retirada', decidedAt: now }).where(eq(freezeRequest.id, req.id));
+  });
+}
+
+/**
+ * Lo que la alumna tiene en pie en clases de esos días que todavía no empiezan: sus reservas (de cualquier paquete)
+ * y sus lugares en la fila. Las clases que ya empezaron no se tocan.
+ */
+async function liveInSpan(tx: Tx, studentId: string, span: { from: string; to: string }, now: Date) {
+  const inSpan = and(gte(classSession.localDate, span.from), lte(classSession.localDate, span.to), gt(classSession.startsAt, now));
+  const bookings = await tx
+    .select({ id: booking.id, classId: booking.classId, packageId: booking.packageId })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(and(eq(booking.studentId, studentId), eq(booking.status, 'reservada'), inSpan));
+  const entries = await tx
+    .select({ id: waitlistEntry.id, classId: waitlistEntry.classId })
+    .from(waitlistEntry)
+    .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
+    .where(and(eq(waitlistEntry.studentId, studentId), inArray(waitlistEntry.status, ['esperando', 'ofrecida']), inSpan));
+  return { bookings, entries };
+}
+
+/**
+ * Entre la lectura de qué clases bloquear y el bloqueo de la alumna apareció algo en una clase sin bloquear.
+ * Lleva el código de Postgres «no se pudieron ordenar» (40001): `inBookingTx` deshace todo y vuelve a empezar.
+ */
+class LockSetChanged extends Error {
+  readonly code = '40001';
+  constructor() {
+    super('Cambiaron las clases de la pausa mientras se aceptaba.');
+    this.name = 'LockSetChanged';
+  }
+}
+
+/**
+ * El equipo acepta o no una pausa (2B; en el 2a, las pruebas).
+ * Al aceptarse: el vencimiento se recorre esos días, las reservas de este paquete en esas fechas regresan,
+ * la alumna sale de las listas de espera de esos días y cada lugar que deja se ofrece a su fila.
+ * Si la pausa ya empezó, cuenta desde hoy (`effectiveSpan`); si ya pasó entera, no se acepta.
+ */
+export async function resolveFreeze(db: Db, actor: BookingActor, input: { requestId: string; accept: boolean; note?: string }, now: Date): Promise<{ status: 'aceptada' | 'no_aceptada' }> {
+  const [seen] = isUuid(input.requestId)
+    ? await db.select({ id: freezeRequest.id, studentId: freezeRequest.studentId, fromDate: freezeRequest.fromDate, toDate: freezeRequest.toDate }).from(freezeRequest).where(eq(freezeRequest.id, input.requestId))
+    : [];
+  if (!seen) throw new UserFacingError('No encontramos esa solicitud.');
+  const today = studioDate(now);
+  const span = effectiveSpan(seen, today);
+  return inBookingTx(db, async (tx) => {
+    const rules = await getBookingRules(tx);
+    // Qué clases bloquear (antes que a la alumna): una lectura sin bloqueo que se comprueba abajo, ya con ella bloqueada.
+    const toLock = input.accept && span.from <= span.to ? await liveInSpan(tx, seen.studentId, span, now) : { bookings: [], entries: [] };
+    const classes = await lockClasses(tx, [...toLock.bookings, ...toLock.entries].map((x) => x.classId));
+    await lockStudent(tx, seen.studentId);
+    const [req] = await tx.select().from(freezeRequest).where(eq(freezeRequest.id, seen.id)).for('no key update');
+    if (!req || req.status !== 'en_revision') throw new UserFacingError(NOT_IN_REVIEW);
+    const decided = { decidedBy: actor.kind === 'equipo' ? actor.id : null, decidedAt: now };
+
+    if (!input.accept) {
+      await tx
+        .update(freezeRequest)
+        .set({ status: 'no_aceptada', teamNote: input.note?.trim() || null, ...decided })
+        .where(eq(freezeRequest.id, req.id));
+      await notifyStudent(tx, req.studentId, notices.pausaNoAceptada(req.id));
+      return { status: 'no_aceptada' as const };
+    }
+
+    const pkg = (await loadPackages(tx, req.studentId)).find((p) => p.id === req.packageId);
+    if (!pkg) throw new UserFacingError('No encontramos ese paquete.');
+    // Se revisa otra vez lo que pudo cambiar desde que la pidió.
+    if (span.to < today) throw new UserFacingError('Esas fechas ya pasaron.');
+    if (span.from > pkg.expiresOn) throw new UserFacingError('Ese paquete ya venció.');
+    const days = spanDays(span.from, span.to);
+    if (pausedDays(pkg) + days > rules.pausaDiasMax) throw new UserFacingError(`Con esta pausa pasaría de ${rules.pausaDiasMax} días.`);
+    if (pkg.pauses.some((x) => x.from <= span.to && span.from <= x.to)) throw new UserFacingError('Esas fechas se cruzan con otra pausa de este paquete.');
+
+    // Ya con la alumna bloqueada nadie le agrega nada: si algo cayó en una clase que no se bloqueó, se vuelve a empezar.
+    const live = await liveInSpan(tx, req.studentId, span, now);
+    const mine = live.bookings.filter((b) => b.packageId === pkg.id);
+    if ([...mine, ...live.entries].some((x) => !classes.has(x.classId))) throw new LockSetChanged();
+
+    const newExpiry = addDays(pkg.expiresOn, days);
+    await tx.update(studentPackage).set({ expiresOn: newExpiry }).where(eq(studentPackage.id, pkg.id));
+    await tx
+      .update(freezeRequest)
+      .set({ status: 'aceptada', fromDate: span.from, ...decided })
+      .where(eq(freezeRequest.id, req.id));
+
+    for (const b of mine) {
+      await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now }).where(eq(booking.id, b.id));
+      await addMovement(tx, actor, { pkg, studentId: req.studentId, delta: 1, reason: 'pausa', bookingId: b.id });
+    }
+    if (live.entries.length > 0) {
+      await tx
+        .update(waitlistEntry)
+        .set({ status: 'retirada', updatedAt: now })
+        .where(
+          inArray(
+            waitlistEntry.id,
+            live.entries.map((e) => e.id),
+          ),
+        );
+    }
+    // Cada lugar que deja se ofrece a su fila (regla 7). Todas esas clases ya están bloqueadas.
+    for (const classId of new Set([...mine, ...live.entries].map((x) => x.classId))) {
+      const cls = classes.get(classId);
+      if (cls) await offerFreePlaces(tx, cls, rules, now);
+    }
+    await notifyStudent(tx, req.studentId, notices.pausaAceptada(req.id, span.from, span.to, newExpiry));
+    return { status: 'aceptada' as const };
+  });
+}

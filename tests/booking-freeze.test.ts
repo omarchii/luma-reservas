@@ -1,0 +1,228 @@
+import { and, eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db, Tx } from '@/db';
+import { booking, freezeRequest, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { book } from '@/lib/booking/book';
+import { NoCreditError, balanceOf } from '@/lib/booking/core';
+import { requestFreeze, resolveFreeze, withdrawFreeze } from '@/lib/booking/freeze';
+import { grantPackage } from '@/lib/booking/packages';
+import { joinWaitlist } from '@/lib/booking/waitlist';
+import { createTestDb } from './helpers/db';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+
+/** Algo que corre dentro de la transacción justo antes de bloquear a la alumna, una sola vez. */
+const hook = vi.hoisted(() => ({ beforeLockStudent: undefined as undefined | ((tx: Tx) => Promise<void>) }));
+vi.mock('@/lib/booking/core', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/booking/core')>();
+  return {
+    ...real,
+    lockStudent: async (tx: Tx, studentId: string) => {
+      const h = hook.beforeLockStudent;
+      hook.beforeLockStudent = undefined;
+      if (h) await h(tx);
+      return real.lockStudent(tx, studentId);
+    },
+  };
+});
+
+let db: Db;
+let studio: Studio;
+let sofia: string;
+let pkg: string;
+const NOW = at('2026-11-23', '10:00');
+/** La pausa de las pruebas: del jueves 26 de noviembre al miércoles 2 de diciembre, 7 días. */
+const PAUSA = { fromDate: '2026-11-26', toDate: '2026-12-02', reason: 'viaje' as const };
+
+const request = (over: Partial<typeof PAUSA> = {}, now = NOW) => requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: pkg, ...PAUSA, ...over }, now);
+const reqOf = async (id: string) => (await db.select().from(freezeRequest).where(eq(freezeRequest.id, id)))[0];
+const pkgOf = async () => (await db.select().from(studentPackage).where(eq(studentPackage.id, pkg)))[0];
+const statusOf = async (id: string) => (await db.select({ s: booking.status }).from(booking).where(eq(booking.id, id)))[0].s;
+
+beforeEach(async () => {
+  hook.beforeLockStudent = undefined;
+  db = await createTestDb();
+  studio = await makeStudio(db);
+  sofia = await makeStudent(db);
+  pkg = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+});
+
+describe('pedir una pausa', () => {
+  it('queda en revisión, dice cuántos días son y cuándo vencería; nada más cambia', async () => {
+    const dentro = await makeClass(db, studio, '2026-11-27', '07:00');
+    const b = await book(db, alumna(sofia), { studentId: sofia, classId: dentro }, NOW);
+    const r = await request();
+    expect(r).toMatchObject({ days: 7, newExpiry: '2026-12-30' });
+    expect(await reqOf(r.requestId)).toMatchObject({ status: 'en_revision', fromDate: '2026-11-26', toDate: '2026-12-02', reason: 'viaje' });
+    expect((await pkgOf()).expiresOn).toBe('2026-12-23');
+    expect(await statusOf(b.bookingId)).toBe('reservada');
+  });
+
+  it('una sola en revisión a la vez; al retirarla puede pedir otra', async () => {
+    const r = await request();
+    await expect(request({ fromDate: '2026-12-05', toDate: '2026-12-06' })).rejects.toThrow('Ya tienes una solicitud en revisión.');
+    await withdrawFreeze(db, alumna(sofia), { studentId: sofia, requestId: r.requestId }, NOW);
+    expect((await reqOf(r.requestId)).status).toBe('retirada');
+    await request({ fromDate: '2026-12-05', toDate: '2026-12-06' });
+  });
+
+  it('revisa el paquete, el motivo y las fechas', async () => {
+    const mariana = await makeStudent(db, 'Mariana');
+    await expect(requestFreeze(db, alumna(mariana), { studentId: mariana, packageId: pkg, ...PAUSA }, NOW)).rejects.toThrow('No encontramos ese paquete.');
+    await expect(requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: pkg, ...PAUSA, reason: 'flojera' as never }, NOW)).rejects.toThrow('Elige un motivo.');
+    await expect(request({ fromDate: '2026-11-31' })).rejects.toThrow('Revisa las fechas.');
+    await expect(request({ toDate: '2026-12-11' })).rejects.toThrow('Puedes pausar hasta 15 días.');
+  });
+
+  it('una alumna no pide ni retira por otra', async () => {
+    const mariana = await makeStudent(db, 'Mariana');
+    await expect(requestFreeze(db, alumna(mariana), { studentId: sofia, packageId: pkg, ...PAUSA }, NOW)).rejects.toThrow('No encontramos ese paquete.');
+    expect(await db.select().from(freezeRequest)).toEqual([]);
+    const r = await request();
+    await expect(withdrawFreeze(db, alumna(mariana), { studentId: sofia, requestId: r.requestId }, NOW)).rejects.toThrow('Esa solicitud ya no está en revisión.');
+    expect((await reqOf(r.requestId)).status).toBe('en_revision');
+  });
+
+  it('no retira la de otra alumna ni una ya resuelta', async () => {
+    const r = await request();
+    const mariana = await makeStudent(db, 'Mariana');
+    await expect(withdrawFreeze(db, alumna(mariana), { studentId: mariana, requestId: r.requestId }, NOW)).rejects.toThrow('Esa solicitud ya no está en revisión.');
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: false }, NOW);
+    await expect(withdrawFreeze(db, alumna(sofia), { studentId: sofia, requestId: r.requestId }, NOW)).rejects.toThrow('Esa solicitud ya no está en revisión.');
+  });
+});
+
+describe('aceptar una pausa', () => {
+  it('recorre el vencimiento, regresa las clases de esos días y avisa', async () => {
+    const antes = await makeClass(db, studio, '2026-11-25', '07:00');
+    const dentro = await makeClass(db, studio, '2026-11-27', '07:00');
+    const b1 = await book(db, alumna(sofia), { studentId: sofia, classId: antes }, NOW);
+    const b2 = await book(db, alumna(sofia), { studentId: sofia, classId: dentro }, NOW);
+    expect(await balanceOf(db, pkg)).toBe(10);
+    const r = await request();
+    expect(await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW)).toEqual({ status: 'aceptada' });
+    expect((await pkgOf()).expiresOn).toBe('2026-12-30');
+    expect(await statusOf(b1.bookingId)).toBe('reservada');
+    expect(await statusOf(b2.bookingId)).toBe('cancelada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+    const [n] = await db
+      .select()
+      .from(studentNotification)
+      .where(and(eq(studentNotification.studentId, sofia), eq(studentNotification.kind, 'pausa_aceptada')));
+    expect(n).toMatchObject({ title: 'Tu paquete está en pausa', body: 'Del 26 nov al 2 dic. Ahora vence el 30 dic.' });
+  });
+
+  it('en esos días ya no puede reservar; después sí', async () => {
+    const r = await request();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    const dentro = await makeClass(db, studio, '2026-11-27', '07:00');
+    await expect(book(db, alumna(sofia), { studentId: sofia, classId: dentro }, NOW)).rejects.toBeInstanceOf(NoCreditError);
+    const despues = await makeClass(db, studio, '2026-12-03', '07:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: despues }, at('2026-11-27', '10:00'));
+  });
+
+  it('sale de las listas de espera de esos días y su lugar se le ofrece a la que sigue', async () => {
+    const dentro = await makeClass(db, studio, '2026-11-27', '18:00');
+    const llena = await fillClass(db, dentro, NOW);
+    const w = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: dentro }, NOW);
+    // Otra clase de esos días donde Sofía sí tiene lugar, llena y con Mariana en la fila.
+    const otra = await makeClass(db, studio, '2026-11-28', '07:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: otra }, NOW);
+    for (let i = 0; i < 4; i++) await book(db, alumna(llena[i].studentId), { studentId: llena[i].studentId, classId: otra }, NOW);
+    const mariana = await makeStudent(db, 'Mariana');
+    await grantPackage(db, SISTEMA, { studentId: mariana, typeKey: '12' }, NOW);
+    const wm = await joinWaitlist(db, alumna(mariana), { studentId: mariana, classId: otra }, NOW);
+    const r = await request();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    const entries = await db.select().from(waitlistEntry);
+    expect(entries.find((e) => e.id === w.entryId)?.status).toBe('retirada');
+    expect(entries.find((e) => e.id === wm.entryId)?.status).toBe('ofrecida');
+  });
+
+  it('los días se van gastando entre pausas', async () => {
+    const r = await request();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    await expect(request({ fromDate: '2026-12-10', toDate: '2026-12-18' })).rejects.toThrow('Te quedan 8 días de pausa en este paquete.');
+    await request({ fromDate: '2026-12-10', toDate: '2026-12-17' });
+  });
+
+  it('no se resuelve dos veces', async () => {
+    const r = await request();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    await expect(resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW)).rejects.toThrow('Esa solicitud ya no está en revisión.');
+    expect((await pkgOf()).expiresOn).toBe('2026-12-30');
+  });
+
+  it('si entre la lectura y el bloqueo aparece una reserva en esos días, vuelve a empezar', async () => {
+    const r = await request();
+    const nueva = await makeClass(db, studio, '2026-11-29', '07:00');
+    let injected: string | undefined;
+    // Una reserva que llega justo después de leer qué clases bloquear: su clase no quedó bloqueada.
+    hook.beforeLockStudent = async (tx) => {
+      const [b] = await tx
+        .insert(booking)
+        .values({ studentId: sofia, classId: nueva, reformerId: studio.reformers[0].id, packageId: pkg, createdAt: NOW, updatedAt: NOW })
+        .returning({ id: booking.id });
+      injected = b.id;
+    };
+    let attempts = 0;
+    const counting = new Proxy(db, {
+      get: (t, k) => (k === 'transaction' ? (...a: Parameters<Db['transaction']>) => (attempts++, t.transaction(...a)) : Reflect.get(t, k)),
+    });
+    expect(await resolveFreeze(counting, SISTEMA, { requestId: r.requestId, accept: true }, NOW)).toEqual({ status: 'aceptada' });
+    expect(attempts).toBe(2);
+    // El primer intento se deshizo entero: nada se canceló en una clase sin bloquear.
+    expect(injected).toBeDefined();
+    expect(await db.select().from(booking).where(eq(booking.id, injected!))).toEqual([]);
+    expect((await pkgOf()).expiresOn).toBe('2026-12-30');
+  });
+});
+
+describe('aceptar una pausa que ya empezó', () => {
+  const HOY = at('2026-11-28', '10:00');
+
+  it('cuenta desde hoy: lo que ya tomó se queda y solo se recorren los días que faltan', async () => {
+    const ayer = await makeClass(db, studio, '2026-11-27', '07:00');
+    const hoyTemprano = await makeClass(db, studio, '2026-11-28', '07:00');
+    const hoyTarde = await makeClass(db, studio, '2026-11-28', '18:00');
+    const b1 = await book(db, alumna(sofia), { studentId: sofia, classId: ayer }, NOW);
+    const b2 = await book(db, alumna(sofia), { studentId: sofia, classId: hoyTemprano }, NOW);
+    const b3 = await book(db, alumna(sofia), { studentId: sofia, classId: hoyTarde }, NOW);
+    const r = await request();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, HOY);
+    expect(await reqOf(r.requestId)).toMatchObject({ status: 'aceptada', fromDate: '2026-11-28', toDate: '2026-12-02' });
+    expect((await pkgOf()).expiresOn).toBe('2026-12-28');
+    expect(await statusOf(b1.bookingId)).toBe('reservada');
+    expect(await statusOf(b2.bookingId)).toBe('reservada');
+    expect(await statusOf(b3.bookingId)).toBe('cancelada');
+    expect(await balanceOf(db, pkg)).toBe(10);
+    const [n] = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'pausa_aceptada'));
+    expect(n.body).toBe('Del 28 nov al 2 dic. Ahora vence el 28 dic.');
+    // Los días que ya habían pasado no se le gastan.
+    await expect(request({ fromDate: '2026-12-10', toDate: '2026-12-20' }, HOY)).rejects.toThrow('Te quedan 10 días de pausa en este paquete.');
+  });
+
+  it('si sus fechas ya pasaron o el paquete ya venció, no se acepta y nada cambia', async () => {
+    const r = await request();
+    await expect(resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, at('2026-12-03', '10:00'))).rejects.toThrow('Esas fechas ya pasaron.');
+    expect((await reqOf(r.requestId)).status).toBe('en_revision');
+    await withdrawFreeze(db, alumna(sofia), { studentId: sofia, requestId: r.requestId }, NOW);
+
+    const tarde = await request({ fromDate: '2026-12-20', toDate: '2026-12-30' });
+    await expect(resolveFreeze(db, SISTEMA, { requestId: tarde.requestId, accept: true }, at('2026-12-24', '10:00'))).rejects.toThrow('Ese paquete ya venció.');
+    expect((await reqOf(tarde.requestId)).status).toBe('en_revision');
+    expect((await pkgOf()).expiresOn).toBe('2026-12-23');
+    // No aceptarla sí se puede.
+    expect(await resolveFreeze(db, SISTEMA, { requestId: tarde.requestId, accept: false }, at('2026-12-24', '10:00'))).toEqual({ status: 'no_aceptada' });
+  });
+});
+
+describe('no aceptar una pausa', () => {
+  it('el paquete sigue igual, queda la nota del equipo y se le avisa', async () => {
+    const r = await request();
+    expect(await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: false, note: '  Ya usaste tus 15 días.  ' }, NOW)).toEqual({ status: 'no_aceptada' });
+    expect(await reqOf(r.requestId)).toMatchObject({ status: 'no_aceptada', teamNote: 'Ya usaste tus 15 días.' });
+    expect((await pkgOf()).expiresOn).toBe('2026-12-23');
+    const kinds = (await db.select().from(studentNotification)).map((n) => n.kind);
+    expect(kinds).toContain('pausa_no_aceptada');
+  });
+});
