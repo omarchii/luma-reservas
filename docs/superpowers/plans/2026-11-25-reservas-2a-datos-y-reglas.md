@@ -2632,6 +2632,14 @@ git add src/lib/booking/offers.ts src/lib/booking/waitlist.ts src/lib/booking/bo
 git commit -m "Reservas: lista de espera con oferta de 30 minutos"
 ```
 
+> **Corrección tras la revisión (2026-11-25, commit `eb213a9`).** La lista de espera cambió respecto al código de arriba:
+> - **Una oferta abierta cuenta como clase apartada.** Al decidir si una alumna «tiene clase disponible», sus otras ofertas vivas se cobran como si fueran reservas (`pickPackageAfterHolds` en `decide.ts`, `couldTake` en `offers.ts`). Así una alumna con una clase no aparta tres lugares a la vez.
+> - **La oferta nunca pasa del inicio:** `offerExpiresAt = min(ahora + esperaMinutosOferta, startsAt)`.
+> - **Tomar el lugar con la clase empezada o cancelada** la deja `vencida` sin el aviso «Se acabó el tiempo» y sin ofrecerlo a nadie.
+> - **Las ofertas vencidas se vencen al tocar la clase** (spec, «toda regla de tiempo se comprueba al abrir o tocar»): `settleDueOffers(db, classId, now)` corre en su propia transacción antes de `book`, `joinWaitlist` y `acceptOffer`, y `expireDueOffers(tx, cls, rules, now)` otra vez dentro. No hace nada con la clase ya empezada.
+> - `joinWaitlist`, `leaveWaitlist` y `acceptOffer` llaman a `assertActsFor`; `lockOwnEntry` bloquea con `no key update`.
+> - **Para la tarea 12:** el paso que vence ofertas usa `expireDueOffers` por clase (o salta las clases ya empezadas), para que al empezar la clase no salga «Se acabó el tiempo»; y nada de `for('update')`, sino `no key update`.
+
 ---
 
 ### Task 9: Cambiar de clase
