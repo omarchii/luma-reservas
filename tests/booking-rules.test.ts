@@ -1,0 +1,59 @@
+import { eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { setting } from '@/db/schema';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, getBookingRules, seedBookingRules } from '@/lib/booking/rules';
+import { readAllSettings } from '@/lib/settings/service';
+import { createTestDb } from './helpers/db';
+
+describe('reglas de reservas', () => {
+  it('arrancan con los valores de la spec', () => {
+    expect(DEFAULT_BOOKING_RULES).toEqual({
+      abreDias: 7,
+      cierraMinutos: 0,
+      cancelarHoras: 6,
+      ilimitadoPorDia: 1,
+      esperaMinutosOferta: 30,
+      esperaDejaDeOfrecerMinutos: 60,
+      esperaEnsenaLugar: false,
+      pausaDiasMax: 15,
+      recordatorioHoras: 3,
+      venceAvisoDias: 5,
+      pocasClases: 2,
+      metas: [1, 10, 25, 50, 75, 100],
+      llegaMinutosAntes: 10,
+    });
+  });
+
+  it('sin nada guardado se leen las de arranque', async () => {
+    const db = await createTestDb();
+    expect(await getBookingRules(db)).toEqual(DEFAULT_BOOKING_RULES);
+  });
+
+  it('cargarlas dos veces no pisa lo que ya cambió el estudio', async () => {
+    const db = await createTestDb();
+    expect(await seedBookingRules(db)).toBe(true);
+    await db.update(setting).set({ value: { ...DEFAULT_BOOKING_RULES, cancelarHoras: 12 } }).where(eq(setting.key, BOOKING_RULES_KEY));
+    expect(await seedBookingRules(db)).toBe(false);
+    expect((await getBookingRules(db)).cancelarHoras).toBe(12);
+  });
+
+  it('un campo que falta en lo guardado toma su valor de arranque', async () => {
+    const db = await createTestDb();
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { cancelarHoras: 8 } });
+    const r = await getBookingRules(db);
+    expect(r.cancelarHoras).toBe(8);
+    expect(r.abreDias).toBe(7);
+  });
+
+  it('si lo guardado no sirve, se usan las de arranque', async () => {
+    const db = await createTestDb();
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { cancelarHoras: 'seis' } });
+    expect(await getBookingRules(db)).toEqual(DEFAULT_BOOKING_RULES);
+  });
+
+  it('no aparecen entre los datos del estudio', async () => {
+    const db = await createTestDb();
+    await seedBookingRules(db);
+    expect(Object.keys(await readAllSettings(db))).not.toContain(BOOKING_RULES_KEY);
+  });
+});
