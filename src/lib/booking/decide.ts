@@ -23,9 +23,12 @@ export function coversDate(p: Pick<PackageView, 'startsOn' | 'expiresOn' | 'paus
 /**
  * Reglas 1 y 2: el paquete con el que se reserva una clase de esa fecha, o null si no hay.
  * `usedThatDay` dice cuántas clases lleva ese día cada paquete (solo importa para el Ilimitado).
+ * El tope del Ilimitado es por alumna: se suman las clases del día de todos sus Ilimitados. Las que
+ * reservó con un paquete de clases no le gastan el día del Ilimitado.
  */
 export function pickPackage(packages: PackageView[], date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): PackageView | null {
-  const ok = packages.filter((p) => coversDate(p, date) && (p.classes === null ? (usedThatDay[p.id] ?? 0) < rules.ilimitadoPorDia : p.balance > 0));
+  const usedUnlimited = packages.filter((p) => p.classes === null).reduce((sum, p) => sum + (usedThatDay[p.id] ?? 0), 0);
+  const ok = packages.filter((p) => coversDate(p, date) && (p.classes === null ? usedUnlimited < rules.ilimitadoPorDia : p.balance > 0));
   // El que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
   ok.sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id));
   return ok[0] ?? null;
@@ -56,8 +59,9 @@ export function canOffer(startsAt: Date, now: Date, rules: Pick<BookingRules, 'e
 /**
  * Regla 11: el reformer que se le propone. El que más ha usado si está libre; si no, el libre más
  * cercano a ese. La primera vez, el libre más cercano al centro del salón.
+ * `inService` son todos los reformers en servicio (libres u ocupados): de ahí sale el centro.
  */
-export function suggestReformer(free: number[], timesUsed: Record<number, number>, inUse: number[]): number | null {
+export function suggestReformer(free: number[], timesUsed: Record<number, number>, inService: number[]): number | null {
   if (free.length === 0) return null;
   const nearest = (target: number) => [...free].sort((a, b) => Math.abs(a - target) - Math.abs(b - target) || a - b)[0];
   const used = Object.entries(timesUsed)
@@ -65,17 +69,18 @@ export function suggestReformer(free: number[], timesUsed: Record<number, number
     .filter(([, c]) => c > 0)
     .sort((a, b) => b[1] - a[1] || a[0] - b[0]);
   if (used.length > 0) return nearest(used[0][0]);
-  const sorted = [...inUse].sort((a, b) => a - b);
+  const sorted = [...inService].sort((a, b) => a - b);
   return nearest(sorted.length > 0 ? sorted[Math.floor((sorted.length - 1) / 2)] : free[0]);
 }
 
 /** Regla 8: por qué no se puede pedir esta pausa, o null si sí se puede. Los días cuentan los dos extremos. */
 export function freezeProblem(
-  p: { pkg: Pick<PackageView, 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean },
+  p: { pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean },
   rules: Pick<BookingRules, 'pausaDiasMax'>,
 ): string | null {
   if (p.hasOpen) return 'Ya tienes una solicitud en revisión.';
   if (p.pkg.expiresOn < p.today) return 'Tu paquete ya venció, así que no se puede pausar.';
+  if (p.from < p.pkg.startsOn) return 'Tu pausa tiene que empezar cuando ya empezó tu paquete.';
   if (p.to < p.from) return 'Revisa las fechas: el último día va después del primero.';
   if (p.from < p.today) return 'Elige fechas de hoy en adelante.';
   if (p.from > p.pkg.expiresOn) return 'La pausa tiene que empezar antes de que venza tu paquete.';

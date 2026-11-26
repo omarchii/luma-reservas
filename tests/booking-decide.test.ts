@@ -48,6 +48,13 @@ describe('qué paquete se usa (reglas 1 y 2)', () => {
     expect(pickPackage([doce, ili], '2026-11-20', {}, R)?.id).toBe('z');
     expect(pickPackage([doce, ili], '2026-11-20', { z: 1 }, R)?.id).toBe('a');
   });
+
+  it('el tope del Ilimitado es por alumna, aunque tenga dos que se cruzan', () => {
+    const uno = pkg({ id: 'i1', classes: null, balance: 0 });
+    const otro = pkg({ id: 'i2', classes: null, balance: 0, expiresOn: '2026-12-15' });
+    expect(pickPackage([uno, otro], '2026-11-20', { i1: 1 }, R)).toBeNull();
+    expect(pickPackage([uno, otro], '2026-11-20', { i1: 1 }, { ilimitadoPorDia: 2 })?.id).toBe('i1');
+  });
 });
 
 describe('cuándo se puede reservar (regla 3)', () => {
@@ -120,6 +127,11 @@ describe('congelar (regla 8)', () => {
   it('no con otra solicitud en revisión, ni con el paquete vencido', () => {
     expect(freezeProblem({ ...base, hasOpen: true }, R)).toBe('Ya tienes una solicitud en revisión.');
     expect(freezeProblem({ ...base, pkg: pkg({ expiresOn: '2026-11-22' }) }, R)).toBe('Tu paquete ya venció, así que no se puede pausar.');
+  });
+  it('no puede empezar antes de que empiece el paquete', () => {
+    const p = pkg({ startsOn: '2026-12-01', expiresOn: '2026-12-31' });
+    expect(freezeProblem({ ...base, pkg: p, from: '2026-11-30', to: '2026-12-05' }, R)).toBe('Tu pausa tiene que empezar cuando ya empezó tu paquete.');
+    expect(freezeProblem({ ...base, pkg: p, from: '2026-12-01', to: '2026-12-05' }, R)).toBeNull();
   });
   it('puede empezar el día en que vence, no después', () => {
     expect(freezeProblem({ ...base, from: '2026-12-15', to: '2026-12-16' }, R)).toBeNull();
