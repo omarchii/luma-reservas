@@ -1,6 +1,7 @@
 import { count, isNull, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { packageType, reformer, scheduleSlot, teamMember } from '@/db/schema';
+import { UserFacingError } from '@/lib/errors';
 import { seedBookingRules } from './rules';
 import { SEED_PACKAGE_TYPES, SEED_REFORMERS, SEED_SCHEDULE } from './seed-data';
 
@@ -10,6 +11,9 @@ import { SEED_PACKAGE_TYPES, SEED_REFORMERS, SEED_SCHEDULE } from './seed-data';
  * - horario: solo se carga si no hay ninguna hora; una vez que el estudio lo edite, no se toca;
  * - reglas: solo si no hay.
  * Devuelve cuánto agregó de cada cosa.
+ *
+ * Es una carga de arranque, no una forma de sincronizar: si el estudio borra todas las horas del horario,
+ * o borra un reformer o un tipo de paquete (en vez de apagarlo), al volver a correrla regresan los de arranque.
  */
 export async function seedBooking(db: Db): Promise<{ rules: boolean; reformers: number; types: number; slots: number }> {
   return db.transaction(async (tx) => {
@@ -25,7 +29,9 @@ export async function seedBooking(db: Db): Promise<{ rules: boolean; reformers: 
       for (const [startTime, coaches] of Object.entries(SEED_SCHEDULE)) {
         coaches.forEach((name, weekday) => {
           const coachId = byName.get(name);
-          if (!coachId) throw new Error(`No está la ficha de "${name}" en el equipo. Corre primero pnpm db:seed.`);
+          if (!coachId) {
+            throw new UserFacingError(`No encontré a "${name}" en el equipo. Revisa que su ficha exista con ese nombre; en una base nueva, corre primero pnpm db:seed.`);
+          }
           slotRows.push({ weekday, startTime, coachId });
         });
       }

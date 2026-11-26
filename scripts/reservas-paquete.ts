@@ -1,18 +1,20 @@
 import './_env';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { closeDb, db } from '../src/db';
-import { student } from '../src/db/schema';
+import { packageType, student } from '../src/db/schema';
 import { balanceOf } from '../src/lib/booking/core';
 import { grantPackage } from '../src/lib/booking/packages';
 import { UserFacingError } from '../src/lib/errors';
 
-const USAGE = 'Uso: pnpm reservas:paquete --correo sofia@correo.mx --paquete 12 [--nombre "Sofía Martínez"] [--desde 2026-12-01]\nPaquetes: muestra, suelta, 8, 12, 16, ilimitado.';
+const USAGE = 'Uso: pnpm reservas:paquete --correo sofia@correo.mx --paquete 12 [--nombre "Sofía Martínez"] [--desde 2026-12-01]';
 
-function fail(message: string): never {
-  console.error(message);
-  process.exit(1);
+/** "2026-12-01" y que sea un día que existe (no "2026-02-30"). */
+function isRealDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 async function main() {
@@ -26,29 +28,35 @@ async function main() {
   });
   const email = values.correo?.trim().toLowerCase();
   const typeKey = values.paquete?.trim();
-  if (!email || !typeKey) fail(USAGE);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(`El correo "${email}" no parece válido.\n${USAGE}`);
-  if (values.desde && !/^\d{4}-\d{2}-\d{2}$/.test(values.desde)) fail(`La fecha "${values.desde}" va como 2026-12-01.\n${USAGE}`);
+  const startsOn = values.desde?.trim();
 
   try {
+    if (!email || !typeKey) throw new UserFacingError(USAGE);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UserFacingError(`El correo "${email}" no parece válido.\n${USAGE}`);
+    if (startsOn !== undefined && !isRealDate(startsOn)) {
+      throw new UserFacingError(`La fecha "${startsOn}" no es un día válido. Escríbela como 2026-12-01.\n${USAGE}`);
+    }
+
+    // El paquete se revisa antes de crear a la alumna, para no dejarla creada si no se le puede dar.
+    const keys = (await db.select({ key: packageType.key }).from(packageType).orderBy(asc(packageType.sortOrder))).map((t) => t.key);
+    if (keys.length === 0) throw new UserFacingError('Todavía no hay paquetes. Corre primero pnpm reservas:cargar.');
+    if (!keys.includes(typeKey)) throw new UserFacingError(`No hay ningún paquete "${typeKey}". Paquetes: ${keys.join(', ')}.`);
+
     let [who] = await db.select({ id: student.id, name: student.name }).from(student).where(eq(student.email, email));
     if (!who) {
       const name = values.nombre?.trim();
-      if (!name) fail(`No hay ninguna alumna con el correo ${email}. Para crearla, agrega --nombre "Su nombre".`);
+      if (!name) throw new UserFacingError(`No hay ninguna alumna con el correo ${email}. Para crearla, agrega --nombre "Su nombre".`);
       who = { id: randomUUID(), name };
       await db.insert(student).values({ ...who, email });
     }
-    const packageId = await grantPackage(db, { kind: 'sistema' }, { studentId: who.id, typeKey, startsOn: values.desde }, new Date());
+    const packageId = await grantPackage(db, { kind: 'sistema' }, { studentId: who.id, typeKey, startsOn }, new Date());
     console.log(`Listo: ${who.name} tiene su paquete "${typeKey}" (saldo: ${await balanceOf(db, packageId)}).`);
-  } catch (err) {
-    if (err instanceof UserFacingError) fail(err.message);
-    throw err;
   } finally {
     await closeDb();
   }
 }
 
 main().catch((error) => {
-  console.error(error);
+  console.error(error instanceof UserFacingError ? error.message : error);
   process.exit(1);
 });

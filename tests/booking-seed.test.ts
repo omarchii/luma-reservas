@@ -75,7 +75,9 @@ describe('pnpm reservas:cargar', () => {
 describe('sin el equipo cargado', () => {
   it('avisa qué falta en vez de cargar un horario a medias', async () => {
     const vacia = await createTestDb();
-    await expect(seedBooking(vacia)).rejects.toThrow('Corre primero pnpm db:seed');
+    await expect(seedBooking(vacia)).rejects.toThrow(
+      'No encontré a "Mary Tere" en el equipo. Revisa que su ficha exista con ese nombre; en una base nueva, corre primero pnpm db:seed.',
+    );
     expect(await vacia.select().from(reformer)).toHaveLength(0);
   });
 });
