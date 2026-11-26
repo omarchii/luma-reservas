@@ -343,16 +343,18 @@ Las tarjetas, con el recomendado resaltado, el precio por clase y los recuadros 
 
 ## 7. Avisos
 
-Todos llegan a la campana. «Siempre» quiere decir que no depende de ningún interruptor.
+Todos llegan a la campana. Si la alumna apaga el correo, deja de recibir correos de avisos: ninguno se salta su interruptor.
+
+El código para entrar no es un aviso: lo pide ella en ese momento y sin él no puede entrar, así que sale siempre y no aparece en «Elegir qué me avisan».
 
 | Aviso | Correo | App | Interruptor |
 |---|---|---|---|
-| Código para entrar | siempre | no | ninguno |
+| Código para entrar | siempre (no es un aviso) | no | ninguno |
 | Reserva hecha o cambiada | sí | no | solo el de Correo |
 | Recordatorio 3 h antes | sí | sí | Recordatorio de tu clase |
 | Se liberó tu lugar | sí | sí | Se liberó un lugar |
 | Se acabó el tiempo | no | sí | Se liberó un lugar |
-| El estudio canceló tu clase | siempre | sí | solo el de En la app |
+| El estudio canceló tu clase | sí | sí | solo los de canal |
 | Pausa aceptada o no | sí | sí | solo los de canal |
 | Vence en 5 días · te quedan 2 clases | sí | sí | Tu paquete está por vencer |
 | Lograste una meta | no | no (solo campana) | ninguno |
@@ -361,6 +363,7 @@ Todos llegan a la campana. «Siempre» quiere decir que no depende de ningún in
 - El recordatorio no sale si reservó con menos de 3 horas.
 - «Vence en 5 días» solo sale si le quedan clases. «Te quedan 2 clases» sale una vez por paquete.
 - Cada aviso de la campana lleva a su pantalla: la clase, Mis clases, Paquetes o Tu camino.
+- Con los dos canales apagados, «El estudio canceló tu clase» solo queda en la campana. Para la 2B: al cancelar una clase, el panel le enseña al equipo a quién no le llegó por ningún canal, para que le avise de otra forma.
 - Sin WhatsApp: es del 4.
 
 ## 8. Permisos y seguridad
@@ -422,7 +425,7 @@ Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aqu
 2. La fecha de nacimiento se pide en `datos`, que en el prototipo no la trae. Se guarda completa y en Mis datos se ve como «Cumpleaños», día y mes.
 3. «Cerrar en todos mis dispositivos» va al final de Mis datos.
 4. En «Elegir qué me avisan» hay dos canales y tres tipos; WhatsApp y «Novedades del estudio» llegan con el 4.
-5. El código para entrar y «El estudio canceló tu clase» salen por correo aunque el correo esté apagado, y la pantalla no lo dice.
+5. Apagar el correo apaga todos los correos de avisos, también «El estudio canceló tu clase» (decisión del usuario al revisar la spec). El código para entrar sale siempre porque no es un aviso.
 6. Congelar: los 15 días son por paquete y se pueden usar en varias pausas, como sugiere `cong-no` («Ya usaste tus 15 días de pausa»).
 7. Una clase cancelada tarde libera su lugar, y ese lugar se ofrece a la lista de espera.
 8. El reformer sugerido sale del que más ha usado; «Mi lugar de siempre» (4) lo reemplazará.
