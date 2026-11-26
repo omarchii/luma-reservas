@@ -18,7 +18,8 @@ export async function cancelClass(db: Db, actor: StudioActor, input: { classId: 
   return inBookingTx(db, async (tx) => {
     const cls = await lockClass(tx, input.classId);
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
-    if (cls.closedAt) throw new UserFacingError('Esta clase ya terminó.');
+    // Ya terminó, aunque el reloj todavía no la haya cerrado. Durante la clase sí se puede.
+    if (cls.closedAt || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000) throw new UserFacingError('Esta clase ya terminó.');
     await tx
       .update(classSession)
       .set({ status: 'cancelada', cancelledAt: now, cancelReason: input.reason?.trim() || null })

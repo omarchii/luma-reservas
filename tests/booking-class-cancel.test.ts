@@ -85,7 +85,7 @@ describe('el estudio cancela una clase', () => {
     expect(await avisosDe('clase_cancelada')).toHaveLength(1);
   });
 
-  it('cierra una oferta en pie sin avisar «Se acabó el tiempo» y suelta lo que apartaba', async () => {
+  it('cierra una oferta en pie sin avisar «Se acabó el tiempo»', async () => {
     const llena = await fillClass(db, cls, NOW);
     const sofia = await makeStudent(db, 'Sofía');
     const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3' }, NOW);
@@ -113,9 +113,44 @@ describe('el estudio cancela una clase', () => {
     expect(avisos.map((n) => n.studentId)).not.toContain(sofia);
     expect(avisos.map((n) => n.studentId)).not.toContain(ana);
     expect(await balanceOf(db, packageId)).toBe(3);
-    // Su oferta ya no aparta nada: puede usar sus clases en otra.
+  });
+
+  it('la oferta cerrada ya no aparta su clase: el lugar que se libera en otra clase se le ofrece', async () => {
     const otra = await makeClass(db, studio, '2026-11-25', '19:00');
-    await book(db, alumna(sofia), { studentId: sofia, classId: otra }, at('2026-11-24', '10:15'));
+    const llena = await fillClass(db, cls, NOW);
+    const llenaOtra = await fillClass(db, otra, NOW);
+    // Una sola clase: mientras tenga la oferta en `cls`, no puede apartar otro lugar.
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: 'muestra' }, NOW);
+    const enCls = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const enOtra = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: otra }, NOW);
+    const statusOf = async (id: string) => (await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, id)))[0].status;
+    const free = (l: { studentId: string; bookingId: string }, t: Date) => cancelBooking(db, alumna(l.studentId), { studentId: l.studentId, bookingId: l.bookingId }, t);
+
+    await free(llena[0], at('2026-11-24', '10:00'));
+    expect(await statusOf(enCls.entryId)).toBe('ofrecida');
+    // Con la oferta en pie, el lugar que se libera en la otra clase no se le ofrece.
+    await free(llenaOtra[0], at('2026-11-24', '10:05'));
+    expect(await statusOf(enOtra.entryId)).toBe('esperando');
+
+    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-24', '10:10'));
+    expect(await statusOf(enCls.entryId)).toBe('vencida');
+    // Ya sin la oferta, el siguiente lugar que se libera en la otra clase sí es para ella.
+    await free(llenaOtra[1], at('2026-11-24', '10:15'));
+    expect(await statusOf(enOtra.entryId)).toBe('ofrecida');
+  });
+
+  it('no se cancela una clase que ya terminó, aunque el reloj todavía no la cierre; durante la clase, sí', async () => {
+    // La clase de las 18:00 dura 50 minutos.
+    await expect(cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '18:50'))).rejects.toThrow('Esta clase ya terminó.');
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '18:49'))).toEqual({ returned: 0 });
+  });
+
+  it('no se cancela una clase que el reloj ya cerró', async () => {
+    await db.update(classSession).set({ closedAt: at('2026-11-25', '18:50') }).where(eq(classSession.id, cls));
+    await expect(cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '18:30'))).rejects.toThrow('Esta clase ya terminó.');
+    const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
+    expect(c.status).toBe('programada');
   });
 
   it('una clase cancelada ya no se reserva ni se cancela otra vez', async () => {
