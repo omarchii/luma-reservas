@@ -20,6 +20,7 @@ import {
 } from './core';
 import { cancelKind } from './decide';
 import { notices } from './notices';
+import { offerFreePlaces } from './offers';
 import { getBookingRules } from './rules';
 
 const NOT_FOUND = 'No encontramos esa reserva.';
@@ -49,6 +50,8 @@ export async function cancelBooking(db: Db, actor: BookingActor, input: { studen
       reason: kind === 'a_tiempo' ? 'cancelacion' : 'cancelacion_tarde',
       bookingId: b.id,
     });
+    // El lugar queda libre: si hay fila, se aparta para la primera (regla 7).
+    await offerFreePlaces(tx, cls, rules, now);
     return { kind };
   });
 }
@@ -70,6 +73,7 @@ export async function changeReformer(db: Db, actor: BookingActor, input: { stude
       if (!chosen) throw new PlaceTakenError();
       await tx.update(booking).set({ reformerId: chosen.id, updatedAt: now }).where(eq(booking.id, b.id));
       await notifyStudent(tx, input.studentId, notices.reservaCambiada(b.id, await classLabel(tx, cls), chosen.number, now));
+      await offerFreePlaces(tx, cls, await getBookingRules(tx), now);
       return { reformerNumber: chosen.number };
     },
     { placeTaken: true },

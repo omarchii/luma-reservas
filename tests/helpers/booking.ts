@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from '@/db';
 import { classSession, packageType, reformer, student, teamMember } from '@/db/schema';
+import { book } from '@/lib/booking/book';
+import { grantPackage } from '@/lib/booking/packages';
 import { studioInstant } from '@/lib/booking/time';
 
 export const SISTEMA = { kind: 'sistema' } as const;
@@ -36,4 +38,18 @@ export async function makeStudent(db: Db, name = 'Sofía'): Promise<string> {
 export async function makeClass(db: Db, studio: Studio, date: string, time: string): Promise<string> {
   const [row] = await db.insert(classSession).values({ localDate: date, startsAt: studioInstant(date, time), durationMinutes: 50, coachId: studio.coachId }).returning({ id: classSession.id });
   return row.id;
+}
+
+export type Filled = { studentId: string; bookingId: string; reformerId: string; reformerNumber: number };
+
+/** Llena la clase con 5 alumnas nuevas, cada una con su paquete de 12. Van en el orden en que reservaron. */
+export async function fillClass(db: Db, classId: string, now: Date): Promise<Filled[]> {
+  const out: Filled[] = [];
+  for (let i = 1; i <= 5; i++) {
+    const studentId = await makeStudent(db, `Llena ${i}`);
+    await grantPackage(db, SISTEMA, { studentId, typeKey: '12' }, now);
+    const r = await book(db, alumna(studentId), { studentId, classId }, now);
+    out.push({ studentId, bookingId: r.bookingId, reformerId: r.reformerId, reformerNumber: r.reformerNumber });
+  }
+  return out;
 }

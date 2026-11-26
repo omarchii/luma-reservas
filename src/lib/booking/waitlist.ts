@@ -1,0 +1,128 @@
+import { and, eq, inArray } from 'drizzle-orm';
+import type { Db, DbOrTx, Tx } from '@/db';
+import { waitlistEntry } from '@/db/schema';
+import { UserFacingError } from '@/lib/errors';
+import { isUuid } from '@/lib/validation';
+import { assertBookable, assertNotBooked, insertBooking, type BookResult } from './book';
+import {
+  NoCreditError,
+  assertActsFor,
+  availablePackage,
+  classLabel,
+  freeReformers,
+  inBookingTx,
+  lockClass,
+  lockStudent,
+  notifyStudent,
+  reformerNumber,
+  type BookingActor,
+} from './core';
+import { canOffer } from './decide';
+import { notices } from './notices';
+import { expireOffer, offerFreePlaces, type EntryRow } from './offers';
+import { getBookingRules } from './rules';
+
+const NOT_IN_LIST = 'Ya no estás en esa lista.';
+
+/** De qué clase es un lugar en la fila de la alumna. Lectura sin bloqueo, solo para saber qué clase bloquear. */
+async function classOfEntry(db: DbOrTx, entryId: string, studentId: string): Promise<string> {
+  const [row] = isUuid(entryId)
+    ? await db
+        .select({ classId: waitlistEntry.classId })
+        .from(waitlistEntry)
+        .where(and(eq(waitlistEntry.id, entryId), eq(waitlistEntry.studentId, studentId)))
+    : [];
+  if (!row) throw new UserFacingError(NOT_IN_LIST);
+  return row.classId;
+}
+
+/** El lugar en la fila de la alumna, bloqueado. Con la clase ya bloqueada. Cada operación revisa su estado. */
+async function lockOwnEntry(tx: Tx, entryId: string, studentId: string): Promise<EntryRow> {
+  const [row] = await tx
+    .select()
+    .from(waitlistEntry)
+    .where(and(eq(waitlistEntry.id, entryId), eq(waitlistEntry.studentId, studentId)))
+    .for('no key update');
+  if (!row) throw new UserFacingError(NOT_IN_LIST);
+  return row;
+}
+
+/** Anotarse en la lista de espera de una clase llena. No cuesta: la clase se descuenta al tomar el lugar. */
+export async function joinWaitlist(db: Db, actor: BookingActor, input: { studentId: string; classId: string }, now: Date): Promise<{ entryId: string }> {
+  assertActsFor(actor, input.studentId, 'No encontramos tu cuenta.');
+  return inBookingTx(db, async (tx) => {
+    const rules = await getBookingRules(tx);
+    const cls = await lockClass(tx, input.classId);
+    assertBookable(cls, now, rules);
+    if (!canOffer(cls.startsAt, now, rules)) throw new UserFacingError('Ya falta poco para esta clase. Si se libera un lugar, lo verás en el horario.');
+    await lockStudent(tx, input.studentId);
+    await assertNotBooked(tx, input.studentId, cls.id);
+    const mine = await tx
+      .select({ id: waitlistEntry.id })
+      .from(waitlistEntry)
+      .where(and(eq(waitlistEntry.classId, cls.id), eq(waitlistEntry.studentId, input.studentId), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
+    if (mine.length > 0) throw new UserFacingError('Ya estás en la lista de esta clase.');
+    if ((await freeReformers(tx, cls.id)).length > 0) throw new UserFacingError('Esta clase todavía tiene lugar: resérvala.');
+    if (!(await availablePackage(tx, input.studentId, cls.localDate, rules))) throw new NoCreditError('Para anotarte necesitas tener una clase disponible para ese día.');
+    const [row] = await tx.insert(waitlistEntry).values({ classId: cls.id, studentId: input.studentId, createdAt: now, updatedAt: now }).returning({ id: waitlistEntry.id });
+    return { entryId: row.id };
+  });
+}
+
+/** Salir de la lista. Si tenía un lugar apartado («Ya no puedo»), pasa a la siguiente. */
+export async function leaveWaitlist(db: Db, actor: BookingActor, input: { studentId: string; entryId: string }, now: Date): Promise<void> {
+  assertActsFor(actor, input.studentId, NOT_IN_LIST);
+  const classId = await classOfEntry(db, input.entryId, input.studentId);
+  await inBookingTx(db, async (tx) => {
+    const rules = await getBookingRules(tx);
+    const cls = await lockClass(tx, classId);
+    const entry = await lockOwnEntry(tx, input.entryId, input.studentId);
+    if (entry.status !== 'esperando' && entry.status !== 'ofrecida') throw new UserFacingError(NOT_IN_LIST);
+    await tx.update(waitlistEntry).set({ status: 'retirada', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
+    if (entry.status === 'ofrecida') await offerFreePlaces(tx, cls, rules, now);
+  });
+}
+
+export type AcceptResult = { ok: true; booking: BookResult } | { ok: false; reason: 'se_acabo_el_tiempo' | 'sin_clase' };
+
+/**
+ * Tomar el lugar que se le ofreció. Aquí se descuenta la clase.
+ * Si el tiempo ya pasó, o ya no tiene clase para ese día, el lugar pasa a la siguiente y se devuelve el motivo
+ * (no se lanza: lo que se escribió tiene que quedar guardado).
+ * Una oferta vencida no se toma aunque el reloj todavía no la haya marcado: aquí se compara con `now`.
+ */
+export async function acceptOffer(db: Db, actor: BookingActor, input: { studentId: string; entryId: string }, now: Date): Promise<AcceptResult> {
+  assertActsFor(actor, input.studentId, NOT_IN_LIST);
+  const classId = await classOfEntry(db, input.entryId, input.studentId);
+  return inBookingTx(
+    db,
+    async (tx): Promise<AcceptResult> => {
+      const rules = await getBookingRules(tx);
+      const cls = await lockClass(tx, classId);
+      await lockStudent(tx, input.studentId);
+      const entry = await lockOwnEntry(tx, input.entryId, input.studentId);
+      // El reloj pudo vencerla un instante antes: para la alumna es lo mismo, se acabó el tiempo.
+      if (entry.status === 'vencida') return { ok: false, reason: 'se_acabo_el_tiempo' };
+      if (entry.status === 'esperando') throw new UserFacingError('Todavía no se libera un lugar para ti.');
+      if (entry.status !== 'ofrecida' || !entry.reformerId || !entry.offerExpiresAt) throw new UserFacingError(NOT_IN_LIST);
+      const live = cls.status === 'programada' && now.getTime() < cls.startsAt.getTime() && now.getTime() < entry.offerExpiresAt.getTime();
+      if (!live) {
+        await expireOffer(tx, entry, cls, rules, now);
+        return { ok: false, reason: 'se_acabo_el_tiempo' };
+      }
+      const pkg = await availablePackage(tx, input.studentId, cls.localDate, rules);
+      if (!pkg) {
+        await tx.update(waitlistEntry).set({ status: 'vencida', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
+        await offerFreePlaces(tx, cls, rules, now);
+        return { ok: false, reason: 'sin_clase' };
+      }
+      await assertNotBooked(tx, input.studentId, cls.id);
+      await tx.update(waitlistEntry).set({ status: 'aceptada', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
+      const chosen = { id: entry.reformerId, number: await reformerNumber(tx, entry.reformerId) };
+      const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now });
+      await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
+      return { ok: true, booking: result };
+    },
+    { placeTaken: true },
+  );
+}
