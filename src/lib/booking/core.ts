@@ -16,8 +16,8 @@ export const actorId = (a: BookingActor): string | null => (a.kind === 'sistema'
  * La alumna solo actúa por sí misma; el equipo y el sistema, por cualquiera.
  * El texto no dice nada de más: para ella es como si eso no existiera.
  */
-export function assertActsFor(actor: BookingActor, studentId: string): void {
-  if (actor.kind === 'alumna' && actor.id !== studentId) throw new UserFacingError('No encontramos esa reserva.');
+export function assertActsFor(actor: BookingActor, studentId: string, message = 'No encontramos lo que buscas.'): void {
+  if (actor.kind === 'alumna' && actor.id !== studentId) throw new UserFacingError(message);
 }
 
 /** El reformer que quería ya no está libre: la pantalla le pide elegir otro. */
@@ -104,7 +104,7 @@ export async function lockClass(tx: Tx, classId: string): Promise<ClassRow> {
 /** Bloquea varias clases, siempre en el mismo orden, para que dos operaciones no se esperen entre sí. */
 export async function lockClasses(tx: Tx, classIds: string[]): Promise<Map<string, ClassRow>> {
   const out = new Map<string, ClassRow>();
-  for (const id of [...new Set(classIds.map((x) => x.toLowerCase()))].sort()) out.set(id, await lockClass(tx, id));
+  for (const id of [...new Set(classIds)].sort()) out.set(id, await lockClass(tx, id));
   return out;
 }
 

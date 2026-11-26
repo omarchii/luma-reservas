@@ -69,19 +69,23 @@ describe('la transacción de reservas', () => {
 describe('quién actúa', () => {
   it('la alumna solo por sí misma; el equipo y el sistema, por cualquiera', () => {
     expect(() => assertActsFor(alumna('a'), 'a')).not.toThrow();
-    expect(() => assertActsFor(alumna('a'), 'b')).toThrow(new UserFacingError('No encontramos esa reserva.'));
+    expect(() => assertActsFor(alumna('a'), 'b')).toThrow(new UserFacingError('No encontramos lo que buscas.'));
+    expect(() => assertActsFor(alumna('a'), 'b', 'No encontramos esa reserva.')).toThrow(new UserFacingError('No encontramos esa reserva.'));
     expect(() => assertActsFor({ kind: 'equipo', id: 'x' }, 'b')).not.toThrow();
     expect(() => assertActsFor(SISTEMA, 'b')).not.toThrow();
   });
 });
 
 describe('bloquear varias clases', () => {
-  it('el mismo id en mayúsculas cuenta una vez', async () => {
+  it('cada clase una vez y con el id tal como llegó', async () => {
     const db = await createTestDb();
     const studio = await makeStudio(db);
-    const cls = await makeClass(db, studio, '2026-11-24', '18:00');
-    const locked = await db.transaction((tx) => lockClasses(tx, [cls.toUpperCase(), cls]));
-    expect([...locked.keys()]).toEqual([cls]);
+    const a = await makeClass(db, studio, '2026-11-24', '18:00');
+    const b = await makeClass(db, studio, '2026-11-24', '19:00');
+    const locked = await db.transaction((tx) => lockClasses(tx, [b, a, b]));
+    expect([...locked.keys()]).toEqual([a, b].sort());
+    expect(locked.get(a)?.id).toBe(a);
+    expect(locked.get(b)?.id).toBe(b);
   });
 });
 
