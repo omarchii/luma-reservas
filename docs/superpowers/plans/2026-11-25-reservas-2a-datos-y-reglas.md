@@ -30,6 +30,17 @@ Cada valor de regla es un campo del ajuste `reglasReservas` (tabla `setting`). U
 - **Textos de error:** en tú, sin palabras técnicas, como los del panel. Son los que verá la alumna.
 - **Horas:** ninguna función usa `new Date()` por dentro. Todas reciben `now`; así se prueban con cualquier fecha.
 
+## Puntos de aviso al usuario
+
+La ruta de todo el sub-proyecto 2 está en `..\RUTA-EJECUCION-2.md` (carpeta `luma`). Este paquete cumple dos de sus puntos de control. En cada uno: marcarlo en ese archivo con la fecha y el commit, y decirle al usuario en ese momento qué puede abrir en paralelo.
+
+| Cuándo | Punto | Qué se le dice |
+|---|---|---|
+| La tarea 3 tiene su commit | **C1** | Las tablas ya existen: si el plan del 2b está aprobado (C2), ya se puede ejecutar el 2b en otra sesión, sin esperar al resto del 2a. |
+| La tarea 15 terminó con todo en verde y `reservas-2a` está unida a `reservas-2` (en local) | **C3** | El 2a está completo: lo del panel ya tiene sobre qué construirse cuando tenga spec y plan. Para los paquetes 2c a 2f falta además el 2b (C4). |
+
+Orden de las tareas: 1, 2 y 3 se pueden hacer a la vez; 4, 5, 6, 7 y 8 van en fila; 9, 10, 11 y 12 a la vez (todas después de la 8); luego 13, 14 y 15.
+
 ## Qué entra (y qué no)
 
 | Regla o pieza de la spec | Tarea |
