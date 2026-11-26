@@ -1,0 +1,73 @@
+/** La hora del estudio. Cancún no cambia de horario desde 2015: siempre va 5 horas detrás de UTC. */
+export const STUDIO_TZ = 'America/Cancun';
+const OFFSET = '-05:00';
+const DAY_MS = 24 * 60 * 60_000;
+const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+// Crear el formateador cuesta; se hace una sola vez.
+const FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: STUDIO_TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+function parts(d: Date) {
+  return Object.fromEntries(FORMATTER.formatToParts(d).map((x) => [x.type, x.value])) as Record<'year' | 'month' | 'day' | 'hour' | 'minute', string>;
+}
+
+/** El día de Cancún de un instante: "2026-11-25". */
+export function studioDate(d: Date): string {
+  const p = parts(d);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+/** La hora de Cancún de un instante: "07:00". */
+export function studioTime(d: Date): string {
+  const p = parts(d);
+  return `${p.hour}:${p.minute}`;
+}
+
+/** El instante de una fecha y hora de Cancún ("2026-11-25", "07:00"). */
+export function studioInstant(date: string, time: string): Date {
+  return new Date(`${date}T${time}:00${OFFSET}`);
+}
+
+// Las fechas sin hora se operan a mediodía UTC: así ningún redondeo las cambia de día.
+const noon = (date: string) => Date.parse(`${date}T12:00:00Z`);
+
+export function addDays(date: string, n: number): string {
+  return new Date(noon(date) + n * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Días de calendario de `from` a `to` (negativo si `to` es antes). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((noon(to) - noon(from)) / DAY_MS);
+}
+
+/** 0 = lunes … 6 = domingo, igual que el horario de atención (`src/lib/settings/hours.ts`). */
+export function weekdayOf(date: string): number {
+  return (new Date(noon(date)).getUTCDay() + 6) % 7;
+}
+
+/** "07:00" → "7:00 AM". */
+export function timeLabel(time: string): string {
+  const [h, m] = time.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** "2026-11-23" → "Lun 23 nov". */
+export function dayLabelShort(date: string): string {
+  const [, m, d] = date.split('-').map(Number);
+  return `${DAYS[weekdayOf(date)]} ${d} ${MONTHS[m - 1]}`;
+}
+
+/** "2026-12-15" → "15 dic". */
+export function dayMonth(date: string): string {
+  const [, m, d] = date.split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]}`;
+}
