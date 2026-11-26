@@ -32,8 +32,13 @@ export const bookingRulesSchema = z.object({
   venceAvisoDias: int(1, 30, 5),
   /** «Te quedan pocas clases» sale al llegar a este saldo. */
   pocasClases: int(1, 10, 2),
-  /** Metas de Tu camino. */
-  metas: z.array(z.number().int().positive()).min(1).max(12).default([1, 10, 25, 50, 75, 100]),
+  /** Metas de Tu camino. Se guardan de menor a mayor y sin repetir. */
+  metas: z
+    .array(z.number().int().positive())
+    .min(1)
+    .max(12)
+    .transform((m) => [...new Set(m)].sort((a, b) => a - b))
+    .default(() => [1, 10, 25, 50, 75, 100]),
   /** «Llega N minutos antes». */
   llegaMinutosAntes: int(0, 60, 10),
 });
@@ -41,16 +46,24 @@ export const bookingRulesSchema = z.object({
 export type BookingRules = z.output<typeof bookingRulesSchema>;
 
 export const BOOKING_RULES_KEY = 'reglasReservas';
-export const DEFAULT_BOOKING_RULES: BookingRules = bookingRulesSchema.parse({});
 
-/** Las reglas vigentes. Sin fila, o con una fila que no pasa el esquema, valen las de arranque. */
+function deepFreeze<T extends object>(o: T): T {
+  for (const v of Object.values(o)) if (v && typeof v === 'object') deepFreeze(v);
+  Object.freeze(o);
+  return o;
+}
+
+/** Las reglas de arranque. Congeladas: nadie las puede cambiar por accidente; `getBookingRules` entrega una copia. */
+export const DEFAULT_BOOKING_RULES: BookingRules = deepFreeze(bookingRulesSchema.parse({}));
+
+/** Las reglas vigentes. Sin fila, o con una fila que no pasa el esquema, valen las de arranque (una copia). */
 export async function getBookingRules(db: DbOrTx): Promise<BookingRules> {
   const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY));
-  if (!row) return DEFAULT_BOOKING_RULES;
+  if (!row) return structuredClone(DEFAULT_BOOKING_RULES);
   const parsed = bookingRulesSchema.safeParse(row.value);
   if (!parsed.success) {
     console.error('[reservas] las reglas guardadas no pasan su esquema; se usan las de arranque', parsed.error.issues);
-    return DEFAULT_BOOKING_RULES;
+    return structuredClone(DEFAULT_BOOKING_RULES);
   }
   return parsed.data;
 }

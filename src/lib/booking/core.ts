@@ -273,13 +273,17 @@ export async function classOfBooking(db: DbOrTx, bookingId: string, studentId: s
   return row.classId;
 }
 
-/** La reserva de la alumna, bloqueada y todavía en pie. Con la clase ya bloqueada. */
+/**
+ * La reserva de la alumna, bloqueada y todavía en pie. Con la clase ya bloqueada.
+ * Si ya la canceló (por ejemplo, tocó dos veces) se lo dice; una reserva ajena sigue sin existir para ella.
+ */
 export async function lockOwnBooking(tx: Tx, bookingId: string, studentId: string): Promise<BookingRow> {
   const [row] = await tx
     .select()
     .from(booking)
     .where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId)))
     .for('no key update');
+  if (row && (row.status === 'cancelada' || row.status === 'cancelada_tarde')) throw new UserFacingError('Esta reserva ya está cancelada.');
   if (!row || row.status !== 'reservada') throw new UserFacingError('No encontramos esa reserva.');
   return row;
 }

@@ -66,8 +66,18 @@ describe('cancelar', () => {
     const mariana = await makeStudent(db, 'Mariana');
     await expect(cancelBooking(db, alumna(mariana), { studentId: mariana, bookingId: reserva }, NOW)).rejects.toThrow('No encontramos esa reserva.');
     await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, NOW);
-    await expect(cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, NOW)).rejects.toThrow('No encontramos esa reserva.');
+    // Tocó dos veces: se le dice que ya está cancelada y la clase no regresa dos veces.
+    await expect(cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, NOW)).rejects.toThrow('Esta reserva ya está cancelada.');
     expect(await balanceOf(db, pkg)).toBe(12);
+    // Para otra alumna, la reserva cancelada de Sofía sigue sin existir.
+    await expect(cancelBooking(db, alumna(mariana), { studentId: mariana, bookingId: reserva }, NOW)).rejects.toThrow('No encontramos esa reserva.');
+  });
+
+  it('una cancelada tarde tampoco se cancela otra vez', async () => {
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-25', '15:00'));
+    await expect(cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-25', '15:01'))).rejects.toThrow('Esta reserva ya está cancelada.');
+    expect(await balanceOf(db, pkg)).toBe(11);
+    expect(await db.select().from(creditMovement).where(eq(creditMovement.bookingId, reserva))).toHaveLength(2);
   });
 
   it('una alumna no cancela por otra', async () => {

@@ -27,8 +27,11 @@ export type BookResult = { bookingId: string; reformerId: string; reformerNumber
 export function assertBookable(cls: ClassRow, now: Date, rules: BookingRules) {
   if (cls.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
   const window = bookingWindow(cls.startsAt, now, rules);
-  if (window === 'cerrada') throw new UserFacingError('Esta clase ya empezó.');
-  if (window === 'aun_no') throw new UserFacingError(`Esta clase se abre ${rules.abreDias} días antes.`);
+  if (window === 'cerrada') {
+    // Con `cierraMinutos` la reserva se cierra un rato antes de que empiece la clase.
+    throw new UserFacingError(now.getTime() >= cls.startsAt.getTime() ? 'Esta clase ya empezó.' : 'Ya no se puede reservar esta clase.');
+  }
+  if (window === 'aun_no') throw new UserFacingError(`Esta clase se abre ${rules.abreDias} ${rules.abreDias === 1 ? 'día' : 'días'} antes.`);
 }
 
 /** La alumna todavía no tiene lugar en esa clase. */
@@ -43,7 +46,9 @@ export async function assertNotBooked(tx: Tx, studentId: string, classId: string
 /**
  * Escribe la reserva y su movimiento. Con la clase y la alumna ya bloqueadas.
  * La hora de la reserva es `now` (de ella depende el recordatorio).
- * Al reservar (no al cambiar de clase) avisa una vez cuando el paquete llega a pocas clases.
+ * Al reservar (no al cambiar de clase) avisa una vez por paquete cuando su saldo queda en pocas clases o menos
+ * (no solo al tocar la línea: si el estudio la sube, el paquete que ya estaba abajo también recibe su aviso).
+ * Sin clases restantes no avisa.
  */
 export async function insertBooking(
   tx: Tx,
@@ -55,8 +60,9 @@ export async function insertBooking(
     .values({ studentId: p.studentId, classId: p.cls.id, reformerId: p.reformer.id, packageId: p.pkg.id, createdAt: p.now, updatedAt: p.now })
     .returning({ id: booking.id });
   await addMovement(tx, actor, { pkg: p.pkg, studentId: p.studentId, delta: -1, reason: p.reason, bookingId: row.id });
-  if (p.reason === 'reserva' && p.pkg.classes !== null && p.pkg.balance - 1 === p.rules.pocasClases) {
-    await notifyStudent(tx, p.studentId, notices.pocasClases(p.pkg.id, p.rules.pocasClases));
+  const left = p.pkg.balance - 1;
+  if (p.reason === 'reserva' && p.pkg.classes !== null && left >= 1 && left <= p.rules.pocasClases) {
+    await notifyStudent(tx, p.studentId, notices.pocasClases(p.pkg.id, left));
   }
   return { bookingId: row.id, reformerId: p.reformer.id, reformerNumber: p.reformer.number, packageId: p.pkg.id };
 }
