@@ -323,12 +323,12 @@ Las tarjetas, con el recomendado resaltado, el precio por clase y los recuadros 
 - **Elegir qué me avisan:** «Por dónde» trae En la app y Correo. «De qué» trae Recordatorio de tu clase, Se liberó un lugar y Tu paquete está por vencer. Con los dos canales apagados sale la nota suave de `avisos9-cero`, con el texto ajustado a dos. «Pon LÜMA en tu inicio» sale ahí si no la tiene instalada.
 - **Escríbenos:** la lista de temas; cada tema se abre en su lugar con «Quizá ya está aquí» (ligas a Mis clases, Paquetes o Mis datos, según el tema) y el botón «WhatsApp», que abre el chat del estudio con el mensaje ya escrito. Al lado, el teléfono del estudio.
 - **Términos y privacidad:** los mismos textos de la web, en página propia, con pestañas cortas y cada título en un renglón.
-- **Instalar:** los pasos según el aparato (iPhone con Safari, Android), el caso «¿No te aparece Agregar a inicio?» y, en computadora, el QR que lleva a la app. El carbón solo se usa en esta hoja.
+- **Instalar:** los pasos según el aparato (iPhone con Safari, Android), el caso «¿No te aparece Agregar a inicio?» y, en computadora, el QR que lleva a la app.
 
 ## 6. Lo visual y la accesibilidad
 
 - Young Serif en títulos, horas y números; Outfit en el texto.
-- Tierra en lo que se toca, beige (`#efe7d6`) en los recuadros, botón secundario en gris, copo en azul apagado (`#557a96`). Nada negro, salvo el carbón de la hoja de instalar y los íconos del menú de Cuenta en el celular.
+- Tierra en lo que se toca, beige (`#efe7d6`) en los recuadros, botón secundario en gris, copo en azul apagado (`#557a96`). El carbón (`#2c2c2c`) va donde lo traen los prototipos.
 - Efectos aprobados:
   - el boleto de la reserva hecha, con movimiento;
   - la luz ámbar que sigue al cursor sobre una clase y el halo al elegirla (solo con ratón);
