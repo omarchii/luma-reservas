@@ -4,3 +4,4 @@ export * from './audit';
 export * from './content';
 export * from './publish';
 export * from './system';
+export * from './booking';
