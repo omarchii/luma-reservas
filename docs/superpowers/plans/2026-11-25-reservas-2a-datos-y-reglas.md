@@ -3774,6 +3774,12 @@ git add src/lib/booking/clock.ts src/lib/system-state.ts src/instrumentation.ts 
 git commit -m "Reservas: el reloj (clases de 14 días, ofertas, tomadas, metas y avisos con tiempo)"
 ```
 
+> **Correcciones de las tareas 9 a 12 tras su revisión (2026-11-25).** El código de la rama cambió respecto a los bloques de arriba:
+> - **Tarea 9** (`ab49bcb`, `b05bdc3`): `moveBooking` llama a `assertActsFor`; el tope del Ilimitado es por alumna con `unlimitedUsed` (en `decide.ts`, que también usa `pickPackage`); vence las ofertas de las dos clases al tocarlas; con la clase que deja ya empezada dice «Esta clase ya empezó.». Si ella tiene un lugar ofrecido en la clase nueva (o al reservar, en `book`), se queda con ese reformer (`reformerForStudent` en `offers.ts`). 18 pruebas.
+> - **Tarea 10** (`3d81100`, `147fcd1`): `requestFreeze` y `withdrawFreeze` llaman a `assertActsFor`; `resolveFreeze` es solo del equipo o el sistema (`StudioActor`, ahora en `core.ts`). Si al bloquear aparece una reserva en una clase no bloqueada, la transacción se repite (`LockSetChanged`). Una pausa aceptada tarde cuenta desde hoy (`effectiveSpan`), no toca clases ya empezadas y se rechaza si ya pasó toda o si el paquete venció. Cada clase regresa una sola vez (`status = 'reservada'` y `.returning()`). 17 pruebas.
+> - **Tarea 11** (`8977282`, `d0d9b4d`): bloqueos con `no key update`; no se cancela una clase que ya terminó, aunque el reloj no la haya cerrado. Las canceladas tarde no recuperan su clase y la lista de espera no recibe aviso (dudas para las dueñas). 9 pruebas.
+> - **Tarea 12** (`c8a3c9d`, `1633933`): las ofertas se vencen por clase con `lockClass` y `expireDueOffers` (sin «Se acabó el tiempo» al empezar); la fila se cierra bajo el bloqueo de su clase; cada clase va aparte, para que una falla no frene a las demás; el reloj arranca una sola vez por proceso; los recordatorios y vencimientos ya enviados no se vuelven a calcular; el recordatorio dice «hoy», «mañana» o el día. 21 pruebas.
+
 ---
 
 ### Task 13: La carga real y los dos comandos
