@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import { bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, milestonesReached, pickPackage, suggestReformer, type PackageView } from '@/lib/booking/decide';
+import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
+import { studioInstant } from '@/lib/booking/time';
+
+const pkg = (over: Partial<PackageView> = {}): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-11-30', balance: 5, pauses: [], ...over });
+
+describe('qué paquete se usa (reglas 1 y 2)', () => {
+  it('cubre la fecha entre su inicio y su vencimiento, los dos incluidos', () => {
+    expect(coversDate(pkg(), '2026-11-01')).toBe(true);
+    expect(coversDate(pkg(), '2026-11-30')).toBe(true);
+    expect(coversDate(pkg(), '2026-10-31')).toBe(false);
+    expect(coversDate(pkg(), '2026-12-01')).toBe(false);
+  });
+
+  it('no cubre los días de una pausa aceptada', () => {
+    const p = pkg({ pauses: [{ from: '2026-11-10', to: '2026-11-12' }] });
+    expect(coversDate(p, '2026-11-09')).toBe(true);
+    expect(coversDate(p, '2026-11-10')).toBe(false);
+    expect(coversDate(p, '2026-11-12')).toBe(false);
+    expect(coversDate(p, '2026-11-13')).toBe(true);
+  });
+
+  it('con dos paquetes vigentes usa el que vence primero', () => {
+    const a = pkg({ id: 'a', expiresOn: '2026-12-15' });
+    const b = pkg({ id: 'b', expiresOn: '2026-11-30' });
+    expect(pickPackage([a, b], '2026-11-20', {}, R)?.id).toBe('b');
+  });
+
+  it('salta el que no tiene clases o no cubre la fecha', () => {
+    const vacio = pkg({ id: 'a', balance: 0, expiresOn: '2026-11-25' });
+    const bueno = pkg({ id: 'b', expiresOn: '2026-12-15' });
+    expect(pickPackage([vacio, bueno], '2026-11-20', {}, R)?.id).toBe('b');
+    expect(pickPackage([vacio], '2026-11-20', {}, R)).toBeNull();
+    expect(pickPackage([bueno], '2026-12-16', {}, R)).toBeNull();
+  });
+
+  it('el Ilimitado da una clase por día', () => {
+    const ili = pkg({ id: 'i', classes: null, balance: 0 });
+    expect(pickPackage([ili], '2026-11-20', {}, R)?.id).toBe('i');
+    expect(pickPackage([ili], '2026-11-20', { i: 1 }, R)).toBeNull();
+    expect(pickPackage([ili], '2026-11-20', { i: 1 }, { ilimitadoPorDia: 2 })?.id).toBe('i');
+  });
+
+  it('si vencen el mismo día, primero el Ilimitado, que no gasta clases', () => {
+    const ili = pkg({ id: 'z', classes: null, balance: 0 });
+    const doce = pkg({ id: 'a' });
+    expect(pickPackage([doce, ili], '2026-11-20', {}, R)?.id).toBe('z');
+    expect(pickPackage([doce, ili], '2026-11-20', { z: 1 }, R)?.id).toBe('a');
+  });
+});
+
+describe('cuándo se puede reservar (regla 3)', () => {
+  const clase = studioInstant('2026-12-02', '07:00');
+  it('se abre 7 días de calendario antes', () => {
+    expect(bookingWindow(clase, studioInstant('2026-11-24', '23:59'), R)).toBe('aun_no');
+    expect(bookingWindow(clase, studioInstant('2026-11-25', '00:00'), R)).toBe('abierta');
+  });
+  it('se cierra al empezar', () => {
+    expect(bookingWindow(clase, studioInstant('2026-12-02', '06:59'), R)).toBe('abierta');
+    expect(bookingWindow(clase, studioInstant('2026-12-02', '07:00'), R)).toBe('cerrada');
+  });
+  it('con minutos de cierre, se cierra antes', () => {
+    const r = { ...R, cierraMinutos: 30 };
+    expect(bookingWindow(clase, studioInstant('2026-12-02', '06:29'), r)).toBe('abierta');
+    expect(bookingWindow(clase, studioInstant('2026-12-02', '06:30'), r)).toBe('cerrada');
+  });
+});
+
+describe('cancelar (regla 4)', () => {
+  const clase = studioInstant('2026-12-02', '18:00');
+  it('justo a las 6 horas todavía es a tiempo', () => {
+    expect(cancelKind(clase, studioInstant('2026-12-02', '12:00'), R)).toBe('a_tiempo');
+    expect(cancelKind(clase, studioInstant('2026-12-02', '12:01'), R)).toBe('tarde');
+  });
+  it('un minuto antes de empezar es tarde; al empezar ya no se cancela', () => {
+    expect(cancelKind(clase, studioInstant('2026-12-02', '17:59'), R)).toBe('tarde');
+    expect(cancelKind(clase, studioInstant('2026-12-02', '18:00'), R)).toBe('ya_empezo');
+  });
+});
+
+describe('lista de espera (regla 7)', () => {
+  const clase = studioInstant('2026-12-02', '18:00');
+  it('se ofrece mientras falten más de 60 minutos', () => {
+    expect(canOffer(clase, studioInstant('2026-12-02', '16:59'), R)).toBe(true);
+    expect(canOffer(clase, studioInstant('2026-12-02', '17:00'), R)).toBe(false);
+  });
+});
+
+describe('reformer sugerido (regla 11)', () => {
+  const todos = [1, 2, 3, 4, 5];
+  it('la primera vez, el libre más cercano al centro', () => {
+    expect(suggestReformer(todos, {}, todos)).toBe(3);
+    expect(suggestReformer([1, 2, 4, 5], {}, todos)).toBe(2);
+    expect(suggestReformer([1, 5], {}, todos)).toBe(1);
+  });
+  it('después, el que más ha usado; si está ocupado, el más cercano', () => {
+    expect(suggestReformer(todos, { 4: 6, 2: 1 }, todos)).toBe(4);
+    expect(suggestReformer([1, 2, 3, 5], { 4: 6 }, todos)).toBe(3);
+    expect(suggestReformer([1, 2], { 4: 6 }, todos)).toBe(2);
+  });
+  it('sin lugares no sugiere nada', () => {
+    expect(suggestReformer([], { 4: 6 }, todos)).toBeNull();
+  });
+});
+
+describe('congelar (regla 8)', () => {
+  const base = { pkg: pkg({ expiresOn: '2026-12-15' }), from: '2026-11-26', to: '2026-12-02', today: '2026-11-23', usedDays: 0, hasOpen: false };
+  it('acepta una pausa de 7 días dentro del paquete', () => {
+    expect(freezeProblem(base, R)).toBeNull();
+  });
+  it('acepta exactamente los 15 días y no 16', () => {
+    expect(freezeProblem({ ...base, to: '2026-12-10' }, R)).toBeNull();
+    expect(freezeProblem({ ...base, to: '2026-12-11' }, R)).toBe('Puedes pausar hasta 15 días.');
+  });
+  it('cuenta los días ya usados', () => {
+    expect(freezeProblem({ ...base, usedDays: 10 }, R)).toBe('Te quedan 5 días de pausa en este paquete.');
+    expect(freezeProblem({ ...base, usedDays: 15 }, R)).toBe('Ya usaste tus 15 días de pausa.');
+  });
+  it('no con otra solicitud en revisión, ni con el paquete vencido', () => {
+    expect(freezeProblem({ ...base, hasOpen: true }, R)).toBe('Ya tienes una solicitud en revisión.');
+    expect(freezeProblem({ ...base, pkg: pkg({ expiresOn: '2026-11-22' }) }, R)).toBe('Tu paquete ya venció, así que no se puede pausar.');
+  });
+  it('puede empezar el día en que vence, no después', () => {
+    expect(freezeProblem({ ...base, from: '2026-12-15', to: '2026-12-16' }, R)).toBeNull();
+    expect(freezeProblem({ ...base, from: '2026-12-16', to: '2026-12-17' }, R)).toBe('La pausa tiene que empezar antes de que venza tu paquete.');
+  });
+  it('revisa las fechas', () => {
+    expect(freezeProblem({ ...base, from: '2026-11-22' }, R)).toBe('Elige fechas de hoy en adelante.');
+    expect(freezeProblem({ ...base, from: '2026-12-02', to: '2026-11-26' }, R)).toBe('Revisa las fechas: el último día va después del primero.');
+  });
+  it('no se cruza con otra pausa del mismo paquete', () => {
+    const p = pkg({ expiresOn: '2026-12-15', pauses: [{ from: '2026-12-01', to: '2026-12-03' }] });
+    expect(freezeProblem({ ...base, pkg: p, usedDays: 3 }, R)).toBe('Esas fechas se cruzan con otra pausa de este paquete.');
+  });
+});
+
+describe('metas (regla 12)', () => {
+  it('da las metas que se cruzan al pasar de un número a otro', () => {
+    expect(milestonesReached(0, 1, R.metas)).toEqual([1]);
+    expect(milestonesReached(9, 10, R.metas)).toEqual([10]);
+    expect(milestonesReached(10, 11, R.metas)).toEqual([]);
+    expect(milestonesReached(8, 26, R.metas)).toEqual([10, 25]);
+  });
+});

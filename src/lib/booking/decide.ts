@@ -1,0 +1,92 @@
+import type { BookingRules } from './rules';
+import { daysBetween, studioDate } from './time';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+/** Un paquete como lo necesitan las decisiones: su saldo ya sumado y sus pausas aceptadas. */
+export type PackageView = {
+  id: string;
+  /** Vacío = ilimitado. */
+  classes: number | null;
+  startsOn: string;
+  expiresOn: string;
+  balance: number;
+  pauses: { from: string; to: string }[];
+};
+
+/** ¿El paquete sirve para una clase de esa fecha? Dentro de su vigencia y fuera de sus pausas. */
+export function coversDate(p: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'>, date: string): boolean {
+  return p.startsOn <= date && date <= p.expiresOn && !p.pauses.some((x) => x.from <= date && date <= x.to);
+}
+
+/**
+ * Reglas 1 y 2: el paquete con el que se reserva una clase de esa fecha, o null si no hay.
+ * `usedThatDay` dice cuántas clases lleva ese día cada paquete (solo importa para el Ilimitado).
+ */
+export function pickPackage(packages: PackageView[], date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): PackageView | null {
+  const ok = packages.filter((p) => coversDate(p, date) && (p.classes === null ? (usedThatDay[p.id] ?? 0) < rules.ilimitadoPorDia : p.balance > 0));
+  // El que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
+  ok.sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id));
+  return ok[0] ?? null;
+}
+
+export type BookingWindow = 'abierta' | 'aun_no' | 'cerrada';
+
+/** Regla 3: se abre N días de calendario antes y se cierra M minutos antes de empezar. */
+export function bookingWindow(startsAt: Date, now: Date, rules: Pick<BookingRules, 'abreDias' | 'cierraMinutos'>): BookingWindow {
+  if (now.getTime() >= startsAt.getTime() - rules.cierraMinutos * MIN) return 'cerrada';
+  return daysBetween(studioDate(now), studioDate(startsAt)) <= rules.abreDias ? 'abierta' : 'aun_no';
+}
+
+export type CancelKind = 'a_tiempo' | 'tarde' | 'ya_empezo';
+
+/** Regla 4: a tiempo hasta N horas antes (incluida esa hora exacta); después, tarde. */
+export function cancelKind(startsAt: Date, now: Date, rules: Pick<BookingRules, 'cancelarHoras'>): CancelKind {
+  const left = startsAt.getTime() - now.getTime();
+  if (left <= 0) return 'ya_empezo';
+  return left >= rules.cancelarHoras * HOUR ? 'a_tiempo' : 'tarde';
+}
+
+/** Regla 7: un lugar libre se ofrece a la lista de espera mientras falten más de N minutos. */
+export function canOffer(startsAt: Date, now: Date, rules: Pick<BookingRules, 'esperaDejaDeOfrecerMinutos'>): boolean {
+  return startsAt.getTime() - now.getTime() > rules.esperaDejaDeOfrecerMinutos * MIN;
+}
+
+/**
+ * Regla 11: el reformer que se le propone. El que más ha usado si está libre; si no, el libre más
+ * cercano a ese. La primera vez, el libre más cercano al centro del salón.
+ */
+export function suggestReformer(free: number[], timesUsed: Record<number, number>, inUse: number[]): number | null {
+  if (free.length === 0) return null;
+  const nearest = (target: number) => [...free].sort((a, b) => Math.abs(a - target) - Math.abs(b - target) || a - b)[0];
+  const used = Object.entries(timesUsed)
+    .map(([n, c]) => [Number(n), c] as const)
+    .filter(([, c]) => c > 0)
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  if (used.length > 0) return nearest(used[0][0]);
+  const sorted = [...inUse].sort((a, b) => a - b);
+  return nearest(sorted.length > 0 ? sorted[Math.floor((sorted.length - 1) / 2)] : free[0]);
+}
+
+/** Regla 8: por qué no se puede pedir esta pausa, o null si sí se puede. Los días cuentan los dos extremos. */
+export function freezeProblem(
+  p: { pkg: Pick<PackageView, 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean },
+  rules: Pick<BookingRules, 'pausaDiasMax'>,
+): string | null {
+  if (p.hasOpen) return 'Ya tienes una solicitud en revisión.';
+  if (p.pkg.expiresOn < p.today) return 'Tu paquete ya venció, así que no se puede pausar.';
+  if (p.to < p.from) return 'Revisa las fechas: el último día va después del primero.';
+  if (p.from < p.today) return 'Elige fechas de hoy en adelante.';
+  if (p.from > p.pkg.expiresOn) return 'La pausa tiene que empezar antes de que venza tu paquete.';
+  if (p.pkg.pauses.some((x) => x.from <= p.to && p.from <= x.to)) return 'Esas fechas se cruzan con otra pausa de este paquete.';
+  const left = rules.pausaDiasMax - p.usedDays;
+  if (left <= 0) return `Ya usaste tus ${rules.pausaDiasMax} días de pausa.`;
+  if (daysBetween(p.from, p.to) + 1 > left) return left === rules.pausaDiasMax ? `Puedes pausar hasta ${rules.pausaDiasMax} días.` : `Te quedan ${left} días de pausa en este paquete.`;
+  return null;
+}
+
+/** Regla 12: las metas que se alcanzan al pasar de `before` a `after` clases tomadas. */
+export function milestonesReached(before: number, after: number, metas: number[]): number[] {
+  return metas.filter((m) => m > before && m <= after).sort((a, b) => a - b);
+}
