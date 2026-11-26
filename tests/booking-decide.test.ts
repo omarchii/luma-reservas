@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, milestonesReached, pickPackage, pickPackageAfterHolds, suggestReformer, type PackageView } from '@/lib/booking/decide';
+import { bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, milestonesReached, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -54,6 +54,15 @@ describe('qué paquete se usa (reglas 1 y 2)', () => {
     const otro = pkg({ id: 'i2', classes: null, balance: 0, expiresOn: '2026-12-15' });
     expect(pickPackage([uno, otro], '2026-11-20', { i1: 1 }, R)).toBeNull();
     expect(pickPackage([uno, otro], '2026-11-20', { i1: 1 }, { ilimitadoPorDia: 2 })?.id).toBe('i1');
+  });
+
+  it('las clases del día con el Ilimitado suman todos sus Ilimitados y nada más', () => {
+    const uno = pkg({ id: 'i1', classes: null });
+    const otro = pkg({ id: 'i2', classes: null });
+    const doce = pkg({ id: 'a' });
+    expect(unlimitedUsed([uno, otro, doce], { i1: 1, i2: 1, a: 3 })).toBe(2);
+    expect(unlimitedUsed([doce], { a: 3 })).toBe(0);
+    expect(unlimitedUsed([uno], {})).toBe(0);
   });
 });
 
