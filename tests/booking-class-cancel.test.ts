@@ -165,6 +165,16 @@ describe('el estudio cancela una clase', () => {
     expect(await avisosDe('clase_cancelada')).toHaveLength(5);
   });
 
+  it('una alumna no cancela una clase', async () => {
+    const llena = await fillClass(db, cls, NOW);
+    const as = alumna(llena[0].studentId) as never;
+    await expect(cancelClass(db, as, { classId: cls }, NOW)).rejects.toThrow('No encontramos esa clase.');
+    const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
+    expect(c.status).toBe('programada');
+    expect((await db.select().from(booking).where(eq(booking.classId, cls))).every((b) => b.status === 'reservada')).toBe(true);
+    expect(await avisosDe('clase_cancelada')).toHaveLength(0);
+  });
+
   it('el equipo también la cancela, y una clase que no existe da un error amable', async () => {
     await expect(cancelClass(db, SISTEMA, { classId: 'no-es-una-clase' }, NOW)).rejects.toThrow('Esa clase ya no está en el horario.');
     const r = await cancelClass(db, { kind: 'equipo', id: 'u1' }, { classId: cls }, NOW);

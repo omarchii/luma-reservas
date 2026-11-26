@@ -73,6 +73,15 @@ describe('cancelar', () => {
     await expect(cancelBooking(db, alumna(mariana), { studentId: mariana, bookingId: reserva }, NOW)).rejects.toThrow('No encontramos esa reserva.');
   });
 
+  it('una reserva que el reloj ya marcó (tomada o falta) dice que la clase ya empezó', async () => {
+    for (const status of ['tomada', 'falta'] as const) {
+      await db.update(booking).set({ status }).where(eq(booking.id, reserva));
+      await expect(cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, NOW)).rejects.toThrow('Esta clase ya empezó.');
+      expect(await statusOf(reserva)).toBe(status);
+    }
+    expect(await balanceOf(db, pkg)).toBe(11);
+  });
+
   it('una cancelada tarde tampoco se cancela otra vez', async () => {
     await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-25', '15:00'));
     await expect(cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-25', '15:01'))).rejects.toThrow('Esta reserva ya está cancelada.');

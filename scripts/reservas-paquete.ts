@@ -6,16 +6,10 @@ import { closeDb, db } from '../src/db';
 import { packageType, student } from '../src/db/schema';
 import { balanceOf } from '../src/lib/booking/core';
 import { grantPackage } from '../src/lib/booking/packages';
+import { isRealDate } from '../src/lib/booking/time';
 import { UserFacingError } from '../src/lib/errors';
 
 const USAGE = 'Uso: pnpm reservas:paquete --correo sofia@correo.mx --paquete 12 [--nombre "Sofía Martínez"] [--desde 2026-12-01]';
-
-/** "2026-12-01" y que sea un día que existe (no "2026-02-30"). */
-function isRealDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const d = new Date(`${value}T12:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
-}
 
 async function main() {
   const { values } = parseArgs({

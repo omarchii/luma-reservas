@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dayLabelShort, dayMonth, daysBetween, studioDate, studioInstant, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayLabelShort, dayMonth, daysBetween, isRealDate, studioDate, studioInstant, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 
 describe('la hora del estudio', () => {
   it('un instante se lee en el día y la hora de Cancún', () => {
@@ -49,5 +49,12 @@ describe('la hora del estudio', () => {
     expect(addDays('2028-02-29', 1)).toBe('2028-03-01');
     expect(dayLabelShort('2027-01-04')).toBe('Lun 4 ene');
     expect(dayMonth('2027-01-01')).toBe('1 ene');
+  });
+});
+
+describe('una fecha escrita', () => {
+  it('vale si es un día que existe, escrito como 2026-12-01', () => {
+    for (const ok of ['2026-12-01', '2028-02-29', '2026-01-31']) expect(isRealDate(ok)).toBe(true);
+    for (const bad of ['2026-02-30', '2027-02-29', '2026-13-01', '2026-12-1', '01-12-2026', '2026-12-01T00:00', '', 'mañana']) expect(isRealDate(bad)).toBe(false);
   });
 });

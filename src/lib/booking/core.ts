@@ -15,6 +15,14 @@ export const actorId = (a: BookingActor): string | null => (a.kind === 'sistema'
 export type StudioActor = Exclude<BookingActor, { kind: 'alumna' }>;
 
 /**
+ * Una alumna nunca hace lo del estudio. El tipo ya lo impide; esto cubre a quien llegue con un valor sin tipo
+ * (por ejemplo, desde una acción de servidor). Como en `assertActsFor`, para ella es como si eso no existiera.
+ */
+export function assertStudio(actor: StudioActor, message: string): void {
+  if ((actor as BookingActor).kind === 'alumna') throw new UserFacingError(message);
+}
+
+/**
  * La alumna solo actúa por sí misma; el equipo y el sistema, por cualquiera.
  * El texto no dice nada de más: para ella es como si eso no existiera.
  */
@@ -112,7 +120,7 @@ export async function lockClasses(tx: Tx, classIds: string[]): Promise<Map<strin
 
 /** Bloquea a la alumna: así dos operaciones suyas a la vez no gastan la misma clase. Va después de las clases. */
 export async function lockStudent(tx: Tx, studentId: string) {
-  const [row] = await tx.select({ id: student.id, name: student.name, active: student.active }).from(student).where(eq(student.id, studentId)).for('no key update');
+  const [row] = await tx.select({ id: student.id, active: student.active }).from(student).where(eq(student.id, studentId)).for('no key update');
   if (!row || !row.active) throw new UserFacingError('No encontramos tu cuenta.');
   return row;
 }
@@ -275,7 +283,8 @@ export async function classOfBooking(db: DbOrTx, bookingId: string, studentId: s
 
 /**
  * La reserva de la alumna, bloqueada y todavía en pie. Con la clase ya bloqueada.
- * Si ya la canceló (por ejemplo, tocó dos veces) se lo dice; una reserva ajena sigue sin existir para ella.
+ * Si ya la canceló (por ejemplo, tocó dos veces) o la clase ya pasó por el reloj, se lo dice; una reserva ajena
+ * sigue sin existir para ella.
  */
 export async function lockOwnBooking(tx: Tx, bookingId: string, studentId: string): Promise<BookingRow> {
   const [row] = await tx
@@ -284,6 +293,7 @@ export async function lockOwnBooking(tx: Tx, bookingId: string, studentId: strin
     .where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId)))
     .for('no key update');
   if (row && (row.status === 'cancelada' || row.status === 'cancelada_tarde')) throw new UserFacingError('Esta reserva ya está cancelada.');
+  if (row && (row.status === 'tomada' || row.status === 'falta')) throw new UserFacingError('Esta clase ya empezó.');
   if (!row || row.status !== 'reservada') throw new UserFacingError('No encontramos esa reserva.');
   return row;
 }

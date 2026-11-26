@@ -6,7 +6,7 @@ import { balanceOf, loadPackages, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
+import { SISTEMA, alumna, at, makeStudent, makeStudio } from './helpers/booking';
 
 let db: Db;
 let sofia: string;
@@ -51,6 +51,12 @@ describe('dar un paquete', () => {
     await expect(grantPackage(db, SISTEMA, { studentId: sofia, typeKey: 'nada' }, NOW)).rejects.toThrow('Ese paquete no existe.');
     await db.update(student).set({ active: false }).where(eq(student.id, sofia));
     await expect(grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW)).rejects.toThrow('No encontramos tu cuenta.');
+  });
+
+  it('una alumna no se da un paquete, ni a sí misma', async () => {
+    await expect(grantPackage(db, alumna(sofia) as never, { studentId: sofia, typeKey: '12' }, NOW)).rejects.toThrow('Ese paquete no existe.');
+    expect(await db.select().from(studentPackage)).toHaveLength(0);
+    expect(await db.select().from(creditMovement)).toHaveLength(0);
   });
 });
 

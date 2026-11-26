@@ -20,7 +20,7 @@ import {
 } from './core';
 import { cancelKind } from './decide';
 import { notices } from './notices';
-import { offerFreePlaces } from './offers';
+import { expireDueOffers, offerFreePlaces, settleDueOffers } from './offers';
 import { getBookingRules } from './rules';
 
 const NOT_FOUND = 'No encontramos esa reserva.';
@@ -32,9 +32,12 @@ const NOT_FOUND = 'No encontramos esa reserva.';
 export async function cancelBooking(db: Db, actor: BookingActor, input: { studentId: string; bookingId: string }, now: Date): Promise<{ kind: 'a_tiempo' | 'tarde' }> {
   assertActsFor(actor, input.studentId, NOT_FOUND);
   const classId = await classOfBooking(db, input.bookingId, input.studentId);
+  await settleDueOffers(db, classId, now);
   return inBookingTx(db, async (tx) => {
     const rules = await getBookingRules(tx);
     const cls = await lockClass(tx, classId);
+    // Las ofertas que ya pasaron de su hora se vencen aquí, aunque el reloj no haya pasado.
+    await expireDueOffers(tx, cls, rules, now);
     await lockStudent(tx, input.studentId);
     const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
     const kind = cancelKind(cls.startsAt, now, rules);
@@ -60,10 +63,14 @@ export async function cancelBooking(db: Db, actor: BookingActor, input: { studen
 export async function changeReformer(db: Db, actor: BookingActor, input: { studentId: string; bookingId: string; reformerId: string }, now: Date): Promise<{ reformerNumber: number }> {
   assertActsFor(actor, input.studentId, NOT_FOUND);
   const classId = await classOfBooking(db, input.bookingId, input.studentId);
+  await settleDueOffers(db, classId, now);
   return inBookingTx(
     db,
     async (tx) => {
+      const rules = await getBookingRules(tx);
       const cls = await lockClass(tx, classId);
+      // Una oferta vencida no aparta su reformer, aunque el reloj todavía no haya pasado.
+      await expireDueOffers(tx, cls, rules, now);
       await lockStudent(tx, input.studentId);
       const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
       if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) throw new UserFacingError('Esta clase ya empezó.');
@@ -73,7 +80,7 @@ export async function changeReformer(db: Db, actor: BookingActor, input: { stude
       if (!chosen) throw new PlaceTakenError();
       await tx.update(booking).set({ reformerId: chosen.id, updatedAt: now }).where(eq(booking.id, b.id));
       await notifyStudent(tx, input.studentId, notices.reservaCambiada(b.id, await classLabel(tx, cls), chosen.number, now));
-      await offerFreePlaces(tx, cls, await getBookingRules(tx), now);
+      await offerFreePlaces(tx, cls, rules, now);
       return { reformerNumber: chosen.number };
     },
     { placeTaken: true },

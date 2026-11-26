@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, reformer, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { booking, classSession, reformer, setting, student, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
-import { cancelBooking } from '@/lib/booking/cancel';
+import { cancelBooking, changeReformer } from '@/lib/booking/cancel';
 import { ClassFullError, NoCreditError, balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
@@ -84,6 +84,18 @@ describe('cuando se libera un lugar', () => {
     expect((await entryOf(m.entryId)).status).toBe('esperando');
     const [n] = await noticesOf(sofia, 'lugar_liberado');
     expect(n).toMatchObject({ title: 'Se liberó tu lugar', body: 'Mié 25 nov · 6:00 PM con Gaby', href: `/clase/${cls}` });
+  });
+
+  it('salta a una cuenta desactivada, y esa no recibe nada', async () => {
+    const s = await join(sofia);
+    const m = await join(mariana);
+    await db.update(student).set({ active: false }).where(eq(student.id, sofia));
+    await cancelFirst(T);
+    expect((await entryOf(s.entryId)).status).toBe('esperando');
+    expect(await noticesOf(sofia, 'lugar_liberado')).toHaveLength(0);
+    const next = await entryOf(m.entryId);
+    expect(next.status).toBe('ofrecida');
+    expect(next.reformerId).toBe(llena[0].reformerId);
   });
 
   it('mientras dura la oferta, nadie más puede reservar ese lugar', async () => {
@@ -312,11 +324,79 @@ describe('tomar o pasar el lugar', () => {
     expect(next.reformerId).toBe(llena[0].reformerId);
   });
 
+  it('si el estudio dejó de usar el reformer apartado, lo toma en otro libre', async () => {
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, llena[0].reformerId));
+    const [seis] = await db.insert(reformer).values({ number: 6 }).returning({ id: reformer.id });
+    const r = await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, new Date(T.getTime() + 5 * MIN));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.booking).toMatchObject({ reformerId: seis.id, reformerNumber: 6 });
+    expect((await entryOf(s.entryId)).status).toBe('aceptada');
+    expect(await balanceOf(db, pkgSofia)).toBe(11);
+  });
+
+  it('si el estudio dejó de usar el reformer apartado y no queda otro, la clase está llena y la oferta sigue hasta su hora', async () => {
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, llena[0].reformerId));
+    await expect(acceptOffer(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, new Date(T.getTime() + 5 * MIN))).rejects.toBeInstanceOf(ClassFullError);
+    expect((await entryOf(s.entryId)).status).toBe('ofrecida');
+    expect(await balanceOf(db, pkgSofia)).toBe(12);
+    expect(await db.select().from(booking).where(eq(booking.studentId, sofia))).toHaveLength(0);
+  });
+
   it('después de que se le acabó el tiempo puede anotarse otra vez', async () => {
     const late = new Date(T.getTime() + 31 * MIN);
     await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, late);
     const again = await join(sofia, late);
     expect((await entryOf(again.entryId)).status).toBe('esperando');
     expect(await noticesOf(sofia, 'tiempo_acabado')).toHaveLength(1);
+  });
+});
+
+describe('una oferta vencida se vence al tocar la clase, aunque el reloj no haya pasado', () => {
+  let s: { entryId: string };
+  const late = new Date(T.getTime() + 35 * MIN);
+  beforeEach(async () => {
+    s = await join(sofia);
+    await cancelFirst(T);
+  });
+
+  it('al cambiarse de reformer: el que tenía apartado se puede tomar', async () => {
+    const r = await changeReformer(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId, reformerId: llena[0].reformerId }, late);
+    expect(r.reformerNumber).toBe(llena[0].reformerNumber);
+    expect((await entryOf(s.entryId)).status).toBe('vencida');
+    expect(await noticesOf(sofia, 'tiempo_acabado')).toHaveLength(1);
+    const [b] = await db.select().from(booking).where(eq(booking.id, llena[1].bookingId));
+    expect(b.reformerId).toBe(llena[0].reformerId);
+  });
+
+  it('al cancelar: el lugar apartado pasa a la siguiente', async () => {
+    const m = await join(mariana);
+    await cancelBooking(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId }, late);
+    expect((await entryOf(s.entryId)).status).toBe('vencida');
+    expect(await noticesOf(sofia, 'tiempo_acabado')).toHaveLength(1);
+    const next = await entryOf(m.entryId);
+    expect(next.status).toBe('ofrecida');
+    expect(next.reformerId).toBe(llena[0].reformerId);
+  });
+
+  it('al salir de la lista: si a la suya ya se le acabó el tiempo, se le avisa y ya no está', async () => {
+    const m = await join(mariana);
+    await expect(leaveWaitlist(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, late)).rejects.toThrow('Ya no estás en esa lista.');
+    expect((await entryOf(s.entryId)).status).toBe('vencida');
+    expect(await noticesOf(sofia, 'tiempo_acabado')).toHaveLength(1);
+    expect((await entryOf(m.entryId)).status).toBe('ofrecida');
+  });
+
+  it('al salir otra de la lista: la vencida no se queda con el lugar', async () => {
+    const m = await join(mariana);
+    const otra = await makeStudent(db, 'Otra');
+    await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, NOW);
+    const o = await join(otra);
+    await leaveWaitlist(db, alumna(mariana), { studentId: mariana, entryId: m.entryId }, late);
+    expect((await entryOf(m.entryId)).status).toBe('retirada');
+    expect((await entryOf(s.entryId)).status).toBe('vencida');
+    const next = await entryOf(o.entryId);
+    expect(next.status).toBe('ofrecida');
+    expect(next.reformerId).toBe(llena[0].reformerId);
   });
 });

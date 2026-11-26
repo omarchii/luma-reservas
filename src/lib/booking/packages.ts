@@ -2,14 +2,16 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { packageType, studentPackage } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
-import { addMovement, inBookingTx, lockStudent, type BookingActor } from './core';
+import { addMovement, assertStudio, inBookingTx, lockStudent, type StudioActor } from './core';
 import { addDays, studioDate } from './time';
 
 /**
  * Le da un paquete a una alumna. En el 2a lo usan el script y las pruebas; recepción (2B) y el pago (3) llamarán a esta misma.
  * Empieza hoy (o en `startsOn`) y vence a los días de su vigencia: del 23 de noviembre, 30 días, al 23 de diciembre.
+ * Solo el equipo o el sistema: una alumna nunca se da un paquete.
  */
-export async function grantPackage(db: Db, actor: BookingActor, input: { studentId: string; typeKey: string; startsOn?: string }, now: Date): Promise<string> {
+export async function grantPackage(db: Db, actor: StudioActor, input: { studentId: string; typeKey: string; startsOn?: string }, now: Date): Promise<string> {
+  assertStudio(actor, 'Ese paquete no existe.');
   return inBookingTx(db, async (tx) => {
     await lockStudent(tx, input.studentId);
     const [type] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey));

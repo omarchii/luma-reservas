@@ -2,16 +2,17 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { booking, classSession, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
-import { addMovement, classLabel, inBookingTx, lockClass, notifyStudent, packageOf, type StudioActor } from './core';
+import { addMovement, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, packageOf, type StudioActor } from './core';
 import { notices } from './notices';
 
 /**
  * El estudio cancela una clase (regla 10): todas sus reservas en pie regresan a su paquete, sin importar cuánto
  * falte (en el Ilimitado queda libre el día), su lista de espera se cierra sin avisos de tiempo y se avisa a cada
  * alumna que tenía lugar. Una reserva que la alumna ya había cancelado tarde no se toca: esa clase ya se había
- * perdido. La pantalla llega en la 2B.
+ * perdido. La pantalla llega en la 2B. Solo el equipo o el sistema: una alumna nunca cancela una clase.
  */
 export async function cancelClass(db: Db, actor: StudioActor, input: { classId: string; reason?: string }, now: Date): Promise<{ returned: number }> {
+  assertStudio(actor, 'No encontramos esa clase.');
   return inBookingTx(db, async (tx) => {
     const cls = await lockClass(tx, input.classId);
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');

@@ -3,19 +3,18 @@ import type { Db, Tx } from '@/db';
 import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { addMovement, assertActsFor, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
+import { addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
 import { freezeProblem, type PackageView } from './decide';
 import { notices } from './notices';
-import { offerFreePlaces } from './offers';
+import { expireDueOffers, offerFreePlaces } from './offers';
 import { getBookingRules } from './rules';
-import { addDays, daysBetween, studioDate } from './time';
+import { addDays, daysBetween, isRealDate, studioDate } from './time';
 
 export const FREEZE_REASONS = ['viaje', 'enfermedad', 'otro'] as const;
 export type FreezeReason = (typeof FREEZE_REASONS)[number];
 
 const NOT_IN_REVIEW = 'Esa solicitud ya no está en revisión.';
 
-const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) && addDays(v, 0) === v;
 const spanDays = (from: string, to: string) => daysBetween(from, to) + 1;
 /** Días de pausa que ya lleva aceptados el paquete. */
 const pausedDays = (pkg: PackageView) => pkg.pauses.reduce((n, x) => n + spanDays(x.from, x.to), 0);
@@ -38,7 +37,7 @@ export async function requestFreeze(
 ): Promise<{ requestId: string; days: number; newExpiry: string }> {
   assertActsFor(actor, input.studentId, 'No encontramos ese paquete.');
   if (!FREEZE_REASONS.includes(input.reason)) throw new UserFacingError('Elige un motivo.');
-  if (!isDate(input.fromDate) || !isDate(input.toDate)) throw new UserFacingError('Revisa las fechas.');
+  if (!isRealDate(input.fromDate) || !isRealDate(input.toDate)) throw new UserFacingError('Revisa las fechas.');
   return inBookingTx(db, async (tx) => {
     const rules = await getBookingRules(tx);
     await lockStudent(tx, input.studentId);
@@ -115,8 +114,7 @@ class LockSetChanged extends Error {
  * Solo el equipo o el sistema: una alumna nunca resuelve una pausa, ni la suya.
  */
 export async function resolveFreeze(db: Db, actor: StudioActor, input: { requestId: string; accept: boolean; note?: string }, now: Date): Promise<{ status: 'aceptada' | 'no_aceptada' }> {
-  // El tipo ya lo impide; esto cubre a quien llegue con un valor sin tipo (por ejemplo, desde una acción de servidor).
-  if ((actor as BookingActor).kind === 'alumna') throw new UserFacingError('No encontramos esa solicitud.');
+  assertStudio(actor, 'No encontramos esa solicitud.');
   const [seen] = isUuid(input.requestId)
     ? await db.select({ id: freezeRequest.id, studentId: freezeRequest.studentId, fromDate: freezeRequest.fromDate, toDate: freezeRequest.toDate }).from(freezeRequest).where(eq(freezeRequest.id, input.requestId))
     : [];
@@ -183,6 +181,8 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
           ),
         );
     }
+    // En cada clase bloqueada se vencen primero las ofertas que ya pasaron de su hora, aunque el reloj no haya pasado.
+    for (const cls of classes.values()) await expireDueOffers(tx, cls, rules, now);
     // Cada lugar que deja se ofrece a su fila (regla 7). Todas esas clases ya están bloqueadas.
     for (const classId of new Set([...mine, ...live.entries].map((x) => x.classId))) {
       const cls = classes.get(classId);

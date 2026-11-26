@@ -177,6 +177,28 @@ describe('aceptar una pausa', () => {
     expect(after.find((e) => e.id === wm.entryId)).toMatchObject({ status: 'ofrecida', reformerId: llena[0].reformerId });
   });
 
+  it('al aceptarla, una oferta de esa clase que ya pasó de su hora se vence y el lugar pasa a la siguiente', async () => {
+    const dentro = await makeClass(db, studio, '2026-11-27', '18:00');
+    const llena = await fillClass(db, dentro, NOW);
+    const ana = await makeStudent(db, 'Ana');
+    const mariana = await makeStudent(db, 'Mariana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: mariana, typeKey: '12' }, NOW);
+    const wa = await joinWaitlist(db, alumna(ana), { studentId: ana, classId: dentro }, NOW);
+    const wm = await joinWaitlist(db, alumna(mariana), { studentId: mariana, classId: dentro }, NOW);
+    const w = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: dentro }, NOW);
+    await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, NOW);
+    const r = await request();
+    // La oferta de Ana venció a las 10:30 y el reloj no ha pasado.
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, at('2026-11-23', '10:35'));
+    const after = await db.select().from(waitlistEntry);
+    expect(after.find((e) => e.id === w.entryId)?.status).toBe('retirada');
+    expect(after.find((e) => e.id === wa.entryId)?.status).toBe('vencida');
+    expect(after.find((e) => e.id === wm.entryId)).toMatchObject({ status: 'ofrecida', reformerId: llena[0].reformerId });
+    const avisos = (await db.select().from(studentNotification)).filter((n) => n.kind === 'tiempo_acabado');
+    expect(avisos.map((n) => n.studentId)).toEqual([ana]);
+  });
+
   it('una alumna no la resuelve, ni la suya', async () => {
     const r = await request();
     await expect(resolveFreeze(db, alumna(sofia) as never, { requestId: r.requestId, accept: true }, NOW)).rejects.toThrow('No encontramos esa solicitud.');

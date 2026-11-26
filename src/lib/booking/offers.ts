@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, lte, ne } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { classSession, reformer, waitlistEntry } from '@/db/schema';
+import { classSession, reformer, student, waitlistEntry } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
 import { chooseReformer, classLabel, freeReformers, inBookingTx, loadPackages, lockClass, notifyStudent, usedThatDay, type ClassRow } from './core';
 import { canOffer, pickPackageAfterHolds } from './decide';
@@ -13,8 +13,11 @@ export type EntryRow = typeof waitlistEntry.$inferSelect;
  * ¿Podría tomar un lugar en esta clase? Tiene que tener clase disponible para ese día contando, como si ya
  * estuvieran reservados, los lugares que se le ofrecieron en otras clases y que siguen en pie.
  * Así una alumna con una sola clase no aparta lugares en varias clases a la vez.
+ * Una cuenta desactivada no toma lugares: se la salta.
  */
 async function couldTake(tx: Tx, studentId: string, cls: ClassRow, rules: BookingRules, now: Date): Promise<boolean> {
+  const [who] = await tx.select({ active: student.active }).from(student).where(eq(student.id, studentId));
+  if (!who?.active) return false;
   const holds = await tx
     .select({ localDate: classSession.localDate })
     .from(waitlistEntry)
