@@ -1,19 +1,23 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, scheduleSlot, setting, studentNotification, waitlistEntry } from '@/db/schema';
+import { booking, classSession, scheduleSlot, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import {
   claimBookingTick,
   closeFinishedClasses,
   closeWaitlists,
+  dueExpiryNotices,
+  dueReminders,
   expireOffers,
   generateSessions,
   generateSessionsIfDue,
   runBookingTick,
   sendExpiryNotices,
   sendReminders,
+  startBookingClock,
+  stopBookingClock,
 } from '@/lib/booking/clock';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
@@ -76,6 +80,13 @@ describe('crear las clases desde el horario semanal', () => {
     expect(await generateSessionsIfDue(db, at('2026-11-24', '00:01'))).toBe(0);
     // El lunes 30 ya alcanza al lunes 14 de diciembre.
     expect(await generateSessionsIfDue(db, at('2026-11-30', '06:00'))).toBe(2);
+  });
+
+  it('salta sin error la hora que ya tiene una clase puesta a mano', async () => {
+    const manual = await makeClass(db, studio, '2026-11-28', '18:00');
+    expect(await generateSessions(db, NOW)).toBe(3);
+    const sat = await db.select().from(classSession).where(eq(classSession.localDate, '2026-11-28'));
+    expect(sat.map((r) => r.id)).toEqual([manual]);
   });
 });
 
@@ -155,6 +166,18 @@ describe('al terminar una clase', () => {
     expect(await closeFinishedClasses(db, at('2026-11-25', '19:00'))).toBe(0);
   });
 
+  it('una clase cancelada nunca se cierra: sus reservas no se vuelven tomadas', async () => {
+    const cls = await makeClass(db, studio, '2026-11-25', '18:00');
+    const b = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await db.update(classSession).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(classSession.id, cls));
+    expect(await closeFinishedClasses(db, at('2026-11-25', '19:00'))).toBe(0);
+    const [row] = await db.select().from(booking).where(eq(booking.id, b.bookingId));
+    expect(row.status).toBe('reservada');
+    const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
+    expect(c.closedAt).toBeNull();
+    expect(await noticesOf(sofia, 'meta')).toHaveLength(0);
+  });
+
   it('a las 10 clases sale la meta de 10, una sola vez', async () => {
     // Nueve clases ya tomadas, escritas directo en la base.
     for (let i = 1; i <= 9; i++) {
@@ -178,7 +201,10 @@ describe('avisos con tiempo', () => {
     const cls = await makeClass(db, studio, '2026-11-25', '18:00');
     await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
     expect(await sendReminders(db, at('2026-11-25', '14:59'))).toBe(0);
+    expect(await dueReminders(db, at('2026-11-25', '15:00'), DEFAULT_BOOKING_RULES)).toHaveLength(1);
     expect(await sendReminders(db, at('2026-11-25', '15:00'))).toBe(1);
+    // Ya enviado: el siguiente paso ni siquiera lo vuelve a leer.
+    expect(await dueReminders(db, at('2026-11-25', '15:01'), DEFAULT_BOOKING_RULES)).toHaveLength(0);
     expect(await sendReminders(db, at('2026-11-25', '15:01'))).toBe(0);
     const [n] = await noticesOf(sofia, 'recordatorio');
     expect(n).toMatchObject({ title: 'Tu clase es hoy', body: '6:00 PM con Gaby · Reformer 3' });
@@ -218,9 +244,18 @@ describe('avisos con tiempo', () => {
     // El paquete de Sofía vence el 23 de diciembre.
     expect(await sendExpiryNotices(db, at('2026-12-17', '09:00'))).toBe(0);
     expect(await sendExpiryNotices(db, at('2026-12-18', '09:00'))).toBe(1);
+    expect(await dueExpiryNotices(db, at('2026-12-19', '09:00'), DEFAULT_BOOKING_RULES)).toHaveLength(0);
     expect(await sendExpiryNotices(db, at('2026-12-19', '09:00'))).toBe(0);
     const [n] = await noticesOf(sofia, 'paquete_vence');
     expect(n).toMatchObject({ title: 'Tu paquete vence el 23 dic', body: 'Te quedan 12 de 12 clases', href: '/paquetes' });
+  });
+
+  it('si una pausa recorre el vencimiento, vuelve a avisar con la fecha nueva', async () => {
+    await sendExpiryNotices(db, at('2026-12-18', '09:00'));
+    await db.update(studentPackage).set({ expiresOn: '2026-12-25' }).where(eq(studentPackage.id, pkg));
+    expect(await dueExpiryNotices(db, at('2026-12-20', '09:00'), DEFAULT_BOOKING_RULES)).toHaveLength(1);
+    expect(await sendExpiryNotices(db, at('2026-12-20', '09:00'))).toBe(1);
+    expect((await noticesOf(sofia, 'paquete_vence')).map((x) => x.title).sort()).toEqual(['Tu paquete vence el 23 dic', 'Tu paquete vence el 25 dic']);
   });
 
   it('no sale con el paquete en ceros ni ya vencido; con el Ilimitado sí', async () => {
@@ -293,6 +328,19 @@ describe('el paso del reloj', () => {
     expect(await noticesOf(sofia, 'tiempo_acabado')).toHaveLength(1);
     expect(await noticesOf(sofia, 'recordatorio')).toHaveLength(1);
     expect(await noticesOf(lu, 'paquete_vence')).toHaveLength(1);
+  });
+
+  it('arranca una sola vez por proceso', () => {
+    // El primer paso corre en esta base, que ninguna otra prueba usa.
+    const own = db;
+    try {
+      expect(startBookingClock(() => own)).toBe(true);
+      expect(startBookingClock(() => own)).toBe(false);
+    } finally {
+      stopBookingClock();
+    }
+    expect(startBookingClock(() => own)).toBe(true);
+    stopBookingClock();
   });
 
   it('solo un proceso toma cada minuto', async () => {

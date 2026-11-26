@@ -1,12 +1,12 @@
-import { and, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNull, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, classSession, scheduleSlot, studentPackage, systemState, waitlistEntry } from '@/db/schema';
+import { booking, classSession, scheduleSlot, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
 import { readState, writeState } from '@/lib/system-state';
 import { balanceOf, classLabel, inBookingTx, lockClass, notifyStudent, reformerNumber } from './core';
 import { milestonesReached } from './decide';
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
-import { getBookingRules } from './rules';
+import { getBookingRules, type BookingRules } from './rules';
 import { addDays, studioDate, studioInstant, weekdayOf } from './time';
 
 const MIN = 60_000;
@@ -149,35 +149,66 @@ export async function closeFinishedClasses(db: Db, now: Date): Promise<number> {
   );
 }
 
+/** Ya está en la bandeja de la alumna el aviso con esa clave. Las claves son las de `notices.ts`. */
+const alreadyNotified = (studentId: SQL | AnyColumn, dedupeKey: SQL) =>
+  sql`exists (select 1 from ${studentNotification} where ${studentNotification.studentId} = ${studentId} and ${studentNotification.dedupeKey} = ${dedupeKey})`;
+
 /**
- * 5a. El recordatorio de la clase, N horas antes. No sale si reservó con menos anticipación que eso (regla 13).
+ * Las reservas a las que les toca su recordatorio y todavía no lo tienen. No entra la que se hizo con menos
+ * anticipación que el recordatorio (regla 13). Así cada paso del reloj solo trabaja lo nuevo.
+ */
+export async function dueReminders(db: Db, now: Date, rules: Pick<BookingRules, 'recordatorioHoras'>) {
+  const ahead = rules.recordatorioHoras * 60 * MIN;
+  return db
+    .select({ b: booking, c: classSession })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(
+      and(
+        eq(booking.status, 'reservada'),
+        eq(classSession.status, 'programada'),
+        gt(classSession.startsAt, now),
+        lte(classSession.startsAt, new Date(now.getTime() + ahead)),
+        lte(booking.createdAt, sql`${classSession.startsAt} - make_interval(hours => ${rules.recordatorioHoras})`),
+        // Misma clave que `notices.recordatorio`.
+        not(alreadyNotified(booking.studentId, sql`'recordatorio:' || ${booking.id}::text`)),
+      ),
+    );
+}
+
+/**
+ * 5a. El recordatorio de la clase, N horas antes (regla 13).
  * La bandeja no repite el mismo aviso (`recordatorio:<reserva>`), así que correrlo otra vez no duplica.
  */
 export async function sendReminders(db: Db, now: Date): Promise<number> {
   const rules = await getBookingRules(db);
-  const ahead = rules.recordatorioHoras * 60 * MIN;
   const today = studioDate(now);
-  const rows = await db
-    .select({ b: booking, c: classSession })
-    .from(booking)
-    .innerJoin(classSession, eq(classSession.id, booking.classId))
-    .where(and(eq(booking.status, 'reservada'), eq(classSession.status, 'programada'), gt(classSession.startsAt, now), lte(classSession.startsAt, new Date(now.getTime() + ahead))));
   let n = 0;
-  for (const { b, c } of rows) {
-    if (b.createdAt.getTime() > c.startsAt.getTime() - ahead) continue;
+  for (const { b, c } of await dueReminders(db, now, rules)) {
     if (await notifyStudent(db, b.studentId, notices.recordatorio(b.id, await classLabel(db, c), await reformerNumber(db, b.reformerId), c.localDate, today))) n++;
   }
   return n;
 }
 
-/** 5b. «Tu paquete vence», N días antes, si le quedan clases (regla 13). Uno por paquete y fecha de vencimiento. */
-export async function sendExpiryNotices(db: Db, now: Date): Promise<number> {
-  const rules = await getBookingRules(db);
+/** Los paquetes que vencen dentro de N días y todavía no tienen su aviso para esa fecha. */
+export async function dueExpiryNotices(db: Db, now: Date, rules: Pick<BookingRules, 'venceAvisoDias'>) {
   const today = studioDate(now);
-  const pkgs = await db
+  return db
     .select({ id: studentPackage.id, studentId: studentPackage.studentId, classes: studentPackage.classes, expiresOn: studentPackage.expiresOn })
     .from(studentPackage)
-    .where(and(gte(studentPackage.expiresOn, today), lte(studentPackage.expiresOn, addDays(today, rules.venceAvisoDias))));
+    .where(
+      and(
+        gte(studentPackage.expiresOn, today),
+        lte(studentPackage.expiresOn, addDays(today, rules.venceAvisoDias)),
+        // Misma clave que `notices.paqueteVence`.
+        not(alreadyNotified(studentPackage.studentId, sql`'vence:' || ${studentPackage.id}::text || ':' || to_char(${studentPackage.expiresOn}, 'YYYY-MM-DD')`)),
+      ),
+    );
+}
+
+/** 5b. «Tu paquete vence», N días antes, si le quedan clases (regla 13). Uno por paquete y fecha de vencimiento. */
+export async function sendExpiryNotices(db: Db, now: Date): Promise<number> {
+  const pkgs = await dueExpiryNotices(db, now, await getBookingRules(db));
   let n = 0;
   for (const p of pkgs) {
     const left = p.classes === null ? null : await balanceOf(db, p.id);
@@ -228,11 +259,16 @@ export async function claimBookingTick(db: Db, now: Date): Promise<boolean> {
   return rows.length > 0;
 }
 
+// El reloj del proceso vive en globalThis (como `__lumaDb` en src/db): si `register` corre otra vez, no arranca un segundo.
+const globalForClock = globalThis as unknown as { __lumaBookingClock?: ReturnType<typeof setInterval> };
+
 /**
  * En el servidor: al arrancar y cada minuto. Nunca lanza: un fallo solo se anota.
  * Si un paso todavía no termina cuando toca el siguiente, este proceso se lo salta.
+ * Una sola vez por proceso: devuelve false si ya estaba corriendo.
  */
-export function startBookingClock(getDb: () => Db) {
+export function startBookingClock(getDb: () => Db): boolean {
+  if (globalForClock.__lumaBookingClock) return false;
   let running = false;
   const tick = () => {
     if (running) return;
@@ -248,7 +284,15 @@ export function startBookingClock(getDb: () => Db) {
         running = false;
       });
   };
-  tick();
   const t = setInterval(tick, MIN);
   t.unref?.();
+  globalForClock.__lumaBookingClock = t;
+  tick();
+  return true;
+}
+
+/** Detiene el reloj del proceso (para las pruebas). */
+export function stopBookingClock() {
+  clearInterval(globalForClock.__lumaBookingClock);
+  globalForClock.__lumaBookingClock = undefined;
 }
