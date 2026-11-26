@@ -1111,6 +1111,11 @@ git add src/lib/booking/decide.ts tests/booking-decide.test.ts
 git commit -m "Reservas: las decisiones puras (paquete, ventana, cancelar, sugerido, pausa, metas)"
 ```
 
+> **Corrección tras la revisión (2026-11-25, commit `5a0ddf6`).** El código de arriba tenía dos huecos; el de la rama ya los cierra (25 pruebas):
+> - `freezeProblem` recibe también `startsOn` y no acepta una pausa que empiece antes que el paquete («Tu pausa tiene que empezar cuando ya empezó tu paquete.»). Si no, al aceptarla se recorría el vencimiento con días que nunca fueron del paquete.
+> - En `pickPackage`, el tope del Ilimitado es por alumna: se suman las clases del día de todos sus Ilimitados. Las clases tomadas con un paquete que cuenta clases no gastan el día del Ilimitado.
+> - El tercer parámetro de `suggestReformer` se llama `inService` (todos los reformers en uso del salón, libres u ocupados).
+
 ---
 
 ### Task 5: La base de las operaciones, los paquetes y la bandeja
