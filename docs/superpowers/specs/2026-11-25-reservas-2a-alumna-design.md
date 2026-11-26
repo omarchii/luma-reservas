@@ -190,7 +190,7 @@ Cada valor es un campo de `reglasReservas`. Entre paréntesis, el valor de arran
 4. **Cancelar.** Siempre pregunta. Hasta 6 horas antes (6) la clase regresa a su paquete. Después queda como cancelada tarde: la clase se pierde y el lugar se libera.
 5. **Cambiar.**
    - De reformer: hasta que empiece la clase.
-   - De clase: solo si faltan más de 6 horas para la clase que deja, y en un solo paso. O se hacen las dos cosas (soltar una y tomar la otra) o ninguna. La clase nueva tiene que caber en el mismo paquete, así que no usa otra clase.
+   - De clase: solo mientras cancelar todavía sea a tiempo (hasta 6 horas antes de la clase que deja, igual que la regla 4), y en un solo paso. O se hacen las dos cosas (soltar una y tomar la otra) o ninguna. La clase nueva tiene que caber en el mismo paquete, así que no usa otra clase.
 6. **Choques.** La base impide dos personas en el mismo reformer y dos reservas de la misma alumna en una clase. La segunda en llegar ve el aviso de lugar tomado (`conflicto`) y elige otro.
 7. **Lista de espera.**
    - Para anotarse hay que tener una clase disponible para esa fecha. Anotarse no cuesta.
