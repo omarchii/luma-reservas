@@ -99,7 +99,7 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 14. **Hoja de salud.** Hasta que el 2c la abra antes de la primera reserva, solo se monta en una página de prueba que no existe en producción (`/prueba-salud`), como `panel/vista-previa-prueba`.
 15. **Código fijo para las pruebas de navegador:** `ALUMNA_CODIGO_FIJO`. Fuera de producción hace que el código sea siempre ese; en producción el servidor no arranca si está puesta.
 16. **Página «No encontramos esa página»**, nueva y en español, para las dos direcciones (hoy sale la de Next, en inglés).
-17. **Carbón del prototipo de computadora.** La spec (sección 6) dice «nada negro, salvo el carbón de la hoja de instalar y los íconos del menú de Cuenta». El prototipo de computadora trae en carbón la opción «Entrar a mi cuenta» de la ventana de bienvenida y el círculo con la inicial del menú lateral: aquí van en tierra. Si el usuario prefiere el carbón del prototipo, son dos líneas (`src/app/alumna/entrar/choice-step.tsx` y `src/components/alumna/side-menu.tsx`).
+17. **Carbón del prototipo de computadora.** Decidido por el usuario el 2026-11-26: el carbón va donde lo traen los prototipos, y la frase «nada negro» salió de la spec (sección 6). En este paquete son dos lugares del prototipo de computadora: la opción «Entrar a mi cuenta» de la ventana de bienvenida (`src/app/alumna/entrar/choice-step.tsx`) y el círculo con la inicial del menú lateral (`src/components/alumna/side-menu.tsx`).
 18. **Fotos.** La de la bienvenida y la de la ventana salen de `..\..\web\public\images\` (las mismas del prototipo, a mejor tamaño) y se guardan en `public/reservas/`.
 
 ## Nombres que usan los paquetes siguientes
@@ -2193,7 +2193,7 @@ Leer antes, en `node_modules/next/dist/docs/01-app/03-api-reference/04-functions
 
 La app de la alumna usa los colores y las letras del panel (`src/app/globals.css`): en el celular el prototipo trae los mismos valores. Lo que cambia:
 
-- **Lo que se toca va en tierra** (`--em`), no en carbón. Por eso tiene su propio botón (`AButton`) y no usa el del panel.
+- **Los botones van en tierra** (`--em`), no en carbón como los del panel. Por eso tiene su propio botón (`AButton`). El carbón se queda donde lo trae el prototipo (lectura 17).
 - **En computadora las esquinas son más rectas** (prototipo de computadora: 6 px en botones y campos, 12 en ventanas). Se logra cambiando `--r-s`, `--r-m`, `--r-l` y `--r-xl` desde 1024 px, así los campos del panel (`Input`, `Textarea`, `PhoneField`) se adaptan solos.
 - Las variables van en `:root:has([data-alumna])` y no en `[data-alumna]`, porque las hojas y ventanas se pintan fuera de ese elemento.
 
@@ -2904,7 +2904,7 @@ Cómo se mueve:
 - `/entrar` a secas empieza en `inicio`. `/entrar?paso=correo` (el «Entrar» de la vitrina), `/entrar?crear=1` («Registrarme») y `/entrar?volver=/clase/…` (tocó una clase sin cuenta) empiezan en `correo`, con la vitrina de fondo también en celular.
 - Con sesión y datos completos, `/entrar` manda a donde iba. Con sesión y sin datos, empieza en `datos`.
 - Al terminar, la página se va completa a su destino (`window.location.assign`): así el armazón se pinta ya con su sesión.
-- En `inicio` de computadora, la opción «Entrar a mi cuenta» va en tierra y no en carbón como el prototipo: la spec (sección 6) deja el carbón solo para la hoja de instalar.
+- En `inicio` de computadora, la opción «Entrar a mi cuenta» va en carbón, como en el prototipo (`.op.pri`).
 
 Además, esta tarea deja `/` funcionando en su forma mínima: sin cuenta, la vitrina (solo su barra de arriba); con cuenta, el título «Horario». El armazón llega en la tarea 12 y el horario, en el 2c.
 
@@ -3229,8 +3229,8 @@ function Text({ title, detail, soft }: { title: string; detail: string; soft: st
 }
 
 /**
- * El primer paso en computadora (prototipo `index.html#`, ventana `elige`). «Entrar a mi cuenta» va en tierra:
- * en el prototipo es carbón, y la spec (sección 6) deja el carbón solo para la hoja de instalar.
+ * El primer paso en computadora (prototipo `index.html#`, ventana `elige`). «Entrar a mi cuenta» va en carbón,
+ * como en el prototipo (`.op.pri`).
  */
 export function ChoiceStep({ onEnter, onCreate }: { onEnter: () => void; onCreate: () => void }) {
   return (
@@ -3242,9 +3242,9 @@ export function ChoiceStep({ onEnter, onCreate }: { onEnter: () => void; onCreat
           <Text title="Ver el horario" detail="Sin cuenta: mira las clases de la semana y los precios." soft="text-muted-foreground" />
           <ChevronRight aria-hidden className="size-5" />
         </Link>
-        <button type="button" onClick={onEnter} className={cn(OPTION, 'bg-em text-surface hover:bg-accent-foreground')}>
-          <User aria-hidden className="size-[26px]" strokeWidth={1.7} />
-          <Text title="Entrar a mi cuenta" detail="Reserva, cambia o cancela tus clases." soft="text-surface" />
+        <button type="button" onClick={onEnter} className={cn(OPTION, 'bg-ink text-background hover:bg-[#3a3836]')}>
+          <User aria-hidden className="size-[26px] text-[#eebfb3]" strokeWidth={1.7} />
+          <Text title="Entrar a mi cuenta" detail="Reserva, cambia o cancela tus clases." soft="text-background/80" />
           <ChevronRight aria-hidden className="size-5" />
         </button>
         <p className="mt-0.5 text-base text-muted-foreground">
@@ -3895,7 +3895,7 @@ Lo que queda decidido aquí:
 - **El menú de la cuenta** (`MENU`) empieza vacío. Cada paquete agrega su renglón a esa lista y sale solo en los dos lados: en Tu cuenta (celular, cuatro grupos) y en el menú lateral (computadora, dos grupos).
 - **Huecos:** `pass` (el pase «Tu paquete», 2c) y `bell` (la campana, 2e). Se pasan a `AlumnaShell` desde `src/app/alumna/(app)/layout.tsx`. El menú lateral lleva `data-collapsed` y la clase `group/menu`, para que el pase se dibuje chico cuando el menú está recogido (`group-data-collapsed/menu:`).
 - **El menú lateral se recoge** con su botón, y solo en ventanas de menos de 1400 px si ella no ha elegido. La elección se guarda en la cookie `luma-menu`, que el servidor lee para pintarlo ya en su lugar.
-- **Diferencias con el prototipo**, por la spec (sección 6 y accesibilidad): los renglones del menú lateral miden 44 px (prototipo: 40) y el círculo con su inicial va en tierra (prototipo: carbón).
+- **Diferencia con el prototipo**, por accesibilidad: los renglones del menú lateral miden 44 px (prototipo: 40). El círculo con su inicial va en carbón, como en el prototipo (`.lm-yo i`).
 
 **Files:**
 - Create: `src/lib/alumna/menu.ts`
@@ -4338,8 +4338,8 @@ export function SideMenu({ alumna, collapsed, onToggle, pass }: Props) {
         <div className={cn('flex min-h-[50px] items-center gap-2.5 border-t border-border pt-2 pl-2', collapsed && 'justify-center pl-0')}>
           {collapsed ? null : (
             <>
-              {/* En tierra y no en carbón como el prototipo (spec, sección 6). */}
-              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-em font-heading text-[15px] leading-none text-surface">
+              {/* En carbón, como en el prototipo (.lm-yo i). */}
+              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-ink font-heading text-[15px] leading-none text-background">
                 {alumna.name.slice(0, 1).toUpperCase()}
               </span>
               <span className="min-w-0 flex-1 truncate text-[14.5px] leading-tight font-semibold">
@@ -5188,7 +5188,7 @@ Abrir cada pareja (la captura de la app y la del prototipo) y anotar toda difere
 | `cuenta.png` | `cel2\cuenta.png` y `cel2\cuenta-fin.png` (sin el pase ni los renglones; con «Cerrar sesión» y el pie) | No hay |
 | `salud.png` | `cel2\salud.png` | No hay: mismos campos, en una ventana |
 
-Corregir en el código lo que no coincida y volver a capturar hasta que cada pareja se vea igual. Lo que se queda distinto a propósito está en «Lecturas de este plan» (el renglón legal en la ventana, la opción «Entrar a mi cuenta» y el círculo de la inicial en tierra, los renglones de 44 px, la fecha de nacimiento); cualquier otra diferencia que se decida dejar se anota en el commit.
+Corregir en el código lo que no coincida y volver a capturar hasta que cada pareja se vea igual. Lo que se queda distinto a propósito está en «Lecturas de este plan» (el renglón legal en la ventana, los renglones de 44 px, la fecha de nacimiento); cualquier otra diferencia que se decida dejar se anota en el commit.
 
 - [ ] **Step 3: README.** En `README.md`:
 
