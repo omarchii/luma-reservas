@@ -806,7 +806,7 @@ export * from './booking';
 
 Run: `P db:generate --name=reservas-2a`. Expected: crea `drizzle/0016_reservas-2a.sql` y `drizzle/meta/0016_snapshot.json`, y agrega la entrada al `_journal.json`.
 
-Revisar el SQL generado: 10 `CREATE TABLE`, los índices con su `WHERE` y ningún `DROP` ni `ALTER` de tablas del 1. Si trae algo de otra tabla, detenerse y revisar el esquema.
+Revisar el SQL generado: 11 `CREATE TABLE`, los índices con su `WHERE` y ningún `DROP` ni `ALTER` de tablas del 1. Si trae algo de otra tabla, detenerse y revisar el esquema.
 
 - [ ] **Step 6: Agregar el candado de los movimientos.** Al final de `drizzle/0016_reservas-2a.sql`, después de la última sentencia (que debe terminar en `;`), agregar tal cual:
 
