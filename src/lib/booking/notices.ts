@@ -1,0 +1,101 @@
+import { dayMonth } from './time';
+
+export type NoticeKind =
+  | 'reserva_hecha'
+  | 'reserva_cambiada'
+  | 'recordatorio'
+  | 'lugar_liberado'
+  | 'tiempo_acabado'
+  | 'clase_cancelada'
+  | 'pausa_aceptada'
+  | 'pausa_no_aceptada'
+  | 'paquete_vence'
+  | 'pocas_clases'
+  | 'meta';
+
+/** Un aviso listo para la bandeja. `dedupeKey` impide que el mismo aviso entre dos veces. */
+export type Notice = { kind: NoticeKind; title: string; body: string; href: string; dedupeKey: string };
+
+/** Cómo se nombra una clase en un aviso: "Lun 23 nov · 6:00 PM", "6:00 PM" y el nombre de la coach. */
+export type ClassLabel = { when: string; time: string; coach: string };
+
+export const notices = {
+  reservaHecha: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
+    kind: 'reserva_hecha',
+    title: 'Reserva confirmada',
+    body: `${c.when} con ${c.coach} · Reformer ${reformerNumber}`,
+    href: '/mis-clases',
+    dedupeKey: `reserva:${bookingId}`,
+  }),
+  reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date): Notice => ({
+    kind: 'reserva_cambiada',
+    title: 'Cambiaste tu reserva',
+    body: `${c.when} con ${c.coach} · Reformer ${reformerNumber}`,
+    href: '/mis-clases',
+    dedupeKey: `cambio:${bookingId}:${now.getTime()}`,
+  }),
+  recordatorio: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
+    kind: 'recordatorio',
+    title: 'Tu clase es hoy',
+    body: `${c.time} con ${c.coach} · Reformer ${reformerNumber}`,
+    href: '/mis-clases',
+    dedupeKey: `recordatorio:${bookingId}`,
+  }),
+  lugarLiberado: (entryId: string, classId: string, c: ClassLabel): Notice => ({
+    kind: 'lugar_liberado',
+    title: 'Se liberó tu lugar',
+    body: `${c.when} con ${c.coach}`,
+    href: `/clase/${classId}`,
+    dedupeKey: `liberado:${entryId}`,
+  }),
+  tiempoAcabado: (entryId: string, classId: string, c: ClassLabel): Notice => ({
+    kind: 'tiempo_acabado',
+    title: 'Se acabó el tiempo',
+    body: `${c.when} con ${c.coach}`,
+    href: `/clase/${classId}`,
+    dedupeKey: `tiempo:${entryId}`,
+  }),
+  claseCancelada: (bookingId: string, c: ClassLabel): Notice => ({
+    kind: 'clase_cancelada',
+    title: 'El estudio canceló tu clase',
+    body: `${c.when} con ${c.coach}. La clase regresó a tu paquete.`,
+    href: '/mis-clases',
+    dedupeKey: `cancelada:${bookingId}`,
+  }),
+  pausaAceptada: (requestId: string, from: string, to: string, newExpiry: string): Notice => ({
+    kind: 'pausa_aceptada',
+    title: 'Tu paquete está en pausa',
+    body: `Del ${dayMonth(from)} al ${dayMonth(to)}. Ahora vence el ${dayMonth(newExpiry)}.`,
+    href: '/mis-clases',
+    dedupeKey: `pausa:${requestId}`,
+  }),
+  pausaNoAceptada: (requestId: string): Notice => ({
+    kind: 'pausa_no_aceptada',
+    title: 'No se pudo pausar tu paquete',
+    body: 'Tu paquete sigue igual.',
+    href: '/mis-clases',
+    dedupeKey: `pausa:${requestId}`,
+  }),
+  /** `left` vacío = Ilimitado. La clave lleva la fecha: si una pausa recorre el vencimiento, vuelve a avisar. */
+  paqueteVence: (packageId: string, expiresOn: string, left: number | null, total: number | null): Notice => ({
+    kind: 'paquete_vence',
+    title: `Tu paquete vence el ${dayMonth(expiresOn)}`,
+    body: left === null ? 'Aprovecha tus clases.' : `Te quedan ${left} de ${total} clases`,
+    href: '/paquetes',
+    dedupeKey: `vence:${packageId}:${expiresOn}`,
+  }),
+  pocasClases: (packageId: string, left: number): Notice => ({
+    kind: 'pocas_clases',
+    title: `Te quedan ${left} clases`,
+    body: 'Renueva cuando quieras.',
+    href: '/paquetes',
+    dedupeKey: `pocas:${packageId}`,
+  }),
+  meta: (n: number, next: number | null): Notice => ({
+    kind: 'meta',
+    title: n === 1 ? 'Tomaste tu primera clase' : `Llegaste a ${n} clases`,
+    body: next ? `La que sigue: ${next}` : '',
+    href: '/mis-clases/camino',
+    dedupeKey: `meta:${n}`,
+  }),
+};
