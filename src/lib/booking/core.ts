@@ -1,7 +1,7 @@
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
-import { UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
+import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { pickPackage, suggestReformer, type PackageView } from './decide';
 import type { ClassLabel, Notice } from './notices';
@@ -11,6 +11,14 @@ import { dayLabelShort, studioTime, timeLabel } from './time';
 /** Quién hace la operación: la alumna, alguien del equipo (2B) o el sistema (el reloj y los scripts). */
 export type BookingActor = { kind: 'alumna'; id: string } | { kind: 'equipo'; id: string } | { kind: 'sistema' };
 export const actorId = (a: BookingActor): string | null => (a.kind === 'sistema' ? null : a.id);
+
+/**
+ * La alumna solo actúa por sí misma; el equipo y el sistema, por cualquiera.
+ * El texto no dice nada de más: para ella es como si eso no existiera.
+ */
+export function assertActsFor(actor: BookingActor, studentId: string): void {
+  if (actor.kind === 'alumna' && actor.id !== studentId) throw new UserFacingError('No encontramos esa reserva.');
+}
 
 /** El reformer que quería ya no está libre: la pantalla le pide elegir otro. */
 export class PlaceTakenError extends UserFacingError {
@@ -44,25 +52,51 @@ export const USES_DAY = [...HOLDING, 'cancelada_tarde'];
 export type ClassRow = typeof classSession.$inferSelect;
 export type BookingRow = typeof booking.$inferSelect;
 
+/** El índice único que impide dos reservas en el mismo reformer de una clase. */
+export const PLACE_CONSTRAINT = 'booking_class_reformer_idx';
+
+/** El nombre de la restricción que rompió un error de Postgres, también si viene envuelto en `cause` (Drizzle, PGlite, pg). */
+export function pgConstraint(err: unknown): string | undefined {
+  let e: unknown = err;
+  for (let i = 0; e && i < 4; i++) {
+    const c = (e as { constraint?: unknown }).constraint;
+    if (typeof c === 'string') return c;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+const ATTEMPTS = 3;
+const pause = () => new Promise((r) => setTimeout(r, 10 + Math.random() * 40));
+
 /**
- * Una operación de reservas: una transacción que se repite si Postgres la corta por un cruce con otra.
- * Con `placeTaken`, un choque con los índices únicos sale como «lugar tomado».
+ * Una operación de reservas: una transacción que se repite (hasta 3 veces, con una pausa corta al azar)
+ * si Postgres la corta por un cruce con otra. Si sigue chocando, sale un error amable.
+ * Con `placeTaken`, un choque con el índice del reformer sale como «lugar tomado»; los demás choques salen tal cual.
  */
-export async function inBookingTx<T>(db: Db, fn: (tx: Tx) => Promise<T>, opts: { placeTaken?: boolean } = {}): Promise<T> {
+export async function inBookingTx<T>(db: Pick<Db, 'transaction'>, fn: (tx: Tx) => Promise<T>, opts: { placeTaken?: boolean } = {}): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await db.transaction(fn);
     } catch (err) {
-      if (isConcurrencyFailure(err) && attempt < 3) continue;
-      if (opts.placeTaken && isUniqueViolation(err)) throw new PlaceTakenError();
+      if (isConcurrencyFailure(err)) {
+        if (attempt >= ATTEMPTS) throw new UserFacingError(CONCURRENT_CHANGE);
+        await pause();
+        continue;
+      }
+      if (opts.placeTaken && isUniqueViolation(err) && pgConstraint(err) === PLACE_CONSTRAINT) throw new PlaceTakenError();
       throw err;
     }
   }
 }
 
+// Los bloqueos son FOR NO KEY UPDATE, no FOR UPDATE: cada insert con llave foránea toma FOR KEY SHARE
+// sobre la fila a la que apunta, y eso choca con FOR UPDATE pero no con NO KEY UPDATE. Así, avisar a otra
+// alumna (insertar en su bandeja) mientras ella tiene su propia operación abierta no deja a las dos esperándose.
+
 /** Bloquea la clase hasta que termine la transacción. Toda operación sobre una clase empieza aquí. */
 export async function lockClass(tx: Tx, classId: string): Promise<ClassRow> {
-  const [row] = isUuid(classId) ? await tx.select().from(classSession).where(eq(classSession.id, classId)).for('update') : [];
+  const [row] = isUuid(classId) ? await tx.select().from(classSession).where(eq(classSession.id, classId)).for('no key update') : [];
   if (!row) throw new UserFacingError('Esa clase ya no está en el horario.');
   return row;
 }
@@ -70,13 +104,13 @@ export async function lockClass(tx: Tx, classId: string): Promise<ClassRow> {
 /** Bloquea varias clases, siempre en el mismo orden, para que dos operaciones no se esperen entre sí. */
 export async function lockClasses(tx: Tx, classIds: string[]): Promise<Map<string, ClassRow>> {
   const out = new Map<string, ClassRow>();
-  for (const id of [...new Set(classIds)].sort()) out.set(id, await lockClass(tx, id));
+  for (const id of [...new Set(classIds.map((x) => x.toLowerCase()))].sort()) out.set(id, await lockClass(tx, id));
   return out;
 }
 
 /** Bloquea a la alumna: así dos operaciones suyas a la vez no gastan la misma clase. Va después de las clases. */
 export async function lockStudent(tx: Tx, studentId: string) {
-  const [row] = await tx.select({ id: student.id, name: student.name, active: student.active }).from(student).where(eq(student.id, studentId)).for('update');
+  const [row] = await tx.select({ id: student.id, name: student.name, active: student.active }).from(student).where(eq(student.id, studentId)).for('no key update');
   if (!row || !row.active) throw new UserFacingError('No encontramos tu cuenta.');
   return row;
 }
@@ -243,7 +277,7 @@ export async function lockOwnBooking(tx: Tx, bookingId: string, studentId: strin
     .select()
     .from(booking)
     .where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId)))
-    .for('update');
+    .for('no key update');
   if (!row || row.status !== 'reservada') throw new UserFacingError('No encontramos esa reserva.');
   return row;
 }

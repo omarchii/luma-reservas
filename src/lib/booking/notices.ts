@@ -80,13 +80,13 @@ export const notices = {
   paqueteVence: (packageId: string, expiresOn: string, left: number | null, total: number | null): Notice => ({
     kind: 'paquete_vence',
     title: `Tu paquete vence el ${dayMonth(expiresOn)}`,
-    body: left === null ? 'Aprovecha tus clases.' : `Te quedan ${left} de ${total} clases`,
+    body: left === null ? 'Aprovecha tus clases.' : `${left === 1 ? 'Te queda' : 'Te quedan'} ${left} de ${total} ${total === 1 ? 'clase' : 'clases'}`,
     href: '/paquetes',
     dedupeKey: `vence:${packageId}:${expiresOn}`,
   }),
   pocasClases: (packageId: string, left: number): Notice => ({
     kind: 'pocas_clases',
-    title: `Te quedan ${left} clases`,
+    title: left === 1 ? 'Te queda 1 clase' : `Te quedan ${left} clases`,
     body: 'Renueva cuando quieras.',
     href: '/paquetes',
     dedupeKey: `pocas:${packageId}`,
