@@ -33,7 +33,7 @@ export function SaveBar() {
     const wide = window.matchMedia(DESKTOP_MQ);
     const apply = () => {
       if (!wide.matches) {
-        root.style.setProperty('--bottom-h', `calc(${el.offsetHeight}px + 0.75rem + env(safe-area-inset-bottom))`);
+        root.style.setProperty('--bottom-h', `calc(${el.offsetHeight}px + var(--dock-b))`);
         root.style.removeProperty('--savebar-h');
       } else {
         // 26 px de su margen de abajo.
@@ -68,7 +68,7 @@ export function SaveBar() {
       className={cn(
         'fixed z-30 flex flex-col gap-2 overflow-hidden rounded-[1.625rem] p-2.5 pl-4.5 shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-[opacity,translate,background-color] motion-safe:duration-(--t-base)',
         // Celular: donde está la barra de secciones. Computadora: centrada en la hoja (menú de 248 px y 12 px de orilla).
-        'inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))]',
+        'inset-x-3 bottom-(--dock-b)',
         'lg:right-auto lg:bottom-[26px] lg:left-[calc(50vw+118px)] lg:w-[min(42rem,calc(100vw-308px))] lg:-translate-x-1/2 lg:flex-row lg:items-center lg:pl-5.5',
         error ? 'bg-err-soft text-err-ink' : 'bg-dock text-[#fffdf8]',
         shown ? 'opacity-100' : 'pointer-events-none opacity-0 lg:translate-y-[120px]',
