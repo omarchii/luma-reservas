@@ -1,4 +1,4 @@
-import { dayMonth } from './time';
+import { addDays, dayMonth } from './time';
 
 export type NoticeKind =
   | 'reserva_hecha'
@@ -34,9 +34,13 @@ export const notices = {
     href: '/mis-clases',
     dedupeKey: `cambio:${bookingId}:${now.getTime()}`,
   }),
-  recordatorio: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
+  /**
+   * Con un recordatorio de varias horas la clase puede ser mañana o pasado (la regla llega a 48 horas):
+   * `classDate` y `today` son días de Cancún, el de la clase y el de la hora en que sale el aviso.
+   */
+  recordatorio: (bookingId: string, c: ClassLabel, reformerNumber: number, classDate: string, today: string): Notice => ({
     kind: 'recordatorio',
-    title: 'Tu clase es hoy',
+    title: classDate === today ? 'Tu clase es hoy' : classDate === addDays(today, 1) ? 'Tu clase es mañana' : `Tu clase es el ${dayMonth(classDate)}`,
     body: `${c.time} con ${c.coach} · Reformer ${reformerNumber}`,
     href: '/mis-clases',
     dedupeKey: `recordatorio:${bookingId}`,
