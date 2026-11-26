@@ -1,20 +1,41 @@
-import { and, eq, inArray } from 'drizzle-orm';
-import type { Tx } from '@/db';
-import { waitlistEntry } from '@/db/schema';
-import { availablePackage, classLabel, freeReformers, notifyStudent, type ClassRow } from './core';
-import { canOffer } from './decide';
+import { and, eq, gt, inArray, lte, ne } from 'drizzle-orm';
+import type { Db, Tx } from '@/db';
+import { classSession, waitlistEntry } from '@/db/schema';
+import { isUuid } from '@/lib/validation';
+import { classLabel, freeReformers, inBookingTx, loadPackages, lockClass, notifyStudent, usedThatDay, type ClassRow } from './core';
+import { canOffer, pickPackageAfterHolds } from './decide';
 import { notices } from './notices';
-import type { BookingRules } from './rules';
+import { getBookingRules, type BookingRules } from './rules';
 
 export type EntryRow = typeof waitlistEntry.$inferSelect;
 
 /**
- * Regla 7: aparta cada lugar libre para la primera de la fila que tenga clase disponible para ese día.
- * A las que no tienen se las salta y siguen esperando. Dentro de la última hora no ofrece nada.
+ * ¿Podría tomar un lugar en esta clase? Tiene que tener clase disponible para ese día contando, como si ya
+ * estuvieran reservados, los lugares que se le ofrecieron en otras clases y que siguen en pie.
+ * Así una alumna con una sola clase no aparta lugares en varias clases a la vez.
+ */
+async function couldTake(tx: Tx, studentId: string, cls: ClassRow, rules: BookingRules, now: Date): Promise<boolean> {
+  const holds = await tx
+    .select({ localDate: classSession.localDate })
+    .from(waitlistEntry)
+    .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
+    .where(and(eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now), ne(waitlistEntry.classId, cls.id)))
+    .orderBy(classSession.startsAt);
+  const dates = holds.map((h) => h.localDate);
+  const usedByDate: Record<string, Record<string, number>> = {};
+  for (const d of new Set([cls.localDate, ...dates])) usedByDate[d] = await usedThatDay(tx, studentId, d);
+  return pickPackageAfterHolds(await loadPackages(tx, studentId), cls.localDate, usedByDate, dates, rules) !== null;
+}
+
+/**
+ * Regla 7: aparta cada lugar libre para la primera de la fila que pueda tomarlo (`couldTake`).
+ * A las que no pueden se las salta y siguen esperando. Dentro de la última hora no ofrece nada.
+ * La oferta dura `esperaMinutosOferta`, pero nunca pasa de la hora en que empieza la clase.
  * Con la clase ya bloqueada. Devuelve cuántas ofertas hizo.
  */
 export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<number> {
   if (cls.status !== 'programada' || !canOffer(cls.startsAt, now, rules)) return 0;
+  const expiresAt = new Date(Math.min(now.getTime() + rules.esperaMinutosOferta * 60_000, cls.startsAt.getTime()));
   let made = 0;
   for (;;) {
     const free = await freeReformers(tx, cls.id);
@@ -26,7 +47,7 @@ export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules
       .orderBy(waitlistEntry.position);
     let next: { id: string; studentId: string } | undefined;
     for (const w of waiting) {
-      if (await availablePackage(tx, w.studentId, cls.localDate, rules)) {
+      if (await couldTake(tx, w.studentId, cls, rules, now)) {
         next = w;
         break;
       }
@@ -34,7 +55,7 @@ export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules
     if (!next) return made;
     await tx
       .update(waitlistEntry)
-      .set({ status: 'ofrecida', reformerId: free[0].id, offeredAt: now, offerExpiresAt: new Date(now.getTime() + rules.esperaMinutosOferta * 60_000), updatedAt: now })
+      .set({ status: 'ofrecida', reformerId: free[0].id, offeredAt: now, offerExpiresAt: expiresAt, updatedAt: now })
       .where(eq(waitlistEntry.id, next.id));
     await notifyStudent(tx, next.studentId, notices.lugarLiberado(next.id, cls.id, await classLabel(tx, cls)));
     made++;
@@ -46,6 +67,41 @@ export async function expireOffer(tx: Tx, entry: Pick<EntryRow, 'id' | 'studentI
   await tx.update(waitlistEntry).set({ status: 'vencida', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
   await notifyStudent(tx, entry.studentId, notices.tiempoAcabado(entry.id, cls.id, await classLabel(tx, cls)));
   await offerFreePlaces(tx, cls, rules, now);
+}
+
+/**
+ * Vence, como lo haría el reloj, cada oferta de la clase a la que ya se le acabó el tiempo: aviso y el lugar
+ * a la siguiente. Con la clase ya bloqueada. Si la clase ya empezó o se canceló no hace nada: cerrar la lista
+ * al empezar es otro paso, y ese no avisa. Devuelve cuántas venció.
+ */
+export async function expireDueOffers(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<number> {
+  if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) return 0;
+  const due = await tx
+    .select({ id: waitlistEntry.id, studentId: waitlistEntry.studentId })
+    .from(waitlistEntry)
+    .where(and(eq(waitlistEntry.classId, cls.id), eq(waitlistEntry.status, 'ofrecida'), lte(waitlistEntry.offerExpiresAt, now)))
+    .orderBy(waitlistEntry.position);
+  for (const e of due) await expireOffer(tx, e, cls, rules, now);
+  return due.length;
+}
+
+/**
+ * Antes de una operación sobre la clase, vence en su propia transacción las ofertas que ya pasaron de su hora.
+ * Va aparte para que quede guardado aunque la operación que sigue no se pueda hacer (clase llena, por ejemplo).
+ * Solo abre la transacción si hay algo que vencer.
+ */
+export async function settleDueOffers(db: Db, classId: string, now: Date): Promise<void> {
+  if (!isUuid(classId)) return;
+  const [any] = await db
+    .select({ id: waitlistEntry.id })
+    .from(waitlistEntry)
+    .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.status, 'ofrecida'), lte(waitlistEntry.offerExpiresAt, now)))
+    .limit(1);
+  if (!any) return;
+  await inBookingTx(db, async (tx) => {
+    const rules = await getBookingRules(tx);
+    await expireDueOffers(tx, await lockClass(tx, classId), rules, now);
+  });
 }
 
 /**

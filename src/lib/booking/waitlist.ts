@@ -19,7 +19,7 @@ import {
 } from './core';
 import { canOffer } from './decide';
 import { notices } from './notices';
-import { expireOffer, offerFreePlaces, type EntryRow } from './offers';
+import { expireDueOffers, expireOffer, offerFreePlaces, settleDueOffers, type EntryRow } from './offers';
 import { getBookingRules } from './rules';
 
 const NOT_IN_LIST = 'Ya no estás en esa lista.';
@@ -50,9 +50,11 @@ async function lockOwnEntry(tx: Tx, entryId: string, studentId: string): Promise
 /** Anotarse en la lista de espera de una clase llena. No cuesta: la clase se descuenta al tomar el lugar. */
 export async function joinWaitlist(db: Db, actor: BookingActor, input: { studentId: string; classId: string }, now: Date): Promise<{ entryId: string }> {
   assertActsFor(actor, input.studentId, 'No encontramos tu cuenta.');
+  await settleDueOffers(db, input.classId, now);
   return inBookingTx(db, async (tx) => {
     const rules = await getBookingRules(tx);
     const cls = await lockClass(tx, input.classId);
+    await expireDueOffers(tx, cls, rules, now);
     assertBookable(cls, now, rules);
     if (!canOffer(cls.startsAt, now, rules)) throw new UserFacingError('Ya falta poco para esta clase. Si se libera un lugar, lo verás en el horario.');
     await lockStudent(tx, input.studentId);
@@ -94,19 +96,26 @@ export type AcceptResult = { ok: true; booking: BookResult } | { ok: false; reas
 export async function acceptOffer(db: Db, actor: BookingActor, input: { studentId: string; entryId: string }, now: Date): Promise<AcceptResult> {
   assertActsFor(actor, input.studentId, NOT_IN_LIST);
   const classId = await classOfEntry(db, input.entryId, input.studentId);
+  await settleDueOffers(db, classId, now);
   return inBookingTx(
     db,
     async (tx): Promise<AcceptResult> => {
       const rules = await getBookingRules(tx);
       const cls = await lockClass(tx, classId);
+      // Las ofertas que ya pasaron de su hora (la suya también) se vencen aquí, aunque el reloj no haya pasado.
+      await expireDueOffers(tx, cls, rules, now);
       await lockStudent(tx, input.studentId);
       const entry = await lockOwnEntry(tx, input.entryId, input.studentId);
-      // El reloj pudo vencerla un instante antes: para la alumna es lo mismo, se acabó el tiempo.
+      // Ya vencida (por el reloj o justo arriba): para la alumna es lo mismo, se acabó el tiempo.
       if (entry.status === 'vencida') return { ok: false, reason: 'se_acabo_el_tiempo' };
       if (entry.status === 'esperando') throw new UserFacingError('Todavía no se libera un lugar para ti.');
       if (entry.status !== 'ofrecida' || !entry.reformerId || !entry.offerExpiresAt) throw new UserFacingError(NOT_IN_LIST);
-      const live = cls.status === 'programada' && now.getTime() < cls.startsAt.getTime() && now.getTime() < entry.offerExpiresAt.getTime();
-      if (!live) {
+      // La clase ya empezó o el estudio la canceló: su lista se cierra sin aviso y el lugar no pasa a nadie.
+      if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) {
+        await tx.update(waitlistEntry).set({ status: 'vencida', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
+        return { ok: false, reason: 'se_acabo_el_tiempo' };
+      }
+      if (now.getTime() >= entry.offerExpiresAt.getTime()) {
         await expireOffer(tx, entry, cls, rules, now);
         return { ok: false, reason: 'se_acabo_el_tiempo' };
       }

@@ -34,7 +34,32 @@ export function pickPackage(packages: PackageView[], date: string, usedThatDay: 
   return ok[0] ?? null;
 }
 
-export type BookingWindow = 'abierta' | 'aun_no' | 'cerrada';
+/**
+ * Regla 7, con lo que ya tiene apartado: el paquete con el que tomaría una clase de `date` si antes tomara
+ * cada lugar que se le ofreció en otras clases (`holdDates`, las fechas de esas clases en el orden en que empiezan).
+ * Cada oferta se cuenta como una reserva: le resta una clase al paquete que usaría, o le gasta el día al Ilimitado.
+ * Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay` por fecha.
+ * No cambia lo que recibe.
+ */
+export function pickPackageAfterHolds(
+  packages: PackageView[],
+  date: string,
+  usedByDate: Record<string, Record<string, number>>,
+  holdDates: string[],
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+): PackageView | null {
+  const pkgs = packages.map((p) => ({ ...p }));
+  const used: Record<string, Record<string, number>> = Object.fromEntries(Object.entries(usedByDate).map(([d, u]) => [d, { ...u }]));
+  for (const d of holdDates) {
+    const p = pickPackage(pkgs, d, used[d] ?? {}, rules);
+    if (!p) continue;
+    if (p.classes === null) used[d] = { ...used[d], [p.id]: (used[d]?.[p.id] ?? 0) + 1 };
+    else p.balance -= 1;
+  }
+  return pickPackage(pkgs, date, used[date] ?? {}, rules);
+}
+
+export type BookingWindow ='abierta' | 'aun_no' | 'cerrada';
 
 /** Regla 3: se abre N días de calendario antes y se cierra M minutos antes de empezar. */
 export function bookingWindow(startsAt: Date, now: Date, rules: Pick<BookingRules, 'abreDias' | 'cierraMinutos'>): BookingWindow {

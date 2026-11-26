@@ -19,7 +19,7 @@ import {
 } from './core';
 import { bookingWindow, type PackageView } from './decide';
 import { notices } from './notices';
-import { closeOwnEntries, offerFreePlaces } from './offers';
+import { closeOwnEntries, expireDueOffers, offerFreePlaces, settleDueOffers } from './offers';
 import { getBookingRules, type BookingRules } from './rules';
 
 export type BookResult = { bookingId: string; reformerId: string; reformerNumber: number; packageId: string };
@@ -65,11 +65,14 @@ export async function insertBooking(
 /** Reservar un lugar. Sin `reformerId` aparta el sugerido. */
 export async function book(db: Db, actor: BookingActor, input: { studentId: string; classId: string; reformerId?: string }, now: Date): Promise<BookResult> {
   assertActsFor(actor, input.studentId, 'No encontramos tu cuenta.');
+  await settleDueOffers(db, input.classId, now);
   return inBookingTx(
     db,
     async (tx) => {
       const rules = await getBookingRules(tx);
       const cls = await lockClass(tx, input.classId);
+      // Una oferta vencida no aparta su reformer, aunque el reloj todavía no haya pasado.
+      await expireDueOffers(tx, cls, rules, now);
       assertBookable(cls, now, rules);
       await lockStudent(tx, input.studentId);
       await assertNotBooked(tx, input.studentId, cls.id);
