@@ -1,12 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, creditMovement, reformer, studentNotification } from '@/db/schema';
+import { booking, classSession, creditMovement, reformer, studentNotification, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
 import { ClassFullError, NoCreditError, PlaceTakenError, balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
+import { joinWaitlist } from '@/lib/booking/waitlist';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 
 let db: Db;
 let studio: Studio;
@@ -132,5 +134,24 @@ describe('reservar', () => {
     expect(await db.select().from(studentNotification)).toHaveLength(0);
     expect(await balanceOf(db, pkgM)).toBe(12);
     expect(await balanceOf(db, pkg)).toBe(12);
+  });
+
+  it('con la clase llena salvo el reformer que ya le apartaron, reserva ese', async () => {
+    const llenas = await fillClass(db, cls, NOW);
+    const w = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await cancelBooking(db, alumna(llenas[0].studentId), { studentId: llenas[0].studentId, bookingId: llenas[0].bookingId }, NOW);
+    const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    expect(r.reformerId).toBe(llenas[0].reformerId);
+    expect(await balanceOf(db, pkg)).toBe(11);
+    const [e] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, w.entryId));
+    expect(e.status).toBe('aceptada');
+  });
+
+  it('también si pide justo el reformer que le apartaron', async () => {
+    const llenas = await fillClass(db, cls, NOW);
+    await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await cancelBooking(db, alumna(llenas[0].studentId), { studentId: llenas[0].studentId, bookingId: llenas[0].bookingId }, NOW);
+    const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls, reformerId: llenas[0].reformerId }, NOW);
+    expect(r.reformerId).toBe(llenas[0].reformerId);
   });
 });

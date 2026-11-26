@@ -301,9 +301,10 @@ describe('tomar o pasar el lugar', () => {
     expect((await entryOf(o.entryId)).status).toBe('esperando');
   });
 
-  it('si reserva por su cuenta teniendo un lugar apartado, sale de la fila y el apartado pasa a la siguiente', async () => {
+  it('si reserva por su cuenta otro reformer teniendo un lugar apartado, sale de la fila y el apartado pasa a la siguiente', async () => {
     const [seis] = await db.insert(reformer).values({ number: 6 }).returning({ id: reformer.id });
-    const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, new Date(T.getTime() + 5 * MIN));
+    // Sin pedir uno se quedaría con el apartado (booking-book.test.ts); aquí pide el 6.
+    const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls, reformerId: seis.id }, new Date(T.getTime() + 5 * MIN));
     expect(r.reformerId).toBe(seis.id);
     expect((await entryOf(s.entryId)).status).toBe('aceptada');
     const next = await entryOf(m.entryId);

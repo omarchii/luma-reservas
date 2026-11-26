@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, creditMovement, studentNotification, waitlistEntry } from '@/db/schema';
+import { booking, classSession, creditMovement, reformer, studentNotification, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { ClassFullError, PlaceTakenError, balanceOf } from '@/lib/booking/core';
@@ -59,6 +59,39 @@ describe('cambiar de clase', () => {
     expect(await statusOf(reserva)).toBe('reservada');
   });
 
+  it('justo a las 6 horas todavía se puede', async () => {
+    const r = await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '12:00'));
+    expect(await statusOf(reserva)).toBe('cancelada');
+    expect(await statusOf(r.bookingId)).toBe('reservada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+  });
+
+  it('con la clase que tenía ya empezada no se puede', async () => {
+    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, at('2026-11-25', '18:30'))).rejects.toThrow('Esta clase ya empezó.');
+    expect(await statusOf(reserva)).toBe('reservada');
+  });
+
+  it('con la última clase de su paquete también se puede, y el saldo sigue en 0', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    const muestra = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, NOW);
+    const b = await book(db, alumna(ana), { studentId: ana, classId: from }, NOW);
+    expect(await balanceOf(db, muestra)).toBe(0);
+    const r = await moveBooking(db, alumna(ana), { studentId: ana, bookingId: b.bookingId, toClassId: to }, NOW);
+    expect(r.packageId).toBe(muestra);
+    expect(await statusOf(r.bookingId)).toBe('reservada');
+    expect(await balanceOf(db, muestra)).toBe(0);
+  });
+
+  it('a una clase que todavía no abre o que el estudio canceló, no; se queda con la que tenía', async () => {
+    const lejos = await makeClass(db, studio, '2026-12-20', '07:00');
+    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: lejos }, NOW)).rejects.toThrow('Esta clase se abre 7 días antes.');
+    const cancelada = await makeClass(db, studio, '2026-11-27', '07:00');
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cancelada));
+    await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: cancelada }, NOW)).rejects.toThrow('El estudio canceló esta clase.');
+    expect(await statusOf(reserva)).toBe('reservada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+  });
+
   it('si la clase nueva está llena, se queda con la que tenía', async () => {
     await fillClass(db, to, NOW);
     await expect(moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, NOW)).rejects.toBeInstanceOf(ClassFullError);
@@ -93,6 +126,7 @@ describe('cambiar de clase', () => {
     await book(db, alumna(vero), { studentId: vero, classId: to }, NOW);
     const otra26 = await makeClass(db, studio, '2026-11-26', '08:00');
     await expect(moveBooking(db, alumna(vero), { studentId: vero, bookingId: r.bookingId, toClassId: otra26 }, NOW)).rejects.toThrow('Esa clase queda fuera de tu paquete. Elige otra fecha.');
+    expect(await statusOf(r.bookingId)).toBe('reservada');
   });
 
   it('con dos Ilimitados el tope del día es por alumna, no por paquete', async () => {
@@ -126,6 +160,54 @@ describe('cambiar de clase', () => {
     await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, NOW);
     const [e] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, w.entryId));
     expect(e.status).toBe('ofrecida');
+  });
+
+  it('si esperaba en la fila de la clase nueva, sale de ella al cambiarse', async () => {
+    // Una clase dentro de la última hora: el lugar que se libera ya no se ofrece a la fila.
+    const temprano = at('2026-11-23', '09:00');
+    const pronto = await makeClass(db, studio, '2026-11-23', '10:45');
+    const llenas = await fillClass(db, pronto, temprano);
+    const w = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: pronto }, temprano);
+    await cancelBooking(db, alumna(llenas[0].studentId), { studentId: llenas[0].studentId, bookingId: llenas[0].bookingId }, NOW);
+    const r = await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: pronto }, NOW);
+    expect(r.reformerId).toBe(llenas[0].reformerId);
+    const [e] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, w.entryId));
+    expect(e.status).toBe('aceptada');
+  });
+
+  it('se queda con el reformer que ya le apartaron en la clase nueva', async () => {
+    const llenas = await fillClass(db, to, NOW);
+    const w = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: to }, NOW);
+    await cancelBooking(db, alumna(llenas[0].studentId), { studentId: llenas[0].studentId, bookingId: llenas[0].bookingId }, NOW);
+    const r = await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to }, NOW);
+    expect(r.reformerId).toBe(llenas[0].reformerId);
+    const [e] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, w.entryId));
+    expect(e.status).toBe('aceptada');
+    expect(await statusOf(reserva)).toBe('cancelada');
+  });
+
+  it('si pide otro reformer, el que le apartaron pasa a la siguiente de la fila', async () => {
+    const r5 = studio.reformers[4].id;
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, r5));
+    const llenas: { studentId: string; bookingId: string; reformerId: string }[] = [];
+    for (let i = 0; i < 4; i++) {
+      const id = await makeStudent(db, `Llena ${i}`);
+      await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+      llenas.push({ studentId: id, ...(await book(db, alumna(id), { studentId: id, classId: to }, NOW)) });
+    }
+    const mariana = await makeStudent(db, 'Mariana');
+    await grantPackage(db, SISTEMA, { studentId: mariana, typeKey: '12' }, NOW);
+    const ws = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: to }, NOW);
+    const wm = await joinWaitlist(db, alumna(mariana), { studentId: mariana, classId: to }, NOW);
+    await cancelBooking(db, alumna(llenas[0].studentId), { studentId: llenas[0].studentId, bookingId: llenas[0].bookingId }, NOW);
+    // El estudio vuelve a poner en uso el 5: queda libre sin que se le ofrezca a nadie.
+    await db.update(reformer).set({ inUse: true }).where(eq(reformer.id, r5));
+    const r = await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: to, reformerId: r5 }, NOW);
+    expect(r.reformerId).toBe(r5);
+    const [es] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, ws.entryId));
+    expect(es.status).toBe('aceptada');
+    const [em] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, wm.entryId));
+    expect(em).toMatchObject({ status: 'ofrecida', reformerId: llenas[0].reformerId });
   });
 
   it('una oferta vencida en la clase nueva no aparta su lugar', async () => {

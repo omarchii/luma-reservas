@@ -8,7 +8,6 @@ import {
   addMovement,
   assertActsFor,
   availablePackage,
-  chooseReformer,
   classLabel,
   inBookingTx,
   lockClass,
@@ -19,7 +18,7 @@ import {
 } from './core';
 import { bookingWindow, type PackageView } from './decide';
 import { notices } from './notices';
-import { closeOwnEntries, expireDueOffers, offerFreePlaces, settleDueOffers } from './offers';
+import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, settleDueOffers } from './offers';
 import { getBookingRules, type BookingRules } from './rules';
 
 export type BookResult = { bookingId: string; reformerId: string; reformerNumber: number; packageId: string };
@@ -76,7 +75,7 @@ export async function book(db: Db, actor: BookingActor, input: { studentId: stri
       assertBookable(cls, now, rules);
       await lockStudent(tx, input.studentId);
       await assertNotBooked(tx, input.studentId, cls.id);
-      const chosen = await chooseReformer(tx, cls.id, input.studentId, input.reformerId);
+      const chosen = await reformerForStudent(tx, cls.id, input.studentId, input.reformerId, now);
       const pkg = await availablePackage(tx, input.studentId, cls.localDate, rules);
       if (!pkg) throw new NoCreditError();
       const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now });

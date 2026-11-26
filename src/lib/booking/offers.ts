@@ -1,8 +1,8 @@
 import { and, eq, gt, inArray, lte, ne } from 'drizzle-orm';
-import type { Db, Tx } from '@/db';
-import { classSession, waitlistEntry } from '@/db/schema';
+import type { Db, DbOrTx, Tx } from '@/db';
+import { classSession, reformer, waitlistEntry } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
-import { classLabel, freeReformers, inBookingTx, loadPackages, lockClass, notifyStudent, usedThatDay, type ClassRow } from './core';
+import { chooseReformer, classLabel, freeReformers, inBookingTx, loadPackages, lockClass, notifyStudent, usedThatDay, type ClassRow } from './core';
 import { canOffer, pickPackageAfterHolds } from './decide';
 import { notices } from './notices';
 import { getBookingRules, type BookingRules } from './rules';
@@ -102,6 +102,36 @@ export async function settleDueOffers(db: Db, classId: string, now: Date): Promi
     const rules = await getBookingRules(tx);
     await expireDueOffers(tx, await lockClass(tx, classId), rules, now);
   });
+}
+
+/** El reformer que se le apartó a la alumna en esa clase y que sigue en pie a `now`, o null si no tiene. */
+export async function heldReformer(db: DbOrTx, studentId: string, classId: string, now: Date): Promise<{ id: string; number: number } | null> {
+  const [row] = await db
+    .select({ id: reformer.id, number: reformer.number })
+    .from(waitlistEntry)
+    .innerJoin(reformer, eq(reformer.id, waitlistEntry.reformerId))
+    .where(
+      and(
+        eq(waitlistEntry.classId, classId),
+        eq(waitlistEntry.studentId, studentId),
+        eq(waitlistEntry.status, 'ofrecida'),
+        gt(waitlistEntry.offerExpiresAt, now),
+        eq(reformer.inUse, true),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * El reformer para su reserva cuando llega a la clase por su cuenta (reservar o cambiarse a ella).
+ * Si ya se le apartó uno y no pide otro (o pide ese), es el suyo: para ella no cuenta como ocupado.
+ * Si no, el que pidió o el sugerido (`chooseReformer`). Con la clase ya bloqueada y sus ofertas vencidas ya vencidas.
+ */
+export async function reformerForStudent(tx: Tx, classId: string, studentId: string, wantedId: string | undefined, now: Date): Promise<{ id: string; number: number }> {
+  const held = await heldReformer(tx, studentId, classId, now);
+  if (held && (!wantedId || wantedId === held.id)) return held;
+  return chooseReformer(tx, classId, studentId, wantedId);
 }
 
 /**
