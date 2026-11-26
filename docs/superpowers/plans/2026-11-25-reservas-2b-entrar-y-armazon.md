@@ -5360,7 +5360,8 @@ Para los paquetes que siguen:
 
 Para el usuario o para la entrega:
 
-- Dar de alta `reservas.lumapilates.mx` y el proyecto de Google (README).
+- Dar de alta `reservas.lumapilates.mx` (README).
+- El proyecto de Google (README) espera a que el usuario hable con las dueñas: va con la cuenta de Google del estudio (spec, sección 11). No frena este paquete: sin sus dos variables, el botón de Google no aparece y se entra con el código.
 - Con el proyecto de Google listo, probar «Continuar con Google» de punta a punta: una cuenta nueva, y que un correo que ya entró con código quede en la misma cuenta. Sin un Google de verdad no se puede probar; aquí solo quedó configurado (`accountLinking` en `src/lib/alumna-auth.ts`).
 - Probar en un iPhone real: que el teléfono ofrezca pegar el código del correo, y que la app instalada conserve la sesión.
 - Decidir si la app de las alumnas debe salir en buscadores. Hoy hereda `noindex` del layout raíz.

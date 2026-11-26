@@ -412,6 +412,7 @@ No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 - **Vigencia** de la clase muestra y de la clase suelta.
 - **Reformers:** si los 5 son iguales.
 - **Ícono** de la app.
+- **Entrar con Google:** hay que registrar la app con la cuenta de Google del estudio (da dos claves). Mientras no estén, se entra con el código por correo y el botón de Google no aparece.
 - **Metas:** si llevan premio.
 - **Escríbenos:** en qué horario contestan.
 - **Textos legales de la web:** hablan de un paquete «Ilimitado» y de reservar «por WhatsApp».
