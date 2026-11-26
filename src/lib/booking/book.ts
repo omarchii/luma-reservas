@@ -1,0 +1,84 @@
+import { and, eq, inArray } from 'drizzle-orm';
+import type { Db, Tx } from '@/db';
+import { booking } from '@/db/schema';
+import { UserFacingError } from '@/lib/errors';
+import {
+  HOLDING,
+  NoCreditError,
+  addMovement,
+  assertActsFor,
+  availablePackage,
+  chooseReformer,
+  classLabel,
+  inBookingTx,
+  lockClass,
+  lockStudent,
+  notifyStudent,
+  type BookingActor,
+  type ClassRow,
+} from './core';
+import { bookingWindow, type PackageView } from './decide';
+import { notices } from './notices';
+import { getBookingRules, type BookingRules } from './rules';
+
+export type BookResult = { bookingId: string; reformerId: string; reformerNumber: number; packageId: string };
+
+/** La clase sigue en pie y dentro de su ventana para reservar (regla 3). */
+export function assertBookable(cls: ClassRow, now: Date, rules: BookingRules) {
+  if (cls.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
+  const window = bookingWindow(cls.startsAt, now, rules);
+  if (window === 'cerrada') throw new UserFacingError('Esta clase ya empezó.');
+  if (window === 'aun_no') throw new UserFacingError(`Esta clase se abre ${rules.abreDias} días antes.`);
+}
+
+/** La alumna todavía no tiene lugar en esa clase. */
+export async function assertNotBooked(tx: Tx, studentId: string, classId: string) {
+  const mine = await tx
+    .select({ id: booking.id })
+    .from(booking)
+    .where(and(eq(booking.classId, classId), eq(booking.studentId, studentId), inArray(booking.status, HOLDING)));
+  if (mine.length > 0) throw new UserFacingError('Ya tienes lugar en esta clase.');
+}
+
+/**
+ * Escribe la reserva y su movimiento. Con la clase y la alumna ya bloqueadas.
+ * La hora de la reserva es `now` (de ella depende el recordatorio).
+ * Al reservar (no al cambiar de clase) avisa una vez cuando el paquete llega a pocas clases.
+ */
+export async function insertBooking(
+  tx: Tx,
+  actor: BookingActor,
+  p: { studentId: string; cls: ClassRow; reformer: { id: string; number: number }; pkg: PackageView; reason: 'reserva' | 'cambio'; rules: BookingRules; now: Date },
+): Promise<BookResult> {
+  const [row] = await tx
+    .insert(booking)
+    .values({ studentId: p.studentId, classId: p.cls.id, reformerId: p.reformer.id, packageId: p.pkg.id, createdAt: p.now, updatedAt: p.now })
+    .returning({ id: booking.id });
+  await addMovement(tx, actor, { pkg: p.pkg, studentId: p.studentId, delta: -1, reason: p.reason, bookingId: row.id });
+  if (p.reason === 'reserva' && p.pkg.classes !== null && p.pkg.balance - 1 === p.rules.pocasClases) {
+    await notifyStudent(tx, p.studentId, notices.pocasClases(p.pkg.id, p.rules.pocasClases));
+  }
+  return { bookingId: row.id, reformerId: p.reformer.id, reformerNumber: p.reformer.number, packageId: p.pkg.id };
+}
+
+/** Reservar un lugar. Sin `reformerId` aparta el sugerido. */
+export async function book(db: Db, actor: BookingActor, input: { studentId: string; classId: string; reformerId?: string }, now: Date): Promise<BookResult> {
+  assertActsFor(actor, input.studentId, 'No encontramos tu cuenta.');
+  return inBookingTx(
+    db,
+    async (tx) => {
+      const rules = await getBookingRules(tx);
+      const cls = await lockClass(tx, input.classId);
+      assertBookable(cls, now, rules);
+      await lockStudent(tx, input.studentId);
+      await assertNotBooked(tx, input.studentId, cls.id);
+      const chosen = await chooseReformer(tx, cls.id, input.studentId, input.reformerId);
+      const pkg = await availablePackage(tx, input.studentId, cls.localDate, rules);
+      if (!pkg) throw new NoCreditError();
+      const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now });
+      await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
+      return result;
+    },
+    { placeTaken: true },
+  );
+}
