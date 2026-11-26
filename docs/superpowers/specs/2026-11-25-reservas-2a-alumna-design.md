@@ -417,6 +417,16 @@ No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 - **Textos legales de la web:** hablan de un paquete «Ilimitado» y de reservar «por WhatsApp».
 - **Permiso de salud:** que un abogado revise el texto.
 - **Coach de cada hora:** el reparto real del horario.
+- **Dónde está cada reformer:** el mapa del salón (hoy van con un acomodo provisional).
+
+Salieron al programar el 2a (2026-11-25). Mientras no respondan, el código hace lo que dice cada punto:
+
+- **El estudio cancela una clase:** quien ya había cancelado tarde no recupera su clase, y a quien estaba en lista de espera no se le avisa.
+- **Horas de los avisos:** el recordatorio sale 3 horas antes (el de la clase de 7:00 llegaría a las 4:00) y «Tu paquete vence» a la medianoche. Se ajusta antes de que salgan los correos y el push (2e).
+- **Vigencia contada con los dos días:** un paquete de 30 días que empieza el 23 de noviembre sirve hasta el 23 de diciembre, ambos incluidos (31 días de uso).
+- **Pausa aceptada tarde:** cuenta desde el día en que se acepta, no desde la fecha pedida, y no toca las clases que ya tomó.
+- **Solicitudes de pausa:** una en revisión por paquete (una alumna con dos paquetes puede tener dos).
+- **Pausa y lista de espera:** la pausa la saca de todas las listas de espera de esos días, aunque otro paquete suyo cubra esas fechas.
 
 ## 12. Lecturas de esta spec
 
