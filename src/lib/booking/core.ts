@@ -11,6 +11,8 @@ import { dayLabelShort, studioTime, timeLabel } from './time';
 /** Quién hace la operación: la alumna, alguien del equipo (2B) o el sistema (el reloj y los scripts). */
 export type BookingActor = { kind: 'alumna'; id: string } | { kind: 'equipo'; id: string } | { kind: 'sistema' };
 export const actorId = (a: BookingActor): string | null => (a.kind === 'sistema' ? null : a.id);
+/** Lo que solo hace el estudio (2B) o el sistema, nunca una alumna: cancelar una clase, resolver una pausa. */
+export type StudioActor = Exclude<BookingActor, { kind: 'alumna' }>;
 
 /**
  * La alumna solo actúa por sí misma; el equipo y el sistema, por cualquiera.

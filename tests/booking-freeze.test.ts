@@ -1,8 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db, Tx } from '@/db';
-import { booking, freezeRequest, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { booking, creditMovement, freezeRequest, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
 import { NoCreditError, balanceOf } from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze, withdrawFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
@@ -145,6 +146,44 @@ describe('aceptar una pausa', () => {
     await request({ fromDate: '2026-12-10', toDate: '2026-12-17' });
   });
 
+  it('en el Ilimitado también regresan sus reservas de esos días, con movimiento en 0', async () => {
+    const lucia = await makeStudent(db, 'Lucía');
+    const ilimitado = await grantPackage(db, SISTEMA, { studentId: lucia, typeKey: 'ilimitado' }, NOW);
+    const dentro = await makeClass(db, studio, '2026-11-27', '07:00');
+    const b = await book(db, alumna(lucia), { studentId: lucia, classId: dentro }, NOW);
+    const r = await requestFreeze(db, alumna(lucia), { studentId: lucia, packageId: ilimitado, ...PAUSA }, NOW);
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    expect(await statusOf(b.bookingId)).toBe('cancelada');
+    const moves = await db.select().from(creditMovement).where(and(eq(creditMovement.bookingId, b.bookingId), eq(creditMovement.reason, 'pausa')));
+    expect(moves).toHaveLength(1);
+    expect(moves[0]).toMatchObject({ packageId: ilimitado, delta: 0 });
+    expect((await db.select().from(studentPackage).where(eq(studentPackage.id, ilimitado)))[0].expiresOn).toBe('2026-12-30');
+  });
+
+  it('si tenía un lugar apartado en esos días, lo suelta y pasa a la siguiente de la fila', async () => {
+    const dentro = await makeClass(db, studio, '2026-11-27', '18:00');
+    const llena = await fillClass(db, dentro, NOW);
+    const w = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: dentro }, NOW);
+    const mariana = await makeStudent(db, 'Mariana');
+    await grantPackage(db, SISTEMA, { studentId: mariana, typeKey: '12' }, NOW);
+    const wm = await joinWaitlist(db, alumna(mariana), { studentId: mariana, classId: dentro }, NOW);
+    await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, NOW);
+    const before = await db.select().from(waitlistEntry);
+    expect(before.find((e) => e.id === w.entryId)).toMatchObject({ status: 'ofrecida', reformerId: llena[0].reformerId });
+    const r = await request();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    const after = await db.select().from(waitlistEntry);
+    expect(after.find((e) => e.id === w.entryId)?.status).toBe('retirada');
+    expect(after.find((e) => e.id === wm.entryId)).toMatchObject({ status: 'ofrecida', reformerId: llena[0].reformerId });
+  });
+
+  it('una alumna no la resuelve, ni la suya', async () => {
+    const r = await request();
+    await expect(resolveFreeze(db, alumna(sofia) as never, { requestId: r.requestId, accept: true }, NOW)).rejects.toThrow('No encontramos esa solicitud.');
+    expect((await reqOf(r.requestId)).status).toBe('en_revision');
+    expect((await pkgOf()).expiresOn).toBe('2026-12-23');
+  });
+
   it('no se resuelve dos veces', async () => {
     const r = await request();
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
@@ -152,6 +191,10 @@ describe('aceptar una pausa', () => {
     expect((await pkgOf()).expiresOn).toBe('2026-12-30');
   });
 
+  // PGlite tiene una sola conexión: aquí no puede entrar una reserva de otra transacción a la mitad. La reserva se
+  // inserta dentro de la misma transacción, justo antes de bloquear a la alumna; así se prueba que la revisión la ve,
+  // que se repite el intento y que el primero se deshace entero. Que una reserva confirmada por otra conexión se
+  // recoja en el segundo intento se prueba con Postgres real (tarea 14).
   it('si entre la lectura y el bloqueo aparece una reserva en esos días, vuelve a empezar', async () => {
     const r = await request();
     const nueva = await makeClass(db, studio, '2026-11-29', '07:00');

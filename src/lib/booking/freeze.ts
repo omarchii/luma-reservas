@@ -3,7 +3,7 @@ import type { Db, Tx } from '@/db';
 import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { addMovement, assertActsFor, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor } from './core';
+import { addMovement, assertActsFor, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
 import { freezeProblem, type PackageView } from './decide';
 import { notices } from './notices';
 import { offerFreePlaces } from './offers';
@@ -112,8 +112,11 @@ class LockSetChanged extends Error {
  * Al aceptarse: el vencimiento se recorre esos días, las reservas de este paquete en esas fechas regresan,
  * la alumna sale de las listas de espera de esos días y cada lugar que deja se ofrece a su fila.
  * Si la pausa ya empezó, cuenta desde hoy (`effectiveSpan`); si ya pasó entera, no se acepta.
+ * Solo el equipo o el sistema: una alumna nunca resuelve una pausa, ni la suya.
  */
-export async function resolveFreeze(db: Db, actor: BookingActor, input: { requestId: string; accept: boolean; note?: string }, now: Date): Promise<{ status: 'aceptada' | 'no_aceptada' }> {
+export async function resolveFreeze(db: Db, actor: StudioActor, input: { requestId: string; accept: boolean; note?: string }, now: Date): Promise<{ status: 'aceptada' | 'no_aceptada' }> {
+  // El tipo ya lo impide; esto cubre a quien llegue con un valor sin tipo (por ejemplo, desde una acción de servidor).
+  if ((actor as BookingActor).kind === 'alumna') throw new UserFacingError('No encontramos esa solicitud.');
   const [seen] = isUuid(input.requestId)
     ? await db.select({ id: freezeRequest.id, studentId: freezeRequest.studentId, fromDate: freezeRequest.fromDate, toDate: freezeRequest.toDate }).from(freezeRequest).where(eq(freezeRequest.id, input.requestId))
     : [];
@@ -161,8 +164,13 @@ export async function resolveFreeze(db: Db, actor: BookingActor, input: { reques
       .where(eq(freezeRequest.id, req.id));
 
     for (const b of mine) {
-      await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now }).where(eq(booking.id, b.id));
-      await addMovement(tx, actor, { pkg, studentId: req.studentId, delta: 1, reason: 'pausa', bookingId: b.id });
+      // Solo si seguía en pie: la clase regresa una sola vez.
+      const [done] = await tx
+        .update(booking)
+        .set({ status: 'cancelada', cancelledAt: now, updatedAt: now })
+        .where(and(eq(booking.id, b.id), eq(booking.status, 'reservada')))
+        .returning({ id: booking.id });
+      if (done) await addMovement(tx, actor, { pkg, studentId: req.studentId, delta: 1, reason: 'pausa', bookingId: b.id });
     }
     if (live.entries.length > 0) {
       await tx

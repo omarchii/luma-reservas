@@ -2,11 +2,8 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { booking, classSession, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
-import { addMovement, classLabel, inBookingTx, lockClass, notifyStudent, packageOf, type BookingActor } from './core';
+import { addMovement, classLabel, inBookingTx, lockClass, notifyStudent, packageOf, type StudioActor } from './core';
 import { notices } from './notices';
-
-/** Solo el equipo (2B) o el sistema cancelan una clase; nunca una alumna. */
-export type StudioActor = Exclude<BookingActor, { kind: 'alumna' }>;
 
 /**
  * El estudio cancela una clase (regla 10): todas sus reservas en pie regresan a su paquete, sin importar cuánto
