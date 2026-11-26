@@ -152,7 +152,7 @@ Tablas nuevas, con nombres en inglés como las del 1. Cada paquete trae su migra
 - Una reserva por alumna y clase: único en `booking (class_session, student)` en esos mismos estados.
 - Una vez en cada lista: único en `waitlist_entry (class_session, student)` mientras espera o tiene oferta.
 
-Las reglas son un ajuste nuevo, `reglasReservas`, en la tabla `setting` del 1 (un campo por regla, con su valor de arranque). El contacto, la dirección y el WhatsApp salen de los ajustes que ya existen. Los textos de Términos y Privacidad se guardan como ajuste `textosLegales`, cargados desde `web\src\pages\terminos.astro` y `privacidad.astro`.
+Las reglas son un ajuste nuevo, `reglasReservas`, en la tabla `setting` del 1 (un campo por regla, con su valor de arranque). Tiene su propio esquema en `src/lib/booking/rules.ts` y no entra en `SETTING_SCHEMAS`: esa lista es la de Datos del estudio y de «Publicar en mi página», y las reglas no se publican en la web. El contacto, la dirección y el WhatsApp salen de los ajustes que ya existen. Los textos de Términos y Privacidad se guardan como ajuste `textosLegales`, cargados desde `web\src\pages\terminos.astro` y `privacidad.astro`.
 
 Los datos de salud no se escriben en la bitácora ni en el registro del servidor.
 
@@ -173,7 +173,8 @@ Los datos de salud no se escriben en la bitácora ni en el registro del servidor
   | 16 clases | $2,650 | 16 | 45 días |
   | Ilimitado | $3,400 | sin tope, una por día | 30 días |
 
-- Las reglas con sus valores de arranque y los textos legales.
+- Las reglas con sus valores de arranque.
+- Los textos legales los agrega el 2f a este mismo script, junto con la página que los enseña.
 
 `pnpm reservas:paquete` le da un paquete a una alumna (para probar y, si hiciera falta, antes de la 2B).
 
