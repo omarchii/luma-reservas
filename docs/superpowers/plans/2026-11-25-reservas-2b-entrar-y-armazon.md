@@ -88,7 +88,7 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 3. **Fecha de nacimiento.** Tres campos en un renglón: día, mes (lista) y año. Es más fácil que el calendario del teléfono para un año lejano.
 4. **Términos.** Se aceptan al tocar «Continuar» en «¿Cómo te llamas?», con el renglón «Al continuar aceptas los Términos y el Aviso de privacidad» a la vista (sin casilla, como el prototipo). Se guarda cuándo y la versión `2026-11`. Las dos ligas abren la web (`lumapilates.mx/terminos` y `/privacidad`) en otra pestaña, hasta que el 2f traiga la página propia.
 5. **Ventana de computadora.** El prototipo no trae el renglón legal en «Entra a tu cuenta»; se agrega, chico, debajo del botón.
-6. **Cerrar «¿Cómo te llamas?»** (la ✕) cierra la sesión: sin sus datos no puede usar la app.
+6. **«¿Cómo te llamas?» no se puede cerrar ni saltar** (decidido por el usuario el 2026-11-26): no trae ✕, y ni Escape ni tocar afuera la cierran. Para que no se quede atorada si entró con un correo que no era, abajo dice con cuál entró y trae «Usar otro correo», que cierra esa sesión y la regresa a escribir su correo.
 7. **Saltar lo de salud** es cerrar la hoja con la ✕. Queda anotado que ya se le pidió y no se le vuelve a pedir.
 8. **Límites.** 5 códigos por correo y 20 por IP cada 15 minutos; 20 peticiones por minuto por IP al pedir código y al entrar; 3 intentos por código.
 9. **Google** solo aparece si están `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. Sin ellas la app funciona con el código.
@@ -2903,6 +2903,7 @@ Cómo se mueve:
 - La hoja o ventana es una sola y cambia de contenido; no se cierra entre pasos.
 - `/entrar` a secas empieza en `inicio`. `/entrar?paso=correo` (el «Entrar» de la vitrina), `/entrar?crear=1` («Registrarme») y `/entrar?volver=/clase/…` (tocó una clase sin cuenta) empiezan en `correo`, con la vitrina de fondo también en celular.
 - Con sesión y datos completos, `/entrar` manda a donde iba. Con sesión y sin datos, empieza en `datos`.
+- `datos` no se cierra: sin ✕, y ni Escape ni tocar afuera hacen nada (igual que `inicio` en computadora). Su única salida es «Usar otro correo», que cierra la sesión y abre `/entrar?paso=correo`.
 - Al terminar, la página se va completa a su destino (`window.location.assign`): así el armazón se pinta ya con su sesión.
 - En `inicio` de computadora, la opción «Entrar a mi cuenta» va en carbón, como en el prototipo (`.op.pri`).
 
@@ -3075,6 +3076,25 @@ test.describe('Entrar', () => {
     await expect(page.getByLabel('Tu código de 6 números')).toHaveValue('');
     await escribirCodigo(page, CODIGO);
     await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  });
+
+  test('«¿Cómo te llamas?» no se puede cerrar; «Usar otro correo» la saca de esa cuenta', async ({ page }) => {
+    const correo = correoDe(page, 'otro-correo');
+    await visit(page, '/entrar?paso=correo');
+    await pedirCodigo(page, correo);
+    await escribirCodigo(page);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    await expect(hoja.getByText(correo)).toBeVisible();
+
+    await hoja.getByRole('button', { name: 'Usar otro correo' }).click();
+    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+    // Ya sin sesión: Entrar empieza por la bienvenida, no por sus datos.
+    await page.goto('/entrar');
+    await expect(page.getByRole('link', { name: esComputadora(page) ? /Ver el horario/ : 'Ver horario y reservar' })).toBeVisible();
   });
 
   test('cada dirección tiene su propia entrada', async ({ page }) => {
@@ -3541,14 +3561,19 @@ const SELECT =
 type Props = {
   /** Lo que ya se sabe (con Google llega el nombre). */
   initial: { name: string; lastName: string };
+  /** El correo con el que entró. */
+  email: string;
+  /** «Usar otro correo»: la única salida de este paso. */
+  onLeave: () => void;
   onSaved: () => void;
 };
 
 /**
  * Prototipo `datos`, más la fecha de nacimiento (spec, sección 5): día, mes y año en un renglón.
  * Al continuar acepta Términos y Privacidad; el servidor guarda cuándo y qué versión.
+ * No se puede cerrar ni saltar (la hoja va sin ✕): quien entró con un correo que no era sale con «Usar otro correo».
  */
-export function ProfileStep({ initial, onSaved }: Props) {
+export function ProfileStep({ initial, email, onLeave, onSaved }: Props) {
   const [name, setName] = useState(initial.name);
   const [lastName, setLastName] = useState(initial.lastName);
   const [phone, setPhone] = useState('');
@@ -3620,6 +3645,12 @@ export function ProfileStep({ initial, onSaved }: Props) {
             </p>
           ) : null}
         </form>
+        <p className="text-[15px] text-muted-foreground">
+          Entraste con <b className="font-medium break-all text-ink">{email}</b>.{' '}
+          <button type="button" onClick={onLeave} disabled={busy} className="min-h-11 font-medium text-em underline decoration-1 underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-em">
+            Usar otro correo
+          </button>
+        </p>
       </ASheetBody>
       <ASheetFooter>
         <AButton type="submit" form="datos" size="lg" block loading={busy}>
@@ -3691,15 +3722,17 @@ export function EntrarFlow({ next, start, create: createAtStart, overVitrina, go
     setStep('datos');
   }
 
-  async function close() {
+  // «inicio» y «datos» no se cierran: esto solo corre en «correo» y en «codigo».
+  function close() {
     if (step === 'codigo') return setStep('correo');
-    if (step === 'datos') {
-      // Sin sus datos no puede usar la app: cerrar aquí es salir.
-      await alumnaAuthClient.signOut().catch(() => undefined);
-      return go('/entrar');
-    }
     if (desktop || overVitrina) go('/?ver=horario');
     else setStep('inicio');
+  }
+
+  /** «Usar otro correo», en «¿Cómo te llamas?»: sale de esa cuenta y vuelve a pedir el correo. */
+  async function leave() {
+    await alumnaAuthClient.signOut().catch(() => undefined);
+    go('/entrar?paso=correo');
   }
 
   // Las hojas esperan a saber el ancho. En celular, «inicio» es la bienvenida, sin hoja.
@@ -3721,7 +3754,7 @@ export function EntrarFlow({ next, start, create: createAtStart, overVitrina, go
       )}
       <ASheet
         open={open}
-        onClose={shown === 'inicio' ? undefined : close}
+        onClose={shown === 'inicio' || shown === 'datos' ? undefined : close}
         aside={shown === 'inicio' ? <img src="/reservas/estudio-arcos.webp" alt="" className="absolute inset-0 size-full object-cover object-[80%_50%]" /> : undefined}
       >
         {shown === 'inicio' ? (
@@ -3753,7 +3786,7 @@ export function EntrarFlow({ next, start, create: createAtStart, overVitrina, go
           />
         ) : null}
         {shown === 'codigo' ? <CodeStep email={email} onChangeEmail={() => setStep('correo')} onEntered={entered} /> : null}
-        {shown === 'datos' ? <ProfileStep initial={names} onSaved={() => go(next)} /> : null}
+        {shown === 'datos' ? <ProfileStep initial={names} email={email} onLeave={leave} onSaved={() => go(next)} /> : null}
       </ASheet>
     </>
   );
@@ -5188,7 +5221,7 @@ Abrir cada pareja (la captura de la app y la del prototipo) y anotar toda difere
 | `cuenta.png` | `cel2\cuenta.png` y `cel2\cuenta-fin.png` (sin el pase ni los renglones; con «Cerrar sesión» y el pie) | No hay |
 | `salud.png` | `cel2\salud.png` | No hay: mismos campos, en una ventana |
 
-Corregir en el código lo que no coincida y volver a capturar hasta que cada pareja se vea igual. Lo que se queda distinto a propósito está en «Lecturas de este plan» (el renglón legal en la ventana, los renglones de 44 px, la fecha de nacimiento); cualquier otra diferencia que se decida dejar se anota en el commit.
+Corregir en el código lo que no coincida y volver a capturar hasta que cada pareja se vea igual. Lo que se queda distinto a propósito está en «Lecturas de este plan» (el renglón legal en la ventana, los renglones de 44 px, la fecha de nacimiento, «¿Cómo te llamas?» sin ✕ y con «Usar otro correo»); cualquier otra diferencia que se decida dejar se anota en el commit.
 
 - [ ] **Step 3: README.** En `README.md`:
 

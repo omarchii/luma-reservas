@@ -86,7 +86,7 @@ El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su 
 - **Código por correo:** 6 números, vale 10 minutos, 3 intentos por código. Límite de códigos pedidos por correo y por IP (`src/lib/rate-limit.ts`). Es código y no enlace: en iPhone el enlace abre Safari y deja sin sesión a la app instalada.
 - **Google:** con un proyecto de la cuenta de Google del estudio. Si el correo de Google ya tiene cuenta por código, es la misma cuenta.
 - **Dentro de Instagram o Facebook** (su navegador bloquea Google): solo se ofrece el código, con el aviso «Ábrela en tu navegador».
-- **Primera vez:** nombre, apellido, celular y fecha de nacimiento, y aceptar términos y privacidad (se guarda cuándo y qué versión). Sin eso no puede reservar.
+- **Primera vez:** nombre, apellido, celular y fecha de nacimiento, y aceptar términos y privacidad (se guarda cuándo y qué versión). Sin eso no puede reservar. Esa pantalla no se puede cerrar ni saltar; trae «Usar otro correo» por si entró con uno que no era.
 - **Salud:** se pide una vez, antes de confirmar la primera reserva, y se puede saltar («Si prefieres, díselo a tu coach al llegar»). Si la salta no se le vuelve a pedir; la puede llenar después en su cuenta. Para guardarla tiene que marcar el permiso.
 - **Sesión:** dura 90 días y se renueva al usarla. «Cerrar sesión» cierra la de ese aparato; «Cerrar en todos mis dispositivos» cierra todas.
 - **Cambiar el correo:** se manda un código al correo nuevo; hasta confirmarlo sigue entrando con el anterior.
