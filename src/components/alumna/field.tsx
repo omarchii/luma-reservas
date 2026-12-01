@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 /** El campo de la línea: pastilla blanca de 54 px con borde fino (`.inp` de linea.css). */
 export const A_INPUT =
-  'h-[54px] w-full min-w-0 rounded-full border border-(--a-field) bg-(--a-card) px-5 text-base text-ink outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-ink/60 hover:border-ink focus-visible:border-ink focus-visible:shadow-[0_0_0_2px_var(--ink)] aria-invalid:border-em aria-invalid:shadow-[0_0_0_1px_var(--em)] motion-reduce:transition-none';
+  'h-[54px] w-full min-w-0 rounded-full border border-(--a-field) bg-(--a-card) px-5 text-base text-ink outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-ink/60 hover:border-ink focus-visible:border-ink focus-visible:shadow-[0_0_0_2px_var(--ink)] aria-invalid:border-em aria-invalid:shadow-[0_0_0_1px_var(--em)] aria-invalid:focus-visible:border-ink aria-invalid:focus-visible:shadow-[0_0_0_2px_var(--ink)] motion-reduce:transition-none';
 
 /** La misma pieza para una lista (`select-chevron` está en globals.css). */
 export const A_SELECT = cn(A_INPUT, 'select-chevron appearance-none pr-10 pl-4');

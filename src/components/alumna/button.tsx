@@ -20,10 +20,10 @@ export const aButton = cva(
     variants: {
       variant: {
         /** Lo principal: carbón con letra marfil. */
-        primary: 'border-transparent bg-ink text-background not-disabled:hover:bg-em not-disabled:active:bg-em',
+        primary: 'border-transparent bg-ink text-background not-disabled:not-aria-busy:hover:bg-em not-disabled:not-aria-busy:active:bg-em',
         /** De contorno: se llena de tierra. */
         outline:
-          'border-ink bg-transparent text-ink not-disabled:hover:border-em not-disabled:hover:bg-em not-disabled:hover:text-background not-disabled:active:border-em not-disabled:active:bg-em not-disabled:active:text-background',
+          'border-ink bg-transparent text-ink not-disabled:not-aria-busy:hover:border-em not-disabled:not-aria-busy:hover:bg-em not-disabled:not-aria-busy:hover:text-background not-disabled:not-aria-busy:active:border-em not-disabled:not-aria-busy:active:bg-em not-disabled:not-aria-busy:active:text-background',
       },
       size: {
         md: 'min-h-12 px-8 py-[13px]',
