@@ -37,7 +37,8 @@ function httpStatus(err: unknown): string | undefined {
 /** El error de OAuth («invalid_grant») y su descripción, del objeto o de su `body`. */
 function oauthError(err: unknown): string[] {
   for (const o of [err, field(err, 'body')]) {
-    const error = shaped(field(o, 'error'), /^[A-Za-z0-9_]{1,64}$/);
+    // Solo minúsculas y «_», como los códigos de la RFC 6749: con mayúsculas o números podría ser un nombre o un celular.
+    const error = shaped(field(o, 'error'), /^[a-z_]{1,64}$/);
     if (!error) continue;
     // La descripción solo junto a un error de OAuth (RFC 6749, 5.2): en ASCII visible, sin comillas ni «\», corta y
     // sin un correo dentro. Sola podría ser cualquier texto.
