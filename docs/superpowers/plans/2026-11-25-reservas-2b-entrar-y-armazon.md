@@ -2,20 +2,22 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Que una alumna entre a `reservas.lumapilates.mx` con un código por correo o con Google, complete sus datos y vea el armazón de la app en celular y en computadora, con lo de cada dirección cerrado para la otra.
+**Goal:** Que una alumna llegue a `reservas.lumapilates.mx`, vea el horario sin cuenta, entre con un código por correo o con Google, haga la primera vez (Tus datos y Conócete) y vea el armazón de la app en celular y en computadora, con lo de cada dirección cerrado para la otra.
 
-**Architecture:** Un solo servidor atiende dos direcciones. `src/proxy.ts` mira la dirección de cada petición: por la de la alumna sirve `src/app/alumna/` sin ese prefijo, y lo que es de un lado responde 404 en el otro. Las alumnas tienen su propia instancia de Better Auth (`src/lib/alumna-auth.ts`, montada en `/api/alumna/auth`), con tablas, cookie y límites propios; no comparte nada con las cuentas del equipo. Las pantallas de la alumna tienen su armazón (barra de abajo en celular, menú lateral en computadora) y sus piezas en `src/components/alumna/`.
+**Architecture:** Un solo servidor atiende dos direcciones. `src/proxy.ts` mira la dirección de cada petición: por la de la alumna sirve `src/app/alumna/` sin ese prefijo, y lo que es de un lado responde 404 en el otro. Las alumnas tienen su propia instancia de Better Auth (`src/lib/alumna-auth.ts`, montada en `/api/alumna/auth`), con tablas, cookie y límites propios. La primera vez es un paso a paso armado desde una lista (`src/lib/alumna/first-time.ts`): el 2b pone «Tus datos» y «Conócete», y el 3 agrega «Tu plan». Las pantallas llevan la línea de la web: sus piezas viven en `src/components/alumna/` y sus valores en `src/app/alumna/alumna.css`.
 
-**Tech Stack:** Next.js 16 (proxy y reescrituras), Better Auth 1.7.25 (segunda instancia y plugin `emailOTP`), Drizzle (PGlite en pruebas y local), Base UI, Tailwind 4, Vitest y Playwright. Sin dependencias nuevas.
+**Tech Stack:** Next.js 16 (proxy y reescrituras), Better Auth 1.7.25 (segunda instancia y plugin `emailOTP`), Drizzle (PGlite en pruebas y local), Base UI (Dialog y Select), Tailwind 4, Vitest y Playwright. Dependencia nueva: `country-flag-icons` 1.6.20 (las banderas de la lada; solo se copian sus SVG a `public/`).
 
-**Spec:** `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, secciones 2 («Dos direcciones, un sistema», «Cuentas de alumna»), 3 (`student` y `student_health`), 5 («Entrar y cuenta nueva» y el armazón), 6, 8 y 10 (paquete 2b).
+**Spec:** `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, cambiada el 2026-12-01: secciones «De dónde sale» y «Decisiones del usuario», 2 («Dos direcciones, un sistema», «Cuentas de alumna»), 3 (`student`, `student_health` y el script de carga), 5 (el armazón y «Entrar y cuenta nueva»), 6, 8 y 10 (paquete 2b).
+
+**Reescrito el 2026-12-01** con la línea de la web y las respuestas del usuario a `research\diseno-ui-ux\alumna-linea-web-2026-11-28\CAMBIOS-SPEC-2A.md`. Las tareas del servidor (1 a 8, 10 y 14) casi no cambiaron; se reescribieron las de pantalla (9, 11, 12, 13 y 15) y se agregó la 16 (el horario real).
 
 ---
 
 ## Reglas para todas las tareas
 
 - **pnpm:** todo comando corre como `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm …`. Aquí se abrevia **`P`**. El Node global (22.12) no se toca.
-- **Carpeta y rama:** el worktree `luma\.worktrees\r-2b`, rama `reservas-2b`. En `luma\reservas` trabaja otra sesión (el 2a): ahí no se cambia de rama ni se toca nada.
+- **Carpeta y rama:** el worktree `luma\.worktrees\r-2b`, rama `reservas-2b`. En `luma\reservas` trabaja otra sesión: ahí no se cambia de rama ni se toca nada.
 - **Commits:**
   - en español y en el estilo del repo;
   - sin `Co-Authored-By`, sin la palabra «claude» y sin línea `Claude-Session`;
@@ -24,15 +26,22 @@
 - **Next.js 16:** antes de tocar `src/proxy.ts`, un layout, una página o una ruta, leer su guía en `node_modules/next/dist/docs/` (lo pide `AGENTS.md`). Las que tocan a este paquete: `01-app/03-api-reference/03-file-conventions/proxy.md`, `01-app/02-guides/progressive-web-apps.md` y `01-app/03-api-reference/04-functions/generate-metadata.md`.
 - **Pruebas por tarea:** las suyas (`P test tests/<archivo>.test.ts`), más `P exec tsc --noEmit` y `P lint`.
 - **Pruebas de navegador:** usan el puerto 3100 y una sola sesión las corre a la vez. **Antes de correrlas, avisar al usuario** (regla de `..\..\RUTA-EJECUCION-2.md`). Las de este paquete son los archivos `tests/e2e/*.alumna.ts`; se corren con `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora <archivo>`.
-- **Textos:** se copian del prototipo tal cual. Los de error, en tú y sin palabras técnicas.
-- **Prototipos (la referencia visual):** celular en `..\..\research\diseno-ui-ux\reservas-celular-desde-compu\cel2\` (se abre con `ver.html#<pantalla>`) y computadora en `..\..\research\diseno-ui-ux\reservas-compu-cuenta\app\index.html#<parámetros>`. Capturas ya hechas en `..\..\research\diseno-ui-ux\reservas-celular-desde-compu\shots\cel2\` y `shots\app\`.
-- **Si el código y el prototipo no coinciden**, se ajusta el código, salvo por accesibilidad o por lo que dice «Lecturas de este plan»; esas diferencias se anotan en el commit.
+- **Textos:** se copian del diseño tal cual. Los de error, en tú y sin palabras técnicas.
+- **El diseño (la referencia visual)** es la línea de la web, en `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\`:
+  - computadora: el artifact SQ1EewskWa6habf3MVkDzc (versión 7) con las elecciones de `ELECCIONES-V7.md`;
+  - celular: WAqhytWRXdAYhPBUuapPiq (versión 11) y 96FYUUwqcbBpmSGNHifQUf (versión 6);
+  - **las capturas y las medidas del 2b ya sacadas:** `referencia-2b\` (`compu-*.png` y `estilos-calculados.json`, con el tamaño de letra, los colores, los radios y los espacios que calcula el navegador en cada pieza). Se vuelven a sacar con `node herramientas\referencia-2b.cjs <carpeta>`.
+  - El código de cada pieza está en `pantallas.js` (funciones `entrar`, `codigo`, `codigoErrPc`, `datosPaso`, `celH`, `conocete`, `pasoPc`, `pasoCab`, `menuLadoPc`, `saldoLadoPc`, `dockH`, `pubPc`) y sus estilos en `linea.css`.
+- **En Entrar, el código, Tus datos y Conócete se usa lo de computadora en los dos anchos** (decidido por el usuario el 2026-12-01): en celular van en la hoja que sube, con las mismas piezas ajustadas a 390 px. Cómo quedan en celular lo revisa Fable después (`PENDIENTES-FABLE.md`); si Fable entrega su dibujo antes de ejecutar la tarea 11, manda el dibujo.
+- **Lo que no está dibujado** (estados de error, enviando, dentro de Instagram, cuenta en pausa, sin conexión, 404, cerrar sesión en computadora, Tu cuenta en celular) se arma con las piezas de la línea y queda en `PENDIENTES-FABLE.md`. No se inventa una pieza nueva para eso.
+- **Si el código y el diseño no coinciden**, se ajusta el código, salvo por accesibilidad o por lo que dice «Lecturas de este plan»; esas diferencias se anotan en el commit.
+- **Tierra solo de acento; sin cajas ni franjas de color para avisar** (ícono, letra y línea fina); nada en negro puro.
 - **Datos de salud:** nunca van a la bitácora ni al registro del servidor (`console.*`), tampoco dentro de un error.
 
 ## Antes de empezar
 
 - [ ] Confirmar en `..\..\RUTA-EJECUCION-2.md` que **C1** y **C2** están cumplidos. Si falta alguno, decirle al usuario cuál y no empezar.
-- [ ] Traer lo último del 2a: `git merge reservas-2a` (o `git merge reservas-2` si **C3** ya está cumplido). Si el 2a trajo otra migración, no hay choque todavía: la de este paquete se genera en la tarea 1.
+- [ ] Traer lo último de la integración: `git merge reservas-2`. (Al reescribir este plan ya se trajo, en `7f9474a`; esto solo trae lo que haya llegado después.) Si el 2a trajo otra migración, no hay choque todavía: la de este paquete se genera en la tarea 1.
 - [ ] `P install --frozen-lockfile`
 - [ ] `Copy-Item .env.example .env.local` y poner `BETTER_AUTH_SECRET` (cualquier texto largo sirve en local).
 - [ ] `P test tests/schema-reservas-2a.test.ts` → pasa. Es la señal de que las tablas del 2a están.
@@ -43,11 +52,11 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 
 | Cuándo | Punto | Qué se le dice |
 |---|---|---|
-| La tarea 15 terminó con todo en verde y `reservas-2b` está unida a `reservas-2` (en local) | **C4** | El armazón ya existe. Si el 2a también terminó (**C3**), se pueden ejecutar a la vez, cada uno con su plan: 2c, 2d (menos «cambiar de clase»), 2e-avisos y 2f-cuenta. Si el 2a no ha terminado, decir qué le falta. |
+| La tarea 15 terminó con todo en verde y `reservas-2b` está unida a `reservas-2` (en local) | **C4** | El armazón ya existe. Se pueden ejecutar a la vez, cada uno con su plan: 2c, 2d (menos «cambiar de clase»), 2e-avisos y 2f-cuenta. |
 
-Si al unir a `reservas-2` el 2a ya unió una migración con el mismo número: borrar `drizzle/0017_reservas-2b.sql` y su `meta/0017_snapshot.json`, quitar su entrada de `drizzle/meta/_journal.json`, traer `reservas-2` y volver a correr `P db:generate --name=reservas-2b`.
+Si al unir a `reservas-2` otra rama ya unió una migración con el mismo número: borrar `drizzle/0017_reservas-2b.sql` y su `meta/0017_snapshot.json`, quitar su entrada de `drizzle/meta/_journal.json`, traer `reservas-2` y volver a correr `P db:generate --name=reservas-2b`.
 
-Orden de las tareas: 1, 2, 4, 5 y 9 se pueden hacer a la vez. La 3 va después de la 2. La 6 necesita 1, 2, 4 y 5. Siguen 7 y 8, en ese orden. De la 10 a la 15 van en fila (comparten el puerto 3100).
+Orden de las tareas: 1, 2, 4, 5, 9 y 16 se pueden hacer a la vez. La 3 va después de la 2. La 6 necesita 1, 2, 4 y 5. Siguen 7 y 8, en ese orden. De la 10 a la 15 van en fila (comparten el puerto 3100).
 
 ## Qué entra (y qué no)
 
@@ -59,23 +68,25 @@ Orden de las tareas: 1, 2, 4, 5 y 9 se pueden hacer a la vez. La 3 va después d
 | Límite de códigos por correo y por IP | 4 |
 | El correo del código | 5 |
 | Cuentas de alumna: código de 6 números, Google, sesión de 90 días, cuenta desactivada | 6 |
-| Datos básicos, términos aceptados y la sesión en el servidor | 7 |
-| Salud con su permiso | 8 |
-| Piezas de pantalla de la alumna (botón, campo, hoja o ventana, casillas del código) | 9 |
+| Tus datos, términos aceptados, la sesión en el servidor y **el paso a paso de la primera vez, armado desde una lista** | 7 |
+| Lo de salud (Conócete) con su permiso | 8 |
+| Las piezas de la línea: botón, liga, campo, aviso, hoja o ventana, casillas del código, «No / Sí», la casilla del permiso, «Paso x de N», la lada con bandera | 9 |
 | Pruebas de navegador en las dos direcciones | 10 |
-| Bienvenida, elegir Google o correo, escribe tu código, ¿cómo te llamas? | 11 |
-| El armazón de celular y de computadora, el menú desde una sola lista y Tu cuenta | 12 |
-| La hoja «Cuéntanos de tu salud» | 13 |
+| El horario sin cuenta (su marco) y la primera vez: Entrar, el código, Tus datos y Conócete | 11 |
+| El armazón de celular y de computadora y el menú desde una sola lista | 12 |
+| Tu cuenta y cerrar sesión | 13 |
 | Manifiesto, íconos, service worker y «sin conexión» | 14 |
 | Accesibilidad, fidelidad, README, CI y revisión completa | 15 |
+| El horario real en `reservas:cargar` (spec, sección 3) | 16 |
 
 **No entra en el 2b:**
 
-- El horario, la vitrina con sus clases y precios, elegir lugar y Paquetes (2c). Aquí `/` es una página casi vacía dentro del armazón, y la vitrina solo trae su barra de arriba.
+- El horario con sus clases, los precios, elegir lugar, sin clases y Paquetes (2c). Aquí `/` sin cuenta es el marco del horario sin cuenta (la cabecera y, en computadora, la columna del estudio), y con cuenta solo el título «Horario».
 - Mis clases, Tu camino y congelar (2d).
-- La campana, Tus avisos, el push y sus escuchas en el service worker (2e). El armazón deja el hueco de la campana.
-- El pase «Tu paquete» del menú y de Tu cuenta (2c, que ya tiene el saldo del 2a). El armazón deja su hueco.
-- Mis datos, cambiar el correo, `/cuenta/salud` con «Borrar mis datos de salud», Escríbenos, Términos y privacidad dentro de la app, la guía de instalar y «Cerrar en todos mis dispositivos» (2f). Cada uno agrega su renglón a la lista del menú.
+- La campana, Tus avisos, el push y sus escuchas en el service worker (2e). Dónde va la campana en computadora se decide en la primera pasada de Fable; el armazón deja el hueco `bell`.
+- El saldo del menú de computadora y el pase «Tu paquete» de Tu cuenta (2c, que ya tiene el saldo del 2a). El armazón deja el hueco `pass`.
+- «Tu plan» en el paso a paso, Elige tu plan, Pago y Pago listo (3).
+- Mis datos, cambiar el correo, Tu salud con «Borrar mis datos de salud», Escríbenos, Términos y privacidad dentro de la app, la guía de instalar y «Cerrar en todos mis dispositivos» (2f). Cada uno agrega su renglón a la lista del menú.
 - Las transiciones de vista entre pantallas (2f, en el pulido).
 - Dar de alta `reservas.lumapilates.mx` en Cloudflare y Railway, y el proyecto de Google: lo hace el usuario (están en «Lo que el usuario puede adelantar» de la ruta). El README de la tarea 15 dice qué variables poner.
 
@@ -83,41 +94,45 @@ Orden de las tareas: 1, 2, 4, 5 y 9 se pueden hacer a la vez. La 3 va después d
 
 Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distinto, se cambia aquí antes de ejecutar.
 
-1. **Bienvenida primero.** Sin sesión, `/` manda a `/entrar`. La vitrina se abre con `/?ver=horario` (a donde llevan «Ver horario y reservar» y «Ver el horario»).
-2. **Nombre y apellido.** `student.name` guarda el nombre de pila y `student.last_name` el apellido. Con Google llega el nombre completo: se reparte en los dos campos de «¿Cómo te llamas?» para que ella lo corrija.
-3. **Fecha de nacimiento.** Tres campos en un renglón: día, mes (lista) y año. Es más fácil que el calendario del teléfono para un año lejano.
-4. **Términos.** Se aceptan al tocar «Continuar» en «¿Cómo te llamas?», con el renglón «Al continuar aceptas los Términos y el Aviso de privacidad» a la vista (sin casilla, como el prototipo). Se guarda cuándo y la versión `2026-11`. Las dos ligas abren la web (`lumapilates.mx/terminos` y `/privacidad`) en otra pestaña, hasta que el 2f traiga la página propia.
-5. **Ventana de computadora.** El prototipo no trae el renglón legal en «Entra a tu cuenta»; se agrega, chico, debajo del botón.
-6. **«¿Cómo te llamas?» no se puede cerrar ni saltar** (decidido por el usuario el 2026-11-26): no trae ✕, y ni Escape ni tocar afuera la cierran. Para que no se quede atorada si entró con un correo que no era, abajo dice con cuál entró y trae «Usar otro correo», que cierra esa sesión y la regresa a escribir su correo.
-7. **Saltar lo de salud** es cerrar la hoja con la ✕. Queda anotado que ya se le pidió y no se le vuelve a pedir.
-8. **Límites.** 5 códigos por correo y 20 por IP cada 15 minutos; 20 peticiones por minuto por IP al pedir código y al entrar; 3 intentos por código.
-9. **Google** solo aparece si están `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. Sin ellas la app funciona con el código.
-10. **Cuenta desactivada.** No se le manda código; ve «Tu cuenta está en pausa. Escríbenos y lo vemos.»
-11. **«Alumna desde».** `student.member_since` se llena el día que completa sus datos. Al traer alumnas de antes, el script pondrá su fecha real.
-12. **Menú lateral.** Sus renglones miden 44 px de alto (el prototipo, 40) por la regla de accesibilidad de la spec.
-13. **`/cuenta`** existe a cualquier ancho. En computadora nada lleva a ella: el menú lateral hace su papel.
-14. **Hoja de salud.** Hasta que el 2c la abra antes de la primera reserva, solo se monta en una página de prueba que no existe en producción (`/prueba-salud`), como `panel/vista-previa-prueba`.
-15. **Código fijo para las pruebas de navegador:** `ALUMNA_CODIGO_FIJO`. Fuera de producción hace que el código sea siempre ese; en producción el servidor no arranca si está puesta.
-16. **Página «No encontramos esa página»**, nueva y en español, para las dos direcciones (hoy sale la de Next, en inglés).
-17. **Carbón del prototipo de computadora.** Decidido por el usuario el 2026-11-26: el carbón va donde lo traen los prototipos, y la frase «nada negro» salió de la spec (sección 6). En este paquete son dos lugares del prototipo de computadora: la opción «Entrar a mi cuenta» de la ventana de bienvenida (`src/app/alumna/entrar/choice-step.tsx`) y el círculo con la inicial del menú lateral (`src/components/alumna/side-menu.tsx`).
-18. **Fotos.** La de la bienvenida y la de la ventana salen de `..\..\web\public\images\` (las mismas del prototipo, a mejor tamaño) y se guardan en `public/reservas/`.
+1. **Sin Bienvenida.** Sin sesión, `/` es el horario sin cuenta y `/entrar` es ese mismo horario con Entrar encima (hoja en celular, ventana en computadora). Su botón «Entrar» lleva a `/entrar`; al cerrar Entrar se regresa a `/`.
+2. **Nombre y apellido.** `student.name` guarda el nombre de pila y `student.last_name` el apellido. Con Google llega el nombre completo: se reparte en los dos campos de Tus datos para que ella lo corrija.
+3. **Fecha de nacimiento.** Tres campos en un renglón: día, mes (lista) y año, como el diseño.
+4. **Términos.** El renglón «Al continuar aceptas los Términos y el Aviso de privacidad» va en Entrar, como el diseño. Se guarda que los aceptó (cuándo y la versión `2026-11`) al terminar Tus datos, que es cuando queda creada su cuenta. Las dos ligas abren la web (`lumapilates.mx/terminos` y `/privacidad`) en otra pestaña, hasta que el 2f traiga la página propia.
+5. **Ligas dentro de un texto** (Términos, Aviso de privacidad, Usar otro correo) llevan su línea abajo siempre, no solo al pasar el cursor como en el diseño: sin ella solo se distinguen por el color y la revisión de accesibilidad lo marca. Las ligas sueltas («Cambiar correo», «Ahora no, se lo digo a mi coach») sí dibujan la línea al pasar el cursor.
+6. **Tus datos no se puede cerrar ni saltar** (decidido por el usuario el 2026-11-26): sin ✕, y ni Escape ni tocar afuera la cierran. Abajo dice con qué correo entró y trae «Usar otro correo», que cierra esa sesión y la regresa a escribir su correo. El paso dibujado no lo trae: queda en `PENDIENTES-FABLE.md`.
+7. **El paso a paso sigue donde se quedó.** Mientras le falte un paso, cualquier pantalla con cuenta la manda a `/entrar`, que abre ese paso. El letrero «Paso x de N» cuenta los pasos que le tocan a ella; el 3 agrega «Tu plan» sin tocar las pantallas del 2b.
+8. **Conócete.** «No / Sí» nacen sin marcar. Con «Sí» en la lesión sale el cuadro «Cuéntanos cuál»; si lo deja vacío, se le pide que lo escriba. Se puede guardar sin contestar «No / Sí» (queda «no contestó»). El botón dice «Guardar y elegir mi lugar» si llegó tocando una clase (`/entrar?volver=/clase/…`) y «Guardar» si no. «Ahora no, se lo digo a mi coach» la salta: no se le vuelve a pedir.
+9. **El permiso de salud** está en la casilla; sin marcarla, «Guardar» le dice «Marca la casilla para guardar tus datos de salud.» (el botón no se apaga: el error se lee junto a la casilla).
+10. **El celular de su contacto de emergencia** va en un campo simple (como el diseño); 10 números se toman como de México.
+11. **Límites.** 5 códigos por correo y 20 por IP cada 15 minutos; 20 peticiones por minuto por IP al pedir código y al entrar; 3 intentos por código.
+12. **Google** solo aparece si están `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`. Sin ellas la app funciona con el código.
+13. **Cuenta desactivada.** No se le manda código; ve «Tu cuenta está en pausa. Escríbenos y lo vemos.»
+14. **«Alumna desde».** `student.member_since` se llena el día que completa sus datos. Al traer alumnas de antes, el script pondrá su fecha real.
+15. **Menú de computadora.** Fijo de 248 px, sin botón para recogerlo (el diseño no lo trae): desde 1024 px siempre cabe. «Cerrar sesión» va como botón de ícono junto a su nombre (no está dibujado).
+16. **Los renglones del menú de computadora** salen de la misma lista que Tu cuenta. Un renglón puede no salir en computadora (`desktop: false`).
+17. **`/cuenta`** existe a cualquier ancho. En computadora nada lleva a ella: el menú de un lado hace su papel.
+18. **Código fijo para las pruebas de navegador:** `ALUMNA_CODIGO_FIJO`. Fuera de producción hace que el código sea siempre ese; en producción el servidor no arranca si está puesta.
+19. **Página «No encontramos esa página»**, nueva y en español, para las dos direcciones (hoy sale la de Next, en inglés).
+20. **Fotos y banderas.** La foto de la columna del estudio sale de `..\..\web\public\images\` y se guarda en `public/reservas/`. Las banderas son las de `country-flag-icons`, copiadas a `public/reservas/banderas/` y recortadas en círculo.
+21. **Fuera de lo dibujado:** los errores de campo van debajo del campo, con un ícono y letra en tierra; los avisos generales, con la pieza de aviso (ícono, letra y línea fina arriba y abajo).
 
 ## Nombres que usan los paquetes siguientes
 
-Lo que el 2c, 2d, 2e y 2f toman de aquí. No se renombra sin avisar.
+Lo que el 2c, 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 
 | Nombre | Dónde | Qué es |
 |---|---|---|
-| `getAlumna()`, `requireAlumna()`, tipo `Alumna` | `src/lib/alumna/session.ts` | La alumna de la sesión. `requireAlumna` manda a `/entrar` si no hay sesión o le faltan sus datos. |
+| `getAlumna()`, `requireAlumna()`, tipo `Alumna` | `src/lib/alumna/session.ts` | La alumna de la sesión. `requireAlumna` manda a `/entrar` si no hay sesión o le falta un paso de la primera vez. |
+| `FIRST_TIME`, `firstTimeStep()`, `FirstTimeStepDef` | `src/lib/alumna/first-time.ts` | El paso a paso de la primera vez. **El 3 agrega aquí «Tu plan»** y su pantalla en `src/app/alumna/entrar/entrar-flow.tsx` (`STEP_SCREENS`). |
 | `runAlumnaAction(fn, opts?)` | `src/lib/alumna/action.ts` | Envuelve cada acción de servidor de la alumna. |
 | `alumnaAuthClient` | `src/lib/alumna-auth-client.ts` | Better Auth en el navegador (salir, pedir código). |
-| `NAV`, `MENU`, `MenuItem`, `MenuGroup` | `src/lib/alumna/menu.ts` | La barra principal y el menú de la cuenta. **Cada paquete agrega su renglón a `MENU`.** |
-| `AlumnaShell` con `pass` y `bell` | `src/components/alumna/shell.tsx` | El armazón. `pass` es el hueco del pase «Tu paquete» (2c) y `bell` el de la campana (2e); se pasan desde `src/app/alumna/(app)/layout.tsx`. |
-| `Vitrina` | `src/components/alumna/vitrina.tsx` | La página sin cuenta. El 2c le pone el horario y los precios como hijos. |
-| `AButton`, `aButton`, `AField`, `ASheet`, `Logo`, `useDesktop` | `src/components/alumna/` | Las piezas de pantalla. |
-| `HealthSheet`, `needsHealthPrompt(alumna)` | `src/components/alumna/health-sheet.tsx`, `src/lib/alumna/health.ts` | La hoja de salud. El 2c la abre antes de confirmar la primera reserva. |
+| `NAV`, `ACCOUNT_NAV`, `MENU`, `MenuItem`, `MenuGroup` | `src/lib/alumna/menu.ts` | La barra principal y el menú de la cuenta. **Cada paquete agrega su renglón a `MENU`.** |
+| `AlumnaShell` con `pass` y `bell`; `AppColumns` | `src/components/alumna/shell.tsx` | El armazón. `pass` es el hueco del saldo (2c) y `bell` el de la campana (2e). `AppColumns` es el contenido de computadora con su columna derecha. |
+| `Vitrina` | `src/components/alumna/vitrina.tsx` | El horario sin cuenta (su marco). El 2c le pone el horario y los precios como hijos. |
+| `AButton`, `aButton`, `ATextLink`, `aTextLink`, `AField`, `AInput`, `ALabel`, `AFieldError`, `ANotice`, `ASheet`, `ASheetHeader`, `ASheetFooter`, `ACodeInput`, `AYesNo`, `AConsent`, `AStepHeader`, `APhoneField`, `Marca`, `useDesktop` | `src/components/alumna/` | Las piezas de la línea. |
+| `ConoceteForm` | `src/components/alumna/conocete-form.tsx` | Los campos de Conócete. El 2f los usa en Tu salud. |
 | `safeReturn(volver)` | `src/lib/alumna/safe-return.ts` | A dónde regresar al terminar de entrar: `/entrar?volver=/clase/<id>`. |
-| `[data-alumna]`, `--a-mesa`, `--a-bottom` | `src/app/alumna/alumna.css` | El ámbito de estilos, el fondo de computadora y el espacio que ocupa la barra de abajo. |
+| `[data-alumna]`, `--a-*` | `src/app/alumna/alumna.css` | El ámbito de estilos y los valores de la línea. |
 
 ## Archivos
 
@@ -137,18 +152,19 @@ Lo que el 2c, 2d, 2e y 2f toman de aquí. No se renombra sin avisar.
 | `src/lib/alumna/legal.ts` | Versiones y textos del permiso. |
 | `src/lib/alumna/student.ts` | Leer a la alumna de la base. |
 | `src/lib/alumna/profile.ts` | Validar y guardar sus datos. |
+| `src/lib/alumna/first-time.ts` | El paso a paso de la primera vez. |
 | `src/lib/alumna/session.ts`, `action.ts` | La sesión en el servidor y el envoltorio de acciones. |
 | `src/lib/alumna/health.ts` | Leer, guardar y saltar lo de salud. |
-| `src/lib/alumna/safe-return.ts`, `in-app.ts`, `menu.ts` | A dónde regresar, navegador de Instagram o Facebook, y las listas del menú. |
-| `src/app/alumna/layout.tsx`, `alumna.css` | El layout y los estilos de la app de la alumna. |
+| `src/lib/alumna/safe-return.ts`, `in-app.ts`, `menu.ts`, `auth-messages.ts` | A dónde regresar, navegador de Instagram o Facebook, las listas del menú y los mensajes de entrar. |
+| `src/app/alumna/layout.tsx`, `alumna.css` | El layout y los valores de la línea. |
 | `src/app/alumna/_acciones/perfil.ts`, `salud.ts`, `entrada.ts` | Acciones de servidor. |
-| `src/app/alumna/entrar/` | Bienvenida y los pasos de entrar. |
+| `src/app/alumna/entrar/` | Entrar, el código, Tus datos y Conócete. |
 | `src/app/alumna/(app)/` | El armazón, `/` y `/cuenta`. |
-| `src/app/alumna/prueba-salud/page.tsx` | Página de prueba de la hoja de salud. |
 | `src/app/alumna/manifest.webmanifest/route.ts`, `sw.js/route.ts`, `sin-conexion/route.ts` | Lo de app instalable. |
-| `src/components/alumna/` | Piezas de pantalla y el armazón. |
-| `scripts/fotos-alumna.ts`, `scripts/hacer-iconos.ts` | Fotos e íconos de `public/reservas/`. |
-| `tests/alumna-*.test.ts`, `tests/schema-reservas-2b.test.ts` | Pruebas de lógica. |
+| `src/components/alumna/` | Las piezas de la línea, la vitrina, Conócete y el armazón. |
+| `src/lib/booking/seed-data.ts`, `seed.ts` | El horario real. |
+| `scripts/fotos-alumna.ts`, `scripts/banderas-alumna.ts`, `scripts/hacer-iconos.ts` | Foto, banderas e íconos de `public/reservas/`. |
+| `tests/alumna-*.test.ts`, `tests/schema-reservas-2b.test.ts`, `tests/booking-seed.test.ts` | Pruebas de lógica. |
 | `tests/e2e/alumna.setup.ts`, `tests/e2e/*.alumna.ts`, `tests/e2e/alumna-helpers.ts` | Pruebas de navegador. |
 
 ---
@@ -472,7 +488,7 @@ describe('qué se sirve por la dirección de la alumna', () => {
     expect(routeFor(true, path)).toEqual({ kind: 'rewrite', to });
   });
 
-  it.each(['/api/alumna/auth/get-session', '/api/salud', '/fotos/abc-sm.webp', '/favicon.ico', '/icon.svg', '/reservas/bienvenida.webp', '/entrar/logo-luma.svg', '/_next/static/chunks/a.js'])(
+  it.each(['/api/alumna/auth/get-session', '/api/salud', '/fotos/abc-sm.webp', '/favicon.ico', '/icon.svg', '/reservas/estudio-arcos.webp', '/entrar/logo-luma.svg', '/_next/static/chunks/a.js'])(
     '%s pasa igual',
     (path) => {
       expect(routeFor(true, path)).toEqual({ kind: 'pass' });
@@ -1455,9 +1471,12 @@ Aquí queda lo que usan todas las pantallas de la alumna: quién es (`getAlumna`
 
 «Sus datos están completos» quiere decir: nombre, apellido, celular, fecha de nacimiento y términos aceptados. Sin eso no puede reservar (spec, sección 2).
 
+La primera vez es un paso a paso armado desde una lista, `FIRST_TIME`: hoy Tus datos y Conócete (el 3 agrega «Tu plan»). Mientras le falte un paso, `requireAlumna` la manda a `/entrar`, que abre ese paso.
+
 **Files:**
 - Create: `src/lib/alumna/legal.ts`
 - Create: `src/lib/alumna/profile.ts`
+- Create: `src/lib/alumna/first-time.ts`
 - Create: `src/lib/alumna/student.ts`
 - Create: `src/lib/alumna/session.ts`
 - Create: `src/lib/alumna/action.ts`
@@ -1467,6 +1486,7 @@ Aquí queda lo que usan todas las pantallas de la alumna: quién es (`getAlumna`
 - Create: `src/app/alumna/_acciones/entrada.ts`
 - Test: `tests/alumna-profile.test.ts`
 - Test: `tests/alumna-entry.test.ts`
+- Test: `tests/alumna-first-time.test.ts`
 
 - [ ] **Step 1: Prueba de los datos, que falla.** Crear `tests/alumna-profile.test.ts`:
 
@@ -1561,9 +1581,9 @@ describe('repartir el nombre que llega de Google', () => {
 
 describe('leer a la alumna', () => {
   it('trae sus datos y si ya los completó', async () => {
-    expect(await loadAlumna(db, id)).toMatchObject({ id, email: 'sofia@prueba.mx', name: '', profileComplete: false, healthAskedAt: null });
+    expect(await loadAlumna(db, id)).toMatchObject({ id, email: 'sofia@prueba.mx', name: '', profileComplete: false, healthAskedAt: null, firstTime: { key: 'datos', name: 'Tus datos', n: 1, of: 2 } });
     await saveProfile(db, id, DATOS, NOW);
-    expect(await loadAlumna(db, id)).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 214 5530', memberSince: '2026-11-25', profileComplete: true });
+    expect(await loadAlumna(db, id)).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 214 5530', memberSince: '2026-11-25', profileComplete: true, firstTime: { key: 'conocete', name: 'Conócete', n: 2, of: 2 } });
   });
 
   it('una cuenta desactivada o que no existe no es nadie', async () => {
@@ -1594,7 +1614,7 @@ export const PRIVACY_URL = `${web}/privacidad`;
 
 /** El permiso para guardar lo de salud: su texto y su versión. Si el texto cambia, cambia la versión y se vuelve a pedir. */
 export const HEALTH_CONSENT_VERSION = '2026-11';
-export const HEALTH_CONSENT_TEXT = 'Acepto que LÜMA guarde estos datos de salud para cuidar mi clase. Puedo borrarlos cuando quiera.';
+export const HEALTH_CONSENT_TEXT = 'Acepto que LÜMA guarde estos datos de salud para cuidar mi clase. Solo los ven mi coach y la gerencia, y puedo borrarlos cuando quiera.';
 ```
 
 - [ ] **Step 4: Sus datos.** Crear `src/lib/alumna/profile.ts`:
@@ -1677,12 +1697,106 @@ export function splitName(full: string): { name: string; lastName: string } {
 }
 ```
 
-- [ ] **Step 5: Leer a la alumna.** Crear `src/lib/alumna/student.ts`:
+- [ ] **Step 5: El paso a paso de la primera vez, que falla.** Crear `tests/alumna-first-time.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { FIRST_TIME, firstTimeStep, type FirstTimeStepDef } from '@/lib/alumna/first-time';
+
+const nueva = { profileComplete: false, healthAskedAt: null };
+const conDatos = { profileComplete: true, healthAskedAt: null };
+const termino = { profileComplete: true, healthAskedAt: new Date('2026-12-01T15:00:00Z') };
+
+describe('el paso a paso de la primera vez', () => {
+  it('trae Tus datos y Conócete, en ese orden', () => {
+    expect(FIRST_TIME.map((s) => [s.key, s.name])).toEqual([
+      ['datos', 'Tus datos'],
+      ['conocete', 'Conócete'],
+    ]);
+  });
+
+  it('una alumna nueva empieza en Tus datos: paso 1 de 2', () => {
+    expect(firstTimeStep(nueva)).toEqual({ key: 'datos', name: 'Tus datos', n: 1, of: 2 });
+  });
+
+  it('con sus datos sigue Conócete: paso 2 de 2', () => {
+    expect(firstTimeStep(conDatos)).toEqual({ key: 'conocete', name: 'Conócete', n: 2, of: 2 });
+  });
+
+  it('si ya guardó o saltó Conócete, terminó', () => {
+    expect(firstTimeStep(termino)).toBeNull();
+  });
+
+  it('un paso que se agrega en medio (como «Tu plan» del 3) entra en la cuenta', () => {
+    const plan: FirstTimeStepDef = { key: 'plan', name: 'Tu plan', order: 50, applies: () => true, done: () => false };
+    expect(firstTimeStep(conDatos, [...FIRST_TIME, plan])).toEqual({ key: 'plan', name: 'Tu plan', n: 2, of: 3 });
+    expect(firstTimeStep(nueva, [...FIRST_TIME, plan])).toEqual({ key: 'datos', name: 'Tus datos', n: 1, of: 3 });
+  });
+
+  it('un paso que no le toca no cuenta (quien ya trae clases no ve «Tu plan»)', () => {
+    const plan: FirstTimeStepDef = { key: 'plan', name: 'Tu plan', order: 50, applies: () => false, done: () => false };
+    expect(firstTimeStep(conDatos, [...FIRST_TIME, plan])).toEqual({ key: 'conocete', name: 'Conócete', n: 2, of: 2 });
+  });
+});
+```
+
+Run: `P test tests/alumna-first-time.test.ts`
+Expected: FAIL con «Cannot find module '@/lib/alumna/first-time'».
+
+- [ ] **Step 6: El paso a paso.** Crear `src/lib/alumna/first-time.ts`:
+
+```ts
+/*
+ * La primera vez de una alumna es un paso a paso (spec 2A, sección 2): Tus datos → Tu plan y pago (3) → Conócete.
+ * Se arma desde esta lista, igual que el menú: el 2b pone «Tus datos» y «Conócete»; el 3 agrega «Tu plan» en medio.
+ * El letrero «Paso x de N» sale de aquí. Mientras le falte un paso, toda pantalla con cuenta la manda a /entrar,
+ * que abre ese paso (src/app/alumna/entrar/entrar-flow.tsx, STEP_SCREENS).
+ */
+
+/** Lo que hace falta saber de la alumna para decidir sus pasos. El 3 le agrega lo suyo (si ya trae clases). */
+export type FirstTimeFacts = { profileComplete: boolean; healthAskedAt: Date | null };
+
+export type FirstTimeStepDef = {
+  key: string;
+  /** Como sale en el letrero: «Paso 2 de 3 · Tu plan». */
+  name: string;
+  /** Su lugar en la fila: Tus datos 10, Conócete 90. «Tu plan» va en medio. */
+  order: number;
+  /**
+   * ¿Este paso le toca? Tiene que dar lo mismo de principio a fin de su primera vez: si cambiara a la mitad
+   * (por ejemplo, al pagar), el letrero «Paso x de N» cambiaría de cuenta.
+   */
+  applies: (a: FirstTimeFacts) => boolean;
+  /** ¿Ya lo hizo? */
+  done: (a: FirstTimeFacts) => boolean;
+};
+
+export const FIRST_TIME: FirstTimeStepDef[] = [
+  { key: 'datos', name: 'Tus datos', order: 10, applies: () => true, done: (a) => a.profileComplete },
+  // Guardarla o saltarla («Ahora no, se lo digo a mi coach») deja la fecha: ya no se le pide.
+  { key: 'conocete', name: 'Conócete', order: 90, applies: () => true, done: (a) => a.healthAskedAt !== null },
+];
+
+export type FirstTimeStep = { key: string; name: string; n: number; of: number };
+
+/** El paso que le falta, con su lugar en la cuenta («Paso n de of»), o null si ya terminó la primera vez. */
+export function firstTimeStep(a: FirstTimeFacts, steps: FirstTimeStepDef[] = FIRST_TIME): FirstTimeStep | null {
+  const mine = steps.filter((s) => s.applies(a)).sort((x, y) => x.order - y.order);
+  const i = mine.findIndex((s) => !s.done(a));
+  return i < 0 ? null : { key: mine[i].key, name: mine[i].name, n: i + 1, of: mine.length };
+}
+```
+
+Run: `P test tests/alumna-first-time.test.ts`
+Expected: PASS.
+
+- [ ] **Step 7: Leer a la alumna.** Crear `src/lib/alumna/student.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { student } from '@/db/schema';
+import { firstTimeStep, type FirstTimeStep } from '@/lib/alumna/first-time';
 import { isProfileComplete } from '@/lib/alumna/profile';
 
 export type Alumna = {
@@ -1699,6 +1813,8 @@ export type Alumna = {
   /** Cuándo se le pidió lo de salud; vacío si aún no. */
   healthAskedAt: Date | null;
   profileComplete: boolean;
+  /** El paso de la primera vez que le falta (Tus datos, Conócete…); null si ya terminó. */
+  firstTime: FirstTimeStep | null;
 };
 
 /**
@@ -1718,16 +1834,17 @@ export async function loadAlumna(db: DbOrTx, id: string): Promise<Alumna | null>
     memberSince: row.memberSince,
     healthAskedAt: row.healthAskedAt,
     profileComplete: isProfileComplete(row),
+    firstTime: firstTimeStep({ profileComplete: isProfileComplete(row), healthAskedAt: row.healthAskedAt }),
   };
 }
 ```
 
-- [ ] **Step 6: Correrla y verla pasar.**
+- [ ] **Step 8: Correrla y verla pasar.**
 
 Run: `P test tests/alumna-profile.test.ts`
 Expected: PASS.
 
-- [ ] **Step 7: Prueba de «a dónde regresar» y del navegador de Instagram, que falla.** Crear `tests/alumna-entry.test.ts`:
+- [ ] **Step 9: Prueba de «a dónde regresar» y del navegador de Instagram, que falla.** Crear `tests/alumna-entry.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -1768,7 +1885,7 @@ describe('dentro de Instagram o Facebook', () => {
 Run: `P test tests/alumna-entry.test.ts`
 Expected: FAIL con «Cannot find module '@/lib/alumna/in-app'».
 
-- [ ] **Step 8: Implementar las dos.** Crear `src/lib/alumna/safe-return.ts`:
+- [ ] **Step 10: Implementar las dos.** Crear `src/lib/alumna/safe-return.ts`:
 
 ```ts
 /** Lo que no es una pantalla de la app a la que tenga sentido regresar. */
@@ -1806,7 +1923,7 @@ export function inAppBrowser(userAgent: string): InApp {
 Run: `P test tests/alumna-entry.test.ts`
 Expected: PASS.
 
-- [ ] **Step 9: La sesión.** Crear `src/lib/alumna/session.ts`:
+- [ ] **Step 11: La sesión.** Crear `src/lib/alumna/session.ts`:
 
 ```ts
 import 'server-only';
@@ -1827,15 +1944,15 @@ export const getAlumna = cache(async (): Promise<Alumna | null> => {
   return s ? loadAlumna(db, s.user.id) : null;
 });
 
-/** Para las pantallas que piden cuenta. Sin sesión, o si aún no completa sus datos, va a Entrar. */
+/** Para las pantallas que piden cuenta. Sin sesión, o si le falta un paso de la primera vez, va a Entrar, que abre ese paso. */
 export async function requireAlumna(): Promise<Alumna> {
   const alumna = await getAlumna();
-  if (!alumna || !alumna.profileComplete) redirect('/entrar');
+  if (!alumna || alumna.firstTime) redirect('/entrar');
   return alumna;
 }
 ```
 
-- [ ] **Step 10: El envoltorio de las acciones.** Crear `src/lib/alumna/action.ts`:
+- [ ] **Step 12: El envoltorio de las acciones.** Crear `src/lib/alumna/action.ts`:
 
 ```ts
 import 'server-only';
@@ -1875,7 +1992,7 @@ export async function runAlumnaAction<T>(fn: (alumna: Alumna) => Promise<T>, opt
 }
 ```
 
-- [ ] **Step 11: Las dos acciones de la entrada.** Crear `src/app/alumna/_acciones/perfil.ts`:
+- [ ] **Step 13: Las dos acciones de la entrada.** Crear `src/app/alumna/_acciones/perfil.ts`:
 
 ```ts
 'use server';
@@ -1885,7 +2002,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { runAlumnaAction } from '@/lib/alumna/action';
 import { saveProfile } from '@/lib/alumna/profile';
 
-/** «¿Cómo te llamas?»: guarda sus datos y, la primera vez, que aceptó Términos y Privacidad. */
+/** Tus datos: guarda sus datos y, la primera vez, que aceptó Términos y Privacidad. */
 export async function saveProfileAction(raw: unknown): Promise<ActionResult> {
   return runAlumnaAction(
     async (alumna) => {
@@ -1902,36 +2019,44 @@ Crear `src/app/alumna/_acciones/entrada.ts`:
 ```ts
 'use server';
 
+import type { FirstTimeStep } from '@/lib/alumna/first-time';
+import { splitName } from '@/lib/alumna/profile';
 import { getAlumna } from '@/lib/alumna/session';
 
-export type EntryState = { complete: boolean; name: string; lastName: string } | null;
+export type EntryState = { step: FirstTimeStep | null; email: string; name: string; lastName: string } | null;
 
-/** Después de escribir el código: ¿ya tiene sus datos o sigue «¿Cómo te llamas?»? Sin sesión, null. */
+/**
+ * Después de entrar o de terminar un paso: ¿qué paso de la primera vez le falta? `step` es null si ya terminó.
+ * Sin sesión, null. Con Google el nombre llega completo en `name`: se reparte para que lo corrija en Tus datos.
+ */
 export async function entryStateAction(): Promise<EntryState> {
   const alumna = await getAlumna();
-  return alumna ? { complete: alumna.profileComplete, name: alumna.name, lastName: alumna.lastName } : null;
+  if (!alumna) return null;
+  const names = alumna.lastName ? { name: alumna.name, lastName: alumna.lastName } : splitName(alumna.name);
+  return { step: alumna.firstTime, email: alumna.email, ...names };
 }
 ```
 
-- [ ] **Step 12: Revisar.**
+- [ ] **Step 14: Revisar.**
 
-Run: `P test tests/alumna-profile.test.ts tests/alumna-entry.test.ts`, `P exec tsc --noEmit` y `P lint`
+Run: `P test tests/alumna-profile.test.ts tests/alumna-entry.test.ts tests/alumna-first-time.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS y sin errores.
 
-- [ ] **Step 13: Commit.**
+- [ ] **Step 15: Commit.**
 
 ```bash
-git add src/lib/alumna/legal.ts src/lib/alumna/profile.ts src/lib/alumna/student.ts src/lib/alumna/session.ts src/lib/alumna/action.ts src/lib/alumna/safe-return.ts src/lib/alumna/in-app.ts src/app/alumna/_acciones/perfil.ts src/app/alumna/_acciones/entrada.ts tests/alumna-profile.test.ts tests/alumna-entry.test.ts
-git commit -m "Alumnas: sus datos, los términos aceptados y su sesión en el servidor"
+git add src/lib/alumna/legal.ts src/lib/alumna/profile.ts src/lib/alumna/first-time.ts src/lib/alumna/student.ts src/lib/alumna/session.ts src/lib/alumna/action.ts src/lib/alumna/safe-return.ts src/lib/alumna/in-app.ts src/app/alumna/_acciones/perfil.ts src/app/alumna/_acciones/entrada.ts tests/alumna-profile.test.ts tests/alumna-entry.test.ts tests/alumna-first-time.test.ts
+git commit -m "Alumnas: sus datos, los términos aceptados, la primera vez y su sesión en el servidor"
 ```
 
 ---
 
-### Task 8: Lo de salud, con su permiso
+### Task 8: Lo de salud (Conócete), con su permiso
 
 Reglas (spec, sección 2 y 3):
 
 - Para guardar hay que marcar el permiso. Se guarda cuándo lo dio y con qué versión del texto.
+- Es Conócete, el último paso de la primera vez (su pantalla está en la tarea 11).
 - Se puede saltar. Llenarla o saltarla deja anotado que ya se le pidió, y no se le vuelve a pedir.
 - Nada de esto va a la bitácora ni al registro del servidor.
 
@@ -2126,12 +2251,12 @@ export async function saveHealth(db: Db, studentId: string, raw: unknown, now: D
   });
 }
 
-/** «Si prefieres, díselo a tu coach al llegar»: no guarda nada. */
+/** «Ahora no, se lo digo a mi coach»: no guarda nada. */
 export async function skipHealth(db: DbOrTx, studentId: string, now: Date): Promise<void> {
   await markAsked(db, studentId, now);
 }
 
-/** ¿Hay que pedirle lo de salud? Una sola vez, antes de confirmar su primera reserva (lo usa el 2c). */
+/** ¿Falta Conócete? Es el último paso de la primera vez (src/lib/alumna/first-time.ts mira lo mismo). */
 export const needsHealthPrompt = (alumna: { healthAskedAt: Date | null }): boolean => alumna.healthAskedAt === null;
 ```
 
@@ -2150,7 +2275,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { runAlumnaAction } from '@/lib/alumna/action';
 import { saveHealth, skipHealth } from '@/lib/alumna/health';
 
-/** «Cuéntanos de tu salud» › Guardar. `sensitive`: si falla, lo escrito no llega al registro del servidor. */
+/** Conócete › Guardar. `sensitive`: si falla, lo escrito no llega al registro del servidor. */
 export async function saveHealthAction(raw: unknown): Promise<ActionResult> {
   return runAlumnaAction(
     async (alumna) => {
@@ -2161,7 +2286,7 @@ export async function saveHealthAction(raw: unknown): Promise<ActionResult> {
   );
 }
 
-/** Cerró la hoja sin llenarla: no se le vuelve a pedir. */
+/** «Ahora no, se lo digo a mi coach»: no se le vuelve a pedir. */
 export async function skipHealthAction(): Promise<ActionResult> {
   return runAlumnaAction(async (alumna) => {
     await skipHealth(db, alumna.id, new Date());
@@ -2187,84 +2312,175 @@ git commit -m "Alumnas: lo de salud, con permiso fechado y sin dejar rastro en e
 
 ---
 
-### Task 9: Las piezas de pantalla de la alumna
+### Task 9: Las piezas de la línea
 
-Leer antes, en `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/`, `generate-metadata.md` (títulos con `template`) y `generate-viewport.md` (`themeColor` y `viewportFit`).
+Leer antes, en `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/`, `generate-metadata.md` (títulos con `template`) y `generate-viewport.md` (`themeColor` y `viewportFit`). Para la lada: los tipos de `node_modules/@base-ui/react/select/` (partes `Root`, `Trigger`, `Portal`, `Positioner`, `Popup`, `Item`, `ItemText`, `ItemIndicator`; atributos `data-highlighted` y `data-selected`).
 
-La app de la alumna usa los colores y las letras del panel (`src/app/globals.css`): en el celular el prototipo trae los mismos valores. Lo que cambia:
+La app de la alumna lleva la línea de la web, no la del panel. Los valores salen de «como abre» en los artifacts y ya están medidos en `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\referencia-2b\estilos-calculados.json`. Lo esencial:
 
-- **Los botones van en tierra** (`--em`), no en carbón como los del panel. Por eso tiene su propio botón (`AButton`). El carbón se queda donde lo trae el prototipo (lectura 17).
-- **En computadora las esquinas son más rectas** (prototipo de computadora: 6 px en botones y campos, 12 en ventanas). Se logra cambiando `--r-s`, `--r-m`, `--r-l` y `--r-xl` desde 1024 px, así los campos del panel (`Input`, `Textarea`, `PhoneField`) se adaptan solos.
-- Las variables van en `:root:has([data-alumna])` y no en `[data-alumna]`, porque las hojas y ventanas se pintan fuera de ese elemento.
+| Pieza | Valores |
+|---|---|
+| Fondo y letra | marfil `#f9f3e8` (`--bg`), carbón `#2c2c2c` (`--ink`); texto Outfit de 17 px; secundario `rgba(44,44,44,.75)` |
+| Títulos | Young Serif; en hoja y ventana, 28 px con alto de línea 1.1 |
+| Etiqueta chica | 12 px, 600, mayúsculas, espaciado `.2em`, secundario |
+| Botón principal | pastilla carbón, letra marfil de 14 px y 500, relleno 13 × 32; pasa a tierra `#9c5449` al pasar el cursor o al tocarlo; se hunde a 97 % al tocarlo |
+| Botón de contorno | borde carbón de 1 px; al pasar el cursor se llena de tierra con letra marfil |
+| Campo | pastilla blanca de 54 px, borde `rgba(44,44,44,.55)` de 1 px, relleno a los lados de 20 px, letra de 16; etiqueta de 14 y 500 con su ícono de 15 px |
+| Hoja (celular) | marfil, radio 24 arriba, relleno 12 · 24 · 24, separación 16, manija de 40 × 4; sombra `0 -8px 40px rgba(44,44,44,.18)` |
+| Ventana (computadora) | radio 24, sombra `0 24px 80px rgba(44,44,44,.22)`, velo `rgba(44,44,44,.45)`; anchos: 400 (Entrar y código, relleno 24 · 26 · 20), 440 (Tus datos, el mismo relleno) y 560 (Conócete, relleno 32 · 36 · 28) |
+| Casillas del código | seis de 60 px de alto, radio 16, blancas, separación 8; vacía con borde gris, llena con borde carbón, la que sigue con un anillo carbón de 2 px; con error, borde tierra y se sacuden |
+| «No / Sí» | pastillas de contorno de 44 px; lo elegido en carbón, que pasa por tierra al tocarlo |
+| Casilla del permiso | 24 px, radio 8; marcada en carbón |
+| «Paso x de N» | barras de 3 px (las hechas y la actual en carbón) y la etiqueta chica |
+| Aviso | ícono de 18 px, letra de 14 en secundario, líneas finas `rgba(44,44,44,.1)` arriba y abajo; el de error, en tierra |
 
-Las hojas: en celular suben desde abajo; desde 1024 px son una ventana al centro (prototipo: `.hoja` en `cel2\p3.js` y `.dlg` en `app\index.html`).
+Las hojas suben desde abajo en celular y son una ventana al centro desde 1024 px. **En Entrar, el código, Tus datos y Conócete el contenido es el mismo en los dos anchos** (decisión del usuario del 2026-12-01): lo único que cambia es el contenedor.
 
 Estas piezas no llevan prueba propia: las prueban las pantallas que las usan (tareas 11 a 13).
 
 **Files:**
+- Modify: `package.json`, `pnpm-lock.yaml` (`country-flag-icons` como dependencia de desarrollo)
 - Create: `src/app/alumna/alumna.css`
 - Create: `src/app/alumna/layout.tsx`
 - Create: `src/components/alumna/use-desktop.ts`
-- Create: `src/components/alumna/logo.tsx`
+- Create: `src/components/alumna/marca.tsx`
 - Create: `src/components/alumna/button.tsx`
+- Create: `src/components/alumna/text-link.tsx`
 - Create: `src/components/alumna/field.tsx`
+- Create: `src/components/alumna/notice.tsx`
 - Create: `src/components/alumna/sheet.tsx`
 - Create: `src/components/alumna/code-input.tsx`
-- Create: `scripts/fotos-alumna.ts`
-- Create: `public/reservas/bienvenida.webp`, `public/reservas/estudio-arcos.webp` (los genera el script)
+- Create: `src/components/alumna/yes-no.tsx`
+- Create: `src/components/alumna/consent.tsx`
+- Create: `src/components/alumna/step-header.tsx`
+- Create: `src/components/alumna/phone-field.tsx`
+- Create: `scripts/fotos-alumna.ts`, `scripts/banderas-alumna.ts`
+- Create: `public/reservas/estudio-arcos.webp`, `public/reservas/banderas/*.svg` (los generan los scripts)
 
-- [ ] **Step 1: Los estilos.** Crear `src/app/alumna/alumna.css`:
+- [ ] **Step 1: La dependencia de las banderas.**
+
+Run: `P add -D country-flag-icons@1.6.20`
+Expected: aparece en `devDependencies` de `package.json` con `1.6.20` exacto (si pnpm le pone `^`, quitarlo a mano y correr `P install`). Solo la usa `scripts/banderas-alumna.ts`: la app no la importa.
+
+- [ ] **Step 2: Los valores de la línea.** Crear `src/app/alumna/alumna.css`:
 
 ```css
 /*
- * La app de la alumna. Colores, letras y movimientos son los del panel (globals.css); aquí va solo lo suyo.
+ * La app de la alumna con la línea de la web. Los valores son los de «como abre» en los artifacts
+ * (research\diseno-ui-ux\alumna-linea-web-2026-11-28: linea.css y referencia-2b\estilos-calculados.json).
+ * Marfil (--bg), carbón (--ink) y tierra (--em, #9c5449) ya están en globals.css.
  * Las variables van en :root (con :has) y no en [data-alumna]: las hojas y ventanas se pintan fuera de él.
  */
 :root:has([data-alumna]) {
-  /* El fondo detrás de la hoja, en computadora. */
-  --a-mesa: #e9dfcc;
-  /* La palabra resaltada sobre una foto. */
-  --a-ambar: #f1c48c;
-  /* Lo que ocupa abajo la barra del celular (ver components/alumna/dock.tsx): el contenido deja ese espacio. */
+  --a-card: #ffffff;
+  /* Arena: lo elegido en el menú y en la barra de abajo. */
+  --a-sand: #e3dbc9;
+  --a-txt2: rgb(44 44 44 / 0.75);
+  /* El contorno de los campos. */
+  --a-field: rgb(44 44 44 / 0.55);
+  /* La línea fina. */
+  --a-hair: rgb(44 44 44 / 0.1);
+  --a-veil: rgb(44 44 44 / 0.45);
+  --a-win: 0 24px 80px rgb(44 44 44 / 0.22);
+  --a-up: 0 -8px 40px rgb(44 44 44 / 0.18);
+  --a-card-shadow: 0 4px 24px rgb(178 102 90 / 0.06);
+  --a-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Lo que ocupa abajo la barra del celular (components/alumna/dock.tsx): el contenido deja ese espacio. */
   --a-bottom: 0px;
 }
 
 @media (width < 64rem) {
   :root:has([data-alumna-shell]) {
-    --a-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+    --a-bottom: calc(76px + env(safe-area-inset-bottom));
     /* Los avisos (sonner) flotan arriba de la barra: usan la misma variable que el panel. */
-    --bottom-h: calc(4.875rem + env(safe-area-inset-bottom));
+    --bottom-h: calc(76px + env(safe-area-inset-bottom));
   }
 }
 
-/* Computadora: esquinas más rectas que en el celular (prototipo de computadora). */
-@media (width >= 64rem) {
-  :root:has([data-alumna]) {
-    --r-s: 3px;
-    --r-m: 6px;
-    --r-l: 10px;
-    --r-xl: 12px;
-  }
-}
-
-/* Una casilla del código al llenarse. */
-@keyframes a-ya {
+/* Las piezas suben al entrar a una pantalla. --i es el orden: cada una 80 ms después. */
+@keyframes a-sube {
   from {
-    transform: scale(0.86);
+    opacity: 0;
+    transform: translateY(24px);
   }
 }
-.a-ya {
-  animation: a-ya 0.4s var(--e-spring);
+.a-sube {
+  animation: a-sube 0.6s var(--a-ease) calc(var(--i, 0) * 80ms) both;
+}
+
+/* Las casillas del código se sacuden si el código no es. */
+@keyframes a-tiembla {
+  10%,
+  90% {
+    transform: translateX(-2px);
+  }
+  20%,
+  80% {
+    transform: translateX(4px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-7px);
+  }
+  40%,
+  60% {
+    transform: translateX(7px);
+  }
+}
+.a-tiembla {
+  animation: a-tiembla 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Lo elegido pasa por tierra al tocarlo y se queda en su color. */
+@keyframes a-elige {
+  0%,
+  40% {
+    background-color: var(--em);
+    border-color: var(--em);
+    color: var(--bg);
+  }
+}
+.a-elige {
+  animation: a-elige 0.55s ease both;
+}
+
+/* El subrayado que se dibuja al pasar el cursor (.hover-underline de la web). El texto va en un <span>. */
+.a-lnk > span {
+  position: relative;
+  display: inline-block;
+}
+.a-lnk > span::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: bottom right;
+  transition: transform 0.4s cubic-bezier(0.86, 0, 0.07, 1);
+}
+.a-lnk:hover > span::after,
+.a-lnk:focus-visible > span::after {
+  transform: scaleX(1);
+  transform-origin: bottom left;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .a-ya {
+  .a-sube,
+  .a-tiembla,
+  .a-elige {
     animation: none;
+  }
+  .a-lnk > span::after {
+    transition: none;
   }
 }
 ```
 
-- [ ] **Step 2: El layout.** Crear `src/app/alumna/layout.tsx`:
+- [ ] **Step 3: El layout.** Crear `src/app/alumna/layout.tsx`:
 
 ```tsx
 import type { Metadata, Viewport } from 'next';
@@ -2281,7 +2497,8 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
 
 export default function AlumnaLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div data-alumna className="min-h-dvh">
+    // La letra de lectura de la línea es de 17 px.
+    <div data-alumna className="min-h-dvh bg-background text-[17px] leading-normal text-ink">
       {children}
       {/* Las pruebas de navegador esperan esta marca antes de tocar algo (tests/e2e/helpers.ts). */}
       <HydrationMarker />
@@ -2290,7 +2507,7 @@ export default function AlumnaLayout({ children }: { children: React.ReactNode }
 }
 ```
 
-- [ ] **Step 3: Saber si es computadora.** Crear `src/components/alumna/use-desktop.ts`:
+- [ ] **Step 4: Saber si es computadora.** Crear `src/components/alumna/use-desktop.ts`:
 
 ```ts
 'use client';
@@ -2304,10 +2521,7 @@ function subscribe(onChange: () => void) {
   return () => mq.removeEventListener('change', onChange);
 }
 
-/**
- * ¿La ventana mide 1024 px o más? Decide el ancho de la ventana, no el aparato. Vale null en el servidor
- * y antes de hidratar: lo que dependa de esto (abrir una hoja o una ventana) espera a saberlo.
- */
+/** ¿La ventana mide 1024 px o más? Decide el ancho de la ventana, no el aparato. Vale null en el servidor y antes de hidratar. */
 export function useDesktop(): boolean | null {
   return useSyncExternalStore(
     subscribe,
@@ -2317,23 +2531,18 @@ export function useDesktop(): boolean | null {
 }
 ```
 
-- [ ] **Step 4: El logotipo.** Crear `src/components/alumna/logo.tsx`:
+- [ ] **Step 5: La marca.** Crear `src/components/alumna/marca.tsx`:
 
 ```tsx
 import { cn } from '@/lib/utils';
 
-const MASK = 'url(/entrar/logo-luma.svg) center / contain no-repeat';
-
-/**
- * El logotipo, del color del texto de donde se ponga (el archivo es carbón; aquí se usa como máscara,
- * así sale marfil sobre la foto de la bienvenida). La altura se da con `className` (h-[18px], h-5…).
- */
-export function Logo({ className }: { className?: string }) {
-  return <span role="img" aria-label="LÜMA" className={cn('inline-block aspect-[685/298] h-[18px] shrink-0 bg-current', className)} style={{ mask: MASK, WebkitMask: MASK }} />;
+/** «LÜMA» en Young Serif de 24 px, como la cabecera y el menú del diseño (`.marca` de linea.css). */
+export function Marca({ className }: { className?: string }) {
+  return <span className={cn('font-heading text-2xl leading-8 tracking-[-0.025em] text-ink', className)}>LÜMA</span>;
 }
 ```
 
-- [ ] **Step 5: El botón.** Crear `src/components/alumna/button.tsx`:
+- [ ] **Step 6: El botón.** Crear `src/components/alumna/button.tsx`:
 
 ```tsx
 import { cva, type VariantProps } from 'class-variance-authority';
@@ -2341,42 +2550,31 @@ import { Spinner } from '@/components/publish/spinner';
 import { cn } from '@/lib/utils';
 
 /**
- * El botón de la app de la alumna. Lo principal va en tierra; en celular es una píldora y en computadora,
- * recto (prototipos: `.btn` de cel2\p3.js con el ajuste de c9.js, y `.btn` de app\index.html).
- * `aButton(...)` da las mismas clases para un <Link>.
+ * El botón de la línea de la web (`.btn` de linea.css): pastilla carbón que pasa a tierra al pasar el cursor
+ * o al tocarlo, o de contorno, que se llena de tierra. Se hunde un poco al tocarlo. `aButton(...)` da las
+ * mismas clases para un <Link>.
  */
 export const aButton = cva(
   [
-    'relative inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-base font-medium tracking-[.01em] whitespace-nowrap no-underline outline-none select-none',
-    'transition-[transform,background-color,color,box-shadow] duration-(--t-press) ease-out-soft active:scale-[.97]',
-    'focus-visible:ring-2 focus-visible:ring-em focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-    'disabled:cursor-not-allowed disabled:active:scale-100 disabled:not-aria-busy:opacity-45 aria-busy:cursor-progress',
+    'inline-flex items-center justify-center gap-2 rounded-full border text-sm font-medium whitespace-nowrap no-underline outline-none select-none',
+    'transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[.97]',
+    'focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+    'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 aria-busy:cursor-progress',
     'motion-reduce:transition-none motion-reduce:active:scale-100',
-    'lg:rounded-(--r-m) lg:font-semibold',
     '[&_svg]:pointer-events-none [&_svg]:size-5 [&_svg]:shrink-0',
   ],
   {
     variants: {
       variant: {
-        /** Lo principal: tierra con letra clara. */
-        primary: 'bg-em text-surface not-disabled:hover:bg-accent-foreground',
-        /** Secundario: contorno de tinta; se invierte bajo el cursor. */
-        outline: 'bg-transparent text-ink shadow-[inset_0_0_0_1.5px_var(--ink)] not-disabled:hover:bg-ink not-disabled:hover:text-background',
-        /** Suave: tinte claro sin borde («Entrar» en la vitrina del celular). */
-        soft: 'bg-tint text-ink not-disabled:hover:bg-sunk',
-        /** «Continuar con Google». */
-        social: 'bg-surface text-ink shadow-[inset_0_0_0_1px_var(--field)] not-disabled:hover:shadow-[inset_0_0_0_1.5px_var(--ink)] lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
-        /** Sobre foto: claro. */
-        light: 'bg-surface text-ink',
-        /** Sobre foto: vidrio. */
-        glass: 'bg-[rgba(255,253,248,.16)] text-surface shadow-[inset_0_0_0_1px_rgba(255,253,248,.5)] backdrop-blur-[10px] focus-visible:ring-surface focus-visible:ring-offset-0',
-        /** Botón de texto. */
-        quiet: 'bg-transparent text-em not-disabled:hover:bg-accent not-disabled:hover:text-accent-foreground',
+        /** Lo principal: carbón con letra marfil. */
+        primary: 'border-transparent bg-ink text-background not-disabled:hover:bg-em not-disabled:active:bg-em',
+        /** De contorno: se llena de tierra. */
+        outline:
+          'border-ink bg-transparent text-ink not-disabled:hover:border-em not-disabled:hover:bg-em not-disabled:hover:text-background not-disabled:active:border-em not-disabled:active:bg-em not-disabled:active:text-background',
       },
       size: {
-        sm: 'min-h-11 px-[18px] lg:px-[18px] lg:text-[15px]',
-        md: '',
-        lg: 'min-h-14 px-[30px] text-[17px] lg:min-h-[52px] lg:px-5 lg:text-base',
+        md: 'min-h-12 px-8 py-[13px]',
+        sm: 'min-h-11 px-6 py-[11px]',
       },
       block: { true: 'w-full' },
     },
@@ -2396,41 +2594,108 @@ export function AButton({ className, variant, size, block, loading = false, disa
 }
 ```
 
-- [ ] **Step 6: El campo.** Crear `src/components/alumna/field.tsx`:
+- [ ] **Step 7: Las ligas.** Crear `src/components/alumna/text-link.tsx`:
 
 ```tsx
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
-/** Medidas de un campo en la app de la alumna: 52 px y letra de 17 en celular; 50 px y 16 en computadora. */
-export const A_FIELD = 'h-[52px] text-[17px] lg:h-[50px] lg:text-base';
+/**
+ * Una liga suelta («Cambiar correo», «Ahora no…»): carbón, 500, y la línea se dibuja al pasar el cursor
+ * (`.a-lnk` en alumna.css). Para un <Link>, usar `aTextLink` y poner el texto dentro de un <span>.
+ */
+export const aTextLink =
+  'a-lnk inline-flex min-h-11 items-center gap-2 rounded-sm font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50';
 
-type Props = Omit<React.ComponentProps<'input'>, 'id'> & { id: string; label: string; hint?: string; error?: string };
+export function ATextLink({ className, type = 'button', children, ...props }: React.ComponentProps<'button'>) {
+  return (
+    <button type={type} className={cn(aTextLink, className)} {...props}>
+      <span>{children}</span>
+    </button>
+  );
+}
+
+/** Una liga dentro de un texto: con su línea siempre, para que no se distinga solo por el color (lectura 5 del plan). */
+export const aInlineLink = 'rounded-sm font-medium text-ink underline decoration-1 underline-offset-[3px] outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ink';
+```
+
+- [ ] **Step 8: El campo y el aviso.** Crear `src/components/alumna/field.tsx`:
+
+```tsx
+import { Info, type LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+/** El campo de la línea: pastilla blanca de 54 px con borde fino (`.inp` de linea.css). */
+export const A_INPUT =
+  'h-[54px] w-full min-w-0 rounded-full border border-(--a-field) bg-(--a-card) px-5 text-base text-ink outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-ink/50 hover:border-ink focus-visible:border-ink focus-visible:shadow-[0_0_0_1px_var(--ink)] aria-invalid:border-em motion-reduce:transition-none';
+
+/** La misma pieza para una lista (`select-chevron` está en globals.css). */
+export const A_SELECT = cn(A_INPUT, 'select-chevron appearance-none pr-10 pl-4');
+
+/** El cuadro para escribir varias líneas. */
+export const A_AREA = cn(A_INPUT, 'h-auto min-h-[84px] resize-none rounded-[20px] py-3.5');
+
+/** La etiqueta: 14 px y 500, con su ícono de línea a la izquierda si lo lleva. */
+export function ALabel({ htmlFor, icon: Icon, children }: { htmlFor: string; icon?: LucideIcon; children: React.ReactNode }) {
+  return (
+    <label htmlFor={htmlFor} className="flex items-center gap-1.5 text-sm leading-[21px] font-medium text-ink">
+      {Icon ? <Icon aria-hidden className="size-[15px] shrink-0" strokeWidth={1.6} /> : null}
+      {children}
+    </label>
+  );
+}
+
+/** Lo que falta o está mal en un campo: debajo de él, con un ícono y en tierra (sin caja de color). */
+export function AFieldError({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <p id={id} role="alert" className="flex items-center gap-2 text-sm leading-[1.4] font-medium text-em">
+      <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
+      {children}
+    </p>
+  );
+}
+
+export function AInput({ className, ...props }: React.ComponentProps<'input'>) {
+  return <input className={cn(A_INPUT, className)} {...props} />;
+}
+
+type FieldProps = Omit<React.ComponentProps<'input'>, 'id'> & { id: string; label: string; icon?: LucideIcon; error?: string };
 
 /** Etiqueta, campo y, si lo hay, su error debajo (lo anuncia el lector de pantalla). */
-export function AField({ id, label, hint, error, className, ...input }: Props) {
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
+export function AField({ id, label, icon, error, ...input }: FieldProps) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy} className={cn(A_FIELD, className)} {...input} />
-      {hint ? (
-        <p id={`${id}-hint`} className="text-[15px] text-muted-foreground">
-          {hint}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={`${id}-error`} role="alert" className="text-[15px] font-medium text-err">
-          {error}
-        </p>
-      ) : null}
+    <div className="flex min-w-0 flex-col gap-2">
+      <ALabel htmlFor={id} icon={icon}>
+        {label}
+      </ALabel>
+      <AInput id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} {...input} />
+      {error ? <AFieldError id={`${id}-error`}>{error}</AFieldError> : null}
     </div>
   );
 }
 ```
 
-- [ ] **Step 7: La hoja (celular) o ventana (computadora).** Crear `src/components/alumna/sheet.tsx`:
+Crear `src/components/alumna/notice.tsx`:
+
+```tsx
+import { Info, type LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+/**
+ * Un aviso de la línea (`.nota` de linea.css): ícono, letra y una línea fina arriba y otra abajo. Sin caja
+ * ni franja de color. El de error va en tierra y lo anuncia el lector de pantalla.
+ */
+export function ANotice({ tone = 'info', icon: Icon = Info, className, children }: { tone?: 'info' | 'error'; icon?: LucideIcon; className?: string; children: React.ReactNode }) {
+  const error = tone === 'error';
+  return (
+    <div role={error ? 'alert' : undefined} className={cn('flex items-center gap-3 border-y py-3.5 text-sm leading-normal', error ? 'border-em/35 text-em' : 'border-(--a-hair) text-(--a-txt2)', className)}>
+      <Icon aria-hidden className={cn('size-[18px] shrink-0', error ? 'text-em' : 'text-ink')} strokeWidth={1.6} />
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+```
+
+- [ ] **Step 9: La hoja (celular) o ventana (computadora).** Crear `src/components/alumna/sheet.tsx`:
 
 ```tsx
 'use client';
@@ -2440,6 +2705,15 @@ import { X } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { sheetDragOffset, shouldCloseOnDrag } from '@/components/kit/sheet-drag';
 import { cn } from '@/lib/utils';
+
+/** El ancho de la ventana en computadora, como el diseño: 400 (Entrar, código), 440 (Tus datos) y 560 (Conócete). */
+const SIZE = {
+  sm: 'lg:w-[400px] lg:px-[26px] lg:pt-6 lg:pb-5',
+  md: 'lg:w-[440px] lg:px-[26px] lg:pt-6 lg:pb-5',
+  lg: 'lg:w-[560px] lg:px-9 lg:pt-8 lg:pb-7',
+} as const;
+
+export type ASheetSize = keyof typeof SIZE;
 
 type SheetContext = { closable: boolean; heading: RefObject<HTMLHeadingElement | null> };
 const Context = createContext<SheetContext | null>(null);
@@ -2452,20 +2726,18 @@ function useSheet(): SheetContext {
 
 export type ASheetProps = {
   open: boolean;
-  /** Al pedir cerrarla (la ✕, Esc, tocar fuera o arrastrarla hacia abajo). Sin esto no se cierra: hay que elegir algo. */
+  /** Al pedir cerrarla (la ✕, Esc, tocar fuera o arrastrarla hacia abajo). Sin esto no se cierra. */
   onClose?: () => void;
-  /** Una columna a la izquierda, solo en computadora (la foto de «¿Qué quieres hacer?»). */
-  aside?: ReactNode;
-  /** <ASheetHeader>, <ASheetBody> y, si lleva botones fijos, <ASheetFooter>. */
+  size?: ASheetSize;
+  /** <ASheetHeader>, el contenido y, si lleva, <ASheetFooter>. */
   children: ReactNode;
-  className?: string;
 };
 
 /**
- * Una hoja en el celular (sube desde abajo, con manija) y una ventana al centro en computadora.
- * El contenido puede cambiar de un paso a otro sin que se cierre: cada paso pone su encabezado.
+ * La hoja que sube en el celular (`.hoja` de linea.css) y la ventana al centro en computadora (`.ln.pc .hoja`).
+ * Todo su contenido se desplaza junto si no cabe. Puede cambiar de contenido sin cerrarse: cada paso pone su encabezado.
  */
-export function ASheet({ open, onClose, aside, children, className }: ASheetProps) {
+export function ASheet({ open, onClose, size = 'sm', children }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Dónde se tocó la manija (null si no se está arrastrando). En una ref: soltar y perder la captura llegan seguidos.
   const start = useRef<number | null>(null);
@@ -2509,87 +2781,80 @@ export function ASheet({ open, onClose, aside, children, className }: ASheetProp
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-40 bg-[rgba(30,22,16,.44)] transition-opacity duration-(--t-base) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-(--a-veil) transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup
           initialFocus={heading}
           data-dragging={drag?.dragging ? '' : undefined}
           style={dragStyle}
           className={cn(
-            // Celular: hoja pegada abajo.
-            'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col overflow-hidden rounded-t-[28px] bg-background text-ink shadow-lift outline-none',
-            'transition-[translate,opacity] duration-(--t-sheet) ease-spring data-dragging:transition-none motion-reduce:transition-none',
+            // Celular: la hoja pegada abajo.
+            'fixed inset-x-0 bottom-0 z-50 flex max-h-[94dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
+            'transition-[translate,opacity] duration-500 ease-(--a-ease) data-dragging:transition-none motion-reduce:transition-none',
             'data-ending-style:translate-y-[105%] data-starting-style:translate-y-[105%]',
-            // Computadora: ventana al centro.
-            'lg:inset-x-auto lg:top-1/2 lg:bottom-auto lg:left-1/2 lg:max-h-[calc(100dvh-48px)] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:flex-row lg:rounded-xl lg:shadow-[0_40px_80px_-30px_rgba(30,22,16,.7)]',
-            'lg:duration-(--t-base) lg:ease-out-soft lg:data-ending-style:translate-y-[calc(-50%+16px)] lg:data-ending-style:opacity-0 lg:data-starting-style:translate-y-[calc(-50%+16px)] lg:data-starting-style:opacity-0',
-            aside ? 'lg:w-[min(calc(100vw-48px),600px)]' : 'lg:w-[min(calc(100vw-48px),500px)]',
-            className,
+            // Computadora: la ventana al centro, que sube un poco al abrir.
+            'lg:inset-0 lg:m-auto lg:h-fit lg:max-h-[90dvh] lg:rounded-[24px] lg:shadow-(--a-win)',
+            'lg:data-ending-style:translate-y-6 lg:data-ending-style:opacity-0 lg:data-starting-style:translate-y-6 lg:data-starting-style:opacity-0',
+            SIZE[size],
           )}
         >
-          {aside ? <div className="relative hidden w-[210px] shrink-0 bg-frame lg:block">{aside}</div> : null}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {/* Manija para arrastrar hacia abajo (solo celular). La ✕ hace lo mismo para quien no arrastra. */}
-            <div
-              aria-hidden
-              className={cn('flex h-[22px] shrink-0 touch-none items-center justify-center lg:hidden', closable && 'cursor-grab')}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerEnd}
-              onPointerCancel={onPointerEnd}
-              onLostPointerCapture={onPointerEnd}
-            >
-              <span className="h-[5px] w-10 rounded-full bg-(--field) opacity-60" />
-            </div>
-            <Context.Provider value={{ closable, heading }}>{children}</Context.Provider>
+          {/* La manija, para arrastrar hacia abajo (solo celular). La ✕ hace lo mismo para quien no arrastra. */}
+          <div
+            aria-hidden
+            className={cn('-mt-1 flex h-4 shrink-0 touch-none items-center justify-center lg:hidden', closable && 'cursor-grab')}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerEnd}
+            onPointerCancel={onPointerEnd}
+            onLostPointerCapture={onPointerEnd}
+          >
+            <span className="h-1 w-10 rounded-full bg-ink/20" />
           </div>
+          <Context.Provider value={{ closable, heading }}>{children}</Context.Provider>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-/** Antetítulo chico, título en serif (la palabra resaltada va en <em className="hl">) y la ✕ si se puede cerrar. */
-export function ASheetHeader({ eyebrow, title }: { eyebrow?: ReactNode; title: ReactNode }) {
+/** «Paso x de N» si lo lleva, el título en Young Serif de 28 px, el texto de abajo y la ✕ en un círculo carbón si se puede cerrar. */
+export function ASheetHeader({ step, title, lead }: { step?: ReactNode; title: ReactNode; lead?: ReactNode }) {
   const { closable, heading } = useSheet();
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
   useEffect(() => {
     heading.current?.focus();
   }, [heading]);
   return (
-    <div className="flex shrink-0 items-start gap-3 px-5 pt-1 pb-3 lg:px-[30px] lg:pt-7 lg:pb-2">
-      <div className="min-w-0 flex-1 pt-1">
-        {eyebrow ? <p className="mb-1.5 text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase lg:text-xs lg:font-semibold lg:tracking-[.12em]">{eyebrow}</p> : null}
-        <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[28px] leading-[1.1] outline-none lg:text-[29px]">
-          {title}
-        </Dialog.Title>
+    <>
+      {step}
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-2">
+          <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[28px] leading-[1.1] text-ink outline-none">
+            {title}
+          </Dialog.Title>
+          {lead ? <Dialog.Description className="text-[17px] leading-normal text-(--a-txt2)">{lead}</Dialog.Description> : null}
+        </div>
+        {closable ? (
+          <Dialog.Close
+            aria-label="Cerrar"
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
+          >
+            <X aria-hidden className="size-[18px]" />
+          </Dialog.Close>
+        ) : null}
       </div>
-      {closable ? (
-        <Dialog.Close aria-label="Cerrar" className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink outline-none hover:bg-frame focus-visible:ring-2 focus-visible:ring-em">
-          <X className="size-5" aria-hidden />
-        </Dialog.Close>
-      ) : null}
-    </div>
+    </>
   );
 }
 
-/** El contenido: se desplaza si no cabe. Si es lo último de la hoja (no hay pie), deja abajo el margen seguro del teléfono. */
-export function ASheetBody({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pt-1 pb-[18px] last:pb-[calc(env(safe-area-inset-bottom)+18px)] lg:px-[30px] lg:pb-5 lg:last:pb-[30px]', className)}>{children}</div>
-  );
-}
-
-/** Botones de abajo: se quedan fijos mientras el contenido se desplaza. */
+/** El pie (`.pie` de linea.css): centrado, con 8 px entre piezas. */
 export function ASheetFooter({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex shrink-0 flex-col gap-2 border-t border-border bg-background px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] text-center text-[15px] text-muted-foreground lg:border-0 lg:px-[30px] lg:pt-0 lg:pb-[30px]">
-      {children}
-    </div>
-  );
+  return <div className="flex flex-col items-center gap-2 text-center">{children}</div>;
 }
 ```
 
-- [ ] **Step 8: Las casillas del código.** Crear `src/components/alumna/code-input.tsx`:
+Diferencia con el diseño, por accesibilidad: la ✕ mide 44 px (el diseño, 40).
+
+- [ ] **Step 10: Las casillas del código.** Crear `src/components/alumna/code-input.tsx`:
 
 ```tsx
 'use client';
@@ -2604,15 +2869,19 @@ type Props = {
   /** Al escribir el sexto número. */
   onComplete: (value: string) => void;
   disabled?: boolean;
+  /** El código no era: las casillas van en tierra. */
+  error?: boolean;
+  /** Sube con cada error, para que las casillas se sacudan otra vez. */
+  shake?: number;
   /** El id del mensaje de error, si lo hay. */
   errorId?: string;
 };
 
 /**
- * Seis casillas para el código (prototipo: `.cod` en cel2\p3.js). Por dentro es un solo campo, transparente y
- * encima de las casillas: así el teléfono ofrece pegar el código del correo y el lector de pantalla lee un campo.
+ * Seis casillas para el código (`.cod` de linea.css). Por dentro es un solo campo, transparente y encima de
+ * las casillas: así el teléfono ofrece pegar el código del correo y el lector de pantalla lee un campo.
  */
-export function CodeInput({ value, onChange, onComplete, disabled, errorId }: Props) {
+export function ACodeInput({ value, onChange, onComplete, disabled, error, shake = 0, errorId }: Props) {
   return (
     <div className="relative">
       <label htmlFor="codigo" className="sr-only">
@@ -2632,17 +2901,19 @@ export function CodeInput({ value, onChange, onComplete, disabled, errorId }: Pr
         maxLength={LENGTH}
         disabled={disabled}
         autoFocus
-        aria-invalid={errorId ? true : undefined}
+        aria-invalid={error ? true : undefined}
         aria-describedby={errorId}
         className="peer absolute inset-0 z-10 size-full cursor-text text-base opacity-0 disabled:cursor-progress"
       />
-      <div aria-hidden className="flex gap-2 rounded-(--r-m) peer-focus-visible:shadow-[0_0_0_3px_var(--bg),0_0_0_6px_var(--em)]">
+      {/* La key cambia con cada error: así la animación de sacudirse corre otra vez. */}
+      <div aria-hidden key={shake} className={cn('flex gap-2 peer-focus:[&>[data-next]]:shadow-[0_0_0_2px_var(--ink)]', shake > 0 && error && 'a-tiembla')}>
         {Array.from({ length: LENGTH }, (_, i) => (
           <span
             key={i}
+            data-next={!disabled && !error && i === value.length ? '' : undefined}
             className={cn(
-              'grid h-[62px] min-w-0 flex-1 place-items-center rounded-(--r-m) bg-surface font-heading text-[28px] leading-none shadow-[inset_0_0_0_1px_var(--field)]',
-              value[i] && 'a-ya shadow-[inset_0_0_0_2px_var(--ink),0_0_18px_rgb(var(--glow)/.7)]',
+              'grid h-[60px] min-w-0 flex-1 place-items-center rounded-2xl border bg-(--a-card) font-heading text-2xl leading-none text-ink transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none',
+              error ? 'border-em' : value[i] ? 'border-ink' : 'border-(--a-field)',
             )}
           >
             {value[i] ?? ''}
@@ -2654,23 +2925,300 @@ export function CodeInput({ value, onChange, onComplete, disabled, errorId }: Pr
 }
 ```
 
-- [ ] **Step 9: Las fotos.** Crear `scripts/fotos-alumna.ts`:
+- [ ] **Step 11: «No / Sí», la casilla del permiso y «Paso x de N».** Crear `src/components/alumna/yes-no.tsx`:
+
+```tsx
+'use client';
+
+import type { LucideIcon } from 'lucide-react';
+import { useState } from 'react';
+import { cn } from '@/lib/utils';
+
+type Props = {
+  id: string;
+  question: string;
+  icon?: LucideIcon;
+  /** null = todavía no contesta (nacen sin marcar). */
+  value: boolean | null;
+  onChange: (value: boolean) => void;
+};
+
+/**
+ * Una pregunta con «No / Sí» en el mismo renglón (Conócete: `.pv-qr` y `.opc2.mini` de linea.css). Lo elegido va
+ * en carbón y, al tocarlo, pasa por tierra (`.a-elige`).
+ */
+export function AYesNo({ id, question, icon: Icon, value, onChange }: Props) {
+  // Solo lo que se acaba de tocar pasa por tierra; lo que ya venía elegido no.
+  const [touched, setTouched] = useState<boolean | null>(null);
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p id={id} className="flex min-w-0 items-center gap-2.5 text-[17px] leading-normal font-medium text-ink">
+        {Icon ? <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.6} /> : null}
+        {question}
+      </p>
+      <div role="group" aria-labelledby={id} className="flex shrink-0 gap-2">
+        {(
+          [
+            [false, 'No'],
+            [true, 'Sí'],
+          ] as const
+        ).map(([option, label]) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={value === option}
+            onClick={() => {
+              setTouched(option);
+              onChange(option);
+            }}
+            className={cn(
+              'min-h-11 min-w-[60px] rounded-full border border-ink px-[18px] text-sm font-medium text-ink outline-none transition-[background-color,border-color,color] duration-300',
+              'active:border-em active:bg-em active:text-background focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+              'aria-pressed:bg-ink aria-pressed:text-background',
+              value === option && touched === option && 'a-elige',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+```
+
+Crear `src/components/alumna/consent.tsx`:
+
+```tsx
+import { Check } from 'lucide-react';
+import { AFieldError } from '@/components/alumna/field';
+
+type Props = {
+  id: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  error?: string;
+  /** El texto del permiso. Puede llevar una liga: va fuera del control, dentro de la etiqueta. */
+  children: React.ReactNode;
+};
+
+/**
+ * La casilla del permiso (`.casilla` de linea.css): 24 px, radio 8, marcada en carbón. Por dentro es una casilla
+ * del navegador: se marca con el teclado y con el texto, y el lector de pantalla la lee como tal.
+ */
+export function AConsent({ id, checked, onChange, error, children }: Props) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-start gap-3">
+        <input
+          id={id}
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="peer sr-only"
+        />
+        <label
+          htmlFor={id}
+          aria-hidden
+          className="mt-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-lg border border-(--a-field) text-transparent transition-colors duration-300 peer-checked:border-ink peer-checked:bg-ink peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background peer-aria-invalid:border-em motion-reduce:transition-none"
+        >
+          <Check className="size-4" strokeWidth={2.4} />
+        </label>
+        <label htmlFor={id} className="min-w-0 cursor-pointer text-sm leading-normal text-(--a-txt2)">
+          {children}
+        </label>
+      </div>
+      {error ? <AFieldError id={`${id}-error`}>{error}</AFieldError> : null}
+    </div>
+  );
+}
+```
+
+Crear `src/components/alumna/step-header.tsx`:
+
+```tsx
+import { cn } from '@/lib/utils';
+
+/** «Paso 2 de 3 · Tu plan», con sus barras arriba (`pasoCab` en pantallas.js, forma «barras»). */
+export function AStepHeader({ n, of, name }: { n: number; of: number; name: string }) {
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div aria-hidden className="flex gap-1.5">
+        {Array.from({ length: of }, (_, i) => (
+          <i key={i} className={cn('h-[3px] flex-1 rounded-sm', i < n ? 'bg-ink' : 'bg-ink/15')} />
+        ))}
+      </div>
+      <p className="text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
+        Paso {n} de {of} · {name}
+      </p>
+    </div>
+  );
+}
+```
+
+- [ ] **Step 12: El celular con su lada.** Crear `src/components/alumna/phone-field.tsx`:
+
+```tsx
+'use client';
+
+import { Select } from '@base-ui/react/select';
+import { Check, ChevronDown, type LucideIcon } from 'lucide-react';
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AFieldError, ALabel } from '@/components/alumna/field';
+import { callingCode, countryOptions, digitsOf, formatNational, joinPhone, splitPhone, type CountryCode } from '@/lib/phone';
+import { cn } from '@/lib/utils';
+
+const noop = () => () => {};
+/** Los nombres de los países los da cada navegador y no siempre son los del servidor: la lista se arma ya en la pantalla. */
+const useOnClient = () => useSyncExternalStore(noop, () => true, () => false);
+
+/** La bandera en círculo (`.band` de linea.css). Si un país no trae bandera, el círculo queda vacío. */
+function Bandera({ code }: { code: CountryCode }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- SVG chico ya en public/reservas/banderas (scripts/banderas-alumna.ts)
+    <img
+      src={`/reservas/banderas/${code}.svg`}
+      alt=""
+      width={22}
+      height={22}
+      loading="lazy"
+      onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
+      className="size-[22px] shrink-0 rounded-full bg-(--a-sand) object-cover shadow-[0_0_0_1px_rgb(44_44_44/.16)]"
+    />
+  );
+}
+
+type Props = {
+  id: string;
+  label: string;
+  icon?: LucideIcon;
+  /** "+52 998 214 5530" o vacío. */
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+};
+
+/**
+ * El celular con su país (`celH` en pantallas.js, forma «bandera»): la bandera y la lada a la izquierda, que abren
+ * la lista de países (nace en México; México, Estados Unidos y Canadá arriba), y el número, que se acomoda solo con
+ * sus espacios. Guarda en formato internacional: "+52 998 214 5530". La lógica es la del campo del panel
+ * (src/components/phone-field.tsx y src/lib/phone.ts); aquí cambia la pieza.
+ */
+export function APhoneField({ id, label, icon, value, onChange, error }: Props) {
+  const [prefer, setPrefer] = useState<CountryCode>(() => splitPhone(value).country);
+  const { country, national } = splitPhone(value, prefer);
+  const shown = formatNational(country, national);
+  const onClient = useOnClient();
+  const options = useMemo(() => (onClient ? countryOptions() : []), [onClient]);
+  const name = options.find((o) => o.code === country)?.name ?? country;
+  const input = useRef<HTMLInputElement>(null);
+  // Cuántos dígitos quedan antes del cursor: al acomodar los espacios, el cursor no salta al final.
+  const caret = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (caret.current === null || !el || document.activeElement !== el) return;
+    let pos = 0;
+    for (let seen = 0; pos < shown.length && seen < caret.current; pos++) if (/\d/.test(shown[pos])) seen++;
+    caret.current = null;
+    el.setSelectionRange(pos, pos);
+  });
+
+  function type(e: React.ChangeEvent<HTMLInputElement>) {
+    const raw = e.target.value;
+    // Pegaron el número completo: la lada pasa a su lugar.
+    if (raw.trim().startsWith('+')) {
+      const pasted = splitPhone(raw, country);
+      setPrefer(pasted.country);
+      onChange(joinPhone(pasted.country, pasted.national));
+      return;
+    }
+    caret.current = digitsOf(raw.slice(0, e.target.selectionStart ?? raw.length)).length;
+    onChange(joinPhone(country, raw));
+  }
+
+  function pick(next: CountryCode) {
+    setPrefer(next);
+    onChange(joinPhone(next, national));
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <ALabel htmlFor={id} icon={icon}>
+        {label}
+      </ALabel>
+      <div
+        className={cn(
+          'flex h-[54px] w-full items-stretch rounded-full border bg-(--a-card) transition-[border-color,box-shadow] duration-200 hover:border-ink has-[input:focus-visible]:border-ink has-[input:focus-visible]:shadow-[0_0_0_1px_var(--ink)] motion-reduce:transition-none',
+          error ? 'border-em' : 'border-(--a-field)',
+        )}
+      >
+        <Select.Root value={country} onValueChange={(next) => next && pick(next as CountryCode)}>
+          <Select.Trigger
+            aria-label={`País: ${name}, +${callingCode(country)}. Cambiar`}
+            className="flex shrink-0 items-center gap-2 rounded-l-full border-r border-(--a-hair) pr-3 pl-4 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-inset"
+          >
+            <Bandera code={country} />
+            <span className="tabular-nums">+{callingCode(country)}</span>
+            <ChevronDown aria-hidden className="size-4 text-(--a-txt2)" strokeWidth={1.6} />
+          </Select.Trigger>
+          <Select.Portal>
+            <Select.Positioner sideOffset={6} align="start" alignItemWithTrigger={false} className="z-50 outline-none">
+              <Select.Popup className="max-h-[min(360px,var(--available-height))] w-[min(calc(100vw-32px),300px)] overflow-y-auto rounded-[18px] bg-(--a-card) p-1.5 shadow-[0_16px_48px_rgb(44_44_44/.18),0_0_0_1px_rgb(44_44_44/.06)] outline-none">
+                {options.map((o) => (
+                  <Select.Item
+                    key={o.code}
+                    value={o.code}
+                    className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl pr-3 pl-2 text-[15px] text-ink outline-none select-none data-highlighted:bg-[color-mix(in_srgb,var(--a-sand)_50%,var(--a-card))] data-selected:bg-background"
+                  >
+                    <Bandera code={o.code} />
+                    <Select.ItemText className="min-w-0 flex-1 truncate">{o.name}</Select.ItemText>
+                    <span className="text-(--a-txt2) tabular-nums">+{o.calling}</span>
+                    <Select.ItemIndicator>
+                      <Check aria-hidden className="size-4" />
+                    </Select.ItemIndicator>
+                  </Select.Item>
+                ))}
+              </Select.Popup>
+            </Select.Positioner>
+          </Select.Portal>
+        </Select.Root>
+        <input
+          ref={input}
+          id={id}
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel-national"
+          value={shown}
+          onChange={type}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="min-w-0 flex-1 rounded-r-full bg-transparent px-3.5 text-base text-ink tabular-nums outline-none"
+        />
+      </div>
+      {error ? <AFieldError id={`${id}-error`}>{error}</AFieldError> : null}
+    </div>
+  );
+}
+```
+
+Si los tipos de `Select` no aceptan algo de lo de arriba (por ejemplo `align` en `Positioner`), revisar sus `.d.ts` en `node_modules/@base-ui/react/select/` y ajustar el nombre del atributo, no la forma.
+
+- [ ] **Step 13: La foto y las banderas.** Crear `scripts/fotos-alumna.ts`:
 
 ```ts
 /**
- * Las fotos fijas de la app de la alumna (public/reservas), a partir de las de la web. Se corre a mano cuando cambien:
+ * La foto fija de la app de la alumna (public/reservas), a partir de las de la web. Se corre a mano cuando cambie:
  *   pnpm exec tsx scripts/fotos-alumna.ts <carpeta de la web>
- * - bienvenida.webp: la foto de la bienvenida del celular (prototipo: `fundadoras`).
- * - estudio-arcos.webp: la de la ventana «¿Qué quieres hacer?» en computadora.
+ * - estudio-arcos.webp: la columna del estudio en el horario sin cuenta de computadora (`pubPc` en el diseño).
  */
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
 
-const FOTOS = [
-  ['public/images/estudio/fundadoras-estudio-pilates.webp', 'bienvenida.webp', 1200],
-  ['public/images/studio/studio-arcos.webp', 'estudio-arcos.webp', 900],
-] as const;
+const FOTOS = [['public/images/studio/studio-arcos.webp', 'estudio-arcos.webp', 900]] as const;
 
 async function main() {
   const web = process.argv[2];
@@ -2689,19 +3237,55 @@ main().catch((error) => {
 });
 ```
 
-Run: `P exec tsx scripts/fotos-alumna.ts ../../web`
-Expected: dos líneas (`bienvenida.webp: …` y `estudio-arcos.webp: …`) y los dos archivos en `public/reservas/`. Desde `luma\reservas` la carpeta de la web sería `../web`; desde este worktree es `../../web`.
+Crear `scripts/banderas-alumna.ts`:
 
-- [ ] **Step 10: Revisar.**
+```ts
+/**
+ * Las banderas de la lada (public/reservas/banderas/<país>.svg), copiadas de country-flag-icons. Se usan las
+ * cuadradas (1x1) si el paquete las trae, porque se recortan en círculo; si no, las de 3x2. Se corre a mano
+ * cuando se actualice el paquete:
+ *   pnpm exec tsx scripts/banderas-alumna.ts
+ */
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { getCountries } from 'libphonenumber-js/min';
+
+const base = resolve('node_modules/country-flag-icons');
+const from = existsSync(resolve(base, '1x1')) ? resolve(base, '1x1') : resolve(base, '3x2');
+const out = resolve('public/reservas/banderas');
+mkdirSync(out, { recursive: true });
+
+let copied = 0;
+const missing: string[] = [];
+for (const code of getCountries()) {
+  const file = resolve(from, `${code}.svg`);
+  if (!existsSync(file)) {
+    missing.push(code);
+    continue;
+  }
+  copyFileSync(file, resolve(out, `${code}.svg`));
+  copied++;
+}
+console.log(`${copied} banderas en public/reservas/banderas (de ${from.endsWith('1x1') ? '1x1' : '3x2'})`);
+if (missing.length) console.log(`Sin bandera (su círculo queda vacío): ${missing.join(', ')}`);
+```
+
+Run: `P exec tsx scripts/fotos-alumna.ts ../../web`
+Expected: `estudio-arcos.webp: …` y el archivo en `public/reservas/`. Desde este worktree la carpeta de la web es `../../web`.
+
+Run: `P exec tsx scripts/banderas-alumna.ts`
+Expected: unas 240 banderas en `public/reservas/banderas/` (`MX.svg`, `US.svg`, `CA.svg`…) y, si hay, la lista de los países sin bandera.
+
+- [ ] **Step 14: Revisar.**
 
 Run: `P exec tsc --noEmit` y `P lint`
 Expected: sin errores.
 
-- [ ] **Step 11: Commit.**
+- [ ] **Step 15: Commit.**
 
 ```bash
-git add src/app/alumna/alumna.css src/app/alumna/layout.tsx src/components/alumna scripts/fotos-alumna.ts public/reservas
-git commit -m "Alumnas: las piezas de pantalla (botón, campo, hoja o ventana y casillas del código)"
+git add package.json pnpm-lock.yaml src/app/alumna/alumna.css src/app/alumna/layout.tsx src/components/alumna scripts/fotos-alumna.ts scripts/banderas-alumna.ts public/reservas
+git commit -m "Alumnas: las piezas de la línea de la web (botón, campo, hoja o ventana, código, No / Sí, permiso, pasos y lada)"
 ```
 
 ---
@@ -2768,9 +3352,9 @@ Cambiar la línea que importa del esquema por:
 Y justo antes de `// Fotos para subir desde el navegador (no van a git).`:
 
 ```ts
-    // La app de las alumnas. Sofía ya completó sus datos: con ella entra alumna.setup.ts. Carla también: es
-    // solo para la prueba de cerrar sesión (armazon.alumna.ts), que deja su sesión sin valor.
-    const datos = { emailVerified: true, phone: '+52 998 214 5530', birthDate: '1995-03-14', termsAcceptedAt: new Date(), termsVersion: '2026-11', memberSince: '2026-08-03' };
+    // La app de las alumnas. Sofía ya terminó la primera vez (sus datos y Conócete): con ella entra alumna.setup.ts.
+    // Carla también: es solo para la prueba de cerrar sesión (cuenta.alumna.ts), que deja su sesión sin valor.
+    const datos = { emailVerified: true, phone: '+52 998 214 5530', birthDate: '1995-03-14', termsAcceptedAt: new Date(), termsVersion: '2026-11', memberSince: '2026-08-03', healthAskedAt: new Date() };
     await db.insert(student).values([
       { id: randomUUID(), name: 'Sofía', lastName: 'Martínez', email: 'sofia@prueba.mx', ...datos },
       { id: randomUUID(), name: 'Carla', lastName: 'Rivas', email: 'carla@prueba.mx', ...datos },
@@ -2799,9 +3383,9 @@ export const esComputadora = (page: Page) => (page.viewportSize()?.width ?? 0) >
 /** Un correo distinto por proyecto: las dos corridas (celular y computadora) comparten la base. */
 export const correoDe = (page: Page, nombre: string) => `${nombre}-${esComputadora(page) ? 'compu' : 'cel'}@prueba.mx`;
 
-/** En «Entra a tu cuenta»: escribe el correo y pide el código. */
+/** En Entrar: escribe el correo y pide el código. */
 export async function pedirCodigo(page: Page, correo: string) {
-  await page.getByLabel(/correo/i).fill(correo);
+  await page.getByLabel('Tu correo').fill(correo);
   await page.getByRole('button', { name: 'Enviarme un código' }).click();
   await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
 }
@@ -2885,40 +3469,39 @@ git commit -m "Pruebas de navegador: la app de las alumnas por su dirección, a 
 
 ---
 
-### Task 11: Entrar: bienvenida, Google o correo, tu código y «¿Cómo te llamas?»
+### Task 11: La primera vez: Entrar, el código, Tus datos y Conócete
 
-Todo vive en `/entrar` (spec, sección 5, «Entrar y cuenta nueva»):
+Todo vive en `/entrar`, que es el horario sin cuenta con una sola hoja (celular) o ventana (computadora) encima. La hoja cambia de contenido sin cerrarse (spec, sección 5, «Entrar y cuenta nueva»):
 
-| Paso | Celular (menos de 1024 px) | Computadora |
-|---|---|---|
-| `inicio` | La bienvenida a pantalla completa (prototipo `ver.html#bienvenida`), sin hoja | La vitrina con la ventana «¿Qué quieres hacer?» encima (`index.html#`) |
-| `correo` | Hoja «Entra para apartar tu lugar.» | Ventana «Entra a tu cuenta» o «Crea tu cuenta» |
-| `codigo` | Hoja «Escribe tu código.» (`nueva`) | La misma ventana |
-| `datos` | Hoja «¿Cómo te llamas?» (`datos`) | La misma ventana |
+| Lo que se ve | Renglón del diseño (computadora) | Ventana | Se cierra |
+|---|---|---|---|
+| Entrar: «Qué gusto verte.» | 2 · Entrar (`compu-2-entrar.png`) | 400 px | Sí: lleva a `/` |
+| Escribe tu código | 3 · Código (`compu-3-codigo.png` y `compu-3-codigo-equivocado.png`) | 400 px | Sí: regresa a Entrar |
+| Paso 1 · Tus datos | 4 · Tus datos (`compu-4-tus-datos.png`) | 440 px | No |
+| Paso N · Conócete | 7 · Conócete (`compu-7-conocete.png`) | 560 px | No (se salta con «Ahora no…») |
 
-Capturas de la entrada, ya hechas: `..\..\research\diseno-ui-ux\reservas-celular-desde-compu\shots\entrada\` (`cel-bienvenida.png`, `cel-entrar.png`, `pc-elige.png`, `pc-crear.png`) y `shots\cel2\nueva.png` y `datos.png`.
+Las capturas están en `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\referencia-2b\`. En celular es el mismo contenido en la hoja que sube.
 
 Cómo se mueve:
 
-- La hoja o ventana es una sola y cambia de contenido; no se cierra entre pasos.
-- `/entrar` a secas empieza en `inicio`. `/entrar?paso=correo` (el «Entrar» de la vitrina), `/entrar?crear=1` («Registrarme») y `/entrar?volver=/clase/…` (tocó una clase sin cuenta) empiezan en `correo`, con la vitrina de fondo también en celular.
-- Con sesión y datos completos, `/entrar` manda a donde iba. Con sesión y sin datos, empieza en `datos`.
-- `datos` no se cierra: sin ✕, y ni Escape ni tocar afuera hacen nada (igual que `inicio` en computadora). Su única salida es «Usar otro correo», que cierra la sesión y abre `/entrar?paso=correo`.
-- Al terminar, la página se va completa a su destino (`window.location.assign`): así el armazón se pinta ya con su sesión.
-- En `inicio` de computadora, la opción «Entrar a mi cuenta» va en carbón, como en el prototipo (`.op.pri`).
+- Sin sesión, `/entrar` empieza en Entrar. Con sesión y un paso pendiente, empieza en ese paso. Con sesión y sin pasos pendientes, manda a donde iba.
+- Después del código, y después de cada paso, pregunta al servidor qué sigue (`entryStateAction`): el paso que falta o, si ya no hay, la página se va completa a su destino (`window.location.assign`), así el armazón se pinta ya con su sesión.
+- Qué pantalla corresponde a cada paso lo dice `STEP_SCREENS` en `entrar-flow.tsx`. El 3 agrega ahí «plan».
+- Tus datos no se cierra: su salida es «Usar otro correo», que cierra la sesión y vuelve a Entrar.
+- El texto del código equivocado es el del usuario: «Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?» (la captura de referencia todavía dice «¿Lo intentas otra vez?»).
 
-Además, esta tarea deja `/` funcionando en su forma mínima: sin cuenta, la vitrina (solo su barra de arriba); con cuenta, el título «Horario». El armazón llega en la tarea 12 y el horario, en el 2c.
+Además, esta tarea deja `/` en su forma mínima: sin cuenta, el marco del horario sin cuenta (`Vitrina`); con cuenta, el título «Horario». El armazón llega en la tarea 12 y el horario, en el 2c.
 
 **Files:**
 - Create: `src/lib/alumna/auth-messages.ts`
 - Create: `src/components/alumna/vitrina.tsx`
+- Create: `src/components/alumna/conocete-form.tsx`
 - Create: `src/app/alumna/entrar/page.tsx`
 - Create: `src/app/alumna/entrar/entrar-flow.tsx`
-- Create: `src/app/alumna/entrar/welcome.tsx`
-- Create: `src/app/alumna/entrar/choice-step.tsx`
 - Create: `src/app/alumna/entrar/email-step.tsx`
 - Create: `src/app/alumna/entrar/code-step.tsx`
 - Create: `src/app/alumna/entrar/profile-step.tsx`
+- Create: `src/app/alumna/entrar/conocete-step.tsx`
 - Create: `src/app/alumna/entrar/legal-line.tsx`
 - Create: `src/app/alumna/(app)/layout.tsx`
 - Create: `src/app/alumna/(app)/page.tsx`
@@ -2937,7 +3520,7 @@ Y al final del archivo:
 ```ts
 describe('lo que se le dice cuando algo no sale al entrar', () => {
   it.each([
-    [{ status: 400, code: 'INVALID_OTP' }, 'Ese código no es. Revisa los 6 números.'],
+    [{ status: 400, code: 'INVALID_OTP' }, 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?'],
     [{ status: 400, code: 'OTP_EXPIRED' }, 'Ese código ya venció. Pide uno nuevo.'],
     [{ status: 403, code: 'TOO_MANY_ATTEMPTS' }, 'Ese código ya no sirve. Pide uno nuevo.'],
     [{ status: 403, code: 'CUENTA_DESACTIVADA' }, 'Tu cuenta está en pausa. Escríbenos y lo vemos.'],
@@ -2965,7 +3548,8 @@ export type AuthError = { status?: number; code?: string };
 export const GOOGLE_FAILED = 'No pudimos entrar con Google. Intenta de nuevo o usa tu correo.';
 
 const BY_CODE: Record<string, string> = {
-  INVALID_OTP: 'Ese código no es. Revisa los 6 números.',
+  // El texto que eligió el usuario el 2026-12-01.
+  INVALID_OTP: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?',
   OTP_EXPIRED: 'Ese código ya venció. Pide uno nuevo.',
   // Al cuarto intento el código deja de servir (src/lib/alumna-auth.ts).
   TOO_MANY_ATTEMPTS: 'Ese código ya no sirve. Pide uno nuevo.',
@@ -2990,9 +3574,9 @@ Expected: PASS.
 import { expect, test as setup } from '@playwright/test';
 import { ALUMNA, SOFIA, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
 
-// Sofía ya tiene sus datos (scripts/e2e-prepare.ts): entra una vez y las demás pruebas usan su sesión.
+// Sofía ya terminó la primera vez (scripts/e2e-prepare.ts): entra una vez y las demás pruebas usan su sesión.
 setup('sesión de la alumna', async ({ page }) => {
-  await visit(page, '/entrar?paso=correo');
+  await visit(page, '/entrar');
   await pedirCodigo(page, SOFIA);
   await escribirCodigo(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible({ timeout: 60_000 });
@@ -3003,104 +3587,145 @@ setup('sesión de la alumna', async ({ page }) => {
 Crear `tests/e2e/entrar.alumna.ts`:
 
 ```ts
-import { expect, test } from '@playwright/test';
-import { CODIGO, PANEL_URL, correoDe, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { CODIGO, PANEL_URL, correoDe, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+
+/** Entra con un correo nuevo y llega a Tus datos. */
+async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'): Promise<Locator> {
+  await visit(page, entrar);
+  await pedirCodigo(page, correoDe(page, nombre));
+  await escribirCodigo(page);
+  const hoja = page.getByRole('dialog');
+  await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  return hoja;
+}
+
+/** Llena Tus datos y sigue. */
+async function llenarDatos(hoja: Locator) {
+  await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
+  await hoja.getByLabel('Apellido').fill('Solís');
+  await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+  await hoja.getByLabel('Día').fill('14');
+  await hoja.getByLabel('Mes').selectOption('03');
+  await hoja.getByLabel('Año').fill('1995');
+  await hoja.getByRole('button', { name: 'Continuar' }).click();
+  await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
+}
 
 test.describe('Entrar', () => {
-  test('sin cuenta, la dirección sola lleva a la bienvenida', async ({ page }) => {
+  test('sin cuenta se ve el horario, y Entrar va encima', async ({ page }) => {
     await visit(page, '/');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await revisarAccesibilidad(page);
+
+    await page.getByRole('link', { name: 'Entrar' }).click();
     await expect(page).toHaveURL(/\/entrar$/);
-    if (esComputadora(page)) {
-      const ventana = page.getByRole('dialog');
-      await expect(ventana.getByRole('heading', { name: '¿Qué quieres hacer?' })).toBeVisible();
-      await expect(ventana.getByRole('link', { name: /Ver el horario/ })).toBeVisible();
-      await expect(ventana.getByRole('button', { name: /Entrar a mi cuenta/ })).toBeVisible();
-      await expect(ventana.getByRole('button', { name: 'Crea tu cuenta' })).toBeVisible();
-    } else {
-      await expect(page.getByRole('heading', { level: 1, name: 'Tu lugar en el reformer.' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Ver horario y reservar' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Ya tengo cuenta' })).toBeVisible();
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-    }
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'Qué gusto verte.' })).toBeVisible();
+    await expect(hoja.getByText('Con tu correo entras a tu cuenta o creas una nueva.')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
+    await expect(hoja.getByText(/Al continuar aceptas los/)).toBeVisible();
     await revisarAccesibilidad(page);
+
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page).toHaveURL(/3100\/$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('se puede ver el horario sin cuenta, y desde ahí entrar', async ({ page }) => {
-    await visit(page, '/entrar');
-    await page.getByRole('link', { name: esComputadora(page) ? /Ver el horario/ : 'Ver horario y reservar' }).click();
-    await expect(page).toHaveURL(/\/\?ver=horario$/);
-    await page.getByRole('link', { name: esComputadora(page) ? 'Ya tengo cuenta' : 'Entrar' }).click();
-    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
-  });
-
-  test('cuenta nueva con un código, de punta a punta', async ({ page }) => {
+  test('cuenta nueva: código, Tus datos y Conócete, de punta a punta', async ({ page }) => {
     const correo = correoDe(page, 'nueva');
-    await visit(page, '/entrar?paso=correo');
-    await expect(page.getByRole('heading', { name: esComputadora(page) ? 'Entra a tu cuenta' : 'Entra para apartar tu lugar.' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
-    await revisarAccesibilidad(page);
-
+    await visit(page, '/entrar');
     await pedirCodigo(page, correo);
     await expect(page.getByText(`Lo mandamos a ${correo}.`)).toBeVisible();
     await revisarAccesibilidad(page);
 
     await escribirCodigo(page);
-    await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    await expect(hoja.getByText('Paso 1 de 2 · Tus datos')).toBeVisible();
     await revisarAccesibilidad(page);
 
-    // Sin sus datos no pasa, y dice qué falta.
-    await page.getByRole('button', { name: 'Continuar' }).click();
-    await expect(page.getByText('Escribe tu nombre.')).toBeVisible();
+    // Sin sus datos no pasa, y dice qué falta junto al campo.
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByText('Escribe tu nombre.')).toBeVisible();
+    await llenarDatos(hoja);
 
-    await page.getByLabel('Nombre', { exact: true }).fill('Renata');
-    await page.getByLabel('Apellido').fill('Solís');
-    await page.getByLabel('Celular', { exact: true }).fill('9982145530');
-    await page.getByLabel('Día').fill('14');
-    await page.getByLabel('Mes').selectOption('03');
-    await page.getByLabel('Año').fill('1995');
-    await page.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByText('Paso 2 de 2 · Conócete')).toBeVisible();
+    await revisarAccesibilidad(page);
+    const lesion = hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
+    await lesion.getByRole('button', { name: 'Sí' }).click();
+    await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
+    await hoja.getByLabel('Cuéntanos cuál').fill('Rodilla derecha operada en 2024');
+    await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
+    await hoja.getByLabel('Su nombre').fill('Laura Martínez');
+    await hoja.getByLabel('Su celular').fill('998 310 2244');
+
+    // Sin la casilla no guarda, y lo dice junto a ella.
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(hoja.getByText('Marca la casilla para guardar tus datos de salud.')).toBeVisible();
+    await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+    await expect(hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).toBeChecked();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
 
     await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();
     await expect(page).toHaveURL(/3100\/$/);
-
-    // Con sesión y sus datos, Entrar ya no se le enseña.
+    // Ya terminó la primera vez: Entrar no se le vuelve a enseñar.
     await page.goto('/entrar');
     await expect(page).toHaveURL(/3100\/$/);
   });
 
-  test('un código equivocado lo dice y deja intentar otra vez', async ({ page }) => {
-    await visit(page, '/entrar?paso=correo');
+  test('Conócete se puede saltar y no se le vuelve a pedir', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'salta');
+    await llenarDatos(hoja);
+    await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();
+    await page.goto('/entrar');
+    await expect(page).toHaveURL(/3100\/$/);
+  });
+
+  test('si cierra a la mitad, al volver sigue en el paso donde se quedó', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'mitad');
+    await llenarDatos(hoja);
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/entrar$/);
+    await expect(page.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
+    await expect(page.getByText('Paso 2 de 2 · Conócete')).toBeVisible();
+  });
+
+  test('si llegó tocando una clase, Conócete la lleva a elegir su lugar', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'clase', '/entrar?volver=/clase/demo');
+    await llenarDatos(hoja);
+    await expect(hoja.getByRole('button', { name: 'Guardar y elegir mi lugar' })).toBeVisible();
+  });
+
+  test('un código equivocado: las casillas se sacuden y lo dice pegado a ellas', async ({ page }) => {
+    await visit(page, '/entrar');
     await pedirCodigo(page, correoDe(page, 'equivocado'));
     await escribirCodigo(page, '000000');
-    await expect(page.getByRole('alert').filter({ hasText: 'Ese código no es. Revisa los 6 números.' })).toBeVisible();
-    await expect(page.getByLabel('Tu código de 6 números')).toHaveValue('');
+    await expect(page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enviarme otro código' })).toBeVisible();
     await escribirCodigo(page, CODIGO);
     await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
   });
 
-  test('«¿Cómo te llamas?» no se puede cerrar; «Usar otro correo» la saca de esa cuenta', async ({ page }) => {
-    const correo = correoDe(page, 'otro-correo');
-    await visit(page, '/entrar?paso=correo');
-    await pedirCodigo(page, correo);
-    await escribirCodigo(page);
-    const hoja = page.getByRole('dialog');
-    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  test('Tus datos no se puede cerrar; «Usar otro correo» la saca de esa cuenta', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'otro-correo');
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
-    await expect(hoja.getByText(correo)).toBeVisible();
+    await expect(hoja.getByText(correoDe(page, 'otro-correo'))).toBeVisible();
 
     await hoja.getByRole('button', { name: 'Usar otro correo' }).click();
-    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
-    // Ya sin sesión: Entrar empieza por la bienvenida, no por sus datos.
-    await page.goto('/entrar');
-    await expect(page.getByRole('link', { name: esComputadora(page) ? /Ver el horario/ : 'Ver horario y reservar' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Qué gusto verte.' })).toBeVisible();
+    // Ya sin sesión: la dirección sola vuelve a ser el horario sin cuenta.
+    await page.goto('/');
+    await expect(page).toHaveURL(/3100\/$/);
   });
 
   test('cada dirección tiene su propia entrada', async ({ page }) => {
     await page.goto(`${PANEL_URL}/entrar`);
     await expect(page.locator('#password')).toBeVisible();
-    await visit(page, '/entrar?paso=correo');
+    await visit(page, '/entrar');
     await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
     await expect(page.locator('#password')).toHaveCount(0);
   });
@@ -3110,7 +3735,7 @@ test.describe('Entrar, dentro de Instagram', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 356.0.0.24.108 (iPhone16,2; iOS 18_1; es_MX)' });
 
   test('solo ofrece el código y dice cómo abrirla en el navegador', async ({ page }) => {
-    await visit(page, '/entrar?paso=correo');
+    await visit(page, '/entrar');
     await expect(page.getByText('Estás dentro de Instagram.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continuar con Google' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
@@ -3123,42 +3748,57 @@ Avisar al usuario (puerto 3100) y correr:
 Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`
 Expected: FAIL. `alumna.setup.ts` no llega a «Horario»: `/entrar` todavía responde 404.
 
-- [ ] **Step 4: La vitrina.** Crear `src/components/alumna/vitrina.tsx`:
+- [ ] **Step 4: El horario sin cuenta (su marco).** Crear `src/components/alumna/vitrina.tsx`:
 
 ```tsx
-import { ChevronRight, User } from 'lucide-react';
+/* eslint-disable @next/next/no-img-element -- la foto ya sale recortada y comprimida en public/reservas (scripts/fotos-alumna.ts) */
+import { Clock, Users, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { aButton } from '@/components/alumna/button';
-import { Logo } from '@/components/alumna/logo';
-import { cn } from '@/lib/utils';
+import { Marca } from '@/components/alumna/marca';
+
+/** Una pastilla blanca de dato (`.dato` de linea.css). */
+function Dato({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) px-4 py-2 text-sm leading-5 font-medium whitespace-nowrap">
+      <Icon aria-hidden className="size-4" strokeWidth={1.6} />
+      {children}
+    </span>
+  );
+}
 
 /**
- * La página sin cuenta. El 2b trae solo su barra de arriba, con las entradas a la cuenta; el 2c le pone
- * dentro (como hijos) el horario de la semana y los precios. Prototipos: `index.html#entrada=no` en
- * computadora y el horario que se ve detrás de `nueva` en celular.
+ * El horario sin cuenta (renglón 1 de computadora, `pubPc` en el diseño; `compu-1-horario-sin-cuenta.png`): la
+ * cabecera con un solo botón «Entrar» y, en computadora, la columna del estudio con su foto alta. El 2b trae
+ * solo este marco; el 2c le pone dentro (como hijos) el horario de la semana y, abajo, los precios.
  */
 export function Vitrina({ children }: { children?: ReactNode }) {
   return (
     <div className="min-h-dvh bg-background">
-      <header className="mx-auto flex w-full max-w-[1200px] items-center gap-4 px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-3 lg:gap-5 lg:border-b lg:border-ink lg:px-10 lg:py-3">
-        <Logo className="h-[18px] lg:h-[22px]" />
-        <span className="hidden border-l border-border pl-5 text-xs leading-tight font-semibold tracking-[.12em] text-muted-foreground uppercase lg:inline">Pilates Reformer · Cancún</span>
+      <header className="mx-auto flex w-full max-w-[1280px] items-center gap-4 px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-3 lg:gap-8 lg:px-20 lg:py-4">
+        <Marca />
+        <span className="hidden text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase lg:inline">Pilates Reformer · Cancún</span>
         <span className="flex-1" />
-        <span className="hidden text-[15px] text-muted-foreground lg:inline">¿Ya eres alumna?</span>
-        <Link href="/entrar?paso=correo" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'hidden lg:inline-flex')}>
-          <User aria-hidden />
-          Ya tengo cuenta
-        </Link>
-        <Link href="/entrar?crear=1" className={cn(aButton({ size: 'sm' }), 'hidden lg:inline-flex')}>
-          Registrarme
-          <ChevronRight aria-hidden />
-        </Link>
-        <Link href="/entrar?paso=correo" className={cn(aButton({ variant: 'soft', size: 'sm' }), 'lg:hidden')}>
+        <Link href="/entrar" className={aButton({ size: 'sm' })}>
           Entrar
         </Link>
       </header>
-      <main>{children}</main>
+      <div className="mx-auto w-full max-w-[1200px] lg:grid lg:grid-cols-[284px_minmax(0,1fr)] lg:gap-12 lg:px-10 lg:pt-6 lg:pb-16">
+        <aside className="flex flex-col gap-6">
+          <div className="flex flex-col gap-3">
+            {/* En celular el título lo pone el horario (2c); aquí queda solo para el lector de pantalla. */}
+            <h1 className="sr-only lg:not-sr-only lg:font-heading lg:text-[34px] lg:leading-[1.1] lg:tracking-[-0.025em]">Tu lugar en el reformer.</h1>
+            <p className="hidden text-base leading-[1.625] text-(--a-txt2) lg:block">Pilates Reformer en Cancún. Clases de 50 minutos, máximo 5 personas.</p>
+          </div>
+          <div className="hidden flex-wrap gap-3 lg:flex">
+            <Dato icon={Clock}>50 min</Dato>
+            <Dato icon={Users}>Máx. 5 personas</Dato>
+          </div>
+          <img src="/reservas/estudio-arcos.webp" alt="El salón del estudio, con sus espejos de arco" className="hidden aspect-[284/424] w-full rounded-[24px] object-cover lg:block" />
+        </aside>
+        <main className="min-w-0">{children}</main>
+      </div>
     </div>
   );
 }
@@ -3167,20 +3807,19 @@ export function Vitrina({ children }: { children?: ReactNode }) {
 - [ ] **Step 5: El renglón legal.** Crear `src/app/alumna/entrar/legal-line.tsx`:
 
 ```tsx
+import { aInlineLink } from '@/components/alumna/text-link';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
 
-const LINK = 'font-medium text-em underline decoration-1 underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-em';
-
-/** «Al continuar aceptas…». Las ligas abren la web del estudio en otra pestaña (el 2f trae la página propia). */
+/** «Al continuar aceptas…», al pie de Entrar. Las ligas abren la web del estudio en otra pestaña (el 2f trae la página propia). */
 export function LegalLine() {
   return (
-    <p className="text-center text-sm text-muted-foreground">
+    <p className="text-sm leading-normal text-(--a-txt2)">
       Al continuar aceptas los{' '}
-      <a href={TERMS_URL} target="_blank" rel="noreferrer" className={LINK}>
+      <a href={TERMS_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
         Términos
       </a>{' '}
       y el{' '}
-      <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={LINK}>
+      <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
         Aviso de privacidad
       </a>
       .
@@ -3189,106 +3828,16 @@ export function LegalLine() {
 }
 ```
 
-- [ ] **Step 6: La bienvenida del celular.** Crear `src/app/alumna/entrar/welcome.tsx`:
-
-```tsx
-/* eslint-disable @next/next/no-img-element -- la foto ya sale recortada y comprimida en public/reservas (scripts/fotos-alumna.ts) */
-import { ChevronRight } from 'lucide-react';
-import Link from 'next/link';
-import { AButton, aButton } from '@/components/alumna/button';
-import { Logo } from '@/components/alumna/logo';
-import { cn } from '@/lib/utils';
-
-const step = (i: number) => ({ '--i': i }) as React.CSSProperties;
-
-/** La bienvenida, a pantalla completa y solo en celular (prototipo `ver.html#bienvenida`, `.bv` en cel2\p3.js). */
-export function Welcome({ onEnter }: { onEnter: () => void }) {
-  return (
-    <main className="relative h-dvh overflow-hidden text-surface">
-      <img src="/reservas/bienvenida.webp" alt="" fetchPriority="high" className="settle absolute inset-0 size-full object-cover object-[38%_50%]" />
-      <div aria-hidden className="absolute inset-0 bg-[linear-gradient(180deg,rgba(30,22,16,.34)_0%,rgba(30,22,16,0)_30%,rgba(30,22,16,.2)_52%,rgba(30,22,16,.86)_100%)]" />
-      <Logo className="absolute top-[calc(env(safe-area-inset-top)+12px)] left-[22px] h-5" />
-      <div className="absolute inset-x-[22px] bottom-[calc(env(safe-area-inset-bottom)+24px)] flex flex-col gap-3">
-        <h1 className="rise font-photo text-[44px] leading-[1.04] tracking-[-.02em]">
-          Tu lugar en el <em className="text-(--a-ambar) italic">reformer.</em>
-        </h1>
-        <p className="rise text-[17px] text-[#f3ecdd]" style={step(1)}>
-          Pilates Reformer en Cancún. Clases de 50 minutos, máximo 5 personas.
-        </p>
-        <Link href="/?ver=horario" className={cn(aButton({ variant: 'light', size: 'lg', block: true }), 'rise')} style={step(2)}>
-          Ver horario y reservar
-          <ChevronRight aria-hidden />
-        </Link>
-        <AButton variant="glass" size="lg" block className="rise" style={step(3)} onClick={onEnter}>
-          Ya tengo cuenta
-        </AButton>
-      </div>
-    </main>
-  );
-}
-```
-
-- [ ] **Step 7: «¿Qué quieres hacer?» (computadora).** Crear `src/app/alumna/entrar/choice-step.tsx`:
-
-```tsx
-import { CalendarDays, ChevronRight, User } from 'lucide-react';
-import Link from 'next/link';
-import { ASheetBody, ASheetHeader } from '@/components/alumna/sheet';
-import { cn } from '@/lib/utils';
-
-const OPTION =
-  'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 rounded-[10px] px-4 py-[13px] text-left outline-none transition-[box-shadow,background-color] duration-(--t-base) focus-visible:ring-2 focus-visible:ring-em focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none';
-
-function Text({ title, detail, soft }: { title: string; detail: string; soft: string }) {
-  return (
-    <span className="min-w-0">
-      <span className="block font-heading text-[19px] leading-[1.2]">{title}</span>
-      <span className={cn('mt-0.5 block text-[14.5px]', soft)}>{detail}</span>
-    </span>
-  );
-}
-
-/**
- * El primer paso en computadora (prototipo `index.html#`, ventana `elige`). «Entrar a mi cuenta» va en carbón,
- * como en el prototipo (`.op.pri`).
- */
-export function ChoiceStep({ onEnter, onCreate }: { onEnter: () => void; onCreate: () => void }) {
-  return (
-    <>
-      <ASheetHeader eyebrow="Bienvenida a LÜMA" title="¿Qué quieres hacer?" />
-      <ASheetBody className="gap-3">
-        <Link href="/?ver=horario" className={cn(OPTION, 'bg-surface shadow-[inset_0_0_0_1px_var(--line)] hover:shadow-[inset_0_0_0_1.5px_var(--ink)]')}>
-          <CalendarDays aria-hidden className="size-[26px] text-em" strokeWidth={1.7} />
-          <Text title="Ver el horario" detail="Sin cuenta: mira las clases de la semana y los precios." soft="text-muted-foreground" />
-          <ChevronRight aria-hidden className="size-5" />
-        </Link>
-        <button type="button" onClick={onEnter} className={cn(OPTION, 'bg-ink text-background hover:bg-[#3a3836]')}>
-          <User aria-hidden className="size-[26px] text-[#eebfb3]" strokeWidth={1.7} />
-          <Text title="Entrar a mi cuenta" detail="Reserva, cambia o cancela tus clases." soft="text-background/80" />
-          <ChevronRight aria-hidden className="size-5" />
-        </button>
-        <p className="mt-0.5 text-base text-muted-foreground">
-          ¿Primera vez?{' '}
-          <button type="button" onClick={onCreate} className="min-h-11 font-medium text-em underline decoration-1 underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-em">
-            Crea tu cuenta
-          </button>
-        </p>
-      </ASheetBody>
-    </>
-  );
-}
-```
-
-- [ ] **Step 8: Google o correo.** Crear `src/app/alumna/entrar/email-step.tsx`:
+- [ ] **Step 6: Entrar.** Crear `src/app/alumna/entrar/email-step.tsx`:
 
 ```tsx
 'use client';
 
-import { Info } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { AField } from '@/components/alumna/field';
-import { ASheetBody, ASheetHeader } from '@/components/alumna/sheet';
+import { ANotice } from '@/components/alumna/notice';
+import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { GOOGLE_FAILED, authMessage, type AuthError } from '@/lib/alumna/auth-messages';
 import type { InApp } from '@/lib/alumna/in-app';
@@ -3301,19 +3850,15 @@ const offline = (): { error: AuthError } => ({ error: {} });
 function GoogleMark() {
   return (
     <svg aria-hidden viewBox="0 0 24 24" className="size-5">
-      <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.5 5.5 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z" />
-      <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z" />
-      <path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.3a12 12 0 0 0 0 10.8l4-3.1z" />
-      <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8L20 3.1A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z" />
+      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
+      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
+      <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z" />
+      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
     </svg>
   );
 }
 
 type Props = {
-  /** Ventana de computadora: cambian los textos (prototipo `index.html`, ventana `entrar`). */
-  desktop: boolean;
-  /** Llegó por «Crea tu cuenta» o «Registrarme». Es el mismo paso, con otro título. */
-  create: boolean;
   google: boolean;
   inApp: InApp;
   email: string;
@@ -3325,7 +3870,11 @@ type Props = {
   googleFailed: boolean;
 };
 
-export function EmailStep({ desktop, create, google, inApp, email, onEmail, onSent, next, googleFailed }: Props) {
+/**
+ * Entrar (renglón 2 de computadora, con `ELECCIONES-V7.md`): una sola bienvenida para quien ya tiene cuenta y para
+ * quien llega por primera vez. Primero el correo, después Google, y lo legal abajo. Sin foto.
+ */
+export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleFailed }: Props) {
   const [busy, setBusy] = useState<'correo' | 'google' | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(googleFailed ? GOOGLE_FAILED : null);
@@ -3349,9 +3898,7 @@ export function EmailStep({ desktop, create, google, inApp, email, onEmail, onSe
   async function withGoogle() {
     setNotice(null);
     setBusy('google');
-    const { error } = await alumnaAuthClient.signIn
-      .social({ provider: 'google', callbackURL: `/entrar?volver=${encodeURIComponent(next)}`, errorCallbackURL: '/entrar?paso=correo&error=google' })
-      .catch(offline);
+    const { error } = await alumnaAuthClient.signIn.social({ provider: 'google', callbackURL: `/entrar?volver=${encodeURIComponent(next)}`, errorCallbackURL: '/entrar?error=google' }).catch(offline);
     // Si salió bien, el navegador ya va camino a Google: el botón se queda «cargando».
     if (error) {
       setBusy(null);
@@ -3359,91 +3906,66 @@ export function EmailStep({ desktop, create, google, inApp, email, onEmail, onSe
     }
   }
 
-  const lead = desktop
-    ? create
-      ? 'Toma un minuto. Con ella reservas, cambias y cancelas tus clases.'
-      : 'Si es tu primera vez, con esto mismo se crea tu cuenta.'
-    : 'Así ves tu saldo y tus clases desde cualquier celular.';
-
   return (
     <>
-      {desktop ? (
-        <ASheetHeader eyebrow="Tu cuenta de LÜMA" title={create ? 'Crea tu cuenta' : 'Entra a tu cuenta'} />
-      ) : (
-        <ASheetHeader
-          title={
-            <>
-              Entra para apartar tu <em className="hl">lugar.</em>
-            </>
-          }
+      <ASheetHeader title="Qué gusto verte." lead="Con tu correo entras a tu cuenta o creas una nueva." />
+      {notice ? <ANotice tone="error">{notice}</ANotice> : null}
+      <form onSubmit={send} noValidate className="flex flex-col gap-4">
+        <AField
+          id="correo"
+          label="Tu correo"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="nombre@correo.com"
+          value={email}
+          onChange={(e) => onEmail(e.target.value)}
+          error={fieldError ?? undefined}
         />
-      )}
-      <ASheetBody>
-        <p className="text-[17px] text-muted-foreground lg:text-base">{lead}</p>
-        {notice ? (
-          <p role="alert" className="rounded-[14px] bg-err-soft px-4 py-3 font-medium text-err-ink">
-            {notice}
-          </p>
-        ) : null}
-        {google && !inApp ? (
-          <>
-            <AButton variant="social" size="lg" block loading={busy === 'google'} disabled={busy !== null} onClick={withGoogle}>
-              <GoogleMark />
-              Continuar con Google
-            </AButton>
-            <p className="flex items-center gap-3 text-[15px] text-muted-foreground before:h-px before:flex-1 before:bg-border before:content-[''] after:h-px after:flex-1 after:bg-border after:content-['']">o con tu correo</p>
-          </>
-        ) : null}
-        {google && inApp ? (
-          <div className="flex items-start gap-3 rounded-[14px] bg-tint px-4 py-3.5 leading-[1.45]">
-            <Info aria-hidden className="mt-0.5 size-5 shrink-0" />
-            <p>
-              <b className="font-medium">Estás dentro de {inApp === 'instagram' ? 'Instagram' : 'Facebook'}.</b> Para entrar con Google, ábrela en tu navegador: toca los tres puntos y elige «Abrir en el navegador». Con tu correo puedes seguir aquí.
-            </p>
-          </div>
-        ) : null}
-        <form onSubmit={send} noValidate className="flex flex-col gap-4 lg:gap-2.5">
-          <AField
-            id="correo"
-            label={desktop ? 'Correo' : 'Tu correo'}
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder={desktop ? 'tu@correo.com' : 'nombre@correo.com'}
-            value={email}
-            onChange={(e) => onEmail(e.target.value)}
-            error={fieldError ?? undefined}
-          />
-          <AButton type="submit" size="lg" block loading={busy === 'correo'} disabled={busy !== null}>
-            Enviarme un código
+        <AButton type="submit" block loading={busy === 'correo'} disabled={busy !== null}>
+          Enviarme un código
+        </AButton>
+      </form>
+      {google && !inApp ? (
+        <>
+          <p className="text-center text-sm text-(--a-txt2)">o</p>
+          <AButton variant="outline" block loading={busy === 'google'} disabled={busy !== null} onClick={withGoogle}>
+            <GoogleMark />
+            Continuar con Google
           </AButton>
-        </form>
-        {desktop ? null : <p className="text-center text-sm text-muted-foreground">¿Primera vez? Es el mismo paso: así queda creada tu cuenta.</p>}
+        </>
+      ) : null}
+      {google && inApp ? (
+        <ANotice>
+          <b className="font-medium text-ink">Estás dentro de {inApp === 'instagram' ? 'Instagram' : 'Facebook'}.</b> Para entrar con Google, ábrela en tu navegador: toca los tres puntos y elige «Abrir en el navegador». Con tu correo puedes seguir aquí.
+        </ANotice>
+      ) : null}
+      <ASheetFooter>
         <LegalLine />
-      </ASheetBody>
+      </ASheetFooter>
     </>
   );
 }
 ```
 
-- [ ] **Step 9: Escribe tu código.** Crear `src/app/alumna/entrar/code-step.tsx`:
+- [ ] **Step 7: Escribe tu código.** Crear `src/app/alumna/entrar/code-step.tsx`:
 
 ```tsx
 'use client';
 
 import { Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { CodeInput } from '@/components/alumna/code-input';
-import { ASheetBody, ASheetHeader } from '@/components/alumna/sheet';
+import { ACodeInput } from '@/components/alumna/code-input';
+import { ASheetHeader } from '@/components/alumna/sheet';
+import { ATextLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { authMessage, type AuthError } from '@/lib/alumna/auth-messages';
 
 /** Cuánto espera para poder pedir otro código. */
 const RESEND_SECONDS = 30;
 const offline = (): { error: AuthError } => ({ error: {} });
-const LINK = 'min-h-11 font-medium text-em underline decoration-1 underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-em';
 
 type Props = {
   email: string;
@@ -3452,11 +3974,15 @@ type Props = {
   onEntered: () => Promise<void>;
 };
 
-/** Prototipo `nueva` (hoja `codigo` en cel2\r2.js). Al sexto número entra sola, sin botón. */
+/**
+ * Escribe tu código (renglón 3 de computadora). Al sexto número entra sola, sin botón. Si el código no es, las
+ * casillas se sacuden y el aviso va pegado a ellas, en tierra (`codigoErrPc` con «pegado a las casillas»).
+ */
 export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shake, setShake] = useState(0);
   const [sentAgain, setSentAgain] = useState(false);
   const [wait, setWait] = useState(RESEND_SECONDS);
 
@@ -3473,14 +3999,23 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     const { error: failed } = await alumnaAuthClient.signIn.emailOtp({ email, otp: value }).catch(offline);
     if (failed) {
       setBusy(false);
-      setCode('');
       setError(authMessage(failed));
-      // El campo perdió el foco al quedar ocupado: regresa a él para escribir otra vez.
-      requestAnimationFrame(() => document.getElementById('codigo')?.focus());
+      setShake((n) => n + 1);
+      // Los números se quedan a la vista y seleccionados: al escribir, el primero los reemplaza.
+      requestAnimationFrame(() => {
+        const el = document.getElementById('codigo') as HTMLInputElement | null;
+        el?.focus();
+        el?.select();
+      });
       return;
     }
     // Sigue «Entrando…» hasta que la hoja cambie de paso o la página se vaya.
     await onEntered();
+  }
+
+  function type(value: string) {
+    if (error) setError(null);
+    setCode(value);
   }
 
   async function resend() {
@@ -3497,85 +4032,67 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
 
   return (
     <>
-      <ASheetHeader
-        title={
-          <>
-            Escribe tu <em className="hl">código.</em>
-          </>
-        }
-      />
-      <ASheetBody>
-        <p className="text-[17px] text-muted-foreground lg:text-base">Lo mandamos a {email}.</p>
-        <CodeInput value={code} onChange={setCode} onComplete={check} disabled={busy} errorId={error ? 'codigo-error' : undefined} />
+      <ASheetHeader title="Escribe tu código." lead={`Lo mandamos a ${email}.`} />
+      <div className="flex flex-col gap-3">
+        <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         {error ? (
-          <p id="codigo-error" role="alert" className="font-medium text-err">
+          <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-center text-sm leading-[1.4] font-medium text-em">
+            <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
             {error}
           </p>
         ) : null}
-        <p role="status" className="text-muted-foreground empty:hidden">
-          {busy ? 'Entrando…' : sentAgain ? 'Te mandamos un código nuevo.' : ''}
-        </p>
-        <div className="flex min-h-11 items-center justify-between gap-3 text-[15px] text-muted-foreground">
-          {wait > 0 ? (
-            <span>Reenviar en 0:{String(wait).padStart(2, '0')}</span>
-          ) : (
-            <button type="button" onClick={resend} disabled={busy} className={LINK}>
-              Reenviar el código
-            </button>
-          )}
-          <button type="button" onClick={onChangeEmail} disabled={busy} className={LINK}>
-            Cambiar correo
-          </button>
-        </div>
-        <div className="flex items-start gap-3 rounded-[14px] bg-tint px-4 py-3.5 leading-[1.45]">
-          <Info aria-hidden className="mt-0.5 size-5 shrink-0" />
-          <p>¿Primera vez? Con este código queda creada tu cuenta. No hay contraseña ni registro aparte.</p>
-        </div>
-      </ASheetBody>
+      </div>
+      <p role="status" className="text-center text-sm text-(--a-txt2) empty:hidden">
+        {busy ? 'Entrando…' : sentAgain ? 'Te mandamos un código nuevo.' : ''}
+      </p>
+      <div className="flex items-center justify-between gap-3">
+        {wait > 0 && !error ? (
+          <span className="text-sm text-(--a-txt2)">Reenviar en 0:{String(wait).padStart(2, '0')}</span>
+        ) : (
+          <ATextLink onClick={resend} disabled={busy}>
+            Enviarme otro código
+          </ATextLink>
+        )}
+        <ATextLink onClick={onChangeEmail} disabled={busy}>
+          Cambiar correo
+        </ATextLink>
+      </div>
     </>
   );
 }
 ```
 
-- [ ] **Step 10: ¿Cómo te llamas?** Crear `src/app/alumna/entrar/profile-step.tsx`:
+- [ ] **Step 8: Tus datos.** Crear `src/app/alumna/entrar/profile-step.tsx`:
 
 ```tsx
 'use client';
 
+import { Cake, Smartphone, User } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
-import { AField, A_FIELD } from '@/components/alumna/field';
-import { ASheetBody, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
-import { PhoneField } from '@/components/phone-field';
-import { Input } from '@/components/ui/input';
+import { AField, AFieldError, AInput, A_SELECT } from '@/components/alumna/field';
+import { ANotice } from '@/components/alumna/notice';
+import { APhoneField } from '@/components/alumna/phone-field';
+import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
+import { AStepHeader } from '@/components/alumna/step-header';
+import { aInlineLink } from '@/components/alumna/text-link';
 import { NETWORK_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 import { saveProfileAction } from '../_acciones/perfil';
-import { LegalLine } from './legal-line';
+import type { StepScreenProps } from './entrar-flow';
 
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const digits = (v: string) => v.replace(/\D/g, '');
-const SELECT =
-  'select-chevron w-full min-w-0 rounded-(--r-m) border-[1.5px] border-(--field) bg-surface pr-10 pl-4 text-ink outline-none transition-[border-color,box-shadow] duration-(--t-fast) hover:border-ink focus-visible:border-ink focus-visible:shadow-[0_0_0_3px_var(--bg),0_0_0_6px_var(--em)] aria-invalid:border-err motion-reduce:transition-none';
-
-type Props = {
-  /** Lo que ya se sabe (con Google llega el nombre). */
-  initial: { name: string; lastName: string };
-  /** El correo con el que entró. */
-  email: string;
-  /** «Usar otro correo»: la única salida de este paso. */
-  onLeave: () => void;
-  onSaved: () => void;
-};
 
 /**
- * Prototipo `datos`, más la fecha de nacimiento (spec, sección 5): día, mes y año en un renglón.
- * Al continuar acepta Términos y Privacidad; el servidor guarda cuándo y qué versión.
- * No se puede cerrar ni saltar (la hoja va sin ✕): quien entró con un correo que no era sale con «Usar otro correo».
+ * Tus datos (renglón 4 de computadora, `datosPaso` con lada «bandera» e íconos en la etiqueta): nombre y apellido
+ * lado a lado, celular con su país y la fecha de nacimiento en tres campos. Al continuar acepta Términos y Privacidad;
+ * el servidor guarda cuándo y qué versión. No se puede cerrar: quien entró con un correo que no era sale con
+ * «Usar otro correo» (no está dibujado; PENDIENTES-FABLE.md).
  */
-export function ProfileStep({ initial, email, onLeave, onSaved }: Props) {
-  const [name, setName] = useState(initial.name);
-  const [lastName, setLastName] = useState(initial.lastName);
+export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps) {
+  const [name, setName] = useState(account.name);
+  const [lastName, setLastName] = useState(account.lastName);
   const [phone, setPhone] = useState('');
   const [day, setDay] = useState('');
   const [month, setMonth] = useState('');
@@ -3596,204 +4113,330 @@ export function ProfileStep({ initial, email, onLeave, onSaved }: Props) {
       setError({ field: result.field, message: result.message });
       return;
     }
-    // Sigue «cargando» hasta que la página se vaya a su destino.
-    onSaved();
+    // Sigue «cargando» hasta que se pinte el paso que sigue.
+    await onDone();
   }
 
   const birthError = errorOf('birthDate');
   return (
     <>
-      <ASheetHeader
-        eyebrow="Tu cuenta ya está creada"
-        title={
-          <>
-            ¿Cómo te <em className="hl">llamas?</em>
-          </>
-        }
-      />
-      <ASheetBody>
-        <p className="text-[17px] text-muted-foreground lg:text-base">Con tu nombre apartamos tu lugar. Tu celular es por si cambia tu clase.</p>
-        <form id="datos" onSubmit={save} noValidate className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-2.5">
-            <AField id="nombre" label="Nombre" autoComplete="given-name" autoCapitalize="words" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} error={errorOf('name')} />
-            <AField id="apellido" label="Apellido" autoComplete="family-name" autoCapitalize="words" maxLength={60} value={lastName} onChange={(e) => setLastName(e.target.value)} error={errorOf('lastName')} />
+      <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="¿Cómo te llamas?" />
+      <form id="datos" onSubmit={save} noValidate className="flex flex-col gap-4">
+        <div className="grid grid-cols-2 gap-3">
+          <AField id="nombre" label="Nombre" icon={User} placeholder="Nombre" autoComplete="given-name" autoCapitalize="words" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} error={errorOf('name')} />
+          <AField id="apellido" label="Apellido" placeholder="Apellido" autoComplete="family-name" autoCapitalize="words" maxLength={60} value={lastName} onChange={(e) => setLastName(e.target.value)} error={errorOf('lastName')} />
+        </div>
+        <APhoneField id="celular" label="Celular" icon={Smartphone} value={phone} onChange={setPhone} error={errorOf('phone')} />
+        <fieldset className="flex min-w-0 flex-col gap-2">
+          <legend className="mb-2 flex items-center gap-1.5 text-sm leading-[21px] font-medium text-ink">
+            <Cake aria-hidden className="size-[15px] shrink-0" strokeWidth={1.6} />
+            Fecha de nacimiento
+          </legend>
+          <div className="grid grid-cols-[minmax(0,90fr)_minmax(0,169fr)_minmax(0,112fr)] gap-2.5">
+            <AInput aria-label="Día" inputMode="numeric" autoComplete="bday-day" placeholder="Día" maxLength={2} value={day} onChange={(e) => setDay(digits(e.target.value))} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'nacimiento-error' : undefined} className="px-4" />
+            <select aria-label="Mes" autoComplete="bday-month" value={month} onChange={(e) => setMonth(e.target.value)} aria-invalid={birthError ? true : undefined} className={cn(A_SELECT, !month && 'text-ink/50')}>
+              <option value="">Mes</option>
+              {MONTHS.map((m, i) => (
+                <option key={m} value={String(i + 1).padStart(2, '0')}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <AInput aria-label="Año" inputMode="numeric" autoComplete="bday-year" placeholder="Año" maxLength={4} value={year} onChange={(e) => setYear(digits(e.target.value))} aria-invalid={birthError ? true : undefined} className="px-4" />
           </div>
-          <PhoneField id="celular" label="Celular" value={phone} onChange={setPhone} error={errorOf('phone')} />
-          <fieldset className="min-w-0">
-            <legend className="mb-1.5 text-[15px] leading-snug font-medium">Fecha de nacimiento</legend>
-            <div className="grid grid-cols-[4.75rem_minmax(0,1fr)_5.75rem] gap-2.5">
-              <Input aria-label="Día" inputMode="numeric" autoComplete="bday-day" placeholder="Día" maxLength={2} value={day} onChange={(e) => setDay(digits(e.target.value))} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'nacimiento-error' : undefined} className={A_FIELD} />
-              <select aria-label="Mes" autoComplete="bday-month" value={month} onChange={(e) => setMonth(e.target.value)} aria-invalid={birthError ? true : undefined} className={cn(SELECT, A_FIELD, !month && 'text-muted-foreground')}>
-                <option value="">Mes</option>
-                {MONTHS.map((m, i) => (
-                  <option key={m} value={String(i + 1).padStart(2, '0')}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-              <Input aria-label="Año" inputMode="numeric" autoComplete="bday-year" placeholder="Año" maxLength={4} value={year} onChange={(e) => setYear(digits(e.target.value))} aria-invalid={birthError ? true : undefined} className={A_FIELD} />
-            </div>
-            {birthError ? (
-              <p id="nacimiento-error" role="alert" className="mt-1.5 text-[15px] font-medium text-err">
-                {birthError}
-              </p>
-            ) : null}
-          </fieldset>
-          {error && !error.field ? (
-            <p role="alert" className="rounded-[14px] bg-err-soft px-4 py-3 font-medium text-err-ink">
-              {error.message}
-            </p>
-          ) : null}
-        </form>
-        <p className="text-[15px] text-muted-foreground">
-          Entraste con <b className="font-medium break-all text-ink">{email}</b>.{' '}
-          <button type="button" onClick={onLeave} disabled={busy} className="min-h-11 font-medium text-em underline decoration-1 underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-em">
+          {birthError ? <AFieldError id="nacimiento-error">{birthError}</AFieldError> : null}
+        </fieldset>
+        {error && !error.field ? <ANotice tone="error">{error.message}</ANotice> : null}
+        <AButton type="submit" block loading={busy}>
+          Continuar
+        </AButton>
+      </form>
+      <ASheetFooter>
+        <p className="text-sm leading-normal text-(--a-txt2)">
+          Entraste con <b className="font-medium break-all text-ink">{account.email}</b>.{' '}
+          <button type="button" onClick={onLeave} disabled={busy} className={aInlineLink}>
             Usar otro correo
           </button>
         </p>
-      </ASheetBody>
-      <ASheetFooter>
-        <AButton type="submit" form="datos" size="lg" block loading={busy}>
-          Continuar
-        </AButton>
-        <p>Lo de salud te lo pedimos antes de tu primera clase.</p>
-        <LegalLine />
       </ASheetFooter>
     </>
   );
 }
 ```
 
-`PhoneField` es el del panel (`src/components/phone-field.tsx`): elige la lada y acomoda los espacios. En computadora toma solo las esquinas rectas, por las variables de la tarea 9.
-
-- [ ] **Step 11: El flujo.** Crear `src/app/alumna/entrar/entrar-flow.tsx`:
+- [ ] **Step 9: Los campos de Conócete.** Van aparte porque el 2f los usa en Tu salud. Crear `src/components/alumna/conocete-form.tsx`:
 
 ```tsx
-/* eslint-disable @next/next/no-img-element -- la foto ya sale recortada y comprimida en public/reservas (scripts/fotos-alumna.ts) */
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { ASheet } from '@/components/alumna/sheet';
-import { useDesktop } from '@/components/alumna/use-desktop';
-import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import type { InApp } from '@/lib/alumna/in-app';
-import { entryStateAction } from '../_acciones/entrada';
-import { ChoiceStep } from './choice-step';
-import { CodeStep } from './code-step';
-import { EmailStep } from './email-step';
-import { ProfileStep } from './profile-step';
-import { Welcome } from './welcome';
+import { Cross, Heart, Smartphone } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { AConsent } from '@/components/alumna/consent';
+import { AField, AFieldError, A_AREA } from '@/components/alumna/field';
+import { ANotice } from '@/components/alumna/notice';
+import { aInlineLink } from '@/components/alumna/text-link';
+import { AYesNo } from '@/components/alumna/yes-no';
+import type { Health } from '@/lib/alumna/health';
+import { HEALTH_CONSENT_TEXT, PRIVACY_URL } from '@/lib/alumna/legal';
 
-export type EntrarStart = 'inicio' | 'correo' | 'datos';
-type Step = EntrarStart | 'codigo';
+export type ConoceteData = { injury: string; pregnant: boolean | null; emergencyName: string; emergencyPhone: string; consent: boolean };
 
 type Props = {
-  /** A dónde va al terminar. Ya viene revisado (safeReturn). */
+  /** El id del formulario: el botón de guardar puede ir fuera (`form={formId}`). */
+  formId: string;
+  /** Lo que ya tenía guardado, para actualizarlo. La primera vez, nada. */
+  initial?: Health | null;
+  /** El error que devolvió el servidor. */
+  error: { field?: string; message: string } | null;
+  onSubmit: (data: ConoceteData) => void;
+};
+
+/**
+ * Los campos de Conócete (renglón 7 de computadora, `conocete` en pantallas.js): lesión o molestia y embarazo con
+ * «No / Sí» sin nada marcado y su ícono, el contacto de emergencia y la casilla del permiso. Lo escrito aquí nunca
+ * se manda a console.* (ver src/lib/alumna/health.ts).
+ */
+export function ConoceteForm({ formId, initial, error, onSubmit }: Props) {
+  const [hasInjury, setHasInjury] = useState<boolean | null>(initial ? initial.injury !== '' : null);
+  const [injury, setInjury] = useState(initial?.injury ?? '');
+  const [pregnant, setPregnant] = useState<boolean | null>(initial?.pregnant ?? null);
+  const [emergencyName, setEmergencyName] = useState(initial?.emergencyName ?? '');
+  const [emergencyPhone, setEmergencyPhone] = useState(initial?.emergencyPhone ?? '');
+  // El permiso empieza siempre sin marcar, también al actualizar: cada vez que guarda, lo confirma.
+  const [consent, setConsent] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const errorOf = (field: string) => (error?.field === field ? error.message : undefined);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (hasInjury && !injury.trim()) {
+      setMissing(true);
+      return;
+    }
+    setMissing(false);
+    onSubmit({ injury: hasInjury ? injury : '', pregnant, emergencyName, emergencyPhone, consent });
+  }
+
+  const injuryError = missing ? 'Cuéntanos cuál, en pocas palabras.' : errorOf('injury');
+  const general = error && !['injury', 'emergencyName', 'emergencyPhone', 'consent'].includes(error.field ?? '') ? error.message : null;
+  return (
+    <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
+        <AYesNo id={`${formId}-lesion`} icon={Cross} question="¿Tienes alguna lesión o molestia?" value={hasInjury} onChange={setHasInjury} />
+        {hasInjury ? (
+          <div className="flex flex-col gap-2">
+            <textarea
+              aria-label="Cuéntanos cuál"
+              rows={2}
+              maxLength={500}
+              placeholder="Por ejemplo: rodilla operada o dolor de espalda"
+              value={injury}
+              onChange={(e) => setInjury(e.target.value)}
+              aria-invalid={injuryError ? true : undefined}
+              aria-describedby={injuryError ? `${formId}-cual-error` : undefined}
+              className={A_AREA}
+            />
+            {injuryError ? <AFieldError id={`${formId}-cual-error`}>{injuryError}</AFieldError> : null}
+          </div>
+        ) : null}
+      </div>
+      <AYesNo id={`${formId}-embarazo`} icon={Heart} question="¿Estás embarazada?" value={pregnant} onChange={setPregnant} />
+      <fieldset className="flex min-w-0 flex-col gap-3">
+        <legend className="mb-3 flex items-center gap-2.5 text-[17px] leading-normal font-medium text-ink">
+          <Smartphone aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
+          ¿A quién le avisamos en una emergencia?
+        </legend>
+        <div className="grid grid-cols-2 gap-3">
+          <AField id={`${formId}-contacto`} label="Su nombre" placeholder="Nombre" autoComplete="off" maxLength={80} value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} error={errorOf('emergencyName')} />
+          <AField id={`${formId}-contacto-celular`} label="Su celular" placeholder="998 000 0000" type="tel" inputMode="tel" autoComplete="off" maxLength={40} value={emergencyPhone} onChange={(e) => setEmergencyPhone(e.target.value)} error={errorOf('emergencyPhone')} />
+        </div>
+      </fieldset>
+      <AConsent id={`${formId}-permiso`} checked={consent} onChange={setConsent} error={errorOf('consent')}>
+        {HEALTH_CONSENT_TEXT}{' '}
+        <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
+          Aviso de privacidad
+        </a>
+      </AConsent>
+      {general ? <ANotice tone="error">{general}</ANotice> : null}
+    </form>
+  );
+}
+```
+
+Crear `src/app/alumna/entrar/conocete-step.tsx`:
+
+```tsx
+'use client';
+
+import { useState } from 'react';
+import { AButton } from '@/components/alumna/button';
+import { ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-form';
+import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
+import { AStepHeader } from '@/components/alumna/step-header';
+import { ATextLink } from '@/components/alumna/text-link';
+import { NETWORK_ERROR } from '@/lib/messages';
+import { saveHealthAction, skipHealthAction } from '../_acciones/salud';
+import type { StepScreenProps } from './entrar-flow';
+
+/**
+ * Conócete, el último paso de la primera vez (spec, sección 2). Viene de pagar (cuando exista el pago), así que no
+ * lleva «Atrás»: abajo del botón va «Ahora no, se lo digo a mi coach», que la salta para siempre.
+ */
+export function ConoceteStep({ step, next, onDone }: StepScreenProps) {
+  const [busy, setBusy] = useState<'guardar' | 'saltar' | null>(null);
+  const [error, setError] = useState<{ field?: string; message: string } | null>(null);
+
+  async function save(data: ConoceteData) {
+    setBusy('guardar');
+    setError(null);
+    const result = await saveHealthAction(data).catch(() => ({ ok: false as const, message: NETWORK_ERROR, field: undefined }));
+    if (!result.ok) {
+      setBusy(null);
+      setError({ field: result.field, message: result.message });
+      return;
+    }
+    await onDone();
+  }
+
+  async function skip() {
+    setBusy('saltar');
+    setError(null);
+    const result = await skipHealthAction().catch(() => ({ ok: false as const, message: NETWORK_ERROR }));
+    if (!result.ok) {
+      setBusy(null);
+      setError({ message: result.message });
+      return;
+    }
+    await onDone();
+  }
+
+  return (
+    <>
+      <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="Cuéntale a tu coach cómo llegas." />
+      <ConoceteForm formId="conocete" error={busy === null ? error : null} onSubmit={save} />
+      <ASheetFooter>
+        <AButton type="submit" form="conocete" block loading={busy === 'guardar'} disabled={busy !== null}>
+          {next.startsWith('/clase/') ? 'Guardar y elegir mi lugar' : 'Guardar'}
+        </AButton>
+        <ATextLink onClick={skip} disabled={busy !== null}>
+          Ahora no, se lo digo a mi coach
+        </ATextLink>
+      </ASheetFooter>
+    </>
+  );
+}
+```
+
+- [ ] **Step 10: El flujo.** Crear `src/app/alumna/entrar/entrar-flow.tsx`:
+
+```tsx
+'use client';
+
+import { useState, type ComponentType, type ReactNode } from 'react';
+import { ASheet, type ASheetSize } from '@/components/alumna/sheet';
+import { alumnaAuthClient } from '@/lib/alumna-auth-client';
+import type { FirstTimeStep } from '@/lib/alumna/first-time';
+import type { InApp } from '@/lib/alumna/in-app';
+import { entryStateAction } from '../_acciones/entrada';
+import { CodeStep } from './code-step';
+import { ConoceteStep } from './conocete-step';
+import { EmailStep } from './email-step';
+import { ProfileStep } from './profile-step';
+
+export type Account = { email: string; name: string; lastName: string };
+
+/** Lo que recibe la pantalla de un paso de la primera vez. */
+export type StepScreenProps = {
+  step: FirstTimeStep;
+  account: Account;
+  /** A dónde va al terminar (ya revisado con safeReturn). */
   next: string;
-  start: EntrarStart;
-  /** Llegó por «Registrarme». */
-  create: boolean;
-  /** En celular, la hoja va sobre la vitrina y no sobre la bienvenida (venía de «Entrar» o de tocar una clase). */
-  overVitrina: boolean;
+  /** Terminó su paso: pregunta qué sigue. */
+  onDone: () => Promise<void>;
+  /** «Usar otro correo»: cierra la sesión y vuelve a Entrar. */
+  onLeave: () => Promise<void>;
+};
+
+/**
+ * La pantalla y el ancho de ventana de cada paso de la primera vez (src/lib/alumna/first-time.ts).
+ * **El 3 agrega aquí «plan»** (Elige tu plan y Pago).
+ */
+export const STEP_SCREENS: Record<string, { size: ASheetSize; Screen: ComponentType<StepScreenProps> }> = {
+  datos: { size: 'md', Screen: ProfileStep },
+  conocete: { size: 'lg', Screen: ConoceteStep },
+};
+
+type View = { kind: 'correo' } | { kind: 'codigo' } | { kind: 'paso'; step: FirstTimeStep };
+
+type Props = {
+  next: string;
   google: boolean;
   inApp: InApp;
-  /** Ya tiene sesión y le faltan sus datos. */
-  account: { email: string; name: string; lastName: string } | null;
   googleFailed: boolean;
-  /** La vitrina, que se ve detrás. */
+  /** Ya tiene sesión y le falta un paso: empieza en ese paso. */
+  start: { account: Account; step: FirstTimeStep } | null;
+  /** El horario sin cuenta, que se ve detrás. */
   backdrop: ReactNode;
 };
 
-export function EntrarFlow({ next, start, create: createAtStart, overVitrina, google, inApp, account, googleFailed, backdrop }: Props) {
-  const desktop = useDesktop();
-  const [step, setStep] = useState<Step>(start);
-  const [create, setCreate] = useState(createAtStart);
-  const [email, setEmail] = useState(account?.email ?? '');
-  const [names, setNames] = useState({ name: account?.name ?? '', lastName: account?.lastName ?? '' });
+export function EntrarFlow({ next, google, inApp, googleFailed, start, backdrop }: Props) {
+  const [view, setView] = useState<View>(start ? { kind: 'paso', step: start.step } : { kind: 'correo' });
+  const [email, setEmail] = useState(start?.account.email ?? '');
+  const [account, setAccount] = useState<Account>(start?.account ?? { email: '', name: '', lastName: '' });
 
   // Con la página completa, no con el enrutador: así lo que sigue se pinta ya con (o sin) su sesión.
   const go = (to: string) => window.location.assign(to);
 
-  async function entered() {
+  /** Después de entrar o de terminar un paso: el paso que sigue o, si ya no hay, a donde iba. */
+  async function advance() {
     const state = await entryStateAction().catch(() => null);
     if (!state) return go('/entrar');
-    if (state.complete) return go(next);
-    setNames({ name: state.name, lastName: state.lastName });
-    setStep('datos');
+    if (!state.step) return go(next);
+    setAccount({ email: state.email, name: state.name, lastName: state.lastName });
+    setView({ kind: 'paso', step: state.step });
   }
 
-  // «inicio» y «datos» no se cierran: esto solo corre en «correo» y en «codigo».
-  function close() {
-    if (step === 'codigo') return setStep('correo');
-    if (desktop || overVitrina) go('/?ver=horario');
-    else setStep('inicio');
-  }
-
-  /** «Usar otro correo», en «¿Cómo te llamas?»: sale de esa cuenta y vuelve a pedir el correo. */
   async function leave() {
     await alumnaAuthClient.signOut().catch(() => undefined);
-    go('/entrar?paso=correo');
+    go('/entrar');
   }
 
-  // Las hojas esperan a saber el ancho. En celular, «inicio» es la bienvenida, sin hoja.
-  const open = desktop !== null && (desktop || step !== 'inicio');
-  // En celular, al cerrar «correo» la hoja baja con su mismo contenido (no con el de «inicio»).
-  const shown: Step = step === 'inicio' && !desktop ? 'correo' : step;
+  // Los pasos de la primera vez no se cierran: esto solo corre en Entrar y en el código.
+  function close() {
+    if (view.kind === 'codigo') setView({ kind: 'correo' });
+    else go('/');
+  }
+
+  const screen = view.kind === 'paso' ? STEP_SCREENS[view.step.key] : null;
+  if (view.kind === 'paso' && !screen) throw new Error(`Falta la pantalla del paso «${view.step.key}» en STEP_SCREENS`);
 
   return (
     <>
-      {overVitrina ? (
-        backdrop
-      ) : (
-        <>
-          <div className="lg:hidden">
-            <Welcome onEnter={() => setStep('correo')} />
-          </div>
-          <div className="hidden lg:block">{backdrop}</div>
-        </>
-      )}
-      <ASheet
-        open={open}
-        onClose={shown === 'inicio' || shown === 'datos' ? undefined : close}
-        aside={shown === 'inicio' ? <img src="/reservas/estudio-arcos.webp" alt="" className="absolute inset-0 size-full object-cover object-[80%_50%]" /> : undefined}
-      >
-        {shown === 'inicio' ? (
-          <ChoiceStep
-            onEnter={() => {
-              setCreate(false);
-              setStep('correo');
-            }}
-            onCreate={() => {
-              setCreate(true);
-              setStep('correo');
-            }}
-          />
-        ) : null}
-        {shown === 'correo' ? (
+      {backdrop}
+      <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'}>
+        {view.kind === 'correo' ? (
           <EmailStep
-            desktop={desktop === true}
-            create={create}
             google={google}
             inApp={inApp}
             email={email}
             onEmail={setEmail}
             onSent={(value) => {
               setEmail(value);
-              setStep('codigo');
+              setView({ kind: 'codigo' });
             }}
             next={next}
             googleFailed={googleFailed}
           />
         ) : null}
-        {shown === 'codigo' ? <CodeStep email={email} onChangeEmail={() => setStep('correo')} onEntered={entered} /> : null}
-        {shown === 'datos' ? <ProfileStep initial={names} email={email} onLeave={leave} onSaved={() => go(next)} /> : null}
+        {view.kind === 'codigo' ? <CodeStep email={email} onChangeEmail={() => setView({ kind: 'correo' })} onEntered={advance} /> : null}
+        {view.kind === 'paso' && screen ? <screen.Screen key={view.step.key} step={view.step} account={account} next={next} onDone={advance} onLeave={leave} /> : null}
       </ASheet>
     </>
   );
 }
 ```
 
-- [ ] **Step 12: La página.** Crear `src/app/alumna/entrar/page.tsx`:
+- [ ] **Step 11: La página.** Crear `src/app/alumna/entrar/page.tsx`:
 
 ```tsx
 import type { Metadata } from 'next';
@@ -3805,39 +4448,35 @@ import { inAppBrowser } from '@/lib/alumna/in-app';
 import { splitName } from '@/lib/alumna/profile';
 import { safeReturn } from '@/lib/alumna/safe-return';
 import { getAlumna } from '@/lib/alumna/session';
-import { EntrarFlow, type EntrarStart } from './entrar-flow';
+import { EntrarFlow } from './entrar-flow';
 
 export const metadata: Metadata = { title: 'Entrar' };
 
-type Search = { volver?: string; paso?: string; crear?: string; error?: string };
+type Search = { volver?: string; error?: string };
 
 export default async function EntrarPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const { volver, paso, crear, error } = await searchParams;
+  const { volver, error } = await searchParams;
   const next = safeReturn(volver);
   const alumna = await getAlumna();
-  // Ya tiene sesión y sus datos: no tiene que volver a entrar.
-  if (alumna?.profileComplete) redirect(next);
+  // Ya terminó la primera vez: no tiene que volver a entrar.
+  if (alumna && !alumna.firstTime) redirect(next);
 
-  const create = crear === '1';
-  // La hoja va sobre la vitrina (y no sobre la bienvenida) si venía de «Entrar», de «Registrarme» o de tocar una clase.
-  const overVitrina = create || paso === 'correo' || next !== '/';
-  const start: EntrarStart = alumna ? 'datos' : overVitrina ? 'correo' : 'inicio';
   // Con Google el nombre llega completo en `name`: se reparte para que lo corrija.
-  const account = alumna ? { email: alumna.email, ...(alumna.lastName ? { name: alumna.name, lastName: alumna.lastName } : splitName(alumna.name)) } : null;
+  const start = alumna?.firstTime
+    ? { step: alumna.firstTime, account: { email: alumna.email, ...(alumna.lastName ? { name: alumna.name, lastName: alumna.lastName } : splitName(alumna.name)) } }
+    : null;
 
   return (
     <EntrarFlow
       next={next}
-      start={start}
-      create={create}
-      overVitrina={overVitrina || !!alumna}
       google={googleEnabled()}
       inApp={inAppBrowser((await headers()).get('user-agent') ?? '')}
-      account={account}
       googleFailed={error === 'google'}
+      start={start}
       backdrop={
         <Vitrina>
-          <h1 className="sr-only">Entrar a LÜMA Pilates</h1>
+          {/* El 2c pone aquí el horario de la semana y los precios. */}
+          <h2 className="sr-only">Horario</h2>
         </Vitrina>
       }
     />
@@ -3845,19 +4484,21 @@ export default async function EntrarPage({ searchParams }: { searchParams: Promi
 }
 ```
 
-- [ ] **Step 13: `/`, en su forma mínima.** Crear `src/app/alumna/(app)/layout.tsx`:
+En `src/app/alumna/_acciones/entrada.ts` (tarea 7), el nombre ya llega repartido; aquí se reparte igual para el primer pintado.
+
+- [ ] **Step 12: `/`, en su forma mínima.** Crear `src/app/alumna/(app)/layout.tsx`:
 
 ```tsx
 import { redirect } from 'next/navigation';
 import { getAlumna } from '@/lib/alumna/session';
 
 /**
- * Las pantallas de la app. Sin cuenta, cada página decide (la vitrina o mandar a Entrar).
- * Con cuenta y sin sus datos, primero «¿Cómo te llamas?». El armazón se pone aquí (tarea 12).
+ * Las pantallas de la app. Sin cuenta, cada página decide (el horario sin cuenta o mandar a Entrar).
+ * Con cuenta y un paso pendiente de la primera vez, primero ese paso. El armazón se pone aquí (tarea 12).
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const alumna = await getAlumna();
-  if (alumna && !alumna.profileComplete) redirect('/entrar');
+  if (alumna?.firstTime) redirect('/entrar');
   return children;
 }
 ```
@@ -3866,79 +4507,80 @@ Crear `src/app/alumna/(app)/page.tsx`:
 
 ```tsx
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
 import { Vitrina } from '@/components/alumna/vitrina';
 import { getAlumna } from '@/lib/alumna/session';
 
 export const metadata: Metadata = { title: 'Horario' };
 
-export default async function HorarioPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
+export default async function HorarioPage() {
   const alumna = await getAlumna();
   if (!alumna) {
-    // Bienvenida primero: la dirección sola lleva a Entrar. La vitrina se abre con «Ver el horario» (/?ver=horario).
-    if ((await searchParams).ver !== 'horario') redirect('/entrar');
+    // Sin Bienvenida: de la web se llega directo al horario sin cuenta.
     return (
       <Vitrina>
         {/* El 2c pone aquí el horario de la semana y los precios. */}
-        <h1 className="sr-only">Horario</h1>
+        <h2 className="sr-only">Horario</h2>
       </Vitrina>
     );
   }
-  // El 2c pone aquí el horario (prototipos `horario-sesion` en celular y `horario` en computadora).
+  // El 2c pone aquí el horario con cuenta (renglones 9 y 10 de computadora).
   return (
-    <div className="px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:px-10 lg:pt-10">
-      <h1 className="text-[40px] lg:text-[44px]">Horario</h1>
+    <div className="px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:px-10 lg:pt-11">
+      <h1 className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">Horario</h1>
     </div>
   );
 }
 ```
 
-- [ ] **Step 14: Correr las pruebas de navegador.** Avisar al usuario (puerto 3100).
+- [ ] **Step 13: Correr las pruebas de navegador.** Avisar al usuario (puerto 3100).
 
 Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`
-Expected: PASS: la preparación (1) y 12 pruebas (6 por ancho).
+Expected: PASS: la preparación (1) y 18 pruebas (9 por ancho).
 
 Si la revisión de accesibilidad marca algo, se corrige en la pieza (contraste, nombre de un botón, un campo sin etiqueta); no se quita la revisión.
 
-- [ ] **Step 15: Mirar las pantallas.** `P dev` y abrir en el navegador `http://reservas.localhost:3000` (con las herramientas de desarrollo a 390 px y luego a 1440 px). Comparar contra las capturas del prototipo: bienvenida, «Entra para apartar tu lugar», «Escribe tu código», «¿Cómo te llamas?» y, en computadora, «¿Qué quieres hacer?» y «Entra a tu cuenta». El código sale en la terminal de `P dev`. Corregir lo que no coincida (tamaños, márgenes, alturas). Detener `P dev`.
+- [ ] **Step 14: Mirar las pantallas.** `P dev` y abrir en el navegador `http://reservas.localhost:3000/entrar` a 1440 px y luego a 390 px. El código sale en la terminal de `P dev`. A 1440, comparar contra `referencia-2b\compu-2-entrar.png`, `compu-3-codigo.png`, `compu-3-codigo-equivocado.png`, `compu-4-tus-datos.png` y `compu-7-conocete.png`: tamaños de letra, anchos de ventana, alturas de campos y botones, separaciones y colores (los valores exactos están en `estilos-calculados.json`). Corregir lo que no coincida. A 390, revisar que nada se corte y anotar si Conócete pide bajar para verla completa (lo revisa Fable; `PENDIENTES-FABLE.md`). Detener `P dev`.
 
-- [ ] **Step 16: Revisar.**
+- [ ] **Step 15: Revisar.**
 
 Run: `P test tests/alumna-entry.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS y sin errores.
 
-- [ ] **Step 17: Commit.**
+Run: `grep -rn "console\." src/components/alumna/conocete-form.tsx src/app/alumna/entrar/conocete-step.tsx`
+Expected: ninguna línea.
+
+- [ ] **Step 16: Commit.**
 
 ```bash
-git add src/lib/alumna/auth-messages.ts src/components/alumna/vitrina.tsx src/app/alumna/entrar "src/app/alumna/(app)" tests/alumna-entry.test.ts tests/e2e/alumna.setup.ts tests/e2e/entrar.alumna.ts
-git commit -m "Alumnas: entrar con Google o con un código, y sus datos la primera vez"
+git add src/lib/alumna/auth-messages.ts src/components/alumna/vitrina.tsx src/components/alumna/conocete-form.tsx src/app/alumna/entrar "src/app/alumna/(app)" tests/alumna-entry.test.ts tests/e2e/alumna.setup.ts tests/e2e/entrar.alumna.ts
+git commit -m "Alumnas: la primera vez (entrar con Google o con un código, Tus datos y Conócete)"
 ```
 
 ---
 
-### Task 12: El armazón, el menú desde una sola lista y Tu cuenta
+### Task 12: El armazón y el menú desde una sola lista
 
-Spec, sección 5: con menos de 1024 px, la barra de abajo (Reservar, Mis clases, Paquetes, Cuenta); desde 1024 px, el menú lateral claro con el contenido en una hoja. Decide el ancho de la ventana.
+Spec, sección 5: con menos de 1024 px, la barra de abajo (Reservar, Mis clases, Paquetes, Cuenta); desde 1024 px, el menú a un lado. Decide el ancho de la ventana.
 
-Referencias: `shots\cel2\cuenta.png` y `cuenta-fin.png` (celular: la barra y Tu cuenta) y `shots\app\horario.png` (computadora: el menú y la hoja). Código del prototipo: `.dock` en `cel2\p3.js` con el ajuste de `c9.js`; `lateral()` y las reglas `.lat-m`, `.lm-*` y `.lat-c` en `app\index.html`.
+Referencias: `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\referencia-2b\compu-9-armazon.png` (el menú de computadora y las dos columnas; medidas en `estilos-calculados.json`, bloque `dia5`) y, en `pantallas.js`, `menuLadoPc`, `saldoLadoPc`, `shellPc` y `dockH`; sus estilos son `.lado`, `.lado-p`, `.lado-yo`, `.pc-hoja`, `.pc-main`, `.pc-rail` y `.dock` en `linea.css`.
 
 Lo que queda decidido aquí:
 
-- **La barra principal** (`NAV`) trae ya sus tres secciones, aunque `/mis-clases` y `/paquetes` lleguen con el 2c y el 2d: así esos paquetes no tocan el armazón.
-- **El menú de la cuenta** (`MENU`) empieza vacío. Cada paquete agrega su renglón a esa lista y sale solo en los dos lados: en Tu cuenta (celular, cuatro grupos) y en el menú lateral (computadora, dos grupos).
-- **Huecos:** `pass` (el pase «Tu paquete», 2c) y `bell` (la campana, 2e). Se pasan a `AlumnaShell` desde `src/app/alumna/(app)/layout.tsx`. El menú lateral lleva `data-collapsed` y la clase `group/menu`, para que el pase se dibuje chico cuando el menú está recogido (`group-data-collapsed/menu:`).
-- **El menú lateral se recoge** con su botón, y solo en ventanas de menos de 1400 px si ella no ha elegido. La elección se guarda en la cookie `luma-menu`, que el servidor lee para pintarlo ya en su lugar.
-- **Diferencia con el prototipo**, por accesibilidad: los renglones del menú lateral miden 44 px (prototipo: 40). El círculo con su inicial va en carbón, como en el prototipo (`.lm-yo i`).
+- **La barra principal** (`NAV`) trae ya sus tres secciones (Reservar, Mis clases y Paquetes), aunque sus pantallas lleguen con el 2c y el 2d: así esos paquetes no tocan el armazón.
+- **El menú de la cuenta** (`MENU`) empieza vacío. Cada paquete agrega su renglón a esa lista y sale solo en los dos lados: en Tu cuenta (celular, por grupos) y en el menú de computadora, bajo «Tu cuenta» (Mis datos, Avisos, Pagos y recibos en el diseño). Un renglón puede no salir en computadora (`desktop: false`).
+- **El menú de computadora** (diseño, renglón 9): marfil, 248 px, con una línea fina a la derecha. Arriba «LÜMA»; las secciones en renglones de 44 px, en pastilla; la que está abierta va en arena (`#e3dbc9`) y en negrita. Abajo, el hueco del saldo (`pass`, 2c: una tarjeta blanca con el número grande) y su nombre con la inicial en un círculo carbón. «Cerrar sesión» va como botón de ícono junto a su nombre (no está dibujado).
+- **La barra de abajo** (celular cerrado): del color del fondo, con una línea fina arriba; cada sección con su ícono y su nombre; la abierta en arena y en negrita.
+- **Huecos:** `pass` (el saldo, 2c) y `bell` (la campana, 2e). Dónde va la campana en computadora se decide en la primera pasada de Fable: el armazón solo la pinta donde la pongan.
+- **`AppColumns`**: el contenido de computadora al centro y, si lo hay, la columna derecha de 372 px (en el horario, tu próxima clase y Tu camino; los pone el 2c). Nada crece con el monitor: el contenido llega a 1192 px y se centra.
 
 **Files:**
 - Create: `src/lib/alumna/menu.ts`
 - Create: `src/components/alumna/use-sign-out.ts`
-- Create: `src/components/alumna/sign-out-button.tsx`
 - Create: `src/components/alumna/dock.tsx`
 - Create: `src/components/alumna/side-menu.tsx`
 - Create: `src/components/alumna/shell.tsx`
 - Modify: `src/app/alumna/(app)/layout.tsx`
-- Create: `src/app/alumna/(app)/cuenta/page.tsx`
+- Modify: `src/app/alumna/(app)/page.tsx`
 - Test: `tests/alumna-menu.test.ts`
 - Test: `tests/e2e/armazon.alumna.ts`
 
@@ -3949,16 +4591,16 @@ import { Bell, User } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import { ACCOUNT_NAV, NAV, desktopMenu, isCurrent, menuGroups, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
 
-const row = (id: string, group: MenuGroup, order: number): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order });
+const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
 
 describe('la barra principal', () => {
-  it('trae Horario, Mis clases y Paquetes, con su nombre corto para la barra de abajo', () => {
-    expect(NAV.map((n) => [n.href, n.label, n.dock])).toEqual([
-      ['/', 'Horario', 'Reservar'],
-      ['/mis-clases', 'Mis clases', 'Mis clases'],
-      ['/paquetes', 'Paquetes', 'Paquetes'],
+  it('trae Reservar, Mis clases y Paquetes, y en celular también Cuenta', () => {
+    expect(NAV.map((n) => [n.href, n.label])).toEqual([
+      ['/', 'Reservar'],
+      ['/mis-clases', 'Mis clases'],
+      ['/paquetes', 'Paquetes'],
     ]);
-    expect(ACCOUNT_NAV).toMatchObject({ href: '/cuenta', dock: 'Cuenta' });
+    expect(ACCOUNT_NAV).toMatchObject({ href: '/cuenta', label: 'Cuenta' });
   });
 
   it.each([
@@ -3982,7 +4624,7 @@ describe('la barra principal', () => {
 });
 
 describe('el menú de la cuenta', () => {
-  const items = [row('pol', 'ayuda', 20), row('avisos', 'tu', 30), row('datos', 'tu', 10), row('pagos', 'compras', 10), row('instalar', 'ayuda', 10)];
+  const items = [row('pol', 'ayuda', 20), row('avisos', 'tu', 30), row('datos', 'tu', 10), row('pagos', 'compras', 10), row('instalar', 'ayuda', 10, false)];
 
   it('en celular va en sus grupos, en orden, y sin los que están vacíos', () => {
     expect(menuGroups(items).map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
@@ -3992,14 +4634,11 @@ describe('el menú de la cuenta', () => {
     ]);
   });
 
-  it('en computadora los cuatro grupos se juntan en dos', () => {
-    expect(desktopMenu(items).map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
-      ['Mi cuenta', ['datos', 'avisos', 'pagos']],
-      ['LÜMA', ['instalar', 'pol']],
-    ]);
+  it('en computadora va en una sola lista, en el orden de los grupos, sin los que no salen ahí', () => {
+    expect(desktopMenu(items).map((i) => i.id)).toEqual(['datos', 'avisos', 'pagos', 'pol']);
   });
 
-  it('sin renglones no hay grupos', () => {
+  it('sin renglones no hay nada', () => {
     expect(menuGroups([])).toEqual([]);
     expect(desktopMenu([])).toEqual([]);
   });
@@ -4012,37 +4651,31 @@ Expected: FAIL con «Cannot find module '@/lib/alumna/menu'».
 - [ ] **Step 2: Las listas.** Crear `src/lib/alumna/menu.ts`:
 
 ```ts
-import { CalendarDays, CreditCard, Layers, Ticket, User, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Layers, Ticket, User, type LucideIcon } from 'lucide-react';
 
 /*
  * Lo que arma el armazón de la app de la alumna: la barra principal y el menú de la cuenta.
- * De aquí salen la barra de abajo (celular), el menú lateral (computadora) y la pantalla Tu cuenta.
+ * De aquí salen la barra de abajo (celular), el menú de un lado (computadora) y la pantalla Tu cuenta.
  */
 
 export type NavItem = {
   href: string;
-  /** En el menú lateral. */
+  /** El mismo nombre en la barra de abajo y en el menú de un lado. */
   label: string;
-  /** En la barra de abajo del celular. */
-  dock: string;
-  /** En el menú lateral recogido. */
-  collapsed: string;
   icon: LucideIcon;
-  /** Otro ícono para la barra de abajo, si el prototipo lo trae distinto. */
-  dockIcon?: LucideIcon;
   /** Otras direcciones que también son de esta sección. */
   also?: string[];
 };
 
-/** Las tres secciones. Sus pantallas llegan con el 2c (Horario y Paquetes) y el 2d (Mis clases). */
+/** Las tres secciones (`dockH` y `menuLadoPc` en el diseño). Sus pantallas llegan con el 2c (Horario y Paquetes) y el 2d (Mis clases). */
 export const NAV: NavItem[] = [
-  { href: '/', label: 'Horario', dock: 'Reservar', collapsed: 'Horario', icon: CalendarDays, also: ['/clase'] },
-  { href: '/mis-clases', label: 'Mis clases', dock: 'Mis clases', collapsed: 'Clases', icon: Ticket, also: ['/congelar'] },
-  { href: '/paquetes', label: 'Paquetes', dock: 'Paquetes', collapsed: 'Paquetes', icon: CreditCard, dockIcon: Layers },
+  { href: '/', label: 'Reservar', icon: CalendarDays, also: ['/clase'] },
+  { href: '/mis-clases', label: 'Mis clases', icon: Ticket, also: ['/congelar'] },
+  { href: '/paquetes', label: 'Paquetes', icon: Layers },
 ];
 
-/** La cuarta de la barra de abajo. En computadora su papel lo hace el menú lateral. */
-export const ACCOUNT_NAV = { href: '/cuenta', dock: 'Cuenta', icon: User, also: ['/avisos'] };
+/** La cuarta de la barra de abajo. En computadora su papel lo hace el menú de un lado. */
+export const ACCOUNT_NAV: NavItem = { href: '/cuenta', label: 'Cuenta', icon: User, also: ['/avisos'] };
 
 /** ¿Esta sección es la de la pantalla que se está viendo? */
 export function isCurrent(pathname: string, item: { href: string; also?: string[] }): boolean {
@@ -4057,24 +4690,22 @@ export type MenuItem = {
   id: string;
   group: MenuGroup;
   href: string;
-  /** En Tu cuenta (celular): «Mis datos». */
+  /** «Mis datos». */
   title: string;
-  /** Debajo del título, en Tu cuenta: «Tu nombre, tu correo, tu teléfono y tu salud». */
+  /** Debajo del título, en Tu cuenta (celular): «Tu nombre, tu correo, tu teléfono y tu salud». */
   detail: string;
-  /** En el menú lateral, si se llama distinto: «Llévala en tu celular». */
-  desktopTitle?: string;
-  /** En el menú lateral recogido: «Datos». */
-  collapsed?: string;
   icon: LucideIcon;
   /** Orden dentro de su grupo. */
   order: number;
+  /** false: no sale en el menú de computadora (solo en Tu cuenta del celular). */
+  desktop?: boolean;
 };
 
 /**
- * El menú de la cuenta. **Cada paquete agrega aquí su renglón** y sale solo en Tu cuenta y en el menú
- * lateral. Así se ve uno (el de Mis datos, que trae el 2f):
+ * El menú de la cuenta. **Cada paquete agrega aquí su renglón** y sale solo en Tu cuenta y en el menú de un lado.
+ * Así se ve uno (el de Mis datos, que trae el 2f):
  *
- *   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', collapsed: 'Datos', icon: User, order: 10 },
+ *   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', icon: User, order: 10 },
  */
 export const MENU: MenuItem[] = [];
 
@@ -4085,12 +4716,6 @@ const GROUPS: { id: MenuGroup; label: string }[] = [
   { id: 'ayuda', label: 'Ayuda' },
 ];
 
-/** En computadora los cuatro grupos se juntan en dos. */
-const DESKTOP_GROUPS: { label: string; groups: MenuGroup[] }[] = [
-  { label: 'Mi cuenta', groups: ['tu', 'compras'] },
-  { label: 'LÜMA', groups: ['compartir', 'ayuda'] },
-];
-
 const inGroup = (items: MenuItem[], group: MenuGroup) => items.filter((i) => i.group === group).sort((a, b) => a.order - b.order);
 
 /** Tu cuenta (celular): los grupos con sus renglones en orden. Un grupo vacío no sale. */
@@ -4098,14 +4723,10 @@ export function menuGroups(items: MenuItem[] = MENU): { id: MenuGroup; label: st
   return GROUPS.map((g) => ({ ...g, items: inGroup(items, g.id) })).filter((g) => g.items.length > 0);
 }
 
-/** El menú lateral (computadora). */
-export function desktopMenu(items: MenuItem[] = MENU): { label: string; items: MenuItem[] }[] {
-  return DESKTOP_GROUPS.map((g) => ({ label: g.label, items: g.groups.flatMap((group) => inGroup(items, group)) })).filter((g) => g.items.length > 0);
+/** El menú de un lado (computadora): una sola lista bajo «Tu cuenta», en el orden de los grupos. */
+export function desktopMenu(items: MenuItem[] = MENU): MenuItem[] {
+  return GROUPS.flatMap((g) => inGroup(items, g.id)).filter((i) => i.desktop !== false);
 }
-
-/** La cookie que recuerda si el menú lateral está abierto o recogido. */
-export const MENU_COOKIE = 'luma-menu';
-export type MenuChoice = 'open' | 'closed' | null;
 ```
 
 Run: `P test tests/alumna-menu.test.ts`
@@ -4115,83 +4736,46 @@ Expected: PASS.
 
 ```ts
 import { expect, test } from '@playwright/test';
-import { ALUMNA, CARLA, SOFIA, esComputadora, escribirCodigo, pedirCodigo, ready, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('El armazón', () => {
   test.use({ storageState: ALUMNA });
 
-  test('barra de abajo en celular, menú lateral en computadora', async ({ page }) => {
+  test('barra de abajo en celular, menú a un lado en computadora', async ({ page }) => {
     await visit(page, '/');
     await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();
     const menu = page.getByRole('complementary', { name: 'Menú' });
+    // Solo una de las dos navegaciones existe a cada ancho (la otra está oculta).
+    const secciones = page.getByRole('navigation', { name: 'Secciones' });
+    await expect(secciones).toHaveCount(1);
+    await expect(secciones.getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
+    await expect(secciones.getByRole('link', { name: 'Mis clases' })).toBeVisible();
+    await expect(secciones.getByRole('link', { name: 'Paquetes' })).toBeVisible();
     if (esComputadora(page)) {
       await expect(menu).toBeVisible();
-      await expect(menu.getByRole('link', { name: 'Horario' })).toHaveAttribute('aria-current', 'page');
-      await expect(menu.getByRole('link', { name: 'Mis clases' })).toBeVisible();
-      await expect(menu.getByRole('link', { name: 'Paquetes' })).toBeVisible();
       await expect(menu.getByText('Sofía Martínez')).toBeVisible();
+      await expect(menu.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
+      await expect(secciones.getByRole('link', { name: 'Cuenta' })).toHaveCount(0);
     } else {
       await expect(menu).toBeHidden();
-      const barra = page.getByRole('navigation', { name: 'Secciones' });
-      await expect(barra.getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
-      for (const nombre of ['Mis clases', 'Paquetes', 'Cuenta']) await expect(barra.getByRole('link', { name: nombre })).toBeVisible();
+      await expect(secciones.getByRole('link', { name: 'Cuenta' })).toBeVisible();
     }
-    await revisarAccesibilidad(page);
-  });
-
-  test('Tu cuenta: su correo y cerrar sesión', async ({ page }) => {
-    await visit(page, '/cuenta');
-    const main = page.getByRole('main');
-    await expect(main.getByRole('heading', { level: 1, name: 'Tu cuenta' })).toBeVisible();
-    await expect(main.getByText(SOFIA)).toBeVisible();
-    await expect(main.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
-    if (!esComputadora(page)) {
-      await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' })).toHaveAttribute('aria-current', 'page');
-    }
-    await revisarAccesibilidad(page);
-  });
-
-  test('en computadora, el menú se recoge y se acuerda', async ({ page }) => {
-    test.skip(!esComputadora(page), 'El menú lateral solo existe en computadora');
-    await visit(page, '/');
-    const menu = page.getByRole('complementary', { name: 'Menú' });
-    await menu.getByRole('button', { name: 'Recoger el menú' }).click();
-    await expect(menu.getByRole('link', { name: 'Clases', exact: true })).toBeVisible();
-    await expect(menu.getByText('Sofía Martínez')).toHaveCount(0);
-    await page.reload();
-    await ready(page);
-    await expect(menu.getByRole('button', { name: 'Abrir el menú' })).toBeVisible();
     await revisarAccesibilidad(page);
   });
 
   test('con sesión, Entrar lleva a donde iba', async ({ page }) => {
-    await page.goto('/entrar?volver=/cuenta');
-    await expect(page).toHaveURL(/\/cuenta$/);
-  });
-});
-
-test.describe('Cerrar sesión', () => {
-  // Con su propia cuenta: cerrar la sesión de Sofía dejaría sin sesión a las demás pruebas.
-  test('entra, regresa a donde iba, y al salir la sesión deja de valer', async ({ page }) => {
-    await visit(page, '/entrar?paso=correo&volver=/cuenta');
-    await pedirCodigo(page, CARLA);
-    await escribirCodigo(page);
-    await expect(page.getByRole('heading', { level: 1, name: 'Tu cuenta' })).toBeVisible();
-
-    const donde = esComputadora(page) ? page.getByRole('complementary', { name: 'Menú' }) : page.getByRole('main');
-    await donde.getByRole('button', { name: 'Cerrar sesión' }).click();
-    await expect(page).toHaveURL(/\/entrar$/);
-
-    await page.goto('/cuenta');
-    await expect(page).toHaveURL(/\/entrar$/);
+    await page.goto('/entrar?volver=/paquetes');
+    await expect(page).toHaveURL(/\/paquetes$/);
   });
 });
 ```
 
+`/paquetes` responde 404 hasta el 2c; la prueba solo mira la dirección.
+
 Avisar al usuario (puerto 3100) y correr:
 
 Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora armazon`
-Expected: FAIL: no hay menú ni barra, y `/cuenta` responde 404.
+Expected: FAIL: no hay menú ni barra.
 
 - [ ] **Step 4: Cerrar sesión.** Crear `src/components/alumna/use-sign-out.ts`:
 
@@ -4203,7 +4787,7 @@ import { toast } from 'sonner';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { NETWORK_ERROR } from '@/lib/messages';
 
-/** Cierra la sesión de este aparato y regresa a la bienvenida. `leaving` mientras espera (para el botón). */
+/** Cierra la sesión de este aparato y regresa al horario sin cuenta. `leaving` mientras espera (para el botón). */
 export function useAlumnaSignOut() {
   const [leaving, setLeaving] = useState(false);
 
@@ -4216,31 +4800,10 @@ export function useAlumnaSignOut() {
       return;
     }
     // Con la página completa: lo que sigue se pinta ya sin su sesión.
-    window.location.assign('/entrar');
+    window.location.assign('/');
   }
 
   return { signOut, leaving };
-}
-```
-
-Crear `src/components/alumna/sign-out-button.tsx`:
-
-```tsx
-'use client';
-
-import { LogOut } from 'lucide-react';
-import { AButton } from '@/components/alumna/button';
-import { useAlumnaSignOut } from '@/components/alumna/use-sign-out';
-
-/** «Cerrar sesión» de Tu cuenta (prototipo `cuenta-fin`). */
-export function SignOutButton() {
-  const { signOut, leaving } = useAlumnaSignOut();
-  return (
-    <AButton variant="outline" size="lg" block loading={leaving} onClick={signOut}>
-      <LogOut aria-hidden />
-      Cerrar sesión
-    </AButton>
-  );
 }
 ```
 
@@ -4254,19 +4817,17 @@ import { usePathname } from 'next/navigation';
 import { ACCOUNT_NAV, NAV, isCurrent } from '@/lib/alumna/menu';
 import { cn } from '@/lib/utils';
 
-const ITEMS = [...NAV.map((n) => ({ href: n.href, label: n.dock, icon: n.dockIcon ?? n.icon, also: n.also })), { href: ACCOUNT_NAV.href, label: ACCOUNT_NAV.dock, icon: ACCOUNT_NAV.icon, also: ACCOUNT_NAV.also }];
+const ITEMS = [...NAV, ACCOUNT_NAV];
 
 /**
- * La barra de abajo del celular (prototipo: `.dock` en cel2\p3.js con el ajuste claro de c9.js). El espacio
- * que ocupa lo deja el contenido con --a-bottom (src/app/alumna/alumna.css).
+ * La barra de abajo del celular, como se cerró (`.dock` de linea.css con fondo igual a la pantalla, orilla en línea
+ * y la sección abierta marcada): cuatro secciones; la abierta en arena y en negrita. El espacio que ocupa lo deja el
+ * contenido con --a-bottom (src/app/alumna/alumna.css).
  */
 export function Dock() {
   const pathname = usePathname();
   return (
-    <nav
-      aria-label="Secciones"
-      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+6px)] z-30 flex h-[66px] rounded-[26px] bg-[rgba(255,253,248,.96)] p-1.5 text-muted-foreground shadow-[0_0_0_1px_var(--line),0_18px_36px_-16px_rgba(70,48,24,.5)] lg:hidden"
-    >
+    <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-(--a-hair) bg-background px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] lg:hidden">
       {ITEMS.map(({ href, label, icon: Icon, also }) => {
         const on = isCurrent(pathname, { href, also });
         return (
@@ -4275,12 +4836,12 @@ export function Dock() {
             href={href}
             aria-current={on ? 'page' : undefined}
             className={cn(
-              'flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-[20px] text-[13px] leading-none font-medium outline-none',
-              'transition-[background-color,color,transform] duration-(--t-base) active:scale-[.93] focus-visible:ring-2 focus-visible:ring-em motion-reduce:transition-none motion-reduce:active:scale-100',
-              on && 'bg-accent text-accent-foreground',
+              'flex min-h-[52px] flex-col items-center justify-center gap-[3px] rounded-full text-xs font-medium text-(--a-txt2) outline-none',
+              'transition-colors duration-300 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
+              on && 'bg-(--a-sand) font-semibold text-ink',
             )}
           >
-            <Icon aria-hidden className="size-[22px]" strokeWidth={1.7} />
+            <Icon aria-hidden className="size-[22px]" strokeWidth={on ? 2 : 1.6} />
             {label}
           </Link>
         );
@@ -4290,98 +4851,78 @@ export function Dock() {
 }
 ```
 
-- [ ] **Step 6: El menú lateral.** Crear `src/components/alumna/side-menu.tsx`:
+- [ ] **Step 6: El menú de computadora.** Crear `src/components/alumna/side-menu.tsx`:
 
 ```tsx
 'use client';
 
-import { ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Fragment, type ReactNode } from 'react';
-import { Logo } from '@/components/alumna/logo';
+import type { ReactNode } from 'react';
+import { Marca } from '@/components/alumna/marca';
 import { useAlumnaSignOut } from '@/components/alumna/use-sign-out';
 import { NAV, desktopMenu, isCurrent } from '@/lib/alumna/menu';
-import { cn } from '@/lib/utils';
 
-const ROW = [
-  'flex min-h-11 min-w-0 items-center gap-3 rounded-(--r-m) px-2.5 text-[15px] leading-[1.15] font-medium whitespace-nowrap text-muted-foreground outline-none',
-  'transition-colors duration-(--t-base) hover:bg-ink/7 hover:text-ink focus-visible:ring-2 focus-visible:ring-em motion-reduce:transition-none',
-  'aria-[current=page]:bg-surface aria-[current=page]:font-semibold aria-[current=page]:text-ink aria-[current=page]:shadow-[0_1px_2px_rgba(70,48,24,.14)]',
-].join(' ');
-/** Recogido: el ícono arriba y el nombre corto abajo. */
-const ROW_COLLAPSED = 'min-h-[46px] flex-col justify-center gap-0.5 px-0.5 py-1 text-[11.5px] leading-[1.3] font-semibold';
-const ICON_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-(--r-m) text-muted-foreground outline-none hover:bg-ink/7 hover:text-ink focus-visible:ring-2 focus-visible:ring-em';
+/** Un renglón del menú (`.lado nav button`): 44 px, en pastilla; el abierto en arena y en negrita. */
+const ROW =
+  'flex min-h-11 items-center gap-3 rounded-full px-3.5 text-[15px] text-(--a-txt2) outline-none transition-colors duration-300 hover:text-ink focus-visible:ring-2 focus-visible:ring-ink aria-[current=page]:bg-(--a-sand) aria-[current=page]:font-semibold aria-[current=page]:text-ink motion-reduce:transition-none';
 
 type Props = {
   alumna: { name: string; lastName: string };
-  collapsed: boolean;
-  onToggle: () => void;
-  /** El pase «Tu paquete» (lo pone el 2c). */
+  /** El saldo en su tarjeta blanca (lo pone el 2c). */
   pass?: ReactNode;
 };
 
 /**
- * El menú lateral de computadora, claro y pegado al borde (prototipo: `lateral()` y `.lat-m` en app\index.html).
- * Recogido mide 84 px. Lleva `group/menu` y `data-collapsed` para que el pase se dibuje chico cuando está recogido.
+ * El menú de computadora (renglón 9 del diseño, `menuLadoPc`): «LÜMA», las tres secciones, «Tu cuenta» con los
+ * renglones de MENU, y abajo el saldo y su nombre. «Cerrar sesión» va junto a su nombre (no está dibujado).
  */
-export function SideMenu({ alumna, collapsed, onToggle, pass }: Props) {
+export function SideMenu({ alumna, pass }: Props) {
   const pathname = usePathname();
   const { signOut, leaving } = useAlumnaSignOut();
-  const toggleLabel = collapsed ? 'Abrir el menú' : 'Recoger el menú';
+  const account = desktopMenu();
 
   return (
-    <aside aria-label="Menú" data-collapsed={collapsed ? '' : undefined} className="group/menu sticky top-0 hidden h-dvh flex-col gap-1 overflow-x-hidden overflow-y-auto px-3 pt-3.5 pb-3 text-ink lg:flex">
-      <div className={cn('flex min-h-11 shrink-0 items-center justify-between gap-2 pl-2.5', collapsed && 'flex-col justify-center pt-1.5 pl-0')}>
-        <Logo className={collapsed ? 'h-[13px]' : 'h-[22px]'} />
-        <button type="button" onClick={onToggle} aria-expanded={!collapsed} aria-label={toggleLabel} title={toggleLabel} className={ICON_BUTTON}>
-          {collapsed ? <ChevronRight aria-hidden className="size-[18px]" /> : <ChevronLeft aria-hidden className="size-[18px]" />}
-        </button>
-      </div>
-
-      <nav aria-label="Secciones" className={cn('grid shrink-0 gap-0.5', collapsed ? 'mt-1' : 'mt-2')}>
-        {NAV.map(({ href, label, collapsed: short, icon: Icon, also }) => (
-          <Link key={href} href={href} aria-current={isCurrent(pathname, { href, also }) ? 'page' : undefined} title={collapsed ? label : undefined} className={cn(ROW, 'min-h-[46px] text-base font-semibold text-ink', collapsed && ROW_COLLAPSED)}>
-            <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.7} />
-            <span className="min-w-0 truncate">{collapsed ? short : label}</span>
+    <aside aria-label="Menú" className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto bg-background px-4 py-6 shadow-[1px_0_0_var(--a-hair)] lg:flex">
+      <Marca className="mx-3 mt-2" />
+      <nav aria-label="Secciones" className="flex flex-col gap-0.5">
+        {NAV.map(({ href, label, icon: Icon, also }) => (
+          <Link key={href} href={href} aria-current={isCurrent(pathname, { href, also }) ? 'page' : undefined} className={ROW}>
+            <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
+            {label}
           </Link>
         ))}
-        {desktopMenu().map((group) => (
-          <Fragment key={group.label}>
-            {collapsed ? (
-              <hr className="mx-3.5 my-[7px] border-border" />
-            ) : (
-              <p className="px-2.5 pt-3.5 pb-[5px] text-[11px] leading-tight font-semibold tracking-[.12em] text-muted-foreground uppercase">{group.label}</p>
-            )}
-            {group.items.map(({ id, href, title, desktopTitle, collapsed: short, icon: Icon }) => {
-              const name = desktopTitle ?? title;
-              return (
-                <Link key={id} href={href} aria-current={isCurrent(pathname, { href }) ? 'page' : undefined} title={collapsed ? name : undefined} className={cn(ROW, collapsed && ROW_COLLAPSED)}>
-                  <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.7} />
-                  <span className="min-w-0 truncate">{collapsed ? (short ?? name) : name}</span>
-                </Link>
-              );
-            })}
-          </Fragment>
-        ))}
+        {account.length > 0 ? (
+          <>
+            <p className="mx-3.5 mt-5 mb-2 text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">Tu cuenta</p>
+            {account.map(({ id, href, title, icon: Icon }) => (
+              <Link key={id} href={href} aria-current={isCurrent(pathname, { href }) ? 'page' : undefined} className={ROW}>
+                <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
+                {title}
+              </Link>
+            ))}
+          </>
+        ) : null}
       </nav>
-
-      <div className="mt-auto grid shrink-0 gap-2.5 pt-3">
+      <div className="mt-auto flex flex-col gap-3">
         {pass}
-        <div className={cn('flex min-h-[50px] items-center gap-2.5 border-t border-border pt-2 pl-2', collapsed && 'justify-center pl-0')}>
-          {collapsed ? null : (
-            <>
-              {/* En carbón, como en el prototipo (.lm-yo i). */}
-              <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-ink font-heading text-[15px] leading-none text-background">
-                {alumna.name.slice(0, 1).toUpperCase()}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-[14.5px] leading-tight font-semibold">
-                {alumna.name} {alumna.lastName}
-              </span>
-            </>
-          )}
-          <button type="button" onClick={signOut} disabled={leaving} aria-label="Cerrar sesión" title="Cerrar sesión" className={ICON_BUTTON}>
-            <LogOut aria-hidden className="size-[19px]" />
+        <div className="flex items-center gap-3 pl-2">
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-ink font-heading text-[17px] leading-none text-background">
+            {alumna.name.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[15px]">
+            {alumna.name} {alumna.lastName}
+          </span>
+          <button
+            type="button"
+            onClick={signOut}
+            disabled={leaving}
+            aria-label="Cerrar sesión"
+            title="Cerrar sesión"
+            className="grid size-11 shrink-0 place-items-center rounded-full text-(--a-txt2) outline-none transition-colors duration-300 hover:bg-(--a-sand) hover:text-ink focus-visible:ring-2 focus-visible:ring-ink disabled:opacity-50 motion-reduce:transition-none"
+          >
+            <LogOut aria-hidden className="size-[19px]" strokeWidth={1.6} />
           </button>
         </div>
       </div>
@@ -4393,62 +4934,46 @@ export function SideMenu({ alumna, collapsed, onToggle, pass }: Props) {
 - [ ] **Step 7: El armazón.** Crear `src/components/alumna/shell.tsx`:
 
 ```tsx
-'use client';
-
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Dock } from '@/components/alumna/dock';
 import { SideMenu } from '@/components/alumna/side-menu';
-import { MENU_COOKIE, type MenuChoice } from '@/lib/alumna/menu';
 import { cn } from '@/lib/utils';
-
-/** Por debajo de 1400 px el menú lateral se recoge solo, si ella no ha elegido. */
-const NARROW_MQ = '(width < 87.5rem)';
-
-function subscribeNarrow(onChange: () => void) {
-  const mq = window.matchMedia(NARROW_MQ);
-  mq.addEventListener('change', onChange);
-  return () => mq.removeEventListener('change', onChange);
-}
 
 type Props = {
   alumna: { name: string; lastName: string };
-  /** Lo que eligió antes (cookie `luma-menu`), para pintar el menú ya en su lugar. */
-  menu: MenuChoice;
-  /** El pase «Tu paquete» del menú lateral (lo pone el 2c). */
+  /** El saldo del menú de computadora y de Tu cuenta (lo pone el 2c). */
   pass?: ReactNode;
-  /** La campana, en la esquina de la hoja en computadora (la pone el 2e). */
+  /** La campana (la pone el 2e, donde la dibuje Fable). */
   bell?: ReactNode;
   children: ReactNode;
 };
 
 /**
- * El armazón de la app de la alumna. Celular: el contenido y la barra de abajo. Computadora (desde 1024 px):
- * el menú lateral pegado al borde y el contenido en una hoja que llena el resto, con un ancho máximo de
- * 1280 px centrado (prototipo: `.marco.lat` y `.lat-c` en app\index.html). Nada crece con el monitor.
+ * El armazón de la app de la alumna. Celular: el contenido y la barra de abajo. Computadora (desde 1024 px): el menú
+ * de 248 px a la izquierda y el contenido, todo en marfil (`shellPc` en el diseño).
  */
-export function AlumnaShell({ alumna, menu, pass, bell, children }: Props) {
-  const [choice, setChoice] = useState<MenuChoice>(menu);
-  const narrow = useSyncExternalStore(
-    subscribeNarrow,
-    () => window.matchMedia(NARROW_MQ).matches,
-    () => false,
-  );
-  const collapsed = choice ? choice === 'closed' : narrow;
-
-  function toggle() {
-    const next = collapsed ? 'open' : 'closed';
-    setChoice(next);
-    document.cookie = `${MENU_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
-  }
-
+export function AlumnaShell({ alumna, pass, bell, children }: Props) {
   return (
-    <div data-alumna-shell className={cn('min-h-dvh bg-background lg:grid lg:bg-(--a-mesa)', collapsed ? 'lg:grid-cols-[84px_minmax(0,1fr)]' : 'lg:grid-cols-[248px_minmax(0,1fr)]')}>
-      <SideMenu alumna={alumna} collapsed={collapsed} onToggle={toggle} pass={pass} />
-      <div className="relative min-w-0 lg:my-3 lg:mr-3 lg:min-h-[calc(100dvh-24px)] lg:overflow-clip lg:rounded-[18px] lg:bg-background lg:shadow-[0_1px_2px_rgba(70,48,24,.06),0_14px_34px_-24px_rgba(70,48,24,.4)]">
-        {bell ? <div className="absolute top-[18px] right-6 z-10 hidden lg:block">{bell}</div> : null}
-        <main className="mx-auto w-full max-w-[1280px] pb-(--a-bottom)">{children}</main>
+    <div data-alumna-shell className="min-h-dvh bg-background lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+      <SideMenu alumna={alumna} pass={pass} />
+      <div className="relative min-w-0">
+        {bell}
+        <main className="pb-(--a-bottom)">{children}</main>
       </div>
       <Dock />
+    </div>
+  );
+}
+
+/**
+ * El contenido de una pantalla con cuenta (`.pc-hoja` del diseño): al centro y, si la hay, la columna derecha de
+ * 372 px con una línea fina a su izquierda. En celular, uno abajo del otro. Nada crece con el monitor.
+ */
+export function AppColumns({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
+  return (
+    <div className={cn('mx-auto w-full max-w-[1192px] lg:grid lg:min-h-dvh', rail ? 'lg:grid-cols-[minmax(0,1fr)_372px]' : null)}>
+      <div className="flex min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:px-10 lg:pt-11 lg:pb-16">{children}</div>
+      {rail ? <aside className="flex flex-col gap-6 px-5 pb-8 lg:px-8 lg:pt-11 lg:pb-12 lg:shadow-[-1px_0_0_var(--a-hair)]">{rail}</aside> : null}
     </div>
   );
 }
@@ -4457,37 +4982,145 @@ export function AlumnaShell({ alumna, menu, pass, bell, children }: Props) {
 - [ ] **Step 8: Ponerlo en el layout.** Reemplazar todo `src/app/alumna/(app)/layout.tsx` por:
 
 ```tsx
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AlumnaShell } from '@/components/alumna/shell';
-import { MENU_COOKIE } from '@/lib/alumna/menu';
 import { getAlumna } from '@/lib/alumna/session';
 
 /**
- * Las pantallas de la app, dentro del armazón. Sin cuenta no hay armazón: cada página decide (la vitrina
- * o mandar a Entrar). Con cuenta y sin sus datos, primero «¿Cómo te llamas?».
- * Aquí se pasan los huecos del armazón: `pass` (el pase «Tu paquete», 2c) y `bell` (la campana, 2e).
+ * Las pantallas de la app, dentro del armazón. Sin cuenta no hay armazón: cada página decide (el horario sin cuenta
+ * o mandar a Entrar). Con cuenta y un paso pendiente de la primera vez, primero ese paso.
+ * Aquí se pasan los huecos del armazón: `pass` (el saldo, 2c) y `bell` (la campana, 2e).
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const alumna = await getAlumna();
   if (!alumna) return children;
-  if (!alumna.profileComplete) redirect('/entrar');
-  const menu = (await cookies()).get(MENU_COOKIE)?.value;
+  if (alumna.firstTime) redirect('/entrar');
+  return <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }}>{children}</AlumnaShell>;
+}
+```
+
+En `src/app/alumna/(app)/page.tsx`, cambiar el `return` de la alumna con cuenta (el último) por:
+
+```tsx
+  // El 2c pone aquí el horario con cuenta (renglones 9 y 10 de computadora) y su columna derecha (`rail`).
   return (
-    <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} menu={menu === 'open' || menu === 'closed' ? menu : null}>
-      {children}
-    </AlumnaShell>
+    <AppColumns>
+      <h1 className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">Horario</h1>
+    </AppColumns>
+  );
+```
+
+Y agregar el import: `import { AppColumns } from '@/components/alumna/shell';`
+
+- [ ] **Step 9: Correr las pruebas de navegador.** Avisar al usuario (puerto 3100).
+
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora armazon entrar`
+Expected: PASS: `armazon`, 4 pruebas (2 por ancho); `entrar` sigue en verde con el armazón puesto.
+
+Si en `/mis-clases` se enciende «Reservar» en vez de «Mis clases»: `usePathname()` está dando la ruta de adentro (`/alumna/…`) y no la que ve la alumna. Leer `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/use-pathname.md` (reescrituras) y, si hace falta, quitar el prefijo `/alumna` en `Dock` y `SideMenu` antes de llamar a `isCurrent`.
+
+- [ ] **Step 10: Mirar las pantallas.** `P dev`, entrar por `http://reservas.localhost:3000` y comparar a 1440 px contra `referencia-2b\compu-9-armazon.png`: el menú (ancho, «LÜMA», los renglones de 44 px, Reservar en arena, el nombre abajo con su círculo carbón) y el título «Horario» de 27 px con sus márgenes (44 arriba, 40 a los lados). A 390 px, la barra de abajo: fondo marfil, línea fina arriba, Reservar en arena. Corregir lo que no coincida. Detener `P dev`.
+
+- [ ] **Step 11: Revisar.**
+
+Run: `P test tests/alumna-menu.test.ts`, `P exec tsc --noEmit` y `P lint`
+Expected: PASS y sin errores.
+
+- [ ] **Step 12: Commit.**
+
+```bash
+git add src/lib/alumna/menu.ts src/components/alumna "src/app/alumna/(app)" tests/alumna-menu.test.ts tests/e2e/armazon.alumna.ts
+git commit -m "Alumnas: el armazón de celular y de computadora, con el menú desde una sola lista"
+```
+
+---
+
+### Task 13: Tu cuenta y cerrar sesión
+
+Tu cuenta es la cuarta sección de la barra del celular. **No está redibujada con la línea:** es pantalla compartida entre paquetes y Fable la dibuja en la primera pasada (`PENDIENTES-FABLE.md`). Si ese dibujo llega antes de ejecutar esta tarea, manda el dibujo. Mientras, se arma con las piezas de la línea y el contenido de los prototipos `cuenta` y `cuenta-fin` (`..\..\research\diseno-ui-ux\reservas-celular-desde-compu\shots\cel2\`): su correo, los renglones de `MENU` por grupos (hoy ninguno), «Cerrar sesión» y el pie con el estudio. El pase «Tu paquete» lo pone el 2c.
+
+En computadora nada lleva a `/cuenta`: el menú de un lado hace su papel. Si alguien la abre, se ve igual, dentro del armazón.
+
+**Files:**
+- Create: `src/components/alumna/sign-out-button.tsx`
+- Create: `src/app/alumna/(app)/cuenta/page.tsx`
+- Test: `tests/e2e/cuenta.alumna.ts`
+
+- [ ] **Step 1: Pruebas de navegador, que fallan.** Crear `tests/e2e/cuenta.alumna.ts`:
+
+```ts
+import { expect, test } from '@playwright/test';
+import { ALUMNA, CARLA, SOFIA, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+
+test.describe('Tu cuenta', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('su correo y cerrar sesión', async ({ page }) => {
+    await visit(page, '/cuenta');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1, name: 'Tu cuenta' })).toBeVisible();
+    await expect(main.getByText(SOFIA)).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
+    if (!esComputadora(page)) {
+      await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' })).toHaveAttribute('aria-current', 'page');
+    }
+    await revisarAccesibilidad(page);
+  });
+});
+
+test.describe('Cerrar sesión', () => {
+  // Con su propia cuenta: cerrar la sesión de Sofía dejaría sin sesión a las demás pruebas.
+  test('entra, regresa a donde iba, y al salir la sesión deja de valer', async ({ page }) => {
+    await visit(page, '/entrar?volver=/cuenta');
+    await pedirCodigo(page, CARLA);
+    await escribirCodigo(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Tu cuenta' })).toBeVisible();
+
+    const donde = esComputadora(page) ? page.getByRole('complementary', { name: 'Menú' }) : page.getByRole('main');
+    await donde.getByRole('button', { name: 'Cerrar sesión' }).click();
+    await expect(page).toHaveURL(/3100\/$/);
+    await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible();
+
+    await page.goto('/cuenta');
+    await expect(page).toHaveURL(/\/entrar$/);
+  });
+});
+```
+
+Avisar al usuario (puerto 3100) y correr:
+
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora cuenta`
+Expected: FAIL: `/cuenta` responde 404.
+
+- [ ] **Step 2: El botón.** Crear `src/components/alumna/sign-out-button.tsx`:
+
+```tsx
+'use client';
+
+import { LogOut } from 'lucide-react';
+import { AButton } from '@/components/alumna/button';
+import { useAlumnaSignOut } from '@/components/alumna/use-sign-out';
+
+/** «Cerrar sesión» de Tu cuenta: botón de contorno a lo ancho. */
+export function SignOutButton() {
+  const { signOut, leaving } = useAlumnaSignOut();
+  return (
+    <AButton variant="outline" block loading={leaving} onClick={signOut}>
+      <LogOut aria-hidden strokeWidth={1.6} />
+      Cerrar sesión
+    </AButton>
   );
 }
 ```
 
-- [ ] **Step 9: Tu cuenta.** Crear `src/app/alumna/(app)/cuenta/page.tsx`:
+- [ ] **Step 3: La pantalla.** Crear `src/app/alumna/(app)/cuenta/page.tsx`:
 
 ```tsx
 import { ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Logo } from '@/components/alumna/logo';
+import { Marca } from '@/components/alumna/marca';
+import { AppColumns } from '@/components/alumna/shell';
 import { SignOutButton } from '@/components/alumna/sign-out-button';
 import { db } from '@/db';
 import { menuGroups } from '@/lib/alumna/menu';
@@ -4497,9 +5130,8 @@ import { getSetting } from '@/lib/settings/service';
 export const metadata: Metadata = { title: 'Tu cuenta' };
 
 /**
- * Tu cuenta (prototipos `cuenta` y `cuenta-fin`): el menú del celular. Los renglones salen de MENU
- * (src/lib/alumna/menu.ts): cada paquete agrega el suyo. En computadora nada lleva aquí: su papel lo
- * hace el menú lateral.
+ * Tu cuenta: el menú del celular. Los renglones salen de MENU (src/lib/alumna/menu.ts): cada paquete agrega el suyo.
+ * No está redibujada con la línea (PENDIENTES-FABLE.md): va con sus piezas, tarjetas blancas sobre marfil.
  */
 export default async function CuentaPage() {
   const alumna = await requireAlumna();
@@ -4507,33 +5139,29 @@ export default async function CuentaPage() {
   const studio = ['LÜMA Pilates', address?.direccion, address?.ciudad].filter(Boolean).join(' · ');
 
   return (
-    <div className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-5 pt-[calc(env(safe-area-inset-top)+14px)] pb-6 lg:px-10 lg:pt-10">
-      <Logo className="h-[18px] self-start lg:hidden" />
-      <header className="mt-3 lg:mt-0">
-        <p className="flex items-center gap-2.5 text-sm leading-[1.2] font-medium tracking-[.16em] text-muted-foreground uppercase before:h-px before:w-7 before:shrink-0 before:bg-current before:opacity-60 before:content-['']">
-          <span className="min-w-0 truncate">{alumna.email}</span>
-        </p>
-        <h1 className="mt-2 text-[40px]">
-          Tu <em className="hl">cuenta</em>
-        </h1>
+    <AppColumns>
+      <Marca className="lg:hidden" />
+      <header className="flex flex-col gap-2">
+        <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">Tu cuenta</h1>
+        <p className="text-base break-all text-(--a-txt2)">{alumna.email}</p>
       </header>
 
       {/* El pase «Tu paquete» va aquí (lo pone el 2c). */}
 
       {menuGroups().map((group) => (
-        <section key={group.id} aria-labelledby={`grupo-${group.id}`}>
-          <h2 id={`grupo-${group.id}`} className="mb-2 px-1 font-sans text-[13px] leading-tight font-semibold tracking-[.12em] text-muted-foreground uppercase">
+        <section key={group.id} aria-labelledby={`grupo-${group.id}`} className="flex flex-col gap-2">
+          <h2 id={`grupo-${group.id}`} className="px-1 font-sans text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
             {group.label}
           </h2>
-          <div className="overflow-hidden rounded-[22px] bg-surface shadow-[0_0_0_1px_var(--line)]">
+          <div className="overflow-hidden rounded-[24px] bg-(--a-card) shadow-(--a-card-shadow)">
             {group.items.map((item) => (
-              <Link key={item.id} href={item.href} className="flex min-h-16 items-center gap-3.5 px-4 py-3 outline-none not-first:border-t not-first:border-border hover:bg-tint focus-visible:bg-tint">
-                <item.icon aria-hidden className="size-[22px] shrink-0" strokeWidth={1.7} />
+              <Link key={item.id} href={item.href} className="flex min-h-16 items-center gap-3.5 px-4 py-3 outline-none not-first:border-t not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background">
+                <item.icon aria-hidden className="size-[22px] shrink-0" strokeWidth={1.6} />
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">{item.title}</span>
-                  <span className="block text-muted-foreground">{item.detail}</span>
+                  <span className="block text-sm text-(--a-txt2)">{item.detail}</span>
                 </span>
-                <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                <ChevronRight aria-hidden className="size-5 shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
               </Link>
             ))}
           </div>
@@ -4541,325 +5169,27 @@ export default async function CuentaPage() {
       ))}
 
       <SignOutButton />
-      <p className="text-center text-sm text-muted-foreground">{studio}</p>
-    </div>
+      <p className="text-center text-sm text-(--a-txt2)">{studio}</p>
+    </AppColumns>
   );
 }
 ```
 
-- [ ] **Step 10: Correr las pruebas de navegador.** Avisar al usuario (puerto 3100).
+- [ ] **Step 4: Correr las pruebas.** Avisar al usuario (puerto 3100).
 
-Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora armazon entrar`
-Expected: PASS. En `armazon`, 9 pasan y 1 se salta (el menú que se recoge, en celular). `entrar` sigue en verde con el armazón puesto.
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora cuenta armazon`
+Expected: PASS: `cuenta`, 4 pruebas; `armazon`, 4.
 
-Si en `/mis-clases` se enciende «Horario» en vez de «Mis clases»: `usePathname()` está dando la ruta de adentro (`/alumna/…`) y no la que ve la alumna. Leer `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/use-pathname.md` (reescrituras) y, si hace falta, quitar el prefijo `/alumna` en `Dock` y `SideMenu` antes de llamar a `isCurrent`.
-
-- [ ] **Step 11: Mirar las pantallas.** `P dev`, entrar por `http://reservas.localhost:3000` y comparar a 390 px contra `shots\cel2\cuenta-fin.png` (la barra, el título, «Cerrar sesión» y el pie; sin renglones todavía) y a 1440 px contra `shots\app\horario.png` (el menú a la izquierda, la hoja con esquinas de 18 px y 12 px de margen, el nombre abajo). Achicar la ventana a menos de 1400 px: el menú se recoge solo. Corregir lo que no coincida. Detener `P dev`.
-
-- [ ] **Step 12: Revisar.**
-
-Run: `P test tests/alumna-menu.test.ts`, `P exec tsc --noEmit` y `P lint`
-Expected: PASS y sin errores.
-
-- [ ] **Step 13: Commit.**
-
-```bash
-git add src/lib/alumna/menu.ts src/components/alumna "src/app/alumna/(app)" tests/alumna-menu.test.ts tests/e2e/armazon.alumna.ts
-git commit -m "Alumnas: el armazón de celular y de computadora, con el menú desde una sola lista"
-```
-
----
-
-### Task 13: La hoja «Cuéntanos de tu salud»
-
-Prototipo `salud` (`shots\cel2\salud.png`; hoja `salud` en `cel2\r2.js`). En computadora es una ventana con los mismos campos.
-
-- «Guardar» está apagado hasta marcar el permiso. La casilla empieza siempre sin marcar, también al actualizar: cada vez que guarda, lo confirma.
-- Cerrarla con la ✕ es saltarla («Si prefieres, díselo a tu coach al llegar»).
-- «¿Estás embarazada?» empieza en «No», como el prototipo.
-
-El 2c la abre antes de confirmar la primera reserva (`needsHealthPrompt`) y el 2f desde `/cuenta/salud`. En el 2b solo se monta en `/prueba-salud`, una página de prueba que no existe en producción (como `src/app/panel/vista-previa-prueba`). **El 2c la borra cuando ponga la hoja en su lugar.**
-
-**Files:**
-- Create: `src/components/alumna/health-sheet.tsx`
-- Create: `src/app/alumna/prueba-salud/page.tsx`
-- Create: `src/app/alumna/prueba-salud/health-demo.tsx`
-- Test: `tests/e2e/salud.alumna.ts`
-
-- [ ] **Step 1: Prueba de navegador, que falla.** Crear `tests/e2e/salud.alumna.ts`:
-
-```ts
-import { expect, test } from '@playwright/test';
-import { ALUMNA, ready, revisarAccesibilidad, visit } from './alumna-helpers';
-
-// La hoja se prueba en /prueba-salud hasta que el 2c la abra antes de la primera reserva.
-test.describe('Cuéntanos de tu salud', () => {
-  test.use({ storageState: ALUMNA });
-
-  test('para guardar hay que dar el permiso, y los datos quedan', async ({ page }) => {
-    await visit(page, '/prueba-salud');
-    await page.getByRole('button', { name: 'Abrir la hoja' }).click();
-    const hoja = page.getByRole('dialog');
-    await expect(hoja.getByRole('heading', { name: 'Cuéntanos de tu salud.' })).toBeVisible();
-    await expect(hoja.getByText('Solo lo ven tu coach y la gerencia')).toBeVisible();
-    await revisarAccesibilidad(page);
-
-    const guardar = hoja.getByRole('button', { name: 'Guardar' });
-    await expect(guardar).toBeDisabled();
-    await hoja.getByLabel('¿Alguna lesión o molestia?').fill('Rodilla derecha operada en 2024');
-    await hoja.getByRole('button', { name: 'Sí' }).click();
-    await hoja.getByLabel('En una emergencia').fill('Laura Martínez');
-    await hoja.getByLabel('Su celular').fill('998 310 2244');
-    await hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde estos datos de salud/ }).click();
-    await expect(guardar).toBeEnabled();
-    await guardar.click();
-    await expect(page.getByRole('status').filter({ hasText: 'Guardada' })).toBeVisible();
-
-    await page.reload();
-    await ready(page);
-    await expect(page.getByText('Falta pedirle lo de salud: no')).toBeVisible();
-    await page.getByRole('button', { name: 'Abrir la hoja' }).click();
-    await expect(hoja.getByLabel('¿Alguna lesión o molestia?')).toHaveValue('Rodilla derecha operada en 2024');
-    await expect(hoja.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(hoja.getByLabel('Su celular')).toHaveValue('+52 998 310 2244');
-    // Al actualizar, el permiso se confirma otra vez.
-    await expect(hoja.getByRole('button', { name: 'Guardar' })).toBeDisabled();
-  });
-
-  test('cerrarla sin llenarla la salta', async ({ page }) => {
-    await visit(page, '/prueba-salud');
-    await page.getByRole('button', { name: 'Abrir la hoja' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Saltada' })).toBeVisible();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-  });
-});
-```
-
-Avisar al usuario (puerto 3100) y correr:
-
-Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora salud`
-Expected: FAIL: `/prueba-salud` responde 404.
-
-- [ ] **Step 2: La hoja.** Crear `src/components/alumna/health-sheet.tsx`:
-
-```tsx
-'use client';
-
-import { useState, type FormEvent } from 'react';
-import { saveHealthAction, skipHealthAction } from '@/app/alumna/_acciones/salud';
-import { AButton } from '@/components/alumna/button';
-import { AField } from '@/components/alumna/field';
-import { ASheet, ASheetBody, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import type { Health } from '@/lib/alumna/health';
-import { HEALTH_CONSENT_TEXT, PRIVACY_URL } from '@/lib/alumna/legal';
-import { NETWORK_ERROR } from '@/lib/messages';
-import { cn } from '@/lib/utils';
-
-const CHOICE =
-  'min-h-12 rounded-(--r-m) bg-surface text-base font-medium shadow-[inset_0_0_0_1px_var(--field)] outline-none transition-colors duration-(--t-fast) focus-visible:ring-2 focus-visible:ring-em focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none';
-
-type Props = {
-  open: boolean;
-  /** Lo que ya tenía guardado, para actualizarlo. La primera vez, nada. */
-  initial?: Health | null;
-  /** La guardó, o la cerró sin llenarla. En los dos casos ya no se le vuelve a pedir. */
-  onDone: (result: 'saved' | 'skipped') => void;
-};
-
-/**
- * «Cuéntanos de tu salud» (prototipo `salud`): hoja en celular, ventana en computadora. Sin marcar el
- * permiso no se puede guardar. Lo escrito aquí nunca se manda a console.* (ver src/lib/alumna/health.ts).
- */
-export function HealthSheet({ open, initial, onDone }: Props) {
-  const [injury, setInjury] = useState(initial?.injury ?? '');
-  const [pregnant, setPregnant] = useState(initial?.pregnant ?? false);
-  const [emergencyName, setEmergencyName] = useState(initial?.emergencyName ?? '');
-  const [emergencyPhone, setEmergencyPhone] = useState(initial?.emergencyPhone ?? '');
-  const [consent, setConsent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ field?: string; message: string } | null>(null);
-  const errorOf = (field: string) => (error?.field === field ? error.message : undefined);
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    const result = await saveHealthAction({ injury, pregnant, emergencyName, emergencyPhone, consent }).catch(() => ({ ok: false as const, message: NETWORK_ERROR, field: undefined }));
-    setBusy(false);
-    if (!result.ok) {
-      setError({ field: result.field, message: result.message });
-      return;
-    }
-    setConsent(false);
-    onDone('saved');
-  }
-
-  async function skip() {
-    // Si no se pudo anotar, la hoja se cierra igual: se le volverá a ofrecer la próxima vez.
-    await skipHealthAction().catch(() => undefined);
-    onDone('skipped');
-  }
-
-  const general = error && (!error.field || !['injury', 'emergencyName', 'emergencyPhone'].includes(error.field)) ? error.message : null;
-  return (
-    <ASheet open={open} onClose={busy ? undefined : skip}>
-      <ASheetHeader
-        eyebrow="Solo lo ven tu coach y la gerencia"
-        title={
-          <>
-            Cuéntanos de tu <em className="hl">salud.</em>
-          </>
-        }
-      />
-      <ASheetBody>
-        <form id="salud" onSubmit={save} noValidate className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="salud-lesion">¿Alguna lesión o molestia?</Label>
-            <Textarea
-              id="salud-lesion"
-              rows={3}
-              maxLength={500}
-              value={injury}
-              onChange={(e) => setInjury(e.target.value)}
-              aria-invalid={errorOf('injury') ? true : undefined}
-              aria-describedby={errorOf('injury') ? 'salud-lesion-error' : undefined}
-              className="min-h-[84px] text-[17px] lg:text-base"
-            />
-            {errorOf('injury') ? (
-              <p id="salud-lesion-error" role="alert" className="text-[15px] font-medium text-err">
-                {errorOf('injury')}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <span id="salud-embarazo" className="text-[15px] leading-snug font-medium">
-              ¿Estás embarazada?
-            </span>
-            <div role="group" aria-labelledby="salud-embarazo" className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  [false, 'No'],
-                  [true, 'Sí'],
-                ] as const
-              ).map(([value, label]) => (
-                <button key={label} type="button" aria-pressed={pregnant === value} onClick={() => setPregnant(value)} className={cn(CHOICE, pregnant === value && 'bg-em text-surface shadow-none')}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <AField id="salud-contacto" label="En una emergencia" autoComplete="off" maxLength={80} value={emergencyName} onChange={(e) => setEmergencyName(e.target.value)} error={errorOf('emergencyName')} />
-            <AField id="salud-contacto-celular" label="Su celular" type="tel" inputMode="tel" autoComplete="off" maxLength={40} value={emergencyPhone} onChange={(e) => setEmergencyPhone(e.target.value)} error={errorOf('emergencyPhone')} />
-          </div>
-
-          <label className="flex items-start gap-3 text-[15px] leading-[1.45]">
-            <Checkbox checked={consent} onCheckedChange={(checked) => setConsent(checked === true)} className="mt-0.5 data-checked:border-em data-checked:bg-em" />
-            <span>
-              {HEALTH_CONSENT_TEXT}{' '}
-              <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="font-medium text-em underline decoration-1 underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-em">
-                Aviso de privacidad
-              </a>
-            </span>
-          </label>
-
-          {general ? (
-            <p role="alert" className="rounded-[14px] bg-err-soft px-4 py-3 font-medium text-err-ink">
-              {general}
-            </p>
-          ) : null}
-        </form>
-      </ASheetBody>
-      <ASheetFooter>
-        <AButton type="submit" form="salud" size="lg" block loading={busy} disabled={!consent}>
-          Guardar
-        </AButton>
-        <p>Si prefieres, díselo a tu coach al llegar.</p>
-      </ASheetFooter>
-    </ASheet>
-  );
-}
-```
-
-- [ ] **Step 3: La página de prueba.** Crear `src/app/alumna/prueba-salud/health-demo.tsx`:
-
-```tsx
-'use client';
-
-import { useState } from 'react';
-import { AButton } from '@/components/alumna/button';
-import { HealthSheet } from '@/components/alumna/health-sheet';
-import type { Health } from '@/lib/alumna/health';
-
-export function HealthDemo({ pending, initial }: { pending: boolean; initial: Health | null }) {
-  const [open, setOpen] = useState(false);
-  const [result, setResult] = useState('');
-  return (
-    <main className="mx-auto flex max-w-md flex-col items-start gap-4 p-6">
-      <h1 className="text-3xl">Prueba de la hoja de salud</h1>
-      <p>Falta pedirle lo de salud: {pending ? 'sí' : 'no'}</p>
-      <AButton onClick={() => setOpen(true)}>Abrir la hoja</AButton>
-      <p role="status">{result}</p>
-      <HealthSheet
-        open={open}
-        initial={initial}
-        onDone={(done) => {
-          setOpen(false);
-          setResult(done === 'saved' ? 'Guardada' : 'Saltada');
-        }}
-      />
-    </main>
-  );
-}
-```
-
-Crear `src/app/alumna/prueba-salud/page.tsx`:
-
-```tsx
-// Página de prueba de la hoja «Cuéntanos de tu salud» (tests/e2e/salud.alumna.ts). El 2c abre la hoja antes de
-// la primera reserva y borra esta página; mientras, es el único lugar donde se monta.
-// Solo en desarrollo: en producción no existe.
-import { notFound } from 'next/navigation';
-import { db } from '@/db';
-import { getHealth, needsHealthPrompt } from '@/lib/alumna/health';
-import { requireAlumna } from '@/lib/alumna/session';
-import { HealthDemo } from './health-demo';
-
-export const dynamic = 'force-dynamic';
-
-export default async function PruebaSaludPage() {
-  if (process.env.NODE_ENV === 'production') notFound();
-  const alumna = await requireAlumna();
-  return <HealthDemo pending={needsHealthPrompt(alumna)} initial={await getHealth(db, alumna.id)} />;
-}
-```
-
-- [ ] **Step 4: Correr la prueba.** Avisar al usuario (puerto 3100).
-
-Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora salud`
-Expected: PASS, 4 pruebas (2 por ancho).
-
-- [ ] **Step 5: Mirar la hoja.** `P dev`, entrar por `http://reservas.localhost:3000` y abrir `/prueba-salud`. Comparar a 390 px contra `shots\cel2\salud.png`: el antetítulo, los dos botones de «¿Estás embarazada?», los dos campos del contacto en un renglón, la casilla con su texto y «Guardar» apagado. A 1440 px es una ventana al centro. Corregir lo que no coincida. Detener `P dev`.
-
-- [ ] **Step 6: Revisar.**
+- [ ] **Step 5: Revisar.**
 
 Run: `P exec tsc --noEmit` y `P lint`
 Expected: sin errores.
 
-Run: `grep -rn "console\." src/components/alumna/health-sheet.tsx src/app/alumna/prueba-salud`
-Expected: ninguna línea.
-
-- [ ] **Step 7: Commit.**
+- [ ] **Step 6: Commit.**
 
 ```bash
-git add src/components/alumna/health-sheet.tsx src/app/alumna/prueba-salud tests/e2e/salud.alumna.ts
-git commit -m "Alumnas: la hoja «Cuéntanos de tu salud»"
+git add src/components/alumna/sign-out-button.tsx "src/app/alumna/(app)/cuenta" tests/e2e/cuenta.alumna.ts
+git commit -m "Alumnas: Tu cuenta y cerrar sesión"
 ```
 
 ---
@@ -5025,10 +5355,12 @@ const HTML = `<!doctype html>
   body { display: grid; place-items: center; padding: 24px; background: #f9f3e8; color: #2c2c2c; font: 400 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; }
   main { max-width: 22rem; }
   h1 { margin: 0 0 12px; font: 400 34px/1.1 Georgia, "Times New Roman", serif; letter-spacing: -0.01em; }
-  h1 em { font-style: normal; color: #9c5449; }
+  h1 em { font-style: normal; }
   p { margin: 0 0 24px; color: #5b524a; }
-  a { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 28px; border-radius: 999px; background: #9c5449; color: #fffdf8; font-weight: 500; text-decoration: none; }
-  a:focus-visible { outline: 2px solid #9c5449; outline-offset: 3px; }
+  /* El botón de la línea: pastilla carbón que pasa a tierra. */
+  a { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 32px; border-radius: 999px; background: #2c2c2c; color: #f9f3e8; font-size: 14px; font-weight: 500; text-decoration: none; transition: background-color .3s; }
+  a:hover, a:active { background: #9c5449; }
+  a:focus-visible { outline: 2px solid #2c2c2c; outline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -5160,68 +5492,85 @@ git commit -m "Alumnas: app instalable, con su manifiesto, sus íconos y «Sin c
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, correoDe, esComputadora, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
 
-// Capturas de cada pantalla del 2b, para compararlas lado a lado con el prototipo (spec, sección 9, «Fidelidad»).
+// Capturas de cada pantalla del 2b, para compararlas con el diseño (spec, sección 9, «Fidelidad»).
 // No corren con las demás pruebas: solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git).
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 
 async function foto(page: Page, nombre: string) {
-  // A que terminen las entradas (hojas, textos que suben).
+  // A que terminen las entradas (la hoja que sube, la ventana).
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `fidelidad/alumna/${esComputadora(page) ? 'computadora' : 'celular'}/${nombre}.png` });
+  // ¿La hoja o ventana pide bajar para verla completa? Lo revisa Fable en celular (PENDIENTES-FABLE.md).
+  const baja = await page
+    .getByRole('dialog')
+    .evaluate((el) => el.scrollHeight - el.clientHeight)
+    .catch(() => 0);
+  if (baja > 2) console.log(`${esComputadora(page) ? 'computadora' : 'celular'} · ${nombre}: hay que bajar ${baja} px`);
 }
 
-test('la entrada', async ({ page }) => {
+test('la primera vez', async ({ page }) => {
+  await visit(page, '/');
+  await foto(page, '1-horario-sin-cuenta');
+
   await visit(page, '/entrar');
-  await foto(page, 'inicio');
+  await foto(page, '2-entrar');
 
-  // En computadora se compara contra «Crea tu cuenta» (pc-crear.png); en celular, contra la hoja sobre la bienvenida.
-  await page.getByRole('button', { name: esComputadora(page) ? 'Crea tu cuenta' : 'Ya tengo cuenta' }).click();
-  await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
-  await foto(page, 'correo');
-
-  await visit(page, '/entrar?paso=correo');
   await pedirCodigo(page, correoDe(page, 'capturas'));
   await page.getByLabel('Tu código de 6 números').fill('4829');
-  await foto(page, 'codigo');
+  await foto(page, '3-codigo');
+  await escribirCodigo(page, '000000');
+  await expect(page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide.' })).toBeVisible();
+  await foto(page, '3-codigo-equivocado');
 
   await escribirCodigo(page);
-  await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
-  await foto(page, 'datos');
+  const hoja = page.getByRole('dialog');
+  await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  await hoja.getByLabel('Nombre', { exact: true }).fill('Sofía');
+  await hoja.getByLabel('Apellido').fill('Martínez');
+  await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+  await hoja.getByLabel('Día').fill('14');
+  await hoja.getByLabel('Mes').selectOption('03');
+  await hoja.getByLabel('Año').fill('1994');
+  await foto(page, '4-tus-datos');
+  await hoja.getByRole('button', { name: 'Continuar' }).click();
+
+  await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
+  await foto(page, '7-conocete');
 });
 
 test.describe('con sesión', () => {
   test.use({ storageState: ALUMNA });
 
-  test('el armazón, Tu cuenta y la hoja de salud', async ({ page }) => {
+  test('el armazón y Tu cuenta', async ({ page }) => {
     await visit(page, '/');
-    await foto(page, 'armazon');
+    await foto(page, '9-armazon');
     await visit(page, '/cuenta');
     await foto(page, 'cuenta');
-    await visit(page, '/prueba-salud');
-    await page.getByRole('button', { name: 'Abrir la hoja' }).click();
-    await foto(page, 'salud');
   });
 });
 ```
 
-- [ ] **Step 2: Comparar cada pantalla contra su prototipo.** Avisar al usuario (puerto 3100).
+- [ ] **Step 2: Comparar cada pantalla contra el diseño.** Avisar al usuario (puerto 3100).
 
 Run (PowerShell): `$env:CAPTURAS='1'; npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas; Remove-Item Env:CAPTURAS`
-Expected: 4 pruebas pasan y quedan 14 capturas en `fidelidad/alumna/celular/` y `fidelidad/alumna/computadora/`.
+Expected: 4 pruebas pasan, quedan 16 capturas (8 por ancho) en `fidelidad/alumna/celular/` y `fidelidad/alumna/computadora/`, y la terminal dice qué hojas piden bajar.
 
-Abrir cada pareja (la captura de la app y la del prototipo) y anotar toda diferencia de tamaño de letra, márgenes, alturas, colores y textos. Las del prototipo están en `..\..\research\diseno-ui-ux\reservas-celular-desde-compu\shots\`:
+Comparar las de computadora con las del diseño, que están en `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\referencia-2b\` (el diseño mide 1280 × 800 y la prueba 1440 × 900: se comparan las piezas, no la página entera). Las medidas exactas de cada pieza están en `estilos-calculados.json`; si hace falta, con las herramientas de desarrollo del navegador se lee el estilo calculado de la app y se compara contra ese archivo.
 
-| Captura de la app | Prototipo, celular (390 px) | Prototipo, computadora (1440 px) |
-|---|---|---|
-| `inicio.png` | `entrada\cel-bienvenida.png` | `entrada\pc-elige.png` |
-| `correo.png` | `entrada\cel-entrar.png` | `entrada\pc-crear.png` |
-| `codigo.png` | `cel2\nueva.png` (solo la hoja; detrás va el horario del 2c) | No hay: mismos textos, en la ventana de `pc-crear.png` |
-| `datos.png` | `cel2\datos.png` (más la fecha de nacimiento) | No hay: mismos campos, en la ventana |
-| `armazon.png` | `cel2\cuenta.png` (solo la barra de abajo) | `app\horario.png` (el menú lateral y la hoja; sin el pase ni la campana) |
-| `cuenta.png` | `cel2\cuenta.png` y `cel2\cuenta-fin.png` (sin el pase ni los renglones; con «Cerrar sesión» y el pie) | No hay |
-| `salud.png` | `cel2\salud.png` | No hay: mismos campos, en una ventana |
+| Captura de la app | Diseño |
+|---|---|
+| `1-horario-sin-cuenta.png` | `compu-1-horario-sin-cuenta.png` (la cabecera y la columna del estudio; el horario y los precios son del 2c) |
+| `2-entrar.png` | `compu-2-entrar.png` |
+| `3-codigo.png` | `compu-3-codigo.png` |
+| `3-codigo-equivocado.png` | `compu-3-codigo-equivocado.png` (el texto del diseño todavía dice «¿Lo intentas otra vez?»; va el del usuario) |
+| `4-tus-datos.png` | `compu-4-tus-datos.png` (más «Usar otro correo» abajo) |
+| `7-conocete.png` | `compu-7-conocete.png` |
+| `9-armazon.png` | `compu-9-armazon.png` (el menú y el título; sin el saldo, las clases ni la columna derecha, que son del 2c) |
+| `cuenta.png` | No hay: Fable la dibuja en la primera pasada |
 
-Corregir en el código lo que no coincida y volver a capturar hasta que cada pareja se vea igual. Lo que se queda distinto a propósito está en «Lecturas de este plan» (el renglón legal en la ventana, los renglones de 44 px, la fecha de nacimiento, «¿Cómo te llamas?» sin ✕ y con «Usar otro correo»); cualquier otra diferencia que se decida dejar se anota en el commit.
+Corregir en el código lo que no coincida y volver a capturar hasta que cada pareja se vea igual. Lo que se queda distinto a propósito está en «Lecturas de este plan» (la ✕ de 44 px, las ligas dentro de un texto con su línea, «Usar otro correo», «Cerrar sesión» junto al nombre); cualquier otra diferencia que se decida dejar se anota en el commit.
+
+Las de celular no tienen contra qué compararse todavía (Fable las revisa: `PENDIENTES-FABLE.md`). Revisar solo que nada se corte ni se encime a 390 px, y **anotar en el mensaje final para el usuario qué hojas piden bajar** (sobre todo Conócete).
 
 - [ ] **Step 3: README.** En `README.md`:
 
@@ -5250,7 +5599,7 @@ En «Pruebas», después del punto que empieza «Proyectos de Playwright, en ord
 
 ```markdown
 - La app de las alumnas tiene sus proyectos: `alumna-preparar` (entra una vez como Sofía con el código fijo `482917` y guarda su sesión), `alumna-telefono` (390 px) y `alumna-computadora` (1440 px). Corren los archivos `*.alumna.ts` por `http://reservas.localhost:3100`. Piden todo con `page.goto` o con `fetch` desde la página, porque Node no resuelve `reservas.localhost` en Windows. Solo ellos: `pnpm exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora`.
-- `CAPTURAS=1` con esos proyectos y el archivo `capturas` deja en `fidelidad/alumna/` una captura de cada pantalla, para compararla con su prototipo.
+- `CAPTURAS=1` con esos proyectos y el archivo `capturas` deja en `fidelidad/alumna/` una captura de cada pantalla, para compararla con el diseño (`research\diseno-ui-ux\alumna-linea-web-2026-11-28\referencia-2b\` en la carpeta `luma`).
 ```
 
 Agregar una sección nueva antes de «## Vista previa»:
@@ -5263,10 +5612,12 @@ Un solo sistema en dos direcciones: el panel (`app.lumapilates.mx`) y la app de 
 - **Rutas.** Sus páginas viven en `src/app/alumna/` y se sirven sin ese prefijo: `/cuenta` muestra `src/app/alumna/(app)/cuenta`. Qué se sirve en cada dirección lo decide `routeFor` (`src/lib/alumna/host.ts`) y lo aplica `src/proxy.ts`. Escribir `/alumna/...` a mano da 404 en las dos.
 - **Cuentas.** Una segunda instancia de Better Auth (`src/lib/alumna-auth.ts`, en `/api/alumna/auth`), con tablas propias (`student`, `student_session`, `student_account`, `student_verification`, `student_rate_limit`) y otra cookie (`luma-alumna.*`). No comparte nada con las cuentas del equipo: una coach que toma clases tiene dos cuentas con el mismo correo.
 - **Entrar.** Con Google o con un código de 6 números por correo (10 minutos, 3 intentos); sin contraseña. Límites: 5 códigos por correo y 20 por IP cada 15 minutos (`src/lib/alumna/code-limit.ts`). La sesión dura 90 días.
+- **La primera vez.** Un paso a paso armado desde una lista (`FIRST_TIME` en `src/lib/alumna/first-time.ts`): hoy Tus datos y Conócete. Cada paso tiene su pantalla en `STEP_SCREENS` (`src/app/alumna/entrar/entrar-flow.tsx`). Mientras le falte un paso, toda pantalla con cuenta la manda a `/entrar`.
 - **Quién es.** `getAlumna()` y `requireAlumna()` (`src/lib/alumna/session.ts`). Toda acción de servidor va dentro de `runAlumnaAction` (`src/lib/alumna/action.ts`), que saca a la alumna de su sesión.
-- **Salud.** `src/lib/alumna/health.ts`. Nada de eso va a la bitácora ni a `console.*`.
-- **Armazón.** `src/components/alumna/shell.tsx`: barra de abajo con menos de 1024 px y menú lateral desde 1024 px. El menú de la cuenta sale de `MENU` (`src/lib/alumna/menu.ts`): cada función nueva agrega ahí su renglón.
-- **Instalable.** El manifiesto, el service worker y «Sin conexión» son rutas de `src/app/alumna/` (`manifest.webmanifest`, `sw.js`, `sin-conexion`), para que solo existan en su dirección. Íconos: `pnpm exec tsx scripts/hacer-iconos.ts`. Fotos fijas: `pnpm exec tsx scripts/fotos-alumna.ts ../web`.
+- **Salud (Conócete).** `src/lib/alumna/health.ts`. Nada de eso va a la bitácora ni a `console.*`.
+- **La línea de la web.** Las piezas están en `src/components/alumna/` y sus valores en `src/app/alumna/alumna.css`. El diseño de referencia vive en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\` (carpeta `luma`).
+- **Armazón.** `src/components/alumna/shell.tsx`: barra de abajo con menos de 1024 px y menú a un lado desde 1024 px. El menú de la cuenta sale de `MENU` (`src/lib/alumna/menu.ts`): cada función nueva agrega ahí su renglón.
+- **Instalable.** El manifiesto, el service worker y «Sin conexión» son rutas de `src/app/alumna/` (`manifest.webmanifest`, `sw.js`, `sin-conexion`), para que solo existan en su dirección. Íconos: `pnpm exec tsx scripts/hacer-iconos.ts`. Foto fija: `pnpm exec tsx scripts/fotos-alumna.ts ../web`. Banderas de la lada: `pnpm exec tsx scripts/banderas-alumna.ts`.
 ```
 
 En «Producción (Railway)», después de «### Variables» y su contenido, agregar:
@@ -5284,8 +5635,8 @@ En «Mapa de carpetas», agregar dentro del bloque, después de la línea de `sr
 
 ```
 src/app/alumna/     la app de las alumnas (se sirve por su dirección, sin el prefijo /alumna)
-src/components/alumna/ sus piezas de pantalla y su armazón
-src/lib/alumna/     su dirección, su sesión, sus datos, lo de salud y el menú
+src/components/alumna/ las piezas de la línea de la web, la primera vez y el armazón
+src/lib/alumna/     su dirección, su sesión, sus datos, la primera vez, lo de salud y el menú
 ```
 
 - [ ] **Step 4: CI.** En `.github/workflows/ci.yml`, dentro de la matriz del trabajo `navegador`, agregar al final de `include`:
@@ -5317,7 +5668,7 @@ Expected: todo en verde. En `P test:e2e`, las pruebas del panel pasan igual que 
 Run: `git log --format=%B main..HEAD | grep -ci claude`
 Expected: `0`.
 
-Run: `grep -rn "console\." src/lib/alumna/health.ts src/app/alumna/_acciones/salud.ts src/components/alumna/health-sheet.tsx`
+Run: `grep -rn "console\." src/lib/alumna/health.ts src/app/alumna/_acciones/salud.ts src/components/alumna/conocete-form.tsx src/app/alumna/entrar/conocete-step.tsx`
 Expected: ninguna línea.
 
 - [ ] **Step 6: Commit.**
@@ -5333,20 +5684,123 @@ Si la fidelidad pidió cambios en pantallas, van en su propio commit antes de es
 
 ```bash
 git switch reservas-2
-git merge --no-ff reservas-2b -m "Reservas 2b: entrar y armazón de la app de la alumna"
+git merge --no-ff reservas-2b -m "Reservas 2b: entrar, la primera vez y el armazón de la app de la alumna"
 git switch reservas-2b
 ```
 
-Si choca la migración (el 2a ya unió otra `0017`): seguir «Puntos de aviso al usuario», arriba. Después de resolver, `P test` otra vez.
+Ojo: `reservas-2` no se cambia de rama en `luma\reservas` si otra sesión trabaja ahí; si esa carpeta la tiene sacada, la unión se hace desde ella con permiso del usuario, o con `git worktree` aparte.
+
+Si choca la migración (otra rama ya unió una `0017`): seguir «Puntos de aviso al usuario», arriba. Después de resolver, `P test` otra vez.
 
 Marcar **C4** en `..\..\RUTA-EJECUCION-2.md` con la fecha y el commit de la unión (`[x] AAAA-MM-DD · <commit>`).
 
 Decirle al usuario, en ese momento:
 
 - El 2b terminó y está unido a `reservas-2`. Nada se subió.
-- Si **C3** (el 2a) ya está cumplido: puede abrir a la vez, cada uno con su plan, **2c**, **2d** (menos «cambiar de clase»), **2e-avisos** y **2f-cuenta**, con las plantillas del final de la ruta. Si no, cuál es el siguiente punto y qué le falta.
+- Puede abrir a la vez, cada uno con su plan, **2c**, **2d** (menos «cambiar de clase»), **2e-avisos** y **2f-cuenta**, con las plantillas del final de la ruta.
 - Lo que le toca a él para verlo en producción: la dirección `reservas.lumapilates.mx` y el proyecto de Google (README, «La dirección de las alumnas»).
-- Las diferencias con el prototipo que se dejaron a propósito.
+- Las diferencias con el diseño que se dejaron a propósito, y qué hojas piden bajar en celular (para Fable).
+
+---
+
+### Task 16: El horario real en `reservas:cargar`
+
+Spec, sección 3: el horario real es de 8, 9 y 10 AM y de 6, 7 y 8 PM, de lunes a sábado; el viernes sin la de 8 PM y el sábado sin tarde. El 2a lo cargó con 7 AM y todas las tardes. La coach de cada hora sigue siendo un reparto de ejemplo (duda de la sección 11).
+
+No necesita nada de las demás tareas: se puede hacer en cualquier momento antes de la 15.
+
+**Files:**
+- Modify: `src/lib/booking/seed-data.ts`
+- Modify: `src/lib/booking/seed.ts`
+- Test: `tests/booking-seed.test.ts`
+
+- [ ] **Step 1: Cambiar la prueba.** En `tests/booking-seed.test.ts`, reemplazar la prueba `'el horario es de lunes a sábado, 7 a 10 AM y 6 a 8 PM, con coaches que están en el equipo'` completa por:
+
+```ts
+  it('el horario es el real: 8 a 10 AM y 6 a 8 PM, el viernes sin 8 PM y el sábado sin tarde', () => {
+    expect(Object.keys(SEED_SCHEDULE)).toEqual(['08:00', '09:00', '10:00', '18:00', '19:00', '20:00']);
+    const instructoras = SEED_TEAM.filter((t) => t.kind === 'instructora').map((t) => t.name);
+    for (const [time, coaches] of Object.entries(SEED_SCHEDULE)) {
+      expect(coaches, time).toHaveLength(6);
+      for (const name of coaches) if (name) expect(instructoras, `${time}: ${name}`).toContain(name);
+    }
+    // Lunes es el 0 y sábado el 5. Sin clase: null.
+    expect(SEED_SCHEDULE['20:00'][4]).toBeNull();
+    for (const time of ['18:00', '19:00', '20:00']) expect(SEED_SCHEDULE[time][5], time).toBeNull();
+    expect(Object.values(SEED_SCHEDULE).flat().filter(Boolean)).toHaveLength(32);
+  });
+```
+
+Y en `describe('pnpm reservas:cargar', …)`:
+
+- en la primera prueba, cambiar `slots: 42` por `slots: 32`, y las dos últimas líneas (`lunes7`) por:
+
+```ts
+    const ocho = await db.select().from(scheduleSlot).where(eq(scheduleSlot.startTime, '08:00'));
+    expect(ocho.map((s) => s.weekday).sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(await db.select().from(scheduleSlot).where(eq(scheduleSlot.startTime, '07:00'))).toHaveLength(0);
+```
+
+- en la segunda, cambiar `toHaveLength(41)` por `toHaveLength(31)`;
+- en la tercera, cambiar el comentario y la cuenta por:
+
+```ts
+    // Lunes 23 de noviembre, 10:00 AM: de hoy quedan las 3 de la tarde; el resto de la semana (martes a jueves 6,
+    // viernes 5, sábado 3), una semana entera (32) y el lunes 7 completo (6).
+    expect(await generateSessions(db, at('2026-11-23', '10:00'))).toBe(3 + 26 + 32 + 6);
+```
+
+Run: `P test tests/booking-seed.test.ts`
+Expected: FAIL: las horas todavía empiezan en `07:00` y hay 42.
+
+- [ ] **Step 2: El horario.** En `src/lib/booking/seed-data.ts`, reemplazar el comentario y la constante `SEED_SCHEDULE` completos por:
+
+```ts
+/**
+ * El horario semanal: por cada hora, la coach de lunes a sábado (6 lugares, como están en su ficha del equipo).
+ * null = esa hora no hay clase. Las horas son las reales (spec 2A, sección 3): el viernes no hay de 8 PM y el
+ * sábado no hay tarde. DE EJEMPLO: qué coach da cada una falta confirmarlo con el estudio.
+ */
+export const SEED_SCHEDULE: Record<string, (string | null)[]> = {
+  '08:00': ['Mary Tere', 'Gaby', 'Vero', 'Gaby', 'Vero', 'Gaby'],
+  '09:00': ['Gaby', 'Vero', 'Mary Tere', 'Vero', 'Mary Tere', 'Vero'],
+  '10:00': ['Vero', 'Mary Tere', 'Gaby', 'Mary Tere', 'Gaby', 'Vero'],
+  '18:00': ['Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', null],
+  '19:00': ['Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', null],
+  '20:00': ['Vero', 'Gaby', 'Mary Tere', 'Gaby', null, null],
+};
+```
+
+- [ ] **Step 3: Saltar las horas sin clase.** En `src/lib/booking/seed.ts`, dentro del `for` que arma el horario, cambiar:
+
+```ts
+        coaches.forEach((name, weekday) => {
+          const coachId = byName.get(name);
+```
+
+por:
+
+```ts
+        coaches.forEach((name, weekday) => {
+          // Esa hora, ese día, no hay clase.
+          if (name === null) return;
+          const coachId = byName.get(name);
+```
+
+Run: `P test tests/booking-seed.test.ts`
+Expected: PASS.
+
+- [ ] **Step 4: Revisar.**
+
+Run: `P test`, `P exec tsc --noEmit` y `P lint`
+Expected: todo en verde. Si otra prueba contaba 42 horas o clases de las 7:00 (`grep -rn "07:00\|42" tests/booking*`), se ajusta a 32 y a las 8:00 con el mismo cálculo.
+
+- [ ] **Step 5: Commit.**
+
+```bash
+git add src/lib/booking/seed-data.ts src/lib/booking/seed.ts tests/booking-seed.test.ts
+git commit -m "Reservas: el horario real en la carga (8 a 10 AM y 6 a 8 PM, viernes y sábado más cortos)"
+```
 
 ---
 
@@ -5354,16 +5808,22 @@ Decirle al usuario, en ese momento:
 
 Para los paquetes que siguen:
 
-- **2c:** pone el horario y los precios dentro de `Vitrina` y en `src/app/alumna/(app)/page.tsx`; pasa el pase «Tu paquete» a `AlumnaShell` (`pass`) y lo pone en Tu cuenta; abre `HealthSheet` antes de confirmar la primera reserva (`needsHealthPrompt`) y **borra `src/app/alumna/prueba-salud/`** y `tests/e2e/salud.alumna.ts` (su prueba se muda al flujo de reservar); al tocar una clase sin cuenta, manda a `/entrar?volver=/clase/<id>`.
-- **2e:** pasa la campana a `AlumnaShell` (`bell`) y la pone en Tu cuenta; agrega al service worker (`src/app/alumna/sw.js/route.ts`) recibir los avisos.
-- **2f:** agrega a `MENU` los renglones de Mis datos, Avisos, Pon LÜMA en tu inicio, Términos y privacidad y Escríbenos; trae «Borrar mis datos de salud» (`consent_withdrawn_at` ya existe); cambia `TERMS_URL` y `PRIVACY_URL` por su página propia; enciende el cambio de correo por código (quitar `/email-otp/request-email-change` y `/email-otp/change-email` de `DISABLED_ALUMNA_AUTH_PATHS` y poner `changeEmail` en el plugin); «Cerrar en todos mis dispositivos» (`alumnaAuthClient.revokeSessions()`, ya probado en `tests/alumna-auth.test.ts`); las transiciones de vista.
+- **2c:** pone el horario y los precios dentro de `Vitrina` (sin cuenta) y en `src/app/alumna/(app)/page.tsx` con `AppColumns` y su columna derecha (con cuenta); pasa el saldo a `AlumnaShell` (`pass`: la tarjeta blanca del menú de computadora) y el pase «Tu paquete» a Tu cuenta; al tocar una clase sin cuenta, manda a `/entrar?volver=/clase/<id>` (Conócete ya dice «Guardar y elegir mi lugar» en ese caso).
+- **2e:** pone la campana donde la dibuje Fable (`bell` en `AlumnaShell`) y en Tu cuenta; agrega al service worker (`src/app/alumna/sw.js/route.ts`) recibir los avisos; agrega a `MENU` el renglón de Avisos.
+- **2f:** agrega a `MENU` los renglones de Mis datos, Pon LÜMA en tu inicio, Términos y privacidad y Escríbenos; Tu salud usa `ConoceteForm` con lo guardado (`initial`) y trae «Borrar mis datos de salud» (`consent_withdrawn_at` ya existe); cambia `TERMS_URL` y `PRIVACY_URL` por su página propia; enciende el cambio de correo por código (quitar `/email-otp/request-email-change` y `/email-otp/change-email` de `DISABLED_ALUMNA_AUTH_PATHS` y poner `changeEmail` en el plugin); «Cerrar en todos mis dispositivos» (`alumnaAuthClient.revokeSessions()`, ya probado en `tests/alumna-auth.test.ts`); las transiciones de vista.
+- **3:** agrega «Tu plan» a `FIRST_TIME` (`order` entre 10 y 90; su `applies` no debe cambiar a mitad de la primera vez: si deja de aplicar al pagar, «Paso x de N» cambia de cuenta) y su pantalla a `STEP_SCREENS`; «Pagos y recibos» a `MENU`; las tarjetas «Comprar paquete» y «Regalar clases» a la columna derecha.
+
+Para Fable (`..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`):
+
+- Cómo quedan en celular Entrar, el código, Tus datos y Conócete con las piezas de computadora, y si Conócete cabe sin bajar.
+- Los estados no dibujados, «Usar otro correo», «Cerrar sesión» en computadora, la lista de países completa y Tu cuenta en celular.
+- La campana en computadora, en la primera pasada de pantallas compartidas.
 
 Para el usuario o para la entrega:
 
 - Dar de alta `reservas.lumapilates.mx` (README).
 - El proyecto de Google (README) espera a que el usuario hable con las dueñas: va con la cuenta de Google del estudio (spec, sección 11). No frena este paquete: sin sus dos variables, el botón de Google no aparece y se entra con el código.
 - Con el proyecto de Google listo, probar «Continuar con Google» de punta a punta: una cuenta nueva, y que un correo que ya entró con código quede en la misma cuenta. Sin un Google de verdad no se puede probar; aquí solo quedó configurado (`accountLinking` en `src/lib/alumna-auth.ts`).
-- Probar en un iPhone real: que el teléfono ofrezca pegar el código del correo, y que la app instalada conserve la sesión.
+- Probar en un iPhone real: que el teléfono ofrezca pegar el código del correo, que la lista de países abra bien y que la app instalada conserve la sesión.
 - Decidir si la app de las alumnas debe salir en buscadores. Hoy hereda `noindex` del layout raíz.
 - Las sesiones y los códigos vencidos de las alumnas no se limpian solos (tampoco los del equipo): Better Auth los ignora, pero las filas se quedan. Si llega a pesar, se agrega a la limpieza diaria (`src/lib/maintenance/cleanup.ts`).
-- El menú lateral, la primera vez en una ventana de menos de 1400 px, se pinta abierto y se recoge al cargar (después ya se acuerda por la cookie).
