@@ -37,13 +37,15 @@ export function Dock({ permissions, badges, person, away = false }: { permission
 
   return (
     <>
+      {/* Debajo de la barra, el fondo del panel se desvanece hacia arriba: lo que pasa por detrás no se asoma por abajo. */}
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 bottom-0 z-20 h-[calc(var(--dock-b)+2rem)] bg-linear-to-t from-background from-45% to-transparent lg:hidden" />
       <nav
         aria-label="Secciones"
         aria-hidden={away || undefined}
         inert={away}
-        // Alto y margen suman 4.875rem: es el --bottom-h del armazón (globals.css). Si cambian, cambiar los dos.
+        // Alto (4.125rem) más --dock-b es el --bottom-h del armazón (globals.css). Si cambia el alto, cambiar los dos.
         className={cn(
-          'fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 flex h-[4.125rem] rounded-[1.625rem] bg-dock p-1.5 text-on-dock shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-opacity motion-safe:duration-(--t-base) lg:hidden',
+          'fixed inset-x-3 bottom-(--dock-b) z-30 flex h-[4.125rem] rounded-[1.625rem] bg-dock p-1.5 text-on-dock shadow-[0_18px_40px_-12px_rgba(0,0,0,.5)] motion-safe:transition-opacity motion-safe:duration-(--t-base) lg:hidden',
           away && 'pointer-events-none opacity-0',
         )}
       >
