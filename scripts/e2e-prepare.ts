@@ -23,6 +23,7 @@ async function main() {
   const { insertMember } = await import('../src/lib/accounts/service');
   const { getRoleTemplate, syncCatalog } = await import('../src/lib/permissions/service');
   const { auth } = await import('../src/lib/auth');
+  const { TERMS_VERSION } = await import('../src/lib/alumna/legal');
   const { notifyUsers } = await import('../src/lib/notifications/service');
   const { seedContent } = await import('../src/lib/content/seed');
   const { storePhoto } = await import('../src/lib/photos/service');
@@ -68,7 +69,7 @@ async function main() {
 
     // La app de las alumnas. Sofía ya terminó la primera vez (sus datos y Conócete): con ella entra alumna.setup.ts.
     // Carla también: es solo para la prueba de cerrar sesión (cuenta.alumna.ts), que deja su sesión sin valor.
-    const datos = { emailVerified: true, phone: '+52 998 214 5530', birthDate: '1995-03-14', termsAcceptedAt: new Date(), termsVersion: '2026-11', memberSince: '2026-08-03', healthAskedAt: new Date() };
+    const datos = { emailVerified: true, phone: '+52 998 214 5530', birthDate: '1995-03-14', termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION, memberSince: '2026-08-03', healthAskedAt: new Date() };
     await db.insert(student).values([
       { id: randomUUID(), name: 'Sofía', lastName: 'Martínez', email: 'sofia@prueba.mx', ...datos },
       { id: randomUUID(), name: 'Carla', lastName: 'Rivas', email: 'carla@prueba.mx', ...datos },

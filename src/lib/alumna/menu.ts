@@ -1,0 +1,76 @@
+import { CalendarDays, Layers, Ticket, User, type LucideIcon } from 'lucide-react';
+
+/*
+ * Lo que arma el armazón de la app de la alumna: la barra principal y el menú de la cuenta.
+ * De aquí salen la barra de abajo (celular), el menú de un lado (computadora) y la pantalla Tu cuenta.
+ */
+
+export type NavItem = {
+  href: string;
+  /** El mismo nombre en la barra de abajo y en el menú de un lado. */
+  label: string;
+  icon: LucideIcon;
+  /** Otras direcciones que también son de esta sección. */
+  also?: string[];
+};
+
+/** Las tres secciones (`dockH` y `menuLadoPc` en el diseño). Sus pantallas llegan con el 2c (Horario y Paquetes) y el 2d (Mis clases). */
+export const NAV: NavItem[] = [
+  { href: '/', label: 'Reservar', icon: CalendarDays, also: ['/clase'] },
+  { href: '/mis-clases', label: 'Mis clases', icon: Ticket, also: ['/congelar'] },
+  { href: '/paquetes', label: 'Paquetes', icon: Layers },
+];
+
+/** La cuarta de la barra de abajo. En computadora su papel lo hace el menú de un lado. */
+export const ACCOUNT_NAV: NavItem = { href: '/cuenta', label: 'Cuenta', icon: User, also: ['/avisos'] };
+
+/** ¿Esta sección es la de la pantalla que se está viendo? */
+export function isCurrent(pathname: string, item: { href: string; also?: string[] }): boolean {
+  const under = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
+  const own = item.href === '/' ? pathname === '/' : under(item.href);
+  return own || (item.also ?? []).some(under);
+}
+
+export type MenuGroup = 'tu' | 'compras' | 'compartir' | 'ayuda';
+
+export type MenuItem = {
+  id: string;
+  group: MenuGroup;
+  href: string;
+  /** «Mis datos». */
+  title: string;
+  /** Debajo del título, en Tu cuenta (celular): «Tu nombre, tu correo, tu teléfono y tu salud». */
+  detail: string;
+  icon: LucideIcon;
+  /** Orden dentro de su grupo. */
+  order: number;
+  /** false: no sale en el menú de computadora (solo en Tu cuenta del celular). */
+  desktop?: boolean;
+};
+
+/**
+ * El menú de la cuenta. **Cada paquete agrega aquí su renglón** y sale solo en Tu cuenta y en el menú de un lado.
+ * Así se ve uno (el de Mis datos, que trae el 2f):
+ *
+ *   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', icon: User, order: 10 },
+ */
+export const MENU: MenuItem[] = [];
+
+const GROUPS: { id: MenuGroup; label: string }[] = [
+  { id: 'tu', label: 'Tú' },
+  { id: 'compras', label: 'Tus compras' },
+  { id: 'compartir', label: 'Para compartir' },
+  { id: 'ayuda', label: 'Ayuda' },
+];
+
+const inGroup = (items: MenuItem[], group: MenuGroup) => items.filter((i) => i.group === group).sort((a, b) => a.order - b.order);
+
+/** Tu cuenta (celular): los grupos con sus renglones en orden. Un grupo vacío no sale. */
+export function menuGroups(items: MenuItem[] = MENU): { id: MenuGroup; label: string; items: MenuItem[] }[] {
+  return GROUPS.map((g) => ({ ...g, items: inGroup(items, g.id) })).filter((g) => g.items.length > 0);
+}
+
+/** El menú de un lado (computadora): una sola lista bajo «Tu cuenta», en el orden de los grupos. */
+export function desktopMenu(items: MenuItem[] = MENU): MenuItem[] {
+  return GROUPS.flatMap((g) => inGroup(items, g.id)).filter((i) => i.desktop !== false);
+}

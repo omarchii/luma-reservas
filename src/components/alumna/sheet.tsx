@@ -149,7 +149,7 @@ export function ASheetHeader({ step, title, lead }: { step?: ReactNode; title: R
   );
 }
 
-/** El pie (`.pie` de linea.css): centrado, con 8 px entre piezas. */
-export function ASheetFooter({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col items-center gap-2 text-center">{children}</div>;
+/** El pie (`.pie` de linea.css): centrado, con 8 px entre piezas y 12 px de más arriba (su `padding: 12px 0 24px`). */
+export function ASheetFooter({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('flex flex-col items-center gap-2 pt-3 text-center', className)}>{children}</div>;
 }

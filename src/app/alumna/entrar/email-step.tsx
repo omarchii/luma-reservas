@@ -1,0 +1,117 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { AButton } from '@/components/alumna/button';
+import { AField } from '@/components/alumna/field';
+import { ANotice } from '@/components/alumna/notice';
+import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
+import { alumnaAuthClient } from '@/lib/alumna-auth-client';
+import { GOOGLE_FAILED, authMessage, type AuthError } from '@/lib/alumna/auth-messages';
+import type { InApp } from '@/lib/alumna/in-app';
+import { LegalLine } from './legal-line';
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Sin respuesta del servidor (sin internet): un error sin `status`. */
+const offline = (): { error: AuthError } => ({ error: {} });
+
+function GoogleMark() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-5">
+      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
+      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
+      <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z" />
+      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
+    </svg>
+  );
+}
+
+type Props = {
+  google: boolean;
+  inApp: InApp;
+  email: string;
+  onEmail: (value: string) => void;
+  /** Ya salió el código a ese correo. */
+  onSent: (email: string) => void;
+  /** A dónde va al terminar: Google regresa a /entrar con este destino. */
+  next: string;
+  googleFailed: boolean;
+};
+
+/**
+ * Entrar (renglón 2 de computadora, con `ELECCIONES-V7.md`): una sola bienvenida para quien ya tiene cuenta y para
+ * quien llega por primera vez. Primero el correo, después Google, y lo legal abajo. Sin foto.
+ */
+export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleFailed }: Props) {
+  const [busy, setBusy] = useState<'correo' | 'google' | null>(null);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(googleFailed ? GOOGLE_FAILED : null);
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    const value = email.trim().toLowerCase();
+    setNotice(null);
+    if (!EMAIL.test(value)) {
+      setFieldError('Escribe tu correo completo, como nombre@correo.com.');
+      return;
+    }
+    setFieldError(null);
+    setBusy('correo');
+    const { error } = await alumnaAuthClient.emailOtp.sendVerificationOtp({ email: value, type: 'sign-in' }).catch(offline);
+    setBusy(null);
+    if (error) setNotice(authMessage(error));
+    else onSent(value);
+  }
+
+  async function withGoogle() {
+    setNotice(null);
+    setBusy('google');
+    const { error } = await alumnaAuthClient.signIn.social({ provider: 'google', callbackURL: `/entrar?volver=${encodeURIComponent(next)}`, errorCallbackURL: `/entrar?volver=${encodeURIComponent(next)}` }).catch(offline);
+    // Si salió bien, el navegador ya va camino a Google: el botón se queda «cargando».
+    if (error) {
+      setBusy(null);
+      setNotice(GOOGLE_FAILED);
+    }
+  }
+
+  return (
+    <>
+      <ASheetHeader title="Qué gusto verte." lead="Con tu correo entras a tu cuenta o creas una nueva." />
+      {notice ? <ANotice tone="error">{notice}</ANotice> : null}
+      <form onSubmit={send} noValidate className="flex flex-col gap-4">
+        <AField
+          id="correo"
+          label="Tu correo"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="nombre@correo.com"
+          value={email}
+          onChange={(e) => onEmail(e.target.value)}
+          error={fieldError ?? undefined}
+        />
+        <AButton type="submit" block loading={busy === 'correo'} disabled={busy === 'google'}>
+          Enviarme un código
+        </AButton>
+      </form>
+      {google && !inApp ? (
+        <>
+          <p className="text-center text-sm text-(--a-txt2)">o</p>
+          <AButton variant="outline" block loading={busy === 'google'} disabled={busy === 'correo'} onClick={withGoogle}>
+            <GoogleMark />
+            Continuar con Google
+          </AButton>
+        </>
+      ) : null}
+      {google && inApp ? (
+        <ANotice>
+          <b className="font-medium text-ink">Estás dentro de {inApp === 'instagram' ? 'Instagram' : 'Facebook'}.</b> Para entrar con Google, ábrela en tu navegador: toca los tres puntos y elige «Abrir en el navegador». Con tu correo puedes seguir aquí.
+        </ANotice>
+      ) : null}
+      <ASheetFooter>
+        <LegalLine />
+      </ASheetFooter>
+    </>
+  );
+}

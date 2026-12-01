@@ -8,8 +8,9 @@ const BASE = 'http://x';
  * A dónde regresar al terminar de entrar (`/entrar?volver=/clase/…`). Solo rutas de la propia app:
  * nada que mande a otro sitio. Lo demás lleva al horario.
  */
-export function safeReturn(volver: string | undefined | null): string {
-  if (!volver || !volver.startsWith('/') || volver.startsWith('//')) return '/';
+export function safeReturn(volver: unknown): string {
+  // Una dirección repetida (?volver=/a&volver=/b) llega como lista: no es una dirección.
+  if (typeof volver !== 'string' || !volver || !volver.startsWith('/') || volver.startsWith('//')) return '/';
   // El navegador borra tabuladores y saltos de línea: «/\t/otro.mx» acabaría en «//otro.mx». Sin espacios ni controles.
   if (volver.includes('\\') || volver.includes('://') || /[\s\u0000-\u001f\u007f]/.test(volver)) return '/';
   // La ruta resuelta, como la verá el navegador: «/./entrar» es «/entrar» y «/x/%2e%2e/api» es «/api».
