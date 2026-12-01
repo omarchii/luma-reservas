@@ -3,10 +3,16 @@ type Env = Record<string, string | undefined>;
 /** En local, las alumnas entran por aquí (el navegador resuelve solo cualquier *.localhost). */
 export const DEFAULT_ALUMNA_HOST = 'reservas.localhost:3000';
 
+/** Solo la dirección y, si lo lleva, el puerto: sin https:// ni barras. */
+const HOST_FORMAT = /^[a-z0-9.-]+(:\d+)?$/;
+
 /** La dirección de la app de las alumnas, con puerto si lo lleva: "reservas.lumapilates.mx". Cualquier otra es el panel. */
 export function alumnaHost(env: Env = process.env): string {
   const host = env.ALUMNA_HOST?.trim().toLowerCase();
-  if (host) return host;
+  if (host) {
+    if (!HOST_FORMAT.test(host)) throw new Error('ALUMNA_HOST debe ser solo la dirección, sin https:// ni barras: por ejemplo reservas.lumapilates.mx');
+    return host;
+  }
   if (env.NODE_ENV === 'production') throw new Error('Falta ALUMNA_HOST en producción (la dirección de la app de las alumnas, por ejemplo reservas.lumapilates.mx)');
   return DEFAULT_ALUMNA_HOST;
 }
@@ -22,6 +28,17 @@ export function alumnaOrigin(env: Env = process.env): string {
 /** ¿La petición llegó por la dirección de la alumna? `host` es la cabecera Host. */
 export function isAlumnaHost(host: string | null | undefined, env: Env = process.env): boolean {
   return !!host && host.trim().toLowerCase() === alumnaHost(env);
+}
+
+/**
+ * La dirección por la que llegó la petición. Detrás de Railway, la original viene en x-forwarded-host
+ * (puede traer una lista: se toma la primera); si no viene, se usa Host.
+ * Si algún día se pone un CDN con caché delante, debe variar por esta cabecera (Vary: X-Forwarded-Host),
+ * o la página de una dirección podría servirse en la otra.
+ */
+export function requestHost(headers: Headers): string | null {
+  const forwarded = headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  return forwarded || headers.get('host');
 }
 
 export type Route =
@@ -45,22 +62,33 @@ const ALUMNA_ONLY_FILES = new Set(['/sw.js']);
 /** Termina en ".algo": un archivo de public/ o un ícono de src/app (favicon.ico, icon.svg, apple-icon.png). */
 const FILE = /\.[a-z0-9]+$/i;
 
-/** Qué hacer con una petición, según la dirección por la que llegó. */
+/**
+ * Qué hacer con una petición, según la dirección por la que llegó.
+ * Todo se decide con la ruta decodificada: en producción Next también la compara así contra sus rutas,
+ * y "/%61lumna/entrar" llegaría a /alumna/entrar. El rewrite conserva la ruta original.
+ */
 export function routeFor(alumna: boolean, pathname: string): Route {
+  let path: string;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    return { kind: 'not-found' };
+  }
+
   // Los archivos de Next y sus rutas de desarrollo, en las dos.
-  if (pathname.startsWith('/_next/') || pathname.startsWith('/__nextjs')) return { kind: 'pass' };
+  if (path.startsWith('/_next/') || path.startsWith('/__nextjs')) return { kind: 'pass' };
   // La carpeta donde viven las páginas de la alumna no es una dirección: escrita a mano no existe.
-  if (under(pathname, '/alumna')) return { kind: 'not-found' };
+  if (under(path, '/alumna')) return { kind: 'not-found' };
 
   if (!alumna) {
-    if (under(pathname, '/api/alumna') || ALUMNA_ONLY_FILES.has(pathname)) return { kind: 'not-found' };
-    if (under(pathname, '/panel')) return { kind: 'panel' };
+    if (under(path, '/api/alumna') || ALUMNA_ONLY_FILES.has(path)) return { kind: 'not-found' };
+    if (under(path, '/panel')) return { kind: 'panel' };
     return { kind: 'pass' };
   }
 
-  if (pathname === '/api/salud' || pathname.startsWith('/fotos/') || under(pathname, '/api/alumna')) return { kind: 'pass' };
-  if (under(pathname, '/api') || under(pathname, '/panel')) return { kind: 'not-found' };
-  if (ALUMNA_FILES.has(pathname)) return { kind: 'rewrite', to: `/alumna${pathname}` };
-  if (FILE.test(pathname)) return { kind: 'pass' };
-  return { kind: 'rewrite', to: pathname === '/' ? '/alumna' : `/alumna${pathname}` };
+  if (path === '/api/salud' || path.startsWith('/fotos/') || under(path, '/api/alumna')) return { kind: 'pass' };
+  if (under(path, '/api') || under(path, '/panel')) return { kind: 'not-found' };
+  if (ALUMNA_FILES.has(path)) return { kind: 'rewrite', to: `/alumna${pathname}` };
+  if (FILE.test(path)) return { kind: 'pass' };
+  return { kind: 'rewrite', to: path === '/' ? '/alumna' : `/alumna${pathname}` };
 }

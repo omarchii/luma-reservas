@@ -79,6 +79,10 @@ describe('checkEnv (al arrancar)', () => {
     expect(() => checkEnv({ ...prod, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secreto' })).not.toThrow();
   });
 
+  it('fuera de producción, Google con una sola variable tampoco arranca', () => {
+    expect(() => checkEnv({ NODE_ENV: 'development', GOOGLE_CLIENT_SECRET: 'secreto' })).toThrow('Google necesita GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET');
+  });
+
   it('en local el simulador sigue permitido', () => {
     expect(() => checkEnv({ NODE_ENV: 'development', PUBLISH_PROVIDER: 'simulado' })).not.toThrow();
   });
