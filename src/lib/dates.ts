@@ -1,9 +1,10 @@
-const TZ = 'America/Cancun';
+/** La zona horaria del estudio. */
+export const STUDIO_TZ = 'America/Cancun';
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 // Crear el formateador cuesta; se hace una sola vez.
 const FORMATTER = new Intl.DateTimeFormat('en-US', {
-  timeZone: TZ,
+  timeZone: STUDIO_TZ,
   year: 'numeric',
   month: 'numeric',
   day: 'numeric',
@@ -28,7 +29,7 @@ export function formatWhen(date: Date, now = new Date()): string {
   return a.y === today.y ? `${day}, ${a.time}` : `${day} ${a.y}, ${a.time}`;
 }
 
-const LONG = new Intl.DateTimeFormat('es-MX', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+const LONG = new Intl.DateTimeFormat('es-MX', { timeZone: STUDIO_TZ, weekday: 'long', day: 'numeric', month: 'long' });
 
 /** "Hoy" · "Ayer" · "lunes 17 de noviembre" (día de Cancún). */
 export function dayLabel(date: Date, now = new Date()): string {
@@ -42,7 +43,7 @@ export function dayLabel(date: Date, now = new Date()): string {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const LONG_DATE = new Intl.DateTimeFormat('es-MX', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' });
+const LONG_DATE = new Intl.DateTimeFormat('es-MX', { timeZone: STUDIO_TZ, day: 'numeric', month: 'long', year: 'numeric' });
 
 /** "3:20 p. m." (hora de Cancún). */
 function time12(time: string): string {

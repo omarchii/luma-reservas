@@ -190,7 +190,7 @@ Cada valor es un campo de `reglasReservas`. Entre paréntesis, el valor de arran
 4. **Cancelar.** Siempre pregunta. Hasta 6 horas antes (6) la clase regresa a su paquete. Después queda como cancelada tarde: la clase se pierde y el lugar se libera.
 5. **Cambiar.**
    - De reformer: hasta que empiece la clase.
-   - De clase: solo si faltan más de 6 horas para la clase que deja, y en un solo paso. O se hacen las dos cosas (soltar una y tomar la otra) o ninguna. La clase nueva tiene que caber en el mismo paquete, así que no usa otra clase.
+   - De clase: solo mientras cancelar todavía sea a tiempo (hasta 6 horas antes de la clase que deja, igual que la regla 4), y en un solo paso. O se hacen las dos cosas (soltar una y tomar la otra) o ninguna. La clase nueva tiene que caber en el mismo paquete, así que no usa otra clase.
 6. **Choques.** La base impide dos personas en el mismo reformer y dos reservas de la misma alumna en una clase. La segunda en llegar ve el aviso de lugar tomado (`conflicto`) y elige otro.
 7. **Lista de espera.**
    - Para anotarse hay que tener una clase disponible para esa fecha. Anotarse no cuesta.
@@ -418,6 +418,16 @@ No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 - **Textos legales de la web:** hablan de un paquete «Ilimitado» y de reservar «por WhatsApp».
 - **Permiso de salud:** que un abogado revise el texto.
 - **Coach de cada hora:** el reparto real del horario.
+- **Dónde está cada reformer:** el mapa del salón (hoy van con un acomodo provisional).
+
+Salieron al programar el 2a (2026-11-25). Mientras no respondan, el código hace lo que dice cada punto:
+
+- **El estudio cancela una clase:** quien ya había cancelado tarde no recupera su clase, y a quien estaba en lista de espera no se le avisa.
+- **Horas de los avisos:** el recordatorio sale 3 horas antes (el de la clase de 7:00 llegaría a las 4:00) y «Tu paquete vence» a la medianoche. Se ajusta antes de que salgan los correos y el push (2e).
+- **Vigencia contada con los dos días:** un paquete de 30 días que empieza el 23 de noviembre sirve hasta el 23 de diciembre, ambos incluidos (31 días de uso).
+- **Pausa aceptada tarde:** cuenta desde el día en que se acepta, no desde la fecha pedida, y no toca las clases que ya tomó.
+- **Solicitudes de pausa:** una en revisión por paquete (una alumna con dos paquetes puede tener dos).
+- **Pausa y lista de espera:** la pausa la saca de todas las listas de espera de esos días, aunque otro paquete suyo cubra esas fechas.
 
 ## 12. Lecturas de esta spec
 

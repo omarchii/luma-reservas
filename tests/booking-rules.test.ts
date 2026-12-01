@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { setting } from '@/db/schema';
-import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, getBookingRules, seedBookingRules } from '@/lib/booking/rules';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, bookingRulesSchema, getBookingRules, seedBookingRules } from '@/lib/booking/rules';
 import { readAllSettings } from '@/lib/settings/service';
 import { createTestDb } from './helpers/db';
 
@@ -49,6 +49,28 @@ describe('reglas de reservas', () => {
     const db = await createTestDb();
     await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { cancelarHoras: 'seis' } });
     expect(await getBookingRules(db)).toEqual(DEFAULT_BOOKING_RULES);
+  });
+
+  it('quien cambie las reglas que leyó no pisa las de arranque', async () => {
+    const db = await createTestDb();
+    const r = await getBookingRules(db);
+    r.cancelarHoras = 99;
+    r.metas.push(500);
+    expect(DEFAULT_BOOKING_RULES.cancelarHoras).toBe(6);
+    expect(DEFAULT_BOOKING_RULES.metas).toEqual([1, 10, 25, 50, 75, 100]);
+    expect(await getBookingRules(db)).toEqual(DEFAULT_BOOKING_RULES);
+    // Las de arranque están congeladas: cambiarlas directo falla.
+    expect(() => {
+      DEFAULT_BOOKING_RULES.cancelarHoras = 1;
+    }).toThrow(TypeError);
+    expect(() => DEFAULT_BOOKING_RULES.metas.push(1)).toThrow(TypeError);
+  });
+
+  it('las metas quedan de menor a mayor y sin repetir', async () => {
+    expect(bookingRulesSchema.parse({ metas: [50, 1, 10, 10, 25] }).metas).toEqual([1, 10, 25, 50]);
+    const db = await createTestDb();
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { metas: [100, 20, 20, 5] } });
+    expect((await getBookingRules(db)).metas).toEqual([5, 20, 100]);
   });
 
   it('no aparecen entre los datos del estudio', async () => {

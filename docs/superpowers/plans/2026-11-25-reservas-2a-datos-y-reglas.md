@@ -1687,6 +1687,13 @@ git add src/lib/booking/notices.ts src/lib/booking/core.ts src/lib/booking/packa
 git commit -m "Reservas: base de las operaciones, dar un paquete y la bandeja de avisos"
 ```
 
+> **Corrección tras la revisión (2026-11-25, commits `3a9e64e` y `25d75ca`).** `core.ts` cambió respecto al código de arriba:
+> - `lockClass`, `lockStudent` y `lockOwnBooking` bloquean con `for('no key update')`. Con `for('update')`, dos alumnas que se avisan entre sí (un lugar que se libera y se le ofrece a la otra) podían trabarse, porque cada llave foránea pide `FOR KEY SHARE` sobre la fila a la que apunta.
+> - `inBookingTx` espera entre 10 y 50 ms entre intentos y, si los tres fallan, lanza `UserFacingError(CONCURRENT_CHANGE)` en vez del error de la base.
+> - Solo el choque en `booking_class_reformer_idx` se vuelve «Alguien acaba de tomar ese lugar» (`pgConstraint` lee el nombre del índice).
+> - Nuevo `assertActsFor(actor, studentId, mensaje?)`: una alumna solo actúa por sí misma. **Cada operación de las tareas 6 a 10 que recibe `studentId` lo llama al empezar.**
+> - Avisos en singular cuando queda 1 clase. Pruebas nuevas en `tests/booking-core.test.ts`.
+
 ---
 
 ### Task 6: Reservar
@@ -2624,6 +2631,14 @@ Run: `P exec tsc --noEmit` y `P lint`. Expected: sin errores.
 git add src/lib/booking/offers.ts src/lib/booking/waitlist.ts src/lib/booking/book.ts src/lib/booking/cancel.ts tests/helpers/booking.ts tests/booking-waitlist.test.ts
 git commit -m "Reservas: lista de espera con oferta de 30 minutos"
 ```
+
+> **Corrección tras la revisión (2026-11-25, commit `eb213a9`).** La lista de espera cambió respecto al código de arriba:
+> - **Una oferta abierta cuenta como clase apartada.** Al decidir si una alumna «tiene clase disponible», sus otras ofertas vivas se cobran como si fueran reservas (`pickPackageAfterHolds` en `decide.ts`, `couldTake` en `offers.ts`). Así una alumna con una clase no aparta tres lugares a la vez.
+> - **La oferta nunca pasa del inicio:** `offerExpiresAt = min(ahora + esperaMinutosOferta, startsAt)`.
+> - **Tomar el lugar con la clase empezada o cancelada** la deja `vencida` sin el aviso «Se acabó el tiempo» y sin ofrecerlo a nadie.
+> - **Las ofertas vencidas se vencen al tocar la clase** (spec, «toda regla de tiempo se comprueba al abrir o tocar»): `settleDueOffers(db, classId, now)` corre en su propia transacción antes de `book`, `joinWaitlist` y `acceptOffer`, y `expireDueOffers(tx, cls, rules, now)` otra vez dentro. No hace nada con la clase ya empezada.
+> - `joinWaitlist`, `leaveWaitlist` y `acceptOffer` llaman a `assertActsFor`; `lockOwnEntry` bloquea con `no key update`.
+> - **Para la tarea 12:** el paso que vence ofertas usa `expireDueOffers` por clase (o salta las clases ya empezadas), para que al empezar la clase no salga «Se acabó el tiempo»; y nada de `for('update')`, sino `no key update`.
 
 ---
 
@@ -3758,6 +3773,12 @@ Run: `P exec tsc --noEmit` y `P lint`. Expected: sin errores.
 git add src/lib/booking/clock.ts src/lib/system-state.ts src/instrumentation.ts tests/booking-clock.test.ts
 git commit -m "Reservas: el reloj (clases de 14 días, ofertas, tomadas, metas y avisos con tiempo)"
 ```
+
+> **Correcciones de las tareas 9 a 12 tras su revisión (2026-11-25).** El código de la rama cambió respecto a los bloques de arriba:
+> - **Tarea 9** (`ab49bcb`, `b05bdc3`): `moveBooking` llama a `assertActsFor`; el tope del Ilimitado es por alumna con `unlimitedUsed` (en `decide.ts`, que también usa `pickPackage`); vence las ofertas de las dos clases al tocarlas; con la clase que deja ya empezada dice «Esta clase ya empezó.». Si ella tiene un lugar ofrecido en la clase nueva (o al reservar, en `book`), se queda con ese reformer (`reformerForStudent` en `offers.ts`). 18 pruebas.
+> - **Tarea 10** (`3d81100`, `147fcd1`): `requestFreeze` y `withdrawFreeze` llaman a `assertActsFor`; `resolveFreeze` es solo del equipo o el sistema (`StudioActor`, ahora en `core.ts`). Si al bloquear aparece una reserva en una clase no bloqueada, la transacción se repite (`LockSetChanged`). Una pausa aceptada tarde cuenta desde hoy (`effectiveSpan`), no toca clases ya empezadas y se rechaza si ya pasó toda o si el paquete venció. Cada clase regresa una sola vez (`status = 'reservada'` y `.returning()`). 17 pruebas.
+> - **Tarea 11** (`8977282`, `d0d9b4d`): bloqueos con `no key update`; no se cancela una clase que ya terminó, aunque el reloj no la haya cerrado. Las canceladas tarde no recuperan su clase y la lista de espera no recibe aviso (dudas para las dueñas). 9 pruebas.
+> - **Tarea 12** (`c8a3c9d`, `1633933`): las ofertas se vencen por clase con `lockClass` y `expireDueOffers` (sin «Se acabó el tiempo» al empezar); la fila se cierra bajo el bloqueo de su clase; cada clase va aparte, para que una falla no frene a las demás; el reloj arranca una sola vez por proceso; los recordatorios y vencimientos ya enviados no se vuelven a calcular; el recordatorio dice «hoy», «mañana» o el día. 21 pruebas.
 
 ---
 

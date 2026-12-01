@@ -76,8 +76,10 @@ describe('migración 0016', () => {
 
   it('los movimientos de clases no se editan ni se borran', async () => {
     const [m] = await db.insert(creditMovement).values({ packageId: ids.pkgA, studentId: ids.a, delta: 12, reason: 'alta', actorKind: 'sistema' }).returning();
-    await expect(db.update(creditMovement).set({ delta: 99 }).where(eq(creditMovement.id, m.id))).rejects.toThrow();
-    await expect(db.delete(creditMovement).where(eq(creditMovement.id, m.id))).rejects.toThrow();
+    // Drizzle envuelve el error ("Failed query: …"); el texto del trigger viene en `cause`.
+    const blocked = { cause: { message: expect.stringMatching(/no se editan ni se borran/) } };
+    await expect(db.update(creditMovement).set({ delta: 99 }).where(eq(creditMovement.id, m.id))).rejects.toMatchObject(blocked);
+    await expect(db.delete(creditMovement).where(eq(creditMovement.id, m.id))).rejects.toMatchObject(blocked);
     expect((await db.select().from(creditMovement))[0].delta).toBe(12);
   });
 

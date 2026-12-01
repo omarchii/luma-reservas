@@ -1,0 +1,299 @@
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import type { Db, DbOrTx, Tx } from '@/db';
+import { booking, classSession, creditMovement, freezeRequest, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
+import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
+import { isUuid } from '@/lib/validation';
+import { pickPackage, suggestReformer, type PackageView } from './decide';
+import type { ClassLabel, Notice } from './notices';
+import type { BookingRules } from './rules';
+import { dayLabelShort, studioTime, timeLabel } from './time';
+
+/** Quién hace la operación: la alumna, alguien del equipo (2B) o el sistema (el reloj y los scripts). */
+export type BookingActor = { kind: 'alumna'; id: string } | { kind: 'equipo'; id: string } | { kind: 'sistema' };
+export const actorId = (a: BookingActor): string | null => (a.kind === 'sistema' ? null : a.id);
+/** Lo que solo hace el estudio (2B) o el sistema, nunca una alumna: cancelar una clase, resolver una pausa. */
+export type StudioActor = Exclude<BookingActor, { kind: 'alumna' }>;
+
+/**
+ * Una alumna nunca hace lo del estudio. El tipo ya lo impide; esto cubre a quien llegue con un valor sin tipo
+ * (por ejemplo, desde una acción de servidor). Como en `assertActsFor`, para ella es como si eso no existiera.
+ */
+export function assertStudio(actor: StudioActor, message: string): void {
+  if ((actor as BookingActor).kind === 'alumna') throw new UserFacingError(message);
+}
+
+/**
+ * La alumna solo actúa por sí misma; el equipo y el sistema, por cualquiera.
+ * El texto no dice nada de más: para ella es como si eso no existiera.
+ */
+export function assertActsFor(actor: BookingActor, studentId: string, message = 'No encontramos lo que buscas.'): void {
+  if (actor.kind === 'alumna' && actor.id !== studentId) throw new UserFacingError(message);
+}
+
+/** El reformer que quería ya no está libre: la pantalla le pide elegir otro. */
+export class PlaceTakenError extends UserFacingError {
+  constructor() {
+    super('Alguien acaba de tomar ese lugar. Elige otro.');
+    this.name = 'PlaceTakenError';
+  }
+}
+
+/** No queda ningún lugar: la pantalla ofrece la lista de espera. */
+export class ClassFullError extends UserFacingError {
+  constructor() {
+    super('Esta clase está llena.');
+    this.name = 'ClassFullError';
+  }
+}
+
+/** No tiene una clase disponible para esa fecha: la pantalla ofrece «Ver paquetes». */
+export class NoCreditError extends UserFacingError {
+  constructor(message = 'No te quedan clases para este día.') {
+    super(message);
+    this.name = 'NoCreditError';
+  }
+}
+
+/** Estados de una reserva que ocupan su reformer. */
+export const HOLDING = ['reservada', 'tomada', 'falta'];
+/** Estados que gastan la clase del día en el Ilimitado: los de arriba y la cancelada tarde. */
+export const USES_DAY = [...HOLDING, 'cancelada_tarde'];
+
+export type ClassRow = typeof classSession.$inferSelect;
+export type BookingRow = typeof booking.$inferSelect;
+
+/** El índice único que impide dos reservas en el mismo reformer de una clase. */
+export const PLACE_CONSTRAINT = 'booking_class_reformer_idx';
+
+/** El nombre de la restricción que rompió un error de Postgres, también si viene envuelto en `cause` (Drizzle, PGlite, pg). */
+export function pgConstraint(err: unknown): string | undefined {
+  let e: unknown = err;
+  for (let i = 0; e && i < 4; i++) {
+    const c = (e as { constraint?: unknown }).constraint;
+    if (typeof c === 'string') return c;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+const ATTEMPTS = 3;
+const pause = () => new Promise((r) => setTimeout(r, 10 + Math.random() * 40));
+
+/**
+ * Una operación de reservas: una transacción que se repite (hasta 3 veces, con una pausa corta al azar)
+ * si Postgres la corta por un cruce con otra. Si sigue chocando, sale un error amable.
+ * Con `placeTaken`, un choque con el índice del reformer sale como «lugar tomado»; los demás choques salen tal cual.
+ */
+export async function inBookingTx<T>(db: Pick<Db, 'transaction'>, fn: (tx: Tx) => Promise<T>, opts: { placeTaken?: boolean } = {}): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction(fn);
+    } catch (err) {
+      if (isConcurrencyFailure(err)) {
+        if (attempt >= ATTEMPTS) throw new UserFacingError(CONCURRENT_CHANGE);
+        await pause();
+        continue;
+      }
+      if (opts.placeTaken && isUniqueViolation(err) && pgConstraint(err) === PLACE_CONSTRAINT) throw new PlaceTakenError();
+      throw err;
+    }
+  }
+}
+
+// Los bloqueos son FOR NO KEY UPDATE, no FOR UPDATE: cada insert con llave foránea toma FOR KEY SHARE
+// sobre la fila a la que apunta, y eso choca con FOR UPDATE pero no con NO KEY UPDATE. Así, avisar a otra
+// alumna (insertar en su bandeja) mientras ella tiene su propia operación abierta no deja a las dos esperándose.
+
+/** Bloquea la clase hasta que termine la transacción. Toda operación sobre una clase empieza aquí. */
+export async function lockClass(tx: Tx, classId: string): Promise<ClassRow> {
+  const [row] = isUuid(classId) ? await tx.select().from(classSession).where(eq(classSession.id, classId)).for('no key update') : [];
+  if (!row) throw new UserFacingError('Esa clase ya no está en el horario.');
+  return row;
+}
+
+/** Bloquea varias clases, siempre en el mismo orden, para que dos operaciones no se esperen entre sí. */
+export async function lockClasses(tx: Tx, classIds: string[]): Promise<Map<string, ClassRow>> {
+  const out = new Map<string, ClassRow>();
+  for (const id of [...new Set(classIds)].sort()) out.set(id, await lockClass(tx, id));
+  return out;
+}
+
+/** Bloquea a la alumna: así dos operaciones suyas a la vez no gastan la misma clase. Va después de las clases. */
+export async function lockStudent(tx: Tx, studentId: string) {
+  const [row] = await tx.select({ id: student.id, active: student.active }).from(student).where(eq(student.id, studentId)).for('no key update');
+  if (!row || !row.active) throw new UserFacingError('No encontramos tu cuenta.');
+  return row;
+}
+
+/** Los paquetes de la alumna con su saldo (la suma de sus movimientos) y sus pausas aceptadas. */
+export async function loadPackages(db: DbOrTx, studentId: string): Promise<PackageView[]> {
+  const pkgs = await db
+    .select({ id: studentPackage.id, classes: studentPackage.classes, startsOn: studentPackage.startsOn, expiresOn: studentPackage.expiresOn })
+    .from(studentPackage)
+    .where(eq(studentPackage.studentId, studentId));
+  if (pkgs.length === 0) return [];
+  const sums = await db
+    .select({ packageId: creditMovement.packageId, total: sql<number>`coalesce(sum(${creditMovement.delta}), 0)::int` })
+    .from(creditMovement)
+    .where(eq(creditMovement.studentId, studentId))
+    .groupBy(creditMovement.packageId);
+  const pauses = await db
+    .select({ packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate })
+    .from(freezeRequest)
+    .where(and(eq(freezeRequest.studentId, studentId), eq(freezeRequest.status, 'aceptada')));
+  const balance = new Map(sums.map((s) => [s.packageId, s.total]));
+  return pkgs.map((p) => ({ ...p, balance: balance.get(p.id) ?? 0, pauses: pauses.filter((x) => x.packageId === p.id).map(({ from, to }) => ({ from, to })) }));
+}
+
+/** El saldo de un paquete: la suma de sus movimientos. */
+export async function balanceOf(db: DbOrTx, packageId: string): Promise<number> {
+  const [row] = await db
+    .select({ total: sql<number>`coalesce(sum(${creditMovement.delta}), 0)::int` })
+    .from(creditMovement)
+    .where(eq(creditMovement.packageId, packageId));
+  return row.total;
+}
+
+/** Cuántas clases lleva ese día cada paquete de la alumna (para el Ilimitado). `exceptBookingId` deja fuera una reserva. */
+export async function usedThatDay(db: DbOrTx, studentId: string, localDate: string, exceptBookingId?: string): Promise<Record<string, number>> {
+  const rows = await db
+    .select({ packageId: booking.packageId, n: sql<number>`count(*)::int` })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(and(eq(booking.studentId, studentId), eq(classSession.localDate, localDate), inArray(booking.status, USES_DAY), exceptBookingId ? ne(booking.id, exceptBookingId) : undefined))
+    .groupBy(booking.packageId);
+  return Object.fromEntries(rows.map((r) => [r.packageId, r.n]));
+}
+
+/** El paquete con el que la alumna puede tomar una clase de esa fecha (reglas 1 y 2), o null si no tiene. */
+export async function availablePackage(db: DbOrTx, studentId: string, localDate: string, rules: Pick<BookingRules, 'ilimitadoPorDia'>): Promise<PackageView | null> {
+  return pickPackage(await loadPackages(db, studentId), localDate, await usedThatDay(db, studentId, localDate), rules);
+}
+
+/** Los reformers en uso que nadie tiene en esa clase: ni reservados ni apartados por una oferta. En orden. */
+export async function freeReformers(db: DbOrTx, classId: string): Promise<{ id: string; number: number }[]> {
+  const all = await db.select({ id: reformer.id, number: reformer.number }).from(reformer).where(eq(reformer.inUse, true)).orderBy(reformer.number);
+  const taken = await db
+    .select({ id: booking.reformerId })
+    .from(booking)
+    .where(and(eq(booking.classId, classId), inArray(booking.status, HOLDING)));
+  const held = await db
+    .select({ id: waitlistEntry.reformerId })
+    .from(waitlistEntry)
+    .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.status, 'ofrecida')));
+  const busy = new Set([...taken, ...held].map((r) => r.id));
+  return all.filter((r) => !busy.has(r.id));
+}
+
+/** El número de un reformer. */
+export async function reformerNumber(db: DbOrTx, reformerId: string): Promise<number> {
+  const [row] = await db.select({ number: reformer.number }).from(reformer).where(eq(reformer.id, reformerId));
+  return row.number;
+}
+
+/** Cuántas veces ha usado la alumna cada reformer (por número). */
+export async function reformerUse(db: DbOrTx, studentId: string): Promise<Record<number, number>> {
+  const rows = await db
+    .select({ number: reformer.number, n: sql<number>`count(*)::int` })
+    .from(booking)
+    .innerJoin(reformer, eq(reformer.id, booking.reformerId))
+    .where(and(eq(booking.studentId, studentId), inArray(booking.status, ['reservada', 'tomada'])))
+    .groupBy(reformer.number);
+  return Object.fromEntries(rows.map((r) => [r.number, r.n]));
+}
+
+/**
+ * El reformer para una reserva nueva: el que pidió, si sigue libre, o el sugerido (regla 11).
+ * Lanza ClassFullError si no queda ninguno y PlaceTakenError si el que pidió ya no está.
+ */
+export async function chooseReformer(tx: Tx, classId: string, studentId: string, wantedId?: string): Promise<{ id: string; number: number }> {
+  const free = await freeReformers(tx, classId);
+  if (free.length === 0) throw new ClassFullError();
+  if (wantedId) {
+    const wanted = free.find((r) => r.id === wantedId);
+    if (!wanted) throw new PlaceTakenError();
+    return wanted;
+  }
+  const inUse = await tx.select({ number: reformer.number }).from(reformer).where(eq(reformer.inUse, true));
+  const n = suggestReformer(
+    free.map((r) => r.number),
+    await reformerUse(tx, studentId),
+    inUse.map((r) => r.number),
+  );
+  return free.find((r) => r.number === n) ?? free[0];
+}
+
+export type MovementReason = 'alta' | 'reserva' | 'cancelacion' | 'cancelacion_tarde' | 'cambio' | 'pausa' | 'clase_cancelada' | 'devolucion' | 'ajuste';
+
+/** Anota un movimiento de clases. En el Ilimitado el movimiento queda en 0: no cuenta clases, pero deja el rastro. */
+export async function addMovement(
+  tx: Tx,
+  actor: BookingActor,
+  m: { pkg: { id: string; classes: number | null }; studentId: string; delta: number; reason: MovementReason; bookingId?: string; note?: string },
+) {
+  await tx.insert(creditMovement).values({
+    packageId: m.pkg.id,
+    studentId: m.studentId,
+    delta: m.pkg.classes === null ? 0 : m.delta,
+    reason: m.reason,
+    bookingId: m.bookingId ?? null,
+    actorKind: actor.kind,
+    actorId: actorId(actor),
+    note: m.note ?? null,
+  });
+}
+
+/** El paquete de una reserva, con lo que piden los movimientos. */
+export async function packageOf(db: DbOrTx, packageId: string): Promise<{ id: string; classes: number | null; expiresOn: string }> {
+  const [row] = await db.select({ id: studentPackage.id, classes: studentPackage.classes, expiresOn: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, packageId));
+  return row;
+}
+
+/**
+ * Deja un aviso en la bandeja de la alumna, en la misma transacción que lo causa.
+ * Si ya estaba, no lo repite. Devuelve true si lo puso.
+ */
+export async function notifyStudent(tx: DbOrTx, studentId: string, n: Notice): Promise<boolean> {
+  const rows = await tx
+    .insert(studentNotification)
+    .values({ studentId, ...n })
+    .onConflictDoNothing({ target: [studentNotification.studentId, studentNotification.dedupeKey] })
+    .returning({ id: studentNotification.id });
+  return rows.length > 0;
+}
+
+/** Cómo se nombra una clase en un aviso. */
+export async function classLabel(db: DbOrTx, cls: Pick<ClassRow, 'localDate' | 'startsAt' | 'coachId'>): Promise<ClassLabel> {
+  const [coach] = await db.select({ name: teamMember.name }).from(teamMember).where(eq(teamMember.id, cls.coachId));
+  const time = timeLabel(studioTime(cls.startsAt));
+  return { when: `${dayLabelShort(cls.localDate)} · ${time}`, time, coach: coach?.name ?? 'tu coach' };
+}
+
+/** De qué clase es una reserva de la alumna. Lectura sin bloqueo, solo para saber qué clase bloquear. */
+export async function classOfBooking(db: DbOrTx, bookingId: string, studentId: string): Promise<string> {
+  const [row] = isUuid(bookingId)
+    ? await db
+        .select({ classId: booking.classId })
+        .from(booking)
+        .where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId)))
+    : [];
+  if (!row) throw new UserFacingError('No encontramos esa reserva.');
+  return row.classId;
+}
+
+/**
+ * La reserva de la alumna, bloqueada y todavía en pie. Con la clase ya bloqueada.
+ * Si ya la canceló (por ejemplo, tocó dos veces) o la clase ya pasó por el reloj, se lo dice; una reserva ajena
+ * sigue sin existir para ella.
+ */
+export async function lockOwnBooking(tx: Tx, bookingId: string, studentId: string): Promise<BookingRow> {
+  const [row] = await tx
+    .select()
+    .from(booking)
+    .where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId)))
+    .for('no key update');
+  if (row && (row.status === 'cancelada' || row.status === 'cancelada_tarde')) throw new UserFacingError('Esta reserva ya está cancelada.');
+  if (row && (row.status === 'tomada' || row.status === 'falta')) throw new UserFacingError('Esta clase ya empezó.');
+  if (!row || row.status !== 'reservada') throw new UserFacingError('No encontramos esa reserva.');
+  return row;
+}

@@ -23,4 +23,14 @@ export async function register() {
       console.error('[limpieza] no se pudo arrancar la limpieza diaria', err);
     }
   }
+  if (process.env.NODE_ENV === 'production' || process.env.RELOJ === '1') {
+    // El reloj de reservas tampoco debe impedir que el servidor arranque.
+    try {
+      const { startBookingClock } = await import('@/lib/booking/clock');
+      const { db } = await import('@/db');
+      startBookingClock(() => db);
+    } catch (err) {
+      console.error('[reloj] no se pudo arrancar el reloj de reservas', err);
+    }
+  }
 }

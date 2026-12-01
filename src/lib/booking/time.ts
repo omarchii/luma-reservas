@@ -1,5 +1,6 @@
-/** La hora del estudio. Cancún no cambia de horario desde 2015: siempre va 5 horas detrás de UTC. */
-export const STUDIO_TZ = 'America/Cancun';
+import { STUDIO_TZ } from '@/lib/dates';
+
+/** La hora del estudio (`STUDIO_TZ`). Cancún no cambia de horario desde 2015: siempre va 5 horas detrás de UTC. */
 const OFFSET = '-05:00';
 const DAY_MS = 24 * 60 * 60_000;
 const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -39,6 +40,13 @@ export function studioInstant(date: string, time: string): Date {
 
 // Las fechas sin hora se operan a mediodía UTC: así ningún redondeo las cambia de día.
 const noon = (date: string) => Date.parse(`${date}T12:00:00Z`);
+
+/** "2026-12-01" y que sea un día que existe (no "2026-02-30"). */
+export function isRealDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const t = noon(value);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === value;
+}
 
 export function addDays(date: string, n: number): string {
   return new Date(noon(date) + n * DAY_MS).toISOString().slice(0, 10);

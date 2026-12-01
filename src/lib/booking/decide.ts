@@ -21,20 +21,52 @@ export function coversDate(p: Pick<PackageView, 'startsOn' | 'expiresOn' | 'paus
 }
 
 /**
+ * Cuántas clases de ese día lleva la alumna con el Ilimitado: la suma de todos sus Ilimitados.
+ * El tope del Ilimitado es por alumna, no por paquete. Las que tomó con un paquete de clases no cuentan.
+ */
+export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], usedThatDay: Record<string, number>): number {
+  return packages.filter((p) => p.classes === null).reduce((sum, p) => sum + (usedThatDay[p.id] ?? 0), 0);
+}
+
+/**
  * Reglas 1 y 2: el paquete con el que se reserva una clase de esa fecha, o null si no hay.
  * `usedThatDay` dice cuántas clases lleva ese día cada paquete (solo importa para el Ilimitado).
- * El tope del Ilimitado es por alumna: se suman las clases del día de todos sus Ilimitados. Las que
- * reservó con un paquete de clases no le gastan el día del Ilimitado.
+ * El tope del Ilimitado es por alumna (`unlimitedUsed`).
  */
 export function pickPackage(packages: PackageView[], date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): PackageView | null {
-  const usedUnlimited = packages.filter((p) => p.classes === null).reduce((sum, p) => sum + (usedThatDay[p.id] ?? 0), 0);
+  const usedUnlimited = unlimitedUsed(packages, usedThatDay);
   const ok = packages.filter((p) => coversDate(p, date) && (p.classes === null ? usedUnlimited < rules.ilimitadoPorDia : p.balance > 0));
   // El que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
   ok.sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id));
   return ok[0] ?? null;
 }
 
-export type BookingWindow = 'abierta' | 'aun_no' | 'cerrada';
+/**
+ * Regla 7, con lo que ya tiene apartado: el paquete con el que tomaría una clase de `date` si antes tomara
+ * cada lugar que se le ofreció en otras clases (`holdDates`, las fechas de esas clases en el orden en que empiezan).
+ * Cada oferta se cuenta como una reserva: le resta una clase al paquete que usaría, o le gasta el día al Ilimitado.
+ * Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay` por fecha.
+ * No cambia lo que recibe.
+ */
+export function pickPackageAfterHolds(
+  packages: PackageView[],
+  date: string,
+  usedByDate: Record<string, Record<string, number>>,
+  holdDates: string[],
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+): PackageView | null {
+  const pkgs = packages.map((p) => ({ ...p }));
+  const used: Record<string, Record<string, number>> = Object.fromEntries(Object.entries(usedByDate).map(([d, u]) => [d, { ...u }]));
+  for (const d of holdDates) {
+    const p = pickPackage(pkgs, d, used[d] ?? {}, rules);
+    if (!p) continue;
+    if (p.classes === null) used[d] = { ...used[d], [p.id]: (used[d]?.[p.id] ?? 0) + 1 };
+    else p.balance -= 1;
+  }
+  return pickPackage(pkgs, date, used[date] ?? {}, rules);
+}
+
+export type BookingWindow ='abierta' | 'aun_no' | 'cerrada';
 
 /** Regla 3: se abre N días de calendario antes y se cierra M minutos antes de empezar. */
 export function bookingWindow(startsAt: Date, now: Date, rules: Pick<BookingRules, 'abreDias' | 'cierraMinutos'>): BookingWindow {

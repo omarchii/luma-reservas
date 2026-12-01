@@ -1,0 +1,88 @@
+import { eq } from 'drizzle-orm';
+import type { Db } from '@/db';
+import { booking } from '@/db/schema';
+import { UserFacingError } from '@/lib/errors';
+import {
+  PlaceTakenError,
+  addMovement,
+  assertActsFor,
+  classLabel,
+  classOfBooking,
+  freeReformers,
+  inBookingTx,
+  lockClass,
+  lockOwnBooking,
+  lockStudent,
+  notifyStudent,
+  packageOf,
+  reformerNumber,
+  type BookingActor,
+} from './core';
+import { cancelKind } from './decide';
+import { notices } from './notices';
+import { expireDueOffers, offerFreePlaces, settleDueOffers } from './offers';
+import { getBookingRules } from './rules';
+
+const NOT_FOUND = 'No encontramos esa reserva.';
+
+/**
+ * Cancelar una reserva (regla 4). A tiempo, la clase regresa a su paquete; tarde, se pierde.
+ * En los dos casos el lugar queda libre. La pantalla pregunta antes de llamar aquí.
+ */
+export async function cancelBooking(db: Db, actor: BookingActor, input: { studentId: string; bookingId: string }, now: Date): Promise<{ kind: 'a_tiempo' | 'tarde' }> {
+  assertActsFor(actor, input.studentId, NOT_FOUND);
+  const classId = await classOfBooking(db, input.bookingId, input.studentId);
+  await settleDueOffers(db, classId, now);
+  return inBookingTx(db, async (tx) => {
+    const rules = await getBookingRules(tx);
+    const cls = await lockClass(tx, classId);
+    // Las ofertas que ya pasaron de su hora se vencen aquí, aunque el reloj no haya pasado.
+    await expireDueOffers(tx, cls, rules, now);
+    await lockStudent(tx, input.studentId);
+    const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
+    const kind = cancelKind(cls.startsAt, now, rules);
+    if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
+    await tx
+      .update(booking)
+      .set({ status: kind === 'a_tiempo' ? 'cancelada' : 'cancelada_tarde', cancelledAt: now, updatedAt: now })
+      .where(eq(booking.id, b.id));
+    await addMovement(tx, actor, {
+      pkg: await packageOf(tx, b.packageId),
+      studentId: input.studentId,
+      delta: kind === 'a_tiempo' ? 1 : 0,
+      reason: kind === 'a_tiempo' ? 'cancelacion' : 'cancelacion_tarde',
+      bookingId: b.id,
+    });
+    // El lugar queda libre: si hay fila, se aparta para la primera (regla 7).
+    await offerFreePlaces(tx, cls, rules, now);
+    return { kind };
+  });
+}
+
+/** Cambiar de reformer en la misma clase (regla 5): hasta que empiece, sin tocar el saldo. */
+export async function changeReformer(db: Db, actor: BookingActor, input: { studentId: string; bookingId: string; reformerId: string }, now: Date): Promise<{ reformerNumber: number }> {
+  assertActsFor(actor, input.studentId, NOT_FOUND);
+  const classId = await classOfBooking(db, input.bookingId, input.studentId);
+  await settleDueOffers(db, classId, now);
+  return inBookingTx(
+    db,
+    async (tx) => {
+      const rules = await getBookingRules(tx);
+      const cls = await lockClass(tx, classId);
+      // Una oferta vencida no aparta su reformer, aunque el reloj todavía no haya pasado.
+      await expireDueOffers(tx, cls, rules, now);
+      await lockStudent(tx, input.studentId);
+      const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
+      if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) throw new UserFacingError('Esta clase ya empezó.');
+      // El mismo que ya tiene: no hay nada que cambiar.
+      if (b.reformerId === input.reformerId) return { reformerNumber: await reformerNumber(tx, b.reformerId) };
+      const chosen = (await freeReformers(tx, cls.id)).find((r) => r.id === input.reformerId);
+      if (!chosen) throw new PlaceTakenError();
+      await tx.update(booking).set({ reformerId: chosen.id, updatedAt: now }).where(eq(booking.id, b.id));
+      await notifyStudent(tx, input.studentId, notices.reservaCambiada(b.id, await classLabel(tx, cls), chosen.number, now));
+      await offerFreePlaces(tx, cls, rules, now);
+      return { reformerNumber: chosen.number };
+    },
+    { placeTaken: true },
+  );
+}

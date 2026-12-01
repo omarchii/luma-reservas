@@ -60,6 +60,7 @@ Se leen de `.env.local` (ver `.env.example`).
 | `CORREO_DESARROLLADOR` | A dónde llegan los avisos técnicos (vencimiento del token) | opcional | obligatoria |
 | `DATABASE_SSL`, `DATABASE_PUBLIC_URL`, `USAR_URL_PUBLICA` | Solo para la carga inicial desde la computadora (ver Producción) | no | temporales |
 | `LIMPIEZA` | `1` corre la limpieza diaria también en local | opcional | no |
+| `RELOJ` | `1` corre el reloj de reservas también en local (cada minuto) | opcional | no |
 | `NEXT_PUBLIC_WEB_URL` | Dirección de la web para "Ver mi página" | opcional (sin ella, `https://lumapilates.mx`) | recomendada |
 
 Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `r2` `R2_ACCOUNT_ID` no es el Account ID de Cloudflare (32 caracteres, letras a-f y números); si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; si falta `PUBLISH_PROVIDER`, trae un valor que no es `simulado` ni `github`, o es `github` sin `GITHUB_TOKEN_PUBLICAR` o `GITHUB_REPO`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace la revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`.
@@ -285,3 +286,18 @@ Lo que salió al ejecutar 1D y su destino está al final de `docs/superpowers/pl
 
 - Ningún commit lleva a Claude como coautor.
 - Textos en pantalla en español sencillo, sin jerga técnica.
+
+## Reservas (sub-proyecto 2)
+
+Spec: `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`. Lo que hay hasta el paquete 2a son los datos y las reglas, sin pantallas.
+
+- **Las reglas** viven en `src/lib/booking/`. `decide.ts` tiene las decisiones puras; cada operación (reservar, cancelar, cambiar, lista de espera, pausa) está en su archivo, abre una transacción, bloquea la clase y luego a la alumna (con `FOR NO KEY UPDATE`, para no chocar con las llaves foráneas), y escribe. Todas reciben la hora (`now`); ninguna usa `new Date()` por dentro. Una alumna solo actúa por sí misma (`assertActsFor`); aceptar pausas y cancelar clases es solo del equipo o el sistema (`StudioActor`).
+- **Los valores de las reglas** (6 horas para cancelar, 30 minutos de la oferta, 15 días de pausa…) son el ajuste `reglasReservas` de la tabla `setting`, con su esquema en `src/lib/booking/rules.ts`. No está en `SETTING_SCHEMAS` porque no se publica en la página.
+- **El saldo** de un paquete no se guarda: es la suma de `credit_movement`, que no se edita ni se borra (lo impide un disparador de la migración 0016).
+- **El reloj** (`src/lib/booking/clock.ts`) corre cada minuto en producción: crea las clases de los próximos 14 días desde el horario semanal, vence las ofertas de la lista de espera, cierra las clases que terminaron y deja los recordatorios. En local, con `RELOJ=1`. Además, cada operación vence las ofertas de la clase que toca, aunque el reloj no haya pasado.
+- **Los avisos** de la alumna se escriben en `student_notification`. Mandarlos por correo y a la app llega en el paquete 2e.
+
+Comandos:
+
+- `pnpm reservas:cargar` pone los 5 reformers, los 6 paquetes, el horario semanal, las reglas de arranque y las clases de los próximos 14 días. Necesita el equipo cargado (`pnpm db:seed`). Se puede correr muchas veces: solo agrega lo que falta y no pisa lo que el estudio ya cambió. Qué coach da cada hora y el texto de cada reformer son de ejemplo (`src/lib/booking/seed-data.ts`) hasta que el estudio los confirme.
+- `pnpm reservas:paquete --correo x@y.mx --paquete 12 [--nombre "…"] [--desde 2026-12-01]` le da un paquete a una alumna (`muestra`, `suelta`, `8`, `12`, `16`, `ilimitado`). Con `--nombre` la crea si no existe.
