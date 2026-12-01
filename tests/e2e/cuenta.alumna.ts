@@ -27,14 +27,15 @@ test.describe('Cerrar sesión', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Tu cuenta' })).toBeVisible();
 
     // Su cookie, para probar al final que la sesión murió en el servidor y no solo en el navegador.
-    const token = (await page.context().cookies()).find((c) => c.name.endsWith('session_token'))!;
+    const token = (await page.context().cookies()).find((c) => c.name === 'luma-alumna.session_token');
+    expect(token).toBeDefined();
 
     const donde = esComputadora(page) ? page.getByRole('complementary', { name: 'Menú' }) : page.getByRole('main');
     await donde.getByRole('button', { name: 'Cerrar sesión' }).click();
     await expect(page).toHaveURL(/3100\/$/);
     await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible();
 
-    await page.context().addCookies([token]);
+    await page.context().addCookies([token!]);
     await page.goto('/cuenta');
     await expect(page).toHaveURL(/\/entrar$/);
   });
