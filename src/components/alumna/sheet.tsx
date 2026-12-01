@@ -120,8 +120,11 @@ export function ASheet({ open, onClose, size = 'sm', children }: ASheetProps) {
 export function ASheetHeader({ step, title, lead }: { step?: ReactNode; title: ReactNode; lead?: ReactNode }) {
   const { closable, heading } = useSheet();
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
+  // Si ya hay un campo con el foco dentro de la hoja (el código, por ejemplo), no se lo quita.
   useEffect(() => {
-    heading.current?.focus();
+    const active = document.activeElement;
+    const inField = active instanceof HTMLElement && active.closest('[role="dialog"]') && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
+    if (!inField) heading.current?.focus();
   }, [heading]);
   return (
     <>

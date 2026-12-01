@@ -88,14 +88,14 @@ export function APhoneField({ id, label, icon, value, onChange, error }: Props) 
       </ALabel>
       <div
         className={cn(
-          'flex h-[54px] w-full items-stretch rounded-full border bg-(--a-card) transition-[border-color,box-shadow] duration-200 hover:border-ink has-[input:focus-visible]:border-ink has-[input:focus-visible]:shadow-[0_0_0_1px_var(--ink)] motion-reduce:transition-none',
-          error ? 'border-em' : 'border-(--a-field)',
+          'flex h-[54px] w-full items-stretch rounded-full border bg-(--a-card) transition-[border-color,box-shadow] duration-200 hover:border-ink has-[input:focus-visible]:border-ink has-[input:focus-visible]:shadow-[0_0_0_2px_var(--ink)] motion-reduce:transition-none',
+          error ? 'border-em shadow-[0_0_0_1px_var(--em)]' : 'border-(--a-field)',
         )}
       >
         <Select.Root value={country} onValueChange={(next) => next && pick(next as CountryCode)}>
           <Select.Trigger
             aria-label={`País: ${name}, +${callingCode(country)}. Cambiar`}
-            className="flex shrink-0 items-center gap-2 rounded-l-full border-r border-(--a-hair) pr-3 pl-4 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-inset"
+            className="flex shrink-0 items-center gap-2 rounded-l-full border-r border-ink/25 pr-3 pl-3 text-base text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-inset"
           >
             <Bandera code={country} />
             <span className="tabular-nums">+{callingCode(country)}</span>
@@ -108,7 +108,7 @@ export function APhoneField({ id, label, icon, value, onChange, error }: Props) 
                   <Select.Item
                     key={o.code}
                     value={o.code}
-                    className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl pr-3 pl-2 text-[15px] text-ink outline-none select-none data-highlighted:bg-[color-mix(in_srgb,var(--a-sand)_50%,var(--a-card))] data-selected:bg-background"
+                    className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl pr-3 pl-2 text-[15px] text-ink outline-none select-none data-highlighted:bg-[color-mix(in_srgb,var(--a-sand)_50%,var(--a-card))] data-highlighted:shadow-[inset_0_0_0_1px_var(--ink)] data-selected:bg-background"
                   >
                     <Bandera code={o.code} />
                     <Select.ItemText className="min-w-0 flex-1 truncate">{o.name}</Select.ItemText>

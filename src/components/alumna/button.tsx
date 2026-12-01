@@ -9,10 +9,10 @@ import { cn } from '@/lib/utils';
  */
 export const aButton = cva(
   [
-    'inline-flex items-center justify-center gap-2 rounded-full border text-sm font-medium whitespace-nowrap no-underline outline-none select-none',
+    'inline-flex items-center justify-center gap-2 rounded-full border text-sm leading-[21px] font-medium whitespace-nowrap no-underline outline-none select-none',
     'transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[.97]',
     'focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-    'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 aria-busy:cursor-progress',
+    'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 aria-busy:cursor-progress aria-busy:active:scale-100',
     'motion-reduce:transition-none motion-reduce:active:scale-100',
     '[&_svg]:pointer-events-none [&_svg]:size-5 [&_svg]:shrink-0',
   ],
@@ -37,9 +37,9 @@ export const aButton = cva(
 
 type Props = React.ComponentProps<'button'> & VariantProps<typeof aButton> & { loading?: boolean };
 
-export function AButton({ className, variant, size, block, loading = false, disabled, type = 'button', children, ...props }: Props) {
+export function AButton({ className, variant, size, block, loading = false, disabled, type = 'button', children, onClick, ...props }: Props) {
   return (
-    <button type={type} className={cn(aButton({ variant, size, block }), className)} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
+    <button type={type} className={cn(aButton({ variant, size, block }), className)} disabled={disabled} aria-disabled={loading || undefined} aria-busy={loading || undefined} onClick={(e) => (loading ? e.preventDefault() : onClick?.(e))} {...props}>
       {loading ? <Spinner className="size-5 border-2 border-current/30 border-t-current" /> : null}
       {children}
     </button>

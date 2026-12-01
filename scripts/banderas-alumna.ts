@@ -10,6 +10,10 @@ import { getCountries } from 'libphonenumber-js/min';
 
 const base = resolve('node_modules/country-flag-icons');
 const from = existsSync(resolve(base, '1x1')) ? resolve(base, '1x1') : resolve(base, '3x2');
+if (!existsSync(from)) {
+  console.error(`No se encontró la carpeta de banderas (${from}). Corre pnpm install y vuelve a intentar.`);
+  process.exit(1);
+}
 const out = resolve('public/reservas/banderas');
 mkdirSync(out, { recursive: true });
 
