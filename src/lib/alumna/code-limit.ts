@@ -16,10 +16,9 @@ export function createCodeLimiter(): CodeLimiter {
   const byIp = createRateLimiter(CODES_PER_IP, CODE_WINDOW_MS);
   return {
     allow(email, ip, now = Date.now()) {
-      // Los dos cuentan siempre: un intento rechazado por el correo también gasta el de la IP.
-      const emailOk = byEmail(email.trim().toLowerCase(), now);
-      const ipOk = byIp(ip, now);
-      return emailOk && ipOk;
+      // Primero la IP: si ya no puede, se corta ahí y no se gasta el cupo del correo (así una IP
+      // agotada no puede seguir quemando el de otras alumnas). Un rechazo por correo sí gasta el de la IP.
+      return byIp(ip, now) && byEmail(email.trim().toLowerCase(), now);
     },
   };
 }
