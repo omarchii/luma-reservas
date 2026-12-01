@@ -267,6 +267,24 @@ describe('Google', () => {
     expect(url).toContain('accounts.google.com');
     expect(new URL(url).searchParams.get('redirect_uri')).toBe(`${BASE}${ALUMNA_AUTH_PATH}/callback/google`);
   });
+
+  it('si Google rechaza el código, el registro dice por qué y nada más', async () => {
+    const out = consoleSpies();
+    // Así lo anota Better Auth: la respuesta de Google es un objeto, no un Error.
+    (await auth.$context).logger.error('Failed to validate authorization code', {
+      error: 'invalid_grant',
+      error_description: 'Malformed auth code.',
+      status: 400,
+      id_token: 'token-secreto',
+      email: 'sofia@prueba.mx',
+    });
+    const logged = out.text();
+    out.restore();
+    expect(logged).toContain('invalid_grant');
+    expect(logged).toContain('Malformed auth code.');
+    expect(logged).not.toContain('token-secreto');
+    expect(logged).not.toContain('sofia@prueba.mx');
+  });
 });
 
 describe('Google con un correo sin verificar', () => {

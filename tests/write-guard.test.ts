@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join, posix, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -64,6 +64,14 @@ const isAlumna = (rel: string) => ALUMNA_DIRS.some((d) => rel.startsWith(d));
 const imports = (code: string, mod: string) => new RegExp(`(from\\s+|import\\s*\\(\\s*|import\\s+)['"]${mod.replace(/[/@-]/g, '\\$&')}['"]`).test(code);
 /** La sesión y Better Auth del equipo. `@/lib/alumna-auth` es otro módulo y sí se permite. */
 const TEAM_SESSION_MODULES = ['@/lib/session', '@/lib/auth', '@/lib/auth-client'];
+/** runAction y Ver como del equipo (leen su sesión). De aquí solo se permite `import type` (ActionResult). */
+const TEAM_RUNTIME_MODULES = ['@/lib/action-result', '@/lib/view-as'];
+/** Importar algo que corre de un módulo: lo mismo que `imports`, sin contar `import type … from`. */
+const importsValue = (code: string, mod: string) => imports(code.replace(/import\s+type\s[^;'"]*?from\s*['"][^'"]+['"]/g, ''), mod);
+/** La dirección de cada importación (from, import(), import '…'), tal cual se escribió. */
+const specifiers = (code: string) => [...code.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)].map((m) => m[1]);
+/** Las importaciones relativas que llevan fuera de las carpetas de la alumna (así se saltaría la lista de arriba). */
+const leavesAlumna = (rel: string, code: string) => specifiers(code).filter((s) => s.startsWith('.') && !isAlumna(`${posix.join(posix.dirname(rel), s)}/`));
 const TEAM_WRAPPERS = /\b(runAction|runReadAction)\s*\(/;
 const isUseServerFile = (code: string) => /^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '');
 /** Las rutas que guardan: `export function POST`, `export const POST =` o `export { … as POST }`. */
@@ -140,7 +148,7 @@ describe('guardia de escritura en "Ver como"', () => {
     for (const { rel, code } of files) {
       if (!isUseServerFile(code)) continue;
       if (ALLOWED[rel] || NO_SESSION[rel]) continue;
-      const alumna = rel.startsWith('app/alumna/');
+      const alumna = isAlumna(rel);
       for (const a of exportedActions(code)) {
         if (alumna) {
           if (ALUMNA_READ[`${rel}#${a.name}`]) continue;
@@ -173,9 +181,31 @@ describe('la app de la alumna y el panel no se mezclan', () => {
     expect(imports("import { x } from '@/lib/auth-client';", '@/lib/auth')).toBe(false);
   });
 
+  it('de runAction y de Ver como solo se permite el tipo (import type no llega al código que corre)', () => {
+    expect(importsValue("import { runAction } from '@/lib/action-result';", '@/lib/action-result')).toBe(true);
+    expect(importsValue("import { type ActionResult, toActionError } from '@/lib/action-result';", '@/lib/action-result')).toBe(true);
+    expect(importsValue("const m = await import('@/lib/view-as');", '@/lib/view-as')).toBe(true);
+    expect(importsValue("export { assertWritable } from '@/lib/view-as';", '@/lib/view-as')).toBe(true);
+    expect(importsValue("import type { ActionResult } from '@/lib/action-result';", '@/lib/action-result')).toBe(false);
+    expect(importsValue("import type {\n  ActionResult,\n} from '@/lib/action-result';", '@/lib/action-result')).toBe(false);
+  });
+
+  it('reconoce las importaciones relativas que salen de lo de la alumna', () => {
+    const from = 'app/alumna/_acciones/perfil.ts';
+    expect(leavesAlumna(from, "import { requireMember } from '../../../lib/session';")).toEqual(['../../../lib/session']);
+    expect(leavesAlumna(from, "const m = await import('../../panel/x');")).toEqual(['../../panel/x']);
+    expect(leavesAlumna(from, "export { x } from '../../../../outside';")).toEqual(['../../../../outside']);
+    expect(leavesAlumna('lib/alumna/session.ts', "import x from '..';")).toEqual(['..']);
+    expect(leavesAlumna(from, "import { a } from './entrada';\nimport { b } from '../_piezas/c';")).toEqual([]);
+    expect(leavesAlumna(from, "import { s } from '../../../lib/alumna/session';\nimport { p } from '../../../components/alumna/p';")).toEqual([]);
+    expect(leavesAlumna('lib/alumna/session.ts', "import x from '.';\nimport { y } from '@/lib/utils';")).toEqual([]);
+  });
+
   it('nada de la alumna toca la sesión del equipo ni sus envoltorios', () => {
     for (const { rel, code } of all.filter((f) => isAlumna(f.rel))) {
       for (const mod of TEAM_SESSION_MODULES) expect(imports(code, mod), `${rel} importa ${mod}`).toBe(false);
+      for (const mod of TEAM_RUNTIME_MODULES) expect(importsValue(code, mod), `${rel} importa ${mod} (solo se permite import type)`).toBe(false);
+      expect(leavesAlumna(rel, code), `${rel} importa por ruta relativa algo de fuera de la alumna: usa @/`).toEqual([]);
       expect(SESSION_READ.test(code), `${rel} lee la sesión del equipo`).toBe(false);
       expect(TEAM_WRAPPERS.test(code), `${rel} usa runAction o runReadAction`).toBe(false);
     }

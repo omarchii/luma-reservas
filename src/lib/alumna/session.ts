@@ -1,6 +1,7 @@
 import 'server-only';
 import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { redirect, unstable_rethrow } from 'next/navigation';
+import { isAPIError } from 'better-auth/api';
 import { cache } from 'react';
 import { db } from '@/db';
 import { alumnaAuth } from '@/lib/alumna-auth';
@@ -24,11 +25,18 @@ export const getAlumna = cache(async (): Promise<Alumna | null> => {
   // Renovar la sesión (90 días más) escribe la base y la cookie. Una página del servidor no puede escribir la cookie
   // (nextCookies se traga el error): la base quedaría renovada y la cookie se vencería. Ahí no se renueva; lo hace
   // el navegador al abrir la app (RefreshAlumnaSession) o una acción de servidor, que sí escribe cookies.
+  // El dibujo que sigue a una acción es la misma petición y también trae `next-action`, aunque ahí ya no se escriben
+  // cookies. No importa: toda acción de la alumna lee antes su sesión (runAlumnaAction) y la renueva si toca; el
+  // token es el mismo, así que en ese dibujo la sesión ya está al día y Better Auth no vuelve a renovarla.
   const inAction = h.has('next-action');
   try {
     const s = await alumnaAuth.api.getSession({ headers: h, ...(inAction ? {} : { query: { disableRefresh: true } }) });
     return s ? await loadAlumna(db, s.user.id) : null;
   } catch (err) {
+    // Un error de Next (redirect, notFound, la marca de página dinámica) sigue su camino.
+    unstable_rethrow(err);
+    // 401: la sesión se borró entre leerla y renovarla (salió en otra pestaña). Ya no hay nadie; no es una falla.
+    if (isAPIError(err) && err.statusCode === 401) return null;
     console.error('[alumna] no se pudo leer la sesión:', errorSummary(err));
     throw new AlumnaSessionError();
   }

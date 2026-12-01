@@ -1,7 +1,8 @@
 /*
  * Lo que se puede escribir en el registro del servidor de un error de la alumna. Un error de Drizzle trae en su
  * mensaje (y en su pila) la consulta con sus valores: sus datos, lo de salud o el token de su sesión. De él solo
- * se anotan el tipo y el código de Postgres.
+ * se anotan el tipo y el código de Postgres. De Better Auth y de Google, además, su estado y sus códigos: lo
+ * justo para saber qué falló (por ejemplo en «Continuar con Google»), nunca un mensaje ni otro campo.
  */
 
 /** El tipo de error sin su mensaje: «DrizzleQueryError» y no «Error». */
@@ -21,5 +22,33 @@ export function pgCode(err: unknown): string | undefined {
   return undefined;
 }
 
-/** «DrizzleQueryError 23505»: el tipo de error y, si lo hay, el código de Postgres. */
-export const errorSummary = (err: unknown) => [errorKind(err), pgCode(err)].filter(Boolean).join(' ');
+const field = (o: unknown, key: string): unknown => (o && typeof o === 'object' ? (o as Record<string, unknown>)[key] : undefined);
+/** Solo si tiene la forma esperada: así no pasa un dato de la alumna que viniera en su lugar. */
+const shaped = (v: unknown, re: RegExp) => (typeof v === 'string' && re.test(v) ? v : undefined);
+
+/** El estado HTTP: «UNAUTHORIZED» (Better Auth) o 400 (la respuesta de Google). */
+function httpStatus(err: unknown): string | undefined {
+  const s = field(err, 'status');
+  if (typeof s === 'number') return Number.isInteger(s) && s >= 100 && s <= 599 ? String(s) : undefined;
+  return shaped(s, /^[A-Z_]{2,40}$/);
+}
+
+/** El error de OAuth («invalid_grant») y su descripción, del objeto o de su `body`. */
+function oauthError(err: unknown): string[] {
+  for (const o of [err, field(err, 'body')]) {
+    const error = shaped(field(o, 'error'), /^[A-Za-z0-9_]{1,64}$/);
+    // La descripción en ASCII visible, sin comillas ni «\» (RFC 6749), corta y sin un correo dentro.
+    const description = shaped(field(o, 'error_description'), /^[\x20\x21\x23-\x3F\x41-\x5B\x5D-\x7E]{1,200}$/);
+    if (error || description) return [error, description && JSON.stringify(description)].filter((x): x is string => !!x);
+  }
+  return [];
+}
+
+/**
+ * «DrizzleQueryError 23505», «APIError UNAUTHORIZED FAILED_TO_GET_SESSION» u «object 400 invalid_grant "…"»: el tipo
+ * de error, el código de Postgres, el estado, el código de Better Auth (`body.code`) y el error de OAuth, si los hay.
+ */
+export const errorSummary = (err: unknown) =>
+  [errorKind(err), pgCode(err), httpStatus(err), shaped(field(field(err, 'body'), 'code'), /^[A-Z0-9_]{1,64}$/), ...oauthError(err)]
+    .filter(Boolean)
+    .join(' ');

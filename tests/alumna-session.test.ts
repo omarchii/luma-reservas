@@ -1,6 +1,6 @@
 import { inspect } from 'node:util';
 import { eq, sql } from 'drizzle-orm';
-import { notFound, redirect } from 'next/navigation';
+import { notFound, redirect, unstable_rethrow } from 'next/navigation';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { student, studentSession } from '@/db/schema';
@@ -10,7 +10,7 @@ import { GENERIC_ERROR } from '@/lib/messages';
 import { createTestDb } from './helpers/db';
 
 // La sesión es la de verdad (Better Auth sobre una base en memoria); solo se reemplazan los encabezados de Next.
-// redirect() y notFound() son los de Next: lanzan su error especial, con `digest`.
+// redirect() y notFound() son los de Next: lanzan su error especial, que unstable_rethrow reconoce.
 const state = vi.hoisted(() => ({ cookie: '', action: false }));
 const emailSpy = vi.hoisted(() => vi.fn(async (msg: { to: string; text: string }) => { void msg; }));
 vi.mock('server-only', () => ({}));
@@ -19,7 +19,19 @@ vi.mock('next/headers', () => ({
   headers: async () => new Headers({ ...(state.cookie ? { cookie: state.cookie } : {}), ...(state.action ? { 'next-action': 'abc123' } : {}) }),
 }));
 
-const TO_ENTRAR = { digest: expect.stringContaining(';/entrar;') };
+/**
+ * Que la promesa termine en un redirect() de Next hacia `path`. Es de Next si unstable_rethrow lo relanza; del formato
+ * de su `digest` solo se busca la dirección.
+ */
+async function expectRedirect(p: Promise<unknown>, path: string) {
+  const err = await p.then(
+    () => { throw new Error('no redirigió'); },
+    (e: unknown) => e,
+  );
+  expect(() => unstable_rethrow(err)).toThrow();
+  expect(String((err as { digest?: unknown }).digest)).toContain(path);
+}
+
 const DAY = 86_400_000;
 
 const BASE = 'http://reservas.localhost:3000';
@@ -82,7 +94,7 @@ function consoleSpies() {
 describe('la alumna de la sesión', () => {
   it('sin sesión no hay nadie', async () => {
     expect(await getAlumna()).toBeNull();
-    await expect(requireAlumna()).rejects.toMatchObject(TO_ENTRAR);
+    await expectRedirect(requireAlumna(), '/entrar');
   });
 
   it('con sesión la lee de la base, con el paso que le falta', async () => {
@@ -95,16 +107,16 @@ describe('la alumna de la sesión', () => {
     expect(await getAlumna()).not.toBeNull();
     await db.update(student).set({ active: false }).where(eq(student.id, id));
     expect(await getAlumna()).toBeNull();
-    await expect(requireAlumna()).rejects.toMatchObject(TO_ENTRAR);
+    await expectRedirect(requireAlumna(), '/entrar');
     expect(await runAlumnaAction(async () => 'hecho', { allowIncomplete: true })).toEqual({ ok: false, message: SESSION_CLOSED });
     expect(await entryStateAction()).toBeNull();
   });
 
   it('mientras le falte un paso de la primera vez, las pantallas con cuenta la mandan a Entrar', async () => {
     await enter();
-    await expect(requireAlumna()).rejects.toMatchObject(TO_ENTRAR);
+    await expectRedirect(requireAlumna(), '/entrar');
     expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
-    await expect(requireAlumna()).rejects.toMatchObject(TO_ENTRAR); // falta Conócete
+    await expectRedirect(requireAlumna(), '/entrar'); // falta Conócete
     await db.update(student).set({ healthAskedAt: new Date() });
     expect(await requireAlumna()).toMatchObject({ name: 'Sofía', firstTime: null });
   });
@@ -141,6 +153,33 @@ describe('la renovación de la sesión', () => {
     const [s] = await db.select().from(studentSession).where(eq(studentSession.userId, id));
     expect(Math.round((s.expiresAt.getTime() - Date.now()) / DAY)).toBe(SESSION_DAYS);
   });
+
+  it('si su sesión se borra a media renovación (salió en otra pestaña), no hay nadie: no es una falla', async () => {
+    const id = await enter();
+    await db.update(studentSession).set({ expiresAt: new Date(Date.now() + (SESSION_DAYS - 3) * DAY) }).where(eq(studentSession.userId, id));
+    const { internalAdapter } = await g.__lumaAlumnaAuth!.$context;
+    const update = internalAdapter.updateSession;
+    // Entre leer la sesión y renovarla, otra petición la borra: Better Auth responde 401.
+    const spy = vi.spyOn(internalAdapter, 'updateSession').mockImplementation(async (...args) => {
+      await db.delete(studentSession).where(eq(studentSession.userId, id));
+      return update(...args);
+    });
+    state.action = true;
+    const out = consoleSpies();
+    const got = await getAlumna().catch((e: unknown) => e);
+    const logged = out.text();
+    out.restore();
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect(got).toBeNull();
+    expect(logged).not.toContain('no se pudo leer la sesión');
+  });
+
+  it('un error de Next (redirect, notFound) al leer la sesión sigue su camino', async () => {
+    const spy = vi.spyOn(g.__lumaAlumnaAuth!.api, 'getSession').mockImplementationOnce(() => redirect('/otra'));
+    await expectRedirect(getAlumna(), '/otra');
+    spy.mockRestore();
+  });
 });
 
 describe('si la base falla al leer la sesión', () => {
@@ -165,8 +204,12 @@ describe('si la base falla al leer la sesión', () => {
 describe('las acciones de la alumna', () => {
   it('redirect() y notFound() dentro de una acción siguen siendo de Next, no un error genérico', async () => {
     await enter();
-    await expect(runAlumnaAction(async () => redirect('/clase/1'), { allowIncomplete: true })).rejects.toMatchObject({ digest: expect.stringContaining(';/clase/1;') });
-    await expect(runAlumnaAction(async () => notFound(), { allowIncomplete: true })).rejects.toMatchObject({ digest: expect.stringContaining('404') });
+    await expectRedirect(runAlumnaAction(async () => redirect('/clase/1'), { allowIncomplete: true }), '/clase/1');
+    const missing = await runAlumnaAction(async () => notFound(), { allowIncomplete: true }).then(
+      () => { throw new Error('notFound() no llegó a Next'); },
+      (e: unknown) => e,
+    );
+    expect(() => unstable_rethrow(missing)).toThrow();
   });
 
   it('sin sus datos completos solo corre la que los guarda', async () => {
