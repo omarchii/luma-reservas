@@ -33,23 +33,28 @@ describe('los datos reales', () => {
     expect(SEED_PACKAGE_TYPES.filter((t) => t.isTrial).map((t) => t.key)).toEqual(['muestra']);
   });
 
-  it('el horario es de lunes a sábado, 7 a 10 AM y 6 a 8 PM, con coaches que están en el equipo', () => {
-    expect(Object.keys(SEED_SCHEDULE)).toEqual(['07:00', '08:00', '09:00', '10:00', '18:00', '19:00', '20:00']);
+  it('el horario es el real: 8 a 10 AM y 6 a 8 PM, el viernes sin 8 PM y el sábado sin tarde', () => {
+    expect(Object.keys(SEED_SCHEDULE)).toEqual(['08:00', '09:00', '10:00', '18:00', '19:00', '20:00']);
     const instructoras = SEED_TEAM.filter((t) => t.kind === 'instructora').map((t) => t.name);
     for (const [time, coaches] of Object.entries(SEED_SCHEDULE)) {
       expect(coaches, time).toHaveLength(6);
-      for (const name of coaches) expect(instructoras, `${time}: ${name}`).toContain(name);
+      for (const name of coaches) if (name) expect(instructoras, `${time}: ${name}`).toContain(name);
     }
+    // Lunes es el 0 y sábado el 5. Sin clase: null.
+    expect(SEED_SCHEDULE['20:00'][4]).toBeNull();
+    for (const time of ['18:00', '19:00', '20:00']) expect(SEED_SCHEDULE[time][5], time).toBeNull();
+    expect(Object.values(SEED_SCHEDULE).flat().filter(Boolean)).toHaveLength(32);
   });
 });
 
 describe('pnpm reservas:cargar', () => {
   it('la primera vez pone reformers, paquetes, horario y reglas', async () => {
-    expect(await seedBooking(db)).toEqual({ rules: true, reformers: 5, types: 6, slots: 42 });
+    expect(await seedBooking(db)).toEqual({ rules: true, reformers: 5, types: 6, slots: 32 });
     expect((await db.select().from(reformer)).map((r) => r.number).sort()).toEqual([1, 2, 3, 4, 5]);
     expect(await db.select().from(setting).where(eq(setting.key, BOOKING_RULES_KEY))).toHaveLength(1);
-    const lunes7 = await db.select().from(scheduleSlot).where(eq(scheduleSlot.startTime, '07:00'));
-    expect(lunes7.map((s) => s.weekday).sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    const ocho = await db.select().from(scheduleSlot).where(eq(scheduleSlot.startTime, '08:00'));
+    expect(ocho.map((s) => s.weekday).sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(await db.select().from(scheduleSlot).where(eq(scheduleSlot.startTime, '07:00'))).toHaveLength(0);
   });
 
   it('la segunda vez no agrega nada ni pisa lo que cambió el estudio', async () => {
@@ -61,13 +66,14 @@ describe('pnpm reservas:cargar', () => {
     expect(await seedBooking(db)).toEqual({ rules: false, reformers: 0, types: 0, slots: 0 });
     expect((await db.select().from(packageType).where(eq(packageType.key, '12')))[0].priceCents).toBe(220000);
     expect((await db.select().from(reformer).where(eq(reformer.number, 5)))[0].inUse).toBe(false);
-    expect(await db.select().from(scheduleSlot)).toHaveLength(41);
+    expect(await db.select().from(scheduleSlot)).toHaveLength(31);
   });
 
   it('con el horario cargado, el reloj crea las clases de 14 días', async () => {
     await seedBooking(db);
-    // Lunes 23 de noviembre, 10:00 AM: de hoy quedan las 3 de la tarde; luego 5 días, una semana entera y el lunes 7.
-    expect(await generateSessions(db, at('2026-11-23', '10:00'))).toBe(3 + 5 * 7 + 6 * 7 + 7);
+    // Lunes 23 de noviembre, 10:00 AM: de hoy quedan las 3 de la tarde; el resto de la semana (martes a jueves 6,
+    // viernes 5, sábado 3), una semana entera (32) y el lunes 7 completo (6).
+    expect(await generateSessions(db, at('2026-11-23', '10:00'))).toBe(3 + 26 + 32 + 6);
     expect(await db.select().from(classSession).where(eq(classSession.localDate, '2026-11-29'))).toHaveLength(0);
   });
 });

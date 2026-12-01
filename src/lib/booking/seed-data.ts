@@ -33,15 +33,15 @@ export const SEED_PACKAGE_TYPES: {
 ];
 
 /**
- * El horario semanal: por cada hora, la coach de lunes a sábado (6 nombres, como están en su ficha del equipo).
- * Las horas son las reales. DE EJEMPLO: qué coach da cada una falta confirmarlo con el estudio.
+ * El horario semanal: por cada hora, la coach de lunes a sábado (6 lugares, como están en su ficha del equipo).
+ * null = esa hora no hay clase. Las horas son las reales (spec 2A, sección 3): el viernes no hay de 8 PM y el
+ * sábado no hay tarde. DE EJEMPLO: qué coach da cada una falta confirmarlo con el estudio.
  */
-export const SEED_SCHEDULE: Record<string, string[]> = {
-  '07:00': ['Mary Tere', 'Mary Tere', 'Vero', 'Mary Tere', 'Vero', 'Gaby'],
+export const SEED_SCHEDULE: Record<string, (string | null)[]> = {
   '08:00': ['Mary Tere', 'Gaby', 'Vero', 'Gaby', 'Vero', 'Gaby'],
   '09:00': ['Gaby', 'Vero', 'Mary Tere', 'Vero', 'Mary Tere', 'Vero'],
   '10:00': ['Vero', 'Mary Tere', 'Gaby', 'Mary Tere', 'Gaby', 'Vero'],
-  '18:00': ['Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan'],
-  '19:00': ['Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz'],
-  '20:00': ['Vero', 'Gaby', 'Mary Tere', 'Gaby', 'Mary Tere', 'Andrea Silva Tappan'],
+  '18:00': ['Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', null],
+  '19:00': ['Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', null],
+  '20:00': ['Vero', 'Gaby', 'Mary Tere', 'Gaby', null, null],
 };
