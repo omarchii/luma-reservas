@@ -1,8 +1,10 @@
 // El service worker de la app de las alumnas, mínimo (spec, sección 6): enseña «Sin conexión» cuando no hay
 // red. No guarda el horario ni ninguna otra pantalla. El 2e le agrega recibir los avisos (push).
+import { OFFLINE_HASH } from "@/lib/alumna/offline-page";
+
 // Solo por la dirección de la alumna: src/proxy.ts lo trae aquí desde /sw.js.
 const SERVICE_WORKER = `
-const CACHE = 'luma-sin-conexion-v1';
+const CACHE = 'luma-sin-conexion-${OFFLINE_HASH}';
 const OFFLINE = '/sin-conexion';
 
 self.addEventListener('install', (event) => {
@@ -25,7 +27,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   // Solo al abrir una pantalla. Todo lo demás va directo a la red.
-  if (event.request.mode !== 'navigate') return;
+  if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
   event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE).then((page) => page || Response.error())));
 });
 `;
