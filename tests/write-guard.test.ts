@@ -66,8 +66,12 @@ const imports = (code: string, mod: string) => new RegExp(`(from\\s+|import\\s*\
 const TEAM_SESSION_MODULES = ['@/lib/session', '@/lib/auth', '@/lib/auth-client'];
 /** runAction y Ver como del equipo (leen su sesión). De aquí solo se permite `import type` (ActionResult). */
 const TEAM_RUNTIME_MODULES = ['@/lib/action-result', '@/lib/view-as'];
-/** Importar algo que corre de un módulo: lo mismo que `imports`, sin contar `import type … from`. */
-const importsValue = (code: string, mod: string) => imports(code.replace(/import\s+type\s[^;'"]*?from\s*['"][^'"]+['"]/g, ''), mod);
+/**
+ * Importar algo que corre de un módulo: lo mismo que `imports`, sin contar `import type … from`. Solo se quita la
+ * sentencia completa al principio de una línea: un comentario que diga «import type» no tapa la importación que sigue.
+ */
+const IMPORT_TYPE = /^\s*import\s+type\s+(\{[^}]*\}|\*\s+as\s+\w+|\w+)\s*from\s*['"][^'"]+['"]/gm;
+const importsValue = (code: string, mod: string) => imports(code.replace(IMPORT_TYPE, ''), mod);
 /** La dirección de cada importación (from, import(), import '…'), tal cual se escribió. */
 const specifiers = (code: string) => [...code.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)].map((m) => m[1]);
 /** Las importaciones relativas que llevan fuera de las carpetas de la alumna (así se saltaría la lista de arriba). */
@@ -143,7 +147,7 @@ describe('guardia de escritura en "Ver como"', () => {
     }
   });
 
-  // Las de la alumna (src/app/alumna) pasan por runAlumnaAction: su sesión es otra y ahí no existe «Ver como».
+  // Las de la alumna (cualquier carpeta de ALUMNA_DIRS) pasan por runAlumnaAction: su sesión es otra y ahí no existe «Ver como».
   it('toda acción exportada de un archivo "use server" pasa por runAction o runReadAction (las de la alumna, por runAlumnaAction)', () => {
     for (const { rel, code } of files) {
       if (!isUseServerFile(code)) continue;
@@ -186,6 +190,9 @@ describe('la app de la alumna y el panel no se mezclan', () => {
     expect(importsValue("import { type ActionResult, toActionError } from '@/lib/action-result';", '@/lib/action-result')).toBe(true);
     expect(importsValue("const m = await import('@/lib/view-as');", '@/lib/view-as')).toBe(true);
     expect(importsValue("export { assertWritable } from '@/lib/view-as';", '@/lib/view-as')).toBe(true);
+    // Un comentario que dice «import type» no tapa la importación de verdad que sigue.
+    expect(importsValue("// usa import type para el tipo\nimport { runAction } from '@/lib/action-result';", '@/lib/action-result')).toBe(true);
+    expect(importsValue("/* import type */\nimport { assertWritable } from '@/lib/view-as';", '@/lib/view-as')).toBe(true);
     expect(importsValue("import type { ActionResult } from '@/lib/action-result';", '@/lib/action-result')).toBe(false);
     expect(importsValue("import type {\n  ActionResult,\n} from '@/lib/action-result';", '@/lib/action-result')).toBe(false);
   });

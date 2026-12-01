@@ -2,7 +2,8 @@
  * Lo que se puede escribir en el registro del servidor de un error de la alumna. Un error de Drizzle trae en su
  * mensaje (y en su pila) la consulta con sus valores: sus datos, lo de salud o el token de su sesión. De él solo
  * se anotan el tipo y el código de Postgres. De Better Auth y de Google, además, su estado y sus códigos: lo
- * justo para saber qué falló (por ejemplo en «Continuar con Google»), nunca un mensaje ni otro campo.
+ * justo para saber qué falló (por ejemplo en «Continuar con Google»). Nunca un mensaje ni otro campo, salvo la
+ * descripción corta de OAuth que acompaña a su código de error.
  */
 
 /** El tipo de error sin su mensaje: «DrizzleQueryError» y no «Error». */
@@ -37,9 +38,11 @@ function httpStatus(err: unknown): string | undefined {
 function oauthError(err: unknown): string[] {
   for (const o of [err, field(err, 'body')]) {
     const error = shaped(field(o, 'error'), /^[A-Za-z0-9_]{1,64}$/);
-    // La descripción en ASCII visible, sin comillas ni «\» (RFC 6749), corta y sin un correo dentro.
+    if (!error) continue;
+    // La descripción solo junto a un error de OAuth (RFC 6749, 5.2): en ASCII visible, sin comillas ni «\», corta y
+    // sin un correo dentro. Sola podría ser cualquier texto.
     const description = shaped(field(o, 'error_description'), /^[\x20\x21\x23-\x3F\x41-\x5B\x5D-\x7E]{1,200}$/);
-    if (error || description) return [error, description && JSON.stringify(description)].filter((x): x is string => !!x);
+    return description ? [error, JSON.stringify(description)] : [error];
   }
   return [];
 }

@@ -26,6 +26,9 @@ describe('lo que va al registro de un error de la alumna', () => {
     expect(errorSummary({ error: 'sofia@prueba.mx', error_description: 'No hay cuenta para sofia@prueba.mx' })).toBe('object');
     expect(errorSummary({ error_description: `línea\ncon salto y "comillas"` })).toBe('object');
     expect(errorSummary({ error_description: 'x'.repeat(201) })).toBe('object');
+    // La descripción va solo junto a un error de OAuth válido (RFC 6749, 5.2): sola podría ser cualquier texto.
+    expect(errorSummary({ error_description: 'Sofia Martinez 998 214 5530' })).toBe('object');
+    expect(errorSummary({ error: 'sofia.m', error_description: 'Sofia Martinez 998 214 5530' })).toBe('object');
     const odd = new APIError('BAD_REQUEST', { code: 'sofia@prueba.mx', message: 'x' });
     expect(errorSummary(odd)).toBe('APIError BAD_REQUEST');
   });

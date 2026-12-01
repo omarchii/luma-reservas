@@ -166,19 +166,27 @@ describe('la renovación de la sesión', () => {
     });
     state.action = true;
     const out = consoleSpies();
-    const got = await getAlumna().catch((e: unknown) => e);
-    const logged = out.text();
-    out.restore();
-    expect(spy).toHaveBeenCalled();
-    spy.mockRestore();
+    let got: unknown;
+    let logged: string;
+    try {
+      got = await getAlumna().catch((e: unknown) => e);
+      logged = out.text();
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      out.restore();
+      spy.mockRestore();
+    }
     expect(got).toBeNull();
     expect(logged).not.toContain('no se pudo leer la sesión');
   });
 
   it('un error de Next (redirect, notFound) al leer la sesión sigue su camino', async () => {
     const spy = vi.spyOn(g.__lumaAlumnaAuth!.api, 'getSession').mockImplementationOnce(() => redirect('/otra'));
-    await expectRedirect(getAlumna(), '/otra');
-    spy.mockRestore();
+    try {
+      await expectRedirect(getAlumna(), '/otra');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
