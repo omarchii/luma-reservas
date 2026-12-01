@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test';
+import { pedir, visit } from './alumna-helpers';
+
+test.describe('App instalable', () => {
+  test('la página enlaza su manifiesto, que dice cómo se instala', async ({ page }) => {
+    await visit(page, '/entrar');
+    await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
+
+    // Por la dirección de la alumna es el suyo, no el del panel (src/app/manifest.ts).
+    const res = await pedir(page, '/manifest.webmanifest');
+    expect(res.status).toBe(200);
+    expect(res.type).toContain('application/manifest+json');
+    const manifest = JSON.parse(res.text) as { icons: { src: string; purpose: string }[] };
+    expect(manifest).toMatchObject({ name: 'LÜMA Pilates', short_name: 'LÜMA', start_url: '/', scope: '/', display: 'standalone', theme_color: '#f9f3e8' });
+    expect(manifest.icons.map((i) => i.purpose).sort()).toEqual(['any', 'any', 'maskable']);
+    for (const icon of manifest.icons) {
+      const img = await pedir(page, icon.src);
+      expect(img.status, icon.src).toBe(200);
+      expect(img.type, icon.src).toContain('image/png');
+    }
+  });
+
+  test('el service worker se registra', async ({ page }) => {
+    await visit(page, '/entrar');
+    const sw = await pedir(page, '/sw.js');
+    expect(sw.status).toBe(200);
+    expect(sw.type).toContain('javascript');
+    await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration('/')));
+  });
+
+  test('sin internet, enseña «Sin conexión»', async ({ page, context }) => {
+    await visit(page, '/entrar');
+    // El service worker toma la página en cuanto se activa (clients.claim).
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await context.setOffline(true);
+    await page.goto('/cuenta').catch(() => undefined);
+    await expect(page.getByRole('heading', { name: 'Sin conexión.' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Intentar de nuevo' })).toBeVisible();
+    await context.setOffline(false);
+  });
+});

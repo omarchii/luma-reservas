@@ -3,8 +3,9 @@
  *   pnpm tsx scripts/hacer-iconos.ts
  * - icon.svg y favicon.ico (pestaña, 16 a 48 px): la Ü gruesa, que se lee en chico.
  * - apple-icon.png (180 px): la Ü del logo, a sangre, porque iOS redondea las esquinas.
+ * - public/reservas/icono-192.png, icono-512.png e icono-maskable-512.png: los del manifiesto de la app de las alumnas.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 
 const TIERRA = '#9c5449';
@@ -17,6 +18,7 @@ const thick = `<path d="M160 226v80a96 96 0 0 0 192 0v-80" fill="none" stroke="$
 const letter = `<g fill="${MARFIL}">${readFileSync(new URL('./icono-u.txt', import.meta.url), 'utf8').trim()}</g>`;
 
 const app = (name: string) => new URL(`../src/app/${name}`, import.meta.url);
+const reservas = (name: string) => new URL(`../public/reservas/${name}`, import.meta.url);
 
 /** ICO con una imagen PNG por tamaño. */
 function ico(images: { size: number; png: Buffer }[]) {
@@ -43,5 +45,15 @@ async function main() {
   const sizes = [16, 32, 48];
   writeFileSync(app('favicon.ico'), ico(await Promise.all(sizes.map(async (size) => ({ size, png: await sharp(Buffer.from(tab), { density: 300 }).resize(size, size).png().toBuffer() })))));
   writeFileSync(app('apple-icon.png'), await sharp(Buffer.from(svg(0, letter)), { density: 150 }).resize(180, 180).png().toBuffer());
+
+  // La app de las alumnas (src/app/alumna/manifest.webmanifest): la Ü del logo, a sangre.
+  mkdirSync(reservas(''), { recursive: true });
+  const full = Buffer.from(svg(0, letter));
+  for (const size of [192, 512]) {
+    writeFileSync(reservas(`icono-${size}.png`), await sharp(full, { density: 300 }).resize(size, size).png().toBuffer());
+  }
+  // «maskable»: Android la recorta en círculo o en gota, así que la Ü va más chica (al 75 %) y al centro.
+  const masked = Buffer.from(svg(0, `<g transform="translate(64 64) scale(0.75)">${letter}</g>`));
+  writeFileSync(reservas('icono-maskable-512.png'), await sharp(masked, { density: 300 }).resize(512, 512).png().toBuffer());
 }
 void main();
