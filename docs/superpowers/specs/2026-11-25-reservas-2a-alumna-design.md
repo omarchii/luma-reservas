@@ -492,6 +492,10 @@ Salieron al programar el 2a (2026-11-25). Mientras no respondan, el código hace
 - **Solicitudes de pausa:** una en revisión por paquete (una alumna con dos paquetes puede tener dos).
 - **Pausa y lista de espera:** la pausa la saca de todas las listas de espera de esos días, aunque otro paquete suyo cubra esas fechas.
 
+Salieron al escribir el plan del 2d (2026-12-01). Mientras no respondan, el código hace lo que dice cada punto:
+
+- **Cambiar de lugar en las últimas 6 horas:** la regla 5 deja cambiar de reformer hasta que empieza la clase; el diseño de «Tu clase» solo deja cancelar cuando faltan menos de 6 horas. Se queda como dice la regla: se puede cambiar de lugar hasta que empieza; cambiar de clase, no.
+
 ## 12. Lecturas de esta spec
 
 Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aquí si el usuario lo ve distinto.
