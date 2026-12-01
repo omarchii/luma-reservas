@@ -77,7 +77,7 @@
 - `reservas.lumapilates.mx` sin la nube naranja de Cloudflare (si no, `X-Real-IP` no es la IP real y todas comparten 20 códigos cada 15 minutos).
 - Después de desplegar: `https://reservas.lumapilates.mx/panel` debe dar 404.
 
-**Decisión pendiente del usuario (para la spec, la usa el 2f):** con el permiso de salud retirado, `getHealth` hoy sigue devolviendo los datos (solo vacía `consentAt`). Propuesta: que devuelva `null` y que «Borrar mis datos de salud» borre la fila.
+**Decidido por el usuario el 2026-12-01 (spec, sección 5, «Tu salud»; lo construye el 2f):** con el permiso de salud retirado, nadie lee lesión ni embarazo. «Borrar mis datos de salud» los deja como «no contestó» (`has_injury` y `pregnant` vacíos, `injury` vacío), retira el permiso y conserva el contacto de emergencia; `getHealth` devuelve lesión y embarazo vacíos si el permiso está retirado. Hoy `getHealth` solo vacía `consentAt`: el 2f lo ajusta con su prueba.
 
 **Dudas para las dueñas (sección 11 de la spec):**
 
