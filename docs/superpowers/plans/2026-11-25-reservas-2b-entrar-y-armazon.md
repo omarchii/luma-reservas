@@ -12,6 +12,12 @@
 
 **Reescrito el 2026-12-01** con la línea de la web y las respuestas del usuario a `research\diseno-ui-ux\alumna-linea-web-2026-11-28\CAMBIOS-SPEC-2A.md`. Las tareas del servidor (1 a 8, 10 y 14) casi no cambiaron; se reescribieron las de pantalla (9, 11, 12, 13 y 15) y se agregó la 16 (el horario real).
 
+**Corregido el 2026-12-01, antes de la tarea 1** (las tres notas de «Ejecutar el 2b» en `RUTA-EJECUCION-2.md`):
+
+1. **El manifiesto del panel.** `origin/main` ya se trajo a `reservas-2b`; trae `src/app/manifest.ts`, el manifiesto del panel. Por la dirección del panel `/manifest.webmanifest` responde ese (200); solo `/sw.js` y lo de `/alumna` dan 404. Por la de la alumna, el manifiesto es el suyo. Tareas 2, 3, 10 y 14.
+2. **Lesión sin contestar.** `student_health.has_injury` (sí, no o vacío = no contestó) separa «No» de «no contestó»; `injury` queda solo para el «cuál». Tareas 1, 8 y 11. La 7 no cambia: no lee nada de salud.
+3. **Para el 2c, solo las columnas:** `student.no_classes_notice_at` (cuándo le salió el aviso de «sin clases»; vacío si no) y `student.schedule_view` (`dia` o `semana`; vacío si no ha elegido). Tarea 1 y «Nombres que usan los paquetes siguientes».
+
 ---
 
 ## Reglas para todas las tareas
@@ -101,7 +107,7 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 5. **Ligas dentro de un texto** (Términos, Aviso de privacidad, Usar otro correo) llevan su línea abajo siempre, no solo al pasar el cursor como en el diseño: sin ella solo se distinguen por el color y la revisión de accesibilidad lo marca. Las ligas sueltas («Cambiar correo», «Ahora no, se lo digo a mi coach») sí dibujan la línea al pasar el cursor.
 6. **Tus datos no se puede cerrar ni saltar** (decidido por el usuario el 2026-11-26): sin ✕, y ni Escape ni tocar afuera la cierran. Abajo dice con qué correo entró y trae «Usar otro correo», que cierra esa sesión y la regresa a escribir su correo. El paso dibujado no lo trae: queda en `PENDIENTES-FABLE.md`.
 7. **El paso a paso sigue donde se quedó.** Mientras le falte un paso, cualquier pantalla con cuenta la manda a `/entrar`, que abre ese paso. El letrero «Paso x de N» cuenta los pasos que le tocan a ella; el 3 agrega «Tu plan» sin tocar las pantallas del 2b.
-8. **Conócete.** «No / Sí» nacen sin marcar. Con «Sí» en la lesión sale el cuadro «Cuéntanos cuál»; si lo deja vacío, se le pide que lo escriba. Se puede guardar sin contestar «No / Sí» (queda «no contestó»). El botón dice «Guardar y elegir mi lugar» si llegó tocando una clase (`/entrar?volver=/clase/…`) y «Guardar» si no. «Ahora no, se lo digo a mi coach» la salta: no se le vuelve a pedir.
+8. **Conócete.** «No / Sí» nacen sin marcar. Con «Sí» en la lesión sale el cuadro «Cuéntanos cuál»; si lo deja vacío, se le pide que lo escriba. Se puede guardar sin contestar «No / Sí» (queda «no contestó»: `has_injury` y `pregnant` vacíos, distinto de «No»). El botón dice «Guardar y elegir mi lugar» si llegó tocando una clase (`/entrar?volver=/clase/…`) y «Guardar» si no. «Ahora no, se lo digo a mi coach» la salta: no se le vuelve a pedir.
 9. **El permiso de salud** está en la casilla; sin marcarla, «Guardar» le dice «Marca la casilla para guardar tus datos de salud.» (el botón no se apaga: el error se lee junto a la casilla).
 10. **El celular de su contacto de emergencia** va en un campo simple (como el diseño); 10 números se toman como de México.
 11. **Límites.** 5 códigos por correo y 20 por IP cada 15 minutos; 20 peticiones por minuto por IP al pedir código y al entrar; 3 intentos por código.
@@ -133,6 +139,9 @@ Lo que el 2c, 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `ConoceteForm` | `src/components/alumna/conocete-form.tsx` | Los campos de Conócete. El 2f los usa en Tu salud. |
 | `safeReturn(volver)` | `src/lib/alumna/safe-return.ts` | A dónde regresar al terminar de entrar: `/entrar?volver=/clase/<id>`. |
 | `[data-alumna]`, `--a-*` | `src/app/alumna/alumna.css` | El ámbito de estilos y los valores de la línea. |
+| `student.noClassesNoticeAt` | `src/db/schema/booking.ts` (columna `no_classes_notice_at`) | Cuándo le salió el aviso de «sin clases» (una sola vez). Vacío si no le ha salido. **La usa el 2c.** |
+| `student.scheduleView` | `src/db/schema/booking.ts` (columna `schedule_view`) | Cómo prefiere ver el horario: `'dia'` o `'semana'`. Vacío si no ha elegido (el 2c decide con qué abre). **La usa el 2c.** |
+| `studentHealth.hasInjury`, `Health.hasInjury` | `src/db/schema/student-auth.ts`, `src/lib/alumna/health.ts` | La lesión: `true` (Sí, con su «cuál» en `injury`), `false` (No) o vacío (no contestó). El 2f la usa en Tu salud. |
 
 ## Archivos
 
@@ -213,8 +222,20 @@ describe('migración 0017', () => {
       termsVersion: null,
       healthAskedAt: null,
       memberSince: null,
+      noClassesNoticeAt: null,
+      scheduleView: null,
       active: true,
     });
+  });
+
+  it('recuerda si ya le salió el aviso de «sin clases» y si ve el horario por día o por semana', async () => {
+    const when = new Date('2026-12-03T14:00:00Z');
+    await db.update(student).set({ noClassesNoticeAt: when, scheduleView: 'semana' }).where(eq(student.id, id));
+    const [s] = await db.select().from(student).where(eq(student.id, id));
+    expect(s.noClassesNoticeAt?.toISOString()).toBe(when.toISOString());
+    expect(s.scheduleView).toBe('semana');
+    await db.update(student).set({ scheduleView: 'dia' }).where(eq(student.id, id));
+    await expect(db.update(student).set({ scheduleView: 'mes' as 'dia' }).where(eq(student.id, id))).rejects.toThrow();
   });
 
   it('guarda sus datos', async () => {
@@ -233,7 +254,7 @@ describe('migración 0017', () => {
     await db.insert(studentSession).values(session);
     await expect(db.insert(studentSession).values({ ...session, id: randomUUID() })).rejects.toSatisfy(isUniqueViolation);
     await db.insert(studentAccount).values({ id: randomUUID(), accountId: 'g-1', providerId: 'google', userId: id });
-    await db.insert(studentHealth).values({ studentId: id, injury: 'Rodilla derecha operada en 2024' });
+    await db.insert(studentHealth).values({ studentId: id, hasInjury: true, injury: 'Rodilla derecha operada en 2024' });
 
     await db.delete(student).where(eq(student.id, id));
 
@@ -242,10 +263,10 @@ describe('migración 0017', () => {
     expect(await db.select().from(studentHealth)).toHaveLength(0);
   });
 
-  it('una sola ficha de salud por alumna, que nace vacía y sin permiso', async () => {
+  it('una sola ficha de salud por alumna, que nace vacía (la lesión, «no contestó») y sin permiso', async () => {
     await db.insert(studentHealth).values({ studentId: id });
     const [h] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, id));
-    expect(h).toMatchObject({ injury: '', pregnant: null, emergencyName: '', emergencyPhone: '', consentAt: null, consentVersion: null, consentWithdrawnAt: null });
+    expect(h).toMatchObject({ hasInjury: null, injury: '', pregnant: null, emergencyName: '', emergencyPhone: '', consentAt: null, consentVersion: null, consentWithdrawnAt: null });
     await expect(db.insert(studentHealth).values({ studentId: id })).rejects.toSatisfy(isUniqueViolation);
   });
 
@@ -288,14 +309,18 @@ export const student = pgTable('student', {
   healthAskedAt: ts('health_asked_at'),
   /** Desde cuándo es alumna (día de Cancún). Se llena al completar sus datos. */
   memberSince: date('member_since'),
+  /** Cuándo le salió el aviso de «sin clases» (sale una sola vez). Vacío si no le ha salido. Lo usa el 2c. */
+  noClassesNoticeAt: ts('no_classes_notice_at'),
+  /** Cómo prefiere ver el horario: 'dia' o 'semana'. Vacío si no ha elegido. Lo usa el 2c. */
+  scheduleView: text('schedule_view', { enum: ['dia', 'semana'] }),
   /** Una cuenta desactivada no entra ni reserva. */
   active: boolean('active').notNull().default(true),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
-});
+}, (t) => [check('student_schedule_view_check', sql`${t.scheduleView} in ('dia', 'semana')`)]);
 ```
 
-`date` y `boolean` ya están importados en ese archivo.
+`date`, `boolean`, `check` y `sql` ya están importados en ese archivo (si `check` o `sql` no, agregarlos como en las otras tablas). El formato lo deja Prettier.
 
 - [ ] **Step 4: Las tablas nuevas.** Crear `src/db/schema/student-auth.ts`:
 
@@ -381,6 +406,9 @@ export const studentHealth = pgTable('student_health', {
   studentId: text('student_id')
     .primaryKey()
     .references(() => student.id, { onDelete: 'cascade' }),
+  /** ¿Tiene alguna lesión o molestia? Sí, No o vacío = no contestó (así «No» y «no contestó» no se confunden). */
+  hasInjury: boolean('has_injury'),
+  /** Cuál, en sus palabras. Solo con `hasInjury` en sí; si no, vacío. */
   injury: text('injury').notNull().default(''),
   /** Vacío = no contestó. */
   pregnant: boolean('pregnant'),
@@ -404,7 +432,7 @@ export * from './student-auth';
 - [ ] **Step 6: Generar la migración.**
 
 Run: `P db:generate --name=reservas-2b`
-Expected: crea `drizzle/0017_reservas-2b.sql` y `drizzle/meta/0017_snapshot.json`, y agrega la entrada al `_journal.json`. El SQL trae siete `ALTER TABLE "student" ADD COLUMN` (`last_name`, `phone`, `birth_date`, `terms_accepted_at`, `terms_version`, `health_asked_at` y `member_since`) y cinco `CREATE TABLE` (`student_session`, `student_account`, `student_verification`, `student_rate_limit`, `student_health`). Si drizzle-kit pregunta si una columna se renombró, algo se borró por error en el Step 3: revisar antes de contestar.
+Expected: crea `drizzle/0017_reservas-2b.sql` y `drizzle/meta/0017_snapshot.json`, y agrega la entrada al `_journal.json`. El SQL trae nueve `ALTER TABLE "student" ADD COLUMN` (`last_name`, `phone`, `birth_date`, `terms_accepted_at`, `terms_version`, `health_asked_at`, `member_since`, `no_classes_notice_at` y `schedule_view`), el `ADD CONSTRAINT "student_schedule_view_check"` y cinco `CREATE TABLE` (`student_session`, `student_account`, `student_verification`, `student_rate_limit`, `student_health`). Si drizzle-kit pregunta si una columna se renombró, algo se borró por error en el Step 3: revisar antes de contestar.
 
 - [ ] **Step 7: Correr las pruebas.**
 
@@ -431,7 +459,8 @@ Reglas (spec, sección 2):
 
 - Por la dirección de la alumna, `/mis-clases` muestra `src/app/alumna/mis-clases`.
 - `/alumna/...` escrito a mano da 404 en las dos.
-- Por la de la alumna no existen `/panel` ni las `/api` del equipo. Por la del panel no existen las páginas de la alumna, `/api/alumna`, el manifiesto ni el service worker.
+- Por la de la alumna no existen `/panel` ni las `/api` del equipo. Por la del panel no existen las páginas de la alumna, `/api/alumna` ni el service worker (`/sw.js`).
+- **Cada dirección tiene su manifiesto en `/manifest.webmanifest`:** por la del panel responde el del panel (`src/app/manifest.ts`, ya en producción desde `abdb10f`); por la de la alumna, el suyo (`src/app/alumna/manifest.webmanifest`, tarea 14).
 - En las dos responden `/fotos/*`, `/api/salud`, los archivos de Next y los de `public/`.
 
 **Files:**
@@ -505,11 +534,12 @@ describe('qué se sirve por la dirección del panel', () => {
     expect(routeFor(false, path)).toEqual({ kind: 'panel' });
   });
 
-  it.each(['/', '/entrar', '/api/auth/get-session', '/api/salud', '/fotos/abc-sm.webp', '/favicon.ico', '/_next/static/chunks/a.js', '/mis-clases'])('%s pasa igual', (path) => {
+  // /manifest.webmanifest pasa: es el manifiesto del panel (src/app/manifest.ts).
+  it.each(['/', '/entrar', '/api/auth/get-session', '/api/salud', '/fotos/abc-sm.webp', '/favicon.ico', '/_next/static/chunks/a.js', '/mis-clases', '/manifest.webmanifest'])('%s pasa igual', (path) => {
     expect(routeFor(false, path)).toEqual({ kind: 'pass' });
   });
 
-  it.each(['/alumna', '/alumna/entrar', '/api/alumna', '/api/alumna/auth/get-session', '/manifest.webmanifest', '/sw.js'])('%s no existe', (path) => {
+  it.each(['/alumna', '/alumna/entrar', '/alumna/manifest.webmanifest', '/api/alumna', '/api/alumna/auth/get-session', '/sw.js'])('%s no existe', (path) => {
     expect(routeFor(false, path)).toEqual({ kind: 'not-found' });
   });
 });
@@ -562,8 +592,13 @@ export type Route =
   | { kind: 'panel' };
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
-/** Lo que solo se sirve por la dirección de la alumna y vive en src/app/alumna con nombre de archivo. */
+/**
+ * Los archivos de la alumna que viven en src/app/alumna con nombre de archivo. Por su dirección se traen de ahí.
+ * Por la del panel, /manifest.webmanifest es el del panel (src/app/manifest.ts) y /sw.js no existe.
+ */
 const ALUMNA_FILES = new Set(['/manifest.webmanifest', '/sw.js']);
+/** De esos, los que el panel no tiene: por su dirección dan 404. */
+const ALUMNA_ONLY_FILES = new Set(['/sw.js']);
 /** Termina en ".algo": un archivo de public/ o un ícono de src/app (favicon.ico, icon.svg, apple-icon.png). */
 const FILE = /\.[a-z0-9]+$/i;
 
@@ -575,7 +610,7 @@ export function routeFor(alumna: boolean, pathname: string): Route {
   if (under(pathname, '/alumna')) return { kind: 'not-found' };
 
   if (!alumna) {
-    if (under(pathname, '/api/alumna') || ALUMNA_FILES.has(pathname)) return { kind: 'not-found' };
+    if (under(pathname, '/api/alumna') || ALUMNA_ONLY_FILES.has(pathname)) return { kind: 'not-found' };
     if (under(pathname, '/panel')) return { kind: 'panel' };
     return { kind: 'pass' };
   }
@@ -767,7 +802,10 @@ code localhost:3000 /panel                     # 307 (manda a /entrar)
 code localhost:3000 /alumna/entrar             # 404
 code localhost:3000 /api/alumna/auth/ok        # 404
 code localhost:3000 /sw.js                     # 404
+code localhost:3000 /manifest.webmanifest      # 200 (el del panel, src/app/manifest.ts)
 ```
+
+(Por la dirección de la alumna, `/manifest.webmanifest` da 404 hasta que la tarea 14 cree el suyo.)
 
 Expected: los códigos de cada comentario. Abrir `http://localhost:3000/no-existe` en el navegador: se ve «No encontramos esa página» con el botón «Ir al inicio».
 
@@ -2058,6 +2096,7 @@ Reglas (spec, sección 2 y 3):
 - Para guardar hay que marcar el permiso. Se guarda cuándo lo dio y con qué versión del texto.
 - Es Conócete, el último paso de la primera vez (su pantalla está en la tarea 11).
 - Se puede saltar. Llenarla o saltarla deja anotado que ya se le pidió, y no se le vuelve a pedir.
+- La lesión tiene tres respuestas: Sí (con su «cuál», obligatorio), No o sin contestar. Se guardan distintas (`has_injury` en sí, no o vacío); con No o sin contestar, `injury` queda vacío aunque llegue texto.
 - Nada de esto va a la bitácora ni al registro del servidor.
 
 «Borrar mis datos de salud» (retirar el permiso) lo trae el 2f con su pantalla; la columna `consent_withdrawn_at` ya existe y `getHealth` ya la respeta.
@@ -2082,7 +2121,7 @@ import { createTestDb } from './helpers/db';
 
 const NOW = new Date('2026-11-25T15:00:00Z');
 const LATER = new Date('2026-12-02T15:00:00Z');
-const SALUD = { injury: ' Rodilla derecha operada en 2024 ', pregnant: false, emergencyName: 'Laura Martínez', emergencyPhone: '998 310 2244', consent: true };
+const SALUD = { hasInjury: true, injury: ' Rodilla derecha operada en 2024 ', pregnant: false, emergencyName: 'Laura Martínez', emergencyPhone: '998 310 2244', consent: true };
 
 let db: Db;
 let id: string;
@@ -2099,9 +2138,26 @@ const asked = async () => (await db.select({ at: student.healthAskedAt }).from(s
 describe('guardar lo de salud', () => {
   it('con el permiso marcado, guarda los datos y el permiso con su fecha y versión', async () => {
     await saveHealth(db, id, SALUD, NOW);
-    expect(await row()).toMatchObject({ injury: 'Rodilla derecha operada en 2024', pregnant: false, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 310 2244', consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: null });
+    expect(await row()).toMatchObject({ hasInjury: true, injury: 'Rodilla derecha operada en 2024', pregnant: false, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 310 2244', consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: null });
     expect((await row()).consentAt?.toISOString()).toBe(NOW.toISOString());
-    expect(await getHealth(db, id)).toMatchObject({ injury: 'Rodilla derecha operada en 2024', consentAt: NOW });
+    expect(await getHealth(db, id)).toMatchObject({ hasInjury: true, injury: 'Rodilla derecha operada en 2024', consentAt: NOW });
+  });
+
+  it('sin contestar la lesión queda «no contestó», distinto de «No»', async () => {
+    await saveHealth(db, id, { ...SALUD, hasInjury: null, injury: '', pregnant: null }, NOW);
+    expect(await row()).toMatchObject({ hasInjury: null, injury: '', pregnant: null });
+    expect(await getHealth(db, id)).toMatchObject({ hasInjury: null, injury: '' });
+    await saveHealth(db, id, { ...SALUD, hasInjury: false, injury: '' }, LATER);
+    expect(await getHealth(db, id)).toMatchObject({ hasInjury: false, injury: '' });
+  });
+
+  it('con «Sí» pide cuál; con «No» o sin contestar no guarda el texto', async () => {
+    await expect(saveHealth(db, id, { ...SALUD, injury: '   ' }, NOW)).rejects.toMatchObject({ field: 'injury', message: 'Cuéntanos cuál, en pocas palabras.' });
+    expect(await row()).toBeUndefined();
+    await saveHealth(db, id, { ...SALUD, hasInjury: false, injury: 'quedó escrito antes de marcar No' }, NOW);
+    expect(await row()).toMatchObject({ hasInjury: false, injury: '' });
+    await saveHealth(db, id, { ...SALUD, hasInjury: null, injury: 'quedó escrito' }, LATER);
+    expect(await row()).toMatchObject({ hasInjury: null, injury: '' });
   });
 
   it('sin marcar el permiso no guarda nada', async () => {
@@ -2119,9 +2175,9 @@ describe('guardar lo de salud', () => {
 
   it('actualizarla después cambia los datos y conserva la fecha del permiso', async () => {
     await saveHealth(db, id, SALUD, NOW);
-    await saveHealth(db, id, { ...SALUD, injury: '', pregnant: true }, LATER);
+    await saveHealth(db, id, { ...SALUD, hasInjury: false, injury: '', pregnant: true }, LATER);
     const h = await row();
-    expect(h).toMatchObject({ injury: '', pregnant: true });
+    expect(h).toMatchObject({ hasInjury: false, injury: '', pregnant: true });
     expect(h.consentAt?.toISOString()).toBe(NOW.toISOString());
     expect((await asked())?.toISOString()).toBe(NOW.toISOString());
   });
@@ -2180,7 +2236,11 @@ import { parseInput } from '@/lib/validation';
  * del servidor: ningún console.* con estos datos, tampoco dentro de un error.
  */
 
-export const healthSchema = z.object({
+export const healthSchema = z
+  .object({
+  /** ¿Tiene alguna lesión o molestia? null = no contestó (distinto de «No»). */
+  hasInjury: z.boolean({ error: 'Revisa los datos.' }).nullable(),
+  /** Cuál. Solo cuenta con «Sí»; con «No» o sin contestar se guarda vacío. */
   injury: z.string({ error: 'Revisa los datos.' }).trim().max(500, 'Es muy largo. Usa hasta 500 letras.'),
   /** null = no contestó. */
   pregnant: z.boolean({ error: 'Revisa los datos.' }).nullable(),
@@ -2199,11 +2259,18 @@ export const healthSchema = z.object({
     }),
   /** El permiso: sin marcarlo no se guarda nada. */
   consent: z.literal(true, { error: 'Marca la casilla para guardar tus datos de salud.' }),
-});
+  })
+  // Con «Sí», el cuál es obligatorio (la pantalla lo pide antes; esto cuida al servidor).
+  .refine((v) => v.hasInjury !== true || v.injury !== '', { path: ['injury'], message: 'Cuéntanos cuál, en pocas palabras.' })
+  .transform((v) => ({ ...v, injury: v.hasInjury === true ? v.injury : '' }));
+// (El formato del objeto lo deja Prettier.) Ojo: el `refine` corre solo si los campos pasaron; si el
+// permiso falta y la lesión también, el error que sale primero es el del permiso, como hoy.
 
 export type HealthInput = z.input<typeof healthSchema>;
 
 export type Health = {
+  /** Sí, No o null (no contestó). */
+  hasInjury: boolean | null;
   injury: string;
   pregnant: boolean | null;
   emergencyName: string;
@@ -2216,6 +2283,7 @@ export async function getHealth(db: DbOrTx, studentId: string): Promise<Health |
   const [row] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, studentId));
   if (!row) return null;
   return {
+    hasInjury: row.hasInjury,
     injury: row.injury,
     pregnant: row.pregnant,
     emergencyName: row.emergencyName,
@@ -2235,7 +2303,7 @@ async function markAsked(db: DbOrTx, studentId: string, now: Date) {
 /** Guarda lo de salud. Exige el permiso; si ya lo había dado con esta versión del texto, conserva su fecha. */
 export async function saveHealth(db: Db, studentId: string, raw: unknown, now: Date): Promise<void> {
   const input = parseInput(healthSchema, raw);
-  const data = { injury: input.injury, pregnant: input.pregnant, emergencyName: input.emergencyName, emergencyPhone: input.emergencyPhone };
+  const data = { hasInjury: input.hasInjury, injury: input.injury, pregnant: input.pregnant, emergencyName: input.emergencyName, emergencyPhone: input.emergencyPhone };
   await db.transaction(async (tx) => {
     const [current] = await tx.select().from(studentHealth).where(eq(studentHealth.studentId, studentId)).for('update');
     if (!current) {
@@ -3427,9 +3495,16 @@ test.describe('Dos direcciones, un sistema', () => {
   });
 
   test('por la dirección del panel no existe nada de la alumna', async ({ page }) => {
-    for (const path of ['/alumna', '/alumna/entrar', '/api/alumna/auth/ok', '/manifest.webmanifest', '/sw.js', '/mis-clases', '/cuenta']) {
+    for (const path of ['/alumna', '/alumna/entrar', '/alumna/manifest.webmanifest', '/api/alumna/auth/ok', '/sw.js', '/mis-clases', '/cuenta']) {
       expect(await codigoDe(page, `${PANEL_URL}${path}`), path).toBe(404);
     }
+  });
+
+  test('por la dirección del panel, el manifiesto es el del panel', async ({ page }) => {
+    // Con page.request y no con pedir(): es otra dirección y un fetch desde la página chocaría con CORS.
+    const res = await page.request.get(`${PANEL_URL}/manifest.webmanifest`);
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toMatchObject({ name: 'LÜMA Pilates · Panel', start_url: '/panel' });
   });
 
   test('en las dos responden la salud del servidor y los archivos', async ({ page }) => {
@@ -3506,6 +3581,7 @@ Además, esta tarea deja `/` en su forma mínima: sin cuenta, el marco del horar
 - Create: `src/app/alumna/(app)/layout.tsx`
 - Create: `src/app/alumna/(app)/page.tsx`
 - Test: `tests/alumna-entry.test.ts` (se amplía)
+- Test: `tests/alumna-conocete.test.ts`
 - Test: `tests/e2e/alumna.setup.ts`
 - Test: `tests/e2e/entrar.alumna.ts`
 
@@ -4164,7 +4240,34 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
 }
 ```
 
-- [ ] **Step 9: Los campos de Conócete.** Van aparte porque el 2f los usa en Tu salud. Crear `src/components/alumna/conocete-form.tsx`:
+- [ ] **Step 9: Los campos de Conócete.** Van aparte porque el 2f los usa en Tu salud.
+
+Primero la prueba de cómo salen «No / Sí» con lo guardado (falla: el archivo no existe). Crear `tests/alumna-conocete.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { conoceteInicial } from '@/components/alumna/conocete-form';
+
+describe('Conócete con lo guardado', () => {
+  it('la primera vez, todo sin marcar', () => {
+    expect(conoceteInicial(null)).toEqual({ hasInjury: null, injury: '', pregnant: null });
+    expect(conoceteInicial(undefined)).toEqual({ hasInjury: null, injury: '', pregnant: null });
+  });
+
+  it('si no contestó, sale sin marcar (no como «No»)', () => {
+    expect(conoceteInicial({ hasInjury: null, injury: '', pregnant: null })).toEqual({ hasInjury: null, injury: '', pregnant: null });
+  });
+
+  it('«No» sale como «No», y «Sí» con su cuál', () => {
+    expect(conoceteInicial({ hasInjury: false, injury: '', pregnant: false })).toEqual({ hasInjury: false, injury: '', pregnant: false });
+    expect(conoceteInicial({ hasInjury: true, injury: 'Rodilla derecha', pregnant: true })).toEqual({ hasInjury: true, injury: 'Rodilla derecha', pregnant: true });
+  });
+});
+```
+
+Run: `P test tests/alumna-conocete.test.ts` → FAIL (no existe el módulo). Después de crear el archivo de abajo → PASS.
+
+Crear `src/components/alumna/conocete-form.tsx`:
 
 ```tsx
 'use client';
@@ -4179,7 +4282,15 @@ import { AYesNo } from '@/components/alumna/yes-no';
 import type { Health } from '@/lib/alumna/health';
 import { HEALTH_CONSENT_TEXT, PRIVACY_URL } from '@/lib/alumna/legal';
 
-export type ConoceteData = { injury: string; pregnant: boolean | null; emergencyName: string; emergencyPhone: string; consent: boolean };
+export type ConoceteData = { hasInjury: boolean | null; injury: string; pregnant: boolean | null; emergencyName: string; emergencyPhone: string; consent: boolean };
+
+/**
+ * Cómo salen «No / Sí» con lo guardado. Lo que no contestó sale sin marcar (no como «No»); la primera vez, todo sin
+ * marcar. El 2f lo usa al abrir Tu salud.
+ */
+export function conoceteInicial(initial?: Pick<Health, 'hasInjury' | 'injury' | 'pregnant'> | null) {
+  return { hasInjury: initial?.hasInjury ?? null, injury: initial?.hasInjury ? initial.injury : '', pregnant: initial?.pregnant ?? null };
+}
 
 type Props = {
   /** El id del formulario: el botón de guardar puede ir fuera (`form={formId}`). */
@@ -4197,9 +4308,10 @@ type Props = {
  * se manda a console.* (ver src/lib/alumna/health.ts).
  */
 export function ConoceteForm({ formId, initial, error, onSubmit }: Props) {
-  const [hasInjury, setHasInjury] = useState<boolean | null>(initial ? initial.injury !== '' : null);
-  const [injury, setInjury] = useState(initial?.injury ?? '');
-  const [pregnant, setPregnant] = useState<boolean | null>(initial?.pregnant ?? null);
+  const start = conoceteInicial(initial);
+  const [hasInjury, setHasInjury] = useState<boolean | null>(start.hasInjury);
+  const [injury, setInjury] = useState(start.injury);
+  const [pregnant, setPregnant] = useState<boolean | null>(start.pregnant);
   const [emergencyName, setEmergencyName] = useState(initial?.emergencyName ?? '');
   const [emergencyPhone, setEmergencyPhone] = useState(initial?.emergencyPhone ?? '');
   // El permiso empieza siempre sin marcar, también al actualizar: cada vez que guarda, lo confirma.
@@ -4214,7 +4326,8 @@ export function ConoceteForm({ formId, initial, error, onSubmit }: Props) {
       return;
     }
     setMissing(false);
-    onSubmit({ injury: hasInjury ? injury : '', pregnant, emergencyName, emergencyPhone, consent });
+    // La respuesta va tal cual (Sí, No o sin contestar); el cuál, solo con Sí.
+    onSubmit({ hasInjury, injury: hasInjury ? injury : '', pregnant, emergencyName, emergencyPhone, consent });
   }
 
   const injuryError = missing ? 'Cuéntanos cuál, en pocas palabras.' : errorOf('injury');
@@ -4552,7 +4665,7 @@ Expected: ninguna línea.
 - [ ] **Step 16: Commit.**
 
 ```bash
-git add src/lib/alumna/auth-messages.ts src/components/alumna/vitrina.tsx src/components/alumna/conocete-form.tsx src/app/alumna/entrar "src/app/alumna/(app)" tests/alumna-entry.test.ts tests/e2e/alumna.setup.ts tests/e2e/entrar.alumna.ts
+git add src/lib/alumna/auth-messages.ts src/components/alumna/vitrina.tsx src/components/alumna/conocete-form.tsx src/app/alumna/entrar "src/app/alumna/(app)" tests/alumna-entry.test.ts tests/alumna-conocete.test.ts tests/e2e/alumna.setup.ts tests/e2e/entrar.alumna.ts
 git commit -m "Alumnas: la primera vez (entrar con Google o con un código, Tus datos y Conócete)"
 ```
 
@@ -5200,7 +5313,8 @@ Leer antes `node_modules/next/dist/docs/01-app/02-guides/progressive-web-apps.md
 
 Spec, secciones 2 y 6:
 
-- El manifiesto y el service worker **solo se sirven por la dirección de la alumna**. Por eso no van en `src/app/manifest.ts` ni en `public/sw.js` (saldrían en las dos): son rutas dentro de `src/app/alumna/` y el proxy las trae desde `/manifest.webmanifest` y `/sw.js` (ya está en `routeFor`, tarea 2).
+- El manifiesto de la alumna y el service worker **solo se sirven por su dirección**. Son rutas dentro de `src/app/alumna/` y el proxy las trae desde `/manifest.webmanifest` y `/sw.js` (ya está en `routeFor`, tarea 2). `src/app/manifest.ts` **es el del panel** (está en producción desde `abdb10f`) y no se toca: por la dirección del panel sigue respondiendo en `/manifest.webmanifest`; por la de la alumna nunca se alcanza, porque el proxy reescribe antes. Nada va en `public/sw.js` (saldría en las dos).
+- **Un solo `<link rel="manifest">`.** `src/app/manifest.ts` ya hace que Next ponga `<link rel="manifest" href="/manifest.webmanifest">` en todas las páginas, también en las de la alumna, y por su dirección esa misma ruta da el suyo. Antes de poner `manifest` en el `metadata` de `src/app/alumna/layout.tsx` (Step 7), revisar en la página si el link ya sale: si sale, no repetirlo. La prueba pide exactamente uno.
 - El service worker es mínimo: enseña una pantalla de «Sin conexión» cuando no hay red. No guarda el horario. Recibir los avisos (push) lo agrega el 2e.
 - La pantalla de «Sin conexión» va completa en un solo archivo, con sus estilos dentro: sin red no se pueden pedir los de la app.
 - El ícono es el provisional de `scripts/hacer-iconos.ts` (la Ü en tierra) hasta que elijan las dueñas.
@@ -5225,8 +5339,10 @@ import { pedir, visit } from './alumna-helpers';
 test.describe('App instalable', () => {
   test('la página enlaza su manifiesto, que dice cómo se instala', async ({ page }) => {
     await visit(page, '/entrar');
+    await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
 
+    // Por la dirección de la alumna es el suyo, no el del panel (src/app/manifest.ts).
     const res = await pedir(page, '/manifest.webmanifest');
     expect(res.status).toBe(200);
     expect(res.type).toContain('application/manifest+json');
@@ -5310,7 +5426,7 @@ Expected: nada. Si marca `icon.svg`, `favicon.ico` o `apple-icon.png` (el script
 
 ```ts
 // El manifiesto de la app instalable. Solo por la dirección de la alumna: src/proxy.ts lo trae aquí desde
-// /manifest.webmanifest, y por la del panel responde 404.
+// /manifest.webmanifest. Por la del panel, esa dirección da el del panel (src/app/manifest.ts).
 const MANIFEST = {
   name: 'LÜMA Pilates',
   short_name: 'LÜMA',
@@ -5449,6 +5565,7 @@ Reemplazar `metadata` por:
 export const metadata: Metadata = {
   title: { default: 'LÜMA Pilates', template: '%s · LÜMA Pilates' },
   description: 'Reserva tu clase de Pilates Reformer en Cancún.',
+  // Quitar esta línea si src/app/manifest.ts ya pone el link (ver arriba, «Un solo <link rel="manifest">»).
   manifest: '/manifest.webmanifest',
   // En iPhone, instalada: se abre sin la barra de Safari y con este nombre bajo el ícono.
   appleWebApp: { capable: true, title: 'LÜMA', statusBarStyle: 'default' },
@@ -5617,7 +5734,7 @@ Un solo sistema en dos direcciones: el panel (`app.lumapilates.mx`) y la app de 
 - **Salud (Conócete).** `src/lib/alumna/health.ts`. Nada de eso va a la bitácora ni a `console.*`.
 - **La línea de la web.** Las piezas están en `src/components/alumna/` y sus valores en `src/app/alumna/alumna.css`. El diseño de referencia vive en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\` (carpeta `luma`).
 - **Armazón.** `src/components/alumna/shell.tsx`: barra de abajo con menos de 1024 px y menú a un lado desde 1024 px. El menú de la cuenta sale de `MENU` (`src/lib/alumna/menu.ts`): cada función nueva agrega ahí su renglón.
-- **Instalable.** El manifiesto, el service worker y «Sin conexión» son rutas de `src/app/alumna/` (`manifest.webmanifest`, `sw.js`, `sin-conexion`), para que solo existan en su dirección. Íconos: `pnpm exec tsx scripts/hacer-iconos.ts`. Foto fija: `pnpm exec tsx scripts/fotos-alumna.ts ../web`. Banderas de la lada: `pnpm exec tsx scripts/banderas-alumna.ts`.
+- **Instalable.** El manifiesto, el service worker y «Sin conexión» son rutas de `src/app/alumna/` (`manifest.webmanifest`, `sw.js`, `sin-conexion`), para que solo existan en su dirección. El panel tiene su propio manifiesto (`src/app/manifest.ts`), en la misma dirección `/manifest.webmanifest` pero por la suya. Íconos: `pnpm exec tsx scripts/hacer-iconos.ts`. Foto fija: `pnpm exec tsx scripts/fotos-alumna.ts ../web`. Banderas de la lada: `pnpm exec tsx scripts/banderas-alumna.ts`.
 ```
 
 En «Producción (Railway)», después de «### Variables» y su contenido, agregar:
@@ -5808,9 +5925,9 @@ git commit -m "Reservas: el horario real en la carga (8 a 10 AM y 6 a 8 PM, vier
 
 Para los paquetes que siguen:
 
-- **2c:** pone el horario y los precios dentro de `Vitrina` (sin cuenta) y en `src/app/alumna/(app)/page.tsx` con `AppColumns` y su columna derecha (con cuenta); pasa el saldo a `AlumnaShell` (`pass`: la tarjeta blanca del menú de computadora) y el pase «Tu paquete» a Tu cuenta; al tocar una clase sin cuenta, manda a `/entrar?volver=/clase/<id>` (Conócete ya dice «Guardar y elegir mi lugar» en ese caso).
+- **2c:** pone el horario y los precios dentro de `Vitrina` (sin cuenta) y en `src/app/alumna/(app)/page.tsx` con `AppColumns` y su columna derecha (con cuenta); pasa el saldo a `AlumnaShell` (`pass`: la tarjeta blanca del menú de computadora) y el pase «Tu paquete» a Tu cuenta; al tocar una clase sin cuenta, manda a `/entrar?volver=/clase/<id>` (Conócete ya dice «Guardar y elegir mi lugar» en ese caso); usa `student.noClassesNoticeAt` para que el aviso de «sin clases» salga una sola vez y `student.scheduleView` para recordar Día o Semana (las columnas ya están en la 0017; el 2c pone cuándo se llenan y con qué abre si están vacías).
 - **2e:** pone la campana donde la dibuje Fable (`bell` en `AlumnaShell`) y en Tu cuenta; agrega al service worker (`src/app/alumna/sw.js/route.ts`) recibir los avisos; agrega a `MENU` el renglón de Avisos.
-- **2f:** agrega a `MENU` los renglones de Mis datos, Pon LÜMA en tu inicio, Términos y privacidad y Escríbenos; Tu salud usa `ConoceteForm` con lo guardado (`initial`) y trae «Borrar mis datos de salud» (`consent_withdrawn_at` ya existe); cambia `TERMS_URL` y `PRIVACY_URL` por su página propia; enciende el cambio de correo por código (quitar `/email-otp/request-email-change` y `/email-otp/change-email` de `DISABLED_ALUMNA_AUTH_PATHS` y poner `changeEmail` en el plugin); «Cerrar en todos mis dispositivos» (`alumnaAuthClient.revokeSessions()`, ya probado en `tests/alumna-auth.test.ts`); las transiciones de vista.
+- **2f:** agrega a `MENU` los renglones de Mis datos, Pon LÜMA en tu inicio, Términos y privacidad y Escríbenos; Tu salud usa `ConoceteForm` con lo guardado (`initial`; lo que no contestó sale sin marcar, por `conoceteInicial`) y trae «Borrar mis datos de salud» (`consent_withdrawn_at` ya existe); cambia `TERMS_URL` y `PRIVACY_URL` por su página propia; enciende el cambio de correo por código (quitar `/email-otp/request-email-change` y `/email-otp/change-email` de `DISABLED_ALUMNA_AUTH_PATHS` y poner `changeEmail` en el plugin); «Cerrar en todos mis dispositivos» (`alumnaAuthClient.revokeSessions()`, ya probado en `tests/alumna-auth.test.ts`); las transiciones de vista.
 - **3:** agrega «Tu plan» a `FIRST_TIME` (`order` entre 10 y 90; su `applies` no debe cambiar a mitad de la primera vez: si deja de aplicar al pagar, «Paso x de N» cambia de cuenta) y su pantalla a `STEP_SCREENS`; «Pagos y recibos» a `MENU`; las tarjetas «Comprar paquete» y «Regalar clases» a la columna derecha.
 
 Para Fable (`..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`):
