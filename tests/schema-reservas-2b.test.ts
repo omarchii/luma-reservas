@@ -3,8 +3,10 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { student, studentAccount, studentHealth, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
-import { isUniqueViolation } from '@/lib/errors';
+import { isPgCode, isUniqueViolation } from '@/lib/errors';
 import { createTestDb } from './helpers/db';
+
+const isCheckViolation = (err: unknown) => isPgCode(err, '23514');
 
 let db: Db;
 let id: string;
@@ -39,7 +41,7 @@ describe('migración 0017', () => {
     expect(s.noClassesNoticeAt?.toISOString()).toBe(when.toISOString());
     expect(s.scheduleView).toBe('semana');
     await db.update(student).set({ scheduleView: 'dia' }).where(eq(student.id, id));
-    await expect(db.update(student).set({ scheduleView: 'mes' as 'dia' }).where(eq(student.id, id))).rejects.toThrow();
+    await expect(db.update(student).set({ scheduleView: 'mes' as 'dia' }).where(eq(student.id, id))).rejects.toSatisfy(isCheckViolation);
   });
 
   it('guarda sus datos', async () => {
@@ -72,6 +74,20 @@ describe('migración 0017', () => {
     const [h] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, id));
     expect(h).toMatchObject({ hasInjury: null, injury: '', pregnant: null, emergencyName: '', emergencyPhone: '', consentAt: null, consentVersion: null, consentWithdrawnAt: null });
     await expect(db.insert(studentHealth).values({ studentId: id })).rejects.toSatisfy(isUniqueViolation);
+  });
+
+  it('el «cuál» de la lesión solo se guarda con «Sí»', async () => {
+    await expect(db.insert(studentHealth).values({ studentId: id, hasInjury: false, injury: 'Rodilla' })).rejects.toSatisfy(isCheckViolation);
+    await expect(db.insert(studentHealth).values({ studentId: id, hasInjury: null, injury: 'Rodilla' })).rejects.toSatisfy(isCheckViolation);
+    await db.insert(studentHealth).values({ studentId: id, hasInjury: false });
+    expect(await db.select().from(studentHealth)).toHaveLength(1);
+  });
+
+  it('no se retira un permiso de salud que no se dio', async () => {
+    const when = new Date('2026-11-25T15:00:00Z');
+    await expect(db.insert(studentHealth).values({ studentId: id, consentWithdrawnAt: when })).rejects.toSatisfy(isCheckViolation);
+    await db.insert(studentHealth).values({ studentId: id, consentAt: when, consentVersion: '2026-11', consentWithdrawnAt: new Date('2026-11-26T15:00:00Z') });
+    expect(await db.select().from(studentHealth)).toHaveLength(1);
   });
 
   it('los códigos y el límite de intentos tienen su tabla', async () => {

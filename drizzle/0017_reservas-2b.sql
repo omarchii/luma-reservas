@@ -25,7 +25,9 @@ CREATE TABLE "student_health" (
 	"consent_version" text,
 	"consent_withdrawn_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "student_health_injury_check" CHECK ("student_health"."has_injury" is true or "student_health"."injury" = ''),
+	CONSTRAINT "student_health_consent_check" CHECK ("student_health"."consent_withdrawn_at" is null or "student_health"."consent_at" is not null)
 );
 --> statement-breakpoint
 CREATE TABLE "student_rate_limit" (

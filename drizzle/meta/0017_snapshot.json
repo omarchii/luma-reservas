@@ -1,5 +1,5 @@
 {
-  "id": "087cf658-73b9-46b5-a920-0f4e8963cacb",
+  "id": "5010970c-d906-4c48-9b5b-621b7fb11324",
   "prevId": "61a86a5d-5f12-4d9f-aebb-8468019c4cff",
   "version": "7",
   "dialect": "postgresql",
@@ -3423,7 +3423,16 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "student_health_injury_check": {
+          "name": "student_health_injury_check",
+          "value": "\"student_health\".\"has_injury\" is true or \"student_health\".\"injury\" = ''"
+        },
+        "student_health_consent_check": {
+          "name": "student_health_consent_check",
+          "value": "\"student_health\".\"consent_withdrawn_at\" is null or \"student_health\".\"consent_at\" is not null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.student_rate_limit": {

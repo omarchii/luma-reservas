@@ -1,4 +1,5 @@
-import { bigint, boolean, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { bigint, boolean, check, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { student } from './booking';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
@@ -75,22 +76,31 @@ export const studentRateLimit = pgTable('student_rate_limit', {
  * Lo de salud de una alumna. Solo lo lee ella (quién más lo ve se define con el panel). Nunca va a la
  * bitácora ni al registro del servidor.
  */
-export const studentHealth = pgTable('student_health', {
-  studentId: text('student_id')
-    .primaryKey()
-    .references(() => student.id, { onDelete: 'cascade' }),
-  /** ¿Tiene alguna lesión o molestia? Sí, No o vacío = no contestó (así «No» y «no contestó» no se confunden). */
-  hasInjury: boolean('has_injury'),
-  /** Cuál, en sus palabras. Solo con `hasInjury` en sí; si no, vacío. */
-  injury: text('injury').notNull().default(''),
-  /** Vacío = no contestó. */
-  pregnant: boolean('pregnant'),
-  emergencyName: text('emergency_name').notNull().default(''),
-  emergencyPhone: text('emergency_phone').notNull().default(''),
-  /** El permiso: cuándo lo dio, con qué versión del texto y cuándo lo retiró. Vale si tiene fecha y no está retirado. */
-  consentAt: ts('consent_at'),
-  consentVersion: text('consent_version'),
-  consentWithdrawnAt: ts('consent_withdrawn_at'),
-  createdAt: ts('created_at').notNull().defaultNow(),
-  updatedAt: ts('updated_at').notNull().defaultNow(),
-});
+export const studentHealth = pgTable(
+  'student_health',
+  {
+    studentId: text('student_id')
+      .primaryKey()
+      .references(() => student.id, { onDelete: 'cascade' }),
+    /** ¿Tiene alguna lesión o molestia? Sí, No o vacío = no contestó (así «No» y «no contestó» no se confunden). */
+    hasInjury: boolean('has_injury'),
+    /** Cuál, en sus palabras. Solo con `hasInjury` en sí; si no, vacío. */
+    injury: text('injury').notNull().default(''),
+    /** Vacío = no contestó. */
+    pregnant: boolean('pregnant'),
+    emergencyName: text('emergency_name').notNull().default(''),
+    emergencyPhone: text('emergency_phone').notNull().default(''),
+    /** El permiso: cuándo lo dio, con qué versión del texto y cuándo lo retiró. Vale si tiene fecha y no está retirado. */
+    consentAt: ts('consent_at'),
+    consentVersion: text('consent_version'),
+    consentWithdrawnAt: ts('consent_withdrawn_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    /** El «cuál» solo existe con «Sí». */
+    check('student_health_injury_check', sql`${t.hasInjury} is true or ${t.injury} = ''`),
+    /** No se retira un permiso que no se dio. */
+    check('student_health_consent_check', sql`${t.consentWithdrawnAt} is null or ${t.consentAt} is not null`),
+  ],
+);
