@@ -108,7 +108,7 @@ export function APhoneField({ id, label, icon, value, onChange, error }: Props) 
                   <Select.Item
                     key={o.code}
                     value={o.code}
-                    className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl pr-3 pl-2 text-[15px] text-ink outline-none select-none data-highlighted:bg-[color-mix(in_srgb,var(--a-sand)_50%,var(--a-card))] data-highlighted:shadow-[inset_0_0_0_1px_var(--ink)] data-selected:bg-background"
+                    className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[12px] pr-3 pl-2 text-[15px] text-ink outline-none select-none data-highlighted:bg-[color-mix(in_srgb,var(--a-sand)_50%,var(--a-card))] data-highlighted:shadow-[inset_0_0_0_1px_var(--ink)] data-selected:bg-background"
                   >
                     <Bandera code={o.code} />
                     <Select.ItemText className="min-w-0 flex-1 truncate">{o.name}</Select.ItemText>
