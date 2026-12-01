@@ -23,9 +23,11 @@ export const ALUMNA_COOKIE_PREFIX = 'luma-alumna';
 export const CODE_MINUTES = 10;
 export const CODE_ATTEMPTS = 3;
 export const SESSION_DAYS = 90;
+/** Tope del nombre que puede llegar al crear la cuenta. Su nombre de verdad lo escribe en Tus datos. */
+export const NAME_MAX = 80;
 
 /** Errores propios, además de los del plugin (INVALID_OTP, OTP_EXPIRED, TOO_MANY_ATTEMPTS). La pantalla los traduce. */
-export const ALUMNA_AUTH_ERRORS = { inactive: 'CUENTA_DESACTIVADA', tooManyCodes: 'DEMASIADOS_CODIGOS' } as const;
+export const ALUMNA_AUTH_ERRORS = { inactive: 'CUENTA_DESACTIVADA', tooManyCodes: 'DEMASIADOS_CODIGOS', badRequest: 'PETICION_INVALIDA' } as const;
 
 /** Rutas de Better Auth que la app de la alumna no usa. Responden 404. */
 export const DISABLED_ALUMNA_AUTH_PATHS = [
@@ -67,10 +69,18 @@ export function googleConfig(env: Env = process.env) {
 
 export const googleEnabled = (env: Env = process.env) => googleConfig(env) !== null;
 
-/** Solo para las pruebas de navegador: un código que se conoce de antemano. En producción se ignora (y env-check no deja arrancar con él). */
+/**
+ * Solo para las pruebas de navegador: un código que se conoce de antemano. En producción se ignora (y env-check
+ * no deja arrancar con él). Por si NODE_ENV mintiera, también se ignora si la dirección no es local (http://).
+ */
 export function fixedCode(env: Env = process.env): string | undefined {
   const code = env.ALUMNA_CODIGO_FIJO;
-  return env.NODE_ENV !== 'production' && code && /^\d{6}$/.test(code) ? code : undefined;
+  if (env.NODE_ENV === 'production' || !code || !/^\d{6}$/.test(code)) return undefined;
+  try {
+    return alumnaOrigin(env).startsWith('http://') ? code : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter } = {}) {
@@ -92,9 +102,11 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
     user: { changeEmail: { enabled: false }, deleteUser: { enabled: false } },
     // Dura 90 días y se renueva al usarla (a lo más una vez al día).
     session: { expiresIn: SESSION_DAYS * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
-    // Si el correo de Google ya tiene cuenta por código, es la misma cuenta.
-    account: { accountLinking: { enabled: true, trustedProviders: ['google'] } },
-    ...(google ? { socialProviders: { google } } : {}),
+    // Si el correo de Google ya tiene cuenta por código, es la misma cuenta, pero solo si Google dice que el correo
+    // está verificado (sin `trustedProviders`, Better Auth lo exige antes de enlazar).
+    account: { accountLinking: { enabled: true } },
+    // Con un correo sin verificar, Google tampoco abre sesión en una cuenta nueva.
+    ...(google ? { socialProviders: { google: { ...google, requireEmailVerification: true } } } : {}),
     databaseHooks: {
       session: {
         create: {
@@ -117,6 +129,15 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       before: createAuthMiddleware(async (ctx) => {
         const asking = ctx.path === '/email-otp/send-verification-otp';
         if (!asking && ctx.path !== '/sign-in/email-otp') return;
+        const bad = (message: string) => new APIError('BAD_REQUEST', { code: ALUMNA_AUTH_ERRORS.badRequest, message });
+        // Solo se piden códigos para entrar; otro tipo se rechaza antes de gastar el cupo.
+        if (asking && ctx.body?.type !== 'sign-in') throw bad('Tipo de código no permitido');
+        if (!asking) {
+          // La cuenta nueva no toma foto de quien la pide, y el nombre (que se escribe después, en Tus datos) tiene tope.
+          if (ctx.body?.image !== undefined) throw bad('No se acepta foto');
+          const name = ctx.body?.name;
+          if (name !== undefined && (typeof name !== 'string' || Array.from(name).length > NAME_MAX)) throw bad('Nombre no válido');
+        }
         const email = typeof ctx.body?.email === 'string' ? ctx.body.email.trim().toLowerCase() : '';
         if (!email) return;
         // Antes de mandar o revisar un código: a una cuenta desactivada se le dice de una vez.
@@ -132,8 +153,9 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         otpLength: 6,
         expiresIn: CODE_MINUTES * 60,
         allowedAttempts: CODE_ATTEMPTS,
-        // Con hash: quien lea la base no puede usar un código.
-        storeOTP: 'hashed',
+        // Cifrado con BETTER_AUTH_SECRET: quien lea solo la base no ve el código. (Un hash sin sal de 6 números
+        // se revierte probando el millón de combinaciones.)
+        storeOTP: 'encrypted',
         // Por IP y por ruta (pedir código y entrar), cada minuto.
         rateLimit: { window: 60, max: 20 },
         ...(fixed ? { generateOTP: () => fixed } : {}),
@@ -143,10 +165,10 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
             const footer = await loadEmailFooter(database);
             await sendEmail({ to: email, ...codeEmail({ code: otp, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() }) });
           } catch (err) {
-            // Better Auth esconde este error y responde 200: queda aquí, sin el correo de la alumna ni el código.
+            // La ruta responde 200 de todos modos (Better Auth no revela si salió) y la pantalla ofrece «Reenviar».
             // Solo el tipo de error: su mensaje puede traer el cuerpo de la respuesta del proveedor (con el correo).
+            // No se relanza: Better Auth lo atraparía y su registro escribiría el error completo, con ese mensaje.
             console.error('[correo] no salió el código para entrar de una alumna', err instanceof Error ? err.name : 'error desconocido');
-            throw err;
           }
         },
       }),
