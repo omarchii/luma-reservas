@@ -1,5 +1,6 @@
 /** Lo que no es una pantalla de la app a la que tenga sentido regresar. */
-const CLOSED = ['/entrar', '/api', '/alumna', '/panel', '/_next'];
+// Los archivos de la app instalable (manifiesto, service worker y «Sin conexión») tampoco son pantallas.
+const CLOSED = ['/entrar', '/api', '/alumna', '/panel', '/_next', '/sw.js', '/manifest.webmanifest', '/sin-conexion'];
 
 /** Una dirección cualquiera para resolver la ruta como lo haría el navegador. */
 const BASE = 'http://x';
