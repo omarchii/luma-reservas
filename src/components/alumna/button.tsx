@@ -1,0 +1,47 @@
+import { cva, type VariantProps } from 'class-variance-authority';
+import { Spinner } from '@/components/publish/spinner';
+import { cn } from '@/lib/utils';
+
+/**
+ * El botón de la línea de la web (`.btn` de linea.css): pastilla carbón que pasa a tierra al pasar el cursor
+ * o al tocarlo, o de contorno, que se llena de tierra. Se hunde un poco al tocarlo. `aButton(...)` da las
+ * mismas clases para un <Link>.
+ */
+export const aButton = cva(
+  [
+    'inline-flex items-center justify-center gap-2 rounded-full border text-sm font-medium whitespace-nowrap no-underline outline-none select-none',
+    'transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[.97]',
+    'focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+    'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 aria-busy:cursor-progress',
+    'motion-reduce:transition-none motion-reduce:active:scale-100',
+    '[&_svg]:pointer-events-none [&_svg]:size-5 [&_svg]:shrink-0',
+  ],
+  {
+    variants: {
+      variant: {
+        /** Lo principal: carbón con letra marfil. */
+        primary: 'border-transparent bg-ink text-background not-disabled:hover:bg-em not-disabled:active:bg-em',
+        /** De contorno: se llena de tierra. */
+        outline:
+          'border-ink bg-transparent text-ink not-disabled:hover:border-em not-disabled:hover:bg-em not-disabled:hover:text-background not-disabled:active:border-em not-disabled:active:bg-em not-disabled:active:text-background',
+      },
+      size: {
+        md: 'min-h-12 px-8 py-[13px]',
+        sm: 'min-h-11 px-6 py-[11px]',
+      },
+      block: { true: 'w-full' },
+    },
+    defaultVariants: { variant: 'primary', size: 'md' },
+  },
+);
+
+type Props = React.ComponentProps<'button'> & VariantProps<typeof aButton> & { loading?: boolean };
+
+export function AButton({ className, variant, size, block, loading = false, disabled, type = 'button', children, ...props }: Props) {
+  return (
+    <button type={type} className={cn(aButton({ variant, size, block }), className)} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
+      {loading ? <Spinner className="size-5 border-2 border-current/30 border-t-current" /> : null}
+      {children}
+    </button>
+  );
+}
