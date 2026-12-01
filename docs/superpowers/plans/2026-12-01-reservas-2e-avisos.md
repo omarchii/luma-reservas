@@ -12,7 +12,33 @@
 
 **Investigación:** `..\..\research\tecnica\push-web-2026-12.md` (2026-12-01), sobre todo «Qué cambia para LÜMA». De ahí salen las lecturas 4 a 9.
 
-**Escrito el 2026-12-01 desde `reservas-2b` (2adab5a)**, porque el 2b aún no está unido a `reservas-2`. Se ejecuta con **C4** cumplido: usa el armazón, la sesión y el service worker del 2b (tareas 7, 12 y 14).
+**Escrito el 2026-12-01 desde `reservas-2b` (2adab5a)**, porque el 2b aún no está unido a `reservas-2`. **Puesto al día el mismo día contra `reservas-2b` en `d275f23`** (con las tareas 12, 13 y 14 del 2b; unido a esta rama en `1a15b3f`): ver «Puesta al día contra el 2b», abajo. Se ejecuta con **C4** cumplido: usa el armazón, la sesión y el service worker del 2b (tareas 7, 12 y 14).
+
+## Puesta al día contra el 2b (`d275f23`)
+
+Se comparó el plan con el código real del armazón (tarea 12, `b65b01c`), Tu cuenta (tarea 13, `73a3c53` y `32d4662`) y la app instalable (tarea 14, `71ce85c`). La parte del servidor (tareas 1 a 12) no cambia: la sesión, `runAlumnaAction`, `notifyStudent`, el reloj y el arranque son los mismos que en `2adab5a`.
+
+**Lo que ya hizo el 2b y aquí no se repite:**
+
+- **El service worker y su registro.** `RegisterServiceWorker` (`src/components/alumna/register-sw.tsx`) lo registra con `scope: '/'` desde `src/app/alumna/layout.tsx`, en todas las pantallas de la alumna, también en Entrar y sin sesión. `src/proxy.ts` trae `/sw.js` a `src/app/alumna/sw.js/route.ts` solo por la dirección de la alumna, con `Cache-Control: no-cache`. No hace falta `updateViaCache: 'none'` (lo sugiere la guía de Next): el valor por omisión ya revisa `sw.js` sin la caché HTTP.
+- **«Sin conexión»** (`src/app/alumna/sin-conexion/route.ts`) y su caché `luma-sin-conexion-v1`.
+- **El manifiesto** (`src/app/alumna/manifest.webmanifest/route.ts`) con `display: 'standalone'`, que iPhone exige para el push, y `appleWebApp` en el layout. **Los íconos** de `public/reservas/`: el aviso usa `/reservas/icono-192.png`.
+- **El hueco `bell`** en `AlumnaShell` y el comentario del layout que dice que lo llena el 2e.
+- **`/avisos` ya es de la sección Cuenta:** `ACCOUNT_NAV.also` lo trae y `tests/alumna-menu.test.ts` lo prueba.
+- **`MENU` y cómo se agrega un renglón.** Aquí solo se agrega el de Avisos (tarea 18).
+- **Cerrar sesión borra la sesión en el servidor** (`useAlumnaSignOut`; lo prueba `tests/e2e/cuenta.alumna.ts`). Con el borrado en cascada de la lectura 5, el aparato se va solo, sin código extra.
+- **`RefreshAlumnaSession`**, montado en `src/app/alumna/(app)/layout.tsx`.
+
+**Lo que cambió en el plan:**
+
+- Lectura 16 (nueva): cómo convive el push con el service worker del 2b.
+- Lectura 13 y tarea 14: se espera a que el service worker controle la página antes de suscribir; la llave queda en memoria para que «Sí, avísame» se suscriba sin ir al servidor entre el permiso y la suscripción; cerrar sesión quita el número del ícono.
+- Lectura 17 y tarea 6 (investigación, punto 3): un reintento corto ante 429 o 5xx.
+- Lectura 18: el correo como respaldo y el único aviso que solo va a la app.
+- Tarea 13: la prueba revisa también que «Sin conexión» siga igual.
+- Tarea 16: las pruebas de navegador del armazón y de Tu cuenta, porque el layout y cerrar sesión cambian.
+- La migración ya no lleva número (tarea 1).
+- Las pantallas son tareas aparte, **pendientes de Fable**: la campana (17), Tus avisos con su renglón de `MENU` (18) y «Elegir qué me avisan» (19).
 
 ---
 
@@ -26,7 +52,8 @@
   - `git log --format=%B reservas-2..HEAD | grep -ci claude` debe dar 0.
 - **Nada se sube:** ni a GitHub ni a `main`. Un push a `main` despliega y migra en Railway; se hace solo con el OK del usuario.
 - **Next.js 16:** antes de tocar un layout, una ruta o una acción de servidor, leer su guía en `node_modules/next/dist/docs/` (lo pide `AGENTS.md`). Las de este paquete: `01-app/02-guides/progressive-web-apps.md` (la parte de push), `01-app/03-api-reference/05-config/01-next-config-js/serverExternalPackages.md` y `01-app/03-api-reference/03-file-conventions/instrumentation.md`.
-- **Pruebas por tarea:** las suyas (`P test tests/<archivo>.test.ts`), más `P exec tsc --noEmit` y `P lint`. Este paquete **no** usa el puerto 3100: no tiene pruebas de navegador.
+- **Pruebas por tarea:** las suyas (`P test tests/<archivo>.test.ts`), más `P exec tsc --noEmit` y `P lint`. Las tareas 1 a 15 **no** usan el puerto 3100. Solo la 16 corre pruebas de navegador del 2b (puerto 3100), y antes de correrlas se le avisa al usuario.
+- **Migraciones:** el plan no les pone número. Dice qué tablas y columnas entran; el archivo lo genera `P db:generate --name=reservas-2e-avisos` al ejecutar, con el número que toque.
 - **Datos de la alumna en el registro:** nada de su correo, su nombre ni el texto de un aviso va a `console.*`. Cuando falla algo, solo `errorSummary(err)` (`src/lib/alumna/safe-log.ts`).
 - **Textos:** en tú y sin palabras técnicas.
 
@@ -34,11 +61,12 @@
 
 - [ ] Confirmar en `..\..\RUTA-EJECUCION-2.md` que **C4** está cumplido (el 2b terminó y está unido a `reservas-2`). Si no, decirle al usuario que falta C4 y no empezar.
 - [ ] Traer la integración: `git merge reservas-2`. Debe entrar sin conflictos: esta rama solo tiene el plan.
-- [ ] Revisar que existan los archivos del 2b que se tocan: `src/app/alumna/sw.js/route.ts` (tarea 14 del 2b), `src/app/alumna/(app)/layout.tsx` con `<RefreshAlumnaSession />` (tarea 12), `src/lib/alumna/session.ts` y `src/lib/alumna/action.ts` (tarea 7). Si alguno falta, detenerse y decírselo al usuario.
+- [ ] Revisar que existan los archivos del 2b que se tocan: `src/app/alumna/sw.js/route.ts` con la constante `SERVICE_WORKER` (tarea 14 del 2b), `src/components/alumna/register-sw.tsx`, `src/app/alumna/(app)/layout.tsx` con `<RefreshAlumnaSession />` (tarea 12), `src/components/alumna/use-sign-out.ts` (tarea 13), `src/lib/alumna/session.ts` y `src/lib/alumna/action.ts` (tarea 7). Si alguno falta, detenerse y decírselo al usuario.
+- [ ] Si `src/app/alumna/sw.js/route.ts`, `src/app/alumna/(app)/layout.tsx` o `src/components/alumna/use-sign-out.ts` cambiaron después de `d275f23` (`git log d275f23..HEAD -- <archivo>`), leer el cambio antes de las tareas 13 y 14: sus bloques se escribieron sobre esa versión.
 - [ ] `P install --frozen-lockfile`
 - [ ] `Copy-Item .env.example .env.local` (si no está) y poner `BETTER_AUTH_SECRET`.
 - [ ] `P test tests/schema-reservas-2b.test.ts tests/booking-clock.test.ts` → pasan. Es la señal de que las tablas del 2a y el 2b están.
-- [ ] `ls drizzle/*.sql`: anotar el número de la última migración. Este plan la llama **0018**; si el 2c, el 2d o el 2f-cuenta ya unieron otra con ese número, la de aquí sale con el siguiente (la genera `db:generate`) y se cambia el número en los textos de la tarea 1.
+- [ ] `ls drizzle/*.sql`: solo para saber cuál es la última. La de este paquete la genera `db:generate` en la tarea 1 con el número siguiente; el plan no lo fija.
 
 ## Puntos de aviso al usuario
 
@@ -46,9 +74,9 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 
 | Cuándo | Punto | Qué se le dice |
 |---|---|---|
-| La tarea 16 terminó con todo en verde y `reservas-2e-avisos` está unida a `reservas-2` (en local) | **C7** | Se puede escribir y ejecutar «Elegir qué me avisan» (2f-cierre): ya existen los interruptores, sus acciones y el estado de este aparato. Las pantallas de la campana y Tus avisos siguen esperando a Fable. |
+| La tarea 16 terminó con todo en verde y `reservas-2e-avisos` está unida a `reservas-2` (en local) | **C7** | Se puede escribir y ejecutar «Elegir qué me avisan» (2f-cierre, tarea 19 de aquí, con su dibujo): ya existen los interruptores, sus acciones y el estado de este aparato. La campana y Tus avisos (tareas 17 y 18) siguen esperando a Fable. |
 
-Si al unir a `reservas-2` otra rama ya unió una migración con el mismo número: borrar `drizzle/0018_reservas-2e-avisos.sql` y su `meta/0018_snapshot.json`, quitar su entrada de `drizzle/meta/_journal.json`, traer `reservas-2`, volver a correr `P db:generate --name=reservas-2e-avisos` y **volver a pegar al final el `UPDATE` de la tarea 1, step 4** (lo generado no lo trae).
+Si al unir a `reservas-2` otra rama ya unió una migración con el mismo número que la de aquí: borrar `drizzle/<número>_reservas-2e-avisos.sql` y su `meta/<número>_snapshot.json`, quitar su entrada de `drizzle/meta/_journal.json`, traer `reservas-2`, volver a correr `P db:generate --name=reservas-2e-avisos` y **volver a pegar al final el `UPDATE` de la tarea 1, step 4** (lo generado no lo trae).
 
 **Orden de las tareas:**
 
@@ -59,6 +87,7 @@ Si al unir a `reservas-2` otra rama ya unió una migración con el mismo número
 - Después de la 9: la 10 y la 11.
 - La 12 necesita la 3, la 4 y la 5.
 - La 14 necesita la 12 y la 13. Siguen la 15 y la 16.
+- Las 17, 18 y 19 son **pendientes de Fable**: no se ejecutan con C4 ni cuentan para C7. Cada una espera su dibujo; la 19 la ejecuta el 2f-cierre.
 
 Si se hacen a la vez, cada una en su worktree (`r-2e-<algo>`), como enseñó el 2b: en el mismo worktree, `tsc` de un agente ve los archivos a medias del otro.
 
@@ -82,11 +111,13 @@ Si se hacen a la vez, cada una en su worktree (`r-2e-<algo>`), como enseñó el 
 | En el navegador: el estado de este aparato, guardarlo y ponerse al día al abrir la app | 14 |
 | «Sí, avísame» (2c) guarda el aparato | 15 |
 | Generar las llaves, README, `.env.example`, dudas para las dueñas y revisión completa | 16 |
+| La campana (**pendiente de Fable**) | 17 |
+| Tus avisos y el renglón «Avisos» de `MENU` (**pendiente de Fable**) | 18 |
+| «Elegir qué me avisan», los interruptores (**pendiente de Fable**; la ejecuta el 2f-cierre) | 19 |
 
 **No entra en este plan:**
 
-- **Las pantallas, que esperan a Fable:** la campana (en Tu cuenta del celular; en computadora la decide la primera pasada) y Tus avisos (`avisos11`, `avisos11-vistos`, `campana`), con el renglón «Avisos» de `MENU`. Ver «Pendiente de Fable», al final.
-- «Elegir qué me avisan» (2f-cierre): usa los interruptores y el estado del aparato de aquí.
+- **Ejecutar las pantallas:** las tareas 17, 18 y 19 dejan escrito qué usan y dónde van, pero esperan su dibujo (`PENDIENTES-FABLE.md`).
 - Las pantallas de la lista de espera (2e-espera).
 - WhatsApp y «Novedades del estudio» (4).
 - En el panel, a quién no le llegó un aviso (2B): las columnas `email_result` y `push_result` quedan listas para eso.
@@ -133,13 +164,23 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 
     Se revisan con `P correos:vista`. Fable puede afinar los textos después.
 12. **Un correo cada 600 ms** dentro de una vuelta: Resend acepta 2 por segundo.
-13. **El permiso:** lo pide «Sí, avísame» (2c) con un toque. Con el permiso dado, este paquete guarda el aparato (tarea 15). Además, **cada vez que se abre la app** (`PushSync`):
-    - si hay permiso y no hay suscripción, se vuelve a suscribir, porque iPhone las pierde sin avisar;
+13. **El permiso:** lo pide «Sí, avísame» (2c) con un toque. Con el permiso dado, este paquete guarda el aparato (tarea 15). En Safari, `subscribe()` va en seguida del permiso, dentro del mismo toque (investigación, «El permiso»): por eso la llave pública ya está en el navegador desde que se abrió la app (`PushSync` la deja en memoria) y no se pide al servidor entre el permiso y la suscripción. Además, **cada vez que se abre la app** (`PushSync`, investigación, punto 2):
+    - espera a que el service worker esté activo **y controle la página**: justo después de instalarse, suscribir falla sin aviso;
+    - si hay permiso y no hay suscripción, se vuelve a suscribir, porque iPhone las pierde sin avisar (WebKit no dispara `pushsubscriptionchange`);
     - si las llaves cambiaron, la rehace;
+    - con permiso, siempre la vuelve a guardar: pone al día `last_seen_at` y, si otra alumna entró en ese teléfono, el aparato pasa a ella;
     - si ya no hay permiso, quita el aparato del servidor;
-    - pone el número de avisos sin leer en el ícono.
+    - pone el número de avisos sin leer en el ícono. Al cerrar sesión, lo quita.
 14. **Cuenta desactivada:** no se le manda nada (queda `apagado`).
 15. **El correo de un aviso que falló no se reintenta** (queda `fallo`). Solo se reintenta un aviso entero si falló la base a la mitad: a los 10 minutos otra vuelta lo vuelve a tomar.
+16. **El push convive con el service worker del 2b.** Hay un solo service worker por dirección y alcance (`/`), y ya lo registra el 2b; no se registra otro ni se crea `public/sw.js`:
+    - el código sale de la constante de `src/app/alumna/sw.js/route.ts` a `src/lib/alumna/service-worker.ts` (tarea 13), para probarlo; la ruta solo lo sirve;
+    - `install`, `activate` y `fetch` («Sin conexión») quedan **tal cual**, con la misma caché `luma-sin-conexion-v1`;
+    - el manejador de `push` y el de `notificationclick` entran **después de `fetch`**, en el mismo archivo;
+    - al cambiar el texto del service worker, el navegador instala la versión nueva en la siguiente visita (la ruta va con `no-cache`), y `skipWaiting` y `clients.claim` la ponen a trabajar de inmediato. Como el 2b y el 2e llegan juntos a producción, nadie tendrá el service worker viejo, sin `push`;
+    - suscribirse y ponerse al día al abrir (`PushSync`) va en `src/app/alumna/(app)/layout.tsx`, solo con sesión. Entrar y el horario sin cuenta tienen el service worker, pero no suscriben.
+17. **Un reintento corto ante 429 o 5xx** (investigación, punto 3). Si el servicio de push responde 429 (demasiados envíos a ese aparato) o un error 5xx, se espera 2 segundos y se intenta una vez más; si vuelve a fallar, queda `fallo`. El correo y la campana ya lo cubren. 404 y 410 dan de baja el aparato y no se reintentan; 400, 403 y 413 tampoco.
+18. **El correo siempre de respaldo** (investigación, punto 10). Sale por omisión: el interruptor de correo nace encendido, y todo aviso que va a la app va también por correo, menos «Se acabó el tiempo». Ese solo va a la app, como dice la tabla de la sección 7; si no tiene aparato, queda en la campana (`sin_aparato`). **Por decidir con el usuario antes de ejecutar:** si «correo siempre de respaldo» debe incluirlo, se cambia su renglón en `CHANNELS` (tarea 2) y la tabla de la spec. No es push silencioso: cada push enseña su aviso.
 
 ## Nombres que usan los paquetes siguientes
 
@@ -151,7 +192,7 @@ No se renombran sin avisar.
 | `getPrefs()`, `savePrefs()` | `src/lib/avisos/preferencias.ts` | Leer y guardar los interruptores | 2f-cierre |
 | `listInbox()`, `unreadCount()`, `markRead()`, `markAllRead()` | `src/lib/avisos/bandeja.ts` | La bandeja | La campana y Tus avisos (Fable) |
 | `saveDeviceAction`, `removeDeviceAction`, `savePrefsAction`, `markNoticeReadAction`, `markAllNoticesReadAction`, `pushKeyAction` | `src/app/alumna/_acciones/avisos.ts` | Acciones de servidor | Pantallas del 2c, 2f y Fable |
-| `pushState()`, `browserEnv()`, `saveThisDevice()`, `syncOnOpen()` | `src/components/alumna/avisos/push-cliente.ts` | Los avisos en este aparato | 2f-cierre (interruptor «En la app»), 2f-cuenta (instalar) |
+| `pushState()`, `browserEnv()`, `saveThisDevice()`, `syncOnOpen()`, `readyRegistration()`, `rememberPushKey()`, `knownPushKey()`, `setBadge()` | `src/components/alumna/avisos/push-cliente.ts` | Los avisos en este aparato | 2c («Sí, avísame»), 2f-cierre (interruptor «En la app»), 2f-cuenta (instalar), Tus avisos (Fable) |
 | `PushSync` | `src/components/alumna/avisos/push-sync.tsx` | Pone al día el aparato y el número del ícono al abrir | El layout de `(app)` |
 | `kickDelivery()` | `src/lib/avisos/empujon.ts` | Pide un envío en unos segundos | `notifyStudent` |
 | `studentNotification.emailResult`, `.pushResult` | `src/db/schema/booking.ts` | Cómo salió cada aviso | La 2B («a quién no le llegó») |
@@ -163,7 +204,7 @@ No se renombran sin avisar.
 |---|---|
 | `src/db/schema/avisos.ts` | `student_notification_pref` y `push_subscription` (aparte para no cruzar `booking.ts` con `student-auth.ts`). |
 | `src/db/schema/booking.ts` | `student_notification` gana sus columnas de envío. |
-| `drizzle/0018_reservas-2e-avisos.sql` | La migración. |
+| `drizzle/<número>_reservas-2e-avisos.sql` | La migración (la genera `db:generate`). |
 | `src/lib/booking/rules.ts` | Las dos reglas de silencio. |
 | `src/lib/booking/core.ts` | `notifyStudent` da el empujón. |
 | `src/lib/avisos/canales.ts` | La tabla de la sección 7, el silencio, el botón del correo y el mensaje push. Funciones puras. |
@@ -181,18 +222,19 @@ No se renombran sin avisar.
 | `src/app/alumna/_acciones/avisos.ts` | Las acciones de servidor. |
 | `src/lib/alumna/service-worker.ts`, `src/app/alumna/sw.js/route.ts` | El service worker, ahora con los avisos. |
 | `src/components/alumna/avisos/push-cliente.ts`, `push-sync.tsx` | Lo del navegador. |
-| `src/app/alumna/(app)/layout.tsx` | Monta `PushSync`. |
+| `src/app/alumna/(app)/layout.tsx` | Monta `PushSync` (y, con Fable, pasa la campana a `bell`). |
+| `src/components/alumna/use-sign-out.ts` | Al cerrar sesión, quita el número del ícono. |
 | `scripts/avisos-llaves.ts`, `scripts/vista-correos.ts` | Generar las llaves; ver los correos. |
 | `tests/schema-reservas-2e.test.ts`, `tests/avisos-*.test.ts`, `tests/alumna-sw.test.ts`, `tests/alumna-push-cliente.test.ts`, `tests/pg/avisos.pg.test.ts` | Pruebas. |
 
 ---
 
-### Task 1: Las tablas y la migración 0018
+### Task 1: Las tablas y la migración
 
 **Files:**
 - Create: `src/db/schema/avisos.ts`
 - Modify: `src/db/schema/booking.ts` (`studentNotification`), `src/db/schema/index.ts`
-- Create: `drizzle/0018_reservas-2e-avisos.sql` (la genera `db:generate`)
+- Create: `drizzle/<número>_reservas-2e-avisos.sql` (la genera `db:generate` al ejecutar; el plan no fija el número)
 - Test: `tests/schema-reservas-2e.test.ts`
 
 - [ ] **Step 1: La prueba, que falla.** Crear `tests/schema-reservas-2e.test.ts`:
@@ -232,7 +274,7 @@ const device = (sessionId: string, endpoint = 'https://fcm.googleapis.com/fcm/se
   auth: 'a'.repeat(22),
 });
 
-describe('migración 0018', () => {
+describe('las tablas de los avisos', () => {
   it('los interruptores nacen todos encendidos', async () => {
     await db.insert(studentNotificationPref).values({ studentId: id });
     const [p] = await db.select().from(studentNotificationPref).where(eq(studentNotificationPref.studentId, id));
@@ -370,7 +412,10 @@ export const studentNotification = pgTable(
 - [ ] **Step 4: La migración.**
 
 Run: `P db:generate --name=reservas-2e-avisos`
-Expected: aparece `drizzle/0018_reservas-2e-avisos.sql` con las dos tablas, las cuatro columnas, el índice y los dos checks.
+Expected: aparece `drizzle/<número>_reservas-2e-avisos.sql`, con el número siguiente a la última migración. Trae:
+
+- las tablas `student_notification_pref` (`student_id`, `email`, `app`, `recordatorio`, `lugar`, `paquete`, `updated_at`) y `push_subscription` (`id`, `student_id`, `session_id`, `endpoint` único, `p256dh`, `auth`, `device`, `created_at`, `last_seen_at`, `last_sent_at`), con el índice `push_subscription_student_idx`;
+- en `student_notification`, las columnas `claimed_at`, `delivered_at`, `email_result` y `push_result`, el índice `student_notification_pending_idx` y los dos checks.
 
 Agregar al final de ese archivo (los avisos que ya estaban no se mandan: entraron antes de que existieran los envíos):
 
@@ -391,7 +436,7 @@ Expected: sin errores.
 
 ```bash
 git add src/db/schema/avisos.ts src/db/schema/booking.ts src/db/schema/index.ts drizzle tests/schema-reservas-2e.test.ts
-git commit -m "Avisos: interruptores, aparatos con push y el estado de envío de cada aviso (migración 0018)"
+git commit -m "Avisos: interruptores, aparatos con push y el estado de envío de cada aviso"
 ```
 
 ---
@@ -1171,7 +1216,7 @@ git commit -m "Avisos: los aparatos con push, ligados a su sesión y solo con se
 
 ### Task 6: Las llaves VAPID y el envío push
 
-Lecturas 8 y 9.
+Lecturas 8, 9 y 17.
 
 **Files:**
 - Modify: `package.json`, `pnpm-lock.yaml`, `next.config.ts`
@@ -1241,16 +1286,32 @@ describe('mandar un push', () => {
     });
   });
 
-  it.each([404, 410])('%i: el aparato ya no existe', async (statusCode) => {
+  it.each([404, 410])('%i: el aparato ya no existe, sin reintento', async (statusCode) => {
     send.mockRejectedValue(Object.assign(new Error('x'), { statusCode }));
-    expect(await webPushSender(vapid)(to, msg)).toBe('gone');
+    expect(await webPushSender(vapid, { retryDelayMs: 0 })(to, msg)).toBe('gone');
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it('otro error: falló, y al registro solo va el estado', async () => {
+  it.each([429, 500, 503])('%i: lo intenta una vez más y, si pasa, salió (lectura 17)', async (statusCode) => {
+    send.mockRejectedValueOnce(Object.assign(new Error('x'), { statusCode })).mockResolvedValueOnce({ statusCode: 201 });
+    expect(await webPushSender(vapid, { retryDelayMs: 0 })(to, msg)).toBe('ok');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('si falla otra vez: falló, y al registro solo va el estado', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     send.mockRejectedValue(Object.assign(new Error('https://fcm.googleapis.com/fcm/send/abc dijo que no'), { statusCode: 429 }));
-    expect(await webPushSender(vapid)(to, msg)).toBe('error');
+    expect(await webPushSender(vapid, { retryDelayMs: 0 })(to, msg)).toBe('error');
+    expect(send).toHaveBeenCalledTimes(2);
     expect(log.mock.calls.flat().join(' ')).not.toContain('fcm.googleapis.com');
+    log.mockRestore();
+  });
+
+  it.each([400, 403, 413])('%i: falló, sin reintento', async (statusCode) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    send.mockRejectedValue(Object.assign(new Error('x'), { statusCode }));
+    expect(await webPushSender(vapid, { retryDelayMs: 0 })(to, msg)).toBe('error');
+    expect(send).toHaveBeenCalledTimes(1);
     log.mockRestore();
   });
 });
@@ -1306,24 +1367,37 @@ export type PushTarget = { endpoint: string; p256dh: string; auth: string };
 export type PushOutcome = 'ok' | 'gone' | 'error';
 export type PushSender = (to: PushTarget, msg: PushMessage) => Promise<PushOutcome>;
 
-/** Manda con web-push. Nunca lanza: el resultado dice qué pasó. Al registro solo va el estado HTTP. */
-export function webPushSender(vapid: Vapid): PushSender {
+/** 429 (demasiados envíos a ese aparato) o una falla del servicio: vale la pena un segundo intento (lectura 17). */
+const retryable = (status: unknown) => status === 429 || (typeof status === 'number' && status >= 500);
+
+/**
+ * Manda con web-push. Nunca lanza: el resultado dice qué pasó. Ante 429 o 5xx espera `retryDelayMs` y lo intenta
+ * una vez más. Al registro solo va el estado HTTP.
+ */
+export function webPushSender(vapid: Vapid, opts: { retryDelayMs?: number } = {}): PushSender {
+  const retryDelayMs = opts.retryDelayMs ?? 2_000;
   return async (to, msg) => {
-    try {
-      await webpush.sendNotification({ endpoint: to.endpoint, keys: { p256dh: to.p256dh, auth: to.auth } }, msg.payload, {
-        TTL: msg.ttl,
-        urgency: msg.urgency,
-        topic: msg.topic,
-        timeout: 10_000,
-        vapidDetails: vapid,
-      });
-      return 'ok';
-    } catch (err) {
-      const status = (err as { statusCode?: unknown }).statusCode;
-      if (status === 404 || status === 410) return 'gone';
-      // El error de web-push trae la dirección del aparato en su mensaje: no va al registro.
-      console.error('[avisos] el servicio de push no aceptó un aviso:', typeof status === 'number' ? status : errorKind(err));
-      return 'error';
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await webpush.sendNotification({ endpoint: to.endpoint, keys: { p256dh: to.p256dh, auth: to.auth } }, msg.payload, {
+          TTL: msg.ttl,
+          urgency: msg.urgency,
+          topic: msg.topic,
+          timeout: 10_000,
+          vapidDetails: vapid,
+        });
+        return 'ok';
+      } catch (err) {
+        const status = (err as { statusCode?: unknown }).statusCode;
+        if (status === 404 || status === 410) return 'gone';
+        if (attempt === 1 && retryable(status)) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+          continue;
+        }
+        // El error de web-push trae la dirección del aparato en su mensaje: no va al registro.
+        console.error('[avisos] el servicio de push no aceptó un aviso:', typeof status === 'number' ? status : errorKind(err));
+        return 'error';
+      }
     }
   };
 }
@@ -2623,7 +2697,7 @@ git commit -m "Avisos: acciones de servidor para el aparato, los interruptores y
 
 ### Task 13: El service worker recibe los avisos
 
-Hoy `src/app/alumna/sw.js/route.ts` (tarea 14 del 2b) trae su código en una constante. Pasa a `src/lib/alumna/service-worker.ts` para probarlo, y gana el aviso (`push`), el toque (`notificationclick`) y el número del ícono.
+Lectura 16. Hoy `src/app/alumna/sw.js/route.ts` (tarea 14 del 2b, `71ce85c`) trae su código en una constante sin exportar, `SERVICE_WORKER`, con `install`, `activate` y `fetch`. Se revisó en `d275f23`: es igual, letra por letra, a la primera parte del bloque del Step 2. Pasa a `src/lib/alumna/service-worker.ts` para probarlo, y gana el aviso (`push`), el toque (`notificationclick`) y el número del ícono, **después de `fetch`**. El registro (`RegisterServiceWorker`), el alcance `/`, la caché y «Sin conexión» no cambian. No se agrega `pushsubscriptionchange`: WebKit no lo dispara, y volver a suscribir lo hace `PushSync` al abrir (tarea 14).
 
 **Files:**
 - Create: `src/lib/alumna/service-worker.ts`
@@ -2685,8 +2759,30 @@ function boot(opts: { windows?: number; badge?: boolean } = {}) {
           },
     skipWaiting: async () => undefined,
   };
-  runInNewContext(SERVICE_WORKER, { self, URL, Promise, JSON, caches: {}, fetch: () => undefined, Request: class {}, Response: {} });
-  return { handlers, shown, opened, navigated, badges };
+  // Lo de «Sin conexión» (2b): qué guarda al instalarse y qué cachés borra al activarse.
+  const cached: string[] = [];
+  const deleted: string[] = [];
+  const caches = {
+    open: async () => ({
+      add: async (req: { url: string }) => {
+        cached.push(req.url);
+      },
+    }),
+    keys: async () => ['luma-sin-conexion-v1', 'luma-vieja'],
+    delete: async (key: string) => {
+      deleted.push(key);
+      return true;
+    },
+    match: async () => undefined,
+  };
+  class FakeRequest {
+    url: string;
+    constructor(url: string) {
+      this.url = url;
+    }
+  }
+  runInNewContext(SERVICE_WORKER, { self, URL, Promise, JSON, caches, fetch: () => undefined, Request: FakeRequest, Response: {} });
+  return { handlers, shown, opened, navigated, badges, cached, deleted };
 }
 
 /** Dispara un evento y espera lo que pidió con waitUntil. */
@@ -2697,6 +2793,20 @@ async function fire(sw: ReturnType<typeof boot>, type: string, event: Record<str
 }
 
 const pushOf = (data: unknown) => ({ data: { json: () => data } });
+
+describe('lo del 2b sigue igual', () => {
+  it('al instalarse guarda «Sin conexión»; al activarse borra solo las cachés viejas', async () => {
+    const sw = boot();
+    await fire(sw, 'install', {});
+    await fire(sw, 'activate', {});
+    expect(sw.cached).toEqual(['/sin-conexion']);
+    expect(sw.deleted).toEqual(['luma-vieja']);
+  });
+
+  it('escucha lo mismo que antes, más los avisos', () => {
+    expect(Object.keys(boot().handlers).sort()).toEqual(['activate', 'fetch', 'install', 'notificationclick', 'push']);
+  });
+});
 
 describe('el aviso que llega (push)', () => {
   it('enseña el título, el texto, el ícono y a dónde lleva; pone el número en el ícono', async () => {
@@ -2752,7 +2862,7 @@ describe('al tocar el aviso', () => {
 Run: `P test tests/alumna-sw.test.ts`
 Expected: FAIL con «Cannot find module '@/lib/alumna/service-worker'».
 
-- [ ] **Step 2: El service worker.** Crear `src/lib/alumna/service-worker.ts`. Lo de `install`, `activate` y `fetch` es lo del 2b **tal cual** (copiarlo del `route.ts` actual si cambió al ejecutar el 2b); se agregan los avisos:
+- [ ] **Step 2: El service worker.** Crear `src/lib/alumna/service-worker.ts`. Lo de `install`, `activate` y `fetch` es lo del 2b **tal cual** (coincide con `d275f23`; si el `route.ts` cambió después, copiarlo de ahí); los avisos se agregan después de `fetch`:
 
 ```ts
 /*
@@ -2871,19 +2981,19 @@ git commit -m "Avisos: el service worker enseña cada aviso, abre su pantalla y 
 
 ### Task 14: En el navegador: este aparato y ponerse al día al abrir
 
-Lectura 13. Sin pantallas: funciones para «Sí, avísame» (2c), «En la app» (2f) y un componente que no dibuja nada.
+Lecturas 13 y 16. Sin pantallas: funciones para «Sí, avísame» (2c), «En la app» (2f) y un componente que no dibuja nada. `PushSync` va en el layout de `(app)` (tarea 12 del 2b), que solo arma el armazón con sesión: Entrar y el horario sin cuenta no suscriben.
 
 **Files:**
 - Create: `src/components/alumna/avisos/push-cliente.ts`, `src/components/alumna/avisos/push-sync.tsx`
-- Modify: `src/app/alumna/(app)/layout.tsx`
+- Modify: `src/app/alumna/(app)/layout.tsx`, `src/components/alumna/use-sign-out.ts`
 - Test: `tests/alumna-push-cliente.test.ts`
 
 - [ ] **Step 1: La prueba, que falla.** Crear `tests/alumna-push-cliente.test.ts`:
 
 ```ts
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
-import { keyBytes, pushState, saveThisDevice, syncOnOpen } from '@/components/alumna/avisos/push-cliente';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { keyBytes, knownPushKey, pushState, readyRegistration, rememberPushKey, saveThisDevice, setBadge, syncOnOpen } from '@/components/alumna/avisos/push-cliente';
 
 const KEY = 'BGvRM2KegF8XxWIOnEBjOSTSjzTTsOtCpLqXVQz6OW0a4jukRrW_YQmC2c2EouRwOYckXiHcPKP1X2bW6pDNouY';
 const OTRA = 'BKa2sNPxFxwERxcFaRMpNIxTaNPldEyJnwwDNNIvcYS3u-XoWySE08LUpZ1py42-giB457YPd7e76chsHIKw1hw';
@@ -2992,11 +3102,84 @@ describe('al abrir la app', () => {
   });
 });
 
-describe('el layout de la app', () => {
+describe('esperar al service worker (lectura 13)', () => {
+  /** Un navigator.serviceWorker de mentiras: `ready` ya resuelto y, si se pide, sin controlar la página todavía. */
+  function fakeContainer(controlled: boolean) {
+    const listeners: (() => void)[] = [];
+    const reg = {} as ServiceWorkerRegistration;
+    return {
+      reg,
+      take: () => listeners.forEach((fn) => fn()),
+      sw: {
+        ready: Promise.resolve(reg),
+        controller: controlled ? {} : null,
+        addEventListener: (_: string, fn: () => void) => listeners.push(fn),
+      } as unknown as ServiceWorkerContainer,
+    };
+  }
+
+  it('si ya controla la página, la da en seguida', async () => {
+    const c = fakeContainer(true);
+    expect(await readyRegistration(c.sw, 60_000)).toBe(c.reg);
+  });
+
+  it('recién instalado, espera a que tome la página (controllerchange)', async () => {
+    const c = fakeContainer(false);
+    let done = false;
+    const p = readyRegistration(c.sw, 60_000).then((r) => {
+      done = true;
+      return r;
+    });
+    await Promise.resolve();
+    expect(done).toBe(false);
+    c.take();
+    expect(await p).toBe(c.reg);
+  });
+
+  it('si no llega a tomarla, sigue al cumplirse el tiempo', async () => {
+    const c = fakeContainer(false);
+    expect(await readyRegistration(c.sw, 0)).toBe(c.reg);
+  });
+});
+
+describe('la llave en memoria y el número del ícono', () => {
+  afterEach(() => {
+    rememberPushKey(null);
+    vi.unstubAllGlobals();
+  });
+
+  it('PushSync la deja y «Sí, avísame» la lee sin ir al servidor', () => {
+    expect(knownPushKey()).toBeNull();
+    rememberPushKey(KEY);
+    expect(knownPushKey()).toBe(KEY);
+  });
+
+  it('pone el número, lo quita con 0 y no truena si el navegador no lo sabe hacer', async () => {
+    const set = vi.fn(async () => undefined);
+    const clear = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { setAppBadge: set, clearAppBadge: clear });
+    setBadge(3);
+    setBadge(0);
+    expect(set).toHaveBeenCalledWith(3);
+    expect(clear).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('navigator', { setAppBadge: vi.fn(async () => Promise.reject(new Error('no instalada'))) });
+    expect(() => setBadge(1)).not.toThrow();
+    vi.stubGlobal('navigator', {});
+    expect(() => setBadge(1)).not.toThrow();
+  });
+});
+
+describe('el layout de la app y cerrar sesión', () => {
   it('monta PushSync, junto a RefreshAlumnaSession', () => {
     const src = readFileSync('src/app/alumna/(app)/layout.tsx', 'utf8');
     expect(src).toMatch(/import \{ PushSync \} from '@\/components\/alumna\/avisos\/push-sync'/);
+    expect(src).toMatch(/<RefreshAlumnaSession \/>/);
     expect(src).toMatch(/<PushSync\b/);
+  });
+
+  it('al cerrar sesión se quita el número del ícono', () => {
+    const src = readFileSync('src/components/alumna/use-sign-out.ts', 'utf8');
+    expect(src).toMatch(/setBadge\(0\)/);
   });
 });
 ```
@@ -3035,6 +3218,50 @@ export function pushState(env: PushEnv, subscribed: boolean): PushState {
   if (!env.hasPush || env.permission === null) return /iPhone|iPad|iPod/.test(env.ua) && !env.standalone ? 'instalar' : 'no-disponible';
   if (env.permission === 'denied') return 'bloqueado';
   return env.permission === 'granted' && subscribed ? 'activo' : 'preguntar';
+}
+
+/**
+ * El service worker activo **y controlando esta página**. Justo después de instalarse, `ready` ya está pero todavía no
+ * controla la página, y suscribir en ese momento falla sin aviso (investigación, «Límites y fallas»). El del 2b toma la
+ * página con `clients.claim()`: se espera ese `controllerchange`, hasta `waitMs`; si no llega, se sigue igual.
+ */
+export async function readyRegistration(sw: ServiceWorkerContainer = navigator.serviceWorker, waitMs = 5_000): Promise<ServiceWorkerRegistration> {
+  const reg = await sw.ready;
+  if (!sw.controller) {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, waitMs);
+      sw.addEventListener(
+        'controllerchange',
+        () => {
+          clearTimeout(timer);
+          resolve();
+        },
+        { once: true },
+      );
+    });
+  }
+  return reg;
+}
+
+let rememberedKey: string | null = null;
+
+/** PushSync deja aquí la llave pública al abrir la app: «Sí, avísame» se suscribe con ella sin esperar al servidor (lectura 13). */
+export function rememberPushKey(key: string | null): void {
+  rememberedKey = key;
+}
+
+export function knownPushKey(): string | null {
+  return rememberedKey;
+}
+
+type BadgeNavigator = Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+
+/** El número del ícono de la app (los avisos sin leer). 0 lo quita. Si el navegador no puede, no pasa nada. */
+export function setBadge(unread: number): void {
+  if (typeof navigator === 'undefined') return;
+  const nav = navigator as BadgeNavigator;
+  const p = unread > 0 ? nav.setAppBadge?.(unread) : nav.clearAppBadge?.();
+  p?.catch(() => undefined);
 }
 
 /** La llave pública, de base64url a bytes, como la pide pushManager.subscribe. */
@@ -3093,25 +3320,23 @@ Crear `src/components/alumna/avisos/push-sync.tsx`:
 
 import { useEffect } from 'react';
 import { removeDeviceAction, saveDeviceAction } from '@/app/alumna/_acciones/avisos';
-import { browserEnv, syncOnOpen } from './push-cliente';
-
-type BadgeNavigator = Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+import { browserEnv, readyRegistration, rememberPushKey, setBadge, syncOnOpen } from './push-cliente';
 
 /**
- * Al abrir la app, sin dibujar nada (lectura 13): pone al día este aparato para los avisos y el número del ícono.
- * Si algo falla, la app sigue igual.
+ * Al abrir la app, sin dibujar nada (lecturas 13 y 16): pone al día este aparato para los avisos y el número del
+ * ícono, y deja la llave en memoria para «Sí, avísame». Usa el service worker que registra el 2b
+ * (RegisterServiceWorker); no registra otro. Si algo falla, la app sigue igual.
  */
 export function PushSync({ publicKey, unread }: { publicKey: string | null; unread: number }) {
   useEffect(() => {
-    const nav = navigator as BadgeNavigator;
-    const p = unread > 0 ? nav.setAppBadge?.(unread) : nav.clearAppBadge?.();
-    p?.catch(() => undefined);
+    setBadge(unread);
   }, [unread]);
 
   useEffect(() => {
+    rememberPushKey(publicKey);
     if (!('serviceWorker' in navigator)) return;
     let cancelled = false;
-    void navigator.serviceWorker.ready
+    void readyRegistration()
       .then((reg) => (cancelled ? 'nada' : syncOnOpen(browserEnv(), reg, publicKey, { save: saveDeviceAction, remove: removeDeviceAction })))
       .catch(() => undefined);
     return () => {
@@ -3123,7 +3348,7 @@ export function PushSync({ publicKey, unread }: { publicKey: string | null; unre
 }
 ```
 
-- [ ] **Step 3: Montarlo.** En `src/app/alumna/(app)/layout.tsx` (tarea 12 del 2b), agregar los imports:
+- [ ] **Step 3: Montarlo.** En `src/app/alumna/(app)/layout.tsx` (tarea 12 del 2b; en `d275f23` devuelve `children` sin cuenta, manda a `/entrar` si falta un paso de la primera vez, y si no arma `<RefreshAlumnaSession />` y `<AlumnaShell>`), agregar los imports:
 
 ```tsx
 import { PushSync } from '@/components/alumna/avisos/push-sync';
@@ -3132,12 +3357,35 @@ import { unreadCount } from '@/lib/avisos/bandeja';
 import { pushPublicKey } from '@/lib/avisos/vapid';
 ```
 
-y junto a `<RefreshAlumnaSession />`:
+después del `redirect('/entrar')`, leer el número una sola vez (lo usará también la campana, tarea 17):
+
+```tsx
+  const unread = await unreadCount(db, alumna.id);
+```
+
+y después de `<RefreshAlumnaSession />`:
 
 ```tsx
       {/* Pone al día este aparato para los avisos de la app y el número del ícono (2e). */}
-      <PushSync publicKey={pushPublicKey()} unread={await unreadCount(db, alumna.id)} />
+      <PushSync publicKey={pushPublicKey()} unread={unread} />
 ```
+
+El número se lee en cada carga completa. Al pasar de pantalla dentro de la app el layout no se vuelve a pedir: Tus avisos (tarea 18) lo pone al día al marcar todo como visto.
+
+- [ ] **Step 4: Cerrar sesión quita el número.** En `src/components/alumna/use-sign-out.ts` (tarea 13 del 2b), agregar el import:
+
+```ts
+import { setBadge } from '@/components/alumna/avisos/push-cliente';
+```
+
+y antes de `window.location.replace('/')`:
+
+```ts
+    // Sin sesión no hay avisos que contar. El aparato se borra solo en el servidor, con la sesión (lectura 5).
+    setBadge(0);
+```
+
+No se cancela la suscripción del navegador: si vuelve a entrar ella u otra alumna, `PushSync` la guarda con la sesión nueva.
 
 Run: `P test tests/alumna-push-cliente.test.ts tests/write-guard.test.ts`
 Expected: PASS. Si `write-guard` marca una importación de `@/lib/avisos/...` desde `app/alumna`, no es del equipo: revisar qué regla la marca y decírselo al usuario antes de cambiar la guardia.
@@ -3145,10 +3393,10 @@ Expected: PASS. Si `write-guard` marca una importación de `@/lib/avisos/...` de
 Run: `P exec tsc --noEmit` y `P lint`
 Expected: sin errores. Si `tsc` no acepta `Uint8Array<ArrayBuffer>` (TypeScript anterior a 5.7), quitar el parámetro de tipo.
 
-- [ ] **Step 4: Commit.**
+- [ ] **Step 5: Commit.**
 
 ```bash
-git add src/components/alumna/avisos src/app/alumna/\(app\)/layout.tsx tests/alumna-push-cliente.test.ts
+git add src/components/alumna/avisos src/app/alumna/\(app\)/layout.tsx src/components/alumna/use-sign-out.ts tests/alumna-push-cliente.test.ts
 git commit -m "Avisos: este aparato se guarda y se pone al día al abrir la app, con el número en el ícono"
 ```
 
@@ -3156,7 +3404,9 @@ git commit -m "Avisos: este aparato se guarda y se pone al día al abrir la app,
 
 ### Task 15: «Sí, avísame» guarda el aparato
 
-**Solo si el 2c ya está unido a `reservas-2`** (existe `src/components/alumna/reservar/permiso-avisos.ts`). Si no, saltar esta tarea y dejar anotado en «Pendientes» del plan del 2c (`docs/superpowers/plans/2026-12-01-reservas-2c-horario-y-reservar.md`, en su rama) que, al unirse, `pedirPermisoDeAvisos` debe hacer lo del Step 1.
+**Solo si el 2c ya está unido a `reservas-2`** (existe `src/components/alumna/reservar/permiso-avisos.ts`). Si no, saltar esta tarea y dejar anotado en «Pendientes» del plan del 2c (`docs/superpowers/plans/2026-12-01-reservas-2c-horario-y-reservar.md`, en su rama) que, al unirse, `pedirPermisoDeAvisos` debe hacer lo del Step 1. Al 2026-12-01 el 2c no está unido; su plan (tarea con `permiso-avisos.ts`) trae `pedirPermisoDeAvisos` tal como lo reemplaza el Step 1, y `puedePreguntarAvisos` se queda igual.
+
+Lectura 13: en Safari, `subscribe()` va en seguida del permiso. La llave sale de la memoria que deja `PushSync` (`knownPushKey()`); solo si no está se pide al servidor. `navigator.serviceWorker.ready` ya está resuelto a esas alturas (el 2b lo registra al abrir), así que no agrega espera.
 
 **Files:**
 - Modify: `src/components/alumna/reservar/permiso-avisos.ts`
@@ -3165,7 +3415,7 @@ git commit -m "Avisos: este aparato se guarda y se pone al día al abrir la app,
 
 ```ts
 import { pushKeyAction, removeDeviceAction, saveDeviceAction } from '@/app/alumna/_acciones/avisos';
-import { saveThisDevice } from '@/components/alumna/avisos/push-cliente';
+import { knownPushKey, saveThisDevice } from '@/components/alumna/avisos/push-cliente';
 ```
 
 y reemplazar `pedirPermisoDeAvisos` por:
@@ -3185,7 +3435,8 @@ export async function pedirPermisoDeAvisos(): Promise<NotificationPermission | '
   }
   if (permission === 'granted' && 'serviceWorker' in navigator) {
     try {
-      const key = await pushKeyAction();
+      // La llave ya está en memoria (PushSync): así subscribe() sigue al permiso sin esperar al servidor (Safari).
+      const key = knownPushKey() ?? (await pushKeyAction());
       if (key) await saveThisDevice(await navigator.serviceWorker.ready, key, { save: saveDeviceAction, remove: removeDeviceAction });
     } catch {
       // Sin red o sin service worker todavía: PushSync lo guarda al abrir la app.
@@ -3245,13 +3496,14 @@ Expected: dos renglones, `VAPID_PUBLIC_KEY=B…` (87 caracteres) y `VAPID_PRIVAT
 # VAPID_PRIVATE_KEY=
 ```
 
-- [ ] **Step 3: README.** En la sección «La app de las alumnas» (la escribió la tarea 15 del 2b), agregar:
+- [ ] **Step 3: README.** En la sección «La app de las alumnas» (la escribe la tarea 15 del 2b; en `d275f23` todavía no estaba, pero con C4 cumplido ya existe), agregar:
 
 ```markdown
 ### Avisos por correo y en el celular
 
 - Cada aviso entra primero a la campana (`student_notification`); un ciclo propio (`src/lib/avisos/`) lo manda por correo y por push cada minuto y unos segundos después de que entra. Corre en producción o con `RELOJ=1`.
-- Por dónde sale cada uno: la tabla de la sección 7 de la spec, en `src/lib/avisos/canales.ts`. De 22:00 a 7:00 no sale nada salvo la reserva hecha y «Se liberó tu lugar» (reglas `avisosSilencioDesde` y `avisosSilencioHasta`).
+- Por dónde sale cada uno: la tabla de la sección 7 de la spec, en `src/lib/avisos/canales.ts`. El correo es el respaldo: sale por omisión. De 22:00 a 7:00 no sale nada salvo la reserva hecha y «Se liberó tu lugar» (reglas `avisosSilencioDesde` y `avisosSilencioHasta`).
+- El push lo recibe el mismo service worker de «Sin conexión» (`src/lib/alumna/service-worker.ts`, servido en `/sw.js`). La app vuelve a suscribir el aparato cada vez que se abre (`PushSync`), porque iPhone pierde suscripciones sin avisar.
 - Llaves: `pnpm avisos:llaves`, una vez, y a Railway como `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`. Sin ellas el servidor no arranca en producción.
 - En iPhone solo llegan con LÜMA en la pantalla de inicio. Cómo salió cada aviso queda en `email_result` y `push_result`.
 - Ver los correos: `pnpm correos:vista`.
@@ -3278,17 +3530,17 @@ Expected: sin errores.
 Run: `P build`
 Expected: compila. Si falla por `web-push`, revisar que esté en `serverExternalPackages` (tarea 6) y que ningún archivo `'use client'` importe `src/lib/avisos/push.ts`, `ciclo.ts` o `entrega.ts`.
 
-Avisar al usuario (puerto 3100) y correr las del 2b que tocan el service worker y el layout:
+Avisar al usuario (puerto 3100) y correr las del 2b que tocan el service worker, el layout de `(app)` y cerrar sesión:
 
-Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora instalable direcciones`
-Expected: PASS: el service worker se sigue registrando, enseña «Sin conexión» y da 404 por la dirección del panel.
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora instalable direcciones armazon cuenta`
+Expected: PASS: el service worker se sigue registrando y enseña «Sin conexión»; `/sw.js` da 404 por la dirección del panel; el armazón sigue renovando la sesión con `PushSync` montado; cerrar sesión sigue matando la sesión en el servidor. Las pruebas corren sin llaves VAPID: `PushSync` no llama al servidor.
 
 Run: `git log --format=%B reservas-2..HEAD | grep -ci claude`
 Expected: `0`.
 
 - [ ] **Step 6: Prueba a mano en local (opcional, con las llaves en `.env.local` y `RELOJ=1`).** Con Chrome en computadora (no pide instalar):
 
-1. Entrar a `http://reservas.localhost:3000` con el código.
+1. Entrar a `http://reservas.localhost:3000` con el código. Chrome trata `*.localhost` como seguro y deja suscribir sin https; en otro navegador, `next dev --experimental-https` (investigación, punto 13).
 2. En la consola: `await Notification.requestPermission()`.
 3. Recargar: `PushSync` guarda el aparato (revisar la fila en `push_subscription`).
 4. Meterle un aviso a mano en `student_notification`: `kind = 'pausa_aceptada'`, un título, `href = '/mis-clases'` y una `dedupe_key` nueva, fuera de las horas de silencio.
@@ -3314,27 +3566,71 @@ git commit -m "Avisos: generar las llaves, README y las horas de los avisos en l
   1. **iPhone (iOS 18 o 26) con LÜMA en la pantalla de inicio:** reservar, «Sí, avísame», permitir. Cancelar y volver a reservar una clase de más de 3 horas adelante: llega el correo de la reserva. Esperar el recordatorio (o bajar `recordatorioHoras` en `reglasReservas` para probar). Tocarlo: abre Mis clases. El número del ícono baja al abrir la app.
   2. **iPhone sin instalar:** no aparece «Sí, avísame» que no puede cumplir (eso lo decide el 2c con `pushState`); los avisos llegan por correo.
   3. **Android con Chrome, sin instalar:** igual que el iPhone instalado.
-  4. **Cerrar sesión** en el iPhone: el siguiente aviso ya no llega a ese teléfono.
+  4. **Cerrar sesión** en el iPhone: el siguiente aviso ya no llega a ese teléfono y el número del ícono se quita.
+  5. **«Sin conexión» sigue igual** con el service worker nuevo: en modo avión, abrir LÜMA desde el inicio.
 
-## Pendiente de Fable (no se ejecuta con este plan)
+## Las pantallas: tareas 17, 18 y 19 (pendientes de Fable)
 
-Las pantallas de este paquete no están redibujadas con la línea de la web (`PENDIENTES-FABLE.md`). Cuando Fable las entregue, se escribe su tarea con lo que ya deja este plan:
+**No se ejecutan con este plan ni cuentan para C7.** Ninguna está redibujada con la línea de la web (`PENDIENTES-FABLE.md`, en `research\diseno-ui-ux\alumna-linea-web-2026-11-28`). Cuando Fable entregue su dibujo, se completa la tarea con él (textos, medidas y pruebas exactas) y se ejecuta. Lo que sigue es lo que ya deja el servidor y el 2b, dónde va y qué debe probarse. Antes de diseñar o programar cualquiera: la línea de dirección y las reglas de diseño del proyecto (sin cajas ni pastillas rellenas de color para avisar).
 
-| Pantalla | Referencia de hoy | Lo que usa de aquí |
-|---|---|---|
-| La campana en Tu cuenta (celular), con el número de no leídos | `cuenta` (`cel2`) | `unreadCount()`; el hueco `bell` de `AlumnaShell` (2b) |
-| La campana en computadora | La decide la primera pasada de Fable | Lo mismo |
-| Tus avisos: «2 nuevos» o «Al día», Nuevos y Antes, «Elegir qué me avisan» abajo, la ✕ donde estaba la campana | `avisos11`, `avisos11-vistos` (`cel2`); `campana` (`app`) | `listInbox()` (leído o no), `markNoticeReadAction`, `markAllNoticesReadAction`; cada aviso lleva a su `href` |
-| El renglón «Avisos» de `MENU` | Spec, sección 5 | — |
+### Task 17: La campana — pendiente de Fable
 
-«Elegir qué me avisan» es del 2f-cierre: usa `getPrefs`, `savePrefsAction`, `pushState`, `browserEnv` y `saveThisDevice`.
+**Referencia de hoy:** `cuenta` (`cel2`) en celular. En computadora la decide la primera pasada de pantallas compartidas de Fable.
+
+**Lo que ya está:**
+- `unreadCount()` (tarea 4). El layout de `(app)` ya lee `unread` una vez por carga (tarea 14): se pasa el mismo número, sin otra consulta.
+- El hueco `bell` de `AlumnaShell` (tarea 12 del 2b): se pinta dentro de la columna del contenido (`relative`), arriba de `<main>`, en todas las pantallas con cuenta y en los dos tamaños. Si Fable la pone solo en el encabezado de Tu cuenta (celular), va en `src/app/alumna/(app)/cuenta/page.tsx` y `bell` queda solo para computadora (`hidden lg:…`).
+
+**Files (según el dibujo):**
+- Create: `src/components/alumna/avisos/campana.tsx`
+- Modify: `src/app/alumna/(app)/layout.tsx` (`<AlumnaShell … bell={<Campana unread={unread} />}>`) y, si toca, `src/app/alumna/(app)/cuenta/page.tsx`
+- Test: `tests/e2e/avisos.alumna.ts` (no confundir con `tests/e2e/avisos.spec.ts`, que es del panel)
+
+- [ ] **Step 1:** con el dibujo, la prueba de navegador que falla: la campana lleva a `/avisos`; su nombre accesible es «Avisos» y suma «, N nuevos» si hay; sin avisos nuevos no enseña número. Para la prueba, `scripts/e2e-prepare.ts` le deja a Sofía dos avisos sin leer.
+- [ ] **Step 2:** la campana, con lo que diga el dibujo.
+- [ ] **Step 3:** avisar al usuario (puerto 3100), correr `avisos armazon cuenta` en los tres proyectos de la alumna, `tsc` y `lint`; commit «Avisos: la campana».
+
+### Task 18: Tus avisos y su renglón en el menú — pendiente de Fable
+
+**Referencia de hoy:** `avisos11` y `avisos11-vistos` (`cel2`), `campana` (`app`) y la spec, sección 5: «2 nuevos» o «Al día», las secciones Nuevos y Antes, la ✕ donde estaba la campana y «Elegir qué me avisan» abajo.
+
+**Lo que ya está:**
+- `listInbox()` (leído o no, lo más nuevo primero) y `unreadCount()` (tarea 4); `markNoticeReadAction` y `markAllNoticesReadAction` (tarea 12); `setBadge()` (tarea 14).
+- `/avisos` ya es de la sección Cuenta (`ACCOUNT_NAV.also`, 2b): la barra de abajo marca Cuenta sin tocar nada.
+- `MENU` empieza vacío (2b); este paquete agrega el renglón.
+
+**Files (según el dibujo):**
+- Create: `src/app/alumna/(app)/avisos/page.tsx` (con `requireAlumna()` y `AppColumns`) y su pieza de navegador en `src/components/alumna/avisos/`
+- Modify: `src/lib/alumna/menu.ts` (`MENU`), `tests/alumna-menu.test.ts`, `tests/e2e/avisos.alumna.ts`
+
+- [ ] **Step 1: El renglón.** En `MENU`: `{ id: 'avisos', group: 'tu', href: '/avisos', title: 'Avisos', detail: <el del dibujo>, icon: Bell, order: <el del dibujo> }`. En `tests/alumna-menu.test.ts`, que sale en Tu cuenta (grupo «Tú») y en el menú de computadora. Si el dibujo le cambia el nombre, cambiar también el «Tu cuenta › Avisos» del pie del correo (`noticeEmail`, tarea 7).
+- [ ] **Step 2: La pantalla.** El servidor la arma con `listInbox()` **antes** de marcar nada, para que «Nuevos» enseñe lo que no había visto. Ya en el navegador:
+  - `markAllNoticesReadAction()`, después `setBadge(0)` y `router.refresh()`: el número de la campana lo leyó el layout al cargar y no baja solo;
+  - tocar un aviso lleva a su `href` y, si no estaba visto, `markNoticeReadAction(id)`;
+  - sin avisos: el estado vacío del dibujo.
+- [ ] **Step 3:** la prueba de navegador: con dos avisos sin leer, «2 nuevos»; al volver, «Al día» y la campana sin número; tocar un aviso abre su pantalla. Avisar al usuario (puerto 3100) y correr `avisos armazon cuenta`, `tsc` y `lint`; commit «Avisos: Tus avisos y su renglón en el menú».
+
+### Task 19: Elegir qué me avisan — pendiente de Fable, la ejecuta el 2f-cierre
+
+Es la pantalla de **C7** (2f-cierre). Aquí queda lo que debe usar; su plan la escribe con el dibujo.
+
+**Lo que ya está:** `getPrefs()` y `savePrefsAction()` (devuelve cómo quedaron todos), `pushState()`, `browserEnv()`, `readyRegistration()`, `knownPushKey()` y `saveThisDevice()`.
+
+**Lo que debe hacer** (spec, sección 7; investigación, punto 5):
+- **Por dónde:** Correo y En la app. **De qué:** Recordatorio de tu clase, Se liberó un lugar y Tu paquete está por vencer. Con los dos canales apagados, decir que los avisos solo quedan en la campana.
+- **«En la app», según `pushState()`:**
+  - `activo` o `preguntar`: el interruptor. Al encenderlo, dentro del mismo toque: `Notification.requestPermission()`, después `saveThisDevice(await navigator.serviceWorker.ready, knownPushKey() ?? await pushKeyAction(), …)` y `savePrefsAction({ app: true })`. Al apagarlo, `savePrefsAction({ app: false })`: los aparatos se quedan, porque el canal es de la alumna y no del aparato.
+  - `instalar` (iPhone o iPad sin LÜMA en su inicio): en lugar del interruptor, «Instala LÜMA en tu inicio para recibirlos», con liga a «Pon LÜMA en tu inicio» (2f-cuenta).
+  - `bloqueado`: cómo activarlo en los ajustes del teléfono.
+  - `no-disponible`: que en este navegador llegan por correo.
+- Escuchar `navigator.permissions.query({ name: 'notifications' })` y su `onchange` para no enseñar un estado viejo.
+- **La ruta** la fija el dibujo; bajo `/avisos` (por ejemplo `/avisos/elegir`) la barra sigue marcando Cuenta.
 
 ## Pendientes que deja este paquete
 
-- **2f-cierre:**
-  - «En la app» en Elegir qué me avisan: con `pushState` decide si enseña el interruptor, «Pon LÜMA en tu inicio» (`instalar`) o cómo reactivarlo en los ajustes del teléfono (`bloqueado`);
-  - al encenderlo, `saveThisDevice`; al apagarlo, `savePrefsAction({ app: false })` (los aparatos se quedan: el canal es de la alumna, no del aparato).
-- **2c:** si se ejecuta después de este paquete, que «¿Te recordamos tu clase?» use `pushState` para no salir en un iPhone sin instalar, y la tarea 15 de aquí.
+- **Fable:** la campana (tarea 17), Tus avisos con su renglón de `MENU` (tarea 18) y «Elegir qué me avisan» (tarea 19).
+- **2f-cierre:** ejecuta la tarea 19 con su dibujo: «En la app» según `pushState`, el permiso y `saveThisDevice` dentro del toque, y `permissions.onchange`.
+- **2c:** si se ejecuta después de este paquete, que «¿Te recordamos tu clase?» use `pushState` para no salir en un iPhone sin instalar, y la tarea 15 de aquí (con `knownPushKey()`).
 - **2B (el panel):** «a quién no le llegó por ningún canal» al cancelar una clase: los avisos `clase_cancelada` de esa clase cuyo `email_result` y `push_result` no son `enviado`. Editar `avisosSilencioDesde` y `avisosSilencioHasta` en Políticas.
 - **4 (WhatsApp):** un canal más en `CHANNELS`, en `student_notification_pref` y en `deliverOne`; su resultado, `whatsapp_result`.
 - **Después:** Declarative Web Push (investigación, punto 8); borrar avisos viejos de la bandeja si algún día pesa.
