@@ -54,12 +54,3 @@ describe('el menú de la cuenta', () => {
     expect(desktopMenu([])).toEqual([]);
   });
 });
-
-describe('el layout de la app', () => {
-  it('monta RefreshAlumnaSession (sin él la cookie de 90 días no se renueva)', async () => {
-    const { readFileSync } = await import('node:fs');
-    const src = readFileSync('src/app/alumna/(app)/layout.tsx', 'utf8');
-    expect(src).toContain("from '@/components/alumna/refresh-session'");
-    expect(src).toContain('<RefreshAlumnaSession />');
-  });
-});

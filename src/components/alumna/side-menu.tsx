@@ -53,7 +53,7 @@ export function SideMenu({ alumna, pass }: Props) {
         {pass}
         <div className="flex items-center gap-3 pl-2">
           <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-ink font-heading text-[17px] leading-none text-background">
-            {alumna.name.slice(0, 1).toUpperCase()}
+            {(Array.from(alumna.name)[0] ?? '').toUpperCase()}
           </span>
           <span className="min-w-0 flex-1 truncate text-[15px]">
             {alumna.name} {alumna.lastName}
@@ -61,10 +61,10 @@ export function SideMenu({ alumna, pass }: Props) {
           <button
             type="button"
             onClick={signOut}
-            disabled={leaving}
+            aria-disabled={leaving || undefined}
             aria-label="Cerrar sesión"
             title="Cerrar sesión"
-            className="grid size-11 shrink-0 place-items-center rounded-full text-(--a-txt2) outline-none transition-colors duration-300 hover:bg-(--a-sand) hover:text-ink focus-visible:ring-2 focus-visible:ring-ink disabled:opacity-50 motion-reduce:transition-none"
+            className="grid size-11 shrink-0 place-items-center rounded-full text-(--a-txt2) outline-none transition-colors duration-300 hover:bg-(--a-sand) hover:text-ink focus-visible:ring-2 focus-visible:ring-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-reduce:transition-none"
           >
             <LogOut aria-hidden className="size-[19px]" strokeWidth={1.6} />
           </button>

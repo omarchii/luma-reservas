@@ -10,6 +10,8 @@ export function useAlumnaSignOut() {
   const [leaving, setLeaving] = useState(false);
 
   async function signOut() {
+    // Un segundo toque mientras espera no hace nada (los botones usan aria-disabled, que no bloquea el clic).
+    if (leaving) return;
     setLeaving(true);
     const { error } = await alumnaAuthClient.signOut().catch(() => ({ error: {} }));
     if (error) {
@@ -17,7 +19,7 @@ export function useAlumnaSignOut() {
       setLeaving(false);
       return;
     }
-    // Con la página completa: lo que sigue se pinta ya sin su sesión.
+    // `replace` y no `push`: con «Atrás» no debe regresar a la pantalla de cuando tenía sesión. Además carga la página completa.
     window.location.replace('/');
   }
 

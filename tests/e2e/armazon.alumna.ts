@@ -26,6 +26,13 @@ test.describe('El armazón', () => {
     await revisarAccesibilidad(page);
   });
 
+  test('al abrir la app se renueva su sesión de 90 días', async ({ page }) => {
+    // Lo hace RefreshAlumnaSession, montado en el layout de la app: sin él la cookie no se renueva.
+    const renovada = page.waitForRequest('**/api/alumna/auth/get-session');
+    await visit(page, '/');
+    await renovada;
+  });
+
   test('con sesión, Entrar lleva a donde iba', async ({ page }) => {
     await page.goto('/entrar?volver=/paquetes');
     await expect(page).toHaveURL(/\/paquetes$/);
