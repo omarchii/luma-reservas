@@ -34,7 +34,7 @@ Se comparó el plan con el código real del armazón (tarea 12, `b65b01c`), Tu c
 - Lectura 16 (nueva): cómo convive el push con el service worker del 2b.
 - Lectura 13 y tarea 14: se espera a que el service worker controle la página antes de suscribir; la llave queda en memoria para que «Sí, avísame» se suscriba sin ir al servidor entre el permiso y la suscripción; cerrar sesión quita el número del ícono.
 - Lectura 17 y tarea 6 (investigación, punto 3): un reintento corto ante 429 o 5xx.
-- Lectura 18: el correo como respaldo y el único aviso que solo va a la app.
+- Lectura 18: el correo como respaldo. «Se acabó el tiempo» sigue solo en la app; en su lugar, «Se liberó tu lugar» dice hasta qué hora dura (tarea 7, Step 5) y la pantalla «Se acabó el tiempo» queda anotada para Fable (2e-espera).
 - Tarea 13: la prueba revisa también que «Sin conexión» siga igual.
 - Tarea 16: las pruebas de navegador del armazón y de Tu cuenta, porque el layout y cerrar sesión cambian.
 - La migración ya no lleva número (tarea 1).
@@ -180,7 +180,11 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
     - al cambiar el texto del service worker, el navegador instala la versión nueva en la siguiente visita (la ruta va con `no-cache`), y `skipWaiting` y `clients.claim` la ponen a trabajar de inmediato. Como el 2b y el 2e llegan juntos a producción, nadie tendrá el service worker viejo, sin `push`;
     - suscribirse y ponerse al día al abrir (`PushSync`) va en `src/app/alumna/(app)/layout.tsx`, solo con sesión. Entrar y el horario sin cuenta tienen el service worker, pero no suscriben.
 17. **Un reintento corto ante 429 o 5xx** (investigación, punto 3). Si el servicio de push responde 429 (demasiados envíos a ese aparato) o un error 5xx, se espera 2 segundos y se intenta una vez más; si vuelve a fallar, queda `fallo`. El correo y la campana ya lo cubren. 404 y 410 dan de baja el aparato y no se reintentan; 400, 403 y 413 tampoco.
-18. **El correo siempre de respaldo** (investigación, punto 10). Sale por omisión: el interruptor de correo nace encendido, y todo aviso que va a la app va también por correo, menos «Se acabó el tiempo». Ese solo va a la app, como dice la tabla de la sección 7; si no tiene aparato, queda en la campana (`sin_aparato`). **Por decidir con el usuario antes de ejecutar:** si «correo siempre de respaldo» debe incluirlo, se cambia su renglón en `CHANNELS` (tarea 2) y la tabla de la spec. No es push silencioso: cada push enseña su aviso.
+18. **El correo siempre de respaldo** (investigación, punto 10). Sale por omisión: el interruptor de correo nace encendido, y todo aviso que va a la app va también por correo, menos «Se acabó el tiempo». **Ese sigue solo en la app y la campana**, como dice la tabla de la sección 7; si no tiene aparato, queda en la campana (`sin_aparato`). Lo decidió el usuario el 2026-12-01. Por correo sería una mala noticia sin nada que hacer, llegaría tarde (no sale en horas de silencio) y duplicaría correos. La confusión de quien lee tarde «Se liberó tu lugar» se resuelve de otra forma:
+    - **el aviso dice hasta cuándo** («… Tienes hasta las 9:30 AM para tomarlo.»), por correo, en la app y en la campana (tarea 7, Step 5). Si lo lee tarde, ya sabe que se le pasó;
+    - **la pantalla de la clase lo explica:** si llega desde ese aviso con la oferta ya vencida, `/clase/[id]` enseña «Se acabó el tiempo» (`espera-tiempo` en la spec), con las clases de ese día que sí tienen lugar y anotarse otra vez. Es del 2e-espera y está pendiente de Fable («Pendientes que deja este paquete»).
+
+    No es push silencioso: cada push enseña su aviso.
 
 ## Nombres que usan los paquetes siguientes
 
@@ -1422,10 +1426,11 @@ git commit -m "Avisos: las llaves VAPID y el envío push con web-push 3.6.7"
 
 ### Task 7: El correo de cada aviso
 
-Lectura 11.
+Lecturas 11 y 18.
 
 **Files:**
 - Modify: `src/lib/email/templates.ts`, `scripts/vista-correos.ts`
+- Modify (Step 5): `src/lib/booking/notices.ts` (`lugarLiberado`), `src/lib/booking/offers.ts` (`offerFreePlaces`), `tests/booking-waitlist.test.ts`
 - Test: `tests/email-aviso.test.ts`
 
 - [ ] **Step 1: La prueba, que falla.** Crear `tests/email-aviso.test.ts`:
@@ -1517,7 +1522,7 @@ y agregar dentro de `correos`, después de `'codigo-alumna'`:
 
 ```ts
   'aviso-recordatorio': noticeEmail({ title: 'Tu clase es hoy', body: '6:00 PM con Gaby · Reformer 3', url: 'https://reservas.lumapilates.mx/mis-clases', button: 'Ver mis clases', footer, assetsBase }),
-  'aviso-lugar': noticeEmail({ title: 'Se liberó tu lugar', body: 'Jue 26 nov · 9:00 AM con Gaby', url: 'https://reservas.lumapilates.mx/clase/abc', button: 'Ver la clase', footer, assetsBase }),
+  'aviso-lugar': noticeEmail({ title: 'Se liberó tu lugar', body: 'Jue 26 nov · 9:00 AM con Gaby. Tienes hasta las 7:42 AM para tomarlo.', url: 'https://reservas.lumapilates.mx/clase/abc', button: 'Ver la clase', footer, assetsBase }),
   'aviso-vence': noticeEmail({ title: 'Tu paquete vence el 28 nov', body: 'Te quedan 3 de 12 clases', url: 'https://reservas.lumapilates.mx/paquetes', button: 'Ver paquetes', footer, assetsBase }),
 ```
 
@@ -1532,6 +1537,60 @@ Expected: sin errores.
 ```bash
 git add src/lib/email/templates.ts scripts/vista-correos.ts tests/email-aviso.test.ts
 git commit -m "Avisos: el correo de cada aviso, con la base de los correos del estudio"
+```
+
+- [ ] **Step 5: «Se liberó tu lugar» dice hasta cuándo (lectura 18).** Toca código del 2a: `offerFreePlaces` (`src/lib/booking/offers.ts`) ya calcula `expiresAt`, lo que dura la oferta (`esperaMinutosOferta`, nunca más allá del inicio de la clase), pero el aviso no lo dice. «Se acabó el tiempo» no cambia.
+
+La prueba, que falla. En `tests/booking-waitlist.test.ts`, en «se le ofrece a la primera, con 30 minutos y ese reformer apartado» (`T` es el 24 nov a las 9:00 de Cancún), cambiar el `body` esperado por:
+
+```ts
+    expect(n).toMatchObject({ title: 'Se liberó tu lugar', body: 'Mié 25 nov · 6:00 PM con Gaby. Tienes hasta las 9:30 AM para tomarlo.', href: `/clase/${cls}` });
+```
+
+Run: `P test tests/booking-waitlist.test.ts`
+Expected: FAIL: el texto no trae la hora límite.
+
+En `src/lib/booking/notices.ts`, cambiar el import de `./time` por:
+
+```ts
+import { addDays, dayMonth, studioTime, timeLabel } from './time';
+```
+
+y `lugarLiberado` por:
+
+```ts
+  /**
+   * La oferta de la lista de espera. Dice hasta qué hora puede tomarla: si lee el aviso tarde, ya sabe que se le pasó
+   * (lectura 18 del plan del 2e). «Se acabó el tiempo» sigue solo en la app.
+   */
+  lugarLiberado: (entryId: string, classId: string, c: ClassLabel, expiresAt: Date): Notice => ({
+    kind: 'lugar_liberado',
+    title: 'Se liberó tu lugar',
+    body: `${c.when} con ${c.coach}. Tienes hasta las ${timeLabel(studioTime(expiresAt))} para tomarlo.`,
+    href: `/clase/${classId}`,
+    dedupeKey: `liberado:${entryId}`,
+  }),
+```
+
+En `src/lib/booking/offers.ts`, dentro de `offerFreePlaces`, pasarle la hora:
+
+```ts
+    await notifyStudent(tx, next.studentId, notices.lugarLiberado(next.id, cls.id, await classLabel(tx, cls), expiresAt));
+```
+
+La hora sola basta, sin el día: el aviso sale en cuanto se ofrece el lugar (no espera las horas de silencio, lectura 3) y la oferta dura de 5 a 240 minutos, así que la hora límite siempre cae en las horas que siguen.
+
+Run: `P test tests/booking-waitlist.test.ts tests/booking-clock.test.ts tests/avisos-canales.test.ts`
+Expected: PASS.
+
+Run: `P exec tsc --noEmit` y `P lint`
+Expected: sin errores (`lugarLiberado` solo se llama en `offers.ts`).
+
+- [ ] **Step 6: Commit.**
+
+```bash
+git add src/lib/booking/notices.ts src/lib/booking/offers.ts tests/booking-waitlist.test.ts
+git commit -m "Avisos: «Se liberó tu lugar» dice hasta qué hora puede tomarlo"
 ```
 
 ---
@@ -3630,6 +3689,7 @@ Es la pantalla de **C7** (2f-cierre). Aquí queda lo que debe usar; su plan la e
 
 - **Fable:** la campana (tarea 17), Tus avisos con su renglón de `MENU` (tarea 18) y «Elegir qué me avisan» (tarea 19).
 - **2f-cierre:** ejecuta la tarea 19 con su dibujo: «En la app» según `pushState`, el permiso y `saveThisDevice` dentro del toque, y `permissions.onchange`.
+- **2e-espera (pantallas, pendiente de Fable):** «Se acabó el tiempo» (`espera-tiempo`, `/clase/[id]`) también cuando llega desde el aviso, el correo o la campana de «Se liberó tu lugar» con la oferta ya vencida: dice que se le pasó, enseña las clases de ese día que sí tienen lugar y deja anotarse otra vez (lectura 18). Anotarlo en `PENDIENTES-FABLE.md` cuando se escriba el plan del 2e-espera.
 - **2c:** si se ejecuta después de este paquete, que «¿Te recordamos tu clase?» use `pushState` para no salir en un iPhone sin instalar, y la tarea 15 de aquí (con `knownPushKey()`).
 - **2B (el panel):** «a quién no le llegó por ningún canal» al cancelar una clase: los avisos `clase_cancelada` de esa clase cuyo `email_result` y `push_result` no son `enviado`. Editar `avisosSilencioDesde` y `avisosSilencioHasta` en Políticas.
 - **4 (WhatsApp):** un canal más en `CHANNELS`, en `student_notification_pref` y en `deliverOne`; su resultado, `whatsapp_result`.
