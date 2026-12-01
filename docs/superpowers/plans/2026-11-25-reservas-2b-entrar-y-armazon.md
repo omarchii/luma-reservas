@@ -30,7 +30,7 @@
 | 4 Límite de códigos | Hecha y revisada | `3be59ba`, `5b83b7a` |
 | 5 Correo del código | Hecha y revisada | `07219a4` |
 | 6 Cuentas de alumna (Better Auth) | Hecha y revisada | `1083c46`, `cfeede8`, `502211d` |
-| 7 La alumna en el servidor | Hecha y revisada; **faltan los menores de abajo** | `b7e2b44`, `a4f25ed` |
+| 7 La alumna en el servidor | Hecha y revisada, con sus menores (2026-12-01) | `b7e2b44`, `a4f25ed`; menores `e68a246`, `b94ec09` |
 | 8 Salud | Hecha y revisada | `51d2280`, `a02ca7e` |
 | 9 Piezas de la línea | Hecha y revisada (en worktree aparte, unida) | `844bc96`, `1bcd4b4`, `ff89e20`, unión `68a90df` |
 | 16 Horario real | Hecha y revisada (en worktree aparte, unida) | `a1c3571`, unión `410a4a4` |
@@ -60,7 +60,12 @@
   - El código, los campos con error y la lista de países muestran el foco.
   - `AButton` con `loading` usa `aria-disabled` (ver los ajustes al inicio de la tarea 11).
 
-**Menores de la T7 pendientes (hacerlos antes de la tarea 10, con Opus en high, en `r-2b`):**
+**Menores de la T7: hechos y revisados el 2026-12-01** (`e68a246` y los arreglos de la revisión en `b94ec09`; suite de lógica 1252/1252, `tsc` y lint sin errores). Dos diferencias con el texto, aceptadas en la revisión:
+
+- `@/lib/action-result` y `@/lib/view-as` se permiten solo como `import type` (tres archivos de la alumna usan el tipo `ActionResult`); cualquier importación de valor falla.
+- El logger de Better Auth de la alumna (`src/lib/alumna-auth.ts`) también resume los objetos con `errorSummary`: cuando Google rechaza el código, Better Auth registra un objeto y no un `Error`. `error_description` solo sale junto a un `error` válido.
+
+Lo que pedía cada uno:
 
 1. `getAlumna`: un `APIError` 401 de Better Auth (sesión borrada a media renovación) devuelve `null` en vez de `AlumnaSessionError`; poner `unstable_rethrow(err)` al principio de ese `catch`; un comentario sobre el dibujo que sigue a una acción (trae `next-action`).
 2. `errorSummary` (`safe-log.ts`): agregar `status` y `body.code` cuando existan, y de un objeto dejar pasar solo `error` y `error_description` si son texto, para poder diagnosticar «Continuar con Google».
