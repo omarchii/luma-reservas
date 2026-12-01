@@ -23,6 +23,8 @@ const ALLOWED: Record<string, string> = {
 /** Acciones sin sesión: las autoriza otra cosa. Nunca leen la sesión, así que "Ver como" no las toca. */
 const NO_SESSION: Record<string, string> = {
   'app/confirmar-correo/actions.ts': 'Confirmar el correo: lo autoriza el enlace de un solo uso que llegó al correo nuevo.',
+  'app/alumna/_acciones/entrada.ts':
+    'Qué paso de la primera vez le falta a la alumna: lee su propia sesión (getAlumna), no la del equipo, y no guarda nada.',
 };
 
 const SESSION_READ = /\b(requireMember|getCurrentMember|requirePanelSession|getPanelSession)\s*\(/;
@@ -99,13 +101,22 @@ describe('guardia de escritura en "Ver como"', () => {
     }
   });
 
-  it('toda acción exportada de un archivo "use server" pasa por runAction o runReadAction', () => {
+  // Las de la alumna (src/app/alumna) pasan por runAlumnaAction: su sesión es otra y ahí no existe «Ver como».
+  it('toda acción exportada de un archivo "use server" pasa por runAction o runReadAction (las de la alumna, por runAlumnaAction)', () => {
     for (const { rel, code } of files) {
       if (!/^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '')) continue;
       if (ALLOWED[rel] || NO_SESSION[rel]) continue;
+      const alumna = rel.startsWith('app/alumna/');
       for (const a of exportedActions(code)) {
-        expect(/\b(runAction|runReadAction)\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAction ni runReadAction`).toBe(true);
+        if (alumna) expect(/\brunAlumnaAction\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAlumnaAction`).toBe(true);
+        else expect(/\b(runAction|runReadAction)\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAction ni runReadAction`).toBe(true);
       }
+    }
+  });
+
+  it('la app de la alumna nunca lee la sesión del equipo', () => {
+    for (const { rel, code } of files.filter((f) => f.rel.startsWith('app/alumna/'))) {
+      expect(SESSION_READ.test(code) || /\b(runAction|runReadAction)\s*\(/.test(code), rel).toBe(false);
     }
   });
 });

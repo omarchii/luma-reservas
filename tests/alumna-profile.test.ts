@@ -1,0 +1,101 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { student } from '@/db/schema';
+import { TERMS_VERSION } from '@/lib/alumna/legal';
+import { isProfileComplete, saveProfile, splitName } from '@/lib/alumna/profile';
+import { loadAlumna } from '@/lib/alumna/student';
+import { createTestDb } from './helpers/db';
+
+// 25 de noviembre, 10:30 PM en Cancún (UTC-5): en UTC ya es 26.
+const NOW = new Date('2026-11-26T03:30:00Z');
+const DATOS = { name: ' Sofía ', lastName: 'Martínez', phone: '998 214 5530', birthDate: '1995-03-14' };
+
+let db: Db;
+let id: string;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  id = randomUUID();
+  await db.insert(student).values({ id, name: '', email: 'sofia@prueba.mx', emailVerified: true });
+});
+
+const row = async () => (await db.select().from(student).where(eq(student.id, id)))[0];
+
+describe('guardar sus datos', () => {
+  it('los deja limpios, con el celular en un solo formato', async () => {
+    await saveProfile(db, id, DATOS, NOW);
+    expect(await row()).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 214 5530', birthDate: '1995-03-14' });
+  });
+
+  it('la primera vez anota que aceptó los términos y desde cuándo es alumna, con el día de Cancún', async () => {
+    await saveProfile(db, id, DATOS, NOW);
+    const s = await row();
+    expect(s.termsAcceptedAt?.toISOString()).toBe(NOW.toISOString());
+    expect(s.termsVersion).toBe(TERMS_VERSION);
+    expect(s.memberSince).toBe('2026-11-25');
+  });
+
+  it('guardar otra vez no mueve la fecha de los términos ni el «alumna desde»', async () => {
+    await saveProfile(db, id, DATOS, NOW);
+    await saveProfile(db, id, { ...DATOS, name: 'Sofi' }, new Date('2027-01-10T15:00:00Z'));
+    const s = await row();
+    expect(s.name).toBe('Sofi');
+    expect(s.termsAcceptedAt?.toISOString()).toBe(NOW.toISOString());
+    expect(s.memberSince).toBe('2026-11-25');
+  });
+
+  it.each([
+    [{ ...DATOS, name: '  ' }, 'name', 'Escribe tu nombre.'],
+    [{ ...DATOS, lastName: '' }, 'lastName', 'Escribe tu apellido.'],
+    [{ ...DATOS, phone: '' }, 'phone', 'Escribe tu celular.'],
+    [{ ...DATOS, phone: '998 21' }, 'phone', 'Revisa tu celular: le faltan o le sobran números.'],
+    [{ ...DATOS, phone: 'mi celular' }, 'phone', 'Revisa tu celular: le faltan o le sobran números.'],
+    [{ ...DATOS, birthDate: '' }, 'birthDate', 'Escribe tu fecha de nacimiento.'],
+    [{ ...DATOS, birthDate: '1995-02-30' }, 'birthDate', 'Revisa tu fecha de nacimiento.'],
+    [{ ...DATOS, birthDate: '2026-11-26' }, 'birthDate', 'Revisa tu fecha de nacimiento.'],
+    [{ ...DATOS, birthDate: '1850-01-01' }, 'birthDate', 'Revisa tu fecha de nacimiento.'],
+  ])('rechaza %j y dice en qué campo', async (datos, field, message) => {
+    await expect(saveProfile(db, id, datos, NOW)).rejects.toMatchObject({ field, message });
+    expect((await row()).termsAcceptedAt).toBeNull();
+  });
+
+  it('si la cuenta no existe, lo dice sin tecnicismos', async () => {
+    await expect(saveProfile(db, 'no-existe', DATOS, NOW)).rejects.toMatchObject({ message: 'No encontramos tu cuenta. Entra de nuevo.' });
+  });
+});
+
+describe('¿ya completó sus datos?', () => {
+  it('solo con nombre, apellido, celular, nacimiento y términos', async () => {
+    expect(isProfileComplete(await row())).toBe(false);
+    await saveProfile(db, id, DATOS, NOW);
+    expect(isProfileComplete(await row())).toBe(true);
+    await db.update(student).set({ phone: null }).where(eq(student.id, id));
+    expect(isProfileComplete(await row())).toBe(false);
+  });
+});
+
+describe('repartir el nombre que llega de Google', () => {
+  it.each([
+    ['Sofía Martínez López', { name: 'Sofía', lastName: 'Martínez López' }],
+    ['  Sofía  ', { name: 'Sofía', lastName: '' }],
+    ['', { name: '', lastName: '' }],
+  ])('%j', (full, parts) => {
+    expect(splitName(full)).toEqual(parts);
+  });
+});
+
+describe('leer a la alumna', () => {
+  it('trae sus datos y si ya los completó', async () => {
+    expect(await loadAlumna(db, id)).toMatchObject({ id, email: 'sofia@prueba.mx', name: '', profileComplete: false, healthAskedAt: null, firstTime: { key: 'datos', name: 'Tus datos', n: 1, of: 2 } });
+    await saveProfile(db, id, DATOS, NOW);
+    expect(await loadAlumna(db, id)).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+52 998 214 5530', memberSince: '2026-11-25', profileComplete: true, firstTime: { key: 'conocete', name: 'Conócete', n: 2, of: 2 } });
+  });
+
+  it('una cuenta desactivada o que no existe no es nadie', async () => {
+    await db.update(student).set({ active: false }).where(eq(student.id, id));
+    expect(await loadAlumna(db, id)).toBeNull();
+    expect(await loadAlumna(db, 'no-existe')).toBeNull();
+  });
+});

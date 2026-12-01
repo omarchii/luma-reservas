@@ -1,0 +1,18 @@
+'use server';
+
+import { db } from '@/db';
+import type { ActionResult } from '@/lib/action-result';
+import { runAlumnaAction } from '@/lib/alumna/action';
+import { saveProfile } from '@/lib/alumna/profile';
+
+/** Tus datos: guarda sus datos y, la primera vez, que aceptó Términos y Privacidad. */
+export async function saveProfileAction(raw: unknown): Promise<ActionResult> {
+  return runAlumnaAction(
+    async (alumna) => {
+      await saveProfile(db, alumna.id, raw, new Date());
+      return undefined;
+    },
+    // Nombre, celular y nacimiento: si la base falla, su error (con esos valores) no va al registro.
+    { allowIncomplete: true, sensitive: true },
+  );
+}
