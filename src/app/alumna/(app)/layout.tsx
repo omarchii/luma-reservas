@@ -1,12 +1,22 @@
 import { redirect } from 'next/navigation';
+import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
+import { AlumnaShell } from '@/components/alumna/shell';
 import { getAlumna } from '@/lib/alumna/session';
 
 /**
- * Las pantallas de la app. Sin cuenta, cada página decide (el horario sin cuenta o mandar a Entrar).
- * Con cuenta y un paso pendiente de la primera vez, primero ese paso. El armazón se pone aquí (tarea 12).
+ * Las pantallas de la app, dentro del armazón. Sin cuenta no hay armazón: cada página decide (el horario sin cuenta
+ * o mandar a Entrar). Con cuenta y un paso pendiente de la primera vez, primero ese paso.
+ * Aquí se pasan los huecos del armazón: `pass` (el saldo, 2c) y `bell` (la campana, 2e).
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const alumna = await getAlumna();
-  if (alumna?.firstTime) redirect('/entrar');
-  return children;
+  if (!alumna) return children;
+  if (alumna.firstTime) redirect('/entrar');
+  return (
+    <>
+      {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}
+      <RefreshAlumnaSession />
+      <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }}>{children}</AlumnaShell>
+    </>
+  );
 }
