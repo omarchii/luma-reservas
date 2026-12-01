@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { authMessage } from '@/lib/alumna/auth-messages';
 import { inAppBrowser } from '@/lib/alumna/in-app';
 import { safeReturn } from '@/lib/alumna/safe-return';
 
@@ -43,5 +44,20 @@ describe('dentro de Instagram o Facebook', () => {
     expect(inAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1')).toBeNull();
     expect(inAppBrowser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36')).toBeNull();
     expect(inAppBrowser('')).toBeNull();
+  });
+});
+
+describe('lo que se le dice cuando algo no sale al entrar', () => {
+  it.each([
+    [{ status: 400, code: 'INVALID_OTP' }, 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?'],
+    [{ status: 400, code: 'OTP_EXPIRED' }, 'Ese código ya venció. Pide uno nuevo.'],
+    [{ status: 403, code: 'TOO_MANY_ATTEMPTS' }, 'Ese código ya no sirve. Pide uno nuevo.'],
+    [{ status: 403, code: 'CUENTA_DESACTIVADA' }, 'Tu cuenta está en pausa. Escríbenos y lo vemos.'],
+    [{ status: 429, code: 'DEMASIADOS_CODIGOS' }, 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.'],
+    [{ status: 429 }, 'Hiciste varios intentos. Espera un minuto y vuelve a intentar.'],
+    [{ status: 500 }, 'Algo falló de nuestro lado. Intenta de nuevo en un momento.'],
+    [{}, 'No pudimos conectar. Revisa tu internet e intenta de nuevo.'],
+  ])('%j', (error, message) => {
+    expect(authMessage(error)).toBe(message);
   });
 });

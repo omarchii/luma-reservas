@@ -30,7 +30,7 @@ export function AConsent({ id, checked, onChange, error, children }: Props) {
         <label
           htmlFor={id}
           aria-hidden
-          className="mt-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-lg border border-(--a-field) text-transparent transition-colors duration-300 peer-checked:border-ink peer-checked:bg-ink peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background peer-aria-invalid:border-em motion-reduce:transition-none"
+          className="mt-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-[8px] border border-(--a-field) text-transparent transition-colors duration-300 peer-checked:border-ink peer-checked:bg-ink peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background peer-aria-invalid:border-em motion-reduce:transition-none"
         >
           <Check className="size-4" strokeWidth={2.4} />
         </label>

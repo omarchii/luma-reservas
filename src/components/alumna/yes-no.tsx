@@ -23,7 +23,11 @@ export function AYesNo({ id, question, icon: Icon, value, onChange }: Props) {
   return (
     <div className="flex items-center justify-between gap-3">
       <p id={id} className="flex min-w-0 items-center gap-2.5 text-[17px] leading-normal font-medium text-ink">
-        {Icon ? <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.6} /> : null}
+        {Icon ? (
+          <span aria-hidden className="grid size-5 shrink-0 place-items-center">
+            <Icon className="size-[17px]" strokeWidth={1.6} />
+          </span>
+        ) : null}
         {question}
       </p>
       <div role="group" aria-labelledby={id} className="flex shrink-0 gap-2">
