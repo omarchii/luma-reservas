@@ -25,6 +25,11 @@ describe('a dónde regresar al terminar de entrar', () => {
     expect(safeReturn(path)).toBe('/');
   });
 
+  // /entrar?volver=/a&volver=/b llega como lista: no es una dirección, y no debe tumbar la página.
+  it.each([[['/a', '/b']], [[]], [5], [{}], [true]])('%j (no es un texto) lleva al horario', (value) => {
+    expect(safeReturn(value)).toBe('/');
+  });
+
   it('regresa la ruta ya resuelta, con su búsqueda y su ancla', () => {
     expect(safeReturn('/x/../clase/8f0c2a?lugar=3#arriba')).toBe('/clase/8f0c2a?lugar=3#arriba');
   });

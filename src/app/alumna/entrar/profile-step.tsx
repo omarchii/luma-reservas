@@ -67,7 +67,7 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
           </legend>
           <div className="grid grid-cols-[minmax(0,90fr)_minmax(0,169fr)_minmax(0,112fr)] gap-2.5">
             <AInput aria-label="Día" inputMode="numeric" autoComplete="bday-day" placeholder="Día" maxLength={2} value={day} onChange={(e) => setDay(digits(e.target.value))} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'nacimiento-error' : undefined} className="px-4" />
-            <select aria-label="Mes" autoComplete="bday-month" value={month} onChange={(e) => setMonth(e.target.value)} aria-invalid={birthError ? true : undefined} className={cn(A_SELECT, !month && 'text-ink/50')}>
+            <select aria-label="Mes" autoComplete="bday-month" value={month} onChange={(e) => setMonth(e.target.value)} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'nacimiento-error' : undefined} className={cn(A_SELECT, !month && 'text-ink/50')}>
               <option value="">Mes</option>
               {MONTHS.map((m, i) => (
                 <option key={m} value={String(i + 1).padStart(2, '0')}>
@@ -75,7 +75,7 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
                 </option>
               ))}
             </select>
-            <AInput aria-label="Año" inputMode="numeric" autoComplete="bday-year" placeholder="Año" maxLength={4} value={year} onChange={(e) => setYear(digits(e.target.value))} aria-invalid={birthError ? true : undefined} className="px-4" />
+            <AInput aria-label="Año" inputMode="numeric" autoComplete="bday-year" placeholder="Año" maxLength={4} value={year} onChange={(e) => setYear(digits(e.target.value))} aria-invalid={birthError ? true : undefined} aria-describedby={birthError ? 'nacimiento-error' : undefined} className="px-4" />
           </div>
           {birthError ? <AFieldError id="nacimiento-error">{birthError}</AFieldError> : null}
         </fieldset>

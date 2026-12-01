@@ -11,7 +11,7 @@ import { EntrarFlow } from './entrar-flow';
 
 export const metadata: Metadata = { title: 'Entrar' };
 
-type Search = { volver?: string; error?: string | string[] };
+type Search = { volver?: string | string[]; error?: string | string[] };
 
 export default async function EntrarPage({ searchParams }: { searchParams: Promise<Search> }) {
   const { volver, error } = await searchParams;
@@ -31,7 +31,7 @@ export default async function EntrarPage({ searchParams }: { searchParams: Promi
       google={googleEnabled()}
       inApp={inAppBrowser((await headers()).get('user-agent') ?? '')}
       // Better Auth regresa con ?error=… (unable_to_create_user, unable_to_create_session…) a nuestro errorCallbackURL.
-      googleFailed={!!error}
+      googleFailed={googleEnabled() && !!error}
       start={start}
       backdrop={
         <Vitrina>

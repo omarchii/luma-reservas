@@ -30,6 +30,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   const [shake, setShake] = useState(0);
   const [sentAgain, setSentAgain] = useState(false);
   const [wait, setWait] = useState(RESEND_SECONDS);
+  const [resending, setResending] = useState(false);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -64,8 +65,12 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   }
 
   async function resend() {
+    // Dos toques seguidos mandarían dos códigos.
+    if (resending) return;
+    setResending(true);
     setError(null);
     const { error: failed } = await alumnaAuthClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }).catch(offline);
+    setResending(false);
     if (failed) {
       setError(authMessage(failed));
       return;

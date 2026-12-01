@@ -127,6 +127,9 @@ test.describe('Entrar', () => {
     await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    // Tocar afuera tampoco la cierra.
+    await page.mouse.click(8, 8);
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
     await expect(hoja.getByText(correoDe(page, 'otro-correo'))).toBeVisible();
 
     await hoja.getByRole('button', { name: 'Usar otro correo' }).click();

@@ -47,18 +47,22 @@ type Props = {
   backdrop: ReactNode;
 };
 
-export function EntrarFlow({ next, google, inApp, googleFailed, start, backdrop }: Props) {
+export function EntrarFlow({ next, google, inApp, googleFailed: googleFailedAtLoad, start, backdrop }: Props) {
+  // El aviso de Google solo sale al regresar de Google; al pedir un código ya no vuelve.
+  const [googleFailed, setGoogleFailed] = useState(googleFailedAtLoad);
   const [view, setView] = useState<View>(start ? { kind: 'paso', step: start.step } : { kind: 'correo' });
   const [email, setEmail] = useState(start?.account.email ?? '');
   const [account, setAccount] = useState<Account>(start?.account ?? { email: '', name: '', lastName: '' });
 
   // Con la página completa, no con el enrutador: así lo que sigue se pinta ya con (o sin) su sesión.
   const go = (to: string) => window.location.assign(to);
+  // Volver a Entrar sin perder la clase a la que iba.
+  const entrar = next === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(next)}`;
 
   /** Después de entrar o de terminar un paso: el paso que sigue o, si ya no hay, a donde iba. */
   async function advance() {
     const state = await entryStateAction().catch(() => null);
-    if (!state) return go('/entrar');
+    if (!state) return go(entrar);
     if (!state.step) return go(next);
     setAccount({ email: state.email, name: state.name, lastName: state.lastName });
     setView({ kind: 'paso', step: state.step });
@@ -66,7 +70,7 @@ export function EntrarFlow({ next, google, inApp, googleFailed, start, backdrop 
 
   async function leave() {
     await alumnaAuthClient.signOut().catch(() => undefined);
-    go('/entrar');
+    go(entrar);
   }
 
   // Los pasos de la primera vez no se cierran: esto solo corre en Entrar y en el código.
@@ -90,6 +94,7 @@ export function EntrarFlow({ next, google, inApp, googleFailed, start, backdrop 
             onEmail={setEmail}
             onSent={(value) => {
               setEmail(value);
+              setGoogleFailed(false);
               setView({ kind: 'codigo' });
             }}
             next={next}
