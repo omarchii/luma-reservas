@@ -12,6 +12,8 @@
 
 **Escrito el 2026-12-01** desde la rama `reservas-2c`, salida de `3ff0dc8` (el plan del 2b corregido), mientras otra sesión programa el 2b. **Antes de ejecutarlo hay que revisarlo contra lo que haya quedado del 2b** (sección «Antes de empezar»): este plan usa sus nombres y sus piezas tal como los dejó escritos su plan, y el 2b puede cambiarlos al programarse.
 
+**Revisado el 2026-12-01** por un revisor aparte (informe en `luma\research\revisiones\plan-2c-2026-12-01.md`) y corregido con lo que decidió el usuario: el aviso de «sin clases» solo a quien se le acabaron, una vez cada vez que se le acaban (lectura 9); el horario enseña todo lo que ya se puede reservar, de hoy a hoy + `abreDias` (lectura 1); el último lugar ganado por otra deja la clase llena (lectura 10); una sola cuenta de lugares en `src/lib/booking/core.ts` (tarea 3); `volver` también con un paso pendiente de la primera vez (tarea 12); «lugar tomado» se prueba desde la tarea 12; C6 ya no espera a Fable.
+
 ---
 
 ## Reglas para todas las tareas
@@ -62,7 +64,10 @@ El 2b se programó después de escribir este plan. Antes de la tarea 1:
 | Ayudantes de navegador: `ALUMNA`, `SOFIA`, `esComputadora`, `pedirCodigo`, `escribirCodigo`, `visit`, `revisarAccesibilidad` | `tests/e2e/alumna-helpers.ts` | `grep -n "export" tests/e2e/alumna-helpers.ts` |
 | La constante `datos` y las alumnas de prueba (Sofía, Carla) | `scripts/e2e-prepare.ts` | `grep -n "const datos\|sofia@prueba.mx" scripts/e2e-prepare.ts` |
 | El proyecto `alumna-preparar` con `testMatch: /alumna\.setup\.ts/` | `playwright.config.ts` | `grep -n "alumna-preparar" playwright.config.ts` |
-| La prueba que espera «Horario» como título | `tests/e2e/armazon.alumna.ts` | `grep -n "name: 'Horario'" tests/e2e/*.alumna.ts` |
+| Las pruebas que esperan «Horario» como título (la tarea 10 las cambia todas) | `tests/e2e/armazon.alumna.ts`, `entrar.alumna.ts` y las que agreguen las tareas 13 a 15 del 2b | `grep -n "name: 'Horario'" tests/e2e/*.alumna.ts` |
+| `RefreshAlumnaSession` montado en el layout `(app)` (la tarea 10 lo deja ahí) | `src/app/alumna/(app)/layout.tsx` | `grep -n "RefreshAlumnaSession" "src/app/alumna/(app)/layout.tsx"` |
+| El proxy reescribe la dirección de la alumna con `NextResponse.rewrite(url)` (la tarea 12 le agrega un encabezado) | `src/proxy.ts`, `src/lib/alumna/host.ts` | `grep -n "route.kind === 'rewrite'" -A4 src/proxy.ts` |
+| Entrar respeta `volver` también a la mitad de la primera vez | `src/app/alumna/entrar/page.tsx` | `grep -n "safeReturn(volver)" src/app/alumna/entrar/page.tsx` |
 
 - [ ] Revisar también si Fable ya entregó dibujos de `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md` (la pasada de pantallas compartidas estaba para el viernes 2026-12-04). Si los hay, mandan esos dibujos en las tareas marcadas con **⚑ Fable**.
 - [ ] `P install --frozen-lockfile`
@@ -75,12 +80,12 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 
 | Cuándo | Punto | Qué se le dice |
 |---|---|---|
-| La tarea 15 terminó con todo en verde y `reservas-2c` está unida a `reservas-2` (en local) | **C5** | El horario funciona y está unido: el 2d ya puede hacer «cambiar de clase». Quedan pendientes de Fable «lugar tomado» y Paquetes (tareas 16 y 17). |
-| Las tareas 16 y 17 terminaron y están unidas | (2c completo) | Con el 2d unido se cumple **C6** (las pantallas de la lista de espera, 2e-espera). |
+| La tarea 15 terminó con todo en verde y `reservas-2c` está unida a `reservas-2` (en local) | **C5** | El horario funciona y está unido: el 2d ya puede hacer «cambiar de clase». Si el 2d ya está unido, se cumple también **C6** (2e-espera). Quedan pendientes de Fable cómo se ve «lugar tomado» y la pestaña Paquetes (tareas 16 y 17); `/paquetes` da 404 hasta la 17. |
+| Las tareas 16 y 17 terminaron y están unidas | (2c completo) | El 2c está completo. **C6** no las espera: la lista de espera usa el horario y Elegir lugar, no Paquetes. |
 
 Si al unir a `reservas-2` choca una migración: este paquete **no crea migración** (las columnas que usa ya están en la 0017 del 2b). Si aparece una, es de otra rama.
 
-Orden de las tareas: 1 a 7 son del servidor; 1, 2, 3 y 6 se pueden hacer a la vez; 4 y 5 van después de la 3, y la 7 después de la 5. La 8 (datos de prueba) y la 9 (piezas) se pueden hacer en cuanto estén 1 a 7. De la 10 a la 15 van en fila (comparten el puerto 3100). Las 16 y 17 esperan los dibujos de Fable.
+Orden de las tareas: 1 a 7 son del servidor; 1, 2 y 6 se pueden hacer a la vez; la 3 va después de la 1 (las dos tocan `src/lib/booking/core.ts`); 4 y 5 van después de la 3, y la 7 después de la 5. La 8 (datos de prueba) y la 9 (piezas) se pueden hacer en cuanto estén 1 a 7. De la 10 a la 15 van en fila (comparten el puerto 3100). Las 16 y 17 esperan los dibujos de Fable.
 
 ## Qué entra (y qué no)
 
@@ -92,7 +97,7 @@ Orden de las tareas: 1 a 7 son del servidor; 1, 2, 3 y 6 se pueden hacer a la ve
 | Tu saldo (menú de computadora y Tu cuenta) | 4 |
 | Los lugares de una clase, el reformer sugerido y si tiene clase para esa fecha | 5 |
 | Los precios y los paquetes que se enseñan | 6 |
-| Reservar, Día o Semana recordado, el aviso de «sin clases» una sola vez, la columna derecha y la reserva hecha | 7 |
+| Reservar (con lugar tomado y clase llena), Día o Semana recordado, el aviso de «sin clases» una vez cada vez que se le acaban, la columna derecha y la reserva hecha | 7 |
 | Datos para las pruebas de navegador | 8 |
 | Las piezas nuevas de la línea: foto de coach, salón con sus reformers, saldo, ventana al centro, papelitos y efectos | 9 |
 | Horario con cuenta (día, semana, coach, sin mosaico), la columna derecha y el saldo | 10 |
@@ -116,11 +121,12 @@ Orden de las tareas: 1 a 7 son del servidor; 1, 2, 3 y 6 se pueden hacer a la ve
 
 ## Correcciones para la spec 2A
 
-Se anotan aquí; la spec no se toca en este paquete. Las aplica quien la cambie después, con el OK del usuario.
+Se anotan aquí y se pasan a la spec en la tarea 15 (step 6), después de unir `reservas-2`, para no chocar con los cambios que el 2b le haga mientras tanto. La 3 la aprobó el usuario el 2026-12-01; las demás esperan su OK.
 
 1. **«Pon LÜMA en tu inicio» (sección 5, «Horario y reservar»).** El renglón dice `instalar` (`cel2`) en celular. La pantalla ya está redibujada y cerrada en celular: **WAqhy… versión 11, paso 11** (función `instalar` de `pantallas.js`, con iPhone y Android). En computadora no existe. Cambiar «`instalar` (`cel2`)» por «Pon LÜMA en tu inicio (WAqhy…, paso 11)». En la sección «Avisos y cuenta», renglón `/cuenta/instalar`, la parte de celular también pasa a ser esa pieza, en página; `instalar9`, `noap9`, `cel` y `celNo` quedan solo como referencia de lo que falta (computadora con QR), que va a `PENDIENTES-FABLE.md`.
 2. **A quién le toca.** La hoja que sale tras la primera reserva y desde Reserva hecha es del **2c**; la página `/cuenta/instalar`, su renglón en el menú y lo de computadora son del **2f**, que reutiliza la pieza `InstallSteps` que deja el 2c. Anotarlo en la sección 10 (paquetes 2c y 2f).
-3. **Sin clases (sección 5).** El aviso al centro sale una vez **a quien se le acabaron las clases** (tuvo paquete). Quien nunca ha tenido paquete llega directo a Elegir lugar con el botón apagado y «Todavía no tienes clases.» (lectura 9 de este plan).
+3. **Sin clases (secciones 1, 5 y «Decisiones del usuario»). Aprobada por el usuario el 2026-12-01.** El aviso al centro sale **a quien se le acabaron las clases** (tuvo paquete), **una vez cada vez que se le acaban**: si después recibe otro paquete y se le vuelve a acabar, le sale otra vez. Quien nunca ha tenido paquete llega directo a Elegir lugar con el botón apagado, «Todavía no tienes clases.» y «Ver paquetes» (lectura 9 de este plan). Cambiar «una sola vez» por eso en las secciones 1 y 5 y en la tabla de decisiones, y el comentario de `student.noClassesNoticeAt` en la sección 3 si lo nombra.
+6. **Horario y reservar (sección 5).** «7 días» del horario quiere decir todo lo que ya se puede reservar: de hoy a hoy + `abreDias` (con 7, de martes 1 a martes 8; el mismo día de la semana sale dos veces). Decidido por el usuario el 2026-12-01: una clase se puede reservar desde que aparece en el horario, y la regla 3 del 2a no cambia.
 4. **Dependencias (sección 2).** Los papelitos se hacen con CSS, como el diseño; `canvas-confetti` no hace falta en el 2c.
 5. **Dudas para las dueñas (sección 11)**, nuevas: cómo se llama a cada coach en la app (nombre corto) y el reparto real por turno con las coaches que no tienen ficha (Cami, José, Ross y Andy). La segunda ya estaba («Coach de cada hora»); la primera es nueva.
 
@@ -128,7 +134,7 @@ Se anotan aquí; la spec no se toca en este paquete. Las aplica quien la cambie 
 
 Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distinto, se cambia aquí antes de ejecutar.
 
-1. **Qué días se ven.** De hoy a hoy + (`abreDias` − 1), sin los días que no tienen clases. Con el valor de arranque (7) es una semana: de lunes a sábado si hoy es lunes. Si el estudio sube `abreDias`, la tira y el cuadro crecen.
+1. **Qué días se ven** (decidido por el usuario el 2026-12-01). Todo lo que ya se puede reservar: de hoy a hoy + `abreDias`, sin los días que no tienen clases. Es la misma cuenta de la regla 3 del 2a (`bookingWindow`: se abre con `daysBetween <= abreDias`), así que una clase se puede reservar desde que aparece en el horario. Con el valor de arranque (7), si hoy es martes 1 se ve hasta el martes 8: el mismo día de la semana sale dos veces, en la tira y en el cuadro (normalmente 7 días con clases, porque el domingo no hay). Si el estudio sube `abreDias`, la tira y el cuadro crecen. Cómo se ven dos martes en la tira y en el cuadro, y que en celular quepan 7 botones (de unos 43 px de ancho), va a `PENDIENTES-FABLE.md` (tarea 15).
 2. **Con qué vista abre.** Con cuenta, la que eligió (`student.scheduleView`); si no ha elegido, por día (lo aceptó el usuario en la línea de celular). Sin cuenta, como se cerró: celular por día, computadora por semana; no se guarda.
 3. **El estado de la vista va en la dirección** (`?dia=2026-12-03`, `?vista=semana`, `?coach=<id>`) y se cambia sin pedir nada al servidor. Así, al cerrar Elegir lugar se regresa al mismo día y con el mismo filtro.
 4. **El filtro de coach** atenúa las clases de las demás (no las esconde) y dice «Solo las clases de Mary Tere. Ver todas.» como en computadora. En computadora son las caritas junto al título. En celular es el botón «Coach» de la cabecera, que abre una hoja con la lista («Todas las coaches» y cada coach con sus clases de la semana): la hoja no está dibujada y va a `PENDIENTES-FABLE.md`. No se guarda.
@@ -136,8 +142,8 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 6. **El nombre de la coach.** Si su nombre tiene una o dos palabras, va completo («Gaby», «Mary Tere»); con tres o más, la primera («Valeria», «Andrea»). En el cuadro de la semana, la primera palabra («Mary»). Sale de una sola función y la usan también los avisos (`classLabel`). Es la duda nueva para las dueñas (corrección 5).
 7. **El reparto de ejemplo** pasa a una coach por turno, como el estudio real (memoria del horario real), con las coaches que tienen ficha. Sigue siendo de ejemplo.
 8. **Turnos:** mañana antes de las 14:00 y tarde después. Si en un turno de un día hay más de una coach, en el cuadro de la semana salen sus caritas juntas, sin nombre.
-9. **Sin clases.** Cuenta como «sin clases» quien no tiene un paquete con el que tomar esa clase (regla 1 y 2 del 2a). El aviso al centro sale una sola vez y solo a quien se le acabaron (tuvo paquete y hoy no le queda ninguno con clases); se anota que salió al enseñarlo. Las siguientes veces, y en los otros casos, llega a Elegir lugar con el botón apagado y una frase: «Ya no te quedan clases.» (se le acabaron), «Todavía no tienes clases.» (nunca tuvo), «Tu paquete vence antes de esta clase.», «Ese día tu paquete está en pausa.» y «Con tu Ilimitado es una clase por día.». Las tres primeras traen «Ver paquetes»; las dos últimas no (comprar no lo arregla). Solo las dos primeras están dibujadas: las otras tres van a `PENDIENTES-FABLE.md`.
-10. **Elegir lugar** abre con el reformer sugerido elegido (regla 11 del 2a). Tocar otro libre lo elige. Si alguien le gana el lugar mientras confirma, la pantalla trae el salón de nuevo, elige el sugerido y lo dice con la pieza de aviso («Alguien acaba de tomar ese lugar. Elige otro.») hasta que Fable dibuje «lugar tomado» (tarea 16).
+9. **Sin clases** (aprobado por el usuario el 2026-12-01; corrección 3). Cuenta como «sin clases» quien no tiene un paquete con el que tomar esa clase (regla 1 y 2 del 2a). El aviso al centro sale solo a quien se le acabaron (tuvo paquete y hoy no le queda ninguno con clases), **una vez cada vez que se le acaban**: se anota cuándo salió (`student.noClassesNoticeAt`) y le vuelve a tocar si después recibió un paquete (`student_package.created_at` más nuevo que esa fecha). No hace falta columna nueva. Las siguientes veces, y en los otros casos, llega a Elegir lugar con el botón apagado y una frase: «Ya no te quedan clases.» (se le acabaron), «Todavía no tienes clases.» (nunca tuvo), «Tu paquete vence antes de esta clase.», «Ese día tu paquete está en pausa.» y «Con tu Ilimitado es una clase por día.». Las tres primeras traen «Ver paquetes»; las dos últimas no (comprar no lo arregla). Solo las dos primeras están dibujadas: las otras tres van a `PENDIENTES-FABLE.md`.
+10. **Elegir lugar** abre con el reformer sugerido elegido (regla 11 del 2a). Tocar otro libre lo elige. Si alguien le gana el lugar mientras confirma, la pantalla trae el salón de nuevo, elige el sugerido y lo dice con la pieza de aviso («Alguien acaba de tomar ese lugar. Elige otro.») hasta que Fable dibuje «lugar tomado» (tarea 16). Si el que le ganaron era el **último** lugar (`book` lanza `ClassFullError`, no `PlaceTakenError`), la pantalla pasa a «Esta clase está llena.» con «Ver el horario», como la lectura 11. La prueba de navegador de los dos casos va en la tarea 12; la tarea 16 solo cambia cómo se ve.
 11. **Una clase que ya no se puede reservar** (llena, ya empezó, cancelada, aún no abre, o ya tiene lugar en ella) abierta por su dirección enseña Elegir lugar sin salón, con la razón y «Ver el horario». No está dibujado (`PENDIENTES-FABLE.md`). La llena la cambia el 2e por la lista de espera.
 12. **Reserva hecha tiene dirección propia:** `/clase/<id>/hecha`. Se puede recargar, y «Reservar» sigue encendido en la barra y el menú. En celular es una página, con la barra de abajo; en computadora, una ventana sobre el horario. Celular: el boleto con foto y sello de 96FYU…, sin «A mi calendario» ni «Cómo llegar» (spec, sección 1). Computadora: el talón suelto en carbón que se corta mientras caen papelitos (`ELECCIONES-V7.md`).
 13. **«¿Te recordamos tu clase?»** sale tras la **primera reserva de su vida** (tiene una sola reserva), una vez por aparato, si el navegador puede mandar avisos y todavía no se le preguntó (permiso «por decidir»). En celular, como hoja sobre Reserva hecha, cuando termina su entrada (1.2 s). En computadora, al dejar la ventana de Reserva hecha, como ventana sobre el horario; después sigue a donde iba. «Sí, avísame» pide el permiso del navegador; guardar el aparato y mandar los avisos es del 2e.
@@ -161,7 +167,9 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `loadSaldo()`, `saldoResumen()`, `saldoTexto()`, tipo `Saldo` | `src/lib/alumna/saldo.ts` | El saldo. **El 2d** lo usa en Mis clases. |
 | `loadClase()`, `creditFor()`, tipos `Clase`, `Seat`, `Credit` | `src/lib/alumna/clase.ts` | Los lugares de una clase y si tiene clase para esa fecha. **El 2d** los usa en «cambiar de lugar». |
 | `loadPlans()`, `planFrom()`, `formatMXN()`, `trialPrice()`, `hasTakenClass()` | `src/lib/alumna/precios.ts` | Los precios. **El 3** agrega aquí lo de comprar. |
-| `reservar()`, `loadHecha()`, `loadRail()`, `readPreferences()`, `saveScheduleView()`, `markNoClassesNotice()`, `lastPackage()` | `src/lib/alumna/` | Reservar, la reserva hecha, la columna derecha, las preferencias y el último paquete. |
+| `takenReformers()` | `src/lib/booking/core.ts` | **La única cuenta de lugares**: reservas en pie y ofertas. La usan reservar (`freeReformers`), el horario y Elegir lugar. **El 3** suma aquí el lugar apartado mientras paga (regla 14 de la spec), y en ningún otro lado. |
+| `reservar()`, `loadHecha()`, `loadRail()`, `readPreferences()`, `saveScheduleView()`, `noClassesNoticeDue()`, `markNoClassesNotice()`, `lastPackage()` | `src/lib/alumna/` | Reservar, la reserva hecha, la columna derecha, las preferencias, el aviso de «sin clases» (una vez cada vez que se le acaban) y el último paquete. |
+| `ALUMNA_PATH_HEADER` | `src/lib/alumna/host.ts` | El encabezado con la ruta que pidió la alumna; lo pone el proxy y lo lee el layout `(app)` para el `volver` de Entrar. |
 | `HorarioConCuenta` | `src/app/alumna/(app)/horario-con-cuenta.tsx` | El horario con cuenta, con hueco para la columna derecha (`rail`) y para lo que va encima (`overlay`). **El 2d** lo usa con el aviso «Elige tu nueva clase». |
 | `HorarioView`, `useHorarioParam()` | `src/components/alumna/horario/` | La vista del horario y su estado en la dirección. |
 | `CoachAvatar`, `Salon`, `SaldoCard`, `AModal`, `AModalTitle`, `Papelitos`, `Hora` | `src/components/alumna/` | Piezas nuevas de la línea. |
@@ -175,7 +183,9 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | Archivo | Qué hace |
 |---|---|
 | `src/lib/booking/coach-name.ts` | El nombre corto de una coach. |
-| `src/lib/booking/core.ts` | `classLabel` usa el nombre corto. |
+| `src/lib/booking/core.ts` | `classLabel` usa el nombre corto; `takenReformers`, la única cuenta de lugares, y `freeReformers` sale de ella. |
+| `src/proxy.ts`, `src/lib/alumna/host.ts` (del 2b) | El proxy pasa la ruta que pidió la alumna en `ALUMNA_PATH_HEADER`. |
+| `src/db/schema/booking.ts` (del 2b) | Solo el comentario de `noClassesNoticeAt` (sin migración). |
 | `src/lib/booking/seed-data.ts` | Reparto de ejemplo, una coach por turno. |
 | `src/lib/alumna/horario.ts` | El horario de la semana para las pantallas. |
 | `src/lib/alumna/saldo.ts` | El saldo. |
@@ -196,7 +206,7 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `src/components/alumna/reservar/` | `cama.tsx`, `salon.tsx`, `lugar-panel.tsx`, `lugar-sheet.tsx`, `sin-clases.tsx`, `hecha.tsx`, `te-recordamos.tsx`, `pon-luma.tsx`, `permiso-avisos.ts`, `visto.ts`. |
 | `scripts/fotos-alumna.ts` (del 2b), `public/reservas/fundadoras.webp` | La foto del boleto. |
 | `scripts/e2e-prepare.ts`, `playwright.config.ts` (del 2b) | El horario, los paquetes y las alumnas de las pruebas del 2c. |
-| `tests/alumna-*.test.ts`, `tests/booking-coach-name.test.ts`, `tests/booking-seed.test.ts` | Pruebas de lógica. |
+| `tests/alumna-*.test.ts`, `tests/booking-coach-name.test.ts`, `tests/booking-taken.test.ts`, `tests/booking-seed.test.ts` | Pruebas de lógica. |
 | `tests/e2e/paquetes.alumna.ts` | Paquetes (tarea 17). |
 | `tests/e2e/reservar.alumna.setup.ts`, `tests/e2e/horario.alumna.ts`, `reservar.alumna.ts`, `sin-clases.alumna.ts`, `capturas-2c.alumna.ts`, `alumna-helpers.ts` | Pruebas de navegador. |
 
@@ -369,15 +379,102 @@ git commit -m "Reservas: en el reparto de ejemplo, una coach por turno"
 
 Lo que pintan el horario con cuenta, el horario sin cuenta y Elegir lugar: los días, sus clases con su estado y las coaches con su foto. Solo lee.
 
+Antes, **una sola cuenta de lugares** en el módulo de reglas: hoy `freeReformers` (2a) cuenta a su manera, y el horario y Elegir lugar harían la suya. Con una sola función, lo que el horario enseña libre es lo que reservar acepta, y el 3 agrega el lugar apartado mientras paga (regla 14 de la spec) en un solo lugar.
+
 Reglas (spec, sección 5; lecturas 1, 5 y 8):
 
-- Los días van de hoy a hoy + (`abreDias` − 1); un día sin clases no sale; una clase cancelada no sale.
-- Lugares libres de una clase: los reformers en uso menos las reservas que ocupan su reformer y las ofertas de la lista de espera que siguen en pie.
+- Los días van de hoy a hoy + `abreDias` (lectura 1); un día sin clases no sale; una clase cancelada no sale.
+- Lugares libres de una clase: los reformers **en uso** que no están en `takenReformers` (reservas en pie y ofertas que siguen en pie). Una reserva o una oferta sobre un reformer que el estudio sacó de uso no resta un lugar.
 - Estado: «Ya pasó» si ya empezó; «Tu lugar · N» si es suya; «Ya cerró» si la reserva se cerró antes de empezar; «Llena»; «Último lugar» con uno libre; «N lugares».
 
 **Files:**
+- Modify: `src/lib/booking/core.ts` (`takenReformers` nueva; `freeReformers` sale de ella)
 - Create: `src/lib/alumna/horario.ts`
-- Test: `tests/alumna-horario.test.ts`
+- Test: `tests/booking-taken.test.ts`, `tests/alumna-horario.test.ts`
+
+- [ ] **Step 0: La cuenta de lugares, la prueba.** Crear `tests/booking-taken.test.ts`:
+
+```ts
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { reformer, waitlistEntry } from '@/db/schema';
+import { book } from '@/lib/booking/book';
+import { freeReformers, takenReformers } from '@/lib/booking/core';
+import { grantPackage } from '@/lib/booking/packages';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+
+describe('la cuenta de lugares', () => {
+  it('reservas en pie y ofertas; con `now`, una oferta vencida ya no aparta', async () => {
+    const db = await createTestDb();
+    const studio = await makeStudio(db);
+    const now = at('2026-11-30', '07:12');
+    const cls = await makeClass(db, studio, '2026-11-30', '10:00');
+    const otra = await makeClass(db, studio, '2026-11-30', '18:00');
+    const sofia = await makeStudent(db);
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, now);
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls, reformerId: studio.reformers[0].id }, now);
+    const ana = await makeStudent(db, 'Ana');
+    await db.insert(waitlistEntry).values({ id: randomUUID(), classId: cls, studentId: ana, status: 'ofrecida', reformerId: studio.reformers[4].id, offeredAt: now, offerExpiresAt: new Date(now.getTime() - 60_000) });
+
+    const sinHora = await takenReformers(db, [cls, otra]);
+    expect([...sinHora.get(cls)!].sort()).toEqual([studio.reformers[0].id, studio.reformers[4].id].sort());
+    expect(sinHora.get(otra)!.size).toBe(0);
+    expect([...(await takenReformers(db, [cls], { now })).get(cls)!]).toEqual([studio.reformers[0].id]);
+    // reservar vence antes las ofertas de la clase (`expireDueOffers`); sin vencerla, la oferta sigue apartando.
+    expect((await freeReformers(db, cls)).map((r) => r.number)).toEqual([2, 3, 4]);
+    expect(await takenReformers(db, [])).toEqual(new Map());
+  });
+
+  it('un reformer fuera de uso no es lugar', async () => {
+    const db = await createTestDb();
+    const studio = await makeStudio(db);
+    const cls = await makeClass(db, studio, '2026-11-30', '10:00');
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.number, 2));
+    expect((await freeReformers(db, cls)).map((r) => r.number)).toEqual([1, 3, 4, 5]);
+  });
+});
+```
+
+Run: `P test tests/booking-taken.test.ts`
+Expected: FAIL: `takenReformers` no existe.
+
+En `src/lib/booking/core.ts`, agregar `gt` al import de `drizzle-orm` y cambiar `freeReformers` completa por:
+
+```ts
+/**
+ * Los reformers ocupados de cada clase: los de sus reservas en pie y los apartados por una oferta.
+ * Es la única cuenta de lugares del sistema: la usan reservar (`freeReformers`), el horario y Elegir lugar (2c).
+ * Con `now`, una oferta vencida ya no aparta (para lo que solo lee y no puede vencerla); sin `now`, cuenta toda oferta
+ * en pie (las operaciones vencen antes las suyas con `expireDueOffers`). El 3 suma aquí el lugar apartado mientras
+ * paga (regla 14 de la spec).
+ */
+export async function takenReformers(db: DbOrTx, classIds: string[], opts: { now?: Date } = {}): Promise<Map<string, Set<string>>> {
+  const out = new Map(classIds.map((id) => [id, new Set<string>()]));
+  if (classIds.length === 0) return out;
+  const booked = await db
+    .select({ classId: booking.classId, reformerId: booking.reformerId })
+    .from(booking)
+    .where(and(inArray(booking.classId, classIds), inArray(booking.status, HOLDING)));
+  const held = await db
+    .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
+    .from(waitlistEntry)
+    .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? gt(waitlistEntry.offerExpiresAt, opts.now) : undefined));
+  for (const r of [...booked, ...held]) if (r.reformerId) out.get(r.classId)?.add(r.reformerId);
+  return out;
+}
+
+/** Los reformers en uso que nadie tiene en esa clase: ni reservados ni apartados por una oferta. En orden. */
+export async function freeReformers(db: DbOrTx, classId: string): Promise<{ id: string; number: number }[]> {
+  const all = await db.select({ id: reformer.id, number: reformer.number }).from(reformer).where(eq(reformer.inUse, true)).orderBy(reformer.number);
+  const taken = (await takenReformers(db, [classId])).get(classId)!;
+  return all.filter((r) => !taken.has(r.id));
+}
+```
+
+Run: `P test tests/booking-taken.test.ts tests/booking-book.test.ts tests/booking-cancel.test.ts tests/booking-waitlist.test.ts tests/booking-offers.test.ts`
+Expected: PASS. (Si alguno de esos archivos tiene otro nombre, correr `P test tests/booking-` completo: `freeReformers` la usan reservar, cambiar de reformer, la lista de espera y las ofertas.)
 
 - [ ] **Step 1: Prueba que falla.** Crear `tests/alumna-horario.test.ts`:
 
@@ -386,7 +483,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, waitlistEntry } from '@/db/schema';
+import { classSession, reformer, waitlistEntry } from '@/db/schema';
 import { classState, dayParts, loadHorario, rangeLabel, stateLabel, weekTitle } from '@/lib/alumna/horario';
 import { book } from '@/lib/booking/book';
 import { DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
@@ -473,7 +570,9 @@ describe('el horario de la semana', () => {
       ['manana', '2026-12-01', '08:00'],
       ['cancelada', '2026-12-02', '08:00'],
       ['domingo', '2026-12-06', '09:00'],
-      ['fuera', '2026-12-07', '08:00'],
+      // Hoy + 7 ya se puede reservar (regla 3 del 2a), así que sale; hoy + 8 todavía no.
+      ['lunes7', '2026-12-07', '08:00'],
+      ['fuera', '2026-12-08', '08:00'],
     ]) {
       ids[key] = await makeClass(db, studio, date, time);
     }
@@ -500,12 +599,12 @@ describe('el horario de la semana', () => {
     await db.insert(waitlistEntry).values([offer(ids['18'], studio.reformers[4].id, 20), offer(ids['8'], studio.reformers[4].id, -5)]);
   });
 
-  it('de hoy a 7 días, sin días vacíos ni clases canceladas', async () => {
+  it('de hoy a hoy + 7 (lo que ya se puede reservar), sin días vacíos ni clases canceladas', async () => {
     const h = await loadHorario(db, sofia, NOW, { storage });
     expect(h.today).toBe('2026-11-30');
-    expect(h.days.map((d) => d.date)).toEqual(['2026-11-30', '2026-12-01', '2026-12-06']);
-    expect(h.range).toBe('30 nov – 6 dic');
-    expect(h.week).toEqual({ eyebrow: 'Noviembre y diciembre', title: 'Semana del 30 al 6' });
+    expect(h.days.map((d) => d.date)).toEqual(['2026-11-30', '2026-12-01', '2026-12-06', '2026-12-07']);
+    expect(h.range).toBe('30 nov – 7 dic');
+    expect(h.week).toEqual({ eyebrow: 'Noviembre y diciembre', title: 'Semana del 30 al 7' });
     expect(h.days[0]).toMatchObject({ tag: 'HOY', title: 'Hoy, lunes 30', mine: true });
     expect(h.days[1]).toMatchObject({ tag: 'MAR', mine: false });
   });
@@ -521,6 +620,14 @@ describe('el horario de la semana', () => {
     ]);
     expect(h.days[0].classes.map((c) => c.label)).toEqual(['Ya pasó', '5 lugares', 'Último lugar', 'Tu lugar · 3', '4 lugares']);
     expect(h.days[1].classes[0]).toMatchObject({ free: 0, state: 'llena', label: 'Llena' });
+  });
+
+  it('un reformer fuera de uso no es lugar, aunque una oferta lo aparte', async () => {
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, studio.reformers[4].id));
+    const h = await loadHorario(db, sofia, NOW, { storage });
+    // A las 18:00 la oferta aparta el 5, que ya no está en uso: quedan libres los otros 4.
+    expect(h.days[0].classes.find((c) => c.time === '18:00')!.free).toBe(4);
+    expect(h.days[0].classes.find((c) => c.time === '08:00')!.free).toBe(4);
   });
 
   it('las coaches, con su nombre corto y su foto si la tienen', async () => {
@@ -550,11 +657,11 @@ Expected: FAIL con «Cannot find module '@/lib/alumna/horario'».
 - [ ] **Step 2: Implementar.** Crear `src/lib/alumna/horario.ts`:
 
 ```ts
-import { and, asc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, reformer, teamMember, waitlistEntry } from '@/db/schema';
+import { booking, classSession, reformer, teamMember } from '@/db/schema';
 import { coachFirstName, coachShortName } from '@/lib/booking/coach-name';
-import { HOLDING } from '@/lib/booking/core';
+import { HOLDING, takenReformers } from '@/lib/booking/core';
 import { bookingWindow } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
@@ -690,11 +797,14 @@ export async function coachViews(db: DbOrTx, ids: string[], storage: Pick<PhotoS
 
 const turnoOf = (time: string): ClassView['turno'] => (Number(time.slice(0, 2)) < 14 ? 'manana' : 'tarde');
 
-/** El horario de hoy a hoy + (abreDias − 1). Con `studentId`, sus clases salen como suyas. */
+/**
+ * El horario de hoy a hoy + abreDias: todo lo que ya se puede reservar (lectura 1; la misma cuenta que `bookingWindow`).
+ * Con `studentId`, sus clases salen como suyas.
+ */
 export async function loadHorario(db: DbOrTx, studentId: string | null, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'>; rules?: BookingRules } = {}): Promise<Horario> {
   const rules = opts.rules ?? (await getBookingRules(db));
   const today = studioDate(now);
-  const last = addDays(today, rules.abreDias - 1);
+  const last = addDays(today, rules.abreDias);
   const rows = await db
     .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId })
     .from(classSession)
@@ -703,18 +813,10 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
   if (rows.length === 0) return { today, days: [], coaches: [], range: '', week: { eyebrow: '', title: '' } };
 
   const ids = rows.map((r) => r.id);
-  const [{ seats }] = await db.select({ seats: sql<number>`count(*)::int` }).from(reformer).where(eq(reformer.inUse, true));
-  const held = await db
-    .select({ classId: booking.classId, n: sql<number>`count(*)::int` })
-    .from(booking)
-    .where(and(inArray(booking.classId, ids), inArray(booking.status, HOLDING)))
-    .groupBy(booking.classId);
-  // Una oferta vencida no aparta su reformer, aunque el reloj aún no la haya marcado (spec, sección 2, «El reloj»).
-  const offered = await db
-    .select({ classId: waitlistEntry.classId, n: sql<number>`count(*)::int` })
-    .from(waitlistEntry)
-    .where(and(inArray(waitlistEntry.classId, ids), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now)))
-    .groupBy(waitlistEntry.classId);
+  const inUse = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
+  // La única cuenta de lugares. Con `now`, una oferta vencida no aparta su reformer aunque el reloj aún no la haya
+  // marcado (spec, sección 2, «El reloj»).
+  const taken = await takenReformers(db, ids, { now });
   const mine = studentId
     ? await db
         .select({ classId: booking.classId, number: reformer.number })
@@ -723,13 +825,12 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
         .where(and(eq(booking.studentId, studentId), inArray(booking.classId, ids), inArray(booking.status, HOLDING)))
     : [];
 
-  const busy = new Map<string, number>();
-  for (const r of [...held, ...offered]) busy.set(r.classId, (busy.get(r.classId) ?? 0) + r.n);
   const myReformer = new Map(mine.map((m) => [m.classId, m.number]));
 
   const days: DayView[] = [];
   for (const r of rows) {
-    const free = Math.max(0, seats - (busy.get(r.id) ?? 0));
+    const busy = taken.get(r.id)!;
+    const free = inUse.filter((x) => !busy.has(x.id)).length;
     const own = myReformer.get(r.id) ?? null;
     const time = studioTime(r.startsAt);
     const state = classState({ startsAt: r.startsAt, free, mine: own }, now, rules);
@@ -753,7 +854,7 @@ Si `getPhotoStorage` o `PhotoStorage` tienen otro nombre en `src/lib/photos/stor
 
 - [ ] **Step 3: Correrla y verla pasar.**
 
-Run: `P test tests/alumna-horario.test.ts`
+Run: `P test tests/booking-taken.test.ts tests/alumna-horario.test.ts` y `P test tests/booking-` (las del 2a que pasan por `freeReformers`)
 Expected: PASS.
 
 Run: `P exec tsc --noEmit` y `P lint`
@@ -762,8 +863,8 @@ Expected: sin errores.
 - [ ] **Step 4: Commit.**
 
 ```bash
-git add src/lib/alumna/horario.ts tests/alumna-horario.test.ts
-git commit -m "Alumnas: el horario de la semana para las pantallas, con el estado de cada clase"
+git add src/lib/booking/core.ts src/lib/alumna/horario.ts tests/booking-taken.test.ts tests/alumna-horario.test.ts
+git commit -m "Reservas: una sola cuenta de lugares, y el horario de la semana para las pantallas con el estado de cada clase"
 ```
 
 ---
@@ -858,13 +959,14 @@ describe('la columna derecha', () => {
     const hoy = await reservar('2026-11-30', '10:00');
     await reservar('2026-12-02', '09:00');
     await reservar('2026-12-05', '08:00');
-    await reservar('2026-12-09', '08:00');
+    // Hoy + 7: ya se puede reservar (regla 3 del 2a), pero no es de esta semana.
+    await reservar('2026-12-07', '08:00');
     const antes = await reservar('2026-11-30', '08:00');
     await db.update(booking).set({ status: 'tomada' }).where(eq(booking.id, antes.bookingId));
 
     const rail = await loadRail(db, sofia, now, { storage: { url: (k) => k } });
     expect(rail.proxima).toMatchObject({ time: '10:00', reformer: hoy.reformerNumber, day: { title: 'Hoy, lunes 30' }, coach: { short: 'Gaby' } });
-    // El martes 9 ya no es de esta semana.
+    // El lunes 7 ya no es de esta semana (hoy a 6 días).
     expect(rail.mas).toBe(2);
     expect(rail.tomadas).toBe(1);
   });
@@ -1126,11 +1228,11 @@ Expected: FAIL con «Cannot find module '@/lib/alumna/clase'».
 - [ ] **Step 2: Implementar.** Crear `src/lib/alumna/clase.ts`:
 
 ```ts
-import { and, asc, eq, gt, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, reformer, waitlistEntry } from '@/db/schema';
+import { booking, classSession, reformer } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
-import { HOLDING, loadPackages, reformerUse, usedThatDay } from '@/lib/booking/core';
+import { HOLDING, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
 import { coversDate, pickPackage, suggestReformer, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
@@ -1202,15 +1304,8 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
   const today = studioDate(now);
 
   const all = await db.select({ id: reformer.id, number: reformer.number }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number));
-  const busy = await db
-    .select({ id: booking.reformerId })
-    .from(booking)
-    .where(and(eq(booking.classId, cls.id), inArray(booking.status, HOLDING)));
-  const held = await db
-    .select({ id: waitlistEntry.reformerId })
-    .from(waitlistEntry)
-    .where(and(eq(waitlistEntry.classId, cls.id), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now)));
-  const taken = new Set([...busy, ...held].map((r) => r.id));
+  // La misma cuenta que el horario y que reservar (tarea 3).
+  const taken = (await takenReformers(db, [cls.id], { now })).get(cls.id)!;
   const seats = all.map((r) => ({ id: r.id, number: r.number, free: !taken.has(r.id) }));
   const free = seats.filter((s) => s.free);
   const suggested = free.length > 0 ? suggestReformer(free.map((s) => s.number), await reformerUse(db, studentId), all.map((r) => r.number)) : null;
@@ -1439,15 +1534,18 @@ Las acciones de la alumna y lo que leen la reserva hecha y el aviso de «sin cla
 - Create: `src/lib/alumna/preferencias.ts`
 - Create: `src/lib/alumna/sin-clases.ts`
 - Create: `src/app/alumna/_acciones/horario.ts`
+- Modify: `src/db/schema/booking.ts` (del 2b; solo el comentario de `noClassesNoticeAt`)
 - Test: `tests/alumna-reservar.test.ts`
 
 - [ ] **Step 1: Prueba que falla.** Crear `tests/alumna-reservar.test.ts`:
 
 ```ts
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
+import { studentPackage } from '@/db/schema';
 import { loadHecha, quedanDe } from '@/lib/alumna/hecha';
-import { markNoClassesNotice, readPreferences, saveScheduleView } from '@/lib/alumna/preferencias';
+import { markNoClassesNotice, noClassesNoticeDue, readPreferences, saveScheduleView } from '@/lib/alumna/preferencias';
 import { reservar } from '@/lib/alumna/reservar';
 import { lastPackage, noClassesLead, palomitas } from '@/lib/alumna/sin-clases';
 import { book } from '@/lib/booking/book';
@@ -1489,6 +1587,19 @@ describe('reservar desde la app', () => {
     if (r.kind !== 'tomado') return;
     expect(r.seats.find((s) => s.number === 3)!.free).toBe(false);
     expect(r.suggestedId).toBe(reformerId(2));
+    expect(r.llena).toBe(false);
+    expect(await balanceOf(db, pkg)).toBe(12);
+  });
+
+  it('si otra le ganó el último lugar, la clase queda llena', async () => {
+    // `book` no dice «lugar tomado» sino «llena» (`ClassFullError`) cuando ya no queda ninguno libre.
+    for (let n = 1; n <= 5; n++) {
+      const id = await makeStudent(db, `Otra ${n}`);
+      await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+      await book(db, alumna(id), { studentId: id, classId: cls, reformerId: reformerId(n) }, NOW);
+    }
+    const r = await reservar(db, sofia, { classId: cls, reformerId: reformerId(5) }, NOW);
+    expect(r).toMatchObject({ kind: 'tomado', suggestedId: null, llena: true });
     expect(await balanceOf(db, pkg)).toBe(12);
   });
 
@@ -1545,10 +1656,21 @@ describe('Día o Semana, y el aviso de «sin clases»', () => {
     await expect(saveScheduleView(db, sofia, 'mes')).rejects.toBeInstanceOf(UserFacingError);
   });
 
-  it('el aviso se anota una sola vez', async () => {
+  it('el aviso sale una vez cada vez que se le acaban las clases', async () => {
+    // Los paquetes guardan la hora real en que se dieron (`created_at`): aquí se fija, para no depender del reloj.
+    await db.update(studentPackage).set({ createdAt: at('2026-11-01', '09:00') }).where(eq(studentPackage.studentId, sofia));
+    expect(await noClassesNoticeDue(db, sofia)).toBe(true);
     expect(await markNoClassesNotice(db, sofia, NOW)).toBe(true);
+    expect(await noClassesNoticeDue(db, sofia)).toBe(false);
+    // Dos pestañas a la vez: solo una lo anota.
     expect(await markNoClassesNotice(db, sofia, at('2026-12-01', '09:00'))).toBe(false);
     expect((await readPreferences(db, sofia)).noClassesNoticeAt?.toISOString()).toBe(NOW.toISOString());
+    // Recibe otro paquete después del aviso: cuando se le acabe, le vuelve a salir.
+    const otro = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3' }, NOW);
+    await db.update(studentPackage).set({ createdAt: at('2026-12-02', '09:00') }).where(eq(studentPackage.id, otro));
+    expect(await noClassesNoticeDue(db, sofia)).toBe(true);
+    expect(await markNoClassesNotice(db, sofia, at('2026-12-20', '09:00'))).toBe(true);
+    expect(await noClassesNoticeDue(db, sofia)).toBe(false);
   });
 
   it('su último paquete, para el aviso', async () => {
@@ -1586,7 +1708,7 @@ Expected: FAIL con «Cannot find module '@/lib/alumna/hecha'».
 import { z } from 'zod';
 import type { Db } from '@/db';
 import { book } from '@/lib/booking/book';
-import { PlaceTakenError } from '@/lib/booking/core';
+import { ClassFullError, PlaceTakenError } from '@/lib/booking/core';
 import { parseInput } from '@/lib/validation';
 import { loadClase, type Seat } from './clase';
 
@@ -1594,8 +1716,11 @@ const reservarSchema = z.object({ classId: z.string({ error: 'Elige una clase.' 
 
 export type ReservarResult =
   | { kind: 'hecha'; classId: string; reformerNumber: number }
-  /** Alguien le ganó el lugar mientras confirmaba: el salón de nuevo, con otro sugerido (lectura 10). */
-  | { kind: 'tomado'; seats: Seat[]; suggestedId: string | null };
+  /**
+   * Alguien le ganó el lugar mientras confirmaba: el salón de nuevo, con otro sugerido (lectura 10).
+   * `llena`: era el último; la pantalla pasa a «Esta clase está llena.».
+   */
+  | { kind: 'tomado'; seats: Seat[]; suggestedId: string | null; llena: boolean };
 
 /** Reservar desde la app, siempre por la alumna de la sesión. Las reglas son las del 2a (`book`). */
 export async function reservar(db: Db, studentId: string, raw: unknown, now: Date): Promise<ReservarResult> {
@@ -1604,9 +1729,11 @@ export async function reservar(db: Db, studentId: string, raw: unknown, now: Dat
     const r = await book(db, { kind: 'alumna', id: studentId }, { studentId, classId: input.classId, reformerId: input.reformerId }, now);
     return { kind: 'hecha', classId: input.classId, reformerNumber: r.reformerNumber };
   } catch (err) {
-    if (!(err instanceof PlaceTakenError)) throw err;
+    // Con el reformer que eligió ocupado, `book` lanza PlaceTakenError; si ya no queda ninguno libre, ClassFullError.
+    if (!(err instanceof PlaceTakenError) && !(err instanceof ClassFullError)) throw err;
     const clase = await loadClase(db, input.classId, studentId, now);
-    return { kind: 'tomado', seats: clase?.seats ?? [], suggestedId: clase?.suggestedId ?? null };
+    const seats = clase?.seats ?? [];
+    return { kind: 'tomado', seats, suggestedId: clase?.suggestedId ?? null, llena: !seats.some((s) => s.free) };
   }
 }
 ```
@@ -1616,10 +1743,10 @@ Si la versión de zod del repo no acepta `{ error: … }` en `z.string`, usar `z
 - [ ] **Step 3: Preferencias y el aviso.** Crear `src/lib/alumna/preferencias.ts`:
 
 ```ts
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, lt, max, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DbOrTx } from '@/db';
-import { student } from '@/db/schema';
+import { student, studentPackage } from '@/db/schema';
 import { parseInput } from '@/lib/validation';
 
 export type ScheduleView = 'dia' | 'semana';
@@ -1636,15 +1763,42 @@ export async function saveScheduleView(db: DbOrTx, studentId: string, raw: unkno
   await db.update(student).set({ scheduleView: view, updatedAt: new Date() }).where(eq(student.id, studentId));
 }
 
-/** Anota que ya le salió el aviso de «sin clases». Solo la primera vez (lectura 9). Devuelve true si lo anotó. */
+/*
+ * El aviso de «sin clases» sale una vez cada vez que se le acaban (lectura 9, decidido por el usuario el 2026-12-01):
+ * le toca si nunca le ha salido, o si le salió antes de su último paquete (lo recibió después y también se le acabó).
+ * Sin columna nueva: se compara `student.no_classes_notice_at` con el `created_at` más nuevo de sus paquetes.
+ */
+
+/** La hora en que recibió su último paquete, como expresión de SQL (para comparar dentro de la misma consulta). */
+const lastPackageAt = (studentId: string) =>
+  sql<Date | null>`(select ${max(studentPackage.createdAt)} from ${studentPackage} where ${studentPackage.studentId} = ${studentId})`;
+
+/** ¿Le toca el aviso de «sin clases»? Solo dice si ya le salió en esta vuelta; si tiene clases lo decide `creditFor`. */
+export async function noClassesNoticeDue(db: DbOrTx, studentId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: student.id })
+    .from(student)
+    .where(and(eq(student.id, studentId), or(isNull(student.noClassesNoticeAt), lt(student.noClassesNoticeAt, lastPackageAt(studentId)))));
+  return !!row;
+}
+
+/** Anota que ya le salió el aviso en esta vuelta. Devuelve true si lo anotó (si dos pestañas lo piden a la vez, solo una). */
 export async function markNoClassesNotice(db: DbOrTx, studentId: string, now: Date): Promise<boolean> {
   const rows = await db
     .update(student)
     .set({ noClassesNoticeAt: now })
-    .where(and(eq(student.id, studentId), isNull(student.noClassesNoticeAt)))
+    .where(and(eq(student.id, studentId), or(isNull(student.noClassesNoticeAt), lt(student.noClassesNoticeAt, lastPackageAt(studentId)))))
     .returning({ id: student.id });
   return rows.length > 0;
 }
+```
+
+Si `max(...)` de Drizzle no se deja meter en el `sql` de `lastPackageAt`, escribir la subconsulta a mano: `` sql`(select max(${studentPackage.createdAt}) from ${studentPackage} where ${studentPackage.studentId} = ${studentId})` ``.
+
+En `src/db/schema/booking.ts` (del 2b), cambiar solo el comentario de `noClassesNoticeAt` (no cambia la columna ni hace falta migración) por:
+
+```ts
+    /** Cuándo le salió por última vez el aviso de «sin clases». Le vuelve a tocar si después recibe un paquete (2c, lectura 9). */
 ```
 
 Crear `src/lib/alumna/sin-clases.ts`:
@@ -1796,7 +1950,7 @@ export async function saveScheduleViewAction(raw: unknown): Promise<ActionResult
   });
 }
 
-/** Ya le salió el aviso de «sin clases»: no se le vuelve a enseñar. */
+/** Ya le salió el aviso de «sin clases»: no se le vuelve a enseñar hasta que reciba otro paquete y se le acabe. */
 export async function markNoClassesNoticeAction(): Promise<ActionResult> {
   return runAlumnaAction(async (alumna) => {
     await markNoClassesNotice(db, alumna.id, new Date());
@@ -1813,8 +1967,8 @@ Expected: PASS y sin errores.
 - [ ] **Step 8: Commit.**
 
 ```bash
-git add src/lib/alumna/reservar.ts src/lib/alumna/hecha.ts src/lib/alumna/preferencias.ts src/lib/alumna/sin-clases.ts src/app/alumna/_acciones/horario.ts tests/alumna-reservar.test.ts
-git commit -m "Alumnas: reservar, la reserva hecha, Día o Semana y el aviso de «sin clases» una sola vez"
+git add src/lib/alumna/reservar.ts src/lib/alumna/hecha.ts src/lib/alumna/preferencias.ts src/lib/alumna/sin-clases.ts src/app/alumna/_acciones/horario.ts src/db/schema/booking.ts tests/alumna-reservar.test.ts
+git commit -m "Alumnas: reservar, la reserva hecha, Día o Semana y el aviso de «sin clases» una vez cada vez que se le acaban"
 ```
 
 ---
@@ -2522,7 +2676,7 @@ Renglones 9 y 10 de computadora (`compu-dia.png`, `compu-semana.png`, `compu-dia
 - Create: `src/app/alumna/(app)/horario-con-cuenta.tsx`
 - Create: `src/app/alumna/(app)/rail-inicio.tsx`
 - Modify: `src/app/alumna/(app)/page.tsx`, `layout.tsx`, `cuenta/page.tsx` (del 2b)
-- Modify: `tests/e2e/armazon.alumna.ts` (del 2b)
+- Modify: `tests/e2e/armazon.alumna.ts`, `tests/e2e/entrar.alumna.ts` (del 2b)
 - Test: `tests/e2e/horario.alumna.ts`
 
 - [ ] **Step 1: Pruebas de navegador, que fallan.** Crear `tests/e2e/horario.alumna.ts`:
@@ -3376,16 +3530,22 @@ import { db } from '@/db';
 import { loadSaldo, saldoTexto } from '@/lib/alumna/saldo';
 ```
 
-y cambiar el `return` de la alumna con cuenta por:
+y en el `return` de la alumna con cuenta **solo agregar `pass`** al `AlumnaShell`. `RefreshAlumnaSession` se queda donde está: es lo que renueva la cookie de 90 días (plan del 2b, «Avance de la ejecución», T7) y la prueba «al abrir la app se renueva su sesión» de `armazon.alumna.ts` lo revisa. Queda así:
 
 ```tsx
   const saldo = saldoTexto(await loadSaldo(db, alumna.id, new Date()));
   return (
-    <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
-      {children}
-    </AlumnaShell>
+    <>
+      {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}
+      <RefreshAlumnaSession />
+      <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
+        {children}
+      </AlumnaShell>
+    </>
   );
 ```
+
+Si el 2b dejó en ese `return` algo más que no está aquí, se conserva: este paso solo agrega `pass`.
 
 En `src/app/alumna/(app)/cuenta/page.tsx` (del 2b) — **⚑ Fable (viernes):** Tu cuenta es pantalla compartida; si ya está su dibujo, el pase lo sigue —, agregar los imports:
 
@@ -3409,17 +3569,19 @@ y cambiar el comentario `{/* El pase «Tu paquete» va aquí (lo pone el 2c). */
       </Link>
 ```
 
-- [ ] **Step 10: La prueba del armazón.** En `tests/e2e/armazon.alumna.ts` (del 2b), cambiar `await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();` por:
+- [ ] **Step 10: Las pruebas del 2b que esperan «Horario».** Con la lectura 19, en celular el título es el día. Buscar todas: `grep -n "name: 'Horario'" tests/e2e/*.alumna.ts`. Hoy son `armazon.alumna.ts` (una vez) y `entrar.alumna.ts` (dos, al terminar la primera vez y al saltar Conócete); las tareas 13 a 15 del 2b pueden haber agregado más. En cada una, cambiar `await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();` por:
 
 ```ts
     // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 ```
 
+`alumna.setup.ts` también espera «Horario», pero corre a 1280 px (computadora): ahí no cambia.
+
 - [ ] **Step 11: Correr las pruebas de navegador.** Avisar al usuario (puerto 3100).
 
-Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora horario armazon cuenta`
-Expected: PASS. `horario`: 3 pruebas por ancho más la de Día o Semana de cada ancho (la del otro ancho sale como saltada).
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora horario armazon cuenta entrar`
+Expected: PASS. `horario`: 3 pruebas por ancho más la de Día o Semana de cada ancho (la del otro ancho sale como saltada). En `armazon`, también «al abrir la app se renueva su sesión de 90 días».
 
 Si la revisión de accesibilidad marca algo, se corrige en la pieza; no se quita la revisión.
 
@@ -3438,7 +3600,7 @@ Expected: sin errores.
 - [ ] **Step 14: Commit.**
 
 ```bash
-git add src/components/alumna/horario "src/app/alumna/(app)" tests/e2e/horario.alumna.ts tests/e2e/armazon.alumna.ts
+git add src/components/alumna/horario "src/app/alumna/(app)" tests/e2e/horario.alumna.ts tests/e2e/armazon.alumna.ts tests/e2e/entrar.alumna.ts
 git commit -m "Alumnas: el horario con cuenta (día, semana y coach), la columna derecha y el saldo"
 ```
 
@@ -3677,7 +3839,8 @@ Renglón 11 de computadora (`compu-lugar.png`: la columna derecha se vuelve «Tu
 - El salón con el sugerido elegido; la nota con el reloj; «Reservar el lugar 3» y abajo «Usa 1 de tus 8 clases».
 - Sin clase para esa fecha: el botón apagado, la frase y, si toca, «Ver paquetes» (`celular-sin-clases-despues.png`, `compu-despues.png`; lectura 9). El aviso al centro de la primera vez es la tarea 14.
 - Ya no se puede reservar: la razón y «Ver el horario» (lectura 11).
-- Lugar tomado: la pieza de aviso hasta el dibujo de Fable (lectura 10; tarea 16).
+- Lugar tomado: la pieza de aviso hasta el dibujo de Fable (lectura 10; tarea 16). Si era el último lugar, «Esta clase está llena.». Su prueba de navegador va aquí; la tarea 16 solo cambia cómo se ve.
+- Con sesión y un paso pendiente de la primera vez, Entrar también regresa a la clase: el proxy pasa la ruta pedida y el layout arma el `volver` (pendiente que dejó el 2b en «Para planes siguientes»).
 
 **⚑ Fable (viernes):** en computadora Elegir lugar vive en la columna derecha del armazón, que entra en la primera pasada de pantallas compartidas (`PENDIENTES-FABLE.md`, sección 3). Si ese dibujo cambia la columna, se ajustan los steps 3 y 4 (`LugarRail`); la hoja de celular (`LugarSheet`) no está en esa pasada.
 
@@ -3685,13 +3848,14 @@ Renglón 11 de computadora (`compu-lugar.png`: la columna derecha se vuelve «Tu
 - Create: `src/components/alumna/reservar/lugar-panel.tsx`
 - Create: `src/components/alumna/reservar/lugar-sheet.tsx`
 - Create: `src/app/alumna/(app)/clase/[id]/page.tsx`
+- Modify: `src/proxy.ts`, `src/lib/alumna/host.ts`, `src/app/alumna/(app)/layout.tsx` (del 2b)
 - Test: `tests/e2e/reservar.alumna.ts`
 
 - [ ] **Step 1: Pruebas de navegador, que fallan.** Crear `tests/e2e/reservar.alumna.ts`:
 
 ```ts
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, NUNCA, abrirUnaClase, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, correoDe, escribirCodigo, esComputadora, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Elegir lugar: la hoja en celular, la columna derecha («Tu reserva») en computadora. */
 const panel = (page: Page) => (esComputadora(page) ? page.getByRole('region', { name: 'Tu reserva' }) : page.getByRole('dialog'));
@@ -3737,6 +3901,58 @@ test.describe('Quien nunca ha tenido paquete', () => {
     await revisarAccesibilidad(page);
   });
 });
+
+// Lugar tomado (lectura 10). Cómo se ve lo cambia la tarea 16 con el dibujo de Fable; lo que hace se prueba desde aquí.
+// Va antes de «La primera reserva» (tarea 13): Nueva pierde el lugar y no reserva, así que su primera reserva sigue pendiente.
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Lugar tomado (${ancho})`, () => {
+    test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
+
+    test('si alguien le gana el lugar mientras confirma, elige otro', async ({ page, browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      await visit(page, '/');
+      // Un día distinto por ancho: Sofía toma el lugar en los dos y no puede tener dos lugares en la misma clase.
+      // Sofía ya reservó en los días 1 y 2 (arriba); el 3 es el de «cerrar».
+      const url = await abrirUnaClase(page, ancho === 'cel' ? 4 : 5);
+      const p = panel(page);
+      const elegido = p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { pressed: true });
+      const n = (await elegido.getAttribute('aria-label'))!.match(/Reformer (\d+)/)![1];
+
+      // Sofía, en otra ventana, toma ese mismo reformer.
+      const otra = await browser.newPage({ storageState: ALUMNA, viewport: info.project.use.viewport, baseURL: info.project.use.baseURL });
+      await otra.goto(url);
+      const q = esComputadora(otra) ? otra.getByRole('region', { name: 'Tu reserva' }) : otra.getByRole('dialog');
+      await q.getByRole('button', { name: new RegExp(`^Reformer ${n}, `) }).click();
+      await q.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
+      await expect(otra).toHaveURL(/\/hecha$/);
+      await otra.close();
+
+      await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
+      await expect(p.getByText('Alguien acaba de tomar ese lugar. Elige otro.')).toBeVisible();
+      await expect(p.getByRole('button', { name: `Reformer ${n}, ocupado` })).toBeDisabled();
+      await expect(p.getByRole('button', { name: /^Reservar el lugar \d+$/ })).toBeEnabled();
+      await revisarAccesibilidad(page);
+    });
+  });
+}
+
+test.describe('Con un paso pendiente de la primera vez', () => {
+  test('Entrar regresa a la clase que abrió', async ({ page }) => {
+    // Sin cuenta, toca una clase: Entrar con `volver`.
+    await visit(page, '/');
+    if (!esComputadora(page)) await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(1).click();
+    await page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/entrar\?volver=%2Fclase%2F/);
+    const clase = decodeURIComponent(new URL(page.url()).searchParams.get('volver')!);
+    // Entra con un correo nuevo y se queda en Tus datos: ya tiene sesión, pero le falta un paso.
+    await pedirCodigo(page, correoDe(page, 'pendiente'));
+    await escribirCodigo(page);
+    await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    // Abre la clase por su dirección: el layout la manda a terminar, y Entrar sabe a dónde regresar.
+    await page.goto(clase);
+    await expect(page).toHaveURL(new RegExp(`/entrar\\?volver=${encodeURIComponent(clase).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+  });
+});
 ```
 
 Avisar al usuario (puerto 3100) y correr:
@@ -3772,6 +3988,8 @@ export function useReservar(clase: Clase) {
   const [seats, setSeats] = useState(clase.seats);
   const [chosen, setChosen] = useState<string | null>(clase.suggestedId);
   const [tomado, setTomado] = useState(false);
+  /** Le ganaron el último lugar: la clase quedó llena (lectura 10). */
+  const [llena, setLlena] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -3789,6 +4007,7 @@ export function useReservar(clase: Clase) {
         setSeats(r.data.seats);
         setChosen(r.data.suggestedId);
         setTomado(true);
+        setLlena(r.data.llena);
         return;
       }
       router.push(`/clase/${clase.id}/hecha`);
@@ -3799,16 +4018,18 @@ export function useReservar(clase: Clase) {
     setChosen(id);
     setTomado(false);
   };
-  return { seats, chosen, choose, tomado, error, pending, reservar };
+  return { seats, chosen, choose, tomado, llena, error, pending, reservar };
 }
 
 /** El salón, la nota y el botón (`lugar()` y `railReservaPc` de pantallas.js). */
 export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof useReservar> }) {
   const [coach] = useHorarioParam('coach');
-  if (clase.closed) {
+  // Si le ganaron el último lugar mientras confirmaba, la clase ya está llena aunque la página se haya abierto con lugar.
+  const closed = r.llena ? 'Esta clase está llena.' : clase.closed;
+  if (closed) {
     return (
       <>
-        <ANotice>{clase.closed}</ANotice>
+        <ANotice>{closed}</ANotice>
         <Link href={clase.mine ? '/mis-clases' : horarioHref(clase.date, coach)} className={aButton({ variant: 'outline', block: true })}>
           {clase.mine ? 'Ver mis clases' : 'Ver el horario'}
         </Link>
@@ -3948,10 +4169,47 @@ export default async function ClasePage({ params }: { params: Promise<{ id: stri
 }
 ```
 
+- [ ] **Step 3b: `volver` también con un paso pendiente.** El layout de `(app)` (del 2b) manda a `/entrar` sin `volver` a quien tiene sesión y le falta un paso de la primera vez, y un layout de Next no recibe la ruta. El proxy ya la conoce al reescribir: se la pasa en un encabezado. Leer antes `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/proxy.md` (la parte de pasar encabezados a la petición con `NextResponse.rewrite(url, { request: { headers } })`).
+
+En `src/lib/alumna/host.ts` (del 2b), agregar:
+
+```ts
+/**
+ * La ruta que pidió la alumna («/clase/…?dia=…»), que el proxy pasa a la app al reescribirla. La lee el layout de
+ * `(app)` para el `volver` de Entrar. El proxy siempre la pisa: la que mande el navegador no llega.
+ */
+export const ALUMNA_PATH_HEADER = 'x-alumna-ruta';
+```
+
+En `src/proxy.ts` (del 2b), importar `ALUMNA_PATH_HEADER` de `@/lib/alumna/host` y cambiar el bloque `if (route.kind === 'rewrite')` por:
+
+```ts
+  if (route.kind === 'rewrite') {
+    const url = request.nextUrl.clone();
+    url.pathname = route.to;
+    // La ruta que pidió, para el `volver` de Entrar (plan del 2c, tarea 12). Se pone siempre: pisa la del navegador.
+    const headers = new Headers(request.headers);
+    headers.set(ALUMNA_PATH_HEADER, request.nextUrl.pathname + request.nextUrl.search);
+    return NextResponse.rewrite(url, { request: { headers } });
+  }
+```
+
+En `src/app/alumna/(app)/layout.tsx` (del 2b), agregar los imports `import { headers } from 'next/headers';`, `import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';` y `import { safeReturn } from '@/lib/alumna/safe-return';`, y cambiar `if (alumna.firstTime) redirect('/entrar');` por:
+
+```tsx
+  if (alumna.firstTime) {
+    // Le falta un paso: a terminarlo, y de ahí de regreso a donde iba (safeReturn deja pasar solo rutas de la app).
+    const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
+    redirect(volver === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(volver)}`);
+  }
+```
+
+Si `src/proxy.ts` o el layout ya no tienen esa forma cuando el 2b termine, aplicar la misma idea a lo que haya y decirlo en el commit. Correr las pruebas del proxy del 2b (`P test tests/alumna-host.test.ts` y, si existe, la del proxy) para ver que nada más cambió.
+
 - [ ] **Step 4: Correr las pruebas de navegador.** Avisar al usuario (puerto 3100).
 
-Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora reservar horario`
-Expected: PASS. La reserva termina en `/clase/<id>/hecha`, que todavía responde con «No encontramos esa página» (tarea 13).
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora reservar horario direcciones entrar`
+Expected: PASS: Elegir lugar, quien nunca ha tenido paquete, lugar tomado en los dos anchos (con la pieza de aviso hasta la tarea 16) y Entrar con un paso pendiente; `direcciones` y `entrar` del 2b siguen igual. La reserva termina en `/clase/<id>/hecha`, que todavía responde con «No encontramos esa página» (tarea 13).
 
 - [ ] **Step 5: Mirar las pantallas.** `P dev`, con una alumna con paquete:
 
@@ -3966,8 +4224,8 @@ Run: `P exec tsc --noEmit` y `P lint`
 Expected: sin errores.
 
 ```bash
-git add src/components/alumna/reservar "src/app/alumna/(app)/clase" tests/e2e/reservar.alumna.ts
-git commit -m "Alumnas: elegir lugar, con el reformer sugerido, en hoja o en la columna derecha"
+git add src/components/alumna/reservar "src/app/alumna/(app)/clase" "src/app/alumna/(app)/layout.tsx" src/proxy.ts src/lib/alumna/host.ts tests/e2e/reservar.alumna.ts
+git commit -m "Alumnas: elegir lugar, con el reformer sugerido, lugar tomado y clase llena; Entrar regresa a la clase también a la mitad de la primera vez"
 ```
 
 ---
@@ -4542,7 +4800,7 @@ export default async function HechaPage({ params }: { params: Promise<{ id: stri
 }
 ```
 
-- [ ] **Step 7: Pruebas de navegador.** En `tests/e2e/reservar.alumna.ts`, agregar `ANCHOS`, `NUEVA_CEL` y `NUEVA_COMPU` al import, y al final:
+- [ ] **Step 7: Pruebas de navegador.** En `tests/e2e/reservar.alumna.ts` (`ANCHOS`, `NUEVA_CEL` y `NUEVA_COMPU` ya están en el import desde la tarea 12), agregar al final, después de «Lugar tomado»:
 
 ```ts
 for (const [proyecto, ancho] of ANCHOS) {
@@ -4614,7 +4872,7 @@ git commit -m "Alumnas: reserva hecha y, tras la primera, «¿Te recordamos tu c
 
 ### Task 14: Sin clases: el aviso una vez y las siguientes veces
 
-Renglones 15 y 16 de computadora (`compu-aviso.png`, `compu-despues.png`) y 96FYU… (`celular-sin-clases-aviso.png`, `celular-sin-clases-despues.png`). Las siguientes veces ya las hace la tarea 12 (el botón apagado con su frase). Aquí: el aviso al centro, una sola vez y solo a quien se le acabaron las clases (lectura 9).
+Renglones 15 y 16 de computadora (`compu-aviso.png`, `compu-despues.png`) y 96FYU… (`celular-sin-clases-aviso.png`, `celular-sin-clases-despues.png`). Las siguientes veces ya las hace la tarea 12 (el botón apagado con su frase). Aquí: el aviso al centro, solo a quien se le acabaron las clases y una vez cada vez que se le acaban (lectura 9; decidido por el usuario el 2026-12-01).
 
 - **Celular:** el aro en cero, «Uy, se acabaron tus clases.», «Tu paquete de 8 clases se terminó. Cuando quieras compras más y apartas tu lugar.» (letra de 15 px), «Ver paquetes» y «Ahora no».
 - **Computadora:** las palomitas de su último paquete que se llenan una por una, «8 de 8 clases tomadas», «¿Lista para otra ronda?», sin texto abajo, «Ver paquetes» y «Ahora no».
@@ -4635,7 +4893,7 @@ for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Sin clases (${ancho})`, () => {
     test.use({ storageState: ancho === 'cel' ? SIN_CLASES_CEL : SIN_CLASES_COMPU });
 
-    test('el aviso sale una sola vez; después, Elegir lugar con el botón apagado', async ({ page }, info) => {
+    test('el aviso sale una vez (hasta que reciba otro paquete); después, Elegir lugar con el botón apagado', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
       await visit(page, '/');
       // El aviso anota que ya salió (una acción del servidor): se espera a que llegue.
@@ -4719,7 +4977,7 @@ type Props = {
   volver: string;
 };
 
-/** «Sin clases: el aviso, una sola vez» (96FYU… y renglón 15). Al enseñarse, se anota que ya salió. */
+/** «Sin clases: el aviso» (96FYU… y renglón 15), una vez cada vez que se le acaban. Al enseñarse, se anota que ya salió. */
 export function SinClasesAviso({ lead, palomitas, volver }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(true);
@@ -4759,16 +5017,16 @@ export function SinClasesAviso({ lead, palomitas, volver }: Props) {
 
 ```tsx
 import { SinClasesAviso } from '@/components/alumna/reservar/sin-clases';
-import { readPreferences } from '@/lib/alumna/preferencias';
+import { noClassesNoticeDue } from '@/lib/alumna/preferencias';
 import { lastPackage, noClassesLead, palomitas } from '@/lib/alumna/sin-clases';
 ```
 
 y antes del `return`:
 
 ```tsx
-  // Lectura 9: el aviso al centro, una sola vez, a quien se le acabaron las clases. Las siguientes veces, el botón apagado.
-  const { noClassesNoticeAt } = await readPreferences(db, alumna.id);
-  if (!clase.closed && clase.credit.kind === 'sin' && clase.credit.reason === 'terminado' && !noClassesNoticeAt) {
+  // Lectura 9: el aviso al centro a quien se le acabaron las clases, una vez cada vez que se le acaban. Las siguientes
+  // veces, el botón apagado. Quien nunca ha tenido paquete no lo ve (corrección 3, aprobada por el usuario).
+  if (!clase.closed && clase.credit.kind === 'sin' && clase.credit.reason === 'terminado' && (await noClassesNoticeDue(db, alumna.id))) {
     const last = await lastPackage(db, alumna.id, new Date());
     return <HorarioConCuenta alumna={alumna} dia={clase.date} overlay={<SinClasesAviso lead={noClassesLead(last)} palomitas={palomitas(last)} volver={`/?dia=${clase.date}`} />} />;
   }
@@ -4784,7 +5042,7 @@ Expected: PASS.
 - a 390 px contra `celular-sin-clases-aviso.png` (`celular-sin-clases-aviso`): ventana de 342 px con relleno 28 · 20 · 16, el aro de 92 px, el título de 24 px, la letra de 15 px; abrir otra clase: `celular-sin-clases-despues.png`;
 - a 1440 px contra `compu-aviso.png` (`compu-aviso`): ventana de 440 px, las palomitas de 28 px que se llenan una por una, el título de 28 px; abrir otra clase: `compu-despues.png` (el botón al 50 %, «Ya no te quedan clases.» y «Ver paquetes»).
 
-Para volver a ver el aviso en local: `update student set no_classes_notice_at = null where email = '…'` en la base local. Corregir lo que no coincida. Detener `P dev`.
+Para volver a ver el aviso en local: `update student set no_classes_notice_at = null where email = '…'` en la base local, o darle otro paquete y que se le acabe. Corregir lo que no coincida. Detener `P dev`.
 
 - [ ] **Step 6: Revisar y commit.**
 
@@ -4793,7 +5051,7 @@ Expected: sin errores.
 
 ```bash
 git add src/components/alumna/reservar/sin-clases.tsx "src/app/alumna/(app)/clase/[id]/page.tsx" tests/e2e/sin-clases.alumna.ts
-git commit -m "Alumnas: sin clases, el aviso al centro una sola vez; después, Elegir lugar con el botón apagado"
+git commit -m "Alumnas: sin clases, el aviso al centro una vez cada vez que se le acaban; después, Elegir lugar con el botón apagado"
 ```
 
 ---
@@ -4946,13 +5204,17 @@ git commit -m "Alumnas: capturas de fidelidad del horario y reservar, y el READM
 - [ ] **Step 6: Lo que va a Fable.** En `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md` (no es del repo), agregar una sección «4. Del 2c, armado con las piezas de la línea» con lo que este paquete pintó sin dibujo:
 
 - la hoja de celular para elegir coach (botón «Coach»);
+- el horario de hoy a hoy + 7 (lectura 1): el mismo día de la semana dos veces en la tira y en el cuadro, y 7 botones de día en celular (unos 43 px de ancho cada uno);
+- «Esta clase está llena.» en Elegir lugar, al abrirla por su dirección o cuando le ganan el último lugar;
 - los estados «Ya pasó» y «Ya cerró» en el horario (por día y por semana);
 - en el cuadro de la semana, un turno con dos coaches el mismo día;
 - «Por ahora no hay clases en el horario.»;
 - Elegir lugar cuando ya no se puede (llena, ya empezó, cancelada, ya tienes lugar) y las tres frases sin dibujo de «sin clases» («Tu paquete vence antes de esta clase.», «Ese día tu paquete está en pausa.», «Con tu Ilimitado es una clase por día.»);
-- quien nunca ha tenido paquete: ¿le toca un aviso al centro propio?;
+- quien nunca ha tenido paquete llega al botón apagado con «Todavía no tienes clases.» (decidido por el usuario el 2026-12-01; no lleva aviso al centro);
 - el saldo con varios paquetes y con Ilimitado (∞), y una meta lograda en «Tu camino» de la columna derecha;
 - el pase «Tu paquete» de Tu cuenta (va con la tarjeta del saldo).
+
+- [ ] **Step 6b: Las correcciones a la spec.** Traer otra vez la integración (`git merge reservas-2`, así no choca con lo que el 2b le haya cambiado a la spec) y pasar a `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md` las correcciones aprobadas de «Correcciones para la spec 2A» (hoy la 3 y la 6, del 2026-12-01). Las que sigan sin OK del usuario se le recuerdan en el aviso de abajo y no se tocan. Commit: `git add docs/superpowers/specs && git commit -m "Spec 2A: sin clases, el aviso a quien se le acabaron, una vez cada vez; el horario enseña todo lo que ya se puede reservar"`.
 
 - [ ] **Step 7: Unir a `reservas-2` (en local) y avisar.**
 
@@ -4966,63 +5228,30 @@ Ojo: `reservas-2` no se cambia de rama en `luma\reservas` si otra sesión trabaj
 
 Después de unir: `P test` otra vez en `reservas-2`.
 
-Marcar **C5** en `..\..\RUTA-EJECUCION-2.md` con la fecha y el commit de la unión (`[x] AAAA-MM-DD · <commit>`).
+Marcar **C5** en `..\..\RUTA-EJECUCION-2.md` con la fecha y el commit de la unión (`[x] AAAA-MM-DD · <commit>`). Si el 2d ya está unido a `reservas-2`, marcar también **C6** (la lista de espera usa el horario y Elegir lugar; no espera las tareas 16 y 17).
 
 Decirle al usuario, en ese momento:
 
 - El horario funciona y está unido a `reservas-2`. Nada se subió.
-- **C5 cumplido:** el 2d ya puede hacer «cambiar de clase» (usa `HorarioConCuenta`, `loadClase` y `loadHorario`).
-- Quedan del 2c, esperando a Fable: «lugar tomado» (tarea 16) y la pestaña Paquetes (tarea 17). Con ellas y el 2d unidos se cumple **C6**.
+- **C5 cumplido:** el 2d ya puede hacer «cambiar de clase» (usa `HorarioConCuenta`, `loadClase` y `loadHorario`). **C6** se cumple en cuanto el 2d esté unido (o ya, si lo está): desbloquea 2e-espera.
+- Quedan del 2c, esperando a Fable: cómo se ve «lugar tomado» (tarea 16; ya funciona y está probado con la pieza de aviso) y la pestaña Paquetes (tarea 17). **`/paquetes` da 404 a propósito hasta la tarea 17**, aunque la barra, el menú y «Ver paquetes» ya llevan ahí.
+- Las correcciones a la spec que sigan sin su OK.
 - Las diferencias con el diseño que se dejaron a propósito, qué hojas piden bajar en celular y lo que se agregó a `PENDIENTES-FABLE.md`.
 
 ---
 
 ### Task 16: Lugar tomado — **pendiente de Fable**
 
-**No se programa sin su dibujo.** Lugar tomado no está redibujado con la línea (spec, «De dónde sale»; `conflicto` de `cel2` y el mismo aviso en la columna de `app` son la referencia de contenido). La lógica ya funciona desde la tarea 12: si alguien le gana el lugar, la acción regresa el salón de nuevo, elige el sugerido y la pantalla lo dice con la pieza de aviso de la línea.
+**No se programa sin su dibujo.** Lugar tomado no está redibujado con la línea (spec, «De dónde sale»; `conflicto` de `cel2` y el mismo aviso en la columna de `app` son la referencia de contenido). La lógica y su prueba de navegador ya están desde la tarea 12: si alguien le gana el lugar, la acción regresa el salón de nuevo, elige el sugerido y la pantalla lo dice con la pieza de aviso de la línea; si era el último, «Esta clase está llena.». Aquí solo cambia cómo se ve.
 
 - [ ] **Step 1: ¿Ya está el dibujo?** Buscar el dibujo de «lugar tomado» de Fable (celular y computadora) en `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\` y en `PENDIENTES-FABLE.md`. Si no está, preguntarle al usuario si se espera o si se queda la versión de la tarea 12 (el aviso de la línea), y no seguir sin su respuesta.
 
-- [ ] **Step 2: La prueba de navegador.** En `tests/e2e/reservar.alumna.ts`, agregar al final (va después de «La primera reserva»: Nueva ya no estrena nada):
-
-```ts
-for (const [proyecto, ancho] of ANCHOS) {
-  test.describe(`Lugar tomado (${ancho})`, () => {
-    test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
-
-    test('si alguien le gana el lugar mientras confirma, elige otro', async ({ page, browser }, info) => {
-      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
-      await visit(page, '/');
-      const url = await abrirUnaClase(page, 4);
-      const p = panel(page);
-      const elegido = p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { pressed: true });
-      const n = (await elegido.getAttribute('aria-label'))!.match(/Reformer (\d+)/)![1];
-
-      // Sofía, en otra ventana, toma ese mismo reformer.
-      const otra = await browser.newPage({ storageState: ALUMNA, viewport: info.project.use.viewport, baseURL: info.project.use.baseURL });
-      await otra.goto(url);
-      const q = esComputadora(otra) ? otra.getByRole('region', { name: 'Tu reserva' }) : otra.getByRole('dialog');
-      await q.getByRole('button', { name: new RegExp(`^Reformer ${n}, `) }).click();
-      await q.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
-      await expect(otra).toHaveURL(/\/hecha$/);
-      await otra.close();
-
-      await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
-      await expect(p.getByText('Alguien acaba de tomar ese lugar. Elige otro.')).toBeVisible();
-      await expect(p.getByRole('button', { name: `Reformer ${n}, ocupado` })).toBeDisabled();
-      await expect(p.getByRole('button', { name: /^Reservar el lugar \d+$/ })).toBeEnabled();
-      await revisarAccesibilidad(page);
-    });
-  });
-}
-```
-
-(Agregar `ALUMNA` al import si no está.) Si el dibujo de Fable cambia el texto, la prueba usa el suyo.
+- [ ] **Step 2: La prueba de navegador ya está.** «Lugar tomado (cel)» y «Lugar tomado (compu)» están en `tests/e2e/reservar.alumna.ts` desde la tarea 12 y fijan lo que hace. Si el dibujo de Fable cambia el texto («Alguien acaba de tomar ese lugar. Elige otro.») o el flujo, cambiar primero esa prueba para que pida lo del dibujo, correrla y verla fallar.
 
 Avisar al usuario (puerto 3100) y correr:
 
 Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora reservar`
-Expected: PASS con la versión de la tarea 12. Esta prueba fija el comportamiento antes de cambiar cómo se ve.
+Expected: FAIL solo si la prueba ya pide lo del dibujo; si el dibujo no cambia el texto ni el flujo, PASS.
 
 - [ ] **Step 3: Pintarlo como el dibujo.** En `src/components/alumna/reservar/lugar-panel.tsx` (`LugarCuerpo`), cambiar el `ANotice` de `r.tomado` por lo que dibujó Fable, en los dos anchos, con las piezas de la línea (sin cajas de color). Si el dibujo pide otra cosa del flujo (por ejemplo, no elegir el sugerido solo), cambiar `useReservar` y la lectura 10 de este plan.
 
@@ -5094,8 +5323,9 @@ import { PlanCards, TresNotas } from '@/components/alumna/horario/precios';
 import { Marca } from '@/components/alumna/marca';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { redirect } from 'next/navigation';
 import { hasTakenClass, loadPlans } from '@/lib/alumna/precios';
-import { requireAlumna } from '@/lib/alumna/session';
+import { getAlumna } from '@/lib/alumna/session';
 import { getBookingRules } from '@/lib/booking/rules';
 
 export const metadata: Metadata = { title: 'Paquetes' };
@@ -5105,7 +5335,9 @@ export const metadata: Metadata = { title: 'Paquetes' };
  * Pago listo). La clase muestra solo a quien no ha tomado clase. Sigue el dibujo de Fable (tarea 17).
  */
 export default async function PaquetesPage() {
-  const alumna = await requireAlumna();
+  const alumna = await getAlumna();
+  // Sin cuenta, primero Entrar y de regreso aquí (`requireAlumna` manda sin `volver`). Con un paso pendiente, lo hace el layout.
+  if (!alumna) redirect(`/entrar?volver=${encodeURIComponent('/paquetes')}`);
   const [rules, taken] = await Promise.all([getBookingRules(db), hasTakenClass(db, alumna.id)]);
   const plans = await loadPlans(db, { trial: !taken });
   return (
@@ -5135,7 +5367,7 @@ git add src/components/alumna/horario/precios.tsx "src/app/alumna/(app)/paquetes
 git commit -m "Alumnas: la pestaña Paquetes, solo con paquetes y precios"
 ```
 
-- [ ] **Step 6: Unir otra vez y avisar.** Con las tareas 16 y 17 hechas: `P test` y `P test:e2e` en verde (avisar por el puerto 3100), unir `reservas-2c` a `reservas-2` como en la tarea 15 y decirle al usuario que el 2c está completo y que, con el 2d unido, se cumple **C6** (marcarlo en la ruta solo si el 2d ya está unido).
+- [ ] **Step 6: Unir otra vez y avisar.** Con las tareas 16 y 17 hechas: `P test` y `P test:e2e` en verde (avisar por el puerto 3100), unir `reservas-2c` a `reservas-2` como en la tarea 15 y decirle al usuario que el 2c está completo y que `/paquetes` ya existe. **C6** no depende de esta tarea: se marca con la tarea 15 y el 2d unidos.
 
 ---
 
@@ -5146,7 +5378,7 @@ Para los paquetes que siguen:
 - **2d:** «cambiar de clase» usa `HorarioConCuenta` con su aviso «Elige tu nueva clase» en `overlay` y, para la clase nueva, `loadClase`; «cambiar de lugar» usa `Salon`. Mis clases enseña el saldo con `loadSaldo` y `saldoTexto`. `/mis-clases` es a donde llevan «Ver mis clases», «Ver mi reserva», el pase de Tu cuenta y «2 clases más esta semana».
 - **2e:** tocar una clase llena (hoy no se toca) lleva a «Esta clase está llena» con la lista de espera; `loadClase` hoy dice «Esta clase está llena.» en `closed`: cambiarlo ahí. «Sí, avísame» llama a `pedirPermisoDeAvisos()` (`src/components/alumna/reservar/permiso-avisos.ts`): agregarle guardar el aparato cuando el permiso se da. Los correos de «Reserva hecha» (la ventana ya dice «Te mandamos la confirmación a tu correo»). Una oferta para ella en esa clase (la que aparta su reformer) aún no sale en Elegir lugar.
 - **2f:** `/cuenta/instalar` usa `InstallSteps` y `useInstallDevice` (`src/components/alumna/reservar/pon-luma.tsx`) y agrega su renglón a `MENU`; lo de computadora (QR) está por dibujar. Las transiciones de vista entre el horario, Elegir lugar y Reserva hecha. El repaso de fidelidad de todas las pantallas.
-- **3:** en el horario sin cuenta, los precios se tocan y llevan a elegir plan (`PlanCards`); «Comprar paquete» y «Regalar clases» en la columna derecha (`rail-inicio.tsx`); «Tu último paquete» con «Comprar otro igual» en el aviso de sin clases (`sin-clases.tsx`); comprar en Paquetes; «Pagos y recibos» en el menú. Cada lugar tiene su comentario.
+- **3:** el lugar apartado mientras paga (regla 14 de la spec) se cuenta en `takenReformers` (`src/lib/booking/core.ts`) y en ningún otro lado: así el horario, Elegir lugar y reservar lo ven igual. En el horario sin cuenta, los precios se tocan y llevan a elegir plan (`PlanCards`); «Comprar paquete» y «Regalar clases» en la columna derecha (`rail-inicio.tsx`); «Tu último paquete» con «Comprar otro igual» en el aviso de sin clases (`sin-clases.tsx`); comprar en Paquetes; «Pagos y recibos» en el menú. Cada lugar tiene su comentario.
 - **4:** «Invita a una amiga» en Reserva hecha (`hecha.tsx`, dos lugares con comentario); «Mi lugar de siempre» reemplaza al sugerido (`suggestReformer` en `loadClase`).
 
 Para Fable (`..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`):
