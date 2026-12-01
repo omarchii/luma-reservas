@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { CODES_PER_EMAIL, CODES_PER_IP, CODE_WINDOW_MS, createCodeLimiter } from '@/lib/alumna/code-limit';
+
+const T = 1_000_000;
+
+describe('límite de códigos para entrar', () => {
+  it('deja pedir 5 por correo cada 15 minutos', () => {
+    const limiter = createCodeLimiter();
+    for (let i = 0; i < CODES_PER_EMAIL; i++) expect(limiter.allow('sofia@prueba.mx', `10.0.0.${i}`, T)).toBe(true);
+    expect(limiter.allow('sofia@prueba.mx', '10.0.0.99', T)).toBe(false);
+    expect(limiter.allow('otra@prueba.mx', '10.0.0.99', T)).toBe(true);
+    expect(limiter.allow('sofia@prueba.mx', '10.0.0.99', T + CODE_WINDOW_MS)).toBe(true);
+  });
+
+  it('y 20 por IP, aunque cambie de correo', () => {
+    const limiter = createCodeLimiter();
+    for (let i = 0; i < CODES_PER_IP; i++) expect(limiter.allow(`alumna${i}@prueba.mx`, '10.0.0.1', T)).toBe(true);
+    expect(limiter.allow('una-mas@prueba.mx', '10.0.0.1', T)).toBe(false);
+    expect(limiter.allow('una-mas@prueba.mx', '10.0.0.2', T)).toBe(true);
+  });
+
+  it('el mismo correo con mayúsculas cuenta igual', () => {
+    const limiter = createCodeLimiter();
+    for (let i = 0; i < CODES_PER_EMAIL; i++) limiter.allow('Sofia@Prueba.mx', `10.0.0.${i}`, T);
+    expect(limiter.allow(' sofia@prueba.mx ', '10.0.0.99', T)).toBe(false);
+  });
+});
