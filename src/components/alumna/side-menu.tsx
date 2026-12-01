@@ -62,9 +62,10 @@ export function SideMenu({ alumna, pass }: Props) {
             type="button"
             onClick={signOut}
             aria-disabled={leaving || undefined}
+            aria-busy={leaving || undefined}
             aria-label="Cerrar sesión"
             title="Cerrar sesión"
-            className="grid size-11 shrink-0 place-items-center rounded-full text-(--a-txt2) outline-none transition-colors duration-300 hover:bg-(--a-sand) hover:text-ink focus-visible:ring-2 focus-visible:ring-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-reduce:transition-none"
+            className="grid size-11 shrink-0 place-items-center rounded-full text-(--a-txt2) outline-none transition-colors duration-300 not-aria-disabled:hover:bg-(--a-sand) not-aria-disabled:hover:text-ink focus-visible:ring-2 focus-visible:ring-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-50 motion-reduce:transition-none"
           >
             <LogOut aria-hidden className="size-[19px]" strokeWidth={1.6} />
           </button>

@@ -18,14 +18,14 @@ export const metadata: Metadata = { title: 'Tu cuenta' };
 export default async function CuentaPage() {
   const alumna = await requireAlumna();
   const address = (await getSetting(db, 'direccion'))?.value;
-  const studio = ['LÜMA Pilates', address?.direccion, address?.ciudad].filter(Boolean).join(' · ');
+  const studio = ['LÜMA Pilates', address?.direccion, address?.ciudad].map((p) => p?.trim()).filter(Boolean).join(' · ');
 
   return (
     <AppColumns>
       <Marca className="lg:hidden" />
       <header className="flex flex-col gap-2">
         <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">Tu cuenta</h1>
-        <p className="text-base break-all text-(--a-txt2)">{alumna.email}</p>
+        <p className="text-base [overflow-wrap:anywhere] text-(--a-txt2)">{alumna.email}</p>
       </header>
 
       {/* El pase «Tu paquete» va aquí (lo pone el 2c). */}
