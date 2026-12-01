@@ -6,6 +6,7 @@ const prod = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/luma',
   BETTER_AUTH_SECRET: 'secreto',
   BETTER_AUTH_URL: 'https://sistema.lumapilates.mx',
+  ALUMNA_HOST: 'reservas.lumapilates.mx',
   EMAIL_PROVIDER: 'console',
   PUBLISH_PROVIDER: 'github',
   GITHUB_TOKEN_PUBLICAR: 'tok',
@@ -35,6 +36,7 @@ describe('checkEnv (al arrancar)', () => {
     ['PUBLISH_PROVIDER', 'Falta PUBLISH_PROVIDER'],
     ['BETTER_AUTH_SECRET', 'Falta BETTER_AUTH_SECRET'],
     ['BETTER_AUTH_URL', 'Falta BETTER_AUTH_URL'],
+    ['ALUMNA_HOST', 'Falta ALUMNA_HOST'],
     ['R2_BUCKET', 'Faltan variables de R2'],
   ])('en producción, sin %s no arranca', (key, message) => {
     expect(() => checkEnv({ ...prod, [key]: undefined })).toThrow(message);
@@ -62,6 +64,19 @@ describe('checkEnv (al arrancar)', () => {
     );
     expect(() => checkEnv({ ...prod, R2_ACCOUNT_ID: 'ABCDEF0123456789abcdef0123456789' })).toThrow('R2_ACCOUNT_ID debe ser');
     expect(() => checkEnv({ ...prod, R2_ACCOUNT_ID: 'abcdef0123456789abcdef0123456789' })).not.toThrow();
+  });
+
+  it('en producción, la dirección de la alumna no puede ser la del panel', () => {
+    expect(() => checkEnv({ ...prod, ALUMNA_HOST: 'sistema.lumapilates.mx' })).toThrow('ALUMNA_HOST no puede ser la misma dirección que BETTER_AUTH_URL');
+  });
+
+  it('en producción no arranca con el código fijo de las pruebas', () => {
+    expect(() => checkEnv({ ...prod, ALUMNA_CODIGO_FIJO: '482917' })).toThrow('ALUMNA_CODIGO_FIJO es solo para pruebas');
+  });
+
+  it('Google lleva sus dos variables o ninguna', () => {
+    expect(() => checkEnv({ ...prod, GOOGLE_CLIENT_ID: 'id' })).toThrow('Google necesita GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET');
+    expect(() => checkEnv({ ...prod, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secreto' })).not.toThrow();
   });
 
   it('en local el simulador sigue permitido', () => {
