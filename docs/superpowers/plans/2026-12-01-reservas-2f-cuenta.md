@@ -118,6 +118,7 @@ Se pasan a la spec en la tarea 16, después de unir `reservas-2`, para no chocar
 2. **Sección 5, «Términos y privacidad».** `/cuenta/politicas` abre **también sin cuenta** (sin el armazón): Entrar y Conócete llevan ahí antes de que la alumna tenga cuenta completa. Sus pestañas van en la dirección (`?ver=privacidad`).
 3. **Sección 5, «Escríbenos».** El tema «Una lesión o embarazo» lleva a **Tu salud** (`/cuenta/salud`), no a Mis datos. El horario que sale arriba es el horario de atención de «Datos del estudio» (la duda «Escríbenos: en qué horario contestan» de la sección 11 sigue abierta).
 4. **Sección 2, «Cambiar el correo».** Al confirmar, al correo de antes le llega «Cambió tu correo de LÜMA» (como en el panel), por si no fue ella.
+5. **Sección 3, `textosLegales`, decidido por el usuario el 2026-12-01.** Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, **no se le vuelve a pedir** a quien ya lo aceptó: conserva la versión que aceptó.
 
 ## Lecturas de este plan
 
@@ -131,7 +132,7 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 6. **Con Google:** el correo cambia en su cuenta, pero su Google sigue ligado. Si después entra con «Continuar con Google» con el Gmail de antes, entra a la misma cuenta (con el correo nuevo). No se desliga Google.
 7. **Los datos del estudio se leen de lo guardado** en «Datos del estudio» (no de la última publicación): en la app se ven al guardar; en la web, al publicar. Si falta el WhatsApp, Escríbenos no ofrece el botón y deja el teléfono; si falta todo, solo los temas y sus ligas.
 8. **`textosLegales`** sigue el patrón de `reglasReservas`: fila propia en `setting`, esquema en `src/lib/legal/texts.ts`, fuera de `SETTING_SCHEMAS` (no sale en «Datos del estudio» ni en «Publicar»). Sin fila, o con una que no pasa el esquema, valen los de arranque. `reservas:cargar` la pone si no existe.
-9. **Versiones.** Las de arranque son las de hoy (`TERMS_VERSION` y `HEALTH_CONSENT_VERSION`, `2026-11`): nadie que ya aceptó queda fuera. Tus datos guarda la `version` vigente y Conócete y Tu salud la de `permisoSalud`. Cuando el panel edite un texto, cambia su versión (ver «Para el panel»). Que un texto nuevo **se vuelva a pedir** a quien ya lo aceptó no se hace aquí: hoy, con el permiso de salud de otra versión, guardar Tu salud lo renueva (así lo dejó el 2b), y nada la obliga a entrar. Es una duda para las dueñas (y su abogado).
+9. **Versiones.** Las de arranque son las de hoy (`TERMS_VERSION` y `HEALTH_CONSENT_VERSION`, `2026-11`): nadie que ya aceptó queda fuera. Tus datos guarda la `version` vigente y Conócete y Tu salud la de `permisoSalud`. Cuando el panel edite un texto, cambia su versión (ver «Para el panel»). **Un texto nuevo no se le vuelve a pedir a quien ya lo aceptó** (decidido por el usuario el 2026-12-01): ni Términos ni el permiso de salud la detienen al entrar. Su fila conserva la versión que aceptó. Si un día guarda Tu salud, marca la casilla con el texto vigente y el permiso queda con esa versión y fecha (así lo dejó el 2b).
 10. **El texto del permiso de salud es provisional.** Se carga el de hoy (`Acepto que LÜMA guarde estos datos de salud…`) y queda marcado en el código y en «Pendientes»: **un abogado debe revisarlo** antes de la entrega. Al pasar al ajuste, cambiarlo ya no necesita un despliegue.
 11. **El contacto dentro de Términos y Privacidad** es un bloque `{ tipo: 'contacto' }`: la página pone ahí «LÜMA Pilates», el correo, el WhatsApp y la ciudad de «Datos del estudio», como la web.
 12. **Escríbenos** arma el mensaje con su nombre completo, su paquete vigente («mi paquete de 12 clases», «mi paquete Ilimitado») y su siguiente clase reservada («mi clase de hoy a las 10:00 AM», «de mañana…», «del martes 8 de diciembre…»). Sin paquete o sin clase, la frase se acorta. «Tu paquete» de «Quizá ya está aquí» usa el saldo del 2c y se pone en la tarea 13 si el 2c ya está unido; el plazo para cancelar sale de `reglasReservas` (`cancelarHoras`).
@@ -1596,8 +1597,8 @@ export const LEGAL_TEXTS_START = {
 /**
  * Versiones de arranque de Términos y Privacidad y del permiso de salud. Las vigentes salen del ajuste
  * `textosLegales` (src/lib/legal/texts.ts): Tus datos guarda la suya y Conócete y Tu salud la del permiso.
- * Cambiar un texto desde el panel cambia su versión; volver a pedirlo a quien ya lo aceptó no está hecho
- * (lectura 9 del plan del 2f-cuenta).
+ * Cambiar un texto desde el panel cambia su versión. A quien ya lo aceptó no se le vuelve a pedir (decidido por el
+ * usuario el 2026-12-01): conserva la versión que aceptó.
  */
 export const TERMS_VERSION = '2026-11';
 ```
@@ -2501,7 +2502,7 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
   - **Cambiar el correo:** por código al correo nuevo, desde el servidor; sus rutas de Better Auth siguen en 404.
   - **Salud:** solo `getHealth` la lee; con el permiso retirado no da lesión ni embarazo.
 
-- [ ] **Step 3: La spec.** Pasar las cuatro «Correcciones para la spec 2A» de este plan a `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, si el usuario las aprobó, y agregar a su sección 11 la duda nueva: «Cuando cambie el texto del permiso de salud (o los términos), ¿se le vuelve a pedir a quien ya lo aceptó?».
+- [ ] **Step 3: La spec.** Pasar las cinco «Correcciones para la spec 2A» de este plan a `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, si el usuario las aprobó.
 
 - [ ] **Step 4: Revisión aparte y unir.** Un agente aparte (Opus en high) revisa la rama completa contra este plan. Con todo en verde, unir `reservas-2f` a `reservas-2` en local (con el OK del usuario si la tarea 10 no la unió) y decirle qué sigue: el 2f-cierre («Elegir qué me avisan», con **C7**; la fidelidad, con **C8**). `git log --format=%B main..HEAD | grep -ci claude` debe dar 0. Nada se sube ni va a `main`.
 
@@ -2512,7 +2513,6 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 **Para el usuario y las dueñas:**
 
 - **Un abogado debe revisar el texto del permiso de salud** antes de la entrega (spec, sección 11). Hoy va el provisional en `textosLegales.permisoSalud`; al cambiarlo, cambiar su versión.
-- Duda nueva: cuando cambie el texto del permiso o de los términos, ¿se vuelve a pedir a quien ya lo aceptó? (lectura 9).
 - Los textos de la web (Términos y Privacidad) hablan de un paquete «Ilimitado» y de reservar «por WhatsApp» (spec, sección 11): se revisan en el ajuste, ya sin despliegue.
 - «Escríbenos: en qué horario contestan» sigue abierta: hoy sale el horario de atención.
 
