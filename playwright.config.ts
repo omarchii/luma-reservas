@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+/** La app de las alumnas, por su dirección. Chromium resuelve solo cualquier *.localhost. */
+const ALUMNA = 'http://reservas.localhost:3100';
+
 // Límite de Better Auth: 5 inicios de sesión por minuto. Por eso la sesión de cada persona se guarda
 // una sola vez (proyecto "preparar": dueña, coach y la cuenta de cuenta.spec.ts, 3 de los 5) y las pruebas
 // la reutilizan; solo una prueba más entra por la pantalla.
@@ -11,6 +14,8 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:3100', locale: 'es-MX' },
   projects: [
     { name: 'preparar', testMatch: /preparar\.setup\.ts/ },
+    // Entra una vez como alumna y guarda la sesión (tests/e2e/alumna.setup.ts).
+    { name: 'alumna-preparar', testMatch: /alumna\.setup\.ts/, use: { baseURL: ALUMNA } },
     // Entre 768 y 1023 px: armazón del celular con pantalla de tableta (iPad Mini vertical, 768×1024, en Chromium: es el único navegador instalado).
     // Va antes de computadora: ahí se gastan los avisos de la coach, y "Sin leer" necesita verlos sin leer.
     { name: 'tableta', use: { ...devices['iPad Mini'], defaultBrowserType: 'chromium' }, testMatch: /.*\.tableta\.ts/, dependencies: ['preparar'] },
@@ -18,6 +23,9 @@ export default defineConfig({
     { name: 'telefono', use: { ...devices['Pixel 7'] }, testMatch: /.*\.spec\.ts/, dependencies: ['preparar'] },
     // Al final: la historia de las solicitudes deja avisos a la dueña y a la coach que las otras pruebas no esperan.
     { name: 'solicitudes', use: { ...devices['Desktop Chrome'] }, testMatch: /.*\.flujo\.ts/, dependencies: ['computadora', 'telefono', 'tableta'] },
+    // La app de las alumnas, a los dos anchos de la spec: 390 y 1440 px. Sus archivos son los *.alumna.ts.
+    { name: 'alumna-telefono', use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, baseURL: ALUMNA }, testMatch: /.*\.alumna\.ts/, dependencies: ['alumna-preparar'] },
+    { name: 'alumna-computadora', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, baseURL: ALUMNA }, testMatch: /.*\.alumna\.ts/, dependencies: ['alumna-preparar'] },
   ],
   workers: 1,
   // En la CI se intenta una vez más: una carga lenta no frena una publicación, pero queda marcada como "flaky".
@@ -32,6 +40,12 @@ export default defineConfig({
     env: {
       DATABASE_URL: 'pglite:./.pglite-e2e',
       BETTER_AUTH_URL: 'http://localhost:3100',
+      ALUMNA_HOST: 'reservas.localhost:3100',
+      // El código para entrar es siempre este (solo fuera de producción; ver fixedCode en src/lib/alumna-auth.ts).
+      ALUMNA_CODIGO_FIJO: '482917',
+      // Un Google de mentira para que salga su botón. Ninguna prueba lo toca.
+      GOOGLE_CLIENT_ID: 'e2e',
+      GOOGLE_CLIENT_SECRET: 'e2e',
       EMAIL_PROVIDER: 'console',
       PHOTO_STORAGE: 'local',
       PHOTO_DIR: '.fotos-e2e',
