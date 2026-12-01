@@ -301,10 +301,12 @@ describe('Google con un correo sin verificar', () => {
     expect(await db.select().from(studentAccount)).toHaveLength(1);
   });
 
-  it('una cuenta nueva no abre sesión', async () => {
+  it('una cuenta nueva no abre sesión ni queda creada (nadie aparta un correo ajeno)', async () => {
     const res = await fromGoogle('nueva@prueba.mx', false);
     expect(res.data).toBeNull();
     expect(await db.select().from(studentSession)).toHaveLength(0);
+    expect(await db.select().from(student)).toHaveLength(0);
+    expect(await db.select().from(studentAccount)).toHaveLength(0);
   });
 });
 

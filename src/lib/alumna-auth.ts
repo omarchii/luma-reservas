@@ -108,6 +108,16 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
     // Con un correo sin verificar, Google tampoco abre sesión en una cuenta nueva.
     ...(google ? { socialProviders: { google: { ...google, requireEmailVerification: true } } } : {}),
     databaseHooks: {
+      user: {
+        create: {
+          // Google con un correo sin verificar no crea cuenta: si no, cualquiera podría apartar un correo ajeno
+          // (la dueña real ya no podría entrar con Google) y la fila quedaría con datos de otra persona.
+          // Por código siempre llega verificado. Better Auth no crea nada y regresa con ?error=unable_to_create_user.
+          before: async (u) => {
+            if (!u.emailVerified) return false;
+          },
+        },
+      },
       session: {
         create: {
           // Red de seguridad para Google: una cuenta desactivada no abre sesión.
