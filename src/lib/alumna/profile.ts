@@ -10,24 +10,27 @@ import { parseInput } from '@/lib/validation';
 
 const text = (empty: string) => z.string({ error: 'Revisa los datos.' }).trim().min(1, empty).max(60, 'Es muy largo. Usa hasta 60 letras.');
 
-export const profileSchema = z.object({
-  name: text('Escribe tu nombre.'),
-  lastName: text('Escribe tu apellido.'),
-  phone: z
-    .string({ error: 'Revisa los datos.' })
-    .trim()
-    .min(1, 'Escribe tu celular.')
-    .transform((v, ctx) => {
-      const phone = /[^+\d\s().-]/.test(v) || v.length > 40 ? null : normalizePhone(v);
-      if (!phone) {
-        ctx.addIssue({ code: 'custom', message: 'Revisa tu celular: le faltan o le sobran números.' });
-        return z.NEVER;
-      }
-      return phone.display;
-    }),
-  /** "1995-03-14". Que sea un día de verdad se revisa al guardar, con la fecha de hoy. */
-  birthDate: z.string({ error: 'Revisa los datos.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Escribe tu fecha de nacimiento.'),
-});
+export const profileSchema = z.object(
+  {
+    name: text('Escribe tu nombre.'),
+    lastName: text('Escribe tu apellido.'),
+    phone: z
+      .string({ error: 'Revisa los datos.' })
+      .trim()
+      .min(1, 'Escribe tu celular.')
+      .transform((v, ctx) => {
+        const phone = /[^+\d\s().-]/.test(v) || v.length > 40 ? null : normalizePhone(v);
+        if (!phone) {
+          ctx.addIssue({ code: 'custom', message: 'Revisa tu celular: le faltan o le sobran números.' });
+          return z.NEVER;
+        }
+        return phone.display;
+      }),
+    /** "1995-03-14". Que sea un día de verdad se revisa al guardar, con la fecha de hoy. */
+    birthDate: z.string({ error: 'Revisa los datos.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Escribe tu fecha de nacimiento.'),
+  },
+  { error: 'Revisa los datos.' },
+);
 
 export type ProfileInput = z.input<typeof profileSchema>;
 

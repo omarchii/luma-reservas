@@ -1,24 +1,26 @@
 import { inspect } from 'node:util';
 import { eq, sql } from 'drizzle-orm';
+import { notFound, redirect } from 'next/navigation';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { student } from '@/db/schema';
-import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
+import { student, studentSession } from '@/db/schema';
+import { ALUMNA_AUTH_PATH, SESSION_DAYS, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { UserFacingError } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { createTestDb } from './helpers/db';
 
 // La sesión es la de verdad (Better Auth sobre una base en memoria); solo se reemplazan los encabezados de Next.
-const state = vi.hoisted(() => ({ cookie: '' }));
+// redirect() y notFound() son los de Next: lanzan su error especial, con `digest`.
+const state = vi.hoisted(() => ({ cookie: '', action: false }));
 const emailSpy = vi.hoisted(() => vi.fn(async (msg: { to: string; text: string }) => { void msg; }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/email', () => ({ sendEmail: emailSpy }));
-vi.mock('next/headers', () => ({ headers: async () => new Headers(state.cookie ? { cookie: state.cookie } : {}) }));
-vi.mock('next/navigation', () => ({
-  redirect: (to: string) => {
-    throw new Error(`redirect:${to}`);
-  },
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ ...(state.cookie ? { cookie: state.cookie } : {}), ...(state.action ? { 'next-action': 'abc123' } : {}) }),
 }));
+
+const TO_ENTRAR = { digest: expect.stringContaining(';/entrar;') };
+const DAY = 86_400_000;
 
 const BASE = 'http://reservas.localhost:3000';
 const DATOS = { name: 'Sofía', lastName: 'Martínez', phone: '998 214 5530', birthDate: '1995-03-14' };
@@ -40,6 +42,7 @@ beforeEach(async () => {
   g.__lumaDb = db;
   g.__lumaAlumnaAuth = createAlumnaAuth(db);
   state.cookie = '';
+  state.action = false;
 });
 
 const { getAlumna, requireAlumna } = await import('@/lib/alumna/session');
@@ -79,7 +82,7 @@ function consoleSpies() {
 describe('la alumna de la sesión', () => {
   it('sin sesión no hay nadie', async () => {
     expect(await getAlumna()).toBeNull();
-    await expect(requireAlumna()).rejects.toThrow('redirect:/entrar');
+    await expect(requireAlumna()).rejects.toMatchObject(TO_ENTRAR);
   });
 
   it('con sesión la lee de la base, con el paso que le falta', async () => {
@@ -92,22 +95,80 @@ describe('la alumna de la sesión', () => {
     expect(await getAlumna()).not.toBeNull();
     await db.update(student).set({ active: false }).where(eq(student.id, id));
     expect(await getAlumna()).toBeNull();
-    await expect(requireAlumna()).rejects.toThrow('redirect:/entrar');
+    await expect(requireAlumna()).rejects.toMatchObject(TO_ENTRAR);
     expect(await runAlumnaAction(async () => 'hecho', { allowIncomplete: true })).toEqual({ ok: false, message: SESSION_CLOSED });
     expect(await entryStateAction()).toBeNull();
   });
 
   it('mientras le falte un paso de la primera vez, las pantallas con cuenta la mandan a Entrar', async () => {
     await enter();
-    await expect(requireAlumna()).rejects.toThrow('redirect:/entrar');
+    await expect(requireAlumna()).rejects.toMatchObject(TO_ENTRAR);
     expect(await saveProfileAction(DATOS)).toEqual({ ok: true, data: undefined });
-    await expect(requireAlumna()).rejects.toThrow('redirect:/entrar'); // falta Conócete
+    await expect(requireAlumna()).rejects.toMatchObject(TO_ENTRAR); // falta Conócete
     await db.update(student).set({ healthAskedAt: new Date() });
     expect(await requireAlumna()).toMatchObject({ name: 'Sofía', firstTime: null });
   });
 });
 
+describe('la renovación de la sesión', () => {
+  // En una página del servidor Better Auth renovaría la sesión en la base, pero la cookie no se puede escribir ahí:
+  // la base diría 90 días más y la cookie se vencería. La cookie la renueva el navegador (RefreshAlumnaSession).
+  it('en una página no se pide renovar; en una acción de servidor, sí', async () => {
+    await enter();
+    const spy = vi.spyOn(g.__lumaAlumnaAuth!.api, 'getSession');
+    await getAlumna();
+    expect(spy.mock.calls.at(-1)![0]).toMatchObject({ query: { disableRefresh: true } });
+    state.action = true;
+    await getAlumna();
+    expect(spy.mock.calls.at(-1)![0]).not.toHaveProperty('query.disableRefresh', true);
+    spy.mockRestore();
+  });
+
+  it('una sesión de hace días no se alarga en la base desde una página', async () => {
+    const id = await enter();
+    const old = new Date(Date.now() + (SESSION_DAYS - 3) * DAY);
+    await db.update(studentSession).set({ expiresAt: old }).where(eq(studentSession.userId, id));
+    expect(await getAlumna()).not.toBeNull();
+    const [s] = await db.select().from(studentSession).where(eq(studentSession.userId, id));
+    expect(s.expiresAt.getTime()).toBe(old.getTime());
+  });
+
+  it('desde una acción de servidor, sí (ahí la cookie sí se escribe)', async () => {
+    const id = await enter();
+    await db.update(studentSession).set({ expiresAt: new Date(Date.now() + (SESSION_DAYS - 3) * DAY) }).where(eq(studentSession.userId, id));
+    state.action = true;
+    expect(await getAlumna()).not.toBeNull();
+    const [s] = await db.select().from(studentSession).where(eq(studentSession.userId, id));
+    expect(Math.round((s.expiresAt.getTime() - Date.now()) / DAY)).toBe(SESSION_DAYS);
+  });
+});
+
+describe('si la base falla al leer la sesión', () => {
+  it('al registro no llega el token y el error que sigue no lo trae', async () => {
+    await enter();
+    const token = decodeURIComponent(state.cookie.split('=')[1]).split('.')[0];
+    await db.execute(sql`alter table student_session rename column token to token_x`);
+    const out = consoleSpies();
+    const err = await getAlumna().then(
+      () => null,
+      (e: unknown) => e,
+    );
+    const logged = out.text();
+    out.restore();
+    expect(err).toBeInstanceOf(Error);
+    expect(inspect(err, { depth: 5 })).not.toContain(token);
+    expect(logged).toContain('42703');
+    expect(logged).not.toContain(token);
+  });
+});
+
 describe('las acciones de la alumna', () => {
+  it('redirect() y notFound() dentro de una acción siguen siendo de Next, no un error genérico', async () => {
+    await enter();
+    await expect(runAlumnaAction(async () => redirect('/clase/1'), { allowIncomplete: true })).rejects.toMatchObject({ digest: expect.stringContaining(';/clase/1;') });
+    await expect(runAlumnaAction(async () => notFound(), { allowIncomplete: true })).rejects.toMatchObject({ digest: expect.stringContaining('404') });
+  });
+
   it('sin sus datos completos solo corre la que los guarda', async () => {
     await enter();
     expect(await runAlumnaAction(async () => 'hecho')).toEqual({ ok: false, message: 'Primero completa tus datos.' });

@@ -18,6 +18,15 @@ describe('a dónde regresar al terminar de entrar', () => {
   it.each(['/\t/otro.mx', '/\n/otro.mx', '/\r/otro.mx', ' //otro.mx', '/\u0000/otro.mx'])('%j lleva al horario', (path) => {
     expect(safeReturn(path)).toBe('/');
   });
+
+  // Se revisa la ruta como la resuelve el navegador: «.», «..» y «%2e%2e» no esconden lo cerrado ni sacan del sitio.
+  it.each(['/./entrar', '/x/../entrar', '/x/%2e%2e/api/alumna/auth/ok', '/..//otro.mx', '/x/..//otro.mx', '/%2e%2e//otro.mx'])('%j lleva al horario', (path) => {
+    expect(safeReturn(path)).toBe('/');
+  });
+
+  it('regresa la ruta ya resuelta, con su búsqueda y su ancla', () => {
+    expect(safeReturn('/x/../clase/8f0c2a?lugar=3#arriba')).toBe('/clase/8f0c2a?lugar=3#arriba');
+  });
 });
 
 describe('dentro de Instagram o Facebook', () => {

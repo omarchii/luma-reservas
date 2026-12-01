@@ -1,5 +1,7 @@
 import 'server-only';
+import { unstable_rethrow } from 'next/navigation';
 import type { ActionResult } from '@/lib/action-result';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { getAlumna } from '@/lib/alumna/session';
 import type { Alumna } from '@/lib/alumna/student';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure } from '@/lib/errors';
@@ -17,23 +19,6 @@ type Options = {
   sensitive?: boolean;
 };
 
-/** El tipo de error sin su mensaje: «DrizzleQueryError» y no «Error». */
-function errorKind(err: unknown): string {
-  if (!(err instanceof Error)) return typeof err;
-  return err.name !== 'Error' ? err.name : err.constructor.name;
-}
-
-/** El código de Postgres ("23505"), también si viene envuelto en `cause`. No trae datos de la alumna. */
-function pgCode(err: unknown): string | undefined {
-  let e: unknown = err;
-  for (let i = 0; e && i < 4; i++) {
-    const code = (e as { code?: unknown }).code;
-    if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) return code;
-    e = (e as { cause?: unknown }).cause;
-  }
-  return undefined;
-}
-
 /**
  * Envuelve cada acción de servidor de la alumna: lee quién es de su sesión (nunca de lo que manda el
  * navegador) y traduce los errores a palabras simples.
@@ -45,10 +30,12 @@ export async function runAlumnaAction<T>(fn: (alumna: Alumna) => Promise<T>, opt
   try {
     return { ok: true, data: await fn(alumna) };
   } catch (err) {
+    // redirect() y notFound() lanzan un error especial de Next: sigue su camino.
+    unstable_rethrow(err);
     if (err instanceof UserFacingError) return { ok: false, message: err.message, field: err.field };
     if (isConcurrencyFailure(err)) return { ok: false, message: CONCURRENT_CHANGE };
     // Un error de la base puede traer dentro lo que se iba a guardar.
-    if (opts.sensitive) console.error('[alumna] falló una acción con datos personales:', errorKind(err), pgCode(err) ?? '');
+    if (opts.sensitive) console.error('[alumna] falló una acción con datos personales:', errorSummary(err));
     else console.error(err);
     return { ok: false, message: GENERIC_ERROR };
   }

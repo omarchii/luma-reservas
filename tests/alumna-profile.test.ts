@@ -61,6 +61,17 @@ describe('guardar sus datos', () => {
     expect((await row()).termsAcceptedAt).toBeNull();
   });
 
+  it.each([null, 'texto', 42])('si no llega un formulario (%j), lo dice en español', async (raw) => {
+    await expect(saveProfile(db, id, raw, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.' });
+  });
+
+  it('los campos de más se ignoran: la cuenta, el correo, «alumna desde» y la versión de los términos los pone el servidor', async () => {
+    await saveProfile(db, id, { ...DATOS, active: false, email: 'x@x.mx', memberSince: '2000-01-01', termsVersion: 'x', termsAcceptedAt: '2000-01-01', id: 'otro' }, NOW);
+    const s = await row();
+    expect(s).toMatchObject({ id, active: true, email: 'sofia@prueba.mx', memberSince: '2026-11-25', termsVersion: TERMS_VERSION });
+    expect(s.termsAcceptedAt?.toISOString()).toBe(NOW.toISOString());
+  });
+
   it('si la cuenta no existe, lo dice sin tecnicismos', async () => {
     await expect(saveProfile(db, 'no-existe', DATOS, NOW)).rejects.toMatchObject({ message: 'No encontramos tu cuenta. Entra de nuevo.' });
   });

@@ -8,6 +8,7 @@ import { db, type Db } from '@/db';
 import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
 import { createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
 import { alumnaOrigin } from '@/lib/alumna/host';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { IP_HEADER, clientIp } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
@@ -132,6 +133,15 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       cookiePrefix: ALUMNA_COOKIE_PREFIX,
       // La IP sale de X-Real-IP (ver src/lib/client-ip.ts).
       ipAddress: { ipAddressHeaders: [IP_HEADER] },
+    },
+    // Su registro escribiría los errores completos: uno de la base trae la consulta con sus valores (el token de la
+    // sesión, el correo). De cada error solo va el tipo y el código de Postgres (src/lib/alumna/safe-log.ts).
+    logger: {
+      log: (level, message, ...args) => {
+        const safe = args.map((a) => (a instanceof Error ? errorSummary(a) : typeof a === 'string' || typeof a === 'number' ? a : typeof a));
+        const write = level === 'error' ? console.error : level === 'warn' ? console.warn : console.log;
+        write(`[alumna-auth] ${message}`, ...safe);
+      },
     },
     // En la base (tabla student_rate_limit): sobrevive a los despliegues.
     rateLimit: { enabled: true, storage: 'database', window: 60, max: 100 },

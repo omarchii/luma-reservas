@@ -1,6 +1,9 @@
 /** Lo que no es una pantalla de la app a la que tenga sentido regresar. */
 const CLOSED = ['/entrar', '/api', '/alumna', '/panel', '/_next'];
 
+/** Una dirección cualquiera para resolver la ruta como lo haría el navegador. */
+const BASE = 'http://x';
+
 /**
  * A dónde regresar al terminar de entrar (`/entrar?volver=/clase/…`). Solo rutas de la propia app:
  * nada que mande a otro sitio. Lo demás lleva al horario.
@@ -9,7 +12,15 @@ export function safeReturn(volver: string | undefined | null): string {
   if (!volver || !volver.startsWith('/') || volver.startsWith('//')) return '/';
   // El navegador borra tabuladores y saltos de línea: «/\t/otro.mx» acabaría en «//otro.mx». Sin espacios ni controles.
   if (volver.includes('\\') || volver.includes('://') || /[\s\u0000-\u001f\u007f]/.test(volver)) return '/';
-  const path = volver.split(/[?#]/)[0];
-  if (CLOSED.some((c) => path === c || path.startsWith(`${c}/`))) return '/';
-  return volver;
+  // La ruta resuelta, como la verá el navegador: «/./entrar» es «/entrar» y «/x/%2e%2e/api» es «/api».
+  let u: URL;
+  try {
+    u = new URL(volver, BASE);
+  } catch {
+    return '/';
+  }
+  // Ya resuelta, «/..//otro.mx» queda en «//otro.mx»: mandaría a otro sitio.
+  if (u.origin !== BASE || u.pathname.startsWith('//')) return '/';
+  if (CLOSED.some((c) => u.pathname === c || u.pathname.startsWith(`${c}/`))) return '/';
+  return u.pathname + u.search + u.hash;
 }

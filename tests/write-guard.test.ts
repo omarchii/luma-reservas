@@ -23,8 +23,21 @@ const ALLOWED: Record<string, string> = {
 /** Acciones sin sesión: las autoriza otra cosa. Nunca leen la sesión, así que "Ver como" no las toca. */
 const NO_SESSION: Record<string, string> = {
   'app/confirmar-correo/actions.ts': 'Confirmar el correo: lo autoriza el enlace de un solo uso que llegó al correo nuevo.',
-  'app/alumna/_acciones/entrada.ts':
-    'Qué paso de la primera vez le falta a la alumna: lee su propia sesión (getAlumna), no la del equipo, y no guarda nada.',
+};
+
+/**
+ * Acciones de la alumna que no pasan por runAlumnaAction, una por una («archivo#función»): solo leen su propia
+ * sesión (getAlumna) y no guardan nada. Otra acción del mismo archivo sí tiene que pasar por runAlumnaAction.
+ */
+const ALUMNA_READ: Record<string, string> = {
+  'app/alumna/_acciones/entrada.ts#entryStateAction':
+    'Qué paso de la primera vez le falta: lee la sesión de la alumna para que la pantalla abra ese paso; no guarda nada.',
+};
+
+/** Rutas que guardan sin assertWritable: no usan la sesión del equipo, así que "Ver como" no existe en ellas. */
+const ROUTE_EXEMPT: Record<string, string> = {
+  'app/api/auth/[...all]/route.ts': 'Better Auth del equipo: entrar y salir usan la sesión real, no la vista con Ver como.',
+  'app/api/alumna/auth/[...all]/route.ts': 'Better Auth de la alumna: otra instancia, con sus tablas y su cookie; ahí no existe Ver como.',
 };
 
 const SESSION_READ = /\b(requireMember|getCurrentMember|requirePanelSession|getPanelSession)\s*\(/;
@@ -39,10 +52,23 @@ function walk(dir: string): string[] {
 
 // Todo src: el 'use server' puede ir al principio del archivo o dentro de una función (acción en línea).
 const USE_SERVER = /(^|[\s{;])['"]use server['"]/;
-const files = walk(SRC)
+const all = walk(SRC)
   .filter((p) => /\.(ts|tsx)$/.test(p))
-  .map((p) => ({ rel: relative(SRC, p).split(sep).join('/'), code: readFileSync(p, 'utf8') }))
-  .filter(({ rel, code }) => USE_SERVER.test(code) || /(^|\/)route\.ts$/.test(rel));
+  .map((p) => ({ rel: relative(SRC, p).split(sep).join('/'), code: readFileSync(p, 'utf8') }));
+const files = all.filter(({ rel, code }) => USE_SERVER.test(code) || /(^|\/)route\.ts$/.test(rel));
+
+/** Lo de la app de la alumna: sus pantallas, sus acciones, su lógica y sus piezas. */
+const ALUMNA_DIRS = ['app/alumna/', 'app/api/alumna/', 'lib/alumna/', 'components/alumna/'];
+const isAlumna = (rel: string) => ALUMNA_DIRS.some((d) => rel.startsWith(d));
+/** Importar algo (también `import type` y `import()`) de un módulo. */
+const imports = (code: string, mod: string) => new RegExp(`(from\\s+|import\\s*\\(\\s*|import\\s+)['"]${mod.replace(/[/@-]/g, '\\$&')}['"]`).test(code);
+/** La sesión y Better Auth del equipo. `@/lib/alumna-auth` es otro módulo y sí se permite. */
+const TEAM_SESSION_MODULES = ['@/lib/session', '@/lib/auth', '@/lib/auth-client'];
+const TEAM_WRAPPERS = /\b(runAction|runReadAction)\s*\(/;
+const isUseServerFile = (code: string) => /^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '');
+/** Las rutas que guardan: `export function POST`, `export const POST =` o `export { … as POST }`. */
+const WRITE_HANDLER =
+  /export\s+(async\s+)?function\s+(POST|PUT|PATCH|DELETE)\b|export\s+(const|let|var)\s+(POST|PUT|PATCH|DELETE)\b|export\s+(const|let|var)\s*\{[^}]*\b(POST|PUT|PATCH|DELETE)\b|export\s*\{[^}]*\b(POST|PUT|PATCH|DELETE)\b/;
 
 /** Las funciones exportadas de un archivo 'use server' (al principio del archivo). */
 function exportedActions(code: string): { name: string; body: string }[] {
@@ -72,11 +98,19 @@ describe('guardia de escritura en "Ver como"', () => {
     }
   });
 
+  it('reconoce las rutas que guardan, se escriban como se escriban', () => {
+    for (const code of ['export async function POST(req) {}', 'export function DELETE() {}', 'export const POST = (req) => x;', 'export const PUT: H = async () => x;', 'export const { GET, POST } = toNextJsHandler(auth);', 'export { handler as PATCH };']) {
+      expect(WRITE_HANDLER.test(code), code).toBe(true);
+    }
+    expect(WRITE_HANDLER.test('export async function GET() {}\nexport const dynamic = "force-dynamic";')).toBe(false);
+  });
+
   it('las rutas que guardan (POST, PUT, PATCH, DELETE) llaman a assertWritable', () => {
     for (const { rel, code } of files) {
-      if (!rel.endsWith('/route.ts') || rel.startsWith('app/api/auth/')) continue; // Better Auth usa la sesión real
-      if (/export\s+(async\s+)?function\s+(POST|PUT|PATCH|DELETE)\b/.test(code)) expect(code, rel).toMatch(/assertWritable\(/);
+      if (!rel.endsWith('/route.ts') || ROUTE_EXEMPT[rel]) continue;
+      if (WRITE_HANDLER.test(code)) expect(code, rel).toMatch(/assertWritable\(/);
     }
+    for (const rel of Object.keys(ROUTE_EXEMPT)) expect(files.some((f) => f.rel === rel), rel).toBe(true);
   });
 
   it('la lista no tiene archivos que ya no existen o que ya no leen la sesión', () => {
@@ -104,19 +138,52 @@ describe('guardia de escritura en "Ver como"', () => {
   // Las de la alumna (src/app/alumna) pasan por runAlumnaAction: su sesión es otra y ahí no existe «Ver como».
   it('toda acción exportada de un archivo "use server" pasa por runAction o runReadAction (las de la alumna, por runAlumnaAction)', () => {
     for (const { rel, code } of files) {
-      if (!/^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '')) continue;
+      if (!isUseServerFile(code)) continue;
       if (ALLOWED[rel] || NO_SESSION[rel]) continue;
       const alumna = rel.startsWith('app/alumna/');
       for (const a of exportedActions(code)) {
-        if (alumna) expect(/\brunAlumnaAction\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAlumnaAction`).toBe(true);
-        else expect(/\b(runAction|runReadAction)\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAction ni runReadAction`).toBe(true);
+        if (alumna) {
+          if (ALUMNA_READ[`${rel}#${a.name}`]) continue;
+          expect(/\brunAlumnaAction\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAlumnaAction ni está en ALUMNA_READ`).toBe(true);
+        } else expect(TEAM_WRAPPERS.test(a.body), `${rel}: ${a.name} no pasa por runAction ni runReadAction`).toBe(true);
       }
     }
   });
 
-  it('la app de la alumna nunca lee la sesión del equipo', () => {
-    for (const { rel, code } of files.filter((f) => f.rel.startsWith('app/alumna/'))) {
-      expect(SESSION_READ.test(code) || /\b(runAction|runReadAction)\s*\(/.test(code), rel).toBe(false);
+  it('cada acción de ALUMNA_READ existe y no guarda nada', () => {
+    for (const key of Object.keys(ALUMNA_READ)) {
+      const [rel, name] = key.split('#');
+      const f = files.find((x) => x.rel === rel);
+      expect(f && isUseServerFile(f.code), `${rel} no es un archivo "use server"`).toBe(true);
+      const a = exportedActions(f!.code).find((x) => x.name === name);
+      expect(a, `${key} no existe`).toBeDefined();
+      expect(/\b(insert|update|delete)\s*\(/.test(a!.body), `${key} guarda algo: que pase por runAlumnaAction`).toBe(false);
+    }
+  });
+});
+
+describe('la app de la alumna y el panel no se mezclan', () => {
+  it('encuentra lo de la alumna', () => {
+    expect(all.some((f) => f.rel === 'lib/alumna/session.ts')).toBe(true);
+    expect(all.some((f) => f.rel.startsWith('components/alumna/'))).toBe(true);
+    expect(imports("import { getSession } from '@/lib/auth';", '@/lib/auth')).toBe(true);
+    expect(imports("import type { X } from '@/lib/session';", '@/lib/session')).toBe(true);
+    expect(imports("const m = await import('@/lib/session');", '@/lib/session')).toBe(true);
+    expect(imports("import { alumnaAuth } from '@/lib/alumna-auth';", '@/lib/auth')).toBe(false);
+    expect(imports("import { x } from '@/lib/auth-client';", '@/lib/auth')).toBe(false);
+  });
+
+  it('nada de la alumna toca la sesión del equipo ni sus envoltorios', () => {
+    for (const { rel, code } of all.filter((f) => isAlumna(f.rel))) {
+      for (const mod of TEAM_SESSION_MODULES) expect(imports(code, mod), `${rel} importa ${mod}`).toBe(false);
+      expect(SESSION_READ.test(code), `${rel} lee la sesión del equipo`).toBe(false);
+      expect(TEAM_WRAPPERS.test(code), `${rel} usa runAction o runReadAction`).toBe(false);
+    }
+  });
+
+  it('nada del panel lee la sesión de la alumna', () => {
+    for (const { rel, code } of all.filter((f) => !isAlumna(f.rel))) {
+      expect(imports(code, '@/lib/alumna/session') || imports(code, '@/lib/alumna/action'), `${rel} usa la sesión de la alumna`).toBe(false);
     }
   });
 });
