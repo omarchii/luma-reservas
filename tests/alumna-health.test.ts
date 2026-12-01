@@ -86,6 +86,27 @@ describe('guardar lo de salud', () => {
     expect(h.consentAt?.toISOString()).toBe(LATER.toISOString());
     expect(h.consentWithdrawnAt).toBeNull();
   });
+
+  it('si el permiso es de una versión vieja del texto, guardar lo renueva con fecha y versión nuevas', async () => {
+    await saveHealth(db, id, SALUD, NOW);
+    await db.update(studentHealth).set({ consentVersion: '2025-01' }).where(eq(studentHealth.studentId, id));
+    await saveHealth(db, id, SALUD, LATER);
+    const h = await row();
+    expect(h.consentAt?.toISOString()).toBe(LATER.toISOString());
+    expect(h).toMatchObject({ consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: null });
+  });
+
+  it('con datos ya guardados, sin marcar el permiso no cambia nada', async () => {
+    await saveHealth(db, id, SALUD, NOW);
+    const before = await row();
+    await expect(saveHealth(db, id, { ...SALUD, hasInjury: false, injury: '', consent: false }, LATER)).rejects.toMatchObject({ field: 'consent' });
+    expect(await row()).toEqual(before);
+  });
+
+  it('si llega algo que no es un formulario, el error va en español', async () => {
+    await expect(saveHealth(db, id, null, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.' });
+    expect(await row()).toBeUndefined();
+  });
 });
 
 describe('saltar lo de salud', () => {

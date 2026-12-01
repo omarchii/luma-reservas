@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { student, studentHealth } from '@/db/schema';
@@ -12,31 +12,36 @@ import { parseInput } from '@/lib/validation';
  */
 
 export const healthSchema = z
-  .object({
-    /** ¿Tiene alguna lesión o molestia? null = no contestó (distinto de «No»). */
-    hasInjury: z.boolean({ error: 'Revisa los datos.' }).nullable(),
-    /** Cuál. Solo cuenta con «Sí»; con «No» o sin contestar se guarda vacío. */
-    injury: z.string({ error: 'Revisa los datos.' }).trim().max(500, 'Es muy largo. Usa hasta 500 letras.'),
-    /** null = no contestó. */
-    pregnant: z.boolean({ error: 'Revisa los datos.' }).nullable(),
-    emergencyName: z.string({ error: 'Revisa los datos.' }).trim().max(80, 'Es muy largo. Usa hasta 80 letras.'),
-    emergencyPhone: z
-      .string({ error: 'Revisa los datos.' })
-      .trim()
-      .transform((v, ctx) => {
-        if (!v) return '';
-        const phone = /[^+\d\s().-]/.test(v) || v.length > 40 ? null : normalizePhone(v);
-        if (!phone) {
-          ctx.addIssue({ code: 'custom', message: 'Revisa el celular de tu contacto: le faltan o le sobran números.' });
-          return z.NEVER;
-        }
-        return phone.display;
-      }),
-    /** El permiso: sin marcarlo no se guarda nada. */
-    consent: z.literal(true, { error: 'Marca la casilla para guardar tus datos de salud.' }),
-  })
-  // Con «Sí», el cuál es obligatorio (la pantalla lo pide antes; esto cuida al servidor). Solo corre si los campos
-  // pasaron: si faltan el permiso y el cuál, el error que sale es el del permiso.
+  .object(
+    {
+      /** ¿Tiene alguna lesión o molestia? null = no contestó (distinto de «No»). */
+      hasInjury: z.boolean({ error: 'Revisa los datos.' }).nullable(),
+      /** Cuál. Solo cuenta con «Sí»; con «No» o sin contestar se guarda vacío. */
+      injury: z.string({ error: 'Revisa los datos.' }).trim().max(500, 'Es muy largo. Usa hasta 500 letras.'),
+      /** null = no contestó. */
+      pregnant: z.boolean({ error: 'Revisa los datos.' }).nullable(),
+      emergencyName: z.string({ error: 'Revisa los datos.' }).trim().max(80, 'Es muy largo. Usa hasta 80 letras.'),
+      emergencyPhone: z
+        .string({ error: 'Revisa los datos.' })
+        .trim()
+        .transform((v, ctx) => {
+          if (!v) return '';
+          const phone = /[^+\d\s().-]/.test(v) || v.length > 40 ? null : normalizePhone(v);
+          if (!phone) {
+            ctx.addIssue({ code: 'custom', message: 'Revisa el celular de tu contacto: le faltan o le sobran números.' });
+            return z.NEVER;
+          }
+          return phone.display;
+        }),
+      /** El permiso: sin marcarlo no se guarda nada. */
+      consent: z.literal(true, { error: 'Marca la casilla para guardar tus datos de salud.' }),
+    },
+    // Si no llega un objeto (null, un texto…), el error también va en español.
+    { error: 'Revisa los datos.' },
+  )
+  // Con «Sí», el cuál es obligatorio (la pantalla lo pide antes; esto cuida al servidor). Corre si ningún campo tuvo
+  // un error que corte (un tipo equivocado, el celular a medias o el permiso sin marcar); con uno que no corta,
+  // como un texto muy largo, corre también y su error sale después del de ese campo.
   .refine((v) => v.hasInjury !== true || v.injury !== '', { path: ['injury'], message: 'Cuéntanos cuál, en pocas palabras.' })
   .transform((v) => ({ ...v, injury: v.hasInjury === true ? v.injury : '' }));
 
@@ -74,21 +79,30 @@ async function markAsked(db: DbOrTx, studentId: string, now: Date) {
     .where(and(eq(student.id, studentId), isNull(student.healthAskedAt)));
 }
 
-/** Guarda lo de salud. Exige el permiso; si ya lo había dado con esta versión del texto, conserva su fecha. */
+/**
+ * Guarda lo de salud. Exige el permiso; si ya lo había dado con esta versión del texto y no lo retiró, conserva su
+ * fecha; si no, lo da de nuevo con fecha y versión de hoy. Es un solo insert con «on conflict»: si toca «Guardar»
+ * dos veces a la vez y aún no tiene fila, la segunda actualiza la de la primera en vez de chocar con la llave.
+ */
 export async function saveHealth(db: Db, studentId: string, raw: unknown, now: Date): Promise<void> {
   const input = parseInput(healthSchema, raw);
   const data = { hasInjury: input.hasInjury, injury: input.injury, pregnant: input.pregnant, emergencyName: input.emergencyName, emergencyPhone: input.emergencyPhone };
+  // ¿El permiso guardado sigue en pie? Se lee de la fila que ya está (no de `excluded`, que es lo que llega).
+  const standing = sql`${studentHealth.consentAt} is not null and ${studentHealth.consentWithdrawnAt} is null and ${studentHealth.consentVersion} = ${HEALTH_CONSENT_VERSION}`;
   await db.transaction(async (tx) => {
-    const [current] = await tx.select().from(studentHealth).where(eq(studentHealth.studentId, studentId)).for('update');
-    if (!current) {
-      await tx.insert(studentHealth).values({ studentId, ...data, consentAt: now, consentVersion: HEALTH_CONSENT_VERSION });
-    } else {
-      const standing = !!current.consentAt && !current.consentWithdrawnAt && current.consentVersion === HEALTH_CONSENT_VERSION;
-      await tx
-        .update(studentHealth)
-        .set({ ...data, ...(standing ? {} : { consentAt: now, consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: null }), updatedAt: now })
-        .where(eq(studentHealth.studentId, studentId));
-    }
+    await tx
+      .insert(studentHealth)
+      .values({ studentId, ...data, consentAt: now, consentVersion: HEALTH_CONSENT_VERSION, updatedAt: now })
+      .onConflictDoUpdate({
+        target: studentHealth.studentId,
+        set: {
+          ...data,
+          consentAt: sql`case when ${standing} then ${studentHealth.consentAt} else excluded.consent_at end`,
+          consentVersion: HEALTH_CONSENT_VERSION,
+          consentWithdrawnAt: null,
+          updatedAt: now,
+        },
+      });
     await markAsked(tx, studentId, now);
   });
 }
