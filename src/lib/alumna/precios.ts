@@ -11,8 +11,8 @@ export type Plan = {
   price: string;
   /** Abajo del precio: «$181 por clase» o su texto («Tu primera clase, una sola vez»). */
   mi: string;
-  /** Las dos palomitas: «8 clases de Reformer», «Vigencia 30 días». */
-  lines: [string, string];
+  /** Las palomitas: «8 clases de Reformer», «Vigencia 30 días». Sin la que repite `mi`, así que pueden ser menos de dos. */
+  lines: string[];
   recommended: boolean;
   trial: boolean;
 };
@@ -23,11 +23,15 @@ type PlanType = Pick<typeof packageType.$inferSelect, 'id' | 'key' | 'name' | 's
 export const formatMXN = (cents: number) => `$${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 }).format(Math.round(cents / 100))}`;
 
 export function planFrom(t: PlanType): Plan {
-  const vigencia = `Vigencia ${t.validityDays} días`;
+  const vigencia = `Vigencia ${t.validityDays} ${t.validityDays === 1 ? 'día' : 'días'}`;
   const base = { id: t.id, key: t.key, name: t.name, price: formatMXN(t.priceCents), recommended: t.recommended, trial: t.isTrial };
-  if (t.classes === null) return { ...base, mi: t.subtitle || 'Clases ilimitadas', lines: ['Clases ilimitadas', vigencia] };
-  if (t.classes === 1) return { ...base, mi: t.subtitle || vigencia, lines: ['1 clase de Reformer', t.subtitle || vigencia] };
-  return { ...base, mi: `${formatMXN(t.priceCents / t.classes)} por clase`, lines: [`${t.classes} clases de Reformer`, vigencia] };
+  // Lo que ya dice abajo del precio no se repite en las palomitas.
+  const plan = (mi: string, lines: string[]): Plan => ({ ...base, mi, lines: lines.filter((l) => l !== mi) });
+  if (t.classes === null) return plan(t.subtitle || 'Clases ilimitadas', ['Clases ilimitadas', vigencia]);
+  if (t.classes === 1) return plan(t.subtitle || vigencia, ['1 clase de Reformer', t.subtitle || vigencia]);
+  // Un tipo sin clases (dato mal capturado) no saca precio por clase: va como la clase suelta, sin «1 clase».
+  if (t.classes <= 0) return plan(t.subtitle || vigencia, [vigencia]);
+  return plan(`${formatMXN(t.priceCents / t.classes)} por clase`, [`${t.classes} clases de Reformer`, vigencia]);
 }
 
 /** Los paquetes que el estudio enseña, en su orden. Sin `trial`, sin la clase muestra. */

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { packageType } from '@/db/schema';
+import { booking, packageType } from '@/db/schema';
 import { formatMXN, hasTakenClass, loadPlans, planFrom, trialPrice } from '@/lib/alumna/precios';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
@@ -24,10 +24,29 @@ describe('los precios', () => {
   it('una sola clase y el Ilimitado, con su texto', () => {
     expect(planFrom({ ...tipo, key: 'muestra', name: 'Clase muestra', subtitle: 'Tu primera clase, una sola vez', priceCents: 15000, classes: 1, isTrial: true })).toMatchObject({
       mi: 'Tu primera clase, una sola vez',
-      lines: ['1 clase de Reformer', 'Tu primera clase, una sola vez'],
+      lines: ['1 clase de Reformer'],
       trial: true,
     });
     expect(planFrom({ ...tipo, key: 'ilimitado', name: 'Ilimitado', subtitle: 'Una clase por día', priceCents: 340000, classes: null })).toMatchObject({ mi: 'Una clase por día', lines: ['Clases ilimitadas', 'Vigencia 30 días'] });
+  });
+
+  it('lo que ya dice abajo del precio no se repite en las palomitas', () => {
+    expect(planFrom({ ...tipo, key: 'ilimitado', name: 'Ilimitado', priceCents: 340000, classes: null })).toMatchObject({ mi: 'Clases ilimitadas', lines: ['Vigencia 30 días'] });
+    expect(planFrom({ ...tipo, key: 'suelta', name: 'Clase suelta', priceCents: 20000, classes: 1 })).toMatchObject({ mi: 'Vigencia 30 días', lines: ['1 clase de Reformer'] });
+  });
+
+  it('un día de vigencia, en singular', () => {
+    expect(planFrom({ ...tipo, validityDays: 1 }).lines).toEqual(['8 clases de Reformer', 'Vigencia 1 día']);
+    expect(planFrom({ ...tipo, classes: 1, validityDays: 1 }).mi).toBe('Vigencia 1 día');
+  });
+
+  it('sin clases o sin precio no inventa un precio por clase', () => {
+    expect(planFrom({ ...tipo, classes: 0 })).toMatchObject({ price: '$1,450', mi: 'Vigencia 30 días', lines: [] });
+    expect(planFrom({ ...tipo, classes: 0, subtitle: 'Solo hoy' })).toMatchObject({ mi: 'Solo hoy', lines: ['Vigencia 30 días'] });
+    const gratis = planFrom({ ...tipo, priceCents: 0, classes: 0 });
+    expect(gratis.price).toBe('$0');
+    expect(`${gratis.mi} ${gratis.lines.join(' ')}`).not.toMatch(/NaN|∞/);
+    expect(planFrom({ ...tipo, classes: -2 }).mi).toBe('Vigencia 30 días');
   });
 
   it('salen los que se enseñan, en su orden, y la clase muestra solo si se pide', async () => {
@@ -55,5 +74,26 @@ describe('los precios', () => {
     const ana = await makeStudent(db, 'Ana');
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, now);
     expect(await hasTakenClass(db, ana)).toBe(true);
+  });
+
+  it('la reserva cancelada a tiempo no cuenta; la cancelada tarde sí, y la de otra alumna no', async () => {
+    const db = await createTestDb();
+    const studio = await makeStudio(db);
+    const now = at('2026-11-30', '07:12');
+    const reservaDe = async (name: string, time: string) => {
+      const id = await makeStudent(db, name);
+      await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, now);
+      await book(db, alumna(id), { studentId: id, classId: await makeClass(db, studio, '2026-11-30', time) }, now);
+      return id;
+    };
+    const sofia = await reservaDe('Sofía', '10:00');
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.studentId, sofia));
+    expect(await hasTakenClass(db, sofia)).toBe(false);
+    const ana = await reservaDe('Ana', '18:00');
+    await db.update(booking).set({ status: 'cancelada_tarde' }).where(eq(booking.studentId, ana));
+    expect(await hasTakenClass(db, ana)).toBe(true);
+    await reservaDe('Lucía', '19:00');
+    const mar = await makeStudent(db, 'Mar');
+    expect(await hasTakenClass(db, mar)).toBe(false);
   });
 });
