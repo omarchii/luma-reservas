@@ -47,19 +47,26 @@ const off = (d: Decision): NoticeResult => (d === 'enviar' ? 'apagado' : d);
 /** Solo si la toma sigue siendo de esta vuelta: si otra ya lo retomó (pasaron 10 minutos), no se pisa lo suyo. */
 const ours = (run: Run, n: NoticeRow) => and(eq(studentNotification.id, n.id), eq(studentNotification.claimedAt, run.now));
 
+const parseUrl = (value: string, base?: URL): URL | null => {
+  try {
+    return new URL(value, base);
+  } catch {
+    return null;
+  }
+};
+
 /**
  * A dónde lleva el aviso, dentro de la app. Solo una ruta propia ("/mis-clases"): algo que empiece con "//" o con
  * "/\", una dirección completa o una ruta sin "/" podría llevar a otro sitio; en ese caso lleva al inicio de la app.
+ * Nunca lanza. `url` es null si la dirección de la app (`origin`) no se puede leer: así no se arma el correo.
  */
-export function appLink(origin: string, href: string): { path: string; url: string } {
-  const base = new URL(origin);
-  try {
-    const url = new URL(href, base);
-    if (href.startsWith('/') && !href.startsWith('//') && url.origin === base.origin) return { path: href, url: url.href };
-  } catch {
-    // Un enlace que no se puede leer: al inicio.
-  }
-  return { path: '/', url: new URL('/', base).href };
+export function appLink(origin: string, href: string): { path: string; url: string | null } {
+  const base = parseUrl(origin);
+  // Sin dirección de la app, la ruta se revisa contra una de prueba: el push solo necesita la ruta.
+  const probe = base ?? new URL('https://app.invalid');
+  const target = parseUrl(href, probe);
+  const path = href.startsWith('/') && !href.startsWith('//') && target?.origin === probe.origin ? href : '/';
+  return { path, url: base ? new URL(path, base).href : null };
 }
 
 /**
@@ -82,8 +89,12 @@ async function claim(db: Db, now: Date): Promise<NoticeRow[]> {
 async function sendByEmail(run: Run, to: string, n: NoticeRow): Promise<EmailResult> {
   try {
     if (run.emailsSent > 0 && run.deps.emailGapMs) await sleep(run.deps.emailGapMs);
-    run.emailsSent++;
     const link = appLink(run.deps.origin, n.href);
+    if (!link.url) {
+      console.error('[avisos] la dirección de la app no es válida: no se arma el correo');
+      return 'fallo';
+    }
+    run.emailsSent++;
     await run.deps.sendEmail({
       to,
       ...noticeEmail({ title: n.title, body: n.body, url: link.url, button: noticeButton(link.path), footer: run.footer, assetsBase: run.deps.assetsBase }),
@@ -102,15 +113,20 @@ async function sendByPush(run: Run, n: NoticeRow, until: Date): Promise<PushResu
   const devices = await devicesFor(run.db, n.studentId, run.now);
   if (devices.length === 0) return 'sin_aparato';
   const msg = pushMessage({ ...n, href: appLink(run.deps.origin, n.href).path }, until, run.now, await unreadCount(run.db, n.studentId));
+  // A todos a la vez. Un aparato que truena (red, llave mala) no tumba el aviso ni a los demás aparatos.
+  const outcomes = await Promise.all(
+    devices.map((d) =>
+      push(d, msg).catch((err: unknown): PushOutcome => {
+        // El error puede traer la dirección del aparato: solo el tipo.
+        console.error('[avisos] no se pudo mandar a un aparato:', errorSummary(err));
+        return 'error';
+      }),
+    ),
+  );
   let sent = false;
   let failed = false;
-  for (const d of devices) {
-    // Un aparato que truena (red, llave mala) no tumba el aviso ni a los demás aparatos.
-    const r: PushOutcome = await push(d, msg).catch((err: unknown) => {
-      // El error puede traer la dirección del aparato: solo el tipo.
-      console.error('[avisos] no se pudo mandar a un aparato:', errorSummary(err));
-      return 'error' as const;
-    });
+  for (const [i, r] of outcomes.entries()) {
+    const d = devices[i];
     if (r === 'ok') {
       sent = true;
       await markSent(run.db, d.id, run.now);
@@ -126,9 +142,10 @@ async function sendByPush(run: Run, n: NoticeRow, until: Date): Promise<PushResu
 /**
  * Un aviso: por dónde toca, si todavía sirve, y mandarlo. Primero al celular; después el correo, que si es de respaldo
  * solo sale cuando no le llegó al celular (lectura 18). Si el aviso se retoma (lectura 15), el canal que ya tiene
- * resultado no se vuelve a mandar: el push anota el suyo en cuanto termina.
+ * resultado no se vuelve a mandar: el push anota el suyo en cuanto termina. null: mientras salía el push, otra vuelta
+ * retomó el aviso; esa lo termina y esta no manda nada más.
  */
-async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome> {
+async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome | null> {
   const had = { email: n.emailResult as EmailResult | null, push: n.pushResult as PushResult | null };
   const [s] = await run.db.select({ email: student.email, active: student.active }).from(student).where(eq(student.id, n.studentId));
   const plan = channelsFor(n.kind, await getPrefs(run.db, n.studentId));
@@ -141,7 +158,8 @@ async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome> {
   let push = had.push;
   if (!push) {
     push = plan.push === 'enviar' ? await sendByPush(run, n, until) : plan.push;
-    await run.db.update(studentNotification).set({ pushResult: push }).where(ours(run, n));
+    const kept = await run.db.update(studentNotification).set({ pushResult: push }).where(ours(run, n)).returning({ id: studentNotification.id });
+    if (kept.length === 0) return null;
   }
   let email = had.email;
   if (!email) {
@@ -158,12 +176,14 @@ async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome> {
  * Nunca lanza por un aviso: solo si falla tomar los pendientes.
  */
 export async function deliverPending(db: Db, now: Date, deps: DeliveryDeps): Promise<number> {
+  // Antes de tomar: si leer el pie fallara, no quedan avisos tomados 10 minutos sin mandar.
+  const footer = await loadEmailFooter(db);
   const claimed = await claim(db, now);
   if (claimed.length === 0) return 0;
   const clock = deps.clock ?? Date.now;
   const started = clock();
   const budget = deps.budgetMs ?? RUN_BUDGET_MS;
-  const run: Run = { db, now, deps, footer: await loadEmailFooter(db), emailsSent: 0 };
+  const run: Run = { db, now, deps, footer, emailsSent: 0 };
   let done = 0;
   for (const [i, n] of claimed.entries()) {
     if (clock() - started >= budget) {
@@ -177,6 +197,7 @@ export async function deliverPending(db: Db, now: Date, deps: DeliveryDeps): Pro
     }
     try {
       const r = await deliverOne(run, n);
+      if (!r) continue;
       const saved = await db
         .update(studentNotification)
         .set({ deliveredAt: now, emailResult: r.email, pushResult: r.push })
