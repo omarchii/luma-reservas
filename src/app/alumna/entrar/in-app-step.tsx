@@ -12,6 +12,7 @@ export const COPY_FAILED = 'No pudimos copiarla. Mantén presionada la barra de 
 
 /** Respaldo para navegadores sin `navigator.clipboard` (los de Instagram o Facebook en Android a veces). */
 function copyFallback(text: string): boolean {
+  const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const area = document.createElement('textarea');
   area.value = text;
   area.setAttribute('readonly', '');
@@ -24,6 +25,7 @@ function copyFallback(text: string): boolean {
     return false;
   } finally {
     area.remove();
+    previous?.focus();
   }
 }
 

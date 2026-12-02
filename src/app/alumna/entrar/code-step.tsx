@@ -29,6 +29,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
   // El código ya no sirve (venció o se acabaron los intentos): las casillas se apagan y toca pedir otro.
   const [dead, setDead] = useState(false);
   // Pedir otro código falló sin internet: el botón queda marcado.
@@ -55,11 +56,13 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   async function check(value: string) {
     setBusy(true);
     setError(null);
+    setErrorCode(undefined);
     setSentAgain(false);
     const { error: failed } = await alumnaAuthClient.signIn.emailOtp({ email, otp: value }).catch(offline);
     if (failed) {
       setBusy(false);
       setError(authMessage(failed));
+      setErrorCode(failed.code);
       if (failed.code === 'OTP_EXPIRED' || failed.code === 'TOO_MANY_ATTEMPTS') {
         setDead(true);
         setShake((n) => n + 1);
@@ -109,7 +112,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
         <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         {error ? (
           <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-center text-sm leading-[1.4] font-medium text-em">
-            {dead ? <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />}
+            {errorCode === 'OTP_EXPIRED' ? <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />}
             {error}
           </p>
         ) : null}

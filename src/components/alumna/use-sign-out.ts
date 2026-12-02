@@ -1,22 +1,23 @@
 'use client';
 
 import { useState } from 'react';
-import { toast } from 'sonner';
 import { setBadge } from '@/components/alumna/avisos/push-cliente';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { NETWORK_ERROR } from '@/lib/messages';
 
 /** Cierra la sesión de este aparato y regresa al horario sin cuenta. `leaving` mientras espera (para el botón). */
 export function useAlumnaSignOut() {
   const [leaving, setLeaving] = useState(false);
+  /** Salir falló sin internet: el botón queda marcado y su aviso va abajo. */
+  const [failed, setFailed] = useState(false);
 
   async function signOut() {
     // Un segundo toque mientras espera no hace nada (los botones usan aria-disabled, que no bloquea el clic).
     if (leaving) return;
     setLeaving(true);
+    setFailed(false);
     const { error } = await alumnaAuthClient.signOut().catch(() => ({ error: {} }));
     if (error) {
-      toast.error(NETWORK_ERROR);
+      setFailed(true);
       setLeaving(false);
       return;
     }
@@ -26,5 +27,5 @@ export function useAlumnaSignOut() {
     window.location.replace('/');
   }
 
-  return { signOut, leaving };
+  return { signOut, leaving, failed };
 }

@@ -12,7 +12,7 @@ describe('los textos legales de arranque', () => {
     expect(legalTextsSchema.safeParse(DEFAULT_LEGAL_TEXTS).success).toBe(true);
     expect(DEFAULT_LEGAL_TEXTS.version).toBe(TERMS_VERSION);
     expect(DEFAULT_LEGAL_TEXTS.permisoSalud.version).toBe(HEALTH_CONSENT_VERSION);
-    expect(DEFAULT_LEGAL_TEXTS.permisoSalud.texto).toMatch(/^Acepto que LÜMA guarde estos datos de salud/);
+    expect(DEFAULT_LEGAL_TEXTS.permisoSalud.texto).toBe('Acepto que LÜMA guarde estos datos de salud para cuidar mi clase.');
   });
 
   it('son los de la web', () => {

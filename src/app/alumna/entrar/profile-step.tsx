@@ -1,15 +1,16 @@
 'use client';
 
-import { Cake, Smartphone, User } from 'lucide-react';
+import { Cake, Smartphone, User, WifiOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
+import { AButtonError } from '@/components/alumna/button-error';
 import { AField, AFieldError, AInput, A_SELECT } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { APhoneField } from '@/components/alumna/phone-field';
 import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { AStepHeader } from '@/components/alumna/step-header';
 import { aInlineLink } from '@/components/alumna/text-link';
-import { NETWORK_ERROR } from '@/lib/messages';
+import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { cn } from '@/lib/utils';
 import { saveProfileAction } from '../_acciones/perfil';
 import type { StepScreenProps } from './entrar-flow';
@@ -31,7 +32,7 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
   const [month, setMonth] = useState('');
   const [year, setYear] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ field?: string; message: string } | null>(null);
+  const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
   const errorOf = (field: string) => (error?.field === field ? error.message : undefined);
 
   async function save(e: FormEvent) {
@@ -40,10 +41,10 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
     const birthDate = day && month && year.length === 4 ? `${year}-${month}-${day.padStart(2, '0')}` : '';
     setBusy(true);
     setError(null);
-    const result = await saveProfileAction({ name, lastName, phone, birthDate }).catch(() => ({ ok: false as const, message: NETWORK_ERROR, field: undefined }));
+    const result = await saveProfileAction({ name, lastName, phone, birthDate }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, field: undefined, offline: true }));
     if (!result.ok) {
       setBusy(false);
-      setError({ field: result.field, message: result.message });
+      setError({ field: result.field, message: result.message, offline: 'offline' in result });
       return;
     }
     // Sigue «cargando» hasta que se pinte el paso que sigue.
@@ -79,10 +80,17 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
           </div>
           {birthError ? <AFieldError id="nacimiento-error">{birthError}</AFieldError> : null}
         </fieldset>
-        {error && !error.field ? <ANotice tone="error">{error.message}</ANotice> : null}
-        <AButton type="submit" block loading={busy} className="mt-3">
-          Continuar
-        </AButton>
+        {error && !error.field && !error.offline ? <ANotice tone="error">{error.message}</ANotice> : null}
+        <div className="mt-3 flex flex-col gap-2">
+          <AButton type="submit" block loading={busy} failed={error?.offline} aria-describedby={error?.offline ? 'continuar-falla' : undefined}>
+            Continuar
+          </AButton>
+          {error?.offline ? (
+            <AButtonError id="continuar-falla" icon={WifiOff}>
+              {error.message}
+            </AButtonError>
+          ) : null}
+        </div>
       </form>
       <ASheetFooter className="pt-0">
         <p className="text-sm leading-normal text-(--a-txt2)">
