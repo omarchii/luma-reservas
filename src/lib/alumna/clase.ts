@@ -59,11 +59,17 @@ const noCreditText = (reason: NoCreditReason, porDia: number) =>
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** «Llega 10 minutos antes. Cancela sin costo hasta 6 horas antes.», con el singular y sin ceros. */
-export function notaClase(rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cancelarHoras'>): string {
+/** «Llega 10 minutos antes.» y «Cancela sin costo hasta 6 horas antes.», con el singular y sin ceros. La reserva hecha las usa por separado. */
+export function notaPartes(rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cancelarHoras'>): { llega: string; cancela: string } {
   const llega = rules.llegaMinutosAntes === 0 ? 'Llega puntual.' : `Llega ${plural(rules.llegaMinutosAntes, 'minuto', 'minutos')} antes.`;
   // Con 0 horas, cancelar es a tiempo hasta que empieza (`cancelKind`).
   const cancela = rules.cancelarHoras === 0 ? 'Cancela sin costo hasta que empiece.' : `Cancela sin costo hasta ${plural(rules.cancelarHoras, 'hora', 'horas')} antes.`;
+  return { llega, cancela };
+}
+
+/** «Llega 10 minutos antes. Cancela sin costo hasta 6 horas antes.», con el singular y sin ceros. */
+export function notaClase(rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cancelarHoras'>): string {
+  const { llega, cancela } = notaPartes(rules);
   return `${llega} ${cancela}`;
 }
 
