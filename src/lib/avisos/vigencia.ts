@@ -13,7 +13,7 @@ const earliest = (a: Date, b: Date) => (a.getTime() <= b.getTime() ? a : b);
 async function bookingClass(db: DbOrTx, id: string | undefined) {
   if (!isUuid(id)) return null;
   const [row] = await db
-    .select({ status: booking.status, startsAt: classSession.startsAt, classStatus: classSession.status })
+    .select({ status: booking.status, startsAt: classSession.startsAt, durationMinutes: classSession.durationMinutes, classStatus: classSession.status })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(eq(booking.id, id));
@@ -52,8 +52,10 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       break;
     }
     case 'clase_cancelada': {
+      // Hasta el final de la clase: el estudio puede cancelarla ya empezada y la alumna igual tiene que saberlo
+      // (decisión del usuario, 2026-12-02).
       const b = await bookingClass(db, ref);
-      until = b ? earliest(b.startsAt, maxAge) : null;
+      until = b ? earliest(new Date(b.startsAt.getTime() + b.durationMinutes * 60_000), maxAge) : null;
       break;
     }
     case 'lugar_liberado': {

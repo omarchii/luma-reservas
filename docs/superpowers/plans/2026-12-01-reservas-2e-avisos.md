@@ -76,7 +76,7 @@ Las tareas 1 a 16 están hechas en `reservas-2e-avisos`, salvo el Step 1 de la 1
 - Si la base falla justo después de mandar un push, al retomar el aviso ese push sale otra vez (llega al menos una vez).
 - El correo puede repetirse si otra vuelta retoma el aviso mientras se está mandando.
 
-**Duda abierta para el usuario:** si el estudio cancela una clase ya empezada (se permite), «El estudio canceló tu clase» queda vencido, porque la lectura 4 corta en el inicio de la clase. No sale ni correo ni push, aunque la sección 7 dice «siempre». Si se decide usar el final de la clase, el cambio es `earliest(startsAt + durationMinutes, maxAge)` en `src/lib/avisos/vigencia.ts`.
+**Decidido por el usuario (2026-12-02):** si el estudio cancela una clase ya empezada (se permite), «El estudio canceló tu clase» sale igual, por correo y al celular, hasta que termina la clase (antes vencía al inicio). Está en `src/lib/avisos/vigencia.ts` y en la lectura 4.
 
 **Pendientes para otros:**
 
@@ -209,7 +209,7 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 4. **No se manda lo que ya no sirve.** Si al mandarlo ya no aplica, queda como `vencido` y no sale (sigue en la campana):
    - el recordatorio, «Reserva confirmada» y «Cambiaste tu reserva», si la reserva ya no está en pie o la clase se canceló o ya empezó;
    - «Se liberó tu lugar», si la oferta ya se tomó o venció;
-   - «El estudio canceló tu clase» y «Se acabó el tiempo», pasada la hora de la clase;
+   - «Se acabó el tiempo», pasada la hora de la clase; «El estudio canceló tu clase», pasado el final de la clase (el estudio puede cancelarla ya empezada; decidido por el usuario el 2026-12-02);
    - todos, salvo el recordatorio y la oferta (que tienen su propio límite), a las 24 horas de entrar a la bandeja.
 
    Así, si el servidor estuvo caído, al volver no llega una lluvia de avisos viejos.
@@ -1720,7 +1720,7 @@ describe('la reserva hecha, cambiada o cancelada por el estudio', () => {
     expect(await deliverableUntil(db, aviso('reserva_cambiada', `cambio:${bookingId}:123`), NOW)).toEqual(new Date(NOW.getTime() + MAX_AGE_MS));
     const hoy = await makeClass(db, studio, '2026-11-23', '18:00');
     const r = await book(db, alumna(sofia), { studentId: sofia, classId: hoy }, NOW);
-    expect(await deliverableUntil(db, aviso('clase_cancelada', `cancelada:${r.bookingId}`), NOW)).toEqual(at('2026-11-23', '18:00'));
+    expect(await deliverableUntil(db, aviso('clase_cancelada', `cancelada:${r.bookingId}`), NOW)).toEqual(at('2026-11-23', '18:50'));
   });
 });
 
@@ -1779,7 +1779,7 @@ const earliest = (a: Date, b: Date) => (a.getTime() <= b.getTime() ? a : b);
 async function bookingClass(db: DbOrTx, id: string | undefined) {
   if (!isUuid(id)) return null;
   const [row] = await db
-    .select({ status: booking.status, startsAt: classSession.startsAt, classStatus: classSession.status })
+    .select({ status: booking.status, startsAt: classSession.startsAt, durationMinutes: classSession.durationMinutes, classStatus: classSession.status })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(eq(booking.id, id));
@@ -1818,8 +1818,9 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       break;
     }
     case 'clase_cancelada': {
+      // Hasta el final de la clase: el estudio puede cancelarla ya empezada (decisión del usuario, 2026-12-02).
       const b = await bookingClass(db, ref);
-      until = b ? earliest(b.startsAt, maxAge) : null;
+      until = b ? earliest(new Date(b.startsAt.getTime() + b.durationMinutes * 60_000), maxAge) : null;
       break;
     }
     case 'lugar_liberado': {

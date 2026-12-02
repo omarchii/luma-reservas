@@ -70,7 +70,16 @@ describe('la reserva hecha, cambiada o cancelada por el estudio', () => {
     expect(await deliverableUntil(db, aviso('reserva_cambiada', `cambio:${bookingId}:123`), NOW)).toEqual(new Date(NOW.getTime() + MAX_AGE_MS));
     const hoy = await makeClass(db, studio, '2026-11-23', '18:00');
     const r = await book(db, alumna(sofia), { studentId: sofia, classId: hoy }, NOW);
-    expect(await deliverableUntil(db, aviso('clase_cancelada', `cancelada:${r.bookingId}`), NOW)).toEqual(at('2026-11-23', '18:00'));
+    expect(await deliverableUntil(db, aviso('clase_cancelada', `cancelada:${r.bookingId}`), NOW)).toEqual(at('2026-11-23', '18:50'));
+  });
+
+  it('«El estudio canceló tu clase» sale aunque la clase ya haya empezado, hasta que termina', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cls));
+    const aviso1 = aviso('clase_cancelada', `cancelada:${bookingId}`, at('2026-11-23', '18:10'));
+    expect(await deliverableUntil(db, aviso1, at('2026-11-23', '18:20'))).toEqual(at('2026-11-23', '18:50'));
+    expect(await deliverableUntil(db, aviso1, at('2026-11-23', '18:50'))).toBeNull();
   });
 
   it('«Cambiaste tu reserva» apunta a la reserva nueva y sale aunque la vieja quede cancelada', async () => {
