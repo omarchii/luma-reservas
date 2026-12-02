@@ -1,4 +1,5 @@
-import type { LucideIcon } from 'lucide-react';
+import { WifiOff, type LucideIcon } from 'lucide-react';
+import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { AFieldError } from './field';
 
 /**
@@ -11,4 +12,9 @@ export function AButtonError({ id, icon, children }: { id: string; icon?: Lucide
       {children}
     </AFieldError>
   );
+}
+
+/** El aviso de «sin internet» de un botón: ya trae el ícono y el texto. */
+export function ASinInternet({ id }: { id: string }) {
+  return <AButtonError id={id} icon={WifiOff}>{ALUMNA_NETWORK_ERROR}</AButtonError>;
 }

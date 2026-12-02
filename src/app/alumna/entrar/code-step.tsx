@@ -3,12 +3,12 @@
 import { Clock, Info, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { AButton } from '@/components/alumna/button';
-import { AButtonError } from '@/components/alumna/button-error';
+import { ASinInternet } from '@/components/alumna/button-error';
 import { ACodeInput } from '@/components/alumna/code-input';
 import { ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { ALUMNA_NETWORK_ERROR, authMessage, CODE_NOT_ARRIVED, type AuthError } from '@/lib/alumna/auth-messages';
+import { authMessage, CODE_NOT_ARRIVED, type AuthError } from '@/lib/alumna/auth-messages';
 
 /** Cuánto espera para poder pedir otro código. */
 const RESEND_SECONDS = 30;
@@ -30,6 +30,8 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
+  // El código se mandó solo y no hubo respuesta (sin internet): el aviso bajo las casillas lleva el ícono de red.
+  const [errorOffline, setErrorOffline] = useState(false);
   // El código ya no sirve (venció o se acabaron los intentos): las casillas se apagan y toca pedir otro.
   const [dead, setDead] = useState(false);
   // Pedir otro código falló sin internet: el botón queda marcado.
@@ -57,12 +59,14 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     setBusy(true);
     setError(null);
     setErrorCode(undefined);
+    setErrorOffline(false);
     setSentAgain(false);
     const { error: failed } = await alumnaAuthClient.signIn.emailOtp({ email, otp: value }).catch(offline);
     if (failed) {
       setBusy(false);
       setError(authMessage(failed));
       setErrorCode(failed.code);
+      setErrorOffline(!failed.status);
       if (failed.code === 'OTP_EXPIRED' || failed.code === 'TOO_MANY_ATTEMPTS') {
         setDead(true);
         setShake((n) => n + 1);
@@ -94,8 +98,13 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     const { error: failed } = await alumnaAuthClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }).catch(offline);
     setResending(false);
     if (failed) {
-      if (dead && !failed.status) setResendFailed(true);
-      else setError(authMessage(failed));
+      // Sin internet, el botón (o la liga) que se tocó queda marcado; los demás errores van bajo las casillas.
+      if (!failed.status) setResendFailed(true);
+      else {
+        setError(authMessage(failed));
+        setErrorCode(failed.code);
+        setErrorOffline(false);
+      }
       return;
     }
     setError(null);
@@ -112,7 +121,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
         <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         {error ? (
           <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-center text-sm leading-[1.4] font-medium text-em">
-            {errorCode === 'OTP_EXPIRED' ? <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />}
+            {errorOffline ? <WifiOff aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : errorCode === 'OTP_EXPIRED' ? <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />}
             {error}
           </p>
         ) : null}
@@ -126,28 +135,27 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
             <AButton id="otro-codigo" block onClick={resend} loading={resending} failed={resendFailed} aria-describedby={resendFailed ? 'reenvio-falla' : undefined}>
               Enviarme otro código
             </AButton>
-            {resendFailed ? (
-              <AButtonError id="reenvio-falla" icon={WifiOff}>
-                {ALUMNA_NETWORK_ERROR}
-              </AButtonError>
-            ) : null}
+            {resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
           </div>
           <div className="flex justify-center">
             <ATextLink onClick={onChangeEmail}>Cambiar correo</ATextLink>
           </div>
         </>
       ) : (
-        <div className="flex items-center justify-between gap-3">
-          {wait > 0 && !error ? (
-            <span className="text-sm text-(--a-txt2)">Reenviar en 0:{String(wait).padStart(2, '0')}</span>
-          ) : (
-            <ATextLink onClick={resend} disabled={busy}>
-              Enviarme otro código
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-3">
+            {wait > 0 && !error ? (
+              <span className="text-sm text-(--a-txt2)">Reenviar en 0:{String(wait).padStart(2, '0')}</span>
+            ) : (
+              <ATextLink onClick={resend} disabled={busy} className={resendFailed ? 'text-em' : undefined} aria-describedby={resendFailed ? 'reenvio-falla' : undefined}>
+                Enviarme otro código
+              </ATextLink>
+            )}
+            <ATextLink onClick={onChangeEmail} disabled={busy}>
+              Cambiar correo
             </ATextLink>
-          )}
-          <ATextLink onClick={onChangeEmail} disabled={busy}>
-            Cambiar correo
-          </ATextLink>
+          </div>
+          {resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
         </div>
       )}
       {dead ? null : <p className="text-center text-sm leading-normal text-(--a-txt2)">{CODE_NOT_ARRIVED}</p>}

@@ -1,9 +1,9 @@
 'use client';
 
-import { Cake, Smartphone, User, WifiOff } from 'lucide-react';
+import { Cake, Smartphone, User } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
-import { AButtonError } from '@/components/alumna/button-error';
+import { ASinInternet } from '@/components/alumna/button-error';
 import { AField, AFieldError, AInput, A_SELECT } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { APhoneField } from '@/components/alumna/phone-field';
@@ -86,9 +86,7 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
             Continuar
           </AButton>
           {error?.offline ? (
-            <AButtonError id="continuar-falla" icon={WifiOff}>
-              {error.message}
-            </AButtonError>
+            <ASinInternet id="continuar-falla" />
           ) : null}
         </div>
       </form>

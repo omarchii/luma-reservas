@@ -1,9 +1,8 @@
 'use client';
 
-import { WifiOff } from 'lucide-react';
 import { useState } from 'react';
 import { AButton } from '@/components/alumna/button';
-import { AButtonError } from '@/components/alumna/button-error';
+import { ASinInternet } from '@/components/alumna/button-error';
 import { ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-form';
 import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { AStepHeader } from '@/components/alumna/step-header';
@@ -60,9 +59,7 @@ export function ConoceteStep({ step, next, consentText, onDone }: StepScreenProp
             {next.startsWith('/clase/') ? 'Guardar y elegir mi lugar' : 'Guardar'}
           </AButton>
           {offline === 'guardar' ? (
-            <AButtonError id="conocete-falla" icon={WifiOff}>
-              {ALUMNA_NETWORK_ERROR}
-            </AButtonError>
+            <ASinInternet id="conocete-falla" />
           ) : null}
         </div>
         <div className="flex flex-col items-center gap-2">
@@ -70,9 +67,7 @@ export function ConoceteStep({ step, next, consentText, onDone }: StepScreenProp
             Ahora no, se lo digo a mi coach
           </ATextLink>
           {offline === 'saltar' ? (
-            <AButtonError id="saltar-falla" icon={WifiOff}>
-              {ALUMNA_NETWORK_ERROR}
-            </AButtonError>
+            <ASinInternet id="saltar-falla" />
           ) : null}
         </div>
       </ASheetFooter>

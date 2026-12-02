@@ -1,12 +1,12 @@
 'use client';
 
-import { Clock, WifiOff } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { reservarAction } from '@/app/alumna/_acciones/horario';
 import { AButton, aButton } from '@/components/alumna/button';
-import { AButtonError } from '@/components/alumna/button-error';
+import { ASinInternet } from '@/components/alumna/button-error';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
@@ -74,6 +74,7 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
   // Si la clase se llenó mientras confirmaba, el botón que tenía el foco desaparece: el foco pasa a «Ver el horario».
   const salida = useRef<HTMLAnchorElement>(null);
   const avisoId = useId();
+  const fallaId = useId();
   useEffect(() => {
     if (!r.llena) return;
     salida.current?.focus();
@@ -105,13 +106,11 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
       <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
         {clase.credit.kind === 'ok' ? (
           <>
-            <AButton block loading={r.pending} disabled={!r.chosen} onClick={r.reservar} failed={r.offline} aria-describedby={r.offline ? 'reservar-falla' : undefined}>
+            <AButton block loading={r.pending} disabled={!r.chosen} onClick={r.reservar} failed={r.offline} aria-describedby={r.offline ? fallaId : undefined}>
               Reservar el lugar {number ?? ''}
             </AButton>
             {r.offline ? (
-              <AButtonError id="reservar-falla" icon={WifiOff}>
-                {ALUMNA_NETWORK_ERROR}
-              </AButtonError>
+              <ASinInternet id={fallaId} />
             ) : null}
             <small className="text-sm leading-[21px] text-(--a-txt2)">{clase.credit.line}</small>
           </>
