@@ -479,7 +479,7 @@ Un plan y una rama cada uno, en este orden. Cada uno termina con sus pruebas en 
 No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 
 - **Congelar:** si piden comprobante, si se puede partir en varias pausas, si aplica al Ilimitado, si tiene costo y qué otros motivos aceptan.
-- **Lista de espera:** cuántos minutos para tomar el lugar, y cuánto antes de la clase se deja de ofrecer.
+- **Lista de espera:** cuántos minutos para tomar el lugar, y hasta cuántas horas antes de la clase va por turnos (el lugar se aparta para la primera de la lista); después, el lugar es para todas: queda libre en el horario y a toda la lista le llega el aviso, de quien lo reserve primero. O si prefieren que sea para todas desde que alguien cancela. Mientras no respondan: 30 minutos y por turnos hasta 1 hora antes (decidido por el usuario el 2026-12-02; los dos se cambian desde el panel; plan del 2e-espera, lectura 17).
 - **Vigencia** de la clase muestra y de la clase suelta.
 - **Reformers:** si los 5 son iguales.
 - **Ícono** de la app.
