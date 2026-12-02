@@ -13,8 +13,11 @@ test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 test.setTimeout(120_000);
 
 async function foto(page: Page, nombre: string) {
-  // A que terminen las entradas (la hoja que sube, la ventana).
+  // El cursor a una orilla: si se queda sobre un botón, sale con su color de «al pasar el cursor».
+  await page.mouse.move(0, 0);
+  // A que terminen las entradas (la hoja que sube, la ventana) y los efectos que duran más (las palomitas, el talón).
   await page.waitForTimeout(1500);
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
   const ancho = esComputadora(page) ? 'computadora' : 'celular';
   await page.screenshot({ path: `fidelidad/alumna/${ancho}/2c-${nombre}.png` });
   // ¿La hoja o ventana pide bajar para verla completa? Sin hoja en pantalla, evaluate esperaría hasta el límite: primero se cuenta.
@@ -55,13 +58,19 @@ for (const [proyecto, ancho] of ANCHOS) {
       await abrirUnaClase(page);
       await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
       await expect(page).toHaveURL(/\/hecha$/);
-      await foto(page, 'reserva-hecha');
-      if (esComputadora(page)) await page.getByRole('button', { name: 'Seguir en el horario' }).click();
+      if (esComputadora(page)) {
+        await foto(page, 'reserva-hecha');
+        await page.getByRole('button', { name: 'Seguir en el horario' }).click();
+      }
       await expect(page.getByRole('dialog', { name: '¿Te recordamos tu clase?' })).toBeVisible();
       await foto(page, 'te-recordamos');
       if (!esComputadora(page)) {
         await page.getByRole('button', { name: 'Ahora no' }).click();
         await foto(page, 'pon-luma-en-tu-inicio');
+        // En celular «¿Te recordamos tu clase?» sube sola sobre Reserva hecha a los 1.2 s: su captura va al final, ya sin hojas encima.
+        await page.getByRole('button', { name: 'Entendido' }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await foto(page, 'reserva-hecha');
       }
       await page.close();
     });
