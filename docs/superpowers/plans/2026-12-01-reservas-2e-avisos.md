@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Que cada aviso que ya cae en la bandeja de la alumna (lo dejan las reglas del 2a) salga además por correo y al celular, según la tabla de la sección 7 de la spec y sus interruptores, sin repetirse, sin despertar a nadie y sin mandar lo que ya no sirve.
+**Goal:** Que cada aviso que ya cae en la bandeja de la alumna (lo dejan las reglas del 2a) salga además por correo y al celular, según la tabla de la sección 7 de la spec y sus interruptores, sin repetirse y sin mandar lo que ya no sirve.
 
 **Architecture:** La bandeja (`student_notification`) es la fuente de verdad: cada aviso entra ahí en la misma transacción que lo causa, como ya hace el 2a. El 2e le agrega columnas de envío y un ciclo propio (`src/lib/avisos/`) que cada minuto, y unos segundos después de cada aviso nuevo, toma lo pendiente con `FOR UPDATE SKIP LOCKED`, decide por qué canal sale (la tabla de la spec y los interruptores), revisa que todavía sirva y lo manda por correo (el sistema de correos del 1) y por push web (`web-push`, llaves VAPID) a los aparatos de la alumna. Cada aparato va ligado a su sesión: al cerrarla, se borra. El service worker del 2b aprende a enseñar el aviso y a abrir su pantalla. Las pantallas (la campana, Tus avisos) esperan a Fable; aquí quedan sus funciones y acciones de servidor.
 
@@ -13,6 +13,21 @@
 **Investigación:** `..\..\research\tecnica\push-web-2026-12.md` (2026-12-01), sobre todo «Qué cambia para LÜMA». De ahí salen las lecturas 4 a 9.
 
 **Escrito el 2026-12-01 desde `reservas-2b` (2adab5a)**, porque el 2b aún no está unido a `reservas-2`. **Puesto al día el mismo día contra `reservas-2b` en `d275f23`** (con las tareas 12, 13 y 14 del 2b; unido a esta rama en `1a15b3f`): ver «Puesta al día contra el 2b», abajo. **Y otra vez contra `reservas-2` en `741374a`** (el 2b terminado, unido a esta rama en `49d4f7e`): lo único que tocó a este plan fue `a6fea72` (la caché de «Sin conexión» lleva el resumen de su página y el service worker solo atiende navegaciones `GET`); quedó en la lectura 16 y en la tarea 13. Se ejecuta con **C4** cumplido: usa el armazón, la sesión y el service worker del 2b (tareas 7, 12 y 14).
+
+**Revisado en agente aparte el 2026-12-01** (`luma\research\revisiones\plan-2e-avisos-2026-12-01.md`) **y corregido con las respuestas del usuario:** ver «Cambios tras la revisión», abajo. **Falta una decisión:** qué avisos salen por correo (lectura 18). Hasta que el usuario la tome se pueden ejecutar la 1, de la 3 a la 6, la 8 y de la 12 a la 15; la 2, la 7, la 9 y las que van después de la 9 (10, 11 y 16) esperan.
+
+## Cambios tras la revisión (2026-12-01)
+
+El usuario contestó el informe: lecturas 4 a 9 aprobadas, todo lo de «conviene» y los menores, y dos cambios propios.
+
+- **Sin horas de silencio** (lectura 3): cada aviso sale en cuanto se produce. Se quitan las reglas `avisosSilencioDesde` y `avisosSilencioHasta`, `SILENCE_EXEMPT` e `inSilence` (tareas 2 y 9). Con eso desaparece el problema de «El estudio canceló tu clase» retenido de noche.
+- **Menos correos** (lectura 18): el correo deja de ser siempre el respaldo; qué avisos van por correo **está por decidir**. El plan queda con la tabla de la spec hasta entonces.
+- Hasta cuándo sirve: «Reserva confirmada» y «Cambiaste tu reserva» ya no salen si la reserva no sigue en pie (lectura 4, tarea 8).
+- El asunto de las llaves es `mailto:hola@lumapilates.mx` cuando la dirección de la app no es `https` (lectura 9, tarea 6): `web-push` rechaza `http://reservas.localhost:3000`.
+- Mandar: cada canal anota su resultado en cuanto sale y, al retomar un aviso, no se repite lo que ya salió; cada vuelta trabaja máximo 4 minutos y suelta lo que no alcanzó; el resultado solo se escribe si la toma sigue siendo de esa vuelta (lectura 15, tarea 9). Pruebas nuevas de vencidos, de sesión cerrada y de otra alumna (tarea 9).
+- Un correo por segundo (lectura 12, tarea 10).
+- El service worker: `navigationPreload` y solo borra versiones viejas de su caché (lectura 16, tarea 13).
+- Menores: `saveDeviceAction` con `sensitive` y la llave foránea como «Tu sesión se cerró» (tarea 12); el ciclo de avisos en su propio `try` (tarea 10); la ruta `/cuenta/avisos` (tarea 19); las llaves en «Variables» y en la lista de despliegue del README (tarea 16); sin la nota de tipos de `web-push` (tarea 6).
 
 ## Puesta al día contra el 2b (`d275f23`)
 
@@ -59,6 +74,7 @@ Se comparó el plan con el código real del armazón (tarea 12, `b65b01c`), Tu c
 
 ## Antes de empezar
 
+- [ ] Confirmar que el usuario ya decidió qué avisos van por correo (lectura 18) y que el plan ya lo dice. Si no, ejecutar solo las tareas que no dependen de eso (las dice el párrafo «Revisado en agente aparte», arriba).
 - [ ] Confirmar en `..\..\RUTA-EJECUCION-2.md` que **C4** está cumplido (el 2b terminó y está unido a `reservas-2`). Si no, decirle al usuario que falta C4 y no empezar.
 - [ ] Traer la integración: `git merge reservas-2`. Debe entrar sin conflictos: esta rama solo tiene el plan.
 - [ ] Revisar que existan los archivos del 2b que se tocan: `src/app/alumna/sw.js/route.ts` con la constante `SERVICE_WORKER` (tarea 14 del 2b), `src/components/alumna/register-sw.tsx`, `src/app/alumna/(app)/layout.tsx` con `<RefreshAlumnaSession />` (tarea 12), `src/components/alumna/use-sign-out.ts` (tarea 13), `src/lib/alumna/session.ts` y `src/lib/alumna/action.ts` (tarea 7). Si alguno falta, detenerse y decírselo al usuario.
@@ -96,7 +112,7 @@ Si se hacen a la vez, cada una en su worktree (`r-2e-<algo>`), como enseñó el 
 | Pieza de la spec | Tarea |
 |---|---|
 | `student_notification_pref`, `push_subscription` y el estado de envío de cada aviso | 1 |
-| La tabla de la sección 7 (por dónde sale cada aviso y qué interruptor lo apaga) y las horas de silencio | 2 |
+| La tabla de la sección 7 (por dónde sale cada aviso y qué interruptor lo apaga) | 2 |
 | Los interruptores: leer y guardar | 3 |
 | La bandeja: lista, sin leer, marcar como leído | 4 |
 | Los aparatos con push: guardar, quitar, los de una alumna; dar de baja al que ya no acepta | 5 |
@@ -130,15 +146,12 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 
 1. **Los envíos van aparte del reloj.** El reloj del 2a sigue igual (sus pruebas comparan el resultado de cada paso). Los envíos tienen su propio ciclo: cada minuto, y 2 segundos después de que un aviso entra a la bandeja (el «empujón»), para que «Se liberó tu lugar» no espere hasta un minuto. Corre donde corre el reloj: en producción o con `RELOJ=1`.
 2. **La bandeja es la fuente de verdad.** Un aviso entra primero a la campana; después se manda. Si el correo o el push fallan, el aviso sigue en la campana (spec, sección 2). Cada aviso guarda cómo salió por cada canal (`email_result`, `push_result`), para que la 2B enseñe a quién no le llegó por ningún canal.
-3. **Horas de silencio** (spec, sección 11, «Horas de los avisos»). De 22:00 a 7:00 de Cancún no sale ningún correo ni aviso al celular; lo retenido sale a las 7:00 si todavía sirve. El recordatorio de la clase de 8:00 (le toca a las 5:00) llega a las 7:00, y «Tu paquete vence» (le toca a medianoche) también a las 7:00. Salen a cualquier hora:
-   - la reserva hecha o cambiada (ella la acaba de hacer);
-   - «Se liberó tu lugar» (la oferta dura 30 minutos).
-
-   Son dos reglas nuevas en `reglasReservas` (`avisosSilencioDesde` 22 y `avisosSilencioHasta` 7), editables en la 2B. Van a la sección 11 como duda para las dueñas (tarea 16).
-4. **No se manda lo que ya no sirve.** Si al mandarlo ya no aplica, queda como `vencido` y no sale:
-   - el recordatorio de una reserva cancelada o de una clase que ya empezó;
-   - una oferta ya tomada o vencida;
-   - cualquier aviso de más de 24 horas.
+3. **Sin horas de silencio** (decidido por el usuario el 2026-12-01, tras la revisión). Cada aviso sale por correo y al celular en cuanto se produce, a cualquier hora; para la noche, cada teléfono tiene su «No molestar». El recordatorio de la clase de 8:00 sale a las 5:00 (3 horas antes, `recordatorioHoras`) y «Tu paquete vence» a la medianoche: sigue como duda para las dueñas en la sección 11 (tarea 16). No hay reglas nuevas.
+4. **No se manda lo que ya no sirve.** Si al mandarlo ya no aplica, queda como `vencido` y no sale (sigue en la campana):
+   - el recordatorio, «Reserva confirmada» y «Cambiaste tu reserva», si la reserva ya no está en pie o la clase se canceló o ya empezó;
+   - «Se liberó tu lugar», si la oferta ya se tomó o venció;
+   - «El estudio canceló tu clase» y «Se acabó el tiempo», pasada la hora de la clase;
+   - todos, salvo el recordatorio y la oferta (que tienen su propio límite), a las 24 horas de entrar a la bandeja.
 
    Así, si el servidor estuvo caído, al volver no llega una lluvia de avisos viejos.
 5. **El aparato va ligado a su sesión** (`push_subscription.session_id`, con borrado en cascada). «Cerrar sesión» y «Cerrar en todos mis dispositivos» dejan sin avisos a esos aparatos, sin código extra. Si otra alumna entra en el mismo teléfono, al abrir la app el aparato pasa a ella.
@@ -149,7 +162,7 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
    - las dos o ninguna;
    - en producción, obligatorias: el servidor no arranca sin ellas, como con `ALUMNA_HOST`;
    - en local, opcionales: sin ellas no hay avisos al celular y la app sigue igual;
-   - el «asunto» que piden Apple y Google es la dirección de la app (`https://reservas.lumapilates.mx`);
+   - el «asunto» que piden Apple y Google es la dirección de la app si es `https` (`https://reservas.lumapilates.mx`); si no (en local, `http://reservas.localhost:3000`), `mailto:hola@lumapilates.mx`, porque `web-push` 3.6.7 solo acepta `https:` o `mailto:`;
    - se generan una vez con `P avisos:llaves`.
 10. **Qué lleva cada push:**
     - título, texto, a dónde lleva, una etiqueta y los avisos sin leer (para el número del ícono), muy por debajo de los 4 KB;
@@ -163,7 +176,7 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
     - abajo: por qué lo recibe y dónde se apaga.
 
     Se revisan con `P correos:vista`. Fable puede afinar los textos después.
-12. **Un correo cada 600 ms** dentro de una vuelta: Resend acepta 2 por segundo.
+12. **Un correo por segundo** dentro de una vuelta. Resend acepta 2 por segundo y lo comparte con los códigos para entrar: así les queda lugar. Su cupo diario (100 en el plan gratis) se decide antes de subir a `main`.
 13. **El permiso:** lo pide «Sí, avísame» (2c) con un toque. Con el permiso dado, este paquete guarda el aparato (tarea 15). En Safari, `subscribe()` va en seguida del permiso, dentro del mismo toque (investigación, «El permiso»): por eso la llave pública ya está en el navegador desde que se abrió la app (`PushSync` la deja en memoria) y no se pide al servidor entre el permiso y la suscripción. Además, **cada vez que se abre la app** (`PushSync`, investigación, punto 2):
     - espera a que el service worker esté activo **y controle la página**: justo después de instalarse, suscribir falla sin aviso;
     - si hay permiso y no hay suscripción, se vuelve a suscribir, porque iPhone las pierde sin avisar (WebKit no dispara `pushsubscriptionchange`);
@@ -172,15 +185,17 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
     - si ya no hay permiso, quita el aparato del servidor;
     - pone el número de avisos sin leer en el ícono. Al cerrar sesión, lo quita.
 14. **Cuenta desactivada:** no se le manda nada (queda `apagado`).
-15. **El correo de un aviso que falló no se reintenta** (queda `fallo`). Solo se reintenta un aviso entero si falló la base a la mitad: a los 10 minutos otra vuelta lo vuelve a tomar.
+15. **El correo de un aviso que falló no se reintenta** (queda `fallo`). Si algo truena a la mitad de un aviso (la base, por ejemplo), a los 10 minutos otra vuelta lo vuelve a tomar, **sin repetir lo que ya salió**: cada canal anota su resultado en cuanto termina (`email_result`, `push_result`) y al retomar solo se manda el canal que no lo tiene. Además:
+    - una vuelta trabaja máximo 4 minutos (`RUN_BUDGET_MS`): pasado eso no empieza avisos nuevos y suelta los que tomó sin tocar, para no acercarse a los 10 minutos en que otra vuelta los retomaría;
+    - lo que escribe una vuelta lleva la condición `claimed_at = <su toma>`: si otra vuelta ya lo retomó, no pisa su resultado.
 16. **El push convive con el service worker del 2b.** Hay un solo service worker por dirección y alcance (`/`), y ya lo registra el 2b; no se registra otro ni se crea `public/sw.js`:
     - el código sale de la constante de `src/app/alumna/sw.js/route.ts` a `src/lib/alumna/service-worker.ts` (tarea 13), para probarlo; la ruta solo lo sirve;
-    - `install`, `activate` y `fetch` («Sin conexión») quedan **tal cual** (`741374a`): la caché se sigue llamando `luma-sin-conexion-${OFFLINE_HASH}`, con `OFFLINE_HASH` importado de `@/lib/alumna/offline-page` (no se copia el valor), y `fetch` sigue atendiendo solo navegaciones `GET`;
+    - `install`, `activate` y `fetch` («Sin conexión») quedan como en `741374a`: la caché se sigue llamando `luma-sin-conexion-${OFFLINE_HASH}`, con `OFFLINE_HASH` importado de `@/lib/alumna/offline-page` (no se copia el valor), y `fetch` sigue atendiendo solo navegaciones `GET`. Con la deuda que dejó el 2b (aprobada el 2026-12-01): `activate` enciende `navigationPreload` (la página se pide mientras despierta el service worker; si la red falla, la precarga también y sale «Sin conexión») y solo borra las versiones viejas de su caché (las que empiezan con `luma-sin-conexion-`), no las que agregue otro paquete;
     - el manejador de `push` y el de `notificationclick` entran **después de `fetch`**, en el mismo archivo;
     - al cambiar el texto del service worker, el navegador instala la versión nueva en la siguiente visita (la ruta va con `no-cache`), y `skipWaiting` y `clients.claim` la ponen a trabajar de inmediato. Como el 2b y el 2e llegan juntos a producción, nadie tendrá el service worker viejo, sin `push`;
     - suscribirse y ponerse al día al abrir (`PushSync`) va en `src/app/alumna/(app)/layout.tsx`, solo con sesión. Entrar y el horario sin cuenta tienen el service worker, pero no suscriben.
 17. **Un reintento corto ante 429 o 5xx** (investigación, punto 3). Si el servicio de push responde 429 (demasiados envíos a ese aparato) o un error 5xx, se espera 2 segundos y se intenta una vez más; si vuelve a fallar, queda `fallo`. El correo y la campana ya lo cubren. 404 y 410 dan de baja el aparato y no se reintentan; 400, 403 y 413 tampoco.
-18. **El correo siempre de respaldo** (investigación, punto 10). Sale por omisión: el interruptor de correo nace encendido, y todo aviso que va a la app va también por correo, menos «Se acabó el tiempo». **Ese sigue solo en la app y la campana**, como dice la tabla de la sección 7; si no tiene aparato, queda en la campana (`sin_aparato`). Lo decidió el usuario el 2026-12-01. Por correo sería una mala noticia sin nada que hacer, llegaría tarde (no sale en horas de silencio) y duplicaría correos. La confusión de quien lee tarde «Se liberó tu lugar» se resuelve de otra forma:
+18. **Por decidir: qué avisos van por correo.** El 2026-12-01, tras la revisión (C6: el cupo de Resend lo comparten los avisos con los códigos para entrar), el usuario eligió mandar menos correos. Hasta que elija la lista, el plan queda como estaba (abajo); al decidirla cambian la tabla (`CHANNELS`, tarea 2), quizá el correo (tarea 7) y `deliverOne` (tarea 9), y la sección 7 de la spec. Lo de antes: **el correo siempre de respaldo** (investigación, punto 10). Sale por omisión: el interruptor de correo nace encendido, y todo aviso que va a la app va también por correo, menos «Se acabó el tiempo». **Ese sigue solo en la app y la campana**, como dice la tabla de la sección 7; si no tiene aparato, queda en la campana (`sin_aparato`). Lo decidió el usuario el 2026-12-01. Por correo sería una mala noticia sin nada que hacer y duplicaría correos. La confusión de quien lee tarde «Se liberó tu lugar» se resuelve de otra forma:
     - **el aviso dice hasta cuándo** («… Tienes hasta las 9:30 AM para tomarlo.»), por correo, en la app y en la campana (tarea 7, Step 5). Si lo lee tarde, ya sabe que se le pasó;
     - **la pantalla de la clase lo explica:** si llega desde ese aviso con la oferta ya vencida, `/clase/[id]` enseña «Se acabó el tiempo» (`espera-tiempo` en la spec), con las clases de ese día que sí tienen lugar y anotarse otra vez. Es del 2e-espera y está pendiente de Fable («Pendientes que deja este paquete»).
 
@@ -200,7 +215,6 @@ No se renombran sin avisar.
 | `PushSync` | `src/components/alumna/avisos/push-sync.tsx` | Pone al día el aparato y el número del ícono al abrir | El layout de `(app)` |
 | `kickDelivery()` | `src/lib/avisos/empujon.ts` | Pide un envío en unos segundos | `notifyStudent` |
 | `studentNotification.emailResult`, `.pushResult` | `src/db/schema/booking.ts` | Cómo salió cada aviso | La 2B («a quién no le llegó») |
-| `avisosSilencioDesde`, `avisosSilencioHasta` | `src/lib/booking/rules.ts` | Las horas de silencio | La 2B (Políticas) |
 
 ## Archivos
 
@@ -209,9 +223,8 @@ No se renombran sin avisar.
 | `src/db/schema/avisos.ts` | `student_notification_pref` y `push_subscription` (aparte para no cruzar `booking.ts` con `student-auth.ts`). |
 | `src/db/schema/booking.ts` | `student_notification` gana sus columnas de envío. |
 | `drizzle/<número>_reservas-2e-avisos.sql` | La migración (la genera `db:generate`). |
-| `src/lib/booking/rules.ts` | Las dos reglas de silencio. |
 | `src/lib/booking/core.ts` | `notifyStudent` da el empujón. |
-| `src/lib/avisos/canales.ts` | La tabla de la sección 7, el silencio, el botón del correo y el mensaje push. Funciones puras. |
+| `src/lib/avisos/canales.ts` | La tabla de la sección 7, el botón del correo y el mensaje push. Funciones puras. |
 | `src/lib/avisos/preferencias.ts` | Los interruptores. |
 | `src/lib/avisos/bandeja.ts` | La bandeja. |
 | `src/lib/avisos/aparatos.ts` | Los aparatos. |
@@ -445,44 +458,20 @@ git commit -m "Avisos: interruptores, aparatos con push y el estado de envío de
 
 ---
 
-### Task 2: Por dónde sale cada aviso y las horas de silencio
+### Task 2: Por dónde sale cada aviso
 
-La tabla de la sección 7 de la spec, tal cual, y las horas de silencio (lectura 3). Funciones puras.
+La tabla de la sección 7 de la spec, tal cual, el botón del correo y el mensaje push. Funciones puras. Sin horas de silencio (lectura 3). **Espera la decisión de la lectura 18:** si cambia qué avisos van por correo, cambian `CHANNELS` y su prueba.
 
 **Files:**
-- Modify: `src/lib/booking/rules.ts`, `tests/booking-rules.test.ts`
 - Create: `src/lib/avisos/canales.ts`
 - Test: `tests/avisos-canales.test.ts`
 
-- [ ] **Step 1: Las reglas nuevas, la prueba que falla.** En `tests/booking-rules.test.ts`, dentro del `toEqual` de `DEFAULT_BOOKING_RULES` (línea 10), agregar después de `llegaMinutosAntes: 10,`:
-
-```ts
-      avisosSilencioDesde: 22,
-      avisosSilencioHasta: 7,
-```
-
-Run: `P test tests/booking-rules.test.ts`
-Expected: FAIL: faltan `avisosSilencioDesde` y `avisosSilencioHasta`.
-
-- [ ] **Step 2: Las reglas.** En `src/lib/booking/rules.ts`, dentro de `bookingRulesSchema`, después de `llegaMinutosAntes`:
-
-```ts
-  /** Desde esta hora de Cancún no sale ningún correo ni aviso al celular… */
-  avisosSilencioDesde: int(0, 23, 22),
-  /** …hasta esta. Lo retenido sale a esta hora, si todavía sirve. Si es igual a «desde», no hay silencio. */
-  avisosSilencioHasta: int(0, 23, 7),
-```
-
-Run: `P test tests/booking-rules.test.ts`
-Expected: PASS.
-
-- [ ] **Step 3: La tabla, la prueba que falla.** Crear `tests/avisos-canales.test.ts`:
+- [ ] **Step 1: La prueba, que falla.** Crear `tests/avisos-canales.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { CHANNELS, DEFAULT_PREFS, SILENCE_EXEMPT, channelsFor, inSilence, noticeButton, pushMessage } from '@/lib/avisos/canales';
+import { CHANNELS, DEFAULT_PREFS, channelsFor, noticeButton, pushMessage } from '@/lib/avisos/canales';
 import type { NoticeKind } from '@/lib/booking/notices';
-import { DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { studioInstant as at } from '@/lib/booking/time';
 
 const todo = DEFAULT_PREFS;
@@ -528,27 +517,6 @@ describe('por dónde sale cada aviso (spec, sección 7)', () => {
 
   it('un tipo que no conoce no sale por ningún lado', () => {
     expect(channelsFor('otro', todo)).toEqual({ email: 'no_aplica', push: 'no_aplica' });
-  });
-});
-
-describe('las horas de silencio (lectura 3)', () => {
-  const rules = DEFAULT_BOOKING_RULES;
-  it('de 22:00 a 7:00 de Cancún', () => {
-    expect(inSilence(at('2026-11-23', '21:59'), rules)).toBe(false);
-    expect(inSilence(at('2026-11-23', '22:00'), rules)).toBe(true);
-    expect(inSilence(at('2026-11-24', '00:30'), rules)).toBe(true);
-    expect(inSilence(at('2026-11-24', '06:59'), rules)).toBe(true);
-    expect(inSilence(at('2026-11-24', '07:00'), rules)).toBe(false);
-  });
-
-  it('sin cruzar la medianoche, y sin silencio si las dos horas son iguales', () => {
-    expect(inSilence(at('2026-11-23', '14:30'), { avisosSilencioDesde: 14, avisosSilencioHasta: 16 })).toBe(true);
-    expect(inSilence(at('2026-11-23', '16:00'), { avisosSilencioDesde: 14, avisosSilencioHasta: 16 })).toBe(false);
-    expect(inSilence(at('2026-11-23', '03:00'), { avisosSilencioDesde: 0, avisosSilencioHasta: 0 })).toBe(false);
-  });
-
-  it('salen a cualquier hora la reserva hecha o cambiada y «Se liberó tu lugar»', () => {
-    expect([...SILENCE_EXEMPT].sort()).toEqual(['lugar_liberado', 'reserva_cambiada', 'reserva_hecha']);
   });
 });
 
@@ -599,12 +567,10 @@ describe('el mensaje push (lectura 10)', () => {
 Run: `P test tests/avisos-canales.test.ts`
 Expected: FAIL con «Cannot find module '@/lib/avisos/canales'».
 
-- [ ] **Step 4: Implementar.** Crear `src/lib/avisos/canales.ts`:
+- [ ] **Step 2: Implementar.** Crear `src/lib/avisos/canales.ts`:
 
 ```ts
 import type { NoticeKind } from '@/lib/booking/notices';
-import type { BookingRules } from '@/lib/booking/rules';
-import { studioTime } from '@/lib/booking/time';
 
 /** Los interruptores de la alumna: por dónde (correo, app) y de qué (spec, sección 7). */
 export type NoticePrefs = { email: boolean; app: boolean; recordatorio: boolean; lugar: boolean; paquete: boolean };
@@ -650,18 +616,6 @@ export function channelsFor(kind: string, prefs: NoticePrefs): { email: Decision
   return { email: decide(row.email, prefs.email), push: decide(row.app, prefs.app) };
 }
 
-/** Los que salen también en horas de silencio: los que ella acaba de provocar y el lugar que se liberó (dura minutos). */
-export const SILENCE_EXEMPT: readonly NoticeKind[] = Object.freeze(['reserva_hecha', 'reserva_cambiada', 'lugar_liberado']);
-
-/** ¿Es hora de silencio en Cancún? De `desde` (incluida) a `hasta` (sin incluir); puede cruzar la medianoche. Iguales: nunca. */
-export function inSilence(now: Date, rules: Pick<BookingRules, 'avisosSilencioDesde' | 'avisosSilencioHasta'>): boolean {
-  const hour = Number(studioTime(now).slice(0, 2));
-  const from = rules.avisosSilencioDesde;
-  const to = rules.avisosSilencioHasta;
-  if (from === to) return false;
-  return from < to ? hour >= from && hour < to : hour >= from || hour < to;
-}
-
 /** El botón del correo, según a dónde lleva el aviso. */
 export function noticeButton(href: string): string {
   if (href.startsWith('/clase/')) return 'Ver la clase';
@@ -697,17 +651,17 @@ export function pushMessage(n: PushNotice, until: Date, now: Date, unread: numbe
 }
 ```
 
-Run: `P test tests/avisos-canales.test.ts tests/booking-rules.test.ts`
+Run: `P test tests/avisos-canales.test.ts`
 Expected: PASS.
 
 Run: `P exec tsc --noEmit` y `P lint`
 Expected: sin errores.
 
-- [ ] **Step 5: Commit.**
+- [ ] **Step 3: Commit.**
 
 ```bash
-git add src/lib/booking/rules.ts src/lib/avisos/canales.ts tests/booking-rules.test.ts tests/avisos-canales.test.ts
-git commit -m "Avisos: por dónde sale cada aviso, horas de silencio, botón del correo y mensaje push"
+git add src/lib/avisos/canales.ts tests/avisos-canales.test.ts
+git commit -m "Avisos: por dónde sale cada aviso, botón del correo y mensaje push"
 ```
 
 ---
@@ -1264,6 +1218,10 @@ describe('las llaves VAPID (lectura 9)', () => {
     expect(vapidFromEnv(ENV)).toEqual({ publicKey: PUB, privateKey: PRIV, subject: 'https://reservas.lumapilates.mx' });
   });
 
+  it('en local la dirección es http, que web-push rechaza: el asunto es el buzón del estudio', () => {
+    expect(vapidFromEnv({ ...ENV, ALUMNA_HOST: 'reservas.localhost:3000' })?.subject).toBe('mailto:hola@lumapilates.mx');
+  });
+
   it('las dos o ninguna, y con su formato', () => {
     expect(() => vapidFromEnv({ ...ENV, VAPID_PRIVATE_KEY: '' })).toThrow('pon las dos o ninguna');
     expect(() => vapidFromEnv({ ...ENV, VAPID_PUBLIC_KEY: 'abc' })).toThrow('pnpm avisos:llaves');
@@ -1336,9 +1294,13 @@ export type Vapid = { publicKey: string; privateKey: string; subject: string };
 const B64URL = /^[A-Za-z0-9_-]+$/;
 const byteLength = (s: string) => Buffer.from(s, 'base64url').length;
 
+/** El asunto cuando la dirección de la app no es https (en local). */
+const FALLBACK_SUBJECT = 'mailto:hola@lumapilates.mx';
+
 /**
  * Las llaves de los avisos de la app (lectura 9). null si no están: sin ellas no se manda push y la app sigue igual.
- * Las dos o ninguna. El asunto que piden Apple y Google es la dirección de la app.
+ * Las dos o ninguna. El asunto que piden Apple y Google es la dirección de la app; web-push 3.6.7 solo acepta https: o
+ * mailto: (lanza con http://reservas.localhost:3000), así que en local va el buzón del estudio.
  */
 export function vapidFromEnv(env: Env = process.env): Vapid | null {
   const publicKey = env.VAPID_PUBLIC_KEY?.trim();
@@ -1349,7 +1311,8 @@ export function vapidFromEnv(env: Env = process.env): Vapid | null {
   if (!B64URL.test(publicKey) || byteLength(publicKey) !== 65 || !B64URL.test(privateKey) || byteLength(privateKey) !== 32) {
     throw new Error('VAPID_PUBLIC_KEY o VAPID_PRIVATE_KEY no tienen el formato correcto: genéralas con pnpm avisos:llaves');
   }
-  return { publicKey, privateKey, subject: alumnaOrigin(env) };
+  const origin = alumnaOrigin(env);
+  return { publicKey, privateKey, subject: origin.startsWith('https://') ? origin : FALLBACK_SUBJECT };
 }
 
 /** La llave pública, para el navegador. null si el servidor no tiene llaves. */
@@ -1409,8 +1372,6 @@ export function webPushSender(vapid: Vapid, opts: { retryDelayMs?: number } = {}
 
 Run: `P test tests/avisos-push.test.ts`
 Expected: PASS.
-
-Si `tsc` marca `topic` o `timeout` como desconocidos en los tipos de `@types/web-push` 3.6.4, revisar `node_modules/@types/web-push/index.d.ts` (`RequestOptions`): las dos existen en `web-push` 3.6.7. Si el tipo no las trae, declarar las opciones como `webpush.RequestOptions & { topic?: string; timeout?: number }` en una constante y pasarla.
 
 Run: `P exec tsc --noEmit` y `P lint`
 Expected: sin errores.
@@ -1578,7 +1539,7 @@ En `src/lib/booking/offers.ts`, dentro de `offerFreePlaces`, pasarle la hora:
     await notifyStudent(tx, next.studentId, notices.lugarLiberado(next.id, cls.id, await classLabel(tx, cls), expiresAt));
 ```
 
-La hora sola basta, sin el día: el aviso sale en cuanto se ofrece el lugar (no espera las horas de silencio, lectura 3) y la oferta dura de 5 a 240 minutos, así que la hora límite siempre cae en las horas que siguen.
+La hora sola basta, sin el día: el aviso sale en cuanto se ofrece el lugar y la oferta dura de 5 a 240 minutos, así que la hora límite siempre cae en las horas que siguen.
 
 Run: `P test tests/booking-waitlist.test.ts tests/booking-clock.test.ts tests/avisos-canales.test.ts`
 Expected: PASS.
@@ -1650,6 +1611,19 @@ describe('el recordatorio', () => {
 });
 
 describe('la reserva hecha, cambiada o cancelada por el estudio', () => {
+  it('la hecha o cambiada ya no sirve si la reserva no sigue en pie', async () => {
+    const cls = await makeClass(db, studio, '2026-11-27', '18:00');
+    const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, bookingId));
+    expect(await deliverableUntil(db, aviso('reserva_hecha', `reserva:${bookingId}`), NOW)).toBeNull();
+    expect(await deliverableUntil(db, aviso('reserva_cambiada', `cambio:${bookingId}:123`), NOW)).toBeNull();
+    // «El estudio canceló tu clase» sí sale con la clase cancelada: es justo lo que avisa.
+    await db.update(booking).set({ status: 'reservada' }).where(eq(booking.id, bookingId));
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cls));
+    expect(await deliverableUntil(db, aviso('reserva_hecha', `reserva:${bookingId}`), NOW)).toBeNull();
+    expect(await deliverableUntil(db, aviso('clase_cancelada', `cancelada:${bookingId}`), NOW)).toEqual(new Date(NOW.getTime() + MAX_AGE_MS));
+  });
+
   it('sirve hasta la clase o 24 horas, lo que pase antes', async () => {
     const lejos = await makeClass(db, studio, '2026-11-27', '18:00');
     const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: lejos }, NOW);
@@ -1748,7 +1722,12 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       break;
     }
     case 'reserva_hecha':
-    case 'reserva_cambiada':
+    case 'reserva_cambiada': {
+      // «Reserva confirmada» de una reserva que ya canceló confunde: solo si sigue en pie.
+      const b = await bookingClass(db, ref);
+      until = b && b.status === 'reservada' && b.classStatus === 'programada' ? earliest(b.startsAt, maxAge) : null;
+      break;
+    }
     case 'clase_cancelada': {
       const b = await bookingClass(db, ref);
       until = b ? earliest(b.startsAt, maxAge) : null;
@@ -1781,14 +1760,14 @@ Expected: sin errores.
 
 ```bash
 git add src/lib/avisos/vigencia.ts tests/avisos-vigencia.test.ts
-git commit -m "Avisos: no se manda lo que ya no sirve (reserva cancelada, oferta tomada, más de 24 horas)"
+git commit -m "Avisos: no se manda lo que ya no sirve (reserva que ya no está en pie, oferta tomada, más de 24 horas)"
 ```
 
 ---
 
 ### Task 9: Mandar lo pendiente
 
-El corazón del paquete: toma lo pendiente sin chocar con otra vuelta, decide, revisa que sirva, manda y anota cómo salió. Lecturas 2, 3, 4, 12, 14 y 15.
+El corazón del paquete: toma lo pendiente sin chocar con otra vuelta, decide, revisa que sirva, manda y anota cómo salió. Lecturas 2, 3, 4, 12, 14 y 15. **Espera la decisión de la lectura 18:** si cambia qué avisos van por correo, cambian `deliverOne` y las pruebas que cuentan correos.
 
 **Files:**
 - Create: `src/lib/avisos/entrega.ts`
@@ -1801,9 +1780,9 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, pushSubscription, student, studentNotification, studentSession } from '@/db/schema';
+import { classSession, pushSubscription, student, studentNotification, studentSession, waitlistEntry } from '@/db/schema';
 import { savePushDevice } from '@/lib/avisos/aparatos';
-import { CLAIM_STALE_MS, deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
+import { CLAIM_STALE_MS, RUN_BUDGET_MS, deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
 import { savePrefs } from '@/lib/avisos/preferencias';
 import type { PushSender } from '@/lib/avisos/push';
 import { book } from '@/lib/booking/book';
@@ -1811,8 +1790,9 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { classLabel, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
+import { joinWaitlist } from '@/lib/booking/waitlist';
 import type { EmailMessage } from '@/lib/email/drivers';
-import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
 vi.mock('server-only', () => ({}));
@@ -1825,6 +1805,8 @@ let pushes: { endpoint: string; payload: Record<string, unknown>; ttl: number; u
 let pushResult: Awaited<ReturnType<PushSender>>;
 const BOOKED = at('2026-11-23', '09:00');
 const NOON = at('2026-11-23', '12:00');
+/** Pasados los 10 minutos: otra vuelta ya puede retomar lo que quedó tomado. */
+const LATER = new Date(NOON.getTime() + CLAIM_STALE_MS + 1000);
 
 const deps = (over: Partial<DeliveryDeps> = {}): DeliveryDeps => ({
   sendEmail: async (m) => {
@@ -1899,6 +1881,16 @@ describe('por correo y por la app, según la tabla', () => {
   });
 });
 
+describe('sin horas de silencio (lectura 3)', () => {
+  it('el recordatorio de la clase de 8:00 sale cuando toca, aunque sea de madrugada', async () => {
+    const cls = await makeClass(db, studio, '2026-11-24', '08:00');
+    const { bookingId, reformerNumber } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-23', '22:50'));
+    await notifyStudent(db, sofia, notices.recordatorio(bookingId, await classLabel(db, await classRow(cls)), reformerNumber, '2026-11-24', '2026-11-23'));
+    await deliverPending(db, at('2026-11-24', '05:00'), deps());
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado', deliveredAt: at('2026-11-24', '05:00') });
+  });
+});
+
 describe('los interruptores', () => {
   it('con el correo apagado no sale ningún correo de avisos', async () => {
     await savePrefs(db, sofia, { email: false }, BOOKED);
@@ -1953,31 +1945,61 @@ describe('los aparatos', () => {
     await deliverPending(db, NOON, deps());
     expect(pushes.map((p) => p.endpoint).sort()).toEqual(['https://fcm.googleapis.com/fcm/send/uno', 'https://web.push.apple.com/dos']);
   });
-});
 
-describe('las horas de silencio (lectura 3)', () => {
-  it('a las 11 PM sale la reserva hecha, pero el recordatorio espera a las 7 AM', async () => {
-    const cls = await makeClass(db, studio, '2026-11-24', '08:00');
-    const late = at('2026-11-23', '23:00');
-    const { bookingId, reformerNumber } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-23', '22:50'));
-    await notifyStudent(db, sofia, notices.recordatorio(bookingId, await classLabel(db, await classRow(cls)), reformerNumber, '2026-11-24', '2026-11-23'));
-    await deliverPending(db, late, deps());
-    expect((await byKind('reserva_hecha')).emailResult).toBe('enviado');
-    expect((await byKind('recordatorio')).deliveredAt).toBeNull();
-    await deliverPending(db, at('2026-11-24', '07:00'), deps());
-    expect((await byKind('recordatorio')).emailResult).toBe('enviado');
+  it('al cerrar sesión, ese aparato ya no recibe nada (lectura 5)', async () => {
+    await withDevice(sofia);
+    // Cerrar sesión borra la sesión; el aparato se va con ella (borrado en cascada).
+    await db.delete(studentSession).where(eq(studentSession.userId, sofia));
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect((await byKind('recordatorio')).pushResult).toBe('sin_aparato');
+    expect(pushes).toHaveLength(0);
+  });
+
+  it('un aviso de Ana nunca llega al aparato de Sofía', async () => {
+    await withDevice(sofia);
+    const ana = await makeStudent(db, 'Ana');
+    await notifyStudent(db, ana, notices.pausaNoAceptada(randomUUID()));
+    await deliverPending(db, NOON, deps());
+    expect((await byKind('pausa_no_aceptada')).pushResult).toBe('sin_aparato');
+    expect(pushes).toHaveLength(0);
   });
 });
 
-describe('lo que ya no sirve y lo que no se repite', () => {
-  it('el recordatorio de una reserva cancelada queda vencido y no sale', async () => {
+describe('lo que ya no sirve (lectura 4)', () => {
+  it('si canceló, ni «Reserva confirmada» ni el recordatorio salen', async () => {
     const { bookingId } = await reservaConRecordatorio();
     await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId }, at('2026-11-23', '10:00'));
     await deliverPending(db, NOON, deps());
     expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
-    expect(emails.map((e) => e.subject)).not.toContain('Tu clase es hoy');
+    expect(await byKind('reserva_hecha')).toMatchObject({ emailResult: 'vencido', pushResult: 'no_aplica' });
+    expect(emails).toHaveLength(0);
   });
 
+  it('un aviso de más de 24 horas queda vencido y no sale', async () => {
+    await withDevice(sofia);
+    // Directo a la base: notifyStudent toma la hora de la base, y aquí hace falta una vieja.
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'pausa_no_aceptada', title: 'No se pudo pausar tu paquete', href: '/mis-clases', dedupeKey: 'pausa:viejo', createdAt: at('2026-11-22', '11:00') });
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
+    expect(emails).toHaveLength(0);
+    expect(pushes).toHaveLength(0);
+  });
+
+  it('«Se liberó tu lugar» que ya tomó queda vencido', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, BOOKED);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+    await db.update(waitlistEntry).set({ status: 'aceptada' }).where(eq(waitlistEntry.id, entryId));
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: `/clase/${cls}`, dedupeKey: `liberado:${entryId}` });
+    await withDevice(sofia);
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('lugar_liberado')).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
+    expect(pushes).toHaveLength(0);
+  });
+});
+
+describe('lo que no se repite (lectura 15)', () => {
   it('una segunda vuelta no repite nada', async () => {
     await reservaConRecordatorio();
     expect(await deliverPending(db, NOON, deps())).toBe(2);
@@ -1993,6 +2015,55 @@ describe('lo que ya no sirve y lo que no se repite', () => {
     expect(await deliverPending(db, new Date(NOON.getTime() + CLAIM_STALE_MS + 1000), deps())).toBe(1);
   });
 
+  it('si algo truena después del correo, al retomarlo solo se manda lo que faltaba', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await withDevice(sofia);
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    // El correo sale y después truena el push (por ejemplo, la base al leer los aparatos).
+    await deliverPending(db, NOON, deps({ push: async () => { throw new Error('se cayó la base'); } }));
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'enviado', pushResult: null, deliveredAt: null });
+    await deliverPending(db, LATER, deps());
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'enviado', pushResult: 'enviado', deliveredAt: LATER });
+    expect(emails).toHaveLength(1);
+    expect(pushes).toHaveLength(1);
+    log.mockRestore();
+  });
+
+  it('una vuelta lenta para a los 4 minutos y suelta lo que no tocó', async () => {
+    for (let i = 0; i < 3; i++) await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    // El reloj de verdad de la vuelta: cada correo «tarda» los 4 minutos completos.
+    let t = 0;
+    const lenta = deps({
+      clock: () => t,
+      sendEmail: async (m) => {
+        emails.push(m);
+        t += RUN_BUDGET_MS;
+      },
+    });
+    expect(await deliverPending(db, NOON, lenta)).toBe(1);
+    const rows = await db.select().from(studentNotification);
+    expect(rows.filter((r) => r.deliveredAt)).toHaveLength(1);
+    expect(rows.filter((r) => !r.deliveredAt).every((r) => r.claimedAt === null)).toBe(true);
+    // La siguiente vuelta los toma en seguida, sin esperar los 10 minutos.
+    expect(await deliverPending(db, NOON, deps())).toBe(2);
+    expect(emails).toHaveLength(3);
+  });
+
+  it('si otra vuelta ya lo retomó, la vieja no pisa lo que anota la nueva', async () => {
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    // Mientras esta vuelta manda el correo, otra retoma el aviso.
+    const retomada = deps({
+      sendEmail: async (m) => {
+        emails.push(m);
+        await db.update(studentNotification).set({ claimedAt: LATER });
+      },
+    });
+    expect(await deliverPending(db, NOON, retomada)).toBe(0);
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ claimedAt: LATER, deliveredAt: null, emailResult: null, pushResult: null });
+  });
+});
+
+describe('lo demás', () => {
   it('a una cuenta desactivada no se le manda nada', async () => {
     await reservaConRecordatorio();
     await db.update(student).set({ active: false }).where(eq(student.id, sofia));
@@ -2019,6 +2090,10 @@ describe('lo que ya no sirve y lo que no se repite', () => {
 });
 ```
 
+Notas de la prueba:
+- Todas las horas de la prueba (`NOON`, `LATER`) son anteriores a la de la base, que es la real: los avisos que deja `notifyStudent` sirven 24 horas desde que entraron, así que salen. Por eso el de más de 24 horas se inserta directo con `createdAt` viejo.
+- «Si algo truena después del correo» usa un `push` que lanza (el de verdad, `webPushSender`, nunca lanza): es la forma de simular que la base falla después de mandar el correo.
+
 Run: `P test tests/avisos-entrega.test.ts`
 Expected: FAIL con «Cannot find module '@/lib/avisos/entrega'».
 
@@ -2029,13 +2104,12 @@ import { and, asc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { student, studentNotification } from '@/db/schema';
 import { errorSummary } from '@/lib/alumna/safe-log';
-import { getBookingRules } from '@/lib/booking/rules';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { loadEmailFooter, type EmailFooter } from '@/lib/email/footer';
 import { noticeEmail } from '@/lib/email/templates';
 import { devicesFor, forgetEndpoint, markSent } from './aparatos';
 import { unreadCount } from './bandeja';
-import { SILENCE_EXEMPT, channelsFor, inSilence, noticeButton, pushMessage, type Decision, type EmailResult, type PushResult } from './canales';
+import { channelsFor, noticeButton, pushMessage, type Decision, type EmailResult, type PushResult } from './canales';
 import type { PushSender } from './push';
 import { getPrefs } from './preferencias';
 import { deliverableUntil } from './vigencia';
@@ -2050,12 +2124,18 @@ export type DeliveryDeps = {
   assetsBase: string;
   /** Pausa entre un correo y el siguiente (lectura 12). */
   emailGapMs?: number;
+  /** Lo más que trabaja una vuelta (lectura 15). Por omisión, RUN_BUDGET_MS. */
+  budgetMs?: number;
+  /** El reloj de verdad, en milisegundos, para medir la vuelta (las pruebas lo cambian). `now` es otra cosa: la hora de los avisos. */
+  clock?: () => number;
 };
 
 /** Cuántos avisos toma cada vuelta. */
 export const BATCH = 50;
 /** Un aviso tomado por una vuelta que no terminó (se cayó el proceso) se vuelve a tomar pasado este tiempo. */
 export const CLAIM_STALE_MS = 10 * 60_000;
+/** Lo más que trabaja una vuelta: muy por debajo de CLAIM_STALE_MS, para que otra nunca retome lo que esta todavía manda. */
+export const RUN_BUDGET_MS = 4 * 60_000;
 
 type NoticeRow = typeof studentNotification.$inferSelect;
 type Outcome = { email: EmailResult; push: PushResult };
@@ -2066,24 +2146,19 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const expired = (d: Decision): EmailResult => (d === 'enviar' ? 'vencido' : d);
 /** Con la cuenta desactivada no sale nada: lo que se iba a mandar queda «apagado». */
 const off = (d: Decision): EmailResult => (d === 'enviar' ? 'apagado' : d);
+/** Solo si la toma sigue siendo de esta vuelta: si otra ya lo retomó (pasaron 10 minutos), no se pisa lo suyo. */
+const ours = (run: Run, n: NoticeRow) => and(eq(studentNotification.id, n.id), eq(studentNotification.claimedAt, run.now));
 
 /**
  * Toma los avisos pendientes para esta vuelta, en una sola sentencia: `FOR UPDATE SKIP LOCKED` hace que dos vueltas
- * a la vez (dos procesos, o el ciclo y el empujón) nunca tomen el mismo. En horas de silencio solo toma los que
- * salen a cualquier hora (lectura 3); los demás esperan.
+ * a la vez (dos procesos, o el ciclo y el empujón) nunca tomen el mismo. Sin horas de silencio (lectura 3).
  */
-async function claim(db: Db, now: Date, silent: boolean): Promise<NoticeRow[]> {
+async function claim(db: Db, now: Date): Promise<NoticeRow[]> {
   const n = studentNotification;
   const pick = db
     .select({ id: n.id })
     .from(n)
-    .where(
-      and(
-        isNull(n.deliveredAt),
-        or(isNull(n.claimedAt), lt(n.claimedAt, new Date(now.getTime() - CLAIM_STALE_MS))),
-        silent ? inArray(n.kind, [...SILENCE_EXEMPT]) : undefined,
-      ),
-    )
+    .where(and(isNull(n.deliveredAt), or(isNull(n.claimedAt), lt(n.claimedAt, new Date(now.getTime() - CLAIM_STALE_MS)))))
     .orderBy(asc(n.createdAt))
     .limit(BATCH)
     .for('update', { skipLocked: true });
@@ -2128,35 +2203,60 @@ async function sendByPush(run: Run, n: NoticeRow, until: Date): Promise<PushResu
   return sent ? 'enviado' : failed ? 'fallo' : 'sin_aparato';
 }
 
-/** Un aviso: por dónde toca, si todavía sirve, y mandarlo. */
+/**
+ * Un aviso: por dónde toca, si todavía sirve, y mandarlo. Si el aviso se retoma (lectura 15), el canal que ya tiene
+ * resultado no se vuelve a mandar. El correo anota su resultado en cuanto sale: si después truena el push, al retomarlo
+ * no sale otro correo.
+ */
 async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome> {
+  const had = { email: n.emailResult as EmailResult | null, push: n.pushResult as PushResult | null };
   const [s] = await run.db.select({ email: student.email, active: student.active }).from(student).where(eq(student.id, n.studentId));
   const plan = channelsFor(n.kind, await getPrefs(run.db, n.studentId));
-  if (!s?.active) return { email: off(plan.email), push: off(plan.push) };
-  if (plan.email !== 'enviar' && plan.push !== 'enviar') return { email: plan.email, push: plan.push };
+  if (!s?.active) return { email: had.email ?? off(plan.email), push: had.push ?? off(plan.push) };
+  if (plan.email !== 'enviar' && plan.push !== 'enviar') return { email: had.email ?? plan.email, push: had.push ?? plan.push };
   const until = await deliverableUntil(run.db, n, run.now);
-  if (!until) return { email: expired(plan.email), push: expired(plan.push) };
-  const email = plan.email === 'enviar' ? await sendByEmail(run, s.email, n) : plan.email;
-  const push = plan.push === 'enviar' ? await sendByPush(run, n, until) : plan.push;
+  if (!until) return { email: had.email ?? expired(plan.email), push: had.push ?? expired(plan.push) };
+  let email = had.email;
+  if (!email) {
+    email = plan.email === 'enviar' ? await sendByEmail(run, s.email, n) : plan.email;
+    await run.db.update(studentNotification).set({ emailResult: email }).where(ours(run, n));
+  }
+  const push = had.push ?? (plan.push === 'enviar' ? await sendByPush(run, n, until) : plan.push);
   return { email, push };
 }
 
 /**
  * Una vuelta de envíos: manda lo pendiente de la bandeja por correo y por la app (spec, sección 7) y anota cómo salió.
- * Devuelve cuántos avisos terminó. Si la base falla a la mitad de uno, ese queda tomado y otra vuelta lo retoma a los
- * 10 minutos (lectura 15). Nunca lanza por un aviso: solo si falla tomar los pendientes.
+ * Devuelve cuántos avisos terminó. Si algo truena a la mitad de uno, ese queda tomado y otra vuelta lo retoma a los
+ * 10 minutos, sin repetir lo que ya salió (lectura 15). Pasados RUN_BUDGET_MS no empieza otro: suelta lo que no tocó.
+ * Nunca lanza por un aviso: solo si falla tomar los pendientes.
  */
 export async function deliverPending(db: Db, now: Date, deps: DeliveryDeps): Promise<number> {
-  const rules = await getBookingRules(db);
-  const claimed = await claim(db, now, inSilence(now, rules));
+  const claimed = await claim(db, now);
   if (claimed.length === 0) return 0;
+  const clock = deps.clock ?? Date.now;
+  const started = clock();
+  const budget = deps.budgetMs ?? RUN_BUDGET_MS;
   const run: Run = { db, now, deps, footer: await loadEmailFooter(db), emailsSent: 0 };
   let done = 0;
-  for (const n of claimed) {
+  for (const [i, n] of claimed.entries()) {
+    if (clock() - started >= budget) {
+      // Lo que no alcanzó a tocar: libre para la siguiente vuelta, sin esperar los 10 minutos.
+      const left = claimed.slice(i).map((x) => x.id);
+      await db
+        .update(studentNotification)
+        .set({ claimedAt: null })
+        .where(and(inArray(studentNotification.id, left), eq(studentNotification.claimedAt, now)));
+      break;
+    }
     try {
       const r = await deliverOne(run, n);
-      await db.update(studentNotification).set({ deliveredAt: now, emailResult: r.email, pushResult: r.push }).where(eq(studentNotification.id, n.id));
-      done++;
+      const saved = await db
+        .update(studentNotification)
+        .set({ deliveredAt: now, emailResult: r.email, pushResult: r.push })
+        .where(ours(run, n))
+        .returning({ id: studentNotification.id });
+      if (saved.length > 0) done++;
     } catch (err) {
       console.error('[avisos] no se pudo terminar un aviso; otra vuelta lo retoma en 10 minutos:', errorSummary(err));
     }
@@ -2164,6 +2264,8 @@ export async function deliverPending(db: Db, now: Date, deps: DeliveryDeps): Pro
   return done;
 }
 ```
+
+`ours` compara `claimed_at` con la hora de esta vuelta: la escribió `claim` con ese mismo valor. Si dos vueltas tienen la misma hora (la prueba de la tarea 11), no importa: cada aviso lo tomó una sola.
 
 Run: `P test tests/avisos-entrega.test.ts`
 Expected: PASS.
@@ -2177,7 +2279,7 @@ Expected: sin errores.
 
 ```bash
 git add src/lib/avisos/entrega.ts tests/avisos-entrega.test.ts
-git commit -m "Avisos: mandar lo pendiente por correo y por la app, una sola vez, con silencio de noche y sin avisos vencidos"
+git commit -m "Avisos: mandar lo pendiente por correo y por la app, una sola vez, sin repetir lo que ya salió y sin avisos vencidos"
 ```
 
 ---
@@ -2336,8 +2438,8 @@ import { vapidFromEnv } from './vapid';
 const MIN = 60_000;
 /** Cuánto espera el empujón: lo justo para que la transacción que dejó el aviso termine. */
 export const KICK_DELAY_MS = 2_000;
-/** Resend acepta 2 correos por segundo (lectura 12). */
-const EMAIL_GAP_MS = 600;
+/** Resend acepta 2 correos por segundo y los comparte con los códigos para entrar: uno por segundo les deja lugar (lectura 12). */
+const EMAIL_GAP_MS = 1_000;
 
 /** Lo que necesita una vuelta, de las variables de entorno. */
 export function deliveryDepsFromEnv(env: Record<string, string | undefined> = process.env): DeliveryDeps {
@@ -2406,16 +2508,21 @@ Expected: PASS.
 Run: `P test tests/booking-book.test.ts tests/booking-clock.test.ts tests/booking-waitlist.test.ts`
 Expected: PASS (el empujón no hace nada sin ciclo).
 
-- [ ] **Step 4: Arrancarlo.** En `src/instrumentation.ts`, dentro del bloque del reloj (`if (process.env.NODE_ENV === 'production' || process.env.RELOJ === '1')`), después de `startBookingClock(() => db);`:
+- [ ] **Step 4: Arrancarlo.** En `src/instrumentation.ts`, dentro del bloque del reloj (`if (process.env.NODE_ENV === 'production' || process.env.RELOJ === '1')`), **después** de su `try`/`catch` y con uno propio: si el reloj no arranca, los avisos sí, y al revés:
 
 ```ts
-      // Los envíos de avisos por correo y por la app (2e): su propio ciclo, junto al reloj.
+    // Los envíos de avisos por correo y por la app (2e): su propio ciclo, junto al reloj y con su propio try.
+    try {
+      const { db } = await import('@/db');
       const { deliveryDepsFromEnv, startDeliveryLoop } = await import('@/lib/avisos/ciclo');
       const deps = deliveryDepsFromEnv();
       startDeliveryLoop(() => db, () => deps);
+    } catch (err) {
+      console.error('[avisos] no se pudieron arrancar los envíos de avisos', err);
+    }
 ```
 
-Y cambiar el mensaje de su `catch` por `'[reloj] no se pudo arrancar el reloj de reservas o los envíos de avisos'`.
+Va igual que el del reloj (`console.error(mensaje, err)`): lo que puede lanzar aquí son las llaves mal puestas, y su mensaje no trae las llaves.
 
 - [ ] **Step 5: Revisar las llaves al arrancar, la prueba que falla.** En `tests/env-check.test.ts`, agregar al objeto `prod` (es un par de prueba, no el de producción):
 
@@ -2516,7 +2623,6 @@ describe('dos vueltas de envíos a la vez', () => {
       origin: 'https://reservas.lumapilates.mx',
       assetsBase: 'https://app.lumapilates.mx/correo',
     };
-    // Mediodía en Cancún: fuera del silencio.
     const now = new Date('2026-11-23T17:00:00Z');
     const [a, b] = await Promise.all([deliverPending(ctx.db, now, deps), deliverPending(ctx.newDb(), now, deps)]);
     expect(a + b).toBe(8);
@@ -2600,6 +2706,15 @@ describe('el aparato', () => {
     expect(await acciones.saveDeviceAction(SUB)).toEqual({ ok: false, message: 'Tu sesión se cerró. Entra de nuevo.' });
     state.alumna = null;
     expect(await acciones.saveDeviceAction(SUB)).toEqual({ ok: false, message: 'Tu sesión se cerró. Entra de nuevo.' });
+  });
+
+  it('si la sesión se cerró en otra pestaña mientras guardaba, se lo dice; al registro no va el aparato', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // Una sesión que ya no está en la base: la llave foránea de push_subscription la rechaza.
+    state.sessionId = randomUUID();
+    expect(await acciones.saveDeviceAction(SUB)).toEqual({ ok: false, message: 'Tu sesión se cerró. Entra de nuevo.' });
+    expect(log.mock.calls.flat().join(' ')).not.toContain(SUB.endpoint);
+    log.mockRestore();
   });
 
   it('una dirección que no es de push: el mensaje amable', async () => {
@@ -2687,17 +2802,27 @@ import { markAllRead, markRead } from '@/lib/avisos/bandeja';
 import type { NoticePrefs } from '@/lib/avisos/canales';
 import { savePrefs } from '@/lib/avisos/preferencias';
 import { pushPublicKey } from '@/lib/avisos/vapid';
-import { UserFacingError } from '@/lib/errors';
+import { UserFacingError, isPgCode } from '@/lib/errors';
 
 /** Guarda este aparato para los avisos de la app (lo que da PushSubscription.toJSON()), con la sesión de la petición. */
 export async function saveDeviceAction(raw: unknown): Promise<ActionResult> {
-  return runAlumnaAction(async (alumna) => {
-    const sessionId = await alumnaSessionId();
-    if (!sessionId) throw new UserFacingError(SESSION_CLOSED);
-    const userAgent = (await headers()).get('user-agent') ?? '';
-    await savePushDevice(db, { studentId: alumna.id, sessionId, raw, userAgent, now: new Date() });
-    return undefined;
-  });
+  return runAlumnaAction(
+    async (alumna) => {
+      const sessionId = await alumnaSessionId();
+      if (!sessionId) throw new UserFacingError(SESSION_CLOSED);
+      const userAgent = (await headers()).get('user-agent') ?? '';
+      try {
+        await savePushDevice(db, { studentId: alumna.id, sessionId, raw, userAgent, now: new Date() });
+      } catch (err) {
+        // La sesión se borró entre leerla y guardar (cerró sesión en otra pestaña): la llave foránea lo dice.
+        if (isPgCode(err, '23503')) throw new UserFacingError(SESSION_CLOSED);
+        throw err;
+      }
+      return undefined;
+    },
+    // Si la base falla, su error trae la dirección del aparato y sus llaves: al registro solo va el tipo.
+    { sensitive: true },
+  );
 }
 
 /** Quita este aparato: ya no hay permiso, o lo apagó. */
@@ -2756,7 +2881,7 @@ git commit -m "Avisos: acciones de servidor para el aparato, los interruptores y
 
 ### Task 13: El service worker recibe los avisos
 
-Lectura 16. Hoy `src/app/alumna/sw.js/route.ts` (tarea 14 del 2b, `71ce85c`, con los menores de `a6fea72`) trae su código en una constante sin exportar, `SERVICE_WORKER`, con `install`, `activate` y `fetch`; el nombre de la caché lleva `${OFFLINE_HASH}` (de `@/lib/alumna/offline-page`) y `fetch` solo atiende navegaciones `GET`. Se revisó en `741374a`: es igual, letra por letra, a la primera parte del bloque del Step 2. Pasa a `src/lib/alumna/service-worker.ts` para probarlo, y gana el aviso (`push`), el toque (`notificationclick`) y el número del ícono, **después de `fetch`**. El registro (`RegisterServiceWorker`), el alcance `/`, la caché y «Sin conexión» no cambian. No se agrega `pushsubscriptionchange`: WebKit no lo dispara, y volver a suscribir lo hace `PushSync` al abrir (tarea 14).
+Lectura 16. Hoy `src/app/alumna/sw.js/route.ts` (tarea 14 del 2b, `71ce85c`, con los menores de `a6fea72`) trae su código en una constante sin exportar, `SERVICE_WORKER`, con `install`, `activate` y `fetch`; el nombre de la caché lleva `${OFFLINE_HASH}` (de `@/lib/alumna/offline-page`) y `fetch` solo atiende navegaciones `GET`. Se revisó en `741374a`: es igual, letra por letra, a la primera parte del bloque del Step 2. Pasa a `src/lib/alumna/service-worker.ts` para probarlo, y gana el aviso (`push`), el toque (`notificationclick`) y el número del ícono, **después de `fetch`**. Además salda la deuda que dejó el 2b (aprobado el 2026-12-01): `activate` enciende `navigationPreload` y solo borra las versiones viejas de su caché, y `fetch` usa la precarga si la hay. El registro (`RegisterServiceWorker`), el alcance `/`, el nombre de la caché y «Sin conexión» no cambian. No se agrega `pushsubscriptionchange`: WebKit no lo dispara, y volver a suscribir lo hace `PushSync` al abrir (tarea 14).
 
 **Files:**
 - Create: `src/lib/alumna/service-worker.ts`
@@ -2783,6 +2908,8 @@ function boot(opts: { windows?: number; badge?: boolean } = {}) {
   const opened: string[] = [];
   const navigated: string[] = [];
   const badges: (number | null)[] = [];
+  const preload: string[] = [];
+  const network: string[] = [];
   const clients = Array.from({ length: opts.windows ?? 0 }, () => ({
     focus: async function (this: unknown) {
       return this;
@@ -2799,6 +2926,11 @@ function boot(opts: { windows?: number; badge?: boolean } = {}) {
     registration: {
       showNotification: async (title: string, options: Record<string, unknown>) => {
         shown.push({ title, options });
+      },
+      navigationPreload: {
+        enable: async () => {
+          preload.push('encendida');
+        },
       },
     },
     clients: {
@@ -2840,7 +2972,7 @@ function boot(opts: { windows?: number; badge?: boolean } = {}) {
       deleted.push(key);
       return true;
     },
-    match: async () => undefined,
+    match: async () => 'pagina-sin-conexion',
   };
   class FakeRequest {
     url: string;
@@ -2848,9 +2980,13 @@ function boot(opts: { windows?: number; badge?: boolean } = {}) {
       this.url = url;
     }
   }
-  // La red de mentiras: contesta siempre (lo que se prueba es a qué peticiones se mete el service worker).
-  runInNewContext(SERVICE_WORKER, { self, URL, Promise, JSON, caches, fetch: async () => ({}), Request: FakeRequest, Response: {} });
-  return { handlers, shown, opened, navigated, badges, cacheNames, cached, deleted };
+  // La red de mentiras: contesta siempre y anota que se usó.
+  const fetch = async () => {
+    network.push('red');
+    return 'pagina-de-la-red';
+  };
+  runInNewContext(SERVICE_WORKER, { self, URL, Promise, JSON, caches, fetch, Request: FakeRequest, Response: { error: () => 'error-de-red' } });
+  return { handlers, shown, opened, navigated, badges, cacheNames, cached, deleted, preload, network };
 }
 
 /** Dispara un evento y espera lo que pidió con waitUntil. */
@@ -2862,14 +2998,40 @@ async function fire(sw: ReturnType<typeof boot>, type: string, event: Record<str
 
 const pushOf = (data: unknown) => ({ data: { json: () => data } });
 
-describe('lo del 2b sigue igual (741374a)', () => {
-  it('al instalarse guarda «Sin conexión» en la caché con su resumen; al activarse borra las demás', async () => {
+/** Lo que contesta el service worker al abrir una pantalla (lo que pasó a respondWith). */
+async function navigate(sw: ReturnType<typeof boot>, preloadResponse?: Promise<unknown>) {
+  let answer: Promise<unknown> | undefined;
+  sw.handlers.fetch({ request: { mode: 'navigate', method: 'GET' }, preloadResponse, respondWith: (p: Promise<unknown>) => (answer = p) });
+  return answer;
+}
+
+describe('«Sin conexión» (2b, 741374a), con la deuda que dejó', () => {
+  it('al instalarse guarda «Sin conexión» en la caché con su resumen; al activarse borra solo sus versiones viejas y enciende la precarga', async () => {
     const sw = boot();
     await fire(sw, 'install', {});
     await fire(sw, 'activate', {});
     expect(sw.cacheNames).toEqual([CACHE]);
     expect(sw.cached).toEqual(['/sin-conexion']);
-    expect(sw.deleted).toEqual(['luma-sin-conexion-v1', 'otra-cache']);
+    // La de otro paquete se queda.
+    expect(sw.deleted).toEqual(['luma-sin-conexion-v1']);
+    expect(sw.preload).toEqual(['encendida']);
+  });
+
+  it('usa la página precargada si la hay, sin pedirla otra vez', async () => {
+    const sw = boot();
+    expect(await navigate(sw, Promise.resolve('pagina-precargada'))).toBe('pagina-precargada');
+    expect(sw.network).toEqual([]);
+  });
+
+  it('sin precarga (un navegador que no la tiene), la pide a la red', async () => {
+    const sw = boot();
+    expect(await navigate(sw, undefined)).toBe('pagina-de-la-red');
+    expect(sw.network).toEqual(['red']);
+  });
+
+  it('sin red, la precarga falla y enseña «Sin conexión»', async () => {
+    const sw = boot();
+    expect(await navigate(sw, Promise.reject(new Error('sin red')))).toBe('pagina-sin-conexion');
   });
 
   it('solo se mete al abrir una pantalla con GET; lo demás va directo a la red', () => {
@@ -2942,7 +3104,7 @@ describe('al tocar el aviso', () => {
 Run: `P test tests/alumna-sw.test.ts`
 Expected: FAIL con «Cannot find module '@/lib/alumna/service-worker'».
 
-- [ ] **Step 2: El service worker.** Crear `src/lib/alumna/service-worker.ts`. Lo de `install`, `activate` y `fetch` es lo del 2b **tal cual** (coincide con `741374a`; si el `route.ts` cambió después, copiarlo de ahí); los avisos se agregan después de `fetch`:
+- [ ] **Step 2: El service worker.** Crear `src/lib/alumna/service-worker.ts`. `install` es lo del 2b tal cual; `activate` y `fetch` son los del 2b con la deuda saldada (si el `route.ts` cambió después de `741374a`, partir de ahí); los avisos se agregan después de `fetch`:
 
 ```ts
 /*
@@ -2970,17 +3132,25 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim()),
+    Promise.all([
+      // Solo las versiones viejas de la suya: las cachés que agregue otro paquete se quedan.
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.filter((key) => key.startsWith('luma-sin-conexion-') && key !== CACHE).map((key) => caches.delete(key)))),
+      // La página se pide mientras el service worker despierta, no después.
+      self.registration.navigationPreload ? self.registration.navigationPreload.enable() : undefined,
+    ]).then(() => self.clients.claim()),
   );
 });
 
 self.addEventListener('fetch', (event) => {
   // Solo al abrir una pantalla. Todo lo demás va directo a la red.
   if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
-  event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE).then((page) => page || Response.error())));
+  event.respondWith(
+    Promise.resolve(event.preloadResponse)
+      .then((pre) => pre || fetch(event.request))
+      .catch(() => caches.match(OFFLINE).then((page) => page || Response.error())),
+  );
 });
 
 // Un aviso de la app. Cada push enseña su aviso, aunque llegue vacío: iPhone le quita el permiso al sitio si no.
@@ -3058,7 +3228,7 @@ Las pruebas de navegador del 2b (`instalable`) siguen siendo las que revisan que
 
 ```bash
 git add src/lib/alumna/service-worker.ts src/app/alumna/sw.js/route.ts tests/alumna-sw.test.ts
-git commit -m "Avisos: el service worker enseña cada aviso, abre su pantalla y pone el número en el ícono"
+git commit -m "Avisos: el service worker enseña cada aviso, abre su pantalla y pone el número en el ícono; precarga y solo borra sus cachés viejas"
 ```
 
 ---
@@ -3586,24 +3756,30 @@ Expected: dos renglones, `VAPID_PUBLIC_KEY=B…` (87 caracteres) y `VAPID_PRIVAT
 ### Avisos por correo y en el celular
 
 - Cada aviso entra primero a la campana (`student_notification`); un ciclo propio (`src/lib/avisos/`) lo manda por correo y por push cada minuto y unos segundos después de que entra. Corre en producción o con `RELOJ=1`.
-- Por dónde sale cada uno: la tabla de la sección 7 de la spec, en `src/lib/avisos/canales.ts`. El correo es el respaldo: sale por omisión. De 22:00 a 7:00 no sale nada salvo la reserva hecha y «Se liberó tu lugar» (reglas `avisosSilencioDesde` y `avisosSilencioHasta`).
+- Por dónde sale cada uno: la tabla de la sección 7 de la spec, en `src/lib/avisos/canales.ts`. Salen a cualquier hora, en cuanto se producen. Uno por segundo por correo, para dejarle lugar en Resend a los códigos para entrar.
 - El push lo recibe el mismo service worker de «Sin conexión» (`src/lib/alumna/service-worker.ts`, servido en `/sw.js`). La app vuelve a suscribir el aparato cada vez que se abre (`PushSync`), porque iPhone pierde suscripciones sin avisar.
 - Llaves: `pnpm avisos:llaves`, una vez, y a Railway como `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`. Sin ellas el servidor no arranca en producción.
 - En iPhone solo llegan con LÜMA en la pantalla de inicio. Cómo salió cada aviso queda en `email_result` y `push_result`.
 - Ver los correos: `pnpm correos:vista`.
 ```
 
+En la sección «Variables» del README, agregar `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` con el mismo formato que las demás: «Avisos de la app. Las dos o ninguna; en producción, obligatorias. Se generan una vez con `pnpm avisos:llaves` y no se cambian (si cambian, cada teléfono deja de recibir avisos hasta que vuelva a abrir la app). Guardar una copia en el gestor de contraseñas.»
+
+En «Lista de comprobación del despliegue», agregar dos renglones con el formato de los demás:
+- las llaves VAPID puestas en Railway antes del primer despliegue con los avisos (sin ellas el servidor no arranca);
+- el plan de Resend revisado: el gratis da 100 correos al día, compartidos entre los avisos y los códigos para entrar.
+
 - [ ] **Step 4: Las dudas para las dueñas.** En la spec (`docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`), sección 11, reemplazar el renglón que empieza con «**Horas de los avisos:**» por:
 
 ```markdown
-- **Horas de los avisos** (resuelto en el plan del 2e con un valor de arranque): de 22:00 a 7:00 no sale ningún correo ni aviso al celular; lo retenido sale a las 7:00 si todavía sirve. El recordatorio de la clase de 8:00 llega a las 7:00 y «Tu paquete vence» también a las 7:00. La reserva hecha o cambiada y «Se liberó tu lugar» salen a cualquier hora. ¿Les parece, o prefieren el recordatorio de las clases de la mañana la noche anterior? Las dos horas se cambian desde los ajustes.
+- **Horas de los avisos** (el plan del 2e los manda a cualquier hora, en cuanto se producen; lo decidió el usuario el 2026-12-01): el recordatorio sale 3 horas antes, así que el de la clase de 8:00 llega a las 5:00, y «Tu paquete vence» a la medianoche. ¿Les parece, o prefieren otra cantidad de horas para el recordatorio (se cambia desde los ajustes) o el de las clases de la mañana la noche anterior?
 - **«Se liberó tu lugar» de noche:** si alguien cancela de noche una clase de la mañana, la oferta de 30 minutos puede despertar a la siguiente de la lista o pasársele dormida. ¿Se ofrece de noche o se espera a la mañana?
 ```
 
 - [ ] **Step 5: La revisión completa.**
 
 Run: `P test`
-Expected: PASS, toda la suite de lógica.
+Expected: PASS, toda la suite de lógica. Ninguna prueba ni archivo menciona ya `avisosSilencio`, `inSilence` ni `SILENCE_EXEMPT` (`git grep -n "avisosSilencio\|inSilence\|SILENCE_EXEMPT"` no da nada).
 
 Run: `P test:pg`
 Expected: PASS.
@@ -3627,7 +3803,7 @@ Expected: `0`.
 1. Entrar a `http://reservas.localhost:3000` con el código. Chrome trata `*.localhost` como seguro y deja suscribir sin https; en otro navegador, `next dev --experimental-https` (investigación, punto 13).
 2. En la consola: `await Notification.requestPermission()`.
 3. Recargar: `PushSync` guarda el aparato (revisar la fila en `push_subscription`).
-4. Meterle un aviso a mano en `student_notification`: `kind = 'pausa_aceptada'`, un título, `href = '/mis-clases'` y una `dedupe_key` nueva, fuera de las horas de silencio.
+4. Meterle un aviso a mano en `student_notification`: `kind = 'pausa_aceptada'`, un título, `href = '/mis-clases'` y una `dedupe_key` nueva.
 5. En menos de un minuto debe salir el aviso de Windows o Mac, y al tocarlo abrir `/mis-clases`.
 
 - [ ] **Step 7: Commit.**
@@ -3645,7 +3821,8 @@ git commit -m "Avisos: generar las llaves, README y las horas de los avisos en l
 
 ## Antes de subir a `main` (lo hace el usuario)
 
-- Generar las llaves con `P avisos:llaves` **una sola vez** y ponerlas en Railway (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`) **antes** del push: sin ellas el servidor no arranca.
+- Generar las llaves con `P avisos:llaves` **una sola vez** y ponerlas en Railway (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`) **antes** del push: sin ellas el servidor no arranca. Guardar una copia en el gestor de contraseñas.
+- **Decidir el plan de Resend** (revisión del 2026-12-01, C6). El gratis da 100 correos al día y 3,000 al mes, compartidos con los códigos para entrar: un día con muchas reservas puede llenarlo, y desde ahí tampoco salen los códigos (nadie entra hasta el día siguiente). Con la lista de qué avisos van por correo (lectura 18) ya decidida, calcular cuántos salen en un día lleno y elegir: plan de pago (precio del día en resend.com/pricing) o seguir en el gratis vigilándolo.
 - Después de desplegar, la prueba a mano en aparatos de verdad (la investigación lo pide: los reportes de fallas en iPhone son de terceros):
   1. **iPhone (iOS 18 o 26) con LÜMA en la pantalla de inicio:** reservar, «Sí, avísame», permitir. Cancelar y volver a reservar una clase de más de 3 horas adelante: llega el correo de la reserva. Esperar el recordatorio (o bajar `recordatorioHoras` en `reglasReservas` para probar). Tocarlo: abre Mis clases. El número del ícono baja al abrir la app.
   2. **iPhone sin instalar:** no aparece «Sí, avísame» que no puede cumplir (eso lo decide el 2c con `pushState`); los avisos llegan por correo.
@@ -3708,7 +3885,7 @@ Es la pantalla de **C7** (2f-cierre). Aquí queda lo que debe usar; su plan la e
   - `bloqueado`: cómo activarlo en los ajustes del teléfono.
   - `no-disponible`: que en este navegador llegan por correo.
 - Escuchar `navigator.permissions.query({ name: 'notifications' })` y su `onchange` para no enseñar un estado viejo.
-- **La ruta** la fija el dibujo; bajo `/avisos` (por ejemplo `/avisos/elegir`) la barra sigue marcando Cuenta.
+- **La ruta** es `/cuenta/avisos`, la de la spec (sección 5), salvo que el dibujo diga otra; bajo `/cuenta` la barra sigue marcando Cuenta.
 
 ## Pendientes que deja este paquete
 
@@ -3716,6 +3893,7 @@ Es la pantalla de **C7** (2f-cierre). Aquí queda lo que debe usar; su plan la e
 - **2f-cierre:** ejecuta la tarea 19 con su dibujo: «En la app» según `pushState`, el permiso y `saveThisDevice` dentro del toque, y `permissions.onchange`.
 - **2e-espera (pantallas, pendiente de Fable):** «Se acabó el tiempo» (`espera-tiempo`, `/clase/[id]`) también cuando llega desde el aviso, el correo o la campana de «Se liberó tu lugar» con la oferta ya vencida: dice que se le pasó, enseña las clases de ese día que sí tienen lugar y deja anotarse otra vez (lectura 18). Anotarlo en `PENDIENTES-FABLE.md` cuando se escriba el plan del 2e-espera.
 - **2c:** si se ejecuta después de este paquete, que «¿Te recordamos tu clase?» use `pushState` para no salir en un iPhone sin instalar, y la tarea 15 de aquí (con `knownPushKey()`).
-- **2B (el panel):** «a quién no le llegó por ningún canal» al cancelar una clase: los avisos `clase_cancelada` de esa clase cuyo `email_result` y `push_result` no son `enviado`. Editar `avisosSilencioDesde` y `avisosSilencioHasta` en Políticas.
+- **2B (el panel):** «a quién no le llegó por ningún canal» al cancelar una clase: los avisos `clase_cancelada` de esa clase cuyo `email_result` y `push_result` no son `enviado`. Ojo: mientras `delivered_at` está vacío el aviso todavía no sale (unos segundos); vacío no es «no le llegó».
+- **Si algún día se enseña el nombre del aparato** («iPhone», «Computadora»): un iPad con iPadOS 13 o más se presenta como Mac y `deviceLabel` lo llama «Computadora». Hoy no se enseña en ninguna parte.
 - **4 (WhatsApp):** un canal más en `CHANNELS`, en `student_notification_pref` y en `deliverOne`; su resultado, `whatsapp_result`.
 - **Después:** Declarative Web Push (investigación, punto 8); borrar avisos viejos de la bandeja si algún día pesa.
