@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOTIVOS, OTRO_TEXTO, cancelDialog, cancelToast, horarioTexto, lugarToast, pausaResumen } from '@/lib/alumna/mis-clases-textos';
+import { MOTIVOS, OTRO_TEXTO, cancelDialog, cancelToast, celebracionTexto, enLetras, horarioTexto, lugarToast, pausaResumen } from '@/lib/alumna/mis-clases-textos';
 import { at } from './helpers/booking';
 
 const CLASE = at('2026-11-26', '19:00');
@@ -76,5 +76,31 @@ describe('Tu camino', () => {
     expect(horarioTexto({ time: '19:00', dias: [1, 3] })).toBe('Martes y jueves, 7:00 PM');
     expect(horarioTexto({ time: '09:00', dias: [5] })).toBe('Sábado, 9:00 AM');
     expect(horarioTexto({ time: '19:00', dias: [] })).toBe('7:00 PM');
+  });
+});
+
+describe('la meta lograda', () => {
+  it('los números en letra', () => {
+    expect([1, 10, 21, 25, 31, 50, 75, 100].map(enLetras)).toEqual(['una', 'diez', 'veintiuna', 'veinticinco', 'treinta y una', 'cincuenta', 'setenta y cinco', 'cien']);
+    expect(enLetras(150)).toBe('150');
+  });
+
+  it('como en el diseño (`meta9`)', () => {
+    expect(celebracionTexto({ n: 25, siguiente: 50, desde: '2026-08-20', nombre: 'Sofía' })).toEqual({
+      big: '25',
+      eyebrow: 'Meta lograda',
+      title: 'Llegaste a 25 clases, Sofía.',
+      body: 'Desde el 20 de agosto, veinticinco veces en el reformer. La que sigue: 50.',
+    });
+    expect(celebracionTexto({ n: 100, siguiente: null, desde: '2026-08-20', nombre: 'Sofía' }).body).toBe('Desde el 20 de agosto, cien veces en el reformer.');
+  });
+
+  it('la primera clase', () => {
+    expect(celebracionTexto({ n: 1, siguiente: 10, desde: '2026-11-23', nombre: 'Sofía' })).toEqual({
+      big: '1',
+      eyebrow: 'Meta lograda',
+      title: 'Tomaste tu primera clase, Sofía.',
+      body: 'La que sigue: 10.',
+    });
   });
 });

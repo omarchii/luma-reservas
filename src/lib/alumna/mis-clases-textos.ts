@@ -75,3 +75,34 @@ export function horarioTexto(h: { time: string; dias: number[] }): string {
   const dias = h.dias.map((d, i) => (i === 0 ? DIAS_TITULO[d] : DIAS_TITULO[d].toLowerCase()));
   return [dias.join(' y '), timeLabel(h.time)].filter(Boolean).join(', ');
 }
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** "2026-08-20" → "20 de agosto". */
+export function diaMesLargo(date: string): string {
+  return `${Number(date.slice(8))} de ${MESES[Number(date.slice(5, 7)) - 1]}`;
+}
+
+const UNIDADES = ['cero', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuna', 'veintidós', 'veintitrés', 'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve'];
+const DECENAS = ['', '', '', 'treinta', 'cuarenta', 'cincuenta', 'sesenta', 'setenta', 'ochenta', 'noventa'];
+
+/** Un número en letra, en femenino («veintiuna veces»), del 0 al 100. Más allá, en número. */
+export function enLetras(n: number): string {
+  if (!Number.isInteger(n) || n < 0 || n > 100) return String(n);
+  if (n === 100) return 'cien';
+  if (n < 30) return UNIDADES[n];
+  const u = n % 10;
+  return u ? `${DECENAS[Math.floor(n / 10)]} y ${UNIDADES[u]}` : DECENAS[n / 10];
+}
+
+/**
+ * La meta lograda (`meta9`): «Llegaste a 25 clases, Sofía.» y «Desde el 20 de agosto, veinticinco veces en el
+ * reformer. La que sigue: 50.». La de la primera clase no está dibujada: va a `PENDIENTES-FABLE.md`.
+ */
+export function celebracionTexto(c: { n: number; siguiente: number | null; desde: string | null; nombre: string }): { big: string; eyebrow: string; title: string; body: string } {
+  const sigue = c.siguiente ? `La que sigue: ${c.siguiente}.` : '';
+  if (c.n === 1) return { big: '1', eyebrow: 'Meta lograda', title: `Tomaste tu primera clase, ${c.nombre}.`, body: sigue };
+  const veces = `${enLetras(c.n)} veces en el reformer.`;
+  const desde = c.desde ? `Desde el ${diaMesLargo(c.desde)}, ${veces}` : veces.charAt(0).toUpperCase() + veces.slice(1);
+  return { big: String(c.n), eyebrow: 'Meta lograda', title: `Llegaste a ${c.n} clases, ${c.nombre}.`, body: [desde, sigue].filter(Boolean).join(' ') };
+}
