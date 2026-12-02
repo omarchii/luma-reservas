@@ -1,10 +1,11 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { booking, waitlistEntry } from '@/db/schema';
 import { salirDeLista, tomarLugar, type SalirResult, type TomarResult } from '@/lib/alumna/espera';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { ClassFullError, NoCreditError, balanceOf } from '@/lib/booking/core';
+import { cancelClass } from '@/lib/booking/class-cancel';
+import { ClassFullError, HOLDING, NoCreditError, balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { NotInListError, joinWaitlist } from '@/lib/booking/waitlist';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
@@ -52,6 +53,19 @@ const reservadas = (studentId: string, classId: string) =>
     .from(booking)
     .where(and(eq(booking.classId, classId), eq(booking.studentId, studentId), eq(booking.status, 'reservada')));
 const filaDe = async (entryId: string) => (await ctx.db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0];
+const filaDeAlumna = async (classId: string, studentId: string) =>
+  (
+    await ctx.db
+      .select()
+      .from(waitlistEntry)
+      .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId)))
+  )[0];
+/** Sus reservas que siguen ocupando lugar en esa clase (`HOLDING`: reservada, tomada o falta). */
+const vivas = (studentId: string, classId: string) =>
+  ctx.db
+    .select()
+    .from(booking)
+    .where(and(eq(booking.classId, classId), eq(booking.studentId, studentId), inArray(booking.status, HOLDING)));
 
 describe('la lista de espera, con Postgres real', () => {
   it('dos toques a la vez en «Tomar mi lugar»: una reserva, una clase descontada, y los dos dicen hecho', async () => {
@@ -67,7 +81,8 @@ describe('la lista de espera, con Postgres real', () => {
   it('toma el lugar con su última clase mientras reserva otra a la vez: solo una la usa y el saldo no baja de cero', async () => {
     const a = await withPackage('E2', 'muestra');
     const o = await conOferta(a);
-    const otra = await makeClass(ctx.db, studio, o.date, nextSlot().time);
+    const s = nextSlot();
+    const otra = await makeClass(ctx.db, studio, s.date, s.time);
     const r = await overlap<unknown>(holdStudent(a.id), [() => tomarLugar(ctx.db, a.id, { entryId: o.entryId }, T), () => book(ctx.newDb(), alumna(a.id), { studentId: a.id, classId: otra }, T)]);
     expect(r[0].status).toBe('fulfilled');
     const tomar = (r[0] as PromiseFulfilledResult<TomarResult>).value;
@@ -91,6 +106,8 @@ describe('la lista de espera, con Postgres real', () => {
     expect((await filaDe(o.entryId)).status).toBe('aceptada');
     expect(await reservadas(a.id, o.cls)).toHaveLength(1);
     expect(await balanceOf(ctx.db, a.pkg)).toBe(11);
+    // No se soltó nada: B sigue esperando.
+    expect((await filaDeAlumna(o.cls, b.id)).status).toBe('esperando');
   });
 
   it('«No lo quiero» llega antes que «Tomar»: el lugar pasó a la siguiente y no se descontó nada', async () => {
@@ -103,11 +120,7 @@ describe('la lista de espera, con Postgres real', () => {
     expect((await filaDe(o.entryId)).status).toBe('retirada');
     expect(await reservadas(a.id, o.cls)).toHaveLength(0);
     expect(await balanceOf(ctx.db, a.pkg)).toBe(12);
-    const [deB] = await ctx.db
-      .select()
-      .from(waitlistEntry)
-      .where(and(eq(waitlistEntry.classId, o.cls), eq(waitlistEntry.studentId, b.id)));
-    expect(deB.status).toBe('ofrecida');
+    expect((await filaDeAlumna(o.cls, b.id)).status).toBe('ofrecida');
   });
 
   it('para todas: dos de la lista reservan a la vez el único lugar; una lo toma y la otra ve la clase llena', async () => {
@@ -120,10 +133,62 @@ describe('la lista de espera, con Postgres real', () => {
     // Media hora antes: ya es para todas (lectura 17). Se cancela tarde y nadie aparta el lugar.
     const casi = new Date(at(date, time).getTime() - 30 * 60_000);
     await cancelBooking(ctx.db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId, expected: 'tarde' }, casi);
+    // Para todas: a ninguna se le apartó el lugar por turnos.
+    for (const x of [a, b]) expect((await filaDeAlumna(cls, x.id)).status).toBe('esperando');
     const r = await overlap<unknown>(holdClass(cls), [() => book(ctx.db, alumna(a.id), { studentId: a.id, classId: cls }, casi), () => book(ctx.newDb(), alumna(b.id), { studentId: b.id, classId: cls }, casi)]);
     expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(reason(r.find((x) => x.status === 'rejected')!)).toBeInstanceOf(ClassFullError);
     expect((await reservadas(a.id, cls)).length + (await reservadas(b.id, cls)).length).toBe(1);
     expect((await balanceOf(ctx.db, a.pkg)) + (await balanceOf(ctx.db, b.pkg))).toBe(23);
   });
+
+  for (const primero of ['tomar', 'cancelar'] as const) {
+    it(`«Tomar» y el estudio cancela la clase a la vez (llega antes ${primero}): no se cobra nada y no queda reserva`, async () => {
+      const a = await withPackage(`E6-${primero}`);
+      const o = await conOferta(a);
+      const tomar = () => tomarLugar(primero === 'tomar' ? ctx.db : ctx.newDb(), a.id, { entryId: o.entryId }, T);
+      const cancelar = () => cancelClass(primero === 'cancelar' ? ctx.db : ctx.newDb(), SISTEMA, { classId: o.cls }, T);
+      const ops: (() => Promise<unknown>)[] = primero === 'tomar' ? [tomar, cancelar] : [cancelar, tomar];
+      const r = await overlap<unknown>(holdClass(o.cls), ops, { inOrder: true });
+      expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
+      const [rTomar, rCancelar] = primero === 'tomar' ? r : [r[1], r[0]];
+      const tomado = (rTomar as PromiseFulfilledResult<TomarResult>).value;
+      const devueltas = (rCancelar as PromiseFulfilledResult<{ returned: number }>).value.returned;
+      if (primero === 'tomar') {
+        // Tomó el lugar y se cobró; al cancelar el estudio, esa reserva regresa su clase.
+        expect(tomado).toEqual({ kind: 'hecha', classId: o.cls, reformerNumber: o.reformerNumber });
+        expect(devueltas).toBe(5);
+      } else {
+        expect(tomado).toEqual({ kind: 'tiempo' });
+        expect(devueltas).toBe(4);
+        expect((await filaDe(o.entryId)).status).toBe('vencida');
+      }
+      expect(await vivas(a.id, o.cls)).toHaveLength(0);
+      expect(await balanceOf(ctx.db, a.pkg)).toBe(12);
+    });
+  }
+
+  for (const primero of ['tomar', 'reservar'] as const) {
+    it(`«Tomar» y reservar la misma clase en otro aparato a la vez (llega antes ${primero}): una reserva y una clase descontada`, async () => {
+      const a = await withPackage(`E7-${primero}`);
+      const o = await conOferta(a);
+      const tomar = () => tomarLugar(primero === 'tomar' ? ctx.db : ctx.newDb(), a.id, { entryId: o.entryId }, T);
+      const reservar = () => book(primero === 'reservar' ? ctx.db : ctx.newDb(), alumna(a.id), { studentId: a.id, classId: o.cls }, T);
+      const ops: (() => Promise<unknown>)[] = primero === 'tomar' ? [tomar, reservar] : [reservar, tomar];
+      const r = await overlap<unknown>(holdClass(o.cls), ops, { inOrder: true });
+      const [rTomar, rReservar] = primero === 'tomar' ? r : [r[1], r[0]];
+      // «Tomar» siempre dice hecho, con el reformer que se le apartó.
+      expect(rTomar.status).toBe('fulfilled');
+      expect((rTomar as PromiseFulfilledResult<TomarResult>).value).toEqual({ kind: 'hecha', classId: o.cls, reformerNumber: o.reformerNumber });
+      if (primero === 'tomar') {
+        expect((reason(rReservar) as Error).message).toBe('Ya tienes lugar en esta clase.');
+      } else {
+        expect(rReservar.status).toBe('fulfilled');
+        expect((rReservar as PromiseFulfilledResult<{ reformerNumber: number }>).value.reformerNumber).toBe(o.reformerNumber);
+      }
+      expect((await filaDe(o.entryId)).status).toBe('aceptada');
+      expect(await reservadas(a.id, o.cls)).toHaveLength(1);
+      expect(await balanceOf(ctx.db, a.pkg)).toBe(11);
+    });
+  }
 });
