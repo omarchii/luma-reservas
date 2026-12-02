@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, waitlistEntry } from '@/db/schema';
+import { getBookingRules } from '@/lib/booking/rules';
 import { isUuid } from '@/lib/validation';
 
 /** Lo más que espera un aviso para salir: si el servidor estuvo caído, al volver no llegan avisos viejos (lectura 4). */
@@ -69,9 +70,15 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       break;
     }
     case 'lugar_para_todas': {
-      // Mientras siga en la fila (si ya reservó o salió, no) y antes de que empiece la clase (2e-espera, lectura 17).
+      // Mientras siga en la fila (si ya reservó o salió, no) y antes de que se cierre la reserva: `cierraMinutos`
+      // antes de la clase (2e-espera, lectura 17).
       const e = await entryClass(db, ref);
-      until = e && e.status === 'esperando' && e.classStatus === 'programada' ? earliest(e.startsAt, maxAge) : null;
+      if (!e || e.status !== 'esperando' || e.classStatus !== 'programada') {
+        until = null;
+        break;
+      }
+      const { cierraMinutos } = await getBookingRules(db);
+      until = earliest(new Date(e.startsAt.getTime() - cierraMinutos * 60_000), maxAge);
       break;
     }
   }

@@ -3,7 +3,7 @@ import type { Db, DbOrTx, Tx } from '@/db';
 import { classSession, reformer, student, waitlistEntry } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
 import { chooseReformer, classLabel, freeReformers, inBookingTx, loadPackages, lockClass, notifyStudent, usedThatDay, type ClassRow } from './core';
-import { modoEspera, pickPackageAfterHolds } from './decide';
+import { bookingWindow, modoEspera, pickPackageAfterHolds } from './decide';
 import { notices, type ClassLabel } from './notices';
 import { getBookingRules, type BookingRules } from './rules';
 
@@ -53,12 +53,14 @@ async function avisarATodas(tx: Tx, cls: ClassRow, rules: BookingRules, now: Dat
  * Regla 7: por turnos, aparta cada lugar libre para la primera de la fila que pueda tomarlo (`couldTake`); a las que
  * no pueden se las salta y siguen esperando. La oferta dura `esperaMinutosOferta`, pero nunca pasa de la hora en que
  * empieza la clase. Cerca de la clase, o siempre con «sin turnos» (`modoEspera`), no aparta: avisa a todas
- * (`avisarATodas`). Con la clase ya bloqueada. Devuelve cuántas ofertas hizo (para todas, ninguna).
+ * (`avisarATodas`), solo si la reserva sigue abierta (`bookingWindow`). Con la clase ya bloqueada. Devuelve cuántas
+ * ofertas hizo (para todas, ninguna).
  */
 export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<number> {
   if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) return 0;
   if (modoEspera(cls.startsAt, now, rules) === 'todas') {
-    await avisarATodas(tx, cls, rules, now);
+    // Con la reserva ya cerrada (`cierraMinutos`) nadie podría tomarlo: no se avisa. Por turnos sí se aparta (lectura 9.2).
+    if (bookingWindow(cls.startsAt, now, rules) === 'abierta') await avisarATodas(tx, cls, rules, now);
     return 0;
   }
   const expiresAt = new Date(Math.min(now.getTime() + rules.esperaMinutosOferta * 60_000, cls.startsAt.getTime()));

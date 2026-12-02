@@ -1,11 +1,12 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, studentNotification, waitlistEntry } from '@/db/schema';
+import { booking, classSession, setting, studentNotification, waitlistEntry } from '@/db/schema';
 import { MAX_AGE_MS, deliverableUntil } from '@/lib/avisos/vigencia';
 import { book } from '@/lib/booking/book';
 import { moveBooking } from '@/lib/booking/move';
 import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -147,6 +148,16 @@ describe('la lista de espera', () => {
     // Ya reservó (o salió): ya no sirve.
     await db.update(waitlistEntry).set({ status: 'aceptada' }).where(eq(waitlistEntry.id, entryId));
     expect(await deliverableUntil(db, aviso('lugar_para_todas', key), NOW)).toBeNull();
+  });
+
+  it('«Se liberó un lugar» (para todas) sirve solo hasta que se cierra la reserva (cierraMinutos)', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 15 } });
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const key = `todas:${entryId}:${NOW.getTime()}`;
+    expect(await deliverableUntil(db, aviso('lugar_para_todas', key), NOW)).toEqual(at('2026-11-23', '17:45'));
+    expect(await deliverableUntil(db, aviso('lugar_para_todas', key), at('2026-11-23', '17:45'))).toBeNull();
   });
 });
 

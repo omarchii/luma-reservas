@@ -178,6 +178,17 @@ describe('cuando se libera un lugar', () => {
     expect(await noticesOf(sofia, 'lugar_para_todas')).toHaveLength(1);
   });
 
+  it('para todas, con la reserva ya cerrada (cierraMinutos) no se avisa: nadie podría reservarlo', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 15 } });
+    await join(sofia);
+    // Faltan 20 minutos: la reserva sigue abierta y le llega el aviso.
+    await cancelFirst(at('2026-11-25', '17:40'), 'tarde');
+    expect(await noticesOf(sofia, 'lugar_para_todas')).toHaveLength(1);
+    // Faltan 10: la reserva ya se cerró; el lugar que se libera no se avisa.
+    await cancelBooking(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId, expected: 'tarde' }, at('2026-11-25', '17:50'));
+    expect(await noticesOf(sofia, 'lugar_para_todas')).toHaveLength(1);
+  });
+
   it('con «sin turnos», el lugar es para todas desde que alguien cancela, aunque falten días', async () => {
     await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, esperaSinTurnos: true } });
     const s = await join(sofia);
