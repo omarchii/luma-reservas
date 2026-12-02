@@ -181,7 +181,7 @@ describe('congelar (regla 8)', () => {
   });
   it('puede empezar el día en que vence, no después', () => {
     expect(freezeProblem({ ...base, from: '2026-12-15', to: '2026-12-16' }, R)).toBeNull();
-    expect(freezeProblem({ ...base, from: '2026-12-16', to: '2026-12-17' }, R)).toBe('La pausa tiene que empezar antes de que venza tu paquete.');
+    expect(freezeProblem({ ...base, from: '2026-12-16', to: '2026-12-17' }, R)).toBe('La pausa tiene que empezar a más tardar el día que vence tu paquete.');
   });
   it('revisa las fechas', () => {
     expect(freezeProblem({ ...base, from: '2026-11-22' }, R)).toBe('Elige fechas de hoy en adelante.');

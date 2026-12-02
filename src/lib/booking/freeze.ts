@@ -4,20 +4,29 @@ import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } f
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
-import { freezeProblem, type PackageView } from './decide';
+import { REASON_NOTE_MAX, freezeProblem, pausedDays, spanDays } from './decide';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces } from './offers';
 import { getBookingRules } from './rules';
-import { addDays, daysBetween, isRealDate, studioDate } from './time';
+import { addDays, isRealDate, studioDate } from './time';
 
 export const FREEZE_REASONS = ['viaje', 'enfermedad', 'otro'] as const;
 export type FreezeReason = (typeof FREEZE_REASONS)[number];
 
-const NOT_IN_REVIEW = 'Esa solicitud ya no está en revisión.';
+/**
+ * El texto de «Otro», limpio: obligatorio con «Otro» y descartado con los demás motivos.
+ * Puede traer algo de salud: nunca se escribe en la bitácora ni en el registro, y los errores no lo repiten.
+ */
+function cleanReasonNote(reason: FreezeReason, note: string | null | undefined): string | null {
+  if (reason !== 'otro') return null;
+  const clean = (note ?? '').trim();
+  if (!clean) throw new UserFacingError('Cuéntanos en pocas palabras por qué.');
+  // Por letras, como `char_length` de Postgres (un emoji cuenta una).
+  if ([...clean].length > REASON_NOTE_MAX) throw new UserFacingError(`Escríbelo en ${REASON_NOTE_MAX} letras o menos.`);
+  return clean;
+}
 
-const spanDays = (from: string, to: string) => daysBetween(from, to) + 1;
-/** Días de pausa que ya lleva aceptados el paquete. */
-const pausedDays = (pkg: PackageView) => pkg.pauses.reduce((n, x) => n + spanDays(x.from, x.to), 0);
+const NOT_IN_REVIEW = 'Esa solicitud ya no está en revisión.';
 
 /**
  * Los días que de verdad se pausan al aceptar: de la fecha que pidió, o de hoy si esa ya pasó, a la última.
@@ -32,11 +41,12 @@ export function effectiveSpan(req: { fromDate: string; toDate: string }, today: 
 export async function requestFreeze(
   db: Db,
   actor: BookingActor,
-  input: { studentId: string; packageId: string; fromDate: string; toDate: string; reason: FreezeReason },
+  input: { studentId: string; packageId: string; fromDate: string; toDate: string; reason: FreezeReason; reasonNote?: string | null },
   now: Date,
 ): Promise<{ requestId: string; days: number; newExpiry: string }> {
   assertActsFor(actor, input.studentId, 'No encontramos ese paquete.');
   if (!FREEZE_REASONS.includes(input.reason)) throw new UserFacingError('Elige un motivo.');
+  const reasonNote = cleanReasonNote(input.reason, input.reasonNote);
   if (!isRealDate(input.fromDate) || !isRealDate(input.toDate)) throw new UserFacingError('Revisa las fechas.');
   return inBookingTx(db, async (tx) => {
     const rules = await getBookingRules(tx);
@@ -51,7 +61,7 @@ export async function requestFreeze(
     if (problem) throw new UserFacingError(problem);
     const [row] = await tx
       .insert(freezeRequest)
-      .values({ packageId: pkg.id, studentId: input.studentId, fromDate: input.fromDate, toDate: input.toDate, reason: input.reason, createdAt: now })
+      .values({ packageId: pkg.id, studentId: input.studentId, fromDate: input.fromDate, toDate: input.toDate, reason: input.reason, reasonNote, createdAt: now })
       .returning({ id: freezeRequest.id });
     const days = spanDays(input.fromDate, input.toDate);
     return { requestId: row.id, days, newExpiry: addDays(pkg.expiresOn, days) };

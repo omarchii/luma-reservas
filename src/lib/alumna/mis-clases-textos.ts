@@ -1,5 +1,6 @@
-import type { CancelKind } from '@/lib/booking/decide';
-import { dayLabelShort } from '@/lib/booking/time';
+import { REASON_NOTE_MAX, type CancelKind } from '@/lib/booking/decide';
+import { dayLabelShort, dayMonth, weekdayOf } from '@/lib/booking/time';
+import type { ReservaEnPausa } from './pausa';
 
 /*
  * Los textos de Mis clases, Tu camino y congelar que dependen de datos. Puro: sin base ni servidor.
@@ -41,4 +42,28 @@ export function cancelToast(kind: 'a_tiempo' | 'tarde', date: string): string {
 /** El aviso de abajo al cambiar de lugar. */
 export function lugarToast(reformer: number): string {
   return `Listo: ahora tienes el lugar ${reformer}.`;
+}
+
+/** Los motivos de una pausa, en el orden del diseño, con cómo se dicen después («7 días · por viaje»). */
+export const MOTIVOS = [
+  { value: 'viaje', label: 'Viaje', por: 'por viaje' },
+  { value: 'enfermedad', label: 'Enfermedad', por: 'por enfermedad' },
+  { value: 'otro', label: 'Otro', por: 'por otro motivo' },
+] as const;
+
+/** El campo que sale al elegir «Otro» (lectura 16): lo que pide, la nota de abajo y el tope de letras. */
+export const OTRO_TEXTO = { pide: 'Cuéntanos en pocas palabras', ayuda: 'No hace falta que nos des detalles de salud.', max: REASON_NOTE_MAX } as const;
+
+const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+/** "2026-11-26" → "jueves 26". */
+const diaYNumero = (date: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+/** ["a"] → "a"; ["a", "b", "c"] → "a, b y c". */
+const enLista = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`);
+
+/** El resumen de abajo del calendario (`congelar` de `cel2`, versión final): «7 días. Vencería el 30 dic y tu clase del jueves 26 regresa.» */
+export function pausaResumen(p: { dias: number; venceria: string; regresan: ReservaEnPausa[] }): string {
+  const base = `${p.dias} ${p.dias === 1 ? 'día' : 'días'}. Vencería el ${dayMonth(p.venceria)}`;
+  if (p.regresan.length === 0) return `${base}.`;
+  const fechas = enLista([...new Set(p.regresan.map((r) => diaYNumero(r.date)))]);
+  return p.regresan.length === 1 ? `${base} y tu clase del ${fechas} regresa.` : `${base} y tus clases del ${fechas} regresan.`;
 }

@@ -20,6 +20,15 @@ export function coversDate(p: Pick<PackageView, 'startsOn' | 'expiresOn' | 'paus
   return p.startsOn <= date && date <= p.expiresOn && !p.pauses.some((x) => x.from <= date && date <= x.to);
 }
 
+/** Días de una pausa, contando el primero y el último. */
+export const spanDays = (from: string, to: string) => daysBetween(from, to) + 1;
+
+/** Días de pausa que ya lleva aceptados el paquete. */
+export const pausedDays = (pkg: Pick<PackageView, 'pauses'>) => pkg.pauses.reduce((n, x) => n + spanDays(x.from, x.to), 0);
+
+/** Cuántas letras puede tener lo que escribe con «Otro». La base pone el mismo tope (`freeze_reason_note_check`). */
+export const REASON_NOTE_MAX = 140;
+
 /**
  * Cuántas clases de ese día lleva la alumna con el Ilimitado: la suma de todos sus Ilimitados.
  * El tope del Ilimitado es por alumna, no por paquete. Las que tomó con un paquete de clases no cuentan.
@@ -115,7 +124,7 @@ export function freezeProblem(
   if (p.from < p.pkg.startsOn) return 'Tu pausa tiene que empezar cuando ya empezó tu paquete.';
   if (p.to < p.from) return 'Revisa las fechas: el último día va después del primero.';
   if (p.from < p.today) return 'Elige fechas de hoy en adelante.';
-  if (p.from > p.pkg.expiresOn) return 'La pausa tiene que empezar antes de que venza tu paquete.';
+  if (p.from > p.pkg.expiresOn) return 'La pausa tiene que empezar a más tardar el día que vence tu paquete.';
   if (p.pkg.pauses.some((x) => x.from <= p.to && p.from <= x.to)) return 'Esas fechas se cruzan con otra pausa de este paquete.';
   const left = rules.pausaDiasMax - p.usedDays;
   if (left <= 0) return `Ya usaste tus ${rules.pausaDiasMax} días de pausa.`;

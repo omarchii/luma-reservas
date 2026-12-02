@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cancelDialog, cancelToast, lugarToast } from '@/lib/alumna/mis-clases-textos';
+import { MOTIVOS, OTRO_TEXTO, cancelDialog, cancelToast, lugarToast, pausaResumen } from '@/lib/alumna/mis-clases-textos';
 import { at } from './helpers/booking';
 
 const CLASE = at('2026-11-26', '19:00');
@@ -38,5 +38,35 @@ describe('la ventana de cancelar', () => {
     expect(cancelToast('a_tiempo', '2026-11-26')).toBe('Cancelaste tu clase del jue 26 nov. La clase regresó a tu paquete.');
     expect(cancelToast('tarde', '2026-11-26')).toBe('Cancelaste tu clase del jue 26 nov.');
     expect(lugarToast(4)).toBe('Listo: ahora tienes el lugar 4.');
+  });
+});
+
+describe('congelar', () => {
+  it('los motivos, en el orden del diseño', () => {
+    expect(MOTIVOS.map((m) => m.label)).toEqual(['Viaje', 'Enfermedad', 'Otro']);
+    expect(MOTIVOS.map((m) => m.por)).toEqual(['por viaje', 'por enfermedad', 'por otro motivo']);
+  });
+
+  it('el campo de «Otro»', () => {
+    expect(OTRO_TEXTO).toEqual({ pide: 'Cuéntanos en pocas palabras', ayuda: 'No hace falta que nos des detalles de salud.', max: 140 });
+  });
+
+  it('el resumen de la pausa', () => {
+    expect(pausaResumen({ dias: 7, venceria: '2026-12-30', regresan: [] })).toBe('7 días. Vencería el 30 dic.');
+    expect(pausaResumen({ dias: 1, venceria: '2026-12-24', regresan: [] })).toBe('1 día. Vencería el 24 dic.');
+    expect(pausaResumen({ dias: 7, venceria: '2026-12-30', regresan: [{ bookingId: 'a', date: '2026-11-26', time: '19:00' }] })).toBe(
+      '7 días. Vencería el 30 dic y tu clase del jueves 26 regresa.',
+    );
+    expect(
+      pausaResumen({
+        dias: 7,
+        venceria: '2026-12-30',
+        regresan: [
+          { bookingId: 'a', date: '2026-11-26', time: '19:00' },
+          { bookingId: 'b', date: '2026-11-28', time: '09:00' },
+          { bookingId: 'c', date: '2026-11-30', time: '19:00' },
+        ],
+      }),
+    ).toBe('7 días. Vencería el 30 dic y tus clases del jueves 26, sábado 28 y lunes 30 regresan.');
   });
 });
