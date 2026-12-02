@@ -128,9 +128,12 @@ export function ASheetHeader({ step, title, lead, compact = false }: { step?: Re
   }, [heading]);
   return (
     <>
-      {step}
+      {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
+          `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
+      {compact ? null : step}
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
+          {compact ? step : null}
           <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
             {title}
           </Dialog.Title>
