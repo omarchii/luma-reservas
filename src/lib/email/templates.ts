@@ -176,3 +176,28 @@ export function codeEmail(opts: { code: string; minutes: number; footer: EmailFo
     }),
   };
 }
+
+/**
+ * A la alumna: un aviso de su bandeja, por correo (spec, sección 7). Sale solo con el correo y ese tipo encendidos.
+ * Asunto y titular son el título del aviso; el párrafo, su texto; el botón lleva a su pantalla en la app.
+ */
+export function noticeEmail(opts: { title: string; body: string; url: string; button: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+  const subject = opts.title;
+  return {
+    subject,
+    ...renderEmail({
+      subject,
+      preheader: opts.body || opts.title,
+      eyebrow: 'Tus avisos',
+      heading: opts.title,
+      intro: opts.body ? [opts.body] : [],
+      button: { label: opts.button, url: opts.url },
+      fallbackLink: true,
+      help: '¿Algo no cuadra?',
+      signoff: 'Nos vemos en el estudio,',
+      reason: 'Recibes este correo porque tienes encendidos los avisos por correo en tu cuenta de LÜMA Pilates. Puedes apagarlos en Tu cuenta › Avisos.',
+      footer: opts.footer,
+      assetsBase: opts.assetsBase,
+    }),
+  };
+}
