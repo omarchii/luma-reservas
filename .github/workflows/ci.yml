@@ -89,6 +89,8 @@ jobs:
             pruebas: '--project=telefono --grep "preparar|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
           - grupo: telefono resto
             pruebas: '--project=telefono --grep-invert "accesibilidad\.spec|publicar\.spec|publicar-coach\.spec|contenido\.spec\.ts (Equipo, con la dueña|Galería, con la dueña|Descartar y Deshacer|con la coach|Ficha de una coach, con la dueña|Equipo: lista y orden, con la dueña) "'
+          - grupo: alumnas
+            pruebas: '--project=alumna-preparar --project=alumna-telefono --project=alumna-computadora'
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

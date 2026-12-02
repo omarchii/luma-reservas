@@ -1,0 +1,346 @@
+import { randomUUID } from 'node:crypto';
+import { inspect } from 'node:util';
+import { getSessionCookie } from 'better-auth/cookies';
+import { handleOAuthUserInfo } from 'better-auth/oauth2';
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { session, student, studentAccount, studentSession, studentVerification, user } from '@/db/schema';
+import {
+  ALUMNA_AUTH_ERRORS,
+  ALUMNA_AUTH_PATH,
+  ALUMNA_COOKIE_PREFIX,
+  DISABLED_ALUMNA_AUTH_PATHS,
+  NAME_MAX,
+  createAlumnaAuth,
+  fixedCode,
+  type AlumnaAuth,
+} from '@/lib/alumna-auth';
+import { createAuth } from '@/lib/auth';
+import { CODES_PER_EMAIL } from '@/lib/alumna/code-limit';
+import { createTestDb } from './helpers/db';
+
+const BASE = 'http://reservas.localhost:3000';
+const emailSpy = vi.hoisted(() => vi.fn(async (msg: { to: string; subject: string; text: string }) => { void msg; }));
+vi.mock('@/lib/email', () => ({ sendEmail: emailSpy }));
+
+let db: Db;
+let auth: AlumnaAuth;
+let n = 0;
+
+beforeAll(() => {
+  process.env.ALUMNA_HOST = 'reservas.localhost:3000';
+});
+
+beforeEach(async () => {
+  db = await createTestDb();
+  auth = createAlumnaAuth(db);
+  emailSpy.mockClear();
+});
+
+afterEach(() => {
+  delete process.env.GOOGLE_CLIENT_ID;
+  delete process.env.GOOGLE_CLIENT_SECRET;
+  delete process.env.ALUMNA_CODIGO_FIJO;
+});
+
+/** Cada petición con su IP (el límite de Better Auth es por IP). */
+function send(method: 'GET' | 'POST', path: string, body?: unknown, opts: { cookie?: string } = {}) {
+  n += 1;
+  return auth.handler(
+    new Request(`${BASE}${ALUMNA_AUTH_PATH}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Origin: BASE, 'x-real-ip': `10.1.${Math.floor(n / 250)}.${(n % 250) + 1}`, ...(opts.cookie ? { cookie: opts.cookie } : {}) },
+      ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
+    }),
+  );
+}
+const post = (path: string, body: unknown, opts: { cookie?: string } = {}) => send('POST', path, body, opts);
+/** Todo lo que se escribió en la consola, con el mensaje y la pila de cada error (JSON.stringify de un Error da «{}»). */
+function consoleSpies() {
+  const spies = (['error', 'warn', 'log', 'info'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => undefined));
+  return {
+    text: () => spies.flatMap((s) => s.mock.calls.flat()).map((a) => inspect(a, { depth: 5 })).join('\n'),
+    restore: () => spies.forEach((s) => s.mockRestore()),
+  };
+}
+const lastCode = () => emailSpy.mock.calls.at(-1)![0].text.match(/\b\d{6}\b/)![0];
+const codeOf = async (res: Response) => ((await res.json()) as { code?: string }).code;
+const cookieOf = (res: Response) => res.headers.get('set-cookie')!.split(';')[0];
+
+async function askCode(email: string) {
+  const res = await post('/email-otp/send-verification-otp', { email, type: 'sign-in' });
+  expect(res.status).toBe(200);
+  return lastCode();
+}
+async function enter(email: string) {
+  const res = await post('/sign-in/email-otp', { email, otp: await askCode(email) });
+  expect(res.status).toBe(200);
+  return res;
+}
+
+describe('entrar con un código', () => {
+  it('manda 6 números al correo y con ellos queda creada la cuenta', async () => {
+    const code = await askCode('Sofia@Prueba.mx');
+    expect(code).toMatch(/^\d{6}$/);
+    expect(emailSpy.mock.calls.at(-1)![0].to).toBe('sofia@prueba.mx');
+
+    const res = await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: code });
+
+    expect(res.status).toBe(200);
+    const [s] = await db.select().from(student);
+    expect(s).toMatchObject({ email: 'sofia@prueba.mx', emailVerified: true, name: '', lastName: '', active: true });
+  });
+
+  it('la segunda vez entra a la misma cuenta', async () => {
+    await enter('sofia@prueba.mx');
+    await enter('sofia@prueba.mx');
+    expect(await db.select().from(student)).toHaveLength(1);
+    expect(await db.select().from(studentSession)).toHaveLength(2);
+  });
+
+  it('un código equivocado no entra; al cuarto intento el código deja de servir', async () => {
+    const code = await askCode('sofia@prueba.mx');
+    const wrong = code === '111111' ? '222222' : '111111';
+    for (let i = 0; i < 3; i++) expect(await codeOf(await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: wrong }))).toBe('INVALID_OTP');
+    expect(await codeOf(await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: wrong }))).toBe('TOO_MANY_ATTEMPTS');
+    expect(await codeOf(await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: code }))).toBe('INVALID_OTP');
+    expect(await db.select().from(studentSession)).toHaveLength(0);
+  });
+
+  it('un código vencido no entra', async () => {
+    const code = await askCode('sofia@prueba.mx');
+    await db.update(studentVerification).set({ expiresAt: new Date(Date.now() - 60_000) });
+    expect(await codeOf(await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: code }))).toBe('OTP_EXPIRED');
+  });
+
+  it('el código vale 10 minutos y no se guarda en claro', async () => {
+    const before = Date.now();
+    const code = await askCode('sofia@prueba.mx');
+    const [v] = await db.select().from(studentVerification);
+    expect(v.value).not.toContain(code);
+    const minutes = (v.expiresAt.getTime() - before) / 60_000;
+    expect(minutes).toBeGreaterThan(9.9);
+    expect(minutes).toBeLessThan(10.1);
+  });
+
+  it('al sexto código para el mismo correo, pide esperar', async () => {
+    for (let i = 0; i < CODES_PER_EMAIL; i++) await askCode('sofia@prueba.mx');
+    const res = await post('/email-otp/send-verification-otp', { email: 'sofia@prueba.mx', type: 'sign-in' });
+    expect(res.status).toBe(429);
+    expect(await codeOf(res)).toBe(ALUMNA_AUTH_ERRORS.tooManyCodes);
+    expect(emailSpy).toHaveBeenCalledTimes(CODES_PER_EMAIL);
+  });
+
+  it('si el correo no sale, nada del registro del servidor trae el correo de la alumna ni el código', async () => {
+    const out = consoleSpies();
+    // El error del proveedor puede traer el cuerpo de su respuesta, con el correo: tampoco se escribe.
+    emailSpy.mockRejectedValueOnce(new Error('rechazado para sofia@prueba.mx'));
+    const res = await post('/email-otp/send-verification-otp', { email: 'sofia@prueba.mx', type: 'sign-in' });
+    expect(res.status).toBe(200);
+    const logged = out.text();
+    out.restore();
+    expect(logged).toContain('no salió el código');
+    expect(logged).not.toContain('sofia@prueba.mx');
+    expect(logged).not.toContain(lastCode());
+  });
+
+  it('solo pide códigos para entrar: otro tipo responde 400 y no gasta el cupo', async () => {
+    const res = await post('/email-otp/send-verification-otp', { email: 'sofia@prueba.mx', type: 'email-verification' });
+    expect(res.status).toBe(400);
+    expect(emailSpy).not.toHaveBeenCalled();
+    for (let i = 0; i < CODES_PER_EMAIL; i++) await askCode('sofia@prueba.mx');
+  });
+
+  it('la cuenta nueva no toma la foto que mande quien entra y el nombre tiene tope', async () => {
+    const withImage = await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: await askCode('sofia@prueba.mx'), image: 'https://malo.example/x.png' });
+    expect(withImage.status).toBe(400);
+    const longName = await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: await askCode('sofia@prueba.mx'), name: 'a'.repeat(NAME_MAX + 1) });
+    expect(longName.status).toBe(400);
+    expect(await db.select().from(student)).toHaveLength(0);
+    const ok = await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: await askCode('sofia@prueba.mx'), name: 'Sofía' });
+    expect(ok.status).toBe(200);
+    const [s] = await db.select().from(student);
+    expect(s).toMatchObject({ name: 'Sofía', image: null });
+  });
+});
+
+describe('la sesión', () => {
+  it('su cookie tiene otro nombre: el panel no la toma por la del equipo', async () => {
+    const cookie = cookieOf(await enter('sofia@prueba.mx'));
+    expect(cookie.startsWith(`${ALUMNA_COOKIE_PREFIX}.session_token=`)).toBe(true);
+    const request = new Request(BASE, { headers: { cookie } });
+    expect(getSessionCookie(request)).toBeNull();
+    expect(getSessionCookie(request, { cookiePrefix: ALUMNA_COOKIE_PREFIX })).toBeTruthy();
+  });
+
+  it('dura 90 días', async () => {
+    const cookie = cookieOf(await enter('sofia@prueba.mx'));
+    const [ses] = await db.select().from(studentSession);
+    expect(Math.round((ses.expiresAt.getTime() - Date.now()) / 86_400_000)).toBe(90);
+    const got = await auth.api.getSession({ headers: new Headers({ cookie }) });
+    expect(got?.user.email).toBe('sofia@prueba.mx');
+  });
+
+  it('«Cerrar sesión» cierra la de ese aparato y «en todos mis dispositivos», todas', async () => {
+    const phone = cookieOf(await enter('sofia@prueba.mx'));
+    const laptop = cookieOf(await enter('sofia@prueba.mx'));
+    expect((await post('/sign-out', {}, { cookie: phone })).status).toBe(200);
+    expect(await db.select().from(studentSession)).toHaveLength(1);
+    await enter('sofia@prueba.mx');
+    expect((await post('/revoke-sessions', {}, { cookie: laptop })).status).toBe(200);
+    expect(await db.select().from(studentSession)).toHaveLength(0);
+  });
+});
+
+describe('cuenta desactivada', () => {
+  it('no recibe código ni entra', async () => {
+    await enter('sofia@prueba.mx');
+    const code = await askCode('sofia@prueba.mx');
+    await db.update(student).set({ active: false }).where(eq(student.email, 'sofia@prueba.mx'));
+    emailSpy.mockClear();
+
+    const asked = await post('/email-otp/send-verification-otp', { email: 'sofia@prueba.mx', type: 'sign-in' });
+    expect(asked.status).toBe(403);
+    expect(await codeOf(asked)).toBe(ALUMNA_AUTH_ERRORS.inactive);
+    expect(emailSpy).not.toHaveBeenCalled();
+
+    const entered = await post('/sign-in/email-otp', { email: 'sofia@prueba.mx', otp: code });
+    expect(await codeOf(entered)).toBe(ALUMNA_AUTH_ERRORS.inactive);
+    expect(await db.select().from(studentSession)).toHaveLength(1);
+  });
+});
+
+describe('aparte de las cuentas del equipo', () => {
+  it('una coach que toma clases tiene dos cuentas con el mismo correo', async () => {
+    await db.insert(user).values({ id: randomUUID(), name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', emailVerified: true });
+    await enter('gaby@correo.mx');
+    expect(await db.select().from(student)).toHaveLength(1);
+    expect(await db.select().from(user)).toHaveLength(1);
+    expect(await db.select().from(session)).toHaveLength(0);
+  });
+
+  it('la sesión de una alumna no vale en el panel, ni la del panel en la app de la alumna', async () => {
+    const cookie = cookieOf(await enter('sofia@prueba.mx'));
+    const signed = cookie.slice(cookie.indexOf('=') + 1);
+    const team = createAuth(db);
+    expect(await team.api.getSession({ headers: new Headers({ cookie }) })).toBeNull();
+    // Misma firma (las dos usan BETTER_AUTH_SECRET), pero su sesión vive en otra tabla.
+    expect(await team.api.getSession({ headers: new Headers({ cookie: `better-auth.session_token=${signed}` }) })).toBeNull();
+
+    // Al revés: la misma sesión, ahora solo en la tabla del equipo.
+    const [ses] = await db.select().from(studentSession);
+    await db.delete(studentSession);
+    const coach = randomUUID();
+    await db.insert(user).values({ id: coach, name: 'Gaby', email: 'gaby@correo.mx', role: 'coach', emailVerified: true });
+    await db.insert(session).values({ id: randomUUID(), token: ses.token, userId: coach, expiresAt: ses.expiresAt });
+    expect((await team.api.getSession({ headers: new Headers({ cookie: `better-auth.session_token=${signed}` }) }))?.user.id).toBe(coach);
+    expect(await auth.api.getSession({ headers: new Headers({ cookie }) })).toBeNull();
+  });
+
+  it('las rutas apagadas responden 404', async () => {
+    for (const path of DISABLED_ALUMNA_AUTH_PATHS) {
+      expect((await send('POST', path, {})).status, `POST ${path}`).toBe(404);
+      expect((await send('GET', path)).status, `GET ${path}`).toBe(404);
+    }
+  });
+
+  it('no hay contraseñas', async () => {
+    expect((await post('/sign-in/email', { email: 'sofia@prueba.mx', password: 'una-contrasena' })).status).toBe(404);
+    expect((await post('/sign-up/email', { email: 'sofia@prueba.mx', password: 'una-contrasena', name: 'Sofía' })).status).toBe(404);
+  });
+});
+
+describe('Google', () => {
+  it('sin sus variables no existe', async () => {
+    const res = await post('/sign-in/social', { provider: 'google', callbackURL: '/entrar' });
+    expect(res.status).toBe(404);
+  });
+
+  it('con sus variables manda a Google y regresa a la dirección de la alumna', async () => {
+    process.env.GOOGLE_CLIENT_ID = 'id-de-prueba';
+    process.env.GOOGLE_CLIENT_SECRET = 'secreto-de-prueba';
+    auth = createAlumnaAuth(db);
+    const res = await post('/sign-in/social', { provider: 'google', callbackURL: '/entrar' });
+    expect(res.status).toBe(200);
+    const { url } = (await res.json()) as { url: string };
+    expect(url).toContain('accounts.google.com');
+    expect(new URL(url).searchParams.get('redirect_uri')).toBe(`${BASE}${ALUMNA_AUTH_PATH}/callback/google`);
+  });
+
+  it('si Google rechaza el código, el registro dice por qué y nada más', async () => {
+    const out = consoleSpies();
+    // Así lo anota Better Auth: la respuesta de Google es un objeto, no un Error.
+    (await auth.$context).logger.error('Failed to validate authorization code', {
+      error: 'invalid_grant',
+      error_description: 'Malformed auth code.',
+      status: 400,
+      id_token: 'token-secreto',
+      email: 'sofia@prueba.mx',
+    });
+    const logged = out.text();
+    out.restore();
+    expect(logged).toContain('invalid_grant');
+    expect(logged).toContain('Malformed auth code.');
+    expect(logged).not.toContain('token-secreto');
+    expect(logged).not.toContain('sofia@prueba.mx');
+  });
+});
+
+describe('Google con un correo sin verificar', () => {
+  type OAuthCtx = Parameters<typeof handleOAuthUserInfo>[0];
+  /** Lo que hace la vuelta de Google con el perfil, sin red: la librería lo expone aparte. */
+  async function fromGoogle(email: string, emailVerified: boolean) {
+    const c = { context: await auth.$context, request: new Request(BASE), headers: new Headers() } as unknown as OAuthCtx;
+    const id = `g-${email}-${emailVerified}`;
+    return handleOAuthUserInfo(c, { userInfo: { id, email, emailVerified, name: 'Sofía Prueba', image: null }, account: { providerId: 'google', accountId: id } });
+  }
+
+  beforeEach(() => {
+    process.env.GOOGLE_CLIENT_ID = 'id-de-prueba';
+    process.env.GOOGLE_CLIENT_SECRET = 'secreto-de-prueba';
+    auth = createAlumnaAuth(db);
+  });
+
+  it('no entra a la cuenta de una alumna que ya existe', async () => {
+    await enter('sofia@prueba.mx');
+    const res = await fromGoogle('sofia@prueba.mx', false);
+    expect(res.error).toBeTruthy();
+    expect(res.data).toBeNull();
+    expect(await db.select().from(studentAccount)).toHaveLength(0);
+    expect(await db.select().from(studentSession)).toHaveLength(1);
+  });
+
+  it('con el correo verificado, sí es la misma cuenta', async () => {
+    await enter('sofia@prueba.mx');
+    const res = await fromGoogle('sofia@prueba.mx', true);
+    expect(res.error).toBeNull();
+    expect(await db.select().from(student)).toHaveLength(1);
+    expect(await db.select().from(studentAccount)).toHaveLength(1);
+  });
+
+  it('una cuenta nueva no abre sesión ni queda creada (nadie aparta un correo ajeno)', async () => {
+    const res = await fromGoogle('nueva@prueba.mx', false);
+    expect(res.data).toBeNull();
+    expect(await db.select().from(studentSession)).toHaveLength(0);
+    expect(await db.select().from(student)).toHaveLength(0);
+    expect(await db.select().from(studentAccount)).toHaveLength(0);
+  });
+});
+
+describe('código fijo para las pruebas de navegador', () => {
+  it('fuera de producción, el código es el de ALUMNA_CODIGO_FIJO', async () => {
+    process.env.ALUMNA_CODIGO_FIJO = '482917';
+    auth = createAlumnaAuth(db);
+    expect(await askCode('sofia@prueba.mx')).toBe('482917');
+  });
+
+  it('en producción se ignora', () => {
+    expect(fixedCode({ NODE_ENV: 'production', ALUMNA_CODIGO_FIJO: '482917' })).toBeUndefined();
+    expect(fixedCode({ NODE_ENV: 'test', ALUMNA_CODIGO_FIJO: 'abc' })).toBeUndefined();
+    expect(fixedCode({ NODE_ENV: 'test', ALUMNA_CODIGO_FIJO: '482917' })).toBe('482917');
+    // Fuera de una dirección local tampoco, aunque NODE_ENV no diga producción.
+    expect(fixedCode({ NODE_ENV: 'staging', ALUMNA_HOST: 'reservas.lumapilates.mx', ALUMNA_CODIGO_FIJO: '482917' })).toBeUndefined();
+    expect(fixedCode({ NODE_ENV: 'staging', ALUMNA_HOST: 'reservas.localhost:3100', ALUMNA_CODIGO_FIJO: '482917' })).toBe('482917');
+  });
+});

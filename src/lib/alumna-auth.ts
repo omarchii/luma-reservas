@@ -1,0 +1,217 @@
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { nextCookies } from 'better-auth/next-js';
+import { emailOTP } from 'better-auth/plugins';
+import { eq } from 'drizzle-orm';
+import { db, type Db } from '@/db';
+import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
+import { createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
+import { alumnaOrigin } from '@/lib/alumna/host';
+import { errorSummary } from '@/lib/alumna/safe-log';
+import { IP_HEADER, clientIp } from '@/lib/client-ip';
+import { sendEmail } from '@/lib/email';
+import { emailAssetsBase } from '@/lib/email/assets';
+import { loadEmailFooter } from '@/lib/email/footer';
+import { codeEmail } from '@/lib/email/templates';
+
+type Env = Record<string, string | undefined>;
+
+/** Dónde está montada (src/app/api/alumna/auth). Por la dirección del panel responde 404 (src/proxy.ts). */
+export const ALUMNA_AUTH_PATH = '/api/alumna/auth';
+/** Otra cookie que la del equipo ("better-auth"). Sin `domain`: vale solo para la dirección de la alumna. */
+export const ALUMNA_COOKIE_PREFIX = 'luma-alumna';
+export const CODE_MINUTES = 10;
+export const CODE_ATTEMPTS = 3;
+export const SESSION_DAYS = 90;
+/** Tope del nombre que puede llegar al crear la cuenta. Su nombre de verdad lo escribe en Tus datos. */
+export const NAME_MAX = 80;
+
+/** Errores propios, además de los del plugin (INVALID_OTP, OTP_EXPIRED, TOO_MANY_ATTEMPTS). La pantalla los traduce. */
+export const ALUMNA_AUTH_ERRORS = { inactive: 'CUENTA_DESACTIVADA', tooManyCodes: 'DEMASIADOS_CODIGOS', badRequest: 'PETICION_INVALIDA' } as const;
+
+/** Rutas de Better Auth que la app de la alumna no usa. Responden 404. */
+export const DISABLED_ALUMNA_AUTH_PATHS = [
+  '/sign-in/email',
+  '/sign-up/email',
+  '/request-password-reset',
+  '/reset-password',
+  '/change-password',
+  '/set-password',
+  '/verify-password',
+  '/update-user', // sus datos se guardan con las acciones de src/app/alumna/_acciones
+  '/change-email',
+  '/delete-user',
+  '/delete-user/callback',
+  '/send-verification-email',
+  '/verify-email',
+  '/link-social',
+  '/unlink-account',
+  '/get-access-token',
+  '/refresh-token',
+  '/account-info',
+  '/update-session',
+  // Del plugin de códigos, lo que no es entrar. El 2f enciende el cambio de correo.
+  '/email-otp/verify-email',
+  '/email-otp/check-verification-otp',
+  '/email-otp/request-password-reset',
+  '/forget-password/email-otp',
+  '/email-otp/reset-password',
+  '/email-otp/request-email-change',
+  '/email-otp/change-email',
+];
+
+/** «Continuar con Google» necesita un proyecto de la cuenta de Google del estudio. Sin sus dos variables, no existe. */
+export function googleConfig(env: Env = process.env) {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+export const googleEnabled = (env: Env = process.env) => googleConfig(env) !== null;
+
+/**
+ * Solo para las pruebas de navegador: un código que se conoce de antemano. En producción se ignora (y env-check
+ * no deja arrancar con él). Por si NODE_ENV mintiera, también se ignora si la dirección no es local (http://).
+ */
+export function fixedCode(env: Env = process.env): string | undefined {
+  const code = env.ALUMNA_CODIGO_FIJO;
+  if (env.NODE_ENV === 'production' || !code || !/^\d{6}$/.test(code)) return undefined;
+  try {
+    return alumnaOrigin(env).startsWith('http://') ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter } = {}) {
+  const limiter = opts.codeLimiter ?? createCodeLimiter();
+  const google = googleConfig();
+  const fixed = fixedCode();
+
+  return betterAuth({
+    appName: 'LÜMA Pilates',
+    baseURL: alumnaOrigin(),
+    basePath: ALUMNA_AUTH_PATH,
+    // Tablas propias: no comparte nada con las cuentas del equipo (src/lib/auth.ts).
+    database: drizzleAdapter(database, {
+      provider: 'pg',
+      schema: { user: student, session: studentSession, account: studentAccount, verification: studentVerification, rateLimit: studentRateLimit },
+    }),
+    disabledPaths: DISABLED_ALUMNA_AUTH_PATHS,
+    emailAndPassword: { enabled: false },
+    user: { changeEmail: { enabled: false }, deleteUser: { enabled: false } },
+    // Dura 90 días y se renueva al usarla (a lo más una vez al día).
+    session: { expiresIn: SESSION_DAYS * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
+    // Si el correo de Google ya tiene cuenta por código, es la misma cuenta, pero solo si Google dice que el correo
+    // está verificado (sin `trustedProviders`, Better Auth lo exige antes de enlazar).
+    account: { accountLinking: { enabled: true } },
+    // Con un correo sin verificar, Google tampoco abre sesión en una cuenta nueva.
+    ...(google ? { socialProviders: { google: { ...google, requireEmailVerification: true } } } : {}),
+    databaseHooks: {
+      user: {
+        create: {
+          // Google con un correo sin verificar no crea cuenta: si no, cualquiera podría apartar un correo ajeno
+          // (la dueña real ya no podría entrar con Google) y la fila quedaría con datos de otra persona.
+          // Por código siempre llega verificado. Better Auth no crea nada y regresa con ?error=unable_to_create_user.
+          before: async (u) => {
+            if (!u.emailVerified) return false;
+          },
+        },
+      },
+      session: {
+        create: {
+          // Red de seguridad para Google: una cuenta desactivada no abre sesión.
+          before: async (s) => {
+            const [row] = await database.select({ active: student.active }).from(student).where(eq(student.id, s.userId));
+            if (!row || !row.active) return false;
+          },
+        },
+      },
+    },
+    advanced: {
+      cookiePrefix: ALUMNA_COOKIE_PREFIX,
+      // La IP sale de X-Real-IP (ver src/lib/client-ip.ts).
+      ipAddress: { ipAddressHeaders: [IP_HEADER] },
+    },
+    // Su registro escribiría los errores completos: uno de la base trae la consulta con sus valores (el token de la
+    // sesión, el correo). De cada error u objeto (la respuesta de Google es un objeto) solo va lo que deja pasar
+    // errorSummary: el tipo, el código de Postgres, el estado y los códigos (src/lib/alumna/safe-log.ts).
+    logger: {
+      log: (level, message, ...args) => {
+        const safe = args.map((a) => (a && typeof a === 'object' ? errorSummary(a) : typeof a === 'string' || typeof a === 'number' ? a : typeof a));
+        const write = level === 'error' ? console.error : level === 'warn' ? console.warn : console.log;
+        write(`[alumna-auth] ${message}`, ...safe);
+      },
+    },
+    // En la base (tabla student_rate_limit): sobrevive a los despliegues.
+    rateLimit: { enabled: true, storage: 'database', window: 60, max: 100 },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        const asking = ctx.path === '/email-otp/send-verification-otp';
+        if (!asking && ctx.path !== '/sign-in/email-otp') return;
+        const bad = (message: string) => new APIError('BAD_REQUEST', { code: ALUMNA_AUTH_ERRORS.badRequest, message });
+        // Solo se piden códigos para entrar; otro tipo se rechaza antes de gastar el cupo.
+        if (asking && ctx.body?.type !== 'sign-in') throw bad('Tipo de código no permitido');
+        if (!asking) {
+          // La cuenta nueva no toma foto de quien la pide, y el nombre (que se escribe después, en Tus datos) tiene tope.
+          if (ctx.body?.image !== undefined) throw bad('No se acepta foto');
+          const name = ctx.body?.name;
+          if (name !== undefined && (typeof name !== 'string' || Array.from(name).length > NAME_MAX)) throw bad('Nombre no válido');
+        }
+        const email = typeof ctx.body?.email === 'string' ? ctx.body.email.trim().toLowerCase() : '';
+        if (!email) return;
+        // Antes de mandar o revisar un código: a una cuenta desactivada se le dice de una vez.
+        const [row] = await database.select({ active: student.active }).from(student).where(eq(student.email, email));
+        if (row && !row.active) throw new APIError('FORBIDDEN', { code: ALUMNA_AUTH_ERRORS.inactive, message: 'Cuenta desactivada' });
+        if (asking && !limiter.allow(email, ctx.request ? clientIp(ctx.request) : 'local')) {
+          throw new APIError('TOO_MANY_REQUESTS', { code: ALUMNA_AUTH_ERRORS.tooManyCodes, message: 'Demasiados códigos' });
+        }
+      }),
+    },
+    plugins: [
+      emailOTP({
+        otpLength: 6,
+        expiresIn: CODE_MINUTES * 60,
+        allowedAttempts: CODE_ATTEMPTS,
+        // Cifrado con BETTER_AUTH_SECRET: quien lea solo la base no ve el código. (Un hash sin sal de 6 números
+        // se revierte probando el millón de combinaciones.)
+        storeOTP: 'encrypted',
+        // Por IP y por ruta (pedir código y entrar), cada minuto.
+        rateLimit: { window: 60, max: 20 },
+        ...(fixed ? { generateOTP: () => fixed } : {}),
+        sendVerificationOTP: async ({ email, otp, type }) => {
+          if (type !== 'sign-in') return;
+          try {
+            const footer = await loadEmailFooter(database);
+            await sendEmail({ to: email, ...codeEmail({ code: otp, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() }) });
+          } catch (err) {
+            // La ruta responde 200 de todos modos (Better Auth no revela si salió) y la pantalla ofrece «Reenviar».
+            // Solo el tipo de error: su mensaje puede traer el cuerpo de la respuesta del proveedor (con el correo).
+            // No se relanza: Better Auth lo atraparía y su registro escribiría el error completo, con ese mensaje.
+            console.error('[correo] no salió el código para entrar de una alumna', err instanceof Error ? err.name : 'error desconocido');
+          }
+        },
+      }),
+      // Siempre al final: es el que escribe las cookies en las acciones de servidor.
+      nextCookies(),
+    ],
+  });
+}
+
+export type AlumnaAuth = ReturnType<typeof createAlumnaAuth>;
+
+const globalForAuth = globalThis as unknown as { __lumaAlumnaAuth?: AlumnaAuth };
+
+/** Se crea la primera vez que se usa, no al importar: así `next build` no necesita las variables de entorno. */
+export function getAlumnaAuth(): AlumnaAuth {
+  return (globalForAuth.__lumaAlumnaAuth ??= createAlumnaAuth(db));
+}
+
+export const alumnaAuth: AlumnaAuth = new Proxy({} as AlumnaAuth, {
+  get(_target, prop) {
+    const real = getAlumnaAuth();
+    const value = Reflect.get(real, prop, real);
+    return typeof value === 'function' ? value.bind(real) : value;
+  },
+});

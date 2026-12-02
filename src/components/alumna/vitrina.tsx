@@ -1,0 +1,51 @@
+/* eslint-disable @next/next/no-img-element -- la foto ya sale recortada y comprimida en public/reservas (scripts/fotos-alumna.ts) */
+import { Clock, Users, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { aButton } from '@/components/alumna/button';
+import { Marca } from '@/components/alumna/marca';
+
+/** Una pastilla blanca de dato (`.dato` de linea.css). */
+function Dato({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) px-4 py-2 text-sm leading-5 font-medium whitespace-nowrap">
+      <Icon aria-hidden className="size-4" strokeWidth={1.6} />
+      {children}
+    </span>
+  );
+}
+
+/**
+ * El horario sin cuenta (renglón 1 de computadora, `pubPc` en el diseño; `compu-1-horario-sin-cuenta.png`): la
+ * cabecera con un solo botón «Entrar» y, en computadora, la columna del estudio con su foto alta. El 2b trae
+ * solo este marco; el 2c le pone dentro (como hijos) el horario de la semana y, abajo, los precios.
+ */
+export function Vitrina({ children }: { children?: ReactNode }) {
+  return (
+    <div className="min-h-dvh bg-background">
+      <header className="mx-auto flex w-full max-w-[1280px] items-center gap-4 px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-3 lg:gap-8 lg:px-20 lg:py-4">
+        <Marca />
+        <span className="hidden text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase lg:inline">Pilates Reformer · Cancún</span>
+        <span className="flex-1" />
+        <Link href="/entrar" className={aButton({ size: 'sm' })}>
+          Entrar
+        </Link>
+      </header>
+      <div className="mx-auto w-full max-w-[1200px] lg:grid lg:grid-cols-[284px_minmax(0,1fr)] lg:gap-12 lg:px-10 lg:pt-6 lg:pb-16">
+        <aside className="flex flex-col gap-6">
+          <div className="flex flex-col gap-3">
+            {/* En celular el título lo pone el horario (2c); aquí queda solo para el lector de pantalla. */}
+            <h1 className="sr-only lg:not-sr-only lg:font-heading lg:text-[34px] lg:leading-[1.1] lg:tracking-[-0.025em]">Tu lugar en el reformer.</h1>
+            <p className="hidden text-base leading-[1.625] text-(--a-txt2) lg:block">Pilates Reformer en Cancún. Clases de 50 minutos, máximo 5 personas.</p>
+          </div>
+          <div className="hidden flex-wrap gap-3 lg:flex">
+            <Dato icon={Clock}>50 min</Dato>
+            <Dato icon={Users}>Máx. 5 personas</Dato>
+          </div>
+          <img src="/reservas/estudio-arcos.webp" alt="El salón del estudio, con sus espejos de arco" className="hidden aspect-[284/424] w-full rounded-[24px] object-cover lg:block" />
+        </aside>
+        <main className="min-w-0">{children}</main>
+      </div>
+    </div>
+  );
+}

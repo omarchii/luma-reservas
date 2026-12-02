@@ -150,3 +150,29 @@ export function requestEmail(opts: { name: string; coach: string; changes: strin
     }),
   };
 }
+
+/** A la alumna: el código de 6 números para entrar. Lo pide ella en ese momento, así que sale siempre (no es un aviso). */
+export function codeEmail(opts: { code: string; minutes: number; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+  // El código va en el asunto: se alcanza a leer en el aviso del teléfono sin abrir el correo.
+  const subject = `${opts.code} es tu código de LÜMA`;
+  return {
+    subject,
+    ...renderEmail({
+      subject,
+      preheader: `Escríbelo en la app para entrar. Vence en ${opts.minutes} minutos.`,
+      eyebrow: 'Tu cuenta',
+      heading: 'Tu código para entrar',
+      intro: ['Escribe este código en la app de LÜMA para entrar a tu cuenta. Si es tu primera vez, con él queda creada.'],
+      details: [
+        { label: 'Código', value: opts.code },
+        { label: 'Vence', value: `En ${opts.minutes} minutos` },
+      ],
+      after: ['Si no lo pediste, ignora este correo: nadie entra a tu cuenta sin el código.'],
+      help: '¿Algo no cuadra?',
+      signoff: 'Nos vemos en el estudio,',
+      reason: 'Recibes este correo porque alguien pidió entrar a LÜMA Pilates con esta dirección.',
+      footer: opts.footer,
+      assetsBase: opts.assetsBase,
+    }),
+  };
+}

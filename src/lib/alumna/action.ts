@@ -1,0 +1,42 @@
+import 'server-only';
+import { unstable_rethrow } from 'next/navigation';
+import type { ActionResult } from '@/lib/action-result';
+import { errorSummary } from '@/lib/alumna/safe-log';
+import { getAlumna } from '@/lib/alumna/session';
+import type { Alumna } from '@/lib/alumna/student';
+import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure } from '@/lib/errors';
+import { GENERIC_ERROR } from '@/lib/messages';
+
+export const SESSION_CLOSED = 'Tu sesión se cerró. Entra de nuevo.';
+
+type Options = {
+  /** También para una alumna que aún no completa sus datos (la acción que los guarda). */
+  allowIncomplete?: boolean;
+  /**
+   * Lleva datos personales (Tus datos) o de salud: si falla, al registro del servidor solo va el tipo de error y
+   * el código de Postgres, nunca lo escrito. Un error de Drizzle trae en su mensaje (y en su pila) los valores de la consulta.
+   */
+  sensitive?: boolean;
+};
+
+/**
+ * Envuelve cada acción de servidor de la alumna: lee quién es de su sesión (nunca de lo que manda el
+ * navegador) y traduce los errores a palabras simples.
+ */
+export async function runAlumnaAction<T>(fn: (alumna: Alumna) => Promise<T>, opts: Options = {}): Promise<ActionResult<T>> {
+  const alumna = await getAlumna();
+  if (!alumna) return { ok: false, message: SESSION_CLOSED };
+  if (!alumna.profileComplete && !opts.allowIncomplete) return { ok: false, message: 'Primero completa tus datos.' };
+  try {
+    return { ok: true, data: await fn(alumna) };
+  } catch (err) {
+    // redirect() y notFound() lanzan un error especial de Next: sigue su camino.
+    unstable_rethrow(err);
+    if (err instanceof UserFacingError) return { ok: false, message: err.message, field: err.field };
+    if (isConcurrencyFailure(err)) return { ok: false, message: CONCURRENT_CHANGE };
+    // Un error de la base puede traer dentro lo que se iba a guardar.
+    if (opts.sensitive) console.error('[alumna] falló una acción con datos personales:', errorSummary(err));
+    else console.error(err);
+    return { ok: false, message: GENERIC_ERROR };
+  }
+}

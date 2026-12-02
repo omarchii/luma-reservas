@@ -2,14 +2,21 @@
 
 Fecha: 2026-11-25. Estado: diseño aprobado por el usuario en cinco partes. Es la primera de las dos specs del sub-proyecto 2 (`HOJA-DE-RUTA.md`); la 2B (el panel del equipo) se escribe cuando se cierre su diseño.
 
+Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respuestas del usuario están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\CAMBIOS-SPEC-2A.md` y `ELECCIONES-V7.md`.
+
 ## De dónde sale
 
-- El diseño de la alumna está cerrado en dos prototipos, que son la fuente de verdad visual y de textos:
-  - **Computadora:** artifact JhGWtRj7PAvb3YTYDv1aWu, versión 19. Fuente en `research\diseno-ui-ux\reservas-compu-cuenta\app\` (`index.html`, `cuenta.js`, `afinada.js`, `flujos.js`).
-  - **Celular:** artifact JCGEyViJmBNDFbNRTPL73B, versión 6. Fuente en `research\diseno-ui-ux\reservas-celular-desde-compu\cel2\`; la capa vigente es `c11.js`.
-- Cada pantalla de esta spec lleva el nombre con el que se abre en su prototipo. Los nombres están en `research\diseno-ui-ux\reservas-celular-desde-compu\herramientas\pantallas.cjs`, grupos `cel2` (celular) y `app` (computadora). `node herramientas\fotos.cjs cel2|app [filtro]` las captura.
+- **La fuente visual y de textos es la línea de la web**, cerrada en tres artifacts. Fuente de los tres en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\` (`pantallas.js` y `linea.css`; cómo se arman, en su `LEEME.md`):
+  - **Celular, la línea:** artifact WAqhytWRXdAYhPBUuapPiq, versión 11 (`index.html`, taller `taller.js`, «Mi línea de celular, cerrada»).
+  - **Celular, la primera vez:** artifact 96FYUUwqcbBpmSGNHifQUf, versión 6 (`celular-2.html`).
+  - **Computadora:** artifact SQ1EewskWa6habf3MVkDzc, versión 7 (`compu.html`), con las dos elecciones de `ELECCIONES-V7.md`. Cerrada el 2026-12-01.
+- Cada pantalla de esta spec lleva el nombre de su renglón en esos artifacts. Los renglones de computadora son `PASOS` en `taller-compu.js` (17, en tres grupos).
+- **Las pantallas que no se redibujaron** (lugar tomado, cambiar de clase, cancelar, Tu camino, meta, congelar, lista de espera, Tu cuenta, Tus avisos, Mis datos, Tu salud, Elegir qué me avisan, Escríbenos, Políticas e instalar) conservan su contenido, sus textos y su flujo de los prototipos del 24 de noviembre, que siguen como referencia:
+  - computadora: artifact JhGWtRj7PAvb3YTYDv1aWu, versión 19, fuente en `research\diseno-ui-ux\reservas-compu-cuenta\app\`;
+  - celular: artifact JCGEyViJmBNDFbNRTPL73B, versión 6, fuente en `research\diseno-ui-ux\reservas-celular-desde-compu\cel2\` (capa `c11.js`); nombres en `research\diseno-ui-ux\reservas-celular-desde-compu\herramientas\pantallas.cjs`, grupos `cel2` y `app`.
+- **Esas pantallas se redibujan con Fable antes de programarlas, en dos pasadas** (decidido por el usuario el 2026-12-01): primero las que comparten varios sub-proyectos, con el lugar de lo del 3 y el 4 ya puesto; después, las de cada paquete. Lo pendiente está en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`.
 - Lo acordado antes de escribirla: `research\diseno-ui-ux\reservas-spec-2a-acuerdos-2026-11-25.md`.
-- Si el código y el prototipo no coinciden, se ajusta el código, salvo por accesibilidad o por lo que esta spec dice distinto; esas diferencias se anotan en el commit.
+- Si el código y el diseño no coinciden, se ajusta el código, salvo por accesibilidad o por lo que esta spec dice distinto; esas diferencias se anotan en el commit.
 
 ## Decisiones del usuario
 
@@ -23,22 +30,27 @@ Fecha: 2026-11-25. Estado: diseño aprobado por el usuario en cinco partes. Es l
 | Cuentas | Segunda instancia de Better Auth, con tablas propias para las alumnas. |
 | Entrega | Nadie usa la app mientras se construye: se programa la versión final, sin estados de transición. |
 | Forma de trabajo | Seis paquetes (2a a 2f), un plan y una rama cada uno. |
+| Lo visual (2026-11-28) | La app lleva la línea de la web: sus piezas y sus efectos, con cambios pequeños. Tierra solo de acento. |
+| Entrar | Con código por correo o con Google; sin contraseña. Sin Bienvenida: de la web se llega al horario y Entrar va encima. |
+| La primera vez (2026-11-30) | Un paso a paso: Tus datos, Tu plan y pago (3), y al final Conócete. |
+| Sin clases | Con cuenta y sin clases no se le obliga a comprar: un aviso amigable, una sola vez. |
+| Celular y computadora | En Entrar, el código, Tus datos y Conócete se usa lo de computadora en los dos anchos. Las demás diferencias se quedan como se cerraron (sección 5). |
 
 ## 1. Alcance
 
 ### Entra funcionando
 
-- **Entrar y crear cuenta.** Bienvenida en celular y ventana sobre el calendario en computadora. Con Google o con un código por correo; sin contraseña. La primera vez pide los datos básicos. Antes de la primera clase pide lo de salud, con permiso fechado.
-- **Horario.** Vitrina sin cuenta, con coaches y precios. Con cuenta: por día (lista o mosaico) y por semana, filtro de coach, 7 días.
-- **Reservar.** Reformer sugerido, reserva hecha, Ilimitado con una clase por día. Sin clases, el botón sale apagado con «Ver paquetes».
+- **Entrar y crear cuenta.** Sin Bienvenida: de la web se llega directo al horario y Entrar es una hoja que sube (celular) o una ventana (computadora) encima de él. Con Google o con un código por correo; sin contraseña. La primera vez es un paso a paso que termina en **Conócete** (lo de salud, con permiso fechado), y se pide una sola vez.
+- **Horario.** Sin cuenta, con el estudio, el horario por semana y abajo los precios. Con cuenta: por día y por semana en los dos anchos (sin mosaico), filtro de coach, 7 días.
+- **Reservar.** Reformer sugerido, reserva hecha, Ilimitado con una clase por día. Sin clases: un aviso amigable al centro, **una sola vez**, con «Ver paquetes» y «Ahora no»; las siguientes veces llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
 - **Mis clases.** Próximas e historial, cambiar de lugar o de clase, cancelar.
 - **Tu camino.** Tablero, metas y celebración.
 - **Congelar.** Solicitud con calendario, retirarla mientras está en revisión y sus tres estados.
 - **Lista de espera completa.** Anotarse, oferta de 30 minutos, tomar el lugar o pasarlo.
-- **Avisos.** Campana y Tus avisos; por correo y en la app; se apagan por tipo.
+- **Avisos.** Campana y Tus avisos; por correo y en la app; se apagan por tipo. «¿Te recordamos tu clase?» sale tras la primera reserva en los dos anchos.
 - **Cuenta.** Menú, Mis datos, Escríbenos, Políticas e instalar.
 - **App instalable**, con avisos en el celular.
-- **Paquetes.** Solo enseña paquetes y precios.
+- **Paquetes.** Solo enseña paquetes y precios. La clase muestra solo se le enseña a quien no ha tomado clase.
 - **Datos reales por script:** coaches (ya están en el sistema), horario de clases, reformers, tipos de paquete y reglas.
 
 ### No entra
@@ -47,13 +59,19 @@ Fecha: 2026-11-25. Estado: diseño aprobado por el usuario en cinco partes. Es l
 - Cobrar (3) y lo del 4. Ver «Lo que el prototipo enseña y llega después».
 - Traer alumnas, saldos e historial de Acuity. Se decide en la entrega.
 - Borrar la cuenta desde la app. Se pide por Escríbenos.
+- «A mi calendario» (el archivo `.ics`) y «Cómo llegar»: ya no salen en ninguna pantalla cerrada.
 
-### Lo que el prototipo enseña y llega después
+### Lo que el diseño enseña y llega después
 
-Estas piezas están dibujadas dentro de pantallas que sí entran. En la 2A no se pintan; su sub-proyecto las agrega en el lugar que ya tienen en el prototipo. No se pone ningún texto de «próximamente».
+Estas piezas están dibujadas dentro de pantallas que sí entran. En la 2A no se pintan; su sub-proyecto las agrega en el lugar que ya tienen en el diseño. No se pone ningún texto de «próximamente».
 
-| Pieza | Dónde sale en el prototipo | Llega en |
+| Pieza | Dónde sale en el diseño | Llega en |
 |---|---|---|
+| «Tu plan y pago» dentro del paso a paso de la primera vez: Elige tu plan, Pago y Pago listo | Renglones 5, 6 y 8 de computadora; 96FYU… | 3 |
+| Elige tu paquete y «Comprar otro igual» (desde Sin clases) | Renglones 15 a 17 de computadora; 96FYU… | 3 |
+| Precios del horario sin cuenta que se tocan y llevan a elegir plan | Renglón 1 de computadora | 3 |
+| Las tarjetas «Comprar paquete» y «Regalar clases» de la columna derecha | Renglones 9 y 10 de computadora | 3 |
+| «Pagos y recibos» en el menú de computadora | Renglones 9 a 14 de computadora | 3 |
 | Botones «Comprar» y la hoja de pago | `paquetes`, `pagar`, `pago-*` | 3 |
 | «Para alguien más · Tarjeta de regalo» | `paquetes`, `cuenta`, `regalo9*`, `regalo*` | 3 |
 | «Pagos y recibos» | `cuenta`, `pagos9`, `recibo9`, `factura9`, `pagos`, `factura` | 3 |
@@ -63,7 +81,7 @@ Estas piezas están dibujadas dentro de pantallas que sí entran. En la 2A no se
 | Reservar sin cuenta y llevar invitada | `invitada`, `clase7-dos` | 4 |
 | Canal «WhatsApp» y «Novedades del estudio» | `avisos9`, `avisos` | 4 |
 
-El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su renglón a esa lista.
+El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su renglón a esa lista. El paso a paso de la primera vez también (sección 2).
 
 ## 2. Arquitectura
 
@@ -86,8 +104,15 @@ El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su 
 - **Código por correo:** 6 números, vale 10 minutos, 3 intentos por código. Límite de códigos pedidos por correo y por IP (`src/lib/rate-limit.ts`). Es código y no enlace: en iPhone el enlace abre Safari y deja sin sesión a la app instalada.
 - **Google:** con un proyecto de la cuenta de Google del estudio. Si el correo de Google ya tiene cuenta por código, es la misma cuenta.
 - **Dentro de Instagram o Facebook** (su navegador bloquea Google): solo se ofrece el código, con el aviso «Ábrela en tu navegador».
-- **Primera vez:** nombre, apellido, celular y fecha de nacimiento, y aceptar términos y privacidad (se guarda cuándo y qué versión). Sin eso no puede reservar.
-- **Salud:** se pide una vez, antes de confirmar la primera reserva, y se puede saltar («Si prefieres, díselo a tu coach al llegar»). Si la salta no se le vuelve a pedir; la puede llenar después en su cuenta. Para guardarla tiene que marcar el permiso.
+- **La primera vez es un paso a paso:** Tus datos → Tu plan y pago → Conócete. En celular va en la hoja que sube y en computadora en una ventana al centro, las dos con el letrero «Paso x de N» y sus barras.
+  - El paso a paso se arma desde una lista, igual que el menú: el 2b registra «Tus datos» y «Conócete»; el 3 agrega «Tu plan» en medio. El letrero «Paso x de N» sale de esa lista. Quien ya trae clases (se las dio el estudio) no ve «Tu plan».
+  - Si cierra la app a la mitad, al volver sigue en el paso donde se quedó.
+- **Tus datos:** nombre, apellido, celular y fecha de nacimiento, y aceptar términos y privacidad (se guarda cuándo y qué versión). Sin eso no puede reservar. Ese paso no se puede cerrar ni saltar; trae «Usar otro correo» por si entró con uno que no era.
+- **El celular** lleva su país: lada con bandera y la lista de países, que nace en México, en los dos anchos. Se guarda en formato internacional (`+52 998 214 5530`), para que el estudio pueda marcar o escribir por WhatsApp sin adivinar el país.
+- **Conócete** (antes «Cuéntanos de tu salud») es el último paso de la primera vez: lesión o molestia («No / Sí» y, con «Sí», cuál), embarazo («No / Sí»), contacto de emergencia y la casilla del permiso. «No / Sí» nacen sin nada marcado. Sin la pregunta «¿Has hecho Pilates Reformer?». Guarda lo mismo de `student_health`; para guardarlo tiene que marcar el permiso.
+  - Se pide una vez, al terminar la primera vez (cuando exista el pago, después de pagar). Ya no es «antes de confirmar la primera reserva».
+  - Se salta con «Ahora no, se lo digo a mi coach». Si la salta no se le vuelve a pedir; la puede llenar después en su cuenta (Tu salud, 2f).
+  - Si llegó tocando una clase, el botón dice «Guardar y elegir mi lugar» y la lleva a esa clase; si no, «Guardar».
 - **Sesión:** dura 90 días y se renueva al usarla. «Cerrar sesión» cierra la de ese aparato; «Cerrar en todos mis dispositivos» cierra todas.
 - **Cambiar el correo:** se manda un código al correo nuevo; hasta confirmarlo sigue entrando con el anterior.
 - Una cuenta desactivada (`student.active = false`) no puede entrar.
@@ -117,7 +142,7 @@ El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su 
 ### Correo y avisos en el celular
 
 - Los correos salen por el sistema del 1 (`src/lib/email`), con el pie del estudio y plantillas en el estilo de las de hoy. Se revisan con `pnpm correos:vista`.
-- Los avisos de la app son push web con claves propias (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). En iPhone solo funcionan con la app instalada. El permiso se pide con un toque, después de la primera reserva (`avisos`), nunca al abrir.
+- Los avisos de la app son push web con claves propias (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). En iPhone solo funcionan con la app instalada. El permiso se pide con un toque, después de la primera reserva («¿Te recordamos tu clase?»), nunca al abrir. También en computadora, donde sale el aviso del sistema de Mac o de Windows.
 - Si un correo o un push falla, el aviso igual queda en la campana y el error se anota en el registro del servidor. Un aparato que ya no acepta push se da de baja.
 
 ### Dependencias nuevas
@@ -161,7 +186,7 @@ Los datos de salud no se escriben en la bitácora ni en el registro del servidor
 `pnpm reservas:cargar` deja el estudio real y se puede correr varias veces sin duplicar:
 
 - 5 reformers en uso.
-- Horario de lunes a sábado: 7, 8, 9 y 10 AM, y 6, 7 y 8 PM. La coach de cada hora se toma de un archivo del script; mientras el estudio no lo confirme, es un reparto de ejemplo.
+- Horario real de lunes a sábado: 8, 9 y 10 AM, y 6, 7 y 8 PM; el viernes sin la de 8 PM y el sábado sin tarde. La coach de cada hora se toma de un archivo del script; mientras el estudio no lo confirme, es un reparto de ejemplo. (El 2a lo dejó con 7 AM y todas las tardes; lo corrige el 2b.)
 - Tipos de paquete:
 
   | Paquete | Precio | Clases | Vigencia |
@@ -213,67 +238,88 @@ Cada valor es un campo de `reglasReservas`. Entre paréntesis, el valor de arran
 12. **Metas de Tu camino.** 1, 10, 25, 50, 75 y 100 clases.
 13. **Avisos con tiempo.** Recordatorio 3 horas antes (3); «tu paquete vence» 5 días antes (5); «te quedan pocas clases» al llegar a 2 (2).
 
+Llegan con el 3 (pagar), pero se anotan ya:
+
+14. **Lugar apartado mientras paga.** Si llegó tocando una clase, su lugar queda apartado mientras paga (10 minutos). Si se acaba el tiempo, el lugar se libera. El 3 agrega el campo a `reglasReservas`.
+15. **«Comprar otro igual»** arma la compra del último paquete que tuvo.
+
 Textos que también salen de las reglas: «Llega 10 minutos antes» y «Cancela sin costo hasta 6 horas antes».
 
 ## 5. Pantallas
 
-Una sola app. Con menos de 1024 px de ancho se ve el diseño de celular (barra de abajo: Reservar, Mis clases, Paquetes, Cuenta). Desde 1024 px, el de computadora: menú lateral claro, el contenido en una hoja, la campana en la esquina y, a la derecha, tu próxima clase y la foto con tu camino. Decide el ancho de la ventana, no el aparato.
+Una sola app. Con menos de 1024 px de ancho se ve el diseño de celular; desde 1024 px, el de computadora. Decide el ancho de la ventana, no el aparato. La computadora tiene pantallas propias: no es el celular estirado.
 
-Los textos se copian del prototipo tal cual. Donde el prototipo usa datos de ejemplo (Sofía, sus clases, la coach de cada hora), van los reales.
+- **El armazón del celular:** barra de abajo con Reservar, Mis clases, Paquetes y Cuenta, del color del fondo y con una línea fina arriba; la sección en la que está va en arena y en negrita.
+- **El armazón de computadora:** menú a un lado, claro: el logotipo; Reservar, Mis clases y Paquetes; «Tu cuenta» con Mis datos, Avisos y Pagos y recibos (3); tu saldo en una tarjeta blanca; abajo tu nombre, con su inicial en un círculo carbón. Al centro, el contenido. A la derecha, en el horario: el saludo, tu próxima clase (solo la próxima; «2 clases más» lleva a Mis clases) y «Tu camino». Sin foto del estudio y sin recomendaciones en esa columna.
+- **La campana en computadora** se decide en la primera pasada de Fable, la de las pantallas compartidas (`PENDIENTES-FABLE.md`), no en el 2e. Mientras, «Avisos» es un renglón del menú.
+
+Los textos se copian del diseño tal cual. Donde el diseño usa datos de ejemplo (Sofía, sus clases, la coach de cada hora), van los reales.
+
+En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular» la pantalla de WAqhy… o de 96FYU…. Las pantallas que no se redibujaron llevan su nombre del prototipo del 24 de noviembre (`cel2` y `app`) y se visten con la línea al redibujarlas.
 
 ### Entrar y cuenta nueva
 
-| Pantalla | Dirección | Celular (`cel2`) | Computadora (`app`) |
+| Pantalla | Dirección | Celular | Computadora |
 |---|---|---|---|
-| Bienvenida | `/entrar` | `bienvenida` | No hay: se ve la vitrina con la ventana encima |
-| Elegir Google o correo | `/entrar` | `bienvenida` | La ventana de `index.html` sin `ses` |
-| Escribe tu código | `/entrar` | `nueva` | La misma ventana, paso del código |
-| ¿Cómo te llamas? | `/entrar` | `datos` | La misma ventana, paso de datos |
-| Cuéntanos de tu salud | Hoja antes de la primera reserva | `salud` | Ventana con los mismos campos |
+| Entrar | `/entrar` | La de computadora, en la hoja que sube sobre el horario | 2 · Entrar |
+| Escribe tu código, y código equivocado | `/entrar` | La de computadora, en la misma hoja | 3 · Código |
+| Tus datos (paso 1) | `/entrar` | La de computadora, en la misma hoja | 4 · Tus datos |
+| Elige tu plan y Pago (3) | `/entrar` | 96FYU… | 5 y 6 |
+| Conócete (el último paso) | `/entrar` | La de computadora, en la misma hoja | 7 · Conócete |
+| Pago listo (3) | `/entrar` | 96FYU… | 8 |
 
-- `bienvenida` es una pantalla del motor del celular; no está en la lista de `pantallas.cjs` y se abre con `ver.html#bienvenida`.
-- `datos` trae nombre, apellido y celular. Se le agrega la fecha de nacimiento, con el mismo estilo de campo.
-- Con sesión, `/entrar` lleva al Horario. Si tocó una clase sin tener cuenta, al terminar de entrar regresa a esa clase.
+- **En Entrar, el código, Tus datos y Conócete se usa lo de computadora en los dos anchos** (decidido por el usuario el 2026-12-01). En celular van en la hoja que sube, con las piezas de computadora ajustadas a 390 px. Fable revisa cómo quedan, sobre todo que Conócete quepa sin bajar (`PENDIENTES-FABLE.md`).
+- **Entrar:** «Qué gusto verte.» y «Con tu correo entras a tu cuenta o creas una nueva.», sin foto. Primero el correo con «Enviarme un código»; después «o» y «Continuar con Google»; abajo, «Al continuar aceptas los Términos y el Aviso de privacidad.» Se cierra con la ✕.
+- **Escribe tu código:** seis casillas; «Reenviar en 0:28» (cuenta hacia atrás) y «Cambiar correo». Si el código no es, las casillas se sacuden y, pegado a ellas, con un ícono y en tierra: «Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?». Abajo, «Enviarme otro código» y «Cambiar correo».
+- **Tus datos:** «Paso 1 de N · Tus datos» con sus barras, «¿Cómo te llamas?», Nombre y Apellido lado a lado, Celular con lada (bandera y lista de países), Fecha de nacimiento (día, mes y año); un ícono de línea en cada etiqueta (persona, celular, pastel) y «Continuar». No se cierra: abajo dice con qué correo entró y trae «Usar otro correo» (no está dibujado; va en `PENDIENTES-FABLE.md`).
+- **Conócete:** «Paso N de N · Conócete», «Cuéntale a tu coach cómo llegas.», las dos preguntas con su ícono y «No / Sí» en el mismo renglón, el contacto de emergencia (su nombre y su celular, lado a lado), la casilla del permiso con la liga al Aviso de privacidad, el botón y abajo «Ahora no, se lo digo a mi coach». Lo elegido en «No / Sí» y la casilla van en carbón, y pasan por tierra al tocarlos.
+- `/entrar` es el horario sin cuenta con Entrar encima. Con sesión y el paso a paso terminado, lleva al Horario. Si tocó una clase sin tener cuenta, al terminar regresa a esa clase.
 
 ### Horario y reservar
 
-| Pantalla | Dirección | Celular (`cel2`) | Computadora (`app`) |
+| Pantalla | Dirección | Celular | Computadora |
 |---|---|---|---|
-| Vitrina sin cuenta | `/` | El horario detrás de `nueva`, con «Entrar» | `index.html` con `entrada=no` |
-| Horario por día, lista | `/` | `horario-sesion` | `horario` |
-| Horario por día, mosaico | `/` | `mosaico` | `mosaico` |
-| Horario por semana | `/` | No hay | `semana` |
-| Filtro de coach | `/` | `coach-hoja`, `coach-semana` | «Elige coach» en `horario` |
-| Elegir lugar | `/clase/[id]` | `clase7` (hoja) | Panel a la derecha, como en `sin-clases-pc` |
-| Sin clases | `/clase/[id]` | `sin-clases` | `sin-clases-pc` |
-| Lugar tomado | `/clase/[id]` | `conflicto` | El mismo aviso en el panel |
-| Reserva hecha | Tras reservar | `listo` | `hecha` (el boleto) |
-| ¿Te recordamos tu clase? | Tras la primera reserva | `avisos` | No hay |
-| Pon LÜMA en tu inicio | Tras la primera reserva | `instalar` | No hay |
+| Horario sin cuenta | `/` | Horario sin cuenta (WAqhy…) | 1 · Horario sin cuenta |
+| Horario por día | `/` | Horario (WAqhy…) | 9 · Horario por día |
+| Horario por semana | `/` | El cuadro de la semana (WAqhy…) | 10 · Horario por semana |
+| Filtro de coach | `/` | Como lo trae Horario (WAqhy…) | Caritas junto al título (9 y 10) |
+| Elegir lugar | `/clase/[id]` | Elegir lugar, en hoja (WAqhy…) | 11 · Elegir lugar (la columna derecha) |
+| Sin clases: el aviso, una vez | `/clase/[id]` | Ventana al centro (96FYU…) | 15 |
+| Sin clases: las siguientes veces | `/clase/[id]` | Elegir lugar con el botón apagado (96FYU…) | 16 |
+| Lugar tomado | `/clase/[id]` | `conflicto` (`cel2`) | El mismo aviso en la columna (`app`) |
+| Reserva hecha | Tras reservar | Reserva hecha (WAqhy…; 96FYU… si viene de pagar) | 12 · Reserva hecha |
+| ¿Te recordamos tu clase? | Tras la primera reserva | ¿Te recordamos tu clase? (WAqhy…) | 13 |
+| Pon LÜMA en tu inicio | Tras la primera reserva | `instalar` (`cel2`) | No hay |
 
-- La vitrina enseña la semana con sus coaches y lugares, y abajo los precios. «Entrar» y «Crear mi cuenta» abren lo mismo.
-- Lista o mosaico lo elige la alumna, solo en «por día», y se recuerda en su cuenta, igual que Día o Semana.
+- **Horario sin cuenta (computadora):** el estudio en una columna angosta con foto alta, el horario por semana, un solo botón «Entrar» arriba, y abajo «¿Primera vez en LÜMA?», los precios en tira (crecen al pasar el cursor), tres notas y el pie. Sin «Crear mi cuenta para comprar».
+- **Horario con cuenta:** «Día / Semana» con íconos (en computadora, solo íconos), y en computadora el filtro de coach son caritas junto al título. La semana también existe en celular (el cuadro, sin «Mañana / Tarde»). Sin mosaico.
+- Día o Semana lo elige la alumna y se recuerda en su cuenta.
 - El filtro de coach enseña sus clases de los próximos 7 días.
 - Estados de una clase en el horario: con lugares, último lugar, llena, «Tu lugar · N» y ya pasó.
-- En computadora, la reserva hecha trae «A mi calendario» (baja un archivo `.ics`), «Seguir en el horario», «Cambiar lugar» y «Cancelar reserva».
+- **Sin clases** (con cuenta): no se le obliga a comprar. La primera vez sale un aviso al centro, una sola vez; las siguientes, llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
+  - Celular: el aro en cero y «Uy, se acabaron tus clases.», con «Ver paquetes» y «Ahora no».
+  - Computadora: tus 8 clases con palomita (se llenan una por una al entrar), «¿Lista para otra ronda?», y «Comprar otro igual» en tarjeta blanca (3).
+- **Reserva hecha:** en celular, el boleto con foto y sello; sin la barra de abajo solo cuando viene de pagar. En computadora, el boleto con el talón suelto en carbón, que se corta mientras caen papelitos; «Ver mis clases» y «Seguir en el horario». Cambiar el lugar o cancelar se hace desde Mis clases.
+- **¿Te recordamos tu clase?** sale en los dos anchos; en computadora, con el aviso de ejemplo de Mac o de Windows.
 
 ### Mis clases, Tu camino y congelar
 
-| Pantalla | Dirección | Celular (`cel2`) | Computadora (`app`) |
+| Pantalla | Dirección | Celular | Computadora |
 |---|---|---|---|
-| Mis clases | `/mis-clases` | `misclases` | `mis` |
-| Sin clases reservadas | `/mis-clases` | `vacio` | `mis`, vacía |
-| Tu clase | `/mis-clases` | `gestionar` (hoja) | «Cambiar» y «Cancelar» en el renglón |
-| Cambiar a otra clase | `/` con el aviso «Elige tu nueva clase» | `mover` | Igual, sobre `horario` |
-| Cancelar | Ventana | `cancelar` | La misma ventana |
-| Tu camino | `/mis-clases/camino` | `camino9` | `camino` |
-| Todas mis clases en lista | `/mis-clases/camino` | `camino9-lista` | «Ver todas mis clases en lista» en `camino` |
-| Meta lograda | Ventana | `meta9` | `meta` |
-| Congela tu paquete | `/congelar` | `congelar`, `cong-cal` | `congelar` (panel al lado) |
+| Mis clases | `/mis-clases` | Mis clases (WAqhy…) | 14 · Mis clases |
+| Sin clases reservadas | `/mis-clases` | `vacio` (`cel2`) | `mis`, vacía (`app`) |
+| Tu clase | `/mis-clases` | La hoja «Tu clase» (WAqhy…) | «Cambiar» y «Cancelar» en su boleto |
+| Cambiar a otra clase | `/` con el aviso «Elige tu nueva clase» | `mover` (`cel2`) | Igual, sobre el horario (`app`) |
+| Cancelar | Ventana | `cancelar` (`cel2`) | La misma ventana |
+| Tu camino | `/mis-clases/camino` | `camino9` (`cel2`) | `camino` (`app`) |
+| Todas mis clases en lista | `/mis-clases/camino` | `camino9-lista` (`cel2`) | «Ver todas mis clases en lista» en `camino` |
+| Meta lograda | Ventana | `meta9` (`cel2`) | `meta` (`app`) |
+| Congela tu paquete | `/congelar` | `congelar`, `cong-cal` (`cel2`) | `congelar` (panel al lado) |
 | En revisión | `/mis-clases` | `cong-rev` | `cong-rev` |
 | En pausa | `/mis-clases` | `cong-ok` | `cong-ok` |
 | No se pudo | `/mis-clases` | `cong-no` | `cong-no` |
 
+- **Mis clases:** en celular, tu próxima clase primero y sin título. En computadora, cada clase en su boleto, «Tu camino» abajo y tu paquete a la derecha.
 - «Renovar» y «Comprar otro paquete» llevan a `/paquetes`.
 - La celebración de una meta sale una vez, la siguiente vez que abre la app después de lograrla.
 - El tablero de Tu camino trae: el número de clases y desde cuándo, tus metas, tu coach, tu horario, tu reformer, mes a mes y la última. Sin «Tu ritmo».
@@ -300,13 +346,13 @@ Los textos se copian del prototipo tal cual. Donde el prototipo usa datos de eje
 |---|---|---|---|
 | Paquetes | `/paquetes` | `paquetes` | `paquetes` |
 
-Las tarjetas, con el recomendado resaltado, el precio por clase y los recuadros de abajo («Antes de venir», «Si no puedes ir», «Si viajas»). Sin botones de comprar.
+Las tarjetas de la web, con el recomendado en carbón y su sello, el precio por clase y las notas de abajo («Antes de venir», «Si no puedes ir», «Si viajas»). Sin botones de comprar: elegir un paquete y pagarlo (Elige tu paquete, Pago y Pago listo) llega con el 3, y Pago se rediseña ahí con la pieza real de la pasarela. La clase muestra solo sale a quien no ha tomado clase.
 
 ### Avisos y cuenta
 
 | Pantalla | Dirección | Celular (`cel2`) | Computadora (`app`) |
 |---|---|---|---|
-| Tu cuenta | `/cuenta` | `cuenta`, `cuenta-fin` | El menú lateral |
+| Tu cuenta | `/cuenta` | `cuenta`, `cuenta-fin` | El menú de un lado |
 | Tus avisos | `/avisos` | `avisos11`, `avisos11-vistos` | `campana` |
 | Mis datos | `/cuenta/datos` | `datos9` | `datos` |
 | Cambiar tu correo | `/cuenta/datos` | `cod10` (hoja) | `datos-cod` |
@@ -317,9 +363,9 @@ Las tarjetas, con el recomendado resaltado, el precio por clase y los recuadros 
 | Términos y privacidad | `/cuenta/politicas` | `pol11`, `pol11-priv` | `pol` |
 | Pon LÜMA en tu inicio | `/cuenta/instalar` | `instalar9`, `noap9` | `cel`, `celNo` |
 
-- **Tu cuenta (celular):** el pase «Tu paquete», Mis datos, Avisos, Pon LÜMA en tu inicio, Términos y privacidad, la tarjeta «Escríbenos» y «Cerrar sesión». La campana va arriba a la derecha, solo aquí; al tocarla, Tus avisos crece desde ella y trae una ✕ en su lugar.
-- **Mis datos:** cada dato con «Cambiar», y el recuadro «Tu salud» con la fecha del permiso a la vista. Al final, «Cerrar en todos mis dispositivos» como botón gris (no está dibujado; lleva el estilo del botón secundario).
-- **Tu salud:** los mismos campos de la primera vez. «Borrar mis datos de salud» borra la lesión y lo de embarazo y retira el permiso; el contacto de emergencia se queda.
+- **Tu cuenta (celular):** el pase «Tu paquete», Mis datos, Avisos, Pon LÜMA en tu inicio, Términos y privacidad, la tarjeta «Escríbenos» y «Cerrar sesión». La campana va arriba a la derecha, solo aquí; al tocarla, Tus avisos crece desde ella y trae una ✕ en su lugar. Es pantalla compartida: Fable la redibuja en la primera pasada.
+- **Mis datos:** cada dato con «Cambiar», y el recuadro «Tu salud» con la fecha del permiso a la vista. Al final, «Cerrar en todos mis dispositivos» como botón de contorno.
+- **Tu salud:** los mismos campos de Conócete. «Borrar mis datos de salud» borra la lesión y lo de embarazo (quedan como «no contestó») y retira el permiso; el contacto de emergencia se queda. Con el permiso retirado, nadie lee lesión ni embarazo: `getHealth` los devuelve vacíos aunque quedara algo en la base (decidido por el usuario el 2026-12-01).
 - **Elegir qué me avisan:** «Por dónde» trae En la app y Correo. «De qué» trae Recordatorio de tu clase, Se liberó un lugar y Tu paquete está por vencer. Con los dos canales apagados sale la nota suave de `avisos9-cero`, con el texto ajustado a dos. «Pon LÜMA en tu inicio» sale ahí si no la tiene instalada.
 - **Escríbenos:** la lista de temas; cada tema se abre en su lugar con «Quizá ya está aquí» (ligas a Mis clases, Paquetes o Mis datos, según el tema) y el botón «WhatsApp», que abre el chat del estudio con el mensaje ya escrito. Al lado, el teléfono del estudio.
 - **Términos y privacidad:** los mismos textos de la web, en página propia, con pestañas cortas y cada título en un renglón.
@@ -327,18 +373,28 @@ Las tarjetas, con el recomendado resaltado, el precio por clase y los recuadros 
 
 ## 6. Lo visual y la accesibilidad
 
-- Young Serif en títulos, horas y números; Outfit en el texto.
-- Tierra en lo que se toca, beige (`#efe7d6`) en los recuadros, botón secundario en gris, copo en azul apagado (`#557a96`). El carbón (`#2c2c2c`) va donde lo traen los prototipos.
+- **La línea de la web**, con los valores de «como abre» de los artifacts (`linea.css` y `pantallas.js`):
+  - fondo marfil (`#f9f3e8`) y tarjetas blancas de radio grande (24 px), con sombra suave;
+  - botón principal en pastilla carbón (`#2c2c2c`) que pasa a tierra (`#9c5449`) al pasar el cursor o al tocarlo; secundario de contorno carbón, que se llena de tierra al pasar el cursor; los dos se hunden un poco al tocarlos;
+  - campos en pastilla blanca con contorno fino; etiquetas en mayúsculas espaciadas (12 px, `.2em`);
+  - Young Serif en títulos, horas y números; Outfit en el texto, de 17 px.
+  - Títulos de 40 y 28 px en computadora, como se cerró.
+- **Tierra solo de acento:** lo elegido al tocarlo, el subrayado, el «Último lugar», el aviso de código equivocado. Salen «tierra en lo que se toca», el beige `#efe7d6` de los recuadros y el botón secundario gris.
+- **Para avisar:** ícono, letra y línea fina. Sin cajas, franjas ni pastillas rellenas de color. El copo va en azul apagado (`#557a96`).
 - Efectos aprobados:
-  - el boleto de la reserva hecha, con movimiento;
-  - la luz ámbar que sigue al cursor sobre una clase y el halo al elegirla (solo con ratón);
-  - la campana que crece hasta ser Tus avisos;
-  - confeti al lograr una meta;
-  - números que cuentan (saldo, clases de Tu camino, el reloj de la oferta);
+  - el subrayado que se dibuja al pasar el cursor por una liga;
+  - lo elegido pasa por tierra al tocarlo y se queda en su color;
+  - las piezas suben al entrar a una pantalla;
+  - las casillas del código se sacuden si el código no es;
+  - el talón que se corta y los papelitos (Reserva hecha y Pago listo, además de la meta);
+  - el número que sube contando (saldo, clases de Tu camino, el reloj de la oferta);
+  - las palomitas que se llenan una por una (Sin clases);
+  - precios, planes y paquetes que crecen al pasar el cursor, y los demás se apagan;
   - transiciones de vista entre pantallas.
+  - Sale «la luz ámbar que sigue al cursor». La campana que crece hasta ser Tus avisos se revisa en la primera pasada de Fable.
 - Con «reducir movimiento» activado, todo queda quieto.
-- En computadora nada crece con el monitor: el contenido tiene un ancho máximo y va centrado en su hoja. El menú lateral se recoge solo en ventanas angostas.
-- Botones de al menos 44 px, letra de lectura de 16 px o más, contraste AA. Ninguna acción depende de un enlace chico subrayado.
+- En computadora nada crece con el monitor: el contenido tiene un ancho máximo y va centrado. El menú de un lado se queda fijo; desde 1024 px siempre cabe.
+- Botones y renglones que se tocan de al menos 44 px de alto, letra de lectura de 16 px o más, contraste AA. Ninguna acción depende de un enlace chico subrayado.
 - El contacto, la dirección y los textos legales salen de los ajustes; las fotos de las coaches, de su ficha.
 - Manifiesto con el ícono provisional (`scripts/hacer-iconos.ts`) hasta que elijan las dueñas. El service worker es mínimo: recibe los avisos y enseña una pantalla de «sin conexión». No guarda el horario.
 
@@ -384,7 +440,7 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
   - una clase cancelada por el estudio;
   - el reloj corrido dos veces sin duplicar nada.
 - **Navegador** (`pnpm test:e2e`), a 390 y a 1440 px: entrar con código, reservar, cambiar de lugar y de clase, cancelar a tiempo y tarde, anotarse en la lista de espera y tomar el lugar, pedir y retirar una pausa. Cada pantalla pasa la revisión de accesibilidad (axe).
-- **Fidelidad:** cada pantalla lado a lado contra su captura del prototipo, a los dos anchos.
+- **Fidelidad:** cada pantalla lado a lado contra su pantalla en los artifacts de la línea (sección «De dónde sale»), a los dos anchos. Las que no se redibujaron, contra el dibujo de Fable que las reemplace.
 - Las dos direcciones se prueban: lo de un lado da 404 en el otro.
 
 ## 10. Paquetes de trabajo
@@ -394,14 +450,15 @@ Un plan y una rama cada uno, en este orden. Cada uno termina con sus pruebas en 
 | Paquete | Qué trae | Queda hecho cuando |
 |---|---|---|
 | **2a · Datos y reglas** | Las tablas de reformers, horario, clases, paquetes, movimientos, reservas, lista de espera, pausas y la bandeja de avisos (`student_notification`); `student` en su forma mínima; el módulo `src/lib/booking/`; el ajuste `reglasReservas`; el paso del reloj; `reservas:cargar` y `reservas:paquete`. | Todas las reglas de la sección 4 pasan sus pruebas, sin ninguna pantalla. |
-| **2b · Entrar y armazón** | La segunda dirección en el proxy; las cuentas de alumna con código y Google; datos básicos y salud; el armazón de celular y de computadora con su menú; manifiesto y service worker. | Una alumna entra por `reservas.` en celular y computadora, y lo de cada lado da 404 en el otro. |
-| **2c · Horario y reservar** | Vitrina, Horario (día, semana, lista, mosaico, coach), elegir lugar, lugar tomado, sin clases, reserva hecha y Paquetes. | Reserva de punta a punta en los dos anchos. |
+| **2b · Entrar y armazón** | La segunda dirección en el proxy; las cuentas de alumna con código y Google; Entrar, el código, Tus datos y Conócete, con el paso a paso armado desde una lista; el armazón de celular y de computadora con su menú; manifiesto y service worker; el horario real en `reservas:cargar`. | Una alumna entra por `reservas.` en celular y computadora, y lo de cada lado da 404 en el otro. |
+| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?» y Paquetes. | Reserva de punta a punta en los dos anchos. |
 | **2d · Mis clases** | Mis clases, cambiar de lugar y de clase, cancelar, Tu camino con metas y congelar con sus estados. | Cambiar, cancelar y pedir una pausa de punta a punta. |
 | **2e · Lista de espera y avisos** | La lista de espera con su oferta; la campana y Tus avisos; los correos; el push y su permiso; los recordatorios del reloj. | La oferta corre completa y cada aviso de la sección 7 sale por donde debe. |
 | **2f · La cuenta y pulido** | Mis datos y salud, elegir qué me avisan, Escríbenos, Términos y privacidad, instalar, y el repaso de fidelidad de todas las pantallas. | Todas las pantallas de la sección 5 pasan fidelidad y accesibilidad. |
 
 - El 2a deja `student` con lo mínimo (identificador, nombre y correo) para que las demás tablas apunten a ella; el 2b la completa con las tablas de Better Auth y `student_health`.
 - Las reglas del 2a ya escriben cada aviso en la bandeja, en la misma transacción que lo causa. El 2e agrega los interruptores, los aparatos con push, los envíos por correo y app, y las pantallas.
+- **El 3 suma**, en el lugar que ya tienen en el diseño: «Tu plan» en el paso a paso (Elige tu plan, Pago y Pago listo), Elige tu paquete, apartar el lugar mientras paga (regla 14) y «Comprar otro igual» (regla 15).
 
 ## 11. Dudas para las dueñas
 
@@ -412,6 +469,7 @@ No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 - **Vigencia** de la clase muestra y de la clase suelta.
 - **Reformers:** si los 5 son iguales.
 - **Ícono** de la app.
+- **Entrar con Google:** hay que registrar la app con la cuenta de Google del estudio (da dos claves). Mientras no estén, se entra con el código por correo y el botón de Google no aparece.
 - **Metas:** si llevan premio.
 - **Escríbenos:** en qué horario contestan.
 - **Textos legales de la web:** hablan de un paquete «Ilimitado» y de reservar «por WhatsApp».
@@ -419,10 +477,16 @@ No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 - **Coach de cada hora:** el reparto real del horario.
 - **Dónde está cada reformer:** el mapa del salón (hoy van con un acomodo provisional).
 
+Salieron al cerrar el diseño (2026-12-01):
+
+- **Clase muestra:** cómo evitar que la misma persona la tome dos veces. Opciones: celular único y verificado por cuenta; la huella de tarjeta que da la pasarela; que recepción vea «ya tomó clase muestra» y las coincidencias de nombre con fecha de nacimiento. Ninguna es infalible; qué tan estricto se pone es decisión suya.
+- **Apple Pay y Google Pay:** si quieren ofrecerlos. Depende de la pasarela que elijan; en computadora Apple Pay solo sale en Safari.
+- **Regalar clases:** si quieren que se pueda regalar un paquete desde el horario (llega con la tarjeta de regalo del 3).
+
 Salieron al programar el 2a (2026-11-25). Mientras no respondan, el código hace lo que dice cada punto:
 
 - **El estudio cancela una clase:** quien ya había cancelado tarde no recupera su clase, y a quien estaba en lista de espera no se le avisa.
-- **Horas de los avisos:** el recordatorio sale 3 horas antes (el de la clase de 7:00 llegaría a las 4:00) y «Tu paquete vence» a la medianoche. Se ajusta antes de que salgan los correos y el push (2e).
+- **Horas de los avisos:** el recordatorio sale 3 horas antes (el de la clase de 8:00 llegaría a las 5:00) y «Tu paquete vence» a la medianoche. Se ajusta antes de que salgan los correos y el push (2e).
 - **Vigencia contada con los dos días:** un paquete de 30 días que empieza el 23 de noviembre sirve hasta el 23 de diciembre, ambos incluidos (31 días de uso).
 - **Pausa aceptada tarde:** cuenta desde el día en que se acepta, no desde la fecha pedida, y no toca las clases que ya tomó.
 - **Solicitudes de pausa:** una en revisión por paquete (una alumna con dos paquetes puede tener dos).
@@ -433,21 +497,26 @@ Salieron al programar el 2a (2026-11-25). Mientras no respondan, el código hace
 Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aquí si el usuario lo ve distinto.
 
 1. Las piezas del 3 y del 4 dibujadas dentro de pantallas de la 2A no se pintan hasta su sub-proyecto (sección 1).
-2. La fecha de nacimiento se pide en `datos`, que en el prototipo no la trae. Se guarda completa y en Mis datos se ve como «Cumpleaños», día y mes.
+2. La fecha de nacimiento se pide en Tus datos (día, mes y año). Se guarda completa y en Mis datos se ve como «Cumpleaños», día y mes.
 3. «Cerrar en todos mis dispositivos» va al final de Mis datos.
 4. En «Elegir qué me avisan» hay dos canales y tres tipos; WhatsApp y «Novedades del estudio» llegan con el 4.
 5. Apagar el correo apaga todos los correos de avisos, también «El estudio canceló tu clase» (decisión del usuario al revisar la spec). El código para entrar sale siempre porque no es un aviso.
 6. Congelar: los 15 días son por paquete y se pueden usar en varias pausas, como sugiere `cong-no` («Ya usaste tus 15 días de pausa»).
 7. Una clase cancelada tarde libera su lugar, y ese lugar se ofrece a la lista de espera.
 8. El reformer sugerido sale del que más ha usado; «Mi lugar de siempre» (4) lo reemplazará.
-9. La semana solo existe en computadora; el celular tiene la tira de días.
+9. (Cambiada el 2026-12-01.) La semana existe en los dos anchos: en celular es el cuadro, sin «Mañana / Tarde».
 10. El reloj marca como tomada la reserva al terminar la clase; el pase de lista de la 2B podrá cambiarla a falta.
+11. Si cierra la app a la mitad del paso a paso, al volver sigue en el paso donde se quedó (2026-12-01).
+12. Conócete dice «Guardar y elegir mi lugar» si llegó tocando una clase, y «Guardar» si no; el diseño solo dibuja la primera (2026-12-01).
+13. Tus datos trae «Usar otro correo» abajo, aunque el paso dibujado no lo trae: lo pide la decisión del 2026-11-26 (2026-12-01).
+14. Los estados que el diseño no dibuja (enviando, demasiados códigos, dentro de Instagram, cuenta en pausa, sin internet) se arman con las piezas de la línea y los revisa Fable (2026-12-01).
 
 ## Fuentes
 
 - Acuerdos: `research\diseno-ui-ux\reservas-spec-2a-acuerdos-2026-11-25.md`.
 - Respuestas del usuario por vuelta: `research\diseno-ui-ux\reservas-compu-cuenta\respuestas\` y `research\diseno-ui-ux\reservas-celular-desde-compu\respuestas\`.
 - Investigación: `research\diseno-ui-ux\06` a `18`.
+- La línea de la web (2026-11-28 a 2026-12-01): `research\diseno-ui-ux\alumna-linea-web-2026-11-28\` (`LEEME.md`, `CAMBIOS-SPEC-2A.md`, `ELECCIONES-V7.md` y `PENDIENTES-FABLE.md`); investigación en `DESIGN_DECISIONS.md` (D-19 y D-20).
 - Precios y vigencias: `mockups\ALCANCE.md` y `web\src\config\content.ts`.
 - Textos legales: `web\src\pages\terminos.astro` y `privacidad.astro`.
 - Código del 1 que se reutiliza: `src/proxy.ts`, `src/lib/auth.ts`, `src/lib/settings/`, `src/lib/email/`, `src/lib/maintenance/run.ts`, `src/lib/rate-limit.ts` y `src/lib/dates.ts`.

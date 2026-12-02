@@ -1,0 +1,113 @@
+/*
+ * La app de la alumna con la línea de la web. Los valores son los de «como abre» en los artifacts
+ * (research\diseno-ui-ux\alumna-linea-web-2026-11-28: linea.css y referencia-2b\estilos-calculados.json).
+ * Marfil (--bg), carbón (--ink) y tierra (--em, #9c5449) ya están en globals.css.
+ * Las variables van en :root (con :has) y no en [data-alumna]: las hojas y ventanas se pintan fuera de él.
+ */
+:root:has([data-alumna]) {
+  --a-card: #ffffff;
+  /* Arena: lo elegido en el menú y en la barra de abajo. */
+  --a-sand: #e3dbc9;
+  --a-txt2: rgb(44 44 44 / 0.75);
+  /* El contorno de los campos. */
+  --a-field: rgb(44 44 44 / 0.55);
+  /* La línea fina. */
+  --a-hair: rgb(44 44 44 / 0.1);
+  --a-veil: rgb(44 44 44 / 0.45);
+  --a-win: 0 24px 80px rgb(44 44 44 / 0.22);
+  --a-up: 0 -8px 40px rgb(44 44 44 / 0.18);
+  --a-card-shadow: 0 4px 24px rgb(178 102 90 / 0.06);
+  --a-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Lo que ocupa abajo la barra del celular (components/alumna/dock.tsx): el contenido deja ese espacio. */
+  --a-bottom: 0px;
+}
+
+@media (width < 64rem) {
+  :root:has([data-alumna-shell]) {
+    --a-bottom: calc(76px + env(safe-area-inset-bottom));
+    /* Los avisos (sonner) flotan arriba de la barra: usan la misma variable que el panel. */
+    --bottom-h: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Las piezas suben al entrar a una pantalla. --i es el orden: cada una 80 ms después. */
+@keyframes a-sube {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.a-sube {
+  animation: a-sube 0.6s var(--a-ease) calc(var(--i, 0) * 80ms) both;
+}
+
+/* Las casillas del código se sacuden si el código no es. */
+@keyframes a-tiembla {
+  10%,
+  90% {
+    transform: translateX(-2px);
+  }
+  20%,
+  80% {
+    transform: translateX(4px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-7px);
+  }
+  40%,
+  60% {
+    transform: translateX(7px);
+  }
+}
+.a-tiembla {
+  animation: a-tiembla 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Lo elegido pasa por tierra al tocarlo y se queda en su color. */
+@keyframes a-elige {
+  0%,
+  40% {
+    background-color: var(--em);
+    border-color: var(--em);
+    color: var(--bg);
+  }
+}
+.a-elige {
+  animation: a-elige 0.55s ease both;
+}
+
+/* El subrayado que se dibuja al pasar el cursor (.hover-underline de la web). El texto va en un <span>. */
+.a-lnk > span {
+  position: relative;
+  display: inline-block;
+}
+.a-lnk > span::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: bottom right;
+  transition: transform 0.4s cubic-bezier(0.86, 0, 0.07, 1);
+}
+.a-lnk:hover > span::after,
+.a-lnk:focus-visible > span::after {
+  transform: scaleX(1);
+  transform-origin: bottom left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a-sube,
+  .a-tiembla,
+  .a-elige {
+    animation: none;
+  }
+  .a-lnk > span::after {
+    transition: none;
+  }
+}
