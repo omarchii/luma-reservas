@@ -25,8 +25,6 @@ type Props = {
   options: CountryOption[];
   selected: CountryCode;
   onPick: (code: CountryCode) => void;
-  /** Escape con el foco en el buscador (en celular, quien la contiene lo atiende para toda la vista). */
-  onEscape?: () => void;
   /** `flotante` (computadora): renglones de 44 y el elegido en marfil. `hoja` (celular, `lada-h`): sin tarjeta ni alto propio, crece dentro de la hoja; renglones de 52 con línea fina y el elegido en peso 500. */
   variant?: 'flotante' | 'hoja';
   className?: string;
@@ -37,9 +35,9 @@ type Props = {
 /**
  * La lista completa de países con buscador (`listaPaises` de mas-2b.js): primero «Busca tu país», luego México,
  * Estados Unidos y Canadá, una separación y el resto. Cada renglón: bandera, nombre, lada y palomita en el elegido.
- * Teclado: flechas para moverse, Enter elige, Escape sale; el contorno del renglón activo solo se ve con el teclado.
+ * Teclado: flechas para moverse, Enter elige; el contorno del renglón activo solo se ve con el teclado.
  */
-export function CountryList({ options, selected, onPick, onEscape, variant = 'flotante', className, listClassName }: Props) {
+export function CountryList({ options, selected, onPick, variant = 'flotante', className, listClassName }: Props) {
   const hoja = variant === 'hoja';
   const [query, setQuery] = useState('');
   // Arranca en el país elegido: las flechas siguen desde ahí.
@@ -69,18 +67,16 @@ export function CountryList({ options, selected, onPick, onEscape, variant = 'fl
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (shown[current]) onPick(shown[current].code);
-    } else if (e.key === 'Escape' && onEscape) {
-      e.preventDefault();
-      onEscape();
     }
   }
 
   return (
-    <div className={cn('flex min-w-0 flex-col', hoja ? 'gap-2' : 'gap-2', className)}>
+    <div className={cn('flex min-w-0 flex-col', 'gap-2', className)}>
+      <div className={cn(hoja && 'sticky top-0 z-10 bg-background pb-2')}>
       <label
         className={cn(
           'flex items-center gap-2 rounded-full border border-(--a-field) text-(--a-txt2) has-[input:focus-visible]:border-ink has-[input:focus-visible]:shadow-[0_0_0_2px_var(--ink)]',
-          hoja ? 'sticky top-0 z-10 h-[54px] bg-(--a-card) px-5' : 'h-11 bg-background px-3.5',
+          hoja ? 'h-[54px] bg-(--a-card) px-5' : 'h-11 bg-background px-3.5',
         )}
       >
         <Search aria-hidden className="size-4 shrink-0" strokeWidth={1.6} />
@@ -107,11 +103,10 @@ export function CountryList({ options, selected, onPick, onEscape, variant = 'fl
           className="min-w-0 flex-1 appearance-none bg-transparent text-base text-ink outline-none placeholder:text-(--a-txt2) [&::-webkit-search-cancel-button]:hidden"
         />
       </label>
-      {shown.length === 0 ? (
-        <p role="status" className="px-3 py-3 text-[15px] text-(--a-txt2)">
-          No encontramos ese país.
-        </p>
-      ) : null}
+      </div>
+      <p role="status" className={cn('px-3 py-3 text-[15px] text-(--a-txt2)', shown.length > 0 && 'hidden')}>
+        {shown.length === 0 ? 'No encontramos ese país.' : ''}
+      </p>
       <div ref={list} id={`${base}-lista`} role="listbox" aria-label="Países" className={cn('flex min-h-0 flex-col', !hoja && 'overflow-y-auto overscroll-contain', listClassName)}>
         {shown.map((o, i) => (
           <div key={o.code} className="contents">
@@ -126,7 +121,7 @@ export function CountryList({ options, selected, onPick, onEscape, variant = 'fl
               }}
               className={cn(
                 'flex shrink-0 cursor-pointer items-center gap-2.5 text-ink select-none',
-                hoja ? 'min-h-[52px] border-b border-ink/10 px-1 text-[17px]' : 'min-h-11 rounded-[12px] pr-3 pl-2 text-[15px]',
+                hoja ? 'scroll-mt-[62px] min-h-[52px] border-b border-ink/10 px-1 text-[17px]' : 'min-h-11 rounded-[12px] pr-3 pl-2 text-[15px]',
                 o.code === selected && (hoja ? 'font-medium' : 'bg-background'),
                 focused && i === current && 'shadow-[inset_0_0_0_1px_var(--ink)]',
                 focused && i === current && hoja && 'rounded-[12px]',

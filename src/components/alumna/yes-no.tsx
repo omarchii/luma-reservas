@@ -24,7 +24,7 @@ export function AYesNo({ id, question, icon: Icon, value, onChange }: Props) {
     <div className="flex items-center justify-between gap-3">
       <p id={id} className="flex min-w-0 items-center gap-2.5 text-[17px] leading-normal font-medium text-ink">
         {Icon ? (
-          <span aria-hidden className="grid size-5 shrink-0 place-items-center">
+          <span aria-hidden className="grid size-5 shrink-0 place-items-center text-em">
             <Icon className="size-[17px]" strokeWidth={1.6} />
           </span>
         ) : null}

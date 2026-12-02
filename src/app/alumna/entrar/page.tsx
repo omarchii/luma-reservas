@@ -39,7 +39,7 @@ export default async function EntrarPage({ searchParams }: { searchParams: Promi
       whatsapp={(await loadStudioContact(db)).whatsapp?.digits ?? null}
       start={start}
       consentText={(await getLegalTexts(db)).permisoSalud.texto}
-      backdrop={<VitrinaHorario />}
+      backdrop={<VitrinaHorario sinEntrar={!!start} />}
     />
   );
 }

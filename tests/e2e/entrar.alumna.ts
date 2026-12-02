@@ -60,6 +60,8 @@ test.describe('Entrar', () => {
     const hoja = page.getByRole('dialog');
     await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
     await expect(hoja.getByText('Paso 1 de 2 · Tus datos')).toBeVisible();
+    // Ella ya tiene cuenta: detrás de la hoja el horario no trae «Entrar» (aunque quede oculto para el lector de pantalla).
+    await expect(page.getByRole('link', { name: 'Entrar', exact: true, includeHidden: true })).toHaveCount(0);
     await revisarAccesibilidad(page);
 
     // Sin sus datos no pasa, y dice qué falta junto al campo.

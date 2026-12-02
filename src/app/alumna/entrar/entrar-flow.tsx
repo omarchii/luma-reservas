@@ -33,9 +33,9 @@ export type StepScreenProps = {
  * La pantalla y el ancho de ventana de cada paso de la primera vez (src/lib/alumna/first-time.ts).
  * **El 3 agrega aquí «plan»** (Elige tu plan y Pago).
  */
-export const STEP_SCREENS: Record<string, { size: ASheetSize; Screen: ComponentType<StepScreenProps> }> = {
+export const STEP_SCREENS: Record<string, { size: ASheetSize; /** Solo celular: la hoja puede subir hasta arriba. */ tall?: boolean; Screen: ComponentType<StepScreenProps> }> = {
   datos: { size: 'md', Screen: ProfileStep },
-  conocete: { size: 'lg', Screen: ConoceteStep },
+  conocete: { size: 'lg', tall: true, Screen: ConoceteStep },
 };
 
 type View = { kind: 'correo' } | { kind: 'codigo' } | { kind: 'paso'; step: FirstTimeStep };
@@ -95,7 +95,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
   return (
     <>
       {backdrop}
-      <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'}>
+      <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'} tall={screen?.tall}>
         {view.kind === 'correo' && inApp && !stayHere ? <InAppStep inApp={inApp} onStay={() => setStayHere(true)} /> : null}
         {view.kind === 'correo' && !(inApp && !stayHere) ? (
           <EmailStep
