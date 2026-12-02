@@ -18,13 +18,38 @@ test.describe('El armazón', () => {
     if (esComputadora(page)) {
       await expect(menu).toBeVisible();
       await expect(menu.getByText('Sofía Martínez')).toBeVisible();
-      await expect(menu.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
-      await expect(secciones.getByRole('link', { name: 'Cuenta' })).toHaveCount(0);
+      // Las mismas cuatro del celular; el nombre de abajo solo dice quién eres (sin botón de salir).
+      await expect(secciones.getByRole('link')).toHaveCount(4);
+      await expect(menu.getByRole('button', { name: 'Cerrar sesión' })).toHaveCount(0);
     } else {
       await expect(menu).toBeHidden();
-      await expect(secciones.getByRole('link', { name: 'Cuenta' })).toBeVisible();
     }
+    await expect(secciones.getByRole('link', { name: 'Cuenta' })).toBeVisible();
     await revisarAccesibilidad(page);
+  });
+
+  test('en computadora, Cuenta abre Tu cuenta y ahí está Cerrar sesión', async ({ page }) => {
+    test.skip(!esComputadora(page), 'El menú de un lado es de computadora');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await visit(page, '/');
+    const secciones = page.getByRole('navigation', { name: 'Secciones' });
+    await expect(secciones.getByRole('link')).toHaveText(['Reservar', 'Mis clases', 'Paquetes', 'Cuenta']);
+    await secciones.getByRole('link', { name: 'Cuenta' }).click();
+    await expect(page).toHaveURL(/\/cuenta$/);
+    await expect(secciones.getByRole('link', { name: 'Cuenta' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('complementary', { name: 'Menú' }).getByRole('button', { name: 'Cerrar sesión' })).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
+  });
+
+  test('de 1024 a 1199 px el menú se queda en puros íconos, con su nombre', async ({ page }) => {
+    test.skip(!esComputadora(page), 'El menú de un lado es de computadora');
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await visit(page, '/');
+    const secciones = page.getByRole('navigation', { name: 'Secciones' });
+    for (const nombre of ['Reservar', 'Mis clases', 'Paquetes', 'Cuenta']) {
+      await expect(secciones.getByRole('link', { name: nombre })).toBeVisible();
+    }
+    await expect(page.getByRole('complementary', { name: 'Menú' })).toHaveCSS('width', '72px');
   });
 
   test('al abrir la app se renueva su sesión de 90 días', async ({ page }) => {

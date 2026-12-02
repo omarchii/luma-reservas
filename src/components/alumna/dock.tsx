@@ -2,10 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ACCOUNT_NAV, NAV, isCurrent } from '@/lib/alumna/menu';
+import { MAIN_NAV, isCurrent } from '@/lib/alumna/menu';
 import { cn } from '@/lib/utils';
-
-const ITEMS = [...NAV, ACCOUNT_NAV];
 
 /**
  * La barra de abajo del celular, como se cerró (`.dock` de linea.css con fondo igual a la pantalla, orilla en línea
@@ -16,7 +14,7 @@ export function Dock() {
   const pathname = usePathname();
   return (
     <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-(--a-hair) bg-background px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] lg:hidden">
-      {ITEMS.map(({ href, label, icon: Icon, also }) => {
+      {MAIN_NAV.map(({ href, label, icon: Icon, also }) => {
         const on = isCurrent(pathname, { href, also });
         return (
           <Link

@@ -13,12 +13,12 @@ type Props = {
 };
 
 /**
- * El armazón de la app de la alumna. Celular: el contenido y la barra de abajo. Computadora (desde 1024 px): el menú
- * de 248 px a la izquierda y el contenido, todo en marfil (`shellPc` en el diseño).
+ * El armazón de la app de la alumna. Celular: el contenido y la barra de abajo. Computadora: el menú de 232 px a la
+ * izquierda (de 1024 a 1199 px, de 72 px con puros íconos) y el contenido, todo en marfil (`shellPc` en el diseño).
  */
 export function AlumnaShell({ alumna, pass, bell, children }: Props) {
   return (
-    <div data-alumna-shell className="min-h-dvh bg-background lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+    <div data-alumna-shell className="min-h-dvh bg-background lg:grid lg:grid-cols-[72px_minmax(0,1fr)] min-[1200px]:grid-cols-[232px_minmax(0,1fr)]">
       <SideMenu alumna={alumna} pass={pass} />
       <div className="relative min-w-0">
         {bell}
