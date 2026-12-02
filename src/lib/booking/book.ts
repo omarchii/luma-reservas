@@ -18,7 +18,7 @@ import {
 } from './core';
 import { bookingWindow, type PackageView } from './decide';
 import { notices } from './notices';
-import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, settleDueOffers } from './offers';
+import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers, settleDueOffers } from './offers';
 import { getBookingRules, type BookingRules } from './rules';
 
 export type BookResult = { bookingId: string; reformerId: string; reformerNumber: number; packageId: string };
@@ -86,8 +86,10 @@ export async function book(db: Db, actor: BookingActor, input: { studentId: stri
       if (!pkg) throw new NoCreditError();
       const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now });
       await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
-      // Si estaba en la fila de esta clase, sale de ella; si además tenía un reformer apartado, se le ofrece a la siguiente.
-      if (await closeOwnEntries(tx, input.studentId, cls.id, now)) await offerFreePlaces(tx, cls, rules, now);
+      // Si estaba en la fila de esta clase, sale de ella. Si tenía apartado otro reformer, ese queda libre para la fila;
+      // si reservó el mismo, no se liberó nada (para todas, no se vuelve a avisar).
+      const held = await closeOwnEntries(tx, input.studentId, cls.id, now);
+      if (held) await (held === chosen.id ? retryOffers : offerFreePlaces)(tx, cls, rules, now);
       return result;
     },
     { placeTaken: true },

@@ -7,6 +7,7 @@ import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
 import { loadPausas, type Pausa } from './congelar';
+import { loadFilas, type MiFila } from './espera';
 
 const HOUR = 3_600_000;
 
@@ -51,6 +52,10 @@ export type MiPaquete = {
 
 export type MisClases = {
   proximas: MiClase[];
+  /** Sus filas en listas de espera (2e-espera): las que esperan y las que tienen oferta, por hora de la clase. */
+  espera: MiFila[];
+  /** La hora del servidor al leer, en ISO: el contador de una oferta cuenta con ella (2e-espera, lectura 8). */
+  ahora: string;
   /** Sus paquetes vigentes en el orden de `paquetesVigentes` (primero los que sirven hoy; luego la regla 1): el primero es el que está usando. Casi siempre es uno (lectura 6). */
   paquetes: MiPaquete[];
   /** Sin paquetes vigentes: si nunca tuvo uno o se le venció. null si tiene. */
@@ -139,6 +144,8 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
   const { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana } = await loadCamino(db, studentId, now);
   return {
     proximas,
+    espera: await loadFilas(db, studentId, now),
+    ahora: now.toISOString(),
     paquetes,
     sinPaquete,
     reglas: { cancelarHoras: rules.cancelarHoras },

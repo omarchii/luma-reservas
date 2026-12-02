@@ -20,7 +20,7 @@ import {
 } from './core';
 import { cancelKind } from './decide';
 import { notices } from './notices';
-import { expireDueOffers, offerFreePlaces, settleDueOffers } from './offers';
+import { expireDueOffers, offerFreePlaces, retryOffers, settleDueOffers } from './offers';
 import { getBookingRules } from './rules';
 
 const NOT_FOUND = 'No encontramos esa reserva.';
@@ -102,7 +102,8 @@ export async function changeReformer(db: Db, actor: BookingActor, input: { stude
       if (!chosen) throw new PlaceTakenError();
       await tx.update(booking).set({ reformerId: chosen.id, updatedAt: now }).where(eq(booking.id, b.id));
       await notifyStudent(tx, input.studentId, notices.reservaCambiada(b.id, await classLabel(tx, cls), chosen.number, now));
-      await offerFreePlaces(tx, cls, rules, now);
+      // Cambiarse de reformer no libera ningún lugar: por turnos se reintenta, como en el 2a; para todas no se vuelve a avisar.
+      await retryOffers(tx, cls, rules, now);
       return { reformerNumber: chosen.number };
     },
     { placeTaken: true },

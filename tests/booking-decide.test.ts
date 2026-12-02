@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, fitsSamePackage, freezeProblem, milestonesReached, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
+import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, fitsSamePackage, freezeProblem, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -137,6 +137,19 @@ describe('lista de espera (regla 7)', () => {
       expect(p.balance).toBe(1);
       expect(used).toEqual({ [D]: {} });
     });
+  });
+});
+
+describe('por turnos o para todas (regla 7, 2e-espera)', () => {
+  const clase = studioInstant('2026-12-02', '18:00');
+  const R = { esperaDejaDeOfrecerMinutos: 60, esperaSinTurnos: false };
+  it('por turnos mientras falten más de N minutos; después, para todas', () => {
+    expect(modoEspera(clase, studioInstant('2026-12-02', '16:59'), R)).toBe('turnos');
+    expect(modoEspera(clase, studioInstant('2026-12-02', '17:00'), R)).toBe('todas');
+    expect(modoEspera(clase, studioInstant('2026-12-02', '15:30'), { ...R, esperaDejaDeOfrecerMinutos: 180 })).toBe('todas');
+  });
+  it('con «sin turnos», siempre para todas', () => {
+    expect(modoEspera(clase, studioInstant('2026-11-30', '08:00'), { ...R, esperaSinTurnos: true })).toBe('todas');
   });
 });
 

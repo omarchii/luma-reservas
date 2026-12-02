@@ -3,8 +3,8 @@ import type { Db, DbOrTx, Tx } from '@/db';
 import { classSession, reformer, student, waitlistEntry } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
 import { chooseReformer, classLabel, freeReformers, inBookingTx, loadPackages, lockClass, notifyStudent, usedThatDay, type ClassRow } from './core';
-import { canOffer, pickPackageAfterHolds } from './decide';
-import { notices } from './notices';
+import { bookingWindow, modoEspera, pickPackageAfterHolds } from './decide';
+import { notices, type ClassLabel } from './notices';
 import { getBookingRules, type BookingRules } from './rules';
 
 export type EntryRow = typeof waitlistEntry.$inferSelect;
@@ -31,13 +31,38 @@ async function couldTake(tx: Tx, studentId: string, cls: ClassRow, rules: Bookin
 }
 
 /**
- * Regla 7: aparta cada lugar libre para la primera de la fila que pueda tomarlo (`couldTake`).
- * A las que no pueden se las salta y siguen esperando. Dentro de la última hora no ofrece nada.
- * La oferta dura `esperaMinutosOferta`, pero nunca pasa de la hora en que empieza la clase.
- * Con la clase ya bloqueada. Devuelve cuántas ofertas hizo.
+ * Para todas (2e-espera, lectura 17): sin apartar nada, avisa a cada una de la fila que podría tomar el lugar
+ * (`couldTake`); es de quien lo reserve primero. A las que ya salieron de la fila no les llega. Con la clase ya bloqueada.
+ */
+async function avisarATodas(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<void> {
+  if ((await freeReformers(tx, cls.id)).length === 0) return;
+  const waiting = await tx
+    .select({ id: waitlistEntry.id, studentId: waitlistEntry.studentId })
+    .from(waitlistEntry)
+    .where(and(eq(waitlistEntry.classId, cls.id), eq(waitlistEntry.status, 'esperando')))
+    .orderBy(waitlistEntry.position);
+  let label: ClassLabel | null = null;
+  for (const w of waiting) {
+    if (!(await couldTake(tx, w.studentId, cls, rules, now))) continue;
+    label ??= await classLabel(tx, cls);
+    await notifyStudent(tx, w.studentId, notices.lugarParaTodas(w.id, cls.id, label, now));
+  }
+}
+
+/**
+ * Regla 7: por turnos, aparta cada lugar libre para la primera de la fila que pueda tomarlo (`couldTake`); a las que
+ * no pueden se las salta y siguen esperando. La oferta dura `esperaMinutosOferta`, pero nunca pasa de la hora en que
+ * empieza la clase. Cerca de la clase, o siempre con «sin turnos» (`modoEspera`), no aparta: avisa a todas
+ * (`avisarATodas`), solo si la reserva sigue abierta (`bookingWindow`). Con la clase ya bloqueada. Devuelve cuántas
+ * ofertas hizo (para todas, ninguna).
  */
 export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<number> {
-  if (cls.status !== 'programada' || !canOffer(cls.startsAt, now, rules)) return 0;
+  if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) return 0;
+  if (modoEspera(cls.startsAt, now, rules) === 'todas') {
+    // Con la reserva ya cerrada (`cierraMinutos`) nadie podría tomarlo: no se avisa. Por turnos sí se aparta (lectura 9.2).
+    if (bookingWindow(cls.startsAt, now, rules) === 'abierta') await avisarATodas(tx, cls, rules, now);
+    return 0;
+  }
   const expiresAt = new Date(Math.min(now.getTime() + rules.esperaMinutosOferta * 60_000, cls.startsAt.getTime()));
   let made = 0;
   for (;;) {
@@ -63,6 +88,15 @@ export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules
     await notifyStudent(tx, next.studentId, notices.lugarLiberado(next.id, cls.id, await classLabel(tx, cls), expiresAt));
     made++;
   }
+}
+
+/**
+ * Cuando no se liberó ningún lugar (cambiar de reformer, reservar el que se le apartó, salir de una fila donde solo
+ * esperaba): por turnos vuelve a intentar ofrecer, como en el 2a; para todas no avisa otra vez, porque el aviso es
+ * uno por cada lugar que se libera (2e-espera, lectura 17). Con la clase ya bloqueada.
+ */
+export async function retryOffers(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<number> {
+  return modoEspera(cls.startsAt, now, rules) === 'turnos' ? offerFreePlaces(tx, cls, rules, now) : 0;
 }
 
 /** Se le acabó el tiempo a una oferta: se le avisa y el lugar pasa a la siguiente. Con la clase ya bloqueada. */
@@ -139,14 +173,14 @@ export async function reformerForStudent(tx: Tx, classId: string, studentId: str
 
 /**
  * La alumna ya tiene lugar en la clase por otro camino: sale de su fila.
- * Devuelve true si tenía un reformer apartado, que entonces hay que ofrecer a la siguiente.
+ * Devuelve el reformer que tenía apartado (o null): si no es el que reservó, ese lugar queda libre para la fila.
  */
-export async function closeOwnEntries(tx: Tx, studentId: string, classId: string, now: Date): Promise<boolean> {
+export async function closeOwnEntries(tx: Tx, studentId: string, classId: string, now: Date): Promise<string | null> {
   const mine = await tx
-    .select({ id: waitlistEntry.id, status: waitlistEntry.status })
+    .select({ id: waitlistEntry.id, status: waitlistEntry.status, reformerId: waitlistEntry.reformerId })
     .from(waitlistEntry)
     .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
-  if (mine.length === 0) return false;
+  if (mine.length === 0) return null;
   await tx
     .update(waitlistEntry)
     .set({ status: 'aceptada', updatedAt: now })
@@ -156,5 +190,5 @@ export async function closeOwnEntries(tx: Tx, studentId: string, classId: string
         mine.map((e) => e.id),
       ),
     );
-  return mine.some((e) => e.status === 'ofrecida');
+  return mine.find((e) => e.status === 'ofrecida')?.reformerId ?? null;
 }
