@@ -1,6 +1,9 @@
 import { redirect } from 'next/navigation';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
+import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
+import { db } from '@/db';
+import { loadSaldo, saldoTexto } from '@/lib/alumna/saldo';
 import { getAlumna } from '@/lib/alumna/session';
 
 /**
@@ -12,11 +15,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const alumna = await getAlumna();
   if (!alumna) return children;
   if (alumna.firstTime) redirect('/entrar');
+  const saldo = saldoTexto(await loadSaldo(db, alumna.id, new Date()));
   return (
     <>
       {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}
       <RefreshAlumnaSession />
-      <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }}>{children}</AlumnaShell>
+      <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
+        {children}
+      </AlumnaShell>
     </>
   );
 }

@@ -78,7 +78,8 @@ test.describe('Entrar', () => {
     await expect(hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).toBeChecked();
     await hoja.getByRole('button', { name: 'Guardar' }).click();
 
-    await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();
+    // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page).toHaveURL(/3100\/$/);
     // Ya terminó la primera vez: Entrar no se le vuelve a enseñar.
     await page.goto('/entrar');
@@ -89,7 +90,8 @@ test.describe('Entrar', () => {
     const hoja = await cuentaNueva(page, 'salta');
     await llenarDatos(hoja);
     await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();
+    // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.goto('/entrar');
     await expect(page).toHaveURL(/3100\/$/);
   });
