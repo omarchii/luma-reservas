@@ -51,7 +51,7 @@ export type MiPaquete = {
 
 export type MisClases = {
   proximas: MiClase[];
-  /** Sus paquetes vigentes en el orden de la regla 1: el primero es el que está usando. Casi siempre es uno (lectura 6). */
+  /** Sus paquetes vigentes en el orden de `paquetesVigentes` (primero los que sirven hoy; luego la regla 1): el primero es el que está usando. Casi siempre es uno (lectura 6). */
   paquetes: MiPaquete[];
   /** Sin paquetes vigentes: si nunca tuvo uno o se le venció. null si tiene. */
   sinPaquete: 'nunca' | 'vencido' | null;
@@ -60,7 +60,7 @@ export type MisClases = {
   camino: Pick<Camino, 'tomadas' | 'desde' | 'ultima' | 'metas' | 'siguiente' | 'faltan' | 'reservadasSemana'>;
 };
 
-// Sus paquetes vigentes en el orden de la regla 1 (lectura 6). Viven junto a `pickPackage`, con el mismo orden, y Congelar los usa igual.
+// Sus paquetes vigentes: primero los que sirven hoy y luego la regla 1 (lectura 6). Viven junto a `pickPackage`, con su mismo orden, y Congelar los usa igual.
 export { paqueteActual, paquetesVigentes };
 
 /** Mis clases, para la alumna de la sesión. */

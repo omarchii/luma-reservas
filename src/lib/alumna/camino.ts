@@ -45,7 +45,8 @@ export async function loadTomadas(db: DbOrTx, studentId: string): Promise<Tomada
     .innerJoin(reformer, eq(reformer.id, booking.reformerId))
     .innerJoin(teamMember, eq(teamMember.id, classSession.coachId))
     .where(and(eq(booking.studentId, studentId), eq(booking.status, 'tomada')))
-    .orderBy(desc(classSession.startsAt));
+    // Si dos empiezan a la misma hora, por la reserva: siempre salen en el mismo orden.
+    .orderBy(desc(classSession.startsAt), desc(booking.id));
   return rows.map(({ startsAt, ...r }) => ({ ...r, time: studioTime(startsAt) }));
 }
 

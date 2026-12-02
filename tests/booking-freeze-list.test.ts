@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
+import { freezeRequest } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { countPendingFreezes, listFreezeRequests } from '@/lib/booking/freeze-list';
@@ -81,6 +82,17 @@ describe('las solicitudes de pausa, para el panel', () => {
     expect(no).toMatchObject({ id: b.requestId, teamNote: 'Escríbenos y lo vemos.', diasUsados: 3, diasQuedan: 12, alAceptar: null, noSePuede: null });
     expect(no.decidedAt).toEqual(NOW);
     expect(await countPendingFreezes(db)).toBe(0);
+  });
+
+  it('dos pedidas a la misma hora salen siempre en el mismo orden (por la solicitud)', async () => {
+    const r1 = '00000000-0000-4000-8000-000000000001';
+    const r2 = '00000000-0000-4000-8000-000000000002';
+    const misma = { fromDate: '2026-12-05', toDate: '2026-12-06', reason: 'viaje', createdAt: NOW };
+    // Entra primero la del id mayor: el orden no debe depender de cómo quedaron guardadas.
+    await db.insert(freezeRequest).values({ id: r2, studentId: mariana, packageId: pMariana, ...misma });
+    await db.insert(freezeRequest).values({ id: r1, studentId: sofia, packageId: pSofia, ...misma });
+    expect((await listFreezeRequests(db, NOW)).map((x) => x.id)).toEqual([r1, r2]);
+    expect((await listFreezeRequests(db, NOW)).map((x) => x.id)).toEqual([r1, r2]);
   });
 
   it('con «Otro», el equipo ve lo que escribió', async () => {

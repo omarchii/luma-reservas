@@ -55,7 +55,8 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
     .innerJoin(student, eq(student.id, freezeRequest.studentId))
     .innerJoin(studentPackage, eq(studentPackage.id, freezeRequest.packageId))
     .where(inArray(freezeRequest.status, status))
-    .orderBy(asc(freezeRequest.createdAt));
+    // Si dos se pidieron a la misma hora, por su id: siempre salen en el mismo orden.
+    .orderBy(asc(freezeRequest.createdAt), asc(freezeRequest.id));
   if (rows.length === 0) return [];
   const accepted = await db
     .select({ packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate })

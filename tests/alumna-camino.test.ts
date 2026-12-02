@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, reformer, teamMember } from '@/db/schema';
-import { favoritos, loadCamino, mesAMes, metasDe, type Tomada } from '@/lib/alumna/camino';
+import { booking, classSession, reformer, teamMember } from '@/db/schema';
+import { favoritos, loadCamino, loadTomadas, mesAMes, metasDe, type Tomada } from '@/lib/alumna/camino';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -152,5 +152,20 @@ describe('Tu camino, de la base', () => {
     });
     expect(c.metas.filter((m) => m.lograda).map((m) => m.n)).toEqual([1]);
     expect(c.lista.map((x) => x.date)).toEqual(['2026-11-21', '2026-11-12', '2026-11-10', '2026-11-03', '2026-09-15']);
+  });
+
+  it('dos tomadas a la misma hora salen siempre en el mismo orden (por la reserva)', async () => {
+    // Un solo salón: dos clases en pie no pueden empezar a la misma hora, así que la segunda se canceló después de tomarla.
+    const una = await makeClass(db, studio, '2026-11-10', '19:00');
+    const [{ id: otra }] = await db
+      .insert(classSession)
+      .values({ localDate: '2026-11-10', startsAt: at('2026-11-10', '19:00'), durationMinutes: 50, coachId: studio.coachId, status: 'cancelada' })
+      .returning({ id: classSession.id });
+    const b1 = '00000000-0000-4000-8000-000000000001';
+    const b2 = '00000000-0000-4000-8000-000000000002';
+    await db.insert(booking).values({ id: b1, studentId: sofia, classId: una, reformerId: studio.reformers[0].id, packageId: pkg, status: 'tomada' });
+    await db.insert(booking).values({ id: b2, studentId: sofia, classId: otra, reformerId: studio.reformers[1].id, packageId: pkg, status: 'tomada' });
+    expect((await loadTomadas(db, sofia)).map((x) => x.bookingId)).toEqual([b2, b1]);
+    expect((await loadTomadas(db, sofia)).map((x) => x.bookingId)).toEqual([b2, b1]);
   });
 });

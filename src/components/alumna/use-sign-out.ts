@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { setBadge } from '@/components/alumna/avisos/push-cliente';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { NETWORK_ERROR } from '@/lib/messages';
 
@@ -19,6 +20,8 @@ export function useAlumnaSignOut() {
       setLeaving(false);
       return;
     }
+    // Sin sesión no hay avisos que contar. El aparato se borra solo en el servidor, con la sesión (lectura 5).
+    setBadge(0);
     // `replace` y no `push`: con «Atrás» no debe regresar a la pantalla de cuando tenía sesión. Además carga la página completa.
     window.location.replace('/');
   }

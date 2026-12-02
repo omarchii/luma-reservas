@@ -84,7 +84,7 @@ describe('cuando se libera un lugar', () => {
     expect(e.offerExpiresAt).toEqual(new Date(T.getTime() + 30 * MIN));
     expect((await entryOf(m.entryId)).status).toBe('esperando');
     const [n] = await noticesOf(sofia, 'lugar_liberado');
-    expect(n).toMatchObject({ title: 'Se liberó tu lugar', body: 'Mié 25 nov · 6:00 PM con Gaby', href: `/clase/${cls}` });
+    expect(n).toMatchObject({ title: 'Se liberó tu lugar', body: 'Mié 25 nov · 6:00 PM con Gaby. Tienes hasta las 9:30 AM para tomarlo.', href: `/clase/${cls}` });
   });
 
   it('salta a una cuenta desactivada, y esa no recibe nada', async () => {

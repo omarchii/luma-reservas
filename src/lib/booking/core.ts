@@ -1,6 +1,7 @@
 import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
+import { kickDelivery } from '@/lib/avisos/empujon';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { coachShortName } from './coach-name';
@@ -280,7 +281,11 @@ export async function notifyStudent(tx: DbOrTx, studentId: string, n: Notice): P
     .values({ studentId, ...n })
     .onConflictDoNothing({ target: [studentNotification.studentId, studentNotification.dedupeKey] })
     .returning({ id: studentNotification.id });
-  return rows.length > 0;
+  if (rows.length === 0) return false;
+  // Puede ir dentro de una transacción todavía abierta: el empujón espera unos segundos, y si no alcanzó a verla,
+  // la toma la vuelta del minuto.
+  kickDelivery();
+  return true;
 }
 
 /** Cómo se nombra una clase en un aviso. */

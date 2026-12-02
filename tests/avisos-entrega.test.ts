@@ -1,0 +1,497 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { classSession, pushSubscription, student, studentNotification, studentSession, waitlistEntry } from '@/db/schema';
+import { savePushDevice } from '@/lib/avisos/aparatos';
+import { CLAIM_STALE_MS, RUN_BUDGET_MS, deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
+import { savePrefs } from '@/lib/avisos/preferencias';
+import type { PushSender } from '@/lib/avisos/push';
+import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
+import { classLabel, notifyStudent } from '@/lib/booking/core';
+import { notices } from '@/lib/booking/notices';
+import { grantPackage } from '@/lib/booking/packages';
+import { joinWaitlist } from '@/lib/booking/waitlist';
+import type { EmailMessage } from '@/lib/email/drivers';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+
+vi.mock('server-only', () => ({}));
+
+/** Para simular que la base se cae al leer los aparatos (a la mitad de un aviso). */
+const baseCaida = vi.hoisted(() => ({ on: false }));
+vi.mock('@/lib/avisos/aparatos', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/avisos/aparatos')>();
+  return {
+    ...real,
+    devicesFor: async (...args: Parameters<typeof real.devicesFor>) => {
+      if (baseCaida.on) throw new Error('se cayó la base');
+      return real.devicesFor(...args);
+    },
+  };
+});
+
+let db: Db;
+let studio: Studio;
+let sofia: string;
+let emails: EmailMessage[];
+let pushes: { endpoint: string; payload: Record<string, unknown>; ttl: number; urgency: string }[];
+let pushResult: Awaited<ReturnType<PushSender>>;
+const BOOKED = at('2026-11-23', '09:00');
+const NOON = at('2026-11-23', '12:00');
+/** Pasados los 10 minutos: otra vuelta ya puede retomar lo que quedó tomado. */
+const LATER = new Date(NOON.getTime() + CLAIM_STALE_MS + 1000);
+
+const deps = (over: Partial<DeliveryDeps> = {}): DeliveryDeps => ({
+  sendEmail: async (m) => {
+    emails.push(m);
+  },
+  push: async (to, msg) => {
+    pushes.push({ endpoint: to.endpoint, payload: JSON.parse(msg.payload), ttl: msg.ttl, urgency: msg.urgency });
+    return pushResult;
+  },
+  origin: 'https://reservas.lumapilates.mx',
+  assetsBase: 'https://app.lumapilates.mx/correo',
+  ...over,
+});
+
+const row = async (id: string) => (await db.select().from(studentNotification).where(eq(studentNotification.id, id)))[0];
+const byKind = async (kind: string) => (await db.select().from(studentNotification).where(eq(studentNotification.kind, kind)))[0];
+const classRow = async (id: string) => (await db.select().from(classSession).where(eq(classSession.id, id)))[0];
+
+async function withDevice(studentId: string, endpoint = 'https://fcm.googleapis.com/fcm/send/abc') {
+  const sid = randomUUID();
+  await db.insert(studentSession).values({ id: sid, token: randomUUID(), userId: studentId, expiresAt: at('2026-12-31', '00:00') });
+  await savePushDevice(db, { studentId, sessionId: sid, raw: { endpoint, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } }, userAgent: '', now: BOOKED });
+}
+
+/** Reserva la clase de hoy a las 6 PM (deja «Reserva confirmada» en la bandeja) y le pone su recordatorio. */
+async function reservaConRecordatorio() {
+  const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+  const { bookingId, reformerNumber } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+  await notifyStudent(db, sofia, notices.recordatorio(bookingId, await classLabel(db, await classRow(cls)), reformerNumber, '2026-11-23', '2026-11-23'));
+  return { cls, bookingId };
+}
+
+beforeEach(async () => {
+  db = await createTestDb();
+  studio = await makeStudio(db);
+  sofia = await makeStudent(db);
+  await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, BOOKED);
+  emails = [];
+  pushes = [];
+  pushResult = 'ok';
+  baseCaida.on = false;
+});
+
+describe('por correo y por la app, según la tabla (lectura 18)', () => {
+  it('la reserva hecha solo queda en la campana', async () => {
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    const n = await byKind('reserva_hecha');
+    expect(n).toMatchObject({ emailResult: 'no_aplica', pushResult: 'no_aplica', deliveredAt: NOON });
+    expect(emails.map((e) => e.subject)).not.toContain('Reserva confirmada');
+  });
+
+  it('sin aparato, el recordatorio sale por correo, a su correo y con su botón a Mis clases', async () => {
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado', pushResult: 'sin_aparato' });
+    const correo = emails.find((e) => e.subject === 'Tu clase es hoy')!;
+    expect(correo.to).toBe((await db.select().from(student).where(eq(student.id, sofia)))[0].email);
+    expect(correo.html).toContain('href="https://reservas.lumapilates.mx/mis-clases"');
+  });
+
+  it('si le llegó al celular, el recordatorio no sale por correo; el push vive hasta la clase', async () => {
+    await withDevice(sofia);
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'no_hizo_falta', pushResult: 'enviado' });
+    expect(emails).toHaveLength(0);
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]).toMatchObject({ ttl: 6 * 3600, urgency: 'normal', payload: { title: 'Tu clase es hoy', href: '/mis-clases' } });
+    // Lleva cuántos no ha visto: el de la reserva y el recordatorio.
+    expect(pushes[0].payload.unread).toBe(2);
+    expect((await db.select().from(pushSubscription))[0].lastSentAt).toEqual(NOON);
+  });
+
+  it('la pausa (como la clase cancelada) sale por correo aunque le llegue al celular', async () => {
+    await withDevice(sofia);
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'enviado', pushResult: 'enviado' });
+    expect(emails).toHaveLength(1);
+    expect(pushes).toHaveLength(1);
+  });
+
+  it('la meta solo queda en la campana', async () => {
+    await notifyStudent(db, sofia, notices.meta(1, 10));
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('meta')).toMatchObject({ emailResult: 'no_aplica', pushResult: 'no_aplica' });
+    expect(emails).toHaveLength(0);
+  });
+});
+
+describe('sin horas de silencio (lectura 3)', () => {
+  it('el recordatorio de la clase de 8:00 sale cuando toca, aunque sea de madrugada', async () => {
+    const cls = await makeClass(db, studio, '2026-11-24', '08:00');
+    const { bookingId, reformerNumber } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-23', '22:50'));
+    await notifyStudent(db, sofia, notices.recordatorio(bookingId, await classLabel(db, await classRow(cls)), reformerNumber, '2026-11-24', '2026-11-23'));
+    await deliverPending(db, at('2026-11-24', '05:00'), deps());
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado', deliveredAt: at('2026-11-24', '05:00') });
+  });
+});
+
+describe('los interruptores', () => {
+  it('con el correo apagado no sale ningún correo de avisos', async () => {
+    await savePrefs(db, sofia, { email: false }, BOOKED);
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect(emails).toHaveLength(0);
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'apagado', pushResult: 'sin_aparato' });
+  });
+
+  it('con «En la app» apagado, el recordatorio sale por correo', async () => {
+    await withDevice(sofia);
+    await savePrefs(db, sofia, { app: false }, BOOKED);
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado', pushResult: 'apagado' });
+    expect(pushes).toHaveLength(0);
+  });
+
+  it('con el recordatorio apagado no sale por ningún lado, pero sí queda en la campana', async () => {
+    await withDevice(sofia);
+    await savePrefs(db, sofia, { recordatorio: false }, BOOKED);
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'apagado', pushResult: 'apagado', readAt: null });
+    expect(pushes).toHaveLength(0);
+  });
+});
+
+describe('los aparatos', () => {
+  it('sin aparato: sin_aparato; sin llaves en el servidor, igual', async () => {
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect((await byKind('recordatorio')).pushResult).toBe('sin_aparato');
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    await withDevice(sofia);
+    await deliverPending(db, NOON, deps({ push: null }));
+    expect((await byKind('pausa_no_aceptada')).pushResult).toBe('sin_aparato');
+  });
+
+  it('el que ya no existe se da de baja', async () => {
+    await withDevice(sofia);
+    pushResult = 'gone';
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect((await byKind('recordatorio')).pushResult).toBe('sin_aparato');
+    expect(await db.select().from(pushSubscription)).toHaveLength(0);
+  });
+
+  it('si el push falla, sale el correo de respaldo', async () => {
+    await withDevice(sofia);
+    pushResult = 'error';
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado', pushResult: 'fallo' });
+  });
+
+  it('se manda a cada aparato con sesión vigente', async () => {
+    await withDevice(sofia, 'https://fcm.googleapis.com/fcm/send/uno');
+    await withDevice(sofia, 'https://web.push.apple.com/dos');
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect(pushes.map((p) => p.endpoint).sort()).toEqual(['https://fcm.googleapis.com/fcm/send/uno', 'https://web.push.apple.com/dos']);
+  });
+
+  it('a los aparatos se les manda a la vez, no uno tras otro', async () => {
+    await withDevice(sofia, 'https://fcm.googleapis.com/fcm/send/uno');
+    await withDevice(sofia, 'https://web.push.apple.com/dos');
+    await reservaConRecordatorio();
+    let active = 0;
+    let most = 0;
+    const lento = deps({
+      push: async (to) => {
+        most = Math.max(most, ++active);
+        await new Promise((r) => setTimeout(r, 20));
+        active--;
+        return to.endpoint.endsWith('/uno') ? 'gone' : 'ok';
+      },
+    });
+    await deliverPending(db, NOON, lento);
+    expect(most).toBe(2);
+    // Lo de cada aparato se anota igual: el que ya no existe se da de baja y el otro guarda cuándo se le mandó.
+    expect(await db.select({ endpoint: pushSubscription.endpoint, lastSentAt: pushSubscription.lastSentAt }).from(pushSubscription)).toEqual([
+      { endpoint: 'https://web.push.apple.com/dos', lastSentAt: NOON },
+    ]);
+    expect((await byKind('recordatorio')).pushResult).toBe('enviado');
+  });
+
+  it('con la sesión vencida (sin borrar), ese aparato no recibe y sale el correo', async () => {
+    const sid = randomUUID();
+    await db.insert(studentSession).values({ id: sid, token: randomUUID(), userId: sofia, expiresAt: at('2026-11-23', '11:00') });
+    await savePushDevice(db, { studentId: sofia, sessionId: sid, raw: { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } }, userAgent: '', now: BOOKED });
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    await deliverPending(db, NOON, deps());
+    expect(pushes).toHaveLength(0);
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ pushResult: 'sin_aparato', emailResult: 'enviado' });
+  });
+
+  it('al cerrar sesión, ese aparato ya no recibe nada (lectura 5)', async () => {
+    await withDevice(sofia);
+    // Cerrar sesión borra la sesión; el aparato se va con ella (borrado en cascada).
+    await db.delete(studentSession).where(eq(studentSession.userId, sofia));
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect((await byKind('recordatorio')).pushResult).toBe('sin_aparato');
+    expect(pushes).toHaveLength(0);
+  });
+
+  it('si mandar a un aparato truena, los demás reciben el aviso y la vuelta sigue', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await withDevice(sofia, 'https://fcm.googleapis.com/fcm/send/uno');
+    await withDevice(sofia, 'https://web.push.apple.com/dos');
+    await reservaConRecordatorio();
+    const conUnoMalo = deps({
+      push: async (to, msg) => {
+        if (to.endpoint.endsWith('/uno')) throw new Error(`llave mala para ${to.endpoint}`);
+        pushes.push({ endpoint: to.endpoint, payload: JSON.parse(msg.payload), ttl: msg.ttl, urgency: msg.urgency });
+        return 'ok';
+      },
+    });
+    expect(await deliverPending(db, NOON, conUnoMalo)).toBe(2);
+    expect(pushes.map((p) => p.endpoint)).toEqual(['https://web.push.apple.com/dos']);
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'no_hizo_falta', pushResult: 'enviado', deliveredAt: NOON });
+    expect(log.mock.calls.flat().join(' ')).not.toContain('/send/uno');
+    log.mockRestore();
+  });
+
+  it('si el único aparato truena, queda fallo y sale el correo de respaldo en la misma vuelta', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await withDevice(sofia);
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps({ push: async () => { throw new Error('la red se cayó'); } }));
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado', pushResult: 'fallo', deliveredAt: NOON });
+    log.mockRestore();
+  });
+
+  it('un aviso de Ana nunca llega al aparato de Sofía', async () => {
+    await withDevice(sofia);
+    const ana = await makeStudent(db, 'Ana');
+    await notifyStudent(db, ana, notices.pausaNoAceptada(randomUUID()));
+    await deliverPending(db, NOON, deps());
+    expect((await byKind('pausa_no_aceptada')).pushResult).toBe('sin_aparato');
+    expect(pushes).toHaveLength(0);
+  });
+});
+
+describe('lo que ya no sirve (lectura 4)', () => {
+  it('si canceló, el recordatorio no sale', async () => {
+    const { bookingId } = await reservaConRecordatorio();
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId }, at('2026-11-23', '10:00'));
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
+    expect(emails).toHaveLength(0);
+  });
+
+  it('un aviso de más de 24 horas queda vencido y no sale', async () => {
+    await withDevice(sofia);
+    // Directo a la base: notifyStudent toma la hora de la base, y aquí hace falta una vieja.
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'pausa_no_aceptada', title: 'No se pudo pausar tu paquete', href: '/mis-clases', dedupeKey: 'pausa:viejo', createdAt: at('2026-11-22', '11:00') });
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
+    expect(emails).toHaveLength(0);
+    expect(pushes).toHaveLength(0);
+  });
+
+  it('«Se liberó tu lugar» que ya tomó queda vencido', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, BOOKED);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+    await db.update(waitlistEntry).set({ status: 'aceptada' }).where(eq(waitlistEntry.id, entryId));
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: `/clase/${cls}`, dedupeKey: `liberado:${entryId}` });
+    await withDevice(sofia);
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('lugar_liberado')).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
+    expect(pushes).toHaveLength(0);
+  });
+
+  it('«Se liberó tu lugar» con la oferta vigente sí sale al celular, sin correo', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, BOOKED);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+    await db.update(waitlistEntry).set({ status: 'ofrecida', offerExpiresAt: at('2026-11-23', '12:30') }).where(eq(waitlistEntry.id, entryId));
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: `/clase/${cls}`, dedupeKey: `liberado:${entryId}` });
+    await withDevice(sofia);
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('lugar_liberado')).toMatchObject({ emailResult: 'no_hizo_falta', pushResult: 'enviado' });
+    expect(pushes[0]).toMatchObject({ ttl: 30 * 60, urgency: 'high' });
+  });
+
+  it('«Se acabó el tiempo» sin aparato: nunca por correo, queda en la campana', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, BOOKED);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'tiempo_acabado', title: 'Se acabó el tiempo', href: `/clase/${cls}`, dedupeKey: `tiempo:${entryId}` });
+    await deliverPending(db, NOON, deps());
+    expect(emails).toHaveLength(0);
+    expect(await byKind('tiempo_acabado')).toMatchObject({ emailResult: 'no_aplica', pushResult: 'sin_aparato' });
+  });
+});
+
+describe('lo que no se repite (lectura 15)', () => {
+  it('una segunda vuelta no repite nada', async () => {
+    await reservaConRecordatorio();
+    expect(await deliverPending(db, NOON, deps())).toBe(2);
+    expect(await deliverPending(db, NOON, deps())).toBe(0);
+    // Solo el recordatorio va por correo (no tiene aparato); la reserva queda en la campana.
+    expect(emails).toHaveLength(1);
+  });
+
+  it('un aviso tomado por otra vuelta no se toca hasta 10 minutos después', async () => {
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    const n = await byKind('pausa_no_aceptada');
+    await db.update(studentNotification).set({ claimedAt: NOON }).where(eq(studentNotification.id, n.id));
+    expect(await deliverPending(db, new Date(NOON.getTime() + CLAIM_STALE_MS - 1000), deps())).toBe(0);
+    expect(await deliverPending(db, new Date(NOON.getTime() + CLAIM_STALE_MS + 1000), deps())).toBe(1);
+  });
+
+  it('si algo truena a la mitad, la vuelta de 10 minutos después lo manda completo, una sola vez', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await withDevice(sofia);
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    // La base se cae al leer los aparatos: no salió nada.
+    baseCaida.on = true;
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: null, pushResult: null, deliveredAt: null });
+    baseCaida.on = false;
+    await deliverPending(db, LATER, deps());
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'enviado', pushResult: 'enviado', deliveredAt: LATER });
+    expect(emails).toHaveLength(1);
+    expect(pushes).toHaveLength(1);
+    log.mockRestore();
+  });
+
+  it('al retomar un aviso que quedó a medias, lo que ya salió no sale otra vez', async () => {
+    await withDevice(sofia);
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    await reservaConRecordatorio();
+    // Así los dejó una vuelta que se cayó: el push ya había salido.
+    await db.update(studentNotification).set({ claimedAt: NOON, pushResult: 'enviado' });
+    await deliverPending(db, LATER, deps());
+    expect(pushes).toHaveLength(0);
+    // La pausa va siempre por correo; el recordatorio era de respaldo y ya le había llegado.
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'enviado', pushResult: 'enviado' });
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'no_hizo_falta', pushResult: 'enviado' });
+    expect(emails.map((e) => e.subject)).toEqual(['No se pudo pausar tu paquete']);
+  });
+
+  it('una vuelta lenta para a los 4 minutos y suelta lo que no tocó', async () => {
+    for (let i = 0; i < 3; i++) await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    // El reloj de verdad de la vuelta: cada correo «tarda» los 4 minutos completos.
+    let t = 0;
+    const lenta = deps({
+      clock: () => t,
+      sendEmail: async (m) => {
+        emails.push(m);
+        t += RUN_BUDGET_MS;
+      },
+    });
+    expect(await deliverPending(db, NOON, lenta)).toBe(1);
+    const rows = await db.select().from(studentNotification);
+    expect(rows.filter((r) => r.deliveredAt)).toHaveLength(1);
+    expect(rows.filter((r) => !r.deliveredAt).every((r) => r.claimedAt === null)).toBe(true);
+    // La siguiente vuelta los toma en seguida, sin esperar los 10 minutos.
+    expect(await deliverPending(db, NOON, deps())).toBe(2);
+    expect(emails).toHaveLength(3);
+  });
+
+  it('si otra vuelta ya lo retomó, la vieja no pisa lo que anota la nueva', async () => {
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    // Mientras esta vuelta manda el correo, otra retoma el aviso.
+    const retomada = deps({
+      sendEmail: async (m) => {
+        emails.push(m);
+        await db.update(studentNotification).set({ claimedAt: LATER });
+      },
+    });
+    expect(await deliverPending(db, NOON, retomada)).toBe(0);
+    // El push (sin aparato) se anotó antes de que la otra lo retomara; lo demás ya no.
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ claimedAt: LATER, deliveredAt: null, emailResult: null, pushResult: 'sin_aparato' });
+  });
+
+  it('la vuelta vieja que perdió la toma mientras mandaba el push ya no manda el correo', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await withDevice(sofia);
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    // El push de esta vuelta tarda tanto que otra, 10 minutos después, retoma el aviso y lo termina.
+    let nueva = 0;
+    const lenta = deps({
+      push: async (to, msg) => {
+        pushes.push({ endpoint: to.endpoint, payload: JSON.parse(msg.payload), ttl: msg.ttl, urgency: msg.urgency });
+        nueva = await deliverPending(db, LATER, deps());
+        return 'ok';
+      },
+    });
+    expect(await deliverPending(db, NOON, lenta)).toBe(0);
+    expect(nueva).toBe(1);
+    expect(emails).toHaveLength(1);
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ claimedAt: LATER, deliveredAt: LATER, emailResult: 'enviado', pushResult: 'enviado' });
+    // Perder la toma no es un error de la vuelta.
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+});
+
+describe('lo demás', () => {
+  it('a una cuenta desactivada no se le manda nada', async () => {
+    await reservaConRecordatorio();
+    await db.update(student).set({ active: false }).where(eq(student.id, sofia));
+    await deliverPending(db, NOON, deps());
+    expect(emails).toHaveLength(0);
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'apagado', pushResult: 'apagado' });
+  });
+
+  it('si el correo falla queda como fallo y no se reintenta; al registro no va su correo', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await reservaConRecordatorio();
+    const email = (await db.select().from(student).where(eq(student.id, sofia)))[0].email;
+    await deliverPending(db, NOON, deps({ sendEmail: async () => { throw new Error(`Resend no aceptó ${email}`); } }));
+    expect((await byKind('recordatorio')).emailResult).toBe('fallo');
+    expect(log.mock.calls.flat().join(' ')).not.toContain(email);
+    log.mockRestore();
+  });
+
+  it.each(['//otro.example/x', '/\\otro.example/x', 'https://otro.example/x', 'mis-clases'])(
+    'un enlace que no es de la app (%s) no sale: el correo y el push llevan al inicio de la app',
+    async (href) => {
+      await withDevice(sofia);
+      await db.insert(studentNotification).values({ studentId: sofia, kind: 'pausa_no_aceptada', title: 'No se pudo pausar tu paquete', href, dedupeKey: 'pausa:raro' });
+      await deliverPending(db, NOON, deps());
+      expect(emails).toHaveLength(1);
+      expect(emails[0].html).not.toContain('otro.example');
+      expect(emails[0].html).toContain('href="https://reservas.lumapilates.mx/"');
+      expect(pushes[0].payload.href).toBe('/');
+    },
+  );
+
+  it('con la dirección de la app mal puesta, el push sale y el correo queda como fallo, sin trabar el aviso', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await withDevice(sofia);
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    expect(await deliverPending(db, NOON, deps({ origin: 'no es una dirección' }))).toBe(1);
+    expect(pushes[0].payload.href).toBe('/mis-clases');
+    expect(emails).toHaveLength(0);
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'fallo', pushResult: 'enviado', deliveredAt: NOON });
+    log.mockRestore();
+  });
+
+  it('el aviso queda leído o no como estaba: mandar no lo marca', async () => {
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect((await row((await byKind('reserva_hecha')).id)).readAt).toBeNull();
+  });
+});

@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { PushSync } from '@/components/alumna/avisos/push-sync';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
@@ -8,6 +9,8 @@ import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
 import { safeReturn } from '@/lib/alumna/safe-return';
 import { loadSaldo, saldoTexto } from '@/lib/alumna/saldo';
 import { getAlumna } from '@/lib/alumna/session';
+import { unreadCount } from '@/lib/avisos/bandeja';
+import { pushPublicKey } from '@/lib/avisos/vapid';
 
 /**
  * Las pantallas de la app, dentro del armazón. Sin cuenta no hay armazón: cada página decide (el horario sin cuenta
@@ -22,11 +25,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
     redirect(volver === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(volver)}`);
   }
-  const saldo = saldoTexto(await loadSaldo(db, alumna.id, new Date()));
+  const [saldo, unread] = await Promise.all([loadSaldo(db, alumna.id, new Date()).then(saldoTexto), unreadCount(db, alumna.id)]);
   return (
     <>
       {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}
       <RefreshAlumnaSession />
+      {/* Pone al día este aparato para los avisos de la app y el número del ícono (2e). */}
+      <PushSync publicKey={pushPublicKey()} unread={unread} />
       <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
         {children}
       </AlumnaShell>

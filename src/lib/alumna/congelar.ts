@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage } from '@/db/schema';
@@ -135,7 +135,7 @@ export async function loadPausas(db: DbOrTx, studentId: string, now: Date): Prom
   return out;
 }
 
-/** «Congela tu paquete»: cada paquete vigente, en el orden de la regla 1 (`paquetesVigentes`, el mismo de Mis clases). */
+/** «Congela tu paquete»: cada paquete vigente, en el orden de `paquetesVigentes` (primero los que sirven hoy; luego la regla 1), el mismo de Mis clases. */
 export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Promise<PaqueteCongelable[]> {
   const rules = await getBookingRules(db);
   const today = studioDate(now);
@@ -200,13 +200,16 @@ export async function retirarPausa(db: Db, studentId: string, raw: unknown, now:
   await withdrawFreeze(db, { kind: 'alumna', id: studentId }, { studentId, requestId }, now);
 }
 
-/** «Entendido» en «No se pudo»: deja de salir en Mis clases. Tocarlo otra vez no falla. */
+/**
+ * «Entendido» en «No se pudo»: deja de salir en Mis clases. Tocarlo otra vez no falla y no cambia nada:
+ * se queda la hora de la primera vez.
+ */
 export async function entendidoPausa(db: DbOrTx, studentId: string, raw: unknown, now: Date): Promise<void> {
   const { requestId } = parseInput(requestSchema, raw);
   const rows = isUuid(requestId)
     ? await db
         .update(freezeRequest)
-        .set({ seenAt: now })
+        .set({ seenAt: sql`coalesce(${freezeRequest.seenAt}, ${now.toISOString()}::timestamptz)` })
         .where(and(eq(freezeRequest.id, requestId), eq(freezeRequest.studentId, studentId), eq(freezeRequest.status, 'no_aceptada')))
         .returning({ id: freezeRequest.id })
     : [];
