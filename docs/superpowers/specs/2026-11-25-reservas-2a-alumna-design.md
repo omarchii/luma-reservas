@@ -295,7 +295,7 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 | Horario por semana | `/` | El cuadro de la semana (WAqhy…) | 10 · Horario por semana |
 | Filtro de coach | `/` | Como lo trae Horario (WAqhy…) | Caritas junto al título (9 y 10) |
 | Elegir lugar | `/clase/[id]` | Elegir lugar, en hoja (WAqhy…) | 11 · Elegir lugar (la columna derecha) |
-| Sin clases: el aviso, una vez | `/clase/[id]` | Ventana al centro (96FYU…) | 15 |
+| Sin clases: el aviso, una vez cada vez que se le acaban | `/clase/[id]` | Ventana al centro (96FYU…) | 15 |
 | Sin clases: las siguientes veces | `/clase/[id]` | Elegir lugar con el botón apagado (96FYU…) | 16 |
 | Lugar tomado | `/clase/[id]` | `conflicto` (`cel2`) | El mismo aviso en la columna (`app`) |
 | Reserva hecha | Tras reservar | Reserva hecha (WAqhy…; 96FYU… si viene de pagar) | 12 · Reserva hecha |
@@ -464,7 +464,7 @@ Un plan y una rama cada uno, en este orden. Cada uno termina con sus pruebas en 
 |---|---|---|
 | **2a · Datos y reglas** | Las tablas de reformers, horario, clases, paquetes, movimientos, reservas, lista de espera, pausas y la bandeja de avisos (`student_notification`); `student` en su forma mínima; el módulo `src/lib/booking/`; el ajuste `reglasReservas`; el paso del reloj; `reservas:cargar` y `reservas:paquete`. | Todas las reglas de la sección 4 pasan sus pruebas, sin ninguna pantalla. |
 | **2b · Entrar y armazón** | La segunda dirección en el proxy; las cuentas de alumna con código y Google; Entrar, el código, Tus datos y Conócete, con el paso a paso armado desde una lista; el armazón de celular y de computadora con su menú; manifiesto y service worker; el horario real en `reservas:cargar`. | Una alumna entra por `reservas.` en celular y computadora, y lo de cada lado da 404 en el otro. |
-| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?» y Paquetes. | Reserva de punta a punta en los dos anchos. |
+| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez cada vez que se le acaban y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?» y Paquetes. | Reserva de punta a punta en los dos anchos. |
 | **2d · Mis clases** | Mis clases, cambiar de lugar y de clase, cancelar, Tu camino con metas y congelar con sus estados. | Cambiar, cancelar y pedir una pausa de punta a punta. |
 | **2e · Lista de espera y avisos** | La lista de espera con su oferta; la campana y Tus avisos; los correos; el push y su permiso; los recordatorios del reloj. | La oferta corre completa y cada aviso de la sección 7 sale por donde debe. |
 | **2f · La cuenta y pulido** | Mis datos y salud, elegir qué me avisan, Escríbenos, Términos y privacidad, instalar, y el repaso de fidelidad de todas las pantallas. | Todas las pantallas de la sección 5 pasan fidelidad y accesibilidad. |

@@ -168,6 +168,9 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `loadClase()`, `creditFor()`, tipos `Clase`, `Seat`, `Credit` | `src/lib/alumna/clase.ts` | Los lugares de una clase y si tiene clase para esa fecha. **El 2d** los usa en «cambiar de lugar». |
 | `loadPlans()`, `planFrom()`, `formatMXN()`, `trialPrice()`, `hasTakenClass()` | `src/lib/alumna/precios.ts` | Los precios. **El 3** agrega aquí lo de comprar. |
 | `loadEstudio()`, tipo `Estudio` | `src/lib/alumna/estudio.ts` | Lo que dura una clase y cuántas caben (la vitrina). |
+| `cityState()` | `src/lib/settings/address.ts` | Ciudad y estado del estudio, para la vitrina. |
+| `MESES`, `DIAS`, `DIAS_TITULO`, `DOW`, `MES_CORTO` | `src/lib/alumna/fechas.ts` (`MES_CORTO` es `MONTHS` de `src/lib/booking/time.ts`) | **Los únicos** nombres de meses y días; sin `db`, se pueden importar en el navegador. |
+| `ET` | `src/components/alumna/et.ts` | La clase del renglón chico en mayúsculas. |
 | `AppColumns` con `railLabel` y `railDesktopOnly` | `src/components/alumna/shell.tsx` (del 2b) | El nombre de la columna derecha y si sale solo en computadora. |
 | `takenReformers()` | `src/lib/booking/core.ts` | **La única cuenta de lugares**: reservas en pie y ofertas. La usan reservar (`freeReformers`), el horario y Elegir lugar. **El 3** suma aquí el lugar apartado mientras paga (regla 14 de la spec), y en ningún otro lado. |
 | `reservar()`, `loadHecha()`, `loadRail()`, `readPreferences()`, `saveScheduleView()`, `noClassesNoticeDue()`, `markNoClassesNotice()`, `lastPackage()` | `src/lib/alumna/` | Reservar, la reserva hecha, la columna derecha, las preferencias, el aviso de «sin clases» (una vez cada vez que se le acaban) y el último paquete. |
@@ -175,7 +178,7 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `HorarioConCuenta` | `src/app/alumna/(app)/horario-con-cuenta.tsx` | El horario con cuenta, con hueco para la columna derecha (`rail`) y para lo que va encima (`overlay`). **El 2d** lo usa con el aviso «Elige tu nueva clase». |
 | `HorarioView`, `useHorarioParam()` | `src/components/alumna/horario/` | La vista del horario y su estado en la dirección. |
 | `CoachAvatar`, `Salon`, `SaldoCard`, `AModal`, `AModalTitle`, `Papelitos`, `Hora` | `src/components/alumna/` | Piezas nuevas de la línea. |
-| `InstallSteps`, `installDevice()` | `src/components/alumna/reservar/pon-luma.tsx`, `src/lib/alumna/instalar.ts` | Los pasos de instalar. **El 2f** los usa en `/cuenta/instalar`. |
+| `InstallSteps`, `useInstallDevice()`, `installDevice()` | `src/components/alumna/reservar/pon-luma.tsx`, `src/lib/alumna/instalar.ts` | Los pasos de instalar. **El 2f** los usa en `/cuenta/instalar`. |
 | `pedirPermisoDeAvisos()` | `src/components/alumna/reservar/permiso-avisos.ts` | Lo que hace «Sí, avísame». **El 2e** le agrega guardar el aparato. |
 | `ASheetHeader` con `compact` | `src/components/alumna/sheet.tsx` (del 2b) | Título de 24 px en celular, como las hojas del diseño. |
 | `Vitrina` con `cabecera` y `abajo` | `src/components/alumna/vitrina.tsx` (del 2b) | Lo que va en la cabecera del horario sin cuenta y lo que va abajo, a todo lo ancho. |
@@ -5432,7 +5435,7 @@ git commit -m "Alumnas: la pestaña Paquetes, solo con paquetes y precios"
 
 Para los paquetes que siguen:
 
-- **2d:** «cambiar de clase» usa `HorarioConCuenta` con su aviso «Elige tu nueva clase» en `overlay` y, para la clase nueva, `loadClase`; «cambiar de lugar» usa `Salon`. Mis clases enseña el saldo con `loadSaldo` y `saldoTexto`. `/mis-clases` es a donde llevan «Ver mis clases», «Ver mi reserva», el pase de Tu cuenta y «2 clases más esta semana».
+- **2d:** «cambiar de clase» usa `HorarioConCuenta` con su aviso «Elige tu nueva clase» en `overlay` y, para la clase nueva, `loadClase`; «cambiar de lugar» usa `Salon`. Las tarjetas de Mis clases salen de `paquetes` (plan del 2d), no de `loadSaldo`; `loadSaldo` y `saldoTexto` son del menú y del pase de Tu cuenta. `/mis-clases` es a donde llevan «Ver mis clases», «Ver mi reserva», el pase de Tu cuenta y «2 clases más esta semana».
 - **2e:** tocar una clase llena (hoy no se toca) lleva a «Esta clase está llena» con la lista de espera; `loadClase` hoy dice «Esta clase está llena.» en `closed`: cambiarlo ahí. «Sí, avísame» llama a `pedirPermisoDeAvisos()` (`src/components/alumna/reservar/permiso-avisos.ts`): agregarle guardar el aparato cuando el permiso se da. Los correos de «Reserva hecha» (la ventana ya dice «Te mandamos la confirmación a tu correo»). Una oferta para ella en esa clase (la que aparta su reformer) aún no sale en Elegir lugar.
 - **2f:** `/cuenta/instalar` usa `InstallSteps` y `useInstallDevice` (`src/components/alumna/reservar/pon-luma.tsx`) y agrega su renglón a `MENU`; lo de computadora (QR) está por dibujar. Las transiciones de vista entre el horario, Elegir lugar y Reserva hecha. El repaso de fidelidad de todas las pantallas.
 - **3:** el lugar apartado mientras paga (regla 14 de la spec) se cuenta en `takenReformers` (`src/lib/booking/core.ts`) y en ningún otro lado: así el horario, Elegir lugar y reservar lo ven igual. En el horario sin cuenta, los precios se tocan y llevan a elegir plan (`PlanCards`); «Comprar paquete» y «Regalar clases» en la columna derecha (`rail-inicio.tsx`); «Tu último paquete» con «Comprar otro igual» en el aviso de sin clases (`sin-clases.tsx`); comprar en Paquetes; «Pagos y recibos» en el menú. Cada lugar tiene su comentario.
