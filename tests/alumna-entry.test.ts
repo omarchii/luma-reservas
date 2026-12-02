@@ -8,7 +8,7 @@ describe('a dónde regresar al terminar de entrar', () => {
     expect(safeReturn(path)).toBe(path);
   });
 
-  it.each([undefined, null, '', 'clase/1', '//otro.mx', 'https://otro.mx', '/\\otro.mx', '/ir?a=https://otro.mx', '/entrar', '/entrar?volver=/', '/api/alumna/auth/ok', '/alumna/entrar', '/panel', '/_next/x'])(
+  it.each([undefined, null, '', 'clase/1', '//otro.mx', 'https://otro.mx', '/\\otro.mx', '/ir?a=https://otro.mx', '/entrar', '/entrar?volver=/', '/api/alumna/auth/ok', '/alumna/entrar', '/panel', '/_next/x', '/sw.js', '/manifest.webmanifest', '/sin-conexion'])(
     '%j lleva al horario',
     (path) => {
       expect(safeReturn(path)).toBe('/');

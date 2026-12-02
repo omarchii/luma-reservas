@@ -12,7 +12,7 @@ test.describe('App instalable', () => {
     expect(res.status).toBe(200);
     expect(res.type).toContain('application/manifest+json');
     const manifest = JSON.parse(res.text) as { icons: { src: string; purpose: string }[] };
-    expect(manifest).toMatchObject({ name: 'LÜMA Pilates', short_name: 'LÜMA', start_url: '/', scope: '/', display: 'standalone', theme_color: '#f9f3e8' });
+    expect(manifest).toMatchObject({ id: '/', name: 'LÜMA Pilates', short_name: 'LÜMA', start_url: '/', scope: '/', display: 'standalone', background_color: '#f9f3e8', theme_color: '#f9f3e8' });
     expect(manifest.icons.map((i) => i.purpose).sort()).toEqual(['any', 'any', 'maskable']);
     for (const icon of manifest.icons) {
       const img = await pedir(page, icon.src);

@@ -20,6 +20,8 @@
 
 ## Avance de la ejecución (checkpoint del 2026-12-01)
 
+**El 2b terminó el 2026-12-01 y está unido a `reservas-2` (`ea14249`, C4).** Lo que sigue es el registro de cómo se hizo.
+
 **Para la sesión que sigue: leer esta sección antes que nada.** Se ejecuta con subagent-driven-development: un agente por tarea, revisión contra el plan y revisión de calidad (Opus en high, aparte), y arreglos con el mismo agente hasta que las dos pasen.
 
 | Tarea | Estado | Commits |
@@ -34,7 +36,46 @@
 | 8 Salud | Hecha y revisada | `51d2280`, `a02ca7e` |
 | 9 Piezas de la línea | Hecha y revisada (en worktree aparte, unida) | `844bc96`, `1bcd4b4`, `ff89e20`, unión `68a90df` |
 | 16 Horario real | Hecha y revisada (en worktree aparte, unida) | `a1c3571`, unión `410a4a4` |
-| 10 a 15 | Faltan, en fila (puerto 3100) | — |
+| 10 Pruebas en las dos direcciones | Hecha y revisada (2026-12-01) | `2adab5a` |
+| 11 La primera vez | Hecha y revisada | `403be42`, `b206505`; arreglos `465e5f3` |
+| 12 Armazón y menú | Hecha y revisada | `b65b01c` |
+| 13 Tu cuenta y cerrar sesión | Hecha y revisada | `73a3c53`, `32d4662`, `d275f23` |
+| 14 App instalable | Hecha y revisada | `71ce85c`; menores `a6fea72` |
+| 15 Fidelidad, README y CI | Hecha y revisada (más la revisión final de 10 a 15) | `c0b162d`, `0338541`, `a0262db`, `054bfd7` |
+| Unión a `reservas-2` (**C4**) | 2026-12-01, árbol idéntico al de `reservas-2b` probado | `ea14249` |
+
+**Cierre del 2b (2026-12-01, tareas 10 a 15).** Antes de la 10, `583d89a`: el error de OAuth pasa al registro solo en minúsculas («invalid_grant»), pedido por el usuario. Al final: lint 0 errores, `tsc` limpio, lógica 1289/1289, `test:pg` 13/13, `build` sale con 0, navegador 187 pasan y 33 se saltan (las capturas y los saltos por ancho del panel), sin 429.
+
+Lo que cambió respecto al texto de las tareas 10 a 15:
+
+- **T10:** son 10 pruebas de direcciones (5 por ancho), no 8.
+- **T11:**
+  - El `errorCallbackURL` de Google es `/entrar?volver=…`: Better Auth agrega su propio `?error=` y con `?error=google` llegaría una lista. Cualquier `error` enseña el mismo aviso fijo, y solo si Google está prendido.
+  - `safeReturn` acepta cualquier cosa: lo que no es texto (un `volver` repetido) lleva a `/`.
+  - Salir o caer en el respaldo conserva `volver`.
+  - En este proyecto `rounded-xl` y `rounded-2xl` miden 28 px y `rounded-lg` 22 px (`globals.css`): las piezas usan `rounded-[Npx]` cuando el diseño da el radio.
+- **T12:** `usePathname()` da la ruta del navegador aunque el proxy reescriba a `/alumna/…` (comprobado; las páginas de `(app)` son dinámicas). Al salir, `location.replace('/')`, para que «atrás» no regrese a la sesión.
+- **T13:** la prueba de cerrar sesión vuelve a poner la cookie vieja y comprueba que el servidor ya no la acepta.
+- **T14:** no se agrega `manifest` al `metadata`: el `<link rel="manifest">` que pone `src/app/manifest.ts` ya sale una vez y por la dirección de la alumna da el suyo. La caché del service worker lleva el hash de la página «Sin conexión» (`src/lib/alumna/offline-page.ts`) y solo atiende navegaciones `GET`.
+- **T15:** el `foto()` de `capturas.alumna.ts` del plan se quedaba esperando un diálogo que no existe en `/` ni en `/cuenta`; el código cuenta antes los diálogos.
+
+**Deuda que deja (anotada en las revisiones):**
+
+- Un reenvío de código fallido pinta las casillas como si el código estuviera mal.
+- «Ahora no…» de Conócete se apaga durante su acción y el foco se pierde.
+- Con cuenta en pausa, entrar con Google enseña el aviso genérico de Google.
+- Presupuesto de límites en las pruebas de navegador: unas 15 entradas con código por corrida contra 20 por minuto por IP. Si los paquetes siguientes agregan entradas, conviene una variable solo de pruebas que suba los límites.
+- La sesión se renueva una vez por carga completa: una app instalada abierta varios días no la renueva hasta recargar. Se puede renovar con `visibilitychange`.
+- Si falla borrar la sesión al salir, Better Auth responde éxito igual: la fila dura hasta que vence.
+- Service worker: sin `navigationPreload`, y al activarse borra toda otra caché. Los dos los ve el 2e.
+- El manifiesto fija `orientation: 'portrait'`, que traba las tabletas Android (pregunta de diseño).
+- `Vitrina` trae fijos «50 minutos» y «máximo 5 personas»: el 2c debe leerlos de `schedule_slot.duration_minutes` y de los reformers.
+
+**Para los paquetes siguientes:**
+
+- **2c:** `requireAlumna` y la redirección del layout de `(app)` mandan a `/entrar` sin `volver`; al proteger `/clase/[id]`, pasarlo. El saldo va en `pass` del layout de `(app)`. La columna derecha (`<aside>`) necesitará su `aria-label`.
+- **2e:** la campana va en `bell`. **Su plan (`reservas-2e-avisos`) quedó viejo:** dice `luma-sin-conexion-v1` y no trae la revisión de `GET`; debe importar `OFFLINE_HASH` de `@/lib/alumna/offline-page`.
+- **2f:** el grupo «Tu cuenta» del menú aparece solo cuando `MENU` tenga renglones.
 
 **Lo que cambió respecto al texto de las tareas** (ya está en el código; las tareas 10 a 15 lo deben respetar):
 
