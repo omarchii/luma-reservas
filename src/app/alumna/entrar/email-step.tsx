@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
-import { CirclePause, WifiOff } from 'lucide-react';
-import { AButtonError } from '@/components/alumna/button-error';
+import { CirclePause } from 'lucide-react';
+import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
@@ -120,9 +120,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
             Enviarme un código
           </AButton>
           {failed?.button === 'correo' ? (
-            <AButtonError id="correo-falla" icon={WifiOff}>
-              {failed.text}
-            </AButtonError>
+            <ASinInternet id="correo-falla" />
           ) : null}
         </div>
       </form>
@@ -135,9 +133,11 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
               Continuar con Google
             </AButton>
             {failed?.button === 'google' ? (
-              <AButtonError id="google-falla" icon={failed.text === ALUMNA_NETWORK_ERROR ? WifiOff : undefined}>
-                {failed.text}
-              </AButtonError>
+              failed.text === ALUMNA_NETWORK_ERROR ? (
+                <ASinInternet id="google-falla" />
+              ) : (
+                <AButtonError id="google-falla">{failed.text}</AButtonError>
+              )
             ) : null}
           </div>
         </>
