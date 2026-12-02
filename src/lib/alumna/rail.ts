@@ -1,0 +1,51 @@
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { booking, classSession, reformer } from '@/db/schema';
+import { getBookingRules } from '@/lib/booking/rules';
+import { addDays, studioDate, studioTime } from '@/lib/booking/time';
+import type { PhotoStorage } from '@/lib/photos/storage';
+import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
+
+/*
+ * La columna derecha del horario en computadora, con cuenta (lectura 16 del plan del 2c). Solo lee.
+ * Las clases tomadas se cuentan como en `clock.ts` (las metas de la regla 12): reservas en estado `tomada`.
+ */
+
+export type Proxima = { classId: string; day: DayParts; time: string; coach: CoachView; reformer: number };
+export type Rail = { proxima: Proxima | null; /** Las demás que tiene esta semana (hoy a 6 días). */ mas: number; tomadas: number; metas: number[] };
+
+/** Abajo de las metas: cuánto le falta para la siguiente. */
+export function caminoTexto(tomadas: number, metas: number[]): string {
+  const i = metas.findIndex((m) => m > tomadas);
+  if (i < 0) return `Llegaste a tu meta de ${metas.at(-1)} clases.`;
+  const falta = metas[i] - tomadas;
+  return `${falta === 1 ? 'Te falta 1' : `Te faltan ${falta}`} para llegar a tu ${i === 0 ? 'primera' : 'siguiente'} meta.`;
+}
+
+/** Lo de la columna derecha del horario en computadora (`railPc` del diseño). */
+export async function loadRail(db: DbOrTx, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Rail> {
+  const today = studioDate(now);
+  const rules = await getBookingRules(db);
+  const proximas = await db
+    .select({ classId: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId, number: reformer.number })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .innerJoin(reformer, eq(reformer.id, booking.reformerId))
+    .where(and(eq(booking.studentId, studentId), eq(booking.status, 'reservada'), gt(classSession.startsAt, now)))
+    .orderBy(asc(classSession.startsAt));
+  const [{ tomadas }] = await db
+    .select({ tomadas: sql<number>`count(*)::int` })
+    .from(booking)
+    .where(and(eq(booking.studentId, studentId), eq(booking.status, 'tomada')));
+  const first = proximas[0];
+  if (!first) return { proxima: null, mas: 0, tomadas, metas: rules.metas };
+  const finSemana = addDays(today, 6);
+  const semana = proximas.filter((p) => p.localDate <= finSemana).length;
+  const [coach] = await coachViews(db, [first.coachId], opts.storage);
+  return {
+    proxima: { classId: first.classId, day: dayParts(first.localDate, today), time: studioTime(first.startsAt), coach, reformer: first.number },
+    mas: Math.max(0, semana - (first.localDate <= finSemana ? 1 : 0)),
+    tomadas,
+    metas: rules.metas,
+  };
+}
