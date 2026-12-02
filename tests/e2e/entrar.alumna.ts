@@ -180,7 +180,7 @@ test.describe('Entrar, sin internet', () => {
     try {
       await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
       await expect(hoja.getByText('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.')).toBeVisible();
-      await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toHaveAttribute('aria-invalid', 'true');
+      await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toHaveAccessibleDescription('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.');
     } finally {
       await context.setOffline(false);
     }

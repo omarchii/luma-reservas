@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
-import { WifiOff } from 'lucide-react';
+import { CirclePause, WifiOff } from 'lucide-react';
 import { AButtonError } from '@/components/alumna/button-error';
 import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
@@ -89,7 +89,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
     <>
       <ASheetHeader title="Qué gusto verte." lead="Con tu correo entras a tu cuenta o creas una nueva." />
       {notice ? (
-        <ANotice tone="error">
+        <ANotice tone="error" icon={notice.paused ? CirclePause : undefined}>
           {notice.text}
           {notice.paused && whatsapp ? (
             <>

@@ -1,7 +1,7 @@
 'use client';
 
-import { Info, WifiOff } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Clock, Info, WifiOff } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError } from '@/components/alumna/button-error';
 import { ACodeInput } from '@/components/alumna/code-input';
@@ -44,6 +44,14 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     return () => clearTimeout(timer);
   }, [wait]);
 
+  // Al vencer el código, el foco va al botón que lo reemplaza; al reenviar bien, vuelve a las casillas.
+  const wasDead = useRef(false);
+  useEffect(() => {
+    if (dead) document.getElementById('otro-codigo')?.focus();
+    else if (wasDead.current) document.getElementById('codigo')?.focus();
+    wasDead.current = dead;
+  }, [dead]);
+
   async function check(value: string) {
     setBusy(true);
     setError(null);
@@ -80,11 +88,10 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     if (resending) return;
     setResending(true);
     setResendFailed(false);
-    if (!dead) setError(null);
     const { error: failed } = await alumnaAuthClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }).catch(offline);
     setResending(false);
     if (failed) {
-      if (!failed.status) setResendFailed(true);
+      if (dead && !failed.status) setResendFailed(true);
       else setError(authMessage(failed));
       return;
     }
@@ -102,7 +109,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
         <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         {error ? (
           <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-center text-sm leading-[1.4] font-medium text-em">
-            <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
+            {dead ? <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.8} /> : <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />}
             {error}
           </p>
         ) : null}
@@ -113,7 +120,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
       {dead ? (
         <>
           <div className="flex flex-col gap-2">
-            <AButton block onClick={resend} loading={resending} failed={resendFailed} aria-describedby={resendFailed ? 'reenvio-falla' : undefined}>
+            <AButton id="otro-codigo" block onClick={resend} loading={resending} failed={resendFailed} aria-describedby={resendFailed ? 'reenvio-falla' : undefined}>
               Enviarme otro código
             </AButton>
             {resendFailed ? (
@@ -140,7 +147,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
           </ATextLink>
         </div>
       )}
-      <p className="text-center text-sm leading-normal text-(--a-txt2)">{CODE_NOT_ARRIVED}</p>
+      {dead ? null : <p className="text-center text-sm leading-normal text-(--a-txt2)">{CODE_NOT_ARRIVED}</p>}
     </>
   );
 }

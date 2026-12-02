@@ -45,7 +45,7 @@ export function ACodeInput({ value, onChange, onComplete, disabled, error, shake
         autoFocus
         aria-invalid={error ? true : undefined}
         aria-describedby={errorId}
-        className="peer absolute inset-0 z-10 size-full cursor-text text-base opacity-0 disabled:cursor-progress"
+        className={cn("peer absolute inset-0 z-10 size-full cursor-text text-base opacity-0", dim ? "disabled:cursor-not-allowed" : "disabled:cursor-progress")}
       />
       {/* La key cambia con cada error: así la animación de sacudirse corre otra vez. */}
       <div aria-hidden key={shake} className={cn('flex gap-2 peer-focus:[&>[data-next]]:shadow-[0_0_0_2px_var(--ink)]', shake > 0 && error && 'a-tiembla', (error || value.length === LENGTH) && 'peer-focus-visible:[&>span]:shadow-[0_0_0_2px_var(--ink)]')}>

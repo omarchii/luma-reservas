@@ -10,6 +10,23 @@ import type { InApp } from '@/lib/alumna/in-app';
 
 export const COPY_FAILED = 'No pudimos copiarla. Mantén presionada la barra de arriba para copiarla.';
 
+/** Respaldo para navegadores sin `navigator.clipboard` (los de Instagram o Facebook en Android a veces). */
+function copyFallback(text: string): boolean {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(area);
+  area.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
 /**
  * Dentro de Instagram o Facebook (dibujo `entrarN`, `instaF: 'primero'`): primero se le dice cómo abrirla en su
  * navegador, donde sí se guarda la sesión. Si prefiere, sigue aquí con el correo.
@@ -19,12 +36,15 @@ export function InAppStep({ inApp, onStay }: { inApp: NonNullable<InApp>; onStay
 
   async function copy() {
     setState('idle');
+    const url = window.location.href;
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(window.location.href);
-      setState('copied');
+      await navigator.clipboard.writeText(url);
+      ok = true;
     } catch {
-      setState('failed');
+      ok = copyFallback(url);
     }
+    setState(ok ? 'copied' : 'failed');
   }
 
   return (
