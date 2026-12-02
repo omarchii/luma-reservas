@@ -62,3 +62,22 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
   });
 }
+
+test.describe('El horario sin cuenta', () => {
+  test('el horario, los precios y Entrar; tocar una clase lleva a Entrar', async ({ page }) => {
+    await visit(page, '/');
+    await expect(page.getByRole('link', { name: 'Entrar', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: esComputadora(page) ? 'Precios' : 'Elige tu plan' })).toBeVisible();
+    if (esComputadora(page)) {
+      await expect(page.getByRole('region', { name: 'Las clases de la semana' })).toBeVisible();
+      await expect(page.getByText('¿Primera vez en LÜMA?')).toBeVisible();
+    } else {
+      await expect(page.getByRole('button', { name: 'Elegir coach' })).toBeVisible();
+      await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(1).click();
+    }
+    await revisarAccesibilidad(page);
+    await page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/entrar\?volver=%2Fclase%2F/);
+    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+  });
+});
