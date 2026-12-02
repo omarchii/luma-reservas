@@ -1,7 +1,7 @@
 import './_env';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
-import { desc, eq, lte } from 'drizzle-orm';
+import { asc, desc, eq, gte, lte } from 'drizzle-orm';
 import sharp from 'sharp';
 
 const URL = 'pglite:./.pglite-e2e';
@@ -105,6 +105,17 @@ async function main() {
     }
     // Nora nunca ha tenido paquete. Sus pruebas solo miran: la comparten los dos anchos.
     await db.insert(student).values(otra('nunca@prueba.mx', 'Nora'));
+
+    // Dos clases con un solo lugar libre (4 de 5 ocupados), para probar «Esta clase está llena.» (reservar.alumna.ts):
+    // la última clase del tercer y del cuarto día con clases desde mañana, una por ancho. Se ven como «Último lugar».
+    const fechas = (await db.selectDistinct({ d: classSession.localDate }).from(classSession).where(gte(classSession.localDate, addDays(hoy, 1))).orderBy(asc(classSession.localDate))).map((r) => r.d);
+    const relleno = Array.from({ length: 4 }, (_, i) => otra(`relleno${i + 1}@prueba.mx`, 'Relleno'));
+    await db.insert(student).values(relleno);
+    for (const r of relleno) await grantPackage(db, sistema, { studentId: r.id, typeKey: '12' }, ahora);
+    for (const fecha of [fechas[2], fechas[3]]) {
+      const [clase] = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(desc(classSession.startsAt)).limit(1);
+      for (const r of relleno) await book(db, { kind: 'alumna', id: r.id }, { studentId: r.id, classId: clase.id }, ahora);
+    }
 
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });
