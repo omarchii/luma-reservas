@@ -1,0 +1,214 @@
+import { and, asc, desc, eq, gt, gte, inArray, lte } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db, DbOrTx } from '@/db';
+import { booking, classSession, creditMovement, freezeRequest, studentPackage } from '@/db/schema';
+import { loadPackages } from '@/lib/booking/core';
+import { paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
+import { FREEZE_REASONS, effectiveSpan, requestFreeze, withdrawFreeze, type FreezeReason } from '@/lib/booking/freeze';
+import { getBookingRules } from '@/lib/booking/rules';
+import { addDays, studioDate, studioTime } from '@/lib/booking/time';
+import { UserFacingError } from '@/lib/errors';
+import { isUuid, parseInput } from '@/lib/validation';
+import type { ReservaEnPausa } from './pausa';
+
+/** Cómo está la pausa de un paquete, para Mis clases (lectura 12). */
+export type Pausa =
+  | {
+      estado: 'revision';
+      requestId: string;
+      from: string;
+      to: string;
+      /** Los días que pidió. */
+      dias: number;
+      motivo: FreezeReason;
+      motivoTexto: string | null;
+      /** Cuándo vencería si se acepta hoy (si ya empezó, cuenta desde hoy, como `resolveFreeze`). */
+      venceria: string;
+      /** Sus clases de esas fechas que siguen reservadas: las que regresarían. */
+      reservas: ReservaEnPausa[];
+    }
+  | { estado: 'pausa'; requestId: string; from: string; to: string; vence: string; /** Las clases de esas fechas que regresaron a su paquete. */ reservas: ReservaEnPausa[] }
+  | { estado: 'no'; requestId: string; from: string; to: string; nota: string | null };
+
+/** Un paquete vigente, con lo que pinta «Congela tu paquete». */
+export type PaqueteCongelable = {
+  id: string;
+  name: string;
+  classes: number | null;
+  startsOn: string;
+  expiresOn: string;
+  /** Sus pausas aceptadas: el calendario no deja cruzarlas. */
+  pauses: { from: string; to: string }[];
+  diasUsados: number;
+  diasQuedan: number;
+  pausa: Pausa | null;
+  /** Por qué no puede pedir una pausa ahora, o null si sí puede. */
+  problema: string | null;
+  /** Sus clases reservadas de este paquete que todavía no empiezan (las que regresarían). */
+  reservas: ReservaEnPausa[];
+};
+
+const toReserva = (r: { bookingId: string; date: string; startsAt: Date }): ReservaEnPausa => ({ bookingId: r.bookingId, date: r.date, time: studioTime(r.startsAt) });
+
+/** Sus reservas en pie de ese paquete en esas fechas que todavía no empiezan: las que regresarían si se acepta. */
+async function siguenReservadas(db: DbOrTx, packageId: string, from: string, to: string, now: Date): Promise<ReservaEnPausa[]> {
+  const rows = await db
+    .select({ bookingId: booking.id, date: classSession.localDate, startsAt: classSession.startsAt })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(
+      and(
+        eq(booking.packageId, packageId),
+        eq(booking.status, 'reservada'),
+        eq(classSession.status, 'programada'),
+        gte(classSession.localDate, from),
+        lte(classSession.localDate, to),
+        gt(classSession.startsAt, now),
+      ),
+    )
+    .orderBy(asc(classSession.startsAt));
+  return rows.map(toReserva);
+}
+
+/** Las reservas de ese paquete en esas fechas que regresaron por la pausa (su movimiento `pausa`). */
+async function regresaron(db: DbOrTx, packageId: string, from: string, to: string): Promise<ReservaEnPausa[]> {
+  const rows = await db
+    .select({ bookingId: booking.id, date: classSession.localDate, startsAt: classSession.startsAt })
+    .from(creditMovement)
+    .innerJoin(booking, eq(booking.id, creditMovement.bookingId))
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(and(eq(creditMovement.packageId, packageId), eq(creditMovement.reason, 'pausa'), gte(classSession.localDate, from), lte(classSession.localDate, to)))
+    .orderBy(asc(classSession.startsAt));
+  return rows.map(toReserva);
+}
+
+/** El estado de la pausa de cada paquete de la alumna, a la hora `now`. */
+export async function loadPausas(db: DbOrTx, studentId: string, now: Date): Promise<Map<string, Pausa>> {
+  const today = studioDate(now);
+  const rows = await db
+    .select({
+      id: freezeRequest.id,
+      packageId: freezeRequest.packageId,
+      from: freezeRequest.fromDate,
+      to: freezeRequest.toDate,
+      reason: freezeRequest.reason,
+      reasonNote: freezeRequest.reasonNote,
+      status: freezeRequest.status,
+      note: freezeRequest.teamNote,
+      seenAt: freezeRequest.seenAt,
+      expiresOn: studentPackage.expiresOn,
+    })
+    .from(freezeRequest)
+    .innerJoin(studentPackage, eq(studentPackage.id, freezeRequest.packageId))
+    .where(eq(freezeRequest.studentId, studentId))
+    .orderBy(desc(freezeRequest.createdAt));
+  const out = new Map<string, Pausa>();
+  for (const packageId of new Set(rows.map((r) => r.packageId))) {
+    const mine = rows.filter((r) => r.packageId === packageId);
+    const rev = mine.find((r) => r.status === 'en_revision');
+    if (rev) {
+      // Lo que pasaría si se acepta hoy: si ya empezó, cuenta desde hoy (`effectiveSpan`, lo mismo que `resolveFreeze`).
+      const ef = effectiveSpan({ fromDate: rev.from, toDate: rev.to }, today);
+      const venceria = ef.from <= ef.to ? addDays(rev.expiresOn, spanDays(ef.from, ef.to)) : rev.expiresOn;
+      out.set(packageId, {
+        estado: 'revision',
+        requestId: rev.id,
+        from: rev.from,
+        to: rev.to,
+        dias: spanDays(rev.from, rev.to),
+        motivo: rev.reason as FreezeReason,
+        motivoTexto: rev.reasonNote,
+        venceria,
+        reservas: await siguenReservadas(db, packageId, rev.from, rev.to, now),
+      });
+      continue;
+    }
+    const enPausa = mine.filter((r) => r.status === 'aceptada' && r.to >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
+    if (enPausa) {
+      out.set(packageId, { estado: 'pausa', requestId: enPausa.id, from: enPausa.from, to: enPausa.to, vence: enPausa.expiresOn, reservas: await regresaron(db, packageId, enPausa.from, enPausa.to) });
+      continue;
+    }
+    // La más nueva que no retiró ella: si no se aceptó y no ha tocado «Entendido», sigue a la vista.
+    const ultima = mine.find((r) => r.status !== 'retirada');
+    if (ultima?.status === 'no_aceptada' && !ultima.seenAt) out.set(packageId, { estado: 'no', requestId: ultima.id, from: ultima.from, to: ultima.to, nota: ultima.note });
+  }
+  return out;
+}
+
+/** «Congela tu paquete»: cada paquete vigente, en el orden de la regla 1 (`paquetesVigentes`, el mismo de Mis clases). */
+export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Promise<PaqueteCongelable[]> {
+  const rules = await getBookingRules(db);
+  const today = studioDate(now);
+  const pkgs = paquetesVigentes(await loadPackages(db, studentId), today);
+  if (pkgs.length === 0) return [];
+  const names = await db
+    .select({ id: studentPackage.id, name: studentPackage.name })
+    .from(studentPackage)
+    .where(
+      inArray(
+        studentPackage.id,
+        pkgs.map((p) => p.id),
+      ),
+    );
+  const pausas = await loadPausas(db, studentId, now);
+  const reservas = await db
+    .select({ bookingId: booking.id, packageId: booking.packageId, date: classSession.localDate, startsAt: classSession.startsAt })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(and(eq(booking.studentId, studentId), eq(booking.status, 'reservada'), eq(classSession.status, 'programada'), gt(classSession.startsAt, now)))
+    .orderBy(asc(classSession.startsAt));
+  return pkgs.map((p) => {
+    const diasUsados = pausedDays(p);
+    const diasQuedan = Math.max(0, rules.pausaDiasMax - diasUsados);
+    const pausa = pausas.get(p.id) ?? null;
+    const problema = pausa?.estado === 'revision' ? 'Ya tienes una solicitud en revisión.' : diasQuedan === 0 ? `Ya usaste tus ${rules.pausaDiasMax} días de pausa.` : null;
+    return {
+      id: p.id,
+      name: names.find((n) => n.id === p.id)?.name ?? '',
+      classes: p.classes,
+      startsOn: p.startsOn,
+      expiresOn: p.expiresOn,
+      pauses: p.pauses,
+      diasUsados,
+      diasQuedan,
+      pausa,
+      problema,
+      reservas: reservas.filter((r) => r.packageId === p.id).map((r) => ({ bookingId: r.bookingId, date: r.date, time: studioTime(r.startsAt) })),
+    };
+  });
+}
+
+const pedirSchema = z.object({
+  packageId: z.string({ error: 'Elige tu paquete.' }).min(1, 'Elige tu paquete.'),
+  fromDate: z.string({ error: 'Elige tus fechas.' }),
+  toDate: z.string({ error: 'Elige tus fechas.' }),
+  reason: z.enum(FREEZE_REASONS, { error: 'Elige un motivo.' }),
+  // Si falta o sobra, lo dice `requestFreeze` (lectura 16).
+  reasonNote: z.string({ error: 'Cuéntanos en pocas palabras por qué.' }).nullish(),
+});
+const requestSchema = z.object({ requestId: z.string({ error: 'No encontramos esa solicitud.' }) });
+
+/** «Enviar solicitud». Las reglas son las del 2a (`requestFreeze`). */
+export async function pedirPausa(db: Db, studentId: string, raw: unknown, now: Date) {
+  const input = parseInput(pedirSchema, raw);
+  return requestFreeze(db, { kind: 'alumna', id: studentId }, { studentId, ...input }, now);
+}
+
+/** «Retirar solicitud», mientras sigue en revisión. */
+export async function retirarPausa(db: Db, studentId: string, raw: unknown, now: Date): Promise<void> {
+  const { requestId } = parseInput(requestSchema, raw);
+  await withdrawFreeze(db, { kind: 'alumna', id: studentId }, { studentId, requestId }, now);
+}
+
+/** «Entendido» en «No se pudo»: deja de salir en Mis clases. Tocarlo otra vez no falla. */
+export async function entendidoPausa(db: DbOrTx, studentId: string, raw: unknown, now: Date): Promise<void> {
+  const { requestId } = parseInput(requestSchema, raw);
+  const rows = isUuid(requestId)
+    ? await db
+        .update(freezeRequest)
+        .set({ seenAt: now })
+        .where(and(eq(freezeRequest.id, requestId), eq(freezeRequest.studentId, studentId), eq(freezeRequest.status, 'no_aceptada')))
+        .returning({ id: freezeRequest.id })
+    : [];
+  if (rows.length === 0) throw new UserFacingError('No encontramos esa solicitud.');
+}

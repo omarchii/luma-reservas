@@ -1,7 +1,7 @@
-import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db, Tx } from '@/db';
-import { booking, classSession, creditMovement, student, studentNotification, waitlistEntry } from '@/db/schema';
+import { booking, classSession, creditMovement, studentNotification, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
@@ -12,6 +12,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { acceptOffer, joinWaitlist } from '@/lib/booking/waitlist';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { startRealPostgres } from './helpers';
+import { holdClass, holdStudent, overlapTools, reason } from './overlap';
 
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
 let studio: Studio;
@@ -24,64 +25,9 @@ beforeAll(async () => {
 });
 afterAll(async () => ctx?.stop());
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const { overlap } = overlapTools(() => ctx);
 
-/** Espera a que haya al menos `n` operaciones detenidas por un candado en Postgres. */
-async function lockWaiters(n: number) {
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    const r = await ctx.db.execute(sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock'`);
-    if ((r.rows[0] as { n: number }).n >= n) return;
-    if (Date.now() > deadline) throw new Error('Las operaciones no llegaron a esperar el candado');
-    await sleep(25);
-  }
-}
-
-/**
- * Obliga a que las operaciones se encimen de verdad: otra conexión toma el candado (`hold`), se lanzan todas,
- * se espera a que cada una esté detenida por un candado en Postgres y solo entonces se suelta.
- * Con `inOrder`, cada operación se lanza cuando la anterior ya está detenida: Postgres las deja pasar en ese orden.
- */
-async function overlap<T>(hold: (tx: Tx) => Promise<unknown>, ops: (() => Promise<T>)[], opts: { inOrder?: boolean } = {}) {
-  let release!: () => void;
-  const gate = new Promise<void>((r) => (release = r));
-  let held!: () => void;
-  const holding = new Promise<void>((r) => (held = r));
-  const holder = ctx.newDb().transaction(async (tx) => {
-    await hold(tx);
-    held();
-    await gate;
-  });
-  await holding;
-  const runs: Promise<PromiseSettledResult<T>>[] = [];
-  const launch = (op: () => Promise<T>) =>
-    runs.push(
-      op().then(
-        (value) => ({ status: 'fulfilled', value }) as const,
-        (reason: unknown) => ({ status: 'rejected', reason }) as const,
-      ),
-    );
-  try {
-    if (opts.inOrder) {
-      for (const [i, op] of ops.entries()) {
-        launch(op);
-        await lockWaiters(i + 1);
-      }
-    } else {
-      ops.forEach(launch);
-      await lockWaiters(ops.length);
-    }
-  } finally {
-    release();
-    await holder;
-  }
-  return Promise.all(runs);
-}
-
-const holdClass = (classId: string) => (tx: Tx) => tx.select({ id: classSession.id }).from(classSession).where(eq(classSession.id, classId)).for('update');
-const holdStudent = (studentId: string) => (tx: Tx) => tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('update');
 const holdEntries = (entryIds: string[]) => (tx: Tx) => tx.select({ id: waitlistEntry.id }).from(waitlistEntry).where(inArray(waitlistEntry.id, entryIds)).for('update');
-const reason = (r: PromiseSettledResult<unknown>) => (r.status === 'rejected' ? r.reason : null);
 
 /** Otra conexión que cuenta cuántas transacciones abre: si Postgres corta una por un cruce, la repite y se nota. */
 function countedDb() {

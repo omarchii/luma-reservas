@@ -2,7 +2,7 @@
 
 Fecha: 2026-11-25. Estado: diseño aprobado por el usuario en cinco partes. Es la primera de las dos specs del sub-proyecto 2 (`HOJA-DE-RUTA.md`); la 2B (el panel del equipo) se escribe cuando se cierre su diseño.
 
-Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respuestas del usuario están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\CAMBIOS-SPEC-2A.md` y `ELECCIONES-V7.md`.
+Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respuestas del usuario están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\CAMBIOS-SPEC-2A.md` y `ELECCIONES-V7.md`. Cambiada otra vez el mismo día con el servidor del 2f-cuenta: las siete correcciones de su plan (`docs/superpowers/plans/2026-12-01-reservas-2f-cuenta.md`, «Correcciones para la spec 2A»).
 
 ## De dónde sale
 
@@ -35,6 +35,7 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 | La primera vez (2026-11-30) | Un paso a paso: Tus datos, Tu plan y pago (3), y al final Conócete. |
 | Sin clases | Con cuenta y sin clases no se le obliga a comprar: un aviso amigable, una sola vez. |
 | Celular y computadora | En Entrar, el código, Tus datos y Conócete se usa lo de computadora en los dos anchos. Las demás diferencias se quedan como se cerraron (sección 5). |
+| La cuenta (2026-12-01) | Se pasaron a esta spec, con el servidor del 2f-cuenta, las siete correcciones de su plan: los textos legales con el permiso de salud y sus versiones, sin volver a pedirlos; Términos y privacidad sin cuenta; Escríbenos; el aviso al correo de antes y el tope por alumna al cambiar el correo; sin QR en computadora. |
 
 ## 1. Alcance
 
@@ -48,7 +49,7 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 - **Congelar.** Solicitud con calendario, retirarla mientras está en revisión y sus tres estados.
 - **Lista de espera completa.** Anotarse, oferta de 30 minutos, tomar el lugar o pasarlo.
 - **Avisos.** Campana y Tus avisos; por correo y en la app; se apagan por tipo. «¿Te recordamos tu clase?» sale tras la primera reserva en los dos anchos.
-- **Cuenta.** Menú, Mis datos, Escríbenos, Políticas e instalar.
+- **Cuenta.** Menú, Mis datos, Escríbenos, Políticas e instalar. «Pon LÜMA en tu inicio» es solo de celular: en computadora no sale y no hay QR (decidido por el usuario el 2026-12-01).
 - **App instalable**, con avisos en el celular.
 - **Paquetes.** Solo enseña paquetes y precios. La clase muestra solo se le enseña a quien no ha tomado clase.
 - **Datos reales por script:** coaches (ya están en el sistema), horario de clases, reformers, tipos de paquete y reglas.
@@ -115,6 +116,9 @@ El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su 
   - Si llegó tocando una clase, el botón dice «Guardar y elegir mi lugar» y la lleva a esa clase; si no, «Guardar».
 - **Sesión:** dura 90 días y se renueva al usarla. «Cerrar sesión» cierra la de ese aparato; «Cerrar en todos mis dispositivos» cierra todas.
 - **Cambiar el correo:** se manda un código al correo nuevo; hasta confirmarlo sigue entrando con el anterior.
+  - Al confirmar, al correo de antes le llega «Cambió tu correo de LÜMA» (como en el panel), por si no fue ella (aprobado el 2026-12-01).
+  - Tope de códigos cada 15 minutos: 5 por alumna, 5 por correo nuevo y 20 por IP (el de la alumna, decidido por el usuario el 2026-12-01).
+  - Si el correo nuevo ya tiene cuenta, no se manda nada y la respuesta es la misma. En producción el código sale en segundo plano, para que pedirlo tarde lo mismo en los dos casos (2026-12-01). Si alguien se queda con ese correo entre pedir y confirmar, al confirmar sale «Ese correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.»
 - Una cuenta desactivada (`student.active = false`) no puede entrar.
 
 ### El módulo de reglas
@@ -147,7 +151,7 @@ El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su 
 
 ### Dependencias nuevas
 
-`web-push`, `@number-flow/react`, `canvas-confetti` y `qrcode`. Motion ya está. Las versiones se fijan en el plan de cada paquete.
+`web-push`, `@number-flow/react` y `canvas-confetti`. Motion ya está. Las versiones se fijan en el plan de cada paquete. `qrcode` ya no entra: sin QR en computadora (decidido por el usuario el 2026-12-01).
 
 ## 3. Datos
 
@@ -177,7 +181,14 @@ Tablas nuevas, con nombres en inglés como las del 1. Cada paquete trae su migra
 - Una reserva por alumna y clase: único en `booking (class_session, student)` en esos mismos estados.
 - Una vez en cada lista: único en `waitlist_entry (class_session, student)` mientras espera o tiene oferta.
 
-Las reglas son un ajuste nuevo, `reglasReservas`, en la tabla `setting` del 1 (un campo por regla, con su valor de arranque). Tiene su propio esquema en `src/lib/booking/rules.ts` y no entra en `SETTING_SCHEMAS`: esa lista es la de Datos del estudio y de «Publicar en mi página», y las reglas no se publican en la web. El contacto, la dirección y el WhatsApp salen de los ajustes que ya existen. Los textos de Términos y Privacidad se guardan como ajuste `textosLegales`, cargados desde `web\src\pages\terminos.astro` y `privacidad.astro`.
+Las reglas son un ajuste nuevo, `reglasReservas`, en la tabla `setting` del 1 (un campo por regla, con su valor de arranque). Tiene su propio esquema en `src/lib/booking/rules.ts` y no entra en `SETTING_SCHEMAS`: esa lista es la de Datos del estudio y de «Publicar en mi página», y las reglas no se publican en la web. El contacto, la dirección y el WhatsApp salen de los ajustes que ya existen.
+
+Los textos legales son otro ajuste, `textosLegales`, con el mismo patrón: fila propia en `setting`, esquema en `src/lib/legal/texts.ts` y fuera de `SETTING_SCHEMAS`. Sin fila, o con una que no pasa el esquema, valen los de arranque.
+
+- Guarda Términos y Privacidad (cargados desde `web\src\pages\terminos.astro` y `privacidad.astro`), **el texto del permiso de salud** y las versiones: `version`, la de Términos y Privacidad, que la alumna acepta juntas en Tus datos; y `permisoSalud.version`, la del permiso de Conócete y Tu salud (aprobado el 2026-12-01).
+- El contacto del estudio no va escrito dentro de los textos: un bloque `{ tipo: 'contacto' }` marca el lugar y la página pone ahí lo de «Datos del estudio».
+- Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, **no se le vuelve a pedir** a quien ya lo aceptó: conserva la versión que aceptó (decidido por el usuario el 2026-12-01). Si después guarda Tu salud, el permiso queda con la versión vigente.
+- El panel los edita con su permiso (2B); aquí quedan el ajuste, su esquema y su lectura.
 
 Los datos de salud no se escriben en la bitácora ni en el registro del servidor.
 
@@ -199,7 +210,7 @@ Los datos de salud no se escriben en la bitácora ni en el registro del servidor
   | Ilimitado | $3,400 | sin tope, una por día | 30 días |
 
 - Las reglas con sus valores de arranque.
-- Los textos legales los agrega el 2f a este mismo script, junto con la página que los enseña.
+- Los textos legales de arranque (`textosLegales`), si todavía no hay (los agregó el 2f).
 
 `pnpm reservas:paquete` le da un paquete a una alumna (para probar y, si hiciera falta, antes de la 2B).
 
@@ -269,10 +280,10 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 | Pago listo (3) | `/entrar` | 96FYU… | 8 |
 
 - **En Entrar, el código, Tus datos y Conócete se usa lo de computadora en los dos anchos** (decidido por el usuario el 2026-12-01). En celular van en la hoja que sube, con las piezas de computadora ajustadas a 390 px. Fable revisa cómo quedan, sobre todo que Conócete quepa sin bajar (`PENDIENTES-FABLE.md`).
-- **Entrar:** «Qué gusto verte.» y «Con tu correo entras a tu cuenta o creas una nueva.», sin foto. Primero el correo con «Enviarme un código»; después «o» y «Continuar con Google»; abajo, «Al continuar aceptas los Términos y el Aviso de privacidad.» Se cierra con la ✕.
+- **Entrar:** «Qué gusto verte.» y «Con tu correo entras a tu cuenta o creas una nueva.», sin foto. Primero el correo con «Enviarme un código»; después «o» y «Continuar con Google»; abajo, «Al continuar aceptas los Términos y el Aviso de privacidad.», con sus ligas a Términos y privacidad, que abre sin cuenta: así se aceptan al crear la cuenta. Se cierra con la ✕.
 - **Escribe tu código:** seis casillas; «Reenviar en 0:28» (cuenta hacia atrás) y «Cambiar correo». Si el código no es, las casillas se sacuden y, pegado a ellas, con un ícono y en tierra: «Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?». Abajo, «Enviarme otro código» y «Cambiar correo».
 - **Tus datos:** «Paso 1 de N · Tus datos» con sus barras, «¿Cómo te llamas?», Nombre y Apellido lado a lado, Celular con lada (bandera y lista de países), Fecha de nacimiento (día, mes y año); un ícono de línea en cada etiqueta (persona, celular, pastel) y «Continuar». No se cierra: abajo dice con qué correo entró y trae «Usar otro correo» (no está dibujado; va en `PENDIENTES-FABLE.md`).
-- **Conócete:** «Paso N de N · Conócete», «Cuéntale a tu coach cómo llegas.», las dos preguntas con su ícono y «No / Sí» en el mismo renglón, el contacto de emergencia (su nombre y su celular, lado a lado), la casilla del permiso con la liga al Aviso de privacidad, el botón y abajo «Ahora no, se lo digo a mi coach». Lo elegido en «No / Sí» y la casilla van en carbón, y pasan por tierra al tocarlos.
+- **Conócete:** «Paso N de N · Conócete», «Cuéntale a tu coach cómo llegas.», las dos preguntas con su ícono y «No / Sí» en el mismo renglón, el contacto de emergencia (su nombre y su celular, lado a lado), la casilla del permiso, el botón y abajo «Ahora no, se lo digo a mi coach». Lo elegido en «No / Sí» y la casilla van en carbón, y pasan por tierra al tocarlos. **Sin liga al Aviso de privacidad** (2026-12-01): ya lo aceptó en Entrar, y el Aviso dice que lo de salud se guarda solo con su permiso. La casilla se queda, porque lo de salud pide un permiso propio y por escrito.
 - `/entrar` es el horario sin cuenta con Entrar encima. Con sesión y el paso a paso terminado, lleva al Horario. Si tocó una clase sin tener cuenta, al terminar regresa a esa clase.
 
 ### Horario y reservar
@@ -360,16 +371,18 @@ Las tarjetas de la web, con el recomendado en carbón y su sello, el precio por 
 | Borrar lo de salud | `/cuenta/salud` | `datos9-borra` | `datos-borra` |
 | Elegir qué me avisan | `/cuenta/avisos` | `avisos9`, `avisos9-fin`, `avisos9-cero` | `avisos`, `avisos-cero` |
 | Escríbenos | `/cuenta/escribenos` | `escribe`, `escribe-tema` | `ayuda` |
-| Términos y privacidad | `/cuenta/politicas` | `pol11`, `pol11-priv` | `pol` |
-| Pon LÜMA en tu inicio | `/cuenta/instalar` | `instalar9`, `noap9` | `cel`, `celNo` |
+| Términos y privacidad | `/cuenta/politicas` (también sin cuenta; `?ver=privacidad`) | `pol11`, `pol11-priv` | `pol` |
+| Pon LÜMA en tu inicio | `/cuenta/instalar` | `instalar9`, `noap9` | No sale (sin QR) |
 
 - **Tu cuenta (celular):** el pase «Tu paquete», Mis datos, Avisos, Pon LÜMA en tu inicio, Términos y privacidad, la tarjeta «Escríbenos» y «Cerrar sesión». La campana va arriba a la derecha, solo aquí; al tocarla, Tus avisos crece desde ella y trae una ✕ en su lugar. Es pantalla compartida: Fable la redibuja en la primera pasada.
 - **Mis datos:** cada dato con «Cambiar», y el recuadro «Tu salud» con la fecha del permiso a la vista. Al final, «Cerrar en todos mis dispositivos» como botón de contorno.
 - **Tu salud:** los mismos campos de Conócete. «Borrar mis datos de salud» borra la lesión y lo de embarazo (quedan como «no contestó») y retira el permiso; el contacto de emergencia se queda. Con el permiso retirado, nadie lee lesión ni embarazo: `getHealth` los devuelve vacíos aunque quedara algo en la base (decidido por el usuario el 2026-12-01).
 - **Elegir qué me avisan:** «Por dónde» trae En la app y Correo. «De qué» trae Recordatorio de tu clase, Se liberó un lugar y Tu paquete está por vencer. Con los dos canales apagados sale la nota suave de `avisos9-cero`, con el texto ajustado a dos. «Pon LÜMA en tu inicio» sale ahí si no la tiene instalada.
-- **Escríbenos:** la lista de temas; cada tema se abre en su lugar con «Quizá ya está aquí» (ligas a Mis clases, Paquetes o Mis datos, según el tema) y el botón «WhatsApp», que abre el chat del estudio con el mensaje ya escrito. Al lado, el teléfono del estudio.
-- **Términos y privacidad:** los mismos textos de la web, en página propia, con pestañas cortas y cada título en un renglón.
-- **Instalar:** los pasos según el aparato (iPhone con Safari, Android), el caso «¿No te aparece Agregar a inicio?» y, en computadora, el QR que lleva a la app.
+- **Escríbenos:** la lista de temas; cada tema se abre en su lugar con «Quizá ya está aquí» (ligas a Mis clases, Paquetes o Tu salud, según el tema) y el botón «WhatsApp», que abre el chat del estudio con el mensaje ya escrito. Al lado, el teléfono del estudio.
+  - «Una lesión o embarazo» lleva a **Tu salud** (`/cuenta/salud`), no a Mis datos (aprobado el 2026-12-01).
+  - El horario que sale arriba es el horario de atención de «Datos del estudio» (aprobado el 2026-12-01). Si las dueñas contestan el WhatsApp en otro horario (sección 11), se agrega el campo «Horario del WhatsApp» a «Datos del estudio» y Escríbenos lo lee.
+- **Términos y privacidad:** los textos de `textosLegales` (sección 3), en página propia, con pestañas cortas y cada título en un renglón; la pestaña va en la dirección (`?ver=privacidad`). **Abre también sin cuenta**, sin el armazón, porque Entrar lleva ahí antes de que haya sesión; con cuenta se llega desde el menú (aprobado el 2026-12-01). Así nada de la primera vez lleva a una página de la app con la sesión a medias.
+- **Instalar:** los pasos según el aparato (iPhone con Safari, Android) y el caso «¿No te aparece Agregar a inicio?». Solo en celular: en computadora no sale «Pon LÜMA en tu inicio» y no hay QR (decidido por el usuario el 2026-12-01).
 
 ## 6. Lo visual y la accesibilidad
 
@@ -472,9 +485,9 @@ No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 - **Ícono** de la app.
 - **Entrar con Google:** hay que registrar la app con la cuenta de Google del estudio (da dos claves). Mientras no estén, se entra con el código por correo y el botón de Google no aparece.
 - **Metas:** si llevan premio.
-- **Escríbenos:** en qué horario contestan.
+- **Escríbenos:** en qué horario contestan el WhatsApp. Mientras, Escríbenos enseña el horario de atención de «Datos del estudio».
 - **Textos legales de la web:** hablan de un paquete «Ilimitado» y de reservar «por WhatsApp».
-- **Permiso de salud:** que un abogado revise el texto.
+- **Permiso de salud:** que un abogado revise el texto. Ya se cambia sin desplegar: está en `textosLegales`.
 - **Coach de cada hora:** el reparto real del horario.
 - **Dónde está cada reformer:** el mapa del salón (hoy van con un acomodo provisional).
 
@@ -493,6 +506,11 @@ Salieron al programar el 2a (2026-11-25). Mientras no respondan, el código hace
 - **Pausa aceptada tarde:** cuenta desde el día en que se acepta, no desde la fecha pedida, y no toca las clases que ya tomó.
 - **Solicitudes de pausa:** una en revisión por paquete (una alumna con dos paquetes puede tener dos).
 - **Pausa y lista de espera:** la pausa la saca de todas las listas de espera de esos días, aunque otro paquete suyo cubra esas fechas.
+
+Salieron al escribir el plan del 2d (2026-12-01). Mientras no respondan, el código hace lo que dice cada punto:
+
+- **Cambiar de lugar en las últimas 6 horas:** la regla 5 deja cambiar de reformer hasta que empieza la clase; el diseño de «Tu clase» solo deja cancelar cuando faltan menos de 6 horas. Se queda como dice la regla: se puede cambiar de lugar hasta que empieza; cambiar de clase, no.
+- **Pausa contestada después del vencimiento:** una pausa puede empezar hasta el día que vence el paquete y terminar después (decidido por el usuario). Si el equipo la contesta cuando el paquete ya venció (pide del 20 al 30 con un paquete al 23 y la contestan el 24), ya no se puede aceptar y la alumna pierde esos días. Mientras no respondan, así queda; el panel lo avisa antes de tocar «Aceptar». Opciones: contestarlas a tiempo, o aceptarla igual y recorrer el vencimiento desde el día que se acepta.
 
 ## 12. Lecturas de esta spec
 

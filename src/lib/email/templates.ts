@@ -52,6 +52,31 @@ export function accountEmail(opts: { kind: 'invite' | 'reset'; name: string; url
   };
 }
 
+/** A una alumna, al correo nuevo: el código para cambiar su correo en Mis datos. Sin enlace, como el de entrar. */
+export function emailChangeCodeEmail(opts: { code: string; minutes: number; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+  const subject = `${opts.code} es tu código para cambiar tu correo`;
+  return {
+    subject,
+    ...renderEmail({
+      subject,
+      preheader: `Escríbelo en Mis datos para entrar a LÜMA con este correo. Vence en ${opts.minutes} minutos.`,
+      eyebrow: 'Tu cuenta',
+      heading: 'Tu código para cambiar tu correo',
+      intro: ['Escribe este código en Mis datos, en la app de LÜMA. Desde ese momento entras con este correo.'],
+      details: [
+        { label: 'Código', value: opts.code },
+        { label: 'Vence', value: `En ${opts.minutes} minutos` },
+      ],
+      after: ['Si no lo pediste, ignora este correo: tu cuenta sigue con el correo de antes.'],
+      help: '¿Algo no cuadra?',
+      signoff: 'Nos vemos en el estudio,',
+      reason: 'Recibes este correo porque alguien quiere usarlo en su cuenta de LÜMA Pilates.',
+      footer: opts.footer,
+      assetsBase: opts.assetsBase,
+    }),
+  };
+}
+
 /** Al correo nuevo: confirmar que es suyo. Hasta entonces entra con el de siempre. */
 export function emailChangeEmail(opts: { name: string; url: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
   const subject = 'Confirma tu correo de LÜMA';
@@ -76,17 +101,18 @@ export function emailChangeEmail(opts: { name: string; url: string; footer: Emai
   };
 }
 
-/** Al correo de antes, cuando el cambio ya quedó. */
-export function emailChangedEmail(opts: { name: string; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
+/** Al correo de antes, cuando el cambio ya quedó (del panel o de la app de la alumna). No dice cuál es el nuevo. */
+export function emailChangedEmail(opts: { name: string; donde?: 'panel' | 'app'; footer: EmailFooter; assetsBase: string }): Omit<EmailMessage, 'to'> {
   const subject = 'Cambió tu correo de LÜMA';
+  const a = opts.donde === 'app' ? 'a la app de LÜMA' : 'al panel';
   return {
     subject,
     ...renderEmail({
       subject,
-      preheader: 'Desde hoy entras al panel con otro correo.',
+      preheader: `Desde hoy entras ${a} con otro correo.`,
       eyebrow: 'Tu cuenta',
       heading: 'Cambió tu correo',
-      intro: [`Hola, ${opts.name}: desde hoy entras al panel con tu correo nuevo. Este ya no sirve para entrar.`],
+      intro: [`Hola, ${opts.name}: desde hoy entras ${a} con tu correo nuevo. Este ya no sirve para entrar.`],
       help: '¿No fuiste tú?',
       signoff: 'Nos vemos en el estudio,',
       reason: 'Recibes este correo porque era el de tu cuenta de LÜMA Pilates.',

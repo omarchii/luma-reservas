@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { booking, creditMovement, studentNotification } from '@/db/schema';
 import { book } from '@/lib/booking/book';
-import { cancelBooking, changeReformer } from '@/lib/booking/cancel';
+import { CancelChangedError, cancelBooking, changeReformer } from '@/lib/booking/cancel';
 import { NoCreditError, PlaceTakenError, balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { createTestDb } from './helpers/db';
@@ -41,7 +41,7 @@ describe('cancelar', () => {
   });
 
   it('después, queda como cancelada tarde y la clase se pierde', async () => {
-    const r = await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-25', '12:01'));
+    const r = await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, expected: 'tarde' }, at('2026-11-25', '12:01'));
     expect(r.kind).toBe('tarde');
     expect(await statusOf(reserva)).toBe('cancelada_tarde');
     expect(await balanceOf(db, pkg)).toBe(11);
@@ -50,7 +50,7 @@ describe('cancelar', () => {
   });
 
   it('cancelada, a tiempo o tarde, suelta el lugar', async () => {
-    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-25', '17:00'));
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, expected: 'tarde' }, at('2026-11-25', '17:00'));
     const mariana = await makeStudent(db, 'Mariana');
     await grantPackage(db, SISTEMA, { studentId: mariana, typeKey: '12' }, NOW);
     const r = await book(db, alumna(mariana), { studentId: mariana, classId: cls, reformerId: studio.reformers[2].id }, at('2026-11-25', '17:05'));
@@ -83,10 +83,50 @@ describe('cancelar', () => {
   });
 
   it('una cancelada tarde tampoco se cancela otra vez', async () => {
-    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-25', '15:00'));
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, expected: 'tarde' }, at('2026-11-25', '15:00'));
     await expect(cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-25', '15:01'))).rejects.toThrow('Esta reserva ya está cancelada.');
     expect(await balanceOf(db, pkg)).toBe(11);
     expect(await db.select().from(creditMovement).where(eq(creditMovement.bookingId, reserva))).toHaveLength(2);
+  });
+
+  it('si le preguntamos «a tiempo» y al confirmar ya es tarde, no cancela', async () => {
+    await expect(cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, expected: 'a_tiempo' }, at('2026-11-25', '12:01'))).rejects.toBeInstanceOf(CancelChangedError);
+    expect(await statusOf(reserva)).toBe('reservada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+    expect(await db.select().from(creditMovement).where(eq(creditMovement.bookingId, reserva))).toHaveLength(1);
+  });
+
+  it('si le preguntamos «a tiempo» y lo sigue siendo, la clase regresa', async () => {
+    const r = await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, expected: 'a_tiempo' }, at('2026-11-25', '12:00'));
+    expect(r.kind).toBe('a_tiempo');
+    expect(await balanceOf(db, pkg)).toBe(12);
+  });
+
+  it('si le preguntamos «tarde» y todavía es a tiempo, la clase regresa', async () => {
+    const r = await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, expected: 'tarde' }, at('2026-11-25', '11:00'));
+    expect(r.kind).toBe('a_tiempo');
+    expect(await balanceOf(db, pkg)).toBe(12);
+  });
+
+  it('la alumna sin «expected» cuenta como «a tiempo»: si ya es tarde, no cancela', async () => {
+    await expect(cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-25', '12:01'))).rejects.toBeInstanceOf(CancelChangedError);
+    expect(await statusOf(reserva)).toBe('reservada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+    expect(await db.select().from(creditMovement).where(eq(creditMovement.bookingId, reserva))).toHaveLength(1);
+  });
+
+  it('la alumna sin «expected» y a tiempo cancela y la clase regresa', async () => {
+    const r = await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-25', '12:00'));
+    expect(r.kind).toBe('a_tiempo');
+    expect(await statusOf(reserva)).toBe('cancelada');
+    expect(await balanceOf(db, pkg)).toBe(12);
+  });
+
+  it('el equipo sin «expected» cancela tarde sin preguntar', async () => {
+    const r = await cancelBooking(db, { kind: 'equipo', id: 'u1' }, { studentId: sofia, bookingId: reserva }, at('2026-11-25', '12:01'));
+    expect(r.kind).toBe('tarde');
+    expect(await statusOf(reserva)).toBe('cancelada_tarde');
+    expect(await balanceOf(db, pkg)).toBe(11);
   });
 
   it('una alumna no cancela por otra', async () => {
@@ -104,7 +144,7 @@ describe('cancelar', () => {
     const b1 = (await book(db, alumna(vero), { studentId: vero, classId: manana }, NOW)).bookingId;
     await cancelBooking(db, alumna(vero), { studentId: vero, bookingId: b1 }, NOW);
     const b2 = (await book(db, alumna(vero), { studentId: vero, classId: cls }, NOW)).bookingId;
-    await cancelBooking(db, alumna(vero), { studentId: vero, bookingId: b2 }, at('2026-11-25', '15:00'));
+    await cancelBooking(db, alumna(vero), { studentId: vero, bookingId: b2, expected: 'tarde' }, at('2026-11-25', '15:00'));
     const otra = await makeClass(db, studio, '2026-11-25', '19:00');
     await expect(book(db, alumna(vero), { studentId: vero, classId: otra }, at('2026-11-25', '15:05'))).rejects.toBeInstanceOf(NoCreditError);
   });

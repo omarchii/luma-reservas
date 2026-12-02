@@ -3,7 +3,7 @@
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { runAlumnaAction } from '@/lib/alumna/action';
-import { saveHealth, skipHealth } from '@/lib/alumna/health';
+import { saveHealth, skipHealth, withdrawHealth } from '@/lib/alumna/health';
 
 /** Conócete › Guardar. `sensitive`: si falla, lo escrito no llega al registro del servidor. */
 export async function saveHealthAction(raw: unknown): Promise<ActionResult> {
@@ -22,4 +22,15 @@ export async function skipHealthAction(): Promise<ActionResult> {
     await skipHealth(db, alumna.id, new Date());
     return undefined;
   });
+}
+
+/** Tu salud › «Borrar mis datos de salud». `sensitive`: si falla, nada de su salud llega al registro del servidor. */
+export async function withdrawHealthAction(): Promise<ActionResult> {
+  return runAlumnaAction(
+    async (alumna) => {
+      await withdrawHealth(db, alumna.id, new Date());
+      return undefined;
+    },
+    { sensitive: true },
+  );
 }

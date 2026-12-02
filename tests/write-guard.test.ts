@@ -174,6 +174,24 @@ describe('guardia de escritura en "Ver como"', () => {
       expect(/\b(insert|update|delete)\s*\(/.test(a!.body), `${key} guarda algo: que pase por runAlumnaAction`).toBe(false);
     }
   });
+
+  // Si la base falla, runAlumnaAction escribe el error en el registro del servidor; con `sensitive`, solo su tipo.
+  // Estos archivos reciben su celular, su correo o su salud: ninguna de sus acciones puede olvidarlo.
+  const SENSITIVE_FILES = ['app/alumna/_acciones/perfil.ts', 'app/alumna/_acciones/salud.ts', 'app/alumna/_acciones/correo.ts'];
+  /** Las que no reciben nada de ella. */
+  const NO_DATA = new Set(['app/alumna/_acciones/salud.ts#skipHealthAction']);
+
+  it('toda acción de perfil, salud y correo lleva { sensitive: true }', () => {
+    for (const rel of SENSITIVE_FILES) {
+      const f = files.find((x) => x.rel === rel);
+      // Si uno se mueve o se renombra, la prueba falla: no se salta en silencio.
+      expect(f, `${rel} no existe`).toBeDefined();
+      for (const a of exportedActions(f!.code)) {
+        if (NO_DATA.has(`${rel}#${a.name}`)) continue;
+        expect(/\bsensitive:\s*true\b/.test(a.body), `${rel}: ${a.name} no lleva sensitive: true`).toBe(true);
+      }
+    }
+  });
 });
 
 describe('la app de la alumna y el panel no se mezclan', () => {

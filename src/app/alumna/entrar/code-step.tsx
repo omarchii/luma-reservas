@@ -6,7 +6,7 @@ import { ACodeInput } from '@/components/alumna/code-input';
 import { ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { authMessage, type AuthError } from '@/lib/alumna/auth-messages';
+import { authMessage, CODE_NOT_ARRIVED, type AuthError } from '@/lib/alumna/auth-messages';
 
 /** Cuánto espera para poder pedir otro código. */
 const RESEND_SECONDS = 30;
@@ -107,6 +107,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
           Cambiar correo
         </ATextLink>
       </div>
+      <p className="text-center text-sm leading-normal text-(--a-txt2)">{CODE_NOT_ARRIVED}</p>
     </>
   );
 }

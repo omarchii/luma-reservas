@@ -8,7 +8,7 @@ import { ANotice } from '@/components/alumna/notice';
 import { aInlineLink } from '@/components/alumna/text-link';
 import { AYesNo } from '@/components/alumna/yes-no';
 import type { Health } from '@/lib/alumna/health';
-import { HEALTH_CONSENT_TEXT, PRIVACY_URL } from '@/lib/alumna/legal';
+import { PRIVACY_URL } from '@/lib/alumna/legal';
 
 export type ConoceteData = { hasInjury: boolean | null; injury: string; pregnant: boolean | null; emergencyName: string; emergencyPhone: string; consent: boolean };
 
@@ -27,6 +27,8 @@ type Props = {
   initial?: Health | null;
   /** El error que devolvió el servidor. */
   error: { field?: string; message: string } | null;
+  /** El texto del permiso, de los textos legales vigentes (lo lee la página en el servidor). */
+  consentText: string;
   onSubmit: (data: ConoceteData) => void;
 };
 
@@ -35,7 +37,7 @@ type Props = {
  * «No / Sí» sin nada marcado y su ícono, el contacto de emergencia y la casilla del permiso. Lo escrito aquí nunca
  * se manda a la consola (ver src/lib/alumna/health.ts).
  */
-export function ConoceteForm({ formId, initial, error, onSubmit }: Props) {
+export function ConoceteForm({ formId, initial, error, consentText, onSubmit }: Props) {
   const start = conoceteInicial(initial);
   const [hasInjury, setHasInjury] = useState<boolean | null>(start.hasInjury);
   const [injury, setInjury] = useState(start.injury);
@@ -95,7 +97,7 @@ export function ConoceteForm({ formId, initial, error, onSubmit }: Props) {
         </div>
       </fieldset>
       <AConsent id={`${formId}-permiso`} checked={consent} onChange={setConsent} error={errorOf('consent')}>
-        {HEALTH_CONSENT_TEXT}{' '}
+        {consentText}{' '}
         <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
           Aviso de privacidad
         </a>

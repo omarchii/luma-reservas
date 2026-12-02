@@ -344,3 +344,51 @@ describe('código fijo para las pruebas de navegador', () => {
     expect(fixedCode({ NODE_ENV: 'staging', ALUMNA_HOST: 'reservas.localhost:3100', ALUMNA_CODIGO_FIJO: '482917' })).toBe('482917');
   });
 });
+
+describe('cambiar el correo (desde el servidor)', () => {
+  const NUEVO = 'sofia.nueva@prueba.mx';
+
+  it('el código llega al correo nuevo; hasta confirmarlo sigue el de antes, y con él cambia', async () => {
+    const headers = new Headers({ cookie: cookieOf(await enter('sofia@prueba.mx')) });
+    await auth.api.requestEmailChangeEmailOTP({ body: { newEmail: NUEVO }, headers });
+    const sent = emailSpy.mock.calls.at(-1)![0];
+    expect(sent.to).toBe(NUEVO);
+    expect(sent.subject).toMatch(/^\d{6} es tu código para cambiar tu correo$/);
+    expect((await db.select().from(student))[0].email).toBe('sofia@prueba.mx');
+
+    await auth.api.changeEmailEmailOTP({ body: { newEmail: NUEVO, otp: lastCode() }, headers });
+    expect((await db.select().from(student))[0]).toMatchObject({ email: NUEVO, emailVerified: true });
+    // Con el correo nuevo entra a la misma cuenta.
+    await enter(NUEVO);
+    expect(await db.select().from(student)).toHaveLength(1);
+  });
+
+  it('por fuera, sus rutas siguen respondiendo 404', async () => {
+    const cookie = cookieOf(await enter('sofia@prueba.mx'));
+    expect((await post('/email-otp/request-email-change', { newEmail: NUEVO }, { cookie })).status).toBe(404);
+    expect((await post('/email-otp/change-email', { newEmail: NUEVO, otp: '123456' }, { cookie })).status).toBe(404);
+    expect(DISABLED_ALUMNA_AUTH_PATHS).toEqual(expect.arrayContaining(['/email-otp/request-email-change', '/email-otp/change-email', '/change-email']));
+  });
+
+  it('a un correo que ya tiene cuenta no le manda código, y responde igual', async () => {
+    await enter(NUEVO);
+    const headers = new Headers({ cookie: cookieOf(await enter('sofia@prueba.mx')) });
+    emailSpy.mockClear();
+    await expect(auth.api.requestEmailChangeEmailOTP({ body: { newEmail: NUEVO }, headers })).resolves.toMatchObject({ success: true });
+    expect(emailSpy).not.toHaveBeenCalled();
+  });
+
+  it('sin sesión no se puede', async () => {
+    await expect(auth.api.requestEmailChangeEmailOTP({ body: { newEmail: NUEVO }, headers: new Headers() })).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it('en producción los códigos salen en segundo plano; en pruebas se esperan', () => {
+    expect(auth.options.advanced?.backgroundTasks).toBeUndefined();
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      expect(typeof createAlumnaAuth(db).options.advanced?.backgroundTasks?.handler).toBe('function');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

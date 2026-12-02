@@ -14,9 +14,9 @@ export function resetIpWarningForTests() {
   avisado = false;
 }
 
-/** IP real, o "local" si no hay (en la computadora no pasa por el proxy). */
-export function clientIp(request: Request): string {
-  const v = request.headers.get(IP_HEADER)?.trim();
+/** IP real, o "local" si no hay (en la computadora no pasa por el proxy). Desde una acción de servidor, con sus encabezados. */
+export function clientIpFrom(headers: Headers): string {
+  const v = headers.get(IP_HEADER)?.trim();
   if (v && isIP(v)) return v;
   if (process.env.NODE_ENV === 'production' && !avisado) {
     avisado = true;
@@ -25,4 +25,9 @@ export function clientIp(request: Request): string {
     );
   }
   return 'local';
+}
+
+/** IP real de una petición, o "local" si no hay. */
+export function clientIp(request: Request): string {
+  return clientIpFrom(request.headers);
 }
