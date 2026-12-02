@@ -26,10 +26,27 @@ import { getBookingRules } from './rules';
 const NOT_FOUND = 'No encontramos esa reserva.';
 
 /**
- * Cancelar una reserva (regla 4). A tiempo, la clase regresa a su paquete; tarde, se pierde.
- * En los dos casos el lugar queda libre. La pantalla pregunta antes de llamar aquí.
+ * Se le preguntó con «a tiempo» y, mientras leía la ventana, se hizo tarde. No se cancela: perdería la clase
+ * sin que se lo dijéramos. La pantalla le vuelve a preguntar con el texto de tarde.
  */
-export async function cancelBooking(db: Db, actor: BookingActor, input: { studentId: string; bookingId: string }, now: Date): Promise<{ kind: 'a_tiempo' | 'tarde' }> {
+export class CancelChangedError extends UserFacingError {
+  constructor(hours: number) {
+    super(`Ya faltan menos de ${hours} horas para tu clase, así que si la cancelas sí se usa de tu paquete.`);
+    this.name = 'CancelChangedError';
+  }
+}
+
+/**
+ * Cancelar una reserva (regla 4). A tiempo, la clase regresa a su paquete; tarde, se pierde.
+ * En los dos casos el lugar queda libre. La pantalla pregunta antes de llamar aquí y manda en `expected` lo que
+ * le preguntó: si fue «a tiempo» y ya es tarde, no cancela (`CancelChangedError`). Sin `expected` (el panel), cancela.
+ */
+export async function cancelBooking(
+  db: Db,
+  actor: BookingActor,
+  input: { studentId: string; bookingId: string; expected?: 'a_tiempo' | 'tarde' },
+  now: Date,
+): Promise<{ kind: 'a_tiempo' | 'tarde' }> {
   assertActsFor(actor, input.studentId, NOT_FOUND);
   const classId = await classOfBooking(db, input.bookingId, input.studentId);
   await settleDueOffers(db, classId, now);
@@ -42,6 +59,7 @@ export async function cancelBooking(db: Db, actor: BookingActor, input: { studen
     const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
     const kind = cancelKind(cls.startsAt, now, rules);
     if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
+    if (input.expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
     await tx
       .update(booking)
       .set({ status: kind === 'a_tiempo' ? 'cancelada' : 'cancelada_tarde', cancelledAt: now, updatedAt: now })
