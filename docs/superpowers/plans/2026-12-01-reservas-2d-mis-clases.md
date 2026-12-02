@@ -16,7 +16,7 @@
 
 ## Avance de la ejecución (2026-12-01)
 
-**El servidor del 2d (tareas 1 a 10) está listo y probado.** Faltan la tarea 11 (cambiar de clase, espera **C5**) y las pantallas (12 a 17, esperan a Fable y al 2c). C6 todavía no se cumple: falta la 11 y que el 2c esté unido hasta su tarea 15.
+**El servidor del 2d (tareas 1 a 10) está listo, probado y unido a `reservas-2` (`21dfab7`, 2026-12-01).** Faltan la tarea 11 (cambiar de clase, espera **C5**) y las pantallas (12 a 17, esperan a Fable y al 2c). C6 todavía no se cumple: falta la 11 y que el 2c esté unido hasta su tarea 15.
 
 **Para la sesión que sigue: leer esta sección antes que nada.** Se ejecutó con subagent-driven-development: un agente por tarea (Opus en high) y otro aparte (Opus en high) que revisó contra el plan y la calidad. Las nueve tareas pasaron su revisión a la primera. En la 10, otro agente aparte revisó las tareas 1 a 9 juntas contra el plan y la spec.
 
@@ -32,7 +32,8 @@
 | 8 Acciones de la alumna y cambiar de lugar | Hecha y revisada | `ff56311` |
 | 9 Con Postgres real | Hecha y revisada | `55d4f7a` |
 | 10 Revisión del servidor | Hecha: los siete puntos de la revisión en verde y un arreglo (abajo) | `6dda8d6` |
-| 11 Cambiar de clase | Espera C5 | — |
+| Unión a `reservas-2` (servidor, 1 a 10) | 2026-12-01, árbol idéntico al de `reservas-2d` probado; sin choque de migración (nadie más había unido una) | `21dfab7` |
+| 11 Cambiar de clase | Espera C5; al terminarla se vuelve a unir el servidor (cuenta para C6) | — |
 | 12 a 17 Pantallas | Esperan a Fable y al 2c | — |
 
 **Al cerrar la 10:** lint 0 errores (los mismos 30 avisos de antes), `tsc` limpio, lógica 120 archivos y 1369 pruebas, `test:pg` 4 archivos y 21 pruebas. Sin pruebas de navegador (todavía no hay pantallas).
