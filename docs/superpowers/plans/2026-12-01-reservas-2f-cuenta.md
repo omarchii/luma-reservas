@@ -112,12 +112,12 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 
 ## Correcciones para la spec 2A
 
-Se pasan a la spec en la tarea 16, después de unir `reservas-2`, para no chocar con los cambios que otras ramas le hagan. Esperan el OK del usuario.
+Se pasan a la spec en la tarea 16, después de unir `reservas-2`, para no chocar con los cambios que otras ramas le hagan. La 1, la 2, la 4 y la 5 las aprobó el usuario el 2026-12-01; la 3 espera su OK.
 
-1. **Sección 3, `textosLegales`.** Además de Términos y Privacidad guarda **el texto del permiso de salud** y las versiones: `version` (la de Términos y Privacidad, que la alumna acepta junta en Tus datos) y `permisoSalud.version`. El contacto del estudio no va dentro del texto: la página lo arma con «Datos del estudio».
-2. **Sección 5, «Términos y privacidad».** `/cuenta/politicas` abre **también sin cuenta** (sin el armazón): Entrar y Conócete llevan ahí antes de que la alumna tenga cuenta completa. Sus pestañas van en la dirección (`?ver=privacidad`).
+1. **Sección 3, `textosLegales` (aprobada el 2026-12-01).** Además de Términos y Privacidad guarda **el texto del permiso de salud** y las versiones: `version` (la de Términos y Privacidad, que la alumna acepta junta en Tus datos) y `permisoSalud.version`. El contacto del estudio no va dentro del texto: la página lo arma con «Datos del estudio».
+2. **Sección 5, «Términos y privacidad» (aprobada el 2026-12-01).** `/cuenta/politicas` abre **también sin cuenta** (sin el armazón): Entrar y Conócete llevan ahí antes de que la alumna tenga cuenta completa. Sus pestañas van en la dirección (`?ver=privacidad`).
 3. **Sección 5, «Escríbenos».** El tema «Una lesión o embarazo» lleva a **Tu salud** (`/cuenta/salud`), no a Mis datos. El horario que sale arriba es el horario de atención de «Datos del estudio» (la duda «Escríbenos: en qué horario contestan» de la sección 11 sigue abierta).
-4. **Sección 2, «Cambiar el correo».** Al confirmar, al correo de antes le llega «Cambió tu correo de LÜMA» (como en el panel), por si no fue ella.
+4. **Sección 2, «Cambiar el correo» (aprobada el 2026-12-01).** Al confirmar, al correo de antes le llega «Cambió tu correo de LÜMA» (como en el panel), por si no fue ella.
 5. **Sección 3, `textosLegales`, decidido por el usuario el 2026-12-01.** Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, **no se le vuelve a pedir** a quien ya lo aceptó: conserva la versión que aceptó.
 
 ## Lecturas de este plan
@@ -127,7 +127,7 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 1. **Borrar lo de salud** deja `has_injury`, `pregnant` vacíos e `injury` en `''`, pone `consent_withdrawn_at` y conserva `consent_at` (la fecha en que lo dio; el check de la tabla lo pide) y el contacto de emergencia. No toca `student.health_asked_at`: no se le vuelve a pedir Conócete. Borrar dos veces conserva la primera fecha.
 2. **Con el permiso retirado, `getHealth` devuelve** lesión y embarazo vacíos y `consentAt` vacío, aunque la base tuviera algo; el contacto de emergencia sí sale. Quien quiera leer salud (el panel, la ficha de la coach) usa `getHealth`: una prueba falla si otro archivo toca `student_health`.
 3. **Mis datos cambia un dato a la vez** (nombre y apellido juntos, celular o cumpleaños) con `updateProfile`: lo que no llega no se toca, y lo que no es un dato suyo (correo, términos, «alumna desde») se ignora. No mueve la fecha de los términos.
-4. **El cambio de correo se hace desde el servidor.** El plugin de códigos de Better Auth trae dos rutas para eso; aquí se enciende `changeEmail` en el plugin, pero sus rutas **siguen apagadas por fuera** (404) y se llaman con `alumnaAuth.api` desde dos acciones de servidor. Así pasan por `runAlumnaAction` (sesión de la alumna y cuenta activa), por un límite propio (5 códigos por correo nuevo y 20 por IP cada 15 minutos, como entrar), y al terminar se le avisa al correo de antes. El plan del 2b decía quitar las dos rutas de `DISABLED_ALUMNA_AUTH_PATHS`; esto lo cambia.
+4. **El cambio de correo se hace desde el servidor.** El plugin de códigos de Better Auth trae dos rutas para eso; aquí se enciende `changeEmail` en el plugin, pero sus rutas **siguen apagadas por fuera** (404) y se llaman con `alumnaAuth.api` desde dos acciones de servidor. Así pasan por `runAlumnaAction` (sesión de la alumna y cuenta activa), por un límite propio (5 códigos por correo nuevo y 20 por IP cada 15 minutos, como entrar), y al terminar se le avisa al correo de antes. El plan del 2b decía quitar las dos rutas de `DISABLED_ALUMNA_AUTH_PATHS`; esto lo cambia. **Aprobado por el usuario el 2026-12-01.**
 5. **Si el correo nuevo ya tiene cuenta**, Better Auth no manda el código y responde igual que si lo hubiera mandado (no revela que existe). La pantalla dice que se lo mandamos; si no le llega, la hoja trae el texto de ayuda (tarea 11). Si alguien se queda con ese correo entre pedir y confirmar, al confirmar sale «Ese correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.»
 6. **Con Google:** el correo cambia en su cuenta, pero su Google sigue ligado. Si después entra con «Continuar con Google» con el Gmail de antes, entra a la misma cuenta (con el correo nuevo). No se desliga Google.
 7. **Los datos del estudio se leen de lo guardado** en «Datos del estudio» (no de la última publicación): en la app se ven al guardar; en la web, al publicar. Si falta el WhatsApp, Escríbenos no ofrece el botón y deja el teléfono; si falta todo, solo los temas y sus ligas.
@@ -2502,7 +2502,7 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
   - **Cambiar el correo:** por código al correo nuevo, desde el servidor; sus rutas de Better Auth siguen en 404.
   - **Salud:** solo `getHealth` la lee; con el permiso retirado no da lesión ni embarazo.
 
-- [ ] **Step 3: La spec.** Pasar las cinco «Correcciones para la spec 2A» de este plan a `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, si el usuario las aprobó.
+- [ ] **Step 3: La spec.** Pasar las cinco «Correcciones para la spec 2A» de este plan a `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`: las aprobadas, y la 3 solo si el usuario ya la aprobó.
 
 - [ ] **Step 4: Revisión aparte y unir.** Un agente aparte (Opus en high) revisa la rama completa contra este plan. Con todo en verde, unir `reservas-2f` a `reservas-2` en local (con el OK del usuario si la tarea 10 no la unió) y decirle qué sigue: el 2f-cierre («Elegir qué me avisan», con **C7**; la fidelidad, con **C8**). `git log --format=%B main..HEAD | grep -ci claude` debe dar 0. Nada se sube ni va a `main`.
 
