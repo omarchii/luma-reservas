@@ -31,7 +31,9 @@ const ET = 'text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2)
 export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level }: Props) {
   const [vistaParam, setVista] = useHorarioParam('vista');
   const [diaParam, setDia] = useHorarioParam('dia');
-  const [coach] = useHorarioParam('coach');
+  const [coachParam] = useHorarioParam('coach');
+  // Un `?coach=` que no es de ninguna coach del horario se ignora: no atenúa nada.
+  const coach = horario.coaches.some((c) => c.id === coachParam) ? coachParam : null;
   const vista: ScheduleView | null = vistaParam === 'dia' || vistaParam === 'semana' ? vistaParam : inicial;
   const day: DayView | undefined = horario.days.find((d) => d.date === (diaParam ?? dia)) ?? horario.days[0];
   const H = level === 1 ? 'h1' : 'h2';
@@ -50,7 +52,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     if (cuenta) void saveScheduleViewAction(v).catch(() => undefined);
   };
   const href = (classId: string) => {
-    const destino = `/clase/${classId}${coach ? `?coach=${coach}` : ''}`;
+    const destino = `/clase/${classId}${coach ? `?coach=${encodeURIComponent(coach)}` : ''}`;
     return cuenta ? destino : `/entrar?volver=${encodeURIComponent(destino)}`;
   };
 

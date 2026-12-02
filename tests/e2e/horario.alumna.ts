@@ -81,3 +81,13 @@ test.describe('El horario sin cuenta', () => {
     await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
   });
 });
+
+test.describe('Una dirección con datos que no son de nadie', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('?coach=nada&vista=x&dia=y no atenúa nada y las clases siguen con su enlace', async ({ page }) => {
+    await visit(page, '/?coach=nada&vista=x&dia=y');
+    await expect(page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Solo las clases de' })).toHaveCount(0);
+  });
+});

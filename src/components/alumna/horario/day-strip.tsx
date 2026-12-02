@@ -1,6 +1,6 @@
 'use client';
 
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { DayView } from '@/lib/alumna/horario';
 import { cn } from '@/lib/utils';
 
@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils';
  * tiene clase suya. En celular se queda arriba al bajar.
  */
 export function DayStrip({ days, selected, onSelect }: { days: DayView[]; selected: string; onSelect: (date: string) => void }) {
+  // El destello de «a-elige» es solo al tocar: no al cargar ni al volver de Semana a Día.
+  const [tocado, setTocado] = useState<string | null>(null);
   return (
     <div
       role="group"
@@ -23,16 +25,20 @@ export function DayStrip({ days, selected, onSelect }: { days: DayView[]; select
             key={d.date}
             type="button"
             aria-pressed={on}
-            aria-label={`${d.title}${d.mine ? ', tienes clase' : ''}`}
-            onClick={() => onSelect(d.date)}
+            aria-label={`${d.tag === 'HOY' ? d.title : `${d.short}, ${d.title.toLowerCase()}`}${d.mine ? ', tienes clase' : ''}`}
+            onClick={() => {
+              setTocado(d.date);
+              onSelect(d.date);
+            }}
             className={cn(
-              'flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-full bg-(--a-card) pt-2.5 pb-3 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
-              on && 'a-elige bg-ink text-background',
+              'relative flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-full bg-(--a-card) pt-2.5 pb-3 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+              on && 'bg-ink text-background',
+              on && tocado === d.date && 'a-elige',
             )}
           >
-            <i className={cn('text-[11px] leading-none font-semibold tracking-[.06em] not-italic', on ? 'opacity-85' : 'text-(--a-txt2)')}>{d.tag}</i>
-            <b className="font-heading text-xl leading-tight font-normal">{d.day}</b>
-            {d.mine ? <u aria-hidden className="size-1 rounded-full bg-current" /> : null}
+            <i className={cn('text-[11px] leading-none font-semibold tracking-[.08em] not-italic', on ? 'opacity-85' : 'text-(--a-txt2)')}>{d.tag}</i>
+            <b className="font-heading text-xl leading-[1.1] font-normal">{d.day}</b>
+            {d.mine ? <u aria-hidden className={cn('absolute bottom-[5px] size-[5px] rounded-full', on ? 'bg-background' : 'bg-em')} /> : null}
           </button>
         );
       })}
