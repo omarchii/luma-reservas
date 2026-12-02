@@ -16,6 +16,8 @@
 
 **Modelos** (tabla de las reglas del proyecto): tareas 1, 4, 5 y 7 (salud, cuentas y el permiso) con Opus en high; tareas 2, 3, 6, 8 y 9 con Sonnet en medium; la revisión contra el plan, con Opus en high en un agente aparte; las pantallas (11 a 15), con Sonnet en medium sobre el dibujo de Fable.
 
+**Revisión en agente aparte (2026-12-01):** informe en `..\..\research\revisiones\plan-2f-cuenta-2026-12-01.md` (carpeta `luma`): 2 bloquean, 8 conviene arreglar y 12 menores. **No se ejecuta hasta que el usuario conteste sus preguntas y se corrija este plan.**
+
 ---
 
 ## Reglas para todas las tareas
