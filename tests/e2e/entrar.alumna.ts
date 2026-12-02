@@ -1,0 +1,160 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { CODIGO, PANEL_URL, correoDe, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+
+/** Entra con un correo nuevo y llega a Tus datos. */
+async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'): Promise<Locator> {
+  await visit(page, entrar);
+  await pedirCodigo(page, correoDe(page, nombre));
+  await escribirCodigo(page);
+  const hoja = page.getByRole('dialog');
+  await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  return hoja;
+}
+
+/** Llena Tus datos y sigue. */
+async function llenarDatos(hoja: Locator) {
+  await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
+  await hoja.getByLabel('Apellido').fill('Solís');
+  await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+  await hoja.getByLabel('Día').fill('14');
+  await hoja.getByLabel('Mes').selectOption('03');
+  await hoja.getByLabel('Año').fill('1995');
+  await hoja.getByRole('button', { name: 'Continuar' }).click();
+  await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
+}
+
+test.describe('Entrar', () => {
+  test('sin cuenta se ve el horario, y Entrar va encima', async ({ page }) => {
+    await visit(page, '/');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await revisarAccesibilidad(page);
+
+    await page.getByRole('link', { name: 'Entrar' }).click();
+    await expect(page).toHaveURL(/\/entrar$/);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'Qué gusto verte.' })).toBeVisible();
+    await expect(hoja.getByText('Con tu correo entras a tu cuenta o creas una nueva.')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
+    await expect(hoja.getByText(/Al continuar aceptas los/)).toBeVisible();
+    await revisarAccesibilidad(page);
+
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page).toHaveURL(/3100\/$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('cuenta nueva: código, Tus datos y Conócete, de punta a punta', async ({ page }) => {
+    const correo = correoDe(page, 'nueva');
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correo);
+    await expect(page.getByText(`Lo mandamos a ${correo}.`)).toBeVisible();
+    await revisarAccesibilidad(page);
+
+    await escribirCodigo(page);
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    await expect(hoja.getByText('Paso 1 de 2 · Tus datos')).toBeVisible();
+    await revisarAccesibilidad(page);
+
+    // Sin sus datos no pasa, y dice qué falta junto al campo.
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByText('Escribe tu nombre.')).toBeVisible();
+    await llenarDatos(hoja);
+
+    await expect(hoja.getByText('Paso 2 de 2 · Conócete')).toBeVisible();
+    await revisarAccesibilidad(page);
+    const lesion = hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
+    await lesion.getByRole('button', { name: 'Sí' }).click();
+    await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
+    await hoja.getByLabel('Cuéntanos cuál').fill('Rodilla derecha operada en 2024');
+    await hoja.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
+    await hoja.getByLabel('Su nombre').fill('Laura Martínez');
+    await hoja.getByLabel('Su celular').fill('998 310 2244');
+
+    // Sin la casilla no guarda, y lo dice junto a ella.
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(hoja.getByText('Marca la casilla para guardar tus datos de salud.')).toBeVisible();
+    await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+    await expect(hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).toBeChecked();
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+
+    await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();
+    await expect(page).toHaveURL(/3100\/$/);
+    // Ya terminó la primera vez: Entrar no se le vuelve a enseñar.
+    await page.goto('/entrar');
+    await expect(page).toHaveURL(/3100\/$/);
+  });
+
+  test('Conócete se puede saltar y no se le vuelve a pedir', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'salta');
+    await llenarDatos(hoja);
+    await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();
+    await page.goto('/entrar');
+    await expect(page).toHaveURL(/3100\/$/);
+  });
+
+  test('si cierra a la mitad, al volver sigue en el paso donde se quedó', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'mitad');
+    await llenarDatos(hoja);
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/entrar$/);
+    await expect(page.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
+    await expect(page.getByText('Paso 2 de 2 · Conócete')).toBeVisible();
+  });
+
+  test('si llegó tocando una clase, Conócete la lleva a elegir su lugar', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'clase', '/entrar?volver=/clase/demo');
+    await llenarDatos(hoja);
+    await expect(hoja.getByRole('button', { name: 'Guardar y elegir mi lugar' })).toBeVisible();
+  });
+
+  test('un código equivocado: las casillas se sacuden y lo dice pegado a ellas', async ({ page }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correoDe(page, 'equivocado'));
+    // Al pasar de Entrar al código se puede teclear de inmediato: la hoja no le roba el foco al campo.
+    await page.keyboard.type('00');
+    await expect(page.getByLabel('Tu código de 6 números')).toHaveValue('00');
+    await page.keyboard.type('0000');
+    await expect(page.getByRole('alert').filter({ hasText: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enviarme otro código' })).toBeVisible();
+    await escribirCodigo(page, CODIGO);
+    await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  });
+
+  test('Tus datos no se puede cerrar; «Usar otro correo» la saca de esa cuenta', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'otro-correo');
+    await expect(hoja.getByRole('button', { name: 'Cerrar' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    // Tocar afuera tampoco la cierra.
+    await page.mouse.click(8, 8);
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    await expect(hoja.getByText(correoDe(page, 'otro-correo'))).toBeVisible();
+
+    await hoja.getByRole('button', { name: 'Usar otro correo' }).click();
+    await expect(page.getByRole('heading', { name: 'Qué gusto verte.' })).toBeVisible();
+    // Ya sin sesión: la dirección sola vuelve a ser el horario sin cuenta.
+    await page.goto('/');
+    await expect(page).toHaveURL(/3100\/$/);
+  });
+
+  test('cada dirección tiene su propia entrada', async ({ page }) => {
+    await page.goto(`${PANEL_URL}/entrar`);
+    await expect(page.locator('#password')).toBeVisible();
+    await visit(page, '/entrar');
+    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+    await expect(page.locator('#password')).toHaveCount(0);
+  });
+});
+
+test.describe('Entrar, dentro de Instagram', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 356.0.0.24.108 (iPhone16,2; iOS 18_1; es_MX)' });
+
+  test('solo ofrece el código y dice cómo abrirla en el navegador', async ({ page }) => {
+    await visit(page, '/entrar');
+    await expect(page.getByText('Estás dentro de Instagram.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continuar con Google' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+  });
+});

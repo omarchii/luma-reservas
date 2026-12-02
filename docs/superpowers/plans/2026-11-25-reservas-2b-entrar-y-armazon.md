@@ -18,6 +18,146 @@
 2. **Lesión sin contestar.** `student_health.has_injury` (sí, no o vacío = no contestó) separa «No» de «no contestó»; `injury` queda solo para el «cuál». Tareas 1, 8 y 11. La 7 no cambia: no lee nada de salud.
 3. **Para el 2c, solo las columnas:** `student.no_classes_notice_at` (cuándo le salió el aviso de «sin clases»; vacío si no) y `student.schedule_view` (`dia` o `semana`; vacío si no ha elegido). Tarea 1 y «Nombres que usan los paquetes siguientes».
 
+## Avance de la ejecución (checkpoint del 2026-12-01)
+
+**El 2b terminó el 2026-12-01 y está unido a `reservas-2` (`ea14249`, C4).** Lo que sigue es el registro de cómo se hizo.
+
+**Para la sesión que sigue: leer esta sección antes que nada.** Se ejecuta con subagent-driven-development: un agente por tarea, revisión contra el plan y revisión de calidad (Opus en high, aparte), y arreglos con el mismo agente hasta que las dos pasen.
+
+| Tarea | Estado | Commits |
+|---|---|---|
+| 1 Tablas y migración 0017 | Hecha y revisada | `8f8ae6c`, `7276ead` |
+| 2 Dirección de la alumna | Hecha y revisada | `e6d6272`, `59c8bc2` |
+| 3 Proxy | Hecha y revisada | `1e9c1ac` |
+| 4 Límite de códigos | Hecha y revisada | `3be59ba`, `5b83b7a` |
+| 5 Correo del código | Hecha y revisada | `07219a4` |
+| 6 Cuentas de alumna (Better Auth) | Hecha y revisada | `1083c46`, `cfeede8`, `502211d` |
+| 7 La alumna en el servidor | Hecha y revisada, con sus menores (2026-12-01) | `b7e2b44`, `a4f25ed`; menores `e68a246`, `b94ec09` |
+| 8 Salud | Hecha y revisada | `51d2280`, `a02ca7e` |
+| 9 Piezas de la línea | Hecha y revisada (en worktree aparte, unida) | `844bc96`, `1bcd4b4`, `ff89e20`, unión `68a90df` |
+| 16 Horario real | Hecha y revisada (en worktree aparte, unida) | `a1c3571`, unión `410a4a4` |
+| 10 Pruebas en las dos direcciones | Hecha y revisada (2026-12-01) | `2adab5a` |
+| 11 La primera vez | Hecha y revisada | `403be42`, `b206505`; arreglos `465e5f3` |
+| 12 Armazón y menú | Hecha y revisada | `b65b01c` |
+| 13 Tu cuenta y cerrar sesión | Hecha y revisada | `73a3c53`, `32d4662`, `d275f23` |
+| 14 App instalable | Hecha y revisada | `71ce85c`; menores `a6fea72` |
+| 15 Fidelidad, README y CI | Hecha y revisada (más la revisión final de 10 a 15) | `c0b162d`, `0338541`, `a0262db`, `054bfd7` |
+| Unión a `reservas-2` (**C4**) | 2026-12-01, árbol idéntico al de `reservas-2b` probado | `ea14249` |
+
+**Cierre del 2b (2026-12-01, tareas 10 a 15).** Antes de la 10, `583d89a`: el error de OAuth pasa al registro solo en minúsculas («invalid_grant»), pedido por el usuario. Al final: lint 0 errores, `tsc` limpio, lógica 1289/1289, `test:pg` 13/13, `build` sale con 0, navegador 187 pasan y 33 se saltan (las capturas y los saltos por ancho del panel), sin 429.
+
+Lo que cambió respecto al texto de las tareas 10 a 15:
+
+- **T10:** son 10 pruebas de direcciones (5 por ancho), no 8.
+- **T11:**
+  - El `errorCallbackURL` de Google es `/entrar?volver=…`: Better Auth agrega su propio `?error=` y con `?error=google` llegaría una lista. Cualquier `error` enseña el mismo aviso fijo, y solo si Google está prendido.
+  - `safeReturn` acepta cualquier cosa: lo que no es texto (un `volver` repetido) lleva a `/`.
+  - Salir o caer en el respaldo conserva `volver`.
+  - En este proyecto `rounded-xl` y `rounded-2xl` miden 28 px y `rounded-lg` 22 px (`globals.css`): las piezas usan `rounded-[Npx]` cuando el diseño da el radio.
+- **T12:** `usePathname()` da la ruta del navegador aunque el proxy reescriba a `/alumna/…` (comprobado; las páginas de `(app)` son dinámicas). Al salir, `location.replace('/')`, para que «atrás» no regrese a la sesión.
+- **T13:** la prueba de cerrar sesión vuelve a poner la cookie vieja y comprueba que el servidor ya no la acepta.
+- **T14:** no se agrega `manifest` al `metadata`: el `<link rel="manifest">` que pone `src/app/manifest.ts` ya sale una vez y por la dirección de la alumna da el suyo. La caché del service worker lleva el hash de la página «Sin conexión» (`src/lib/alumna/offline-page.ts`) y solo atiende navegaciones `GET`.
+- **T15:** el `foto()` de `capturas.alumna.ts` del plan se quedaba esperando un diálogo que no existe en `/` ni en `/cuenta`; el código cuenta antes los diálogos.
+
+**Deuda que deja (anotada en las revisiones):**
+
+- Un reenvío de código fallido pinta las casillas como si el código estuviera mal.
+- «Ahora no…» de Conócete se apaga durante su acción y el foco se pierde.
+- Con cuenta en pausa, entrar con Google enseña el aviso genérico de Google.
+- Presupuesto de límites en las pruebas de navegador: unas 15 entradas con código por corrida contra 20 por minuto por IP. Si los paquetes siguientes agregan entradas, conviene una variable solo de pruebas que suba los límites.
+- La sesión se renueva una vez por carga completa: una app instalada abierta varios días no la renueva hasta recargar. Se puede renovar con `visibilitychange`.
+- Si falla borrar la sesión al salir, Better Auth responde éxito igual: la fila dura hasta que vence.
+- Service worker: sin `navigationPreload`, y al activarse borra toda otra caché. Los dos los ve el 2e.
+- El manifiesto fija `orientation: 'portrait'`, que traba las tabletas Android (pregunta de diseño).
+- `Vitrina` trae fijos «50 minutos» y «máximo 5 personas»: el 2c debe leerlos de `schedule_slot.duration_minutes` y de los reformers.
+
+**Para los paquetes siguientes:**
+
+- **2c:** `requireAlumna` y la redirección del layout de `(app)` mandan a `/entrar` sin `volver`; al proteger `/clase/[id]`, pasarlo. El saldo va en `pass` del layout de `(app)`. La columna derecha (`<aside>`) necesitará su `aria-label`.
+- **2e:** la campana va en `bell`. **Su plan (`reservas-2e-avisos`) quedó viejo:** dice `luma-sin-conexion-v1` y no trae la revisión de `GET`; debe importar `OFFLINE_HASH` de `@/lib/alumna/offline-page`.
+- **2f:** el grupo «Tu cuenta» del menú aparece solo cuando `MENU` tenga renglones.
+
+**Lo que cambió respecto al texto de las tareas** (ya está en el código; las tareas 10 a 15 lo deben respetar):
+
+- **T1:** `student_health` lleva dos checks: el «cuál» solo con `has_injury` en sí, y no hay retiro de permiso sin permiso.
+- **T2/T3:** `routeFor` decide con la ruta decodificada (una mal formada da 404) y el proxy lee la dirección con `requestHost` (`x-forwarded-host`, que es lo que documenta Railway). `ALUMNA_HOST` se valida: solo la dirección, sin `https://` ni barras.
+- **T4:** el límite revisa primero la IP; si la IP ya no puede, no gasta el cupo del correo.
+- **T6:**
+  - Google enlaza solo correos verificados (sin `trustedProviders`, con `requireEmailVerification`), y un Google sin verificar no crea la fila `student`.
+  - El código se guarda cifrado (`storeOTP: 'encrypted'`).
+  - Pedir código con un `type` distinto de `sign-in` responde 400 antes de contar.
+  - `/sign-in/email-otp` rechaza `image` y un `name` de más de 80.
+  - El código fijo exige además una dirección local (`http://`).
+  - Nada del correo, el código o el token llega al registro: el logger de Better Auth de la alumna limpia los errores.
+- **T7:**
+  - `saveProfileAction` lleva `sensitive`, y el registro solo recibe tipo de error y código de Postgres (`src/lib/alumna/safe-log.ts`).
+  - `getAlumna` no renueva la sesión fuera de una acción (`disableRefresh`); la renueva `RefreshAlumnaSession`, que **monta la tarea 12** (ya está en su Step 8).
+  - `safeReturn` normaliza con `new URL`.
+  - `runAlumnaAction` deja pasar `redirect()` y `notFound()`.
+  - `write-guard` tiene `ALUMNA_READ` por función, separa la app de la alumna del panel en los dos sentidos y reconoce `export const POST =`.
+- **T8:** guardar salud es un solo `insert … on conflict do update` (dos «Guardar» a la vez ya no fallan).
+- **T9:**
+  - La hoja no le roba el foco a un campo.
+  - El código, los campos con error y la lista de países muestran el foco.
+  - `AButton` con `loading` usa `aria-disabled` (ver los ajustes al inicio de la tarea 11).
+
+**Menores de la T7: hechos y revisados el 2026-12-01** (`e68a246` y los arreglos de la revisión en `b94ec09`; suite de lógica 1252/1252, `tsc` y lint sin errores). Dos diferencias con el texto, aceptadas en la revisión:
+
+- `@/lib/action-result` y `@/lib/view-as` se permiten solo como `import type` (tres archivos de la alumna usan el tipo `ActionResult`); cualquier importación de valor falla.
+- El logger de Better Auth de la alumna (`src/lib/alumna-auth.ts`) también resume los objetos con `errorSummary`: cuando Google rechaza el código, Better Auth registra un objeto y no un `Error`. `error_description` solo sale junto a un `error` válido.
+
+Lo que pedía cada uno:
+
+1. `getAlumna`: un `APIError` 401 de Better Auth (sesión borrada a media renovación) devuelve `null` en vez de `AlumnaSessionError`; poner `unstable_rethrow(err)` al principio de ese `catch`; un comentario sobre el dibujo que sigue a una acción (trae `next-action`).
+2. `errorSummary` (`safe-log.ts`): agregar `status` y `body.code` cuando existan, y de un objeto dejar pasar solo `error` y `error_description` si son texto, para poder diagnosticar «Continuar con Google».
+3. `write-guard`:
+   - usar `isAlumna(rel)` en vez de `startsWith('app/alumna/')`;
+   - sumar `@/lib/action-result` y `@/lib/view-as` a los módulos del equipo prohibidos;
+   - rechazar importaciones relativas que salgan de las carpetas de la alumna.
+4. `tests/alumna-session.test.ts`: no depender del formato interno del `digest` de Next. Usar `expect(() => unstable_rethrow(err)).toThrow()` y buscar solo `'/entrar'`.
+
+**Antes de subir a `main` (despliegue, lo hace el usuario):**
+
+- Poner `ALUMNA_HOST=reservas.lumapilates.mx` en Railway **antes** del push: sin ella el servidor no arranca y, como el proxy corre en casi todas las peticiones, se caería también el panel.
+- Confirmar que no estén `ALUMNA_CODIGO_FIJO` ni una sola de las variables de Google, y que `EMAIL_PROVIDER` no sea `console` (escribiría los códigos al registro).
+- `reservas.lumapilates.mx` sin la nube naranja de Cloudflare (si no, `X-Real-IP` no es la IP real y todas comparten 20 códigos cada 15 minutos).
+- Después de desplegar: `https://reservas.lumapilates.mx/panel` debe dar 404.
+
+**Decidido por el usuario el 2026-12-01 (spec, sección 5, «Tu salud»; lo construye el 2f):** con el permiso de salud retirado, nadie lee lesión ni embarazo. «Borrar mis datos de salud» los deja como «no contestó» (`has_injury` y `pregnant` vacíos, `injury` vacío), retira el permiso y conserva el contacto de emergencia; `getHealth` devuelve lesión y embarazo vacíos si el permiso está retirado. Hoy `getHealth` solo vacía `consentAt`: el 2f lo ajusta con su prueba.
+
+**Dudas para las dueñas (sección 11 de la spec):**
+
+- «Alumna desde» de las alumnas que cargó el script del 2a: ¿se rellena con su fecha de alta o lo capturan ellas?
+- Riesgo aceptado: alguien puede dejar a una alumna 15 minutos sin poder pedir código si pide 5 con su correo.
+- El reparto de coaches del horario sigue siendo de ejemplo (Cami, José, Ross y Andy no tienen ficha en el equipo).
+
+**Para Fable (`PENDIENTES-FABLE.md`):**
+
+- El código en el correo podría ir grande (28 a 32 px, con espacio entre números, sin espacios de verdad).
+- Textos del correo: «con esta dirección» se confunde con la dirección del estudio (mejor «con este correo»), y «la app» debería ser «donde lo pediste».
+- El 404 usa el layout raíz: revisar cómo se ve con la línea de la alumna.
+
+**Para planes siguientes:**
+
+- **2c:** `requireAlumna` manda a `/entrar` sin `volver`; si protege `/clase/[id]`, pasarle `volver`.
+- **3:** el `applies` de «Tu plan» debe leer un dato fijo durante la primera vez, no «no trae clases», para que «Paso x de N» no cambie a la mitad. Y `key` como unión de textos.
+- **Panel:**
+  - Tiene la misma falla de renovación de cookie (`src/lib/session.ts`, 7 días).
+  - Al «desactivar alumna», borrar también sus `student_session`.
+
+**Deuda anotada:**
+
+- El límite propio por IP no agrupa IPv6 por /64 (Better Auth sí).
+- La instancia de la alumna comparte `BETTER_AUTH_SECRET` con la del equipo.
+- Se puede saber si un correo es de una cuenta en pausa (decidido en el plan).
+- El límite de códigos vive en memoria: con más de una réplica en Railway habría que pasarlo a la base.
+
+**Cómo trabajar (lecciones de esta sesión):**
+
+- Tareas independientes van en un worktree propio (`r-2b-<algo>`) y se unen al terminar: en el mismo worktree, `tsc` y las pruebas de un agente ven los archivos a medias del otro.
+- La sesión que coordina no debe quedarse con su directorio en otro worktree: el guardia de worktrees bloquea a los agentes que reanuda.
+- Pruebas de navegador: avisar al usuario antes de usar el puerto 3100.
+
 ---
 
 ## Reglas para todas las tareas
@@ -139,6 +279,10 @@ Lo que el 2c, 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `ConoceteForm` | `src/components/alumna/conocete-form.tsx` | Los campos de Conócete. El 2f los usa en Tu salud. |
 | `safeReturn(volver)` | `src/lib/alumna/safe-return.ts` | A dónde regresar al terminar de entrar: `/entrar?volver=/clase/<id>`. |
 | `[data-alumna]`, `--a-*` | `src/app/alumna/alumna.css` | El ámbito de estilos y los valores de la línea. |
+| `requestHost(headers)` | `src/lib/alumna/host.ts` | La dirección original de la petición (`x-forwarded-host`, si no `Host`). Agregado al ejecutar. |
+| `RefreshAlumnaSession` | `src/components/alumna/refresh-session.tsx` | Renueva la cookie de 90 días una vez por carga. Va en el layout de `(app)` (tarea 12). Agregado al ejecutar. |
+| `errorSummary`, `errorKind`, `pgCode` | `src/lib/alumna/safe-log.ts` | Lo único que va al registro cuando falla algo con datos de la alumna: tipo de error y código de Postgres. Agregado al ejecutar. |
+| `ALUMNA_READ` | `tests/write-guard.test.ts` | Acciones de la alumna que solo leen (por función). Toda otra acción en `app/alumna` pasa por `runAlumnaAction`. Agregado al ejecutar. |
 | `student.noClassesNoticeAt` | `src/db/schema/booking.ts` (columna `no_classes_notice_at`) | Cuándo le salió el aviso de «sin clases» (una sola vez). Vacío si no le ha salido. **La usa el 2c.** |
 | `student.scheduleView` | `src/db/schema/booking.ts` (columna `schedule_view`) | Cómo prefiere ver el horario: `'dia'` o `'semana'`. Vacío si no ha elegido (el 2c decide con qué abre). **La usa el 2c.** |
 | `studentHealth.hasInjury`, `Health.hasInjury` | `src/db/schema/student-auth.ts`, `src/lib/alumna/health.ts` | La lesión: `true` (Sí, con su «cuál» en `injury`), `false` (No) o vacío (no contestó). El 2f la usa en Tu salud. |
@@ -719,7 +863,7 @@ Para responder 404 con la página de la app, el proxy reescribe a una ruta que n
 ```ts
 import { getSessionCookie } from 'better-auth/cookies';
 import { NextResponse, type NextRequest } from 'next/server';
-import { isAlumnaHost, routeFor } from '@/lib/alumna/host';
+import { isAlumnaHost, requestHost, routeFor } from '@/lib/alumna/host';
 
 /** Una ruta que no existe: Next responde con «No encontramos esa página» y el código 404. */
 const NOT_FOUND = '/_no-existe';
@@ -729,7 +873,8 @@ const NOT_FOUND = '/_no-existe';
  * decide routeFor (src/lib/alumna/host.ts); aquí solo se aplica.
  */
 export function proxy(request: NextRequest) {
-  const route = routeFor(isAlumnaHost(request.headers.get('host')), request.nextUrl.pathname);
+  // La dirección original: Railway la manda en x-forwarded-host (requestHost cae a Host si no viene).
+  const route = routeFor(isAlumnaHost(requestHost(request.headers)), request.nextUrl.pathname);
 
   if (route.kind === 'not-found') return NextResponse.rewrite(new URL(NOT_FOUND, request.url));
 
@@ -3557,6 +3702,14 @@ Todo vive en `/entrar`, que es el horario sin cuenta con una sola hoja (celular)
 
 Las capturas están en `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\referencia-2b\`. En celular es el mismo contenido en la hoja que sube.
 
+**Ajustes que trajo la ejecución de las tareas 1 a 9 (leer antes de empezar):**
+
+- **Google:** «Continuar con Google» manda `errorCallbackURL` a una pantalla propia (por ejemplo `/entrar?error=google`). Si la cuenta está en pausa o el correo de Google no está verificado, Better Auth regresa con `?error=…` (`unable_to_create_user`, `unable_to_create_session`); sin `errorCallbackURL` caería en `/api/alumna/auth/error`. Mostrar un aviso amable con las piezas que hay.
+- **Pedir código** siempre con `type: 'sign-in'` (otro tipo responde 400). **Entrar** con `signIn.emailOtp({ email, otp })` sin `name` ni `image` (si llega `image`, responde 400).
+- **Botón ocupado:** `AButton` con `loading` ya no se apaga (usa `aria-disabled` y bloquea el clic, para no perder el foco). Donde este plan pasa además `disabled={busy !== null}` al botón principal (Entrar, Conócete), pasarlo solo al **otro** botón.
+- **El código:** la hoja ya no le roba el foco al campo del código; la prueba de navegador debe comprobar que al pasar de Entrar al código se puede teclear de inmediato.
+- **Conócete:** «no contestó» se manda como `null` (no omitir el campo: si falta, responde «Revisa los datos.»).
+
 Cómo se mueve:
 
 - Sin sesión, `/entrar` empieza en Entrar. Con sesión y un paso pendiente, empieza en ese paso. Con sesión y sin pasos pendientes, manda a donde iba.
@@ -5108,9 +5261,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const alumna = await getAlumna();
   if (!alumna) return children;
   if (alumna.firstTime) redirect('/entrar');
-  return <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }}>{children}</AlumnaShell>;
+  return (
+    <>
+      {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}
+      <RefreshAlumnaSession />
+      <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }}>{children}</AlumnaShell>
+    </>
+  );
 }
 ```
+
+Con el import `import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';` (lo creó la tarea 7 en su arreglo, `a4f25ed`).
+
+**Obligatorio (agregado al ejecutar):** sin `<RefreshAlumnaSession />` la cookie no se renueva y la alumna queda fuera a los 90 días aunque use la app a diario. Agregar a `tests/write-guard.test.ts` (o a `tests/alumna-menu.test.ts`) una prueba que falle si `src/app/alumna/(app)/layout.tsx` no importa `RefreshAlumnaSession`. Opcional: que también renueve al volver a la app (`visibilitychange`) si pasó más de un día.
 
 En `src/app/alumna/(app)/page.tsx`, cambiar el `return` de la alumna con cuenta (el último) por:
 

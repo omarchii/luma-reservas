@@ -19,10 +19,11 @@ async function main() {
 
   const { closeDb, db } = await import('../src/db');
   const { runMigrations } = await import('../src/db/migrate');
-  const { account, teamMember, user } = await import('../src/db/schema');
+  const { account, student, teamMember, user } = await import('../src/db/schema');
   const { insertMember } = await import('../src/lib/accounts/service');
   const { getRoleTemplate, syncCatalog } = await import('../src/lib/permissions/service');
   const { auth } = await import('../src/lib/auth');
+  const { TERMS_VERSION } = await import('../src/lib/alumna/legal');
   const { notifyUsers } = await import('../src/lib/notifications/service');
   const { seedContent } = await import('../src/lib/content/seed');
   const { storePhoto } = await import('../src/lib/photos/service');
@@ -65,6 +66,14 @@ async function main() {
     await db.update(teamMember).set({ userId: coachId, photoId: gabyPhoto.id }).where(eq(teamMember.name, 'Gaby'));
     // La foto de Gaby es "la que ya está en la página": la publicación de arranque la incluye.
     await refreshStartupPublication(db);
+
+    // La app de las alumnas. Sofía ya terminó la primera vez (sus datos y Conócete): con ella entra alumna.setup.ts.
+    // Carla también: es solo para la prueba de cerrar sesión (cuenta.alumna.ts), que deja su sesión sin valor.
+    const datos = { emailVerified: true, phone: '+52 998 214 5530', birthDate: '1995-03-14', termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION, memberSince: '2026-08-03', healthAskedAt: new Date() };
+    await db.insert(student).values([
+      { id: randomUUID(), name: 'Sofía', lastName: 'Martínez', email: 'sofia@prueba.mx', ...datos },
+      { id: randomUUID(), name: 'Carla', lastName: 'Rivas', email: 'carla@prueba.mx', ...datos },
+    ]);
 
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });

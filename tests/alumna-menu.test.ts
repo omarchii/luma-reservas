@@ -1,0 +1,56 @@
+import { Bell, User } from 'lucide-react';
+import { describe, expect, it } from 'vitest';
+import { ACCOUNT_NAV, NAV, desktopMenu, isCurrent, menuGroups, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
+
+const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
+
+describe('la barra principal', () => {
+  it('trae Reservar, Mis clases y Paquetes, y en celular también Cuenta', () => {
+    expect(NAV.map((n) => [n.href, n.label])).toEqual([
+      ['/', 'Reservar'],
+      ['/mis-clases', 'Mis clases'],
+      ['/paquetes', 'Paquetes'],
+    ]);
+    expect(ACCOUNT_NAV).toMatchObject({ href: '/cuenta', label: 'Cuenta' });
+  });
+
+  it.each([
+    ['/', '/'],
+    ['/clase/8f0c', '/'],
+    ['/mis-clases', '/mis-clases'],
+    ['/mis-clases/camino', '/mis-clases'],
+    ['/congelar', '/mis-clases'],
+    ['/paquetes', '/paquetes'],
+    ['/cuenta', '/cuenta'],
+    ['/cuenta/datos', '/cuenta'],
+    ['/avisos', '/cuenta'],
+  ])('en %s se enciende %s', (pathname, href) => {
+    const on = [...NAV, ACCOUNT_NAV].filter((item) => isCurrent(pathname, item)).map((item) => item.href);
+    expect(on).toEqual([href]);
+  });
+
+  it('una dirección parecida no enciende nada', () => {
+    expect([...NAV, ACCOUNT_NAV].filter((item) => isCurrent('/paquetes-de-regalo', item))).toEqual([]);
+  });
+});
+
+describe('el menú de la cuenta', () => {
+  const items = [row('pol', 'ayuda', 20), row('avisos', 'tu', 30), row('datos', 'tu', 10), row('pagos', 'compras', 10), row('instalar', 'ayuda', 10, false)];
+
+  it('en celular va en sus grupos, en orden, y sin los que están vacíos', () => {
+    expect(menuGroups(items).map((g) => [g.label, g.items.map((i) => i.id)])).toEqual([
+      ['Tú', ['datos', 'avisos']],
+      ['Tus compras', ['pagos']],
+      ['Ayuda', ['instalar', 'pol']],
+    ]);
+  });
+
+  it('en computadora va en una sola lista, en el orden de los grupos, sin los que no salen ahí', () => {
+    expect(desktopMenu(items).map((i) => i.id)).toEqual(['datos', 'avisos', 'pagos', 'pol']);
+  });
+
+  it('sin renglones no hay nada', () => {
+    expect(menuGroups([])).toEqual([]);
+    expect(desktopMenu([])).toEqual([]);
+  });
+});

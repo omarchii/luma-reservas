@@ -6,20 +6,40 @@ import { teamMember } from './content';
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
 /**
- * La alumna. En el 2a lleva lo mínimo (lo que pide Better Auth para una cuenta); el 2b le agrega
- * sus datos y las tablas de sesión. No comparte nada con `user`, que es la gente del equipo.
+ * La alumna. No comparte nada con `user`, que es la gente del equipo. Sus sesiones, cuentas y códigos
+ * están en student-auth.ts (segunda instancia de Better Auth).
  */
-export const student = pgTable('student', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').notNull().default(false),
-  image: text('image'),
-  /** Una cuenta desactivada no entra ni reserva. */
-  active: boolean('active').notNull().default(true),
-  createdAt: ts('created_at').notNull().defaultNow(),
-  updatedAt: ts('updated_at').notNull().defaultNow(),
-});
+export const student = pgTable(
+  'student',
+  {
+    id: text('id').primaryKey(),
+    /** Su nombre de pila. Con Google llega el nombre completo; ella lo acomoda en «¿Cómo te llamas?». */
+    name: text('name').notNull(),
+    lastName: text('last_name').notNull().default(''),
+    email: text('email').notNull().unique(),
+    emailVerified: boolean('email_verified').notNull().default(false),
+    image: text('image'),
+    /** Con lada de país: "+52 998 214 5530". */
+    phone: text('phone'),
+    birthDate: date('birth_date'),
+    /** Cuándo aceptó Términos y Privacidad y qué versión. Sin esto (y sin sus datos) no puede reservar. */
+    termsAcceptedAt: ts('terms_accepted_at'),
+    termsVersion: text('terms_version'),
+    /** Cuándo se le pidió lo de salud, la haya llenado o saltado: no se le vuelve a pedir. */
+    healthAskedAt: ts('health_asked_at'),
+    /** Desde cuándo es alumna (día de Cancún). Se llena al completar sus datos. */
+    memberSince: date('member_since'),
+    /** Cuándo le salió el aviso de «sin clases» (sale una sola vez). Vacío si no le ha salido. Lo usa el 2c. */
+    noClassesNoticeAt: ts('no_classes_notice_at'),
+    /** Cómo prefiere ver el horario: 'dia' o 'semana'. Vacío si no ha elegido. Lo usa el 2c. */
+    scheduleView: text('schedule_view', { enum: ['dia', 'semana'] }),
+    /** Una cuenta desactivada no entra ni reserva. */
+    active: boolean('active').notNull().default(true),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('student_schedule_view_check', sql`${t.scheduleView} in ('dia', 'semana')`)],
+);
 
 /** Los reformers del salón. El cupo de una clase es cuántos están en uso. */
 export const reformer = pgTable('reformer', {

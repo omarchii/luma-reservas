@@ -28,6 +28,8 @@ export async function seedBooking(db: Db): Promise<{ rules: boolean; reformers: 
       const byName = new Map(team.map((t) => [t.name, t.id]));
       for (const [startTime, coaches] of Object.entries(SEED_SCHEDULE)) {
         coaches.forEach((name, weekday) => {
+          // Esa hora, ese día, no hay clase.
+          if (name === null) return;
           const coachId = byName.get(name);
           if (!coachId) {
             throw new UserFacingError(`No encontré a "${name}" en el equipo. Revisa que su ficha exista con ese nombre; en una base nueva, corre primero pnpm db:seed.`);
