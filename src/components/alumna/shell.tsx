@@ -18,7 +18,7 @@ type Props = {
  */
 export function AlumnaShell({ alumna, pass, bell, children }: Props) {
   return (
-    <div data-alumna-shell className="min-h-dvh bg-background lg:grid lg:grid-cols-[76px_minmax(0,1fr)] min-[1200px]:grid-cols-[232px_minmax(0,1fr)]">
+    <div data-alumna-shell className="min-h-dvh bg-background lg:grid lg:max-[1200px]:grid-cols-[76px_minmax(0,1fr)] min-[1200px]:grid-cols-[232px_minmax(0,1fr)]">
       <SideMenu alumna={alumna} pass={pass} />
       <div className="relative min-w-0">
         {bell}

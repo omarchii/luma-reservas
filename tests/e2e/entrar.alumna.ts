@@ -82,7 +82,7 @@ test.describe('Entrar', () => {
     // Sin la casilla no guarda, y lo dice junto a ella.
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByText('Marca la casilla para guardar tus datos de salud.')).toBeVisible();
-    await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+    await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
     await expect(hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).toBeChecked();
     await hoja.getByRole('button', { name: 'Guardar' }).click();
 

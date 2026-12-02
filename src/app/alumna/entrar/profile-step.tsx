@@ -38,9 +38,20 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
   const { country, national } = splitPhone(phone, prefer);
 
   // Al regresar, el foco vuelve a la lada (después del título que pone el encabezado al montarse).
+  // Se espera dos cuadros: la hoja (Base UI) regresa el foco a la ventana cuando desaparece la opción que lo tenía,
+  // y ese regreso llega después del efecto.
   useEffect(() => {
-    if (seen.current === 'paises' && view === 'datos') document.getElementById('celular-pais')?.focus();
+    const back = seen.current === 'paises' && view === 'datos';
     seen.current = view;
+    if (!back) return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => document.getElementById('celular-pais')?.focus());
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
   }, [view]);
 
   function pickCountry(next: CountryCode) {
