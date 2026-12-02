@@ -1,22 +1,24 @@
 /*
  * El service worker de la app de las alumnas (spec, sección 6). Lo sirve src/app/alumna/sw.js/route.ts, solo por la
  * dirección de la alumna. Hace dos cosas: enseña «Sin conexión» cuando no hay red (2b) y recibe los avisos de la app (2e).
- * No guarda el horario ni ninguna otra pantalla. Es JavaScript del navegador, en texto. Lleva una sola plantilla
- * `${}`: el resumen de la página «Sin conexión» en el nombre de la caché. Si esa página cambia, cambia este texto y
+ * No guarda el horario ni ninguna otra pantalla. Es JavaScript del navegador, en texto. Lleva dos plantillas
+ * `${}`: el resumen de la página «Sin conexión» en el nombre de la caché y la dirección de su letra. Si esa página cambia, cambia este texto y
  * el navegador instala el service worker nuevo con la página nueva (a6fea72). Ninguna otra.
  */
-import { OFFLINE_HASH } from "@/lib/alumna/offline-page";
+import { OFFLINE_FONT, OFFLINE_HASH } from "@/lib/alumna/offline-page";
 
 export const SERVICE_WORKER = `
 const CACHE = 'luma-sin-conexion-${OFFLINE_HASH}';
 const OFFLINE = '/sin-conexion';
+// La letra de los títulos de «Sin conexión»: se guarda junto con la página, porque sin red no se puede pedir.
+const FONT = '${OFFLINE_FONT}';
 const ICON = '/reservas/icono-192.png';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.add(new Request(OFFLINE, { cache: 'reload' })))
+      .then((cache) => cache.addAll([new Request(OFFLINE, { cache: 'reload' }), new Request(FONT, { cache: 'reload' })]))
       .then(() => self.skipWaiting()),
   );
 });
@@ -35,6 +37,11 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  // La letra de «Sin conexión»: de la caché si está; si no, de la red.
+  if (event.request.method === 'GET' && event.request.url === self.location.origin + FONT) {
+    event.respondWith(caches.match(FONT).then((font) => font || fetch(event.request)));
+    return;
+  }
   // Solo al abrir una pantalla. Todo lo demás va directo a la red.
   if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
   event.respondWith(

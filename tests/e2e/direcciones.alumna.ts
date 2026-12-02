@@ -7,7 +7,8 @@ test.describe('Dos direcciones, un sistema', () => {
     for (const path of ['/panel', '/panel/equipo', '/api/auth/get-session', '/api/public/site', '/olvide-mi-contrasena', '/alumna', '/alumna/entrar']) {
       expect(await codigoDe(page, path), path).toBe(404);
     }
-    await expect(page.getByRole('heading', { name: 'No encontramos esa página.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Uy, aquí no hay nada.' })).toBeVisible();
+    await expect(page.getByText('Página no encontrada')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ir al inicio' })).toBeVisible();
   });
 

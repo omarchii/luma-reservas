@@ -37,7 +37,7 @@ test.describe('App instalable', () => {
     await context.setOffline(true);
     await page.goto('/cuenta').catch(() => undefined);
     await expect(page.getByRole('heading', { name: 'Sin conexión.' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Intentar de nuevo' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
     await context.setOffline(false);
   });
 });

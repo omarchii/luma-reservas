@@ -78,8 +78,8 @@ function boot(opts: { windows?: number; focused?: number; badge?: boolean; prelo
     open: async (name: string) => {
       cacheNames.push(name);
       return {
-        add: async (req: { url: string }) => {
-          cached.push(req.url);
+        addAll: async (reqs: { url: string }[]) => {
+          for (const req of reqs) cached.push(req.url);
         },
       };
     },
@@ -127,7 +127,7 @@ describe('«Sin conexión» (2b, 741374a), con la deuda que dejó', () => {
     await fire(sw, 'install', {});
     await fire(sw, 'activate', {});
     expect(sw.cacheNames).toEqual([CACHE]);
-    expect(sw.cached).toEqual(['/sin-conexion']);
+    expect(sw.cached).toEqual(['/sin-conexion', '/reservas/fuentes/young-serif-400.woff2']);
     // La de otro paquete se queda.
     expect(sw.deleted).toEqual(['luma-sin-conexion-v1']);
     expect(sw.preload).toEqual(['encendida']);
@@ -147,6 +147,14 @@ describe('«Sin conexión» (2b, 741374a), con la deuda que dejó', () => {
     expect(sw.preload).toEqual([]);
     expect(sw.deleted).toEqual(['luma-sin-conexion-v1']);
     expect(sw.claimed).toEqual(['tomado']);
+  });
+
+  it('la letra de «Sin conexión» se sirve de la caché, sin pedirla a la red', async () => {
+    const sw = boot();
+    let answer: Promise<unknown> | undefined;
+    sw.handlers.fetch({ request: { mode: 'cors', method: 'GET', url: ORIGIN + '/reservas/fuentes/young-serif-400.woff2' }, respondWith: (p: Promise<unknown>) => (answer = p) });
+    expect(await answer).toBe('pagina-sin-conexion');
+    expect(sw.network).toEqual([]);
   });
 
   it('usa la página precargada si la hay, sin pedirla otra vez', async () => {
