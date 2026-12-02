@@ -121,7 +121,7 @@ Orden de las tareas: 1 a 7 son del servidor; 1, 2 y 6 se pueden hacer a la vez; 
 
 ## Correcciones para la spec 2A
 
-Se anotan aquí y se pasan a la spec en la tarea 15 (step 6), después de unir `reservas-2`, para no chocar con los cambios que el 2b le haga mientras tanto. La 3 la aprobó el usuario el 2026-12-01; las demás esperan su OK.
+Se anotan aquí y se pasan a la spec en la tarea 15 (step 6), después de unir `reservas-2`, para no chocar con los cambios que el 2b le haga mientras tanto. La 3 y la 6 las aprobó el usuario el 2026-12-01; la 1, la 2, la 4 y la 5, el 2026-12-02. Todas están ya en la spec.
 
 1. **«Pon LÜMA en tu inicio» (sección 5, «Horario y reservar»).** El renglón dice `instalar` (`cel2`) en celular. La pantalla ya está redibujada y cerrada en celular: **WAqhy… versión 11, paso 11** (función `instalar` de `pantallas.js`, con iPhone y Android). En computadora no existe. Cambiar «`instalar` (`cel2`)» por «Pon LÜMA en tu inicio (WAqhy…, paso 11)». En la sección «Avisos y cuenta», renglón `/cuenta/instalar`, la parte de celular también pasa a ser esa pieza, en página; `instalar9`, `noap9`, `cel` y `celNo` quedan solo como referencia de lo que falta (computadora con QR), que va a `PENDIENTES-FABLE.md`.
 2. **A quién le toca.** La hoja que sale tras la primera reserva y desde Reserva hecha es del **2c**; la página `/cuenta/instalar`, su renglón en el menú y lo de computadora son del **2f**, que reutiliza la pieza `InstallSteps` que deja el 2c. Anotarlo en la sección 10 (paquetes 2c y 2f).
@@ -5432,6 +5432,14 @@ git commit -m "Alumnas: la pestaña Paquetes, solo con paquetes y precios"
 ---
 
 ## Pendientes que deja este paquete
+
+**Aprobado por el usuario el 2026-12-02** (lo que se resolvió al ejecutar y esperaba su OK):
+
+- Las frases «Tu paquete empieza después de esta clase.» (paquete que empieza en el futuro) y «Llega puntual. Cancela sin costo hasta que empiece.» (reglas en cero). Siguen sin dibujo (`PENDIENTES-FABLE.md`, sección 5).
+- Con el código fijo de pruebas también sube el límite de Better Auth para pedir código y entrar (`otpPerMinute`, de 20 a 200 por minuto); en producción no puede activarse.
+- «Primera reserva» cuenta todas sus reservas, en cualquier estado: si la primera la hizo recepción o vino de Acuity, no le salen «¿Te recordamos tu clase?» ni «Pon LÜMA en tu inicio».
+- «N de M clases tomadas» del aviso de sin clases es clases menos saldo (incluye las reservas que aún no pasan).
+- Las dos Valerias del equipo no dan clase las dos: el nombre corto no las confunde.
 
 Para los paquetes que siguen:
 

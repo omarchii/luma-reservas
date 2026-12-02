@@ -151,7 +151,7 @@ El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su 
 
 ### Dependencias nuevas
 
-`web-push`, `@number-flow/react` y `canvas-confetti`. Motion ya está. Las versiones se fijan en el plan de cada paquete. `qrcode` ya no entra: sin QR en computadora (decidido por el usuario el 2026-12-01).
+`web-push` y `@number-flow/react` (0.6.2, en el 2c). Motion ya está. Los papelitos de Reserva hecha y de Sin clases se hacen con CSS, como el diseño: `canvas-confetti` no entra en el 2c; la meta (2d) y Pago listo (3) deciden en su plan si la usan. Las versiones se fijan en el plan de cada paquete. `qrcode` ya no entra: sin QR en computadora (decidido por el usuario el 2026-12-01).
 
 ## 3. Datos
 
@@ -300,7 +300,7 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 | Lugar tomado | `/clase/[id]` | `conflicto` (`cel2`) | El mismo aviso en la columna (`app`) |
 | Reserva hecha | Tras reservar | Reserva hecha (WAqhy…; 96FYU… si viene de pagar) | 12 · Reserva hecha |
 | ¿Te recordamos tu clase? | Tras la primera reserva | ¿Te recordamos tu clase? (WAqhy…) | 13 |
-| Pon LÜMA en tu inicio | Tras la primera reserva | `instalar` (`cel2`) | No hay |
+| Pon LÜMA en tu inicio | Tras la primera reserva y desde Reserva hecha | Pon LÜMA en tu inicio (WAqhy… v11, paso 11; iPhone y Android) | No hay |
 
 - **Horario sin cuenta (computadora):** el estudio en una columna angosta con foto alta, el horario por semana, un solo botón «Entrar» arriba, y abajo «¿Primera vez en LÜMA?», los precios en tira (crecen al pasar el cursor), tres notas y el pie. Sin «Crear mi cuenta para comprar».
 - **Horario con cuenta:** «Día / Semana» con íconos (en computadora, solo íconos), y en computadora el filtro de coach son caritas junto al título. La semana también existe en celular (el cuadro, sin «Mañana / Tarde»). Sin mosaico.
@@ -372,7 +372,7 @@ Las tarjetas de la web, con el recomendado en carbón y su sello, el precio por 
 | Elegir qué me avisan | `/cuenta/avisos` | `avisos9`, `avisos9-fin`, `avisos9-cero` | `avisos`, `avisos-cero` |
 | Escríbenos | `/cuenta/escribenos` | `escribe`, `escribe-tema` | `ayuda` |
 | Términos y privacidad | `/cuenta/politicas` (también sin cuenta; `?ver=privacidad`) | `pol11`, `pol11-priv` | `pol` |
-| Pon LÜMA en tu inicio | `/cuenta/instalar` | `instalar9`, `noap9` | No sale (sin QR) |
+| Pon LÜMA en tu inicio | `/cuenta/instalar` | Pon LÜMA en tu inicio (WAqhy… v11, paso 11), la misma pieza en página (`InstallSteps` del 2c); `instalar9` y `noap9` quedan solo de referencia | No sale (sin QR) |
 
 - **Tu cuenta (celular):** el pase «Tu paquete», Mis datos, Avisos, Pon LÜMA en tu inicio, Términos y privacidad, la tarjeta «Escríbenos» y «Cerrar sesión». La campana va arriba a la derecha, solo aquí; al tocarla, Tus avisos crece desde ella y trae una ✕ en su lugar. Es pantalla compartida: Fable la redibuja en la primera pasada.
 - **Mis datos:** cada dato con «Cambiar», y el recuadro «Tu salud» con la fecha del permiso a la vista. Al final, «Cerrar en todos mis dispositivos» como botón de contorno.
@@ -465,10 +465,10 @@ Un plan y una rama cada uno, en este orden. Cada uno termina con sus pruebas en 
 |---|---|---|
 | **2a · Datos y reglas** | Las tablas de reformers, horario, clases, paquetes, movimientos, reservas, lista de espera, pausas y la bandeja de avisos (`student_notification`); `student` en su forma mínima; el módulo `src/lib/booking/`; el ajuste `reglasReservas`; el paso del reloj; `reservas:cargar` y `reservas:paquete`. | Todas las reglas de la sección 4 pasan sus pruebas, sin ninguna pantalla. |
 | **2b · Entrar y armazón** | La segunda dirección en el proxy; las cuentas de alumna con código y Google; Entrar, el código, Tus datos y Conócete, con el paso a paso armado desde una lista; el armazón de celular y de computadora con su menú; manifiesto y service worker; el horario real en `reservas:cargar`. | Una alumna entra por `reservas.` en celular y computadora, y lo de cada lado da 404 en el otro. |
-| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez cada vez que se le acaban y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?» y Paquetes. | Reserva de punta a punta en los dos anchos. |
+| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez cada vez que se le acaban y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?», la hoja «Pon LÜMA en tu inicio» (tras la primera reserva y desde Reserva hecha, solo en celular) y Paquetes. | Reserva de punta a punta en los dos anchos. |
 | **2d · Mis clases** | Mis clases, cambiar de lugar y de clase, cancelar, Tu camino con metas y congelar con sus estados. | Cambiar, cancelar y pedir una pausa de punta a punta. |
 | **2e · Lista de espera y avisos** | La lista de espera con su oferta; la campana y Tus avisos; los correos; el push y su permiso; los recordatorios del reloj. | La oferta corre completa y cada aviso de la sección 7 sale por donde debe. |
-| **2f · La cuenta y pulido** | Mis datos y salud, elegir qué me avisan, Escríbenos, Términos y privacidad, instalar, y el repaso de fidelidad de todas las pantallas. | Todas las pantallas de la sección 5 pasan fidelidad y accesibilidad. |
+| **2f · La cuenta y pulido** | Mis datos y salud, elegir qué me avisan, Escríbenos, Términos y privacidad, instalar (la página `/cuenta/instalar` y su renglón del menú, con `InstallSteps` del 2c), y el repaso de fidelidad de todas las pantallas. | Todas las pantallas de la sección 5 pasan fidelidad y accesibilidad. |
 
 - El 2a deja `student` con lo mínimo (identificador, nombre y correo) para que las demás tablas apunten a ella; el 2b la completa con las tablas de Better Auth y `student_health`.
 - Las reglas del 2a ya escriben cada aviso en la bandeja, en la misma transacción que lo causa. El 2e agrega los interruptores, los aparatos con push, los envíos por correo y app, y las pantallas.
@@ -488,7 +488,8 @@ No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 - **Escríbenos:** en qué horario contestan el WhatsApp. Mientras, Escríbenos enseña el horario de atención de «Datos del estudio».
 - **Textos legales de la web:** hablan de un paquete «Ilimitado» y de reservar «por WhatsApp».
 - **Permiso de salud:** que un abogado revise el texto. Ya se cambia sin desplegar: está en `textosLegales`.
-- **Coach de cada hora:** el reparto real del horario.
+- **Coach de cada hora:** el reparto real del horario, una coach por turno, con las que hoy no tienen ficha en el equipo (Cami, José, Ross y Andy). Mientras, el horario usa un reparto de ejemplo.
+- **Nombre de cada coach en la app:** con una o dos palabras va completo («Gaby», «Mary Tere»); con tres o más, la primera («Valeria», no «Valeria de Santiago Ruiz»). Si prefieren otro nombre corto, se cambia en la ficha. Las dos Valerias del equipo no dan clase las dos, así que no se confunden (dicho por el usuario el 2026-12-02).
 - **Dónde está cada reformer:** el mapa del salón (hoy van con un acomodo provisional).
 
 Salieron al cerrar el diseño (2026-12-01):
