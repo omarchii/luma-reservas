@@ -16,7 +16,6 @@ import {
   notifyStudent,
   type BookingActor,
 } from './core';
-import { canOffer } from './decide';
 import { notices } from './notices';
 import { expireDueOffers, expireOffer, offerFreePlaces, reformerForStudent, settleDueOffers, type EntryRow } from './offers';
 import { getBookingRules } from './rules';
@@ -67,7 +66,6 @@ export async function joinWaitlist(db: Db, actor: BookingActor, input: { student
     const cls = await lockClass(tx, input.classId);
     await expireDueOffers(tx, cls, rules, now);
     assertBookable(cls, now, rules);
-    if (!canOffer(cls.startsAt, now, rules)) throw new UserFacingError('Ya falta poco para esta clase. Si se libera un lugar, lo verás en el horario.');
     await lockStudent(tx, input.studentId);
     await assertNotBooked(tx, input.studentId, cls.id);
     const mine = await tx

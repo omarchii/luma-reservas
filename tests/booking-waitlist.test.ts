@@ -4,6 +4,7 @@ import type { Db } from '@/db';
 import { booking, classSession, reformer, setting, student, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking, changeReformer } from '@/lib/booking/cancel';
+import { expireOffers } from '@/lib/booking/clock';
 import { ClassFullError, NoCreditError, balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
@@ -69,8 +70,9 @@ describe('anotarse', () => {
     await expect(join(llena[0].studentId)).rejects.toThrow('Ya tienes lugar en esta clase.');
   });
 
-  it('no dentro de la última hora', async () => {
-    await expect(join(sofia, at('2026-11-25', '17:00'))).rejects.toThrow('Ya falta poco para esta clase. Si se libera un lugar, lo verás en el horario.');
+  it('también en la última hora: si ahí se libera un lugar, le llega el aviso para todas', async () => {
+    const { entryId } = await join(sofia, at('2026-11-25', '17:00'));
+    expect((await entryOf(entryId)).status).toBe('esperando');
   });
 });
 
@@ -129,13 +131,60 @@ describe('cuando se libera un lugar', () => {
     expect((await entryOf(s.entryId)).status).toBe('ofrecida');
   });
 
-  it('en la última hora ya no se ofrece: el lugar queda en el horario para quien llegue', async () => {
+  it('en la última hora no se aparta: el lugar queda en el horario y se avisa a las de la fila que pueden tomarlo', async () => {
     const s = await join(sofia);
+    const m = await join(mariana);
+    // Una de la fila sin clase para ese día (directo a la tabla: anotarse le pediría una).
+    const sinClase = await makeStudent(db, 'Sin clase');
+    await db.insert(waitlistEntry).values({ classId: cls, studentId: sinClase, createdAt: NOW, updatedAt: NOW });
     await cancelFirst(at('2026-11-25', '17:10'), 'tarde');
     expect((await entryOf(s.entryId)).status).toBe('esperando');
-    const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-25', '17:15'));
+    expect((await entryOf(m.entryId)).status).toBe('esperando');
+    const [n] = await noticesOf(sofia, 'lugar_para_todas');
+    expect(n).toMatchObject({ title: 'Se liberó un lugar', body: 'Mié 25 nov · 6:00 PM con Gaby. Es de quien lo reserve primero.', href: `/clase/${cls}` });
+    expect(await noticesOf(mariana, 'lugar_para_todas')).toHaveLength(1);
+    expect(await noticesOf(sinClase, 'lugar_para_todas')).toHaveLength(0);
+    expect(await noticesOf(sofia, 'lugar_liberado')).toHaveLength(0);
+    // La primera que reserva se lo queda y sale de la fila; la otra sigue esperando y ya no hay lugar.
+    const r = await book(db, alumna(mariana), { studentId: mariana, classId: cls }, at('2026-11-25', '17:15'));
     expect(r.reformerId).toBe(llena[0].reformerId);
-    expect((await entryOf(s.entryId)).status).toBe('aceptada');
+    expect((await entryOf(m.entryId)).status).toBe('aceptada');
+    expect((await entryOf(s.entryId)).status).toBe('esperando');
+    await expect(book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-25', '17:16'))).rejects.toBeInstanceOf(ClassFullError);
+  });
+
+  it('el aviso para todas no le llega a quien dijo que no ni a quien se le acabó el tiempo; si se vuelve a anotar, sí', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    const s = await join(sofia);
+    const m = await join(mariana);
+    const a = await join(ana);
+    // Faltan 75 minutos: todavía por turnos. Sofía dice que no y pasa a Mariana.
+    await cancelFirst(at('2026-11-25', '16:45'), 'tarde');
+    expect((await entryOf(s.entryId)).status).toBe('ofrecida');
+    await leaveWaitlist(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, at('2026-11-25', '16:50'));
+    expect((await entryOf(m.entryId)).status).toBe('ofrecida');
+    // A Mariana se le acaba el tiempo a las 5:20, ya en la última hora: el lugar es para todas.
+    await expireOffers(db, at('2026-11-25', '17:20'));
+    expect((await entryOf(m.entryId)).status).toBe('vencida');
+    expect((await entryOf(a.entryId)).status).toBe('esperando');
+    expect(await noticesOf(ana, 'lugar_para_todas')).toHaveLength(1);
+    expect(await noticesOf(sofia, 'lugar_para_todas')).toHaveLength(0);
+    expect(await noticesOf(mariana, 'lugar_para_todas')).toHaveLength(0);
+    // Ana lo reserva; Sofía se vuelve a anotar y, si se libera otro, a ella sí le llega.
+    await book(db, alumna(ana), { studentId: ana, classId: cls }, at('2026-11-25', '17:21'));
+    await join(sofia, at('2026-11-25', '17:25'));
+    await cancelBooking(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId, expected: 'tarde' }, at('2026-11-25', '17:30'));
+    expect(await noticesOf(sofia, 'lugar_para_todas')).toHaveLength(1);
+  });
+
+  it('con «sin turnos», el lugar es para todas desde que alguien cancela, aunque falten días', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, esperaSinTurnos: true } });
+    const s = await join(sofia);
+    await cancelFirst(T);
+    expect((await entryOf(s.entryId)).status).toBe('esperando');
+    expect(await noticesOf(sofia, 'lugar_para_todas')).toHaveLength(1);
+    expect(await noticesOf(sofia, 'lugar_liberado')).toHaveLength(0);
   });
 
   it('dos lugares libres de una vez se ofrecen a dos alumnas distintas', async () => {

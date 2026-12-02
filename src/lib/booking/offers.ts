@@ -3,8 +3,8 @@ import type { Db, DbOrTx, Tx } from '@/db';
 import { classSession, reformer, student, waitlistEntry } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
 import { chooseReformer, classLabel, freeReformers, inBookingTx, loadPackages, lockClass, notifyStudent, usedThatDay, type ClassRow } from './core';
-import { canOffer, pickPackageAfterHolds } from './decide';
-import { notices } from './notices';
+import { modoEspera, pickPackageAfterHolds } from './decide';
+import { notices, type ClassLabel } from './notices';
 import { getBookingRules, type BookingRules } from './rules';
 
 export type EntryRow = typeof waitlistEntry.$inferSelect;
@@ -31,13 +31,36 @@ async function couldTake(tx: Tx, studentId: string, cls: ClassRow, rules: Bookin
 }
 
 /**
- * Regla 7: aparta cada lugar libre para la primera de la fila que pueda tomarlo (`couldTake`).
- * A las que no pueden se las salta y siguen esperando. Dentro de la última hora no ofrece nada.
- * La oferta dura `esperaMinutosOferta`, pero nunca pasa de la hora en que empieza la clase.
- * Con la clase ya bloqueada. Devuelve cuántas ofertas hizo.
+ * Para todas (2e-espera, lectura 17): sin apartar nada, avisa a cada una de la fila que podría tomar el lugar
+ * (`couldTake`); es de quien lo reserve primero. A las que ya salieron de la fila no les llega. Con la clase ya bloqueada.
+ */
+async function avisarATodas(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<void> {
+  if ((await freeReformers(tx, cls.id)).length === 0) return;
+  const waiting = await tx
+    .select({ id: waitlistEntry.id, studentId: waitlistEntry.studentId })
+    .from(waitlistEntry)
+    .where(and(eq(waitlistEntry.classId, cls.id), eq(waitlistEntry.status, 'esperando')))
+    .orderBy(waitlistEntry.position);
+  let label: ClassLabel | null = null;
+  for (const w of waiting) {
+    if (!(await couldTake(tx, w.studentId, cls, rules, now))) continue;
+    label ??= await classLabel(tx, cls);
+    await notifyStudent(tx, w.studentId, notices.lugarParaTodas(w.id, cls.id, label, now));
+  }
+}
+
+/**
+ * Regla 7: por turnos, aparta cada lugar libre para la primera de la fila que pueda tomarlo (`couldTake`); a las que
+ * no pueden se las salta y siguen esperando. La oferta dura `esperaMinutosOferta`, pero nunca pasa de la hora en que
+ * empieza la clase. Cerca de la clase, o siempre con «sin turnos» (`modoEspera`), no aparta: avisa a todas
+ * (`avisarATodas`). Con la clase ya bloqueada. Devuelve cuántas ofertas hizo (para todas, ninguna).
  */
 export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<number> {
-  if (cls.status !== 'programada' || !canOffer(cls.startsAt, now, rules)) return 0;
+  if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) return 0;
+  if (modoEspera(cls.startsAt, now, rules) === 'todas') {
+    await avisarATodas(tx, cls, rules, now);
+    return 0;
+  }
   const expiresAt = new Date(Math.min(now.getTime() + rules.esperaMinutosOferta * 60_000, cls.startsAt.getTime()));
   let made = 0;
   for (;;) {

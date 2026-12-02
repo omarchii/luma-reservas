@@ -23,6 +23,7 @@ export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze(
   reserva_cambiada: { email: 'no', app: false, type: null },
   recordatorio: { email: 'respaldo', app: true, type: 'recordatorio' },
   lugar_liberado: { email: 'respaldo', app: true, type: 'lugar' },
+  lugar_para_todas: { email: 'respaldo', app: true, type: 'lugar' },
   tiempo_acabado: { email: 'no', app: true, type: 'lugar' },
   clase_cancelada: { email: 'siempre', app: true, type: null },
   pausa_aceptada: { email: 'siempre', app: true, type: null },

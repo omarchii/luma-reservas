@@ -20,8 +20,13 @@ export const bookingRulesSchema = z.object({
   ilimitadoPorDia: int(1, 5, 1),
   /** Minutos para tomar un lugar que se liberó. */
   esperaMinutosOferta: int(5, 240, 30),
-  /** Dentro de estos minutos antes de la clase ya no se ofrece a la lista de espera. */
+  /**
+   * Por turnos (el lugar que se libera se aparta a la primera de la fila) hasta estos minutos antes de la clase;
+   * después, el lugar es para todas, de quien lo reserve primero (2e-espera, lectura 17). Lo cambia el estudio en el panel.
+   */
   esperaDejaDeOfrecerMinutos: int(0, 720, 60),
+  /** Sin turnos: desde que alguien cancela, el lugar es para todas (2e-espera, lectura 17). */
+  esperaSinTurnos: z.boolean().default(false),
   /** Enseñarle a la alumna su lugar en la fila. */
   esperaEnsenaLugar: z.boolean().default(false),
   /** Días de pausa por paquete. */

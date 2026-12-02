@@ -24,7 +24,7 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
 
   it('la tabla trae todos los tipos de aviso', () => {
     expect(Object.keys(CHANNELS).sort()).toEqual(
-      ['clase_cancelada', 'lugar_liberado', 'meta', 'paquete_vence', 'pausa_aceptada', 'pausa_no_aceptada', 'pocas_clases', 'recordatorio', 'reserva_cambiada', 'reserva_hecha', 'tiempo_acabado'].sort(),
+      ['clase_cancelada', 'lugar_liberado', 'lugar_para_todas', 'meta', 'paquete_vence', 'pausa_aceptada', 'pausa_no_aceptada', 'pocas_clases', 'recordatorio', 'reserva_cambiada', 'reserva_hecha', 'tiempo_acabado'].sort(),
     );
   });
 

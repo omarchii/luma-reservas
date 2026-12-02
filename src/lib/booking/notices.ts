@@ -5,6 +5,7 @@ export type NoticeKind =
   | 'reserva_cambiada'
   | 'recordatorio'
   | 'lugar_liberado'
+  | 'lugar_para_todas'
   | 'tiempo_acabado'
   | 'clase_cancelada'
   | 'pausa_aceptada'
@@ -58,6 +59,17 @@ export const notices = {
     body: `${c.when} con ${c.coach}. Tienes hasta las ${timeLabel(studioTime(expiresAt))} para tomarlo.`,
     href: `/clase/${classId}`,
     dedupeKey: `liberado:${entryId}`,
+  }),
+  /**
+   * Para todas (2e-espera, lectura 17): el lugar no se aparta, es de quien lo reserve primero. Uno por cada vez que se
+   * libera un lugar (la clave lleva la hora). La clave empieza con la fila, como las de la oferta: la lee `vigencia.ts`.
+   */
+  lugarParaTodas: (entryId: string, classId: string, c: ClassLabel, now: Date): Notice => ({
+    kind: 'lugar_para_todas',
+    title: 'Se liberó un lugar',
+    body: `${c.when} con ${c.coach}. Es de quien lo reserve primero.`,
+    href: `/clase/${classId}`,
+    dedupeKey: `todas:${entryId}:${now.getTime()}`,
   }),
   tiempoAcabado: (entryId: string, classId: string, c: ClassLabel): Notice => ({
     kind: 'tiempo_acabado',

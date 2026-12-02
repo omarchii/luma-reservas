@@ -163,7 +163,7 @@ describe('cambiar de clase', () => {
   });
 
   it('si esperaba en la fila de la clase nueva, sale de ella al cambiarse', async () => {
-    // Una clase dentro de la última hora: el lugar que se libera ya no se ofrece a la fila.
+    // Una clase dentro de la última hora: el lugar que se libera ya no se aparta (es para todas).
     const temprano = at('2026-11-23', '09:00');
     const pronto = await makeClass(db, studio, '2026-11-23', '10:45');
     const llenas = await fillClass(db, pronto, temprano);
