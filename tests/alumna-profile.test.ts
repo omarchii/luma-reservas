@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { student } from '@/db/schema';
 import { TERMS_VERSION } from '@/lib/alumna/legal';
-import { isProfileComplete, saveProfile, splitName } from '@/lib/alumna/profile';
+import { isProfileComplete, saveProfile, splitName, updateProfile } from '@/lib/alumna/profile';
 import { loadAlumna } from '@/lib/alumna/student';
 import { createTestDb } from './helpers/db';
 
@@ -108,5 +108,51 @@ describe('leer a la alumna', () => {
     await db.update(student).set({ active: false }).where(eq(student.id, id));
     expect(await loadAlumna(db, id)).toBeNull();
     expect(await loadAlumna(db, 'no-existe')).toBeNull();
+  });
+});
+
+describe('Mis datos › Cambiar', () => {
+  const LATER = new Date('2026-12-02T15:00:00Z');
+
+  beforeEach(async () => {
+    await saveProfile(db, id, DATOS, NOW);
+  });
+
+  it('cambia solo lo que llega', async () => {
+    await updateProfile(db, id, { phone: '+1 415 555 0100' }, LATER);
+    expect(await row()).toMatchObject({ name: 'Sofía', lastName: 'Martínez', phone: '+1 415 555 0100', birthDate: '1995-03-14' });
+    await updateProfile(db, id, { name: ' Sofi ', lastName: 'Martínez Ruiz' }, LATER);
+    expect(await row()).toMatchObject({ name: 'Sofi', lastName: 'Martínez Ruiz', phone: '+1 415 555 0100' });
+  });
+
+  it('no mueve la fecha de los términos ni el «alumna desde»', async () => {
+    const before = await row();
+    await updateProfile(db, id, { birthDate: '1994-07-02' }, LATER);
+    const after = await row();
+    expect(after.birthDate).toBe('1994-07-02');
+    expect(after.termsAcceptedAt).toEqual(before.termsAcceptedAt);
+    expect(after.memberSince).toBe(before.memberSince);
+  });
+
+  it('lo que no es un dato suyo se ignora', async () => {
+    await updateProfile(db, id, { name: 'Ana', email: 'otra@prueba.mx', termsVersion: 'x', active: false }, LATER);
+    expect(await row()).toMatchObject({ name: 'Ana', email: 'sofia@prueba.mx', active: true });
+  });
+
+  it('revisa cada dato como Tus datos', async () => {
+    await expect(updateProfile(db, id, { name: '  ' }, LATER)).rejects.toMatchObject({ field: 'name', message: 'Escribe tu nombre.' });
+    await expect(updateProfile(db, id, { phone: '998 21' }, LATER)).rejects.toMatchObject({ field: 'phone' });
+    await expect(updateProfile(db, id, { birthDate: '2027-01-01' }, LATER)).rejects.toMatchObject({ field: 'birthDate', message: 'Revisa tu fecha de nacimiento.' });
+    await expect(updateProfile(db, id, { birthDate: '1995-02-30' }, LATER)).rejects.toMatchObject({ field: 'birthDate' });
+    expect(await row()).toMatchObject({ name: 'Sofía', phone: '+52 998 214 5530', birthDate: '1995-03-14' });
+  });
+
+  it('sin ningún dato, el error va en español', async () => {
+    await expect(updateProfile(db, id, {}, LATER)).rejects.toMatchObject({ message: 'Revisa los datos.' });
+    await expect(updateProfile(db, id, null, LATER)).rejects.toMatchObject({ message: 'Revisa los datos.' });
+  });
+
+  it('si la cuenta ya no existe, lo dice', async () => {
+    await expect(updateProfile(db, 'no-existe', { name: 'Ana' }, LATER)).rejects.toMatchObject({ message: 'No encontramos tu cuenta. Entra de nuevo.' });
   });
 });

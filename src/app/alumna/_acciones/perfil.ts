@@ -3,7 +3,7 @@
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { runAlumnaAction } from '@/lib/alumna/action';
-import { saveProfile } from '@/lib/alumna/profile';
+import { saveProfile, updateProfile } from '@/lib/alumna/profile';
 
 /** Tus datos: guarda sus datos y, la primera vez, que aceptó Términos y Privacidad. */
 export async function saveProfileAction(raw: unknown): Promise<ActionResult> {
@@ -14,5 +14,16 @@ export async function saveProfileAction(raw: unknown): Promise<ActionResult> {
     },
     // Nombre, celular y nacimiento: si la base falla, su error (con esos valores) no va al registro.
     { allowIncomplete: true, sensitive: true },
+  );
+}
+
+/** Mis datos › «Cambiar». Sus datos no llegan al registro del servidor si la base falla. */
+export async function updateProfileAction(raw: unknown): Promise<ActionResult> {
+  return runAlumnaAction(
+    async (alumna) => {
+      await updateProfile(db, alumna.id, raw, new Date());
+      return undefined;
+    },
+    { sensitive: true },
   );
 }
