@@ -56,17 +56,20 @@ test.describe('El armazón', () => {
     test.skip(!esComputadora(page), 'La entrada es de computadora');
     await page.setViewportSize({ width: 1280, height: 800 });
     const animacion = () => page.locator('[data-pagina]').first().evaluate((el) => getComputedStyle(el).animationName);
+    const secciones = page.getByRole('navigation', { name: 'Secciones' });
     await visit(page, '/');
     // Primera carga: quieta.
+    await expect(secciones.getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
     expect(await animacion()).not.toBe('a-pagina');
     // Dentro de la misma sección (del horario a una clase): quieta.
-    await page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
+    await page.getByRole('main').getByRole('link', { name: /\. Reservar$/ }).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/clase\//);
+    await expect(secciones.getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
     expect(await animacion()).not.toBe('a-pagina');
-    // De Reservar a Mis clases: sube.
-    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Mis clases' }).click();
-    await expect(page).toHaveURL(/\/mis-clases/);
-    expect(await animacion()).toBe('a-pagina');
+    // De Reservar a Cuenta: sube.
+    await secciones.getByRole('link', { name: 'Cuenta' }).click();
+    await expect(page).toHaveURL(/\/cuenta$/);
+    await expect.poll(animacion).toBe('a-pagina');
   });
 
   test('al abrir la app se renueva su sesión de 90 días', async ({ page }) => {
