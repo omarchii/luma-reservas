@@ -12,6 +12,8 @@
 
 **Escrito el 2026-12-01** en la rama `reservas-2d`, salida de `reservas-2b` en `d275f23` (tareas 1 a 9, 13 y 16 del 2b hechas; faltan 10, 11, 12, 14 y 15). Usa los nombres del 2a tal como están en esa rama y los del 2b de su sección «Nombres que usan los paquetes siguientes». Del 2c solo usa nombres en las tareas marcadas «después de C5» o «pendiente de Fable».
 
+**Revisado el 2026-12-01 en agente aparte**, ya con `reservas-2` traída (`1a2c160`): informe en `..\..\research\revisiones\plan-2d-2026-12-01.md` (2 que bloquean, 7 que conviene arreglar y 11 menores). **No se ejecuta** hasta que el usuario conteste el informe y el plan se corrija con sus respuestas.
+
 ---
 
 ## Reglas para todas las tareas
