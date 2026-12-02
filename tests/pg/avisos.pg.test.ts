@@ -76,8 +76,11 @@ describe('dos vueltas de envíos a la vez', () => {
       held();
       await gate;
     });
-    await holding;
+    // Si detener la tabla falla, la prueba falla enseguida en vez de esperar su límite.
+    await Promise.race([holding, holder]);
     const runs = Promise.all([deliverPending(ctx.newDb(), now, deps), deliverPending(ctx.newDb(), now, deps)]);
+    // Si salta el límite de abajo, el rechazo de las vueltas no queda sin atender (el `await runs` sigue fallando).
+    runs.catch(() => {});
     try {
       const deadline = Date.now() + 15_000;
       for (;;) {
@@ -93,7 +96,9 @@ describe('dos vueltas de envíos a la vez', () => {
       await holder;
     }
     const [a, b] = await runs;
-    expect(Math.max(a, b)).toBe(BATCH);
+    // El reparto depende de quién gane la carrera; solo importa que las dos mandaron y que salió todo.
+    expect(a).toBeGreaterThan(0);
+    expect(b).toBeGreaterThan(0);
     expect(a + b).toBe(total);
     expect(sent).toHaveLength(total);
     expect(new Set(sent).size).toBe(total);
