@@ -42,3 +42,36 @@ export async function codigoDe(page: Page, url: string) {
   const response = await page.goto(url);
   return response?.status();
 }
+
+/** Las sesiones de las alumnas del 2c. Las guarda reservar.alumna.setup.ts. */
+export const NUEVA_CEL = 'tests/e2e/.auth/nueva-cel.json';
+export const NUEVA_COMPU = 'tests/e2e/.auth/nueva-compu.json';
+export const SIN_CLASES_CEL = 'tests/e2e/.auth/sinclases-cel.json';
+export const SIN_CLASES_COMPU = 'tests/e2e/.auth/sinclases-compu.json';
+export const NUNCA = 'tests/e2e/.auth/nunca.json';
+export const CORREOS_2C: Record<string, string> = {
+  [NUEVA_CEL]: 'primera-cel@prueba.mx',
+  [NUEVA_COMPU]: 'primera-compu@prueba.mx',
+  [SIN_CLASES_CEL]: 'sinclases-cel@prueba.mx',
+  [SIN_CLASES_COMPU]: 'sinclases-compu@prueba.mx',
+  [NUNCA]: 'nunca@prueba.mx',
+};
+
+/** Los dos proyectos de la alumna, con la sesión que le toca a cada ancho. */
+export const ANCHOS = [
+  ['alumna-telefono', 'cel'],
+  ['alumna-computadora', 'compu'],
+] as const;
+
+/**
+ * En el horario con cuenta: pasa a «Ver el día», elige el día `dia` de la tira (0 es hoy) y abre la primera
+ * clase que se puede reservar. Devuelve la dirección de Elegir lugar.
+ */
+export async function abrirUnaClase(page: Page, dia = 1) {
+  const porDia = page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true });
+  if ((await porDia.getAttribute('aria-pressed')) !== 'true') await porDia.click();
+  await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(dia).click();
+  await page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}/);
+  return page.url();
+}

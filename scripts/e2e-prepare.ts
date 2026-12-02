@@ -1,7 +1,7 @@
 import './_env';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
-import { eq } from 'drizzle-orm';
+import { desc, eq, lte } from 'drizzle-orm';
 import sharp from 'sharp';
 
 const URL = 'pglite:./.pglite-e2e';
@@ -74,6 +74,37 @@ async function main() {
       { id: randomUUID(), name: 'Sofía', lastName: 'Martínez', email: 'sofia@prueba.mx', ...datos },
       { id: randomUUID(), name: 'Carla', lastName: 'Rivas', email: 'carla@prueba.mx', ...datos },
     ]);
+
+    // El 2c: el horario real con sus clases (de hoy a 14 días), un paquete para Sofía y las alumnas de las pruebas de reservar.
+    const { seedBooking } = await import('../src/lib/booking/seed');
+    const { generateSessions } = await import('../src/lib/booking/clock');
+    const { grantPackage } = await import('../src/lib/booking/packages');
+    const { book } = await import('../src/lib/booking/book');
+    const { addDays, studioDate } = await import('../src/lib/booking/time');
+    const { classSession } = await import('../src/db/schema');
+    const ahora = new Date();
+    const hoy = studioDate(ahora);
+    const sistema = { kind: 'sistema' } as const;
+    await seedBooking(db);
+    await generateSessions(db, ahora);
+    const [sofia] = await db.select({ id: student.id }).from(student).where(eq(student.email, 'sofia@prueba.mx'));
+    await grantPackage(db, sistema, { studentId: sofia.id, typeKey: '12' }, ahora);
+    // Sofía ya tiene una reserva (la última clase de la semana): así tiene «Tu próxima clase» y sus reservas no son la primera.
+    const [ultima] = await db.select({ id: classSession.id }).from(classSession).where(lte(classSession.localDate, addDays(hoy, 6))).orderBy(desc(classSession.startsAt)).limit(1);
+    await book(db, { kind: 'alumna', id: sofia.id }, { studentId: sofia.id, classId: ultima.id }, ahora);
+    const otra = (email: string, name: string) => ({ id: randomUUID(), name, lastName: 'Prueba', email, ...datos });
+    for (const ancho of ['cel', 'compu']) {
+      // Su correo no es nueva-…: ese lo usa la cuenta nueva de entrar.alumna.ts (2b), que tiene que no existir.
+      const nueva = otra(`primera-${ancho}@prueba.mx`, 'Nueva');
+      const lucia = otra(`sinclases-${ancho}@prueba.mx`, 'Lucía');
+      await db.insert(student).values([nueva, lucia]);
+      // Nueva: un paquete y ninguna reserva. Su primera reserva pregunta por los recordatorios.
+      await grantPackage(db, sistema, { studentId: nueva.id, typeKey: '12' }, ahora);
+      // Lucía: un paquete de 8 que venció hace 10 días. Se le acabaron las clases.
+      await grantPackage(db, sistema, { studentId: lucia.id, typeKey: '8', startsOn: addDays(hoy, -40) }, ahora);
+    }
+    // Nora nunca ha tenido paquete. Sus pruebas solo miran: la comparten los dos anchos.
+    await db.insert(student).values(otra('nunca@prueba.mx', 'Nora'));
 
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });
