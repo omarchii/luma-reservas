@@ -81,7 +81,7 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 
 **Si choca una migración** al unir: este paquete no crea ninguna. Si una pantalla agregó una, borrar `drizzle/<número>_reservas-2f.sql` y su `meta/<número>_snapshot.json`, quitar su entrada de `drizzle/meta/_journal.json`, traer `reservas-2` y volver a correr `P db:generate --name=reservas-2f`.
 
-**Orden de las tareas.** 1 a 9 son del servidor. 1, 2, 3 y 6 se pueden hacer a la vez, cada una en un worktree propio (`r-2f-<algo>`) que se une al terminar: en el mismo worktree, `tsc` y las pruebas de un agente ven los archivos a medias del otro. Después van en fila: 4 (después de la 3), 5, 7 (después de la 1 y la 2: toca `health.ts` y `profile.ts`), 8 y 9 (la 9 agrega a `src/lib/alumna/fechas.ts`, que crea la 2; las dos usan `contacto.ts` de la 6). La 10 cierra el servidor y lo une. De la 11 a la 16, en fila (puerto 3100) y cada una con su dibujo de Fable.
+**Orden de las tareas.** 1 a 9 son del servidor. 1, 2, 3 y 6 se pueden hacer a la vez, cada una en un worktree propio (`r-2f-<algo>`) que se une al terminar: en el mismo worktree, `tsc` y las pruebas de un agente ven los archivos a medias del otro. Después van en fila: 4 (después de la 3), 5, 7 (después de la 1 y la 2: toca `health.ts` y `profile.ts`), 8 y 9 (la 9 agrega a `src/lib/alumna/fechas.ts`, que crea la 2; las dos usan `contacto.ts` de la 6). La 9b es aparte y chica (toca Entrar); usa el puerto 3100. La 10 cierra el servidor y lo une. De la 11 a la 16, en fila (puerto 3100) y cada una con su dibujo de Fable.
 
 ## Qué entra (y qué no)
 
@@ -96,6 +96,7 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 | Los textos legales como ajuste editable (`textosLegales`), con el permiso de salud y sus versiones; en `reservas:cargar` | 7 |
 | Términos y privacidad: lo que lee la página | 8 |
 | Escríbenos: temas, «Quizá ya está aquí» y el mensaje de WhatsApp ya escrito | 9 |
+| Entrar › «Escribe tu código»: la ayuda si el código no llega («búscalo en Spam o Promociones»), decidido por el usuario el 2026-12-01 | 9b |
 | Revisión del servidor y unir | 10 |
 | **Pendiente de Fable:** Mis datos, cambiar el correo y «Cerrar en todos mis dispositivos» | 11 |
 | **Pendiente de Fable:** Tu salud y «Borrar mis datos de salud» | 12 |
@@ -182,6 +183,7 @@ Lo que el 2f-cierre, el panel y el 3 toman de aquí. No se renombra sin avisar.
 | `src/components/alumna/conocete-form.tsx`, `src/app/alumna/entrar/entrar-flow.tsx`, `conocete-step.tsx`, `page.tsx` | El texto del permiso llega del ajuste (sin cambio visual). |
 | `scripts/reservas-cargar.ts` | Pone los textos legales de arranque. |
 | `src/lib/alumna/politicas.ts`, `src/lib/alumna/escribenos.ts` | Lo que leen Políticas y Escríbenos (nuevos). |
+| `src/lib/alumna/auth-messages.ts`, `src/app/alumna/entrar/code-step.tsx` | `CODE_NOT_ARRIVED`: la ayuda si el código no llega, en Entrar (tarea 9b) y en cambiar el correo (tarea 11). |
 | `src/app/alumna/_acciones/salud.ts`, `perfil.ts`, `correo.ts` | Acciones de servidor (`correo.ts` es nuevo). |
 | `src/lib/alumna/menu.ts` | Los renglones de Mis datos, Escríbenos, Términos y privacidad e instalar (tareas 11, 13, 14 y 15); los tres últimos con `desktop: false`. |
 | `src/app/alumna/(app)/cuenta/datos/`, `salud/`, `escribenos/`, `politicas/`, `instalar/` | Las pantallas (tareas 11 a 15). |
@@ -2225,12 +2227,63 @@ git commit -m "Alumnas: Escríbenos, con sus temas, lo que quizá ya lo resuelve
 
 ---
 
+### Task 9b: Entrar › ayuda si el código no llega
+
+Decidido por el usuario el 2026-12-01: a veces el código cae en Spam o en Promociones (Outlook ya lo hace con los correos del estudio: `..\..\HOJA-DE-RUTA.md`, «No deseado en Outlook»). Hoy «Escribe tu código» ofrece «Enviarme otro código» y «Cambiar correo», pero no dice dónde buscarlo. Se agrega una línea chica, sin caja de color, debajo de esas dos ligas, visible desde el principio (es cuando la alumna lo busca). Es un texto nuevo: va a `PENDIENTES-FABLE.md` en la tarea 10 para que Fable revise texto y lugar. **No se agrega contraseña** (lo pensó el usuario y se descartó: para crear cuenta o recuperar una contraseña también hace falta que llegue un correo).
+
+**Files:**
+- Modify: `src/lib/alumna/auth-messages.ts` (nueva `CODE_NOT_ARRIVED`)
+- Modify: `src/app/alumna/entrar/code-step.tsx`
+- Test: `tests/e2e/entrar.alumna.ts`
+
+- [ ] **Step 1: La prueba que falla.** En `tests/e2e/entrar.alumna.ts`, dentro de `test.describe('Entrar', …)`:
+
+```ts
+  test('«Escribe tu código» dice dónde buscarlo si no llega', async ({ page }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correoDe(page, 'spam'));
+    await expect(page.getByText('¿No te llega? Búscalo en Spam o en Promociones.')).toBeVisible();
+  });
+```
+
+(`visit`, `pedirCodigo` y `correoDe` ya están en la importación. Pide un código más por ancho: cuenta para el límite de Better Auth de 20 por minuto por IP; si salen 429, ver la tarea 11.)
+
+Avisar al usuario (puerto 3100) y correr:
+
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`
+Expected: FAIL en la prueba nueva.
+
+- [ ] **Step 2: Implementar.** En `src/lib/alumna/auth-messages.ts`, después de `GOOGLE_FAILED`:
+
+```ts
+/** Debajo de «Escribe tu código» y del código para cambiar el correo: dónde buscarlo si no llega. */
+export const CODE_NOT_ARRIVED = '¿No te llega? Búscalo en Spam o en Promociones.';
+```
+
+En `src/app/alumna/entrar/code-step.tsx`, agregar `CODE_NOT_ARRIVED` a la importación de `@/lib/alumna/auth-messages` y, después del `<div>` de «Enviarme otro código» y «Cambiar correo»:
+
+```tsx
+      <p className="text-center text-sm leading-normal text-(--a-txt2)">{CODE_NOT_ARRIVED}</p>
+```
+
+- [ ] **Step 3: Correr, mirar y commit.**
+
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`, `P exec tsc --noEmit` y `P lint`
+Expected: PASS. Mirar «Escribe tu código» a 390 y 1440 px: la línea no empuja nada fuera de la hoja.
+
+```bash
+git add src/lib/alumna/auth-messages.ts src/app/alumna/entrar/code-step.tsx tests/e2e/entrar.alumna.ts
+git commit -m "Alumnas: «Escribe tu código» dice que lo busque en Spam o en Promociones"
+```
+
+---
+
 ### Task 10: Revisión del servidor y unir
 
 - [ ] **Step 1: Todo en verde.**
 
 Run: `P test`, `P exec tsc --noEmit` y `P lint`
-Expected: la suite de lógica completa pasa, sin errores. (Las pruebas de navegador no cambian en las tareas 1 a 9, salvo la de Conócete de la 7.)
+Expected: la suite de lógica completa pasa, sin errores. (Las pruebas de navegador no cambian en las tareas 1 a 9, salvo la de Conócete de la 7 y la de Entrar de la 9b.)
 
 - [ ] **Step 2: Revisión aparte.** Un agente aparte (Opus en high) revisa las tareas 1 a 9 contra este plan y la spec, con foco en:
   - que nada de salud ni de correos llegue a `console.*`, y que toda acción de `perfil.ts`, `salud.ts` y `correo.ts` lleve `sensitive` (prueba de `tests/write-guard.test.ts`);
@@ -2244,7 +2297,8 @@ Expected: la suite de lógica completa pasa, sin errores. (Las pruebas de navega
 - [ ] **Step 3: Para Fable.** Agregar a `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, en la parte del 2f:
   - Los dos correos nuevos (`P correos:vista`: `codigo-cambiar-correo` y `correo-cambiado-alumna`): textos y si el código va grande como en el de entrar.
   - Los errores nuevos: «Ese ya es tu correo.», «Ese correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.», «Escribe los 6 números del código.».
-  - En la hoja de cambiar el correo: qué decir si el código no llega (puede que ese correo ya tenga cuenta; lectura 5).
+  - En la hoja de cambiar el correo: qué decir si el código no llega (puede que ese correo ya tenga cuenta; lectura 5). De base va `CODE_NOT_ARRIVED`, como en Entrar.
+  - La línea nueva de «Escribe tu código» (tarea 9b): «¿No te llega? Búscalo en Spam o en Promociones.», su texto y su lugar.
   - Términos y privacidad: si las palabras antes de los dos puntos («Datos de contacto:», «Acceder») van en negritas, como en la web (hoy son texto llano en `textosLegales`).
   - Conócete pierde la liga «Aviso de privacidad» de su casilla (ya lo aceptó en Entrar; decidido por el usuario el 2026-12-01): la casilla se queda con su texto. Se quita en la tarea 14.
   - En computadora no hay «Pon LÜMA en tu inicio» ni QR (decidido por el usuario), y Términos y privacidad y Escríbenos no están en el menú de un lado (la spec pone ahí Mis datos, Avisos y Pagos): dibujar dónde van en computadora.
@@ -2263,7 +2317,7 @@ Expected: la suite de lógica completa pasa, sin errores. (Las pruebas de navega
 
 Contenido (spec, sección 5; lecturas 3 y 13):
 - Cada dato con «Cambiar»: nombre y apellido, celular (con lada, como Tus datos: `APhoneField`), cumpleaños (`birthdayLabel`) y correo. Cada «Cambiar» abre la hoja (celular) o la ventana (computadora) con su campo; guarda con `updateProfileAction` (o el cambio de correo). Los errores, junto al campo (`field` del `ActionResult`).
-- Correo: «Cambiar» pide el nuevo (`requestEmailChangeAction`) y luego el código (`ACodeInput`, `confirmEmailChangeAction`); hasta confirmarlo, Mis datos sigue enseñando el de antes.
+- Correo: «Cambiar» pide el nuevo (`requestEmailChangeAction`) y luego el código (`ACodeInput`, `confirmEmailChangeAction`), con `CODE_NOT_ARRIVED` debajo, como en Entrar (tarea 9b); hasta confirmarlo, Mis datos sigue enseñando el de antes.
 - El recuadro «Tu salud» con la fecha del permiso a la vista (`getHealth(...).consentAt` con `longDateShort` de `src/lib/dates.ts`) y «Actualizar» a `/cuenta/salud`. Sin permiso: lo dice y ofrece llenarlo.
 - Al final, «Cerrar en todos mis dispositivos» como botón de contorno: `alumnaAuthClient.revokeSessions()` y luego `window.location.replace('/entrar')`, como «Cerrar sesión» del 2b (así «atrás» no regresa a la cuenta).
 
