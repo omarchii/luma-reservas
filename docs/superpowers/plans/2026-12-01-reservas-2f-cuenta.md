@@ -112,11 +112,11 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 
 ## Correcciones para la spec 2A
 
-Se pasan a la spec en la tarea 16, después de unir `reservas-2`, para no chocar con los cambios que otras ramas le hagan. La 1, la 2, la 4 y la 5 las aprobó el usuario el 2026-12-01; de la 3, la primera parte (lleva a Tu salud) está aprobada y la del horario espera su OK.
+Se pasan a la spec en la tarea 16, después de unir `reservas-2`, para no chocar con los cambios que otras ramas le hagan. Las cinco las aprobó el usuario el 2026-12-01.
 
 1. **Sección 3, `textosLegales` (aprobada el 2026-12-01).** Además de Términos y Privacidad guarda **el texto del permiso de salud** y las versiones: `version` (la de Términos y Privacidad, que la alumna acepta junta en Tus datos) y `permisoSalud.version`. El contacto del estudio no va dentro del texto: la página lo arma con «Datos del estudio».
 2. **Sección 5, «Términos y privacidad» (aprobada el 2026-12-01).** `/cuenta/politicas` abre **también sin cuenta** (sin el armazón): Entrar y Conócete llevan ahí antes de que la alumna tenga cuenta completa. Sus pestañas van en la dirección (`?ver=privacidad`).
-3. **Sección 5, «Escríbenos».** El tema «Una lesión o embarazo» lleva a **Tu salud** (`/cuenta/salud`), no a Mis datos (aprobado el 2026-12-01). El horario que sale arriba es el horario de atención de «Datos del estudio» (la duda «Escríbenos: en qué horario contestan» de la sección 11 sigue abierta).
+3. **Sección 5, «Escríbenos».** El tema «Una lesión o embarazo» lleva a **Tu salud** (`/cuenta/salud`), no a Mis datos (aprobado el 2026-12-01). El horario que sale arriba es el horario de atención de «Datos del estudio» (aprobado el 2026-12-01). Si las dueñas responden que contestan el WhatsApp en otro horario (duda de la sección 11, sigue abierta), se agrega un campo «Horario del WhatsApp» en «Datos del estudio» y Escríbenos lo lee.
 4. **Sección 2, «Cambiar el correo» (aprobada el 2026-12-01).** Al confirmar, al correo de antes le llega «Cambió tu correo de LÜMA» (como en el panel), por si no fue ella.
 5. **Sección 3, `textosLegales`, decidido por el usuario el 2026-12-01.** Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, **no se le vuelve a pedir** a quien ya lo aceptó: conserva la versión que aceptó.
 
@@ -2502,7 +2502,7 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
   - **Cambiar el correo:** por código al correo nuevo, desde el servidor; sus rutas de Better Auth siguen en 404.
   - **Salud:** solo `getHealth` la lee; con el permiso retirado no da lesión ni embarazo.
 
-- [ ] **Step 3: La spec.** Pasar las cinco «Correcciones para la spec 2A» de este plan a `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`: las aprobadas, y la 3 solo si el usuario ya la aprobó.
+- [ ] **Step 3: La spec.** Pasar las cinco «Correcciones para la spec 2A» de este plan a `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`: las cinco, aprobadas.
 
 - [ ] **Step 4: Revisión aparte y unir.** Un agente aparte (Opus en high) revisa la rama completa contra este plan. Con todo en verde, unir `reservas-2f` a `reservas-2` en local (con el OK del usuario si la tarea 10 no la unió) y decirle qué sigue: el 2f-cierre («Elegir qué me avisan», con **C7**; la fidelidad, con **C8**). `git log --format=%B main..HEAD | grep -ci claude` debe dar 0. Nada se sube ni va a `main`.
 
