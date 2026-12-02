@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db } from '@/db';
 import { ALUMNA_AUTH_ERRORS, type AlumnaAuth } from '@/lib/alumna-auth';
 import { authMessage } from '@/lib/alumna/auth-messages';
-import { CODE_WINDOW_MS, CODES_PER_EMAIL, createCodeLimiter } from '@/lib/alumna/code-limit';
+import { CODE_WINDOW_MS, createCodeLimiter } from '@/lib/alumna/code-limit';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { clientIpFrom } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
@@ -31,6 +31,9 @@ const confirmSchema = z.object(
   { error: 'Revisa los datos.' },
 );
 
+/** Cuántos códigos para cambiar el correo puede pedir una misma alumna en la ventana, sin importar a qué correo. */
+export const CODES_PER_STUDENT = 5;
+
 export type EmailChangeLimiter = { allow(studentId: string, newEmail: string, ip: string, now?: number): boolean };
 
 /**
@@ -39,7 +42,7 @@ export type EmailChangeLimiter = { allow(studentId: string, newEmail: string, ip
  * no gasta el cupo de la IP ni el del correo.
  */
 export function createEmailChangeLimiter(): EmailChangeLimiter {
-  const byStudent = createRateLimiter(CODES_PER_EMAIL, CODE_WINDOW_MS);
+  const byStudent = createRateLimiter(CODES_PER_STUDENT, CODE_WINDOW_MS);
   const codes = createCodeLimiter();
   return { allow: (studentId, to, ip, now = Date.now()) => byStudent(studentId, now) && codes.allow(to, ip, now) };
 }

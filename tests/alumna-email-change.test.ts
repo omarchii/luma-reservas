@@ -6,7 +6,7 @@ import { student, studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { authMessage } from '@/lib/alumna/auth-messages';
 import { CODES_PER_EMAIL } from '@/lib/alumna/code-limit';
-import { EMAIL_TAKEN, SAME_EMAIL, confirmEmailChange, createEmailChangeLimiter, requestEmailChange } from '@/lib/alumna/email-change';
+import { CODES_PER_STUDENT, EMAIL_TAKEN, SAME_EMAIL, confirmEmailChange, createEmailChangeLimiter, requestEmailChange } from '@/lib/alumna/email-change';
 import { createTestDb } from './helpers/db';
 
 const BASE = 'http://reservas.localhost:3000';
@@ -95,10 +95,10 @@ describe('pedir el código', () => {
     expect(emailSpy).not.toHaveBeenCalled();
   });
 
-  it(`una alumna no puede pedir más de ${CODES_PER_EMAIL} códigos aunque cambie de correo nuevo`, async () => {
+  it(`una alumna no puede pedir más de ${CODES_PER_STUDENT} códigos aunque cambie de correo nuevo`, async () => {
     const { headers, who } = await sofia();
     const limiter = createEmailChangeLimiter();
-    for (let i = 0; i < CODES_PER_EMAIL; i++) await requestEmailChange(auth, limiter, { who, raw: { newEmail: `otro${i}@prueba.mx` }, headers });
+    for (let i = 0; i < CODES_PER_STUDENT; i++) await requestEmailChange(auth, limiter, { who, raw: { newEmail: `otro${i}@prueba.mx` }, headers });
     emailSpy.mockClear();
     await expect(requestEmailChange(auth, limiter, { who, raw: { newEmail: 'otro-mas@prueba.mx' }, headers })).rejects.toMatchObject({
       message: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.',
