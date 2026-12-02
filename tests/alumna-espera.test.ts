@@ -1,6 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { setting } from '@/db/schema';
+import { setting, studentPackage } from '@/db/schema';
 import { loadEspera, loadFilas, ofertaUsa } from '@/lib/alumna/espera';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
@@ -9,7 +10,7 @@ import { expireOffers } from '@/lib/booking/clock';
 import type { PackageView } from '@/lib/booking/decide';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
-import { joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
+import { acceptOffer, joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
@@ -101,6 +102,31 @@ describe('con la base', () => {
       // Con el reloj ya pasado, igual.
       await expireOffers(db, tarde);
       expect(await espera(sofia, tarde)).toMatchObject({ estado: 'tiempo' });
+    });
+
+    it('después de «Se acabó el tiempo» se anota otra vez: en la lista, con su fila nueva', async () => {
+      const vieja = await join(sofia);
+      await join(mariana);
+      await liberar();
+      const tarde = new Date(T.getTime() + 31 * MIN);
+      expect(await espera(sofia, tarde)).toMatchObject({ estado: 'tiempo', entryId: vieja.entryId });
+      // Mariana tiene el lugar apartado: la clase sigue llena y Sofía se puede anotar al final.
+      const nueva = await join(sofia, tarde);
+      expect(nueva.entryId).not.toBe(vieja.entryId);
+      expect(await espera(sofia, tarde)).toMatchObject({ estado: 'en_lista', entryId: nueva.entryId, oferta: null, noPuedeAnotarse: null });
+    });
+
+    it('«Se acabó el tiempo» de un segundo toque después de «sin clase» no es el tiempo (lectura 19): la clase se ve llena', async () => {
+      const { entryId } = await join(sofia);
+      await join(mariana);
+      await liberar();
+      await db.update(studentPackage).set({ expiresOn: '2026-11-24' }).where(eq(studentPackage.studentId, sofia));
+      const toque = new Date(T.getTime() + 5 * MIN);
+      expect(await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId }, toque)).toEqual({ ok: false, reason: 'sin_clase' });
+      expect(await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId }, toque)).toEqual({ ok: false, reason: 'se_acabo_el_tiempo' });
+      // Sin aviso `tiempo:`: no está en la lista y, sin clase para ese día, no se puede anotar.
+      expect(await espera(sofia, toque)).toMatchObject({ estado: 'nada', entryId: null, oferta: null, noPuedeAnotarse: 'Para anotarte necesitas tener una clase disponible para ese día.' });
+      expect(await espera(mariana, toque)).toMatchObject({ estado: 'ofrecida' });
     });
 
     it('si vencer la oferta choca con otra operación, la página sale igual y dice que se acabó el tiempo', async () => {
