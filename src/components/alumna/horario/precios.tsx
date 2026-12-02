@@ -30,16 +30,16 @@ export function PlanCards({ plans, className }: { plans: Plan[]; className?: str
           <p className={cn('mt-0.5 mb-4 text-sm text-(--a-txt2)', p.recommended && 'lg:text-background/80')}>{p.mi}</p>
           {p.lines.length > 0 ? <div aria-hidden className={cn('mb-4 h-px bg-(--a-hair)', p.recommended && 'lg:bg-white/15')} /> : null}
           {p.lines.length > 0 ? (
-          <ul className="flex flex-col gap-2">
-            {p.lines.map((l) => (
-              <li key={l} className={cn('flex items-start gap-2 text-[13px] leading-[1.35] text-(--a-txt2)', p.recommended && 'lg:text-background/80')}>
-                <i aria-hidden className="mt-px grid size-4 shrink-0 place-items-center rounded-full bg-em/15 text-em">
-                  <Check className="size-2.5" strokeWidth={3} />
-                </i>
-                {l}
-              </li>
-            ))}
-          </ul>
+            <ul className="flex flex-col gap-2">
+              {p.lines.map((l) => (
+                <li key={l} className={cn('flex items-start gap-2 text-[13px] leading-[1.35] text-(--a-txt2)', p.recommended && 'lg:text-background/80')}>
+                  <i aria-hidden className="mt-px grid size-4 shrink-0 place-items-center rounded-full bg-em/15 text-em">
+                    <Check className="size-2.5" strokeWidth={3} />
+                  </i>
+                  {l}
+                </li>
+              ))}
+            </ul>
           ) : null}
         </li>
       ))}
