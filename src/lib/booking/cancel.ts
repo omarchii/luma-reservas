@@ -27,7 +27,8 @@ const NOT_FOUND = 'No encontramos esa reserva.';
 
 /**
  * Se le preguntó con «a tiempo» y, mientras leía la ventana, se hizo tarde. No se cancela: perdería la clase
- * sin que se lo dijéramos. La pantalla le vuelve a preguntar con el texto de tarde.
+ * sin que se lo dijéramos. La pantalla le vuelve a preguntar con el texto de tarde. También sale si llamó sin
+ * `expected`, que para la alumna cuenta como «a tiempo».
  */
 export class CancelChangedError extends UserFacingError {
   constructor(hours: number) {
