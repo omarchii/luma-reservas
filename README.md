@@ -65,10 +65,11 @@ Se leen de `.env.local` (ver `.env.example`).
 | `CORREO_DESARROLLADOR` | A dónde llegan los avisos técnicos (vencimiento del token) | opcional | obligatoria |
 | `DATABASE_SSL`, `DATABASE_PUBLIC_URL`, `USAR_URL_PUBLICA` | Solo para la carga inicial desde la computadora (ver Producción) | no | temporales |
 | `LIMPIEZA` | `1` corre la limpieza diaria también en local | opcional | no |
-| `RELOJ` | `1` corre el reloj de reservas también en local (cada minuto) | opcional | no |
+| `RELOJ` | `1` corre el reloj de reservas también en local (cada minuto), y con él los envíos de avisos | opcional | no |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Avisos de la app. Las dos o ninguna; en producción, obligatorias. Se generan una vez con `pnpm avisos:llaves` y no se cambian (si cambian, cada teléfono deja de recibir avisos hasta que vuelva a abrir la app). Guardar una copia en el gestor de contraseñas | opcional (sin ellas, no hay avisos al celular y la app sigue igual) | obligatorias |
 | `NEXT_PUBLIC_WEB_URL` | Dirección de la web para "Ver mi página" | opcional (sin ella, `https://lumapilates.mx`) | recomendada |
 
-Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `r2` `R2_ACCOUNT_ID` no es el Account ID de Cloudflare (32 caracteres, letras a-f y números); si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; si falta `PUBLISH_PROVIDER`, trae un valor que no es `simulado` ni `github`, o es `github` sin `GITHUB_TOKEN_PUBLICAR` o `GITHUB_REPO`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace la revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. Tampoco arranca en producción si falta `ALUMNA_HOST`, si es la misma dirección que `BETTER_AUTH_URL`, o si está puesta `ALUMNA_CODIGO_FIJO`. Y en ningún ambiente arranca si de las dos variables de Google hay una sola.
+Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `r2` `R2_ACCOUNT_ID` no es el Account ID de Cloudflare (32 caracteres, letras a-f y números); si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; si falta `PUBLISH_PROVIDER`, trae un valor que no es `simulado` ni `github`, o es `github` sin `GITHUB_TOKEN_PUBLICAR` o `GITHUB_REPO`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace la revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. Tampoco arranca en producción si falta `ALUMNA_HOST`, si es la misma dirección que `BETTER_AUTH_URL`, o si está puesta `ALUMNA_CODIGO_FIJO`. Y en ningún ambiente arranca si de las dos variables de Google hay una sola. Con las llaves de los avisos, lo mismo: en producción no arranca sin `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`, y en ningún ambiente si hay una sola o no tienen el formato de `pnpm avisos:llaves`.
 
 ## Pruebas
 
@@ -141,6 +142,15 @@ Un solo sistema en dos direcciones: el panel (`app.lumapilates.mx`) y la app de 
 - **Armazón.** `src/components/alumna/shell.tsx`: barra de abajo con menos de 1024 px y menú a un lado desde 1024 px. El menú de la cuenta sale de `MENU` (`src/lib/alumna/menu.ts`): cada función nueva agrega ahí su renglón.
 - **Instalable.** El manifiesto, el service worker y «Sin conexión» son rutas de `src/app/alumna/` (`manifest.webmanifest`, `sw.js`, `sin-conexion`), para que solo existan en su dirección. La página de «Sin conexión» vive en `src/lib/alumna/offline-page.ts`: el service worker pone un resumen de ella en el nombre de su caché, así que si la página cambia, las alumnas con la app instalada reciben la nueva. El panel tiene su propio manifiesto (`src/app/manifest.ts`), en la misma dirección `/manifest.webmanifest` pero por la suya. Íconos: `pnpm exec tsx scripts/hacer-iconos.ts`. Foto fija: `pnpm exec tsx scripts/fotos-alumna.ts ../web`. Banderas de la lada: `pnpm exec tsx scripts/banderas-alumna.ts`.
 
+### Avisos por correo y en el celular
+
+- Cada aviso entra primero a la campana (`student_notification`); un ciclo propio (`src/lib/avisos/`) lo manda por correo y por push cada minuto y unos segundos después de que entra. Corre en producción o con `RELOJ=1`.
+- Por dónde sale cada uno: la tabla de la sección 7 de la spec, en `src/lib/avisos/canales.ts`. Primero al celular (a todos sus aparatos a la vez, hasta 10 por alumna); el correo solo cuando hace falta (de respaldo si no le llegó al celular; siempre en clase cancelada y pausa; nunca en la reserva). Salen a cualquier hora, en cuanto se producen, y uno por segundo por correo, para dejarle lugar en Resend a los códigos para entrar.
+- El push lo recibe el mismo service worker de «Sin conexión» (`src/lib/alumna/service-worker.ts`, servido en `/sw.js`). La app vuelve a suscribir el aparato cada vez que se abre (`PushSync`), porque iPhone pierde suscripciones sin avisar.
+- Llaves: `pnpm avisos:llaves`, una vez, y a Railway como `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`. Sin ellas el servidor no arranca en producción; en cualquier ambiente, tampoco si hay una sola o vienen mal escritas.
+- En iPhone solo llegan con LÜMA en la pantalla de inicio. Cómo salió cada aviso queda en `email_result` y `push_result`.
+- Ver los correos: `pnpm correos:vista`.
+
 ## Vista previa
 
 Las vistas previas del panel (tarjeta del equipo, franja de Contacto, horario del pie y galería de Inicio, en `src/components/web-preview/`) son copias del markup y las clases de los `.astro` de la web, dentro de `WebScope`, que simula la ventana de la web (1280 px de computadora, 390 px de teléfono) y no crece con el tamaño de letra del panel. Se ven idénticas a lumapilates.mx; la única diferencia a propósito es que en el panel la bio del equipo queda a la vista (en la web aparece al pasar el ratón o tocar la foto). Cada componente dice en su primer comentario de qué archivo y commit de la web es copia.
@@ -189,7 +199,7 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 
 ### Variables
 
-`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <hola@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `CORREO_DESARROLLADOR`.
+`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <hola@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `CORREO_DESARROLLADOR`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
 
 `R2_PUBLIC_URL` y `NEXT_PUBLIC_WEB_URL` se leen al construir: si cambian, hay que volver a desplegar.
 
@@ -204,6 +214,8 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 
 - El healthcheck `/api/salud` responde y el despliegue queda activo.
 - Revisar en el registro de Railway que no salga el aviso [ip] (falta X-Real-IP): si sale, `app.lumapilates.mx` tiene la nube naranja de Cloudflare y hay que ponerla gris.
+- Las llaves VAPID (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`) puestas en Railway antes del primer despliegue con los avisos: sin ellas el servidor no arranca.
+- El plan de Resend revisado: el gratis da 100 correos al día y 3,000 al mes, compartidos entre los avisos y los códigos para entrar.
 
 ### Correo `hola@` (Cloudflare Email Routing)
 
@@ -326,7 +338,7 @@ Spec: `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`. Lo que h
 - **Los valores de las reglas** (6 horas para cancelar, 30 minutos de la oferta, 15 días de pausa…) son el ajuste `reglasReservas` de la tabla `setting`, con su esquema en `src/lib/booking/rules.ts`. No está en `SETTING_SCHEMAS` porque no se publica en la página.
 - **El saldo** de un paquete no se guarda: es la suma de `credit_movement`, que no se edita ni se borra (lo impide un disparador de la migración 0016).
 - **El reloj** (`src/lib/booking/clock.ts`) corre cada minuto en producción: crea las clases de los próximos 14 días desde el horario semanal, vence las ofertas de la lista de espera, cierra las clases que terminaron y deja los recordatorios. En local, con `RELOJ=1`. Además, cada operación vence las ofertas de la clase que toca, aunque el reloj no haya pasado.
-- **Los avisos** de la alumna se escriben en `student_notification`. Mandarlos por correo y a la app llega en el paquete 2e.
+- **Los avisos** de la alumna se escriben en `student_notification`. Cómo salen por correo y a la app: ver «Avisos por correo y en el celular», arriba.
 
 Comandos:
 
