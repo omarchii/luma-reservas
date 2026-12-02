@@ -8,6 +8,10 @@ test.describe('El horario con cuenta', () => {
     await visit(page, '/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Días' })).toBeVisible();
+    // El nombre del botón de hoy contiene lo que se ve («HOY 1»): WCAG 2.5.3.
+    const hoy = page.getByRole('group', { name: 'Días' }).getByRole('button').first();
+    await expect(hoy).toHaveAccessibleName(/^Hoy \d+, /);
+    await expect(hoy).toContainText(/^HOY\s*\d+$/);
     await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(1).click();
     await expect(page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first()).toBeVisible();
     if (esComputadora(page)) {

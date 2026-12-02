@@ -25,7 +25,8 @@ export function DayStrip({ days, selected, onSelect }: { days: DayView[]; select
             key={d.date}
             type="button"
             aria-pressed={on}
-            aria-label={`${d.tag === 'HOY' ? d.title : `${d.short}, ${d.title.toLowerCase()}`}${d.mine ? ', tienes clase' : ''}`}
+            // El nombre lleva el texto que se ve («HOY 1», «MAR 2»): WCAG 2.5.3.
+            aria-label={`${d.short}, ${d.tag === 'HOY' ? d.title.replace(/^Hoy, /, '') : d.title.toLowerCase()}${d.mine ? ', tienes clase' : ''}`}
             onClick={() => {
               setTocado(d.date);
               onSelect(d.date);
