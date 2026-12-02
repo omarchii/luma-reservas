@@ -14,6 +14,52 @@
 
 **Revisado el 2026-12-01 en agente aparte** (informe en `..\..\research\revisiones\plan-2d-2026-12-01.md`: 2 que bloquean, 7 que conviene arreglar y 11 menores) y **corregido el mismo día con todo lo del informe**, por pedido del usuario. Lo que se decidió y cómo quedó está al final del informe. Listo para ejecutar las tareas 1 a 10; la 11, con C5.
 
+## Avance de la ejecución (2026-12-01)
+
+**El servidor del 2d (tareas 1 a 10) está listo y probado.** Faltan la tarea 11 (cambiar de clase, espera **C5**) y las pantallas (12 a 17, esperan a Fable y al 2c). C6 todavía no se cumple: falta la 11 y que el 2c esté unido hasta su tarea 15.
+
+**Para la sesión que sigue: leer esta sección antes que nada.** Se ejecutó con subagent-driven-development: un agente por tarea (Opus en high) y otro aparte (Opus en high) que revisó contra el plan y la calidad. Las nueve tareas pasaron su revisión a la primera. En la 10, otro agente aparte revisó las tareas 1 a 9 juntas contra el plan y la spec.
+
+| Tarea | Estado | Commits |
+|---|---|---|
+| 1 Columnas y migración 0018 | Hecha y revisada | `fcfc096` |
+| 2 Cancelar sin sorpresas | Hecha y revisada | `5b1a0b1` |
+| 3 Congelar | Hecha y revisada | `49edf51` |
+| 4 Tu camino | Hecha y revisada | `be679c7` |
+| 5 La meta lograda, una sola vez | Hecha y revisada | `dcb0c1e` |
+| 6 Mis clases | Hecha y revisada | `2833a9a` |
+| 7 Lo que el panel necesita de las pausas | Hecha y revisada | `dec350f` |
+| 8 Acciones de la alumna y cambiar de lugar | Hecha y revisada | `ff56311` |
+| 9 Con Postgres real | Hecha y revisada | `55d4f7a` |
+| 10 Revisión del servidor | Hecha: los siete puntos de la revisión en verde y un arreglo (abajo) | `6dda8d6` |
+| 11 Cambiar de clase | Espera C5 | — |
+| 12 a 17 Pantallas | Esperan a Fable y al 2c | — |
+
+**Al cerrar la 10:** lint 0 errores (los mismos 30 avisos de antes), `tsc` limpio, lógica 120 archivos y 1369 pruebas, `test:pg` 4 archivos y 21 pruebas. Sin pruebas de navegador (todavía no hay pantallas).
+
+Lo que cambió respecto al texto de las tareas:
+
+- **T1 a T8:** el código es el del plan, tal cual. La migración salió como `drizzle/0018_reservas-2d.sql`, solo con las cinco sentencias.
+- **T8:** `grep -n "sensitive"` da dos líneas, no una: la otra es el comentario que trae el propio plan.
+- **T9:** cinco llamadas a `overlap` van como `overlap<unknown>(…)`. Con operaciones que devuelven tipos distintos, `tsc` fallaba; solo cambia el tipo.
+- **T10, arreglo (`6dda8d6`):** el orden de la regla 1 estaba escrito dos veces (`pickPackage` y `paquetesVigentes`) y `loadCongelar` ordenaba solo por vencimiento, así que Mis clases y Congelar podían enseñar los paquetes en orden distinto. Ahora `paquetesVigentes` y `paqueteActual` viven en `src/lib/booking/decide.ts` con un solo comparador, el mismo de `pickPackage` (que no cambia). `mis-clases.ts` los vuelve a exportar, así que los nombres de la tabla siguen sirviendo, y `loadCongelar` los usa. Lleva una prueba nueva en `tests/alumna-congelar.test.ts`.
+
+Para las pantallas (tareas 12 a 16):
+
+- **Cancelar (13):** la pantalla manda en `expected` lo que la ventana enseñó de verdad, nunca un `'tarde'` fijo. Es lo que hace valer la lectura 1.
+- **Volver a cargar (12 y 13):** con `tomado` al cambiar de lugar, o cuando una acción responde con error (por ejemplo «Esta reserva ya está cancelada.» si tocó en otra pestaña), la acción no llama `refresh()`. La pantalla vuelve a traer el salón o Mis clases.
+- **«En revisión» (16):** `dias` son los días pedidos completos, pero «Vencería el…» cuenta desde hoy si la pausa ya empezó. No ponerlos juntos sin cuidar eso (o exponer también los días que de verdad se pausarían).
+- **«No se pudo» detrás de «En pausa» (16):** si tiene una pausa aceptada en curso y una solicitud más nueva que no se aceptó, el paquete dice «En pausa» y «No se pudo» sale hasta que la pausa termina. Es la lectura 12 al pie de la letra; que Fable diga si así está bien.
+- **Elegir paquete en Congelar (16):** ya vienen en el orden de la regla 1, el mismo de Mis clases; el primero es `paqueteActual`.
+
+Deuda y avisos:
+
+- **Para que el usuario decida: un paquete que empieza después.** `paquetesVigentes` solo mira el vencimiento, no el día en que empieza. Un paquete dado con inicio futuro (hoy solo se puede con `scripts/reservas-paquete.ts --desde`) que venza antes que el que usa saldría primero como «el que estás usando», aunque reservar no lo use para hoy. Lo mismo pasa con un paquete que hoy está en pausa. Arreglo barato si se quiere: dentro de cada grupo, primero los que cubren hoy (`coversDate`). Conviene decidirlo cuando el 3 defina regalos y paquetes que empiezan después.
+- **Para el 2e-avisos:** la meta por celebrar se lee de la bandeja (`meta:<n>`). Si el 2e borra o limpia avisos viejos, una meta que todavía no se celebró se perdería sin avisar.
+- **Para C6:** el saldo del menú del 2c (`src/lib/alumna/saldo.ts`) debe usar la misma idea de paquete vigente (`expiresOn >= hoy`). En `reservas-2c` así está; confirmarlo al unir.
+- **Endurecer más adelante (opcional):** `cancelBooking` con la alumna como actor y sin `expected` todavía cancela tarde. El camino de la app es seguro (zod exige `expected`); el panel y las pruebas del 2a lo llaman sin él.
+- **Menores que se dejaron, con su porqué:** el segundo «Entendido» sobrescribe `seenAt` (solo se lee si existe); un texto de «Otro» con el carácter nulo da el error general (solo se puede mandar a mano, y no llega al registro); sin segundo criterio de orden en `loadTomadas` ni en `listFreezeRequests` (no hay empates reales); una consulta de conteo por solicitud en la lista del panel (a lo más una en revisión por paquete); `markGoalSeen` siempre escribe (una fila, sin efecto); a cuatro pruebas de Postgres real les faltan comprobaciones extra (el saldo y los movimientos ya prueban cada resultado).
+
 ---
 
 ## Reglas para todas las tareas
@@ -168,7 +214,7 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `loadCongelar`, `loadPausas(db, studentId, now)`, `pedirPausa`, `retirarPausa`, `entendidoPausa`, tipos `Pausa`, `PaqueteCongelable` | `src/lib/alumna/congelar.ts` | Congelar y los estados de la pausa, con las clases que siguen reservadas o que regresaron. |
 | `loadCamino`, `loadTomadas`, `metasDe`, `favoritos`, `mesAMes`, tipos `Camino`, `Tomada` | `src/lib/alumna/camino.ts` | Tu camino. |
 | `pendingGoal`, `markGoalSeen`, tipo `Celebracion` | `src/lib/alumna/metas.ts` | La meta que falta celebrar. |
-| `loadMisClases`, `paquetesVigentes`, `paqueteActual`, tipos `MisClases` (con `paquetes`, `sinPaquete` y `reglas`), `MiClase`, `MiPaquete` | `src/lib/alumna/mis-clases.ts` | Mis clases. **El 2e-espera** le agrega su lista de espera. |
+| `loadMisClases`, `paquetesVigentes`, `paqueteActual`, tipos `MisClases` (con `paquetes`, `sinPaquete` y `reglas`), `MiClase`, `MiPaquete` | `src/lib/alumna/mis-clases.ts` | Mis clases. **El 2e-espera** le agrega su lista de espera. `paquetesVigentes` y `paqueteActual` viven en `src/lib/booking/decide.ts` desde la tarea 10 y este archivo los vuelve a exportar. |
 | `cancelar`, `cambiarLugar`, tipos `CancelarResult`, `CambiarLugarResult` | `src/lib/alumna/tu-clase.ts` | Cancelar y cambiar de lugar desde la app. |
 | `loadCambio`, `cambiarClase`, tipos `Cambio`, `CambiarClaseResult` | `src/lib/alumna/cambiar-clase.ts` | Cambiar de clase (tarea 11). |
 | `cancelarAction`, `cambiarLugarAction`, `cambiarClaseAction`, `pedirPausaAction`, `retirarPausaAction`, `entendidoPausaAction`, `metaVistaAction` | `src/app/alumna/_acciones/mis-clases.ts` | Las acciones de servidor. |
