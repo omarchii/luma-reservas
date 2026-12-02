@@ -81,6 +81,19 @@ describe('guardar este aparato', () => {
     expect(reg.pushManager.subscribe).not.toHaveBeenCalled();
     expect(d.save).toHaveBeenCalledWith(sub.toJSON());
   });
+
+  it('si estaba suscrito con otra llave, quita la dirección vieja y lo rehace con la nueva', async () => {
+    const vieja = fakeSub('https://web.push.apple.com/vieja', OTRA);
+    const { reg, made } = fakeReg(vieja);
+    const d = deps();
+    expect(await saveThisDevice(reg, KEY, d)).toBe(true);
+    expect(d.remove).toHaveBeenCalledWith('https://web.push.apple.com/vieja');
+    expect(d.remove.mock.invocationCallOrder[0]).toBeLessThan(vieja.unsubscribe.mock.invocationCallOrder[0]);
+    expect(vieja.unsubscribe.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(reg.pushManager.subscribe).mock.invocationCallOrder[0]);
+    expect(reg.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: keyBytes(KEY) });
+    expect(d.save).toHaveBeenCalledTimes(1);
+    expect(d.save).toHaveBeenCalledWith(made.toJSON());
+  });
 });
 
 describe('al abrir la app', () => {
@@ -214,8 +227,28 @@ describe('«Sí, avísame»: suscribirse en seguida del permiso (Safari, lectura
     rememberRegistration(reg);
     const d = { ...deps(), key: vi.fn(async () => null) };
     expect(await saveAfterPermission(d, stuck)).toBe(false);
+    expect(d.key).toHaveBeenCalledTimes(1);
     expect(reg.pushManager.subscribe).not.toHaveBeenCalled();
     expect(d.save).not.toHaveBeenCalled();
+  });
+
+  it('si el service worker nunca llega y no hay nada en memoria, deja de esperar al tope y regresa false', async () => {
+    vi.useFakeTimers();
+    try {
+      const d = { ...deps(), key: vi.fn(async () => KEY) };
+      let result: boolean | undefined;
+      void saveAfterPermission(d, stuck, 3_000).then((r) => {
+        result = r;
+      });
+      await vi.advanceTimersByTimeAsync(2_999);
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(result).toBe(false);
+      expect(d.key).not.toHaveBeenCalled();
+      expect(d.save).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

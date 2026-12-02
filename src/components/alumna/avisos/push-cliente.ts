@@ -94,24 +94,49 @@ function sameKey(sub: PushSubscription, key: string): boolean {
 const subscribe = (reg: ServiceWorkerRegistration, key: string) => reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
 
 /**
+ * La suscripción de este aparato con esta llave. Si había una con otra llave (se cambiaron), primero borra del servidor
+ * la dirección vieja y la quita del navegador; si no hay, se suscribe.
+ */
+async function subscriptionFor(reg: ServiceWorkerRegistration, publicKey: string, deps: Deps, existing: PushSubscription | null): Promise<PushSubscription> {
+  if (existing && !sameKey(existing, publicKey)) {
+    await deps.remove(existing.endpoint);
+    await existing.unsubscribe().catch(() => false);
+    existing = null;
+  }
+  return existing ?? subscribe(reg, publicKey);
+}
+
+/**
  * Guarda este aparato para los avisos de la app. Con el permiso ya dado no pregunta nada.
  * Lo usan «Sí, avísame» después de pedir el permiso (2c) y el interruptor «En la app» (2f).
  */
 export async function saveThisDevice(reg: ServiceWorkerRegistration, publicKey: string, deps: Deps): Promise<boolean> {
-  const sub = (await reg.pushManager.getSubscription()) ?? (await subscribe(reg, publicKey));
+  const sub = await subscriptionFor(reg, publicKey, deps, await reg.pushManager.getSubscription());
   return (await deps.save(sub.toJSON())).ok;
+}
+
+/** `p`, o null si no llega antes de `ms`. */
+function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }
 
 /**
  * «Sí, avísame» (2c), en seguida de que da el permiso. En Safari `subscribe()` tiene que seguir al permiso sin esperas
  * o se pierde el toque (lectura 13): por eso usa el service worker y la llave que PushSync dejó en memoria al abrir, y
- * solo si faltan los pide al navegador o al servidor. Si así no alcanza, PushSync lo guarda la próxima vez que abra.
+ * solo si faltan los pide al navegador o al servidor. Si el service worker no llega en `waitMs` (nunca se registró),
+ * no se queda esperando: regresa false. Si así no alcanza, PushSync lo guarda la próxima vez que abra.
  */
 export async function saveAfterPermission(
   deps: Deps & { key: () => Promise<string | null> },
   sw: ServiceWorkerContainer = navigator.serviceWorker,
+  waitMs = 3_000,
 ): Promise<boolean> {
-  const reg = rememberedReg ?? (await sw.ready);
+  const reg = rememberedReg ?? (await within(sw.ready, waitMs));
+  if (!reg) return false;
   const key = rememberedKey ?? (await deps.key());
   return key ? saveThisDevice(reg, key, deps) : false;
 }
@@ -128,13 +153,7 @@ export async function syncOnOpen(env: PushEnv, reg: ServiceWorkerRegistration, p
     await sub.unsubscribe().catch(() => false);
     return 'quitado';
   }
-  let current = sub;
-  if (current && !sameKey(current, publicKey)) {
-    await deps.remove(current.endpoint);
-    await current.unsubscribe().catch(() => false);
-    current = null;
-  }
-  current ??= await subscribe(reg, publicKey);
+  const current = await subscriptionFor(reg, publicKey, deps, sub);
   await deps.save(current.toJSON());
   return 'guardado';
 }

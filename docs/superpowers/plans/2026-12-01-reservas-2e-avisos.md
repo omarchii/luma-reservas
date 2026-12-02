@@ -3733,9 +3733,9 @@ git commit -m "Avisos: este aparato se guarda y se pone al día al abrir la app,
 
 **Solo si el 2c ya está unido a `reservas-2`** (existe `src/components/alumna/reservar/permiso-avisos.ts`). Si no, saltar esta tarea y dejar anotado en «Pendientes» del plan del 2c (`docs/superpowers/plans/2026-12-01-reservas-2c-horario-y-reservar.md`, en su rama) que, al unirse, `pedirPermisoDeAvisos` debe hacer lo del Step 1. Al 2026-12-01 el 2c no está unido; su plan (tarea con `permiso-avisos.ts`) trae `pedirPermisoDeAvisos` tal como lo reemplaza el Step 1, y `puedePreguntarAvisos` se queda igual.
 
-Lectura 13: en Safari, `subscribe()` va en seguida del permiso. El service worker y la llave salen de la memoria que deja `PushSync` (`rememberRegistration()` y `rememberPushKey()`, al abrir); solo si faltan se piden al navegador o al servidor. Eso lo hace `saveAfterPermission()` (`push-cliente.ts`, con prueba); aquí no se espera `readyRegistration()`, que puede tardar hasta 5 s.
+Lectura 13: en Safari, `subscribe()` va en seguida del permiso. El service worker y la llave salen de la memoria que deja `PushSync` (`rememberRegistration()` y `rememberPushKey()`, al abrir); solo si faltan se piden al navegador o al servidor. Eso lo hace `saveAfterPermission()` (`push-cliente.ts`, con prueba); aquí no se espera `readyRegistration()`, que puede tardar hasta 5 s. Tampoco espera indefinidamente: si no hay service worker en memoria y `navigator.serviceWorker.ready` no llega en 3 s (nunca se registró), regresa `false`. Y `pedirPermisoDeAvisos` no detiene el botón por el guardado en el servidor: lo lanza sin esperarlo y regresa el permiso en seguida.
 
-**Estado (2026-12-02):** el 2c no está unido. En esta rama se hizo la parte de `push-cliente.ts` (`b2ee1af`: `saveAfterPermission`, `rememberRegistration` y que `PushSync` deje el service worker en memoria). El Step 1 se hace al unirse el 2c, y queda por anotar en «Pendientes» del plan del 2c, en su rama.
+**Estado (2026-12-02):** el 2c no está unido. En esta rama se hizo la parte de `push-cliente.ts` (`b2ee1af`: `saveAfterPermission`, `rememberRegistration` y que `PushSync` deje el service worker en memoria; después, el tope de 3 s y que `saveThisDevice` rehaga una suscripción con otra llave). El Step 1 se hace al unirse el 2c, y queda por anotar en «Pendientes» del plan del 2c, en su rama.
 
 **Files:**
 - Modify: `src/components/alumna/reservar/permiso-avisos.ts`
@@ -3752,7 +3752,8 @@ y reemplazar `pedirPermisoDeAvisos` por:
 ```ts
 /**
  * «Sí, avísame»: pide el permiso del navegador, con un toque y nunca al abrir (spec, sección 2). Con el permiso dado,
- * guarda este aparato para los avisos de la app (2e). Si guardarlo falla, lo arregla PushSync la próxima vez que abra.
+ * guarda este aparato para los avisos de la app (2e) sin que el botón lo espere. Si guardarlo falla, lo arregla
+ * PushSync la próxima vez que abra.
  */
 export async function pedirPermisoDeAvisos(): Promise<NotificationPermission | 'no-disponible'> {
   if (!('Notification' in window)) return 'no-disponible';
@@ -3763,12 +3764,9 @@ export async function pedirPermisoDeAvisos(): Promise<NotificationPermission | '
     return 'default';
   }
   if (permission === 'granted' && 'serviceWorker' in navigator) {
-    try {
-      // El service worker y la llave ya están en memoria (PushSync): subscribe() sigue al permiso sin esperas (Safari).
-      await saveAfterPermission({ key: pushKeyAction, save: saveDeviceAction, remove: removeDeviceAction });
-    } catch {
-      // Sin red o sin service worker todavía: PushSync lo guarda al abrir la app.
-    }
+    // Se lanza en seguida del permiso (Safari: el service worker y la llave ya están en memoria, de PushSync) y no se
+    // espera: el botón no se detiene por el servidor. Sin red o sin service worker: PushSync lo guarda al abrir.
+    void saveAfterPermission({ key: pushKeyAction, save: saveDeviceAction, remove: removeDeviceAction }).catch(() => {});
   }
   return permission;
 }
