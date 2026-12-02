@@ -7,7 +7,11 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
 
-const FOTOS = [['public/images/studio/studio-arcos.webp', 'estudio-arcos.webp', 900]] as const;
+const FOTOS = [
+  ['public/images/studio/studio-arcos.webp', 'estudio-arcos.webp', 900],
+  // El boleto de Reserva hecha (`fundadoras.webp` del diseño: dos amigas brindando en el estudio).
+  ['public/images/estudio/fundadoras-estudio-pilates.webp', 'fundadoras.webp', 900],
+] as const;
 
 async function main() {
   const web = process.argv[2];

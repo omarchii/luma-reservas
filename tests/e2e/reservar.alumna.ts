@@ -129,6 +129,49 @@ for (const [proyecto, ancho] of ANCHOS) {
   });
 }
 
+
+// Tras la primera reserva (lecturas 13 y 14). Nueva no reservó en «Lugar tomado» ni en «Clase llena», así que esta es su primera.
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`La primera reserva (${ancho})`, () => {
+    test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
+
+    test('reserva hecha; después «¿Te recordamos tu clase?» y, en celular, «Pon LÜMA en tu inicio»', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      // El navegador de pruebas puede traer los avisos ya negados: aquí es como si nunca se le hubiera preguntado.
+      await page.addInitScript(() => {
+        Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+        Notification.requestPermission = async () => 'denied';
+      });
+      await visit(page, '/');
+      await abrirUnaClase(page);
+      await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+      await expect(page).toHaveURL(/\/hecha$/);
+
+      const avisos = page.getByRole('dialog', { name: '¿Te recordamos tu clase?' });
+      if (esComputadora(page)) {
+        const ventana = page.getByRole('dialog', { name: 'Te esperamos, Nueva.' });
+        await expect(ventana).toBeVisible();
+        await expect(ventana.getByText('Tu reformer')).toBeVisible();
+        await revisarAccesibilidad(page);
+        await ventana.getByRole('button', { name: 'Seguir en el horario' }).click();
+        await expect(avisos).toBeVisible();
+        await expect(avisos.getByText(/^Así se ve en/)).toBeVisible();
+        await avisos.getByRole('button', { name: 'Ahora no' }).click();
+        await expect(page).toHaveURL(/\/\?dia=/);
+      } else {
+        await expect(page.getByRole('heading', { level: 1, name: 'Te esperamos, Nueva.' })).toBeVisible();
+        await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
+        await revisarAccesibilidad(page);
+        await expect(avisos).toBeVisible();
+        await avisos.getByRole('button', { name: 'Sí, avísame' }).click();
+        const instalar = page.getByRole('dialog', { name: 'Pon LÜMA en tu inicio.' });
+        await expect(instalar.getByText('En Android · 3 toques')).toBeVisible();
+        await instalar.getByRole('button', { name: 'Entendido' }).click();
+        await expect(instalar).toHaveCount(0);
+      }
+    });
+  });
+}
 test.describe('Con un paso pendiente de la primera vez', () => {
   test('Entrar regresa a la clase que abrió', async ({ page }) => {
     // Sin cuenta, toca una clase: Entrar con `volver`.
