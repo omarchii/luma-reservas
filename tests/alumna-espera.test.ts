@@ -327,6 +327,27 @@ describe('con la base', () => {
       expect(YA_TOMADO).toBe('Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.');
     });
 
+    it('«No lo quiero» después de reservar la clase por su cuenta con la oferta en pie: no suelta nada y se lo dice', async () => {
+      const { entryId } = await anotarme(db, sofia, { classId: cls }, NOW);
+      await liberar();
+      const antes = await saldo(sofia);
+      const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, new Date(T.getTime() + MIN));
+      expect(await saldo(sofia)).toBe(antes - 1);
+      expect(await salirDeLista(db, sofia, { entryId }, new Date(T.getTime() + 2 * MIN))).toEqual({ kind: 'ya_tomado', classId: cls, reformerNumber: r.reformerNumber });
+      expect(await misReservas(sofia)).toHaveLength(1);
+      expect(await saldo(sofia)).toBe(antes - 1);
+    });
+
+    it('«Tomar mi lugar» después de reservar la clase por su cuenta: «hecha» y una sola clase descontada', async () => {
+      const { entryId } = await anotarme(db, sofia, { classId: cls }, NOW);
+      await liberar();
+      const antes = await saldo(sofia);
+      const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, new Date(T.getTime() + MIN));
+      expect(await tomarLugar(db, sofia, { entryId }, new Date(T.getTime() + 2 * MIN))).toEqual({ kind: 'hecha', classId: cls, reformerNumber: r.reformerNumber });
+      expect(await misReservas(sofia)).toHaveLength(1);
+      expect(await saldo(sofia)).toBe(antes - 1);
+    });
+
     it('la fila de otra alumna no existe para ella', async () => {
       const { entryId } = await anotarme(db, mariana, { classId: cls }, NOW);
       await liberar();
