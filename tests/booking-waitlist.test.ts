@@ -7,7 +7,8 @@ import { cancelBooking, changeReformer } from '@/lib/booking/cancel';
 import { ClassFullError, NoCreditError, balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
-import { acceptOffer, joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
+import { notices, tiempoKey } from '@/lib/booking/notices';
+import { NOT_IN_LIST, NotInListError, SIN_CLASE_PARA_ANOTARSE, TODAVIA_HAY_LUGAR, acceptOffer, joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 
@@ -399,5 +400,31 @@ describe('una oferta vencida se vence al tocar la clase, aunque el reloj no haya
     const next = await entryOf(o.entryId);
     expect(next.status).toBe('ofrecida');
     expect(next.reformerId).toBe(llena[0].reformerId);
+  });
+});
+
+describe('los nombres que usa la pantalla (2e-espera)', () => {
+  it('salir de una lista en la que ya no está lanza NotInListError, con su texto', async () => {
+    const { entryId } = await join(sofia);
+    await leaveWaitlist(db, alumna(sofia), { studentId: sofia, entryId }, NOW);
+    const err = await leaveWaitlist(db, alumna(sofia), { studentId: sofia, entryId }, NOW).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NotInListError);
+    expect((err as Error).message).toBe(NOT_IN_LIST);
+  });
+
+  it('una fila ajena o que no existe también es NotInListError', async () => {
+    const { entryId } = await join(mariana);
+    await expect(acceptOffer(db, alumna(sofia), { studentId: sofia, entryId }, NOW)).rejects.toBeInstanceOf(NotInListError);
+    await expect(acceptOffer(db, alumna(sofia), { studentId: sofia, entryId: 'x' }, NOW)).rejects.toBeInstanceOf(NotInListError);
+  });
+
+  it('los textos de anotarse tienen nombre y no cambiaron', () => {
+    expect(TODAVIA_HAY_LUGAR).toBe('Esta clase todavía tiene lugar: resérvala.');
+    expect(SIN_CLASE_PARA_ANOTARSE).toBe('Para anotarte necesitas tener una clase disponible para ese día.');
+  });
+
+  it('la clave de «Se acabó el tiempo» sale de tiempoKey', () => {
+    expect(notices.tiempoAcabado('fila-1', 'clase-1', { when: 'Mié 25 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' }).dedupeKey).toBe(tiempoKey('fila-1'));
+    expect(tiempoKey('fila-1')).toBe('tiempo:fila-1');
   });
 });

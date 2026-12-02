@@ -19,6 +19,9 @@ export type Notice = { kind: NoticeKind; title: string; body: string; href: stri
 /** Cómo se nombra una clase en un aviso: "Lun 23 nov · 6:00 PM", "6:00 PM" y el nombre de la coach. */
 export type ClassLabel = { when: string; time: string; coach: string };
 
+/** La clave del aviso «Se acabó el tiempo» de una fila de espera. El 2e-espera la busca para saber que se le acabó el tiempo. */
+export const tiempoKey = (entryId: string) => `tiempo:${entryId}`;
+
 export const notices = {
   reservaHecha: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
     kind: 'reserva_hecha',
@@ -61,7 +64,7 @@ export const notices = {
     title: 'Se acabó el tiempo',
     body: `${c.when} con ${c.coach}`,
     href: `/clase/${classId}`,
-    dedupeKey: `tiempo:${entryId}`,
+    dedupeKey: tiempoKey(entryId),
   }),
   claseCancelada: (bookingId: string, c: ClassLabel): Notice => ({
     kind: 'clase_cancelada',

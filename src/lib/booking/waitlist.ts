@@ -21,7 +21,19 @@ import { notices } from './notices';
 import { expireDueOffers, expireOffer, offerFreePlaces, reformerForStudent, settleDueOffers, type EntryRow } from './offers';
 import { getBookingRules } from './rules';
 
-const NOT_IN_LIST = 'Ya no estás en esa lista.';
+/** Su lugar en la fila ya no existe (salió, se le acabó el tiempo, ya tomó el lugar) o no es suyo. */
+export const NOT_IN_LIST = 'Ya no estás en esa lista.';
+
+/** «Ya no estás en esa lista.»: la pantalla lo reconoce sin comparar el texto (2e-espera, tareas 6 y 7). */
+export class NotInListError extends UserFacingError {
+  constructor() {
+    super(NOT_IN_LIST);
+    this.name = 'NotInListError';
+  }
+}
+
+export const TODAVIA_HAY_LUGAR = 'Esta clase todavía tiene lugar: resérvala.';
+export const SIN_CLASE_PARA_ANOTARSE = 'Para anotarte necesitas tener una clase disponible para ese día.';
 
 /** De qué clase es un lugar en la fila de la alumna. Lectura sin bloqueo, solo para saber qué clase bloquear. */
 async function classOfEntry(db: DbOrTx, entryId: string, studentId: string): Promise<string> {
@@ -31,7 +43,7 @@ async function classOfEntry(db: DbOrTx, entryId: string, studentId: string): Pro
         .from(waitlistEntry)
         .where(and(eq(waitlistEntry.id, entryId), eq(waitlistEntry.studentId, studentId)))
     : [];
-  if (!row) throw new UserFacingError(NOT_IN_LIST);
+  if (!row) throw new NotInListError();
   return row.classId;
 }
 
@@ -42,7 +54,7 @@ async function lockOwnEntry(tx: Tx, entryId: string, studentId: string): Promise
     .from(waitlistEntry)
     .where(and(eq(waitlistEntry.id, entryId), eq(waitlistEntry.studentId, studentId)))
     .for('no key update');
-  if (!row) throw new UserFacingError(NOT_IN_LIST);
+  if (!row) throw new NotInListError();
   return row;
 }
 
@@ -63,8 +75,8 @@ export async function joinWaitlist(db: Db, actor: BookingActor, input: { student
       .from(waitlistEntry)
       .where(and(eq(waitlistEntry.classId, cls.id), eq(waitlistEntry.studentId, input.studentId), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
     if (mine.length > 0) throw new UserFacingError('Ya estás en la lista de esta clase.');
-    if ((await freeReformers(tx, cls.id)).length > 0) throw new UserFacingError('Esta clase todavía tiene lugar: resérvala.');
-    if (!(await availablePackage(tx, input.studentId, cls.localDate, rules))) throw new NoCreditError('Para anotarte necesitas tener una clase disponible para ese día.');
+    if ((await freeReformers(tx, cls.id)).length > 0) throw new UserFacingError(TODAVIA_HAY_LUGAR);
+    if (!(await availablePackage(tx, input.studentId, cls.localDate, rules))) throw new NoCreditError(SIN_CLASE_PARA_ANOTARSE);
     const [row] = await tx.insert(waitlistEntry).values({ classId: cls.id, studentId: input.studentId, createdAt: now, updatedAt: now }).returning({ id: waitlistEntry.id });
     return { entryId: row.id };
   });
@@ -84,7 +96,7 @@ export async function leaveWaitlist(db: Db, actor: BookingActor, input: { studen
     // Las ofertas que ya pasaron de su hora (la suya también) se vencen aquí, aunque el reloj no haya pasado.
     await expireDueOffers(tx, cls, rules, now);
     const entry = await lockOwnEntry(tx, input.entryId, input.studentId);
-    if (entry.status !== 'esperando' && entry.status !== 'ofrecida') throw new UserFacingError(NOT_IN_LIST);
+    if (entry.status !== 'esperando' && entry.status !== 'ofrecida') throw new NotInListError();
     await tx.update(waitlistEntry).set({ status: 'retirada', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
     if (entry.status === 'ofrecida') await offerFreePlaces(tx, cls, rules, now);
   });
@@ -114,7 +126,7 @@ export async function acceptOffer(db: Db, actor: BookingActor, input: { studentI
       // Ya vencida (por el reloj o justo arriba): para la alumna es lo mismo, se acabó el tiempo.
       if (entry.status === 'vencida') return { ok: false, reason: 'se_acabo_el_tiempo' };
       if (entry.status === 'esperando') throw new UserFacingError('Todavía no se libera un lugar para ti.');
-      if (entry.status !== 'ofrecida' || !entry.reformerId || !entry.offerExpiresAt) throw new UserFacingError(NOT_IN_LIST);
+      if (entry.status !== 'ofrecida' || !entry.reformerId || !entry.offerExpiresAt) throw new NotInListError();
       // La clase ya empezó o el estudio la canceló: su lista se cierra sin aviso y el lugar no pasa a nadie.
       if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) {
         await tx.update(waitlistEntry).set({ status: 'vencida', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
