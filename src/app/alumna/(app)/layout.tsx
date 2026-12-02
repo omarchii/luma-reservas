@@ -1,7 +1,11 @@
 import { redirect } from 'next/navigation';
+import { PushSync } from '@/components/alumna/avisos/push-sync';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { AlumnaShell } from '@/components/alumna/shell';
+import { db } from '@/db';
 import { getAlumna } from '@/lib/alumna/session';
+import { unreadCount } from '@/lib/avisos/bandeja';
+import { pushPublicKey } from '@/lib/avisos/vapid';
 
 /**
  * Las pantallas de la app, dentro del armazón. Sin cuenta no hay armazón: cada página decide (el horario sin cuenta
@@ -12,10 +16,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const alumna = await getAlumna();
   if (!alumna) return children;
   if (alumna.firstTime) redirect('/entrar');
+  const unread = await unreadCount(db, alumna.id);
   return (
     <>
       {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}
       <RefreshAlumnaSession />
+      {/* Pone al día este aparato para los avisos de la app y el número del ícono (2e). */}
+      <PushSync publicKey={pushPublicKey()} unread={unread} />
       <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }}>{children}</AlumnaShell>
     </>
   );
