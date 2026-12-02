@@ -5435,6 +5435,8 @@ git commit -m "Alumnas: la pestaña Paquetes, solo con paquetes y precios"
 
 Para los paquetes que siguen:
 
+- **2e-avisos, tarea 15 (al unirse el 2c, 2026-12-02):** `pedirPermisoDeAvisos` (`src/components/alumna/reservar/permiso-avisos.ts`) todavía solo pide el permiso del navegador; el Step 1 de esa tarea (guardar el aparato con `saveAfterPermission`) ya se puede hacer. `puedePreguntarAvisos` se queda igual.
+
 - **2d:** «cambiar de clase» usa `HorarioConCuenta` con su aviso «Elige tu nueva clase» en `overlay` y, para la clase nueva, `loadClase`; «cambiar de lugar» usa `Salon`. Las tarjetas de Mis clases salen de `paquetes` (plan del 2d), no de `loadSaldo`; `loadSaldo` y `saldoTexto` son del menú y del pase de Tu cuenta. `/mis-clases` es a donde llevan «Ver mis clases», «Ver mi reserva», el pase de Tu cuenta y «2 clases más esta semana».
 - **2e:** tocar una clase llena (hoy no se toca) lleva a «Esta clase está llena» con la lista de espera; `loadClase` hoy dice «Esta clase está llena.» en `closed`: cambiarlo ahí. «Sí, avísame» llama a `pedirPermisoDeAvisos()` (`src/components/alumna/reservar/permiso-avisos.ts`): agregarle guardar el aparato cuando el permiso se da. Los correos de «Reserva hecha» (la ventana ya dice «Te mandamos la confirmación a tu correo»). Una oferta para ella en esa clase (la que aparta su reformer) aún no sale en Elegir lugar.
 - **2f:** `/cuenta/instalar` usa `InstallSteps` y `useInstallDevice` (`src/components/alumna/reservar/pon-luma.tsx`) y agrega su renglón a `MENU`; lo de computadora (QR) está por dibujar. Las transiciones de vista entre el horario, Elegir lugar y Reserva hecha. El repaso de fidelidad de todas las pantallas.
