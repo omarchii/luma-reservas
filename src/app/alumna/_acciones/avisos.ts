@@ -35,10 +35,14 @@ export async function saveDeviceAction(raw: unknown): Promise<ActionResult> {
 
 /** Quita este aparato: ya no hay permiso, o lo apagó. */
 export async function removeDeviceAction(endpoint: unknown): Promise<ActionResult> {
-  return runAlumnaAction(async (alumna) => {
-    if (typeof endpoint === 'string' && endpoint.length <= 2048) await removePushDevice(db, alumna.id, endpoint);
-    return undefined;
-  });
+  return runAlumnaAction(
+    async (alumna) => {
+      if (typeof endpoint === 'string' && endpoint.length <= 2048) await removePushDevice(db, alumna.id, endpoint);
+      return undefined;
+    },
+    // Igual que al guardarlo: el error de la base traería la dirección del aparato.
+    { sensitive: true },
+  );
 }
 
 /** «Elegir qué me avisan» (2f): uno o varios interruptores. Devuelve cómo quedaron todos. */

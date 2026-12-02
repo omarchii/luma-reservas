@@ -5,10 +5,22 @@ import { pushSubscription, studentNotification, studentSession } from '@/db/sche
 import { makeStudent } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
-const state = vi.hoisted(() => ({ alumna: null as null | { id: string; profileComplete: boolean }, sessionId: null as string | null }));
+const state = vi.hoisted(() => ({ alumna: null as null | { id: string; profileComplete: boolean }, sessionId: null as string | null, dbFault: null as Error | null }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)' }) }));
 vi.mock('@/lib/alumna/session', () => ({ getAlumna: async () => state.alumna, alumnaSessionId: async () => state.sessionId }));
+// Una falla de la base que no es la llave foránea: su error trae la dirección del aparato, como los de Drizzle.
+vi.mock('@/lib/avisos/aparatos', async (original) => {
+  const real = await original<typeof import('@/lib/avisos/aparatos')>();
+  const fault = () => {
+    if (state.dbFault) throw state.dbFault;
+  };
+  return {
+    ...real,
+    savePushDevice: async (...args: Parameters<typeof real.savePushDevice>) => (fault(), real.savePushDevice(...args)),
+    removePushDevice: async (...args: Parameters<typeof real.removePushDevice>) => (fault(), real.removePushDevice(...args)),
+  };
+});
 
 const g = globalThis as unknown as { __lumaDb?: Db };
 const acciones = await import('@/app/alumna/_acciones/avisos');
@@ -25,6 +37,7 @@ beforeEach(async () => {
   await db.insert(studentSession).values({ id: sid, token: randomUUID(), userId: sofia, expiresAt: new Date(Date.now() + 86_400_000) });
   state.alumna = { id: sofia, profileComplete: true };
   state.sessionId = sid;
+  state.dbFault = null;
 });
 afterAll(() => {
   g.__lumaDb = undefined;
@@ -52,6 +65,19 @@ describe('el aparato', () => {
     state.sessionId = randomUUID();
     expect(await acciones.saveDeviceAction(SUB)).toEqual({ ok: false, message: 'Tu sesión se cerró. Entra de nuevo.' });
     expect(log.mock.calls.flat().join(' ')).not.toContain(SUB.endpoint);
+    log.mockRestore();
+  });
+
+  it('si la base falla al guardarlo o al quitarlo, al registro no va la dirección del aparato', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.dbFault = Object.assign(new Error(`Failed query: insert into push_subscription params: ${SUB.endpoint},${SUB.keys.p256dh}`), { code: '08006' });
+    expect(await acciones.saveDeviceAction(SUB)).toMatchObject({ ok: false });
+    state.dbFault = Object.assign(new Error(`Failed query: delete from push_subscription params: ${SUB.endpoint}`), { code: '08006' });
+    expect(await acciones.removeDeviceAction(SUB.endpoint)).toMatchObject({ ok: false });
+    expect(log).toHaveBeenCalledTimes(2);
+    const logged = log.mock.calls.flat().map((a) => (a instanceof Error ? `${a.message} ${a.stack}` : String(a))).join(' ');
+    expect(logged).not.toContain(SUB.endpoint);
+    expect(logged).not.toContain(SUB.keys.p256dh);
     log.mockRestore();
   });
 
