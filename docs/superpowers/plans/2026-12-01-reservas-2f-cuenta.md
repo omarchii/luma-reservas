@@ -112,11 +112,11 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 
 ## Correcciones para la spec 2A
 
-Se pasan a la spec en la tarea 16, después de unir `reservas-2`, para no chocar con los cambios que otras ramas le hagan. La 1, la 2, la 4 y la 5 las aprobó el usuario el 2026-12-01; la 3 espera su OK.
+Se pasan a la spec en la tarea 16, después de unir `reservas-2`, para no chocar con los cambios que otras ramas le hagan. La 1, la 2, la 4 y la 5 las aprobó el usuario el 2026-12-01; de la 3, la primera parte (lleva a Tu salud) está aprobada y la del horario espera su OK.
 
 1. **Sección 3, `textosLegales` (aprobada el 2026-12-01).** Además de Términos y Privacidad guarda **el texto del permiso de salud** y las versiones: `version` (la de Términos y Privacidad, que la alumna acepta junta en Tus datos) y `permisoSalud.version`. El contacto del estudio no va dentro del texto: la página lo arma con «Datos del estudio».
 2. **Sección 5, «Términos y privacidad» (aprobada el 2026-12-01).** `/cuenta/politicas` abre **también sin cuenta** (sin el armazón): Entrar y Conócete llevan ahí antes de que la alumna tenga cuenta completa. Sus pestañas van en la dirección (`?ver=privacidad`).
-3. **Sección 5, «Escríbenos».** El tema «Una lesión o embarazo» lleva a **Tu salud** (`/cuenta/salud`), no a Mis datos. El horario que sale arriba es el horario de atención de «Datos del estudio» (la duda «Escríbenos: en qué horario contestan» de la sección 11 sigue abierta).
+3. **Sección 5, «Escríbenos».** El tema «Una lesión o embarazo» lleva a **Tu salud** (`/cuenta/salud`), no a Mis datos (aprobado el 2026-12-01). El horario que sale arriba es el horario de atención de «Datos del estudio» (la duda «Escríbenos: en qué horario contestan» de la sección 11 sigue abierta).
 4. **Sección 2, «Cambiar el correo» (aprobada el 2026-12-01).** Al confirmar, al correo de antes le llega «Cambió tu correo de LÜMA» (como en el panel), por si no fue ella.
 5. **Sección 3, `textosLegales`, decidido por el usuario el 2026-12-01.** Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, **no se le vuelve a pedir** a quien ya lo aceptó: conserva la versión que aceptó.
 
