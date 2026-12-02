@@ -43,6 +43,12 @@ test.describe('Entrar', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  test('«Escribe tu código» dice dónde buscarlo si no llega', async ({ page }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correoDe(page, 'spam'));
+    await expect(page.getByText('¿No te llega? Búscalo en Spam o en Promociones.')).toBeVisible();
+  });
+
   test('cuenta nueva: código, Tus datos y Conócete, de punta a punta', async ({ page }) => {
     const correo = correoDe(page, 'nueva');
     await visit(page, '/entrar');
