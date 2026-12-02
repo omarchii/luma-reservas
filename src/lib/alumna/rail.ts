@@ -4,6 +4,7 @@ import { booking, classSession, reformer } from '@/db/schema';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import type { PhotoStorage } from '@/lib/photos/storage';
+import { metasDe } from './camino';
 import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
 
 /*
@@ -16,10 +17,9 @@ export type Rail = { proxima: Proxima | null; /** Las demás que tiene esta sema
 
 /** Abajo de las metas: cuánto le falta para la siguiente. */
 export function caminoTexto(tomadas: number, metas: number[]): string {
-  const i = metas.findIndex((m) => m > tomadas);
-  if (i < 0) return `Llegaste a tu meta de ${metas.at(-1)} clases.`;
-  const falta = metas[i] - tomadas;
-  return `${falta === 1 ? 'Te falta 1' : `Te faltan ${falta}`} para llegar a tu ${i === 0 ? 'primera' : 'siguiente'} meta.`;
+  const { siguiente, faltan } = metasDe(tomadas, metas);
+  if (siguiente === null) return `Llegaste a tu meta de ${metas.at(-1)} clases.`;
+  return `${faltan === 1 ? 'Te falta 1' : `Te faltan ${faltan}`} para llegar a tu ${siguiente === metas[0] ? 'primera' : 'siguiente'} meta.`;
 }
 
 /** Lo de la columna derecha del horario en computadora (`railPc` del diseño). */

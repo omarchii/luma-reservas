@@ -3,13 +3,13 @@
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
+import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
 import type { ClassView, CoachView, DayView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 
-const ET = 'text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase';
 
 function Estado({ c }: { c: ClassView }) {
   const acento = c.state === 'ultimo' || c.state === 'mia';

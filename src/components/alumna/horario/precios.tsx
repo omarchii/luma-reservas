@@ -1,12 +1,12 @@
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
+import { ET } from '@/components/alumna/et';
 import { Carrusel } from '@/components/alumna/horario/carrusel';
 import { aInlineLink } from '@/components/alumna/text-link';
 import type { Plan } from '@/lib/alumna/precios';
 import { cn } from '@/lib/utils';
 
-const ET = 'text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase';
 
 /**
  * Las tarjetas de precio (`tiraW` de computadora y `tarjeta` del carrusel de celular). En celular van de lado a lado;

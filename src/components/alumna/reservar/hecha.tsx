@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 import { AButton, aButton } from '@/components/alumna/button';
+import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
 import { AModal, AModalTitle } from '@/components/alumna/modal';
@@ -19,7 +20,6 @@ import { PonLumaSheet, useInstallDevice } from './pon-luma';
 import { IcoApp, TeRecordamos } from './te-recordamos';
 import { marcarVisto, visto } from './visto';
 
-const ET = 'text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase';
 const FOTO = { src: '/reservas/fundadoras.webp', alt: 'Dos amigas brindando en el estudio' };
 
 /** La palomita de «Reserva confirmada», que se sella al entrar. */

@@ -1,6 +1,7 @@
 'use client';
 
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
+import { ET } from '@/components/alumna/et';
 import type { DayView, Horario } from '@/lib/alumna/horario';
 import type { ScheduleView } from '@/lib/alumna/preferencias';
 import { cn } from '@/lib/utils';
@@ -25,7 +26,6 @@ type Props = {
   level: 1 | 2;
 };
 
-const ET = 'text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase';
 
 /** El horario (spec, sección 5): Día o Semana, el día elegido y el filtro de coach, todo en la dirección. */
 export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level }: Props) {

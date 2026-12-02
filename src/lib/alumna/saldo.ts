@@ -19,7 +19,7 @@ export type Saldo =
   | { kind: 'ilimitado'; vence: string };
 
 /** Los paquetes de clases vigentes hoy que todavía tienen clases, del que vence primero al último. */
-export function paquetesConClases(pkgs: PackageView[], today: string): PackageView[] {
+function paquetesConClases(pkgs: PackageView[], today: string): PackageView[] {
   return pkgs.filter((p) => p.classes !== null && p.expiresOn >= today && p.balance > 0).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
 }
 

@@ -3,13 +3,13 @@
 import { Bell } from 'lucide-react';
 import { useState } from 'react';
 import { AButton } from '@/components/alumna/button';
+import { ET } from '@/components/alumna/et';
 import { AModal, AModalDescription, AModalTitle } from '@/components/alumna/modal';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import type { Hecha } from '@/lib/alumna/hecha';
 import { cn } from '@/lib/utils';
 import { pedirPermisoDeAvisos } from './permiso-avisos';
 
-const ET = 'text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase';
 
 /** El cuadrito con la «Ü» del ícono de la app (`.icoapp`). */
 export function IcoApp({ className }: { className?: string }) {
@@ -44,7 +44,7 @@ type Props = { open: boolean; desktop: boolean; hecha: Hecha; onDone: () => void
 /** «¿Te recordamos tu clase?» (`avisos` y `avisosPc`): hoja en celular, ventana de 520 px en computadora. */
 export function TeRecordamos({ open, desktop, hecha, onDone }: Props) {
   const [pidiendo, setPidiendo] = useState(false);
-  const lead = `Te avisamos ${hecha.recordatorioHoras} horas antes y si el estudio cambia o cancela tu clase. Nada de promociones.`;
+  const lead = `Te avisamos ${hecha.recordatorioHoras} ${hecha.recordatorioHoras === 1 ? 'hora' : 'horas'} antes y si el estudio cambia o cancela tu clase. Nada de promociones.`;
   const si = async () => {
     setPidiendo(true);
     await pedirPermisoDeAvisos();

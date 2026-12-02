@@ -101,14 +101,12 @@ async function main() {
       // Nueva: un paquete y ninguna reserva. Su primera reserva pregunta por los recordatorios.
       await grantPackage(db, sistema, { studentId: nueva.id, typeKey: '12' }, ahora);
       // Lucía tiene su paquete terminado a propósito: es de sin-clases.alumna.ts (y de las capturas del 2c), que miran el aviso.
-      // Lucía: un paquete de 8 vigente con sus 8 clases ya tomadas. Se le acabaron las clases («8 de 8»).
       const paqueteLucia = await grantPackage(db, sistema, { studentId: lucia.id, typeKey: '8' }, ahora);
       await db.insert(creditMovement).values({ packageId: paqueteLucia, studentId: lucia.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: sus 8 clases ya tomadas' });
     }
     // Nora nunca ha tenido paquete. Sus pruebas solo miran: la comparten los dos anchos.
     await db.insert(student).values(otra('nunca@prueba.mx', 'Nora'));
 
-    // Las dos clases con 4 de 5 lugares ocupados (las alumnas «Relleno») son de reservar.alumna.ts.
     // Dos clases con un solo lugar libre (4 de 5 ocupados), para probar «Esta clase está llena.» (reservar.alumna.ts):
     // la última clase del tercer y del cuarto día con clases desde mañana, una por ancho. Se ven como «Último lugar».
     const fechas = (await db.selectDistinct({ d: classSession.localDate }).from(classSession).where(gte(classSession.localDate, addDays(hoy, 1))).orderBy(asc(classSession.localDate))).map((r) => r.d);

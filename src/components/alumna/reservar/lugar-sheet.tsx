@@ -3,12 +3,13 @@
 import { Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
+import { ET } from '@/components/alumna/et';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import type { Clase } from '@/lib/alumna/clase';
 import { timeLabel } from '@/lib/booking/time';
-import { ET, LugarCuerpo, useReservar } from './lugar-panel';
+import { LugarCuerpo, useReservar } from './lugar-panel';
 
 /** Celular: Elegir lugar en la hoja que sube sobre el horario (`lugar()` de WAqhy…). En computadora no se abre: va en la columna. */
 export function LugarSheet({ clase }: { clase: Clase }) {

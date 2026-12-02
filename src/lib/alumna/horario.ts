@@ -6,6 +6,7 @@ import { HOLDING, takenReformers } from '@/lib/booking/core';
 import { bookingWindow } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
+import { DIAS, DOW, MES_CORTO, MESES } from '@/lib/alumna/fechas';
 import { photoViews } from '@/lib/photos/service';
 import { getPhotoStorage, type PhotoStorage } from '@/lib/photos/storage';
 
@@ -59,10 +60,6 @@ export type Horario = {
   week: { eyebrow: string; title: string };
 };
 
-const DOW = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
-const DOW_LARGO = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const parts = (date: string) => date.split('-').map(Number) as [number, number, number];
 
@@ -75,10 +72,10 @@ export function dayParts(date: string, today: string): DayParts {
     date,
     tag: hoy ? 'HOY' : DOW[w],
     day: d,
-    title: hoy ? `Hoy, ${DOW_LARGO[w]} ${d}` : `${cap(DOW_LARGO[w])} ${d}`,
+    title: hoy ? `Hoy, ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d}`,
     short: hoy ? `Hoy ${d}` : `${cap(DOW[w].toLowerCase())} ${d}`,
-    eyebrow: hoy ? `Hoy · ${DOW_LARGO[w]} ${d}` : `${cap(DOW_LARGO[w])} ${d}`,
-    long: `${cap(DOW_LARGO[w])} ${d} de ${MESES[m - 1]}`,
+    eyebrow: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d}`,
+    long: `${cap(DIAS[w])} ${d} de ${MESES[m - 1]}`,
     month: `${cap(MESES[m - 1])} ${y}`,
   };
 }
