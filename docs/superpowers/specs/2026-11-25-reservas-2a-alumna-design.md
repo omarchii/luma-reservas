@@ -487,7 +487,8 @@ Salieron al cerrar el diseño (2026-12-01):
 Salieron al programar el 2a (2026-11-25). Mientras no respondan, el código hace lo que dice cada punto:
 
 - **El estudio cancela una clase:** quien ya había cancelado tarde no recupera su clase, y a quien estaba en lista de espera no se le avisa.
-- **Horas de los avisos:** el recordatorio sale 3 horas antes (el de la clase de 8:00 llegaría a las 5:00) y «Tu paquete vence» a la medianoche. Se ajusta antes de que salgan los correos y el push (2e).
+- **Horas de los avisos** (el plan del 2e los manda a cualquier hora, en cuanto se producen; lo decidió el usuario el 2026-12-01): el recordatorio sale 3 horas antes, así que el de la clase de 8:00 llega a las 5:00, y «Tu paquete vence» a la medianoche. ¿Les parece, o prefieren otra cantidad de horas para el recordatorio (se cambia desde los ajustes) o el de las clases de la mañana la noche anterior?
+- **«Se liberó tu lugar» de noche:** si alguien cancela de noche una clase de la mañana, la oferta de 30 minutos puede despertar a la siguiente de la lista o pasársele dormida. ¿Se ofrece de noche o se espera a la mañana?
 - **Vigencia contada con los dos días:** un paquete de 30 días que empieza el 23 de noviembre sirve hasta el 23 de diciembre, ambos incluidos (31 días de uso).
 - **Pausa aceptada tarde:** cuenta desde el día en que se acepta, no desde la fecha pedida, y no toca las clases que ya tomó.
 - **Solicitudes de pausa:** una en revisión por paquete (una alumna con dos paquetes puede tener dos).
