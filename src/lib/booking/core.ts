@@ -3,6 +3,7 @@ import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
+import { coachShortName } from './coach-name';
 import { pickPackage, suggestReformer, type PackageView } from './decide';
 import type { ClassLabel, Notice } from './notices';
 import type { BookingRules } from './rules';
@@ -266,7 +267,7 @@ export async function notifyStudent(tx: DbOrTx, studentId: string, n: Notice): P
 export async function classLabel(db: DbOrTx, cls: Pick<ClassRow, 'localDate' | 'startsAt' | 'coachId'>): Promise<ClassLabel> {
   const [coach] = await db.select({ name: teamMember.name }).from(teamMember).where(eq(teamMember.id, cls.coachId));
   const time = timeLabel(studioTime(cls.startsAt));
-  return { when: `${dayLabelShort(cls.localDate)} · ${time}`, time, coach: coach?.name ?? 'tu coach' };
+  return { when: `${dayLabelShort(cls.localDate)} · ${time}`, time, coach: coach ? coachShortName(coach.name) : 'tu coach' };
 }
 
 /** De qué clase es una reserva de la alumna. Lectura sin bloqueo, solo para saber qué clase bloquear. */
