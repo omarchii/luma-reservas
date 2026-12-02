@@ -130,8 +130,7 @@ for (const [proyecto, ancho] of ANCHOS) {
 }
 
 test.describe('Con un paso pendiente de la primera vez', () => {
-  // espera la tarea 11 (el horario sin cuenta); se quita al unir.
-  test.fixme('Entrar regresa a la clase que abrió', async ({ page }) => {
+  test('Entrar regresa a la clase que abrió', async ({ page }) => {
     // Sin cuenta, toca una clase: Entrar con `volver`.
     await visit(page, '/');
     if (!esComputadora(page)) await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(1).click();
