@@ -50,6 +50,16 @@ export function pickPackage(packages: PackageView[], date: string, usedThatDay: 
 }
 
 /**
+ * Regla 5: ¿cabe en el mismo paquete una clase de esa fecha al cambiarse? Dentro de su vigencia y fuera de sus
+ * pausas, aunque su saldo esté en cero (no usa otra clase). En el Ilimitado, sin pasar del tope del día, que es
+ * por alumna: `usedThatDay` ya deja fuera la reserva que suelta.
+ */
+export function fitsSamePackage(packages: PackageView[], packageId: string, date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): boolean {
+  const pkg = packages.find((p) => p.id === packageId);
+  return !!pkg && coversDate(pkg, date) && (pkg.classes !== null || unlimitedUsed(packages, usedThatDay) < rules.ilimitadoPorDia);
+}
+
+/**
  * El orden de la regla 1, el mismo para reservar (`pickPackage`), Mis clases y Congelar:
  * el que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
  */

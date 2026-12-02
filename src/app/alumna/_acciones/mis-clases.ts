@@ -4,6 +4,7 @@ import { refresh } from 'next/cache';
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { runAlumnaAction } from '@/lib/alumna/action';
+import { cambiarClase, type CambiarClaseResult } from '@/lib/alumna/cambiar-clase';
 import { entendidoPausa, pedirPausa, retirarPausa } from '@/lib/alumna/congelar';
 import { markGoalSeen } from '@/lib/alumna/metas';
 import { cambiarLugar, cancelar, type CambiarLugarResult, type CancelarResult } from '@/lib/alumna/tu-clase';
@@ -27,6 +28,15 @@ export async function cancelarAction(raw: unknown): Promise<ActionResult<Cancela
 export async function cambiarLugarAction(raw: unknown): Promise<ActionResult<CambiarLugarResult>> {
   return runAlumnaAction(async (alumna) => {
     const r = await cambiarLugar(db, alumna.id, raw, new Date());
+    if (r.kind === 'hecho') refresh();
+    return r;
+  });
+}
+
+/** Cambiar a otra clase. */
+export async function cambiarClaseAction(raw: unknown): Promise<ActionResult<CambiarClaseResult>> {
+  return runAlumnaAction(async (alumna) => {
+    const r = await cambiarClase(db, alumna.id, raw, new Date());
     if (r.kind === 'hecho') refresh();
     return r;
   });
