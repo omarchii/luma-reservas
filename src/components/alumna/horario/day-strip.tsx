@@ -25,7 +25,7 @@ export function DayStrip({ days, selected, onSelect }: { days: DayView[]; select
             key={d.date}
             type="button"
             aria-pressed={on}
-            aria-label={`${d.tag} ${d.day}, ${d.title}${d.mine ? ', tienes clase' : ''}`}
+            aria-label={`${d.tag === 'HOY' ? d.title : `${d.short}, ${d.title.toLowerCase()}`}${d.mine ? ', tienes clase' : ''}`}
             onClick={() => {
               setTocado(d.date);
               onSelect(d.date);
