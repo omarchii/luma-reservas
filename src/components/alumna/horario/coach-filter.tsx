@@ -53,6 +53,8 @@ export function CoachButton({ coaches, days, className }: { coaches: CoachView[]
       <button
         type="button"
         onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         aria-label={elegida ? `Coach: ${elegida.short}. Cambiar` : 'Elegir coach'}
         className={cn('inline-flex min-h-11 items-center gap-2 rounded-full bg-(--a-card) py-1.5 pr-3.5 pl-1.5 text-[15px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ink', className)}
       >
@@ -99,16 +101,20 @@ export function CoachButton({ coaches, days, className }: { coaches: CoachView[]
 export function CoachViendo({ coaches }: { coaches: CoachView[] }) {
   const [coach, setCoach] = useHorarioParam('coach');
   const elegida = coaches.find((c) => c.id === coach);
-  if (!elegida) return null;
+  // La región queda siempre montada y solo cambia su contenido: así el lector de pantalla anuncia el cambio.
   return (
-    <p role="status" className="-my-2 flex flex-wrap items-center gap-2 text-sm text-(--a-txt2)">
-      <Users aria-hidden className="size-4 text-ink" strokeWidth={1.6} />
-      <span>
-        Solo las clases de <b className="font-medium text-ink">{elegida.short}</b>.
-      </span>
-      <ATextLink onClick={() => setCoach(null)} className="ml-1 text-sm">
-        Ver todas
-      </ATextLink>
+    <p role="status" className={elegida ? '-my-2 flex flex-wrap items-center gap-2 text-sm text-(--a-txt2)' : 'sr-only'}>
+      {elegida ? (
+        <>
+          <Users aria-hidden className="size-4 text-ink" strokeWidth={1.6} />
+          <span>
+            Solo las clases de <b className="font-medium text-ink">{elegida.short}</b>.
+          </span>
+          <ATextLink onClick={() => setCoach(null)} className="ml-1 text-sm">
+            Ver todas
+          </ATextLink>
+        </>
+      ) : null}
     </p>
   );
 }

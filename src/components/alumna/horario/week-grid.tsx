@@ -53,9 +53,14 @@ function Celda({ day, c, quien, coach, href, selected }: { day: DayView; c: Clas
   const nombre = `${day.title}, ${timeLabel(c.time)}${quien ? ` con ${quien.short}` : ''}`;
   if (coach !== null && c.coachId !== coach && c.state !== 'mia') {
     return (
-      <span aria-hidden className={cn(CELDA, 'opacity-[.26]')}>
-        <span className="lg:hidden">{c.free || '–'}</span>
-        <span className="hidden lg:inline">{c.free ? `${c.free} lugares` : c.label}</span>
+      <span className={cn(CELDA, 'opacity-[.26]')}>
+        <span className="sr-only">{`${nombre}, ${c.label.toLowerCase()}`}</span>
+        <span aria-hidden className="lg:hidden">
+          {c.free || '–'}
+        </span>
+        <span aria-hidden className="hidden lg:inline">
+          {c.free ? `${c.free} lugares` : c.label}
+        </span>
       </span>
     );
   }
@@ -77,7 +82,7 @@ function Celda({ day, c, quien, coach, href, selected }: { day: DayView; c: Clas
         aria-label={`${nombre}, ${c.label.toLowerCase()}. Reservar`}
         className={cn(
           CELDA,
-          'bg-background outline-none transition-colors duration-300 hover:bg-ink hover:text-background focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
+          'bg-background outline-none transition-colors duration-300 [@media(hover:hover)]:hover:bg-[color-mix(in_srgb,var(--em)_16%,var(--background))] focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
           c.state === 'ultimo' && 'lg:font-medium lg:text-em',
           selected && 'lg:bg-(--a-card) lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
         )}

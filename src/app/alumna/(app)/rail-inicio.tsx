@@ -26,9 +26,9 @@ export async function RailInicio({ alumna, now }: { alumna: { id: string; name: 
         </h2>
       </header>
       <section aria-labelledby="rail-proxima" className="flex flex-col gap-3.5 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)">
-        <p id="rail-proxima" className={ET}>
+        <h3 id="rail-proxima" className={ET}>
           Tu próxima clase
-        </p>
+        </h3>
         {p ? (
           <>
             <div className="flex items-center gap-4">
@@ -64,9 +64,9 @@ export async function RailInicio({ alumna, now }: { alumna: { id: string; name: 
       ) : null}
       <section aria-labelledby="rail-camino" className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
-          <p id="rail-camino" className={ET}>
+          <h3 id="rail-camino" className={ET}>
             Tu camino
-          </p>
+          </h3>
           <span className="text-sm text-(--a-txt2)">
             {rail.tomadas} {rail.tomadas === 1 ? 'clase' : 'clases'}
           </span>
