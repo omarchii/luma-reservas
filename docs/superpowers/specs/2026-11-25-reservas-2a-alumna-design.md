@@ -407,16 +407,17 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 | Aviso | Correo | App | Interruptor |
 |---|---|---|---|
 | Código para entrar | siempre (no es un aviso) | no | ninguno |
-| Reserva hecha o cambiada | sí | no | solo el de Correo |
-| Recordatorio 3 h antes | sí | sí | Recordatorio de tu clase |
-| Se liberó tu lugar | sí | sí | Se liberó un lugar |
+| Reserva hecha o cambiada | no (solo campana) | no | ninguno |
+| Recordatorio 3 h antes | solo si no le llegó a la app | sí | Recordatorio de tu clase |
+| Se liberó tu lugar | solo si no le llegó a la app | sí | Se liberó un lugar |
 | Se acabó el tiempo | no | sí | Se liberó un lugar |
 | El estudio canceló tu clase | sí | sí | solo los de canal |
 | Pausa aceptada o no | sí | sí | solo los de canal |
-| Vence en 5 días · te quedan 2 clases | sí | sí | Tu paquete está por vencer |
+| Vence en 5 días · te quedan 2 clases | solo si no le llegó a la app | sí | Tu paquete está por vencer |
 | Lograste una meta | no | no (solo campana) | ninguno |
 
 - Un aviso sale por un canal si la tabla lo marca, el canal está encendido y su tipo está encendido.
+- **El correo solo cuando hace falta** (decidido el 2026-12-01, plan del 2e, lectura 18): la reserva la ve en la pantalla al hacerla. «Solo si no le llegó a la app» quiere decir que sale por correo si no tiene aparato con avisos, si apagó «En la app» o si el aviso al celular falló. Así el plan gratis de Resend (100 correos al día) alcanza y no se come el cupo de los códigos para entrar.
 - El recordatorio no sale si reservó con menos de 3 horas.
 - «Vence en 5 días» solo sale si le quedan clases. «Te quedan 2 clases» sale una vez por paquete.
 - Cada aviso de la campana lleva a su pantalla: la clase, Mis clases, Paquetes o Tu camino.

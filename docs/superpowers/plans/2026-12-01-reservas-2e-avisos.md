@@ -14,14 +14,14 @@
 
 **Escrito el 2026-12-01 desde `reservas-2b` (2adab5a)**, porque el 2b aún no está unido a `reservas-2`. **Puesto al día el mismo día contra `reservas-2b` en `d275f23`** (con las tareas 12, 13 y 14 del 2b; unido a esta rama en `1a15b3f`): ver «Puesta al día contra el 2b», abajo. **Y otra vez contra `reservas-2` en `741374a`** (el 2b terminado, unido a esta rama en `49d4f7e`): lo único que tocó a este plan fue `a6fea72` (la caché de «Sin conexión» lleva el resumen de su página y el service worker solo atiende navegaciones `GET`); quedó en la lectura 16 y en la tarea 13. Se ejecuta con **C4** cumplido: usa el armazón, la sesión y el service worker del 2b (tareas 7, 12 y 14).
 
-**Revisado en agente aparte el 2026-12-01** (`luma\research\revisiones\plan-2e-avisos-2026-12-01.md`) **y corregido con las respuestas del usuario:** ver «Cambios tras la revisión», abajo. **Falta una decisión:** qué avisos salen por correo (lectura 18). Hasta que el usuario la tome se pueden ejecutar la 1, de la 3 a la 6, la 8 y de la 12 a la 15; la 2, la 7, la 9 y las que van después de la 9 (10, 11 y 16) esperan.
+**Revisado en agente aparte el 2026-12-01** (`luma\research\revisiones\plan-2e-avisos-2026-12-01.md`) **y corregido con las respuestas del usuario:** ver «Cambios tras la revisión», abajo. Qué avisos van por correo lo decidió el usuario el mismo día (lectura 18). El plan está listo para ejecutar las tareas 1 a 16.
 
 ## Cambios tras la revisión (2026-12-01)
 
 El usuario contestó el informe: lecturas 4 a 9 aprobadas, todo lo de «conviene» y los menores, y dos cambios propios.
 
 - **Sin horas de silencio** (lectura 3): cada aviso sale en cuanto se produce. Se quitan las reglas `avisosSilencioDesde` y `avisosSilencioHasta`, `SILENCE_EXEMPT` e `inSilence` (tareas 2 y 9). Con eso desaparece el problema de «El estudio canceló tu clase» retenido de noche.
-- **Menos correos** (lectura 18): el correo deja de ser siempre el respaldo; qué avisos van por correo **está por decidir**. El plan queda con la tabla de la spec hasta entonces.
+- **Menos correos** (lectura 18, decidido el mismo día): la reserva hecha o cambiada ya no va por correo; el recordatorio, «Se liberó tu lugar» y los del paquete van por correo solo si no le llegaron al celular; «El estudio canceló tu clase» y la pausa, siempre. Cambian la tabla de la sección 7 de la spec (en esta rama), `CHANNELS` (tarea 2), un resultado nuevo, `no_hizo_falta` (tareas 1 y 2), y `deliverOne`, que ahora manda primero al celular (tarea 9).
 - Hasta cuándo sirve: «Reserva confirmada» y «Cambiaste tu reserva» ya no salen si la reserva no sigue en pie (lectura 4, tarea 8).
 - El asunto de las llaves es `mailto:hola@lumapilates.mx` cuando la dirección de la app no es `https` (lectura 9, tarea 6): `web-push` rechaza `http://reservas.localhost:3000`.
 - Mandar: cada canal anota su resultado en cuanto sale y, al retomar un aviso, no se repite lo que ya salió; cada vuelta trabaja máximo 4 minutos y suelta lo que no alcanzó; el resultado solo se escribe si la toma sigue siendo de esa vuelta (lectura 15, tarea 9). Pruebas nuevas de vencidos, de sesión cerrada y de otra alumna (tarea 9).
@@ -74,7 +74,6 @@ Se comparó el plan con el código real del armazón (tarea 12, `b65b01c`), Tu c
 
 ## Antes de empezar
 
-- [ ] Confirmar que el usuario ya decidió qué avisos van por correo (lectura 18) y que el plan ya lo dice. Si no, ejecutar solo las tareas que no dependen de eso (las dice el párrafo «Revisado en agente aparte», arriba).
 - [ ] Confirmar en `..\..\RUTA-EJECUCION-2.md` que **C4** está cumplido (el 2b terminó y está unido a `reservas-2`). Si no, decirle al usuario que falta C4 y no empezar.
 - [ ] Traer la integración: `git merge reservas-2`. Debe entrar sin conflictos: esta rama solo tiene el plan.
 - [ ] Revisar que existan los archivos del 2b que se tocan: `src/app/alumna/sw.js/route.ts` con la constante `SERVICE_WORKER` (tarea 14 del 2b), `src/components/alumna/register-sw.tsx`, `src/app/alumna/(app)/layout.tsx` con `<RefreshAlumnaSession />` (tarea 12), `src/components/alumna/use-sign-out.ts` (tarea 13), `src/lib/alumna/session.ts` y `src/lib/alumna/action.ts` (tarea 7). Si alguno falta, detenerse y decírselo al usuario.
@@ -195,7 +194,24 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
     - al cambiar el texto del service worker, el navegador instala la versión nueva en la siguiente visita (la ruta va con `no-cache`), y `skipWaiting` y `clients.claim` la ponen a trabajar de inmediato. Como el 2b y el 2e llegan juntos a producción, nadie tendrá el service worker viejo, sin `push`;
     - suscribirse y ponerse al día al abrir (`PushSync`) va en `src/app/alumna/(app)/layout.tsx`, solo con sesión. Entrar y el horario sin cuenta tienen el service worker, pero no suscriben.
 17. **Un reintento corto ante 429 o 5xx** (investigación, punto 3). Si el servicio de push responde 429 (demasiados envíos a ese aparato) o un error 5xx, se espera 2 segundos y se intenta una vez más; si vuelve a fallar, queda `fallo`. El correo y la campana ya lo cubren. 404 y 410 dan de baja el aparato y no se reintentan; 400, 403 y 413 tampoco.
-18. **Por decidir: qué avisos van por correo.** El 2026-12-01, tras la revisión (C6: el cupo de Resend lo comparten los avisos con los códigos para entrar), el usuario eligió mandar menos correos. Hasta que elija la lista, el plan queda como estaba (abajo); al decidirla cambian la tabla (`CHANNELS`, tarea 2), quizá el correo (tarea 7) y `deliverOne` (tarea 9), y la sección 7 de la spec. Lo de antes: **el correo siempre de respaldo** (investigación, punto 10). Sale por omisión: el interruptor de correo nace encendido, y todo aviso que va a la app va también por correo, menos «Se acabó el tiempo». **Ese sigue solo en la app y la campana**, como dice la tabla de la sección 7; si no tiene aparato, queda en la campana (`sin_aparato`). Lo decidió el usuario el 2026-12-01. Por correo sería una mala noticia sin nada que hacer y duplicaría correos. La confusión de quien lee tarde «Se liberó tu lugar» se resuelve de otra forma:
+18. **Qué avisos van por correo** (decidido por el usuario el 2026-12-01, tras la revisión: C6, el cupo de Resend lo comparten los avisos con los códigos para entrar). El correo ya no es siempre el respaldo: va cuando hace falta.
+
+    | Aviso | Correo | Al celular |
+    |---|---|---|
+    | Código para entrar | siempre (no es un aviso) | no |
+    | Reserva hecha o cambiada | **no**: lo ve en la pantalla al hacerlo, en Mis clases y en la campana | no |
+    | Recordatorio, «Se liberó tu lugar», «Vence en 5 días» y «Te quedan 2 clases» | **solo si no le llegó al celular** | sí |
+    | «El estudio canceló tu clase», pausa aceptada o no | **siempre**, además del celular | sí |
+    | «Se acabó el tiempo» | no | sí |
+    | Lograste una meta | no (solo la campana) | no |
+
+    - «Le llegó al celular» quiere decir que el servicio de push de Apple o de Google lo aceptó (`push_result = 'enviado'`), no que lo vio: con el teléfono apagado, le llega al prenderlo y no sale correo.
+    - Por eso se manda **primero al celular** y después, si toca, el correo (tarea 9). Cuando el correo no hizo falta, queda `email_result = 'no_hizo_falta'`.
+    - Con «En la app» apagado, o sin aparato, o si el push falla, el correo de respaldo sí sale. Con «Correo» apagado no sale ningún correo de avisos.
+    - Cuántos salen con el estudio lleno: unos 27 recordatorios al día como mucho (si ninguna tuviera la app), más las clases canceladas, las pausas y los códigos para entrar. Muy por debajo de los 100 diarios del plan gratis de Resend.
+    - Para el panel (2B): cuando el equipo reserve por una alumna, ella no lo vio en la pantalla; ahí conviene mandarle correo. Se decide al diseñar el panel.
+
+    «Se acabó el tiempo» sigue solo en la app y la campana; si no tiene aparato, queda en la campana (`sin_aparato`). Lo decidió el usuario el 2026-12-01: por correo sería una mala noticia sin nada que hacer. La confusión de quien lee tarde «Se liberó tu lugar» se resuelve de otra forma:
     - **el aviso dice hasta cuándo** («… Tienes hasta las 9:30 AM para tomarlo.»), por correo, en la app y en la campana (tarea 7, Step 5). Si lo lee tarde, ya sabe que se le pasó;
     - **la pantalla de la clase lo explica:** si llega desde ese aviso con la oferta ya vencida, `/clase/[id]` enseña «Se acabó el tiempo» (`espera-tiempo` en la spec), con las clases de ese día que sí tienen lugar y anotarse otra vez. Es del 2e-espera y está pendiente de Fable («Pendientes que deja este paquete»).
 
@@ -420,7 +436,7 @@ export const studentNotification = pgTable(
     index('student_notification_inbox_idx').on(t.studentId, t.createdAt),
     // Lo que falta mandar: el ciclo lo busca cada minuto.
     index('student_notification_pending_idx').on(t.createdAt).where(sql`${t.deliveredAt} is null`),
-    check('student_notification_email_result_check', sql`${t.emailResult} in ('enviado', 'fallo', 'apagado', 'no_aplica', 'vencido')`),
+    check('student_notification_email_result_check', sql`${t.emailResult} in ('enviado', 'fallo', 'apagado', 'no_aplica', 'vencido', 'no_hizo_falta')`),
     check('student_notification_push_result_check', sql`${t.pushResult} in ('enviado', 'fallo', 'apagado', 'no_aplica', 'vencido', 'sin_aparato')`),
   ],
 );
@@ -460,7 +476,7 @@ git commit -m "Avisos: interruptores, aparatos con push y el estado de envío de
 
 ### Task 2: Por dónde sale cada aviso
 
-La tabla de la sección 7 de la spec, tal cual, el botón del correo y el mensaje push. Funciones puras. Sin horas de silencio (lectura 3). **Espera la decisión de la lectura 18:** si cambia qué avisos van por correo, cambian `CHANNELS` y su prueba.
+La tabla de la sección 7 de la spec (con lo decidido en la lectura 18), el botón del correo y el mensaje push. Funciones puras. Sin horas de silencio (lectura 3).
 
 **Files:**
 - Create: `src/lib/avisos/canales.ts`
@@ -476,21 +492,21 @@ import { studioInstant as at } from '@/lib/booking/time';
 
 const todo = DEFAULT_PREFS;
 
-describe('por dónde sale cada aviso (spec, sección 7)', () => {
-  it.each<[NoticeKind, string, string]>([
-    ['reserva_hecha', 'enviar', 'no_aplica'],
-    ['reserva_cambiada', 'enviar', 'no_aplica'],
-    ['recordatorio', 'enviar', 'enviar'],
-    ['lugar_liberado', 'enviar', 'enviar'],
-    ['tiempo_acabado', 'no_aplica', 'enviar'],
-    ['clase_cancelada', 'enviar', 'enviar'],
-    ['pausa_aceptada', 'enviar', 'enviar'],
-    ['pausa_no_aceptada', 'enviar', 'enviar'],
-    ['paquete_vence', 'enviar', 'enviar'],
-    ['pocas_clases', 'enviar', 'enviar'],
-    ['meta', 'no_aplica', 'no_aplica'],
-  ])('%s: correo %s, app %s', (kind, email, push) => {
-    expect(channelsFor(kind, todo)).toEqual({ email, push });
+describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
+  it.each<[NoticeKind, string, string, boolean]>([
+    ['reserva_hecha', 'no_aplica', 'no_aplica', false],
+    ['reserva_cambiada', 'no_aplica', 'no_aplica', false],
+    ['recordatorio', 'enviar', 'enviar', true],
+    ['lugar_liberado', 'enviar', 'enviar', true],
+    ['tiempo_acabado', 'no_aplica', 'enviar', false],
+    ['clase_cancelada', 'enviar', 'enviar', false],
+    ['pausa_aceptada', 'enviar', 'enviar', false],
+    ['pausa_no_aceptada', 'enviar', 'enviar', false],
+    ['paquete_vence', 'enviar', 'enviar', true],
+    ['pocas_clases', 'enviar', 'enviar', true],
+    ['meta', 'no_aplica', 'no_aplica', false],
+  ])('%s: correo %s, app %s, correo solo de respaldo %s', (kind, email, push, backup) => {
+    expect(channelsFor(kind, todo)).toEqual({ email, push, backup });
   });
 
   it('la tabla trae todos los tipos de aviso', () => {
@@ -500,23 +516,25 @@ describe('por dónde sale cada aviso (spec, sección 7)', () => {
   });
 
   it('el canal apagado apaga todos sus avisos, también «El estudio canceló tu clase»', () => {
-    expect(channelsFor('clase_cancelada', { ...todo, email: false })).toEqual({ email: 'apagado', push: 'enviar' });
-    expect(channelsFor('clase_cancelada', { ...todo, app: false })).toEqual({ email: 'enviar', push: 'apagado' });
-    expect(channelsFor('reserva_hecha', { ...todo, email: false })).toEqual({ email: 'apagado', push: 'no_aplica' });
+    expect(channelsFor('clase_cancelada', { ...todo, email: false })).toMatchObject({ email: 'apagado', push: 'enviar' });
+    expect(channelsFor('clase_cancelada', { ...todo, app: false })).toMatchObject({ email: 'enviar', push: 'apagado' });
+    // Con «En la app» apagado, el de respaldo sigue en pie: sale por correo (lo decide deliverOne, tarea 9).
+    expect(channelsFor('recordatorio', { ...todo, app: false })).toEqual({ email: 'enviar', push: 'apagado', backup: true });
+    expect(channelsFor('recordatorio', { ...todo, email: false })).toEqual({ email: 'apagado', push: 'enviar', backup: true });
   });
 
   it('cada tipo apaga los suyos en los dos canales', () => {
-    expect(channelsFor('recordatorio', { ...todo, recordatorio: false })).toEqual({ email: 'apagado', push: 'apagado' });
-    expect(channelsFor('lugar_liberado', { ...todo, lugar: false })).toEqual({ email: 'apagado', push: 'apagado' });
-    expect(channelsFor('tiempo_acabado', { ...todo, lugar: false })).toEqual({ email: 'no_aplica', push: 'apagado' });
-    expect(channelsFor('paquete_vence', { ...todo, paquete: false })).toEqual({ email: 'apagado', push: 'apagado' });
-    expect(channelsFor('pocas_clases', { ...todo, paquete: false })).toEqual({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('recordatorio', { ...todo, recordatorio: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('lugar_liberado', { ...todo, lugar: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('tiempo_acabado', { ...todo, lugar: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
+    expect(channelsFor('paquete_vence', { ...todo, paquete: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('pocas_clases', { ...todo, paquete: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
     // Sin interruptor de tipo: solo los de canal.
-    expect(channelsFor('pausa_aceptada', { ...todo, recordatorio: false, lugar: false, paquete: false })).toEqual({ email: 'enviar', push: 'enviar' });
+    expect(channelsFor('pausa_aceptada', { ...todo, recordatorio: false, lugar: false, paquete: false })).toMatchObject({ email: 'enviar', push: 'enviar' });
   });
 
   it('un tipo que no conoce no sale por ningún lado', () => {
-    expect(channelsFor('otro', todo)).toEqual({ email: 'no_aplica', push: 'no_aplica' });
+    expect(channelsFor('otro', todo)).toEqual({ email: 'no_aplica', push: 'no_aplica', backup: false });
   });
 });
 
@@ -581,39 +599,50 @@ export const DEFAULT_PREFS: Readonly<NoticePrefs> = Object.freeze({ email: true,
 /** El interruptor de «De qué» que apaga un aviso. null: solo lo apagan los de canal. */
 export type NoticeType = 'recordatorio' | 'lugar' | 'paquete';
 
-type ChannelRow = { email: boolean; app: boolean; type: NoticeType | null };
+/** Por correo: siempre, solo si no le llegó al celular (respaldo), o nunca (lectura 18). */
+export type EmailMode = 'siempre' | 'respaldo' | 'no';
 
-/** La tabla de la sección 7 de la spec, tal cual. El código para entrar no está: no es un aviso. */
+type ChannelRow = { email: EmailMode; app: boolean; type: NoticeType | null };
+
+/**
+ * La tabla de la sección 7 de la spec, con lo decidido el 2026-12-01 (lectura 18 del plan del 2e): la reserva no va
+ * por correo, y el correo es de respaldo salvo en lo importante y raro. El código para entrar no está: no es un aviso.
+ */
 export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze({
-  reserva_hecha: { email: true, app: false, type: null },
-  reserva_cambiada: { email: true, app: false, type: null },
-  recordatorio: { email: true, app: true, type: 'recordatorio' },
-  lugar_liberado: { email: true, app: true, type: 'lugar' },
-  tiempo_acabado: { email: false, app: true, type: 'lugar' },
-  clase_cancelada: { email: true, app: true, type: null },
-  pausa_aceptada: { email: true, app: true, type: null },
-  pausa_no_aceptada: { email: true, app: true, type: null },
-  paquete_vence: { email: true, app: true, type: 'paquete' },
-  pocas_clases: { email: true, app: true, type: 'paquete' },
-  meta: { email: false, app: false, type: null },
+  reserva_hecha: { email: 'no', app: false, type: null },
+  reserva_cambiada: { email: 'no', app: false, type: null },
+  recordatorio: { email: 'respaldo', app: true, type: 'recordatorio' },
+  lugar_liberado: { email: 'respaldo', app: true, type: 'lugar' },
+  tiempo_acabado: { email: 'no', app: true, type: 'lugar' },
+  clase_cancelada: { email: 'siempre', app: true, type: null },
+  pausa_aceptada: { email: 'siempre', app: true, type: null },
+  pausa_no_aceptada: { email: 'siempre', app: true, type: null },
+  paquete_vence: { email: 'respaldo', app: true, type: 'paquete' },
+  pocas_clases: { email: 'respaldo', app: true, type: 'paquete' },
+  meta: { email: 'no', app: false, type: null },
 });
 
 /** Qué toca en un canal: mandarlo, está apagado (canal o tipo) o ese aviso no va por ahí. */
 export type Decision = 'enviar' | 'apagado' | 'no_aplica';
-/** Cómo terminó un aviso por correo. `vencido`: ya no servía cuando tocaba mandarlo. */
-export type EmailResult = 'enviado' | 'fallo' | 'apagado' | 'no_aplica' | 'vencido';
+/** Cómo terminó un aviso por un canal. `vencido`: ya no servía cuando tocaba mandarlo. */
+export type NoticeResult = 'enviado' | 'fallo' | 'apagado' | 'no_aplica' | 'vencido';
+/** Por correo, además: `no_hizo_falta` (era de respaldo y le llegó al celular). */
+export type EmailResult = NoticeResult | 'no_hizo_falta';
 /** Por la app, además: `sin_aparato` (no hay aparato con permiso, o el servidor no tiene llaves VAPID). */
-export type PushResult = EmailResult | 'sin_aparato';
+export type PushResult = NoticeResult | 'sin_aparato';
 
 const isKind = (k: string): k is NoticeKind => Object.hasOwn(CHANNELS, k);
 
-/** Un aviso sale por un canal si la tabla lo marca, el canal está encendido y su tipo también (spec, sección 7). */
-export function channelsFor(kind: string, prefs: NoticePrefs): { email: Decision; push: Decision } {
-  if (!isKind(kind)) return { email: 'no_aplica', push: 'no_aplica' };
+/**
+ * Un aviso sale por un canal si la tabla lo marca, el canal está encendido y su tipo también (spec, sección 7).
+ * `backup`: el correo solo sale si no le llegó al celular; eso lo decide deliverOne al mandar (tarea 9).
+ */
+export function channelsFor(kind: string, prefs: NoticePrefs): { email: Decision; push: Decision; backup: boolean } {
+  if (!isKind(kind)) return { email: 'no_aplica', push: 'no_aplica', backup: false };
   const row = CHANNELS[kind];
   const typeOn = row.type === null || prefs[row.type];
   const decide = (inTable: boolean, channelOn: boolean): Decision => (!inTable ? 'no_aplica' : channelOn && typeOn ? 'enviar' : 'apagado');
-  return { email: decide(row.email, prefs.email), push: decide(row.app, prefs.app) };
+  return { email: decide(row.email !== 'no', prefs.email), push: decide(row.app, prefs.app), backup: row.email === 'respaldo' };
 }
 
 /** El botón del correo, según a dónde lleva el aviso. */
@@ -1767,7 +1796,7 @@ git commit -m "Avisos: no se manda lo que ya no sirve (reserva que ya no está e
 
 ### Task 9: Mandar lo pendiente
 
-El corazón del paquete: toma lo pendiente sin chocar con otra vuelta, decide, revisa que sirva, manda y anota cómo salió. Lecturas 2, 3, 4, 12, 14 y 15. **Espera la decisión de la lectura 18:** si cambia qué avisos van por correo, cambian `deliverOne` y las pruebas que cuentan correos.
+El corazón del paquete: toma lo pendiente sin chocar con otra vuelta, decide, revisa que sirva, manda (primero al celular, después el correo si toca) y anota cómo salió. Lecturas 2, 3, 4, 12, 14, 15 y 18.
 
 **Files:**
 - Create: `src/lib/avisos/entrega.ts`
@@ -1849,28 +1878,44 @@ beforeEach(async () => {
   pushResult = 'ok';
 });
 
-describe('por correo y por la app, según la tabla', () => {
-  it('la reserva hecha sale solo por correo, con su botón a Mis clases', async () => {
+describe('por correo y por la app, según la tabla (lectura 18)', () => {
+  it('la reserva hecha solo queda en la campana', async () => {
     await reservaConRecordatorio();
     await deliverPending(db, NOON, deps());
     const n = await byKind('reserva_hecha');
-    expect(n).toMatchObject({ emailResult: 'enviado', pushResult: 'no_aplica' });
-    expect(n.deliveredAt).toEqual(NOON);
-    const correo = emails.find((e) => e.subject === 'Reserva confirmada')!;
+    expect(n).toMatchObject({ emailResult: 'no_aplica', pushResult: 'no_aplica', deliveredAt: NOON });
+    expect(emails.map((e) => e.subject)).not.toContain('Reserva confirmada');
+  });
+
+  it('sin aparato, el recordatorio sale por correo, a su correo y con su botón a Mis clases', async () => {
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado', pushResult: 'sin_aparato' });
+    const correo = emails.find((e) => e.subject === 'Tu clase es hoy')!;
     expect(correo.to).toBe((await db.select().from(student).where(eq(student.id, sofia)))[0].email);
     expect(correo.html).toContain('href="https://reservas.lumapilates.mx/mis-clases"');
   });
 
-  it('el recordatorio sale por los dos, y el push vive hasta la clase', async () => {
+  it('si le llegó al celular, el recordatorio no sale por correo; el push vive hasta la clase', async () => {
     await withDevice(sofia);
     await reservaConRecordatorio();
     await deliverPending(db, NOON, deps());
-    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado', pushResult: 'enviado' });
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'no_hizo_falta', pushResult: 'enviado' });
+    expect(emails).toHaveLength(0);
     expect(pushes).toHaveLength(1);
     expect(pushes[0]).toMatchObject({ ttl: 6 * 3600, urgency: 'normal', payload: { title: 'Tu clase es hoy', href: '/mis-clases' } });
     // Lleva cuántos no ha visto: el de la reserva y el recordatorio.
     expect(pushes[0].payload.unread).toBe(2);
     expect((await db.select().from(pushSubscription))[0].lastSentAt).toEqual(NOON);
+  });
+
+  it('la pausa (como la clase cancelada) sale por correo aunque le llegue al celular', async () => {
+    await withDevice(sofia);
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'enviado', pushResult: 'enviado' });
+    expect(emails).toHaveLength(1);
+    expect(pushes).toHaveLength(1);
   });
 
   it('la meta solo queda en la campana', async () => {
@@ -1897,7 +1942,16 @@ describe('los interruptores', () => {
     await reservaConRecordatorio();
     await deliverPending(db, NOON, deps());
     expect(emails).toHaveLength(0);
-    expect(await byKind('reserva_hecha')).toMatchObject({ emailResult: 'apagado' });
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'apagado', pushResult: 'sin_aparato' });
+  });
+
+  it('con «En la app» apagado, el recordatorio sale por correo', async () => {
+    await withDevice(sofia);
+    await savePrefs(db, sofia, { app: false }, BOOKED);
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado', pushResult: 'apagado' });
+    expect(pushes).toHaveLength(0);
   });
 
   it('con el recordatorio apagado no sale por ningún lado, pero sí queda en la campana', async () => {
@@ -1930,7 +1984,7 @@ describe('los aparatos', () => {
     expect(await db.select().from(pushSubscription)).toHaveLength(0);
   });
 
-  it('si el push falla, el correo igual sale', async () => {
+  it('si el push falla, sale el correo de respaldo', async () => {
     await withDevice(sofia);
     pushResult = 'error';
     await reservaConRecordatorio();
@@ -1967,12 +2021,11 @@ describe('los aparatos', () => {
 });
 
 describe('lo que ya no sirve (lectura 4)', () => {
-  it('si canceló, ni «Reserva confirmada» ni el recordatorio salen', async () => {
+  it('si canceló, el recordatorio no sale', async () => {
     const { bookingId } = await reservaConRecordatorio();
     await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId }, at('2026-11-23', '10:00'));
     await deliverPending(db, NOON, deps());
     expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
-    expect(await byKind('reserva_hecha')).toMatchObject({ emailResult: 'vencido', pushResult: 'no_aplica' });
     expect(emails).toHaveLength(0);
   });
 
@@ -2004,7 +2057,8 @@ describe('lo que no se repite (lectura 15)', () => {
     await reservaConRecordatorio();
     expect(await deliverPending(db, NOON, deps())).toBe(2);
     expect(await deliverPending(db, NOON, deps())).toBe(0);
-    expect(emails).toHaveLength(2);
+    // Solo el recordatorio va por correo (no tiene aparato); la reserva queda en la campana.
+    expect(emails).toHaveLength(1);
   });
 
   it('un aviso tomado por otra vuelta no se toca hasta 10 minutos después', async () => {
@@ -2015,18 +2069,32 @@ describe('lo que no se repite (lectura 15)', () => {
     expect(await deliverPending(db, new Date(NOON.getTime() + CLAIM_STALE_MS + 1000), deps())).toBe(1);
   });
 
-  it('si algo truena después del correo, al retomarlo solo se manda lo que faltaba', async () => {
+  it('si algo truena a la mitad, la vuelta de 10 minutos después lo manda completo, una sola vez', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await withDevice(sofia);
     await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
-    // El correo sale y después truena el push (por ejemplo, la base al leer los aparatos).
+    // El push truena (por ejemplo, la base al leer los aparatos): no salió nada.
     await deliverPending(db, NOON, deps({ push: async () => { throw new Error('se cayó la base'); } }));
-    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'enviado', pushResult: null, deliveredAt: null });
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: null, pushResult: null, deliveredAt: null });
     await deliverPending(db, LATER, deps());
     expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'enviado', pushResult: 'enviado', deliveredAt: LATER });
     expect(emails).toHaveLength(1);
     expect(pushes).toHaveLength(1);
     log.mockRestore();
+  });
+
+  it('al retomar un aviso que quedó a medias, lo que ya salió no sale otra vez', async () => {
+    await withDevice(sofia);
+    await notifyStudent(db, sofia, notices.pausaNoAceptada(randomUUID()));
+    await reservaConRecordatorio();
+    // Así los dejó una vuelta que se cayó: el push ya había salido.
+    await db.update(studentNotification).set({ claimedAt: NOON, pushResult: 'enviado' });
+    await deliverPending(db, LATER, deps());
+    expect(pushes).toHaveLength(0);
+    // La pausa va siempre por correo; el recordatorio era de respaldo y ya le había llegado.
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ emailResult: 'enviado', pushResult: 'enviado' });
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'no_hizo_falta', pushResult: 'enviado' });
+    expect(emails.map((e) => e.subject)).toEqual(['No se pudo pausar tu paquete']);
   });
 
   it('una vuelta lenta para a los 4 minutos y suelta lo que no tocó', async () => {
@@ -2059,7 +2127,8 @@ describe('lo que no se repite (lectura 15)', () => {
       },
     });
     expect(await deliverPending(db, NOON, retomada)).toBe(0);
-    expect(await byKind('pausa_no_aceptada')).toMatchObject({ claimedAt: LATER, deliveredAt: null, emailResult: null, pushResult: null });
+    // El push (sin aparato) se anotó antes de que la otra lo retomara; lo demás ya no.
+    expect(await byKind('pausa_no_aceptada')).toMatchObject({ claimedAt: LATER, deliveredAt: null, emailResult: null, pushResult: 'sin_aparato' });
   });
 });
 
@@ -2077,7 +2146,7 @@ describe('lo demás', () => {
     await reservaConRecordatorio();
     const email = (await db.select().from(student).where(eq(student.id, sofia)))[0].email;
     await deliverPending(db, NOON, deps({ sendEmail: async () => { throw new Error(`Resend no aceptó ${email}`); } }));
-    expect((await byKind('reserva_hecha')).emailResult).toBe('fallo');
+    expect((await byKind('recordatorio')).emailResult).toBe('fallo');
     expect(log.mock.calls.flat().join(' ')).not.toContain(email);
     log.mockRestore();
   });
@@ -2092,7 +2161,7 @@ describe('lo demás', () => {
 
 Notas de la prueba:
 - Todas las horas de la prueba (`NOON`, `LATER`) son anteriores a la de la base, que es la real: los avisos que deja `notifyStudent` sirven 24 horas desde que entraron, así que salen. Por eso el de más de 24 horas se inserta directo con `createdAt` viejo.
-- «Si algo truena después del correo» usa un `push` que lanza (el de verdad, `webPushSender`, nunca lanza): es la forma de simular que la base falla después de mandar el correo.
+- «Si algo truena a la mitad» usa un `push` que lanza (el de verdad, `webPushSender`, nunca lanza): es la forma de simular que la base falla. «Quedó a medias» deja el estado a mano, como lo dejaría una vuelta que se cayó después de mandar el push.
 
 Run: `P test tests/avisos-entrega.test.ts`
 Expected: FAIL con «Cannot find module '@/lib/avisos/entrega'».
@@ -2109,7 +2178,7 @@ import { loadEmailFooter, type EmailFooter } from '@/lib/email/footer';
 import { noticeEmail } from '@/lib/email/templates';
 import { devicesFor, forgetEndpoint, markSent } from './aparatos';
 import { unreadCount } from './bandeja';
-import { channelsFor, noticeButton, pushMessage, type Decision, type EmailResult, type PushResult } from './canales';
+import { channelsFor, noticeButton, pushMessage, type Decision, type EmailResult, type NoticeResult, type PushResult } from './canales';
 import type { PushSender } from './push';
 import { getPrefs } from './preferencias';
 import { deliverableUntil } from './vigencia';
@@ -2143,9 +2212,9 @@ type Run = { db: Db; now: Date; deps: DeliveryDeps; footer: EmailFooter; emailsS
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Lo que no salió porque ya no servía: lo que se iba a mandar queda «vencido»; lo apagado o lo que no aplica, igual. */
-const expired = (d: Decision): EmailResult => (d === 'enviar' ? 'vencido' : d);
+const expired = (d: Decision): NoticeResult => (d === 'enviar' ? 'vencido' : d);
 /** Con la cuenta desactivada no sale nada: lo que se iba a mandar queda «apagado». */
-const off = (d: Decision): EmailResult => (d === 'enviar' ? 'apagado' : d);
+const off = (d: Decision): NoticeResult => (d === 'enviar' ? 'apagado' : d);
 /** Solo si la toma sigue siendo de esta vuelta: si otra ya lo retomó (pasaron 10 minutos), no se pisa lo suyo. */
 const ours = (run: Run, n: NoticeRow) => and(eq(studentNotification.id, n.id), eq(studentNotification.claimedAt, run.now));
 
@@ -2204,9 +2273,9 @@ async function sendByPush(run: Run, n: NoticeRow, until: Date): Promise<PushResu
 }
 
 /**
- * Un aviso: por dónde toca, si todavía sirve, y mandarlo. Si el aviso se retoma (lectura 15), el canal que ya tiene
- * resultado no se vuelve a mandar. El correo anota su resultado en cuanto sale: si después truena el push, al retomarlo
- * no sale otro correo.
+ * Un aviso: por dónde toca, si todavía sirve, y mandarlo. Primero al celular; después el correo, que si es de respaldo
+ * solo sale cuando no le llegó al celular (lectura 18). Si el aviso se retoma (lectura 15), el canal que ya tiene
+ * resultado no se vuelve a mandar: el push anota el suyo en cuanto termina.
  */
 async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome> {
   const had = { email: n.emailResult as EmailResult | null, push: n.pushResult as PushResult | null };
@@ -2216,12 +2285,16 @@ async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome> {
   if (plan.email !== 'enviar' && plan.push !== 'enviar') return { email: had.email ?? plan.email, push: had.push ?? plan.push };
   const until = await deliverableUntil(run.db, n, run.now);
   if (!until) return { email: had.email ?? expired(plan.email), push: had.push ?? expired(plan.push) };
+  let push = had.push;
+  if (!push) {
+    push = plan.push === 'enviar' ? await sendByPush(run, n, until) : plan.push;
+    await run.db.update(studentNotification).set({ pushResult: push }).where(ours(run, n));
+  }
   let email = had.email;
   if (!email) {
-    email = plan.email === 'enviar' ? await sendByEmail(run, s.email, n) : plan.email;
-    await run.db.update(studentNotification).set({ emailResult: email }).where(ours(run, n));
+    const needed = plan.email === 'enviar' && !(plan.backup && push === 'enviado');
+    email = needed ? await sendByEmail(run, s.email, n) : plan.email === 'enviar' ? 'no_hizo_falta' : plan.email;
   }
-  const push = had.push ?? (plan.push === 'enviar' ? await sendByPush(run, n, until) : plan.push);
   return { email, push };
 }
 
@@ -2279,7 +2352,7 @@ Expected: sin errores.
 
 ```bash
 git add src/lib/avisos/entrega.ts tests/avisos-entrega.test.ts
-git commit -m "Avisos: mandar lo pendiente por correo y por la app, una sola vez, sin repetir lo que ya salió y sin avisos vencidos"
+git commit -m "Avisos: mandar lo pendiente al celular y, si toca, por correo, una sola vez, sin repetir lo que ya salió y sin avisos vencidos"
 ```
 
 ---
@@ -3756,7 +3829,7 @@ Expected: dos renglones, `VAPID_PUBLIC_KEY=B…` (87 caracteres) y `VAPID_PRIVAT
 ### Avisos por correo y en el celular
 
 - Cada aviso entra primero a la campana (`student_notification`); un ciclo propio (`src/lib/avisos/`) lo manda por correo y por push cada minuto y unos segundos después de que entra. Corre en producción o con `RELOJ=1`.
-- Por dónde sale cada uno: la tabla de la sección 7 de la spec, en `src/lib/avisos/canales.ts`. Salen a cualquier hora, en cuanto se producen. Uno por segundo por correo, para dejarle lugar en Resend a los códigos para entrar.
+- Por dónde sale cada uno: la tabla de la sección 7 de la spec, en `src/lib/avisos/canales.ts`. Primero al celular; el correo solo cuando hace falta (de respaldo si no le llegó al celular; siempre en clase cancelada y pausa; nunca en la reserva). Salen a cualquier hora, en cuanto se producen, y uno por segundo por correo, para dejarle lugar en Resend a los códigos para entrar.
 - El push lo recibe el mismo service worker de «Sin conexión» (`src/lib/alumna/service-worker.ts`, servido en `/sw.js`). La app vuelve a suscribir el aparato cada vez que se abre (`PushSync`), porque iPhone pierde suscripciones sin avisar.
 - Llaves: `pnpm avisos:llaves`, una vez, y a Railway como `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`. Sin ellas el servidor no arranca en producción.
 - En iPhone solo llegan con LÜMA en la pantalla de inicio. Cómo salió cada aviso queda en `email_result` y `push_result`.
@@ -3767,7 +3840,7 @@ En la sección «Variables» del README, agregar `VAPID_PUBLIC_KEY` y `VAPID_PRI
 
 En «Lista de comprobación del despliegue», agregar dos renglones con el formato de los demás:
 - las llaves VAPID puestas en Railway antes del primer despliegue con los avisos (sin ellas el servidor no arranca);
-- el plan de Resend revisado: el gratis da 100 correos al día, compartidos entre los avisos y los códigos para entrar.
+- el plan de Resend revisado: el gratis da 100 correos al día y 3,000 al mes, compartidos entre los avisos y los códigos para entrar.
 
 - [ ] **Step 4: Las dudas para las dueñas.** En la spec (`docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`), sección 11, reemplazar el renglón que empieza con «**Horas de los avisos:**» por:
 
@@ -3822,10 +3895,10 @@ git commit -m "Avisos: generar las llaves, README y las horas de los avisos en l
 ## Antes de subir a `main` (lo hace el usuario)
 
 - Generar las llaves con `P avisos:llaves` **una sola vez** y ponerlas en Railway (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`) **antes** del push: sin ellas el servidor no arranca. Guardar una copia en el gestor de contraseñas.
-- **Decidir el plan de Resend** (revisión del 2026-12-01, C6). El gratis da 100 correos al día y 3,000 al mes, compartidos con los códigos para entrar: un día con muchas reservas puede llenarlo, y desde ahí tampoco salen los códigos (nadie entra hasta el día siguiente). Con la lista de qué avisos van por correo (lectura 18) ya decidida, calcular cuántos salen en un día lleno y elegir: plan de pago (precio del día en resend.com/pricing) o seguir en el gratis vigilándolo.
+- **Decidir el plan de Resend** (revisión del 2026-12-01, C6). El gratis da 100 correos al día y 3,000 al mes, compartidos con los códigos para entrar: si un día se llena, desde ahí tampoco salen los códigos (nadie entra hasta el día siguiente). Con la lista de la lectura 18, un día lleno da unos 27 recordatorios por correo como mucho, más clases canceladas, pausas y códigos: cabe en el gratis. Revisar en Resend cuántos salen de verdad el primer mes; si se acerca al límite, plan de pago (precio del día en resend.com/pricing).
 - Después de desplegar, la prueba a mano en aparatos de verdad (la investigación lo pide: los reportes de fallas en iPhone son de terceros):
-  1. **iPhone (iOS 18 o 26) con LÜMA en la pantalla de inicio:** reservar, «Sí, avísame», permitir. Cancelar y volver a reservar una clase de más de 3 horas adelante: llega el correo de la reserva. Esperar el recordatorio (o bajar `recordatorioHoras` en `reglasReservas` para probar). Tocarlo: abre Mis clases. El número del ícono baja al abrir la app.
-  2. **iPhone sin instalar:** no aparece «Sí, avísame» que no puede cumplir (eso lo decide el 2c con `pushState`); los avisos llegan por correo.
+  1. **iPhone (iOS 18 o 26) con LÜMA en la pantalla de inicio:** reservar, «Sí, avísame», permitir. Cancelar y volver a reservar una clase de más de 3 horas adelante: «Reserva confirmada» queda en la campana, sin correo. Esperar el recordatorio (o bajar `recordatorioHoras` en `reglasReservas` para probar): llega al celular y **no** por correo. Tocarlo: abre Mis clases. El número del ícono baja al abrir la app.
+  2. **iPhone sin instalar:** no aparece «Sí, avísame» que no puede cumplir (eso lo decide el 2c con `pushState`); el recordatorio llega por correo (respaldo).
   3. **Android con Chrome, sin instalar:** igual que el iPhone instalado.
   4. **Cerrar sesión** en el iPhone: el siguiente aviso ya no llega a ese teléfono y el número del ícono se quita.
   5. **«Sin conexión» sigue igual** con el service worker nuevo: en modo avión, abrir LÜMA desde el inicio.
