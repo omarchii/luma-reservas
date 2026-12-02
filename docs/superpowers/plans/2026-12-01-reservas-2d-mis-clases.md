@@ -33,6 +33,7 @@
 | 9 Con Postgres real | Hecha y revisada | `55d4f7a` |
 | 10 Revisión del servidor | Hecha: los siete puntos de la revisión en verde y un arreglo (abajo) | `6dda8d6` |
 | Unión a `reservas-2` (servidor, 1 a 10) | 2026-12-01, árbol idéntico al de `reservas-2d` probado; sin choque de migración (nadie más había unido una) | `21dfab7` |
+| Refuerzo de cancelar (2026-12-02) | Hecho y revisado aparte; la alumna sin `expected` cuenta «a tiempo» (abajo, «Deuda y avisos») | `19feeff` |
 | 11 Cambiar de clase | Espera C5; al terminarla se vuelve a unir el servidor (cuenta para C6) | — |
 | 12 a 17 Pantallas | Esperan a Fable y al 2c | — |
 
@@ -56,9 +57,10 @@ Para las pantallas (tareas 12 a 16):
 Deuda y avisos:
 
 - **Para que el usuario decida: un paquete que empieza después.** `paquetesVigentes` solo mira el vencimiento, no el día en que empieza. Un paquete dado con inicio futuro (hoy solo se puede con `scripts/reservas-paquete.ts --desde`) que venza antes que el que usa saldría primero como «el que estás usando», aunque reservar no lo use para hoy. Lo mismo pasa con un paquete que hoy está en pausa. Arreglo barato si se quiere: dentro de cada grupo, primero los que cubren hoy (`coversDate`). Conviene decidirlo cuando el 3 defina regalos y paquetes que empiezan después.
-- **Para el 2e-avisos:** la meta por celebrar se lee de la bandeja (`meta:<n>`). Si el 2e borra o limpia avisos viejos, una meta que todavía no se celebró se perdería sin avisar.
+- **Para quien borre avisos de la bandeja:** la meta por celebrar se lee de la bandeja (`meta:<n>`). Hoy nadie la limpia (el 2e-avisos lo dejó fuera y la limpieza diaria solo borra los avisos del equipo). Quien lo haga no debe borrar un aviso `meta:` mientras `student.celebrated_goal` sea menor que su número, o la meta se perdería sin avisar.
 - **Para C6:** el saldo del menú del 2c (`src/lib/alumna/saldo.ts`) debe usar la misma idea de paquete vigente (`expiresOn >= hoy`). En `reservas-2c` así está; confirmarlo al unir.
-- **Endurecer más adelante (opcional):** `cancelBooking` con la alumna como actor y sin `expected` todavía cancela tarde. El camino de la app es seguro (zod exige `expected`); el panel y las pruebas del 2a lo llaman sin él.
+- **Cancelar, reforzado el 2026-12-02 (`19feeff`):** con la alumna como actor y sin `expected`, `cancelBooking` cuenta «a tiempo»: si ya es tarde, lanza `CancelChangedError` y no cancela. El equipo y el sistema, sin `expected`, siguen cancelando sin preguntar. Diez llamadas de las pruebas del 2a que cancelaban tarde ahora mandan `expected: 'tarde'` (lo que mandaría la pantalla); ninguna cambió de hora ni de aserción. Lo revisó un agente aparte (aprobado).
+- **Nombres de meses y días, repetidos:** quedan en `src/lib/alumna/fechas.ts` (2f) y en `mis-clases-textos.ts` (2d), y el 2c traerá una tercera copia en `horario.ts`. Al unir el 2c, dejar uno solo y que los otros lo importen, sin cambiar ningún texto. También está en la ruta («Lo que el servidor del 2d deja para otros paquetes»), igual que lo del saldo del 2c y lo de borrar avisos de la bandeja.
 - **Menores que se dejaron, con su porqué:** el segundo «Entendido» sobrescribe `seenAt` (solo se lee si existe); un texto de «Otro» con el carácter nulo da el error general (solo se puede mandar a mano, y no llega al registro); sin segundo criterio de orden en `loadTomadas` ni en `listFreezeRequests` (no hay empates reales); una consulta de conteo por solicitud en la lista del panel (a lo más una en revisión por paquete); `markGoalSeen` siempre escribe (una fila, sin efecto); a cuatro pruebas de Postgres real les faltan comprobaciones extra (el saldo y los movimientos ya prueban cada resultado).
 
 ---
