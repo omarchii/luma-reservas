@@ -4,6 +4,7 @@ import type { Db } from '@/db';
 import { booking } from '@/db/schema';
 import { cambiarClase, loadCambio } from '@/lib/alumna/cambiar-clase';
 import { book } from '@/lib/booking/book';
+import { cancelClass } from '@/lib/booking/class-cancel';
 import { balanceOf } from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
@@ -64,6 +65,15 @@ describe('qué fechas le sirven para cambiarse', () => {
     expect((await loadCambio(db, sofia, reserva, at('2026-11-25', '12:01')))?.cerrado).toBe('Faltan menos de 6 horas para tu clase, así que ya no se puede cambiar.');
   });
 
+  it('si la clase ya empezó, lo dice y no ofrece fechas', async () => {
+    expect(await loadCambio(db, sofia, reserva, at('2026-11-25', '18:05'))).toMatchObject({ cerrado: 'Esta clase ya empezó.', fechas: [] });
+  });
+
+  it('si el estudio canceló la clase, nada', async () => {
+    await cancelClass(db, SISTEMA, { classId: from }, NOW);
+    expect(await loadCambio(db, sofia, reserva, NOW)).toBeNull();
+  });
+
   it('una reserva que no es suya o que no existe, nada', async () => {
     const mariana = await makeStudent(db, 'Mariana');
     expect(await loadCambio(db, mariana, reserva, NOW)).toBeNull();
@@ -98,6 +108,18 @@ describe('cambiar de clase desde la app', () => {
     const mariana = await makeStudent(db, 'Mariana');
     await expect(cambiarClase(db, mariana, { bookingId: reserva, toClassId: to }, NOW)).rejects.toThrow('No encontramos esa reserva.');
     await expect(cambiarClase(db, sofia, { bookingId: reserva }, NOW)).rejects.toBeInstanceOf(UserFacingError);
+    // Lo que diga zod le llega tal cual: siempre en español.
+    const raros: [unknown, string][] = [
+      [{ bookingId: reserva, toClassId: to, reformerId: null }, 'Elige un lugar.'],
+      [{ bookingId: reserva, toClassId: to, reformerId: '' }, 'Elige un lugar.'],
+      [undefined, 'Elige tu nueva clase.'],
+      [null, 'Elige tu nueva clase.'],
+    ];
+    for (const [raw, msg] of raros) {
+      const err = await cambiarClase(db, sofia, raw, NOW).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UserFacingError);
+      expect((err as Error).message).toBe(msg);
+    }
     expect(await statusOf(reserva)).toBe('reservada');
   });
 });

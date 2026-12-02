@@ -47,11 +47,15 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
   return { bookingId, desde, cerrado: null, fechas };
 }
 
-const cambiarSchema = z.object({
-  bookingId: z.string({ error: 'No encontramos esa reserva.' }).min(1, 'No encontramos esa reserva.'),
-  toClassId: z.string({ error: 'Elige tu nueva clase.' }).min(1, 'Elige tu nueva clase.'),
-  reformerId: z.string().min(1).optional(),
-});
+// Todo con su mensaje en español: lo que diga zod le llega a la alumna tal cual (`parseInput`), como en `reservar.ts`.
+const cambiarSchema = z.object(
+  {
+    bookingId: z.string({ error: 'No encontramos esa reserva.' }).min(1, 'No encontramos esa reserva.'),
+    toClassId: z.string({ error: 'Elige tu nueva clase.' }).min(1, 'Elige tu nueva clase.'),
+    reformerId: z.string({ error: 'Elige un lugar.' }).min(1, 'Elige un lugar.').optional(),
+  },
+  { error: 'Elige tu nueva clase.' },
+);
 
 /** `tomado`: la nueva se llenó (`llena`) o le ganaron ese reformer; se queda con la que tenía. */
 export type CambiarClaseResult = { kind: 'hecho'; classId: string; date: string; time: string; reformerNumber: number } | { kind: 'tomado'; llena: boolean };
