@@ -18,15 +18,24 @@ export type Saldo =
   | { kind: 'clases'; quedan: number; /** Clases del paquete, si es uno solo. */ de: number | null; vence: string }
   | { kind: 'ilimitado'; vence: string };
 
+/** Los paquetes de clases vigentes hoy que todavía tienen clases, del que vence primero al último. */
+export function paquetesConClases(pkgs: PackageView[], today: string): PackageView[] {
+  return pkgs.filter((p) => p.classes !== null && p.expiresOn >= today && p.balance > 0).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
+}
+
+/** Cuántas clases le quedan hoy: la suma de sus paquetes de clases vigentes (el número del saldo). */
+export function clasesQuedan(pkgs: PackageView[], today: string): number {
+  return paquetesConClases(pkgs, today).reduce((sum, p) => sum + p.balance, 0);
+}
+
 /** El saldo de hoy, a partir de sus paquetes con su saldo ya sumado. */
 export function saldoResumen(pkgs: PackageView[], today: string): Saldo {
   if (pkgs.length === 0) return { kind: 'nunca' };
-  const vigentes = pkgs.filter((p) => p.expiresOn >= today);
-  const ilimitado = vigentes.filter((p) => p.classes === null).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
+  const ilimitado = pkgs.filter((p) => p.classes === null && p.expiresOn >= today).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
   if (ilimitado) return { kind: 'ilimitado', vence: ilimitado.expiresOn };
-  const con = vigentes.filter((p) => p.balance > 0).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
+  const con = paquetesConClases(pkgs, today);
   if (con.length === 0) return { kind: 'terminado' };
-  return { kind: 'clases', quedan: con.reduce((sum, p) => sum + p.balance, 0), de: con.length === 1 ? con[0].classes : null, vence: con[0].expiresOn };
+  return { kind: 'clases', quedan: clasesQuedan(pkgs, today), de: con.length === 1 ? con[0].classes : null, vence: con[0].expiresOn };
 }
 
 export type SaldoTexto = { big: number | '∞'; title: string; sub: string };

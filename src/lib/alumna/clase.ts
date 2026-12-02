@@ -10,6 +10,7 @@ import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isUuid } from '@/lib/validation';
 import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
+import { clasesQuedan } from './saldo';
 
 /*
  * Lo que pinta Elegir lugar (spec 2A, sección 5; lecturas 9, 10 y 11 del plan del 2c). Solo lee: lo que decide
@@ -45,14 +46,26 @@ export type Clase = {
   nota: string;
 };
 
-const NO_CREDIT: Record<NoCreditReason, string> = {
+const NO_CREDIT: Record<Exclude<NoCreditReason, 'ilimitado_dia'>, string> = {
   nunca: 'Todavía no tienes clases.',
   terminado: 'Ya no te quedan clases.',
   vence_antes: 'Tu paquete vence antes de esta clase.',
   empieza_despues: 'Tu paquete empieza después de esta clase.',
   pausa: 'Ese día tu paquete está en pausa.',
-  ilimitado_dia: 'Con tu Ilimitado es una clase por día.',
 };
+
+const noCreditText = (reason: NoCreditReason, porDia: number) =>
+  reason === 'ilimitado_dia' ? (porDia === 1 ? 'Con tu Ilimitado es una clase por día.' : `Con tu Ilimitado son ${porDia} clases por día.`) : NO_CREDIT[reason];
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** «Llega 10 minutos antes. Cancela sin costo hasta 6 horas antes.», con el singular y sin ceros. */
+export function notaClase(rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cancelarHoras'>): string {
+  const llega = rules.llegaMinutosAntes === 0 ? 'Llega puntual.' : `Llega ${plural(rules.llegaMinutosAntes, 'minuto', 'minutos')} antes.`;
+  // Con 0 horas, cancelar es a tiempo hasta que empieza (`cancelKind`).
+  const cancela = rules.cancelarHoras === 0 ? 'Cancela sin costo hasta que empiece.' : `Cancela sin costo hasta ${plural(rules.cancelarHoras, 'hora', 'horas')} antes.`;
+  return `${llega} ${cancela}`;
+}
 
 const inPause = (p: Pick<PackageView, 'pauses'>, date: string) => p.pauses.some((x) => x.from <= date && date <= x.to);
 
@@ -67,7 +80,12 @@ const inPause = (p: Pick<PackageView, 'pauses'>, date: string) => p.pauses.some(
  */
 export function creditFor(pkgs: PackageView[], date: string, used: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>, today: string): Credit {
   const pkg = pickPackage(pkgs, date, used, rules);
-  if (pkg) return { kind: 'ok', line: pkg.classes === null ? 'Va con tu Ilimitado' : pkg.balance === 1 ? 'Usa tu última clase' : `Usa 1 de tus ${pkg.balance} clases` };
+  if (pkg?.classes === null) return { kind: 'ok', line: 'Va con tu Ilimitado' };
+  if (pkg) {
+    // Todas las que le quedan, como el saldo, no solo las del paquete que se usa.
+    const total = clasesQuedan(pkgs, today);
+    return { kind: 'ok', line: total === 1 ? 'Usa tu última clase' : `Usa 1 de tus ${total} clases` };
+  }
   // Lo mismo que el saldo cuenta como vigente con clases.
   const live = pkgs.filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0));
   let reason: NoCreditReason;
@@ -77,10 +95,16 @@ export function creditFor(pkgs: PackageView[], date: string, used: Record<string
   else if (live.some((p) => p.startsOn <= date && date <= p.expiresOn && inPause(p, date))) reason = 'pausa';
   else if (live.some((p) => p.expiresOn < date)) reason = 'vence_antes';
   else reason = 'empieza_despues';
-  return { kind: 'sin', reason, text: NO_CREDIT[reason], paquetes: reason !== 'pausa' && reason !== 'ilimitado_dia' };
+  return { kind: 'sin', reason, text: noCreditText(reason, rules.ilimitadoPorDia), paquetes: reason !== 'pausa' && reason !== 'ilimitado_dia' };
 }
 
-/** Elegir lugar de una clase, para esa alumna. null si la clase no existe. */
+/**
+ * Elegir lugar de una clase, para esa alumna. null si la clase no existe.
+ *
+ * Para el 2e: si la alumna tiene una oferta en pie en esta clase, su propio reformer apartado cuenta como ocupado
+ * (`takenReformers` no distingue de quién es la oferta). Si era el último lugar, aquí saldría «Esta clase está llena.»,
+ * aunque `book` sí se lo daría. El 2e lo resuelve al pintar la oferta.
+ */
 export async function loadClase(db: DbOrTx, classId: string, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Clase | null> {
   if (!isUuid(classId)) return null;
   const [cls] = await db.select().from(classSession).where(eq(classSession.id, classId));
@@ -125,6 +149,6 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     seats,
     suggestedId: seats.find((s) => s.number === suggested)?.id ?? null,
     credit: creditFor(await loadPackages(db, studentId), cls.localDate, await usedThatDay(db, studentId, cls.localDate), rules, today),
-    nota: `Llega ${rules.llegaMinutosAntes} minutos antes. Cancela sin costo hasta ${rules.cancelarHoras} horas antes.`,
+    nota: notaClase(rules),
   };
 }

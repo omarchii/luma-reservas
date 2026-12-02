@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, waitlistEntry } from '@/db/schema';
-import { creditFor, loadClase } from '@/lib/alumna/clase';
+import { classSession, reformer, waitlistEntry } from '@/db/schema';
+import { creditFor, loadClase, notaClase } from '@/lib/alumna/clase';
 import { saldoResumen } from '@/lib/alumna/saldo';
 import { book } from '@/lib/booking/book';
 import type { PackageView } from '@/lib/booking/decide';
@@ -22,6 +22,21 @@ describe('si tiene clase para esa fecha', () => {
     expect(creditFor([pkg({ classes: null, balance: 0 })], '2026-12-02', {}, rules, HOY)).toEqual({ kind: 'ok', line: 'Va con tu Ilimitado' });
   });
 
+  it('con dos paquetes, cuenta todas sus clases, como el saldo', () => {
+    // Renovó antes de acabar el viejo: usa el que vence primero (1 clase), pero le quedan 9.
+    const dos = [pkg({ balance: 1, expiresOn: '2026-12-10' }), pkg({ id: 'p2', balance: 8, expiresOn: '2026-12-30' })];
+    expect(creditFor(dos, '2026-12-02', {}, rules, HOY)).toEqual({ kind: 'ok', line: 'Usa 1 de tus 9 clases' });
+    expect(saldoResumen(dos, HOY)).toMatchObject({ kind: 'clases', quedan: 9 });
+    // Uno vencido no suma, igual que en el saldo.
+    expect(creditFor([pkg({ balance: 1 }), pkg({ id: 'p2', balance: 4, expiresOn: '2026-11-20' })], '2026-12-02', {}, rules, HOY)).toEqual({ kind: 'ok', line: 'Usa tu última clase' });
+  });
+
+  it('con Ilimitado de más de una por día, lo dice con su número', () => {
+    const ilimitado = [pkg({ classes: null, balance: 0 })];
+    expect(creditFor(ilimitado, '2026-12-02', { p1: 2 }, { ilimitadoPorDia: 2 }, HOY)).toEqual({ kind: 'sin', reason: 'ilimitado_dia', text: 'Con tu Ilimitado son 2 clases por día.', paquetes: false });
+    expect(creditFor(ilimitado, '2026-12-02', { p1: 1 }, { ilimitadoPorDia: 2 }, HOY)).toEqual({ kind: 'ok', line: 'Va con tu Ilimitado' });
+  });
+
   it.each([
     ['nunca ha tenido', [], {}, 'nunca', 'Todavía no tienes clases.', true],
     ['se le acabaron', [pkg({ balance: 0 })], {}, 'terminado', 'Ya no te quedan clases.', true],
@@ -32,6 +47,12 @@ describe('si tiene clase para esa fecha', () => {
     ['su Ilimitado ya tiene clase ese día', [pkg({ classes: null, balance: 0 })], { p1: 1 }, 'ilimitado_dia', 'Con tu Ilimitado es una clase por día.', false],
   ] as const)('%s', (_, pkgs, used, reason, text, paquetes) => {
     expect(creditFor([...pkgs], '2026-12-02', used, rules, HOY)).toEqual({ kind: 'sin', reason, text, paquetes });
+  });
+
+  it('la nota sale de las reglas, en singular y sin ceros', () => {
+    expect(notaClase({ llegaMinutosAntes: 10, cancelarHoras: 6 })).toBe('Llega 10 minutos antes. Cancela sin costo hasta 6 horas antes.');
+    expect(notaClase({ llegaMinutosAntes: 1, cancelarHoras: 1 })).toBe('Llega 1 minuto antes. Cancela sin costo hasta 1 hora antes.');
+    expect(notaClase({ llegaMinutosAntes: 0, cancelarHoras: 0 })).toBe('Llega puntual. Cancela sin costo hasta que empiece.');
   });
 
   // «Ya no te quedan clases.» sale justo cuando el saldo dice «Tu paquete se terminó» (tarea 4).
@@ -141,6 +162,25 @@ describe('los lugares de una clase', () => {
   it('una clase que no existe no es nada', async () => {
     expect(await loadClase(db, 'x', sofia, NOW, { storage })).toBeNull();
     expect(await loadClase(db, randomUUID(), sofia, NOW, { storage })).toBeNull();
+  });
+
+  it('un reformer fuera de uso no sale, y el centro se cuenta sin él', async () => {
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, reformerId(5)));
+    const c = await loadClase(db, cls, sofia, NOW, { storage });
+    expect(c!.seats.map((s) => s.number)).toEqual([1, 2, 3, 4]);
+    expect(c!.suggestedId).toBe(reformerId(2));
+  });
+
+  it('con su Ilimitado ya reservado ese día, no tiene clase para otra de ese día', async () => {
+    const lia = await makeStudent(db, 'Lía');
+    await grantPackage(db, SISTEMA, { studentId: lia, typeKey: 'ilimitado' }, NOW);
+    expect((await loadClase(db, cls, lia, NOW, { storage }))!.credit).toEqual({ kind: 'ok', line: 'Va con tu Ilimitado' });
+    const temprano = await makeClass(db, studio, '2026-11-30', '08:00');
+    await book(db, alumna(lia), { studentId: lia, classId: temprano }, NOW);
+    expect((await loadClase(db, cls, lia, NOW, { storage }))!.credit).toEqual({ kind: 'sin', reason: 'ilimitado_dia', text: 'Con tu Ilimitado es una clase por día.', paquetes: false });
+    // Otro día sí.
+    const manana = await makeClass(db, studio, '2026-12-01', '08:00');
+    expect((await loadClase(db, manana, lia, NOW, { storage }))!.credit.kind).toBe('ok');
   });
 
   it('sin paquete, lo dice', async () => {
