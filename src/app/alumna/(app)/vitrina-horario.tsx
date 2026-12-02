@@ -7,6 +7,7 @@ import { loadEstudio } from '@/lib/alumna/estudio';
 import { loadHorario } from '@/lib/alumna/horario';
 import { loadPlans, trialPrice } from '@/lib/alumna/precios';
 import { getBookingRules } from '@/lib/booking/rules';
+import { cityState } from '@/lib/settings/address';
 import { getSetting } from '@/lib/settings/service';
 
 /** El horario sin cuenta (renglón 1 de computadora; Horario sin cuenta de WAqhy…). También va detrás de Entrar. */
@@ -14,9 +15,11 @@ export async function VitrinaHorario() {
   const now = new Date();
   const [rules, address] = await Promise.all([getBookingRules(db), getSetting(db, 'direccion').then((s) => s?.value)]);
   const [horario, plans, trial, estudio] = await Promise.all([loadHorario(db, null, now, { rules }), loadPlans(db, { trial: true }), trialPrice(db), loadEstudio(db)]);
-  const lugar = ['LÜMA Pilates', address?.direccion, address?.ciudad].map((p) => p?.trim()).filter(Boolean).join(' · ');
+  const ciudad = address?.ciudad?.trim() ?? '';
+  const lugar = ['LÜMA Pilates', address ? cityState(address) : ''].filter(Boolean).join(' · ');
   return (
     <Vitrina
+      ciudad={ciudad}
       minutos={estudio.minutos}
       cupo={estudio.cupo}
       cabecera={<CoachButton coaches={horario.coaches} days={horario.days} className="lg:hidden" />}

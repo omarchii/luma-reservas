@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
+import { Carrusel } from '@/components/alumna/horario/carrusel';
 import { aInlineLink } from '@/components/alumna/text-link';
 import type { Plan } from '@/lib/alumna/precios';
 import { cn } from '@/lib/utils';
@@ -14,7 +15,7 @@ const ET = 'text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2)
  */
 export function PlanCards({ plans, className }: { plans: Plan[]; className?: string }) {
   return (
-    <ul tabIndex={0} aria-label="Los paquetes" className={cn('a-crece flex rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-ink snap-x snap-mandatory scroll-px-6 gap-3 overflow-x-auto px-6 pt-4 pb-2 [scrollbar-width:none]', className)}>
+    <Carrusel aria-label="Los paquetes" className={cn('a-crece flex rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-ink snap-x snap-mandatory scroll-px-6 gap-3 overflow-x-auto px-6 pt-4 pb-2 [scrollbar-width:none]', className)}>
       {plans.map((p) => (
         <li
           key={p.id}
@@ -27,7 +28,8 @@ export function PlanCards({ plans, className }: { plans: Plan[]; className?: str
           <p className={cn('mb-3 truncate text-[11px] leading-4 font-semibold tracking-[.12em] text-(--a-txt2) uppercase', p.recommended && 'lg:text-background/80')}>{p.name}</p>
           <span className="font-heading text-2xl leading-8 lg:text-[26px]">{p.price}</span>
           <p className={cn('mt-0.5 mb-4 text-sm text-(--a-txt2)', p.recommended && 'lg:text-background/80')}>{p.mi}</p>
-          <div aria-hidden className={cn('mb-4 h-px bg-(--a-hair)', p.recommended && 'lg:bg-white/15')} />
+          {p.lines.length > 0 ? <div aria-hidden className={cn('mb-4 h-px bg-(--a-hair)', p.recommended && 'lg:bg-white/15')} /> : null}
+          {p.lines.length > 0 ? (
           <ul className="flex flex-col gap-2">
             {p.lines.map((l) => (
               <li key={l} className={cn('flex items-start gap-2 text-[13px] leading-[1.35] text-(--a-txt2)', p.recommended && 'lg:text-background/80')}>
@@ -38,9 +40,10 @@ export function PlanCards({ plans, className }: { plans: Plan[]; className?: str
               </li>
             ))}
           </ul>
+          ) : null}
         </li>
       ))}
-    </ul>
+    </Carrusel>
   );
 }
 
