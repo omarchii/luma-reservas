@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { cancelKind, pausedDays, type PackageView } from '@/lib/booking/decide';
+import { cancelKind, paqueteActual, paquetesVigentes, pausedDays } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
@@ -60,20 +60,8 @@ export type MisClases = {
   camino: Pick<Camino, 'tomadas' | 'desde' | 'ultima' | 'metas' | 'siguiente' | 'faltan' | 'reservadasSemana'>;
 };
 
-// El orden de `pickPackage` (regla 1): el que vence primero; si empatan, el Ilimitado; luego por id.
-const orden = (a: PackageView, b: PackageView) => a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id);
-const conClases = (p: PackageView) => p.classes === null || p.balance > 0;
-
-/** Sus paquetes vigentes en el orden de la regla 1: primero los que tienen clases (o el Ilimitado), después los que ya no (lectura 6). */
-export function paquetesVigentes(pkgs: PackageView[], today: string): PackageView[] {
-  const vigentes = pkgs.filter((p) => p.expiresOn >= today).sort(orden);
-  return [...vigentes.filter(conClases), ...vigentes.filter((p) => !conClases(p))];
-}
-
-/** El paquete que está usando: el primero de `paquetesVigentes`, o null. */
-export function paqueteActual(pkgs: PackageView[], today: string): PackageView | null {
-  return paquetesVigentes(pkgs, today)[0] ?? null;
-}
+// Sus paquetes vigentes en el orden de la regla 1 (lectura 6). Viven junto a `pickPackage`, con el mismo orden, y Congelar los usa igual.
+export { paqueteActual, paquetesVigentes };
 
 /** Mis clases, para la alumna de la sesión. */
 export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): Promise<MisClases> {

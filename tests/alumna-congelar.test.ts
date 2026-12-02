@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { booking, freezeRequest, studentPackage } from '@/db/schema';
 import { entendidoPausa, loadCongelar, loadPausas, pedirPausa, retirarPausa } from '@/lib/alumna/congelar';
+import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { pausaPreview, ultimoDiaPosible } from '@/lib/alumna/pausa';
 import { book } from '@/lib/booking/book';
 import { balanceOf } from '@/lib/booking/core';
@@ -100,6 +101,18 @@ describe('lo que pinta Congela tu paquete', () => {
       [chico, null, null],
       [pkg, 'revision', 'Ya tienes una solicitud en revisión.'],
     ]);
+  });
+
+  it('en el mismo orden que Mis clases (regla 1): el que vence primero sin clases va después del que sí tiene', async () => {
+    // El de 3 vence el 10 dic; sus tres clases se reservan con él (regla 1) y se queda en cero.
+    const chico = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3', startsOn: '2026-11-10' }, NOW);
+    for (const day of ['2026-11-24', '2026-11-25', '2026-11-26']) {
+      await book(db, alumna(sofia), { studentId: sofia, classId: await makeClass(db, studio, day, '07:00') }, NOW);
+    }
+    expect(await balanceOf(db, chico)).toBe(0);
+    const paquetes = await loadCongelar(db, sofia, NOW);
+    expect(paquetes.map((p) => p.id)).toEqual([pkg, chico]);
+    expect(paquetes.map((p) => p.id)).toEqual((await loadMisClases(db, sofia, NOW)).paquetes.map((p) => p.id));
   });
 
   it('con una solicitud en revisión, dice por qué no puede pedir otra', async () => {

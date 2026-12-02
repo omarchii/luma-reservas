@@ -45,9 +45,32 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
 export function pickPackage(packages: PackageView[], date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): PackageView | null {
   const usedUnlimited = unlimitedUsed(packages, usedThatDay);
   const ok = packages.filter((p) => coversDate(p, date) && (p.classes === null ? usedUnlimited < rules.ilimitadoPorDia : p.balance > 0));
-  // El que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
-  ok.sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id));
+  ok.sort(ordenRegla1);
   return ok[0] ?? null;
+}
+
+/**
+ * El orden de la regla 1, el mismo para reservar (`pickPackage`), Mis clases y Congelar:
+ * el que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
+ */
+function ordenRegla1(a: PackageView, b: PackageView): number {
+  return a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id);
+}
+
+const conClases = (p: PackageView) => p.classes === null || p.balance > 0;
+
+/**
+ * Sus paquetes vigentes (no han vencido; el día que vence todavía cuenta) en el orden de la regla 1:
+ * primero los que tienen clases (o el Ilimitado), después los que ya no. El primero es el que está usando.
+ */
+export function paquetesVigentes<P extends PackageView>(pkgs: P[], today: string): P[] {
+  const vigentes = pkgs.filter((p) => p.expiresOn >= today).sort(ordenRegla1);
+  return [...vigentes.filter(conClases), ...vigentes.filter((p) => !conClases(p))];
+}
+
+/** El paquete que está usando: el primero de `paquetesVigentes`, o null. */
+export function paqueteActual<P extends PackageView>(pkgs: P[], today: string): P | null {
+  return paquetesVigentes(pkgs, today)[0] ?? null;
 }
 
 /**

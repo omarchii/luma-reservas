@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { pausedDays, spanDays } from '@/lib/booking/decide';
+import { paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
 import { FREEZE_REASONS, effectiveSpan, requestFreeze, withdrawFreeze, type FreezeReason } from '@/lib/booking/freeze';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
@@ -135,11 +135,11 @@ export async function loadPausas(db: DbOrTx, studentId: string, now: Date): Prom
   return out;
 }
 
-/** «Congela tu paquete»: cada paquete vigente (del que vence primero al último). */
+/** «Congela tu paquete»: cada paquete vigente, en el orden de la regla 1 (`paquetesVigentes`, el mismo de Mis clases). */
 export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Promise<PaqueteCongelable[]> {
   const rules = await getBookingRules(db);
   const today = studioDate(now);
-  const pkgs = (await loadPackages(db, studentId)).filter((p) => p.expiresOn >= today).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || a.id.localeCompare(b.id));
+  const pkgs = paquetesVigentes(await loadPackages(db, studentId), today);
   if (pkgs.length === 0) return [];
   const names = await db
     .select({ id: studentPackage.id, name: studentPackage.name })
