@@ -48,3 +48,20 @@ export async function requireAlumna(): Promise<Alumna> {
   if (!alumna || alumna.firstTime) redirect('/entrar');
   return alumna;
 }
+
+/**
+ * El id de la sesión de esta petición, sin renovarla. Lo usa el aparato de avisos (push_subscription): va ligado a la
+ * sesión y se borra con ella al cerrar sesión (lectura 5 del plan del 2e). null si no hay sesión.
+ */
+export async function alumnaSessionId(): Promise<string | null> {
+  const h = await headers();
+  try {
+    const s = await alumnaAuth.api.getSession({ headers: h, query: { disableRefresh: true } });
+    return s?.session.id ?? null;
+  } catch (err) {
+    unstable_rethrow(err);
+    if (isAPIError(err) && err.statusCode === 401) return null;
+    console.error('[alumna] no se pudo leer la sesión:', errorSummary(err));
+    throw new AlumnaSessionError();
+  }
+}

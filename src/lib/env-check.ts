@@ -1,5 +1,6 @@
 import { databaseUrl } from '@/db';
 import { alumnaHost } from '@/lib/alumna/host';
+import { vapidFromEnv } from '@/lib/avisos/vapid';
 import { driverFromEnv } from '@/lib/email/drivers';
 import { storageFromEnv } from '@/lib/photos/storage';
 import { publisherFromEnv } from '@/lib/publish/providers';
@@ -19,6 +20,8 @@ export function checkEnv(env: Record<string, string | undefined> = process.env) 
   if (!!env.GOOGLE_CLIENT_ID?.trim() !== !!env.GOOGLE_CLIENT_SECRET?.trim()) {
     throw new Error('Google necesita GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET: pon las dos o ninguna');
   }
+  // Los avisos de la app: las dos llaves o ninguna, y con su formato (lectura 9 del plan del 2e).
+  const vapid = vapidFromEnv(env);
   if (env.NODE_ENV === 'production') {
     if (!env.BETTER_AUTH_SECRET) throw new Error('Falta BETTER_AUTH_SECRET en producción');
     if (!env.BETTER_AUTH_URL) throw new Error('Falta BETTER_AUTH_URL en producción');
@@ -30,6 +33,7 @@ export function checkEnv(env: Record<string, string | undefined> = process.env) 
     if (env.PHOTO_STORAGE === 'r2' && !/^[0-9a-f]{32}$/.test(env.R2_ACCOUNT_ID ?? '')) {
       throw new Error('R2_ACCOUNT_ID debe ser el Account ID de Cloudflare (32 caracteres, letras a-f y números). No pegues ahí el "Token value".');
     }
+    if (!vapid) throw new Error('Faltan VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY en producción (los avisos de la app). Genéralas una vez con pnpm avisos:llaves');
   }
 }
 

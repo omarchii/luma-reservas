@@ -32,5 +32,14 @@ export async function register() {
     } catch (err) {
       console.error('[reloj] no se pudo arrancar el reloj de reservas', err);
     }
+    // Los envíos de avisos por correo y por la app (2e): su propio ciclo, junto al reloj y con su propio try.
+    try {
+      const { db } = await import('@/db');
+      const { deliveryDepsFromEnv, startDeliveryLoop } = await import('@/lib/avisos/ciclo');
+      const deps = deliveryDepsFromEnv();
+      startDeliveryLoop(() => db, () => deps);
+    } catch (err) {
+      console.error('[avisos] no se pudieron arrancar los envíos de avisos', err);
+    }
   }
 }

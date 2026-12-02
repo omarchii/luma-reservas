@@ -1,4 +1,4 @@
-import { addDays, dayMonth } from './time';
+import { addDays, dayMonth, studioTime, timeLabel } from './time';
 
 export type NoticeKind =
   | 'reserva_hecha'
@@ -45,10 +45,14 @@ export const notices = {
     href: '/mis-clases',
     dedupeKey: `recordatorio:${bookingId}`,
   }),
-  lugarLiberado: (entryId: string, classId: string, c: ClassLabel): Notice => ({
+  /**
+   * La oferta de la lista de espera. Dice hasta qué hora puede tomarla: si lee el aviso tarde, ya sabe que se le pasó
+   * (lectura 18 del plan del 2e). «Se acabó el tiempo» sigue solo en la app.
+   */
+  lugarLiberado: (entryId: string, classId: string, c: ClassLabel, expiresAt: Date): Notice => ({
     kind: 'lugar_liberado',
     title: 'Se liberó tu lugar',
-    body: `${c.when} con ${c.coach}`,
+    body: `${c.when} con ${c.coach}. Tienes hasta las ${timeLabel(studioTime(expiresAt))} para tomarlo.`,
     href: `/clase/${classId}`,
     dedupeKey: `liberado:${entryId}`,
   }),
