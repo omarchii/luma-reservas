@@ -37,6 +37,8 @@ Notas:
 - **Crear a la dueña.** `pnpm crear-duena --nombre "X" --correo y@z.mx` manda una invitación por correo. `--contrasena` es solo para pruebas locales y se rechaza en producción.
 - **Correo con el que entra cada quien.** Gerencia cambia el de coaches y recepción en Usuarios; el de Gerencia, solo Soporte. Se confirma desde un enlace que llega al correo nuevo (`src/lib/accounts/email-change.ts`). El de Soporte no se cambia desde el panel.
 - **Cuenta de Soporte (el programador).** `pnpm crear-soporte --correo y@z.mx` marca una cuenta que ya existe como Soporte: le da todos los permisos y la oculta para el estudio (Usuarios, buscador, Ver como, quienes aprueban, bitácora y avisos). Lo que cambia ya cuenta como aprobado: no sale en "Revisar y publicar" para Gerencia y va a la página con la siguiente publicación. Si la cuenta tenía ficha del equipo, se la quita. En producción se corre con `railway run`.
+- **Dos direcciones.** El mismo servidor atiende el panel (`http://localhost:3000`) y la app de las alumnas (`http://reservas.localhost:3000`, que el navegador abre tal cual). Lo de un lado da 404 en el otro (`src/proxy.ts`). El código para entrar de una alumna se escribe en la terminal de `pnpm dev` (con `EMAIL_PROVIDER=console`).
+- **Desde la terminal en Windows**, `reservas.localhost` no se resuelve. Para probar con curl se pide a `localhost` con la cabecera: `curl -H "Host: reservas.localhost:3000" http://localhost:3000/api/salud`.
 
 ## Variables de entorno
 
@@ -47,6 +49,9 @@ Se leen de `.env.local` (ver `.env.example`).
 | `DATABASE_URL` | Base de datos: `pglite:./.pglite` (local), `pglite:memory` (pruebas), `postgres://…` (producción) | sí | obligatoria |
 | `BETTER_AUTH_SECRET` | Secreto de las sesiones | sí | obligatoria |
 | `BETTER_AUTH_URL` | URL pública del sistema; de ella dependen los orígenes confiables y los enlaces de los correos. Local: `http://localhost:3000` | sí | obligatoria |
+| `ALUMNA_HOST` | La dirección de la app de las alumnas, con puerto si lo lleva. Cualquier otra dirección es el panel. Local: `reservas.localhost:3000` | opcional (sin ella, `reservas.localhost:3000`) | obligatoria |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | «Continuar con Google» en la app de las alumnas. Sin las dos, el botón no aparece | no | recomendadas (las dos o ninguna) |
+| `ALUMNA_CODIGO_FIJO` | Solo para las pruebas de navegador: el código para entrar es siempre ese | no | prohibida (el servidor no arranca) |
 | `EMAIL_PROVIDER` | `console` (escribe el correo en la terminal) o `resend` | sí | obligatoria |
 | `EMAIL_FROM` | Remitente de los correos | opcional | recomendada |
 | `RESEND_API_KEY` | Llave de Resend | no | solo con `resend` |
@@ -63,7 +68,7 @@ Se leen de `.env.local` (ver `.env.example`).
 | `RELOJ` | `1` corre el reloj de reservas también en local (cada minuto) | opcional | no |
 | `NEXT_PUBLIC_WEB_URL` | Dirección de la web para "Ver mi página" | opcional (sin ella, `https://lumapilates.mx`) | recomendada |
 
-Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `r2` `R2_ACCOUNT_ID` no es el Account ID de Cloudflare (32 caracteres, letras a-f y números); si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; si falta `PUBLISH_PROVIDER`, trae un valor que no es `simulado` ni `github`, o es `github` sin `GITHUB_TOKEN_PUBLICAR` o `GITHUB_REPO`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace la revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`.
+Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `r2` `R2_ACCOUNT_ID` no es el Account ID de Cloudflare (32 caracteres, letras a-f y números); si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; si falta `PUBLISH_PROVIDER`, trae un valor que no es `simulado` ni `github`, o es `github` sin `GITHUB_TOKEN_PUBLICAR` o `GITHUB_REPO`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace la revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. Tampoco arranca en producción si falta `ALUMNA_HOST`, si es la misma dirección que `BETTER_AUTH_URL`, o si está puesta `ALUMNA_CODIGO_FIJO`. Y en ningún ambiente arranca si de las dos variables de Google hay una sola.
 
 ## Pruebas
 
@@ -80,6 +85,8 @@ Cómo están armadas las e2e:
 - El servidor e2e usa `PUBLISH_PROVIDER=simulado`, `PUBLISH_SIMULATED_SECONDS=2` y `PUBLISH_SIMULATED_FILE=.publicar-simulado-e2e` (ver `playwright.config.ts`), para no pisar el archivo del simulador de desarrollo.
 - `scripts/e2e-prepare.ts` borra y vuelve a crear `.pglite-e2e/` y `.fotos-e2e/` en cada corrida: migra, siembra, crea a la dueña (`ximena@prueba.mx`) y a una coach ligada a la ficha de Gaby (`coach@prueba.mx`), y genera las fotos de prueba en `tests/e2e/fixtures/` (no van a git). Luego levanta `next dev -p 3100`, que no choca con el servidor de desarrollo.
 - Proyectos de Playwright, en orden: `preparar` (entra una vez con cada persona y guarda la sesión en `tests/e2e/.auth/`, por el límite de 5 entradas por minuto), `computadora` y `telefono` (los `*.spec.ts`), y al final `solicitudes` (`solicitudes.flujo.ts`), que deja avisos que las otras pruebas no esperan.
+- La app de las alumnas tiene sus proyectos: `alumna-preparar` (entra una vez como Sofía con el código fijo `482917` y guarda su sesión), `alumna-telefono` (390 px) y `alumna-computadora` (1440 px). Corren los archivos `*.alumna.ts` por `http://reservas.localhost:3100`. Piden todo con `page.goto` o con `fetch` desde la página, porque Node no resuelve `reservas.localhost` en Windows. Solo ellos: `pnpm exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora`.
+- `CAPTURAS=1` con esos proyectos y el archivo `capturas` deja en `fidelidad/alumna/` una captura de cada pantalla, para compararla con el diseño (`research\diseno-ui-ux\alumna-linea-web-2026-11-28\referencia-2b\` en la carpeta `luma`).
 - `publicar.spec.ts` prepara lo suyo (describe las fotos de la galería que lo necesiten) y `publicar-coach.spec.ts` revisa que la coach no vea la tarjeta de publicación mientras una dueña publica; esa prueba deja la publicación terminada. La primera compilación de `next dev` puede tardar: la preparación espera hasta 60 s.
 - Las pantallas marcan `<html data-hydrated>` cuando React ya tomó la página (`src/components/shell/hydration-marker.tsx`); las pruebas lo esperan antes de tocar algo (`tests/e2e/helpers.ts`).
 - Corren con un solo worker: comparten la misma base.
@@ -87,7 +94,7 @@ Cómo están armadas las e2e:
 Las pruebas de accesibilidad (`accesibilidad.spec.ts`) corren con las demás e2e.
 
 - Las de lógica copian una base ya preparada (`tests/helpers/global-setup.ts` la migra una vez por corrida) y `createTestDb` la cierra al terminar cada prueba; en un `beforeAll` va `createTestDb({ compartida: true })`.
-- **CI** (`.github/workflows/ci.yml`): Railway espera a que termine. Tarda unos 3 minutos y medio: cada máquina tarda casi 2 en prepararse, así que cada una lleva cerca de un minuto de pruebas. Corren a la vez estilo, tipos con Postgres real y build (tres máquinas); las de lógica en cuatro partes; y las de navegador en once grupos, cada uno con su servidor y su base. Un archivo o un bloque (`test.describe`) e2e nuevo cae solo en el grupo "resto" de su tamaño; un *proyecto* nuevo de Playwright hay que agregarlo. Si un grupo crece de más, se parte en `ci.yml`. En la CI cada prueba de navegador se intenta una vez más: si pasa a la segunda queda como `flaky` en el registro, y conviene arreglarla.
+- **CI** (`.github/workflows/ci.yml`): Railway espera a que termine. Tarda unos 3 minutos y medio: cada máquina tarda casi 2 en prepararse, así que cada una lleva cerca de un minuto de pruebas. Corren a la vez estilo, tipos con Postgres real y build (tres máquinas); las de lógica en cuatro partes; y las de navegador en doce grupos, cada uno con su servidor y su base. Un archivo o un bloque (`test.describe`) e2e nuevo cae solo en el grupo "resto" de su tamaño; un *proyecto* nuevo de Playwright hay que agregarlo. Si un grupo crece de más, se parte en `ci.yml`. En la CI cada prueba de navegador se intenta una vez más: si pasa a la segunda queda como `flaky` en el registro, y conviene arreglarla.
 
 Revisión completa antes de subir: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, `pnpm test:e2e`, `pnpm build`.
 
@@ -119,6 +126,20 @@ El rediseño P3 dejó la base compartida en componentes; una pantalla nueva se a
 - **Avisos.** Chips «Todos» y «Sin leer» (con cuántos hay); el filtro va en la dirección (`?ver=sin-leer`).
 - **Tamaño de letra por persona.** En Mi cuenta: normal, grande (112.5 %) o más grande (125 %). Se guarda en la cuenta (`setTextSizeAction`) y en la cookie `luma_letra`; un script del layout raíz pone `data-letra` en `<html>` antes de pintar, solo dentro de `/panel`, para que la letra no salte. Todo el panel está en `rem`, así que crece entero; las vistas previas de la web no crecen (ver Vista previa).
 - **Accesibilidad.** `tests/e2e/accesibilidad.spec.ts` pasa axe (WCAG 2.2 AA) por las pantallas principales como dueña y como coach, ya quietas (sin animaciones a medias), más Mi cuenta con el formulario de contraseña abierto, Avisos con «Sin leer» y el recortador abierto en una ficha. La solicitud aprobada se revisa dentro de la historia de `solicitudes.flujo.ts`. La revisión vive en `revisarAccesibilidad` (`tests/e2e/helpers.ts`). Una pantalla nueva se agrega a su lista.
+
+## La app de las alumnas
+
+Un solo sistema en dos direcciones: el panel (`app.lumapilates.mx`) y la app de las alumnas (`reservas.lumapilates.mx`, variable `ALUMNA_HOST`).
+
+- **Rutas.** Sus páginas viven en `src/app/alumna/` y se sirven sin ese prefijo: `/cuenta` muestra `src/app/alumna/(app)/cuenta`. Qué se sirve en cada dirección lo decide `routeFor` (`src/lib/alumna/host.ts`) y lo aplica `src/proxy.ts`. Escribir `/alumna/...` a mano da 404 en las dos.
+- **Cuentas.** Una segunda instancia de Better Auth (`src/lib/alumna-auth.ts`, en `/api/alumna/auth`), con tablas propias (`student`, `student_session`, `student_account`, `student_verification`, `student_rate_limit`) y otra cookie (`luma-alumna.*`; en producción, con el prefijo `__Secure-`). No comparte nada con las cuentas del equipo: una coach que toma clases tiene dos cuentas con el mismo correo.
+- **Entrar.** Con Google o con un código de 6 números por correo (10 minutos, 3 intentos); sin contraseña. Límites: 5 códigos por correo y 20 por IP cada 15 minutos (`src/lib/alumna/code-limit.ts`). La sesión dura 90 días.
+- **La primera vez.** Un paso a paso armado desde una lista (`FIRST_TIME` en `src/lib/alumna/first-time.ts`): hoy Tus datos y Conócete. Cada paso tiene su pantalla en `STEP_SCREENS` (`src/app/alumna/entrar/entrar-flow.tsx`). Mientras le falte un paso, toda pantalla con cuenta la manda a `/entrar`.
+- **Quién es.** `getAlumna()` y `requireAlumna()` (`src/lib/alumna/session.ts`). Toda acción de servidor va dentro de `runAlumnaAction` (`src/lib/alumna/action.ts`), que saca a la alumna de su sesión.
+- **Salud (Conócete).** `src/lib/alumna/health.ts`. Nada de eso va a la bitácora ni a `console.*`.
+- **La línea de la web.** Las piezas están en `src/components/alumna/` y sus valores en `src/app/alumna/alumna.css`. El diseño de referencia vive en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\` (carpeta `luma`).
+- **Armazón.** `src/components/alumna/shell.tsx`: barra de abajo con menos de 1024 px y menú a un lado desde 1024 px. El menú de la cuenta sale de `MENU` (`src/lib/alumna/menu.ts`): cada función nueva agrega ahí su renglón.
+- **Instalable.** El manifiesto, el service worker y «Sin conexión» son rutas de `src/app/alumna/` (`manifest.webmanifest`, `sw.js`, `sin-conexion`), para que solo existan en su dirección. La página de «Sin conexión» vive en `src/lib/alumna/offline-page.ts`: el service worker pone un resumen de ella en el nombre de su caché, así que si la página cambia, las alumnas con la app instalada reciben la nueva. El panel tiene su propio manifiesto (`src/app/manifest.ts`), en la misma dirección `/manifest.webmanifest` pero por la suya. Íconos: `pnpm exec tsx scripts/hacer-iconos.ts`. Foto fija: `pnpm exec tsx scripts/fotos-alumna.ts ../web`. Banderas de la lada: `pnpm exec tsx scripts/banderas-alumna.ts`.
 
 ## Vista previa
 
@@ -171,6 +192,13 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 `DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <hola@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `CORREO_DESARROLLADOR`.
 
 `R2_PUBLIC_URL` y `NEXT_PUBLIC_WEB_URL` se leen al construir: si cambian, hay que volver a desplegar.
+
+### La dirección de las alumnas
+
+1. En Cloudflare, un registro `CNAME` para `reservas` hacia el servicio de Railway, **sin la nube naranja** (igual que `app`): con ella, `X-Real-IP` sería la de Cloudflare y todas las alumnas compartirían el límite de intentos.
+2. En Railway, agregar `reservas.lumapilates.mx` como dominio del mismo servicio.
+3. Variable `ALUMNA_HOST=reservas.lumapilates.mx`.
+4. Para «Continuar con Google»: en la consola de Google Cloud, con la cuenta del estudio, crear un cliente OAuth de tipo web con el origen `https://reservas.lumapilates.mx` y la dirección de regreso `https://reservas.lumapilates.mx/api/alumna/auth/callback/google`. Poner su id y su secreto en `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`.
 
 ### Lista de comprobación del despliegue
 
@@ -232,6 +260,9 @@ src/lib/publish/    copias publicadas, cambios sin publicar, regresar y puerta p
 src/lib/view-as.ts  "Ver como": cookie firmada y guardia de escritura
 src/lib/permissions/ catálogo de permisos, plantillas por rol y servicio (assertCan)
 src/lib/email/      envío de correos (drivers console y resend) y plantillas
+src/app/alumna/     la app de las alumnas (se sirve por su dirección, sin el prefijo /alumna)
+src/components/alumna/ las piezas de la línea de la web, la primera vez y el armazón
+src/lib/alumna/     su dirección, su sesión, sus datos, la primera vez, lo de salud y el menú
 src/lib/            auth, sesión, invitaciones, auditoría, errores y utilidades
 src/db/             esquema de Drizzle y conexión
 scripts/            migrate, seed, crear-duena, importar-fotos-web y preparación de e2e

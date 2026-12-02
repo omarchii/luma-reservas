@@ -30,7 +30,7 @@ export function SideMenu({ alumna, pass }: Props) {
   return (
     <aside aria-label="Menú" className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto bg-background px-4 py-6 shadow-[1px_0_0_var(--a-hair)] lg:flex">
       <Marca className="mx-3 mt-2" />
-      <nav aria-label="Secciones" className="flex flex-col gap-0.5">
+      <nav aria-label="Secciones" className="flex flex-col gap-1">
         {NAV.map(({ href, label, icon: Icon, also }) => (
           <Link key={href} href={href} aria-current={isCurrent(pathname, { href, also }) ? 'page' : undefined} className={ROW}>
             <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
