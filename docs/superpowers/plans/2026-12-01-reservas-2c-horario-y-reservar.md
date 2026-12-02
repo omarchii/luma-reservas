@@ -167,6 +167,8 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `loadSaldo()`, `saldoResumen()`, `saldoTexto()`, tipo `Saldo` | `src/lib/alumna/saldo.ts` | El saldo. **El 2d** lo usa en Mis clases. |
 | `loadClase()`, `creditFor()`, tipos `Clase`, `Seat`, `Credit` | `src/lib/alumna/clase.ts` | Los lugares de una clase y si tiene clase para esa fecha. **El 2d** los usa en «cambiar de lugar». |
 | `loadPlans()`, `planFrom()`, `formatMXN()`, `trialPrice()`, `hasTakenClass()` | `src/lib/alumna/precios.ts` | Los precios. **El 3** agrega aquí lo de comprar. |
+| `loadEstudio()`, tipo `Estudio` | `src/lib/alumna/estudio.ts` | Lo que dura una clase y cuántas caben (la vitrina). |
+| `AppColumns` con `railLabel` y `railDesktopOnly` | `src/components/alumna/shell.tsx` (del 2b) | El nombre de la columna derecha y si sale solo en computadora. |
 | `takenReformers()` | `src/lib/booking/core.ts` | **La única cuenta de lugares**: reservas en pie y ofertas. La usan reservar (`freeReformers`), el horario y Elegir lugar. **El 3** suma aquí el lugar apartado mientras paga (regla 14 de la spec), y en ningún otro lado. |
 | `reservar()`, `loadHecha()`, `loadRail()`, `readPreferences()`, `saveScheduleView()`, `noClassesNoticeDue()`, `markNoClassesNotice()`, `lastPackage()` | `src/lib/alumna/` | Reservar, la reserva hecha, la columna derecha, las preferencias, el aviso de «sin clases» (una vez cada vez que se le acaban) y el último paquete. |
 | `ALUMNA_PATH_HEADER` | `src/lib/alumna/host.ts` | El encabezado con la ruta que pidió la alumna; lo pone el proxy y lo lee el layout `(app)` para el `volver` de Entrar. |
@@ -191,6 +193,7 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `src/lib/alumna/saldo.ts` | El saldo. |
 | `src/lib/alumna/clase.ts` | Los lugares de una clase y si tiene clase para esa fecha. |
 | `src/lib/alumna/precios.ts` | Los precios. |
+| `src/lib/alumna/estudio.ts` | Lo que dura una clase y cuántas caben (deuda del 2b). |
 | `src/lib/alumna/reservar.ts`, `hecha.ts`, `rail.ts`, `preferencias.ts`, `sin-clases.ts`, `instalar.ts` | Reservar, la reserva hecha, la columna derecha, Día o Semana y el aviso, el último paquete y en qué aparato se instala. |
 | `src/lib/alumna/code-limit.ts`, `src/lib/alumna-auth.ts` (del 2b) | El límite por IP más alto con el código fijo de pruebas. |
 | `src/app/alumna/_acciones/horario.ts` | Acciones de servidor: reservar, Día o Semana, el aviso de sin clases. |
@@ -201,7 +204,7 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `src/app/alumna/entrar/page.tsx` (del 2b) | Detrás de Entrar, el horario sin cuenta completo. |
 | `src/app/alumna/alumna.css` (del 2b) | Efectos nuevos: sello, brillo, talón, papelitos, palomitas, crecer. |
 | `src/components/alumna/coach-avatar.tsx`, `hora.tsx`, `saldo-card.tsx`, `modal.tsx`, `papelitos.tsx` | Piezas nuevas. |
-| `src/components/alumna/sheet.tsx`, `vitrina.tsx` (del 2b) | `compact` en el título de la hoja; `cabecera` y `abajo` en la vitrina. |
+| `src/components/alumna/sheet.tsx`, `vitrina.tsx`, `shell.tsx` (del 2b) | `compact` en el título de la hoja; `cabecera`, `abajo`, `minutos` y `cupo` en la vitrina; `railLabel` y `railDesktopOnly` en `AppColumns`. |
 | `src/components/alumna/horario/` | `params.ts`, `day-strip.tsx`, `view-toggle.tsx`, `coach-filter.tsx`, `day-list.tsx`, `week-grid.tsx`, `horario-view.tsx`, `precios.tsx`. |
 | `src/components/alumna/reservar/` | `cama.tsx`, `salon.tsx`, `lugar-panel.tsx`, `lugar-sheet.tsx`, `sin-clases.tsx`, `hecha.tsx`, `te-recordamos.tsx`, `pon-luma.tsx`, `permiso-avisos.ts`, `visto.ts`. |
 | `scripts/fotos-alumna.ts` (del 2b), `public/reservas/fundadoras.webp` | La foto del boleto. |
@@ -2637,9 +2640,10 @@ Las hojas del 2b no lo usan: no cambian.
 
 - [ ] **Step 8: Los huecos de la vitrina.** En `src/components/alumna/vitrina.tsx` (del 2b):
 
-- la firma pasa a `export function Vitrina({ children, cabecera, abajo }: { children?: ReactNode; /** En la cabecera, antes de «Entrar» (el filtro de coach en celular). */ cabecera?: ReactNode; /** Abajo, a todo lo ancho (los precios). */ abajo?: ReactNode })`;
+- la firma pasa a `export function Vitrina({ children, cabecera, abajo, minutos = 50, cupo = 5 }: { children?: ReactNode; /** En la cabecera, antes de «Entrar» (el filtro de coach en celular). */ cabecera?: ReactNode; /** Abajo, a todo lo ancho (los precios). */ abajo?: ReactNode; /** Lo que dura una clase (de `loadEstudio`, tarea 11). */ minutos?: number; /** Cuántas personas caben (los reformers en uso). */ cupo?: number })`;
 - en el `<header>`, justo antes del `<Link href="/entrar" …>`, poner `{cabecera}`;
-- después del `<div className="mx-auto w-full max-w-[1200px] lg:grid …">…</div>` de las dos columnas, agregar `{abajo ? <div className="mx-auto w-full max-w-[1200px]">{abajo}</div> : null}`.
+- después del `<div className="mx-auto w-full max-w-[1200px] lg:grid …">…</div>` de las dos columnas, agregar `{abajo ? <div className="mx-auto w-full max-w-[1200px]">{abajo}</div> : null}`;
+- **deuda del 2b** («Avance de la ejecución»: `Vitrina` trae fijos «50 minutos» y «máximo 5 personas»): el texto pasa a `` `Pilates Reformer en Cancún. Clases de ${minutos} minutos, máximo ${cupo} personas.` `` y las dos pastillas a `{minutos} min` y `Máx. {cupo} personas`. Los valores por omisión son los de hoy, para que nada cambie hasta la tarea 11.
 
 - [ ] **Step 9: Revisar.**
 
@@ -2676,6 +2680,7 @@ Renglones 9 y 10 de computadora (`compu-dia.png`, `compu-semana.png`, `compu-dia
 - Create: `src/app/alumna/(app)/horario-con-cuenta.tsx`
 - Create: `src/app/alumna/(app)/rail-inicio.tsx`
 - Modify: `src/app/alumna/(app)/page.tsx`, `layout.tsx`, `cuenta/page.tsx` (del 2b)
+- Modify: `src/components/alumna/shell.tsx` (del 2b: `railLabel` y `railDesktopOnly` en `AppColumns`)
 - Modify: `tests/e2e/armazon.alumna.ts`, `tests/e2e/entrar.alumna.ts` (del 2b)
 - Test: `tests/e2e/horario.alumna.ts`
 
@@ -3487,6 +3492,8 @@ type Props = {
   rail?: ReactNode;
   /** Lo que va encima: la hoja de Elegir lugar en celular, el aviso de «sin clases», la reserva hecha. */
   overlay?: ReactNode;
+  /** El nombre de la columna derecha para el lector de pantalla. */
+  railLabel?: string;
   /** El día que abre (el de la clase, en Elegir lugar). */
   dia?: string;
   selectedId?: string;
@@ -3496,11 +3503,11 @@ type Props = {
  * El horario con cuenta (renglones 9 y 10 de computadora; Horario de WAqhy…). Lo usan `/`, `/clase/[id]` y
  * `/clase/[id]/hecha`. En celular la columna derecha no sale: en el diseño no existe.
  */
-export async function HorarioConCuenta({ alumna, rail, overlay, dia, selectedId }: Props) {
+export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId }: Props) {
   const now = new Date();
   const [horario, prefs] = await Promise.all([loadHorario(db, alumna.id, now), readPreferences(db, alumna.id)]);
   return (
-    <AppColumns rail={<div className="hidden lg:contents">{rail ?? <RailInicio alumna={alumna} now={now} />}</div>}>
+    <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly>
       <div className="flex items-center justify-between gap-3 lg:hidden">
         <Marca />
         <CoachButton coaches={horario.coaches} days={horario.days} />
@@ -3512,7 +3519,12 @@ export async function HorarioConCuenta({ alumna, rail, overlay, dia, selectedId 
 }
 ```
 
-En celular, `AppColumns` deja la columna derecha abajo: va vacía (el `div` con `hidden lg:contents`), así que solo queda su espacio de abajo.
+**`AppColumns` (del 2b, `src/components/alumna/shell.tsx`) recibe dos props nuevas** (pendiente del 2b, «Para los paquetes siguientes»: la columna derecha necesita su `aria-label`):
+
+- la firma pasa a `export function AppColumns({ children, rail, railLabel, railDesktopOnly = false }: { children: ReactNode; rail?: ReactNode; /** El nombre de la columna derecha para el lector de pantalla («Tu día», «Tu reserva»). */ railLabel?: string; /** Sin columna derecha en celular (el horario: en el diseño no existe). */ railDesktopOnly?: boolean })`;
+- el `<aside>` lleva `aria-label={railLabel}` y, con `railDesktopOnly`, su `flex` pasa a `hidden lg:flex` (con `cn(...)`). Así en celular no queda una región vacía con nombre.
+
+Lo que ya usa `AppColumns` sin esas props no cambia.
 
 En `src/app/alumna/(app)/page.tsx` (del 2b), cambiar el `return` de la alumna con cuenta (el que trae `<AppColumns>` con el título «Horario») por:
 
@@ -3600,7 +3612,7 @@ Expected: sin errores.
 - [ ] **Step 14: Commit.**
 
 ```bash
-git add src/components/alumna/horario "src/app/alumna/(app)" tests/e2e/horario.alumna.ts tests/e2e/armazon.alumna.ts tests/e2e/entrar.alumna.ts
+git add src/components/alumna/horario src/components/alumna/shell.tsx "src/app/alumna/(app)" tests/e2e/horario.alumna.ts tests/e2e/armazon.alumna.ts tests/e2e/entrar.alumna.ts
 git commit -m "Alumnas: el horario con cuenta (día, semana y coach), la columna derecha y el saldo"
 ```
 
@@ -3615,6 +3627,7 @@ Renglón 1 de computadora (`compu-pub.png`) y el Horario sin cuenta de WAqhy… 
 - Tocar una clase lleva a Entrar y, al terminar, a esa clase (el 2b ya lo hace con `?volver=`). Los precios no se tocan (lectura 17).
 
 **Files:**
+- Create: `src/lib/alumna/estudio.ts`, `tests/alumna-estudio.test.ts`
 - Create: `src/components/alumna/horario/precios.tsx`
 - Create: `src/app/alumna/(app)/vitrina-horario.tsx`
 - Modify: `src/app/alumna/(app)/page.tsx`
@@ -3648,6 +3661,47 @@ Avisar al usuario (puerto 3100) y correr:
 
 Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora horario`
 Expected: FAIL en «El horario sin cuenta»: `/` sin cuenta todavía es solo el marco.
+
+- [ ] **Step 2a: Lo que dura una clase y cuántas caben (deuda del 2b).** La vitrina y la franja de la clase muestra dejan de traer fijos «50 minutos» y «máximo 5 personas». Primero la prueba, en `tests/alumna-estudio.test.ts`, con la base de pruebas como las demás `tests/alumna-*.test.ts` (PGlite):
+
+- con el horario de arranque (`reservas:cargar` o los datos de las pruebas): `minutos` es el `duration_minutes` de las horas activas (50) y `cupo` el número de reformers en uso;
+- al poner un reformer `in_use = false`, `cupo` baja en uno;
+- si las horas activas tienen duraciones distintas, sale la que más se repite (en empate, la menor);
+- sin horas activas, `minutos` es 50; sin reformers en uso, `cupo` es 0.
+
+Run: `P test tests/alumna-estudio.test.ts` → FAIL (no existe el módulo).
+
+Después, `src/lib/alumna/estudio.ts`:
+
+```ts
+import { eq } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { reformer, scheduleSlot } from '@/db/schema';
+
+export type Estudio = { /** Lo que dura una clase, en minutos. */ minutos: number; /** Cuántas personas caben: los reformers en uso. */ cupo: number };
+
+/** Lo que la vitrina dice del estudio (`Vitrina`, `Precios`). Sale de las horas activas y de los reformers en uso, no de constantes. */
+export async function loadEstudio(db: DbOrTx): Promise<Estudio> {
+  const [slots, reformers] = await Promise.all([
+    db.select({ minutos: scheduleSlot.durationMinutes }).from(scheduleSlot).where(eq(scheduleSlot.active, true)),
+    db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)),
+  ]);
+  return { minutos: masComun(slots.map((s) => s.minutos)) ?? 50, cupo: reformers.length };
+}
+
+/** La que más se repite; en empate, la menor. */
+function masComun(xs: number[]): number | null {
+  const n = new Map<number, number>();
+  for (const x of xs) n.set(x, (n.get(x) ?? 0) + 1);
+  let best: number | null = null;
+  for (const [x, c] of n) if (best == null || c > n.get(best)! || (c === n.get(best)! && x < best)) best = x;
+  return best;
+}
+```
+
+Si `@/db/schema` no exporta `reformer` y `scheduleSlot` con esos nombres, tomarlos de `src/db/schema/booking.ts`.
+
+Run: `P test tests/alumna-estudio.test.ts` → PASS.
 
 - [ ] **Step 2: Los precios.** Crear `src/components/alumna/horario/precios.tsx`:
 
@@ -3717,17 +3771,17 @@ export function TresNotas({ llega, cancelar, pausa, className }: { llega: number
   );
 }
 
-type Props = { plans: Plan[]; trial: string | null; lugar: string; notas: { llega: number; cancelar: number; pausa: number } };
+type Props = { plans: Plan[]; trial: string | null; lugar: string; minutos: number; notas: { llega: number; cancelar: number; pausa: number } };
 
 /** Abajo del horario sin cuenta (`pubPc`, abajo «como la cerrada», y el carrusel de celular). */
-export function Precios({ plans, trial, lugar, notas }: Props) {
+export function Precios({ plans, trial, lugar, minutos, notas }: Props) {
   return (
     <section aria-labelledby="precios" className="flex flex-col gap-3 pb-10 lg:gap-7 lg:px-10 lg:pt-10 lg:pb-[88px]">
       {trial ? (
         <div className="hidden items-center justify-between gap-6 rounded-[24px] bg-ink px-7 py-[22px] lg:flex">
           <div className="flex flex-col gap-1">
             <p className="font-heading text-xl leading-6 text-background">¿Primera vez en LÜMA?</p>
-            <p className="text-background/80">Tu clase muestra cuesta {trial} y dura 50 minutos.</p>
+            <p className="text-background/80">Tu clase muestra cuesta {trial} y dura {minutos} minutos.</p>
           </div>
           <Link href="/entrar" className={cn(aButton(), 'border-transparent bg-background text-ink not-disabled:hover:bg-em not-disabled:hover:text-background')}>
             Registrarme y reservar
@@ -3770,6 +3824,7 @@ import { HorarioView } from '@/components/alumna/horario/horario-view';
 import { Precios } from '@/components/alumna/horario/precios';
 import { Vitrina } from '@/components/alumna/vitrina';
 import { db } from '@/db';
+import { loadEstudio } from '@/lib/alumna/estudio';
 import { loadHorario } from '@/lib/alumna/horario';
 import { loadPlans, trialPrice } from '@/lib/alumna/precios';
 import { getBookingRules } from '@/lib/booking/rules';
@@ -3779,12 +3834,14 @@ import { getSetting } from '@/lib/settings/service';
 export async function VitrinaHorario() {
   const now = new Date();
   const [rules, address] = await Promise.all([getBookingRules(db), getSetting(db, 'direccion')]);
-  const [horario, plans, trial] = await Promise.all([loadHorario(db, null, now, { rules }), loadPlans(db, { trial: true }), trialPrice(db)]);
+  const [horario, plans, trial, estudio] = await Promise.all([loadHorario(db, null, now, { rules }), loadPlans(db, { trial: true }), trialPrice(db), loadEstudio(db)]);
   const ciudad = [address?.value?.ciudad, address?.value?.estado].filter(Boolean).join(', ');
   return (
     <Vitrina
+      minutos={estudio.minutos}
+      cupo={estudio.cupo}
       cabecera={<CoachButton coaches={horario.coaches} days={horario.days} className="lg:hidden" />}
-      abajo={<Precios plans={plans} trial={trial} lugar={['LÜMA Pilates', ciudad].filter(Boolean).join(' · ')} notas={{ llega: rules.llegaMinutosAntes, cancelar: rules.cancelarHoras, pausa: rules.pausaDiasMax }} />}
+      abajo={<Precios plans={plans} trial={trial} lugar={['LÜMA Pilates', ciudad].filter(Boolean).join(' · ')} minutos={estudio.minutos} notas={{ llega: rules.llegaMinutosAntes, cancelar: rules.cancelarHoras, pausa: rules.pausaDiasMax }} />}
     >
       <div className="flex flex-col gap-6 px-5 pt-2 pb-8 lg:p-0">
         <HorarioView horario={horario} cuenta={false} vista={null} level={2} />
@@ -3825,7 +3882,7 @@ Run: `P exec tsc --noEmit` y `P lint`
 Expected: sin errores.
 
 ```bash
-git add src/components/alumna/horario/precios.tsx "src/app/alumna/(app)/vitrina-horario.tsx" "src/app/alumna/(app)/page.tsx" src/app/alumna/entrar/page.tsx tests/e2e/horario.alumna.ts
+git add src/lib/alumna/estudio.ts tests/alumna-estudio.test.ts src/components/alumna/horario/precios.tsx "src/app/alumna/(app)/vitrina-horario.tsx" "src/app/alumna/(app)/page.tsx" src/app/alumna/entrar/page.tsx tests/e2e/horario.alumna.ts
 git commit -m "Alumnas: el horario sin cuenta con los precios, también detrás de Entrar"
 ```
 
@@ -4165,7 +4222,7 @@ export default async function ClasePage({ params }: { params: Promise<{ id: stri
   if (!alumna) redirect(`/entrar?volver=${encodeURIComponent(`/clase/${id}`)}`);
   const clase = await loadClase(db, id, alumna.id, new Date());
   if (!clase) notFound();
-  return <HorarioConCuenta alumna={alumna} dia={clase.date} selectedId={clase.id} rail={<LugarRail clase={clase} />} overlay={<LugarSheet clase={clase} />} />;
+  return <HorarioConCuenta alumna={alumna} dia={clase.date} selectedId={clase.id} rail={<LugarRail clase={clase} />} railLabel="Tu reserva" overlay={<LugarSheet clase={clase} />} />;
 }
 ```
 
