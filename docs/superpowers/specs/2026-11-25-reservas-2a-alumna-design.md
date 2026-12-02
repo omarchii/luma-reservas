@@ -513,6 +513,12 @@ Salieron al escribir el plan del 2d (2026-12-01). Mientras no respondan, el cód
 - **Cambiar de lugar en las últimas 6 horas:** la regla 5 deja cambiar de reformer hasta que empieza la clase; el diseño de «Tu clase» solo deja cancelar cuando faltan menos de 6 horas. Se queda como dice la regla: se puede cambiar de lugar hasta que empieza; cambiar de clase, no.
 - **Pausa contestada después del vencimiento:** una pausa puede empezar hasta el día que vence el paquete y terminar después (decidido por el usuario). Si el equipo la contesta cuando el paquete ya venció (pide del 20 al 30 con un paquete al 23 y la contestan el 24), ya no se puede aceptar y la alumna pierde esos días. Mientras no respondan, así queda; el panel lo avisa antes de tocar «Aceptar». Opciones: contestarlas a tiempo, o aceptarla igual y recorrer el vencimiento desde el día que se acepta.
 
+Salieron al dibujar las pantallas compartidas (2026-12-02). El diseño ya trae un valor para cada una; se cambia si responden otra cosa:
+
+- **Al vencer los 30 minutos del lugar liberado:** qué pasa con la alumna que no lo tomó. Opciones: sale de la lista de esa clase, o se queda en la lista y el lugar pasa a la siguiente. El diseño solo le dice «Se acabó el tiempo. Ese lugar pasó a quien seguía en la lista.»
+- **«No lo quiero» en el aviso del lugar liberado:** si ese botón suelta el lugar de una vez, para ofrecerlo a la siguiente sin esperar los 30 minutos, o si solo cierra el aviso y el lugar la sigue esperando. El diseño lo suelta de una vez; cerrar con la ✕ no lo suelta.
+- **«Para venir 3 veces por semana»:** en Paquetes, bajo cada paquete, se dice para qué alcanza en lugar de solo la vigencia («Para venir 2 veces por semana · 30 días»; con 12 clases, 3 veces; con 16, «2 o 3 veces»; el Ilimitado, «las veces que quieras»). Sale de dividir las clases entre las semanas de vigencia. ¿Les parece el texto, o prefieren solo la vigencia?
+
 ## 12. Lecturas de esta spec
 
 Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aquí si el usuario lo ve distinto.
