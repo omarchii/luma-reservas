@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOTIVOS, OTRO_TEXTO, cancelDialog, cancelToast, celebracionTexto, enLetras, horarioTexto, lugarToast, pausaResumen } from '@/lib/alumna/mis-clases-textos';
+import { MOTIVOS, OTRO_TEXTO, cambioToast, cancelDialog, cancelToast, celebracionTexto, enLetras, horarioTexto, lugarToast, pausaResumen } from '@/lib/alumna/mis-clases-textos';
 import { at } from './helpers/booking';
 
 const CLASE = at('2026-11-26', '19:00');
@@ -102,5 +102,13 @@ describe('la meta lograda', () => {
       title: 'Tomaste tu primera clase, Sofía.',
       body: 'La que sigue: 10.',
     });
+  });
+});
+
+describe('cambiar de clase', () => {
+  it('el aviso de abajo', () => {
+    expect(cambioToast({ date: '2026-11-23', time: '18:00', reformer: 3 }, '2026-11-23')).toBe('Listo: tu clase ahora es hoy a las 6:00 PM, lugar 3.');
+    expect(cambioToast({ date: '2026-11-24', time: '07:00', reformer: 2 }, '2026-11-23')).toBe('Listo: tu clase ahora es mañana a las 7:00 AM, lugar 2.');
+    expect(cambioToast({ date: '2026-11-26', time: '07:00', reformer: 2 }, '2026-11-23')).toBe('Listo: tu clase ahora es el jue 26 nov a las 7:00 AM, lugar 2.');
   });
 });
