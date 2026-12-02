@@ -104,7 +104,8 @@ describe('la lista de espera con el reloj', () => {
     entry = (await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW)).entryId;
     next = (await joinWaitlist(db, alumna(mariana), { studentId: mariana, classId: cls }, NOW)).entryId;
   });
-  const cancelFirst = (when: Date) => cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, when);
+  const cancelFirst = (when: Date, expected?: 'tarde') =>
+    cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId, expected }, when);
 
   it('vence la oferta a los 30 minutos, avisa y pasa a la siguiente', async () => {
     await cancelFirst(T);
@@ -130,7 +131,7 @@ describe('la lista de espera con el reloj', () => {
 
   it('una oferta que se acaba justo al empezar la clase no avisa «Se acabó el tiempo»: la fila se cierra sola', async () => {
     await setRules({ esperaDejaDeOfrecerMinutos: 10, esperaMinutosOferta: 30 });
-    await cancelFirst(at('2026-11-25', '17:40'));
+    await cancelFirst(at('2026-11-25', '17:40'), 'tarde');
     expect(await statusOf(entry)).toBe('ofrecida');
     const start = at('2026-11-25', '18:00');
     expect(await expireOffers(db, start)).toBe(0);

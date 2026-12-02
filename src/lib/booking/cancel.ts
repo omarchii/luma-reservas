@@ -39,7 +39,9 @@ export class CancelChangedError extends UserFacingError {
 /**
  * Cancelar una reserva (regla 4). A tiempo, la clase regresa a su paquete; tarde, se pierde.
  * En los dos casos el lugar queda libre. La pantalla pregunta antes de llamar aquí y manda en `expected` lo que
- * le preguntó: si fue «a tiempo» y ya es tarde, no cancela (`CancelChangedError`). Sin `expected` (el panel), cancela.
+ * le preguntó: si fue «a tiempo» y ya es tarde, no cancela (`CancelChangedError`).
+ * Sin `expected`, la alumna cuenta como «a tiempo»: nunca pierde una clase sin que se lo digamos. El equipo y el
+ * sistema, sin `expected`, cancelan sin preguntar.
  */
 export async function cancelBooking(
   db: Db,
@@ -48,6 +50,7 @@ export async function cancelBooking(
   now: Date,
 ): Promise<{ kind: 'a_tiempo' | 'tarde' }> {
   assertActsFor(actor, input.studentId, NOT_FOUND);
+  const expected = input.expected ?? (actor.kind === 'alumna' ? 'a_tiempo' : undefined);
   const classId = await classOfBooking(db, input.bookingId, input.studentId);
   await settleDueOffers(db, classId, now);
   return inBookingTx(db, async (tx) => {
@@ -59,7 +62,7 @@ export async function cancelBooking(
     const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
     const kind = cancelKind(cls.startsAt, now, rules);
     if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
-    if (input.expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
+    if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
     await tx
       .update(booking)
       .set({ status: kind === 'a_tiempo' ? 'cancelada' : 'cancelada_tarde', cancelledAt: now, updatedAt: now })
