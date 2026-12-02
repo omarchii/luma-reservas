@@ -1827,7 +1827,7 @@ En `src/app/alumna/entrar/page.tsx`: agregar `import { db } from '@/db';` e `imp
 Run: `P test tests/legal-texts.test.ts tests/alumna-profile.test.ts tests/alumna-health.test.ts tests/alumna-conocete.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS y sin errores. `grep -rn "HEALTH_CONSENT_TEXT" src tests scripts` no encuentra nada. **«solo src/lib/alumna/health.ts toca la tabla de salud» (tarea 1) tiene que seguir pasando sin tocarla:** si falla, es que un archivo nuevo nombra la tabla (también en un comentario); se cambia ese archivo, nunca la prueba.
 
-Si el puerto 3100 está libre, **avisar al usuario** y correr `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`: Conócete enseña el mismo texto que antes. *(Sin correr todavía: el puerto 3100 lo tenía otra sesión. Ver «Avance de la ejecución».)*
+Si el puerto 3100 está libre, **avisar al usuario** y correr `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`: Conócete enseña el mismo texto que antes. *(Corrida el 2026-12-02: 21 de 21 en verde, a 390 y 1440 px.)*
 
 ```bash
 git add src/lib/legal src/lib/alumna/legal.ts src/lib/alumna/profile.ts src/lib/alumna/health.ts src/components/alumna/conocete-form.tsx src/app/alumna/entrar scripts/reservas-cargar.ts tests/legal-texts.test.ts tests/alumna-profile.test.ts tests/alumna-health.test.ts
@@ -2271,7 +2271,7 @@ En `src/app/alumna/entrar/code-step.tsx`, agregar `CODE_NOT_ARRIVED` a la import
 - [x] **Step 3: Correr, mirar y commit.**
 
 Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`, `P exec tsc --noEmit` y `P lint`
-Expected: PASS. Mirar «Escribe tu código» a 390 y 1440 px: la línea no empuja nada fuera de la hoja. *(Hechos tsc y lint; la prueba de navegador y la mirada, sin correr todavía: el puerto 3100 lo tenía otra sesión. Ver «Avance de la ejecución».)*
+Expected: PASS. Mirar «Escribe tu código» a 390 y 1440 px: la línea no empuja nada fuera de la hoja. *(Corrida el 2026-12-02: 21 de 21 en verde. Mirada a 390 y 1440 px: la línea queda dentro de la hoja, centrada y sin caja.)*
 
 ```bash
 git add src/lib/alumna/auth-messages.ts src/app/alumna/entrar/code-step.tsx tests/e2e/entrar.alumna.ts
@@ -2309,9 +2309,9 @@ Expected: la suite de lógica completa pasa, sin errores. (Las pruebas de navega
 
   *Hecho el 2026-12-01:* `git merge reservas-2` trajo el servidor del 2d (`9ba0dd7`); con él, `de80ce3` cambió un comentario de `src/lib/booking/freeze-list.ts` que nombraba la tabla de salud (la prueba no se aflojó) y `bb8008d` ajustó la prueba del contacto. Spec en `2b54754`.
 
-- [ ] **Step 5: Unir a `reservas-2` (en local).** `git checkout reservas-2` no se hace aquí (otra carpeta lo tiene): correr otra vez el Step 1 y después, en la carpeta donde esté `reservas-2`, unir `reservas-2f` **solo si el usuario lo aprueba** en ese momento. Si no hay carpeta con `reservas-2` libre, avisar al usuario y dejarlo para la tarea 16. Nada se sube ni va a `main`.
+- [x] **Step 5: Unir a `reservas-2` (en local).** *(Hecho el 2026-12-01 con el OK del usuario en su prompt: `4822719`, `--no-ff`, en `lumaeservas`.)* `git checkout reservas-2` no se hace aquí (otra carpeta lo tiene): correr otra vez el Step 1 y después, en la carpeta donde esté `reservas-2`, unir `reservas-2f` **solo si el usuario lo aprueba** en ese momento. Si no hay carpeta con `reservas-2` libre, avisar al usuario y dejarlo para la tarea 16. Nada se sube ni va a `main`.
 
-- [ ] **Step 6: Anotar.** En `..\..\RUTA-EJECUCION-2.md`, en «Después de C4» y en la tabla «Ramas y worktrees», anotar: «Servidor del 2f-cuenta hecho (fecha, commit); las pantallas esperan a Fable». Commit en `luma-docs` (la carpeta `luma`) solo de ese archivo.
+- [x] **Step 6: Anotar.** *(Hecho: luma-docs `79f3ef0`.)* En `..\..\RUTA-EJECUCION-2.md`, en «Después de C4» y en la tabla «Ramas y worktrees», anotar: «Servidor del 2f-cuenta hecho (fecha, commit); las pantallas esperan a Fable». Commit en `luma-docs` (la carpeta `luma`) solo de ese archivo.
 
 ---
 
@@ -2747,7 +2747,7 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 - El tope por alumna tiene nombre propio, `CODES_PER_STUDENT`.
 - La prueba del contacto («el contacto del estudio no está escrito en el código») se arma con los datos de arranque, y también busca la calle sola («Av. Las Torres»).
 
-**Sin correr todavía:** las pruebas de navegador de `entrar` (Conócete de la Task 7 y la línea nueva de la 9b): el puerto 3100 lo tenía otra sesión. Correrlas antes de las pantallas (Task 11) o al unir.
+**Pruebas de navegador de `entrar`** (Conócete de la Task 7 y la línea nueva de la 9b): no se pudieron correr el 2026-12-01 porque el 2c tenía el puerto 3100; corridas el 2026-12-02 sobre `27312da`: 21 de 21 en verde, a 390 y 1440 px, y la línea nueva mirada en los dos anchos (dentro de la hoja, centrada, sin caja).
 
 **Para unir con las otras ramas** (lo vio la revisión final con `git merge-tree`):
 
