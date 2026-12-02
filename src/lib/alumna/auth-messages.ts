@@ -13,13 +13,16 @@ export const GOOGLE_FAILED = 'No pudimos entrar con Google. Intenta de nuevo o u
 /** Debajo de «Escribe tu código» y del código para cambiar el correo: dónde buscarlo si no llega. */
 export const CODE_NOT_ARRIVED = '¿No te llega? Búscalo en Spam o en Promociones.';
 
+/** El código con el que el servidor avisa que la cuenta está en pausa (ALUMNA_AUTH_ERRORS.inactive). */
+export const ACCOUNT_PAUSED_CODE = 'CUENTA_DESACTIVADA';
+
 const BY_CODE: Record<string, string> = {
   // El texto que eligió el usuario el 2026-12-01.
   INVALID_OTP: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?',
   OTP_EXPIRED: 'Ese código ya venció. Pide uno nuevo y listo.',
   // Al cuarto intento el código deja de servir (src/lib/alumna-auth.ts).
   TOO_MANY_ATTEMPTS: 'Ese código ya no sirve. Pide uno nuevo.',
-  CUENTA_DESACTIVADA: ACCOUNT_PAUSED,
+  [ACCOUNT_PAUSED_CODE]: ACCOUNT_PAUSED,
   DEMASIADOS_CODIGOS: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.',
 };
 
@@ -35,7 +38,7 @@ export function googleReturn(error: string | string[] | undefined, googleOn: boo
   const code = Array.isArray(error) ? error[0] : error;
   // Sin Google encendido nadie regresa de Google: una dirección con ?error=… escrita a mano no dice nada.
   if (!code || !googleOn) return null;
-  return code === 'CUENTA_DESACTIVADA' ? 'pausa' : 'fallo';
+  return code === ACCOUNT_PAUSED_CODE ? 'pausa' : 'fallo';
 }
 
 /** Un error de entrar, en palabras para la alumna. */

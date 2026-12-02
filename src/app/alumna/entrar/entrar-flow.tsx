@@ -10,6 +10,7 @@ import { entryStateAction } from '../_acciones/entrada';
 import { CodeStep } from './code-step';
 import { ConoceteStep } from './conocete-step';
 import { EmailStep } from './email-step';
+import { InAppStep } from './in-app-step';
 import { ProfileStep } from './profile-step';
 
 export type Account = { email: string; name: string; lastName: string };
@@ -45,6 +46,8 @@ type Props = {
   inApp: InApp;
   /** Regresó de Google con un error: su cuenta está en pausa o Google falló. */
   googleError: GoogleError;
+  /** Los dígitos del WhatsApp del estudio (para «Escribir por WhatsApp» si su cuenta está en pausa). */
+  whatsapp: string | null;
   /** Ya tiene sesión y le falta un paso: empieza en ese paso. */
   start: { account: Account; step: FirstTimeStep } | null;
   /** El horario sin cuenta, que se ve detrás. */
@@ -52,10 +55,12 @@ type Props = {
   consentText: string;
 };
 
-export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad, start, backdrop, consentText }: Props) {
+export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad, whatsapp, start, backdrop, consentText }: Props) {
   // El aviso de Google solo sale al regresar de Google; al pedir un código ya no vuelve.
   const [googleError, setGoogleError] = useState(googleErrorAtLoad);
   const [view, setView] = useState<View>(start ? { kind: 'paso', step: start.step } : { kind: 'correo' });
+  // Dentro de Instagram o Facebook, primero «Ábrela en tu navegador»; si prefiere seguir aquí, pasa al correo.
+  const [stayHere, setStayHere] = useState(false);
   const [email, setEmail] = useState(start?.account.email ?? '');
   const [account, setAccount] = useState<Account>(start?.account ?? { email: '', name: '', lastName: '' });
 
@@ -91,7 +96,8 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
     <>
       {backdrop}
       <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'}>
-        {view.kind === 'correo' ? (
+        {view.kind === 'correo' && inApp && !stayHere ? <InAppStep inApp={inApp} onStay={() => setStayHere(true)} /> : null}
+        {view.kind === 'correo' && !(inApp && !stayHere) ? (
           <EmailStep
             google={google}
             inApp={inApp}
@@ -104,6 +110,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
             }}
             next={next}
             googleError={googleError}
+            whatsapp={whatsapp}
           />
         ) : null}
         {view.kind === 'codigo' ? <CodeStep email={email} onChangeEmail={() => setView({ kind: 'correo' })} onEntered={advance} /> : null}

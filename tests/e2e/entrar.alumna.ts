@@ -159,10 +159,30 @@ test.describe('Entrar', () => {
 test.describe('Entrar, dentro de Instagram', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 356.0.0.24.108 (iPhone16,2; iOS 18_1; es_MX)' });
 
-  test('solo ofrece el código y dice cómo abrirla en el navegador', async ({ page }) => {
+  test('primero dice cómo abrirla en el navegador; si prefiere, sigue con su correo y sin Google', async ({ page }) => {
     await visit(page, '/entrar');
-    await expect(page.getByText('Estás dentro de Instagram.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Continuar con Google' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'Ábrela en tu navegador.' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Copiar la dirección' })).toBeVisible();
+    await hoja.getByRole('button', { name: 'Prefiero seguir aquí con mi correo' }).click();
+    await expect(hoja.getByLabel('Tu correo')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+  });
+});
+
+test.describe('Entrar, sin internet', () => {
+  test('sin internet al pedir el código: el botón queda marcado y el aviso va abajo', async ({ page, context }) => {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    await hoja.getByLabel('Tu correo').fill(correoDe(page, 'sin-red'));
+    await context.setOffline(true);
+    try {
+      await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+      await expect(hoja.getByText('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.')).toBeVisible();
+      await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toHaveAttribute('aria-invalid', 'true');
+    } finally {
+      await context.setOffline(false);
+    }
   });
 });

@@ -22,10 +22,10 @@ export function ALabel({ htmlFor, icon: Icon, children }: { htmlFor: string; ico
 }
 
 /** Lo que falta o está mal en un campo: debajo de él, con un ícono y en tierra (sin caja de color). */
-export function AFieldError({ id, children }: { id: string; children: React.ReactNode }) {
+export function AFieldError({ id, icon: Icon = Info, children }: { id: string; icon?: LucideIcon; children: React.ReactNode }) {
   return (
     <p id={id} role="alert" className="flex items-center gap-2 text-sm leading-[1.4] font-medium text-em">
-      <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
+      <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
       {children}
     </p>
   );

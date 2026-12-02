@@ -1,12 +1,14 @@
 'use client';
 
-import { Info } from 'lucide-react';
+import { Info, WifiOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { AButton } from '@/components/alumna/button';
+import { AButtonError } from '@/components/alumna/button-error';
 import { ACodeInput } from '@/components/alumna/code-input';
 import { ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { authMessage, CODE_NOT_ARRIVED, type AuthError } from '@/lib/alumna/auth-messages';
+import { ALUMNA_NETWORK_ERROR, authMessage, CODE_NOT_ARRIVED, type AuthError } from '@/lib/alumna/auth-messages';
 
 /** Cuánto espera para poder pedir otro código. */
 const RESEND_SECONDS = 30;
@@ -27,6 +29,10 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // El código ya no sirve (venció o se acabaron los intentos): las casillas se apagan y toca pedir otro.
+  const [dead, setDead] = useState(false);
+  // Pedir otro código falló sin internet: el botón queda marcado.
+  const [resendFailed, setResendFailed] = useState(false);
   const [shake, setShake] = useState(0);
   const [sentAgain, setSentAgain] = useState(false);
   const [wait, setWait] = useState(RESEND_SECONDS);
@@ -46,6 +52,11 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     if (failed) {
       setBusy(false);
       setError(authMessage(failed));
+      if (failed.code === 'OTP_EXPIRED' || failed.code === 'TOO_MANY_ATTEMPTS') {
+        setDead(true);
+        setShake((n) => n + 1);
+        return;
+      }
       setShake((n) => n + 1);
       // Los números se quedan a la vista y seleccionados: al escribir, el primero los reemplaza.
       requestAnimationFrame(() => {
@@ -68,13 +79,17 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     // Dos toques seguidos mandarían dos códigos.
     if (resending) return;
     setResending(true);
-    setError(null);
+    setResendFailed(false);
+    if (!dead) setError(null);
     const { error: failed } = await alumnaAuthClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }).catch(offline);
     setResending(false);
     if (failed) {
-      setError(authMessage(failed));
+      if (!failed.status) setResendFailed(true);
+      else setError(authMessage(failed));
       return;
     }
+    setError(null);
+    setDead(false);
     setCode('');
     setSentAgain(true);
     setWait(RESEND_SECONDS);
@@ -84,7 +99,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
     <>
       <ASheetHeader title="Escribe tu código." lead={`Lo mandamos a ${email}.`} />
       <div className="flex flex-col gap-3">
-        <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
+        <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         {error ? (
           <p id="codigo-error" role="alert" className="flex items-center justify-center gap-2 text-center text-sm leading-[1.4] font-medium text-em">
             <Info aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
@@ -95,18 +110,36 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
       <p role="status" className="text-center text-sm text-(--a-txt2) empty:hidden">
         {busy ? 'Entrando…' : sentAgain ? 'Te mandamos un código nuevo.' : ''}
       </p>
-      <div className="flex items-center justify-between gap-3">
-        {wait > 0 && !error ? (
-          <span className="text-sm text-(--a-txt2)">Reenviar en 0:{String(wait).padStart(2, '0')}</span>
-        ) : (
-          <ATextLink onClick={resend} disabled={busy}>
-            Enviarme otro código
+      {dead ? (
+        <>
+          <div className="flex flex-col gap-2">
+            <AButton block onClick={resend} loading={resending} failed={resendFailed} aria-describedby={resendFailed ? 'reenvio-falla' : undefined}>
+              Enviarme otro código
+            </AButton>
+            {resendFailed ? (
+              <AButtonError id="reenvio-falla" icon={WifiOff}>
+                {ALUMNA_NETWORK_ERROR}
+              </AButtonError>
+            ) : null}
+          </div>
+          <div className="flex justify-center">
+            <ATextLink onClick={onChangeEmail}>Cambiar correo</ATextLink>
+          </div>
+        </>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          {wait > 0 && !error ? (
+            <span className="text-sm text-(--a-txt2)">Reenviar en 0:{String(wait).padStart(2, '0')}</span>
+          ) : (
+            <ATextLink onClick={resend} disabled={busy}>
+              Enviarme otro código
+            </ATextLink>
+          )}
+          <ATextLink onClick={onChangeEmail} disabled={busy}>
+            Cambiar correo
           </ATextLink>
-        )}
-        <ATextLink onClick={onChangeEmail} disabled={busy}>
-          Cambiar correo
-        </ATextLink>
-      </div>
+        </div>
+      )}
       <p className="text-center text-sm leading-normal text-(--a-txt2)">{CODE_NOT_ARRIVED}</p>
     </>
   );
