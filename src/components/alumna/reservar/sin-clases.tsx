@@ -60,7 +60,8 @@ export function SinClasesAviso({ lead, palomitas, dia }: Props) {
   useEffect(() => {
     void markNoClassesNoticeAction().catch(() => undefined);
     // La pestaña dice lo que se ve, no «Elige tu lugar».
-    document.title = 'Sin clases';
+    // Con la misma plantilla de src/app/alumna/layout.tsx ('%s · LÜMA Pilates').
+    document.title = 'Sin clases · LÜMA Pilates';
   }, []);
   const ahoraNo = () => {
     setOpen(false);
