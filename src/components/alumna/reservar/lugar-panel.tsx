@@ -95,13 +95,14 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
       {r.tomado ? <ANotice tone="error">Alguien acaba de tomar ese lugar. Elige otro.</ANotice> : null}
       <ANotice icon={Clock}>{clase.nota}</ANotice>
       {r.error ? <ANotice tone="error">{r.error}</ANotice> : null}
-      <div className="flex flex-col items-center gap-2 pt-3">
+      {/* `.pie`: en la hoja lleva 12 px de más arriba; en la columna de computadora, no. */}
+      <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
         {clase.credit.kind === 'ok' ? (
           <>
             <AButton block loading={r.pending} disabled={!r.chosen} onClick={r.reservar}>
               Reservar el lugar {number ?? ''}
             </AButton>
-            <small className="text-sm text-(--a-txt2)">{clase.credit.line}</small>
+            <small className="text-sm leading-[21px] text-(--a-txt2)">{clase.credit.line}</small>
           </>
         ) : (
           <>
@@ -142,7 +143,7 @@ export function LugarRail({ clase }: { clase: Clase }) {
       </div>
       <div className="flex items-center gap-4">
         <CoachAvatar coach={clase.coach} size="l" />
-        <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-col gap-[3px]">
           <span className={ET}>{clase.day.eyebrow}</span>
           <Hora time={clase.time} />
           <span className="text-sm text-(--a-txt2)">
@@ -150,7 +151,7 @@ export function LugarRail({ clase }: { clase: Clase }) {
           </span>
         </span>
       </div>
-      <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">
+      <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 tracking-normal outline-none">
         Elige tu lugar
       </h2>
       <LugarCuerpo clase={clase} r={r} />

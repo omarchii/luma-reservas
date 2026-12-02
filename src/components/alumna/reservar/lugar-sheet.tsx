@@ -20,7 +20,7 @@ export function LugarSheet({ clase }: { clase: Clase }) {
     <ASheet open={desktop === false} onClose={() => router.push(horarioHref(clase.date, coach))}>
       <ASheetHeader compact step={<p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>} title="Elige tu lugar." />
       <div className="flex flex-wrap gap-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) py-1.5 pr-4 pl-1.5 text-sm font-medium">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) py-1.5 pr-4 pl-2 text-sm font-medium">
           <CoachAvatar coach={clase.coach} size="xs" className="size-6" />
           {clase.coach.short}
         </span>

@@ -100,7 +100,7 @@ export function ASheet({ open, onClose, size = 'sm', children }: ASheetProps) {
           {/* La manija, para arrastrar hacia abajo (solo celular). La ✕ hace lo mismo para quien no arrastra. */}
           <div
             aria-hidden
-            className={cn('-mt-1 flex h-4 shrink-0 touch-none items-center justify-center lg:hidden', closable && 'cursor-grab')}
+            className={cn('-my-1.5 flex h-4 shrink-0 touch-none items-center justify-center lg:hidden', closable && 'cursor-grab')}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerEnd}
@@ -134,7 +134,7 @@ export function ASheetHeader({ step, title, lead, compact = false }: { step?: Re
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           {compact ? step : null}
-          <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
+          <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] tracking-normal text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
             {title}
           </Dialog.Title>
           {lead ? <Dialog.Description className="text-[17px] leading-normal text-(--a-txt2)">{lead}</Dialog.Description> : null}
