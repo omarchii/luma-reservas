@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { student, studentHealth } from '@/db/schema';
-import { HEALTH_CONSENT_VERSION } from '@/lib/alumna/legal';
+import { getLegalTexts } from '@/lib/legal/texts';
 import { normalizePhone } from '@/lib/phone';
 import { parseInput } from '@/lib/validation';
 
@@ -92,19 +92,21 @@ async function markAsked(db: DbOrTx, studentId: string, now: Date) {
  */
 export async function saveHealth(db: Db, studentId: string, raw: unknown, now: Date): Promise<void> {
   const input = parseInput(healthSchema, raw);
+  // La versión del permiso vigente (textosLegales): si el texto cambió, el permiso de antes se renueva con fecha de hoy.
+  const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
   const data = { hasInjury: input.hasInjury, injury: input.injury, pregnant: input.pregnant, emergencyName: input.emergencyName, emergencyPhone: input.emergencyPhone };
   // ¿El permiso guardado sigue en pie? Se lee de la fila que ya está (no de `excluded`, que es lo que llega).
-  const standing = sql`${studentHealth.consentAt} is not null and ${studentHealth.consentWithdrawnAt} is null and ${studentHealth.consentVersion} = ${HEALTH_CONSENT_VERSION}`;
+  const standing = sql`${studentHealth.consentAt} is not null and ${studentHealth.consentWithdrawnAt} is null and ${studentHealth.consentVersion} = ${consentVersion}`;
   await db.transaction(async (tx) => {
     await tx
       .insert(studentHealth)
-      .values({ studentId, ...data, consentAt: now, consentVersion: HEALTH_CONSENT_VERSION, updatedAt: now })
+      .values({ studentId, ...data, consentAt: now, consentVersion, updatedAt: now })
       .onConflictDoUpdate({
         target: studentHealth.studentId,
         set: {
           ...data,
           consentAt: sql`case when ${standing} then ${studentHealth.consentAt} else excluded.consent_at end`,
-          consentVersion: HEALTH_CONSENT_VERSION,
+          consentVersion,
           consentWithdrawnAt: null,
           updatedAt: now,
         },

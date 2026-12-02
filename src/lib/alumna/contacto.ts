@@ -8,7 +8,7 @@ import { readAllSettings } from '@/lib/settings/service';
  * publicación): en la app se ve al guardar. Un dato que falta sale vacío y su pieza no se pinta.
  */
 export type StudioContact = {
-  /** "+52 998 407 8307" y su liga para llamar. */
+  /** "+52 998 123 4567" y su liga para llamar. */
   telefono: { texto: string; url: string } | null;
   /** Para leerlo y para armar la liga de WhatsApp (`whatsappLink`). */
   whatsapp: { texto: string; digits: string } | null;

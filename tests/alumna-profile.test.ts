@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { student } from '@/db/schema';
+import { setting, student } from '@/db/schema';
 import { TERMS_VERSION } from '@/lib/alumna/legal';
 import { isProfileComplete, saveProfile, splitName, updateProfile } from '@/lib/alumna/profile';
 import { loadAlumna } from '@/lib/alumna/student';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { createTestDb } from './helpers/db';
 
 // 25 de noviembre, 10:30 PM en Cancún (UTC-5): en UTC ya es 26.
@@ -74,6 +75,12 @@ describe('guardar sus datos', () => {
 
   it('si la cuenta no existe, lo dice sin tecnicismos', async () => {
     await expect(saveProfile(db, 'no-existe', DATOS, NOW)).rejects.toMatchObject({ message: 'No encontramos tu cuenta. Entra de nuevo.' });
+  });
+
+  it('la versión que acepta es la de los textos legales vigentes', async () => {
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: { ...DEFAULT_LEGAL_TEXTS, version: '2027-01' } });
+    await saveProfile(db, id, DATOS, NOW);
+    expect((await row()).termsVersion).toBe('2027-01');
   });
 });
 

@@ -2,9 +2,9 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DbOrTx } from '@/db';
 import { student } from '@/db/schema';
-import { TERMS_VERSION } from '@/lib/alumna/legal';
 import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
+import { getLegalTexts } from '@/lib/legal/texts';
 import { normalizePhone } from '@/lib/phone';
 import { parseInput } from '@/lib/validation';
 
@@ -57,15 +57,11 @@ export async function saveProfile(db: DbOrTx, studentId: string, raw: unknown, n
   assertBirthDate(input.birthDate, now);
   const [current] = await db.select({ termsAcceptedAt: student.termsAcceptedAt, memberSince: student.memberSince }).from(student).where(eq(student.id, studentId));
   if (!current) throw new UserFacingError('No encontramos tu cuenta. Entra de nuevo.');
+  // Los términos se aceptan una vez, con la versión vigente de los textos legales. Cambiar un dato después no la mueve.
+  const terms = current.termsAcceptedAt ? {} : { termsAcceptedAt: now, termsVersion: (await getLegalTexts(db)).version };
   await db
     .update(student)
-    .set({
-      ...input,
-      // Los términos se aceptan una vez. Cambiar un dato después no mueve esa fecha.
-      ...(current.termsAcceptedAt ? {} : { termsAcceptedAt: now, termsVersion: TERMS_VERSION }),
-      memberSince: current.memberSince ?? today,
-      updatedAt: now,
-    })
+    .set({ ...input, ...terms, memberSince: current.memberSince ?? today, updatedAt: now })
     .where(eq(student.id, studentId));
 }
 

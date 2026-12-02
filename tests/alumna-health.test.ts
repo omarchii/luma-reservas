@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { student, studentHealth } from '@/db/schema';
+import { setting, student, studentHealth } from '@/db/schema';
 import { getHealth, needsHealthPrompt, saveHealth, skipHealth, withdrawHealth } from '@/lib/alumna/health';
 import { HEALTH_CONSENT_VERSION } from '@/lib/alumna/legal';
 import { loadAlumna } from '@/lib/alumna/student';
+import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { createTestDb } from './helpers/db';
 
 const NOW = new Date('2026-11-25T15:00:00Z');
@@ -108,6 +109,15 @@ describe('guardar lo de salud', () => {
   it('si llega algo que no es un formulario, el error va en español', async () => {
     await expect(saveHealth(db, id, null, NOW)).rejects.toMatchObject({ message: 'Revisa los datos.' });
     expect(await row()).toBeUndefined();
+  });
+
+  it('si el texto del permiso cambió en los textos legales, guardar lo renueva con su versión', async () => {
+    await saveHealth(db, id, SALUD, NOW);
+    await db.insert(setting).values({ key: LEGAL_TEXTS_KEY, value: { ...DEFAULT_LEGAL_TEXTS, permisoSalud: { version: '2027-01', texto: 'Texto revisado por el abogado.' } } });
+    await saveHealth(db, id, SALUD, LATER);
+    const h = await row();
+    expect(h).toMatchObject({ consentVersion: '2027-01', consentWithdrawnAt: null });
+    expect(h.consentAt?.toISOString()).toBe(LATER.toISOString());
   });
 });
 

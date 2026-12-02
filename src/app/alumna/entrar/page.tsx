@@ -2,11 +2,13 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Vitrina } from '@/components/alumna/vitrina';
+import { db } from '@/db';
 import { googleEnabled } from '@/lib/alumna-auth';
 import { inAppBrowser } from '@/lib/alumna/in-app';
 import { splitName } from '@/lib/alumna/profile';
 import { safeReturn } from '@/lib/alumna/safe-return';
 import { getAlumna } from '@/lib/alumna/session';
+import { getLegalTexts } from '@/lib/legal/texts';
 import { EntrarFlow } from './entrar-flow';
 
 export const metadata: Metadata = { title: 'Entrar' };
@@ -33,6 +35,7 @@ export default async function EntrarPage({ searchParams }: { searchParams: Promi
       // Better Auth regresa con ?error=… (unable_to_create_user, unable_to_create_session…) a nuestro errorCallbackURL.
       googleFailed={googleEnabled() && !!error}
       start={start}
+      consentText={(await getLegalTexts(db)).permisoSalud.texto}
       backdrop={
         <Vitrina>
           {/* El 2c pone aquí el horario de la semana y los precios. */}
