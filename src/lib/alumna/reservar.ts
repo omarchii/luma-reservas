@@ -5,7 +5,14 @@ import { ClassFullError, PlaceTakenError } from '@/lib/booking/core';
 import { parseInput } from '@/lib/validation';
 import { loadClase, type Seat } from './clase';
 
-const reservarSchema = z.object({ classId: z.string({ error: 'Elige una clase.' }).min(1, 'Elige una clase.'), reformerId: z.string().min(1).optional() });
+// Todo con su mensaje en español: lo que diga zod le llega a la alumna tal cual (`parseInput`).
+const reservarSchema = z.object(
+  {
+    classId: z.string({ error: 'Elige una clase.' }).min(1, 'Elige una clase.'),
+    reformerId: z.string({ error: 'Elige un lugar.' }).min(1, 'Elige un lugar.').optional(),
+  },
+  { error: 'Elige una clase.' },
+);
 
 export type ReservarResult =
   | { kind: 'hecha'; classId: string; reformerNumber: number }
@@ -31,8 +38,9 @@ export async function reservar(db: Db, studentId: string, raw: unknown, now: Dat
     if (!(err instanceof PlaceTakenError) && !(err instanceof ClassFullError)) throw err;
     const clase = await loadClase(db, input.classId, studentId, now);
     const seats = clase?.seats ?? [];
-    // `book` manda: si dijo «llena», la clase está llena aunque esta lectura vea un lugar que `book` ya le pasó a la
-    // siguiente de la fila (el caso pasajero de `takenReformers`). Y si al releer ya no queda ninguno, también.
+    // `book` manda: si dijo «llena», la clase está llena aunque al releer se vea un lugar que se acaba de soltar
+    // (otra canceló justo después). Una oferta vencida con alguien en la fila no llega aquí como lugar libre:
+    // `settleDueOffers` guarda la oferta nueva antes de la transacción de `book`. Si al releer no queda ninguno, también.
     const llena = err instanceof ClassFullError || !seats.some((s) => s.free);
     return { kind: 'tomado', seats, suggestedId: llena ? null : (clase?.suggestedId ?? null), llena };
   }

@@ -1,13 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { studentPackage } from '@/db/schema';
+import { booking, reformer, studentPackage, waitlistEntry } from '@/db/schema';
 import { loadHecha, quedanDe } from '@/lib/alumna/hecha';
 import { markNoClassesNotice, noClassesNoticeDue, readPreferences, saveScheduleView } from '@/lib/alumna/preferencias';
 import { reservar } from '@/lib/alumna/reservar';
 import { lastPackage, noClassesLead, palomitas } from '@/lib/alumna/sin-clases';
 import { book } from '@/lib/booking/book';
-import { balanceOf } from '@/lib/booking/core';
+import { ClassFullError, balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { UserFacingError } from '@/lib/errors';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -61,8 +62,71 @@ describe('reservar desde la app', () => {
     expect(await balanceOf(db, pkg)).toBe(12);
   });
 
-  it('lo demás sale como error para la alumna', async () => {
-    await expect(reservar(db, sofia, { nada: 1 }, NOW)).rejects.toBeInstanceOf(UserFacingError);
+  it('si la oferta de otra venció y hay alguien esperando, el lugar es de la que espera y la clase queda llena', async () => {
+    for (let n = 1; n <= 4; n++) {
+      const id = await makeStudent(db, `Otra ${n}`);
+      await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+      await book(db, alumna(id), { studentId: id, classId: cls, reformerId: reformerId(n) }, NOW);
+    }
+    // Ana tenía apartado el 5 y se le acaba de vencer; Bea espera en la fila y sí puede tomarlo.
+    const ana = await makeStudent(db, 'Ana');
+    const bea = await makeStudent(db, 'Bea');
+    await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '12' }, NOW);
+    await db.insert(waitlistEntry).values({ classId: cls, studentId: ana, status: 'ofrecida', reformerId: reformerId(5), offeredAt: NOW, offerExpiresAt: new Date(NOW.getTime() - 60_000) });
+    await db.insert(waitlistEntry).values({ classId: cls, studentId: bea, status: 'esperando' });
+    const r = await reservar(db, sofia, { classId: cls, reformerId: reformerId(5) }, NOW);
+    expect(r).toMatchObject({ kind: 'tomado', suggestedId: null, llena: true });
+    const [entry] = await db.select({ status: waitlistEntry.status, reformerId: waitlistEntry.reformerId }).from(waitlistEntry).where(eq(waitlistEntry.studentId, bea));
+    expect(entry).toEqual({ status: 'ofrecida', reformerId: reformerId(5) });
+    expect(await balanceOf(db, pkg)).toBe(12);
+  });
+
+  it('si `book` dice «llena», manda aunque al releer ya se vea un lugar libre', async () => {
+    // Una carrera: justo después de que `book` contestó «llena», otra cancela. La pantalla dice lo que dijo `book`.
+    const filled: string[] = [];
+    for (let n = 1; n <= 5; n++) {
+      const id = await makeStudent(db, `Otra ${n}`);
+      await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+      filled.push((await book(db, alumna(id), { studentId: id, classId: cls, reformerId: reformerId(n) }, NOW)).bookingId);
+    }
+    const racing = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === 'transaction') {
+          return async (fn: Parameters<Db['transaction']>[0]) => {
+            try {
+              return await target.transaction(fn);
+            } catch (err) {
+              if (err instanceof ClassFullError) await target.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, filled[1]));
+              throw err;
+            }
+          };
+        }
+        const v = Reflect.get(target, prop, receiver);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+    });
+    const r = await reservar(racing, sofia, { classId: cls, reformerId: reformerId(5) }, NOW);
+    expect(r).toMatchObject({ kind: 'tomado', suggestedId: null, llena: true });
+    if (r.kind === 'tomado') expect(r.seats.find((s) => s.number === 2)!.free).toBe(true);
+    expect(await balanceOf(db, pkg)).toBe(12);
+  });
+
+  it('un reformer que no existe o que no está en uso sale como lugar tomado, sin gastar clase', async () => {
+    const inventado = await reservar(db, sofia, { classId: cls, reformerId: randomUUID() }, NOW);
+    expect(inventado).toMatchObject({ kind: 'tomado', llena: false });
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, reformerId(5)));
+    const fueraDeUso = await reservar(db, sofia, { classId: cls, reformerId: reformerId(5) }, NOW);
+    expect(fueraDeUso).toMatchObject({ kind: 'tomado', llena: false });
+    if (fueraDeUso.kind === 'tomado') expect(fueraDeUso.seats.some((s) => s.number === 5)).toBe(false);
+    expect(await balanceOf(db, pkg)).toBe(12);
+  });
+
+  it('lo demás sale como error para la alumna, siempre en español', async () => {
+    await expect(reservar(db, sofia, { nada: 1 }, NOW)).rejects.toThrow('Elige una clase.');
+    await expect(reservar(db, sofia, null, NOW)).rejects.toThrow('Elige una clase.');
+    await expect(reservar(db, sofia, { classId: cls, reformerId: 5 }, NOW)).rejects.toThrow('Elige un lugar.');
+    await expect(reservar(db, sofia, { classId: cls, reformerId: '' }, NOW)).rejects.toThrow('Elige un lugar.');
+    await expect(reservar(db, sofia, { classId: cls, reformerId: '' }, NOW)).rejects.toBeInstanceOf(UserFacingError);
     const nora = await makeStudent(db, 'Nora');
     await expect(reservar(db, nora, { classId: cls }, NOW)).rejects.toThrow('No te quedan clases para este día.');
   });
@@ -95,6 +159,12 @@ describe('la reserva hecha', () => {
   it('sin una reserva suya en pie, no hay reserva hecha', async () => {
     expect(await loadHecha(db, cls, sofia, NOW, { storage })).toBeNull();
     expect(await loadHecha(db, 'x', sofia, NOW, { storage })).toBeNull();
+    // La reserva de otra en esa clase no es la suya.
+    const mariana = await makeStudent(db, 'Mariana');
+    await grantPackage(db, SISTEMA, { studentId: mariana, typeKey: '12' }, NOW);
+    await book(db, alumna(mariana), { studentId: mariana, classId: cls }, NOW);
+    expect(await loadHecha(db, cls, mariana, NOW, { storage })).not.toBeNull();
+    expect(await loadHecha(db, cls, sofia, NOW, { storage })).toBeNull();
   });
 
   it.each([
@@ -112,6 +182,8 @@ describe('Día o Semana, y el aviso de «sin clases»', () => {
     await saveScheduleView(db, sofia, 'semana');
     expect((await readPreferences(db, sofia)).scheduleView).toBe('semana');
     await expect(saveScheduleView(db, sofia, 'mes')).rejects.toBeInstanceOf(UserFacingError);
+    await expect(saveScheduleView(db, sofia, 'mes')).rejects.toThrow('Elige día o semana.');
+    await expect(saveScheduleView(db, sofia, undefined)).rejects.toThrow('Elige día o semana.');
   });
 
   it('el aviso sale una vez cada vez que se le acaban las clases', async () => {
