@@ -5,6 +5,7 @@ import { Check, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { cn } from '@/lib/utils';
 import { AButton, aButton } from '@/components/alumna/button';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
@@ -68,7 +69,7 @@ function Boleto({ hecha }: { hecha: Hecha }) {
 
 function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name: string; device: InstallDevice | null; onInstalar: () => void }) {
   return (
-    <div className="flex flex-col gap-6 px-6 pt-[calc(env(safe-area-inset-top)+24px)] pb-8 lg:hidden">
+    <div className="flex flex-col gap-4 px-6 pt-[calc(env(safe-area-inset-top)+24px)] pb-8 lg:hidden">
       <div className="a-sube flex items-center gap-3.5">
         <Sello />
         <div className="flex min-w-0 flex-col gap-1.5">
@@ -77,11 +78,11 @@ function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name:
         </div>
       </div>
       <Boleto hecha={hecha} />
-      <Link href="/mis-clases" className={aButton({ block: true })}>
+      <Link href="/mis-clases" className={cn(aButton({ block: true }), 'a-sube')} style={{ '--i': 2 } as CSSProperties}>
         Ver mis clases
       </Link>
       {device ? (
-        <button type="button" onClick={onInstalar} className="a-sube flex items-center gap-3 rounded-[24px] bg-(--a-card) p-4 text-left shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink" style={{ '--i': 2 } as CSSProperties}>
+        <button type="button" onClick={onInstalar} className="a-sube flex items-center gap-3 rounded-[24px] bg-(--a-card) p-4 text-left shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink" style={{ '--i': 3 } as CSSProperties}>
           <IcoApp />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <b className="font-medium">Pon LÜMA en tu celular</b>
@@ -92,7 +93,7 @@ function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name:
           </span>
         </button>
       ) : null}
-      <ul className="flex flex-col gap-3">
+      <ul className="a-sube flex flex-col gap-3" style={{ '--i': 3 } as CSSProperties}>
         {hecha.notas.map((n) => (
           <li key={n} className="flex items-center gap-3 rounded-[16px] bg-(--a-card) px-4 py-3 text-sm font-medium">
             <i aria-hidden className="size-2 shrink-0 rounded-full bg-em-photo" />
@@ -100,7 +101,7 @@ function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name:
           </li>
         ))}
       </ul>
-      {/* El 4 pone aquí «Invita a una amiga» (spec, sección 1: `hecha`). */}
+      {/* El 4 pone aquí «Invita a una amiga» (spec, sección 1: `hecha`; el diseño no la dibuja: `hecha.inv`, pantallas.js renglón 1414). */}
     </div>
   );
 }
@@ -133,11 +134,11 @@ function HechaVentana({ hecha, name, open, onLeave }: { hecha: Hecha; name: stri
               </span>
             </div>
           </div>
-          <div className="a-talon flex flex-col items-center justify-center gap-2.5 rounded-[4px_24px_24px_4px] bg-ink">
-            <span className="grid h-28 w-24 place-items-center rounded-t-full rounded-b-[14px] bg-background">
+          <div role="group" aria-label={`Tu reformer ${hecha.reformer}`} className="a-talon flex flex-col items-center justify-center gap-2.5 rounded-[4px_24px_24px_4px] bg-ink">
+            <span aria-hidden className="grid h-28 w-24 place-items-center rounded-t-full rounded-b-[14px] bg-background">
               <span className="font-heading text-[60px] leading-none">{hecha.reformer}</span>
             </span>
-            <p className="text-xs leading-[18px] font-semibold tracking-[.2em] text-background/80 uppercase">Tu reformer</p>
+            <p aria-hidden className="text-xs leading-[18px] font-semibold tracking-[.2em] text-background/80 uppercase">Tu reformer</p>
           </div>
         </div>
         <p className="text-sm text-(--a-txt2)">{hecha.frase}</p>
@@ -147,7 +148,7 @@ function HechaVentana({ hecha, name, open, onLeave }: { hecha: Hecha; name: stri
             Seguir en el horario
           </AButton>
         </div>
-        {/* El 4 pone aquí «Invita a una amiga» (spec, sección 1). */}
+        {/* El 4 pone aquí «Invita a una amiga» (spec, sección 1; el diseño no la dibuja: `hecha.inv`, pantallas.js renglón 1414). */}
       </div>
     </AModal>
   );

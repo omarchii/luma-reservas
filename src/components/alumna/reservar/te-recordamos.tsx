@@ -4,7 +4,7 @@ import { Bell } from 'lucide-react';
 import { useState } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { AModal, AModalDescription, AModalTitle } from '@/components/alumna/modal';
-import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import type { Hecha } from '@/lib/alumna/hecha';
 import { cn } from '@/lib/utils';
 import { pedirPermisoDeAvisos } from './permiso-avisos';
@@ -52,7 +52,7 @@ export function TeRecordamos({ open, desktop, hecha, onDone }: Props) {
     onDone();
   };
   const botones = (
-    <div className="flex flex-col gap-2 pt-1">
+    <>
       <AButton block loading={pidiendo} onClick={si}>
         <Bell aria-hidden strokeWidth={1.6} />
         Sí, avísame
@@ -60,7 +60,7 @@ export function TeRecordamos({ open, desktop, hecha, onDone }: Props) {
       <AButton block variant="outline" onClick={onDone}>
         Ahora no
       </AButton>
-    </div>
+    </>
   );
   if (desktop) {
     const mac = !/Windows/.test(navigator.userAgent);
@@ -76,7 +76,7 @@ export function TeRecordamos({ open, desktop, hecha, onDone }: Props) {
             <p className="text-sm text-(--a-txt2)">Así se ve en {mac ? 'tu Mac' : 'Windows'}</p>
             <Ejemplo sistema={mac ? 'mac' : 'windows'} texto={hecha.ejemplo} />
           </div>
-          {botones}
+          <div className="flex flex-col gap-2 pt-1">{botones}</div>
         </div>
       </AModal>
     );
@@ -93,7 +93,7 @@ export function TeRecordamos({ open, desktop, hecha, onDone }: Props) {
           {hecha.ejemplo}
         </span>
       </div>
-      {botones}
+      <ASheetFooter className="items-stretch">{botones}</ASheetFooter>
     </ASheet>
   );
 }

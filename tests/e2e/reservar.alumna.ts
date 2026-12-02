@@ -129,7 +129,6 @@ for (const [proyecto, ancho] of ANCHOS) {
   });
 }
 
-
 // Tras la primera reserva (lecturas 13 y 14). Nueva no reservó en «Lugar tomado» ni en «Clase llena», así que esta es su primera.
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`La primera reserva (${ancho})`, () => {
@@ -151,7 +150,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       if (esComputadora(page)) {
         const ventana = page.getByRole('dialog', { name: 'Te esperamos, Nueva.' });
         await expect(ventana).toBeVisible();
-        await expect(ventana.getByText('Tu reformer')).toBeVisible();
+        await expect(ventana.getByRole('group', { name: /^Tu reformer \d+$/ })).toBeVisible();
+        // Reservar sigue encendido en el menú de un lado (con la ventana abierta el menú queda oculto para el lector).
+        await expect(page.getByRole('complementary', { name: 'Menú', includeHidden: true }).getByRole('link', { name: 'Reservar', includeHidden: true })).toHaveAttribute('aria-current', 'page');
         await revisarAccesibilidad(page);
         await ventana.getByRole('button', { name: 'Seguir en el horario' }).click();
         await expect(avisos).toBeVisible();

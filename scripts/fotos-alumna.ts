@@ -2,6 +2,7 @@
  * La foto fija de la app de la alumna (public/reservas), a partir de las de la web. Se corre a mano cuando cambie:
  *   pnpm exec tsx scripts/fotos-alumna.ts <carpeta de la web>
  * - estudio-arcos.webp: la columna del estudio en el horario sin cuenta de computadora (`pubPc` en el diseño).
+ * - fundadoras.webp: la foto del boleto de Reserva hecha.
  */
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
