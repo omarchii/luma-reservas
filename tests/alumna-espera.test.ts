@@ -1,14 +1,15 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { setting, studentPackage } from '@/db/schema';
-import { loadEspera, loadFilas, ofertaUsa } from '@/lib/alumna/espera';
+import { booking, setting, studentPackage } from '@/db/schema';
+import { SIN_CLASE_AL_TOMAR, YA_TOMADO, anotarme, loadEspera, loadFilas, ofertaUsa, salirDeLista, tomarLugar } from '@/lib/alumna/espera';
 import { loadHorario } from '@/lib/alumna/horario';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { expireOffers } from '@/lib/booking/clock';
+import { loadPackages } from '@/lib/booking/core';
 import type { PackageView } from '@/lib/booking/decide';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
@@ -248,6 +249,92 @@ describe('con la base', () => {
       expect(await de(cls, new Date(T.getTime() + MIN))).toMatchObject({ state: 'llena', lista: 'ofrecida' });
       // Pasada su hora, ya no.
       expect((await de(cls, new Date(T.getTime() + 31 * MIN))).lista).toBeNull();
+    });
+  });
+
+  describe('anotarse, salir y tomar el lugar', () => {
+    const misReservas = async (id: string) => (await db.select().from(booking).where(and(eq(booking.classId, cls), eq(booking.studentId, id)))).filter((b) => b.status === 'reservada');
+    const saldo = async (id: string) => (await loadPackages(db, id)).reduce((s, p) => s + p.balance, 0);
+
+    it('anotarse no cuesta; sin clase elegida, en español', async () => {
+      const { entryId } = await anotarme(db, sofia, { classId: cls }, NOW);
+      expect((await espera(sofia))!.entryId).toBe(entryId);
+      expect(await saldo(sofia)).toBe(12);
+      await expect(anotarme(db, sofia, {}, NOW)).rejects.toThrow('Elige una clase.');
+      await expect(anotarme(db, sofia, null, NOW)).rejects.toThrow('Elige una clase.');
+    });
+
+    it('tomar el lugar: descuenta una clase, reserva ese reformer y la fila ya no cuenta', async () => {
+      const { entryId } = await anotarme(db, sofia, { classId: cls }, NOW);
+      await liberar();
+      const ahora = new Date(T.getTime() + 5 * MIN);
+      expect(await tomarLugar(db, sofia, { entryId }, ahora)).toEqual({ kind: 'hecha', classId: cls, reformerNumber: llena[0].reformerNumber });
+      expect(await saldo(sofia)).toBe(11);
+      expect(await misReservas(sofia)).toHaveLength(1);
+      // Su fila quedó «aceptada»: ya no está en la lista (la página enseña «Ya tienes lugar», lectura 9).
+      expect((await espera(sofia, ahora))!.estado).toBe('nada');
+    });
+
+    it('tocar dos veces «Tomar mi lugar»: la segunda dice lo mismo y no descuenta otra vez', async () => {
+      const { entryId } = await anotarme(db, sofia, { classId: cls }, NOW);
+      await liberar();
+      const a = await tomarLugar(db, sofia, { entryId }, new Date(T.getTime() + 5 * MIN));
+      const b = await tomarLugar(db, sofia, { entryId }, new Date(T.getTime() + 6 * MIN));
+      expect(b).toEqual(a);
+      expect(await saldo(sofia)).toBe(11);
+      expect(await misReservas(sofia)).toHaveLength(1);
+    });
+
+    it('tomarlo tarde: se acabó el tiempo y no descuenta nada', async () => {
+      const { entryId } = await anotarme(db, sofia, { classId: cls }, NOW);
+      await liberar();
+      expect(await tomarLugar(db, sofia, { entryId }, new Date(T.getTime() + 31 * MIN))).toEqual({ kind: 'tiempo' });
+      expect(await saldo(sofia)).toBe(12);
+      expect(await misReservas(sofia)).toHaveLength(0);
+    });
+
+    it('sin clase para ese día al tomarlo: no descuenta y el lugar pasa a la siguiente', async () => {
+      const una = await makeStudent(db, 'Una');
+      await grantPackage(db, SISTEMA, { studentId: una, typeKey: 'muestra' }, NOW);
+      const { entryId } = await anotarme(db, una, { classId: cls }, NOW);
+      await anotarme(db, mariana, { classId: cls }, NOW);
+      await liberar();
+      // Mientras tanto usa su única clase en otra.
+      const otra = await makeClass(db, studio, '2026-11-25', '19:00');
+      await book(db, alumna(una), { studentId: una, classId: otra }, T);
+      expect(await tomarLugar(db, una, { entryId }, new Date(T.getTime() + MIN))).toEqual({ kind: 'sin_clase', text: SIN_CLASE_AL_TOMAR });
+      expect(await saldo(una)).toBe(0);
+      expect((await espera(mariana, new Date(T.getTime() + MIN)))!.estado).toBe('ofrecida');
+    });
+
+    it('«No lo quiero»: suelta el lugar de una vez y pasa a la siguiente; tocar otra vez no es error', async () => {
+      const { entryId } = await anotarme(db, sofia, { classId: cls }, NOW);
+      await anotarme(db, mariana, { classId: cls }, NOW);
+      await liberar();
+      expect(await salirDeLista(db, sofia, { entryId }, new Date(T.getTime() + MIN))).toEqual({ kind: 'fuera' });
+      expect((await espera(mariana, new Date(T.getTime() + MIN)))!.estado).toBe('ofrecida');
+      expect(await salirDeLista(db, sofia, { entryId }, new Date(T.getTime() + 2 * MIN))).toEqual({ kind: 'fuera' });
+      expect(await saldo(sofia)).toBe(12);
+    });
+
+    it('«No lo quiero» después de tomar el lugar en otro aparato: no suelta nada y se lo dice', async () => {
+      const { entryId } = await anotarme(db, sofia, { classId: cls }, NOW);
+      await liberar();
+      await tomarLugar(db, sofia, { entryId }, new Date(T.getTime() + MIN));
+      expect(await salirDeLista(db, sofia, { entryId }, new Date(T.getTime() + 2 * MIN))).toEqual({ kind: 'ya_tomado', classId: cls, reformerNumber: llena[0].reformerNumber });
+      expect(await misReservas(sofia)).toHaveLength(1);
+      expect(await saldo(sofia)).toBe(11);
+      expect(YA_TOMADO).toBe('Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.');
+    });
+
+    it('la fila de otra alumna no existe para ella', async () => {
+      const { entryId } = await anotarme(db, mariana, { classId: cls }, NOW);
+      await liberar();
+      await expect(tomarLugar(db, sofia, { entryId }, T)).rejects.toThrow('Ya no estás en esa lista.');
+      await expect(tomarLugar(db, sofia, {}, T)).rejects.toThrow('Ya no estás en esa lista.');
+      // Salir de una fila ajena no hace nada (y no dice nada).
+      expect(await salirDeLista(db, sofia, { entryId }, T)).toEqual({ kind: 'fuera' });
+      expect((await espera(mariana, T))!.estado).toBe('ofrecida');
     });
   });
 });

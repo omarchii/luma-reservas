@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { classSession, reformer, studentNotification, teamMember, waitlistEntry } from '@/db/schema';
+import { booking, classSession, reformer, studentNotification, teamMember, waitlistEntry } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
 import { availablePackage, loadPackages, takenReformers, usedThatDay, type ClassRow } from '@/lib/booking/core';
 import { modoEspera, pickPackage, type PackageView } from '@/lib/booking/decide';
@@ -8,10 +9,10 @@ import { tiempoKey } from '@/lib/booking/notices';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime, timeLabel } from '@/lib/booking/time';
-import { SIN_CLASE_PARA_ANOTARSE, TODAVIA_HAY_LUGAR } from '@/lib/booking/waitlist';
+import { NOT_IN_LIST, NotInListError, SIN_CLASE_PARA_ANOTARSE, TODAVIA_HAY_LUGAR, acceptOffer, joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
 import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
-import { isUuid } from '@/lib/validation';
+import { isUuid, parseInput } from '@/lib/validation';
 import { creditFor } from './clase';
 import { loadHorario, type ClassView, type CoachView } from './horario';
 import { errorSummary } from './safe-log';
@@ -253,4 +254,88 @@ export async function loadFilas(db: DbOrTx, studentId: string, now: Date, opts: 
     });
   }
   return out;
+}
+
+// Todo con su mensaje en español: lo que diga zod le llega a la alumna tal cual (`parseInput`).
+const ELIGE_CLASE = 'Elige una clase.';
+const anotarmeSchema = z.object({ classId: z.string({ error: ELIGE_CLASE }).min(1, ELIGE_CLASE) }, { error: ELIGE_CLASE });
+const filaSchema = z.object({ entryId: z.string({ error: NOT_IN_LIST }).min(1, NOT_IN_LIST) }, { error: NOT_IN_LIST });
+
+/**
+ * Anotarse en la lista de una clase llena, siempre por la alumna de la sesión. No cuesta (lectura 1) y se puede hasta
+ * que empieza la clase (lectura 18).
+ */
+export async function anotarme(db: Db, studentId: string, raw: unknown, now: Date): Promise<{ entryId: string }> {
+  const { classId } = parseInput(anotarmeSchema, raw);
+  return joinWaitlist(db, { kind: 'alumna', id: studentId }, { studentId, classId }, now);
+}
+
+/** Su reserva en pie en la clase de esa fila, si la fila ya se cerró porque tomó el lugar (o reservó por su cuenta). */
+async function reservaDeLaFila(db: DbOrTx, entryId: string, studentId: string): Promise<{ classId: string; reformerNumber: number } | null> {
+  if (!isUuid(entryId)) return null;
+  const [row] = await db
+    .select({ classId: booking.classId, reformerNumber: reformer.number })
+    .from(waitlistEntry)
+    .innerJoin(booking, and(eq(booking.classId, waitlistEntry.classId), eq(booking.studentId, waitlistEntry.studentId)))
+    .innerJoin(reformer, eq(reformer.id, booking.reformerId))
+    .where(and(eq(waitlistEntry.id, entryId), eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'aceptada'), eq(booking.status, 'reservada')));
+  return row ?? null;
+}
+
+/** Lectura 7. Texto por revisar con Fable. */
+export const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
+
+export type SalirResult =
+  /** Salió de la lista, o ya no estaba (tocó dos veces, se le acabó el tiempo, o la fila no es suya). */
+  | { kind: 'fuera' }
+  /** Ya había tomado ese lugar (en otro aparato, o reservó la clase): su reserva sigue en pie. La pantalla dice `YA_TOMADO`. */
+  | { kind: 'ya_tomado'; classId: string; reformerNumber: number };
+
+/**
+ * «Salir de la lista», «Ya no puedo» y «No lo quiero»: sale de la fila y, si tenía un lugar apartado, pasa de una vez
+ * a la siguiente (lectura 2). Si ya no estaba, no es error (lectura 7), salvo que ya tomó ese lugar: entonces no se
+ * suelta nada y se le dice, para que no deje de ir creyendo que lo soltó.
+ */
+export async function salirDeLista(db: Db, studentId: string, raw: unknown, now: Date): Promise<SalirResult> {
+  const { entryId } = parseInput(filaSchema, raw);
+  try {
+    await leaveWaitlist(db, { kind: 'alumna', id: studentId }, { studentId, entryId }, now);
+    return { kind: 'fuera' };
+  } catch (err) {
+    if (!(err instanceof NotInListError)) throw err;
+    const ya = await reservaDeLaFila(db, entryId, studentId);
+    return ya ? { kind: 'ya_tomado', ...ya } : { kind: 'fuera' };
+  }
+}
+
+/** Lectura 14. No está en el diseño: va a `PENDIENTES-FABLE.md`. */
+export const SIN_CLASE_AL_TOMAR = 'Ya no tienes una clase disponible para ese día, así que el lugar pasó a quien seguía en la lista.';
+
+export type TomarResult =
+  /** Tomó el lugar: aquí se descontó la clase. La pantalla lleva a la reserva hecha. */
+  | { kind: 'hecha'; classId: string; reformerNumber: number }
+  /** Ya no se pudo tomar (se acabó el tiempo, o la clase se canceló o empezó): no se descontó nada. La pantalla se vuelve a pintar (lectura 19). */
+  | { kind: 'tiempo' }
+  /** Ya no tenía clase para ese día: no se descontó nada y el lugar pasó a la siguiente. */
+  | { kind: 'sin_clase'; text: string };
+
+/**
+ * «Tomar mi lugar», siempre por la alumna de la sesión. La clase se descuenta dentro de `acceptOffer` (2a), con la
+ * clase y la alumna bloqueadas: una sola vez aunque toque dos veces o en dos aparatos (lectura 6). La segunda vez el
+ * 2a contesta «ya no estás en esa lista» (su fila ya está «aceptada»): si tiene su reserva en esa clase, es lo mismo
+ * que la primera, «hecha».
+ */
+export async function tomarLugar(db: Db, studentId: string, raw: unknown, now: Date): Promise<TomarResult> {
+  const { entryId } = parseInput(filaSchema, raw);
+  try {
+    const r = await acceptOffer(db, { kind: 'alumna', id: studentId }, { studentId, entryId }, now);
+    if (!r.ok) return r.reason === 'sin_clase' ? { kind: 'sin_clase', text: SIN_CLASE_AL_TOMAR } : { kind: 'tiempo' };
+    const [b] = await db.select({ classId: booking.classId }).from(booking).where(eq(booking.id, r.booking.bookingId));
+    return { kind: 'hecha', classId: b.classId, reformerNumber: r.booking.reformerNumber };
+  } catch (err) {
+    if (!(err instanceof NotInListError)) throw err;
+    const ya = await reservaDeLaFila(db, entryId, studentId);
+    if (ya) return { kind: 'hecha', ...ya };
+    throw err;
+  }
 }
