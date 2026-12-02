@@ -227,7 +227,7 @@ No se renombran sin avisar.
 | `getPrefs()`, `savePrefs()` | `src/lib/avisos/preferencias.ts` | Leer y guardar los interruptores | 2f-cierre |
 | `listInbox()`, `unreadCount()`, `markRead()`, `markAllRead()` | `src/lib/avisos/bandeja.ts` | La bandeja | La campana y Tus avisos (Fable) |
 | `saveDeviceAction`, `removeDeviceAction`, `savePrefsAction`, `markNoticeReadAction`, `markAllNoticesReadAction`, `pushKeyAction` | `src/app/alumna/_acciones/avisos.ts` | Acciones de servidor | Pantallas del 2c, 2f y Fable |
-| `pushState()`, `browserEnv()`, `saveThisDevice()`, `syncOnOpen()`, `readyRegistration()`, `rememberPushKey()`, `knownPushKey()`, `setBadge()` | `src/components/alumna/avisos/push-cliente.ts` | Los avisos en este aparato | 2c («Sí, avísame»), 2f-cierre (interruptor «En la app»), 2f-cuenta (instalar), Tus avisos (Fable) |
+| `pushState()`, `browserEnv()`, `saveThisDevice()`, `saveAfterPermission()`, `syncOnOpen()`, `readyRegistration()`, `rememberPushKey()`, `knownPushKey()`, `rememberRegistration()`, `setBadge()` | `src/components/alumna/avisos/push-cliente.ts` | Los avisos en este aparato | 2c («Sí, avísame»), 2f-cierre (interruptor «En la app»), 2f-cuenta (instalar), Tus avisos (Fable) |
 | `PushSync` | `src/components/alumna/avisos/push-sync.tsx` | Pone al día el aparato y el número del ícono al abrir | El layout de `(app)` |
 | `kickDelivery()` | `src/lib/avisos/empujon.ts` | Pide un envío en unos segundos | `notifyStudent` |
 | `studentNotification.emailResult`, `.pushResult` | `src/db/schema/booking.ts` | Cómo salió cada aviso | La 2B («a quién no le llegó») |
@@ -3733,7 +3733,9 @@ git commit -m "Avisos: este aparato se guarda y se pone al día al abrir la app,
 
 **Solo si el 2c ya está unido a `reservas-2`** (existe `src/components/alumna/reservar/permiso-avisos.ts`). Si no, saltar esta tarea y dejar anotado en «Pendientes» del plan del 2c (`docs/superpowers/plans/2026-12-01-reservas-2c-horario-y-reservar.md`, en su rama) que, al unirse, `pedirPermisoDeAvisos` debe hacer lo del Step 1. Al 2026-12-01 el 2c no está unido; su plan (tarea con `permiso-avisos.ts`) trae `pedirPermisoDeAvisos` tal como lo reemplaza el Step 1, y `puedePreguntarAvisos` se queda igual.
 
-Lectura 13: en Safari, `subscribe()` va en seguida del permiso. La llave sale de la memoria que deja `PushSync` (`knownPushKey()`); solo si no está se pide al servidor. `navigator.serviceWorker.ready` ya está resuelto a esas alturas (el 2b lo registra al abrir), así que no agrega espera.
+Lectura 13: en Safari, `subscribe()` va en seguida del permiso. El service worker y la llave salen de la memoria que deja `PushSync` (`rememberRegistration()` y `rememberPushKey()`, al abrir); solo si faltan se piden al navegador o al servidor. Eso lo hace `saveAfterPermission()` (`push-cliente.ts`, con prueba); aquí no se espera `readyRegistration()`, que puede tardar hasta 5 s.
+
+**Estado (2026-12-02):** el 2c no está unido. En esta rama se hizo la parte de `push-cliente.ts` (`b2ee1af`: `saveAfterPermission`, `rememberRegistration` y que `PushSync` deje el service worker en memoria). El Step 1 se hace al unirse el 2c, y queda por anotar en «Pendientes» del plan del 2c, en su rama.
 
 **Files:**
 - Modify: `src/components/alumna/reservar/permiso-avisos.ts`
@@ -3742,7 +3744,7 @@ Lectura 13: en Safari, `subscribe()` va en seguida del permiso. La llave sale de
 
 ```ts
 import { pushKeyAction, removeDeviceAction, saveDeviceAction } from '@/app/alumna/_acciones/avisos';
-import { knownPushKey, saveThisDevice } from '@/components/alumna/avisos/push-cliente';
+import { saveAfterPermission } from '@/components/alumna/avisos/push-cliente';
 ```
 
 y reemplazar `pedirPermisoDeAvisos` por:
@@ -3762,9 +3764,8 @@ export async function pedirPermisoDeAvisos(): Promise<NotificationPermission | '
   }
   if (permission === 'granted' && 'serviceWorker' in navigator) {
     try {
-      // La llave ya está en memoria (PushSync): así subscribe() sigue al permiso sin esperar al servidor (Safari).
-      const key = knownPushKey() ?? (await pushKeyAction());
-      if (key) await saveThisDevice(await navigator.serviceWorker.ready, key, { save: saveDeviceAction, remove: removeDeviceAction });
+      // El service worker y la llave ya están en memoria (PushSync): subscribe() sigue al permiso sin esperas (Safari).
+      await saveAfterPermission({ key: pushKeyAction, save: saveDeviceAction, remove: removeDeviceAction });
     } catch {
       // Sin red o sin service worker todavía: PushSync lo guarda al abrir la app.
     }
@@ -3948,12 +3949,12 @@ git commit -m "Avisos: generar las llaves, README y las horas de los avisos en l
 
 Es la pantalla de **C7** (2f-cierre). Aquí queda lo que debe usar; su plan la escribe con el dibujo.
 
-**Lo que ya está:** `getPrefs()` y `savePrefsAction()` (devuelve cómo quedaron todos), `pushState()`, `browserEnv()`, `readyRegistration()`, `knownPushKey()` y `saveThisDevice()`.
+**Lo que ya está:** `getPrefs()` y `savePrefsAction()` (devuelve cómo quedaron todos), `pushState()`, `browserEnv()`, `readyRegistration()`, `knownPushKey()`, `saveThisDevice()` y `saveAfterPermission()`.
 
 **Lo que debe hacer** (spec, sección 7; investigación, punto 5):
 - **Por dónde:** Correo y En la app. **De qué:** Recordatorio de tu clase, Se liberó un lugar y Tu paquete está por vencer. Con los dos canales apagados, decir que los avisos solo quedan en la campana.
 - **«En la app», según `pushState()`:**
-  - `activo` o `preguntar`: el interruptor. Al encenderlo, dentro del mismo toque: `Notification.requestPermission()`, después `saveThisDevice(await navigator.serviceWorker.ready, knownPushKey() ?? await pushKeyAction(), …)` y `savePrefsAction({ app: true })`. Al apagarlo, `savePrefsAction({ app: false })`: los aparatos se quedan, porque el canal es de la alumna y no del aparato.
+  - `activo` o `preguntar`: el interruptor. Al encenderlo, dentro del mismo toque: `Notification.requestPermission()`, después `saveAfterPermission({ key: pushKeyAction, save: saveDeviceAction, remove: removeDeviceAction })` (sin esperas entre el permiso y la suscripción: Safari) y `savePrefsAction({ app: true })`. Al apagarlo, `savePrefsAction({ app: false })`: los aparatos se quedan, porque el canal es de la alumna y no del aparato.
   - `instalar` (iPhone o iPad sin LÜMA en su inicio): en lugar del interruptor, «Instala LÜMA en tu inicio para recibirlos», con liga a «Pon LÜMA en tu inicio» (2f-cuenta).
   - `bloqueado`: cómo activarlo en los ajustes del teléfono.
   - `no-disponible`: que en este navegador llegan por correo.
@@ -3963,9 +3964,9 @@ Es la pantalla de **C7** (2f-cierre). Aquí queda lo que debe usar; su plan la e
 ## Pendientes que deja este paquete
 
 - **Fable:** la campana (tarea 17), Tus avisos con su renglón de `MENU` (tarea 18) y «Elegir qué me avisan» (tarea 19).
-- **2f-cierre:** ejecuta la tarea 19 con su dibujo: «En la app» según `pushState`, el permiso y `saveThisDevice` dentro del toque, y `permissions.onchange`.
+- **2f-cierre:** ejecuta la tarea 19 con su dibujo: «En la app» según `pushState`, el permiso y `saveAfterPermission` dentro del toque, y `permissions.onchange`.
 - **2e-espera (pantallas, pendiente de Fable):** «Se acabó el tiempo» (`espera-tiempo`, `/clase/[id]`) también cuando llega desde el aviso, el correo o la campana de «Se liberó tu lugar» con la oferta ya vencida: dice que se le pasó, enseña las clases de ese día que sí tienen lugar y deja anotarse otra vez (lectura 18). Anotarlo en `PENDIENTES-FABLE.md` cuando se escriba el plan del 2e-espera.
-- **2c:** si se ejecuta después de este paquete, que «¿Te recordamos tu clase?» use `pushState` para no salir en un iPhone sin instalar, y la tarea 15 de aquí (con `knownPushKey()`).
+- **2c:** si se ejecuta después de este paquete, que «¿Te recordamos tu clase?» use `pushState` para no salir en un iPhone sin instalar, y la tarea 15 de aquí (con `saveAfterPermission()`, que usa el service worker y la llave que dejó `PushSync`).
 - **2B (el panel):** «a quién no le llegó por ningún canal» al cancelar una clase: los avisos `clase_cancelada` de esa clase cuyo `email_result` y `push_result` no son `enviado`. Ojo: mientras `delivered_at` está vacío el aviso todavía no sale (unos segundos); vacío no es «no le llegó».
 - **Si algún día se enseña el nombre del aparato** («iPhone», «Computadora»): un iPad con iPadOS 13 o más se presenta como Mac y `deviceLabel` lo llama «Computadora». Hoy no se enseña en ninguna parte.
 - **4 (WhatsApp):** un canal más en `CHANNELS`, en `student_notification_pref` y en `deliverOne`; su resultado, `whatsapp_result`.
