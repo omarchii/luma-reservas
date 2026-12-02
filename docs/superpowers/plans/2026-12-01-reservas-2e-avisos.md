@@ -12,7 +12,7 @@
 
 **Investigación:** `..\..\research\tecnica\push-web-2026-12.md` (2026-12-01), sobre todo «Qué cambia para LÜMA». De ahí salen las lecturas 4 a 9.
 
-**Escrito el 2026-12-01 desde `reservas-2b` (2adab5a)**, porque el 2b aún no está unido a `reservas-2`. **Puesto al día el mismo día contra `reservas-2b` en `d275f23`** (con las tareas 12, 13 y 14 del 2b; unido a esta rama en `1a15b3f`): ver «Puesta al día contra el 2b», abajo. Se ejecuta con **C4** cumplido: usa el armazón, la sesión y el service worker del 2b (tareas 7, 12 y 14).
+**Escrito el 2026-12-01 desde `reservas-2b` (2adab5a)**, porque el 2b aún no está unido a `reservas-2`. **Puesto al día el mismo día contra `reservas-2b` en `d275f23`** (con las tareas 12, 13 y 14 del 2b; unido a esta rama en `1a15b3f`): ver «Puesta al día contra el 2b», abajo. **Y otra vez contra `reservas-2` en `741374a`** (el 2b terminado, unido a esta rama en `49d4f7e`): lo único que tocó a este plan fue `a6fea72` (la caché de «Sin conexión» lleva el resumen de su página y el service worker solo atiende navegaciones `GET`); quedó en la lectura 16 y en la tarea 13. Se ejecuta con **C4** cumplido: usa el armazón, la sesión y el service worker del 2b (tareas 7, 12 y 14).
 
 ## Puesta al día contra el 2b (`d275f23`)
 
@@ -21,7 +21,7 @@ Se comparó el plan con el código real del armazón (tarea 12, `b65b01c`), Tu c
 **Lo que ya hizo el 2b y aquí no se repite:**
 
 - **El service worker y su registro.** `RegisterServiceWorker` (`src/components/alumna/register-sw.tsx`) lo registra con `scope: '/'` desde `src/app/alumna/layout.tsx`, en todas las pantallas de la alumna, también en Entrar y sin sesión. `src/proxy.ts` trae `/sw.js` a `src/app/alumna/sw.js/route.ts` solo por la dirección de la alumna, con `Cache-Control: no-cache`. No hace falta `updateViaCache: 'none'` (lo sugiere la guía de Next): el valor por omisión ya revisa `sw.js` sin la caché HTTP.
-- **«Sin conexión»** (`src/app/alumna/sin-conexion/route.ts`) y su caché `luma-sin-conexion-v1`.
+- **«Sin conexión»** (`src/app/alumna/sin-conexion/route.ts`, con la página en `src/lib/alumna/offline-page.ts`) y su caché `luma-sin-conexion-${OFFLINE_HASH}`: el nombre lleva un resumen de la página, así que si la página cambia, cambia el service worker (`a6fea72`). Su `fetch` solo atiende navegaciones `GET`.
 - **El manifiesto** (`src/app/alumna/manifest.webmanifest/route.ts`) con `display: 'standalone'`, que iPhone exige para el push, y `appleWebApp` en el layout. **Los íconos** de `public/reservas/`: el aviso usa `/reservas/icono-192.png`.
 - **El hueco `bell`** en `AlumnaShell` y el comentario del layout que dice que lo llena el 2e.
 - **`/avisos` ya es de la sección Cuenta:** `ACCOUNT_NAV.also` lo trae y `tests/alumna-menu.test.ts` lo prueba.
@@ -62,7 +62,7 @@ Se comparó el plan con el código real del armazón (tarea 12, `b65b01c`), Tu c
 - [ ] Confirmar en `..\..\RUTA-EJECUCION-2.md` que **C4** está cumplido (el 2b terminó y está unido a `reservas-2`). Si no, decirle al usuario que falta C4 y no empezar.
 - [ ] Traer la integración: `git merge reservas-2`. Debe entrar sin conflictos: esta rama solo tiene el plan.
 - [ ] Revisar que existan los archivos del 2b que se tocan: `src/app/alumna/sw.js/route.ts` con la constante `SERVICE_WORKER` (tarea 14 del 2b), `src/components/alumna/register-sw.tsx`, `src/app/alumna/(app)/layout.tsx` con `<RefreshAlumnaSession />` (tarea 12), `src/components/alumna/use-sign-out.ts` (tarea 13), `src/lib/alumna/session.ts` y `src/lib/alumna/action.ts` (tarea 7). Si alguno falta, detenerse y decírselo al usuario.
-- [ ] Si `src/app/alumna/sw.js/route.ts`, `src/app/alumna/(app)/layout.tsx` o `src/components/alumna/use-sign-out.ts` cambiaron después de `d275f23` (`git log d275f23..HEAD -- <archivo>`), leer el cambio antes de las tareas 13 y 14: sus bloques se escribieron sobre esa versión.
+- [ ] Si `src/app/alumna/sw.js/route.ts`, `src/lib/alumna/offline-page.ts`, `src/app/alumna/(app)/layout.tsx` o `src/components/alumna/use-sign-out.ts` cambiaron después de `741374a` (`git log 741374a..HEAD -- <archivo>`), leer el cambio antes de las tareas 13 y 14: sus bloques se revisaron contra esa versión.
 - [ ] `P install --frozen-lockfile`
 - [ ] `Copy-Item .env.example .env.local` (si no está) y poner `BETTER_AUTH_SECRET`.
 - [ ] `P test tests/schema-reservas-2b.test.ts tests/booking-clock.test.ts` → pasan. Es la señal de que las tablas del 2a y el 2b están.
@@ -175,7 +175,7 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 15. **El correo de un aviso que falló no se reintenta** (queda `fallo`). Solo se reintenta un aviso entero si falló la base a la mitad: a los 10 minutos otra vuelta lo vuelve a tomar.
 16. **El push convive con el service worker del 2b.** Hay un solo service worker por dirección y alcance (`/`), y ya lo registra el 2b; no se registra otro ni se crea `public/sw.js`:
     - el código sale de la constante de `src/app/alumna/sw.js/route.ts` a `src/lib/alumna/service-worker.ts` (tarea 13), para probarlo; la ruta solo lo sirve;
-    - `install`, `activate` y `fetch` («Sin conexión») quedan **tal cual**, con la misma caché `luma-sin-conexion-v1`;
+    - `install`, `activate` y `fetch` («Sin conexión») quedan **tal cual** (`741374a`): la caché se sigue llamando `luma-sin-conexion-${OFFLINE_HASH}`, con `OFFLINE_HASH` importado de `@/lib/alumna/offline-page` (no se copia el valor), y `fetch` sigue atendiendo solo navegaciones `GET`;
     - el manejador de `push` y el de `notificationclick` entran **después de `fetch`**, en el mismo archivo;
     - al cambiar el texto del service worker, el navegador instala la versión nueva en la siguiente visita (la ruta va con `no-cache`), y `skipWaiting` y `clients.claim` la ponen a trabajar de inmediato. Como el 2b y el 2e llegan juntos a producción, nadie tendrá el service worker viejo, sin `push`;
     - suscribirse y ponerse al día al abrir (`PushSync`) va en `src/app/alumna/(app)/layout.tsx`, solo con sesión. Entrar y el horario sin cuenta tienen el service worker, pero no suscriben.
@@ -2756,7 +2756,7 @@ git commit -m "Avisos: acciones de servidor para el aparato, los interruptores y
 
 ### Task 13: El service worker recibe los avisos
 
-Lectura 16. Hoy `src/app/alumna/sw.js/route.ts` (tarea 14 del 2b, `71ce85c`) trae su código en una constante sin exportar, `SERVICE_WORKER`, con `install`, `activate` y `fetch`. Se revisó en `d275f23`: es igual, letra por letra, a la primera parte del bloque del Step 2. Pasa a `src/lib/alumna/service-worker.ts` para probarlo, y gana el aviso (`push`), el toque (`notificationclick`) y el número del ícono, **después de `fetch`**. El registro (`RegisterServiceWorker`), el alcance `/`, la caché y «Sin conexión» no cambian. No se agrega `pushsubscriptionchange`: WebKit no lo dispara, y volver a suscribir lo hace `PushSync` al abrir (tarea 14).
+Lectura 16. Hoy `src/app/alumna/sw.js/route.ts` (tarea 14 del 2b, `71ce85c`, con los menores de `a6fea72`) trae su código en una constante sin exportar, `SERVICE_WORKER`, con `install`, `activate` y `fetch`; el nombre de la caché lleva `${OFFLINE_HASH}` (de `@/lib/alumna/offline-page`) y `fetch` solo atiende navegaciones `GET`. Se revisó en `741374a`: es igual, letra por letra, a la primera parte del bloque del Step 2. Pasa a `src/lib/alumna/service-worker.ts` para probarlo, y gana el aviso (`push`), el toque (`notificationclick`) y el número del ícono, **después de `fetch`**. El registro (`RegisterServiceWorker`), el alcance `/`, la caché y «Sin conexión» no cambian. No se agrega `pushsubscriptionchange`: WebKit no lo dispara, y volver a suscribir lo hace `PushSync` al abrir (tarea 14).
 
 **Files:**
 - Create: `src/lib/alumna/service-worker.ts`
@@ -2768,9 +2768,12 @@ Lectura 16. Hoy `src/app/alumna/sw.js/route.ts` (tarea 14 del 2b, `71ce85c`) tra
 ```ts
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { OFFLINE_HASH } from '@/lib/alumna/offline-page';
 import { SERVICE_WORKER } from '@/lib/alumna/service-worker';
 
 const ORIGIN = 'https://reservas.lumapilates.mx';
+/** La caché de hoy: lleva el resumen de la página «Sin conexión» (a6fea72). */
+const CACHE = `luma-sin-conexion-${OFFLINE_HASH}`;
 type Handler = (event: Record<string, unknown>) => void;
 
 /** Corre el service worker con un `self` de mentiras y devuelve lo que hizo. */
@@ -2818,16 +2821,21 @@ function boot(opts: { windows?: number; badge?: boolean } = {}) {
           },
     skipWaiting: async () => undefined,
   };
-  // Lo de «Sin conexión» (2b): qué guarda al instalarse y qué cachés borra al activarse.
+  // Lo de «Sin conexión» (2b): con qué nombre abre la caché, qué guarda al instalarse y qué cachés borra al activarse.
+  // `luma-sin-conexion-v1` es el nombre de antes de a6fea72.
+  const cacheNames: string[] = [];
   const cached: string[] = [];
   const deleted: string[] = [];
   const caches = {
-    open: async () => ({
-      add: async (req: { url: string }) => {
-        cached.push(req.url);
-      },
-    }),
-    keys: async () => ['luma-sin-conexion-v1', 'luma-vieja'],
+    open: async (name: string) => {
+      cacheNames.push(name);
+      return {
+        add: async (req: { url: string }) => {
+          cached.push(req.url);
+        },
+      };
+    },
+    keys: async () => [CACHE, 'luma-sin-conexion-v1', 'otra-cache'],
     delete: async (key: string) => {
       deleted.push(key);
       return true;
@@ -2840,8 +2848,9 @@ function boot(opts: { windows?: number; badge?: boolean } = {}) {
       this.url = url;
     }
   }
-  runInNewContext(SERVICE_WORKER, { self, URL, Promise, JSON, caches, fetch: () => undefined, Request: FakeRequest, Response: {} });
-  return { handlers, shown, opened, navigated, badges, cached, deleted };
+  // La red de mentiras: contesta siempre (lo que se prueba es a qué peticiones se mete el service worker).
+  runInNewContext(SERVICE_WORKER, { self, URL, Promise, JSON, caches, fetch: async () => ({}), Request: FakeRequest, Response: {} });
+  return { handlers, shown, opened, navigated, badges, cacheNames, cached, deleted };
 }
 
 /** Dispara un evento y espera lo que pidió con waitUntil. */
@@ -2853,13 +2862,25 @@ async function fire(sw: ReturnType<typeof boot>, type: string, event: Record<str
 
 const pushOf = (data: unknown) => ({ data: { json: () => data } });
 
-describe('lo del 2b sigue igual', () => {
-  it('al instalarse guarda «Sin conexión»; al activarse borra solo las cachés viejas', async () => {
+describe('lo del 2b sigue igual (741374a)', () => {
+  it('al instalarse guarda «Sin conexión» en la caché con su resumen; al activarse borra las demás', async () => {
     const sw = boot();
     await fire(sw, 'install', {});
     await fire(sw, 'activate', {});
+    expect(sw.cacheNames).toEqual([CACHE]);
     expect(sw.cached).toEqual(['/sin-conexion']);
-    expect(sw.deleted).toEqual(['luma-vieja']);
+    expect(sw.deleted).toEqual(['luma-sin-conexion-v1', 'otra-cache']);
+  });
+
+  it('solo se mete al abrir una pantalla con GET; lo demás va directo a la red', () => {
+    const sw = boot();
+    const answered: string[] = [];
+    const request = (mode: string, method: string) => ({ request: { mode, method }, respondWith: () => answered.push(`${mode} ${method}`) });
+    sw.handlers.fetch(request('navigate', 'GET'));
+    sw.handlers.fetch(request('navigate', 'POST'));
+    sw.handlers.fetch(request('cors', 'GET'));
+    sw.handlers.fetch(request('no-cors', 'GET'));
+    expect(answered).toEqual(['navigate GET']);
   });
 
   it('escucha lo mismo que antes, más los avisos', () => {
@@ -2921,16 +2942,20 @@ describe('al tocar el aviso', () => {
 Run: `P test tests/alumna-sw.test.ts`
 Expected: FAIL con «Cannot find module '@/lib/alumna/service-worker'».
 
-- [ ] **Step 2: El service worker.** Crear `src/lib/alumna/service-worker.ts`. Lo de `install`, `activate` y `fetch` es lo del 2b **tal cual** (coincide con `d275f23`; si el `route.ts` cambió después, copiarlo de ahí); los avisos se agregan después de `fetch`:
+- [ ] **Step 2: El service worker.** Crear `src/lib/alumna/service-worker.ts`. Lo de `install`, `activate` y `fetch` es lo del 2b **tal cual** (coincide con `741374a`; si el `route.ts` cambió después, copiarlo de ahí); los avisos se agregan después de `fetch`:
 
 ```ts
 /*
  * El service worker de la app de las alumnas (spec, sección 6). Lo sirve src/app/alumna/sw.js/route.ts, solo por la
  * dirección de la alumna. Hace dos cosas: enseña «Sin conexión» cuando no hay red (2b) y recibe los avisos de la app (2e).
- * No guarda el horario ni ninguna otra pantalla. Es JavaScript del navegador, en texto: sin plantillas `${}` adentro.
+ * No guarda el horario ni ninguna otra pantalla. Es JavaScript del navegador, en texto. Lleva una sola plantilla
+ * `${}`: el resumen de la página «Sin conexión» en el nombre de la caché. Si esa página cambia, cambia este texto y
+ * el navegador instala el service worker nuevo con la página nueva (a6fea72). Ninguna otra.
  */
+import { OFFLINE_HASH } from '@/lib/alumna/offline-page';
+
 export const SERVICE_WORKER = `
-const CACHE = 'luma-sin-conexion-v1';
+const CACHE = 'luma-sin-conexion-${OFFLINE_HASH}';
 const OFFLINE = '/sin-conexion';
 const ICON = '/reservas/icono-192.png';
 
@@ -2954,7 +2979,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   // Solo al abrir una pantalla. Todo lo demás va directo a la red.
-  if (event.request.mode !== 'navigate') return;
+  if (event.request.mode !== 'navigate' || event.request.method !== 'GET') return;
   event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE).then((page) => page || Response.error())));
 });
 
