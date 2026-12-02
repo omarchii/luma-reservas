@@ -75,8 +75,17 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
   return (
     <>
       {view === 'paises' ? (
-        <>
-          <ASheetHeader title="¿De dónde es tu número?" />
+        <div
+          className="flex flex-col gap-4"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setView('datos');
+            }
+          }}
+        >
+          <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="¿De dónde es tu número?" />
           <button
             type="button"
             aria-label="Regresar a tus datos"
@@ -85,8 +94,8 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
           >
             <ArrowLeft aria-hidden className="size-[18px]" strokeWidth={1.6} />
           </button>
-          <CountryList options={options} selected={country} onPick={pickCountry} onEscape={() => setView('datos')} className="rounded-[18px] bg-(--a-card) p-1.5 shadow-[0_4px_24px_rgb(178_102_90/.06),0_0_0_1px_rgb(44_44_44/.06)]" listClassName="max-h-[min(420px,50dvh)]" />
-        </>
+          <CountryList options={options} selected={country} onPick={pickCountry} variant="hoja" />
+        </div>
       ) : (
         <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="¿Cómo te llamas?" />
       )}

@@ -114,7 +114,7 @@ export function APhoneField({ id, label, icon, value, onChange, error, country: 
             <Popover.Portal>
               <Popover.Positioner sideOffset={6} align="start" className="z-50 outline-none">
                 <Popover.Popup className="w-[min(calc(100vw-32px),300px)] rounded-[18px] bg-(--a-card) p-1.5 shadow-[0_16px_48px_rgb(44_44_44/.18),0_0_0_1px_rgb(44_44_44/.06)] outline-none">
-                  <CountryList options={options} selected={country} onPick={pickAndClose} autoFocus listClassName="max-h-[min(292px,calc(var(--available-height)-64px))]" />
+                  <CountryList options={options} selected={country} onPick={pickAndClose} listClassName="max-h-[min(292px,calc(var(--available-height)-64px))]" />
                 </Popover.Popup>
               </Popover.Positioner>
             </Popover.Portal>

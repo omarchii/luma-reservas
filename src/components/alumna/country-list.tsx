@@ -25,34 +25,32 @@ type Props = {
   options: CountryOption[];
   selected: CountryCode;
   onPick: (code: CountryCode) => void;
-  /** Escape: cierra la lista y regresa el foco a la lada (quien la contiene lo hace). */
+  /** Escape con el foco en el buscador (en celular, quien la contiene lo atiende para toda la vista). */
   onEscape?: () => void;
-  /** Con el foco en el buscador al montarse. */
-  autoFocus?: boolean;
+  /** `flotante` (computadora): renglones de 44 y el elegido en marfil. `hoja` (celular, `lada-h`): sin tarjeta ni alto propio, crece dentro de la hoja; renglones de 52 con línea fina y el elegido en peso 500. */
+  variant?: 'flotante' | 'hoja';
   className?: string;
-  /** Alto máximo de la lista con scroll (la hoja del celular usa el espacio que tenga). */
+  /** Alto máximo de la lista con scroll (solo la flotante). */
   listClassName?: string;
 };
 
 /**
  * La lista completa de países con buscador (`listaPaises` de mas-2b.js): primero «Busca tu país», luego México,
- * Estados Unidos y Canadá, una línea fina y el resto. Cada renglón: bandera, nombre, lada y palomita en el elegido.
- * Teclado: flechas para moverse, Enter elige, Escape sale. Es la misma pieza flotante en computadora y dentro de la hoja en celular.
+ * Estados Unidos y Canadá, una separación y el resto. Cada renglón: bandera, nombre, lada y palomita en el elegido.
+ * Teclado: flechas para moverse, Enter elige, Escape sale; el contorno del renglón activo solo se ve con el teclado.
  */
-export function CountryList({ options, selected, onPick, onEscape, autoFocus, className, listClassName }: Props) {
+export function CountryList({ options, selected, onPick, onEscape, variant = 'flotante', className, listClassName }: Props) {
+  const hoja = variant === 'hoja';
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
+  // Arranca en el país elegido: las flechas siguen desde ahí.
+  const [active, setActive] = useState(() => Math.max(options.findIndex((o) => o.code === selected), 0));
+  const [focused, setFocused] = useState(false);
   const base = useId();
-  const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const shown = useMemo(() => filterCountries(options, query), [options, query]);
   const searching = shown !== options;
   const current = Math.min(active, Math.max(shown.length - 1, 0));
   const optionId = (code: string) => `${base}-${code}`;
-
-  useEffect(() => {
-    if (autoFocus) input.current?.focus();
-  }, [autoFocus]);
 
   // El renglón activo siempre a la vista.
   useEffect(() => {
@@ -68,25 +66,25 @@ export function CountryList({ options, selected, onPick, onEscape, autoFocus, cl
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActive(Math.max(current - 1, 0));
-    } else if (e.key === 'Home' && e.ctrlKey) {
-      e.preventDefault();
-      setActive(0);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (shown[current]) onPick(shown[current].code);
     } else if (e.key === 'Escape' && onEscape) {
       e.preventDefault();
-      e.stopPropagation();
       onEscape();
     }
   }
 
   return (
-    <div className={cn('flex min-w-0 flex-col gap-2', className)}>
-      <label className="flex h-11 items-center gap-2 rounded-full border border-(--a-field) bg-background px-3.5 text-(--a-txt2) has-[input:focus-visible]:border-ink has-[input:focus-visible]:shadow-[0_0_0_2px_var(--ink)]">
+    <div className={cn('flex min-w-0 flex-col', hoja ? 'gap-2' : 'gap-2', className)}>
+      <label
+        className={cn(
+          'flex items-center gap-2 rounded-full border border-(--a-field) text-(--a-txt2) has-[input:focus-visible]:border-ink has-[input:focus-visible]:shadow-[0_0_0_2px_var(--ink)]',
+          hoja ? 'sticky top-0 z-10 h-[54px] bg-(--a-card) px-5' : 'h-11 bg-background px-3.5',
+        )}
+      >
         <Search aria-hidden className="size-4 shrink-0" strokeWidth={1.6} />
         <input
-          ref={input}
           type="search"
           role="combobox"
           aria-label="Busca tu país"
@@ -103,25 +101,35 @@ export function CountryList({ options, selected, onPick, onEscape, autoFocus, cl
             setQuery(e.target.value);
             setActive(0);
           }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onKeyDown={onKeyDown}
           className="min-w-0 flex-1 appearance-none bg-transparent text-base text-ink outline-none placeholder:text-(--a-txt2) [&::-webkit-search-cancel-button]:hidden"
         />
       </label>
-      <div ref={list} id={`${base}-lista`} role="listbox" aria-label="Países" className={cn('flex min-h-0 flex-col overflow-y-auto overscroll-contain', listClassName)}>
-        {shown.length === 0 ? <p className="px-3 py-3 text-[15px] text-(--a-txt2)">No encontramos ese país.</p> : null}
+      {shown.length === 0 ? (
+        <p role="status" className="px-3 py-3 text-[15px] text-(--a-txt2)">
+          No encontramos ese país.
+        </p>
+      ) : null}
+      <div ref={list} id={`${base}-lista`} role="listbox" aria-label="Países" className={cn('flex min-h-0 flex-col', !hoja && 'overflow-y-auto overscroll-contain', listClassName)}>
         {shown.map((o, i) => (
           <div key={o.code} className="contents">
-            {!searching && i === FIRST_COUNT ? <div role="presentation" className="mx-2 my-1 h-px shrink-0 bg-ink/10" /> : null}
+            {!searching && i === FIRST_COUNT ? <div role="presentation" className={cn('shrink-0', hoja ? 'h-2' : 'mx-2 my-1 h-px bg-ink/10')} /> : null}
             <div
               id={optionId(o.code)}
               role="option"
               aria-selected={o.code === selected}
               onClick={() => onPick(o.code)}
-              onPointerMove={() => setActive(i)}
+              onPointerMove={(e) => {
+                if (e.pointerType === 'mouse') setActive(i);
+              }}
               className={cn(
-                'flex min-h-11 shrink-0 cursor-pointer items-center gap-2.5 rounded-[12px] pr-3 pl-2 text-[15px] text-ink select-none',
-                o.code === selected && 'bg-background',
-                i === current && 'shadow-[inset_0_0_0_1px_var(--ink)]',
+                'flex shrink-0 cursor-pointer items-center gap-2.5 text-ink select-none',
+                hoja ? 'min-h-[52px] border-b border-ink/10 px-1 text-[17px]' : 'min-h-11 rounded-[12px] pr-3 pl-2 text-[15px]',
+                o.code === selected && (hoja ? 'font-medium' : 'bg-background'),
+                focused && i === current && 'shadow-[inset_0_0_0_1px_var(--ink)]',
+                focused && i === current && hoja && 'rounded-[12px]',
               )}
             >
               <Bandera code={o.code} />
