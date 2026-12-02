@@ -3,7 +3,7 @@
 import { Clock } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { reservarAction } from '@/app/alumna/_acciones/horario';
 import { AButton, aButton } from '@/components/alumna/button';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
@@ -67,6 +67,7 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
   const closed = r.llena ? 'Esta clase está llena.' : clase.closed;
   // Si la clase se llenó mientras confirmaba, el botón que tenía el foco desaparece: el foco pasa a «Ver el horario».
   const salida = useRef<HTMLAnchorElement>(null);
+  const avisoId = useId();
   useEffect(() => {
     if (!r.llena) return;
     salida.current?.focus();
@@ -77,8 +78,10 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
   if (closed) {
     return (
       <>
-        <ANotice live>{closed}</ANotice>
-        <Link ref={salida} href={horarioHref(clase.date, coach)} className={aButton({ variant: 'outline', block: true })}>
+        <ANotice live>
+          <span id={avisoId}>{closed}</span>
+        </ANotice>
+        <Link ref={salida} aria-describedby={avisoId} href={horarioHref(clase.date, coach)} className={aButton({ variant: 'outline', block: true })}>
           Ver el horario
         </Link>
       </>
