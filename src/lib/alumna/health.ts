@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { student, studentHealth } from '@/db/schema';
-import { HEALTH_CONSENT_VERSION } from '@/lib/alumna/legal';
+import { getLegalTexts } from '@/lib/legal/texts';
 import { normalizePhone } from '@/lib/phone';
 import { parseInput } from '@/lib/validation';
 
@@ -54,20 +54,26 @@ export type Health = {
   pregnant: boolean | null;
   emergencyName: string;
   emergencyPhone: string;
-  /** Cuándo dio el permiso que sigue en pie. Vacío si lo retiró. */
+  /** Cuándo dio el permiso que sigue en pie. Vacío si lo retiró (y entonces lesión y embarazo también salen vacíos). */
   consentAt: Date | null;
 };
 
+/**
+ * Lo de salud de una alumna. **La única lectura de `student_health`**: el panel también pasa por aquí.
+ * Con el permiso retirado nadie lee lesión ni embarazo, aunque quedara algo en la base (decidido por el usuario el
+ * 2026-12-01); el contacto de emergencia sí se queda.
+ */
 export async function getHealth(db: DbOrTx, studentId: string): Promise<Health | null> {
   const [row] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, studentId));
   if (!row) return null;
+  const withdrawn = row.consentWithdrawnAt !== null;
   return {
-    hasInjury: row.hasInjury,
-    injury: row.injury,
-    pregnant: row.pregnant,
+    hasInjury: withdrawn ? null : row.hasInjury,
+    injury: withdrawn ? '' : row.injury,
+    pregnant: withdrawn ? null : row.pregnant,
     emergencyName: row.emergencyName,
     emergencyPhone: row.emergencyPhone,
-    consentAt: row.consentWithdrawnAt ? null : row.consentAt,
+    consentAt: withdrawn ? null : row.consentAt,
   };
 }
 
@@ -86,19 +92,21 @@ async function markAsked(db: DbOrTx, studentId: string, now: Date) {
  */
 export async function saveHealth(db: Db, studentId: string, raw: unknown, now: Date): Promise<void> {
   const input = parseInput(healthSchema, raw);
+  // La versión del permiso vigente (textosLegales): si el texto cambió, el permiso de antes se renueva con fecha de hoy.
+  const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
   const data = { hasInjury: input.hasInjury, injury: input.injury, pregnant: input.pregnant, emergencyName: input.emergencyName, emergencyPhone: input.emergencyPhone };
   // ¿El permiso guardado sigue en pie? Se lee de la fila que ya está (no de `excluded`, que es lo que llega).
-  const standing = sql`${studentHealth.consentAt} is not null and ${studentHealth.consentWithdrawnAt} is null and ${studentHealth.consentVersion} = ${HEALTH_CONSENT_VERSION}`;
+  const standing = sql`${studentHealth.consentAt} is not null and ${studentHealth.consentWithdrawnAt} is null and ${studentHealth.consentVersion} = ${consentVersion}`;
   await db.transaction(async (tx) => {
     await tx
       .insert(studentHealth)
-      .values({ studentId, ...data, consentAt: now, consentVersion: HEALTH_CONSENT_VERSION, updatedAt: now })
+      .values({ studentId, ...data, consentAt: now, consentVersion, updatedAt: now })
       .onConflictDoUpdate({
         target: studentHealth.studentId,
         set: {
           ...data,
           consentAt: sql`case when ${standing} then ${studentHealth.consentAt} else excluded.consent_at end`,
-          consentVersion: HEALTH_CONSENT_VERSION,
+          consentVersion,
           consentWithdrawnAt: null,
           updatedAt: now,
         },
@@ -110,6 +118,27 @@ export async function saveHealth(db: Db, studentId: string, raw: unknown, now: D
 /** «Ahora no, se lo digo a mi coach»: no guarda nada. */
 export async function skipHealth(db: DbOrTx, studentId: string, now: Date): Promise<void> {
   await markAsked(db, studentId, now);
+}
+
+/**
+ * Tu salud › «Borrar mis datos de salud»: lesión y embarazo quedan como «no contestó», el permiso queda retirado con
+ * su fecha y el contacto de emergencia se queda. No toca `healthAskedAt`: no se le vuelve a pedir Conócete.
+ * Borra siempre, aunque el permiso ya estuviera retirado; si ya lo estaba, conserva la primera fecha.
+ * Devuelve false si no había fila (nunca guardó nada).
+ */
+export async function withdrawHealth(db: DbOrTx, studentId: string, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(studentHealth)
+    .set({
+      hasInjury: null,
+      injury: '',
+      pregnant: null,
+      consentWithdrawnAt: sql`coalesce(${studentHealth.consentWithdrawnAt}, ${now.toISOString()}::timestamptz)`,
+      updatedAt: now,
+    })
+    .where(eq(studentHealth.studentId, studentId))
+    .returning({ studentId: studentHealth.studentId });
+  return rows.length > 0;
 }
 
 /** ¿Falta Conócete? Es el último paso de la primera vez (src/lib/alumna/first-time.ts mira lo mismo). */

@@ -2,9 +2,9 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DbOrTx } from '@/db';
 import { student } from '@/db/schema';
-import { TERMS_VERSION } from '@/lib/alumna/legal';
 import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
+import { getLegalTexts } from '@/lib/legal/texts';
 import { normalizePhone } from '@/lib/phone';
 import { parseInput } from '@/lib/validation';
 
@@ -40,6 +40,13 @@ function isRealDate(iso: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
+/** Un día de verdad, no del futuro (día de Cancún) ni de antes de 1900. */
+function assertBirthDate(iso: string, now: Date): void {
+  if (!isRealDate(iso) || iso > studioDate(now) || iso < '1900-01-01') {
+    throw new UserFacingError('Revisa tu fecha de nacimiento.', 'birthDate');
+  }
+}
+
 /**
  * Guarda los datos de «¿Cómo te llamas?». La primera vez anota también que aceptó Términos y Privacidad
  * (cuándo y qué versión) y desde cuándo es alumna.
@@ -47,20 +54,14 @@ function isRealDate(iso: string): boolean {
 export async function saveProfile(db: DbOrTx, studentId: string, raw: unknown, now: Date): Promise<void> {
   const input = parseInput(profileSchema, raw);
   const today = studioDate(now);
-  if (!isRealDate(input.birthDate) || input.birthDate > today || input.birthDate < '1900-01-01') {
-    throw new UserFacingError('Revisa tu fecha de nacimiento.', 'birthDate');
-  }
+  assertBirthDate(input.birthDate, now);
   const [current] = await db.select({ termsAcceptedAt: student.termsAcceptedAt, memberSince: student.memberSince }).from(student).where(eq(student.id, studentId));
   if (!current) throw new UserFacingError('No encontramos tu cuenta. Entra de nuevo.');
+  // Los términos se aceptan una vez, con la versión vigente de los textos legales. Cambiar un dato después no la mueve.
+  const terms = current.termsAcceptedAt ? {} : { termsAcceptedAt: now, termsVersion: (await getLegalTexts(db)).version };
   await db
     .update(student)
-    .set({
-      ...input,
-      // Los términos se aceptan una vez. Cambiar un dato después no mueve esa fecha.
-      ...(current.termsAcceptedAt ? {} : { termsAcceptedAt: now, termsVersion: TERMS_VERSION }),
-      memberSince: current.memberSince ?? today,
-      updatedAt: now,
-    })
+    .set({ ...input, ...terms, memberSince: current.memberSince ?? today, updatedAt: now })
     .where(eq(student.id, studentId));
 }
 
@@ -75,4 +76,25 @@ export function isProfileComplete(s: ProfileFields): boolean {
 export function splitName(full: string): { name: string; lastName: string } {
   const [name = '', ...rest] = full.trim().split(/\s+/).filter(Boolean);
   return { name, lastName: rest.join(' ') };
+}
+
+/** Mis datos › «Cambiar»: uno o varios de sus datos. Lo que no llega no se toca; lo que no es un dato suyo se ignora. */
+// Se arma de nuevo con `z.object` para que «no llegó un formulario» también diga «Revisa los datos.».
+export const profileChangeSchema = z
+  .object(profileSchema.partial().shape, { error: 'Revisa los datos.' })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Revisa los datos.' });
+
+/**
+ * Cambia sus datos desde Mis datos. No toca los términos aceptados ni «alumna desde» (eso pasa una vez, en Tus datos).
+ */
+export async function updateProfile(db: DbOrTx, studentId: string, raw: unknown, now: Date): Promise<void> {
+  const input = parseInput(profileChangeSchema, raw);
+  if (input.birthDate !== undefined) assertBirthDate(input.birthDate, now);
+  // Drizzle no toca las columnas que llegan como undefined: solo cambia lo que mandó.
+  const rows = await db
+    .update(student)
+    .set({ ...input, updatedAt: now })
+    .where(eq(student.id, studentId))
+    .returning({ id: student.id });
+  if (rows.length === 0) throw new UserFacingError('No encontramos tu cuenta. Entra de nuevo.');
 }
