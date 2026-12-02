@@ -4,7 +4,7 @@ import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } f
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
-import { REASON_NOTE_MAX, freezeProblem, pausedDays, spanDays } from './decide';
+import { REASON_NOTE_MAX, acceptProblem, freezeProblem, pausedDays, spanDays } from './decide';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces } from './offers';
 import { getBookingRules } from './rules';
@@ -152,12 +152,10 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
 
     const pkg = (await loadPackages(tx, req.studentId)).find((p) => p.id === req.packageId);
     if (!pkg) throw new UserFacingError('No encontramos ese paquete.');
-    // Se revisa otra vez lo que pudo cambiar desde que la pidió.
-    if (span.to < today) throw new UserFacingError('Esas fechas ya pasaron.');
-    if (span.from > pkg.expiresOn) throw new UserFacingError('Ese paquete ya venció.');
+    // Se revisa otra vez lo que pudo cambiar desde que la pidió (lo mismo que ve el panel: `acceptProblem`).
+    const problem = acceptProblem(pkg, span, today, rules);
+    if (problem) throw new UserFacingError(problem);
     const days = spanDays(span.from, span.to);
-    if (pausedDays(pkg) + days > rules.pausaDiasMax) throw new UserFacingError(`Con esta pausa pasaría de ${rules.pausaDiasMax} días.`);
-    if (pkg.pauses.some((x) => x.from <= span.to && span.from <= x.to)) throw new UserFacingError('Esas fechas se cruzan con otra pausa de este paquete.');
 
     // Ya con la alumna bloqueada nadie le agrega nada: si algo cayó en una clase que no se bloqueó, se vuelve a empezar.
     const live = await liveInSpan(tx, req.studentId, span, now);

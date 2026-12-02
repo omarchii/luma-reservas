@@ -1,0 +1,118 @@
+import { and, asc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { booking, classSession, freezeRequest, student, studentPackage } from '@/db/schema';
+import { acceptProblem, pausedDays, spanDays } from './decide';
+import { effectiveSpan, type FreezeReason } from './freeze';
+import { getBookingRules } from './rules';
+import { addDays, studioDate } from './time';
+
+export const FREEZE_STATUSES = ['en_revision', 'aceptada', 'no_aceptada', 'retirada'] as const;
+export type FreezeStatus = (typeof FREEZE_STATUSES)[number];
+
+/**
+ * Una solicitud de pausa como la necesita el panel para contestarla (2B). No lee `student_health`; el motivo y su
+ * texto pueden traer algo de salud: el panel no los escribe en la bitácora ni en el registro.
+ */
+export type FreezeForTeam = {
+  id: string;
+  status: FreezeStatus;
+  reason: FreezeReason;
+  /** Con «Otro», lo que escribió (lectura 16); si no, null. */
+  reasonNote: string | null;
+  createdAt: Date;
+  student: { id: string; name: string; lastName: string; phone: string | null };
+  package: { id: string; name: string; startsOn: string; expiresOn: string };
+  /** Las fechas que pidió. */
+  from: string;
+  to: string;
+  dias: number;
+  /** Días de pausa ya aceptados en ese paquete, y los que le quedan. */
+  diasUsados: number;
+  diasQuedan: number;
+  teamNote: string | null;
+  decidedAt: Date | null;
+  /**
+   * Lo que pasaría si se acepta ahora (`resolveFreeze`): si ya empezó, cuenta desde hoy; cuántas reservas de ese
+   * paquete regresan. null si ya no está en revisión o si ya no se puede aceptar (`noSePuede`).
+   */
+  alAceptar: { from: string; to: string; dias: number; venceria: string; regresan: number } | null;
+  /** Por qué ya no se puede aceptar, con el texto que daría `resolveFreeze` (`acceptProblem`). Solo en revisión; si no, null. */
+  noSePuede: string | null;
+};
+
+/** Las solicitudes de pausa, de la más vieja a la más nueva. Por omisión, las que esperan respuesta. */
+export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?: FreezeStatus[] } = {}): Promise<FreezeForTeam[]> {
+  const status = opts.status ?? ['en_revision'];
+  const today = studioDate(now);
+  const rules = await getBookingRules(db);
+  const rows = await db
+    .select({
+      r: freezeRequest,
+      s: { id: student.id, name: student.name, lastName: student.lastName, phone: student.phone },
+      p: { id: studentPackage.id, name: studentPackage.name, startsOn: studentPackage.startsOn, expiresOn: studentPackage.expiresOn },
+    })
+    .from(freezeRequest)
+    .innerJoin(student, eq(student.id, freezeRequest.studentId))
+    .innerJoin(studentPackage, eq(studentPackage.id, freezeRequest.packageId))
+    .where(inArray(freezeRequest.status, status))
+    .orderBy(asc(freezeRequest.createdAt));
+  if (rows.length === 0) return [];
+  const accepted = await db
+    .select({ packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate })
+    .from(freezeRequest)
+    .where(and(inArray(freezeRequest.packageId, [...new Set(rows.map((x) => x.p.id))]), eq(freezeRequest.status, 'aceptada')));
+
+  const out: FreezeForTeam[] = [];
+  for (const { r, s, p } of rows) {
+    const pauses = accepted.filter((a) => a.packageId === p.id).map(({ from, to }) => ({ from, to }));
+    const diasUsados = pausedDays({ pauses });
+    let alAceptar: FreezeForTeam['alAceptar'] = null;
+    let noSePuede: string | null = null;
+    if (r.status === 'en_revision') {
+      const span = effectiveSpan(r, today);
+      noSePuede = acceptProblem({ expiresOn: p.expiresOn, pauses }, span, today, rules);
+      if (!noSePuede) {
+        const dias = spanDays(span.from, span.to);
+        const [{ n }] = await db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(booking)
+          .innerJoin(classSession, eq(classSession.id, booking.classId))
+          .where(
+            and(
+              eq(booking.packageId, p.id),
+              eq(booking.status, 'reservada'),
+              gte(classSession.localDate, span.from),
+              lte(classSession.localDate, span.to),
+              gt(classSession.startsAt, now),
+            ),
+          );
+        alAceptar = { ...span, dias, venceria: addDays(p.expiresOn, dias), regresan: n };
+      }
+    }
+    out.push({
+      id: r.id,
+      status: r.status as FreezeStatus,
+      reason: r.reason as FreezeReason,
+      reasonNote: r.reasonNote,
+      createdAt: r.createdAt,
+      student: s,
+      package: p,
+      from: r.fromDate,
+      to: r.toDate,
+      dias: spanDays(r.fromDate, r.toDate),
+      diasUsados,
+      diasQuedan: Math.max(0, rules.pausaDiasMax - diasUsados),
+      teamNote: r.teamNote,
+      decidedAt: r.decidedAt,
+      alAceptar,
+      noSePuede,
+    });
+  }
+  return out;
+}
+
+/** Cuántas esperan respuesta («pausas por contestar» en Inicio del panel). */
+export async function countPendingFreezes(db: DbOrTx): Promise<number> {
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(freezeRequest).where(eq(freezeRequest.status, 'en_revision'));
+  return n;
+}

@@ -132,6 +132,23 @@ export function freezeProblem(
   return null;
 }
 
+/**
+ * Regla 8, al aceptar: por qué ya no se puede aceptar esta pausa, o null. `span` es `effectiveSpan` (desde hoy si ya
+ * empezó). La usan `resolveFreeze`, que la vuelve a revisar con la alumna bloqueada, y el panel, para decirlo antes.
+ */
+export function acceptProblem(
+  pkg: Pick<PackageView, 'expiresOn' | 'pauses'>,
+  span: { from: string; to: string },
+  today: string,
+  rules: Pick<BookingRules, 'pausaDiasMax'>,
+): string | null {
+  if (span.to < today) return 'Esas fechas ya pasaron.';
+  if (span.from > pkg.expiresOn) return 'Ese paquete ya venció.';
+  if (pausedDays(pkg) + spanDays(span.from, span.to) > rules.pausaDiasMax) return `Con esta pausa pasaría de ${rules.pausaDiasMax} días.`;
+  if (pkg.pauses.some((x) => x.from <= span.to && span.from <= x.to)) return 'Esas fechas se cruzan con otra pausa de este paquete.';
+  return null;
+}
+
 /** Regla 12: las metas que se alcanzan al pasar de `before` a `after` clases tomadas. */
 export function milestonesReached(before: number, after: number, metas: number[]): number[] {
   return metas.filter((m) => m > before && m <= after).sort((a, b) => a - b);
