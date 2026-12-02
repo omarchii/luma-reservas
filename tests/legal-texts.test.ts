@@ -69,7 +69,31 @@ describe('leer y cargar', () => {
   });
 });
 
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Los últimos 7 dígitos del número (el local: «407 8307»), con espacios, guiones o puntos entre ellos o sin nada. */
+const digits = (phone: string) => phone.replace(/\D/g, '').slice(-7).split('').join('[\\s.-]*');
+
+/** Lo que no debe aparecer en el código, armado con los datos de arranque: si cambian, la prueba los sigue. */
+function contactPattern(): RegExp {
+  const { contacto, direccion } = SEED_SETTINGS;
+  const parts = [
+    ...new Set([digits(contacto.telefono), digits(contacto.whatsapp)]),
+    escape(contacto.correo.split('@')[0]), // basta el nombre del correo: «lumapilates.cun»
+    escape(direccion.direccion),
+    ...(direccion.cp ? [`(?<!\\d)${escape(direccion.cp)}(?!\\d)`] : []),
+  ];
+  return new RegExp(parts.join('|'), 'i');
+}
+
 describe('el contacto del estudio no está escrito en el código', () => {
+  it('el patrón reconoce el teléfono escrito de varias formas, el correo y el código postal', () => {
+    const re = contactPattern();
+    for (const s of ['407-8307', '998.407.8307', '+52 998 407 8307', '9984078307', 'LumaPilates.Cun@gmail.com', `CP ${SEED_SETTINGS.direccion.cp}`]) {
+      expect(s).toMatch(re);
+    }
+    expect('998 407 830').not.toMatch(re);
+  });
+
   it('nada de la app de la alumna ni de los textos legales trae el teléfono, el correo o la dirección del estudio', () => {
     // Salen de «Datos del estudio» (src/lib/alumna/contacto.ts). Los textos de prueba (tests/) sí pueden traerlos.
     const src = join(__dirname, '..', 'src');
@@ -77,7 +101,8 @@ describe('el contacto del estudio no está escrito en el código', () => {
     const files = dirs
       .flatMap((d) => (readdirSync(join(src, d), { recursive: true }) as string[]).map((f) => `${d}/${f.replaceAll('\\', '/')}`))
       .filter((f) => /\.(ts|tsx)$/.test(f));
-    const found = files.filter((f) => /407 ?8307|4078307|lumapilates\.cun|Las Torres/.test(readFileSync(join(src, f), 'utf8')));
+    const re = contactPattern();
+    const found = files.filter((f) => re.test(readFileSync(join(src, f), 'utf8')));
     expect(found).toEqual([]);
   });
 });
