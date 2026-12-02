@@ -28,7 +28,7 @@
 - **Pruebas de navegador:** usan el puerto 3100 y una sola sesión las corre a la vez. **Antes de correrlas, avisar al usuario** (regla de `..\..\RUTA-EJECUCION-2.md`). Solo las traen las tareas pendientes de Fable.
 - **Textos:** de tú, amigables y sin palabras técnicas. Los que ya están en el diseño se copian tal cual (prototipos del 24 de noviembre, `cel2` y `app`, hasta que Fable los redibuje); donde el diseño usa datos de ejemplo (Sofía, Gaby, el 26 de noviembre), van los reales.
 - **Quién hace las cosas:** las operaciones de la alumna reciben su id de la sesión (`runAlumnaAction`), nunca del navegador. Ninguna acción de la alumna recibe `studentId`.
-- **Datos de salud:** este paquete no los lee.
+- **Datos de salud:** este paquete no lee los de `student_health`. Lo único que puede traer algo de salud es el motivo de una pausa y su texto con «Otro» (lectura 16): nunca van a la bitácora, al registro del servidor, a un aviso ni a un correo, y en un error no se repiten.
 - **zod:** los esquemas usan `{ error: '…' }` para el texto (zod 4, como el 2c). Si la versión del repo no lo acepta, usar la forma que ya usen `src/lib/alumna/profile.ts` o el 2c (`{ message: '…' }` o `.min(1, '…')`); el texto que esperan las pruebas manda.
 - **Modelo:** tareas 1 a 9 y 11 (saldos, clases que regresan, vigencias y concurrencia) con Opus en high y revisión en agente aparte; las de pantalla, con Sonnet en medium cuando tengan su dibujo.
 
@@ -76,9 +76,9 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 
 | Pieza de la spec | Tarea |
 |---|---|
-| Dónde se recuerda qué meta ya se celebró y que vio «No se pudo» (columnas nuevas) | 1 |
+| Dónde se recuerda qué meta ya se celebró, que vio «No se pudo» y el texto de «Otro» (columnas nuevas) | 1 |
 | Cancelar (regla 4): a tiempo regresa, tarde se pierde, una sola vez; y nunca tarde sin haberle avisado | 2 |
-| Congelar (regla 8): la vista previa, lo que pinta la solicitud, sus tres estados y pedir, retirar y «Entendido» | 3 |
+| Congelar (regla 8): la vista previa, lo que pinta la solicitud, «Otro» con su texto, sus tres estados y pedir, retirar y «Entendido» | 3 |
 | Tu camino: el tablero, todas mis clases en lista | 4 |
 | Metas (regla 12): la celebración sale una vez | 5 |
 | Mis clases: próximas, qué puede hacer con cada una, su paquete y el resumen de su camino | 6 |
@@ -100,7 +100,7 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 - La campana y los avisos por correo o push de lo que pasa aquí (pausa aceptada, reserva cambiada): las reglas ya escriben cada aviso en la bandeja; el 2e los manda.
 - «Invitar a una amiga» en la meta lograda (4) y «Renovar» o «Comprar otro paquete» más allá de llevar a `/paquetes`.
 - Aceptar o no una pausa desde el panel (carril del panel, 2B). Aquí solo queda lo que ese lado lee (tarea 7); `resolveFreeze` ya existe desde el 2a.
-- Las dudas de «Dudas para el usuario» que no se respondan antes de ejecutar: van como dice su recomendación.
+- Las cuatro dudas de «Dudas para el usuario» ya tienen respuesta (2026-12-01); las de las dueñas (sección 11 de la spec) van como dice cada lectura mientras no respondan.
 
 ## Lecturas de este plan
 
@@ -121,14 +121,17 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 13. **Congelar con varios paquetes vigentes:** el servidor da cada uno con lo suyo (días usados, días que quedan, reservas que regresarían); cómo elige uno lo dibuja Fable.
 14. **Nombres de coach:** el servidor da el nombre completo y el id de la coach. Las pantallas lo pasan por `coachViews` del 2c (nombre corto y foto), igual que el horario.
 15. **Avisos:** este paquete no crea avisos nuevos. Los que ya escriben las reglas del 2a (reserva cambiada, pausa aceptada o no) se quedan como están, con sus claves, que el 2e lee.
+16. **«Otro» lleva su texto** (decidido por el usuario el 2026-12-01: «así saben si es algo válido o no»). Con «Otro», el texto es obligatorio, de 1 a 140 letras, sin espacios de sobra al principio ni al final; con «Viaje» o «Enfermedad» no se guarda texto aunque llegue. Lo ve el equipo al contestar la pausa (tarea 7) y ella en «En revisión». Como puede traer algo de salud aunque no se le pida, va con la regla de los datos de salud (arriba) y debajo del campo dice «No hace falta que nos des detalles de salud.». Quién del equipo ve las pausas lo decide el carril del panel.
+17. **Una pausa puede pasar del vencimiento** (decidido por el usuario el 2026-12-01). El primer día puede ser hasta el día que vence el paquete; el último puede caer después, y el vencimiento se recorre todos los días pedidos. Ejemplo: paquete al 23 de diciembre, pausa del 20 al 30 → vence el 3 de enero. Empezar el 24 no se puede. Así está en el 2a; el calendario de Fable sigue esta regla (tarea 16).
+18. **Sin «Deshacer»** (decidido por el usuario el 2026-12-01). Lo que no tiene vuelta se pregunta antes de hacerlo: cancelar abre su ventana (lectura 1) y cambiar de clase pide tocar «Cambiar a esta clase · lugar {n}» después de elegirla. Cambiar de lugar no pregunta: si se equivoca, elige otro.
 
 ## Dudas para el usuario
 
 Salieron al comparar el prototipo con la spec. No frenan el servidor; si no se contestan antes de ejecutar, se hace lo recomendado.
 
-1. **«Deshacer» en los avisos de abajo** (cancelaste, cambiaste de clase o de lugar). Está en el prototipo y no en la spec. Deshacer una cancelación tarde obligaría a regresar una clase perdida sin cobrarla de nuevo, y deshacer un cambio a recuperar un lugar que ya pudo tomar otra. **Recomendado: no** (cancelar ya pregunta antes). Si sí, es una operación nueva en `src/lib/booking/` con su plan.
-2. **Una pausa que pasa del vencimiento.** El 2a la deja (puede empezar el día que vence y seguir después: la prueba «puede empezar el día en que vence, no después» de `tests/booking-decide.test.ts`), y es justo: el vencimiento se recorre todos los días pedidos. El calendario del prototipo no deja tocar días después del vencimiento. **Recomendado: dejar la regla como está** y que el calendario de Fable siga la regla. Si prefiere que la pausa termine a más tardar el día que vence, en `freezeProblem` (`src/lib/booking/decide.ts`) va, antes de revisar los días que quedan: `if (p.to > p.pkg.expiresOn) return 'Tu pausa tiene que terminar a más tardar el día que vence tu paquete.';`, con su prueba, y se corrige la de `tests/booking-freeze.test.ts` que pide del 20 al 30 de diciembre.
-3. **«Otro» con su texto.** En computadora, «Otro» abría un campo «Cuéntanos en pocas palabras»; en celular no. **Recomendado: sin texto** (si el equipo necesita saber más, le escribe). Si sí, es una columna `freeze_request.reason_note` (texto corto, solo con «otro») en la migración de la tarea 1.
+1. **«Deshacer» en los avisos de abajo** (cancelaste, cambiaste de clase o de lugar). Está en el prototipo y no en la spec. **Decidido por el usuario el 2026-12-01: no;** en su lugar, se pregunta antes (lectura 18).
+2. **Una pausa que pasa del vencimiento.** El calendario del prototipo no dejaba tocar días después del vencimiento. **Decidido por el usuario el 2026-12-01: la regla se queda como en el 2a** (lectura 17) y el calendario la sigue.
+3. **«Otro» con su texto.** En computadora, «Otro» abría un campo «Cuéntanos en pocas palabras»; en celular no. **Decidido por el usuario el 2026-12-01: con texto** (lectura 16): columna `freeze_request.reason_note` (tarea 1) y su regla (tarea 3).
 4. **«Pausar mis avisos esos días».** Una casilla del prototipo que no está en la spec. **Decidido por el usuario el 2026-12-01: no.**
 
 ## Correcciones para la spec 2A
@@ -139,7 +142,8 @@ Se pasan a la spec en la tarea 17, después de unir `reservas-2`, para no chocar
 2. **Sección 5, «Tu clase»:** faltando menos de 6 horas, se puede cambiar de lugar y cancelar; cambiar de clase, no (lectura 4). Depende de lo que respondan las dueñas (la duda ya está en la sección 11, commit de este plan).
 3. **Sección 5, Tu camino:** «desde cuándo» es el día de su primera clase tomada (lectura 7).
 4. **Sección 4, regla 4:** «Siempre pregunta» y, si al confirmar ya es tarde y se le preguntó a tiempo, no cancela y vuelve a preguntar (lectura 1).
-5. **Sección 11** (dudas para las dueñas), si el usuario responde «sí» a la duda 2: cambiarla por la regla nueva.
+5. **Sección 5, congelar, y sección 6 (`freeze_request`):** «Otro» lleva un texto corto obligatorio que ve el equipo, y debajo «No hace falta que nos des detalles de salud.» (lectura 16). En la regla 8: el primer día de la pausa puede ser hasta el día que vence; el último puede caer después (lectura 17).
+6. **Sección 5, avisos de abajo:** sin «Deshacer»; cancelar y cambiar de clase preguntan antes (lectura 18).
 
 ## Nombres que deja este paquete
 
@@ -149,11 +153,12 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 |---|---|---|
 | `student.celebratedGoal` | `src/db/schema/booking.ts` (`celebrated_goal`) | La meta más alta que ya se le celebró. |
 | `freezeRequest.seenAt` | `src/db/schema/booking.ts` (`seen_at`) | Cuándo tocó «Entendido» en «No se pudo». |
+| `freezeRequest.reasonNote`, `REASON_NOTE_MAX`, `reasonNote` en `requestFreeze` | `src/db/schema/booking.ts` (`reason_note`), `src/lib/booking/decide.ts`, `src/lib/booking/freeze.ts` | El texto de «Otro» (lectura 16). |
 | `CancelChangedError`, `expected` en `cancelBooking` | `src/lib/booking/cancel.ts` | El seguro de cancelar (lectura 1). |
-| `spanDays`, `pausedDays`, `fitsSamePackage` | `src/lib/booking/decide.ts` | Días de una pausa, días ya pausados de un paquete, y si una clase cabe en el mismo paquete al cambiarse (tarea 11). |
+| `spanDays`, `pausedDays`, `REASON_NOTE_MAX`, `fitsSamePackage` | `src/lib/booking/decide.ts` | Días de una pausa, días ya pausados de un paquete, y si una clase cabe en el mismo paquete al cambiarse (tarea 11). |
 | `listFreezeRequests`, `countPendingFreezes`, `FREEZE_STATUSES`, tipo `FreezeForTeam` | `src/lib/booking/freeze-list.ts` | **Para el panel:** las solicitudes de pausa con lo que hace falta para contestarlas, y cuántas faltan. |
 | `pausaPreview`, `ultimoDiaPosible`, tipos `PausaPreview`, `ReservaEnPausa` | `src/lib/alumna/pausa.ts` (puro) | La vista previa de una pausa. |
-| `cancelDialog`, `cancelToast`, `lugarToast`, `celebracionTexto`, `enLetras`, `diaMesLargo`, `horarioTexto`, `pausaResumen`, `MOTIVOS` | `src/lib/alumna/mis-clases-textos.ts` (puro) | Los textos que dependen de datos. |
+| `cancelDialog`, `cancelToast`, `lugarToast`, `celebracionTexto`, `enLetras`, `diaMesLargo`, `horarioTexto`, `pausaResumen`, `MOTIVOS`, `OTRO_TEXTO` | `src/lib/alumna/mis-clases-textos.ts` (puro) | Los textos que dependen de datos. |
 | `loadCongelar`, `loadPausas`, `pedirPausa`, `retirarPausa`, `entendidoPausa`, tipos `Pausa`, `PaqueteCongelable` | `src/lib/alumna/congelar.ts` | Congelar y los estados de la pausa. |
 | `loadCamino`, `loadTomadas`, `metasDe`, `favoritos`, `mesAMes`, tipos `Camino`, `Tomada` | `src/lib/alumna/camino.ts` | Tu camino. |
 | `pendingGoal`, `markGoalSeen`, tipo `Celebracion` | `src/lib/alumna/metas.ts` | La meta que falta celebrar. |
@@ -167,10 +172,10 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 
 | Archivo | Qué hace |
 |---|---|
-| `src/db/schema/booking.ts` | `student.celebrated_goal` y `freeze_request.seen_at`. |
+| `src/db/schema/booking.ts` | `student.celebrated_goal`, `freeze_request.seen_at` y `freeze_request.reason_note`. |
 | `drizzle/<número>_reservas-2d.sql` y `drizzle/meta/*` | La migración (la genera `P db:generate`). |
 | `src/lib/booking/cancel.ts` | El seguro de cancelar. |
-| `src/lib/booking/decide.ts`, `freeze.ts` | `spanDays` y `pausedDays` pasan a `decide.ts`; `fitsSamePackage` (tarea 11). |
+| `src/lib/booking/decide.ts`, `freeze.ts` | `spanDays` y `pausedDays` pasan a `decide.ts`; el texto de «Otro» en `requestFreeze`; `fitsSamePackage` (tarea 11). |
 | `src/lib/booking/move.ts` | Usa `fitsSamePackage` (tarea 11). |
 | `src/lib/booking/freeze-list.ts` | Lo que lee el panel. |
 | `src/lib/alumna/pausa.ts`, `mis-clases-textos.ts` | Puros: vista previa de la pausa y textos. |
@@ -182,7 +187,7 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 
 ---
 
-### Task 1: Las columnas nuevas (la meta celebrada y «Entendido»)
+### Task 1: Las columnas nuevas (la meta celebrada, «Entendido» y el texto de «Otro»)
 
 **Files:**
 - Modify: `src/db/schema/booking.ts` (`student` y `freezeRequest`)
@@ -223,6 +228,19 @@ describe('migración del 2d', () => {
     const pkg = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at('2026-11-23', '10:00'));
     const [r] = await db.insert(freezeRequest).values({ packageId: pkg, studentId: sofia, fromDate: '2026-11-26', toDate: '2026-11-28', reason: 'viaje' }).returning();
     expect(r.seenAt).toBeNull();
+    expect(r.reasonNote).toBeNull();
+  });
+
+  it('el texto del motivo solo con «Otro», y de 1 a 140 letras', async () => {
+    await makeStudio(db);
+    const sofia = await makeStudent(db);
+    const pkg = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at('2026-11-23', '10:00'));
+    const fila = (reason: string, reasonNote: string | null) => ({ packageId: pkg, studentId: sofia, fromDate: '2026-11-26', toDate: '2026-11-28', reason, reasonNote, status: 'retirada' });
+    await db.insert(freezeRequest).values(fila('otro', 'Exámenes finales'));
+    await db.insert(freezeRequest).values(fila('otro', 'x'.repeat(140)));
+    await expect(db.insert(freezeRequest).values(fila('viaje', 'Cancún'))).rejects.toSatisfy(isCheckViolation);
+    await expect(db.insert(freezeRequest).values(fila('otro', ''))).rejects.toSatisfy(isCheckViolation);
+    await expect(db.insert(freezeRequest).values(fila('otro', 'x'.repeat(141)))).rejects.toSatisfy(isCheckViolation);
   });
 });
 ```
@@ -243,12 +261,27 @@ y en la lista de restricciones de `student` (la que hoy solo trae `student_sched
 check('student_celebrated_goal_check', sql`${t.celebratedGoal} >= 0`),
 ```
 
-En `freezeRequest`, después de `decidedAt`:
+En `freezeRequest`, después de `reason`:
+
+```ts
+    /** Con «Otro», lo que escribió en pocas palabras (2d). Puede traer algo de salud: nunca a la bitácora ni al registro. */
+    reasonNote: text('reason_note'),
+```
+
+después de `decidedAt`:
 
 ```ts
     /** Cuándo tocó «Entendido» en «No se pudo»: después ya no sale en Mis clases (2d). */
     seenAt: ts('seen_at'),
 ```
+
+y en su lista de restricciones, después de `freeze_reason_check`:
+
+```ts
+    check('freeze_reason_note_check', sql`${t.reasonNote} is null or (${t.reason} = 'otro' and char_length(${t.reasonNote}) between 1 and 140)`),
+```
+
+La base no obliga a que «Otro» traiga texto (una fila vieja o del panel podría no tenerlo); eso lo cuida `requestFreeze` (tarea 3). Aquí solo se asegura que el texto no exista sin «Otro» ni pase de 140.
 
 - [ ] **Step 3: La migración.**
 
@@ -256,12 +289,14 @@ Run: `P db:generate --name=reservas-2d`
 Expected: crea `drizzle/<número>_reservas-2d.sql` (el número lo pone drizzle-kit; con lo que hay hoy sería el siguiente al de `reservas-2b`), su `drizzle/meta/<número>_snapshot.json` y su entrada en `drizzle/meta/_journal.json`. El `.sql` trae solo esto (revisarlo):
 
 ```sql
+ALTER TABLE "freeze_request" ADD COLUMN "reason_note" text;
 ALTER TABLE "freeze_request" ADD COLUMN "seen_at" timestamp with time zone;
 ALTER TABLE "student" ADD COLUMN "celebrated_goal" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "freeze_request" ADD CONSTRAINT "freeze_reason_note_check" CHECK ("freeze_request"."reason_note" is null or ("freeze_request"."reason" = 'otro' and char_length("freeze_request"."reason_note") between 1 and 140));
 ALTER TABLE "student" ADD CONSTRAINT "student_celebrated_goal_check" CHECK ("student"."celebrated_goal" >= 0);
 ```
 
-Si trae algo más (otra tabla, un `DROP`), es que la rama no está al día con `reservas-2`: detenerse y revisarlo.
+(El orden de las líneas puede variar.) Si trae algo más (otra tabla, un `DROP`), es que la rama no está al día con `reservas-2`: detenerse y revisarlo.
 
 - [ ] **Step 4: Correrla y verla pasar.**
 
@@ -275,7 +310,7 @@ Expected: sin errores.
 
 ```bash
 git add src/db/schema/booking.ts drizzle tests/schema-reservas-2d.test.ts
-git commit -m "Mis clases: dónde se recuerda la meta ya celebrada y el «Entendido» de una pausa que no se pudo (migración del 2d)"
+git commit -m "Mis clases: dónde se recuerda la meta ya celebrada, el «Entendido» de una pausa que no se pudo y el texto de «Otro» (migración del 2d)"
 ```
 
 ---
@@ -459,10 +494,10 @@ git commit -m "Cancelar: si le preguntamos «a tiempo» y al confirmar ya es tar
 
 ### Task 3: Congelar: la vista previa, la solicitud y sus tres estados
 
-Regla 8. Pedir, retirar y resolver ya existen (2a). Aquí: lo que pinta «Congela tu paquete», la vista previa mientras elige fechas, los estados que enseña Mis clases («En revisión», «En pausa», «No se pudo») y las tres operaciones desde la app, con «Entendido».
+Regla 8. Pedir, retirar y resolver ya existen (2a). Aquí: lo que pinta «Congela tu paquete», la vista previa mientras elige fechas, el texto de «Otro» (lectura 16), los estados que enseña Mis clases («En revisión», «En pausa», «No se pudo») y las tres operaciones desde la app, con «Entendido».
 
 **Files:**
-- Modify: `src/lib/booking/decide.ts` (`spanDays` y `pausedDays`), `src/lib/booking/freeze.ts` (los usa de ahí)
+- Modify: `src/lib/booking/decide.ts` (`spanDays` y `pausedDays`), `src/lib/booking/freeze.ts` (los usa de ahí, y el texto de «Otro» en `requestFreeze`)
 - Create: `src/lib/alumna/pausa.ts` (puro), `src/lib/alumna/congelar.ts`
 - Modify: `src/lib/alumna/mis-clases-textos.ts` (`MOTIVOS`, `pausaResumen`)
 - Test: `tests/alumna-congelar.test.ts`, `tests/alumna-mis-clases-textos.test.ts` (agregar)
@@ -501,7 +536,7 @@ beforeEach(async () => {
   pkg = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
 });
 
-const pedir = (over: Partial<typeof PAUSA> = {}, now = NOW) => pedirPausa(db, sofia, { packageId: pkg, ...PAUSA, ...over }, now);
+const pedir = (over: Partial<typeof PAUSA> & { reasonNote?: string } = {}, now = NOW) => pedirPausa(db, sofia, { packageId: pkg, ...PAUSA, ...over }, now);
 
 describe('la vista previa de la pausa', () => {
   const base = {
@@ -527,6 +562,13 @@ describe('la vista previa de la pausa', () => {
   it('lo que no se puede, con el texto de la regla', () => {
     expect(pausaPreview({ ...base, from: '2026-11-26', to: '2026-12-11' }, R)).toEqual({ ok: false, problema: 'Puedes pausar hasta 15 días.' });
     expect(pausaPreview({ ...base, hasOpen: true, from: '2026-11-26', to: '2026-11-27' }, R)).toEqual({ ok: false, problema: 'Ya tienes una solicitud en revisión.' });
+  });
+
+  it('puede empezar hasta el día que vence y terminar después (lectura 17)', () => {
+    // Vence el 23 de diciembre; viaje del 20 al 30: el vencimiento se recorre 11 días, al 3 de enero.
+    expect(pausaPreview({ ...base, from: '2026-12-20', to: '2026-12-30' }, R)).toMatchObject({ ok: true, dias: 11, venceria: '2027-01-03' });
+    expect(pausaPreview({ ...base, from: '2026-12-23', to: '2026-12-24' }, R)).toMatchObject({ ok: true, dias: 2 });
+    expect(pausaPreview({ ...base, from: '2026-12-24', to: '2026-12-30' }, R)).toEqual({ ok: false, problema: 'La pausa tiene que empezar antes de que venza tu paquete.' });
   });
 
   it('hasta qué día puede llegar, según los días que le quedan', () => {
@@ -581,8 +623,14 @@ describe('los estados de la pausa en Mis clases', () => {
       to: '2026-12-02',
       dias: 7,
       motivo: 'viaje',
+      motivoTexto: null,
       venceria: '2026-12-30',
     });
+  });
+
+  it('en revisión con «Otro»: también lo que escribió', async () => {
+    await pedir({ reason: 'otro', reasonNote: 'Exámenes finales' });
+    expect((await loadPausas(db, sofia, '2026-11-23')).get(pkg)).toMatchObject({ estado: 'revision', motivo: 'otro', motivoTexto: 'Exámenes finales' });
   });
 
   it('aceptada: en pausa hasta su último día, con el vencimiento ya recorrido', async () => {
@@ -628,6 +676,21 @@ describe('pedir, retirar y «Entendido» desde la app', () => {
     expect(await db.select().from(freezeRequest)).toEqual([]);
   });
 
+  it('con «Otro», nos cuenta por qué en pocas palabras (lectura 16)', async () => {
+    const nota = async () => (await db.select({ n: freezeRequest.reasonNote }).from(freezeRequest))[0]?.n;
+    await expect(pedir({ reason: 'otro' })).rejects.toThrow('Cuéntanos en pocas palabras por qué.');
+    await expect(pedir({ reason: 'otro', reasonNote: '   ' })).rejects.toThrow('Cuéntanos en pocas palabras por qué.');
+    await expect(pedir({ reason: 'otro', reasonNote: 'x'.repeat(141) })).rejects.toThrow('Escríbelo en 140 letras o menos.');
+    expect(await db.select().from(freezeRequest)).toEqual([]);
+    await pedir({ reason: 'otro', reasonNote: '  Exámenes finales  ' });
+    expect(await nota()).toBe('Exámenes finales');
+  });
+
+  it('con «Viaje» o «Enfermedad» no se guarda texto aunque llegue', async () => {
+    await pedir({ reason: 'enfermedad', reasonNote: 'Me operan de la rodilla' });
+    expect((await db.select({ n: freezeRequest.reasonNote }).from(freezeRequest))[0].n).toBeNull();
+  });
+
   it('«Entendido» solo en una suya que no se aceptó', async () => {
     const r = await pedir();
     await expect(entendidoPausa(db, sofia, { requestId: r.requestId }, NOW)).rejects.toThrow('No encontramos esa solicitud.');
@@ -660,13 +723,17 @@ describe('pedir, retirar y «Entendido» desde la app', () => {
 });
 ```
 
-En `tests/alumna-mis-clases-textos.test.ts`, agregar `MOTIVOS` y `pausaResumen` a la importación y:
+En `tests/alumna-mis-clases-textos.test.ts`, agregar `MOTIVOS`, `OTRO_TEXTO` y `pausaResumen` a la importación y:
 
 ```ts
 describe('congelar', () => {
   it('los motivos, en el orden del diseño', () => {
     expect(MOTIVOS.map((m) => m.label)).toEqual(['Viaje', 'Enfermedad', 'Otro']);
     expect(MOTIVOS.map((m) => m.por)).toEqual(['por viaje', 'por enfermedad', 'por otro motivo']);
+  });
+
+  it('el campo de «Otro»', () => {
+    expect(OTRO_TEXTO).toEqual({ pide: 'Cuéntanos en pocas palabras', ayuda: 'No hace falta que nos des detalles de salud.', max: 140 });
   });
 
   it('el resumen de la pausa', () => {
@@ -704,6 +771,32 @@ export const pausedDays = (pkg: Pick<PackageView, 'pauses'>) => pkg.pauses.reduc
 ```
 
 En `src/lib/booking/freeze.ts`, borrar las dos constantes locales `spanDays` y `pausedDays` (con su comentario) y traerlas de `decide`: la importación queda `import { freezeProblem, pausedDays, spanDays } from './decide';` (ya no hace falta `type PackageView` si nada más lo usa; `daysBetween` tampoco: quitar lo que `tsc` o lint marquen sin uso).
+
+- [ ] **Step 2b: El texto de «Otro» (lectura 16).** En `src/lib/booking/decide.ts`, junto a `spanDays` (es puro y lo usa también el navegador):
+
+```ts
+/** Cuántas letras puede tener lo que escribe con «Otro». La base pone el mismo tope (`freeze_reason_note_check`). */
+export const REASON_NOTE_MAX = 140;
+```
+
+En `src/lib/booking/freeze.ts`, sumar `REASON_NOTE_MAX` a la importación de `./decide` y, después de `FreezeReason`:
+
+```ts
+/**
+ * El texto de «Otro», limpio: obligatorio con «Otro» y descartado con los demás motivos.
+ * Puede traer algo de salud: nunca se escribe en la bitácora ni en el registro, y los errores no lo repiten.
+ */
+function cleanReasonNote(reason: FreezeReason, note: string | null | undefined): string | null {
+  if (reason !== 'otro') return null;
+  const clean = (note ?? '').trim();
+  if (!clean) throw new UserFacingError('Cuéntanos en pocas palabras por qué.');
+  // Por letras, como `char_length` de Postgres (un emoji cuenta una).
+  if ([...clean].length > REASON_NOTE_MAX) throw new UserFacingError(`Escríbelo en ${REASON_NOTE_MAX} letras o menos.`);
+  return clean;
+}
+```
+
+En `requestFreeze`: el tipo de `input` suma `reasonNote?: string | null`; justo después de la línea que revisa `FREEZE_REASONS` va `const reasonNote = cleanReasonNote(input.reason, input.reasonNote);` (antes de abrir la transacción: si falta, no se bloquea nada), y el `insert` suma `reasonNote` a sus `values`. Lo demás de `requestFreeze` no cambia.
 
 - [ ] **Step 3: La vista previa (pura).** Crear `src/lib/alumna/pausa.ts`:
 
@@ -756,7 +849,7 @@ import type { ReservaEnPausa } from './pausa';
 
 /** Cómo está la pausa de un paquete, para Mis clases (lectura 12). */
 export type Pausa =
-  | { estado: 'revision'; requestId: string; from: string; to: string; dias: number; motivo: FreezeReason; venceria: string }
+  | { estado: 'revision'; requestId: string; from: string; to: string; dias: number; motivo: FreezeReason; motivoTexto: string | null; venceria: string }
   | { estado: 'pausa'; requestId: string; from: string; to: string; vence: string }
   | { estado: 'no'; requestId: string; from: string; to: string; nota: string | null };
 
@@ -787,6 +880,7 @@ export async function loadPausas(db: DbOrTx, studentId: string, today: string): 
       from: freezeRequest.fromDate,
       to: freezeRequest.toDate,
       reason: freezeRequest.reason,
+      reasonNote: freezeRequest.reasonNote,
       status: freezeRequest.status,
       note: freezeRequest.teamNote,
       seenAt: freezeRequest.seenAt,
@@ -802,7 +896,7 @@ export async function loadPausas(db: DbOrTx, studentId: string, today: string): 
     const rev = mine.find((r) => r.status === 'en_revision');
     if (rev) {
       const dias = spanDays(rev.from, rev.to);
-      out.set(packageId, { estado: 'revision', requestId: rev.id, from: rev.from, to: rev.to, dias, motivo: rev.reason as FreezeReason, venceria: addDays(rev.expiresOn, dias) });
+      out.set(packageId, { estado: 'revision', requestId: rev.id, from: rev.from, to: rev.to, dias, motivo: rev.reason as FreezeReason, motivoTexto: rev.reasonNote, venceria: addDays(rev.expiresOn, dias) });
       continue;
     }
     const enPausa = mine.filter((r) => r.status === 'aceptada' && r.to >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
@@ -865,6 +959,8 @@ const pedirSchema = z.object({
   fromDate: z.string({ error: 'Elige tus fechas.' }),
   toDate: z.string({ error: 'Elige tus fechas.' }),
   reason: z.enum(FREEZE_REASONS, { error: 'Elige un motivo.' }),
+  // Si falta o sobra, lo dice `requestFreeze` (lectura 16).
+  reasonNote: z.string({ error: 'Cuéntanos en pocas palabras por qué.' }).nullish(),
 });
 const requestSchema = z.object({ requestId: z.string({ error: 'No encontramos esa solicitud.' }) });
 
@@ -896,7 +992,7 @@ export async function entendidoPausa(db: DbOrTx, studentId: string, raw: unknown
 
 Si la versión de zod del repo no acepta `{ error: … }`, usar la forma que ya usen `src/lib/alumna/profile.ts` o el 2c (por ejemplo `z.enum(FREEZE_REASONS, { message: 'Elige un motivo.' })`). La prueba manda: «Elige un motivo.».
 
-- [ ] **Step 5: Los textos.** En `src/lib/alumna/mis-clases-textos.ts`, agregar a la importación de `@/lib/booking/time` `dayMonth` y `weekdayOf`, importar `import type { ReservaEnPausa } from './pausa';` y agregar al final:
+- [ ] **Step 5: Los textos.** En `src/lib/alumna/mis-clases-textos.ts`, agregar a la importación de `@/lib/booking/time` `dayMonth` y `weekdayOf`, importar `import type { ReservaEnPausa } from './pausa';` y `import { REASON_NOTE_MAX } from '@/lib/booking/decide';` (puro: el módulo sigue sirviendo al navegador) y agregar al final:
 
 ```ts
 /** Los motivos de una pausa, en el orden del diseño, con cómo se dicen después («7 días · por viaje»). */
@@ -905,6 +1001,9 @@ export const MOTIVOS = [
   { value: 'enfermedad', label: 'Enfermedad', por: 'por enfermedad' },
   { value: 'otro', label: 'Otro', por: 'por otro motivo' },
 ] as const;
+
+/** El campo que sale al elegir «Otro» (lectura 16): lo que pide, la nota de abajo y el tope de letras. */
+export const OTRO_TEXTO = { pide: 'Cuéntanos en pocas palabras', ayuda: 'No hace falta que nos des detalles de salud.', max: REASON_NOTE_MAX } as const;
 
 const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 /** "2026-11-26" → "jueves 26". */
@@ -933,7 +1032,7 @@ Expected: sin errores.
 
 ```bash
 git add src/lib/booking/decide.ts src/lib/booking/freeze.ts src/lib/alumna/pausa.ts src/lib/alumna/congelar.ts src/lib/alumna/mis-clases-textos.ts tests/alumna-congelar.test.ts tests/alumna-mis-clases-textos.test.ts
-git commit -m "Congelar: la vista previa, lo que pinta la solicitud, sus tres estados y pedir, retirar y «Entendido» desde la app"
+git commit -m "Congelar: la vista previa, lo que pinta la solicitud, «Otro» con su texto, sus tres estados y pedir, retirar y «Entendido» desde la app"
 ```
 
 ---
@@ -1824,6 +1923,7 @@ describe('las solicitudes de pausa, para el panel', () => {
     expect(list[0]).toMatchObject({
       status: 'en_revision',
       reason: 'viaje',
+      reasonNote: null,
       student: { id: sofia, name: 'Sofía', lastName: '', phone: null },
       package: { id: pSofia, name: '12 clases', startsOn: '2026-11-23', expiresOn: '2026-12-23' },
       from: '2026-11-26',
@@ -1855,6 +1955,11 @@ describe('las solicitudes de pausa, para el panel', () => {
     expect(no.decidedAt).toEqual(NOW);
     expect(await countPendingFreezes(db)).toBe(0);
   });
+
+  it('con «Otro», el equipo ve lo que escribió', async () => {
+    await requestFreeze(db, alumna(mariana), { studentId: mariana, packageId: pMariana, fromDate: '2026-12-05', toDate: '2026-12-06', reason: 'otro', reasonNote: 'Exámenes finales' }, NOW);
+    expect((await listFreezeRequests(db, NOW))[0]).toMatchObject({ reason: 'otro', reasonNote: 'Exámenes finales' });
+  });
 });
 ```
 
@@ -1875,11 +1980,16 @@ import { addDays, studioDate } from './time';
 export const FREEZE_STATUSES = ['en_revision', 'aceptada', 'no_aceptada', 'retirada'] as const;
 export type FreezeStatus = (typeof FREEZE_STATUSES)[number];
 
-/** Una solicitud de pausa como la necesita el panel para contestarla (2B). Nada de salud. */
+/**
+ * Una solicitud de pausa como la necesita el panel para contestarla (2B). No lee `student_health`; el motivo y su
+ * texto pueden traer algo de salud: el panel no los escribe en la bitácora ni en el registro.
+ */
 export type FreezeForTeam = {
   id: string;
   status: FreezeStatus;
   reason: FreezeReason;
+  /** Con «Otro», lo que escribió (lectura 16); si no, null. */
+  reasonNote: string | null;
   createdAt: Date;
   student: { id: string; name: string; lastName: string; phone: string | null };
   package: { id: string; name: string; startsOn: string; expiresOn: string };
@@ -1949,6 +2059,7 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
       id: r.id,
       status: r.status as FreezeStatus,
       reason: r.reason as FreezeReason,
+      reasonNote: r.reasonNote,
       createdAt: r.createdAt,
       student: s,
       package: p,
@@ -2553,7 +2664,8 @@ Expected: todo PASS y sin errores.
   - ninguna función de `src/lib/alumna/` recibe el id de la alumna del navegador;
   - `mis-clases-textos.ts` y `pausa.ts` no importan nada de la base (`grep -n "@/db" src/lib/alumna/mis-clases-textos.ts src/lib/alumna/pausa.ts` no da nada);
   - cancelar tarde nunca pasa sin que se le haya preguntado tarde (lectura 1);
-  - ninguna lectura enseña lo de otra alumna.
+  - ninguna lectura enseña lo de otra alumna;
+  - el texto de «Otro» no aparece en ningún `console.*`, bitácora, aviso, correo ni mensaje de error (`grep -rn "reasonNote" src` solo lo encuentra en `src/db/schema/booking.ts`, `freeze.ts`, `congelar.ts` y `freeze-list.ts`).
   Los arreglos los hace el mismo agente que implementó, hasta que la revisión pase.
 
 - [ ] **Step 3: Anotar el avance.** Al principio de este plan, después de «Escrito el 2026-12-01…», agregar una sección «Avance de la ejecución» con la tabla de tareas 1 a 10, sus commits, y lo que haya cambiado respecto al texto. Commit:
@@ -2897,7 +3009,7 @@ Mientras no estén, `/mis-clases` da 404 (el 2c ya liga ahí desde «Ver mis cla
 - **Datos y textos:** `cancelDialog(kind, startsAt, new Date(), cancelarHoras)` al abrirla, con `kind` calculado de `cambiaHasta` (tarea 6); `cancelToast` al terminar.
 - **Acción:** `cancelarAction({ bookingId, expected })`. Con `ya_es_tarde`, la ventana cambia al texto de tarde y vuelve a preguntar (lectura 1). Con `a_tiempo` o `tarde`, se cierra, sale el aviso de abajo y la lista se actualiza.
 - **Estados:** a tiempo, tarde, «se hizo tarde mientras leías», enviando, error.
-- **Sin «Deshacer»** salvo que el usuario diga otra cosa (duda 1).
+- **Sin «Deshacer»** (decidido por el usuario el 2026-12-01, lectura 18): la ventana pregunta antes, y es lo que evita cancelar por error.
 - **Pruebas:** de navegador: cancelar a tiempo (el saldo sube) y tarde (no sube), en los dos anchos; axe.
 
 ### Task 14: Cambiar a otra clase — **pendiente de Fable y después de C5**
@@ -2905,6 +3017,7 @@ Mientras no estén, `/mis-clases` da 404 (el 2c ya liga ahí desde «Ver mis cla
 - **Dónde:** el Horario del 2c con el aviso «Elige tu nueva clase» y «No cambiar» encima (`HorarioConCuenta` con `overlay`; spec: `/` con el aviso). Al tocar una clase, Elegir lugar del 2c con «Cambia tu clase.», «Cambiar a esta clase · lugar {n}» y «No usa otra clase de tu paquete».
 - **Datos:** `loadCambio` (tarea 11): las clases de fechas que no están en `fechas` no se pueden elegir («Esa clase queda fuera de tu paquete.» es el texto del servidor); si `cerrado`, se dice y no se abre el horario. La clase que deja no se puede elegir.
 - **Acción:** `cambiarClaseAction`; con `tomado`, Elegir lugar se vuelve a pintar con `loadClase` (si `llena`, «Esta clase está llena.»); con `hecho`, de regreso a Mis clases con `cambioToast`.
+- **Sin «Deshacer»** (lectura 18): el cambio solo se hace al tocar «Cambiar a esta clase · lugar {n}», nunca al tocar la clase en el horario.
 - **Pruebas:** de navegador: cambiar de clase de punta a punta y que no pierda su lugar si la nueva se llena; axe.
 
 ### Task 15: Tu camino, la lista y la meta lograda — **pendiente de Fable**
@@ -2921,8 +3034,8 @@ Mientras no estén, `/mis-clases` da 404 (el 2c ya liga ahí desde «Ver mis cla
 - **Direcciones:** `/congelar` (`congelar` y `cong-cal` en celular; panel al lado en computadora). Los estados van en Mis clases (`cong-rev`, `cong-ok`, `cong-no`).
 - **Datos:** `loadCongelar` (tarea 3); el calendario usa `pausaPreview`, `ultimoDiaPosible` y `pausaResumen` en el navegador (son puros), con `diasQuedan`, `pauses` y `reservas` de cada paquete. Los estados salen de `MiPaquete.pausa` (tarea 6), con `MOTIVOS` para «por viaje».
 - **Acciones:** `pedirPausaAction` («Enviar solicitud»; al terminar, a Mis clases con «Solicitud enviada. Te avisamos en cuanto el equipo la revise.»), `retirarPausaAction` («Retirar solicitud»; «Retiraste tu solicitud. Tu paquete sigue igual.»), `entendidoPausaAction` («Entendido»). «Escríbenos» lleva a `/cuenta/escribenos` (2f).
-- **Estados:** elegir fechas (primer día, último día, tope de días), sin motivo, con clases que regresan y sin ellas, con varios paquetes vigentes (lectura 13), sin paquete vigente, ya en revisión, sin días; En revisión, En pausa (con el copo azul apagado chico en la esquina, spec sección 5) y No se pudo con y sin nota del equipo.
-- **Dudas 2 y 3** del usuario deciden si el calendario deja pasar del vencimiento y si «Otro» lleva texto. Sin «Pausar mis avisos» (duda 4).
+- **Estados:** elegir fechas (primer día, último día, tope de días, una pausa que pasa del vencimiento), sin motivo, «Otro» sin texto y con texto, con clases que regresan y sin ellas, con varios paquetes vigentes (lectura 13), sin paquete vigente, ya en revisión, sin días; En revisión, En pausa (con el copo azul apagado chico en la esquina, spec sección 5) y No se pudo con y sin nota del equipo.
+- **Decidido por el usuario (2026-12-01):** el calendario deja elegir el primer día hasta el día que vence y el último después (lectura 17; el tope lo da `ultimoDiaPosible`, no el vencimiento). «Otro» abre su campo con `OTRO_TEXTO` (lo que pide, la nota de salud y el tope de 140) y «Enviar solicitud» no se puede tocar con el campo vacío (lectura 16); «En revisión» enseña ese texto. Sin «Pausar mis avisos» (duda 4).
 - **Pruebas:** de navegador: pedir y retirar una pausa de punta a punta, en los dos anchos (spec, sección 9); axe. Para «En pausa» y «No se pudo», datos preparados en `scripts/e2e-prepare.ts` (una solicitud aceptada o no por el sistema).
 
 ### Task 17: Pruebas de navegador, fidelidad, README, la spec y unir (C6) — **pendiente de Fable**
