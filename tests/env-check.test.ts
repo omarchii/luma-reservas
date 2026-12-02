@@ -18,6 +18,8 @@ const prod = {
   R2_SECRET_ACCESS_KEY: 'c',
   R2_BUCKET: 'd',
   R2_PUBLIC_URL: 'https://fotos.lumapilates.mx',
+  VAPID_PUBLIC_KEY: 'BGvRM2KegF8XxWIOnEBjOSTSjzTTsOtCpLqXVQz6OW0a4jukRrW_YQmC2c2EouRwOYckXiHcPKP1X2bW6pDNouY',
+  VAPID_PRIVATE_KEY: 'eYj1BXCN34KZ5hCuPl9iaE0wZSAKVoruXuyhnaoXxh0',
 };
 
 describe('checkEnv (al arrancar)', () => {
@@ -85,5 +87,12 @@ describe('checkEnv (al arrancar)', () => {
 
   it('en local el simulador sigue permitido', () => {
     expect(() => checkEnv({ NODE_ENV: 'development', PUBLISH_PROVIDER: 'simulado' })).not.toThrow();
+  });
+
+  it('los avisos de la app: las dos llaves o ninguna; en producción, obligatorias', () => {
+    expect(() => checkEnv({ ...prod, VAPID_PRIVATE_KEY: undefined })).toThrow('pon las dos o ninguna');
+    expect(() => checkEnv({ ...prod, VAPID_PUBLIC_KEY: undefined, VAPID_PRIVATE_KEY: undefined })).toThrow('Faltan VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY en producción');
+    expect(() => checkEnv({ ...prod, VAPID_PUBLIC_KEY: 'mal' })).toThrow('pnpm avisos:llaves');
+    expect(() => checkEnv({ NODE_ENV: 'development' })).not.toThrow();
   });
 });
