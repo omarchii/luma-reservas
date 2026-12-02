@@ -135,7 +135,7 @@ export async function loadPausas(db: DbOrTx, studentId: string, now: Date): Prom
   return out;
 }
 
-/** «Congela tu paquete»: cada paquete vigente, en el orden de la regla 1 (`paquetesVigentes`, el mismo de Mis clases). */
+/** «Congela tu paquete»: cada paquete vigente, en el orden de `paquetesVigentes` (primero los que sirven hoy; luego la regla 1), el mismo de Mis clases. */
 export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Promise<PaqueteCongelable[]> {
   const rules = await getBookingRules(db);
   const today = studioDate(now);

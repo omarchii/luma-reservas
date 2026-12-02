@@ -14,7 +14,7 @@ import { createTestDb } from './helpers/db';
 const NOW = at('2026-11-23', '10:00');
 const p = (o: Partial<PackageView>): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-12-15', balance: 3, pauses: [], ...o });
 
-describe('sus paquetes vigentes, en el orden de la regla 1 (lectura 6)', () => {
+describe('sus paquetes vigentes: primero los que sirven hoy, luego la regla 1 (lectura 6)', () => {
   it('primero los que tienen clases, del que vence primero; después los que ya no tienen; los vencidos no', () => {
     const lista = [p({ id: 'vacio', balance: 0, expiresOn: '2026-12-01' }), p({ id: 'largo', expiresOn: '2026-12-20' }), p({ id: 'corto', expiresOn: '2026-12-10' }), p({ id: 'viejo', expiresOn: '2026-11-20' })];
     expect(paquetesVigentes(lista, '2026-11-23').map((x) => x.id)).toEqual(['corto', 'largo', 'vacio']);
