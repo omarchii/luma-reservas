@@ -20,6 +20,15 @@ export function coversDate(p: Pick<PackageView, 'startsOn' | 'expiresOn' | 'paus
   return p.startsOn <= date && date <= p.expiresOn && !p.pauses.some((x) => x.from <= date && date <= x.to);
 }
 
+/** Días de una pausa, contando el primero y el último. */
+export const spanDays = (from: string, to: string) => daysBetween(from, to) + 1;
+
+/** Días de pausa que ya lleva aceptados el paquete. */
+export const pausedDays = (pkg: Pick<PackageView, 'pauses'>) => pkg.pauses.reduce((n, x) => n + spanDays(x.from, x.to), 0);
+
+/** Cuántas letras puede tener lo que escribe con «Otro». La base pone el mismo tope (`freeze_reason_note_check`). */
+export const REASON_NOTE_MAX = 140;
+
 /**
  * Cuántas clases de ese día lleva la alumna con el Ilimitado: la suma de todos sus Ilimitados.
  * El tope del Ilimitado es por alumna, no por paquete. Las que tomó con un paquete de clases no cuentan.
@@ -36,9 +45,32 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
 export function pickPackage(packages: PackageView[], date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): PackageView | null {
   const usedUnlimited = unlimitedUsed(packages, usedThatDay);
   const ok = packages.filter((p) => coversDate(p, date) && (p.classes === null ? usedUnlimited < rules.ilimitadoPorDia : p.balance > 0));
-  // El que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
-  ok.sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id));
+  ok.sort(ordenRegla1);
   return ok[0] ?? null;
+}
+
+/**
+ * El orden de la regla 1, el mismo para reservar (`pickPackage`), Mis clases y Congelar:
+ * el que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
+ */
+function ordenRegla1(a: PackageView, b: PackageView): number {
+  return a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id);
+}
+
+const conClases = (p: PackageView) => p.classes === null || p.balance > 0;
+
+/**
+ * Sus paquetes vigentes (no han vencido; el día que vence todavía cuenta) en el orden de la regla 1:
+ * primero los que tienen clases (o el Ilimitado), después los que ya no. El primero es el que está usando.
+ */
+export function paquetesVigentes<P extends PackageView>(pkgs: P[], today: string): P[] {
+  const vigentes = pkgs.filter((p) => p.expiresOn >= today).sort(ordenRegla1);
+  return [...vigentes.filter(conClases), ...vigentes.filter((p) => !conClases(p))];
+}
+
+/** El paquete que está usando: el primero de `paquetesVigentes`, o null. */
+export function paqueteActual<P extends PackageView>(pkgs: P[], today: string): P | null {
+  return paquetesVigentes(pkgs, today)[0] ?? null;
 }
 
 /**
@@ -115,11 +147,28 @@ export function freezeProblem(
   if (p.from < p.pkg.startsOn) return 'Tu pausa tiene que empezar cuando ya empezó tu paquete.';
   if (p.to < p.from) return 'Revisa las fechas: el último día va después del primero.';
   if (p.from < p.today) return 'Elige fechas de hoy en adelante.';
-  if (p.from > p.pkg.expiresOn) return 'La pausa tiene que empezar antes de que venza tu paquete.';
+  if (p.from > p.pkg.expiresOn) return 'La pausa tiene que empezar a más tardar el día que vence tu paquete.';
   if (p.pkg.pauses.some((x) => x.from <= p.to && p.from <= x.to)) return 'Esas fechas se cruzan con otra pausa de este paquete.';
   const left = rules.pausaDiasMax - p.usedDays;
   if (left <= 0) return `Ya usaste tus ${rules.pausaDiasMax} días de pausa.`;
   if (daysBetween(p.from, p.to) + 1 > left) return left === rules.pausaDiasMax ? `Puedes pausar hasta ${rules.pausaDiasMax} días.` : `Te quedan ${left} días de pausa en este paquete.`;
+  return null;
+}
+
+/**
+ * Regla 8, al aceptar: por qué ya no se puede aceptar esta pausa, o null. `span` es `effectiveSpan` (desde hoy si ya
+ * empezó). La usan `resolveFreeze`, que la vuelve a revisar con la alumna bloqueada, y el panel, para decirlo antes.
+ */
+export function acceptProblem(
+  pkg: Pick<PackageView, 'expiresOn' | 'pauses'>,
+  span: { from: string; to: string },
+  today: string,
+  rules: Pick<BookingRules, 'pausaDiasMax'>,
+): string | null {
+  if (span.to < today) return 'Esas fechas ya pasaron.';
+  if (span.from > pkg.expiresOn) return 'Ese paquete ya venció.';
+  if (pausedDays(pkg) + spanDays(span.from, span.to) > rules.pausaDiasMax) return `Con esta pausa pasaría de ${rules.pausaDiasMax} días.`;
+  if (pkg.pauses.some((x) => x.from <= span.to && span.from <= x.to)) return 'Esas fechas se cruzan con otra pausa de este paquete.';
   return null;
 }
 

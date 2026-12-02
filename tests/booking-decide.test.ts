@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, milestonesReached, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
+import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, milestonesReached, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -181,7 +181,7 @@ describe('congelar (regla 8)', () => {
   });
   it('puede empezar el día en que vence, no después', () => {
     expect(freezeProblem({ ...base, from: '2026-12-15', to: '2026-12-16' }, R)).toBeNull();
-    expect(freezeProblem({ ...base, from: '2026-12-16', to: '2026-12-17' }, R)).toBe('La pausa tiene que empezar antes de que venza tu paquete.');
+    expect(freezeProblem({ ...base, from: '2026-12-16', to: '2026-12-17' }, R)).toBe('La pausa tiene que empezar a más tardar el día que vence tu paquete.');
   });
   it('revisa las fechas', () => {
     expect(freezeProblem({ ...base, from: '2026-11-22' }, R)).toBe('Elige fechas de hoy en adelante.');
@@ -190,6 +190,19 @@ describe('congelar (regla 8)', () => {
   it('no se cruza con otra pausa del mismo paquete', () => {
     const p = pkg({ expiresOn: '2026-12-15', pauses: [{ from: '2026-12-01', to: '2026-12-03' }] });
     expect(freezeProblem({ ...base, pkg: p, usedDays: 3 }, R)).toBe('Esas fechas se cruzan con otra pausa de este paquete.');
+  });
+});
+
+describe('aceptar una pausa (regla 8): lo que revisa resolveFreeze y ve el panel', () => {
+  // Vence el 23 de diciembre y ya tiene 10 días pausados (del 1 al 10).
+  const p = pkg({ expiresOn: '2026-12-23', pauses: [{ from: '2026-12-01', to: '2026-12-10' }] });
+  it('se puede, o por qué no, con los mismos textos de resolveFreeze', () => {
+    expect(acceptProblem(p, { from: '2026-12-15', to: '2026-12-18' }, '2026-11-30', R)).toBeNull();
+    // `effectiveSpan` ya movió el primer día a hoy y quedó después del último.
+    expect(acceptProblem(p, { from: '2026-12-02', to: '2026-11-30' }, '2026-12-02', R)).toBe('Esas fechas ya pasaron.');
+    expect(acceptProblem(p, { from: '2026-12-24', to: '2026-12-30' }, '2026-12-24', R)).toBe('Ese paquete ya venció.');
+    expect(acceptProblem(p, { from: '2026-12-15', to: '2026-12-20' }, '2026-11-30', R)).toBe('Con esta pausa pasaría de 15 días.');
+    expect(acceptProblem(p, { from: '2026-12-09', to: '2026-12-12' }, '2026-11-30', R)).toBe('Esas fechas se cruzan con otra pausa de este paquete.');
   });
 });
 

@@ -1,0 +1,242 @@
+import { and, eq, inArray } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { booking, classSession, creditMovement, freezeRequest, studentPackage } from '@/db/schema';
+import { book } from '@/lib/booking/book';
+import { cancelBooking, changeReformer } from '@/lib/booking/cancel';
+import { ClassFullError, HOLDING, PlaceTakenError, balanceOf } from '@/lib/booking/core';
+import { requestFreeze, resolveFreeze, withdrawFreeze } from '@/lib/booking/freeze';
+import { moveBooking } from '@/lib/booking/move';
+import { grantPackage } from '@/lib/booking/packages';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
+import { startRealPostgres } from './helpers';
+import { holdClass, holdStudent, overlapTools, reason } from './overlap';
+
+let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+let studio: Studio;
+const NOW = at('2026-11-23', '10:00');
+const HOUR = 3_600_000;
+
+beforeAll(async () => {
+  ctx = await startRealPostgres();
+  studio = await makeStudio(ctx.db);
+});
+afterAll(async () => ctx?.stop());
+
+const { overlap } = overlapTools(() => ctx);
+const message = (r: PromiseSettledResult<unknown>) => (reason(r) as Error | null)?.message;
+
+/** Cada clase en su propia hora (un solo salón: no hay dos clases en pie a la misma hora), del 24 al 29 de noviembre. */
+let slot = 0;
+const nextClass = () => {
+  const i = slot++;
+  return makeClass(ctx.db, studio, `2026-11-${24 + Math.floor(i / 12)}`, `${String(7 + (i % 12)).padStart(2, '0')}:00`);
+};
+const startOf = async (classId: string) => (await ctx.db.select({ s: classSession.startsAt }).from(classSession).where(eq(classSession.id, classId)))[0].s;
+
+async function withPackage(name: string) {
+  const id = await makeStudent(ctx.db, name);
+  const pkg = await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+  return { id, pkg };
+}
+
+describe('Mis clases, con Postgres real', () => {
+  it('«Sí, cancelarla» tocado dos veces a la vez, ya tarde: la clase se pierde una sola vez', async () => {
+    const cls = await nextClass();
+    const a = await withPackage('A1');
+    const b = await book(ctx.db, alumna(a.id), { studentId: a.id, classId: cls }, NOW);
+    const tarde = new Date((await startOf(cls)).getTime() - 3 * HOUR);
+    const r = await overlap(holdClass(cls), [
+      () => cancelBooking(ctx.db, alumna(a.id), { studentId: a.id, bookingId: b.bookingId, expected: 'tarde' }, tarde),
+      () => cancelBooking(ctx.newDb(), alumna(a.id), { studentId: a.id, bookingId: b.bookingId, expected: 'tarde' }, tarde),
+    ]);
+    expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(message(r.find((x) => x.status === 'rejected')!)).toBe('Esta reserva ya está cancelada.');
+    const moves = await ctx.db.select().from(creditMovement).where(eq(creditMovement.bookingId, b.bookingId));
+    expect(moves.map((m) => m.reason).sort()).toEqual(['cancelacion_tarde', 'reserva']);
+    expect(await balanceOf(ctx.db, a.pkg)).toBe(11);
+  });
+
+  it('«Sí, cancelar» tocado dos veces a la vez, a tiempo: la clase regresa una sola vez', async () => {
+    const cls = await nextClass();
+    const a = await withPackage('A2');
+    const b = await book(ctx.db, alumna(a.id), { studentId: a.id, classId: cls }, NOW);
+    const r = await overlap(holdClass(cls), [
+      () => cancelBooking(ctx.db, alumna(a.id), { studentId: a.id, bookingId: b.bookingId, expected: 'a_tiempo' }, NOW),
+      () => cancelBooking(ctx.newDb(), alumna(a.id), { studentId: a.id, bookingId: b.bookingId, expected: 'a_tiempo' }, NOW),
+    ]);
+    expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const moves = await ctx.db.select().from(creditMovement).where(eq(creditMovement.bookingId, b.bookingId));
+    expect(moves.map((m) => m.reason).sort()).toEqual(['cancelacion', 'reserva']);
+    expect(await balanceOf(ctx.db, a.pkg)).toBe(12);
+  });
+
+  it('cancelar y cambiar de clase la misma reserva a la vez: gana una, y el saldo cuadra', async () => {
+    const from = await nextClass();
+    const to = await nextClass();
+    const a = await withPackage('A3');
+    const b = await book(ctx.db, alumna(a.id), { studentId: a.id, classId: from }, NOW);
+    // Cancelar llega primero: ya tiene la clase bloqueada y espera a la alumna; cambiar espera esa clase.
+    const r = await overlap<unknown>(
+      holdStudent(a.id),
+      [
+        () => cancelBooking(ctx.db, alumna(a.id), { studentId: a.id, bookingId: b.bookingId }, NOW),
+        () => moveBooking(ctx.newDb(), alumna(a.id), { studentId: a.id, bookingId: b.bookingId, toClassId: to }, NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'rejected']);
+    expect(message(r[1])).toBe('Esta reserva ya está cancelada.');
+    expect(await balanceOf(ctx.db, a.pkg)).toBe(12);
+    const live = await ctx.db
+      .select()
+      .from(booking)
+      .where(and(eq(booking.studentId, a.id), inArray(booking.status, HOLDING)));
+    expect(live).toEqual([]);
+  });
+
+  it('cambiar de clase mientras otra toma el último lugar de la nueva: se queda con la que tenía', async () => {
+    const from = await nextClass();
+    const to = await nextClass();
+    const a = await withPackage('A4');
+    const b = await book(ctx.db, alumna(a.id), { studentId: a.id, classId: from }, NOW);
+    for (let i = 1; i <= 4; i++) {
+      const f = await withPackage(`Llena ${i}`);
+      await book(ctx.db, alumna(f.id), { studentId: f.id, classId: to }, NOW);
+    }
+    const otra = await withPackage('B4');
+    const r = await overlap(
+      holdClass(to),
+      [
+        () => book(ctx.db, alumna(otra.id), { studentId: otra.id, classId: to }, NOW),
+        () => moveBooking(ctx.newDb(), alumna(a.id), { studentId: a.id, bookingId: b.bookingId, toClassId: to }, NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(r[0].status).toBe('fulfilled');
+    expect(reason(r[1])).toBeInstanceOf(ClassFullError);
+    const [old] = await ctx.db.select().from(booking).where(eq(booking.id, b.bookingId));
+    expect(old.status).toBe('reservada');
+    expect(await balanceOf(ctx.db, a.pkg)).toBe(11);
+    const enLaNueva = await ctx.db
+      .select()
+      .from(booking)
+      .where(and(eq(booking.studentId, a.id), eq(booking.classId, to)));
+    expect(enLaNueva).toEqual([]);
+  });
+
+  it('cambiar de lugar mientras otra reserva ese mismo reformer: uno solo lo tiene', async () => {
+    const cls = await nextClass();
+    const a = await withPackage('A5');
+    const b = await book(ctx.db, alumna(a.id), { studentId: a.id, classId: cls, reformerId: studio.reformers[2].id }, NOW);
+    const otra = await withPackage('B5');
+    const want = studio.reformers[4].id;
+    const r = await overlap(holdClass(cls), [
+      () => changeReformer(ctx.db, alumna(a.id), { studentId: a.id, bookingId: b.bookingId, reformerId: want }, NOW),
+      () => book(ctx.newDb(), alumna(otra.id), { studentId: otra.id, classId: cls, reformerId: want }, NOW),
+    ]);
+    expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(reason(r.find((x) => x.status === 'rejected')!)).toBeInstanceOf(PlaceTakenError);
+    const en5 = await ctx.db
+      .select()
+      .from(booking)
+      .where(and(eq(booking.classId, cls), eq(booking.reformerId, want), inArray(booking.status, HOLDING)));
+    expect(en5).toHaveLength(1);
+    // La alumna sigue con un solo lugar en esa clase.
+    const suyas = await ctx.db
+      .select()
+      .from(booking)
+      .where(and(eq(booking.classId, cls), eq(booking.studentId, a.id), inArray(booking.status, HOLDING)));
+    expect(suyas).toHaveLength(1);
+  });
+
+  it('dos solicitudes de pausa del mismo paquete a la vez: queda una en revisión', async () => {
+    const a = await withPackage('A6');
+    const pedir = (db: typeof ctx.db, fromDate: string, toDate: string) => requestFreeze(db, alumna(a.id), { studentId: a.id, packageId: a.pkg, fromDate, toDate, reason: 'viaje' }, NOW);
+    const r = await overlap(holdStudent(a.id), [() => pedir(ctx.db, '2026-12-01', '2026-12-03'), () => pedir(ctx.newDb(), '2026-12-05', '2026-12-06')]);
+    expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(message(r.find((x) => x.status === 'rejected')!)).toBe('Ya tienes una solicitud en revisión.');
+    const open = await ctx.db
+      .select()
+      .from(freezeRequest)
+      .where(and(eq(freezeRequest.packageId, a.pkg), eq(freezeRequest.status, 'en_revision')));
+    expect(open).toHaveLength(1);
+  });
+
+  it('retirar mientras el equipo la acepta: gana la primera, la otra se entera', async () => {
+    const vencimiento = async (pkg: string) => (await ctx.db.select({ e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, pkg)))[0].e;
+    const pedir = (who: { id: string; pkg: string }) => requestFreeze(ctx.db, alumna(who.id), { studentId: who.id, packageId: who.pkg, fromDate: '2026-12-01', toDate: '2026-12-03', reason: 'viaje' }, NOW);
+
+    // El equipo primero.
+    const a = await withPackage('A7');
+    const ra = await pedir(a);
+    const r1 = await overlap<unknown>(
+      holdStudent(a.id),
+      [
+        () => resolveFreeze(ctx.db, SISTEMA, { requestId: ra.requestId, accept: true }, NOW),
+        () => withdrawFreeze(ctx.newDb(), alumna(a.id), { studentId: a.id, requestId: ra.requestId }, NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(r1[0].status).toBe('fulfilled');
+    expect(message(r1[1])).toBe('Esa solicitud ya no está en revisión.');
+    expect(await vencimiento(a.pkg)).toBe('2026-12-26');
+
+    // Ella primero.
+    const b = await withPackage('B7');
+    const rb = await pedir(b);
+    const r2 = await overlap<unknown>(
+      holdStudent(b.id),
+      [
+        () => withdrawFreeze(ctx.db, alumna(b.id), { studentId: b.id, requestId: rb.requestId }, NOW),
+        () => resolveFreeze(ctx.newDb(), SISTEMA, { requestId: rb.requestId, accept: true }, NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(r2[0].status).toBe('fulfilled');
+    expect(message(r2[1])).toBe('Esa solicitud ya no está en revisión.');
+    expect(await vencimiento(b.pkg)).toBe('2026-12-23');
+  });
+
+  it('cancelar mientras el equipo acepta la pausa que incluye esa clase: la clase regresa una sola vez', async () => {
+    const movimientos = async (bookingId: string) =>
+      (await ctx.db.select({ r: creditMovement.reason }).from(creditMovement).where(eq(creditMovement.bookingId, bookingId))).map((m) => m.r).sort();
+    /** Una alumna con una clase reservada y una pausa en revisión que la incluye (solo ese día). */
+    const preparar = async (name: string) => {
+      const cls = await nextClass();
+      const [{ date }] = await ctx.db.select({ date: classSession.localDate }).from(classSession).where(eq(classSession.id, cls));
+      const who = await withPackage(name);
+      const b = await book(ctx.db, alumna(who.id), { studentId: who.id, classId: cls }, NOW);
+      const req = await requestFreeze(ctx.db, alumna(who.id), { studentId: who.id, packageId: who.pkg, fromDate: date, toDate: date, reason: 'viaje' }, NOW);
+      return { who, b, req };
+    };
+
+    // Cancelar primero: ya tiene la clase y espera a la alumna; aceptar espera esa clase. Al aceptar ya no hay nada que regresar.
+    const a = await preparar('A8');
+    const r1 = await overlap<unknown>(
+      holdStudent(a.who.id),
+      [
+        () => cancelBooking(ctx.db, alumna(a.who.id), { studentId: a.who.id, bookingId: a.b.bookingId }, NOW),
+        () => resolveFreeze(ctx.newDb(), SISTEMA, { requestId: a.req.requestId, accept: true }, NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(r1.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect(await movimientos(a.b.bookingId)).toEqual(['cancelacion', 'reserva']);
+    expect(await balanceOf(ctx.db, a.who.pkg)).toBe(12);
+
+    // Aceptar primero: ya tiene la clase y espera a la alumna; cancelar espera esa clase y la encuentra cancelada.
+    const b = await preparar('B8');
+    const r2 = await overlap<unknown>(
+      holdStudent(b.who.id),
+      [
+        () => resolveFreeze(ctx.db, SISTEMA, { requestId: b.req.requestId, accept: true }, NOW),
+        () => cancelBooking(ctx.newDb(), alumna(b.who.id), { studentId: b.who.id, bookingId: b.b.bookingId }, NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(r2[0].status).toBe('fulfilled');
+    expect(message(r2[1])).toBe('Esta reserva ya está cancelada.');
+    expect(await movimientos(b.b.bookingId)).toEqual(['pausa', 'reserva']);
+    expect(await balanceOf(ctx.db, b.who.pkg)).toBe(12);
+  });
+});
