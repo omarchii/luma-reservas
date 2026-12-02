@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clientIp, IP_HEADER, resetIpWarningForTests } from '@/lib/client-ip';
+import { clientIp, clientIpFrom, IP_HEADER, resetIpWarningForTests } from '@/lib/client-ip';
 
 const req = (h: Record<string, string>) => new Request('http://x/', { headers: h });
 
@@ -42,5 +42,13 @@ describe('clientIp', () => {
       clientIp(req({}));
       expect(warn).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('clientIpFrom', () => {
+  it('lee la IP de los encabezados, como clientIp de la petición', () => {
+    expect(clientIpFrom(new Headers({ 'x-real-ip': '10.0.0.7' }))).toBe('10.0.0.7');
+    expect(clientIpFrom(new Headers({ 'x-real-ip': 'no es una ip' }))).toBe('local');
+    expect(clientIpFrom(new Headers())).toBe('local');
   });
 });

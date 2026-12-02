@@ -30,7 +30,8 @@ const noticesOf = async (studentId: string, kind: string) =>
     .from(studentNotification)
     .where(and(eq(studentNotification.studentId, studentId), eq(studentNotification.kind, kind)));
 const join = (studentId: string, now = NOW) => joinWaitlist(db, alumna(studentId), { studentId, classId: cls }, now);
-const cancelFirst = (now: Date) => cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, now);
+const cancelFirst = (now: Date, expected?: 'tarde') =>
+  cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId, expected }, now);
 
 beforeEach(async () => {
   db = await createTestDb();
@@ -122,14 +123,14 @@ describe('cuando se libera un lugar', () => {
 
   it('una cancelación tarde también libera y ofrece', async () => {
     const s = await join(sofia);
-    const r = await cancelFirst(at('2026-11-25', '13:00'));
+    const r = await cancelFirst(at('2026-11-25', '13:00'), 'tarde');
     expect(r.kind).toBe('tarde');
     expect((await entryOf(s.entryId)).status).toBe('ofrecida');
   });
 
   it('en la última hora ya no se ofrece: el lugar queda en el horario para quien llegue', async () => {
     const s = await join(sofia);
-    await cancelFirst(at('2026-11-25', '17:10'));
+    await cancelFirst(at('2026-11-25', '17:10'), 'tarde');
     expect((await entryOf(s.entryId)).status).toBe('esperando');
     const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-25', '17:15'));
     expect(r.reformerId).toBe(llena[0].reformerId);
@@ -176,7 +177,7 @@ describe('cuando se libera un lugar', () => {
   it('la oferta nunca pasa de la hora en que empieza la clase', async () => {
     await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, esperaDejaDeOfrecerMinutos: 10, esperaMinutosOferta: 30 } });
     const s = await join(sofia);
-    await cancelFirst(at('2026-11-25', '17:40'));
+    await cancelFirst(at('2026-11-25', '17:40'), 'tarde');
     const e = await entryOf(s.entryId);
     expect(e.status).toBe('ofrecida');
     expect(e.offerExpiresAt).toEqual(at('2026-11-25', '18:00'));

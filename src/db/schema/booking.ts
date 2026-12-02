@@ -35,10 +35,15 @@ export const student = pgTable(
     scheduleView: text('schedule_view', { enum: ['dia', 'semana'] }),
     /** Una cuenta desactivada no entra ni reserva. */
     active: boolean('active').notNull().default(true),
+    /** La meta de Tu camino más alta que ya se le celebró (0 = ninguna). La celebración sale una vez (2d). */
+    celebratedGoal: integer('celebrated_goal').notNull().default(0),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [check('student_schedule_view_check', sql`${t.scheduleView} in ('dia', 'semana')`)],
+  (t) => [
+    check('student_schedule_view_check', sql`${t.scheduleView} in ('dia', 'semana')`),
+    check('student_celebrated_goal_check', sql`${t.celebratedGoal} >= 0`),
+  ],
 );
 
 /** Los reformers del salón. El cupo de una clase es cuántos están en uso. */
@@ -265,17 +270,22 @@ export const freezeRequest = pgTable(
     toDate: date('to_date').notNull(),
     /** 'viaje' | 'enfermedad' | 'otro' */
     reason: text('reason').notNull(),
+    /** Con «Otro», lo que escribió en pocas palabras (2d). Puede traer algo de salud: nunca a la bitácora ni al registro. */
+    reasonNote: text('reason_note'),
     status: text('status').notNull().default('en_revision'),
     /** Lo que le escribe el equipo si no se acepta. */
     teamNote: text('team_note'),
     decidedBy: text('decided_by').references(() => user.id, { onDelete: 'set null' }),
     decidedAt: ts('decided_at'),
+    /** Cuándo tocó «Entendido» en «No se pudo»: después ya no sale en Mis clases (2d). */
+    seenAt: ts('seen_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex('freeze_one_open_idx').on(t.packageId).where(sql`${t.status} = 'en_revision'`),
     index('freeze_student_idx').on(t.studentId, t.status),
     check('freeze_reason_check', sql`${t.reason} in ('viaje', 'enfermedad', 'otro')`),
+    check('freeze_reason_note_check', sql`${t.reasonNote} is null or (${t.reason} = 'otro' and char_length(${t.reasonNote}) between 1 and 140)`),
     check('freeze_status_check', sql`${t.status} in ('en_revision', 'aceptada', 'no_aceptada', 'retirada')`),
     check('freeze_dates_check', sql`${t.toDate} >= ${t.fromDate}`),
   ],

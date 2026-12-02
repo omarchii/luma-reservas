@@ -14,7 +14,7 @@ import type { StepScreenProps } from './entrar-flow';
  * Conócete, el último paso de la primera vez (spec, sección 2). Viene de pagar (cuando exista el pago), así que no
  * lleva «Atrás»: abajo del botón va «Ahora no, se lo digo a mi coach», que la salta para siempre.
  */
-export function ConoceteStep({ step, next, onDone }: StepScreenProps) {
+export function ConoceteStep({ step, next, consentText, onDone }: StepScreenProps) {
   const [busy, setBusy] = useState<'guardar' | 'saltar' | null>(null);
   const [error, setError] = useState<{ field?: string; message: string } | null>(null);
 
@@ -45,7 +45,7 @@ export function ConoceteStep({ step, next, onDone }: StepScreenProps) {
   return (
     <>
       <ASheetHeader step={<AStepHeader n={step.n} of={step.of} name={step.name} />} title="Cuéntale a tu coach cómo llegas." />
-      <ConoceteForm formId="conocete" error={busy === null ? error : null} onSubmit={save} />
+      <ConoceteForm formId="conocete" consentText={consentText} error={busy === null ? error : null} onSubmit={save} />
       <ASheetFooter>
         <AButton type="submit" form="conocete" block loading={busy === 'guardar'} disabled={busy === 'saltar'}>
           {next.startsWith('/clase/') ? 'Guardar y elegir mi lugar' : 'Guardar'}

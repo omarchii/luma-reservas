@@ -13,7 +13,7 @@ import { IP_HEADER, clientIp } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
-import { codeEmail } from '@/lib/email/templates';
+import { codeEmail, emailChangeCodeEmail } from '@/lib/email/templates';
 
 type Env = Record<string, string | undefined>;
 
@@ -51,7 +51,8 @@ export const DISABLED_ALUMNA_AUTH_PATHS = [
   '/refresh-token',
   '/account-info',
   '/update-session',
-  // Del plugin de códigos, lo que no es entrar. El 2f enciende el cambio de correo.
+  // Del plugin de códigos, lo que no es entrar. El cambio de correo está encendido, pero solo desde el servidor
+  // (src/lib/alumna/email-change.ts, con su límite y su aviso al correo de antes): por fuera sus rutas dan 404.
   '/email-otp/verify-email',
   '/email-otp/check-verification-otp',
   '/email-otp/request-password-reset',
@@ -151,6 +152,10 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       cookiePrefix: ALUMNA_COOKIE_PREFIX,
       // La IP sale de X-Real-IP (ver src/lib/client-ip.ts).
       ipAddress: { ipAddressHeaders: [IP_HEADER] },
+      // En producción los correos con código salen en segundo plano: pedir un código tarda lo mismo aunque el correo
+      // nuevo ya tenga cuenta (Better Auth entonces no manda nada) y no revela por el tiempo que existe. El envío ya
+      // atrapa sus propios errores (sendVerificationOTP). En pruebas se espera el envío: leen el código enseguida.
+      ...(process.env.NODE_ENV === 'production' ? { backgroundTasks: { handler: (p: Promise<unknown>) => void p.catch(() => undefined) } } : {}),
     },
     // Su registro escribiría los errores completos: uno de la base trae la consulta con sus valores (el token de la
     // sesión, el correo). De cada error u objeto (la respuesta de Google es un objeto) solo va lo que deja pasar
@@ -197,17 +202,21 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         storeOTP: 'encrypted',
         // Por IP y por ruta (pedir código y entrar), cada minuto. Más solo con el código fijo de las pruebas.
         rateLimit: { window: 60, max: otpPerMinute() },
+        // Mis datos › Cambiar correo: el código va al correo nuevo. No se pide otro al de antes: ya tiene su sesión.
+        changeEmail: { enabled: true, verifyCurrentEmail: false },
         ...(fixed ? { generateOTP: () => fixed } : {}),
         sendVerificationOTP: async ({ email, otp, type }) => {
-          if (type !== 'sign-in') return;
+          const make = type === 'sign-in' ? codeEmail : type === 'change-email' ? emailChangeCodeEmail : null;
+          if (!make) return;
           try {
             const footer = await loadEmailFooter(database);
-            await sendEmail({ to: email, ...codeEmail({ code: otp, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() }) });
+            await sendEmail({ to: email, ...make({ code: otp, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() }) });
           } catch (err) {
             // La ruta responde 200 de todos modos (Better Auth no revela si salió) y la pantalla ofrece «Reenviar».
             // Solo el tipo de error: su mensaje puede traer el cuerpo de la respuesta del proveedor (con el correo).
             // No se relanza: Better Auth lo atraparía y su registro escribiría el error completo, con ese mensaje.
-            console.error('[correo] no salió el código para entrar de una alumna', err instanceof Error ? err.name : 'error desconocido');
+            const what = type === 'sign-in' ? 'el código para entrar' : 'el código para cambiar el correo';
+            console.error(`[correo] no salió ${what} de una alumna`, err instanceof Error ? err.name : 'error desconocido');
           }
         },
       }),

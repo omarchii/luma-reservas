@@ -5,6 +5,9 @@ export type AuthError = { status?: number; code?: string };
 
 export const GOOGLE_FAILED = 'No pudimos entrar con Google. Intenta de nuevo o usa tu correo.';
 
+/** Debajo de «Escribe tu código» y del código para cambiar el correo: dónde buscarlo si no llega. */
+export const CODE_NOT_ARRIVED = '¿No te llega? Búscalo en Spam o en Promociones.';
+
 const BY_CODE: Record<string, string> = {
   // El texto que eligió el usuario el 2026-12-01.
   INVALID_OTP: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?',
