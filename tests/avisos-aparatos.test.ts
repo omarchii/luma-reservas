@@ -40,6 +40,7 @@ describe('qué dirección de push se acepta (lectura 6)', () => {
     'https://web.push.apple.com/QGx1bWEuZXhhbXBsZQ',
     'https://updates.push.services.mozilla.com/wpush/v2/abc',
     'https://wns2-par02p.notify.windows.com/w/?token=abc',
+    'https://wns2-par02p.notify.windows.com/w/?token=BQYAAAB%2bQk%3d',
   ])('sí: %s', (url) => expect(isPushEndpoint(url)).toBe(true));
 
   it.each([
@@ -50,6 +51,15 @@ describe('qué dirección de push se acepta (lectura 6)', () => {
     'https://localhost/x',
     'https://10.0.0.5/x',
     'no es una dirección',
+    // web-push lee la dirección con url.parse: estas pasarían new URL() pero irían a otro lado.
+    'https://postgres%2enotify%2ewindows%2ecom/x',
+    'https://fcm%2egoogleapis%2ecom/x',
+    'https:/fcm.googleapis.com/x',
+    'https:fcm.googleapis.com/x',
+    'https://FCM.googleapis.com/fcm/send/abc',
+    'https://fcm.googleapis.com:443/fcm/send/abc',
+    ' https://fcm.googleapis.com/fcm/send/abc',
+    'https://fcm.googleapis.com/fcm/send/abc ',
   ])('no: %s', (url) => expect(isPushEndpoint(url)).toBe(false));
 });
 
@@ -79,6 +89,14 @@ describe('guardar el aparato', () => {
     expect(await db.select().from(pushSubscription)).toHaveLength(0);
   });
 
+  it('rechaza llaves que no decodifican a lo que deben (p256dh: 65 bytes con 0x04; auth: 16 bytes)', async () => {
+    const msg = new UserFacingError('No pudimos activar los avisos en este aparato.');
+    await expect(savePushDevice(db, { studentId: sofia, sessionId: sid, raw: { ...sub(), keys: { p256dh: 'A'.repeat(87), auth: 'a'.repeat(22) } }, userAgent: '', now: NOW })).rejects.toThrow(msg);
+    await expect(savePushDevice(db, { studentId: sofia, sessionId: sid, raw: { ...sub(), keys: { p256dh: 'B'.repeat(88), auth: 'a'.repeat(22) } }, userAgent: '', now: NOW })).rejects.toThrow(msg);
+    await expect(savePushDevice(db, { studentId: sofia, sessionId: sid, raw: { ...sub(), keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(24) } }, userAgent: '', now: NOW })).rejects.toThrow(msg);
+    expect(await db.select().from(pushSubscription)).toHaveLength(0);
+  });
+
   it(`hasta ${MAX_DEVICES} por alumna: se va el que lleva más tiempo sin abrir la app`, async () => {
     for (let i = 0; i <= MAX_DEVICES; i++) {
       await savePushDevice(db, { studentId: sofia, sessionId: sid, raw: sub(`https://fcm.googleapis.com/fcm/send/n${i}`), userAgent: '', now: new Date(NOW.getTime() + i * 60_000) });
@@ -86,6 +104,29 @@ describe('guardar el aparato', () => {
     const rows = await db.select().from(pushSubscription);
     expect(rows).toHaveLength(MAX_DEVICES);
     expect(rows.map((r) => r.endpoint)).not.toContain('https://fcm.googleapis.com/fcm/send/n0');
+  });
+
+  it('el recién guardado nunca se va en el recorte, aunque los demás digan una hora más tarde', async () => {
+    const later = new Date(NOW.getTime() + 60_000);
+    for (let i = 0; i < MAX_DEVICES; i++) {
+      await savePushDevice(db, { studentId: sofia, sessionId: sid, raw: sub(`https://fcm.googleapis.com/fcm/send/n${i}`), userAgent: '', now: later });
+    }
+    await savePushDevice(db, { studentId: sofia, sessionId: sid, raw: sub('https://fcm.googleapis.com/fcm/send/nuevo'), userAgent: '', now: NOW });
+    const rows = await db.select().from(pushSubscription);
+    expect(rows).toHaveLength(MAX_DEVICES);
+    expect(rows.map((r) => r.endpoint)).toContain('https://fcm.googleapis.com/fcm/send/nuevo');
+  });
+
+  it('poner al día un aparato viejo lo salva del recorte', async () => {
+    for (let i = 0; i < MAX_DEVICES; i++) {
+      await savePushDevice(db, { studentId: sofia, sessionId: sid, raw: sub(`https://fcm.googleapis.com/fcm/send/n${i}`), userAgent: '', now: new Date(NOW.getTime() + i * 60_000) });
+    }
+    await savePushDevice(db, { studentId: sofia, sessionId: sid, raw: sub('https://fcm.googleapis.com/fcm/send/n0'), userAgent: '', now: new Date(NOW.getTime() + MAX_DEVICES * 60_000) });
+    await savePushDevice(db, { studentId: sofia, sessionId: sid, raw: sub('https://fcm.googleapis.com/fcm/send/otro'), userAgent: '', now: new Date(NOW.getTime() + (MAX_DEVICES + 1) * 60_000) });
+    const endpoints = (await db.select().from(pushSubscription)).map((r) => r.endpoint);
+    expect(endpoints).toHaveLength(MAX_DEVICES);
+    expect(endpoints).toContain('https://fcm.googleapis.com/fcm/send/n0');
+    expect(endpoints).not.toContain('https://fcm.googleapis.com/fcm/send/n1');
   });
 });
 
@@ -104,6 +145,13 @@ describe('quitar y usar los aparatos', () => {
     const old = await session(sofia, new Date(NOW.getTime() - 1));
     await savePushDevice(db, { studentId: sofia, sessionId: old, raw: sub('https://fcm.googleapis.com/fcm/send/vieja'), userAgent: '', now: NOW });
     expect((await devicesFor(db, sofia, NOW)).map((d) => d.endpoint)).toEqual([sub().endpoint]);
+  });
+
+  it('no se usa un aparato ligado a la sesión de otra alumna', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    const sidAna = await session(ana);
+    await savePushDevice(db, { studentId: sofia, sessionId: sidAna, raw: sub(), userAgent: '', now: NOW });
+    expect(await devicesFor(db, sofia, NOW)).toHaveLength(0);
   });
 
   it('el que ya no acepta se olvida; el que recibió anota cuándo', async () => {
