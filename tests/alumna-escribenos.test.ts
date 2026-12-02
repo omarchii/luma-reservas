@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { setting, student } from '@/db/schema';
+import { setting, student, studentPackage } from '@/db/schema';
 import { TOPICS, loadEscribenos, topicHints, topicMessage } from '@/lib/alumna/escribenos';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
@@ -105,5 +105,30 @@ describe('loadEscribenos', () => {
     expect(e.topics.every((t) => t.whatsappUrl === null)).toBe(true);
     expect(e.telefono).toBeNull();
     expect(e.topics[0].message).toBe('Hola, soy Sofía. Tengo una duda sobre mi paquete.');
+  });
+
+  it('con dos paquetes que vencen el mismo día, nombra el que elegiría reservar (el Ilimitado)', async () => {
+    const db = await createTestDb();
+    await makeStudio(db);
+    const id = await makeStudent(db);
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'ilimitado' }, NOW);
+    await db.update(studentPackage).set({ expiresOn: '2027-03-01' }).where(eq(studentPackage.studentId, id));
+    const e = await loadEscribenos(db, { id, name: 'Sofía', lastName: '' }, NOW);
+    expect(e.topics[0].message).toBe('Hola, soy Sofía. Tengo una duda sobre mi paquete Ilimitado.');
+  });
+
+  it('si el Ilimitado ya llegó a su tope de hoy, nombra el de 12', async () => {
+    const db = await createTestDb();
+    const studio = await makeStudio(db);
+    const id = await makeStudent(db);
+    const doce = await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+    const ili = await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'ilimitado' }, NOW);
+    await db.update(studentPackage).set({ expiresOn: '2027-03-01' }).where(eq(studentPackage.studentId, id));
+    const hoy = await makeClass(db, studio, '2026-11-30', '10:00');
+    await book(db, alumna(id), { studentId: id, classId: hoy }, NOW);
+    const e = await loadEscribenos(db, { id, name: 'Sofía', lastName: '' }, NOW);
+    expect(doce).not.toBe(ili);
+    expect(e.topics[0].message).toBe('Hola, soy Sofía. Tengo una duda sobre mi paquete de 12 clases.');
   });
 });

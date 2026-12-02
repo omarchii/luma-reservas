@@ -3,8 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, studentPackage } from '@/db/schema';
 import { loadStudioContact, whatsappLink, type StudioContact } from '@/lib/alumna/contacto';
 import { weekdayDateLabel } from '@/lib/alumna/fechas';
-import { loadPackages } from '@/lib/booking/core';
-import { coversDate } from '@/lib/booking/decide';
+import { availablePackage } from '@/lib/booking/core';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 
@@ -86,13 +85,11 @@ export function topicHints(id: TopicId, rules: Pick<BookingRules, 'cancelarHoras
 }
 
 /**
- * El paquete que le sirve hoy, como lo ve el 2a: vigente, fuera de sus pausas y con clases (o Ilimitado). Si hay
- * varios, el que vence primero. Sin ninguno, null (el mensaje se acorta).
+ * El paquete con el que reservaría hoy: el mismo camino que reservar (`availablePackage`: vigente, fuera de sus pausas,
+ * con clases, el que vence primero, el Ilimitado si empatan y su tope por día). Sin ninguno, null (el mensaje se acorta).
  */
-async function paqueteDeHoy(db: DbOrTx, studentId: string, today: string): Promise<MessageContext['paquete']> {
-  const [p] = (await loadPackages(db, studentId))
-    .filter((x) => coversDate(x, today) && (x.classes === null || x.balance > 0))
-    .sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || a.id.localeCompare(b.id));
+async function paqueteDeHoy(db: DbOrTx, studentId: string, today: string, rules: Pick<BookingRules, 'ilimitadoPorDia'>): Promise<MessageContext['paquete']> {
+  const p = await availablePackage(db, studentId, today, rules);
   if (!p) return null;
   const [row] = await db.select({ name: studentPackage.name }).from(studentPackage).where(eq(studentPackage.id, p.id));
   return row ? { name: row.name, classes: p.classes } : null;
@@ -108,10 +105,10 @@ export async function loadEscribenos(
   extra: { paquete?: string } = {},
 ): Promise<Escribenos> {
   const today = studioDate(now);
-  const [contact, rules, paquete, [clase]] = await Promise.all([
+  const rules = await getBookingRules(db);
+  const [contact, paquete, [clase]] = await Promise.all([
     loadStudioContact(db),
-    getBookingRules(db),
-    paqueteDeHoy(db, who.id, today),
+    paqueteDeHoy(db, who.id, today, rules),
     // La que todavía no termina: también la que ya empezó (si va tarde, de esa quiere hablar).
     db
       .select({ startsAt: classSession.startsAt })
