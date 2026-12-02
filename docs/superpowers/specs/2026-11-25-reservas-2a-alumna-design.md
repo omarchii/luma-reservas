@@ -33,7 +33,7 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 | Lo visual (2026-11-28) | La app lleva la línea de la web: sus piezas y sus efectos, con cambios pequeños. Tierra solo de acento. |
 | Entrar | Con código por correo o con Google; sin contraseña. Sin Bienvenida: de la web se llega al horario y Entrar va encima. |
 | La primera vez (2026-11-30) | Un paso a paso: Tus datos, Tu plan y pago (3), y al final Conócete. |
-| Sin clases | Con cuenta y sin clases no se le obliga a comprar: un aviso amigable, una sola vez. |
+| Sin clases | Con cuenta y sin clases no se le obliga a comprar: un aviso amigable a quien se le acabaron, una vez cada vez que se le acaban (decidido el 2026-12-01). Quien nunca ha tenido paquete llega directo a Elegir lugar con el botón apagado. |
 | Celular y computadora | En Entrar, el código, Tus datos y Conócete se usa lo de computadora en los dos anchos. Las demás diferencias se quedan como se cerraron (sección 5). |
 | La cuenta (2026-12-01) | Se pasaron a esta spec, con el servidor del 2f-cuenta, las siete correcciones de su plan: los textos legales con el permiso de salud y sus versiones, sin volver a pedirlos; Términos y privacidad sin cuenta; Escríbenos; el aviso al correo de antes y el tope por alumna al cambiar el correo; sin QR en computadora. |
 
@@ -42,8 +42,8 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 ### Entra funcionando
 
 - **Entrar y crear cuenta.** Sin Bienvenida: de la web se llega directo al horario y Entrar es una hoja que sube (celular) o una ventana (computadora) encima de él. Con Google o con un código por correo; sin contraseña. La primera vez es un paso a paso que termina en **Conócete** (lo de salud, con permiso fechado), y se pide una sola vez.
-- **Horario.** Sin cuenta, con el estudio, el horario por semana y abajo los precios. Con cuenta: por día y por semana en los dos anchos (sin mosaico), filtro de coach, 7 días.
-- **Reservar.** Reformer sugerido, reserva hecha, Ilimitado con una clase por día. Sin clases: un aviso amigable al centro, **una sola vez**, con «Ver paquetes» y «Ahora no»; las siguientes veces llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
+- **Horario.** Sin cuenta, con el estudio, el horario por semana y abajo los precios. Con cuenta: por día y por semana en los dos anchos (sin mosaico), filtro de coach, todo lo que ya se puede reservar: de hoy a hoy + `abreDias` (con 7, de martes 1 a martes 8; decidido el 2026-12-01).
+- **Reservar.** Reformer sugerido, reserva hecha, Ilimitado con una clase por día. Sin clases: a quien se le acabaron (tuvo paquete), un aviso amigable al centro, **una vez cada vez que se le acaban**, con «Ver paquetes» y «Ahora no»; las siguientes veces, y a quien nunca ha tenido paquete, llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
 - **Mis clases.** Próximas e historial, cambiar de lugar o de clase, cancelar.
 - **Tu camino.** Tablero, metas y celebración.
 - **Congelar.** Solicitud con calendario, retirarla mientras está en revisión y sus tres estados.
@@ -305,9 +305,9 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 - **Horario sin cuenta (computadora):** el estudio en una columna angosta con foto alta, el horario por semana, un solo botón «Entrar» arriba, y abajo «¿Primera vez en LÜMA?», los precios en tira (crecen al pasar el cursor), tres notas y el pie. Sin «Crear mi cuenta para comprar».
 - **Horario con cuenta:** «Día / Semana» con íconos (en computadora, solo íconos), y en computadora el filtro de coach son caritas junto al título. La semana también existe en celular (el cuadro, sin «Mañana / Tarde»). Sin mosaico.
 - Día o Semana lo elige la alumna y se recuerda en su cuenta.
-- El filtro de coach enseña sus clases de los próximos 7 días.
+- El horario enseña todo lo que ya se puede reservar: de hoy a hoy + `abreDias`, sin los días que no tienen clases (con 7, si hoy es martes 1 se ve hasta el martes 8: el mismo día de la semana sale dos veces). Es la misma cuenta de la regla 3: una clase se puede reservar desde que aparece. El filtro de coach enseña sus clases de esos días. (Decidido por el usuario el 2026-12-01.)
 - Estados de una clase en el horario: con lugares, último lugar, llena, «Tu lugar · N» y ya pasó.
-- **Sin clases** (con cuenta): no se le obliga a comprar. La primera vez sale un aviso al centro, una sola vez; las siguientes, llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
+- **Sin clases** (con cuenta): no se le obliga a comprar. A quien se le acabaron las clases (tuvo paquete y hoy no le queda ninguno con clases) le sale un aviso al centro **una vez cada vez que se le acaban**: si después recibe otro paquete y se le vuelve a acabar, le sale otra vez (se anota en `student.noClassesNoticeAt` y se compara con el paquete más nuevo). Las siguientes veces, y quien nunca ha tenido paquete, llegan a «Elegir lugar» con el botón apagado, su frase y «Ver paquetes». (Decidido por el usuario el 2026-12-01.)
   - Celular: el aro en cero y «Uy, se acabaron tus clases.», con «Ver paquetes» y «Ahora no».
   - Computadora: tus 8 clases con palomita (se llenan una por una al entrar), «¿Lista para otra ronda?», y «Comprar otro igual» en tarjeta blanca (3).
 - **Reserva hecha:** en celular, el boleto con foto y sello; sin la barra de abajo solo cuando viene de pagar. En computadora, el boleto con el talón suelto en carbón, que se corta mientras caen papelitos; «Ver mis clases» y «Seguir en el horario». Cambiar el lugar o cancelar se hace desde Mis clases.
