@@ -80,15 +80,16 @@ function contactPattern(): RegExp {
     ...new Set([digits(contacto.telefono), digits(contacto.whatsapp)]),
     escape(contacto.correo.split('@')[0]), // basta el nombre del correo: «lumapilates.cun»
     escape(direccion.direccion),
+    escape(direccion.direccion.split(/\s+(?=\S*\d)/)[0]), // también la calle sola, hasta la primera palabra con número: «Av. Las Torres»
     ...(direccion.cp ? [`(?<!\\d)${escape(direccion.cp)}(?!\\d)`] : []),
   ];
   return new RegExp(parts.join('|'), 'i');
 }
 
 describe('el contacto del estudio no está escrito en el código', () => {
-  it('el patrón reconoce el teléfono escrito de varias formas, el correo y el código postal', () => {
+  it('el patrón reconoce el teléfono escrito de varias formas, el correo, la calle y el código postal', () => {
     const re = contactPattern();
-    for (const s of ['407-8307', '998.407.8307', '+52 998 407 8307', '9984078307', 'LumaPilates.Cun@gmail.com', `CP ${SEED_SETTINGS.direccion.cp}`]) {
+    for (const s of ['407-8307', '998.407.8307', '+52 998 407 8307', '9984078307', 'LumaPilates.Cun@gmail.com', 'Av. Las Torres', `CP ${SEED_SETTINGS.direccion.cp}`]) {
       expect(s).toMatch(re);
     }
     expect('998 407 830').not.toMatch(re);
