@@ -32,6 +32,8 @@ const NO_SESSION: Record<string, string> = {
 const ALUMNA_READ: Record<string, string> = {
   'app/alumna/_acciones/entrada.ts#entryStateAction':
     'Qué paso de la primera vez le falta: lee la sesión de la alumna para que la pantalla abra ese paso; no guarda nada.',
+  'app/alumna/_acciones/avisos.ts#pushKeyAction':
+    'La llave pública de los avisos de la app (es pública: la ve cualquier navegador al suscribirse); no lee la sesión ni guarda nada.',
 };
 
 /** Rutas que guardan sin assertWritable: no usan la sesión del equipo, así que "Ver como" no existe en ellas. */
