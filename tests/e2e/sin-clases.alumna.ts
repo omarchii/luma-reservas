@@ -3,13 +3,15 @@ import { ANCHOS, SIN_CLASES_CEL, SIN_CLASES_COMPU, abrirUnaClase, esComputadora,
 
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Sin clases (${ancho})`, () => {
+    // En un reintento el aviso ya no sale (ya quedó anotado).
+    test.describe.configure({ retries: 0 });
     test.use({ storageState: ancho === 'cel' ? SIN_CLASES_CEL : SIN_CLASES_COMPU });
 
     test('el aviso sale una vez (hasta que reciba otro paquete); después, Elegir lugar con el botón apagado', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
       await visit(page, '/');
       // El aviso anota que ya salió (una acción del servidor): se espera a que llegue.
-      const anotado = page.waitForResponse((r) => r.request().method() === 'POST');
+      const anotado = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/clase/'));
       await abrirUnaClase(page);
       const aviso = page.getByRole('dialog', { name: esComputadora(page) ? '¿Lista para otra ronda?' : 'Uy, se acabaron tus clases.' });
       await expect(aviso).toBeVisible();

@@ -6,8 +6,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { markNoClassesNoticeAction } from '@/app/alumna/_acciones/horario';
 import { aButton } from '@/components/alumna/button';
+import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { AModal, AModalDescription, AModalTitle } from '@/components/alumna/modal';
 import { ATextLink } from '@/components/alumna/text-link';
+import { useDesktop } from '@/components/alumna/use-desktop';
 import { cn } from '@/lib/utils';
 
 /** El aro del saldo en cero (`.aro` de linea.css). */
@@ -45,20 +47,25 @@ type Props = {
   lead: string;
   /** Las palomitas de computadora, o null para el aro. */
   palomitas: { total: number; tomadas: number } | null;
-  /** A dónde regresa con «Ahora no»: el horario en el día de la clase. */
-  volver: string;
+  /** El día de la clase: «Ahora no» regresa al horario en ese día, con el filtro de coach que tenía. */
+  dia: string;
 };
 
 /** «Sin clases: el aviso» (96FYU… y renglón 15), una vez cada vez que se le acaban. Al enseñarse, se anota que ya salió. */
-export function SinClasesAviso({ lead, palomitas, volver }: Props) {
+export function SinClasesAviso({ lead, palomitas, dia }: Props) {
   const router = useRouter();
+  const [coach] = useHorarioParam('coach');
+  const desktop = useDesktop();
   const [open, setOpen] = useState(true);
   useEffect(() => {
     void markNoClassesNoticeAction().catch(() => undefined);
+    // La pestaña dice lo que se ve, no «Elige tu lugar».
+    document.title = 'Sin clases';
   }, []);
   const ahoraNo = () => {
     setOpen(false);
-    router.push(volver);
+    // replace, no push: «Atrás» no debe volver a enseñar el aviso.
+    router.replace(horarioHref(dia, coach));
   };
   return (
     <AModal open={open} onClose={ahoraNo} className="lg:w-[440px]">
@@ -70,14 +77,15 @@ export function SinClasesAviso({ lead, palomitas, volver }: Props) {
             <span className="lg:hidden">Uy, se acabaron tus clases.</span>
             <span className="hidden lg:inline">¿Lista para otra ronda?</span>
           </AModalTitle>
-          <AModalDescription className="text-(--a-txt2) lg:hidden">{lead}</AModalDescription>
+          {/* El texto es solo de celular: en computadora no se ve, así que tampoco se lee. */}
+          {desktop === false ? <AModalDescription className="text-(--a-txt2)">{lead}</AModalDescription> : null}
         </div>
         {/* El 3 pone aquí «Tu último paquete» con «Comprar otro igual» (96FYU…; renglón 15 de computadora, en tarjeta blanca). */}
         <div className="flex w-full flex-col items-center gap-2">
           <Link href="/paquetes" className={aButton({ block: true })}>
             Ver paquetes
           </Link>
-          <ATextLink onClick={ahoraNo}>Ahora no</ATextLink>
+          <ATextLink onClick={ahoraNo} className="text-sm">Ahora no</ATextLink>
         </div>
       </div>
     </AModal>

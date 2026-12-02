@@ -81,7 +81,7 @@ async function main() {
     const { grantPackage } = await import('../src/lib/booking/packages');
     const { book } = await import('../src/lib/booking/book');
     const { addDays, studioDate } = await import('../src/lib/booking/time');
-    const { classSession } = await import('../src/db/schema');
+    const { classSession, creditMovement } = await import('../src/db/schema');
     const ahora = new Date();
     const hoy = studioDate(ahora);
     const sistema = { kind: 'sistema' } as const;
@@ -100,8 +100,9 @@ async function main() {
       await db.insert(student).values([nueva, lucia]);
       // Nueva: un paquete y ninguna reserva. Su primera reserva pregunta por los recordatorios.
       await grantPackage(db, sistema, { studentId: nueva.id, typeKey: '12' }, ahora);
-      // Lucía: un paquete de 8 que venció hace 10 días. Se le acabaron las clases.
-      await grantPackage(db, sistema, { studentId: lucia.id, typeKey: '8', startsOn: addDays(hoy, -40) }, ahora);
+      // Lucía: un paquete de 8 vigente con sus 8 clases ya tomadas. Se le acabaron las clases («8 de 8»).
+      const paqueteLucia = await grantPackage(db, sistema, { studentId: lucia.id, typeKey: '8' }, ahora);
+      await db.insert(creditMovement).values({ packageId: paqueteLucia, studentId: lucia.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: sus 8 clases ya tomadas' });
     }
     // Nora nunca ha tenido paquete. Sus pruebas solo miran: la comparten los dos anchos.
     await db.insert(student).values(otra('nunca@prueba.mx', 'Nora'));
