@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { aButton } from '@/components/alumna/button';
 import { Marca } from '@/components/alumna/marca';
+import { InvitaEntrar } from '@/components/alumna/sin-entrar';
 import { cn } from '@/lib/utils';
 
 /** Una pastilla blanca de dato (`.dato` de linea.css). */
@@ -21,7 +22,7 @@ function Dato({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode 
  * cabecera con un solo botón «Entrar» y, en computadora, la columna del estudio con su foto alta. El 2b trae
  * solo este marco; el 2c le pone dentro (como hijos) el horario de la semana y, abajo, los precios.
  */
-export function Vitrina({ children, cabecera, abajo, ciudad, minutos, cupo, sinEntrar = false }: { /** Sin el botón «Entrar» (ella ya tiene cuenta y está en un paso de la primera vez). */ sinEntrar?: boolean; children?: ReactNode; /** En la cabecera, antes de «Entrar» (el filtro de coach en celular). */ cabecera?: ReactNode; /** Abajo, a todo lo ancho (los precios). */ abajo?: ReactNode; /** La ciudad del estudio (ajuste «direccion»). */ ciudad: string; /** Lo que dura una clase (de `loadEstudio`). */ minutos: number; /** Cuántas personas caben (los reformers en uso). Con 0 no se dice. */ cupo: number }) {
+export function Vitrina({ children, cabecera, abajo, ciudad, minutos, cupo }: { children?: ReactNode; /** En la cabecera, antes de «Entrar» (el filtro de coach en celular). */ cabecera?: ReactNode; /** Abajo, a todo lo ancho (los precios). */ abajo?: ReactNode; /** La ciudad del estudio (ajuste «direccion»). */ ciudad: string; /** Lo que dura una clase (de `loadEstudio`). */ minutos: number; /** Cuántas personas caben (los reformers en uso). Con 0 no se dice. */ cupo: number }) {
   return (
     <div className="min-h-dvh bg-background">
       <header className="mx-auto flex w-full max-w-[1280px] items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-3 lg:min-h-20 lg:gap-8 lg:px-20 lg:py-4">
@@ -30,11 +31,11 @@ export function Vitrina({ children, cabecera, abajo, ciudad, minutos, cupo, sinE
         <span className="flex-1" />
         {cabecera}
         {/* `.btn.xs`: 16 px a los lados en celular (cabe junto a «Coach») y 24 en computadora. */}
-        {sinEntrar ? null : (
+        <InvitaEntrar>
           <Link href="/entrar" className={cn(aButton({ size: 'sm' }), 'px-4 lg:px-6')}>
             Entrar
           </Link>
-        )}
+        </InvitaEntrar>
       </header>
       <div className="mx-auto w-full max-w-[1200px] lg:grid lg:grid-cols-[284px_minmax(0,1fr)] lg:gap-12 lg:px-10 lg:pt-6 lg:pb-16">
         <aside className="flex flex-col gap-6">

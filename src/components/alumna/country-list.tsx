@@ -104,7 +104,7 @@ export function CountryList({ options, selected, onPick, variant = 'flotante', c
         />
       </label>
       </div>
-      <p role="status" className={cn('px-3 py-3 text-[15px] text-(--a-txt2)', shown.length > 0 && 'hidden')}>
+      <p role="status" className={cn('text-[15px] text-(--a-txt2)', shown.length === 0 ? 'px-3 py-3' : 'sr-only')}>
         {shown.length === 0 ? 'No encontramos ese país.' : ''}
       </p>
       <div ref={list} id={`${base}-lista`} role="listbox" aria-label="Países" className={cn('flex min-h-0 flex-col', !hoja && 'overflow-y-auto overscroll-contain', listClassName)}>

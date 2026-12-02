@@ -11,7 +11,7 @@ import { cityState } from '@/lib/settings/address';
 import { getSetting } from '@/lib/settings/service';
 
 /** El horario sin cuenta (renglón 1 de computadora; Horario sin cuenta de WAqhy…). También va detrás de Entrar. */
-export async function VitrinaHorario({ sinEntrar = false }: { /** Detrás de los pasos de la primera vez: ella ya tiene cuenta, no se pinta «Entrar». */ sinEntrar?: boolean } = {}) {
+export async function VitrinaHorario() {
   const now = new Date();
   const [rules, address] = await Promise.all([getBookingRules(db), getSetting(db, 'direccion').then((s) => s?.value)]);
   const [horario, plans, trial, estudio] = await Promise.all([loadHorario(db, null, now, { rules }), loadPlans(db, { trial: true }), trialPrice(db), loadEstudio(db)]);
@@ -20,7 +20,6 @@ export async function VitrinaHorario({ sinEntrar = false }: { /** Detrás de los
   return (
     <Vitrina
       ciudad={ciudad}
-      sinEntrar={sinEntrar}
       minutos={estudio.minutos}
       cupo={estudio.cupo}
       cabecera={<CoachButton coaches={horario.coaches} days={horario.days} className="lg:hidden" />}

@@ -135,9 +135,9 @@ export function ProfileStep({ step, account, onDone, onLeave }: StepScreenProps)
         </div>
       </form>
       <ASheetFooter className={cn('pt-0', view === 'paises' && 'hidden')}>
-        <p className="text-sm leading-normal text-(--a-txt2)">
-          <span className="break-all">{account.email}</span>{' '}
-          <button type="button" onClick={onLeave} disabled={busy} className={aInlineLink}>
+        <p className="flex max-w-full flex-wrap items-baseline justify-center gap-x-2.5 text-sm leading-normal text-(--a-txt2)">
+          <span className="max-w-full truncate">{account.email}</span>
+          <button type="button" onClick={onLeave} disabled={busy} className={`${aInlineLink} whitespace-nowrap`}>
             Usar otro correo
           </button>
         </p>

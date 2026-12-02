@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ComponentType, type ReactNode } from 'react';
+import { SinEntrarProvider } from '@/components/alumna/sin-entrar';
 import { ASheet, type ASheetSize } from '@/components/alumna/sheet';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import type { GoogleError } from '@/lib/alumna/auth-messages';
@@ -94,7 +95,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
 
   return (
     <>
-      {backdrop}
+      <SinEntrarProvider value={view.kind === 'paso'}>{backdrop}</SinEntrarProvider>
       <ASheet open onClose={view.kind === 'paso' ? undefined : close} size={screen?.size ?? 'sm'} tall={screen?.tall}>
         {view.kind === 'correo' && inApp && !stayHere ? <InAppStep inApp={inApp} onStay={() => setStayHere(true)} /> : null}
         {view.kind === 'correo' && !(inApp && !stayHere) ? (
