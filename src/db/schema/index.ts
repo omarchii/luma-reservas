@@ -6,3 +6,4 @@ export * from './publish';
 export * from './system';
 export * from './booking';
 export * from './student-auth';
+export * from './avisos';
