@@ -131,4 +131,15 @@ describe('loadEscribenos', () => {
     expect(doce).not.toBe(ili);
     expect(e.topics[0].message).toBe('Hola, soy Sofía. Tengo una duda sobre mi paquete de 12 clases.');
   });
+
+  it('solo Ilimitado, en su tope de hoy: lo nombra', async () => {
+    const db = await createTestDb();
+    const studio = await makeStudio(db);
+    const id = await makeStudent(db);
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'ilimitado' }, NOW);
+    const hoy = await makeClass(db, studio, '2026-11-30', '10:00');
+    await book(db, alumna(id), { studentId: id, classId: hoy }, NOW);
+    const e = await loadEscribenos(db, { id, name: 'Sofía', lastName: '' }, NOW);
+    expect(e.topics[0].message).toBe('Hola, soy Sofía. Tengo una duda sobre mi paquete Ilimitado.');
+  });
 });

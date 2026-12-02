@@ -3,7 +3,8 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, studentPackage } from '@/db/schema';
 import { loadStudioContact, whatsappLink, type StudioContact } from '@/lib/alumna/contacto';
 import { weekdayDateLabel } from '@/lib/alumna/fechas';
-import { availablePackage } from '@/lib/booking/core';
+import { availablePackage, loadPackages } from '@/lib/booking/core';
+import { pickPackage } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 
@@ -89,7 +90,8 @@ export function topicHints(id: TopicId, rules: Pick<BookingRules, 'cancelarHoras
  * con clases, el que vence primero, el Ilimitado si empatan y su tope por día). Sin ninguno, null (el mensaje se acorta).
  */
 async function paqueteDeHoy(db: DbOrTx, studentId: string, today: string, rules: Pick<BookingRules, 'ilimitadoPorDia'>): Promise<MessageContext['paquete']> {
-  const p = await availablePackage(db, studentId, today, rules);
+  // Segundo intento sin el tope del día (usedThatDay vacío): si ya reservó hoy su Ilimitado, el estudio igual debe verlo nombrado.
+  const p = (await availablePackage(db, studentId, today, rules)) ?? pickPackage(await loadPackages(db, studentId), today, {}, rules);
   if (!p) return null;
   const [row] = await db.select({ name: studentPackage.name }).from(studentPackage).where(eq(studentPackage.id, p.id));
   return row ? { name: row.name, classes: p.classes } : null;
