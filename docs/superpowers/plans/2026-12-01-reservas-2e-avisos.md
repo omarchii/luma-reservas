@@ -31,7 +31,7 @@ El usuario contestó el informe: lecturas 4 a 9 aprobadas, todo lo de «conviene
 
 ## Avance de la ejecución (2026-12-02)
 
-Las tareas 1 a 16 están hechas en `reservas-2e-avisos`, salvo el Step 1 de la 15, que espera al 2c. Las 17 a 19 esperan a Fable.
+Las tareas 1 a 16 están hechas en `reservas-2e-avisos`. El Step 1 de la 15 se hizo el 2026-12-02, con el 2c ya unido (`f044df1`, `b9afa7f`). Las 17 a 19 esperan a Fable.
 
 **Commits por tarea:**
 
@@ -51,7 +51,7 @@ Las tareas 1 a 16 están hechas en `reservas-2e-avisos`, salvo el Step 1 de la 1
 | 12 | `6ee90a4`, `d2fdf9c` |
 | 13 | `fdb646b`, `033962c` |
 | 14 | `542375e` |
-| 15 | código de apoyo: `b2ee1af`, `78512cd`, `d9843c8`; el Step 1 espera al 2c |
+| 15 | código de apoyo: `b2ee1af`, `78512cd`, `d9843c8`; Step 1 con el 2c unido: `f044df1`, `b9afa7f` |
 | 16 | `0f61d77` |
 
 **Lo que cambió respecto al plan:**
@@ -70,6 +70,7 @@ Las tareas 1 a 16 están hechas en `reservas-2e-avisos`, salvo el Step 1 de la 1
 - T12: `removeDeviceAction` también va con `sensitive`, para no dejar la dirección del aparato en el registro.
 - T13: `inApp` en el service worker; si `navigationPreload` falla, igual toma el control; al tocar el aviso, la ventana pasa al frente.
 - T15: `saveAfterPermission` y `rememberRegistration`, para que el toque de «Sí, avísame» no espere al service worker (tope de 3 s); al cambiar de llave se borra la dirección vieja.
+- T15, Step 1: además del service worker, `pedirPermisoDeAvisos` exige `PushManager` (igual que `browserEnv().hasPush`), para no intentar guardar donde no hay push (Safari viejo de computadora). Sus pruebas (`tests/alumna-permiso-avisos.test.ts`) cuidan que entre el permiso y el guardado no haya otra espera (el toque de Safari) y que el botón no espere al servidor.
 
 **Riesgos aceptados:**
 
@@ -80,7 +81,8 @@ Las tareas 1 a 16 están hechas en `reservas-2e-avisos`, salvo el Step 1 de la 1
 
 **Pendientes para otros:**
 
-- **2c, al unirse:** `pedirPermisoDeAvisos` llama a `saveAfterPermission` (Step 1 de la tarea 15). Anotarlo en «Pendientes» del plan del 2c.
+- ~~**2c, al unirse:** `pedirPermisoDeAvisos` llama a `saveAfterPermission` (Step 1 de la tarea 15).~~ Hecho el 2026-12-02 (`f044df1`, `b9afa7f`).
+- **Prueba a mano después de desplegar:** en iPhone con LÜMA en el inicio, que «Sí, avísame» deje el aparato guardado (entre el permiso y `subscribe()` queda una sola espera, `getSubscription()`, que la revisión de la tarea 5 ya aceptó).
 - **Fable:** las tareas 17 a 19, y un ícono en silueta de un solo color para el `badge` del aviso. Hoy usa `icono-192`, de color, y en Android sale un cuadro blanco.
 - **2f:** tras «Cerrar en todos» o una sesión vencida, el número del ícono se queda viejo en el otro aparato. Además, iPad con Safari se presenta como Mac: `pushState` da `no-disponible` en lugar de `instalar`; hay que detectar `maxTouchPoints > 1`.
 - **2B (el panel):** «a quién no le llegó» con `email_result` y `push_result`. Los avisos de antes de la migración quedan entregados con los dos resultados en NULL: son «de antes de los envíos», no «no le llegó».
@@ -3796,12 +3798,12 @@ git commit -m "Avisos: este aparato se guarda y se pone al día al abrir la app,
 
 Lectura 13: en Safari, `subscribe()` va en seguida del permiso. El service worker y la llave salen de la memoria que deja `PushSync` (`rememberRegistration()` y `rememberPushKey()`, al abrir); solo si faltan se piden al navegador o al servidor. Eso lo hace `saveAfterPermission()` (`push-cliente.ts`, con prueba); aquí no se espera `readyRegistration()`, que puede tardar hasta 5 s. Tampoco espera indefinidamente: si no hay service worker en memoria y `navigator.serviceWorker.ready` no llega en 3 s (nunca se registró), regresa `false`. Y `pedirPermisoDeAvisos` no detiene el botón por el guardado en el servidor: lo lanza sin esperarlo y regresa el permiso en seguida.
 
-**Estado (2026-12-02):** el 2c no está unido. En esta rama se hizo la parte de `push-cliente.ts` (`b2ee1af`: `saveAfterPermission`, `rememberRegistration` y que `PushSync` deje el service worker en memoria; después, el tope de 3 s y que `saveThisDevice` rehaga una suscripción con otra llave). El Step 1 se hace al unirse el 2c, y queda por anotar en «Pendientes» del plan del 2c, en su rama.
+**Estado (2026-12-02):** hecha. Antes de unirse el 2c se hizo la parte de `push-cliente.ts` (`b2ee1af`: `saveAfterPermission`, `rememberRegistration` y que `PushSync` deje el service worker en memoria; después, el tope de 3 s y que `saveThisDevice` rehaga una suscripción con otra llave). Con el 2c unido, el Step 1 (`f044df1`) y lo de su revisión (`b9afa7f`: también exige `PushManager`, y pruebas del toque de Safari y de que el botón no espera).
 
 **Files:**
 - Modify: `src/components/alumna/reservar/permiso-avisos.ts`
 
-- [ ] **Step 1: Guardar el aparato cuando da el permiso.** En `src/components/alumna/reservar/permiso-avisos.ts`, agregar los imports:
+- [x] **Step 1: Guardar el aparato cuando da el permiso.** En `src/components/alumna/reservar/permiso-avisos.ts`, agregar los imports:
 
 ```ts
 import { pushKeyAction, removeDeviceAction, saveDeviceAction } from '@/app/alumna/_acciones/avisos';
@@ -3839,7 +3841,7 @@ Expected: sin errores.
 Run: `P test`
 Expected: PASS (la suite de lógica completa).
 
-- [ ] **Step 2: Commit.**
+- [x] **Step 2: Commit.**
 
 ```bash
 git add src/components/alumna/reservar/permiso-avisos.ts
