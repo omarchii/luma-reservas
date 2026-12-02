@@ -1,5 +1,5 @@
 import { REASON_NOTE_MAX, type CancelKind } from '@/lib/booking/decide';
-import { dayLabelShort, dayMonth, weekdayOf } from '@/lib/booking/time';
+import { dayLabelShort, dayMonth, timeLabel, weekdayOf } from '@/lib/booking/time';
 import type { ReservaEnPausa } from './pausa';
 
 /*
@@ -66,4 +66,12 @@ export function pausaResumen(p: { dias: number; venceria: string; regresan: Rese
   if (p.regresan.length === 0) return `${base}.`;
   const fechas = enLista([...new Set(p.regresan.map((r) => diaYNumero(r.date)))]);
   return p.regresan.length === 1 ? `${base} y tu clase del ${fechas} regresa.` : `${base} y tus clases del ${fechas} regresan.`;
+}
+
+const DIAS_TITULO = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+/** «Tu horario» del tablero: «Martes y jueves, 7:00 PM», o solo la hora. */
+export function horarioTexto(h: { time: string; dias: number[] }): string {
+  const dias = h.dias.map((d, i) => (i === 0 ? DIAS_TITULO[d] : DIAS_TITULO[d].toLowerCase()));
+  return [dias.join(' y '), timeLabel(h.time)].filter(Boolean).join(', ');
 }

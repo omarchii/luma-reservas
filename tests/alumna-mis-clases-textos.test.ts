@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOTIVOS, OTRO_TEXTO, cancelDialog, cancelToast, lugarToast, pausaResumen } from '@/lib/alumna/mis-clases-textos';
+import { MOTIVOS, OTRO_TEXTO, cancelDialog, cancelToast, horarioTexto, lugarToast, pausaResumen } from '@/lib/alumna/mis-clases-textos';
 import { at } from './helpers/booking';
 
 const CLASE = at('2026-11-26', '19:00');
@@ -68,5 +68,13 @@ describe('congelar', () => {
         ],
       }),
     ).toBe('7 días. Vencería el 30 dic y tus clases del jueves 26, sábado 28 y lunes 30 regresan.');
+  });
+});
+
+describe('Tu camino', () => {
+  it('su horario, como lo dice el tablero', () => {
+    expect(horarioTexto({ time: '19:00', dias: [1, 3] })).toBe('Martes y jueves, 7:00 PM');
+    expect(horarioTexto({ time: '09:00', dias: [5] })).toBe('Sábado, 9:00 AM');
+    expect(horarioTexto({ time: '19:00', dias: [] })).toBe('7:00 PM');
   });
 });
