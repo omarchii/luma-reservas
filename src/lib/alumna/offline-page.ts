@@ -4,7 +4,10 @@
 // pantalla cambia, cambia el service worker y las alumnas con la app instalada reciben la nueva.
 import { createHash } from "node:crypto";
 
-/** La letra Young Serif de los títulos, guardada con la página (la copia scripts/fuente-sin-conexion.ts). */
+/**
+ * La letra Young Serif de los títulos, guardada con la página (la copia scripts/fuente-sin-conexion.ts).
+ * Si se actualiza el woff2, cámbiale el nombre (por ejemplo con versión) para que el service worker la renueve.
+ */
 export const OFFLINE_FONT = "/reservas/fuentes/young-serif-400.woff2";
 
 export const OFFLINE_HTML = `<!doctype html>

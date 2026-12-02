@@ -88,7 +88,7 @@ function boot(opts: { windows?: number; focused?: number; badge?: boolean; prelo
       deleted.push(key);
       return true;
     },
-    match: async () => 'pagina-sin-conexion',
+    match: async (key: string) => (key === '/reservas/fuentes/young-serif-400.woff2' ? 'letra-de-la-cache' : 'pagina-sin-conexion'),
   };
   class FakeRequest {
     url: string;
@@ -153,7 +153,7 @@ describe('«Sin conexión» (2b, 741374a), con la deuda que dejó', () => {
     const sw = boot();
     let answer: Promise<unknown> | undefined;
     sw.handlers.fetch({ request: { mode: 'cors', method: 'GET', url: ORIGIN + '/reservas/fuentes/young-serif-400.woff2' }, respondWith: (p: Promise<unknown>) => (answer = p) });
-    expect(await answer).toBe('pagina-sin-conexion');
+    expect(await answer).toBe('letra-de-la-cache');
     expect(sw.network).toEqual([]);
   });
 
