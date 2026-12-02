@@ -50,6 +50,7 @@ export async function readyRegistration(sw: ServiceWorkerContainer = navigator.s
 }
 
 let rememberedKey: string | null = null;
+let rememberedReg: ServiceWorkerRegistration | null = null;
 
 /** PushSync deja aquí la llave pública al abrir la app: «Sí, avísame» se suscribe con ella sin esperar al servidor (lectura 13). */
 export function rememberPushKey(key: string | null): void {
@@ -58,6 +59,11 @@ export function rememberPushKey(key: string | null): void {
 
 export function knownPushKey(): string | null {
   return rememberedKey;
+}
+
+/** PushSync deja aquí el service worker cuando ya controla la página: «Sí, avísame» no lo espera dentro del toque. */
+export function rememberRegistration(reg: ServiceWorkerRegistration | null): void {
+  rememberedReg = reg;
 }
 
 type BadgeNavigator = Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
@@ -97,6 +103,20 @@ export async function saveThisDevice(reg: ServiceWorkerRegistration, publicKey: 
 }
 
 /**
+ * «Sí, avísame» (2c), en seguida de que da el permiso. En Safari `subscribe()` tiene que seguir al permiso sin esperas
+ * o se pierde el toque (lectura 13): por eso usa el service worker y la llave que PushSync dejó en memoria al abrir, y
+ * solo si faltan los pide al navegador o al servidor. Si así no alcanza, PushSync lo guarda la próxima vez que abra.
+ */
+export async function saveAfterPermission(
+  deps: Deps & { key: () => Promise<string | null> },
+  sw: ServiceWorkerContainer = navigator.serviceWorker,
+): Promise<boolean> {
+  const reg = rememberedReg ?? (await sw.ready);
+  const key = rememberedKey ?? (await deps.key());
+  return key ? saveThisDevice(reg, key, deps) : false;
+}
+
+/**
  * Al abrir la app (lectura 13). Con permiso: se vuelve a suscribir si iPhone perdió la suscripción o si cambiaron las
  * llaves, y la guarda (eso también la pasa a quien tenga la sesión abierta). Sin permiso: quita el aparato.
  */
@@ -110,6 +130,7 @@ export async function syncOnOpen(env: PushEnv, reg: ServiceWorkerRegistration, p
   }
   let current = sub;
   if (current && !sameKey(current, publicKey)) {
+    await deps.remove(current.endpoint);
     await current.unsubscribe().catch(() => false);
     current = null;
   }

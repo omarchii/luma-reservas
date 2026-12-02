@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { keyBytes, knownPushKey, pushState, readyRegistration, rememberPushKey, saveThisDevice, setBadge, syncOnOpen } from '@/components/alumna/avisos/push-cliente';
+import {
+  keyBytes,
+  knownPushKey,
+  pushState,
+  readyRegistration,
+  rememberPushKey,
+  rememberRegistration,
+  saveAfterPermission,
+  saveThisDevice,
+  setBadge,
+  syncOnOpen,
+} from '@/components/alumna/avisos/push-cliente';
 
 const KEY = 'BGvRM2KegF8XxWIOnEBjOSTSjzTTsOtCpLqXVQz6OW0a4jukRrW_YQmC2c2EouRwOYckXiHcPKP1X2bW6pDNouY';
 const OTRA = 'BKa2sNPxFxwERxcFaRMpNIxTaNPldEyJnwwDNNIvcYS3u-XoWySE08LUpZ1py42-giB457YPd7e76chsHIKw1hw';
@@ -91,6 +102,26 @@ describe('al abrir la app', () => {
     expect(d.save).toHaveBeenCalledWith(made.toJSON());
   });
 
+  it('con otra llave, antes de rehacerla borra del servidor la dirección vieja', async () => {
+    const vieja = fakeSub('https://web.push.apple.com/vieja', OTRA);
+    const { reg } = fakeReg(vieja);
+    const d = deps();
+    await syncOnOpen(granted, reg, KEY, d);
+    expect(d.remove).toHaveBeenCalledWith('https://web.push.apple.com/vieja');
+    expect(d.remove.mock.invocationCallOrder[0]).toBeLessThan(vieja.unsubscribe.mock.invocationCallOrder[0]);
+  });
+
+  it('con la misma llave y ya suscrito, solo la guarda, sin suscribir', async () => {
+    const sub = fakeSub('https://web.push.apple.com/ya');
+    const { reg } = fakeReg(sub);
+    const d = deps();
+    expect(await syncOnOpen(granted, reg, KEY, d)).toBe('guardado');
+    expect(reg.pushManager.subscribe).not.toHaveBeenCalled();
+    expect(sub.unsubscribe).not.toHaveBeenCalled();
+    expect(d.remove).not.toHaveBeenCalled();
+    expect(d.save).toHaveBeenCalledWith(sub.toJSON());
+  });
+
   it('sin permiso, quita el aparato del servidor y del navegador', async () => {
     const sub = fakeSub('https://web.push.apple.com/ya');
     const { reg } = fakeReg(sub);
@@ -149,6 +180,45 @@ describe('esperar al service worker (lectura 13)', () => {
   });
 });
 
+describe('«Sí, avísame»: suscribirse en seguida del permiso (Safari, lectura 13)', () => {
+  /** Un navigator.serviceWorker cuyo `ready` no llega nunca: si se esperara, la prueba se quedaría colgada. */
+  const stuck = { ready: new Promise<never>(() => undefined) } as unknown as ServiceWorkerContainer;
+
+  afterEach(() => {
+    rememberPushKey(null);
+    rememberRegistration(null);
+  });
+
+  it('con el service worker y la llave que dejó PushSync, se suscribe sin esperar al navegador ni al servidor', async () => {
+    const { reg, made } = fakeReg(null);
+    rememberRegistration(reg);
+    rememberPushKey(KEY);
+    const d = { ...deps(), key: vi.fn(async () => OTRA) };
+    expect(await saveAfterPermission(d, stuck)).toBe(true);
+    expect(d.key).not.toHaveBeenCalled();
+    expect(reg.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: keyBytes(KEY) });
+    expect(d.save).toHaveBeenCalledWith(made.toJSON());
+  });
+
+  it('si PushSync todavía no los dejó, los pide al navegador y al servidor', async () => {
+    const { reg } = fakeReg(null);
+    const sw = { ready: Promise.resolve(reg) } as unknown as ServiceWorkerContainer;
+    const d = { ...deps(), key: vi.fn(async () => KEY) };
+    expect(await saveAfterPermission(d, sw)).toBe(true);
+    expect(d.key).toHaveBeenCalledTimes(1);
+    expect(reg.pushManager.subscribe).toHaveBeenCalled();
+  });
+
+  it('sin llave en el servidor no se suscribe', async () => {
+    const { reg } = fakeReg(null);
+    rememberRegistration(reg);
+    const d = { ...deps(), key: vi.fn(async () => null) };
+    expect(await saveAfterPermission(d, stuck)).toBe(false);
+    expect(reg.pushManager.subscribe).not.toHaveBeenCalled();
+    expect(d.save).not.toHaveBeenCalled();
+  });
+});
+
 describe('la llave en memoria y el número del ícono', () => {
   afterEach(() => {
     rememberPushKey(null);
@@ -182,6 +252,11 @@ describe('el layout de la app y cerrar sesión', () => {
     expect(src).toMatch(/import \{ PushSync \} from '@\/components\/alumna\/avisos\/push-sync'/);
     expect(src).toMatch(/<RefreshAlumnaSession \/>/);
     expect(src).toMatch(/<PushSync\b/);
+  });
+
+  it('PushSync deja en memoria el service worker que ya controla la página, para «Sí, avísame»', () => {
+    const src = readFileSync('src/components/alumna/avisos/push-sync.tsx', 'utf8');
+    expect(src).toMatch(/readyRegistration\(\)[\s\S]*rememberRegistration\(reg\)/);
   });
 
   it('al cerrar sesión se quita el número del ícono', () => {
