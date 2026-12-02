@@ -33,7 +33,7 @@ type Props = {
 /**
  * Los campos de Conócete (renglón 7 de computadora, `conocete` en pantallas.js): lesión o molestia y embarazo con
  * «No / Sí» sin nada marcado y su ícono, el contacto de emergencia y la casilla del permiso. Lo escrito aquí nunca
- * se manda a console.* (ver src/lib/alumna/health.ts).
+ * se manda a la consola (ver src/lib/alumna/health.ts).
  */
 export function ConoceteForm({ formId, initial, error, onSubmit }: Props) {
   const start = conoceteInicial(initial);

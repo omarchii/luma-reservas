@@ -12,7 +12,7 @@ test.describe('Dos direcciones, un sistema', () => {
   });
 
   test('por la dirección del panel no existe nada de la alumna', async ({ page }) => {
-    for (const path of ['/alumna', '/alumna/entrar', '/alumna/manifest.webmanifest', '/api/alumna/auth/ok', '/sw.js', '/mis-clases', '/cuenta']) {
+    for (const path of ['/alumna', '/alumna/entrar', '/alumna/manifest.webmanifest', '/sin-conexion', '/api/alumna/auth/ok', '/sw.js', '/mis-clases', '/cuenta']) {
       expect(await codigoDe(page, `${PANEL_URL}${path}`), path).toBe(404);
     }
   });
