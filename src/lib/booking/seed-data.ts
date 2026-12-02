@@ -35,13 +35,17 @@ export const SEED_PACKAGE_TYPES: {
 /**
  * El horario semanal: por cada hora, la coach de lunes a sábado (6 lugares, como están en su ficha del equipo).
  * null = esa hora no hay clase. Las horas son las reales (spec 2A, sección 3): el viernes no hay de 8 PM y el
- * sábado no hay tarde. DE EJEMPLO: qué coach da cada una falta confirmarlo con el estudio.
+ * sábado no hay tarde. Cada turno lo da una sola coach, como en el estudio. DE EJEMPLO: quién da cada turno
+ * falta confirmarlo con el estudio (spec 2A, sección 11).
  */
+const MANANA = ['Mary Tere', 'Gaby', 'Valeria de Santiago Ruiz', 'Vero', 'Mary Tere', 'Gaby'];
+const TARDE = ['Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Mary Tere', 'Andrea Silva Tappan', 'Gaby', null];
+
 export const SEED_SCHEDULE: Record<string, (string | null)[]> = {
-  '08:00': ['Mary Tere', 'Gaby', 'Vero', 'Gaby', 'Vero', 'Gaby'],
-  '09:00': ['Gaby', 'Vero', 'Mary Tere', 'Vero', 'Mary Tere', 'Vero'],
-  '10:00': ['Vero', 'Mary Tere', 'Gaby', 'Mary Tere', 'Gaby', 'Vero'],
-  '18:00': ['Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', null],
-  '19:00': ['Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', 'Valeria de Santiago Ruiz', 'Andrea Silva Tappan', null],
-  '20:00': ['Vero', 'Gaby', 'Mary Tere', 'Gaby', null, null],
+  '08:00': MANANA,
+  '09:00': MANANA,
+  '10:00': MANANA,
+  '18:00': TARDE,
+  '19:00': TARDE,
+  '20:00': [...TARDE.slice(0, 4), null, null],
 };

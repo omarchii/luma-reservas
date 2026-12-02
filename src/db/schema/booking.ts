@@ -29,7 +29,7 @@ export const student = pgTable(
     healthAskedAt: ts('health_asked_at'),
     /** Desde cuándo es alumna (día de Cancún). Se llena al completar sus datos. */
     memberSince: date('member_since'),
-    /** Cuándo le salió el aviso de «sin clases» (sale una sola vez). Vacío si no le ha salido. Lo usa el 2c. */
+    /** Cuándo le salió por última vez el aviso de «sin clases». Le vuelve a tocar si después recibe un paquete (2c, lectura 9). */
     noClassesNoticeAt: ts('no_classes_notice_at'),
     /** Cómo prefiere ver el horario: 'dia' o 'semana'. Vacío si no ha elegido. Lo usa el 2c. */
     scheduleView: text('schedule_view', { enum: ['dia', 'semana'] }),

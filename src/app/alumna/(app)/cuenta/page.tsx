@@ -2,10 +2,12 @@ import { ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Marca } from '@/components/alumna/marca';
+import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AppColumns } from '@/components/alumna/shell';
 import { SignOutButton } from '@/components/alumna/sign-out-button';
 import { db } from '@/db';
 import { menuGroups } from '@/lib/alumna/menu';
+import { loadSaldo, saldoTexto } from '@/lib/alumna/saldo';
 import { requireAlumna } from '@/lib/alumna/session';
 import { getSetting } from '@/lib/settings/service';
 
@@ -17,6 +19,7 @@ export const metadata: Metadata = { title: 'Tu cuenta' };
  */
 export default async function CuentaPage() {
   const alumna = await requireAlumna();
+  const pase = saldoTexto(await loadSaldo(db, alumna.id, new Date()));
   const address = (await getSetting(db, 'direccion'))?.value;
   const studio = ['LÜMA Pilates', address?.direccion, address?.ciudad].map((p) => p?.trim()).filter(Boolean).join(' · ');
 
@@ -28,7 +31,10 @@ export default async function CuentaPage() {
         <p className="text-base [overflow-wrap:anywhere] text-(--a-txt2)">{alumna.email}</p>
       </header>
 
-      {/* El pase «Tu paquete» va aquí (lo pone el 2c). */}
+      {/* El pase «Tu paquete» (cuenta de cel2): la tarjeta del saldo, que lleva a Mis clases (2d). */}
+      <Link href="/mis-clases" aria-label={`Tu paquete: ${pase.big} ${pase.title}, ${pase.sub}. Ver mi paquete`} className="rounded-[20px] outline-none focus-visible:ring-2 focus-visible:ring-ink">
+        <SaldoCard texto={pase} className="shadow-(--a-card-shadow)" />
+      </Link>
 
       {menuGroups().map((group) => (
         <section key={group.id} aria-labelledby={`grupo-${group.id}`} className="flex flex-col gap-2">

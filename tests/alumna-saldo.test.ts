@@ -1,0 +1,107 @@
+import { eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { booking } from '@/db/schema';
+import { caminoTexto, loadRail } from '@/lib/alumna/rail';
+import { loadSaldo, saldoResumen, saldoTexto } from '@/lib/alumna/saldo';
+import { book } from '@/lib/booking/book';
+import type { PackageView } from '@/lib/booking/decide';
+import { grantPackage } from '@/lib/booking/packages';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+
+const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-01', expiresOn: '2026-12-30', balance: 7, pauses: [], ...o });
+const HOY = '2026-11-30';
+
+describe('el saldo', () => {
+  it('sin paquetes, nunca ha tenido', () => {
+    expect(saldoResumen([], HOY)).toEqual({ kind: 'nunca' });
+  });
+
+  it('con un paquete: lo que queda, de cuántas y cuándo vence', () => {
+    expect(saldoResumen([pkg({})], HOY)).toEqual({ kind: 'clases', quedan: 7, de: 8, vence: '2026-12-30' });
+  });
+
+  it('con varios: la suma y el vencimiento más cercano, sin «de N»', () => {
+    expect(saldoResumen([pkg({}), pkg({ id: 'p2', classes: 12, balance: 2, expiresOn: '2026-12-10' })], HOY)).toEqual({ kind: 'clases', quedan: 9, de: null, vence: '2026-12-10' });
+  });
+
+  it('el Ilimitado vigente manda', () => {
+    expect(saldoResumen([pkg({}), pkg({ id: 'p2', classes: null, balance: 0, expiresOn: '2026-12-20' })], HOY)).toEqual({ kind: 'ilimitado', vence: '2026-12-20' });
+  });
+
+  it('vencido o sin clases, se terminó', () => {
+    expect(saldoResumen([pkg({ expiresOn: '2026-11-20' })], HOY)).toEqual({ kind: 'terminado' });
+    expect(saldoResumen([pkg({ balance: 0 })], HOY)).toEqual({ kind: 'terminado' });
+  });
+
+  it('el día que vence todavía cuenta, y una pausa no le quita clases', () => {
+    expect(saldoResumen([pkg({ expiresOn: HOY })], HOY)).toEqual({ kind: 'clases', quedan: 7, de: 8, vence: HOY });
+    expect(saldoResumen([pkg({ pauses: [{ from: '2026-11-28', to: '2026-12-05' }] })], HOY)).toEqual({ kind: 'clases', quedan: 7, de: 8, vence: '2026-12-30' });
+  });
+
+  it.each([
+    [{ kind: 'clases', quedan: 7, de: 8, vence: '2026-12-30' }, { big: 7, title: 'clases te quedan', sub: 'de 8 · vence 30 dic' }],
+    [{ kind: 'clases', quedan: 1, de: null, vence: '2026-12-10' }, { big: 1, title: 'clase te queda', sub: 'vence 10 dic' }],
+    [{ kind: 'ilimitado', vence: '2026-12-20' }, { big: '∞', title: 'Ilimitado', sub: 'vence 20 dic' }],
+    [{ kind: 'terminado' }, { big: 0, title: 'clases te quedan', sub: 'Tu paquete se terminó' }],
+    [{ kind: 'nunca' }, { big: 0, title: 'clases te quedan', sub: 'Aún sin paquete' }],
+  ] as const)('%j se dice %j', (saldo, texto) => {
+    expect(saldoTexto(saldo)).toEqual(texto);
+  });
+
+  it('se lee de la base', async () => {
+    const db = await createTestDb();
+    await makeStudio(db);
+    const sofia = await makeStudent(db);
+    const now = at('2026-11-30', '07:12');
+    expect(await loadSaldo(db, sofia, now)).toEqual({ kind: 'nunca' });
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, now);
+    expect(await loadSaldo(db, sofia, now)).toEqual({ kind: 'clases', quedan: 12, de: 12, vence: '2026-12-30' });
+  });
+});
+
+describe('la columna derecha', () => {
+  it('Tu camino dice cuánto falta para la siguiente meta', () => {
+    const metas = [1, 10, 25, 50, 75, 100];
+    expect(caminoTexto(0, metas)).toBe('Te falta 1 para llegar a tu primera meta.');
+    expect(caminoTexto(1, metas)).toBe('Te faltan 9 para llegar a tu siguiente meta.');
+    expect(caminoTexto(24, metas)).toBe('Te falta 1 para llegar a tu siguiente meta.');
+    expect(caminoTexto(100, metas)).toBe('Llegaste a tu meta de 100 clases.');
+  });
+
+  it('tu próxima clase, cuántas más esta semana y cuántas has tomado', async () => {
+    const db = await createTestDb();
+    const studio = await makeStudio(db);
+    const sofia = await makeStudent(db);
+    const now = at('2026-11-30', '07:12');
+    expect(await loadRail(db, sofia, now, { storage: { url: (k) => k } })).toMatchObject({ proxima: null, mas: 0, tomadas: 0, metas: [1, 10, 25, 50, 75, 100] });
+
+    const carla = await makeStudent(db, 'Carla');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, now);
+    await grantPackage(db, SISTEMA, { studentId: carla, typeKey: '12' }, now);
+    const reservarPara = async (quien: string, date: string, time: string) => book(db, alumna(quien), { studentId: quien, classId: await makeClass(db, studio, date, time) }, now);
+    const reservar = (date: string, time: string) => reservarPara(sofia, date, time);
+    const hoy = await reservar('2026-11-30', '10:00');
+    await reservar('2026-12-02', '09:00');
+    await reservar('2026-12-05', '08:00');
+    // Hoy + 7: ya se puede reservar (regla 3 del 2a), pero no es de esta semana.
+    await reservar('2026-12-07', '08:00');
+    const antes = await reservar('2026-11-30', '08:00');
+    await db.update(booking).set({ status: 'tomada' }).where(eq(booking.id, antes.bookingId));
+
+    // Lo que no cuenta. Su reserva cancelada: sería la próxima y una más esta semana.
+    const cancelada = await reservar('2026-11-30', '09:00');
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, cancelada.bookingId));
+    // Las de otra alumna: una reserva antes de la suya de hoy, otra esta semana y una clase tomada.
+    await reservarPara(carla, '2026-11-30', '09:30');
+    await reservarPara(carla, '2026-12-01', '09:00');
+    const deCarla = await reservarPara(carla, '2026-11-30', '08:30');
+    await db.update(booking).set({ status: 'tomada' }).where(eq(booking.id, deCarla.bookingId));
+
+    const rail = await loadRail(db, sofia, now, { storage: { url: (k) => k } });
+    expect(rail.proxima).toMatchObject({ time: '10:00', reformer: hoy.reformerNumber, day: { title: 'Hoy, lunes 30' }, coach: { short: 'Gaby' } });
+    // El lunes 7 ya no es de esta semana (hoy a 6 días).
+    expect(rail.mas).toBe(2);
+    expect(rail.tomadas).toBe(1);
+  });
+});

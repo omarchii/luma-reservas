@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CODES_PER_EMAIL, CODES_PER_IP, CODE_WINDOW_MS, createCodeLimiter } from '@/lib/alumna/code-limit';
+import { CODES_PER_EMAIL, CODES_PER_IP, CODES_PER_IP_PRUEBAS, CODE_WINDOW_MS, createCodeLimiter } from '@/lib/alumna/code-limit';
 
 const T = 1_000_000;
 
@@ -47,5 +47,10 @@ describe('límite de códigos para entrar', () => {
     for (let i = 0; i < CODES_PER_IP; i++) limiter.allow(`alumna${i}@prueba.mx`, '10.0.0.1', T);
     expect(limiter.allow('una-mas@prueba.mx', '10.0.0.1', T + CODE_WINDOW_MS - 1)).toBe(false);
     expect(limiter.allow('otra-mas@prueba.mx', '10.0.0.1', T + CODE_WINDOW_MS)).toBe(true);
+  });
+
+  it('con el límite de pruebas, una sola IP pide muchos más', () => {
+    const limiter = createCodeLimiter({ perIp: CODES_PER_IP_PRUEBAS });
+    for (let i = 0; i < 100; i++) expect(limiter.allow(`alumna${i}@prueba.mx`, '127.0.0.1', T)).toBe(true);
   });
 });

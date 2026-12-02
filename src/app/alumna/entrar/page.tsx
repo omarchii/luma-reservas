@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { Vitrina } from '@/components/alumna/vitrina';
 import { db } from '@/db';
 import { googleEnabled } from '@/lib/alumna-auth';
 import { inAppBrowser } from '@/lib/alumna/in-app';
@@ -9,6 +8,7 @@ import { splitName } from '@/lib/alumna/profile';
 import { safeReturn } from '@/lib/alumna/safe-return';
 import { getAlumna } from '@/lib/alumna/session';
 import { getLegalTexts } from '@/lib/legal/texts';
+import { VitrinaHorario } from '../(app)/vitrina-horario';
 import { EntrarFlow } from './entrar-flow';
 
 export const metadata: Metadata = { title: 'Entrar' };
@@ -36,12 +36,7 @@ export default async function EntrarPage({ searchParams }: { searchParams: Promi
       googleFailed={googleEnabled() && !!error}
       start={start}
       consentText={(await getLegalTexts(db)).permisoSalud.texto}
-      backdrop={
-        <Vitrina>
-          {/* El 2c pone aquí el horario de la semana y los precios. */}
-          <h2 className="sr-only">Horario</h2>
-        </Vitrina>
-      }
+      backdrop={<VitrinaHorario />}
     />
   );
 }

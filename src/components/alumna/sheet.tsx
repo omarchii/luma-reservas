@@ -100,7 +100,7 @@ export function ASheet({ open, onClose, size = 'sm', children }: ASheetProps) {
           {/* La manija, para arrastrar hacia abajo (solo celular). La ✕ hace lo mismo para quien no arrastra. */}
           <div
             aria-hidden
-            className={cn('-mt-1 flex h-4 shrink-0 touch-none items-center justify-center lg:hidden', closable && 'cursor-grab')}
+            className={cn('-my-1.5 flex h-4 shrink-0 touch-none items-center justify-center lg:hidden', closable && 'cursor-grab')}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerEnd}
@@ -117,7 +117,7 @@ export function ASheet({ open, onClose, size = 'sm', children }: ASheetProps) {
 }
 
 /** «Paso x de N» si lo lleva, el título en Young Serif de 28 px, el texto de abajo y la ✕ en un círculo carbón si se puede cerrar. */
-export function ASheetHeader({ step, title, lead }: { step?: ReactNode; title: ReactNode; lead?: ReactNode }) {
+export function ASheetHeader({ step, title, lead, compact = false }: { step?: ReactNode; title: ReactNode; lead?: ReactNode; /** 24 px en celular, como las hojas del horario (Elegir lugar, «¿Te recordamos tu clase?»). */ compact?: boolean }) {
   const { closable, heading } = useSheet();
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
   // Si ya hay un campo con el foco dentro de la hoja (el código, por ejemplo), no se lo quita.
@@ -128,10 +128,13 @@ export function ASheetHeader({ step, title, lead }: { step?: ReactNode; title: R
   }, [heading]);
   return (
     <>
-      {step}
+      {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
+          `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
+      {compact ? null : step}
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
-          <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[28px] leading-[1.1] text-ink outline-none">
+          {compact ? step : null}
+          <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] tracking-normal text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
             {title}
           </Dialog.Title>
           {lead ? <Dialog.Description className="text-[17px] leading-normal text-(--a-txt2)">{lead}</Dialog.Description> : null}

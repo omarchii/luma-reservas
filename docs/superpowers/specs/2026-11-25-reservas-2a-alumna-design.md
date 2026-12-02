@@ -33,7 +33,7 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 | Lo visual (2026-11-28) | La app lleva la línea de la web: sus piezas y sus efectos, con cambios pequeños. Tierra solo de acento. |
 | Entrar | Con código por correo o con Google; sin contraseña. Sin Bienvenida: de la web se llega al horario y Entrar va encima. |
 | La primera vez (2026-11-30) | Un paso a paso: Tus datos, Tu plan y pago (3), y al final Conócete. |
-| Sin clases | Con cuenta y sin clases no se le obliga a comprar: un aviso amigable, una sola vez. |
+| Sin clases | Con cuenta y sin clases no se le obliga a comprar: un aviso amigable a quien se le acabaron, una vez cada vez que se le acaban (decidido el 2026-12-01). Quien nunca ha tenido paquete llega directo a Elegir lugar con el botón apagado. |
 | Celular y computadora | En Entrar, el código, Tus datos y Conócete se usa lo de computadora en los dos anchos. Las demás diferencias se quedan como se cerraron (sección 5). |
 | La cuenta (2026-12-01) | Se pasaron a esta spec, con el servidor del 2f-cuenta, las siete correcciones de su plan: los textos legales con el permiso de salud y sus versiones, sin volver a pedirlos; Términos y privacidad sin cuenta; Escríbenos; el aviso al correo de antes y el tope por alumna al cambiar el correo; sin QR en computadora. |
 
@@ -42,8 +42,8 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 ### Entra funcionando
 
 - **Entrar y crear cuenta.** Sin Bienvenida: de la web se llega directo al horario y Entrar es una hoja que sube (celular) o una ventana (computadora) encima de él. Con Google o con un código por correo; sin contraseña. La primera vez es un paso a paso que termina en **Conócete** (lo de salud, con permiso fechado), y se pide una sola vez.
-- **Horario.** Sin cuenta, con el estudio, el horario por semana y abajo los precios. Con cuenta: por día y por semana en los dos anchos (sin mosaico), filtro de coach, 7 días.
-- **Reservar.** Reformer sugerido, reserva hecha, Ilimitado con una clase por día. Sin clases: un aviso amigable al centro, **una sola vez**, con «Ver paquetes» y «Ahora no»; las siguientes veces llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
+- **Horario.** Sin cuenta, con el estudio, el horario por semana y abajo los precios. Con cuenta: por día y por semana en los dos anchos (sin mosaico), filtro de coach, todo lo que ya se puede reservar: de hoy a hoy + `abreDias` (con 7, de martes 1 a martes 8; decidido el 2026-12-01).
+- **Reservar.** Reformer sugerido, reserva hecha, Ilimitado con una clase por día. Sin clases: a quien se le acabaron (tuvo paquete), un aviso amigable al centro, **una vez cada vez que se le acaban**, con «Ver paquetes» y «Ahora no»; las siguientes veces, y a quien nunca ha tenido paquete, llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
 - **Mis clases.** Próximas e historial, cambiar de lugar o de clase, cancelar.
 - **Tu camino.** Tablero, metas y celebración.
 - **Congelar.** Solicitud con calendario, retirarla mientras está en revisión y sus tres estados.
@@ -295,7 +295,7 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 | Horario por semana | `/` | El cuadro de la semana (WAqhy…) | 10 · Horario por semana |
 | Filtro de coach | `/` | Como lo trae Horario (WAqhy…) | Caritas junto al título (9 y 10) |
 | Elegir lugar | `/clase/[id]` | Elegir lugar, en hoja (WAqhy…) | 11 · Elegir lugar (la columna derecha) |
-| Sin clases: el aviso, una vez | `/clase/[id]` | Ventana al centro (96FYU…) | 15 |
+| Sin clases: el aviso, una vez cada vez que se le acaban | `/clase/[id]` | Ventana al centro (96FYU…) | 15 |
 | Sin clases: las siguientes veces | `/clase/[id]` | Elegir lugar con el botón apagado (96FYU…) | 16 |
 | Lugar tomado | `/clase/[id]` | `conflicto` (`cel2`) | El mismo aviso en la columna (`app`) |
 | Reserva hecha | Tras reservar | Reserva hecha (WAqhy…; 96FYU… si viene de pagar) | 12 · Reserva hecha |
@@ -305,9 +305,9 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 - **Horario sin cuenta (computadora):** el estudio en una columna angosta con foto alta, el horario por semana, un solo botón «Entrar» arriba, y abajo «¿Primera vez en LÜMA?», los precios en tira (crecen al pasar el cursor), tres notas y el pie. Sin «Crear mi cuenta para comprar».
 - **Horario con cuenta:** «Día / Semana» con íconos (en computadora, solo íconos), y en computadora el filtro de coach son caritas junto al título. La semana también existe en celular (el cuadro, sin «Mañana / Tarde»). Sin mosaico.
 - Día o Semana lo elige la alumna y se recuerda en su cuenta.
-- El filtro de coach enseña sus clases de los próximos 7 días.
+- El horario enseña todo lo que ya se puede reservar: de hoy a hoy + `abreDias`, sin los días que no tienen clases (con 7, si hoy es martes 1 se ve hasta el martes 8: el mismo día de la semana sale dos veces). Es la misma cuenta de la regla 3: una clase se puede reservar desde que aparece. El filtro de coach enseña sus clases de esos días. (Decidido por el usuario el 2026-12-01.)
 - Estados de una clase en el horario: con lugares, último lugar, llena, «Tu lugar · N» y ya pasó.
-- **Sin clases** (con cuenta): no se le obliga a comprar. La primera vez sale un aviso al centro, una sola vez; las siguientes, llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
+- **Sin clases** (con cuenta): no se le obliga a comprar. A quien se le acabaron las clases (tuvo paquete y hoy no le queda ninguno con clases) le sale un aviso al centro **una vez cada vez que se le acaban**: si después recibe otro paquete y se le vuelve a acabar, le sale otra vez (se anota en `student.noClassesNoticeAt` y se compara con el paquete más nuevo). Las siguientes veces, y quien nunca ha tenido paquete, llegan a «Elegir lugar» con el botón apagado, su frase y «Ver paquetes». (Decidido por el usuario el 2026-12-01.)
   - Celular: el aro en cero y «Uy, se acabaron tus clases.», con «Ver paquetes» y «Ahora no».
   - Computadora: tus 8 clases con palomita (se llenan una por una al entrar), «¿Lista para otra ronda?», y «Comprar otro igual» en tarjeta blanca (3).
 - **Reserva hecha:** en celular, el boleto con foto y sello; sin la barra de abajo solo cuando viene de pagar. En computadora, el boleto con el talón suelto en carbón, que se corta mientras caen papelitos; «Ver mis clases» y «Seguir en el horario». Cambiar el lugar o cancelar se hace desde Mis clases.
@@ -465,7 +465,7 @@ Un plan y una rama cada uno, en este orden. Cada uno termina con sus pruebas en 
 |---|---|---|
 | **2a · Datos y reglas** | Las tablas de reformers, horario, clases, paquetes, movimientos, reservas, lista de espera, pausas y la bandeja de avisos (`student_notification`); `student` en su forma mínima; el módulo `src/lib/booking/`; el ajuste `reglasReservas`; el paso del reloj; `reservas:cargar` y `reservas:paquete`. | Todas las reglas de la sección 4 pasan sus pruebas, sin ninguna pantalla. |
 | **2b · Entrar y armazón** | La segunda dirección en el proxy; las cuentas de alumna con código y Google; Entrar, el código, Tus datos y Conócete, con el paso a paso armado desde una lista; el armazón de celular y de computadora con su menú; manifiesto y service worker; el horario real en `reservas:cargar`. | Una alumna entra por `reservas.` en celular y computadora, y lo de cada lado da 404 en el otro. |
-| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?» y Paquetes. | Reserva de punta a punta en los dos anchos. |
+| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez cada vez que se le acaban y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?» y Paquetes. | Reserva de punta a punta en los dos anchos. |
 | **2d · Mis clases** | Mis clases, cambiar de lugar y de clase, cancelar, Tu camino con metas y congelar con sus estados. | Cambiar, cancelar y pedir una pausa de punta a punta. |
 | **2e · Lista de espera y avisos** | La lista de espera con su oferta; la campana y Tus avisos; los correos; el push y su permiso; los recordatorios del reloj. | La oferta corre completa y cada aviso de la sección 7 sale por donde debe. |
 | **2f · La cuenta y pulido** | Mis datos y salud, elegir qué me avisan, Escríbenos, Términos y privacidad, instalar, y el repaso de fidelidad de todas las pantallas. | Todas las pantallas de la sección 5 pasan fidelidad y accesibilidad. |

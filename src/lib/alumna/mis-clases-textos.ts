@@ -1,5 +1,6 @@
 import { REASON_NOTE_MAX, type CancelKind } from '@/lib/booking/decide';
 import { dayLabelShort, dayMonth, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { DIAS, DIAS_TITULO, MESES } from './fechas';
 import type { ReservaEnPausa } from './pausa';
 
 /*
@@ -54,7 +55,6 @@ export const MOTIVOS = [
 /** El campo que sale al elegir «Otro» (lectura 16): lo que pide, la nota de abajo y el tope de letras. */
 export const OTRO_TEXTO = { pide: 'Cuéntanos en pocas palabras', ayuda: 'No hace falta que nos des detalles de salud.', max: REASON_NOTE_MAX } as const;
 
-const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 /** "2026-11-26" → "jueves 26". */
 const diaYNumero = (date: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
 /** ["a"] → "a"; ["a", "b", "c"] → "a, b y c". */
@@ -68,7 +68,6 @@ export function pausaResumen(p: { dias: number; venceria: string; regresan: Rese
   return p.regresan.length === 1 ? `${base} y tu clase del ${fechas} regresa.` : `${base} y tus clases del ${fechas} regresan.`;
 }
 
-const DIAS_TITULO = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
 /** «Tu horario» del tablero: «Martes y jueves, 7:00 PM», o solo la hora. */
 export function horarioTexto(h: { time: string; dias: number[] }): string {
@@ -76,7 +75,6 @@ export function horarioTexto(h: { time: string; dias: number[] }): string {
   return [dias.join(' y '), timeLabel(h.time)].filter(Boolean).join(', ');
 }
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 /** "2026-08-20" → "20 de agosto". */
 export function diaMesLargo(date: string): string {

@@ -33,11 +33,27 @@ export function AlumnaShell({ alumna, pass, bell, children }: Props) {
  * El contenido de una pantalla con cuenta (`.pc-hoja` del diseño): al centro y, si la hay, la columna derecha de
  * 372 px con una línea fina a su izquierda. En celular, uno abajo del otro. Nada crece con el monitor.
  */
-export function AppColumns({ children, rail }: { children: ReactNode; rail?: ReactNode }) {
+export function AppColumns({
+  children,
+  rail,
+  railLabel,
+  railDesktopOnly = false,
+}: {
+  children: ReactNode;
+  rail?: ReactNode;
+  /** El nombre de la columna derecha para el lector de pantalla («Tu día», «Tu reserva»). */
+  railLabel?: string;
+  /** Sin columna derecha en celular (el horario: en el diseño no existe). */
+  railDesktopOnly?: boolean;
+}) {
   return (
     <div className={cn('mx-auto w-full max-w-[1192px] lg:grid lg:min-h-dvh', rail ? 'lg:grid-cols-[minmax(0,1fr)_372px]' : null)}>
       <div className="flex min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:px-10 lg:pt-11 lg:pb-16">{children}</div>
-      {rail ? <aside className="flex flex-col gap-6 px-5 pb-8 lg:px-8 lg:pt-11 lg:pb-12 lg:shadow-[-1px_0_0_var(--a-hair)]">{rail}</aside> : null}
+      {rail ? (
+        <aside aria-label={railLabel} className={cn('flex-col gap-6 px-5 pb-8 lg:px-8 lg:pt-11 lg:pb-12 lg:shadow-[-1px_0_0_var(--a-hair)]', railDesktopOnly ? 'hidden lg:flex' : 'flex')}>
+          {rail}
+        </aside>
+      ) : null}
     </div>
   );
 }

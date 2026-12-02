@@ -1,9 +1,10 @@
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
 import { kickDelivery } from '@/lib/avisos/empujon';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
+import { coachShortName } from './coach-name';
 import { pickPackage, suggestReformer, type PackageView } from './decide';
 import type { ClassLabel, Notice } from './notices';
 import type { BookingRules } from './rules';
@@ -171,19 +172,39 @@ export async function availablePackage(db: DbOrTx, studentId: string, localDate:
   return pickPackage(await loadPackages(db, studentId), localDate, await usedThatDay(db, studentId, localDate), rules);
 }
 
+/**
+ * Los reformers ocupados de cada clase: los de sus reservas en pie y los apartados por una oferta.
+ * Es la única cuenta de lugares del sistema: la usan reservar (`freeReformers`), el horario y Elegir lugar (2c).
+ * Con `now`, una oferta vencida ya no aparta (para lo que solo lee y no puede vencerla); sin `now`, cuenta toda oferta
+ * en pie (las operaciones vencen antes las suyas con `expireDueOffers`). Una oferta sin hora de vencimiento sigue
+ * apartando también con `now`, porque `expireDueOffers` nunca la vence. El 3 suma aquí el lugar apartado mientras
+ * paga (regla 14 de la spec).
+ *
+ * Caso pasajero, a propósito: con `now`, el horario deja de contar una oferta recién vencida y enseña ese lugar libre.
+ * Pero si en esa clase hay alguien «esperando», `book` vence la oferta y le pasa el lugar a la siguiente de la fila
+ * (`offerFreePlaces`), así que contesta `ClassFullError`. Dura hasta que pasa el reloj (cada minuto); en pantalla lo
+ * cubre la lectura 10 del plan del 2c.
+ */
+export async function takenReformers(db: DbOrTx, classIds: string[], opts: { now?: Date } = {}): Promise<Map<string, Set<string>>> {
+  const out = new Map(classIds.map((id) => [id, new Set<string>()]));
+  if (classIds.length === 0) return out;
+  const booked = await db
+    .select({ classId: booking.classId, reformerId: booking.reformerId })
+    .from(booking)
+    .where(and(inArray(booking.classId, classIds), inArray(booking.status, HOLDING)));
+  const held = await db
+    .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
+    .from(waitlistEntry)
+    .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, opts.now)) : undefined));
+  for (const r of [...booked, ...held]) if (r.reformerId) out.get(r.classId)?.add(r.reformerId);
+  return out;
+}
+
 /** Los reformers en uso que nadie tiene en esa clase: ni reservados ni apartados por una oferta. En orden. */
 export async function freeReformers(db: DbOrTx, classId: string): Promise<{ id: string; number: number }[]> {
   const all = await db.select({ id: reformer.id, number: reformer.number }).from(reformer).where(eq(reformer.inUse, true)).orderBy(reformer.number);
-  const taken = await db
-    .select({ id: booking.reformerId })
-    .from(booking)
-    .where(and(eq(booking.classId, classId), inArray(booking.status, HOLDING)));
-  const held = await db
-    .select({ id: waitlistEntry.reformerId })
-    .from(waitlistEntry)
-    .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.status, 'ofrecida')));
-  const busy = new Set([...taken, ...held].map((r) => r.id));
-  return all.filter((r) => !busy.has(r.id));
+  const taken = (await takenReformers(db, [classId])).get(classId)!;
+  return all.filter((r) => !taken.has(r.id));
 }
 
 /** El número de un reformer. */
@@ -271,7 +292,7 @@ export async function notifyStudent(tx: DbOrTx, studentId: string, n: Notice): P
 export async function classLabel(db: DbOrTx, cls: Pick<ClassRow, 'localDate' | 'startsAt' | 'coachId'>): Promise<ClassLabel> {
   const [coach] = await db.select({ name: teamMember.name }).from(teamMember).where(eq(teamMember.id, cls.coachId));
   const time = timeLabel(studioTime(cls.startsAt));
-  return { when: `${dayLabelShort(cls.localDate)} · ${time}`, time, coach: coach?.name ?? 'tu coach' };
+  return { when: `${dayLabelShort(cls.localDate)} · ${time}`, time, coach: coach ? coachShortName(coach.name) : 'tu coach' };
 }
 
 /** De qué clase es una reserva de la alumna. Lectura sin bloqueo, solo para saber qué clase bloquear. */

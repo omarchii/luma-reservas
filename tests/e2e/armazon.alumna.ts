@@ -6,7 +6,8 @@ test.describe('El armazón', () => {
 
   test('barra de abajo en celular, menú a un lado en computadora', async ({ page }) => {
     await visit(page, '/');
-    await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();
+    // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const menu = page.getByRole('complementary', { name: 'Menú' });
     // Solo una de las dos navegaciones existe a cada ancho (la otra está oculta).
     const secciones = page.getByRole('navigation', { name: 'Secciones' });

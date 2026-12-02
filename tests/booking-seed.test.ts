@@ -45,6 +45,15 @@ describe('los datos reales', () => {
     for (const time of ['18:00', '19:00', '20:00']) expect(SEED_SCHEDULE[time][5], time).toBeNull();
     expect(Object.values(SEED_SCHEDULE).flat().filter(Boolean)).toHaveLength(32);
   });
+
+  it('cada turno lo da una sola coach, como en el estudio', () => {
+    for (let day = 0; day < 6; day++) {
+      for (const turno of [['08:00', '09:00', '10:00'], ['18:00', '19:00', '20:00']]) {
+        const names = new Set(turno.map((time) => SEED_SCHEDULE[time][day]).filter(Boolean));
+        expect(names.size, `día ${day}, desde las ${turno[0]}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
 });
 
 describe('pnpm reservas:cargar', () => {
