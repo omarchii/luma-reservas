@@ -338,7 +338,7 @@ Spec: `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`. Lo que h
 - **Los valores de las reglas** (6 horas para cancelar, 30 minutos de la oferta, 15 días de pausa…) son el ajuste `reglasReservas` de la tabla `setting`, con su esquema en `src/lib/booking/rules.ts`. No está en `SETTING_SCHEMAS` porque no se publica en la página.
 - **El saldo** de un paquete no se guarda: es la suma de `credit_movement`, que no se edita ni se borra (lo impide un disparador de la migración 0016).
 - **El reloj** (`src/lib/booking/clock.ts`) corre cada minuto en producción: crea las clases de los próximos 14 días desde el horario semanal, vence las ofertas de la lista de espera, cierra las clases que terminaron y deja los recordatorios. En local, con `RELOJ=1`. Además, cada operación vence las ofertas de la clase que toca, aunque el reloj no haya pasado.
-- **Los avisos** de la alumna se escriben en `student_notification`. Mandarlos por correo y a la app llega en el paquete 2e.
+- **Los avisos** de la alumna se escriben en `student_notification`. Cómo salen por correo y a la app: ver «Avisos por correo y en el celular», arriba.
 
 Comandos:
 

@@ -29,6 +29,66 @@ El usuario contestó el informe: lecturas 4 a 9 aprobadas, todo lo de «conviene
 - El service worker: `navigationPreload` y solo borra versiones viejas de su caché (lectura 16, tarea 13).
 - Menores: `saveDeviceAction` con `sensitive` y la llave foránea como «Tu sesión se cerró» (tarea 12); el ciclo de avisos en su propio `try` (tarea 10); la ruta `/cuenta/avisos` (tarea 19); las llaves en «Variables» y en la lista de despliegue del README (tarea 16); sin la nota de tipos de `web-push` (tarea 6).
 
+## Avance de la ejecución (2026-12-02)
+
+Las tareas 1 a 16 están hechas en `reservas-2e-avisos`, salvo el Step 1 de la 15, que espera al 2c. Las 17 a 19 esperan a Fable.
+
+**Commits por tarea:**
+
+| Tarea | Commits |
+|---|---|
+| 1 | `d2a1fe0` |
+| 2 | `1c5b0c1` |
+| 3 | `4beeb26` |
+| 4 | `0521920` |
+| 5 | `9a46152`, `31f5a98` |
+| 6 | `953f118` |
+| 7 | `538e115`, `2a3b4e9` |
+| 8 | `00b92d3`, `d62858b` |
+| 9 | `3920ff1`, `dbf8e14` |
+| 10 | `af1b9fd` |
+| 11 | `eeeb2d8`, `5f1bfc8` |
+| 12 | `6ee90a4`, `d2fdf9c` |
+| 13 | `fdb646b`, `033962c` |
+| 14 | `542375e` |
+| 15 | código de apoyo: `b2ee1af`, `78512cd`, `d9843c8`; el Step 1 espera al 2c |
+| 16 | `0f61d77` |
+
+**Lo que cambió respecto al plan:**
+
+- T5: `isPushEndpoint` exige la dirección ya normalizada (`new URL(v).href === v`), porque `web-push` 3.6.7 la lee con `url.parse` y `https://fcm%2egoogleapis%2ecom/x` iría a otro host.
+- T5: las llaves se revisan por bytes (p256dh de 65 que empieza con 0x04, auth de 16), no solo por su forma.
+- T5: el recorte a 10 aparatos nunca borra el que se acaba de guardar.
+- T5: `devicesFor` exige que la sesión sea de la misma alumna, para no mandar a un aparato ajeno.
+- T6 y siguientes: en Vitest 5, `beforeEach(() => { x.mockReset(); })` va con llaves; sin ellas, el mock que devuelve se toma como función de limpieza.
+- T9: cada aparato tiene su propio `catch` y se les manda a todos a la vez, para que uno que falla no frene a los demás.
+- T9: `appLink` deja que el botón del correo lleve solo a rutas de la app.
+- T9: la vuelta que perdió la toma no manda el correo, para no repetirlo.
+- T9: el pie del correo se carga antes de tomar el aviso, para no alargar la toma.
+- T10: una vuelta a la vez por proceso (el ciclo del minuto y el empujón no se pisan) y un correo por segundo.
+- T11: una prueba más que fuerza el choque de dos vueltas con `lock table`, para no depender de quién gane la carrera.
+- T12: `removeDeviceAction` también va con `sensitive`, para no dejar la dirección del aparato en el registro.
+- T13: `inApp` en el service worker; si `navigationPreload` falla, igual toma el control; al tocar el aviso, la ventana pasa al frente.
+- T15: `saveAfterPermission` y `rememberRegistration`, para que el toque de «Sí, avísame» no espere al service worker (tope de 3 s); al cambiar de llave se borra la dirección vieja.
+
+**Riesgos aceptados:**
+
+- Si la base falla justo después de mandar un push, al retomar el aviso ese push sale otra vez (llega al menos una vez).
+- El correo puede repetirse si otra vuelta retoma el aviso mientras se está mandando.
+
+**Duda abierta para el usuario:** si el estudio cancela una clase ya empezada (se permite), «El estudio canceló tu clase» queda vencido, porque la lectura 4 corta en el inicio de la clase. No sale ni correo ni push, aunque la sección 7 dice «siempre». Si se decide usar el final de la clase, el cambio es `earliest(startsAt + durationMinutes, maxAge)` en `src/lib/avisos/vigencia.ts`.
+
+**Pendientes para otros:**
+
+- **2c, al unirse:** `pedirPermisoDeAvisos` llama a `saveAfterPermission` (Step 1 de la tarea 15). Anotarlo en «Pendientes» del plan del 2c.
+- **Fable:** las tareas 17 a 19, y un ícono en silueta de un solo color para el `badge` del aviso. Hoy usa `icono-192`, de color, y en Android sale un cuadro blanco.
+- **2f:** tras «Cerrar en todos» o una sesión vencida, el número del ícono se queda viejo en el otro aparato. Además, iPad con Safari se presenta como Mac: `pushState` da `no-disponible` en lugar de `instalar`; hay que detectar `maxTouchPoints > 1`.
+- **2B (el panel):** «a quién no le llegó» con `email_result` y `push_result`. Los avisos de antes de la migración quedan entregados con los dos resultados en NULL: son «de antes de los envíos», no «no le llegó».
+- **Correo:** `resendDriver` (`src/lib/email/drivers.ts`) no tiene tiempo límite. Si se toca, conviene `AbortSignal.timeout(15_000)` o algo parecido.
+- **Ya venía de antes del 2e:** el código de navegador de `/panel/cuenta` arrastra drizzle y el esquema por `src/lib/accounts/text-size.ts`.
+
+**Antes de subir a `main`:** ver la sección «Antes de subir a `main` (lo hace el usuario)», al final de este plan.
+
 ## Puesta al día contra el 2b (`d275f23`)
 
 Se comparó el plan con el código real del armazón (tarea 12, `b65b01c`), Tu cuenta (tarea 13, `73a3c53` y `32d4662`) y la app instalable (tarea 14, `71ce85c`). La parte del servidor (tareas 1 a 12) no cambia: la sesión, `runAlumnaAction`, `notifyStudent`, el reloj y el arranque son los mismos que en `2adab5a`.
