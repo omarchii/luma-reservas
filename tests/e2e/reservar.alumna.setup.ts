@@ -9,7 +9,7 @@ for (const [archivo, correo] of Object.entries(CORREOS_2C)) {
     await escribirCodigo(page);
     // «Escribe tu código.» también es un h1: primero se espera a que se vaya (ya entró) y luego al título de la página
     // a la que llega (el horario, que la tarea 10 deja con otro título en celular).
-    await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeHidden({ timeout: 60_000 });
+    await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeHidden({ timeout: 45_000 });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.context().storageState({ path: archivo });
   });

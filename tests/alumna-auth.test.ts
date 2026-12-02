@@ -415,5 +415,31 @@ describe('código fijo para las pruebas de navegador', () => {
       auth = createAlumnaAuth(db);
       expect((await askTwentyOneCodes({ sameMinute: true })).status).toBe(200);
     });
+
+    // Entrar es otra ruta con su propio límite por minuto: la que daba 429 en las pruebas de navegador.
+    const signInFromOneIp = (email: string, otp: string) =>
+      auth.handler(
+        new Request(`${BASE}${ALUMNA_AUTH_PATH}/sign-in/email-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: BASE, 'x-real-ip': '10.9.9.9' },
+          body: JSON.stringify({ email, otp }),
+        }),
+      );
+    /** 20 entradas con un código que no sirve (cada una con su correo) y la 21 con el código que llegó. */
+    async function enterTwentyOneTimes() {
+      for (let i = 0; i < OTP_PER_MINUTE; i++) expect((await signInFromOneIp(`alumna${i}@prueba.mx`, '000000')).status).not.toBe(429);
+      expect((await fromOneIp('sofia@prueba.mx')).status).toBe(200);
+      return signInFromOneIp('sofia@prueba.mx', lastCode());
+    }
+
+    it('sin código fijo, Better Auth corta la entrada 21 del mismo minuto', async () => {
+      expect((await enterTwentyOneTimes()).status).toBe(429);
+    });
+
+    it('con el código fijo de las pruebas, la entrada 21 pasa', async () => {
+      process.env.ALUMNA_CODIGO_FIJO = '482917';
+      auth = createAlumnaAuth(db);
+      expect((await enterTwentyOneTimes()).status).toBe(200);
+    });
   });
 });
