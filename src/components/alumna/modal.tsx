@@ -34,7 +34,7 @@ export function AModal({ open, onClose, className, closeButton = true, children 
         <Dialog.Popup
           className={cn(
             'fixed inset-x-6 top-1/2 z-50 flex max-h-[88dvh] -translate-y-1/2 flex-col overflow-y-auto overscroll-contain rounded-[24px] bg-background text-ink shadow-[0_16px_48px_rgb(44_44_44/0.25)] outline-none [scrollbar-width:none]',
-            'transition-[opacity,scale] duration-[450ms] ease-(--a-ease) data-ending-style:scale-[.96] data-ending-style:opacity-0 data-starting-style:scale-[.96] data-starting-style:opacity-0 motion-reduce:transition-none',
+            'transition-[opacity,scale,translate] duration-[450ms] ease-(--a-ease) data-ending-style:scale-[.96] data-ending-style:opacity-0 data-starting-style:-translate-y-[46%] data-starting-style:scale-[.96] data-starting-style:opacity-0 motion-reduce:transition-none',
             'lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2',
             className,
           )}

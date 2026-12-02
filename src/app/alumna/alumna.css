@@ -265,7 +265,7 @@
   stroke: rgb(44 44 44 / 0.5);
 }
 @media (hover: hover) {
-  .a-ref[data-estado='libre']:hover [data-ca] {
+  .a-ref[data-estado='libre']:not(:disabled):hover [data-ca] {
     fill: color-mix(in srgb, var(--em) 18%, var(--a-card));
   }
 }

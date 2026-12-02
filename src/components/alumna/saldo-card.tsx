@@ -27,7 +27,7 @@ export function SaldoCard({ texto, className }: { texto: SaldoTexto; className?:
           <span className="sr-only">{big} </span>
           {title}
         </b>
-        <span className="text-(--a-txt2)">{sub}</span>
+        <span className="leading-[1.45] text-(--a-txt2)">{sub}</span>
       </span>
     </div>
   );

@@ -10,7 +10,7 @@ const SIZE = {
   /** Una tarjeta del horario en celular: 48 × 64. */
   m: 'h-16 w-12 rounded-[12px] text-[18px]',
   /** Tu próxima clase, Tu reserva y el boleto: 76 × 101; en computadora, en arco. */
-  l: 'h-[101px] w-[76px] rounded-[16px] text-[26px] lg:rounded-t-full',
+  l: 'h-[101px] w-[76px] rounded-[16px] text-[26px] lg:rounded-t-full lg:rounded-b-[8px]',
 } as const;
 
 /** La foto de la coach, de su ficha del equipo (spec, sección 6). Sin foto, su inicial sobre arena. */
