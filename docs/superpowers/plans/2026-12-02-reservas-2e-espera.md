@@ -16,6 +16,49 @@
 
 ---
 
+## Avance de la ejecución (2026-12-02)
+
+Las tareas 1 a 9 (el servidor) están hechas en `reservas-2e-espera`, sobre `reservas-2` traída en `4493ad6` (`58ea0d8`, con las correcciones de diseño; no tocaban nada de este plan, así que la revisión de nombres de «Antes de empezar» salió sin cambios). Cada tarea la programó Opus en high y la revisó otro Opus en high aparte (contra el plan y después calidad); la tarea 9 tuvo además la revisión final de la rama. Sin migración. Las 10 a 13 esperan a Fable.
+
+**Commits por tarea:**
+
+| Tarea | Commits |
+|---|---|
+| 1 | `de071ca` |
+| 2 | `7dc04f9`; arreglo de la revisión: `7e1981a` |
+| 3 | `044508a` |
+| 4 | `f8f989d`; dos pruebas más: `d8d7467` |
+| 5 | `1de681e` |
+| 6 | `09d4135`; dos pruebas más: `48ae758` |
+| 7 | `1d6a708` |
+| 8 | `9f8c2cb`; refuerzos y cuatro choques más: `f6c4681` |
+| 9 | README `7e1c2ac`; arreglos de la revisión final: `c2ed66e`, `89a53de`; este avance |
+
+**Lo que cambió respecto al plan:**
+
+- T2: la tarea 2 ya sumó `'lugar_para_todas'` a la lista de «la tabla trae todos los tipos» de `tests/avisos-canales.test.ts` (el renglón nuevo de `CHANNELS` la rompía); la tarea 3 no lo repitió.
+- T2 (`7e1981a`): **para todas, un aviso por cada lugar que se libera**. La revisión encontró que tres llamadores volvían a avisar a la fila sin liberar nada: cambiarse de reformer (`changeReformer`), reservar justo el reformer apartado (`book` y `move`) y la pausa de una clase donde solo esperaba (`resolveFreeze`). Quitar esas llamadas habría cambiado el 2a (por turnos sirven de reintento: le dieron un paquete, se le venció otra oferta, se sumó un reformer), así que:
+  - `retryOffers` (nueva, `offers.ts`): por turnos es `offerFreePlaces`; para todas no hace nada. La usan esos llamadores cuando no se liberó nada.
+  - `closeOwnEntries` devuelve el reformer que tenía apartado (o `null`), no `true`/`false`; `book` y `move` llaman `offerFreePlaces` solo si el apartado era otro.
+  - `resolveFreeze` llama `offerFreePlaces` solo donde soltó una reserva o una oferta.
+  - Por turnos todo queda como en el 2a, llamada por llamada.
+- T4, T6 y T8: pruebas que el plan no traía, pedidas en las revisiones: anotarse otra vez después de «Se acabó el tiempo» y el segundo toque después de `sin_clase` (lectura 19); «No lo quiero» y «Tomar» cuando ya reservó por su cuenta; con Postgres real, «Tomar» contra la clase que cancela el estudio y contra `book` de la misma alumna en otro aparato, en las dos órdenes, y que el lugar para todas no se apartó.
+- T9 (`c2ed66e`): **el aviso para todas respeta el cierre de reservas** (`cierraMinutos`). Con `cierraMinutos` mayor que 0, `offerFreePlaces` ya no avisa a la fila cuando la reserva está cerrada (`bookingWindow` distinto de `'abierta'`), y la vigencia de `lugar_para_todas` termina en `startsAt − cierraMinutos`. Por turnos no cambia (`acceptOffer` no mira la ventana, lectura 9). Con 0, el valor de arranque, todo es igual. Anotarse ya se cerraba con la reserva (`assertBookable`): la lectura 18 se lee «hasta que empieza la clase, o se cierra la reserva si el estudio pone `cierraMinutos`».
+- T9 (`89a53de`): `ClassView.lista` es `null` en una clase que ya empezó (`state: 'paso'`), aunque el reloj aún no cierre la lista.
+
+**Pruebas al cerrar el servidor:** Vitest 1894 (154 archivos), `test:pg` 32 (23 de antes y 9 de `tests/pg/espera.pg.test.ts`), `tsc` limpio, lint sin errores (los mismos 30 avisos). Sin pruebas de navegador: no hay pantalla.
+
+**Lo que dejaron las revisiones, sin arreglar** (ninguno bloquea; los de pantalla van a las tareas 10 a 12):
+
+- «Se acabó el tiempo» puede quedarse pegado: se le venció la oferta, reservó el lugar para todas sin volver a anotarse, canceló y la clase se volvió a llenar; ve «Se acabó el tiempo» en vez de «Esta clase está llena» (las dos llevan a anotarse). Arreglo, si se quiere, en la tarea 10: dar `tiempo` solo si no tiene una reserva suya en esa clase posterior al `updatedAt` de la fila.
+- Tocar «Tomar mi lugar» después de salir en otro aparato, o con la fila aún esperando, contesta con error y no vuelve a pintar (lectura 16): la pieza del navegador (tarea 11) debe hacer `router.refresh()` o decirlo.
+- Si `loadFilas` falla, cae toda la lectura de Mis clases (igual que `loadCamino` y `loadPausas`); aislarla, si se quiere, en la tarea 12. El aviso al abrir la app sí va en `try/catch` (lectura 13).
+- `settleDueOffers` puede dejarle en la app a la propia alumna el aviso para todas del lugar que está tomando (caso pasajero; ya no sale al celular ni por correo porque la vigencia pide `esperando`).
+- Dos lugares que se liberan con el mismo `now` dan un solo aviso para todas (la clave lleva la hora).
+- El correo de respaldo para todas puede llegar cuando otra ya tomó el lugar («de quien lo reserve primero»).
+- `reservaDeLaFila` busca la reserva `reservada`; después de la clase (`tomada`) un toque viejo contesta «fuera» o «Ya no estás en esa lista.». Inocuo.
+- Sin prueba de `move` a una clase donde tenía una oferta, quedándose con ese mismo reformer en modo para todas (`book` sí la tiene).
+
 ## Reglas para todas las tareas
 
 - **pnpm:** todo comando corre como `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm …`. Aquí se abrevia **`P`**. El Node global (22.12) no se toca.
