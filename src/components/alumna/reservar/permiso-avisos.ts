@@ -19,9 +19,10 @@ export async function pedirPermisoDeAvisos(): Promise<NotificationPermission | '
   } catch {
     return 'default';
   }
-  if (permission === 'granted' && 'serviceWorker' in navigator) {
+  if (permission === 'granted' && 'serviceWorker' in navigator && 'PushManager' in window) {
     // Se lanza en seguida del permiso (Safari: el service worker y la llave ya están en memoria, de PushSync) y no se
-    // espera: el botón no se detiene por el servidor. Sin red o sin service worker: PushSync lo guarda al abrir.
+    // espera: el botón no se detiene por el servidor. Si falla (sin red, o el service worker no llegó a tiempo), PushSync
+    // lo guarda la próxima vez que abra.
     void saveAfterPermission({ key: pushKeyAction, save: saveDeviceAction, remove: removeDeviceAction }).catch(() => {});
   }
   return permission;
