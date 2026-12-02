@@ -10,7 +10,7 @@ export const FREEZE_STATUSES = ['en_revision', 'aceptada', 'no_aceptada', 'retir
 export type FreezeStatus = (typeof FREEZE_STATUSES)[number];
 
 /**
- * Una solicitud de pausa como la necesita el panel para contestarla (2B). No lee `student_health`; el motivo y su
+ * Una solicitud de pausa como la necesita el panel para contestarla (2B). No lee la salud de la alumna; el motivo y su
  * texto pueden traer algo de salud: el panel no los escribe en la bitácora ni en el registro.
  */
 export type FreezeForTeam = {
