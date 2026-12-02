@@ -60,12 +60,17 @@ function ordenRegla1(a: PackageView, b: PackageView): number {
 const conClases = (p: PackageView) => p.classes === null || p.balance > 0;
 
 /**
- * Sus paquetes vigentes (no han vencido; el día que vence todavía cuenta) en el orden de la regla 1:
- * primero los que tienen clases (o el Ilimitado), después los que ya no. El primero es el que está usando.
+ * Sus paquetes vigentes (no han vencido; el día que vence todavía cuenta), en este orden:
+ * primero los que tienen clases (o el Ilimitado), después los que ya no. Dentro de cada grupo, primero
+ * los que sirven hoy (`coversDate`: ya empezaron y hoy no están en pausa) y después los que no; y entre
+ * esos, el orden de la regla 1. Así el primero es el que está usando hoy, el mismo con el que reservaría
+ * una clase de hoy, y no uno que vence antes pero todavía no empieza o está en pausa.
  */
 export function paquetesVigentes<P extends PackageView>(pkgs: P[], today: string): P[] {
   const vigentes = pkgs.filter((p) => p.expiresOn >= today).sort(ordenRegla1);
-  return [...vigentes.filter(conClases), ...vigentes.filter((p) => !conClases(p))];
+  const sirveHoy = (p: P) => coversDate(p, today);
+  const conHoyPrimero = (grupo: P[]) => [...grupo.filter(sirveHoy), ...grupo.filter((p) => !sirveHoy(p))];
+  return [...conHoyPrimero(vigentes.filter(conClases)), ...conHoyPrimero(vigentes.filter((p) => !conClases(p)))];
 }
 
 /** El paquete que está usando: el primero de `paquetesVigentes`, o null. */

@@ -35,6 +35,35 @@ describe('sus paquetes vigentes, en el orden de la regla 1 (lectura 6)', () => {
   it('uno que vence hoy todavía cuenta (los dos días cuentan)', () => {
     expect(paqueteActual([p({ id: 'hoy', expiresOn: '2026-11-23' })], '2026-11-23')?.id).toBe('hoy');
   });
+
+  it('el que todavía no empieza va después del que sirve hoy, aunque venza antes', () => {
+    const a = p({ id: 'A', classes: 10, balance: 10, startsOn: '2026-11-20', expiresOn: '2027-01-31' });
+    const b = p({ id: 'B', classes: 4, balance: 4, startsOn: '2026-12-20', expiresOn: '2027-01-20' });
+    expect(paquetesVigentes([b, a], '2026-12-05').map((x) => x.id)).toEqual(['A', 'B']);
+    expect(paqueteActual([b, a], '2026-12-05')?.id).toBe('A');
+  });
+
+  it('el que hoy está en pausa va después del que sirve hoy, aunque venza antes', () => {
+    const a = p({ id: 'A', expiresOn: '2027-01-31' });
+    const b = p({ id: 'B', expiresOn: '2027-01-20', pauses: [{ from: '2026-12-01', to: '2026-12-10' }] });
+    expect(paquetesVigentes([b, a], '2026-12-05').map((x) => x.id)).toEqual(['A', 'B']);
+    // Al otro día de su pausa vuelve a servir y, como vence antes, va primero.
+    expect(paquetesVigentes([a, b], '2026-12-11').map((x) => x.id)).toEqual(['B', 'A']);
+  });
+
+  it('si ninguno sirve hoy, el orden de siempre: el que vence primero', () => {
+    const a = p({ id: 'A', startsOn: '2026-12-20', expiresOn: '2027-01-31' });
+    const b = p({ id: 'B', startsOn: '2026-12-15', expiresOn: '2027-01-20', pauses: [] });
+    const c = p({ id: 'C', expiresOn: '2027-01-10', pauses: [{ from: '2026-12-01', to: '2026-12-10' }] });
+    expect(paquetesVigentes([a, b, c], '2026-12-05').map((x) => x.id)).toEqual(['C', 'B', 'A']);
+  });
+
+  it('los que ya no tienen clases siguen al final aunque sirvan hoy', () => {
+    const vacio = p({ id: 'vacio', balance: 0, expiresOn: '2027-01-05' });
+    const despues = p({ id: 'despues', startsOn: '2026-12-20', expiresOn: '2027-01-20' });
+    const vacioDespues = p({ id: 'vacioDespues', balance: 0, startsOn: '2026-12-20', expiresOn: '2026-12-31' });
+    expect(paquetesVigentes([vacioDespues, vacio, despues], '2026-12-05').map((x) => x.id)).toEqual(['despues', 'vacio', 'vacioDespues']);
+  });
 });
 
 describe('Mis clases', () => {
