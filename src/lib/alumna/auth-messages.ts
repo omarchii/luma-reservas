@@ -29,13 +29,13 @@ export type GoogleError = 'pausa' | 'fallo' | null;
 /**
  * Better Auth regresa de Google a nuestro errorCallbackURL con `?error=<código>`. Una cuenta en pausa llega con el
  * código propio (ALUMNA_AUTH_ERRORS.inactive, que lanza la red de seguridad de src/lib/alumna-auth.ts); cualquier
- * otro código (unable_to_create_user, access_denied, invalid_code…) es un fallo de Google, si Google está encendido.
+ * otro código (unable_to_create_user, access_denied, invalid_code…) es un fallo de Google. Solo con Google encendido.
  */
 export function googleReturn(error: string | string[] | undefined, googleOn: boolean): GoogleError {
   const code = Array.isArray(error) ? error[0] : error;
-  if (!code) return null;
-  if (code === 'CUENTA_DESACTIVADA') return 'pausa';
-  return googleOn ? 'fallo' : null;
+  // Sin Google encendido nadie regresa de Google: una dirección con ?error=… escrita a mano no dice nada.
+  if (!code || !googleOn) return null;
+  return code === 'CUENTA_DESACTIVADA' ? 'pausa' : 'fallo';
 }
 
 /** Un error de entrar, en palabras para la alumna. */

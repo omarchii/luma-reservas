@@ -82,8 +82,9 @@ describe('al regresar de Google con un error', () => {
     expect(googleReturn('', true)).toBeNull();
   });
 
-  it('sin Google encendido, un error cualquiera no dice nada', () => {
+  it('sin Google encendido, ningún error dice nada, tampoco el de cuenta en pausa', () => {
     expect(googleReturn('access_denied', false)).toBeNull();
+    expect(googleReturn(ALUMNA_AUTH_ERRORS.inactive, false)).toBeNull();
   });
 
   // /entrar?error=a&error=b llega como lista: vale el primero.
