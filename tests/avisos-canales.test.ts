@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { CHANNELS, DEFAULT_PREFS, channelsFor, noticeButton, pushMessage } from '@/lib/avisos/canales';
+import type { NoticeKind } from '@/lib/booking/notices';
+import { studioInstant as at } from '@/lib/booking/time';
+
+const todo = DEFAULT_PREFS;
+
+describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
+  it.each<[NoticeKind, string, string, boolean]>([
+    ['reserva_hecha', 'no_aplica', 'no_aplica', false],
+    ['reserva_cambiada', 'no_aplica', 'no_aplica', false],
+    ['recordatorio', 'enviar', 'enviar', true],
+    ['lugar_liberado', 'enviar', 'enviar', true],
+    ['tiempo_acabado', 'no_aplica', 'enviar', false],
+    ['clase_cancelada', 'enviar', 'enviar', false],
+    ['pausa_aceptada', 'enviar', 'enviar', false],
+    ['pausa_no_aceptada', 'enviar', 'enviar', false],
+    ['paquete_vence', 'enviar', 'enviar', true],
+    ['pocas_clases', 'enviar', 'enviar', true],
+    ['meta', 'no_aplica', 'no_aplica', false],
+  ])('%s: correo %s, app %s, correo solo de respaldo %s', (kind, email, push, backup) => {
+    expect(channelsFor(kind, todo)).toEqual({ email, push, backup });
+  });
+
+  it('la tabla trae todos los tipos de aviso', () => {
+    expect(Object.keys(CHANNELS).sort()).toEqual(
+      ['clase_cancelada', 'lugar_liberado', 'meta', 'paquete_vence', 'pausa_aceptada', 'pausa_no_aceptada', 'pocas_clases', 'recordatorio', 'reserva_cambiada', 'reserva_hecha', 'tiempo_acabado'].sort(),
+    );
+  });
+
+  it('el canal apagado apaga todos sus avisos, también «El estudio canceló tu clase»', () => {
+    expect(channelsFor('clase_cancelada', { ...todo, email: false })).toMatchObject({ email: 'apagado', push: 'enviar' });
+    expect(channelsFor('clase_cancelada', { ...todo, app: false })).toMatchObject({ email: 'enviar', push: 'apagado' });
+    // Con «En la app» apagado, el de respaldo sigue en pie: sale por correo (lo decide deliverOne, tarea 9).
+    expect(channelsFor('recordatorio', { ...todo, app: false })).toEqual({ email: 'enviar', push: 'apagado', backup: true });
+    expect(channelsFor('recordatorio', { ...todo, email: false })).toEqual({ email: 'apagado', push: 'enviar', backup: true });
+  });
+
+  it('cada tipo apaga los suyos en los dos canales', () => {
+    expect(channelsFor('recordatorio', { ...todo, recordatorio: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('lugar_liberado', { ...todo, lugar: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('tiempo_acabado', { ...todo, lugar: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
+    expect(channelsFor('paquete_vence', { ...todo, paquete: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('pocas_clases', { ...todo, paquete: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    // Sin interruptor de tipo: solo los de canal.
+    expect(channelsFor('pausa_aceptada', { ...todo, recordatorio: false, lugar: false, paquete: false })).toMatchObject({ email: 'enviar', push: 'enviar' });
+  });
+
+  it('un tipo que no conoce no sale por ningún lado', () => {
+    expect(channelsFor('otro', todo)).toEqual({ email: 'no_aplica', push: 'no_aplica', backup: false });
+  });
+});
+
+describe('el botón del correo', () => {
+  it.each([
+    ['/mis-clases', 'Ver mis clases'],
+    ['/mis-clases/camino', 'Ver tu camino'],
+    ['/clase/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed', 'Ver la clase'],
+    ['/paquetes', 'Ver paquetes'],
+    ['/', 'Abrir LÜMA'],
+  ])('%s → %s', (href, label) => {
+    expect(noticeButton(href)).toBe(label);
+  });
+});
+
+describe('el mensaje push (lectura 10)', () => {
+  const NOW = at('2026-11-23', '15:00');
+  const base = { id: '5f0c8a52-6a3e-4a52-9a35-3a7d2a1c0b11', title: 'Tu clase es hoy', body: '6:00 PM con Gaby · Reformer 3', href: '/mis-clases' };
+
+  it('el recordatorio vive hasta la clase, con urgencia normal y sin Topic', () => {
+    const m = pushMessage({ ...base, kind: 'recordatorio', dedupeKey: 'recordatorio:abc' }, at('2026-11-23', '18:00'), NOW, 2);
+    expect(m).toMatchObject({ ttl: 3 * 3600, urgency: 'normal', topic: undefined });
+    expect(JSON.parse(m.payload)).toEqual({ title: base.title, body: base.body, href: '/mis-clases', tag: base.id, unread: 2 });
+  });
+
+  it('la oferta: urgencia alta, y «Se acabó el tiempo» con el mismo Topic y la misma etiqueta', () => {
+    const entry = '0b3f5c0e-2a1d-4c7b-8e9f-1a2b3c4d5e6f';
+    const libre = pushMessage({ ...base, kind: 'lugar_liberado', href: '/clase/x', dedupeKey: `liberado:${entry}` }, at('2026-11-23', '15:30'), NOW, 1);
+    const fin = pushMessage({ ...base, kind: 'tiempo_acabado', href: '/clase/x', dedupeKey: `tiempo:${entry}` }, at('2026-11-23', '18:00'), NOW, 1);
+    expect(libre).toMatchObject({ urgency: 'high', ttl: 1800, topic: '0b3f5c0e2a1d4c7b8e9f1a2b3c4d5e6f' });
+    expect(fin).toMatchObject({ urgency: 'normal', topic: libre.topic });
+    expect(JSON.parse(fin.payload).tag).toBe(JSON.parse(libre.payload).tag);
+    expect(libre.topic).toMatch(/^[A-Za-z0-9_-]{1,32}$/);
+  });
+
+  it('el TTL va de 1 minuto a 1 día', () => {
+    expect(pushMessage({ ...base, kind: 'pausa_aceptada', dedupeKey: 'pausa:x' }, new Date(NOW.getTime() + 5_000), NOW, 0).ttl).toBe(60);
+    expect(pushMessage({ ...base, kind: 'pausa_aceptada', dedupeKey: 'pausa:x' }, new Date(NOW.getTime() + 9 * 86_400_000), NOW, 0).ttl).toBe(86_400);
+  });
+
+  it('cabe de sobra en los 4 KB', () => {
+    const m = pushMessage({ ...base, kind: 'recordatorio', title: 'T'.repeat(200), body: 'B'.repeat(500), dedupeKey: 'recordatorio:abc' }, at('2026-11-23', '18:00'), NOW, 99);
+    expect(Buffer.byteLength(m.payload)).toBeLessThan(2048);
+  });
+});
