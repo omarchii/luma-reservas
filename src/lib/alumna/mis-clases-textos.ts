@@ -1,5 +1,5 @@
 import { REASON_NOTE_MAX, type CancelKind } from '@/lib/booking/decide';
-import { dayLabelShort, dayMonth, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayLabelShort, dayMonth, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { DIAS, DIAS_TITULO, MESES } from './fechas';
 import type { ReservaEnPausa } from './pausa';
 
@@ -38,6 +38,12 @@ export function cancelDialog(kind: Exclude<CancelKind, 'ya_empezo'>, startsAt: D
 /** El aviso de abajo al cancelar: «Cancelaste tu clase del jue 26 nov. La clase regresó a tu paquete.» */
 export function cancelToast(kind: 'a_tiempo' | 'tarde', date: string): string {
   return `Cancelaste tu clase del ${lower(dayLabelShort(date))}.${kind === 'a_tiempo' ? ' La clase regresó a tu paquete.' : ''}`;
+}
+
+/** El aviso de abajo al cambiar de clase: «Listo: tu clase ahora es mañana a las 7:00 AM, lugar 2.» */
+export function cambioToast(c: { date: string; time: string; reformer: number }, today: string): string {
+  const cuando = c.date === today ? 'hoy' : c.date === addDays(today, 1) ? 'mañana' : `el ${lower(dayLabelShort(c.date))}`;
+  return `Listo: tu clase ahora es ${cuando} a las ${timeLabel(c.time)}, lugar ${c.reformer}.`;
 }
 
 /** El aviso de abajo al cambiar de lugar. */
