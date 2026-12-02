@@ -41,6 +41,19 @@
   animation: a-sube 0.6s var(--a-ease) calc(var(--i, 0) * 80ms) both;
 }
 
+/* Al cambiar de página en computadora el contenido sube. `backwards`: al terminar no queda `transform` (lo `fixed` de dentro no se descoloca). */
+@keyframes a-pagina {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@media (width >= 64rem) and (prefers-reduced-motion: no-preference) {
+  .a-pagina {
+    animation: a-pagina 0.7s var(--a-ease) backwards;
+  }
+}
+
 /* Las casillas del código se sacuden si el código no es. */
 @keyframes a-tiembla {
   10%,

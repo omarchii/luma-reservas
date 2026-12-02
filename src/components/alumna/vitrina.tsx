@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { aButton } from '@/components/alumna/button';
 import { Marca } from '@/components/alumna/marca';
+import { InvitaEntrar } from '@/components/alumna/sin-entrar';
 import { cn } from '@/lib/utils';
 
 /** Una pastilla blanca de dato (`.dato` de linea.css). */
@@ -30,9 +31,11 @@ export function Vitrina({ children, cabecera, abajo, ciudad, minutos, cupo }: { 
         <span className="flex-1" />
         {cabecera}
         {/* `.btn.xs`: 16 px a los lados en celular (cabe junto a «Coach») y 24 en computadora. */}
-        <Link href="/entrar" className={cn(aButton({ size: 'sm' }), 'px-4 lg:px-6')}>
-          Entrar
-        </Link>
+        <InvitaEntrar>
+          <Link href="/entrar" className={cn(aButton({ size: 'sm' }), 'px-4 lg:px-6')}>
+            Entrar
+          </Link>
+        </InvitaEntrar>
       </header>
       <div className="mx-auto w-full max-w-[1200px] lg:grid lg:grid-cols-[284px_minmax(0,1fr)] lg:gap-12 lg:px-10 lg:pt-6 lg:pb-16">
         <aside className="flex flex-col gap-6">

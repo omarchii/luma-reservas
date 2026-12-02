@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { Carrusel } from '@/components/alumna/horario/carrusel';
+import { InvitaEntrar } from '@/components/alumna/sin-entrar';
 import { aInlineLink } from '@/components/alumna/text-link';
 import type { Plan } from '@/lib/alumna/precios';
 import { cn } from '@/lib/utils';
@@ -100,12 +101,14 @@ export function Precios({ plans, trial, lugar, minutos, notas }: Props) {
       <TresNotas {...notas} className="hidden lg:grid" />
       <div className="hidden justify-between gap-6 border-t border-ink/12 pt-5 text-sm text-(--a-txt2) lg:flex">
         <span>{lugar}</span>
-        <span>
-          ¿Ya eres alumna?{' '}
-          <Link href="/entrar" className={aInlineLink}>
-            Entra a tu cuenta
-          </Link>
-        </span>
+        <InvitaEntrar>
+          <span>
+            ¿Ya eres alumna?{' '}
+            <Link href="/entrar" className={aInlineLink}>
+              Entra a tu cuenta
+            </Link>
+          </span>
+        </InvitaEntrar>
       </div>
     </section>
   );
