@@ -10,9 +10,9 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, cambiada el 2026-12-01: «Decisiones del usuario», secciones 4 (reglas 1, 2, 4, 5, 8, 9 y 12), 5 («Mis clases, Tu camino y congelar»), 7, 8, 9, 10 (paquete 2d) y 11.
 
-**Escrito el 2026-12-01** en la rama `reservas-2d`, salida de `reservas-2b` en `d275f23` (tareas 1 a 9, 13 y 16 del 2b hechas; faltan 10, 11, 12, 14 y 15). Usa los nombres del 2a tal como están en esa rama y los del 2b de su sección «Nombres que usan los paquetes siguientes». Del 2c solo usa nombres en las tareas marcadas «después de C5» o «pendiente de Fable».
+**Escrito el 2026-12-01** en la rama `reservas-2d`, salida de `reservas-2b` en `d275f23`, que ya traía las tareas 1 a 14 del 2b; le faltaban la 15 y los menores de la 14 (`a6fea72`). Ya trae `reservas-2` con el 2b completo (`1a2c160`). Usa los nombres del 2a tal como están en esa rama y los del 2b de su sección «Nombres que usan los paquetes siguientes». Del 2c solo usa nombres en las tareas marcadas «después de C5» o «pendiente de Fable».
 
-**Revisado el 2026-12-01 en agente aparte**, ya con `reservas-2` traída (`1a2c160`): informe en `..\..\research\revisiones\plan-2d-2026-12-01.md` (2 que bloquean, 7 que conviene arreglar y 11 menores). **No se ejecuta** hasta que el usuario conteste el informe y el plan se corrija con sus respuestas.
+**Revisado el 2026-12-01 en agente aparte** (informe en `..\..\research\revisiones\plan-2d-2026-12-01.md`: 2 que bloquean, 7 que conviene arreglar y 11 menores) y **corregido el mismo día con todo lo del informe**, por pedido del usuario. Lo que se decidió y cómo quedó está al final del informe. Listo para ejecutar las tareas 1 a 10; la 11, con C5.
 
 ---
 
@@ -51,7 +51,8 @@
 | `notices.meta` con la clave `meta:<n>` | `src/lib/booking/notices.ts` | `grep -n "meta:" src/lib/booking/notices.ts` |
 | `addDays`, `daysBetween`, `dayLabelShort`, `dayMonth`, `studioDate`, `studioTime`, `timeLabel`, `weekdayOf` | `src/lib/booking/time.ts` | `grep -n "^export function" src/lib/booking/time.ts` |
 | `student` (con `active` como último campo antes de las fechas) y `freezeRequest` | `src/db/schema/booking.ts` | `grep -n "active:\|export const freezeRequest" src/db/schema/booking.ts` |
-| `runAlumnaAction`, `requireAlumna`, `getAlumna` | `src/lib/alumna/action.ts`, `session.ts` | `grep -n "export" src/lib/alumna/action.ts src/lib/alumna/session.ts` |
+| `runAlumnaAction` (con la opción `sensitive`), `requireAlumna`, `getAlumna` | `src/lib/alumna/action.ts`, `session.ts` | `grep -n "export\|sensitive" src/lib/alumna/action.ts src/lib/alumna/session.ts` |
+| `creditMovement` (con `reason` y `bookingId`) | `src/db/schema/booking.ts` | `grep -n "export const creditMovement" src/db/schema/booking.ts` |
 | `NAV` con Mis clases (`/mis-clases`, `also: ['/congelar']`) | `src/lib/alumna/menu.ts` | `grep -n "mis-clases" src/lib/alumna/menu.ts` |
 | `parseInput`, `isUuid` | `src/lib/validation.ts` | `grep -n "export" src/lib/validation.ts` |
 | Ayudantes de prueba `SISTEMA`, `alumna`, `at`, `makeStudio`, `makeStudent`, `makeClass`, `fillClass`, `createTestDb`, `startRealPostgres` | `tests/helpers/booking.ts`, `tests/helpers/db.ts`, `tests/pg/helpers.ts` | `grep -n "^export" tests/helpers/booking.ts tests/helpers/db.ts tests/pg/helpers.ts` |
@@ -66,13 +67,13 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 
 | Cuándo | Punto | Qué se le dice |
 |---|---|---|
-| La tarea 10 terminó con todo en verde | (ninguno) | El servidor del 2d está listo y probado, menos cambiar de clase. Las pantallas esperan a Fable y al 2c. Si quiere, se puede unir ya a `reservas-2` (no estorba a nadie: no tiene pantallas); si no, espera al final. |
-| La tarea 11 terminó (necesita **C5**) | (ninguno) | Cambiar de clase está listo en el servidor. |
-| La tarea 17 terminó y `reservas-2d` está unida a `reservas-2` | **C6** si el 2c ya está unido | Se pueden hacer las pantallas de la lista de espera (2e-espera). |
+| La tarea 10 terminó con todo en verde | (ninguno) | El servidor del 2d está listo y probado, menos cambiar de clase. Las pantallas esperan a Fable y al 2c. Si quiere, se puede unir ya a `reservas-2` (no estorba a nadie: no tiene pantallas); si no, se une al terminar la 11. |
+| La tarea 11 terminó (necesita **C5**) y el servidor del 2d (tareas 1 a 11) está unido a `reservas-2` | **C6**, si el 2c ya está unido hasta su tarea 15 | Se puede escribir el plan del 2e-espera y programar su servidor y sus pantallas de la clase. Su parte de Mis clases espera la tarea 12 del 2d. |
+| La tarea 17 terminó y `reservas-2d` está unida a `reservas-2` | (ninguno) | El 2d está completo: cambiar, cancelar y pedir una pausa de punta a punta. |
 
 **Migración:** este paquete crea una (tarea 1). No lleva número fijo: lo pone `pnpm db:generate` al ejecutar. Si al unir a `reservas-2` otra rama ya unió una migración, la que se une segunda borra la suya (el `.sql`, su `meta/<número>_snapshot.json` y su entrada en `drizzle/meta/_journal.json`), trae `reservas-2` y la vuelve a generar con `P db:generate --name=reservas-2d`.
 
-**Orden de las tareas:** la 1 primero (la columna nueva). Después, en fila: 2, 3, 4, 5, 6 (usa 3 y 4), 7, 8 (usa 2, 3 y 5) y 9. La 10 cierra el servidor. La 11 espera a **C5**. De la 12 a la 17 esperan los dibujos de Fable y al 2c unido (usan sus piezas); van en fila (comparten el puerto 3100).
+**Orden de las tareas:** la 1 primero (la columna nueva). Después, en fila: 2, 3, 4, 5, 6 (usa 3 y 4), 7 (usa 3), 8 (usa 2, 3 y 5) y 9. La 10 cierra el servidor. La 11 espera a **C5** y, al terminarla, el servidor se une a `reservas-2` (**C6**, revisión C7). De la 12 a la 17 esperan los dibujos de Fable y al 2c unido (usan sus piezas); van en fila (comparten el puerto 3100).
 
 ## Qué entra (y qué no)
 
@@ -83,18 +84,18 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 | Congelar (regla 8): la vista previa, lo que pinta la solicitud, «Otro» con su texto, sus tres estados y pedir, retirar y «Entendido» | 3 |
 | Tu camino: el tablero, todas mis clases en lista | 4 |
 | Metas (regla 12): la celebración sale una vez | 5 |
-| Mis clases: próximas, qué puede hacer con cada una, su paquete y el resumen de su camino | 6 |
-| Lo que el panel necesita de las pausas (otro carril): la lista y cuántas faltan por contestar | 7 |
+| Mis clases: próximas, qué puede hacer con cada una, sus paquetes vigentes (cada uno con su pausa) y el resumen de su camino | 6 |
+| Lo que el panel necesita de las pausas (otro carril): la lista, cuántas faltan por contestar y si todavía se puede aceptar | 7 |
 | Las acciones de la alumna, y cambiar de lugar (regla 5) desde la app | 8 |
-| Con Postgres real: tocar dos veces, cancelar y cambiar a la vez, lugar ganado, dos solicitudes, retirar mientras se acepta | 9 |
+| Con Postgres real: tocar dos veces, cancelar y cambiar a la vez, lugar ganado, dos solicitudes, retirar mientras se acepta, cancelar mientras se acepta la pausa que la incluye | 9 |
 | Revisión del servidor | 10 |
-| **Después de C5:** cambiar de clase (regla 5) desde la app | 11 |
+| **Después de C5:** cambiar de clase (regla 5) desde la app, y unir el servidor (C6) | 11 |
 | **Pendiente de Fable:** Mis clases, sin clases reservadas y «Tu clase» (con cambiar de lugar) | 12 |
 | **Pendiente de Fable:** la ventana de cancelar | 13 |
 | **Pendiente de Fable y después de C5:** cambiar a otra clase | 14 |
 | **Pendiente de Fable:** Tu camino, la lista y la meta lograda | 15 |
 | **Pendiente de Fable:** Congela tu paquete, En revisión, En pausa y No se pudo | 16 |
-| **Pendiente de Fable:** pruebas de navegador, fidelidad, README, correcciones a la spec y unir (C6) | 17 |
+| **Pendiente de Fable:** pruebas de navegador, fidelidad, README, correcciones a la spec y unir el 2d completo | 17 |
 
 **No entra en el 2d:**
 
@@ -108,24 +109,26 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 
 Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distinto, se cambia aquí antes de ejecutar.
 
-1. **Cancelar nunca la toma por sorpresa.** La ventana pregunta con lo que ve en ese momento («Estás a tiempo» o «¿Segura que quieres cancelarla?»). Al confirmar, la pantalla manda lo que le preguntó (`expected`). Si le preguntamos «a tiempo» y, mientras leía, pasó la hora (ya es tarde), el servidor **no cancela** y la pantalla le vuelve a preguntar con el texto de tarde. Al revés no se frena: si le preguntamos «tarde» y resulta a tiempo (el estudio movió la clase), la clase regresa. El panel (2B) no manda `expected` y cancela como hoy.
+1. **Cancelar nunca la toma por sorpresa.** La ventana pregunta con lo que ve en ese momento («Estás a tiempo» o «¿Segura que quieres cancelarla?»). Al confirmar, la pantalla manda lo que le preguntó (`expected`). Si le preguntamos «a tiempo» y, mientras leía, pasó la hora (ya es tarde), el servidor **no cancela** y la pantalla le vuelve a preguntar con el texto de tarde. Al revés no se frena: si le preguntamos «tarde» y resulta a tiempo (el estudio movió la clase), la clase regresa. El panel (2B) no manda `expected` y cancela como hoy. **Aprobada por el usuario el 2026-12-01** (revisión B2; corrección 4).
 2. **Tocar dos veces.** Ya lo cuida el 2a: la segunda vez dice «Esta reserva ya está cancelada.» y la clase regresa (o se pierde) una sola vez. Aquí se prueba también con dos conexiones a la vez (tarea 9).
 3. **Próximas** son sus reservas en pie de clases que el estudio no canceló, hasta que la clase **termina**. Una clase que ya empezó sigue en la lista, sin nada que hacer con ella (ni cambiar ni cancelar).
 4. **«Tu clase» cuando ya es tarde** (faltan menos de 6 horas): el prototipo solo deja cancelar, pero la regla 5 dice que el reformer se cambia hasta que empieza la clase. Manda la spec: tarde se puede cambiar de lugar y cancelar; cambiar de clase, no. El servidor da las tres posibilidades por separado (`puede`); cómo se ve lo dibuja Fable. **El usuario pidió preguntárselo a las dueñas (2026-12-01):** quedó en la sección 11 de la spec; si dicen que no, basta con que `puede.cambiarLugar` sea `k === 'a_tiempo'` en `loadMisClases` y `changeReformer` revise lo mismo, con sus pruebas.
 5. **El historial de Mis clases son las clases tomadas** (aprobado por el usuario el 2026-12-01). El diseño no tiene una lista de canceladas o faltas: lo pasado está en Tu camino («Ya tomaste» en computadora lleva ahí) y en «Ver todas mis clases en lista». No se enseñan canceladas, faltas ni clases que el estudio canceló.
-6. **El paquete de Mis clases** es el que está usando: de los vigentes, el que vence primero entre los que tienen clases (o el Ilimitado); si ninguno tiene, el vigente que vence primero; si no hay vigente, ninguno. Es el mismo orden de la regla 1.
-7. **«Desde cuándo»** en Tu camino y en la meta es el día de su **primera clase tomada** («clases desde el 20 de agosto»), no el día que abrió su cuenta.
+6. **Los paquetes de Mis clases** son todos sus vigentes, en el orden de la regla 1: primero los que tienen clases (o el Ilimitado), del que vence primero al último; después los que ya no tienen clases. El primero es el que está usando. Cada uno trae su saldo, su vencimiento y su estado de pausa, así que lo que dicen las tarjetas cuadra con el saldo del menú del 2c (que los suma). Casi siempre es uno; cómo se ven dos lo dibuja Fable. Sin vigentes, dice si nunca tuvo paquete o si se le venció. **Decidido por el usuario el 2026-12-01** (revisión B1): antes enseñaba uno solo y la pausa de otro paquete no se veía ni se podía retirar desde Mis clases.
+7. **«Desde cuándo»** en Tu camino y en la meta es el día de su **primera clase tomada** («clases desde el 20 de agosto»), no el día que abrió su cuenta. **Aprobada por el usuario el 2026-12-01** (revisión B2; corrección 3).
 8. **Favoritos de Tu camino** (coach, reformer, horario): el que más se repite entre sus clases tomadas; si empatan, el de la clase más reciente. El horario es la hora que más se repite y los días en que tomó al menos un tercio de las clases de esa hora, hasta dos («Martes y jueves, 7:00 PM»); si ningún día llega, solo la hora. Las demás coaches, con sus números, van aparte (computadora: «Andrea 12 · Gaby 5»).
 9. **Mes a mes** va del mes de su primera clase tomada al mes de hoy, con los meses en cero. La pantalla decide cuántos enseña.
 10. **Sin «Tu ritmo» ni «Tu noviembre».** La spec lo quitó («Sin Tu ritmo»); el prototipo de celular lo cambió por el calendario del mes. Manda la spec.
 11. **La meta se celebra una vez.** Cuenta lo que dejó el reloj en la bandeja (`meta:<n>`), no la cuenta de tomadas: si el pase de lista (2B) cambia una tomada a falta, la meta ya celebrada no se quita ni se repite. Si logró dos metas de golpe, se celebra la más alta. Al tocar «Seguir», se anota la que vio (con tope en la más alta lograda: un número inventado no apaga las siguientes).
-12. **Estados de la pausa en Mis clases**, por paquete: «En revisión» mientras haya una en revisión; si no, «En pausa» desde que se acepta hasta su último día; si no, «No se pudo» si la última solicitud de ese paquete no se aceptó y no ha tocado «Entendido». «No se pudo» no se va solo (así está en el prototipo); por eso la columna `seen_at`.
-13. **Congelar con varios paquetes vigentes:** el servidor da cada uno con lo suyo (días usados, días que quedan, reservas que regresarían); cómo elige uno lo dibuja Fable.
+12. **Estados de la pausa en Mis clases**, por paquete (de cada paquete vigente, lectura 6): «En revisión» mientras haya una en revisión; si no, «En pausa» desde que se acepta hasta su último día; si no, «No se pudo» si la última solicitud de ese paquete no se aceptó y no ha tocado «Entendido». «No se pudo» no se va solo (así está en el prototipo); por eso la columna `seen_at`. Como en el prototipo, «En revisión» nombra las clases de esas fechas que siguen reservadas (las que regresarían) y «En pausa» las que regresaron. «Vencería el…» de «En revisión» es lo que pasaría si se acepta hoy: si la pausa ya empezó, cuenta desde hoy, como `resolveFreeze`.
+13. **Congelar con varios paquetes vigentes:** el servidor da cada uno con lo suyo (días usados, días que quedan, reservas que regresarían); cómo elige uno lo dibuja Fable. **«Congelar» se puede pedir según la regla 8**: le quedan días y ese paquete no tiene una solicitud en revisión, aunque tenga a la vista una pausa aceptada o «No se pudo» (la spec deja usar los 15 días en varias pausas). En el prototipo el estado ocupaba el lugar del botón; cómo se ven los dos juntos lo dibuja Fable.
 14. **Nombres de coach:** el servidor da el nombre completo y el id de la coach. Las pantallas lo pasan por `coachViews` del 2c (nombre corto y foto), igual que el horario.
 15. **Avisos:** este paquete no crea avisos nuevos. Los que ya escriben las reglas del 2a (reserva cambiada, pausa aceptada o no) se quedan como están, con sus claves, que el 2e lee.
 16. **«Otro» lleva su texto** (decidido por el usuario el 2026-12-01: «así saben si es algo válido o no»). Con «Otro», el texto es obligatorio, de 1 a 140 letras, sin espacios de sobra al principio ni al final; con «Viaje» o «Enfermedad» no se guarda texto aunque llegue. Lo ve el equipo al contestar la pausa (tarea 7) y ella en «En revisión». Como puede traer algo de salud aunque no se le pida, va con la regla de los datos de salud (arriba) y debajo del campo dice «No hace falta que nos des detalles de salud.». Quién del equipo ve las pausas lo decide el carril del panel.
-17. **Una pausa puede pasar del vencimiento** (decidido por el usuario el 2026-12-01). El primer día puede ser hasta el día que vence el paquete; el último puede caer después, y el vencimiento se recorre todos los días pedidos. Ejemplo: paquete al 23 de diciembre, pausa del 20 al 30 → vence el 3 de enero. Empezar el 24 no se puede. Así está en el 2a; el calendario de Fable sigue esta regla (tarea 16).
+17. **Una pausa puede pasar del vencimiento** (decidido por el usuario el 2026-12-01). El primer día puede ser hasta el día que vence el paquete; el último puede caer después, y el vencimiento se recorre todos los días pedidos. Ejemplo: paquete al 23 de diciembre, pausa del 20 al 30 → vence el 3 de enero. Empezar el 24 no se puede. Así está en el 2a; el calendario de Fable sigue esta regla (tarea 16). Su texto pasa a «La pausa tiene que empezar a más tardar el día que vence tu paquete.» (decía «antes de que venza», que no es lo que hace; tarea 3). Si el equipo la contesta después del vencimiento, ya no se puede aceptar (`resolveFreeze` del 2a); el panel lo dice antes de que lo intenten (`noSePuede`, tarea 7) y la duda quedó para las dueñas en la sección 11.
 18. **Sin «Deshacer»** (decidido por el usuario el 2026-12-01). Lo que no tiene vuelta se pregunta antes de hacerlo: cancelar abre su ventana (lectura 1) y cambiar de clase pide tocar «Cambiar a esta clase · lugar {n}» después de elegirla. Cambiar de lugar no pregunta: si se equivoca, elige otro.
+19. **Las horas de la ventana de tarde se cuentan hacia abajo** (revisión C4): «Faltan 5 h para tu clase» con 5 h 31 min, «Falta 1 h…» con 1 h y algo, y «Falta menos de 1 h…» con menos. El prototipo redondeaba, y con 5 h 31 min decía «Faltan 6 h» junto a «Ya faltan menos de 6 horas». Es la única diferencia con su texto; va en el commit.
+20. **Toda acción que cambia lo que se ve en Mis clases o en el armazón llama `refresh()`** (revisión, menor 6): cancelar, cambiar de lugar o de clase, pedir y retirar una pausa, y «Entendido». «Seguir» en la meta no: la ventana se cierra sola y la siguiente carga ya no la trae.
 
 ## Dudas para el usuario
 
@@ -138,7 +141,7 @@ Salieron al comparar el prototipo con la spec. No frenan el servidor; si no se c
 
 ## Correcciones para la spec 2A
 
-Se pasan a la spec en la tarea 17, después de unir `reservas-2`, para no chocar con los cambios que le hagan el 2b y el 2c. Esperan el OK del usuario.
+Se pasan a la spec en la tarea 17, después de unir `reservas-2`, para no chocar con los cambios que le hagan el 2b y el 2c. **Todas aprobadas por el usuario (2026-12-01), salvo la 2, que espera a las dueñas.** Las dudas nuevas para las dueñas sí van a la sección 11 desde ya (regla del proyecto).
 
 1. **Sección 1 y 5 (Mis clases):** «Próximas e historial» → «Próximas; lo pasado son las clases tomadas, en Tu camino» (lectura 5).
 2. **Sección 5, «Tu clase»:** faltando menos de 6 horas, se puede cambiar de lugar y cancelar; cambiar de clase, no (lectura 4). Depende de lo que respondan las dueñas (la duda ya está en la sección 11, commit de este plan).
@@ -146,6 +149,7 @@ Se pasan a la spec en la tarea 17, después de unir `reservas-2`, para no chocar
 4. **Sección 4, regla 4:** «Siempre pregunta» y, si al confirmar ya es tarde y se le preguntó a tiempo, no cancela y vuelve a preguntar (lectura 1).
 5. **Sección 5, congelar, y sección 6 (`freeze_request`):** «Otro» lleva un texto corto obligatorio que ve el equipo, y debajo «No hace falta que nos des detalles de salud.» (lectura 16). En la regla 8: el primer día de la pausa puede ser hasta el día que vence; el último puede caer después (lectura 17).
 6. **Sección 5, avisos de abajo:** sin «Deshacer»; cancelar y cambiar de clase preguntan antes (lectura 18).
+7. **Sección 5, Mis clases:** «tu paquete a la derecha» → «tus paquetes vigentes, cada uno con su saldo, su vencimiento y su estado de pausa; casi siempre es uno» (lectura 6). Y «Congelar» se ofrece mientras le queden días y no tenga una solicitud en revisión (lectura 13).
 
 ## Nombres que deja este paquete
 
@@ -157,14 +161,14 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `freezeRequest.seenAt` | `src/db/schema/booking.ts` (`seen_at`) | Cuándo tocó «Entendido» en «No se pudo». |
 | `freezeRequest.reasonNote`, `REASON_NOTE_MAX`, `reasonNote` en `requestFreeze` | `src/db/schema/booking.ts` (`reason_note`), `src/lib/booking/decide.ts`, `src/lib/booking/freeze.ts` | El texto de «Otro» (lectura 16). |
 | `CancelChangedError`, `expected` en `cancelBooking` | `src/lib/booking/cancel.ts` | El seguro de cancelar (lectura 1). |
-| `spanDays`, `pausedDays`, `REASON_NOTE_MAX`, `fitsSamePackage` | `src/lib/booking/decide.ts` | Días de una pausa, días ya pausados de un paquete, y si una clase cabe en el mismo paquete al cambiarse (tarea 11). |
-| `listFreezeRequests`, `countPendingFreezes`, `FREEZE_STATUSES`, tipo `FreezeForTeam` | `src/lib/booking/freeze-list.ts` | **Para el panel:** las solicitudes de pausa con lo que hace falta para contestarlas, y cuántas faltan. |
+| `spanDays`, `pausedDays`, `REASON_NOTE_MAX`, `acceptProblem`, `fitsSamePackage` | `src/lib/booking/decide.ts` | Días de una pausa, días ya pausados de un paquete, el tope del texto de «Otro», por qué ya no se puede aceptar una pausa (lo usan `resolveFreeze` y el panel) y si una clase cabe en el mismo paquete al cambiarse (tarea 11). |
+| `listFreezeRequests` (con `noSePuede`), `countPendingFreezes`, `FREEZE_STATUSES`, tipo `FreezeForTeam` | `src/lib/booking/freeze-list.ts` | **Para el panel:** las solicitudes de pausa con lo que hace falta para contestarlas, si todavía se pueden aceptar y cuántas faltan. |
 | `pausaPreview`, `ultimoDiaPosible`, tipos `PausaPreview`, `ReservaEnPausa` | `src/lib/alumna/pausa.ts` (puro) | La vista previa de una pausa. |
 | `cancelDialog`, `cancelToast`, `lugarToast`, `celebracionTexto`, `enLetras`, `diaMesLargo`, `horarioTexto`, `pausaResumen`, `MOTIVOS`, `OTRO_TEXTO` | `src/lib/alumna/mis-clases-textos.ts` (puro) | Los textos que dependen de datos. |
-| `loadCongelar`, `loadPausas`, `pedirPausa`, `retirarPausa`, `entendidoPausa`, tipos `Pausa`, `PaqueteCongelable` | `src/lib/alumna/congelar.ts` | Congelar y los estados de la pausa. |
+| `loadCongelar`, `loadPausas(db, studentId, now)`, `pedirPausa`, `retirarPausa`, `entendidoPausa`, tipos `Pausa`, `PaqueteCongelable` | `src/lib/alumna/congelar.ts` | Congelar y los estados de la pausa, con las clases que siguen reservadas o que regresaron. |
 | `loadCamino`, `loadTomadas`, `metasDe`, `favoritos`, `mesAMes`, tipos `Camino`, `Tomada` | `src/lib/alumna/camino.ts` | Tu camino. |
 | `pendingGoal`, `markGoalSeen`, tipo `Celebracion` | `src/lib/alumna/metas.ts` | La meta que falta celebrar. |
-| `loadMisClases`, `paqueteActual`, tipos `MisClases`, `MiClase`, `MiPaquete` | `src/lib/alumna/mis-clases.ts` | Mis clases. **El 2e-espera** le agrega su lista de espera. |
+| `loadMisClases`, `paquetesVigentes`, `paqueteActual`, tipos `MisClases` (con `paquetes`, `sinPaquete` y `reglas`), `MiClase`, `MiPaquete` | `src/lib/alumna/mis-clases.ts` | Mis clases. **El 2e-espera** le agrega su lista de espera. |
 | `cancelar`, `cambiarLugar`, tipos `CancelarResult`, `CambiarLugarResult` | `src/lib/alumna/tu-clase.ts` | Cancelar y cambiar de lugar desde la app. |
 | `loadCambio`, `cambiarClase`, tipos `Cambio`, `CambiarClaseResult` | `src/lib/alumna/cambiar-clase.ts` | Cambiar de clase (tarea 11). |
 | `cancelarAction`, `cambiarLugarAction`, `cambiarClaseAction`, `pedirPausaAction`, `retirarPausaAction`, `entendidoPausaAction`, `metaVistaAction` | `src/app/alumna/_acciones/mis-clases.ts` | Las acciones de servidor. |
@@ -177,14 +181,15 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `src/db/schema/booking.ts` | `student.celebrated_goal`, `freeze_request.seen_at` y `freeze_request.reason_note`. |
 | `drizzle/<número>_reservas-2d.sql` y `drizzle/meta/*` | La migración (la genera `P db:generate`). |
 | `src/lib/booking/cancel.ts` | El seguro de cancelar. |
-| `src/lib/booking/decide.ts`, `freeze.ts` | `spanDays` y `pausedDays` pasan a `decide.ts`; el texto de «Otro» en `requestFreeze`; `fitsSamePackage` (tarea 11). |
+| `src/lib/booking/decide.ts`, `freeze.ts` | `spanDays` y `pausedDays` pasan a `decide.ts`; el texto de «Otro» en `requestFreeze`; el texto de empezar la pausa (lectura 17); `acceptProblem` sale de `resolveFreeze` (tarea 7); `fitsSamePackage` (tarea 11). |
+| `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md` | La duda nueva para las dueñas (sección 11, ya hecho al corregir este plan) y, en la tarea 17, las correcciones aprobadas. |
 | `src/lib/booking/move.ts` | Usa `fitsSamePackage` (tarea 11). |
 | `src/lib/booking/freeze-list.ts` | Lo que lee el panel. |
 | `src/lib/alumna/pausa.ts`, `mis-clases-textos.ts` | Puros: vista previa de la pausa y textos. |
 | `src/lib/alumna/congelar.ts`, `camino.ts`, `metas.ts`, `mis-clases.ts`, `tu-clase.ts`, `cambiar-clase.ts` | Lecturas y operaciones de la alumna. |
 | `src/app/alumna/_acciones/mis-clases.ts` | Acciones de servidor. |
 | `src/app/alumna/(app)/mis-clases/…`, `congelar/…`, el layout `(app)` | Pantallas (tareas 12 a 16). |
-| `tests/schema-reservas-2d.test.ts`, `tests/alumna-*.test.ts`, `tests/booking-cancel.test.ts`, `tests/booking-decide.test.ts`, `tests/booking-freeze-list.test.ts` | Pruebas de lógica. |
+| `tests/schema-reservas-2d.test.ts`, `tests/alumna-*.test.ts`, `tests/booking-cancel.test.ts`, `tests/booking-decide.test.ts`, `tests/booking-freeze-list.test.ts`, `tests/booking-freeze.test.ts` (solo se corre: sus textos no cambian) | Pruebas de lógica. |
 | `tests/pg/overlap.ts`, `tests/pg/mis-clases.pg.test.ts`, `tests/pg/booking.pg.test.ts` | Pruebas con Postgres real. |
 
 ---
@@ -283,7 +288,7 @@ y en su lista de restricciones, después de `freeze_reason_check`:
     check('freeze_reason_note_check', sql`${t.reasonNote} is null or (${t.reason} = 'otro' and char_length(${t.reasonNote}) between 1 and 140)`),
 ```
 
-La base no obliga a que «Otro» traiga texto (una fila vieja o del panel podría no tenerlo); eso lo cuida `requestFreeze` (tarea 3). Aquí solo se asegura que el texto no exista sin «Otro» ni pase de 140.
+La base no obliga a que «Otro» traiga texto: las solicitudes de antes de esta migración no lo tienen. Que «Otro» lo traiga lo cuida `requestFreeze` (tarea 3), para quien sea que la pida, la alumna o, en el 2B, el panel. Aquí solo se asegura que el texto no exista sin «Otro» ni pase de 140.
 
 - [ ] **Step 3: La migración.**
 
@@ -371,14 +376,21 @@ describe('la ventana de cancelar', () => {
 
   it('tarde: cuántas horas faltan y que sí se usa', () => {
     expect(cancelDialog('tarde', CLASE, at('2026-11-26', '16:20'), 6)).toEqual({
-      eyebrow: 'Faltan 3 h para tu clase',
+      eyebrow: 'Faltan 2 h para tu clase',
       title: '¿Segura que quieres cancelarla?',
       body: 'Ya faltan menos de 6 horas, así que esta clase sí se usa de tu paquete. Si puedes venir, aquí te esperamos.',
       confirm: 'Sí, cancelarla',
       keep: 'Mejor sí voy',
     });
+  });
+
+  it('las horas se cuentan hacia abajo: nunca «Faltan 6 h» junto a «menos de 6 horas» (lectura 19)', () => {
+    const ojo = (time: string) => cancelDialog('tarde', CLASE, at('2026-11-26', time), 6).eyebrow;
+    // 5 h 31 min.
+    expect(ojo('13:29')).toBe('Faltan 5 h para tu clase');
+    expect(ojo('17:30')).toBe('Falta 1 h para tu clase');
     // Nunca «Faltan 0 h».
-    expect(cancelDialog('tarde', CLASE, at('2026-11-26', '18:50'), 6).eyebrow).toBe('Faltan 1 h para tu clase');
+    expect(ojo('18:50')).toBe('Falta menos de 1 h para tu clase');
   });
 
   it('el aviso de abajo', () => {
@@ -456,9 +468,10 @@ export function cancelDialog(kind: Exclude<CancelKind, 'ya_empezo'>, startsAt: D
       keep: 'Mejor me quedo',
     };
   }
-  const h = Math.max(1, Math.round((startsAt.getTime() - now.getTime()) / HOUR));
+  // Hacia abajo (lectura 19): con 5 h 31 min, «Faltan 5 h», que no choca con «menos de 6 horas».
+  const h = Math.floor((startsAt.getTime() - now.getTime()) / HOUR);
   return {
-    eyebrow: `Faltan ${h} h para tu clase`,
+    eyebrow: h < 1 ? 'Falta menos de 1 h para tu clase' : `${h === 1 ? 'Falta' : 'Faltan'} ${h} h para tu clase`,
     title: '¿Segura que quieres cancelarla?',
     body: `Ya faltan menos de ${cancelarHoras} horas, así que esta clase sí se usa de tu paquete. Si puedes venir, aquí te esperamos.`,
     confirm: 'Sí, cancelarla',
@@ -489,7 +502,7 @@ Expected: sin errores.
 
 ```bash
 git add src/lib/booking/cancel.ts src/lib/alumna/mis-clases-textos.ts tests/booking-cancel.test.ts tests/alumna-mis-clases-textos.test.ts
-git commit -m "Cancelar: si le preguntamos «a tiempo» y al confirmar ya es tarde, no se cancela y se le vuelve a preguntar"
+git commit -m "Cancelar: si le preguntamos «a tiempo» y al confirmar ya es tarde, no se cancela y se le vuelve a preguntar; las horas de la ventana de tarde se cuentan hacia abajo (el prototipo redondeaba)"
 ```
 
 ---
@@ -499,10 +512,10 @@ git commit -m "Cancelar: si le preguntamos «a tiempo» y al confirmar ya es tar
 Regla 8. Pedir, retirar y resolver ya existen (2a). Aquí: lo que pinta «Congela tu paquete», la vista previa mientras elige fechas, el texto de «Otro» (lectura 16), los estados que enseña Mis clases («En revisión», «En pausa», «No se pudo») y las tres operaciones desde la app, con «Entendido».
 
 **Files:**
-- Modify: `src/lib/booking/decide.ts` (`spanDays` y `pausedDays`), `src/lib/booking/freeze.ts` (los usa de ahí, y el texto de «Otro» en `requestFreeze`)
+- Modify: `src/lib/booking/decide.ts` (`spanDays`, `pausedDays` y el texto de empezar la pausa), `src/lib/booking/freeze.ts` (los usa de ahí, y el texto de «Otro» en `requestFreeze`)
 - Create: `src/lib/alumna/pausa.ts` (puro), `src/lib/alumna/congelar.ts`
 - Modify: `src/lib/alumna/mis-clases-textos.ts` (`MOTIVOS`, `pausaResumen`)
-- Test: `tests/alumna-congelar.test.ts`, `tests/alumna-mis-clases-textos.test.ts` (agregar)
+- Test: `tests/alumna-congelar.test.ts`, `tests/alumna-mis-clases-textos.test.ts` (agregar), `tests/booking-decide.test.ts` (el texto)
 
 - [ ] **Step 1: Pruebas que fallan.** Crear `tests/alumna-congelar.test.ts`:
 
@@ -570,7 +583,7 @@ describe('la vista previa de la pausa', () => {
     // Vence el 23 de diciembre; viaje del 20 al 30: el vencimiento se recorre 11 días, al 3 de enero.
     expect(pausaPreview({ ...base, from: '2026-12-20', to: '2026-12-30' }, R)).toMatchObject({ ok: true, dias: 11, venceria: '2027-01-03' });
     expect(pausaPreview({ ...base, from: '2026-12-23', to: '2026-12-24' }, R)).toMatchObject({ ok: true, dias: 2 });
-    expect(pausaPreview({ ...base, from: '2026-12-24', to: '2026-12-30' }, R)).toEqual({ ok: false, problema: 'La pausa tiene que empezar antes de que venza tu paquete.' });
+    expect(pausaPreview({ ...base, from: '2026-12-24', to: '2026-12-30' }, R)).toEqual({ ok: false, problema: 'La pausa tiene que empezar a más tardar el día que vence tu paquete.' });
   });
 
   it('hasta qué día puede llegar, según los días que le quedan', () => {
@@ -600,6 +613,17 @@ describe('lo que pinta Congela tu paquete', () => {
     });
   });
 
+  it('con dos paquetes vigentes, cada uno con lo suyo (lectura 13)', async () => {
+    // Uno de 3 que empezó antes (vence el 10 dic) y el de 12 (vence el 23 dic): del que vence primero al último.
+    const chico = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3', startsOn: '2026-11-10' }, NOW);
+    await pedir();
+    const paquetes = await loadCongelar(db, sofia, NOW);
+    expect(paquetes.map((p) => [p.id, p.pausa?.estado ?? null, p.problema])).toEqual([
+      [chico, null, null],
+      [pkg, 'revision', 'Ya tienes una solicitud en revisión.'],
+    ]);
+  });
+
   it('con una solicitud en revisión, dice por qué no puede pedir otra', async () => {
     await pedir();
     const [p] = await loadCongelar(db, sofia, NOW);
@@ -616,9 +640,9 @@ describe('lo que pinta Congela tu paquete', () => {
 });
 
 describe('los estados de la pausa en Mis clases', () => {
-  it('en revisión: fechas, días, motivo y cuándo vencería', async () => {
+  it('en revisión: fechas, días, motivo, cuándo vencería y qué clases regresarían', async () => {
     const r = await pedir();
-    expect((await loadPausas(db, sofia, '2026-11-23')).get(pkg)).toEqual({
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toEqual({
       estado: 'revision',
       requestId: r.requestId,
       from: '2026-11-26',
@@ -627,40 +651,58 @@ describe('los estados de la pausa en Mis clases', () => {
       motivo: 'viaje',
       motivoTexto: null,
       venceria: '2026-12-30',
+      reservas: [],
     });
   });
 
   it('en revisión con «Otro»: también lo que escribió', async () => {
     await pedir({ reason: 'otro', reasonNote: 'Exámenes finales' });
-    expect((await loadPausas(db, sofia, '2026-11-23')).get(pkg)).toMatchObject({ estado: 'revision', motivo: 'otro', motivoTexto: 'Exámenes finales' });
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toMatchObject({ estado: 'revision', motivo: 'otro', motivoTexto: 'Exámenes finales' });
+  });
+
+  it('«vencería» es lo que pasaría si se acepta hoy: si ya empezó, cuenta desde hoy', async () => {
+    await pedir();
+    // El 28 ya pasaron el 26 y el 27: quedan 5 días (del 28 al 2), como haría `resolveFreeze`.
+    expect((await loadPausas(db, sofia, at('2026-11-28', '10:00'))).get(pkg)).toMatchObject({ estado: 'revision', dias: 7, venceria: '2026-12-28' });
   });
 
   it('aceptada: en pausa hasta su último día, con el vencimiento ya recorrido', async () => {
     const r = await pedir();
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
-    expect((await loadPausas(db, sofia, '2026-12-02')).get(pkg)).toEqual({ estado: 'pausa', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02', vence: '2026-12-30' });
-    expect((await loadPausas(db, sofia, '2026-12-03')).get(pkg)).toBeUndefined();
+    expect((await loadPausas(db, sofia, at('2026-12-02', '10:00'))).get(pkg)).toEqual({ estado: 'pausa', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02', vence: '2026-12-30', reservas: [] });
+    expect((await loadPausas(db, sofia, at('2026-12-03', '10:00'))).get(pkg)).toBeUndefined();
+  });
+
+  it('nombra las clases de esas fechas: las que siguen reservadas y, ya aceptada, las que regresaron (lectura 12)', async () => {
+    const dentro = await makeClass(db, studio, '2026-11-27', '07:00');
+    const b = await book(db, alumna(sofia), { studentId: sofia, classId: dentro }, NOW);
+    const clase = [{ bookingId: b.bookingId, date: '2026-11-27', time: '07:00' }];
+    const r = await pedir();
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toMatchObject({ estado: 'revision', reservas: clase });
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toMatchObject({ estado: 'pausa', reservas: clase });
   });
 
   it('no aceptada: sale con la nota del equipo hasta que toca «Entendido»', async () => {
     const r = await pedir();
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: false, note: 'Ya usaste tus 15 días.' }, NOW);
-    expect((await loadPausas(db, sofia, '2026-11-30')).get(pkg)).toEqual({ estado: 'no', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02', nota: 'Ya usaste tus 15 días.' });
+    const el30 = at('2026-11-30', '10:00');
+    expect((await loadPausas(db, sofia, el30)).get(pkg)).toEqual({ estado: 'no', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02', nota: 'Ya usaste tus 15 días.' });
     await entendidoPausa(db, sofia, { requestId: r.requestId }, NOW);
-    expect((await loadPausas(db, sofia, '2026-11-30')).get(pkg)).toBeUndefined();
+    expect((await loadPausas(db, sofia, el30)).get(pkg)).toBeUndefined();
   });
 
   it('una solicitud nueva va antes que la que no se pudo', async () => {
     const r = await pedir();
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: false }, NOW);
     await pedir({ fromDate: '2026-12-05', toDate: '2026-12-06' }, at('2026-11-24', '10:00'));
-    expect((await loadPausas(db, sofia, '2026-11-24')).get(pkg)?.estado).toBe('revision');
+    expect((await loadPausas(db, sofia, at('2026-11-24', '10:00'))).get(pkg)?.estado).toBe('revision');
   });
 
   it('retirarla deja todo como estaba', async () => {
     const r = await pedir();
     await retirarPausa(db, sofia, { requestId: r.requestId }, NOW);
-    expect((await loadPausas(db, sofia, '2026-11-23')).get(pkg)).toBeUndefined();
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toBeUndefined();
     expect((await db.select().from(studentPackage).where(eq(studentPackage.id, pkg)))[0].expiresOn).toBe('2026-12-23');
   });
 });
@@ -774,6 +816,8 @@ export const pausedDays = (pkg: Pick<PackageView, 'pauses'>) => pkg.pauses.reduc
 
 En `src/lib/booking/freeze.ts`, borrar las dos constantes locales `spanDays` y `pausedDays` (con su comentario) y traerlas de `decide`: la importación queda `import { freezeProblem, pausedDays, spanDays } from './decide';` (ya no hace falta `type PackageView` si nada más lo usa; `daysBetween` tampoco: quitar lo que `tsc` o lint marquen sin uso).
 
+En `freezeProblem` (`src/lib/booking/decide.ts`), el texto de la línea `if (p.from > p.pkg.expiresOn)` pasa a decir lo que hace la regla (lectura 17): `'La pausa tiene que empezar a más tardar el día que vence tu paquete.'`. En `tests/booking-decide.test.ts`, la prueba «puede empezar el día en que vence, no después» espera ese texto nuevo. Es lo único que cambia de esa prueba.
+
 - [ ] **Step 2b: El texto de «Otro» (lectura 16).** En `src/lib/booking/decide.ts`, junto a `spanDays` (es puro y lo usa también el navegador):
 
 ```ts
@@ -836,13 +880,13 @@ export function ultimoDiaPosible(from: string, diasQuedan: number): string {
 - [ ] **Step 4: Lo que pinta, los estados y las operaciones.** Crear `src/lib/alumna/congelar.ts`:
 
 ```ts
-import { and, asc, desc, eq, gt, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { booking, classSession, freezeRequest, studentPackage } from '@/db/schema';
+import { booking, classSession, creditMovement, freezeRequest, studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { pausedDays, spanDays } from '@/lib/booking/decide';
-import { FREEZE_REASONS, requestFreeze, withdrawFreeze, type FreezeReason } from '@/lib/booking/freeze';
+import { FREEZE_REASONS, effectiveSpan, requestFreeze, withdrawFreeze, type FreezeReason } from '@/lib/booking/freeze';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -851,8 +895,21 @@ import type { ReservaEnPausa } from './pausa';
 
 /** Cómo está la pausa de un paquete, para Mis clases (lectura 12). */
 export type Pausa =
-  | { estado: 'revision'; requestId: string; from: string; to: string; dias: number; motivo: FreezeReason; motivoTexto: string | null; venceria: string }
-  | { estado: 'pausa'; requestId: string; from: string; to: string; vence: string }
+  | {
+      estado: 'revision';
+      requestId: string;
+      from: string;
+      to: string;
+      /** Los días que pidió. */
+      dias: number;
+      motivo: FreezeReason;
+      motivoTexto: string | null;
+      /** Cuándo vencería si se acepta hoy (si ya empezó, cuenta desde hoy, como `resolveFreeze`). */
+      venceria: string;
+      /** Sus clases de esas fechas que siguen reservadas: las que regresarían. */
+      reservas: ReservaEnPausa[];
+    }
+  | { estado: 'pausa'; requestId: string; from: string; to: string; vence: string; /** Las clases de esas fechas que regresaron a su paquete. */ reservas: ReservaEnPausa[] }
   | { estado: 'no'; requestId: string; from: string; to: string; nota: string | null };
 
 /** Un paquete vigente, con lo que pinta «Congela tu paquete». */
@@ -873,8 +930,43 @@ export type PaqueteCongelable = {
   reservas: ReservaEnPausa[];
 };
 
-/** El estado de la pausa de cada paquete de la alumna. `today` es un día de Cancún. */
-export async function loadPausas(db: DbOrTx, studentId: string, today: string): Promise<Map<string, Pausa>> {
+const toReserva = (r: { bookingId: string; date: string; startsAt: Date }): ReservaEnPausa => ({ bookingId: r.bookingId, date: r.date, time: studioTime(r.startsAt) });
+
+/** Sus reservas en pie de ese paquete en esas fechas que todavía no empiezan: las que regresarían si se acepta. */
+async function siguenReservadas(db: DbOrTx, packageId: string, from: string, to: string, now: Date): Promise<ReservaEnPausa[]> {
+  const rows = await db
+    .select({ bookingId: booking.id, date: classSession.localDate, startsAt: classSession.startsAt })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(
+      and(
+        eq(booking.packageId, packageId),
+        eq(booking.status, 'reservada'),
+        eq(classSession.status, 'programada'),
+        gte(classSession.localDate, from),
+        lte(classSession.localDate, to),
+        gt(classSession.startsAt, now),
+      ),
+    )
+    .orderBy(asc(classSession.startsAt));
+  return rows.map(toReserva);
+}
+
+/** Las reservas de ese paquete en esas fechas que regresaron por la pausa (su movimiento `pausa`). */
+async function regresaron(db: DbOrTx, packageId: string, from: string, to: string): Promise<ReservaEnPausa[]> {
+  const rows = await db
+    .select({ bookingId: booking.id, date: classSession.localDate, startsAt: classSession.startsAt })
+    .from(creditMovement)
+    .innerJoin(booking, eq(booking.id, creditMovement.bookingId))
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(and(eq(creditMovement.packageId, packageId), eq(creditMovement.reason, 'pausa'), gte(classSession.localDate, from), lte(classSession.localDate, to)))
+    .orderBy(asc(classSession.startsAt));
+  return rows.map(toReserva);
+}
+
+/** El estado de la pausa de cada paquete de la alumna, a la hora `now`. */
+export async function loadPausas(db: DbOrTx, studentId: string, now: Date): Promise<Map<string, Pausa>> {
+  const today = studioDate(now);
   const rows = await db
     .select({
       id: freezeRequest.id,
@@ -897,13 +989,25 @@ export async function loadPausas(db: DbOrTx, studentId: string, today: string): 
     const mine = rows.filter((r) => r.packageId === packageId);
     const rev = mine.find((r) => r.status === 'en_revision');
     if (rev) {
-      const dias = spanDays(rev.from, rev.to);
-      out.set(packageId, { estado: 'revision', requestId: rev.id, from: rev.from, to: rev.to, dias, motivo: rev.reason as FreezeReason, motivoTexto: rev.reasonNote, venceria: addDays(rev.expiresOn, dias) });
+      // Lo que pasaría si se acepta hoy: si ya empezó, cuenta desde hoy (`effectiveSpan`, lo mismo que `resolveFreeze`).
+      const ef = effectiveSpan({ fromDate: rev.from, toDate: rev.to }, today);
+      const venceria = ef.from <= ef.to ? addDays(rev.expiresOn, spanDays(ef.from, ef.to)) : rev.expiresOn;
+      out.set(packageId, {
+        estado: 'revision',
+        requestId: rev.id,
+        from: rev.from,
+        to: rev.to,
+        dias: spanDays(rev.from, rev.to),
+        motivo: rev.reason as FreezeReason,
+        motivoTexto: rev.reasonNote,
+        venceria,
+        reservas: await siguenReservadas(db, packageId, rev.from, rev.to, now),
+      });
       continue;
     }
     const enPausa = mine.filter((r) => r.status === 'aceptada' && r.to >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
     if (enPausa) {
-      out.set(packageId, { estado: 'pausa', requestId: enPausa.id, from: enPausa.from, to: enPausa.to, vence: enPausa.expiresOn });
+      out.set(packageId, { estado: 'pausa', requestId: enPausa.id, from: enPausa.from, to: enPausa.to, vence: enPausa.expiresOn, reservas: await regresaron(db, packageId, enPausa.from, enPausa.to) });
       continue;
     }
     // La más nueva que no retiró ella: si no se aceptó y no ha tocado «Entendido», sigue a la vista.
@@ -928,7 +1032,7 @@ export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Pr
         pkgs.map((p) => p.id),
       ),
     );
-  const pausas = await loadPausas(db, studentId, today);
+  const pausas = await loadPausas(db, studentId, now);
   const reservas = await db
     .select({ bookingId: booking.id, packageId: booking.packageId, date: classSession.localDate, startsAt: classSession.startsAt })
     .from(booking)
@@ -1033,8 +1137,8 @@ Expected: sin errores.
 - [ ] **Step 7: Commit.**
 
 ```bash
-git add src/lib/booking/decide.ts src/lib/booking/freeze.ts src/lib/alumna/pausa.ts src/lib/alumna/congelar.ts src/lib/alumna/mis-clases-textos.ts tests/alumna-congelar.test.ts tests/alumna-mis-clases-textos.test.ts
-git commit -m "Congelar: la vista previa, lo que pinta la solicitud, «Otro» con su texto, sus tres estados y pedir, retirar y «Entendido» desde la app"
+git add src/lib/booking/decide.ts src/lib/booking/freeze.ts src/lib/alumna/pausa.ts src/lib/alumna/congelar.ts src/lib/alumna/mis-clases-textos.ts tests/alumna-congelar.test.ts tests/alumna-mis-clases-textos.test.ts tests/booking-decide.test.ts
+git commit -m "Congelar: la vista previa, lo que pinta la solicitud, «Otro» con su texto, sus tres estados con sus clases y pedir, retirar y «Entendido» desde la app"
 ```
 
 ---
@@ -1469,6 +1573,13 @@ describe('la meta que falta celebrar', () => {
     await expect(markGoalSeen(db, sofia, { n: 0 })).rejects.toBeInstanceOf(UserFacingError);
     await expect(markGoalSeen(db, sofia, {})).rejects.toBeInstanceOf(UserFacingError);
   });
+
+  it('un aviso de meta con una clave rara no tumba la pantalla', async () => {
+    await notifyStudent(db, sofia, { ...notices.meta(10, 25), dedupeKey: 'meta:diez' });
+    expect(await pendingGoal(db, sofia)).toBeNull();
+    await notifyStudent(db, sofia, notices.meta(1, 10));
+    expect((await pendingGoal(db, sofia))?.n).toBe(1);
+  });
 });
 ```
 
@@ -1520,13 +1631,14 @@ export type Celebracion = { n: number; siguiente: number | null; /** El día de 
 
 /**
  * La meta más alta que el reloj ya le dejó en la bandeja. La clave es la de `notices.meta` ("meta:25"),
- * igual que el reloj busca "recordatorio:<reserva>" (src/lib/booking/clock.ts).
+ * igual que el reloj busca "recordatorio:<reserva>" (src/lib/booking/clock.ts). Solo las claves que son
+ * «meta:» y un número: esto corre en cada pantalla (tarea 15) y una clave rara no debe tumbarla.
  */
 async function topNotified(db: DbOrTx, studentId: string): Promise<number> {
   const [row] = await db
     .select({ top: sql<number>`coalesce(max(split_part(${studentNotification.dedupeKey}, ':', 2)::int), 0)::int` })
     .from(studentNotification)
-    .where(and(eq(studentNotification.studentId, studentId), eq(studentNotification.kind, 'meta')));
+    .where(and(eq(studentNotification.studentId, studentId), eq(studentNotification.kind, 'meta'), sql`${studentNotification.dedupeKey} ~ '^meta:[0-9]+$'`));
   return row.top;
 }
 
@@ -1613,7 +1725,7 @@ git commit -m "Metas: la meta lograda se celebra una vez, la más alta, y un nú
 
 ### Task 6: Mis clases
 
-Lo que pinta Mis clases en los dos anchos: sus próximas clases con lo que puede hacer con cada una, su paquete con el estado de su pausa y el resumen de su camino. Lecturas 3 a 6.
+Lo que pinta Mis clases en los dos anchos: sus próximas clases con lo que puede hacer con cada una, sus paquetes vigentes con el estado de la pausa de cada uno, y el resumen de su camino. Lecturas 3 a 6, 12 y 13.
 
 **Files:**
 - Create: `src/lib/alumna/mis-clases.ts`
@@ -1625,11 +1737,12 @@ Lo que pinta Mis clases en los dos anchos: sus próximas clases con lo que puede
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { pedirPausa } from '@/lib/alumna/congelar';
-import { loadMisClases, paqueteActual } from '@/lib/alumna/mis-clases';
+import { loadMisClases, paqueteActual, paquetesVigentes } from '@/lib/alumna/mis-clases';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import type { PackageView } from '@/lib/booking/decide';
+import { resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -1637,8 +1750,13 @@ import { createTestDb } from './helpers/db';
 const NOW = at('2026-11-23', '10:00');
 const p = (o: Partial<PackageView>): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-12-15', balance: 3, pauses: [], ...o });
 
-describe('el paquete que está usando', () => {
-  it('de los vigentes con clases, el que vence primero', () => {
+describe('sus paquetes vigentes, en el orden de la regla 1 (lectura 6)', () => {
+  it('primero los que tienen clases, del que vence primero; después los que ya no tienen; los vencidos no', () => {
+    const lista = [p({ id: 'vacio', balance: 0, expiresOn: '2026-12-01' }), p({ id: 'largo', expiresOn: '2026-12-20' }), p({ id: 'corto', expiresOn: '2026-12-10' }), p({ id: 'viejo', expiresOn: '2026-11-20' })];
+    expect(paquetesVigentes(lista, '2026-11-23').map((x) => x.id)).toEqual(['corto', 'largo', 'vacio']);
+  });
+
+  it('el que está usando es el primero', () => {
     expect(paqueteActual([p({ id: 'largo', expiresOn: '2026-12-20' }), p({ id: 'corto', expiresOn: '2026-12-10' })], '2026-11-23')?.id).toBe('corto');
     expect(paqueteActual([p({ id: 'vacio', balance: 0, expiresOn: '2026-12-01' }), p({ id: 'bueno' })], '2026-11-23')?.id).toBe('bueno');
     expect(paqueteActual([p({ id: 'ilimitado', classes: null, balance: 0 })], '2026-11-23')?.id).toBe('ilimitado');
@@ -1648,6 +1766,10 @@ describe('el paquete que está usando', () => {
     expect(paqueteActual([p({ id: 'x', balance: 0, expiresOn: '2026-12-20' }), p({ id: 'y', balance: 0, expiresOn: '2026-12-01' })], '2026-11-23')?.id).toBe('y');
     expect(paqueteActual([p({ expiresOn: '2026-11-20' })], '2026-11-23')).toBeNull();
     expect(paqueteActual([], '2026-11-23')).toBeNull();
+  });
+
+  it('uno que vence hoy todavía cuenta (los dos días cuentan)', () => {
+    expect(paqueteActual([p({ id: 'hoy', expiresOn: '2026-11-23' })], '2026-11-23')?.id).toBe('hoy');
   });
 });
 
@@ -1664,17 +1786,34 @@ describe('Mis clases', () => {
     pkg = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
   });
 
-  it('sin clases reservadas: su paquete y su camino en cero', async () => {
+  it('sin clases reservadas: su paquete, su camino en cero y lo que pide la ventana de cancelar', async () => {
     expect(await loadMisClases(db, sofia, NOW)).toMatchObject({
       proximas: [],
-      paquete: { id: pkg, name: '12 clases', classes: 12, quedan: 12, expiresOn: '2026-12-23', pausa: null, diasPausaQuedan: 15, puedeCongelar: true },
+      paquetes: [{ id: pkg, name: '12 clases', classes: 12, quedan: 12, expiresOn: '2026-12-23', pausa: null, diasPausaQuedan: 15, puedeCongelar: true }],
+      sinPaquete: null,
+      reglas: { cancelarHoras: 6 },
       camino: { tomadas: 0, siguiente: 1, faltan: 1 },
     });
   });
 
-  it('sin paquete, no hay paquete', async () => {
+  it('sin paquete vigente: dice si nunca tuvo o si se le venció', async () => {
     const nora = await makeStudent(db, 'Nora');
-    expect((await loadMisClases(db, nora, NOW)).paquete).toBeNull();
+    expect(await loadMisClases(db, nora, NOW)).toMatchObject({ paquetes: [], sinPaquete: 'nunca' });
+    const ana = await makeStudent(db, 'Ana');
+    // Del 1 al 31 de octubre.
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-10-01' }, NOW);
+    expect(await loadMisClases(db, ana, NOW)).toMatchObject({ paquetes: [], sinPaquete: 'vencido' });
+  });
+
+  it('con dos paquetes vigentes, cada uno con su saldo y el estado de su pausa (lectura 6)', async () => {
+    // Uno de 3 que empezó antes (vence el 10 dic) y el de 12 (vence el 23 dic). Pide congelar el de 12: también se ve.
+    const chico = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3', startsOn: '2026-11-10' }, NOW);
+    await pedirPausa(db, sofia, { packageId: pkg, fromDate: '2026-12-15', toDate: '2026-12-20', reason: 'viaje' }, NOW);
+    const m = await loadMisClases(db, sofia, NOW);
+    expect(m.paquetes.map((x) => [x.id, x.quedan, x.pausa?.estado ?? null, x.puedeCongelar])).toEqual([
+      [chico, 3, null, true],
+      [pkg, 12, 'revision', false],
+    ]);
   });
 
   it('sus próximas, en orden, sin las canceladas ni las de otras', async () => {
@@ -1698,7 +1837,7 @@ describe('Mis clases', () => {
       ['2026-11-24', '07:00'],
     ]);
     expect(m.proximas[0]).toMatchObject({ bookingId: b.bookingId, classId: hoy, duration: 50, coachId: studio.coachId, coachName: 'Gaby', reformer: b.reformerNumber });
-    expect(m.paquete?.quedan).toBe(10);
+    expect(m.paquetes[0].quedan).toBe(10);
   });
 
   it('qué puede hacer con cada una, según la hora', async () => {
@@ -1717,7 +1856,13 @@ describe('Mis clases', () => {
 
   it('con una solicitud en revisión, su paquete lo dice y ya no ofrece congelar', async () => {
     await pedirPausa(db, sofia, { packageId: pkg, fromDate: '2026-11-26', toDate: '2026-12-02', reason: 'viaje' }, NOW);
-    expect((await loadMisClases(db, sofia, NOW)).paquete).toMatchObject({ pausa: { estado: 'revision', venceria: '2026-12-30' }, puedeCongelar: false });
+    expect((await loadMisClases(db, sofia, NOW)).paquetes[0]).toMatchObject({ pausa: { estado: 'revision', venceria: '2026-12-30' }, puedeCongelar: false });
+  });
+
+  it('con una pausa aceptada y días que le quedan, todavía puede pedir otra (regla 8, lectura 13)', async () => {
+    const r = await pedirPausa(db, sofia, { packageId: pkg, fromDate: '2026-12-01', toDate: '2026-12-05', reason: 'viaje' }, NOW);
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    expect((await loadMisClases(db, sofia, NOW)).paquetes[0]).toMatchObject({ pausa: { estado: 'pausa' }, diasPausaQuedan: 10, puedeCongelar: true });
   });
 });
 ```
@@ -1728,12 +1873,12 @@ Expected: FAIL («Cannot find module '@/lib/alumna/mis-clases'»).
 - [ ] **Step 2: Implementar.** Crear `src/lib/alumna/mis-clases.ts`:
 
 ```ts
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { cancelKind, pausedDays, type PackageView } from '@/lib/booking/decide';
-import { getBookingRules } from '@/lib/booking/rules';
+import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
 import { loadPausas, type Pausa } from './congelar';
@@ -1761,7 +1906,7 @@ export type MiClase = {
   puede: { cambiarLugar: boolean; cambiarClase: boolean; cancelar: 'a_tiempo' | 'tarde' | null };
 };
 
-/** El paquete que está usando (lectura 6). */
+/** Un paquete vigente, con su saldo y el estado de su pausa (lecturas 6 y 12). */
 export type MiPaquete = {
   id: string;
   name: string;
@@ -1772,21 +1917,37 @@ export type MiPaquete = {
   expiresOn: string;
   pausa: Pausa | null;
   diasPausaQuedan: number;
-  /** «Congelar» sale si no hay ningún estado de pausa a la vista y le quedan días. */
+  /**
+   * Regla 8 (lectura 13): le quedan días y este paquete no tiene una solicitud en revisión, aunque tenga a la vista
+   * una pausa aceptada o «No se pudo». Cómo se ven juntos lo dibuja Fable.
+   */
   puedeCongelar: boolean;
 };
 
 export type MisClases = {
   proximas: MiClase[];
-  paquete: MiPaquete | null;
+  /** Sus paquetes vigentes en el orden de la regla 1: el primero es el que está usando. Casi siempre es uno (lectura 6). */
+  paquetes: MiPaquete[];
+  /** Sin paquetes vigentes: si nunca tuvo uno o se le venció. null si tiene. */
+  sinPaquete: 'nunca' | 'vencido' | null;
+  /** Lo que piden los textos de la pantalla (la ventana de cancelar, `cancelDialog`). */
+  reglas: Pick<BookingRules, 'cancelarHoras'>;
   camino: Pick<Camino, 'tomadas' | 'desde' | 'ultima' | 'metas' | 'siguiente' | 'faltan' | 'reservadasSemana'>;
 };
 
-/** El paquete que está usando: el orden de la regla 1 entre los vigentes (lectura 6). */
-export function paqueteActual(pkgs: PackageView[], today: string): PackageView | null {
-  const orden = (a: PackageView, b: PackageView) => a.expiresOn.localeCompare(b.expiresOn) || a.id.localeCompare(b.id);
+// El orden de `pickPackage` (regla 1): el que vence primero; si empatan, el Ilimitado; luego por id.
+const orden = (a: PackageView, b: PackageView) => a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id);
+const conClases = (p: PackageView) => p.classes === null || p.balance > 0;
+
+/** Sus paquetes vigentes en el orden de la regla 1: primero los que tienen clases (o el Ilimitado), después los que ya no (lectura 6). */
+export function paquetesVigentes(pkgs: PackageView[], today: string): PackageView[] {
   const vigentes = pkgs.filter((p) => p.expiresOn >= today).sort(orden);
-  return vigentes.find((p) => p.classes === null || p.balance > 0) ?? vigentes[0] ?? null;
+  return [...vigentes.filter(conClases), ...vigentes.filter((p) => !conClases(p))];
+}
+
+/** El paquete que está usando: el primero de `paquetesVigentes`, o null. */
+export function paqueteActual(pkgs: PackageView[], today: string): PackageView | null {
+  return paquetesVigentes(pkgs, today)[0] ?? null;
 }
 
 /** Mis clases, para la alumna de la sesión. */
@@ -1830,27 +1991,46 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     };
   });
 
-  const actual = paqueteActual(await loadPackages(db, studentId), today);
-  let paquete: MiPaquete | null = null;
-  if (actual) {
-    const [row] = await db.select({ name: studentPackage.name }).from(studentPackage).where(eq(studentPackage.id, actual.id));
-    const pausa = (await loadPausas(db, studentId, today)).get(actual.id) ?? null;
-    const diasPausaQuedan = Math.max(0, rules.pausaDiasMax - pausedDays(actual));
-    paquete = {
-      id: actual.id,
-      name: row.name,
-      classes: actual.classes,
-      quedan: actual.balance,
-      startsOn: actual.startsOn,
-      expiresOn: actual.expiresOn,
+  const pkgs = await loadPackages(db, studentId);
+  const vigentes = paquetesVigentes(pkgs, today);
+  const names =
+    vigentes.length === 0
+      ? []
+      : await db
+          .select({ id: studentPackage.id, name: studentPackage.name })
+          .from(studentPackage)
+          .where(
+            inArray(
+              studentPackage.id,
+              vigentes.map((p) => p.id),
+            ),
+          );
+  const pausas = await loadPausas(db, studentId, now);
+  const paquetes = vigentes.map((p): MiPaquete => {
+    const pausa = pausas.get(p.id) ?? null;
+    const diasPausaQuedan = Math.max(0, rules.pausaDiasMax - pausedDays(p));
+    return {
+      id: p.id,
+      name: names.find((n) => n.id === p.id)?.name ?? '',
+      classes: p.classes,
+      quedan: p.balance,
+      startsOn: p.startsOn,
+      expiresOn: p.expiresOn,
       pausa,
       diasPausaQuedan,
-      puedeCongelar: pausa === null && diasPausaQuedan > 0,
+      puedeCongelar: diasPausaQuedan > 0 && pausa?.estado !== 'revision',
     };
-  }
+  });
+  const sinPaquete = paquetes.length > 0 ? null : pkgs.length === 0 ? 'nunca' : 'vencido';
 
   const { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana } = await loadCamino(db, studentId, now);
-  return { proximas, paquete, camino: { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana } };
+  return {
+    proximas,
+    paquetes,
+    sinPaquete,
+    reglas: { cancelarHoras: rules.cancelarHoras },
+    camino: { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana },
+  };
 }
 ```
 
@@ -1866,7 +2046,7 @@ Expected: sin errores.
 
 ```bash
 git add src/lib/alumna/mis-clases.ts tests/alumna-mis-clases.test.ts
-git commit -m "Mis clases: tus próximas con lo que puedes hacer en cada una, tu paquete con su pausa y tu camino"
+git commit -m "Mis clases: tus próximas con lo que puedes hacer en cada una, tus paquetes vigentes con su pausa y tu camino"
 ```
 
 ---
@@ -1875,9 +2055,12 @@ git commit -m "Mis clases: tus próximas con lo que puedes hacer en cada una, tu
 
 El carril del panel pone la pantalla y el permiso (2B): «Pausas: aceptar o no una solicitud, con la nota para la alumna» y «pausas por contestar» en Inicio. Aquí solo queda lo que ese lado lee. Aceptar o no ya existe (`resolveFreeze`, 2a). No se crea ningún permiso (spec, sección 8).
 
+Lo que `resolveFreeze` revisa antes de aceptar (fechas que ya pasaron, paquete vencido, tope de días, otra pausa) sale a una función pura, `acceptProblem`, que usan los dos: así el panel dice que ya no se puede aceptar con el mismo texto que daría al tocar «Aceptar». Con la lectura 17 pasa seguido: paquete al 23 dic, pide del 20 al 30, el equipo contesta el 24.
+
 **Files:**
+- Modify: `src/lib/booking/decide.ts` (`acceptProblem`), `src/lib/booking/freeze.ts` (`resolveFreeze` la usa)
 - Create: `src/lib/booking/freeze-list.ts`
-- Test: `tests/booking-freeze-list.test.ts`
+- Test: `tests/booking-freeze-list.test.ts`, `tests/booking-decide.test.ts` (agregar); `tests/booking-freeze.test.ts` se corre igual (sus textos no cambian)
 
 - [ ] **Step 1: Prueba que falla.** Crear `tests/booking-freeze-list.test.ts`:
 
@@ -1935,15 +2118,24 @@ describe('las solicitudes de pausa, para el panel', () => {
       diasQuedan: 15,
       teamNote: null,
       alAceptar: { from: '2026-11-26', to: '2026-12-02', dias: 7, venceria: '2026-12-30', regresan: 1 },
+      noSePuede: null,
     });
     expect(await countPendingFreezes(db)).toBe(2);
   });
 
-  it('si se acepta tarde, dice lo que de verdad pasaría (desde hoy); si ya pasó entera, nada', async () => {
+  it('si se acepta tarde, dice lo que de verdad pasaría (desde hoy); si ya pasó entera, por qué no', async () => {
     const r = await pedir(sofia, pSofia, '2026-11-26', '2026-12-02');
     expect((await listFreezeRequests(db, at('2026-11-28', '10:00')))[0].alAceptar).toEqual({ from: '2026-11-28', to: '2026-12-02', dias: 5, venceria: '2026-12-28', regresan: 0 });
-    expect((await listFreezeRequests(db, at('2026-12-03', '10:00')))[0].alAceptar).toBeNull();
+    expect((await listFreezeRequests(db, at('2026-12-03', '10:00')))[0]).toMatchObject({ alAceptar: null, noSePuede: 'Esas fechas ya pasaron.' });
     expect((await listFreezeRequests(db, NOW))[0].id).toBe(r.requestId);
+  });
+
+  it('si el paquete venció antes de contestar, dice que ya no se puede, igual que al tocar «Aceptar» (lectura 17)', async () => {
+    // Vence el 23 de diciembre; pide del 20 al 30 y el equipo contesta el 24.
+    const r = await pedir(sofia, pSofia, '2026-12-20', '2026-12-30');
+    const el24 = at('2026-12-24', '10:00');
+    expect((await listFreezeRequests(db, el24))[0]).toMatchObject({ alAceptar: null, noSePuede: 'Ese paquete ya venció.' });
+    await expect(resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, el24)).rejects.toThrow('Ese paquete ya venció.');
   });
 
   it('las ya contestadas, con su nota, y los días que lleva usados el paquete', async () => {
@@ -1953,7 +2145,7 @@ describe('las solicitudes de pausa, para el panel', () => {
     await resolveFreeze(db, SISTEMA, { requestId: b.requestId, accept: false, note: 'Escríbenos y lo vemos.' }, NOW);
     expect(await listFreezeRequests(db, NOW)).toEqual([]);
     const [no] = await listFreezeRequests(db, NOW, { status: ['no_aceptada'] });
-    expect(no).toMatchObject({ id: b.requestId, teamNote: 'Escríbenos y lo vemos.', diasUsados: 3, diasQuedan: 12, alAceptar: null });
+    expect(no).toMatchObject({ id: b.requestId, teamNote: 'Escríbenos y lo vemos.', diasUsados: 3, diasQuedan: 12, alAceptar: null, noSePuede: null });
     expect(no.decidedAt).toEqual(NOW);
     expect(await countPendingFreezes(db)).toBe(0);
   });
@@ -1965,16 +2157,65 @@ describe('las solicitudes de pausa, para el panel', () => {
 });
 ```
 
-Run: `P test tests/booking-freeze-list.test.ts`
-Expected: FAIL («Cannot find module '@/lib/booking/freeze-list'»).
+En `tests/booking-decide.test.ts`, agregar `acceptProblem` a la importación de `@/lib/booking/decide` y, después de `describe('congelar (regla 8)', …)`:
 
-- [ ] **Step 2: Implementar.** Crear `src/lib/booking/freeze-list.ts`:
+```ts
+describe('aceptar una pausa (regla 8): lo que revisa resolveFreeze y ve el panel', () => {
+  // Vence el 23 de diciembre y ya tiene 10 días pausados (del 1 al 10).
+  const p = pkg({ expiresOn: '2026-12-23', pauses: [{ from: '2026-12-01', to: '2026-12-10' }] });
+  it('se puede, o por qué no, con los mismos textos de resolveFreeze', () => {
+    expect(acceptProblem(p, { from: '2026-12-15', to: '2026-12-18' }, '2026-11-30', R)).toBeNull();
+    // `effectiveSpan` ya movió el primer día a hoy y quedó después del último.
+    expect(acceptProblem(p, { from: '2026-12-02', to: '2026-11-30' }, '2026-12-02', R)).toBe('Esas fechas ya pasaron.');
+    expect(acceptProblem(p, { from: '2026-12-24', to: '2026-12-30' }, '2026-12-24', R)).toBe('Ese paquete ya venció.');
+    expect(acceptProblem(p, { from: '2026-12-15', to: '2026-12-20' }, '2026-11-30', R)).toBe('Con esta pausa pasaría de 15 días.');
+    expect(acceptProblem(p, { from: '2026-12-09', to: '2026-12-12' }, '2026-11-30', R)).toBe('Esas fechas se cruzan con otra pausa de este paquete.');
+  });
+});
+```
+
+Run: `P test tests/booking-freeze-list.test.ts tests/booking-decide.test.ts`
+Expected: FAIL («Cannot find module '@/lib/booking/freeze-list'»; `acceptProblem` no se exporta).
+
+- [ ] **Step 2: Lo que revisa aceptar, en un solo lugar.** En `src/lib/booking/decide.ts`, después de `freezeProblem`:
+
+```ts
+/**
+ * Regla 8, al aceptar: por qué ya no se puede aceptar esta pausa, o null. `span` es `effectiveSpan` (desde hoy si ya
+ * empezó). La usan `resolveFreeze`, que la vuelve a revisar con la alumna bloqueada, y el panel, para decirlo antes.
+ */
+export function acceptProblem(
+  pkg: Pick<PackageView, 'expiresOn' | 'pauses'>,
+  span: { from: string; to: string },
+  today: string,
+  rules: Pick<BookingRules, 'pausaDiasMax'>,
+): string | null {
+  if (span.to < today) return 'Esas fechas ya pasaron.';
+  if (span.from > pkg.expiresOn) return 'Ese paquete ya venció.';
+  if (pausedDays(pkg) + spanDays(span.from, span.to) > rules.pausaDiasMax) return `Con esta pausa pasaría de ${rules.pausaDiasMax} días.`;
+  if (pkg.pauses.some((x) => x.from <= span.to && span.from <= x.to)) return 'Esas fechas se cruzan con otra pausa de este paquete.';
+  return null;
+}
+```
+
+En `resolveFreeze` (`src/lib/booking/freeze.ts`), las cuatro revisiones que siguen a `// Se revisa otra vez lo que pudo cambiar desde que la pidió.` (`span.to < today`, `span.from > pkg.expiresOn`, el tope de días y el cruce) se reemplazan por:
+
+```ts
+    // Se revisa otra vez lo que pudo cambiar desde que la pidió (lo mismo que ve el panel: `acceptProblem`).
+    const problem = acceptProblem(pkg, span, today, rules);
+    if (problem) throw new UserFacingError(problem);
+    const days = spanDays(span.from, span.to);
+```
+
+y `acceptProblem` se suma a su importación de `./decide`. El orden y los textos son los de antes: `tests/booking-freeze.test.ts` no cambia y tiene que seguir pasando.
+
+- [ ] **Step 2b: La lista.** Crear `src/lib/booking/freeze-list.ts`:
 
 ```ts
 import { and, asc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, freezeRequest, student, studentPackage } from '@/db/schema';
-import { spanDays } from './decide';
+import { acceptProblem, pausedDays, spanDays } from './decide';
 import { effectiveSpan, type FreezeReason } from './freeze';
 import { getBookingRules } from './rules';
 import { addDays, studioDate } from './time';
@@ -2006,9 +2247,11 @@ export type FreezeForTeam = {
   decidedAt: Date | null;
   /**
    * Lo que pasaría si se acepta ahora (`resolveFreeze`): si ya empezó, cuenta desde hoy; cuántas reservas de ese
-   * paquete regresan. null si ya no está en revisión o si sus fechas ya pasaron enteras.
+   * paquete regresan. null si ya no está en revisión o si ya no se puede aceptar (`noSePuede`).
    */
   alAceptar: { from: string; to: string; dias: number; venceria: string; regresan: number } | null;
+  /** Por qué ya no se puede aceptar, con el texto que daría `resolveFreeze` (`acceptProblem`). Solo en revisión; si no, null. */
+  noSePuede: string | null;
 };
 
 /** Las solicitudes de pausa, de la más vieja a la más nueva. Por omisión, las que esperan respuesta. */
@@ -2035,11 +2278,14 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
 
   const out: FreezeForTeam[] = [];
   for (const { r, s, p } of rows) {
-    const diasUsados = accepted.filter((a) => a.packageId === p.id).reduce((n, a) => n + spanDays(a.from, a.to), 0);
+    const pauses = accepted.filter((a) => a.packageId === p.id).map(({ from, to }) => ({ from, to }));
+    const diasUsados = pausedDays({ pauses });
     let alAceptar: FreezeForTeam['alAceptar'] = null;
+    let noSePuede: string | null = null;
     if (r.status === 'en_revision') {
       const span = effectiveSpan(r, today);
-      if (span.from <= span.to) {
+      noSePuede = acceptProblem({ expiresOn: p.expiresOn, pauses }, span, today, rules);
+      if (!noSePuede) {
         const dias = spanDays(span.from, span.to);
         const [{ n }] = await db
           .select({ n: sql<number>`count(*)::int` })
@@ -2073,6 +2319,7 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
       teamNote: r.teamNote,
       decidedAt: r.decidedAt,
       alAceptar,
+      noSePuede,
     });
   }
   return out;
@@ -2087,8 +2334,8 @@ export async function countPendingFreezes(db: DbOrTx): Promise<number> {
 
 - [ ] **Step 3: Correrla y verla pasar.**
 
-Run: `P test tests/booking-freeze-list.test.ts`
-Expected: PASS.
+Run: `P test tests/booking-freeze-list.test.ts tests/booking-decide.test.ts tests/booking-freeze.test.ts tests/alumna-congelar.test.ts`
+Expected: PASS (las de `booking-freeze` sin cambiar nada: mismos textos y mismo orden).
 
 Run: `P exec tsc --noEmit` y `P lint`
 Expected: sin errores.
@@ -2096,8 +2343,8 @@ Expected: sin errores.
 - [ ] **Step 4: Commit.**
 
 ```bash
-git add src/lib/booking/freeze-list.ts tests/booking-freeze-list.test.ts
-git commit -m "Pausas para el panel: la lista con lo que hace falta para contestar y cuántas esperan respuesta"
+git add src/lib/booking/decide.ts src/lib/booking/freeze.ts src/lib/booking/freeze-list.ts tests/booking-freeze-list.test.ts tests/booking-decide.test.ts
+git commit -m "Pausas para el panel: la lista con lo que hace falta para contestar, si todavía se puede aceptar (la misma revisión que resolveFreeze) y cuántas esperan respuesta"
 ```
 
 ---
@@ -2274,8 +2521,8 @@ import { cambiarLugar, cancelar, type CambiarLugarResult, type CancelarResult } 
 
 /*
  * Las acciones de Mis clases, Tu camino y congelar. Siempre por la alumna de la sesión (runAlumnaAction):
- * ninguna recibe el id de la alumna. `refresh()` vuelve a pedir el armazón cuando cambia algo que se ve en él
- * (el saldo del menú de computadora).
+ * ninguna recibe el id de la alumna. Toda acción que cambia lo que se ve en Mis clases o en el armazón (el saldo del
+ * menú de computadora) llama `refresh()`, que vuelve a pedir la pantalla y el armazón (lectura 20).
  */
 
 /** Cancelar (con lo que le preguntó la ventana). */
@@ -2289,16 +2536,26 @@ export async function cancelarAction(raw: unknown): Promise<ActionResult<Cancela
 
 /** Cambiar de lugar en la misma clase. */
 export async function cambiarLugarAction(raw: unknown): Promise<ActionResult<CambiarLugarResult>> {
-  return runAlumnaAction((alumna) => cambiarLugar(db, alumna.id, raw, new Date()));
-}
-
-/** «Enviar solicitud» de pausa. */
-export async function pedirPausaAction(raw: unknown): Promise<ActionResult<{ requestId: string; days: number; newExpiry: string }>> {
   return runAlumnaAction(async (alumna) => {
-    const r = await pedirPausa(db, alumna.id, raw, new Date());
-    refresh();
+    const r = await cambiarLugar(db, alumna.id, raw, new Date());
+    if (r.kind === 'hecho') refresh();
     return r;
   });
+}
+
+/**
+ * «Enviar solicitud» de pausa. `sensitive`: el texto de «Otro» puede traer algo de salud (lectura 16) y un error de
+ * la base trae en su mensaje los valores de la consulta; así al registro solo va el tipo de error (revisión C1).
+ */
+export async function pedirPausaAction(raw: unknown): Promise<ActionResult<{ requestId: string; days: number; newExpiry: string }>> {
+  return runAlumnaAction(
+    async (alumna) => {
+      const r = await pedirPausa(db, alumna.id, raw, new Date());
+      refresh();
+      return r;
+    },
+    { sensitive: true },
+  );
 }
 
 /** «Retirar solicitud». */
@@ -2314,11 +2571,12 @@ export async function retirarPausaAction(raw: unknown): Promise<ActionResult> {
 export async function entendidoPausaAction(raw: unknown): Promise<ActionResult> {
   return runAlumnaAction(async (alumna) => {
     await entendidoPausa(db, alumna.id, raw, new Date());
+    refresh();
     return undefined;
   });
 }
 
-/** «Seguir» en la meta lograda. */
+/** «Seguir» en la meta lograda, o cerrar su ventana de cualquier forma (tarea 15). Sin `refresh()`: la ventana se cierra sola. */
 export async function metaVistaAction(raw: unknown): Promise<ActionResult> {
   return runAlumnaAction(async (alumna) => {
     await markGoalSeen(db, alumna.id, raw);
@@ -2333,6 +2591,8 @@ Si `refresh` no existe con ese nombre en la versión de Next del repo, usar lo q
 
 Run: `P test tests/write-guard.test.ts tests/alumna-tu-clase.test.ts`
 Expected: PASS (todas las acciones de `app/alumna` pasan por `runAlumnaAction` y solo importan el tipo de `@/lib/action-result`).
+
+Revisar a mano que `pedirPausaAction` lleve `{ sensitive: true }`: `grep -n "sensitive" src/app/alumna/_acciones/mis-clases.ts` da una línea.
 
 Run: `P exec tsc --noEmit` y `P lint`
 Expected: sin errores.
@@ -2635,6 +2895,49 @@ describe('Mis clases, con Postgres real', () => {
     expect(message(r2[1])).toBe('Esa solicitud ya no está en revisión.');
     expect(await vencimiento(b.pkg)).toBe('2026-12-23');
   });
+
+  it('cancelar mientras el equipo acepta la pausa que incluye esa clase: la clase regresa una sola vez', async () => {
+    const movimientos = async (bookingId: string) =>
+      (await ctx.db.select({ r: creditMovement.reason }).from(creditMovement).where(eq(creditMovement.bookingId, bookingId))).map((m) => m.r).sort();
+    /** Una alumna con una clase reservada y una pausa en revisión que la incluye (solo ese día). */
+    const preparar = async (name: string) => {
+      const cls = await nextClass();
+      const [{ date }] = await ctx.db.select({ date: classSession.localDate }).from(classSession).where(eq(classSession.id, cls));
+      const who = await withPackage(name);
+      const b = await book(ctx.db, alumna(who.id), { studentId: who.id, classId: cls }, NOW);
+      const req = await requestFreeze(ctx.db, alumna(who.id), { studentId: who.id, packageId: who.pkg, fromDate: date, toDate: date, reason: 'viaje' }, NOW);
+      return { who, b, req };
+    };
+
+    // Cancelar primero: ya tiene la clase y espera a la alumna; aceptar espera esa clase. Al aceptar ya no hay nada que regresar.
+    const a = await preparar('A8');
+    const r1 = await overlap(
+      holdStudent(a.who.id),
+      [
+        () => cancelBooking(ctx.db, alumna(a.who.id), { studentId: a.who.id, bookingId: a.b.bookingId }, NOW),
+        () => resolveFreeze(ctx.newDb(), SISTEMA, { requestId: a.req.requestId, accept: true }, NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(r1.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect(await movimientos(a.b.bookingId)).toEqual(['cancelacion', 'reserva']);
+    expect(await balanceOf(ctx.db, a.who.pkg)).toBe(12);
+
+    // Aceptar primero: ya tiene la clase y espera a la alumna; cancelar espera esa clase y la encuentra cancelada.
+    const b = await preparar('B8');
+    const r2 = await overlap(
+      holdStudent(b.who.id),
+      [
+        () => resolveFreeze(ctx.db, SISTEMA, { requestId: b.req.requestId, accept: true }, NOW),
+        () => cancelBooking(ctx.newDb(), alumna(b.who.id), { studentId: b.who.id, bookingId: b.b.bookingId }, NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(r2[0].status).toBe('fulfilled');
+    expect(message(r2[1])).toBe('Esta reserva ya está cancelada.');
+    expect(await movimientos(b.b.bookingId)).toEqual(['pausa', 'reserva']);
+    expect(await balanceOf(ctx.db, b.who.pkg)).toBe(12);
+  });
 });
 ```
 
@@ -2650,7 +2953,7 @@ Expected: sin errores.
 
 ```bash
 git add tests/pg/overlap.ts tests/pg/booking.pg.test.ts tests/pg/mis-clases.pg.test.ts
-git commit -m "Mis clases con Postgres real: tocar dos veces, cancelar y cambiar a la vez, lugar ganado, dos solicitudes y retirar mientras se acepta"
+git commit -m "Mis clases con Postgres real: tocar dos veces, cancelar y cambiar a la vez, lugar ganado, dos solicitudes, retirar mientras se acepta y cancelar mientras se acepta la pausa"
 ```
 
 ---
@@ -2667,7 +2970,9 @@ Expected: todo PASS y sin errores.
   - `mis-clases-textos.ts` y `pausa.ts` no importan nada de la base (`grep -n "@/db" src/lib/alumna/mis-clases-textos.ts src/lib/alumna/pausa.ts` no da nada);
   - cancelar tarde nunca pasa sin que se le haya preguntado tarde (lectura 1);
   - ninguna lectura enseña lo de otra alumna;
-  - el texto de «Otro» no aparece en ningún `console.*`, bitácora, aviso, correo ni mensaje de error (`grep -rn "reasonNote" src` solo lo encuentra en `src/db/schema/booking.ts`, `freeze.ts`, `congelar.ts` y `freeze-list.ts`).
+  - el texto de «Otro» no aparece en ningún `console.*`, bitácora, aviso, correo ni mensaje de error (`grep -rn "reasonNote" src` solo lo encuentra en `src/db/schema/booking.ts`, `freeze.ts`, `congelar.ts` y `freeze-list.ts`);
+  - `pedirPausaAction` lleva `{ sensitive: true }`: si falla la base, el texto de «Otro» no llega al registro dentro del error (la búsqueda de arriba no lo ve, porque ahí el texto va en los valores de la consulta);
+  - cada acción que cambia lo que se ve llama `refresh()` (lectura 20).
   Los arreglos los hace el mismo agente que implementó, hasta que la revisión pase.
 
 - [ ] **Step 3: Anotar el avance.** Al principio de este plan, después de «Escrito el 2026-12-01…», agregar una sección «Avance de la ejecución» con la tabla de tareas 1 a 10, sus commits, y lo que haya cambiado respecto al texto. Commit:
@@ -2984,6 +3289,8 @@ git add src/lib/booking/decide.ts src/lib/booking/move.ts src/lib/alumna/cambiar
 git commit -m "Cambiar de clase desde la app: qué fechas le sirven y el cambio en un solo paso, sin perder su lugar si falla"
 ```
 
+- [ ] **Step 6: Unir el servidor y marcar C6** (revisión C7). Con todo en verde (`P test`, `P test:pg`, `tsc` y lint), unir `reservas-2d` a `reservas-2` en local (si choca la migración, ver «Puntos de aviso»). Si el 2c ya está unido hasta su tarea 15, marcar **C6** en `..\..\RUTA-EJECUCION-2.md` con la fecha y el commit, y decirle al usuario que ya puede escribir el plan del 2e-espera (y programar su servidor y sus pantallas de la clase); su parte de Mis clases espera la tarea 12. Si el 2c todavía no llega, decírselo: C6 se marca cuando llegue.
+
 ---
 
 ## Pantallas — pendientes de Fable
@@ -2997,10 +3304,10 @@ Mientras no estén, `/mis-clases` da 404 (el 2c ya liga ahí desde «Ver mis cla
 ### Task 12: Mis clases, sin clases reservadas y «Tu clase» — **pendiente de Fable**
 
 - **Dirección:** `/mis-clases` (`src/app/alumna/(app)/mis-clases/page.tsx`, con `requireAlumna`).
-- **Datos:** `loadMisClases` (tarea 6), `loadSaldo` del 2c para la tarjeta del paquete, `coachViews` del 2c para el nombre corto y la foto; «Tu clase» de cambiar de lugar, con `loadClase` del 2c (sus `seats`; el suyo es `mine`).
+- **Datos:** `loadMisClases` (tarea 6): `paquetes` (cada vigente con su saldo y su pausa; el primero es el que está usando), `sinPaquete` y `reglas`. `coachViews` del 2c para el nombre corto y la foto. Las tarjetas de paquete salen de `paquetes`, no de `loadSaldo`: sus números ya cuadran con el saldo del menú (lectura 6). «Tu clase» de cambiar de lugar usa `loadClase` del 2c (sus `seats`; el suyo es `mine`). Ojo: `loadClase` trae `closed: 'Ya tienes lugar en esta clase.'` y su reformer como ocupado. Aquí se ignora `closed` y el suyo se marca con `mine`: no es «ocupado», es «tu lugar».
 - **Acciones:** `cambiarLugarAction` (con `tomado`, el salón de nuevo; el texto del prototipo es «Alguien acaba de tomar el lugar {x}. Te pasamos al {y}; puedes elegir otro.») y `lugarToast`.
-- **Estados:** con próximas (la primera destacada en celular); sin clases reservadas (`vacio`: «Aún no tienes clases reservadas.» y «Ver el horario»); clase a tiempo, tarde («Faltan menos de 6 horas») y ya empezada (lectura 3); paquete normal, Ilimitado, sin paquete («Todavía no tienes paquete ni clases reservadas.» y «Ver paquetes»), y con cada estado de pausa (tarea 16 los dibuja); «Congelar» solo con `puedeCongelar`; «Renovar» y «Comprar otro paquete» llevan a `/paquetes`; el resumen de Tu camino y «Ver mi camino».
-- **Decidido por la spec:** tarde se puede cambiar de lugar (lectura 4). En computadora, cada clase en su boleto, «Tu camino» abajo y tu paquete a la derecha.
+- **Estados:** con próximas (la primera destacada en celular); sin clases reservadas (`vacio`: «Aún no tienes clases reservadas.» y «Ver el horario»); clase a tiempo, tarde («Faltan menos de 6 horas») y ya empezada (lectura 3); paquete normal, Ilimitado, **dos paquetes vigentes** (cómo se ven lo dibuja Fable), sin paquete con `sinPaquete: 'nunca'` («Todavía no tienes paquete ni clases reservadas.» y «Ver paquetes») y con `'vencido'` (el texto lo da Fable; no «Todavía no…»), y con cada estado de pausa (tarea 16 los dibuja); «Congelar» con `puedeCongelar`, también junto a «En pausa» o «No se pudo» (lectura 13); «Renovar» y «Comprar otro paquete» llevan a `/paquetes`; el resumen de Tu camino y «Ver mi camino».
+- **Decidido por la spec y el usuario:** tarde se puede cambiar de lugar (lectura 4). En computadora, cada clase en su boleto, «Tu camino» abajo y sus paquetes a la derecha (lectura 6).
 - **Referencia de contenido:** Mis clases de WAqhy… v11 y el renglón 14 de SQ1Ee… v7 (ya en la línea); «Tu clase» en `gestionar` (`cel2`) y el boleto de `misPc`; prototipos del 24 de noviembre para lo demás.
 - **El 2e-espera** agrega después la lista de espera a esta pantalla.
 - **Pruebas:** de navegador a 390 y 1440 px: ver sus próximas, cambiar de lugar (y el lugar ganado), y axe.
@@ -3008,7 +3315,7 @@ Mientras no estén, `/mis-clases` da 404 (el 2c ya liga ahí desde «Ver mis cla
 ### Task 13: La ventana de cancelar — **pendiente de Fable**
 
 - **Dónde:** ventana sobre Mis clases, en los dos anchos (spec: «La misma ventana»). Con `AModal` del 2c.
-- **Datos y textos:** `cancelDialog(kind, startsAt, new Date(), cancelarHoras)` al abrirla, con `kind` calculado de `cambiaHasta` (tarea 6); `cancelToast` al terminar.
+- **Datos y textos:** `cancelDialog(kind, startsAt, new Date(), reglas.cancelarHoras)` al abrirla, con `kind` calculado de `cambiaHasta` y `reglas` de `loadMisClases` (tarea 6); las horas se cuentan hacia abajo (lectura 19); `cancelToast` al terminar.
 - **Acción:** `cancelarAction({ bookingId, expected })`. Con `ya_es_tarde`, la ventana cambia al texto de tarde y vuelve a preguntar (lectura 1). Con `a_tiempo` o `tarde`, se cierra, sale el aviso de abajo y la lista se actualiza.
 - **Estados:** a tiempo, tarde, «se hizo tarde mientras leías», enviando, error.
 - **Sin «Deshacer»** (decidido por el usuario el 2026-12-01, lectura 18): la ventana pregunta antes, y es lo que evita cancelar por error.
@@ -3019,42 +3326,54 @@ Mientras no estén, `/mis-clases` da 404 (el 2c ya liga ahí desde «Ver mis cla
 - **Dónde:** el Horario del 2c con el aviso «Elige tu nueva clase» y «No cambiar» encima (`HorarioConCuenta` con `overlay`; spec: `/` con el aviso). Al tocar una clase, Elegir lugar del 2c con «Cambia tu clase.», «Cambiar a esta clase · lugar {n}» y «No usa otra clase de tu paquete».
 - **Datos:** `loadCambio` (tarea 11): las clases de fechas que no están en `fechas` no se pueden elegir («Esa clase queda fuera de tu paquete.» es el texto del servidor); si `cerrado`, se dice y no se abre el horario. La clase que deja no se puede elegir.
 - **Acción:** `cambiarClaseAction`; con `tomado`, Elegir lugar se vuelve a pintar con `loadClase` (si `llena`, «Esta clase está llena.»); con `hecho`, de regreso a Mis clases con `cambioToast`.
-- **Sin «Deshacer»** (lectura 18): el cambio solo se hace al tocar «Cambiar a esta clase · lugar {n}», nunca al tocar la clase en el horario.
+- **Sin «Deshacer»** (lectura 18): el cambio solo se hace al tocar «Cambiar a esta clase · lugar {n}», nunca al tocar la clase en el horario. Ese botón es un `AButton` con `loading` mientras corre la acción: un segundo toque que llegara diría «Esta reserva ya está cancelada.» aunque el cambio sí se hizo.
 - **Pruebas:** de navegador: cambiar de clase de punta a punta y que no pierda su lugar si la nueva se llena; axe.
 
 ### Task 15: Tu camino, la lista y la meta lograda — **pendiente de Fable**
 
 - **Direcciones:** `/mis-clases/camino` (`camino9`, `camino9-lista` en celular; `camino` en computadora). La meta lograda es una ventana que sale la siguiente vez que abre la app: en el layout `(app)`, `pendingGoal(db, alumna.id)`; si hay, se pinta la ventana encima de lo que esté viendo.
+- **El layout de `(app)` es compartido** (revisión C5; es lo que pasó en la B1 del 2c). Ahí ya están `RefreshAlumnaSession` (2b), el saldo en `pass` y el `volver` de Entrar con `ALUMNA_PATH_HEADER` (2c), y el 2e pone la campana en `bell`. La ventana de la meta **se agrega sin quitar ni rehacer nada**: antes de escribir, leer el layout como esté y cambiar solo lo que la agrega. Las pruebas de navegador del 2b y del 2c que pasan por ese layout (`armazon`, `entrar`, `horario`, `reservar`) siguen pasando.
+- **Si `pendingGoal` falla, la página sale sin la ventana** (corre en todas las pantallas):
+
+  ```ts
+  const meta = await pendingGoal(db, alumna.id).catch((err: unknown) => {
+    console.error('[alumna] no se pudo leer la meta por celebrar:', errorSummary(err));
+    return null;
+  });
+  ```
+
+  (`errorSummary` de `@/lib/alumna/safe-log`, del 2b.)
 - **Datos:** `loadCamino` (tarea 4), `horarioTexto`, `celebracionTexto`; el «falta» con `caminoTexto` del 2c (el mismo de la columna derecha).
-- **Acción:** `metaVistaAction({ n })` al tocar «Seguir». «Invitar a una amiga» es del 4: no se pinta.
+- **Acción:** `metaVistaAction({ n })` al tocar «Seguir» **y al cerrar la ventana de cualquier otra forma** (✕, Escape, tocar afuera). Si no, como `refresh()` vuelve a pintar el layout (lectura 20), la meta saldría otra vez después de cancelar o de pedir una pausa. «Invitar a una amiga» es del 4: no se pinta.
 - **Estados:** sin clases tomadas; con metas a medias; con todas logradas; lista abierta y cerrada; la meta 1 (texto por revisar con Fable) y una meta grande.
 - **Decidido por la spec:** sin «Tu ritmo» (lectura 10); con reducir movimiento, sin papelitos.
-- **Pruebas:** de lógica ya están; de navegador: el tablero con datos y que la meta salga una vez (abrir, «Seguir», volver a abrir: ya no sale); axe.
+- **Pruebas:** de lógica ya están; de navegador: el tablero con datos y que la meta salga una vez (abrir, «Seguir», volver a abrir: ya no sale; abrir, cerrar con Escape, volver a abrir: tampoco); axe.
 
 ### Task 16: Congela tu paquete y sus tres estados — **pendiente de Fable**
 
 - **Direcciones:** `/congelar` (`congelar` y `cong-cal` en celular; panel al lado en computadora). Los estados van en Mis clases (`cong-rev`, `cong-ok`, `cong-no`).
-- **Datos:** `loadCongelar` (tarea 3); el calendario usa `pausaPreview`, `ultimoDiaPosible` y `pausaResumen` en el navegador (son puros), con `diasQuedan`, `pauses` y `reservas` de cada paquete. Los estados salen de `MiPaquete.pausa` (tarea 6), con `MOTIVOS` para «por viaje».
+- **Datos:** `loadCongelar` (tarea 3); el calendario usa `pausaPreview`, `ultimoDiaPosible` y `pausaResumen` en el navegador (son puros), con `diasQuedan`, `pauses` y `reservas` de cada paquete. `ultimoDiaPosible` solo mira los días que le quedan: si después de `from` hay otra pausa aceptada, `pausaPreview` lo dice al elegir el último día («Esas fechas se cruzan…»). Los estados salen de `pausa` de cada paquete de `MisClases.paquetes` (tarea 6), con `MOTIVOS` para «por viaje», y nombran sus clases con `reservas`: «…y tu clase del jueves 26 sigue reservada» (En revisión) y «Tu clase del jueves 26 regresó a tu paquete» (En pausa), como en el prototipo.
 - **Acciones:** `pedirPausaAction` («Enviar solicitud»; al terminar, a Mis clases con «Solicitud enviada. Te avisamos en cuanto el equipo la revise.»), `retirarPausaAction` («Retirar solicitud»; «Retiraste tu solicitud. Tu paquete sigue igual.»), `entendidoPausaAction` («Entendido»). «Escríbenos» lleva a `/cuenta/escribenos` (2f).
-- **Estados:** elegir fechas (primer día, último día, tope de días, una pausa que pasa del vencimiento), sin motivo, «Otro» sin texto y con texto, con clases que regresan y sin ellas, con varios paquetes vigentes (lectura 13), sin paquete vigente, ya en revisión, sin días; En revisión, En pausa (con el copo azul apagado chico en la esquina, spec sección 5) y No se pudo con y sin nota del equipo.
+- **Estados:** elegir fechas (primer día, último día, tope de días, una pausa que pasa del vencimiento), sin motivo, «Otro» sin texto y con texto, con clases que regresan y sin ellas, con varios paquetes vigentes (lectura 13), sin paquete vigente, ya en revisión, sin días; En revisión, En pausa (con el copo azul apagado chico en la esquina, spec sección 5) y No se pudo con y sin nota del equipo. «Congelar» junto a «En pausa» o «No se pudo» cuando le quedan días (lectura 13; en el prototipo el estado ocupaba el lugar del botón).
 - **Decidido por el usuario (2026-12-01):** el calendario deja elegir el primer día hasta el día que vence y el último después (lectura 17; el tope lo da `ultimoDiaPosible`, no el vencimiento). «Otro» abre su campo con `OTRO_TEXTO` (lo que pide, la nota de salud y el tope de 140) y «Enviar solicitud» no se puede tocar con el campo vacío (lectura 16); «En revisión» enseña ese texto. Sin «Pausar mis avisos» (duda 4).
 - **Pruebas:** de navegador: pedir y retirar una pausa de punta a punta, en los dos anchos (spec, sección 9); axe. Para «En pausa» y «No se pudo», datos preparados en `scripts/e2e-prepare.ts` (una solicitud aceptada o no por el sistema).
 
-### Task 17: Pruebas de navegador, fidelidad, README, la spec y unir (C6) — **pendiente de Fable**
+### Task 17: Pruebas de navegador, fidelidad, README, la spec y unir el 2d completo — **pendiente de Fable**
 
-- [ ] Datos de prueba en `scripts/e2e-prepare.ts` (el del 2b y el 2c): una alumna con una clase a más de 6 horas y otra a menos, clases tomadas para Tu camino, una meta sin celebrar, y solicitudes de pausa en cada estado.
-- [ ] Las pruebas de navegador de las tareas 12 a 16 en `tests/e2e/mis-clases.alumna.ts` y `tests/e2e/congelar.alumna.ts`, a 390 y 1440 px, con axe. **Avisar al usuario antes de correrlas.**
+- [ ] Datos de prueba en `scripts/e2e-prepare.ts` (el del 2b y el 2c): una alumna con una clase a más de 6 horas y otra a menos, clases tomadas para Tu camino, una meta sin celebrar, dos paquetes vigentes, y solicitudes de pausa en cada estado. Las pruebas usan la hora real y el horario solo tiene clases de 8 a 10 y de 6 a 8: la clase «a menos de 6 horas» se crea a la hora de la corrida + 3 h, a una hora y minutos que no choquen con otra clase en pie (un solo salón: `class_session_start_idx`), y la de «más de 6 horas» se toma del horario de los días siguientes.
+- [ ] Las pruebas de navegador de las tareas 12 a 16 en `tests/e2e/mis-clases.alumna.ts` y `tests/e2e/congelar.alumna.ts`, a 390 y 1440 px, con axe. **Avisar al usuario antes de correrlas.** Suman entradas con código: cuentan con el límite más alto que deja el 2c para el código fijo de pruebas; si salen 429, subir ese límite solo para pruebas (deuda del 2b).
 - [ ] Fidelidad: cada pantalla lado a lado contra el dibujo de Fable que la reemplace (spec, sección 9), en los dos anchos. Las diferencias por accesibilidad o por la spec se anotan en el commit.
 - [ ] README: lo que el 2d agrega (sin variables nuevas).
 - [ ] Pasar a la spec las «Correcciones para la spec 2A» que el usuario haya aprobado.
 - [ ] `P test`, `P test:pg`, `P exec tsc --noEmit`, `P lint` y las de navegador en verde.
-- [ ] Unir a `reservas-2` en local (si choca la migración, ver «Puntos de aviso»), marcar **C6** en la ruta si el 2c ya está unido, y decirle al usuario qué puede abrir (2e-espera, con su prompt de la ruta).
+- [ ] Unir a `reservas-2` en local (si choca la migración, ver «Puntos de aviso»). C6 ya se marcó con la tarea 11 (o se marca ahora si no se pudo entonces). Decirle al usuario que el 2d está completo y que el 2e-espera ya puede poner su parte en Mis clases.
 
 ## Pendientes que deja este paquete
 
 Para los paquetes que siguen:
 
-- **2e-espera:** agrega a `loadMisClases` sus lugares en la lista de espera (con la oferta y su reloj) y a Mis clases su parte (`espera-mis`, `espera-mis-libre`).
+- **2e-espera:** agrega a `loadMisClases` sus lugares en la lista de espera (con la oferta y su reloj) y a Mis clases su parte (`espera-mis`, `espera-mis-libre`). Su plan y su servidor pueden empezar con C6 (2c hasta su tarea 15 y el servidor del 2d unidos); su parte de Mis clases, después de la tarea 12.
+- **Panel (2B), además:** `noSePuede` de `listFreezeRequests` dice antes de tocar «Aceptar» por qué ya no se puede (mismo texto que `resolveFreeze`).
 - **2e-avisos:** los avisos que ya escriben las reglas (`reserva_cambiada`, `pausa_aceptada`, `pausa_no_aceptada`, `meta`) salen por correo y app según la sección 7; la meta solo en la campana.
 - **Panel (2B):** la pantalla de pausas con `listFreezeRequests` y `resolveFreeze`; «pausas por contestar» en Inicio con `countPendingFreezes`; el permiso de aceptar o no pausas.
 - **2f:** «Escríbenos» desde «No se pudo».
@@ -3066,3 +3385,7 @@ Para Fable (`..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-
 - El texto de la meta de la primera clase (`celebracionTexto` con `n = 1`).
 - Los textos de cancelar y de la pausa con el Ilimitado («la clase regresa a tu paquete» quiere decir que se libera el día).
 - Congelar con varios paquetes vigentes.
+- Mis clases con dos paquetes vigentes, cada uno con su saldo y su estado de pausa (lectura 6), y el texto de «sin paquete» cuando se le venció (`sinPaquete: 'vencido'`).
+- «Congelar» junto a «En pausa» o «No se pudo» (lectura 13).
+- La ventana de la meta: se cierra con «Seguir», con ✕, con Escape o tocando afuera, y de cualquier forma ya no vuelve (tarea 15).
+- La ventana de tarde cuenta las horas hacia abajo («Faltan 5 h», «Falta menos de 1 h»; lectura 19).
