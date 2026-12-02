@@ -74,7 +74,7 @@ export function SinClasesAviso({ lead, palomitas, dia }: Props) {
         <Aro className={palomitas ? 'lg:hidden' : undefined} />
         {palomitas ? <Palomitas {...palomitas} className="hidden lg:flex" /> : null}
         <div className="flex flex-col gap-2">
-          <AModalTitle className="font-heading text-[24px] leading-[1.1] lg:text-[28px]">
+          <AModalTitle className="font-heading text-[24px] leading-[1.1] tracking-normal lg:text-[28px]">
             <span className="lg:hidden">Uy, se acabaron tus clases.</span>
             <span className="hidden lg:inline">¿Lista para otra ronda?</span>
           </AModalTitle>
@@ -86,7 +86,7 @@ export function SinClasesAviso({ lead, palomitas, dia }: Props) {
           <Link href="/paquetes" className={aButton({ block: true })}>
             Ver paquetes
           </Link>
-          <ATextLink onClick={ahoraNo} className="text-sm">Ahora no</ATextLink>
+          <ATextLink onClick={ahoraNo} className="min-h-[49px] text-sm">Ahora no</ATextLink>
         </div>
       </div>
     </AModal>

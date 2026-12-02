@@ -34,7 +34,7 @@ function Sello() {
 /** Celular: el boleto con foto y sello (96FYU…), sin atajos. */
 function Boleto({ hecha }: { hecha: Hecha }) {
   return (
-    <section aria-label="Tu boleto" className="a-sube relative flex flex-col rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)" style={{ '--i': 1 } as CSSProperties}>
+    <section aria-label="Tu boleto" className="a-sube relative flex flex-col rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)" style={{ '--i': 1 } as CSSProperties}>
       <span aria-hidden className="a-luz" />
       <figure className="-mx-4 -mt-4 mb-4 h-32 overflow-hidden rounded-t-[24px]">
         <img src={FOTO.src} alt={FOTO.alt} className="size-full object-cover object-[50%_26%]" />
@@ -82,11 +82,11 @@ function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name:
         Ver mis clases
       </Link>
       {device ? (
-        <button type="button" onClick={onInstalar} className="a-sube flex items-center gap-3 rounded-[24px] bg-(--a-card) p-4 text-left shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink" style={{ '--i': 3 } as CSSProperties}>
+        <button type="button" onClick={onInstalar} className="a-sube flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) p-4 text-left shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink" style={{ '--i': 3 } as CSSProperties}>
           <IcoApp />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <b className="font-medium">Pon LÜMA en tu celular</b>
-            <span className="text-sm text-(--a-txt2)">Tus clases a un toque. Te decimos cómo.</span>
+            <b className="text-base leading-6 font-medium">Pon LÜMA en tu celular</b>
+            <span className="text-sm leading-[21px] text-(--a-txt2)">Tus clases a un toque. Te decimos cómo.</span>
           </span>
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-background">
             <ChevronRight className="size-4" />
@@ -95,7 +95,7 @@ function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name:
       ) : null}
       <ul className="a-sube flex flex-col gap-3" style={{ '--i': 3 } as CSSProperties}>
         {hecha.notas.map((n) => (
-          <li key={n} className="flex items-center gap-3 rounded-[16px] bg-(--a-card) px-4 py-3 text-sm font-medium">
+          <li key={n} className="flex items-center gap-3 rounded-[16px] bg-(--a-card) px-4 py-3 text-sm leading-[21px] font-medium">
             <i aria-hidden className="size-2 shrink-0 rounded-full bg-em-photo" />
             {n}
           </li>
@@ -112,7 +112,7 @@ function HechaVentana({ hecha, name, open, onLeave }: { hecha: Hecha; name: stri
     <AModal open={open} onClose={() => onLeave(`/?dia=${hecha.date}`)} closeButton={false} className="lg:w-[760px] lg:shadow-(--a-win)">
       <div className="flex flex-col gap-[18px] px-9 pt-8 pb-7">
         <div className="grid grid-cols-[minmax(0,1fr)_184px] items-stretch">
-          <div className="relative flex flex-col gap-[18px] overflow-hidden rounded-l-[24px] bg-(--a-card) px-7 py-[26px] shadow-(--a-card-shadow)">
+          <div className="relative flex flex-col gap-[18px] overflow-hidden rounded-l-[24px] border border-transparent bg-(--a-card) px-7 py-[26px] shadow-(--a-card-shadow)">
             <figure className="-mx-7 -mt-[26px] h-[118px] overflow-hidden">
               <img src={FOTO.src} alt={FOTO.alt} className="size-full object-cover object-[50%_26%]" />
             </figure>
