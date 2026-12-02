@@ -1,9 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, waitlistEntry } from '@/db/schema';
+import { booking, classSession, studentNotification, waitlistEntry } from '@/db/schema';
 import { MAX_AGE_MS, deliverableUntil } from '@/lib/avisos/vigencia';
 import { book } from '@/lib/booking/book';
+import { moveBooking } from '@/lib/booking/move';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -39,6 +40,13 @@ describe('el recordatorio', () => {
     await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, bookingId));
     expect(await deliverableUntil(db, aviso('recordatorio', `recordatorio:${bookingId}`), NOW)).toBeNull();
   });
+
+  it('no tiene tope de 24 horas: su límite es la clase', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const hace2Dias = at('2026-11-21', '10:00');
+    expect(await deliverableUntil(db, aviso('recordatorio', `recordatorio:${bookingId}`, hace2Dias), at('2026-11-23', '15:00'))).toEqual(at('2026-11-23', '18:00'));
+  });
 });
 
 describe('la reserva hecha, cambiada o cancelada por el estudio', () => {
@@ -64,6 +72,23 @@ describe('la reserva hecha, cambiada o cancelada por el estudio', () => {
     const r = await book(db, alumna(sofia), { studentId: sofia, classId: hoy }, NOW);
     expect(await deliverableUntil(db, aviso('clase_cancelada', `cancelada:${r.bookingId}`), NOW)).toEqual(at('2026-11-23', '18:00'));
   });
+
+  it('«Cambiaste tu reserva» apunta a la reserva nueva y sale aunque la vieja quede cancelada', async () => {
+    const vieja = await makeClass(db, studio, '2026-11-27', '18:00');
+    const nueva = await makeClass(db, studio, '2026-11-26', '18:00');
+    const { bookingId: viejaId } = await book(db, alumna(sofia), { studentId: sofia, classId: vieja }, NOW);
+    const { bookingId: nuevaId } = await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: viejaId, toClassId: nueva }, NOW);
+    const [vieja2] = await db.select({ status: booking.status }).from(booking).where(eq(booking.id, viejaId));
+    expect(vieja2?.status).toBe('cancelada');
+    const [n] = await db
+      .select({ kind: studentNotification.kind, dedupeKey: studentNotification.dedupeKey })
+      .from(studentNotification)
+      .where(and(eq(studentNotification.studentId, sofia), eq(studentNotification.kind, 'reserva_cambiada')));
+    if (!n) throw new Error('No entró «Cambiaste tu reserva» a la bandeja.');
+    expect(n.dedupeKey.split(':')[1]).toBe(nuevaId);
+    // created_at lo pone la base con su reloj; aquí se fija en NOW, como si hubiera entrado al cambiar.
+    expect(await deliverableUntil(db, aviso(n.kind, n.dedupeKey), NOW)).toEqual(new Date(NOW.getTime() + MAX_AGE_MS));
+  });
 });
 
 describe('la lista de espera', () => {
@@ -78,11 +103,30 @@ describe('la lista de espera', () => {
     expect(await deliverableUntil(db, aviso('lugar_liberado', `liberado:${entryId}`), NOW)).toBeNull();
   });
 
+  it('«Se liberó tu lugar» ya no sirve pasada su hora, aunque la fila siga «ofrecida»', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    // El reloj todavía no la pasó a «vencida».
+    await db.update(waitlistEntry).set({ status: 'ofrecida', offerExpiresAt: at('2026-11-23', '09:30') }).where(eq(waitlistEntry.id, entryId));
+    expect(await deliverableUntil(db, aviso('lugar_liberado', `liberado:${entryId}`), NOW)).toBeNull();
+  });
+
   it('«Se acabó el tiempo» sirve hasta la clase', async () => {
     const cls = await makeClass(db, studio, '2026-11-23', '18:00');
     await fillClass(db, cls, NOW);
     const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
     expect(await deliverableUntil(db, aviso('tiempo_acabado', `tiempo:${entryId}`), NOW)).toEqual(at('2026-11-23', '18:00'));
+  });
+
+  it('«Se acabó el tiempo» ya no sirve con la clase pasada o cancelada', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    expect(await deliverableUntil(db, aviso('tiempo_acabado', `tiempo:${entryId}`), at('2026-11-23', '18:00'))).toBeNull();
+    expect(await deliverableUntil(db, aviso('tiempo_acabado', `tiempo:${entryId}`), at('2026-11-23', '19:00'))).toBeNull();
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cls));
+    expect(await deliverableUntil(db, aviso('tiempo_acabado', `tiempo:${entryId}`), NOW)).toBeNull();
   });
 });
 
