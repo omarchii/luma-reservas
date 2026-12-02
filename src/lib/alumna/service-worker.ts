@@ -28,8 +28,8 @@ self.addEventListener('activate', (event) => {
       caches
         .keys()
         .then((keys) => Promise.all(keys.filter((key) => key.startsWith('luma-sin-conexion-') && key !== CACHE).map((key) => caches.delete(key)))),
-      // La página se pide mientras el service worker despierta, no después.
-      self.registration.navigationPreload ? self.registration.navigationPreload.enable() : undefined,
+      // La página se pide mientras el service worker despierta, no después. Si no se puede, igual toma el control.
+      self.registration.navigationPreload ? self.registration.navigationPreload.enable().catch(() => undefined) : undefined,
     ]).then(() => self.clients.claim()),
   );
 });
@@ -83,7 +83,8 @@ self.addEventListener('notificationclick', (event) => {
   const target = inApp(event.notification.data && event.notification.data.href);
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      const win = list[0];
+      // La que está al frente, si la hay.
+      const win = list.find((c) => c.focused) || list[0];
       if (!win) return self.clients.openWindow(target);
       return win
         .focus()

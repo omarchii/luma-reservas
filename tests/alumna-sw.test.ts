@@ -9,7 +9,8 @@ const CACHE = `luma-sin-conexion-${OFFLINE_HASH}`;
 type Handler = (event: Record<string, unknown>) => void;
 
 /** Corre el service worker con un `self` de mentiras y devuelve lo que hizo. */
-function boot(opts: { windows?: number; badge?: boolean } = {}) {
+/** `preload`: `'falla'` si encenderla rechaza; `'no'` si el navegador no la tiene. `focused`: qué ventana está al frente. */
+function boot(opts: { windows?: number; focused?: number; badge?: boolean; preload?: 'falla' | 'no' } = {}) {
   const handlers: Record<string, Handler> = {};
   const shown: { title: string; options: Record<string, unknown> }[] = [];
   const opened: string[] = [];
@@ -17,12 +18,14 @@ function boot(opts: { windows?: number; badge?: boolean } = {}) {
   const badges: (number | null)[] = [];
   const preload: string[] = [];
   const network: string[] = [];
-  const clients = Array.from({ length: opts.windows ?? 0 }, () => ({
+  const claimed: string[] = [];
+  const clients = Array.from({ length: opts.windows ?? 0 }, (_, i) => ({
+    focused: i === opts.focused,
     focus: async function (this: unknown) {
       return this;
     },
     navigate: async (url: string) => {
-      navigated.push(url);
+      navigated.push(`${i} ${url}`);
     },
   }));
   const self = {
@@ -34,14 +37,20 @@ function boot(opts: { windows?: number; badge?: boolean } = {}) {
       showNotification: async (title: string, options: Record<string, unknown>) => {
         shown.push({ title, options });
       },
-      navigationPreload: {
-        enable: async () => {
-          preload.push('encendida');
-        },
-      },
+      navigationPreload:
+        opts.preload === 'no'
+          ? undefined
+          : {
+              enable: async () => {
+                if (opts.preload === 'falla') throw new Error('no se pudo');
+                preload.push('encendida');
+              },
+            },
     },
     clients: {
-      claim: async () => undefined,
+      claim: async () => {
+        claimed.push('tomado');
+      },
       matchAll: async () => clients,
       openWindow: async (url: string) => {
         opened.push(url);
@@ -93,7 +102,7 @@ function boot(opts: { windows?: number; badge?: boolean } = {}) {
     return 'pagina-de-la-red';
   };
   runInNewContext(SERVICE_WORKER, { self, URL, Promise, JSON, caches, fetch, Request: FakeRequest, Response: { error: () => 'error-de-red' } });
-  return { handlers, shown, opened, navigated, badges, cacheNames, cached, deleted, preload, network };
+  return { handlers, shown, opened, navigated, badges, cacheNames, cached, deleted, preload, network, claimed };
 }
 
 /** Dispara un evento y espera lo que pidió con waitUntil. */
@@ -122,6 +131,22 @@ describe('«Sin conexión» (2b, 741374a), con la deuda que dejó', () => {
     // La de otro paquete se queda.
     expect(sw.deleted).toEqual(['luma-sin-conexion-v1']);
     expect(sw.preload).toEqual(['encendida']);
+    expect(sw.claimed).toEqual(['tomado']);
+  });
+
+  it('si encender la precarga falla, igual toma el control de las pantallas', async () => {
+    const sw = boot({ preload: 'falla' });
+    await fire(sw, 'activate', {});
+    expect(sw.deleted).toEqual(['luma-sin-conexion-v1']);
+    expect(sw.claimed).toEqual(['tomado']);
+  });
+
+  it('en un navegador sin precarga, se activa igual', async () => {
+    const sw = boot({ preload: 'no' });
+    await fire(sw, 'activate', {});
+    expect(sw.preload).toEqual([]);
+    expect(sw.deleted).toEqual(['luma-sin-conexion-v1']);
+    expect(sw.claimed).toEqual(['tomado']);
   });
 
   it('usa la página precargada si la hay, sin pedirla otra vez', async () => {
@@ -176,6 +201,13 @@ describe('el aviso que llega (push)', () => {
     expect(sw.badges).toEqual([null]);
   });
 
+  it('sin número en el ícono (el navegador no lo tiene), el aviso sale igual', async () => {
+    const sw = boot({ badge: false });
+    await fire(sw, 'push', pushOf({ title: 'Tu clase es hoy', unread: 2 }));
+    expect(sw.shown.map((s) => s.title)).toEqual(['Tu clase es hoy']);
+    expect(sw.badges).toEqual([]);
+  });
+
   it('siempre enseña algo, aunque llegue vacío o roto (iPhone quita el permiso si no)', async () => {
     const sw = boot({ badge: false });
     await fire(sw, 'push', {});
@@ -196,8 +228,14 @@ describe('al tocar el aviso', () => {
   it('con la app abierta, la trae al frente y va a la pantalla del aviso', async () => {
     const sw = boot({ windows: 1 });
     await fire(sw, 'notificationclick', click('/clase/abc'));
-    expect(sw.navigated).toEqual([`${ORIGIN}/clase/abc`]);
+    expect(sw.navigated).toEqual([`0 ${ORIGIN}/clase/abc`]);
     expect(sw.opened).toEqual([]);
+  });
+
+  it('con varias ventanas abiertas, usa la que está al frente', async () => {
+    const sw = boot({ windows: 3, focused: 1 });
+    await fire(sw, 'notificationclick', click('/paquetes'));
+    expect(sw.navigated).toEqual([`1 ${ORIGIN}/paquetes`]);
   });
 
   it('sin la app abierta, la abre en esa pantalla', async () => {
@@ -216,6 +254,6 @@ describe('al tocar el aviso', () => {
   it('con la app abierta tampoco sale de ella', async () => {
     const sw = boot({ windows: 1 });
     await fire(sw, 'notificationclick', click('//malo.mx/x'));
-    expect(sw.navigated).toEqual([`${ORIGIN}/`]);
+    expect(sw.navigated).toEqual([`0 ${ORIGIN}/`]);
   });
 });
