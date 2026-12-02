@@ -76,8 +76,11 @@ describe('la columna derecha', () => {
     const now = at('2026-11-30', '07:12');
     expect(await loadRail(db, sofia, now, { storage: { url: (k) => k } })).toMatchObject({ proxima: null, mas: 0, tomadas: 0, metas: [1, 10, 25, 50, 75, 100] });
 
+    const carla = await makeStudent(db, 'Carla');
     await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, now);
-    const reservar = async (date: string, time: string) => book(db, alumna(sofia), { studentId: sofia, classId: await makeClass(db, studio, date, time) }, now);
+    await grantPackage(db, SISTEMA, { studentId: carla, typeKey: '12' }, now);
+    const reservarPara = async (quien: string, date: string, time: string) => book(db, alumna(quien), { studentId: quien, classId: await makeClass(db, studio, date, time) }, now);
+    const reservar = (date: string, time: string) => reservarPara(sofia, date, time);
     const hoy = await reservar('2026-11-30', '10:00');
     await reservar('2026-12-02', '09:00');
     await reservar('2026-12-05', '08:00');
@@ -85,6 +88,15 @@ describe('la columna derecha', () => {
     await reservar('2026-12-07', '08:00');
     const antes = await reservar('2026-11-30', '08:00');
     await db.update(booking).set({ status: 'tomada' }).where(eq(booking.id, antes.bookingId));
+
+    // Lo que no cuenta. Su reserva cancelada: sería la próxima y una más esta semana.
+    const cancelada = await reservar('2026-11-30', '09:00');
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, cancelada.bookingId));
+    // Las de otra alumna: una reserva antes de la suya de hoy, otra esta semana y una clase tomada.
+    await reservarPara(carla, '2026-11-30', '09:30');
+    await reservarPara(carla, '2026-12-01', '09:00');
+    const deCarla = await reservarPara(carla, '2026-11-30', '08:30');
+    await db.update(booking).set({ status: 'tomada' }).where(eq(booking.id, deCarla.bookingId));
 
     const rail = await loadRail(db, sofia, now, { storage: { url: (k) => k } });
     expect(rail.proxima).toMatchObject({ time: '10:00', reformer: hoy.reformerNumber, day: { title: 'Hoy, lunes 30' }, coach: { short: 'Gaby' } });
