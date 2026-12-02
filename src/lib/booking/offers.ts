@@ -88,6 +88,15 @@ export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules
   }
 }
 
+/**
+ * Cuando no se liberó ningún lugar (cambiar de reformer, reservar el que se le apartó, salir de una fila donde solo
+ * esperaba): por turnos vuelve a intentar ofrecer, como en el 2a; para todas no avisa otra vez, porque el aviso es
+ * uno por cada lugar que se libera (2e-espera, lectura 17). Con la clase ya bloqueada.
+ */
+export async function retryOffers(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<number> {
+  return modoEspera(cls.startsAt, now, rules) === 'turnos' ? offerFreePlaces(tx, cls, rules, now) : 0;
+}
+
 /** Se le acabó el tiempo a una oferta: se le avisa y el lugar pasa a la siguiente. Con la clase ya bloqueada. */
 export async function expireOffer(tx: Tx, entry: Pick<EntryRow, 'id' | 'studentId'>, cls: ClassRow, rules: BookingRules, now: Date) {
   await tx.update(waitlistEntry).set({ status: 'vencida', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
@@ -162,14 +171,14 @@ export async function reformerForStudent(tx: Tx, classId: string, studentId: str
 
 /**
  * La alumna ya tiene lugar en la clase por otro camino: sale de su fila.
- * Devuelve true si tenía un reformer apartado, que entonces hay que ofrecer a la siguiente.
+ * Devuelve el reformer que tenía apartado (o null): si no es el que reservó, ese lugar queda libre para la fila.
  */
-export async function closeOwnEntries(tx: Tx, studentId: string, classId: string, now: Date): Promise<boolean> {
+export async function closeOwnEntries(tx: Tx, studentId: string, classId: string, now: Date): Promise<string | null> {
   const mine = await tx
-    .select({ id: waitlistEntry.id, status: waitlistEntry.status })
+    .select({ id: waitlistEntry.id, status: waitlistEntry.status, reformerId: waitlistEntry.reformerId })
     .from(waitlistEntry)
     .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
-  if (mine.length === 0) return false;
+  if (mine.length === 0) return null;
   await tx
     .update(waitlistEntry)
     .set({ status: 'aceptada', updatedAt: now })
@@ -179,5 +188,5 @@ export async function closeOwnEntries(tx: Tx, studentId: string, classId: string
         mine.map((e) => e.id),
       ),
     );
-  return mine.some((e) => e.status === 'ofrecida');
+  return mine.find((e) => e.status === 'ofrecida')?.reformerId ?? null;
 }

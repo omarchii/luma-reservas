@@ -187,6 +187,29 @@ describe('cuando se libera un lugar', () => {
     expect(await noticesOf(sofia, 'lugar_liberado')).toHaveLength(0);
   });
 
+  it('para todas, cambiarse de reformer no libera otro lugar: no se vuelve a avisar', async () => {
+    await join(sofia);
+    await cancelFirst(at('2026-11-25', '17:10'), 'tarde');
+    expect(await noticesOf(sofia, 'lugar_para_todas')).toHaveLength(1);
+    await changeReformer(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId, reformerId: llena[0].reformerId }, at('2026-11-25', '17:12'));
+    expect(await noticesOf(sofia, 'lugar_para_todas')).toHaveLength(1);
+  });
+
+  it('para todas, reservar el reformer que se le había apartado no libera otro lugar: no se vuelve a avisar', async () => {
+    const s = await join(sofia);
+    await join(mariana);
+    // Faltan 75 minutos: por turnos, a Sofía se le aparta el lugar hasta las 5:15.
+    await cancelFirst(at('2026-11-25', '16:45'), 'tarde');
+    expect((await entryOf(s.entryId)).status).toBe('ofrecida');
+    // Ya en la última hora se libera otro: es para todas y a Mariana le llega.
+    await cancelBooking(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId, expected: 'tarde' }, at('2026-11-25', '17:05'));
+    expect(await noticesOf(mariana, 'lugar_para_todas')).toHaveLength(1);
+    // Sofía reserva el suyo: el otro sigue libre, pero no se liberó nada nuevo.
+    const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-25', '17:06'));
+    expect(r.reformerId).toBe(llena[0].reformerId);
+    expect(await noticesOf(mariana, 'lugar_para_todas')).toHaveLength(1);
+  });
+
   it('dos lugares libres de una vez se ofrecen a dos alumnas distintas', async () => {
     const tercera = await makeStudent(db, 'Tercera');
     await grantPackage(db, SISTEMA, { studentId: tercera, typeKey: '12' }, NOW);
