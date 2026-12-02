@@ -5,8 +5,8 @@ import { cn } from '@/lib/utils';
 const SIZE = {
   /** Las caritas del filtro: un círculo de 36 px. */
   xs: 'size-9 rounded-full text-[14px]',
-  /** Un renglón del horario en computadora y el cuadro de la semana: arco de 30 × 40. */
-  s: 'h-10 w-[30px] rounded-t-full rounded-b-[8px] text-[13px]',
+  /** Un renglón del horario en computadora y el cuadro de la semana: 30 × 40; en computadora, en arco. */
+  s: 'h-10 w-[30px] rounded-[8px] text-[13px] lg:rounded-t-full lg:rounded-b-[8px]',
   /** Una tarjeta del horario en celular: 48 × 64. */
   m: 'h-16 w-12 rounded-[12px] text-[18px]',
   /** Tu próxima clase, Tu reserva y el boleto: 76 × 101; en computadora, en arco. */

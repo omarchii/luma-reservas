@@ -35,7 +35,7 @@ function CoachCelda({ coaches, dimmed }: { coaches: CoachView[]; dimmed: boolean
       {coaches.length === 1 ? (
         <>
           <CoachAvatar coach={coaches[0]} size="s" />
-          <small className="max-w-full truncate text-[10px] leading-[1.2] text-(--a-txt2) lg:text-xs">{coaches[0].first}</small>
+          <small className="max-w-full truncate text-[10px] leading-[1.2] text-(--a-txt2) lg:text-xs lg:leading-normal">{coaches[0].first}</small>
         </>
       ) : (
         <span className="flex">
@@ -121,13 +121,13 @@ export function WeekGrid({ horario, coach, href, selectedId }: Props) {
     .map((t) => ({ t, horas: [...new Set(days.flatMap((d) => d.classes.filter((c) => c.turno === t).map((c) => c.time)))].sort() }))
     .filter((x) => x.horas.length > 0);
   return (
-    <section aria-label="Las clases de la semana" className="flex flex-col gap-2.5 rounded-[24px] bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-3 lg:px-4 lg:py-5">
+    <section aria-label="Las clases de la semana" className="flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-3 lg:px-4 lg:py-5">
       <div className={COLS} style={style}>
         <span />
         {days.map((d) => (
           <span key={d.date} className={cn('flex flex-col items-center gap-px lg:gap-0.5', d.tag === 'HOY' && 'text-em')}>
             <i className={cn('text-[10px] font-semibold tracking-[.06em] not-italic lg:text-[11px] lg:tracking-[.08em]', d.tag !== 'HOY' && 'text-(--a-txt2)')}>{d.tag}</i>
-            <b className="font-heading text-base font-normal lg:text-xl">{d.day}</b>
+            <b className="font-heading text-base font-normal lg:text-[20px]">{d.day}</b>
           </span>
         ))}
       </div>

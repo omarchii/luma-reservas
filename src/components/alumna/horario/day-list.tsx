@@ -38,7 +38,7 @@ function ClaseRow({ c, coach, href, selected, dimmed }: { c: ClassView; coach: C
         <span className="truncate text-sm text-(--a-txt2) lg:hidden">con {coach.short}</span>
       </span>
       <CoachAvatar coach={coach} size="s" className="hidden lg:grid" />
-      <span className="hidden min-w-0 flex-1 flex-col gap-0.5 lg:flex">
+      <span className="hidden min-w-0 flex-1 flex-col gap-1.5 lg:flex">
         <b className="truncate font-medium">con {coach.short}</b>
         <Estado c={c} />
       </span>
@@ -53,11 +53,12 @@ function ClaseRow({ c, coach, href, selected, dimmed }: { c: ClassView; coach: C
     </>
   );
   const cls = cn(
-    'flex items-center gap-3 rounded-[24px] bg-(--a-card) px-4 py-2.5 shadow-(--a-card-shadow)',
-    'lg:min-h-[73px] lg:gap-4 lg:rounded-none lg:bg-transparent lg:px-0 lg:shadow-none lg:not-first:border-t lg:not-first:border-(--a-hair)',
+    // `.tj` trae un borde transparente de 1 px: la tarjeta mide 86 de alto y el renglón de computadora 73 (74 con su línea).
+    'flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) px-4 py-2.5 shadow-(--a-card-shadow)',
+    'lg:min-h-[73px] lg:gap-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:shadow-none lg:not-first:min-h-[74px] lg:not-first:border-t lg:not-first:border-(--a-hair)',
     apagada && 'opacity-50 shadow-none lg:opacity-100 lg:[&>*]:opacity-45',
     dimmed && 'opacity-[.26] lg:opacity-[.26]',
-    selected && 'lg:-mx-3 lg:rounded-[16px] lg:border-transparent lg:px-3 lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
+    selected && 'lg:-mx-3 lg:rounded-[16px] lg:border-transparent lg:px-3 lg:shadow-[inset_0_0_0_1.5px_var(--ink)] lg:[&+*]:border-transparent',
   );
   if (!reservable) return <div className={cls}>{body}</div>;
   return (
@@ -78,13 +79,13 @@ export function DayList({ day, coaches, coach, href, selectedId }: Props) {
   const byId = new Map(coaches.map((c) => [c.id, c]));
   const turnos = (['manana', 'tarde'] as const).map((t) => ({ t, classes: day.classes.filter((c) => c.turno === t) })).filter((x) => x.classes.length > 0);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4 lg:gap-6">
       {turnos.map(({ t, classes }) => (
         <section key={t} aria-labelledby={`turno-${t}`} className="flex flex-col gap-3">
           <p id={`turno-${t}`} className={ET}>
             {t === 'manana' ? 'Mañana' : 'Tarde'}
           </p>
-          <div className="flex flex-col gap-3 lg:gap-0 lg:rounded-[24px] lg:bg-(--a-card) lg:px-5 lg:py-1.5 lg:shadow-(--a-card-shadow)">
+          <div className="flex flex-col gap-3 lg:gap-0 lg:rounded-[24px] lg:border lg:border-transparent lg:bg-(--a-card) lg:px-5 lg:py-1.5 lg:shadow-(--a-card-shadow)">
             {classes.map((c) => {
               const quien = byId.get(c.coachId);
               if (!quien) return null;

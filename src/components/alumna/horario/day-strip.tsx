@@ -32,12 +32,12 @@ export function DayStrip({ days, selected, onSelect }: { days: DayView[]; select
               onSelect(d.date);
             }}
             className={cn(
-              'relative flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-full bg-(--a-card) pt-2.5 pb-3 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+              'relative flex min-h-16 flex-col items-center gap-0.5 rounded-full bg-(--a-card) pt-2.5 pb-3 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
               on && 'bg-ink text-background',
               on && tocado === d.date && 'a-elige',
             )}
           >
-            <i className={cn('text-[11px] leading-none font-semibold tracking-[.08em] not-italic', on ? 'opacity-85' : 'text-(--a-txt2)')}>{d.tag}</i>
+            <i className={cn('text-[11px] leading-normal font-semibold tracking-[.08em] not-italic', on ? 'opacity-85' : 'text-(--a-txt2)')}>{d.tag}</i>
             <b className="font-heading text-xl leading-[1.1] font-normal">{d.day}</b>
             {d.mine ? <u aria-hidden className={cn('absolute bottom-[5px] size-[5px] rounded-full', on ? 'bg-background' : 'bg-em')} /> : null}
           </button>

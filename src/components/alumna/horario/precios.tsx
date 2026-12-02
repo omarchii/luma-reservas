@@ -24,16 +24,17 @@ export function PlanCards({ plans, className }: { plans: Plan[]; className?: str
             p.recommended && 'lg:bg-ink lg:text-background lg:shadow-[0_8px_40px_rgb(44_44_44/0.25)]',
           )}
         >
-          {p.recommended ? <span className="absolute -top-3 left-4 rounded-full bg-em px-4 py-1 text-xs leading-4 font-medium tracking-[.025em] text-white uppercase">Recomendado</span> : null}
-          <p className={cn('mb-3 truncate text-[11px] leading-4 font-semibold tracking-[.12em] text-(--a-txt2) uppercase', p.recommended && 'lg:text-background/80')}>{p.name}</p>
+          {p.recommended ? <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-em px-4 py-1 text-xs leading-4 font-medium tracking-[.025em] whitespace-nowrap text-white uppercase">Recomendado</span> : null}
+          {/* Celular: `.carr .plan` (12 px, con 16 y 24 de aire). Computadora: `.pc-tw .plan` (11 px, con 12 y 16). */}
+          <p className={cn('mb-4 truncate text-xs leading-normal font-semibold tracking-[.15em] text-(--a-txt2) uppercase lg:mb-3 lg:text-[11px] lg:tracking-[.12em]', p.recommended && 'lg:text-background/60')}>{p.name}</p>
           <span className="font-heading text-2xl leading-8 lg:text-[26px]">{p.price}</span>
-          <p className={cn('mt-0.5 mb-4 text-sm text-(--a-txt2)', p.recommended && 'lg:text-background/80')}>{p.mi}</p>
-          {p.lines.length > 0 ? <div aria-hidden className={cn('mb-4 h-px bg-(--a-hair)', p.recommended && 'lg:bg-white/15')} /> : null}
+          <p className={cn('mt-1 mb-6 text-xs leading-[1.4] text-(--a-txt2) lg:mt-0.5 lg:mb-4', p.recommended && 'lg:text-background/60')}>{p.mi}</p>
+          {p.lines.length > 0 ? <div aria-hidden className={cn('mb-6 h-px bg-(--a-hair) lg:mb-4', p.recommended && 'lg:bg-white/10')} /> : null}
           {p.lines.length > 0 ? (
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-2.5 lg:gap-2">
               {p.lines.map((l) => (
-                <li key={l} className={cn('flex items-start gap-2 text-[13px] leading-[1.35] text-(--a-txt2)', p.recommended && 'lg:text-background/80')}>
-                  <i aria-hidden className="mt-px grid size-4 shrink-0 place-items-center rounded-full bg-em/15 text-em">
+                <li key={l} className={cn('flex items-center gap-2.5 text-sm leading-normal text-(--a-txt2) lg:items-start lg:gap-2 lg:text-[13px] lg:leading-[1.35]', p.recommended && 'lg:text-background/80')}>
+                  <i aria-hidden className={cn('grid size-4 shrink-0 place-items-center rounded-full bg-em-photo/10 text-em-photo lg:mt-px', p.recommended && 'lg:bg-em-photo/30 lg:text-background')}>
                     <Check className="size-2.5" strokeWidth={3} />
                   </i>
                   {l}
@@ -71,12 +72,12 @@ type Props = { plans: Plan[]; trial: string | null; lugar: string; minutos: numb
 /** Abajo del horario sin cuenta (`pubPc`, abajo «como la cerrada», y el carrusel de celular). */
 export function Precios({ plans, trial, lugar, minutos, notas }: Props) {
   return (
-    <section aria-labelledby="precios" className="flex flex-col gap-3 pb-10 lg:gap-7 lg:px-10 lg:pt-10 lg:pb-[88px]">
+    <section aria-labelledby="precios" className="flex flex-col gap-4 pb-10 lg:gap-7 lg:px-10 lg:pt-10 lg:pb-[88px]">
       {trial ? (
         <div className="hidden items-center justify-between gap-6 rounded-[24px] bg-ink px-7 py-[22px] lg:flex">
           <div className="flex flex-col gap-1">
             <p className="font-heading text-xl leading-6 text-background">¿Primera vez en LÜMA?</p>
-            <p className="text-background/80">Tu clase muestra cuesta {trial} y dura {minutos} minutos.</p>
+            <p className="text-background/78">Tu clase muestra cuesta {trial} y dura {minutos} minutos.</p>
           </div>
           <Link href="/entrar" className={cn(aButton(), 'border-transparent bg-background text-ink not-disabled:hover:bg-em not-disabled:hover:text-background')}>
             Registrarme y reservar
@@ -88,14 +89,14 @@ export function Precios({ plans, trial, lugar, minutos, notas }: Props) {
           <span className="lg:hidden">Precios</span>
           <span className="hidden lg:inline">Sin contratos, sin permanencia</span>
         </p>
-        <h2 id="precios" className="font-heading text-[24px] leading-[1.1] lg:text-[28px]">
+        <h2 id="precios" className="font-heading text-[24px] leading-[1.1] tracking-normal lg:text-[28px]">
           <span className="lg:hidden">Elige tu plan</span>
           <span className="hidden lg:inline">Precios</span>
         </h2>
         <p className="text-(--a-txt2) lg:hidden">Paquetes flexibles que se adaptan a tu ritmo. Sin contratos, sin permanencia.</p>
       </div>
       {/* El 3 hace que se toquen y lleven a elegir plan (renglón 1 de computadora, `precioToca`). */}
-      <PlanCards plans={plans} className="lg:grid lg:grid-cols-6 lg:overflow-visible lg:px-0 lg:pt-3.5" />
+      <PlanCards plans={plans} className="lg:grid lg:grid-cols-6 lg:overflow-visible lg:px-0 lg:pt-3.5 lg:pb-0" />
       <TresNotas {...notas} className="hidden lg:grid" />
       <div className="hidden justify-between gap-6 border-t border-ink/12 pt-5 text-sm text-(--a-txt2) lg:flex">
         <span>{lugar}</span>

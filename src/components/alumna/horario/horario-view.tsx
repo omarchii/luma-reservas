@@ -59,7 +59,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   const titulo = (v: ScheduleView) => {
     const t = v === 'semana' ? horario.week : { eyebrow: day.month, title: day.title };
     return (
-      <div className="flex items-end justify-between gap-4 lg:gap-6">
+      <div className="flex items-end justify-between gap-3 lg:gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <p className={ET}>
             <span className="lg:hidden">{t.eyebrow}</span>
@@ -70,7 +70,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
             <span className="hidden lg:inline">Horario</span>
           </H>
         </div>
-        <div className="flex shrink-0 items-center gap-5">
+        <div className={cn('flex shrink-0 items-center gap-3', level === 2 && 'lg:gap-5')}>
           <CoachCaritas coaches={horario.coaches} />
           <ViewToggle value={v} onChange={cambiar} />
         </div>
@@ -87,7 +87,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
 
   if (vista) {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 lg:gap-6">
         {titulo(vista)}
         <CoachViendo coaches={horario.coaches} />
         {vista === 'dia' ? porDia : porSemana}
@@ -97,7 +97,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   // Sin cuenta y sin elección: por día en celular y por semana en computadora.
   return (
     <>
-      <div className="flex flex-col gap-6 lg:hidden">
+      <div className="flex flex-col gap-4 lg:hidden">
         {titulo('dia')}
         <CoachViendo coaches={horario.coaches} />
         {porDia}

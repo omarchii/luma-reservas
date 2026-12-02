@@ -21,11 +21,11 @@ export async function RailInicio({ alumna, now }: { alumna: { id: string; name: 
     <>
       <header className="flex flex-col gap-2">
         <p className={ET}>{dayParts(today, today).long}</p>
-        <h2 className="font-heading text-[28px] leading-[1.1]">
+        <h2 className="font-heading text-[28px] leading-[1.1] tracking-normal">
           {greetingFor(now)}, {alumna.name}.
         </h2>
       </header>
-      <section aria-labelledby="rail-proxima" className="flex flex-col gap-3.5 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)">
+      <section aria-labelledby="rail-proxima" className="flex flex-col gap-3.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
         <h3 id="rail-proxima" className={ET}>
           Tu próxima clase
         </h3>
@@ -33,7 +33,7 @@ export async function RailInicio({ alumna, now }: { alumna: { id: string; name: 
           <>
             <div className="flex items-center gap-4">
               <CoachAvatar coach={p.coach} size="l" />
-              <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="flex min-w-0 flex-col gap-[3px]">
                 <Hora time={p.time} />
                 <b className="font-medium">{p.day.title}</b>
                 <span className="text-sm text-(--a-txt2)">
