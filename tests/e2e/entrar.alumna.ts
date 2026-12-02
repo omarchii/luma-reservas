@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { CODIGO, PANEL_URL, correoDe, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { CODIGO, PANEL_URL, correoDe, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Entra con un correo nuevo y llega a Tus datos. */
 async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'): Promise<Locator> {
@@ -145,6 +145,36 @@ test.describe('Entrar', () => {
     // Ya sin sesión: la dirección sola vuelve a ser el horario sin cuenta.
     await page.goto('/');
     await expect(page).toHaveURL(/3100\/$/);
+  });
+
+  test('la lada: buscador; en celular la hoja cambia a la lista de países y regresa con lo escrito intacto', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'lada-paises');
+    await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
+    await hoja.getByLabel('Apellido').fill('Solís');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+    await hoja.getByLabel('Día').fill('14');
+    await hoja.getByLabel('Año').fill('1995');
+
+    await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
+    if (!esComputadora(page)) {
+      // En celular no flota nada: la hoja misma pasa a la lista completa.
+      await expect(hoja.getByRole('heading', { name: '¿De dónde es tu número?' })).toBeVisible();
+      await expect(hoja.getByRole('button', { name: 'Regresar a tus datos' })).toBeVisible();
+    }
+    const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
+    await expect(buscador).toBeVisible();
+    await buscador.fill('can');
+    await expect(page.getByRole('option', { name: /Canadá/ })).toBeVisible();
+    await page.getByRole('option', { name: /Canadá/ }).click();
+
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: /^País: Canadá, \+1/ })).toBeFocused();
+    await expect(hoja.getByText('+1', { exact: true })).toBeVisible();
+    await expect(hoja.getByLabel('Nombre', { exact: true })).toHaveValue('Renata');
+    await expect(hoja.getByLabel('Apellido')).toHaveValue('Solís');
+    await expect(hoja.getByLabel('Celular', { exact: true })).toHaveValue('998 214 5530');
+    await expect(hoja.getByLabel('Día')).toHaveValue('14');
+    await expect(hoja.getByLabel('Año')).toHaveValue('1995');
   });
 
   test('cada dirección tiene su propia entrada', async ({ page }) => {

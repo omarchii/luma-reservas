@@ -56,6 +56,7 @@ export function CodeStep({ email, onChangeEmail, onEntered }: Props) {
   }, [dead]);
 
   async function check(value: string) {
+    setResendFailed(false);
     setBusy(true);
     setError(null);
     setErrorCode(undefined);

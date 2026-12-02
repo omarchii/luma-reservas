@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countryOptions, formatNational, joinPhone, normalizePhone, sharesCode, splitPhone } from '@/lib/phone';
+import { countryOptions, filterCountries, FIRST_COUNT, formatNational, joinPhone, normalizePhone, sharesCode, splitPhone } from '@/lib/phone';
 
 describe('teléfono', () => {
   it('separa lo guardado, con o sin +', () => {
@@ -34,5 +34,22 @@ describe('teléfono', () => {
   it('México va primero', () => {
     expect(countryOptions().slice(0, 3).map((c) => c.code)).toEqual(['MX', 'US', 'CA']);
     expect(countryOptions()[0].name).toBe('México');
+  });
+  it('busca países sin acentos ni mayúsculas, por nombre o por lada', () => {
+    const all = countryOptions();
+    expect(filterCountries(all, '')).toBe(all);
+    expect(filterCountries(all, '   ')).toBe(all);
+    expect(all.slice(0, FIRST_COUNT).map((o) => o.code)).toEqual(['MX', 'US', 'CA']);
+    expect(filterCountries(all, 'mexico').map((o) => o.code)).toContain('MX');
+    expect(filterCountries(all, 'MÉXICO')[0].name).toBe('México');
+    expect(filterCountries(all, 'can')[0].code).toBe('CA');
+    expect(filterCountries(all, '52').every((o) => o.calling.startsWith('52'))).toBe(true);
+    expect(filterCountries(all, '+52').map((o) => o.code)).toContain('MX');
+    expect(filterCountries(all, '1').map((o) => o.code).slice(0, 2)).toEqual(['US', 'CA']);
+    expect(filterCountries(all, 'zzzz')).toEqual([]);
+    // Sin separación y en el mismo orden que la lista.
+    const orden = all.map((o) => o.code);
+    const dos = filterCountries(all, 'a').map((o) => o.code);
+    expect(dos).toEqual(orden.filter((c) => dos.includes(c)));
   });
 });
