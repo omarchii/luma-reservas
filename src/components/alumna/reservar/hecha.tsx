@@ -1,0 +1,216 @@
+'use client';
+
+/* eslint-disable @next/next/no-img-element -- la foto ya sale recortada y comprimida en public/reservas (scripts/fotos-alumna.ts) */
+import { Check, ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { cn } from '@/lib/utils';
+import { AButton, aButton } from '@/components/alumna/button';
+import { CoachAvatar } from '@/components/alumna/coach-avatar';
+import { Hora } from '@/components/alumna/hora';
+import { AModal, AModalTitle } from '@/components/alumna/modal';
+import { Papelitos } from '@/components/alumna/papelitos';
+import { useDesktop } from '@/components/alumna/use-desktop';
+import type { Hecha } from '@/lib/alumna/hecha';
+import type { InstallDevice } from '@/lib/alumna/instalar';
+import { puedePreguntarAvisos } from './permiso-avisos';
+import { PonLumaSheet, useInstallDevice } from './pon-luma';
+import { IcoApp, TeRecordamos } from './te-recordamos';
+import { marcarVisto, visto } from './visto';
+
+const ET = 'text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase';
+const FOTO = { src: '/reservas/fundadoras.webp', alt: 'Dos amigas brindando en el estudio' };
+
+/** La palomita de «Reserva confirmada», que se sella al entrar. */
+function Sello() {
+  return (
+    <span aria-hidden className="a-sello grid size-12 shrink-0 place-items-center rounded-full bg-(--sage)">
+      <Check className="size-6" strokeWidth={2} />
+    </span>
+  );
+}
+
+/** Celular: el boleto con foto y sello (96FYU…), sin atajos. */
+function Boleto({ hecha }: { hecha: Hecha }) {
+  return (
+    <section aria-label="Tu boleto" className="a-sube relative flex flex-col rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)" style={{ '--i': 1 } as CSSProperties}>
+      <span aria-hidden className="a-luz" />
+      <figure className="-mx-4 -mt-4 mb-4 h-32 overflow-hidden rounded-t-[24px]">
+        <img src={FOTO.src} alt={FOTO.alt} className="size-full object-cover object-[50%_26%]" />
+      </figure>
+      <div className="flex items-center gap-4">
+        <CoachAvatar coach={hecha.coach} size="l" />
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className={ET}>{hecha.day.long}</span>
+          <Hora time={hecha.time} />
+          <span className="text-(--a-txt2)">con {hecha.coach.short}</span>
+        </span>
+      </div>
+      <div
+        aria-hidden
+        className="relative -mx-4 my-[18px] border-t border-dashed border-ink/30 before:absolute before:-top-2.5 before:-left-2.5 before:size-5 before:rounded-full before:bg-background after:absolute after:-top-2.5 after:-right-2.5 after:size-5 after:rounded-full after:bg-background"
+      />
+      <dl className="grid grid-cols-3 gap-x-3 gap-y-3.5">
+        {[
+          ['Lugar', `Reformer ${hecha.reformer}`],
+          ['Dura', `${hecha.duration} min`],
+          [hecha.quedan.label, hecha.quedan.value],
+        ].map(([dt, dd]) => (
+          <div key={dt}>
+            <dt className="text-xs leading-[18px] font-semibold tracking-[.15em] text-(--a-txt2) uppercase">{dt}</dt>
+            <dd className="mt-0.5 font-medium">{dd}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function HechaCelular({ hecha, name, device, onInstalar }: { hecha: Hecha; name: string; device: InstallDevice | null; onInstalar: () => void }) {
+  return (
+    <div className="flex flex-col gap-4 px-6 pt-[calc(env(safe-area-inset-top)+24px)] pb-8 lg:hidden">
+      <div className="a-sube flex items-center gap-3.5">
+        <Sello />
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <p className={ET}>Reserva confirmada</p>
+          <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em]">Te esperamos, {name}.</h1>
+        </div>
+      </div>
+      <Boleto hecha={hecha} />
+      <Link href="/mis-clases" className={cn(aButton({ block: true }), 'a-sube')} style={{ '--i': 2 } as CSSProperties}>
+        Ver mis clases
+      </Link>
+      {device ? (
+        <button type="button" onClick={onInstalar} className="a-sube flex items-center gap-3 rounded-[24px] bg-(--a-card) p-4 text-left shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink" style={{ '--i': 3 } as CSSProperties}>
+          <IcoApp />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <b className="font-medium">Pon LÜMA en tu celular</b>
+            <span className="text-sm text-(--a-txt2)">Tus clases a un toque. Te decimos cómo.</span>
+          </span>
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-background">
+            <ChevronRight className="size-4" />
+          </span>
+        </button>
+      ) : null}
+      <ul className="a-sube flex flex-col gap-3" style={{ '--i': 3 } as CSSProperties}>
+        {hecha.notas.map((n) => (
+          <li key={n} className="flex items-center gap-3 rounded-[16px] bg-(--a-card) px-4 py-3 text-sm font-medium">
+            <i aria-hidden className="size-2 shrink-0 rounded-full bg-em-photo" />
+            {n}
+          </li>
+        ))}
+      </ul>
+      {/* El 4 pone aquí «Invita a una amiga» (spec, sección 1: `hecha`; el diseño no la dibuja: `hecha.inv`, pantallas.js renglón 1414). */}
+    </div>
+  );
+}
+
+/** Computadora: la ventana con el talón suelto en carbón que se corta (`hechaPc`, forma «suelto», entrada «rompe»). */
+function HechaVentana({ hecha, name, open, onLeave }: { hecha: Hecha; name: string; open: boolean; onLeave: (to: string) => void }) {
+  return (
+    <AModal open={open} onClose={() => onLeave(`/?dia=${hecha.date}`)} closeButton={false} className="lg:w-[760px] lg:shadow-(--a-win)">
+      <div className="flex flex-col gap-[18px] px-9 pt-8 pb-7">
+        <div className="grid grid-cols-[minmax(0,1fr)_184px] items-stretch">
+          <div className="relative flex flex-col gap-[18px] overflow-hidden rounded-l-[24px] bg-(--a-card) px-7 py-[26px] shadow-(--a-card-shadow)">
+            <figure className="-mx-7 -mt-[26px] h-[118px] overflow-hidden">
+              <img src={FOTO.src} alt={FOTO.alt} className="size-full object-cover object-[50%_26%]" />
+            </figure>
+            <div className="flex items-center gap-3.5">
+              <Sello />
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <p className={ET}>Reserva confirmada</p>
+                <AModalTitle className="font-heading text-[32px] leading-[1.1] tracking-[-0.025em]">Te esperamos, {name}.</AModalTitle>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <CoachAvatar coach={hecha.coach} size="l" />
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className={ET}>{hecha.day.long}</span>
+                <Hora time={hecha.time} />
+                <span className="text-(--a-txt2)">
+                  con {hecha.coach.short} · {hecha.duration} minutos
+                </span>
+              </span>
+            </div>
+          </div>
+          <div role="group" aria-label={`Tu reformer ${hecha.reformer}`} className="a-talon flex flex-col items-center justify-center gap-2.5 rounded-[4px_24px_24px_4px] bg-ink">
+            <span aria-hidden className="grid h-28 w-24 place-items-center rounded-t-full rounded-b-[14px] bg-background">
+              <span className="font-heading text-[60px] leading-none">{hecha.reformer}</span>
+            </span>
+            <p aria-hidden className="text-xs leading-[18px] font-semibold tracking-[.2em] text-background/80 uppercase">Tu reformer</p>
+          </div>
+        </div>
+        <p className="text-sm text-(--a-txt2)">{hecha.frase}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <AButton onClick={() => onLeave('/mis-clases')}>Ver mis clases</AButton>
+          <AButton variant="outline" onClick={() => onLeave(`/?dia=${hecha.date}`)}>
+            Seguir en el horario
+          </AButton>
+        </div>
+        {/* El 4 pone aquí «Invita a una amiga» (spec, sección 1; el diseño no la dibuja: `hecha.inv`, pantallas.js renglón 1414). */}
+      </div>
+    </AModal>
+  );
+}
+
+/**
+ * Reserva hecha y, tras la primera reserva, «¿Te recordamos tu clase?» y «Pon LÜMA en tu inicio» (lecturas 12 a 14).
+ * Celular: lo que sigue sale solo cuando termina la entrada. Computadora: al dejar la ventana, y luego sigue a donde iba.
+ */
+export function ReservaHecha({ hecha, name }: { hecha: Hecha; name: string }) {
+  const desktop = useDesktop();
+  const router = useRouter();
+  const device = useInstallDevice();
+  const [ventana, setVentana] = useState(true);
+  const [paso, setPaso] = useState<'nada' | 'avisos' | 'instalar'>('nada');
+  const [destino, setDestino] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (desktop !== false || !hecha.first) return;
+    const t = setTimeout(() => {
+      if (puedePreguntarAvisos() && !visto('recordatorio')) setPaso('avisos');
+      else if (device !== null && !visto('instalar')) setPaso('instalar');
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [desktop, hecha.first, device]);
+
+  function leave(to: string) {
+    setVentana(false);
+    if (hecha.first && puedePreguntarAvisos() && !visto('recordatorio')) {
+      setDestino(to);
+      setPaso('avisos');
+    } else {
+      router.push(to);
+    }
+  }
+
+  function avisosListos() {
+    marcarVisto('recordatorio');
+    if (desktop) {
+      setPaso('nada');
+      router.push(destino ?? `/?dia=${hecha.date}`);
+      return;
+    }
+    setPaso(device !== null && !visto('instalar') ? 'instalar' : 'nada');
+  }
+
+  function instalarListo() {
+    marcarVisto('instalar');
+    setPaso('nada');
+  }
+
+  return (
+    <>
+      <HechaCelular hecha={hecha} name={name} device={device} onInstalar={() => setPaso('instalar')} />
+      {desktop ? (
+        <>
+          <HechaVentana hecha={hecha} name={name} open={ventana} onLeave={leave} />
+          {ventana ? <Papelitos /> : null}
+        </>
+      ) : null}
+      <TeRecordamos open={paso === 'avisos'} desktop={desktop === true} hecha={hecha} onDone={avisosListos} />
+      {device ? <PonLumaSheet open={paso === 'instalar'} device={device} onClose={instalarListo} /> : null}
+    </>
+  );
+}

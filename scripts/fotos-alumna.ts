@@ -2,12 +2,17 @@
  * La foto fija de la app de la alumna (public/reservas), a partir de las de la web. Se corre a mano cuando cambie:
  *   pnpm exec tsx scripts/fotos-alumna.ts <carpeta de la web>
  * - estudio-arcos.webp: la columna del estudio en el horario sin cuenta de computadora (`pubPc` en el diseño).
+ * - fundadoras.webp: la foto del boleto de Reserva hecha.
  */
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import sharp from 'sharp';
 
-const FOTOS = [['public/images/studio/studio-arcos.webp', 'estudio-arcos.webp', 900]] as const;
+const FOTOS = [
+  ['public/images/studio/studio-arcos.webp', 'estudio-arcos.webp', 900],
+  // El boleto de Reserva hecha (`fundadoras.webp` del diseño: dos amigas brindando en el estudio).
+  ['public/images/estudio/fundadoras-estudio-pilates.webp', 'fundadoras.webp', 900],
+] as const;
 
 async function main() {
   const web = process.argv[2];
