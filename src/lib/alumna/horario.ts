@@ -48,7 +48,7 @@ export type DayParts = {
   /** «Noviembre 2026». */
   month: string;
 };
-export type DayView = DayParts & { classes: ClassView[]; /** Tiene una clase suya ese día. */ mine: boolean };
+export type DayView = DayParts & { classes: ClassView[]; /** Tiene ese día una clase suya que todavía no empieza (estado `mia`); una suya que ya pasó no cuenta. */ mine: boolean };
 export type Horario = {
   today: string;
   days: DayView[];

@@ -30,6 +30,18 @@ describe('la cuenta de lugares', () => {
     expect(await takenReformers(db, [])).toEqual(new Map());
   });
 
+  it('con `now`, una oferta sin hora de vencimiento sigue apartando (el reloj nunca la vence)', async () => {
+    const db = await createTestDb();
+    const studio = await makeStudio(db);
+    const now = at('2026-11-30', '07:12');
+    const cls = await makeClass(db, studio, '2026-11-30', '10:00');
+    const ana = await makeStudent(db, 'Ana');
+    await db.insert(waitlistEntry).values({ id: randomUUID(), classId: cls, studentId: ana, status: 'ofrecida', reformerId: studio.reformers[1].id, offeredAt: now, offerExpiresAt: null });
+
+    expect([...(await takenReformers(db, [cls], { now })).get(cls)!]).toEqual([studio.reformers[1].id]);
+    expect([...(await takenReformers(db, [cls])).get(cls)!]).toEqual([studio.reformers[1].id]);
+  });
+
   it('un reformer fuera de uso no es lugar', async () => {
     const db = await createTestDb();
     const studio = await makeStudio(db);

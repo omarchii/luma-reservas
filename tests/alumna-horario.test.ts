@@ -161,6 +161,23 @@ describe('el horario de la semana', () => {
     expect(h.days[0].mine).toBe(false);
   });
 
+  it('a las 23:30 de Cancún (en UTC ya es mañana), hoy sigue siendo el día de Cancún', async () => {
+    const tarde = await createTestDb();
+    const s = await makeStudio(tarde);
+    const now = at('2026-11-30', '23:30');
+    expect(now.toISOString().slice(0, 10)).toBe('2026-12-01');
+    const hoy = await makeClass(tarde, s, '2026-11-30', '20:00');
+    const manana = await makeClass(tarde, s, '2026-12-01', '20:00');
+    const h = await loadHorario(tarde, null, now, { storage });
+    expect(h.today).toBe('2026-11-30');
+    expect(h.days.map((d) => [d.date, d.title])).toEqual([
+      ['2026-11-30', 'Hoy, lunes 30'],
+      ['2026-12-01', 'Martes 1'],
+    ]);
+    expect(h.days[0].classes.map((c) => [c.id, c.date, c.time, c.turno, c.state])).toEqual([[hoy, '2026-11-30', '20:00', 'tarde', 'paso']]);
+    expect(h.days[1].classes.map((c) => [c.id, c.date, c.time, c.turno, c.state])).toEqual([[manana, '2026-12-01', '20:00', 'tarde', 'libre']]);
+  });
+
   it('sin clases, sin días', async () => {
     const vacia = await createTestDb();
     const h = await loadHorario(vacia, null, NOW, { storage });

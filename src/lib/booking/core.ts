@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
@@ -175,8 +175,14 @@ export async function availablePackage(db: DbOrTx, studentId: string, localDate:
  * Los reformers ocupados de cada clase: los de sus reservas en pie y los apartados por una oferta.
  * Es la única cuenta de lugares del sistema: la usan reservar (`freeReformers`), el horario y Elegir lugar (2c).
  * Con `now`, una oferta vencida ya no aparta (para lo que solo lee y no puede vencerla); sin `now`, cuenta toda oferta
- * en pie (las operaciones vencen antes las suyas con `expireDueOffers`). El 3 suma aquí el lugar apartado mientras
+ * en pie (las operaciones vencen antes las suyas con `expireDueOffers`). Una oferta sin hora de vencimiento sigue
+ * apartando también con `now`, porque `expireDueOffers` nunca la vence. El 3 suma aquí el lugar apartado mientras
  * paga (regla 14 de la spec).
+ *
+ * Caso pasajero, a propósito: con `now`, el horario deja de contar una oferta recién vencida y enseña ese lugar libre.
+ * Pero si en esa clase hay alguien «esperando», `book` vence la oferta y le pasa el lugar a la siguiente de la fila
+ * (`offerFreePlaces`), así que contesta `ClassFullError`. Dura hasta que pasa el reloj (cada minuto); en pantalla lo
+ * cubre la lectura 10 del plan del 2c.
  */
 export async function takenReformers(db: DbOrTx, classIds: string[], opts: { now?: Date } = {}): Promise<Map<string, Set<string>>> {
   const out = new Map(classIds.map((id) => [id, new Set<string>()]));
@@ -188,7 +194,7 @@ export async function takenReformers(db: DbOrTx, classIds: string[], opts: { now
   const held = await db
     .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
     .from(waitlistEntry)
-    .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? gt(waitlistEntry.offerExpiresAt, opts.now) : undefined));
+    .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, opts.now)) : undefined));
   for (const r of [...booked, ...held]) if (r.reformerId) out.get(r.classId)?.add(r.reformerId);
   return out;
 }
