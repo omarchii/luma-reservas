@@ -1,0 +1,191 @@
+import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { booking, classSession, reformer, teamMember } from '@/db/schema';
+import { coachFirstName, coachShortName } from '@/lib/booking/coach-name';
+import { HOLDING, takenReformers } from '@/lib/booking/core';
+import { bookingWindow } from '@/lib/booking/decide';
+import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
+import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
+import { photoViews } from '@/lib/photos/service';
+import { getPhotoStorage, type PhotoStorage } from '@/lib/photos/storage';
+
+/*
+ * El horario de la semana, como lo pintan las pantallas de la alumna (spec 2A, sección 5, «Horario y reservar»).
+ * Solo lee: lo que decide (¿puede reservar?, ¿qué paquete?) es del módulo de reglas (src/lib/booking/).
+ * Todo lo que sale de aquí se puede mandar al navegador (sin fechas de JavaScript), con sus textos ya puestos:
+ * las piezas del navegador solo importan de aquí los tipos (`import type`), porque este archivo lee la base.
+ */
+
+export type CoachView = { id: string; name: string; short: string; first: string; photo: string | null };
+export type ClassState = 'libre' | 'ultimo' | 'llena' | 'mia' | 'cerrada' | 'paso';
+export type ClassView = {
+  id: string;
+  date: string;
+  /** Hora de Cancún: "08:00". */
+  time: string;
+  coachId: string;
+  turno: 'manana' | 'tarde';
+  free: number;
+  state: ClassState;
+  /** Su reformer, si la clase es suya. */
+  myReformer: number | null;
+  /** Lo que dice en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3». */
+  label: string;
+};
+export type DayParts = {
+  date: string;
+  /** «HOY», «MAR». */
+  tag: string;
+  day: number;
+  /** «Hoy, lunes 30», «Martes 1». */
+  title: string;
+  /** «Hoy 30», «Mar 1». */
+  short: string;
+  /** «Hoy · lunes 30», «Martes 1». */
+  eyebrow: string;
+  /** «Lunes 30 de noviembre». */
+  long: string;
+  /** «Noviembre 2026». */
+  month: string;
+};
+export type DayView = DayParts & { classes: ClassView[]; /** Tiene una clase suya ese día. */ mine: boolean };
+export type Horario = {
+  today: string;
+  days: DayView[];
+  coaches: CoachView[];
+  /** «30 nov – 5 dic» (computadora). */
+  range: string;
+  /** «Noviembre y diciembre» y «Semana del 30 al 5» (celular, por semana). */
+  week: { eyebrow: string; title: string };
+};
+
+const DOW = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
+const DOW_LARGO = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const parts = (date: string) => date.split('-').map(Number) as [number, number, number];
+
+/** Cómo se nombra un día en cada lugar de las pantallas. `today` es el día de Cancún de hoy. */
+export function dayParts(date: string, today: string): DayParts {
+  const w = weekdayOf(date);
+  const [y, m, d] = parts(date);
+  const hoy = date === today;
+  return {
+    date,
+    tag: hoy ? 'HOY' : DOW[w],
+    day: d,
+    title: hoy ? `Hoy, ${DOW_LARGO[w]} ${d}` : `${cap(DOW_LARGO[w])} ${d}`,
+    short: hoy ? `Hoy ${d}` : `${cap(DOW[w].toLowerCase())} ${d}`,
+    eyebrow: hoy ? `Hoy · ${DOW_LARGO[w]} ${d}` : `${cap(DOW_LARGO[w])} ${d}`,
+    long: `${cap(DOW_LARGO[w])} ${d} de ${MESES[m - 1]}`,
+    month: `${cap(MESES[m - 1])} ${y}`,
+  };
+}
+
+/** «30 nov – 5 dic»; en el mismo mes, «7 – 12 dic». */
+export function rangeLabel(first: string, last: string): string {
+  const [, m1, d1] = parts(first);
+  const [, m2, d2] = parts(last);
+  return m1 === m2 ? `${d1} – ${d2} ${MES_CORTO[m2 - 1]}` : `${d1} ${MES_CORTO[m1 - 1]} – ${d2} ${MES_CORTO[m2 - 1]}`;
+}
+
+/** Arriba del cuadro de la semana en celular: «Noviembre y diciembre» y «Semana del 30 al 5». */
+export function weekTitle(first: string, last: string): { eyebrow: string; title: string } {
+  const [, m1, d1] = parts(first);
+  const [, m2, d2] = parts(last);
+  return { eyebrow: m1 === m2 ? cap(MESES[m1 - 1]) : `${cap(MESES[m1 - 1])} y ${MESES[m2 - 1]}`, title: `Semana del ${d1} al ${d2}` };
+}
+
+/** El estado de una clase en el horario (lectura 5). */
+export function classState(c: { startsAt: Date; free: number; mine: number | null }, now: Date, rules: Pick<BookingRules, 'abreDias' | 'cierraMinutos'>): ClassState {
+  if (now.getTime() >= c.startsAt.getTime()) return 'paso';
+  if (c.mine !== null) return 'mia';
+  if (bookingWindow(c.startsAt, now, rules) === 'cerrada') return 'cerrada';
+  if (c.free <= 0) return 'llena';
+  return c.free === 1 ? 'ultimo' : 'libre';
+}
+
+/** Lo que dice una clase en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3». */
+export function stateLabel(c: Pick<ClassView, 'state' | 'free' | 'myReformer'>): string {
+  switch (c.state) {
+    case 'mia':
+      return `Tu lugar · ${c.myReformer}`;
+    case 'ultimo':
+      return 'Último lugar';
+    case 'llena':
+      return 'Llena';
+    case 'paso':
+      return 'Ya pasó';
+    case 'cerrada':
+      return 'Ya cerró';
+    default:
+      return `${c.free} lugares`;
+  }
+}
+
+/** Las coaches, con su nombre corto y la foto de su ficha (la chica). En el orden en que se piden. */
+export async function coachViews(db: DbOrTx, ids: string[], storage: Pick<PhotoStorage, 'url'> = getPhotoStorage()): Promise<CoachView[]> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return [];
+  const rows = await db.select({ id: teamMember.id, name: teamMember.name, photoId: teamMember.photoId }).from(teamMember).where(inArray(teamMember.id, unique));
+  const photos = await photoViews(db, storage, rows.map((r) => r.photoId));
+  const byId = new Map(
+    rows.map((r) => [r.id, { id: r.id, name: r.name, short: coachShortName(r.name), first: coachFirstName(r.name), photo: (r.photoId ? photos.get(r.photoId)?.small : null) ?? null }]),
+  );
+  return unique.map((id) => byId.get(id)).filter((c): c is CoachView => !!c);
+}
+
+const turnoOf = (time: string): ClassView['turno'] => (Number(time.slice(0, 2)) < 14 ? 'manana' : 'tarde');
+
+/**
+ * El horario de hoy a hoy + abreDias: todo lo que ya se puede reservar (lectura 1; la misma cuenta que `bookingWindow`).
+ * Con `studentId`, sus clases salen como suyas.
+ */
+export async function loadHorario(db: DbOrTx, studentId: string | null, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'>; rules?: BookingRules } = {}): Promise<Horario> {
+  const rules = opts.rules ?? (await getBookingRules(db));
+  const today = studioDate(now);
+  const last = addDays(today, rules.abreDias);
+  const rows = await db
+    .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId })
+    .from(classSession)
+    .where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, today), lte(classSession.localDate, last)))
+    .orderBy(asc(classSession.startsAt));
+  if (rows.length === 0) return { today, days: [], coaches: [], range: '', week: { eyebrow: '', title: '' } };
+
+  const ids = rows.map((r) => r.id);
+  const inUse = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
+  // La única cuenta de lugares. Con `now`, una oferta vencida no aparta su reformer aunque el reloj aún no la haya
+  // marcado (spec, sección 2, «El reloj»).
+  const taken = await takenReformers(db, ids, { now });
+  const mine = studentId
+    ? await db
+        .select({ classId: booking.classId, number: reformer.number })
+        .from(booking)
+        .innerJoin(reformer, eq(reformer.id, booking.reformerId))
+        .where(and(eq(booking.studentId, studentId), inArray(booking.classId, ids), inArray(booking.status, HOLDING)))
+    : [];
+
+  const myReformer = new Map(mine.map((m) => [m.classId, m.number]));
+
+  const days: DayView[] = [];
+  for (const r of rows) {
+    const busy = taken.get(r.id)!;
+    const free = inUse.filter((x) => !busy.has(x.id)).length;
+    const own = myReformer.get(r.id) ?? null;
+    const time = studioTime(r.startsAt);
+    const state = classState({ startsAt: r.startsAt, free, mine: own }, now, rules);
+    const view: ClassView = { id: r.id, date: r.localDate, time, coachId: r.coachId, turno: turnoOf(time), free, state, myReformer: own, label: stateLabel({ state, free, myReformer: own }) };
+    let day = days.at(-1);
+    if (!day || day.date !== r.localDate) {
+      day = { ...dayParts(r.localDate, today), classes: [], mine: false };
+      days.push(day);
+    }
+    day.classes.push(view);
+    if (view.state === 'mia') day.mine = true;
+  }
+
+  const first = days[0].date;
+  const end = days.at(-1)!.date;
+  return { today, days, coaches: await coachViews(db, rows.map((r) => r.coachId), opts.storage), range: rangeLabel(first, end), week: weekTitle(first, end) };
+}

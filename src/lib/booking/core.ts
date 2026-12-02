@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, reformer, student, studentNotification, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
@@ -171,19 +171,33 @@ export async function availablePackage(db: DbOrTx, studentId: string, localDate:
   return pickPackage(await loadPackages(db, studentId), localDate, await usedThatDay(db, studentId, localDate), rules);
 }
 
+/**
+ * Los reformers ocupados de cada clase: los de sus reservas en pie y los apartados por una oferta.
+ * Es la única cuenta de lugares del sistema: la usan reservar (`freeReformers`), el horario y Elegir lugar (2c).
+ * Con `now`, una oferta vencida ya no aparta (para lo que solo lee y no puede vencerla); sin `now`, cuenta toda oferta
+ * en pie (las operaciones vencen antes las suyas con `expireDueOffers`). El 3 suma aquí el lugar apartado mientras
+ * paga (regla 14 de la spec).
+ */
+export async function takenReformers(db: DbOrTx, classIds: string[], opts: { now?: Date } = {}): Promise<Map<string, Set<string>>> {
+  const out = new Map(classIds.map((id) => [id, new Set<string>()]));
+  if (classIds.length === 0) return out;
+  const booked = await db
+    .select({ classId: booking.classId, reformerId: booking.reformerId })
+    .from(booking)
+    .where(and(inArray(booking.classId, classIds), inArray(booking.status, HOLDING)));
+  const held = await db
+    .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
+    .from(waitlistEntry)
+    .where(and(inArray(waitlistEntry.classId, classIds), eq(waitlistEntry.status, 'ofrecida'), opts.now ? gt(waitlistEntry.offerExpiresAt, opts.now) : undefined));
+  for (const r of [...booked, ...held]) if (r.reformerId) out.get(r.classId)?.add(r.reformerId);
+  return out;
+}
+
 /** Los reformers en uso que nadie tiene en esa clase: ni reservados ni apartados por una oferta. En orden. */
 export async function freeReformers(db: DbOrTx, classId: string): Promise<{ id: string; number: number }[]> {
   const all = await db.select({ id: reformer.id, number: reformer.number }).from(reformer).where(eq(reformer.inUse, true)).orderBy(reformer.number);
-  const taken = await db
-    .select({ id: booking.reformerId })
-    .from(booking)
-    .where(and(eq(booking.classId, classId), inArray(booking.status, HOLDING)));
-  const held = await db
-    .select({ id: waitlistEntry.reformerId })
-    .from(waitlistEntry)
-    .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.status, 'ofrecida')));
-  const busy = new Set([...taken, ...held].map((r) => r.id));
-  return all.filter((r) => !busy.has(r.id));
+  const taken = (await takenReformers(db, [classId])).get(classId)!;
+  return all.filter((r) => !taken.has(r.id));
 }
 
 /** El número de un reformer. */
