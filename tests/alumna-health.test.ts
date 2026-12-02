@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { student, studentHealth } from '@/db/schema';
-import { getHealth, needsHealthPrompt, saveHealth, skipHealth } from '@/lib/alumna/health';
+import { getHealth, needsHealthPrompt, saveHealth, skipHealth, withdrawHealth } from '@/lib/alumna/health';
 import { HEALTH_CONSENT_VERSION } from '@/lib/alumna/legal';
 import { loadAlumna } from '@/lib/alumna/student';
 import { createTestDb } from './helpers/db';
@@ -121,5 +123,66 @@ describe('saltar lo de salud', () => {
     await skipHealth(db, id, NOW);
     await skipHealth(db, id, LATER);
     expect((await asked())?.toISOString()).toBe(NOW.toISOString());
+  });
+});
+
+describe('borrar mis datos de salud', () => {
+  it('deja lesión y embarazo como «no contestó», retira el permiso y conserva el contacto de emergencia', async () => {
+    await saveHealth(db, id, SALUD, NOW);
+    expect(await withdrawHealth(db, id, LATER)).toBe(true);
+    const h = await row();
+    expect(h).toMatchObject({ hasInjury: null, injury: '', pregnant: null, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 310 2244', consentVersion: HEALTH_CONSENT_VERSION });
+    // La fecha en que lo dio se queda (el check de la tabla la pide para retirarlo); se anota cuándo lo retiró.
+    expect(h.consentAt?.toISOString()).toBe(NOW.toISOString());
+    expect(h.consentWithdrawnAt?.toISOString()).toBe(LATER.toISOString());
+    expect(await getHealth(db, id)).toEqual({ hasInjury: null, injury: '', pregnant: null, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 310 2244', consentAt: null });
+  });
+
+  it('con el permiso retirado, nadie lee lesión ni embarazo aunque quedara algo en la base, y borrar lo limpia', async () => {
+    await saveHealth(db, id, SALUD, NOW);
+    // Como si algo se hubiera quedado: la fila con el permiso retirado pero con sus respuestas.
+    await db.update(studentHealth).set({ consentWithdrawnAt: LATER }).where(eq(studentHealth.studentId, id));
+    expect(await getHealth(db, id)).toEqual({ hasInjury: null, injury: '', pregnant: null, emergencyName: 'Laura Martínez', emergencyPhone: '+52 998 310 2244', consentAt: null });
+    // «Borrar» borra de verdad, aunque el permiso ya estuviera retirado; la fecha en que lo retiró se queda.
+    expect(await withdrawHealth(db, id, new Date('2026-12-09T15:00:00Z'))).toBe(true);
+    expect(await row()).toMatchObject({ hasInjury: null, injury: '', pregnant: null });
+    expect((await row()).consentWithdrawnAt?.toISOString()).toBe(LATER.toISOString());
+  });
+
+  it('sin datos guardados no hace nada', async () => {
+    expect(await withdrawHealth(db, id, NOW)).toBe(false);
+    expect(await row()).toBeUndefined();
+  });
+
+  it('borrar dos veces conserva la primera fecha', async () => {
+    await saveHealth(db, id, SALUD, NOW);
+    await withdrawHealth(db, id, LATER);
+    expect(await withdrawHealth(db, id, new Date('2026-12-09T15:00:00Z'))).toBe(true);
+    expect((await row()).consentWithdrawnAt?.toISOString()).toBe(LATER.toISOString());
+  });
+
+  it('no se le vuelve a pedir Conócete', async () => {
+    await saveHealth(db, id, SALUD, NOW);
+    await withdrawHealth(db, id, LATER);
+    expect((await asked())?.toISOString()).toBe(NOW.toISOString());
+    expect(needsHealthPrompt((await loadAlumna(db, id))!)).toBe(false);
+  });
+
+  it('después de borrar, guardar de nuevo da el permiso con fecha nueva', async () => {
+    await saveHealth(db, id, SALUD, NOW);
+    await withdrawHealth(db, id, LATER);
+    const NEXT = new Date('2026-12-09T15:00:00Z');
+    await saveHealth(db, id, { ...SALUD, hasInjury: false, injury: '' }, NEXT);
+    expect(await getHealth(db, id)).toMatchObject({ hasInjury: false, pregnant: false, consentAt: NEXT });
+    expect((await row()).consentWithdrawnAt).toBeNull();
+  });
+});
+
+describe('quién lee lo de salud', () => {
+  it('solo src/lib/alumna/health.ts toca la tabla de salud: así el permiso retirado vale para todos', () => {
+    const src = join(__dirname, '..', 'src');
+    const files = (readdirSync(src, { recursive: true }) as string[]).map((f) => f.replaceAll('\\', '/')).filter((f) => /\.(ts|tsx)$/.test(f));
+    const readers = files.filter((f) => !f.startsWith('db/schema/') && /\bstudentHealth\b|student_health/.test(readFileSync(join(src, f), 'utf8')));
+    expect(readers).toEqual(['lib/alumna/health.ts']);
   });
 });
