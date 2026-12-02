@@ -23,6 +23,21 @@ const BY_CODE: Record<string, string> = {
   DEMASIADOS_CODIGOS: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.',
 };
 
+/** Qué aviso sale al regresar de Google a Entrar con `?error=…`. */
+export type GoogleError = 'pausa' | 'fallo' | null;
+
+/**
+ * Better Auth regresa de Google a nuestro errorCallbackURL con `?error=<código>`. Una cuenta en pausa llega con el
+ * código propio (ALUMNA_AUTH_ERRORS.inactive, que lanza la red de seguridad de src/lib/alumna-auth.ts); cualquier
+ * otro código (unable_to_create_user, access_denied, invalid_code…) es un fallo de Google, si Google está encendido.
+ */
+export function googleReturn(error: string | string[] | undefined, googleOn: boolean): GoogleError {
+  const code = Array.isArray(error) ? error[0] : error;
+  if (!code) return null;
+  if (code === 'CUENTA_DESACTIVADA') return 'pausa';
+  return googleOn ? 'fallo' : null;
+}
+
 /** Un error de entrar, en palabras para la alumna. */
 export function authMessage(error: AuthError): string {
   if (error.code && BY_CODE[error.code]) return BY_CODE[error.code];

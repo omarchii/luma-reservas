@@ -3,6 +3,7 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { ASheet, type ASheetSize } from '@/components/alumna/sheet';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
+import type { GoogleError } from '@/lib/alumna/auth-messages';
 import type { FirstTimeStep } from '@/lib/alumna/first-time';
 import type { InApp } from '@/lib/alumna/in-app';
 import { entryStateAction } from '../_acciones/entrada';
@@ -42,7 +43,8 @@ type Props = {
   next: string;
   google: boolean;
   inApp: InApp;
-  googleFailed: boolean;
+  /** Regresó de Google con un error: su cuenta está en pausa o Google falló. */
+  googleError: GoogleError;
   /** Ya tiene sesión y le falta un paso: empieza en ese paso. */
   start: { account: Account; step: FirstTimeStep } | null;
   /** El horario sin cuenta, que se ve detrás. */
@@ -50,9 +52,9 @@ type Props = {
   consentText: string;
 };
 
-export function EntrarFlow({ next, google, inApp, googleFailed: googleFailedAtLoad, start, backdrop, consentText }: Props) {
+export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad, start, backdrop, consentText }: Props) {
   // El aviso de Google solo sale al regresar de Google; al pedir un código ya no vuelve.
-  const [googleFailed, setGoogleFailed] = useState(googleFailedAtLoad);
+  const [googleError, setGoogleError] = useState(googleErrorAtLoad);
   const [view, setView] = useState<View>(start ? { kind: 'paso', step: start.step } : { kind: 'correo' });
   const [email, setEmail] = useState(start?.account.email ?? '');
   const [account, setAccount] = useState<Account>(start?.account ?? { email: '', name: '', lastName: '' });
@@ -97,11 +99,11 @@ export function EntrarFlow({ next, google, inApp, googleFailed: googleFailedAtLo
             onEmail={setEmail}
             onSent={(value) => {
               setEmail(value);
-              setGoogleFailed(false);
+              setGoogleError(null);
               setView({ kind: 'codigo' });
             }}
             next={next}
-            googleFailed={googleFailed}
+            googleError={googleError}
           />
         ) : null}
         {view.kind === 'codigo' ? <CodeStep email={email} onChangeEmail={() => setView({ kind: 'correo' })} onEntered={advance} /> : null}

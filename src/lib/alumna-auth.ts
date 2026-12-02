@@ -140,10 +140,15 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       },
       session: {
         create: {
-          // Red de seguridad para Google: una cuenta desactivada no abre sesión.
+          // Red de seguridad para Google (y para cualquier otra vía): una cuenta desactivada no abre sesión.
+          // Se lanza el error en vez de regresar `false`: la sesión tampoco se crea, y la vuelta de Google
+          // (better-auth/dist/api/routes/callback.mjs, el catch de handleOAuthUserInfo) convierte un APIError con
+          // `code` en `?error=<code>` hacia el errorCallbackURL. Con `false` llegaba un genérico (unable_to_create_session)
+          // y Entrar no podía decirle que su cuenta está en pausa. Su identidad ya la comprobó Google: decírselo no revela nada.
           before: async (s) => {
             const [row] = await database.select({ active: student.active }).from(student).where(eq(student.id, s.userId));
-            if (!row || !row.active) return false;
+            if (!row) return false;
+            if (!row.active) throw new APIError('FORBIDDEN', { code: ALUMNA_AUTH_ERRORS.inactive, message: 'Cuenta desactivada' });
           },
         },
       },

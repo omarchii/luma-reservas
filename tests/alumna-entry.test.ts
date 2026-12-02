@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { authMessage } from '@/lib/alumna/auth-messages';
+import { ALUMNA_AUTH_ERRORS } from '@/lib/alumna-auth';
+import { authMessage, googleReturn } from '@/lib/alumna/auth-messages';
 import { inAppBrowser } from '@/lib/alumna/in-app';
 import { safeReturn } from '@/lib/alumna/safe-return';
 
@@ -64,5 +65,30 @@ describe('lo que se le dice cuando algo no sale al entrar', () => {
     [{}, 'Parece que no hay internet. Revisa tu conexión y vuelve a intentar.'],
   ])('%j', (error, message) => {
     expect(authMessage(error)).toBe(message);
+  });
+});
+
+describe('al regresar de Google con un error', () => {
+  it('la cuenta en pausa tiene su propio aviso', () => {
+    expect(googleReturn(ALUMNA_AUTH_ERRORS.inactive, true)).toBe('pausa');
+  });
+
+  it.each(['unable_to_create_user', 'access_denied', 'invalid_code', 'email_not_verified', 'cualquier-cosa'])('%s es un fallo de Google', (error) => {
+    expect(googleReturn(error, true)).toBe('fallo');
+  });
+
+  it('sin error no hay aviso', () => {
+    expect(googleReturn(undefined, true)).toBeNull();
+    expect(googleReturn('', true)).toBeNull();
+  });
+
+  it('sin Google encendido, un error cualquiera no dice nada', () => {
+    expect(googleReturn('access_denied', false)).toBeNull();
+  });
+
+  // /entrar?error=a&error=b llega como lista: vale el primero.
+  it('con dos errores en la dirección, vale el primero', () => {
+    expect(googleReturn([ALUMNA_AUTH_ERRORS.inactive, 'x'], true)).toBe('pausa');
+    expect(googleReturn(['x', ALUMNA_AUTH_ERRORS.inactive], true)).toBe('fallo');
   });
 });

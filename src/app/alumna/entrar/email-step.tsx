@@ -6,7 +6,7 @@ import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { GOOGLE_FAILED, authMessage, type AuthError } from '@/lib/alumna/auth-messages';
+import { ACCOUNT_PAUSED, GOOGLE_FAILED, authMessage, type AuthError, type GoogleError } from '@/lib/alumna/auth-messages';
 import type { InApp } from '@/lib/alumna/in-app';
 import { LegalLine } from './legal-line';
 
@@ -34,17 +34,18 @@ type Props = {
   onSent: (email: string) => void;
   /** A dónde va al terminar: Google regresa a /entrar con este destino. */
   next: string;
-  googleFailed: boolean;
+  /** Regresó de Google con un error: su cuenta está en pausa o Google falló. */
+  googleError: GoogleError;
 };
 
 /**
  * Entrar (renglón 2 de computadora, con `ELECCIONES-V7.md`): una sola bienvenida para quien ya tiene cuenta y para
  * quien llega por primera vez. Primero el correo, después Google, y lo legal abajo. Sin foto.
  */
-export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleFailed }: Props) {
+export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleError }: Props) {
   const [busy, setBusy] = useState<'correo' | 'google' | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(googleFailed ? GOOGLE_FAILED : null);
+  const [notice, setNotice] = useState<string | null>(googleError === 'pausa' ? ACCOUNT_PAUSED : googleError === 'fallo' ? GOOGLE_FAILED : null);
 
   async function send(e: FormEvent) {
     e.preventDefault();
