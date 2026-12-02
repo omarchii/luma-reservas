@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { setting, studentPackage } from '@/db/schema';
 import { loadEspera, loadFilas, ofertaUsa } from '@/lib/alumna/espera';
+import { loadHorario } from '@/lib/alumna/horario';
+import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
@@ -221,6 +223,31 @@ describe('con la base', () => {
       await liberar();
       const [fila] = await loadFilas(db, ili, T);
       expect(fila).toMatchObject({ entryId, estado: 'esperando', oferta: null });
+    });
+  });
+
+  describe('Mis clases y el horario', () => {
+    it('Mis clases trae sus filas, como loadFilas, y la hora del servidor', async () => {
+      await join(sofia);
+      const m = await loadMisClases(db, sofia, NOW);
+      expect(m.espera).toEqual(await loadFilas(db, sofia, NOW));
+      expect(m.espera.map((f) => f.classId)).toEqual([cls]);
+      expect(m.ahora).toBe(NOW.toISOString());
+    });
+
+    it('el horario dice en qué listas está: esperando u ofrecida; nada en las demás ni sin cuenta', async () => {
+      const otra = await makeClass(db, studio, '2026-11-25', '19:00');
+      await join(sofia);
+      const de = async (id: string, now: Date, quien: string | null = sofia) =>
+        (await loadHorario(db, quien, now, { storage })).days.flatMap((d) => d.classes).find((c) => c.id === id)!;
+      expect(await de(cls, NOW)).toMatchObject({ state: 'llena', lista: 'esperando' });
+      expect((await de(otra, NOW)).lista).toBeNull();
+      expect((await de(cls, NOW, null)).lista).toBeNull();
+      await liberar();
+      // Su reformer apartado sigue contando como ocupado (lectura 11): la clase se ve llena, con su oferta.
+      expect(await de(cls, new Date(T.getTime() + MIN))).toMatchObject({ state: 'llena', lista: 'ofrecida' });
+      // Pasada su hora, ya no.
+      expect((await de(cls, new Date(T.getTime() + 31 * MIN))).lista).toBeNull();
     });
   });
 });

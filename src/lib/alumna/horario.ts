@@ -1,6 +1,6 @@
-import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, lte, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, reformer, teamMember } from '@/db/schema';
+import { booking, classSession, reformer, teamMember, waitlistEntry } from '@/db/schema';
 import { coachFirstName, coachShortName } from '@/lib/booking/coach-name';
 import { HOLDING, takenReformers } from '@/lib/booking/core';
 import { bookingWindow } from '@/lib/booking/decide';
@@ -30,6 +30,8 @@ export type ClassView = {
   state: ClassState;
   /** Su reformer, si la clase es suya. */
   myReformer: number | null;
+  /** Si está en su lista de espera (2e-espera): anotada (`esperando`) o con una oferta que no ha pasado de su hora (`ofrecida`). */
+  lista: 'esperando' | 'ofrecida' | null;
   /** Lo que dice en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3». */
   label: string;
 };
@@ -164,6 +166,20 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
     : [];
 
   const myReformer = new Map(mine.map((m) => [m.classId, m.number]));
+  // Sus listas de espera (2e-espera). Una oferta pasada de su hora ya no cuenta, igual que en `takenReformers` con `now`.
+  const filas = studentId
+    ? await db
+        .select({ classId: waitlistEntry.classId, status: waitlistEntry.status })
+        .from(waitlistEntry)
+        .where(
+          and(
+            eq(waitlistEntry.studentId, studentId),
+            inArray(waitlistEntry.classId, ids),
+            or(eq(waitlistEntry.status, 'esperando'), and(eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now))),
+          ),
+        )
+    : [];
+  const lista = new Map(filas.map((f) => [f.classId, f.status as 'esperando' | 'ofrecida']));
 
   const days: DayView[] = [];
   for (const r of rows) {
@@ -172,7 +188,7 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
     const own = myReformer.get(r.id) ?? null;
     const time = studioTime(r.startsAt);
     const state = classState({ startsAt: r.startsAt, free, mine: own }, now, rules);
-    const view: ClassView = { id: r.id, date: r.localDate, time, coachId: r.coachId, turno: turnoOf(time), free, state, myReformer: own, label: stateLabel({ state, free, myReformer: own }) };
+    const view: ClassView = { id: r.id, date: r.localDate, time, coachId: r.coachId, turno: turnoOf(time), free, state, myReformer: own, lista: lista.get(r.id) ?? null, label: stateLabel({ state, free, myReformer: own }) };
     let day = days.at(-1);
     if (!day || day.date !== r.localDate) {
       day = { ...dayParts(r.localDate, today), classes: [], mine: false };
