@@ -3,7 +3,7 @@
 import { Clock } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { reservarAction } from '@/app/alumna/_acciones/horario';
 import { AButton, aButton } from '@/components/alumna/button';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
@@ -27,6 +27,8 @@ export function useReservar(clase: Clase) {
   const [llena, setLlena] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  /** Ya reservó y va camino a «Reserva hecha»: el botón sigue ocupado para que no reserve dos veces. */
+  const [hecha, setHecha] = useState(false);
 
   function reservar() {
     if (!chosen) return;
@@ -45,6 +47,7 @@ export function useReservar(clase: Clase) {
         setLlena(r.data.llena);
         return;
       }
+      setHecha(true);
       router.push(`/clase/${clase.id}/hecha`);
     });
   }
@@ -52,8 +55,9 @@ export function useReservar(clase: Clase) {
   const choose = (id: string) => {
     setChosen(id);
     setTomado(false);
+    setError(null);
   };
-  return { seats, chosen, choose, tomado, llena, error, pending, reservar };
+  return { seats, chosen, choose, tomado, llena, error, pending: pending || hecha, reservar };
 }
 
 /** El salón, la nota y el botón (`lugar()` y `railReservaPc` de pantallas.js). */
@@ -61,12 +65,21 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
   const [coach] = useHorarioParam('coach');
   // Si le ganaron el último lugar mientras confirmaba, la clase ya está llena aunque la página se haya abierto con lugar.
   const closed = r.llena ? 'Esta clase está llena.' : clase.closed;
+  // Si la clase se llenó mientras confirmaba, el botón que tenía el foco desaparece: el foco pasa a «Ver el horario».
+  const salida = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!r.llena) return;
+    salida.current?.focus();
+    // La hoja devuelve el foco a sí misma al perder el botón: se reafirma en el cuadro siguiente.
+    const frame = requestAnimationFrame(() => salida.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [r.llena]);
   if (closed) {
     return (
       <>
-        <ANotice>{closed}</ANotice>
-        <Link href={clase.mine ? '/mis-clases' : horarioHref(clase.date, coach)} className={aButton({ variant: 'outline', block: true })}>
-          {clase.mine ? 'Ver mis clases' : 'Ver el horario'}
+        <ANotice live>{closed}</ANotice>
+        <Link ref={salida} href={horarioHref(clase.date, coach)} className={aButton({ variant: 'outline', block: true })}>
+          Ver el horario
         </Link>
       </>
     );
@@ -111,10 +124,13 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
 export function LugarRail({ clase }: { clase: Clase }) {
   const r = useReservar(clase);
   const [coach] = useHorarioParam('coach');
+  // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón.
+  const titulo = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titulo.current?.focus(), []);
   return (
-    <section aria-labelledby="tu-reserva" className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div className="flex min-h-11 items-center justify-between gap-3">
-        <p id="tu-reserva" className={ET}>
+        <p className={ET}>
           Tu reserva
         </p>
         <Link href={horarioHref(clase.date, coach)} className={aTextLink}>
@@ -131,8 +147,10 @@ export function LugarRail({ clase }: { clase: Clase }) {
           </span>
         </span>
       </div>
-      <h2 className="font-heading text-xl leading-6">Elige tu lugar</h2>
+      <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">
+        Elige tu lugar
+      </h2>
       <LugarCuerpo clase={clase} r={r} />
-    </section>
+    </div>
   );
 }

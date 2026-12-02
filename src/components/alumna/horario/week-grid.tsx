@@ -93,7 +93,7 @@ function Celda({ day, c, quien, coach, href, selected }: { day: DayView; c: Clas
     );
   }
   return (
-    <span className={cn(CELDA, 'bg-background text-ink/35 lg:bg-transparent lg:text-ink/40')}>
+    <span className={cn(CELDA, 'bg-background text-ink/35 lg:bg-transparent lg:text-ink/65')}>
       <span aria-hidden className="lg:hidden">
         –
       </span>
