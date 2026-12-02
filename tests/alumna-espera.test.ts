@@ -250,6 +250,16 @@ describe('con la base', () => {
       // Pasada su hora, ya no.
       expect((await de(cls, new Date(T.getTime() + 31 * MIN))).lista).toBeNull();
     });
+
+    it('una clase que ya empezó no sale «en tu lista», aunque la fila siga abierta; con la reserva cerrada, sí', async () => {
+      await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 15 } });
+      await join(sofia);
+      const de = async (now: Date) => (await loadHorario(db, sofia, now, { storage })).days.flatMap((d) => d.classes).find((c) => c.id === cls)!;
+      // Ya cerrada la reserva pero sin empezar: sigue en su lista (una oferta en pie se puede tomar).
+      expect(await de(at('2026-11-25', '17:50'))).toMatchObject({ state: 'cerrada', lista: 'esperando' });
+      // Ya empezó: el reloj aún no cierra su fila, pero el horario ya no la marca.
+      expect(await de(at('2026-11-25', '18:05'))).toMatchObject({ state: 'paso', lista: null });
+    });
   });
 
   describe('anotarse, salir y tomar el lugar', () => {

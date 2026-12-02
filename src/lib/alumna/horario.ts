@@ -188,7 +188,9 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
     const own = myReformer.get(r.id) ?? null;
     const time = studioTime(r.startsAt);
     const state = classState({ startsAt: r.startsAt, free, mine: own }, now, rules);
-    const view: ClassView = { id: r.id, date: r.localDate, time, coachId: r.coachId, turno: turnoOf(time), free, state, myReformer: own, lista: lista.get(r.id) ?? null, label: stateLabel({ state, free, myReformer: own }) };
+    // Ya empezada, la fila ya no sirve aunque el reloj aún no la cierre. Con la reserva cerrada sí: una oferta en pie se toma.
+    const enLista = state === 'paso' ? null : (lista.get(r.id) ?? null);
+    const view: ClassView = { id: r.id, date: r.localDate, time, coachId: r.coachId, turno: turnoOf(time), free, state, myReformer: own, lista: enLista, label: stateLabel({ state, free, myReformer: own }) };
     let day = days.at(-1);
     if (!day || day.date !== r.localDate) {
       day = { ...dayParts(r.localDate, today), classes: [], mine: false };
