@@ -10,7 +10,7 @@ import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { emailChangedEmail } from '@/lib/email/templates';
-import { UserFacingError } from '@/lib/errors';
+import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { createRateLimiter } from '@/lib/rate-limit';
 import { parseInput } from '@/lib/validation';
 
@@ -56,6 +56,9 @@ function toUserError(err: unknown): never {
     if (code === 'INVALID_OTP' || code === 'OTP_EXPIRED' || code === 'TOO_MANY_ATTEMPTS') throw new UserFacingError(authMessage({ code }), 'otp');
     if (code === 'EMAIL_ALREADY_IN_USE' || err.body?.message === 'Email already in use') throw new UserFacingError(EMAIL_TAKEN, 'newEmail');
   }
+  // Dos confirmaron el mismo correo a la vez: las dos pasaron la revisión de Better Auth y la segunda chocó con el
+  // unique de student.email. Es lo mismo que «ya tiene cuenta» (y el error, que trae el correo, no va al registro).
+  if (isUniqueViolation(err)) throw new UserFacingError(EMAIL_TAKEN, 'newEmail');
   throw err;
 }
 

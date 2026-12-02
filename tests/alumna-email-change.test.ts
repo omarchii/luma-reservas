@@ -2,8 +2,9 @@ import { inspect } from 'node:util';
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { student } from '@/db/schema';
+import { student, studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
+import { authMessage } from '@/lib/alumna/auth-messages';
 import { CODES_PER_EMAIL } from '@/lib/alumna/code-limit';
 import { EMAIL_TAKEN, SAME_EMAIL, confirmEmailChange, createEmailChangeLimiter, requestEmailChange } from '@/lib/alumna/email-change';
 import { createTestDb } from './helpers/db';
@@ -144,12 +145,59 @@ describe('confirmar con el código', () => {
     expect(await email()).toBe(VIEJO);
   });
 
+  it('un código vencido lo dice junto al código', async () => {
+    const { headers, who } = await sofia();
+    await requestEmailChange(auth, createEmailChangeLimiter(), { who, raw: { newEmail: NUEVO }, headers });
+    const code = lastCode();
+    await db.update(studentVerification).set({ expiresAt: new Date(Date.now() - 1000) });
+    await expect(confirmEmailChange(auth, db, { who, raw: { newEmail: NUEVO, otp: code }, headers })).rejects.toMatchObject({
+      message: authMessage({ code: 'OTP_EXPIRED' }),
+      field: 'otp',
+    });
+    expect(await email()).toBe(VIEJO);
+  });
+
+  it('después de tres intentos equivocados el código ya no sirve, y lo dice junto al código', async () => {
+    const { headers, who } = await sofia();
+    await requestEmailChange(auth, createEmailChangeLimiter(), { who, raw: { newEmail: NUEVO }, headers });
+    const code = lastCode();
+    const wrong = code === '111111' ? '222222' : '111111';
+    for (let i = 0; i < 3; i++) await expect(confirmEmailChange(auth, db, { who, raw: { newEmail: NUEVO, otp: wrong }, headers })).rejects.toMatchObject({ field: 'otp' });
+    await expect(confirmEmailChange(auth, db, { who, raw: { newEmail: NUEVO, otp: code }, headers })).rejects.toMatchObject({
+      message: authMessage({ code: 'TOO_MANY_ATTEMPTS' }),
+      field: 'otp',
+    });
+    expect(await email()).toBe(VIEJO);
+  });
+
   it('si mientras tanto alguien se quedó con ese correo, lo dice', async () => {
     const { headers, who } = await sofia();
     await requestEmailChange(auth, createEmailChangeLimiter(), { who, raw: { newEmail: NUEVO }, headers });
     const code = lastCode();
     await enter(NUEVO);
     await expect(confirmEmailChange(auth, db, { who, raw: { newEmail: NUEVO, otp: code }, headers })).rejects.toMatchObject({ message: EMAIL_TAKEN, field: 'newEmail' });
+    expect(await db.select().from(student).where(eq(student.id, who.id))).toMatchObject([{ email: VIEJO }]);
+  });
+
+  it('si dos confirman el mismo correo a la vez, a la segunda le dice que ya tiene cuenta (sin anotar el correo)', async () => {
+    const { headers, who } = await sofia();
+    await requestEmailChange(auth, createEmailChangeLimiter(), { who, raw: { newEmail: NUEVO }, headers });
+    const code = lastCode();
+    await enter(NUEVO); // la otra ya se quedó con el correo...
+    // ...pero Better Auth la buscó antes de que llegara: pasa su revisión y choca con el unique de student.email (23505).
+    const { internalAdapter } = await auth.$context;
+    const find = internalAdapter.findUserByEmail.bind(internalAdapter);
+    const spyFind = vi.spyOn(internalAdapter, 'findUserByEmail').mockImplementation(async (e, opts) => (e === NUEVO ? null : find(e, opts)));
+    const spyLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await expect(confirmEmailChange(auth, db, { who, raw: { newEmail: NUEVO, otp: code }, headers })).rejects.toMatchObject({ message: EMAIL_TAKEN, field: 'newEmail' });
+      expect(spyFind.mock.calls.map((c) => c[0])).toContain(NUEVO);
+      const logged = spyLog.mock.calls.flat().map((a) => inspect(a, { depth: 5 })).join('\n');
+      expect(logged).not.toContain('sofia');
+    } finally {
+      spyFind.mockRestore();
+      spyLog.mockRestore();
+    }
     expect(await db.select().from(student).where(eq(student.id, who.id))).toMatchObject([{ email: VIEJO }]);
   });
 
