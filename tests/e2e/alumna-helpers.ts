@@ -71,7 +71,8 @@ export async function abrirUnaClase(page: Page, dia = 1) {
   const porDia = page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true });
   if ((await porDia.getAttribute('aria-pressed')) !== 'true') await porDia.click();
   await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(dia).click();
-  await page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
+  // En computadora el menú también tiene un «Reservar»: solo las clases de la página.
+  await page.getByRole('main').getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}/);
   return page.url();
 }

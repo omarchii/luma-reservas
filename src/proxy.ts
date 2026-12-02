@@ -1,6 +1,6 @@
 import { getSessionCookie } from 'better-auth/cookies';
 import { NextResponse, type NextRequest } from 'next/server';
-import { isAlumnaHost, requestHost, routeFor } from '@/lib/alumna/host';
+import { ALUMNA_PATH_HEADER, isAlumnaHost, requestHost, routeFor } from '@/lib/alumna/host';
 
 /** Una ruta que no existe: Next responde con «No encontramos esa página» y el código 404. */
 const NOT_FOUND = '/_no-existe';
@@ -18,7 +18,10 @@ export function proxy(request: NextRequest) {
   if (route.kind === 'rewrite') {
     const url = request.nextUrl.clone();
     url.pathname = route.to;
-    return NextResponse.rewrite(url);
+    // La ruta que pidió, para el `volver` de Entrar (plan del 2c, tarea 12). Se pone siempre: pisa la del navegador.
+    const headers = new Headers(request.headers);
+    headers.set(ALUMNA_PATH_HEADER, request.nextUrl.pathname + request.nextUrl.search);
+    return NextResponse.rewrite(url, { request: { headers } });
   }
 
   // Revisión optimista del panel: solo mira que exista la cookie de sesión. La revisión real

@@ -1,8 +1,11 @@
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
+import { safeReturn } from '@/lib/alumna/safe-return';
 import { loadSaldo, saldoTexto } from '@/lib/alumna/saldo';
 import { getAlumna } from '@/lib/alumna/session';
 
@@ -14,7 +17,11 @@ import { getAlumna } from '@/lib/alumna/session';
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const alumna = await getAlumna();
   if (!alumna) return children;
-  if (alumna.firstTime) redirect('/entrar');
+  if (alumna.firstTime) {
+    // Le falta un paso: a terminarlo, y de ahí de regreso a donde iba (safeReturn deja pasar solo rutas de la app).
+    const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
+    redirect(volver === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(volver)}`);
+  }
   const saldo = saldoTexto(await loadSaldo(db, alumna.id, new Date()));
   return (
     <>
