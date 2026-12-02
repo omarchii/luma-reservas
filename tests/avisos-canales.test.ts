@@ -11,6 +11,7 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
     ['reserva_cambiada', 'no_aplica', 'no_aplica', false],
     ['recordatorio', 'enviar', 'enviar', true],
     ['lugar_liberado', 'enviar', 'enviar', true],
+    ['lugar_para_todas', 'enviar', 'enviar', true],
     ['tiempo_acabado', 'no_aplica', 'enviar', false],
     ['clase_cancelada', 'enviar', 'enviar', false],
     ['pausa_aceptada', 'enviar', 'enviar', false],
@@ -39,6 +40,7 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
   it('cada tipo apaga los suyos en los dos canales', () => {
     expect(channelsFor('recordatorio', { ...todo, recordatorio: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
     expect(channelsFor('lugar_liberado', { ...todo, lugar: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('lugar_para_todas', { ...todo, lugar: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
     expect(channelsFor('tiempo_acabado', { ...todo, lugar: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
     expect(channelsFor('paquete_vence', { ...todo, paquete: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
     expect(channelsFor('pocas_clases', { ...todo, paquete: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
@@ -81,6 +83,11 @@ describe('el mensaje push (lectura 10)', () => {
     expect(fin).toMatchObject({ urgency: 'normal', topic: libre.topic });
     expect(JSON.parse(fin.payload).tag).toBe(JSON.parse(libre.payload).tag);
     expect(libre.topic).toMatch(/^[A-Za-z0-9_-]{1,32}$/);
+  });
+
+  it('«Se liberó un lugar» (para todas) va con urgencia alta y sin Topic: cada uno es otro lugar', () => {
+    const n = { id: 'n1', kind: 'lugar_para_todas', title: 'Se liberó un lugar', body: 'x', href: '/clase/x', dedupeKey: 'todas:fila:1' };
+    expect(pushMessage(n, at('2026-11-23', '15:30'), at('2026-11-23', '15:00'), 1)).toMatchObject({ urgency: 'high', topic: undefined });
   });
 
   it('el TTL va de 1 minuto a 1 día', () => {

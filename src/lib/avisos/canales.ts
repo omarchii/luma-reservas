@@ -76,6 +76,7 @@ const DAY_S = 86_400;
 /**
  * El mensaje push de un aviso (lectura 10). Vive hasta `until` (de 1 minuto a 1 día). La oferta de la lista de espera
  * lleva un Topic y una etiqueta propios: «Se acabó el tiempo» reemplaza a «Se liberó tu lugar» si este no ha llegado.
+ * «Se liberó un lugar» (para todas) va con urgencia alta pero sin Topic: cada uno es otro lugar y no reemplaza al anterior.
  */
 export function pushMessage(n: PushNotice, until: Date, now: Date, unread: number): PushMessage {
   const ttl = Math.max(60, Math.min(DAY_S, Math.floor((until.getTime() - now.getTime()) / 1000)));
@@ -85,7 +86,7 @@ export function pushMessage(n: PushNotice, until: Date, now: Date, unread: numbe
   return {
     payload: JSON.stringify({ title: n.title, body: n.body, href: n.href, tag: topic ? `oferta-${topic}` : n.id, unread }),
     ttl,
-    urgency: n.kind === 'lugar_liberado' ? 'high' : 'normal',
+    urgency: n.kind === 'lugar_liberado' || n.kind === 'lugar_para_todas' ? 'high' : 'normal',
     topic,
   };
 }

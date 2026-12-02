@@ -137,6 +137,17 @@ describe('la lista de espera', () => {
     await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cls));
     expect(await deliverableUntil(db, aviso('tiempo_acabado', `tiempo:${entryId}`), NOW)).toBeNull();
   });
+
+  it('«Se liberó un lugar» (para todas) sirve hasta la clase mientras siga en la fila', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const key = `todas:${entryId}:${NOW.getTime()}`;
+    expect(await deliverableUntil(db, aviso('lugar_para_todas', key), NOW)).toEqual(at('2026-11-23', '18:00'));
+    // Ya reservó (o salió): ya no sirve.
+    await db.update(waitlistEntry).set({ status: 'aceptada' }).where(eq(waitlistEntry.id, entryId));
+    expect(await deliverableUntil(db, aviso('lugar_para_todas', key), NOW)).toBeNull();
+  });
 });
 
 describe('los demás', () => {

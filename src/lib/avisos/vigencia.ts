@@ -68,6 +68,12 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       until = e && e.classStatus === 'programada' ? earliest(e.startsAt, maxAge) : null;
       break;
     }
+    case 'lugar_para_todas': {
+      // Mientras siga en la fila (si ya reservó o salió, no) y antes de que empiece la clase (2e-espera, lectura 17).
+      const e = await entryClass(db, ref);
+      until = e && e.status === 'esperando' && e.classStatus === 'programada' ? earliest(e.startsAt, maxAge) : null;
+      break;
+    }
   }
   return until && until.getTime() > now.getTime() ? until : null;
 }
