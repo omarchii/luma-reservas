@@ -213,6 +213,16 @@ describe('cuenta desactivada', () => {
     expect(await codeOf(entered)).toBe(ALUMNA_AUTH_ERRORS.inactive);
     expect(await db.select().from(studentSession)).toHaveLength(1);
   });
+
+  it('por ninguna vía abre sesión: la red de seguridad rechaza crearla con el error de cuenta en pausa', async () => {
+    await enter('sofia@prueba.mx');
+    await db.delete(studentSession);
+    const [s] = await db.update(student).set({ active: false }).where(eq(student.email, 'sofia@prueba.mx')).returning();
+    const { internalAdapter } = await auth.$context;
+
+    await expect(internalAdapter.createSession(s.id)).rejects.toMatchObject({ body: { code: ALUMNA_AUTH_ERRORS.inactive } });
+    expect(await db.select().from(studentSession)).toHaveLength(0);
+  });
 });
 
 describe('aparte de las cuentas del equipo', () => {
@@ -329,6 +339,79 @@ describe('Google con un correo sin verificar', () => {
     expect(await db.select().from(studentSession)).toHaveLength(0);
     expect(await db.select().from(student)).toHaveLength(0);
     expect(await db.select().from(studentAccount)).toHaveLength(0);
+  });
+});
+
+describe('Google con una cuenta en pausa', () => {
+  const ERROR_URL = '/entrar?volver=%2Fmis-clases';
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+  /**
+   * La vuelta de Google de punta a punta, por la ruta de verdad (/callback/google), sin red: solo se cambia el canje
+   * del código, que le daría a Google, por un id_token sin firmar con el perfil (Better Auth lo decodifica sin
+   * revisar la firma: la confianza viene del canje con el secreto). El estado y su cookie son los de /sign-in/social.
+   */
+  async function backFromGoogle(email: string, query: Record<string, string> = { code: 'codigo-de-google' }) {
+    process.env.GOOGLE_CLIENT_ID = 'id-de-prueba';
+    process.env.GOOGLE_CLIENT_SECRET = 'secreto-de-prueba';
+    auth = createAlumnaAuth(db);
+    const ctx = await auth.$context;
+    const google = ctx.socialProviders.find((p) => p.id === 'google')!;
+    const idToken = `${b64({ alg: 'none' })}.${b64({ sub: `g-${email}`, email, email_verified: true, name: 'Sofía Prueba' })}.`;
+    google.validateAuthorizationCode = async () => ({ accessToken: 'acceso', idToken });
+
+    const started = await post('/sign-in/social', { provider: 'google', callbackURL: '/entrar?volver=%2Fmis-clases', errorCallbackURL: ERROR_URL });
+    expect(started.status).toBe(200);
+    const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!;
+    const cookie = started.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    n += 1;
+    const res = await auth.handler(
+      new Request(`${BASE}${ALUMNA_AUTH_PATH}/callback/google?${new URLSearchParams({ state, ...query })}`, {
+        headers: { cookie, 'x-real-ip': `10.2.0.${n % 250}` },
+      }),
+    );
+    const to = new URL(res.headers.get('location')!, BASE);
+    const sessionCookie = res.headers.getSetCookie().find((c) => c.startsWith(`${ALUMNA_COOKIE_PREFIX}.session_token=`) && !/=;|Max-Age=0/i.test(c));
+    return { status: res.status, to, sessionCookie };
+  }
+
+  it('regresa a Entrar con el error de cuenta en pausa, sin sesión ni cookie', async () => {
+    await enter('sofia@prueba.mx');
+    await db.delete(studentSession);
+    await db.update(student).set({ active: false }).where(eq(student.email, 'sofia@prueba.mx'));
+
+    const back = await backFromGoogle('sofia@prueba.mx');
+
+    expect(back.status).toBe(302);
+    expect(back.to.pathname).toBe('/entrar');
+    expect(back.to.searchParams.get('volver')).toBe('/mis-clases');
+    expect(back.to.searchParams.get('error')).toBe(ALUMNA_AUTH_ERRORS.inactive);
+    expect(back.sessionCookie).toBeUndefined();
+    expect(await db.select().from(studentSession)).toHaveLength(0);
+  });
+
+  it('una cuenta activa entra como antes', async () => {
+    await enter('sofia@prueba.mx');
+    await db.delete(studentSession);
+
+    const back = await backFromGoogle('sofia@prueba.mx');
+
+    expect(back.status).toBe(302);
+    expect(back.to.searchParams.get('error')).toBeNull();
+    expect(back.to.pathname).toBe('/entrar');
+    expect(back.sessionCookie).toBeDefined();
+    expect(await db.select().from(studentSession)).toHaveLength(1);
+  });
+
+  it('cualquier otro tropiezo con Google regresa con su propio error, no con el de pausa', async () => {
+    const denied = await backFromGoogle('sofia@prueba.mx', { error: 'access_denied' });
+    expect(denied.to.pathname).toBe('/entrar');
+    expect(denied.to.searchParams.get('error')).toBe('access_denied');
+
+    const noCode = await backFromGoogle('sofia@prueba.mx', {});
+    expect(noCode.to.searchParams.get('error')).toBeTruthy();
+    expect(noCode.to.searchParams.get('error')).not.toBe(ALUMNA_AUTH_ERRORS.inactive);
+    expect(await db.select().from(studentSession)).toHaveLength(0);
   });
 });
 

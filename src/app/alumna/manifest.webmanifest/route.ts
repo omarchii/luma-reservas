@@ -3,13 +3,12 @@
 const MANIFEST = {
   name: 'LÜMA Pilates',
   short_name: 'LÜMA',
-  description: 'Reserva tu clase de Pilates Reformer en Cancún.',
+  description: 'Reserva tus clases de Pilates Reformer en LÜMA, Cancún.',
   lang: 'es-MX',
   id: '/',
   start_url: '/',
   scope: '/',
   display: 'standalone',
-  orientation: 'portrait',
   background_color: '#f9f3e8',
   theme_color: '#f9f3e8',
   // El ícono provisional (scripts/hacer-iconos.ts) hasta que elijan las dueñas.

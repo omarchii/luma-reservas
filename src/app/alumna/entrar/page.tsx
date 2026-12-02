@@ -3,6 +3,8 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { db } from '@/db';
 import { googleEnabled } from '@/lib/alumna-auth';
+import { googleReturn } from '@/lib/alumna/auth-messages';
+import { loadStudioContact } from '@/lib/alumna/contacto';
 import { inAppBrowser } from '@/lib/alumna/in-app';
 import { splitName } from '@/lib/alumna/profile';
 import { safeReturn } from '@/lib/alumna/safe-return';
@@ -32,8 +34,9 @@ export default async function EntrarPage({ searchParams }: { searchParams: Promi
       next={next}
       google={googleEnabled()}
       inApp={inAppBrowser((await headers()).get('user-agent') ?? '')}
-      // Better Auth regresa con ?error=… (unable_to_create_user, unable_to_create_session…) a nuestro errorCallbackURL.
-      googleFailed={googleEnabled() && !!error}
+      // Better Auth regresa con ?error=… a nuestro errorCallbackURL: CUENTA_DESACTIVADA si está en pausa; otro, si falló.
+      googleError={googleReturn(error, googleEnabled())}
+      whatsapp={(await loadStudioContact(db)).whatsapp?.digits ?? null}
       start={start}
       consentText={(await getLegalTexts(db)).permisoSalud.texto}
       backdrop={<VitrinaHorario />}

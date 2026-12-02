@@ -15,5 +15,8 @@ export function ATextLink({ className, type = 'button', children, ...props }: Re
   );
 }
 
-/** Una liga dentro de un texto: con su línea siempre, para que no se distinga solo por el color (lectura 5 del plan). */
-export const aInlineLink = 'rounded-sm font-medium text-ink underline decoration-1 underline-offset-[3px] outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ink';
+/**
+ * Una liga dentro de un texto. En celular, con su línea siempre (no se distingue solo por el color, lectura 5 del plan);
+ * en computadora, en negritas y con la línea al pasar el cursor o al enfocarla (decisión del 2026-12-02).
+ */
+export const aInlineLink = 'rounded-sm font-medium text-ink underline decoration-1 underline-offset-[3px] outline-none hover:decoration-2 focus-visible:ring-2 focus-visible:ring-ink lg:font-semibold lg:no-underline lg:hover:underline lg:focus-visible:underline';

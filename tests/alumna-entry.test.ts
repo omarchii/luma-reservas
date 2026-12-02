@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { authMessage } from '@/lib/alumna/auth-messages';
+import { ALUMNA_AUTH_ERRORS } from '@/lib/alumna-auth';
+import { authMessage, googleReturn } from '@/lib/alumna/auth-messages';
 import { inAppBrowser } from '@/lib/alumna/in-app';
 import { safeReturn } from '@/lib/alumna/safe-return';
 
@@ -55,14 +56,40 @@ describe('dentro de Instagram o Facebook', () => {
 describe('lo que se le dice cuando algo no sale al entrar', () => {
   it.each([
     [{ status: 400, code: 'INVALID_OTP' }, 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?'],
-    [{ status: 400, code: 'OTP_EXPIRED' }, 'Ese código ya venció. Pide uno nuevo.'],
+    [{ status: 400, code: 'OTP_EXPIRED' }, 'Ese código ya venció. Pide uno nuevo y listo.'],
     [{ status: 403, code: 'TOO_MANY_ATTEMPTS' }, 'Ese código ya no sirve. Pide uno nuevo.'],
-    [{ status: 403, code: 'CUENTA_DESACTIVADA' }, 'Tu cuenta está en pausa. Escríbenos y lo vemos.'],
+    [{ status: 403, code: 'CUENTA_DESACTIVADA' }, 'Tu cuenta está en pausa, así que por ahora no puedes entrar. Escríbenos y lo vemos juntas.'],
     [{ status: 429, code: 'DEMASIADOS_CODIGOS' }, 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.'],
     [{ status: 429 }, 'Hiciste varios intentos. Espera un minuto y vuelve a intentar.'],
     [{ status: 500 }, 'Algo falló de nuestro lado. Intenta de nuevo en un momento.'],
-    [{}, 'No pudimos conectar. Revisa tu internet e intenta de nuevo.'],
+    [{}, 'Parece que no hay internet. Revisa tu conexión y vuelve a intentar.'],
   ])('%j', (error, message) => {
     expect(authMessage(error)).toBe(message);
+  });
+});
+
+describe('al regresar de Google con un error', () => {
+  it('la cuenta en pausa tiene su propio aviso', () => {
+    expect(googleReturn(ALUMNA_AUTH_ERRORS.inactive, true)).toBe('pausa');
+  });
+
+  it.each(['unable_to_create_user', 'access_denied', 'invalid_code', 'email_not_verified', 'cualquier-cosa'])('%s es un fallo de Google', (error) => {
+    expect(googleReturn(error, true)).toBe('fallo');
+  });
+
+  it('sin error no hay aviso', () => {
+    expect(googleReturn(undefined, true)).toBeNull();
+    expect(googleReturn('', true)).toBeNull();
+  });
+
+  it('sin Google encendido, ningún error dice nada, tampoco el de cuenta en pausa', () => {
+    expect(googleReturn('access_denied', false)).toBeNull();
+    expect(googleReturn(ALUMNA_AUTH_ERRORS.inactive, false)).toBeNull();
+  });
+
+  // /entrar?error=a&error=b llega como lista: vale el primero.
+  it('con dos errores en la dirección, vale el primero', () => {
+    expect(googleReturn([ALUMNA_AUTH_ERRORS.inactive, 'x'], true)).toBe('pausa');
+    expect(googleReturn(['x', ALUMNA_AUTH_ERRORS.inactive], true)).toBe('fallo');
   });
 });

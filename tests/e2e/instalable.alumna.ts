@@ -11,8 +11,9 @@ test.describe('App instalable', () => {
     const res = await pedir(page, '/manifest.webmanifest');
     expect(res.status).toBe(200);
     expect(res.type).toContain('application/manifest+json');
-    const manifest = JSON.parse(res.text) as { icons: { src: string; purpose: string }[] };
-    expect(manifest).toMatchObject({ id: '/', name: 'LÜMA Pilates', short_name: 'LÜMA', start_url: '/', scope: '/', display: 'standalone', background_color: '#f9f3e8', theme_color: '#f9f3e8' });
+    const manifest = JSON.parse(res.text) as { orientation?: string; icons: { src: string; purpose: string }[] };
+    expect(manifest).toMatchObject({ id: '/', name: 'LÜMA Pilates', description: 'Reserva tus clases de Pilates Reformer en LÜMA, Cancún.', short_name: 'LÜMA', start_url: '/', scope: '/', display: 'standalone', background_color: '#f9f3e8', theme_color: '#f9f3e8' });
+    expect(manifest.orientation).toBeUndefined();
     expect(manifest.icons.map((i) => i.purpose).sort()).toEqual(['any', 'any', 'maskable']);
     for (const icon of manifest.icons) {
       const img = await pedir(page, icon.src);
@@ -36,7 +37,7 @@ test.describe('App instalable', () => {
     await context.setOffline(true);
     await page.goto('/cuenta').catch(() => undefined);
     await expect(page.getByRole('heading', { name: 'Sin conexión.' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Intentar de nuevo' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
     await context.setOffline(false);
   });
 });

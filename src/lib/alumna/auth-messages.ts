@@ -1,26 +1,49 @@
-import { NETWORK_ERROR, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
+import { SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
 /** Lo que devuelve el cliente de Better Auth cuando algo falla. Sin `status`, no hubo respuesta (sin internet). */
 export type AuthError = { status?: number; code?: string };
+
+export const ACCOUNT_PAUSED = 'Tu cuenta está en pausa, así que por ahora no puedes entrar. Escríbenos y lo vemos juntas.';
+
+/** Sin respuesta del servidor. Solo para la alumna: el panel del equipo usa NETWORK_ERROR. */
+export const ALUMNA_NETWORK_ERROR = 'Parece que no hay internet. Revisa tu conexión y vuelve a intentar.';
 
 export const GOOGLE_FAILED = 'No pudimos entrar con Google. Intenta de nuevo o usa tu correo.';
 
 /** Debajo de «Escribe tu código» y del código para cambiar el correo: dónde buscarlo si no llega. */
 export const CODE_NOT_ARRIVED = '¿No te llega? Búscalo en Spam o en Promociones.';
 
+/** El código con el que el servidor avisa que la cuenta está en pausa (ALUMNA_AUTH_ERRORS.inactive). */
+export const ACCOUNT_PAUSED_CODE = 'CUENTA_DESACTIVADA';
+
 const BY_CODE: Record<string, string> = {
   // El texto que eligió el usuario el 2026-12-01.
   INVALID_OTP: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?',
-  OTP_EXPIRED: 'Ese código ya venció. Pide uno nuevo.',
+  OTP_EXPIRED: 'Ese código ya venció. Pide uno nuevo y listo.',
   // Al cuarto intento el código deja de servir (src/lib/alumna-auth.ts).
   TOO_MANY_ATTEMPTS: 'Ese código ya no sirve. Pide uno nuevo.',
-  CUENTA_DESACTIVADA: 'Tu cuenta está en pausa. Escríbenos y lo vemos.',
+  [ACCOUNT_PAUSED_CODE]: ACCOUNT_PAUSED,
   DEMASIADOS_CODIGOS: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.',
 };
+
+/** Qué aviso sale al regresar de Google a Entrar con `?error=…`. */
+export type GoogleError = 'pausa' | 'fallo' | null;
+
+/**
+ * Better Auth regresa de Google a nuestro errorCallbackURL con `?error=<código>`. Una cuenta en pausa llega con el
+ * código propio (ALUMNA_AUTH_ERRORS.inactive, que lanza la red de seguridad de src/lib/alumna-auth.ts); cualquier
+ * otro código (unable_to_create_user, access_denied, invalid_code…) es un fallo de Google. Solo con Google encendido.
+ */
+export function googleReturn(error: string | string[] | undefined, googleOn: boolean): GoogleError {
+  const code = Array.isArray(error) ? error[0] : error;
+  // Sin Google encendido nadie regresa de Google: una dirección con ?error=… escrita a mano no dice nada.
+  if (!code || !googleOn) return null;
+  return code === ACCOUNT_PAUSED_CODE ? 'pausa' : 'fallo';
+}
 
 /** Un error de entrar, en palabras para la alumna. */
 export function authMessage(error: AuthError): string {
   if (error.code && BY_CODE[error.code]) return BY_CODE[error.code];
   if (error.status === 429) return TOO_MANY_ATTEMPTS;
-  return error.status ? SERVER_ERROR : NETWORK_ERROR;
+  return error.status ? SERVER_ERROR : ALUMNA_NETWORK_ERROR;
 }

@@ -1,10 +1,19 @@
 import { Bell, User } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_NAV, NAV, desktopMenu, isCurrent, menuGroups, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
+import { ACCOUNT_NAV, MAIN_NAV, NAV, desktopMenu, isCurrent, menuGroups, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
 
 const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
 
 describe('la barra principal', () => {
+  it('MAIN_NAV: las cuatro del celular y de computadora, en orden y con sus direcciones', () => {
+    expect(MAIN_NAV.map((n) => [n.href, n.label])).toEqual([
+      ['/', 'Reservar'],
+      ['/mis-clases', 'Mis clases'],
+      ['/paquetes', 'Paquetes'],
+      ['/cuenta', 'Cuenta'],
+    ]);
+  });
+
   it('trae Reservar, Mis clases y Paquetes, y en celular también Cuenta', () => {
     expect(NAV.map((n) => [n.href, n.label])).toEqual([
       ['/', 'Reservar'],

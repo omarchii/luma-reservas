@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { CODIGO, PANEL_URL, correoDe, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { CODIGO, PANEL_URL, correoDe, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Entra con un correo nuevo y llega a Tus datos. */
 async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'): Promise<Locator> {
@@ -60,6 +60,8 @@ test.describe('Entrar', () => {
     const hoja = page.getByRole('dialog');
     await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
     await expect(hoja.getByText('Paso 1 de 2 · Tus datos')).toBeVisible();
+    // Ella ya tiene cuenta: detrás de la hoja el horario no trae «Entrar» (aunque quede oculto para el lector de pantalla).
+    await expect(page.getByRole('link', { name: 'Entrar', exact: true, includeHidden: true })).toHaveCount(0);
     await revisarAccesibilidad(page);
 
     // Sin sus datos no pasa, y dice qué falta junto al campo.
@@ -80,7 +82,7 @@ test.describe('Entrar', () => {
     // Sin la casilla no guarda, y lo dice junto a ella.
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByText('Marca la casilla para guardar tus datos de salud.')).toBeVisible();
-    await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+    await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
     await expect(hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).toBeChecked();
     await hoja.getByRole('button', { name: 'Guardar' }).click();
 
@@ -147,6 +149,36 @@ test.describe('Entrar', () => {
     await expect(page).toHaveURL(/3100\/$/);
   });
 
+  test('la lada: buscador; en celular la hoja cambia a la lista de países y regresa con lo escrito intacto', async ({ page }) => {
+    const hoja = await cuentaNueva(page, 'lada-paises');
+    await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
+    await hoja.getByLabel('Apellido').fill('Solís');
+    await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+    await hoja.getByLabel('Día').fill('14');
+    await hoja.getByLabel('Año').fill('1995');
+
+    await hoja.getByRole('button', { name: /^País: México, \+52/ }).click();
+    if (!esComputadora(page)) {
+      // En celular no flota nada: la hoja misma pasa a la lista completa.
+      await expect(hoja.getByRole('heading', { name: '¿De dónde es tu número?' })).toBeVisible();
+      await expect(hoja.getByRole('button', { name: 'Regresar a tus datos' })).toBeVisible();
+    }
+    const buscador = page.getByRole('combobox', { name: 'Busca tu país' });
+    await expect(buscador).toBeVisible();
+    await buscador.fill('can');
+    await expect(page.getByRole('option', { name: /Canadá/ })).toBeVisible();
+    await page.getByRole('option', { name: /Canadá/ }).click();
+
+    await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: /^País: Canadá, \+1/ })).toBeFocused();
+    await expect(hoja.getByText('+1', { exact: true })).toBeVisible();
+    await expect(hoja.getByLabel('Nombre', { exact: true })).toHaveValue('Renata');
+    await expect(hoja.getByLabel('Apellido')).toHaveValue('Solís');
+    await expect(hoja.getByLabel('Celular', { exact: true })).toHaveValue('998 214 5530');
+    await expect(hoja.getByLabel('Día')).toHaveValue('14');
+    await expect(hoja.getByLabel('Año')).toHaveValue('1995');
+  });
+
   test('cada dirección tiene su propia entrada', async ({ page }) => {
     await page.goto(`${PANEL_URL}/entrar`);
     await expect(page.locator('#password')).toBeVisible();
@@ -159,10 +191,30 @@ test.describe('Entrar', () => {
 test.describe('Entrar, dentro de Instagram', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 356.0.0.24.108 (iPhone16,2; iOS 18_1; es_MX)' });
 
-  test('solo ofrece el código y dice cómo abrirla en el navegador', async ({ page }) => {
+  test('primero dice cómo abrirla en el navegador; si prefiere, sigue con su correo y sin Google', async ({ page }) => {
     await visit(page, '/entrar');
-    await expect(page.getByText('Estás dentro de Instagram.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Continuar con Google' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByRole('heading', { name: 'Ábrela en tu navegador.' })).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Copiar la dirección' })).toBeVisible();
+    await hoja.getByRole('button', { name: 'Prefiero seguir aquí con mi correo' }).click();
+    await expect(hoja.getByLabel('Tu correo')).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toHaveCount(0);
+    await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toBeVisible();
+  });
+});
+
+test.describe('Entrar, sin internet', () => {
+  test('sin internet al pedir el código: el botón queda marcado y el aviso va abajo', async ({ page, context }) => {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    await hoja.getByLabel('Tu correo').fill(correoDe(page, 'sin-red'));
+    await context.setOffline(true);
+    try {
+      await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+      await expect(hoja.getByText('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.')).toBeVisible();
+      await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toHaveAccessibleDescription('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.');
+    } finally {
+      await context.setOffline(false);
+    }
   });
 });

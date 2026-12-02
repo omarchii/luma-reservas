@@ -86,7 +86,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit }: 
       <AYesNo id={`${formId}-embarazo`} icon={Heart} question="¿Estás embarazada?" value={pregnant} onChange={setPregnant} />
       <fieldset className="flex min-w-0 flex-col gap-3">
         <legend className="mb-3 flex items-center gap-2.5 text-[17px] leading-normal font-medium text-ink">
-          <span aria-hidden className="grid size-5 shrink-0 place-items-center">
+          <span aria-hidden className="grid size-5 shrink-0 place-items-center text-em">
             <Smartphone className="size-[17px]" strokeWidth={1.6} />
           </span>
           ¿A quién le avisamos en una emergencia?

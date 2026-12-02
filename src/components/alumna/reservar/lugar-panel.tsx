@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { reservarAction } from '@/app/alumna/_acciones/horario';
 import { AButton, aButton } from '@/components/alumna/button';
+import { ASinInternet } from '@/components/alumna/button-error';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
@@ -13,7 +14,7 @@ import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params
 import { ANotice } from '@/components/alumna/notice';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { Clase } from '@/lib/alumna/clase';
-import { NETWORK_ERROR } from '@/lib/messages';
+import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { Salon } from './salon';
 
 
@@ -26,6 +27,8 @@ export function useReservar(clase: Clase) {
   /** Le ganaron el último lugar: la clase quedó llena (lectura 10). */
   const [llena, setLlena] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Reservar falló sin internet: el botón queda marcado y su aviso va abajo. */
+  const [offline, setOffline] = useState(false);
   const [pending, startTransition] = useTransition();
   /** Ya reservó y va camino a «Reserva hecha»: el botón sigue ocupado para que no reserve dos veces. */
   const [hecha, setHecha] = useState(false);
@@ -33,10 +36,12 @@ export function useReservar(clase: Clase) {
   function reservar() {
     if (!chosen) return;
     setError(null);
+    setOffline(false);
     startTransition(async () => {
-      const r = await reservarAction({ classId: clase.id, reformerId: chosen }).catch(() => ({ ok: false as const, message: NETWORK_ERROR }));
+      const r = await reservarAction({ classId: clase.id, reformerId: chosen }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, offline: true }));
       if (!r.ok) {
-        setError(r.message);
+        if ('offline' in r) setOffline(true);
+        else setError(r.message);
         return;
       }
       if (r.data.kind === 'tomado') {
@@ -56,8 +61,9 @@ export function useReservar(clase: Clase) {
     setChosen(id);
     setTomado(false);
     setError(null);
+    setOffline(false);
   };
-  return { seats, chosen, choose, tomado, llena, error, pending: pending || hecha, reservar };
+  return { seats, chosen, choose, tomado, llena, error, offline, pending: pending || hecha, reservar };
 }
 
 /** El salón, la nota y el botón (`lugar()` y `railReservaPc` de pantallas.js). */
@@ -68,6 +74,7 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
   // Si la clase se llenó mientras confirmaba, el botón que tenía el foco desaparece: el foco pasa a «Ver el horario».
   const salida = useRef<HTMLAnchorElement>(null);
   const avisoId = useId();
+  const fallaId = useId();
   useEffect(() => {
     if (!r.llena) return;
     salida.current?.focus();
@@ -99,9 +106,12 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
       <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
         {clase.credit.kind === 'ok' ? (
           <>
-            <AButton block loading={r.pending} disabled={!r.chosen} onClick={r.reservar}>
+            <AButton block loading={r.pending} disabled={!r.chosen} onClick={r.reservar} failed={r.offline} aria-describedby={r.offline ? fallaId : undefined}>
               Reservar el lugar {number ?? ''}
             </AButton>
+            {r.offline ? (
+              <ASinInternet id={fallaId} />
+            ) : null}
             <small className="text-sm leading-[21px] text-(--a-txt2)">{clase.credit.line}</small>
           </>
         ) : (

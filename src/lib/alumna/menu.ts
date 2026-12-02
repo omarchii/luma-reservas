@@ -2,7 +2,7 @@ import { CalendarDays, Layers, Ticket, User, type LucideIcon } from 'lucide-reac
 
 /*
  * Lo que arma el armazón de la app de la alumna: la barra principal y el menú de la cuenta.
- * De aquí salen la barra de abajo (celular), el menú de un lado (computadora) y la pantalla Tu cuenta.
+ * De aquí salen la barra de abajo (celular), el menú de un lado (computadora, las mismas cuatro) y la pantalla Tu cuenta.
  */
 
 export type NavItem = {
@@ -21,8 +21,11 @@ export const NAV: NavItem[] = [
   { href: '/paquetes', label: 'Paquetes', icon: Layers },
 ];
 
-/** La cuarta de la barra de abajo. En computadora su papel lo hace el menú de un lado. */
+/** La cuarta: abre Tu cuenta, en celular y en computadora. */
 export const ACCOUNT_NAV: NavItem = { href: '/cuenta', label: 'Cuenta', icon: User, also: ['/avisos'] };
+
+/** Las cuatro del celular y del menú de computadora (puntos 15 y 16 de la cuarta vuelta). */
+export const MAIN_NAV: NavItem[] = [...NAV, ACCOUNT_NAV];
 
 /** ¿Esta sección es la de la pantalla que se está viendo? */
 export function isCurrent(pathname: string, item: { href: string; also?: string[] }): boolean {
@@ -44,12 +47,12 @@ export type MenuItem = {
   icon: LucideIcon;
   /** Orden dentro de su grupo. */
   order: number;
-  /** false: no sale en el menú de computadora (solo en Tu cuenta del celular). */
+  /** false: no sale en Tu cuenta de computadora (solo en la del celular). */
   desktop?: boolean;
 };
 
 /**
- * El menú de la cuenta. **Cada paquete agrega aquí su renglón** y sale solo en Tu cuenta y en el menú de un lado.
+ * El menú de la cuenta. **Cada paquete agrega aquí su renglón** y sale solo en Tu cuenta (celular y computadora).
  * Así se ve uno (el de Mis datos, que trae el 2f):
  *
  *   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', icon: User, order: 10 },
@@ -70,7 +73,7 @@ export function menuGroups(items: MenuItem[] = MENU): { id: MenuGroup; label: st
   return GROUPS.map((g) => ({ ...g, items: inGroup(items, g.id) })).filter((g) => g.items.length > 0);
 }
 
-/** El menú de un lado (computadora): una sola lista bajo «Tu cuenta», en el orden de los grupos. */
+/** Tu cuenta en computadora (la arma el 2f): una sola lista, en el orden de los grupos. El menú de un lado ya no la usa. */
 export function desktopMenu(items: MenuItem[] = MENU): MenuItem[] {
   return GROUPS.flatMap((g) => inGroup(items, g.id)).filter((i) => i.desktop !== false);
 }
