@@ -182,8 +182,9 @@ describe('guardia de escritura en "Ver como"', () => {
   it('toda acción de perfil, salud y correo lleva { sensitive: true }', () => {
     for (const rel of SENSITIVE_FILES) {
       const f = files.find((x) => x.rel === rel);
-      if (!f) continue; // correo.ts llega en la tarea 5
-      for (const a of exportedActions(f.code)) {
+      // Si uno se mueve o se renombra, la prueba falla: no se salta en silencio.
+      expect(f, `${rel} no existe`).toBeDefined();
+      for (const a of exportedActions(f!.code)) {
         if (NO_DATA.has(`${rel}#${a.name}`)) continue;
         expect(/\bsensitive:\s*true\b/.test(a.body), `${rel}: ${a.name} no lleva sensitive: true`).toBe(true);
       }
