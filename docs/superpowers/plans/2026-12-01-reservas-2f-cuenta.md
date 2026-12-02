@@ -29,7 +29,7 @@
   - sin `Co-Authored-By`, sin la palabra «claude» y sin línea `Claude-Session`;
   - `git log --format=%B main..HEAD | grep -ci claude` debe dar 0.
 - **Nada se sube:** ni a GitHub ni a `main`. Un push a `main` despliega y migra en Railway en ese momento; se hace solo con el OK del usuario.
-- **Next.js 16:** antes de tocar una página, un layout o una acción, leer su guía en `node_modules/next/dist/docs/` (lo pide `AGENTS.md`). Las que tocan a este paquete: `01-app/01-getting-started/08-updating-data.md` (acciones de servidor), `01-app/03-api-reference/04-functions/headers.md` y `01-app/03-api-reference/04-functions/redirect.md`.
+- **Next.js 16:** antes de tocar una página, un layout o una acción, leer su guía en `node_modules/next/dist/docs/` (lo pide `AGENTS.md`). Las que tocan a este paquete: `01-app/01-getting-started/07-mutating-data.md` (acciones de servidor), `01-app/03-api-reference/04-functions/headers.md` y `01-app/03-api-reference/04-functions/redirect.md`.
 - **Pruebas por tarea:** las suyas (`P test tests/<archivo>.test.ts`), más `P exec tsc --noEmit` y `P lint`.
 - **Pruebas de navegador** (solo tareas 11 a 16): usan el puerto 3100 y una sola sesión las corre a la vez. **Antes de correrlas, avisar al usuario** (regla de `..\..\RUTA-EJECUCION-2.md`). Se corren con `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora <archivo>`.
 - **Datos del estudio** (teléfono, WhatsApp, correo, dirección, horario de atención): siempre de los ajustes, con `loadStudioContact` (tarea 6, `src/lib/alumna/contacto.ts`). Ningún dato de contacto escrito en el código ni dentro de los textos legales (lo cuida una prueba de la tarea 7).
@@ -43,7 +43,7 @@
 - [x] **C4** cumplido (2026-12-01, `ea14249`).
 - [x] `reservas-2` traída el 2026-12-01 (`cd36a60`). Al empezar, `git merge reservas-2` otra vez por si se unió algo después (quizá el 2c, el 2d o el 2e-avisos).
 - [x] Plan revisado contra lo que quedó del 2b (informe del 2026-12-01): cada nombre de la tabla existe con esa forma. Si se unió algo después, volver a correr las búsquedas; si algo cambió de nombre o de forma, corregir el plan antes de empezar y decírselo al usuario.
-- [ ] **Si el 2c ya está unido:** confirmar que su archivo `src/lib/alumna/estudio.ts` (`loadEstudio`) existe y que este plan no lo toca (lo del 2f va en `contacto.ts`).
+- [ ] *(No aplicó: al hacer las tareas 1 a 10 el 2c no estaba unido.)* **Si el 2c ya está unido:** confirmar que su archivo `src/lib/alumna/estudio.ts` (`loadEstudio`) existe y que este plan no lo toca (lo del 2f va en `contacto.ts`).
 
 | Lo que usa este plan | Dónde lo dejó el 2b | Búsqueda |
 |---|---|---|
@@ -65,10 +65,10 @@
 | `clientIp(request)`, `IP_HEADER` | `src/lib/client-ip.ts` | `grep -n "export" src/lib/client-ip.ts` |
 | `codeEmail`, `renderEmail`, `loadEmailFooter`, `emailAssetsBase`, `whatsappDisplay`, `readAllSettings`, `getBookingRules` | `src/lib/email/`, `src/lib/phone.ts`, `src/lib/settings/service.ts`, `src/lib/booking/rules.ts` | `grep -n "export function codeEmail\|export async function loadEmailFooter\|export function whatsappDisplay\|export async function readAllSettings\|export async function getBookingRules" -r src/lib` |
 
-- [ ] Revisar si Fable ya entregó dibujos de `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md` (Mis datos, cambiar el correo, Tu salud, Escríbenos, Políticas). Solo importan a las tareas 11 a 15.
-- [ ] `P install --frozen-lockfile`
-- [ ] Si no existe, `Copy-Item .env.example .env.local` y poner `BETTER_AUTH_SECRET` (cualquier texto largo sirve en local).
-- [ ] `P test tests/alumna-health.test.ts tests/alumna-auth.test.ts tests/alumna-profile.test.ts` → pasan. Es la señal de que el 2b está.
+- [ ] *(No aplica a las tareas 1 a 10.)* Revisar si Fable ya entregó dibujos de `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md` (Mis datos, cambiar el correo, Tu salud, Escríbenos, Políticas). Solo importan a las tareas 11 a 15.
+- [x] `P install --frozen-lockfile`
+- [x] Si no existe, `Copy-Item .env.example .env.local` y poner `BETTER_AUTH_SECRET` (cualquier texto largo sirve en local).
+- [x] `P test tests/alumna-health.test.ts tests/alumna-auth.test.ts tests/alumna-profile.test.ts` → pasan. Es la señal de que el 2b está.
 
 ## Puntos de aviso al usuario
 
@@ -152,16 +152,18 @@ Lo que el 2f-cierre, el panel y el 3 toman de aquí. No se renombra sin avisar.
 
 | Nombre | Dónde | Qué es |
 |---|---|---|
-| `getHealth()` (con el permiso retirado no da lesión ni embarazo), `withdrawHealth()` | `src/lib/alumna/health.ts` | **La única lectura de salud.** El panel (ficha de la alumna, lista de la coach) la usa; no lee `student_health` directo. |
+| `getHealth()` (con el permiso retirado no da lesión ni embarazo), `withdrawHealth()` (devuelve `boolean`: `false` si no había fila) | `src/lib/alumna/health.ts` | **La única lectura de salud.** El panel (ficha de la alumna, lista de la coach) la usa; no lee `student_health` directo. |
 | `updateProfile()`, `profileChangeSchema` | `src/lib/alumna/profile.ts` | Mis datos › «Cambiar». |
-| `birthdayLabel()`, `weekdayDateLabel()` | `src/lib/alumna/fechas.ts` | Fechas en palabras que no había: «14 de marzo», «martes 8 de diciembre». La fecha completa usa `longDate` de `src/lib/dates.ts`. |
-| `requestEmailChange()`, `confirmEmailChange()`, `createEmailChangeLimiter()`, `emailChangeLimiter`, tipo `EmailChangeLimiter`, `SAME_EMAIL`, `EMAIL_TAKEN` | `src/lib/alumna/email-change.ts` | Cambiar el correo. |
-| `emailChangeCodeEmail()`; `emailChangedEmail()` con `donde: 'app'` | `src/lib/email/templates.ts` | Los dos correos del cambio de correo (el aviso al de antes es el mismo del panel, con «la app de LÜMA»). |
+| `birthdayLabel()`, `weekdayDateLabel()`, `MESES` | `src/lib/alumna/fechas.ts` | Fechas en palabras que no había: «14 de marzo», «martes 8 de diciembre». La fecha completa usa `longDate` de `src/lib/dates.ts`. |
+| `requestEmailChange()`, `confirmEmailChange()`, `createEmailChangeLimiter()`, `emailChangeLimiter`, tipo `EmailChangeLimiter`, `SAME_EMAIL`, `EMAIL_TAKEN`, `CODES_PER_STUDENT` | `src/lib/alumna/email-change.ts` | Cambiar el correo. |
+| `emailChangeCodeEmail()`; `emailChangedEmail()` con `donde: 'app'` (`donde` es opcional: si no llega, vale `'panel'`) | `src/lib/email/templates.ts` | Los dos correos del cambio de correo (el aviso al de antes es el mismo del panel, con «la app de LÜMA»). |
 | `clientIpFrom(headers)` | `src/lib/client-ip.ts` | La IP desde una acción de servidor (sin `Request`). |
+| `CODE_NOT_ARRIVED` | `src/lib/alumna/auth-messages.ts` | «¿No te llega? Búscalo en Spam o en Promociones.»: Entrar (tarea 9b) y cambiar el correo (tarea 11). |
 | `loadStudioContact()`, `studioContactFrom()`, `whatsappLink()`, tipo `StudioContact` | `src/lib/alumna/contacto.ts` (no `estudio.ts`: ese es del 2c) | Teléfono, WhatsApp, correo, ciudad y horario del estudio, de los ajustes. **El 2f-cierre y el 3** los usan donde haga falta el contacto. |
-| `legalTextsSchema`, `LEGAL_TEXTS_KEY` (`'textosLegales'`), `DEFAULT_LEGAL_TEXTS`, `getLegalTexts()`, `seedLegalTexts()`, tipos `LegalTexts`, `LegalDocument`, `LegalBlock` | `src/lib/legal/texts.ts` | Los textos legales. **El panel** los edita con este esquema. |
-| `loadPoliticas()`, `politicasTab()`, tipo `PoliticasTab` | `src/lib/alumna/politicas.ts` | Lo que lee la página de Términos y privacidad. |
-| `TOPICS`, `topicMessage()`, `topicHints()`, `loadEscribenos()`, tipos `TopicId`, `Topic`, `TopicHint` | `src/lib/alumna/escribenos.ts` | Escríbenos. **El 3** agrega «Tus recibos» a `topicHints`. |
+| `legalTextsSchema`, `legalDocumentSchema`, `legalBlockSchema`, `LEGAL_TEXTS_KEY` (`'textosLegales'`), `DEFAULT_LEGAL_TEXTS`, `getLegalTexts()`, `seedLegalTexts()`, tipos `LegalTexts`, `LegalDocument`, `LegalBlock` | `src/lib/legal/texts.ts` | Los textos legales. **El panel** los edita con este esquema. |
+| `LEGAL_TEXTS_START` | `src/lib/legal/seed.ts` | Los textos de arranque (los de la web y el permiso de hoy), antes de pasar por el esquema. |
+| `loadPoliticas()`, `politicasTab()`, tipos `PoliticasTab`, `PoliticaDoc` | `src/lib/alumna/politicas.ts` | Lo que lee la página de Términos y privacidad. |
+| `TOPICS`, `topicMessage()`, `topicHints()`, `loadEscribenos()`, tipos `TopicId`, `Topic`, `TopicHint`, `MessageContext`, `Escribenos` (lo que devuelve `loadEscribenos`) | `src/lib/alumna/escribenos.ts` | Escríbenos. **El 3** agrega «Tus recibos» a `topicHints`. |
 | `withdrawHealthAction`, `updateProfileAction`, `requestEmailChangeAction`, `confirmEmailChangeAction` | `src/app/alumna/_acciones/` | Las acciones de servidor. |
 | `consentText` en `ConoceteForm`, `StepScreenProps` y `EntrarFlow` | `src/components/alumna/conocete-form.tsx`, `src/app/alumna/entrar/entrar-flow.tsx` | El texto del permiso llega del ajuste. |
 
@@ -201,7 +203,7 @@ Decidido por el usuario el 2026-12-01 (spec, sección 5, «Tu salud»; plan del 
 - Modify: `src/app/alumna/_acciones/salud.ts` (nueva `withdrawHealthAction`)
 - Test: `tests/alumna-health.test.ts`, `tests/write-guard.test.ts` (que ninguna acción con datos suyos olvide `sensitive`)
 
-- [ ] **Step 1: Las pruebas que fallan.** En `tests/alumna-health.test.ts`, cambiar la importación de `@/lib/alumna/health` y agregar las de `node:fs` y `node:path`:
+- [x] **Step 1: Las pruebas que fallan.** En `tests/alumna-health.test.ts`, cambiar la importación de `@/lib/alumna/health` y agregar las de `node:fs` y `node:path`:
 
 ```ts
 import { readFileSync, readdirSync } from 'node:fs';
@@ -277,12 +279,12 @@ describe('quién lee lo de salud', () => {
 });
 ```
 
-- [ ] **Step 2: Correrlas y verlas fallar.**
+- [x] **Step 2: Correrlas y verlas fallar.**
 
 Run: `P test tests/alumna-health.test.ts`
 Expected: FAIL con «withdrawHealth is not a function» (y la segunda, porque `getHealth` todavía devuelve la lesión).
 
-- [ ] **Step 3: Implementar.** En `src/lib/alumna/health.ts`, cambiar el comentario de `consentAt` en el tipo `Health` y reemplazar `getHealth`:
+- [x] **Step 3: Implementar.** En `src/lib/alumna/health.ts`, cambiar el comentario de `consentAt` en el tipo `Health` y reemplazar `getHealth`:
 
 ```ts
   /** Cuándo dio el permiso que sigue en pie. Vacío si lo retiró (y entonces lesión y embarazo también salen vacíos). */
@@ -336,7 +338,7 @@ export async function withdrawHealth(db: DbOrTx, studentId: string, now: Date): 
 
 (`sql`, `and` e `isNull` ya están importados; los dos últimos los sigue usando `skipHealth`.)
 
-- [ ] **Step 4: La acción.** En `src/app/alumna/_acciones/salud.ts`, cambiar la importación y agregar al final:
+- [x] **Step 4: La acción.** En `src/app/alumna/_acciones/salud.ts`, cambiar la importación y agregar al final:
 
 ```ts
 import { saveHealth, skipHealth, withdrawHealth } from '@/lib/alumna/health';
@@ -355,7 +357,7 @@ export async function withdrawHealthAction(): Promise<ActionResult> {
 }
 ```
 
-- [ ] **Step 5: Que ninguna acción con datos suyos olvide `sensitive`.** En `tests/write-guard.test.ts`, dentro de `describe('guardia de escritura en "Ver como"', …)`, después de «cada acción de ALUMNA_READ existe y no guarda nada»:
+- [x] **Step 5: Que ninguna acción con datos suyos olvide `sensitive`.** En `tests/write-guard.test.ts`, dentro de `describe('guardia de escritura en "Ver como"', …)`, después de «cada acción de ALUMNA_READ existe y no guarda nada»:
 
 ```ts
   // Si la base falla, runAlumnaAction escribe el error en el registro del servidor; con `sensitive`, solo su tipo.
@@ -378,7 +380,7 @@ export async function withdrawHealthAction(): Promise<ActionResult> {
 
 Pasa con las acciones de hoy (`saveProfileAction`, `saveHealthAction`) y la nueva. Para comprobar que sí atrapa: quitarle un momento el `{ sensitive: true }` a `withdrawHealthAction`, verla fallar y regresarlo.
 
-- [ ] **Step 6: Correr y commit.**
+- [x] **Step 6: Correr y commit.**
 
 Run: `P test tests/alumna-health.test.ts tests/write-guard.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS y sin errores.
@@ -398,7 +400,7 @@ git commit -m "Alumnas: con el permiso de salud retirado nadie lee lesión ni em
 - Modify: `src/app/alumna/_acciones/perfil.ts` (nueva `updateProfileAction`)
 - Test: `tests/alumna-profile.test.ts`, `tests/alumna-fechas.test.ts`
 
-- [ ] **Step 1: Las pruebas que fallan.** En `tests/alumna-profile.test.ts`, cambiar la importación de `@/lib/alumna/profile`:
+- [x] **Step 1: Las pruebas que fallan.** En `tests/alumna-profile.test.ts`, cambiar la importación de `@/lib/alumna/profile`:
 
 ```ts
 import { isProfileComplete, saveProfile, splitName, updateProfile } from '@/lib/alumna/profile';
@@ -468,12 +470,12 @@ describe('fechas en palabras', () => {
 });
 ```
 
-- [ ] **Step 2: Correrlas y verlas fallar.**
+- [x] **Step 2: Correrlas y verlas fallar.**
 
 Run: `P test tests/alumna-profile.test.ts tests/alumna-fechas.test.ts`
 Expected: FAIL con «updateProfile is not a function» y «Cannot find module '@/lib/alumna/fechas'».
 
-- [ ] **Step 3: Implementar.** En `src/lib/alumna/profile.ts`, después de `isRealDate`, agregar:
+- [x] **Step 3: Implementar.** En `src/lib/alumna/profile.ts`, después de `isRealDate`, agregar:
 
 ```ts
 /** Un día de verdad, no del futuro (día de Cancún) ni de antes de 1900. */
@@ -533,7 +535,7 @@ export function birthdayLabel(iso: string): string {
 }
 ```
 
-- [ ] **Step 4: La acción.** En `src/app/alumna/_acciones/perfil.ts`, cambiar la importación y agregar al final:
+- [x] **Step 4: La acción.** En `src/app/alumna/_acciones/perfil.ts`, cambiar la importación y agregar al final:
 
 ```ts
 import { saveProfile, updateProfile } from '@/lib/alumna/profile';
@@ -552,7 +554,7 @@ export async function updateProfileAction(raw: unknown): Promise<ActionResult> {
 }
 ```
 
-- [ ] **Step 5: Correr y commit.**
+- [x] **Step 5: Correr y commit.**
 
 Run: `P test tests/alumna-profile.test.ts tests/alumna-fechas.test.ts tests/write-guard.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS y sin errores.
@@ -573,7 +575,7 @@ El código va al correo nuevo, como el de entrar (sin enlace; en iPhone un enlac
 - Modify: `scripts/vista-correos.ts`
 - Test: `tests/email-codigo.test.ts`
 
-- [ ] **Step 1: Las pruebas que fallan.** En `tests/email-codigo.test.ts`, cambiar la importación y agregar al final:
+- [x] **Step 1: Las pruebas que fallan.** En `tests/email-codigo.test.ts`, cambiar la importación y agregar al final:
 
 ```ts
 import { codeEmail, emailChangeCodeEmail, emailChangedEmail } from '@/lib/email/templates';
@@ -623,12 +625,12 @@ describe('emailChangedEmail para una alumna', () => {
 });
 ```
 
-- [ ] **Step 2: Correrlas y verlas fallar.**
+- [x] **Step 2: Correrlas y verlas fallar.**
 
 Run: `P test tests/email-codigo.test.ts`
 Expected: FAIL con «emailChangeCodeEmail is not a function».
 
-- [ ] **Step 3: Implementar.** En `src/lib/email/templates.ts`, después de `codeEmail`:
+- [x] **Step 3: Implementar.** En `src/lib/email/templates.ts`, después de `codeEmail`:
 
 ```ts
 /** A una alumna, al correo nuevo: el código para cambiar su correo en Mis datos. Sin enlace, como el de entrar. */
@@ -683,7 +685,7 @@ export function emailChangedEmail(opts: { name: string; donde?: 'panel' | 'app';
 }
 ```
 
-- [ ] **Step 4: En la vista de correos.** En `scripts/vista-correos.ts`, cambiar la importación y agregar dos renglones a `correos`:
+- [x] **Step 4: En la vista de correos.** En `scripts/vista-correos.ts`, cambiar la importación y agregar dos renglones a `correos`:
 
 ```ts
 import { accountEmail, codeEmail, emailChangeCodeEmail, emailChangedEmail, requestEmail, tokenEmail } from '@/lib/email/templates';
@@ -699,7 +701,7 @@ import { accountEmail, codeEmail, emailChangeCodeEmail, emailChangedEmail, reque
 
 (Si el 2e-avisos ya agregó sus correos aquí, conservar los suyos.)
 
-- [ ] **Step 5: Correr, mirar y commit.**
+- [x] **Step 5: Correr, mirar y commit.**
 
 Run: `P test tests/email-codigo.test.ts`, `P correos:vista`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS; abrir `.correos-vista/codigo-cambiar-correo.html` y `correo-cambiado-alumna.html` en el navegador: el código grande como en el de entrar y el pie del estudio.
@@ -719,7 +721,7 @@ Se enciende `changeEmail` en el plugin de códigos y su correo sale con la plant
 - Modify: `src/lib/alumna-auth.ts`
 - Test: `tests/alumna-auth.test.ts`
 
-- [ ] **Step 1: Las pruebas que fallan.** En `tests/alumna-auth.test.ts`, agregar al final:
+- [x] **Step 1: Las pruebas que fallan.** En `tests/alumna-auth.test.ts`, agregar al final:
 
 ```ts
 describe('cambiar el correo (desde el servidor)', () => {
@@ -771,12 +773,12 @@ describe('cambiar el correo (desde el servidor)', () => {
 });
 ```
 
-- [ ] **Step 2: Correrlas y verlas fallar.**
+- [x] **Step 2: Correrlas y verlas fallar.**
 
 Run: `P test tests/alumna-auth.test.ts`
 Expected: FAIL en la primera con «Change email with OTP is disabled» y en la de producción (las otras tres pueden pasar ya: lo confirman). Si `createAlumnaAuth` pide algo más en producción (por ejemplo `BETTER_AUTH_SECRET` o la URL), ponerlo con `vi.stubEnv` en esa misma prueba.
 
-- [ ] **Step 3: Implementar.** En `src/lib/alumna-auth.ts`:
+- [x] **Step 3: Implementar.** En `src/lib/alumna-auth.ts`:
 
 1. Cambiar la importación de las plantillas:
 
@@ -833,7 +835,7 @@ import { codeEmail, emailChangeCodeEmail } from '@/lib/email/templates';
 
 (Revisado en `node_modules/better-auth/dist/context/create-context.mjs`: con `backgroundTasks.handler`, `runInBackgroundOrAwait` no espera el envío; sin él, lo espera. El servidor de Railway es un Node que sigue corriendo, así que el envío termina después de responder.)
 
-- [ ] **Step 4: Correr y commit.**
+- [x] **Step 4: Correr y commit.**
 
 Run: `P test tests/alumna-auth.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS (también «si el correo no sale, nada del registro del servidor trae el correo de la alumna ni el código» y «las rutas apagadas responden 404»).
@@ -853,7 +855,7 @@ git commit -m "Alumnas: cambiar el correo con un código al correo nuevo, solo d
 - Create: `src/app/alumna/_acciones/correo.ts`
 - Test: `tests/client-ip.test.ts`, `tests/alumna-email-change.test.ts`
 
-- [ ] **Step 1: La IP desde una acción.** En `tests/client-ip.test.ts`, agregar `clientIpFrom` a la importación de `@/lib/client-ip` y esta prueba:
+- [x] **Step 1: La IP desde una acción.** En `tests/client-ip.test.ts`, agregar `clientIpFrom` a la importación de `@/lib/client-ip` y esta prueba:
 
 ```ts
 describe('clientIpFrom', () => {
@@ -867,7 +869,7 @@ describe('clientIpFrom', () => {
 
 Si el archivo no importa `describe`, `expect` o `it` de `vitest`, agregarlos.
 
-- [ ] **Step 2: Las pruebas del cambio de correo.** Crear `tests/alumna-email-change.test.ts`:
+- [x] **Step 2: Las pruebas del cambio de correo.** Crear `tests/alumna-email-change.test.ts`:
 
 ```ts
 import { inspect } from 'node:util';
@@ -1044,12 +1046,12 @@ describe('confirmar con el código', () => {
 });
 ```
 
-- [ ] **Step 3: Correrlas y verlas fallar.**
+- [x] **Step 3: Correrlas y verlas fallar.**
 
 Run: `P test tests/client-ip.test.ts tests/alumna-email-change.test.ts`
 Expected: FAIL con «clientIpFrom is not a function» y «Cannot find module '@/lib/alumna/email-change'».
 
-- [ ] **Step 4: `clientIpFrom`.** En `src/lib/client-ip.ts`, reemplazar `clientIp` por:
+- [x] **Step 4: `clientIpFrom`.** En `src/lib/client-ip.ts`, reemplazar `clientIp` por:
 
 ```ts
 /** IP real, o "local" si no hay (en la computadora no pasa por el proxy). Desde una acción de servidor, con sus encabezados. */
@@ -1071,7 +1073,7 @@ export function clientIp(request: Request): string {
 }
 ```
 
-- [ ] **Step 5: El cambio de correo.** Crear `src/lib/alumna/email-change.ts`:
+- [x] **Step 5: El cambio de correo.** Crear `src/lib/alumna/email-change.ts`:
 
 ```ts
 import { isAPIError } from 'better-auth/api';
@@ -1173,7 +1175,7 @@ async function tellOldEmail(db: Db, who: Who): Promise<void> {
 }
 ```
 
-- [ ] **Step 6: Las acciones.** Crear `src/app/alumna/_acciones/correo.ts`:
+- [x] **Step 6: Las acciones.** Crear `src/app/alumna/_acciones/correo.ts`:
 
 ```ts
 'use server';
@@ -1208,7 +1210,7 @@ async function confirmEmailChangeWith(alumna: { id: string; email: string; name:
 
 (`confirmEmailChangeWith` no se exporta: un archivo `'use server'` solo exporta acciones.)
 
-- [ ] **Step 7: Correr y commit.**
+- [x] **Step 7: Correr y commit.**
 
 Run: `P test tests/client-ip.test.ts tests/alumna-email-change.test.ts tests/alumna-auth.test.ts tests/write-guard.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS y sin errores. Si «si mientras tanto alguien se quedó con ese correo» falla porque el error de Better Auth llega con otro `code` o mensaje, leer qué llega (`err.body`) y ajustar la condición de `toUserError`, no la prueba.
@@ -1230,7 +1232,7 @@ Escríbenos y Términos y privacidad enseñan el teléfono, el WhatsApp, el corr
 - Create: `src/lib/alumna/contacto.ts`
 - Test: `tests/alumna-contacto.test.ts`
 
-- [ ] **Step 1: Las pruebas que fallan.** Crear `tests/alumna-contacto.test.ts`:
+- [x] **Step 1: Las pruebas que fallan.** Crear `tests/alumna-contacto.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -1278,12 +1280,12 @@ describe('whatsappLink', () => {
 });
 ```
 
-- [ ] **Step 2: Correrlas y verlas fallar.**
+- [x] **Step 2: Correrlas y verlas fallar.**
 
 Run: `P test tests/alumna-contacto.test.ts`
 Expected: FAIL con «Cannot find module '@/lib/alumna/contacto'».
 
-- [ ] **Step 3: Implementar.** Crear `src/lib/alumna/contacto.ts`:
+- [x] **Step 3: Implementar.** Crear `src/lib/alumna/contacto.ts`:
 
 ```ts
 import type { DbOrTx } from '@/db';
@@ -1337,7 +1339,7 @@ export function whatsappLink(digits: string, text: string): string {
 }
 ```
 
-- [ ] **Step 4: Correr y commit.**
+- [x] **Step 4: Correr y commit.**
 
 Run: `P test tests/alumna-contacto.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS y sin errores.
@@ -1361,7 +1363,7 @@ Términos, Privacidad y el permiso de salud pasan a un ajuste, `textosLegales` (
 - Modify: `scripts/reservas-cargar.ts`
 - Test: `tests/legal-texts.test.ts`, `tests/alumna-profile.test.ts`, `tests/alumna-health.test.ts`
 
-- [ ] **Step 1: Las pruebas que fallan.** Crear `tests/legal-texts.test.ts`:
+- [x] **Step 1: Las pruebas que fallan.** Crear `tests/legal-texts.test.ts`:
 
 ```ts
 import { readFileSync, readdirSync } from 'node:fs';
@@ -1472,12 +1474,12 @@ En `tests/alumna-health.test.ts`, agregar `setting` a la importación de `@/db/s
   });
 ```
 
-- [ ] **Step 2: Correrlas y verlas fallar.**
+- [x] **Step 2: Correrlas y verlas fallar.**
 
 Run: `P test tests/legal-texts.test.ts tests/alumna-profile.test.ts tests/alumna-health.test.ts`
 Expected: FAIL con «Cannot find module '@/lib/legal/texts'».
 
-- [ ] **Step 3: El esquema y la lectura.** Crear `src/lib/legal/texts.ts`:
+- [x] **Step 3: El esquema y la lectura.** Crear `src/lib/legal/texts.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -1552,7 +1554,7 @@ export async function seedLegalTexts(db: DbOrTx): Promise<boolean> {
 }
 ```
 
-- [ ] **Step 4: Los textos de arranque.** Crear `src/lib/legal/seed.ts`, con los textos de la web tal cual (sin el bloque de contacto, que pone la página):
+- [x] **Step 4: Los textos de arranque.** Crear `src/lib/legal/seed.ts`, con los textos de la web tal cual (sin el bloque de contacto, que pone la página):
 
 ```ts
 import { HEALTH_CONSENT_VERSION, TERMS_VERSION } from '@/lib/alumna/legal';
@@ -1725,7 +1727,7 @@ export const LEGAL_TEXTS_START = {
 };
 ```
 
-- [ ] **Step 5: `legal.ts` sin el texto del permiso.** En `src/lib/alumna/legal.ts`, borrar `HEALTH_CONSENT_TEXT` y cambiar los comentarios de las versiones:
+- [x] **Step 5: `legal.ts` sin el texto del permiso.** En `src/lib/alumna/legal.ts`, borrar `HEALTH_CONSENT_TEXT` y cambiar los comentarios de las versiones:
 
 ```ts
 /**
@@ -1742,7 +1744,7 @@ export const TERMS_VERSION = '2026-11';
 export const HEALTH_CONSENT_VERSION = '2026-11';
 ```
 
-- [ ] **Step 6: La versión vigente al guardar.** En `src/lib/alumna/profile.ts`, quitar la importación de `TERMS_VERSION`, agregar `import { getLegalTexts } from '@/lib/legal/texts';` y en `saveProfile`, después de leer `current`:
+- [x] **Step 6: La versión vigente al guardar.** En `src/lib/alumna/profile.ts`, quitar la importación de `TERMS_VERSION`, agregar `import { getLegalTexts } from '@/lib/legal/texts';` y en `saveProfile`, después de leer `current`:
 
 ```ts
   if (!current) throw new UserFacingError('No encontramos tu cuenta. Entra de nuevo.');
@@ -1783,7 +1785,7 @@ export async function saveHealth(db: Db, studentId: string, raw: unknown, now: D
 }
 ```
 
-- [ ] **Step 7: El texto del permiso llega a Conócete (sin cambio visual).**
+- [x] **Step 7: El texto del permiso llega a Conócete (sin cambio visual).**
 
 En `src/components/alumna/conocete-form.tsx`: la importación queda `import { PRIVACY_URL } from '@/lib/alumna/legal';`; a `Props` se agrega
 
@@ -1807,7 +1809,7 @@ En `src/app/alumna/entrar/conocete-step.tsx`: la firma pasa a `export function C
 
 En `src/app/alumna/entrar/page.tsx`: agregar `import { db } from '@/db';` e `import { getLegalTexts } from '@/lib/legal/texts';`, y a `<EntrarFlow …>` la prop `consentText={(await getLegalTexts(db)).permisoSalud.texto}`.
 
-- [ ] **Step 8: En `reservas:cargar`.** En `scripts/reservas-cargar.ts`, agregar `import { seedLegalTexts } from '../src/lib/legal/texts';` y en `main`:
+- [x] **Step 8: En `reservas:cargar`.** En `scripts/reservas-cargar.ts`, agregar `import { seedLegalTexts } from '../src/lib/legal/texts';` y en `main`:
 
 ```ts
     const r = await seedBooking(db);
@@ -1820,12 +1822,12 @@ En `src/app/alumna/entrar/page.tsx`: agregar `import { db } from '@/db';` e `imp
 
 (Se queda fuera de `seedBooking` para no cambiar lo que devuelve: lo prueba `tests/booking-seed.test.ts` y lo toca el 2c.)
 
-- [ ] **Step 9: Correr y commit.**
+- [x] **Step 9: Correr y commit.**
 
 Run: `P test tests/legal-texts.test.ts tests/alumna-profile.test.ts tests/alumna-health.test.ts tests/alumna-conocete.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS y sin errores. `grep -rn "HEALTH_CONSENT_TEXT" src tests scripts` no encuentra nada. **«solo src/lib/alumna/health.ts toca la tabla de salud» (tarea 1) tiene que seguir pasando sin tocarla:** si falla, es que un archivo nuevo nombra la tabla (también en un comentario); se cambia ese archivo, nunca la prueba.
 
-Si el puerto 3100 está libre, **avisar al usuario** y correr `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`: Conócete enseña el mismo texto que antes.
+Si el puerto 3100 está libre, **avisar al usuario** y correr `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`: Conócete enseña el mismo texto que antes. *(Sin correr todavía: el puerto 3100 lo tenía otra sesión. Ver «Avance de la ejecución».)*
 
 ```bash
 git add src/lib/legal src/lib/alumna/legal.ts src/lib/alumna/profile.ts src/lib/alumna/health.ts src/components/alumna/conocete-form.tsx src/app/alumna/entrar scripts/reservas-cargar.ts tests/legal-texts.test.ts tests/alumna-profile.test.ts tests/alumna-health.test.ts
@@ -1842,7 +1844,7 @@ git commit -m "Textos legales: Términos, Privacidad y el permiso de salud pasan
 
 La fecha completa («31 de octubre de 2026») ya la hace `longDate` de `src/lib/dates.ts`: no se escribe otra.
 
-- [ ] **Step 1: Las pruebas que fallan.** Crear `tests/alumna-politicas.test.ts`:
+- [x] **Step 1: Las pruebas que fallan.** Crear `tests/alumna-politicas.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -1877,12 +1879,12 @@ describe('loadPoliticas', () => {
 });
 ```
 
-- [ ] **Step 2: Correrlas y verlas fallar.**
+- [x] **Step 2: Correrlas y verlas fallar.**
 
 Run: `P test tests/alumna-politicas.test.ts`
 Expected: FAIL con «Cannot find module '@/lib/alumna/politicas'».
 
-- [ ] **Step 3: Implementar.** Crear `src/lib/alumna/politicas.ts`:
+- [x] **Step 3: Implementar.** Crear `src/lib/alumna/politicas.ts`:
 
 ```ts
 import type { DbOrTx } from '@/db';
@@ -1913,7 +1915,7 @@ export async function loadPoliticas(db: DbOrTx): Promise<{ terminos: PoliticaDoc
 }
 ```
 
-- [ ] **Step 4: Correr y commit.**
+- [x] **Step 4: Correr y commit.**
 
 Run: `P test tests/alumna-politicas.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS y sin errores.
@@ -1934,7 +1936,7 @@ Contenido de `escribe` y `escribe-tema` (celular, `c10.js`, `TEMAS`) y `ayuda` (
 - Modify: `src/lib/alumna/fechas.ts` (`weekdayDateLabel`)
 - Test: `tests/alumna-escribenos.test.ts`, `tests/alumna-fechas.test.ts`
 
-- [ ] **Step 1: Las pruebas que fallan.** En `tests/alumna-fechas.test.ts`, agregar `weekdayDateLabel` a la importación y:
+- [x] **Step 1: Las pruebas que fallan.** En `tests/alumna-fechas.test.ts`, agregar `weekdayDateLabel` a la importación y:
 
 ```ts
   it('el día de la semana con su fecha', () => {
@@ -2057,12 +2059,12 @@ describe('loadEscribenos', () => {
 });
 ```
 
-- [ ] **Step 2: Correrlas y verlas fallar.**
+- [x] **Step 2: Correrlas y verlas fallar.**
 
 Run: `P test tests/alumna-fechas.test.ts tests/alumna-escribenos.test.ts`
 Expected: FAIL con «weekdayDateLabel is not a function» y «Cannot find module '@/lib/alumna/escribenos'».
 
-- [ ] **Step 3: La fecha con su día.** En `src/lib/alumna/fechas.ts`, agregar `import { weekdayOf } from '@/lib/booking/time';` arriba y:
+- [x] **Step 3: La fecha con su día.** En `src/lib/alumna/fechas.ts`, agregar `import { weekdayOf } from '@/lib/booking/time';` arriba y:
 
 ```ts
 const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -2073,7 +2075,7 @@ export function weekdayDateLabel(iso: string): string {
 }
 ```
 
-- [ ] **Step 4: Escríbenos.** Crear `src/lib/alumna/escribenos.ts`:
+- [x] **Step 4: Escríbenos.** Crear `src/lib/alumna/escribenos.ts`:
 
 ```ts
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -2215,7 +2217,7 @@ export async function loadEscribenos(
 }
 ```
 
-- [ ] **Step 5: Correr y commit.**
+- [x] **Step 5: Correr y commit.**
 
 Run: `P test tests/alumna-fechas.test.ts tests/alumna-escribenos.test.ts`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS y sin errores.
@@ -2236,7 +2238,7 @@ Decidido por el usuario el 2026-12-01: a veces el código cae en Spam o en Promo
 - Modify: `src/app/alumna/entrar/code-step.tsx`
 - Test: `tests/e2e/entrar.alumna.ts`
 
-- [ ] **Step 1: La prueba que falla.** En `tests/e2e/entrar.alumna.ts`, dentro de `test.describe('Entrar', …)`:
+- [x] **Step 1: La prueba que falla.** En `tests/e2e/entrar.alumna.ts`, dentro de `test.describe('Entrar', …)`:
 
 ```ts
   test('«Escribe tu código» dice dónde buscarlo si no llega', async ({ page }) => {
@@ -2253,7 +2255,7 @@ Avisar al usuario (puerto 3100) y correr:
 Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`
 Expected: FAIL en la prueba nueva.
 
-- [ ] **Step 2: Implementar.** En `src/lib/alumna/auth-messages.ts`, después de `GOOGLE_FAILED`:
+- [x] **Step 2: Implementar.** En `src/lib/alumna/auth-messages.ts`, después de `GOOGLE_FAILED`:
 
 ```ts
 /** Debajo de «Escribe tu código» y del código para cambiar el correo: dónde buscarlo si no llega. */
@@ -2266,10 +2268,10 @@ En `src/app/alumna/entrar/code-step.tsx`, agregar `CODE_NOT_ARRIVED` a la import
       <p className="text-center text-sm leading-normal text-(--a-txt2)">{CODE_NOT_ARRIVED}</p>
 ```
 
-- [ ] **Step 3: Correr, mirar y commit.**
+- [x] **Step 3: Correr, mirar y commit.**
 
 Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora entrar`, `P exec tsc --noEmit` y `P lint`
-Expected: PASS. Mirar «Escribe tu código» a 390 y 1440 px: la línea no empuja nada fuera de la hoja.
+Expected: PASS. Mirar «Escribe tu código» a 390 y 1440 px: la línea no empuja nada fuera de la hoja. *(Hechos tsc y lint; la prueba de navegador y la mirada, sin correr todavía: el puerto 3100 lo tenía otra sesión. Ver «Avance de la ejecución».)*
 
 ```bash
 git add src/lib/alumna/auth-messages.ts src/app/alumna/entrar/code-step.tsx tests/e2e/entrar.alumna.ts
@@ -2280,12 +2282,12 @@ git commit -m "Alumnas: «Escribe tu código» dice que lo busque en Spam o en P
 
 ### Task 10: Revisión del servidor y unir
 
-- [ ] **Step 1: Todo en verde.**
+- [x] **Step 1: Todo en verde.**
 
 Run: `P test`, `P exec tsc --noEmit` y `P lint`
 Expected: la suite de lógica completa pasa, sin errores. (Las pruebas de navegador no cambian en las tareas 1 a 9, salvo la de Conócete de la 7 y la de Entrar de la 9b.)
 
-- [ ] **Step 2: Revisión aparte.** Un agente aparte (Opus en high) revisa las tareas 1 a 9 contra este plan y la spec, con foco en:
+- [x] **Step 2: Revisión aparte.** Un agente aparte (Opus en high) revisa las tareas 1 a 9 contra este plan y la spec, con foco en:
   - que nada de salud ni de correos llegue a `console.*`, y que toda acción de `perfil.ts`, `salud.ts` y `correo.ts` lleve `sensitive` (prueba de `tests/write-guard.test.ts`);
   - que `getHealth` sea la única lectura de `student_health` (prueba de la tarea 1, sin aflojarla);
   - que las rutas del cambio de correo sigan en 404 por fuera, que un correo con cuenta no se distinga de uno libre (pruebas de las tareas 4 y 5) y que el tope por alumna funcione;
@@ -2294,7 +2296,7 @@ Expected: la suite de lógica completa pasa, sin errores. (Las pruebas de navega
 
   Los arreglos los hace el mismo agente que implementó, hasta que la revisión pase.
 
-- [ ] **Step 3: Para Fable.** Agregar a `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, en la parte del 2f:
+- [x] **Step 3: Para Fable.** Agregar a `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, en la parte del 2f:
   - Los dos correos nuevos (`P correos:vista`: `codigo-cambiar-correo` y `correo-cambiado-alumna`): textos y si el código va grande como en el de entrar.
   - Los errores nuevos: «Ese ya es tu correo.», «Ese correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.», «Escribe los 6 números del código.».
   - En la hoja de cambiar el correo: qué decir si el código no llega (puede que ese correo ya tenga cuenta; lectura 5). De base va `CODE_NOT_ARRIVED`, como en Entrar.
@@ -2303,7 +2305,9 @@ Expected: la suite de lógica completa pasa, sin errores. (Las pruebas de navega
   - Conócete pierde la liga «Aviso de privacidad» de su casilla (ya lo aceptó en Entrar; decidido por el usuario el 2026-12-01): la casilla se queda con su texto. Se quita en la tarea 14.
   - En computadora no hay «Pon LÜMA en tu inicio» ni QR (decidido por el usuario), y Términos y privacidad y Escríbenos no están en el menú de un lado (la spec pone ahí Mis datos, Avisos y Pagos): dibujar dónde van en computadora.
 
-- [ ] **Step 4: La spec.** Desde este worktree, `git merge reservas-2` (trae lo último) y pasar las siete «Correcciones para la spec 2A» de este plan a `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, todas aprobadas. Commit: «Spec 2A: las correcciones del 2f-cuenta (textos legales, Términos sin cuenta, Escríbenos, cambiar el correo, sin QR)».
+- [x] **Step 4: La spec.** Desde este worktree, `git merge reservas-2` (trae lo último) y pasar las siete «Correcciones para la spec 2A» de este plan a `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, todas aprobadas. Commit: «Spec 2A: las correcciones del 2f-cuenta (textos legales, Términos sin cuenta, Escríbenos, cambiar el correo, sin QR)».
+
+  *Hecho el 2026-12-01:* `git merge reservas-2` trajo el servidor del 2d (`9ba0dd7`); con él, `de80ce3` cambió un comentario de `src/lib/booking/freeze-list.ts` que nombraba la tabla de salud (la prueba no se aflojó) y `bb8008d` ajustó la prueba del contacto. Spec en `2b54754`.
 
 - [ ] **Step 5: Unir a `reservas-2` (en local).** `git checkout reservas-2` no se hace aquí (otra carpeta lo tiene): correr otra vez el Step 1 y después, en la carpeta donde esté `reservas-2`, unir `reservas-2f` **solo si el usuario lo aprueba** en ese momento. Si no hay carpeta con `reservas-2` libre, avisar al usuario y dejarlo para la tarea 16. Nada se sube ni va a `main`.
 
@@ -2707,6 +2711,63 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 - [ ] **Step 4: Revisión aparte y unir.** Un agente aparte (Opus en high) revisa la rama completa contra este plan. Con todo en verde, unir `reservas-2f` a `reservas-2` en local (con el OK del usuario si la tarea 10 no la unió) y decirle qué sigue: el 2f-cierre («Elegir qué me avisan», con **C7**; la fidelidad, con **C8**). `git log --format=%B main..HEAD | grep -ci claude` debe dar 0. Nada se sube ni va a `main`.
 
 ---
+
+## Avance de la ejecución (2026-12-01)
+
+**Hecho:** el servidor del 2f-cuenta, tareas 1 a 9b, cada una implementada y revisada en agente aparte.
+
+- Solo el servidor: suite de lógica 118 archivos / 1358 pruebas en verde (antes 112 / 1289), `tsc` limpio, lint 0 errores (30 avisos, los mismos de antes).
+- Con `reservas-2` traída (servidor del 2d, `9ba0dd7`): 126 archivos / 1439 pruebas en verde, `tsc` limpio, lint 0 errores (30 avisos).
+- Commits de código (sin los que trajo `reservas-2`):
+  - `5c81800` Alumnas: con el permiso de salud retirado nadie lee lesión ni embarazo, y «Borrar mis datos de salud»
+  - `189d6fb` Alumnas: Mis datos cambia un dato sin tocar los demás
+  - `ccbf127` Correos: el código para cambiar el correo de una alumna y el aviso al correo de antes
+  - `4cf473c` Alumnas: cambiar el correo con un código al correo nuevo, solo desde el servidor
+  - `ec28155` Alumnas: cambiar el correo con su límite, sus errores en palabras y el aviso al correo de antes
+  - `efa1a9a` Alumnas: cambiar el correo dice que ya tiene cuenta también si dos lo confirman a la vez
+  - `2769879` Alumnas: el contacto y el horario del estudio, de los Datos del estudio
+  - `ab1024e` Textos legales: Términos, Privacidad y el permiso de salud pasan a un ajuste editable, con sus versiones
+  - `094da96` Alumnas: lo que lee Términos y privacidad, con el contacto de Datos del estudio
+  - `2b83c09` Alumnas: Escríbenos, con sus temas, lo que quizá ya lo resuelve y el WhatsApp del estudio con el mensaje escrito
+  - `3c525da` Alumnas: Escríbenos nombra el paquete con el que reservaría hoy, con el mismo criterio que reservar
+  - `787ca4d` Alumnas: Escríbenos nombra el Ilimitado aunque ya haya llegado a su tope de hoy
+  - `e89f446` Alumnas: «Escribe tu código» dice que lo busque en Spam o en Promociones
+  - `a030530` Alumnas: el comentario de paqueteDeHoy dice lo del segundo intento
+  - `274be29` Alumnas: el tope de códigos por alumna con su propio nombre
+  - `75a80ae` Pruebas: el contacto del estudio se busca con los datos de arranque
+  - `de80ce3` Pausas: el comentario de la lista del panel ya no nombra la tabla de salud (la prueba del 2f solo deja nombrarla a health.ts)
+  - `bb8008d` Pruebas: el contacto del estudio también se busca por la calle sola
+
+**Lo que cambió respecto al plan:**
+
+- La guía de acciones de servidor de Next 16.4.6 es `07-mutating-data.md` (la `08-updating-data.md` no existe); corregida en las reglas.
+- Task 5: si dos alumnas confirman el mismo correo a la vez, la segunda ve «Ese correo ya tiene una cuenta» (la violación de unicidad se vuelve `EMAIL_TAKEN`). Se sumaron pruebas de código vencido y de intentos de más. `tests/write-guard.test.ts` ya no salta ninguno de los tres archivos de acciones si falta.
+- Task 7: el ejemplo de un comentario de `contacto.ts` traía el teléfono real; se cambió.
+- Task 9: «el paquete con el que reservaría hoy» usa `availablePackage`, el mismo criterio que reservar (desempate a favor del Ilimitado y su tope por día). Si el tope deja fuera todo, hace un segundo intento sin el tope para nombrar el Ilimitado.
+- El tope por alumna tiene nombre propio, `CODES_PER_STUDENT`.
+- La prueba del contacto («el contacto del estudio no está escrito en el código») se arma con los datos de arranque, y también busca la calle sola («Av. Las Torres»).
+
+**Sin correr todavía:** las pruebas de navegador de `entrar` (Conócete de la Task 7 y la línea nueva de la 9b): el puerto 3100 lo tenía otra sesión. Correrlas antes de las pantallas (Task 11) o al unir.
+
+**Para unir con las otras ramas** (lo vio la revisión final con `git merge-tree`):
+
+- (a) **2d: ya resuelto en esta rama** (`de80ce3`). `src/lib/booking/freeze-list.ts:13` decía «No lee `student_health`» en un comentario y rompía la prueba «quién lee lo de salud» de `tests/alumna-health.test.ts`; ahora dice «No lee la salud de la alumna». La prueba no se aflojó.
+- (b) **2c:** choques de texto que se resuelven conservando las dos partes:
+  - `src/lib/alumna-auth.ts`: `rateLimit` con `max: otpPerMinute()` y además `changeEmail: {...}`;
+  - `src/app/alumna/entrar/page.tsx`: `backdrop={<VitrinaHorario />}` junto con `consentText`, y los imports `db` y `getLegalTexts`;
+  - además, pasarle `codesPerIp()` del 2c a `createEmailChangeLimiter` (`src/lib/alumna/email-change.ts`), para que las pruebas de navegador del cambio de correo no topen con 20 por IP.
+- (c) **2e-avisos:** `scripts/vista-correos.ts`, juntar los imports y las entradas de las dos ramas.
+- (d) **Nombres de meses y días repetidos:** en esta rama ya hay dos copias (`src/lib/alumna/fechas.ts` y `src/lib/alumna/mis-clases-textos.ts` del 2d) y el 2c traerá la tercera (`horario.ts`). Dejar una.
+
+**Deuda menor (no bloquea):**
+
+- La versión del permiso de salud se lee al guardar y el texto al pintar: si el panel cambia el texto entre los dos, queda guardada una versión que ella no vio. Al hacer la Task 12 o la pantalla del panel, mandar la versión con el formulario y comprobarla.
+- `escribenos.ts` lee los paquetes dos veces en el segundo intento.
+- `paqueteFrase` solo nombra paquetes «N clases» o Ilimitado.
+- `exportedActions` de `write-guard` solo reconoce `export async function`.
+- Las negritas de Políticas no caben en el esquema (va a Fable).
+
+**Para Fable:** ya anotado en `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, sección 4 (commit `5e271cd` en `luma-docs`).
 
 ## Pendientes que deja este paquete
 
