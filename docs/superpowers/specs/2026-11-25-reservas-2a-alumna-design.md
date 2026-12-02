@@ -263,7 +263,7 @@ Una sola app. Con menos de 1024 px de ancho se ve el diseño de celular; desde 1
 
 - **El armazón del celular:** barra de abajo con Reservar, Mis clases, Paquetes y Cuenta, del color del fondo y con una línea fina arriba; la sección en la que está va en arena y en negrita.
 - **El armazón de computadora:** menú a un lado, claro, de 232 px: el logotipo y las mismas cuatro del celular, Reservar, Mis clases, Paquetes y Cuenta (decidido por el usuario el 2026-12-02). Sin el grupo «Tu cuenta» (Mis datos, Avisos, Pagos y recibos): eso se abre desde la página Tu cuenta, que se abre con «Cuenta» y la marca. Abajo, tu saldo en una tarjeta blanca y tu nombre, con su inicial en un círculo carbón: solo dice quién eres, no se toca y no lleva el ícono de salir. «Cerrar sesión» va dentro de Tu cuenta, con palabra y sin confirmación. Entre 1024 y 1199 px, el menú se queda en puros íconos. Al centro, el contenido. A la derecha, en el horario: el saludo, tu próxima clase (solo la próxima; «2 clases más» lleva a Mis clases) y «Tu camino». Sin foto del estudio y sin recomendaciones en esa columna.
-- **La campana en computadora** se decide en la primera pasada de Fable, la de las pantallas compartidas (`PENDIENTES-FABLE.md`), no en el 2e. Mientras, «Avisos» es un renglón del menú.
+- **La campana en computadora** quedó decidida en la primera pasada de Fable (2026-12-02): va arriba, en el renglón del título, junto a «Por día / Semana», y abre la bandeja sin cambiar de página; la construye el 2e-avisos (`CORRECCIONES-CODIGO.md`, sección D). «Avisos» ya no es un renglón del menú: se abre desde Tu cuenta y desde la campana.
 
 Los textos se copian del diseño tal cual. Donde el diseño usa datos de ejemplo (Sofía, sus clases, la coach de cada hora), van los reales.
 
