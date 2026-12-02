@@ -5357,12 +5357,28 @@ Decirle al usuario, en ese momento:
 | 26 | El saldo del menú, «Tu camino» de la columna y «Tu paquete venció» | Sonnet, medium | — |
 | 27 | Fidelidad, accesibilidad, revisión y unir | Fable (comparar) y Opus (revisar) | todas |
 
+**Van en fila, en `r-2c`**, en el orden de la tabla (16, 18, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27). No se reparten en worktrees: varias tocan los mismos archivos (la 24 y la 25 `horario-view.tsx`; la 23 y la 25 `day-list.tsx` y `day-strip.tsx`; la 22 y la 26 `clase/[id]/page.tsx`; la 16, la 21 y la 22 `lugar-panel.tsx`) y todas usan el puerto 3100.
+
 Cada tarea se revisa contra la spec con Opus en high, en agente aparte. Las pruebas de navegador usan el puerto 3100: avisar al usuario antes de correrlas.
 
 **No se planea aquí** (decidido por el usuario el 2026-12-02):
 
 - **Quitar la pausa** es del 2d: la hoja «¿Quitamos la pausa?» y su acción en el servidor. El 2c solo deja la entrada: el botón «Quitar la pausa» del pie del boleto y el del botón apagado llevan a `/paquetes?quitar=pausa`; el 2d hace que esa dirección abra su hoja (ver «Pendientes que deja este paquete»).
 - **El interruptor «Se puede reservar»** de cada clase es del panel (2B, spec 2A sección 8). Cuando exista su columna, `classState` la lee y la clase sale con «Reservas cerradas».
+
+### Lo que dejó la revisión del plan (2026-12-02)
+
+Revisión en agente aparte: `..\..\research\revisiones\plan-2c-pantallas-2026-12-02.md`. Lo que bloqueaba (7) y los importantes 8 a 13 ya están corregidos en las tareas. Los menores se aplican al llegar a su tarea:
+
+- **Tarea 16:** si `book` dice «llena» pero al releer sale un lugar recién soltado, marcar en el navegador todos los reformers como ocupados (la spec dice «todo ocupado»). Corregir el comentario de `reservar.ts:21` («la pantalla pasa a "Esta clase está llena."»), que deja de ser cierto.
+- **Tareas 17 y 20:** que el lector de pantalla diga del boleto sin paquete «Tu paquete: aún sin paquete. Elige el tuyo» (sin el 0). El azul del copo, como valor de `alumna.css` (`--a-copo: #557a96`), no escrito a mano. «Paquete anterior» con `aria-controls` hacia su lista. En la tarjeta grande de computadora, `aria-live` solo en el título, no en toda la tarjeta.
+- **Tarea 21:** la columna de computadora también se aprieta arriba y abajo con el botón apagado (`.pc-rail:has(.ap-r)`: 28 px).
+- **Tareas 21 y 22:** el espacio que no parte el renglón se escribe `' $1'`, no con un espacio que no se ve.
+- **Tarea 23:** imports de `CalendarDays`, `Link` y `aButton` en `horario-view.tsx`, y `useEffect` y `useRef` en `day-strip.tsx`. «Escríbenos» lleva a `/cuenta/escribenos`, que hace el 2f (anotado en «Pendientes»). La pastilla «Coach» tampoco sale sin clases en `vitrina-horario.tsx`.
+- **Tarea 24:** con una semana de un solo mes, el renglón de arriba dice «Diciembre 2026» (con el año), como el dibujo; `weekTitle` hoy da «Diciembre».
+- **Tarea 25:** `CoachButton` pasa a ser un `<span>` con el botón adentro: el `className` que le pasa `vitrina-horario.tsx` (`lg:hidden`) va al `span`, no al botón. El menú se cierra con Tab al salir de él.
+- **Tarea 26:** importar `vencioTexto` en la prueba.
+- **Para confirmar con el usuario** (no cambian el plan hasta que conteste): en «Ver movimientos» el dibujo pinta en tierra todo número positivo (también el «+12» del paquete recibido) y la spec dice solo «lo que regresó»; la spec dice «los paquetes que ya terminaron van cerrados» y la lectura 25 enseña solo el último; y el ejemplo de la pausa («Sigue el 15 dic» y «en pausa hasta el martes 15») contra la lectura 23 («Sigue el 16 dic»).
 
 ### Lecturas de las pantallas cerradas
 
@@ -5687,8 +5703,11 @@ Dibujo: grupo B del artifact («Paquetes», celular y computadora; controles «C
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, NUNCA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
-/** Tu paquete: en celular arriba de la página; en computadora, en la columna derecha. */
-const tuPaquete = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu paquete' }) : page.getByRole('main'));
+/**
+ * Tu paquete: en celular, su sección arriba de la página; en computadora, la columna derecha. La página pinta las dos
+ * versiones y esconde una con CSS: `getByRole` no ve la escondida, `getByText` sí (por eso los `filter({ visible: true })`).
+ */
+const tuPaquete = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu paquete' }) : page.getByRole('region', { name: 'Tu paquete' }));
 
 test.describe('Paquetes, con quien ya tomó clase', () => {
   test.use({ storageState: ALUMNA });
@@ -5700,8 +5719,8 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     await expect(tu.getByText(/^de 12 · vence \d+ \w+$/)).toBeVisible();
     await expect(tu.getByRole('link', { name: 'Ver movimientos' })).toHaveAttribute('href', '/paquetes?ver=movimientos');
     await expect(tu.getByRole('link', { name: 'Congelar' })).toHaveAttribute('href', '/congelar');
-    await expect(page.getByText('Bueno saber').filter({ visible: true })).toBeVisible();
-    await expect(page.getByText('Si viajas').filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('Bueno saber', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('Si viajas', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Comprar/ })).toHaveCount(0);
     await expect(page.getByText('Clase muestra')).toHaveCount(0);
     if (esComputadora(page)) {
@@ -5715,7 +5734,7 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
       await expect(page.getByText('Lo que te sale cada clase')).toBeVisible();
     } else {
       await expect(page.getByRole('heading', { name: 'Más clases' })).toBeVisible();
-      await expect(page.getByText('12 clases', { exact: true })).toBeVisible();
+      await expect(page.getByText('12 clases', { exact: true }).filter({ visible: true })).toBeVisible();
     }
     await revisarAccesibilidad(page);
   });
@@ -5733,7 +5752,7 @@ test.describe('Paquetes, con quien nunca ha tenido paquete', () => {
     if (esComputadora(page)) await expect(page.getByRole('radio', { name: 'Clase muestra' })).toBeVisible();
     else {
       await expect(page.getByRole('heading', { name: 'Elige tu paquete' })).toBeVisible();
-      await expect(page.getByText('Clase muestra', { exact: true })).toBeVisible();
+      await expect(page.getByText('Clase muestra', { exact: true }).filter({ visible: true })).toBeVisible();
     }
     await revisarAccesibilidad(page);
   });
@@ -5927,7 +5946,7 @@ export function BuenoSaber({ rules }: { rules: Pick<BookingRules, 'llegaMinutosA
 }
 ```
 
-Agregar a `tests/alumna-precios.test.ts` (o al archivo de pruebas de precios que exista; si no hay, crearlo con el mismo encabezado que `tests/alumna-saldo.test.ts`):
+Agregar a `tests/alumna-precios.test.ts` (ya existe; el import va arriba, con los demás):
 
 ```ts
 import { buenoSaber } from '@/components/alumna/paquetes/bueno-saber';
@@ -6166,12 +6185,14 @@ Lo que pinta el boleto en cada caso (spec, sección 5, «Paquetes»; lecturas 23
 - Modify: `src/lib/alumna/precios.ts` (`Plan`, `planFrom`, `ritmo`, `fichaNombre`)
 - Test: `tests/alumna-tu-paquete.test.ts`, `tests/alumna-precios.test.ts`
 
-- [ ] **Step 1: Pruebas que fallan, de `Plan`.** En `tests/alumna-precios.test.ts` (crearlo si no existe, con `import { describe, expect, it } from 'vitest';`):
+- [ ] **Step 1: Pruebas que fallan, de `Plan`.** `tests/alumna-precios.test.ts` ya existe, con `const tipo = { … }` (un objeto) y su import de `@/lib/alumna/precios`:
+  - sumar `fichaNombre` y `ritmo` a ese import (no repetir `planFrom`);
+  - en «un paquete de varias clases dice cuánto sale cada una», el primer `toEqual(...)` pasa a `toMatchObject(...)` (el plan gana campos nuevos);
+  - agregar al final del archivo:
 
 ```ts
-import { fichaNombre, planFrom, ritmo } from '@/lib/alumna/precios';
-
-const tipo = (o: Partial<Parameters<typeof planFrom>[0]>) => ({ id: 't', key: '8', name: '8 clases', subtitle: '', priceCents: 145000, classes: 8, validityDays: 30, isTrial: false, recommended: false, ...o });
+/** Un tipo de paquete de prueba, a partir del `tipo` de arriba. */
+const tipoDe = (o: Partial<typeof tipo> & { classes?: number | null }) => ({ ...tipo, ...o });
 
 describe('para qué alcanza un paquete (F5)', () => {
   it.each([
@@ -6202,11 +6223,11 @@ describe('el nombre de cada ficha (F6)', () => {
 
 describe('lo que trae cada plan para Paquetes', () => {
   it('uno de clases', () => {
-    expect(planFrom(tipo({}))).toMatchObject({ classes: 8, ficha: 'clases', ritmo: 'Para venir 2 veces por semana', por: '$181 por clase', detalle: 'Vigencia 30 días', incluye: ['8 clases de Reformer', 'Vigencia 30 días'], perClassCents: 18125, perClassLabel: '$181' });
+    expect(planFrom(tipoDe({}))).toMatchObject({ classes: 8, ficha: 'clases', ritmo: 'Para venir 2 veces por semana', por: '$181 por clase', detalle: 'Vigencia 30 días', incluye: ['8 clases de Reformer', 'Vigencia 30 días'], perClassCents: 18125, perClassLabel: '$181' });
   });
   it('la clase muestra y el Ilimitado', () => {
-    expect(planFrom(tipo({ name: 'Clase muestra', classes: 1, priceCents: 15000, subtitle: 'Tu primera clase', isTrial: true }))).toMatchObject({ ficha: 'muestra', ritmo: null, por: 'una clase', detalle: 'Tu primera clase', perClassCents: 15000, perClassLabel: '$150' });
-    expect(planFrom(tipo({ name: 'Ilimitado', classes: null, priceCents: 340000 }))).toMatchObject({ ficha: 'sin límite', ritmo: 'Para venir las veces que quieras', por: 'sin límite', perClassCents: null, perClassLabel: null });
+    expect(planFrom(tipoDe({ name: 'Clase muestra', classes: 1, priceCents: 15000, subtitle: 'Tu primera clase', isTrial: true }))).toMatchObject({ ficha: 'muestra', ritmo: null, por: 'una clase', detalle: 'Tu primera clase', perClassCents: 15000, perClassLabel: '$150' });
+    expect(planFrom(tipoDe({ name: 'Ilimitado', classes: null, priceCents: 340000 }))).toMatchObject({ ficha: 'sin límite', ritmo: 'Para venir las veces que quieras', por: 'sin límite', perClassCents: null, perClassLabel: null });
   });
 });
 ```
@@ -6309,7 +6330,7 @@ import type { Pausa } from '@/lib/alumna/congelar';
 import { loadTuPaquete, tuPaquete, tuPaqueteVista } from '@/lib/alumna/tu-paquete';
 import type { PackageView } from '@/lib/booking/decide';
 import { grantPackage } from '@/lib/booking/packages';
-import { SISTEMA, at, makeStudent } from './helpers/booking';
+import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
 const HOY = '2026-11-30';
@@ -6399,16 +6420,17 @@ describe('tu paquete, desde la base', () => {
   });
 
   it('lee sus paquetes y sus pausas', async () => {
+    await makeStudio(db);
     const sofia = await makeStudent(db);
     expect((await loadTuPaquete(db, sofia, at(HOY, '09:00'))).t).toEqual({ kind: 'sin' });
-    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '8' }, at(HOY, '09:00'));
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at(HOY, '09:00'));
     const { vista: v } = await loadTuPaquete(db, sofia, at(HOY, '09:00'));
-    expect(v).toMatchObject({ big: 8, titulo: 'clases te quedan', sub: 'de 8 · vence 30 dic' });
+    expect(v).toMatchObject({ big: 12, titulo: 'clases te quedan', sub: 'de 12 · vence 30 dic' });
   });
 });
 ```
 
-(`createTestDb` ya trae los tipos de paquete de la carga, como en `tests/alumna-clase.test.ts`. Si `makeStudent` necesita el estudio, llamar antes `makeStudio(db)`.)
+(`createTestDb` no trae tipos de paquete: los pone `makeStudio`, solo `muestra`, `12`, `3` e `ilimitado`, todos de 30 días. Importar `makeStudio` de `./helpers/booking`.)
 
 Run: `P test tests/alumna-tu-paquete.test.ts`
 Expected: FAIL (el módulo no existe).
@@ -6616,7 +6638,6 @@ Todo lo que sumó o restó clases, por paquete (F4; spec, sección 5, «Ver movi
 - [ ] **Step 1: Pruebas que fallan.** Crear `tests/alumna-movimientos.test.ts`:
 
 ```ts
-import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { freezeRequest } from '@/db/schema';
@@ -6650,7 +6671,7 @@ describe('Ver movimientos', () => {
   });
 
   it('lo que recibió, lo que reservó y lo que regresó, lo más nuevo arriba', async () => {
-    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '8' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
     await reservar('2026-11-30', '10:00');
     const tarde = await reservar('2026-12-01', '08:00');
     const aTiempo = await reservar('2026-12-02', '18:00');
@@ -6659,14 +6680,14 @@ describe('Ver movimientos', () => {
 
     const { grupos } = await loadMovimientos(db, sofia, at('2026-12-01', '07:30'));
     expect(grupos).toHaveLength(1);
-    expect(grupos[0]).toMatchObject({ titulo: 'Paquete de 8 clases', derecha: 'te quedan 6', anterior: null });
+    expect(grupos[0]).toMatchObject({ titulo: 'Paquete de 12 clases', derecha: 'te quedan 10', anterior: null });
     expect(grupos[0].filas.map((f) => [f.titulo, f.delta, f.regreso])).toEqual([
       ['Cancelaste tarde', null, false],
       ['Cancelaste a tiempo', 1, true],
       ['Reservaste una clase', -1, false],
       ['Reservaste una clase', -1, false],
       ['Reservaste una clase', -1, false],
-      ['Recibiste tu paquete de 8 clases', 8, false],
+      ['Recibiste tu paquete de 12 clases', 12, false],
     ]);
     expect(grupos[0].filas[0].detalle).toBe('Hoy, 8:00 AM · esa clase no regresa');
     expect(grupos[0].filas[1].detalle).toBe('Mié 2 dic, 6:00 PM · regresó a tu paquete');
@@ -6676,7 +6697,7 @@ describe('Ver movimientos', () => {
   });
 
   it('el estudio canceló la clase: regresó', async () => {
-    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '8' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
     const cls = await makeClass(db, studio, '2026-12-01', '09:00');
     await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
     await cancelClass(db, { kind: 'sistema' }, { classId: cls }, NOW);
@@ -6696,7 +6717,7 @@ describe('Ver movimientos', () => {
   });
 
   it('la pausa aceptada sale de su solicitud', async () => {
-    const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '8' }, at('2026-11-15', '09:00'));
+    const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at('2026-11-15', '09:00'));
     await db.insert(freezeRequest).values({ packageId: p, studentId: sofia, fromDate: '2026-11-28', toDate: '2026-12-15', reason: 'viaje', status: 'aceptada', decidedAt: at('2026-11-27', '12:00') });
     const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
     // El `alta` lleva la hora real de la base, así que aquí no se prueba su lugar en la lista: solo los dos de la pausa, en su orden.
@@ -6708,18 +6729,18 @@ describe('Ver movimientos', () => {
   });
 
   it('el paquete anterior va aparte, cerrado, y solo el último', async () => {
-    const viejo = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: 'suelta' }, at('2026-11-01', '09:00'));
+    const viejo = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: 'muestra' }, at('2026-11-01', '09:00'));
     await reservar('2026-11-02', '10:00', at('2026-11-01', '10:00'));
-    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '8' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
     const { grupos } = await loadMovimientos(db, sofia, NOW);
-    expect(grupos.map((g) => g.titulo)).toEqual(['Paquete de 8 clases', 'Clase suelta']);
+    expect(grupos.map((g) => g.titulo)).toEqual(['Paquete de 12 clases', 'Clase muestra']);
     expect(grupos[1]).toMatchObject({ id: viejo, derecha: null });
     // El día sale de su último movimiento, que lleva la hora real de la base.
     expect(grupos[1].anterior).toMatch(/^1 clase · la terminaste el \d{1,2} [a-z]{3}$/);
   });
 
   it('cambiar de clase sale una sola vez, sin número', async () => {
-    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '8' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
     const b = await reservar('2026-12-01', '08:00');
     const otra = await makeClass(db, studio, '2026-12-02', '08:00');
     const { moveBooking } = await import('@/lib/booking/move');
@@ -6728,14 +6749,14 @@ describe('Ver movimientos', () => {
     expect(g.filas.map((f) => [f.titulo, f.delta])).toEqual([
       ['Cambiaste de clase', null],
       ['Reservaste una clase', -1],
-      ['Recibiste tu paquete de 8 clases', 8],
+      ['Recibiste tu paquete de 12 clases', 12],
     ]);
     expect(g.filas[0].detalle).toMatch(/^Ahora: Mié 2 dic, 8:00 AM con /);
   });
 });
 ```
 
-Antes de correr, confirmar los nombres: `grep -n "export async function" src/lib/booking/cancel.ts src/lib/booking/class-cancel.ts src/lib/booking/move.ts` y la forma de su entrada (`cancelBooking` con `expected`, `cancelClass` con `classId`, `moveBooking` con `toClassId`). Si alguno se llama distinto, cambiar solo la prueba. Los tipos `'8'`, `'suelta'` e `'ilimitado'` son los `key` de `seed-data.ts`.
+Antes de correr, confirmar los nombres: `grep -n "export async function" src/lib/booking/cancel.ts src/lib/booking/class-cancel.ts src/lib/booking/move.ts` y la forma de su entrada (`cancelBooking` con `expected`, `cancelClass` con `classId`, `moveBooking` con `toClassId`). Si alguno se llama distinto, cambiar solo la prueba. `createTestDb` no trae tipos de paquete: los pone `makeStudio`, solo `muestra`, `12`, `3` e `ilimitado`, todos de 30 días (`tests/helpers/booking.ts`). El paquete anterior es la clase muestra: con `3` le quedarían 2 clases y saldría en uso.
 
 Run: `P test tests/alumna-movimientos.test.ts`
 Expected: FAIL (el módulo no existe).
@@ -6927,7 +6948,7 @@ Dibujo: grupo B del artifact («Ver movimientos», celular y computadora; contro
     const hoja = page.getByRole('dialog', { name: /movimientos/ });
     await expect(hoja.getByText('Tus movimientos.')).toBeVisible();
     await expect(hoja.getByText(/^Te quedan \d+ de 12 · vence \d+ \w+$/)).toBeVisible();
-    await expect(hoja.getByText('Paquete de 12 clases')).toBeVisible();
+    await expect(hoja.getByText('Paquete de 12 clases', { exact: true })).toBeVisible();
     await expect(hoja.getByText('Recibiste tu paquete de 12 clases')).toBeVisible();
     await expect(hoja.getByText('Reservaste una clase').first()).toBeVisible();
     await expect(hoja.getByText('Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.')).toBeVisible();
@@ -7128,6 +7149,10 @@ Hoy `Credit` manda la frase corta («Tu paquete vence antes de esta clase.»). E
 
 y en «con Ilimitado de más de una por día, lo dice con su número», el primer `toEqual` pasa a `toMatchObject({ kind: 'sin', reason: 'ilimitado_dia', text: 'Con tu Ilimitado son 2 clases por día.', paquetes: false })`.
 
+En el mismo archivo, dos pruebas de `loadClase` comparan `credit` completo y también cambian:
+- la de Lía (el Ilimitado con su clase de las 8:00): `toEqual({ kind: 'sin', reason: 'ilimitado_dia', … })` pasa a `toMatchObject({ kind: 'sin', reason: 'ilimitado_dia', text: 'Con tu Ilimitado es una clase por día.', paquetes: false, frase: 'Con tu Ilimitado va una clase por día, y hoy ya tienes la de las 8:00 AM.', accion: { label: 'Ver mi reserva', href: '/mis-clases' } })` (prueba también que `loadClase` manda las horas de ese día);
+- «sin paquete, lo dice»: `toEqual` pasa a `toMatchObject({ kind: 'sin', reason: 'nunca', text: 'Todavía no tienes clases.', paquetes: true, frase: 'Todavía no tienes paquete. Elige uno y aparta este lugar.' })`.
+
 Run: `P test tests/alumna-clase.test.ts`
 Expected: FAIL (no hay `frase` ni `accion`).
 
@@ -7255,7 +7280,9 @@ const fijaN = (t: string) => t.replace(/ (\d)/g, ' $1');
 
 En `LugarRail`, la columna se aprieta con el botón apagado (`.pc-rail:has(.ap-r)`, 16 px entre piezas): `className={cn('flex flex-col', clase.credit.kind === 'sin' && !clase.closed ? 'gap-4' : 'gap-6')}`.
 
-- [ ] **Step 4: La prueba de navegador.** En `tests/e2e/reservar.alumna.ts`, «Quien nunca ha tenido paquete»: la línea 43 pasa a `await expect(p.getByText('Todavía no tienes paquete. Elige uno y aparta este lugar.')).toBeVisible();`.
+- [ ] **Step 4: Las pruebas de navegador.**
+  - En `tests/e2e/reservar.alumna.ts`, «Quien nunca ha tenido paquete»: la línea 43 pasa a `await expect(p.getByText('Todavía no tienes paquete. Elige uno y aparta este lugar.')).toBeVisible();`.
+  - En `tests/e2e/sin-clases.alumna.ts`, línea 30 (Lucía, las siguientes veces): `await expect(p.getByText('Ya usaste todas tus clases. Con otro paquete apartas este lugar.')).toBeVisible();`.
 
 Avisar al usuario (puerto 3100). Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora reservar sin-clases`, `P exec tsc --noEmit` y `P lint` → PASS. Mirar a 390 y 1440 contra «El botón apagado» con sus siete frases: «miércoles 2» no se parte; en computadora cabe sin bajar.
 
@@ -7295,12 +7322,13 @@ Reemplazar «llena, ya empezada o cancelada, no se puede» por:
   });
 
   it('con las reservas cerradas antes de empezar, «cerro»', async () => {
-    await db.update(setting).set({ value: { ...(await getBookingRules(db)), cierraMinutos: 60 } }).where(eq(setting.key, 'reglasReservas'));
+    // Como `tests/booking-book.test.ts`: `createTestDb` no trae el renglón de las reglas, se inserta.
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
     expect(await loadClase(db, cls, sofia, at('2026-11-30', '09:30'), { storage })).toMatchObject({ razon: 'cerro' });
   });
 ```
 
-(Antes de escribir el segundo, mirar cómo guardan las reglas otras pruebas: `grep -rn "reglasReservas" tests | head`, y usar ese mismo ayudante si existe.)
+Imports nuevos en la prueba: `setting` de `@/db/schema` (junto a `classSession`) y `BOOKING_RULES_KEY`, `DEFAULT_BOOKING_RULES` de `@/lib/booking/rules`.
 
 En «una que todavía no abre, lo dice»: `expect(await loadClase(db, masLejos, sofia, NOW, { storage })).toMatchObject({ closed: 'Esta clase se abre 7 días antes.', razon: 'abre', abreEl: '2026-12-01' });` y para `lejos`, `toMatchObject({ closed: null, razon: null, abreEl: null })`.
 
@@ -7322,16 +7350,16 @@ En `Clase`, abajo de `closed`:
   abreEl: string | null;
 ```
 
-En `loadClase`, después de calcular `closed` (que no cambia):
+En `loadClase`, después de calcular `closed` (que no cambia), la razón sale de los hechos, en el mismo orden que `closed` (no de su texto: el 2e-espera puede cambiar la frase de la llena):
 
 ```ts
   let razon: Razon | null = null;
+  const ventana = bookingWindow(cls.startsAt, now, rules);
   if (cls.status !== 'programada') razon = 'quito';
-  else if (closed && closed !== 'Ya tienes lugar en esta clase.' && closed !== 'Esta clase está llena.') {
-    const w = bookingWindow(cls.startsAt, now, rules);
-    razon = w === 'aun_no' ? 'abre' : now.getTime() >= cls.startsAt.getTime() ? 'empezo' : 'cerro';
-  } else if (mine) razon = 'mia';
-  else if (closed) razon = 'llena';
+  else if (ventana === 'aun_no') razon = 'abre';
+  else if (ventana === 'cerrada') razon = now.getTime() >= cls.startsAt.getTime() ? 'empezo' : 'cerro';
+  else if (mine) razon = 'mia';
+  else if (free.length === 0) razon = 'llena';
 ```
 
 y en el `return`: `razon, abreEl: razon === 'abre' ? addDays(cls.localDate, -rules.abreDias) : null,`. Importar `bookingWindow` de `@/lib/booking/decide` y `addDays` de `@/lib/booking/time`.
@@ -7559,6 +7587,23 @@ export function ClaseNoEstaHoja() {
 
 `no-puede.tsx` no lleva `'use client'` (no tiene estado), así que se puede usar desde aquí y desde la columna.
 
+- [ ] **Step 6b: Si la clase cambió mientras la veía** (spec, sección 5: «…o porque cambió mientras la veía»). Si al tocar «Reservar» la clase ya empezó, cerró, la quitaron o ya tiene lugar, `book` lanza un `UserFacingError` y hoy sale como error junto al salón. La pantalla se vuelve a leer para que caiga en su razón. En `useReservar` (`lugar-panel.tsx`), la rama del error:
+
+```ts
+      if (!r.ok) {
+        if ('offline' in r) setOffline(true);
+        else {
+          setError(r.message);
+          // Algo cambió en la clase o en su paquete: se vuelve a leer la página. Si la clase ya no se puede reservar,
+          // la hoja y la columna pasan a su razón (`clase.razon`); si fue su paquete, el botón apagado dice por qué.
+          router.refresh();
+        }
+        return;
+      }
+```
+
+  Leer antes `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/use-router.md` (`router.refresh()`). Prueba: no hay forma de cancelar o cerrar una clase desde la app de la alumna en las pruebas de navegador (lo hará el panel), así que se comprueba a mano en la tarea 27: abrir una clase, cancelarla en la base local (`update class_session set status='cancelada'`) y tocar «Reservar» → sale «Esa clase ya no está en el horario.».
+
 - [ ] **Step 7: Prueba de navegador.** En `tests/e2e/reservar.alumna.ts`, dentro de «Elegir lugar»:
 
 ```ts
@@ -7591,7 +7636,7 @@ Avisar al usuario (puerto 3100). Run: `P exec playwright test --project=alumna-p
 - [ ] **Step 8: Commit.**
 
 ```bash
-git add src/lib/alumna/clase.ts src/components/alumna/reservar src/components/alumna/sheet.tsx "src/app/alumna/(app)/clase/[id]/page.tsx" tests/alumna-clase.test.ts tests/e2e/reservar.alumna.ts scripts/e2e-prepare.ts
+git add src/lib/alumna/clase.ts src/components/alumna/reservar src/components/alumna/sheet.tsx "src/app/alumna/(app)/clase/[id]/page.tsx" tests/alumna-clase.test.ts tests/e2e/reservar.alumna.ts
 git commit -m "Alumnas: la clase que ya no se puede reservar, al centro con su ícono y un solo botón, también la que ya no existe"
 ```
 
@@ -7629,17 +7674,19 @@ test('la tira de días se desliza en celular y caben todos en computadora', asyn
   else {
     // Seis a la vista: cada botón mide (ancho − 5 huecos de 8) / 6, al menos 44 px.
     expect(boton).toBeGreaterThanOrEqual(44);
-    expect(await tira.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    // Solo se desliza con más de seis días (en domingo hay seis: no se desliza).
+    if ((await dias.count()) > 6) expect(await tira.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   }
 });
 ```
 
 y para lo vacío, en `tests/alumna-horario.test.ts` no hace falta (es pantalla): se mira con el control «El horario: El estudio aún no publica clases» del artifact y con una base local sin clases.
 
-Para el turno que ya pasó: agregar en `scripts/e2e-prepare.ts` nada nuevo; la prueba de navegador depende de la hora a la que corre, así que va como prueba de componente. Crear `tests/alumna-day-list.test.tsx` si el repo ya prueba componentes con `@testing-library/react` (`grep -rln "testing-library" tests | head -3`); si no, probar la función pura `turnoPasado` del Step 3 en `tests/alumna-horario.test.ts`:
+Para el turno que ya pasó, la prueba de navegador dependería de la hora a la que corre: se prueba la función pura `turnoPasado` del Step 3 en `tests/alumna-horario.test.ts` (Vitest solo toma `tests/**/*.test.ts`):
 
 ```ts
 import { turnoPasado } from '@/components/alumna/horario/day-list';
+import type { ClassView } from '@/lib/alumna/horario';
 
 it('un turno ya pasó solo si pasaron todas sus clases', () => {
   const c = (state: ClassView['state']) => ({ state }) as ClassView;
@@ -7751,7 +7798,7 @@ Dibujo: grupo C («Reservar, por semana» y «Horario, por semana»; controles �
 - Modify: `src/components/alumna/horario/params.ts` (`semana`), `week-grid.tsx`, `horario-view.tsx`
 - Test: `tests/alumna-semanas.test.ts`, `tests/alumna-horario.test.ts`, `tests/e2e/horario.alumna.ts`
 
-- [ ] **Step 1: Los nombres de las fechas, a `fechas.ts`.** `rangeLabel` y `weekTitle` son puras y las necesita el navegador: moverlas de `horario.ts` a `src/lib/alumna/fechas.ts` (con `cap` y `parts` como funciones locales) y en `horario.ts` dejar `export { rangeLabel, weekTitle } from './fechas';` para no cambiar sus nombres. `P test tests/alumna-horario.test.ts` → PASS sin tocar la prueba.
+- [ ] **Step 1: Los nombres de las fechas, a `fechas.ts`.** `rangeLabel` y `weekTitle` son puras y las necesita el navegador: moverlas de `horario.ts` a `src/lib/alumna/fechas.ts` (con `cap` y `parts` como funciones locales) y en `horario.ts` dejar `import { rangeLabel, weekTitle } from './fechas';` (los usa `loadHorario`) y `export { rangeLabel, weekTitle };` para no cambiar sus nombres (un `export … from` solo no crea los nombres dentro del archivo). `P test tests/alumna-horario.test.ts` → PASS sin tocar la prueba.
 
 - [ ] **Step 2: `hasta` y `abreDias`.** En `Horario` (`horario.ts`):
 
@@ -7802,6 +7849,12 @@ describe('la semana por páginas (lectura 29)', () => {
     expect(s[0].cols[6].tag).toBe('DOM');
   });
 
+  it('en domingo (sin clases ese día), empieza en la semana que sigue', () => {
+    const s = semanas({ today: '2026-12-06', hasta: '2026-12-13', days: ['2026-12-07', '2026-12-12'].map(dia) });
+    expect(s.map((x) => x.titulo)).toEqual(['Semana del 7 al 12']);
+    expect(s[0]).toMatchObject({ nombre: 'Esta semana', falta: false });
+  });
+
   it('sin clases, ninguna', () => {
     expect(semanas({ today: '2026-11-30', hasta: '2026-12-07', days: [] })).toEqual([]);
   });
@@ -7832,7 +7885,9 @@ export function semanas(h: Pick<Horario, 'today' | 'hasta' | 'days'>): Semana[] 
   const domingo = h.days.some((d) => weekdayOf(d.date) === 6);
   const porFecha = new Map(h.days.map((d) => [d.date, d]));
   const out: Semana[] = [];
-  for (let lunes = addDays(h.today, -weekdayOf(h.today)); lunes <= h.hasta; lunes = addDays(lunes, 7)) {
+  // Desde el lunes de la semana del primer día con clases: un domingo sin clases no abre en la semana que ya pasó.
+  const primero = h.days[0].date;
+  for (let lunes = addDays(primero, -weekdayOf(primero)); lunes <= h.hasta; lunes = addDays(lunes, 7)) {
     const cols = Array.from({ length: domingo ? 7 : 6 }, (_, i) => {
       const date = addDays(lunes, i);
       return { date, tag: DOW[i], day: Number(date.slice(8)), hoy: date === h.today, fuera: date < h.today || date > h.hasta, dia: porFecha.get(date) ?? null };
@@ -8016,7 +8071,7 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias }:
 
   Quitar los imports que ya no se usan (`DayView`, `Horario`). En el día de hoy la cabecera dice «HOY» como antes (`DayView.tag`).
 
-- [ ] **Step 7: Las flechas y el título.** En `horario-view.tsx`:
+- [ ] **Step 7: Las flechas y el título.** En `horario-view.tsx`, junto a los otros `useHorarioParam`, **antes** del `if (!day)` (un hook después de un `return` rompe `react-hooks/rules-of-hooks`). Importar `ChevronLeft` y `ChevronRight` de `lucide-react`, y `semanas` y `type Semana` de `./semanas`:
 
 ```tsx
   const [semanaParam, setSemana] = useHorarioParam('semana');
@@ -8054,10 +8109,15 @@ test('la semana va por páginas, con flechas', async ({ page }) => {
   await visit(page, '/?vista=semana');
   await expect(page.getByText('Esta semana', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Semana siguiente' }).click();
+  const siguiente = page.getByRole('button', { name: 'Semana siguiente' });
+  // En domingo la ventana cabe en una sola semana: no hay a dónde ir.
+  test.skip(await siguiente.isDisabled(), 'La ventana cabe en una sola semana (hoy es domingo)');
+  await siguiente.click();
   await expect(page.getByText('La semana que sigue', { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/semana=1/);
-  await expect(page.getByText(/Los días que faltan se abren \d+ días antes de cada clase\./).filter({ visible: true })).toBeVisible();
+  // La nota solo sale si quedan días por abrir (en sábado la semana que sigue cabe entera).
+  const sinAbrir = await page.getByRole('region', { name: 'Las clases de la semana' }).locator('.opacity-40').count();
+  if (sinAbrir > 0) await expect(page.getByText(/Los días que faltan se abren \d+ días antes de cada clase\./).filter({ visible: true })).toBeVisible();
   await revisarAccesibilidad(page);
 });
 ```
@@ -8108,16 +8168,36 @@ test('el menú de coach sale de la pastilla y el día enseña solo sus clases', 
   await una.click();
   await expect(menu).toHaveCount(0);
   await expect(page.getByRole('button', { name: `Coach: ${nombre}. Cambiar` })).toBeVisible();
-  // Solo sus clases, o el aviso al centro si ese día no da clase.
-  const otras = page.getByRole('main').getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).filter({ hasNotText: nombre });
-  await expect(otras).toHaveCount(0);
+  await expect(page).toHaveURL(/coach=/);
+  // Solo sus clases (las tarjetas visibles dicen «con <su nombre>»), o el aviso al centro si ese día no da clase.
+  // Se cuentan tarjetas, no enlaces: una clase atenuada tampoco era enlace antes.
+  const tarjetas = page.getByRole('main').getByText(/^con /).filter({ visible: true });
+  const ajenas = tarjetas.filter({ hasNotText: nombre });
+  // Su propia clase («Tu lugar») sale aunque sea de otra coach (lectura 30): solo esas pueden ser ajenas.
+  const suyas = page.getByRole('main').getByText(/^Tu lugar/).filter({ visible: true });
+  expect(await ajenas.count()).toBeLessThanOrEqual(await suyas.count());
+  if ((await tarjetas.count()) === 0) await expect(page.getByText(`${nombre} no da clase este día.`)).toBeVisible();
   await page.getByRole('button', { name: 'Ver todas' }).filter({ visible: true }).first().click();
+  await expect(page).not.toHaveURL(/coach=/);
   await expect(page.getByRole('button', { name: 'Elegir coach' })).toBeVisible();
   await revisarAccesibilidad(page);
 });
 ```
 
-  (Si el día de hoy no tiene clases de esa coach, la prueba igual pasa por «Ver todas» del aviso al centro.)
+  **La prueba vieja del filtro** («el filtro de coach deja ver solo sus clases», `tests/e2e/horario.alumna.ts`, líneas 28 a 41) busca en celular la hoja y el renglón «Solo las clases de…», que dejan de existir ahí. Su rama de celular pasa a:
+
+```ts
+    } else {
+      await page.getByRole('button', { name: 'Elegir coach' }).click();
+      await page.getByRole('menu', { name: 'Ver las clases de' }).getByRole('menuitemradio').nth(1).click();
+      await expect(page).toHaveURL(/coach=/);
+      await page.getByRole('button', { name: 'Ver todas' }).filter({ visible: true }).first().click();
+      await expect(page).not.toHaveURL(/coach=/);
+      return;
+    }
+```
+
+  (la rama de computadora, con «Solo las clases de…», se queda como está).
 
 Avisar al usuario (puerto 3100). Run → FAIL (sale la hoja).
 
@@ -8372,12 +8452,12 @@ export function caminoTexto(tomadas: number, metas: number[]): string {
   const ultima = metas.at(-1)!;
   if (siguiente === null) return tomadas === ultima ? `¡Llegaste a ${ultima} clases! ¡Qué constancia!` : `Más de ${ultima} clases. ¡Qué constancia!`;
   if (metas.includes(tomadas)) return `¡Llegaste a ${tomadas} ${tomadas === 1 ? 'clase' : 'clases'}! Tu siguiente meta: ${siguiente}.`;
-  if (tomadas === 0) return `Te falta ${faltan === 1 ? '1' : faltan} para llegar a tu primera meta.`;
+  if (tomadas === 0) return `${faltan === 1 ? 'Te falta 1' : `Te faltan ${faltan}`} para llegar a tu primera meta.`;
   return `${faltan === 1 ? 'Te falta 1' : `Te faltan ${faltan}`} para llegar a ${siguiente}.`;
 }
 ```
 
-  Con `metas[0]` mayor a 1 y 0 tomadas, «Te falta 5 para llegar a tu primera meta.». Leer antes `metasDe` (`src/lib/alumna/camino.ts`) para confirmar que `faltan` y `siguiente` dicen eso.
+  Con `metas[0]` mayor a 1 y 0 tomadas, «Te faltan 5 para llegar a tu primera meta.». Leer antes `metasDe` (`src/lib/alumna/camino.ts`) para confirmar que `faltan` y `siguiente` dicen eso.
 
   En `rail-inicio.tsx`:
   - A la derecha: `{rail.tomadas > rail.metas.at(-1)! ? `Más de ${rail.metas.at(-1)}` : rail.tomadas} {rail.tomadas === 1 ? 'clase' : 'clases'}`.
@@ -8456,7 +8536,8 @@ Para los paquetes que siguen:
 - **2d, Quitar la pausa** (decidido por el usuario el 2026-12-02; regla 8 de la spec): la hoja «¿Quitamos la pausa?» y una acción de la alumna, sin revisión del equipo. Las dos entradas del 2c llevan a `/paquetes?quitar=pausa` (el pie del boleto en pausa, `tu-paquete.ts`, y el botón apagado, `creditFor` en `clase.ts`). El 2d hace que esa dirección abra su hoja sobre Paquetes y, al quitarla, que el boleto se vuelva a leer. Textos en la spec, sección 5, «Mis clases, Tu camino y congelar». Lo que cambia en el servidor: si la pausa ya empezó, `to` pasa a ayer; si no, se quita entera; `expiresOn` se recorre de regreso los días que no usó (y esos días vuelven a sus 15, porque `pausedDays` suma de `from` a `to`). «Congelar» lleva a `/congelar` y «Ver mi solicitud» a `/mis-clases`.
 - **2e-espera:**
   - La razón `llena` de `loadClase` (`razon`, tarea 22) la cambia la tarea 10 del 2e-espera por «Esta clase está llena» con la lista de espera; `closed` sigue diciendo «Esta clase está llena.».
-  - La prueba «Clase llena» de `tests/e2e/reservar.alumna.ts` ya no espera «Esta clase está llena.»: ahora el salón se queda lleno, con «Alguien tomó el último lugar y la clase se llenó.» (tarea 16). La línea 1833 del plan del 2e-espera hay que corregirla.
+  - La prueba «Clase llena» de `tests/e2e/reservar.alumna.ts` ya no espera «Esta clase está llena.»: ahora el salón se queda lleno, con «Alguien tomó el último lugar y la clase se llenó.» (tarea 16). Hay que corregir en el plan del 2e-espera la línea 1833 y la 1831 («"Ya pasó" y "Ya cerró" siguen sin tocarse»: ahora es «Reservas cerradas»).
+- **2f:** «Escríbenos» del horario vacío (tarea 23) lleva a `/cuenta/escribenos`.
   - `Credit` ganó `frase` y `accion`; `text` y `paquetes` no cambiaron.
 - **Panel (2B):** el interruptor «Se puede reservar» de cada clase (spec, sección 8). Cuando exista su columna, `classState` (`horario.ts`) la lee: con el interruptor apagado, la clase sale con «Reservas cerradas», y `loadClase` le da la razón `cerro`.
 - **2f:** `/cuenta/instalar` usa `InstallSteps` y `useInstallDevice` (`src/components/alumna/reservar/pon-luma.tsx`) y agrega su renglón a `MENU`; lo de computadora (QR) está por dibujar. Las transiciones de vista entre el horario, Elegir lugar y Reserva hecha. El repaso de fidelidad de todas las pantallas.
