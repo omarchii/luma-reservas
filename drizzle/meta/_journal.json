@@ -127,13 +127,6 @@
       "when": 1796152644097,
       "tag": "0017_reservas-2b",
       "breakpoints": true
-    },
-    {
-      "idx": 18,
-      "version": "7",
-      "when": 1796176736042,
-      "tag": "0018_reservas-2e-avisos",
-      "breakpoints": true
     }
   ]
 }
