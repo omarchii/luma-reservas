@@ -145,7 +145,7 @@ describe('la reserva hecha', () => {
       coach: { short: 'Gaby' },
       reformer: 3,
       quedan: { label: 'Te quedan', value: '11 clases' },
-      frase: 'Te mandamos la confirmación a tu correo. Te quedan 11 clases.',
+      frase: 'Ya está en Mis clases. Te quedan 11 clases.',
       first: true,
       notas: ['Llega 10 minutos antes.', 'Trae calcetas antiderrapantes y agua.', 'Cancela sin costo hasta 6 horas antes.'],
       ejemplo: 'Tu clase es hoy a las 10:00 AM con Gaby. Reformer 3.',

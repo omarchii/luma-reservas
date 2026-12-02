@@ -55,13 +55,13 @@ describe('dentro de Instagram o Facebook', () => {
 describe('lo que se le dice cuando algo no sale al entrar', () => {
   it.each([
     [{ status: 400, code: 'INVALID_OTP' }, 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?'],
-    [{ status: 400, code: 'OTP_EXPIRED' }, 'Ese código ya venció. Pide uno nuevo.'],
+    [{ status: 400, code: 'OTP_EXPIRED' }, 'Ese código ya venció. Pide uno nuevo y listo.'],
     [{ status: 403, code: 'TOO_MANY_ATTEMPTS' }, 'Ese código ya no sirve. Pide uno nuevo.'],
-    [{ status: 403, code: 'CUENTA_DESACTIVADA' }, 'Tu cuenta está en pausa. Escríbenos y lo vemos.'],
+    [{ status: 403, code: 'CUENTA_DESACTIVADA' }, 'Tu cuenta está en pausa, así que por ahora no puedes entrar. Escríbenos y lo vemos juntas.'],
     [{ status: 429, code: 'DEMASIADOS_CODIGOS' }, 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.'],
     [{ status: 429 }, 'Hiciste varios intentos. Espera un minuto y vuelve a intentar.'],
     [{ status: 500 }, 'Algo falló de nuestro lado. Intenta de nuevo en un momento.'],
-    [{}, 'No pudimos conectar. Revisa tu internet e intenta de nuevo.'],
+    [{}, 'Parece que no hay internet. Revisa tu conexión y vuelve a intentar.'],
   ])('%j', (error, message) => {
     expect(authMessage(error)).toBe(message);
   });

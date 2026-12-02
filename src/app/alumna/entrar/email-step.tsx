@@ -51,7 +51,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleF
     const value = email.trim().toLowerCase();
     setNotice(null);
     if (!EMAIL.test(value)) {
-      setFieldError('Escribe tu correo completo, como nombre@correo.com.');
+      setFieldError('A ese correo le falta algo. ¿Lo revisas?');
       return;
     }
     setFieldError(null);
