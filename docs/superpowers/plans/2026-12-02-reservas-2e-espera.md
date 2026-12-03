@@ -14,6 +14,8 @@
 
 **Revisado el 2026-12-02 en agente aparte** (Opus en high; informe en `luma\research\revisiones\plan-2e-espera-2026-12-02.md`: nada bloqueaba, 5 que convenía arreglar y 10 menores) **y corregido el mismo día** con todo lo del informe y con lo que decidió el usuario al leerlo: el lugar que se libera cerca de la clase es para todas (lectura 17), anotarse se puede hasta que empieza la clase (lectura 18), quien se vuelve a anotar recibe el aviso para todas, ese aviso va a la app y por correo solo si no le llegó, y «No lo quiero» después de haber tomado el lugar en otro aparato se lo dice (lectura 7).
 
+**Puesto al día el 2026-12-03 con las pantallas cerradas** (`ELECCIONES-2E.md`, artifact Ph2sLSpRjCaENKQS3sTv4t v4): la spec 2A ya dice lo que cambió (`4c02edb`); las tareas 10 a 13 tienen sus pasos con código y se suman la 14 y la 15 (lo que el dibujo le pide al servidor: G15, G17 a G19 y G21, aprobados por el usuario ese día) y la 16 (el horario). Sección «Las pantallas cerradas del 2e-espera». Las pantallas esperan a que las del 2c (tareas 16 a 27) estén unidas; la 12, además, la tarea 12 del 2d.
+
 ---
 
 ## Avance de la ejecución (2026-12-02)
@@ -115,11 +117,12 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 | Cuándo | Qué se le dice |
 |---|---|
 | La tarea 9 terminó con todo en verde y el servidor está unido a `reservas-2` (en local) | El servidor de la lista de espera está listo y probado: por turnos y para todas, anotarse, salir, tomar el lugar y sus lecturas para la clase, Mis clases, el horario y «al abrir la app». Fable ya puede dibujar las pantallas (tareas 10 a 12); la parte de Mis clases espera además la tarea 12 del 2d. Las reglas nuevas (`esperaSinTurnos`) esperan su control en el panel. |
-| Las tareas 10 a 13 terminaron y `reservas-2e-espera` está unida | El 2e-espera está completo: anotarse en la lista y tomar el lugar de punta a punta, en los dos anchos. Si ya están unidos los demás paquetes, se cumple **C8**. |
+| Las tareas 10, 11, 13, 14, 15 y 16 terminaron y `reservas-2e-espera` está unida (con su OK) | Anotarse en la lista y tomar el lugar funcionan de punta a punta, en los dos anchos. Si la 12 (Mis clases) sigue esperando la tarea 12 del 2d, el 2e-espera no está completo: se dice. |
+| La tarea 12 terminó y está unida | El 2e-espera está completo. Si ya están unidos los demás paquetes, se cumple **C8**. |
 
 **Migración:** este paquete **no crea migración**: lo que usa ya está en la 0016 (`waitlist_entry`) y en la 0019 (los envíos del 2e-avisos); la regla nueva es un campo de `reglasReservas`, que lee lo ya guardado con su valor de arranque. Si al unir aparece una, es de otra rama.
 
-**Orden de las tareas:** la 1 primero. Después la 2 (la regla para todas) y la 3 (su aviso), en ese orden. Luego 4, 5 (usa la 4), 6 (usa la 4), 7 (usa la 6) y 8 (usa la 2 y la 6). La 9 cierra el servidor. Las 10 a 13 esperan los dibujos de Fable; la 12 además la tarea 12 del 2d; van en fila (comparten el puerto 3100).
+**Orden de las tareas:** la 1 primero. Después la 2 (la regla para todas) y la 3 (su aviso), en ese orden. Luego 4, 5 (usa la 4), 6 (usa la 4), 7 (usa la 6) y 8 (usa la 2 y la 6). La 9 cierra el servidor. Las pantallas (dibujo cerrado el 2026-12-02) van en fila en este orden: 14, 15, 16, 10, 11, 12 y 13 (tabla «Orden y modelos» de su sección); esperan las pantallas del 2c unidas, y la 12 además la tarea 12 del 2d.
 
 ## Qué entra (y qué no)
 
@@ -134,10 +137,13 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 | Las acciones de servidor | 7 |
 | Con Postgres real: dos toques a la vez en «Tomar mi lugar», tomar con su última clase mientras reserva otra, «Tomar» y «No lo quiero» a la vez, y dos de la lista por el mismo lugar para todas | 8 |
 | Revisión del servidor, README y unir (sin migración) | 9 |
-| **Pendiente de Fable:** Esta clase está llena, Estás en la lista y Se acabó el tiempo (y tocar una clase llena en el horario) | 10 |
-| **Pendiente de Fable:** Se liberó tu lugar, en la clase y al abrir la app | 11 |
-| **Pendiente de Fable y de la tarea 12 del 2d:** la lista en Mis clases | 12 |
-| **Pendiente de Fable:** pruebas de navegador, fidelidad, README, la spec y unir el 2e-espera completo | 13 |
+| Lo que las pantallas le piden al servidor: la marca de la liga del aviso para todas (G15), la oferta sabe si ya no tiene clase (G17), los minutos como frase (G21), los textos sin base para el navegador, el aviso al abrir la app por hora de vencimiento (G10) y «Se acabó el tiempo» que se quedaba pegado | 14 |
+| El reformer apartado que sale de uso: vuelve a esperar con su turno (G18) | 15 |
+| El horario: la clase llena se toca y las marcas de su lista (G1 a G3) | 16 |
+| La clase: Esta clase está llena, Estás en la lista (sus tres títulos) y Se acabó el tiempo (G4 a G7, G12, G16) | 10 |
+| Se liberó tu lugar: la ventana con su reloj al abrir la app y en la clase, sus finales, dos a la vez y el renglón que deja la ✕ (G8 a G11, G17 a G19) | 11 |
+| **Espera la tarea 12 del 2d:** la lista en Mis clases (G13, G14) | 12 |
+| Pruebas de navegador, fidelidad, README y unir | 13 |
 
 **No entra en el 2e-espera:**
 
@@ -152,7 +158,7 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distinto, se cambia aquí antes de ejecutar.
 
 1. **La clase se cobra al tomar el lugar, no al anotarse** (regla 7; memoria de las reglas de la entrega 2: «la clase se descuenta solo cuando consigue el lugar; anotarse no cuesta»). Anotarse no mueve el saldo. Tomar el lugar (por turnos) descuenta una clase con el mismo paquete que usaría reservar (regla 1), en la misma transacción que la reserva (`acceptOffer` → `insertBooking`); reservar un lugar para todas es una reserva normal (`book`), que además la saca de la fila. Si al tomarlo ya no tiene clase para ese día, no se descuenta nada y el lugar pasa a la siguiente.
-2. **«No lo quiero», «Ya no puedo» y «Salir de la lista» son la misma operación** (`leaveWaitlist`): sale de la fila y, si tenía un lugar apartado, se le ofrece a la siguiente **de una vez**, sin esperar los 30 minutos. Es lo que dibujó el diseño y lo que hace el 2a. Cerrar el aviso con la ✕ no suelta nada: el lugar la sigue esperando hasta su hora. La duda sigue para las dueñas (spec, sección 11); si responden que el botón solo cierra el aviso, basta con que «No lo quiero» haga lo que hace la ✕.
+2. **«No lo quiero» y «Salir de la lista» son la misma operación** (Mis clases decía «Ya no puedo»; desde las pantallas cerradas es «No lo quiero» en todos lados, G20) (`leaveWaitlist`): sale de la fila y, si tenía un lugar apartado, se le ofrece a la siguiente **de una vez**, sin esperar los 30 minutos. Es lo que dibujó el diseño y lo que hace el 2a. Cerrar el aviso con la ✕ no suelta nada: el lugar la sigue esperando hasta su hora. La duda sigue para las dueñas (spec, sección 11); si responden que el botón solo cierra el aviso, basta con que «No lo quiero» haga lo que hace la ✕.
 3. **Al vencer los 30 minutos, sale de la lista** de esa clase (la fila queda `vencida`) y puede anotarse otra vez, al final. Es lo que hace el 2a y lo que dice el diseño. La duda sigue para las dueñas; si responden que se queda en la lista, el cambio es del 2a (`expireOffer`).
 4. **«Se acabó el tiempo» se reconoce por su aviso**, no por el estado de la fila. Una fila `vencida` también la dejan la clase que el estudio canceló, la clase que empezó y «ya no tenía clase al tomar», y ninguna de esas es «se acabó el tiempo». Solo `expireOffer` deja el aviso `tiempo:<fila>`: si existe, se le acabó el tiempo. Sin columna nueva. **Depende de que nadie borre esos avisos** de la bandeja (hoy nadie lo hace; ver «Pendientes»).
 5. **Lo que se ve es lo que pasaría al tocar** (spec, «El reloj»: toda regla de tiempo se comprueba al abrir). Antes de leer la lista de una clase se vencen, como lo haría el reloj, sus ofertas que ya pasaron de su hora (`settleDueOffers`, del 2a): su aviso sale y el lugar pasa a la siguiente. Así, quien llega desde el aviso con la oferta ya vencida ve «Se acabó el tiempo» aunque el reloj no haya pasado (el pendiente que dejó el 2e-avisos). **Si vencerlas choca con otra operación, la página sale igual** (se anota con `errorSummary`): una oferta suya pasada de su hora se lee como «Se acabó el tiempo» aunque siga `ofrecida`. Las filas de Mis clases y del aviso al abrir no vencen nada: solo dejan fuera las ofertas pasadas de su hora.
@@ -188,7 +194,7 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 
 ## Correcciones para la spec 2A
 
-Se pasan a la spec en la tarea 13, después de unir `reservas-2`, con el OK del usuario (las 1, 2 y 3 ya las decidió el 2026-12-02).
+**Ya pasadas a la spec el 2026-12-03** (`4c02edb`, con el OK del usuario), junto con lo que cambiaron las pantallas cerradas y G17 a G19. Se dejan aquí como registro; la tarea 13 ya no las pasa.
 
 1. **Sección 4, regla 7, queda así:**
    - Para anotarse hay que tener una clase disponible para esa fecha; se puede hasta que empieza la clase. Anotarse no cuesta.
@@ -217,6 +223,12 @@ Lo que el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `MisClases.espera`, `MisClases.ahora` | `src/lib/alumna/mis-clases.ts` | Sus filas en Mis clases y la hora del servidor para el contador. |
 | `ClassView.lista` | `src/lib/alumna/horario.ts` | Si la clase está en su lista (`esperando` u `ofrecida`). |
 | `anotarmeAction`, `salirDeListaAction`, `tomarLugarAction` | `src/app/alumna/_acciones/espera.ts` | Las acciones de servidor. |
+| `ofertaCosto()`, `loadOfertasAviso()`, tipo `OfertaVista`; `Oferta.sinClase`, `Oferta.paquetes`, `Oferta.minutos`; `Espera.tiempoOferta`; `TomarResult` `fuera_de_uso` | `src/lib/alumna/espera.ts` | Lo que suman las tareas 14 y 15. |
+| `AcceptResult` con `sin_lugar` | `src/lib/booking/waitlist.ts` | **Para quien llame a `acceptOffer`:** el reformer apartado salió de uso y no hay otro; la fila vuelve a `esperando` con su turno (G18). |
+| La clave `liberado:<fila>:<vence>` | `src/lib/booking/notices.ts` | La fila sigue en `split(':')[1]`. |
+| `AVISO_LUGAR`, `duracionTexto`, `pantallaEspera`, `momentoLista`, `tituloLista`, `lineasLlena`, `lineasLista`, `segundosRestantes`, `relojTexto` y los textos | `src/lib/alumna/espera-textos.ts` | Sin base: lo usan las pantallas. |
+| `listaDeEspera` en `HorarioView` y `HorarioConCuenta` | `src/components/alumna/horario/horario-view.tsx`, `src/app/alumna/(app)/horario-con-cuenta.tsx` | **Para el 2d (tarea 14, cambiar de clase):** pasar `false` para que la clase llena no abra la lista. |
+| `OfertaVentana`, `OfertaAviso`, `OfertaRenglones`, `useHoraServidor`, `Reloj`, `EsperaRail`, `EsperaOverlay`, `ListaEsperaBloque`, `OfertasMisClases` | `src/components/alumna/espera/` | Las piezas de la lista de espera. |
 
 ## Archivos
 
@@ -234,7 +246,8 @@ Lo que el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `tests/avisos-canales.test.ts`, `tests/avisos-vigencia.test.ts` | El aviso para todas. |
 | `tests/alumna-espera.test.ts` (nuevo), `tests/alumna-espera-acciones.test.ts` (nuevo) | Pruebas de lógica. |
 | `tests/pg/espera.pg.test.ts` (nuevo) | Con Postgres real. |
-| Pantallas (tareas 10 a 13): `src/app/alumna/(app)/clase/[id]/page.tsx`, `src/app/alumna/(app)/layout.tsx`, `src/components/alumna/espera/` (nueva), `src/components/alumna/horario/day-list.tsx` y `week-grid.tsx`, la página de Mis clases del 2d, `scripts/e2e-prepare.ts`, `tests/e2e/espera.alumna.ts` | Según los dibujos de Fable. |
+| `src/lib/alumna/espera-textos.ts` (nuevo), `tests/alumna-espera-textos.test.ts` (nuevo) | Tarea 14: textos y decisiones sin base. |
+| Pantallas (tareas 10 a 13 y 16): `src/app/alumna/(app)/clase/[id]/page.tsx`, `src/app/alumna/(app)/layout.tsx`, `src/app/alumna/(app)/horario-con-cuenta.tsx`, `src/components/alumna/espera/` (nueva: `piezas.tsx`, `clase-espera.tsx`, `reloj.tsx`, `oferta.tsx`, `oferta-aviso.tsx`, `mis-clases.tsx`), `src/components/alumna/horario/day-list.tsx`, `week-grid.tsx` y `horario-view.tsx`, la página de Mis clases del 2d, `scripts/e2e-prepare.ts`, `tests/e2e/alumna-helpers.ts`, `tests/e2e/espera.alumna.ts` | Según el dibujo cerrado (`ELECCIONES-2E.md`). |
 
 ---
 
@@ -1855,75 +1868,2209 @@ Si trajo algo, correr otra vez `P test`, `P test:pg`, `P exec tsc --noEmit` y `P
 
 ---
 
-## Pantallas — pendientes de Fable
+## Las pantallas cerradas del 2e-espera (tareas 10 a 16)
 
-**Ninguna de estas tareas se programa hasta que Fable entregue su dibujo con la línea de la web** (`..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, sección 6). Aquí no se inventa diseño: cada tarea dice qué pantalla es, de qué datos y acciones sale, qué estados tiene que cubrir, qué deja decidido la spec y qué pruebas lleva. Con el dibujo, quien ejecute escribe los pasos con código, como las tareas 10 a 14 del 2c (Sonnet en medium; revisión aparte con Opus en high), y los agrega aquí antes de empezar.
+**Puesto al día el 2026-12-03**, con las pantallas cerradas el 2026-12-02 en tres vueltas: `..\..\research\diseno-ui-ux\alumna-compartidas-2026-12-01\ELECCIONES-2E.md`, la sección G de `CORRECCIONES-CODIGO.md` de esa carpeta y el artifact Ph2sLSpRjCaENKQS3sTv4t, **versión 4** (14 pantallas, 7 por ancho). Para verlo en local: en esa carpeta, `node herramientas\arma.cjs e1` arma `2e-espera-pantallas.html`, que abre como eligió el usuario (fuente: `fuente\mas-2e.js`, `fuente\mas-2e.css` y `fuente\e1.js`; el aviso con tiempo contado viene de `fuente\mas-comp2.js` y `mas-comp3.js`), y `node herramientas\prueba-e1.cjs` da 129 de 129. La spec ya está al día (`4c02edb`).
 
-**Lo que ya está cerrado de diseño** (no se vuelve a dibujar): el aviso con tiempo contado, «Se liberó tu lugar» (línea de dirección, «Aviso con tiempo contado»; `CORRECCIONES-CODIGO.md`, sección D): hoja que sube en celular y ventana al centro en computadora; el reloj grande (148 px en celular) al centro, sobre un círculo blanco, con «para tomarlo» abajo, que pasa a tierra con menos de 5 minutos; dos renglones con ícono, «Te lo guardamos hasta las 7:39 AM» (`oferta.hasta`) y «Usas 1 clase de tu paquete y te quedan 6» (`oferta.usa`); «Tomar mi lugar» y «No lo quiero»; la ✕ cierra sin decidir y deja un renglón arriba del horario con su contador; y su final al llegar a cero («Se acabó el tiempo.», «Ese lugar pasó a quien seguía en la lista.» y «Ver el horario»; `fuente\mas-comp2.js:196`, `ur-fin`). Cómo se ve: `node herramientas\arma.cjs b3` en `..\..\research\diseno-ui-ux\alumna-compartidas-2026-12-01\`.
+**Aprobado por el usuario el 2026-12-03** (las tres propuestas de diseño que le piden algo al servidor):
 
-**Referencia de contenido de las demás** (prototipos del 24 de noviembre, celular `cel2`, capa `c9.js`, «Lista de espera, con menos texto»; computadora `app`): `espera-llena`, `espera-fila`, `espera-mis`, `espera-mis-libre` y `espera-tiempo` (spec, sección 5). Sin «Eres la segunda» (lectura 12).
+- **G17:** la oferta trae si ya no tiene clase para ese día. «Tomar mi lugar» sale apagado, con la frase del motivo y «Ver paquetes»: puede comprar y volver dentro de su tiempo.
+- **G18:** si el estudio sacó de uso el reformer apartado y no queda otro, no se descuenta nada, **vuelve a esperar con su mismo turno** y la ventana pasa a un final sin reloj: «No se pudo tomar el lugar.», «Ese reformer salió de uso y la clase quedó llena. Si se libera otro lugar, te avisamos.» y «Ver el horario» (no el error bajo el botón que dibujó Fable: el reloj ya no significa nada).
+- **G19:** con el aviso abierto cuando el reloj llega a cero, «Anotarme otra vez» sale solo si tiene clase para ese día. Usa la marca de G17; no hace falta otro dato.
 
-Las pruebas de navegador usan el puerto 3100: **avisar al usuario antes de correrlas.**
+### Antes de la tarea 14
 
-### Task 10: Esta clase está llena, Estás en la lista y Se acabó el tiempo — **pendiente de Fable**
+- [ ] **Las pantallas del 2c (tareas 16 a 27) tienen que estar unidas a `reservas-2`.** Este dibujo usa piezas que hace la tarea 22 del 2c (`Clase.razon`, `ASheetHeader` con `center` e `icon`, la forma de «la clase ya no se puede reservar») y las tareas 23 y 24 rehacen `day-list.tsx` y `week-grid.tsx`, que aquí se tocan. Si no están unidas, no se empieza: se le dice al usuario. Las tareas 14 y 15 (solo servidor) sí pueden ir antes; las demás, no.
+- [ ] `git merge reservas-2` en `reservas-2e-espera`.
+- [ ] **Revisar los nombres del 2c.** Cada búsqueda tiene que encontrar lo que dice la tabla; si algo cambió, corregir este plan (todas las tareas que lo usan) y decírselo al usuario antes de empezar.
 
-- **Dónde:** `/clase/[id]` (`src/app/alumna/(app)/clase/[id]/page.tsx`): el horario con la hoja encima (celular) o en la columna derecha (computadora), como Elegir lugar. Las piezas nuevas en `src/components/alumna/espera/`.
-- **Datos:** `loadEspera` **primero** (vence lo vencido, lectura 5) y después `loadClase`. El orden de lo que se enseña es la lectura 9 (con lugar libre, Elegir lugar aunque esté anotada). `modo` cambia los textos de «llena» (por turnos: «Tendrás 30 minutos para tomar el lugar.», con `minutosOferta`; para todas: que se le avisa y es de quien lo reserve primero, texto de Fable); `otras` y `coaches` para «las clases de ese día que sí tienen lugar» (lectura 10); `lugar` solo si viene (lectura 12). «Ver paquetes» cuando no se puede anotar por no tener clase se decide con `clase.credit.paquetes`, no comparando el texto.
-- **Acciones:** `anotarmeAction({ classId })` («Anotarme en la lista de espera», «Anotarme otra vez») y `salirDeListaAction({ entryId })` («Salir de la lista»; con `ya_tomado`, `YA_TOMADO`). Con error, el texto de la acción junto al botón, sin cajas de color.
-- **Estados:** llena y se puede anotar, por turnos y para todas; llena y no se puede (`noPuedeAnotarse`: sin clase ese día, con «Ver paquetes» según `credit.paquetes`); en la lista, con y sin `lugar`; se acabó el tiempo (con «Anotarme otra vez» solo si `noPuedeAnotarse` es null); con y sin `otras`; enviando; error.
-- **El horario:** tocar una clase llena lleva a `/clase/<id>` (hoy no se toca: `apagada` en `day-list.tsx` y su celda en `week-grid.tsx`). «Ya pasó» y «Ya cerró» siguen sin tocarse. Cómo se ve una clase con `lista` (`esperando` u `ofrecida`) lo dibuja Fable. En «cambiar de clase» (2d, tarea 14, con `overlay`) la clase llena sigue sin ofrecer la lista.
-- **Textos del prototipo** (`c9.js`, «llena» y «tiempo6»): «Esta clase está llena.», «Te avisamos si alguien cancela.», «Tendrás 30 minutos para tomar el lugar.», «Anotarte no usa clases.», «Anotarme en la lista de espera»; «Estás en la lista.», «Te avisamos si se libera un lugar.», «Ver mis clases», «Salir de la lista»; «Se acabó el tiempo.», «No se usó ninguna clase de tu paquete.», «Anotarme otra vez», «Ver otras clases». El texto que explica que salió de la lista al vencer (`r2.js` dice «Saliste de la lista de esta clase…»; el aviso cerrado dice «Ese lugar pasó a quien seguía en la lista.») lo unifica Fable.
-- **No cambia:** la prueba de navegador del 2c «si le ganan el último lugar, dice "Esta clase está llena."» (`tests/e2e/reservar.alumna.ts`): ese caso lleva a «Ver el horario» (`CORRECCIONES-CODIGO.md`, sección F, F1), no a la lista.
-- **Pruebas:** de navegador a 390 y 1440 px: anotarse en una clase llena (y que el saldo no baje), salir de la lista, «Se acabó el tiempo» al llegar con la oferta vencida y anotarse otra vez, y anotada con un lugar para todas abre Elegir lugar y reserva; axe.
+| Lo que usa esta parte | Dónde | Búsqueda |
+|---|---|---|
+| `Clase.razon` (`'empezo' \| 'cerro' \| 'abre' \| 'quito' \| 'mia' \| 'llena'`), `Clase.day`, `Clase.coach`, `Clase.credit` | `src/lib/alumna/clase.ts` | `grep -n "razon\|export type Razon\|day: DayParts\|credit: Credit" src/lib/alumna/clase.ts` |
+| `ASheetHeader` con `center` e `icon` | `src/components/alumna/sheet.tsx` | `grep -n "center\|icon" src/components/alumna/sheet.tsx` |
+| La página de la clase con la rama de la clase que ya no existe (`ClaseNoEstaRail`) | `src/app/alumna/(app)/clase/[id]/page.tsx` | `grep -n "ClaseNoEsta\|isUuid\|noClassesNoticeDue" "src/app/alumna/(app)/clase/[id]/page.tsx"` |
+| `ClaseRow`, `Estado` y `DayList` con sus props | `src/components/alumna/horario/day-list.tsx` | `grep -n "function ClaseRow\|function Estado\|export function DayList\|type Props" src/components/alumna/horario/day-list.tsx` |
+| `Celda` con `col: SemanaCol`, `WeekGrid` con `semana`, y la nota de la semana («Toca una clase para apartar tu lugar.») | `src/components/alumna/horario/week-grid.tsx` | `grep -n "function Celda\|export function WeekGrid\|Toca una clase" src/components/alumna/horario/week-grid.tsx` |
+| `HorarioView` y cómo pasa `href` a `DayList` y `WeekGrid` | `src/components/alumna/horario/horario-view.tsx` | `grep -n "<DayList\|<WeekGrid\|type Props" src/components/alumna/horario/horario-view.tsx` |
+| `HorarioConCuenta` con `rail`, `railLabel`, `overlay`, `dia`, `selectedId` | `src/app/alumna/(app)/horario-con-cuenta.tsx` | `grep -n "type Props" -A16 "src/app/alumna/(app)/horario-con-cuenta.tsx"` |
 
-### Task 11: Se liberó tu lugar, en la clase y al abrir la app — **pendiente de Fable** (el aviso ya está cerrado; falta su renglón arriba del horario y los estados)
+- [ ] `P test` y `P exec tsc --noEmit` en verde.
+- [ ] En la carpeta del diseño, `node herramientas\prueba-e1.cjs` → 129 de 129 (el dibujo que se abre es el cerrado).
 
-- **Dónde:** en `/clase/[id]` cuando `loadEspera` da `ofrecida`; y **al abrir la app**, encima de lo que esté viendo (lectura 13): el layout `src/app/alumna/(app)/layout.tsx` lee `loadFilas(db, alumna.id, now, { soloOfertas: true })` dentro del `Promise.all` que ya tiene (con el saldo y `unreadCount`), con el mismo `now` que pasa como `ahora` (`now.toISOString()`), y se lo da a una pieza del navegador. El layout es compartido (2b, 2c, 2e-avisos, la meta del 2d): se agrega sin quitar ni rehacer nada, y si la lectura falla, la página sale sin el aviso:
+### Orden y modelos
 
-  ```ts
-  loadFilas(db, alumna.id, now, { soloOfertas: true }).catch((err: unknown) => {
-    console.error('[alumna] no se pudieron leer sus ofertas de la lista de espera:', errorSummary(err));
-    return [];
-  }),
-  ```
+| Tarea | Qué | Modelo | Va después de |
+|---|---|---|---|
+| 14 | Lo que las pantallas le piden al servidor (G15, G17, G21, los textos para el navegador, el aviso al abrir la app y «Se acabó el tiempo» pegado) | Opus, high | — |
+| 15 | El reformer apartado que sale de uso (G18) | Opus, high | 14 |
+| 16 | El horario: la clase llena se toca y las marcas de su lista | Sonnet, medium | 2c unido |
+| 10 | La clase: Esta clase está llena, Estás en la lista y Se acabó el tiempo | Sonnet, medium | 14 y 16 |
+| 11 | Se liberó tu lugar: la ventana con su reloj, al abrir la app y en la clase, y el renglón que deja la ✕ | Sonnet, medium | 10 y 15 |
+| 12 | La lista en Mis clases | Sonnet, medium | 11 **y la tarea 12 del 2d unida** |
+| 13 | Pruebas de navegador, fidelidad, README y unir | Fable (comparar, medium) y Opus (revisar, high) | 11 (y 12 si ya se hizo) |
 
-  (`errorSummary` de `@/lib/alumna/safe-log`). Que no salga en `/clase/<esa clase>` lo decide la pieza con `usePathname()`. Con dos ofertas a la vez (pasa poco), la primera por hora y lo que dibuje Fable para la segunda.
-- **El reloj:** con `expiresAt` y `ahora` (lectura 8): la pieza calcula una vez la diferencia entre `ahora` y su reloj y cuenta hacia abajo; con menos de 5 minutos, el aro en tierra; al llegar a cero, en el aviso, su final dibujado («Se acabó el tiempo.», «Ese lugar pasó a quien seguía en la lista.», «Ver el horario»); en `/clase/[id]`, `router.refresh()` y la página enseña «Se acabó el tiempo». Con «reducir movimiento», el número cambia sin animar.
-- **Acciones:** `tomarLugarAction({ entryId })`: con `hecha`, a `/clase/<classId>/hecha` (la reserva hecha del 2c ya la encuentra: `loadHecha` busca su reserva en pie en esa clase); con `tiempo`, solo se vuelve a pintar (lectura 19); con `sin_clase`, su `text`; si la acción da «Esta clase está llena.» (el estudio sacó de uso el reformer apartado y no hay otro), ese texto, y la oferta sigue hasta su hora. `salirDeListaAction({ entryId })` para «No lo quiero»; con `ya_tomado`, `YA_TOMADO` (lectura 7). El botón es un `AButton` con `loading` mientras corre la acción.
-- **La ✕:** cierra sin soltar el lugar y deja el renglón arriba del horario con su contador; se recuerda en el aparato por fila (lectura 13).
-- **El aviso para todas** («Se liberó un lugar») lleva a `/clase/<id>`, que con lugar libre abre Elegir lugar (lectura 9): no tiene pantalla propia.
-- **Estados:** con tiempo; con menos de 5 minutos; se acabó mientras lo veía; «sin clase» al tomarlo (lectura 14); «ya tomado» al soltarlo; `usa` con «Va con tu Ilimitado», «Usas tu última clase» y con la frase de sin clases; la clase llena por reformer fuera de uso; enviando; error; dos ofertas.
-- **Pruebas:** de navegador a 390 y 1440 px: con una oferta preparada (`scripts/e2e-prepare.ts`: una clase llena con la alumna de la prueba en la fila y su oferta en pie), el aviso sale al abrir la app, «Tomar mi lugar» lleva a la reserva hecha y el saldo baja una; en otra, «No lo quiero» la saca de la lista; la ✕ deja el renglón; axe.
+**Van en fila, en `r-2e-espera`**, en ese orden (14, 15, 16, 10, 11, 12, 13): comparten `espera.ts`, `espera-textos.ts`, la página de la clase y el puerto 3100. Cada tarea se revisa contra la spec con Opus en high, en agente aparte. Las pruebas de navegador usan el puerto 3100: **avisar al usuario antes de correrlas.**
 
-### Task 12: La lista en Mis clases — **pendiente de Fable y de la tarea 12 del 2d**
+**No cambia:** la prueba del 2c «si le ganan el último lugar…» (`tests/e2e/reservar.alumna.ts`, F1 de `CORRECCIONES-CODIGO.md`); en «cambiar de clase» (2d, tarea 14) la clase llena sigue sin ofrecer la lista (lo deja listo la tarea 16 con `listaDeEspera`).
 
-- **Dónde:** Mis clases (`/mis-clases`, la página de la tarea 12 del 2d). Se agrega a esa pantalla sin rehacerla.
-- **Datos:** `MisClases.espera` (tarea 5): cada fila con su clase, `estado` y, con oferta, `oferta` (`reformer`, `expiresAt`, `hasta`, `usa`); `MisClases.ahora` para el contador («Reformer 3 · te quedan 29:39»). `coachViews` del 2c para el nombre corto y la foto.
-- **Acciones:** «Salir» y «Ya no puedo» con `salirDeListaAction` (con `ya_tomado`, `YA_TOMADO`); «Tomar mi lugar» con `tomarLugarAction`, igual que en la tarea 11.
-- **Estados:** sin filas (no sale nada); una o varias esperando (`espera-mis`); con oferta (`espera-mis-libre`, el contador en un renglón); con `lugar` (regla encendida).
-- **Pruebas:** de navegador: la fila sale en Mis clases y «Salir» la quita; con oferta, «Tomar mi lugar» desde Mis clases; axe.
+### Lecturas de las pantallas cerradas
 
-### Task 13: Pruebas de navegador, fidelidad, README, la spec y unir el 2e-espera completo — **pendiente de Fable**
+Siguen la numeración de «Lecturas de este plan». Si el usuario lo ve distinto, se cambia aquí antes de ejecutar.
 
-- [ ] Datos de prueba en `scripts/e2e-prepare.ts`: una clase llena de mañana con la alumna de la prueba anotada; otra llena con su oferta en pie (la preparación corre justo antes de las pruebas: `offerExpiresAt` = la hora de la preparación + 30 minutos alcanza); una con su oferta ya vencida y su aviso `tiempo:<fila>` para «Se acabó el tiempo»; y una con un lugar libre y la alumna anotada (para todas). Las clases, en horas que no choquen con las del 2c ni del 2d (un solo salón: `class_session_start_idx`).
-- [ ] Las pruebas de navegador de las tareas 10 a 12 en `tests/e2e/espera.alumna.ts`, a 390 y 1440 px, con axe (spec, sección 9: «anotarse en la lista de espera y tomar el lugar»). **Avisar al usuario antes de correrlas.**
-- [ ] Fidelidad: cada pantalla lado a lado contra el dibujo de Fable, en los dos anchos. Las diferencias por accesibilidad o por la spec se anotan en el commit.
-- [ ] README: lo que agregan las pantallas (sin variables nuevas).
-- [ ] Pasar a la spec las «Correcciones para la spec 2A» que el usuario haya aprobado.
-- [ ] `P test`, `P test:pg`, `P exec tsc --noEmit`, `P lint` y las de navegador en verde.
-- [ ] Unir a `reservas-2` en local. Decirle al usuario que el 2e-espera está completo y, si los demás paquetes ya están unidos, que se cumple **C8**.
+20. **Qué enseña `/clase/[id]`** (cambia la lectura 9 solo en los nombres del 2c): ya tiene lugar → lo del 2c (`razon: 'mia'`); la clase se quitó, empezó o aún no abre (`razon` `quito`, `empezo`, `abre`) → lo del 2c; **su oferta en pie** → «Se liberó tu lugar» (aunque `razon` sea `cerro`: `acceptOffer` la acepta, lectura 9); **con lugar libre** → Elegir lugar del 2c, aunque esté anotada; `razon: 'cerro'` sin oferta → lo del 2c; anotada → «Estás en la lista»; se le acabó el tiempo → «Se acabó el tiempo»; si no → «Esta clase está llena». Lo decide una función sin base, `pantallaEspera` (tarea 14), con pruebas.
+21. **El título de «Estás en la lista»** (G6, G16): con `?anotada=1` en la dirección, «Ya estás en la lista.» (lo pone la pantalla al terminar de anotarse, en la clase o desde la ventana); con `?aviso=lugar` (la liga del aviso para todas, G15), «Ese lugar ya lo tomaron.»; si no, «Sigues en la lista.». Las dos marcas se quitan al salir de la lista (la pantalla regresa a `/clase/<id>`). Si recarga con `?anotada=1`, ve otra vez «Ya estás en la lista.»: no hace daño.
+22. **La ventana «Se liberó tu lugar» es una sola pieza** (`OfertaVentana`) para los dos lugares donde sale: al abrir la app (el layout, sobre cualquier pantalla menos las de una clase, `/clase/…`) y en `/clase/<id>`. Es una `ASheet` de 440 px: hoja que sube en celular y ventana al centro en computadora, como el dibujo. Su final («Se acabó el tiempo», «No se pudo tomar el lugar») lo guarda quien la contiene, para que no se pierda cuando la acción vuelve a pintar la página (`refresh()`, lectura 16).
+23. **El reloj cuenta con la hora del servidor** (lectura 8): quien contiene la ventana (o el renglón) llama `useHoraServidor(ahora)`, que toma una vez la diferencia entre `ahora` y el reloj del aparato cada vez que llega un `ahora` nuevo y da la hora del servidor cada segundo. Los segundos que quedan salen de `segundosRestantes(expiresAt, servidor)`. Con 5 minutos o menos, el aro y el número en tierra.
+24. **Al llegar a cero con la ventana abierta**, pasa a «Se acabó el tiempo» y la página se vuelve a pedir (`router.refresh()`), para que el servidor venza la oferta y el lugar pase a la siguiente (lectura 5). Si «Tomar mi lugar» contesta `tiempo` (lectura 19: puede no ser el tiempo), la ventana se cierra y la página se vuelve a pintar, sin final.
+25. **«Anotarme otra vez» desde la ventana** (G19): sale si `oferta.sinClase` es falso; si es verdadero, «Ver el horario» y «Para anotarte otra vez necesitas tener una clase disponible para ese día.» con «Ver paquetes» si `oferta.paquetes`. Al anotarse lleva a `/clase/<id>?anotada=1`. Anotarse ya vence primero la oferta vencida (`joinWaitlist` → `settleDueOffers`), así que funciona aunque el reloj del servidor no haya pasado. Si la acción contesta con error (la reserva cerró, ahora hay lugar libre), su texto va bajo el botón.
+26. **La ✕ y «dos a la vez»** (G10, G11): el aviso al abrir la app enseña primero el que vence antes (`loadOfertasAviso` ya los da en ese orden). La ✕ no suelta nada: se recuerda en el aparato por fila (`sessionStorage`, `luma-oferta-cerrada:<fila>`, dentro de `try/catch`; si no se puede guardar, sale otra vez) y sale la siguiente. En las páginas de una clase (`/clase/…`) el aviso al abrir la app no sale: si es la de su oferta, la pinta la página; si es otra, dos ventanas una sobre otra no se entienden. Mientras la oferta siga en pie, en Reservar (`HorarioConCuenta`) queda un renglón arriba del horario con su contador y «Verlo» (a `/clase/<id>`), salvo en la clase de esa misma oferta.
+27. **«Otras clases de hoy con lugar»**: con una clase de otro día, «Otras clases de ese día con lugar» (no está dibujado).
+28. **Lo que le cuesta tomarlo** va en texto plano: el dibujo pone en negritas «te quedan 5», «última clase» e «Ilimitado», pero la frase viene armada del servidor (`oferta.usa`). Se anota en la fidelidad (tarea 13).
+29. **Los títulos con palabra en tierra** («Esta clase está *llena.*», «Se acabó el *tiempo.*»): la última palabra va en `<em>` con `text-em not-italic` (`.t2 em` de la línea: `--l-c-tit-ac`).
+30. **Los errores** van bajo su botón con `AButtonError` (ícono y letra en tierra, sin caja). Sin internet (la acción no llegó), el texto del dibujo («No pudimos anotarte. Revisa tu internet e inténtalo otra vez.»); si el servidor contestó un error, su texto.
+
+---
+
+### Task 14: Lo que las pantallas le piden al servidor
+
+G15 (la marca en la liga del aviso para todas), G17 (la oferta sabe si ya no tiene clase), G21 (los minutos como frase), el texto de «ya no tenía clase» del dibujo, los textos que necesita el navegador sin traer la base, el aviso al abrir la app con su día y su coach (G10: primero el que vence antes) y «Se acabó el tiempo» que se quedaba pegado (pendiente de la revisión del servidor). Opus en high: toca lo que leen las pantallas de la lista.
+
+**Files:**
+- Create: `src/lib/alumna/espera-textos.ts`, `tests/alumna-espera-textos.test.ts`
+- Modify: `src/lib/alumna/espera.ts`, `src/lib/booking/notices.ts`
+- Test: `tests/alumna-espera.test.ts`, `tests/booking-waitlist.test.ts`
+
+- [ ] **Step 1: Pruebas que fallan de los textos.** Crear `tests/alumna-espera-textos.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import {
+  AVISO_LUGAR,
+  duracionTexto,
+  frases,
+  lineasLista,
+  lineasLlena,
+  momentoLista,
+  pantallaEspera,
+  relojTexto,
+  relojVoz,
+  segundosRestantes,
+  tituloLista,
+} from '@/lib/alumna/espera-textos';
+
+describe('los minutos para tomar el lugar, como frase (G21)', () => {
+  it.each([
+    [30, '30 minutos'],
+    [15, '15 minutos'],
+    [1, '1 minuto'],
+    [60, '1 hora'],
+    [120, '2 horas'],
+    [90, '1 hora y 30 minutos'],
+    [61, '1 hora y 1 minuto'],
+    [240, '4 horas'],
+  ])('%i → %s', (min, texto) => {
+    expect(duracionTexto(min)).toBe(texto);
+  });
+});
+
+describe('el reloj', () => {
+  const vence = '2026-11-30T13:39:00.000Z';
+  it('cuenta con la hora del servidor y no baja de cero', () => {
+    expect(segundosRestantes(vence, Date.parse('2026-11-30T13:12:19.000Z'))).toBe(1601);
+    expect(segundosRestantes(vence, Date.parse('2026-11-30T13:38:59.500Z'))).toBe(1);
+    expect(segundosRestantes(vence, Date.parse('2026-11-30T13:40:00.000Z'))).toBe(0);
+  });
+  it('se lee «26:41» y se dice en palabras', () => {
+    expect(relojTexto(1601)).toBe('26:41');
+    expect(relojTexto(65)).toBe('1:05');
+    expect(relojTexto(0)).toBe('0:00');
+    expect(relojVoz(1601)).toBe('27 minutos');
+    expect(relojVoz(60)).toBe('1 minuto');
+    expect(relojVoz(45)).toBe('45 segundos');
+    expect(relojVoz(1)).toBe('1 segundo');
+  });
+});
+
+describe('qué enseña la clase (lectura 20)', () => {
+  const base = { mine: false, razon: 'llena', hayLugar: false } as const;
+  it.each([
+    ['ya tiene lugar: lo del 2c', 'nada', { ...base, mine: true, razon: 'mia' }, null],
+    ['la clase se quitó, empezó o aún no abre: lo del 2c', 'ofrecida', { ...base, razon: 'empezo' }, null],
+    ['con su oferta en pie, la oferta', 'ofrecida', base, 'ofrecida'],
+    ['con su oferta, aunque la reserva ya cerró', 'ofrecida', { ...base, razon: 'cerro' }, 'ofrecida'],
+    ['con lugar libre, Elegir lugar aunque esté anotada', 'en_lista', { ...base, razon: null, hayLugar: true }, null],
+    ['la reserva cerró y no tiene oferta: lo del 2c', 'en_lista', { ...base, razon: 'cerro' }, null],
+    ['anotada', 'en_lista', base, 'en_lista'],
+    ['se le acabó el tiempo', 'tiempo', base, 'tiempo'],
+    ['llena', 'nada', base, 'llena'],
+  ] as const)('%s', (_, estado, c, pantalla) => {
+    expect(pantallaEspera(estado, c)).toBe(pantalla);
+  });
+});
+
+describe('«Estás en la lista»: el título según el momento (G6)', () => {
+  it('recién anotada, llegó tarde al aviso o volvió a abrir la clase', () => {
+    expect(momentoLista({ anotada: '1' })).toBe('recien');
+    expect(momentoLista({ aviso: AVISO_LUGAR })).toBe('tarde');
+    expect(momentoLista({ anotada: '1', aviso: AVISO_LUGAR })).toBe('recien');
+    expect(momentoLista({})).toBe('vuelve');
+  });
+  it('los tres títulos del dibujo', () => {
+    expect(tituloLista('recien')).toEqual({ antes: 'Ya estás en la', enfasis: 'lista.', lead: [], palomita: true });
+    expect(tituloLista('vuelve')).toEqual({ antes: 'Sigues en la', enfasis: 'lista.', lead: ['Aún no hay lugar.', 'Te avisamos en cuanto se libere uno.'], palomita: false });
+    expect(tituloLista('tarde')).toEqual({ antes: 'Ese lugar ya lo', enfasis: 'tomaron.', lead: ['Sigues en la lista.', 'Te avisamos si se libera otro.'], palomita: false });
+  });
+});
+
+describe('los renglones', () => {
+  it('«Esta clase está llena», por turnos y para todas', () => {
+    expect(lineasLlena('turnos', '2 horas')).toEqual([
+      { icono: 'campana', antes: 'Te avisamos si alguien cancela', fuerte: '', despues: '' },
+      { icono: 'reloj', antes: 'Tendrás ', fuerte: '2 horas', despues: ' para tomar el lugar' },
+    ]);
+    expect(lineasLlena('todas', '30 minutos')[1]).toEqual({ icono: 'gente', antes: 'El lugar es de ', fuerte: 'quien lo reserve primero', despues: '' });
+  });
+  it('«Estás en la lista»: su lugar solo si viene, y para todas si llegó tarde', () => {
+    expect(lineasLista('turnos', '30 minutos', null, 'vuelve')).toEqual([
+      { icono: 'reloj', antes: 'Tendrás ', fuerte: '30 minutos', despues: ' para tomarlo' },
+      { icono: 'boleto', antes: 'No usas clases hasta tomar el lugar', fuerte: '', despues: '' },
+    ]);
+    expect(lineasLista('turnos', '30 minutos', 2, 'tarde')).toEqual([
+      { icono: 'gente', antes: 'Vas en el ', fuerte: 'lugar 2', despues: ' de la lista' },
+      { icono: 'gente', antes: 'Será de ', fuerte: 'quien lo reserve primero', despues: '' },
+      { icono: 'boleto', antes: 'No usas clases hasta tomar el lugar', fuerte: '', despues: '' },
+    ]);
+  });
+  it('una frase por renglón', () => {
+    expect(frases('Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.')).toEqual(['Ese lugar pasó a quien seguía en la lista.', 'No se usó ninguna clase de tu paquete.']);
+  });
+});
+```
+
+Run: `P test tests/alumna-espera-textos.test.ts` → FAIL («Cannot find module»).
+
+- [ ] **Step 2: Los textos.** Crear `src/lib/alumna/espera-textos.ts` (sin base ni servidor: lo importan las piezas del navegador y `espera.ts`):
+
+```ts
+/*
+ * Los textos y las decisiones sin base de la lista de espera (spec 2A, regla 7 y sección 5, «Lista de espera»;
+ * dibujo cerrado en ELECCIONES-2E.md). Lo importan las piezas del navegador: aquí no entra nada del servidor.
+ */
+
+/** La marca de la liga del aviso para todas (G15): `/clase/<id>?aviso=lugar`. */
+export const AVISO_LUGAR = 'lugar';
+
+/** «30 minutos», «1 hora», «2 horas», «1 hora y 30 minutos» (G21). La regla va de 5 a 240 minutos. */
+export function duracionTexto(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  const horas = h === 1 ? '1 hora' : `${h} horas`;
+  const mins = m === 1 ? '1 minuto' : `${m} minutos`;
+  if (h === 0) return mins;
+  if (m === 0) return horas;
+  return `${horas} y ${mins}`;
+}
+
+/** Los segundos que le quedan, con la hora del servidor (lectura 23). Nunca menos de cero. */
+export function segundosRestantes(expiresAt: string, servidor: number): number {
+  return Math.max(0, Math.ceil((Date.parse(expiresAt) - servidor) / 1000));
+}
+
+/** «26:41» */
+export function relojTexto(seg: number): string {
+  const m = Math.floor(seg / 60);
+  const s = seg % 60;
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+/** Para el lector de pantalla: «27 minutos», «45 segundos». */
+export function relojVoz(seg: number): string {
+  if (seg >= 60) {
+    const m = Math.ceil(seg / 60);
+    return m === 1 ? '1 minuto' : `${m} minutos`;
+  }
+  return seg === 1 ? '1 segundo' : `${seg} segundos`;
+}
+
+/** Con 5 minutos o menos, el reloj va en tierra. */
+export const POCO_TIEMPO = 300;
+
+export type PantallaEspera = 'ofrecida' | 'en_lista' | 'tiempo' | 'llena';
+
+/**
+ * Qué enseña `/clase/[id]` de la lista de espera (lectura 20), o null si es lo del 2c (Elegir lugar o la clase que ya no
+ * se puede reservar). `razon` es `Clase.razon` del 2c; `hayLugar`, si algún reformer está libre.
+ */
+export function pantallaEspera(estado: 'nada' | 'en_lista' | 'ofrecida' | 'tiempo', c: { mine: boolean; razon: string | null; hayLugar: boolean }): PantallaEspera | null {
+  if (c.mine) return null;
+  if (c.razon === 'quito' || c.razon === 'empezo' || c.razon === 'abre') return null;
+  if (estado === 'ofrecida') return 'ofrecida';
+  if (c.hayLugar || c.razon === 'cerro') return null;
+  if (estado === 'en_lista') return 'en_lista';
+  if (estado === 'tiempo') return 'tiempo';
+  return 'llena';
+}
+
+export type MomentoLista = 'recien' | 'vuelve' | 'tarde';
+
+/** El momento de «Estás en la lista» (lectura 21), de las marcas de la dirección. */
+export function momentoLista(q: { anotada?: string | null; aviso?: string | null }): MomentoLista {
+  if (q.anotada === '1') return 'recien';
+  if (q.aviso === AVISO_LUGAR) return 'tarde';
+  return 'vuelve';
+}
+
+/** Un título del dibujo: lo de antes y la última palabra, que va en tierra (lectura 29). */
+export type Titulo = { antes: string; enfasis: string };
+
+const TITULOS_LISTA: Record<MomentoLista, Titulo & { lead: string[]; palomita: boolean }> = {
+  recien: { antes: 'Ya estás en la', enfasis: 'lista.', lead: [], palomita: true },
+  vuelve: { antes: 'Sigues en la', enfasis: 'lista.', lead: ['Aún no hay lugar.', 'Te avisamos en cuanto se libere uno.'], palomita: false },
+  tarde: { antes: 'Ese lugar ya lo', enfasis: 'tomaron.', lead: ['Sigues en la lista.', 'Te avisamos si se libera otro.'], palomita: false },
+};
+
+export function tituloLista(m: MomentoLista): Titulo & { lead: string[]; palomita: boolean } {
+  return TITULOS_LISTA[m];
+}
+
+export const TITULO_LLENA: Titulo = { antes: 'Esta clase está', enfasis: 'llena.' };
+export const TITULO_TIEMPO: Titulo = { antes: 'Se acabó el', enfasis: 'tiempo.' };
+export const TITULO_OFERTA: Titulo = { antes: 'Se liberó tu', enfasis: 'lugar.' };
+export const TITULO_NO_SE_PUDO: Titulo = { antes: 'No se pudo tomar el', enfasis: 'lugar.' };
+
+/** Un renglón con ícono, con una parte en negritas (`.ur-d` y `.e2-d` del dibujo). */
+export type Linea = { icono: 'campana' | 'reloj' | 'gente' | 'boleto'; antes: string; fuerte: string; despues: string };
+
+const NO_USA: Linea = { icono: 'boleto', antes: 'No usas clases hasta tomar el lugar', fuerte: '', despues: '' };
+const PARA_TODAS = (antes: string): Linea => ({ icono: 'gente', antes, fuerte: 'quien lo reserve primero', despues: '' });
+
+/** «Esta clase está llena» (G4). */
+export function lineasLlena(modo: 'turnos' | 'todas', tiempo: string): Linea[] {
+  return [
+    { icono: 'campana', antes: 'Te avisamos si alguien cancela', fuerte: '', despues: '' },
+    modo === 'todas' ? PARA_TODAS('El lugar es de ') : { icono: 'reloj', antes: 'Tendrás ', fuerte: tiempo, despues: ' para tomar el lugar' },
+  ];
+}
+
+/** «Estás en la lista» (G7). Quien llegó tarde al aviso para todas lee lo de para todas. */
+export function lineasLista(modo: 'turnos' | 'todas', tiempo: string, lugar: number | null, momento: MomentoLista): Linea[] {
+  const out: Linea[] = [];
+  if (lugar !== null) out.push({ icono: 'gente', antes: 'Vas en el ', fuerte: `lugar ${lugar}`, despues: ' de la lista' });
+  out.push(modo === 'todas' || momento === 'tarde' ? PARA_TODAS('Será de ') : { icono: 'reloj', antes: 'Tendrás ', fuerte: tiempo, despues: ' para tomarlo' });
+  out.push(NO_USA);
+  return out;
+}
+
+/** Una frase por renglón (`dosR` del dibujo). */
+export function frases(texto: string): string[] {
+  return texto.split(/(?<=\.)\s+/).filter(Boolean);
+}
+
+export const TIEMPO_TEXTO = 'Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.';
+export const SIN_CLASE_OTRA_VEZ = 'Para anotarte otra vez necesitas tener una clase disponible para ese día.';
+/** Lectura 14 del plan; el texto es el del dibujo (G9). */
+export const SIN_CLASE_AL_TOMAR = 'Ya no tienes una clase disponible para ese día. El lugar pasó a quien seguía en la lista.';
+/** G18. */
+export const FUERA_DE_USO = 'Ese reformer salió de uso y la clase quedó llena. Si se libera otro lugar, te avisamos.';
+/** Lectura 7. */
+export const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
+export const ERROR_ANOTAR = 'No pudimos anotarte. Revisa tu internet e inténtalo otra vez.';
+export const ERROR_SALIR = 'No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.';
+export const ERROR_TOMAR = 'No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.';
+```
+
+Run: `P test tests/alumna-espera-textos.test.ts` → PASS.
+
+- [ ] **Step 3: Pruebas que fallan del servidor.** En `tests/alumna-espera.test.ts`:
+
+  Imports: sumar `creditFor` de `@/lib/alumna/clase` y, de `@/lib/alumna/espera`, `loadOfertasAviso` y `ofertaCosto`.
+
+  En «qué pasa con su saldo si toma el lugar», agregar:
+
+```ts
+  it('sin clase para ese día: la frase de Elegir lugar, la marca y si va «Ver paquetes», del mismo cálculo (G17)', () => {
+    const pkgs = [pkg({ balance: 0 })];
+    const c = ofertaCosto(pkgs, '2026-12-02', {}, { ilimitadoPorDia: 1 }, '2026-11-30');
+    const credit = creditFor(pkgs, '2026-12-02', {}, { ilimitadoPorDia: 1 }, '2026-11-30');
+    expect(credit.kind).toBe('sin');
+    expect(c).toEqual({ usa: 'Ya no te quedan clases.', sinClase: true, paquetes: credit.kind === 'sin' && credit.paquetes });
+    expect(ofertaCosto([pkg({})], '2026-12-02', {}, { ilimitadoPorDia: 1 }, '2026-11-30')).toEqual({ usa: 'Usas 1 clase de tu paquete y te quedan 6', sinClase: false, paquetes: false });
+  });
+```
+
+  En «la lista de una clase», la primera prueba pasa a pedir también la frase:
+
+```ts
+    it('llena y sin anotarse: se puede anotar, por turnos, con los minutos de la oferta (también como frase) y la hora del servidor', async () => {
+      expect(await espera(sofia)).toMatchObject({ estado: 'nada', modo: 'turnos', entryId: null, lugar: null, oferta: null, noPuedeAnotarse: null, minutosOferta: 30, tiempoOferta: '30 minutos', ahora: NOW.toISOString() });
+    });
+```
+
+  En «se liberó: la oferta…», el `oferta` esperado suma `sinClase: false, paquetes: false, minutos: 30`. Y agregar:
+
+```ts
+    it('sin clase para ese día mientras el lugar la espera: la oferta lo dice (G17)', async () => {
+      await join(sofia);
+      await liberar();
+      await db.update(studentPackage).set({ expiresOn: '2026-11-24' }).where(eq(studentPackage.studentId, sofia));
+      const e = await espera(sofia, new Date(T.getTime() + 5 * MIN));
+      expect(e).toMatchObject({ estado: 'ofrecida', oferta: { sinClase: true, usa: 'Tu paquete vence antes de esta clase.' } });
+    });
+
+    it('«Se acabó el tiempo» no se queda pegado si después tuvo una reserva en la clase', async () => {
+      await join(sofia);
+      await liberar();
+      // Nadie más en la fila: al vencer, el lugar queda libre y ella lo reserva por su cuenta; luego cancela y otra lo toma.
+      const vencio = new Date(T.getTime() + 31 * MIN);
+      expect(await espera(sofia, vencio)).toMatchObject({ estado: 'tiempo' });
+      const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, new Date(T.getTime() + 32 * MIN));
+      await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: r.bookingId }, new Date(T.getTime() + 33 * MIN));
+      const otra = await makeStudent(db, 'Otra');
+      await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, NOW);
+      await book(db, alumna(otra), { studentId: otra, classId: cls }, new Date(T.getTime() + 34 * MIN));
+      expect(await espera(sofia, new Date(T.getTime() + 35 * MIN))).toMatchObject({ estado: 'nada' });
+    });
+```
+
+  En «sus filas (Mis clases y al abrir la app)», agregar:
+
+```ts
+    it('el aviso al abrir la app: sus ofertas en pie con su día y su coach, primero la que vence antes (G10)', async () => {
+      const temprano = await makeClass(db, studio, '2026-11-25', '08:00');
+      const llenaTemprano = await fillClass(db, temprano, NOW);
+      await join(sofia);
+      await join(sofia, NOW, temprano);
+      // Se libera primero el de las 6:00 PM y diez minutos después el de las 8:00 AM: vence antes el de la tarde.
+      await liberar();
+      await cancelBooking(db, alumna(llenaTemprano[0].studentId), { studentId: llenaTemprano[0].studentId, bookingId: llenaTemprano[0].bookingId }, new Date(T.getTime() + 10 * MIN));
+      const v = await loadOfertasAviso(db, sofia, new Date(T.getTime() + 11 * MIN), { storage });
+      expect(v.map((o) => o.classId)).toEqual([cls, temprano]);
+      expect(v[0]).toMatchObject({ time: '18:00', duration: 50, day: { date: '2026-11-25' }, coach: { short: 'Gaby' }, oferta: { sinClase: false } });
+      expect(await loadOfertasAviso(db, mariana, new Date(T.getTime() + 11 * MIN), { storage })).toEqual([]);
+    });
+```
+
+  (Si la clase de prueba no dura 50 minutos, poner la duración de `makeClass`: `grep -n "durationMinutes" tests/helpers/booking.ts`.)
+
+  En `tests/booking-waitlist.test.ts`, en «en la última hora no se aparta…», la liga del aviso para todas lleva la marca (G15):
+
+```ts
+    expect(n).toMatchObject({ title: 'Se liberó un lugar', body: 'Mié 25 nov · 6:00 PM con Gaby. Es de quien lo reserve primero.', href: `/clase/${cls}?aviso=lugar` });
+```
+
+Run: `P test tests/alumna-espera.test.ts tests/booking-waitlist.test.ts` → FAIL.
+
+- [ ] **Step 4: La liga del aviso para todas (G15).** En `src/lib/booking/notices.ts`, en `lugarParaTodas`:
+
+```ts
+    // La marca le dice a la clase que llegó por este aviso: si ya lo tomaron, «Ese lugar ya lo tomaron.» (G15,
+    // `AVISO_LUGAR` de `src/lib/alumna/espera-textos.ts`; aquí va escrita para no traer código de pantallas).
+    href: `/clase/${classId}?aviso=lugar`,
+```
+
+  `appLink` (`src/lib/avisos/entrega.ts`) deja pasar la búsqueda y `noticeButton` mira solo el principio: no cambian.
+
+- [ ] **Step 5: `espera.ts`.** En `src/lib/alumna/espera.ts`:
+
+  Imports: sumar `coachViews`, `dayParts` y el tipo `DayParts` a lo que ya trae de `./horario`; y de `./espera-textos`, `SIN_CLASE_AL_TOMAR`, `YA_TOMADO` y `duracionTexto`.
+
+  Quitar las dos constantes de aquí (`YA_TOMADO` y `SIN_CLASE_AL_TOMAR`) y volverlas a dar desde el archivo de textos, para que el navegador las use sin traer la base y las pruebas sigan importándolas de aquí:
+
+```ts
+/** Lecturas 7 y 14: viven en `espera-textos.ts` porque las usa el navegador. */
+export { SIN_CLASE_AL_TOMAR, YA_TOMADO };
+```
+
+  `Oferta` suma:
+
+```ts
+  /** Ya no tiene clase para ese día: «Tomar mi lugar» sale apagado y `usa` dice por qué (G17). */
+  sinClase: boolean;
+  /** Con `sinClase`, si la frase lleva «Ver paquetes» (como Elegir lugar). */
+  paquetes: boolean;
+  /** Los minutos que da el estudio para tomarlo: el aro del reloj es la parte que queda. */
+  minutos: number;
+```
+
+  `ofertaUsa` pasa a salir de `ofertaCosto`:
+
+```ts
+/**
+ * Lo que pasa con su saldo si toma el lugar, y si ya no tiene clase para ese día (G17). El paquete sale de la misma
+ * regla que usa `acceptOffer` (`pickPackage`, reglas 1 y 2) y lo que le queda se cuenta como el saldo (`clasesQuedan`).
+ * Sin clase, la frase de Elegir lugar (`creditFor`): si toca «Tomar mi lugar», el lugar pasa a la siguiente (lectura 14).
+ */
+export function ofertaCosto(pkgs: PackageView[], date: string, used: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>, today: string): { usa: string; sinClase: boolean; paquetes: boolean } {
+  const credit = creditFor(pkgs, date, used, rules, today);
+  if (credit.kind === 'sin') return { usa: credit.text, sinClase: true, paquetes: credit.paquetes };
+  if (pickPackage(pkgs, date, used, rules)?.classes === null) return { usa: 'Va con tu Ilimitado', sinClase: false, paquetes: false };
+  const left = clasesQuedan(pkgs, today) - 1;
+  if (left <= 0) return { usa: 'Usas tu última clase', sinClase: false, paquetes: false };
+  return { usa: `Usas 1 clase de tu paquete y te ${left === 1 ? 'queda 1' : `quedan ${left}`}`, sinClase: false, paquetes: false };
+}
+
+/** «Usas 1 clase de tu paquete y te quedan 6» (línea de dirección). */
+export function ofertaUsa(pkgs: PackageView[], date: string, used: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>, today: string): string {
+  return ofertaCosto(pkgs, date, used, rules, today).usa;
+}
+```
+
+  `ofertaDe`:
+
+```ts
+async function ofertaDe(db: DbOrTx, studentId: string, p: { date: string; reformer: number; expiresAt: Date }, pkgs: PackageView[], rules: BookingRules, today: string): Promise<Oferta> {
+  return {
+    reformer: p.reformer,
+    expiresAt: p.expiresAt.toISOString(),
+    hasta: timeLabel(studioTime(p.expiresAt)),
+    ...ofertaCosto(pkgs, p.date, await usedThatDay(db, studentId, p.date), rules, today),
+    minutos: rules.esperaMinutosOferta,
+  };
+}
+```
+
+  `Espera` suma, junto a `minutosOferta`:
+
+```ts
+  /** Los mismos minutos como frase: «30 minutos», «2 horas» (G21). */
+  tiempoOferta: string;
+```
+
+  y `base` en `loadEspera`: `tiempoOferta: duracionTexto(rules.esperaMinutosOferta),`.
+
+  «Se acabó el tiempo» pegado: arriba de `tuvoTiempoAcabado`,
+
+```ts
+/**
+ * ¿Tuvo alguna reserva en esta clase? Después de «Se acabó el tiempo» pudo reservar el lugar para todas y cancelarlo:
+ * entonces ya no es «Se acabó el tiempo», es una clase llena más (pendiente de la revisión del servidor). Si la reserva
+ * era de antes de anotarse, también se ve llena: las dos llevan a anotarse.
+ */
+async function tuvoReserva(db: DbOrTx, classId: string, studentId: string): Promise<boolean> {
+  const [b] = await db.select({ id: booking.id }).from(booking).where(and(eq(booking.classId, classId), eq(booking.studentId, studentId))).limit(1);
+  return !!b;
+}
+```
+
+  y la condición de `tiempo` en `loadEspera` queda:
+
+```ts
+  if (last && (last.status === 'ofrecida' || (last.status === 'vencida' && (await tuvoTiempoAcabado(db, studentId, last.id)) && !(await tuvoReserva(db, cls.id, studentId))))) {
+```
+
+  El aviso al abrir la app, después de `loadFilas`:
+
+```ts
+/** Un lugar liberado en pie, como lo pinta la ventana «Se liberó tu lugar» y el renglón de arriba del horario. */
+export type OfertaVista = {
+  entryId: string;
+  classId: string;
+  date: string;
+  /** "18:00" */
+  time: string;
+  duration: number;
+  day: DayParts;
+  coach: CoachView;
+  oferta: Oferta;
+};
+
+/**
+ * Sus lugares liberados en pie, para el aviso al abrir la app (lectura 13) y el renglón de Reservar: primero el que vence
+ * antes (G10). Con su día y su coach (nombre corto y foto). No vence nada (lectura 5).
+ */
+export async function loadOfertasAviso(db: DbOrTx, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<OfertaVista[]> {
+  const filas = await loadFilas(db, studentId, now, { soloOfertas: true });
+  if (filas.length === 0) return [];
+  const coaches = new Map((await coachViews(db, filas.map((f) => f.coachId), opts.storage)).map((c) => [c.id, c]));
+  const today = studioDate(now);
+  const out: OfertaVista[] = [];
+  for (const f of filas) {
+    const coach = coaches.get(f.coachId);
+    if (!f.oferta || !coach) continue;
+    out.push({ entryId: f.entryId, classId: f.classId, date: f.date, time: f.time, duration: f.duration, day: dayParts(f.date, today), coach, oferta: f.oferta });
+  }
+  return out.sort((a, b) => a.oferta.expiresAt.localeCompare(b.oferta.expiresAt));
+}
+```
+
+  (`coachViews` usa `getPhotoStorage()` si no se le pasa `storage`: con `opts.storage` en `undefined` toma ese.)
+
+  Un nombre para lo mismo (G20): en los comentarios de `salirDeLista` (aquí) y de `salirDeListaAction` (`src/app/alumna/_acciones/espera.ts`), «"Salir de la lista", "Ya no puedo" y "No lo quiero"» pasa a «"Salir de la lista" y "No lo quiero"».
+
+Run: `P test tests/alumna-espera-textos.test.ts tests/alumna-espera.test.ts tests/booking-waitlist.test.ts tests/alumna-espera-acciones.test.ts` → PASS. Luego `P test`, `P exec tsc --noEmit` y `P lint` → PASS. Si alguna otra prueba compara un `Oferta` completo con `toEqual`, sumarle `sinClase`, `paquetes` y `minutos`.
+
+- [ ] **Step 6: Commit.**
+
+```bash
+git add src/lib/alumna/espera-textos.ts src/lib/alumna/espera.ts src/lib/booking/notices.ts src/app/alumna/_acciones/espera.ts tests/alumna-espera-textos.test.ts tests/alumna-espera.test.ts tests/booking-waitlist.test.ts
+git commit -m "Lista de espera: lo que piden las pantallas (la oferta sabe si ya no tiene clase, los minutos como frase, la marca del aviso para todas, el aviso al abrir la app por hora de vencimiento y «Se acabó el tiempo» que ya no se queda pegado)"
+```
+
+---
+
+### Task 15: El reformer apartado que sale de uso (G18)
+
+Hoy, si el estudio saca de uso el reformer apartado y no queda otro libre, `acceptOffer` (2a) lanza «Esta clase está llena.» y la oferta sigue corriendo: al vencer le llega «Se acabó el tiempo» y sale de la lista sin culpa. Con este cambio vuelve a esperar con su mismo turno (su `position` no cambia), sin descontar nada, y el siguiente lugar que se libere es para ella primero (spec, regla 7). Cambia una regla del 2a: Opus en high.
+
+Para que el aviso de esa segunda oferta sí salga, la clave de «Se liberó tu lugar» pasa a llevar la hora en que vence (`liberado:<fila>:<ms>`): con la clave de hoy (`liberado:<fila>`), la segunda oferta a la misma fila no daría aviso (`notifyStudent` no repite claves). `vigencia.ts` y `canales.ts` leen la fila con `split(':')[1]`: siguen igual.
+
+**Files:**
+- Modify: `src/lib/booking/waitlist.ts`, `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts` (solo el comentario de la clave), `src/lib/alumna/espera.ts`, `src/app/alumna/_acciones/espera.ts` (solo el comentario)
+- Test: `tests/booking-waitlist.test.ts`, `tests/alumna-espera.test.ts`
+
+- [ ] **Step 1: Quién más llama a `acceptOffer`.** `grep -rn "acceptOffer(" src` → solo `src/lib/alumna/espera.ts` (`tomarLugar`). Si hay otro, decírselo al usuario antes de seguir: el resultado nuevo `sin_lugar` le llegaría.
+
+- [ ] **Step 2: Pruebas que fallan.** En `tests/booking-waitlist.test.ts`, en «tomar o pasar el lugar», reemplazar «si el estudio dejó de usar el reformer apartado y no queda otro, la clase está llena y la oferta sigue hasta su hora» por:
+
+```ts
+  it('si el estudio dejó de usar el reformer apartado y no queda otro, vuelve a esperar con su turno y no descuenta nada (G18)', async () => {
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, llena[0].reformerId));
+    const r = await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, new Date(T.getTime() + 5 * MIN));
+    expect(r).toEqual({ ok: false, reason: 'sin_lugar' });
+    expect(await entryOf(s.entryId)).toMatchObject({ status: 'esperando', reformerId: null, offerExpiresAt: null });
+    expect(await balanceOf(db, pkgSofia)).toBe(12);
+    expect(await db.select().from(booking).where(eq(booking.studentId, sofia))).toHaveLength(0);
+  });
+
+  it('después de volver a esperar, el siguiente lugar es para ella primero y le llega otro aviso', async () => {
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, llena[0].reformerId));
+    await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, new Date(T.getTime() + 5 * MIN));
+    await cancelBooking(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId }, new Date(T.getTime() + 10 * MIN));
+    expect(await entryOf(s.entryId)).toMatchObject({ status: 'ofrecida', reformerId: llena[1].reformerId });
+    expect((await entryOf(m.entryId)).status).toBe('esperando');
+    expect(await noticesOf(sofia, 'lugar_liberado')).toHaveLength(2);
+  });
+```
+
+  Si `ClassFullError` ya no se usa en ese archivo, quitarlo del import (`grep -n "ClassFullError" tests/booking-waitlist.test.ts`: lo siguen usando las pruebas de `book`).
+
+  En `tests/alumna-espera.test.ts`, en «anotarse, salir y tomar el lugar» (sumar `reformer` al import de `@/db/schema`):
+
+```ts
+    it('el reformer apartado salió de uso y no queda otro: «fuera_de_uso», no descuenta y sigue en la lista (G18)', async () => {
+      const { entryId } = await join(sofia);
+      await liberar();
+      await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, llena[0].reformerId));
+      expect(await tomarLugar(db, sofia, { entryId }, new Date(T.getTime() + 5 * MIN))).toEqual({ kind: 'fuera_de_uso' });
+      expect(await espera(sofia, new Date(T.getTime() + 6 * MIN))).toMatchObject({ estado: 'en_lista', entryId });
+    });
+```
+
+Run: `P test tests/booking-waitlist.test.ts tests/alumna-espera.test.ts` → FAIL.
+
+- [ ] **Step 3: `acceptOffer`.** En `src/lib/booking/waitlist.ts`, `AcceptResult`:
+
+```ts
+export type AcceptResult = { ok: true; booking: BookResult } | { ok: false; reason: 'se_acabo_el_tiempo' | 'sin_clase' | 'sin_lugar' };
+```
+
+  Importar `heldReformer` de `./offers` (junto a `reformerForStudent`). En `acceptOffer`, después de `await assertNotBooked(tx, input.studentId, cls.id);`, el comentario y el arranque quedan:
+
+```ts
+      // El reformer apartado, o, si el estudio lo dejó de usar, otro libre (como al reservar). Si no queda ninguno, vuelve
+      // a esperar con su mismo turno y sin descontar nada: el siguiente lugar que se libere es para ella primero (G18).
+      if (!(await heldReformer(tx, input.studentId, cls.id, now)) && (await freeReformers(tx, cls.id)).length === 0) {
+        await tx.update(waitlistEntry).set({ status: 'esperando', reformerId: null, offerExpiresAt: null, updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
+        return { ok: false, reason: 'sin_lugar' };
+      }
+      const chosen = await reformerForStudent(tx, cls.id, input.studentId, undefined, now);
+```
+
+  Corregir el comentario de arriba de `acceptOffer`: «Si el tiempo ya pasó, o ya no tiene clase para ese día, el lugar pasa a la siguiente; si el reformer apartado salió de uso y no hay otro, vuelve a esperar. Se devuelve el motivo (no se lanza: lo que se escribió tiene que quedar guardado).»
+
+- [ ] **Step 4: La clave del aviso.** En `src/lib/booking/notices.ts`, en `lugarLiberado`:
+
+```ts
+    // Con la hora en que vence: si vuelve a esperar (G18) y se le ofrece otro lugar, ese aviso también sale.
+    // `vigencia.ts` y `canales.ts` leen la fila con `split(':')[1]`.
+    dedupeKey: `liberado:${entryId}:${expiresAt.getTime()}`,
+```
+
+  En `src/lib/avisos/canales.ts`, el comentario de `topic`: «La clave es "liberado:<fila>:<vence>" o "tiempo:<fila>": la misma fila de espera.». Correr `grep -rn "liberado:\${" src tests`: si alguna prueba arma la clave que da `notices.lugarLiberado` y la compara entera, ponerle la hora.
+
+- [ ] **Step 5: `tomarLugar`.** En `src/lib/alumna/espera.ts`, `TomarResult` suma:
+
+```ts
+  /** El estudio sacó de uso el reformer apartado y no queda otro: no se descontó nada y vuelve a esperar con su turno (G18). */
+  | { kind: 'fuera_de_uso' }
+```
+
+  y en `tomarLugar`:
+
+```ts
+    if (!r.ok) {
+      if (r.reason === 'sin_clase') return { kind: 'sin_clase', text: SIN_CLASE_AL_TOMAR };
+      if (r.reason === 'sin_lugar') return { kind: 'fuera_de_uso' };
+      return { kind: 'tiempo' };
+    }
+```
+
+  En `src/app/alumna/_acciones/espera.ts`, el comentario de `tomarLugarAction`: «Con `hecha`, la pantalla lleva a `/clase/<id>/hecha`; con `sin_clase` y `fuera_de_uso`, su final; con `tiempo`, se vuelve a pintar.»
+
+Run: `P test tests/booking-waitlist.test.ts tests/alumna-espera.test.ts tests/avisos-canales.test.ts tests/avisos-vigencia.test.ts tests/avisos-entrega.test.ts` → PASS. Luego `P test`, `P test:pg` (toca `acceptOffer`), `P exec tsc --noEmit` y `P lint` → PASS.
+
+- [ ] **Step 6: Commit.**
+
+```bash
+git add src/lib/booking/waitlist.ts src/lib/booking/notices.ts src/lib/avisos/canales.ts src/lib/alumna/espera.ts src/app/alumna/_acciones/espera.ts tests/booking-waitlist.test.ts tests/alumna-espera.test.ts
+git commit -m "Lista de espera: si el estudio saca de uso el reformer apartado y no queda otro, vuelve a esperar con su turno sin descontar nada, y el aviso de la siguiente oferta sí sale"
+```
+
+---
+
+### Task 16: El horario: la clase llena se toca y las marcas de su lista
+
+Dibujo: grupo F del artifact («Reservar, con la lista de espera», control «La clase de hoy a las 7:00 PM»: esperando, ofrecida y nada; por día y por semana, en los dos anchos). G1 a G3. Sonnet en medium. Las marcas solo van en una clase **llena** (`state: 'llena'`): una clase de su lista con lugar libre se ve y se reserva como cualquiera (lectura 9).
+
+**Files:**
+- Modify: `src/components/alumna/horario/day-list.tsx`, `src/components/alumna/horario/week-grid.tsx`, `src/components/alumna/horario/horario-view.tsx`, `src/app/alumna/(app)/horario-con-cuenta.tsx`
+
+- [ ] **Step 1: El interruptor.** En `horario-view.tsx`, `Props` suma:
+
+```ts
+  /** La clase llena se toca y abre su lista de espera (2e-espera). Sin cuenta, no; en «cambiar de clase» (2d), tampoco. */
+  listaDeEspera?: boolean;
+```
+
+  En `HorarioView`, `const lista = cuenta && (listaDeEspera ?? true);` y pasar `lista={lista}` a `<DayList …>` y a `<WeekGrid …>`. Si alguien más pinta `DayList` o `WeekGrid` (`grep -rn "<DayList\|<WeekGrid" src`; por ejemplo la vitrina sin cuenta), pasarle `lista={false}`. En `horario-con-cuenta.tsx`, `Props` suma el mismo `listaDeEspera?: boolean` (mismo comentario) y se pasa a `<HorarioView … listaDeEspera={listaDeEspera} />`.
+
+- [ ] **Step 2: Por día.** En `day-list.tsx`, importar `ChevronRight`, `Ticket` y `Users` de `lucide-react`. `Estado` pasa a:
+
+```tsx
+function Estado({ c, lista }: { c: ClassView; lista: boolean }) {
+  const base = 'inline-flex items-center gap-1.5 text-sm leading-5 whitespace-nowrap';
+  if (lista && c.state === 'llena' && c.lista === 'ofrecida') {
+    // G3: en tierra y sin reloj; el reloj va en el renglón de arriba del horario (tarea 11).
+    return (
+      <span className={cn(base, 'font-medium text-em')}>
+        <Ticket aria-hidden className="size-3.5" strokeWidth={1.8} />
+        Tu lugar te espera
+      </span>
+    );
+  }
+  if (lista && c.state === 'llena' && c.lista === 'esperando') {
+    // G2: en carbón (el color queda para lo que pide actuar).
+    return (
+      <span className={cn(base, 'font-medium text-ink')}>
+        <Users aria-hidden className="size-3.5" strokeWidth={1.8} />
+        Estás en la lista
+      </span>
+    );
+  }
+  if (lista && c.state === 'llena') {
+    // G1: «Llena» y debajo «Lista de espera ›» (en computadora, el botón de la derecha lo dice).
+    return (
+      <span className="flex flex-col items-end gap-0.5 lg:items-start">
+        <span className={cn(base, 'text-(--a-txt2)')}>{c.label}</span>
+        <span className={cn(base, 'gap-0.5 font-medium text-ink lg:hidden')}>
+          Lista de espera
+          <ChevronRight aria-hidden className="size-3.5" strokeWidth={2} />
+        </span>
+      </span>
+    );
+  }
+  const acento = c.state === 'ultimo' || c.state === 'mia';
+  return (
+    <span className={cn(base, 'text-(--a-txt2)', acento && 'font-medium text-em')}>
+      {c.state === 'mia' ? <Check aria-hidden className="size-3.5" strokeWidth={2} /> : null}
+      {c.state === 'ultimo' ? <i aria-hidden className="size-2 rounded-full bg-em" /> : null}
+      {c.label}
+    </span>
+  );
+}
+```
+
+  (Si la tarea 23 del 2c cambió el cuerpo de `Estado`, se conserva lo suyo en la última rama y se agregan las tres de arriba antes.)
+
+  En `ClaseRow`, que recibe `lista: boolean`:
+
+```tsx
+  // G1: con cuenta, la clase llena se toca y abre su lista (la de su lista también). Las de otra coach no (`dimmed`).
+  const conLista = lista && c.state === 'llena' && !dimmed;
+  const reservable = ((c.state === 'libre' || c.state === 'ultimo') && !dimmed) || conLista;
+  const apagada = (c.state === 'llena' && !conLista) || c.state === 'paso' || c.state === 'cerrada';
+```
+
+  Las dos `<Estado c={c} />` pasan a `<Estado c={c} lista={lista} />`. El botón de la derecha en computadora:
+
+```tsx
+      {conLista ? (
+        c.lista === 'ofrecida' ? (
+          <span aria-hidden className={cn(aButton({ variant: 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex')}>
+            Verlo
+          </span>
+        ) : (
+          // «Ver» y «Lista de espera»: letra subrayada, sin contorno (`.e2-lb`).
+          <span aria-hidden className="hidden min-h-11 items-center px-3 text-sm font-medium underline decoration-1 underline-offset-4 lg:inline-flex">
+            {c.lista === 'esperando' ? 'Ver' : 'Lista de espera'}
+          </span>
+        )
+      ) : reservable ? (
+        <span aria-hidden className={cn(aButton({ variant: selected ? 'primary' : 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex')}>
+          {selected ? 'Elegida' : 'Reservar'}
+        </span>
+      ) : null}
+```
+
+  y el nombre del enlace:
+
+```tsx
+  const voz = !conLista ? `${c.label}. Reservar` : c.lista === 'ofrecida' ? 'tu lugar te espera' : c.lista === 'esperando' ? 'estás en la lista de espera' : 'llena. Abre la lista de espera';
+  …
+      aria-label={`${timeLabel(c.time)} con ${coach.short}, ${voz}`}
+```
+
+  `DayList` recibe `lista: boolean` en `Props` y lo pasa a cada `<ClaseRow … lista={lista} />`.
+
+- [ ] **Step 3: Por semana.** En `week-grid.tsx`, importar `Ticket` y `Users`. `Celda` recibe `lista: boolean`; antes de `if (c.state === 'libre' || c.state === 'ultimo') {`:
+
+```tsx
+  if (lista && c.state === 'llena') {
+    // G1 a G3: la celda llena se toca. Celular: la raya, o el ícono de su lista; computadora: «Llena», «En lista» o «Te espera».
+    const of = c.lista === 'ofrecida';
+    const en = c.lista === 'esperando';
+    return (
+      <Link
+        href={href(c.id)}
+        aria-label={`${nombre}, ${of ? 'tu lugar te espera' : en ? 'estás en la lista de espera' : 'llena. Abre la lista de espera'}`}
+        className={cn(
+          CELDA,
+          'outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
+          of && 'bg-(--a-card) font-medium text-em shadow-[inset_0_0_0_1.5px_var(--em)]',
+          en && 'bg-background font-medium text-ink',
+          !of && !en && 'bg-background text-ink/35 hover:text-ink lg:bg-transparent lg:text-ink/65',
+          selected && !of && 'lg:bg-(--a-card) lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
+        )}
+      >
+        {of ? <Ticket aria-hidden className="size-4 lg:size-3.5" strokeWidth={1.6} /> : en ? <Users aria-hidden className="size-4 lg:size-3.5" strokeWidth={1.6} /> : null}
+        <span aria-hidden className="lg:hidden">
+          {of || en ? '' : '–'}
+        </span>
+        <span aria-hidden className="hidden lg:inline">
+          {of ? 'Te espera' : en ? 'En lista' : 'Llena'}
+        </span>
+      </Link>
+    );
+  }
+```
+
+  `WeekGrid` recibe `lista: boolean` y lo pasa a cada `<Celda … lista={lista} />`. Debajo del cuadro, en la nota de la semana que dejó la tarea 24 del 2c (la que dice «Toca una clase para apartar tu lugar.»), con `lista` se suma la frase del dibujo (`notaSem` de mas-2e.js): en celular, «La raya es una clase llena: tócala para anotarte en la lista de espera.»; en computadora, «Toca una clase llena para anotarte en su lista de espera.». Y, solo en celular, si alguna clase llena de la semana tiene `lista`, arriba de la nota un renglón con ícono (`.e2-ley`): `Ticket` y «Tu lugar te espera» si alguna está `ofrecida`; si no, `Users` y «Estás en la lista de espera»:
+
+```tsx
+  const suya = lista ? semana.cols.flatMap((col) => col.dia?.classes ?? []).filter((c) => c.state === 'llena' && c.lista) : [];
+  const ley = suya.length === 0 ? null : suya.some((c) => c.lista === 'ofrecida') ? { Icon: Ticket, texto: 'Tu lugar te espera' } : { Icon: Users, texto: 'Estás en la lista de espera' };
+  …
+  {ley ? (
+    <p className="mb-1.5 flex items-center gap-1.5 text-sm text-ink lg:hidden">
+      <ley.Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={1.8} />
+      {ley.texto}
+    </p>
+  ) : null}
+```
+
+  (Los nombres `semana.cols` y `col.dia.classes` son los de la tarea 24 del 2c: confirmarlos en «Antes de la tarea 14».)
+
+- [ ] **Step 4: Comprobar.** `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y correr `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora horario reservar` → PASS (las del 2c no cambian: sus clases no están llenas). La prueba de navegador de esto va en la tarea 13. Mirar a 390 y 1440 contra «Reservar, con la lista de espera» (por día y por semana, con los tres casos del control).
+
+- [ ] **Step 5: Commit.**
+
+```bash
+git add src/components/alumna/horario "src/app/alumna/(app)/horario-con-cuenta.tsx"
+git commit -m "Alumnas: la clase llena se toca y abre su lista de espera, y el horario marca la clase de su lista y la de su lugar liberado"
+```
+
+---
+
+### Task 10: La clase: Esta clase está llena, Estás en la lista y Se acabó el tiempo
+
+Dibujo: grupos A, B y D del artifact (controles «Qué pasa», «Cómo se reparte el lugar», «El tiempo que da el estudio», «Otras clases ese día» y «Su lugar en la fila»). G4 a G7, G12 y G16. Sonnet en medium. La forma es la de «la clase ya no se puede reservar» del 2c: hoja en celular (`ASheetHeader` con `center` e `icon`) y columna derecha en computadora.
+
+Antes de tocar la página, leer `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/page.md` (en Next 16 `searchParams` es una promesa) y `04-functions/use-router.md`.
+
+**Files:**
+- Create: `src/components/alumna/espera/piezas.tsx`, `src/components/alumna/espera/clase-espera.tsx`
+- Modify: `src/app/alumna/(app)/clase/[id]/page.tsx`
+
+- [ ] **Step 1: Las piezas que se repiten.** Crear `src/components/alumna/espera/piezas.tsx` (sin estado; lo usan la clase, la ventana y Mis clases):
+
+```tsx
+import { Bell, ChevronRight, Clock, Ticket, Users, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
+import { CoachAvatar } from '@/components/alumna/coach-avatar';
+import { ET } from '@/components/alumna/et';
+import type { Linea, Titulo } from '@/lib/alumna/espera-textos';
+import type { ClassView, CoachView } from '@/lib/alumna/horario';
+import { timeLabel } from '@/lib/booking/time';
+import { cn } from '@/lib/utils';
+
+const ICONOS: Record<Linea['icono'], LucideIcon> = { campana: Bell, reloj: Clock, gente: Users, boleto: Ticket };
+
+/** Un título del dibujo con su última palabra en tierra (lectura 29). */
+export function TituloE({ t }: { t: Titulo }) {
+  return (
+    <>
+      {t.antes} <em className="text-em not-italic">{t.enfasis}</em>
+    </>
+  );
+}
+
+/** El ícono en círculo de arriba (`.np-i`); con la palomita de «Ya estás en la lista», en carbón. */
+export function IconoCirculo({ icon: Icon, oscuro = false }: { icon: LucideIcon; oscuro?: boolean }) {
+  return (
+    <span aria-hidden className={cn('grid size-14 shrink-0 place-items-center rounded-full shadow-(--a-card-shadow)', oscuro ? 'bg-ink text-background' : 'bg-(--a-card) text-ink')}>
+      <Icon className="size-6" strokeWidth={1.6} />
+    </span>
+  );
+}
+
+/** Una frase por renglón (`dosR`). */
+export function Frases({ lineas }: { lineas: string[] }) {
+  return (
+    <>
+      {lineas.map((l) => (
+        <span key={l} className="block">
+          {l}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** Los renglones con ícono, al centro como grupo (`.e2-d`); en computadora, en un recuadro blanco (`.e2-dt`). */
+export function Lineas({ lineas, caja = false }: { lineas: Linea[]; caja?: boolean }) {
+  const lista = (
+    <ul className="mx-auto flex w-fit max-w-full flex-col gap-2 text-left">
+      {lineas.map((l) => {
+        const Icon = ICONOS[l.icono];
+        return (
+          <li key={`${l.antes}${l.fuerte}`} className="flex items-center gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
+            <Icon aria-hidden className="size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
+            <span>
+              {l.antes}
+              {l.fuerte ? <b className="font-medium text-ink">{l.fuerte}</b> : null}
+              {l.despues}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+  if (!caja) return lista;
+  return <div className="w-full rounded-[20px] bg-(--a-card) px-4 py-3.5 shadow-(--a-card-shadow)">{lista}</div>;
+}
+
+/** «Otras clases de hoy con lugar» (`.e2-o`), en renglones que se tocan y llevan a Elegir lugar (lectura 10 y 27). */
+export function OtrasClases({ otras, coaches, hoy }: { otras: ClassView[]; coaches: CoachView[]; hoy: boolean }) {
+  const byId = new Map(coaches.map((c) => [c.id, c]));
+  const filas = otras.filter((c) => byId.has(c.coachId));
+  if (filas.length === 0) return null;
+  return (
+    <div className="flex w-full flex-col text-left">
+      <p className={cn(ET, 'pb-2')}>{hoy ? 'Otras clases de hoy con lugar' : 'Otras clases de ese día con lugar'}</p>
+      {filas.map((c) => {
+        const coach = byId.get(c.coachId)!;
+        return (
+          <Link
+            key={c.id}
+            href={`/clase/${c.id}`}
+            aria-label={`Reservar ${timeLabel(c.time)} con ${coach.short}`}
+            className="flex min-h-[52px] w-full items-center gap-3 border-t border-(--a-hair) py-2 outline-none last:border-b focus-visible:ring-2 focus-visible:ring-ink"
+          >
+            <CoachAvatar coach={coach} size="s" />
+            <span className="mr-auto flex min-w-0 flex-col gap-px">
+              <b className="font-medium">{timeLabel(c.time)}</b>
+              <span className="text-sm text-(--a-txt2)">con {coach.short}</span>
+            </span>
+            <span className={cn('inline-flex items-center gap-1.5 text-sm whitespace-nowrap', c.state === 'ultimo' ? 'font-medium text-em' : 'text-(--a-txt2)')}>
+              {c.state === 'ultimo' ? <i aria-hidden className="size-2 rounded-full bg-em" /> : null}
+              {c.label}
+            </span>
+            <ChevronRight aria-hidden className="size-4 shrink-0 text-(--a-txt2)" />
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+/** «Ver paquetes» junto a la frase de por qué no (`.ap-r`), como el botón apagado de Elegir lugar. */
+export function SinClaseRenglon({ texto, paquetes }: { texto: string; paquetes: boolean }) {
+  return (
+    <div className="flex w-full items-center justify-between gap-3 pt-1">
+      <span className="text-left text-sm text-(--a-txt2)">{texto}</span>
+      {paquetes ? (
+        <Link href="/paquetes" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-ink px-6 text-sm font-medium">
+          Ver paquetes
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+```
+
+  («Ver paquetes» usa `aButton({ variant: 'outline', size: 'sm' })` si se prefiere: es lo mismo que Elegir lugar. Que quede igual que allá.)
+
+- [ ] **Step 2: Lo que hace cada botón.** Crear `src/components/alumna/espera/clase-espera.tsx`. Primero el gancho y el cuerpo, que comparten la hoja y la columna:
+
+```tsx
+'use client';
+
+import { Check, Clock, Users } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from 'react';
+import { anotarmeAction, salirDeListaAction } from '@/app/alumna/_acciones/espera';
+import { AButton, aButton } from '@/components/alumna/button';
+import { AButtonError } from '@/components/alumna/button-error';
+import { CoachAvatar } from '@/components/alumna/coach-avatar';
+import { ET } from '@/components/alumna/et';
+import { Hora } from '@/components/alumna/hora';
+import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
+import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { aTextLink } from '@/components/alumna/text-link';
+import { useDesktop } from '@/components/alumna/use-desktop';
+import type { Clase } from '@/lib/alumna/clase';
+import type { Espera } from '@/lib/alumna/espera';
+import {
+  ERROR_ANOTAR,
+  ERROR_SALIR,
+  SIN_CLASE_OTRA_VEZ,
+  TIEMPO_TEXTO,
+  TITULO_LLENA,
+  TITULO_TIEMPO,
+  YA_TOMADO,
+  frases,
+  lineasLista,
+  lineasLlena,
+  tituloLista,
+  type MomentoLista,
+  type PantallaEspera,
+} from '@/lib/alumna/espera-textos';
+import { timeLabel } from '@/lib/booking/time';
+import { Frases, IconoCirculo, Lineas, OtrasClases, SinClaseRenglon, TituloE } from './piezas';
+
+type Props = { espera: Espera; clase: Clase; pantalla: Exclude<PantallaEspera, 'ofrecida'>; momento: MomentoLista };
+
+/** Anotarse y salir, en la hoja y en la columna (lecturas 16, 21 y 30). */
+function useLista(espera: Espera, clase: Clase) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [accion, setAccion] = useState<'anotar' | 'salir' | null>(null);
+  const [error, setError] = useState<{ en: 'anotar' | 'salir'; texto: string } | null>(null);
+
+  function anotar() {
+    setError(null);
+    setAccion('anotar');
+    start(async () => {
+      const r = await anotarmeAction({ classId: clase.id }).catch(() => null);
+      if (!r) return setError({ en: 'anotar', texto: ERROR_ANOTAR });
+      if (!r.ok) return setError({ en: 'anotar', texto: r.message });
+      // «Ya estás en la lista.» (lectura 21).
+      router.replace(`/clase/${clase.id}?anotada=1`);
+    });
+  }
+
+  function salir() {
+    if (!espera.entryId) return;
+    const entryId = espera.entryId;
+    setError(null);
+    setAccion('salir');
+    start(async () => {
+      const r = await salirDeListaAction({ entryId }).catch(() => null);
+      if (!r) return setError({ en: 'salir', texto: ERROR_SALIR });
+      if (!r.ok) return setError({ en: 'salir', texto: r.message });
+      if (r.data.kind === 'ya_tomado') return setError({ en: 'salir', texto: YA_TOMADO });
+      // Sin preguntar (G7): de regreso a «Esta clase está llena», sin las marcas de la dirección.
+      router.replace(`/clase/${clase.id}`);
+    });
+  }
+
+  return { anotar, salir, pending, accion, error };
+}
+
+type Partes = { icono: ReactNode; titulo: ReactNode; lead: ReactNode | null; cuerpo: ReactNode; pie: ReactNode };
+
+/** Lo que pinta cada pantalla (`vLlena`, `vEnLista` y `vTiempo` de mas-2e.js). `caja`: en computadora, los renglones van en el recuadro blanco. */
+function usePartes({ espera, clase, pantalla, momento }: Props, caja: boolean): Partes {
+  const l = useLista(espera, clase);
+  const [coach] = useHorarioParam('coach');
+  const errorId = useId();
+  const horario = horarioHref(clase.date, coach);
+  const hoy = clase.day.tag === 'HOY';
+  const sinClase = clase.credit.kind === 'sin';
+  const paquetes = clase.credit.kind === 'sin' && clase.credit.paquetes;
+  const anotando = l.pending && l.accion === 'anotar';
+  const saliendo = l.pending && l.accion === 'salir';
+  const err = (en: 'anotar' | 'salir') => (l.error?.en === en ? <AButtonError id={errorId}>{l.error.texto}</AButtonError> : null);
+
+  if (pantalla === 'en_lista') {
+    const t = tituloLista(momento);
+    return {
+      icono: <IconoCirculo icon={t.palomita ? Check : Users} oscuro={t.palomita} />,
+      titulo: <TituloE t={t} />,
+      lead: t.lead.length ? <Frases lineas={t.lead} /> : null,
+      cuerpo: <Lineas lineas={lineasLista(espera.modo, espera.tiempoOferta, espera.lugar, momento)} caja={caja} />,
+      pie: (
+        <>
+          <Link href="/mis-clases" className={aButton({ block: true })}>
+            Ver mis clases
+          </Link>
+          <AButton variant="outline" block loading={saliendo} disabled={anotando} failed={l.error?.en === 'salir'} aria-describedby={l.error?.en === 'salir' ? errorId : undefined} onClick={l.salir}>
+            {saliendo ? 'Saliendo de la lista…' : 'Salir de la lista'}
+          </AButton>
+          {err('salir')}
+        </>
+      ),
+    };
+  }
+
+  if (pantalla === 'tiempo') {
+    return {
+      icono: <IconoCirculo icon={Clock} />,
+      titulo: <TituloE t={TITULO_TIEMPO} />,
+      lead: <Frases lineas={frases(TIEMPO_TEXTO)} />,
+      cuerpo: <OtrasClases otras={espera.otras} coaches={espera.coaches} hoy={hoy} />,
+      pie:
+        espera.noPuedeAnotarse !== null ? (
+          <>
+            <Link href={horario} className={aButton({ block: true })}>
+              Ver el horario
+            </Link>
+            <SinClaseRenglon texto={sinClase ? SIN_CLASE_OTRA_VEZ : espera.noPuedeAnotarse} paquetes={paquetes} />
+          </>
+        ) : (
+          <>
+            <AButton block loading={anotando} failed={l.error?.en === 'anotar'} aria-describedby={l.error?.en === 'anotar' ? errorId : undefined} onClick={l.anotar}>
+              {anotando ? 'Anotándote…' : 'Anotarme otra vez'}
+            </AButton>
+            {err('anotar')}
+            <Link href={horario} aria-disabled={anotando || undefined} className={cn(aButton({ variant: 'outline', block: true }), anotando && 'pointer-events-none opacity-50')}>
+              Ver el horario
+            </Link>
+          </>
+        ),
+    };
+  }
+
+  // Llena.
+  return {
+    icono: <IconoCirculo icon={Users} />,
+    titulo: <TituloE t={TITULO_LLENA} />,
+    lead: null,
+    cuerpo: (
+      <>
+        <Lineas lineas={lineasLlena(espera.modo, espera.tiempoOferta)} caja={caja} />
+        <OtrasClases otras={espera.otras} coaches={espera.coaches} hoy={hoy} />
+      </>
+    ),
+    pie:
+      espera.noPuedeAnotarse !== null ? (
+        <>
+          <AButton block disabled>
+            Anotarme en la lista de espera
+          </AButton>
+          <SinClaseRenglon texto={espera.noPuedeAnotarse} paquetes={paquetes} />
+        </>
+      ) : (
+        <>
+          <AButton block loading={anotando} failed={l.error?.en === 'anotar'} aria-describedby={l.error?.en === 'anotar' ? errorId : undefined} onClick={l.anotar}>
+            {anotando ? 'Anotándote…' : 'Anotarme en la lista de espera'}
+          </AButton>
+          {l.error?.en === 'anotar' ? err('anotar') : <small className="text-sm leading-[21px] text-(--a-txt2)">Anotarte no usa clases.</small>}
+        </>
+      ),
+  };
+}
+```
+
+  (importar `cn` de `@/lib/utils`.)
+
+- [ ] **Step 3: La columna y la hoja.** En el mismo archivo:
+
+```tsx
+/** Computadora: la columna derecha (`hoja2e` con `S.pc` de mas-2e.js), como la clase que ya no se puede reservar. */
+export function EsperaRail(props: Props) {
+  const { clase } = props;
+  const p = usePartes(props, true);
+  const [coach] = useHorarioParam('coach');
+  // Como Elegir lugar: al abrir, el foco va al título.
+  const titulo = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titulo.current?.focus(), [props.pantalla]);
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p className={ET}>Lista de espera</p>
+        <Link href={horarioHref(clase.date, coach)} className={aTextLink}>
+          <span>Cerrar</span>
+        </Link>
+      </div>
+      <div className="flex items-center gap-4">
+        <CoachAvatar coach={clase.coach} size="l" />
+        <span className="flex min-w-0 flex-col gap-[3px]">
+          <span className={ET}>{clase.day.eyebrow}</span>
+          <Hora time={clase.time} />
+          <span className="text-sm text-(--a-txt2)">
+            Con {clase.coach.short} · {clase.duration} minutos
+          </span>
+        </span>
+      </div>
+      <div className="flex flex-col items-center gap-2.5 text-center">
+        {p.icono}
+        <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">
+          {p.titulo}
+        </h2>
+        {p.lead ? <p className="text-(--a-txt2) [text-wrap:balance]">{p.lead}</p> : null}
+      </div>
+      {p.cuerpo}
+      <div className="flex flex-col items-center gap-2">{p.pie}</div>
+    </div>
+  );
+}
+
+/** Celular: la hoja sobre el horario (`hoja2e` de mas-2e.js), con las dos pastillas de la clase. */
+export function EsperaHoja(props: Props) {
+  const { clase } = props;
+  const desktop = useDesktop();
+  const router = useRouter();
+  const [coach] = useHorarioParam('coach');
+  const p = usePartes(props, false);
+  return (
+    <ASheet open={desktop === false} onClose={() => router.push(horarioHref(clase.date, coach))}>
+      <ASheetHeader compact center icon={p.icono} step={<p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>} title={p.titulo} lead={p.lead ?? undefined} />
+      <div className="flex flex-wrap justify-center gap-3">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) py-1.5 pr-4 pl-2 text-sm font-medium">
+          <CoachAvatar coach={clase.coach} size="xs" className="size-6" />
+          {clase.coach.short}
+        </span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) px-4 py-2 text-sm font-medium">
+          <Clock aria-hidden className="size-4" strokeWidth={1.6} />
+          {clase.duration} min
+        </span>
+      </div>
+      {p.cuerpo}
+      <div className="flex flex-col items-center gap-2 pt-3">{p.pie}</div>
+    </ASheet>
+  );
+}
+
+/**
+ * Lo que va encima en `/clase/[id]`. Aquí, la hoja de celular; la tarea 11 le suma la ventana «Se liberó tu lugar».
+ * Siempre es esta misma pieza en el hueco `overlay`, para que lo que guarda no se pierda al volver a pintar la página.
+ */
+export function EsperaOverlay(props: Props) {
+  return <EsperaHoja {...props} />;
+}
+```
+
+  `ASheetHeader` envuelve `lead` en `Dialog.Description` (un `<p>`): `Frases` da `<span className="block">`, que sí cabe en un `<p>`.
+
+- [ ] **Step 4: La página.** En `src/app/alumna/(app)/clase/[id]/page.tsx` (lo que dejó el 2c se queda; esto se agrega):
+
+  Firma y redirección (G15: la marca sobrevive a Entrar):
+
+```tsx
+export default async function ClasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { id } = await params;
+  const q = await searchParams;
+  const uno = (v: string | string[] | undefined) => (typeof v === 'string' ? v : null);
+  const aviso = uno(q.aviso);
+  const alumna = await getAlumna();
+  // Sin cuenta, primero Entrar; al terminar regresa aquí, con la marca del aviso para todas si la traía.
+  if (!alumna) redirect(`/entrar?volver=${encodeURIComponent(`/clase/${id}${aviso === AVISO_LUGAR ? `?aviso=${AVISO_LUGAR}` : ''}`)}`);
+  const now = new Date();
+  // Lectura 9: primero la lista (vence lo vencido, lectura 5) y después la clase, con la misma hora.
+  const espera = await loadEspera(db, id, alumna.id, now);
+  const clase = await loadClase(db, id, alumna.id, now);
+```
+
+  (antes, `loadClase(db, id, alumna.id, new Date())`.) Después del bloque `if (!clase) { … }` del 2c y **antes** del aviso de «sin clases»:
+
+```tsx
+  // La lista de espera (lectura 20): su oferta, «Estás en la lista», «Se acabó el tiempo» o «Esta clase está llena».
+  const pantalla = espera ? pantallaEspera(espera.estado, { mine: clase.mine !== null, razon: clase.razon, hayLugar: clase.seats.some((s) => s.free) }) : null;
+  if (espera && pantalla && pantalla !== 'ofrecida') {
+    const props = { espera, clase, pantalla, momento: momentoLista({ anotada: uno(q.anotada), aviso }) };
+    return <HorarioConCuenta alumna={alumna} dia={clase.date} selectedId={clase.id} rail={<EsperaRail {...props} />} railLabel="Lista de espera" overlay={<EsperaOverlay {...props} />} />;
+  }
+```
+
+  Imports: `loadEspera` de `@/lib/alumna/espera`; `AVISO_LUGAR`, `momentoLista` y `pantallaEspera` de `@/lib/alumna/espera-textos`; `EsperaOverlay` y `EsperaRail` de `@/components/alumna/espera/clase-espera`. El `metadata` se queda («Elige tu lugar»). La rama `ofrecida` la pone la tarea 11; mientras, esa clase cae en lo del 2c, como hoy.
+
+- [ ] **Step 5: Comprobar.** `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100), levantar la app con los datos de prueba de la tarea 13 si ya existen o, si no, con una clase llena hecha a mano en la base local, y mirar a 390 y 1440 contra los grupos A, B y D, caso por caso: llena (por turnos y para todas, con y sin otras clases, sin clase para ese día, anotándote, error), en la lista (los tres títulos, con y sin su lugar, saliendo, error) y se acabó el tiempo (puede, no puede, anotándote). Las pruebas de navegador van en la tarea 13.
+
+- [ ] **Step 6: Commit.**
+
+```bash
+git add src/components/alumna/espera "src/app/alumna/(app)/clase/[id]/page.tsx"
+git commit -m "Alumnas: la clase llena abre su lista de espera: anotarse, «Estás en la lista» con el título según el momento, salir sin preguntar y «Se acabó el tiempo» con «Anotarme otra vez»"
+```
+
+---
+
+### Task 11: Se liberó tu lugar: la ventana con su reloj, al abrir la app y en la clase, y el renglón que deja la ✕
+
+Dibujo: grupo C del artifact (controles «Qué pasa» y «Lo que le cuesta tomarlo») y el aviso cerrado de la línea (`node herramientas\arma.cjs b3`, «Aviso con tiempo contado»; reloj grande sobre círculo blanco). G8 a G12, G17 a G19. Sonnet en medium. **No existe en el código:** se construye aquí.
+
+Antes, leer `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/use-pathname.md` y `use-router.md`.
+
+**Files:**
+- Create: `src/components/alumna/espera/reloj.tsx`, `src/components/alumna/espera/oferta.tsx`, `src/components/alumna/espera/oferta-aviso.tsx`
+- Modify: `src/components/alumna/espera/clase-espera.tsx` (`EsperaOverlay`), `src/app/alumna/(app)/clase/[id]/page.tsx`, `src/app/alumna/(app)/layout.tsx`, `src/app/alumna/(app)/horario-con-cuenta.tsx`
+
+- [ ] **Step 1: El reloj.** Crear `src/components/alumna/espera/reloj.tsx`:
+
+```tsx
+'use client';
+
+import { useEffect, useState } from 'react';
+import { POCO_TIEMPO, relojTexto, relojVoz } from '@/lib/alumna/espera-textos';
+import { cn } from '@/lib/utils';
+
+/**
+ * La hora del servidor, cada segundo (lectura 23): la diferencia con el reloj del aparato se toma una vez cada vez que
+ * llega un `ahora` nuevo. Lo llama quien contiene la ventana o el renglón, que vive mientras la página.
+ */
+export function useHoraServidor(ahora: string): number {
+  const [t, setT] = useState(() => Date.parse(ahora));
+  useEffect(() => {
+    const diferencia = Date.parse(ahora) - Date.now();
+    const id = setInterval(() => setT(Date.now() + diferencia), 1000);
+    return () => clearInterval(id);
+  }, [ahora]);
+  return t;
+}
+
+/** El reloj grande (`reloj3('blanco')`): el aro es lo que queda de los minutos que dio el estudio. 148 px en celular. */
+export function Reloj({ seg, total }: { seg: number; total: number }) {
+  const poco = seg <= POCO_TIEMPO;
+  const parte = total > 0 ? Math.min(1, seg / total) : 0;
+  return (
+    <span role="timer" aria-label={`Te quedan ${relojVoz(seg)} para tomarlo`} className="relative grid size-[148px] shrink-0 place-items-center rounded-full bg-(--a-card) shadow-[0_8px_28px_rgb(178_102_90/0.14),0_0_0_1px_rgb(44_44_44/0.05)] lg:size-[132px]">
+      <svg viewBox="0 0 104 104" aria-hidden className="absolute inset-[10px] size-[calc(100%-20px)]">
+        <circle cx="52" cy="52" r="46" fill="none" strokeWidth="4.5" className="stroke-ink/12" />
+        <circle
+          cx="52"
+          cy="52"
+          r="46"
+          fill="none"
+          strokeWidth="4.5"
+          strokeLinecap="round"
+          strokeDasharray={`${(289 * parte).toFixed(1)} 289`}
+          transform="rotate(-90 52 52)"
+          className={cn('transition-[stroke-dasharray] duration-1000 ease-linear motion-reduce:transition-none', poco ? 'stroke-em' : 'stroke-ink')}
+        />
+      </svg>
+      <span aria-hidden className="relative flex flex-col items-center leading-none">
+        <b className={cn('font-heading text-[36px] font-normal tabular-nums', poco && 'text-em')}>{relojTexto(seg)}</b>
+        <i className="mt-[5px] text-[11px] font-semibold tracking-[.14em] text-(--a-txt2) uppercase not-italic">min</i>
+      </span>
+    </span>
+  );
+}
+```
+
+  (Si `lint` marca la regla de `setState` en un efecto, no aplica: el `setT` va dentro del intervalo.)
+
+- [ ] **Step 2: La ventana.** Crear `src/components/alumna/espera/oferta.tsx`:
+
+```tsx
+'use client';
+
+import { Clock, Info, Ticket } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useState, useTransition } from 'react';
+import { anotarmeAction, salirDeListaAction, tomarLugarAction } from '@/app/alumna/_acciones/espera';
+import { AButton, aButton } from '@/components/alumna/button';
+import { AButtonError } from '@/components/alumna/button-error';
+import { CoachAvatar } from '@/components/alumna/coach-avatar';
+import { ET } from '@/components/alumna/et';
+import { Hora } from '@/components/alumna/hora';
+import { horarioHref } from '@/components/alumna/horario/params';
+import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import type { OfertaVista } from '@/lib/alumna/espera';
+import {
+  ERROR_ANOTAR,
+  ERROR_SALIR,
+  ERROR_TOMAR,
+  FUERA_DE_USO,
+  SIN_CLASE_AL_TOMAR,
+  SIN_CLASE_OTRA_VEZ,
+  TIEMPO_TEXTO,
+  TITULO_NO_SE_PUDO,
+  TITULO_OFERTA,
+  TITULO_TIEMPO,
+  YA_TOMADO,
+  frases,
+  segundosRestantes,
+} from '@/lib/alumna/espera-textos';
+import { timeLabel } from '@/lib/booking/time';
+import { cn } from '@/lib/utils';
+import { Frases, IconoCirculo, SinClaseRenglon, TituloE } from './piezas';
+import { Reloj } from './reloj';
+
+/** Cómo terminó: lo guarda quien contiene la ventana, para que no se pierda al volver a pintar la página (lectura 22). */
+export type FinalOferta = 'tiempo' | 'sin_clase' | 'fuera_de_uso';
+
+type Props = {
+  o: OfertaVista;
+  /** La hora del servidor (`useHoraServidor`). */
+  servidor: number;
+  /** Con dos a la vez: la que sigue (G10). */
+  siguiente: OfertaVista | null;
+  total: number;
+  final: FinalOferta | null;
+  setFinal: (f: FinalOferta) => void;
+  /** La ✕, Esc o tocar fuera: no suelta nada. También «Ver el horario» de los finales. */
+  onCerrar: () => void;
+  /** Soltó el lugar («No lo quiero») o ya no hay oferta que enseñar. */
+  onSuelta: () => void;
+};
+
+/** «Se liberó tu lugar» con su reloj, y sus finales (`ofertaWin` y `ofertaNo` de mas-2e.js; `ur-fin` de mas-comp2.js). */
+export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, onCerrar, onSuelta }: Props) {
+  const router = useRouter();
+  const seg = segundosRestantes(o.oferta.expiresAt, servidor);
+  const [pending, start] = useTransition();
+  const [accion, setAccion] = useState<'tomar' | 'soltar' | 'anotar' | null>(null);
+  const [yendo, setYendo] = useState(false);
+  const [error, setError] = useState<{ en: 'tomar' | 'soltar' | 'anotar'; texto: string } | null>(null);
+  const errorId = useId();
+  const horario = horarioHref(o.date, null);
+
+  // Lectura 24: al llegar a cero con la ventana abierta, su final, y el servidor vence la oferta.
+  useEffect(() => {
+    if (seg === 0 && !final && !pending && !yendo) {
+      setFinal('tiempo');
+      router.refresh();
+    }
+  }, [seg, final, pending, yendo, setFinal, router]);
+
+  function tomar() {
+    setError(null);
+    setAccion('tomar');
+    start(async () => {
+      const r = await tomarLugarAction({ entryId: o.entryId }).catch(() => null);
+      if (!r) return setError({ en: 'tomar', texto: ERROR_TOMAR });
+      if (!r.ok) return setError({ en: 'tomar', texto: r.message });
+      if (r.data.kind === 'hecha') {
+        setYendo(true);
+        router.push(`/clase/${r.data.classId}/hecha`);
+        return;
+      }
+      if (r.data.kind === 'sin_clase' || r.data.kind === 'fuera_de_uso') return setFinal(r.data.kind);
+      // `tiempo` (lectura 19): puede no ser el tiempo; se cierra y la página ya se volvió a pintar.
+      onSuelta();
+    });
+  }
+
+  function soltar() {
+    setError(null);
+    setAccion('soltar');
+    start(async () => {
+      const r = await salirDeListaAction({ entryId: o.entryId }).catch(() => null);
+      if (!r) return setError({ en: 'soltar', texto: ERROR_SALIR });
+      if (!r.ok) return setError({ en: 'soltar', texto: r.message });
+      if (r.data.kind === 'ya_tomado') return setError({ en: 'soltar', texto: YA_TOMADO });
+      onSuelta();
+    });
+  }
+
+  function anotar() {
+    setError(null);
+    setAccion('anotar');
+    start(async () => {
+      const r = await anotarmeAction({ classId: o.classId }).catch(() => null);
+      if (!r) return setError({ en: 'anotar', texto: ERROR_ANOTAR });
+      if (!r.ok) return setError({ en: 'anotar', texto: r.message });
+      onSuelta();
+      router.push(`/clase/${o.classId}?anotada=1`);
+    });
+  }
+
+  const fallo = (en: 'tomar' | 'soltar' | 'anotar') => (error?.en === en ? <AButtonError id={errorId}>{error.texto}</AButtonError> : null);
+  const ocupado = (en: 'tomar' | 'soltar' | 'anotar') => (pending || yendo) && accion === en;
+  const verHorario = (variant: 'primary' | 'outline') => (
+    <Link href={horario} onClick={onCerrar} className={aButton({ variant, block: true })}>
+      Ver el horario
+    </Link>
+  );
+
+  if (final) {
+    // Los finales: «Se acabó el tiempo» (G12, G19), «ya no tenía clase» (G9) y «el reformer salió de uso» (G18).
+    const tiempo = final === 'tiempo';
+    const lead = tiempo ? TIEMPO_TEXTO : final === 'sin_clase' ? SIN_CLASE_AL_TOMAR : FUERA_DE_USO;
+    return (
+      <ASheet open onClose={onCerrar} size="md">
+        <ASheetHeader compact center icon={<IconoCirculo icon={tiempo ? Clock : Info} />} title={<TituloE t={tiempo ? TITULO_TIEMPO : TITULO_NO_SE_PUDO} />} lead={<Frases lineas={frases(lead)} />} />
+        <div className="flex w-full flex-col gap-2 pt-1">
+          {tiempo && o.oferta.sinClase ? (
+            <>
+              {verHorario('primary')}
+              <SinClaseRenglon texto={SIN_CLASE_OTRA_VEZ} paquetes={o.oferta.paquetes} />
+            </>
+          ) : tiempo ? (
+            <>
+              <AButton block loading={ocupado('anotar')} failed={error?.en === 'anotar'} aria-describedby={error?.en === 'anotar' ? errorId : undefined} onClick={anotar}>
+                {ocupado('anotar') ? 'Anotándote…' : 'Anotarme otra vez'}
+              </AButton>
+              {fallo('anotar')}
+              {verHorario('outline')}
+            </>
+          ) : final === 'sin_clase' ? (
+            <>
+              <Link href="/paquetes" onClick={onCerrar} className={aButton({ block: true })}>
+                Ver paquetes
+              </Link>
+              {verHorario('outline')}
+            </>
+          ) : (
+            verHorario('primary')
+          )}
+        </div>
+      </ASheet>
+    );
+  }
+
+  const tomando = ocupado('tomar');
+  const soltando = ocupado('soltar');
+  return (
+    <ASheet open onClose={onCerrar} size="md">
+      <ASheetHeader compact step={<p className={ET}>{total > 1 ? `Lista de espera · 1 de ${total}` : 'Lista de espera'}</p>} title={<TituloE t={TITULO_OFERTA} />} />
+      <div className="flex flex-col items-center gap-1.5">
+        <Reloj seg={seg} total={o.oferta.minutos * 60} />
+        <span className="text-sm text-(--a-txt2)">para tomarlo</span>
+      </div>
+      {/* La clase (`.ur-c`), en su tarjeta blanca. */}
+      <div className="flex w-full items-center gap-4 rounded-[20px] bg-(--a-card) p-3.5 text-left shadow-(--a-card-shadow)">
+        <CoachAvatar coach={o.coach} size="l" />
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className={ET}>{o.day.title}</span>
+          <Hora time={o.time} />
+          <span className="text-sm text-(--a-txt2)">
+            con {o.coach.short} · {o.duration} min
+          </span>
+        </span>
+      </div>
+      <ul className="mx-auto flex w-fit max-w-full flex-col gap-2 text-left">
+        <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
+          <Clock aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
+          <span>
+            Te lo guardamos hasta las <b className="font-medium text-ink">{o.oferta.hasta}</b>
+          </span>
+        </li>
+        {o.oferta.sinClase ? (
+          // G17: sin clase para ese día, la frase del motivo en tierra y «Ver paquetes».
+          <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-em">
+            <Info aria-hidden className="mt-px size-[18px] shrink-0" strokeWidth={1.6} />
+            <span>
+              {o.oferta.usa}{' '}
+              {o.oferta.paquetes ? (
+                <Link href="/paquetes" className="font-medium text-ink underline underline-offset-[3px]">
+                  Ver paquetes
+                </Link>
+              ) : null}
+            </span>
+          </li>
+        ) : (
+          <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
+            <Ticket aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
+            <span>{o.oferta.usa}</span>
+          </li>
+        )}
+      </ul>
+      <div className="flex w-full flex-col gap-2">
+        <AButton block loading={tomando} disabled={o.oferta.sinClase || soltando} failed={error?.en === 'tomar'} aria-describedby={error?.en === 'tomar' ? errorId : undefined} onClick={tomar}>
+          {tomando ? 'Tomando tu lugar…' : 'Tomar mi lugar'}
+        </AButton>
+        {fallo('tomar')}
+        <AButton variant="outline" block loading={soltando} disabled={tomando} failed={error?.en === 'soltar'} aria-describedby={error?.en === 'soltar' ? errorId : undefined} onClick={soltar}>
+          {soltando ? 'Saliendo de la lista…' : 'No lo quiero'}
+        </AButton>
+        {fallo('soltar')}
+      </div>
+      {siguiente ? (
+        <p className={cn('w-full border-t border-(--a-hair) pt-3 text-center text-sm text-(--a-txt2) [text-wrap:balance]')}>
+          También se liberó tu lugar del {siguiente.day.title.toLowerCase()} a las {timeLabel(siguiente.time)}. Te lo enseñamos enseguida.
+        </p>
+      ) : null}
+    </ASheet>
+  );
+}
+```
+
+  («del jueves 3» sale de `day.title` en minúsculas: «Jueves 3» → «jueves 3»; con «Hoy, lunes 30», «hoy, lunes 30». Si el dibujo pide otra forma, ajustar en la fidelidad.)
+
+- [ ] **Step 3: Al abrir la app.** Crear `src/components/alumna/espera/oferta-aviso.tsx`:
+
+```tsx
+'use client';
+
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import type { OfertaVista } from '@/lib/alumna/espera';
+import { OfertaVentana, type FinalOferta } from './oferta';
+import { useHoraServidor } from './reloj';
+
+const clave = (entryId: string) => `luma-oferta-cerrada:${entryId}`;
+
+/** ¿La cerró con la ✕ en este aparato? Si no se puede leer, no: sale otra vez, que es lo seguro (lectura 26). */
+function cerrada(entryId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(clave(entryId)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function recordarCerrada(entryId: string) {
+  try {
+    window.sessionStorage.setItem(clave(entryId), '1');
+  } catch {
+    // Sin dónde guardarlo, la próxima página la enseña otra vez.
+  }
+}
+
+/**
+ * «Se liberó tu lugar» al abrir la app, sobre lo que esté viendo (lectura 13). Primero la que vence antes (G10). No sale
+ * en las páginas de una clase (lectura 26).
+ */
+export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora: string }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const servidor = useHoraServidor(ahora);
+  // `sessionStorage` solo existe en el navegador: hasta montar no se enseña nada (la primera pintura es la del servidor).
+  const [montado, setMontado] = useState(false);
+  useEffect(() => setMontado(true), []);
+  const [quitadas, setQuitadas] = useState<string[]>([]);
+  // Con un final, la oferta se queda fija aunque la página se vuelva a pintar sin ella (lectura 22).
+  const [fija, setFija] = useState<{ o: OfertaVista; final: FinalOferta } | null>(null);
+
+  const pendientes = montado ? ofertas.filter((o) => !quitadas.includes(o.entryId) && !cerrada(o.entryId)) : [];
+  const o = fija?.o ?? pendientes[0] ?? null;
+  // En una clase no sale (lectura 26): la suya la pinta la página y las demás esperan en el renglón de arriba del horario.
+  if (!o || pathname.startsWith('/clase/')) return null;
+
+  const quitar = (entryId: string) => {
+    setQuitadas((q) => [...q, entryId]);
+    setFija(null);
+  };
+  return (
+    <OfertaVentana
+      key={o.entryId}
+      o={o}
+      servidor={servidor}
+      siguiente={fija ? null : (pendientes[1] ?? null)}
+      total={fija ? 1 : pendientes.length}
+      final={fija?.final ?? null}
+      setFinal={(final) => setFija({ o, final })}
+      onCerrar={() => {
+        if (!fija) recordarCerrada(o.entryId);
+        quitar(o.entryId);
+      }}
+      onSuelta={() => {
+        quitar(o.entryId);
+        router.refresh();
+      }}
+    />
+  );
+}
+```
+
+  (`setMontado` en el efecto es el patrón de «solo en el navegador»; si `lint` lo marca, usar `useSyncExternalStore` como `useDesktop`.)
+
+  En `src/app/alumna/(app)/layout.tsx`, dentro del `Promise.all` que ya tiene (sin quitar nada), con la misma hora:
+
+```tsx
+  const now = new Date();
+  const [saldo, unread, ofertas] = await Promise.all([
+    loadSaldo(db, alumna.id, now).then(saldoTexto),
+    unreadCount(db, alumna.id),
+    // El aviso «Se liberó tu lugar» al abrir la app (lectura 13). Si la lectura falla, la página sale sin el aviso.
+    loadOfertasAviso(db, alumna.id, now).catch((err: unknown) => {
+      console.error('[alumna] no se pudieron leer sus ofertas de la lista de espera:', errorSummary(err));
+      return [];
+    }),
+  ]);
+```
+
+  y, dentro de `<AlumnaShell>` después de `{children}`: `<OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />`. Imports: `loadOfertasAviso` de `@/lib/alumna/espera`, `errorSummary` de `@/lib/alumna/safe-log`, `OfertaAviso` de `@/components/alumna/espera/oferta-aviso`. (Antes `loadSaldo` recibía `new Date()`; ahora el mismo `now`.)
+
+- [ ] **Step 4: En la clase.** En `clase-espera.tsx`, `EsperaOverlay` pasa a poder enseñar la oferta (importar `OfertaVentana` y `FinalOferta` de `./oferta`, `useHoraServidor` de `./reloj`, y el tipo `OfertaVista` de `@/lib/alumna/espera`):
+
+```tsx
+type OverlayProps = Omit<Props, 'pantalla'> & { pantalla: PantallaEspera; vista: OfertaVista | null };
+
+/**
+ * Lo que va encima en `/clase/[id]`: la ventana «Se liberó tu lugar» (los dos anchos, G8) o, en celular, la hoja de la
+ * lista. Siempre es esta pieza en el hueco `overlay`: su final se queda aunque la página se vuelva a pintar (lectura 22).
+ */
+export function EsperaOverlay({ vista, ...props }: OverlayProps) {
+  const router = useRouter();
+  const [coach] = useHorarioParam('coach');
+  const servidor = useHoraServidor(props.espera.ahora);
+  const [fija, setFija] = useState<{ o: OfertaVista; final: FinalOferta } | null>(null);
+  const [suelta, setSuelta] = useState(false);
+  const o = fija?.o ?? (props.pantalla === 'ofrecida' && !suelta ? vista : null);
+  if (o) {
+    return (
+      <OfertaVentana
+        o={o}
+        servidor={servidor}
+        siguiente={null}
+        total={1}
+        final={fija?.final ?? null}
+        setFinal={(final) => setFija({ o, final })}
+        onCerrar={() => {
+          setFija(null);
+          // La ✕ no suelta nada: al horario de ese día, donde queda el renglón con su contador (lectura 26).
+          router.push(horarioHref(props.clase.date, coach));
+        }}
+        onSuelta={() => {
+          setFija(null);
+          setSuelta(true);
+        }}
+      />
+    );
+  }
+  if (props.pantalla === 'ofrecida') return null;
+  return <EsperaHoja {...props} pantalla={props.pantalla} />;
+}
+```
+
+  Al soltar, la acción ya vuelve a pintar la página (`refresh()`): llega con otra `pantalla` y `suelta` deja de importar. En la página, la rama de la lista queda:
+
+```tsx
+  if (espera && pantalla) {
+    const momento = momentoLista({ anotada: uno(q.anotada), aviso });
+    const vista = pantalla === 'ofrecida' ? ofertaDeLaClase(espera, clase) : null;
+    const props = { espera, clase, momento };
+    return (
+      <HorarioConCuenta
+        alumna={alumna}
+        dia={clase.date}
+        selectedId={clase.id}
+        // Con la oferta, la columna de siempre (la ventana va al centro); si no, la de la lista.
+        rail={pantalla === 'ofrecida' ? undefined : <EsperaRail {...props} pantalla={pantalla} />}
+        railLabel={pantalla === 'ofrecida' ? undefined : 'Lista de espera'}
+        overlay={<EsperaOverlay {...props} pantalla={pantalla} vista={vista} />}
+      />
+    );
+  }
+```
+
+  con, en la misma página, la oferta en la forma de la ventana (sin otra lectura de base: todo viene de `espera` y `clase`):
+
+```tsx
+/** La oferta de esta clase como la pinta la ventana (`OfertaVista`). */
+function ofertaDeLaClase(espera: Espera, clase: Clase): OfertaVista | null {
+  if (!espera.entryId || !espera.oferta) return null;
+  return { entryId: espera.entryId, classId: clase.id, date: clase.date, time: clase.time, duration: clase.duration, day: clase.day, coach: clase.coach, oferta: espera.oferta };
+}
+```
+
+  `EsperaRail` y `EsperaHoja` siguen con `pantalla: Exclude<PantallaEspera, 'ofrecida'>`. Importar los tipos `Espera` y `OfertaVista` de `@/lib/alumna/espera` y `Clase` de `@/lib/alumna/clase`. Confirmar que `Clase.day` es un `DayParts` (lo es desde el 2c: `day: DayParts`).
+
+- [ ] **Step 5: El renglón que deja la ✕ (G11).** Crear, en `oferta-aviso.tsx`, el renglón de arriba del horario:
+
+```tsx
+import { Clock, Ticket } from 'lucide-react';
+import Link from 'next/link';
+import { aButton } from '@/components/alumna/button';
+import { relojTexto, segundosRestantes, POCO_TIEMPO } from '@/lib/alumna/espera-textos';
+import { timeLabel } from '@/lib/booking/time';
+import { cn } from '@/lib/utils';
+
+/** Solo en Reservar, arriba del horario (`tiraE` de mas-2e.js): uno por oferta en pie, menos la de la clase abierta. */
+export function OfertaRenglones({ ofertas, ahora, excluir }: { ofertas: OfertaVista[]; ahora: string; excluir?: string }) {
+  const servidor = useHoraServidor(ahora);
+  const filas = ofertas.filter((o) => o.classId !== excluir && segundosRestantes(o.oferta.expiresAt, servidor) > 0);
+  if (filas.length === 0) return null;
+  return (
+    <div className="flex flex-col">
+      {filas.map((o) => {
+        const seg = segundosRestantes(o.oferta.expiresAt, servidor);
+        return (
+          <div key={o.entryId} className="flex items-center gap-3 border-y border-(--a-hair) py-3 not-first:border-t-0">
+            <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-(--a-card) text-em shadow-(--a-card-shadow)">
+              <Ticket className="size-5" strokeWidth={1.6} />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <b className="font-medium">Se liberó tu lugar</b>
+              <span className="truncate text-sm text-(--a-txt2)">
+                {o.day.short} {timeLabel(o.time)} con {o.coach.short}
+              </span>
+              <span className={cn('inline-flex items-center gap-1.5 text-sm', seg <= POCO_TIEMPO ? 'text-em' : 'text-(--a-txt2)')}>
+                <Clock aria-hidden className="size-3.5" strokeWidth={1.8} />
+                Te quedan <b className="font-medium tabular-nums">{relojTexto(seg)}</b>
+              </span>
+            </span>
+            <Link href={`/clase/${o.classId}`} className={cn(aButton({ size: 'sm' }), 'shrink-0 px-5')}>
+              Verlo
+            </Link>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+```
+
+  (Los imports van arriba del archivo, junto a los demás; `OfertaRenglones` también lleva `'use client'` por el archivo.) En `horario-con-cuenta.tsx`: leer las ofertas junto al horario y pintar el renglón arriba de `HorarioView`:
+
+```tsx
+  const [horario, prefs, ofertas] = await Promise.all([
+    loadHorario(db, alumna.id, now),
+    readPreferences(db, alumna.id),
+    loadOfertasAviso(db, alumna.id, now).catch((err: unknown) => {
+      console.error('[alumna] no se pudieron leer sus ofertas para el renglón del horario:', errorSummary(err));
+      return [];
+    }),
+  ]);
+  …
+      {/* G11: arriba del horario, sus lugares liberados con su contador (menos el de la clase abierta). */}
+      <OfertaRenglones ofertas={ofertas} ahora={now.toISOString()} excluir={selectedId} />
+      <HorarioView … />
+```
+
+  (entre el renglón de `Marca` de celular y `HorarioView`).
+
+- [ ] **Step 6: Comprobar.** `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y mirar a 390 y 1440 contra el grupo C, caso por caso: con tiempo, con menos de 5 minutos, tomando, sin internet, «ya no tenía clase» al tomarlo, el reformer salió de uso, «ya tomado» al soltarlo, dos a la vez, lo que le cuesta (paquete, última, Ilimitado, sin clase con «Ver paquetes»), se acabó con la ventana abierta (puede y no puede anotarse), la ✕ y su renglón, y con «reducir movimiento». Para forzar los estados en la base local: una oferta en pie (`update waitlist_entry set status='ofrecida', reformer_id=…, offer_expires_at=now()+interval '30 min'`), con `offer_expires_at=now()+interval '20 seconds'` para verla llegar a cero, y `update reformer set in_use=false` para el reformer fuera de uso.
+
+- [ ] **Step 7: Commit.**
+
+```bash
+git add src/components/alumna/espera "src/app/alumna/(app)/clase/[id]/page.tsx" "src/app/alumna/(app)/layout.tsx" "src/app/alumna/(app)/horario-con-cuenta.tsx"
+git commit -m "Alumnas: «Se liberó tu lugar» con su reloj al abrir la app y en la clase, sus finales, dos a la vez y el renglón arriba del horario al cerrarlo"
+```
+
+---
+
+### Task 12: La lista en Mis clases — **espera la tarea 12 del 2d**
+
+**No se empieza hasta que la tarea 12 del 2d (la página `/mis-clases`) esté unida a `reservas-2`.** Hoy esa página no existe y el 2d no tiene su dibujo. Si no está, se deja y se le dice al usuario; la tarea 13 puede hacerse sin esta.
+
+Dibujo: grupo E del artifact (control «Dónde va la lista de espera»: **en su propio bloque**, la manera A en los dos anchos; «Qué tiene»: una, tres, o una oferta y otra esperando; «Su lugar en la fila»). G13 y G14. Sonnet en medium. Se agrega a la página del 2d sin rehacerla.
+
+**Files:**
+- Create: `src/components/alumna/espera/mis-clases.tsx`
+- Modify: la página de Mis clases del 2d (`src/app/alumna/(app)/mis-clases/page.tsx`) y, si la lectura falla, `src/lib/alumna/mis-clases.ts`
+
+- [ ] **Step 1: Que una falla de la lista no tumbe Mis clases** (pendiente de la revisión del servidor). En `loadMisClases`, `espera: await loadFilas(db, studentId, now)` pasa a:
+
+```ts
+    // Si la lista de espera no se puede leer, Mis clases sale igual, sin ella.
+    espera: await loadFilas(db, studentId, now).catch((err: unknown) => {
+      console.error('[alumna] no se pudo leer su lista de espera en Mis clases:', errorSummary(err));
+      return [];
+    }),
+```
+
+  (importar `errorSummary` de `./safe-log`). Sin prueba propia: hacer fallar solo esa lectura pide un espía sobre el orden de las consultas de `loadMisClases`, que no es fijo. Es el mismo patrón que la lectura del layout (lectura 13), que tampoco la tiene; lo mira la revisión.
+
+- [ ] **Step 2: Las piezas.** Crear `src/components/alumna/espera/mis-clases.tsx`:
+
+```tsx
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+import { Clock } from 'lucide-react';
+import { salirDeListaAction, tomarLugarAction } from '@/app/alumna/_acciones/espera';
+import { AButton } from '@/components/alumna/button';
+import { AButtonError } from '@/components/alumna/button-error';
+import { CoachAvatar } from '@/components/alumna/coach-avatar';
+import { ET } from '@/components/alumna/et';
+import { Hora } from '@/components/alumna/hora';
+import { Spinner } from '@/components/publish/spinner';
+import type { MiFila } from '@/lib/alumna/espera';
+import { ERROR_SALIR, ERROR_TOMAR, YA_TOMADO, relojTexto, segundosRestantes } from '@/lib/alumna/espera-textos';
+import type { CoachView, DayParts } from '@/lib/alumna/horario';
+import { timeLabel } from '@/lib/booking/time';
+import { useHoraServidor } from './reloj';
+
+type Fila = MiFila & { day: DayParts; coach: CoachView };
+
+/** «Saliendo…» con su rueda (`.e2-s`). */
+function Saliendo() {
+  return (
+    <span className="inline-flex min-h-11 shrink-0 items-center gap-2 text-sm whitespace-nowrap text-(--a-txt2)">
+      <Spinner className="size-3.5 border-2 border-current/30 border-t-current" />
+      Saliendo…
+    </span>
+  );
+}
+
+/** «Salir» de una fila: no pregunta (G13); el renglón se va al volver a pintar. */
+function SalirBoton({ f }: { f: Fila }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  if (pending) return <Saliendo />;
+  return (
+    <span className="flex shrink-0 flex-col items-end">
+      <button
+        type="button"
+        aria-label={`Salir de la lista de espera del ${f.day.short} a las ${timeLabel(f.time)}`}
+        className="min-h-11 px-1 text-sm font-medium underline decoration-1 underline-offset-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ink"
+        onClick={() =>
+          start(async () => {
+            setError(null);
+            const r = await salirDeListaAction({ entryId: f.entryId }).catch(() => null);
+            if (!r) setError(ERROR_SALIR);
+            else if (!r.ok) setError(r.message);
+            else if (r.data.kind === 'ya_tomado') setError(YA_TOMADO);
+          })
+        }
+      >
+        Salir
+      </button>
+      {error ? <span className="max-w-48 text-right text-xs text-em">{error}</span> : null}
+    </span>
+  );
+}
+
+/** El bloque «Lista de espera» (manera A): debajo de sus reservas, con su número. Sin filas que esperan, no sale. */
+export function ListaEsperaBloque({ filas }: { filas: Fila[] }) {
+  const esperando = filas.filter((f) => f.estado === 'esperando');
+  if (esperando.length === 0) return null;
+  return (
+    <section aria-labelledby="lista-espera" className="flex flex-col rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="lista-espera" className="font-heading text-xl leading-6">
+          Lista de espera
+        </h2>
+        <span className="grid min-w-7 place-items-center rounded-full bg-background px-2 text-sm font-medium">{esperando.length}</span>
+      </div>
+      <p className="mt-2 mb-3 text-sm text-(--a-txt2) lg:hidden">Te avisamos si se libera un lugar. Anotarte no usa clases.</p>
+      <div className="flex flex-col lg:mt-3 lg:rounded-[24px] lg:bg-(--a-card) lg:px-5 lg:py-1 lg:shadow-(--a-card-shadow)">
+        {esperando.map((f) => (
+          <div key={f.entryId} className="flex min-h-[68px] items-center gap-3 border-t border-(--a-hair) py-2.5 first:border-t-0">
+            <CoachAvatar coach={f.coach} size="s" />
+            <span className="mr-auto flex min-w-0 flex-col gap-0.5">
+              <b className="font-medium">
+                {f.day.short} · {timeLabel(f.time)}
+              </b>
+              <span className="text-sm text-(--a-txt2)">
+                Con {f.coach.short}
+                {f.lugar !== null ? ` · vas en el lugar ${f.lugar}` : ''}
+              </span>
+            </span>
+            <SalirBoton f={f} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Con su lugar liberado, arriba de todo, antes de «Tu próxima clase» (G14). Uno por oferta, primero el que vence antes. */
+export function OfertasMisClases({ filas, ahora }: { filas: Fila[]; ahora: string }) {
+  const servidor = useHoraServidor(ahora);
+  const ofertas = filas.filter((f) => f.estado === 'ofrecida' && f.oferta).sort((a, b) => a.oferta!.expiresAt.localeCompare(b.oferta!.expiresAt));
+  if (ofertas.length === 0) return null;
+  return (
+    <>
+      {ofertas.map((f) => (
+        <OfertaTarjeta key={f.entryId} f={f} seg={segundosRestantes(f.oferta!.expiresAt, servidor)} />
+      ))}
+    </>
+  );
+}
+
+function OfertaTarjeta({ f, seg }: { f: Fila; seg: number }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [accion, setAccion] = useState<'tomar' | 'soltar' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const o = f.oferta!;
+  if (seg === 0) return null;
+  const tomar = () => {
+    setAccion('tomar');
+    start(async () => {
+      setError(null);
+      const r = await tomarLugarAction({ entryId: f.entryId }).catch(() => null);
+      if (!r) return setError(ERROR_TOMAR);
+      if (!r.ok) return setError(r.message);
+      if (r.data.kind === 'hecha') router.push(`/clase/${r.data.classId}/hecha`);
+      // Lo demás: la acción ya volvió a pintar la página; la clase dice por qué (o la oferta se fue).
+      else router.push(`/clase/${f.classId}`);
+    });
+  };
+  const soltar = () => {
+    setAccion('soltar');
+    start(async () => {
+      setError(null);
+      const r = await salirDeListaAction({ entryId: f.entryId }).catch(() => null);
+      if (!r) return setError(ERROR_SALIR);
+      if (!r.ok) return setError(r.message);
+      if (r.data.kind === 'ya_tomado') setError(YA_TOMADO);
+    });
+  };
+  return (
+    <section aria-label="Se liberó tu lugar" className="flex flex-col gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) lg:flex-row lg:items-center lg:gap-6">
+      <div className="flex min-w-0 flex-1 items-center gap-4">
+        <CoachAvatar coach={f.coach} size="l" />
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className={ET}>
+            <span className="lg:hidden">Se liberó tu lugar</span>
+            <span className="hidden lg:inline">Se liberó tu lugar · {f.day.short}</span>
+          </span>
+          <Hora time={f.time} />
+          <b className="font-medium lg:hidden">{f.day.title}</b>
+          <span className="text-sm text-(--a-txt2)">
+            Con {f.coach.short}
+            <span className="lg:hidden"> · reformer {o.reformer}</span>
+          </span>
+          <span role="timer" className="inline-flex items-center gap-1.5 text-sm text-em">
+            <Clock aria-hidden className="size-3.5" strokeWidth={1.8} />
+            Te quedan <b className="font-medium tabular-nums">{relojTexto(seg)}</b>
+          </span>
+        </span>
+      </div>
+      {/* En computadora, el talón con su reformer. */}
+      <div className="hidden flex-col items-center gap-1 lg:flex">
+        <p className={ET}>Reformer</p>
+        <span className="font-heading text-[40px] leading-none">{o.reformer}</span>
+      </div>
+      <div className="flex flex-col gap-2 lg:w-44">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
+          <AButton size="sm" loading={pending && accion === 'tomar'} disabled={o.sinClase || (pending && accion === 'soltar')} onClick={tomar}>
+            {pending && accion === 'tomar' ? 'Tomando…' : 'Tomar mi lugar'}
+          </AButton>
+          <AButton size="sm" variant="outline" loading={pending && accion === 'soltar'} disabled={pending && accion === 'tomar'} onClick={soltar}>
+            {pending && accion === 'soltar' ? 'Saliendo…' : 'No lo quiero'}
+          </AButton>
+        </div>
+        {o.sinClase ? (
+          <p className="text-sm text-em">
+            {o.usa}{' '}
+            {o.paquetes ? (
+              <Link href="/paquetes" className="font-medium text-ink underline underline-offset-[3px]">
+                Ver paquetes
+              </Link>
+            ) : null}
+          </p>
+        ) : null}
+        {error ? <AButtonError id={`oferta-${f.entryId}`}>{error}</AButtonError> : null}
+      </div>
+    </section>
+  );
+}
+```
+
+  (El contador va en tierra siempre, como el dibujo de Mis clases.)
+
+- [ ] **Step 3: En la página del 2d.** En `src/app/alumna/(app)/mis-clases/page.tsx` (la del 2d): con `MisClases.espera`, armar las filas con su día y su coach (en el servidor, con lo que ya lee la página):
+
+```tsx
+  const coachesEspera = new Map((await coachViews(db, mis.espera.map((f) => f.coachId))).map((c) => [c.id, c]));
+  const hoy = studioDate(new Date(mis.ahora));
+  const filas = mis.espera.flatMap((f) => {
+    const coach = coachesEspera.get(f.coachId);
+    return coach ? [{ ...f, coach, day: dayParts(f.date, hoy) }] : [];
+  });
+```
+
+  (si la página ya llama `coachViews` para sus reservas, sumar los `coachId` de `mis.espera` a esa misma llamada). Y en el cuerpo:
+  - `<OfertasMisClases filas={filas} ahora={mis.ahora} />` arriba de todo, antes de «Tu próxima clase» (celular) o de los boletos (computadora).
+  - `<ListaEsperaBloque filas={filas} />` debajo de sus reservas (celular: después de «Después»; computadora: debajo de los boletos, antes de «Tu camino»).
+  - «Después» cuenta solo reservas: no sumar las filas a su número.
+  - En la columna derecha de computadora, en sus notas, el renglón con `Users`: «Anotarte en una lista de espera no usa clases.» (solo si `filas.length > 0`).
+
+  Los nombres exactos de la página son los que deje la tarea 12 del 2d: buscarlos antes y anotarlos aquí si difieren.
+
+- [ ] **Step 4: Comprobar y commit.** `P test`, `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y mirar a 390 y 1440 contra el grupo E (una, tres, oferta y otra esperando; con y sin su lugar; «Salir» cargando). La prueba de navegador va en la tarea 13 (`describe` de Mis clases).
+
+```bash
+git add src/components/alumna/espera/mis-clases.tsx "src/app/alumna/(app)/mis-clases/page.tsx" src/lib/alumna/mis-clases.ts tests/alumna-espera.test.ts
+git commit -m "Alumnas: la lista de espera en Mis clases, en su propio bloque, y su lugar liberado arriba de todo"
+```
+
+---
+
+### Task 13: Pruebas de navegador, fidelidad, README y unir
+
+- [ ] **Step 1: Datos de prueba.** En `scripts/e2e-prepare.ts`, después de lo del 2c, una alumna por ancho para la lista y otra para las ofertas (el aviso al abrir la app taparía las demás pruebas), y las clases de cada caso guardadas en `tests/e2e/.auth/espera.json` (la carpeta ya está fuera de git):
+
+```ts
+    // El 2e-espera: por ancho, Elena (la lista) y Olga (sus lugares liberados, que salen al abrir la app).
+    // Clases de la mañana de dos días que no usan las pruebas del 2c (fechas[4] en celular, fechas[5] en computadora;
+    // la de «cambiar de clase» del 2d, si ya existe, no debe caer aquí: revisar sus datos).
+    const { joinWaitlist } = await import('../src/lib/booking/waitlist');
+    const { cancelBooking } = await import('../src/lib/booking/cancel');
+    const { expireOffers } = await import('../src/lib/booking/clock');
+    const { waitlistEntry } = await import('../src/db/schema');
+    const llenadoras = Array.from({ length: 6 }, (_, i) => otra(`lista${i + 1}@prueba.mx`, 'Lista'));
+    await db.insert(student).values(llenadoras);
+    for (const l of llenadoras) await grantPackage(db, sistema, { studentId: l.id, typeKey: '12' }, ahora);
+    const llenar = async (classId: string) => {
+      const ids: { studentId: string; bookingId: string }[] = [];
+      for (const l of llenadoras.slice(0, 5)) {
+        const b = await book(db, { kind: 'alumna', id: l.id }, { studentId: l.id, classId }, ahora);
+        ids.push({ studentId: l.id, bookingId: b.bookingId });
+      }
+      return ids;
+    };
+    const casos: Record<string, Record<string, string>> = {};
+    for (const [ancho, fecha] of [['cel', fechas[4]], ['compu', fechas[5]]] as const) {
+      const elena = otra(`espera-${ancho}@prueba.mx`, 'Elena');
+      const olga = otra(`oferta-${ancho}@prueba.mx`, 'Olga');
+      await db.insert(student).values([elena, olga]);
+      await grantPackage(db, sistema, { studentId: elena.id, typeKey: '12' }, ahora);
+      await grantPackage(db, sistema, { studentId: olga.id, typeKey: '12' }, ahora);
+      const clases = (await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt))).map((r) => r.id);
+      const [llena, anotada, tiempo, libre] = clases;
+      const [oferta, noLoQuiero] = clases.slice(-2);
+      // Llena: Elena se anota en la prueba.
+      await llenar(llena);
+      // Anotada: Elena ya está en la lista.
+      await llenar(anotada);
+      await joinWaitlist(db, { kind: 'alumna', id: elena.id }, { studentId: elena.id, classId: anotada }, ahora);
+      // Se acabó el tiempo: su oferta venció y el lugar pasó a la sexta, que sigue en la fila.
+      const enTiempo = await llenar(tiempo);
+      const fila = await joinWaitlist(db, { kind: 'alumna', id: elena.id }, { studentId: elena.id, classId: tiempo }, ahora);
+      await joinWaitlist(db, { kind: 'alumna', id: llenadoras[5].id }, { studentId: llenadoras[5].id, classId: tiempo }, ahora);
+      await cancelBooking(db, { kind: 'alumna', id: enTiempo[0].studentId }, { studentId: enTiempo[0].studentId, bookingId: enTiempo[0].bookingId }, ahora);
+      await db.update(waitlistEntry).set({ offerExpiresAt: new Date(ahora.getTime() - 60_000) }).where(eq(waitlistEntry.id, fila.entryId));
+      await expireOffers(db, ahora);
+      // Lugar libre estando anotada (para todas): cuatro reservas y Elena en la fila, directo a la tabla (anotarse pide la clase llena).
+      for (const l of llenadoras.slice(0, 4)) await book(db, { kind: 'alumna', id: l.id }, { studentId: l.id, classId: libre }, ahora);
+      await db.insert(waitlistEntry).values({ classId: libre, studentId: elena.id, createdAt: ahora, updatedAt: ahora });
+      // Olga: dos lugares liberados (por turnos, faltan días): «Tomar mi lugar» y «No lo quiero».
+      for (const classId of [oferta, noLoQuiero]) {
+        const r = await llenar(classId);
+        await joinWaitlist(db, { kind: 'alumna', id: olga.id }, { studentId: olga.id, classId }, ahora);
+        await cancelBooking(db, { kind: 'alumna', id: r[0].studentId }, { studentId: r[0].studentId, bookingId: r[0].bookingId }, ahora);
+      }
+      casos[ancho] = { llena, anotada, tiempo, libre, oferta, noLoQuiero };
+    }
+    mkdirSync('tests/e2e/.auth', { recursive: true });
+    writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
+```
+
+  Notas: (a) un día de la mañana y la tarde tiene cuatro clases (8, 9, 6 y 7): `oferta` y `noLoQuiero` son las dos de la tarde y `llena`, `anotada`, `tiempo` y `libre` necesitan **cuatro** más; si ese día no alcanza, tomar las cuatro primeras de `fechas[4]` (o `[5]`) y las dos de oferta de `fechas[6]`, y decirlo en el commit. (b) Las llenadoras reservan varias clases del mismo día: su paquete de 12 alcanza y la regla del Ilimitado no aplica. (c) Las ofertas de Olga duran 30 minutos desde la preparación: las pruebas corren justo después. (d) Importar `writeFileSync` de `node:fs` y `asc` de `drizzle-orm` si no están. (e) Antes de escribir esto, confirmar las clases que usan las pruebas del 2c y del 2d (`grep -n "fechas\[" scripts/e2e-prepare.ts`) y que ninguna cae en estos días.
+
+  Las sesiones: sumar los cuatro correos a `CORREOS_2C` en `tests/e2e/alumna-helpers.ts` (es el mapa que `reservar.alumna.setup.ts` recorre para entrar una vez y guardar la sesión):
+
+```ts
+  'tests/e2e/.auth/espera-cel.json': 'espera-cel@prueba.mx',
+  'tests/e2e/.auth/espera-compu.json': 'espera-compu@prueba.mx',
+  'tests/e2e/.auth/oferta-cel.json': 'oferta-cel@prueba.mx',
+  'tests/e2e/.auth/oferta-compu.json': 'oferta-compu@prueba.mx',
+```
+
+  (si `CORREOS_2C` tiene otra forma, seguirla.)
+
+- [ ] **Step 2: Las pruebas.** Crear `tests/e2e/espera.alumna.ts`:
+
+```ts
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+
+type Casos = Record<'cel' | 'compu', Record<'llena' | 'anotada' | 'tiempo' | 'libre' | 'oferta' | 'noLoQuiero', string>>;
+const casos = (page: Page) => (JSON.parse(readFileSync('tests/e2e/.auth/espera.json', 'utf8')) as Casos)[esComputadora(page) ? 'compu' : 'cel'];
+/** En celular, la hoja; en computadora, la columna derecha. */
+const lista = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Lista de espera' }) : page.getByRole('dialog'));
+const ancho = (page: Page) => (esComputadora(page) ? 'compu' : 'cel');
+
+test.describe('la lista de espera', () => {
+  test.use({ storageState: ({}, use, info) => use(`tests/e2e/.auth/espera-${info.project.name.endsWith('computadora') ? 'compu' : 'cel'}.json`) });
+
+  test('una clase llena: anotarse no cuesta y dice «Ya estás en la lista.»; salir no pregunta', async ({ page }) => {
+    await visit(page, `/clase/${casos(page).llena}`);
+    await expect(lista(page).getByText('Te avisamos si alguien cancela')).toBeVisible();
+    await expect(lista(page).getByText('Anotarte no usa clases.')).toBeVisible();
+    await revisarAccesibilidad(page);
+    await lista(page).getByRole('button', { name: 'Anotarme en la lista de espera' }).click();
+    await expect(page).toHaveURL(/anotada=1/);
+    await expect(lista(page).getByText('Ya estás en la')).toBeVisible();
+    await revisarAccesibilidad(page);
+    await lista(page).getByRole('button', { name: 'Salir de la lista' }).click();
+    await expect(lista(page).getByRole('button', { name: 'Anotarme en la lista de espera' })).toBeVisible();
+  });
+
+  test('ya anotada: «Sigues en la lista.» y el horario la marca', async ({ page }) => {
+    await visit(page, `/clase/${casos(page).anotada}`);
+    await expect(lista(page).getByText('Aún no hay lugar.')).toBeVisible();
+    await expect(page.getByRole('link', { name: /estás en la lista de espera/ }).first()).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+
+  test('desde el aviso para todas con la clase otra vez llena: «Ese lugar ya lo tomaron.»', async ({ page }) => {
+    await visit(page, `/clase/${casos(page).anotada}?aviso=lugar`);
+    await expect(lista(page).getByText('Ese lugar ya lo')).toBeVisible();
+    await expect(lista(page).getByText('quien lo reserve primero')).toBeVisible();
+  });
+
+  test('se acabó el tiempo: un solo texto y «Anotarme otra vez»', async ({ page }) => {
+    await visit(page, `/clase/${casos(page).tiempo}`);
+    await expect(lista(page).getByText('No se usó ninguna clase de tu paquete.')).toBeVisible();
+    await revisarAccesibilidad(page);
+    await lista(page).getByRole('button', { name: 'Anotarme otra vez' }).click();
+    await expect(lista(page).getByText('Ya estás en la')).toBeVisible();
+  });
+
+  test('anotada en una clase con lugar libre: abre Elegir lugar y reserva', async ({ page }) => {
+    await visit(page, `/clase/${casos(page).libre}`);
+    const p = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog');
+    await p.getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+    await expect(page).toHaveURL(/\/hecha$/);
+  });
+});
+
+test.describe('se liberó tu lugar', () => {
+  test.describe.configure({ mode: 'serial' });
+  test.use({ storageState: ({}, use, info) => use(`tests/e2e/.auth/oferta-${info.project.name.endsWith('computadora') ? 'compu' : 'cel'}.json`) });
+
+  test('sale al abrir la app, con «1 de 2»; la ✕ deja el renglón arriba del horario', async ({ page }) => {
+    await visit(page, '/');
+    const v = page.getByRole('dialog', { name: /Se liberó tu/ });
+    await expect(v).toBeVisible();
+    await expect(v.getByText('Lista de espera · 1 de 2')).toBeVisible();
+    await expect(v.getByRole('timer')).toBeVisible();
+    await revisarAccesibilidad(page);
+    await v.getByRole('button', { name: 'Cerrar' }).click();
+    // Sale la segunda; se cierra también.
+    await page.getByRole('dialog', { name: /Se liberó tu/ }).getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('link', { name: 'Verlo' })).toHaveCount(2);
+  });
+
+  test('«No lo quiero» la saca de la lista', async ({ page }) => {
+    await visit(page, `/clase/${casos(page).noLoQuiero}`);
+    await page.getByRole('dialog', { name: /Se liberó tu/ }).getByRole('button', { name: 'No lo quiero' }).click();
+    await expect(page.getByRole('dialog', { name: /Se liberó tu/ })).toBeHidden();
+  });
+
+  test('«Tomar mi lugar» lleva a la reserva hecha', async ({ page }) => {
+    await visit(page, `/clase/${casos(page).oferta}`);
+    await page.getByRole('dialog', { name: /Se liberó tu/ }).getByRole('button', { name: 'Tomar mi lugar' }).click();
+    await expect(page).toHaveURL(/\/hecha$/);
+  });
+});
+```
+
+  Si la sesión por proyecto con `test.use({ storageState: … })` en función no la acepta la versión de Playwright del repo, hacer dos `describe` por ancho con `test.skip(!esComputadora(page))` como las pruebas del 2c (`grep -n "storageState" tests/e2e/*.alumna.ts`). El nombre del diálogo sale de su título («Se liberó tu lugar.»); ajustar el patrón si `ASheetHeader` lo da distinto. Mis clases (tarea 12), si ya se hizo: un `test` que abre `/mis-clases` con la sesión de Elena, ve «Lista de espera» con su número y toca «Salir».
+
+  **Avisar al usuario antes de correrlas (puerto 3100).** Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora` (todas las de la alumna: las nuevas clases llenas no deben romper las del 2c ni del 2d) → PASS.
+
+- [ ] **Step 3: Fidelidad.** Con Fable en medium, en agente aparte: cada pantalla de los grupos A a F lado a lado contra el artifact (versión 4) a 390 y 1440, con sus estados. Enseñar las diferencias al usuario **antes** de corregirlas. Ya se sabe que difieren, a propósito: las negritas de lo que le cuesta (lectura 28), el final de G18 (aprobado por el usuario) y la ✕ de la ventana en computadora, que va en el renglón del título (`ASheetHeader`) y no en la esquina.
+
+- [ ] **Step 4: README.** En «La app de las alumnas», la lista de espera ya tiene su párrafo (tarea 9): sumarle las pantallas (la clase llena se toca, la ventana al abrir la app y en la clase, el renglón de Reservar y su parte de Mis clases si ya está). Sin variables nuevas.
+
+- [ ] **Step 5: Todo en verde.** `P test`, `P test:pg`, `P exec tsc --noEmit`, `P lint` y las de navegador → PASS.
+
+- [ ] **Step 6: Revisión final y unir.** Revisión de la rama completa con Opus en high, en agente aparte (contra la spec y este plan). Con el OK del usuario, unir a `reservas-2` en local (`git merge --no-ff reservas-2e-espera` desde `luma\reservas`, rama `reservas-2`) y marcar el avance en la ruta. Si la tarea 12 quedó pendiente, decirlo: el 2e-espera no está completo hasta que se haga. Si ya está y los demás paquetes están unidos, se cumple **C8**.
 
 ## Pendientes que deja este paquete
 
-Para Fable (`..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, sección 6):
+Para Fable: **las siete pantallas quedaron cerradas el 2026-12-02** (`ELECCIONES-2E.md`). Lo que quedó sin dibujo y se resolvió al planear (lecturas 27 a 29): «Otras clases de ese día con lugar» con una clase de otro día, lo que le cuesta tomarlo sin negritas, y el final de G18 (como el de «ya no tenía clase», aprobado por el usuario el 2026-12-03). Se mira en la fidelidad (tarea 13).
 
-- Las siete pantallas de la lista de espera (spec, sección 5) con la línea, en los dos anchos, con sus estados (tareas 10 a 12). El aviso «Se liberó tu lugar» ya está cerrado, con su final; faltan su renglón arriba del horario tras la ✕, la hoja en la clase, Mis clases y los estados.
-- Los textos de «llena» para todas (lectura 17) y el aviso «Se liberó un lugar · es de quien lo reserve primero».
-- «Se acabó el tiempo» también cuando llega desde el aviso, el correo o la campana de «Se liberó tu lugar» con la oferta ya vencida (pendiente del 2e-avisos, lectura 18), y un solo texto para «saliste de la lista» y «ese lugar pasó a quien seguía».
-- Los textos nuevos sin dibujo: «ya no tenía clase al tomar» (lectura 14), «Ya tomaste este lugar…» (lectura 7), «Usas tu última clase», «Va con tu Ilimitado», las frases de sin clase en la línea de qué usa, y que «te quedan N» suma todos sus paquetes, como el saldo.
-- Cómo se ve en el horario una clase en la que está anotada o tiene su oferta (`ClassView.lista`), y que la clase con su oferta se ve llena para todas (lectura 11).
-- El lugar en la fila cuando el estudio lo enciende (`esperaEnsenaLugar`).
-- Dos ofertas a la vez al abrir la app.
+Para el 2d:
+
+- **Tarea 12 (Mis clases):** la tarea 12 de aquí se monta en su página (`ListaEsperaBloque` y `OfertasMisClases`); «Después» cuenta solo reservas.
+- **Tarea 14 (cambiar de clase):** pasar `listaDeEspera={false}` a `HorarioConCuenta`: ahí la clase llena no abre la lista.
 
 Para el panel (2B):
 
