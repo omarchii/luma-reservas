@@ -11,7 +11,7 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
   - **Celular, la primera vez:** artifact 96FYUUwqcbBpmSGNHifQUf, versión 6 (`celular-2.html`).
   - **Computadora:** artifact SQ1EewskWa6habf3MVkDzc, versión 7 (`compu.html`), con las dos elecciones de `ELECCIONES-V7.md`. Cerrada el 2026-12-01.
 - Cada pantalla de esta spec lleva el nombre de su renglón en esos artifacts. Los renglones de computadora son `PASOS` en `taller-compu.js` (17, en tres grupos).
-- **Las pantallas que no se redibujaron** (lugar tomado, cambiar de clase, cancelar, Tu camino, meta, congelar, lista de espera, Tu cuenta, Tus avisos, Mis datos, Tu salud, Elegir qué me avisan, Escríbenos, Políticas e instalar) conservan su contenido, sus textos y su flujo de los prototipos del 24 de noviembre, que siguen como referencia:
+- **Las pantallas que no se redibujaron** (lugar tomado, cambiar de clase, cancelar, Tu camino, meta, congelar, Tu cuenta, Tus avisos, Mis datos, Tu salud, Elegir qué me avisan, Escríbenos, Políticas e instalar) conservan su contenido, sus textos y su flujo de los prototipos del 24 de noviembre, que siguen como referencia:
   - computadora: artifact JhGWtRj7PAvb3YTYDv1aWu, versión 19, fuente en `research\diseno-ui-ux\reservas-compu-cuenta\app\`;
   - celular: artifact JCGEyViJmBNDFbNRTPL73B, versión 6, fuente en `research\diseno-ui-ux\reservas-celular-desde-compu\cel2\` (capa `c11.js`); nombres en `research\diseno-ui-ux\reservas-celular-desde-compu\herramientas\pantallas.cjs`, grupos `cel2` y `app`.
 - **Esas pantallas se redibujan con Fable antes de programarlas, en dos pasadas** (decidido por el usuario el 2026-12-01): primero las que comparten varios sub-proyectos, con el lugar de lo del 3 y el 4 ya puesto; después, las de cada paquete. Lo pendiente está en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`.
@@ -230,12 +230,11 @@ Cada valor es un campo de `reglasReservas`. Entre paréntesis, el valor de arran
    - De clase: solo mientras cancelar todavía sea a tiempo (hasta 6 horas antes de la clase que deja, igual que la regla 4), y en un solo paso. O se hacen las dos cosas (soltar una y tomar la otra) o ninguna. La clase nueva tiene que caber en el mismo paquete, así que no usa otra clase.
 6. **Choques.** La base impide dos personas en el mismo reformer y dos reservas de la misma alumna en una clase. La segunda en llegar ve el aviso de lugar tomado (`conflicto`) y elige otro.
 7. **Lista de espera.**
-   - Para anotarse hay que tener una clase disponible para esa fecha. Anotarse no cuesta.
-   - Cuando se libera un lugar y faltan más de 60 minutos para la clase (60), se le ofrece a la primera que tenga clase disponible; las que no tienen se saltan y siguen esperando.
-   - La oferta dura 30 minutos (30) y aparta ese reformer.
-   - Al tomarlo se revisa otra vez que tenga clase; ahí se descuenta. Si ya no tiene, pasa a la siguiente.
-   - Si se acaba el tiempo o dice «Ya no puedo», pasa a la siguiente. A quien se le acabó el tiempo le llega «Se acabó el tiempo» y puede anotarse otra vez.
-   - Dentro de los últimos 60 minutos ya no se ofrece: el lugar queda libre en el horario para quien llegue.
+   - Para anotarse hay que tener una clase disponible para esa fecha. Se puede hasta que empieza la clase (o hasta que cierra la reserva, si el estudio cierra antes con la regla 3). Anotarse no cuesta.
+   - **Por turnos**, mientras falten más de 60 minutos para la clase (60): el lugar que se libera se aparta a la primera que tenga clase disponible; las que no tienen se saltan y siguen esperando. La oferta dura 30 minutos (30) y aparta ese reformer. Al tomarlo se revisa otra vez que tenga clase; ahí se descuenta. Si ya no tiene, pasa a la siguiente. Si el estudio sacó de uso ese reformer y no queda otro libre, no se descuenta nada y vuelve a esperar con su mismo turno: el siguiente lugar que se libere es para ella primero (decidido por el usuario el 2026-12-03).
+   - Si se acaba el tiempo o dice «No lo quiero» (en el aviso o en Mis clases), sale de la lista y el lugar pasa a la siguiente de una vez. Cerrar el aviso con la ✕ no suelta el lugar. A quien se le acabó el tiempo le llega «Se acabó el tiempo» y puede anotarse otra vez, al final.
+   - **Para todas**, dentro de los últimos 60 minutos, o siempre si el estudio elige «sin turnos» (apagado): el lugar no se aparta; queda libre en el horario para cualquiera y a cada una de la lista que puede tomarlo le llega «Se liberó un lugar», de quien lo reserve primero. A las que ya salieron de la lista no les llega; si se vuelven a anotar, sí. (Decidido por el usuario el 2026-12-02; antes, en la última hora no se ofrecía y no se podía anotar.)
+   - «Salir de la lista» no pregunta: no pierde clases y puede anotarse otra vez con un toque.
    - Al empezar la clase, la lista se cierra sin aviso.
    - Nunca se enseña el lugar en la fila. Enseñarlo es un ajuste (apagado).
 8. **Congelar.**
@@ -339,17 +338,38 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 
 ### Lista de espera
 
-| Pantalla | Dirección | Celular (`cel2`) | Computadora (`app`) |
-|---|---|---|---|
-| Esta clase está llena | `/clase/[id]` | `espera-llena` | `espera-llena` |
-| Estás en la lista | `/clase/[id]` | `espera-fila` | `espera-fila` |
-| En Mis clases | `/mis-clases` | `espera-mis` | `mis` («En lista de espera») |
-| Se liberó tu lugar | `/clase/[id]` | `espera-liberado` | `espera-libre` |
-| Se liberó, al abrir la app | Hoja sobre lo que esté viendo | `al-abrir` | `espera-libre` |
-| Se liberó, en Mis clases | `/mis-clases` | `espera-mis-libre` | `espera-mis-libre` |
-| Se acabó el tiempo | `/clase/[id]` | `espera-tiempo` | `espera-tiempo` |
+Cerrada el 2026-12-02 en tres vueltas: artifact Ph2sLSpRjCaENKQS3sTv4t, versión 4 (14 pantallas, 7 por ancho); lo que eligió el usuario, en `research\diseno-ui-ux\alumna-compartidas-2026-12-01\ELECCIONES-2E.md`, y lo que pide al código, en la sección G de `CORRECCIONES-CODIGO.md` de esa carpeta. El aviso «Se liberó tu lugar» ya estaba cerrado en la línea («Aviso con tiempo contado»).
 
-- El reloj de la oferta cuenta con la hora del servidor. En Mis clases va en un renglón («Reformer 3 · te quedan 29:39»).
+| Pantalla | Dirección | Celular | Computadora |
+|---|---|---|---|
+| La clase llena y la de su lista, en el horario | `/` | Por día y por semana | Por día y por semana |
+| Esta clase está llena | `/clase/[id]` | Hoja | Columna derecha |
+| Estás en la lista | `/clase/[id]` | Hoja | Columna derecha |
+| Se liberó tu lugar | `/clase/[id]` y al abrir la app, sobre lo que esté viendo | Hoja que sube | Ventana al centro (también en `/clase/[id]`) |
+| El renglón que deja la ✕ | `/` (solo en Reservar) | Arriba del horario | Arriba del horario |
+| Se acabó el tiempo | `/clase/[id]`, o la misma ventana del aviso | Hoja | Columna derecha o la ventana |
+| En Mis clases | `/mis-clases` | Su propio bloque | Su propio bloque |
+
+- **El horario.** La clase llena ya se toca y abre su lista: por día, «Llena» y debajo «Lista de espera ›»; en computadora, donde las demás dicen «Reservar», «Lista de espera» en letra subrayada; en la semana, la celda «Llena» se toca. «Ya pasó» y «Reservas cerradas» siguen sin tocarse. La clase donde está anotada va en carbón con el ícono de personas: «Estás en la lista» por día, «En lista» en la semana y «Ver» en computadora. La clase con su lugar apartado dice «Tu lugar te espera» en tierra con el ícono de boleto, **sin reloj** («Te espera» con contorno en la semana; «Verlo» en computadora): el reloj va en el renglón de arriba del horario. En «cambiar de clase» la clase llena sigue sin ofrecer la lista.
+- **Esta clase está llena.** La forma de «la clase ya no se puede reservar» (el ícono en círculo y el título al centro). Dos renglones con ícono, al centro como grupo (en computadora, en un recuadro blanco): «Te avisamos si alguien cancela» y «Tendrás **30 minutos** para tomar el lugar»; para todas, «El lugar es de **quien lo reserve primero**». Los minutos se dicen como frase: «15 minutos», «1 hora», «2 horas». Abajo, «Otras clases de hoy con lugar», en renglones que se tocan. «Anotarme en la lista de espera» y, chico, «Anotarte no usa clases.». Sin clase para ese día: el botón apagado, «Para anotarte necesitas tener una clase disponible para ese día.» y «Ver paquetes».
+- **Estás en la lista: el título dice lo que acaba de pasar.**
+  - Recién anotada: palomita y «Ya estás en la lista.», sin frase debajo.
+  - Al volver a abrir la clase: «Sigues en la lista.» y «Aún no hay lugar. Te avisamos en cuanto se libere uno.».
+  - Si llega desde el aviso «Se liberó un lugar» (para todas) y ese lugar ya lo tomaron: «Ese lugar ya lo tomaron.» y «Sigues en la lista. Te avisamos si se libera otro.». La liga de ese aviso lleva una marca para distinguirlo de volver a abrir la clase.
+  - Debajo, al centro: «Vas en el **lugar 2** de la lista» (solo con el ajuste encendido), «Tendrás **30 minutos** para tomarlo» o «Será de **quien lo reserve primero**», y «No usas clases hasta tomar el lugar». «Ver mis clases» y «Salir de la lista».
+  - **«Salir de la lista» no pregunta:** «Saliendo de la lista…» y regresa a «Esta clase está llena».
+- **Con lugar libre, la clase abre Elegir lugar aunque esté anotada** (el lugar para todas, o el que se libera cuando no hay a quién ofrecerlo). Reservar la saca de la lista sin cobrar dos veces.
+- **Se liberó tu lugar.** El aviso cerrado en la línea no cambia de forma: el reloj grande, «Te lo guardamos hasta las 7:39 AM», lo que le cuesta y «Tomar mi lugar» y «No lo quiero» (el mismo nombre en todos lados; antes Mis clases decía «Ya no puedo»). Lo que le cuesta: «Usas 1 clase de tu paquete y te quedan 5», «Usas tu última clase» o «Va con tu Ilimitado». Mientras toma, «Tomando tu lugar…» y el otro botón apagado.
+  - **Sin clase para ese día mientras el lugar la espera** (decidido por el usuario el 2026-12-03): «Tomar mi lugar» sale apagado y el renglón de lo que le cuesta dice por qué, con la misma frase de Elegir lugar («Ya no te quedan clases.», «Ese día tu paquete está en pausa.»…) y «Ver paquetes» cuando aplica. Puede comprar y volver antes de que se acabe su tiempo.
+  - **El estudio sacó de uso el reformer apartado y no queda otro** (decidido por el usuario el 2026-12-03): la ventana pasa a su final, sin reloj: «No se pudo tomar el lugar.», «Ese reformer salió de uso y la clase quedó llena. Si se libera otro lugar, te avisamos.» y «Ver el horario». Sigue en la lista con su turno (regla 7).
+  - Si al tomarlo ya no tenía clase: «No se pudo tomar el lugar.», «Ya no tienes una clase disponible para ese día. El lugar pasó a quien seguía en la lista.», «Ver paquetes» y «Ver el horario».
+  - «No lo quiero» después de tomarlo en otro aparato: «Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.».
+  - La ✕ lo cierra sin soltar el lugar y deja, solo en Reservar, un renglón arriba del horario: «Se liberó tu lugar», la clase, «Te quedan 26:41» y «Verlo».
+  - Dos lugares a la vez: uno por uno, primero el que vence antes. Arriba, «Lista de espera · 1 de 2», y abajo «También se liberó tu lugar del jueves 3 a las 10:00 AM. Te lo enseñamos enseguida.».
+- **Se acabó el tiempo.** Un solo texto, llegue como llegue: «Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.». «Anotarme otra vez» y, de segundo, «Ver el horario». Si ya no puede anotarse: «Ver el horario» y «Para anotarte otra vez necesitas tener una clase disponible para ese día.» con «Ver paquetes». Si llega desde el aviso, el correo o la campana con la hora ya pasada, también las otras clases de ese día con lugar. Con el aviso abierto cuando el reloj llega a cero, la misma ventana cambia a esto; «Anotarme otra vez» sale solo si tiene clase para ese día (decidido por el usuario el 2026-12-03).
+- **En Mis clases**, en su propio bloque, «Lista de espera», debajo de sus reservas, con su número. Celular: «Te avisamos si se libera un lugar. Anotarte no usa clases.» y un renglón por clase con «Salir». Computadora: renglones ligeros bajo los boletos, sin talón, y en la columna derecha «Anotarte en una lista de espera no usa clases.». «Salir» tampoco pregunta («Saliendo…» y el renglón se va). «Después» cuenta solo reservas. Con su lugar liberado, sube arriba de todo, antes de «Tu próxima clase»: la clase, el reformer, «Te quedan 26:41» en tierra, «Tomar mi lugar» y «No lo quiero» (en computadora, un boleto con su reformer en el talón).
+- **Los errores** van bajo su botón, con ícono y letra en tierra, sin caja: «No pudimos anotarte.», «No pudimos sacarte de la lista.» o «No pudimos tomar tu lugar.», cada uno con «Revisa tu internet e inténtalo otra vez.».
+- El reloj de la oferta cuenta con la hora del servidor; con 5 minutos o menos, en tierra.
 - «Esta clase está llena» y «Se acabó el tiempo» enseñan las clases de ese día que sí tienen lugar.
 
 ### Paquetes
@@ -425,6 +445,7 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 | Reserva hecha o cambiada | no (solo campana) | no | ninguno |
 | Recordatorio 3 h antes | solo si no le llegó a la app | sí | Recordatorio de tu clase |
 | Se liberó tu lugar | solo si no le llegó a la app | sí | Se liberó un lugar |
+| Se liberó un lugar (para todas, regla 7) | solo si no le llegó a la app | sí | Se liberó un lugar |
 | Se acabó el tiempo | no | sí | Se liberó un lugar |
 | El estudio canceló tu clase | sí | sí | solo los de canal |
 | Pausa aceptada o no | sí | sí | solo los de canal |
@@ -515,7 +536,7 @@ Salieron al escribir el plan del 2d (2026-12-01). Mientras no respondan, el cód
 - **Cambiar de lugar en las últimas 6 horas:** la regla 5 deja cambiar de reformer hasta que empieza la clase; el diseño de «Tu clase» solo deja cancelar cuando faltan menos de 6 horas. Se queda como dice la regla: se puede cambiar de lugar hasta que empieza; cambiar de clase, no.
 - **Pausa contestada después del vencimiento:** una pausa puede empezar hasta el día que vence el paquete y terminar después (decidido por el usuario). Si el equipo la contesta cuando el paquete ya venció (pide del 20 al 30 con un paquete al 23 y la contestan el 24), ya no se puede aceptar y la alumna pierde esos días. Mientras no respondan, así queda; el panel lo avisa antes de tocar «Aceptar». Opciones: contestarlas a tiempo, o aceptarla igual y recorrer el vencimiento desde el día que se acepta.
 
-Salieron al dibujar las pantallas compartidas (2026-12-02). El diseño ya trae un valor para cada una; se cambia si responden otra cosa:
+Salieron al dibujar las pantallas compartidas (2026-12-02). El diseño ya trae un valor para cada una; se cambia si responden otra cosa. Mientras no respondan, el código hace lo del diseño: al vencer, sale de la lista y puede anotarse otra vez, al final; «No lo quiero» suelta el lugar de una vez.
 
 - **Al vencer los 30 minutos del lugar liberado:** qué pasa con la alumna que no lo tomó. Opciones: sale de la lista de esa clase, o se queda en la lista y el lugar pasa a la siguiente. El diseño solo le dice «Se acabó el tiempo. Ese lugar pasó a quien seguía en la lista.»
 - **«No lo quiero» en el aviso del lugar liberado:** si ese botón suelta el lugar de una vez, para ofrecerlo a la siguiente sin esperar los 30 minutos, o si solo cierra el aviso y el lugar la sigue esperando. El diseño lo suelta de una vez; cerrar con la ✕ no lo suelta.
