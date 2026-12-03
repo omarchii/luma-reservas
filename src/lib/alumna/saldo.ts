@@ -57,3 +57,18 @@ export function saldoTexto(s: Saldo): SaldoTexto {
 export async function loadSaldo(db: DbOrTx, studentId: string, now: Date): Promise<Saldo> {
   return saldoResumen(await loadPackages(db, studentId), studioDate(now));
 }
+
+/** Las fichas que se dibujan como mucho: más de eso se vuelve «+N». */
+export const FICHAS_MAX = 16;
+
+export type Fichas = { total: number; llenas: number; mas: number };
+
+/**
+ * Las fichas de «Tu paquete»: una por clase. Con un solo paquete, las de sus clases con las que quedan llenas;
+ * con varios, tantas como clases quedan, todas llenas. Ilimitado y sin clases no llevan fichas.
+ */
+export function saldoFichas(s: Saldo): Fichas | null {
+  if (s.kind !== 'clases') return null;
+  const n = s.de ?? s.quedan;
+  return { total: Math.min(n, FICHAS_MAX), llenas: Math.min(s.quedan, FICHAS_MAX), mas: Math.max(0, n - FICHAS_MAX) };
+}

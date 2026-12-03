@@ -1,0 +1,47 @@
+import { ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { ET } from '@/components/alumna/et';
+import { saldoFichas, saldoTexto, type Saldo } from '@/lib/alumna/saldo';
+import { cn } from '@/lib/utils';
+
+/**
+ * «Tu paquete» de Tu cuenta: el número de clases que te quedan y una ficha por clase (llenas las que quedan).
+ * Lleva a Paquetes. Sirve igual en celular y en computadora. Las fichas son adorno: el lector de pantalla oye
+ * el número y el texto juntos en el nombre del enlace.
+ */
+export function PaqueteFichas({ saldo, className }: { saldo: Saldo; className?: string }) {
+  const { big, title, sub } = saldoTexto(saldo);
+  const fichas = saldoFichas(saldo);
+  const sinPaquete = saldo.kind === 'nunca' || saldo.kind === 'terminado';
+  const nombre = `Tu paquete: ${big === '∞' ? 'Ilimitado' : `${big} ${title}`}, ${sub}. Ver paquetes`;
+  return (
+    <Link
+      href="/paquetes"
+      aria-label={nombre}
+      className={cn('flex flex-col gap-3.5 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:p-5', className)}
+    >
+      <span className={ET}>Tu paquete</span>
+      <span className="flex items-center gap-3.5">
+        <span aria-hidden data-saldo-num className="font-heading text-[56px] leading-none">
+          {big}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-[1.3]">
+          <b className="font-medium">{title}</b>
+          <span className="text-sm text-(--a-txt2)">{sub}</span>
+        </span>
+        {sinPaquete ? <b aria-hidden className="text-sm font-medium">Ver paquetes</b> : null}
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
+      </span>
+      {fichas ? (
+        <span aria-hidden className="flex items-center gap-2">
+          <span className={cn('min-w-0 flex-1 gap-1.5', fichas.total > 8 ? 'grid grid-cols-8' : 'flex')}>
+            {Array.from({ length: fichas.total }, (_, i) => (
+              <i key={i} className={cn('h-2.5 flex-1 rounded-full', i < fichas.llenas ? 'bg-ink' : 'shadow-[inset_0_0_0_1.5px_rgb(44_44_44/0.3)]')} />
+            ))}
+          </span>
+          {fichas.mas > 0 ? <span className="text-sm font-medium text-(--a-txt2)">+{fichas.mas}</span> : null}
+        </span>
+      ) : null}
+    </Link>
+  );
+}

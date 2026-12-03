@@ -1,6 +1,6 @@
 import { Bell, User } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_NAV, MAIN_NAV, NAV, desktopMenu, isCurrent, menuGroups, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
+import { ACCOUNT_NAV, MAIN_NAV, NAV, desktopMenu, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
 
 const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
 
@@ -61,5 +61,14 @@ describe('el menú de la cuenta', () => {
   it('sin renglones no hay nada', () => {
     expect(menuGroups([])).toEqual([]);
     expect(desktopMenu([])).toEqual([]);
+  });
+});
+
+describe('el mosaico de Tu cuenta en computadora', () => {
+  it('reparte las tarjetas: una fila hasta 4; si no, dos con la mitad (hacia arriba) en la primera', () => {
+    expect(mosaicoFilas([])).toEqual([]);
+    expect(mosaicoFilas([1, 2, 3, 4])).toEqual([[1, 2, 3, 4]]);
+    expect(mosaicoFilas([1, 2, 3, 4, 5])).toEqual([[1, 2, 3], [4, 5]]);
+    expect(mosaicoFilas([1, 2, 3, 4, 5, 6, 7, 8])).toEqual([[1, 2, 3, 4], [5, 6, 7, 8]]);
   });
 });

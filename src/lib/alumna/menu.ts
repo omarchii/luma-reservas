@@ -77,3 +77,11 @@ export function menuGroups(items: MenuItem[] = MENU): { id: MenuGroup; label: st
 export function desktopMenu(items: MenuItem[] = MENU): MenuItem[] {
   return GROUPS.flatMap((g) => inGroup(items, g.id)).filter((i) => i.desktop !== false);
 }
+
+/** Las tarjetas del mosaico de Tu cuenta en computadora: una fila si son 4 o menos; si no, dos, la primera con la mitad (hacia arriba). */
+export function mosaicoFilas<T>(items: T[]): T[][] {
+  if (items.length === 0) return [];
+  if (items.length <= 4) return [items];
+  const por = Math.ceil(items.length / 2);
+  return [items.slice(0, por), items.slice(por)];
+}

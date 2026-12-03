@@ -4,14 +4,37 @@ import { ALUMNA, CARLA, SOFIA, esComputadora, escribirCodigo, pedirCodigo, revis
 test.describe('Tu cuenta', () => {
   test.use({ storageState: ALUMNA });
 
-  test('su correo y cerrar sesión', async ({ page }) => {
+  test('su nombre, su paquete con fichas y cerrar sesión', async ({ page }) => {
     await visit(page, '/cuenta');
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', { level: 1, name: 'Tu cuenta' })).toBeVisible();
-    await expect(main.getByText(SOFIA)).toBeVisible();
+    // Su paquete: el número y el texto, juntos en el nombre del enlace que lleva a Paquetes.
+    const paquete = main.getByRole('link', { name: /^Tu paquete: \d+ clases? te quedan?, de 12 · vence .+\. Ver paquetes$/ });
+    await expect(paquete).toBeVisible();
+    await expect(paquete).toHaveAttribute('href', '/paquetes');
     await expect(main.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
-    await expect(main.getByText(/LÜMA Pilates · .+ · Cancún/)).toBeVisible();
-    if (!esComputadora(page)) {
+    // Ya no lleva la dirección del estudio.
+    await expect(main.getByText(/LÜMA Pilates · .+ · Cancún/)).toHaveCount(0);
+
+    if (esComputadora(page)) {
+      // El mosaico: «Hola», su nombre con su correo y su teléfono, «LÜMA en tu celular» con su QR y «Entraste con».
+      await expect(main.getByText('Hola, Sofía')).toBeVisible();
+      await expect(main.getByText('Sofía Martínez')).toBeVisible();
+      await expect(main.getByText(SOFIA, { exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(main.getByText('+52 998 214 5530')).toBeVisible();
+      await expect(main.getByText('LÜMA en tu celular', { exact: true }).first()).toBeVisible();
+      await expect(main.getByText('Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.')).toBeVisible();
+      await expect(main.getByRole('img', { name: /Código QR/ })).toBeVisible();
+      await expect(main.getByText(/reservas\.localhost:\d+\/instalar/)).toBeVisible();
+      await expect(main.getByText(`Entraste con ${SOFIA}`)).toBeVisible();
+      // Tiene una clase reservada: su próxima clase junto al QR.
+      await expect(main.getByRole('heading', { name: 'Tu próxima clase' })).toBeVisible();
+    } else {
+      // En celular no hay QR (ya está en su celular), ni «Hola», ni «Entraste con».
+      await expect(main.getByRole('img', { name: /Código QR/ })).toBeHidden();
+      await expect(main.getByText('Hola, Sofía')).toBeHidden();
+      await expect(main.getByText(/Entraste con/)).toBeHidden();
+      await expect(main.getByText('Sofía Martínez').filter({ visible: true })).toBeVisible();
       await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' })).toHaveAttribute('aria-current', 'page');
     }
     await revisarAccesibilidad(page);

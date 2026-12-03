@@ -1,8 +1,6 @@
 import Link from 'next/link';
-import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
-import { CoachAvatar } from '@/components/alumna/coach-avatar';
-import { Hora } from '@/components/alumna/hora';
+import { ProximaClase } from '@/components/alumna/proxima-clase';
 import { aTextLink } from '@/components/alumna/text-link';
 import { db } from '@/db';
 import { dayParts } from '@/lib/alumna/horario';
@@ -25,30 +23,16 @@ export async function RailInicio({ alumna, now }: { alumna: { id: string; name: 
           {greetingFor(now)}, {alumna.name}.
         </h2>
       </header>
-      <section aria-labelledby="rail-proxima" className="flex flex-col gap-3.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
-        <h3 id="rail-proxima" className={ET}>
-          Tu próxima clase
-        </h3>
-        {p ? (
-          <>
-            <div className="flex items-center gap-4">
-              <CoachAvatar coach={p.coach} size="l" />
-              <span className="flex min-w-0 flex-col gap-[3px]">
-                <Hora time={p.time} />
-                <b className="font-medium">{p.day.title}</b>
-                <span className="text-sm text-(--a-txt2)">
-                  Con {p.coach.short} · reformer {p.reformer}
-                </span>
-              </span>
-            </div>
-            <Link href="/mis-clases" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'self-start px-4')}>
-              Ver mi reserva
-            </Link>
-          </>
-        ) : (
+      {p ? (
+        <ProximaClase proxima={p} idTitulo="rail-proxima" />
+      ) : (
+        <section aria-labelledby="rail-proxima" className="flex flex-col gap-3.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
+          <h3 id="rail-proxima" className={ET}>
+            Tu próxima clase
+          </h3>
           <p className="text-(--a-txt2)">Aún no tienes clases reservadas. Elige una hora y aparta tu lugar.</p>
-        )}
-      </section>
+        </section>
+      )}
       {rail.mas > 0 ? (
         <div className="-mt-2 flex items-center justify-between gap-3 text-sm text-(--a-txt2)">
           <span>

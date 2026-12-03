@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { booking } from '@/db/schema';
 import { caminoTexto, loadRail } from '@/lib/alumna/rail';
-import { loadSaldo, saldoResumen, saldoTexto } from '@/lib/alumna/saldo';
+import { loadSaldo, saldoFichas, saldoResumen, saldoTexto } from '@/lib/alumna/saldo';
 import { book } from '@/lib/booking/book';
 import type { PackageView } from '@/lib/booking/decide';
 import { grantPackage } from '@/lib/booking/packages';
@@ -103,5 +103,26 @@ describe('la columna derecha', () => {
     // El lunes 7 ya no es de esta semana (hoy a 6 días).
     expect(rail.mas).toBe(2);
     expect(rail.tomadas).toBe(1);
+  });
+});
+
+describe('las fichas de tu paquete', () => {
+  it('con un paquete: una ficha por clase, llenas las que quedan', () => {
+    expect(saldoFichas({ kind: 'clases', quedan: 5, de: 8, vence: '2026-12-30' })).toEqual({ total: 8, llenas: 5, mas: 0 });
+  });
+
+  it('con varios paquetes: tantas como clases quedan, todas llenas', () => {
+    expect(saldoFichas({ kind: 'clases', quedan: 7, de: null, vence: '2026-12-30' })).toEqual({ total: 7, llenas: 7, mas: 0 });
+  });
+
+  it('se dibujan 16 como mucho y el resto va en «+N»', () => {
+    expect(saldoFichas({ kind: 'clases', quedan: 20, de: 20, vence: '2026-12-30' })).toEqual({ total: 16, llenas: 16, mas: 4 });
+    expect(saldoFichas({ kind: 'clases', quedan: 18, de: null, vence: '2026-12-30' })).toEqual({ total: 16, llenas: 16, mas: 2 });
+  });
+
+  it('Ilimitado, sin paquete y paquete terminado no llevan fichas', () => {
+    expect(saldoFichas({ kind: 'ilimitado', vence: '2026-12-30' })).toBeNull();
+    expect(saldoFichas({ kind: 'nunca' })).toBeNull();
+    expect(saldoFichas({ kind: 'terminado' })).toBeNull();
   });
 });
