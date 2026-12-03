@@ -3,13 +3,13 @@ import { alumnaHost, alumnaOrigin } from '@/lib/alumna/host';
 import { qrSvg } from '@/lib/alumna/qr';
 import { cn } from '@/lib/utils';
 
-/**
- * «LÜMA en tu celular»: es solo de computadora, y quien la pone la esconde en celular (Tu cuenta). Un QR que abre la página para poner LÜMA en el inicio del celular
- * (`/instalar`, que llega en otro paquete) y, escrita, la misma dirección para quien no pueda escanear.
- * El QR se dibuja aquí en el servidor: no lleva JavaScript.
- */
 const NOMBRE_QR = 'Código QR para abrir LÜMA en tu celular';
 
+/**
+ * «LÜMA en tu celular»: solo de computadora; quien la pone la esconde en celular (Tu cuenta).
+ * Un QR que abre la página para poner LÜMA en el inicio del celular (`/instalar`, que llega en otro paquete)
+ * y, escrita, la misma dirección para quien no pueda escanear. El QR se dibuja aquí en el servidor: no lleva JavaScript.
+ */
 export function TarjetaCelular({ className }: { className?: string }) {
   const svg = qrSvg(`${alumnaOrigin()}/instalar`, NOMBRE_QR);
   return (
