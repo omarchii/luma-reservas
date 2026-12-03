@@ -2649,6 +2649,8 @@ git commit -m "Alumnas: Términos y privacidad en la app, desde los textos legal
 
 ### Task 15: Pon LÜMA en tu inicio — **pendiente de Fable** (y del 2c)
 
+**Cambiado el 2026-12-02 (lo decidió el usuario al empezar la 15b): la página vive en `/instalar` y abre sin cuenta**, sin el armazón, como Términos. En iPhone la app instalada no comparte la sesión con Safari: pedir entrar antes de instalar la haría entrar dos veces. Ningún navegador instala desde un enlace, así que en Android, si el navegador ofrece `beforeinstallprompt`, va primero un botón «Instalar LÜMA» que abre la ventana del teléfono (al tocarlo), y los pasos quedan para cuando no; `navigator.install` sigue en prueba en Chrome y Safari no lo tiene: no se usa. Lo de abajo sigue escrito con `/cuenta/instalar`: al ejecutar, leerlo como `/instalar`, con la prueba sin sesión (`test.use({ storageState: { cookies: [], origins: [] } })`), sin `requireAlumna()`, la ruta pública en `routeFor` (`src/lib/alumna/host.ts`) y el renglón del menú con `href: '/instalar'`. El QR de Tu cuenta (15b) ya apunta ahí.
+
 **No se programa sin su dibujo ni sin el 2c unido.** En celular ya está cerrada (WAqhy… v11, paso 11) y el 2c la programa como hoja tras la primera reserva: `InstallSteps` (`src/components/alumna/reservar/pon-luma.tsx`) e `installDevice()` (`src/lib/alumna/instalar.ts`). Aquí va su página, `/cuenta/instalar`, que los reutiliza. **La página es solo de celular**; en computadora la reemplaza la tarjeta con QR de Tu cuenta (tarea 15b; corrección 6, cambiada el 2026-12-02).
 
 **Files:**
@@ -2708,6 +2710,13 @@ git commit -m "Alumnas: Pon LÜMA en tu inicio en la cuenta, como lo dibujó Fab
 - **Celular:** tu nombre con tu inicial; tu paquete como número con una ficha por clase (**ya no el aro**); la lista por grupos de `menuGroups()`; «Cerrar sesión» de contorno; la campana arriba y la barra flotante.
 - **La tarjeta «LÜMA en tu celular»** (solo computadora): «Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.», con un QR. Sin la página «Pon LÜMA en tu inicio» en computadora.
 - Sin cajas de color, tierra solo de acento, lenguaje amigable; con «reducir movimiento», sin animación.
+
+**Lo que decidió el usuario al empezar (2026-12-02), y manda sobre lo de abajo:**
+- **El QR lleva a `https://<ALUMNA_HOST>/instalar`** (`alumnaOrigin()` de `host.ts`), la página de la tarea 15, que pasa a abrir **sin cuenta** (ver la tarea 15). Hasta la 15 da 404; nadie usa la app mientras tanto.
+- **El QR se dibuja en el servidor** con `qrcode`, como SVG. **Las fichas,** con la regla 3 de abajo.
+- **Del dibujo entran también:** «Hola, <nombre>» arriba del título (computadora); la tarjeta «Tu próxima clase» con «Ver mi reserva» abajo del mosaico (si tiene una; la lectura es `loadRail().proxima`, `src/lib/alumna/rail.ts`); «Entraste con <correo>» junto a «Cerrar sesión» (computadora); y tocar tu paquete lleva a **Paquetes** (antes Mis clases), en los dos anchos.
+- **Sale la línea «LÜMA Pilates · dirección · Cancún»** del pie de la página.
+- **`MENU` hoy está vacío** (los renglones llegan con las tareas 11 a 15): la página lee de `menuGroups()` y `desktopMenu()` sin escribir tarjetas a mano; un grupo vacío no sale. «Mis datos» de la cabecera sale solo si `MENU` trae el renglón `datos` (para no llevar a un 404).
 
 **Decisiones que esta tarea toma (al empezar, mostrárselas al usuario en una línea cada una):**
 1. **A dónde lleva el QR:** a `https://<ALUMNA_HOST>/cuenta/instalar` (la página «Pon LÜMA en tu inicio», que ya trae los pasos de su aparato). El `ALUMNA_HOST` sale de `src/lib/alumna/host.ts`, no se escribe. Si en el celular no hay sesión, Entrar la devuelve ahí (`safe-return.ts`). **Confirmarlo con el usuario.**
