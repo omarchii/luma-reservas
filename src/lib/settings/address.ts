@@ -28,3 +28,6 @@ export function splitAddress(raw: unknown): unknown {
   }
   return { ...v, direccion: parts.join(', '), cp, ciudad: CIUDAD, estado: ESTADO };
 }
+
+/** Solo la ciudad y el estado: "Cancún, Quintana Roo". */
+export const cityState = (a: Pick<Address, 'ciudad' | 'estado'>) => join(a.ciudad, a.estado);

@@ -1,0 +1,48 @@
+'use client';
+
+import { useState, type CSSProperties } from 'react';
+import type { DayView } from '@/lib/alumna/horario';
+import { cn } from '@/lib/utils';
+
+/**
+ * La tira de días (`.dias` del diseño). El elegido en carbón, que pasa por tierra al tocarlo; un puntito si ese día
+ * tiene clase suya. En celular se queda arriba al bajar.
+ */
+export function DayStrip({ days, selected, onSelect }: { days: DayView[]; selected: string; onSelect: (date: string) => void }) {
+  // El destello de «a-elige» es solo al tocar: no al cargar ni al volver de Semana a Día.
+  const [tocado, setTocado] = useState<string | null>(null);
+  return (
+    <div
+      role="group"
+      aria-label="Días"
+      style={{ '--n': days.length } as CSSProperties}
+      className="sticky top-0 z-10 -mx-5 grid gap-2 bg-background px-5 py-2 [grid-template-columns:repeat(var(--n),minmax(0,1fr))] lg:static lg:m-0 lg:p-0"
+    >
+      {days.map((d) => {
+        const on = d.date === selected;
+        return (
+          <button
+            key={d.date}
+            type="button"
+            aria-pressed={on}
+            // El nombre lleva el texto que se ve («HOY 1», «MAR 2»): WCAG 2.5.3.
+            aria-label={`${d.short}, ${d.tag === 'HOY' ? d.title.replace(/^Hoy, /, '') : d.title.toLowerCase()}${d.mine ? ', tienes clase' : ''}`}
+            onClick={() => {
+              setTocado(d.date);
+              onSelect(d.date);
+            }}
+            className={cn(
+              'relative flex min-h-16 flex-col items-center gap-0.5 rounded-full bg-(--a-card) pt-2.5 pb-3 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+              on && 'bg-ink text-background',
+              on && tocado === d.date && 'a-elige',
+            )}
+          >
+            <i className={cn('text-[11px] leading-normal font-semibold tracking-[.08em] not-italic', on ? 'opacity-85' : 'text-(--a-txt2)')}>{d.tag}</i>
+            <b className="font-heading text-xl leading-[1.1] font-normal">{d.day}</b>
+            {d.mine ? <u aria-hidden className={cn('absolute bottom-[5px] size-[5px] rounded-full', on ? 'bg-background' : 'bg-em')} /> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

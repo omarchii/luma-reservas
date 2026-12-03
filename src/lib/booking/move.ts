@@ -18,9 +18,9 @@ import {
   type BookingActor,
   type ClassRow,
 } from './core';
-import { cancelKind, coversDate, unlimitedUsed } from './decide';
+import { cancelKind, fitsSamePackage } from './decide';
 import { notices } from './notices';
-import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, settleDueOffers } from './offers';
+import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers, settleDueOffers } from './offers';
 import { getBookingRules } from './rules';
 
 /**
@@ -56,15 +56,16 @@ export async function moveBooking(db: Db, actor: BookingActor, input: { studentI
       const packages = await loadPackages(tx, input.studentId);
       const pkg = packages.find((p) => p.id === old.packageId);
       const thatDay = await usedThatDay(tx, input.studentId, to.localDate, old.id);
-      const fits = pkg !== undefined && coversDate(pkg, to.localDate) && (pkg.classes !== null || unlimitedUsed(packages, thatDay) < rules.ilimitadoPorDia);
-      if (!pkg || !fits) throw new UserFacingError('Esa clase queda fuera de tu paquete. Elige otra fecha.');
+      if (!pkg || !fitsSamePackage(packages, old.packageId, to.localDate, thatDay, rules)) throw new UserFacingError('Esa clase queda fuera de tu paquete. Elige otra fecha.');
       const chosen = await reformerForStudent(tx, to.id, input.studentId, input.reformerId, now);
       await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now }).where(eq(booking.id, old.id));
       await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: 1, reason: 'cambio', bookingId: old.id });
       const result = await insertBooking(tx, actor, { studentId: input.studentId, cls: to, reformer: chosen, pkg, reason: 'cambio', rules, now });
       await notifyStudent(tx, input.studentId, notices.reservaCambiada(result.bookingId, await classLabel(tx, to), chosen.number, now));
-      // Si estaba en la fila de la clase nueva, sale de ella; si tenía un reformer apartado, pasa a la siguiente.
-      if (await closeOwnEntries(tx, input.studentId, to.id, now)) await offerFreePlaces(tx, to, rules, now);
+      // Si estaba en la fila de la clase nueva, sale de ella. Si tenía apartado otro reformer, ese queda libre para la
+      // fila; si se quedó con el mismo, no se liberó nada (para todas, no se vuelve a avisar).
+      const held = await closeOwnEntries(tx, input.studentId, to.id, now);
+      if (held) await (held === chosen.id ? retryOffers : offerFreePlaces)(tx, to, rules, now);
       // El lugar que deja en la otra clase se le ofrece a su lista de espera (regla 7), después de vencer
       // las ofertas de esa clase que ya pasaron de su hora.
       await expireDueOffers(tx, from, rules, now);

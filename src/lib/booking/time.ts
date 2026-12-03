@@ -4,7 +4,8 @@ import { STUDIO_TZ } from '@/lib/dates';
 const OFFSET = '-05:00';
 const DAY_MS = 24 * 60 * 60_000;
 const DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+/** Meses abreviados: la base de los nombres cortos (`alumna/fechas.ts` la reexporta). */
+export const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 // Crear el formateador cuesta; se hace una sola vez.
 const FORMATTER = new Intl.DateTimeFormat('en-US', {

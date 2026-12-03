@@ -1,12 +1,13 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db, Tx } from '@/db';
-import { booking, creditMovement, freezeRequest, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { booking, creditMovement, freezeRequest, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { NoCreditError, balanceOf } from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze, withdrawFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -175,6 +176,22 @@ describe('aceptar una pausa', () => {
     const after = await db.select().from(waitlistEntry);
     expect(after.find((e) => e.id === w.entryId)?.status).toBe('retirada');
     expect(after.find((e) => e.id === wm.entryId)).toMatchObject({ status: 'ofrecida', reformerId: llena[0].reformerId });
+  });
+
+  it('para todas, salir de una fila donde solo esperaba no libera nada: a las demás no se les vuelve a avisar', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, esperaSinTurnos: true } });
+    const dentro = await makeClass(db, studio, '2026-11-27', '18:00');
+    const llena = await fillClass(db, dentro, NOW);
+    const mariana = await makeStudent(db, 'Mariana');
+    await grantPackage(db, SISTEMA, { studentId: mariana, typeKey: '12' }, NOW);
+    await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: dentro }, NOW);
+    await joinWaitlist(db, alumna(mariana), { studentId: mariana, classId: dentro }, NOW);
+    await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, NOW);
+    const paraTodas = async () => (await db.select().from(studentNotification)).filter((n) => n.kind === 'lugar_para_todas' && n.studentId === mariana);
+    expect(await paraTodas()).toHaveLength(1);
+    const r = await request();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, at('2026-11-23', '10:05'));
+    expect(await paraTodas()).toHaveLength(1);
   });
 
   it('al aceptarla, una oferta de esa clase que ya pasó de su hora se vence y el lugar pasa a la siguiente', async () => {

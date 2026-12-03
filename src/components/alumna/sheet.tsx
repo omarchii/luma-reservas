@@ -29,6 +29,8 @@ export type ASheetProps = {
   /** Al pedir cerrarla (la ✕, Esc, tocar fuera o arrastrarla hacia abajo). Sin esto no se cierra. */
   onClose?: () => void;
   size?: ASheetSize;
+  /** Solo en celular: si el contenido no cabe, la hoja sube hasta arriba de la pantalla (Conócete). En computadora no cambia. */
+  tall?: boolean;
   /** <ASheetHeader>, el contenido y, si lleva, <ASheetFooter>. */
   children: ReactNode;
 };
@@ -37,7 +39,7 @@ export type ASheetProps = {
  * La hoja que sube en el celular (`.hoja` de linea.css) y la ventana al centro en computadora (`.ln.pc .hoja`).
  * Todo su contenido se desplaza junto si no cabe. Puede cambiar de contenido sin cerrarse: cada paso pone su encabezado.
  */
-export function ASheet({ open, onClose, size = 'sm', children }: ASheetProps) {
+export function ASheet({ open, onClose, size = 'sm', tall = false, children }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Dónde se tocó la manija (null si no se está arrastrando). En una ref: soltar y perder la captura llegan seguidos.
   const start = useRef<number | null>(null);
@@ -87,8 +89,9 @@ export function ASheet({ open, onClose, size = 'sm', children }: ASheetProps) {
           data-dragging={drag?.dragging ? '' : undefined}
           style={dragStyle}
           className={cn(
-            // Celular: la hoja pegada abajo.
-            'fixed inset-x-0 bottom-0 z-50 flex max-h-[94dvh] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
+            // Celular: la hoja pegada abajo; con `tall` puede subir hasta arriba, sin pasar la zona segura.
+            tall ? 'max-h-[calc(100dvh-env(safe-area-inset-top))]' : 'max-h-[94dvh]',
+            'fixed inset-x-0 bottom-0 z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-[24px] bg-background px-6 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)] text-[17px] leading-normal text-ink shadow-(--a-up) outline-none [scrollbar-width:none]',
             'transition-[translate,opacity] duration-500 ease-(--a-ease) data-dragging:transition-none motion-reduce:transition-none',
             'data-ending-style:translate-y-[105%] data-starting-style:translate-y-[105%]',
             // Computadora: la ventana al centro, que sube un poco al abrir.
@@ -100,7 +103,7 @@ export function ASheet({ open, onClose, size = 'sm', children }: ASheetProps) {
           {/* La manija, para arrastrar hacia abajo (solo celular). La ✕ hace lo mismo para quien no arrastra. */}
           <div
             aria-hidden
-            className={cn('-mt-1 flex h-4 shrink-0 touch-none items-center justify-center lg:hidden', closable && 'cursor-grab')}
+            className={cn('-my-1.5 flex h-4 shrink-0 touch-none items-center justify-center lg:hidden', closable && 'cursor-grab')}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerEnd}
@@ -117,7 +120,7 @@ export function ASheet({ open, onClose, size = 'sm', children }: ASheetProps) {
 }
 
 /** «Paso x de N» si lo lleva, el título en Young Serif de 28 px, el texto de abajo y la ✕ en un círculo carbón si se puede cerrar. */
-export function ASheetHeader({ step, title, lead }: { step?: ReactNode; title: ReactNode; lead?: ReactNode }) {
+export function ASheetHeader({ step, title, lead, compact = false }: { step?: ReactNode; title: ReactNode; lead?: ReactNode; /** 24 px en celular, como las hojas del horario (Elegir lugar, «¿Te recordamos tu clase?»). */ compact?: boolean }) {
   const { closable, heading } = useSheet();
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
   // Si ya hay un campo con el foco dentro de la hoja (el código, por ejemplo), no se lo quita.
@@ -128,10 +131,13 @@ export function ASheetHeader({ step, title, lead }: { step?: ReactNode; title: R
   }, [heading]);
   return (
     <>
-      {step}
+      {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
+          `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
+      {compact ? null : step}
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
-          <Dialog.Title ref={heading} tabIndex={-1} className="font-heading text-[28px] leading-[1.1] text-ink outline-none">
+          {compact ? step : null}
+          <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] tracking-normal text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
             {title}
           </Dialog.Title>
           {lead ? <Dialog.Description className="text-[17px] leading-normal text-(--a-txt2)">{lead}</Dialog.Description> : null}

@@ -1,7 +1,7 @@
 import './_env';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
-import { eq } from 'drizzle-orm';
+import { asc, desc, eq, gte, lte } from 'drizzle-orm';
 import sharp from 'sharp';
 
 const URL = 'pglite:./.pglite-e2e';
@@ -74,6 +74,49 @@ async function main() {
       { id: randomUUID(), name: 'Sofía', lastName: 'Martínez', email: 'sofia@prueba.mx', ...datos },
       { id: randomUUID(), name: 'Carla', lastName: 'Rivas', email: 'carla@prueba.mx', ...datos },
     ]);
+
+    // El 2c: el horario real con sus clases (de hoy a 14 días), un paquete para Sofía y las alumnas de las pruebas de reservar.
+    const { seedBooking } = await import('../src/lib/booking/seed');
+    const { generateSessions } = await import('../src/lib/booking/clock');
+    const { grantPackage } = await import('../src/lib/booking/packages');
+    const { book } = await import('../src/lib/booking/book');
+    const { addDays, studioDate } = await import('../src/lib/booking/time');
+    const { classSession, creditMovement } = await import('../src/db/schema');
+    const ahora = new Date();
+    const hoy = studioDate(ahora);
+    const sistema = { kind: 'sistema' } as const;
+    await seedBooking(db);
+    await generateSessions(db, ahora);
+    const [sofia] = await db.select({ id: student.id }).from(student).where(eq(student.email, 'sofia@prueba.mx'));
+    await grantPackage(db, sistema, { studentId: sofia.id, typeKey: '12' }, ahora);
+    // Sofía ya tiene una reserva (la última clase de la semana): así tiene «Tu próxima clase» y sus reservas no son la primera.
+    const [ultima] = await db.select({ id: classSession.id }).from(classSession).where(lte(classSession.localDate, addDays(hoy, 6))).orderBy(desc(classSession.startsAt)).limit(1);
+    await book(db, { kind: 'alumna', id: sofia.id }, { studentId: sofia.id, classId: ultima.id }, ahora);
+    const otra = (email: string, name: string) => ({ id: randomUUID(), name, lastName: 'Prueba', email, ...datos });
+    for (const ancho of ['cel', 'compu']) {
+      // Su correo no es nueva-…: ese lo usa la cuenta nueva de entrar.alumna.ts (2b), que tiene que no existir.
+      const nueva = otra(`primera-${ancho}@prueba.mx`, 'Nueva');
+      const lucia = otra(`sinclases-${ancho}@prueba.mx`, 'Lucía');
+      await db.insert(student).values([nueva, lucia]);
+      // Nueva: un paquete y ninguna reserva. Su primera reserva pregunta por los recordatorios.
+      await grantPackage(db, sistema, { studentId: nueva.id, typeKey: '12' }, ahora);
+      // Lucía tiene su paquete terminado a propósito: es de sin-clases.alumna.ts (y de las capturas del 2c), que miran el aviso.
+      const paqueteLucia = await grantPackage(db, sistema, { studentId: lucia.id, typeKey: '8' }, ahora);
+      await db.insert(creditMovement).values({ packageId: paqueteLucia, studentId: lucia.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: sus 8 clases ya tomadas' });
+    }
+    // Nora nunca ha tenido paquete. Sus pruebas solo miran: la comparten los dos anchos.
+    await db.insert(student).values(otra('nunca@prueba.mx', 'Nora'));
+
+    // Dos clases con un solo lugar libre (4 de 5 ocupados), para probar «Esta clase está llena.» (reservar.alumna.ts):
+    // la última clase del tercer y del cuarto día con clases desde mañana, una por ancho. Se ven como «Último lugar».
+    const fechas = (await db.selectDistinct({ d: classSession.localDate }).from(classSession).where(gte(classSession.localDate, addDays(hoy, 1))).orderBy(asc(classSession.localDate))).map((r) => r.d);
+    const relleno = Array.from({ length: 4 }, (_, i) => otra(`relleno${i + 1}@prueba.mx`, 'Relleno'));
+    await db.insert(student).values(relleno);
+    for (const r of relleno) await grantPackage(db, sistema, { studentId: r.id, typeKey: '12' }, ahora);
+    for (const fecha of [fechas[2], fechas[3]]) {
+      const [clase] = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(desc(classSession.startsAt)).limit(1);
+      for (const r of relleno) await book(db, { kind: 'alumna', id: r.id }, { studentId: r.id, classId: clase.id }, ahora);
+    }
 
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });

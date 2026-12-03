@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, milestonesReached, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
+import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, fitsSamePackage, freezeProblem, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -140,6 +140,19 @@ describe('lista de espera (regla 7)', () => {
   });
 });
 
+describe('por turnos o para todas (regla 7, 2e-espera)', () => {
+  const clase = studioInstant('2026-12-02', '18:00');
+  const R = { esperaDejaDeOfrecerMinutos: 60, esperaSinTurnos: false };
+  it('por turnos mientras falten más de N minutos; después, para todas', () => {
+    expect(modoEspera(clase, studioInstant('2026-12-02', '16:59'), R)).toBe('turnos');
+    expect(modoEspera(clase, studioInstant('2026-12-02', '17:00'), R)).toBe('todas');
+    expect(modoEspera(clase, studioInstant('2026-12-02', '15:30'), { ...R, esperaDejaDeOfrecerMinutos: 180 })).toBe('todas');
+  });
+  it('con «sin turnos», siempre para todas', () => {
+    expect(modoEspera(clase, studioInstant('2026-11-30', '08:00'), { ...R, esperaSinTurnos: true })).toBe('todas');
+  });
+});
+
 describe('reformer sugerido (regla 11)', () => {
   const todos = [1, 2, 3, 4, 5];
   it('la primera vez, el libre más cercano al centro', () => {
@@ -212,5 +225,25 @@ describe('metas (regla 12)', () => {
     expect(milestonesReached(9, 10, R.metas)).toEqual([10]);
     expect(milestonesReached(10, 11, R.metas)).toEqual([]);
     expect(milestonesReached(8, 26, R.metas)).toEqual([10, 25]);
+  });
+});
+
+describe('cambiar de clase: cabe en el mismo paquete (regla 5)', () => {
+  it('dentro de su vigencia y fuera de sus pausas', () => {
+    const a = pkg({ id: 'a', expiresOn: '2026-11-30', pauses: [{ from: '2026-11-25', to: '2026-11-26' }] });
+    expect(fitsSamePackage([a], 'a', '2026-11-24', {}, R)).toBe(true);
+    expect(fitsSamePackage([a], 'a', '2026-11-25', {}, R)).toBe(false);
+    expect(fitsSamePackage([a], 'a', '2026-12-01', {}, R)).toBe(false);
+    expect(fitsSamePackage([a], 'otro', '2026-11-24', {}, R)).toBe(false);
+  });
+
+  it('con saldo en cero también: no usa otra clase', () => {
+    expect(fitsSamePackage([pkg({ id: 'a', balance: 0 })], 'a', '2026-11-24', {}, R)).toBe(true);
+  });
+
+  it('el Ilimitado, sin pasar del tope del día (sin contar la que deja)', () => {
+    const i = pkg({ id: 'i', classes: null, balance: 0 });
+    expect(fitsSamePackage([i], 'i', '2026-11-24', {}, R)).toBe(true);
+    expect(fitsSamePackage([i], 'i', '2026-11-24', { i: 1 }, R)).toBe(false);
   });
 });

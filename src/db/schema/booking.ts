@@ -29,7 +29,7 @@ export const student = pgTable(
     healthAskedAt: ts('health_asked_at'),
     /** Desde cuándo es alumna (día de Cancún). Se llena al completar sus datos. */
     memberSince: date('member_since'),
-    /** Cuándo le salió el aviso de «sin clases» (sale una sola vez). Vacío si no le ha salido. Lo usa el 2c. */
+    /** Cuándo le salió por última vez el aviso de «sin clases». Le vuelve a tocar si después recibe un paquete (2c, lectura 9). */
     noClassesNoticeAt: ts('no_classes_notice_at'),
     /** Cómo prefiere ver el horario: 'dia' o 'semana'. Vacío si no ha elegido. Lo usa el 2c. */
     scheduleView: text('schedule_view', { enum: ['dia', 'semana'] }),
@@ -291,7 +291,10 @@ export const freezeRequest = pgTable(
   ],
 );
 
-/** La bandeja de la campana de la alumna. El 2e le agrega los envíos por correo y app. */
+/**
+ * La bandeja de la campana de la alumna. Cada aviso entra aquí en la misma transacción que lo causa (2a);
+ * después el ciclo de envíos (src/lib/avisos/entrega.ts) lo manda por correo y por la app.
+ */
 export const studentNotification = pgTable(
   'student_notification',
   {
@@ -309,6 +312,20 @@ export const studentNotification = pgTable(
     dedupeKey: text('dedupe_key').notNull(),
     readAt: ts('read_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
+    /** Cuándo lo tomó una vuelta de envíos (para que dos vueltas a la vez no lo manden dos veces). */
+    claimedAt: ts('claimed_at'),
+    /** Cuándo terminó su envío: salió, estaba apagado o ya no servía. Vacío: falta mandarlo. */
+    deliveredAt: ts('delivered_at'),
+    /** Cómo salió por correo y por la app (EmailResult y PushResult en src/lib/avisos/canales.ts). */
+    emailResult: text('email_result'),
+    pushResult: text('push_result'),
   },
-  (t) => [uniqueIndex('student_notification_dedupe_idx').on(t.studentId, t.dedupeKey), index('student_notification_inbox_idx').on(t.studentId, t.createdAt)],
+  (t) => [
+    uniqueIndex('student_notification_dedupe_idx').on(t.studentId, t.dedupeKey),
+    index('student_notification_inbox_idx').on(t.studentId, t.createdAt),
+    // Lo que falta mandar: el ciclo lo busca cada minuto.
+    index('student_notification_pending_idx').on(t.createdAt).where(sql`${t.deliveredAt} is null`),
+    check('student_notification_email_result_check', sql`${t.emailResult} in ('enviado', 'fallo', 'apagado', 'no_aplica', 'vencido', 'no_hizo_falta')`),
+    check('student_notification_push_result_check', sql`${t.pushResult} in ('enviado', 'fallo', 'apagado', 'no_aplica', 'vencido', 'sin_aparato')`),
+  ],
 );

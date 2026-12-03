@@ -163,12 +163,12 @@ describe('cambiar de clase', () => {
   });
 
   it('si esperaba en la fila de la clase nueva, sale de ella al cambiarse', async () => {
-    // Una clase dentro de la última hora: el lugar que se libera ya no se ofrece a la fila.
+    // Una clase dentro de la última hora: el lugar que se libera ya no se aparta (es para todas).
     const temprano = at('2026-11-23', '09:00');
     const pronto = await makeClass(db, studio, '2026-11-23', '10:45');
     const llenas = await fillClass(db, pronto, temprano);
     const w = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: pronto }, temprano);
-    await cancelBooking(db, alumna(llenas[0].studentId), { studentId: llenas[0].studentId, bookingId: llenas[0].bookingId }, NOW);
+    await cancelBooking(db, alumna(llenas[0].studentId), { studentId: llenas[0].studentId, bookingId: llenas[0].bookingId, expected: 'tarde' }, NOW);
     const r = await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva, toClassId: pronto }, NOW);
     expect(r.reformerId).toBe(llenas[0].reformerId);
     const [e] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, w.entryId));

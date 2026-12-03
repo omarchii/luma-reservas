@@ -14,4 +14,4 @@ export const TERMS_URL = `${web}/terminos`;
 export const PRIVACY_URL = `${web}/privacidad`;
 
 /** Versión de arranque del permiso de salud (su texto está en `textosLegales`). */
-export const HEALTH_CONSENT_VERSION = '2026-11';
+export const HEALTH_CONSENT_VERSION = '2026-12';

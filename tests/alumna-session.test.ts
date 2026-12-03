@@ -57,7 +57,7 @@ beforeEach(async () => {
   state.action = false;
 });
 
-const { getAlumna, requireAlumna } = await import('@/lib/alumna/session');
+const { alumnaSessionId, getAlumna, requireAlumna } = await import('@/lib/alumna/session');
 const { runAlumnaAction, SESSION_CLOSED } = await import('@/lib/alumna/action');
 const { saveProfileAction } = await import('@/app/alumna/_acciones/perfil');
 const { entryStateAction } = await import('@/app/alumna/_acciones/entrada');
@@ -100,6 +100,13 @@ describe('la alumna de la sesión', () => {
   it('con sesión la lee de la base, con el paso que le falta', async () => {
     const id = await enter();
     expect(await getAlumna()).toMatchObject({ id, email: 'sofia@prueba.mx', firstTime: { key: 'datos', n: 1, of: 2 } });
+  });
+
+  it('el id de la sesión de esta petición, el mismo que está en la base', async () => {
+    expect(await alumnaSessionId()).toBeNull();
+    const id = await enter();
+    const [s] = await db.select().from(studentSession).where(eq(studentSession.userId, id));
+    expect(await alumnaSessionId()).toBe(s.id);
   });
 
   it('una cuenta desactivada deja de ser alguien en la siguiente petición, aunque su sesión siga en la base', async () => {

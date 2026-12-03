@@ -1,10 +1,11 @@
-import { addDays, dayMonth } from './time';
+import { addDays, dayMonth, studioTime, timeLabel } from './time';
 
 export type NoticeKind =
   | 'reserva_hecha'
   | 'reserva_cambiada'
   | 'recordatorio'
   | 'lugar_liberado'
+  | 'lugar_para_todas'
   | 'tiempo_acabado'
   | 'clase_cancelada'
   | 'pausa_aceptada'
@@ -18,6 +19,9 @@ export type Notice = { kind: NoticeKind; title: string; body: string; href: stri
 
 /** Cómo se nombra una clase en un aviso: "Lun 23 nov · 6:00 PM", "6:00 PM" y el nombre de la coach. */
 export type ClassLabel = { when: string; time: string; coach: string };
+
+/** La clave del aviso «Se acabó el tiempo» de una fila de espera. El 2e-espera la busca para saber que se le acabó el tiempo. */
+export const tiempoKey = (entryId: string) => `tiempo:${entryId}`;
 
 export const notices = {
   reservaHecha: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
@@ -45,19 +49,34 @@ export const notices = {
     href: '/mis-clases',
     dedupeKey: `recordatorio:${bookingId}`,
   }),
-  lugarLiberado: (entryId: string, classId: string, c: ClassLabel): Notice => ({
+  /**
+   * La oferta de la lista de espera. Dice hasta qué hora puede tomarla: si lee el aviso tarde, ya sabe que se le pasó
+   * (lectura 18 del plan del 2e). «Se acabó el tiempo» sigue solo en la app.
+   */
+  lugarLiberado: (entryId: string, classId: string, c: ClassLabel, expiresAt: Date): Notice => ({
     kind: 'lugar_liberado',
     title: 'Se liberó tu lugar',
-    body: `${c.when} con ${c.coach}`,
+    body: `${c.when} con ${c.coach}. Tienes hasta las ${timeLabel(studioTime(expiresAt))} para tomarlo.`,
     href: `/clase/${classId}`,
     dedupeKey: `liberado:${entryId}`,
+  }),
+  /**
+   * Para todas (2e-espera, lectura 17): el lugar no se aparta, es de quien lo reserve primero. Uno por cada vez que se
+   * libera un lugar (la clave lleva la hora). La clave empieza con la fila, como las de la oferta: la lee `vigencia.ts`.
+   */
+  lugarParaTodas: (entryId: string, classId: string, c: ClassLabel, now: Date): Notice => ({
+    kind: 'lugar_para_todas',
+    title: 'Se liberó un lugar',
+    body: `${c.when} con ${c.coach}. Es de quien lo reserve primero.`,
+    href: `/clase/${classId}`,
+    dedupeKey: `todas:${entryId}:${now.getTime()}`,
   }),
   tiempoAcabado: (entryId: string, classId: string, c: ClassLabel): Notice => ({
     kind: 'tiempo_acabado',
     title: 'Se acabó el tiempo',
     body: `${c.when} con ${c.coach}`,
     href: `/clase/${classId}`,
-    dedupeKey: `tiempo:${entryId}`,
+    dedupeKey: tiempoKey(entryId),
   }),
   claseCancelada: (bookingId: string, c: ClassLabel): Notice => ({
     kind: 'clase_cancelada',

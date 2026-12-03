@@ -12,12 +12,16 @@ import {
   ALUMNA_COOKIE_PREFIX,
   DISABLED_ALUMNA_AUTH_PATHS,
   NAME_MAX,
+  OTP_PER_MINUTE,
+  OTP_PER_MINUTE_PRUEBAS,
+  codesPerIp,
   createAlumnaAuth,
   fixedCode,
+  otpPerMinute,
   type AlumnaAuth,
 } from '@/lib/alumna-auth';
 import { createAuth } from '@/lib/auth';
-import { CODES_PER_EMAIL } from '@/lib/alumna/code-limit';
+import { CODES_PER_EMAIL, CODES_PER_IP, CODES_PER_IP_PRUEBAS } from '@/lib/alumna/code-limit';
 import { createTestDb } from './helpers/db';
 
 const BASE = 'http://reservas.localhost:3000';
@@ -209,6 +213,16 @@ describe('cuenta desactivada', () => {
     expect(await codeOf(entered)).toBe(ALUMNA_AUTH_ERRORS.inactive);
     expect(await db.select().from(studentSession)).toHaveLength(1);
   });
+
+  it('por ninguna vía abre sesión: la red de seguridad rechaza crearla con el error de cuenta en pausa', async () => {
+    await enter('sofia@prueba.mx');
+    await db.delete(studentSession);
+    const [s] = await db.update(student).set({ active: false }).where(eq(student.email, 'sofia@prueba.mx')).returning();
+    const { internalAdapter } = await auth.$context;
+
+    await expect(internalAdapter.createSession(s.id)).rejects.toMatchObject({ body: { code: ALUMNA_AUTH_ERRORS.inactive } });
+    expect(await db.select().from(studentSession)).toHaveLength(0);
+  });
 });
 
 describe('aparte de las cuentas del equipo', () => {
@@ -328,6 +342,79 @@ describe('Google con un correo sin verificar', () => {
   });
 });
 
+describe('Google con una cuenta en pausa', () => {
+  const ERROR_URL = '/entrar?volver=%2Fmis-clases';
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+  /**
+   * La vuelta de Google de punta a punta, por la ruta de verdad (/callback/google), sin red: solo se cambia el canje
+   * del código, que le daría a Google, por un id_token sin firmar con el perfil (Better Auth lo decodifica sin
+   * revisar la firma: la confianza viene del canje con el secreto). El estado y su cookie son los de /sign-in/social.
+   */
+  async function backFromGoogle(email: string, query: Record<string, string> = { code: 'codigo-de-google' }) {
+    process.env.GOOGLE_CLIENT_ID = 'id-de-prueba';
+    process.env.GOOGLE_CLIENT_SECRET = 'secreto-de-prueba';
+    auth = createAlumnaAuth(db);
+    const ctx = await auth.$context;
+    const google = ctx.socialProviders.find((p) => p.id === 'google')!;
+    const idToken = `${b64({ alg: 'none' })}.${b64({ sub: `g-${email}`, email, email_verified: true, name: 'Sofía Prueba' })}.`;
+    google.validateAuthorizationCode = async () => ({ accessToken: 'acceso', idToken });
+
+    const started = await post('/sign-in/social', { provider: 'google', callbackURL: '/entrar?volver=%2Fmis-clases', errorCallbackURL: ERROR_URL });
+    expect(started.status).toBe(200);
+    const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!;
+    const cookie = started.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    n += 1;
+    const res = await auth.handler(
+      new Request(`${BASE}${ALUMNA_AUTH_PATH}/callback/google?${new URLSearchParams({ state, ...query })}`, {
+        headers: { cookie, 'x-real-ip': `10.2.0.${n % 250}` },
+      }),
+    );
+    const to = new URL(res.headers.get('location')!, BASE);
+    const sessionCookie = res.headers.getSetCookie().find((c) => c.startsWith(`${ALUMNA_COOKIE_PREFIX}.session_token=`) && !/=;|Max-Age=0/i.test(c));
+    return { status: res.status, to, sessionCookie };
+  }
+
+  it('regresa a Entrar con el error de cuenta en pausa, sin sesión ni cookie', async () => {
+    await enter('sofia@prueba.mx');
+    await db.delete(studentSession);
+    await db.update(student).set({ active: false }).where(eq(student.email, 'sofia@prueba.mx'));
+
+    const back = await backFromGoogle('sofia@prueba.mx');
+
+    expect(back.status).toBe(302);
+    expect(back.to.pathname).toBe('/entrar');
+    expect(back.to.searchParams.get('volver')).toBe('/mis-clases');
+    expect(back.to.searchParams.get('error')).toBe(ALUMNA_AUTH_ERRORS.inactive);
+    expect(back.sessionCookie).toBeUndefined();
+    expect(await db.select().from(studentSession)).toHaveLength(0);
+  });
+
+  it('una cuenta activa entra como antes', async () => {
+    await enter('sofia@prueba.mx');
+    await db.delete(studentSession);
+
+    const back = await backFromGoogle('sofia@prueba.mx');
+
+    expect(back.status).toBe(302);
+    expect(back.to.searchParams.get('error')).toBeNull();
+    expect(back.to.pathname).toBe('/entrar');
+    expect(back.sessionCookie).toBeDefined();
+    expect(await db.select().from(studentSession)).toHaveLength(1);
+  });
+
+  it('cualquier otro tropiezo con Google regresa con su propio error, no con el de pausa', async () => {
+    const denied = await backFromGoogle('sofia@prueba.mx', { error: 'access_denied' });
+    expect(denied.to.pathname).toBe('/entrar');
+    expect(denied.to.searchParams.get('error')).toBe('access_denied');
+
+    const noCode = await backFromGoogle('sofia@prueba.mx', {});
+    expect(noCode.to.searchParams.get('error')).toBeTruthy();
+    expect(noCode.to.searchParams.get('error')).not.toBe(ALUMNA_AUTH_ERRORS.inactive);
+    expect(await db.select().from(studentSession)).toHaveLength(0);
+  });
+});
+
 describe('código fijo para las pruebas de navegador', () => {
   it('fuera de producción, el código es el de ALUMNA_CODIGO_FIJO', async () => {
     process.env.ALUMNA_CODIGO_FIJO = '482917';
@@ -342,6 +429,101 @@ describe('código fijo para las pruebas de navegador', () => {
     // Fuera de una dirección local tampoco, aunque NODE_ENV no diga producción.
     expect(fixedCode({ NODE_ENV: 'staging', ALUMNA_HOST: 'reservas.lumapilates.mx', ALUMNA_CODIGO_FIJO: '482917' })).toBeUndefined();
     expect(fixedCode({ NODE_ENV: 'staging', ALUMNA_HOST: 'reservas.localhost:3100', ALUMNA_CODIGO_FIJO: '482917' })).toBe('482917');
+  });
+
+  it('el límite de códigos por IP sube a 200 solo cuando vale el código fijo', () => {
+    // Sin código fijo, o donde se ignora (producción, código mal escrito, dirección no local), sigue en 20.
+    expect(codesPerIp({ NODE_ENV: 'test' })).toBe(CODES_PER_IP);
+    expect(codesPerIp({ NODE_ENV: 'production', ALUMNA_CODIGO_FIJO: '482917' })).toBe(CODES_PER_IP);
+    expect(codesPerIp({ NODE_ENV: 'production', ALUMNA_HOST: 'reservas.localhost:3100', ALUMNA_CODIGO_FIJO: '482917' })).toBe(CODES_PER_IP);
+    expect(codesPerIp({ NODE_ENV: 'test', ALUMNA_CODIGO_FIJO: 'abc' })).toBe(CODES_PER_IP);
+    expect(codesPerIp({ NODE_ENV: 'staging', ALUMNA_HOST: 'reservas.lumapilates.mx', ALUMNA_CODIGO_FIJO: '482917' })).toBe(CODES_PER_IP);
+    expect(CODES_PER_IP).toBe(20);
+    // Con el código fijo de las pruebas de navegador, en una dirección local.
+    expect(codesPerIp({ NODE_ENV: 'test', ALUMNA_HOST: 'reservas.localhost:3100', ALUMNA_CODIGO_FIJO: '482917' })).toBe(CODES_PER_IP_PRUEBAS);
+  });
+
+  it('el de peticiones por minuto al pedir código y al entrar, también', () => {
+    expect(otpPerMinute({ NODE_ENV: 'test' })).toBe(OTP_PER_MINUTE);
+    expect(otpPerMinute({ NODE_ENV: 'production', ALUMNA_HOST: 'reservas.localhost:3100', ALUMNA_CODIGO_FIJO: '482917' })).toBe(OTP_PER_MINUTE);
+    expect(otpPerMinute({ NODE_ENV: 'test', ALUMNA_CODIGO_FIJO: 'abc' })).toBe(OTP_PER_MINUTE);
+    expect(otpPerMinute({ NODE_ENV: 'staging', ALUMNA_HOST: 'reservas.lumapilates.mx', ALUMNA_CODIGO_FIJO: '482917' })).toBe(OTP_PER_MINUTE);
+    expect(OTP_PER_MINUTE).toBe(20);
+    expect(otpPerMinute({ NODE_ENV: 'test', ALUMNA_HOST: 'reservas.localhost:3100', ALUMNA_CODIGO_FIJO: '482917' })).toBe(OTP_PER_MINUTE_PRUEBAS);
+  });
+
+  describe('desde una sola IP', () => {
+    // El límite del plugin (20 por minuto y por IP) se cruzaría antes: el pedido 21 va un minuto después.
+    // El de códigos (src/lib/alumna/code-limit.ts) cuenta 15 minutos.
+    const fromOneIp = (email: string) =>
+      auth.handler(
+        new Request(`${BASE}${ALUMNA_AUTH_PATH}/email-otp/send-verification-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: BASE, 'x-real-ip': '10.9.9.9' },
+          body: JSON.stringify({ email, type: 'sign-in' }),
+        }),
+      );
+    async function askTwentyOneCodes({ sameMinute = false } = {}) {
+      for (let i = 0; i < CODES_PER_IP; i++) expect((await fromOneIp(`alumna${i}@prueba.mx`)).status).toBe(200);
+      if (!sameMinute) vi.setSystemTime(Date.now() + 61_000);
+      return fromOneIp('una-mas@prueba.mx');
+    }
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('sin código fijo, no pasa de 20 códigos', async () => {
+      const res = await askTwentyOneCodes();
+      expect(res.status).toBe(429);
+      expect(await codeOf(res)).toBe(ALUMNA_AUTH_ERRORS.tooManyCodes);
+    });
+
+    it('con el código fijo de las pruebas, sí', async () => {
+      process.env.ALUMNA_CODIGO_FIJO = '482917';
+      auth = createAlumnaAuth(db);
+      expect((await askTwentyOneCodes()).status).toBe(200);
+    });
+
+    it('sin código fijo, Better Auth corta el pedido 21 del mismo minuto', async () => {
+      const res = await askTwentyOneCodes({ sameMinute: true });
+      expect(res.status).toBe(429);
+      expect(await codeOf(res)).not.toBe(ALUMNA_AUTH_ERRORS.tooManyCodes);
+    });
+
+    it('con el código fijo de las pruebas, ese tampoco', async () => {
+      process.env.ALUMNA_CODIGO_FIJO = '482917';
+      auth = createAlumnaAuth(db);
+      expect((await askTwentyOneCodes({ sameMinute: true })).status).toBe(200);
+    });
+
+    // Entrar es otra ruta con su propio límite por minuto: la que daba 429 en las pruebas de navegador.
+    const signInFromOneIp = (email: string, otp: string) =>
+      auth.handler(
+        new Request(`${BASE}${ALUMNA_AUTH_PATH}/sign-in/email-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: BASE, 'x-real-ip': '10.9.9.9' },
+          body: JSON.stringify({ email, otp }),
+        }),
+      );
+    /** 20 entradas con un código que no sirve (cada una con su correo) y la 21 con el código que llegó. */
+    async function enterTwentyOneTimes() {
+      for (let i = 0; i < OTP_PER_MINUTE; i++) expect((await signInFromOneIp(`alumna${i}@prueba.mx`, '000000')).status).not.toBe(429);
+      expect((await fromOneIp('sofia@prueba.mx')).status).toBe(200);
+      return signInFromOneIp('sofia@prueba.mx', lastCode());
+    }
+
+    it('sin código fijo, Better Auth corta la entrada 21 del mismo minuto', async () => {
+      expect((await enterTwentyOneTimes()).status).toBe(429);
+    });
+
+    it('con el código fijo de las pruebas, la entrada 21 pasa', async () => {
+      process.env.ALUMNA_CODIGO_FIJO = '482917';
+      auth = createAlumnaAuth(db);
+      expect((await enterTwentyOneTimes()).status).toBe(200);
+    });
   });
 });
 

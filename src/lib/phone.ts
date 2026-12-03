@@ -8,6 +8,8 @@ export type { CountryCode };
 export const HOME_COUNTRY: CountryCode = 'MX';
 /** Arriba de la lista, antes del resto por orden alfabético. */
 const FIRST: CountryCode[] = ['MX', 'US', 'CA'];
+/** Cuántos países van arriba: ahí se pone la línea de separación (solo con la lista completa, sin buscar). */
+export const FIRST_COUNT = FIRST.length;
 
 /** Un número completo tiene hasta 15 dígitos con todo y lada de país (E.164). */
 const MAX_DIGITS = 15;
@@ -64,6 +66,16 @@ export function countryOptions(): CountryOption[] {
   const all = getCountries().map((code) => ({ code, name: names.of(code) ?? code, calling: callingCode(code) }));
   const rest = all.filter((c) => !FIRST.includes(c.code)).sort((a, b) => a.name.localeCompare(b.name, 'es'));
   return [...FIRST.map((f) => all.find((c) => c.code === f)!), ...rest];
+}
+
+const plain = (v: string) => v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
+/** Busca en la lista sin acentos ni mayúsculas, por nombre o por lada («52», «+52»). Sin texto, la lista tal cual. */
+export function filterCountries(options: CountryOption[], query: string): CountryOption[] {
+  const q = plain(query).replace(/^\+/, '').trim();
+  if (!q) return options;
+  const isNumber = /^\d+$/.test(q);
+  return options.filter((o) => (isNumber ? o.calling.startsWith(q) : plain(o.name).includes(q)));
 }
 
 /** El WhatsApp guardado (dígitos con lada) como se lee: "+52 998 407 8307". */

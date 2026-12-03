@@ -35,11 +35,23 @@ export const aButton = cva(
   },
 );
 
-type Props = React.ComponentProps<'button'> & VariantProps<typeof aButton> & { loading?: boolean };
+type Props = React.ComponentProps<'button'> &
+  VariantProps<typeof aButton> & {
+    loading?: boolean;
+    /** El botón que falló: aro tierra (o borde tierra si es de contorno). Su aviso va abajo con <AButtonError>. */
+    failed?: boolean;
+  };
 
-export function AButton({ className, variant, size, block, loading = false, disabled, type = 'button', children, onClick, ...props }: Props) {
+export function AButton({ className, variant, size, block, loading = false, failed = false, disabled, type = 'button', children, onClick, ...props }: Props) {
   return (
-    <button type={type} className={cn(aButton({ variant, size, block }), className)} disabled={disabled} aria-disabled={loading || undefined} aria-busy={loading || undefined} onClick={(e) => (loading ? e.preventDefault() : onClick?.(e))} {...props}>
+    <button
+      type={type}
+      className={cn(aButton({ variant, size, block }), failed && (variant === 'outline' ? 'border-em focus-visible:ring-em' : 'ring-2 ring-em ring-offset-2 ring-offset-background focus-visible:ring-em'), className)}
+      disabled={disabled}
+      aria-disabled={loading || undefined}
+      aria-busy={loading || undefined}
+      data-failed={failed || undefined}
+      onClick={(e) => (loading ? e.preventDefault() : onClick?.(e))} {...props}>
       {loading ? <Spinner className="size-5 border-2 border-current/30 border-t-current" /> : null}
       {children}
     </button>

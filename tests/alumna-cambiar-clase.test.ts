@@ -1,0 +1,125 @@
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { booking } from '@/db/schema';
+import { cambiarClase, loadCambio } from '@/lib/alumna/cambiar-clase';
+import { book } from '@/lib/booking/book';
+import { cancelClass } from '@/lib/booking/class-cancel';
+import { balanceOf } from '@/lib/booking/core';
+import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
+import { grantPackage } from '@/lib/booking/packages';
+import { UserFacingError } from '@/lib/errors';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+
+/** Lunes 23 de noviembre: el horario va del 23 al 30. */
+const NOW = at('2026-11-23', '10:00');
+const SEMANA = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30'];
+let db: Db;
+let studio: Studio;
+let sofia: string;
+let pkg: string;
+let from: string;
+let reserva: string;
+const statusOf = async (id: string) => (await db.select({ s: booking.status }).from(booking).where(eq(booking.id, id)))[0].s;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  studio = await makeStudio(db);
+  sofia = await makeStudent(db);
+  pkg = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+  from = await makeClass(db, studio, '2026-11-25', '18:00');
+  reserva = (await book(db, alumna(sofia), { studentId: sofia, classId: from }, NOW)).bookingId;
+});
+
+describe('qué fechas le sirven para cambiarse', () => {
+  it('todo lo que ya se puede reservar y cabe en su paquete', async () => {
+    expect(await loadCambio(db, sofia, reserva, NOW)).toEqual({
+      bookingId: reserva,
+      desde: { classId: from, date: '2026-11-25', time: '18:00', reformer: 3 },
+      cerrado: null,
+      fechas: SEMANA,
+    });
+  });
+
+  it('sin los días de una pausa aceptada ni los que pasan de su vencimiento', async () => {
+    const r = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: pkg, fromDate: '2026-11-27', toDate: '2026-11-28', reason: 'viaje' }, NOW);
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    expect((await loadCambio(db, sofia, reserva, NOW))?.fechas).toEqual(SEMANA.filter((d) => d !== '2026-11-27' && d !== '2026-11-28'));
+    const ana = await makeStudent(db, 'Ana');
+    // Vence el 26.
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-10-27' }, NOW);
+    const b = await book(db, alumna(ana), { studentId: ana, classId: from }, NOW);
+    expect((await loadCambio(db, ana, b.bookingId, NOW))?.fechas).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26']);
+  });
+
+  it('con el Ilimitado, sin los días en que ya tiene otra clase (el de la que deja sí)', async () => {
+    const vero = await makeStudent(db, 'Vero');
+    await grantPackage(db, SISTEMA, { studentId: vero, typeKey: 'ilimitado' }, NOW);
+    const b = await book(db, alumna(vero), { studentId: vero, classId: from }, NOW);
+    await book(db, alumna(vero), { studentId: vero, classId: await makeClass(db, studio, '2026-11-26', '07:00') }, NOW);
+    expect((await loadCambio(db, vero, b.bookingId, NOW))?.fechas).toEqual(SEMANA.filter((d) => d !== '2026-11-26'));
+  });
+
+  it('dentro de las 6 horas ya no se puede, y lo dice', async () => {
+    expect((await loadCambio(db, sofia, reserva, at('2026-11-25', '12:01')))?.cerrado).toBe('Faltan menos de 6 horas para tu clase, así que ya no se puede cambiar.');
+  });
+
+  it('si la clase ya empezó, lo dice y no ofrece fechas', async () => {
+    expect(await loadCambio(db, sofia, reserva, at('2026-11-25', '18:05'))).toMatchObject({ cerrado: 'Esta clase ya empezó.', fechas: [] });
+  });
+
+  it('si el estudio canceló la clase, nada', async () => {
+    await cancelClass(db, SISTEMA, { classId: from }, NOW);
+    expect(await loadCambio(db, sofia, reserva, NOW)).toBeNull();
+  });
+
+  it('una reserva que no es suya o que no existe, nada', async () => {
+    const mariana = await makeStudent(db, 'Mariana');
+    expect(await loadCambio(db, mariana, reserva, NOW)).toBeNull();
+    expect(await loadCambio(db, sofia, 'nada', NOW)).toBeNull();
+  });
+});
+
+describe('cambiar de clase desde la app', () => {
+  it('suelta una y toma la otra, sin usar otra clase', async () => {
+    const to = await makeClass(db, studio, '2026-11-26', '07:00');
+    const r = await cambiarClase(db, sofia, { bookingId: reserva, toClassId: to }, NOW);
+    expect(r).toMatchObject({ kind: 'hecho', classId: to, date: '2026-11-26', time: '07:00' });
+    expect(await statusOf(reserva)).toBe('cancelada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+  });
+
+  it('si la nueva se llenó o le ganaron el lugar, se queda con la que tenía', async () => {
+    const llena = await makeClass(db, studio, '2026-11-26', '07:00');
+    await fillClass(db, llena, NOW);
+    expect(await cambiarClase(db, sofia, { bookingId: reserva, toClassId: llena }, NOW)).toEqual({ kind: 'tomado', llena: true });
+    const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    const mariana = await makeStudent(db, 'Mariana');
+    await grantPackage(db, SISTEMA, { studentId: mariana, typeKey: '12' }, NOW);
+    const m = await book(db, alumna(mariana), { studentId: mariana, classId: otra }, NOW);
+    expect(await cambiarClase(db, sofia, { bookingId: reserva, toClassId: otra, reformerId: m.reformerId }, NOW)).toEqual({ kind: 'tomado', llena: false });
+    expect(await statusOf(reserva)).toBe('reservada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+  });
+
+  it('solo lo suyo, y con datos que tengan sentido', async () => {
+    const to = await makeClass(db, studio, '2026-11-26', '07:00');
+    const mariana = await makeStudent(db, 'Mariana');
+    await expect(cambiarClase(db, mariana, { bookingId: reserva, toClassId: to }, NOW)).rejects.toThrow('No encontramos esa reserva.');
+    await expect(cambiarClase(db, sofia, { bookingId: reserva }, NOW)).rejects.toBeInstanceOf(UserFacingError);
+    // Lo que diga zod le llega tal cual: siempre en español.
+    const raros: [unknown, string][] = [
+      [{ bookingId: reserva, toClassId: to, reformerId: null }, 'Elige un lugar.'],
+      [{ bookingId: reserva, toClassId: to, reformerId: '' }, 'Elige un lugar.'],
+      [undefined, 'Elige tu nueva clase.'],
+      [null, 'Elige tu nueva clase.'],
+    ];
+    for (const [raw, msg] of raros) {
+      const err = await cambiarClase(db, sofia, raw, NOW).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UserFacingError);
+      expect((err as Error).message).toBe(msg);
+    }
+    expect(await statusOf(reserva)).toBe('reservada');
+  });
+});

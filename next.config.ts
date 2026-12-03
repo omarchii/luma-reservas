@@ -4,7 +4,7 @@ import { securityHeaders } from "./src/lib/security-headers";
 const nextConfig: NextConfig = {
   // Sin el botón de Next en desarrollo: abajo tapaba la foto del menú o el botón "Más" (los errores siguen saliendo).
   devIndicators: false,
-  serverExternalPackages: ["@electric-sql/pglite"],
+  serverExternalPackages: ["@electric-sql/pglite", "web-push"],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders() },

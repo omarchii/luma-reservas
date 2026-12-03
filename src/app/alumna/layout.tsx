@@ -6,7 +6,7 @@ import './alumna.css';
 // Todo lo de src/app/alumna se sirve por la dirección de la alumna, sin este prefijo (src/proxy.ts).
 export const metadata: Metadata = {
   title: { default: 'LÜMA Pilates', template: '%s · LÜMA Pilates' },
-  description: 'Reserva tu clase de Pilates Reformer en Cancún.',
+  description: 'Reserva tus clases de Pilates Reformer en LÜMA, Cancún.',
   // El link del manifiesto ya lo pone src/app/manifest.ts en todas las páginas; por esta dirección apunta al de la alumna.
   // En iPhone, instalada: se abre sin la barra de Safari y con este nombre bajo el ícono.
   appleWebApp: { capable: true, title: 'LÜMA', statusBarStyle: 'default' },

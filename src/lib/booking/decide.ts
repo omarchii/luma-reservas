@@ -50,6 +50,16 @@ export function pickPackage(packages: PackageView[], date: string, usedThatDay: 
 }
 
 /**
+ * Regla 5: ¿cabe en el mismo paquete una clase de esa fecha al cambiarse? Dentro de su vigencia y fuera de sus
+ * pausas, aunque su saldo esté en cero (no usa otra clase). En el Ilimitado, sin pasar del tope del día, que es
+ * por alumna: `usedThatDay` ya deja fuera la reserva que suelta.
+ */
+export function fitsSamePackage(packages: PackageView[], packageId: string, date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): boolean {
+  const pkg = packages.find((p) => p.id === packageId);
+  return !!pkg && coversDate(pkg, date) && (pkg.classes !== null || unlimitedUsed(packages, usedThatDay) < rules.ilimitadoPorDia);
+}
+
+/**
  * El orden de la regla 1, el mismo para reservar (`pickPackage`), Mis clases y Congelar:
  * el que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
  */
@@ -60,12 +70,17 @@ function ordenRegla1(a: PackageView, b: PackageView): number {
 const conClases = (p: PackageView) => p.classes === null || p.balance > 0;
 
 /**
- * Sus paquetes vigentes (no han vencido; el día que vence todavía cuenta) en el orden de la regla 1:
- * primero los que tienen clases (o el Ilimitado), después los que ya no. El primero es el que está usando.
+ * Sus paquetes vigentes (no han vencido; el día que vence todavía cuenta), en este orden:
+ * primero los que tienen clases (o el Ilimitado), después los que ya no. Dentro de cada grupo, primero
+ * los que sirven hoy (`coversDate`: ya empezaron y hoy no están en pausa) y después los que no; y entre
+ * esos, el orden de la regla 1. Así el primero es el que está usando hoy, el mismo con el que reservaría
+ * una clase de hoy, y no uno que vence antes pero todavía no empieza o está en pausa.
  */
 export function paquetesVigentes<P extends PackageView>(pkgs: P[], today: string): P[] {
   const vigentes = pkgs.filter((p) => p.expiresOn >= today).sort(ordenRegla1);
-  return [...vigentes.filter(conClases), ...vigentes.filter((p) => !conClases(p))];
+  const sirveHoy = (p: P) => coversDate(p, today);
+  const conHoyPrimero = (grupo: P[]) => [...grupo.filter(sirveHoy), ...grupo.filter((p) => !sirveHoy(p))];
+  return [...conHoyPrimero(vigentes.filter(conClases)), ...conHoyPrimero(vigentes.filter((p) => !conClases(p)))];
 }
 
 /** El paquete que está usando: el primero de `paquetesVigentes`, o null. */
@@ -118,6 +133,14 @@ export function cancelKind(startsAt: Date, now: Date, rules: Pick<BookingRules, 
 /** Regla 7: un lugar libre se ofrece a la lista de espera mientras falten más de N minutos. */
 export function canOffer(startsAt: Date, now: Date, rules: Pick<BookingRules, 'esperaDejaDeOfrecerMinutos'>): boolean {
   return startsAt.getTime() - now.getTime() > rules.esperaDejaDeOfrecerMinutos * MIN;
+}
+
+/**
+ * Regla 7, con lo decidido el 2026-12-02 (2e-espera, lectura 17): por turnos mientras falten más de
+ * `esperaDejaDeOfrecerMinutos`; después, o siempre con `esperaSinTurnos`, el lugar que se libera es para todas.
+ */
+export function modoEspera(startsAt: Date, now: Date, rules: Pick<BookingRules, 'esperaDejaDeOfrecerMinutos' | 'esperaSinTurnos'>): 'turnos' | 'todas' {
+  return !rules.esperaSinTurnos && canOffer(startsAt, now, rules) ? 'turnos' : 'todas';
 }
 
 /**

@@ -6,7 +6,7 @@ import { emailOTP } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
-import { createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
+import { CODES_PER_IP, CODES_PER_IP_PRUEBAS, createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
 import { alumnaOrigin } from '@/lib/alumna/host';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { IP_HEADER, clientIp } from '@/lib/client-ip';
@@ -85,8 +85,26 @@ export function fixedCode(env: Env = process.env): string | undefined {
   }
 }
 
+/**
+ * Cuántos códigos se pueden pedir desde una IP: 200 solo cuando vale el código fijo de las pruebas (la misma
+ * condición que fixedCode: nunca en producción ni fuera de una dirección local); si no, 20.
+ */
+export function codesPerIp(env: Env = process.env): number {
+  return fixedCode(env) ? CODES_PER_IP_PRUEBAS : CODES_PER_IP;
+}
+
+/** Peticiones por minuto y por IP al pedir código y al entrar (límite de Better Auth, en la base). */
+export const OTP_PER_MINUTE = 20;
+/** Solo con el código fijo: las pruebas de navegador del 2b y el 2c entran más de 20 veces en un minuto, desde la misma IP. */
+export const OTP_PER_MINUTE_PRUEBAS = 200;
+
+/** El de cada minuto, con la misma condición que codesPerIp. */
+export function otpPerMinute(env: Env = process.env): number {
+  return fixedCode(env) ? OTP_PER_MINUTE_PRUEBAS : OTP_PER_MINUTE;
+}
+
 export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter } = {}) {
-  const limiter = opts.codeLimiter ?? createCodeLimiter();
+  const limiter = opts.codeLimiter ?? createCodeLimiter({ perIp: codesPerIp() });
   const google = googleConfig();
   const fixed = fixedCode();
 
@@ -122,10 +140,15 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
       },
       session: {
         create: {
-          // Red de seguridad para Google: una cuenta desactivada no abre sesión.
+          // Red de seguridad para Google (y para cualquier otra vía): una cuenta desactivada no abre sesión.
+          // Se lanza el error en vez de regresar `false`: la sesión tampoco se crea, y la vuelta de Google
+          // (better-auth/dist/api/routes/callback.mjs, el catch de handleOAuthUserInfo) convierte un APIError con
+          // `code` en `?error=<code>` hacia el errorCallbackURL. Con `false` llegaba un genérico (unable_to_create_session)
+          // y Entrar no podía decirle que su cuenta está en pausa. Su identidad ya la comprobó Google: decírselo no revela nada.
           before: async (s) => {
             const [row] = await database.select({ active: student.active }).from(student).where(eq(student.id, s.userId));
-            if (!row || !row.active) return false;
+            if (!row) return false;
+            if (!row.active) throw new APIError('FORBIDDEN', { code: ALUMNA_AUTH_ERRORS.inactive, message: 'Cuenta desactivada' });
           },
         },
       },
@@ -182,8 +205,8 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         // Cifrado con BETTER_AUTH_SECRET: quien lea solo la base no ve el código. (Un hash sin sal de 6 números
         // se revierte probando el millón de combinaciones.)
         storeOTP: 'encrypted',
-        // Por IP y por ruta (pedir código y entrar), cada minuto.
-        rateLimit: { window: 60, max: 20 },
+        // Por IP y por ruta (pedir código y entrar), cada minuto. Más solo con el código fijo de las pruebas.
+        rateLimit: { window: 60, max: otpPerMinute() },
         // Mis datos › Cambiar correo: el código va al correo nuevo. No se pide otro al de antes: ya tiene su sesión.
         changeEmail: { enabled: true, verifyCurrentEmail: false },
         ...(fixed ? { generateOTP: () => fixed } : {}),

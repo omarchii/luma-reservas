@@ -16,7 +16,7 @@
 
 ## Avance de la ejecución (2026-12-01)
 
-**El servidor del 2d (tareas 1 a 10) está listo, probado y unido a `reservas-2` (`21dfab7`, 2026-12-01).** Faltan la tarea 11 (cambiar de clase, espera **C5**) y las pantallas (12 a 17, esperan a Fable y al 2c). C6 todavía no se cumple: falta la 11 y que el 2c esté unido hasta su tarea 15.
+**El servidor del 2d (tareas 1 a 11) está listo y probado.** Las tareas 1 a 10 se unieron a `reservas-2` en `21dfab7` (2026-12-01). La 11 se terminó el 2026-12-02 con el 2c ya unido y se une al cerrar esta sesión: eso cumple **C6**. Faltan las pantallas (12 a 17), que esperan a Fable.
 
 **Para la sesión que sigue: leer esta sección antes que nada.** Se ejecutó con subagent-driven-development: un agente por tarea (Opus en high) y otro aparte (Opus en high) que revisó contra el plan y la calidad. Las nueve tareas pasaron su revisión a la primera. En la 10, otro agente aparte revisó las tareas 1 a 9 juntas contra el plan y la spec.
 
@@ -33,7 +33,9 @@
 | 9 Con Postgres real | Hecha y revisada | `55d4f7a` |
 | 10 Revisión del servidor | Hecha: los siete puntos de la revisión en verde y un arreglo (abajo) | `6dda8d6` |
 | Unión a `reservas-2` (servidor, 1 a 10) | 2026-12-01, árbol idéntico al de `reservas-2d` probado; sin choque de migración (nadie más había unido una) | `21dfab7` |
-| 11 Cambiar de clase | Espera C5; al terminarla se vuelve a unir el servidor (cuenta para C6) | — |
+| Refuerzo de cancelar (2026-12-02) | Hecho y revisado aparte; la alumna sin `expected` cuenta «a tiempo» (abajo, «Deuda y avisos»); unido en `c22939d` | `19feeff` |
+| Lote de arreglos (2026-12-02, con el OK del usuario) | Hecho y revisado aparte: el paquete que estás usando es el que sirve hoy, «Entendido» guarda solo la primera hora, orden fijo con empates y cuatro pruebas de Postgres real más completas (abajo, «Deuda y avisos») | `a238515`, `e884890`, `8c5186d`, `033046b`, `d904182` |
+| 11 Cambiar de clase | Hecha y revisada aparte (2026-12-02, con C5; trajo `reservas-2` en `bd59659`): el código del plan tal cual, más los mensajes en español con datos raros y dos pruebas que pidió la revisión (abajo, «Tarea 11») | `77b1b1e`, `b8bec96` |
 | 12 a 17 Pantallas | Esperan a Fable y al 2c | — |
 
 **Al cerrar la 10:** lint 0 errores (los mismos 30 avisos de antes), `tsc` limpio, lógica 120 archivos y 1369 pruebas, `test:pg` 4 archivos y 21 pruebas. Sin pruebas de navegador (todavía no hay pantallas).
@@ -45,21 +47,32 @@ Lo que cambió respecto al texto de las tareas:
 - **T9:** cinco llamadas a `overlap` van como `overlap<unknown>(…)`. Con operaciones que devuelven tipos distintos, `tsc` fallaba; solo cambia el tipo.
 - **T10, arreglo (`6dda8d6`):** el orden de la regla 1 estaba escrito dos veces (`pickPackage` y `paquetesVigentes`) y `loadCongelar` ordenaba solo por vencimiento, así que Mis clases y Congelar podían enseñar los paquetes en orden distinto. Ahora `paquetesVigentes` y `paqueteActual` viven en `src/lib/booking/decide.ts` con un solo comparador, el mismo de `pickPackage` (que no cambia). `mis-clases.ts` los vuelve a exportar, así que los nombres de la tabla siguen sirviendo, y `loadCongelar` los usa. Lleva una prueba nueva en `tests/alumna-congelar.test.ts`.
 
+**Tarea 11 (2026-12-02).** Antes de empezar se revisaron los nombres del 2c contra lo que supone este plan («Nombres que deja este paquete» del plan del 2c): todos coinciden (`HorarioConCuenta` con `overlay`, `loadClase`, `loadHorario` de hoy a hoy + `abreDias`), así que el plan no cambió. Los dos pendientes «para C6» ya los dejó resueltos el 2c: el saldo del menú usa `expiresOn >= hoy` y los nombres de meses y días viven solo en `src/lib/alumna/fechas.ts`. Ejecutada con Opus en high y revisada aparte con Opus en high (aprobada con un cambio):
+
+- **Mensajes en español (`b8bec96`):** con un `reformerId` vacío o nulo, o sin datos, zod decía su mensaje en inglés y le llegaba a la alumna. Ahora `cambiarSchema` va como `reservar.ts` del 2c: «Elige un lugar.» y «Elige tu nueva clase.». Con dos pruebas más: la clase que ya empezó (`cerrado: 'Esta clase ya empezó.'`) y la que canceló el estudio (`null`).
+- **Igual en `tu-clase.ts` (sin arreglar, no es de la 11):** `cancelarSchema` y `lugarSchema` no traen mensaje a nivel de objeto; sin datos, la alumna leería el de zod en inglés. Arreglarlo como en `cambiar-clase.ts` cuando se toque ese archivo (tarea 12 o 13). La pantalla nunca lo manda vacío.
+- **Al terminar:** `P test` 150 archivos y 1809 pruebas, `test:pg` 5 y 23, `tsc` limpio, lint sin errores (los mismos 30 avisos, ninguno en estos archivos).
+
 Para las pantallas (tareas 12 a 16):
+
+- **Cambiar de clase (14), el «hoy» del aviso:** `cambioToast(c, today)` necesita el día de Cancún. Sacarlo del servidor (`studioDate(new Date())` en la página o en la acción), nunca de `new Date().toISOString()` en el navegador: después de las 7 PM de Cancún ya es mañana en UTC y una clase de mañana diría «hoy».
+- **Cambiar de clase (14), un `reformerId` que no sirve** (que no está en uso o no es un id) sale como `tomado` con `llena: false`, igual que un lugar ganado. La pantalla solo manda los que le dio `loadClase`.
 
 - **Cancelar (13):** la pantalla manda en `expected` lo que la ventana enseñó de verdad, nunca un `'tarde'` fijo. Es lo que hace valer la lectura 1.
 - **Volver a cargar (12 y 13):** con `tomado` al cambiar de lugar, o cuando una acción responde con error (por ejemplo «Esta reserva ya está cancelada.» si tocó en otra pestaña), la acción no llama `refresh()`. La pantalla vuelve a traer el salón o Mis clases.
 - **«En revisión» (16):** `dias` son los días pedidos completos, pero «Vencería el…» cuenta desde hoy si la pausa ya empezó. No ponerlos juntos sin cuidar eso (o exponer también los días que de verdad se pausarían).
 - **«No se pudo» detrás de «En pausa» (16):** si tiene una pausa aceptada en curso y una solicitud más nueva que no se aceptó, el paquete dice «En pausa» y «No se pudo» sale hasta que la pausa termina. Es la lectura 12 al pie de la letra; que Fable diga si así está bien.
-- **Elegir paquete en Congelar (16):** ya vienen en el orden de la regla 1, el mismo de Mis clases; el primero es `paqueteActual`.
+- **Elegir paquete en Congelar (16):** ya vienen en el orden de `paquetesVigentes` (primero los que sirven hoy; luego la regla 1), el mismo de Mis clases; el primero es `paqueteActual`.
 
 Deuda y avisos:
 
-- **Para que el usuario decida: un paquete que empieza después.** `paquetesVigentes` solo mira el vencimiento, no el día en que empieza. Un paquete dado con inicio futuro (hoy solo se puede con `scripts/reservas-paquete.ts --desde`) que venza antes que el que usa saldría primero como «el que estás usando», aunque reservar no lo use para hoy. Lo mismo pasa con un paquete que hoy está en pausa. Arreglo barato si se quiere: dentro de cada grupo, primero los que cubren hoy (`coversDate`). Conviene decidirlo cuando el 3 defina regalos y paquetes que empiezan después.
-- **Para el 2e-avisos:** la meta por celebrar se lee de la bandeja (`meta:<n>`). Si el 2e borra o limpia avisos viejos, una meta que todavía no se celebró se perdería sin avisar.
+- **El paquete que estás usando, arreglado el 2026-12-02 (`a238515`, decidido por el usuario):** antes, un paquete que vence antes pero hoy no sirve (empieza después o está en pausa) salía como «el que estás usando», aunque reservar usa otro. Ahora `paquetesVigentes`, dentro de cada grupo (con clases / sin clases), pone primero los que sirven hoy (`coversDate`) y luego los demás, cada parte con la regla 1. Reservar (`pickPackage`) no cambió. Único caso en que el primero no es el que reservaría hoy: el Ilimitado con el tope del día ya usado, que sigue siendo «el que estás usando».
+- **Para quien borre avisos de la bandeja:** la meta por celebrar se lee de la bandeja (`meta:<n>`). Hoy nadie la limpia (el 2e-avisos lo dejó fuera y la limpieza diaria solo borra los avisos del equipo). Quien lo haga no debe borrar un aviso `meta:` mientras `student.celebrated_goal` sea menor que su número, o la meta se perdería sin avisar.
 - **Para C6:** el saldo del menú del 2c (`src/lib/alumna/saldo.ts`) debe usar la misma idea de paquete vigente (`expiresOn >= hoy`). En `reservas-2c` así está; confirmarlo al unir.
-- **Endurecer más adelante (opcional):** `cancelBooking` con la alumna como actor y sin `expected` todavía cancela tarde. El camino de la app es seguro (zod exige `expected`); el panel y las pruebas del 2a lo llaman sin él.
-- **Menores que se dejaron, con su porqué:** el segundo «Entendido» sobrescribe `seenAt` (solo se lee si existe); un texto de «Otro» con el carácter nulo da el error general (solo se puede mandar a mano, y no llega al registro); sin segundo criterio de orden en `loadTomadas` ni en `listFreezeRequests` (no hay empates reales); una consulta de conteo por solicitud en la lista del panel (a lo más una en revisión por paquete); `markGoalSeen` siempre escribe (una fila, sin efecto); a cuatro pruebas de Postgres real les faltan comprobaciones extra (el saldo y los movimientos ya prueban cada resultado).
+- **Cancelar, reforzado el 2026-12-02 (`19feeff`):** con la alumna como actor y sin `expected`, `cancelBooking` cuenta «a tiempo»: si ya es tarde, lanza `CancelChangedError` y no cancela. El equipo y el sistema, sin `expected`, siguen cancelando sin preguntar. Diez llamadas de las pruebas del 2a que cancelaban tarde ahora mandan `expected: 'tarde'` (lo que mandaría la pantalla); ninguna cambió de hora ni de aserción. Lo revisó un agente aparte (aprobado).
+- **Nombres de meses y días, repetidos:** quedan en `src/lib/alumna/fechas.ts` (2f) y en `mis-clases-textos.ts` (2d), y el 2c traerá una tercera copia en `horario.ts`. Al unir el 2c, dejar uno solo y que los otros lo importen, sin cambiar ningún texto. También está en la ruta («Lo que el servidor del 2d deja para otros paquetes»), igual que lo del saldo del 2c y lo de borrar avisos de la bandeja.
+- **Menores corregidos el 2026-12-02 (con el OK del usuario):** el segundo «Entendido» ya no cambia `seenAt`, que guarda la primera hora (`e884890`, con `coalesce`); `loadTomadas` y `listFreezeRequests` desempatan por id (`8c5186d`); cuatro pruebas de `tests/pg/mis-clases.pg.test.ts` comprueban además el mensaje del toque rechazado, los movimientos, quién quedó en qué reformer y que la pausa quedó aceptada con su vencimiento movido (`033046b`).
+- **Menores que se dejan así (decidido por el usuario el 2026-12-02):** un texto de «Otro» con el carácter nulo da el error general (no se puede escribir con el teclado, no se guarda nada y no llega al registro); una consulta de conteo por solicitud en la lista del panel (a lo más una en revisión por paquete: milisegundos); `markGoalSeen` siempre escribe (una fila, sin efecto, nunca retrocede).
 
 ---
 

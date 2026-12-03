@@ -30,8 +30,8 @@ test.describe('Cerrar sesión', () => {
     const token = (await page.context().cookies()).find((c) => c.name === 'luma-alumna.session_token');
     expect(token).toBeDefined();
 
-    const donde = esComputadora(page) ? page.getByRole('complementary', { name: 'Menú' }) : page.getByRole('main');
-    await donde.getByRole('button', { name: 'Cerrar sesión' }).click();
+    // «Cerrar sesión» vive en Tu cuenta, en celular y en computadora (el menú de un lado ya no lo trae).
+    await page.getByRole('main').getByRole('button', { name: 'Cerrar sesión' }).click();
     await expect(page).toHaveURL(/3100\/$/);
     await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible();
 

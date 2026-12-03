@@ -20,14 +20,15 @@ import {
 } from './core';
 import { cancelKind } from './decide';
 import { notices } from './notices';
-import { expireDueOffers, offerFreePlaces, settleDueOffers } from './offers';
+import { expireDueOffers, offerFreePlaces, retryOffers, settleDueOffers } from './offers';
 import { getBookingRules } from './rules';
 
 const NOT_FOUND = 'No encontramos esa reserva.';
 
 /**
  * Se le preguntó con «a tiempo» y, mientras leía la ventana, se hizo tarde. No se cancela: perdería la clase
- * sin que se lo dijéramos. La pantalla le vuelve a preguntar con el texto de tarde.
+ * sin que se lo dijéramos. La pantalla le vuelve a preguntar con el texto de tarde. También sale si llamó sin
+ * `expected`, que para la alumna cuenta como «a tiempo».
  */
 export class CancelChangedError extends UserFacingError {
   constructor(hours: number) {
@@ -39,7 +40,9 @@ export class CancelChangedError extends UserFacingError {
 /**
  * Cancelar una reserva (regla 4). A tiempo, la clase regresa a su paquete; tarde, se pierde.
  * En los dos casos el lugar queda libre. La pantalla pregunta antes de llamar aquí y manda en `expected` lo que
- * le preguntó: si fue «a tiempo» y ya es tarde, no cancela (`CancelChangedError`). Sin `expected` (el panel), cancela.
+ * le preguntó: si fue «a tiempo» y ya es tarde, no cancela (`CancelChangedError`).
+ * Sin `expected`, la alumna cuenta como «a tiempo»: nunca pierde una clase sin que se lo digamos. El equipo y el
+ * sistema, sin `expected`, cancelan sin preguntar.
  */
 export async function cancelBooking(
   db: Db,
@@ -48,6 +51,7 @@ export async function cancelBooking(
   now: Date,
 ): Promise<{ kind: 'a_tiempo' | 'tarde' }> {
   assertActsFor(actor, input.studentId, NOT_FOUND);
+  const expected = input.expected ?? (actor.kind === 'alumna' ? 'a_tiempo' : undefined);
   const classId = await classOfBooking(db, input.bookingId, input.studentId);
   await settleDueOffers(db, classId, now);
   return inBookingTx(db, async (tx) => {
@@ -59,7 +63,7 @@ export async function cancelBooking(
     const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
     const kind = cancelKind(cls.startsAt, now, rules);
     if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
-    if (input.expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
+    if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
     await tx
       .update(booking)
       .set({ status: kind === 'a_tiempo' ? 'cancelada' : 'cancelada_tarde', cancelledAt: now, updatedAt: now })
@@ -98,7 +102,8 @@ export async function changeReformer(db: Db, actor: BookingActor, input: { stude
       if (!chosen) throw new PlaceTakenError();
       await tx.update(booking).set({ reformerId: chosen.id, updatedAt: now }).where(eq(booking.id, b.id));
       await notifyStudent(tx, input.studentId, notices.reservaCambiada(b.id, await classLabel(tx, cls), chosen.number, now));
-      await offerFreePlaces(tx, cls, rules, now);
+      // Cambiarse de reformer no libera ningún lugar: por turnos se reintenta, como en el 2a; para todas no se vuelve a avisar.
+      await retryOffers(tx, cls, rules, now);
       return { reformerNumber: chosen.number };
     },
     { placeTaken: true },

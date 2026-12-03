@@ -64,7 +64,7 @@ describe('el estudio cancela una clase', () => {
 
   it('una reserva ya cancelada tarde no se toca: esa clase ya se había perdido', async () => {
     const llena = await fillClass(db, cls, NOW);
-    await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, at('2026-11-25', '14:00'));
+    await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId, expected: 'tarde' }, at('2026-11-25', '14:00'));
     const r = await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'));
     expect(r.returned).toBe(4);
     const [b] = await db.select().from(booking).where(eq(booking.id, llena[0].bookingId));

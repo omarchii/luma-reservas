@@ -1,0 +1,59 @@
+import type { DbOrTx } from '@/db';
+import { loadPackages } from '@/lib/booking/core';
+import type { PackageView } from '@/lib/booking/decide';
+import { dayMonth, studioDate } from '@/lib/booking/time';
+
+/*
+ * El saldo de la alumna (lectura 15 del plan del 2c): la tarjeta blanca del menú de computadora y el pase de Tu cuenta.
+ * Solo lee. Los paquetes y su saldo salen de `loadPackages` (2a), y se lee con las convenciones del 2a:
+ * - vencido es `expiresOn < hoy` (como `freezeProblem` y `dueExpiryNotices`); el día que vence todavía cuenta;
+ * - Ilimitado es `classes === null` (`PackageView`);
+ * - una pausa no quita clases: alarga `expiresOn` al aceptarse (`freeze.ts`), así que aquí no se mira.
+ */
+
+/** Lo que le queda (lectura 15). `vence` es un día de Cancún: "2026-12-30". */
+export type Saldo =
+  | { kind: 'nunca' }
+  | { kind: 'terminado' }
+  | { kind: 'clases'; quedan: number; /** Clases del paquete, si es uno solo. */ de: number | null; vence: string }
+  | { kind: 'ilimitado'; vence: string };
+
+/** Los paquetes de clases vigentes hoy que todavía tienen clases, del que vence primero al último. */
+function paquetesConClases(pkgs: PackageView[], today: string): PackageView[] {
+  return pkgs.filter((p) => p.classes !== null && p.expiresOn >= today && p.balance > 0).sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
+}
+
+/** Cuántas clases le quedan hoy: la suma de sus paquetes de clases vigentes (el número del saldo). */
+export function clasesQuedan(pkgs: PackageView[], today: string): number {
+  return paquetesConClases(pkgs, today).reduce((sum, p) => sum + p.balance, 0);
+}
+
+/** El saldo de hoy, a partir de sus paquetes con su saldo ya sumado. */
+export function saldoResumen(pkgs: PackageView[], today: string): Saldo {
+  if (pkgs.length === 0) return { kind: 'nunca' };
+  const ilimitado = pkgs.filter((p) => p.classes === null && p.expiresOn >= today).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
+  if (ilimitado) return { kind: 'ilimitado', vence: ilimitado.expiresOn };
+  const con = paquetesConClases(pkgs, today);
+  if (con.length === 0) return { kind: 'terminado' };
+  return { kind: 'clases', quedan: clasesQuedan(pkgs, today), de: con.length === 1 ? con[0].classes : null, vence: con[0].expiresOn };
+}
+
+export type SaldoTexto = { big: number | '∞'; title: string; sub: string };
+
+/** Cómo se dice en la tarjeta: el número grande, «clases te quedan» y «de 8 · vence 30 dic» (`saldoLadoPc` del diseño). */
+export function saldoTexto(s: Saldo): SaldoTexto {
+  switch (s.kind) {
+    case 'clases':
+      return { big: s.quedan, title: s.quedan === 1 ? 'clase te queda' : 'clases te quedan', sub: `${s.de ? `de ${s.de} · ` : ''}vence ${dayMonth(s.vence)}` };
+    case 'ilimitado':
+      return { big: '∞', title: 'Ilimitado', sub: `vence ${dayMonth(s.vence)}` };
+    case 'terminado':
+      return { big: 0, title: 'clases te quedan', sub: 'Tu paquete se terminó' };
+    default:
+      return { big: 0, title: 'clases te quedan', sub: 'Aún sin paquete' };
+  }
+}
+
+export async function loadSaldo(db: DbOrTx, studentId: string, now: Date): Promise<Saldo> {
+  return saldoResumen(await loadPackages(db, studentId), studioDate(now));
+}

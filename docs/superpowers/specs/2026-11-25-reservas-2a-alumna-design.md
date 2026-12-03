@@ -2,7 +2,7 @@
 
 Fecha: 2026-11-25. Estado: diseño aprobado por el usuario en cinco partes. Es la primera de las dos specs del sub-proyecto 2 (`HOJA-DE-RUTA.md`); la 2B (el panel del equipo) se escribe cuando se cierre su diseño.
 
-Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respuestas del usuario están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\CAMBIOS-SPEC-2A.md` y `ELECCIONES-V7.md`. Cambiada otra vez el mismo día con el servidor del 2f-cuenta: las siete correcciones de su plan (`docs/superpowers/plans/2026-12-01-reservas-2f-cuenta.md`, «Correcciones para la spec 2A»).
+Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respuestas del usuario están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\CAMBIOS-SPEC-2A.md` y `ELECCIONES-V7.md`. Cambiada otra vez el mismo día con el servidor del 2f-cuenta: las siete correcciones de su plan (`docs/superpowers/plans/2026-12-01-reservas-2f-cuenta.md`, «Correcciones para la spec 2A»). Cambiada el 2026-12-02 con dos decisiones del usuario de la cuarta vuelta de Fable (`research\diseno-ui-ux\alumna-compartidas-2026-12-01\ELECCIONES-4.md`): el menú de computadora y la tarjeta «LÜMA en tu celular» con QR.
 
 ## De dónde sale
 
@@ -33,23 +33,24 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 | Lo visual (2026-11-28) | La app lleva la línea de la web: sus piezas y sus efectos, con cambios pequeños. Tierra solo de acento. |
 | Entrar | Con código por correo o con Google; sin contraseña. Sin Bienvenida: de la web se llega al horario y Entrar va encima. |
 | La primera vez (2026-11-30) | Un paso a paso: Tus datos, Tu plan y pago (3), y al final Conócete. |
-| Sin clases | Con cuenta y sin clases no se le obliga a comprar: un aviso amigable, una sola vez. |
+| Sin clases | Con cuenta y sin clases no se le obliga a comprar: un aviso amigable a quien se le acabaron, una vez cada vez que se le acaban (decidido el 2026-12-01). Quien nunca ha tenido paquete llega directo a Elegir lugar con el botón apagado. |
 | Celular y computadora | En Entrar, el código, Tus datos y Conócete se usa lo de computadora en los dos anchos. Las demás diferencias se quedan como se cerraron (sección 5). |
-| La cuenta (2026-12-01) | Se pasaron a esta spec, con el servidor del 2f-cuenta, las siete correcciones de su plan: los textos legales con el permiso de salud y sus versiones, sin volver a pedirlos; Términos y privacidad sin cuenta; Escríbenos; el aviso al correo de antes y el tope por alumna al cambiar el correo; sin QR en computadora. |
+| La cuenta (2026-12-01) | Se pasaron a esta spec, con el servidor del 2f-cuenta, las siete correcciones de su plan: los textos legales con el permiso de salud y sus versiones, sin volver a pedirlos; Términos y privacidad sin cuenta; Escríbenos; el aviso al correo de antes y el tope por alumna al cambiar el correo; sin QR en computadora (cambió el 2026-12-02: renglón de abajo). |
+| Menú de computadora y QR (2026-12-02) | El menú de computadora lleva las mismas cuatro del celular: Reservar, Mis clases, Paquetes y Cuenta. «Cuenta» abre la página Tu cuenta, y ahí va «Cerrar sesión». La tarjeta «LÜMA en tu celular», con QR, sí va en Tu cuenta de computadora. |
 
 ## 1. Alcance
 
 ### Entra funcionando
 
 - **Entrar y crear cuenta.** Sin Bienvenida: de la web se llega directo al horario y Entrar es una hoja que sube (celular) o una ventana (computadora) encima de él. Con Google o con un código por correo; sin contraseña. La primera vez es un paso a paso que termina en **Conócete** (lo de salud, con permiso fechado), y se pide una sola vez.
-- **Horario.** Sin cuenta, con el estudio, el horario por semana y abajo los precios. Con cuenta: por día y por semana en los dos anchos (sin mosaico), filtro de coach, 7 días.
-- **Reservar.** Reformer sugerido, reserva hecha, Ilimitado con una clase por día. Sin clases: un aviso amigable al centro, **una sola vez**, con «Ver paquetes» y «Ahora no»; las siguientes veces llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
+- **Horario.** Sin cuenta, con el estudio, el horario por semana y abajo los precios. Con cuenta: por día y por semana en los dos anchos (sin mosaico), filtro de coach, todo lo que ya se puede reservar: de hoy a hoy + `abreDias` (con 7, de martes 1 a martes 8; decidido el 2026-12-01).
+- **Reservar.** Reformer sugerido, reserva hecha, Ilimitado con una clase por día. Sin clases: a quien se le acabaron (tuvo paquete), un aviso amigable al centro, **una vez cada vez que se le acaban**, con «Ver paquetes» y «Ahora no»; las siguientes veces, y a quien nunca ha tenido paquete, llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
 - **Mis clases.** Próximas e historial, cambiar de lugar o de clase, cancelar.
 - **Tu camino.** Tablero, metas y celebración.
 - **Congelar.** Solicitud con calendario, retirarla mientras está en revisión y sus tres estados.
 - **Lista de espera completa.** Anotarse, oferta de 30 minutos, tomar el lugar o pasarlo.
 - **Avisos.** Campana y Tus avisos; por correo y en la app; se apagan por tipo. «¿Te recordamos tu clase?» sale tras la primera reserva en los dos anchos.
-- **Cuenta.** Menú, Mis datos, Escríbenos, Políticas e instalar. «Pon LÜMA en tu inicio» es solo de celular: en computadora no sale y no hay QR (decidido por el usuario el 2026-12-01).
+- **Cuenta.** Menú, Mis datos, Escríbenos, Políticas e instalar. La página «Pon LÜMA en tu inicio» es solo de celular. En computadora, Tu cuenta lleva la tarjeta «LÜMA en tu celular» con un QR que abre LÜMA en su celular (decidido por el usuario el 2026-12-02; antes, el 2026-12-01, no había QR).
 - **App instalable**, con avisos en el celular.
 - **Paquetes.** Solo enseña paquetes y precios. La clase muestra solo se le enseña a quien no ha tomado clase.
 - **Datos reales por script:** coaches (ya están en el sistema), horario de clases, reformers, tipos de paquete y reglas.
@@ -151,7 +152,7 @@ El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su 
 
 ### Dependencias nuevas
 
-`web-push`, `@number-flow/react` y `canvas-confetti`. Motion ya está. Las versiones se fijan en el plan de cada paquete. `qrcode` ya no entra: sin QR en computadora (decidido por el usuario el 2026-12-01).
+`web-push` y `@number-flow/react` (0.6.2, en el 2c). Motion ya está. Los papelitos de Reserva hecha y de Sin clases se hacen con CSS, como el diseño: `canvas-confetti` no entra en el 2c; la meta (2d) y Pago listo (3) deciden en su plan si la usan. Las versiones se fijan en el plan de cada paquete. El QR de «LÜMA en tu celular» (Tu cuenta de computadora, decidido el 2026-12-02) necesita dibujarse: el plan del 2f decide cómo (`qrcode` u otra; una dependencia nueva está permitida).
 
 ## 3. Datos
 
@@ -261,8 +262,8 @@ Textos que también salen de las reglas: «Llega 10 minutos antes» y «Cancela 
 Una sola app. Con menos de 1024 px de ancho se ve el diseño de celular; desde 1024 px, el de computadora. Decide el ancho de la ventana, no el aparato. La computadora tiene pantallas propias: no es el celular estirado.
 
 - **El armazón del celular:** barra de abajo con Reservar, Mis clases, Paquetes y Cuenta, del color del fondo y con una línea fina arriba; la sección en la que está va en arena y en negrita.
-- **El armazón de computadora:** menú a un lado, claro: el logotipo; Reservar, Mis clases y Paquetes; «Tu cuenta» con Mis datos, Avisos y Pagos y recibos (3); tu saldo en una tarjeta blanca; abajo tu nombre, con su inicial en un círculo carbón. Al centro, el contenido. A la derecha, en el horario: el saludo, tu próxima clase (solo la próxima; «2 clases más» lleva a Mis clases) y «Tu camino». Sin foto del estudio y sin recomendaciones en esa columna.
-- **La campana en computadora** se decide en la primera pasada de Fable, la de las pantallas compartidas (`PENDIENTES-FABLE.md`), no en el 2e. Mientras, «Avisos» es un renglón del menú.
+- **El armazón de computadora:** menú a un lado, claro, de 232 px: el logotipo y las mismas cuatro del celular, Reservar, Mis clases, Paquetes y Cuenta (decidido por el usuario el 2026-12-02). Sin el grupo «Tu cuenta» (Mis datos, Avisos, Pagos y recibos): eso se abre desde la página Tu cuenta, que se abre con «Cuenta» y la marca. Abajo, tu saldo en una tarjeta blanca y tu nombre, con su inicial en un círculo carbón: solo dice quién eres, no se toca y no lleva el ícono de salir. «Cerrar sesión» va dentro de Tu cuenta, con palabra y sin confirmación. Entre 1024 y 1199 px, el menú se queda en puros íconos. Al centro, el contenido. A la derecha, en el horario: el saludo, tu próxima clase (solo la próxima; «2 clases más» lleva a Mis clases) y «Tu camino». Sin foto del estudio y sin recomendaciones en esa columna.
+- **La campana en computadora** quedó decidida en la primera pasada de Fable (2026-12-02): va arriba, en el renglón del título, junto a «Por día / Semana», y abre la bandeja sin cambiar de página; la construye el 2e-avisos (`CORRECCIONES-CODIGO.md`, sección D). «Avisos» ya no es un renglón del menú: se abre desde Tu cuenta y desde la campana.
 
 Los textos se copian del diseño tal cual. Donde el diseño usa datos de ejemplo (Sofía, sus clases, la coach de cada hora), van los reales.
 
@@ -295,19 +296,19 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 | Horario por semana | `/` | El cuadro de la semana (WAqhy…) | 10 · Horario por semana |
 | Filtro de coach | `/` | Como lo trae Horario (WAqhy…) | Caritas junto al título (9 y 10) |
 | Elegir lugar | `/clase/[id]` | Elegir lugar, en hoja (WAqhy…) | 11 · Elegir lugar (la columna derecha) |
-| Sin clases: el aviso, una vez | `/clase/[id]` | Ventana al centro (96FYU…) | 15 |
+| Sin clases: el aviso, una vez cada vez que se le acaban | `/clase/[id]` | Ventana al centro (96FYU…) | 15 |
 | Sin clases: las siguientes veces | `/clase/[id]` | Elegir lugar con el botón apagado (96FYU…) | 16 |
 | Lugar tomado | `/clase/[id]` | `conflicto` (`cel2`) | El mismo aviso en la columna (`app`) |
 | Reserva hecha | Tras reservar | Reserva hecha (WAqhy…; 96FYU… si viene de pagar) | 12 · Reserva hecha |
 | ¿Te recordamos tu clase? | Tras la primera reserva | ¿Te recordamos tu clase? (WAqhy…) | 13 |
-| Pon LÜMA en tu inicio | Tras la primera reserva | `instalar` (`cel2`) | No hay |
+| Pon LÜMA en tu inicio | Tras la primera reserva y desde Reserva hecha | Pon LÜMA en tu inicio (WAqhy… v11, paso 11; iPhone y Android) | No hay |
 
 - **Horario sin cuenta (computadora):** el estudio en una columna angosta con foto alta, el horario por semana, un solo botón «Entrar» arriba, y abajo «¿Primera vez en LÜMA?», los precios en tira (crecen al pasar el cursor), tres notas y el pie. Sin «Crear mi cuenta para comprar».
 - **Horario con cuenta:** «Día / Semana» con íconos (en computadora, solo íconos), y en computadora el filtro de coach son caritas junto al título. La semana también existe en celular (el cuadro, sin «Mañana / Tarde»). Sin mosaico.
 - Día o Semana lo elige la alumna y se recuerda en su cuenta.
-- El filtro de coach enseña sus clases de los próximos 7 días.
+- El horario enseña todo lo que ya se puede reservar: de hoy a hoy + `abreDias`, sin los días que no tienen clases (con 7, si hoy es martes 1 se ve hasta el martes 8: el mismo día de la semana sale dos veces). Es la misma cuenta de la regla 3: una clase se puede reservar desde que aparece. El filtro de coach enseña sus clases de esos días. (Decidido por el usuario el 2026-12-01.)
 - Estados de una clase en el horario: con lugares, último lugar, llena, «Tu lugar · N» y ya pasó.
-- **Sin clases** (con cuenta): no se le obliga a comprar. La primera vez sale un aviso al centro, una sola vez; las siguientes, llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
+- **Sin clases** (con cuenta): no se le obliga a comprar. A quien se le acabaron las clases (tuvo paquete y hoy no le queda ninguno con clases) le sale un aviso al centro **una vez cada vez que se le acaban**: si después recibe otro paquete y se le vuelve a acabar, le sale otra vez (se anota en `student.noClassesNoticeAt` y se compara con el paquete más nuevo). Las siguientes veces, y quien nunca ha tenido paquete, llegan a «Elegir lugar» con el botón apagado, su frase y «Ver paquetes». (Decidido por el usuario el 2026-12-01.)
   - Celular: el aro en cero y «Uy, se acabaron tus clases.», con «Ver paquetes» y «Ahora no».
   - Computadora: tus 8 clases con palomita (se llenan una por una al entrar), «¿Lista para otra ronda?», y «Comprar otro igual» en tarjeta blanca (3).
 - **Reserva hecha:** en celular, el boleto con foto y sello; sin la barra de abajo solo cuando viene de pagar. En computadora, el boleto con el talón suelto en carbón, que se corta mientras caen papelitos; «Ver mis clases» y «Seguir en el horario». Cambiar el lugar o cancelar se hace desde Mis clases.
@@ -363,7 +364,7 @@ Las tarjetas de la web, con el recomendado en carbón y su sello, el precio por 
 
 | Pantalla | Dirección | Celular (`cel2`) | Computadora (`app`) |
 |---|---|---|---|
-| Tu cuenta | `/cuenta` | `cuenta`, `cuenta-fin` | El menú de un lado |
+| Tu cuenta | `/cuenta` | `cuenta`, `cuenta-fin` | Página propia en mosaico, que abre «Cuenta» del menú (cuarta vuelta de Fable, `b4`) |
 | Tus avisos | `/avisos` | `avisos11`, `avisos11-vistos` | `campana` |
 | Mis datos | `/cuenta/datos` | `datos9` | `datos` |
 | Cambiar tu correo | `/cuenta/datos` | `cod10` (hoja) | `datos-cod` |
@@ -372,9 +373,10 @@ Las tarjetas de la web, con el recomendado en carbón y su sello, el precio por 
 | Elegir qué me avisan | `/cuenta/avisos` | `avisos9`, `avisos9-fin`, `avisos9-cero` | `avisos`, `avisos-cero` |
 | Escríbenos | `/cuenta/escribenos` | `escribe`, `escribe-tema` | `ayuda` |
 | Términos y privacidad | `/cuenta/politicas` (también sin cuenta; `?ver=privacidad`) | `pol11`, `pol11-priv` | `pol` |
-| Pon LÜMA en tu inicio | `/cuenta/instalar` | `instalar9`, `noap9` | No sale (sin QR) |
+| Pon LÜMA en tu inicio | `/cuenta/instalar` | Pon LÜMA en tu inicio (WAqhy… v11, paso 11), la misma pieza en página (`InstallSteps` del 2c); `instalar9` y `noap9` quedan solo de referencia | No sale la página; en Tu cuenta va la tarjeta «LÜMA en tu celular» con QR |
 
 - **Tu cuenta (celular):** el pase «Tu paquete», Mis datos, Avisos, Pon LÜMA en tu inicio, Términos y privacidad, la tarjeta «Escríbenos» y «Cerrar sesión». La campana va arriba a la derecha, solo aquí; al tocarla, Tus avisos crece desde ella y trae una ✕ en su lugar. Es pantalla compartida: Fable la redibuja en la primera pasada.
+- **Tu cuenta (computadora, 2026-12-02):** se abre con «Cuenta» del menú. Va en mosaico y lleva «Cerrar sesión». Abajo va también la tarjeta «LÜMA en tu celular», con un QR: «Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.». El QR lleva a `/cuenta/instalar`, la página «Pon LÜMA en tu inicio», que ya da los pasos de cada aparato. La tarjeta la construye el 2f.
 - **Mis datos:** cada dato con «Cambiar», y el recuadro «Tu salud» con la fecha del permiso a la vista. Al final, «Cerrar en todos mis dispositivos» como botón de contorno.
 - **Tu salud:** los mismos campos de Conócete. «Borrar mis datos de salud» borra la lesión y lo de embarazo (quedan como «no contestó») y retira el permiso; el contacto de emergencia se queda. Con el permiso retirado, nadie lee lesión ni embarazo: `getHealth` los devuelve vacíos aunque quedara algo en la base (decidido por el usuario el 2026-12-01).
 - **Elegir qué me avisan:** «Por dónde» trae En la app y Correo. «De qué» trae Recordatorio de tu clase, Se liberó un lugar y Tu paquete está por vencer. Con los dos canales apagados sale la nota suave de `avisos9-cero`, con el texto ajustado a dos. «Pon LÜMA en tu inicio» sale ahí si no la tiene instalada.
@@ -382,7 +384,7 @@ Las tarjetas de la web, con el recomendado en carbón y su sello, el precio por 
   - «Una lesión o embarazo» lleva a **Tu salud** (`/cuenta/salud`), no a Mis datos (aprobado el 2026-12-01).
   - El horario que sale arriba es el horario de atención de «Datos del estudio» (aprobado el 2026-12-01). Si las dueñas contestan el WhatsApp en otro horario (sección 11), se agrega el campo «Horario del WhatsApp» a «Datos del estudio» y Escríbenos lo lee.
 - **Términos y privacidad:** los textos de `textosLegales` (sección 3), en página propia, con pestañas cortas y cada título en un renglón; la pestaña va en la dirección (`?ver=privacidad`). **Abre también sin cuenta**, sin el armazón, porque Entrar lleva ahí antes de que haya sesión; con cuenta se llega desde el menú (aprobado el 2026-12-01). Así nada de la primera vez lleva a una página de la app con la sesión a medias.
-- **Instalar:** los pasos según el aparato (iPhone con Safari, Android) y el caso «¿No te aparece Agregar a inicio?». Solo en celular: en computadora no sale «Pon LÜMA en tu inicio» y no hay QR (decidido por el usuario el 2026-12-01).
+- **Instalar:** los pasos según el aparato (iPhone con Safari, Android) y el caso «¿No te aparece Agregar a inicio?». La página es solo de celular. En computadora no sale; su lugar lo toma la tarjeta «LÜMA en tu celular» de Tu cuenta, con el QR a esta dirección (decidido por el usuario el 2026-12-02).
 
 ## 6. Lo visual y la accesibilidad
 
@@ -420,16 +422,17 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 | Aviso | Correo | App | Interruptor |
 |---|---|---|---|
 | Código para entrar | siempre (no es un aviso) | no | ninguno |
-| Reserva hecha o cambiada | sí | no | solo el de Correo |
-| Recordatorio 3 h antes | sí | sí | Recordatorio de tu clase |
-| Se liberó tu lugar | sí | sí | Se liberó un lugar |
+| Reserva hecha o cambiada | no (solo campana) | no | ninguno |
+| Recordatorio 3 h antes | solo si no le llegó a la app | sí | Recordatorio de tu clase |
+| Se liberó tu lugar | solo si no le llegó a la app | sí | Se liberó un lugar |
 | Se acabó el tiempo | no | sí | Se liberó un lugar |
 | El estudio canceló tu clase | sí | sí | solo los de canal |
 | Pausa aceptada o no | sí | sí | solo los de canal |
-| Vence en 5 días · te quedan 2 clases | sí | sí | Tu paquete está por vencer |
+| Vence en 5 días · te quedan 2 clases | solo si no le llegó a la app | sí | Tu paquete está por vencer |
 | Lograste una meta | no | no (solo campana) | ninguno |
 
 - Un aviso sale por un canal si la tabla lo marca, el canal está encendido y su tipo está encendido.
+- **El correo solo cuando hace falta** (decidido el 2026-12-01, plan del 2e, lectura 18): la reserva la ve en la pantalla al hacerla. «Solo si no le llegó a la app» quiere decir que sale por correo si no tiene aparato con avisos, si apagó «En la app» o si el aviso al celular falló. Así el plan gratis de Resend (100 correos al día) alcanza y no se come el cupo de los códigos para entrar.
 - El recordatorio no sale si reservó con menos de 3 horas.
 - «Vence en 5 días» solo sale si le quedan clases. «Te quedan 2 clases» sale una vez por paquete.
 - Cada aviso de la campana lleva a su pantalla: la clase, Mis clases, Paquetes o Tu camino.
@@ -464,10 +467,10 @@ Un plan y una rama cada uno, en este orden. Cada uno termina con sus pruebas en 
 |---|---|---|
 | **2a · Datos y reglas** | Las tablas de reformers, horario, clases, paquetes, movimientos, reservas, lista de espera, pausas y la bandeja de avisos (`student_notification`); `student` en su forma mínima; el módulo `src/lib/booking/`; el ajuste `reglasReservas`; el paso del reloj; `reservas:cargar` y `reservas:paquete`. | Todas las reglas de la sección 4 pasan sus pruebas, sin ninguna pantalla. |
 | **2b · Entrar y armazón** | La segunda dirección en el proxy; las cuentas de alumna con código y Google; Entrar, el código, Tus datos y Conócete, con el paso a paso armado desde una lista; el armazón de celular y de computadora con su menú; manifiesto y service worker; el horario real en `reservas:cargar`. | Una alumna entra por `reservas.` en celular y computadora, y lo de cada lado da 404 en el otro. |
-| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?» y Paquetes. | Reserva de punta a punta en los dos anchos. |
+| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez cada vez que se le acaban y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?», la hoja «Pon LÜMA en tu inicio» (tras la primera reserva y desde Reserva hecha, solo en celular) y Paquetes. | Reserva de punta a punta en los dos anchos. |
 | **2d · Mis clases** | Mis clases, cambiar de lugar y de clase, cancelar, Tu camino con metas y congelar con sus estados. | Cambiar, cancelar y pedir una pausa de punta a punta. |
 | **2e · Lista de espera y avisos** | La lista de espera con su oferta; la campana y Tus avisos; los correos; el push y su permiso; los recordatorios del reloj. | La oferta corre completa y cada aviso de la sección 7 sale por donde debe. |
-| **2f · La cuenta y pulido** | Mis datos y salud, elegir qué me avisan, Escríbenos, Términos y privacidad, instalar, y el repaso de fidelidad de todas las pantallas. | Todas las pantallas de la sección 5 pasan fidelidad y accesibilidad. |
+| **2f · La cuenta y pulido** | Mis datos y salud, elegir qué me avisan, Escríbenos, Términos y privacidad, instalar (la página `/cuenta/instalar` y su renglón del menú, con `InstallSteps` del 2c), y el repaso de fidelidad de todas las pantallas. | Todas las pantallas de la sección 5 pasan fidelidad y accesibilidad. |
 
 - El 2a deja `student` con lo mínimo (identificador, nombre y correo) para que las demás tablas apunten a ella; el 2b la completa con las tablas de Better Auth y `student_health`.
 - Las reglas del 2a ya escriben cada aviso en la bandeja, en la misma transacción que lo causa. El 2e agrega los interruptores, los aparatos con push, los envíos por correo y app, y las pantallas.
@@ -478,7 +481,7 @@ Un plan y una rama cada uno, en este orden. Cada uno termina con sus pruebas en 
 No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 
 - **Congelar:** si piden comprobante, si se puede partir en varias pausas, si aplica al Ilimitado, si tiene costo y qué otros motivos aceptan.
-- **Lista de espera:** cuántos minutos para tomar el lugar, y cuánto antes de la clase se deja de ofrecer.
+- **Lista de espera:** cuántos minutos para tomar el lugar, y hasta cuántas horas antes de la clase va por turnos (el lugar se aparta para la primera de la lista); después, el lugar es para todas: queda libre en el horario y a toda la lista le llega el aviso, de quien lo reserve primero. O si prefieren que sea para todas desde que alguien cancela. Mientras no respondan: 30 minutos y por turnos hasta 1 hora antes (decidido por el usuario el 2026-12-02; los dos se cambian desde el panel; plan del 2e-espera, lectura 17).
 - **Vigencia** de la clase muestra y de la clase suelta.
 - **Reformers:** si los 5 son iguales.
 - **Ícono** de la app.
@@ -487,7 +490,8 @@ No frenan nada: cada una arranca con su valor y se cambia desde los ajustes.
 - **Escríbenos:** en qué horario contestan el WhatsApp. Mientras, Escríbenos enseña el horario de atención de «Datos del estudio».
 - **Textos legales de la web:** hablan de un paquete «Ilimitado» y de reservar «por WhatsApp».
 - **Permiso de salud:** que un abogado revise el texto. Ya se cambia sin desplegar: está en `textosLegales`.
-- **Coach de cada hora:** el reparto real del horario.
+- **Coach de cada hora:** el reparto real del horario, una coach por turno, con las que hoy no tienen ficha en el equipo (Cami, José, Ross y Andy). Mientras, el horario usa un reparto de ejemplo.
+- **Nombre de cada coach en la app:** con una o dos palabras va completo («Gaby», «Mary Tere»); con tres o más, la primera («Valeria», no «Valeria de Santiago Ruiz»). Si prefieren otro nombre corto, se cambia en la ficha. Las dos Valerias del equipo no dan clase las dos, así que no se confunden (dicho por el usuario el 2026-12-02).
 - **Dónde está cada reformer:** el mapa del salón (hoy van con un acomodo provisional).
 
 Salieron al cerrar el diseño (2026-12-01):
@@ -499,7 +503,8 @@ Salieron al cerrar el diseño (2026-12-01):
 Salieron al programar el 2a (2026-11-25). Mientras no respondan, el código hace lo que dice cada punto:
 
 - **El estudio cancela una clase:** quien ya había cancelado tarde no recupera su clase, y a quien estaba en lista de espera no se le avisa.
-- **Horas de los avisos:** el recordatorio sale 3 horas antes (el de la clase de 8:00 llegaría a las 5:00) y «Tu paquete vence» a la medianoche. Se ajusta antes de que salgan los correos y el push (2e).
+- **Horas de los avisos** (el plan del 2e los manda a cualquier hora, en cuanto se producen; lo decidió el usuario el 2026-12-01): el recordatorio sale 3 horas antes, así que el de la clase de 8:00 llega a las 5:00, y «Tu paquete vence» a la medianoche. ¿Les parece, o prefieren otra cantidad de horas para el recordatorio (se cambia desde los ajustes) o el de las clases de la mañana la noche anterior?
+- **«Se liberó tu lugar» de noche:** si alguien cancela de noche una clase de la mañana, la oferta de 30 minutos puede despertar a la siguiente de la lista o pasársele dormida. ¿Se ofrece de noche o se espera a la mañana?
 - **Vigencia contada con los dos días:** un paquete de 30 días que empieza el 23 de noviembre sirve hasta el 23 de diciembre, ambos incluidos (31 días de uso).
 - **Pausa aceptada tarde:** cuenta desde el día en que se acepta, no desde la fecha pedida, y no toca las clases que ya tomó.
 - **Solicitudes de pausa:** una en revisión por paquete (una alumna con dos paquetes puede tener dos).
@@ -509,6 +514,12 @@ Salieron al escribir el plan del 2d (2026-12-01). Mientras no respondan, el cód
 
 - **Cambiar de lugar en las últimas 6 horas:** la regla 5 deja cambiar de reformer hasta que empieza la clase; el diseño de «Tu clase» solo deja cancelar cuando faltan menos de 6 horas. Se queda como dice la regla: se puede cambiar de lugar hasta que empieza; cambiar de clase, no.
 - **Pausa contestada después del vencimiento:** una pausa puede empezar hasta el día que vence el paquete y terminar después (decidido por el usuario). Si el equipo la contesta cuando el paquete ya venció (pide del 20 al 30 con un paquete al 23 y la contestan el 24), ya no se puede aceptar y la alumna pierde esos días. Mientras no respondan, así queda; el panel lo avisa antes de tocar «Aceptar». Opciones: contestarlas a tiempo, o aceptarla igual y recorrer el vencimiento desde el día que se acepta.
+
+Salieron al dibujar las pantallas compartidas (2026-12-02). El diseño ya trae un valor para cada una; se cambia si responden otra cosa:
+
+- **Al vencer los 30 minutos del lugar liberado:** qué pasa con la alumna que no lo tomó. Opciones: sale de la lista de esa clase, o se queda en la lista y el lugar pasa a la siguiente. El diseño solo le dice «Se acabó el tiempo. Ese lugar pasó a quien seguía en la lista.»
+- **«No lo quiero» en el aviso del lugar liberado:** si ese botón suelta el lugar de una vez, para ofrecerlo a la siguiente sin esperar los 30 minutos, o si solo cierra el aviso y el lugar la sigue esperando. El diseño lo suelta de una vez; cerrar con la ✕ no lo suelta.
+- **«Para venir 3 veces por semana»:** en Paquetes, bajo cada paquete, se dice para qué alcanza en lugar de solo la vigencia («Para venir 2 veces por semana · 30 días»; con 12 clases, 3 veces; con 16, «2 o 3 veces»; el Ilimitado, «las veces que quieras»). Sale de dividir las clases entre las semanas de vigencia. ¿Les parece el texto, o prefieren solo la vigencia?
 
 ## 12. Lecturas de esta spec
 

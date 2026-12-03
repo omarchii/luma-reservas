@@ -238,6 +238,22 @@ describe('pedir, retirar y «Entendido» desde la app', () => {
     await entendidoPausa(db, sofia, { requestId: r.requestId }, NOW);
   });
 
+  it('«Entendido» tocado dos veces guarda la hora de la primera', async () => {
+    const r = await pedir();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: false }, NOW);
+    const primera = at('2026-11-24', '09:15');
+    const visto = async () => (await db.select({ s: freezeRequest.seenAt }).from(freezeRequest).where(eq(freezeRequest.id, r.requestId)))[0].s;
+    await entendidoPausa(db, sofia, { requestId: r.requestId }, primera);
+    expect(await visto()).toEqual(primera);
+    await entendidoPausa(db, sofia, { requestId: r.requestId }, at('2026-11-25', '18:40'));
+    expect(await visto()).toEqual(primera);
+    // Con el id de otra alumna o uno que no existe, igual que siempre.
+    const mariana = await makeStudent(db, 'Mariana');
+    await expect(entendidoPausa(db, mariana, { requestId: r.requestId }, NOW)).rejects.toThrow('No encontramos esa solicitud.');
+    await expect(entendidoPausa(db, sofia, { requestId: crypto.randomUUID() }, NOW)).rejects.toThrow('No encontramos esa solicitud.');
+    expect(await visto()).toEqual(primera);
+  });
+
   it('aceptada: las clases de esos días regresan al saldo y el vencimiento se recorre', async () => {
     const dentro = await makeClass(db, studio, '2026-11-27', '07:00');
     const fuera = await makeClass(db, studio, '2026-11-25', '07:00');

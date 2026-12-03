@@ -41,6 +41,19 @@
   animation: a-sube 0.6s var(--a-ease) calc(var(--i, 0) * 80ms) both;
 }
 
+/* Al cambiar de página en computadora el contenido sube. `backwards`: al terminar no queda `transform` (lo `fixed` de dentro no se descoloca). */
+@keyframes a-pagina {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+@media (width >= 64rem) and (prefers-reduced-motion: no-preference) {
+  .a-pagina {
+    animation: a-pagina 0.7s var(--a-ease) backwards;
+  }
+}
+
 /* Las casillas del código se sacuden si el código no es. */
 @keyframes a-tiembla {
   10%,
@@ -101,6 +114,175 @@
   transform-origin: bottom left;
 }
 
+/* El sello de «Reserva confirmada»: la palomita cae girando (`bol-sello` de linea.css). */
+@keyframes a-sello {
+  0% {
+    opacity: 0;
+    transform: scale(2.1) rotate(-14deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.92) rotate(0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.a-sello {
+  animation: a-sello 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) 0.55s both;
+}
+
+/* Un brillo que cruza el boleto (`bol-luz`). Va en un <span> vacío dentro de la pieza, que lleva `relative`. */
+.a-luz {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.a-luz::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -70%;
+  width: 55%;
+  background: linear-gradient(100deg, transparent, rgb(227 219 201 / 0.85), transparent);
+  transform: skewX(-12deg);
+  animation: a-luz 1.1s ease 0.9s both;
+}
+@keyframes a-luz {
+  from {
+    left: -70%;
+  }
+  to {
+    left: 125%;
+  }
+}
+
+/* El talón suelto de Reserva hecha en computadora: se corta y queda ladeado, con su orilla picada (`.bt-b`, `bol-suelta`). */
+.a-talon {
+  transform: rotate(3.5deg) translate(10px, 6px);
+  transform-origin: 0 100%;
+  mask: radial-gradient(circle 5px at 0 50%, #0000 97%, #000) 0 0 / 100% 18px;
+  animation: a-suelta 1s cubic-bezier(0.3, 0.7, 0.2, 1) 0.7s both;
+}
+@keyframes a-suelta {
+  0% {
+    transform: none;
+  }
+  55% {
+    transform: rotate(7deg) translate(20px, 10px);
+  }
+  100% {
+    transform: rotate(3.5deg) translate(10px, 6px);
+  }
+}
+
+/* Los papelitos con los colores de LÜMA (`.cfs i`, `bol-cf`). */
+.a-papel {
+  position: absolute;
+  top: -24px;
+  width: var(--w);
+  height: calc(var(--w) * 1.6);
+  background: var(--c);
+  border-radius: 2px;
+  opacity: 0;
+  transform: rotate(var(--r));
+  animation: a-papel 2.1s cubic-bezier(0.3, 0.5, 0.4, 1) var(--t) both;
+}
+@keyframes a-papel {
+  0% {
+    opacity: 0;
+    transform: translateY(0) rotate(var(--r));
+  }
+  8%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(780px) rotate(calc(var(--r) + 540deg));
+  }
+}
+
+/* Sin clases en computadora: los círculos se llenan con su palomita uno por uno (`.sc-tiras.fx-llena`). --i es el orden. */
+.a-llena {
+  animation: a-llena 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) calc(0.5s + var(--i) * 0.14s) both;
+}
+.a-llena > svg {
+  animation: a-pal 0.3s ease calc(0.6s + var(--i) * 0.14s) both;
+}
+@keyframes a-llena {
+  from {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1.5px rgb(44 44 44 / 0.3);
+    transform: scale(0.82);
+  }
+  to {
+    box-shadow: inset 0 0 0 1.5px rgb(44 44 44 / 0);
+  }
+}
+@keyframes a-pal {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+/* Precios y planes en computadora: al pasar el cursor por uno, crece y los demás se apagan (`.fx-crece`). */
+.a-crece > * {
+  transition:
+    transform 0.35s var(--a-ease),
+    box-shadow 0.35s ease,
+    opacity 0.35s ease;
+}
+@media (width >= 64rem) and (hover: hover) {
+  .a-crece > *:hover {
+    transform: scale(1.06);
+    z-index: 2;
+    box-shadow: 0 16px 48px rgb(178 102 90 / 0.16);
+  }
+  .a-crece:hover > *:not(:hover) {
+    opacity: 0.5;
+  }
+}
+
+/* Los reformers del salón (`.ref` de linea.css). El estado va en data-estado: libre, tuyo o tomado. */
+.a-ref [data-ca],
+.a-ref [data-hm] {
+  fill: var(--a-card);
+  stroke: var(--ink);
+  transition:
+    fill 0.3s ease,
+    stroke 0.3s ease;
+}
+.a-ref [data-hm] {
+  stroke-width: 1.5;
+}
+.a-ref[data-estado='tuyo'] [data-ca],
+.a-ref[data-estado='tuyo'] [data-hm] {
+  fill: var(--em);
+  stroke: var(--em);
+}
+.a-ref[data-estado='tuyo'] [data-hm] {
+  stroke: var(--bg);
+  opacity: 0.6;
+}
+.a-ref[data-estado='tomado'] svg {
+  opacity: 0.35;
+}
+.a-ref[data-estado='tomado'] [data-ca] {
+  fill: var(--a-sand);
+  stroke: rgb(44 44 44 / 0.5);
+}
+@media (hover: hover) {
+  .a-ref[data-estado='libre']:not(:disabled):hover [data-ca] {
+    fill: color-mix(in srgb, var(--em) 18%, var(--a-card));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .a-sube,
   .a-tiembla,
@@ -109,5 +291,23 @@
   }
   .a-lnk > span::after {
     transition: none;
+  }
+  .a-sello,
+  .a-luz::before,
+  .a-talon,
+  .a-llena,
+  .a-llena > svg {
+    animation: none;
+  }
+  .a-papel {
+    display: none;
+  }
+  .a-crece > *,
+  .a-ref [data-ca],
+  .a-ref [data-hm] {
+    transition: none;
+  }
+  .a-crece > *:hover {
+    transform: none;
   }
 }

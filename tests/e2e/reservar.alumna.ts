@@ -1,0 +1,192 @@
+import { expect, test, type Page } from '@playwright/test';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, correoDe, escribirCodigo, esComputadora, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+
+/** Elegir lugar: la hoja en celular, la columna derecha («Tu reserva») en computadora. */
+const panel = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog'));
+
+test.describe('Elegir lugar', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('abre con el sugerido; se elige otro y se reserva', async ({ page }) => {
+    await visit(page, '/');
+    // Cada ancho reserva un día distinto: Sofía no puede tener dos lugares en la misma clase.
+    await abrirUnaClase(page, esComputadora(page) ? 2 : 1);
+    const p = panel(page);
+    await expect(p.getByRole('heading', { name: /Elige tu lugar/ })).toBeVisible();
+    await expect(p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { pressed: true })).toHaveCount(1);
+    await revisarAccesibilidad(page);
+    const libre = p.getByRole('button', { name: /, libre$/ }).first();
+    const n = (await libre.getAttribute('aria-label'))!.match(/Reformer (\d+)/)![1];
+    await libre.click();
+    await expect(p.getByRole('button', { name: `Reformer ${n}, el tuyo` })).toBeVisible();
+    await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
+    await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}\/hecha$/);
+  });
+
+  test('cerrar regresa al horario, en ese día', async ({ page }) => {
+    await visit(page, '/');
+    await abrirUnaClase(page, 3);
+    if (esComputadora(page)) await panel(page).getByRole('link', { name: 'Cerrar' }).click();
+    else await panel(page).getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page).toHaveURL(/\/\?dia=\d{4}-\d{2}-\d{2}/);
+  });
+});
+
+test.describe('Quien nunca ha tenido paquete', () => {
+  test.use({ storageState: NUNCA });
+
+  test('llega a Elegir lugar con el botón apagado y «Todavía no tienes clases.»', async ({ page }) => {
+    await visit(page, '/');
+    await abrirUnaClase(page);
+    const p = panel(page);
+    await expect(p.getByRole('button', { name: /Reservar el lugar/ })).toBeDisabled();
+    await expect(p.getByText('Todavía no tienes clases.')).toBeVisible();
+    await expect(p.getByRole('link', { name: 'Ver paquetes' })).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+});
+
+// Lugar tomado (lectura 10). Cómo se ve lo cambia la tarea 16 con el dibujo de Fable; lo que hace se prueba desde aquí.
+// Va antes de «La primera reserva» (tarea 13): Nueva pierde el lugar y no reserva, así que su primera reserva sigue pendiente.
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Lugar tomado (${ancho})`, () => {
+    test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
+
+    test('si alguien le gana el lugar mientras confirma, elige otro', async ({ page, browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      await visit(page, '/');
+      // Un día distinto por ancho: Sofía toma el lugar en los dos y no puede tener dos lugares en la misma clase.
+      // Sofía ya reservó en los días 1 y 2 (arriba); el 3 es el de «cerrar».
+      const url = await abrirUnaClase(page, ancho === 'cel' ? 4 : 5);
+      const p = panel(page);
+      const elegido = p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { pressed: true });
+      const n = (await elegido.getAttribute('aria-label'))!.match(/Reformer (\d+)/)![1];
+
+      // Sofía, en otra ventana, toma ese mismo reformer.
+      const otra = await browser.newPage({ storageState: ALUMNA, viewport: info.project.use.viewport, baseURL: info.project.use.baseURL });
+      await otra.goto(url);
+      const q = esComputadora(otra) ? otra.getByRole('complementary', { name: 'Tu reserva' }) : otra.getByRole('dialog');
+      await q.getByRole('button', { name: new RegExp(`^Reformer ${n}, `) }).click();
+      await q.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
+      await expect(otra).toHaveURL(/\/hecha$/);
+      await otra.close();
+
+      await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
+      await expect(p.getByText('Alguien acaba de tomar ese lugar. Elige otro.')).toBeVisible();
+      await expect(p.getByRole('button', { name: `Reformer ${n}, ocupado` })).toBeDisabled();
+      await expect(p.getByRole('button', { name: /^Reservar el lugar \d+$/ })).toBeEnabled();
+      await revisarAccesibilidad(page);
+    });
+  });
+}
+
+// Clase llena (lectura 10): la clase tiene un solo lugar libre y otra alumna lo toma mientras la primera confirma.
+// scripts/e2e-prepare.ts deja dos clases con 4 de 5 lugares ocupados («Último lugar»): la primera para el celular, la última para la computadora.
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Clase llena (${ancho})`, () => {
+    test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
+
+    test('si le ganan el último lugar, dice «Esta clase está llena.» y la manda al horario', async ({ page, browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      await visit(page, '/');
+      const porDia = page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true });
+      if ((await porDia.getAttribute('aria-pressed')) !== 'true') await porDia.click();
+      const dias = page.getByRole('group', { name: 'Días' }).getByRole('button');
+      const hallazgos: { dia: number; href: string }[] = [];
+      for (let i = 0; i < (await dias.count()); i++) {
+        await dias.nth(i).click();
+        await expect(dias.nth(i)).toHaveAttribute('aria-pressed', 'true');
+        const ultimas = page.getByRole('main').getByRole('link', { name: /Último lugar\. Reservar$/ }).filter({ visible: true });
+        for (let j = 0; j < (await ultimas.count()); j++) hallazgos.push({ dia: i, href: (await ultimas.nth(j).getAttribute('href'))! });
+      }
+      // Cada ancho toma la suya, en el orden en que corran: el celular la primera y la computadora la última (la otra puede ya estar llena).
+      expect(hallazgos.length).toBeGreaterThan(0);
+      const { dia, href } = ancho === 'cel' ? hallazgos[0] : hallazgos[hallazgos.length - 1];
+      await dias.nth(dia).click();
+      await expect(dias.nth(dia)).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('main').locator(`a[href="${href}"]`).filter({ visible: true }).click();
+      await expect(page).toHaveURL(new RegExp(`${href}`));
+      const p = panel(page);
+      await expect(p.getByRole('button', { name: /^Reservar el lugar \d+$/ })).toBeEnabled();
+
+      // Sofía, en otra ventana, toma el último lugar.
+      const otra = await browser.newPage({ storageState: ALUMNA, viewport: info.project.use.viewport, baseURL: info.project.use.baseURL });
+      await otra.goto(href);
+      const q = esComputadora(otra) ? otra.getByRole('complementary', { name: 'Tu reserva' }) : otra.getByRole('dialog');
+      await q.getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+      await expect(otra).toHaveURL(/\/hecha$/);
+      await otra.close();
+
+      await p.getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+      await expect(p.getByText('Esta clase está llena.')).toBeVisible();
+      const salida = p.getByRole('link', { name: 'Ver el horario' });
+      await expect(salida).toBeVisible();
+      // El botón que tenía el foco desapareció: el foco pasa a «Ver el horario».
+      await expect(salida).toBeFocused();
+      await expect(p.getByRole('button', { name: /Reservar el lugar/ })).toHaveCount(0);
+      await revisarAccesibilidad(page);
+    });
+  });
+}
+
+// Tras la primera reserva (lecturas 13 y 14). Nueva no reservó en «Lugar tomado» ni en «Clase llena», así que esta es su primera.
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`La primera reserva (${ancho})`, () => {
+    test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
+
+    test('reserva hecha; después «¿Te recordamos tu clase?» y, en celular, «Pon LÜMA en tu inicio»', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      // El navegador de pruebas puede traer los avisos ya negados: aquí es como si nunca se le hubiera preguntado.
+      await page.addInitScript(() => {
+        Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+        Notification.requestPermission = async () => 'denied';
+      });
+      await visit(page, '/');
+      await abrirUnaClase(page);
+      await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+      await expect(page).toHaveURL(/\/hecha$/);
+
+      const avisos = page.getByRole('dialog', { name: '¿Te recordamos tu clase?' });
+      if (esComputadora(page)) {
+        const ventana = page.getByRole('dialog', { name: 'Te esperamos, Nueva.' });
+        await expect(ventana).toBeVisible();
+        await expect(ventana.getByRole('group', { name: /^Tu reformer \d+$/ })).toBeVisible();
+        // Reservar sigue encendido en el menú de un lado (con la ventana abierta el menú queda oculto para el lector).
+        await expect(page.getByRole('complementary', { name: 'Menú', includeHidden: true }).getByRole('link', { name: 'Reservar', includeHidden: true })).toHaveAttribute('aria-current', 'page');
+        await revisarAccesibilidad(page);
+        await ventana.getByRole('button', { name: 'Seguir en el horario' }).click();
+        await expect(avisos).toBeVisible();
+        await expect(avisos.getByText(/^Así se ve en/)).toBeVisible();
+        await avisos.getByRole('button', { name: 'Ahora no' }).click();
+        await expect(page).toHaveURL(/\/\?dia=/);
+      } else {
+        await expect(page.getByRole('heading', { level: 1, name: 'Te esperamos, Nueva.' })).toBeVisible();
+        await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Reservar' })).toHaveAttribute('aria-current', 'page');
+        await revisarAccesibilidad(page);
+        await expect(avisos).toBeVisible();
+        await avisos.getByRole('button', { name: 'Sí, avísame' }).click();
+        const instalar = page.getByRole('dialog', { name: 'Pon LÜMA en tu inicio.' });
+        await expect(instalar.getByText('En Android · 3 toques')).toBeVisible();
+        await instalar.getByRole('button', { name: 'Entendido' }).click();
+        await expect(instalar).toHaveCount(0);
+      }
+    });
+  });
+}
+test.describe('Con un paso pendiente de la primera vez', () => {
+  test('Entrar regresa a la clase que abrió', async ({ page }) => {
+    // Sin cuenta, toca una clase: Entrar con `volver`.
+    await visit(page, '/');
+    if (!esComputadora(page)) await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(1).click();
+    await page.getByRole('main').getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/entrar\?volver=%2Fclase%2F/);
+    const clase = decodeURIComponent(new URL(page.url()).searchParams.get('volver')!);
+    // Entra con un correo nuevo y se queda en Tus datos: ya tiene sesión, pero le falta un paso.
+    await pedirCodigo(page, correoDe(page, 'pendiente'));
+    await escribirCodigo(page);
+    await expect(page.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+    // Abre la clase por su dirección: el layout la manda a terminar, y Entrar sabe a dónde regresar.
+    await page.goto(clase);
+    await expect(page).toHaveURL(new RegExp(`/entrar\\?volver=${encodeURIComponent(clase).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+  });
+});

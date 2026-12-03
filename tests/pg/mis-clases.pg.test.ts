@@ -65,6 +65,8 @@ describe('Mis clases, con Postgres real', () => {
       () => cancelBooking(ctx.newDb(), alumna(a.id), { studentId: a.id, bookingId: b.bookingId, expected: 'a_tiempo' }, NOW),
     ]);
     expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    // El segundo falla porque ya estaba cancelada, no por otra razón (por ejemplo, reintentos agotados).
+    expect(message(r.find((x) => x.status === 'rejected')!)).toBe('Esta reserva ya está cancelada.');
     const moves = await ctx.db.select().from(creditMovement).where(eq(creditMovement.bookingId, b.bookingId));
     expect(moves.map((m) => m.reason).sort()).toEqual(['cancelacion', 'reserva']);
     expect(await balanceOf(ctx.db, a.pkg)).toBe(12);
@@ -92,6 +94,13 @@ describe('Mis clases, con Postgres real', () => {
       .from(booking)
       .where(and(eq(booking.studentId, a.id), inArray(booking.status, HOLDING)));
     expect(live).toEqual([]);
+    // Ganó cancelar: la reserva tiene su reserva y su cancelación, y nada de un cambio (`moveBooking` dejaría
+    // un «cambio» de +1 en esta y una reserva nueva en la otra clase con su «cambio» de −1).
+    const moves = await ctx.db.select({ r: creditMovement.reason }).from(creditMovement).where(eq(creditMovement.packageId, a.pkg));
+    expect(moves.map((m) => m.r).sort()).toEqual(['alta', 'cancelacion', 'reserva']);
+    const suyas = await ctx.db.select({ r: creditMovement.reason }).from(creditMovement).where(eq(creditMovement.bookingId, b.bookingId));
+    expect(suyas.map((m) => m.r).sort()).toEqual(['cancelacion', 'reserva']);
+    expect(await ctx.db.select().from(booking).where(and(eq(booking.studentId, a.id), eq(booking.classId, to)))).toEqual([]);
   });
 
   it('cambiar de clase mientras otra toma el último lugar de la nueva: se queda con la que tenía', async () => {
@@ -147,6 +156,26 @@ describe('Mis clases, con Postgres real', () => {
       .from(booking)
       .where(and(eq(booking.classId, cls), eq(booking.studentId, a.id), inArray(booking.status, HOLDING)));
     expect(suyas).toHaveLength(1);
+    // Quién se quedó con el reformer disputado, y lo que eso deja.
+    const [suya] = await ctx.db.select({ reformerId: booking.reformerId }).from(booking).where(eq(booking.id, b.bookingId));
+    const deLaOtra = await ctx.db
+      .select()
+      .from(booking)
+      .where(and(eq(booking.classId, cls), eq(booking.studentId, otra.id), inArray(booking.status, HOLDING)));
+    if (r[1].status === 'fulfilled') {
+      // Ganó la reserva de la otra: la primera sigue en su reformer y a la otra le costó una clase.
+      expect(en5[0].studentId).toBe(otra.id);
+      expect(suya.reformerId).toBe(studio.reformers[2].id);
+      expect(deLaOtra).toHaveLength(1);
+      expect(await balanceOf(ctx.db, otra.pkg)).toBe(11);
+    } else {
+      // Ganó el cambio: la otra no quedó con reserva y su saldo no cambió.
+      expect(en5[0].studentId).toBe(a.id);
+      expect(suya.reformerId).toBe(want);
+      expect(deLaOtra).toEqual([]);
+      expect(await balanceOf(ctx.db, otra.pkg)).toBe(12);
+    }
+    expect(await balanceOf(ctx.db, a.pkg)).toBe(11);
   });
 
   it('dos solicitudes de pausa del mismo paquete a la vez: queda una en revisión', async () => {
@@ -200,6 +229,8 @@ describe('Mis clases, con Postgres real', () => {
   it('cancelar mientras el equipo acepta la pausa que incluye esa clase: la clase regresa una sola vez', async () => {
     const movimientos = async (bookingId: string) =>
       (await ctx.db.select({ r: creditMovement.reason }).from(creditMovement).where(eq(creditMovement.bookingId, bookingId))).map((m) => m.r).sort();
+    const estado = async (requestId: string) => (await ctx.db.select({ s: freezeRequest.status }).from(freezeRequest).where(eq(freezeRequest.id, requestId)))[0].s;
+    const vencimiento = async (pkg: string) => (await ctx.db.select({ e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, pkg)))[0].e;
     /** Una alumna con una clase reservada y una pausa en revisión que la incluye (solo ese día). */
     const preparar = async (name: string) => {
       const cls = await nextClass();
@@ -223,6 +254,9 @@ describe('Mis clases, con Postgres real', () => {
     expect(r1.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
     expect(await movimientos(a.b.bookingId)).toEqual(['cancelacion', 'reserva']);
     expect(await balanceOf(ctx.db, a.who.pkg)).toBe(12);
+    // La pausa sí quedó aceptada: un día, así que el vencimiento pasa del 23 al 24 de diciembre.
+    expect(await estado(a.req.requestId)).toBe('aceptada');
+    expect(await vencimiento(a.who.pkg)).toBe('2026-12-24');
 
     // Aceptar primero: ya tiene la clase y espera a la alumna; cancelar espera esa clase y la encuentra cancelada.
     const b = await preparar('B8');
@@ -238,5 +272,7 @@ describe('Mis clases, con Postgres real', () => {
     expect(message(r2[1])).toBe('Esta reserva ya está cancelada.');
     expect(await movimientos(b.b.bookingId)).toEqual(['pausa', 'reserva']);
     expect(await balanceOf(ctx.db, b.who.pkg)).toBe(12);
+    expect(await estado(b.req.requestId)).toBe('aceptada');
+    expect(await vencimiento(b.who.pkg)).toBe('2026-12-24');
   });
 });

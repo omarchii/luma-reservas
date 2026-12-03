@@ -3,6 +3,12 @@ type Env = Record<string, string | undefined>;
 /** En local, las alumnas entran por aquí (el navegador resuelve solo cualquier *.localhost). */
 export const DEFAULT_ALUMNA_HOST = 'reservas.localhost:3000';
 
+/**
+ * La ruta que pidió la alumna («/clase/…?dia=…»), que el proxy pasa a la app al reescribirla. La lee el layout de
+ * `(app)` para el `volver` de Entrar. El proxy siempre la pisa: la que mande el navegador no llega.
+ */
+export const ALUMNA_PATH_HEADER = 'x-alumna-ruta';
+
 /** Solo la dirección y, si lo lleva, el puerto: sin https:// ni barras. */
 const HOST_FORMAT = /^[a-z0-9.-]+(:\d+)?$/;
 

@@ -2,11 +2,14 @@
 
 import { useState, type FormEvent } from 'react';
 import { AButton } from '@/components/alumna/button';
+import { CirclePause } from 'lucide-react';
+import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { AField } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
+import { aInlineLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { GOOGLE_FAILED, authMessage, type AuthError } from '@/lib/alumna/auth-messages';
+import { ACCOUNT_PAUSED, ACCOUNT_PAUSED_CODE, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage, type AuthError, type GoogleError } from '@/lib/alumna/auth-messages';
 import type { InApp } from '@/lib/alumna/in-app';
 import { LegalLine } from './legal-line';
 
@@ -34,49 +37,70 @@ type Props = {
   onSent: (email: string) => void;
   /** A dónde va al terminar: Google regresa a /entrar con este destino. */
   next: string;
-  googleFailed: boolean;
+  /** Regresó de Google con un error: su cuenta está en pausa o Google falló. */
+  googleError: GoogleError;
+  /** Los dígitos del WhatsApp del estudio, para la liga de la cuenta en pausa. */
+  whatsapp: string | null;
 };
 
 /**
  * Entrar (renglón 2 de computadora, con `ELECCIONES-V7.md`): una sola bienvenida para quien ya tiene cuenta y para
  * quien llega por primera vez. Primero el correo, después Google, y lo legal abajo. Sin foto.
  */
-export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleFailed }: Props) {
+export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleError, whatsapp }: Props) {
   const [busy, setBusy] = useState<'correo' | 'google' | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(googleFailed ? GOOGLE_FAILED : null);
+  // Arriba del campo: la cuenta en pausa o un error del servidor al pedir el código.
+  const [notice, setNotice] = useState<{ text: string; paused?: boolean } | null>(googleError === 'pausa' ? { text: ACCOUNT_PAUSED, paused: true } : null);
+  // El botón que falló y su aviso justo abajo (sin internet, o Google que no pudo).
+  const [failed, setFailed] = useState<{ button: 'correo' | 'google'; text: string } | null>(googleError === 'fallo' ? { button: 'google', text: GOOGLE_FAILED } : null);
 
   async function send(e: FormEvent) {
     e.preventDefault();
     const value = email.trim().toLowerCase();
     setNotice(null);
+    setFailed(null);
     if (!EMAIL.test(value)) {
-      setFieldError('Escribe tu correo completo, como nombre@correo.com.');
+      setFieldError('A ese correo le falta algo. ¿Lo revisas?');
       return;
     }
     setFieldError(null);
     setBusy('correo');
     const { error } = await alumnaAuthClient.emailOtp.sendVerificationOtp({ email: value, type: 'sign-in' }).catch(offline);
     setBusy(null);
-    if (error) setNotice(authMessage(error));
-    else onSent(value);
+    if (!error) return onSent(value);
+    if (!error.status) setFailed({ button: 'correo', text: ALUMNA_NETWORK_ERROR });
+    else setNotice({ text: authMessage(error), paused: error.code === ACCOUNT_PAUSED_CODE });
   }
 
   async function withGoogle() {
     setNotice(null);
+    setFailed(null);
     setBusy('google');
     const { error } = await alumnaAuthClient.signIn.social({ provider: 'google', callbackURL: `/entrar?volver=${encodeURIComponent(next)}`, errorCallbackURL: `/entrar?volver=${encodeURIComponent(next)}` }).catch(offline);
     // Si salió bien, el navegador ya va camino a Google: el botón se queda «cargando».
     if (error) {
       setBusy(null);
-      setNotice(GOOGLE_FAILED);
+      setFailed({ button: 'google', text: error.status ? GOOGLE_FAILED : ALUMNA_NETWORK_ERROR });
     }
   }
 
   return (
     <>
       <ASheetHeader title="Qué gusto verte." lead="Con tu correo entras a tu cuenta o creas una nueva." />
-      {notice ? <ANotice tone="error">{notice}</ANotice> : null}
+      {notice ? (
+        <ANotice tone="error" icon={notice.paused ? CirclePause : undefined}>
+          {notice.text}
+          {notice.paused && whatsapp ? (
+            <>
+              {' '}
+              <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className={aInlineLink}>
+                Escribir por WhatsApp
+              </a>
+            </>
+          ) : null}
+        </ANotice>
+      ) : null}
       <form onSubmit={send} noValidate className="flex flex-col gap-4">
         <AField
           id="correo"
@@ -91,23 +115,32 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleF
           onChange={(e) => onEmail(e.target.value)}
           error={fieldError ?? undefined}
         />
-        <AButton type="submit" block loading={busy === 'correo'} disabled={busy === 'google'}>
-          Enviarme un código
-        </AButton>
+        <div className="flex flex-col gap-2">
+          <AButton type="submit" block loading={busy === 'correo'} disabled={busy === 'google'} failed={failed?.button === 'correo'} aria-describedby={failed?.button === 'correo' ? 'correo-falla' : undefined}>
+            Enviarme un código
+          </AButton>
+          {failed?.button === 'correo' ? (
+            <ASinInternet id="correo-falla" />
+          ) : null}
+        </div>
       </form>
       {google && !inApp ? (
         <>
           <p className="text-center text-sm text-(--a-txt2)">o</p>
-          <AButton variant="outline" block loading={busy === 'google'} disabled={busy === 'correo'} onClick={withGoogle}>
-            <GoogleMark />
-            Continuar con Google
-          </AButton>
+          <div className="flex flex-col gap-2">
+            <AButton variant="outline" block loading={busy === 'google'} disabled={busy === 'correo'} onClick={withGoogle} failed={failed?.button === 'google'} aria-describedby={failed?.button === 'google' ? 'google-falla' : undefined}>
+              <GoogleMark />
+              Continuar con Google
+            </AButton>
+            {failed?.button === 'google' ? (
+              failed.text === ALUMNA_NETWORK_ERROR ? (
+                <ASinInternet id="google-falla" />
+              ) : (
+                <AButtonError id="google-falla">{failed.text}</AButtonError>
+              )
+            ) : null}
+          </div>
         </>
-      ) : null}
-      {google && inApp ? (
-        <ANotice>
-          <b className="font-medium text-ink">Estás dentro de {inApp === 'instagram' ? 'Instagram' : 'Facebook'}.</b> Para entrar con Google, ábrela en tu navegador: toca los tres puntos y elige «Abrir en el navegador». Con tu correo puedes seguir aquí.
-        </ANotice>
       ) : null}
       <ASheetFooter>
         <LegalLine />
