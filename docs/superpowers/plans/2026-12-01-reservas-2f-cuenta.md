@@ -6,7 +6,7 @@
 
 **Architecture:** Las reglas viven en `src/lib/alumna/` (salud, datos, cambio de correo, Escríbenos, Políticas) y en `src/lib/legal/` (los textos legales, que también usará el panel). Todo lo del estudio (teléfono, WhatsApp, correo, ciudad y horario) se lee de «Datos del estudio» (`setting`), nunca se escribe en el código. Los textos legales son un ajuste nuevo, `textosLegales`, con su esquema propio, como `reglasReservas`. El cambio de correo usa el plugin de códigos de Better Auth llamado desde acciones de servidor (con su límite y su aviso al correo de antes); sus rutas siguen apagadas por fuera. Las pantallas van al final, una tarea cada una, y esperan los dibujos de Fable.
 
-**Tech Stack:** Next.js 16 (acciones de servidor), Better Auth 1.7.25 (plugin `emailOTP` con `changeEmail`), Drizzle (PGlite en pruebas), Zod 4, Vitest y Playwright. Sin dependencias nuevas (el QR de computadora quedó fuera: decidido por el usuario el 2026-12-01).
+**Tech Stack:** Next.js 16 (acciones de servidor), Better Auth 1.7.25 (plugin `emailOTP` con `changeEmail`), Drizzle (PGlite en pruebas), Zod 4, Vitest y Playwright. Sin dependencias nuevas, salvo `qrcode` en la tarea 15b (el QR de «LÜMA en tu celular» en Tu cuenta de computadora: decidido por el usuario el 2026-12-02; el 2026-12-01 había quedado fuera).
 
 **Spec:** `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, cambiada el 2026-12-01: «Decisiones del usuario», 2 («Cuentas de alumna»: cambiar el correo), 3 (`student_health` y `textosLegales`), 5 («Avisos y cuenta»), 6, 8, 9, 10 (paquete 2f) y 11.
 
@@ -102,7 +102,8 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 | **Pendiente de Fable:** Tu salud y «Borrar mis datos de salud» | 12 |
 | **Pendiente de Fable:** Escríbenos | 13 |
 | **Pendiente de Fable:** Términos y privacidad | 14 |
-| **Pendiente de Fable:** Pon LÜMA en tu inicio (solo celular; sin QR en computadora) | 15 |
+| **Pendiente de Fable:** Pon LÜMA en tu inicio (la página es solo de celular; en computadora va la tarjeta con QR de la 15b) | 15 |
+| **Tu cuenta, rediseñada** (mosaico en computadora, tu paquete con fichas, tarjeta «LÜMA en tu celular» con QR). **Dibujo cerrado** (`ELECCIONES-3` y `ELECCIONES-4`): se puede construir sin esperar a Fable | 15b |
 | README, revisión completa y unir | 16 |
 
 **No entra en el 2f-cuenta:**
@@ -123,7 +124,7 @@ Se pasan a la spec en la **tarea 10** (step 4), con el servidor que las usa, des
 3. **Sección 5, «Escríbenos».** El tema «Una lesión o embarazo» lleva a **Tu salud** (`/cuenta/salud`), no a Mis datos (aprobado el 2026-12-01). El horario que sale arriba es el horario de atención de «Datos del estudio» (aprobado el 2026-12-01). Si las dueñas responden que contestan el WhatsApp en otro horario (duda de la sección 11, sigue abierta), se agrega un campo «Horario del WhatsApp» en «Datos del estudio» y Escríbenos lo lee.
 4. **Sección 2, «Cambiar el correo» (aprobada el 2026-12-01).** Al confirmar, al correo de antes le llega «Cambió tu correo de LÜMA» (como en el panel), por si no fue ella.
 5. **Sección 3, `textosLegales`, decidido por el usuario el 2026-12-01.** Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, **no se le vuelve a pedir** a quien ya lo aceptó: conserva la versión que aceptó.
-6. **Secciones 1 y 5, «Pon LÜMA en tu inicio» (decidido por el usuario el 2026-12-01).** **Sin QR en computadora**: se quitan `cel` y `celNo` y la dependencia `qrcode`. En computadora no sale «Pon LÜMA en tu inicio».
+6. **Secciones 1 y 5, «Pon LÜMA en tu inicio» (decidido por el usuario el 2026-12-01).** **Sin QR en computadora**: se quitan `cel` y `celNo` y la dependencia `qrcode`. En computadora no sale «Pon LÜMA en tu inicio». **Cambiada por el usuario el 2026-12-02** (ya está en la spec, `c60e101`): la **página** sigue siendo solo de celular, pero Tu cuenta de computadora lleva la tarjeta «LÜMA en tu celular» con un QR que abre LÜMA en su celular. Se construye en la tarea 15b.
 7. **Sección 2, «Cambiar el correo» (decidido por el usuario el 2026-12-01).** Además del tope por correo nuevo y por IP, **5 códigos por alumna cada 15 minutos**. Y el código sale en segundo plano en producción, para que la respuesta tarde lo mismo si el correo nuevo ya tiene cuenta (entonces no se manda nada).
 
 ## Lecturas de este plan
@@ -187,7 +188,7 @@ Lo que el 2f-cierre, el panel y el 3 toman de aquí. No se renombra sin avisar.
 | `src/lib/alumna/politicas.ts`, `src/lib/alumna/escribenos.ts` | Lo que leen Políticas y Escríbenos (nuevos). |
 | `src/lib/alumna/auth-messages.ts`, `src/app/alumna/entrar/code-step.tsx` | `CODE_NOT_ARRIVED`: la ayuda si el código no llega, en Entrar (tarea 9b) y en cambiar el correo (tarea 11). |
 | `src/app/alumna/_acciones/salud.ts`, `perfil.ts`, `correo.ts` | Acciones de servidor (`correo.ts` es nuevo). |
-| `src/lib/alumna/menu.ts` | Los renglones de Mis datos, Escríbenos, Términos y privacidad e instalar (tareas 11, 13, 14 y 15); los tres últimos con `desktop: false`. |
+| `src/lib/alumna/menu.ts` | Los renglones de Mis datos, Escríbenos, Términos y privacidad e instalar (tareas 11, 13, 14 y 15); solo el de instalar con `desktop: false` (desde la cuarta vuelta, 2026-12-02, `desktopMenu()` arma las tarjetas del mosaico de Tu cuenta y el dibujo pone ahí Escríbenos y Términos). |
 | `src/app/alumna/(app)/cuenta/datos/`, `salud/`, `escribenos/`, `politicas/`, `instalar/` | Las pantallas (tareas 11 a 15). |
 | `tests/alumna-health.test.ts`, `alumna-profile.test.ts`, `alumna-fechas.test.ts`, `email-codigo.test.ts`, `alumna-auth.test.ts`, `alumna-email-change.test.ts`, `client-ip.test.ts`, `alumna-contacto.test.ts`, `legal-texts.test.ts`, `write-guard.test.ts`, `alumna-politicas.test.ts`, `alumna-escribenos.test.ts` | Pruebas de lógica. |
 | `tests/e2e/datos.alumna.ts`, `salud.alumna.ts`, `escribenos.alumna.ts`, `politicas.alumna.ts`, `instalar.alumna.ts` | Pruebas de navegador (tareas 11 a 15). |
@@ -2543,7 +2544,7 @@ Expected: FAIL (`/cuenta/escribenos` da 404).
 
 - [ ] **Step 3: La página.** `src/app/alumna/(app)/cuenta/escribenos/page.tsx`: `requireAlumna()` y `loadEscribenos(db, alumna, new Date(), extra)`. **Si el 2c ya está unido**, `extra.paquete` sale de su saldo: `const t = saldoTexto(await loadSaldo(db, alumna.id, new Date()));` y `extra = { paquete: \`${t.big} ${t.title} · ${t.sub}\` }` (o la forma que pida el dibujo); si no, sin `extra`. Cada tema abre en su lugar (`aria-expanded`), con sus ligas y el botón de WhatsApp (`<a href={topic.whatsappUrl} target="_blank" rel="noreferrer">`; si es `null`, no sale). El teléfono (`telefono.url`) y el horario (`horario`) al lado. Íconos por `id` (lucide: `CreditCard`, `Repeat`, `HeartPulse`, `MessageCircle`), salvo que el dibujo diga otros.
 
-- [ ] **Step 4: El renglón o la tarjeta.** Si el dibujo lo pone en la lista del menú, en `MENU`: `{ id: 'escribenos', group: 'ayuda', href: '/cuenta/escribenos', title: 'Escríbenos', detail: 'Dudas de una reserva, un pago o tu paquete', icon: MessageCircle, order: 10, desktop: false }` (importar `MessageCircle`). Si es tarjeta aparte, va en `src/app/alumna/(app)/cuenta/page.tsx`. **En el menú de computadora no va** (la spec pone ahí Mis datos, Avisos y Pagos; decidido por el usuario el 2026-12-01), salvo que Fable lo dibuje ahí y el usuario lo apruebe.
+- [ ] **Step 4: El renglón o la tarjeta.** Si el dibujo lo pone en la lista del menú, en `MENU`: `{ id: 'escribenos', group: 'ayuda', href: '/cuenta/escribenos', title: 'Escríbenos', detail: 'Dudas de una reserva, un pago o tu paquete', icon: MessageCircle, order: 10 }` (importar `MessageCircle`), **sin `desktop: false`**: desde la cuarta vuelta (2026-12-02) el menú de computadora lleva solo las cuatro secciones y `desktopMenu()` arma las tarjetas del mosaico de Tu cuenta (tarea 15b), donde el dibujo pone Escríbenos.
 
 - [ ] **Step 5: Correr, mirar y commit.**
 
@@ -2603,10 +2604,9 @@ test.describe('con cuenta', () => {
   test.use({ storageState: ALUMNA });
 
   test('está en el menú de la cuenta', async ({ page }) => {
-    // En computadora no va en el menú de un lado (desktop: false); dónde va lo dibuja Fable.
-    test.skip(esComputadora(page), 'En computadora, según el dibujo de Fable');
+    // En los dos anchos: renglón en celular, tarjeta del mosaico en computadora (tarea 15b). Las dos copias están en el DOM.
     await visit(page, '/cuenta');
-    await page.getByRole('link', { name: /Términos y privacidad/ }).click();
+    await page.getByRole('link', { name: /Términos y privacidad/ }).filter({ visible: true }).click();
     await expect(page).toHaveURL(/\/cuenta\/politicas$/);
     await revisarAccesibilidad(page);
   });
@@ -2632,7 +2632,7 @@ En `src/app/alumna/entrar/legal-line.tsx` las ligas siguen abriendo otra pestañ
 
 En `src/components/alumna/conocete-form.tsx`, quitar la liga y la importación de `PRIVACY_URL`: la casilla queda solo con el texto del permiso (`{consentText}`). Si `PRIVACY_URL` ya no la usa nadie más que `legal-line.tsx`, se queda en `legal.ts`.
 
-- [ ] **Step 5: El renglón del menú.** En `MENU`: `{ id: 'politicas', group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Cancelaciones, vigencias y qué guardamos', icon: Info, order: 30, desktop: false }` (importar `Info`). En computadora no va en el menú de un lado (decidido por el usuario el 2026-12-01): dónde va lo dibuja Fable.
+- [ ] **Step 5: El renglón del menú.** En `MENU`: `{ id: 'politicas', group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Cancelaciones, vigencias y qué guardamos', icon: Info, order: 30 }` (importar `Info`), **sin `desktop: false`**: en computadora sale como tarjeta del mosaico de Tu cuenta (cuarta vuelta, 2026-12-02; tarea 15b).
 
 - [ ] **Step 6: Correr, mirar y commit.**
 
@@ -2648,7 +2648,9 @@ git commit -m "Alumnas: Términos y privacidad en la app, desde los textos legal
 
 ### Task 15: Pon LÜMA en tu inicio — **pendiente de Fable** (y del 2c)
 
-**No se programa sin su dibujo ni sin el 2c unido.** En celular ya está cerrada (WAqhy… v11, paso 11) y el 2c la programa como hoja tras la primera reserva: `InstallSteps` (`src/components/alumna/reservar/pon-luma.tsx`) e `installDevice()` (`src/lib/alumna/instalar.ts`). Aquí va su página, `/cuenta/instalar`, que los reutiliza. **Solo celular: sin QR en computadora** (corrección 6, decidido por el usuario el 2026-12-01).
+**Cambiado el 2026-12-02 (lo decidió el usuario al empezar la 15b): la página vive en `/instalar` y abre sin cuenta**, sin el armazón, como Términos. En iPhone la app instalada no comparte la sesión con Safari: pedir entrar antes de instalar la haría entrar dos veces. Ningún navegador instala desde un enlace, así que en Android, si el navegador ofrece `beforeinstallprompt`, va primero un botón «Instalar LÜMA» que abre la ventana del teléfono (al tocarlo), y los pasos quedan para cuando no; `navigator.install` sigue en prueba en Chrome y Safari no lo tiene: no se usa. Lo de abajo sigue escrito con `/cuenta/instalar`: al ejecutar, leerlo como `/instalar`, con la prueba sin sesión (`test.use({ storageState: { cookies: [], origins: [] } })`), sin `requireAlumna()`, la ruta pública en `routeFor` (`src/lib/alumna/host.ts`) y el renglón del menú con `href: '/instalar'`. El QR de Tu cuenta (15b) ya apunta ahí.
+
+**No se programa sin su dibujo ni sin el 2c unido.** En celular ya está cerrada (WAqhy… v11, paso 11) y el 2c la programa como hoja tras la primera reserva: `InstallSteps` (`src/components/alumna/reservar/pon-luma.tsx`) e `installDevice()` (`src/lib/alumna/instalar.ts`). Aquí va su página, `/cuenta/instalar`, que los reutiliza. **La página es solo de celular**; en computadora la reemplaza la tarjeta con QR de Tu cuenta (tarea 15b; corrección 6, cambiada el 2026-12-02).
 
 **Files:**
 - Create: `src/app/alumna/(app)/cuenta/instalar/page.tsx`
@@ -2666,7 +2668,7 @@ import { ALUMNA, esComputadora, revisarAccesibilidad, visit } from './alumna-hel
 test.use({ storageState: ALUMNA });
 
 test('Pon LÜMA en tu inicio: los pasos de su aparato y el caso de «no me aparece»', async ({ page }) => {
-  test.skip(esComputadora(page), 'En computadora no hay «Pon LÜMA en tu inicio» (sin QR, decidido por el usuario)');
+  test.skip(esComputadora(page), 'En computadora no hay página «Pon LÜMA en tu inicio»: la reemplaza la tarjeta con QR de Tu cuenta (tarea 15b)');
   await visit(page, '/cuenta/instalar');
   await expect(page.getByRole('heading', { level: 1, name: /Pon LÜMA en tu inicio/ })).toBeVisible();
   await expect(page.getByText(/¿No te aparece/)).toBeVisible();
@@ -2681,7 +2683,7 @@ Expected: FAIL (`/cuenta/instalar` da 404).
 
 - [ ] **Step 3: La página.** `src/app/alumna/(app)/cuenta/instalar/page.tsx`: `requireAlumna()` y `InstallSteps` del 2c, con el caso «¿No te aparece Agregar a inicio?» (`noap9`) como lo dibuje Fable. Ya instalada (`display-mode: standalone`), lo dice.
 
-- [ ] **Step 4: El renglón del menú.** En `MENU`: `{ id: 'instalar', group: 'ayuda', href: '/cuenta/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Tus clases a un toque', icon: Smartphone, order: 20, desktop: false }` (importar `Smartphone`).
+- [ ] **Step 4: El renglón del menú.** En `MENU`: `{ id: 'instalar', group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Tus clases a un toque', icon: Smartphone, order: 20, desktop: false }` (importar `Smartphone`).
 
 - [ ] **Step 5: Correr, mirar y commit.**
 
@@ -2693,6 +2695,63 @@ git add "src/app/alumna/(app)/cuenta/instalar" src/lib/alumna/menu.ts tests/e2e/
 git commit -m "Alumnas: Pon LÜMA en tu inicio en la cuenta, como lo dibujó Fable"
 ```
 
+
+---
+
+### Task 15b: Tu cuenta, rediseñada (mosaico, tu paquete con fichas y «LÜMA en tu celular» con QR)
+
+**Por qué existe (2026-12-02).** El rediseño de Tu cuenta quedó cerrado en `ELECCIONES-3.md` y `ELECCIONES-4.md` y ninguna tarea de ningún plan lo construía: la página de la 2b (`src/app/alumna/(app)/cuenta/page.tsx`) es la vieja (lista por grupos para los dos anchos, pase con la tarjeta del saldo). **El dibujo está cerrado: no espera a Fable.** Se puede construir con Sonnet en medium.
+
+**Dibujo (fuente de verdad, sin cambiar de rama):** `luma\research\diseno-ui-ux\alumna-compartidas-2026-12-01\` → `compartidas-v4.html` (pantallas 3, 4 y 7; se rearma con `node herramientas\arma.cjs b4`), `ELECCIONES-3.md`, `ELECCIONES-4.md` y `CORRECCIONES-CODIGO.md`, sección E.
+
+**Lo que dice el dibujo:**
+- **Computadora:** mosaico. Arriba, tú (inicial, nombre, correo, celular y «Mis datos») y tu paquete como **número con una ficha por clase**. Abajo, una tarjeta por cosa (Avisos, Pagos y recibos y Tarjeta de regalo con el 3, Mi lugar de siempre e Invita a una amiga con el 4, Escríbenos, Términos y privacidad), la tarjeta «LÜMA en tu celular» y «Cerrar sesión» con palabra. Las tarjetas salen de `desktopMenu()` (`src/lib/alumna/menu.ts`): cada paquete agrega la suya a `MENU`, aquí no se escribe ninguna a mano.
+- **Celular:** tu nombre con tu inicial; tu paquete como número con una ficha por clase (**ya no el aro**); la lista por grupos de `menuGroups()`; «Cerrar sesión» de contorno; la campana arriba y la barra flotante.
+- **La tarjeta «LÜMA en tu celular»** (solo computadora): «Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.», con un QR. Sin la página «Pon LÜMA en tu inicio» en computadora.
+- Sin cajas de color, tierra solo de acento, lenguaje amigable; con «reducir movimiento», sin animación.
+
+**Lo que decidió el usuario al empezar (2026-12-02), y manda sobre lo de abajo:**
+- **El QR lleva a `https://<ALUMNA_HOST>/instalar`** (`alumnaOrigin()` de `host.ts`), la página de la tarea 15, que pasa a abrir **sin cuenta** (ver la tarea 15). Hasta la 15 da 404; nadie usa la app mientras tanto.
+- **El QR se dibuja en el servidor** con `qrcode`, como SVG. **Las fichas,** con la regla 3 de abajo.
+- **Del dibujo entran también:** «Hola, <nombre>» arriba del título (computadora); la tarjeta «Tu próxima clase» con «Ver mi reserva» abajo del mosaico (si tiene una; la lectura es `loadRail().proxima`, `src/lib/alumna/rail.ts`); «Entraste con <correo>» junto a «Cerrar sesión» (computadora); y tocar tu paquete lleva a **Paquetes** (antes Mis clases), en los dos anchos.
+- **Sale la línea «LÜMA Pilates · dirección · Cancún»** del pie de la página.
+- **`MENU` hoy está vacío** (los renglones llegan con las tareas 11 a 15): la página lee de `menuGroups()` y `desktopMenu()` sin escribir tarjetas a mano; un grupo vacío no sale. «Mis datos» de la cabecera sale solo si `MENU` trae el renglón `datos` (para no llevar a un 404).
+
+**Decisiones que esta tarea toma (al empezar, mostrárselas al usuario en una línea cada una):**
+1. **A dónde lleva el QR:** a `https://<ALUMNA_HOST>/cuenta/instalar` (la página «Pon LÜMA en tu inicio», que ya trae los pasos de su aparato). El `ALUMNA_HOST` sale de `src/lib/alumna/host.ts`, no se escribe. Si en el celular no hay sesión, Entrar la devuelve ahí (`safe-return.ts`). **Confirmarlo con el usuario.**
+2. **Cómo se dibuja el QR:** en el servidor, como SVG en la propia página (sin JavaScript de cliente), con `qrcode` (la única dependencia nueva del 2f; fijar la versión exacta al instalar, una que tenga más de dos semanas). Con `aria-label` y la dirección escrita debajo en letra chica, para quien no pueda escanear. Colores de la línea: tinta sobre marfil, nunca negro puro sobre blanco.
+3. **Las fichas:** una ficha por clase del paquete. Con un solo paquete (`Saldo.de` conocido) se dibujan `de` fichas y `quedan` llenas. Con varios paquetes (`de === null`) se dibujan `quedan` fichas llenas. Si pasan de 16, se dibujan 16 y un «+N». Ilimitado: «∞» sin fichas. Sin paquete: «0», sin fichas. El número y las fichas se leen juntos para lector de pantalla («8 clases te quedan, de 8»), no ficha por ficha.
+
+**Files:**
+- Modify: `src/app/alumna/(app)/cuenta/page.tsx` (los dos anchos)
+- Create: `src/components/alumna/cuenta/` (`fichas.tsx`, `mosaico.tsx`, `tarjeta-celular.tsx`; los nombres finales, los del dibujo)
+- Create: `src/lib/alumna/qr.ts` (arma el SVG del QR; una función pura con su prueba)
+- Modify: `src/lib/alumna/saldo.ts` (si hace falta, que `saldoTexto` entregue lo de las fichas: `total` y `llenas`)
+- Modify: `package.json` y `pnpm-lock.yaml` (`qrcode` y `@types/qrcode`)
+- Test: `tests/alumna-qr.test.ts`, `tests/alumna-saldo.test.ts` (fichas) y `tests/e2e/cuenta.alumna.ts`
+
+- [ ] **Step 1: ¿Ya está?** Confirmar que `reservas-2` trae el menú de computadora de cuatro (`58ea0d8`) y que la spec ya dice que el QR sí va (`grep -n "LÜMA en tu celular" docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`). Abrir `_local-compartidas-v4.html` (`node herramientas\arma.cjs b4`) y mirar las pantallas 3, 4 y 7 antes de escribir. Si el dibujo no coincide con lo de arriba, decírselo al usuario y no seguir.
+
+- [ ] **Step 2: Pruebas que fallan, de lógica.** `tests/alumna-saldo.test.ts`: las fichas (un paquete de 8 con 5 quedan: 8 fichas y 5 llenas; dos paquetes: solo las llenas; 20 clases: 16 y «+4»; ilimitado y sin paquete: ninguna). `tests/alumna-qr.test.ts`: que `qrSvg('https://reservas.lumapilates.mx/cuenta/instalar')` devuelva un `<svg` con `role="img"` y sin colores escritos a mano, y que dé el mismo resultado dos veces.
+Run: `P test saldo qr`
+Expected: FAIL.
+
+- [ ] **Step 3: Lo mínimo para que pasen.** Instalar `qrcode` y `@types/qrcode`; `src/lib/alumna/qr.ts` con `qrSvg(url)`; las fichas en `saldo.ts`.
+Run: `P test saldo qr`
+Expected: PASS.
+
+- [ ] **Step 4: Las piezas.** `fichas.tsx` (número + fichas), `mosaico.tsx` (computadora, desde `desktopMenu()`), `tarjeta-celular.tsx` (texto y QR). En `page.tsx`, celular y computadora salen de la misma página: el celular con `menuGroups()` y `lg:hidden`, el mosaico con `hidden lg:grid` (el corte es el del armazón, 1024 px). «Cerrar sesión» con la pieza que ya existe (`SignOutButton`). La dirección del QR se arma con el host de `host.ts`.
+
+- [ ] **Step 5: La prueba de navegador.** En `tests/e2e/cuenta.alumna.ts`: en los dos anchos, el título, el número con sus fichas y «Cerrar sesión»; en computadora, la tarjeta «LÜMA en tu celular» con su QR (`img` con nombre) y el mosaico con las tarjetas de `desktopMenu()`; en celular, la lista por grupos y sin tarjeta del QR; la revisión de accesibilidad.
+Avisar al usuario (puerto 3100) y correr: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora cuenta`
+Expected: PASS. Mirar a 390 px y a 1280 px contra `compartidas-v4.html`.
+
+- [ ] **Step 6: Todo en verde y commit.** `P test`, `P exec tsc --noEmit`, `P lint`.
+
+```bash
+git add package.json pnpm-lock.yaml src/lib/alumna/qr.ts src/lib/alumna/saldo.ts "src/app/alumna/(app)/cuenta/page.tsx" src/components/alumna/cuenta tests/alumna-qr.test.ts tests/alumna-saldo.test.ts tests/e2e/cuenta.alumna.ts
+git commit -m "Alumnas: Tu cuenta rediseñada, con el mosaico en computadora, tu paquete con fichas y la tarjeta «LÜMA en tu celular» con QR"
+```
 
 ---
 

@@ -59,6 +59,12 @@ export type MenuItem = {
  */
 export const MENU: MenuItem[] = [];
 
+/** El id del renglón de Mis datos, que trae el 2f. */
+export const DATOS_ID = 'datos';
+
+/** El renglón de Mis datos, si el menú ya lo trae. Sin él, la tarjeta «tú» de Tu cuenta no lleva a ningún lado. */
+export const datosItem = (items: MenuItem[] = MENU): MenuItem | undefined => items.find((i) => i.id === DATOS_ID);
+
 const GROUPS: { id: MenuGroup; label: string }[] = [
   { id: 'tu', label: 'Tú' },
   { id: 'compras', label: 'Tus compras' },
@@ -76,4 +82,19 @@ export function menuGroups(items: MenuItem[] = MENU): { id: MenuGroup; label: st
 /** Tu cuenta en computadora (la arma el 2f): una sola lista, en el orden de los grupos. El menú de un lado ya no la usa. */
 export function desktopMenu(items: MenuItem[] = MENU): MenuItem[] {
   return GROUPS.flatMap((g) => inGroup(items, g.id)).filter((i) => i.desktop !== false);
+}
+
+/** Lo más ancho que sale una fila del mosaico: cinco tarjetas. */
+export const MOSAICO_COLUMNAS = 5;
+
+/**
+ * Las tarjetas del mosaico de Tu cuenta en computadora: una fila si son 4 o menos; si no, dos, la primera con la mitad
+ * (hacia arriba). Una fila no pasa de 5 tarjetas: con más de 10 se agregan filas de 5.
+ */
+export function mosaicoFilas<T>(items: T[]): T[][] {
+  if (items.length === 0) return [];
+  const por = Math.min(MOSAICO_COLUMNAS, items.length <= 4 ? items.length : Math.ceil(items.length / 2));
+  const filas: T[][] = [];
+  for (let i = 0; i < items.length; i += por) filas.push(items.slice(i, i + por));
+  return filas;
 }

@@ -22,10 +22,9 @@ export function caminoTexto(tomadas: number, metas: number[]): string {
   return `${faltan === 1 ? 'Te falta 1' : `Te faltan ${faltan}`} para llegar a tu ${siguiente === metas[0] ? 'primera' : 'siguiente'} meta.`;
 }
 
-/** Lo de la columna derecha del horario en computadora (`railPc` del diseño). */
-export async function loadRail(db: DbOrTx, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Rail> {
+/** Su próxima clase y cuántas más tiene esta semana (lo que usan la columna del horario y Tu cuenta). */
+export async function loadProxima(db: DbOrTx, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Pick<Rail, 'proxima' | 'mas'>> {
   const today = studioDate(now);
-  const rules = await getBookingRules(db);
   const proximas = await db
     .select({ classId: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, coachId: classSession.coachId, number: reformer.number })
     .from(booking)
@@ -33,19 +32,24 @@ export async function loadRail(db: DbOrTx, studentId: string, now: Date, opts: {
     .innerJoin(reformer, eq(reformer.id, booking.reformerId))
     .where(and(eq(booking.studentId, studentId), eq(booking.status, 'reservada'), gt(classSession.startsAt, now)))
     .orderBy(asc(classSession.startsAt));
-  const [{ tomadas }] = await db
-    .select({ tomadas: sql<number>`count(*)::int` })
-    .from(booking)
-    .where(and(eq(booking.studentId, studentId), eq(booking.status, 'tomada')));
   const first = proximas[0];
-  if (!first) return { proxima: null, mas: 0, tomadas, metas: rules.metas };
+  if (!first) return { proxima: null, mas: 0 };
   const finSemana = addDays(today, 6);
   const semana = proximas.filter((p) => p.localDate <= finSemana).length;
   const [coach] = await coachViews(db, [first.coachId], opts.storage);
   return {
     proxima: { classId: first.classId, day: dayParts(first.localDate, today), time: studioTime(first.startsAt), coach, reformer: first.number },
     mas: Math.max(0, semana - (first.localDate <= finSemana ? 1 : 0)),
-    tomadas,
-    metas: rules.metas,
   };
+}
+
+/** Lo de la columna derecha del horario en computadora (`railPc` del diseño). */
+export async function loadRail(db: DbOrTx, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Rail> {
+  const rules = await getBookingRules(db);
+  const { proxima, mas } = await loadProxima(db, studentId, now, opts);
+  const [{ tomadas }] = await db
+    .select({ tomadas: sql<number>`count(*)::int` })
+    .from(booking)
+    .where(and(eq(booking.studentId, studentId), eq(booking.status, 'tomada')));
+  return { proxima, mas, tomadas, metas: rules.metas };
 }
