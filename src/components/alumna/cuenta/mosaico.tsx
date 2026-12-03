@@ -1,39 +1,34 @@
 import Link from 'next/link';
-import { MENU, desktopMenu, mosaicoFilas, type MenuItem } from '@/lib/alumna/menu';
-import { cn } from '@/lib/utils';
+import { DATOS_ID, MENU, desktopMenu, mosaicoFilas, type MenuItem } from '@/lib/alumna/menu';
 
-/** El renglón de Mis datos, si el menú ya lo trae (llega con el 2f). Sin él, la tarjeta «tú» no lleva a ningún lado. */
-export const datosItem = (items: MenuItem[] = MENU) => items.find((i) => i.id === 'datos');
-
-const COLUMNAS: Record<number, string> = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' };
+/** 60 se parte justo entre 1, 2, 3, 4 y 5: así cada fila reparte su ancho en partes iguales dentro de una sola lista. */
+const PARTES = 60;
 
 /**
  * Las tarjetas del medio del mosaico de Tu cuenta (computadora): una por renglón del menú, menos Mis datos, que es
- * la tarjeta «tú» de arriba. Sin renglones no pinta nada.
+ * la tarjeta «tú» de arriba. Es una sola lista; cada fila (`mosaicoFilas`) ocupa el ancho completo repartido en partes
+ * iguales. Sin renglones no pinta nada.
  */
 export function MosaicoMenu({ items = MENU }: { items?: MenuItem[] }) {
-  const tarjetas = desktopMenu(items).filter((i) => i.id !== 'datos');
-  const filas = mosaicoFilas(tarjetas);
+  const filas = mosaicoFilas(desktopMenu(items).filter((i) => i.id !== DATOS_ID));
   if (filas.length === 0) return null;
   return (
-    <div className="hidden flex-col gap-4 lg:flex">
-      {filas.map((fila) => (
-        <ul key={fila[0].id} className={cn('grid gap-4', COLUMNAS[Math.min(fila.length, 4)])}>
-          {fila.map((item) => (
-            <li key={item.id} className="contents">
-              <Link href={item.href} className="flex min-h-[76px] items-center gap-3 rounded-[20px] bg-(--a-card) px-4 py-3.5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink">
-                <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-background">
-                  <item.icon className="size-[18px]" strokeWidth={1.6} />
-                </span>
-                <span className="flex min-w-0 flex-col">
-                  <b className="font-medium">{item.title}</b>
-                  <span className="text-sm text-(--a-txt2)">{item.detail}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ))}
-    </div>
+    <ul className="hidden gap-4 lg:grid" style={{ gridTemplateColumns: `repeat(${PARTES}, minmax(0, 1fr))` }}>
+      {filas.flatMap((fila) =>
+        fila.map((item) => (
+          <li key={item.id} style={{ gridColumn: `span ${PARTES / fila.length}` }} className="flex">
+            <Link href={item.href} className="flex min-h-[76px] flex-1 items-center gap-3 rounded-[20px] bg-(--a-card) px-4 py-3.5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink">
+              <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-background">
+                <item.icon className="size-[18px]" strokeWidth={1.6} />
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <b className="font-medium">{item.title}</b>
+                <span className="text-sm text-(--a-txt2)">{item.detail}</span>
+              </span>
+            </Link>
+          </li>
+        )),
+      )}
+    </ul>
   );
 }

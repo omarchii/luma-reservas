@@ -23,16 +23,9 @@ export async function RailInicio({ alumna, now }: { alumna: { id: string; name: 
           {greetingFor(now)}, {alumna.name}.
         </h2>
       </header>
-      {p ? (
-        <ProximaClase proxima={p} idTitulo="rail-proxima" />
-      ) : (
-        <section aria-labelledby="rail-proxima" className="flex flex-col gap-3.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
-          <h3 id="rail-proxima" className={ET}>
-            Tu próxima clase
-          </h3>
-          <p className="text-(--a-txt2)">Aún no tienes clases reservadas. Elige una hora y aparta tu lugar.</p>
-        </section>
-      )}
+      <ProximaClase proxima={p} idTitulo="rail-proxima">
+        <p className="text-(--a-txt2)">Aún no tienes clases reservadas. Elige una hora y aparta tu lugar.</p>
+      </ProximaClase>
       {rail.mas > 0 ? (
         <div className="-mt-2 flex items-center justify-between gap-3 text-sm text-(--a-txt2)">
           <span>

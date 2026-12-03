@@ -36,7 +36,7 @@ export function PaqueteFichas({ saldo, className }: { saldo: Saldo; className?: 
         <span aria-hidden className="flex items-center gap-2">
           <span data-fichas className={cn('min-w-0 flex-1 gap-1.5', fichas.total > 8 ? 'grid grid-cols-8' : 'flex')}>
             {Array.from({ length: fichas.total }, (_, i) => (
-              <i key={i} data-llena={i < fichas.llenas ? '' : undefined} className={cn('h-2.5 flex-1 rounded-full', i < fichas.llenas ? 'bg-ink' : 'shadow-[inset_0_0_0_1.5px_rgb(44_44_44/0.3)]')} />
+              <span key={i} data-llena={i < fichas.llenas ? '' : undefined} className={cn('h-2.5 flex-1 rounded-full', i < fichas.llenas ? 'bg-ink' : 'shadow-[inset_0_0_0_1.5px_rgb(44_44_44/0.3)]')} />
             ))}
           </span>
           {fichas.mas > 0 ? <span className="text-sm font-medium text-(--a-txt2)">+{fichas.mas}</span> : null}

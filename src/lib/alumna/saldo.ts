@@ -69,6 +69,7 @@ export type Fichas = { total: number; llenas: number; mas: number };
  */
 export function saldoFichas(s: Saldo): Fichas | null {
   if (s.kind !== 'clases') return null;
-  const n = s.de ?? s.quedan;
+  // Si le quedan más que las de su paquete (un abono a mano), cuentan las que le quedan: nunca hay más llenas que fichas.
+  const n = s.de === null ? s.quedan : Math.max(s.de, s.quedan);
   return { total: Math.min(n, FICHAS_MAX), llenas: Math.min(s.quedan, FICHAS_MAX), mas: Math.max(0, n - FICHAS_MAX) };
 }

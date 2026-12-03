@@ -120,6 +120,11 @@ describe('las fichas de tu paquete', () => {
     expect(saldoFichas({ kind: 'clases', quedan: 18, de: null, vence: '2026-12-30' })).toEqual({ total: 16, llenas: 16, mas: 2 });
   });
 
+  it('si le quedan más que las de su paquete, no hay más llenas que fichas', () => {
+    expect(saldoFichas({ kind: 'clases', quedan: 10, de: 8, vence: '2026-12-30' })).toEqual({ total: 10, llenas: 10, mas: 0 });
+    expect(saldoFichas({ kind: 'clases', quedan: 3, de: 0, vence: '2026-12-30' })).toEqual({ total: 3, llenas: 3, mas: 0 });
+  });
+
   it('Ilimitado, sin paquete y paquete terminado no llevan fichas', () => {
     expect(saldoFichas({ kind: 'ilimitado', vence: '2026-12-30' })).toBeNull();
     expect(saldoFichas({ kind: 'nunca' })).toBeNull();

@@ -4,15 +4,15 @@ import Link from 'next/link';
 import { ET } from '@/components/alumna/et';
 import { Marca } from '@/components/alumna/marca';
 import { PaqueteFichas } from '@/components/alumna/cuenta/fichas';
-import { MosaicoMenu, datosItem } from '@/components/alumna/cuenta/mosaico';
+import { MosaicoMenu } from '@/components/alumna/cuenta/mosaico';
 import { TarjetaCelular } from '@/components/alumna/cuenta/tarjeta-celular';
 import { ProximaClase } from '@/components/alumna/proxima-clase';
 import { AppColumns } from '@/components/alumna/shell';
 import { SignOutButton } from '@/components/alumna/sign-out-button';
 import { db } from '@/db';
-import { menuGroups } from '@/lib/alumna/menu';
-import { loadRail } from '@/lib/alumna/rail';
-import { loadSaldo } from '@/lib/alumna/saldo';
+import { datosItem, menuGroups } from '@/lib/alumna/menu';
+import { loadProxima } from '@/lib/alumna/rail';
+import { loadSaldoHoy } from '@/lib/alumna/saldo-hoy';
 import { requireAlumna } from '@/lib/alumna/session';
 import { cn } from '@/lib/utils';
 
@@ -25,8 +25,7 @@ export const metadata: Metadata = { title: 'Tu cuenta' };
  */
 export default async function CuentaPage() {
   const alumna = await requireAlumna();
-  const now = new Date();
-  const [saldo, rail] = await Promise.all([loadSaldo(db, alumna.id, now), loadRail(db, alumna.id, now)]);
+  const [saldo, { proxima }] = await Promise.all([loadSaldoHoy(alumna.id), loadProxima(db, alumna.id, new Date())]);
   const datos = datosItem();
   const nombre = [alumna.name, alumna.lastName].filter(Boolean).join(' ');
 
@@ -59,7 +58,7 @@ export default async function CuentaPage() {
       {/* Computadora, arriba: tú (lleva a Mis datos cuando existe) y tu paquete. */}
       <div className="grid gap-4 lg:grid-cols-[5fr_7fr] lg:items-stretch">
         {datos ? (
-          <Link href={datos.href} className="hidden items-center gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:flex">
+          <Link href={datos.href} aria-label={`Mis datos: ${nombre}`} className="hidden items-center gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:flex">
             {yo}
             <span className="flex shrink-0 items-center gap-1 text-sm font-medium">
               Mis datos
@@ -96,8 +95,8 @@ export default async function CuentaPage() {
       ))}
 
       {/* Computadora, abajo: tu próxima clase (si tienes) junto a «LÜMA en tu celular». */}
-      <div className={cn('hidden gap-4 lg:grid', rail.proxima ? 'lg:grid-cols-2' : 'lg:grid-cols-1')}>
-        {rail.proxima ? <ProximaClase proxima={rail.proxima} idTitulo="cuenta-proxima" nivel="h2" /> : null}
+      <div className={cn('hidden gap-4 lg:grid', proxima ? 'lg:grid-cols-2' : 'lg:grid-cols-1')}>
+        {proxima ? <ProximaClase proxima={proxima} idTitulo="cuenta-proxima" nivel="h2" /> : null}
         <TarjetaCelular />
       </div>
 
