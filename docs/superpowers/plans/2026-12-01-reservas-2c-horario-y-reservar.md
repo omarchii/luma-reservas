@@ -5378,14 +5378,14 @@ Revisión en agente aparte: `..\..\research\revisiones\plan-2c-pantallas-2026-12
 - **Tarea 24:** con una semana de un solo mes, el renglón de arriba dice «Diciembre 2026» (con el año), como el dibujo; `weekTitle` hoy da «Diciembre».
 - **Tarea 25:** `CoachButton` pasa a ser un `<span>` con el botón adentro: el `className` que le pasa `vitrina-horario.tsx` (`lg:hidden`) va al `span`, no al botón. El menú se cierra con Tab al salir de él.
 - **Tarea 26:** importar `vencioTexto` en la prueba.
-- **Para confirmar con el usuario** (no cambian el plan hasta que conteste): en «Ver movimientos» el dibujo pinta en tierra todo número positivo (también el «+12» del paquete recibido) y la spec dice solo «lo que regresó»; la spec dice «los paquetes que ya terminaron van cerrados» y la lectura 25 enseña solo el último; y el ejemplo de la pausa («Sigue el 15 dic» y «en pausa hasta el martes 15») contra la lectura 23 («Sigue el 16 dic»).
+- **Confirmado con el usuario el 2026-12-02:** en «Ver movimientos» va en tierra solo lo que regresó a su paquete (el «+12» del paquete recibido va en carbón, aunque el dibujo lo pinte en tierra; `regreso` de la tarea 19); sale cerrado solo el último paquete que terminó (lectura 25; la spec ya lo dice); y la pausa dice en todos lados el día en que sigue, «Sigue el 16 dic» en el boleto y «sigue el miércoles 16» en el botón apagado (lectura 23, tarea 21).
 
 ### Lecturas de las pantallas cerradas
 
 Siguen la numeración de «Lecturas de este plan». Si el usuario lo ve distinto, se cambia aquí antes de ejecutar.
 
 22. **Lugar tomado** (cambia la lectura 10): nada se cierra. El reformer que le ganaron dice «Ocupado» en tierra mientras siga en la pantalla, aunque elija otro. El aviso reemplaza el renglón «Elegiste el reformer N» dentro del salón y se quita al elegir otro. Si era el último lugar, el salón se queda (todo ocupado) en vez de pasar a «Esta clase está llena.».
-23. **La pausa en el boleto:** la pausa va del día `from` al día `to`, los dos incluidos. «Sigue el 16 dic» es el día después de `to`; el botón apagado dice «en pausa hasta el martes 15» (`to`). Una pausa aceptada que todavía no empieza no cambia lo que dice el boleto, pero el pie ya dice «Quitar la pausa».
+23. **La pausa en el boleto:** la pausa va del día `from` al día `to`, los dos incluidos. «Sigue el 16 dic» es el día después de `to`, y el botón apagado dice la misma fecha: «Tu paquete está en pausa y sigue el miércoles 16. Quítala y reservas.» (decidido por el usuario el 2026-12-02: una sola fecha en todos lados, la del día en que puede volver a reservar; «hasta el 15» se lee de dos maneras). Una pausa aceptada que todavía no empieza no cambia lo que dice el boleto, pero el pie ya dice «Quitar la pausa».
 24. **Varios paquetes:** el número grande es la suma de las clases de los paquetes de clases. Si uno de ellos es Ilimitado, el talón dice ∞ y «Paquete ilimitado · y 1 paquete más». No está dibujado: casi no pasa.
 25. **«Ver movimientos»:**
     - Salen los paquetes en uso (lo más nuevo arriba) y, cerrado, solo el último que terminó («Paquete anterior»). Los más viejos no salen.
@@ -7134,7 +7134,7 @@ Hoy `Credit` manda la frase corta («Tu paquete vence antes de esta clase.»). E
     ['su paquete venció con clases', [pkg({ expiresOn: '2026-11-20' })], {}, [], 'terminado', 'Ya no te quedan clases.', true, 'Tu paquete venció el viernes 20. Con otro paquete apartas este lugar.', VER],
     ['vence antes de la clase', [pkg({ expiresOn: '2026-12-01' })], {}, [], 'vence_antes', 'Tu paquete vence antes de esta clase.', true, 'Tu paquete vence el martes 1, antes de esta clase.', VER],
     ['empieza después de la clase', [pkg({ startsOn: '2026-12-05' })], {}, [], 'empieza_despues', 'Tu paquete empieza después de esta clase.', true, 'Tu paquete empieza el sábado 5, después de esta clase.', VER],
-    ['ese día está en pausa', [pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-05' }] })], {}, [], 'pausa', 'Ese día tu paquete está en pausa.', false, 'Tu paquete está en pausa hasta el sábado 5. Quítala y reservas.', { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' }],
+    ['ese día está en pausa', [pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-05' }] })], {}, [], 'pausa', 'Ese día tu paquete está en pausa.', false, 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.', { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' }],
     ['su Ilimitado ya tiene clase ese día', [pkg({ classes: null, balance: 0 })], { p1: 1 }, ['08:00'], 'ilimitado_dia', 'Con tu Ilimitado es una clase por día.', false, 'Con tu Ilimitado va una clase por día, y el miércoles 2 ya tienes la de las 8:00 AM.', { label: 'Ver mi reserva', href: '/mis-clases' }],
   ] as const)('%s', (_, pkgs, used, mismoDia, reason, text, paquetes, frase, accion) => {
     expect(creditFor([...pkgs], '2026-12-02', used, rules, HOY, { mismoDia: [...mismoDia] })).toEqual({ kind: 'sin', reason, text, paquetes, frase, accion });
@@ -7160,7 +7160,7 @@ Expected: FAIL (no hay `frase` ni `accion`).
 
 ```ts
 import { DIAS } from './fechas';
-// En la línea que ya existe: import { studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
+// En la línea que ya existe, sumando addDays: import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 
 /** Lo que resuelve el botón apagado: a dónde lleva su botón. */
 export type CreditAccion = { label: string; href: string };
@@ -7217,7 +7217,8 @@ const VER_PAQUETES: CreditAccion = { label: 'Ver paquetes', href: '/paquetes' };
     }
     case 'pausa': {
       const pz = live.flatMap((x) => x.pauses).find((x) => x.from <= date && date <= x.to)!;
-      frase = `Tu paquete está en pausa hasta el ${diaCorto(pz.to)}. Quítala y reservas.`;
+      // Lectura 23: la misma fecha que el boleto, el día en que sigue (el siguiente a `to`).
+      frase = `Tu paquete está en pausa y sigue el ${diaCorto(addDays(pz.to, 1))}. Quítala y reservas.`;
       accion = { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' };
       break;
     }

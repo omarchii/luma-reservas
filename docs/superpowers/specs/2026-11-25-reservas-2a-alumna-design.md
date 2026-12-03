@@ -330,7 +330,7 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
   - «Ya usaste todas tus clases. Con otro paquete apartas este lugar.» · «Ver paquetes»;
   - «Tu paquete vence el miércoles 2, antes de esta clase.» · «Ver paquetes»;
   - «Tu paquete empieza el lunes 7, después de esta clase.» · «Ver paquetes»;
-  - «Tu paquete está en pausa hasta el martes 15. Quítala y reservas.» · «Quitar la pausa»;
+  - «Tu paquete está en pausa y sigue el miércoles 16. Quítala y reservas.» · «Quitar la pausa» (la fecha es el día en que sigue, la misma que el boleto de Paquetes);
   - «Con tu Ilimitado va una clase por día, y hoy ya tienes la de las 8:00 AM.» (o «van 2 clases por día… las de 8:00 y 9:00 AM») · «Ver mi reserva».
 - **La clase que ya no se puede reservar** (al abrir su dirección, o porque cambió mientras la veía): sin salón; un ícono en círculo, la frase al centro y un solo botón. «Esta clase ya empezó.» (Ver el horario), «Ya no se puede reservar.» (las reservas cerraron), «Ya tienes lugar en esta clase.» (con el ícono en carbón y «Ver mi reserva»), «Esa clase ya no está en el horario.» (la quitó o la canceló el estudio) y «Todavía no se puede reservar.» (el enlace de una clase de más adelante: dice qué día se abre). La llena no sale aquí: es la lista de espera.
 - **Sin clases** (con cuenta): no se le obliga a comprar. A quien se le acabaron las clases (tuvo paquete y hoy no le queda ninguno con clases) le sale un aviso al centro **una vez cada vez que se le acaban**: si después recibe otro paquete y se le vuelve a acabar, le sale otra vez (se anota en `student.noClassesNoticeAt` y se compara con el paquete más nuevo). Las siguientes veces, y quien nunca ha tenido paquete, llegan a «Elegir lugar» con el botón apagado, su frase y «Ver paquetes». (Decidido por el usuario el 2026-12-01.)
@@ -391,7 +391,7 @@ Cerrada el 2026-12-02 en celular y computadora (Qfe894A7… v3, grupo B; antes, 
 - **Tu paquete,** en un boleto con el talón carbón (el número y «clases»). Lo que dice, según el caso:
   - con clases: «7 · clases te quedan · de 8 · vence 30 dic»; por vencer, «vence en 5 días» en tierra;
   - Ilimitado: «Paquete ilimitado · vence 30 dic»;
-  - en pausa: «7 · clases, en pausa · Sigue el 15 dic», con el copo;
+  - en pausa: «7 · clases, en pausa · Sigue el 16 dic» (pausa hasta el 15: dice el día en que sigue), con el copo;
   - se le terminó: «0 · clases te quedan · Se terminó»;
   - nunca ha tenido: «Aún sin paquete · Elige el tuyo»;
   - con una solicitud de congelar en revisión: como «con clases», y abajo «Pediste congelarlo del 8 al 15 de diciembre. Te avisamos en cuanto el estudio lo acepte.»;
@@ -406,7 +406,7 @@ Cerrada el 2026-12-02 en celular y computadora (Qfe894A7… v3, grupo B; antes, 
   - Sin paquetes a la venta: «Por ahora no hay paquetes a la venta.» y «Escríbenos y te ayudamos a conseguir el tuyo.».
 - **Bueno saber,** en una tarjeta con tres renglones: «Antes de venir», «Si no puedes ir» y «Si viajas», con los valores de las reglas.
 - Sin comprar: con el 3 cada paquete abre la compra, y llegan «Regala clases» y «¿Te regalaron una? Actívala aquí». La clase muestra solo sale a quien no ha tomado clase.
-- **Ver movimientos:** «Tu paquete», «Tus movimientos.» y su resumen («Te quedan 7 de 8 · vence 30 dic»). Cada paquete en su tarjeta blanca, lo más nuevo arriba, con «te quedan 7» arriba a la derecha. Cada renglón: un ícono, qué pasó, el detalle y, a la derecha, solo lo que cambió (−1, +1; en tierra lo que regresó) y cuándo. Renglones: recibió su paquete («Te lo registró el estudio»; con el 3, «Compraste»), reservó, canceló a tiempo (regresó), canceló tarde (no regresa), el estudio canceló la clase (regresó), la pausa (entró en pausa; el estudio aceptó la solicitud) y lo que el equipo ajustó. Los paquetes que ya terminaron van cerrados («Paquete anterior · 8 clases · lo terminaste el 27 nov») y se abren al tocarlos. Abajo: «Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.».
+- **Ver movimientos:** «Tu paquete», «Tus movimientos.» y su resumen («Te quedan 7 de 8 · vence 30 dic»). Cada paquete en su tarjeta blanca, lo más nuevo arriba, con «te quedan 7» arriba a la derecha. Cada renglón: un ícono, qué pasó, el detalle y, a la derecha, solo lo que cambió (−1, +1; en tierra solo lo que regresó a su paquete, y lo demás en carbón, también el +12 del paquete que recibió) y cuándo. Renglones: recibió su paquete («Te lo registró el estudio»; con el 3, «Compraste»), reservó, canceló a tiempo (regresó), canceló tarde (no regresa), el estudio canceló la clase (regresó), la pausa (entró en pausa; el estudio aceptó la solicitud) y lo que el equipo ajustó. De los paquetes que ya terminaron sale solo el último, cerrado («Paquete anterior · 8 clases · lo terminaste el 27 nov»), y se abre al tocarlo; los más viejos no salen (el historial completo lo tiene el equipo en el panel). Abajo: «Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.».
 
 ### Avisos y cuenta
 
