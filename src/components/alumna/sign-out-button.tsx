@@ -10,8 +10,8 @@ export function SignOutButton() {
   const { signOut, leaving, failed, message } = useAlumnaSignOut();
   return (
     <div className="flex flex-col gap-2">
-      <AButton variant="outline" block loading={leaving} failed={!!failed} onClick={signOut} aria-describedby={failed ? 'salir-falla' : undefined}>
-        <LogOut aria-hidden className="size-4" strokeWidth={1.6} />
+      <AButton variant="outline" block className="[&_svg]:size-4" loading={leaving} failed={!!failed} onClick={signOut} aria-describedby={failed ? 'salir-falla' : undefined}>
+        <LogOut aria-hidden strokeWidth={1.6} />
         {leaving ? 'Saliendo…' : 'Cerrar sesión'}
       </AButton>
       {failed === 'red' ? <ASinInternet id="salir-falla" /> : null}
