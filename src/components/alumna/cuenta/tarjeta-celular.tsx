@@ -15,10 +15,10 @@ export function TarjetaCelular({ className }: { className?: string }) {
   return (
     <section aria-label="LÜMA en tu celular" className={cn('flex items-center gap-3.5 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)', className)}>
       <div className="size-24 shrink-0 text-ink [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: svg }} />
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 flex-col gap-0.5">
         <b className="font-medium">LÜMA en tu celular</b>
         <p className="text-sm text-(--a-txt2)">Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.</p>
-        <p className={cn(ET, 'tracking-normal normal-case [overflow-wrap:anywhere]')}>
+        <p className={cn(ET, 'mt-0.5 tracking-normal normal-case [overflow-wrap:anywhere]')}>
           {alumnaHost()}/instalar
         </p>
       </div>

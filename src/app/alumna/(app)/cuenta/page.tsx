@@ -35,7 +35,7 @@ export default async function CuentaPage() {
       <span aria-hidden className="grid size-[52px] shrink-0 place-items-center rounded-full bg-ink font-heading text-[22px] text-background lg:size-16 lg:text-[26px]">
         {alumna.name.slice(0, 1).toUpperCase()}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <b className="font-heading text-[24px] leading-[1.1] font-normal [overflow-wrap:anywhere] lg:text-[20px] lg:leading-6">{nombre}</b>
         <span className="text-sm text-(--a-txt2) [overflow-wrap:anywhere]">{alumna.email}</span>
         {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block">{displayPhone(alumna.phone)}</span> : null}
@@ -52,8 +52,8 @@ export default async function CuentaPage() {
         <h1 className="sr-only font-heading leading-[1.1] tracking-[-0.025em] lg:not-sr-only lg:text-[40px]">Tu cuenta</h1>
       </header>
 
-      {/* Todo lo de abajo va junto: 24 px entre partes en celular y 16 en computadora. */}
-      <div className="flex flex-col gap-6 lg:gap-4">
+      {/* Todo lo de abajo va junto: 22 px entre partes en celular (26 hasta «Cerrar sesión») y 16 en computadora. */}
+      <div className="flex flex-col gap-[22px] lg:gap-4">
         {/* Celular: tu nombre con tu inicial. */}
         <div className="flex items-center gap-3.5 lg:hidden">{yo}</div>
 
@@ -102,7 +102,7 @@ export default async function CuentaPage() {
           <TarjetaCelular />
         </div>
 
-        <div className="flex flex-col gap-3 lg:mt-1 lg:flex-row lg:items-center lg:gap-4">
+        <div className="flex flex-col gap-3 mt-1 lg:flex-row lg:items-center lg:gap-4">
           <div className="lg:w-fit lg:max-w-64 lg:min-w-48 lg:shrink-0">
             <SignOutButton />
           </div>

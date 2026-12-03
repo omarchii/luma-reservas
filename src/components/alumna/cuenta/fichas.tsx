@@ -26,11 +26,11 @@ export function PaqueteFichas({ saldo, className }: { saldo: Saldo; className?: 
           {big}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-[1.3]">
-          <b className="font-medium">{title}</b>
+          <b className="font-medium lg:leading-[25.5px]">{title}</b>
           <span className="text-sm text-(--a-txt2)">{sub}</span>
         </span>
         {sinPaquete ? <b aria-hidden className="text-sm font-medium">Ver paquetes</b> : null}
-        <ChevronRight aria-hidden className="size-5 shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
+        <ChevronRight aria-hidden className="size-[18px] shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
       </span>
       {fichas ? (
         <span aria-hidden className="flex items-center gap-2">
