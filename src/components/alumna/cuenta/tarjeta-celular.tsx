@@ -13,8 +13,8 @@ const NOMBRE_QR = 'Código QR para abrir LÜMA en tu celular';
 export function TarjetaCelular({ className }: { className?: string }) {
   const svg = qrSvg(`${alumnaOrigin()}/instalar`, NOMBRE_QR);
   return (
-    <section aria-label="LÜMA en tu celular" className={cn('flex items-center gap-4 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)', className)}>
-      <div className="size-[72px] shrink-0 text-ink [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: svg }} />
+    <section aria-label="LÜMA en tu celular" className={cn('flex items-center gap-3.5 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)', className)}>
+      <div className="size-24 shrink-0 text-ink [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: svg }} />
       <div className="flex min-w-0 flex-col gap-1">
         <b className="font-medium">LÜMA en tu celular</b>
         <p className="text-sm text-(--a-txt2)">Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.</p>

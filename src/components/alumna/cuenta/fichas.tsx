@@ -18,11 +18,11 @@ export function PaqueteFichas({ saldo, className }: { saldo: Saldo; className?: 
     <Link
       href="/paquetes"
       aria-label={nombre}
-      className={cn('flex flex-col gap-3.5 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:p-5', className)}
+      className={cn('flex flex-col gap-3.5 rounded-[20px] bg-(--a-card) p-5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:gap-3 lg:rounded-[24px]', className)}
     >
-      <span className={ET}>Tu paquete</span>
-      <span className="flex items-center gap-3.5">
-        <span aria-hidden data-saldo-num className="font-heading text-[56px] leading-none">
+      <span className={cn(ET, 'hidden lg:block')}>Tu paquete</span>
+      <span className="flex items-center gap-3.5 lg:gap-4">
+        <span aria-hidden data-saldo-num className="font-heading text-[52px] leading-none lg:text-[56px]">
           {big}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-[1.3]">

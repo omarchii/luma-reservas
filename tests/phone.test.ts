@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countryOptions, filterCountries, FIRST_COUNT, formatNational, joinPhone, normalizePhone, sharesCode, splitPhone } from '@/lib/phone';
+import { countryOptions, displayPhone, filterCountries, FIRST_COUNT, formatNational, joinPhone, normalizePhone, sharesCode, splitPhone } from '@/lib/phone';
 
 describe('teléfono', () => {
   it('separa lo guardado, con o sin +', () => {
@@ -51,5 +51,20 @@ describe('teléfono', () => {
     const orden = all.map((o) => o.code);
     const dos = filterCountries(all, 'a').map((o) => o.code);
     expect(dos).toEqual(orden.filter((c) => dos.includes(c)));
+  });
+});
+
+describe('cómo se muestra un teléfono guardado', () => {
+  it('los de México, sin la lada y agrupados', () => {
+    expect(displayPhone('+52 998 214 5530')).toBe('998 214 5530');
+    expect(displayPhone('9982145530')).toBe('998 214 5530');
+  });
+
+  it('los de otros países conservan su lada', () => {
+    expect(displayPhone('+1 415 555 2671')).toBe('+1 415 555 2671');
+  });
+
+  it('lo que no tiene dígitos se deja tal cual', () => {
+    expect(displayPhone('')).toBe('');
   });
 });

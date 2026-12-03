@@ -29,7 +29,7 @@ export function ProximaClase({
 }) {
   return (
     <section aria-labelledby={idTitulo} className={cn('flex flex-col gap-3.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)', className)}>
-      <Titulo id={idTitulo} className={ET}>
+      <Titulo id={idTitulo} className={cn(ET, 'font-sans')}>
         Tu próxima clase
       </Titulo>
       {p ? (

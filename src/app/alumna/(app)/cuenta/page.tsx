@@ -14,6 +14,7 @@ import { datosItem, menuGroups } from '@/lib/alumna/menu';
 import { loadProxima } from '@/lib/alumna/rail';
 import { loadSaldoHoy } from '@/lib/alumna/saldo-hoy';
 import { requireAlumna } from '@/lib/alumna/session';
+import { displayPhone } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Tu cuenta' };
@@ -31,13 +32,13 @@ export default async function CuentaPage() {
 
   const yo = (
     <>
-      <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full bg-ink font-heading text-[20px] text-background lg:size-16 lg:text-[26px]">
+      <span aria-hidden className="grid size-[52px] shrink-0 place-items-center rounded-full bg-ink font-heading text-[22px] text-background lg:size-16 lg:text-[26px]">
         {alumna.name.slice(0, 1).toUpperCase()}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <b className="font-heading text-[20px] leading-[1.2] font-normal [overflow-wrap:anywhere] lg:text-[22px]">{nombre}</b>
+        <b className="font-heading text-[24px] leading-[1.1] font-normal [overflow-wrap:anywhere] lg:text-[20px] lg:leading-6">{nombre}</b>
         <span className="text-sm text-(--a-txt2) [overflow-wrap:anywhere]">{alumna.email}</span>
-        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block">{alumna.phone}</span> : null}
+        {alumna.phone ? <span className="hidden text-sm text-(--a-txt2) lg:block">{displayPhone(alumna.phone)}</span> : null}
       </span>
     </>
   );
@@ -45,13 +46,14 @@ export default async function CuentaPage() {
   return (
     <AppColumns>
       <Marca className="lg:hidden" />
-      <header className="flex flex-col gap-2">
+      {/* En celular el título es el nombre de abajo: el h1 queda solo para el lector de pantalla. */}
+      <header className="contents lg:flex lg:flex-col lg:gap-1.5">
         <p className={cn(ET, 'hidden lg:block')}>Hola, {alumna.name}</p>
-        <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">
-          Tu <em className="not-italic lg:text-em">cuenta</em>
-        </h1>
+        <h1 className="sr-only font-heading leading-[1.1] tracking-[-0.025em] lg:not-sr-only lg:text-[40px]">Tu cuenta</h1>
       </header>
 
+      {/* Todo lo de abajo va junto: 24 px entre partes en celular y 16 en computadora. */}
+      <div className="flex flex-col gap-6 lg:gap-4">
       {/* Celular: tu nombre con tu inicial. */}
       <div className="flex items-center gap-3.5 lg:hidden">{yo}</div>
 
@@ -95,16 +97,17 @@ export default async function CuentaPage() {
       ))}
 
       {/* Computadora, abajo: tu próxima clase (si tienes) junto a «LÜMA en tu celular». */}
-      <div className={cn('hidden gap-4 lg:grid', proxima ? 'lg:grid-cols-2' : 'lg:grid-cols-1')}>
+      <div className={cn('hidden gap-4 lg:grid', proxima ? 'lg:grid-cols-[5fr_7fr]' : 'lg:grid-cols-1')}>
         {proxima ? <ProximaClase proxima={proxima} idTitulo="cuenta-proxima" nivel="h2" /> : null}
         <TarjetaCelular />
       </div>
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
-        <div className="lg:w-56">
+      <div className="flex flex-col gap-3 lg:mt-1 lg:flex-row lg:items-center lg:gap-4">
+        <div>
           <SignOutButton />
         </div>
         <p className="hidden text-sm text-(--a-txt2) [overflow-wrap:anywhere] lg:block">Entraste con {alumna.email}</p>
+      </div>
       </div>
     </AppColumns>
   );

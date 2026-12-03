@@ -27,7 +27,7 @@ test.describe('Tu cuenta', () => {
       await expect(main.getByText('Hola, Sofía')).toBeVisible();
       await expect(main.getByText('Sofía Martínez').filter({ visible: true })).toBeVisible();
       await expect(main.getByText(SOFIA, { exact: true }).filter({ visible: true })).toBeVisible();
-      await expect(main.getByText('+52 998 214 5530').filter({ visible: true })).toBeVisible();
+      await expect(main.getByText('998 214 5530', { exact: true }).filter({ visible: true })).toBeVisible();
       await expect(main.getByText('LÜMA en tu celular', { exact: true })).toBeVisible();
       await expect(main.getByText('Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.')).toBeVisible();
       await expect(main.getByRole('img', { name: /Código QR/ })).toBeVisible();
