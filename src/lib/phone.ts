@@ -89,7 +89,7 @@ export function whatsappDisplay(digits: string): string {
  * países con su lada ("+1 415 555 2671"). No cambia lo que está guardado. Si no se puede leer, se deja tal cual.
  */
 export function displayPhone(value: string): string {
+  if (!normalizePhone(value)) return value.trim();
   const { country, national } = splitPhone(value);
-  if (!national) return value.trim();
   return country === HOME_COUNTRY ? formatNational(country, national) : joinPhone(country, national);
 }

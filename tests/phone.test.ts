@@ -64,6 +64,10 @@ describe('cómo se muestra un teléfono guardado', () => {
     expect(displayPhone('+1 415 555 2671')).toBe('+1 415 555 2671');
   });
 
+  it('un número que no se puede leer se deja tal cual, con su +', () => {
+    expect(displayPhone('+999123456')).toBe('+999123456');
+  });
+
   it('lo que no tiene dígitos se deja tal cual', () => {
     expect(displayPhone('')).toBe('');
   });

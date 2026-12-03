@@ -54,60 +54,60 @@ export default async function CuentaPage() {
 
       {/* Todo lo de abajo va junto: 24 px entre partes en celular y 16 en computadora. */}
       <div className="flex flex-col gap-6 lg:gap-4">
-      {/* Celular: tu nombre con tu inicial. */}
-      <div className="flex items-center gap-3.5 lg:hidden">{yo}</div>
+        {/* Celular: tu nombre con tu inicial. */}
+        <div className="flex items-center gap-3.5 lg:hidden">{yo}</div>
 
-      {/* Computadora, arriba: tú (lleva a Mis datos cuando existe) y tu paquete. */}
-      <div className="grid gap-4 lg:grid-cols-[5fr_7fr] lg:items-stretch">
-        {datos ? (
-          <Link href={datos.href} aria-label={`Mis datos: ${nombre}`} className="hidden items-center gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:flex">
-            {yo}
-            <span className="flex shrink-0 items-center gap-1 text-sm font-medium">
-              Mis datos
-              <ChevronRight aria-hidden className="size-5 text-(--a-txt2)" strokeWidth={1.6} />
-            </span>
-          </Link>
-        ) : (
-          <div className="hidden items-center gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) lg:flex">{yo}</div>
-        )}
-        <PaqueteFichas saldo={saldo} />
-      </div>
-
-      <MosaicoMenu />
-
-      {/* Celular: el menú por grupos. */}
-      {menuGroups().map((group) => (
-        <section key={group.id} aria-labelledby={`grupo-${group.id}`} className="flex flex-col gap-2 lg:hidden">
-          <h2 id={`grupo-${group.id}`} className="px-1 font-sans text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
-            {group.label}
-          </h2>
-          <div className="overflow-hidden rounded-[24px] bg-(--a-card) shadow-(--a-card-shadow)">
-            {group.items.map((item) => (
-              <Link key={item.id} href={item.href} className="flex min-h-16 items-center gap-3.5 px-4 py-3 outline-none not-first:border-t not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background">
-                <item.icon aria-hidden className="size-[22px] shrink-0" strokeWidth={1.6} />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{item.title}</span>
-                  <span className="block text-sm text-(--a-txt2)">{item.detail}</span>
-                </span>
-                <ChevronRight aria-hidden className="size-5 shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
-              </Link>
-            ))}
-          </div>
-        </section>
-      ))}
-
-      {/* Computadora, abajo: tu próxima clase (si tienes) junto a «LÜMA en tu celular». */}
-      <div className={cn('hidden gap-4 lg:grid', proxima ? 'lg:grid-cols-[5fr_7fr]' : 'lg:grid-cols-1')}>
-        {proxima ? <ProximaClase proxima={proxima} idTitulo="cuenta-proxima" nivel="h2" /> : null}
-        <TarjetaCelular />
-      </div>
-
-      <div className="flex flex-col gap-3 lg:mt-1 lg:flex-row lg:items-center lg:gap-4">
-        <div>
-          <SignOutButton />
+        {/* Computadora, arriba: tú (lleva a Mis datos cuando existe) y tu paquete. */}
+        <div className="grid gap-4 lg:grid-cols-[5fr_7fr] lg:items-stretch">
+          {datos ? (
+            <Link href={datos.href} aria-label={`Mis datos: ${nombre}`} className="hidden items-center gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink lg:flex">
+              {yo}
+              <span className="flex shrink-0 items-center gap-1 text-sm font-medium">
+                Mis datos
+                <ChevronRight aria-hidden className="size-5 text-(--a-txt2)" strokeWidth={1.6} />
+              </span>
+            </Link>
+          ) : (
+            <div className="hidden items-center gap-4 rounded-[24px] bg-(--a-card) p-5 shadow-(--a-card-shadow) lg:flex">{yo}</div>
+          )}
+          <PaqueteFichas saldo={saldo} />
         </div>
-        <p className="hidden text-sm text-(--a-txt2) [overflow-wrap:anywhere] lg:block">Entraste con {alumna.email}</p>
-      </div>
+
+        <MosaicoMenu />
+
+        {/* Celular: el menú por grupos. */}
+        {menuGroups().map((group) => (
+          <section key={group.id} aria-labelledby={`grupo-${group.id}`} className="flex flex-col gap-2 lg:hidden">
+            <h2 id={`grupo-${group.id}`} className="px-1 font-sans text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
+              {group.label}
+            </h2>
+            <div className="overflow-hidden rounded-[24px] bg-(--a-card) shadow-(--a-card-shadow)">
+              {group.items.map((item) => (
+                <Link key={item.id} href={item.href} className="flex min-h-16 items-center gap-3.5 px-4 py-3 outline-none not-first:border-t not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background">
+                  <item.icon aria-hidden className="size-[22px] shrink-0" strokeWidth={1.6} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{item.title}</span>
+                    <span className="block text-sm text-(--a-txt2)">{item.detail}</span>
+                  </span>
+                  <ChevronRight aria-hidden className="size-5 shrink-0 text-(--a-txt2)" strokeWidth={1.6} />
+                </Link>
+              ))}
+            </div>
+          </section>
+        ))}
+
+        {/* Computadora, abajo: tu próxima clase (si tienes) junto a «LÜMA en tu celular». */}
+        <div className={cn('hidden gap-4 lg:grid', proxima ? 'lg:grid-cols-[5fr_7fr]' : 'lg:grid-cols-1')}>
+          {proxima ? <ProximaClase proxima={proxima} idTitulo="cuenta-proxima" nivel="h2" /> : null}
+          <TarjetaCelular />
+        </div>
+
+        <div className="flex flex-col gap-3 lg:mt-1 lg:flex-row lg:items-center lg:gap-4">
+          <div className="lg:w-fit lg:max-w-64 lg:min-w-48 lg:shrink-0">
+            <SignOutButton />
+          </div>
+          <p className="hidden text-sm text-(--a-txt2) [overflow-wrap:anywhere] lg:block">Entraste con {alumna.email}</p>
+        </div>
       </div>
     </AppColumns>
   );
