@@ -188,7 +188,7 @@ Lo que el 2f-cierre, el panel y el 3 toman de aquí. No se renombra sin avisar.
 | `src/lib/alumna/politicas.ts`, `src/lib/alumna/escribenos.ts` | Lo que leen Políticas y Escríbenos (nuevos). |
 | `src/lib/alumna/auth-messages.ts`, `src/app/alumna/entrar/code-step.tsx` | `CODE_NOT_ARRIVED`: la ayuda si el código no llega, en Entrar (tarea 9b) y en cambiar el correo (tarea 11). |
 | `src/app/alumna/_acciones/salud.ts`, `perfil.ts`, `correo.ts` | Acciones de servidor (`correo.ts` es nuevo). |
-| `src/lib/alumna/menu.ts` | Los renglones de Mis datos, Escríbenos, Términos y privacidad e instalar (tareas 11, 13, 14 y 15); los tres últimos con `desktop: false`. |
+| `src/lib/alumna/menu.ts` | Los renglones de Mis datos, Escríbenos, Términos y privacidad e instalar (tareas 11, 13, 14 y 15); solo el de instalar con `desktop: false` (desde la cuarta vuelta, 2026-12-02, `desktopMenu()` arma las tarjetas del mosaico de Tu cuenta y el dibujo pone ahí Escríbenos y Términos). |
 | `src/app/alumna/(app)/cuenta/datos/`, `salud/`, `escribenos/`, `politicas/`, `instalar/` | Las pantallas (tareas 11 a 15). |
 | `tests/alumna-health.test.ts`, `alumna-profile.test.ts`, `alumna-fechas.test.ts`, `email-codigo.test.ts`, `alumna-auth.test.ts`, `alumna-email-change.test.ts`, `client-ip.test.ts`, `alumna-contacto.test.ts`, `legal-texts.test.ts`, `write-guard.test.ts`, `alumna-politicas.test.ts`, `alumna-escribenos.test.ts` | Pruebas de lógica. |
 | `tests/e2e/datos.alumna.ts`, `salud.alumna.ts`, `escribenos.alumna.ts`, `politicas.alumna.ts`, `instalar.alumna.ts` | Pruebas de navegador (tareas 11 a 15). |
@@ -2544,7 +2544,7 @@ Expected: FAIL (`/cuenta/escribenos` da 404).
 
 - [ ] **Step 3: La página.** `src/app/alumna/(app)/cuenta/escribenos/page.tsx`: `requireAlumna()` y `loadEscribenos(db, alumna, new Date(), extra)`. **Si el 2c ya está unido**, `extra.paquete` sale de su saldo: `const t = saldoTexto(await loadSaldo(db, alumna.id, new Date()));` y `extra = { paquete: \`${t.big} ${t.title} · ${t.sub}\` }` (o la forma que pida el dibujo); si no, sin `extra`. Cada tema abre en su lugar (`aria-expanded`), con sus ligas y el botón de WhatsApp (`<a href={topic.whatsappUrl} target="_blank" rel="noreferrer">`; si es `null`, no sale). El teléfono (`telefono.url`) y el horario (`horario`) al lado. Íconos por `id` (lucide: `CreditCard`, `Repeat`, `HeartPulse`, `MessageCircle`), salvo que el dibujo diga otros.
 
-- [ ] **Step 4: El renglón o la tarjeta.** Si el dibujo lo pone en la lista del menú, en `MENU`: `{ id: 'escribenos', group: 'ayuda', href: '/cuenta/escribenos', title: 'Escríbenos', detail: 'Dudas de una reserva, un pago o tu paquete', icon: MessageCircle, order: 10, desktop: false }` (importar `MessageCircle`). Si es tarjeta aparte, va en `src/app/alumna/(app)/cuenta/page.tsx`. **En el menú de computadora no va** (la spec pone ahí Mis datos, Avisos y Pagos; decidido por el usuario el 2026-12-01), salvo que Fable lo dibuje ahí y el usuario lo apruebe.
+- [ ] **Step 4: El renglón o la tarjeta.** Si el dibujo lo pone en la lista del menú, en `MENU`: `{ id: 'escribenos', group: 'ayuda', href: '/cuenta/escribenos', title: 'Escríbenos', detail: 'Dudas de una reserva, un pago o tu paquete', icon: MessageCircle, order: 10 }` (importar `MessageCircle`), **sin `desktop: false`**: desde la cuarta vuelta (2026-12-02) el menú de computadora lleva solo las cuatro secciones y `desktopMenu()` arma las tarjetas del mosaico de Tu cuenta (tarea 15b), donde el dibujo pone Escríbenos.
 
 - [ ] **Step 5: Correr, mirar y commit.**
 
@@ -2604,10 +2604,9 @@ test.describe('con cuenta', () => {
   test.use({ storageState: ALUMNA });
 
   test('está en el menú de la cuenta', async ({ page }) => {
-    // En computadora no va en el menú de un lado (desktop: false); dónde va lo dibuja Fable.
-    test.skip(esComputadora(page), 'En computadora, según el dibujo de Fable');
+    // En los dos anchos: renglón en celular, tarjeta del mosaico en computadora (tarea 15b). Las dos copias están en el DOM.
     await visit(page, '/cuenta');
-    await page.getByRole('link', { name: /Términos y privacidad/ }).click();
+    await page.getByRole('link', { name: /Términos y privacidad/ }).filter({ visible: true }).click();
     await expect(page).toHaveURL(/\/cuenta\/politicas$/);
     await revisarAccesibilidad(page);
   });
@@ -2633,7 +2632,7 @@ En `src/app/alumna/entrar/legal-line.tsx` las ligas siguen abriendo otra pestañ
 
 En `src/components/alumna/conocete-form.tsx`, quitar la liga y la importación de `PRIVACY_URL`: la casilla queda solo con el texto del permiso (`{consentText}`). Si `PRIVACY_URL` ya no la usa nadie más que `legal-line.tsx`, se queda en `legal.ts`.
 
-- [ ] **Step 5: El renglón del menú.** En `MENU`: `{ id: 'politicas', group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Cancelaciones, vigencias y qué guardamos', icon: Info, order: 30, desktop: false }` (importar `Info`). En computadora no va en el menú de un lado (decidido por el usuario el 2026-12-01): dónde va lo dibuja Fable.
+- [ ] **Step 5: El renglón del menú.** En `MENU`: `{ id: 'politicas', group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Cancelaciones, vigencias y qué guardamos', icon: Info, order: 30 }` (importar `Info`), **sin `desktop: false`**: en computadora sale como tarjeta del mosaico de Tu cuenta (cuarta vuelta, 2026-12-02; tarea 15b).
 
 - [ ] **Step 6: Correr, mirar y commit.**
 
@@ -2684,7 +2683,7 @@ Expected: FAIL (`/cuenta/instalar` da 404).
 
 - [ ] **Step 3: La página.** `src/app/alumna/(app)/cuenta/instalar/page.tsx`: `requireAlumna()` y `InstallSteps` del 2c, con el caso «¿No te aparece Agregar a inicio?» (`noap9`) como lo dibuje Fable. Ya instalada (`display-mode: standalone`), lo dice.
 
-- [ ] **Step 4: El renglón del menú.** En `MENU`: `{ id: 'instalar', group: 'ayuda', href: '/cuenta/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Tus clases a un toque', icon: Smartphone, order: 20, desktop: false }` (importar `Smartphone`).
+- [ ] **Step 4: El renglón del menú.** En `MENU`: `{ id: 'instalar', group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Tus clases a un toque', icon: Smartphone, order: 20, desktop: false }` (importar `Smartphone`).
 
 - [ ] **Step 5: Correr, mirar y commit.**
 

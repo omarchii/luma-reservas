@@ -97,7 +97,7 @@ export default async function CuentaPage() {
 
       {/* Computadora, abajo: tu próxima clase (si tienes) junto a «LÜMA en tu celular». */}
       <div className={cn('hidden gap-4 lg:grid', rail.proxima ? 'lg:grid-cols-2' : 'lg:grid-cols-1')}>
-        {rail.proxima ? <ProximaClase proxima={rail.proxima} idTitulo="cuenta-proxima" /> : null}
+        {rail.proxima ? <ProximaClase proxima={rail.proxima} idTitulo="cuenta-proxima" nivel="h2" /> : null}
         <TarjetaCelular />
       </div>
 

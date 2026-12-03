@@ -12,6 +12,12 @@ test.describe('Tu cuenta', () => {
     const paquete = main.getByRole('link', { name: /^Tu paquete: \d+ clases? te quedan?, de 12 · vence .+\. Ver paquetes$/ });
     await expect(paquete).toBeVisible();
     await expect(paquete).toHaveAttribute('href', '/paquetes');
+    // Las fichas: una por clase del paquete (12), con llenas tantas como el número que dice el enlace.
+    const nombre = (await paquete.getAttribute('aria-label')) ?? '';
+    const quedan = Number(/^Tu paquete: (d+)/.exec(nombre)?.[1]);
+    expect(quedan).toBeGreaterThan(0);
+    await expect(paquete.locator('[data-fichas] > i')).toHaveCount(12);
+    await expect(paquete.locator('[data-fichas] > i[data-llena]')).toHaveCount(quedan);
     await expect(main.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
     // Ya no lleva la dirección del estudio.
     await expect(main.getByText(/LÜMA Pilates · .+ · Cancún/)).toHaveCount(0);
@@ -19,9 +25,9 @@ test.describe('Tu cuenta', () => {
     if (esComputadora(page)) {
       // El mosaico: «Hola», su nombre con su correo y su teléfono, «LÜMA en tu celular» con su QR y «Entraste con».
       await expect(main.getByText('Hola, Sofía')).toBeVisible();
-      await expect(main.getByText('Sofía Martínez')).toBeVisible();
+      await expect(main.getByText('Sofía Martínez').filter({ visible: true })).toBeVisible();
       await expect(main.getByText(SOFIA, { exact: true }).filter({ visible: true })).toBeVisible();
-      await expect(main.getByText('+52 998 214 5530')).toBeVisible();
+      await expect(main.getByText('+52 998 214 5530').filter({ visible: true })).toBeVisible();
       await expect(main.getByText('LÜMA en tu celular', { exact: true }).first()).toBeVisible();
       await expect(main.getByText('Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.')).toBeVisible();
       await expect(main.getByRole('img', { name: /Código QR/ })).toBeVisible();
