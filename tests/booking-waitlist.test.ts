@@ -420,12 +420,22 @@ describe('tomar o pasar el lugar', () => {
     expect(await balanceOf(db, pkgSofia)).toBe(11);
   });
 
-  it('si el estudio dejó de usar el reformer apartado y no queda otro, la clase está llena y la oferta sigue hasta su hora', async () => {
+  it('si el estudio dejó de usar el reformer apartado y no queda otro, vuelve a esperar con su turno y no descuenta nada (G18)', async () => {
     await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, llena[0].reformerId));
-    await expect(acceptOffer(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, new Date(T.getTime() + 5 * MIN))).rejects.toBeInstanceOf(ClassFullError);
-    expect((await entryOf(s.entryId)).status).toBe('ofrecida');
+    const r = await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, new Date(T.getTime() + 5 * MIN));
+    expect(r).toEqual({ ok: false, reason: 'sin_lugar' });
+    expect(await entryOf(s.entryId)).toMatchObject({ status: 'esperando', reformerId: null, offerExpiresAt: null });
     expect(await balanceOf(db, pkgSofia)).toBe(12);
     expect(await db.select().from(booking).where(eq(booking.studentId, sofia))).toHaveLength(0);
+  });
+
+  it('después de volver a esperar, el siguiente lugar es para ella primero y le llega otro aviso', async () => {
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, llena[0].reformerId));
+    await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, new Date(T.getTime() + 5 * MIN));
+    await cancelBooking(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId }, new Date(T.getTime() + 10 * MIN));
+    expect(await entryOf(s.entryId)).toMatchObject({ status: 'ofrecida', reformerId: llena[1].reformerId });
+    expect((await entryOf(m.entryId)).status).toBe('esperando');
+    expect(await noticesOf(sofia, 'lugar_liberado')).toHaveLength(2);
   });
 
   it('después de que se le acabó el tiempo puede anotarse otra vez', async () => {

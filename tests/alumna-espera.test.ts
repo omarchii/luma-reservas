@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, setting, studentPackage } from '@/db/schema';
+import { booking, reformer, setting, studentPackage } from '@/db/schema';
 import { SIN_CLASE_AL_TOMAR, YA_TOMADO, anotarme, anotarseResultado, loadEspera, loadFilas, loadOfertasAviso, ofertaCosto, ofertaUsa, salirDeLista, tomarLugar } from '@/lib/alumna/espera';
 import { creditFor } from '@/lib/alumna/clase';
 import { loadHorario } from '@/lib/alumna/horario';
@@ -364,6 +364,14 @@ describe('con la base', () => {
       expect(await misReservas(sofia)).toHaveLength(1);
       // Su fila quedó «aceptada»: ya no está en la lista (la página enseña «Ya tienes lugar», lectura 9).
       expect((await espera(sofia, ahora))!.estado).toBe('nada');
+    });
+
+    it('el reformer apartado salió de uso y no queda otro: «fuera_de_uso», no descuenta y sigue en la lista (G18)', async () => {
+      const { entryId } = await join(sofia);
+      await liberar();
+      await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, llena[0].reformerId));
+      expect(await tomarLugar(db, sofia, { entryId }, new Date(T.getTime() + 5 * MIN))).toEqual({ kind: 'fuera_de_uso' });
+      expect(await espera(sofia, new Date(T.getTime() + 6 * MIN))).toMatchObject({ estado: 'en_lista', entryId });
     });
 
     it('tocar dos veces «Tomar mi lugar»: la segunda dice lo mismo y no descuenta otra vez', async () => {

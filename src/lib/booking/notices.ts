@@ -58,7 +58,9 @@ export const notices = {
     title: 'Se liberó tu lugar',
     body: `${c.when} con ${c.coach}. Tienes hasta las ${timeLabel(studioTime(expiresAt))} para tomarlo.`,
     href: `/clase/${classId}`,
-    dedupeKey: `liberado:${entryId}`,
+    // Con la hora en que vence: si vuelve a esperar (G18) y se le ofrece otro lugar, ese aviso también sale.
+    // `vigencia.ts` y `canales.ts` leen la fila con `split(':')[1]`.
+    dedupeKey: `liberado:${entryId}:${expiresAt.getTime()}`,
   }),
   /**
    * Para todas (2e-espera, lectura 17): el lugar no se aparta, es de quien lo reserve primero. Uno por cada vez que se

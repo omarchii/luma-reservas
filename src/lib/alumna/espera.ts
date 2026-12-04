@@ -396,7 +396,9 @@ export type TomarResult =
   /** Ya no se pudo tomar (se acabó el tiempo, o la clase se canceló o empezó): no se descontó nada. La pantalla se vuelve a pintar (lectura 19). */
   | { kind: 'tiempo' }
   /** Ya no tenía clase para ese día: no se descontó nada y el lugar pasó a la siguiente. */
-  | { kind: 'sin_clase'; text: string };
+  | { kind: 'sin_clase'; text: string }
+  /** El estudio sacó de uso el reformer apartado y no queda otro: no se descontó nada y vuelve a esperar con su turno (G18). */
+  | { kind: 'fuera_de_uso' };
 
 /**
  * «Tomar mi lugar», siempre por la alumna de la sesión. La clase se descuenta dentro de `acceptOffer` (2a), con la
@@ -408,7 +410,11 @@ export async function tomarLugar(db: Db, studentId: string, raw: unknown, now: D
   const { entryId } = parseInput(filaSchema, raw);
   try {
     const r = await acceptOffer(db, { kind: 'alumna', id: studentId }, { studentId, entryId }, now);
-    if (!r.ok) return r.reason === 'sin_clase' ? { kind: 'sin_clase', text: SIN_CLASE_AL_TOMAR } : { kind: 'tiempo' };
+    if (!r.ok) {
+      if (r.reason === 'sin_clase') return { kind: 'sin_clase', text: SIN_CLASE_AL_TOMAR };
+      if (r.reason === 'sin_lugar') return { kind: 'fuera_de_uso' };
+      return { kind: 'tiempo' };
+    }
     const [b] = await db.select({ classId: booking.classId }).from(booking).where(eq(booking.id, r.booking.bookingId));
     return { kind: 'hecha', classId: b.classId, reformerNumber: r.booking.reformerNumber };
   } catch (err) {

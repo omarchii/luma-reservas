@@ -34,11 +34,11 @@ export async function salirDeListaAction(raw: unknown): Promise<ActionResult<Sal
   });
 }
 
-/** «Tomar mi lugar». Con `hecha`, la pantalla lleva a `/clase/<id>/hecha`; con lo demás, se vuelve a pintar. */
+/** «Tomar mi lugar». Con `hecha`, la pantalla lleva a `/clase/<id>/hecha`; con `sin_clase` y `fuera_de_uso`, su final; con `tiempo`, se vuelve a pintar. */
 export async function tomarLugarAction(raw: unknown): Promise<ActionResult<TomarResult>> {
   return runAlumnaAction(async (alumna) => {
     const r = await tomarLugar(db, alumna.id, raw, new Date());
-    // La fila cambió en los tres casos (y con `hecha`, el saldo): el lugar pasó a ella o a la siguiente.
+    // La fila cambió en todos los casos (y con `hecha`, el saldo): el lugar pasó a ella o a la siguiente, o ella volvió a esperar.
     refresh();
     return r;
   });
