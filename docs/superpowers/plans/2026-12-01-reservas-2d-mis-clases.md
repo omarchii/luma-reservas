@@ -40,7 +40,14 @@
 | Refuerzo de cancelar (2026-12-02) | Hecho y revisado aparte; la alumna sin `expected` cuenta «a tiempo» (abajo, «Deuda y avisos»); unido en `c22939d` | `19feeff` |
 | Lote de arreglos (2026-12-02, con el OK del usuario) | Hecho y revisado aparte: el paquete que estás usando es el que sirve hoy, «Entendido» guarda solo la primera hora, orden fijo con empates y cuatro pruebas de Postgres real más completas (abajo, «Deuda y avisos») | `a238515`, `e884890`, `8c5186d`, `033046b`, `d904182` |
 | 11 Cambiar de clase | Hecha y revisada aparte (2026-12-02, con C5; trajo `reservas-2` en `bd59659`): el código del plan tal cual, más los mensajes en español con datos raros y dos pruebas que pidió la revisión (abajo, «Tarea 11») | `77b1b1e`, `b8bec96` |
-| 18 a 25 Servidor del dibujo (fila, una pausa, Ilimitado, lugar ganado, metas, lecturas) | Por hacer (Opus en high) | — |
+| 18 Columnas y migración 0020 (`reservas-2d-fila`) | Hecha y revisada (2026-12-04) | `7754a3a` |
+| 19 Una pausa por paquete y quitar la pausa (H1, H6) | Hecha y revisada | `3a09213` |
+| 20 Los paquetes van en fila (H2) | Hecha y revisada (Opus en xhigh, con el OK del usuario); arreglos de la revisión | `8688638`, `1ddb0dc` |
+| 21 El ajuste del Ilimitado al cancelar tarde (H9) | Hecha y revisada; arreglos de la revisión | `ec28668`, `3338013` |
+| 22 Cambiar de clase con el lugar ganado y en cualquiera de sus paquetes (H10) | Hecha y revisada; arreglos de la revisión | `32b68ac`, `0ce2602` |
+| 23 La clase de cada sello y de la meta (H11, H12) | Hecha y revisada; prueba cruzada de la revisión | `15d2c04`, `aa5d18b` |
+| 24 Lecturas y textos de Mis clases | Hecha y revisada; arreglos de la revisión | `0c1d9c8`, `b085c79` |
+| 25 Revisión del servidor (18 a 24) | Hecha (2026-12-04): la lista de control completa en verde, sin críticos; un caso abierto para el usuario (abajo) | este commit |
 | Unir el 2c (16 a 27) y traerlo | Espera el OK del usuario en el 2c | — |
 | 26 a 28 H3, errores con aire, copo | Por hacer después de unir el 2c | — |
 | 12 a 17 Pantallas | Pasos escritos el 2026-12-04 con el dibujo; por hacer (Sonnet en medium) | — |
@@ -80,6 +87,32 @@ Deuda y avisos:
 - **Nombres de meses y días, repetidos:** quedan en `src/lib/alumna/fechas.ts` (2f) y en `mis-clases-textos.ts` (2d), y el 2c traerá una tercera copia en `horario.ts`. Al unir el 2c, dejar uno solo y que los otros lo importen, sin cambiar ningún texto. También está en la ruta («Lo que el servidor del 2d deja para otros paquetes»), igual que lo del saldo del 2c y lo de borrar avisos de la bandeja.
 - **Menores corregidos el 2026-12-02 (con el OK del usuario):** el segundo «Entendido» ya no cambia `seenAt`, que guarda la primera hora (`e884890`, con `coalesce`); `loadTomadas` y `listFreezeRequests` desempatan por id (`8c5186d`); cuatro pruebas de `tests/pg/mis-clases.pg.test.ts` comprueban además el mensaje del toque rechazado, los movimientos, quién quedó en qué reformer y que la pausa quedó aceptada con su vencimiento movido (`033046b`).
 - **Menores que se dejan así (decidido por el usuario el 2026-12-02):** un texto de «Otro» con el carácter nulo da el error general (no se puede escribir con el teclado, no se guarda nada y no llega al registro); una consulta de conteo por solicitud en la lista del panel (a lo más una en revisión por paquete: milisegundos); `markGoalSeen` siempre escribe (una fila, sin efecto, nunca retrocede).
+
+**Tareas 18 a 25 (2026-12-04).** Ejecutadas con subagent-driven-development en `r-2d` (ya traía `reservas-2` en `b5cad57`): un agente por tarea (Opus en high; la 20 en xhigh con el OK del usuario) y otro aparte (Opus en high) que revisó contra el plan, la spec y la calidad; los arreglos los hizo el mismo agente que implementó. La 25 la hizo otro agente aparte sobre todo el rango. **Al cerrar:** `P test` 159 archivos y 2000 pruebas, `test:pg` 6 y 36, `tsc` limpio, lint sin errores (los mismos 30 avisos, ninguno en estos archivos). Sin pruebas de navegador.
+
+Lo que cambió respecto al texto de las tareas (además de «Cambios al acuerdo» A y B):
+
+- **T18:** `db:generate` puso las sentencias en otro orden (el plan lo permite); el relleno se probó aparte con datos de antes (sin pausas, varias aceptadas, retiradas, un día, vigencia 0).
+- **T19:** `PaqueteCongelable.enFila` llegó con la 20, como dice su tabla.
+- **T20:** `cancelClass` no usa `lockStudent` (lanza con una alumna dada de baja y el estudio no podría cancelar la clase): bloquea con `for no key update` y acomoda la fila de todas, también la dada de baja. `filaFechas` se mudó a `decide.ts` (`fila.ts` la reexporta) y `pickPackageAfterHolds` la aplica a la fila entera tras cada oferta: así se adelanta también el tercero de la fila (antes la lista de espera se saltaba a la alumna). Una prueba de `booking-decide` que daba un estado imposible (A sin clases con B aún esperando) se reescribió con uno real que prueba lo mismo. El «no existe un siguiente» de `dueExpiryNotices` va con `alias` de Drizzle. `liftFreeze` pide solo las columnas que usa (no trae `reasonNote`).
+- **T21:** una línea de la prueba del plan cambió para no sumar un aviso de lint; prueba de `couldTake` con el ajuste encendido y apagado; el bloque «Para la tarea 26» ya no pide cambiar `movimientos.ts`.
+- **T22:** el reformer se busca antes que el paquete, así que una clase llena **y** fuera de sus paquetes dice «se llenó» (la pantalla no ofrece esas fechas). Prueba nueva con la fila que retrocede al soltar la clase que la adelantaba y que queda como estaba si ningún paquete sirve; `paqueteDelCambio` con nombre.
+- **T23:** prueba con la base de que la clase de cada meta es la misma en Tu camino y en la meta lograda, también con dos tomadas a la misma hora.
+- **T24:** se conservó la prueba de `lugarToast(4)`. Arreglos de la revisión hacia el dibujo: `regresanTexto(regresan, today)` dice «de hoy» y une con «y del», y cuenta clases, no días; `cambioToast` dice «el jueves 3»; `porVencer` es null si al paquete ya no le quedan clases (como el aviso de la regla 13). Punto 12 de «Cambios al acuerdo (fragmento B)».
+
+**Caso abierto para el usuario (revisión de la 25, viene de la 19):** quitar la pausa puede dejar una clase ya reservada después del vencimiento nuevo (A vence el 11, pausa del 8 al 12 → vence el 16; reserva el 14 con A; la quita el 9 → A vuelve al 12 y la clase del 14 sigue con A; si la cancela a tiempo, regresa a un paquete vencido). La spec no lo dice. Salidas: (1) tope: el vencimiento nuevo nunca antes de su última clase en pie, como la fila (costo bajo, sin pantalla nueva); (2) no dejarla quitar y decírselo (estado nuevo en la ventana de H6, dibujo de Fable); (3) pasar esas clases al paquete que toque (alto: saldo, movimientos, avisos); (4) dejarlo. Decidirlo antes de la tarea 12.
+
+Menores que quedan (para la fidelidad de la 17 o para el usuario):
+
+- Una pausa que empieza hoy y se quita ese día queda `quitada` y Congelar dice «Quitaste su pausa antes de que empezara.», aunque ese día ya decía «En pausa» y canceló sus clases de hoy.
+- `porVencerTexto` trae «Vence hoy» y «Vence mañana», que no están dibujados; `porVencer` sale también durante una pausa en curso.
+- Con una pausa del primero que alcanza al de la fila (C6), ella puede reservar con el de la fila dentro de los días de la pausa.
+- `insertBooking` no manda «Te quedan pocas clases» con motivo `cambio`, aunque el cambio ya puede restarle a otro paquete.
+- `cambioPaqueteTexto('otro')` = «Se toma de tu otro paquete.»: con tres paquetes queda ambiguo.
+- `ClaseDeMeta.coachName` es el nombre completo y `selloTexto` espera el corto: la pantalla (15) lo pasa por `coachViews`.
+- `resolveFreeze` y `withdrawFreeze` todavía hacen `select()` de la solicitud entera; `follows_id` sin índice (sumarlo en la próxima migración si crece).
+
+**Para la 26:** el 2c ya está unido a `reservas-2` (`b248a9e`). Al traerlo chocan la spec (lo esperado) y `src/lib/alumna/clase.ts` (comprobado con `git merge-tree`, sin tocar el worktree).
 
 ---
 
