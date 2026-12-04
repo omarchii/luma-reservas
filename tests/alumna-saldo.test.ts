@@ -44,7 +44,7 @@ describe('el saldo', () => {
     [{ kind: 'clases', quedan: 1, de: null, vence: '2026-12-10' }, { big: 1, title: 'clase te queda', sub: 'vence 10 dic' }],
     [{ kind: 'ilimitado', vence: '2026-12-20' }, { big: '∞', title: 'Ilimitado', sub: 'vence 20 dic' }],
     [{ kind: 'terminado' }, { big: 0, title: 'clases te quedan', sub: 'Se terminó' }],
-    [{ kind: 'nunca' }, { big: 0, title: 'Aún sin paquete', sub: 'Elige el tuyo' }],
+    [{ kind: 'nunca' }, { big: 0, title: 'Aún sin paquete', sub: 'Elige el tuyo', sinNumero: true }],
   ] as const)('%j se dice %j', (saldo, texto) => {
     expect(saldoTexto(saldo)).toEqual(texto);
   });

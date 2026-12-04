@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
  * y «de 8 · vence 30 dic». El número sube contando al entrar (con «reducir movimiento», NumberFlow no anima).
  */
 export function SaldoCard({ texto, className }: { texto: SaldoTexto; className?: string }) {
-  const { big, title, sub } = texto;
+  const { big, title, sub, sinNumero } = texto;
   const target = typeof big === 'number' ? big : 0;
   const [shown, setShown] = useState(0);
   useEffect(() => {
@@ -26,7 +26,7 @@ export function SaldoCard({ texto, className }: { texto: SaldoTexto; className?:
       <span data-saldo-texto className="flex min-w-0 flex-col gap-0.5 text-sm leading-[1.3] whitespace-nowrap">
         <b className="font-medium">
           {/* «Aún sin paquete» se lee sin el 0. */}
-          {title === 'Aún sin paquete' ? null : <span className="sr-only">{big} </span>}
+          {sinNumero ? null : <span className="sr-only">{big} </span>}
           {title}
         </b>
         <span className="leading-[1.45] text-(--a-txt2)">{sub}</span>

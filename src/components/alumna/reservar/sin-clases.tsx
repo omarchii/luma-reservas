@@ -82,7 +82,7 @@ export function SinClasesAviso({ lead, palomitas, vencio, dia }: Props) {
             <span className="hidden lg:inline">{vencio ? 'Tu paquete venció.' : '¿Lista para otra ronda?'}</span>
           </AModalTitle>
           {/* En computadora no hay texto, salvo el de «venció»; el de celular no se ve ahí, así que tampoco se lee. */}
-          {desktop === false ? <AModalDescription className="text-(--a-txt2)">{lead}</AModalDescription> : vencio ? <AModalDescription className="text-(--a-txt2)">{vencio}</AModalDescription> : null}
+          {desktop === false ? <AModalDescription className="text-(--a-txt2)">{lead}</AModalDescription> : desktop === true && vencio ? <AModalDescription className="text-(--a-txt2)">{vencio}</AModalDescription> : null}
         </div>
         {/* El 3 pone aquí «Tu último paquete» con «Comprar otro igual» (96FYU…; renglón 15 de computadora, en tarjeta blanca). */}
         <div className="flex w-full flex-col items-center gap-2">
