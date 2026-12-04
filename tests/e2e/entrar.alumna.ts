@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { CODIGO, PANEL_URL, correoDe, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { CODIGO, PANEL_URL, PUERTO, correoDe, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Entra con un correo nuevo y llega a Tus datos. */
 async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'): Promise<Locator> {
@@ -39,7 +39,7 @@ test.describe('Entrar', () => {
     await revisarAccesibilidad(page);
 
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
-    await expect(page).toHaveURL(/3100\/$/);
+    await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
@@ -88,10 +88,10 @@ test.describe('Entrar', () => {
 
     // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page).toHaveURL(/3100\/$/);
+    await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
     // Ya terminó la primera vez: Entrar no se le vuelve a enseñar.
     await page.goto('/entrar');
-    await expect(page).toHaveURL(/3100\/$/);
+    await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
   });
 
   test('Conócete se puede saltar y no se le vuelve a pedir', async ({ page }) => {
@@ -101,7 +101,7 @@ test.describe('Entrar', () => {
     // En celular el título es el día («Hoy, lunes 30»); en computadora, «Horario» (plan del 2c, lectura 19).
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.goto('/entrar');
-    await expect(page).toHaveURL(/3100\/$/);
+    await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
   });
 
   test('si cierra a la mitad, al volver sigue en el paso donde se quedó', async ({ page }) => {
@@ -146,7 +146,7 @@ test.describe('Entrar', () => {
     await expect(page.getByRole('heading', { name: 'Qué gusto verte.' })).toBeVisible();
     // Ya sin sesión: la dirección sola vuelve a ser el horario sin cuenta.
     await page.goto('/');
-    await expect(page).toHaveURL(/3100\/$/);
+    await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
   });
 
   test('la lada: buscador; en celular la hoja cambia a la lista de países y regresa con lo escrito intacto', async ({ page }) => {

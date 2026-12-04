@@ -1,7 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
+/**
+ * El puerto del servidor de pruebas: 3100, o el que dé E2E_PORT. Cada sesión con navegador usa el suyo
+ * (E2E_PORT=3101 pnpm test:e2e); la base, las fotos y la sesión guardada viven en la carpeta de cada worktree.
+ */
+const PUERTO = process.env.E2E_PORT ?? '3100';
 /** La app de las alumnas, por su dirección. Chromium resuelve solo cualquier *.localhost. */
-const ALUMNA = 'http://reservas.localhost:3100';
+const ALUMNA = `http://reservas.localhost:${PUERTO}`;
 
 // Límite de Better Auth: 5 inicios de sesión por minuto. Por eso la sesión de cada persona se guarda
 // una sola vez (proyecto "preparar": dueña, coach y la cuenta de cuenta.spec.ts, 3 de los 5) y las pruebas
@@ -11,7 +16,7 @@ export default defineConfig({
   timeout: 60_000,
   // La máquina de la CI es más lenta que una computadora.
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },
-  use: { baseURL: 'http://localhost:3100', locale: 'es-MX' },
+  use: { baseURL: `http://localhost:${PUERTO}`, locale: 'es-MX' },
   projects: [
     { name: 'preparar', testMatch: /preparar\.setup\.ts/ },
     // Entra una vez como alumna y guarda la sesión (tests/e2e/alumna.setup.ts).
@@ -34,13 +39,14 @@ export default defineConfig({
   webServer: {
     // Si Playwright se lanzó con `npx -p pnpm …`, pnpm ya está en el PATH.
     command: 'pnpm e2e:server',
-    url: 'http://localhost:3100/entrar',
+    url: `http://localhost:${PUERTO}/entrar`,
     reuseExistingServer: false,
     timeout: 180_000,
     env: {
       DATABASE_URL: 'pglite:./.pglite-e2e',
-      BETTER_AUTH_URL: 'http://localhost:3100',
-      ALUMNA_HOST: 'reservas.localhost:3100',
+      BETTER_AUTH_URL: `http://localhost:${PUERTO}`,
+      E2E_PORT: PUERTO,
+      ALUMNA_HOST: `reservas.localhost:${PUERTO}`,
       // El código para entrar es siempre este (solo fuera de producción; ver fixedCode en src/lib/alumna-auth.ts).
       ALUMNA_CODIGO_FIJO: '482917',
       // Un Google de mentira para que salga su botón. Ninguna prueba lo toca.
