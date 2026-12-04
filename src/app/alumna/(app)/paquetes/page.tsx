@@ -5,9 +5,11 @@ import { Marca } from '@/components/alumna/marca';
 import { TuPaqueteBoleto } from '@/components/alumna/paquetes/boleto';
 import { BuenoSaber } from '@/components/alumna/paquetes/bueno-saber';
 import { PaquetesElige } from '@/components/alumna/paquetes/elige';
+import { VerMovimientos } from '@/components/alumna/paquetes/movimientos';
 import { PlanesLista } from '@/components/alumna/paquetes/planes-lista';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { hasTakenClass, loadPlans } from '@/lib/alumna/precios';
 import { getAlumna } from '@/lib/alumna/session';
 import { loadTuPaquete } from '@/lib/alumna/tu-paquete';
@@ -18,7 +20,7 @@ export const metadata: Metadata = { title: 'Paquetes' };
  * Paquetes (spec, sección 5; Qfe894A7… v3, grupo B): tu paquete en el boleto, con lo que puede hacer en su pie, y lo
  * que vende el estudio, sin comprar (el 3 agrega la compra, «Regala clases» y «Actívala aquí»).
  */
-export default async function PaquetesPage() {
+export default async function PaquetesPage({ searchParams }: { searchParams: Promise<{ ver?: string }> }) {
   const alumna = await getAlumna();
   // Sin cuenta, primero Entrar y de regreso aquí. Con un paso pendiente, lo hace el layout.
   if (!alumna) redirect(`/entrar?volver=${encodeURIComponent('/paquetes')}`);
@@ -27,6 +29,9 @@ export default async function PaquetesPage() {
   const rules = tu.rules;
   const plans = await loadPlans(db, { trial: !taken });
   const nada = tu.t.kind === 'sin';
+  const { ver } = await searchParams;
+  // «Ver movimientos» (tarea 20): solo se lee cuando se abre. Sin paquete no hay pie, así que no se abre.
+  const movimientos = ver === 'movimientos' && !nada ? await loadMovimientos(db, alumna.id, now) : null;
   return (
     <AppColumns
       railLabel="Tu paquete"
@@ -78,6 +83,7 @@ export default async function PaquetesPage() {
       <div className="hidden lg:block">
         <PaquetesElige plans={plans} />
       </div>
+      {movimientos ? <VerMovimientos resumen={tu.vista.resumen} grupos={movimientos.grupos} /> : null}
     </AppColumns>
   );
 }

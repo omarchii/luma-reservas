@@ -36,6 +36,21 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     }
     await revisarAccesibilidad(page);
   });
+
+  test('«Ver movimientos» abre la lista y se cierra de regreso', async ({ page }) => {
+    await visit(page, '/paquetes');
+    await tuPaquete(page).getByRole('link', { name: 'Ver movimientos' }).click();
+    const hoja = page.getByRole('dialog', { name: /movimientos/ });
+    await expect(hoja.getByText('Tus movimientos.')).toBeVisible();
+    await expect(hoja.getByText(/^Te quedan \d+ de 12 · vence \d+ \w+$/)).toBeVisible();
+    await expect(hoja.getByText('Paquete de 12 clases', { exact: true })).toBeVisible();
+    await expect(hoja.getByText('Recibiste tu paquete de 12 clases')).toBeVisible();
+    await expect(hoja.getByText('Reservaste una clase').first()).toBeVisible();
+    await expect(hoja.getByText('Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.')).toBeVisible();
+    await revisarAccesibilidad(page);
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page).toHaveURL(/\/paquetes$/);
+  });
 });
 
 test.describe('Paquetes, con quien nunca ha tenido paquete', () => {
