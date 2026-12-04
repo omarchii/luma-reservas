@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { booking, packageType } from '@/db/schema';
-import { formatMXN, hasTakenClass, loadPlans, planFrom, trialPrice } from '@/lib/alumna/precios';
+import { buenoSaber } from '@/components/alumna/paquetes/bueno-saber';
+import { fichaNombre, formatMXN, hasTakenClass, loadPlans, planFrom, ritmo, trialPrice } from '@/lib/alumna/precios';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio } from './helpers/booking';
@@ -17,7 +18,7 @@ describe('los precios', () => {
   });
 
   it('un paquete de varias clases dice cuánto sale cada una', () => {
-    expect(planFrom(tipo)).toEqual({ id: 't', key: '8', name: '8 clases', price: '$1,450', mi: '$181 por clase', lines: ['8 clases de Reformer', 'Vigencia 30 días'], recommended: false, trial: false });
+    expect(planFrom(tipo)).toMatchObject({ id: 't', key: '8', name: '8 clases', price: '$1,450', mi: '$181 por clase', lines: ['8 clases de Reformer', 'Vigencia 30 días'], recommended: false, trial: false });
     expect(planFrom({ ...tipo, name: '16 clases', priceCents: 265000, classes: 16, validityDays: 45 }).mi).toBe('$166 por clase');
   });
 
@@ -95,5 +96,57 @@ describe('los precios', () => {
     await reservaDe('Lucía', '19:00');
     const mar = await makeStudent(db, 'Mar');
     expect(await hasTakenClass(db, mar)).toBe(false);
+  });
+});
+
+/** Un tipo de paquete de prueba, a partir del `tipo` de arriba. */
+const tipoDe = (o: Omit<Partial<typeof tipo>, 'classes'> & { classes?: number | null }) => ({ ...tipo, ...o });
+
+describe('para qué alcanza un paquete (F5)', () => {
+  it.each([
+    [8, 30, 'Para venir 2 veces por semana'],
+    [12, 30, 'Para venir 3 veces por semana'],
+    [16, 45, 'Para venir 2 o 3 veces por semana'],
+    [4, 15, 'Para venir 2 veces por semana'],
+    [2, 30, 'Para venir 1 vez por semana'],
+    [null, 30, 'Para venir las veces que quieras'],
+    [1, 30, null],
+  ] as const)('%s clases en %s días', (classes, dias, texto) => {
+    expect(ritmo(classes, dias)).toBe(texto);
+  });
+});
+
+describe('el nombre de cada ficha (F6)', () => {
+  it.each([
+    ['8 clases', 8, 'clases'],
+    ['8 clases de mañana', 8, 'clases de mañana'],
+    ['Clase muestra', 1, 'muestra'],
+    ['Clase suelta', 1, 'suelta'],
+    ['Ilimitado', null, 'sin límite'],
+    ['Ilimitado de tres meses', null, 'de tres meses'],
+  ] as const)('%s', (name, classes, ficha) => {
+    expect(fichaNombre(name, classes)).toBe(ficha);
+  });
+});
+
+describe('lo que trae cada plan para Paquetes', () => {
+  it('uno de clases', () => {
+    expect(planFrom(tipoDe({}))).toMatchObject({ classes: 8, ficha: 'clases', ritmo: 'Para venir 2 veces por semana', por: '$181 por clase', detalle: 'Vigencia 30 días', incluye: ['8 clases de Reformer', 'Vigencia 30 días'], perClassCents: 18125, perClassLabel: '$181' });
+  });
+  it('la clase muestra y el Ilimitado', () => {
+    expect(planFrom(tipoDe({ name: 'Clase muestra', classes: 1, priceCents: 15000, subtitle: 'Tu primera clase', isTrial: true }))).toMatchObject({ ficha: 'muestra', ritmo: null, por: 'una clase', detalle: 'Tu primera clase', perClassCents: 15000, perClassLabel: '$150' });
+    expect(planFrom(tipoDe({ name: 'Ilimitado', classes: null, priceCents: 340000 }))).toMatchObject({ ficha: 'sin límite', ritmo: 'Para venir las veces que quieras', por: 'sin límite', perClassCents: null, perClassLabel: null });
+  });
+  it('abajo del precio y a su derecha, el mismo precio por clase', () => {
+    // $298.99 entre 2: $149.495 redondeado directo da $149; en centavos enteros (14,950), $150.
+    const p = planFrom(tipoDe({ classes: 2, priceCents: 29899 }));
+    expect(p).toMatchObject({ mi: '$150 por clase', por: '$150 por clase', perClassLabel: '$150' });
+  });
+});
+
+describe('Bueno saber', () => {
+  it('con las reglas de hoy y con ceros', () => {
+    expect(buenoSaber({ llegaMinutosAntes: 10, cancelarHoras: 6 })[0][1]).toBe('Llega 10 minutos antes y trae calcetas antiderrapantes y agua.');
+    expect(buenoSaber({ llegaMinutosAntes: 0, cancelarHoras: 0 })[1][1]).toBe('Cancela sin costo hasta que empiece y tu clase regresa a tu paquete.');
   });
 });

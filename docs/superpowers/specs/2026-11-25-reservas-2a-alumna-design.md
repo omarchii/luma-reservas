@@ -2,7 +2,7 @@
 
 Fecha: 2026-11-25. Estado: diseño aprobado por el usuario en cinco partes. Es la primera de las dos specs del sub-proyecto 2 (`HOJA-DE-RUTA.md`); la 2B (el panel del equipo) se escribe cuando se cierre su diseño.
 
-Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respuestas del usuario están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\CAMBIOS-SPEC-2A.md` y `ELECCIONES-V7.md`. Cambiada otra vez el mismo día con el servidor del 2f-cuenta: las siete correcciones de su plan (`docs/superpowers/plans/2026-12-01-reservas-2f-cuenta.md`, «Correcciones para la spec 2A»). Cambiada el 2026-12-02 con dos decisiones del usuario de la cuarta vuelta de Fable (`research\diseno-ui-ux\alumna-compartidas-2026-12-01\ELECCIONES-4.md`): el menú de computadora y la tarjeta «LÜMA en tu celular» con QR.
+Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respuestas del usuario están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\CAMBIOS-SPEC-2A.md` y `ELECCIONES-V7.md`. Cambiada otra vez el mismo día con el servidor del 2f-cuenta: las siete correcciones de su plan (`docs/superpowers/plans/2026-12-01-reservas-2f-cuenta.md`, «Correcciones para la spec 2A»). Cambiada el 2026-12-02 con dos decisiones del usuario de la cuarta vuelta de Fable (`research\diseno-ui-ux\alumna-compartidas-2026-12-01\ELECCIONES-4.md`): el menú de computadora y la tarjeta «LÜMA en tu celular» con QR. Cambiada otra vez el 2026-12-02 con las pantallas del paquete 2c, cerradas ese día (`research\diseno-ui-ux\alumna-compartidas-2026-12-01\ELECCIONES-2C.md`, artifact Qfe894A7UzRmeU1fLYapUW, versión 3): Paquetes, «Ver movimientos», «Congelar», quitar la pausa, lugar tomado, el botón apagado, la clase que ya no se puede reservar y lo que el horario resolvió sin dibujo.
 
 ## De dónde sale
 
@@ -37,6 +37,8 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 | Celular y computadora | En Entrar, el código, Tus datos y Conócete se usa lo de computadora en los dos anchos. Las demás diferencias se quedan como se cerraron (sección 5). |
 | La cuenta (2026-12-01) | Se pasaron a esta spec, con el servidor del 2f-cuenta, las siete correcciones de su plan: los textos legales con el permiso de salud y sus versiones, sin volver a pedirlos; Términos y privacidad sin cuenta; Escríbenos; el aviso al correo de antes y el tope por alumna al cambiar el correo; sin QR en computadora (cambió el 2026-12-02: renglón de abajo). |
 | Menú de computadora y QR (2026-12-02) | El menú de computadora lleva las mismas cuatro del celular: Reservar, Mis clases, Paquetes y Cuenta. «Cuenta» abre la página Tu cuenta, y ahí va «Cerrar sesión». La tarjeta «LÜMA en tu celular», con QR, sí va en Tu cuenta de computadora. |
+| Paquetes y la pausa (2026-12-02) | Paquetes enseña tu paquete en un boleto con «Ver movimientos» y «Congelar» en su pie, y abajo lo que vende el estudio. «Ver movimientos» es pantalla nueva. **La alumna quita su pausa cuando quiera, sin pasar por el estudio**; solo pedir congelar necesita que el equipo acepte. |
+| Lo que ya no se puede reservar (2026-12-02) | La clase llena abre la lista de espera, no una pantalla de «está llena». La clase que el estudio cancela desaparece del horario. Si le ganan el lugar, nada se cierra: el salón se pone al día en su lugar. |
 
 ## 1. Alcance
 
@@ -47,12 +49,12 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 - **Reservar.** Reformer sugerido, reserva hecha, Ilimitado con una clase por día. Sin clases: a quien se le acabaron (tuvo paquete), un aviso amigable al centro, **una vez cada vez que se le acaban**, con «Ver paquetes» y «Ahora no»; las siguientes veces, y a quien nunca ha tenido paquete, llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
 - **Mis clases.** Próximas e historial, cambiar de lugar o de clase, cancelar.
 - **Tu camino.** Tablero, metas y celebración.
-- **Congelar.** Solicitud con calendario, retirarla mientras está en revisión y sus tres estados.
+- **Congelar.** Solicitud con calendario, retirarla mientras está en revisión, sus tres estados y quitar la pausa cuando quiera (2026-12-02).
 - **Lista de espera completa.** Anotarse, oferta de 30 minutos, tomar el lugar o pasarlo.
 - **Avisos.** Campana y Tus avisos; por correo y en la app; se apagan por tipo. «¿Te recordamos tu clase?» sale tras la primera reserva en los dos anchos.
 - **Cuenta.** Menú, Mis datos, Escríbenos, Políticas e instalar. La página «Pon LÜMA en tu inicio» es solo de celular. En computadora, Tu cuenta lleva la tarjeta «LÜMA en tu celular» con un QR que abre LÜMA en su celular (decidido por el usuario el 2026-12-02; antes, el 2026-12-01, no había QR).
 - **App instalable**, con avisos en el celular.
-- **Paquetes.** Solo enseña paquetes y precios. La clase muestra solo se le enseña a quien no ha tomado clase.
+- **Paquetes.** Tu paquete en un boleto, con «Ver movimientos» y «Congelar»; abajo, los paquetes que vende el estudio con su precio, sin comprar. La clase muestra solo se le enseña a quien no ha tomado clase.
 - **Datos reales por script:** coaches (ya están en el sistema), horario de clases, reformers, tipos de paquete y reglas.
 
 ### No entra
@@ -152,7 +154,7 @@ El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su 
 
 ### Dependencias nuevas
 
-`web-push` y `@number-flow/react` (0.6.2, en el 2c). Motion ya está. Los papelitos de Reserva hecha y de Sin clases se hacen con CSS, como el diseño: `canvas-confetti` no entra en el 2c; la meta (2d) y Pago listo (3) deciden en su plan si la usan. Las versiones se fijan en el plan de cada paquete. El QR de «LÜMA en tu celular» (Tu cuenta de computadora, decidido el 2026-12-02) necesita dibujarse: el plan del 2f decide cómo (`qrcode` u otra; una dependencia nueva está permitida).
+`web-push` y `@number-flow/react` (0.6.2, en el 2c). Motion ya está. Los papelitos de Reserva hecha y de Sin clases se hacen con CSS, como el diseño: `canvas-confetti` no entra en el 2c; la meta (2d) y Pago listo (3) deciden en su plan si la usan. Las versiones se fijan en el plan de cada paquete. El QR de «LÜMA en tu celular» (Tu cuenta de computadora, decidido el 2026-12-02) se dibuja en el servidor como SVG con `qrcode` (decidido el 2026-12-02 en la tarea 15b del 2f; versión exacta en su plan).
 
 ## 3. Datos
 
@@ -243,6 +245,7 @@ Cada valor es un campo de `reglasReservas`. Entre paréntesis, el valor de arran
    - En revisión, nada cambia y la alumna la puede retirar.
    - Al aceptarse: el vencimiento se recorre esos días, las reservas de esas fechas se cancelan y regresan al paquete, sale de las listas de espera de esos días y no puede reservar en ellos.
    - Si no se acepta, el paquete sigue igual y la alumna ve la nota del equipo.
+   - **Quitar la pausa** (decidido por el usuario el 2026-12-02): la alumna quita una pausa aceptada cuando quiera, sin pasar por el estudio. Antes pregunta («¿Quitamos la pausa?») y le dice cuándo vencerá su paquete. Si la pausa ya empezó, termina el día anterior; si todavía no empieza, se quita entera. El vencimiento se recorre de regreso los días que no usó, y esos días vuelven a sus 15 (valor de arranque; duda para las dueñas, sección 11). Las clases que la pausa canceló no vuelven a reservarse solas. Lo construye el 2d.
 9. **Clases tomadas.** Mientras no haya pase de lista (2B), una reserva que sigue en pie al terminar la clase cuenta como tomada. Tu camino cuenta las tomadas.
 10. **Si el estudio cancela una clase.** Todas sus reservas regresan a su paquete, su lista de espera se cierra y se avisa a cada alumna.
 11. **Reformer sugerido.** El que más ha usado, si está libre; si no, el libre más cercano a ese. La primera vez, el libre más cercano al centro.
@@ -297,7 +300,9 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 | Elegir lugar | `/clase/[id]` | Elegir lugar, en hoja (WAqhy…) | 11 · Elegir lugar (la columna derecha) |
 | Sin clases: el aviso, una vez cada vez que se le acaban | `/clase/[id]` | Ventana al centro (96FYU…) | 15 |
 | Sin clases: las siguientes veces | `/clase/[id]` | Elegir lugar con el botón apagado (96FYU…) | 16 |
-| Lugar tomado | `/clase/[id]` | `conflicto` (`cel2`) | El mismo aviso en la columna (`app`) |
+| Lugar tomado | `/clase/[id]` | Dentro de Elegir lugar, sin cambiar de pantalla (Qfe894A7… v3, «Le ganaron el lugar») | Lo mismo en la columna derecha |
+| El botón apagado | `/clase/[id]` | Elegir lugar con su frase y un botón (Qfe894A7… v3) | Lo mismo en la columna derecha |
+| La clase ya no se puede reservar | `/clase/[id]` | Hoja sin salón, al centro (Qfe894A7… v3) | Lo mismo en la columna derecha |
 | Reserva hecha | Tras reservar | Reserva hecha (WAqhy…; 96FYU… si viene de pagar) | 12 · Reserva hecha |
 | ¿Te recordamos tu clase? | Tras la primera reserva | ¿Te recordamos tu clase? (WAqhy…) | 13 |
 | Pon LÜMA en tu inicio | Tras la primera reserva y desde Reserva hecha | Pon LÜMA en tu inicio (WAqhy… v11, paso 11; iPhone y Android) | No hay |
@@ -306,10 +311,31 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 - **Horario con cuenta:** «Día / Semana» con íconos (en computadora, solo íconos), y en computadora el filtro de coach son caritas junto al título. La semana también existe en celular (el cuadro, sin «Mañana / Tarde»). Sin mosaico.
 - Día o Semana lo elige la alumna y se recuerda en su cuenta.
 - El horario enseña todo lo que ya se puede reservar: de hoy a hoy + `abreDias`, sin los días que no tienen clases (con 7, si hoy es martes 1 se ve hasta el martes 8: el mismo día de la semana sale dos veces). Es la misma cuenta de la regla 3: una clase se puede reservar desde que aparece. El filtro de coach enseña sus clases de esos días. (Decidido por el usuario el 2026-12-01.)
-- Estados de una clase en el horario: con lugares, último lugar, llena, «Tu lugar · N» y ya pasó.
+- Estados de una clase en el horario: con lugares, último lugar, llena, «Tu lugar · N», «Ya pasó» y «Reservas cerradas» (no «Ya cerró», que se lee como que el estudio cerró).
+- **Lo que el horario resolvió sin dibujo** (cerrado el 2026-12-02, Qfe894A7… v3, grupo C):
+  - La tira de días en celular se desliza: seis a la vista y el siguiente asomado. En computadora caben los siete.
+  - La semana va semana por semana, con flechas («Esta semana», «La semana que sigue»), en los dos anchos: así el mismo día no sale dos veces. Los días que todavía no se abren salen apagados, con «Los días que faltan se abren 7 días antes de cada clase.».
+  - Las clases que ya pasaron se quedan cada una en su tarjeta, apagada. Cuando ya pasó todo un turno, en la vista por día se junta en un renglón («Las clases de la mañana ya pasaron.») y el siguiente turno sube; en la semana, lo que ya pasó o ya cerró es un punto gris, sin número (en computadora, «Ya pasó» y «Cerrada»).
+  - Dos coaches en un turno: sus dos caritas; en celular dice «Dos», en computadora sus dos nombres.
+  - El filtro de coach en celular: la pastilla «Coach» se queda y de ella sale un menú del mismo color, pegado a la pastilla, con «Todas» y cada coach con sus clases de la semana. Al elegir una, su carita queda en la pastilla, el día enseña solo sus clases y en la tira se apagan los días en que no da clase; «Ver todas» va a la altura del primer turno. Si no da clase ese día, al centro: «Valeria no da clase este día.». En computadora siguen las caritas junto al título, que atenúan las clases de las demás, con «Solo las clases de Valeria. Ver todas».
+  - Sin clases publicadas, al centro: «Todavía no hay clases en el horario», «El estudio las publica pronto. Date una vuelta más tarde o escríbenos.» y «Escríbenos».
+  - La clase que el estudio cancela ya no sale en el horario.
+  - Tocar una clase llena abre la lista de espera (2e).
+  - Una clase con las reservas cerradas por el estudio (el interruptor «Se puede reservar» del panel, 2B) se ve, con «Reservas cerradas».
+- **Elegir lugar:** la nota de llegada va en dos renglones, una frase en cada uno («Llega 10 minutos antes.» / «Cancela sin costo hasta 6 horas antes.»).
+- **Reservar y lugar tomado** (cerrado el 2026-12-02): al tocar «Reservar» el botón dice «Reservando…» con su aro. Si el lugar era suyo, pasa a Reserva hecha. Si alguien se lo ganó, nada se cierra: **se sacude todo el salón** (quieto con «reducir movimiento»), el reformer que le ganaron dice «Ocupado» en tierra, queda marcado el sugerido y, dentro del salón, al centro y en dos renglones: «Alguien acaba de tomar ese lugar.» / «Elige otro.». El botón dice «Reservar el lugar N». Si le ganaron el último: todo ocupado, «Alguien tomó el último lugar y la clase se llenó.», el botón «Ver el horario» y abajo «No se usó ninguna clase de tu paquete.».
+- **El botón apagado:** no se toca, y justo abajo dice por qué, con el dato y un botón para resolverlo:
+  - «Todavía no tienes paquete. Elige uno y aparta este lugar.» · «Ver paquetes»;
+  - «Ya usaste todas tus clases. Con otro paquete apartas este lugar.» · «Ver paquetes»;
+  - «Tu paquete vence el miércoles 2, antes de esta clase.» · «Ver paquetes»;
+  - «Tu paquete empieza el lunes 7, después de esta clase.» · «Ver paquetes»;
+  - «Tu paquete está en pausa y sigue el miércoles 16. Quítala y reservas.» · «Quitar la pausa» (la fecha es el día en que sigue, la misma que el boleto de Paquetes);
+  - «Con tu Ilimitado va una clase por día, y hoy ya tienes la de las 8:00 AM.» (o «van 2 clases por día… las de 8:00 y 9:00 AM») · «Ver mi reserva»;
+  - si la que gastó el día la canceló tarde: «Con tu Ilimitado va una clase por día, y hoy ya usaste la de las 8:00 AM.» · «Ver mis clases». Con las dos (tope de 2 o más), en una sola frase: «…y hoy ya tienes la de las 8:00 AM y usaste la de las 9:00 AM.» · «Ver mi reserva». Solo cuentan las clases del Ilimitado, en pie o canceladas tarde, las mismas que el tope del día (decidido por el usuario el 2026-12-04).
+- **La clase que ya no se puede reservar** (al abrir su dirección, o porque cambió mientras la veía): sin salón; un ícono en círculo, la frase al centro y un solo botón. «Esta clase ya empezó.» (Ver el horario), «Ya no se puede reservar.» (las reservas cerraron), «Ya tienes lugar en esta clase.» (con el ícono en carbón y «Ver mi reserva»), «Esa clase ya no está en el horario.» (la quitó o la canceló el estudio) y «Todavía no se puede reservar.» (el enlace de una clase de más adelante: dice qué día se abre). La llena no sale aquí: es la lista de espera.
 - **Sin clases** (con cuenta): no se le obliga a comprar. A quien se le acabaron las clases (tuvo paquete y hoy no le queda ninguno con clases) le sale un aviso al centro **una vez cada vez que se le acaban**: si después recibe otro paquete y se le vuelve a acabar, le sale otra vez (se anota en `student.noClassesNoticeAt` y se compara con el paquete más nuevo). Las siguientes veces, y quien nunca ha tenido paquete, llegan a «Elegir lugar» con el botón apagado, su frase y «Ver paquetes». (Decidido por el usuario el 2026-12-01.)
   - Celular: el aro en cero y «Uy, se acabaron tus clases.», con «Ver paquetes» y «Ahora no».
-  - Computadora: tus 8 clases con palomita (se llenan una por una al entrar), «¿Lista para otra ronda?», y «Comprar otro igual» en tarjeta blanca (3).
+  - Computadora: tus 8 clases con palomita (se llenan una por una al entrar), «¿Lista para otra ronda?», y «Comprar otro igual» en tarjeta blanca (3). Si el paquete **venció con clases sin usar**, sin palomitas ni cuenta: «Tu paquete venció.» y «Venció el 28 de noviembre. Elige el siguiente y aparta tu lugar.» (2026-12-02).
 - **Reserva hecha:** en celular, el boleto con foto y sello; sin la barra de abajo solo cuando viene de pagar. En computadora, el boleto con el talón suelto en carbón, que se corta mientras caen papelitos; «Ver mis clases» y «Seguir en el horario». Cambiar el lugar o cancelar se hace desde Mis clases.
 - **¿Te recordamos tu clase?** sale en los dos anchos; en computadora, con el aviso de ejemplo de Mac o de Windows.
 
@@ -335,6 +361,8 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 - La celebración de una meta sale una vez, la siguiente vez que abre la app después de lograrla.
 - El tablero de Tu camino trae: el número de clases y desde cuándo, tus metas, tu coach, tu horario, tu reformer, mes a mes y la última. Sin «Tu ritmo».
 - El copo va en azul apagado, chico, en la esquina de «En revisión» y «En pausa».
+- **«Congelar»** es el nombre del botón (antes «Pausar»), en el pie del boleto de Paquetes; abre «Congela tu paquete» (`/congelar`).
+- **Quitar la pausa** (regla 8, decidido el 2026-12-02): desde el pie del boleto en pausa y desde el botón apagado de Elegir lugar. Sale una hoja: «Tu paquete está en pausa», «¿Quitamos la pausa?», «Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el 30 de diciembre.», «Quitar la pausa» y «Dejarla como está». No pasa por el estudio. La construye el 2d, con su acción en el servidor.
 
 ### Lista de espera
 
@@ -374,11 +402,32 @@ Cerrada el 2026-12-02 en tres vueltas: artifact Ph2sLSpRjCaENKQS3sTv4t, versión
 
 ### Paquetes
 
-| Pantalla | Dirección | Celular (`cel2`) | Computadora (`app`) |
-|---|---|---|---|
-| Paquetes | `/paquetes` | `paquetes` | `paquetes` |
+Cerrada el 2026-12-02 en celular y computadora (Qfe894A7… v3, grupo B; antes, primera pasada: `ELECCIONES-3.md`).
 
-Las tarjetas de la web, con el recomendado en carbón y su sello, el precio por clase y las notas de abajo («Antes de venir», «Si no puedes ir», «Si viajas»). Sin botones de comprar: elegir un paquete y pagarlo (Elige tu paquete, Pago y Pago listo) llega con el 3, y Pago se rediseña ahí con la pieza real de la pasarela. La clase muestra solo sale a quien no ha tomado clase.
+| Pantalla | Dirección | Celular | Computadora |
+|---|---|---|---|
+| Paquetes | `/paquetes` | Paquetes (Qfe894A7… v3) | Paquetes (Qfe894A7… v3) |
+| Ver movimientos | `/paquetes` | Hoja que sube | Ventana al centro, de 560 px |
+
+- **Tu paquete,** en un boleto con el talón carbón (el número y «clases»). Lo que dice, según el caso:
+  - con clases: «7 · clases te quedan · de 8 · vence 30 dic»; por vencer, «vence en 5 días» en tierra;
+  - Ilimitado: «Paquete ilimitado · vence 30 dic»;
+  - en pausa: «7 · clases, en pausa · Sigue el 16 dic» (pausa hasta el 15: dice el día en que sigue), con el copo;
+  - se le terminó: «0 · clases te quedan · Se terminó»;
+  - nunca ha tenido: «Aún sin paquete · Elige el tuyo»;
+  - con una solicitud de congelar en revisión: como «con clases», y abajo «Pediste congelarlo del 8 al 15 de diciembre. Te avisamos en cuanto el estudio lo acepte.»;
+  - con varios paquetes a la vez: «14 · clases te quedan · en 2 paquetes», y dentro, uno por renglón («2 de 8 clases · vencen el 12 dic») y «Se usan primero las que vencen antes.»;
+  - un paquete que empieza otro día: «8 · clases te esperan · Empieza el 7 dic», y abajo «Empieza el lunes 7 de diciembre. Ya puedes apartar clases de ese día en adelante.».
+- **El pie del boleto:** «Ver movimientos» y «Congelar». En pausa, «Quitar la pausa»; con una solicitud en revisión, «Ver mi solicitud» (lleva a Mis clases); terminado o por empezar, solo «Ver movimientos»; sin paquete, sin pie.
+- **Lo que vende el estudio:** «Sin contratos, sin permanencia» y «Más clases» («Elige tu paquete» si nunca ha tenido).
+  - Celular: en lista, una tarjeta por paquete con su nombre, su vigencia, su precio y su precio por clase.
+  - Computadora: al centro, «¿Cuántas clases quieres?» con una ficha por paquete (el número y, abajo, su nombre sin el número: «8 clases de mañana» → «clases de mañana», «Clase muestra» → «muestra»; con más de seis, dos renglones). La elegida sale en grande, con «Para venir 2 veces por semana.» y sus palomitas; abajo, «Lo que te sale cada clase» en barras. Abre con el recomendado elegido. A la derecha, «Tu paquete» y «Bueno saber».
+  - El recomendado lleva su sello tierra y no va en carbón, en toda la app.
+  - «Para venir N veces por semana» se calcula: las clases entre las semanas de vigencia; si la parte decimal es menor a 0.3, hacia abajo; mayor a 0.7, hacia arriba; en medio, «N o N+1». Ilimitado: «Para venir las veces que quieras». Una sola clase: no sale (se dice su subtítulo).
+  - Sin paquetes a la venta: «Por ahora no hay paquetes a la venta.» y «Escríbenos y te ayudamos a conseguir el tuyo.».
+- **Bueno saber,** en una tarjeta con tres renglones: «Antes de venir», «Si no puedes ir» y «Si viajas», con los valores de las reglas.
+- Sin comprar: con el 3 cada paquete abre la compra, y llegan «Regala clases» y «¿Te regalaron una? Actívala aquí». La clase muestra solo sale a quien no ha tomado clase.
+- **Ver movimientos:** «Tu paquete», «Tus movimientos.» y su resumen («Te quedan 7 de 8 · vence 30 dic»). Cada paquete en su tarjeta blanca, lo más nuevo arriba, con «te quedan 7» arriba a la derecha. Cada renglón: un ícono, qué pasó, el detalle y, a la derecha, solo lo que cambió (−1, +1; en tierra solo lo que regresó a su paquete, y lo demás en carbón, también el +12 del paquete que recibió) y cuándo. Renglones: recibió su paquete («Te lo registró el estudio»; con el 3, «Compraste»), reservó, canceló a tiempo (regresó), canceló tarde (no regresa), el estudio canceló la clase (regresó), la pausa (entró en pausa; el estudio aceptó la solicitud) y lo que el equipo ajustó. De los paquetes que ya terminaron sale solo el último, cerrado («Paquete anterior · 8 clases · lo terminaste el 27 nov»), y se abre al tocarlo; los más viejos no salen (el historial completo lo tiene el equipo en el panel). Abajo: «Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.».
 
 ### Avisos y cuenta
 
@@ -393,10 +442,10 @@ Las tarjetas de la web, con el recomendado en carbón y su sello, el precio por 
 | Elegir qué me avisan | `/cuenta/avisos` | `avisos9`, `avisos9-fin`, `avisos9-cero` | `avisos`, `avisos-cero` |
 | Escríbenos | `/cuenta/escribenos` | `escribe`, `escribe-tema` | `ayuda` |
 | Términos y privacidad | `/cuenta/politicas` (también sin cuenta; `?ver=privacidad`) | `pol11`, `pol11-priv` | `pol` |
-| Pon LÜMA en tu inicio | `/cuenta/instalar` | Pon LÜMA en tu inicio (WAqhy… v11, paso 11), la misma pieza en página (`InstallSteps` del 2c); `instalar9` y `noap9` quedan solo de referencia | No sale la página; en Tu cuenta va la tarjeta «LÜMA en tu celular» con QR |
+| Pon LÜMA en tu inicio | `/instalar` (sin cuenta; 2026-12-02, antes `/cuenta/instalar`) | Pon LÜMA en tu inicio (WAqhy… v11, paso 11), la misma pieza en página (`InstallSteps` del 2c), más el botón «Instalar LÜMA» en Android; `instalar9` y `noap9` quedan solo de referencia | No sale la página; en Tu cuenta va la tarjeta «LÜMA en tu celular» con QR |
 
-- **Tu cuenta (celular):** el pase «Tu paquete», Mis datos, Avisos, Pon LÜMA en tu inicio, Términos y privacidad, la tarjeta «Escríbenos» y «Cerrar sesión». La campana va arriba a la derecha, solo aquí; al tocarla, Tus avisos crece desde ella y trae una ✕ en su lugar. Es pantalla compartida: Fable la redibuja en la primera pasada.
-- **Tu cuenta (computadora, 2026-12-02):** se abre con «Cuenta» del menú. Va en mosaico y lleva «Cerrar sesión». Abajo va también la tarjeta «LÜMA en tu celular», con un QR: «Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.». El QR lleva a `/cuenta/instalar`, la página «Pon LÜMA en tu inicio», que ya da los pasos de cada aparato. La tarjeta la construye el 2f.
+- **Tu cuenta (celular):** tu nombre con tu inicial y «Tu paquete» como número con una ficha por clase (2026-12-02, deja el aro; tocarlo lleva a Paquetes), Mis datos, Avisos, Pon LÜMA en tu inicio, Términos y privacidad, la tarjeta «Escríbenos» y «Cerrar sesión». La campana va arriba a la derecha, solo aquí; al tocarla, Tus avisos crece desde ella y trae una ✕ en su lugar. Es pantalla compartida: Fable la redibuja en la primera pasada.
+- **Tu cuenta (computadora, 2026-12-02):** se abre con «Cuenta» del menú. Va en mosaico, con «Hola, <nombre>» arriba del título. Arriba, tú (inicial, nombre, correo, celular y «Mis datos») y tu paquete como número con una ficha por clase (tocarlo lleva a Paquetes); abajo, una tarjeta por renglón del menú, «Tu próxima clase» con «Ver mi reserva» si tiene una, y «Cerrar sesión» con «Entraste con <correo>» al lado. Abajo va también la tarjeta «LÜMA en tu celular», con un QR: «Apunta la cámara y ábrela ahí. Te decimos cómo ponerla en tu inicio.». El QR lleva a `https://<ALUMNA_HOST>/instalar`, la página «Pon LÜMA en tu inicio», **que abre sin cuenta** (decidido por el usuario el 2026-12-02): en iPhone la app instalada no comparte la sesión con Safari, así que pedir entrar antes de instalar la haría entrar dos veces; entra una sola vez, ya dentro de la app. Ningún navegador instala desde un enlace: en Android la página trae el botón «Instalar LÜMA» (la ventana del propio teléfono) y en iPhone, los pasos. El QR se dibuja en el servidor como SVG con `qrcode`. La tarjeta la construye el 2f (tarea 15b).
 - **Mis datos:** cada dato con «Cambiar», y el recuadro «Tu salud» con la fecha del permiso a la vista. Al final, «Cerrar en todos mis dispositivos» como botón de contorno.
 - **Tu salud:** los mismos campos de Conócete. «Borrar mis datos de salud» borra la lesión y lo de embarazo (quedan como «no contestó») y retira el permiso; el contacto de emergencia se queda. Con el permiso retirado, nadie lee lesión ni embarazo: `getHealth` los devuelve vacíos aunque quedara algo en la base (decidido por el usuario el 2026-12-01).
 - **Elegir qué me avisan:** «Por dónde» trae En la app y Correo. «De qué» trae Recordatorio de tu clase, Se liberó un lugar y Tu paquete está por vencer. Con los dos canales apagados sale la nota suave de `avisos9-cero`, con el texto ajustado a dos. «Pon LÜMA en tu inicio» sale ahí si no la tiene instalada.
@@ -404,7 +453,7 @@ Las tarjetas de la web, con el recomendado en carbón y su sello, el precio por 
   - «Una lesión o embarazo» lleva a **Tu salud** (`/cuenta/salud`), no a Mis datos (aprobado el 2026-12-01).
   - El horario que sale arriba es el horario de atención de «Datos del estudio» (aprobado el 2026-12-01). Si las dueñas contestan el WhatsApp en otro horario (sección 11), se agrega el campo «Horario del WhatsApp» a «Datos del estudio» y Escríbenos lo lee.
 - **Términos y privacidad:** los textos de `textosLegales` (sección 3), en página propia, con pestañas cortas y cada título en un renglón; la pestaña va en la dirección (`?ver=privacidad`). **Abre también sin cuenta**, sin el armazón, porque Entrar lleva ahí antes de que haya sesión; con cuenta se llega desde el menú (aprobado el 2026-12-01). Así nada de la primera vez lleva a una página de la app con la sesión a medias.
-- **Instalar:** los pasos según el aparato (iPhone con Safari, Android) y el caso «¿No te aparece Agregar a inicio?». La página es solo de celular. En computadora no sale; su lugar lo toma la tarjeta «LÜMA en tu celular» de Tu cuenta, con el QR a esta dirección (decidido por el usuario el 2026-12-02).
+- **Instalar:** los pasos según el aparato (iPhone con Safari, Android) y el caso «¿No te aparece Agregar a inicio?». En Android, si el navegador lo ofrece (`beforeinstallprompt`), primero el botón «Instalar LÜMA»; los pasos quedan para cuando no. Vive en `/instalar` y **abre sin cuenta**, sin el armazón, como Términos (2026-12-02). La página es solo de celular. En computadora no sale; su lugar lo toma la tarjeta «LÜMA en tu celular» de Tu cuenta, con el QR a esta dirección (decidido por el usuario el 2026-12-02).
 
 ## 6. Lo visual y la accesibilidad
 
@@ -466,6 +515,7 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 - El servidor revisa en cada operación que la reserva, la pausa, el paquete o el dato sea de la alumna que lo pide. Nunca se confía en un identificador que llega del navegador.
 - Los datos de salud solo los lee su dueña. Quién más los ve (su coach y Gerencia) se define en la 2B.
 - Quedan anotados para la 2B, sin crearse todavía: aceptar o rechazar pausas, devolver una clase perdida, reservar por una alumna, ajustar saldos, editar el horario, los paquetes, los reformers y las políticas, cancelar una clase, y ver alumnas y su salud.
+- **Para la 2B (2026-12-02):** por clase, un interruptor «Se puede reservar», prendido al crearla; las dueñas lo apagan y lo prenden cuando quieran. Con el interruptor apagado la clase se sigue viendo en el horario, con «Reservas cerradas». Lleva una columna nueva en `class_session` y un permiso; la 2B la crea y el horario de la alumna la lee ahí.
 
 ## 9. Pruebas
 
@@ -488,10 +538,10 @@ Un plan y una rama cada uno, en este orden. Cada uno termina con sus pruebas en 
 |---|---|---|
 | **2a · Datos y reglas** | Las tablas de reformers, horario, clases, paquetes, movimientos, reservas, lista de espera, pausas y la bandeja de avisos (`student_notification`); `student` en su forma mínima; el módulo `src/lib/booking/`; el ajuste `reglasReservas`; el paso del reloj; `reservas:cargar` y `reservas:paquete`. | Todas las reglas de la sección 4 pasan sus pruebas, sin ninguna pantalla. |
 | **2b · Entrar y armazón** | La segunda dirección en el proxy; las cuentas de alumna con código y Google; Entrar, el código, Tus datos y Conócete, con el paso a paso armado desde una lista; el armazón de celular y de computadora con su menú; manifiesto y service worker; el horario real en `reservas:cargar`. | Una alumna entra por `reservas.` en celular y computadora, y lo de cada lado da 404 en el otro. |
-| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez cada vez que se le acaban y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?», la hoja «Pon LÜMA en tu inicio» (tras la primera reserva y desde Reserva hecha, solo en celular) y Paquetes. | Reserva de punta a punta en los dos anchos. |
-| **2d · Mis clases** | Mis clases, cambiar de lugar y de clase, cancelar, Tu camino con metas y congelar con sus estados. | Cambiar, cancelar y pedir una pausa de punta a punta. |
+| **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez cada vez que se le acaban y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?», la hoja «Pon LÜMA en tu inicio» (tras la primera reserva y desde Reserva hecha, solo en celular), Paquetes con tu paquete en el boleto y «Ver movimientos». | Reserva de punta a punta en los dos anchos. |
+| **2d · Mis clases** | Mis clases, cambiar de lugar y de clase, cancelar, Tu camino con metas y congelar con sus estados, y quitar la pausa (la hoja y su acción). | Cambiar, cancelar y pedir una pausa de punta a punta. |
 | **2e · Lista de espera y avisos** | La lista de espera con su oferta; la campana y Tus avisos; los correos; el push y su permiso; los recordatorios del reloj. | La oferta corre completa y cada aviso de la sección 7 sale por donde debe. |
-| **2f · La cuenta y pulido** | Mis datos y salud, elegir qué me avisan, Escríbenos, Términos y privacidad, instalar (la página `/cuenta/instalar` y su renglón del menú, con `InstallSteps` del 2c), y el repaso de fidelidad de todas las pantallas. | Todas las pantallas de la sección 5 pasan fidelidad y accesibilidad. |
+| **2f · La cuenta y pulido** | Mis datos y salud, elegir qué me avisan, Escríbenos, Términos y privacidad, instalar (la página `/instalar`, sin cuenta, y su renglón del menú, con `InstallSteps` del 2c), y el repaso de fidelidad de todas las pantallas. | Todas las pantallas de la sección 5 pasan fidelidad y accesibilidad. |
 
 - El 2a deja `student` con lo mínimo (identificador, nombre y correo) para que las demás tablas apunten a ella; el 2b la completa con las tablas de Better Auth y `student_health`.
 - Las reglas del 2a ya escriben cada aviso en la bandeja, en la misma transacción que lo causa. El 2e agrega los interruptores, los aparatos con push, los envíos por correo y app, y las pantallas.
@@ -540,7 +590,16 @@ Salieron al dibujar las pantallas compartidas (2026-12-02). El diseño ya trae u
 
 - **Al vencer los 30 minutos del lugar liberado:** qué pasa con la alumna que no lo tomó. Opciones: sale de la lista de esa clase, o se queda en la lista y el lugar pasa a la siguiente. El diseño solo le dice «Se acabó el tiempo. Ese lugar pasó a quien seguía en la lista.»
 - **«No lo quiero» en el aviso del lugar liberado:** si ese botón suelta el lugar de una vez, para ofrecerlo a la siguiente sin esperar los 30 minutos, o si solo cierra el aviso y el lugar la sigue esperando. El diseño lo suelta de una vez; cerrar con la ✕ no lo suelta.
-- **«Para venir 3 veces por semana»:** en Paquetes, bajo cada paquete, se dice para qué alcanza en lugar de solo la vigencia («Para venir 2 veces por semana · 30 días»; con 12 clases, 3 veces; con 16, «2 o 3 veces»; el Ilimitado, «las veces que quieras»). Sale de dividir las clases entre las semanas de vigencia. ¿Les parece el texto, o prefieren solo la vigencia?
+- **«Para venir 3 veces por semana»** (el usuario eligió calcularlo, 2026-12-02; la pregunta sigue): en Paquetes, bajo cada paquete, se dice para qué alcanza en lugar de solo la vigencia («Para venir 2 veces por semana · 30 días»; con 12 clases, 3 veces; con 16, «2 o 3 veces»; el Ilimitado, «las veces que quieras»). Sale de dividir las clases entre las semanas de vigencia. ¿Les parece el texto, o prefieren solo la vigencia?
+
+Salieron al cerrar las pantallas del 2c (2026-12-02). Mientras no respondan, el código hace lo que dice cada punto:
+
+- **A qué hora cierran las reservas de una clase:** hoy, hasta que empieza (regla 3, 0 minutos; ya es un ajuste). Con 0, «Reservas cerradas» casi nunca sale. ¿Prefieren cerrarlas un rato antes?
+- **Paquete que vence el 25 y clase del 26:** hoy cuenta la fecha de la clase (regla 1): con un paquete que vence el 25 no se puede reservar una clase del 26, aunque se reserve el 24. ¿Así está bien?
+- **Quitar la pausa antes de tiempo:** ¿los días que no usó regresan a sus 15? Mientras, sí regresan (regla 8).
+- **Congelar un Ilimitado:** ya estaba arriba («Congelar», si aplica al Ilimitado); se volvió a preguntar al dibujar Paquetes. Mientras, sí se puede.
+- **Ilimitado con cancelación tardía:** ¿la clase del día cuenta como usada? Mientras, sí: quien canceló tarde la de las 8:00 ya no reserva otra ese día, y el botón apagado le dice «…y hoy ya usaste la de las 8:00 AM.» (2026-12-04).
+- **Cerrar las reservas de una clase a mano:** el interruptor «Se puede reservar» de cada clase (sección 8, para la 2B). ¿Lo quieren, y quién lo puede mover?
 
 ## 12. Lecturas de esta spec
 

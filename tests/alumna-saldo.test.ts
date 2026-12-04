@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { booking } from '@/db/schema';
 import { caminoTexto, loadRail } from '@/lib/alumna/rail';
-import { loadSaldo, saldoResumen, saldoTexto } from '@/lib/alumna/saldo';
+import { loadSaldo, saldoFichas, saldoResumen, saldoTexto } from '@/lib/alumna/saldo';
 import { book } from '@/lib/booking/book';
 import type { PackageView } from '@/lib/booking/decide';
 import { grantPackage } from '@/lib/booking/packages';
@@ -43,8 +43,8 @@ describe('el saldo', () => {
     [{ kind: 'clases', quedan: 7, de: 8, vence: '2026-12-30' }, { big: 7, title: 'clases te quedan', sub: 'de 8 · vence 30 dic' }],
     [{ kind: 'clases', quedan: 1, de: null, vence: '2026-12-10' }, { big: 1, title: 'clase te queda', sub: 'vence 10 dic' }],
     [{ kind: 'ilimitado', vence: '2026-12-20' }, { big: '∞', title: 'Ilimitado', sub: 'vence 20 dic' }],
-    [{ kind: 'terminado' }, { big: 0, title: 'clases te quedan', sub: 'Tu paquete se terminó' }],
-    [{ kind: 'nunca' }, { big: 0, title: 'clases te quedan', sub: 'Aún sin paquete' }],
+    [{ kind: 'terminado' }, { big: 0, title: 'clases te quedan', sub: 'Se terminó' }],
+    [{ kind: 'nunca' }, { big: 0, title: 'Aún sin paquete', sub: 'Elige el tuyo', sinNumero: true }],
   ] as const)('%j se dice %j', (saldo, texto) => {
     expect(saldoTexto(saldo)).toEqual(texto);
   });
@@ -61,12 +61,20 @@ describe('el saldo', () => {
 });
 
 describe('la columna derecha', () => {
-  it('Tu camino dice cuánto falta para la siguiente meta', () => {
-    const metas = [1, 10, 25, 50, 75, 100];
-    expect(caminoTexto(0, metas)).toBe('Te falta 1 para llegar a tu primera meta.');
-    expect(caminoTexto(1, metas)).toBe('Te faltan 9 para llegar a tu siguiente meta.');
-    expect(caminoTexto(24, metas)).toBe('Te falta 1 para llegar a tu siguiente meta.');
-    expect(caminoTexto(100, metas)).toBe('Llegaste a tu meta de 100 clases.');
+  it.each([
+    [0, 'Te falta 1 para llegar a tu primera meta.'],
+    [1, '¡Llegaste a 1 clase! Tu siguiente meta: 10.'],
+    [7, 'Te faltan 3 para llegar a 10.'],
+    [9, 'Te falta 1 para llegar a 10.'],
+    [10, '¡Llegaste a 10 clases! Tu siguiente meta: 25.'],
+    [100, '¡Llegaste a 100 clases! ¡Qué constancia!'],
+    [120, 'Más de 100 clases. ¡Qué constancia!'],
+  ])('Tu camino con %i', (n, texto) => {
+    expect(caminoTexto(n, [1, 10, 25, 50, 75, 100])).toBe(texto);
+  });
+
+  it('con la primera meta mayor a 1 y ninguna clase, dice «primera meta» con lo que falta', () => {
+    expect(caminoTexto(0, [5, 10])).toBe('Te faltan 5 para llegar a tu primera meta.');
   });
 
   it('tu próxima clase, cuántas más esta semana y cuántas has tomado', async () => {
@@ -103,5 +111,31 @@ describe('la columna derecha', () => {
     // El lunes 7 ya no es de esta semana (hoy a 6 días).
     expect(rail.mas).toBe(2);
     expect(rail.tomadas).toBe(1);
+  });
+});
+
+describe('las fichas de tu paquete', () => {
+  it('con un paquete: una ficha por clase, llenas las que quedan', () => {
+    expect(saldoFichas({ kind: 'clases', quedan: 5, de: 8, vence: '2026-12-30' })).toEqual({ total: 8, llenas: 5, mas: 0 });
+  });
+
+  it('con varios paquetes: tantas como clases quedan, todas llenas', () => {
+    expect(saldoFichas({ kind: 'clases', quedan: 7, de: null, vence: '2026-12-30' })).toEqual({ total: 7, llenas: 7, mas: 0 });
+  });
+
+  it('se dibujan 16 como mucho y el resto va en «+N»', () => {
+    expect(saldoFichas({ kind: 'clases', quedan: 20, de: 20, vence: '2026-12-30' })).toEqual({ total: 16, llenas: 16, mas: 4 });
+    expect(saldoFichas({ kind: 'clases', quedan: 18, de: null, vence: '2026-12-30' })).toEqual({ total: 16, llenas: 16, mas: 2 });
+  });
+
+  it('si le quedan más que las de su paquete, no hay más llenas que fichas', () => {
+    expect(saldoFichas({ kind: 'clases', quedan: 10, de: 8, vence: '2026-12-30' })).toEqual({ total: 10, llenas: 10, mas: 0 });
+    expect(saldoFichas({ kind: 'clases', quedan: 3, de: 0, vence: '2026-12-30' })).toEqual({ total: 3, llenas: 3, mas: 0 });
+  });
+
+  it('Ilimitado, sin paquete y paquete terminado no llevan fichas', () => {
+    expect(saldoFichas({ kind: 'ilimitado', vence: '2026-12-30' })).toBeNull();
+    expect(saldoFichas({ kind: 'nunca' })).toBeNull();
+    expect(saldoFichas({ kind: 'terminado' })).toBeNull();
   });
 });
