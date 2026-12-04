@@ -68,7 +68,9 @@ export const notices = {
     kind: 'lugar_para_todas',
     title: 'Se liberó un lugar',
     body: `${c.when} con ${c.coach}. Es de quien lo reserve primero.`,
-    href: `/clase/${classId}`,
+    // La marca le dice a la clase que llegó por este aviso: si ya lo tomaron, «Ese lugar ya lo tomaron.» (G15,
+    // `AVISO_LUGAR` de `src/lib/alumna/espera-textos.ts`; aquí va escrita para no traer código de pantallas).
+    href: `/clase/${classId}?aviso=lugar`,
     dedupeKey: `todas:${entryId}:${now.getTime()}`,
   }),
   tiempoAcabado: (entryId: string, classId: string, c: ClassLabel): Notice => ({

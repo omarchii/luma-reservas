@@ -141,7 +141,7 @@ describe('cuando se libera un lugar', () => {
     expect((await entryOf(s.entryId)).status).toBe('esperando');
     expect((await entryOf(m.entryId)).status).toBe('esperando');
     const [n] = await noticesOf(sofia, 'lugar_para_todas');
-    expect(n).toMatchObject({ title: 'Se liberó un lugar', body: 'Mié 25 nov · 6:00 PM con Gaby. Es de quien lo reserve primero.', href: `/clase/${cls}` });
+    expect(n).toMatchObject({ title: 'Se liberó un lugar', body: 'Mié 25 nov · 6:00 PM con Gaby. Es de quien lo reserve primero.', href: `/clase/${cls}?aviso=lugar` });
     expect(await noticesOf(mariana, 'lugar_para_todas')).toHaveLength(1);
     expect(await noticesOf(sinClase, 'lugar_para_todas')).toHaveLength(0);
     expect(await noticesOf(sofia, 'lugar_liberado')).toHaveLength(0);

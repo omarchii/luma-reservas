@@ -2,7 +2,8 @@ import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { booking, setting, studentPackage } from '@/db/schema';
-import { SIN_CLASE_AL_TOMAR, YA_TOMADO, anotarme, loadEspera, loadFilas, ofertaUsa, salirDeLista, tomarLugar } from '@/lib/alumna/espera';
+import { SIN_CLASE_AL_TOMAR, YA_TOMADO, anotarme, anotarseResultado, loadEspera, loadFilas, loadOfertasAviso, ofertaCosto, ofertaUsa, salirDeLista, tomarLugar } from '@/lib/alumna/espera';
+import { creditFor } from '@/lib/alumna/clase';
 import { loadHorario } from '@/lib/alumna/horario';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { book } from '@/lib/booking/book';
@@ -30,6 +31,15 @@ describe('qué pasa con su saldo si toma el lugar', () => {
     ['ese día en pausa', [pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-05' }] })], 'Ese día tu paquete está en pausa.'],
   ] as const)('%s', (_, pkgs, texto) => {
     expect(ofertaUsa([...pkgs], '2026-12-02', {}, { ilimitadoPorDia: 1 }, '2026-11-30')).toBe(texto);
+  });
+
+  it('sin clase para ese día: la frase de Elegir lugar, la marca y si va «Ver paquetes», del mismo cálculo (G17)', () => {
+    const pkgs = [pkg({ balance: 0 })];
+    const c = ofertaCosto(pkgs, '2026-12-02', {}, { ilimitadoPorDia: 1 }, '2026-11-30');
+    const credit = creditFor(pkgs, '2026-12-02', {}, { ilimitadoPorDia: 1 }, '2026-11-30');
+    expect(credit.kind).toBe('sin');
+    expect(c).toEqual({ usa: 'Ya no te quedan clases.', sinClase: true, paquetes: credit.kind === 'sin' && credit.paquetes });
+    expect(ofertaCosto([pkg({})], '2026-12-02', {}, { ilimitadoPorDia: 1 }, '2026-11-30')).toEqual({ usa: 'Usas 1 clase de tu paquete y te quedan 6', sinClase: false, paquetes: false });
   });
 });
 
@@ -63,8 +73,8 @@ describe('con la base', () => {
   const ensenaLugar = () => db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, esperaEnsenaLugar: true } });
 
   describe('la lista de una clase', () => {
-    it('llena y sin anotarse: se puede anotar, por turnos, con los minutos de la oferta y la hora del servidor', async () => {
-      expect(await espera(sofia)).toMatchObject({ estado: 'nada', modo: 'turnos', entryId: null, lugar: null, oferta: null, noPuedeAnotarse: null, minutosOferta: 30, ahora: NOW.toISOString() });
+    it('llena y sin anotarse: se puede anotar, por turnos, con los minutos de la oferta (también como frase) y la hora del servidor', async () => {
+      expect(await espera(sofia)).toMatchObject({ estado: 'nada', modo: 'turnos', entryId: null, lugar: null, oferta: null, noPuedeAnotarse: null, minutosOferta: 30, tiempoOferta: '30 minutos', ahora: NOW.toISOString() });
     });
 
     it('en la última hora: para todas, y se puede anotar', async () => {
@@ -91,7 +101,7 @@ describe('con la base', () => {
       expect(await espera(sofia, new Date(T.getTime() + 5 * MIN))).toMatchObject({
         estado: 'ofrecida',
         entryId,
-        oferta: { reformer: llena[0].reformerNumber, expiresAt: new Date(T.getTime() + 30 * MIN).toISOString(), hasta: '9:30 AM', usa: 'Usas 1 clase de tu paquete y te quedan 11' },
+        oferta: { reformer: llena[0].reformerNumber, expiresAt: new Date(T.getTime() + 30 * MIN).toISOString(), hasta: '9:30 AM', usa: 'Usas 1 clase de tu paquete y te quedan 11', sinClase: false, paquetes: false, totalSeg: 1800 },
       });
     });
 
@@ -156,7 +166,42 @@ describe('con la base', () => {
       expect((await espera(sofia, at('2026-11-25', '18:05')))!.noPuedeAnotarse).toBe('Esta clase ya empezó.');
       // Nadie en la fila: el lugar que se libera queda libre en el horario.
       await liberar();
-      expect((await espera(sofia, T))!.noPuedeAnotarse).toBe('Esta clase todavía tiene lugar: resérvala.');
+      expect(await espera(sofia, T)).toMatchObject({ noPuedeAnotarse: 'Esta clase todavía tiene lugar: resérvala.', otras: [], coaches: [] });
+    });
+
+    it('sin clase para ese día mientras el lugar la espera: la oferta lo dice (G17)', async () => {
+      await join(sofia);
+      await liberar();
+      await db.update(studentPackage).set({ expiresOn: '2026-11-24' }).where(eq(studentPackage.studentId, sofia));
+      const e = await espera(sofia, new Date(T.getTime() + 5 * MIN));
+      expect(e).toMatchObject({ estado: 'ofrecida', oferta: { sinClase: true, usa: 'Tu paquete vence antes de esta clase.' } });
+    });
+
+    it('«Se acabó el tiempo» no se queda pegado si después tuvo una reserva en la clase', async () => {
+      await join(sofia);
+      await liberar();
+      // Nadie más en la fila: al vencer, el lugar queda libre y ella lo reserva por su cuenta; luego cancela y otra lo toma.
+      const vencio = new Date(T.getTime() + 31 * MIN);
+      expect(await espera(sofia, vencio)).toMatchObject({ estado: 'tiempo' });
+      const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, new Date(T.getTime() + 32 * MIN));
+      await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: r.bookingId }, new Date(T.getTime() + 33 * MIN));
+      const otra = await makeStudent(db, 'Otra');
+      await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, NOW);
+      await book(db, alumna(otra), { studentId: otra, classId: cls }, new Date(T.getTime() + 34 * MIN));
+      expect(await espera(sofia, new Date(T.getTime() + 35 * MIN))).toMatchObject({ estado: 'nada' });
+    });
+
+    it('una reserva de antes de anotarse no le quita «Se acabó el tiempo» (C2)', async () => {
+      // Sofía reserva el lugar que se libera, cancela, otra lo toma y ella se anota; luego se le ofrece otro y no lo toma.
+      await liberar();
+      const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, new Date(T.getTime() + MIN));
+      await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: r.bookingId }, new Date(T.getTime() + 2 * MIN));
+      const otra = await makeStudent(db, 'Otra');
+      await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, NOW);
+      await book(db, alumna(otra), { studentId: otra, classId: cls }, new Date(T.getTime() + 3 * MIN));
+      await join(sofia, new Date(T.getTime() + 4 * MIN));
+      await liberar(new Date(T.getTime() + 5 * MIN), llena[1]);
+      expect(await espera(sofia, new Date(T.getTime() + 36 * MIN))).toMatchObject({ estado: 'tiempo' });
     });
 
     it('las clases de ese día que sí tienen lugar, sin esta, con sus coaches', async () => {
@@ -189,9 +234,23 @@ describe('con la base', () => {
         [cls, 'esperando'],
       ]);
       expect(filas[0]).toMatchObject({ entryId, date: '2026-11-25', time: '08:00', duration: 50, coachName: 'Gaby', lugar: null });
-      expect(filas[0].oferta).toEqual({ reformer: llenaTemprano[0].reformerNumber, expiresAt: new Date(T.getTime() + 30 * MIN).toISOString(), hasta: '9:30 AM', usa: 'Usas 1 clase de tu paquete y te quedan 11' });
+      expect(filas[0].oferta).toEqual({ reformer: llenaTemprano[0].reformerNumber, expiresAt: new Date(T.getTime() + 30 * MIN).toISOString(), hasta: '9:30 AM', usa: 'Usas 1 clase de tu paquete y te quedan 11', sinClase: false, paquetes: false, totalSeg: 1800 });
       expect(filas[1]).toMatchObject({ entryId: tarde.entryId, oferta: null });
       expect((await loadFilas(db, sofia, ahora, { soloOfertas: true })).map((f) => f.classId)).toEqual([temprano]);
+    });
+
+    it('el aviso al abrir la app: sus ofertas en pie con su día y su coach, primero la que vence antes (G10)', async () => {
+      const temprano = await makeClass(db, studio, '2026-11-25', '08:00');
+      const llenaTemprano = await fillClass(db, temprano, NOW);
+      await join(sofia);
+      await join(sofia, NOW, temprano);
+      // Se libera primero el de las 6:00 PM y diez minutos después el de las 8:00 AM: vence antes el de la tarde.
+      await liberar();
+      await cancelBooking(db, alumna(llenaTemprano[0].studentId), { studentId: llenaTemprano[0].studentId, bookingId: llenaTemprano[0].bookingId }, new Date(T.getTime() + 10 * MIN));
+      const v = await loadOfertasAviso(db, sofia, new Date(T.getTime() + 11 * MIN), { storage });
+      expect(v.map((o) => o.classId)).toEqual([cls, temprano]);
+      expect(v[0]).toMatchObject({ time: '18:00', duration: 50, day: { date: '2026-11-25' }, coach: { short: 'Gaby' }, oferta: { sinClase: false } });
+      expect(await loadOfertasAviso(db, mariana, new Date(T.getTime() + 11 * MIN), { storage })).toEqual([]);
     });
 
     it('sin la oferta que ya pasó de su hora, la fila de la que salió ni la de una clase cancelada', async () => {
@@ -272,6 +331,15 @@ describe('con la base', () => {
       expect(await saldo(sofia)).toBe(12);
       await expect(anotarme(db, sofia, {}, NOW)).rejects.toThrow('Elige una clase.');
       await expect(anotarme(db, sofia, null, NOW)).rejects.toThrow('Elige una clase.');
+    });
+
+    it('anotarse con lugar libre: «hay_lugar», sin error y sin anotarla', async () => {
+      await liberar();
+      expect(await anotarseResultado(db, sofia, { classId: cls }, T)).toEqual({ kind: 'hay_lugar' });
+      expect(await espera(sofia, T)).toMatchObject({ estado: 'nada' });
+      // Mariana reserva el lugar libre: la clase vuelve a estar llena y Sofía sí se anota.
+      await book(db, alumna(mariana), { studentId: mariana, classId: cls }, T);
+      expect(await anotarseResultado(db, sofia, { classId: cls }, T)).toEqual({ kind: 'anotada', entryId: expect.any(String) });
     });
 
     it('tomar el lugar: descuenta una clase, reserva ese reformer y la fila ya no cuenta', async () => {

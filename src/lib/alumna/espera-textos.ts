@@ -1,0 +1,134 @@
+/*
+ * Los textos y las decisiones sin base de la lista de espera (spec 2A, regla 7 y sección 5, «Lista de espera»;
+ * dibujo cerrado en ELECCIONES-2E.md). Lo importan las piezas del navegador: aquí no entra nada del servidor.
+ */
+
+/** La marca de la liga del aviso para todas (G15): `/clase/<id>?aviso=lugar`. */
+export const AVISO_LUGAR = 'lugar';
+
+/** «30 minutos», «1 hora», «2 horas», «1 hora y 30 minutos» (G21). La regla va de 5 a 240 minutos. */
+export function duracionTexto(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  const horas = h === 1 ? '1 hora' : `${h} horas`;
+  const mins = m === 1 ? '1 minuto' : `${m} minutos`;
+  if (h === 0) return mins;
+  if (m === 0) return horas;
+  return `${horas} y ${mins}`;
+}
+
+/** Los segundos que le quedan, con la hora del servidor (lectura 23). Nunca menos de cero. */
+export function segundosRestantes(expiresAt: string, servidor: number): number {
+  return Math.max(0, Math.ceil((Date.parse(expiresAt) - servidor) / 1000));
+}
+
+/** «26:41» */
+export function relojTexto(seg: number): string {
+  const m = Math.floor(seg / 60);
+  const s = seg % 60;
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+/** Para el lector de pantalla: «27 minutos», «45 segundos». */
+export function relojVoz(seg: number): string {
+  if (seg >= 60) {
+    const m = Math.ceil(seg / 60);
+    return m === 1 ? '1 minuto' : `${m} minutos`;
+  }
+  return seg === 1 ? '1 segundo' : `${seg} segundos`;
+}
+
+/** Con 5 minutos o menos, el reloj va en tierra. */
+export const POCO_TIEMPO = 300;
+
+export type PantallaEspera = 'ofrecida' | 'en_lista' | 'tiempo' | 'llena';
+
+/**
+ * Qué enseña `/clase/[id]` de la lista de espera (lectura 20), o null si es lo del 2c (Elegir lugar o la clase que ya no
+ * se puede reservar). `razon` es `Clase.razon` del 2c; `hayLugar`, si algún reformer está libre.
+ */
+export function pantallaEspera(estado: 'nada' | 'en_lista' | 'ofrecida' | 'tiempo', c: { mine: boolean; razon: string | null; hayLugar: boolean }): PantallaEspera | null {
+  if (c.mine) return null;
+  if (c.razon === 'quito' || c.razon === 'empezo' || c.razon === 'abre') return null;
+  if (estado === 'ofrecida') return 'ofrecida';
+  if (c.hayLugar || c.razon === 'cerro') return null;
+  if (estado === 'en_lista') return 'en_lista';
+  if (estado === 'tiempo') return 'tiempo';
+  return 'llena';
+}
+
+export type MomentoLista = 'recien' | 'vuelve' | 'tarde';
+
+/** El momento de «Estás en la lista» (lectura 21), de las marcas de la dirección. */
+export function momentoLista(q: { anotada?: string | null; aviso?: string | null }): MomentoLista {
+  if (q.anotada === '1') return 'recien';
+  if (q.aviso === AVISO_LUGAR) return 'tarde';
+  return 'vuelve';
+}
+
+/** Un título del dibujo: lo de antes y la última palabra, que va en tierra (lectura 29). */
+export type Titulo = { antes: string; enfasis: string };
+
+const TITULOS_LISTA: Record<MomentoLista, Titulo & { lead: string[]; palomita: boolean }> = {
+  recien: { antes: 'Ya estás en la', enfasis: 'lista.', lead: [], palomita: true },
+  vuelve: { antes: 'Sigues en la', enfasis: 'lista.', lead: ['Aún no hay lugar.', 'Te avisamos en cuanto se libere uno.'], palomita: false },
+  tarde: { antes: 'Ese lugar ya lo', enfasis: 'tomaron.', lead: ['Sigues en la lista.', 'Te avisamos si se libera otro.'], palomita: false },
+};
+
+export function tituloLista(m: MomentoLista): Titulo & { lead: string[]; palomita: boolean } {
+  return TITULOS_LISTA[m];
+}
+
+export const TITULO_LLENA: Titulo = { antes: 'Esta clase está', enfasis: 'llena.' };
+export const TITULO_TIEMPO: Titulo = { antes: 'Se acabó el', enfasis: 'tiempo.' };
+export const TITULO_OFERTA: Titulo = { antes: 'Se liberó tu', enfasis: 'lugar.' };
+export const TITULO_NO_SE_PUDO: Titulo = { antes: 'No se pudo tomar el', enfasis: 'lugar.' };
+
+/** Un renglón con ícono, con una parte en negritas (`.ur-d` y `.e2-d` del dibujo). */
+export type Linea = { icono: 'campana' | 'reloj' | 'gente' | 'boleto'; antes: string; fuerte: string; despues: string };
+
+const NO_USA: Linea = { icono: 'boleto', antes: 'No usas clases hasta tomar el lugar', fuerte: '', despues: '' };
+const PARA_TODAS = (antes: string): Linea => ({ icono: 'gente', antes, fuerte: 'quien lo reserve primero', despues: '' });
+
+/** «Esta clase está llena» (G4). */
+export function lineasLlena(modo: 'turnos' | 'todas', tiempo: string): Linea[] {
+  return [
+    { icono: 'campana', antes: 'Te avisamos si alguien cancela', fuerte: '', despues: '' },
+    modo === 'todas' ? PARA_TODAS('El lugar es de ') : { icono: 'reloj', antes: 'Tendrás ', fuerte: tiempo, despues: ' para tomar el lugar' },
+  ];
+}
+
+/** «Estás en la lista» (G7). Quien llegó tarde al aviso para todas lee lo de para todas. */
+export function lineasLista(modo: 'turnos' | 'todas', tiempo: string, lugar: number | null, momento: MomentoLista): Linea[] {
+  const out: Linea[] = [];
+  if (lugar !== null) out.push({ icono: 'gente', antes: 'Vas en el ', fuerte: `lugar ${lugar}`, despues: ' de la lista' });
+  out.push(modo === 'todas' || momento === 'tarde' ? PARA_TODAS('Será de ') : { icono: 'reloj', antes: 'Tendrás ', fuerte: tiempo, despues: ' para tomarlo' });
+  out.push(NO_USA);
+  return out;
+}
+
+/** `/clase/<id>`, con la marca de recién anotada y el filtro de coach que traía (lectura 33). */
+export function claseHref(classId: string, q: { anotada?: boolean; coach?: string | null }): string {
+  const s = new URLSearchParams();
+  if (q.anotada) s.set('anotada', '1');
+  if (q.coach) s.set('coach', q.coach);
+  const t = s.toString();
+  return `/clase/${classId}${t ? `?${t}` : ''}`;
+}
+
+/** Una frase por renglón (`dosR` del dibujo). */
+export function frases(texto: string): string[] {
+  return texto.split(/(?<=\.)\s+/).filter(Boolean);
+}
+
+export const TIEMPO_TEXTO = 'Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.';
+export const SIN_CLASE_OTRA_VEZ = 'Para anotarte otra vez necesitas tener una clase disponible para ese día.';
+/** Lectura 14 del plan; el texto es el del dibujo (G9). */
+export const SIN_CLASE_AL_TOMAR = 'Ya no tienes una clase disponible para ese día. El lugar pasó a quien seguía en la lista.';
+/** G18. */
+export const FUERA_DE_USO = 'Ese reformer salió de uso y la clase quedó llena. Si se libera otro lugar, te avisamos.';
+/** Lectura 7. */
+export const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
+export const ERROR_ANOTAR = 'No pudimos anotarte. Revisa tu internet e inténtalo otra vez.';
+export const ERROR_SALIR = 'No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.';
+export const ERROR_TOMAR = 'No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.';

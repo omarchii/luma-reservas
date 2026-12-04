@@ -4,7 +4,7 @@ import { refresh } from 'next/cache';
 import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { runAlumnaAction } from '@/lib/alumna/action';
-import { anotarme, salirDeLista, tomarLugar, type SalirResult, type TomarResult } from '@/lib/alumna/espera';
+import { anotarseResultado, salirDeLista, tomarLugar, type AnotarseResult, type SalirResult, type TomarResult } from '@/lib/alumna/espera';
 
 /*
  * La lista de espera desde la app (2e-espera). Siempre por la alumna de la sesión: del navegador solo llegan la clase
@@ -12,16 +12,20 @@ import { anotarme, salirDeLista, tomarLugar, type SalirResult, type TomarResult 
  * con error, no. `refresh` no lanza: la acción sigue y devuelve su resultado en la misma respuesta.
  */
 
-/** «Anotarme en la lista de espera» y «Anotarme otra vez». */
-export async function anotarmeAction(raw: unknown): Promise<ActionResult<{ entryId: string }>> {
+/**
+ * «Anotarme en la lista de espera» y «Anotarme otra vez». Con `hay_lugar` la clase ya tiene lugar y no se anotó: la
+ * pantalla la lleva a Elegir lugar (lectura 25).
+ */
+export async function anotarmeAction(raw: unknown): Promise<ActionResult<AnotarseResult>> {
   return runAlumnaAction(async (alumna) => {
-    const r = await anotarme(db, alumna.id, raw, new Date());
+    const r = await anotarseResultado(db, alumna.id, raw, new Date());
+    // En los dos casos: anotada, la fila es nueva; con `hay_lugar`, la clase se ve distinta (Elegir lugar).
     refresh();
     return r;
   });
 }
 
-/** «Salir de la lista», «Ya no puedo» y «No lo quiero». Con `ya_tomado`, la pantalla dice `YA_TOMADO` (lectura 7). */
+/** «Salir de la lista» y «No lo quiero». Con `ya_tomado`, la pantalla dice `YA_TOMADO` (lectura 7). */
 export async function salirDeListaAction(raw: unknown): Promise<ActionResult<SalirResult>> {
   return runAlumnaAction(async (alumna) => {
     const r = await salirDeLista(db, alumna.id, raw, new Date());
