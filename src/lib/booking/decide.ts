@@ -70,13 +70,34 @@ export function pickPackage(packages: PackageView[], date: string, usedThatDay: 
 }
 
 /**
- * Regla 5: ¿cabe en el mismo paquete una clase de esa fecha al cambiarse? Dentro de su vigencia y fuera de sus
- * pausas, aunque su saldo esté en cero (no usa otra clase). En el Ilimitado, sin pasar del tope del día, que es
- * por alumna: `usedThatDay` ya deja fuera la reserva que suelta.
+ * Cambiar de clase (regla 5, cambiada el 2026-12-04): por qué una clase de esa fecha no se puede tomar de ninguno de sus
+ * paquetes, o null si alguno sirve. `packages` son los que quedan al soltar la reserva vieja (`paquetesAlSoltar`), así
+ * que es la misma pregunta que al reservar (`pickPackage`). En el Ilimitado el tope del día es por alumna: `usedThatDay`
+ * ya deja fuera la reserva que suelta. El texto es el que lee la alumna (H10): con un solo paquete vigente dice por qué
+ * con «tu paquete»; con varios, «tus paquetes».
  */
-export function fitsSamePackage(packages: PackageView[], packageId: string, date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): boolean {
-  const pkg = packages.find((p) => p.id === packageId);
-  return !!pkg && coversDate(pkg, date) && (pkg.classes !== null || unlimitedUsed(packages, usedThatDay) < rules.ilimitadoPorDia);
+export function fueraDelPaquete(
+  packages: PackageView[],
+  date: string,
+  usedThatDay: Record<string, number>,
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  today: string,
+): string | null {
+  if (pickPackage(packages, date, usedThatDay, rules)) return null;
+  const vigentes = packages.filter((p) => p.expiresOn >= today);
+  // Un Ilimitado cubre ese día y ya tiene su clase (o sus clases) de ese día, y ningún otro sirve.
+  if (vigentes.some((p) => p.classes === null && coversDate(p, date))) {
+    return rules.ilimitadoPorDia === 1 ? 'Ese día ya tienes tu clase del Ilimitado.' : `Ese día ya tienes tus ${rules.ilimitadoPorDia} clases del Ilimitado.`;
+  }
+  if (vigentes.length > 1) {
+    return vigentes.every((p) => date > p.expiresOn) ? 'Esa clase queda fuera de tus paquetes: vencen antes de ese día.' : 'Esa clase queda fuera de tus paquetes. Elige otra fecha.';
+  }
+  const pkg = vigentes[0];
+  if (!pkg) return 'Esa clase queda fuera de tu paquete. Elige otra fecha.';
+  if (date > pkg.expiresOn) return 'Esa clase queda fuera de tu paquete: vence antes de ese día.';
+  if (date < pkg.startsOn) return 'Esa clase queda fuera de tu paquete: todavía no empieza ese día.';
+  if (pkg.pauses.some((x) => x.from <= date && date <= x.to)) return 'Esa clase queda fuera de tu paquete: ese día está en pausa.';
+  return 'Esa clase queda fuera de tu paquete. Elige otra fecha.';
 }
 
 /**

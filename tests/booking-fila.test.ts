@@ -9,7 +9,7 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { acomodarTrasPausas, dueExpiryNotices, runBookingTick } from '@/lib/booking/clock';
 import { enFila, pickPackageAfterHolds, type PackageView } from '@/lib/booking/decide';
-import { filaFechas, ultimoDeLaFila } from '@/lib/booking/fila';
+import { filaFechas, paquetesAlSoltar, ultimoDeLaFila } from '@/lib/booking/fila';
 import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
@@ -101,6 +101,27 @@ describe('a quién sigue un paquete nuevo', () => {
 
   it('uno en fila que ya reservó todas sus clases sigue siendo el último', () => {
     expect(ultimoDeLaFila([A, { ...B, balance: 0 }], HOY)?.id).toBe('B');
+  });
+});
+
+describe('al soltar una clase para cambiarse (regla 5)', () => {
+  it('a su paquete de clases le regresa una; al Ilimitado no le cambia nada; no toca lo que recibe', () => {
+    const pkgs = [A, B];
+    expect(paquetesAlSoltar(pkgs, { packageId: 'A', date: '2026-11-25' }, HOY, {}).find((p) => p.id === 'A')?.balance).toBe(6);
+    expect(A.balance).toBe(5);
+    const ili = { ...A, classes: null, balance: 0 };
+    expect(paquetesAlSoltar([ili], { packageId: 'A', date: '2026-11-25' }, HOY, {})[0].balance).toBe(0);
+  });
+
+  it('la fila se vuelve a calcular sin esa fecha: si era la que adelantaba al de la fila, regresa a su lugar', () => {
+    // A vence el 5 de diciembre por una pausa; B empezaba el 3 por su clase de ese día. Si suelta esa clase, B empieza el 6.
+    const conPausa = { ...A, expiresOn: '2026-12-05' };
+    const b = { ...B, balance: 11, startsOn: '2026-12-03', expiresOn: '2027-01-02' };
+    expect(paquetesAlSoltar([conPausa, b], { packageId: 'B', date: '2026-12-03' }, HOY, { B: ['2026-12-03'] }).find((p) => p.id === 'B')).toMatchObject({
+      balance: 12,
+      startsOn: '2026-12-06',
+      expiresOn: '2027-01-05',
+    });
   });
 });
 

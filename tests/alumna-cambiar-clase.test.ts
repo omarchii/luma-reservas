@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking } from '@/db/schema';
+import { booking, reformer, studentPackage } from '@/db/schema';
 import { cambiarClase, loadCambio } from '@/lib/alumna/cambiar-clase';
 import { book } from '@/lib/booking/book';
 import { cancelClass } from '@/lib/booking/class-cancel';
@@ -39,6 +39,7 @@ describe('qué fechas le sirven para cambiarse', () => {
       desde: { classId: from, date: '2026-11-25', time: '18:00', reformer: 3 },
       cerrado: null,
       fechas: SEMANA,
+      fuera: {},
     });
   });
 
@@ -51,6 +52,11 @@ describe('qué fechas le sirven para cambiarse', () => {
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-10-27' }, NOW);
     const b = await book(db, alumna(ana), { studentId: ana, classId: from }, NOW);
     expect((await loadCambio(db, ana, b.bookingId, NOW))?.fechas).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26']);
+    expect((await loadCambio(db, sofia, reserva, NOW))?.fuera).toEqual({
+      '2026-11-27': 'Esa clase queda fuera de tu paquete: ese día está en pausa.',
+      '2026-11-28': 'Esa clase queda fuera de tu paquete: ese día está en pausa.',
+    });
+    expect((await loadCambio(db, ana, b.bookingId, NOW))?.fuera['2026-11-27']).toBe('Esa clase queda fuera de tu paquete: vence antes de ese día.');
   });
 
   it('con el Ilimitado, sin los días en que ya tiene otra clase (el de la que deja sí)', async () => {
@@ -59,6 +65,24 @@ describe('qué fechas le sirven para cambiarse', () => {
     const b = await book(db, alumna(vero), { studentId: vero, classId: from }, NOW);
     await book(db, alumna(vero), { studentId: vero, classId: await makeClass(db, studio, '2026-11-26', '07:00') }, NOW);
     expect((await loadCambio(db, vero, b.bookingId, NOW))?.fechas).toEqual(SEMANA.filter((d) => d !== '2026-11-26'));
+    expect((await loadCambio(db, vero, b.bookingId, NOW))?.fuera).toEqual({ '2026-11-26': 'Ese día ya tienes tu clase del Ilimitado.' });
+  });
+
+  it('con un paquete en fila, las fechas después del vencimiento del primero también sirven, y el cambio dice lo mismo (regla 5, cambiada el 2026-12-04)', async () => {
+    const lu = await makeStudent(db, 'Lu');
+    // El de 3 vence el 26 de noviembre; el de 12 espera en fila y empieza el 27.
+    const tres = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '3', startsOn: '2026-10-27' }, NOW);
+    const doce = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '12' }, NOW);
+    const b = await book(db, alumna(lu), { studentId: lu, classId: from }, NOW);
+    expect(b.packageId).toBe(tres);
+    const c = await loadCambio(db, lu, b.bookingId, NOW);
+    expect(c).toMatchObject({ fechas: SEMANA, fuera: {} });
+    const el28 = await makeClass(db, studio, '2026-11-28', '07:00');
+    const r = await cambiarClase(db, lu, { bookingId: b.bookingId, toClassId: el28 }, NOW);
+    expect(r).toMatchObject({ kind: 'hecho', date: '2026-11-28', ganado: null, paquete: 'siguiente' });
+    expect(await balanceOf(db, tres)).toBe(3);
+    expect(await balanceOf(db, doce)).toBe(11);
+    expect((await db.select({ s: studentPackage.startsOn }).from(studentPackage).where(eq(studentPackage.id, doce)))[0].s).toBe('2026-11-27');
   });
 
   it('dentro de las 6 horas ya no se puede, y lo dice', async () => {
@@ -85,22 +109,42 @@ describe('cambiar de clase desde la app', () => {
   it('suelta una y toma la otra, sin usar otra clase', async () => {
     const to = await makeClass(db, studio, '2026-11-26', '07:00');
     const r = await cambiarClase(db, sofia, { bookingId: reserva, toClassId: to }, NOW);
-    expect(r).toMatchObject({ kind: 'hecho', classId: to, date: '2026-11-26', time: '07:00' });
+    expect(r).toMatchObject({ kind: 'hecho', classId: to, date: '2026-11-26', time: '07:00', ganado: null, paquete: 'mismo' });
+    expect(r.kind === 'hecho' && r.bookingId).toBeTruthy();
     expect(await statusOf(reserva)).toBe('cancelada');
     expect(await balanceOf(db, pkg)).toBe(11);
   });
 
-  it('si la nueva se llenó o le ganaron el lugar, se queda con la que tenía', async () => {
+  it('si la nueva se llenó, se queda con la que tenía', async () => {
     const llena = await makeClass(db, studio, '2026-11-26', '07:00');
-    await fillClass(db, llena, NOW);
+    const [primera] = await fillClass(db, llena, NOW);
     expect(await cambiarClase(db, sofia, { bookingId: reserva, toClassId: llena }, NOW)).toEqual({ kind: 'tomado', llena: true });
+    // Aunque pida un reformer: llena es llena, no «te pasamos a otro».
+    expect(await cambiarClase(db, sofia, { bookingId: reserva, toClassId: llena, reformerId: primera.reformerId }, NOW)).toEqual({ kind: 'tomado', llena: true });
+    expect(await statusOf(reserva)).toBe('reservada');
+    expect(await balanceOf(db, pkg)).toBe(11);
+  });
+
+  it('si le ganaron el reformer, se cambia con el sugerido y le dice cuál pidió (H10)', async () => {
     const otra = await makeClass(db, studio, '2026-11-26', '08:00');
     const mariana = await makeStudent(db, 'Mariana');
     await grantPackage(db, SISTEMA, { studentId: mariana, typeKey: '12' }, NOW);
     const m = await book(db, alumna(mariana), { studentId: mariana, classId: otra }, NOW);
-    expect(await cambiarClase(db, sofia, { bookingId: reserva, toClassId: otra, reformerId: m.reformerId }, NOW)).toEqual({ kind: 'tomado', llena: false });
-    expect(await statusOf(reserva)).toBe('reservada');
+    const r = await cambiarClase(db, sofia, { bookingId: reserva, toClassId: otra, reformerId: m.reformerId }, NOW);
+    expect(r).toMatchObject({ kind: 'hecho', classId: otra, date: '2026-11-26', time: '08:00', ganado: m.reformerNumber, paquete: 'mismo' });
+    if (r.kind !== 'hecho') throw new Error('debió cambiarse');
+    expect(r.reformerNumber).not.toBe(m.reformerNumber);
+    const [nueva] = await db.select({ status: booking.status, number: reformer.number }).from(booking).innerJoin(reformer, eq(reformer.id, booking.reformerId)).where(and(eq(booking.id, r.bookingId), eq(booking.studentId, sofia)));
+    expect(nueva).toEqual({ status: 'reservada', number: r.reformerNumber });
+    expect(await statusOf(reserva)).toBe('cancelada');
+    // Cambiar no usa otra clase.
     expect(await balanceOf(db, pkg)).toBe(11);
+  });
+
+  it('un reformer que no existe no es «te lo ganaron»: se queda con la que tenía', async () => {
+    const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    expect(await cambiarClase(db, sofia, { bookingId: reserva, toClassId: otra, reformerId: '00000000-0000-4000-8000-000000000000' }, NOW)).toEqual({ kind: 'tomado', llena: false });
+    expect(await statusOf(reserva)).toBe('reservada');
   });
 
   it('solo lo suyo, y con datos que tengan sentido', async () => {

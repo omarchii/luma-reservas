@@ -7,6 +7,27 @@ import { enFila, filaFechas, type PackageView } from './decide';
 // Viven en `decide.ts` (puras) para que la simulación de la lista de espera (`pickPackageAfterHolds`) las use sin importar la base.
 export { enFila, filaFechas };
 
+/**
+ * Cambiar de clase (regla 5, cambiada el 2026-12-04): cómo quedan sus paquetes al soltar la reserva vieja, antes de
+ * tomar la nueva. A su paquete de clases le regresa una (al Ilimitado no le cambia nada) y la fila se vuelve a calcular
+ * sin esa fecha, como `cancelBooking` + `acomodarFila`. Pura: la usa `loadCambio` para saber qué fechas sirven;
+ * `moveBooking` hace lo mismo con escrituras de verdad. `bookedDates` es `fechasEnFila` (todavía con la vieja).
+ */
+export function paquetesAlSoltar(pkgs: PackageView[], old: { packageId: string; date: string }, today: string, bookedDates: Record<string, string[]>): PackageView[] {
+  const out = pkgs.map((p) => (p.id === old.packageId && p.classes !== null ? { ...p, balance: p.balance + 1 } : { ...p }));
+  const booked: Record<string, string[]> = { ...bookedDates };
+  const suyas = booked[old.packageId];
+  const i = suyas ? suyas.indexOf(old.date) : -1;
+  if (suyas && i >= 0) booked[old.packageId] = [...suyas.slice(0, i), ...suyas.slice(i + 1)];
+  for (const f of filaFechas(out, today, booked)) {
+    const p = out.find((x) => x.id === f.id);
+    if (!p) continue;
+    p.startsOn = f.startsOn;
+    p.expiresOn = f.expiresOn;
+  }
+  return out;
+}
+
 /*
  * Regla 1, los paquetes en fila (decidido por el usuario el 2026-12-04). Un paquete que espera guarda fechas
  * provisionales; `acomodarFila` las vuelve a calcular cada vez que algo del de adelante cambia. Una vez que empezó,

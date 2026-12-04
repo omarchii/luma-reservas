@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, fitsSamePackage, freezeProblem, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
+import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, fueraDelPaquete, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -238,23 +238,40 @@ describe('metas (regla 12)', () => {
   });
 });
 
-describe('cambiar de clase: cabe en el mismo paquete (regla 5)', () => {
-  it('dentro de su vigencia y fuera de sus pausas', () => {
-    const a = pkg({ id: 'a', expiresOn: '2026-11-30', pauses: [{ from: '2026-11-25', to: '2026-11-26' }] });
-    expect(fitsSamePackage([a], 'a', '2026-11-24', {}, R)).toBe(true);
-    expect(fitsSamePackage([a], 'a', '2026-11-25', {}, R)).toBe(false);
-    expect(fitsSamePackage([a], 'a', '2026-12-01', {}, R)).toBe(false);
-    expect(fitsSamePackage([a], 'otro', '2026-11-24', {}, R)).toBe(false);
+describe('cambiar de clase: por qué una clase queda fuera (regla 5, cambiada el 2026-12-04, y H10)', () => {
+  // `packages` ya llegan como quedan al soltar la vieja (`paquetesAlSoltar`): aquí solo importa qué fechas cubren y su saldo.
+  const HOY = '2026-11-18';
+  const doce = pkg({ id: 'p', startsOn: '2026-11-01', expiresOn: '2026-11-30', pauses: [{ from: '2026-11-20', to: '2026-11-22' }] });
+  const ili = pkg({ id: 'i', classes: null, balance: 0 });
+
+  it('si algún paquete sirve, null: ya no tiene que ser el mismo', () => {
+    expect(fueraDelPaquete([doce], '2026-11-25', {}, R, HOY)).toBeNull();
+    const siguiente = pkg({ id: 's', startsOn: '2026-12-01', expiresOn: '2026-12-31', balance: 12 });
+    expect(fueraDelPaquete([doce, siguiente], '2026-12-05', {}, R, HOY)).toBeNull();
+    // Con saldo en cero no sirve: la clase que suelta ya se sumó antes (`paquetesAlSoltar`).
+    expect(fueraDelPaquete([pkg({ id: 'p', balance: 0 })], '2026-11-25', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete. Elige otra fecha.');
   });
 
-  it('con saldo en cero también: no usa otra clase', () => {
-    expect(fitsSamePackage([pkg({ id: 'a', balance: 0 })], 'a', '2026-11-24', {}, R)).toBe(true);
+  it('con un solo paquete, cada motivo con su texto', () => {
+    expect(fueraDelPaquete([doce], '2026-12-01', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: vence antes de ese día.');
+    expect(fueraDelPaquete([pkg({ startsOn: '2026-11-25' })], '2026-11-24', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: todavía no empieza ese día.');
+    expect(fueraDelPaquete([doce], '2026-11-21', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: ese día está en pausa.');
+    expect(fueraDelPaquete([], '2026-11-25', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete. Elige otra fecha.');
   });
 
-  it('el Ilimitado, sin pasar del tope del día (sin contar la que deja)', () => {
-    const i = pkg({ id: 'i', classes: null, balance: 0 });
-    expect(fitsSamePackage([i], 'i', '2026-11-24', {}, R)).toBe(true);
-    expect(fitsSamePackage([i], 'i', '2026-11-24', { i: 1 }, R)).toBe(false);
+  it('el Ilimitado con su tope del día ya usado (sin contar la que deja), con uno o con varios', () => {
+    expect(fueraDelPaquete([ili], '2026-11-24', {}, R, HOY)).toBeNull();
+    expect(fueraDelPaquete([ili], '2026-11-24', { i: 1 }, R, HOY)).toBe('Ese día ya tienes tu clase del Ilimitado.');
+    expect(fueraDelPaquete([ili], '2026-11-24', { i: 2 }, { ...R, ilimitadoPorDia: 2 }, HOY)).toBe('Ese día ya tienes tus 2 clases del Ilimitado.');
+    expect(fueraDelPaquete([ili, pkg({ id: 'p', balance: 0 })], '2026-11-24', { i: 1 }, R, HOY)).toBe('Ese día ya tienes tu clase del Ilimitado.');
+  });
+
+  it('con varios paquetes, «tus paquetes»', () => {
+    const otro = pkg({ id: 'o', startsOn: '2026-11-01', expiresOn: '2026-12-10', balance: 0 });
+    expect(fueraDelPaquete([doce, otro], '2026-12-15', {}, R, HOY)).toBe('Esa clase queda fuera de tus paquetes: vencen antes de ese día.');
+    expect(fueraDelPaquete([doce, otro], '2026-12-05', {}, R, HOY)).toBe('Esa clase queda fuera de tus paquetes. Elige otra fecha.');
+    // Uno vencido ya no cuenta como «tus paquetes».
+    expect(fueraDelPaquete([doce, pkg({ id: 'v', expiresOn: '2026-11-10' })], '2026-12-01', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: vence antes de ese día.');
   });
 });
 
