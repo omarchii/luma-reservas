@@ -15,7 +15,7 @@ import { ANotice } from '@/components/alumna/notice';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { Clase } from '@/lib/alumna/clase';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
-import { Salon } from './salon';
+import { Salon, SalonAviso } from './salon';
 
 
 /** Elegir y reservar: lo mismo en la hoja (celular) y en la columna derecha (computadora). */
@@ -24,6 +24,9 @@ export function useReservar(clase: Clase) {
   const [seats, setSeats] = useState(clase.seats);
   const [chosen, setChosen] = useState<string | null>(clase.suggestedId);
   const [tomado, setTomado] = useState(false);
+  /** El reformer que le acaban de ganar (lectura 22) y cuántas veces ha pasado (cada una sacude el salón). */
+  const [recien, setRecien] = useState<string | null>(null);
+  const [sacude, setSacude] = useState(0);
   /** Le ganaron el último lugar: la clase quedó llena (lectura 10). */
   const [llena, setLlena] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +49,10 @@ export function useReservar(clase: Clase) {
       }
       if (r.data.kind === 'tomado') {
         // Lectura 10: el salón de nuevo, con el sugerido elegido.
-        setSeats(r.data.seats);
+        setRecien(chosen);
+        setSacude((n) => n + 1);
+        // Era el último lugar: todo ocupado, aunque al releer hubiera salido uno recién soltado.
+        setSeats(r.data.llena ? r.data.seats.map((s) => ({ ...s, free: false })) : r.data.seats);
         setChosen(r.data.suggestedId);
         setTomado(true);
         setLlena(r.data.llena);
@@ -63,14 +69,14 @@ export function useReservar(clase: Clase) {
     setError(null);
     setOffline(false);
   };
-  return { seats, chosen, choose, tomado, llena, error, offline, pending: pending || hecha, reservar };
+  return { seats, chosen, choose, tomado, llena, recien, sacude, error, offline, pending: pending || hecha, reservar };
 }
 
 /** El salón, la nota y el botón (`lugar()` y `railReservaPc` de pantallas.js). */
 export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof useReservar> }) {
   const [coach] = useHorarioParam('coach');
-  // Si le ganaron el último lugar mientras confirmaba, la clase ya está llena aunque la página se haya abierto con lugar.
-  const closed = r.llena ? 'Esta clase está llena.' : clase.closed;
+  // Si le ganaron el último lugar el salón se queda (todo ocupado), no pasa a «Esta clase está llena.» (lectura 22).
+  const closed = clase.closed;
   // Si la clase se llenó mientras confirmaba, el botón que tenía el foco desaparece: el foco pasa a «Ver el horario».
   const salida = useRef<HTMLAnchorElement>(null);
   const avisoId = useId();
@@ -95,19 +101,31 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
     );
   }
   const number = r.seats.find((s) => s.id === r.chosen)?.number;
+  const aviso = r.llena ? <SalonAviso lineas={['Alguien tomó el último lugar y la clase se llenó.']} /> : r.tomado ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined;
   return (
     <>
-      <Salon seats={r.seats} chosen={r.chosen} onChoose={r.choose} disabled={r.pending} />
-      {/* Lugar tomado (tarea 16, pendiente de Fable): hasta su dibujo, el aviso de la línea. */}
-      {r.tomado ? <ANotice tone="error">Alguien acaba de tomar ese lugar. Elige otro.</ANotice> : null}
-      <ANotice icon={Clock}>{clase.nota}</ANotice>
+      <Salon seats={r.seats} chosen={r.chosen} onChoose={r.choose} disabled={r.pending || r.llena} recien={r.recien} sacude={r.sacude} aviso={aviso} />
+      <ANotice icon={Clock}>
+        {clase.notaLineas.map((l) => (
+          <span key={l} className="block">
+            {l}
+          </span>
+        ))}
+      </ANotice>
       {r.error ? <ANotice tone="error">{r.error}</ANotice> : null}
       {/* `.pie`: en la hoja lleva 12 px de más arriba; en la columna de computadora, no. */}
       <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
-        {clase.credit.kind === 'ok' ? (
+        {r.llena ? (
+          <>
+            <Link ref={salida} href={horarioHref(clase.date, coach)} className={aButton({ block: true })}>
+              Ver el horario
+            </Link>
+            <small className="text-sm leading-[21px] text-(--a-txt2)">No se usó ninguna clase de tu paquete.</small>
+          </>
+        ) : clase.credit.kind === 'ok' ? (
           <>
             <AButton block loading={r.pending} disabled={!r.chosen} onClick={r.reservar} failed={r.offline} aria-describedby={r.offline ? fallaId : undefined}>
-              Reservar el lugar {number ?? ''}
+              {r.pending ? 'Reservando…' : `Reservar el lugar ${number ?? ''}`}
             </AButton>
             {r.offline ? (
               <ASinInternet id={fallaId} />

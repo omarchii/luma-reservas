@@ -72,8 +72,13 @@ for (const [proyecto, ancho] of ANCHOS) {
       await otra.close();
 
       await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
-      await expect(p.getByText('Alguien acaba de tomar ese lugar. Elige otro.')).toBeVisible();
-      await expect(p.getByRole('button', { name: `Reformer ${n}, ocupado` })).toBeDisabled();
+      // Lectura 22: el aviso va dentro del salón, en dos renglones; el que le ganaron dice «Ocupado».
+      const salon = p.getByRole('region', { name: 'El salón' });
+      await expect(salon.getByRole('alert')).toContainText('Alguien acaba de tomar ese lugar.');
+      await expect(salon.getByRole('alert')).toContainText('Elige otro.');
+      await expect(p.getByRole('button', { name: `Reformer ${n}, se acaba de ocupar` })).toBeDisabled();
+      await expect(salon.getByText('Ocupado', { exact: true })).toBeVisible();
+      await expect(salon.getByText(/^Elegiste el reformer/)).toHaveCount(0);
       await expect(p.getByRole('button', { name: /^Reservar el lugar \d+$/ })).toBeEnabled();
       await revisarAccesibilidad(page);
     });
@@ -86,7 +91,7 @@ for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Clase llena (${ancho})`, () => {
     test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
 
-    test('si le ganan el último lugar, dice «Esta clase está llena.» y la manda al horario', async ({ page, browser }, info) => {
+    test('si le ganan el último lugar, el salón se queda lleno y la manda al horario', async ({ page, browser }, info) => {
       test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
       await visit(page, '/');
       const porDia = page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true });
@@ -118,7 +123,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       await otra.close();
 
       await p.getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
-      await expect(p.getByText('Esta clase está llena.')).toBeVisible();
+      await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toHaveText('Alguien tomó el último lugar y la clase se llenó.');
+      await expect(p.getByText('No se usó ninguna clase de tu paquete.')).toBeVisible();
+      await expect(p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { name: /, libre$/ })).toHaveCount(0);
       const salida = p.getByRole('link', { name: 'Ver el horario' });
       await expect(salida).toBeVisible();
       // El botón que tenía el foco desapareció: el foco pasa a «Ver el horario».

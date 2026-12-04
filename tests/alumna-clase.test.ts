@@ -109,6 +109,7 @@ describe('los lugares de una clase', () => {
       mine: null,
       credit: { kind: 'ok', line: 'Usa 1 de tus 12 clases' },
       nota: 'Llega 10 minutos antes. Cancela sin costo hasta 6 horas antes.',
+      notaLineas: ['Llega 10 minutos antes.', 'Cancela sin costo hasta 6 horas antes.'],
     });
     expect(c!.seats.map((s) => [s.number, s.free])).toEqual([
       [1, true],

@@ -44,6 +44,8 @@ export type Clase = {
   credit: Credit;
   /** «Llega 10 minutos antes. Cancela sin costo hasta 6 horas antes.» (de las reglas). */
   nota: string;
+  /** La misma nota, una frase por renglón (Elegir lugar la pinta en dos renglones; spec, sección 5). */
+  notaLineas: [string, string];
 };
 
 const NO_CREDIT: Record<Exclude<NoCreditReason, 'ilimitado_dia'>, string> = {
@@ -156,5 +158,6 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     suggestedId: seats.find((s) => s.number === suggested)?.id ?? null,
     credit: creditFor(await loadPackages(db, studentId), cls.localDate, await usedThatDay(db, studentId, cls.localDate), rules, today),
     nota: notaClase(rules),
+    notaLineas: (({ llega, cancela }) => [llega, cancela] as [string, string])(notaPartes(rules)),
   };
 }
