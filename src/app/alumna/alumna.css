@@ -17,6 +17,8 @@
   --a-win: 0 24px 80px rgb(44 44 44 / 0.22);
   --a-up: 0 -8px 40px rgb(44 44 44 / 0.18);
   --a-card-shadow: 0 4px 24px rgb(178 102 90 / 0.06);
+  /* El azul del copo (congelar y pausa): `--l-copo` del diseño. */
+  --a-copo: #557a96;
   --a-ease: cubic-bezier(0.16, 1, 0.3, 1);
   /* Lo que ocupa abajo la barra del celular (components/alumna/dock.tsx): el contenido deja ese espacio. */
   --a-bottom: 0px;

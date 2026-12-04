@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { booking, packageType } from '@/db/schema';
+import { buenoSaber } from '@/components/alumna/paquetes/bueno-saber';
 import { fichaNombre, formatMXN, hasTakenClass, loadPlans, planFrom, ritmo, trialPrice } from '@/lib/alumna/precios';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
@@ -140,5 +141,12 @@ describe('lo que trae cada plan para Paquetes', () => {
     // $298.99 entre 2: $149.495 redondeado directo da $149; en centavos enteros (14,950), $150.
     const p = planFrom(tipoDe({ classes: 2, priceCents: 29899 }));
     expect(p).toMatchObject({ mi: '$150 por clase', por: '$150 por clase', perClassLabel: '$150' });
+  });
+});
+
+describe('Bueno saber', () => {
+  it('con las reglas de hoy y con ceros', () => {
+    expect(buenoSaber({ llegaMinutosAntes: 10, cancelarHoras: 6 })[0][1]).toBe('Llega 10 minutos antes y trae calcetas antiderrapantes y agua.');
+    expect(buenoSaber({ llegaMinutosAntes: 0, cancelarHoras: 0 })[1][1]).toBe('Cancela sin costo hasta que empiece y tu clase regresa a tu paquete.');
   });
 });

@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 /**
  * Las tarjetas de precio (`tiraW` de computadora y `tarjeta` del carrusel de celular). En celular van de lado a lado;
  * en computadora, en tira de seis: al pasar el cursor una crece y las demás se apagan. No se tocan: comprar es del 3.
- * El recomendado va en carbón en computadora (en celular se cerró blanco, con su sello).
+ * El recomendado lleva su sello tierra y no va en carbón, en toda la app (`CORRECCIONES-CODIGO.md`, sección D).
  */
 export function PlanCards({ plans, className }: { plans: Plan[]; className?: string }) {
   return (
@@ -20,22 +20,19 @@ export function PlanCards({ plans, className }: { plans: Plan[]; className?: str
       {plans.map((p) => (
         <li
           key={p.id}
-          className={cn(
-            'relative flex w-[232px] shrink-0 snap-start flex-col rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:w-auto lg:rounded-[20px] lg:px-4 lg:pt-[22px] lg:pb-[18px]',
-            p.recommended && 'lg:bg-ink lg:text-background lg:shadow-[0_8px_40px_rgb(44_44_44/0.25)]',
-          )}
+          className={cn('relative flex w-[232px] shrink-0 snap-start flex-col rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:w-auto lg:rounded-[20px] lg:px-4 lg:pt-[22px] lg:pb-[18px]')}
         >
           {p.recommended ? <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-em px-4 py-1 text-xs leading-4 font-medium tracking-[.025em] whitespace-nowrap text-white uppercase">Recomendado</span> : null}
           {/* Celular: `.carr .plan` (12 px, con 16 y 24 de aire). Computadora: `.pc-tw .plan` (11 px, con 12 y 16). */}
-          <p className={cn('mb-4 truncate text-xs leading-normal font-semibold tracking-[.15em] text-(--a-txt2) uppercase lg:mb-3 lg:text-[11px] lg:tracking-[.12em]', p.recommended && 'lg:text-background/60')}>{p.name}</p>
+          <p className={cn('mb-4 truncate text-xs leading-normal font-semibold tracking-[.15em] text-(--a-txt2) uppercase lg:mb-3 lg:text-[11px] lg:tracking-[.12em]')}>{p.name}</p>
           <span className="font-heading text-2xl leading-8 lg:text-[26px]">{p.price}</span>
-          <p className={cn('mt-1 mb-6 text-xs leading-[1.4] text-(--a-txt2) lg:mt-0.5 lg:mb-4', p.recommended && 'lg:text-background/60')}>{p.mi}</p>
-          {p.lines.length > 0 ? <div aria-hidden className={cn('mb-6 h-px bg-(--a-hair) lg:mb-4', p.recommended && 'lg:bg-white/10')} /> : null}
+          <p className={cn('mt-1 mb-6 text-xs leading-[1.4] text-(--a-txt2) lg:mt-0.5 lg:mb-4')}>{p.mi}</p>
+          {p.lines.length > 0 ? <div aria-hidden className={cn('mb-6 h-px bg-(--a-hair) lg:mb-4')} /> : null}
           {p.lines.length > 0 ? (
             <ul className="flex flex-col gap-2.5 lg:gap-2">
               {p.lines.map((l) => (
-                <li key={l} className={cn('flex items-center gap-2.5 text-sm leading-normal text-(--a-txt2) lg:items-start lg:gap-2 lg:text-[13px] lg:leading-[1.35]', p.recommended && 'lg:text-background/80')}>
-                  <i aria-hidden className={cn('grid size-4 shrink-0 place-items-center rounded-full bg-em-photo/10 text-em-photo lg:mt-px', p.recommended && 'lg:bg-em-photo/30 lg:text-background')}>
+                <li key={l} className={cn('flex items-center gap-2.5 text-sm leading-normal text-(--a-txt2) lg:items-start lg:gap-2 lg:text-[13px] lg:leading-[1.35]')}>
+                  <i aria-hidden className={cn('grid size-4 shrink-0 place-items-center rounded-full bg-em-photo/10 text-em-photo lg:mt-px')}>
                     <Check className="size-2.5" strokeWidth={3} />
                   </i>
                   {l}
