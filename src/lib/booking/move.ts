@@ -55,7 +55,7 @@ export async function moveBooking(db: Db, actor: BookingActor, input: { studentI
       // sin contar la reserva que deja.
       const packages = await loadPackages(tx, input.studentId);
       const pkg = packages.find((p) => p.id === old.packageId);
-      const thatDay = await usedThatDay(tx, input.studentId, to.localDate, old.id);
+      const thatDay = await usedThatDay(tx, input.studentId, to.localDate, rules, old.id);
       if (!pkg || !fitsSamePackage(packages, old.packageId, to.localDate, thatDay, rules)) throw new UserFacingError('Esa clase queda fuera de tu paquete. Elige otra fecha.');
       const chosen = await reformerForStudent(tx, to.id, input.studentId, input.reformerId, now);
       await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now }).where(eq(booking.id, old.id));

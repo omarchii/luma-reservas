@@ -28,7 +28,7 @@ async function couldTake(tx: Tx, studentId: string, cls: ClassRow, rules: Bookin
     .orderBy(classSession.startsAt);
   const dates = holds.map((h) => h.localDate);
   const usedByDate: Record<string, Record<string, number>> = {};
-  for (const d of new Set([cls.localDate, ...dates])) usedByDate[d] = await usedThatDay(tx, studentId, d);
+  for (const d of new Set([cls.localDate, ...dates])) usedByDate[d] = await usedThatDay(tx, studentId, d, rules);
   const pkgs = await loadPackages(tx, studentId);
   const today = studioDate(now);
   return pickPackageAfterHolds(pkgs, cls.localDate, usedByDate, dates, rules, today, await fechasEnFila(tx, studentId, pkgs, today)) !== null;

@@ -42,7 +42,7 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
   const fechas: string[] = [];
   for (let i = 0; i <= rules.abreDias; i++) {
     const date = addDays(today, i);
-    if (fitsSamePackage(packages, row.packageId, date, await usedThatDay(db, studentId, date, bookingId), rules)) fechas.push(date);
+    if (fitsSamePackage(packages, row.packageId, date, await usedThatDay(db, studentId, date, rules, bookingId), rules)) fechas.push(date);
   }
   return { bookingId, desde, cerrado: null, fechas };
 }

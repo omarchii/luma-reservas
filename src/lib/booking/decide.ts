@@ -1,6 +1,16 @@
 import type { BookingRules } from './rules';
 import { addDays, daysBetween, studioDate } from './time';
 
+/** Estados de una reserva que ocupan su reformer. */
+export const HOLDING = ['reservada', 'tomada', 'falta'];
+/** Estados que gastan la clase del día en el Ilimitado con el ajuste encendido: los de arriba y la cancelada tarde. */
+export const USES_DAY = [...HOLDING, 'cancelada_tarde'];
+
+/** Los estados que gastan la clase del día del Ilimitado, según el ajuste `ilimitadoTardeGastaDia` (H9). */
+export function usesDay(rules: Pick<BookingRules, 'ilimitadoTardeGastaDia'>): string[] {
+  return rules.ilimitadoTardeGastaDia ? USES_DAY : HOLDING;
+}
+
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 

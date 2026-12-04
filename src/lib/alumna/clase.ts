@@ -154,7 +154,7 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     mine: mine?.number ?? null,
     seats,
     suggestedId: seats.find((s) => s.number === suggested)?.id ?? null,
-    credit: creditFor(await loadPackages(db, studentId), cls.localDate, await usedThatDay(db, studentId, cls.localDate), rules, today),
+    credit: creditFor(await loadPackages(db, studentId), cls.localDate, await usedThatDay(db, studentId, cls.localDate, rules), rules, today),
     nota: notaClase(rules),
   };
 }
