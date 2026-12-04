@@ -1,9 +1,8 @@
 'use client';
 
 import { Check, ChevronDown, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
-import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import type { CoachView, DayView } from '@/lib/alumna/horario';
 import { cn } from '@/lib/utils';
@@ -37,27 +36,51 @@ export function CoachCaritas({ coaches }: { coaches: CoachView[] }) {
 }
 
 /**
- * Celular: el botón «Coach» de la cabecera (las caritas y «Coach», como el Horario de WAqhy…) y la hoja con la lista.
- * La hoja no está dibujada: se arma con las piezas de la línea (PENDIENTES-FABLE.md).
+ * Celular: el botón «Coach» de la cabecera (las caritas y «Coach», como el Horario de WAqhy…) y, de él, un menú del
+ * mismo color (`.co-w` y `.co-m` de mas-2c.css). Al elegir se cierra y la carita queda en la pastilla.
  */
 export function CoachButton({ coaches, days, className }: { coaches: CoachView[]; days: DayView[]; className?: string }) {
   const [coach, setCoach] = useHorarioParam('coach');
   const [open, setOpen] = useState(false);
+  const pastilla = useRef<HTMLButtonElement>(null);
+  const primero = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
   const elegida = coaches.find((c) => c.id === coach) ?? null;
+  useEffect(() => {
+    if (!open) return;
+    primero.current?.focus();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      pastilla.current?.focus();
+    };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [open]);
   const elegir = (id: string | null) => {
     setCoach(id);
     setOpen(false);
+    pastilla.current?.focus();
   };
   return (
-    <>
+    // El `className` de quien lo usa (`lg:hidden`) va aquí, en el `span`, no en el botón.
+    <span
+      className={cn('relative inline-flex', className)}
+      // Tab que sale del menú (o de la pastilla) lo cierra.
+      onBlur={(e) => {
+        if (open && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
       <button
+        ref={pastilla}
         type="button"
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         aria-label={elegida ? `Coach: ${elegida.short}. Cambiar` : 'Elegir coach'}
         // La pastilla mide 36 px como `.dato`; el `after` deja 44 px de alto para el dedo.
-        className={cn('relative inline-flex items-center gap-1.5 rounded-full bg-(--a-card) py-2 pr-4 pl-2 text-sm leading-5 font-medium whitespace-nowrap outline-none after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-2 focus-visible:ring-ink', className)}
+        className={cn('relative inline-flex items-center gap-1.5 rounded-full bg-(--a-card) py-2 pr-4 pl-2 text-sm leading-5 font-medium whitespace-nowrap outline-none after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-2 focus-visible:ring-ink', open && 'z-[31]')}
       >
         <span aria-hidden className="flex">
           {(elegida ? [elegida] : coaches.slice(0, 3)).map((c, i) => (
@@ -65,36 +88,55 @@ export function CoachButton({ coaches, days, className }: { coaches: CoachView[]
           ))}
         </span>
         {elegida ? elegida.short : 'Coach'}
-        <ChevronDown aria-hidden className="size-4" strokeWidth={1.8} />
+        <ChevronDown aria-hidden className={cn('size-4 transition-transform duration-300 motion-reduce:transition-none', open && 'rotate-180')} strokeWidth={1.8} />
       </button>
-      <ASheet open={open} onClose={() => setOpen(false)}>
-        <ASheetHeader compact title="Elige tu coach." lead="Ves solo sus clases; las demás quedan atenuadas." />
-        <ul className="flex flex-col">
-          {[null, ...coaches].map((c) => {
-            const on = (c?.id ?? null) === coach;
-            const n = c ? cuantas(days, c.id) : 0;
-            return (
-              <li key={c?.id ?? 'todas'} className="not-first:border-t not-first:border-(--a-hair)">
-                <button type="button" aria-pressed={on} onClick={() => elegir(c?.id ?? null)} className="flex min-h-16 w-full items-center gap-3.5 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ink">
-                  {c ? (
-                    <CoachAvatar coach={c} size="xs" className="size-11" />
-                  ) : (
-                    <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-sand)">
-                      <Users className="size-5" strokeWidth={1.6} />
-                    </span>
-                  )}
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <b className="font-medium">{c ? c.short : 'Todas las coaches'}</b>
-                    <span className="text-sm text-(--a-txt2)">{c ? `${n} ${n === 1 ? 'clase' : 'clases'} esta semana` : 'El horario completo'}</span>
-                  </span>
-                  {on ? <Check aria-hidden className="size-5" strokeWidth={2} /> : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </ASheet>
-    </>
+      {open ? (
+        <>
+          {/* Un velo sin color: tocar fuera cierra. */}
+          <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <ul
+            id={menuId}
+            role="menu"
+            aria-label="Ver las clases de"
+            className="a-co-m absolute top-[calc(100%+8px)] right-0 z-[31] flex w-[252px] flex-col gap-0.5 rounded-[24px] bg-(--a-card) p-2 shadow-[0_16px_48px_rgb(44_44_44/0.2)]"
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+              e.preventDefault();
+              const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+              const i = items.indexOf(document.activeElement as HTMLButtonElement);
+              items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+            }}
+          >
+            {[null, ...coaches].map((c, i) => {
+              const on = (c?.id ?? null) === coach;
+              const n = c ? cuantas(days, c.id) : 0;
+              return (
+                <li key={c?.id ?? 'todas'} role="none">
+                  <button
+                    ref={i === 0 ? primero : undefined}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={on}
+                    onClick={() => elegir(c?.id ?? null)}
+                    className={cn('flex min-h-12 w-full items-center gap-3 rounded-[16px] py-1.5 pr-3.5 pl-2 text-left outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ink', on && 'bg-background')}
+                  >
+                    {c ? (
+                      <CoachAvatar coach={c} size="xs" className="size-9" />
+                    ) : (
+                      <span aria-hidden className={cn('grid size-9 place-items-center rounded-full', on ? 'bg-(--a-card)' : 'bg-background')}>
+                        <Users className="size-[18px]" strokeWidth={1.6} />
+                      </span>
+                    )}
+                    <b className="mr-auto font-medium">{c ? c.short : 'Todas'}</b>
+                    {c ? <span className="text-sm text-(--a-txt2)">{`${n} ${n === 1 ? 'clase' : 'clases'}`}</span> : on ? <Check aria-hidden className="size-[18px]" strokeWidth={2} /> : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : null}
+    </span>
   );
 }
 
@@ -104,7 +146,7 @@ export function CoachViendo({ coaches }: { coaches: CoachView[] }) {
   const elegida = coaches.find((c) => c.id === coach);
   // La región queda siempre montada y solo cambia su contenido: así el lector de pantalla anuncia el cambio.
   return (
-    <p role="status" className={elegida ? '-my-2 flex flex-wrap items-center gap-2 text-sm text-(--a-txt2)' : 'sr-only'}>
+    <p role="status" className={elegida ? '-my-2 hidden flex-wrap items-center gap-2 text-sm text-(--a-txt2) lg:flex' : 'sr-only'}>
       {elegida ? (
         <>
           <Users aria-hidden className="size-4 text-ink" strokeWidth={1.6} />

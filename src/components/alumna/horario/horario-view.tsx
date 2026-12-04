@@ -1,6 +1,10 @@
 'use client';
 
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useRef } from 'react';
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
+import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import type { DayView, Horario } from '@/lib/alumna/horario';
 import type { ScheduleView } from '@/lib/alumna/preferencias';
@@ -9,6 +13,7 @@ import { CoachCaritas, CoachViendo } from './coach-filter';
 import { DayList } from './day-list';
 import { DayStrip } from './day-strip';
 import { useHorarioParam } from './params';
+import { semanas, type Semana } from './semanas';
 import { ViewToggle } from './view-toggle';
 import { WeekGrid } from './week-grid';
 
@@ -26,23 +31,81 @@ type Props = {
   level: 1 | 2;
 };
 
+function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: number; total: number; onChange: (n: number) => void }) {
+  const anterior = useRef<HTMLButtonElement>(null);
+  const siguiente = useRef<HTMLButtonElement>(null);
+  const tocada = useRef<-1 | 1 | null>(null);
+  // La flecha tocada se apaga al llegar al borde: con la página ya pintada, el foco pasa a la otra y no cae al body.
+  useEffect(() => {
+    const dir = tocada.current;
+    tocada.current = null;
+    if (dir === null) return;
+    const tocadaBtn = dir < 0 ? anterior.current : siguiente.current;
+    if (tocadaBtn?.disabled) (dir < 0 ? siguiente : anterior).current?.focus();
+  }, [pagina]);
+  const ir = (dir: -1 | 1) => {
+    tocada.current = dir;
+    onChange(pagina + dir);
+  };
+  const flecha = (dir: -1 | 1) => (
+    <button
+      ref={dir < 0 ? anterior : siguiente}
+      type="button"
+      aria-label={dir < 0 ? 'Semana anterior' : 'Semana siguiente'}
+      disabled={dir < 0 ? pagina === 0 : pagina >= total - 1}
+      onClick={() => ir(dir)}
+      className="grid size-11 place-items-center rounded-full bg-(--a-card) outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:opacity-35"
+    >
+      {dir < 0 ? <ChevronLeft aria-hidden className="size-[18px]" strokeWidth={1.8} /> : <ChevronRight aria-hidden className="size-[18px]" strokeWidth={1.8} />}
+    </button>
+  );
+  return (
+    <div className="flex items-center justify-between gap-3 lg:justify-start lg:gap-4">
+      {flecha(-1)}
+      <b aria-live="polite" className="font-medium">
+        {semana.nombre}
+      </b>
+      {flecha(1)}
+    </div>
+  );
+}
 
 /** El horario (spec, sección 5): Día o Semana, el día elegido y el filtro de coach, todo en la dirección. */
 export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level }: Props) {
   const [vistaParam, setVista] = useHorarioParam('vista');
   const [diaParam, setDia] = useHorarioParam('dia');
-  const [coachParam] = useHorarioParam('coach');
+  const [coachParam, setCoach] = useHorarioParam('coach');
+  // Antes del `if (!day)`: un hook después de un `return` rompe react-hooks/rules-of-hooks.
+  const [semanaParam, setSemana] = useHorarioParam('semana');
+  const paginas = semanas(horario);
+  const base = paginas.findIndex((s) => s.cols.some((c) => c.date === (diaParam ?? dia ?? horario.today)));
+  const pagina = Math.min(Math.max(semanaParam !== null ? Math.trunc(Number(semanaParam)) || 0 : Math.max(base, 0), 0), Math.max(paginas.length - 1, 0));
+  const semana = paginas[pagina];
   // Un `?coach=` que no es de ninguna coach del horario se ignora: no atenúa nada.
   const coach = horario.coaches.some((c) => c.id === coachParam) ? coachParam : null;
   const vista: ScheduleView | null = vistaParam === 'dia' || vistaParam === 'semana' ? vistaParam : inicial;
   const day: DayView | undefined = horario.days.find((d) => d.date === (diaParam ?? dia)) ?? horario.days[0];
   const H = level === 1 ? 'h1' : 'h2';
+  // El título del caso vacío va un nivel debajo del de la página.
+  const H2 = level === 1 ? 'h2' : 'h3';
 
   if (!day) {
     return (
       <div className="flex flex-col gap-3">
         <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">Horario</H>
-        <p className="text-(--a-txt2)">Por ahora no hay clases en el horario. Vuelve pronto.</p>
+        <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center">
+          <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-card)">
+            <CalendarDays className="size-5" strokeWidth={1.6} />
+          </span>
+          <H2 className="font-heading text-xl leading-6">Todavía no hay clases en el horario</H2>
+          <p className="text-(--a-txt2) [text-wrap:balance]">{cuenta ? 'El estudio las publica pronto. Date una vuelta más tarde o escríbenos.' : 'El estudio las publica pronto. Date una vuelta más tarde.'}</p>
+          {/* «Escríbenos» es de la cuenta: la pantalla la pone el 2f (/cuenta/escribenos). */}
+          {cuenta ? (
+            <Link href="/cuenta/escribenos" className={aButton({ variant: 'outline', size: 'sm' })}>
+              Escríbenos
+            </Link>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -57,13 +120,13 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   };
 
   const titulo = (v: ScheduleView) => {
-    const t = v === 'semana' ? horario.week : { eyebrow: day.month, title: day.title };
+    const t = v === 'semana' && semana ? { eyebrow: semana.eyebrow, title: semana.titulo, rango: semana.rango } : { eyebrow: day.month, title: day.title, rango: horario.range };
     return (
       <div className="flex items-end justify-between gap-3 lg:gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <p className={ET}>
             <span className="lg:hidden">{t.eyebrow}</span>
-            <span className="hidden lg:inline">{horario.range}</span>
+            <span className="hidden lg:inline">{t.rango}</span>
           </p>
           <H className={cn('font-heading text-[27px] leading-[1.1] tracking-[-0.025em]', level === 2 && 'lg:text-[28px] lg:tracking-normal')}>
             <span className="lg:hidden">{t.title}</span>
@@ -77,20 +140,32 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
       </div>
     );
   };
-  const porDia = (
-    <>
-      <DayStrip days={horario.days} selected={day.date} onSelect={setDia} />
-      <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} />
-    </>
-  );
-  const porSemana = <WeekGrid horario={horario} coach={coach} href={href} selectedId={selectedId} />;
+  // Los días en que la coach elegida no da clase se apagan en la tira.
+  const apagados = new Set(coach ? horario.days.filter((d) => !d.classes.some((c) => c.coachId === coach)).map((d) => d.date) : []);
+  const tira = <DayStrip days={horario.days} selected={day.date} onSelect={setDia} apagados={apagados} />;
+  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} onVerTodas={() => setCoach(null)} />;
+
+  // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
+  const flechas = semana ? <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} /> : null;
+  const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} abreDias={horario.abreDias} /> : null;
 
   if (vista) {
     return (
       <div className="flex flex-col gap-4 lg:gap-6">
         {titulo(vista)}
-        <CoachViendo coaches={horario.coaches} />
-        {vista === 'dia' ? porDia : porSemana}
+        {vista === 'dia' ? (
+          <>
+            {tira}
+            <CoachViendo coaches={horario.coaches} />
+            {lista}
+          </>
+        ) : (
+          <>
+            {flechas}
+            <CoachViendo coaches={horario.coaches} />
+            {cuadro}
+          </>
+        )}
       </div>
     );
   }
@@ -99,13 +174,15 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     <>
       <div className="flex flex-col gap-4 lg:hidden">
         {titulo('dia')}
+        {tira}
         <CoachViendo coaches={horario.coaches} />
-        {porDia}
+        {lista}
       </div>
       <div className="hidden flex-col gap-6 lg:flex">
         {titulo('semana')}
+        {flechas}
         <CoachViendo coaches={horario.coaches} />
-        {porSemana}
+        {cuadro}
       </div>
     </>
   );

@@ -22,7 +22,7 @@ export async function VitrinaHorario() {
       ciudad={ciudad}
       minutos={estudio.minutos}
       cupo={estudio.cupo}
-      cabecera={<CoachButton coaches={horario.coaches} days={horario.days} className="lg:hidden" />}
+      cabecera={horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} className="lg:hidden" /> : null}
       abajo={<Precios plans={plans} trial={trial} lugar={lugar} minutos={estudio.minutos} notas={{ llega: rules.llegaMinutosAntes, cancelar: rules.cancelarHoras, pausa: rules.pausaDiasMax }} />}
     >
       <div className="flex flex-col gap-6 px-5 pt-2 pb-12 lg:p-0">

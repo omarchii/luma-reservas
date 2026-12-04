@@ -4,6 +4,21 @@ import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, esComputadora, revisarAccesibil
 test.describe('El horario con cuenta', () => {
   test.use({ storageState: ALUMNA });
 
+  test('la tira de días se desliza en celular y caben todos en computadora', async ({ page }) => {
+    await visit(page, '/?vista=dia');
+    const tira = page.getByRole('group', { name: 'Días' });
+    const dias = tira.getByRole('button');
+    const ancho = await tira.evaluate((el) => el.getBoundingClientRect().width);
+    const boton = await dias.first().evaluate((el) => el.getBoundingClientRect().width);
+    if (esComputadora(page)) expect(boton * (await dias.count())).toBeLessThanOrEqual(ancho + 1);
+    else {
+      // Seis a la vista: cada botón mide (ancho − 5 huecos de 8) / 6, al menos 44 px.
+      expect(boton).toBeGreaterThanOrEqual(44);
+      // Solo se desliza con más de seis días (en domingo hay seis: no se desliza).
+      if ((await dias.count()) > 6) expect(await tira.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    }
+  });
+
   test('por día: la tira, las clases y, en computadora, la columna derecha y el saldo', async ({ page }) => {
     await visit(page, '/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -31,13 +46,54 @@ test.describe('El horario con cuenta', () => {
       await page.getByRole('group', { name: 'Elegir coach' }).getByRole('button').first().click();
     } else {
       await page.getByRole('button', { name: 'Elegir coach' }).click();
-      await page.getByRole('dialog').getByRole('button').filter({ hasText: /esta semana/ }).first().click();
+      await page.getByRole('menu', { name: 'Ver las clases de' }).getByRole('menuitemradio').nth(1).click();
+      await expect(page).toHaveURL(/coach=/);
+      await page.getByRole('button', { name: 'Ver todas' }).filter({ visible: true }).first().click();
+      await expect(page).not.toHaveURL(/coach=/);
+      return;
     }
     const viendo = page.getByRole('status').filter({ hasText: 'Solo las clases de' });
     await expect(viendo).toBeVisible();
     await expect(page).toHaveURL(/coach=/);
     await viendo.getByRole('button', { name: 'Ver todas' }).click();
     await expect(viendo).toHaveCount(0);
+  });
+
+  test('el menú de coach sale de la pastilla y el día enseña solo sus clases', async ({ page }) => {
+    test.skip(esComputadora(page), 'En computadora son las caritas');
+    await visit(page, '/?vista=dia');
+    const pastilla = page.getByRole('button', { name: 'Elegir coach' });
+    await pastilla.click();
+    await expect(pastilla).toHaveAttribute('aria-expanded', 'true');
+    const menu = page.getByRole('menu', { name: 'Ver las clases de' });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Escape cierra y el foco vuelve a la pastilla.
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(pastilla).toBeFocused();
+    await pastilla.click();
+    // Tab que sale del menú lo cierra.
+    await page.keyboard.press('Shift+Tab');
+    await expect(menu).toHaveCount(0);
+    await pastilla.click();
+    const una = menu.getByRole('menuitemradio').nth(1);
+    const nombre = (await una.locator('b').textContent())!;
+    await una.click();
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Coach: ${nombre}. Cambiar` })).toBeVisible();
+    await expect(page).toHaveURL(/coach=/);
+    // Solo sus clases (las tarjetas visibles dicen «con <su nombre>»), o el aviso al centro si ese día no da clase.
+    // Se cuentan tarjetas, no enlaces: una clase atenuada tampoco era enlace antes.
+    const tarjetas = page.getByRole('main').getByText(/^con /).filter({ visible: true });
+    const ajenas = tarjetas.filter({ hasNotText: nombre });
+    // Su propia clase («Tu lugar») sale aunque sea de otra coach (lectura 30): solo esas pueden ser ajenas.
+    const suyas = page.getByRole('main').getByText(/^Tu lugar/).filter({ visible: true });
+    expect(await ajenas.count()).toBeLessThanOrEqual(await suyas.count());
+    if ((await tarjetas.count()) === 0) await expect(page.getByText(`${nombre} no da clase este día.`)).toBeVisible();
+    await page.getByRole('button', { name: 'Ver todas' }).filter({ visible: true }).first().click();
+    await expect(page).not.toHaveURL(/coach=/);
+    await expect(page.getByRole('button', { name: 'Elegir coach' })).toBeVisible();
+    await revisarAccesibilidad(page);
   });
 
   test('Tu cuenta trae el pase con tu saldo', async ({ page }) => {
@@ -93,5 +149,32 @@ test.describe('Una dirección con datos que no son de nadie', () => {
     await visit(page, '/?coach=nada&vista=x&dia=y');
     await expect(page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'Solo las clases de' })).toHaveCount(0);
+  });
+});
+
+test.describe('La semana por páginas', () => {
+  test.use({ storageState: ALUMNA });
+  test('la semana va por páginas, con flechas', async ({ page }) => {
+    await visit(page, '/?vista=semana');
+    await expect(page.getByText('Esta semana', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
+    const siguiente = page.getByRole('button', { name: 'Semana siguiente' });
+    // Si la ventana cabe en una sola semana, no hay a dónde ir.
+    test.skip(await siguiente.isDisabled(), 'La ventana cabe en una sola semana');
+    await siguiente.click();
+    await expect(page.getByText('La semana que sigue', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/semana=1/);
+    // En la última página, «Semana siguiente» queda apagada; con la ventana de dos semanas, el regreso funciona.
+    if (await siguiente.isDisabled()) {
+      await expect(page.getByRole('button', { name: 'Semana anterior' })).toBeFocused();
+      await page.getByRole('button', { name: 'Semana anterior' }).click();
+      await expect(page.getByText('Esta semana', { exact: true })).toBeVisible();
+      await expect(siguiente).toBeFocused();
+      await siguiente.click();
+    }
+    // La nota solo sale si quedan días por abrir (en sábado la semana que sigue cabe entera).
+    const sinAbrir = await page.getByRole('region', { name: 'Las clases de la semana' }).locator('.opacity-40').count();
+    if (sinAbrir > 0) await expect(page.getByText(/Los días que faltan se abren \d+ días antes de cada clase\./).filter({ visible: true })).toBeVisible();
+    await revisarAccesibilidad(page);
   });
 });
