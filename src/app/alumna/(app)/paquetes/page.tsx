@@ -11,7 +11,6 @@ import { db } from '@/db';
 import { hasTakenClass, loadPlans } from '@/lib/alumna/precios';
 import { getAlumna } from '@/lib/alumna/session';
 import { loadTuPaquete } from '@/lib/alumna/tu-paquete';
-import { getBookingRules } from '@/lib/booking/rules';
 
 export const metadata: Metadata = { title: 'Paquetes' };
 
@@ -24,7 +23,8 @@ export default async function PaquetesPage() {
   // Sin cuenta, primero Entrar y de regreso aquí. Con un paso pendiente, lo hace el layout.
   if (!alumna) redirect(`/entrar?volver=${encodeURIComponent('/paquetes')}`);
   const now = new Date();
-  const [rules, taken, tu] = await Promise.all([getBookingRules(db), hasTakenClass(db, alumna.id), loadTuPaquete(db, alumna.id, now)]);
+  const [taken, tu] = await Promise.all([hasTakenClass(db, alumna.id), loadTuPaquete(db, alumna.id, now)]);
+  const rules = tu.rules;
   const plans = await loadPlans(db, { trial: !taken });
   const nada = tu.t.kind === 'sin';
   return (
@@ -61,7 +61,7 @@ export default async function PaquetesPage() {
       <section aria-labelledby="mas-clases" className="flex flex-col gap-3 lg:hidden">
         <div className="flex flex-col gap-1">
           <p className={ET}>Sin contratos, sin permanencia</p>
-          <h2 id="mas-clases" className="font-heading text-[28px] leading-[1.1] tracking-normal">
+          <h2 id="mas-clases" className="font-heading text-2xl leading-[1.1] tracking-normal">
             {nada ? 'Elige tu paquete' : 'Más clases'}
           </h2>
         </div>

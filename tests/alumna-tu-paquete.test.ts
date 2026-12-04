@@ -53,6 +53,10 @@ describe('tu paquete en el boleto', () => {
     ]);
   });
 
+  it('Ilimitado en pausa: el lector de pantalla dice «en pausa»', () => {
+    expect(vista([enPausa('2026-11-28', '2026-12-15', { classes: null, balance: 0 })]).aria).toBe('Tu paquete: ilimitado, en pausa, Sigue el 16 dic');
+  });
+
   it('la pausa que termina hoy todavía es pausa; sigue mañana', () => {
     expect(vista([enPausa('2026-11-25', HOY)])).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 1 dic' });
   });

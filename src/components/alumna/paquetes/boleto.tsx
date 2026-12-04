@@ -24,8 +24,11 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
   const v = vista;
   return (
     <div className="flex flex-col gap-3">
-      <div className="overflow-hidden rounded-[20px] bg-(--a-card) shadow-(--a-card-shadow)">
-        <div aria-label={v.aria} role="group" className="flex items-stretch gap-4">
+      <div className="relative overflow-hidden rounded-[20px] bg-(--a-card) shadow-(--a-card-shadow)">
+        {/* Las muescas (`.pase.mue::before/::after`): la de abajo solo sin pie. */}
+        <i aria-hidden className="absolute top-[-8px] left-[88px] size-4 rounded-full bg-background" />
+        {v.pie.length === 0 ? <i aria-hidden className="absolute bottom-[-8px] left-[88px] size-4 rounded-full bg-background" /> : null}
+        <div aria-label={v.aria} role="group" className="flex items-stretch gap-3.5">
           <span
             aria-hidden
             className={cn(
@@ -63,7 +66,7 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
             {v.pie.map((a) => {
               const Icon = ICONO[a.id];
               return (
-                <Link key={a.id} href={a.href} className="flex min-h-12 flex-1 items-center justify-center gap-2 text-sm font-medium outline-none not-first:border-l not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background">
+                <Link key={a.id} href={a.href} className="flex min-h-12 flex-1 items-center justify-center gap-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink not-first:border-l not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background">
                   <Icon aria-hidden className={cn('size-4', a.id !== 'movimientos' && 'text-(--a-copo)')} strokeWidth={1.7} />
                   {a.label}
                 </Link>

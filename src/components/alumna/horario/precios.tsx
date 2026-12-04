@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { Carrusel } from '@/components/alumna/horario/carrusel';
+import { Sello } from '@/components/alumna/paquetes/planes-lista';
 import { InvitaEntrar } from '@/components/alumna/sin-entrar';
 import { aInlineLink } from '@/components/alumna/text-link';
 import type { Plan } from '@/lib/alumna/precios';
@@ -20,19 +21,19 @@ export function PlanCards({ plans, className }: { plans: Plan[]; className?: str
       {plans.map((p) => (
         <li
           key={p.id}
-          className={cn('relative flex w-[232px] shrink-0 snap-start flex-col rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:w-auto lg:rounded-[20px] lg:px-4 lg:pt-[22px] lg:pb-[18px]')}
+          className="relative flex w-[232px] shrink-0 snap-start flex-col rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:w-auto lg:rounded-[20px] lg:px-4 lg:pt-[22px] lg:pb-[18px]"
         >
-          {p.recommended ? <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-em px-4 py-1 text-xs leading-4 font-medium tracking-[.025em] whitespace-nowrap text-white uppercase">Recomendado</span> : null}
+          {p.recommended ? <Sello className="left-1/2 -translate-x-1/2" /> : null}
           {/* Celular: `.carr .plan` (12 px, con 16 y 24 de aire). Computadora: `.pc-tw .plan` (11 px, con 12 y 16). */}
-          <p className={cn('mb-4 truncate text-xs leading-normal font-semibold tracking-[.15em] text-(--a-txt2) uppercase lg:mb-3 lg:text-[11px] lg:tracking-[.12em]')}>{p.name}</p>
+          <p className="mb-4 truncate text-xs leading-normal font-semibold tracking-[.15em] text-(--a-txt2) uppercase lg:mb-3 lg:text-[11px] lg:tracking-[.12em]">{p.name}</p>
           <span className="font-heading text-2xl leading-8 lg:text-[26px]">{p.price}</span>
-          <p className={cn('mt-1 mb-6 text-xs leading-[1.4] text-(--a-txt2) lg:mt-0.5 lg:mb-4')}>{p.mi}</p>
-          {p.lines.length > 0 ? <div aria-hidden className={cn('mb-6 h-px bg-(--a-hair) lg:mb-4')} /> : null}
+          <p className="mt-1 mb-6 text-xs leading-[1.4] text-(--a-txt2) lg:mt-0.5 lg:mb-4">{p.mi}</p>
+          {p.lines.length > 0 ? <div aria-hidden className="mb-6 h-px bg-(--a-hair) lg:mb-4" /> : null}
           {p.lines.length > 0 ? (
             <ul className="flex flex-col gap-2.5 lg:gap-2">
               {p.lines.map((l) => (
-                <li key={l} className={cn('flex items-center gap-2.5 text-sm leading-normal text-(--a-txt2) lg:items-start lg:gap-2 lg:text-[13px] lg:leading-[1.35]')}>
-                  <i aria-hidden className={cn('grid size-4 shrink-0 place-items-center rounded-full bg-em-photo/10 text-em-photo lg:mt-px')}>
+                <li key={l} className="flex items-center gap-2.5 text-sm leading-normal text-(--a-txt2) lg:items-start lg:gap-2 lg:text-[13px] lg:leading-[1.35]">
+                  <i aria-hidden className="grid size-4 shrink-0 place-items-center rounded-full bg-em-photo/10 text-em-photo lg:mt-px">
                     <Check className="size-2.5" strokeWidth={3} />
                   </i>
                   {l}

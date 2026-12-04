@@ -21,8 +21,8 @@ export function BuenoSaber({ rules }: { rules: Pick<BookingRules, 'llegaMinutosA
         const Icon = ICONOS[i];
         return (
           <div key={t} className="flex gap-3.5 py-3.5 not-first:border-t not-first:border-(--a-hair)">
-            <span aria-hidden className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-background">
-              <Icon className="size-[18px]" strokeWidth={1.6} />
+            <span aria-hidden className="mt-0.5 grid size-6 shrink-0 place-items-center">
+              <Icon className="size-5" strokeWidth={1.6} />
             </span>
             <span className="flex flex-col gap-0.5">
               <b className="font-medium">{t}</b>

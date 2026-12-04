@@ -1,7 +1,7 @@
 'use client';
 
 import { Check } from 'lucide-react';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ET } from '@/components/alumna/et';
 import type { Plan } from '@/lib/alumna/precios';
 import { cn } from '@/lib/utils';
@@ -15,6 +15,7 @@ import { Sello, SinPaquetes } from './planes-lista';
  */
 export function PaquetesElige({ plans }: { plans: Plan[] }) {
   const inicial = Math.max(0, plans.findIndex((p) => p.recommended));
+  const id = useId();
   const [sel, setSel] = useState(inicial);
   const fichas = useRef<(HTMLButtonElement | null)[]>([]);
   if (plans.length === 0) return <SinPaquetes />;
@@ -22,6 +23,13 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
   const tope = Math.max(...plans.map((x) => x.perClassCents ?? 0));
   const columnas = plans.length > 6 ? Math.ceil(plans.length / 2) : plans.length;
   const mover = (e: KeyboardEvent, i: number) => {
+    if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      const j = e.key === 'Home' ? 0 : plans.length - 1;
+      setSel(j);
+      fichas.current[j]?.focus();
+      return;
+    }
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;
     e.preventDefault();
@@ -31,10 +39,10 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
   };
   return (
     <div className="flex flex-col gap-6">
-      <p id="cuantas" className="font-medium">
+      <p id={`${id}-cuantas`} className="font-medium">
         ¿Cuántas clases quieres?
       </p>
-      <div role="radiogroup" aria-labelledby="cuantas" className="-mt-3 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` }}>
+      <div role="radiogroup" aria-labelledby={`${id}-cuantas`} className="-mt-3 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` }}>
         {plans.map((x, i) => {
           const on = x === p;
           return (
@@ -46,7 +54,7 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
               type="button"
               role="radio"
               aria-checked={on}
-              aria-label={x.name}
+              aria-label={x.recommended ? `${x.name}, recomendado` : x.name}
               tabIndex={on ? 0 : -1}
               onClick={() => setSel(i)}
               onKeyDown={(e) => mover(e, i)}
@@ -62,11 +70,11 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
           );
         })}
       </div>
-      <section aria-labelledby="elegido" className={cn('relative grid grid-cols-[minmax(0,1fr)_200px] items-center gap-6 rounded-[24px] bg-(--a-card) p-7 shadow-(--a-card-shadow)', p.recommended && 'mt-2')}>
+      <section aria-labelledby={`${id}-elegido`} className={cn('relative grid grid-cols-[minmax(0,1fr)_200px] items-center gap-6 rounded-[24px] bg-(--a-card) p-7 shadow-(--a-card-shadow)', p.recommended && 'mt-2')}>
         {p.recommended ? <Sello className="left-7" /> : null}
-        <div className="flex flex-col gap-2">
-          <p id="elegido" aria-live="polite" className={ET}>{p.name}</p>
-          <h2 className="font-heading text-[28px] leading-[1.1] tracking-normal">{`${p.ritmo ?? (p.subtitle || p.name)}.`}</h2>
+        <div className="flex flex-col gap-2.5">
+          <p className={ET}>{p.name}</p>
+          <h2 id={`${id}-elegido`} aria-live="polite" className="font-heading text-[28px] leading-[1.1] tracking-normal">{`${p.ritmo ?? (p.subtitle || p.name)}.`}</h2>
           <ul className="flex flex-col gap-2 pt-1">
             {p.incluye.map((l) => (
               <li key={l} className="flex items-center gap-2 text-sm text-(--a-txt2)">
@@ -76,14 +84,14 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
             ))}
           </ul>
         </div>
-        <div className="flex flex-col items-end gap-1 text-right">
-          <b className="font-heading text-[32px] leading-none font-normal">{p.price}</b>
+        <div className="flex flex-col items-end gap-1.5 text-right">
+          <b className="font-heading text-5xl leading-none font-normal">{p.price}</b>
           <span className="text-sm text-(--a-txt2)">{p.por}</span>
           {/* El 3 pone aquí «Comprar» (`btn('sec xs w', 'Comprar')` en pgPaq2c). */}
         </div>
       </section>
-      <section aria-labelledby="cada-clase" className="flex flex-col gap-2.5">
-        <p id="cada-clase" className={ET}>
+      <section aria-labelledby={`${id}-cada`} className="flex flex-col gap-2.5">
+        <p id={`${id}-cada`} className={ET}>
           Lo que te sale cada clase
         </p>
         <ul className="flex flex-col gap-2">

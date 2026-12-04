@@ -104,7 +104,7 @@ const vacia: Pick<TuPaqueteVista, 'acento' | 'copo' | 'apagado' | 'renglones' | 
 /** Lo que oye el lector de pantalla: el número con su título y lo de abajo. Sin paquete, sin el 0 (revisión del plan, 26). */
 function ariaDe(v: Omit<TuPaqueteVista, 'aria'>, sin: boolean): string {
   if (sin) return `Tu paquete: aún sin paquete. ${v.sub}`;
-  return `Tu paquete: ${v.big === null ? 'ilimitado' : `${v.big} ${v.titulo}`}, ${v.sub}${v.acento ?? ''}`;
+  return `Tu paquete: ${v.big === null ? v.titulo.replace(/^Paquete /, '').toLowerCase() : `${v.big} ${v.titulo}`}, ${v.sub}${v.acento ?? ''}`;
 }
 
 /** Los textos del boleto (`PAQ` de mas-comp.js y mas-2c.js) y lo que lleva su pie (F2). */
@@ -185,9 +185,9 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
 }
 
 /** Tu paquete de hoy, con sus textos. */
-export async function loadTuPaquete(db: DbOrTx, studentId: string, now: Date): Promise<{ t: TuPaquete; vista: TuPaqueteVista }> {
+export async function loadTuPaquete(db: DbOrTx, studentId: string, now: Date): Promise<{ t: TuPaquete; vista: TuPaqueteVista; rules: BookingRules }> {
   const today = studioDate(now);
   const [pkgs, pausas, rules] = await Promise.all([loadPackages(db, studentId), loadPausas(db, studentId, now), getBookingRules(db)]);
   const t = tuPaquete(pkgs, pausas, today, rules);
-  return { t, vista: tuPaqueteVista(t, today) };
+  return { t, vista: tuPaqueteVista(t, today), rules };
 }
