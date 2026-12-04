@@ -17,9 +17,9 @@ describe('las metas', () => {
   it('cuáles lleva, cuál sigue y cuánto le falta', () => {
     expect(metasDe(0, [1, 10, 25])).toEqual({
       metas: [
-        { n: 1, lograda: false, faltan: 1 },
-        { n: 10, lograda: false, faltan: 10 },
-        { n: 25, lograda: false, faltan: 25 },
+        { n: 1, lograda: false, faltan: 1, clase: null },
+        { n: 10, lograda: false, faltan: 10, clase: null },
+        { n: 25, lograda: false, faltan: 25, clase: null },
       ],
       siguiente: 1,
       faltan: 1,
@@ -27,6 +27,20 @@ describe('las metas', () => {
     expect(metasDe(10, [1, 10, 25])).toMatchObject({ siguiente: 25, faltan: 15 });
     expect(metasDe(10, [1, 10, 25]).metas.map((m) => m.lograda)).toEqual([true, true, false]);
     expect(metasDe(30, [1, 10, 25])).toMatchObject({ siguiente: null, faltan: 0 });
+  });
+
+  it('cada meta lograda trae la clase con la que llegó (H11)', () => {
+    // Como las da `loadTomadas`: de la más nueva a la más vieja.
+    const t = (date: string, coachName: string): Tomada => ({ bookingId: date, date, time: '18:00', coachId: `c-${coachName}`, coachName, reformer: 1, reformerLabel: '' });
+    const lista = [t('2026-11-25', 'Ross'), t('2026-11-20', 'José'), t('2026-11-10', 'Cami')];
+    const { metas } = metasDe(3, [1, 2, 10], lista);
+    expect(metas.map((m) => m.clase)).toEqual([
+      { date: '2026-11-10', coachId: 'c-Cami', coachName: 'Cami' },
+      { date: '2026-11-20', coachId: 'c-José', coachName: 'José' },
+      null,
+    ]);
+    // Sin la lista (como el saldo del menú), sin clase.
+    expect(metasDe(3, [1, 2, 10]).metas[0].clase).toBeNull();
   });
 });
 

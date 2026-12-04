@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOTIVOS, OTRO_TEXTO, cambioToast, cancelDialog, cancelToast, celebracionTexto, enLetras, horarioTexto, lugarToast, pausaResumen } from '@/lib/alumna/mis-clases-textos';
+import { MOTIVOS, OTRO_TEXTO, cambioToast, cancelDialog, cancelToast, celebracionTexto, enLetras, horarioTexto, lugarToast, pausaResumen, selloTexto } from '@/lib/alumna/mis-clases-textos';
 import { at } from './helpers/booking';
 
 const CLASE = at('2026-11-26', '19:00');
@@ -85,23 +85,44 @@ describe('la meta lograda', () => {
     expect(enLetras(150)).toBe('150');
   });
 
-  it('como en el diseño (`meta9`)', () => {
-    expect(celebracionTexto({ n: 25, siguiente: 50, desde: '2026-08-20', nombre: 'Sofía' })).toEqual({
+  it('como en el diseño (H12), con el mismo molde para 10, 25, 50 y 75', () => {
+    const base = { desde: '2026-08-20', nombre: 'Sofía', clase: null };
+    expect(celebracionTexto({ ...base, n: 25, siguiente: 50 })).toEqual({
       big: '25',
       eyebrow: 'Meta lograda',
       title: 'Llegaste a 25 clases, Sofía.',
       body: 'Desde el 20 de agosto, veinticinco veces en el reformer. La que sigue: 50.',
     });
-    expect(celebracionTexto({ n: 100, siguiente: null, desde: '2026-08-20', nombre: 'Sofía' }).body).toBe('Desde el 20 de agosto, cien veces en el reformer.');
+    expect(celebracionTexto({ ...base, n: 10, siguiente: 25 }).body).toBe('Desde el 20 de agosto, diez veces en el reformer. La que sigue: 25.');
+    expect(celebracionTexto({ ...base, n: 50, siguiente: 75 }).body).toBe('Desde el 20 de agosto, cincuenta veces en el reformer. La que sigue: 75.');
+    expect(celebracionTexto({ ...base, n: 75, siguiente: 100 })).toMatchObject({
+      title: 'Llegaste a 75 clases, Sofía.',
+      body: 'Desde el 20 de agosto, setenta y cinco veces en el reformer. La que sigue: 100.',
+    });
   });
 
   it('la primera clase', () => {
-    expect(celebracionTexto({ n: 1, siguiente: 10, desde: '2026-11-23', nombre: 'Sofía' })).toEqual({
+    expect(celebracionTexto({ n: 1, siguiente: 10, desde: '2026-11-23', nombre: 'Sofía', clase: null })).toEqual({
       big: '1',
       eyebrow: 'Meta lograda',
       title: 'Tomaste tu primera clase, Sofía.',
-      body: 'La que sigue: 10.',
+      body: 'Aquí empieza tu camino. La que sigue: 10.',
     });
+  });
+
+  it('la última meta da las gracias; el año, si no es el de la clase', () => {
+    const clase = { date: '2026-09-01', coachId: 'c', coachName: 'Valeria' };
+    expect(celebracionTexto({ n: 100, siguiente: null, desde: '2025-08-20', nombre: 'Sofía', clase }).body).toBe(
+      'Cien veces en el reformer desde el 20 de agosto de 2025. Gracias por hacerlo aquí.',
+    );
+    expect(celebracionTexto({ n: 25, siguiente: 50, desde: '2025-08-20', nombre: 'Sofía', clase }).body).toBe(
+      'Desde el 20 de agosto de 2025, veinticinco veces en el reformer. La que sigue: 50.',
+    );
+    expect(celebracionTexto({ n: 100, siguiente: null, desde: null, nombre: 'Sofía', clase: null }).body).toBe('Cien veces en el reformer. Gracias por hacerlo aquí.');
+  });
+
+  it('lo que guarda el sello', () => {
+    expect(selloTexto('2026-11-28', 'Valeria')).toBe('Sábado 28 de noviembre · con Valeria');
   });
 });
 

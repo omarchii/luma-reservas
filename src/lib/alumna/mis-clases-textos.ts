@@ -100,13 +100,30 @@ export function enLetras(n: number): string {
 }
 
 /**
- * La meta lograda (`meta9`): «Llegaste a 25 clases, Sofía.» y «Desde el 20 de agosto, veinticinco veces en el
- * reformer. La que sigue: 50.». La de la primera clase no está dibujada: va a `PENDIENTES-FABLE.md`.
+ * La meta lograda (H12): «Llegaste a 25 clases, Sofía.» y «Desde el 20 de agosto, veinticinco veces en el reformer. La
+ * que sigue: 50.». La primera: «Aquí empieza tu camino.». La última (sin siguiente) da las gracias. El año de «desde» va
+ * solo si no es el de la clase con la que llegó.
  */
-export function celebracionTexto(c: { n: number; siguiente: number | null; desde: string | null; nombre: string }): { big: string; eyebrow: string; title: string; body: string } {
+export function celebracionTexto(c: { n: number; siguiente: number | null; desde: string | null; nombre: string; clase: { date: string } | null }): {
+  big: string;
+  eyebrow: string;
+  title: string;
+  body: string;
+} {
   const sigue = c.siguiente ? `La que sigue: ${c.siguiente}.` : '';
-  if (c.n === 1) return { big: '1', eyebrow: 'Meta lograda', title: `Tomaste tu primera clase, ${c.nombre}.`, body: sigue };
-  const veces = `${enLetras(c.n)} veces en el reformer.`;
-  const desde = c.desde ? `Desde el ${diaMesLargo(c.desde)}, ${veces}` : veces.charAt(0).toUpperCase() + veces.slice(1);
-  return { big: String(c.n), eyebrow: 'Meta lograda', title: `Llegaste a ${c.n} clases, ${c.nombre}.`, body: [desde, sigue].filter(Boolean).join(' ') };
+  if (c.n === 1) return { big: '1', eyebrow: 'Meta lograda', title: `Tomaste tu primera clase, ${c.nombre}.`, body: ['Aquí empieza tu camino.', sigue].filter(Boolean).join(' ') };
+  const desde = c.desde ? `el ${diaMesLargo(c.desde)}${c.clase && c.clase.date.slice(0, 4) !== c.desde.slice(0, 4) ? ` de ${c.desde.slice(0, 4)}` : ''}` : null;
+  const veces = `${enLetras(c.n)} veces en el reformer`;
+  const title = `Llegaste a ${c.n} clases, ${c.nombre}.`;
+  if (c.siguiente === null) {
+    const frase = desde ? `${veces} desde ${desde}.` : `${veces}.`;
+    return { big: String(c.n), eyebrow: 'Meta lograda', title, body: `${frase.charAt(0).toUpperCase()}${frase.slice(1)} Gracias por hacerlo aquí.` };
+  }
+  const frase = desde ? `Desde ${desde}, ${veces}.` : `${veces.charAt(0).toUpperCase()}${veces.slice(1)}.`;
+  return { big: String(c.n), eyebrow: 'Meta lograda', title, body: `${frase} ${sigue}` };
+}
+
+/** «Tu sello guarda esta clase»: «Sábado 28 de noviembre · con Valeria». La coach, con el nombre corto de `coachViews`. */
+export function selloTexto(date: string, coach: string): string {
+  return `${DIAS_TITULO[weekdayOf(date)]} ${diaMesLargo(date)} · con ${coach}`;
 }
