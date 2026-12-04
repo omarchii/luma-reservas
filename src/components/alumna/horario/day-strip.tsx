@@ -19,7 +19,8 @@ export function DayStrip({ days, selected, onSelect }: { days: DayView[]; select
     const t = tira.current;
     const el = elegido.current;
     if (!t || !el || t.scrollWidth <= t.clientWidth) return;
-    t.scrollTo({ left: el.offsetLeft - parseFloat(getComputedStyle(t).paddingLeft) });
+    // Sin `offsetLeft`: en computadora (`lg:static`) se mide desde otro ancestro.
+    t.scrollTo({ left: t.scrollLeft + el.getBoundingClientRect().left - t.getBoundingClientRect().left - parseFloat(getComputedStyle(t).paddingLeft) });
   }, [selected]);
   return (
     <div
