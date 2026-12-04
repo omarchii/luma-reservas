@@ -61,6 +61,31 @@ Las tareas 1 a 9 (el servidor) están hechas en `reservas-2e-espera`, sobre `res
 - `reservaDeLaFila` busca la reserva `reservada`; después de la clase (`tomada`) un toque viejo contesta «fuera» o «Ya no estás en esa lista.». Inocuo.
 - Sin prueba de `move` a una clase donde tenía una oferta, quedándose con ese mismo reformer en modo para todas (`book` sí la tiene).
 
+## Avance de la ejecución: tareas 14 y 15 (2026-12-04)
+
+Hechas en `reservas-2e-espera`, **sin unir y sin subir, sin migración**. Antes se trajo `reservas-2` (`a08ac64`, con las pantallas del 2c de `b248a9e`; **sin choques**) y se hizo «Antes de la tarea 14»: todos los nombres del 2c y los que usan la 14 y la 15 están con la forma del plan, así que el plan no cambió; base 2000 de 2000, `tsc` limpio y `prueba-e1` 129 de 129. Por tarea: las pruebas que fallan, Sonnet en medium; el código, Opus en high; la revisión contra el plan y la spec y después calidad, Opus en high en agente aparte.
+
+| Tarea | Commits |
+|---|---|
+| 14 | `92dff0d`; arreglos de la revisión: `848823a` |
+| 15 | `574a623`; arreglos de la revisión: `fe33aa9` |
+
+**Lo que cambió respecto al plan:**
+
+- T14: la prueba «anotarse con lugar libre: "hay_lugar"…» estaba mal: llamaba `anotarseResultado(…, NOW)` esperando `anotada` «antes de liberar», pero la cancelación ya está en la base y una hora anterior no la deshace. Ahora Mariana reserva el lugar libre y después Sofía se anota (`anotada`). La revisión lo dio por bueno.
+- T14 (`848823a`): `reservoDespues` compara con `gte`, no `gt`: `book` puede vencer la oferta (`settleDueOffers`) y reservar en la misma operación, con la misma hora; con `gt`, «Se acabó el tiempo» se volvía a quedar pegado. Con su prueba. Además: el comentario de `Espera.otras` dice que van vacías si la clase tiene lugar, y «Ya no puedo» pasó a «No lo quiero» en el comentario de `leaveWaitlist` y en el título de su prueba (G20).
+- T15 (`fe33aa9`): **la clave de «Se liberó tu lugar» lleva la hora en que se ofreció** (`liberado:<fila>:<offeredAt en ms>`), no la de vencimiento: el vencimiento se corta en la hora de la clase, y si el estudio pone `esperaDejaDeOfrecerMinutos` menor que `esperaMinutosOferta` (el panel lo permite), dos ofertas a la misma fila vencían a la misma hora, salía la misma clave y la segunda no avisaba. `notices.lugarLiberado` recibe `offeredAt` (`offers.ts` le pasa `now`). Y en `vigencia.ts` el aviso de una oferta anterior ya no sirve para la nueva (compara la hora de la clave con `offeredAt`; las claves viejas sin hora, como antes). Con una prueba en cada archivo.
+
+**Pruebas al cerrar la 15:** Vitest 2036 de 2036 (160 archivos), `test:pg` 32 de 32, `tsc` limpio, lint 0 errores (los mismos 30 avisos). Sin pruebas de navegador.
+
+**Lo que dejaron las revisiones, sin arreglar** (ninguno bloquea):
+
+- Tras `fuera_de_uso`, un segundo toque en otro aparato contesta «Todavía no se libera un lugar para ti.» (error con texto) en vez del final. El texto es correcto; la pantalla apaga el botón mientras toma.
+- Tras volver a esperar (G18), la bandeja de la app le guarda dos «Se liberó tu lugar» de la misma clase (el de la primera oferta y el de la segunda). Es lo que pide la prueba del plan; en el celular el segundo reemplaza al primero (mismo tag).
+- Si se salta una oferta en `loadOfertasAviso` por no hallar a la coach, no hay aviso: no pasa en la práctica (`loadFilas` ya une con `teamMember`).
+
+**Lo que sigue:** la 16 (el horario), la 10 y la 11, con Opus en high y la comprobación visual (cambio del 2026-12-04); la 12 espera la tarea 12 del 2d; la 13 cierra. Las pantallas usan el puerto de navegador.
+
 ## Reglas para todas las tareas
 
 - **pnpm:** todo comando corre como `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm …`. Aquí se abrevia **`P`**. El Node global (22.12) no se toca.
@@ -225,7 +250,7 @@ Lo que el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `anotarmeAction`, `salirDeListaAction`, `tomarLugarAction` | `src/app/alumna/_acciones/espera.ts` | Las acciones de servidor. |
 | `ofertaCosto()`, `loadOfertasAviso()`, `anotarseResultado()`, tipos `OfertaVista` y `AnotarseResult`; `Oferta.sinClase`, `Oferta.paquetes`, `Oferta.totalSeg`; `Espera.tiempoOferta`; `TomarResult` `fuera_de_uso` | `src/lib/alumna/espera.ts` | Lo que suman las tareas 14 y 15. `anotarmeAction` devuelve `AnotarseResult`. |
 | `AcceptResult` con `sin_lugar` | `src/lib/booking/waitlist.ts` | **Para quien llame a `acceptOffer`:** el reformer apartado salió de uso y no hay otro; la fila vuelve a `esperando` con su turno (G18). |
-| La clave `liberado:<fila>:<vence>` | `src/lib/booking/notices.ts` | La fila sigue en `split(':')[1]`. |
+| La clave `liberado:<fila>:<ofrecida>` (la hora en que se ofreció, en ms; cambio de la revisión de la tarea 15) | `src/lib/booking/notices.ts` | La fila sigue en `split(':')[1]`; la hora, en `split(':')[2]` (`vigencia.ts` la compara con `offeredAt`). Las claves viejas sin hora valen como antes. |
 | `AVISO_LUGAR`, `duracionTexto`, `pantallaEspera`, `momentoLista`, `tituloLista`, `lineasLlena`, `lineasLista`, `segundosRestantes`, `relojTexto` y los textos | `src/lib/alumna/espera-textos.ts` | Sin base: lo usan las pantallas. |
 | `listaDeEspera` en `HorarioView` y `HorarioConCuenta` | `src/components/alumna/horario/horario-view.tsx`, `src/app/alumna/(app)/horario-con-cuenta.tsx` | **Para el 2d (tarea 14, cambiar de clase):** pasar `false` para que la clase llena no abra la lista. |
 | `OfertaVentana`, `OfertaAviso`, `OfertaRenglones`, `EsperaMarco`, `recordarCerrada`, `useHoraServidor`, `Reloj`, `EsperaRail`, `EsperaHoja`, `ListaEsperaBloque`, `OfertasMisClases` | `src/components/alumna/espera/` | Las piezas de la lista de espera. **`EsperaMarco` va en el hueco `overlay` de todas las ramas de `/clase/[id]`:** quien agregue una rama a esa página la envuelve también. |
@@ -235,7 +260,7 @@ Lo que el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | Archivo | Qué hace |
 |---|---|
 | `src/lib/booking/waitlist.ts` | Los textos con nombre, `NotInListError` y anotarse hasta que empieza la clase; tarea 15: `acceptOffer` con `sin_lugar` (G18). |
-| `src/lib/booking/rules.ts`, `decide.ts`, `offers.ts`, `notices.ts` | La regla para todas: `esperaSinTurnos`, `modoEspera`, el aviso a la fila y `lugarParaTodas`; `tiempoKey`. Tarea 14: la liga del aviso para todas con `?aviso=lugar`; tarea 15: la clave `liberado:<fila>:<vence>`. |
+| `src/lib/booking/rules.ts`, `decide.ts`, `offers.ts`, `notices.ts` | La regla para todas: `esperaSinTurnos`, `modoEspera`, el aviso a la fila y `lugarParaTodas`; `tiempoKey`. Tarea 14: la liga del aviso para todas con `?aviso=lugar`; tarea 15: la clave `liberado:<fila>:<ofrecida>`. |
 | `src/lib/avisos/canales.ts`, `vigencia.ts` | Por dónde sale el aviso para todas y hasta cuándo sirve. |
 | `src/lib/alumna/espera.ts` (nuevo) | Lecturas y operaciones de la alumna. |
 | `src/lib/alumna/mis-clases.ts` | `espera` y `ahora` en `MisClases`. |
@@ -1880,9 +1905,9 @@ Si trajo algo, correr otra vez `P test`, `P test:pg`, `P exec tsc --noEmit` y `P
 
 ### Antes de la tarea 14
 
-- [ ] **Las tareas 14 y 15 (solo servidor) no esperan a nadie. La 16 y las que siguen esperan a que las pantallas del 2c (tareas 16 a 27) estén unidas a `reservas-2`:** este dibujo usa piezas que hace la tarea 22 del 2c (`Clase.razon`, `ASheetHeader` con `center` e `icon`, la forma de «la clase ya no se puede reservar») y las tareas 23, 24 y 25 rehacen `day-list.tsx` y `week-grid.tsx`, que aquí se tocan. Si no están unidas, se hacen la 14 y la 15 y se le dice al usuario.
-- [ ] `git merge reservas-2` en `reservas-2e-espera`.
-- [ ] **Revisar los nombres del 2c.** Cada búsqueda tiene que encontrar lo que dice la tabla; si algo cambió, corregir este plan (todas las tareas que lo usan) y decírselo al usuario antes de empezar.
+- [x] **Las tareas 14 y 15 (solo servidor) no esperan a nadie. La 16 y las que siguen esperan a que las pantallas del 2c (tareas 16 a 27) estén unidas a `reservas-2`:** este dibujo usa piezas que hace la tarea 22 del 2c (`Clase.razon`, `ASheetHeader` con `center` e `icon`, la forma de «la clase ya no se puede reservar») y las tareas 23, 24 y 25 rehacen `day-list.tsx` y `week-grid.tsx`, que aquí se tocan. Si no están unidas, se hacen la 14 y la 15 y se le dice al usuario.
+- [x] `git merge reservas-2` en `reservas-2e-espera`.
+- [x] **Revisar los nombres del 2c.** Cada búsqueda tiene que encontrar lo que dice la tabla; si algo cambió, corregir este plan (todas las tareas que lo usan) y decírselo al usuario antes de empezar.
 
 | Lo que usa esta parte | Dónde | Búsqueda |
 |---|---|---|
@@ -1894,8 +1919,8 @@ Si trajo algo, correr otra vez `P test`, `P test:pg`, `P exec tsc --noEmit` y `P
 | `HorarioView` y cómo pasa `href` a `DayList` y `WeekGrid` | `src/components/alumna/horario/horario-view.tsx` | `grep -n "<DayList\|<WeekGrid\|type Props" src/components/alumna/horario/horario-view.tsx` |
 | `HorarioConCuenta` con `rail`, `railLabel`, `overlay`, `dia`, `selectedId` | `src/app/alumna/(app)/horario-con-cuenta.tsx` | `grep -n "type Props" -A16 "src/app/alumna/(app)/horario-con-cuenta.tsx"` |
 
-- [ ] `P test` y `P exec tsc --noEmit` en verde.
-- [ ] En la carpeta del diseño, `node herramientas\prueba-e1.cjs` → 129 de 129 (el dibujo que se abre es el cerrado).
+- [x] `P test` y `P exec tsc --noEmit` en verde.
+- [x] En la carpeta del diseño, `node herramientas\prueba-e1.cjs` → 129 de 129 (el dibujo que se abre es el cerrado).
 
 ### Orden y modelos
 
@@ -1952,7 +1977,7 @@ G15 (la marca en la liga del aviso para todas), G17 (la oferta sabe si ya no tie
 - Modify: `src/lib/alumna/espera.ts`, `src/lib/booking/notices.ts`, `src/app/alumna/_acciones/espera.ts`
 - Test: `tests/alumna-espera.test.ts`, `tests/alumna-espera-acciones.test.ts`, `tests/booking-waitlist.test.ts`
 
-- [ ] **Step 1: Pruebas que fallan de los textos.** Crear `tests/alumna-espera-textos.test.ts`:
+- [x] **Step 1: Pruebas que fallan de los textos.** Crear `tests/alumna-espera-textos.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -2071,7 +2096,7 @@ describe('la dirección de la clase conserva el filtro de coach (lectura 33)', (
 
 Run: `P test tests/alumna-espera-textos.test.ts` → FAIL («Cannot find module»).
 
-- [ ] **Step 2: Los textos.** Crear `src/lib/alumna/espera-textos.ts` (sin base ni servidor: lo importan las piezas del navegador y `espera.ts`):
+- [x] **Step 2: Los textos.** Crear `src/lib/alumna/espera-textos.ts` (sin base ni servidor: lo importan las piezas del navegador y `espera.ts`):
 
 ```ts
 /*
@@ -2212,7 +2237,7 @@ export const ERROR_TOMAR = 'No pudimos tomar tu lugar. Revisa tu internet e int�
 
 Run: `P test tests/alumna-espera-textos.test.ts` → PASS.
 
-- [ ] **Step 3: Pruebas que fallan del servidor.** En `tests/alumna-espera.test.ts`:
+- [x] **Step 3: Pruebas que fallan del servidor.** En `tests/alumna-espera.test.ts`:
 
   Imports: sumar `creditFor` de `@/lib/alumna/clase` y, de `@/lib/alumna/espera`, `loadOfertasAviso` y `ofertaCosto`.
 
@@ -2332,7 +2357,7 @@ const anotada = async () => {
 
 Run: `P test tests/alumna-espera.test.ts tests/booking-waitlist.test.ts` → FAIL.
 
-- [ ] **Step 4: La liga del aviso para todas (G15).** En `src/lib/booking/notices.ts`, en `lugarParaTodas`:
+- [x] **Step 4: La liga del aviso para todas (G15).** En `src/lib/booking/notices.ts`, en `lugarParaTodas`:
 
 ```ts
     // La marca le dice a la clase que llegó por este aviso: si ya lo tomaron, «Ese lugar ya lo tomaron.» (G15,
@@ -2342,7 +2367,7 @@ Run: `P test tests/alumna-espera.test.ts tests/booking-waitlist.test.ts` → FAI
 
   `appLink` (`src/lib/avisos/entrega.ts`) deja pasar la búsqueda y `noticeButton` mira solo el principio: no cambian.
 
-- [ ] **Step 5: `espera.ts`.** En `src/lib/alumna/espera.ts`:
+- [x] **Step 5: `espera.ts`.** En `src/lib/alumna/espera.ts`:
 
   Imports: sumar `coachViews`, `dayParts` y el tipo `DayParts` a lo que ya trae de `./horario`; y de `./espera-textos`, `SIN_CLASE_AL_TOMAR`, `YA_TOMADO` y `duracionTexto`.
 
@@ -2507,7 +2532,7 @@ export async function loadOfertasAviso(db: DbOrTx, studentId: string, now: Date,
 
 Run: `P test tests/alumna-espera-textos.test.ts tests/alumna-espera.test.ts tests/booking-waitlist.test.ts tests/alumna-espera-acciones.test.ts` → PASS. Luego `P test`, `P exec tsc --noEmit` y `P lint` → PASS. Si alguna otra prueba compara un `Oferta` completo con `toEqual`, sumarle `sinClase`, `paquetes` y `totalSeg`.
 
-- [ ] **Step 6: Commit.**
+- [x] **Step 6: Commit.**
 
 ```bash
 git add src/lib/alumna/espera-textos.ts src/lib/alumna/espera.ts src/lib/booking/notices.ts src/app/alumna/_acciones/espera.ts tests/alumna-espera-textos.test.ts tests/alumna-espera.test.ts tests/alumna-espera-acciones.test.ts tests/booking-waitlist.test.ts
@@ -2526,9 +2551,9 @@ Para que el aviso de esa segunda oferta sí salga, la clave de «Se liberó tu l
 - Modify: `src/lib/booking/waitlist.ts`, `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts` (solo el comentario de la clave), `src/lib/alumna/espera.ts`, `src/app/alumna/_acciones/espera.ts` (solo el comentario)
 - Test: `tests/booking-waitlist.test.ts`, `tests/alumna-espera.test.ts`
 
-- [ ] **Step 1: Quién más llama a `acceptOffer`.** `grep -rn "acceptOffer(" src` → solo `src/lib/alumna/espera.ts` (`tomarLugar`). Si hay otro, decírselo al usuario antes de seguir: el resultado nuevo `sin_lugar` le llegaría.
+- [x] **Step 1: Quién más llama a `acceptOffer`.** `grep -rn "acceptOffer(" src` → solo `src/lib/alumna/espera.ts` (`tomarLugar`). Si hay otro, decírselo al usuario antes de seguir: el resultado nuevo `sin_lugar` le llegaría.
 
-- [ ] **Step 2: Pruebas que fallan.** En `tests/booking-waitlist.test.ts`, en «tomar o pasar el lugar», reemplazar «si el estudio dejó de usar el reformer apartado y no queda otro, la clase está llena y la oferta sigue hasta su hora» por:
+- [x] **Step 2: Pruebas que fallan.** En `tests/booking-waitlist.test.ts`, en «tomar o pasar el lugar», reemplazar «si el estudio dejó de usar el reformer apartado y no queda otro, la clase está llena y la oferta sigue hasta su hora» por:
 
 ```ts
   it('si el estudio dejó de usar el reformer apartado y no queda otro, vuelve a esperar con su turno y no descuenta nada (G18)', async () => {
@@ -2566,7 +2591,7 @@ Para que el aviso de esa segunda oferta sí salga, la clave de «Se liberó tu l
 
 Run: `P test tests/booking-waitlist.test.ts tests/alumna-espera.test.ts` → FAIL.
 
-- [ ] **Step 3: `acceptOffer`.** En `src/lib/booking/waitlist.ts`, `AcceptResult`:
+- [x] **Step 3: `acceptOffer`.** En `src/lib/booking/waitlist.ts`, `AcceptResult`:
 
 ```ts
 export type AcceptResult = { ok: true; booking: BookResult } | { ok: false; reason: 'se_acabo_el_tiempo' | 'sin_clase' | 'sin_lugar' };
@@ -2587,7 +2612,7 @@ export type AcceptResult = { ok: true; booking: BookResult } | { ok: false; reas
 
   Corregir el comentario de arriba de `acceptOffer`: «Si el tiempo ya pasó, o ya no tiene clase para ese día, el lugar pasa a la siguiente; si el reformer apartado salió de uso y no hay otro, vuelve a esperar. Se devuelve el motivo (no se lanza: lo que se escribió tiene que quedar guardado).»
 
-- [ ] **Step 4: La clave del aviso.** En `src/lib/booking/notices.ts`, en `lugarLiberado`:
+- [x] **Step 4: La clave del aviso.** En `src/lib/booking/notices.ts`, en `lugarLiberado`:
 
 ```ts
     // Con la hora en que vence: si vuelve a esperar (G18) y se le ofrece otro lugar, ese aviso también sale.
@@ -2597,7 +2622,7 @@ export type AcceptResult = { ok: true; booking: BookResult } | { ok: false; reas
 
   En `src/lib/avisos/canales.ts`, el comentario de `topic`: «La clave es "liberado:<fila>:<vence>" o "tiempo:<fila>": la misma fila de espera.». Correr `grep -rn "liberado:\${" src tests`: si alguna prueba arma la clave que da `notices.lugarLiberado` y la compara entera, ponerle la hora.
 
-- [ ] **Step 5: `tomarLugar`.** En `src/lib/alumna/espera.ts`, `TomarResult` suma:
+- [x] **Step 5: `tomarLugar`.** En `src/lib/alumna/espera.ts`, `TomarResult` suma:
 
 ```ts
   /** El estudio sacó de uso el reformer apartado y no queda otro: no se descontó nada y vuelve a esperar con su turno (G18). */
@@ -2618,7 +2643,7 @@ export type AcceptResult = { ok: true; booking: BookResult } | { ok: false; reas
 
 Run: `P test tests/booking-waitlist.test.ts tests/alumna-espera.test.ts tests/avisos-canales.test.ts tests/avisos-vigencia.test.ts tests/avisos-entrega.test.ts` → PASS. Luego `P test`, `P test:pg` (toca `acceptOffer`), `P exec tsc --noEmit` y `P lint` → PASS.
 
-- [ ] **Step 6: Commit.**
+- [x] **Step 6: Commit.**
 
 ```bash
 git add src/lib/booking/waitlist.ts src/lib/booking/notices.ts src/lib/avisos/canales.ts src/lib/alumna/espera.ts src/app/alumna/_acciones/espera.ts tests/booking-waitlist.test.ts tests/alumna-espera.test.ts
