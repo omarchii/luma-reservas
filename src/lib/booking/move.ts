@@ -18,7 +18,7 @@ import {
   type BookingActor,
   type ClassRow,
 } from './core';
-import { cancelKind, fueraDelPaquete, pickPackage } from './decide';
+import { cancelKind, fueraDelPaquete, pickPackage, type PackageView } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers, settleDueOffers } from './offers';
@@ -30,6 +30,15 @@ import { studioDate } from './time';
  * después (el de la fila: «Se toma de tu siguiente paquete.») u otro (uno que empezó antes).
  */
 export type MoveResult = BookResult & { paquete: 'mismo' | 'siguiente' | 'otro' };
+
+/**
+ * De qué paquete sale la clase nueva comparado con el de la que deja (`MoveResult['paquete']`). `oldStartsOn` es el inicio
+ * del de la vieja ya con la fila acomodada al soltarla: si el nuevo empieza después, es «siguiente»; si no, «otro».
+ */
+function paqueteDelCambio(nuevo: Pick<PackageView, 'id' | 'startsOn'>, oldId: string, oldStartsOn: string): MoveResult['paquete'] {
+  if (nuevo.id === oldId) return 'mismo';
+  return nuevo.startsOn > oldStartsOn ? 'siguiente' : 'otro';
+}
 
 /**
  * Cambiar una reserva a otra clase (regla 5, cambiada el 2026-12-04), en un solo paso: o se sueltan y se toman las dos,
@@ -76,7 +85,7 @@ export async function moveBooking(db: Db, actor: BookingActor, input: { studentI
       const thatDay = await usedThatDay(tx, input.studentId, to.localDate, rules);
       const pkg = pickPackage(packages, to.localDate, thatDay, rules);
       if (!pkg) throw new UserFacingError(fueraDelPaquete(packages, to.localDate, thatDay, rules, today) ?? 'Esa clase queda fuera de tu paquete. Elige otra fecha.');
-      const paquete: MoveResult['paquete'] = pkg.id === oldPkg.id ? 'mismo' : pkg.startsOn > (packages.find((p) => p.id === oldPkg.id)?.startsOn ?? oldPkg.startsOn) ? 'siguiente' : 'otro';
+      const paquete = paqueteDelCambio(pkg, oldPkg.id, packages.find((p) => p.id === oldPkg.id)?.startsOn ?? oldPkg.startsOn);
       const result = await insertBooking(tx, actor, { studentId: input.studentId, cls: to, reformer: chosen, pkg, reason: 'cambio', rules, now });
       await notifyStudent(tx, input.studentId, notices.reservaCambiada(result.bookingId, await classLabel(tx, to), chosen.number, now));
       // Si estaba en la fila de la clase nueva, sale de ella. Si tenía apartado otro reformer, ese queda libre para la
