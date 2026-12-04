@@ -1,49 +1,82 @@
-import { REASON_NOTE_MAX, type CancelKind } from '@/lib/booking/decide';
+import { REASON_NOTE_MAX } from '@/lib/booking/decide';
 import { addDays, dayLabelShort, dayMonth, timeLabel, weekdayOf } from '@/lib/booking/time';
+import type { Pausa } from './congelar';
 import { DIAS, DIAS_TITULO, MESES } from './fechas';
 import type { ReservaEnPausa } from './pausa';
 
 /*
  * Los textos de Mis clases, Tu camino y congelar que dependen de datos. Puro: sin base ni servidor.
- * Salen de los prototipos del 24 de noviembre (`cel2` y `app`) hasta que Fable los redibuje.
+ * Salen del prototipo del 2d (`alumna-compartidas-2026-12-01\fuente\mas-2d.js`, H4 a H17).
  */
 
-const HOUR = 3_600_000;
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-export type CancelDialog = { eyebrow: string; title: string; body: string; confirm: string; keep: string };
+const deDia = (date: string, today: string) => (date === today ? 'de hoy' : date === addDays(today, 1) ? 'de mañana' : `del ${lower(dayLabelShort(date))}`);
+const paraDia = (date: string, today: string) => (date === today ? 'para hoy' : date === addDays(today, 1) ? 'para mañana' : `para el ${lower(dayLabelShort(date))}`);
 
-/** La ventana de cancelar (`cancelar` de `cel2`): cambia si todavía regresa la clase o ya no. */
-export function cancelDialog(kind: Exclude<CancelKind, 'ya_empezo'>, startsAt: Date, now: Date, cancelarHoras: number): CancelDialog {
+/** La ventana de cancelar (H9): sin texto bajo el título; lo que pasa con la clase va en un solo renglón, con su ícono. */
+export type CancelDialog = {
+  /** Arriba del título; tarde no lleva. */
+  eyebrow: string | null;
+  title: string;
+  renglon: string;
+  icono: 'boleto' | 'cal' | 'reloj';
+  /** `tierra`: el renglón va en tierra (se usa de su paquete o gasta el día). */
+  tono: 'normal' | 'tierra';
+  confirm: string;
+  keep: string;
+  /** Qué botón va primero: a tiempo, el que cancela; tarde, «Mejor sí voy». */
+  primero: 'confirm' | 'keep';
+};
+
+/** `tardeGasta` es el ajuste `ilimitadoTardeGastaDia`; `date`, el día de la clase, y `today`, el de Cancún (del servidor). */
+export function cancelDialog(kind: 'a_tiempo' | 'tarde', ilimitado: boolean, tardeGasta: boolean, cancelarHoras: number, date: string, today: string): CancelDialog {
   if (kind === 'a_tiempo') {
     return {
       eyebrow: 'Estás a tiempo',
       title: '¿Cancelar tu clase?',
-      body: `Faltan más de ${cancelarHoras} horas, así que la clase regresa a tu paquete.`,
+      renglon: ilimitado ? 'Puedes reservar otra clase ese día.' : 'La clase regresa a tu paquete.',
+      icono: ilimitado ? 'cal' : 'boleto',
+      tono: 'normal',
       confirm: 'Sí, cancelar',
       keep: 'Mejor me quedo',
+      primero: 'confirm',
     };
   }
-  // Hacia abajo (lectura 19): con 5 h 31 min, «Faltan 5 h», que no choca con «menos de 6 horas».
-  const h = Math.floor((startsAt.getTime() - now.getTime()) / HOUR);
+  const base = { eyebrow: null, title: '¿Segura que quieres cancelarla?', confirm: 'Sí, cancelarla', keep: 'Mejor sí voy', primero: 'keep' } as const;
+  if (ilimitado && !tardeGasta) return { ...base, renglon: `Puedes reservar otra clase ${paraDia(date, today)}.`, icono: 'cal', tono: 'normal' };
+  const faltan = `Faltan menos de ${cancelarHoras} ${cancelarHoras === 1 ? 'hora' : 'horas'}`;
   return {
-    eyebrow: h < 1 ? 'Falta menos de 1 h para tu clase' : `${h === 1 ? 'Falta' : 'Faltan'} ${h} h para tu clase`,
-    title: '¿Segura que quieres cancelarla?',
-    body: `Ya faltan menos de ${cancelarHoras} horas, así que esta clase sí se usa de tu paquete. Si puedes venir, aquí te esperamos.`,
-    confirm: 'Sí, cancelarla',
-    keep: 'Mejor sí voy',
+    ...base,
+    renglon: ilimitado ? `${faltan}: cuenta como tu clase ${deDia(date, today)}.` : `${faltan}: sí se usa de tu paquete.`,
+    icono: 'reloj',
+    tono: 'tierra',
   };
 }
 
-/** El aviso de abajo al cancelar: «Cancelaste tu clase del jue 26 nov. La clase regresó a tu paquete.» */
-export function cancelToast(kind: 'a_tiempo' | 'tarde', date: string): string {
-  return `Cancelaste tu clase del ${lower(dayLabelShort(date))}.${kind === 'a_tiempo' ? ' La clase regresó a tu paquete.' : ''}`;
+/** El renglón cuando se le preguntó «a tiempo» y al confirmar ya era tarde (`ya_es_tarde`, lectura 1): no se canceló. */
+export const CANCEL_YA_TARDE = 'Mientras lo pensabas pasó la hora límite: sí se usa de tu paquete.';
+
+/** El aviso de después (H17); el de cancelar sale arriba de la pantalla. */
+export function cancelToast(kind: 'a_tiempo' | 'tarde', date: string, today: string, ilimitado: boolean, tardeGasta: boolean): string {
+  if (kind === 'a_tiempo') return `Cancelaste tu clase del ${lower(dayLabelShort(date))}. ${ilimitado ? 'Puedes reservar otra ese día.' : 'La clase regresó a tu paquete.'}`;
+  const luego = !ilimitado ? 'Esta clase sí se usó de tu paquete.' : tardeGasta ? `Cuenta como tu clase ${deDia(date, today)}.` : `Puedes reservar otra ${paraDia(date, today)}.`;
+  return `Cancelaste tu clase ${deDia(date, today)} y tu lugar quedó libre. ${luego}`;
 }
 
-/** El aviso de abajo al cambiar de clase: «Listo: tu clase ahora es mañana a las 7:00 AM, lugar 2.» */
-export function cambioToast(c: { date: string; time: string; reformer: number }, today: string): string {
+/**
+ * Cambiar de clase (regla 5, cambiada el 2026-12-04): si la nueva salió de otro paquete, lo dice. Null con el mismo.
+ * `siguiente`: el de la fila; `otro`: uno que empezó antes que el de la clase que dejó.
+ */
+export function cambioPaqueteTexto(paquete: 'mismo' | 'siguiente' | 'otro'): string | null {
+  return paquete === 'siguiente' ? 'Se toma de tu siguiente paquete.' : paquete === 'otro' ? 'Se toma de tu otro paquete.' : null;
+}
+
+/** El aviso de «listo» de cambiar de clase. `today` es el día de Cancún, del servidor. */
+export function cambioToast(c: { date: string; time: string; reformer: number }, today: string, paquete: 'mismo' | 'siguiente' | 'otro' = 'mismo'): string {
   const cuando = c.date === today ? 'hoy' : c.date === addDays(today, 1) ? 'mañana' : `el ${lower(dayLabelShort(c.date))}`;
-  return `Listo: tu clase ahora es ${cuando} a las ${timeLabel(c.time)}, lugar ${c.reformer}.`;
+  const otro = cambioPaqueteTexto(paquete);
+  return `Listo: tu clase ahora es ${cuando} a las ${timeLabel(c.time)}, lugar ${c.reformer}.${otro ? ` ${otro}` : ''}`;
 }
 
 /** El aviso de abajo al cambiar de lugar. */
@@ -126,4 +159,140 @@ export function celebracionTexto(c: { n: number; siguiente: number | null; desde
 /** «Tu sello guarda esta clase»: «Sábado 28 de noviembre · con Valeria». La coach, con el nombre corto de `coachViews`. */
 export function selloTexto(date: string, coach: string): string {
   return `${DIAS_TITULO[weekdayOf(date)]} ${diaMesLargo(date)} · con ${coach}`;
+}
+
+/** "2026-12-06" → "domingo 6 de diciembre". */
+const diaLargo = (date: string) => `${DIAS[weekdayOf(date)]} ${diaMesLargo(date)}`;
+
+/** "del 2 al 8 de diciembre", "del 28 de noviembre al 3 de diciembre" o "el 2 de diciembre". */
+function rangoCorto(from: string, to: string): string {
+  if (from === to) return `el ${diaMesLargo(from)}`;
+  return from.slice(0, 7) === to.slice(0, 7) ? `del ${Number(from.slice(8))} al ${diaMesLargo(to)}` : `del ${diaMesLargo(from)} al ${diaMesLargo(to)}`;
+}
+
+const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * Una pausa aceptada que todavía no empieza (decidido por el usuario el 2026-12-04, revisión C3): hoy sus días sí corren
+ * y sí puede reservar, así que no se dice «En pausa». La misma frase va en Mis clases, en Congelar y en el boleto de Paquetes.
+ */
+export function pausaAceptadaTexto(from: string, to: string): string {
+  return `${mayuscula(rangoCorto(from, to))}. ${from === to ? 'Ese día no corre' : 'Esos días no corren'} y no podrás reservar.`;
+}
+
+/**
+ * Los estados de la pausa en Mis clases, centrados (H5). `estado` es la línea con el copo; null: solo el texto. Una sola
+ * fecha: «Sigue el…». `today` es el día de Cancún (del servidor): una pausa aceptada que empieza después es «Pausa aceptada».
+ */
+export function pausaTextos(p: Pausa, today: string): { estado: string | null; texto: string } {
+  switch (p.estado) {
+    case 'revision':
+      return { estado: 'En revisión', texto: `Pediste congelar ${rangoCorto(p.from, p.to)}. Si se acepta, tu paquete vencería el ${diaMesLargo(p.venceria)}.` };
+    case 'pausa':
+      if (p.from > today) return { estado: 'Pausa aceptada', texto: pausaAceptadaTexto(p.from, p.to) };
+      return { estado: 'En pausa', texto: `Sigue el ${diaLargo(p.sigue)}. Mientras, tus días no corren y no puedes reservar.` };
+    case 'no':
+      return { estado: 'No se pudo congelar tu paquete', texto: p.nota ? `El equipo te escribió: «${p.nota}»` : 'El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.' };
+    case 'usada':
+      return { estado: null, texto: 'Ya usaste la pausa de este paquete.' };
+  }
+}
+
+/**
+ * Congelar con la pausa del paquete ya usada (H1, H14). Si la quitó antes de que empezara, nunca estuvo congelado:
+ * no se dicen fechas (decidido por el usuario el 2026-12-04, revisión C10).
+ */
+export function usadaTexto(p: { from: string; to: string; quitada: boolean }): string {
+  return `Cada paquete se congela una sola vez. ${p.quitada ? 'Quitaste su pausa antes de que empezara.' : `Este lo congelaste ${rangoCorto(p.from, p.to)}.`}`;
+}
+
+/**
+ * La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. `sinEmpezar`: la pausa
+ * todavía no empieza (`from > today`); sus días no se han detenido, solo regresa su vencimiento (revisión C3).
+ */
+export function quitarTextos(venceSiQuita: string, sinEmpezar: boolean) {
+  return {
+    eyebrow: sinEmpezar ? 'Pausa aceptada' : 'Tu paquete está en pausa',
+    title: '¿Quitamos la pausa?',
+    texto: sinEmpezar
+      ? `Tu paquete vuelve a vencer el ${diaMesLargo(venceSiQuita)}.`
+      : `Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el ${diaMesLargo(venceSiQuita)}.`,
+    nota: 'Cada paquete se congela una sola vez: este ya no lo podrás congelar de nuevo.',
+    confirm: 'Quitar la pausa',
+    ocupado: 'Quitando la pausa…',
+    keep: 'Dejarla como está',
+    error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
+  };
+}
+
+/** El aviso de después de quitar la pausa (H6, H17), con el vencimiento que devolvió `quitarPausa`. */
+export function quitarToast(newExpiry: string): string {
+  return `Listo: quitaste la pausa. Tu paquete vence el ${diaMesLargo(newExpiry)}.`;
+}
+
+/** El aviso de después de retirar una solicitud (H5, H17). */
+export const RETIRADA_TOAST = 'Retiraste tu solicitud. Tu paquete sigue igual.';
+
+/** Congelar (H14): al tocar un día después del tope. `desde` es el primer día elegido. */
+export function topePausaTexto(desde: string, pausaDiasMax: number): string {
+  return `Una pausa dura ${pausaDiasMax} días como máximo. Puedes elegir hasta el ${diaLargo(addDays(desde, pausaDiasMax - 1))}.`;
+}
+
+/** Congelar (H14): al tocar como primer día uno después del vencimiento (lectura 17). */
+export function vencePausaTexto(expiresOn: string): string {
+  return `Tu paquete vence el ${diaLargo(expiresOn)}. La pausa tiene que empezar ese día o antes.`;
+}
+
+/** Congelar (H14): lo que va junto al número grande de días. */
+export function diasPausaTexto(dias: number, pausaDiasMax: number): string {
+  return `${dias === 1 ? 'día' : 'días'}${dias === pausaDiasMax ? ' · el máximo' : ''}`;
+}
+
+/** Congelar (H14): el renglón del vencimiento en el resumen. */
+export function venceriaTexto(venceria: string): string {
+  return `Tu paquete vencería el ${diaMesLargo(venceria)}.`;
+}
+
+/** Congelar (H14): las clases que regresarían; null si no hay. */
+export function regresanTexto(regresan: ReservaEnPausa[]): string | null {
+  const dias = [...new Set(regresan.map((r) => diaYNumero(r.date)))];
+  if (dias.length === 0) return null;
+  return dias.length === 1 ? `Tu clase del ${dias[0]} regresa a tu paquete.` : `Tus clases del ${enLista(dias)} regresan a tu paquete.`;
+}
+
+/** Cambiar a otra clase (H10): le ganaron el lugar y el cambio se hizo con otro. */
+export function cambioGanadoTexto(pedido: number, nuevo: number): { aviso: string; boton: string } {
+  return { aviso: `Alguien acaba de tomar el lugar ${pedido}. Te pasamos al ${nuevo}; puedes elegir otro.`, boton: `Me quedo con el ${nuevo}` };
+}
+
+/** Cambiar a otra clase (H10): se llenó; sigue en la que tenía (`desde` es su día). */
+export function cambioLlenaTexto(desde: string): string {
+  return `Alguien tomó el último lugar y la clase se llenó. Sigues en tu clase del ${diaYNumero(desde)}.`;
+}
+
+/** Cambiar a otra clase (H10): falló. */
+export function cambioErrorTexto(desde: string): string {
+  return `No pudimos cambiar tu clase. Sigues en la del ${diaYNumero(desde)}. Inténtalo de nuevo.`;
+}
+
+/** Mis clases (H4): el paquete que espera en fila. «12 clases» se dice «Paquete 12 clases», como en el dibujo. */
+export function filaTexto(name: string): { titulo: string; detalle: string } {
+  return { titulo: `Después: ${/^\d/.test(name) ? `Paquete ${name}` : name}`, detalle: 'Empieza cuando se acabe este. Sus días cuentan desde entonces.' };
+}
+
+/** Mis clases (H4): con `MiPaquete.porVencer`. */
+export function porVencerTexto(dias: number): string {
+  return dias === 0 ? 'Vence hoy' : dias === 1 ? 'Vence mañana' : `Vence en ${dias} días`;
+}
+
+/** Mis clases sin paquete (H4): con `MisClases.vencio`. */
+export function vencioTexto(date: string): string {
+  return `Tu paquete venció el ${diaMesLargo(date)}.`;
+}
+
+/** Tu camino en Mis clases (H7). `ultima` es la meta más alta (para cuando ya las logró todas). */
+export function caminoFaltaTexto(faltan: number, siguiente: number | null, ultima: number): string {
+  if (siguiente === null) return `Más de ${ultima} clases. ¡Qué constancia!`;
+  const te = faltan === 1 ? 'Te falta' : 'Te faltan';
+  return faltan === siguiente ? `${te} ${faltan} para llegar a tu primera meta.` : `${te} ${faltan} para llegar a ${siguiente}.`;
 }

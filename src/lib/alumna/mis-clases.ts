@@ -4,7 +4,7 @@ import { booking, classSession, reformer, studentPackage, teamMember } from '@/d
 import { loadPackages } from '@/lib/booking/core';
 import { cancelKind, enFila, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
-import { studioDate, studioTime } from '@/lib/booking/time';
+import { daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
 import { loadPausas, type Pausa } from './congelar';
 import { loadFilas, type MiFila } from './espera';
@@ -26,6 +26,8 @@ export type MiClase = {
   coachName: string;
   reformer: number;
   reformerLabel: string;
+  /** Del Ilimitado: la ventana de cancelar y su aviso dicen otra cosa (H9). */
+  ilimitado: boolean;
   /** Hasta qué instante cancelar regresa la clase y se puede cambiar de clase (reglas 4 y 5). */
   cambiaHasta: Date;
   /** Lo que puede hacer a la hora de leerla. Al confirmar, el servidor lo revisa otra vez. */
@@ -41,6 +43,8 @@ export type MiPaquete = {
   quedan: number;
   startsOn: string;
   expiresOn: string;
+  /** Días que le quedan si vence dentro de `venceAvisoDias` («Vence en 2 días», H4), como `tu-paquete.ts`; null si no, si todavía no empieza o si tiene otro en fila detrás. */
+  porVencer: number | null;
   pausa: Pausa | null;
   /**
    * La pausa que ya usó este paquete (en curso, terminada o quitada), o null. Una por paquete (H1): «Este lo congelaste
@@ -63,8 +67,10 @@ export type MisClases = {
   paquetes: MiPaquete[];
   /** Sin paquetes vigentes: si nunca tuvo uno o se le venció. null si tiene. */
   sinPaquete: 'nunca' | 'vencido' | null;
-  /** Lo que piden los textos de la pantalla (la ventana de cancelar, `cancelDialog`). */
-  reglas: Pick<BookingRules, 'cancelarHoras'>;
+  /** Con `sinPaquete === 'vencido'`, el día que venció el último («Tu paquete venció el 30 de noviembre.»); si no, null. */
+  vencio: string | null;
+  /** Lo que piden los textos de la pantalla: la ventana de cancelar (`cancelDialog`, `cancelToast`) y el aviso de vencer. */
+  reglas: Pick<BookingRules, 'cancelarHoras' | 'ilimitadoTardeGastaDia' | 'venceAvisoDias' | 'ilimitadoPorDia'>;
   camino: Pick<Camino, 'tomadas' | 'desde' | 'ultima' | 'metas' | 'siguiente' | 'faltan' | 'reservadasSemana'>;
 };
 
@@ -78,6 +84,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
   const rows = await db
     .select({
       bookingId: booking.id,
+      packageId: booking.packageId,
       classId: classSession.id,
       date: classSession.localDate,
       startsAt: classSession.startsAt,
@@ -102,17 +109,18 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     )
     .orderBy(asc(classSession.startsAt));
 
-  const proximas = rows.map((r): MiClase => {
+  const pkgs = await loadPackages(db, studentId);
+  const proximas = rows.map(({ packageId, ...r }): MiClase => {
     const k = cancelKind(r.startsAt, now, rules);
     return {
       ...r,
       time: studioTime(r.startsAt),
+      ilimitado: pkgs.find((p) => p.id === packageId)?.classes === null,
       cambiaHasta: new Date(r.startsAt.getTime() - rules.cancelarHoras * HOUR),
       puede: { cambiarLugar: k !== 'ya_empezo', cambiarClase: k === 'a_tiempo', cancelar: k === 'ya_empezo' ? null : k },
     };
   });
 
-  const pkgs = await loadPackages(db, studentId);
   const vigentes = paquetesVigentes(pkgs, today);
   const names =
     vigentes.length === 0
@@ -132,6 +140,9 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     const pausaUsada =
       pausa?.estado === 'pausa' ? { from: pausa.from, to: pausa.to, quitada: false } : pausa?.estado === 'usada' ? { from: pausa.from, to: pausa.to, quitada: pausa.quitada } : null;
     const fila = enFila(p, today);
+    const dias = daysBetween(today, p.expiresOn);
+    // Con otro en fila detrás no se le avisa que vence: sigue el otro (como `paqueteVence`).
+    const porVencer = p.startsOn <= today && dias <= rules.venceAvisoDias && !pkgs.some((q) => q.followsId === p.id) ? dias : null;
     return {
       id: p.id,
       name: names.find((n) => n.id === p.id)?.name ?? '',
@@ -139,6 +150,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       quedan: p.balance,
       startsOn: p.startsOn,
       expiresOn: p.expiresOn,
+      porVencer,
       pausa,
       pausaUsada,
       enFila: fila,
@@ -146,6 +158,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     };
   });
   const sinPaquete = paquetes.length > 0 ? null : pkgs.length === 0 ? 'nunca' : 'vencido';
+  const vencio = sinPaquete === 'vencido' ? pkgs.reduce((max, p) => (p.expiresOn > max ? p.expiresOn : max), pkgs[0].expiresOn) : null;
 
   const { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana } = await loadCamino(db, studentId, now);
   return {
@@ -154,7 +167,8 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     ahora: now.toISOString(),
     paquetes,
     sinPaquete,
-    reglas: { cancelarHoras: rules.cancelarHoras },
+    vencio,
+    reglas: { cancelarHoras: rules.cancelarHoras, ilimitadoTardeGastaDia: rules.ilimitadoTardeGastaDia, venceAvisoDias: rules.venceAvisoDias, ilimitadoPorDia: rules.ilimitadoPorDia },
     camino: { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana },
   };
 }
