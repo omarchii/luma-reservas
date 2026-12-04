@@ -42,6 +42,12 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
 }
 
 /**
+ * Regla 1: el paquete espera en fila (a `followsId`) y todavía no empieza. Sus fechas son provisionales.
+ * Vive aquí (y no en `fila.ts`) para que lo usen las decisiones puras sin importar la base.
+ */
+export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: string): boolean => p.followsId !== null && p.startsOn > today;
+
+/**
  * Reglas 1 y 2: el paquete con el que se reserva una clase de esa fecha, o null si no hay.
  * `usedThatDay` dice cuántas clases lleva ese día cada paquete (solo importa para el Ilimitado).
  * El tope del Ilimitado es por alumna (`unlimitedUsed`).
@@ -96,7 +102,11 @@ export function paqueteActual<P extends PackageView>(pkgs: P[], today: string): 
  * Regla 7, con lo que ya tiene apartado: el paquete con el que tomaría una clase de `date` si antes tomara
  * cada lugar que se le ofreció en otras clases (`holdDates`, las fechas de esas clases en el orden en que empiezan).
  * Cada oferta se cuenta como una reserva: le resta una clase al paquete que usaría, o le gasta el día al Ilimitado.
- * Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay` por fecha.
+ * Si con eso se le acaban las clases a uno, el que espera en fila detrás de él se adelanta como en `filaFechas`
+ * (regla 1): empieza cuando empezó el de adelante o hoy, lo que sea más tarde, o el día de su primera clase reservada
+ * si cae antes; vence a su inicio más su vigencia, nunca antes de su última clase reservada (revisión, menor 3).
+ * Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay` por fecha;
+ * `bookedDates`, las fechas de las clases reservadas de cada paquete en fila (`fechasEnFila`).
  * No cambia lo que recibe.
  */
 export function pickPackageAfterHolds(
@@ -105,14 +115,32 @@ export function pickPackageAfterHolds(
   usedByDate: Record<string, Record<string, number>>,
   holdDates: string[],
   rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  today: string,
+  bookedDates: Record<string, string[]> = {},
 ): PackageView | null {
   const pkgs = packages.map((p) => ({ ...p }));
   const used: Record<string, Record<string, number>> = Object.fromEntries(Object.entries(usedByDate).map(([d, u]) => [d, { ...u }]));
   for (const d of holdDates) {
     const p = pickPackage(pkgs, d, used[d] ?? {}, rules);
     if (!p) continue;
-    if (p.classes === null) used[d] = { ...used[d], [p.id]: (used[d]?.[p.id] ?? 0) + 1 };
-    else p.balance -= 1;
+    if (p.classes === null) {
+      used[d] = { ...used[d], [p.id]: (used[d]?.[p.id] ?? 0) + 1 };
+      continue;
+    }
+    p.balance -= 1;
+    if (p.balance > 0) continue;
+    for (const f of pkgs) {
+      if (f.followsId !== p.id || !enFila(f, today)) continue;
+      const dates = [...(bookedDates[f.id] ?? [])].sort();
+      let start = p.startsOn > today ? p.startsOn : today;
+      if (dates.length > 0 && dates[0] < start) start = dates[0];
+      if (start < today) start = today;
+      let expires = addDays(start, f.validityDays + pausedDays(f));
+      const last = dates.at(-1);
+      if (last && last > expires) expires = last;
+      f.startsOn = start;
+      f.expiresOn = expires;
+    }
   }
   return pickPackage(pkgs, date, used[date] ?? {}, rules);
 }

@@ -96,6 +96,7 @@ describe('cancelar (regla 4)', () => {
 });
 
 describe('lista de espera (regla 7)', () => {
+  const HOY = '2026-11-18';
   const clase = studioInstant('2026-12-02', '18:00');
   it('se ofrece mientras falten más de 60 minutos', () => {
     expect(canOffer(clase, studioInstant('2026-12-02', '16:59'), R)).toBe(true);
@@ -105,35 +106,35 @@ describe('lista de espera (regla 7)', () => {
   describe('un lugar que ya se le ofreció cuenta como reservado', () => {
     const D = '2026-11-20';
     it('con una sola clase y una oferta en pie ya no le alcanza; con dos, sí', () => {
-      expect(pickPackageAfterHolds([pkg({ balance: 1 })], D, {}, ['2026-11-19'], R)).toBeNull();
-      expect(pickPackageAfterHolds([pkg({ balance: 2 })], D, {}, ['2026-11-19'], R)?.id).toBe('a');
-      expect(pickPackageAfterHolds([pkg({ balance: 2 })], D, {}, ['2026-11-19', '2026-11-21'], R)).toBeNull();
+      expect(pickPackageAfterHolds([pkg({ balance: 1 })], D, {}, ['2026-11-19'], R, HOY)).toBeNull();
+      expect(pickPackageAfterHolds([pkg({ balance: 2 })], D, {}, ['2026-11-19'], R, HOY)?.id).toBe('a');
+      expect(pickPackageAfterHolds([pkg({ balance: 2 })], D, {}, ['2026-11-19', '2026-11-21'], R, HOY)).toBeNull();
     });
 
     it('sin ofertas es lo mismo que pickPackage', () => {
-      expect(pickPackageAfterHolds([pkg({ balance: 1 })], D, {}, [], R)?.id).toBe('a');
+      expect(pickPackageAfterHolds([pkg({ balance: 1 })], D, {}, [], R, HOY)?.id).toBe('a');
     });
 
     it('el Ilimitado: una oferta ese mismo día le gasta el día; en otro día, no', () => {
       const ili = pkg({ id: 'i', classes: null, balance: 0 });
-      expect(pickPackageAfterHolds([ili], D, {}, [D], R)).toBeNull();
-      expect(pickPackageAfterHolds([ili], D, {}, ['2026-11-21'], R)?.id).toBe('i');
-      expect(pickPackageAfterHolds([ili], D, {}, [D], { ilimitadoPorDia: 2 })?.id).toBe('i');
-      expect(pickPackageAfterHolds([ili], D, { [D]: { i: 1 } }, [D], { ilimitadoPorDia: 2 })).toBeNull();
+      expect(pickPackageAfterHolds([ili], D, {}, [D], R, HOY)).toBeNull();
+      expect(pickPackageAfterHolds([ili], D, {}, ['2026-11-21'], R, HOY)?.id).toBe('i');
+      expect(pickPackageAfterHolds([ili], D, {}, [D], { ilimitadoPorDia: 2 }, HOY)?.id).toBe('i');
+      expect(pickPackageAfterHolds([ili], D, { [D]: { i: 1 } }, [D], { ilimitadoPorDia: 2 }, HOY)).toBeNull();
     });
 
     it('cada oferta usa el paquete que vence primero', () => {
       const corto = pkg({ id: 'c', balance: 1, expiresOn: '2026-11-25' });
       const largo = pkg({ id: 'l', balance: 1, expiresOn: '2026-12-15' });
-      expect(pickPackageAfterHolds([corto, largo], D, {}, ['2026-11-19'], R)?.id).toBe('l');
-      expect(pickPackageAfterHolds([corto, largo], D, {}, ['2026-11-19', '2026-11-21'], R)).toBeNull();
+      expect(pickPackageAfterHolds([corto, largo], D, {}, ['2026-11-19'], R, HOY)?.id).toBe('l');
+      expect(pickPackageAfterHolds([corto, largo], D, {}, ['2026-11-19', '2026-11-21'], R, HOY)).toBeNull();
     });
 
     it('una oferta que no podría tomar no aparta nada, y no cambia lo que recibe', () => {
       const p = pkg({ balance: 1, startsOn: '2026-11-10' });
       const used = { [D]: {} };
-      expect(pickPackageAfterHolds([p], D, used, ['2026-11-05'], R)?.id).toBe('a');
-      expect(pickPackageAfterHolds([p], D, used, ['2026-11-19'], R)).toBeNull();
+      expect(pickPackageAfterHolds([p], D, used, ['2026-11-05'], R, HOY)?.id).toBe('a');
+      expect(pickPackageAfterHolds([p], D, used, ['2026-11-19'], R, HOY)).toBeNull();
       expect(p.balance).toBe(1);
       expect(used).toEqual({ [D]: {} });
     });

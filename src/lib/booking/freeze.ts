@@ -5,6 +5,7 @@ import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
 import { REASON_NOTE_MAX, acceptProblem, freezeProblem, liftPreview, pausedDays, spanDays } from './decide';
+import { acomodarFila, enFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers } from './offers';
 import { getBookingRules } from './rules';
@@ -65,7 +66,7 @@ export async function requestFreeze(
       .limit(1);
     const today = studioDate(now);
     const problem = freezeProblem(
-      { pkg, from: input.fromDate, to: input.toDate, today, usedDays: pausedDays(pkg), hasOpen: open.length > 0, usada: used.length > 0, enFila: false },
+      { pkg, from: input.fromDate, to: input.toDate, today, usedDays: pausedDays(pkg), hasOpen: open.length > 0, usada: used.length > 0, enFila: enFila(pkg, today) },
       rules,
     );
     if (problem) throw new UserFacingError(problem);
@@ -102,15 +103,24 @@ const NOT_LIFTABLE = 'Esa pausa ya no está en curso.';
  * Si no ha empezado (o empieza hoy) se quita entera y queda `quitada`; si ya empezó, sigue `aceptada` y termina ayer.
  * El vencimiento regresa los días que no usó (`liftPreview`). Cuenta como usada (H1). Las clases que canceló la pausa
  * no vuelven solas, y no deja aviso en la bandeja: lo hizo ella. Con la alumna bloqueada: tocar dos veces la mueve una vez.
+ * El paquete que espera en fila detrás se adelanta con el vencimiento (regla 1).
  */
 export async function liftFreeze(db: Db, actor: BookingActor, input: { studentId: string; requestId: string }, now: Date): Promise<{ newExpiry: string }> {
   assertActsFor(actor, input.studentId, NOT_LIFTABLE);
   const today = studioDate(now);
   return inBookingTx(db, async (tx) => {
     await lockStudent(tx, input.studentId);
+    // Solo lo que usa: el texto de «Otro» (`reasonNote`) puede traer algo de salud y aquí no hace falta.
     const [req] = isUuid(input.requestId)
       ? await tx
-          .select()
+          .select({
+            id: freezeRequest.id,
+            packageId: freezeRequest.packageId,
+            status: freezeRequest.status,
+            fromDate: freezeRequest.fromDate,
+            toDate: freezeRequest.toDate,
+            liftedAt: freezeRequest.liftedAt,
+          })
           .from(freezeRequest)
           .where(and(eq(freezeRequest.id, input.requestId), eq(freezeRequest.studentId, input.studentId)))
           .for('no key update')
@@ -125,6 +135,8 @@ export async function liftFreeze(db: Db, actor: BookingActor, input: { studentId
       .update(freezeRequest)
       .set(entera ? { status: 'quitada', liftedAt: now } : { toDate: addDays(today, -1), liftedAt: now })
       .where(eq(freezeRequest.id, req.id));
+    // Regla 1: el vencimiento regresó; el de la fila se adelanta con él (nunca antes de sus clases reservadas).
+    await acomodarFila(tx, input.studentId, today);
     return { newExpiry };
   });
 }
@@ -162,8 +174,9 @@ class LockSetChanged extends Error {
 
 /**
  * El equipo acepta o no una pausa (2B; en el 2a, las pruebas).
- * Al aceptarse: el vencimiento se recorre esos días, las reservas de este paquete en esas fechas regresan,
- * la alumna sale de las listas de espera de esos días y cada lugar que deja se ofrece a su fila.
+ * Al aceptarse: el vencimiento se recorre esos días (y con él, el paquete que espera en fila detrás, regla 1), las
+ * reservas de este paquete en esas fechas regresan, la alumna sale de las listas de espera de esos días y cada lugar
+ * que deja se ofrece a su fila.
  * Si la pausa ya empezó, cuenta desde hoy (`effectiveSpan`); si ya pasó entera, no se acepta.
  * Solo el equipo o el sistema: una alumna nunca resuelve una pausa, ni la suya.
  */
@@ -243,6 +256,8 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
           ),
         );
     }
+    // Regla 1: el vencimiento se recorrió; el que espera en fila detrás se recorre con él.
+    await acomodarFila(tx, req.studentId, today);
     // En cada clase bloqueada se vencen primero las ofertas que ya pasaron de su hora, aunque el reloj no haya pasado.
     for (const cls of classes.values()) await expireDueOffers(tx, cls, rules, now);
     // Cada lugar que deja se ofrece a su fila (regla 7). Donde solo esperaba no suelta nada: por turnos se reintenta,

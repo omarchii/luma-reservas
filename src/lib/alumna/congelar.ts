@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { liftPreview, paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
+import { enFila, liftPreview, paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
 import { FREEZE_REASONS, effectiveSpan, liftFreeze, requestFreeze, withdrawFreeze, type FreezeReason } from '@/lib/booking/freeze';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
@@ -61,6 +61,8 @@ export type PaqueteCongelable = {
   diasQuedan: number;
   /** Ya usó la pausa de este paquete (H1). `pausaPreview` lo necesita. */
   usada: boolean;
+  /** Espera en fila y todavía no empieza (regla 1): no se congela. `pausaPreview` lo necesita. */
+  enFila: boolean;
   pausa: Pausa | null;
   /** Por qué no puede pedir una pausa ahora, o null si sí puede. */
   problema: string | null;
@@ -198,7 +200,15 @@ export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Pr
     const usada = pausa?.estado === 'pausa' || pausa?.estado === 'usada';
     // Una por paquete (H1): con la suya usada ya no le quedan días.
     const diasQuedan = usada ? 0 : rules.pausaDiasMax;
-    const problema = pausa?.estado === 'revision' ? 'Ya tienes una solicitud en revisión.' : usada ? 'Ya usaste la pausa de este paquete.' : null;
+    const fila = enFila(p, today);
+    const problema =
+      pausa?.estado === 'revision'
+        ? 'Ya tienes una solicitud en revisión.'
+        : usada
+          ? 'Ya usaste la pausa de este paquete.'
+          : fila
+            ? 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.'
+            : null;
     return {
       id: p.id,
       name: names.find((n) => n.id === p.id)?.name ?? '',
@@ -209,6 +219,7 @@ export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Pr
       diasUsados,
       diasQuedan,
       usada,
+      enFila: fila,
       pausa,
       problema,
       reservas: reservas.filter((r) => r.packageId === p.id).map((r) => ({ bookingId: r.bookingId, date: r.date, time: studioTime(r.startsAt) })),

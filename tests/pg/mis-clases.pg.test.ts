@@ -334,4 +334,37 @@ describe('Mis clases, con Postgres real', () => {
     const [q] = await ctx.db.select().from(freezeRequest).where(eq(freezeRequest.id, r.requestId));
     expect(q).toMatchObject({ status: 'aceptada', toDate: '2026-11-25', liftedAt: el26 });
   });
+
+  it('dos reservas a la vez con la última clase del primero: una la toma, la otra usa el de la fila, que empieza hoy', async () => {
+    const id = await makeStudent(ctx.db, 'A10');
+    const a = await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '3' }, NOW);
+    const b = await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+    await book(ctx.db, alumna(id), { studentId: id, classId: await nextClass() }, NOW);
+    await book(ctx.db, alumna(id), { studentId: id, classId: await nextClass() }, NOW);
+    const [c1, c2] = [await nextClass(), await nextClass()];
+    const res = await overlap<{ packageId: string }>(holdStudent(id), [
+      () => book(ctx.db, alumna(id), { studentId: id, classId: c1 }, NOW),
+      () => book(ctx.newDb(), alumna(id), { studentId: id, classId: c2 }, NOW),
+    ]);
+    expect(res.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect(res.map((r) => (r.status === 'fulfilled' ? r.value.packageId : null)).sort()).toEqual([a, b].sort());
+    expect(await balanceOf(ctx.db, a)).toBe(0);
+    expect(await balanceOf(ctx.db, b)).toBe(11);
+    const [p] = await ctx.db.select({ s: studentPackage.startsOn, e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, b));
+    expect(p).toEqual({ s: '2026-11-23', e: '2026-12-23' });
+  });
+
+  it('dar un paquete mientras reserva la última clase del que tiene: de cualquier forma, el nuevo empieza hoy', async () => {
+    const id = await makeStudent(ctx.db, 'B10');
+    await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: 'muestra' }, NOW);
+    const cls = await nextClass();
+    const res = await overlap<unknown>(holdStudent(id), [
+      () => book(ctx.db, alumna(id), { studentId: id, classId: cls }, NOW),
+      () => grantPackage(ctx.newDb(), SISTEMA, { studentId: id, typeKey: '12' }, NOW),
+    ]);
+    expect(res.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    const nuevo = res[1].status === 'fulfilled' ? (res[1].value as string) : '';
+    const [p] = await ctx.db.select({ s: studentPackage.startsOn, e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, nuevo));
+    expect(p).toEqual({ s: '2026-11-23', e: '2026-12-23' });
+  });
 });

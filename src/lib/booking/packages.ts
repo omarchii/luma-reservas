@@ -2,12 +2,15 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { packageType, studentPackage } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
-import { addMovement, assertStudio, inBookingTx, lockStudent, type StudioActor } from './core';
+import { addMovement, assertStudio, inBookingTx, loadPackages, lockStudent, type StudioActor } from './core';
+import { acomodarFila, ultimoDeLaFila } from './fila';
 import { addDays, studioDate } from './time';
 
 /**
  * Le da un paquete a una alumna. En el 2a lo usan el script y las pruebas; recepción (2B) y el pago (3) llamarán a esta misma.
  * Empieza hoy (o en `startsOn`) y vence a los días de su vigencia: del 23 de noviembre, 30 días, al 23 de diciembre.
+ * Si ya tiene un paquete vigente con clases (o un Ilimitado), espera en fila detrás del último (regla 1), salvo la clase
+ * muestra.
  * Solo el equipo o el sistema: una alumna nunca se da un paquete.
  */
 export async function grantPackage(db: Db, actor: StudioActor, input: { studentId: string; typeKey: string; startsOn?: string }, now: Date): Promise<string> {
@@ -24,7 +27,13 @@ export async function grantPackage(db: Db, actor: StudioActor, input: { studentI
         .limit(1);
       if (before.length > 0) throw new UserFacingError('La clase muestra es una sola vez.');
     }
-    const startsOn = input.startsOn ?? studioDate(now);
+    // Regla 1: si ya tiene uno vigente con clases (o un Ilimitado), este espera en fila detrás del último. Con una fecha
+    // fija (`startsOn`: el script y las pruebas) no entra en fila: quien lo da ya decidió sus fechas. La clase muestra
+    // tampoco: es para probar y empieza hoy (revisión, menor 4).
+    const today = studioDate(now);
+    const leader = input.startsOn || type.isTrial ? null : ultimoDeLaFila(await loadPackages(tx, input.studentId), today);
+    // En fila, la fecha provisional de arranque: el día siguiente al vencimiento del de adelante (`acomodarFila` la afina).
+    const startsOn = input.startsOn ?? (leader ? addDays(leader.expiresOn, 1) : today);
     const [pkg] = await tx
       .insert(studentPackage)
       .values({
@@ -35,11 +44,13 @@ export async function grantPackage(db: Db, actor: StudioActor, input: { studentI
         startsOn,
         expiresOn: addDays(startsOn, type.validityDays),
         validityDays: type.validityDays,
+        followsId: leader?.id ?? null,
         origin: actor.kind === 'equipo' ? 'recepcion' : 'script',
         createdBy: actor.kind === 'equipo' ? actor.id : null,
       })
       .returning({ id: studentPackage.id, classes: studentPackage.classes });
     await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: type.classes ?? 0, reason: 'alta' });
+    if (leader) await acomodarFila(tx, input.studentId, today);
     return pkg.id;
   });
 }

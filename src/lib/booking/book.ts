@@ -17,9 +17,11 @@ import {
   type ClassRow,
 } from './core';
 import { bookingWindow, type PackageView } from './decide';
+import { acomodarFila, tieneSiguiente } from './fila';
 import { notices } from './notices';
 import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers, settleDueOffers } from './offers';
 import { getBookingRules, type BookingRules } from './rules';
+import { studioDate } from './time';
 
 export type BookResult = { bookingId: string; reformerId: string; reformerNumber: number; packageId: string };
 
@@ -48,7 +50,8 @@ export async function assertNotBooked(tx: Tx, studentId: string, classId: string
  * La hora de la reserva es `now` (de ella depende el recordatorio).
  * Al reservar (no al cambiar de clase) avisa una vez por paquete cuando su saldo queda en pocas clases o menos
  * (no solo al tocar la línea: si el estudio la sube, el paquete que ya estaba abajo también recibe su aviso).
- * Sin clases restantes no avisa.
+ * Sin clases restantes no avisa, y tampoco si otro paquete espera en fila detrás de este (regla 1).
+ * Después acomoda la fila (regla 1): `book`, `acceptOffer` y `moveBooking` pasan todas por aquí.
  */
 export async function insertBooking(
   tx: Tx,
@@ -60,8 +63,11 @@ export async function insertBooking(
     .values({ studentId: p.studentId, classId: p.cls.id, reformerId: p.reformer.id, packageId: p.pkg.id, createdAt: p.now, updatedAt: p.now })
     .returning({ id: booking.id });
   await addMovement(tx, actor, { pkg: p.pkg, studentId: p.studentId, delta: -1, reason: p.reason, bookingId: row.id });
+  // Regla 1: si con esta se le acabaron las clases, el de la fila empieza hoy; si es una clase del de la fila, puede moverlo.
+  await acomodarFila(tx, p.studentId, studioDate(p.now));
   const left = p.pkg.balance - 1;
-  if (p.reason === 'reserva' && p.pkg.classes !== null && left >= 1 && left <= p.rules.pocasClases) {
+  // Con uno en fila detrás no sale «Te quedan pocas clases» (regla 1).
+  if (p.reason === 'reserva' && p.pkg.classes !== null && left >= 1 && left <= p.rules.pocasClases && !(await tieneSiguiente(tx, p.pkg.id))) {
     await notifyStudent(tx, p.studentId, notices.pocasClases(p.pkg.id, left));
   }
   return { bookingId: row.id, reformerId: p.reformer.id, reformerNumber: p.reformer.number, packageId: p.pkg.id };

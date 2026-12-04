@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { cancelKind, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
+import { cancelKind, enFila, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
@@ -47,7 +47,9 @@ export type MiPaquete = {
    * del 10 al 16 de noviembre». `quitada`: la quitó antes de que empezara («Quitaste su pausa antes de que empezara.», C10).
    */
   pausaUsada: { from: string; to: string; quitada: boolean } | null;
-  /** Regla 8: todavía no usa su pausa y no tiene una solicitud en revisión. */
+  /** Espera en fila y todavía no empieza (regla 1): «Después: Paquete 12 clases · Empieza cuando se acabe este…». */
+  enFila: boolean;
+  /** Regla 8: todavía no usa su pausa, no tiene una solicitud en revisión y no espera en fila. */
   puedeCongelar: boolean;
 };
 
@@ -129,6 +131,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     const pausa = pausas.get(p.id) ?? null;
     const pausaUsada =
       pausa?.estado === 'pausa' ? { from: pausa.from, to: pausa.to, quitada: false } : pausa?.estado === 'usada' ? { from: pausa.from, to: pausa.to, quitada: pausa.quitada } : null;
+    const fila = enFila(p, today);
     return {
       id: p.id,
       name: names.find((n) => n.id === p.id)?.name ?? '',
@@ -138,7 +141,8 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       expiresOn: p.expiresOn,
       pausa,
       pausaUsada,
-      puedeCongelar: !pausaUsada && pausa?.estado !== 'revision',
+      enFila: fila,
+      puedeCongelar: !pausaUsada && pausa?.estado !== 'revision' && !fila,
     };
   });
   const sinPaquete = paquetes.length > 0 ? null : pkgs.length === 0 ? 'nunca' : 'vencido';
