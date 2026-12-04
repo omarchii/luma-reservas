@@ -44,6 +44,9 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     await expect(hoja.getByText('Tus movimientos.')).toBeVisible();
     await expect(hoja.getByText(/^Te quedan \d+ de 12 · vence \d+ \w+$/)).toBeVisible();
     await expect(hoja.getByText('Paquete de 12 clases', { exact: true })).toBeVisible();
+    // Con la corrida completa Sofía ya reservó más de cinco: el alta queda detrás de «Ver los N movimientos».
+    const todos = hoja.getByRole('button', { name: /^Ver los \d+ movimientos$/ });
+    if (await todos.count()) await todos.click();
     await expect(hoja.getByText('Recibiste tu paquete de 12 clases')).toBeVisible();
     await expect(hoja.getByText('Reservaste una clase').first()).toBeVisible();
     await expect(hoja.getByText('Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.')).toBeVisible();

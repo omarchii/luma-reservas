@@ -104,6 +104,12 @@ async function main() {
       const paqueteLucia = await grantPackage(db, sistema, { studentId: lucia.id, typeKey: '8' }, ahora);
       await db.insert(creditMovement).values({ packageId: paqueteLucia, studentId: lucia.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: sus 8 clases ya tomadas' });
     }
+    // Paula (solo computadora): su paquete de 8 venció hace 10 días con 5 clases sin usar. Es de sin-clases.alumna.ts,
+    // que mira «Tu paquete venció.» sin palomitas (`fin2c`, «suave», tarea 26).
+    const paula = otra('vencida-compu@prueba.mx', 'Paula');
+    await db.insert(student).values(paula);
+    const paquetePaula = await grantPackage(db, sistema, { studentId: paula.id, typeKey: '8', startsOn: addDays(hoy, -40) }, ahora);
+    await db.insert(creditMovement).values({ packageId: paquetePaula, studentId: paula.id, delta: -3, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: 3 de sus 8 clases tomadas' });
     // Nora nunca ha tenido paquete. Sus pruebas solo miran: la comparten los dos anchos.
     await db.insert(student).values(otra('nunca@prueba.mx', 'Nora'));
 

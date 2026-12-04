@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, SIN_CLASES_CEL, SIN_CLASES_COMPU, abrirUnaClase, esComputadora, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, SIN_CLASES_CEL, SIN_CLASES_COMPU, VENCIDA_COMPU, abrirUnaClase, esComputadora, visit } from './alumna-helpers';
 
 // Capturas de cada pantalla del 2c, para compararlas con referencia-2c (spec, sección 9, «Fidelidad»).
 // Solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git).
@@ -46,10 +46,91 @@ test.describe('con cuenta', () => {
     await abrirUnaClase(page);
     await foto(page, 'elegir-lugar');
   });
+
+  test('la semana que sigue y el menú de coach', async ({ page }) => {
+    await visit(page, '/?vista=semana');
+    const siguiente = page.getByRole('button', { name: 'Semana siguiente' });
+    if (await siguiente.isEnabled()) {
+      await siguiente.click();
+      await foto(page, 'horario-semana-siguiente');
+    }
+    if (!esComputadora(page)) {
+      await visit(page, '/?vista=dia');
+      await page.getByRole('button', { name: 'Elegir coach' }).click();
+      await expect(page.getByRole('menu', { name: 'Ver las clases de' })).toBeVisible();
+      await foto(page, 'menu-coach');
+    }
+  });
+
+  test('Paquetes y «Ver movimientos»', async ({ page }) => {
+    await visit(page, '/paquetes');
+    await foto(page, 'paquetes');
+    await page.getByRole('link', { name: 'Ver movimientos' }).filter({ visible: true }).first().click();
+    await expect(page.getByRole('dialog', { name: /movimientos/ })).toBeVisible();
+    await foto(page, 'movimientos');
+  });
+
+  test('la clase que ya no está en el horario', async ({ page }) => {
+    await visit(page, '/clase/00000000-0000-4000-8000-000000000000');
+    await expect(panel(page).getByText('Esa clase ya no está en el horario.')).toBeVisible();
+    await foto(page, 'clase-ya-no-esta');
+  });
+});
+
+test.describe('quien nunca ha tenido paquete', () => {
+  test.use({ storageState: NUNCA });
+
+  test('Paquetes y el botón apagado', async ({ page }) => {
+    await visit(page, '/paquetes');
+    await foto(page, 'paquetes-sin-paquete');
+    await visit(page, '/');
+    await abrirUnaClase(page);
+    await expect(panel(page).getByRole('button', { name: /Reservar el lugar/ })).toBeDisabled();
+    await foto(page, 'boton-apagado-sin-paquete');
+  });
+});
+
+test.describe('su paquete venció con clases sin usar', () => {
+  test.use({ storageState: VENCIDA_COMPU });
+
+  test('«Tu paquete venció.»', async ({ page }, info) => {
+    test.skip(info.project.name !== 'alumna-computadora', 'Solo computadora');
+    await visit(page, '/');
+    await abrirUnaClase(page);
+    await expect(page.getByRole('dialog', { name: 'Tu paquete venció.' })).toBeVisible();
+    await foto(page, 'paquete-vencio');
+  });
 });
 
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`la primera reserva y sin clases (${ancho})`, () => {
+    test('lugar tomado', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      const opts = { viewport: info.project.use.viewport, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL };
+      const page = await browser.newPage({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU, ...opts });
+      await visit(page, '/');
+      // Como reservar.alumna.ts: un día por ancho que Sofía no usa aquí. Nueva pierde el lugar y no reserva.
+      const url = await abrirUnaClase(page, ancho === 'cel' ? 4 : 5);
+      const p = panel(page);
+      const n = (await p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { pressed: true }).getAttribute('aria-label'))!.match(/Reformer (\d+)/)![1];
+      const otra = await browser.newPage({ storageState: ALUMNA, ...opts });
+      await otra.goto(url);
+      await panel(otra).getByRole('button', { name: new RegExp(`^Reformer ${n}, `) }).click();
+      await panel(otra).getByRole('button', { name: `Reservar el lugar ${n}` }).click();
+      await expect(otra).toHaveURL(/\/hecha$/);
+      await otra.close();
+      await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
+      await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toContainText('Alguien acaba de tomar ese lugar.');
+      await foto(page, 'lugar-tomado');
+      await page.close();
+      // Sofía ya tiene lugar en esa clase: «La clase ya no se puede reservar», caso 5.
+      const sofia = await browser.newPage({ storageState: ALUMNA, ...opts });
+      await sofia.goto(url);
+      await expect(panel(sofia).getByText('Ya tienes lugar en esta clase.')).toBeVisible();
+      await foto(sofia, 'ya-tienes-lugar');
+      await sofia.close();
+    });
+
     test('reserva hecha y lo que sigue', async ({ browser }, info) => {
       test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
       const page = await browser.newPage({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU, viewport: info.project.use.viewport, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL });

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ANCHOS, SIN_CLASES_CEL, SIN_CLASES_COMPU, abrirUnaClase, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, SIN_CLASES_CEL, SIN_CLASES_COMPU, VENCIDA_COMPU, abrirUnaClase, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Sin clases (${ancho})`, () => {
@@ -32,3 +32,24 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
   });
 }
+
+test.describe('Paquete vencido con clases sin usar (compu)', () => {
+  test.describe.configure({ retries: 0 });
+  test.use({ storageState: VENCIDA_COMPU });
+
+  test('«Tu paquete venció.» con su día, sin palomitas ni cuenta (`fin2c`, «suave»)', async ({ page }, info) => {
+    test.skip(info.project.name !== 'alumna-computadora', 'Solo computadora: en celular el aviso es el mismo de siempre');
+    await visit(page, '/');
+    const anotado = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/clase/'));
+    await abrirUnaClase(page);
+    const aviso = page.getByRole('dialog', { name: 'Tu paquete venció.' });
+    await expect(aviso).toBeVisible();
+    // La descripción es lo que oye el lector junto al título.
+    await expect(aviso).toHaveAccessibleDescription(/^Venció el \d{1,2} de [a-z]+\. Elige el siguiente y aparta tu lugar\.$/);
+    await expect(aviso.getByText(/clases tomadas/)).toHaveCount(0);
+    await expect(aviso.getByText('¿Lista para otra ronda?')).toHaveCount(0);
+    await expect(aviso.getByRole('link', { name: 'Ver paquetes' })).toBeVisible();
+    await anotado;
+    await revisarAccesibilidad(page);
+  });
+});
