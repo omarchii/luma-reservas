@@ -1,6 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { setting } from '@/db/schema';
+import { setting, waitlistEntry } from '@/db/schema';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
@@ -78,5 +79,29 @@ describe('cancelar tarde con Ilimitado', () => {
     await expect(joinWaitlist(db, alumna(vero), { studentId: vero, classId: llena }, TARDE)).rejects.toThrow(SIN_CLASE_PARA_ANOTARSE);
     await apagado();
     expect((await joinWaitlist(db, alumna(vero), { studentId: vero, classId: llena }, TARDE)).entryId).toBeTruthy();
+  });
+});
+
+describe('las ofertas de la lista de espera con Ilimitado (couldTake)', () => {
+  /**
+   * Vero espera en la clase llena de las 8 PM del 25 (se anotó antes de cancelar tarde la de las 6 PM). Otra alumna
+   * cancela a tiempo la de las 8 PM y se libera un lugar, por turnos. Devuelve cómo quedó Vero en esa fila.
+   */
+  async function seLibera(gasta: boolean): Promise<string> {
+    if (!gasta) await apagado();
+    const llena = await makeClass(db, studio, '2026-11-25', '20:00');
+    const [otra] = await fillClass(db, llena, NOW);
+    const [{ id }] = await db.insert(waitlistEntry).values({ classId: llena, studentId: vero, status: 'esperando' }).returning({ id: waitlistEntry.id });
+    await cancelBooking(db, alumna(otra.studentId), { studentId: otra.studentId, bookingId: otra.bookingId, expected: 'a_tiempo' }, TARDE);
+    const [e] = await db.select({ status: waitlistEntry.status }).from(waitlistEntry).where(eq(waitlistEntry.id, id));
+    return e.status;
+  }
+
+  it('encendido: la cancelada tarde gasta el día y no se le ofrece el lugar', async () => {
+    expect(await seLibera(true)).toBe('esperando');
+  });
+
+  it('apagado: se le ofrece el lugar', async () => {
+    expect(await seLibera(false)).toBe('ofrecida');
   });
 });

@@ -5399,10 +5399,10 @@ Si `HOLDING` se usa dentro de `core.ts`, ya está importado; si `USES_DAY` ya no
 
 Si en alguno `rules` es un `Pick` sin `ilimitadoTardeGastaDia`, ampliar ese `Pick` (nunca pasar `DEFAULT_BOOKING_RULES` en su lugar). Las pruebas que arman reglas a mano para funciones puras (`{ ilimitadoPorDia: 1 }`) no cambian: esas funciones no leen el ajuste. Buscar también en las pruebas: `grep -rn "usedThatDay(" tests` → si alguna lo llama directo, agregarle `DEFAULT_BOOKING_RULES` como cuarto argumento.
 
-**Para la tarea 26 (al traer el 2c de pantallas):** en `reservas-2c` hay dos usos de `USES_DAY` directo que no ve `tsc` (no cambia su tipo) y que deben pasar a `usesDay(rules)`:
+**Para la tarea 26 (al traer el 2c de pantallas):** en `reservas-2c` hay dos usos de `USES_DAY` directo que no ve `tsc` (no cambia su tipo): el de `clase.ts` pasa a `usesDay(rules)`; el de `movimientos.ts` se queda:
 - `src/lib/alumna/clase.ts` (2c, ~línea 274): la consulta de «canceladas tarde» del Ilimitado usa `inArray(booking.status, USES_DAY)` → `inArray(booking.status, usesDay(rules))`; y su `usedThatDay(db, studentId, cls.localDate)` (~línea 264) → con `rules`. Con el ajuste apagado, la frase de «ya usaste tu clase de hoy» no debe contar la cancelada tarde.
-- `src/lib/alumna/movimientos.ts` (2c, ~línea 174): `USES_DAY.includes(m.status)` → `usesDay(rules).includes(m.status)` (leer las reglas con `getBookingRules` si esa función no las tiene).
-- y `grep -rn "usedThatDay(\|USES_DAY" src` después de la unión: cada `usedThatDay` con `rules`, y ningún `USES_DAY` fuera de `decide.ts` y `core.ts`.
+- `src/lib/alumna/movimientos.ts` (2c, ~línea 174): `USES_DAY.includes(m.status)` **no cambia** (como en la tarea 26): decide el día en que se acabó un paquete **de clases** (`terminadaDe` exige `classes !== null`), y ahí una cancelada tarde siempre gasta una clase. Solo se deja dicho en un comentario.
+- y `grep -rn "usedThatDay(\|USES_DAY" src` después de la unión: cada `usedThatDay` con `rules`, y ningún `USES_DAY` fuera de `decide.ts`, `core.ts` y `movimientos.ts`.
 
 - [ ] **Step 6: Correrlas y verlas pasar.**
 
