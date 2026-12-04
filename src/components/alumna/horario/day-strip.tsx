@@ -12,15 +12,21 @@ export function DayStrip({ days, selected, onSelect }: { days: DayView[]; select
   // El destello de «a-elige» es solo al tocar: no al cargar ni al volver de Semana a Día.
   const [tocado, setTocado] = useState<string | null>(null);
   // El día elegido se trae a la vista al abrir y al cambiar.
+  // Solo se mueve la tira (no la ventana) y solo si se desliza.
+  const tira = useRef<HTMLDivElement>(null);
   const elegido = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    elegido.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const t = tira.current;
+    const el = elegido.current;
+    if (!t || !el || t.scrollWidth <= t.clientWidth) return;
+    t.scrollTo({ left: el.offsetLeft - parseFloat(getComputedStyle(t).paddingLeft) });
   }, [selected]);
   return (
     <div
+      ref={tira}
       role="group"
       aria-label="Días"
-      className="sticky top-0 z-10 -mx-5 flex snap-x snap-proximity scroll-px-5 gap-2 overflow-x-auto bg-background px-5 py-2 [scrollbar-width:none] lg:static lg:m-0 lg:p-0 [&::-webkit-scrollbar]:hidden"
+      className="sticky top-0 z-10 -mx-5 flex snap-x snap-proximity scroll-px-5 gap-2 lg:scroll-px-0 overflow-x-auto bg-background px-5 py-2 [scrollbar-width:none] lg:static lg:-m-1 lg:p-1 [&::-webkit-scrollbar]:hidden"
     >
       {days.map((d) => {
         const on = d.date === selected;
