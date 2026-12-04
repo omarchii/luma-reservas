@@ -27,6 +27,8 @@ describe('la semana por páginas (lectura 29)', () => {
   it('a media semana: los días que ya pasaron, apagados', () => {
     const [s] = semanas({ today: '2026-12-02', hasta: '2026-12-09', days: [dia('2026-12-02')] });
     expect(s.cols.slice(0, 3).map((c) => c.fuera)).toEqual([true, true, false]);
+    // Los de antes de hoy «ya pasaron»; los de después de `hasta` «aún no abren».
+    expect(s.cols.map((c) => c.antes)).toEqual([true, true, false, false, false, false]);
   });
 
   it('con una clase en domingo, la semana trae domingo', () => {

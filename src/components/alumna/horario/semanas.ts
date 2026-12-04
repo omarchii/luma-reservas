@@ -2,7 +2,7 @@ import type { DayView, Horario } from '@/lib/alumna/horario';
 import { DOW, rangeLabel, weekTitle } from '@/lib/alumna/fechas';
 import { addDays, weekdayOf } from '@/lib/booking/time';
 
-export type SemanaCol = { date: string; tag: string; day: number; hoy: boolean; /** Antes de hoy o después de `hasta`: sin clases y apagado. */ fuera: boolean; dia: DayView | null };
+export type SemanaCol = { date: string; tag: string; day: number; hoy: boolean; /** Antes de hoy o después de `hasta`: sin clases y apagado. */ fuera: boolean; /** Dentro de `fuera`: es antes de hoy (ya pasó), no después de `hasta`. */ antes: boolean; dia: DayView | null };
 export type Semana = { nombre: string; eyebrow: string; titulo: string; rango: string; cols: SemanaCol[]; /** Hay días que todavía no se abren. */ falta: boolean };
 
 const NOMBRES = ['Esta semana', 'La semana que sigue', 'En dos semanas'];
@@ -18,7 +18,7 @@ export function semanas(h: Pick<Horario, 'today' | 'hasta' | 'days'>): Semana[] 
   for (let lunes = addDays(primero, -weekdayOf(primero)); lunes <= h.hasta; lunes = addDays(lunes, 7)) {
     const cols = Array.from({ length: domingo ? 7 : 6 }, (_, i) => {
       const date = addDays(lunes, i);
-      return { date, tag: DOW[i], day: Number(date.slice(8)), hoy: date === h.today, fuera: date < h.today || date > h.hasta, dia: porFecha.get(date) ?? null };
+      return { date, tag: DOW[i], day: Number(date.slice(8)), hoy: date === h.today, fuera: date < h.today || date > h.hasta, antes: date < h.today, dia: porFecha.get(date) ?? null };
     });
     const first = cols[0].date;
     const last = cols.at(-1)!.date;
