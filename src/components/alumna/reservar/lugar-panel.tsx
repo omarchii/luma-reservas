@@ -16,6 +16,7 @@ import { aTextLink } from '@/components/alumna/text-link';
 import { cn } from '@/lib/utils';
 import type { Clase } from '@/lib/alumna/clase';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
+import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from './no-puede';
 import { Salon, SalonAviso } from './salon';
 
 /**
@@ -83,10 +84,9 @@ export function useReservar(clase: Clase) {
 export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof useReservar> }) {
   const [coach] = useHorarioParam('coach');
   // Si le ganaron el último lugar el salón se queda (todo ocupado), no pasa a «Esta clase está llena.» (lectura 22).
-  const closed = clase.closed;
+  // Las clases que ya no se pueden reservar no llegan aquí: la hoja y la columna pintan su razón antes (lectura 28).
   // Si la clase se llenó mientras confirmaba, el botón que tenía el foco desaparece: el foco pasa a «Ver el horario».
   const salida = useRef<HTMLAnchorElement>(null);
-  const avisoId = useId();
   const fallaId = useId();
   const llenaId = useId();
   const sinCobroId = useId();
@@ -97,18 +97,6 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
     const frame = requestAnimationFrame(() => salida.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [r.llena]);
-  if (closed) {
-    return (
-      <>
-        <ANotice live>
-          <span id={avisoId}>{closed}</span>
-        </ANotice>
-        <Link ref={salida} aria-describedby={avisoId} href={horarioHref(clase.date, coach)} className={aButton({ variant: 'outline', block: true })}>
-          Ver el horario
-        </Link>
-      </>
-    );
-  }
   const number = r.seats.find((s) => s.id === r.chosen)?.number;
   const aviso = r.llena ? <SalonAviso id={llenaId} lineas={['Alguien tomó el último lugar y la clase se llenó.']} /> : r.tomado ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined;
   return (
@@ -166,6 +154,7 @@ export function LugarRail({ clase }: { clase: Clase }) {
   // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón.
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => titulo.current?.focus(), []);
+  const t = clase.razon ? noPuedeTexto(clase) : null;
   return (
     // Con el botón apagado la columna se aprieta (`.pc-rail:has(.ap-r)`): 16 px entre piezas; los 28 px de arriba y abajo los pone el aside (`shell.tsx`).
     <div className="flex flex-col gap-6 has-[.ap-r]:gap-4">
@@ -187,10 +176,27 @@ export function LugarRail({ clase }: { clase: Clase }) {
           </span>
         </span>
       </div>
-      <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 tracking-normal outline-none">
-        Elige tu lugar
-      </h2>
-      <LugarCuerpo clase={clase} r={r} />
+      {t ? (
+        <>
+          <div className="mt-1 flex flex-col items-center gap-2.5 py-2 text-center">
+            <NoPuedeIcono t={t} />
+            <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">
+              {t.titulo}
+            </h2>
+            <p className="text-(--a-txt2) [text-wrap:balance]">
+              <NoPuedeLead t={t} />
+            </p>
+          </div>
+          <NoPuedeBoton t={t} horario={horarioHref(clase.date, coach)} />
+        </>
+      ) : (
+        <>
+          <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 tracking-normal outline-none">
+            Elige tu lugar
+          </h2>
+          <LugarCuerpo clase={clase} r={r} />
+        </>
+      )}
     </div>
   );
 }

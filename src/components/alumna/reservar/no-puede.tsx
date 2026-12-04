@@ -1,0 +1,59 @@
+import { CalendarDays, Check, Clock, Users, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
+import { aButton } from '@/components/alumna/button';
+import type { Clase, Razon } from '@/lib/alumna/clase';
+import { weekdayDateLabel } from '@/lib/alumna/fechas';
+import { timeLabel } from '@/lib/booking/time';
+import { cn } from '@/lib/utils';
+
+type Texto = { icono: LucideIcon; titulo: string; lead: string[]; boton: string; mia?: boolean };
+
+/** Los textos de cada caso (`NP` de mas-2c.js). `lead` va una frase por renglón. */
+export function noPuedeTexto(c: Pick<Clase, 'razon' | 'time' | 'mine' | 'abreEl'>): Texto {
+  switch (c.razon as Razon) {
+    case 'empezo':
+      return { icono: Clock, titulo: 'Esta clase ya empezó.', lead: [`Empezó a las ${timeLabel(c.time)}.`, 'Elige otra hora.'], boton: 'Ver el horario' };
+    case 'cerro':
+      return { icono: Clock, titulo: 'Ya no se puede reservar.', lead: ['Las reservas de esta clase ya cerraron.', 'Elige otra hora.'], boton: 'Ver el horario' };
+    case 'mia':
+      return { icono: Check, titulo: 'Ya tienes lugar en esta clase.', lead: [`Tu reformer es el ${c.mine}.`, 'Te esperamos.'], boton: 'Ver mi reserva', mia: true };
+    case 'abre':
+      return { icono: CalendarDays, titulo: 'Todavía no se puede reservar.', lead: [`Esta clase se abre el ${weekdayDateLabel(c.abreEl!)}.`, 'Vuelve ese día.'], boton: 'Ver el horario' };
+    case 'llena':
+      // Lectura 28: hasta la tarea 10 del 2e-espera, que la cambia por la lista de espera.
+      return { icono: Users, titulo: 'Esta clase está llena.', lead: ['Elige otra hora.'], boton: 'Ver el horario' };
+    default:
+      return { icono: CalendarDays, titulo: 'Esa clase ya no está en el horario.', lead: ['El estudio la quitó o la cambió de hora.', 'Mira cómo quedó.'], boton: 'Ver el horario' };
+  }
+}
+
+export function NoPuedeIcono({ t }: { t: Texto }) {
+  const Icon = t.icono;
+  return (
+    <span aria-hidden className={cn('grid size-14 shrink-0 place-items-center rounded-full shadow-(--a-card-shadow)', t.mia ? 'bg-ink text-background' : 'bg-(--a-card) text-ink')}>
+      <Icon className="size-6" strokeWidth={1.6} />
+    </span>
+  );
+}
+
+/** Cada frase en su renglón; el espacio antes de un número no parte el renglón (NBSP escapado). */
+export function NoPuedeLead({ t }: { t: Texto }) {
+  return (
+    <>
+      {t.lead.map((l) => (
+        <span key={l} className="block">
+          {l.replace(/ (\d)/g, ' $1')}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** El único botón: a Mis clases si ya tiene lugar; si no, al horario en ese día. */
+export function NoPuedeBoton({ t, horario }: { t: Texto; horario: string }) {
+  return (
+    <Link href={t.mia ? '/mis-clases' : horario} className={aButton({ block: true })}>
+      {t.boton}
+    </Link>
+  );
+}

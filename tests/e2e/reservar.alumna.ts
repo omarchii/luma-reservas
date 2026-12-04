@@ -30,6 +30,27 @@ test.describe('Elegir lugar', () => {
     else await panel(page).getByRole('button', { name: 'Cerrar' }).click();
     await expect(page).toHaveURL(/\/\?dia=\d{4}-\d{2}-\d{2}/);
   });
+
+  test('una clase que ya no existe dice que ya no está en el horario', async ({ page }) => {
+    await visit(page, '/clase/00000000-0000-4000-8000-000000000000');
+    const p = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog');
+    await expect(p.getByText('Esa clase ya no está en el horario.')).toBeVisible();
+    await expect(p.getByRole('link', { name: 'Ver el horario' })).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+
+  test('si ya tiene lugar, «Ver mi reserva»', async ({ page }) => {
+    await visit(page, '/');
+    // Un día que no usan las demás pruebas de Sofía (1 y 2 reservan, 3 es «cerrar», 4 y 5 son «lugar tomado»):
+    // el 6 en celular; en computadora, el 3, que «cerrar» abre sin reservar.
+    const url = await abrirUnaClase(page, esComputadora(page) ? 3 : 6);
+    await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+    await expect(page).toHaveURL(/\/hecha$/);
+    await page.goto(url);
+    await expect(panel(page).getByText('Ya tienes lugar en esta clase.')).toBeVisible();
+    await expect(panel(page).getByRole('link', { name: 'Ver mi reserva' })).toHaveAttribute('href', '/mis-clases');
+    await revisarAccesibilidad(page);
+  });
 });
 
 test.describe('Quien nunca ha tenido paquete', () => {

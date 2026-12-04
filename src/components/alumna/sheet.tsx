@@ -120,7 +120,24 @@ export function ASheet({ open, onClose, size = 'sm', tall = false, children }: A
 }
 
 /** «Paso x de N» si lo lleva, el título en Young Serif de 28 px, el texto de abajo y la ✕ en un círculo carbón si se puede cerrar. */
-export function ASheetHeader({ step, title, lead, compact = false }: { step?: ReactNode; title: ReactNode; lead?: ReactNode; /** 24 px en celular, como las hojas del horario (Elegir lugar, «¿Te recordamos tu clase?»). */ compact?: boolean }) {
+export function ASheetHeader({
+  step,
+  title,
+  lead,
+  compact = false,
+  center = false,
+  icon,
+}: {
+  step?: ReactNode;
+  title: ReactNode;
+  lead?: ReactNode;
+  /** 24 px en celular, como las hojas del horario (Elegir lugar, «¿Te recordamos tu clase?»). */
+  compact?: boolean;
+  /** Todo al centro, con la ✕ arriba a la derecha (la clase que ya no se puede reservar). */
+  center?: boolean;
+  /** Lo que va arriba del título, al centro (su ícono en círculo). */
+  icon?: ReactNode;
+}) {
   const { closable, heading } = useSheet();
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
   // Si ya hay un campo con el foco dentro de la hoja (el código, por ejemplo), no se lo quita.
@@ -134,18 +151,24 @@ export function ASheetHeader({ step, title, lead, compact = false }: { step?: Re
       {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
           `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
       {compact ? null : step}
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-2">
-          {compact ? step : null}
-          <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] tracking-normal text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
-            {title}
-          </Dialog.Title>
-          {lead ? <Dialog.Description className="text-[17px] leading-normal text-(--a-txt2)">{lead}</Dialog.Description> : null}
+      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center pt-3')}>
+        <div className={cn('flex min-w-0 flex-col gap-2', center && 'items-center gap-4 text-center')}>
+          {icon}
+          <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5')}>
+            {compact ? step : null}
+            <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] tracking-normal text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
+              {title}
+            </Dialog.Title>
+            {lead ? <Dialog.Description className={cn('text-[17px] leading-normal text-(--a-txt2)', center && '[text-wrap:balance]')}>{lead}</Dialog.Description> : null}
+          </div>
         </div>
         {closable ? (
           <Dialog.Close
             aria-label="Cerrar"
-            className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
+            className={cn(
+              'grid size-11 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+              center && 'absolute top-0 right-0',
+            )}
           >
             <X aria-hidden className="size-[18px]" />
           </Dialog.Close>
