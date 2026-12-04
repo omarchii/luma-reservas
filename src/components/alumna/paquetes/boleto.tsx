@@ -26,8 +26,8 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
     <div className="flex flex-col gap-3">
       <div className="relative overflow-hidden rounded-[20px] bg-(--a-card) shadow-(--a-card-shadow)">
         {/* Las muescas (`.pase.mue::before/::after`): la de abajo solo sin pie. */}
-        <i aria-hidden className="absolute top-[-8px] left-[88px] size-4 rounded-full bg-background" />
-        {v.pie.length === 0 ? <i aria-hidden className="absolute bottom-[-8px] left-[88px] size-4 rounded-full bg-background" /> : null}
+        <i aria-hidden className="absolute z-[1] top-[-8px] left-[88px] size-4 rounded-full bg-background" />
+        {v.pie.length === 0 ? <i aria-hidden className="absolute z-[1] bottom-[-8px] left-[88px] size-4 rounded-full bg-background" /> : null}
         <div aria-label={v.aria} role="group" className="flex items-stretch gap-3.5">
           <span
             aria-hidden

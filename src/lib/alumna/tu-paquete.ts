@@ -104,7 +104,7 @@ const vacia: Pick<TuPaqueteVista, 'acento' | 'copo' | 'apagado' | 'renglones' | 
 /** Lo que oye el lector de pantalla: el número con su título y lo de abajo. Sin paquete, sin el 0 (revisión del plan, 26). */
 function ariaDe(v: Omit<TuPaqueteVista, 'aria'>, sin: boolean): string {
   if (sin) return `Tu paquete: aún sin paquete. ${v.sub}`;
-  return `Tu paquete: ${v.big === null ? v.titulo.replace(/^Paquete /, '').toLowerCase() : `${v.big} ${v.titulo}`}, ${v.sub}${v.acento ?? ''}`;
+  return `Tu paquete: ${v.big === null ? v.titulo.replace(/^Paquete /, '').toLowerCase() : `${v.big} ${v.titulo}`}, ${v.sub.charAt(0).toLowerCase()}${v.sub.slice(1)}${v.acento ?? ''}`;
 }
 
 /** Los textos del boleto (`PAQ` de mas-comp.js y mas-2c.js) y lo que lleva su pie (F2). */

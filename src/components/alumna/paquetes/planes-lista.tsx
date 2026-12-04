@@ -11,7 +11,7 @@ export function Sello({ className }: { className?: string }) {
 export function SinPaquetes() {
   return (
     <div className="flex items-center gap-3.5 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)">
-      <span aria-hidden className="mt-0.5 grid size-6 shrink-0 place-items-center">
+      <span aria-hidden className="grid size-6 shrink-0 place-items-center">
         <Layers className="size-5" strokeWidth={1.6} />
       </span>
       <span className="flex flex-col gap-0.5">
