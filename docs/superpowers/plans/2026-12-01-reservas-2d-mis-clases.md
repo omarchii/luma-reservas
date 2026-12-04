@@ -16,6 +16,8 @@
 
 **Puesto al día el 2026-12-04 con las pantallas dibujadas** (Opus en high): la sección «Las pantallas dibujadas del 2d» trae lo que se confirmó contra el código, las decisiones del usuario, el orden y los modelos, y las tareas 18 a 28 nuevas más las 12 a 17 con sus pasos y su código. La spec 2A ya trae el cambio (`85652a2`). Cada fragmento de tareas termina con sus «Cambios al acuerdo» y sus «Dudas»: leerlos antes de empezar esas tareas.
 
+**Corregido el 2026-12-04 con la revisión (`research\revisiones\plan-2d-pantallas-2026-12-04.md`) y las respuestas del usuario** (Opus en high): los 3 que bloqueaban, los 10 que convenía y los 10 menores. Lo que cambió, en corto: las pantallas llaman a los textos de la 24 con la forma que la 24 deja; la pausa aceptada que todavía no empieza tiene su estado («Pausa aceptada»); Congelar dice si quitó su pausa antes de que empezara; cambiar de clase puede tomar la clase nueva de cualquiera de sus paquetes (regla nueva, tarea 22); el saldo del menú, `cancelClass` y el panel saben de la fila y de la pausa única (tareas 19 y 20); las pruebas de navegador de la 12 y la 13 usan sus propias alumnas desde el principio y la 17 las extiende. Cómo quedó cada hallazgo está al final del informe.
+
 ## Avance de la ejecución (2026-12-01)
 
 **El servidor del 2d (tareas 1 a 11) está listo y probado.** Las tareas 1 a 10 se unieron a `reservas-2` en `21dfab7` (2026-12-01). La 11 se terminó el 2026-12-02 con el 2c ya unido y se une al cerrar esta sesión: eso cumple **C6**. Faltan las reglas nuevas del dibujo (18 a 25) y las pantallas (26 a 28 y 12 a 17), que esperan al 2c unido.
@@ -185,14 +187,14 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 9. **Mes a mes** va del mes de su primera clase tomada al mes de hoy, con los meses en cero. La pantalla decide cuántos enseña.
 10. **Sin «Tu ritmo» ni «Tu noviembre».** La spec lo quitó («Sin Tu ritmo»); el prototipo de celular lo cambió por el calendario del mes. Manda la spec.
 11. **La meta se celebra una vez.** Cuenta lo que dejó el reloj en la bandeja (`meta:<n>`), no la cuenta de tomadas: si el pase de lista (2B) cambia una tomada a falta, la meta ya celebrada no se quita ni se repite. Si logró dos metas de golpe, se celebra la más alta. Al tocar «Seguir», se anota la que vio (con tope en la más alta lograda: un número inventado no apaga las siguientes).
-12. **Estados de la pausa en Mis clases**, por paquete (de cada paquete vigente, lectura 6): «En revisión» mientras haya una en revisión; si no, «En pausa» desde que se acepta hasta su último día; si no, «No se pudo» si la última solicitud de ese paquete no se aceptó y no ha tocado «Entendido». «No se pudo» no se va solo (así está en el prototipo); por eso la columna `seen_at`. Como en el prototipo, «En revisión» nombra las clases de esas fechas que siguen reservadas (las que regresarían) y «En pausa» las que regresaron. «Vencería el…» de «En revisión» es lo que pasaría si se acepta hoy: si la pausa ya empezó, cuenta desde hoy, como `resolveFreeze`.
-13. **Congelar con varios paquetes vigentes:** el servidor da cada uno con lo suyo (días usados, días que quedan, reservas que regresarían); cómo elige uno lo dibuja Fable. **«Congelar» se puede pedir según la regla 8**: le quedan días y ese paquete no tiene una solicitud en revisión, aunque tenga a la vista una pausa aceptada o «No se pudo» (la spec deja usar los 15 días en varias pausas). En el prototipo el estado ocupaba el lugar del botón; cómo se ven los dos juntos lo dibuja Fable.
+12. **(Reemplazada por H1, 2026-12-04: ver «Decisiones del usuario (2026-12-04)» y la tarea 19; los estados son en revisión, pausa aceptada que no empieza, en pausa, no se pudo y ya la usó.)** **Estados de la pausa en Mis clases**, por paquete (de cada paquete vigente, lectura 6): «En revisión» mientras haya una en revisión; si no, «En pausa» desde que se acepta hasta su último día; si no, «No se pudo» si la última solicitud de ese paquete no se aceptó y no ha tocado «Entendido». «No se pudo» no se va solo (así está en el prototipo); por eso la columna `seen_at`. Como en el prototipo, «En revisión» nombra las clases de esas fechas que siguen reservadas (las que regresarían) y «En pausa» las que regresaron. «Vencería el…» de «En revisión» es lo que pasaría si se acepta hoy: si la pausa ya empezó, cuenta desde hoy, como `resolveFreeze`.
+13. **(Reemplazada por H1, 2026-12-04: una sola pausa por paquete; «Congelar» se ofrece si el paquete no la ha usado, no está en fila y no tiene una en revisión.)** **Congelar con varios paquetes vigentes:** el servidor da cada uno con lo suyo (días usados, días que quedan, reservas que regresarían); cómo elige uno lo dibuja Fable. **«Congelar» se puede pedir según la regla 8**: le quedan días y ese paquete no tiene una solicitud en revisión, aunque tenga a la vista una pausa aceptada o «No se pudo» (la spec deja usar los 15 días en varias pausas). En el prototipo el estado ocupaba el lugar del botón; cómo se ven los dos juntos lo dibuja Fable.
 14. **Nombres de coach:** el servidor da el nombre completo y el id de la coach. Las pantallas lo pasan por `coachViews` del 2c (nombre corto y foto), igual que el horario.
 15. **Avisos:** este paquete no crea avisos nuevos. Los que ya escriben las reglas del 2a (reserva cambiada, pausa aceptada o no) se quedan como están, con sus claves, que el 2e lee.
 16. **«Otro» lleva su texto** (decidido por el usuario el 2026-12-01: «así saben si es algo válido o no»). Con «Otro», el texto es obligatorio, de 1 a 140 letras, sin espacios de sobra al principio ni al final; con «Viaje» o «Enfermedad» no se guarda texto aunque llegue. Lo ve el equipo al contestar la pausa (tarea 7) y ella en «En revisión». Como puede traer algo de salud aunque no se le pida, va con la regla de los datos de salud (arriba) y debajo del campo dice «No hace falta que nos des detalles de salud.». Quién del equipo ve las pausas lo decide el carril del panel.
 17. **Una pausa puede pasar del vencimiento** (decidido por el usuario el 2026-12-01). El primer día puede ser hasta el día que vence el paquete; el último puede caer después, y el vencimiento se recorre todos los días pedidos. Ejemplo: paquete al 23 de diciembre, pausa del 20 al 30 → vence el 3 de enero. Empezar el 24 no se puede. Así está en el 2a; el calendario de Fable sigue esta regla (tarea 16). Su texto pasa a «La pausa tiene que empezar a más tardar el día que vence tu paquete.» (decía «antes de que venza», que no es lo que hace; tarea 3). Si el equipo la contesta después del vencimiento, ya no se puede aceptar (`resolveFreeze` del 2a); el panel lo dice antes de que lo intenten (`noSePuede`, tarea 7) y la duda quedó para las dueñas en la sección 11.
 18. **Sin «Deshacer»** (decidido por el usuario el 2026-12-01). Lo que no tiene vuelta se pregunta antes de hacerlo: cancelar abre su ventana (lectura 1) y cambiar de clase pide tocar «Cambiar a esta clase · lugar {n}» después de elegirla. Cambiar de lugar no pregunta: si se equivoca, elige otro.
-19. **Las horas de la ventana de tarde se cuentan hacia abajo** (revisión C4): «Faltan 5 h para tu clase» con 5 h 31 min, «Falta 1 h…» con 1 h y algo, y «Falta menos de 1 h…» con menos. El prototipo redondeaba, y con 5 h 31 min decía «Faltan 6 h» junto a «Ya faltan menos de 6 horas». Es la única diferencia con su texto; va en el commit.
+19. **(Reemplazada por el dibujo, 2026-12-04: la ventana de tarde dice «Faltan menos de 6 horas: sí se usa de tu paquete.» sin contar horas; tarea 24.)** **Las horas de la ventana de tarde se cuentan hacia abajo** (revisión C4): «Faltan 5 h para tu clase» con 5 h 31 min, «Falta 1 h…» con 1 h y algo, y «Falta menos de 1 h…» con menos. El prototipo redondeaba, y con 5 h 31 min decía «Faltan 6 h» junto a «Ya faltan menos de 6 horas». Es la única diferencia con su texto; va en el commit.
 20. **Toda acción que cambia lo que se ve en Mis clases o en el armazón llama `refresh()`** (revisión, menor 6): cancelar, cambiar de lugar o de clase, pedir y retirar una pausa, y «Entendido». «Seguir» en la meta no: la ventana se cierra sola y la siguiente carga ya no la trae.
 
 ## Dudas para el usuario
@@ -203,6 +205,8 @@ Salieron al comparar el prototipo con la spec. No frenan el servidor; si no se c
 2. **Una pausa que pasa del vencimiento.** El calendario del prototipo no dejaba tocar días después del vencimiento. **Decidido por el usuario el 2026-12-01: la regla se queda como en el 2a** (lectura 17) y el calendario la sigue.
 3. **«Otro» con su texto.** En computadora, «Otro» abría un campo «Cuéntanos en pocas palabras»; en celular no. **Decidido por el usuario el 2026-12-01: con texto** (lectura 16): columna `freeze_request.reason_note` (tarea 1) y su regla (tarea 3).
 4. **«Pausar mis avisos esos días».** Una casilla del prototipo que no está en la spec. **Decidido por el usuario el 2026-12-01: no.**
+5. **Fila más pausa (revisión C6).** Si el primer paquete está en pausa y el que va detrás lo alcanza (empieza por fecha), puede reservar con el segundo en días de pausa, mientras «En pausa» dice «no puedes reservar». **Decidido por el usuario el 2026-12-04: que lo vea Fable;** el texto no cambia por ahora y va en el paso de fidelidad de la tarea 17.
+6. **Cambiarse a una clase después del vencimiento del primero con otro en fila (revisión, menor 8).** **Decidido por el usuario el 2026-12-04: regla nueva.** Cambiar de clase ya no exige el mismo paquete: la clase nueva se toma del paquete que toque, como al reservar (tarea 22).
 
 ## Correcciones para la spec 2A
 
@@ -212,9 +216,9 @@ Se pasan a la spec en la tarea 17, después de unir `reservas-2`, para no chocar
 2. **Sección 5, «Tu clase»:** faltando menos de 6 horas, se puede cambiar de lugar y cancelar; cambiar de clase, no (lectura 4). Depende de lo que respondan las dueñas (la duda ya está en la sección 11, commit de este plan).
 3. **Sección 5, Tu camino:** «desde cuándo» es el día de su primera clase tomada (lectura 7).
 4. **Sección 4, regla 4:** «Siempre pregunta» y, si al confirmar ya es tarde y se le preguntó a tiempo, no cancela y vuelve a preguntar (lectura 1).
-5. **Sección 5, congelar, y sección 6 (`freeze_request`):** «Otro» lleva un texto corto obligatorio que ve el equipo, y debajo «No hace falta que nos des detalles de salud.» (lectura 16). En la regla 8: el primer día de la pausa puede ser hasta el día que vence; el último puede caer después (lectura 17).
+5. **Sección 5, congelar, y sección 6 (`freeze_request`):** «Otro» lleva un texto corto obligatorio que ve el equipo, y debajo «No hace falta que nos des detalles de salud.» (lectura 16). En la regla 8: el primer día de la pausa puede ser hasta el día que vence; el último puede caer después (lectura 17). (Lo de usar los 15 días en varias pausas quedó reemplazado por H1, 2026-12-04: una sola pausa por paquete; la spec ya lo dice desde `85652a2`.)
 6. **Sección 5, avisos de abajo:** sin «Deshacer»; cancelar y cambiar de clase preguntan antes (lectura 18).
-7. **Sección 5, Mis clases:** «tu paquete a la derecha» → «tus paquetes vigentes, cada uno con su saldo, su vencimiento y su estado de pausa; casi siempre es uno» (lectura 6). Y «Congelar» se ofrece mientras le queden días y no tenga una solicitud en revisión (lectura 13).
+7. **Sección 5, Mis clases:** «tu paquete a la derecha» → «tus paquetes vigentes, cada uno con su saldo, su vencimiento y su estado de pausa; casi siempre es uno» (lectura 6). ~~Y «Congelar» se ofrece mientras le queden días y no tenga una solicitud en revisión (lectura 13).~~ Reemplazado por H1 (2026-12-04): «Congelar» se ofrece si el paquete no usó su pausa, no está en fila y no tiene una en revisión.
 
 ## Nombres que deja este paquete
 
@@ -226,8 +230,8 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `freezeRequest.seenAt` | `src/db/schema/booking.ts` (`seen_at`) | Cuándo tocó «Entendido» en «No se pudo». |
 | `freezeRequest.reasonNote`, `REASON_NOTE_MAX`, `reasonNote` en `requestFreeze` | `src/db/schema/booking.ts` (`reason_note`), `src/lib/booking/decide.ts`, `src/lib/booking/freeze.ts` | El texto de «Otro» (lectura 16). |
 | `CancelChangedError`, `expected` en `cancelBooking` | `src/lib/booking/cancel.ts` | El seguro de cancelar (lectura 1). |
-| `spanDays`, `pausedDays`, `REASON_NOTE_MAX`, `acceptProblem`, `fitsSamePackage` | `src/lib/booking/decide.ts` | Días de una pausa, días ya pausados de un paquete, el tope del texto de «Otro», por qué ya no se puede aceptar una pausa (lo usan `resolveFreeze` y el panel) y si una clase cabe en el mismo paquete al cambiarse (tarea 11). |
-| `listFreezeRequests` (con `noSePuede`), `countPendingFreezes`, `FREEZE_STATUSES`, tipo `FreezeForTeam` | `src/lib/booking/freeze-list.ts` | **Para el panel:** las solicitudes de pausa con lo que hace falta para contestarlas, si todavía se pueden aceptar y cuántas faltan. |
+| `spanDays`, `pausedDays`, `REASON_NOTE_MAX`, `acceptProblem`, ~~`fitsSamePackage`~~ | `src/lib/booking/decide.ts` | Días de una pausa, días ya pausados de un paquete, el tope del texto de «Otro» y por qué ya no se puede aceptar una pausa (lo usan `resolveFreeze` y el panel; con `usada`, H1, desde la tarea 19). `fitsSamePackage` (tarea 11) **se quita en la tarea 22**: con la regla nueva del 2026-12-04 la clase nueva se toma de cualquiera de sus paquetes. |
+| `listFreezeRequests` (con `noSePuede`), `countPendingFreezes`, `FREEZE_STATUSES`, tipo `FreezeForTeam` | `src/lib/booking/freeze-list.ts` | **Para el panel:** las solicitudes de pausa con lo que hace falta para contestarlas, si todavía se pueden aceptar y cuántas faltan. Desde la tarea 19 (revisión C5), `FREEZE_STATUSES` trae `'quitada'` y `diasQuedan` es 0 si el paquete ya usó su pausa. |
 | `pausaPreview`, `ultimoDiaPosible`, tipos `PausaPreview`, `ReservaEnPausa` | `src/lib/alumna/pausa.ts` (puro) | La vista previa de una pausa. |
 | `cancelDialog`, `cancelToast`, `lugarToast`, `celebracionTexto`, `enLetras`, `diaMesLargo`, `horarioTexto`, `pausaResumen`, `MOTIVOS`, `OTRO_TEXTO` | `src/lib/alumna/mis-clases-textos.ts` (puro) | Los textos que dependen de datos. |
 | `loadCongelar`, `loadPausas(db, studentId, now)`, `pedirPausa`, `retirarPausa`, `entendidoPausa`, tipos `Pausa`, `PaqueteCongelable` | `src/lib/alumna/congelar.ts` | Congelar y los estados de la pausa, con las clases que siguen reservadas o que regresaron. |
@@ -250,15 +254,21 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `liftFreeze` | `src/lib/booking/freeze.ts` | Quitar la pausa (H1, H6). |
 | `usedThatDay(db, studentId, localDate, rules, exceptBookingId?)` | `src/lib/booking/` | Firma nueva: recibe las reglas (tarea 21). |
 | `ilimitadoTardeGastaDia` | `bookingRulesSchema` (ajuste, arranca en `true`) | Cancelar tarde con Ilimitado gasta la clase del día (H9). |
-| `pickPackageAfterHolds(…, today)` | `src/lib/booking/decide.ts` | Sexto parámetro `today` (tarea 20). |
-| `fueraDelPaquete`; `Cambio.fuera`; `CambiarClaseResult` `hecho` con `bookingId` y `ganado` | `src/lib/booking/decide.ts`, `src/lib/alumna/cambiar-clase.ts` (tarea 22) | Por qué una clase queda fuera y el cambio con el lugar ganado (H10). |
-| `Meta.clase`, `Celebracion.clase` | `src/lib/alumna/camino.ts`, `metas.ts` (tarea 23) | La clase de cada sello y de la meta (H11, H12). |
-| `quitarPausa`, `Pausa` con `'usada'`, `sigue` y `venceSiQuita`; `PaqueteCongelable` con `usada` y `enFila` | `src/lib/alumna/congelar.ts` (tarea 19) | Quitar la pausa y sus estados. |
-| `MiPaquete.pausaUsada`, `enFila`, `porVencer`; `MiClase.ilimitado`; `MisClases.vencio` y `reglas` con `cancelarHoras`, `ilimitadoTardeGastaDia`, `venceAvisoDias` e `ilimitadoPorDia` | `src/lib/alumna/mis-clases.ts` (tarea 24) | Lo que leen las pantallas. |
-| `cancelDialog` (firma nueva), `CANCEL_YA_TARDE`, `pausaTextos`, `quitarTextos`, `quitarToast`, `cambioGanadoTexto`, `filaTexto`, `caminoFaltaTexto`, `vencioTexto` | `src/lib/alumna/mis-clases-textos.ts` (tarea 24) | Los textos nuevos del dibujo. |
+| `pickPackageAfterHolds(…, today, bookedDates = {})` | `src/lib/booking/decide.ts` | Sexto parámetro `today` y séptimo `bookedDates` (fechas ya reservadas por paquete), para simular la fila como `filaFechas` (tarea 20; revisión, menor 3). |
+| `fechasEnFila(db, studentId, pkgs, today)`, `paquetesAlSoltar(pkgs, { packageId, date }, today, bookedDates)` | `src/lib/booking/fila.ts` (tareas 20 y 22) | Las fechas reservadas de los paquetes que pueden moverse, y cómo quedan sus paquetes si suelta una clase (puro; lo usa `loadCambio`). |
+| `fueraDelPaquete(packages, date, usedThatDay, rules, today)`; `Cambio.fuera`; `CambiarClaseResult` `hecho` con `bookingId`, `ganado` y `paquete` | `src/lib/booking/decide.ts`, `src/lib/alumna/cambiar-clase.ts` (tarea 22) | Por qué una clase no cabe en ninguno de sus paquetes, y el cambio con el lugar ganado y de qué paquete se tomó (H10 y la regla nueva). |
+| tipo `MoveResult` (`BookResult` con `paquete: 'mismo' \| 'siguiente' \| 'otro'`) | `src/lib/booking/move.ts` (tarea 22) | Lo que devuelve `moveBooking`. |
+| `Meta.clase`, `Celebracion.clase`, tipo `ClaseDeMeta` | `src/lib/alumna/camino.ts`, `metas.ts` (tarea 23) | La clase de cada sello y de la meta (H11, H12). |
+| `quitarPausa`, `Pausa` con `'usada'` (y su `quitada: boolean`), `sigue` y `venceSiQuita`; `PaqueteCongelable` con `usada` y `enFila` | `src/lib/alumna/congelar.ts` (tarea 19) | Quitar la pausa y sus estados. `quitada`: la quitó antes de que empezara (revisión C10). |
+| `MiPaquete.pausaUsada` (`{ from, to, quitada }`), `enFila`, `porVencer`; `MiClase.ilimitado`; `MisClases.vencio` y `reglas` con `cancelarHoras`, `ilimitadoTardeGastaDia`, `venceAvisoDias` e `ilimitadoPorDia` | `src/lib/alumna/mis-clases.ts` (tarea 24) | Lo que leen las pantallas. |
+| `cancelDialog(kind, ilimitado, tardeGasta, cancelarHoras, date, today)` (con `icono`), `CANCEL_YA_TARDE`, `pausaTextos(p, today)`, `pausaAceptadaTexto`, `usadaTexto`, `quitarTextos(venceSiQuita, sinEmpezar)`, `quitarToast`, `RETIRADA_TOAST`, `cambioGanadoTexto` (`{ aviso, boton }`), `cambioLlenaTexto`, `cambioErrorTexto`, `cambioPaqueteTexto`, `cambioToast(c, today, paquete)`, `filaTexto` (`{ titulo, detalle }`), `caminoFaltaTexto(faltan, siguiente, ultima)`, `porVencerTexto`, `vencioTexto`, `topePausaTexto`, `vencePausaTexto`, `diasPausaTexto`, `venceriaTexto`, `regresanTexto`, `selloTexto` | `src/lib/alumna/mis-clases-textos.ts` (tareas 23 y 24) | Los textos nuevos del dibujo y de las respuestas del usuario a la revisión. Las pantallas no los repiten. |
 | `quitarPausaAction({ requestId })` | `src/app/alumna/_acciones/mis-clases.ts` | Quitar la pausa. |
 | `Copo`, `COPO_D` | `src/components/alumna/copo.tsx` (tarea 28) | El copo nuevo (H16). |
-| `AvisoListo`, tipo `Aviso`; `mis-clases-vista.ts` | `src/components/alumna/mis-clases/`, `src/lib/alumna/` (tarea 12) | El aviso de «listo» (H17) y la vista de Mis clases. |
+| `diaLargo`, `diaCorto`, `claseEstado`, `tuClaseTarde`, `notaCambia`, `lugarGanado`, `lugarFalla`, `paquetesVista(mis, today)`, `enPausaHoy`, `vacio`, tipos `PausaAccion`, `PaqueteVista` | `src/lib/alumna/mis-clases-vista.ts` (tarea 12, puro) | Lo que pinta Mis clases. |
+| `MisClasesVista`, `TuClase`, `TuClaseDatos`, `QuitarPausa`, `CancelarVentana`, `PaqueteCelular`, `PaqueteColumna`, `CaminoLinea`, `AvisoListo`, tipo `Aviso`, `ProximaCelular`, `DespuesCelular`, `ClaseBoleto`, `SinClases` | `src/components/alumna/mis-clases/` (tareas 12 y 13) | Las piezas de Mis clases. |
+| `deAhoraTexto`, `diaCorto`, `yaEsTexto`; `AvisoAlVolver`, `dejarAviso`; `CambioEncabezado`, `CambioRail`, `CambioLugarRail`, `CambioLugarSheet` | `src/lib/alumna/cambio-vista.ts`, `src/components/alumna/aviso-al-volver.tsx`, `src/components/alumna/mis-clases/` (tarea 14) | Cambiar a otra clase. |
+| `camino-vista.ts` (`sellosVista`, `porMes`, `LO_TUYO_DESDE`…), `calendario-pausa.ts` (`tocarDia`, `alertaTexto`, `resumenPausa`, `estadoCongelar`…) | `src/lib/alumna/` (tareas 15 y 16, puros) | Tu camino y Congelar. |
+| `aireDelError`; `auth2d`, `CORREOS_2D`, `datos2d` | `tests/e2e/alumna-helpers.ts` (tareas 27, 12 y 17) | Las pruebas de navegador del 2d: el aire del error (H15) y las alumnas del 2d (revisión C9). |
 | Rutas `/mis-clases`, `/mis-clases/cambiar/[bookingId]` y `/[classId]`, `/mis-clases/camino`, `/mis-clases/camino/lista`, `/congelar` | `src/app/alumna/(app)/` | Las pantallas del 2d. `?clase=`, `?cancelar=` y `?quitar=pausa` abren sus ventanas en Mis clases. |
 
 ## Archivos
@@ -3399,6 +3409,14 @@ git commit -m "Cambiar de clase desde la app: qué fechas le sirven y el cambio 
 5. H10 como el dibujo: con el lugar ganado, el cambio se hace con el sugerido.
 6. H3 se hace aquí, en el 2d, **después de unir el 2c** (tarea 26): si se hiciera en el 2c, sus botones llevarían a `/mis-clases`, que da 404 hasta la tarea 12.
 
+**Respuestas del usuario a la revisión (2026-12-04)**, ya aplicadas en las tareas:
+
+7. **Pausa aceptada que todavía no empieza** (revisión C3): estado «Pausa aceptada» y «Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.» (con un solo día, «El 8 de diciembre. Ese día no corre y no podrás reservar.»), en Mis clases, en Congelar y en el boleto de Paquetes (que pierde «En pausa desde el 8 dic»). Si la quita antes de que empiece: «Tu paquete vuelve a vencer el 30 de diciembre.» en lugar de «Tus días vuelven a correr desde hoy…». Tareas 24, 12, 16 y 26.
+8. **Congelar después de quitar la pausa antes de que empezara** (revisión C10): «Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.». Tareas 19, 24, 16 y 17.
+9. **Fila más pausa** (revisión C6): que lo vea Fable en la fidelidad (tarea 17); el texto no cambia.
+10. **Cambiar de clase ya no exige el mismo paquete** (revisión, menor 8; regla nueva). La clase nueva puede caer en cualquiera de sus paquetes, el de la fila incluido: la vieja regresa a su paquete y la nueva se toma del que toque, igual que al reservar. Solo a tiempo (equivale a cancelar a tiempo y reservar). «Esa clase queda fuera de tu paquete…» solo sale si ninguno sirve; con varios, «tus paquetes». Si la clase nueva sale de otro paquete, el aviso lo dice: «…se toma de tu siguiente paquete». Tarea 22 (servidor), 24 (texto) y 14 (pantalla); la spec se cambia en la tarea 22.
+11. **Lo que la revisión dejaba resolver con su recomendación** queda decidido así: el panel sabe de H1 (C5, tarea 19); `cancelClass` reacomoda la fila (C2, tarea 20); el saldo del menú sabe de la fila (C1, tarea 20); «mientras lo pensabas» con Ilimitado usa la ventana de tarde de siempre y lo mira Fable (B1 del fragmento B, tarea 13 y fidelidad de la 17); B2 a B5, C1, C3, C4 y D3 a D7 como están; D1 y D2, que lo diga Fable en la fidelidad.
+
 ### Orden y modelos
 
 | Tarea | Qué | Modelo | Espera a |
@@ -3407,7 +3425,7 @@ git commit -m "Cambiar de clase desde la app: qué fechas le sirven y el cambio 
 | 19 | H1 una pausa por paquete y quitar la pausa (H6) | Opus high | 18 |
 | 20 | H2 los paquetes en fila | Opus high (xhigh si el usuario lo aprueba) | 19 |
 | 21 | H9 el ajuste del Ilimitado al cancelar tarde | Opus high | 18 |
-| 22 | H10 cambiar de clase con el lugar ganado | Opus high | 21 |
+| 22 | H10 cambiar de clase con el lugar ganado y en cualquiera de sus paquetes (regla nueva del 2026-12-04) | Opus high | 20 y 21 |
 | 23 | H11 y H12 la clase de cada sello y de la meta | Opus high | — |
 | 24 | Lecturas y textos de Mis clases | Opus high | 19 a 23 |
 | 25 | Revisión del servidor (agente aparte) | Opus high | 18 a 24 |
@@ -3439,7 +3457,7 @@ Cada tarea se revisa contra la spec en agente aparte (Opus, high). Van en fila e
 | H7 | 12 |
 | H8 | 12 |
 | H9 | 21 (ajuste), 24 (textos) y 13 |
-| H10 | 22 (servidor) y 14 |
+| H10 | 22 (servidor, con la regla nueva de cambiar de clase) y 14 |
 | H11, H12 | 23 (servidor) y 15 |
 | H13 | 15 |
 | H14 | 19 y 24 (lecturas y textos) y 16 |
@@ -3595,6 +3613,14 @@ ALTER TABLE "student_package" ALTER COLUMN "validity_days" SET NOT NULL;--> stat
 
 El `UPDATE` tiene que empezar exactamente con `UPDATE "student_package"`: la prueba lo busca así. `follows_id` queda vacío en todos: ningún paquete de antes espera en fila.
 
+**Ojo (revisión, menor 1):** el relleno está escrito a mano. Si alguien borra esta migración y la vuelve a generar con `drizzle-kit`, el relleno se pierde y en producción falla el `NOT NULL`. En la primera línea del `.sql` (no junto al `UPDATE`: la prueba busca la sentencia que empieza con `UPDATE`), dejar este comentario:
+
+```sql
+-- Relleno escrito a mano (plan del 2d, tarea 18): si se vuelve a generar esta migración, copiar otra vez estas tres sentencias.
+```
+
+La prueba `relleno()` de este paso lo atrapa (falla si el `UPDATE` no está), pero el comentario avisa antes de llegar a ella.
+
 - [ ] **Step 4: `PackageView` y `loadPackages`.** En `src/lib/booking/decide.ts`, en `PackageView`, después de `pauses`:
 
 ```ts
@@ -3673,7 +3699,8 @@ Regla 8 nueva: una sola pausa por paquete (una aceptada la gasta aunque se quite
 
 **Files:**
 - Modify: `src/lib/booking/decide.ts` (`freezeProblem`, `liftPreview`)
-- Modify: `src/lib/booking/freeze.ts` (`requestFreeze`, `liftFreeze`)
+- Modify: `src/lib/booking/freeze.ts` (`requestFreeze`, `liftFreeze`, `resolveFreeze` con H1)
+- Modify: `src/lib/booking/freeze-list.ts` (el panel sabe de H1: `quitada`, `diasQuedan`, `noSePuede`; revisión C5)
 - Modify: `src/lib/alumna/pausa.ts` (el tipo de `pausaPreview`)
 - Modify: `src/lib/alumna/congelar.ts` (`Pausa`, `loadPausas`, `PaqueteCongelable`, `loadCongelar`, `quitarPausa`)
 - Modify: `src/lib/alumna/mis-clases.ts` (`MiPaquete.pausaUsada`, `puedeCongelar`)
@@ -3693,7 +3720,7 @@ Regla 8 nueva: una sola pausa por paquete (una aceptada la gasta aunque se quite
 | `tests/alumna-congelar.test.ts` «aceptada: en pausa hasta su último día…» | `toEqual` sin `sigue` ni `venceSiQuita`; al otro día, nada | con `sigue` y `venceSiQuita`; al otro día, `usada` |
 | `tests/alumna-mis-clases.test.ts` «con una pausa aceptada y días que le quedan, todavía puede pedir otra» | `diasPausaQuedan: 10, puedeCongelar: true` | «con una pausa aceptada ya no puede pedir otra»: `pausaUsada` con sus fechas, `puedeCongelar: false` |
 | `tests/alumna-mis-clases.test.ts:85` | `diasPausaQuedan: 15` | `pausaUsada: null` |
-| `tests/booking-freeze-list.test.ts` «las ya contestadas…» | acepta `a` y después pide `b` | se pide y se rechaza `b` primero, después se acepta `a` (mismos números) |
+| `tests/booking-freeze-list.test.ts` «las ya contestadas…» | acepta `a` y después pide `b`; `diasQuedan: 12` | se pide y se rechaza `b` primero, después se acepta `a`; `diasUsados: 3`, `diasQuedan: 0` (el paquete ya usó su pausa; revisión C5) |
 
 Las pruebas de `freezeProblem` con `usedDays: 10` y `15` («Te quedan 5 días…», «Ya usaste tus 15 días…») se quedan: el texto sigue vivo para los paquetes de antes que ya traían días usados, y `usedDays` sigue en la firma.
 
@@ -3832,12 +3859,14 @@ describe('quitar la pausa (regla 8)', () => {
 
   it('antes de que empiece se quita entera: el vencimiento regresa y ya la usó', async () => {
     const id = await aceptada();
+    // Sin aviso a la bandeja: lo hizo ella. Se cuentan todos los avisos (el de «pausa aceptada» ya está), no uno por su clave.
+    const avisos = async () => (await db.select({ id: studentNotification.id }).from(studentNotification).where(eq(studentNotification.studentId, sofia))).length;
+    const antes = await avisos();
     expect(await lift(id)).toEqual({ newExpiry: '2026-12-23' });
     expect(await reqOf(id)).toMatchObject({ status: 'quitada', liftedAt: NOW, fromDate: '2026-11-26', toDate: '2026-12-02' });
     expect((await pkgOf()).expiresOn).toBe('2026-12-23');
+    expect(await avisos()).toBe(antes);
     await expect(request({ fromDate: '2026-12-10', toDate: '2026-12-11' })).rejects.toThrow('Ya usaste la pausa de este paquete.');
-    // Sin aviso a la bandeja: lo hizo ella.
-    expect(await db.select().from(studentNotification).where(eq(studentNotification.kind, 'pausa_quitada'))).toEqual([]);
   });
 
   it('ya empezada termina ayer: regresan los días que no usó y desde hoy puede reservar', async () => {
@@ -3982,7 +4011,7 @@ Expected: PASS.
       venceSiQuita: '2026-12-29',
       reservas: [],
     });
-    expect((await loadPausas(db, sofia, at('2026-12-03', '10:00'))).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02' });
+    expect((await loadPausas(db, sofia, at('2026-12-03', '10:00'))).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02', quitada: false });
 ```
 
   - en la última prueba del archivo, `expect(p).toMatchObject({ expiresOn: '2026-12-30', diasUsados: 7, diasQuedan: 8 });` pasa a `expect(p).toMatchObject({ expiresOn: '2026-12-30', diasUsados: 7, diasQuedan: 0, usada: true });`;
@@ -3995,7 +4024,8 @@ describe('quitar la pausa desde la app', () => {
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
     expect((await loadPausas(db, sofia, NOW)).get(pkg)).toMatchObject({ estado: 'pausa', sigue: '2026-12-03', venceSiQuita: '2026-12-23' });
     expect(await quitarPausa(db, sofia, { requestId: r.requestId }, NOW)).toEqual({ newExpiry: '2026-12-23' });
-    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02' });
+    // La quitó antes de que empezara (revisión C10): Congelar lo dice así, no «Este lo congelaste…».
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02', quitada: true });
     const [p] = await loadCongelar(db, sofia, NOW);
     expect(p).toMatchObject({ expiresOn: '2026-12-23', diasQuedan: 0, usada: true, problema: 'Ya usaste la pausa de este paquete.' });
   });
@@ -4006,7 +4036,7 @@ describe('quitar la pausa desde la app', () => {
     const el28 = at('2026-11-28', '10:00');
     expect((await loadPausas(db, sofia, el28)).get(pkg)).toMatchObject({ estado: 'pausa', venceSiQuita: '2026-12-25' });
     expect(await quitarPausa(db, sofia, { requestId: r.requestId }, el28)).toEqual({ newExpiry: '2026-12-25' });
-    expect((await loadPausas(db, sofia, el28)).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-11-27' });
+    expect((await loadPausas(db, sofia, el28)).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-11-27', quitada: false });
   });
 
   it('sin datos o con una que no es suya, lo dice en español', async () => {
@@ -4026,7 +4056,7 @@ En `tests/alumna-mis-clases.test.ts`:
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
     expect((await loadMisClases(db, sofia, NOW)).paquetes[0]).toMatchObject({
       pausa: { estado: 'pausa', sigue: '2026-12-06' },
-      pausaUsada: { from: '2026-12-01', to: '2026-12-05' },
+      pausaUsada: { from: '2026-12-01', to: '2026-12-05', quitada: false },
       puedeCongelar: false,
     });
   });
@@ -4039,6 +4069,12 @@ En `tests/booking-freeze-list.test.ts`, en «las ya contestadas, con su nota…�
     await resolveFreeze(db, SISTEMA, { requestId: b.requestId, accept: false, note: 'Escríbenos y lo vemos.' }, NOW);
     const a = await pedir(sofia, pSofia, '2026-11-26', '2026-11-28');
     await resolveFreeze(db, SISTEMA, { requestId: a.requestId, accept: true }, NOW);
+```
+
+y en la misma prueba, la línea de `no` queda con `diasQuedan: 0` (con H1 el paquete ya usó su pausa; revisión C5):
+
+```ts
+    expect(no).toMatchObject({ id: b.requestId, teamNote: 'Escríbenos y lo vemos.', diasUsados: 3, diasQuedan: 0, alAceptar: null, noSePuede: null });
 ```
 
 Run: `P test tests/alumna-congelar.test.ts tests/alumna-mis-clases.test.ts tests/booking-freeze-list.test.ts`
@@ -4062,8 +4098,12 @@ Expected: FAIL (`sigue`, `venceSiQuita`, `usada`, `pausaUsada` y `quitarPausa` n
       /** Las clases de esas fechas que regresaron a su paquete. */
       reservas: ReservaEnPausa[];
     }
-  /** Ya usó la pausa de este paquete: terminó, la quitó a medias o la quitó entera (H1). Ya no se congela. */
-  | { estado: 'usada'; requestId: string; from: string; to: string }
+  /**
+   * Ya usó la pausa de este paquete: terminó, la quitó a medias o la quitó entera (H1). Ya no se congela.
+   * `quitada`: la quitó antes de que empezara (nunca estuvo congelado; las fechas son las que pidió). Congelar no dice
+   * «Este lo congelaste del…» sino «Quitaste su pausa antes de que empezara.» (revisión C10, `usadaTexto`).
+   */
+  | { estado: 'usada'; requestId: string; from: string; to: string; quitada: boolean }
 ```
 
   - en `loadPausas`, el bloque `enPausa` y lo que sigue hasta el final del `for` queda:
@@ -4086,7 +4126,7 @@ Expected: FAIL (`sigue`, `venceSiQuita`, `usada`, `pausaUsada` y `quitarPausa` n
     // Ya la usó (H1): la aceptada más nueva que ya terminó o que quitó. Va antes de «No se pudo»: con la pausa usada ya no pide otra.
     const usada = mine.find((r) => r.status === 'aceptada' || r.status === 'quitada');
     if (usada) {
-      out.set(packageId, { estado: 'usada', requestId: usada.id, from: usada.from, to: usada.to });
+      out.set(packageId, { estado: 'usada', requestId: usada.id, from: usada.from, to: usada.to, quitada: usada.status === 'quitada' });
       continue;
     }
     // La más nueva que no retiró ella: si no se aceptó y no ha tocado «Entendido», sigue a la vista.
@@ -4128,8 +4168,11 @@ export async function quitarPausa(db: Db, studentId: string, raw: unknown, now: 
   - en `MiPaquete`, `diasPausaQuedan: number;` y el comentario de `puedeCongelar` quedan:
 
 ```ts
-  /** La pausa que ya usó este paquete (en curso, terminada o quitada), o null. Una por paquete (H1): «Este lo congelaste del 10 al 16 de noviembre». */
-  pausaUsada: { from: string; to: string } | null;
+  /**
+   * La pausa que ya usó este paquete (en curso, terminada o quitada), o null. Una por paquete (H1): «Este lo congelaste
+   * del 10 al 16 de noviembre». `quitada`: la quitó antes de que empezara («Quitaste su pausa antes de que empezara.», C10).
+   */
+  pausaUsada: { from: string; to: string; quitada: boolean } | null;
   /** Regla 8: todavía no usa su pausa y no tiene una solicitud en revisión. */
   puedeCongelar: boolean;
 ```
@@ -4138,7 +4181,8 @@ export async function quitarPausa(db: Db, studentId: string, raw: unknown, now: 
 
 ```ts
     const pausa = pausas.get(p.id) ?? null;
-    const pausaUsada = pausa?.estado === 'pausa' || pausa?.estado === 'usada' ? { from: pausa.from, to: pausa.to } : null;
+    const pausaUsada =
+      pausa?.estado === 'pausa' ? { from: pausa.from, to: pausa.to, quitada: false } : pausa?.estado === 'usada' ? { from: pausa.from, to: pausa.to, quitada: pausa.quitada } : null;
     return {
       id: p.id,
       name: names.find((n) => n.id === p.id)?.name ?? '',
@@ -4169,6 +4213,103 @@ export async function quitarPausaAction(raw: unknown): Promise<ActionResult<{ ne
 ```
 
 Sin `sensitive`: no lleva el texto de «Otro».
+
+- [ ] **Step 8b: El panel sabe de H1 (revisión C5; era la duda A1, decidida con la recomendación).** Tres cosas: la lista del equipo trae las pausas quitadas, un paquete que ya usó su pausa no tiene días que le queden, y `acceptProblem` revisa H1 como defensa (hoy solo `requestFreeze` lo hace: una solicitud que quedó en revisión de antes de H1 se podría aceptar encima de otra).
+
+Prueba que falla. En `tests/booking-decide.test.ts`, dentro de `describe('aceptar una pausa (regla 8)…')`, al final:
+
+```ts
+  it('una pausa por paquete (H1): si el paquete ya usó la suya, no se acepta otra', () => {
+    expect(acceptProblem({ ...p, usada: true }, { from: '2026-12-15', to: '2026-12-16' }, '2026-11-30', R)).toBe('Ese paquete ya usó su pausa.');
+    expect(acceptProblem({ ...p, usada: false }, { from: '2026-12-15', to: '2026-12-16' }, '2026-11-30', R)).toBeNull();
+  });
+```
+
+En `tests/booking-freeze-list.test.ts`, la importación de `@/lib/booking/freeze` queda `import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';` y, al final del `describe`:
+
+```ts
+  it('una pausa por paquete (H1): la quitada sale en la lista, el paquete ya no tiene días y una en revisión de más ya no se acepta', async () => {
+    const a = await pedir(sofia, pSofia, '2026-11-26', '2026-11-28');
+    await resolveFreeze(db, SISTEMA, { requestId: a.requestId, accept: true }, NOW);
+    await liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: a.requestId }, NOW);
+    const [q] = await listFreezeRequests(db, NOW, { status: ['quitada'] });
+    expect(q).toMatchObject({ id: a.requestId, status: 'quitada', diasUsados: 0, diasQuedan: 0 });
+    // Una solicitud de antes de H1 que quedó en revisión (hoy `requestFreeze` ya no la deja pedir): el panel avisa y `resolveFreeze` no la acepta.
+    const [vieja] = await db
+      .insert(freezeRequest)
+      .values({ studentId: sofia, packageId: pSofia, fromDate: '2026-12-05', toDate: '2026-12-06', reason: 'viaje' })
+      .returning({ id: freezeRequest.id });
+    expect((await listFreezeRequests(db, NOW)).find((r) => r.id === vieja.id)).toMatchObject({ diasQuedan: 0, alAceptar: null, noSePuede: 'Ese paquete ya usó su pausa.' });
+    await expect(resolveFreeze(db, SISTEMA, { requestId: vieja.id, accept: true }, NOW)).rejects.toThrow('Ese paquete ya usó su pausa.');
+  });
+```
+
+Run: `P test tests/booking-decide.test.ts tests/booking-freeze-list.test.ts`
+Expected: FAIL (`'quitada'` no está en `FREEZE_STATUSES`; `acceptProblem` no mira `usada`).
+
+En `src/lib/booking/decide.ts`, `acceptProblem` queda:
+
+```ts
+/**
+ * Regla 8, al aceptar: por qué ya no se puede aceptar esta pausa, o null. `span` es `effectiveSpan` (desde hoy si ya
+ * empezó). La usan `resolveFreeze`, que la vuelve a revisar con la alumna bloqueada, y el panel, para decirlo antes.
+ * `usada`: el paquete ya tuvo una pausa aceptada, aunque la haya quitado (H1). `requestFreeze` ya no deja pedir otra;
+ * esto es la defensa para una solicitud que quedó en revisión de antes.
+ */
+export function acceptProblem(
+  pkg: Pick<PackageView, 'expiresOn' | 'pauses'> & { usada?: boolean },
+  span: { from: string; to: string },
+  today: string,
+  rules: Pick<BookingRules, 'pausaDiasMax'>,
+): string | null {
+  if (pkg.usada) return 'Ese paquete ya usó su pausa.';
+  if (span.to < today) return 'Esas fechas ya pasaron.';
+  if (span.from > pkg.expiresOn) return 'Ese paquete ya venció.';
+  if (pausedDays(pkg) + spanDays(span.from, span.to) > rules.pausaDiasMax) return `Con esta pausa pasaría de ${rules.pausaDiasMax} días.`;
+  if (pkg.pauses.some((x) => x.from <= span.to && span.from <= x.to)) return 'Esas fechas se cruzan con otra pausa de este paquete.';
+  return null;
+}
+```
+
+En `src/lib/booking/freeze.ts`, en `resolveFreeze`, las dos líneas de `acceptProblem` quedan:
+
+```ts
+    // Se revisa otra vez lo que pudo cambiar desde que la pidió (lo mismo que ve el panel: `acceptProblem`), con H1.
+    const used = await tx
+      .select({ id: freezeRequest.id })
+      .from(freezeRequest)
+      .where(and(eq(freezeRequest.packageId, pkg.id), inArray(freezeRequest.status, ['aceptada', 'quitada'])))
+      .limit(1);
+    const problem = acceptProblem({ ...pkg, usada: used.length > 0 }, span, today, rules);
+```
+
+En `src/lib/booking/freeze-list.ts`:
+  - `FREEZE_STATUSES` queda `['en_revision', 'aceptada', 'no_aceptada', 'retirada', 'quitada'] as const`;
+  - el comentario de `diasUsados`/`diasQuedan` en `FreezeForTeam` queda `/** Días de pausa ya aceptados en ese paquete, y los que le quedan: 0 si ya usó su pausa (una por paquete, H1). */`;
+  - la consulta `accepted` y el principio del `for` quedan:
+
+```ts
+  // Las aceptadas dan sus días; una quitada no (sus fechas son las que pidió), pero las dos gastan la pausa del paquete (H1).
+  const accepted = await db
+    .select({ packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate, status: freezeRequest.status })
+    .from(freezeRequest)
+    .where(and(inArray(freezeRequest.packageId, [...new Set(rows.map((x) => x.p.id))]), inArray(freezeRequest.status, ['aceptada', 'quitada'])));
+
+  const out: FreezeForTeam[] = [];
+  for (const { r, s, p } of rows) {
+    const mine = accepted.filter((a) => a.packageId === p.id);
+    const pauses = mine.filter((a) => a.status === 'aceptada').map(({ from, to }) => ({ from, to }));
+    const usada = mine.length > 0;
+    const diasUsados = pausedDays({ pauses });
+```
+
+  - `noSePuede = acceptProblem({ expiresOn: p.expiresOn, pauses }, span, today, rules);` pasa a `noSePuede = acceptProblem({ expiresOn: p.expiresOn, pauses, usada }, span, today, rules);`;
+  - `diasQuedan: Math.max(0, rules.pausaDiasMax - diasUsados),` pasa a `diasQuedan: usada ? 0 : Math.max(0, rules.pausaDiasMax - diasUsados),`.
+
+(`and` e `inArray` ya están importados en los dos archivos.)
+
+Run: `P test tests/booking-decide.test.ts tests/booking-freeze-list.test.ts tests/booking-freeze.test.ts`
+Expected: PASS.
 
 - [ ] **Step 9: Con Postgres real.** En `tests/pg/mis-clases.pg.test.ts`, la importación de `@/lib/booking/freeze` queda `import { liftFreeze, requestFreeze, resolveFreeze, withdrawFreeze } from '@/lib/booking/freeze';` y, al final del `describe`:
 
@@ -4246,8 +4387,8 @@ Expected: todo en verde. Si alguna otra prueba aceptaba dos pausas en el mismo p
 - [ ] **Step 11: Commit.**
 
 ```bash
-git add src/lib/booking/decide.ts src/lib/booking/freeze.ts src/lib/alumna/pausa.ts src/lib/alumna/congelar.ts src/lib/alumna/mis-clases.ts src/app/alumna/_acciones/mis-clases.ts tests
-git commit -m "Congelar: una sola pausa por paquete y «Quitar la pausa» (si ya empezó termina ayer, si no se quita entera; el vencimiento regresa los días que no usó), con la fecha nueva antes de confirmar"
+git add src/lib/booking/decide.ts src/lib/booking/freeze.ts src/lib/booking/freeze-list.ts src/lib/alumna/pausa.ts src/lib/alumna/congelar.ts src/lib/alumna/mis-clases.ts src/app/alumna/_acciones/mis-clases.ts tests
+git commit -m "Congelar: una sola pausa por paquete y «Quitar la pausa» (si ya empezó termina ayer, si no se quita entera; el vencimiento regresa los días que no usó), con la fecha nueva antes de confirmar; el panel ve las quitadas y ya no acepta una segunda"
 ```
 
 ---
@@ -4271,13 +4412,17 @@ Dónde se acomoda (`acomodarFila`, siempre con la alumna bloqueada, idempotente)
 | El de la fila llega a 0 antes de empezar (reservó todas por adelantado) | El que lo sigue empieza el día que empieza ese (no antes). |
 | El reloj corrido dos veces | El paso de las pausas vuelve a calcular lo mismo y no escribe nada (cuenta 0). |
 | Paquete dado con `startsOn` explícito (script, pruebas) | No entra en fila: quien lo da ya fijó sus fechas. |
+| La clase muestra (`isTrial`) | No entra en fila: es una clase para probar, empieza hoy (revisión, menor 4). Sí puede ir adelante de otro. |
+| El estudio cancela una clase (`cancelClass`) | La clase regresa y la fila de cada alumna afectada se acomoda (revisión C2): si esa clase había adelantado al de la fila, regresa a su lugar. |
+| Las ofertas de la lista de espera (`couldTake`) | La simulación de `pickPackageAfterHolds` calcula como `filaFechas`: desde que empieza el de adelante (o hoy) y con las clases ya reservadas del de la fila (revisión, menor 3). |
+| El saldo del menú (2c) | Un Ilimitado en fila no cuenta todavía como «Ilimitado»; las clases de todos se suman (revisión C1). |
 
 **Files:**
 - Create: `src/lib/booking/fila.ts` (`filaFechas`, `acomodarFila`, `ultimoDeLaFila`, `tieneSiguiente`; vuelve a exportar `enFila`)
 - Modify: `src/lib/booking/decide.ts` (`enFila`, `pickPackageAfterHolds`)
-- Modify: `src/lib/booking/packages.ts` (`grantPackage`), `book.ts` (`insertBooking`), `cancel.ts` (`cancelBooking`), `freeze.ts` (`requestFreeze`, `resolveFreeze`, `liftFreeze`), `offers.ts` (`couldTake`), `clock.ts` (`dueExpiryNotices`, `acomodarTrasPausas`, `runBookingTick`)
-- Modify: `src/lib/alumna/congelar.ts` (`PaqueteCongelable.enFila`, `problema`), `src/lib/alumna/mis-clases.ts` (`MiPaquete.enFila`, `puedeCongelar`)
-- Test: `tests/booking-fila.test.ts` (nuevo: puras y con PGlite), `tests/booking-decide.test.ts`, `tests/booking-clock.test.ts`, `tests/pg/mis-clases.pg.test.ts`
+- Modify: `src/lib/booking/packages.ts` (`grantPackage`), `book.ts` (`insertBooking`), `cancel.ts` (`cancelBooking`), `class-cancel.ts` (`cancelClass`), `freeze.ts` (`requestFreeze`, `resolveFreeze`, `liftFreeze`), `offers.ts` (`couldTake`), `clock.ts` (`dueExpiryNotices`, `acomodarTrasPausas`, `runBookingTick`)
+- Modify: `src/lib/alumna/congelar.ts` (`PaqueteCongelable.enFila`, `problema`), `src/lib/alumna/mis-clases.ts` (`MiPaquete.enFila`, `puedeCongelar`), `src/lib/alumna/saldo.ts` (`saldoResumen`)
+- Test: `tests/booking-fila.test.ts` (nuevo: puras y con PGlite), `tests/booking-decide.test.ts`, `tests/booking-clock.test.ts`, `tests/alumna-saldo.test.ts`, `tests/alumna-escribenos.test.ts`, `tests/pg/mis-clases.pg.test.ts`
 
 **Modelo:** Opus, high (vigencias y concurrencia).
 
@@ -4384,6 +4529,14 @@ describe('con lo que ya tiene apartado (regla 7), la fila', () => {
     // Sin la fila, no tendría clase para el 25.
     expect(pickPackageAfterHolds([uno, { ...B, followsId: null }], '2026-11-25', {}, ['2026-11-24'], R, HOY)).toBeNull();
   });
+
+  it('como `filaFechas`: el que sigue empieza cuando empieza el de adelante (no antes) o el día de su primera clase reservada', () => {
+    // A ya no tiene clases; B espera y empieza el 1 de diciembre; C espera a B. Lo apartado del 2 le acaba las clases a B.
+    const pkgs = [{ ...A, balance: 0 }, { ...B, balance: 1 }, C];
+    expect(pickPackageAfterHolds(pkgs, '2026-11-28', {}, ['2026-12-02'], R, HOY)).toBeNull();
+    // Con una clase de C ya reservada el 27, C empieza ese día y le sirve el 28.
+    expect(pickPackageAfterHolds(pkgs, '2026-11-28', {}, ['2026-12-02'], R, HOY, { C: ['2026-11-27'] })?.id).toBe('C');
+  });
 });
 ```
 
@@ -4409,8 +4562,11 @@ export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: st
  * Regla 7, con lo que ya tiene apartado: el paquete con el que tomaría una clase de `date` si antes tomara
  * cada lugar que se le ofreció en otras clases (`holdDates`, las fechas de esas clases en el orden en que empiezan).
  * Cada oferta se cuenta como una reserva: le resta una clase al paquete que usaría, o le gasta el día al Ilimitado.
- * Si con eso se le acaban las clases a uno, el que espera en fila detrás de él empieza hoy (regla 1, como `acomodarFila`).
- * Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay` por fecha.
+ * Si con eso se le acaban las clases a uno, el que espera en fila detrás de él se adelanta como en `filaFechas`
+ * (regla 1): empieza cuando empezó el de adelante o hoy, lo que sea más tarde, o el día de su primera clase reservada
+ * si cae antes; vence a su inicio más su vigencia, nunca antes de su última clase reservada (revisión, menor 3).
+ * Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay` por fecha;
+ * `bookedDates`, las fechas de las clases reservadas de cada paquete en fila (`fechasEnFila`).
  * No cambia lo que recibe.
  */
 export function pickPackageAfterHolds(
@@ -4420,6 +4576,7 @@ export function pickPackageAfterHolds(
   holdDates: string[],
   rules: Pick<BookingRules, 'ilimitadoPorDia'>,
   today: string,
+  bookedDates: Record<string, string[]> = {},
 ): PackageView | null {
   const pkgs = packages.map((p) => ({ ...p }));
   const used: Record<string, Record<string, number>> = Object.fromEntries(Object.entries(usedByDate).map(([d, u]) => [d, { ...u }]));
@@ -4434,20 +4591,29 @@ export function pickPackageAfterHolds(
     if (p.balance > 0) continue;
     for (const f of pkgs) {
       if (f.followsId !== p.id || !enFila(f, today)) continue;
-      f.startsOn = today;
-      f.expiresOn = addDays(today, f.validityDays + pausedDays(f));
+      const dates = [...(bookedDates[f.id] ?? [])].sort();
+      let start = p.startsOn > today ? p.startsOn : today;
+      if (dates.length > 0 && dates[0] < start) start = dates[0];
+      if (start < today) start = today;
+      let expires = addDays(start, f.validityDays + pausedDays(f));
+      const last = dates.at(-1);
+      if (last && last > expires) expires = last;
+      f.startsOn = start;
+      f.expiresOn = expires;
     }
   }
   return pickPackage(pkgs, date, used[date] ?? {}, rules);
 }
 ```
 
-(`addDays` ya se importa desde la tarea 19.)
+(`addDays` ya se importa desde la tarea 19. Es el mismo cálculo de `filaFechas` para un solo paquete; no se llama a `filaFechas` porque vive en `fila.ts`, que importa la base, y `decide.ts` es puro.)
 
-En `src/lib/booking/offers.ts`, agregar `import { studioDate } from './time';` y, en `couldTake`, la última línea queda:
+En `src/lib/booking/offers.ts`, agregar `import { studioDate } from './time';` y `import { fechasEnFila } from './fila';` (el paso 3 crea `fila.ts`; `fila.ts` no importa `offers.ts`, así que no hay ciclo) y, en `couldTake`, la última línea queda:
 
 ```ts
-  return pickPackageAfterHolds(await loadPackages(tx, studentId), cls.localDate, usedByDate, dates, rules, studioDate(now)) !== null;
+  const pkgs = await loadPackages(tx, studentId);
+  const today = studioDate(now);
+  return pickPackageAfterHolds(pkgs, cls.localDate, usedByDate, dates, rules, today, await fechasEnFila(tx, studentId, pkgs, today)) !== null;
 ```
 
 - [ ] **Step 3: `fila.ts`.** Crear `src/lib/booking/fila.ts`:
@@ -4523,15 +4689,13 @@ export async function tieneSiguiente(db: DbOrTx, packageId: string): Promise<boo
 }
 
 /**
- * Vuelve a calcular y guarda las fechas de los paquetes de la alumna que esperan en fila (`filaFechas`).
- * Con la alumna ya bloqueada (`lockStudent`), dentro de la misma transacción que cambió lo del de adelante.
- * Idempotente: sin cambios, no escribe. Devuelve cuántos paquetes movió.
+ * Las fechas de las clases reservadas (en pie) de cada paquete de la alumna que espera en fila. Las usan
+ * `acomodarFila` y las ofertas de la lista de espera (`couldTake`, para `pickPackageAfterHolds`).
  */
-export async function acomodarFila(tx: Tx, studentId: string, today: string): Promise<number> {
-  const pkgs = await loadPackages(tx, studentId);
+export async function fechasEnFila(db: DbOrTx, studentId: string, pkgs: PackageView[], today: string): Promise<Record<string, string[]>> {
   const waiting = pkgs.filter((p) => enFila(p, today));
-  if (waiting.length === 0) return 0;
-  const rows = await tx
+  if (waiting.length === 0) return {};
+  const rows = await db
     .select({ packageId: booking.packageId, date: classSession.localDate })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
@@ -4547,6 +4711,19 @@ export async function acomodarFila(tx: Tx, studentId: string, today: string): Pr
     );
   const booked: Record<string, string[]> = {};
   for (const r of rows) (booked[r.packageId] ??= []).push(r.date);
+  return booked;
+}
+
+/**
+ * Vuelve a calcular y guarda las fechas de los paquetes de la alumna que esperan en fila (`filaFechas`).
+ * Con la alumna ya bloqueada (`lockStudent`), dentro de la misma transacción que cambió lo del de adelante.
+ * Idempotente: sin cambios, no escribe. Devuelve cuántos paquetes movió.
+ */
+export async function acomodarFila(tx: Tx, studentId: string, today: string): Promise<number> {
+  const pkgs = await loadPackages(tx, studentId);
+  const waiting = pkgs.filter((p) => enFila(p, today));
+  if (waiting.length === 0) return 0;
+  const booked = await fechasEnFila(tx, studentId, pkgs, today);
   let moved = 0;
   for (const f of filaFechas(pkgs, today, booked)) {
     const before = waiting.find((p) => p.id === f.id);
@@ -4577,6 +4754,7 @@ import { loadCongelar } from '@/lib/alumna/congelar';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
+import { cancelClass } from '@/lib/booking/class-cancel';
 import { acomodarTrasPausas, dueExpiryNotices, runBookingTick } from '@/lib/booking/clock';
 import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
@@ -4608,6 +4786,25 @@ describe('la fila, con la base', () => {
     const c = await dar('3');
     expect(await fechasDe(b)).toEqual({ startsOn: '2026-12-24', expiresOn: '2027-01-23', followsId: a });
     expect(await fechasDe(c)).toEqual({ startsOn: '2027-01-24', expiresOn: '2027-02-23', followsId: b });
+  });
+
+  it('la clase muestra no espera en fila: empieza hoy aunque tenga otro paquete (revisión, menor 4)', async () => {
+    await dar('12');
+    const m = await dar('muestra');
+    expect(await fechasDe(m)).toMatchObject({ startsOn: '2026-11-23', followsId: null });
+  });
+
+  it('el estudio cancela la clase que había adelantado al de la fila: regresa a su lugar (revisión C2)', async () => {
+    const a = await dar('12');
+    const b = await dar('12');
+    const el20 = at('2026-12-20', '10:00');
+    const cls = await makeClass(db, studio, '2026-12-24', '07:00');
+    expect((await book(db, alumna(sofia), { studentId: sofia, classId: cls }, el20)).packageId).toBe(b);
+    const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: a, fromDate: '2026-12-21', toDate: '2026-12-25', reason: 'viaje' }, el20);
+    await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, el20);
+    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-24', expiresOn: '2027-01-23' });
+    await cancelClass(db, SISTEMA, { classId: cls }, el20);
+    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
   });
 
   it('con el suyo vencido o sin clases, o con fecha fija, empieza ya', async () => {
@@ -4718,9 +4915,10 @@ Expected: FAIL (nadie llama `acomodarFila`, `grantPackage` no pone la fila, falt
 
 ```ts
     // Regla 1: si ya tiene uno vigente con clases (o un Ilimitado), este espera en fila detrás del último. Con una fecha
-    // fija (`startsOn`: el script y las pruebas) no entra en fila: quien lo da ya decidió sus fechas.
+    // fija (`startsOn`: el script y las pruebas) no entra en fila: quien lo da ya decidió sus fechas. La clase muestra
+    // tampoco: es para probar y empieza hoy (revisión, menor 4).
     const today = studioDate(now);
-    const leader = input.startsOn ? null : ultimoDeLaFila(await loadPackages(tx, input.studentId), today);
+    const leader = input.startsOn || type.isTrial ? null : ultimoDeLaFila(await loadPackages(tx, input.studentId), today);
     // En fila, la fecha provisional de arranque: el día siguiente al vencimiento del de adelante (`acomodarFila` la afina).
     const startsOn = input.startsOn ?? (leader ? addDays(leader.expiresOn, 1) : today);
     const [pkg] = await tx
@@ -4743,7 +4941,7 @@ Expected: FAIL (nadie llama `acomodarFila`, `grantPackage` no pone la fila, falt
     return pkg.id;
 ```
 
-Cambiar también el comentario de `grantPackage`: «Empieza hoy (o en `startsOn`) y vence a los días de su vigencia… Si ya tiene un paquete vigente con clases (o un Ilimitado), espera en fila detrás del último (regla 1).»
+Cambiar también el comentario de `grantPackage`: «Empieza hoy (o en `startsOn`) y vence a los días de su vigencia… Si ya tiene un paquete vigente con clases (o un Ilimitado), espera en fila detrás del último (regla 1), salvo la clase muestra.»
 
 - [ ] **Step 6: Reservar, tomar un lugar y cambiar de clase (`insertBooking`).** En `src/lib/booking/book.ts`, agregar `import { acomodarFila, tieneSiguiente } from './fila';` y `import { studioDate } from './time';`; en `insertBooking`, desde `await addMovement(…)` hasta el `if` del aviso queda:
 
@@ -4765,6 +4963,20 @@ Cambiar también el comentario de `grantPackage`: «Empieza hoy (o en `startsOn`
     await acomodarFila(tx, input.studentId, studioDate(now));
 ```
 
+- [ ] **Step 7b: El estudio cancela una clase (revisión C2; era la duda A2, decidida con la recomendación).** La clase regresa a cada alumna, así que su fila puede cambiar igual que al cancelar ella. En `src/lib/booking/class-cancel.ts`, la importación de `./core` suma `lockStudent`; agregar `import { acomodarFila } from './fila';` y `import { studioDate } from './time';`; después del `for (const b of rows) { … }` y antes de cerrar la lista de espera:
+
+```ts
+    // Regla 1: a cada alumna que le regresó una clase se le acomoda la fila. Ya con la clase bloqueada (el orden de
+    // siempre: clases, luego alumnas); las alumnas por id, para que dos cancelaciones a la vez las tomen en el mismo orden.
+    const today = studioDate(now);
+    for (const studentId of [...new Set(rows.map((b) => b.studentId))].sort()) {
+      await lockStudent(tx, studentId);
+      await acomodarFila(tx, studentId, today);
+    }
+```
+
+La prueba es la de «el estudio cancela la clase que había adelantado al de la fila» del paso 4.
+
 - [ ] **Step 8: La pausa.** En `src/lib/booking/freeze.ts`, agregar `import { acomodarFila, enFila } from './fila';`:
   - en `requestFreeze`, en la llamada a `freezeProblem`, `enFila: false` pasa a `enFila: enFila(pkg, today)`;
   - en `resolveFreeze`, después del `if (live.entries.length > 0) { … }` y antes de vencer ofertas:
@@ -4782,7 +4994,7 @@ Cambiar también el comentario de `grantPackage`: «Empieza hoy (o en `startsOn`
 ```
 
 - [ ] **Step 9: El reloj.** En `src/lib/booking/clock.ts`:
-  - la importación de `drizzle-orm` suma `lt`; la de `@/db/schema` suma `freezeRequest` (si no está); la de `./core` suma `lockStudent`; agregar `import { acomodarFila } from './fila';`;
+  - la importación de `drizzle-orm` suma `lt`; la de `@/db/schema` suma `freezeRequest` y `student` (los que no estén); la de `./core` suma `lockStudent`; agregar `import { acomodarFila } from './fila';`;
   - en `dueExpiryNotices`, dentro del `and(…)`, después de la condición `not(alreadyNotified(…))`:
 
 ```ts
@@ -4803,10 +5015,19 @@ const PAUSAS_ATRAS_DIAS = 7;
  */
 export async function acomodarTrasPausas(db: Db, now: Date): Promise<number> {
   const today = studioDate(now);
+  // Solo alumnas activas: con una dada de baja `lockStudent` falla y el reloj anotaría un error en cada vuelta (revisión, menor 2).
   const rows = await db
     .selectDistinct({ studentId: freezeRequest.studentId })
     .from(freezeRequest)
-    .where(and(eq(freezeRequest.status, 'aceptada'), gte(freezeRequest.toDate, addDays(today, -PAUSAS_ATRAS_DIAS)), lt(freezeRequest.toDate, today)));
+    .innerJoin(student, eq(student.id, freezeRequest.studentId))
+    .where(
+      and(
+        eq(freezeRequest.status, 'aceptada'),
+        eq(student.active, true),
+        gte(freezeRequest.toDate, addDays(today, -PAUSAS_ATRAS_DIAS)),
+        lt(freezeRequest.toDate, today),
+      ),
+    );
   let n = 0;
   for (const { studentId } of rows) {
     try {
@@ -4869,13 +5090,53 @@ con `enFila: fila,` después de `pausaUsada,` y `puedeCongelar: !pausaUsada && p
 Run: `P test tests/booking-fila.test.ts tests/booking-clock.test.ts tests/booking-decide.test.ts`
 Expected: PASS.
 
-- [ ] **Step 11: Todo lo demás, con la fila puesta.**
+- [ ] **Step 10b: El saldo del menú sabe de la fila (revisión C1).** Hoy `saldoResumen` dice «Ilimitado» si hay cualquier Ilimitado vigente: con un paquete de 12 en uso y un Ilimitado en fila detrás, el menú diría «Ilimitado · vence…» mientras Mis clases y Paquetes dicen «7 de 12». Prueba que falla, en `tests/alumna-saldo.test.ts`, dentro de `describe('el saldo', …)` (la fábrica `pkg` ya trae `followsId` y `validityDays` desde la tarea 18):
+
+```ts
+  it('con un Ilimitado en fila detrás de su paquete de 12, dice las clases del 12 (regla 1)', () => {
+    const doce = pkg({ id: 'p1', classes: 12, balance: 7, expiresOn: '2026-12-20' });
+    const ili = pkg({ id: 'p2', classes: null, balance: 0, startsOn: '2026-12-21', expiresOn: '2027-01-20', followsId: 'p1' });
+    expect(saldoResumen([doce, ili], HOY)).toEqual({ kind: 'clases', quedan: 7, de: 12, vence: '2026-12-20' });
+    // Ya empezado (no en fila), el Ilimitado manda.
+    expect(saldoResumen([doce, { ...ili, startsOn: HOY }], HOY)).toEqual({ kind: 'ilimitado', vence: '2027-01-20' });
+  });
+
+  it('con un 12 en fila detrás de otro, suma las clases de los dos (decisión 4 del 2026-12-04)', () => {
+    const uno = pkg({ id: 'p1', classes: 8, balance: 3, expiresOn: '2026-12-20' });
+    const dos = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2026-12-21', expiresOn: '2027-01-20', followsId: 'p1' });
+    expect(saldoResumen([uno, dos], HOY)).toEqual({ kind: 'clases', quedan: 15, de: null, vence: '2026-12-20' });
+  });
+```
+
+Run: `P test tests/alumna-saldo.test.ts`
+Expected: FAIL la primera (dice `ilimitado`); la segunda ya pasa y queda como guardia.
+
+En `src/lib/alumna/saldo.ts`, la importación de `@/lib/booking/decide` queda `import { enFila, type PackageView } from '@/lib/booking/decide';`, el comentario de arriba suma una viñeta `* - un paquete en fila (regla 1) suma sus clases, pero un Ilimitado en fila todavía no es «Ilimitado»;` y en `saldoResumen` la línea del Ilimitado queda:
+
+```ts
+  // Un Ilimitado que espera en fila todavía no corre: manda el paquete que está usando (regla 1).
+  const ilimitado = pkgs.filter((p) => p.classes === null && p.expiresOn >= today && !enFila(p, today)).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
+```
+
+Run: `P test tests/alumna-saldo.test.ts`
+Expected: PASS. (El 2c cambió `saldoTexto` en su rama, no `saldoResumen`: al unirlo en la tarea 26 no choca.)
+
+- [ ] **Step 11: Todo lo demás, con la fila puesta (revisión C7: cuáles cambian y cómo).**
+
+Las pruebas que dan dos paquetes a la misma alumna sin `startsOn` ahora dejan el segundo en fila. Se revisaron todas las de `reservas-2d` en `00c4b91`; estas son las que cambian:
+
+| Prueba | Qué pasa con la fila | Queda |
+|---|---|---|
+| `tests/alumna-escribenos.test.ts` «con dos paquetes que vencen el mismo día, nombra el que elegiría reservar (el Ilimitado)» (líneas 114-115) | El Ilimitado queda en fila (empieza el 31 de diciembre) y no cubre hoy: el texto nombraría el de 12. | La prueba quiere dos paquetes que corren a la vez: el Ilimitado con `startsOn: '2026-11-30'` (el día de `NOW`), `await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'ilimitado', startsOn: '2026-11-30' }, NOW);`, con el comentario `// Con fecha fija: los dos corren a la vez (sin fila).` |
+| `tests/alumna-escribenos.test.ts` «si el Ilimitado ya llegó a su tope de hoy, nombra el de 12» (líneas 125-126) | Igual: el Ilimitado en fila no reserva hoy y la clase se tomaría del 12. | Igual: `const ili = await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'ilimitado', startsOn: '2026-11-30' }, NOW);` con el mismo comentario. |
+| `tests/alumna-reservar.test.ts` «el aviso sale una vez cada vez que se le acaban las clases» (línea 199) | El de 3 queda en fila detrás del de 12. El aviso mira `created_at`, no las fechas: no debería cambiar. | Sin cambio. Si falla, darle `startsOn: '2026-11-30'` y decirlo en el commit. |
+| `tests/booking-book.test.ts` «con dos paquetes usa el que vence primero» | Ya da `startsOn` al segundo. | Sin cambio. |
+| `tests/booking-move.test.ts` «con dos Ilimitados el tope del día es por alumna…» | Ya da `startsOn` al segundo. | Sin cambio. (La regla nueva de cambiar de clase la cambia en la tarea 22.) |
+| `tests/booking-packages.test.ts` «la clase muestra es una sola vez» | La muestra no entra en fila (menor 4). | Sin cambio. |
+| `tests/pg/mis-clases.pg.test.ts` y el resto | Una alumna, un paquete. | Sin cambio. |
 
 Run: `P test`
-Expected: en verde. Las pruebas que dan dos paquetes a la misma alumna sin `startsOn` ahora dejan el segundo en fila. Si alguna falla por eso, decidir con lo que la prueba quiere probar:
-- si prueba la regla 1 con **dos paquetes que corren a la vez** (los que ya existían antes de la fila, como «con dos paquetes usa el que vence primero»), darle al segundo un `startsOn` explícito (no entra en fila) y decir en el comentario de la prueba por qué;
-- si prueba otra cosa y el segundo paquete solo estaba de relleno, dejar que espere en fila y ajustar lo que espera (fechas del segundo).
-Ninguna aserción de saldo ni de texto cambia sin decirlo en el commit.
+Expected: en verde con los dos cambios de `alumna-escribenos`. Si otra prueba falla por la fila (por ejemplo, una que se haya sumado después de `00c4b91`), decidir con lo que quiere probar: si son **dos paquetes que corren a la vez**, darle al segundo un `startsOn` explícito con el comentario de arriba; si el segundo estaba de relleno, dejarlo en fila y ajustar lo que espera. Ninguna aserción de saldo ni de texto cambia sin decirlo en el commit.
 
 Run: `P exec tsc --noEmit` y `P lint`
 Expected: sin errores.
@@ -4925,8 +5186,8 @@ Expected: PASS.
 - [ ] **Step 13: Commit.**
 
 ```bash
-git add src/lib/booking src/lib/alumna/congelar.ts src/lib/alumna/mis-clases.ts tests
-git commit -m "Paquetes en fila: el segundo empieza cuando se acaba el primero (sus clases o su vigencia) y sus días cuentan desde entonces; se acomoda al dar, reservar, tomar un lugar, cancelar, aceptar y quitar una pausa y cuando una pausa termina; en fila no se congela y no salen «Tu paquete vence» ni «Te quedan pocas clases»"
+git add src/lib/booking src/lib/alumna/congelar.ts src/lib/alumna/mis-clases.ts src/lib/alumna/saldo.ts tests
+git commit -m "Paquetes en fila: el segundo empieza cuando se acaba el primero (sus clases o su vigencia) y sus días cuentan desde entonces; se acomoda al dar, reservar, tomar un lugar, cancelar, aceptar y quitar una pausa, cuando el estudio cancela una clase y cuando una pausa termina; en fila no se congela, no salen «Tu paquete vence» ni «Te quedan pocas clases» y el saldo del menú no lo cuenta como Ilimitado; la clase muestra no espera"
 ```
 
 ---
@@ -4945,11 +5206,15 @@ git commit -m "Paquetes en fila: el segundo empieza cuando se acaba el primero (
 10. **Precedencia en `loadPausas`:** en revisión → en pausa → usada → no se pudo («usada» antes que «No se pudo»: con la pausa usada ya no pide otra).
 11. **Mensajes de `liftFreeze`:** uno solo, «Esa pausa ya no está en curso.», para las que no existen, no son suyas, siguen en revisión, ya terminaron o ya se quitaron (tocar dos veces). `quitarPausa` sin datos dice «No encontramos esa solicitud.» (el esquema que ya usa `retirarPausa`).
 
+12. **`pickPackageAfterHolds` suma un séptimo parámetro opcional `bookedDates`** y calcula como `filaFechas` (revisión, menor 3). `fila.ts` exporta `fechasEnFila(db, studentId, pkgs, today)`, que usan `acomodarFila` y `couldTake`.
+13. **La clase muestra no entra en fila** (`grantPackage`, revisión, menor 4). `ultimoDeLaFila` no cambia: la muestra sí puede ir adelante de otro paquete (la prueba con Postgres del paso 12 lo usa).
+14. **`cancelClass` acomoda la fila** de cada alumna afectada (paso 7b, revisión C2) y **`saldoResumen`** no cuenta como Ilimitado uno en fila (paso 10b, revisión C1).
+
 #### Dudas
 
-1. **El panel (`freeze-list.ts`) no cambia:** su `diasQuedan` sigue siendo «15 menos los días usados», así que una solicitud vieja de un paquete que ya usó su pausa diría que le quedan días. Con H1 ya no se puede pedir una segunda, así que en la práctica no sale; si el panel (2B) lo quiere exacto, que use `usada` como `loadCongelar`. Tampoco se agregó la regla «una por paquete» a `acceptProblem` (`requestFreeze` ya la cierra).
-2. **`cancelClass` (el estudio cancela una clase) no llama `acomodarFila`:** si la clase cancelada era la que había adelantado a un paquete en fila (la pausa del de adelante lo alcanzó), ese paquete se queda empezando antes de lo necesario (más días para ella, nunca menos) hasta que otra operación lo acomode. Se puede sumar ahí, en el ciclo de alumnas que ya bloquea, si se quiere exacto.
-3. **El 2c usa `pickPackageAfterHolds`?** En `reservas-2d` solo lo llama `offers.ts`. Al unir el 2c (tarea 26), `tsc` dirá si alguno de sus archivos lo llama: pasarle `studioDate(now)`.
+1. ~~El panel (`freeze-list.ts`) no cambia.~~ **Decidida el 2026-12-04 con la recomendación de la revisión (C5):** el panel sabe de H1 (tarea 19, paso 8b).
+2. ~~`cancelClass` no llama `acomodarFila`.~~ **Decidida el 2026-12-04 con la recomendación de la revisión (C2):** sí lo llama (paso 7b). La razón de antes («más días para ella, nunca menos») no se sostenía: el de la fila se traslapaba con el primero y perdía días.
+3. ~~¿El 2c usa `pickPackageAfterHolds`?~~ **Resuelta en la revisión:** en el 2c solo lo llama `offers.ts`. Si al unir aparece otro, `tsc` lo dice: pasarle `studioDate(now)`.
 
 ### Task 21: H9, cancelar tarde con Ilimitado y el ajuste `ilimitadoTardeGastaDia`
 
@@ -5156,64 +5421,210 @@ git commit -m "Reservas: con Ilimitado, que cancelar tarde gaste la clase del d�
 
 ---
 
-### Task 22: H10, cambiar de clase cuando le ganan el reformer, y por qué una clase queda fuera de su paquete
+### Task 22: H10 y la regla nueva de cambiar de clase: el lugar ganado y la clase nueva en cualquiera de sus paquetes
 
-Dos cosas del dibujo de «Cambiar a otra clase»:
+Tres cosas, dos del dibujo de «Cambiar a otra clase» y una regla nueva del usuario (2026-12-04, revisión menor 8):
 
 1. **Le ganan el lugar:** antes se quedaba con la clase que tenía (`tomado`, `llena: false`). Ahora el cambio se hace con el reformer sugerido y se le dice cuál pidió (`ganado`); la pantalla dice «Alguien acaba de tomar el lugar 3. Te pasamos al 5; puedes elegir otro.» y «Me quedo con el 5». Si además se llenó, no se cambia (`tomado`, `llena: true`): «Alguien tomó el último lugar y la clase se llenó. Sigues en tu clase del miércoles 2.». Un `reformerId` que no es un reformer en uso sigue saliendo `tomado` con `llena: false` (nadie se lo ganó: la pantalla nunca lo manda).
-2. **Fuera del paquete:** el texto depende de por qué. Por vencimiento, el del dibujo: «Esa clase queda fuera de tu paquete: vence antes de ese día.»; los otros casos, en el mismo molde (tabla abajo). `loadCambio` da, además de las fechas que sirven, el texto de cada fecha que no sirve (`fuera`), para que la pantalla lo enseñe al tocarla sin preguntarle al servidor.
+2. **La clase nueva puede caer en cualquiera de sus paquetes (regla nueva).** Cambiar de clase ya no exige el mismo paquete: es cancelar a tiempo y reservar, en un solo paso. La vieja regresa a su paquete (y la fila se acomoda, como al cancelar); la nueva se toma del paquete que toque, como al reservar (`pickPackage`, regla 1), el de la fila incluido. Sigue siendo solo a tiempo. Si la nueva sale de otro paquete, el resultado lo dice (`paquete`: `'siguiente'` u `'otro'`) y el aviso de «listo» suma «Se toma de tu siguiente paquete.» (texto en la tarea 24, pantalla en la 14).
+3. **Fuera de sus paquetes:** solo si ninguno sirve. El texto depende de por qué. Con un solo paquete vigente, el del dibujo por vencimiento y los otros en el mismo molde; con varios, «tus paquetes» (tabla abajo). `loadCambio` da, además de las fechas que sirven, el texto de cada fecha que no sirve (`fuera`), para que la pantalla lo enseñe al tocarla sin preguntarle al servidor.
 
 | Por qué | Texto |
 |---|---|
-| Vence antes de ese día | Esa clase queda fuera de tu paquete: vence antes de ese día. |
-| Todavía no empieza ese día (un paquete en fila) | Esa clase queda fuera de tu paquete: todavía no empieza ese día. |
-| Ese día cae en una pausa aceptada | Esa clase queda fuera de tu paquete: ese día está en pausa. |
-| Ilimitado con el tope del día ya usado | Ese día ya tienes tu clase del Ilimitado. (con tope 2 o más: «Ese día ya tienes tus 2 clases del Ilimitado.») |
-| El paquete ya no está (no debería pasar) | Esa clase queda fuera de tu paquete. Elige otra fecha. (el de hoy) |
+| Un paquete: vence antes de ese día | Esa clase queda fuera de tu paquete: vence antes de ese día. |
+| Un paquete: todavía no empieza ese día | Esa clase queda fuera de tu paquete: todavía no empieza ese día. |
+| Un paquete: ese día cae en una pausa aceptada | Esa clase queda fuera de tu paquete: ese día está en pausa. |
+| Ilimitado que cubre ese día con el tope ya usado (y ningún otro sirve) | Ese día ya tienes tu clase del Ilimitado. (con tope 2 o más: «Ese día ya tienes tus 2 clases del Ilimitado.») |
+| Varios paquetes: todos vencen antes de ese día | Esa clase queda fuera de tus paquetes: vencen antes de ese día. |
+| Varios paquetes: cualquier otro motivo | Esa clase queda fuera de tus paquetes. Elige otra fecha. |
+| Un paquete, otro motivo, o ninguno vigente (no debería pasar) | Esa clase queda fuera de tu paquete. Elige otra fecha. (el de hoy) |
+
+**Cómo se decide, en el servidor y en la vista previa.** `moveBooking` hace las escrituras en orden dentro de su transacción: cancela la vieja, le regresa la clase a su paquete, acomoda la fila, vuelve a leer los paquetes y escoge con `pickPackage`. Si ninguno sirve, lanza el texto de `fueraDelPaquete` y la transacción se deshace entera (la vieja sigue reservada): así decide con lo que de verdad queda, sin copiar la fila a mano. `loadCambio` (solo lee) hace lo mismo sin escribir: `paquetesAlSoltar` (puro, en `fila.ts`) da los paquetes como quedarían al soltar la vieja, con la fila vuelta a calcular sin esa fecha, y `fueraDelPaquete` dice qué fechas sirven. Una prueba con la base revisa que los dos digan lo mismo.
 
 **Files:**
-- Modify: `src/lib/booking/decide.ts` (`fueraDelPaquete`; `fitsSamePackage` la usa)
-- Modify: `src/lib/booking/move.ts` (lanza el texto de `fueraDelPaquete`)
-- Modify: `src/lib/alumna/cambiar-clase.ts` (`Cambio.fuera`, `CambiarClaseResult` con `bookingId` y `ganado`, el segundo intento)
-- Test: `tests/booking-decide.test.ts`, `tests/booking-move.test.ts`, `tests/alumna-cambiar-clase.test.ts`
+- Modify: `src/lib/booking/decide.ts` (`fueraDelPaquete` con la firma nueva; se quita `fitsSamePackage`)
+- Modify: `src/lib/booking/fila.ts` (`paquetesAlSoltar`)
+- Modify: `src/lib/booking/move.ts` (`moveBooking` escoge el paquete como al reservar; `MoveResult` con `paquete`)
+- Modify: `src/lib/alumna/cambiar-clase.ts` (`Cambio.fuera`, `loadCambio` con todos sus paquetes, `CambiarClaseResult` con `bookingId`, `ganado` y `paquete`, el segundo intento)
+- Modify: `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md` (regla 5 y sección 5)
+- Test: `tests/booking-decide.test.ts`, `tests/booking-fila.test.ts`, `tests/booking-move.test.ts`, `tests/alumna-cambiar-clase.test.ts`
 
-**Modelo:** Opus en high.
+**Modelo:** Opus en high (saldos y la fila).
 
-- [ ] **Step 1: Pruebas que fallan.**
+- [ ] **Step 1: Pruebas puras que fallan.**
 
-En `tests/booking-decide.test.ts`, agregar `fueraDelPaquete` a la importación de `@/lib/booking/decide` y, al final:
+En `tests/booking-decide.test.ts`, en la importación de `@/lib/booking/decide`, `fitsSamePackage` se cambia por `fueraDelPaquete`, y el `describe('cambiar de clase: cabe en el mismo paquete (regla 5)', …)` entero se reemplaza por:
 
 ```ts
-describe('por qué una clase queda fuera del paquete al cambiarse (H10)', () => {
-  const doce = { id: 'p', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-11-30', balance: 5, pauses: [{ from: '2026-11-20', to: '2026-11-22' }] } as PackageView;
-  const ili = { ...doce, id: 'i', classes: null, pauses: [] } as PackageView;
-  const reglas = { ilimitadoPorDia: 1 };
+describe('cambiar de clase: por qué una clase queda fuera (regla 5, cambiada el 2026-12-04, y H10)', () => {
+  // `packages` ya llegan como quedan al soltar la vieja (`paquetesAlSoltar`): aquí solo importa qué fechas cubren y su saldo.
+  const HOY = '2026-11-18';
+  const doce = pkg({ id: 'p', startsOn: '2026-11-01', expiresOn: '2026-11-30', pauses: [{ from: '2026-11-20', to: '2026-11-22' }] });
+  const ili = pkg({ id: 'i', classes: null, balance: 0 });
 
-  it('cabe: null, y `fitsSamePackage` dice que sí', () => {
-    expect(fueraDelPaquete([doce], 'p', '2026-11-25', {}, reglas)).toBeNull();
-    expect(fitsSamePackage([doce], 'p', '2026-11-25', {}, reglas)).toBe(true);
+  it('si algún paquete sirve, null: ya no tiene que ser el mismo', () => {
+    expect(fueraDelPaquete([doce], '2026-11-25', {}, R, HOY)).toBeNull();
+    const siguiente = pkg({ id: 's', startsOn: '2026-12-01', expiresOn: '2026-12-31', balance: 12 });
+    expect(fueraDelPaquete([doce, siguiente], '2026-12-05', {}, R, HOY)).toBeNull();
+    // Con saldo en cero no sirve: la clase que suelta ya se sumó antes (`paquetesAlSoltar`).
+    expect(fueraDelPaquete([pkg({ id: 'p', balance: 0 })], '2026-11-25', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete. Elige otra fecha.');
   });
 
-  it('cada motivo con su texto', () => {
-    expect(fueraDelPaquete([doce], 'p', '2026-12-01', {}, reglas)).toBe('Esa clase queda fuera de tu paquete: vence antes de ese día.');
-    expect(fueraDelPaquete([doce], 'p', '2026-10-31', {}, reglas)).toBe('Esa clase queda fuera de tu paquete: todavía no empieza ese día.');
-    expect(fueraDelPaquete([doce], 'p', '2026-11-21', {}, reglas)).toBe('Esa clase queda fuera de tu paquete: ese día está en pausa.');
-    expect(fueraDelPaquete([ili], 'i', '2026-11-25', { i: 1 }, reglas)).toBe('Ese día ya tienes tu clase del Ilimitado.');
-    expect(fueraDelPaquete([ili], 'i', '2026-11-25', { i: 2 }, { ilimitadoPorDia: 2 })).toBe('Ese día ya tienes tus 2 clases del Ilimitado.');
-    expect(fueraDelPaquete([doce], 'otro', '2026-11-25', {}, reglas)).toBe('Esa clase queda fuera de tu paquete. Elige otra fecha.');
-    expect(fitsSamePackage([doce], 'p', '2026-12-01', {}, reglas)).toBe(false);
+  it('con un solo paquete, cada motivo con su texto', () => {
+    expect(fueraDelPaquete([doce], '2026-12-01', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: vence antes de ese día.');
+    expect(fueraDelPaquete([pkg({ startsOn: '2026-11-25' })], '2026-11-24', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: todavía no empieza ese día.');
+    expect(fueraDelPaquete([doce], '2026-11-21', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: ese día está en pausa.');
+    expect(fueraDelPaquete([], '2026-11-25', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete. Elige otra fecha.');
+  });
+
+  it('el Ilimitado con su tope del día ya usado (sin contar la que deja), con uno o con varios', () => {
+    expect(fueraDelPaquete([ili], '2026-11-24', {}, R, HOY)).toBeNull();
+    expect(fueraDelPaquete([ili], '2026-11-24', { i: 1 }, R, HOY)).toBe('Ese día ya tienes tu clase del Ilimitado.');
+    expect(fueraDelPaquete([ili], '2026-11-24', { i: 2 }, { ...R, ilimitadoPorDia: 2 }, HOY)).toBe('Ese día ya tienes tus 2 clases del Ilimitado.');
+    expect(fueraDelPaquete([ili, pkg({ id: 'p', balance: 0 })], '2026-11-24', { i: 1 }, R, HOY)).toBe('Ese día ya tienes tu clase del Ilimitado.');
+  });
+
+  it('con varios paquetes, «tus paquetes»', () => {
+    const otro = pkg({ id: 'o', startsOn: '2026-11-01', expiresOn: '2026-12-10', balance: 0 });
+    expect(fueraDelPaquete([doce, otro], '2026-12-15', {}, R, HOY)).toBe('Esa clase queda fuera de tus paquetes: vencen antes de ese día.');
+    expect(fueraDelPaquete([doce, otro], '2026-12-05', {}, R, HOY)).toBe('Esa clase queda fuera de tus paquetes. Elige otra fecha.');
+    // Uno vencido ya no cuenta como «tus paquetes».
+    expect(fueraDelPaquete([doce, pkg({ id: 'v', expiresOn: '2026-11-10' })], '2026-12-01', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: vence antes de ese día.');
   });
 });
 ```
 
-(Si `PackageView` ya trae `followsId` y `validityDays` por la tarea 18, el `as PackageView` lo cubre; si `fitsSamePackage` o `PackageView` no están importados en ese archivo, agregarlos a la misma importación.)
+En `tests/booking-fila.test.ts`, la importación de `@/lib/booking/fila` suma `paquetesAlSoltar` y, después del `describe('a quién sigue un paquete nuevo', …)`:
 
-En `tests/booking-move.test.ts`, los textos nuevos:
-- en «la clase nueva tiene que caber en el mismo paquete» (vence el 26, clase del 27): `'Esa clase queda fuera de tu paquete. Elige otra fecha.'` → `'Esa clase queda fuera de tu paquete: vence antes de ese día.'`;
-- en «con el Ilimitado: a otra hora del mismo día sí; …» y en «con dos Ilimitados el tope del día es por alumna, …»: `'Esa clase queda fuera de tu paquete. Elige otra fecha.'` → `'Ese día ya tienes tu clase del Ilimitado.'`.
+```ts
+describe('al soltar una clase para cambiarse (regla 5)', () => {
+  it('a su paquete de clases le regresa una; al Ilimitado no le cambia nada; no toca lo que recibe', () => {
+    const pkgs = [A, B];
+    expect(paquetesAlSoltar(pkgs, { packageId: 'A', date: '2026-11-25' }, HOY, {}).find((p) => p.id === 'A')?.balance).toBe(6);
+    expect(A.balance).toBe(5);
+    const ili = { ...A, classes: null, balance: 0 };
+    expect(paquetesAlSoltar([ili], { packageId: 'A', date: '2026-11-25' }, HOY, {})[0].balance).toBe(0);
+  });
+
+  it('la fila se vuelve a calcular sin esa fecha: si era la que adelantaba al de la fila, regresa a su lugar', () => {
+    // A vence el 5 de diciembre por una pausa; B empezaba el 3 por su clase de ese día. Si suelta esa clase, B empieza el 6.
+    const conPausa = { ...A, expiresOn: '2026-12-05' };
+    const b = { ...B, balance: 11, startsOn: '2026-12-03', expiresOn: '2027-01-02' };
+    expect(paquetesAlSoltar([conPausa, b], { packageId: 'B', date: '2026-12-03' }, HOY, { B: ['2026-12-03'] }).find((p) => p.id === 'B')).toMatchObject({
+      balance: 12,
+      startsOn: '2026-12-06',
+      expiresOn: '2027-01-05',
+    });
+  });
+});
+```
+
+Run: `P test tests/booking-decide.test.ts tests/booking-fila.test.ts`
+Expected: FAIL (`fueraDelPaquete` y `paquetesAlSoltar` no existen).
+
+- [ ] **Step 2: `fueraDelPaquete` y `paquetesAlSoltar`.** En `src/lib/booking/decide.ts`, reemplazar `fitsSamePackage` y su comentario por:
+
+```ts
+/**
+ * Cambiar de clase (regla 5, cambiada el 2026-12-04): por qué una clase de esa fecha no se puede tomar de ninguno de sus
+ * paquetes, o null si alguno sirve. `packages` son los que quedan al soltar la reserva vieja (`paquetesAlSoltar`), así
+ * que es la misma pregunta que al reservar (`pickPackage`). En el Ilimitado el tope del día es por alumna: `usedThatDay`
+ * ya deja fuera la reserva que suelta. El texto es el que lee la alumna (H10): con un solo paquete vigente dice por qué
+ * con «tu paquete»; con varios, «tus paquetes».
+ */
+export function fueraDelPaquete(
+  packages: PackageView[],
+  date: string,
+  usedThatDay: Record<string, number>,
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  today: string,
+): string | null {
+  if (pickPackage(packages, date, usedThatDay, rules)) return null;
+  const vigentes = packages.filter((p) => p.expiresOn >= today);
+  // Un Ilimitado cubre ese día y ya tiene su clase (o sus clases) de ese día, y ningún otro sirve.
+  if (vigentes.some((p) => p.classes === null && coversDate(p, date))) {
+    return rules.ilimitadoPorDia === 1 ? 'Ese día ya tienes tu clase del Ilimitado.' : `Ese día ya tienes tus ${rules.ilimitadoPorDia} clases del Ilimitado.`;
+  }
+  if (vigentes.length > 1) {
+    return vigentes.every((p) => date > p.expiresOn) ? 'Esa clase queda fuera de tus paquetes: vencen antes de ese día.' : 'Esa clase queda fuera de tus paquetes. Elige otra fecha.';
+  }
+  const pkg = vigentes[0];
+  if (!pkg) return 'Esa clase queda fuera de tu paquete. Elige otra fecha.';
+  if (date > pkg.expiresOn) return 'Esa clase queda fuera de tu paquete: vence antes de ese día.';
+  if (date < pkg.startsOn) return 'Esa clase queda fuera de tu paquete: todavía no empieza ese día.';
+  if (pkg.pauses.some((x) => x.from <= date && date <= x.to)) return 'Esa clase queda fuera de tu paquete: ese día está en pausa.';
+  return 'Esa clase queda fuera de tu paquete. Elige otra fecha.';
+}
+```
+
+En `src/lib/booking/fila.ts`, después de `filaFechas`:
+
+```ts
+/**
+ * Cambiar de clase (regla 5, cambiada el 2026-12-04): cómo quedan sus paquetes al soltar la reserva vieja, antes de
+ * tomar la nueva. A su paquete de clases le regresa una (al Ilimitado no le cambia nada) y la fila se vuelve a calcular
+ * sin esa fecha, como `cancelBooking` + `acomodarFila`. Pura: la usa `loadCambio` para saber qué fechas sirven;
+ * `moveBooking` hace lo mismo con escrituras de verdad. `bookedDates` es `fechasEnFila` (todavía con la vieja).
+ */
+export function paquetesAlSoltar(pkgs: PackageView[], old: { packageId: string; date: string }, today: string, bookedDates: Record<string, string[]>): PackageView[] {
+  const out = pkgs.map((p) => (p.id === old.packageId && p.classes !== null ? { ...p, balance: p.balance + 1 } : { ...p }));
+  const booked: Record<string, string[]> = { ...bookedDates };
+  const suyas = booked[old.packageId];
+  const i = suyas ? suyas.indexOf(old.date) : -1;
+  if (suyas && i >= 0) booked[old.packageId] = [...suyas.slice(0, i), ...suyas.slice(i + 1)];
+  for (const f of filaFechas(out, today, booked)) {
+    const p = out.find((x) => x.id === f.id);
+    if (!p) continue;
+    p.startsOn = f.startsOn;
+    p.expiresOn = f.expiresOn;
+  }
+  return out;
+}
+```
+
+Run: `P test tests/booking-decide.test.ts tests/booking-fila.test.ts`
+Expected: PASS las de `decide` y `fila`. (`tsc` todavía falla en `move.ts` y `cambiar-clase.ts`, que usan `fitsSamePackage`: siguen en los pasos 4 y 5.)
+
+- [ ] **Step 3: Pruebas con la base que fallan.**
+
+En `tests/booking-move.test.ts`:
+- «la clase nueva tiene que caber en el mismo paquete» pasa a llamarse `'la clase nueva tiene que caber en alguno de sus paquetes'` y su texto `'Esa clase queda fuera de tu paquete. Elige otra fecha.'` pasa a `'Esa clase queda fuera de tu paquete: vence antes de ese día.'` (Ana tiene un solo paquete);
+- en «con el Ilimitado: a otra hora del mismo día sí; …» y en «con dos Ilimitados el tope del día es por alumna, …»: `'Esa clase queda fuera de tu paquete. Elige otra fecha.'` → `'Ese día ya tienes tu clase del Ilimitado.'`;
+- en «suelta una y toma la otra en un paso, sin usar otra clase», después de `expect(r.packageId).toBe(pkg);`, agregar `expect(r.paquete).toBe('mismo');`;
+- en «con la última clase de su paquete también se puede, y el saldo sigue en 0», después de `expect(r.packageId).toBe(muestra);`, agregar `expect(r.paquete).toBe('mismo');`;
+- al final del `describe('cambiar de clase', …)`:
+
+```ts
+  it('a una fecha después del vencimiento del primero, con uno en fila: el primero recupera su clase y el de la fila la gasta (regla 5, cambiada el 2026-12-04)', async () => {
+    const lu = await makeStudent(db, 'Lu');
+    // El de 3 empezó el 27 de octubre y vence el 26 de noviembre; el de 12 espera en fila y empieza el 27.
+    const tres = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '3', startsOn: '2026-10-27' }, NOW);
+    const doce = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '12' }, NOW);
+    const fechas = async () => (await db.select({ s: studentPackage.startsOn, e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, doce)))[0];
+    expect(await fechas()).toEqual({ s: '2026-11-27', e: '2026-12-27' });
+    const b = await book(db, alumna(lu), { studentId: lu, classId: from }, NOW);
+    expect(b.packageId).toBe(tres);
+    const despues = await makeClass(db, studio, '2026-11-28', '07:00');
+    const r = await moveBooking(db, alumna(lu), { studentId: lu, bookingId: b.bookingId, toClassId: despues }, NOW);
+    expect(r).toMatchObject({ packageId: doce, paquete: 'siguiente' });
+    expect(await statusOf(b.bookingId)).toBe('cancelada');
+    expect(await balanceOf(db, tres)).toBe(3);
+    expect(await balanceOf(db, doce)).toBe(11);
+    // La fila quedó acomodada: al de 3 le quedan clases, así que el de 12 sigue empezando al día siguiente de su vencimiento.
+    expect(await fechas()).toEqual({ s: '2026-11-27', e: '2026-12-27' });
+    // Y de regreso: del 28 (del de 12) al 25 (del de 3), la clase vuelve al de 3 y sale de «otro» paquete.
+    const r2 = await moveBooking(db, alumna(lu), { studentId: lu, bookingId: r.bookingId, toClassId: await makeClass(db, studio, '2026-11-25', '07:00') }, NOW);
+    expect(r2).toMatchObject({ packageId: tres, paquete: 'otro' });
+    expect(await balanceOf(db, tres)).toBe(2);
+    expect(await balanceOf(db, doce)).toBe(12);
+  });
+
+```
+
+y en «la clase nueva tiene que caber en alguno de sus paquetes», la línea de `grantPackage` de Ana queda `const anaPkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-10-27' }, NOW);` y al final se agrega `expect(await balanceOf(db, anaPkg)).toBe(11);` (la clase que se le regresó al soltar la vieja se deshizo con el error: se queda como estaba). La importación de `@/db/schema` suma `studentPackage`.
 
 En `tests/alumna-cambiar-clase.test.ts`:
-- agregar `reformer` a la importación de `@/db/schema` (queda `import { booking, reformer } from '@/db/schema';`) y `and` a la de `drizzle-orm` (queda `import { and, eq } from 'drizzle-orm';`);
+- agregar `reformer` y `studentPackage` a la importación de `@/db/schema` (queda `import { booking, reformer, studentPackage } from '@/db/schema';`) y `and` a la de `drizzle-orm` (queda `import { and, eq } from 'drizzle-orm';`);
 - en «todo lo que ya se puede reservar y cabe en su paquete», el objeto esperado suma `fuera: {},` después de `fechas: SEMANA,`;
 - al final de «sin los días de una pausa aceptada ni los que pasan de su vencimiento», agregar:
 
@@ -5231,7 +5642,28 @@ En `tests/alumna-cambiar-clase.test.ts`:
     expect((await loadCambio(db, vero, b.bookingId, NOW))?.fuera).toEqual({ '2026-11-26': 'Ese día ya tienes tu clase del Ilimitado.' });
 ```
 
-- en «suelta una y toma la otra, sin usar otra clase», el `toMatchObject` suma `ganado: null` y la prueba agrega `expect(r.kind === 'hecho' && r.bookingId).toBeTruthy();`;
+- después de esa prueba, una nueva (la regla del 2026-12-04, y que la vista previa y el cambio digan lo mismo):
+
+```ts
+  it('con un paquete en fila, las fechas después del vencimiento del primero también sirven, y el cambio dice lo mismo (regla 5, cambiada el 2026-12-04)', async () => {
+    const lu = await makeStudent(db, 'Lu');
+    // El de 3 vence el 26 de noviembre; el de 12 espera en fila y empieza el 27.
+    const tres = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '3', startsOn: '2026-10-27' }, NOW);
+    const doce = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '12' }, NOW);
+    const b = await book(db, alumna(lu), { studentId: lu, classId: from }, NOW);
+    expect(b.packageId).toBe(tres);
+    const c = await loadCambio(db, lu, b.bookingId, NOW);
+    expect(c).toMatchObject({ fechas: SEMANA, fuera: {} });
+    const el28 = await makeClass(db, studio, '2026-11-28', '07:00');
+    const r = await cambiarClase(db, lu, { bookingId: b.bookingId, toClassId: el28 }, NOW);
+    expect(r).toMatchObject({ kind: 'hecho', date: '2026-11-28', ganado: null, paquete: 'siguiente' });
+    expect(await balanceOf(db, tres)).toBe(3);
+    expect(await balanceOf(db, doce)).toBe(11);
+    expect((await db.select({ s: studentPackage.startsOn }).from(studentPackage).where(eq(studentPackage.id, doce)))[0].s).toBe('2026-11-27');
+  });
+```
+
+- en «suelta una y toma la otra, sin usar otra clase», el `toMatchObject` suma `ganado: null, paquete: 'mismo'` y la prueba agrega `expect(r.kind === 'hecho' && r.bookingId).toBeTruthy();`;
 - **reemplazar** la prueba «si la nueva se llenó o le ganaron el lugar, se queda con la que tenía» por estas tres:
 
 ```ts
@@ -5251,7 +5683,7 @@ En `tests/alumna-cambiar-clase.test.ts`:
     await grantPackage(db, SISTEMA, { studentId: mariana, typeKey: '12' }, NOW);
     const m = await book(db, alumna(mariana), { studentId: mariana, classId: otra }, NOW);
     const r = await cambiarClase(db, sofia, { bookingId: reserva, toClassId: otra, reformerId: m.reformerId }, NOW);
-    expect(r).toMatchObject({ kind: 'hecho', classId: otra, date: '2026-11-26', time: '08:00', ganado: m.reformerNumber });
+    expect(r).toMatchObject({ kind: 'hecho', classId: otra, date: '2026-11-26', time: '08:00', ganado: m.reformerNumber, paquete: 'mismo' });
     if (r.kind !== 'hecho') throw new Error('debió cambiarse');
     expect(r.reformerNumber).not.toBe(m.reformerNumber);
     const [nueva] = await db.select({ status: booking.status, number: reformer.number }).from(booking).innerJoin(reformer, eq(reformer.id, booking.reformerId)).where(and(eq(booking.id, r.bookingId), eq(booking.studentId, sofia)));
@@ -5268,71 +5700,83 @@ En `tests/alumna-cambiar-clase.test.ts`:
   });
 ```
 
-Run: `P test tests/booking-decide.test.ts tests/booking-move.test.ts tests/alumna-cambiar-clase.test.ts`
-Expected: FAIL (`fueraDelPaquete` no existe, textos viejos, sin `fuera` ni `ganado`).
+Run: `P test tests/booking-move.test.ts tests/alumna-cambiar-clase.test.ts`
+Expected: FAIL (textos viejos; sin `paquete`, `fuera` ni `ganado`; la clase del 28 queda fuera del de 3).
 
 Si la prueba del reformer que no existe sale con otro error (por ejemplo, `chooseReformer` lanza un `UserFacingError` con un id que no es de un reformer), dejar en la prueba lo que de verdad hace hoy y anotarlo en el commit: lo que importa es que no se cambie y que no salga `ganado`.
 
-- [ ] **Step 2: `fueraDelPaquete`.** En `src/lib/booking/decide.ts`, reemplazar `fitsSamePackage` (su comentario se queda arriba de `fueraDelPaquete`) por:
+- [ ] **Step 4: `moveBooking`.** En `src/lib/booking/move.ts`:
+  - la importación de `./decide` queda `import { cancelKind, fueraDelPaquete, pickPackage } from './decide';`; agregar `import { acomodarFila } from './fila';` y, si no está, `import { studioDate } from './time';`; `BookResult` ya se importa de `./book`;
+  - el comentario de arriba de `moveBooking` queda:
 
 ```ts
 /**
- * Por qué una clase de esa fecha no cabe en el mismo paquete al cambiarse (regla 5), o null si cabe. Es el texto que
- * lee la alumna (H10): por vencimiento, el del dibujo; los demás, en el mismo molde. En el Ilimitado el tope del día es
- * por alumna: `usedThatDay` ya deja fuera la reserva que suelta.
+ * Cambiar una reserva a otra clase (regla 5, cambiada el 2026-12-04), en un solo paso: o se sueltan y se toman las dos,
+ * o ninguna. Solo si para la clase que deja faltan al menos las horas de cancelar. Es cancelar a tiempo y reservar:
+ * la vieja regresa a su paquete y la nueva se toma del paquete que toque, como al reservar (regla 1), el de la fila
+ * incluido. Si ninguno sirve, se lanza el porqué (`fueraDelPaquete`) y la transacción se deshace entera.
+ * Si en la clase nueva ya se le apartó un reformer, se queda con ese (salvo que pida otro).
  */
-export function fueraDelPaquete(
-  packages: PackageView[],
-  packageId: string,
-  date: string,
-  usedThatDay: Record<string, number>,
-  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
-): string | null {
-  const pkg = packages.find((p) => p.id === packageId);
-  if (!pkg) return 'Esa clase queda fuera de tu paquete. Elige otra fecha.';
-  if (date > pkg.expiresOn) return 'Esa clase queda fuera de tu paquete: vence antes de ese día.';
-  if (date < pkg.startsOn) return 'Esa clase queda fuera de tu paquete: todavía no empieza ese día.';
-  if (pkg.pauses.some((x) => x.from <= date && date <= x.to)) return 'Esa clase queda fuera de tu paquete: ese día está en pausa.';
-  if (pkg.classes === null && unlimitedUsed(packages, usedThatDay) >= rules.ilimitadoPorDia) {
-    return rules.ilimitadoPorDia === 1 ? 'Ese día ya tienes tu clase del Ilimitado.' : `Ese día ya tienes tus ${rules.ilimitadoPorDia} clases del Ilimitado.`;
-  }
-  return null;
-}
-
-/** Si una clase de esa fecha cabe en el mismo paquete al cambiarse (regla 5). */
-export function fitsSamePackage(packages: PackageView[], packageId: string, date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): boolean {
-  return fueraDelPaquete(packages, packageId, date, usedThatDay, rules) === null;
-}
 ```
 
-(Es lo mismo que hacía `fitsSamePackage`: `coversDate` son las tres primeras condiciones y la cuarta es el tope del Ilimitado.)
-
-- [ ] **Step 3: `moveBooking`.** En `src/lib/booking/move.ts`, la importación de `./decide` queda `import { cancelKind, fueraDelPaquete } from './decide';` y la línea que lanza `'Esa clase queda fuera de tu paquete. Elige otra fecha.'` se cambia por:
+  - antes de la función, el tipo del resultado:
 
 ```ts
-      const fuera = fueraDelPaquete(packages, old.packageId, to.localDate, thatDay, rules);
-      if (!pkg || fuera) throw new UserFacingError(fuera ?? 'Esa clase queda fuera de tu paquete. Elige otra fecha.');
+/**
+ * Lo de `book`, más de qué paquete salió la clase nueva comparado con el de la que dejó: el mismo, uno que empieza
+ * después (el de la fila: «Se toma de tu siguiente paquete.») u otro (uno que empezó antes).
+ */
+export type MoveResult = BookResult & { paquete: 'mismo' | 'siguiente' | 'otro' };
 ```
 
-- [ ] **Step 4: `cambiar-clase.ts`.** En `src/lib/alumna/cambiar-clase.ts`:
-  - importaciones: la de `@/lib/booking/decide` queda `import { cancelKind, fueraDelPaquete } from '@/lib/booking/decide';`;
-  - `Cambio` suma, después de `fechas`:
+  - la firma devuelve `Promise<MoveResult>`;
+  - desde `// El mismo paquete tiene que servir para la clase nueva.` hasta `const result = await insertBooking(…);` (las dos incluidas) queda:
+
+```ts
+      const chosen = await reformerForStudent(tx, to.id, input.studentId, input.reformerId, now);
+      // Regla 5: la vieja regresa a su paquete y la fila se acomoda, como al cancelar a tiempo.
+      const antes = await loadPackages(tx, input.studentId);
+      const oldPkg = antes.find((p) => p.id === old.packageId);
+      if (!oldPkg) throw new UserFacingError('No encontramos esa reserva.');
+      const today = studioDate(now);
+      await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now }).where(eq(booking.id, old.id));
+      await addMovement(tx, actor, { pkg: oldPkg, studentId: input.studentId, delta: 1, reason: 'cambio', bookingId: old.id });
+      await acomodarFila(tx, input.studentId, today);
+      // La nueva se toma del paquete que toque, como al reservar. La vieja ya está cancelada: no cuenta para el tope del
+      // Ilimitado. Si ninguno sirve, el error deshace todo lo de arriba.
+      const packages = await loadPackages(tx, input.studentId);
+      const thatDay = await usedThatDay(tx, input.studentId, to.localDate, rules);
+      const pkg = pickPackage(packages, to.localDate, thatDay, rules);
+      if (!pkg) throw new UserFacingError(fueraDelPaquete(packages, to.localDate, thatDay, rules, today) ?? 'Esa clase queda fuera de tu paquete. Elige otra fecha.');
+      const paquete: MoveResult['paquete'] = pkg.id === oldPkg.id ? 'mismo' : pkg.startsOn > (packages.find((p) => p.id === oldPkg.id)?.startsOn ?? oldPkg.startsOn) ? 'siguiente' : 'otro';
+      const result = await insertBooking(tx, actor, { studentId: input.studentId, cls: to, reformer: chosen, pkg, reason: 'cambio', rules, now });
+```
+
+  - el `return result;` del final queda `return { ...result, paquete };`.
+
+`reformerForStudent` se llama antes de escribir, como hoy: si el lugar ya no está, sale `PlaceTakenError` sin tocar nada. `insertBooking` ya llama `acomodarFila` (tarea 20) con la clase nueva reservada. `pkg.balance` es el saldo ya con la clase devuelta (se volvió a leer), así que `insertBooking` resta bien también cuando es el mismo paquete. No hay candados nuevos: todo pasa con las dos clases y la alumna ya bloqueadas, en el orden de siempre.
+
+- [ ] **Step 5: `cambiar-clase.ts`.** En `src/lib/alumna/cambiar-clase.ts`:
+  - importaciones: la de `@/lib/booking/decide` queda `import { cancelKind, fueraDelPaquete } from '@/lib/booking/decide';` y se agrega `import { fechasEnFila, paquetesAlSoltar } from '@/lib/booking/fila';`;
+  - en `Cambio`, el comentario de `fechas` pasa a `/** Las fechas del horario (de hoy a hoy + \`abreDias\`) en que una clase se puede tomar de alguno de sus paquetes (regla 5). */` y, después de `fechas`:
 
 ```ts
   /** Las fechas del horario que no le sirven, con el texto que se le enseña al tocarlas (H10). Vacío si `cerrado`. */
   fuera: Record<string, string>;
 ```
 
-  - en `loadCambio`, el `return` de `cerrado` queda `return { bookingId, desde, cerrado, fechas: [], fuera: {} };` y el ciclo de fechas queda:
+  - en `loadCambio`, el `return` de `cerrado` queda `return { bookingId, desde, cerrado, fechas: [], fuera: {} };` y desde `const packages = …` hasta el `return` final queda:
 
 ```ts
   const packages = await loadPackages(db, studentId);
   const today = studioDate(now);
+  // Como quedarían sus paquetes al soltar la vieja (regla 5, cambiada el 2026-12-04): lo mismo que hace `moveBooking`.
+  const sueltos = paquetesAlSoltar(packages, { packageId: row.packageId, date: row.date }, today, await fechasEnFila(db, studentId, packages, today));
   const fechas: string[] = [];
   const fuera: Record<string, string> = {};
   for (let i = 0; i <= rules.abreDias; i++) {
     const date = addDays(today, i);
-    const motivo = fueraDelPaquete(packages, row.packageId, date, await usedThatDay(db, studentId, date, rules, bookingId), rules);
+    const motivo = fueraDelPaquete(sueltos, date, await usedThatDay(db, studentId, date, rules, bookingId), rules, today);
     if (motivo === null) fechas.push(date);
     else fuera[date] = motivo;
   }
@@ -5344,11 +5788,12 @@ export function fitsSamePackage(packages: PackageView[], packageId: string, date
 ```ts
 /**
  * `hecho`: ya está en la nueva (`bookingId` es su reserva nueva, para cambiar de lugar ahí mismo). `ganado` es el lugar que
- * pidió y alguien tomó antes: el cambio se hizo con el sugerido (H10); null si le tocó el que pidió.
+ * pidió y alguien tomó antes: el cambio se hizo con el sugerido (H10); null si le tocó el que pidió. `paquete`: de qué
+ * paquete salió la nueva (`MoveResult`); con `'siguiente'` el aviso dice «Se toma de tu siguiente paquete.».
  * `tomado`: la nueva se llenó (`llena`) o el lugar que mandó no es un reformer en uso; se queda con la que tenía.
  */
 export type CambiarClaseResult =
-  | { kind: 'hecho'; bookingId: string; classId: string; date: string; time: string; reformerNumber: number; ganado: number | null }
+  | { kind: 'hecho'; bookingId: string; classId: string; date: string; time: string; reformerNumber: number; ganado: number | null; paquete: MoveResult['paquete'] }
   | { kind: 'tomado'; llena: boolean };
 
 /** El número de un reformer en uso, o null si ese id no es uno. */
@@ -5359,7 +5804,7 @@ async function numeroEnUso(db: DbOrTx, reformerId: string): Promise<number | nul
 }
 
 /**
- * «Cambiar a esta clase · lugar N». Las reglas son las del 2a (`moveBooking`). Si alguien le gana ese reformer, se intenta
+ * «Cambiar a esta clase · lugar N». Las reglas son las de `moveBooking`. Si alguien le gana ese reformer, se intenta
  * otra vez con el sugerido (H10): la clase que eligió importa más que el lugar, y lo puede cambiar después.
  */
 export async function cambiarClase(db: Db, studentId: string, raw: unknown, now: Date): Promise<CambiarClaseResult> {
@@ -5368,7 +5813,7 @@ export async function cambiarClase(db: Db, studentId: string, raw: unknown, now:
     moveBooking(db, { kind: 'alumna', id: studentId }, { studentId, bookingId: input.bookingId, toClassId: input.toClassId, reformerId }, now);
   try {
     let ganado: number | null = null;
-    let r: Awaited<ReturnType<typeof moveBooking>>;
+    let r: MoveResult;
     try {
       r = await mover(input.reformerId);
     } catch (err) {
@@ -5379,7 +5824,7 @@ export async function cambiarClase(db: Db, studentId: string, raw: unknown, now:
       r = await mover(undefined);
     }
     const [to] = await db.select({ date: classSession.localDate, startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.id, input.toClassId));
-    return { kind: 'hecho', bookingId: r.bookingId, classId: input.toClassId, date: to.date, time: studioTime(to.startsAt), reformerNumber: r.reformerNumber, ganado };
+    return { kind: 'hecho', bookingId: r.bookingId, classId: input.toClassId, date: to.date, time: studioTime(to.startsAt), reformerNumber: r.reformerNumber, ganado, paquete: r.paquete };
   } catch (err) {
     if (err instanceof ClassFullError) return { kind: 'tomado', llena: true };
     if (err instanceof PlaceTakenError) return { kind: 'tomado', llena: false };
@@ -5388,27 +5833,34 @@ export async function cambiarClase(db: Db, studentId: string, raw: unknown, now:
 }
 ```
 
-(`isUuid` ya está importado; `reformer` y `and` también. `ganado` nunca es igual a `reformerNumber`: el sugerido es un reformer libre y el pedido ya no lo está.)
+(La importación de `@/lib/booking/move` queda `import { moveBooking, type MoveResult } from '@/lib/booking/move';`. `isUuid`, `reformer` y `and` ya están importados. `ganado` nunca es igual a `reformerNumber`: el sugerido es un reformer libre y el pedido ya no lo está.)
 
 Si en el segundo intento la clase ya se llenó, `moveBooking` lanza `ClassFullError` y sale `tomado` con `llena: true`: es el «Alguien tomó el último lugar y la clase se llenó» del dibujo. Si otra vez le ganan el sugerido (dos choques seguidos), sale `tomado` con `llena: false` y la pantalla dice el error general de cambiar («No pudimos cambiar tu clase. Sigues en la del miércoles 2. Inténtalo de nuevo.», tarea 24).
 
-- [ ] **Step 5: La acción.** `cambiarClaseAction` (en `src/app/alumna/_acciones/mis-clases.ts`) devuelve el resultado tal cual: no cambia. Revisar que con `hecho` siga llamando `refresh()` (también con `ganado`).
+- [ ] **Step 6: La acción.** `cambiarClaseAction` (en `src/app/alumna/_acciones/mis-clases.ts`) devuelve el resultado tal cual: no cambia. Revisar que con `hecho` siga llamando `refresh()` (también con `ganado` y con otro `paquete`).
 
-- [ ] **Step 6: Correrlas y verlas pasar.**
+- [ ] **Step 7: La spec.** Ya quedó escrita al corregir este plan (2026-12-04); aquí solo se revisa que `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md` diga:
+  - sección 4, regla 5, la viñeta «De clase» queda: «De clase: solo mientras cancelar todavía sea a tiempo (hasta 6 horas antes de la clase que deja, igual que la regla 4), y en un solo paso. O se hacen las dos cosas (soltar una y tomar la otra) o ninguna. Es cancelar a tiempo y reservar: la vieja regresa a su paquete y la nueva se toma del paquete que toque, como al reservar (regla 1), el de la fila incluido (cambiado por el usuario el 2026-12-04; antes tenía que caber en el mismo paquete). Si ninguno sirve, no se cambia.»;
+  - sección 5, en «Cambiar a otra clase» de lo dibujado el 2026-12-04, después de «Fuera del paquete: …»: «Solo si ninguno de sus paquetes sirve; con varios, «Esa clase queda fuera de tus paquetes…». Si la nueva sale de su siguiente paquete, el aviso suma «Se toma de tu siguiente paquete.».»;
+  - en la cabecera, al párrafo «Cambiada el 2026-12-04…», antes de «**Ojo al unir con el 2c:**», la frase: «Con la revisión del plan (mismo día), el usuario decidió además que cambiar de clase ya no exige el mismo paquete (regla 5), el estado «Pausa aceptada» para una pausa que todavía no empieza y el texto de Congelar cuando quitó la pausa antes de que empezara (sección 5).».
 
-Run: `P test tests/booking-decide.test.ts tests/booking-move.test.ts tests/alumna-cambiar-clase.test.ts tests/booking-ilimitado-tarde.test.ts`
+(La parte de la sección 5 con los textos de «Pausa aceptada», de Congelar y de cancelar tarde con Ilimitado «de mañana» también ya está; si algo falta, se escribe como arriba y va en el commit de esta tarea.)
+
+- [ ] **Step 8: Correrlas y verlas pasar.**
+
+Run: `P test tests/booking-decide.test.ts tests/booking-fila.test.ts tests/booking-move.test.ts tests/alumna-cambiar-clase.test.ts tests/booking-ilimitado-tarde.test.ts`
 Expected: PASS.
 
-Run: `P test`, `P exec tsc --noEmit` y `P lint`
-Expected: todo PASS, sin errores.
+Run: `P test`, `P test:pg`, `P exec tsc --noEmit` y `P lint`
+Expected: todo PASS, sin errores. (`tsc` encuentra cualquier otro que use `fitsSamePackage`: en `reservas-2` no hay otro.)
 
-**Postgres real: no hace falta una prueba nueva.** El lugar ganado de verdad (dos a la vez) llega al mismo `catch` por los dos caminos: `chooseReformer` lanza `PlaceTakenError` si ya está ocupado, e `inBookingTx` con `placeTaken` convierte el choque con el índice del reformer en `PlaceTakenError`. Ya lo prueba `tests/pg` para `moveBooking` («lugar ganado», tarea 9); lo nuevo es solo lo que hace `cambiarClase` con ese error, y eso lo prueba la lógica. Si el revisor de la tarea 25 lo pide, agregarla en `tests/pg/mis-clases.pg.test.ts` con `overlapTools`.
+**Postgres real: no hace falta una prueba nueva.** La regla nueva no agrega candados ni filas compartidas: escoge el paquete con las dos clases y la alumna ya bloqueadas, como antes, y lo que escribe en otro paquete de ella también lo cubre el candado de la alumna. Las pruebas de `moveBooking` con Postgres que ya están (tarea 9: dos cambios a la vez, cambio contra reserva) corren con el código nuevo en `P test:pg`. El lugar ganado de verdad (dos a la vez) llega al mismo `catch` por los dos caminos: `chooseReformer` lanza `PlaceTakenError` si ya está ocupado, e `inBookingTx` con `placeTaken` convierte el choque con el índice del reformer en `PlaceTakenError`. Si el revisor de la tarea 25 pide una prueba con la fila, agregarla en `tests/pg/mis-clases.pg.test.ts` con `overlapTools`.
 
-- [ ] **Step 7: Commit.**
+- [ ] **Step 9: Commit.**
 
 ```bash
-git add src/lib/booking/decide.ts src/lib/booking/move.ts src/lib/alumna/cambiar-clase.ts tests/booking-decide.test.ts tests/booking-move.test.ts tests/alumna-cambiar-clase.test.ts
-git commit -m "Cambiar de clase: si le ganan el lugar, se cambia con el sugerido y se le dice (H10); por qué una clase queda fuera de su paquete, con su texto"
+git add src/lib/booking/decide.ts src/lib/booking/fila.ts src/lib/booking/move.ts src/lib/alumna/cambiar-clase.ts docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md tests/booking-decide.test.ts tests/booking-fila.test.ts tests/booking-move.test.ts tests/alumna-cambiar-clase.test.ts
+git commit -m "Cambiar de clase: la nueva se toma de cualquiera de sus paquetes, como al reservar (regla nueva del usuario); si le ganan el lugar, se cambia con el sugerido y se le dice (H10); por qué una clase queda fuera, con su texto"
 ```
 
 ---
@@ -5463,14 +5915,15 @@ y agregar:
 
 ```ts
   it('la clase de la meta es la n-ésima tomada; si ya no hay tantas, ninguna (H12)', async () => {
-    for (const date of ['2026-11-23', '2026-11-24']) {
+    // Dos clases que todavía se pueden reservar con `NOW` (23 de noviembre, 10:00): la del 23 a las 7 ya empezó (revisión B1).
+    for (const date of ['2026-11-24', '2026-11-25']) {
       const cls = await makeClass(db, studio, date, '07:00');
       await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
     }
-    await closeFinishedClasses(db, at('2026-11-24', '09:00'));
+    await closeFinishedClasses(db, at('2026-11-25', '09:00'));
     // El reloj dejó «meta:1»; una meta 2 inventada a mano para probar la segunda.
     await notifyStudent(db, sofia, notices.meta(2, 10));
-    expect((await pendingGoal(db, sofia))?.clase?.date).toBe('2026-11-24');
+    expect((await pendingGoal(db, sofia))?.clase?.date).toBe('2026-11-25');
     await notifyStudent(db, sofia, notices.meta(5, 10));
     expect((await pendingGoal(db, sofia))?.clase).toBeNull();
   });
@@ -5634,7 +6087,7 @@ git commit -m "Tu camino: cada sello y la meta lograda traen la clase con la que
 
 Las lecturas que faltan para dibujar Mis clases (H4, H5, H6) y todos los textos que dependen de datos (H5, H6, H9, H10, H14, H17), copiados del prototipo (`fuente\mas-2d.js`). Con el arreglo de los mensajes de `tu-clase.ts` que dejó anotado la tarea 11.
 
-Da por hechas las tareas 18 a 20: `PackageView.followsId`, `Pausa` con `{ estado: 'usada' }` y con `sigue` y `venceSiQuita` en la de `'pausa'`, y `MiPaquete` con `pausaUsada` y `enFila`.
+Da por hechas las tareas 18 a 22: `PackageView.followsId`, `Pausa` con `{ estado: 'usada'; quitada }` y con `sigue` y `venceSiQuita` en la de `'pausa'`, `MiPaquete` con `pausaUsada` (`{ from, to, quitada }`) y `enFila`, y `MoveResult.paquete` (para `cambioToast`).
 
 **Files:**
 - Modify: `src/lib/alumna/mis-clases.ts` (`MiClase.ilimitado`, `MiPaquete.porVencer`, `MisClases.vencio`, `reglas`)
@@ -5682,7 +6135,19 @@ Da por hechas las tareas 18 a 20: `PackageView.followsId`, `Pausa` con `{ estado
   });
 ```
 
-Si la tarea 20 ya dejó una prueba de un paquete con otro en fila, agregarle `expect(…paquetes[0].porVencer).toBeNull()` para el de adelante (con uno en fila no se le dice que vence, como los avisos `paqueteVence`).
+y, en el mismo `describe` (revisión, menor 9: sin condición):
+
+```ts
+  it('con uno en fila detrás, el de adelante no dice que vence (como los avisos `paqueteVence`)', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    // Del 27 de octubre al 26 de noviembre: le quedan 3 días, pero el segundo espera en fila detrás de él.
+    const a = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-10-27' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    const { paquetes } = await loadMisClases(db, ana, NOW);
+    expect(paquetes.find((p) => p.id === a)?.porVencer).toBeNull();
+    expect(paquetes.find((p) => p.id !== a)?.enFila).toBe(true);
+  });
+```
 
 Run: `P test tests/alumna-mis-clases.test.ts`
 Expected: FAIL.
@@ -5750,7 +6215,7 @@ Run: `P test tests/alumna-mis-clases.test.ts`
 Expected: PASS.
 
 - [ ] **Step 3: Pruebas que fallan, los textos.** En `tests/alumna-mis-clases-textos.test.ts`:
-  - la importación de `@/lib/alumna/mis-clases-textos` suma `CANCEL_YA_TARDE, RETIRADA_TOAST, cambioErrorTexto, cambioGanadoTexto, cambioLlenaTexto, caminoFaltaTexto, diasPausaTexto, filaTexto, pausaTextos, porVencerTexto, quitarTextos, quitarToast, regresanTexto, topePausaTexto, venceriaTexto, vencePausaTexto, vencioTexto`;
+  - la importación de `@/lib/alumna/mis-clases-textos` suma `CANCEL_YA_TARDE, RETIRADA_TOAST, cambioErrorTexto, cambioGanadoTexto, cambioLlenaTexto, cambioPaqueteTexto, caminoFaltaTexto, diasPausaTexto, filaTexto, pausaAceptadaTexto, pausaTextos, porVencerTexto, quitarTextos, quitarToast, regresanTexto, topePausaTexto, usadaTexto, venceriaTexto, vencePausaTexto, vencioTexto` (`cambioToast` ya está desde la tarea 11);
   - **reemplazar** las pruebas de `cancelDialog` y de `cancelToast` (todo el `describe` que las tiene, con «Faltan 5 h…» de la lectura 19: ese texto ya no va, el dibujo nuevo no lleva línea bajo el título) por:
 
 ```ts
@@ -5800,28 +6265,45 @@ describe('cancelar (H9)', () => {
 });
 
 describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
+  const HOY = '2026-11-30';
+
   it('cada estado con su texto', () => {
-    expect(pausaTextos({ estado: 'revision', requestId: 'r', from: '2026-12-02', to: '2026-12-08', dias: 7, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-06', reservas: [] })).toEqual({
+    expect(pausaTextos({ estado: 'revision', requestId: 'r', from: '2026-12-02', to: '2026-12-08', dias: 7, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-06', reservas: [] }, HOY)).toEqual({
       estado: 'En revisión',
       texto: 'Pediste congelar del 2 al 8 de diciembre. Si se acepta, tu paquete vencería el 6 de enero.',
     });
-    expect(pausaTextos({ estado: 'revision', requestId: 'r', from: '2026-11-28', to: '2026-12-03', dias: 6, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-04', reservas: [] }).texto).toBe(
+    expect(pausaTextos({ estado: 'revision', requestId: 'r', from: '2026-11-28', to: '2026-12-03', dias: 6, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-04', reservas: [] }, HOY).texto).toBe(
       'Pediste congelar del 28 de noviembre al 3 de diciembre. Si se acepta, tu paquete vencería el 4 de enero.',
     );
-    expect(pausaTextos({ estado: 'pausa', requestId: 'r', from: '2026-11-30', to: '2026-12-05', vence: '2027-01-05', sigue: '2026-12-06', venceSiQuita: '2027-01-03', reservas: [] })).toEqual({
+    // Empieza hoy: ya está en pausa.
+    expect(pausaTextos({ estado: 'pausa', requestId: 'r', from: '2026-11-30', to: '2026-12-05', vence: '2027-01-05', sigue: '2026-12-06', venceSiQuita: '2027-01-03', reservas: [] }, HOY)).toEqual({
       estado: 'En pausa',
       texto: 'Sigue el domingo 6 de diciembre. Mientras, tus días no corren y no puedes reservar.',
     });
-    expect(pausaTextos({ estado: 'no', requestId: 'r', from: '2026-12-02', to: '2026-12-08', nota: 'Esas fechas ya están muy cerca. Pide otras y con gusto.' })).toEqual({
+    expect(pausaTextos({ estado: 'no', requestId: 'r', from: '2026-12-02', to: '2026-12-08', nota: 'Esas fechas ya están muy cerca. Pide otras y con gusto.' }, HOY)).toEqual({
       estado: 'No se pudo congelar tu paquete',
       texto: 'El equipo te escribió: «Esas fechas ya están muy cerca. Pide otras y con gusto.»',
     });
-    expect(pausaTextos({ estado: 'no', requestId: 'r', from: '2026-12-02', to: '2026-12-08', nota: null }).texto).toBe('El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.');
-    expect(pausaTextos({ estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16' })).toEqual({ estado: null, texto: 'Ya usaste la pausa de este paquete.' });
+    expect(pausaTextos({ estado: 'no', requestId: 'r', from: '2026-12-02', to: '2026-12-08', nota: null }, HOY).texto).toBe('El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.');
+    expect(pausaTextos({ estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16', quitada: false }, HOY)).toEqual({ estado: null, texto: 'Ya usaste la pausa de este paquete.' });
+  });
+
+  it('una pausa aceptada que todavía no empieza: «Pausa aceptada» con sus fechas (decidido por el usuario el 2026-12-04, revisión C3)', () => {
+    expect(pausaTextos({ estado: 'pausa', requestId: 'r', from: '2026-12-08', to: '2026-12-12', vence: '2027-01-04', sigue: '2026-12-13', venceSiQuita: '2026-12-30', reservas: [] }, HOY)).toEqual({
+      estado: 'Pausa aceptada',
+      texto: 'Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.',
+    });
+    expect(pausaAceptadaTexto('2026-11-28', '2026-12-03')).toBe('Del 28 de noviembre al 3 de diciembre. Esos días no corren y no podrás reservar.');
+    expect(pausaAceptadaTexto('2026-12-08', '2026-12-08')).toBe('El 8 de diciembre. Ese día no corre y no podrás reservar.');
+  });
+
+  it('Congelar con la pausa ya usada: sus fechas, o que la quitó antes de que empezara (revisión C10)', () => {
+    expect(usadaTexto({ from: '2026-11-10', to: '2026-11-16', quitada: false })).toBe('Cada paquete se congela una sola vez. Este lo congelaste del 10 al 16 de noviembre.');
+    expect(usadaTexto({ from: '2026-12-03', to: '2026-12-07', quitada: true })).toBe('Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.');
   });
 
   it('quitar la pausa: la ventana y el aviso', () => {
-    expect(quitarTextos('2027-01-03')).toEqual({
+    expect(quitarTextos('2027-01-03', false)).toEqual({
       eyebrow: 'Tu paquete está en pausa',
       title: '¿Quitamos la pausa?',
       texto: 'Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el 3 de enero.',
@@ -5831,6 +6313,8 @@ describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
       keep: 'Dejarla como está',
       error: 'No pudimos quitar la pausa. Inténtalo de nuevo.',
     });
+    // Antes de que empiece: sus días todavía no se detienen, solo regresa su vencimiento (revisión C3).
+    expect(quitarTextos('2026-12-30', true)).toMatchObject({ eyebrow: 'Pausa aceptada', texto: 'Tu paquete vuelve a vencer el 30 de diciembre.' });
     expect(quitarToast('2027-01-03')).toBe('Listo: quitaste la pausa. Tu paquete vence el 3 de enero.');
     expect(RETIRADA_TOAST).toBe('Retiraste tu solicitud. Tu paquete sigue igual.');
   });
@@ -5858,6 +6342,14 @@ describe('cambiar de clase (H10)', () => {
     expect(cambioGanadoTexto(3, 5)).toEqual({ aviso: 'Alguien acaba de tomar el lugar 3. Te pasamos al 5; puedes elegir otro.', boton: 'Me quedo con el 5' });
     expect(cambioLlenaTexto('2026-12-02')).toBe('Alguien tomó el último lugar y la clase se llenó. Sigues en tu clase del miércoles 2.');
     expect(cambioErrorTexto('2026-12-02')).toBe('No pudimos cambiar tu clase. Sigues en la del miércoles 2. Inténtalo de nuevo.');
+  });
+
+  it('si la clase nueva sale de otro paquete, el aviso lo dice (regla 5, cambiada el 2026-12-04)', () => {
+    expect(cambioPaqueteTexto('mismo')).toBeNull();
+    expect(cambioPaqueteTexto('siguiente')).toBe('Se toma de tu siguiente paquete.');
+    expect(cambioPaqueteTexto('otro')).toBe('Se toma de tu otro paquete.');
+    expect(cambioToast({ date: '2026-11-24', time: '07:00', reformer: 2 }, '2026-11-23', 'siguiente')).toBe('Listo: tu clase ahora es mañana a las 7:00 AM, lugar 2. Se toma de tu siguiente paquete.');
+    expect(cambioToast({ date: '2026-11-24', time: '07:00', reformer: 2 }, '2026-11-23')).toBe('Listo: tu clase ahora es mañana a las 7:00 AM, lugar 2.');
   });
 });
 
@@ -5889,6 +6381,26 @@ Expected: FAIL (funciones que no existen, `cancelDialog` y `cancelToast` con la 
 - [ ] **Step 4: Los textos.** En `src/lib/alumna/mis-clases-textos.ts`:
   - el comentario de arriba dice ahora «Salen del prototipo del 2d (`alumna-compartidas-2026-12-01\fuente\mas-2d.js`, H4 a H17).»;
   - importaciones: `import type { Pausa } from './congelar';` (solo tipo: el archivo sigue sin importar nada de la base; `congelar.ts` sí la usa, pero un `import type` se borra al compilar). `addDays`, `dayLabelShort`, `weekdayOf` ya están; `DIAS`, `DIAS_TITULO` y `MESES` también;
+  - `cambioToast` (de la tarea 11) suma un tercer parámetro, con lo que da `moveBooking` (`MoveResult['paquete']`, tarea 22), y queda:
+
+```ts
+/**
+ * Cambiar de clase (regla 5, cambiada el 2026-12-04): si la nueva salió de otro paquete, lo dice. Null con el mismo.
+ * `siguiente`: el de la fila; `otro`: uno que empezó antes que el de la clase que dejó.
+ */
+export function cambioPaqueteTexto(paquete: 'mismo' | 'siguiente' | 'otro'): string | null {
+  return paquete === 'siguiente' ? 'Se toma de tu siguiente paquete.' : paquete === 'otro' ? 'Se toma de tu otro paquete.' : null;
+}
+
+/** El aviso de «listo» de cambiar de clase. `today` es el día de Cancún, del servidor. */
+export function cambioToast(c: { date: string; time: string; reformer: number }, today: string, paquete: 'mismo' | 'siguiente' | 'otro' = 'mismo'): string {
+  const cuando = c.date === today ? 'hoy' : c.date === addDays(today, 1) ? 'mañana' : `el ${lower(dayLabelShort(c.date))}`;
+  const otro = cambioPaqueteTexto(paquete);
+  return `Listo: tu clase ahora es ${cuando} a las ${timeLabel(c.time)}, lugar ${c.reformer}.${otro ? ` ${otro}` : ''}`;
+}
+```
+
+  (`cambioPaqueteTexto` va antes de `cambioToast`, en el lugar donde está hoy `cambioToast`.)
   - se borra `const HOUR` (ya no se usa) y `CancelDialog`, `cancelDialog` y `cancelToast` se reemplazan por:
 
 ```ts
@@ -5958,12 +6470,26 @@ function rangoCorto(from: string, to: string): string {
   return from.slice(0, 7) === to.slice(0, 7) ? `del ${Number(from.slice(8))} al ${diaMesLargo(to)}` : `del ${diaMesLargo(from)} al ${diaMesLargo(to)}`;
 }
 
-/** Los estados de la pausa en Mis clases, centrados (H5). `estado` es la línea con el copo; null: solo el texto. Una sola fecha: «Sigue el…». */
-export function pausaTextos(p: Pausa): { estado: string | null; texto: string } {
+const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * Una pausa aceptada que todavía no empieza (decidido por el usuario el 2026-12-04, revisión C3): hoy sus días sí corren
+ * y sí puede reservar, así que no se dice «En pausa». La misma frase va en Mis clases, en Congelar y en el boleto de Paquetes.
+ */
+export function pausaAceptadaTexto(from: string, to: string): string {
+  return `${mayuscula(rangoCorto(from, to))}. ${from === to ? 'Ese día no corre' : 'Esos días no corren'} y no podrás reservar.`;
+}
+
+/**
+ * Los estados de la pausa en Mis clases, centrados (H5). `estado` es la línea con el copo; null: solo el texto. Una sola
+ * fecha: «Sigue el…». `today` es el día de Cancún (del servidor): una pausa aceptada que empieza después es «Pausa aceptada».
+ */
+export function pausaTextos(p: Pausa, today: string): { estado: string | null; texto: string } {
   switch (p.estado) {
     case 'revision':
       return { estado: 'En revisión', texto: `Pediste congelar ${rangoCorto(p.from, p.to)}. Si se acepta, tu paquete vencería el ${diaMesLargo(p.venceria)}.` };
     case 'pausa':
+      if (p.from > today) return { estado: 'Pausa aceptada', texto: pausaAceptadaTexto(p.from, p.to) };
       return { estado: 'En pausa', texto: `Sigue el ${diaLargo(p.sigue)}. Mientras, tus días no corren y no puedes reservar.` };
     case 'no':
       return { estado: 'No se pudo congelar tu paquete', texto: p.nota ? `El equipo te escribió: «${p.nota}»` : 'El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.' };
@@ -5972,12 +6498,25 @@ export function pausaTextos(p: Pausa): { estado: string | null; texto: string } 
   }
 }
 
-/** La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. */
-export function quitarTextos(venceSiQuita: string) {
+/**
+ * Congelar con la pausa del paquete ya usada (H1, H14). Si la quitó antes de que empezara, nunca estuvo congelado:
+ * no se dicen fechas (decidido por el usuario el 2026-12-04, revisión C10).
+ */
+export function usadaTexto(p: { from: string; to: string; quitada: boolean }): string {
+  return `Cada paquete se congela una sola vez. ${p.quitada ? 'Quitaste su pausa antes de que empezara.' : `Este lo congelaste ${rangoCorto(p.from, p.to)}.`}`;
+}
+
+/**
+ * La ventana de «Quitar la pausa» (H6). `venceSiQuita` lo da el servidor antes de confirmar. `sinEmpezar`: la pausa
+ * todavía no empieza (`from > today`); sus días no se han detenido, solo regresa su vencimiento (revisión C3).
+ */
+export function quitarTextos(venceSiQuita: string, sinEmpezar: boolean) {
   return {
-    eyebrow: 'Tu paquete está en pausa',
+    eyebrow: sinEmpezar ? 'Pausa aceptada' : 'Tu paquete está en pausa',
     title: '¿Quitamos la pausa?',
-    texto: `Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el ${diaMesLargo(venceSiQuita)}.`,
+    texto: sinEmpezar
+      ? `Tu paquete vuelve a vencer el ${diaMesLargo(venceSiQuita)}.`
+      : `Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el ${diaMesLargo(venceSiQuita)}.`,
     nota: 'Cada paquete se congela una sola vez: este ya no lo podrás congelar de nuevo.',
     confirm: 'Quitar la pausa',
     ocupado: 'Quitando la pausa…',
@@ -6059,7 +6598,9 @@ export function caminoFaltaTexto(faltan: number, siguiente: number | null, ultim
 }
 ```
 
-(`diaYNumero` y `enLista` ya existen en el archivo, arriba de `pausaResumen`; `ReservaEnPausa` ya está importado. `pausaResumen` se queda: lo usa Congelar hasta que la tarea 16 lo cambie por los de H14.)
+(`diaYNumero` y `enLista` ya existen en el archivo, arriba de `pausaResumen`; `ReservaEnPausa` ya está importado. `pausaResumen` se queda: lo usa Congelar hasta que la tarea 16 lo cambie por los de H14. `timeLabel` y `lower` ya los usaba `cambioToast`. El eyebrow «Pausa aceptada» de la ventana de quitar sin empezar no está dibujado: lo mira Fable en la fidelidad de la tarea 17.)
+
+**Una sola forma para «vence el…» de Congelar.** El prototipo dice «Tu paquete vence el 30 de diciembre…» cuando falta mucho y «…el viernes 4 de diciembre…» cuando falta poco. Aquí `vencePausaTexto` siempre lleva el día de la semana, como `topePausaTexto`; la tarea 16 usa estas dos y no escribe las suyas. Va en el commit y en la fidelidad de la 17.
 
 - [ ] **Step 5: Los mensajes de `tu-clase.ts`.** Crear `tests/alumna-tu-clase-datos.test.ts`:
 
@@ -6150,10 +6691,12 @@ Expected: todo PASS y sin errores (lint: los mismos avisos de antes, ninguno en 
   - **quitar la pausa:** solo la dueña o el equipo (`grep -n "assertActsFor\|kind === 'alumna'" src/lib/booking/freeze.ts`); empezada termina ayer, sin empezar se quita entera (`quitada`); el vencimiento regresa exactamente los días no usados y coincide con el `venceSiQuita` que vio antes; las clases canceladas por la pausa no vuelven; no escribe aviso a la bandeja; con dos toques a la vez solo uno la quita (`test:pg`);
   - **paquetes en fila (H2):** `acomodarFila` se llama en cada lugar del acuerdo (reservar, tomar lugar de la lista de espera, aceptar y quitar una pausa, el reloj cuando una pausa terminó, dar un paquete, cancelar) y es idempotente; uno que ya empezó (`startsOn <= hoy`) nunca se mueve; nunca vence antes de sus clases ya reservadas; `pickPackage` no cambió (`git diff reservas-2 -- src/lib/booking/decide.ts` no toca su cuerpo); `paqueteVence` y `pocasClases` no salen con uno en fila;
   - **H9:** ningún `usedThatDay` sin `rules` (`grep -rn "usedThatDay(" src`), ningún `USES_DAY` fuera de `decide.ts` y `core.ts` (`grep -rn "USES_DAY" src`); con el ajuste apagado, la cancelada tarde no gasta el día en reservar, cambiar de clase, anotarse ni en las ofertas de la lista de espera (`couldTake`);
-  - **H10:** `cambiarClase` con el lugar ganado deja a la alumna en la clase nueva con un solo saldo (sin gastar otra clase) y su reserva vieja `cancelada`; un id raro no dice `ganado`; los textos de «fuera de tu paquete» son los de la tabla de la tarea 22;
+  - **H10 y la regla nueva de cambiar de clase:** `cambiarClase` con el lugar ganado deja a la alumna en la clase nueva con un solo saldo (sin gastar otra clase) y su reserva vieja `cancelada`; un id raro no dice `ganado`; la clase nueva se toma del paquete que toque (`pickPackage` después de soltar la vieja y acomodar la fila), y si ninguno sirve la transacción se deshace entera (saldo y fila como estaban); `loadCambio` (`paquetesAlSoltar`) da las mismas fechas que `moveBooking` acepta; los textos de «fuera de tu paquete» y «tus paquetes» son los de la tabla de la tarea 22;
   - **H11 y H12:** la clase de la meta `n` es la misma en Tu camino y en la meta lograda (mismo orden que `loadTomadas`);
   - **textos:** cada texto de `mis-clases-textos.ts` es el del prototipo letra por letra (comparar con `research\diseno-ui-ux\alumna-compartidas-2026-12-01\fuente\mas-2d.js` y H4 a H17), salvo los anotados en «Cambios al acuerdo»; el archivo sigue sin importar la base (`grep -n "@/db" src/lib/alumna/mis-clases-textos.ts src/lib/alumna/pausa.ts` no da nada);
   - **seguridad:** ninguna función nueva de `src/lib/alumna/` recibe el id de la alumna del navegador; `quitarPausaAction` usa `runAlumnaAction` y llama `refresh()`; el texto de «Otro» sigue sin aparecer fuera de `booking.ts`, `freeze.ts`, `congelar.ts` y `freeze-list.ts` (`grep -rn "reasonNote" src`);
+  - **el panel y el saldo:** `listFreezeRequests` trae las `quitada`, `diasQuedan` es 0 si el paquete ya usó su pausa y `acceptProblem` no acepta una segunda (C5); `cancelClass` acomoda la fila (C2); `saldoResumen` no cuenta como Ilimitado uno en fila (C1);
+  - **la pausa que todavía no empieza y la quitada antes de empezar:** `pausaTextos(p, today)` da «Pausa aceptada» con `from > today`, `quitarTextos(venceSiQuita, sinEmpezar)` cambia su texto, y `usadaTexto` dice «Quitaste su pausa antes de que empezara.» con `quitada` (C3, C10);
   - **lo que queda para la 26:** anotado en el avance (los `USES_DAY` y `usedThatDay` de `clase.ts` y `movimientos.ts` del 2c, el boleto con «Después: …», el pie del boleto de H3).
   Los arreglos los hace el agente que implementó, hasta que la revisión pase.
 
@@ -6174,20 +6717,23 @@ git commit -m "Plan del 2d: el servidor de las pantallas está listo (tareas 18 
 2. **`availablePackage`** también recibe el ajuste (`Pick<BookingRules, 'ilimitadoPorDia' | 'ilimitadoTardeGastaDia'>`); `paqueteDeHoy` de `escribenos.ts` amplía su tipo.
 3. **`clase.ts` ya está en `reservas-2`** (el servidor del 2c se unió): su `usedThatDay` se arregla en la 21. Lo que queda para la 26 es lo del 2c de pantallas: el `USES_DAY` directo de `clase.ts` (~línea 274, la frase de «canceladas tarde») y el de `movimientos.ts` (~línea 174).
 4. **`CambiarClaseResult` hecho** suma `bookingId` además de `ganado`: «Te pasamos al 5; puedes elegir otro» necesita la reserva nueva para cambiar de lugar ahí mismo.
-5. **`Cambio` suma `fuera: Record<string, string>`** (fecha → texto) y hay una función pura nueva, `fueraDelPaquete`, en `decide.ts`; `fitsSamePackage` queda como `fueraDelPaquete(…) === null`. Los textos de los otros casos de «fuera del paquete» están en la tabla de la tarea 22; el del Ilimitado con el tope usado cambia también en `moveBooking` (y en tres pruebas de `booking-move.test.ts`).
+5. **`Cambio` suma `fuera: Record<string, string>`** (fecha → texto) y hay una función pura nueva, `fueraDelPaquete(packages, date, usedThatDay, rules, today)`, en `decide.ts`. **Con la regla nueva del usuario (2026-12-04) `fitsSamePackage` se quita:** la clase nueva se toma de cualquiera de sus paquetes. `fila.ts` suma `paquetesAlSoltar` y `move.ts` el tipo `MoveResult` (`BookResult` con `paquete: 'mismo' | 'siguiente' | 'otro'`), que `CambiarClaseResult` `hecho` repite. Los textos de «fuera del paquete» están en la tabla de la tarea 22; el del Ilimitado con el tope usado cambia también en `moveBooking` (y en tres pruebas de `booking-move.test.ts`).
 6. **`cancelDialog(kind, ilimitado, tardeGasta, cancelarHoras, date, today)`**: suma `cancelarHoras` (el «6» del dibujo es un ajuste) y `date`/`today` («tu clase de hoy» puede ser «de mañana» con una clase temprano). El resultado suma `icono: 'boleto' | 'cal' | 'reloj'` (cada renglón lleva el suyo en el dibujo). El `kind` es `'a_tiempo' | 'tarde'` (antes `Exclude<CancelKind, 'ya_empezo'>`, que es lo mismo).
-7. **`pausaTextos(p: Pausa)`** no necesita más argumentos y devuelve `{ estado: string | null; texto: string }`. **`quitarTextos`** devuelve también título, botones, «Quitando la pausa…» y el error de H6. **`filaTexto(name)`** devuelve `{ titulo, detalle }` (el boleto de Paquetes usa solo `titulo`, decisión 7) y antepone «Paquete» a un nombre que empieza con número («12 clases» → «Paquete 12 clases»). **`caminoFaltaTexto(faltan, siguiente, ultima)`** suma `ultima` para cuando ya logró todas.
+7. **`pausaTextos(p: Pausa, today: string)`** devuelve `{ estado: string | null; texto: string }`; `today` hace falta para la pausa aceptada que todavía no empieza («Pausa aceptada», revisión C3). **`quitarTextos(venceSiQuita, sinEmpezar)`** devuelve también título, botones, «Quitando la pausa…» y el error de H6; con `sinEmpezar` su texto es «Tu paquete vuelve a vencer el…». **`filaTexto(name)`** devuelve `{ titulo, detalle }` (el boleto de Paquetes usa solo `titulo`, decisión 7) y antepone «Paquete» a un nombre que empieza con número («12 clases» → «Paquete 12 clases»). **`caminoFaltaTexto(faltan, siguiente, ultima)`** suma `ultima` para cuando ya logró todas.
 8. **Textos de más** (H5, H10, H14, H17, en el mismo archivo): `RETIRADA_TOAST`, `cambioLlenaTexto`, `cambioErrorTexto`, `porVencerTexto`, `topePausaTexto`, `vencePausaTexto`, `diasPausaTexto`, `venceriaTexto`, `regresanTexto` y `selloTexto` (tarea 23). `celebracionTexto` recibe también `clase` (para el año de «desde»).
 9. **`metasDe(tomadas, metas, lista = [])`**: la clase de cada meta sale de la lista que ya lee `loadCamino`; el tipo compartido es `ClaseDeMeta` en `camino.ts`, que usa también `Celebracion`.
 10. **`MiPaquete.porVencer`** es null también si tiene otro en fila detrás (como los avisos `paqueteVence`). `pausaUsada`, `enFila` y `puedeCongelar` los deja la tarea 19 o 20; la 24 no los toca.
+11. **Textos nuevos de la corrección del 2026-12-04:** `pausaAceptadaTexto(from, to)` (C3), `usadaTexto({ from, to, quitada })` (C10) y `cambioPaqueteTexto(paquete)`, que `cambioToast(c, today, paquete)` suma al aviso de «listo» (regla nueva de cambiar de clase).
 
 #### Dudas (fragmento B)
 
-1. **«Mientras lo pensabas…» con Ilimitado:** el dibujo solo trae el de paquete de clases. Con Ilimitado, la pantalla enseña la ventana de tarde de siempre (`cancelDialog('tarde', true, …)`) sin el renglón de `CANCEL_YA_TARDE`. Si Fable quiere uno propio, es una línea más.
-2. **Exactamente en la última meta** (100 de 100), `caminoFaltaTexto` dice «Más de 100 clases. ¡Qué constancia!», como el prototipo (que no distingue 100 de 101). Si se quiere «Llegaste a 100 clases…», se cambia aquí.
-3. **El año en la meta:** el dibujo lo pone solo en la de 100 («desde el 20 de agosto de 2025»). Aquí va en cualquiera cuando «desde» es de otro año que la clase con la que llegó; sin clase (el pase de lista la quitó), sin año.
-4. **«Vence el…» del paquete** («Vence el 30 dic» / «Vence el miércoles 2» en el dibujo de Mis clases) no quedó como función: el dibujo cambia de forma según cuánto falta y lo resuelve la pantalla (tarea 12) con `dayMonth` y `porVencer`.
-5. **Postgres real para H10:** no se agrega prueba nueva (razón en la tarea 22, paso 6). Si el revisor la pide, va en `tests/pg/mis-clases.pg.test.ts`.
+Todas decididas el 2026-12-04 con la recomendación de la revisión.
+
+1. **«Mientras lo pensabas…» con Ilimitado:** el dibujo solo trae el de paquete de clases. **Decidida:** con Ilimitado, la pantalla enseña la ventana de tarde de siempre (`cancelDialog('tarde', true, …)`) sin el renglón de `CANCEL_YA_TARDE` (tarea 13), y Fable lo mira en la fidelidad de la tarea 17.
+2. **Exactamente en la última meta** (100 de 100), `caminoFaltaTexto` dice «Más de 100 clases. ¡Qué constancia!», como el prototipo (que no distingue 100 de 101). **Decidida: como el prototipo.**
+3. **El año en la meta:** el dibujo lo pone solo en la de 100 («desde el 20 de agosto de 2025»). Aquí va en cualquiera cuando «desde» es de otro año que la clase con la que llegó; sin clase (el pase de lista la quitó), sin año. **Decidida: como está.**
+4. **«Vence el…» del paquete** («Vence el 30 dic» / «Vence el miércoles 2» en el dibujo de Mis clases) no quedó como función: el dibujo cambia de forma según cuánto falta y lo resuelve la pantalla (tarea 12) con `dayMonth` y `porVencer`. **Decidida: como está.**
+5. **Postgres real para H10 y la regla nueva:** no se agrega prueba nueva (razón en la tarea 22, paso 8). **Decidida: de acuerdo;** si el revisor la pide, va en `tests/pg/mis-clases.pg.test.ts`.
 
 ### Task 26: H3, «Congelar» vive en Mis clases: el boleto de Paquetes, el botón apagado de la pausa y el día que gasta el Ilimitado — **después de unir el 2c**
 
@@ -6217,7 +6763,7 @@ Se espera: `CONGELAR`, `QUITAR` (`/paquetes?quitar=pausa`) y `SOLICITUD` en `tu-
 Qué cambia (decisiones 6, 7 y 8 del usuario, 2026-12-04):
 
 - El pie del boleto se queda **solo con «Ver movimientos»**. Sin «Congelar», «Quitar la pausa» ni «Ver mi solicitud».
-- El boleto dice **el estado en palabras**, en un renglón que se toca y lleva a `/mis-clases`: «En pausa · sigue el 6 dic» o «En revisión». Una pausa aceptada que todavía no empieza: «En pausa desde el 8 dic» (el dibujo no la trae; ver «Dudas»). Con el estado en su renglón, en pausa el `sub` vuelve a la fecha de siempre («de 8 · vence 30 dic»: `expiresOn` ya trae los días de la pausa) y el copo sale del `sub` para ir en ese renglón; el número sigue apagado.
+- El boleto dice **el estado en palabras**, en un renglón que se toca y lleva a `/mis-clases`: «En pausa · sigue el 6 dic» o «En revisión». Una pausa aceptada que todavía no empieza (decidido por el usuario el 2026-12-04, revisión C3): «Pausa aceptada» y, en un segundo renglón, la misma frase de Mis clases, «Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.» (`pausaAceptadaTexto`, tarea 24); ya no «En pausa desde el 8 dic». Con el estado en su renglón, en pausa el `sub` vuelve a la fecha de siempre («de 8 · vence 30 dic»: `expiresOn` ya trae los días de la pausa) y el copo sale del `sub` para ir en ese renglón; el número sigue apagado.
 - La solicitud en revisión ya no lleva el aviso de abajo («Pediste congelarlo…»): lo dice «En revisión» y Mis clases.
 - **Con uno en fila** (`enFila`): el boleto enseña el que está usando (caso «uno»), y un renglón «Después: Paquete 12 clases» (`filaTexto`), **sin** la frase «Empieza cuando…». El de la fila no cuenta para «varios» ni para «empieza otro día».
 - El botón apagado de Elegir lugar en pausa («Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.») lleva a `/mis-clases?quitar=pausa`, con la etiqueta «Quitar la pausa». El 2d no dibujó ese botón; la frase dice «Quítala», así que la etiqueta se queda y la dirección abre la ventana de H6 en Mis clases (tarea 12).
@@ -6253,7 +6799,7 @@ const vista = (pkgs: PackageView[], pz: [string, Pausa][] = [], nombres: [string
   it('en pausa: el estado en palabras lleva a Mis clases; el número apagado y solo «Ver movimientos» (H3)', () => {
     const v = vista([enPausa('2026-11-28', '2026-12-15')]);
     expect(v).toMatchObject({ big: 7, titulo: 'clases, en pausa', sub: 'de 8 · vence 30 dic', copo: false, apagado: true, resumen: 'En pausa · sigue el 16 dic' });
-    expect(v.estado).toEqual({ texto: 'En pausa · sigue el 16 dic', href: '/mis-clases' });
+    expect(v.estado).toEqual({ texto: 'En pausa · sigue el 16 dic', detalle: null, href: '/mis-clases' });
     expect(ids(v)).toEqual(['movimientos']);
   });
 
@@ -6272,22 +6818,22 @@ const vista = (pkgs: PackageView[], pz: [string, Pausa][] = [], nombres: [string
     expect(vista([pkg({ pauses: [{ from: '2026-12-20', to: '2026-12-22' }, { from: '2026-11-28', to: '2026-12-02' }] })]).estado?.texto).toBe('En pausa · sigue el 3 dic');
   });
 
-  it('una pausa aceptada que todavía no empieza: el boleto igual y el estado con su primer día', () => {
+  it('una pausa aceptada que todavía no empieza: el boleto igual y «Pausa aceptada» con sus fechas, como Mis clases (revisión C3)', () => {
     const v = vista([enPausa('2026-12-08', '2026-12-15')]);
     expect(v).toMatchObject({ titulo: 'clases te quedan', apagado: false });
-    expect(v.estado).toEqual({ texto: 'En pausa desde el 8 dic', href: '/mis-clases' });
+    expect(v.estado).toEqual({ texto: 'Pausa aceptada', detalle: 'Del 8 al 15 de diciembre. Esos días no corren y no podrás reservar.', href: '/mis-clases' });
     expect(ids(v)).toEqual(['movimientos']);
   });
 
   it('con una solicitud en revisión: «En revisión», sin aviso abajo y solo «Ver movimientos»', () => {
     const v = vista([pkg({})], [['p1', revision('2026-12-08', '2026-12-15')]]);
-    expect(v).toMatchObject({ aviso: null, estado: { texto: 'En revisión', href: '/mis-clases' } });
+    expect(v).toMatchObject({ aviso: null, estado: { texto: 'En revisión', detalle: null, href: '/mis-clases' } });
     expect(ids(v)).toEqual(['movimientos']);
   });
 
   it('«No se pudo» y «ya la usó» no cambian el boleto', () => {
     const no: Pausa = { estado: 'no', requestId: 'r', from: '2026-12-08', to: '2026-12-15', nota: null };
-    const usada: Pausa = { estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16' };
+    const usada: Pausa = { estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16', quitada: false };
     for (const p of [no, usada]) {
       const v = vista([pkg({})], [['p1', p]]);
       expect(v).toMatchObject({ titulo: 'clases te quedan', aviso: null, estado: null, copo: false });
@@ -6332,7 +6878,7 @@ Y quitar la prueba `'en pausa y con otra solicitud en revisión del mismo paquet
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, at(HOY, '11:00'));
     const aceptada = (await loadTuPaquete(db, sofia, at(HOY, '12:00'))).vista;
     // Aceptada y sin empezar: el boleto igual (ya con los 8 días de la pausa en la fecha).
-    expect(aceptada).toMatchObject({ titulo: 'clases te quedan', sub: 'de 12 · vence 7 ene', estado: { texto: 'En pausa desde el 8 dic' } });
+    expect(aceptada).toMatchObject({ titulo: 'clases te quedan', sub: 'de 12 · vence 7 ene', estado: { texto: 'Pausa aceptada', detalle: 'Del 8 al 15 de diciembre. Esos días no corren y no podrás reservar.' } });
     expect((await loadTuPaquete(db, sofia, at('2026-12-10', '09:00'))).vista).toMatchObject({ titulo: 'clases, en pausa', apagado: true, estado: { texto: 'En pausa · sigue el 16 dic' } });
     expect((await loadTuPaquete(db, sofia, at('2026-12-16', '09:00'))).vista).toMatchObject({ titulo: 'clases te quedan', estado: null });
   });
@@ -6380,7 +6926,7 @@ import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, dayMonth, daysBetween, studioDate } from '@/lib/booking/time';
 import { loadPausas, type Pausa } from './congelar';
 import { MESES, weekdayDateLabel } from './fechas';
-import { filaTexto } from './mis-clases-textos';
+import { filaTexto, pausaAceptadaTexto } from './mis-clases-textos';
 ```
 
 2. Al comentario de arriba se le suma un renglón: ` * - los paquetes en fila (`enFila`, H2) no se pintan: el boleto enseña el que usa y «Después: …» (decisión 7, 2026-12-04).`
@@ -6456,8 +7002,11 @@ export type TuPaqueteVista = {
   nota: string | null;
   /** Abajo del boleto: el paquete que empieza otro día. */
   aviso: { icono: 'copo' | 'cal'; texto: string } | null;
-  /** H3: el estado de la pausa en palabras; al tocarlo lleva a Mis clases. */
-  estado: { texto: string; href: '/mis-clases' } | null;
+  /**
+   * H3: el estado de la pausa en palabras; al tocarlo lleva a Mis clases. `detalle`: un segundo renglón, solo en la pausa
+   * aceptada que todavía no empieza («Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.», revisión C3).
+   */
+  estado: { texto: string; detalle: string | null; href: '/mis-clases' } | null;
   /** Decisión 7: «Después: Paquete 12 clases», sin la frase. */
   despues: string | null;
   /** Solo «Ver movimientos» (H3). Vacío sin paquete. */
@@ -6483,7 +7032,8 @@ const vacia: Pick<TuPaqueteVista, 'acento' | 'copo' | 'apagado' | 'renglones' | 
     case 'uno': {
       const big = t.quedan;
       const unidad = big === null ? 'sin límite' : clases(big);
-      const despues = t.despues ? filaTexto(t.despues) : null;
+      // Decisión 7: solo el título, sin la frase «Empieza cuando…» (`filaTexto` da `{ titulo, detalle }`, tarea 24).
+      const despues = t.despues ? filaTexto(t.despues).titulo : null;
       if (t.empieza > today) {
         return armar({
           ...vacia,
@@ -6511,16 +7061,17 @@ const vacia: Pick<TuPaqueteVista, 'acento' | 'copo' | 'apagado' | 'renglones' | 
           titulo: big === null ? 'Ilimitado, en pausa' : `${clases(big)}, en pausa`,
           sub,
           apagado: true,
-          estado: { texto: `En pausa · sigue el ${sigue}`, href: '/mis-clases' },
+          estado: { texto: `En pausa · sigue el ${sigue}`, detalle: null, href: '/mis-clases' },
           despues,
           pie: [MOV],
           resumen: `En pausa · sigue el ${sigue}`,
         });
       }
+      // Una pausa aceptada que todavía no empieza: el mismo texto que Mis clases (revisión C3).
       const estado = t.pausa
-        ? { texto: `En pausa desde el ${dayMonth(t.pausa.from)}`, href: '/mis-clases' as const }
+        ? { texto: 'Pausa aceptada', detalle: pausaAceptadaTexto(t.pausa.from, t.pausa.to), href: '/mis-clases' as const }
         : t.revision
-          ? { texto: 'En revisión', href: '/mis-clases' as const }
+          ? { texto: 'En revisión', detalle: null, href: '/mis-clases' as const }
           : null;
       return armar({
         ...vacia,
@@ -6584,9 +7135,12 @@ y borrar la constante `ICONO` (el pie ya es uno solo).
             href={v.estado.href}
             className="flex min-h-12 items-center gap-2 border-t border-(--a-hair) px-5 text-sm font-medium outline-none hover:bg-background focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
           >
-            <Snowflake aria-hidden className="size-4 text-(--a-copo)" strokeWidth={1.7} />
-            <span className="flex-1">{v.estado.texto}</span>
-            <ChevronRight aria-hidden className="size-4" strokeWidth={1.7} />
+            <Snowflake aria-hidden className="size-4 shrink-0 text-(--a-copo)" strokeWidth={1.7} />
+            <span className="flex flex-1 flex-col py-2">
+              {v.estado.texto}
+              {v.estado.detalle ? <span className="text-xs font-normal text-ink/65">{v.estado.detalle}</span> : null}
+            </span>
+            <ChevronRight aria-hidden className="size-4 shrink-0" strokeWidth={1.7} />
           </Link>
         ) : null}
         {v.despues ? (
@@ -7018,17 +7572,17 @@ git commit -m "Alumnas: el copo nuevo de seis brazos (H16) en lugar del de lucid
 - Confirmar las firmas que deja la tarea 24 en `src/lib/alumna/mis-clases-textos.ts` y que esta tarea usa tal cual:
 
 ```powershell
-Select-String -Path src/lib/alumna/mis-clases-textos.ts -Pattern "export function (pausaTextos|quitarTextos|quitarToast|filaTexto|caminoFaltaTexto|vencioTexto|lugarToast)"
+Select-String -Path src/lib/alumna/mis-clases-textos.ts -Pattern "export (function|const) (pausaTextos|quitarTextos|quitarToast|RETIRADA_TOAST|filaTexto|caminoFaltaTexto|vencioTexto|porVencerTexto|lugarToast)"
 Select-String -Path src/lib/alumna/mis-clases.ts -Pattern "pausaUsada|enFila|porVencer|ilimitado|vencio|reglas:"
 Select-String -Path src/app/alumna/_acciones/mis-clases.ts -Pattern "quitarPausaAction"
 ```
 
-Esta tarea da por hecho (si la tarea 24 los dejó con otra forma, se adaptan **solo** `pausaDe` y `paqueteVista` en `mis-clases-vista.ts`, `quitar-pausa.tsx` y sus pruebas, y se anota en el commit):
-- `pausaTextos(p: Pausa): { estado: string | null; texto: string }` — «En revisión» / «Pediste congelar del 2 al 8 de diciembre. Si se acepta, tu paquete vencería el 6 de enero.»; «En pausa» / «Sigue el domingo 6 de diciembre. Mientras, tus días no corren y no puedes reservar.»; «No se pudo congelar tu paquete» / «El equipo te escribió: «…»» o «El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.»; `usada`: `estado: null` / «Ya usaste la pausa de este paquete.».
-- `quitarTextos(venceSiQuita): { texto: string; nota: string }` — «Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el 3 de enero.» y «Cada paquete se congela una sola vez: este ya no lo podrás congelar de nuevo.».
-- `quitarToast(newExpiry)` → «Listo: quitaste la pausa. Tu paquete vence el 3 de enero.»; `filaTexto(name)` → «Después: Paquete 12 clases»; `caminoFaltaTexto(faltan, siguiente)` → «Te faltan 23 para llegar a 50.» (con la meta 1, «Te falta 1 para llegar a tu primera meta.»; sin siguiente, «Más de 100 clases. ¡Qué constancia!»); `vencioTexto(date)` → «Tu paquete venció el 30 de noviembre.».
+Esta tarea usa las formas que deja la tarea 24, tal cual (revisión B2: son las que fija su prueba; si `tsc` dice otra cosa, manda la 24 y se corrige aquí, no allá):
+- `pausaTextos(p: Pausa, today: string): { estado: string | null; texto: string }` — «En revisión» / «Pediste congelar del 2 al 8 de diciembre. Si se acepta, tu paquete vencería el 6 de enero.»; «En pausa» / «Sigue el domingo 6 de diciembre. Mientras, tus días no corren y no puedes reservar.»; con `from > today`, «Pausa aceptada» / «Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.»; «No se pudo congelar tu paquete» / «El equipo te escribió: «…»» o «El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.»; `usada`: `estado: null` / «Ya usaste la pausa de este paquete.».
+- `quitarTextos(venceSiQuita, sinEmpezar): { eyebrow, title, texto, nota, confirm, ocupado, keep, error }` — «Tu paquete está en pausa» / «¿Quitamos la pausa?» / «Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el 3 de enero.»; con `sinEmpezar`, «Pausa aceptada» / … / «Tu paquete vuelve a vencer el 30 de diciembre.»; «Cada paquete se congela una sola vez: este ya no lo podrás congelar de nuevo.», «Quitar la pausa», «Quitando la pausa…», «Dejarla como está» y «No pudimos quitar la pausa. Inténtalo de nuevo.».
+- `quitarToast(newExpiry)` → «Listo: quitaste la pausa. Tu paquete vence el 3 de enero.»; `RETIRADA_TOAST` → «Retiraste tu solicitud. Tu paquete sigue igual.»; `filaTexto(name): { titulo, detalle }` → «Después: Paquete 12 clases» y «Empieza cuando se acabe este. Sus días cuentan desde entonces.»; `caminoFaltaTexto(faltan, siguiente, ultima)` → «Te faltan 23 para llegar a 50.» (con la meta 1, «Te falta 1 para llegar a tu primera meta.»; sin siguiente, «Más de 100 clases. ¡Qué constancia!», con `ultima` = la meta más alta); `vencioTexto(date)` → «Tu paquete venció el 30 de noviembre.»; `porVencerTexto(dias)` → «Vence en 2 días», «Vence mañana» o «Vence hoy».
 - `quitarPausaAction({ requestId }): Promise<ActionResult<{ newExpiry: string }>>`.
-- `MisClases.reglas` trae también `ilimitadoPorDia` (ver «Cambios al acuerdo»: hace falta para «una clase por día»).
+- `MisClases.reglas` trae también `ilimitadoPorDia` (ver «Cambios al acuerdo»: hace falta para «una clase por día»); `MisClases.camino.metas` trae las metas (para `ultima`).
 
 **Files:**
 - Create: `src/lib/alumna/mis-clases-vista.ts` (puro: lo que pinta la pantalla)
@@ -7043,7 +7597,8 @@ Esta tarea da por hecho (si la tarea 24 los dejó con otra forma, se adaptan **s
 - Create: `src/components/alumna/mis-clases/tu-clase.tsx` (H8)
 - Create: `src/components/alumna/mis-clases/mis-clases-vista.tsx`
 - Create: `src/app/alumna/(app)/mis-clases/page.tsx`
-- Create: `tests/e2e/mis-clases.alumna.ts`
+- Create: `tests/e2e/mis-clases.alumna.ts`, `tests/e2e/mis-clases.alumna.setup.ts`
+- Modify: `scripts/e2e-prepare.ts` (las alumnas `misclases-*` y `tests/e2e/fixtures/datos-2d.json`), `tests/e2e/alumna-helpers.ts` (`auth2d`, `CORREOS_2D`) — revisión C9
 
 **Modelo:** Sonnet en medium. Revisión aparte con Opus en high (fidelidad contra `PdoU52…` v5, grupos A y B, y la spec).
 
@@ -7059,7 +7614,7 @@ Create `tests/alumna-mis-clases-vista.test.ts`:
 import { describe, expect, it } from 'vitest';
 import type { Pausa } from '@/lib/alumna/congelar';
 import type { MiPaquete, MisClases } from '@/lib/alumna/mis-clases';
-import { FILA_FRASE, claseEstado, diaCorto, diaLargo, enPausaHoy, lugarFalla, lugarGanado, notaCambia, paquetesVista, tuClaseTarde, vacio } from '@/lib/alumna/mis-clases-vista';
+import { claseEstado, diaCorto, diaLargo, enPausaHoy, lugarFalla, lugarGanado, notaCambia, paquetesVista, tuClaseTarde, vacio } from '@/lib/alumna/mis-clases-vista';
 
 const HOY = '2026-11-30'; // lunes
 const paq = (o: Partial<MiPaquete> = {}): MiPaquete => ({
@@ -7077,7 +7632,7 @@ const paq = (o: Partial<MiPaquete> = {}): MiPaquete => ({
   ...o,
 });
 const reglas = { ilimitadoPorDia: 1 };
-const uno = (o: Partial<MiPaquete> = {}) => paquetesVista({ paquetes: [paq(o)], reglas })[0];
+const uno = (o: Partial<MiPaquete> = {}) => paquetesVista({ paquetes: [paq(o)], reglas }, HOY)[0];
 const revision: Pausa = { estado: 'revision', requestId: 'r1', from: '2026-12-02', to: '2026-12-08', dias: 7, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-06', reservas: [] };
 const enPausa: Pausa = { estado: 'pausa', requestId: 'r2', from: '2026-11-28', to: '2026-12-05', vence: '2027-01-07', reservas: [], sigue: '2026-12-06', venceSiQuita: '2027-01-03' };
 const no = (nota: string | null): Pausa => ({ estado: 'no', requestId: 'r3', from: '2026-12-02', to: '2026-12-08', nota });
@@ -7132,7 +7687,7 @@ describe('el paquete en Mis clases (H4)', () => {
 
   it('Ilimitado: ∞, «una clase por día» y sin fichas', () => {
     expect(uno({ classes: null, quedan: 0, name: 'Ilimitado' })).toMatchObject({ num: null, a: 'una clase por día', sub: 'Vence el 30 dic', subPc: 'Ilimitado', fichas: null, verPaquetes: false });
-    expect(paquetesVista({ paquetes: [paq({ classes: null, quedan: 0 })], reglas: { ilimitadoPorDia: 2 } })[0].a).toBe('2 clases por día');
+    expect(paquetesVista({ paquetes: [paq({ classes: null, quedan: 0 })], reglas: { ilimitadoPorDia: 2 } }, HOY)[0].a).toBe('2 clases por día');
   });
 
   it('por vencer o sin clases: el renglón de abajo y «Ver paquetes» (sin «Renovar»)', () => {
@@ -7158,6 +7713,12 @@ describe('el paquete en Mis clases (H4)', () => {
     expect(v.acciones).toEqual([{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa' }]);
   });
 
+  it('aceptada y todavía sin empezar: «Pausa aceptada» con sus fechas, y también se puede quitar (revisión C3)', () => {
+    const v = uno({ pausa: { ...enPausa, from: '2026-12-08', to: '2026-12-12', sigue: '2026-12-13' }, puedeCongelar: false });
+    expect(v.pausa).toEqual({ icono: 'copo', estado: 'Pausa aceptada', texto: 'Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.' });
+    expect(v.acciones).toEqual([{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa' }]);
+  });
+
   it('no se pudo: con la nota del equipo o sin ella; «Entendido» y «Escríbenos»', () => {
     const con = uno({ pausa: no('Esas fechas ya están muy cerca. Pide otras y con gusto.') });
     expect(con.pausa).toEqual({ icono: 'info', estado: 'No se pudo congelar tu paquete', texto: 'El equipo te escribió: «Esas fechas ya están muy cerca. Pide otras y con gusto.»' });
@@ -7169,7 +7730,7 @@ describe('el paquete en Mis clases (H4)', () => {
   });
 
   it('ya la usó: una sola frase, sin botones ni copo para congelar', () => {
-    const v = uno({ pausaUsada: { from: '2026-11-10', to: '2026-11-16' }, puedeCongelar: false });
+    const v = uno({ pausaUsada: { from: '2026-11-10', to: '2026-11-16', quitada: false }, puedeCongelar: false });
     expect(v.pausa).toEqual({ icono: 'copo', estado: null, texto: 'Ya usaste la pausa de este paquete.' });
     expect(v.acciones).toEqual([]);
     expect(v.congelar).toBe(false);
@@ -7177,10 +7738,10 @@ describe('el paquete en Mis clases (H4)', () => {
 
   it('con uno en fila: una sola tarjeta, con «Después: …» y su frase', () => {
     const fila = paq({ id: 'p2', name: 'Paquete 12 clases', classes: 12, quedan: 12, startsOn: '2026-12-31', expiresOn: '2027-02-14', enFila: true, puedeCongelar: false });
-    const vs = paquetesVista({ paquetes: [paq(), fila], reglas });
+    const vs = paquetesVista({ paquetes: [paq(), fila], reglas }, HOY);
     expect(vs).toHaveLength(1);
-    expect(vs[0].despues).toEqual(['Después: Paquete 12 clases']);
-    expect(FILA_FRASE).toBe('Empieza cuando se acabe este. Sus días cuentan desde entonces.');
+    // `filaTexto` de la tarea 24 (revisión B2): el título y su frase, que solo va en Mis clases (decisión 7).
+    expect(vs[0].despues).toEqual([{ titulo: 'Después: Paquete 12 clases', detalle: 'Empieza cuando se acabe este. Sus días cuentan desde entonces.' }]);
   });
 });
 
@@ -7215,7 +7776,7 @@ import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
 import type { Pausa } from './congelar';
 import { DIAS_TITULO } from './fechas';
 import type { MiClase, MiPaquete, MisClases } from './mis-clases';
-import { filaTexto, pausaTextos, vencioTexto } from './mis-clases-textos';
+import { filaTexto, pausaTextos, porVencerTexto, vencioTexto } from './mis-clases-textos';
 
 /*
  * Lo que pintan Mis clases y «Tu clase» (2d: `PdoU52…` v5, grupos A y B; `fuente\mas-2d.js`, `paqD`, `vacioD`,
@@ -7254,8 +7815,6 @@ export const lugarGanado = (pedido: number, suyo: number) => `Alguien acaba de t
 /** H8: falló el cambio. */
 export const lugarFalla = (suyo: number) => `No pudimos cambiar tu lugar. Sigues en el ${suyo}. Inténtalo de nuevo.`;
 
-/** Lo que va bajo «Después: …» en Mis clases (decisión 7: en Paquetes no va). */
-export const FILA_FRASE = 'Empieza cuando se acabe este. Sus días cuentan desde entonces.';
 
 export type PausaAccion =
   | { id: 'solicitud'; label: 'Ver mi solicitud'; href: '/congelar' }
@@ -7286,16 +7845,15 @@ export type PaqueteVista = {
   acciones: PausaAccion[];
   /** El botón redondo del copo (celular) o «Congelar» en el pie (computadora). */
   congelar: boolean;
-  /** Los que esperan en fila detrás de este (H2): «Después: Paquete 12 clases». */
-  despues: string[];
+  /** Los que esperan en fila detrás de este (H2): «Después: Paquete 12 clases» y su frase (`filaTexto`, tarea 24). */
+  despues: { titulo: string; detalle: string }[];
 };
 
-const venceEn = (n: number) => (n === 0 ? 'Vence hoy' : n === 1 ? 'Vence mañana' : `Vence en ${n} días`);
 
 /** Su pausa a la vista; si no hay ninguna pero ya la usó, «ya la usó». */
 function pausaDe(p: MiPaquete): Pausa | null {
   if (p.pausa) return p.pausa;
-  return p.pausaUsada ? { estado: 'usada', requestId: '', from: p.pausaUsada.from, to: p.pausaUsada.to } : null;
+  return p.pausaUsada ? { estado: 'usada', requestId: '', from: p.pausaUsada.from, to: p.pausaUsada.to, quitada: p.pausaUsada.quitada } : null;
 }
 
 function accionesDe(p: Pausa): PausaAccion[] {
@@ -7317,10 +7875,10 @@ function accionesDe(p: Pausa): PausaAccion[] {
   }
 }
 
-function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pick<BookingRules, 'ilimitadoPorDia'>): PaqueteVista {
+function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pick<BookingRules, 'ilimitadoPorDia'>, today: string): PaqueteVista {
   const vence = `Vence el ${dayMonth(p.expiresOn)}`;
   const pz = pausaDe(p);
-  const t = pz ? pausaTextos(pz) : null;
+  const t = pz ? pausaTextos(pz, today) : null;
   return {
     id: p.id,
     num: p.classes === null ? null : p.quedan,
@@ -7328,7 +7886,7 @@ function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pic
     sub: p.classes === null ? vence : `de ${p.classes} · ${vence}`,
     subPc: p.classes === null ? p.name : `de ${p.classes} · ${p.name}`,
     vence,
-    urge: p.porVencer === null ? null : venceEn(p.porVencer),
+    urge: p.porVencer === null ? null : porVencerTexto(p.porVencer),
     verPaquetes: (p.classes !== null && p.quedan === 0) || p.porVencer !== null,
     fichas: p.classes === null ? null : { de: p.classes, llenas: p.quedan },
     pausa: pz && t ? { icono: pz.estado === 'no' ? 'info' : 'copo', estado: t.estado, texto: t.texto } : null,
@@ -7338,12 +7896,15 @@ function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pic
   };
 }
 
-/** Una tarjeta por paquete que ya corre; los de la fila van dentro de la primera como «Después: …». */
-export function paquetesVista(mis: { paquetes: MiPaquete[]; reglas: Pick<BookingRules, 'ilimitadoPorDia'> }): PaqueteVista[] {
+/**
+ * Una tarjeta por paquete que ya corre; los de la fila van dentro de la primera como «Después: …». `today` es el día
+ * de Cancún (del servidor): una pausa aceptada que todavía no empieza dice «Pausa aceptada» (`pausaTextos`).
+ */
+export function paquetesVista(mis: { paquetes: MiPaquete[]; reglas: Pick<BookingRules, 'ilimitadoPorDia'> }, today: string): PaqueteVista[] {
   const fila = mis.paquetes.filter((p) => p.enFila);
   const corren = mis.paquetes.filter((p) => !p.enFila);
-  if (corren.length === 0) return mis.paquetes.map((p) => paqueteVista(p, [], mis.reglas));
-  return corren.map((p, i) => paqueteVista(p, i === 0 ? fila : [], mis.reglas));
+  if (corren.length === 0) return mis.paquetes.map((p) => paqueteVista(p, [], mis.reglas, today));
+  return corren.map((p, i) => paqueteVista(p, i === 0 ? fila : [], mis.reglas, today));
 }
 
 /** ¿Hoy corre una pausa? Sin clases, entonces no se ofrece reservar. */
@@ -7576,7 +8137,7 @@ const MARCAS = [1, 10, 25, 50, 75, 100];
  * llena cuando llega a la vista y otra vez si sale y regresa («si no se pierde totalmente el efecto»); con «reducir
  * movimiento», quieta (alumna.css, `.a-linea`). Toda la tarjeta lleva a Tu camino.
  */
-export function CaminoLinea({ tomadas, siguiente, faltan }: { tomadas: number; siguiente: number | null; faltan: number }) {
+export function CaminoLinea({ tomadas, siguiente, faltan, ultima }: { tomadas: number; siguiente: number | null; faltan: number; /** La meta más alta (`mis.camino.metas`), para «Más de 100 clases…». */ ultima: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [visto, setVisto] = useState(false);
   useEffect(() => {
@@ -7623,7 +8184,7 @@ export function CaminoLinea({ tomadas, siguiente, faltan }: { tomadas: number; s
           ))}
         </span>
       </span>
-      <span className="text-sm text-(--a-txt2)">{caminoFaltaTexto(faltan, siguiente)}</span>
+      <span className="text-sm text-(--a-txt2)">{caminoFaltaTexto(faltan, siguiente, ultima)}</span>
       <span className="inline-flex items-center gap-1.5 self-end text-sm font-medium">
         Ver mi camino
         <ChevronRight aria-hidden className="size-4" strokeWidth={1.7} />
@@ -7649,10 +8210,10 @@ import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { Copo } from '@/components/alumna/copo';
 import { Infinito } from '@/components/alumna/paquetes/boleto';
 import { aTextLink } from '@/components/alumna/text-link';
-import { FILA_FRASE, type PaqueteVista, type PausaAccion } from '@/lib/alumna/mis-clases-vista';
+import type { PaqueteVista, PausaAccion } from '@/lib/alumna/mis-clases-vista';
+import { RETIRADA_TOAST } from '@/lib/alumna/mis-clases-textos';
 import { cn } from '@/lib/utils';
 
-const RETIRADA = 'Retiraste tu solicitud. Tu paquete sigue igual.';
 type ConSolicitud = Extract<PausaAccion, { requestId: string }>;
 
 /** «Retirar solicitud» y «Entendido»: lo que corre en la tarjeta. Al terminar, `refresh()` de la acción la repinta. */
@@ -7669,7 +8230,7 @@ function usePausaAcciones(onAviso: (texto: string) => void) {
       setPendiente(null);
       if (!r) return setFalla({ id: a.id, mensaje: null });
       if (!r.ok) return setFalla({ id: a.id, mensaje: r.message });
-      if (a.id === 'retirar') onAviso(RETIRADA);
+      if (a.id === 'retirar') onAviso(RETIRADA_TOAST);
     });
   }
   return { correr, pendiente, falla };
@@ -7717,13 +8278,14 @@ function PausaTexto({ v }: { v: PaqueteVista }) {
   );
 }
 
-function Despues({ texto }: { texto: string }) {
+/** El que espera en fila (H2): el título y su frase, los dos de `filaTexto` (tarea 24; revisión B2). */
+function Despues({ d }: { d: PaqueteVista['despues'][number] }) {
   return (
     <div className="flex items-start gap-3 border-t border-(--a-hair) pt-3 text-left">
       <Layers aria-hidden className="mt-0.5 size-5 shrink-0" strokeWidth={1.6} />
       <span className="flex flex-col gap-0.5">
-        <b className="font-medium">{texto}</b>
-        <span className="text-sm text-(--a-txt2)">{FILA_FRASE}</span>
+        <b className="font-medium">{d.titulo}</b>
+        <span className="text-sm text-(--a-txt2)">{d.detalle}</span>
       </span>
     </div>
   );
@@ -7811,7 +8373,7 @@ export function PaqueteCelular({ v, onAviso }: { v: PaqueteVista; onAviso: (text
         </div>
       ) : null}
       {v.despues.map((d) => (
-        <Despues key={d} texto={d} />
+        <Despues key={d.titulo} d={d} />
       ))}
     </section>
   );
@@ -7871,7 +8433,7 @@ export function PaqueteColumna({ v, onAviso }: { v: PaqueteVista; onAviso: (text
             </div>
           ) : null}
           {v.despues.map((d) => (
-            <Despues key={d} texto={d} />
+            <Despues key={d.titulo} d={d} />
           ))}
         </div>
         {hayPie ? (
@@ -7920,13 +8482,16 @@ import { quitarTextos, quitarToast } from '@/lib/alumna/mis-clases-textos';
 /**
  * H6 (`hojaQP` de mas-2d.js): se confirma ahí mismo, en una ventana centrada, con el texto en una tarjeta blanca. La
  * fecha nueva ya viene del servidor (`venceSiQuita`). Se abre con `/mis-clases?quitar=pausa` (también desde Elegir
- * lugar, tarea 26).
+ * lugar, tarea 26). Todos los textos salen de `quitarTextos` (tarea 24; revisión, menor 10). `sinEmpezar`: la pausa
+ * aceptada todavía no empieza (revisión C3): «Pausa aceptada» y «Tu paquete vuelve a vencer el…».
  */
-export function QuitarPausa({ requestId, venceSiQuita, onHecho }: { requestId: string; venceSiQuita: string; onHecho: (texto: string) => void }) {
+export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { requestId: string; venceSiQuita: string; sinEmpezar: boolean; onHecho: (texto: string) => void }) {
   const router = useRouter();
   const [falla, setFalla] = useState<'red' | 'servidor' | null>(null);
   const [pending, startTransition] = useTransition();
-  const t = quitarTextos(venceSiQuita);
+  const t = quitarTextos(venceSiQuita, sinEmpezar);
+  // El dibujo pone en cursiva la última palabra del título («¿Quitamos la *pausa?*»).
+  const corte = t.title.lastIndexOf(' ') + 1;
   const cerrar = () => {
     if (!pending) router.replace('/mis-clases', { scroll: false });
   };
@@ -7945,9 +8510,10 @@ export function QuitarPausa({ requestId, venceSiQuita, onHecho }: { requestId: s
   return (
     <AModal open onClose={cerrar} className="gap-5 px-6 pt-7 pb-6 lg:w-[440px] lg:px-9 lg:pt-8 lg:pb-7">
       <div className="flex flex-col gap-1.5 pr-12">
-        <p className={ET}>Tu paquete está en pausa</p>
+        <p className={ET}>{t.eyebrow}</p>
         <AModalTitle className="font-heading text-[28px] leading-[1.1] font-normal tracking-[-0.02em]">
-          ¿Quitamos la <em>pausa?</em>
+          {t.title.slice(0, corte)}
+          <em>{t.title.slice(corte)}</em>
         </AModalTitle>
       </div>
       <div className="flex flex-col gap-3 rounded-[20px] bg-(--a-card) p-4 shadow-(--a-card-shadow)">
@@ -7959,11 +8525,11 @@ export function QuitarPausa({ requestId, venceSiQuita, onHecho }: { requestId: s
       </div>
       <div className="flex flex-col items-center gap-2">
         <AButton block loading={pending} failed={falla !== null} onClick={quitar} aria-describedby={falla ? 'quitar-falla' : undefined}>
-          {pending ? 'Quitando la pausa…' : 'Quitar la pausa'}
+          {pending ? t.ocupado : t.confirm}
         </AButton>
-        {falla === 'red' ? <ASinInternet id="quitar-falla" /> : falla === 'servidor' ? <AButtonError id="quitar-falla">No pudimos quitar la pausa. Inténtalo de nuevo.</AButtonError> : null}
+        {falla === 'red' ? <ASinInternet id="quitar-falla" /> : falla === 'servidor' ? <AButtonError id="quitar-falla">{t.error}</AButtonError> : null}
         <ATextLink onClick={cerrar} disabled={pending}>
-          Dejarla como está
+          {t.keep}
         </ATextLink>
       </div>
     </AModal>
@@ -8298,8 +8864,8 @@ type Props = {
   today: string;
   /** `?clase=<bookingId>`: «Tu clase» con su salón. */
   tuClase: TuClaseDatos | null;
-  /** `?quitar=pausa` con una pausa aceptada. */
-  quitar: { requestId: string; venceSiQuita: string } | null;
+  /** `?quitar=pausa` con una pausa aceptada. `sinEmpezar`: todavía no empieza (revisión C3). */
+  quitar: { requestId: string; venceSiQuita: string; sinEmpezar: boolean } | null;
 };
 
 /**
@@ -8311,11 +8877,13 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const avisar = (texto: string, arriba = false) => setAviso((a) => ({ texto, arriba, n: (a?.n ?? 0) + 1 }));
   const coachDe = (c: MiClase) => coaches.find((x) => x.id === c.coachId) ?? { short: c.coachName.split(' ')[0], photo: null };
-  const paquetes = paquetesVista(mis);
+  const paquetes = paquetesVista(mis, today);
   const sin = vacio(mis, today);
   const h = mis.reglas.cancelarHoras;
   const [primera, ...resto] = mis.proximas;
-  const camino = <CaminoLinea tomadas={mis.camino.tomadas} siguiente={mis.camino.siguiente} faltan={mis.camino.faltan} />;
+  const camino = (
+    <CaminoLinea tomadas={mis.camino.tomadas} siguiente={mis.camino.siguiente} faltan={mis.camino.faltan} ultima={mis.camino.metas.at(-1)?.n ?? 100} />
+  );
 
   return (
     <>
@@ -8382,7 +8950,9 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
       </AppColumns>
 
       {tuClase ? <TuClase key={tuClase.clase.bookingId} datos={tuClase} today={today} cancelarHoras={h} onHecho={(t) => avisar(t)} /> : null}
-      {quitar ? <QuitarPausa key={quitar.requestId} requestId={quitar.requestId} venceSiQuita={quitar.venceSiQuita} onHecho={(t) => avisar(t)} /> : null}
+      {quitar ? (
+        <QuitarPausa key={quitar.requestId} requestId={quitar.requestId} venceSiQuita={quitar.venceSiQuita} sinEmpezar={quitar.sinEmpezar} onHecho={(t) => avisar(t)} />
+      ) : null}
       <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
     </>
   );
@@ -8422,14 +8992,15 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
   const abierta = typeof sp.clase === 'string' ? (mis.proximas.find((c) => c.bookingId === sp.clase && c.puede.cambiarLugar) ?? null) : null;
   const salon = abierta ? await loadClase(db, abierta.classId, alumna.id, now) : null;
   const pausa = sp.quitar === 'pausa' ? mis.paquetes.map((p) => p.pausa).find((p) => p?.estado === 'pausa') : undefined;
+  const today = studioDate(now);
 
   return (
     <MisClasesVista
       mis={mis}
       coaches={coaches}
-      today={studioDate(now)}
+      today={today}
       tuClase={abierta && salon ? { clase: abierta, seats: salon.seats, coach: salon.coach, duration: salon.duration } : null}
-      quitar={pausa?.estado === 'pausa' ? { requestId: pausa.requestId, venceSiQuita: pausa.venceSiQuita } : null}
+      quitar={pausa?.estado === 'pausa' ? { requestId: pausa.requestId, venceSiQuita: pausa.venceSiQuita, sinEmpezar: pausa.from > today } : null}
     />
   );
 }
@@ -8443,18 +9014,105 @@ Expected: sin errores. Los que pueden salir: `Infinito` sin export (el 2c lo exp
 Run: `P lint`, `P test tests/alumna-mis-clases-vista.test.ts tests/alumna-mis-clases.test.ts`
 Expected: limpio y PASS.
 
-- [ ] **Step 15: Las pruebas de navegador**
+- [ ] **Step 15: Las alumnas de Mis clases y las pruebas de navegador**
 
-Create `tests/e2e/mis-clases.alumna.ts` (se corren en la tarea 17 con sus datos: Sofía con una clase a menos de 6 horas y al menos dos a más de 6 horas por ancho, con reformers libres; **avisar al usuario antes**):
+Revisión C9 (2026-12-04): las pruebas de navegador de la 12 y la 13 ya no usan `ALUMNA` (Sofía, la del 2c): cancelan clases y romperían las del 2c si se corren juntas. Desde aquí usan su propia alumna por ancho (`misclases-cel` y `misclases-compu`). Los datos y la sesión que antes ponía la tarea 17 se ponen aquí; la 17 suma las demás alumnas del 2d en el mismo bloque.
+
+1. **Los datos.** En `scripts/e2e-prepare.ts`, el import de `node:fs` pasa a `import { mkdirSync, rmSync, writeFileSync } from 'node:fs';` y, justo antes de `// Fotos para subir desde el navegador (no van a git).`, agregar:
+
+```ts
+    // El 2d (tareas 12 y 17): cada prueba de navegador que cambia algo tiene su alumna por ancho; las que solo miran se
+    // comparten. `fechas` (de mañana en adelante, con clases): de la 0 a la 3 son del 2c; el 2d usa de la 4 en adelante.
+    // Las pruebas leen ids, fechas y textos de tests/e2e/fixtures/datos-2d.json.
+    const alumnaDe = (id: string) => ({ kind: 'alumna', id }) as const;
+    const nueva2d = async (email: string, name: string) => {
+      const a = otra(email, name);
+      await db.insert(student).values(a);
+      return a.id;
+    };
+    const coaches2d = await db.select({ id: teamMember.id }).from(teamMember).orderBy(asc(teamMember.name)).limit(2);
+    const delDia = async (fecha: string, cual: 'primera' | 'ultima') => {
+      const [c] = await db
+        .select({ id: classSession.id })
+        .from(classSession)
+        .where(eq(classSession.localDate, fecha))
+        .orderBy(cual === 'primera' ? asc(classSession.startsAt) : desc(classSession.startsAt))
+        .limit(1);
+      return c.id;
+    };
+    const datos2d: Record<string, unknown> = {};
+
+    for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+      // Mis clases (12, 13 y 17): paquete de 12 y tres clases (le quedan 9). Dos a más de 6 horas, el mismo día (la
+      // 12 cambia de lugar en la última; la 13 la cancela a tiempo) y una que empieza en unas 3 horas, su próxima (la
+      // 13 abre la ventana de tarde; la 17 cancela las dos que quedan).
+      const mc = await nueva2d(`misclases-${ancho}@prueba.mx`, 'Mía');
+      await grantPackage(db, sistema, { studentId: mc, typeKey: '12' }, ahora);
+      await book(db, alumnaDe(mc), { studentId: mc, classId: await delDia(fechas[4 + i], 'primera') }, ahora);
+      await book(db, alumnaDe(mc), { studentId: mc, classId: await delDia(fechas[4 + i], 'ultima') }, ahora);
+      // A una hora con minutos que ninguna clase del horario usa (empiezan en punto): no choca con `class_session_start_idx`.
+      const inicio = new Date(ahora.getTime() + 3 * 3_600_000);
+      inicio.setUTCMinutes(i === 0 ? 17 : 47, 0, 0);
+      const [cerca] = await db.insert(classSession).values({ localDate: studioDate(inicio), startsAt: inicio, durationMinutes: 50, coachId: coaches2d[0].id }).returning({ id: classSession.id });
+      await book(db, alumnaDe(mc), { studentId: mc, classId: cerca.id }, ahora);
+    }
+
+    // Las demás alumnas del 2d (tarea 17) van aquí.
+
+    mkdirSync(FIXTURES, { recursive: true });
+    writeFileSync(`${FIXTURES}/datos-2d.json`, JSON.stringify(datos2d, null, 2));
+```
+
+Notas:
+- `otra`, `fechas`, `grantPackage`, `book`, `sistema`, `ahora`, `studioDate`, `asc`, `eq`, `student`, `teamMember` y `classSession` son los del 2c (más arriba en el mismo archivo); si falta `desc`, se suma al import de `drizzle-orm`. Si `fechas` tiene menos de 12 días, tomar `fechas.at(-1)` y el anterior para los índices que falten.
+- Cada día del horario tiene al menos dos clases (8 AM y 6 PM): `primera` y `ultima` son clases distintas.
+- Revisar que `tests/e2e/fixtures/` esté en `.gitignore` (ahí ya van las fotos de prueba).
+
+2. **La sesión.** Al final de `tests/e2e/alumna-helpers.ts`:
+
+```ts
+/** Las alumnas del 2d (scripts/e2e-prepare.ts, tareas 12 y 17). Su sesión la guarda mis-clases.alumna.setup.ts. */
+export const auth2d = (nombre: string) => `tests/e2e/.auth/2d-${nombre}.json`;
+/** Una por ancho (`<nombre>-cel` y `<nombre>-compu`). La tarea 17 suma las suyas. */
+const POR_ANCHO_2D = ['misclases'];
+/** Una sola, para los dos anchos. La tarea 17 suma las suyas. */
+const UNA_2D: string[] = [];
+export const CORREOS_2D: Record<string, string> = Object.fromEntries([
+  ...POR_ANCHO_2D.flatMap((n) => ['cel', 'compu'].map((a) => [auth2d(`${n}-${a}`), `${n}-${a}@prueba.mx`])),
+  ...UNA_2D.map((n) => [auth2d(n), `${n}@prueba.mx`]),
+]);
+```
+
+Create `tests/e2e/mis-clases.alumna.setup.ts` (lo corre el proyecto `alumna-preparar`: su `testMatch` es `alumna\.setup\.ts`):
+
+```ts
+import { expect, test as setup } from '@playwright/test';
+import { CORREOS_2D, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
+
+// Las alumnas del 2d entran una sola vez y se guarda su sesión. No se espera un título: a las de la meta (tarea 17) les
+// sale la ventana de la meta encima (y no se toca, para que sus pruebas la vean).
+for (const [archivo, correo] of Object.entries(CORREOS_2D)) {
+  setup(`entra ${correo}`, async ({ page }) => {
+    await visit(page, '/entrar');
+    await pedirCodigo(page, correo);
+    await escribirCodigo(page);
+    await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeHidden({ timeout: 45_000 });
+    await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+    await page.context().storageState({ path: archivo });
+  });
+}
+```
+
+3. **Las pruebas.** Create `tests/e2e/mis-clases.alumna.ts`. Cada ancho tiene su alumna; la del otro ancho se salta. El archivo se corre entero y en orden (`workers: 1`): la 13 y la 17 suman sus pruebas al final y cuentan con lo que dejaron las de antes (**avisar al usuario antes**: puerto 3100):
 
 ```ts
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, aireDelError, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, aireDelError, auth2d, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 const SIN_INTERNET = 'Parece que no hay internet. Revisa tu conexión y vuelve a intentar.';
 const paquete = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu paquete' }) : page.getByRole('region', { name: 'Tu paquete' }));
 
-/** Abre «Tu clase» de la última clase a tiempo (la tarea 17 deja dos por ancho). */
+/** Abre «Tu clase» de la última clase a tiempo (la alumna tiene dos a más de 6 horas). */
 async function abrirTuClase(page: Page) {
   if (esComputadora(page)) await page.getByRole('link', { name: /^Cambiar tu clase de / }).last().click();
   else await page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ }).last().click();
@@ -8464,68 +9122,78 @@ async function abrirTuClase(page: Page) {
   return hoja;
 }
 
-test.describe('Mis clases', () => {
-  test.use({ storageState: ALUMNA });
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Mis clases (${ancho})`, () => {
+    test.use({ storageState: auth2d(`misclases-${ancho}`) });
+    const suAncho = (nombre: string) => test.skip(nombre !== proyecto, 'Su cuenta es del otro ancho');
 
-  test('sus clases, su paquete y Tu camino', async ({ page }) => {
-    await visit(page, '/mis-clases');
-    await expect(page.getByRole('heading', { level: 1, name: 'Mis clases' })).toBeAttached();
-    if (!esComputadora(page)) await expect(page.getByText('Tu próxima clase')).toBeVisible();
-    await expect(paquete(page).getByText(/^(clases? te queda|una clase por día)/).first()).toBeVisible();
-    await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByRole('img', { name: /clases? de 100$/ }).filter({ visible: true })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Ver mi camino/ }).filter({ visible: true })).toHaveAttribute('href', '/mis-clases/camino');
-    await revisarAccesibilidad(page);
-  });
+    test('sus clases, su paquete y Tu camino', async ({ page }, info) => {
+      suAncho(info.project.name);
+      await visit(page, '/mis-clases');
+      await expect(page.getByRole('heading', { level: 1, name: 'Mis clases' })).toBeAttached();
+      if (!esComputadora(page)) await expect(page.getByText('Tu próxima clase')).toBeVisible();
+      await expect(paquete(page).getByText(/^(clases? te queda|una clase por día)/).first()).toBeVisible();
+      await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true }).first()).toBeVisible();
+      await expect(page.getByRole('img', { name: /clases? de 100$/ }).filter({ visible: true })).toBeVisible();
+      await expect(page.getByRole('link', { name: /Ver mi camino/ }).filter({ visible: true })).toHaveAttribute('href', '/mis-clases/camino');
+      await revisarAccesibilidad(page);
+    });
 
-  test('cambiar de lugar: el botón sale al elegir otro, y el aviso de «listo» abajo', async ({ page }) => {
-    await visit(page, '/mis-clases');
-    const hoja = await abrirTuClase(page);
-    await expect(hoja.getByRole('button', { name: /^Cambiar al lugar/ })).toHaveCount(0);
-    await expect(hoja.getByRole('button', { name: /, el tuyo$/ })).toHaveCount(1);
-    await hoja.getByRole('button', { name: /, libre$/ }).first().click();
-    await expect(hoja.getByRole('button', { name: /, el nuevo$/ })).toHaveCount(1);
-    await expect(hoja.getByRole('button', { name: /, el que tienes$/ })).toHaveCount(1);
-    await revisarAccesibilidad(page);
-    await hoja.getByRole('button', { name: /^Cambiar al lugar \d+$/ }).click();
-    const aviso = page.getByRole('status').filter({ hasText: /^Listo: ahora tienes el lugar \d+\.$/ });
-    await expect(aviso).toBeVisible();
-    await expect(page).toHaveURL(/\/mis-clases$/);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await aviso.getByRole('button', { name: 'Cerrar el aviso' }).click();
-    await expect(aviso).toHaveCount(0);
-  });
+    test('cambiar de lugar: el botón sale al elegir otro, y el aviso de «listo» abajo', async ({ page }, info) => {
+      suAncho(info.project.name);
+      await visit(page, '/mis-clases');
+      const hoja = await abrirTuClase(page);
+      await expect(hoja.getByRole('button', { name: /^Cambiar al lugar/ })).toHaveCount(0);
+      await expect(hoja.getByRole('button', { name: /, el tuyo$/ })).toHaveCount(1);
+      await hoja.getByRole('button', { name: /, libre$/ }).first().click();
+      await expect(hoja.getByRole('button', { name: /, el nuevo$/ })).toHaveCount(1);
+      await expect(hoja.getByRole('button', { name: /, el que tienes$/ })).toHaveCount(1);
+      await revisarAccesibilidad(page);
+      await hoja.getByRole('button', { name: /^Cambiar al lugar \d+$/ }).click();
+      const aviso = page.getByRole('status').filter({ hasText: /^Listo: ahora tienes el lugar \d+\.$/ });
+      await expect(aviso).toBeVisible();
+      await expect(page).toHaveURL(/\/mis-clases$/);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await aviso.getByRole('button', { name: 'Cerrar el aviso' }).click();
+      await expect(aviso).toHaveCount(0);
+    });
 
-  test('sin internet al cambiar de lugar: el aviso a 16 px del botón (H15)', async ({ page, context }) => {
-    await visit(page, '/mis-clases');
-    const hoja = await abrirTuClase(page);
-    await hoja.getByRole('button', { name: /, libre$/ }).first().click();
-    await context.setOffline(true);
-    try {
-      await hoja.getByRole('button', { name: /^Cambiar al lugar/ }).click();
-      const error = hoja.getByRole('alert').filter({ hasText: SIN_INTERNET });
-      await expect(error).toBeVisible();
-      expect((await aireDelError(error)).arriba).toBe(16);
-    } finally {
-      await context.setOffline(false);
-    }
-  });
+    test('sin internet al cambiar de lugar: el aviso a 16 px del botón (H15)', async ({ page, context }, info) => {
+      suAncho(info.project.name);
+      await visit(page, '/mis-clases');
+      const hoja = await abrirTuClase(page);
+      await hoja.getByRole('button', { name: /, libre$/ }).first().click();
+      await context.setOffline(true);
+      try {
+        await hoja.getByRole('button', { name: /^Cambiar al lugar/ }).click();
+        const error = hoja.getByRole('alert').filter({ hasText: SIN_INTERNET });
+        await expect(error).toBeVisible();
+        expect((await aireDelError(error)).arriba).toBe(16);
+      } finally {
+        await context.setOffline(false);
+      }
+    });
 
-  test('una dirección que ya no aplica solo enseña la pantalla', async ({ page }) => {
-    await visit(page, '/mis-clases?quitar=pausa');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await visit(page, '/mis-clases?clase=no-existe');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    test('una dirección que ya no aplica solo enseña la pantalla', async ({ page }, info) => {
+      suAncho(info.project.name);
+      await visit(page, '/mis-clases?quitar=pausa');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await visit(page, '/mis-clases?clase=no-existe');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    });
   });
-});
+}
 ```
 
-Los estados de la pausa (En revisión, En pausa con «Quitar la pausa», No se pudo, ya la usó) en el navegador los prueba la tarea 16 con los datos de la 17; su lógica ya la cubre el paso 1.
+Run: `P exec playwright test tests/e2e/mis-clases.alumna.setup.ts tests/e2e/mis-clases.alumna.ts` (el servidor de pruebas, `e2e:server`, corre `scripts/e2e-prepare.ts` al arrancar: trae a las alumnas nuevas)
+Expected: PASS en los dos anchos.
+
+Los estados de la pausa (En revisión, En pausa con «Quitar la pausa», Pausa aceptada, No se pudo, ya la usó) en el navegador los prueba la tarea 17 con sus alumnas; su lógica ya la cubre el paso 1.
 
 - [ ] **Step 16: Commit**
 
 ```powershell
-git add src/lib/alumna/mis-clases-vista.ts tests/alumna-mis-clases-vista.test.ts src/components/alumna/reservar/salon.tsx src/app/alumna/alumna.css src/components/alumna/mis-clases src/app/alumna/(app)/mis-clases/page.tsx tests/e2e/mis-clases.alumna.ts
+git add src/lib/alumna/mis-clases-vista.ts tests/alumna-mis-clases-vista.test.ts src/components/alumna/reservar/salon.tsx src/app/alumna/alumna.css src/components/alumna/mis-clases src/app/alumna/(app)/mis-clases/page.tsx tests/e2e/mis-clases.alumna.ts tests/e2e/mis-clases.alumna.setup.ts tests/e2e/alumna-helpers.ts scripts/e2e-prepare.ts
 git commit -m "Alumnas: Mis clases en celular y computadora: la próxima clase, las demás, el paquete con su número (sin Renovar), la fila y los estados de la pausa centrados, «Quitar la pausa» confirmada ahí mismo, Tu camino en una línea que se llena al verla, «Tu clase» para cambiar de lugar y los avisos de «listo»"
 ```
 
@@ -8540,84 +9208,89 @@ git commit -m "Alumnas: Mis clases en celular y computadora: la próxima clase, 
 
 **Modelo:** Sonnet en medium. Revisión aparte con Opus en high.
 
-**Lo que da la tarea 24** (confirmar antes: `Select-String -Path src/lib/alumna/mis-clases-textos.ts -Pattern "cancelDialog|CANCEL_YA_TARDE|cancelToast"`): `cancelDialog(kind, ilimitado, tardeGasta)` → `{ eyebrow: string | null; title; renglon; tono: 'normal' | 'tierra'; confirm; keep; primero: 'confirm' | 'keep' }`; `CANCEL_YA_TARDE` («Mientras lo pensabas pasó la hora límite: sí se usa de tu paquete.»); `cancelToast(kind, date, today, ilimitado, tardeGasta)` con los cinco textos del prototipo. Los textos ya los fijó su prueba; aquí solo se pintan.
+**Lo que da la tarea 24** (confirmar antes: `Select-String -Path src/lib/alumna/mis-clases-textos.ts -Pattern "cancelDialog|CANCEL_YA_TARDE|cancelToast"`): `cancelDialog(kind, ilimitado, tardeGasta, cancelarHoras, date, today)` → `{ eyebrow: string | null; title; renglon; icono: 'boleto' | 'cal' | 'reloj'; tono: 'normal' | 'tierra'; confirm; keep; primero: 'confirm' | 'keep' }` (revisión B2: `cancelarHoras` es el ajuste, y `date`/`today` dan «tu clase de hoy» o «de mañana»); `CANCEL_YA_TARDE` («Mientras lo pensabas pasó la hora límite: sí se usa de tu paquete.»); `cancelToast(kind, date, today, ilimitado, tardeGasta)` con los cinco textos del prototipo. Los textos y el ícono ya los fijó su prueba; aquí solo se pintan.
 
-**Cómo es (H9, `PINTA.canc` de mas-2d.js):** centrada en los dos anchos (`AModal`), **sin texto bajo el título**. Arriba del título, «Estás a tiempo» (solo a tiempo). La clase en una tarjeta blanca y, bajo una línea fina, un solo renglón con ícono: el boleto (a tiempo), el calendario (Ilimitado a tiempo, o tarde con el ajuste apagado) o el reloj en tierra (tarde). A tiempo, primero «Sí, cancelar» y luego «Mejor me quedo» (liga); tarde, primero «Mejor sí voy» y luego «Sí, cancelarla» (contorno). Enviando: «Cancelando…» y el otro botón apagado. Falla: «No pudimos cancelar tu clase. Inténtalo de nuevo.» (o el de sin internet) a 16 px. **Se hizo tarde mientras leía:** el servidor contesta `ya_es_tarde`, la ventana pasa a la de tarde sin cancelar y el renglón dice `CANCEL_YA_TARDE`. Hecho: se cierra y sale el aviso **arriba** (H17). Sin «Deshacer» (lectura 18).
+**Cómo es (H9, `PINTA.canc` de mas-2d.js):** centrada en los dos anchos (`AModal`), **sin texto bajo el título**. Arriba del título, «Estás a tiempo» (solo a tiempo). La clase en una tarjeta blanca y, bajo una línea fina, un solo renglón con ícono: el boleto (a tiempo), el calendario (Ilimitado a tiempo, o tarde con el ajuste apagado) o el reloj en tierra (tarde). A tiempo, primero «Sí, cancelar» y luego «Mejor me quedo» (liga); tarde, primero «Mejor sí voy» y luego «Sí, cancelarla» (contorno). Enviando: «Cancelando…» y el otro botón apagado. Falla: «No pudimos cancelar tu clase. Inténtalo de nuevo.» (o el de sin internet) a 16 px. **Se hizo tarde mientras leía:** el servidor contesta `ya_es_tarde`, la ventana pasa a la de tarde sin cancelar y el renglón dice `CANCEL_YA_TARDE` con un paquete de clases; con Ilimitado, el renglón de tarde de siempre (`d.renglon`), porque `CANCEL_YA_TARDE` habla de «tu paquete» (duda B1, decidida; Fable lo mira en la fidelidad de la tarea 17). Esto no tiene prueba de navegador: el reloj del servidor no se mueve desde el navegador; lo cubren las pruebas de `cancelBooking` (`ya_es_tarde`) y las de los textos. Hecho: se cierra y sale el aviso **arriba** (H17). Sin «Deshacer» (lectura 18).
 
 Lo que se pregunta sale de `c.puede.cancelar`, que el servidor calculó al leer la pantalla: así no se llama a `Date.now()` al pintar, y si pasó la hora mientras tanto, el servidor contesta `ya_es_tarde` y la ventana cambia (lectura 1).
 
 - [ ] **Step 1: La prueba de navegador que falla**
 
-Al final de `tests/e2e/mis-clases.alumna.ts`:
+Al final de `tests/e2e/mis-clases.alumna.ts`, con la alumna de su ancho que dejó la tarea 12 (revisión C9; ya no Sofía):
 
 ```ts
-test.describe('Cancelar', () => {
-  test.use({ storageState: ALUMNA });
+/** Abre la ventana de la última clase a tiempo: en computadora con «Cancelar»; en celular desde «Tu clase». */
+async function abrirCancelar(page: Page) {
+  if (esComputadora(page)) await page.getByRole('link', { name: /^Cancelar tu clase de / }).last().click();
+  else await (await abrirTuClase(page)).getByRole('link', { name: 'Cancelar la clase' }).click();
+  await expect(page).toHaveURL(/\/mis-clases\?cancelar=/);
+  return page.getByRole('dialog');
+}
 
-  /** Abre la ventana de la última clase a tiempo: en computadora con «Cancelar»; en celular desde «Tu clase». */
-  async function abrirCancelar(page: Page) {
-    if (esComputadora(page)) await page.getByRole('link', { name: /^Cancelar tu clase de / }).last().click();
-    else await (await abrirTuClase(page)).getByRole('link', { name: 'Cancelar la clase' }).click();
-    await expect(page).toHaveURL(/\/mis-clases\?cancelar=/);
-    return page.getByRole('dialog');
-  }
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Cancelar (${ancho})`, () => {
+    test.use({ storageState: auth2d(`misclases-${ancho}`) });
+    const suAncho = (nombre: string) => test.skip(nombre !== proyecto, 'Su cuenta es del otro ancho');
 
-  test('a tiempo: «Estás a tiempo», un renglón y el aviso arriba al cancelar', async ({ page, context }) => {
-    await visit(page, '/mis-clases');
-    const antes = esComputadora(page) ? await page.getByRole('link', { name: /^Cancelar tu clase de / }).count() : 0;
-    const ventana = await abrirCancelar(page);
-    await expect(ventana.getByText('Estás a tiempo')).toBeVisible();
-    await expect(ventana.getByRole('heading', { name: '¿Cancelar tu clase?' })).toBeVisible();
-    await expect(ventana.getByText(/^(La clase regresa a tu paquete\.|Puedes reservar otra clase ese día\.)$/)).toBeVisible();
-    await revisarAccesibilidad(page);
-    // Sin internet: el aviso a 16 px arriba y abajo (H15).
-    await context.setOffline(true);
-    try {
+    test('a tiempo: «Estás a tiempo», un renglón y el aviso arriba al cancelar', async ({ page, context }, info) => {
+      suAncho(info.project.name);
+      await visit(page, '/mis-clases');
+      const antes = esComputadora(page) ? await page.getByRole('link', { name: /^Cancelar tu clase de / }).count() : 0;
+      const ventana = await abrirCancelar(page);
+      await expect(ventana.getByText('Estás a tiempo')).toBeVisible();
+      await expect(ventana.getByRole('heading', { name: '¿Cancelar tu clase?' })).toBeVisible();
+      await expect(ventana.getByText(/^(La clase regresa a tu paquete\.|Puedes reservar otra clase ese día\.)$/)).toBeVisible();
+      await revisarAccesibilidad(page);
+      // Sin internet: el aviso a 16 px arriba y abajo (H15).
+      await context.setOffline(true);
+      try {
+        await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
+        const error = ventana.getByRole('alert').filter({ hasText: SIN_INTERNET });
+        await expect(error).toBeVisible();
+        expect(await aireDelError(error)).toEqual({ arriba: 16, abajo: 16 });
+      } finally {
+        await context.setOffline(false);
+      }
       await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
-      const error = ventana.getByRole('alert').filter({ hasText: SIN_INTERNET });
-      await expect(error).toBeVisible();
-      expect(await aireDelError(error)).toEqual({ arriba: 16, abajo: 16 });
-    } finally {
-      await context.setOffline(false);
-    }
-    await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
-    const aviso = page.getByRole('status').filter({ hasText: /^Cancelaste tu clase del / });
-    await expect(aviso).toBeVisible();
-    // H17: el de «ya canceló» sale arriba.
-    expect((await aviso.locator('[data-aviso]').boundingBox())!.y).toBeLessThan(200);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    if (esComputadora(page)) await expect(page.getByRole('link', { name: /^Cancelar tu clase de / })).toHaveCount(antes - 1);
-  });
+      const aviso = page.getByRole('status').filter({ hasText: /^Cancelaste tu clase del / });
+      await expect(aviso).toBeVisible();
+      // H17: el de «ya canceló» sale arriba.
+      expect((await aviso.locator('[data-aviso]').boundingBox())!.y).toBeLessThan(200);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      if (esComputadora(page)) await expect(page.getByRole('link', { name: /^Cancelar tu clase de / })).toHaveCount(antes - 1);
+    });
 
-  test('tarde: «¿Segura…?», el renglón en tierra y «Mejor sí voy» primero', async ({ page }) => {
-    await visit(page, '/mis-clases');
-    if (esComputadora(page)) {
-      await page.getByRole('article').filter({ hasText: 'Faltan menos de 6 horas' }).getByRole('link', { name: /^Cancelar tu clase de / }).click();
-    } else {
-      await page.getByRole('link', { name: 'Toca para cambiarla o cancelarla' }).click();
-      await page.getByRole('dialog').getByRole('link', { name: 'Cancelar la clase' }).click();
-    }
-    const ventana = page.getByRole('dialog');
-    await expect(ventana.getByRole('heading', { name: '¿Segura que quieres cancelarla?' })).toBeVisible();
-    await expect(ventana.getByText('Estás a tiempo')).toHaveCount(0);
-    await expect(ventana.getByText(/^Faltan menos de 6 horas: (sí se usa de tu paquete|cuenta como tu clase de hoy)\.$/)).toBeVisible();
-    const botones = ventana.getByRole('button', { name: /^(Mejor sí voy|Sí, cancelarla)$/ });
-    await expect(botones.nth(0)).toHaveText('Mejor sí voy');
-    await expect(botones.nth(1)).toHaveText('Sí, cancelarla');
-    await revisarAccesibilidad(page);
-    await botones.nth(0).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page).toHaveURL(/\/mis-clases$/);
+    test('tarde: «¿Segura…?», el renglón en tierra y «Mejor sí voy» primero', async ({ page }, info) => {
+      suAncho(info.project.name);
+      await visit(page, '/mis-clases');
+      if (esComputadora(page)) {
+        await page.getByRole('article').filter({ hasText: 'Faltan menos de 6 horas' }).getByRole('link', { name: /^Cancelar tu clase de / }).click();
+      } else {
+        await page.getByRole('link', { name: 'Toca para cambiarla o cancelarla' }).click();
+        await page.getByRole('dialog').getByRole('link', { name: 'Cancelar la clase' }).click();
+      }
+      const ventana = page.getByRole('dialog');
+      await expect(ventana.getByRole('heading', { name: '¿Segura que quieres cancelarla?' })).toBeVisible();
+      await expect(ventana.getByText('Estás a tiempo')).toHaveCount(0);
+      await expect(ventana.getByText(/^Faltan menos de 6 horas: (sí se usa de tu paquete|cuenta como tu clase de hoy)\.$/)).toBeVisible();
+      const botones = ventana.getByRole('button', { name: /^(Mejor sí voy|Sí, cancelarla)$/ });
+      await expect(botones.nth(0)).toHaveText('Mejor sí voy');
+      await expect(botones.nth(1)).toHaveText('Sí, cancelarla');
+      await revisarAccesibilidad(page);
+      await botones.nth(0).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page).toHaveURL(/\/mis-clases$/);
+    });
   });
-});
+}
 ```
 
-(La de celular en «tarde» da por hecho que su próxima clase es la de menos de 6 horas: así la deja la tarea 17.)
+(La de celular en «tarde» da por hecho que su próxima clase es la de menos de 6 horas: así la deja la tarea 12. «a tiempo» cancela la última de las dos a tiempo; le queda una, que cancela la tarea 17.)
 
 - [ ] **Step 2: Correrla y ver que falla — avisar al usuario antes**
 
 Run: `P exec playwright test tests/e2e/mis-clases.alumna.ts -g "Cancelar"`
-Expected: FAIL (con `?cancelar=` no se abre ninguna ventana). Si los datos de la tarea 17 todavía no están, este paso y el 5 se corren en la 17.
+Expected: FAIL (con `?cancelar=` no se abre ninguna ventana). Los datos son los de la tarea 12.
 
 - [ ] **Step 3: La ventana**
 
@@ -8649,24 +9322,31 @@ type Props = {
   today: string;
   /** El ajuste del admin «Con Ilimitado, cancelar tarde gasta la clase del día» (H9). */
   tardeGasta: boolean;
+  /** El ajuste de las horas para cancelar sin costo (`MisClases.reglas.cancelarHoras`). */
+  cancelarHoras: number;
   onHecho: (texto: string) => void;
 };
+
+/** El ícono de cada renglón (lo elige `cancelDialog`). */
+const ICONOS = { boleto: Ticket, cal: CalendarDays, reloj: Clock } as const;
 
 /**
  * Cancelar (H9, `PINTA.canc` de mas-2d.js): centrada, sin texto bajo el título; la clase en una tarjeta blanca con un
  * solo renglón de lo que pasa con ella. Se abre con `/mis-clases?cancelar=<bookingId>`.
  */
-export function CancelarVentana({ clase: c, coach, today, tardeGasta, onHecho }: Props) {
+export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHoras, onHecho }: Props) {
   const router = useRouter();
   const [kind, setKind] = useState<'a_tiempo' | 'tarde'>(c.puede.cancelar ?? 'tarde');
   /** El servidor dijo que pasó la hora mientras leía (lectura 1): ya no se cancela solo, se le vuelve a preguntar. */
   const [yaTarde, setYaTarde] = useState(false);
   const [falla, setFalla] = useState<'red' | 'servidor' | null>(null);
   const [pending, startTransition] = useTransition();
-  const d = cancelDialog(kind, c.ilimitado, tardeGasta);
-  const renglon = yaTarde ? CANCEL_YA_TARDE : d.renglon;
-  const tierra = yaTarde || d.tono === 'tierra';
-  const Icono = tierra ? Clock : c.ilimitado ? CalendarDays : Ticket;
+  const d = cancelDialog(kind, c.ilimitado, tardeGasta, cancelarHoras, c.date, today);
+  // `CANCEL_YA_TARDE` habla de «tu paquete»: con Ilimitado se queda el renglón de tarde de siempre (duda B1, decidida).
+  const conYaTarde = yaTarde && !c.ilimitado;
+  const renglon = conYaTarde ? CANCEL_YA_TARDE : d.renglon;
+  const tierra = conYaTarde || d.tono === 'tierra';
+  const Icono = conYaTarde ? Clock : ICONOS[d.icono];
   const cerrar = () => {
     if (!pending) router.replace('/mis-clases', { scroll: false });
   };
@@ -8748,7 +9428,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, onHecho }:
 ```
 
 ```tsx
-      quitar={pausa?.estado === 'pausa' ? { requestId: pausa.requestId, venceSiQuita: pausa.venceSiQuita } : null}
+      quitar={pausa?.estado === 'pausa' ? { requestId: pausa.requestId, venceSiQuita: pausa.venceSiQuita, sinEmpezar: pausa.from > today } : null}
       cancelar={cancela}
 ```
 
@@ -8759,8 +9439,8 @@ import { CancelarVentana } from './cancelar';
 ```
 
 ```tsx
-  /** `?quitar=pausa` con una pausa aceptada. */
-  quitar: { requestId: string; venceSiQuita: string } | null;
+  /** `?quitar=pausa` con una pausa aceptada. `sinEmpezar`: todavía no empieza (revisión C3). */
+  quitar: { requestId: string; venceSiQuita: string; sinEmpezar: boolean } | null;
   /** `?cancelar=<bookingId>` de una clase que todavía no empieza. */
   cancelar: MiClase | null;
 };
@@ -8774,7 +9454,15 @@ y entre `QuitarPausa` y `AvisoListo`:
 
 ```tsx
       {cancelar ? (
-        <CancelarVentana key={cancelar.bookingId} clase={cancelar} coach={coachDe(cancelar)} today={today} tardeGasta={mis.reglas.ilimitadoTardeGastaDia} onHecho={(t) => avisar(t, true)} />
+        <CancelarVentana
+          key={cancelar.bookingId}
+          clase={cancelar}
+          coach={coachDe(cancelar)}
+          today={today}
+          tardeGasta={mis.reglas.ilimitadoTardeGastaDia}
+          cancelarHoras={h}
+          onHecho={(t) => avisar(t, true)}
+        />
       ) : null}
 ```
 
@@ -8783,8 +9471,8 @@ y entre `QuitarPausa` y `AvisoListo`:
 Run: `P exec tsc --noEmit`, `P lint`, `P test`
 Expected: limpio y PASS.
 
-Run: `P exec playwright test tests/e2e/mis-clases.alumna.ts`
-Expected: PASS en los dos anchos (con los datos de la tarea 17; si todavía no están, se corre allá).
+Run: `P exec playwright test tests/e2e/mis-clases.alumna.setup.ts tests/e2e/mis-clases.alumna.ts`
+Expected: PASS en los dos anchos (con las alumnas `misclases-*` de la tarea 12).
 
 ```powershell
 git add src/components/alumna/mis-clases/cancelar.tsx src/components/alumna/mis-clases/mis-clases-vista.tsx src/app/alumna/(app)/mis-clases/page.tsx tests/e2e/mis-clases.alumna.ts
@@ -8796,21 +9484,23 @@ git commit -m "Alumnas: la ventana de cancelar (H9): centrada y sin texto bajo e
 #### Cambios al acuerdo (fragmento C: tareas 26, 27, 28, 12 y 13)
 
 1. **`MisClases.reglas` suma `ilimitadoPorDia`** (queda `Pick<BookingRules, 'cancelarHoras' | 'ilimitadoTardeGastaDia' | 'venceAvisoDias' | 'ilimitadoPorDia'>`): el paquete Ilimitado en Mis clases dice «una clase por día» (`paqD` del dibujo) y el número sale del ajuste. Si la tarea 24 no lo sumó, se suma en el paso 14 de la tarea 12.
-2. **`TuPaquete` y `TuPaqueteVista` (2c) cambian:** `tuPaquete(pkgs, pausas, today, rules, nombres = new Map())` suma un quinto parámetro con los nombres de los paquetes; el caso `'uno'` suma `despues: string | null`; la vista suma `estado: { texto; href: '/mis-clases' } | null` y `despues: string | null`, y `PieAccion['id']` queda solo `'movimientos'` (se borran `CONGELAR`, `QUITAR` y `SOLICITUD`).
+2. **`TuPaquete` y `TuPaqueteVista` (2c) cambian:** `tuPaquete(pkgs, pausas, today, rules, nombres = new Map())` suma un quinto parámetro con los nombres de los paquetes; el caso `'uno'` suma `despues: string | null`; la vista suma `estado: { texto; detalle: string | null; href: '/mis-clases' } | null` (`detalle`, solo en la pausa aceptada que todavía no empieza: revisión C3) y `despues: string | null` (solo el título de `filaTexto`), y `PieAccion['id']` queda solo `'movimientos'` (se borran `CONGELAR`, `QUITAR` y `SOLICITUD`).
 3. **`AFieldError` acepta `className`** (tarea 27): es la forma de darle `my-2` a `AButtonError` sin envolverlo y sin cambiar los errores de los campos.
 4. **`Salon` (2c) suma `mine`, `recien` y `children`**, opcionales: Elegir lugar no cambia.
-5. **Nombres nuevos de pantalla:** `src/lib/alumna/mis-clases-vista.ts` (`diaLargo`, `diaCorto`, `claseEstado`, `tuClaseTarde`, `notaCambia`, `lugarGanado`, `lugarFalla`, `FILA_FRASE`, `PausaAccion`, `PaqueteVista`, `paquetesVista`, `enPausaHoy`, `vacio`) y los componentes de `src/components/alumna/mis-clases/` (`MisClasesVista`, `TuClase`, `TuClaseDatos`, `QuitarPausa`, `CancelarVentana`, `PaqueteCelular`, `PaqueteColumna`, `CaminoLinea`, `AvisoListo`, `Aviso`, `ProximaCelular`, `DespuesCelular`, `ClaseBoleto`, `SinClases`); `Copo` y `COPO_D` en `src/components/alumna/copo.tsx`; `aireDelError` en `tests/e2e/alumna-helpers.ts`. Los textos de H8 («Alguien acaba de tomar el lugar…», «No pudimos cambiar tu lugar…») viven en `mis-clases-vista.ts`, no en `mis-clases-textos.ts`, porque el acuerdo no los nombraba.
+5. **Nombres nuevos de pantalla:** `src/lib/alumna/mis-clases-vista.ts` (`diaLargo`, `diaCorto`, `claseEstado`, `tuClaseTarde`, `notaCambia`, `lugarGanado`, `lugarFalla`, `PausaAccion`, `PaqueteVista`, `paquetesVista(mis, today)`, `enPausaHoy`, `vacio`; ya sin `FILA_FRASE`, que repetía el `detalle` de `filaTexto`: revisión B2) y los componentes de `src/components/alumna/mis-clases/` (`MisClasesVista`, `TuClase`, `TuClaseDatos`, `QuitarPausa`, `CancelarVentana`, `PaqueteCelular`, `PaqueteColumna`, `CaminoLinea`, `AvisoListo`, `Aviso`, `ProximaCelular`, `DespuesCelular`, `ClaseBoleto`, `SinClases`); `Copo` y `COPO_D` en `src/components/alumna/copo.tsx`; `aireDelError` en `tests/e2e/alumna-helpers.ts`. Los textos de H8 («Alguien acaba de tomar el lugar…», «No pudimos cambiar tu lugar…») viven en `mis-clases-vista.ts`, no en `mis-clases-textos.ts`, porque el acuerdo no los nombraba.
 6. **Direcciones:** `?clase=<bookingId>` abre «Tu clase», `?cancelar=<bookingId>` la ventana de cancelar y `?quitar=pausa` la de quitar la pausa. «Cambiar a otra clase» liga a `/mis-clases/cambiar/<bookingId>` (la pantalla de la tarea 14). *(Ajustado al juntar el plan: este fragmento decía `/?cambiar=`; manda la ruta de la 14.)*
-7. **Formas que esta parte da por hechas de la tarea 24** (si salen otras, se ajusta solo lo que se dice en el «Antes de empezar» de la tarea 12): `pausaTextos(p: Pausa): { estado: string | null; texto: string }` (con `estado: null` para `usada`), `quitarTextos(venceSiQuita): { texto: string; nota: string }`, y `quitarPausaAction({ requestId })`.
+7. **Formas que esta parte usa de la tarea 24** (corregido el 2026-12-04, revisión B2: son las que fija su prueba): `pausaTextos(p: Pausa, today)` → `{ estado: string | null; texto: string }` (con `estado: null` para `usada` y «Pausa aceptada» si todavía no empieza), `quitarTextos(venceSiQuita, sinEmpezar)` → `{ eyebrow, title, texto, nota, confirm, ocupado, keep, error }`, `filaTexto(name)` → `{ titulo, detalle }`, `caminoFaltaTexto(faltan, siguiente, ultima)`, `cancelDialog(kind, ilimitado, tardeGasta, cancelarHoras, date, today)` (con `icono`), `pausaAceptadaTexto(from, to)`, `porVencerTexto`, `RETIRADA_TOAST` y `quitarPausaAction({ requestId })`.
 8. **`movimientos.ts` se queda con `USES_DAY`** (no `usesDay(rules)`): ahí solo hay paquetes de clases, donde una cancelada tarde siempre gasta.
 
 #### Dudas (fragmento C)
 
+Decididas el 2026-12-04 con la revisión y las respuestas del usuario: la 2 la contestó el usuario (C3); la 5 se resolvió con C9; la 1 y la 3 se quedan como están y Fable las mira en la fidelidad de la tarea 17; la 4, como está.
+
 1. **El boleto de Paquetes en pausa (H3):** se decidió que, con el estado en su propio renglón («En pausa · sigue el 6 dic»), el `sub` vuelva a «de 8 · vence 30 dic» y el copo pase a ese renglón (antes el `sub` decía «Sigue el 16 dic» con el copo). Así no se dice «sigue» dos veces. Conviene que el usuario lo vea en la fidelidad de la tarea 17.
-2. **Una pausa aceptada que todavía no empieza** no está dibujada en el boleto: se escribió «En pausa desde el 8 dic». En Mis clases sale como «En pausa» con «Sigue el…» (lo que dé `pausaTextos`).
+2. ~~**Una pausa aceptada que todavía no empieza** no está dibujada en el boleto: se escribió «En pausa desde el 8 dic».~~ **Decidida por el usuario (2026-12-04, revisión C3):** «Pausa aceptada» y «Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.», igual en Mis clases, Congelar y el boleto.
 3. **La solicitud en revisión ya no lleva su aviso abajo del boleto** («Pediste congelarlo… Te avisamos…»): lo dice «En revisión», que lleva a Mis clases. Si el usuario quiere conservarlo, basta con devolverle `aviso` en el caso `'uno'`.
 4. **El aviso de «listo» no se va solo**: se cierra con su ✕ o lo reemplaza el siguiente. El dibujo no dice si se esconde a los pocos segundos.
-5. **Pruebas de navegador que cancelan:** las dos corridas (celular y computadora) comparten a Sofía; la tarea 17 tiene que dejarle **dos clases a más de 6 horas por ancho** y una a menos de 6 horas como su próxima, o las de cancelar chocan entre sí.
+5. ~~**Pruebas de navegador que cancelan:** las dos corridas comparten a Sofía.~~ **Resuelta (revisión C9):** desde la tarea 12 cada ancho tiene su alumna (`misclases-cel`, `misclases-compu`) con dos clases a más de 6 horas y una a menos de 6 horas como su próxima.
 
 ### Task 14: Cambiar a otra clase (H10)
 
@@ -8828,8 +9518,8 @@ Dibujo: `PINTA.otra` de `fuente\mas-2d.js` (pasos `horario`, `lugar`, `fuera`, `
 **Modelo:** Sonnet en medium (revisión aparte con Opus en high).
 
 **Lo que usa de otras tareas (darlo por hecho; si al ejecutar el nombre es otro, usar el que quedó y anotarlo en el commit):**
-- Tarea 22: `CambiarClaseResult` `hecho` con `ganado: number | null` y **`bookingId: string`** (la reserva nueva; ver «Cambios al acuerdo»), y `Cambio.fuera: Record<string, string>` (fecha → texto de por qué queda fuera; el de vencimiento es «Esa clase queda fuera de tu paquete: vence antes de ese día.»).
-- Tarea 24: `cambioGanadoTexto(pedido, nuevo)` en `mis-clases-textos.ts`; `cambioToast` y `lugarToast` ya existen.
+- Tarea 22: `CambiarClaseResult` `hecho` con `ganado: number | null`, **`bookingId: string`** (la reserva nueva; ver «Cambios al acuerdo») y **`paquete: 'mismo' | 'siguiente' | 'otro'`** (de qué paquete se tomó: regla nueva del 2026-12-04, puede caer en cualquiera de sus paquetes), y `Cambio.fuera: Record<string, string>` (fecha → texto de por qué queda fuera, de `fueraDelPaquete`; con un solo paquete el de vencimiento es «Esa clase queda fuera de tu paquete: vence antes de ese día.», con varios «Esa clase queda fuera de tus paquetes: vencen antes de ese día.»).
+- Tarea 24, en `mis-clases-textos.ts`: `cambioGanadoTexto(pedido, nuevo)` → `{ aviso, boton }`, `cambioLlenaTexto(desde)`, `cambioErrorTexto(desde)` (revisión, menor 10: esta tarea ya no los repite) y `cambioToast(c, today, paquete)` (con `paquete` distinto de `'mismo'` suma «Se toma de tu siguiente paquete.» o «Se toma de tu otro paquete.»); `lugarToast` ya existe.
 - Tarea 12: `AvisoListo({ aviso: { texto, arriba, n } | null, onClose })` (con `type Aviso`) en `src/components/alumna/mis-clases/aviso-listo.tsx` (H17: tarjeta blanca, línea fina, palomita y ✕; abajo salvo `arriba`), la página `src/app/alumna/(app)/mis-clases/page.tsx` y la liga «Cambiar a otra clase» de «Tu clase» hacia `/mis-clases/cambiar/<bookingId>`.
 
 **El «hoy» del aviso** sale del servidor (Avance de la ejecución, tarea 11): la página del paso 2 pasa `today = studioDate(new Date())` y el navegador arma `cambioToast(…, today)` con ese valor. Nunca `new Date()` en el navegador.
@@ -8840,7 +9530,7 @@ Dibujo: `PINTA.otra` de `fuente\mas-2d.js` (pasos `horario`, `lugar`, `fuera`, `
 
 ```ts
 import { describe, expect, it } from 'vitest';
-import { deAhoraTexto, diaCorto, fallaTexto, llenaTexto, yaEsTexto } from '@/lib/alumna/cambio-vista';
+import { deAhoraTexto, diaCorto, yaEsTexto } from '@/lib/alumna/cambio-vista';
 
 // Lunes 30 de noviembre de 2026; el miércoles 2 de diciembre es la clase que deja.
 const HOY = '2026-11-30';
@@ -8850,10 +9540,7 @@ describe('cambiar a otra clase: textos', () => {
     expect(diaCorto('2026-12-02')).toBe('mié 2');
     expect(deAhoraTexto({ date: '2026-12-02', time: '19:00' })).toBe('mié 2 · 7:00 PM');
   });
-  it('se llenó y falló dicen en qué clase sigue', () => {
-    expect(llenaTexto('2026-12-02')).toBe('Alguien tomó el último lugar y la clase se llenó. Sigues en tu clase del miércoles 2.');
-    expect(fallaTexto('2026-12-02')).toBe('No pudimos cambiar tu clase. Sigues en la del miércoles 2. Inténtalo de nuevo.');
-  });
+
   it('«Tu clase ya es…» con hoy, mañana o el día', () => {
     expect(yaEsTexto({ date: '2026-12-03', time: '18:00' }, HOY)).toBe('Tu clase ya es el jueves 3 a las 6:00 PM');
     expect(yaEsTexto({ date: HOY, time: '19:00' }, HOY)).toBe('Tu clase ya es hoy a las 7:00 PM');
@@ -8874,7 +9561,8 @@ import { DIAS } from './fechas';
 
 /*
  * Cambiar a otra clase (H10): los textos que nombran la clase que deja. Puro: lo usa el navegador.
- * Los días salen de `fechas.ts` (un solo lugar para los nombres de días).
+ * Los días salen de `fechas.ts` (un solo lugar para los nombres de días). «Se llenó» y «falló» son
+ * `cambioLlenaTexto` y `cambioErrorTexto` de `mis-clases-textos.ts` (tarea 24): no se repiten aquí.
  */
 
 const numero = (date: string) => Number(date.slice(8));
@@ -8892,15 +9580,6 @@ export function deAhoraTexto(c: { date: string; time: string }): string {
   return `${diaCorto(c.date)} · ${timeLabel(c.time)}`;
 }
 
-/** Le ganaron el último lugar: no se cambia. */
-export function llenaTexto(desdeDate: string): string {
-  return `Alguien tomó el último lugar y la clase se llenó. Sigues en tu clase del ${diaLargo(desdeDate)}.`;
-}
-
-/** Falló (sin internet o un error que no es para mostrar). */
-export function fallaTexto(desdeDate: string): string {
-  return `No pudimos cambiar tu clase. Sigues en la del ${diaLargo(desdeDate)}. Inténtalo de nuevo.`;
-}
 
 /** Bajo «Me quedo con el 5»: «Tu clase ya es el jueves 3 a las 6:00 PM». `today` viene del servidor. */
 export function yaEsTexto(c: { date: string; time: string }, today: string): string {
@@ -9102,9 +9781,9 @@ import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
-import { deAhoraTexto, fallaTexto, llenaTexto, yaEsTexto } from '@/lib/alumna/cambio-vista';
+import { deAhoraTexto, yaEsTexto } from '@/lib/alumna/cambio-vista';
 import type { Clase } from '@/lib/alumna/clase';
-import { cambioGanadoTexto, cambioToast } from '@/lib/alumna/mis-clases-textos';
+import { cambioErrorTexto, cambioGanadoTexto, cambioLlenaTexto, cambioToast } from '@/lib/alumna/mis-clases-textos';
 import { timeLabel } from '@/lib/booking/time';
 
 export type CambioLugarProps = {
@@ -9131,8 +9810,11 @@ function useCambiar({ clase, bookingId, today }: CambioLugarProps) {
   const [estado, setEstado] = useState<Estado>('elige');
   const [recien, setRecien] = useState<string | null>(null);
   const [sacude, setSacude] = useState(0);
-  /** Ya se cambió, con otro lugar (le ganaron el que pidió): la reserva nueva y su lugar. */
-  const [hecho, setHecho] = useState<{ bookingId: string; seatId: string | null; texto: string; pedido: number; nuevo: number; ya: string } | null>(null);
+  /**
+   * Ya se cambió, con otro lugar (le ganaron el que pidió): la reserva nueva, su lugar y de qué paquete se tomó (regla
+   * nueva del 2026-12-04: puede ser otro de sus paquetes).
+   */
+  const [hecho, setHecho] = useState<{ bookingId: string; seatId: string | null; texto: string; pedido: number; nuevo: number; ya: string; paquete: 'mismo' | 'siguiente' | 'otro' } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -9179,7 +9861,8 @@ function useCambiar({ clase, bookingId, today }: CambioLugarProps) {
         return;
       }
       const d = r.data;
-      const texto = cambioToast({ date: d.date, time: d.time, reformer: d.reformerNumber }, today);
+      // Si la nueva se tomó de otro de sus paquetes, el aviso lo dice («Se toma de tu siguiente paquete.»).
+      const texto = cambioToast({ date: d.date, time: d.time, reformer: d.reformerNumber }, today, d.paquete);
       if (d.ganado === null) {
         salir(texto);
         return;
@@ -9190,7 +9873,7 @@ function useCambiar({ clase, bookingId, today }: CambioLugarProps) {
       setSacude((n) => n + 1);
       setSeats((s) => s.map((x) => (x.id === chosen ? { ...x, free: false } : x)));
       setChosen(nuevo?.id ?? null);
-      setHecho({ bookingId: d.bookingId, seatId: nuevo?.id ?? null, texto, pedido, nuevo: d.reformerNumber, ya: yaEsTexto(d, today) });
+      setHecho({ bookingId: d.bookingId, seatId: nuevo?.id ?? null, texto, pedido, nuevo: d.reformerNumber, ya: yaEsTexto(d, today), paquete: d.paquete });
       setEstado('ganado');
     });
   }
@@ -9214,7 +9897,7 @@ function useCambiar({ clase, bookingId, today }: CambioLugarProps) {
         setChosen(hecho.seatId);
         return;
       }
-      salir(cambioToast({ date: clase.date, time: clase.time, reformer: r.data.reformerNumber }, today));
+      salir(cambioToast({ date: clase.date, time: clase.time, reformer: r.data.reformerNumber }, today, hecho.paquete));
     });
   }
 
@@ -9231,15 +9914,17 @@ function CambioCuerpo(props: CambioLugarProps & { c: ReturnType<typeof useCambia
   const { c, clase, fuera, desde, paso1 } = props;
   const fallaId = useId();
   const number = c.seats.find((s) => s.id === c.chosen)?.number;
+  // `cambioGanadoTexto` da el aviso y el botón (revisión B2).
+  const g = c.hecho ? cambioGanadoTexto(c.hecho.pedido, c.hecho.nuevo) : null;
   const aviso =
     c.estado === 'llena' ? (
-      <SalonAviso lineas={[llenaTexto(desde.date)]} />
-    ) : c.estado === 'ganado' && c.hecho ? (
-      <SalonAviso lineas={[cambioGanadoTexto(c.hecho.pedido, c.hecho.nuevo)]} />
+      <SalonAviso lineas={[cambioLlenaTexto(desde.date)]} />
+    ) : c.estado === 'ganado' && g ? (
+      <SalonAviso lineas={[g.aviso]} />
     ) : c.estado === 'tomado' ? (
       <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} />
     ) : undefined;
-  const falla = c.offline ? fallaTexto(desde.date) : c.error;
+  const falla = c.offline ? cambioErrorTexto(desde.date) : c.error;
   return (
     <>
       <Salon seats={c.seats} chosen={c.chosen} onChoose={c.choose} disabled={c.pending || c.estado === 'llena' || !!fuera} recien={c.recien} sacude={c.sacude} aviso={aviso} />
@@ -9269,7 +9954,7 @@ function CambioCuerpo(props: CambioLugarProps & { c: ReturnType<typeof useCambia
           <>
             {c.chosen === c.hecho.seatId ? (
               <AButton block onClick={c.quedarme} loading={c.pending}>
-                Me quedo con el {c.hecho.nuevo}
+                {g?.boton}
               </AButton>
             ) : (
               <AButton block loading={c.pending} onClick={c.otroLugar} failed={!!falla} aria-describedby={falla ? fallaId : undefined}>
@@ -9491,7 +10176,9 @@ export default async function CambiarLugarPage({ params }: { params: Promise<{ b
     if (!isUuid(classId)) notFound();
     redirect(paso1);
   }
-  const fuera = cambio.fechas.includes(clase.date) ? null : (cambio.fuera[clase.date] ?? 'Esa clase queda fuera de tu paquete.');
+  // `cambio.fuera` trae el texto de `fueraDelPaquete` (tarea 22) para cada fecha de la semana que no cabe en ninguno de
+  // sus paquetes; el de abajo es el genérico de esa misma función, por si la fecha no estaba en la semana.
+  const fuera = cambio.fechas.includes(clase.date) ? null : (cambio.fuera[clase.date] ?? 'Esa clase queda fuera de tu paquete. Elige otra fecha.');
   const props: CambioLugarProps = { clase, bookingId, desde: { date: cambio.desde.date, time: cambio.desde.time }, fuera, today: studioDate(now), paso1 };
   return (
     <HorarioConCuenta
@@ -9518,7 +10205,7 @@ P exec tsc --noEmit
 P lint
 ```
 
-Esperado: la prueba pasa; `tsc` limpio; lint sin errores nuevos. A mano (`P dev`, con una alumna con una reserva a más de 6 horas): Mis clases → «Cambiar a otra clase» → el horario con «Elige tu nueva clase» y «No cambiar»; tocar una clase → Elegir lugar con «Cambiar a esta clase · lugar N» y sin renglón debajo; tocarlo → Mis clases con «Listo: tu clase ahora es…». Las pruebas de navegador van en la tarea 17.
+Esperado: la prueba pasa; `tsc` limpio; lint sin errores nuevos. A mano (`P dev`, con una alumna con una reserva a más de 6 horas): Mis clases → «Cambiar a otra clase» → el horario con «Elige tu nueva clase» y «No cambiar»; tocar una clase → Elegir lugar con «Cambiar a esta clase · lugar N» y sin renglón debajo; tocarlo → Mis clases con «Listo: tu clase ahora es…». Con un paquete en fila (regla nueva del 2026-12-04), una clase después del vencimiento del primero sí se puede elegir y el aviso suma «Se toma de tu siguiente paquete.». Las pruebas de navegador van en la tarea 17.
 
 ```
 git add src/lib/alumna/cambio-vista.ts src/components/alumna/aviso-al-volver.tsx src/components/alumna/mis-clases/cambio-encabezado.tsx src/components/alumna/mis-clases/cambio-lugar.tsx "src/app/alumna/(app)/mis-clases" src/components/alumna/horario/horario-view.tsx "src/app/alumna/(app)/horario-con-cuenta.tsx" tests/alumna-cambio-vista.test.ts
@@ -10392,11 +11079,11 @@ Dibujo: `PINTA.cong` y `estadoCong` de `fuente\mas-2d.js` con `forma: 'una'` (un
 
 **Modelo:** Sonnet en medium (revisión aparte con Opus en high).
 
-**Lo que usa de otras tareas:** tarea 19: `Pausa` con `{ estado: 'usada'; requestId; from; to }` y la de `'pausa'` con `sigue` y `venceSiQuita`; `PaqueteCongelable.diasQuedan` (0 si ya la usó) y `problema` con los textos nuevos; `pausaPreview` recibe `usada` y `enFila` (si al final no los recibe, quitar esas dos llaves en `resumenPausa`). Tarea 28: `Copo` en `src/components/alumna/copo.tsx` (props de un ícono de lucide: `className`, `strokeWidth`). Tarea 12: `AvisoListo` y la ventana de «Quitar la pausa» (H6), que Mis clases abre con `/mis-clases?quitar=pausa`; Mis clases liga «Congelar» a `/congelar` (sin `?paquete`, la página toma el que está usando). `pedirPausaAction`, `retirarPausaAction`, `loadCongelar`, `MOTIVOS`, `OTRO_TEXTO`, `diaMesLargo` y `ultimoDiaPosible` ya existen.
+**Lo que usa de otras tareas:** tarea 19: `Pausa` con `{ estado: 'usada'; requestId; from; to; quitada }` y la de `'pausa'` con `sigue` y `venceSiQuita`; `PaqueteCongelable.diasQuedan` (0 si ya la usó), `usada`, `enFila` y `problema` con los textos nuevos; tarea 24: `pausaAceptadaTexto`, `usadaTexto`, `topePausaTexto`, `vencePausaTexto`, `regresanTexto` y `RETIRADA_TOAST` en `mis-clases-textos.ts` (aquí no se repiten; revisión, menor 10); `pausaPreview` recibe `usada` y `enFila` (si al final no los recibe, quitar esas dos llaves en `resumenPausa`). Tarea 28: `Copo` en `src/components/alumna/copo.tsx` (props de un ícono de lucide: `className`, `strokeWidth`). Tarea 12: `AvisoListo` y la ventana de «Quitar la pausa» (H6), que Mis clases abre con `/mis-clases?quitar=pausa`; Mis clases liga «Congelar» a `/congelar` (sin `?paquete`, la página toma el que está usando). `pedirPausaAction`, `retirarPausaAction`, `loadCongelar`, `MOTIVOS`, `OTRO_TEXTO`, `diaMesLargo` y `ultimoDiaPosible` ya existen.
 
 **Qué paquete:** `?paquete=<id>`; sin él (o con uno que no es suyo), el primero de `loadCongelar` (el que está usando). Su saldo sale de `loadPackages` (`balance`): `PaqueteCongelable` no lo trae.
 
-**Estados** (`estadoCongelar`), en este orden: sin paquete vigente → `sinpaq`; en revisión → `revision` (o `enviada` justo después de mandarla); en pausa → `pausa`; ya usó la pausa → `usada`; no se pudo → `no` («Pedir otras fechas» abre el formulario); en fila (`startsOn > hoy`) → `fila`; si no, el formulario (`pedir`, con `enviando` y `falla` dentro). «Quitaste la pausa» no es un estado de esta página: quitarla se hace en Mis clases (H6) y de ahí sale su aviso.
+**Estados** (`estadoCongelar`), en este orden: sin paquete vigente → `sinpaq`; en revisión → `revision` (o `enviada` justo después de mandarla); en pausa → `pausa` (si todavía no empieza, el mismo estado con «Pausa aceptada» y sus fechas: revisión C3); ya usó la pausa → `usada`; no se pudo → `no` («Pedir otras fechas» abre el formulario); en fila (`startsOn > hoy`) → `fila`; si no, el formulario (`pedir`, con `enviando` y `falla` dentro). «Quitaste la pausa» no es un estado de esta página: quitarla se hace en Mis clases (H6) y de ahí sale su aviso.
 
 - [ ] **Step 1: La prueba del calendario y los textos (falla)**
 
@@ -10417,11 +11104,11 @@ import {
   rangoCalendario,
   rangoCorto,
   rangoTexto,
-  regresanTexto,
   resumenPausa,
   tocarDia,
 } from '@/lib/alumna/calendario-pausa';
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
+// `regresanTexto`, `topePausaTexto` y `vencePausaTexto` viven en `mis-clases-textos.ts` y ya los prueba la tarea 24.
 
 // Lunes 30 de noviembre de 2026; el paquete vence el miércoles 30 de diciembre.
 const HOY = '2026-11-30';
@@ -10435,6 +11122,8 @@ const paq = (o: Partial<PaqueteCongelable> = {}): PaqueteCongelable => ({
   pauses: [],
   diasUsados: 0,
   diasQuedan: 15,
+  usada: false,
+  enFila: false,
   pausa: null,
   problema: null,
   reservas: [{ bookingId: 'b1', date: '2026-12-02', time: '19:00' }],
@@ -10449,16 +11138,6 @@ describe('congelar: fechas en palabras', () => {
     expect(rangoTexto('2026-12-02', '2026-12-02')).toBe('el miércoles 2 de diciembre');
     expect(rangoCorto('2026-11-10', '2026-11-16')).toBe('del 10 al 16 de noviembre');
     expect(rangoCorto('2026-11-28', '2026-12-03')).toBe('del 28 de noviembre al 3 de diciembre');
-  });
-  it('las clases que regresan', () => {
-    expect(regresanTexto([])).toBeNull();
-    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '19:00' }])).toBe('Tu clase del miércoles 2 regresa a tu paquete.');
-    expect(
-      regresanTexto([
-        { bookingId: 'a', date: '2026-12-02', time: '19:00' },
-        { bookingId: 'b', date: '2026-12-03', time: '08:00' },
-      ]),
-    ).toBe('Tus clases del miércoles 2 y jueves 3 regresan a tu paquete.');
   });
   it('el renglón del paquete', () => {
     expect(paqueteLinea(paq(), 6)).toBe('Te quedan 6 clases · vence el 30 dic');
@@ -10494,7 +11173,8 @@ describe('congelar: tocar los días', () => {
   });
   it('los avisos', () => {
     expect(alertaTexto('tope', { from: '2026-12-02', to: null }, LIM)).toBe('Una pausa dura 15 días como máximo. Puedes elegir hasta el miércoles 16 de diciembre.');
-    expect(alertaTexto('vence', null, LIM)).toBe('Tu paquete vence el 30 de diciembre. La pausa tiene que empezar ese día o antes.');
+    // Los dos salen de la tarea 24 (`topePausaTexto` y `vencePausaTexto`), que dice el día de la semana.
+    expect(alertaTexto('vence', null, LIM)).toBe('Tu paquete vence el miércoles 30 de diciembre. La pausa tiene que empezar ese día o antes.');
     expect(alertaTexto(null, null, LIM)).toBeNull();
   });
 });
@@ -10550,7 +11230,7 @@ describe('congelar: el resumen, el botón y el estado', () => {
     expect(estadoCongelar(null, HOY)).toBe('sinpaq');
     expect(estadoCongelar(paq(), HOY)).toBe('pedir');
     expect(estadoCongelar(paq({ startsOn: '2026-12-31' }), HOY)).toBe('fila');
-    expect(estadoCongelar(paq({ pausa: { estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16' } }), HOY)).toBe('usada');
+    expect(estadoCongelar(paq({ pausa: { estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16', quitada: false } }), HOY)).toBe('usada');
     expect(estadoCongelar(paq({ pausa: { estado: 'no', requestId: 'r', from: '2026-12-02', to: '2026-12-08', nota: null } }), HOY)).toBe('no');
   });
 });
@@ -10567,8 +11247,8 @@ import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
 import type { FreezeReason } from '@/lib/booking/freeze';
 import type { PaqueteCongelable } from './congelar';
 import { DIAS } from './fechas';
-import { diaMesLargo } from './mis-clases-textos';
-import { pausaPreview, ultimoDiaPosible, type ReservaEnPausa } from './pausa';
+import { diaMesLargo, regresanTexto, topePausaTexto, vencePausaTexto } from './mis-clases-textos';
+import { pausaPreview, ultimoDiaPosible } from './pausa';
 
 /*
  * Congela tu paquete (H14): el calendario, el resumen vivo y lo que enseña la página. Puro: corre en el navegador
@@ -10602,14 +11282,6 @@ export function rangoCorto(from: string, to: string): string {
 
 export const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** «Tu clase del miércoles 2 regresa a tu paquete.»; null si no tiene clases esos días. */
-export function regresanTexto(regresan: ReservaEnPausa[]): string | null {
-  const dias = [...new Set(regresan.map((r) => diaYNumero(r.date)))];
-  if (dias.length === 0) return null;
-  if (dias.length === 1) return `Tu clase del ${dias[0]} regresa a tu paquete.`;
-  return `Tus clases del ${dias.slice(0, -1).join(', ')} y ${dias.at(-1)} regresan a tu paquete.`;
-}
-
 /** «Te quedan 6 clases · vence el 30 dic» (bajo el título). */
 export function paqueteLinea(p: Pick<PaqueteCongelable, 'classes' | 'expiresOn'>, quedan: number): string {
   const saldo = p.classes === null ? 'Ilimitado' : quedan === 1 ? 'Te queda 1 clase' : `Te quedan ${quedan} clases`;
@@ -10632,10 +11304,10 @@ export function tocarDia(sel: Seleccion, d: string, lim: Limites): { sel: Selecc
   return { sel: { from: d, to: null }, alerta: null };
 }
 
-/** El aviso al tocar un día que no se puede. */
+/** El aviso al tocar un día que no se puede. Los textos son los de la tarea 24 (revisión, menor 10). */
 export function alertaTexto(alerta: Alerta, sel: Seleccion, lim: Limites): string | null {
-  if (alerta === 'tope' && sel) return `Una pausa dura ${lim.diasQuedan} días como máximo. Puedes elegir hasta el ${diaLargo(ultimoDiaPosible(sel.from, lim.diasQuedan))}.`;
-  if (alerta === 'vence') return `Tu paquete vence el ${diaMesLargo(lim.expiresOn)}. La pausa tiene que empezar ese día o antes.`;
+  if (alerta === 'tope' && sel) return topePausaTexto(sel.from, lim.diasQuedan);
+  if (alerta === 'vence') return vencePausaTexto(lim.expiresOn);
   return null;
 }
 
@@ -10686,7 +11358,7 @@ export type Resumen =
 export function resumenPausa(p: PaqueteCongelable, sel: Seleccion, today: string, pausaDiasMax: number): Resumen {
   if (!sel) return { paso: 'fechas' };
   if (sel.to === null) return { paso: 'ultimo', desde: diaLargo(sel.from) };
-  const pv = pausaPreview({ pkg: p, from: sel.from, to: sel.to, today, usedDays: p.diasUsados, hasOpen: false, reservas: p.reservas, usada: false, enFila: false }, { pausaDiasMax });
+  const pv = pausaPreview({ pkg: p, from: sel.from, to: sel.to, today, usedDays: p.diasUsados, hasOpen: false, reservas: p.reservas, usada: p.usada, enFila: p.enFila }, { pausaDiasMax });
   if (!pv.ok) return { paso: 'problema', texto: pv.problema };
   return { paso: 'listo', dias: pv.dias, maximo: pv.dias === pausaDiasMax, rango: rangoTexto(sel.from, sel.to), venceria: diaMesLargo(pv.venceria), regresan: regresanTexto(pv.regresan) };
 }
@@ -11087,10 +11759,10 @@ import { AButton, aButton } from '@/components/alumna/button';
 import { AButtonError } from '@/components/alumna/button-error';
 import { Copo } from '@/components/alumna/copo';
 import { ATextLink, aTextLink } from '@/components/alumna/text-link';
-import { diaLargo, mayuscula, rangoCorto, rangoTexto, type EstadoCongelar } from '@/lib/alumna/calendario-pausa';
+import { diaLargo, mayuscula, rangoTexto, type EstadoCongelar } from '@/lib/alumna/calendario-pausa';
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
 import { DIAS } from '@/lib/alumna/fechas';
-import { MOTIVOS, diaMesLargo } from '@/lib/alumna/mis-clases-textos';
+import { MOTIVOS, diaMesLargo, pausaAceptadaTexto, usadaTexto } from '@/lib/alumna/mis-clases-textos';
 import { weekdayOf } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 
@@ -11131,8 +11803,11 @@ function Retirar({ requestId, onRetirada }: { requestId: string; onRetirada: () 
   );
 }
 
-/** Lo que enseña Congelar cuando no toca pedir (`estadoCong`): centrado, con sus datos y sus botones. */
-export function PausaEstado({ estado, p, onPedirOtra, onRetirada }: { estado: EstadoVista; p: PaqueteCongelable | null; onPedirOtra: () => void; onRetirada: () => void }) {
+/**
+ * Lo que enseña Congelar cuando no toca pedir (`estadoCong`): centrado, con sus datos y sus botones. `today` (de Cancún,
+ * del servidor) distingue la pausa aceptada que todavía no empieza (revisión C3).
+ */
+export function PausaEstado({ estado, p, today, onPedirOtra, onRetirada }: { estado: EstadoVista; p: PaqueteCongelable | null; today: string; onPedirOtra: () => void; onRetirada: () => void }) {
   const pausa = p?.pausa ?? null;
   const volver = (
     <Link href="/mis-clases" className={aTextLink}>
@@ -11186,16 +11861,23 @@ export function PausaEstado({ estado, p, onPedirOtra, onRetirada }: { estado: Es
       </>
     );
   } else if (estado === 'pausa' && pausa?.estado === 'pausa') {
-    titulo = (
+    // Aceptada pero todavía sin empezar (revisión C3): hoy sus días corren y puede reservar. El título lo revisa Fable en
+    // la fidelidad de la tarea 17 (el dibujo no lo trae).
+    const sinEmpezar = pausa.from > today;
+    titulo = sinEmpezar ? (
+      <>
+        Tu pausa está <em>aceptada.</em>
+      </>
+    ) : (
       <>
         Tu paquete está en <em>pausa.</em>
       </>
     );
-    lead = `Sigue el ${diaLargo(pausa.sigue)}. Mientras, tus días no corren y no puedes reservar.`;
+    lead = sinEmpezar ? pausaAceptadaTexto(pausa.from, pausa.to) : `Sigue el ${diaLargo(pausa.sigue)}. Mientras, tus días no corren y no puedes reservar.`;
     datos = (
       <>
         <Dato a="Tu paquete" b={`Vence el ${diaMesLargo(pausa.vence)}`} />
-        <Dato a="Si la quitas hoy" b={`Vence el ${diaMesLargo(pausa.venceSiQuita)}`} />
+        <Dato a={sinEmpezar ? 'Si la quitas' : 'Si la quitas hoy'} b={`Vence el ${diaMesLargo(pausa.venceSiQuita)}`} />
         {pausa.reservas.map((r) => (
           <Dato key={r.bookingId} a={claseDel(r.date)} b="Regresó a tu paquete" />
         ))}
@@ -11233,7 +11915,8 @@ export function PausaEstado({ estado, p, onPedirOtra, onRetirada }: { estado: Es
         Ya usaste la pausa de este <em>paquete.</em>
       </>
     );
-    lead = `Cada paquete se congela una sola vez. Este lo congelaste ${rangoCorto(pausa.from, pausa.to)}.`;
+    // Si la quitó antes de que empezara, no se dicen fechas: nunca estuvo congelado (revisión C10).
+    lead = usadaTexto(pausa);
   } else if (estado === 'fila') {
     icono = <Ticket className="size-5" strokeWidth={1.6} />;
     titulo = (
@@ -11294,6 +11977,7 @@ import { AvisoListo } from '@/components/alumna/mis-clases/aviso-listo';
 import { aInlineLink } from '@/components/alumna/text-link';
 import { estadoCongelar, paqueteLinea } from '@/lib/alumna/calendario-pausa';
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
+import { RETIRADA_TOAST } from '@/lib/alumna/mis-clases-textos';
 import { PausaEstado } from './pausa-estado';
 import { PausaForm } from './pausa-form';
 
@@ -11348,6 +12032,7 @@ export function CongelarVista({ p, quedan, today, pausaDiasMax }: { p: PaqueteCo
           <PausaEstado
             estado={estado === 'revision' && enviada ? 'enviada' : (estado as Exclude<typeof estado, 'pedir'>)}
             p={p}
+            today={today}
             onPedirOtra={() => setOtra(true)}
             onRetirada={() => {
               setEnviada(false);
@@ -11356,7 +12041,7 @@ export function CongelarVista({ p, quedan, today, pausaDiasMax }: { p: PaqueteCo
           />
         </>
       )}
-      <AvisoListo aviso={retirada ? { texto: "Retiraste tu solicitud. Tu paquete sigue igual.", arriba: false, n: 1 } : null} onClose={() => setRetirada(false)} />
+      <AvisoListo aviso={retirada ? { texto: RETIRADA_TOAST, arriba: false, n: 1 } : null} onClose={() => setRetirada(false)} />
     </div>
   );
 }
@@ -11412,50 +12097,29 @@ git commit -m "Pantallas del 2d: Congela tu paquete en una sola página (H14), c
 ### Task 17: Cierre: datos de prueba, pruebas de navegador, fidelidad, README y unir
 
 **Files:**
-- Modify: `scripts/e2e-prepare.ts` (las alumnas del 2d y `tests/e2e/fixtures/datos-2d.json`)
-- Modify: `tests/e2e/alumna-helpers.ts` (`auth2d`, `CORREOS_2D`, `datos2d`)
-- Create: `tests/e2e/mis-clases.alumna.setup.ts`, `tests/e2e/mis-clases.alumna.ts` (12, 13 y 14), `tests/e2e/camino.alumna.ts` (15), `tests/e2e/congelar.alumna.ts` (16)
+- Modify: `scripts/e2e-prepare.ts` (las demás alumnas del 2d en el bloque que dejó la tarea 12)
+- Modify: `tests/e2e/alumna-helpers.ts` (las listas de `CORREOS_2D` y `datos2d`; `auth2d` lo dejó la tarea 12)
+- Modify: `tests/e2e/mis-clases.alumna.ts` (de la 12 y la 13: se le suman pruebas al final, no se reescribe; revisión C9)
+- Create: `tests/e2e/camino.alumna.ts` (15), `tests/e2e/congelar.alumna.ts` (16)
 - Modify: `README.md` (sección «La app de las alumnas»)
 
-**Modelo:** Sonnet en medium para los pasos 1 a 4 y 6; la fidelidad (paso 5) con **Fable en medium, solo con el OK del usuario**. Unir (paso 8) solo con el OK del usuario.
+**Modelo:** Sonnet en medium para los pasos 1 a 4 y 6; la fidelidad (paso 7) con **Fable en medium, solo con el OK del usuario**. Unir (paso 8) solo con el OK del usuario.
 
-Los nombres accesibles de las pruebas de Mis clases, «Tu clase» y cancelar salen del dibujo (`fuente\mas-2d.js`). Si la 12 o la 13 dejaron otro nombre accesible para lo mismo, se ajusta la prueba, no la pantalla, y se anota en el commit.
+Los nombres accesibles de las pruebas de Mis clases, «Tu clase» y cancelar salen del dibujo (`fuente\mas-2d.js`) y de lo que dejó la tarea 12 («Cambiar tu clase de …» en computadora, «Toca para cambiarla o cancelarla» en celular). Si la 12 o la 13 dejaron otro nombre accesible para lo mismo, se ajusta la prueba, no la pantalla, y se anota en el commit.
 
-- [ ] **Step 1: Los datos de prueba**
+- [ ] **Step 1: Las demás alumnas del 2d**
 
-En `scripts/e2e-prepare.ts`:
-
-1. El import de `node:fs` pasa a `import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';` (si `readFileSync` no se usa, dejarlo fuera).
-2. Justo antes de `// Fotos para subir desde el navegador (no van a git).`, agregar:
+La tarea 12 ya dejó en `scripts/e2e-prepare.ts` el bloque del 2d (`alumnaDe`, `nueva2d`, `coaches2d`, `delDia`, `datos2d`, las alumnas `misclases-*` y la escritura de `tests/e2e/fixtures/datos-2d.json`). Aquí se cambia su comentario `// Las demás alumnas del 2d (tarea 17) van aquí.` por:
 
 ```ts
-    // El 2d (tarea 17): Mis clases, cancelar, cambiar de clase, Tu camino, la meta lograda y las pausas. Cada prueba que
-    // cambia algo tiene su alumna por ancho; las que solo miran se comparten. `fechas` (de mañana en adelante, con
-    // clases): de la 0 a la 3 son del 2c; el 2d usa de la 4 en adelante. Las pruebas leen ids, fechas y textos de
-    // tests/e2e/fixtures/datos-2d.json.
     const { booking, reformer } = await import('../src/db/schema');
     const { notices } = await import('../src/lib/booking/notices');
     const { notifyStudent } = await import('../src/lib/booking/core');
     const { liftFreeze, requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
-    const { diaLargo, rangoCorto, regresanTexto } = await import('../src/lib/alumna/calendario-pausa');
+    const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');
+    const { regresanTexto } = await import('../src/lib/alumna/mis-clases-textos');
     const { studioInstant } = await import('../src/lib/booking/time');
-    const alumnaDe = (id: string) => ({ kind: 'alumna', id }) as const;
-    const nueva2d = async (email: string, name: string) => {
-      const a = otra(email, name);
-      await db.insert(student).values(a);
-      return a.id;
-    };
-    const coaches2d = await db.select({ id: teamMember.id }).from(teamMember).orderBy(asc(teamMember.name)).limit(2);
     const reformers = await db.select({ id: reformer.id }).from(reformer).orderBy(asc(reformer.number));
-    const delDia = async (fecha: string, cual: 'primera' | 'ultima') => {
-      const [c] = await db
-        .select({ id: classSession.id })
-        .from(classSession)
-        .where(eq(classSession.localDate, fecha))
-        .orderBy(cual === 'primera' ? asc(classSession.startsAt) : desc(classSession.startsAt))
-        .limit(1);
-      return c.id;
-    };
 
     // 27 clases ya pasadas, una cada tres días a las 7 PM (el horario se genera de hoy en adelante: no chocan).
     const pasadas: string[] = [];
@@ -11471,18 +12135,7 @@ En `scripts/e2e-prepare.ts`:
 
     const rival = await nueva2d('rival@prueba.mx', 'Rocío');
     await grantPackage(db, sistema, { studentId: rival, typeKey: '12' }, ahora);
-    const datos2d: Record<string, unknown> = {};
     for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
-      // Mis clases (12 y 13): una clase a más de 6 horas y otra que empieza en unas 3 horas.
-      const mc = await nueva2d(`misclases-${ancho}@prueba.mx`, 'Mía');
-      await grantPackage(db, sistema, { studentId: mc, typeKey: '12' }, ahora);
-      await book(db, alumnaDe(mc), { studentId: mc, classId: await delDia(fechas[4 + i], 'primera') }, ahora);
-      // A una hora con minutos que ninguna clase del horario usa (empiezan en punto): no choca con `class_session_start_idx`.
-      const inicio = new Date(ahora.getTime() + 3 * 3_600_000);
-      inicio.setUTCMinutes(i === 0 ? 17 : 47, 0, 0);
-      const [cerca] = await db.insert(classSession).values({ localDate: studioDate(inicio), startsAt: inicio, durationMinutes: 50, coachId: coaches2d[0].id }).returning({ id: classSession.id });
-      await book(db, alumnaDe(mc), { studentId: mc, classId: cerca.id }, ahora);
-
       // Cambiar de clase (14): su reserva, una clase con un solo lugar libre (la rival lo toma a media prueba) y un día con lugares.
       const cb = await nueva2d(`cambio-${ancho}@prueba.mx`, 'Camila');
       await grantPackage(db, sistema, { studentId: cb, typeKey: '12' }, ahora);
@@ -11513,19 +12166,24 @@ En `scripts/e2e-prepare.ts`:
       };
     }
 
-    // Los estados de la pausa (16), solo para mirar: los comparten los dos anchos.
-    const conPausa = async (email: string, name: string) => {
+    // Los estados de la pausa (16), solo para mirar: los comparten los dos anchos. `empieza`: en cuántos días empieza.
+    const conPausa = async (email: string, name: string, empieza = 3) => {
       const id = await nueva2d(email, name);
       const packageId = await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
-      const r = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId, fromDate: addDays(hoy, 3), toDate: addDays(hoy, 7), reason: 'viaje' }, ahora);
+      const r = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId, fromDate: addDays(hoy, empieza), toDate: addDays(hoy, empieza + 4), reason: 'viaje' }, ahora);
       return { id, requestId: r.requestId };
     };
     await conPausa('revision@prueba.mx', 'Rebeca');
-    const enPausa = await conPausa('enpausa@prueba.mx', 'Paola');
+    // En pausa desde hoy: «Sigue el…».
+    const enPausa = await conPausa('enpausa@prueba.mx', 'Paola', 0);
     await resolveFreeze(db, sistema, { requestId: enPausa.requestId, accept: true }, ahora);
+    // Aceptada y todavía sin empezar: «Pausa aceptada» (revisión C3).
+    const aceptada = await conPausa('aceptada@prueba.mx', 'Alma');
+    await resolveFreeze(db, sistema, { requestId: aceptada.requestId, accept: true }, ahora);
     const noSePudo = await conPausa('nosepudo@prueba.mx', 'Nadia');
     await resolveFreeze(db, sistema, { requestId: noSePudo.requestId, accept: false, note: 'Esas fechas ya están muy cerca. Pide otras y con gusto.' }, ahora);
-    // Aceptada y quitada antes de empezar: queda `quitada` y la pausa de ese paquete ya se usó (H1).
+    // Aceptada y quitada antes de empezar: queda `quitada` y la pausa de ese paquete ya se usó (H1). Congelar no dice
+    // fechas: nunca estuvo congelado (revisión C10).
     const usada = await conPausa('usada@prueba.mx', 'Úrsula');
     await resolveFreeze(db, sistema, { requestId: usada.requestId, accept: true }, ahora);
     await liftFreeze(db, alumnaDe(usada.id), { studentId: usada.id, requestId: usada.requestId }, ahora);
@@ -11533,82 +12191,69 @@ En `scripts/e2e-prepare.ts`:
     const fila = await nueva2d('fila@prueba.mx', 'Fernanda');
     await grantPackage(db, sistema, { studentId: fila, typeKey: '8' }, ahora);
     await grantPackage(db, sistema, { studentId: fila, typeKey: '12' }, ahora);
-    datos2d.usada = { rango: rangoCorto(addDays(hoy, 3), addDays(hoy, 7)) };
-    mkdirSync(FIXTURES, { recursive: true });
-    writeFileSync(`${FIXTURES}/datos-2d.json`, JSON.stringify(datos2d, null, 2));
 ```
 
 Notas:
-- `relleno` y `otra` son los del 2c (más arriba en el mismo archivo); `fechas` también. Si `fechas` tiene menos de 12 días, tomar `fechas.at(-1)` y el anterior para los índices que falten.
+- `relleno` es el del 2c (más arriba en el mismo archivo), como `otra` y `fechas`.
 - Si `insert(booking)` pide más columnas no nulas (las que pone `book.ts`), copiarlas de ahí con valores del sistema.
 - `resolveFreeze` recibe un `StudioActor`; `sistema` (`{ kind: 'sistema' }`) ya se usa para `grantPackage`.
-- Revisar que `tests/e2e/fixtures/` esté en `.gitignore` (ahí ya van las fotos de prueba).
+- `requestFreeze` deja pedir desde hoy (`freezeProblem`: «Elige fechas de hoy en adelante.» solo con un día que ya pasó) y el paquete empieza hoy: la pausa de `enpausa` ya corre.
 
 - [ ] **Step 2: Las sesiones de las alumnas del 2d**
 
-Al final de `tests/e2e/alumna-helpers.ts` (y `import { readFileSync } from 'node:fs';` arriba):
+En `tests/e2e/alumna-helpers.ts` (el bloque que dejó la tarea 12):
+
+1. Las dos listas quedan:
 
 ```ts
-/** Las alumnas del 2d (scripts/e2e-prepare.ts, tarea 17). Su sesión la guarda mis-clases.alumna.setup.ts. */
-export const auth2d = (nombre: string) => `tests/e2e/.auth/2d-${nombre}.json`;
+/** Una por ancho (`<nombre>-cel` y `<nombre>-compu`). */
 const POR_ANCHO_2D = ['misclases', 'cambio', 'camino', 'meta', 'pausa'];
-const UNA_2D = ['rival', 'revision', 'enpausa', 'nosepudo', 'usada', 'fila'];
-export const CORREOS_2D: Record<string, string> = Object.fromEntries([
-  ...POR_ANCHO_2D.flatMap((n) => ['cel', 'compu'].map((a) => [auth2d(`${n}-${a}`), `${n}-${a}@prueba.mx`])),
-  ...UNA_2D.map((n) => [auth2d(n), `${n}@prueba.mx`]),
-]);
+/** Una sola, para los dos anchos. */
+const UNA_2D = ['rival', 'revision', 'enpausa', 'aceptada', 'nosepudo', 'usada', 'fila'];
+```
 
+2. Al final del archivo (y `import { readFileSync } from 'node:fs';` arriba):
+
+```ts
 type DatosAncho2d = { cambio: { bookingId: string; llena: string; libre: string }; pausa: { desde: string; hasta: string; lejos: string; regresa: string } };
 /** Ids, fechas y textos que dejó scripts/e2e-prepare.ts para las pruebas del 2d. */
-export const datos2d = (): { cel: DatosAncho2d; compu: DatosAncho2d; usada: { rango: string } } => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8'));
+export const datos2d = (): { cel: DatosAncho2d; compu: DatosAncho2d } => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8'));
 ```
 
-`tests/e2e/mis-clases.alumna.setup.ts` (lo corre el proyecto `alumna-preparar`: su `testMatch` es `alumna\.setup\.ts`):
+`tests/e2e/mis-clases.alumna.setup.ts` (de la tarea 12) no cambia: entra con todas las de `CORREOS_2D`. Son 15 entradas más. Si salen 429 (límite de códigos por minuto), subir ese límite solo para pruebas, como lo dejó el 2c (deuda del 2b), y anotarlo.
+
+- [ ] **Step 3: Las pruebas de navegador de Mis clases de punta a punta y de cambiar de clase (12, 13 y 14)**
+
+`tests/e2e/mis-clases.alumna.ts` ya trae las pruebas de la 12 y la 13 (revisión C9: se conservan, con el error a 16 px arriba y abajo de H15 y el aviso de cancelar **arriba** de H17). No se reescribe: en la importación de `./alumna-helpers` se suma `datos2d` y, al final del archivo, se agrega:
 
 ```ts
-import { expect, test as setup } from '@playwright/test';
-import { CORREOS_2D, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
-
-// Las alumnas del 2d entran una sola vez y se guarda su sesión. No se espera un título: a las de la meta les sale la
-// ventana de la meta encima (y no se toca, para que sus pruebas la vean).
-for (const [archivo, correo] of Object.entries(CORREOS_2D)) {
-  setup(`entra ${correo}`, async ({ page }) => {
-    await visit(page, '/entrar');
-    await pedirCodigo(page, correo);
-    await escribirCodigo(page);
-    await expect(page.getByRole('heading', { name: 'Escribe tu código.' })).toBeHidden({ timeout: 45_000 });
-    await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
-    await page.context().storageState({ path: archivo });
-  });
-}
-```
-
-Son 16 entradas más. Si salen 429 (límite de códigos por minuto), subir ese límite solo para pruebas, como lo dejó el 2c (deuda del 2b), y anotarlo.
-
-- [ ] **Step 3: Las pruebas de navegador de Mis clases, cancelar y cambiar de clase (12, 13 y 14)**
-
-`tests/e2e/mis-clases.alumna.ts`:
-
-```ts
-import { expect, test } from '@playwright/test';
-import { ANCHOS, auth2d, datos2d, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+/** Abre «Tu clase» de su próxima (la primera): computadora, «Cambiar tu clase de …»; celular, la próxima en grande. */
+const abrirLaProxima = (page: Page) =>
+  page
+    .getByRole('link', { name: /^Cambiar tu clase de |^Toca para cambiarla o cancelarla$/ })
+    .filter({ visible: true })
+    .first()
+    .click();
 
 for (const [proyecto, ancho] of ANCHOS) {
-  test.describe(`Mis clases (${ancho})`, () => {
+  test.describe(`Mis clases de punta a punta (${ancho})`, () => {
     test.describe.configure({ retries: 0 });
     test.use({ storageState: auth2d(`misclases-${ancho}`) });
 
-    test('sus próximas; cambiar de lugar faltando menos de 6 horas; cancelar tarde y a tiempo', async ({ page }, info) => {
+    // Va después de las de la 12 y la 13 (mismo archivo, `workers: 1`): le quedan la que empieza en unas 3 horas y una a tiempo.
+    test('la que empieza pronto: cambiar de lugar, no de clase; cancelar tarde y la otra a tiempo', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
       await visit(page, '/mis-clases');
-      await expect(page.getByRole('heading', { level: 1, name: /Mis clases/ })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: /Mis clases/ })).toBeAttached();
       await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true }).first()).toBeVisible();
       await revisarAccesibilidad(page);
+      // El saldo del menú (solo en computadora). Con las de la 12 y la 13 antes, 10 y luego 11.
       const saldo = page.getByRole('complementary', { name: 'Menú' });
-      if (esComputadora(page)) await expect(saldo).toContainText(/10\s*clases te quedan/);
+      const quedan = async () => Number((await saldo.innerText()).match(/(\d+)\s*clases? te queda/)?.[1]);
+      const antes = esComputadora(page) ? await quedan() : 0;
 
-      // «Tu clase» de la que empieza pronto (la primera): se puede cambiar de lugar, no de clase (lectura 4, H8).
-      await page.getByRole('button', { name: /Cambiar|Tu clase/ }).filter({ visible: true }).first().click();
+      // «Tu clase» de la que empieza pronto: se puede cambiar de lugar, no de clase (lectura 4, H8).
+      await abrirLaProxima(page);
       const tuClase = page.getByRole('dialog');
       await expect(tuClase.getByText('Faltan menos de 6 horas. Ya no se puede cambiar a otra clase, pero sí de lugar.')).toBeVisible();
       await expect(tuClase.getByRole('link', { name: 'Cambiar a otra clase' })).toHaveCount(0);
@@ -11619,26 +12264,26 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByText(`Listo: ahora tienes el lugar ${numero}.`)).toBeVisible();
 
       // Cancelar tarde: la ventana lo dice, «Mejor sí voy» va primero y la clase no regresa.
-      await page.getByRole('button', { name: /Cambiar|Tu clase/ }).filter({ visible: true }).first().click();
-      await page.getByRole('dialog').getByRole('link', { name: 'Cancelar la clase' }).or(page.getByRole('dialog').getByRole('button', { name: 'Cancelar la clase' })).click();
+      await abrirLaProxima(page);
+      await page.getByRole('dialog').getByRole('link', { name: 'Cancelar la clase' }).click();
       const tarde = page.getByRole('dialog', { name: '¿Segura que quieres cancelarla?' });
       await expect(tarde.getByText('Faltan menos de 6 horas: sí se usa de tu paquete.')).toBeVisible();
       await expect(tarde.getByRole('button').filter({ hasText: /Mejor sí voy|Sí, cancelarla/ }).first()).toHaveText('Mejor sí voy');
       await revisarAccesibilidad(page);
       await tarde.getByRole('button', { name: 'Sí, cancelarla' }).click();
       await expect(page.getByText(/^Cancelaste tu clase/)).toBeVisible();
-      if (esComputadora(page)) await expect(saldo).toContainText(/10\s*clases te quedan/);
+      if (esComputadora(page)) await expect.poll(quedan).toBe(antes);
 
       // Cancelar a tiempo: la clase regresa (el saldo sube).
-      await page.getByRole('button', { name: /Cambiar|Tu clase/ }).filter({ visible: true }).first().click();
-      await page.getByRole('dialog').getByRole('link', { name: 'Cancelar la clase' }).or(page.getByRole('dialog').getByRole('button', { name: 'Cancelar la clase' })).click();
+      await abrirLaProxima(page);
+      await page.getByRole('dialog').getByRole('link', { name: 'Cancelar la clase' }).click();
       const aTiempo = page.getByRole('dialog', { name: '¿Cancelar tu clase?' });
       await expect(aTiempo.getByText('Estás a tiempo')).toBeVisible();
       await expect(aTiempo.getByText('La clase regresa a tu paquete.')).toBeVisible();
       await aTiempo.getByRole('button', { name: 'Sí, cancelar' }).click();
       await expect(page.getByText(/La clase regresó a tu paquete\./)).toBeVisible();
-      if (esComputadora(page)) await expect(saldo).toContainText(/11\s*clases te quedan/);
-      await expect(page.getByText('Aún no tienes clases reservadas.')).toBeVisible();
+      if (esComputadora(page)) await expect.poll(quedan).toBe(antes + 1);
+      await expect(page.getByText('Aún no tienes clases reservadas.').filter({ visible: true })).toBeVisible();
     });
   });
 
@@ -11685,7 +12330,7 @@ for (const [proyecto, ancho] of ANCHOS) {
 }
 ```
 
-La forma de abrir «Tu clase» (`getByRole('button', { name: /Cambiar|Tu clase/ })`) es la del dibujo: en computadora «Cambiar» abre la ventana; en celular se toca el renglón de la clase. Usar el nombre accesible que dejó la 12.
+«Se hizo tarde mientras leía» (`ya_es_tarde`) no tiene prueba de navegador: el reloj del servidor no se mueve desde el navegador. Lo cubren las pruebas de `cancelBooking` y las de los textos (tarea 24); Fable lo mira en la fidelidad (paso 7).
 
 - [ ] **Step 4: Las pruebas de navegador de Tu camino, la meta y Congelar (15 y 16)**
 
@@ -11759,6 +12404,8 @@ for (const [proyecto, ancho] of ANCHOS) {
 import { expect, test } from '@playwright/test';
 import { ANCHOS, NUNCA, auth2d, datos2d, revisarAccesibilidad, visit } from './alumna-helpers';
 
+const ACEPTADA = /^Del .+\. Esos días no corren y no podrás reservar\.$/;
+
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Congelar (${ancho})`, () => {
     test.describe.configure({ retries: 0 });
@@ -11797,6 +12444,8 @@ for (const [proyecto, ancho] of ANCHOS) {
 const ESTADOS: [string, string, string | null][] = [
   ['revision', 'Tu solicitud está en revisión.', 'Retirar solicitud'],
   ['enpausa', 'Tu paquete está en pausa.', 'Quitar la pausa'],
+  // El título de la pausa aceptada que todavía no empieza lo revisa Fable (paso 7); si lo cambia, cambia aquí.
+  ['aceptada', 'Tu pausa está aceptada.', 'Quitar la pausa'],
   ['nosepudo', 'No se pudo congelar tu paquete.', 'Pedir otras fechas'],
   ['usada', 'Ya usaste la pausa de este paquete.', null],
 ];
@@ -11812,12 +12461,26 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
         await page.getByRole('button', { name: 'Pedir otras fechas' }).click();
         await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
       }
-      if (cuenta === 'usada') await expect(page.getByText(`Cada paquete se congela una sola vez. Este lo congelaste ${datos2d().usada.rango}.`)).toBeVisible();
+      // La quitó antes de que empezara: no se dicen fechas (revisión C10).
+      if (cuenta === 'usada') await expect(page.getByText('Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.')).toBeVisible();
       if (cuenta === 'enpausa') await expect(page.getByText(/^Sigue el .+\. Mientras, tus días no corren y no puedes reservar\.$/)).toBeVisible();
+      if (cuenta === 'aceptada') await expect(page.getByText(ACEPTADA)).toBeVisible();
       await revisarAccesibilidad(page);
     });
   });
 }
+
+test.describe('Pausa aceptada en Mis clases y en Paquetes', () => {
+  test.use({ storageState: auth2d('aceptada') });
+  test('el mismo texto en los dos lugares (revisión C3)', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    await expect(page.getByText('Pausa aceptada').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText(ACEPTADA).filter({ visible: true }).first()).toBeVisible();
+    await visit(page, '/paquetes');
+    await expect(page.getByRole('link', { name: /^Pausa aceptada/ }).filter({ visible: true }).first()).toHaveAttribute('href', '/mis-clases');
+    await expect(page.getByText(ACEPTADA).filter({ visible: true }).first()).toBeVisible();
+  });
+});
 
 test.describe('Congelar sin paquete', () => {
   test.use({ storageState: NUNCA });
@@ -11832,7 +12495,9 @@ test.describe('Paquetes en fila', () => {
   test.use({ storageState: auth2d('fila') });
   test('Mis clases dice cuál sigue', async ({ page }) => {
     await visit(page, '/mis-clases');
-    await expect(page.getByText(/^Después: .+ · Empieza cuando se acabe este\. Sus días cuentan desde entonces\.$/).filter({ visible: true })).toBeVisible();
+    // El título y la frase van en dos piezas (`Despues` de la tarea 12; revisión B3).
+    await expect(page.getByText('Después: Paquete 12 clases').filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('Empieza cuando se acabe este. Sus días cuentan desde entonces.').filter({ visible: true })).toBeVisible();
   });
 });
 ```
@@ -11852,8 +12517,8 @@ P test:e2e --project=alumna-telefono --project=alumna-computadora
 Esperado: todo en verde, también las del 2b, 2c y 2e que pasan por el layout `(app)` (`armazon`, `entrar`, `horario`, `reservar`) y la de H15 (tarea 27). Si falla una del 2d por un nombre accesible distinto en Mis clases, ajustar la prueba (paso 3) y anotarlo.
 
 ```
-git add scripts/e2e-prepare.ts tests/e2e/alumna-helpers.ts tests/e2e/mis-clases.alumna.setup.ts tests/e2e/mis-clases.alumna.ts tests/e2e/camino.alumna.ts tests/e2e/congelar.alumna.ts
-git commit -m "Pruebas de navegador del 2d: Mis clases, cancelar, cambiar de clase, Tu camino, la meta lograda y congelar, a 390 y 1440 px con axe; datos de prueba con una alumna en fila, una pausa usada y una quitada"
+git add scripts/e2e-prepare.ts tests/e2e/alumna-helpers.ts tests/e2e/mis-clases.alumna.ts tests/e2e/camino.alumna.ts tests/e2e/congelar.alumna.ts
+git commit -m "Pruebas de navegador del 2d: Mis clases de punta a punta, cambiar de clase, Tu camino, la meta lograda y congelar, a 390 y 1440 px con axe; datos de prueba con una alumna en fila, una pausa en curso, una aceptada que todavía no empieza y una quitada antes de empezar"
 ```
 
 - [ ] **Step 6: README**
@@ -11878,7 +12543,16 @@ git commit -m "README: lo que agrega el 2d a la app de las alumnas"
 
 - [ ] **Step 7: Fidelidad con Fable (con el OK del usuario)**
 
-Proponerle al usuario: «Comparar las pantallas del 2d con su prototipo (PdoU52… v5): Fable en medium, en agente aparte. ¿Lo lanzo?». Sin su OK no se lanza (regla de «Modelos y esfuerzo»). Con su OK, el agente recibe: el artifact `https://claude.ai/artifact/PdoU52us1aAYHz8tmC9cJP` (versión 5) o `research\diseno-ui-ux\alumna-compartidas-2026-12-01\2d-pantallas.html`, `ELECCIONES-2D.md`, la sección H de `CORRECCIONES-CODIGO.md` y capturas de la app a 390 y 1440 px de: Mis clases (con dos clases, con pausa en revisión, en pausa y no se pudo), «Tu clase», cancelar a tiempo y tarde, cambiar (los dos pasos, ganado, llena, fuera), Tu camino (cero, una, 27), la lista, la meta lograda, y Congelar (pidiendo con el aviso del tope, enviada, en revisión, en pausa, no se pudo, usada, en fila, sin paquete). Las capturas se sacan con un script como `tests/e2e/capturas-2c.alumna.ts` (copiarlo a `tests/e2e/capturas-2d.alumna.ts` con las direcciones de arriba y las cuentas de `CORREOS_2D`; avisar antes por el puerto 3100). Lo que diga se arregla en commits aparte; las diferencias por accesibilidad o por la spec se anotan en el commit.
+Proponerle al usuario: «Comparar las pantallas del 2d con su prototipo (PdoU52… v5): Fable en medium, en agente aparte. ¿Lo lanzo?». Sin su OK no se lanza (regla de «Modelos y esfuerzo»). Con su OK, el agente recibe: el artifact `https://claude.ai/artifact/PdoU52us1aAYHz8tmC9cJP` (versión 5) o `research\diseno-ui-ux\alumna-compartidas-2026-12-01\2d-pantallas.html`, `ELECCIONES-2D.md`, la sección H de `CORRECCIONES-CODIGO.md` y capturas de la app a 390 y 1440 px de: Mis clases (con dos clases, con pausa en revisión, en pausa y no se pudo), «Tu clase», cancelar a tiempo y tarde, cambiar (los dos pasos, ganado, llena, fuera), Tu camino (cero, una, 27), la lista, la meta lograda, y Congelar (pidiendo con el aviso del tope, enviada, en revisión, en pausa, pausa aceptada sin empezar, no se pudo, usada, en fila, sin paquete). Además, que Fable diga sí o no a estos puntos, que el dibujo no trae o que se decidieron sin él (el usuario los dejó para esta revisión el 2026-12-04):
+- **C6 (fila más pausa):** con el primer paquete en pausa y el segundo ya corriendo por fecha, «En pausa» dice «no puedes reservar» aunque sí puede con el segundo. El texto no cambia; que diga si basta.
+- **B1 («Mientras lo pensabas…» con Ilimitado):** con Ilimitado, la ventana de tarde de siempre, sin ese renglón (tarea 13).
+- **«Pausa aceptada»** (revisión C3) en Mis clases, en Congelar (con el título «Tu pausa está aceptada.») y en el boleto de Paquetes (dos renglones); y el encabezado «Pausa aceptada» de la ventana de quitarla antes de que empiece, con «Tu paquete vuelve a vencer el…».
+- **Congelar «ya la usó» cuando la quitó antes de empezar:** «Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.» (revisión C10).
+- **Cambiar de clase con la regla nueva** (puede caer en otro de sus paquetes): «No usa otra clase de tu paquete.» en el paso 1 y el aviso «Se toma de tu siguiente paquete.».
+- **D1 y D2** (barra de abajo en «Cambia tu clase»; resumen y botón de Congelar al final en celular) y **C1 y C3 del fragmento C** (el boleto en pausa con el estado en su renglón; sin el aviso de la solicitud abajo del boleto).
+- **«Vence el…» en Congelar** dice siempre el día de la semana («Tu paquete vence el miércoles 30 de diciembre…», `vencePausaTexto`); el prototipo lo quitaba cuando la fecha está lejos.
+
+Las capturas se sacan con un script como `tests/e2e/capturas-2c.alumna.ts` (copiarlo a `tests/e2e/capturas-2d.alumna.ts` con las direcciones de arriba y las cuentas de `CORREOS_2D`; avisar antes por el puerto 3100). Lo que diga se arregla en commits aparte; las diferencias por accesibilidad o por la spec se anotan en el commit.
 
 - [ ] **Step 8: Marcar la ruta y unir (con el OK del usuario)**
 
@@ -11893,7 +12567,7 @@ Proponerle al usuario: «Comparar las pantallas del 2d con su prototipo (PdoU52�
 #### Cambios al acuerdo (fragmento D: tareas 14 a 17)
 
 1. **`CambiarClaseResult` `hecho` suma `bookingId: string`** (la reserva nueva que da `moveBooking`). Con `ganado`, la alumna ya está en la clase nueva y puede elegir otro lugar: `cambiarLugarAction` necesita el id de esa reserva. Es una línea en `cambiarClase` (`bookingId: r.bookingId`). Pedírselo a la tarea 22.
-2. **`Cambio.fuera: Record<string, string>`** (fecha → por qué queda fuera de su paquete). El acuerdo no daba nombre al texto de «fuera del paquete»; la pantalla lo lee así y, sin él, dice «Esa clase queda fuera de tu paquete.». Si la 22 lo llamó distinto, cambiar una línea en la página del paso 2.
+2. **`Cambio.fuera: Record<string, string>`** (fecha → por qué queda fuera de sus paquetes, de `fueraDelPaquete`). La pantalla lo lee así y, sin él, dice el genérico «Esa clase queda fuera de tu paquete. Elige otra fecha.». Con la regla nueva del 2026-12-04, la clase nueva cabe si cabe en cualquiera de sus paquetes.
 3. **Piezas que crea la 12** (nombres razonables, a confirmar con su fragmento): `AvisoListo({ aviso: { texto, arriba, n } | null, onClose })` en `src/components/alumna/mis-clases/aviso-listo.tsx`; la ventana de «Quitar la pausa» (H6) se abre en Mis clases con `/mis-clases?quitar=pausa` (Congelar «En pausa» liga ahí); Mis clases liga «Congelar» a `/congelar?paquete=<id>`, «Ver mi camino» a `/mis-clases/camino` y «Cambiar a otra clase» a `/mis-clases/cambiar/<bookingId>`.
 4. **`AvisoAlVolver` y `dejarAviso`** (`src/components/alumna/aviso-al-volver.tsx`, tarea 14): cambiar de clase termina en Mis clases; el aviso viaja por `sessionStorage`. La 12 no lo necesita para sus avisos (pasan en la misma pantalla); la 14 agrega `<AvisoAlVolver />` a su página.
 5. **`HorarioView` y `HorarioConCuenta` suman `claseHref` y `encabezado`** (opcionales; lo que ya existe no cambia).
@@ -11904,13 +12578,15 @@ Proponerle al usuario: «Comparar las pantallas del 2d con su prototipo (PdoU52�
 
 #### Dudas (fragmento D)
 
+Decididas el 2026-12-04 con la revisión: la 1 y la 2, que lo diga Fable en la fidelidad de la tarea 17 (paso 7); de la 3 a la 7, como están (la 6 y la 7 suman los textos que eligió el usuario).
+
 1. **Celular sin barra de abajo en «Cambia tu clase».** El dibujo quita la barra (`x.dock = ''`) y pone «Cambia tu clase / No cambiar» en la cabecera. Aquí la barra del armazón se queda y el encabezado va arriba de la página (no hay forma de quitarla por pantalla sin tocar el armazón). Que Fable diga en la fidelidad si basta.
 2. **El resumen y el botón de Congelar en celular** van al final de la página, no fijos abajo (`pv-fijo`): con la barra fija del armazón se taparían. Igual que la 1.
 3. **«Lo tuyo» desde 3 clases** (`LO_TUYO_DESDE`): el dibujo solo enseña una (la nota) y 27 (Lo tuyo).
 4. **El segundo mes en computadora sin primer día elegido:** sale si faltan menos de 15 días para que acabe el mes y el paquete sigue vigente en el siguiente; si no, no se podría elegir un primer día del mes que sigue. El dibujo solo lo saca al elegir el primer día.
 5. **«Otro» sin texto:** el botón dice «Cuéntanos el motivo» (el dibujo no lo tiene). **«Retirar solicitud» que falla:** «No pudimos retirar tu solicitud. Inténtalo de nuevo.» (tampoco). **En fila en Congelar:** «Tu paquete todavía no empieza.» / «Lo puedes congelar cuando empiece.» (sale del texto de `freezeProblem`; el dibujo no tiene esa pantalla).
-6. **«Quitaste la pausa.»** (`quitada` del dibujo) no es un estado de `/congelar`: quitarla se confirma en Mis clases (H6) y su aviso sale ahí. Después, Congelar enseña «Ya usaste la pausa de este paquete.».
-7. **En pausa, una sola fecha:** el dibujo de Congelar decía «Fechas: del jueves 26… al sábado 5…»; por la decisión 6 del usuario va «Sigue el domingo 6 de diciembre. Mientras, tus días no corren y no puedes reservar.» y los datos «Tu paquete» y «Si la quitas hoy».
+6. **«Quitaste la pausa.»** (`quitada` del dibujo) no es un estado de `/congelar`: quitarla se confirma en Mis clases (H6) y su aviso sale ahí. Después, Congelar enseña «Ya usaste la pausa de este paquete.»; si la quitó antes de que empezara, con «Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.» (decidido por el usuario el 2026-12-04, revisión C10).
+7. **En pausa, una sola fecha:** el dibujo de Congelar decía «Fechas: del jueves 26… al sábado 5…»; por la decisión 6 del usuario va «Sigue el domingo 6 de diciembre. Mientras, tus días no corren y no puedes reservar.» y los datos «Tu paquete» y «Si la quitas hoy». Aceptada y todavía sin empezar: «Tu pausa está aceptada.», «Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.» y «Si la quitas» (revisión C3; el título lo mira Fable en el paso 7).
 
 ## Pendientes que deja este paquete
 
