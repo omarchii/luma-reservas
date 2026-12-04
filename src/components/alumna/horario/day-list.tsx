@@ -6,6 +6,7 @@ import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
+import { ATextLink } from '@/components/alumna/text-link';
 import type { ClassView, CoachView, DayView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
@@ -16,9 +17,9 @@ export function turnoPasado(classes: Pick<ClassView, 'state'>[]): boolean {
   return classes.length > 0 && classes.every((c) => c.state === 'paso');
 }
 
-function YaPasaron({ turno }: { turno: 'manana' | 'tarde' }) {
+function YaPasaron({ turno, className }: { turno: 'manana' | 'tarde'; className?: string }) {
   return (
-    <p className="flex items-center gap-2 px-1 text-sm text-(--a-txt2)">
+    <p className={cn('flex items-center gap-2 px-1 text-sm text-(--a-txt2)', className)}>
       <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.6} />
       <span>{`Las clases de la ${turno === 'manana' ? 'mañana' : 'tarde'} ya pasaron.`}</span>
     </p>
@@ -71,7 +72,7 @@ function ClaseRow({ c, coach, href, selected, dimmed }: { c: ClassView; coach: C
     'flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) px-4 py-2.5 shadow-(--a-card-shadow)',
     'lg:min-h-[73px] lg:gap-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:shadow-none lg:not-first:min-h-[74px] lg:not-first:border-t lg:not-first:border-(--a-hair)',
     apagada && 'opacity-50 shadow-none lg:opacity-100 lg:[&>*]:opacity-45',
-    dimmed && 'opacity-[.26] lg:opacity-[.26]',
+    dimmed && 'max-lg:hidden lg:opacity-[.26]',
     selected && 'lg:-mx-3 lg:rounded-[16px] lg:border-transparent lg:px-3 lg:shadow-[inset_0_0_0_1.5px_var(--ink)] lg:[&+*]:border-transparent',
   );
   if (!reservable) return <div className={cls}>{body}</div>;
@@ -86,32 +87,61 @@ function ClaseRow({ c, coach, href, selected, dimmed }: { c: ClassView; coach: C
   );
 }
 
-type Props = { day: DayView; coaches: CoachView[]; coach: string | null; href: (classId: string) => string; selectedId?: string };
+type Props = { day: DayView; coaches: CoachView[]; coach: string | null; href: (classId: string) => string; selectedId?: string; /** Quita el filtro de coach. */ onVerTodas: () => void };
 
-/** Las clases de un día, por turno (`.turno` y `.pc-l`). Con filtro, las de otras coaches quedan atenuadas. */
-export function DayList({ day, coaches, coach, href, selectedId }: Props) {
+/**
+ * Las clases de un día, por turno (`.turno` y `.pc-l`). Con filtro de coach: en celular solo las suyas (lectura 30),
+ * con «Ver todas» a la altura del primer turno; en computadora las demás se atenúan. Un turno que ya pasó completo es un
+ * renglón (tarea 23); en celular se cuenta con las que se ven.
+ */
+export function DayList({ day, coaches, coach, href, selectedId, onVerTodas }: Props) {
   const byId = new Map(coaches.map((c) => [c.id, c]));
+  const suyas = (classes: ClassView[]) => (coach ? classes.filter((c) => c.coachId === coach || c.state === 'mia') : classes);
   const turnos = (['manana', 'tarde'] as const).map((t) => ({ t, classes: day.classes.filter((c) => c.turno === t) })).filter((x) => x.classes.length > 0);
+  const quien = coach ? byId.get(coach) : undefined;
+  const primeroCel = turnos.findIndex(({ classes }) => suyas(classes).length > 0);
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
-      {turnos.map(({ t, classes }) => (
-        <section key={t} aria-labelledby={`turno-${t}`} className="flex flex-col gap-3">
-          <p id={`turno-${t}`} className={ET}>
-            {t === 'manana' ? 'Mañana' : 'Tarde'}
+      {quien && primeroCel < 0 ? (
+        <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center lg:hidden">
+          <p className="text-(--a-txt2) [text-wrap:balance]">
+            <b className="font-medium text-ink">{`${quien.short} no da clase este día.`}</b> Arriba se apagan los días en que no da clase.
           </p>
-          {turnoPasado(classes) ? (
-            <YaPasaron turno={t} />
-          ) : (
-            <div className="flex flex-col gap-3 lg:gap-0 lg:rounded-[24px] lg:border lg:border-transparent lg:bg-(--a-card) lg:px-5 lg:py-1.5 lg:shadow-(--a-card-shadow)">
-              {classes.map((c) => {
-                const quien = byId.get(c.coachId);
-                if (!quien) return null;
-                return <ClaseRow key={c.id} c={c} coach={quien} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} />;
-              })}
+          <ATextLink onClick={onVerTodas} className="text-sm">
+            Ver todas
+          </ATextLink>
+        </div>
+      ) : null}
+      {turnos.map(({ t, classes }, i) => {
+        const cel = suyas(classes);
+        const pasoPc = turnoPasado(classes);
+        const pasoCel = turnoPasado(cel);
+        return (
+          <section key={t} aria-labelledby={`turno-${t}`} className={cn('flex flex-col gap-3', cel.length === 0 && 'max-lg:hidden')}>
+            <div className="flex items-center justify-between gap-3">
+              <p id={`turno-${t}`} className={ET}>
+                {t === 'manana' ? 'Mañana' : 'Tarde'}
+              </p>
+              {coach && i === primeroCel ? (
+                <ATextLink onClick={onVerTodas} className="text-sm lg:hidden">
+                  Ver todas
+                </ATextLink>
+              ) : null}
             </div>
-          )}
-        </section>
-      ))}
+            {pasoCel ? <YaPasaron turno={t} className="lg:hidden" /> : null}
+            {pasoPc ? <YaPasaron turno={t} className="max-lg:hidden" /> : null}
+            {pasoCel && pasoPc ? null : (
+              <div className={cn('flex flex-col gap-3 lg:gap-0 lg:rounded-[24px] lg:border lg:border-transparent lg:bg-(--a-card) lg:px-5 lg:py-1.5 lg:shadow-(--a-card-shadow)', pasoCel && 'max-lg:hidden', pasoPc && 'lg:hidden')}>
+                {classes.map((c) => {
+                  const q = byId.get(c.coachId);
+                  if (!q) return null;
+                  return <ClaseRow key={c.id} c={c} coach={q} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} />;
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

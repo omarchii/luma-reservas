@@ -46,13 +46,54 @@ test.describe('El horario con cuenta', () => {
       await page.getByRole('group', { name: 'Elegir coach' }).getByRole('button').first().click();
     } else {
       await page.getByRole('button', { name: 'Elegir coach' }).click();
-      await page.getByRole('dialog').getByRole('button').filter({ hasText: /esta semana/ }).first().click();
+      await page.getByRole('menu', { name: 'Ver las clases de' }).getByRole('menuitemradio').nth(1).click();
+      await expect(page).toHaveURL(/coach=/);
+      await page.getByRole('button', { name: 'Ver todas' }).filter({ visible: true }).first().click();
+      await expect(page).not.toHaveURL(/coach=/);
+      return;
     }
     const viendo = page.getByRole('status').filter({ hasText: 'Solo las clases de' });
     await expect(viendo).toBeVisible();
     await expect(page).toHaveURL(/coach=/);
     await viendo.getByRole('button', { name: 'Ver todas' }).click();
     await expect(viendo).toHaveCount(0);
+  });
+
+  test('el menú de coach sale de la pastilla y el día enseña solo sus clases', async ({ page }) => {
+    test.skip(esComputadora(page), 'En computadora son las caritas');
+    await visit(page, '/?vista=dia');
+    const pastilla = page.getByRole('button', { name: 'Elegir coach' });
+    await pastilla.click();
+    await expect(pastilla).toHaveAttribute('aria-expanded', 'true');
+    const menu = page.getByRole('menu', { name: 'Ver las clases de' });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Escape cierra y el foco vuelve a la pastilla.
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(pastilla).toBeFocused();
+    await pastilla.click();
+    // Tab que sale del menú lo cierra.
+    await page.keyboard.press('Shift+Tab');
+    await expect(menu).toHaveCount(0);
+    await pastilla.click();
+    const una = menu.getByRole('menuitemradio').nth(1);
+    const nombre = (await una.locator('b').textContent())!;
+    await una.click();
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Coach: ${nombre}. Cambiar` })).toBeVisible();
+    await expect(page).toHaveURL(/coach=/);
+    // Solo sus clases (las tarjetas visibles dicen «con <su nombre>»), o el aviso al centro si ese día no da clase.
+    // Se cuentan tarjetas, no enlaces: una clase atenuada tampoco era enlace antes.
+    const tarjetas = page.getByRole('main').getByText(/^con /).filter({ visible: true });
+    const ajenas = tarjetas.filter({ hasNotText: nombre });
+    // Su propia clase («Tu lugar») sale aunque sea de otra coach (lectura 30): solo esas pueden ser ajenas.
+    const suyas = page.getByRole('main').getByText(/^Tu lugar/).filter({ visible: true });
+    expect(await ajenas.count()).toBeLessThanOrEqual(await suyas.count());
+    if ((await tarjetas.count()) === 0) await expect(page.getByText(`${nombre} no da clase este día.`)).toBeVisible();
+    await page.getByRole('button', { name: 'Ver todas' }).filter({ visible: true }).first().click();
+    await expect(page).not.toHaveURL(/coach=/);
+    await expect(page.getByRole('button', { name: 'Elegir coach' })).toBeVisible();
+    await revisarAccesibilidad(page);
   });
 
   test('Tu cuenta trae el pase con tu saldo', async ({ page }) => {

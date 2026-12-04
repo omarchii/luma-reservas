@@ -74,7 +74,7 @@ function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: 
 export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level }: Props) {
   const [vistaParam, setVista] = useHorarioParam('vista');
   const [diaParam, setDia] = useHorarioParam('dia');
-  const [coachParam] = useHorarioParam('coach');
+  const [coachParam, setCoach] = useHorarioParam('coach');
   // Antes del `if (!day)`: un hook después de un `return` rompe react-hooks/rules-of-hooks.
   const [semanaParam, setSemana] = useHorarioParam('semana');
   const paginas = semanas(horario);
@@ -140,8 +140,10 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
       </div>
     );
   };
-  const tira = <DayStrip days={horario.days} selected={day.date} onSelect={setDia} />;
-  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} />;
+  // Los días en que la coach elegida no da clase se apagan en la tira.
+  const apagados = new Set(coach ? horario.days.filter((d) => !d.classes.some((c) => c.coachId === coach)).map((d) => d.date) : []);
+  const tira = <DayStrip days={horario.days} selected={day.date} onSelect={setDia} apagados={apagados} />;
+  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} onVerTodas={() => setCoach(null)} />;
 
   // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
   const flechas = semana ? <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} /> : null;
