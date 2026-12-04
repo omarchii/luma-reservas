@@ -1,0 +1,188 @@
+import type { DbOrTx } from '@/db';
+import { loadPackages } from '@/lib/booking/core';
+import type { PackageView } from '@/lib/booking/decide';
+import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
+import { addDays, dayMonth, daysBetween, studioDate } from '@/lib/booking/time';
+import { loadPausas, type Pausa } from './congelar';
+import { MESES, weekdayDateLabel } from './fechas';
+
+/*
+ * Tu paquete, como lo pinta el boleto de Paquetes (spec, sección 5; `tuPaq` y `PAQ` del diseño). Solo lee.
+ * Con las mismas convenciones que el saldo (`saldo.ts`) y Mis clases (`paquetesVigentes`):
+ * - vigente es `expiresOn >= hoy` (el día que vence todavía cuenta);
+ * - «con clases» es Ilimitado (`classes === null`) o saldo mayor a cero;
+ * - la pausa sale de `loadPausas` (2d): «en pausa» es una solicitud aceptada que no ha terminado (`to >= hoy`), y ya
+ *   empezó si `from <= hoy`. Al aceptarse, `expiresOn` ya trae los días de la pausa (`resolveFreeze`), así que la
+ *   fecha en que vence no se vuelve a sumar aquí.
+ */
+
+type Uno = { quedan: number | null; de: number | null; empieza: string; vence: string; venceEnDias: number | null };
+export type TuPaquete =
+  | { kind: 'sin' }
+  | { kind: 'terminado' }
+  | (Uno & { kind: 'uno'; pausa: { from: string; to: string; ya: boolean } | null; revision: { from: string; to: string } | null })
+  | { kind: 'varios'; quedan: number; ilimitado: boolean; paquetes: Pick<Uno, 'quedan' | 'de' | 'vence'>[] };
+
+/** Del que vence primero al último («Se usan primero las que vencen antes»); si empatan, el que empezó antes. */
+const porVencer = (a: PackageView, b: PackageView) => a.expiresOn.localeCompare(b.expiresOn) || a.startsOn.localeCompare(b.startsOn) || a.id.localeCompare(b.id);
+
+export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today: string, rules: Pick<BookingRules, 'venceAvisoDias'>): TuPaquete {
+  if (pkgs.length === 0) return { kind: 'sin' };
+  const vivos = pkgs.filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0)).sort(porVencer);
+  if (vivos.length === 0) return { kind: 'terminado' };
+  const quedan = (p: PackageView) => (p.classes === null ? null : p.balance);
+  if (vivos.length > 1) {
+    return {
+      kind: 'varios',
+      quedan: vivos.reduce((n, p) => n + (p.classes === null ? 0 : p.balance), 0),
+      ilimitado: vivos.some((p) => p.classes === null),
+      paquetes: vivos.map((p) => ({ quedan: quedan(p), de: p.classes, vence: p.expiresOn })),
+    };
+  }
+  const p = vivos[0];
+  const pz = pausas.get(p.id);
+  const dias = daysBetween(today, p.expiresOn);
+  return {
+    kind: 'uno',
+    quedan: quedan(p),
+    de: p.classes,
+    empieza: p.startsOn,
+    vence: p.expiresOn,
+    venceEnDias: p.startsOn <= today && dias <= rules.venceAvisoDias ? dias : null,
+    pausa: pz?.estado === 'pausa' ? { from: pz.from, to: pz.to, ya: pz.from <= today } : null,
+    revision: pz?.estado === 'revision' ? { from: pz.from, to: pz.to } : null,
+  };
+}
+
+export type PieAccion = { id: 'movimientos' | 'congelar' | 'quitar' | 'solicitud'; label: string; href: string };
+export type TuPaqueteVista = {
+  /** El número del talón; null = ∞. */
+  big: number | null;
+  /** Abajo del número: «clases», «clase» o «sin límite». */
+  unidad: string;
+  titulo: string;
+  sub: string;
+  /** Lo que va en tierra después de `sub` («vence en 5 días»). */
+  acento: string | null;
+  /** El copo junto a `sub` (en pausa). */
+  copo: boolean;
+  /** El número apagado (en pausa). */
+  apagado: boolean;
+  /** Con varios paquetes: uno por renglón. */
+  renglones: { titulo: string; sub: string }[];
+  nota: string | null;
+  /** Abajo del boleto: la solicitud en revisión o el paquete que empieza otro día. */
+  aviso: { icono: 'copo' | 'cal'; texto: string } | null;
+  pie: PieAccion[];
+  /** Abajo del título de «Ver movimientos»: «Te quedan 7 de 8 · vence 30 dic». */
+  resumen: string;
+  /** Lo que dice el lector de pantalla del boleto. */
+  aria: string;
+};
+
+const MOV: PieAccion = { id: 'movimientos', label: 'Ver movimientos', href: '/paquetes?ver=movimientos' };
+const CONGELAR: PieAccion = { id: 'congelar', label: 'Congelar', href: '/congelar' };
+/** La hoja «¿Quitamos la pausa?» es del 2d: se abre en esta dirección (ver «Pendientes que deja este paquete»). */
+const QUITAR: PieAccion = { id: 'quitar', label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' };
+const SOLICITUD: PieAccion = { id: 'solicitud', label: 'Ver mi solicitud', href: '/mis-clases' };
+
+const clases = (n: number) => (n === 1 ? 'clase' : 'clases');
+const venceEn = (n: number) => (n === 0 ? 'vence hoy' : n === 1 ? 'vence mañana' : `vence en ${n} días`);
+const masPaquetes = (n: number) => `${n} ${n === 1 ? 'paquete' : 'paquetes'} más`;
+
+/** «del 8 al 15 de diciembre»; en meses distintos, «del 28 de noviembre al 3 de diciembre». */
+export function rangoLargo(from: string, to: string): string {
+  const [, m1, d1] = from.split('-').map(Number);
+  const [, m2, d2] = to.split('-').map(Number);
+  return m1 === m2 ? `del ${d1} al ${d2} de ${MESES[m2 - 1]}` : `del ${d1} de ${MESES[m1 - 1]} al ${d2} de ${MESES[m2 - 1]}`;
+}
+
+const vacia: Pick<TuPaqueteVista, 'acento' | 'copo' | 'apagado' | 'renglones' | 'nota' | 'aviso'> = { acento: null, copo: false, apagado: false, renglones: [], nota: null, aviso: null };
+
+/** Lo que oye el lector de pantalla: el número con su título y lo de abajo. Sin paquete, sin el 0 (revisión del plan, 26). */
+function ariaDe(v: Omit<TuPaqueteVista, 'aria'>, sin: boolean): string {
+  if (sin) return `Tu paquete: aún sin paquete. ${v.sub}`;
+  return `Tu paquete: ${v.big === null ? 'ilimitado' : `${v.big} ${v.titulo}`}, ${v.sub}${v.acento ?? ''}`;
+}
+
+/** Los textos del boleto (`PAQ` de mas-comp.js y mas-2c.js) y lo que lleva su pie (F2). */
+export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
+  const armar = (v: Omit<TuPaqueteVista, 'aria'>): TuPaqueteVista => ({ ...v, aria: ariaDe(v, t.kind === 'sin') });
+  switch (t.kind) {
+    case 'sin':
+      return armar({ ...vacia, big: 0, unidad: 'clases', titulo: 'Aún sin paquete', sub: 'Elige el tuyo', pie: [], resumen: '' });
+    case 'terminado':
+      return armar({ ...vacia, big: 0, unidad: 'clases', titulo: 'clases te quedan', sub: 'Se terminó', pie: [MOV], resumen: 'Tu paquete se terminó' });
+    case 'varios': {
+      const otros = t.paquetes.length - 1;
+      return armar({
+        ...vacia,
+        big: t.ilimitado ? null : t.quedan,
+        unidad: t.ilimitado ? 'sin límite' : clases(t.quedan),
+        titulo: t.ilimitado ? 'Paquete ilimitado' : `${clases(t.quedan)} te ${t.quedan === 1 ? 'queda' : 'quedan'}`,
+        sub: t.ilimitado ? `y ${masPaquetes(otros)}` : `en ${t.paquetes.length} paquetes`,
+        renglones: t.paquetes.map((p) => ({
+          titulo: p.quedan === null ? 'Ilimitado' : `${p.quedan} de ${p.de} ${clases(p.de ?? 0)}`,
+          sub: `${p.quedan === null || p.quedan === 1 ? 'vence' : 'vencen'} el ${dayMonth(p.vence)}`,
+        })),
+        nota: 'Se usan primero las que vencen antes.',
+        pie: [MOV, CONGELAR],
+        resumen: t.ilimitado ? `Ilimitado y ${masPaquetes(otros)}` : `Te quedan ${t.quedan} en ${t.paquetes.length} paquetes`,
+      });
+    }
+    case 'uno': {
+      const big = t.quedan;
+      const unidad = big === null ? 'sin límite' : clases(big);
+      if (t.empieza > today) {
+        return armar({
+          ...vacia,
+          big,
+          unidad,
+          titulo: big === null ? 'Paquete ilimitado' : `${clases(big)} te ${big === 1 ? 'espera' : 'esperan'}`,
+          sub: `Empieza el ${dayMonth(t.empieza)}`,
+          aviso: { icono: 'cal', texto: `Empieza el ${weekdayDateLabel(t.empieza)}. Ya puedes apartar clases de ese día en adelante.` },
+          pie: [MOV],
+          resumen: `Empieza el ${dayMonth(t.empieza)} · vence ${dayMonth(t.vence)}`,
+        });
+      }
+      if (t.pausa?.ya) {
+        // Una sola fecha en todos lados: el día en que vuelve a reservar, el siguiente al último de la pausa (lectura 23).
+        const sigue = dayMonth(addDays(t.pausa.to, 1));
+        return armar({
+          ...vacia,
+          big,
+          unidad,
+          titulo: big === null ? 'Ilimitado, en pausa' : `${clases(big)}, en pausa`,
+          sub: `Sigue el ${sigue}`,
+          copo: true,
+          apagado: true,
+          pie: [MOV, QUITAR],
+          resumen: `En pausa · sigue el ${sigue}`,
+        });
+      }
+      // Por vencer: la fecha cambia por el acento en tierra («de 8 · » + «vence en 5 días», como el diseño).
+      const acento = t.venceEnDias === null ? null : venceEn(t.venceEnDias);
+      const fecha = acento ? '' : `vence ${dayMonth(t.vence)}`;
+      return armar({
+        ...vacia,
+        big,
+        unidad,
+        titulo: big === null ? 'Paquete ilimitado' : `${clases(big)} te ${big === 1 ? 'queda' : 'quedan'}`,
+        sub: big === null ? fecha : `de ${t.de} · ${fecha}`,
+        acento,
+        aviso: t.revision ? { icono: 'copo', texto: `Pediste congelarlo ${rangoLargo(t.revision.from, t.revision.to)}. Te avisamos en cuanto el estudio lo acepte.` } : null,
+        // Una pausa aceptada que todavía no empieza ya se puede quitar (lectura 23).
+        pie: [MOV, t.pausa ? QUITAR : t.revision ? SOLICITUD : CONGELAR],
+        resumen: big === null ? `Ilimitado · vence ${dayMonth(t.vence)}` : `Te quedan ${big} de ${t.de} · vence ${dayMonth(t.vence)}`,
+      });
+    }
+  }
+}
+
+/** Tu paquete de hoy, con sus textos. */
+export async function loadTuPaquete(db: DbOrTx, studentId: string, now: Date): Promise<{ t: TuPaquete; vista: TuPaqueteVista }> {
+  const today = studioDate(now);
+  const [pkgs, pausas, rules] = await Promise.all([loadPackages(db, studentId), loadPausas(db, studentId, now), getBookingRules(db)]);
+  const t = tuPaquete(pkgs, pausas, today, rules);
+  return { t, vista: tuPaqueteVista(t, today) };
+}
