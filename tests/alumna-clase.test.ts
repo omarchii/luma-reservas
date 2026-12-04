@@ -33,20 +33,27 @@ describe('si tiene clase para esa fecha', () => {
 
   it('con Ilimitado de más de una por día, lo dice con su número', () => {
     const ilimitado = [pkg({ classes: null, balance: 0 })];
-    expect(creditFor(ilimitado, '2026-12-02', { p1: 2 }, { ilimitadoPorDia: 2 }, HOY)).toEqual({ kind: 'sin', reason: 'ilimitado_dia', text: 'Con tu Ilimitado son 2 clases por día.', paquetes: false });
+    expect(creditFor(ilimitado, '2026-12-02', { p1: 2 }, { ilimitadoPorDia: 2 }, HOY)).toMatchObject({ kind: 'sin', reason: 'ilimitado_dia', text: 'Con tu Ilimitado son 2 clases por día.', paquetes: false });
     expect(creditFor(ilimitado, '2026-12-02', { p1: 1 }, { ilimitadoPorDia: 2 }, HOY)).toEqual({ kind: 'ok', line: 'Va con tu Ilimitado' });
   });
 
+  const VER = { label: 'Ver paquetes', href: '/paquetes' };
   it.each([
-    ['nunca ha tenido', [], {}, 'nunca', 'Todavía no tienes clases.', true],
-    ['se le acabaron', [pkg({ balance: 0 })], {}, 'terminado', 'Ya no te quedan clases.', true],
-    ['su paquete venció', [pkg({ expiresOn: '2026-11-20' })], {}, 'terminado', 'Ya no te quedan clases.', true],
-    ['vence antes de la clase', [pkg({ expiresOn: '2026-12-01' })], {}, 'vence_antes', 'Tu paquete vence antes de esta clase.', true],
-    ['empieza después de la clase', [pkg({ startsOn: '2026-12-05' })], {}, 'empieza_despues', 'Tu paquete empieza después de esta clase.', true],
-    ['ese día está en pausa', [pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-05' }] })], {}, 'pausa', 'Ese día tu paquete está en pausa.', false],
-    ['su Ilimitado ya tiene clase ese día', [pkg({ classes: null, balance: 0 })], { p1: 1 }, 'ilimitado_dia', 'Con tu Ilimitado es una clase por día.', false],
-  ] as const)('%s', (_, pkgs, used, reason, text, paquetes) => {
-    expect(creditFor([...pkgs], '2026-12-02', used, rules, HOY)).toEqual({ kind: 'sin', reason, text, paquetes });
+    ['nunca ha tenido', [], {}, [], 'nunca', 'Todavía no tienes clases.', true, 'Todavía no tienes paquete. Elige uno y aparta este lugar.', VER],
+    ['se le acabaron', [pkg({ balance: 0 })], {}, [], 'terminado', 'Ya no te quedan clases.', true, 'Ya usaste todas tus clases. Con otro paquete apartas este lugar.', VER],
+    ['su paquete venció con clases', [pkg({ expiresOn: '2026-11-20' })], {}, [], 'terminado', 'Ya no te quedan clases.', true, 'Tu paquete venció el viernes 20. Con otro paquete apartas este lugar.', VER],
+    ['vence antes de la clase', [pkg({ expiresOn: '2026-12-01' })], {}, [], 'vence_antes', 'Tu paquete vence antes de esta clase.', true, 'Tu paquete vence el martes 1, antes de esta clase.', VER],
+    ['empieza después de la clase', [pkg({ startsOn: '2026-12-05' })], {}, [], 'empieza_despues', 'Tu paquete empieza después de esta clase.', true, 'Tu paquete empieza el sábado 5, después de esta clase.', VER],
+    ['ese día está en pausa', [pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-05' }] })], {}, [], 'pausa', 'Ese día tu paquete está en pausa.', false, 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.', { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' }],
+    ['su Ilimitado ya tiene clase ese día', [pkg({ classes: null, balance: 0 })], { p1: 1 }, ['08:00'], 'ilimitado_dia', 'Con tu Ilimitado es una clase por día.', false, 'Con tu Ilimitado va una clase por día, y el miércoles 2 ya tienes la de las 8:00 AM.', { label: 'Ver mi reserva', href: '/mis-clases' }],
+  ] as const)('%s', (_, pkgs, used, mismoDia, reason, text, paquetes, frase, accion) => {
+    expect(creditFor([...pkgs], '2026-12-02', used, rules, HOY, { mismoDia: [...mismoDia] })).toEqual({ kind: 'sin', reason, text, paquetes, frase, accion });
+  });
+
+  it('el Ilimitado de dos por día, hoy', () => {
+    const c = creditFor([pkg({ classes: null, balance: 0 })], HOY, { p1: 2 }, { ilimitadoPorDia: 2 }, HOY, { mismoDia: ['08:00', '09:00'] });
+    expect(c).toMatchObject({ frase: 'Con tu Ilimitado van 2 clases por día, y hoy ya tienes las de 8:00 y 9:00 AM.' });
+    expect(creditFor([pkg({ classes: null, balance: 0 })], HOY, { p1: 2 }, { ilimitadoPorDia: 2 }, HOY, { mismoDia: ['09:00', '18:00'] })).toMatchObject({ frase: 'Con tu Ilimitado van 2 clases por día, y hoy ya tienes las de 9:00 AM y 6:00 PM.' });
   });
 
   it('la nota sale de las reglas, en singular y sin ceros', () => {
@@ -178,7 +185,14 @@ describe('los lugares de una clase', () => {
     expect((await loadClase(db, cls, lia, NOW, { storage }))!.credit).toEqual({ kind: 'ok', line: 'Va con tu Ilimitado' });
     const temprano = await makeClass(db, studio, '2026-11-30', '08:00');
     await book(db, alumna(lia), { studentId: lia, classId: temprano }, NOW);
-    expect((await loadClase(db, cls, lia, NOW, { storage }))!.credit).toEqual({ kind: 'sin', reason: 'ilimitado_dia', text: 'Con tu Ilimitado es una clase por día.', paquetes: false });
+    expect((await loadClase(db, cls, lia, NOW, { storage }))!.credit).toMatchObject({
+      kind: 'sin',
+      reason: 'ilimitado_dia',
+      text: 'Con tu Ilimitado es una clase por día.',
+      paquetes: false,
+      frase: 'Con tu Ilimitado va una clase por día, y hoy ya tienes la de las 8:00 AM.',
+      accion: { label: 'Ver mi reserva', href: '/mis-clases' },
+    });
     // Otro día sí.
     const manana = await makeClass(db, studio, '2026-12-01', '08:00');
     expect((await loadClase(db, manana, lia, NOW, { storage }))!.credit.kind).toBe('ok');
@@ -186,6 +200,6 @@ describe('los lugares de una clase', () => {
 
   it('sin paquete, lo dice', async () => {
     const nora = await makeStudent(db, 'Nora');
-    expect((await loadClase(db, cls, nora, NOW, { storage }))!.credit).toEqual({ kind: 'sin', reason: 'nunca', text: 'Todavía no tienes clases.', paquetes: true });
+    expect((await loadClase(db, cls, nora, NOW, { storage }))!.credit).toMatchObject({ kind: 'sin', reason: 'nunca', text: 'Todavía no tienes clases.', paquetes: true, frase: 'Todavía no tienes paquete. Elige uno y aparta este lugar.' });
   });
 });
