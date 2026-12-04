@@ -43,7 +43,10 @@ export type MiPaquete = {
   quedan: number;
   startsOn: string;
   expiresOn: string;
-  /** Días que le quedan si vence dentro de `venceAvisoDias` («Vence en 2 días», H4), como `tu-paquete.ts`; null si no, si todavía no empieza o si tiene otro en fila detrás. */
+  /**
+   * Días que le quedan si vence dentro de `venceAvisoDias` («Vence en 2 días», H4), como `tu-paquete.ts`; null si no, si
+   * todavía no empieza, si tiene otro en fila detrás o si ya no le quedan clases (como el aviso `paqueteVence`, regla 13).
+   */
   porVencer: number | null;
   pausa: Pausa | null;
   /**
@@ -141,8 +144,9 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       pausa?.estado === 'pausa' ? { from: pausa.from, to: pausa.to, quitada: false } : pausa?.estado === 'usada' ? { from: pausa.from, to: pausa.to, quitada: pausa.quitada } : null;
     const fila = enFila(p, today);
     const dias = daysBetween(today, p.expiresOn);
-    // Con otro en fila detrás no se le avisa que vence: sigue el otro (como `paqueteVence`).
-    const porVencer = p.startsOn <= today && dias <= rules.venceAvisoDias && !pkgs.some((q) => q.followsId === p.id) ? dias : null;
+    // Como `sendExpiryNotices`: con otro en fila detrás no se le avisa que vence (sigue el otro), ni si ya no le quedan clases.
+    const avisa = p.startsOn <= today && dias <= rules.venceAvisoDias && (p.classes === null || p.balance > 0) && !pkgs.some((q) => q.followsId === p.id);
+    const porVencer = avisa ? dias : null;
     return {
       id: p.id,
       name: names.find((n) => n.id === p.id)?.name ?? '',

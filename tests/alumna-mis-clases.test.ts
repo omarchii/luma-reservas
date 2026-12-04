@@ -205,4 +205,17 @@ describe('Mis clases', () => {
     expect(paquetes.find((p) => p.id === a)?.porVencer).toBeNull();
     expect(paquetes.find((p) => p.id !== a)?.enFila).toBe(true);
   });
+
+  it('por vencer: sin clases que le queden no se avisa (como el aviso `paqueteVence`, regla 13); el Ilimitado sí', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    // Del 27 de octubre al 26 de noviembre, de 3 clases: las reserva las tres.
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3', startsOn: '2026-10-27' }, NOW);
+    for (const d of ['2026-11-24', '2026-11-25']) await book(db, alumna(ana), { studentId: ana, classId: await makeClass(db, studio, d, '18:00') }, NOW);
+    expect((await loadMisClases(db, ana, NOW)).paquetes[0].porVencer).toBe(3);
+    await book(db, alumna(ana), { studentId: ana, classId: await makeClass(db, studio, '2026-11-26', '18:00') }, NOW);
+    expect((await loadMisClases(db, ana, NOW)).paquetes[0]).toMatchObject({ quedan: 0, porVencer: null });
+    const vero = await makeStudent(db, 'Vero');
+    await grantPackage(db, SISTEMA, { studentId: vero, typeKey: 'ilimitado', startsOn: '2026-10-27' }, NOW);
+    expect((await loadMisClases(db, vero, NOW)).paquetes[0].porVencer).toBe(3);
+  });
 });

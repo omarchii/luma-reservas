@@ -171,7 +171,9 @@ describe('cambiar de clase', () => {
   it('el aviso de abajo', () => {
     expect(cambioToast({ date: '2026-11-23', time: '18:00', reformer: 3 }, '2026-11-23')).toBe('Listo: tu clase ahora es hoy a las 6:00 PM, lugar 3.');
     expect(cambioToast({ date: '2026-11-24', time: '07:00', reformer: 2 }, '2026-11-23')).toBe('Listo: tu clase ahora es mañana a las 7:00 AM, lugar 2.');
-    expect(cambioToast({ date: '2026-11-26', time: '07:00', reformer: 2 }, '2026-11-23')).toBe('Listo: tu clase ahora es el jue 26 nov a las 7:00 AM, lugar 2.');
+    // Como el dibujo: «el jueves 3», también si cae en otro mes.
+    expect(cambioToast({ date: '2026-11-26', time: '07:00', reformer: 2 }, '2026-11-23')).toBe('Listo: tu clase ahora es el jueves 26 a las 7:00 AM, lugar 2.');
+    expect(cambioToast({ date: '2026-12-03', time: '18:00', reformer: 5 }, '2026-11-30')).toBe('Listo: tu clase ahora es el jueves 3 a las 6:00 PM, lugar 5.');
   });
 });
 
@@ -242,9 +244,15 @@ describe('congelar: el calendario y el resumen (H14)', () => {
     expect(diasPausaTexto(7, 15)).toBe('días');
     expect(diasPausaTexto(15, 15)).toBe('días · el máximo');
     expect(venceriaTexto('2027-01-06')).toBe('Tu paquete vencería el 6 de enero.');
-    expect(regresanTexto([])).toBeNull();
-    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '18:00' }])).toBe('Tu clase del miércoles 2 regresa a tu paquete.');
-    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '18:00' }, { bookingId: 'b', date: '2026-12-04', time: '07:00' }])).toBe('Tus clases del miércoles 2 y viernes 4 regresan a tu paquete.');
+    const HOY = '2026-11-30';
+    expect(regresanTexto([], HOY)).toBeNull();
+    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '18:00' }], HOY)).toBe('Tu clase del miércoles 2 regresa a tu paquete.');
+    expect(regresanTexto([{ bookingId: 'a', date: HOY, time: '18:00' }], HOY)).toBe('Tu clase de hoy regresa a tu paquete.');
+    // Como el dibujo: «de hoy y del miércoles 2».
+    expect(regresanTexto([{ bookingId: 'b', date: '2026-12-02', time: '07:00' }, { bookingId: 'a', date: HOY, time: '18:00' }], HOY)).toBe('Tus clases de hoy y del miércoles 2 regresan a tu paquete.');
+    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '18:00' }, { bookingId: 'b', date: '2026-12-04', time: '07:00' }], HOY)).toBe('Tus clases del miércoles 2 y del viernes 4 regresan a tu paquete.');
+    // Dos clases el mismo día son dos clases.
+    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '07:00' }, { bookingId: 'b', date: '2026-12-02', time: '18:00' }], HOY)).toBe('Tus clases del miércoles 2 regresan a tu paquete.');
   });
 });
 

@@ -72,9 +72,9 @@ export function cambioPaqueteTexto(paquete: 'mismo' | 'siguiente' | 'otro'): str
   return paquete === 'siguiente' ? 'Se toma de tu siguiente paquete.' : paquete === 'otro' ? 'Se toma de tu otro paquete.' : null;
 }
 
-/** El aviso de «listo» de cambiar de clase. `today` es el día de Cancún, del servidor. */
+/** El aviso de «listo» de cambiar de clase: «…ahora es el jueves 3 a las 6:00 PM, lugar 5.», como el dibujo. `today` es el día de Cancún, del servidor. */
 export function cambioToast(c: { date: string; time: string; reformer: number }, today: string, paquete: 'mismo' | 'siguiente' | 'otro' = 'mismo'): string {
-  const cuando = c.date === today ? 'hoy' : c.date === addDays(today, 1) ? 'mañana' : `el ${lower(dayLabelShort(c.date))}`;
+  const cuando = c.date === today ? 'hoy' : c.date === addDays(today, 1) ? 'mañana' : `el ${diaYNumero(c.date)}`;
   const otro = cambioPaqueteTexto(paquete);
   return `Listo: tu clase ahora es ${cuando} a las ${timeLabel(c.time)}, lugar ${c.reformer}.${otro ? ` ${otro}` : ''}`;
 }
@@ -253,11 +253,14 @@ export function venceriaTexto(venceria: string): string {
   return `Tu paquete vencería el ${diaMesLargo(venceria)}.`;
 }
 
-/** Congelar (H14): las clases que regresarían; null si no hay. */
-export function regresanTexto(regresan: ReservaEnPausa[]): string | null {
-  const dias = [...new Set(regresan.map((r) => diaYNumero(r.date)))];
-  if (dias.length === 0) return null;
-  return dias.length === 1 ? `Tu clase del ${dias[0]} regresa a tu paquete.` : `Tus clases del ${enLista(dias)} regresan a tu paquete.`;
+/**
+ * Congelar (H14): las clases que regresarían; null si no hay. Como el dibujo: «Tu clase de hoy regresa…», «Tus clases de
+ * hoy y del miércoles 2 regresan…». Cuenta clases, no días: dos el mismo día son «Tus clases de hoy regresan…».
+ */
+export function regresanTexto(regresan: ReservaEnPausa[], today: string): string | null {
+  if (regresan.length === 0) return null;
+  const dias = [...new Set(regresan.map((r) => r.date))].sort().map((d) => (d === today ? 'de hoy' : `del ${diaYNumero(d)}`));
+  return regresan.length === 1 ? `Tu clase ${dias[0]} regresa a tu paquete.` : `Tus clases ${enLista(dias)} regresan a tu paquete.`;
 }
 
 /** Cambiar a otra clase (H10): le ganaron el lugar y el cambio se hizo con otro. */

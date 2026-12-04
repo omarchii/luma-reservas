@@ -6197,7 +6197,7 @@ Expected: FAIL.
 ```ts
     const dias = daysBetween(today, p.expiresOn);
     // Con otro en fila detrás no se le avisa que vence: sigue el otro (como `paqueteVence`).
-    const porVencer = p.startsOn <= today && dias <= rules.venceAvisoDias && !pkgs.some((q) => q.followsId === p.id) ? dias : null;
+    const porVencer = p.startsOn <= today && dias <= rules.venceAvisoDias && (p.classes === null || p.balance > 0) && !pkgs.some((q) => q.followsId === p.id) ? dias : null;
 ```
 
   y en el objeto que devuelve, después de `expiresOn: p.expiresOn,`, la línea `porVencer,`;
@@ -6331,9 +6331,13 @@ describe('congelar: el calendario y el resumen (H14)', () => {
     expect(diasPausaTexto(7, 15)).toBe('días');
     expect(diasPausaTexto(15, 15)).toBe('días · el máximo');
     expect(venceriaTexto('2027-01-06')).toBe('Tu paquete vencería el 6 de enero.');
-    expect(regresanTexto([])).toBeNull();
-    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '18:00' }])).toBe('Tu clase del miércoles 2 regresa a tu paquete.');
-    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '18:00' }, { bookingId: 'b', date: '2026-12-04', time: '07:00' }])).toBe('Tus clases del miércoles 2 y viernes 4 regresan a tu paquete.');
+    const HOY = '2026-11-30';
+    expect(regresanTexto([], HOY)).toBeNull();
+    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '18:00' }], HOY)).toBe('Tu clase del miércoles 2 regresa a tu paquete.');
+    expect(regresanTexto([{ bookingId: 'a', date: HOY, time: '18:00' }], HOY)).toBe('Tu clase de hoy regresa a tu paquete.');
+    expect(regresanTexto([{ bookingId: 'b', date: '2026-12-02', time: '07:00' }, { bookingId: 'a', date: HOY, time: '18:00' }], HOY)).toBe('Tus clases de hoy y del miércoles 2 regresan a tu paquete.');
+    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '18:00' }, { bookingId: 'b', date: '2026-12-04', time: '07:00' }], HOY)).toBe('Tus clases del miércoles 2 y del viernes 4 regresan a tu paquete.');
+    expect(regresanTexto([{ bookingId: 'a', date: '2026-12-02', time: '07:00' }, { bookingId: 'b', date: '2026-12-02', time: '18:00' }], HOY)).toBe('Tus clases del miércoles 2 regresan a tu paquete.');
   });
 });
 
@@ -6394,7 +6398,7 @@ export function cambioPaqueteTexto(paquete: 'mismo' | 'siguiente' | 'otro'): str
 
 /** El aviso de «listo» de cambiar de clase. `today` es el día de Cancún, del servidor. */
 export function cambioToast(c: { date: string; time: string; reformer: number }, today: string, paquete: 'mismo' | 'siguiente' | 'otro' = 'mismo'): string {
-  const cuando = c.date === today ? 'hoy' : c.date === addDays(today, 1) ? 'mañana' : `el ${lower(dayLabelShort(c.date))}`;
+  const cuando = c.date === today ? 'hoy' : c.date === addDays(today, 1) ? 'mañana' : `el ${diaYNumero(c.date)}`;
   const otro = cambioPaqueteTexto(paquete);
   return `Listo: tu clase ahora es ${cuando} a las ${timeLabel(c.time)}, lugar ${c.reformer}.${otro ? ` ${otro}` : ''}`;
 }
@@ -6553,11 +6557,11 @@ export function venceriaTexto(venceria: string): string {
   return `Tu paquete vencería el ${diaMesLargo(venceria)}.`;
 }
 
-/** Congelar (H14): las clases que regresarían; null si no hay. */
-export function regresanTexto(regresan: ReservaEnPausa[]): string | null {
-  const dias = [...new Set(regresan.map((r) => diaYNumero(r.date)))];
-  if (dias.length === 0) return null;
-  return dias.length === 1 ? `Tu clase del ${dias[0]} regresa a tu paquete.` : `Tus clases del ${enLista(dias)} regresan a tu paquete.`;
+/** Congelar (H14): las clases que regresarían; null si no hay. «de hoy» y «del miércoles 2», como el dibujo; cuenta clases, no días. */
+export function regresanTexto(regresan: ReservaEnPausa[], today: string): string | null {
+  if (regresan.length === 0) return null;
+  const dias = [...new Set(regresan.map((r) => r.date))].sort().map((d) => (d === today ? 'de hoy' : `del ${diaYNumero(d)}`));
+  return regresan.length === 1 ? `Tu clase ${dias[0]} regresa a tu paquete.` : `Tus clases ${enLista(dias)} regresan a tu paquete.`;
 }
 
 /** Cambiar a otra clase (H10): le ganaron el lugar y el cambio se hizo con otro. */
@@ -6724,6 +6728,7 @@ git commit -m "Plan del 2d: el servidor de las pantallas está listo (tareas 18 
 9. **`metasDe(tomadas, metas, lista = [])`**: la clase de cada meta sale de la lista que ya lee `loadCamino`; el tipo compartido es `ClaseDeMeta` en `camino.ts`, que usa también `Celebracion`.
 10. **`MiPaquete.porVencer`** es null también si tiene otro en fila detrás (como los avisos `paqueteVence`). `pausaUsada`, `enFila` y `puedeCongelar` los deja la tarea 19 o 20; la 24 no los toca.
 11. **Textos nuevos de la corrección del 2026-12-04:** `pausaAceptadaTexto(from, to)` (C3), `usadaTexto({ from, to, quitada })` (C10) y `cambioPaqueteTexto(paquete)`, que `cambioToast(c, today, paquete)` suma al aviso de «listo» (regla nueva de cambiar de clase).
+12. **Arreglos de la revisión de la tarea 24 (2026-12-04):** `regresanTexto(regresan, today)` dice «de hoy» y une con «y del» («Tus clases de hoy y del miércoles 2 regresan…»), como el dibujo, y cuenta clases, no días (la tarea 16 le pasa `today`); `cambioToast` dice «el jueves 3», como el dibujo (antes «el jue 3 dic»; la prueba de la tarea 11 quedó con la forma vieja en su texto); `MiPaquete.porVencer` es null también si al paquete ya no le quedan clases (como `sendExpiryNotices`, regla 13).
 
 #### Dudas (fragmento B)
 
@@ -11360,7 +11365,7 @@ export function resumenPausa(p: PaqueteCongelable, sel: Seleccion, today: string
   if (sel.to === null) return { paso: 'ultimo', desde: diaLargo(sel.from) };
   const pv = pausaPreview({ pkg: p, from: sel.from, to: sel.to, today, usedDays: p.diasUsados, hasOpen: false, reservas: p.reservas, usada: p.usada, enFila: p.enFila }, { pausaDiasMax });
   if (!pv.ok) return { paso: 'problema', texto: pv.problema };
-  return { paso: 'listo', dias: pv.dias, maximo: pv.dias === pausaDiasMax, rango: rangoTexto(sel.from, sel.to), venceria: diaMesLargo(pv.venceria), regresan: regresanTexto(pv.regresan) };
+  return { paso: 'listo', dias: pv.dias, maximo: pv.dias === pausaDiasMax, rango: rangoTexto(sel.from, sel.to), venceria: diaMesLargo(pv.venceria), regresan: regresanTexto(pv.regresan, today) };
 }
 
 /** Lo que dice debajo del botón apagado; null si ya se puede enviar. */
@@ -12162,7 +12167,7 @@ La tarea 12 ya dejó en `scripts/e2e-prepare.ts` el bloque del 2d (`alumnaDe`, `
       const desde = addDays(claseFecha, -1);
       datos2d[ancho] = {
         cambio: { bookingId: deja.bookingId, llena: casiLlena, libre: fechas[10 + i] },
-        pausa: { desde: diaLargo(desde), hasta: diaLargo(addDays(claseFecha, 2)), lejos: diaLargo(addDays(desde, 15)), regresa: regresanTexto([{ bookingId: '', date: claseFecha, time: '' }]) },
+        pausa: { desde: diaLargo(desde), hasta: diaLargo(addDays(claseFecha, 2)), lejos: diaLargo(addDays(desde, 15)), regresa: regresanTexto([{ bookingId: '', date: claseFecha, time: '' }], hoy) },
       };
     }
 
