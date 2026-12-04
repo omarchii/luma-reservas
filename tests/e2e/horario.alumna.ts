@@ -110,3 +110,22 @@ test.describe('Una dirección con datos que no son de nadie', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Solo las clases de' })).toHaveCount(0);
   });
 });
+
+test.describe('La semana por páginas', () => {
+  test.use({ storageState: ALUMNA });
+  test('la semana va por páginas, con flechas', async ({ page }) => {
+    await visit(page, '/?vista=semana');
+    await expect(page.getByText('Esta semana', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
+    const siguiente = page.getByRole('button', { name: 'Semana siguiente' });
+    // En domingo la ventana cabe en una sola semana: no hay a dónde ir.
+    test.skip(await siguiente.isDisabled(), 'La ventana cabe en una sola semana (hoy es domingo)');
+    await siguiente.click();
+    await expect(page.getByText('La semana que sigue', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/semana=1/);
+    // La nota solo sale si quedan días por abrir (en sábado la semana que sigue cabe entera).
+    const sinAbrir = await page.getByRole('region', { name: 'Las clases de la semana' }).locator('.opacity-40').count();
+    if (sinAbrir > 0) await expect(page.getByText(/Los días que faltan se abren \d+ días antes de cada clase\./).filter({ visible: true })).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+});

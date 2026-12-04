@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
 import { aButton } from '@/components/alumna/button';
@@ -12,6 +12,7 @@ import { CoachCaritas, CoachViendo } from './coach-filter';
 import { DayList } from './day-list';
 import { DayStrip } from './day-strip';
 import { useHorarioParam } from './params';
+import { semanas, type Semana } from './semanas';
 import { ViewToggle } from './view-toggle';
 import { WeekGrid } from './week-grid';
 
@@ -29,12 +30,32 @@ type Props = {
   level: 1 | 2;
 };
 
+function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: number; total: number; onChange: (n: number) => void }) {
+  const flecha = (dir: -1 | 1) => (
+    <button type="button" aria-label={dir < 0 ? 'Semana anterior' : 'Semana siguiente'} disabled={dir < 0 ? pagina === 0 : pagina >= total - 1} onClick={() => onChange(pagina + dir)} className="grid size-11 place-items-center rounded-full bg-(--a-card) outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:opacity-35">
+      {dir < 0 ? <ChevronLeft aria-hidden className="size-[18px]" strokeWidth={1.8} /> : <ChevronRight aria-hidden className="size-[18px]" strokeWidth={1.8} />}
+    </button>
+  );
+  return (
+    <div className="flex items-center justify-between gap-3 lg:justify-start lg:gap-4">
+      {flecha(-1)}
+      <b aria-live="polite" className="font-medium">{semana.nombre}</b>
+      {flecha(1)}
+    </div>
+  );
+}
 
 /** El horario (spec, sección 5): Día o Semana, el día elegido y el filtro de coach, todo en la dirección. */
 export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level }: Props) {
   const [vistaParam, setVista] = useHorarioParam('vista');
   const [diaParam, setDia] = useHorarioParam('dia');
   const [coachParam] = useHorarioParam('coach');
+  // Antes del `if (!day)`: un hook después de un `return` rompe react-hooks/rules-of-hooks.
+  const [semanaParam, setSemana] = useHorarioParam('semana');
+  const paginas = semanas(horario);
+  const base = paginas.findIndex((s) => s.cols.some((c) => c.date === (diaParam ?? dia ?? horario.today)));
+  const pagina = Math.min(Math.max(semanaParam !== null ? Number(semanaParam) || 0 : Math.max(base, 0), 0), Math.max(paginas.length - 1, 0));
+  const semana = paginas[pagina];
   // Un `?coach=` que no es de ninguna coach del horario se ignora: no atenúa nada.
   const coach = horario.coaches.some((c) => c.id === coachParam) ? coachParam : null;
   const vista: ScheduleView | null = vistaParam === 'dia' || vistaParam === 'semana' ? vistaParam : inicial;
@@ -74,13 +95,13 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   };
 
   const titulo = (v: ScheduleView) => {
-    const t = v === 'semana' ? horario.week : { eyebrow: day.month, title: day.title };
+    const t = v === 'semana' && semana ? { eyebrow: semana.eyebrow, title: semana.titulo, rango: semana.rango } : { eyebrow: day.month, title: day.title, rango: horario.range };
     return (
       <div className="flex items-end justify-between gap-3 lg:gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <p className={ET}>
             <span className="lg:hidden">{t.eyebrow}</span>
-            <span className="hidden lg:inline">{horario.range}</span>
+            <span className="hidden lg:inline">{t.rango}</span>
           </p>
           <H className={cn('font-heading text-[27px] leading-[1.1] tracking-[-0.025em]', level === 2 && 'lg:text-[28px] lg:tracking-normal')}>
             <span className="lg:hidden">{t.title}</span>
@@ -100,7 +121,12 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
       <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} />
     </>
   );
-  const porSemana = <WeekGrid horario={horario} coach={coach} href={href} selectedId={selectedId} />;
+  const porSemana = semana ? (
+    <>
+      <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} />
+      <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} abreDias={horario.abreDias} />
+    </>
+  ) : null;
 
   if (vista) {
     return (

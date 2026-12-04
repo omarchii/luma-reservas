@@ -24,3 +24,20 @@ export const DOW = DIAS.map((d) => d.slice(0, 3).toUpperCase());
 export function weekdayDateLabel(iso: string): string {
   return `${DIAS[weekdayOf(iso)]} ${birthdayLabel(iso)}`;
 }
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const parts = (date: string) => date.split('-').map(Number) as [number, number, number];
+
+/** «30 nov – 5 dic»; en el mismo mes, «7 – 12 dic». */
+export function rangeLabel(first: string, last: string): string {
+  const [, m1, d1] = parts(first);
+  const [, m2, d2] = parts(last);
+  return m1 === m2 ? `${d1} – ${d2} ${MES_CORTO[m2 - 1]}` : `${d1} ${MES_CORTO[m1 - 1]} – ${d2} ${MES_CORTO[m2 - 1]}`;
+}
+
+/** Arriba del cuadro de la semana en celular: «Noviembre y diciembre» y «Semana del 30 al 5». */
+export function weekTitle(first: string, last: string): { eyebrow: string; title: string } {
+  const [, m1, d1] = parts(first);
+  const [, m2, d2] = parts(last);
+  return { eyebrow: m1 === m2 ? cap(MESES[m1 - 1]) : `${cap(MESES[m1 - 1])} y ${MESES[m2 - 1]}`, title: `Semana del ${d1} al ${d2}` };
+}
