@@ -3,7 +3,7 @@ import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, fitsSam
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
-const pkg = (over: Partial<PackageView> = {}): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-11-30', balance: 5, pauses: [], ...over });
+const pkg = (over: Partial<PackageView> = {}): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-11-30', balance: 5, pauses: [], followsId: null, validityDays: 29, ...over });
 
 describe('qué paquete se usa (reglas 1 y 2)', () => {
   it('cubre la fecha entre su inicio y su vencimiento, los dos incluidos', () => {

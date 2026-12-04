@@ -130,7 +130,14 @@ export async function lockStudent(tx: Tx, studentId: string) {
 /** Los paquetes de la alumna con su saldo (la suma de sus movimientos) y sus pausas aceptadas. */
 export async function loadPackages(db: DbOrTx, studentId: string): Promise<PackageView[]> {
   const pkgs = await db
-    .select({ id: studentPackage.id, classes: studentPackage.classes, startsOn: studentPackage.startsOn, expiresOn: studentPackage.expiresOn })
+    .select({
+      id: studentPackage.id,
+      classes: studentPackage.classes,
+      startsOn: studentPackage.startsOn,
+      expiresOn: studentPackage.expiresOn,
+      followsId: studentPackage.followsId,
+      validityDays: studentPackage.validityDays,
+    })
     .from(studentPackage)
     .where(eq(studentPackage.studentId, studentId));
   if (pkgs.length === 0) return [];

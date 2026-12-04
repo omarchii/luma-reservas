@@ -67,7 +67,9 @@ describe('lo que leen las reglas', () => {
       { packageId: id, studentId: sofia, fromDate: '2026-12-01', toDate: '2026-12-03', reason: 'viaje', status: 'aceptada' },
       { packageId: id, studentId: sofia, fromDate: '2026-12-10', toDate: '2026-12-11', reason: 'viaje', status: 'retirada' },
     ]);
-    expect(await loadPackages(db, sofia)).toEqual([{ id, classes: 12, startsOn: '2026-11-23', expiresOn: '2026-12-23', balance: 12, pauses: [{ from: '2026-12-01', to: '2026-12-03' }] }]);
+    expect(await loadPackages(db, sofia)).toEqual([
+      { id, classes: 12, startsOn: '2026-11-23', expiresOn: '2026-12-23', balance: 12, pauses: [{ from: '2026-12-01', to: '2026-12-03' }], followsId: null, validityDays: 30 },
+    ]);
   });
 });
 

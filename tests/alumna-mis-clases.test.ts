@@ -12,7 +12,7 @@ import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } 
 import { createTestDb } from './helpers/db';
 
 const NOW = at('2026-11-23', '10:00');
-const p = (o: Partial<PackageView>): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-12-15', balance: 3, pauses: [], ...o });
+const p = (o: Partial<PackageView>): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-12-15', balance: 3, pauses: [], followsId: null, validityDays: 44, ...o });
 
 describe('sus paquetes vigentes: primero los que sirven hoy, luego la regla 1 (lectura 6)', () => {
   it('primero los que tienen clases, del que vence primero; después los que ya no tienen; los vencidos no', () => {

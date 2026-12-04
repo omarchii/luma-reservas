@@ -34,6 +34,7 @@ export async function grantPackage(db: Db, actor: StudioActor, input: { studentI
         classes: type.classes,
         startsOn,
         expiresOn: addDays(startsOn, type.validityDays),
+        validityDays: type.validityDays,
         origin: actor.kind === 'equipo' ? 'recepcion' : 'script',
         createdBy: actor.kind === 'equipo' ? actor.id : null,
       })

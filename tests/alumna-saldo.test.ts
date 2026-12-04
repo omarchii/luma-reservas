@@ -9,7 +9,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
-const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-01', expiresOn: '2026-12-30', balance: 7, pauses: [], ...o });
+const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-01', expiresOn: '2026-12-30', balance: 7, pauses: [], followsId: null, validityDays: 59, ...o });
 const HOY = '2026-11-30';
 
 describe('el saldo', () => {

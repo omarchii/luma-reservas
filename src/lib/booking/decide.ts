@@ -13,6 +13,10 @@ export type PackageView = {
   expiresOn: string;
   balance: number;
   pauses: { from: string; to: string }[];
+  /** El paquete al que espera en fila (regla 1), o null. */
+  followsId: string | null;
+  /** Los días de su vigencia: el vencimiento de uno en fila es su inicio más estos días. */
+  validityDays: number;
 };
 
 /** ¿El paquete sirve para una clase de esa fecha? Dentro de su vigencia y fuera de sus pausas. */
