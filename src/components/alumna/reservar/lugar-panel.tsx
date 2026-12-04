@@ -52,7 +52,12 @@ export function useReservar(clase: Clase) {
       const r = await reservarAction({ classId: clase.id, reformerId: chosen }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, offline: true }));
       if (!r.ok) {
         if ('offline' in r) setOffline(true);
-        else setError(r.message);
+        else {
+          setError(r.message);
+          // Algo cambió en la clase o en su paquete: se vuelve a leer la página y, si la clase ya no se puede reservar,
+          // la hoja y la columna pasan a su razón (`clase.razon`).
+          router.refresh();
+        }
         return;
       }
       if (r.data.kind === 'tomado') {

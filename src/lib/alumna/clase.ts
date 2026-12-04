@@ -32,7 +32,6 @@ export type Credit =
    */
   | { kind: 'sin'; reason: NoCreditReason; text: string; paquetes: boolean; frase: string; accion: CreditAccion };
 
-/** Lo que pinta Elegir lugar. */
 /**
  * Por qué ya no se puede reservar (lectura 28), para pintarlo: `empezo` ya empezó, `cerro` las reservas cerraron antes
  * de empezar (`cierraMinutos`), `abre` todavía no se abre, `quito` el estudio la canceló, `mia` ya tiene lugar, `llena`
@@ -40,6 +39,7 @@ export type Credit =
  */
 export type Razon = 'empezo' | 'cerro' | 'abre' | 'quito' | 'mia' | 'llena';
 
+/** Lo que pinta Elegir lugar. */
 export type Clase = {
   id: string;
   date: string;

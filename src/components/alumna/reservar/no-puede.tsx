@@ -42,7 +42,7 @@ export function NoPuedeLead({ t }: { t: Texto }) {
     <>
       {t.lead.map((l) => (
         <span key={l} className="block">
-          {l.replace(/ (\d)/g, ' $1')}
+          {l.replace(/ (\d)/g, '\u00a0$1')}
         </span>
       ))}
     </>
