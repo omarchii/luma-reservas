@@ -8,7 +8,7 @@ import { db } from '@/db';
 import { loadClase } from '@/lib/alumna/clase';
 import { noClassesNoticeDue } from '@/lib/alumna/preferencias';
 import { getAlumna } from '@/lib/alumna/session';
-import { lastPackage, noClassesLead, palomitas } from '@/lib/alumna/sin-clases';
+import { lastPackage, noClassesLead, palomitas, vencioTexto } from '@/lib/alumna/sin-clases';
 import { isUuid } from '@/lib/validation';
 import { HorarioConCuenta } from '../../horario-con-cuenta';
 
@@ -30,7 +30,8 @@ export default async function ClasePage({ params }: { params: Promise<{ id: stri
   // veces, el botón apagado. Quien nunca ha tenido paquete no lo ve (corrección 3, aprobada por el usuario).
   if (!clase.closed && clase.credit.kind === 'sin' && clase.credit.reason === 'terminado' && (await noClassesNoticeDue(db, alumna.id))) {
     const last = await lastPackage(db, alumna.id, new Date());
-    return <HorarioConCuenta alumna={alumna} dia={clase.date} overlay={<SinClasesAviso lead={noClassesLead(last)} palomitas={palomitas(last)} dia={clase.date} />} />;
+    const vencio = vencioTexto(last);
+    return <HorarioConCuenta alumna={alumna} dia={clase.date} overlay={<SinClasesAviso lead={noClassesLead(last)} palomitas={vencio ? null : palomitas(last)} vencio={vencio} dia={clase.date} />} />;
   }
   return <HorarioConCuenta alumna={alumna} dia={clase.date} selectedId={clase.id} rail={<LugarRail clase={clase} />} railLabel="Tu reserva" overlay={<LugarSheet clase={clase} />} />;
 }

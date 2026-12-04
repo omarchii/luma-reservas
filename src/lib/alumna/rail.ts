@@ -15,11 +15,14 @@ import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
 export type Proxima = { classId: string; day: DayParts; time: string; coach: CoachView; reformer: number };
 export type Rail = { proxima: Proxima | null; /** Las demás que tiene esta semana (hoy a 6 días). */ mas: number; tomadas: number; metas: number[] };
 
-/** Abajo de las metas: cuánto le falta para la siguiente. */
+/** Abajo de las metas (`camino2c` de mas-2c.js; lectura 31). */
 export function caminoTexto(tomadas: number, metas: number[]): string {
   const { siguiente, faltan } = metasDe(tomadas, metas);
-  if (siguiente === null) return `Llegaste a tu meta de ${metas.at(-1)} clases.`;
-  return `${faltan === 1 ? 'Te falta 1' : `Te faltan ${faltan}`} para llegar a tu ${siguiente === metas[0] ? 'primera' : 'siguiente'} meta.`;
+  const ultima = metas.at(-1)!;
+  if (siguiente === null) return tomadas === ultima ? `¡Llegaste a ${ultima} clases! ¡Qué constancia!` : `Más de ${ultima} clases. ¡Qué constancia!`;
+  if (metas.includes(tomadas)) return `¡Llegaste a ${tomadas} ${tomadas === 1 ? 'clase' : 'clases'}! Tu siguiente meta: ${siguiente}.`;
+  const faltanTxt = faltan === 1 ? 'Te falta 1' : `Te faltan ${faltan}`;
+  return tomadas === 0 ? `${faltanTxt} para llegar a tu primera meta.` : `${faltanTxt} para llegar a ${siguiente}.`;
 }
 
 /** Su próxima clase y cuántas más tiene esta semana (lo que usan la columna del horario y Tu cuenta). */

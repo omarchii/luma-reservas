@@ -47,12 +47,14 @@ type Props = {
   lead: string;
   /** Las palomitas de computadora, o null para el aro. */
   palomitas: { total: number; tomadas: number } | null;
+  /** Computadora: «Venció el 28 de noviembre. Elige el siguiente…» si el paquete venció con clases sin usar (entonces no hay palomitas), o null. */
+  vencio: string | null;
   /** El día de la clase: «Ahora no» regresa al horario en ese día, con el filtro de coach que tenía. */
   dia: string;
 };
 
 /** «Sin clases: el aviso» (96FYU… y renglón 15), una vez cada vez que se le acaban. Al enseñarse, se anota que ya salió. */
-export function SinClasesAviso({ lead, palomitas, dia }: Props) {
+export function SinClasesAviso({ lead, palomitas, vencio, dia }: Props) {
   const router = useRouter();
   const [coach] = useHorarioParam('coach');
   const desktop = useDesktop();
@@ -71,15 +73,16 @@ export function SinClasesAviso({ lead, palomitas, dia }: Props) {
   return (
     <AModal open={open} onClose={ahoraNo} className="lg:w-[440px]">
       <div className="flex flex-col items-center gap-4 px-5 pt-7 pb-4 text-center text-[15px] lg:px-9 lg:pt-9 lg:pb-6 lg:text-[17px]">
-        <Aro className={palomitas ? 'lg:hidden' : undefined} />
+        {/* Con «venció» (`fin2c`, «suave») en computadora no hay palomitas ni cuenta: nada arriba del título. */}
+        <Aro className={palomitas || vencio ? 'lg:hidden' : undefined} />
         {palomitas ? <Palomitas {...palomitas} className="hidden lg:flex" /> : null}
         <div className="flex flex-col gap-2">
           <AModalTitle className="font-heading text-[24px] leading-[1.1] tracking-normal lg:text-[28px]">
             <span className="lg:hidden">Uy, se acabaron tus clases.</span>
-            <span className="hidden lg:inline">¿Lista para otra ronda?</span>
+            <span className="hidden lg:inline">{vencio ? 'Tu paquete venció.' : '¿Lista para otra ronda?'}</span>
           </AModalTitle>
-          {/* El texto es solo de celular: en computadora no se ve, así que tampoco se lee. */}
-          {desktop === false ? <AModalDescription className="text-(--a-txt2)">{lead}</AModalDescription> : null}
+          {/* En computadora no hay texto, salvo el de «venció»; el de celular no se ve ahí, así que tampoco se lee. */}
+          {desktop === false ? <AModalDescription className="text-(--a-txt2)">{lead}</AModalDescription> : vencio ? <AModalDescription className="text-(--a-txt2)">{vencio}</AModalDescription> : null}
         </div>
         {/* El 3 pone aquí «Tu último paquete» con «Comprar otro igual» (96FYU…; renglón 15 de computadora, en tarjeta blanca). */}
         <div className="flex w-full flex-col items-center gap-2">

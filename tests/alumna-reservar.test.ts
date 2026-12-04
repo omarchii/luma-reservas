@@ -6,7 +6,7 @@ import { booking, reformer, studentPackage, waitlistEntry } from '@/db/schema';
 import { loadHecha, quedanDe } from '@/lib/alumna/hecha';
 import { markNoClassesNotice, noClassesNoticeDue, readPreferences, saveScheduleView } from '@/lib/alumna/preferencias';
 import { reservar } from '@/lib/alumna/reservar';
-import { lastPackage, noClassesLead, palomitas } from '@/lib/alumna/sin-clases';
+import { lastPackage, noClassesLead, palomitas, vencioTexto } from '@/lib/alumna/sin-clases';
 import { book } from '@/lib/booking/book';
 import { ClassFullError, balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
@@ -207,23 +207,32 @@ describe('Día o Semana, y el aviso de «sin clases»', () => {
     const lucia = await makeStudent(db, 'Lucía');
     expect(await lastPackage(db, lucia, NOW)).toBeNull();
     await grantPackage(db, SISTEMA, { studentId: lucia, typeKey: '3', startsOn: '2026-10-01' }, NOW);
-    expect(await lastPackage(db, lucia, NOW)).toEqual({ name: '3 clases', classes: 3, used: 0, expired: true });
+    expect(await lastPackage(db, lucia, NOW)).toEqual({ name: '3 clases', classes: 3, used: 0, expired: true, expiresOn: expect.stringMatching(/^2026-\d\d-\d\d$/) });
+  });
+
+  it('«Tu paquete venció» solo si venció con clases sin usar', () => {
+    const msg = 'Venció el 28 de noviembre. Elige el siguiente y aparta tu lugar.';
+    expect(vencioTexto({ name: '8 clases', classes: 8, used: 3, expired: true, expiresOn: '2026-11-28' })).toBe(msg);
+    expect(vencioTexto({ name: '8 clases', classes: 8, used: 8, expired: true, expiresOn: '2026-11-28' })).toBeNull();
+    expect(vencioTexto({ name: 'Ilimitado', classes: null, used: 0, expired: true, expiresOn: '2026-11-28' })).toBe(msg);
+    expect(vencioTexto({ name: '8 clases', classes: 8, used: 3, expired: false, expiresOn: '2026-12-28' })).toBeNull();
+    expect(vencioTexto(null)).toBeNull();
   });
 
   it.each([
     [null, 'Todavía no tienes clases. Cuando quieras compras más y apartas tu lugar.'],
-    [{ name: '8 clases', classes: 8, used: 8, expired: false }, 'Tu paquete de 8 clases se terminó. Cuando quieras compras más y apartas tu lugar.'],
-    [{ name: '8 clases', classes: 8, used: 5, expired: true }, 'Tu paquete de 8 clases venció. Cuando quieras compras más y apartas tu lugar.'],
-    [{ name: 'Clase suelta', classes: 1, used: 1, expired: false }, 'Ya tomaste tu clase. Cuando quieras compras más y apartas tu lugar.'],
-    [{ name: 'Ilimitado', classes: null, used: 0, expired: true }, 'Tu Ilimitado se terminó. Cuando quieras compras más y apartas tu lugar.'],
+    [{ name: '8 clases', classes: 8, used: 8, expired: false, expiresOn: '2026-11-28' }, 'Tu paquete de 8 clases se terminó. Cuando quieras compras más y apartas tu lugar.'],
+    [{ name: '8 clases', classes: 8, used: 5, expired: true, expiresOn: '2026-11-28' }, 'Tu paquete de 8 clases venció. Cuando quieras compras más y apartas tu lugar.'],
+    [{ name: 'Clase suelta', classes: 1, used: 1, expired: false, expiresOn: '2026-11-28' }, 'Ya tomaste tu clase. Cuando quieras compras más y apartas tu lugar.'],
+    [{ name: 'Ilimitado', classes: null, used: 0, expired: true, expiresOn: '2026-11-28' }, 'Tu Ilimitado se terminó. Cuando quieras compras más y apartas tu lugar.'],
   ] as const)('el texto del aviso para %j', (last, text) => {
     expect(noClassesLead(last)).toBe(text);
   });
 
   it('las palomitas, solo con un paquete de 2 a 16 clases', () => {
-    expect(palomitas({ name: '8 clases', classes: 8, used: 8, expired: false })).toEqual({ total: 8, tomadas: 8 });
-    expect(palomitas({ name: 'Ilimitado', classes: null, used: 0, expired: true })).toBeNull();
-    expect(palomitas({ name: 'Clase suelta', classes: 1, used: 1, expired: false })).toBeNull();
+    expect(palomitas({ name: '8 clases', classes: 8, used: 8, expired: false, expiresOn: '2026-11-28' })).toEqual({ total: 8, tomadas: 8 });
+    expect(palomitas({ name: 'Ilimitado', classes: null, used: 0, expired: true, expiresOn: '2026-11-28' })).toBeNull();
+    expect(palomitas({ name: 'Clase suelta', classes: 1, used: 1, expired: false, expiresOn: '2026-11-28' })).toBeNull();
     expect(palomitas(null)).toBeNull();
   });
 });

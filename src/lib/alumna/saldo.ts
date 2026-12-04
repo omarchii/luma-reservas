@@ -48,9 +48,9 @@ export function saldoTexto(s: Saldo): SaldoTexto {
     case 'ilimitado':
       return { big: '∞', title: 'Ilimitado', sub: `vence ${dayMonth(s.vence)}` };
     case 'terminado':
-      return { big: 0, title: 'clases te quedan', sub: 'Tu paquete se terminó' };
+      return { big: 0, title: 'clases te quedan', sub: 'Se terminó' };
     default:
-      return { big: 0, title: 'clases te quedan', sub: 'Aún sin paquete' };
+      return { big: 0, title: 'Aún sin paquete', sub: 'Elige el tuyo' };
   }
 }
 

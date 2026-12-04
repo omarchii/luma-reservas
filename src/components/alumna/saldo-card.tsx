@@ -25,7 +25,8 @@ export function SaldoCard({ texto, className }: { texto: SaldoTexto; className?:
       </span>
       <span data-saldo-texto className="flex min-w-0 flex-col gap-0.5 text-sm leading-[1.3] whitespace-nowrap">
         <b className="font-medium">
-          <span className="sr-only">{big} </span>
+          {/* «Aún sin paquete» se lee sin el 0. */}
+          {title === 'Aún sin paquete' ? null : <span className="sr-only">{big} </span>}
           {title}
         </b>
         <span className="leading-[1.45] text-(--a-txt2)">{sub}</span>

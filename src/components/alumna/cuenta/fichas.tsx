@@ -13,7 +13,8 @@ export function PaqueteFichas({ saldo, className }: { saldo: Saldo; className?: 
   const { big, title, sub } = saldoTexto(saldo);
   const fichas = saldoFichas(saldo);
   const sinPaquete = saldo.kind === 'nunca' || saldo.kind === 'terminado';
-  const nombre = `Tu paquete: ${big === '∞' ? 'Ilimitado' : `${big} ${title}`}, ${sub}. Ver paquetes`;
+  // Sin paquete, sin el 0: «Tu paquete: aún sin paquete. Elige el tuyo» (como `aria` de tu-paquete.ts).
+  const nombre = saldo.kind === 'nunca' ? 'Tu paquete: aún sin paquete. Elige el tuyo. Ver paquetes' : `Tu paquete: ${big === '∞' ? 'Ilimitado' : `${big} ${title}`}, ${sub}. Ver paquetes`;
   return (
     <Link
       href="/paquetes"

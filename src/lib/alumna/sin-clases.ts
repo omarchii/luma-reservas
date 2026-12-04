@@ -3,9 +3,10 @@ import type { DbOrTx } from '@/db';
 import { studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { studioDate } from '@/lib/booking/time';
+import { MESES } from './fechas';
 
 /** Su último paquete (el que vence al último), para el aviso de «sin clases». */
-export type LastPackage = { name: string; classes: number | null; /** Las que usó. */ used: number; expired: boolean };
+export type LastPackage = { name: string; classes: number | null; /** Las que usó. */ used: number; expired: boolean; /** El día en que vence ("2026-11-28"). */ expiresOn: string };
 
 export async function lastPackage(db: DbOrTx, studentId: string, now: Date): Promise<LastPackage | null> {
   const pkgs = await loadPackages(db, studentId);
@@ -13,7 +14,15 @@ export async function lastPackage(db: DbOrTx, studentId: string, now: Date): Pro
   const [p] = [...pkgs].sort((a, b) => b.expiresOn.localeCompare(a.expiresOn));
   const [row] = await db.select({ name: studentPackage.name }).from(studentPackage).where(eq(studentPackage.id, p.id));
   // Vencido como en el saldo: `expiresOn < hoy` (el día que vence todavía cuenta).
-  return { name: row.name, classes: p.classes, used: p.classes === null ? 0 : Math.max(0, p.classes - p.balance), expired: p.expiresOn < studioDate(now) };
+  return { name: row.name, classes: p.classes, used: p.classes === null ? 0 : Math.max(0, p.classes - p.balance), expired: p.expiresOn < studioDate(now), expiresOn: p.expiresOn };
+}
+
+/** Computadora: si su paquete venció con clases sin usar, sin palomitas ni cuenta (`fin2c`, «suave»); null si no. */
+export function vencioTexto(last: LastPackage | null): string | null {
+  if (!last || !last.expired) return null;
+  if (last.classes !== null && last.used >= last.classes) return null;
+  const [, m, d] = last.expiresOn.split('-').map(Number);
+  return `Venció el ${d} de ${MESES[m - 1]}. Elige el siguiente y aparta tu lugar.`;
 }
 
 const TAIL = ' Cuando quieras compras más y apartas tu lugar.';
