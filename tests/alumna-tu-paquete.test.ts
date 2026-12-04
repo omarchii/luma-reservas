@@ -13,7 +13,8 @@ import { createTestDb } from './helpers/db';
 const HOY = '2026-11-30';
 const rules = { venceAvisoDias: 5 };
 const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-15', expiresOn: '2026-12-30', balance: 7, pauses: [], ...o });
-const pausa = (from: string, to: string): Pausa => ({ estado: 'pausa', requestId: 'r', from, to, vence: '2026-12-30', reservas: [] });
+/** Una pausa aceptada: la trae el paquete (`loadPackages`), no `loadPausas`. */
+const enPausa = (from: string, to: string, o: Partial<PackageView> = {}) => pkg({ pauses: [{ from, to }], ...o });
 const revision = (from: string, to: string): Pausa => ({ estado: 'revision', requestId: 'r', from, to, dias: 8, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-07', reservas: [] });
 const vista = (pkgs: PackageView[], pz: [string, Pausa][] = []) => tuPaqueteVista(tuPaquete(pkgs, new Map(pz), HOY, rules), HOY);
 const ids = (v: ReturnType<typeof vista>) => v.pie.map((a) => a.id);
@@ -44,7 +45,7 @@ describe('tu paquete en el boleto', () => {
   });
 
   it('en pausa: «Sigue» el día después de la pausa, con el copo y «Quitar la pausa»', () => {
-    const v = vista([pkg({})], [['p1', pausa('2026-11-28', '2026-12-15')]]);
+    const v = vista([enPausa('2026-11-28', '2026-12-15')]);
     expect(v).toMatchObject({ big: 7, titulo: 'clases, en pausa', sub: 'Sigue el 16 dic', copo: true, apagado: true, resumen: 'En pausa · sigue el 16 dic' });
     expect(v.pie.map((a) => [a.label, a.href])).toEqual([
       ['Ver movimientos', '/paquetes?ver=movimientos'],
@@ -53,11 +54,27 @@ describe('tu paquete en el boleto', () => {
   });
 
   it('la pausa que termina hoy todavía es pausa; sigue mañana', () => {
-    expect(vista([pkg({})], [['p1', pausa('2026-11-25', HOY)]])).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 1 dic' });
+    expect(vista([enPausa('2026-11-25', HOY)])).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 1 dic' });
+  });
+
+  it('una pausa que ya pasó no cuenta; con dos, la que corre', () => {
+    expect(vista([enPausa('2026-11-20', '2026-11-25')])).toMatchObject({ titulo: 'clases te quedan', copo: false });
+    expect(ids(vista([enPausa('2026-11-20', '2026-11-25')]))).toEqual(['movimientos', 'congelar']);
+    expect(vista([pkg({ pauses: [{ from: '2026-12-20', to: '2026-12-22' }, { from: '2026-11-28', to: '2026-12-02' }] })])).toMatchObject({ sub: 'Sigue el 3 dic', copo: true });
+  });
+
+  it('en pausa y con otra solicitud en revisión del mismo paquete: sigue en pausa, y la solicitud abajo', () => {
+    // En pausa del 1 al 5 dic; el día 3 pide otra del 10 al 14. `loadPausas` solo devuelve la de revisión.
+    const hoy = '2026-12-03';
+    const t = tuPaquete([enPausa('2026-12-01', '2026-12-05')], new Map([['p1', revision('2026-12-10', '2026-12-14')]]), hoy, rules);
+    const v = tuPaqueteVista(t, hoy);
+    expect(v).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 6 dic', copo: true, apagado: true, resumen: 'En pausa · sigue el 6 dic' });
+    expect(v.pie.map((a) => a.id)).toEqual(['movimientos', 'quitar']);
+    expect(v.aviso).toEqual({ icono: 'copo', texto: 'Pediste congelarlo del 10 al 14 de diciembre. Te avisamos en cuanto el estudio lo acepte.' });
   });
 
   it('una pausa aceptada que todavía no empieza: el boleto igual, y el pie ya ofrece quitarla (lectura 23)', () => {
-    const v = vista([pkg({})], [['p1', pausa('2026-12-08', '2026-12-15')]]);
+    const v = vista([enPausa('2026-12-08', '2026-12-15')]);
     expect(v).toMatchObject({ titulo: 'clases te quedan', copo: false });
     expect(ids(v)).toEqual(['movimientos', 'quitar']);
   });
@@ -166,5 +183,20 @@ describe('tu paquete, desde la base', () => {
     expect(aceptada.pie.map((a) => a.id)).toEqual(['movimientos', 'quitar']);
     expect((await loadTuPaquete(db, sofia, at('2026-12-10', '09:00'))).vista).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 16 dic', copo: true });
     expect((await loadTuPaquete(db, sofia, at('2026-12-16', '09:00'))).vista).toMatchObject({ titulo: 'clases te quedan', copo: false });
+  });
+
+  it('en pausa, pide otra: el boleto sigue en pausa aunque `loadPausas` solo traiga la nueva', async () => {
+    await makeStudio(db);
+    const sofia = await makeStudent(db);
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at(HOY, '09:00'));
+    const [{ id: packageId }] = await loadPackages(db, sofia);
+    const pide = (fromDate: string, toDate: string, dia: string) => requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate, toDate, reason: 'viaje' }, at(dia, '09:00'));
+    const r = await pide('2026-12-01', '2026-12-05', HOY);
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, at(HOY, '10:00'));
+    await pide('2026-12-10', '2026-12-14', '2026-12-03');
+    const v = (await loadTuPaquete(db, sofia, at('2026-12-03', '10:00'))).vista;
+    expect(v).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 6 dic', copo: true });
+    expect(v.pie.map((a) => a.id)).toEqual(['movimientos', 'quitar']);
+    expect(v.aviso?.texto).toBe('Pediste congelarlo del 10 al 14 de diciembre. Te avisamos en cuanto el estudio lo acepte.');
   });
 });

@@ -11,9 +11,10 @@ import { MESES, weekdayDateLabel } from './fechas';
  * Con las mismas convenciones que el saldo (`saldo.ts`) y Mis clases (`paquetesVigentes`):
  * - vigente es `expiresOn >= hoy` (el día que vence todavía cuenta);
  * - «con clases» es Ilimitado (`classes === null`) o saldo mayor a cero;
- * - la pausa sale de `loadPausas` (2d): «en pausa» es una solicitud aceptada que no ha terminado (`to >= hoy`), y ya
- *   empezó si `from <= hoy`. Al aceptarse, `expiresOn` ya trae los días de la pausa (`resolveFreeze`), así que la
- *   fecha en que vence no se vuelve a sumar aquí.
+ * - la pausa aceptada sale de `p.pauses` (`loadPackages`): «en pausa» es una que no ha terminado (`to >= hoy`), la que
+ *   empieza primero, y ya empezó si `from <= hoy`. No sale de `loadPausas`, que con una solicitud en revisión del mismo
+ *   paquete devuelve solo esa y escondería la pausa en curso. La solicitud en revisión sí sale de `loadPausas` (2d).
+ *   Al aceptarse, `expiresOn` ya trae los días de la pausa (`resolveFreeze`), así que la fecha no se vuelve a sumar.
  */
 
 type Uno = { quedan: number | null; de: number | null; empieza: string; vence: string; venceEnDias: number | null };
@@ -41,6 +42,7 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
   }
   const p = vivos[0];
   const pz = pausas.get(p.id);
+  const enPausa = p.pauses.filter((x) => x.to >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
   const dias = daysBetween(today, p.expiresOn);
   return {
     kind: 'uno',
@@ -49,7 +51,7 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
     empieza: p.startsOn,
     vence: p.expiresOn,
     venceEnDias: p.startsOn <= today && dias <= rules.venceAvisoDias ? dias : null,
-    pausa: pz?.estado === 'pausa' ? { from: pz.from, to: pz.to, ya: pz.from <= today } : null,
+    pausa: enPausa ? { from: enPausa.from, to: enPausa.to, ya: enPausa.from <= today } : null,
     revision: pz?.estado === 'revision' ? { from: pz.from, to: pz.to } : null,
   };
 }
@@ -132,6 +134,7 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
     }
     case 'uno': {
       const big = t.quedan;
+      const avisoRevision = t.revision ? { icono: 'copo' as const, texto: `Pediste congelarlo ${rangoLargo(t.revision.from, t.revision.to)}. Te avisamos en cuanto el estudio lo acepte.` } : null;
       const unidad = big === null ? 'sin límite' : clases(big);
       if (t.empieza > today) {
         return armar({
@@ -156,6 +159,8 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
           sub: `Sigue el ${sigue}`,
           copo: true,
           apagado: true,
+          // Si además pidió otra pausa, su solicitud sigue a la vista abajo; el pie ofrece quitar la que corre.
+          aviso: avisoRevision,
           pie: [MOV, QUITAR],
           resumen: `En pausa · sigue el ${sigue}`,
         });
@@ -170,7 +175,7 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
         titulo: big === null ? 'Paquete ilimitado' : `${clases(big)} te ${big === 1 ? 'queda' : 'quedan'}`,
         sub: big === null ? fecha : `de ${t.de} · ${fecha}`,
         acento,
-        aviso: t.revision ? { icono: 'copo', texto: `Pediste congelarlo ${rangoLargo(t.revision.from, t.revision.to)}. Te avisamos en cuanto el estudio lo acepte.` } : null,
+        aviso: avisoRevision,
         // Una pausa aceptada que todavía no empieza ya se puede quitar (lectura 23).
         pie: [MOV, t.pausa ? QUITAR : t.revision ? SOLICITUD : CONGELAR],
         resumen: big === null ? `Ilimitado · vence ${dayMonth(t.vence)}` : `Te quedan ${big} de ${t.de} · vence ${dayMonth(t.vence)}`,

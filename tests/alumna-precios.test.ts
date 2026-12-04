@@ -136,4 +136,9 @@ describe('lo que trae cada plan para Paquetes', () => {
     expect(planFrom(tipoDe({ name: 'Clase muestra', classes: 1, priceCents: 15000, subtitle: 'Tu primera clase', isTrial: true }))).toMatchObject({ ficha: 'muestra', ritmo: null, por: 'una clase', detalle: 'Tu primera clase', perClassCents: 15000, perClassLabel: '$150' });
     expect(planFrom(tipoDe({ name: 'Ilimitado', classes: null, priceCents: 340000 }))).toMatchObject({ ficha: 'sin límite', ritmo: 'Para venir las veces que quieras', por: 'sin límite', perClassCents: null, perClassLabel: null });
   });
+  it('abajo del precio y a su derecha, el mismo precio por clase', () => {
+    // $298.99 entre 2: $149.495 redondeado directo da $149; en centavos enteros (14,950), $150.
+    const p = planFrom(tipoDe({ classes: 2, priceCents: 29899 }));
+    expect(p).toMatchObject({ mi: '$150 por clase', por: '$150 por clase', perClassLabel: '$150' });
+  });
 });

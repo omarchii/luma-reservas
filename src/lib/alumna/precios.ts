@@ -66,6 +66,7 @@ export function fichaNombre(name: string, classes: number | null): string {
 export function planFrom(t: PlanType): Plan {
   const vigencia = `Vigencia ${t.validityDays} ${t.validityDays === 1 ? 'día' : 'días'}`;
   const perClassCents = t.classes === null || t.classes <= 0 ? null : Math.round(t.priceCents / t.classes);
+  const perClassLabel = perClassCents === null ? null : formatMXN(perClassCents);
   const base = {
     id: t.id,
     key: t.key,
@@ -77,10 +78,10 @@ export function planFrom(t: PlanType): Plan {
     subtitle: t.subtitle,
     ficha: fichaNombre(t.name, t.classes),
     ritmo: ritmo(t.classes, t.validityDays),
-    por: t.classes === null ? 'sin límite' : t.classes === 1 ? 'una clase' : perClassCents ? `${formatMXN(perClassCents)} por clase` : vigencia,
+    por: t.classes === null ? 'sin límite' : t.classes === 1 ? 'una clase' : perClassLabel ? `${perClassLabel} por clase` : vigencia,
     detalle: t.classes === 1 ? t.subtitle || vigencia : vigencia,
     perClassCents,
-    perClassLabel: perClassCents ? formatMXN(perClassCents) : null,
+    perClassLabel,
   };
   // Lo que ya dice abajo del precio no se repite en las palomitas de la tira del horario (`lines`); `incluye` las lleva todas.
   const plan = (mi: string, incluye: string[]): Plan => ({ ...base, mi, lines: incluye.filter((l) => l !== mi), incluye });
@@ -88,7 +89,8 @@ export function planFrom(t: PlanType): Plan {
   if (t.classes === 1) return plan(t.subtitle || vigencia, ['1 clase de Reformer', t.subtitle || vigencia]);
   // Un tipo sin clases (dato mal capturado) no saca precio por clase: va como la clase suelta, sin «1 clase».
   if (t.classes <= 0) return plan(t.subtitle || vigencia, [vigencia]);
-  return plan(`${formatMXN(t.priceCents / t.classes)} por clase`, [`${t.classes} clases de Reformer`, vigencia]);
+  // Con el mismo redondeo que `por` y las barras: el precio por clase ya en centavos enteros.
+  return plan(`${perClassLabel} por clase`, [`${t.classes} clases de Reformer`, vigencia]);
 }
 
 /** Los paquetes que el estudio enseña, en su orden. Sin `trial`, sin la clase muestra. */
