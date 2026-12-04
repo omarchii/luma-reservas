@@ -7,11 +7,11 @@ import { bookingWindow } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
 import { DIAS, DOW, MESES, rangeLabel, weekTitle } from '@/lib/alumna/fechas';
+import { photoViews } from '@/lib/photos/service';
+import { getPhotoStorage, type PhotoStorage } from '@/lib/photos/storage';
 
 // Viven en fechas.ts (las necesita el navegador); aquí conservan su nombre.
 export { rangeLabel, weekTitle };
-import { photoViews } from '@/lib/photos/service';
-import { getPhotoStorage, type PhotoStorage } from '@/lib/photos/storage';
 
 /*
  * El horario de la semana, como lo pintan las pantallas de la alumna (spec 2A, sección 5, «Horario y reservar»).
@@ -61,8 +61,6 @@ export type Horario = {
   coaches: CoachView[];
   /** «30 nov – 5 dic» (computadora). */
   range: string;
-  /** «Noviembre y diciembre» y «Semana del 30 al 5» (celular, por semana). */
-  week: { eyebrow: string; title: string };
   /** El último día que ya se puede reservar: hoy + `abreDias` (lectura 1). */
   hasta: string;
   abreDias: number;
@@ -142,7 +140,7 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
     .from(classSession)
     .where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, today), lte(classSession.localDate, last)))
     .orderBy(asc(classSession.startsAt));
-  if (rows.length === 0) return { today, days: [], coaches: [], range: '', week: { eyebrow: '', title: '' }, hasta: last, abreDias: rules.abreDias };
+  if (rows.length === 0) return { today, days: [], coaches: [], range: '', hasta: last, abreDias: rules.abreDias };
 
   const ids = rows.map((r) => r.id);
   const inUse = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
@@ -194,5 +192,5 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
 
   const first = days[0].date;
   const end = days.at(-1)!.date;
-  return { today, days, coaches: await coachViews(db, rows.map((r) => r.coachId), opts.storage), range: rangeLabel(first, end), week: weekTitle(first, end), hasta: last, abreDias: rules.abreDias };
+  return { today, days, coaches: await coachViews(db, rows.map((r) => r.coachId), opts.storage), range: rangeLabel(first, end), hasta: last, abreDias: rules.abreDias };
 }

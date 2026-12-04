@@ -132,7 +132,6 @@ describe('el horario de la semana', () => {
     expect(h.days.map((d) => d.date)).toEqual(['2026-11-30', '2026-12-01', '2026-12-06', '2026-12-07']);
     expect(h.range).toBe('30 nov – 7 dic');
     expect(h).toMatchObject({ hasta: '2026-12-07', abreDias: 7 });
-    expect(h.week).toEqual({ eyebrow: 'Noviembre y diciembre', title: 'Semana del 30 al 7' });
     expect(h.days[0]).toMatchObject({ tag: 'HOY', title: 'Hoy, lunes 30', mine: true });
     expect(h.days[1]).toMatchObject({ tag: 'MAR', mine: false });
   });

@@ -2,6 +2,7 @@
 
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
+import { useRef } from 'react';
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
@@ -31,15 +32,32 @@ type Props = {
 };
 
 function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: number; total: number; onChange: (n: number) => void }) {
+  const anterior = useRef<HTMLButtonElement>(null);
+  const siguiente = useRef<HTMLButtonElement>(null);
+  const ir = (dir: -1 | 1) => {
+    const n = pagina + dir;
+    onChange(n);
+    // La flecha tocada se apaga al llegar al borde: el foco pasa a la otra y no cae al body.
+    if (dir < 0 ? n <= 0 : n >= total - 1) (dir < 0 ? siguiente : anterior).current?.focus();
+  };
   const flecha = (dir: -1 | 1) => (
-    <button type="button" aria-label={dir < 0 ? 'Semana anterior' : 'Semana siguiente'} disabled={dir < 0 ? pagina === 0 : pagina >= total - 1} onClick={() => onChange(pagina + dir)} className="grid size-11 place-items-center rounded-full bg-(--a-card) outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:opacity-35">
+    <button
+      ref={dir < 0 ? anterior : siguiente}
+      type="button"
+      aria-label={dir < 0 ? 'Semana anterior' : 'Semana siguiente'}
+      disabled={dir < 0 ? pagina === 0 : pagina >= total - 1}
+      onClick={() => ir(dir)}
+      className="grid size-11 place-items-center rounded-full bg-(--a-card) outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:opacity-35"
+    >
       {dir < 0 ? <ChevronLeft aria-hidden className="size-[18px]" strokeWidth={1.8} /> : <ChevronRight aria-hidden className="size-[18px]" strokeWidth={1.8} />}
     </button>
   );
   return (
     <div className="flex items-center justify-between gap-3 lg:justify-start lg:gap-4">
       {flecha(-1)}
-      <b aria-live="polite" className="font-medium">{semana.nombre}</b>
+      <b aria-live="polite" className="font-medium">
+        {semana.nombre}
+      </b>
       {flecha(1)}
     </div>
   );
@@ -54,7 +72,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   const [semanaParam, setSemana] = useHorarioParam('semana');
   const paginas = semanas(horario);
   const base = paginas.findIndex((s) => s.cols.some((c) => c.date === (diaParam ?? dia ?? horario.today)));
-  const pagina = Math.min(Math.max(semanaParam !== null ? Number(semanaParam) || 0 : Math.max(base, 0), 0), Math.max(paginas.length - 1, 0));
+  const pagina = Math.min(Math.max(semanaParam !== null ? Math.trunc(Number(semanaParam)) || 0 : Math.max(base, 0), 0), Math.max(paginas.length - 1, 0));
   const semana = paginas[pagina];
   // Un `?coach=` que no es de ninguna coach del horario se ignora: no atenúa nada.
   const coach = horario.coaches.some((c) => c.id === coachParam) ? coachParam : null;
@@ -121,19 +139,26 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
       <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} />
     </>
   );
-  const porSemana = semana ? (
-    <>
-      <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} />
-      <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} abreDias={horario.abreDias} />
-    </>
-  ) : null;
+  // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
+  const flechas = semana ? <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} /> : null;
+  const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} abreDias={horario.abreDias} /> : null;
 
   if (vista) {
     return (
       <div className="flex flex-col gap-4 lg:gap-6">
         {titulo(vista)}
-        <CoachViendo coaches={horario.coaches} />
-        {vista === 'dia' ? porDia : porSemana}
+        {vista === 'dia' ? (
+          <>
+            <CoachViendo coaches={horario.coaches} />
+            {porDia}
+          </>
+        ) : (
+          <>
+            {flechas}
+            <CoachViendo coaches={horario.coaches} />
+            {cuadro}
+          </>
+        )}
       </div>
     );
   }
@@ -147,8 +172,9 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
       </div>
       <div className="hidden flex-col gap-6 lg:flex">
         {titulo('semana')}
+        {flechas}
         <CoachViendo coaches={horario.coaches} />
-        {porSemana}
+        {cuadro}
       </div>
     </>
   );

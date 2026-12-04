@@ -48,4 +48,9 @@ describe('la semana por páginas (lectura 29)', () => {
   it('con 14 días, tres páginas', () => {
     expect(semanas({ today: '2026-11-30', hasta: '2026-12-14', days: [dia('2026-11-30')] }).map((x) => x.nombre)).toEqual(['Esta semana', 'La semana que sigue', 'En dos semanas']);
   });
+
+  it('cruzando el año, «Diciembre y enero» y luego «Enero 2027»', () => {
+    const s = semanas({ today: '2026-12-28', hasta: '2027-01-04', days: ['2026-12-28', '2027-01-04'].map(dia) });
+    expect(s.map((x) => x.eyebrow)).toEqual(['Diciembre y enero', 'Enero 2027']);
+  });
 });
