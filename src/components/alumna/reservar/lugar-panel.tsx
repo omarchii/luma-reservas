@@ -13,10 +13,13 @@ import { Hora } from '@/components/alumna/hora';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { ANotice } from '@/components/alumna/notice';
 import { aTextLink } from '@/components/alumna/text-link';
+import { cn } from '@/lib/utils';
 import type { Clase } from '@/lib/alumna/clase';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { Salon, SalonAviso } from './salon';
 
+/** Los números no se separan de su palabra («miércoles 2», «8:00 AM»): un espacio que no parte el renglón (`fijaN`). */
+const fijaN = (t: string) => t.replace(/ (\d)/g, '\u00a0$1');
 
 /** Elegir y reservar: lo mismo en la hoja (celular) y en la columna derecha (computadora). */
 export function useReservar(clase: Clase) {
@@ -140,13 +143,11 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
             <AButton block disabled>
               Reservar el lugar {number ?? ''}
             </AButton>
-            <div className="flex w-full items-center justify-between gap-3">
-              <span className="text-sm text-(--a-txt2)">{clase.credit.text}</span>
-              {clase.credit.paquetes ? (
-                <Link href="/paquetes" className={aButton({ variant: 'outline', size: 'sm' })}>
-                  Ver paquetes
-                </Link>
-              ) : null}
+            <div className="flex w-full items-center justify-between gap-3 text-left">
+              <span className="text-sm text-(--a-txt2) [text-wrap:balance]">{fijaN(clase.credit.frase)}</span>
+              <Link href={clase.credit.accion.href} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
+                {clase.credit.accion.label}
+              </Link>
             </div>
           </>
         )}
@@ -158,12 +159,14 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
 /** Computadora: la columna derecha se vuelve «Tu reserva» (`railReservaPc`). */
 export function LugarRail({ clase }: { clase: Clase }) {
   const r = useReservar(clase);
+  const apagado = clase.credit.kind === 'sin' && !clase.closed && !r.llena;
   const [coach] = useHorarioParam('coach');
   // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón.
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => titulo.current?.focus(), []);
   return (
-    <div className="flex flex-col gap-6">
+    // Con el botón apagado la columna se aprieta (`.pc-rail:has(.ap-r)`: 16 px entre piezas y 28 px arriba y abajo; el aside trae 44 y 48).
+    <div className={cn('flex flex-col', apagado ? 'gap-4 lg:-mt-4 lg:-mb-5' : 'gap-6')}>
       <div className="flex min-h-11 items-center justify-between gap-3">
         <p className={ET}>
           Tu reserva

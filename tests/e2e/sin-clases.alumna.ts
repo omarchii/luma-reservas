@@ -27,7 +27,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('dialog', { name: /se acabaron|otra ronda/ })).toHaveCount(0);
       const p = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog');
       await expect(p.getByRole('button', { name: /Reservar el lugar/ })).toBeDisabled();
-      await expect(p.getByText('Ya no te quedan clases.')).toBeVisible();
+      await expect(p.getByText('Ya usaste todas tus clases. Con otro paquete apartas este lugar.')).toBeVisible();
       await expect(p.getByRole('link', { name: 'Ver paquetes' })).toBeVisible();
     });
   });
