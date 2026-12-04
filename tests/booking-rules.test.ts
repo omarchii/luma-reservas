@@ -14,6 +14,7 @@ describe('reglas de reservas', () => {
       ilimitadoPorDia: 1,
       esperaMinutosOferta: 30,
       esperaDejaDeOfrecerMinutos: 60,
+      esperaSinTurnos: false,
       esperaEnsenaLugar: false,
       pausaDiasMax: 15,
       recordatorioHoras: 3,

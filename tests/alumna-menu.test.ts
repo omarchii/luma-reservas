@@ -1,6 +1,6 @@
 import { Bell, User } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_NAV, MAIN_NAV, NAV, desktopMenu, isCurrent, menuGroups, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
+import { ACCOUNT_NAV, MAIN_NAV, NAV, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
 
 const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
 
@@ -61,5 +61,26 @@ describe('el menú de la cuenta', () => {
   it('sin renglones no hay nada', () => {
     expect(menuGroups([])).toEqual([]);
     expect(desktopMenu([])).toEqual([]);
+  });
+});
+
+describe('el mosaico de Tu cuenta en computadora', () => {
+  it('reparte las tarjetas: una fila hasta 4; si no, dos con la mitad (hacia arriba) en la primera', () => {
+    expect(mosaicoFilas([])).toEqual([]);
+    expect(mosaicoFilas([1, 2, 3, 4])).toEqual([[1, 2, 3, 4]]);
+    expect(mosaicoFilas([1, 2, 3, 4, 5])).toEqual([[1, 2, 3], [4, 5]]);
+    expect(mosaicoFilas([1, 2, 3, 4, 5, 6, 7, 8])).toEqual([[1, 2, 3, 4], [5, 6, 7, 8]]);
+  });
+
+  it('una fila no pasa de 5 tarjetas', () => {
+    const n = (k: number) => Array.from({ length: k }, (_, i) => i);
+    expect(mosaicoFilas(n(10)).map((f) => f.length)).toEqual([5, 5]);
+    expect(mosaicoFilas(n(11)).map((f) => f.length)).toEqual([5, 5, 1]);
+  });
+
+  it('encuentra el renglón de Mis datos, si el menú lo trae', () => {
+    const datos = { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: '', icon: User, order: 10 } satisfies MenuItem;
+    expect(datosItem([datos])).toBe(datos);
+    expect(datosItem([])).toBeUndefined();
   });
 });

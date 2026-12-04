@@ -7,7 +7,8 @@ import { AlumnaShell } from '@/components/alumna/shell';
 import { db } from '@/db';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
 import { safeReturn } from '@/lib/alumna/safe-return';
-import { loadSaldo, saldoTexto } from '@/lib/alumna/saldo';
+import { saldoTexto } from '@/lib/alumna/saldo';
+import { loadSaldoHoy } from '@/lib/alumna/saldo-hoy';
 import { getAlumna } from '@/lib/alumna/session';
 import { unreadCount } from '@/lib/avisos/bandeja';
 import { pushPublicKey } from '@/lib/avisos/vapid';
@@ -25,7 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
     redirect(volver === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(volver)}`);
   }
-  const [saldo, unread] = await Promise.all([loadSaldo(db, alumna.id, new Date()).then(saldoTexto), unreadCount(db, alumna.id)]);
+  const [saldo, unread] = await Promise.all([loadSaldoHoy(alumna.id).then(saldoTexto), unreadCount(db, alumna.id)]);
   return (
     <>
       {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}

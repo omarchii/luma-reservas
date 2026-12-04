@@ -6,7 +6,7 @@ import { isUuid } from '@/lib/validation';
 import { addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
 import { REASON_NOTE_MAX, acceptProblem, freezeProblem, pausedDays, spanDays } from './decide';
 import { notices } from './notices';
-import { expireDueOffers, offerFreePlaces } from './offers';
+import { expireDueOffers, offerFreePlaces, retryOffers } from './offers';
 import { getBookingRules } from './rules';
 import { addDays, isRealDate, studioDate } from './time';
 
@@ -97,7 +97,7 @@ async function liveInSpan(tx: Tx, studentId: string, span: { from: string; to: s
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(and(eq(booking.studentId, studentId), eq(booking.status, 'reservada'), inSpan));
   const entries = await tx
-    .select({ id: waitlistEntry.id, classId: waitlistEntry.classId })
+    .select({ id: waitlistEntry.id, classId: waitlistEntry.classId, status: waitlistEntry.status })
     .from(waitlistEntry)
     .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
     .where(and(eq(waitlistEntry.studentId, studentId), inArray(waitlistEntry.status, ['esperando', 'ofrecida']), inSpan));
@@ -169,6 +169,8 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
       .set({ status: 'aceptada', fromDate: span.from, ...decided })
       .where(eq(freezeRequest.id, req.id));
 
+    // Las clases donde suelta un lugar (una reserva o una oferta): ahí el lugar pasa a la fila.
+    const freed = new Set(live.entries.filter((e) => e.status === 'ofrecida').map((e) => e.classId));
     for (const b of mine) {
       // Solo si seguía en pie: la clase regresa una sola vez.
       const [done] = await tx
@@ -176,7 +178,10 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
         .set({ status: 'cancelada', cancelledAt: now, updatedAt: now })
         .where(and(eq(booking.id, b.id), eq(booking.status, 'reservada')))
         .returning({ id: booking.id });
-      if (done) await addMovement(tx, actor, { pkg, studentId: req.studentId, delta: 1, reason: 'pausa', bookingId: b.id });
+      if (done) {
+        await addMovement(tx, actor, { pkg, studentId: req.studentId, delta: 1, reason: 'pausa', bookingId: b.id });
+        freed.add(b.classId);
+      }
     }
     if (live.entries.length > 0) {
       await tx
@@ -191,10 +196,11 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
     }
     // En cada clase bloqueada se vencen primero las ofertas que ya pasaron de su hora, aunque el reloj no haya pasado.
     for (const cls of classes.values()) await expireDueOffers(tx, cls, rules, now);
-    // Cada lugar que deja se ofrece a su fila (regla 7). Todas esas clases ya están bloqueadas.
+    // Cada lugar que deja se ofrece a su fila (regla 7). Donde solo esperaba no suelta nada: por turnos se reintenta,
+    // como en el 2a; para todas no se vuelve a avisar (2e-espera, lectura 17). Todas esas clases ya están bloqueadas.
     for (const classId of new Set([...mine, ...live.entries].map((x) => x.classId))) {
       const cls = classes.get(classId);
-      if (cls) await offerFreePlaces(tx, cls, rules, now);
+      if (cls) await (freed.has(classId) ? offerFreePlaces : retryOffers)(tx, cls, rules, now);
     }
     await notifyStudent(tx, req.studentId, notices.pausaAceptada(req.id, span.from, span.to, newExpiry));
     return { status: 'aceptada' as const };

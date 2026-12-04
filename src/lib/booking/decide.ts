@@ -136,6 +136,14 @@ export function canOffer(startsAt: Date, now: Date, rules: Pick<BookingRules, 'e
 }
 
 /**
+ * Regla 7, con lo decidido el 2026-12-02 (2e-espera, lectura 17): por turnos mientras falten más de
+ * `esperaDejaDeOfrecerMinutos`; después, o siempre con `esperaSinTurnos`, el lugar que se libera es para todas.
+ */
+export function modoEspera(startsAt: Date, now: Date, rules: Pick<BookingRules, 'esperaDejaDeOfrecerMinutos' | 'esperaSinTurnos'>): 'turnos' | 'todas' {
+  return !rules.esperaSinTurnos && canOffer(startsAt, now, rules) ? 'turnos' : 'todas';
+}
+
+/**
  * Regla 11: el reformer que se le propone. El que más ha usado si está libre; si no, el libre más
  * cercano a ese. La primera vez, el libre más cercano al centro del salón.
  * `inService` son todos los reformers en servicio (libres u ocupados): de ahí sale el centro.
