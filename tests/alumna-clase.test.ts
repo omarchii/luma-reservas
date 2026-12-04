@@ -166,24 +166,33 @@ describe('los lugares de una clase', () => {
   it('si ya tiene lugar, lo dice', async () => {
     await book(db, alumna(sofia), { studentId: sofia, classId: cls, reformerId: reformerId(4) }, NOW);
     const c = await loadClase(db, cls, sofia, NOW, { storage });
-    expect(c).toMatchObject({ closed: 'Ya tienes lugar en esta clase.', mine: 4 });
+    expect(c).toMatchObject({ closed: 'Ya tienes lugar en esta clase.', razon: 'mia', mine: 4 });
   });
 
-  it('llena, ya empezada o cancelada, no se puede', async () => {
+  it('llena, ya empezada, cerrada o cancelada: su razón', async () => {
     await fillClass(db, cls, NOW);
-    const llena = await loadClase(db, cls, sofia, NOW, { storage });
-    expect(llena).toMatchObject({ closed: 'Esta clase está llena.', suggestedId: null });
-    expect((await loadClase(db, cls, sofia, at('2026-11-30', '10:05'), { storage }))!.closed).toBe('Esta clase ya empezó.');
+    expect(await loadClase(db, cls, sofia, NOW, { storage })).toMatchObject({ closed: 'Esta clase está llena.', razon: 'llena', suggestedId: null });
+    expect(await loadClase(db, cls, sofia, at('2026-11-30', '10:05'), { storage })).toMatchObject({ closed: 'Esta clase ya empezó.', razon: 'empezo' });
     await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cls));
-    expect((await loadClase(db, cls, sofia, NOW, { storage }))!.closed).toBe('El estudio canceló esta clase.');
+    expect(await loadClase(db, cls, sofia, NOW, { storage })).toMatchObject({ closed: 'El estudio canceló esta clase.', razon: 'quito' });
+  });
+
+  it('con las reservas cerradas antes de empezar, «cerro»', async () => {
+    // Como `tests/booking-book.test.ts`: `createTestDb` no trae el renglón de las reglas, se inserta.
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    expect(await loadClase(db, cls, sofia, at('2026-11-30', '09:30'), { storage })).toMatchObject({ razon: 'cerro' });
   });
 
   it('una que todavía no abre, lo dice', async () => {
     // Hoy + abreDias (7): del lunes 30 al lunes 7 (lectura 1).
     const lejos = await makeClass(db, studio, '2026-12-07', '10:00');
-    expect((await loadClase(db, lejos, sofia, NOW, { storage }))!.closed).toBeNull();
+    expect(await loadClase(db, lejos, sofia, NOW, { storage })).toMatchObject({ closed: null, razon: null, abreEl: null });
     const masLejos = await makeClass(db, studio, '2026-12-08', '10:00');
-    expect((await loadClase(db, masLejos, sofia, NOW, { storage }))!.closed).toBe('Esta clase se abre 7 días antes.');
+    expect(await loadClase(db, masLejos, sofia, NOW, { storage })).toMatchObject({ closed: 'Esta clase se abre 7 días antes.', razon: 'abre', abreEl: '2026-12-01' });
+    // «Hoy» es el día de Cancún: a las 11:30 PM del lunes 30 (ya martes 1 en UTC), todavía no abre y abre el martes 1.
+    expect(await loadClase(db, masLejos, sofia, at('2026-11-30', '23:30'), { storage })).toMatchObject({ razon: 'abre', abreEl: '2026-12-01' });
+    // Y el martes 1 a primera hora (hora de Cancún) ya se puede reservar.
+    expect(await loadClase(db, masLejos, sofia, at('2026-12-01', '00:05'), { storage })).toMatchObject({ closed: null, razon: null, abreEl: null });
   });
 
   it('una clase que no existe no es nada', async () => {

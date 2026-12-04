@@ -3,7 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
 import { HOLDING, USES_DAY, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
-import { coversDate, pickPackage, suggestReformer, type PackageView } from '@/lib/booking/decide';
+import { bookingWindow, coversDate, pickPackage, suggestReformer, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -33,6 +33,13 @@ export type Credit =
   | { kind: 'sin'; reason: NoCreditReason; text: string; paquetes: boolean; frase: string; accion: CreditAccion };
 
 /** Lo que pinta Elegir lugar. */
+/**
+ * Por qué ya no se puede reservar (lectura 28), para pintarlo: `empezo` ya empezó, `cerro` las reservas cerraron antes
+ * de empezar (`cierraMinutos`), `abre` todavía no se abre, `quito` el estudio la canceló, `mia` ya tiene lugar, `llena`
+ * sin lugar libre. `llena` la cambia el 2e-espera (su tarea 10) por la lista de espera.
+ */
+export type Razon = 'empezo' | 'cerro' | 'abre' | 'quito' | 'mia' | 'llena';
+
 export type Clase = {
   id: string;
   date: string;
@@ -42,6 +49,10 @@ export type Clase = {
   coach: CoachView;
   /** Por qué ya no se puede reservar (lectura 11), o null. */
   closed: string | null;
+  /** La misma razón, para pintarla (lectura 28); null si se puede reservar. */
+  razon: Razon | null;
+  /** Con `abre`, el día (de Cancún) en que se abre: la fecha de la clase menos `abreDias`, como `bookingWindow`. */
+  abreEl: string | null;
   /** Su reformer, si ya tiene lugar. */
   mine: number | null;
   seats: Seat[];
@@ -239,6 +250,14 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
   if (!closed && mine) closed = 'Ya tienes lugar en esta clase.';
   // El 2e cambia esto por «Esta clase está llena» con la lista de espera.
   if (!closed && free.length === 0) closed = 'Esta clase está llena.';
+  // La razón sale de los hechos, en el mismo orden que `closed` (no de su texto: el 2e-espera puede cambiar la frase de la llena).
+  let razon: Razon | null = null;
+  const ventana = bookingWindow(cls.startsAt, now, rules);
+  if (cls.status !== 'programada') razon = 'quito';
+  else if (ventana === 'aun_no') razon = 'abre';
+  else if (ventana === 'cerrada') razon = now.getTime() >= cls.startsAt.getTime() ? 'empezo' : 'cerro';
+  else if (mine) razon = 'mia';
+  else if (free.length === 0) razon = 'llena';
 
   const [coach] = await coachViews(db, [cls.coachId], opts.storage);
   const pkgs = await loadPackages(db, studentId);
@@ -264,6 +283,8 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     day: dayParts(cls.localDate, today),
     coach,
     closed,
+    razon,
+    abreEl: razon === 'abre' ? addDays(cls.localDate, -rules.abreDias) : null,
     mine: mine?.number ?? null,
     seats,
     suggestedId: seats.find((s) => s.number === suggested)?.id ?? null,
