@@ -1,0 +1,209 @@
+import { and, asc, eq } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { booking, classSession, creditMovement, freezeRequest, studentPackage, teamMember } from '@/db/schema';
+import { coachShortName } from '@/lib/booking/coach-name';
+import { USES_DAY, loadPackages } from '@/lib/booking/core';
+import { addDays, dayLabelShort, dayMonth, studioDate, studioInstant, studioTime, timeLabel } from '@/lib/booking/time';
+
+/*
+ * «Ver movimientos» (F4; spec, sección 5): todo lo que sumó o restó clases, por paquete, lo más nuevo arriba
+ * (lectura 25). Solo lee. Los movimientos son de `credit_movement` (2a); la pausa, de su solicitud aceptada.
+ *
+ * - Salen los paquetes en uso (el más nuevo arriba) y, cerrado, solo el último que terminó («Paquete anterior»).
+ * - Cambiar de clase deja dos `cambio` (+1 en la reserva que suelta, −1 en la nueva): sale uno, sin número.
+ * - La nota del equipo en un ajuste no se lee (puede ser interna).
+ * - En tierra (`regreso`) va solo lo que regresó a su paquete; lo que recibe (el «+12») va en carbón.
+ * - Aquí salen todos los renglones de cada paquete: la pantalla enseña 5 y «Ver los N movimientos» (tarea 20).
+ *
+ * Quién escribe cada motivo hoy: `alta` (grantPackage), `reserva` (book y aceptar la oferta de la lista de espera),
+ * `cambio` (moveBooking), `cancelacion` y `cancelacion_tarde` (cancelBooking), `clase_cancelada` (cancelClass) y
+ * `pausa` (resolveFreeze). `devolucion` y `ajuste` los escribirá el panel (2B).
+ *
+ * Lo que hace el equipo por ella (`actorKind = 'equipo'`: reservarle, cancelarle) hoy sale como si lo hubiera hecho
+ * ella («Reservaste una clase», «Cancelaste a tiempo»). El panel (2B) pondrá sus textos («El estudio te reservó…»).
+ */
+
+export type IconoMov = 'paquete' | 'reserva' | 'regreso' | 'tarde' | 'pausa' | 'ajuste' | 'cambio';
+export type FilaMov = {
+  id: string;
+  icono: IconoMov;
+  titulo: string;
+  detalle: string;
+  /** Solo lo que cambió; null si no cambió nada (y siempre en el Ilimitado). */
+  delta: number | null;
+  /** En tierra: lo que regresó a su paquete. */
+  regreso: boolean;
+  /** «Hoy» o «27 nov», en hora de Cancún. */
+  cuando: string;
+};
+export type GrupoMov = {
+  id: string;
+  titulo: string;
+  /** «te quedan 7» o «sin límite»; null si ya terminó. */
+  derecha: string | null;
+  /** «8 clases · lo terminaste el 27 nov» si es el paquete anterior (va cerrado); null si está en uso. */
+  anterior: string | null;
+  filas: FilaMov[];
+};
+export type Movimientos = { grupos: GrupoMov[] };
+
+const clasesDe = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
+
+export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date): Promise<Movimientos> {
+  const today = studioDate(now);
+  const pkgs = await loadPackages(db, studentId);
+  if (pkgs.length === 0) return { grupos: [] };
+  const info = await db
+    .select({ id: studentPackage.id, name: studentPackage.name, createdAt: studentPackage.createdAt })
+    .from(studentPackage)
+    .where(eq(studentPackage.studentId, studentId));
+  const nombre = new Map(info.map((p) => [p.id, p]));
+
+  const movs = await db
+    .select({
+      id: creditMovement.id,
+      packageId: creditMovement.packageId,
+      delta: creditMovement.delta,
+      reason: creditMovement.reason,
+      bookingId: creditMovement.bookingId,
+      createdAt: creditMovement.createdAt,
+      status: booking.status,
+      date: classSession.localDate,
+      startsAt: classSession.startsAt,
+      coach: teamMember.name,
+    })
+    .from(creditMovement)
+    .leftJoin(booking, eq(booking.id, creditMovement.bookingId))
+    .leftJoin(classSession, eq(classSession.id, booking.classId))
+    .leftJoin(teamMember, eq(teamMember.id, classSession.coachId))
+    .where(eq(creditMovement.studentId, studentId))
+    // Los de una misma transacción tienen la misma hora (una pausa que regresa varias reservas, cancelar una clase):
+    // entre ellos, por la hora de su clase y al final por id, para que el orden no cambie de una vez a otra.
+    .orderBy(asc(creditMovement.createdAt), asc(classSession.startsAt), asc(creditMovement.id));
+  const pausas = await db
+    .select({ id: freezeRequest.id, packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate, decidedAt: freezeRequest.decidedAt })
+    .from(freezeRequest)
+    .where(and(eq(freezeRequest.studentId, studentId), eq(freezeRequest.status, 'aceptada')));
+
+  // Cambiar de clase deja dos `cambio`, cada uno en su reserva: el que suelta la vieja (+1) y el que toma la nueva (−1).
+  // Sale solo el que toma la nueva, que es el primer movimiento de su reserva (lectura 25). Los dos son de la misma
+  // transacción, pero de reservas distintas: el orden entre ellos no importa.
+  const primero = new Map<string, string>();
+  for (const m of movs) if (m.bookingId && !primero.has(m.bookingId)) primero.set(m.bookingId, m.id);
+
+  const cuando = (d: Date) => (studioDate(d) === today ? 'Hoy' : dayMonth(studioDate(d)));
+  const clase = (m: (typeof movs)[number], conCoach: boolean) => {
+    if (!m.date || !m.startsAt) return 'Una clase';
+    const hora = timeLabel(studioTime(m.startsAt));
+    const dia = m.date === today ? `Hoy, ${hora}` : `${dayLabelShort(m.date)}, ${hora}`;
+    return conCoach && m.coach ? `${dia} con ${coachShortName(m.coach)}` : dia;
+  };
+
+  type Con = FilaMov & { at: number; packageId: string };
+  const filas: Con[] = [];
+  for (const m of movs) {
+    const pkg = pkgs.find((p) => p.id === m.packageId);
+    if (!pkg) continue;
+    const il = pkg.classes === null;
+    const d = m.delta === 0 ? null : m.delta;
+    const base = { id: m.id, packageId: m.packageId, at: m.createdAt.getTime(), cuando: cuando(m.createdAt), delta: d, regreso: false };
+    // En el Ilimitado no regresa ninguna clase (no las cuenta): sin «regresó a tu paquete» y sin tierra, como el dibujo.
+    const regreso = (titulo: string): Con => ({ ...base, icono: 'regreso', titulo, detalle: il ? clase(m, true) : `${clase(m, false)} · regresó a tu paquete`, regreso: !il });
+    switch (m.reason) {
+      case 'alta': {
+        const n = nombre.get(m.packageId)?.name ?? '';
+        const titulo = il ? 'Recibiste tu paquete ilimitado' : pkg.classes === 1 ? `Recibiste tu ${n.toLowerCase()}` : `Recibiste tu paquete de ${clasesDe(pkg.classes ?? 0)}`;
+        // El 3 cambia «Recibiste» por «Compraste» con el precio, según el `origin` del paquete.
+        filas.push({ ...base, icono: 'paquete', titulo, detalle: `Te lo registró el estudio · vence el ${dayMonth(pkg.expiresOn)}` });
+        break;
+      }
+      case 'reserva':
+        filas.push({ ...base, icono: 'reserva', titulo: 'Reservaste una clase', detalle: clase(m, true) });
+        break;
+      case 'cambio':
+        if (m.bookingId && primero.get(m.bookingId) === m.id) filas.push({ ...base, icono: 'cambio', titulo: 'Cambiaste de clase', detalle: `Ahora: ${clase(m, true)}`, delta: null });
+        break;
+      case 'cancelacion':
+        filas.push(regreso('Cancelaste a tiempo'));
+        break;
+      case 'cancelacion_tarde':
+        filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · esa clase no regresa`, delta: null });
+        break;
+      case 'clase_cancelada':
+        filas.push(regreso('El estudio canceló una clase'));
+        break;
+      case 'pausa':
+        filas.push(regreso('Tu pausa regresó una clase'));
+        break;
+      case 'devolucion':
+        filas.push({ ...base, icono: 'regreso', titulo: 'El estudio te regresó una clase', detalle: m.date ? clase(m, false) : 'Te la regresó el estudio', regreso: !il && (d ?? 0) > 0 });
+        break;
+      default:
+        // `ajuste`: la nota del equipo no sale (puede ser interna). No es algo que regresó: va en carbón.
+        filas.push({ ...base, icono: 'ajuste', titulo: 'El estudio ajustó tus clases', detalle: 'Lo hizo el estudio' });
+    }
+  }
+  for (const p of pausas) {
+    const ok = p.decidedAt?.getTime() ?? null;
+    if (p.decidedAt) filas.push({ id: `${p.id}-ok`, packageId: p.packageId, at: p.decidedAt.getTime(), cuando: cuando(p.decidedAt), icono: 'pausa', titulo: 'El estudio aceptó tu solicitud', detalle: `Congelar del ${dayMonth(p.from)} al ${dayMonth(p.to)}`, delta: null, regreso: false });
+    // Solo si ya empezó. Si se aceptó el mismo día en que empieza, va después de aceptarse (arriba de él).
+    // Dice el día en que sigue, el siguiente a `to`, como en todos lados (lectura 23); si ya pasó, en pasado.
+    if (p.from <= today) {
+      const inicio = Math.max(studioInstant(p.from, '00:00').getTime(), ok ?? 0);
+      const sigue = dayMonth(addDays(p.to, 1));
+      const detalle = p.to >= today ? `Sigue el ${sigue} · tus días no corren` : `Siguió el ${sigue}`;
+      filas.push({ id: `${p.id}-en`, packageId: p.packageId, at: inicio, cuando: p.from === today ? 'Hoy' : dayMonth(p.from), icono: 'pausa', titulo: 'Tu paquete entró en pausa', detalle, delta: null, regreso: false });
+    }
+  }
+
+  type Pkg = (typeof pkgs)[number];
+  // Lo más nuevo arriba. Con la misma hora manda el orden en que entraron a `filas` (el fijo de la consulta y, después,
+  // las de la pausa), al revés: el resultado es siempre el mismo.
+  const filasDe = (id: string) =>
+    filas
+      .map((f, i) => [f, i] as const)
+      .filter(([f]) => f.packageId === id)
+      .sort(([a, i], [b, j]) => b.at - a.at || j - i)
+      .map(([f]) => f);
+  const terminadaDe = (p: Pkg) => p.classes !== null && p.balance <= 0;
+  /** El día en que terminó: el de su última clase si se acabó las clases, o el día en que venció. */
+  const cierreDe = (p: Pkg, suyas: Con[]): string => {
+    if (!terminadaDe(p)) return p.expiresOn;
+    // Como el dibujo: la del «Vie 27 nov» → «lo terminaste el 27 nov». Si esa clase todavía no llega, o no hay
+    // ninguna, el día de su último movimiento.
+    const clases = movs.filter((m) => m.packageId === p.id && m.date && m.status && USES_DAY.includes(m.status)).map((m) => m.date as string);
+    const ultimaClase = clases.length > 0 ? clases.reduce((a, b) => (b > a ? b : a)) : null;
+    if (ultimaClase && ultimaClase <= today) return ultimaClase;
+    return suyas[0] ? studioDate(new Date(suyas[0].at)) : p.expiresOn;
+  };
+
+  // Las mismas convenciones que el boleto (`tu-paquete.ts`): vigente es `expiresOn >= hoy`; con clases, Ilimitado o saldo > 0.
+  const enUso = (p: Pkg) => p.expiresOn >= today && (p.classes === null || p.balance > 0);
+  const creado = (id: string) => nombre.get(id)?.createdAt.getTime() ?? 0;
+  const usados = pkgs.filter(enUso).sort((a, b) => creado(b.id) - creado(a.id));
+  // «El último que terminó» es el de la fecha de cierre más reciente, no el que vence más tarde: uno que se acabó las
+  // clases hace semanas puede vencer lejos.
+  const terminados = pkgs
+    .filter((p) => !enUso(p))
+    .map((p) => {
+      const suyas = filasDe(p.id);
+      return { p, suyas, cierre: cierreDe(p, suyas) };
+    })
+    .sort((a, b) => b.cierre.localeCompare(a.cierre) || creado(b.p.id) - creado(a.p.id));
+
+  const grupo = (p: Pkg, suyas: Con[], cierre: string | null): GrupoMov => {
+    const titulo = p.classes === null ? 'Paquete ilimitado' : p.classes === 1 ? (nombre.get(p.id)?.name ?? clasesDe(1)) : `Paquete de ${clasesDe(p.classes)}`;
+    const fin =
+      cierre === null
+        ? null
+        : `${p.classes === null ? 'Ilimitado' : clasesDe(p.classes)} · ${terminadaDe(p) ? `${p.classes === 1 ? 'la' : 'lo'} terminaste el ${dayMonth(cierre)}` : `venció el ${dayMonth(cierre)}`}`;
+    return {
+      id: p.id,
+      titulo,
+      derecha: cierre !== null ? null : p.classes === null ? 'sin límite' : `te ${p.balance === 1 ? 'queda' : 'quedan'} ${p.balance}`,
+      anterior: fin,
+      filas: suyas.map((f): FilaMov => ({ id: f.id, icono: f.icono, titulo: f.titulo, detalle: f.detalle, delta: f.delta, regreso: f.regreso, cuando: f.cuando })),
+    };
+  };
+  return { grupos: [...usados.map((p) => grupo(p, filasDe(p.id), null)), ...terminados.slice(0, 1).map((t) => grupo(t.p, t.suyas, t.cierre))] };
+}
