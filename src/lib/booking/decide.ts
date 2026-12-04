@@ -99,15 +99,53 @@ export function paqueteActual<P extends PackageView>(pkgs: P[], today: string): 
 }
 
 /**
+ * Las fechas de cada paquete que espera en fila y no ha empezado, en el orden de la fila (primero el de adelante).
+ * Pura. `bookedDates` son las fechas de sus clases reservadas (en pie) por paquete.
+ * - Empieza el día siguiente al vencimiento del de adelante; o, si al de adelante (con clases) ya no le quedan,
+ *   el día que empezó ese o hoy, lo que sea más tarde.
+ * - Si su primera clase reservada cae antes, empieza ese día (una pausa del de adelante lo alcanzó). Nunca antes de hoy.
+ * - Vence a su inicio más su vigencia (y los días de una pausa suya, que en fila no puede tener), pero nunca antes de
+ *   su última clase reservada.
+ * Uno que espera a un paquete que no está en la lista no se toca. Vive aquí (y `fila.ts` la vuelve a exportar) para que
+ * la use la simulación de la lista de espera (`pickPackageAfterHolds`) sin importar la base.
+ */
+export function filaFechas(pkgs: PackageView[], today: string, bookedDates: Record<string, string[]>): { id: string; startsOn: string; expiresOn: string }[] {
+  const byId = new Map(pkgs.map((p) => [p.id, { ...p }]));
+  const out: { id: string; startsOn: string; expiresOn: string }[] = [];
+  const done = new Set<string>();
+  const visit = (id: string, path: Set<string>): void => {
+    const p = byId.get(id);
+    if (!p || done.has(id) || path.has(id)) return;
+    done.add(id);
+    if (!p.followsId || !enFila(p, today)) return;
+    const leader = byId.get(p.followsId);
+    if (!leader) return;
+    visit(leader.id, new Set([...path, id]));
+    const agotado = leader.classes !== null && leader.balance <= 0;
+    let start = agotado ? (leader.startsOn > today ? leader.startsOn : today) : addDays(leader.expiresOn, 1);
+    const dates = [...(bookedDates[p.id] ?? [])].sort();
+    if (dates.length > 0 && dates[0] < start) start = dates[0];
+    if (start < today) start = today;
+    let expires = addDays(start, p.validityDays + pausedDays(p));
+    const last = dates.at(-1);
+    if (last && last > expires) expires = last;
+    p.startsOn = start;
+    p.expiresOn = expires;
+    out.push({ id: p.id, startsOn: start, expiresOn: expires });
+  };
+  for (const p of pkgs) visit(p.id, new Set());
+  return out;
+}
+
+/**
  * Regla 7, con lo que ya tiene apartado: el paquete con el que tomaría una clase de `date` si antes tomara
  * cada lugar que se le ofreció en otras clases (`holdDates`, las fechas de esas clases en el orden en que empiezan).
  * Cada oferta se cuenta como una reserva: le resta una clase al paquete que usaría, o le gasta el día al Ilimitado.
- * Si con eso se le acaban las clases a uno, el que espera en fila detrás de él se adelanta como en `filaFechas`
- * (regla 1): empieza cuando empezó el de adelante o hoy, lo que sea más tarde, o el día de su primera clase reservada
- * si cae antes; vence a su inicio más su vigencia, nunca antes de su última clase reservada (revisión, menor 3).
- * Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay` por fecha;
- * `bookedDates`, las fechas de las clases reservadas de cada paquete en fila (`fechasEnFila`).
- * No cambia lo que recibe.
+ * Después de cada una, la fila se acomoda con `filaFechas` (regla 1), como lo hace `acomodarFila` después de cada
+ * reserva: si a uno se le acaban las clases, los que esperan detrás (toda la fila, no solo el siguiente) se adelantan
+ * (revisión, menor 3). Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay`
+ * por fecha; `bookedDates`, las fechas de las clases reservadas de cada paquete en fila (`fechasEnFila`); cada oferta
+ * que tomaría un paquete en fila se le suma. No cambia lo que recibe.
  */
 export function pickPackageAfterHolds(
   packages: PackageView[],
@@ -120,26 +158,18 @@ export function pickPackageAfterHolds(
 ): PackageView | null {
   const pkgs = packages.map((p) => ({ ...p }));
   const used: Record<string, Record<string, number>> = Object.fromEntries(Object.entries(usedByDate).map(([d, u]) => [d, { ...u }]));
+  const booked: Record<string, string[]> = Object.fromEntries(Object.entries(bookedDates).map(([id, ds]) => [id, [...ds]]));
   for (const d of holdDates) {
     const p = pickPackage(pkgs, d, used[d] ?? {}, rules);
     if (!p) continue;
-    if (p.classes === null) {
-      used[d] = { ...used[d], [p.id]: (used[d]?.[p.id] ?? 0) + 1 };
-      continue;
-    }
-    p.balance -= 1;
-    if (p.balance > 0) continue;
-    for (const f of pkgs) {
-      if (f.followsId !== p.id || !enFila(f, today)) continue;
-      const dates = [...(bookedDates[f.id] ?? [])].sort();
-      let start = p.startsOn > today ? p.startsOn : today;
-      if (dates.length > 0 && dates[0] < start) start = dates[0];
-      if (start < today) start = today;
-      let expires = addDays(start, f.validityDays + pausedDays(f));
-      const last = dates.at(-1);
-      if (last && last > expires) expires = last;
-      f.startsOn = start;
-      f.expiresOn = expires;
+    if (p.classes === null) used[d] = { ...used[d], [p.id]: (used[d]?.[p.id] ?? 0) + 1 };
+    else p.balance -= 1;
+    if (enFila(p, today)) (booked[p.id] ??= []).push(d);
+    for (const f of filaFechas(pkgs, today, booked)) {
+      const q = pkgs.find((x) => x.id === f.id);
+      if (!q) continue;
+      q.startsOn = f.startsOn;
+      q.expiresOn = f.expiresOn;
     }
   }
   return pickPackage(pkgs, date, used[date] ?? {}, rules);

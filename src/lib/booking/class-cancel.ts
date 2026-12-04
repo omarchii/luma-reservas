@@ -38,12 +38,12 @@ export async function cancelClass(db: Db, actor: StudioActor, input: { classId: 
     }
     // Regla 1: a cada alumna que le regresó una clase se le acomoda la fila. Ya con la clase bloqueada (el orden de
     // siempre: clases, luego alumnas); las alumnas por id, para que dos cancelaciones a la vez las tomen en el mismo orden.
-    // Se bloquea como `lockStudent`, pero una cuenta dada de baja no hace fallar la cancelación de toda la clase:
-    // nadie mueve sus paquetes (todas sus operaciones pasan por `lockStudent`), así que su fila se deja como está.
+    // Se bloquea como `lockStudent`, pero sin pedir la cuenta activa: acomodar no la necesita, y así una dada de baja
+    // no hace fallar la cancelación de toda la clase y su fila queda al día si la vuelven a activar.
     const today = studioDate(now);
     for (const studentId of [...new Set(rows.map((b) => b.studentId))].sort()) {
-      const [who] = await tx.select({ active: student.active }).from(student).where(eq(student.id, studentId)).for('no key update');
-      if (who?.active) await acomodarFila(tx, studentId, today);
+      await tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('no key update');
+      await acomodarFila(tx, studentId, today);
     }
     // La fila se cierra en silencio, también las ofertas en pie o ya pasadas de su hora: no hay «Se acabó el tiempo».
     await tx

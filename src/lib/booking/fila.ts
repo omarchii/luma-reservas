@@ -2,54 +2,16 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { booking, classSession, studentPackage } from '@/db/schema';
 import { HOLDING, loadPackages } from './core';
-import { enFila, pausedDays, type PackageView } from './decide';
-import { addDays } from './time';
+import { enFila, filaFechas, type PackageView } from './decide';
 
-export { enFila };
+// Viven en `decide.ts` (puras) para que la simulación de la lista de espera (`pickPackageAfterHolds`) las use sin importar la base.
+export { enFila, filaFechas };
 
 /*
  * Regla 1, los paquetes en fila (decidido por el usuario el 2026-12-04). Un paquete que espera guarda fechas
  * provisionales; `acomodarFila` las vuelve a calcular cada vez que algo del de adelante cambia. Una vez que empezó,
  * ya no se mueve.
  */
-
-/**
- * Las fechas de cada paquete que espera en fila y no ha empezado, en el orden de la fila (primero el de adelante).
- * Pura. `bookedDates` son las fechas de sus clases reservadas (en pie) por paquete.
- * - Empieza el día siguiente al vencimiento del de adelante; o, si al de adelante (con clases) ya no le quedan,
- *   el día que empezó ese o hoy, lo que sea más tarde.
- * - Si su primera clase reservada cae antes, empieza ese día (una pausa del de adelante lo alcanzó). Nunca antes de hoy.
- * - Vence a su inicio más su vigencia (y los días de una pausa suya, que en fila no puede tener), pero nunca antes de
- *   su última clase reservada.
- * Uno que espera a un paquete que no está en la lista no se toca.
- */
-export function filaFechas(pkgs: PackageView[], today: string, bookedDates: Record<string, string[]>): { id: string; startsOn: string; expiresOn: string }[] {
-  const byId = new Map(pkgs.map((p) => [p.id, { ...p }]));
-  const out: { id: string; startsOn: string; expiresOn: string }[] = [];
-  const done = new Set<string>();
-  const visit = (id: string, path: Set<string>): void => {
-    const p = byId.get(id);
-    if (!p || done.has(id) || path.has(id)) return;
-    done.add(id);
-    if (!p.followsId || !enFila(p, today)) return;
-    const leader = byId.get(p.followsId);
-    if (!leader) return;
-    visit(leader.id, new Set([...path, id]));
-    const agotado = leader.classes !== null && leader.balance <= 0;
-    let start = agotado ? (leader.startsOn > today ? leader.startsOn : today) : addDays(leader.expiresOn, 1);
-    const dates = [...(bookedDates[p.id] ?? [])].sort();
-    if (dates.length > 0 && dates[0] < start) start = dates[0];
-    if (start < today) start = today;
-    let expires = addDays(start, p.validityDays + pausedDays(p));
-    const last = dates.at(-1);
-    if (last && last > expires) expires = last;
-    p.startsOn = start;
-    p.expiresOn = expires;
-    out.push({ id: p.id, startsOn: start, expiresOn: expires });
-  };
-  for (const p of pkgs) visit(p.id, new Set());
-  return out;
-}
 
 /**
  * Al dar un paquete: el de la fila al que va a esperar, o null si empieza ya. Es el vigente que vence más tarde

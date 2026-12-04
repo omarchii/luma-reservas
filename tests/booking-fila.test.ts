@@ -112,12 +112,21 @@ describe('con lo que ya tiene apartado (regla 7), la fila', () => {
     expect(pickPackageAfterHolds([uno, { ...B, followsId: null }], '2026-11-25', {}, ['2026-11-24'], R, HOY)).toBeNull();
   });
 
+  it('con tres, si lo apartado le acaba las clases al primero, toda la fila se adelanta (también el tercero)', () => {
+    // B ya reservó todas sus clases y C espera detrás de B. La oferta del 24 le acaba las clases a A: B y C empiezan hoy.
+    const pkgs = [{ ...A, balance: 1 }, { ...B, balance: 0 }, C];
+    expect(pickPackageAfterHolds(pkgs, '2026-11-25', {}, ['2026-11-24'], R, HOY)?.id).toBe('C');
+  });
+
   it('como `filaFechas`: el que sigue empieza cuando empieza el de adelante (no antes) o el día de su primera clase reservada', () => {
-    // A ya no tiene clases; B espera y empieza el 1 de diciembre; C espera a B. Lo apartado del 2 le acaba las clases a B.
-    const pkgs = [{ ...A, balance: 0 }, { ...B, balance: 1 }, C];
-    expect(pickPackageAfterHolds(pkgs, '2026-11-28', {}, ['2026-12-02'], R, HOY)).toBeNull();
+    // A está en pausa del 25 al 29 (vence el 5 de diciembre); B empieza el 6 y le queda una clase; C espera a B.
+    // Lo apartado del 7 le acaba las clases a B: C empieza cuando B, el 6, y no antes.
+    const conPausa = { ...A, expiresOn: '2026-12-05', pauses: [{ from: '2026-11-25', to: '2026-11-29' }] };
+    const pkgs = [conPausa, { ...B, startsOn: '2026-12-06', expiresOn: '2027-01-05', balance: 1 }, { ...C, startsOn: '2027-01-06', expiresOn: '2027-02-05' }];
+    expect(pickPackageAfterHolds(pkgs, '2026-12-06', {}, ['2026-12-07'], R, HOY)?.id).toBe('C');
+    expect(pickPackageAfterHolds(pkgs, '2026-11-28', {}, ['2026-12-07'], R, HOY)).toBeNull();
     // Con una clase de C ya reservada el 27, C empieza ese día y le sirve el 28.
-    expect(pickPackageAfterHolds(pkgs, '2026-11-28', {}, ['2026-12-02'], R, HOY, { C: ['2026-11-27'] })?.id).toBe('C');
+    expect(pickPackageAfterHolds(pkgs, '2026-11-28', {}, ['2026-12-07'], R, HOY, { C: ['2026-11-27'] })?.id).toBe('C');
   });
 });
 
@@ -167,13 +176,19 @@ describe('la fila, con la base', () => {
     expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
   });
 
-  it('una alumna dada de baja con lugar en la clase no impide que el estudio la cancele', async () => {
-    await dar('12');
-    await dar('12');
-    const cls = await makeClass(db, studio, '2026-11-24', '07:00');
-    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+  it('con una alumna dada de baja, el estudio cancela la clase igual y su fila se acomoda', async () => {
+    const a = await dar('12');
+    const b = await dar('12');
+    const el20 = at('2026-12-20', '10:00');
+    const cls = await makeClass(db, studio, '2026-12-24', '07:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, el20);
+    const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: a, fromDate: '2026-12-21', toDate: '2026-12-25', reason: 'viaje' }, el20);
+    await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, el20);
+    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-24', expiresOn: '2027-01-23' });
     await db.update(student).set({ active: false }).where(eq(student.id, sofia));
-    expect(await cancelClass(db, SISTEMA, { classId: cls }, NOW)).toEqual({ returned: 1 });
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, el20)).toEqual({ returned: 1 });
+    // Si la vuelven a activar, su fila ya está al día.
+    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
   });
 
   it('con el suyo vencido o sin clases, o con fecha fija, empieza ya', async () => {

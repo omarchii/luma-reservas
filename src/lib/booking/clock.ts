@@ -1,4 +1,5 @@
-import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNull, lt, lte, not, notExists, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '@/db';
 import { booking, classSession, freezeRequest, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
 import { readState, writeState } from '@/lib/system-state';
@@ -191,6 +192,9 @@ export async function sendReminders(db: Db, now: Date): Promise<number> {
   return n;
 }
 
+/** Otro paquete de la misma tabla: el que espera en fila detrás de uno (regla 1). */
+const siguiente = alias(studentPackage, 'siguiente');
+
 /** Los paquetes que vencen dentro de N días y todavía no tienen su aviso para esa fecha, sin uno en fila detrás (regla 1). */
 export async function dueExpiryNotices(db: Db, now: Date, rules: Pick<BookingRules, 'venceAvisoDias'>) {
   const today = studioDate(now);
@@ -204,7 +208,7 @@ export async function dueExpiryNotices(db: Db, now: Date, rules: Pick<BookingRul
         // Misma clave que `notices.paqueteVence`.
         not(alreadyNotified(studentPackage.studentId, sql`'vence:' || ${studentPackage.id}::text || ':' || to_char(${studentPackage.expiresOn}, 'YYYY-MM-DD')`)),
         // Con un paquete en fila detrás no sale «Tu paquete vence» (regla 1).
-        sql`not exists (select 1 from "student_package" "siguiente" where "siguiente"."follows_id" = ${studentPackage.id})`,
+        notExists(db.select({ id: siguiente.id }).from(siguiente).where(eq(siguiente.followsId, studentPackage.id))),
       ),
     );
 }
