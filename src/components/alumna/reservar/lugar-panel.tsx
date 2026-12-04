@@ -40,6 +40,7 @@ export function useReservar(clase: Clase) {
     if (!chosen) return;
     setError(null);
     setOffline(false);
+    setTomado(false);
     startTransition(async () => {
       const r = await reservarAction({ classId: clase.id, reformerId: chosen }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, offline: true }));
       if (!r.ok) {
@@ -81,6 +82,8 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
   const salida = useRef<HTMLAnchorElement>(null);
   const avisoId = useId();
   const fallaId = useId();
+  const llenaId = useId();
+  const sinCobroId = useId();
   useEffect(() => {
     if (!r.llena) return;
     salida.current?.focus();
@@ -101,14 +104,14 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
     );
   }
   const number = r.seats.find((s) => s.id === r.chosen)?.number;
-  const aviso = r.llena ? <SalonAviso lineas={['Alguien tomó el último lugar y la clase se llenó.']} /> : r.tomado ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined;
+  const aviso = r.llena ? <SalonAviso id={llenaId} lineas={['Alguien tomó el último lugar y la clase se llenó.']} /> : r.tomado ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined;
   return (
     <>
       <Salon seats={r.seats} chosen={r.chosen} onChoose={r.choose} disabled={r.pending || r.llena} recien={r.recien} sacude={r.sacude} aviso={aviso} />
       <ANotice icon={Clock}>
         {clase.notaLineas.map((l) => (
           <span key={l} className="block">
-            {l}
+            {l}{' '}
           </span>
         ))}
       </ANotice>
@@ -117,10 +120,10 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
       <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
         {r.llena ? (
           <>
-            <Link ref={salida} href={horarioHref(clase.date, coach)} className={aButton({ block: true })}>
+            <Link ref={salida} aria-describedby={`${llenaId} ${sinCobroId}`} href={horarioHref(clase.date, coach)} className={aButton({ block: true })}>
               Ver el horario
             </Link>
-            <small className="text-sm leading-[21px] text-(--a-txt2)">No se usó ninguna clase de tu paquete.</small>
+            <small id={sinCobroId} className="text-sm leading-[21px] text-(--a-txt2)">No se usó ninguna clase de tu paquete.</small>
           </>
         ) : clase.credit.kind === 'ok' ? (
           <>

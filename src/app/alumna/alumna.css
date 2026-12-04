@@ -278,7 +278,7 @@
   }
 }
 
-/* Los reformers del salón (`.ref` de linea.css). El estado va en data-estado: libre, tuyo o tomado. */
+/* Los reformers del salón (`.ref` de linea.css). El estado va en data-estado: libre, tuyo, tomado o recien (el que le acaban de ganar). */
 .a-ref [data-ca],
 .a-ref [data-hm] {
   fill: var(--a-card);
@@ -299,17 +299,10 @@
   stroke: var(--bg);
   opacity: 0.6;
 }
-.a-ref[data-estado='recien'] svg {
+.a-ref:is([data-estado='tomado'], [data-estado='recien']) svg {
   opacity: 0.35;
 }
-.a-ref[data-estado='recien'] [data-ca] {
-  fill: var(--a-sand);
-  stroke: rgb(44 44 44 / 0.5);
-}
-.a-ref[data-estado='tomado'] svg {
-  opacity: 0.35;
-}
-.a-ref[data-estado='tomado'] [data-ca] {
+.a-ref:is([data-estado='tomado'], [data-estado='recien']) [data-ca] {
   fill: var(--a-sand);
   stroke: rgb(44 44 44 / 0.5);
 }

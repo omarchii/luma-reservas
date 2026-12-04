@@ -20,14 +20,14 @@ type Props = {
 };
 
 /** El aviso dentro del salón: al centro, ícono y letra en tierra, sin línea (`.nota.err.sin-l`). Una frase por renglón. */
-export function SalonAviso({ lineas }: { lineas: string[] }) {
+export function SalonAviso({ lineas, id }: { lineas: string[]; id?: string }) {
   return (
-    <p role="alert" className="flex w-full items-center justify-center gap-2 text-center text-sm leading-normal text-em [text-wrap:balance]">
-      <Info aria-hidden className="size-[18px] shrink-0" strokeWidth={1.6} />
+    <p id={id} role="alert" className="flex w-full items-center justify-center gap-2 text-center text-sm leading-normal text-em [text-wrap:balance]">
+      <Info aria-hidden className="mt-px size-[18px] shrink-0 self-start lg:mt-0 lg:self-center" strokeWidth={1.6} />
       <span>
         {lineas.map((l) => (
           <span key={l} className="block">
-            {l}
+            {l}{' '}
           </span>
         ))}
       </span>
