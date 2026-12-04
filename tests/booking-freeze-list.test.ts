@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { freezeRequest } from '@/db/schema';
 import { book } from '@/lib/booking/book';
-import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
+import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { countPendingFreezes, listFreezeRequests } from '@/lib/booking/freeze-list';
 import { grantPackage } from '@/lib/booking/packages';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -73,13 +73,13 @@ describe('las solicitudes de pausa, para el panel', () => {
   });
 
   it('las ya contestadas, con su nota, y los días que lleva usados el paquete', async () => {
-    const a = await pedir(sofia, pSofia, '2026-11-26', '2026-11-28');
-    await resolveFreeze(db, SISTEMA, { requestId: a.requestId, accept: true }, NOW);
     const b = await pedir(sofia, pSofia, '2026-12-05', '2026-12-06');
     await resolveFreeze(db, SISTEMA, { requestId: b.requestId, accept: false, note: 'Escríbenos y lo vemos.' }, NOW);
+    const a = await pedir(sofia, pSofia, '2026-11-26', '2026-11-28');
+    await resolveFreeze(db, SISTEMA, { requestId: a.requestId, accept: true }, NOW);
     expect(await listFreezeRequests(db, NOW)).toEqual([]);
     const [no] = await listFreezeRequests(db, NOW, { status: ['no_aceptada'] });
-    expect(no).toMatchObject({ id: b.requestId, teamNote: 'Escríbenos y lo vemos.', diasUsados: 3, diasQuedan: 12, alAceptar: null, noSePuede: null });
+    expect(no).toMatchObject({ id: b.requestId, teamNote: 'Escríbenos y lo vemos.', diasUsados: 3, diasQuedan: 0, alAceptar: null, noSePuede: null });
     expect(no.decidedAt).toEqual(NOW);
     expect(await countPendingFreezes(db)).toBe(0);
   });
@@ -98,5 +98,20 @@ describe('las solicitudes de pausa, para el panel', () => {
   it('con «Otro», el equipo ve lo que escribió', async () => {
     await requestFreeze(db, alumna(mariana), { studentId: mariana, packageId: pMariana, fromDate: '2026-12-05', toDate: '2026-12-06', reason: 'otro', reasonNote: 'Exámenes finales' }, NOW);
     expect((await listFreezeRequests(db, NOW))[0]).toMatchObject({ reason: 'otro', reasonNote: 'Exámenes finales' });
+  });
+
+  it('una pausa por paquete (H1): la quitada sale en la lista, el paquete ya no tiene días y una en revisión de más ya no se acepta', async () => {
+    const a = await pedir(sofia, pSofia, '2026-11-26', '2026-11-28');
+    await resolveFreeze(db, SISTEMA, { requestId: a.requestId, accept: true }, NOW);
+    await liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: a.requestId }, NOW);
+    const [q] = await listFreezeRequests(db, NOW, { status: ['quitada'] });
+    expect(q).toMatchObject({ id: a.requestId, status: 'quitada', diasUsados: 0, diasQuedan: 0 });
+    // Una solicitud de antes de H1 que quedó en revisión (hoy `requestFreeze` ya no la deja pedir): el panel avisa y `resolveFreeze` no la acepta.
+    const [vieja] = await db
+      .insert(freezeRequest)
+      .values({ studentId: sofia, packageId: pSofia, fromDate: '2026-12-05', toDate: '2026-12-06', reason: 'viaje' })
+      .returning({ id: freezeRequest.id });
+    expect((await listFreezeRequests(db, NOW)).find((r) => r.id === vieja.id)).toMatchObject({ diasQuedan: 0, alAceptar: null, noSePuede: 'Ese paquete ya usó su pausa.' });
+    await expect(resolveFreeze(db, SISTEMA, { requestId: vieja.id, accept: true }, NOW)).rejects.toThrow('Ese paquete ya usó su pausa.');
   });
 });

@@ -1,5 +1,5 @@
 import type { BookingRules } from './rules';
-import { daysBetween, studioDate } from './time';
+import { addDays, daysBetween, studioDate } from './time';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -164,13 +164,19 @@ export function suggestReformer(free: number[], timesUsed: Record<number, number
   return nearest(sorted.length > 0 ? sorted[Math.floor((sorted.length - 1) / 2)] : free[0]);
 }
 
-/** Regla 8: por qué no se puede pedir esta pausa, o null si sí se puede. Los días cuentan los dos extremos. */
+/**
+ * Regla 8: por qué no se puede pedir esta pausa, o null si sí se puede. Los días cuentan los dos extremos.
+ * `usada`: ese paquete ya tuvo una pausa aceptada, aunque la haya quitado (una por paquete, H1).
+ * `enFila`: el paquete espera en fila y todavía no empieza (regla 1).
+ */
 export function freezeProblem(
-  p: { pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean },
+  p: { pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean; usada: boolean; enFila: boolean },
   rules: Pick<BookingRules, 'pausaDiasMax'>,
 ): string | null {
   if (p.hasOpen) return 'Ya tienes una solicitud en revisión.';
+  if (p.usada) return 'Ya usaste la pausa de este paquete.';
   if (p.pkg.expiresOn < p.today) return 'Tu paquete ya venció, así que no se puede pausar.';
+  if (p.enFila) return 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.';
   if (p.from < p.pkg.startsOn) return 'Tu pausa tiene que empezar cuando ya empezó tu paquete.';
   if (p.to < p.from) return 'Revisa las fechas: el último día va después del primero.';
   if (p.from < p.today) return 'Elige fechas de hoy en adelante.';
@@ -183,15 +189,29 @@ export function freezeProblem(
 }
 
 /**
+ * «Quitar la pausa» (regla 8): lo que pasaría si la quita hoy. Si no ha empezado (o empieza hoy) se quita entera;
+ * si ya empezó, termina ayer y regresan los días de hoy al último. El vencimiento se recorre de regreso esos días.
+ * Si ya terminó, no regresa nada. Puro: lo usan `liftFreeze` y Mis clases (`venceSiQuita`).
+ */
+export function liftPreview(pkg: Pick<PackageView, 'expiresOn'>, pause: { from: string; to: string }, today: string): { newExpiry: string; dias: number; entera: boolean } {
+  const entera = pause.from >= today;
+  const dias = entera ? spanDays(pause.from, pause.to) : Math.max(0, spanDays(today, pause.to));
+  return { newExpiry: addDays(pkg.expiresOn, -dias), dias, entera };
+}
+
+/**
  * Regla 8, al aceptar: por qué ya no se puede aceptar esta pausa, o null. `span` es `effectiveSpan` (desde hoy si ya
  * empezó). La usan `resolveFreeze`, que la vuelve a revisar con la alumna bloqueada, y el panel, para decirlo antes.
+ * `usada`: el paquete ya tuvo una pausa aceptada, aunque la haya quitado (H1). `requestFreeze` ya no deja pedir otra;
+ * esto es la defensa para una solicitud que quedó en revisión de antes.
  */
 export function acceptProblem(
-  pkg: Pick<PackageView, 'expiresOn' | 'pauses'>,
+  pkg: Pick<PackageView, 'expiresOn' | 'pauses'> & { usada?: boolean },
   span: { from: string; to: string },
   today: string,
   rules: Pick<BookingRules, 'pausaDiasMax'>,
 ): string | null {
+  if (pkg.usada) return 'Ese paquete ya usó su pausa.';
   if (span.to < today) return 'Esas fechas ya pasaron.';
   if (span.from > pkg.expiresOn) return 'Ese paquete ya venció.';
   if (pausedDays(pkg) + spanDays(span.from, span.to) > rules.pausaDiasMax) return `Con esta pausa pasaría de ${rules.pausaDiasMax} días.`;

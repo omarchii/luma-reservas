@@ -3,8 +3,8 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
-import { FREEZE_REASONS, effectiveSpan, requestFreeze, withdrawFreeze, type FreezeReason } from '@/lib/booking/freeze';
+import { liftPreview, paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
+import { FREEZE_REASONS, effectiveSpan, liftFreeze, requestFreeze, withdrawFreeze, type FreezeReason } from '@/lib/booking/freeze';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -27,7 +27,25 @@ export type Pausa =
       /** Sus clases de esas fechas que siguen reservadas: las que regresarían. */
       reservas: ReservaEnPausa[];
     }
-  | { estado: 'pausa'; requestId: string; from: string; to: string; vence: string; /** Las clases de esas fechas que regresaron a su paquete. */ reservas: ReservaEnPausa[] }
+  | {
+      estado: 'pausa';
+      requestId: string;
+      from: string;
+      to: string;
+      vence: string;
+      /** El día en que sigue: el siguiente al último de la pausa («Sigue el domingo 6 de diciembre.»). */
+      sigue: string;
+      /** Cuándo vencería si la quita hoy (`liftPreview`): la ventana de «Quitar la pausa» la dice antes de confirmar. */
+      venceSiQuita: string;
+      /** Las clases de esas fechas que regresaron a su paquete. */
+      reservas: ReservaEnPausa[];
+    }
+  /**
+   * Ya usó la pausa de este paquete: terminó, la quitó a medias o la quitó entera (H1). Ya no se congela.
+   * `quitada`: la quitó antes de que empezara (nunca estuvo congelado; las fechas son las que pidió). Congelar no dice
+   * «Este lo congelaste del…» sino «Quitaste su pausa antes de que empezara.» (revisión C10, `usadaTexto`).
+   */
+  | { estado: 'usada'; requestId: string; from: string; to: string; quitada: boolean }
   | { estado: 'no'; requestId: string; from: string; to: string; nota: string | null };
 
 /** Un paquete vigente, con lo que pinta «Congela tu paquete». */
@@ -41,6 +59,8 @@ export type PaqueteCongelable = {
   pauses: { from: string; to: string }[];
   diasUsados: number;
   diasQuedan: number;
+  /** Ya usó la pausa de este paquete (H1). `pausaPreview` lo necesita. */
+  usada: boolean;
   pausa: Pausa | null;
   /** Por qué no puede pedir una pausa ahora, o null si sí puede. */
   problema: string | null;
@@ -125,7 +145,22 @@ export async function loadPausas(db: DbOrTx, studentId: string, now: Date): Prom
     }
     const enPausa = mine.filter((r) => r.status === 'aceptada' && r.to >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
     if (enPausa) {
-      out.set(packageId, { estado: 'pausa', requestId: enPausa.id, from: enPausa.from, to: enPausa.to, vence: enPausa.expiresOn, reservas: await regresaron(db, packageId, enPausa.from, enPausa.to) });
+      out.set(packageId, {
+        estado: 'pausa',
+        requestId: enPausa.id,
+        from: enPausa.from,
+        to: enPausa.to,
+        vence: enPausa.expiresOn,
+        sigue: addDays(enPausa.to, 1),
+        venceSiQuita: liftPreview({ expiresOn: enPausa.expiresOn }, { from: enPausa.from, to: enPausa.to }, today).newExpiry,
+        reservas: await regresaron(db, packageId, enPausa.from, enPausa.to),
+      });
+      continue;
+    }
+    // Ya la usó (H1): la aceptada más nueva que ya terminó o que quitó. Va antes de «No se pudo»: con la pausa usada ya no pide otra.
+    const usada = mine.find((r) => r.status === 'aceptada' || r.status === 'quitada');
+    if (usada) {
+      out.set(packageId, { estado: 'usada', requestId: usada.id, from: usada.from, to: usada.to, quitada: usada.status === 'quitada' });
       continue;
     }
     // La más nueva que no retiró ella: si no se aceptó y no ha tocado «Entendido», sigue a la vista.
@@ -159,9 +194,11 @@ export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Pr
     .orderBy(asc(classSession.startsAt));
   return pkgs.map((p) => {
     const diasUsados = pausedDays(p);
-    const diasQuedan = Math.max(0, rules.pausaDiasMax - diasUsados);
     const pausa = pausas.get(p.id) ?? null;
-    const problema = pausa?.estado === 'revision' ? 'Ya tienes una solicitud en revisión.' : diasQuedan === 0 ? `Ya usaste tus ${rules.pausaDiasMax} días de pausa.` : null;
+    const usada = pausa?.estado === 'pausa' || pausa?.estado === 'usada';
+    // Una por paquete (H1): con la suya usada ya no le quedan días.
+    const diasQuedan = usada ? 0 : rules.pausaDiasMax;
+    const problema = pausa?.estado === 'revision' ? 'Ya tienes una solicitud en revisión.' : usada ? 'Ya usaste la pausa de este paquete.' : null;
     return {
       id: p.id,
       name: names.find((n) => n.id === p.id)?.name ?? '',
@@ -171,6 +208,7 @@ export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Pr
       pauses: p.pauses,
       diasUsados,
       diasQuedan,
+      usada,
       pausa,
       problema,
       reservas: reservas.filter((r) => r.packageId === p.id).map((r) => ({ bookingId: r.bookingId, date: r.date, time: studioTime(r.startsAt) })),
@@ -214,4 +252,10 @@ export async function entendidoPausa(db: DbOrTx, studentId: string, raw: unknown
         .returning({ id: freezeRequest.id })
     : [];
   if (rows.length === 0) throw new UserFacingError('No encontramos esa solicitud.');
+}
+
+/** «Quitar la pausa» (regla 8): las reglas son las de `liftFreeze`. Devuelve el vencimiento nuevo para el aviso. */
+export async function quitarPausa(db: Db, studentId: string, raw: unknown, now: Date): Promise<{ newExpiry: string }> {
+  const { requestId } = parseInput(requestSchema, raw);
+  return liftFreeze(db, { kind: 'alumna', id: studentId }, { studentId, requestId }, now);
 }

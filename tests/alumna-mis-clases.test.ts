@@ -82,7 +82,7 @@ describe('Mis clases', () => {
   it('sin clases reservadas: su paquete, su camino en cero y lo que pide la ventana de cancelar', async () => {
     expect(await loadMisClases(db, sofia, NOW)).toMatchObject({
       proximas: [],
-      paquetes: [{ id: pkg, name: '12 clases', classes: 12, quedan: 12, expiresOn: '2026-12-23', pausa: null, diasPausaQuedan: 15, puedeCongelar: true }],
+      paquetes: [{ id: pkg, name: '12 clases', classes: 12, quedan: 12, expiresOn: '2026-12-23', pausa: null, pausaUsada: null, puedeCongelar: true }],
       sinPaquete: null,
       reglas: { cancelarHoras: 6 },
       camino: { tomadas: 0, siguiente: 1, faltan: 1 },
@@ -152,9 +152,13 @@ describe('Mis clases', () => {
     expect((await loadMisClases(db, sofia, NOW)).paquetes[0]).toMatchObject({ pausa: { estado: 'revision', venceria: '2026-12-30' }, puedeCongelar: false });
   });
 
-  it('con una pausa aceptada y días que le quedan, todavía puede pedir otra (regla 8, lectura 13)', async () => {
+  it('con una pausa aceptada ya no puede pedir otra (una por paquete, H1)', async () => {
     const r = await pedirPausa(db, sofia, { packageId: pkg, fromDate: '2026-12-01', toDate: '2026-12-05', reason: 'viaje' }, NOW);
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
-    expect((await loadMisClases(db, sofia, NOW)).paquetes[0]).toMatchObject({ pausa: { estado: 'pausa' }, diasPausaQuedan: 10, puedeCongelar: true });
+    expect((await loadMisClases(db, sofia, NOW)).paquetes[0]).toMatchObject({
+      pausa: { estado: 'pausa', sigue: '2026-12-06' },
+      pausaUsada: { from: '2026-12-01', to: '2026-12-05', quitada: false },
+      puedeCongelar: false,
+    });
   });
 });

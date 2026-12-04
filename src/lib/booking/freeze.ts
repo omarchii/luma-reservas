@@ -4,7 +4,7 @@ import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } f
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
-import { REASON_NOTE_MAX, acceptProblem, freezeProblem, pausedDays, spanDays } from './decide';
+import { REASON_NOTE_MAX, acceptProblem, freezeProblem, liftPreview, pausedDays, spanDays } from './decide';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers } from './offers';
 import { getBookingRules } from './rules';
@@ -57,7 +57,17 @@ export async function requestFreeze(
       .select({ id: freezeRequest.id })
       .from(freezeRequest)
       .where(and(eq(freezeRequest.packageId, pkg.id), eq(freezeRequest.status, 'en_revision')));
-    const problem = freezeProblem({ pkg, from: input.fromDate, to: input.toDate, today: studioDate(now), usedDays: pausedDays(pkg), hasOpen: open.length > 0 }, rules);
+    // Una por paquete (H1): una aceptada la gasta aunque la haya quitado; retirada o no aceptada, no.
+    const used = await tx
+      .select({ id: freezeRequest.id })
+      .from(freezeRequest)
+      .where(and(eq(freezeRequest.packageId, pkg.id), inArray(freezeRequest.status, ['aceptada', 'quitada'])))
+      .limit(1);
+    const today = studioDate(now);
+    const problem = freezeProblem(
+      { pkg, from: input.fromDate, to: input.toDate, today, usedDays: pausedDays(pkg), hasOpen: open.length > 0, usada: used.length > 0, enFila: false },
+      rules,
+    );
     if (problem) throw new UserFacingError(problem);
     const [row] = await tx
       .insert(freezeRequest)
@@ -82,6 +92,40 @@ export async function withdrawFreeze(db: Db, actor: BookingActor, input: { stude
       : [];
     if (!req || req.status !== 'en_revision') throw new UserFacingError(NOT_IN_REVIEW);
     await tx.update(freezeRequest).set({ status: 'retirada', decidedAt: now }).where(eq(freezeRequest.id, req.id));
+  });
+}
+
+const NOT_LIFTABLE = 'Esa pausa ya no está en curso.';
+
+/**
+ * «Quitar la pausa» (regla 8): la alumna dueña (o el equipo) quita una pausa aceptada que todavía no termina.
+ * Si no ha empezado (o empieza hoy) se quita entera y queda `quitada`; si ya empezó, sigue `aceptada` y termina ayer.
+ * El vencimiento regresa los días que no usó (`liftPreview`). Cuenta como usada (H1). Las clases que canceló la pausa
+ * no vuelven solas, y no deja aviso en la bandeja: lo hizo ella. Con la alumna bloqueada: tocar dos veces la mueve una vez.
+ */
+export async function liftFreeze(db: Db, actor: BookingActor, input: { studentId: string; requestId: string }, now: Date): Promise<{ newExpiry: string }> {
+  assertActsFor(actor, input.studentId, NOT_LIFTABLE);
+  const today = studioDate(now);
+  return inBookingTx(db, async (tx) => {
+    await lockStudent(tx, input.studentId);
+    const [req] = isUuid(input.requestId)
+      ? await tx
+          .select()
+          .from(freezeRequest)
+          .where(and(eq(freezeRequest.id, input.requestId), eq(freezeRequest.studentId, input.studentId)))
+          .for('no key update')
+      : [];
+    // Ya quitada (entera o la segunda vez que toca), todavía en revisión o ya terminada: no hay nada que quitar.
+    if (!req || req.status !== 'aceptada' || req.liftedAt || req.toDate < today) throw new UserFacingError(NOT_LIFTABLE);
+    const pkg = (await loadPackages(tx, input.studentId)).find((p) => p.id === req.packageId);
+    if (!pkg) throw new UserFacingError(NOT_LIFTABLE);
+    const { newExpiry, entera } = liftPreview(pkg, { from: req.fromDate, to: req.toDate }, today);
+    await tx.update(studentPackage).set({ expiresOn: newExpiry }).where(eq(studentPackage.id, pkg.id));
+    await tx
+      .update(freezeRequest)
+      .set(entera ? { status: 'quitada', liftedAt: now } : { toDate: addDays(today, -1), liftedAt: now })
+      .where(eq(freezeRequest.id, req.id));
+    return { newExpiry };
   });
 }
 
@@ -152,8 +196,13 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
 
     const pkg = (await loadPackages(tx, req.studentId)).find((p) => p.id === req.packageId);
     if (!pkg) throw new UserFacingError('No encontramos ese paquete.');
-    // Se revisa otra vez lo que pudo cambiar desde que la pidió (lo mismo que ve el panel: `acceptProblem`).
-    const problem = acceptProblem(pkg, span, today, rules);
+    // Se revisa otra vez lo que pudo cambiar desde que la pidió (lo mismo que ve el panel: `acceptProblem`), con H1.
+    const used = await tx
+      .select({ id: freezeRequest.id })
+      .from(freezeRequest)
+      .where(and(eq(freezeRequest.packageId, pkg.id), inArray(freezeRequest.status, ['aceptada', 'quitada'])))
+      .limit(1);
+    const problem = acceptProblem({ ...pkg, usada: used.length > 0 }, span, today, rules);
     if (problem) throw new UserFacingError(problem);
     const days = spanDays(span.from, span.to);
 

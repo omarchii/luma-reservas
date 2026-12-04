@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, fitsSamePackage, freezeProblem, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
+import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, fitsSamePackage, freezeProblem, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -171,7 +171,7 @@ describe('reformer sugerido (regla 11)', () => {
 });
 
 describe('congelar (regla 8)', () => {
-  const base = { pkg: pkg({ expiresOn: '2026-12-15' }), from: '2026-11-26', to: '2026-12-02', today: '2026-11-23', usedDays: 0, hasOpen: false };
+  const base = { pkg: pkg({ expiresOn: '2026-12-15' }), from: '2026-11-26', to: '2026-12-02', today: '2026-11-23', usedDays: 0, hasOpen: false, usada: false, enFila: false };
   it('acepta una pausa de 7 días dentro del paquete', () => {
     expect(freezeProblem(base, R)).toBeNull();
   });
@@ -204,6 +204,11 @@ describe('congelar (regla 8)', () => {
     const p = pkg({ expiresOn: '2026-12-15', pauses: [{ from: '2026-12-01', to: '2026-12-03' }] });
     expect(freezeProblem({ ...base, pkg: p, usedDays: 3 }, R)).toBe('Esas fechas se cruzan con otra pausa de este paquete.');
   });
+  it('una pausa por paquete: con la suya ya usada no se pide otra (H1)', () => {
+    expect(freezeProblem({ ...base, usada: true }, R)).toBe('Ya usaste la pausa de este paquete.');
+    // Con una en revisión se dice eso primero (no puede haber las dos, pero el orden queda fijo).
+    expect(freezeProblem({ ...base, usada: true, hasOpen: true }, R)).toBe('Ya tienes una solicitud en revisión.');
+  });
 });
 
 describe('aceptar una pausa (regla 8): lo que revisa resolveFreeze y ve el panel', () => {
@@ -216,6 +221,10 @@ describe('aceptar una pausa (regla 8): lo que revisa resolveFreeze y ve el panel
     expect(acceptProblem(p, { from: '2026-12-24', to: '2026-12-30' }, '2026-12-24', R)).toBe('Ese paquete ya venció.');
     expect(acceptProblem(p, { from: '2026-12-15', to: '2026-12-20' }, '2026-11-30', R)).toBe('Con esta pausa pasaría de 15 días.');
     expect(acceptProblem(p, { from: '2026-12-09', to: '2026-12-12' }, '2026-11-30', R)).toBe('Esas fechas se cruzan con otra pausa de este paquete.');
+  });
+  it('una pausa por paquete (H1): si el paquete ya usó la suya, no se acepta otra', () => {
+    expect(acceptProblem({ ...p, usada: true }, { from: '2026-12-15', to: '2026-12-16' }, '2026-11-30', R)).toBe('Ese paquete ya usó su pausa.');
+    expect(acceptProblem({ ...p, usada: false }, { from: '2026-12-15', to: '2026-12-16' }, '2026-11-30', R)).toBeNull();
   });
 });
 
@@ -245,5 +254,28 @@ describe('cambiar de clase: cabe en el mismo paquete (regla 5)', () => {
     const i = pkg({ id: 'i', classes: null, balance: 0 });
     expect(fitsSamePackage([i], 'i', '2026-11-24', {}, R)).toBe(true);
     expect(fitsSamePackage([i], 'i', '2026-11-24', { i: 1 }, R)).toBe(false);
+  });
+});
+
+describe('quitar la pausa (regla 8, H1)', () => {
+  // Vencía el 23 de diciembre; la pausa del 1 al 5 lo recorrió al 28.
+  const p = { expiresOn: '2026-12-28' };
+  const pausa = { from: '2026-12-01', to: '2026-12-05' };
+
+  it('si todavía no empieza, se quita entera y regresan todos sus días', () => {
+    expect(liftPreview(p, pausa, '2026-11-23')).toEqual({ newExpiry: '2026-12-23', dias: 5, entera: true });
+  });
+
+  it('si empieza hoy, también entera', () => {
+    expect(liftPreview(p, pausa, '2026-12-01')).toEqual({ newExpiry: '2026-12-23', dias: 5, entera: true });
+  });
+
+  it('si ya empezó, termina ayer: regresan los días de hoy al último', () => {
+    expect(liftPreview(p, pausa, '2026-12-03')).toEqual({ newExpiry: '2026-12-25', dias: 3, entera: false });
+    expect(liftPreview(p, pausa, '2026-12-05')).toEqual({ newExpiry: '2026-12-27', dias: 1, entera: false });
+  });
+
+  it('si ya terminó, no regresa nada', () => {
+    expect(liftPreview(p, pausa, '2026-12-06')).toEqual({ newExpiry: '2026-12-28', dias: 0, entera: false });
   });
 });

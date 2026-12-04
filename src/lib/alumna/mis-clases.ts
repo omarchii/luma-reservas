@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { cancelKind, paqueteActual, paquetesVigentes, pausedDays } from '@/lib/booking/decide';
+import { cancelKind, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
@@ -42,11 +42,12 @@ export type MiPaquete = {
   startsOn: string;
   expiresOn: string;
   pausa: Pausa | null;
-  diasPausaQuedan: number;
   /**
-   * Regla 8 (lectura 13): le quedan días y este paquete no tiene una solicitud en revisión, aunque tenga a la vista
-   * una pausa aceptada o «No se pudo». Cómo se ven juntos lo dibuja Fable.
+   * La pausa que ya usó este paquete (en curso, terminada o quitada), o null. Una por paquete (H1): «Este lo congelaste
+   * del 10 al 16 de noviembre». `quitada`: la quitó antes de que empezara («Quitaste su pausa antes de que empezara.», C10).
    */
+  pausaUsada: { from: string; to: string; quitada: boolean } | null;
+  /** Regla 8: todavía no usa su pausa y no tiene una solicitud en revisión. */
   puedeCongelar: boolean;
 };
 
@@ -126,7 +127,8 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
   const pausas = await loadPausas(db, studentId, now);
   const paquetes = vigentes.map((p): MiPaquete => {
     const pausa = pausas.get(p.id) ?? null;
-    const diasPausaQuedan = Math.max(0, rules.pausaDiasMax - pausedDays(p));
+    const pausaUsada =
+      pausa?.estado === 'pausa' ? { from: pausa.from, to: pausa.to, quitada: false } : pausa?.estado === 'usada' ? { from: pausa.from, to: pausa.to, quitada: pausa.quitada } : null;
     return {
       id: p.id,
       name: names.find((n) => n.id === p.id)?.name ?? '',
@@ -135,8 +137,8 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       startsOn: p.startsOn,
       expiresOn: p.expiresOn,
       pausa,
-      diasPausaQuedan,
-      puedeCongelar: diasPausaQuedan > 0 && pausa?.estado !== 'revision',
+      pausaUsada,
+      puedeCongelar: !pausaUsada && pausa?.estado !== 'revision',
     };
   });
   const sinPaquete = paquetes.length > 0 ? null : pkgs.length === 0 ? 'nunca' : 'vencido';
