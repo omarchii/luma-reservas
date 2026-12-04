@@ -2,7 +2,7 @@
 
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
@@ -34,11 +34,18 @@ type Props = {
 function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: number; total: number; onChange: (n: number) => void }) {
   const anterior = useRef<HTMLButtonElement>(null);
   const siguiente = useRef<HTMLButtonElement>(null);
+  const tocada = useRef<-1 | 1 | null>(null);
+  // La flecha tocada se apaga al llegar al borde: con la página ya pintada, el foco pasa a la otra y no cae al body.
+  useEffect(() => {
+    const dir = tocada.current;
+    tocada.current = null;
+    if (dir === null) return;
+    const tocadaBtn = dir < 0 ? anterior.current : siguiente.current;
+    if (tocadaBtn?.disabled) (dir < 0 ? siguiente : anterior).current?.focus();
+  }, [pagina]);
   const ir = (dir: -1 | 1) => {
-    const n = pagina + dir;
-    onChange(n);
-    // La flecha tocada se apaga al llegar al borde: el foco pasa a la otra y no cae al body.
-    if (dir < 0 ? n <= 0 : n >= total - 1) (dir < 0 ? siguiente : anterior).current?.focus();
+    tocada.current = dir;
+    onChange(pagina + dir);
   };
   const flecha = (dir: -1 | 1) => (
     <button
@@ -133,12 +140,9 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
       </div>
     );
   };
-  const porDia = (
-    <>
-      <DayStrip days={horario.days} selected={day.date} onSelect={setDia} />
-      <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} />
-    </>
-  );
+  const tira = <DayStrip days={horario.days} selected={day.date} onSelect={setDia} />;
+  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} />;
+
   // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
   const flechas = semana ? <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} /> : null;
   const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} abreDias={horario.abreDias} /> : null;
@@ -149,8 +153,9 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
         {titulo(vista)}
         {vista === 'dia' ? (
           <>
+            {tira}
             <CoachViendo coaches={horario.coaches} />
-            {porDia}
+            {lista}
           </>
         ) : (
           <>
@@ -167,8 +172,9 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     <>
       <div className="flex flex-col gap-4 lg:hidden">
         {titulo('dia')}
+        {tira}
         <CoachViendo coaches={horario.coaches} />
-        {porDia}
+        {lista}
       </div>
       <div className="hidden flex-col gap-6 lg:flex">
         {titulo('semana')}

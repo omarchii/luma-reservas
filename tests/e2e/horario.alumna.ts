@@ -125,8 +125,10 @@ test.describe('La semana por páginas', () => {
     await expect(page).toHaveURL(/semana=1/);
     // En la última página, «Semana siguiente» queda apagada; con la ventana de dos semanas, el regreso funciona.
     if (await siguiente.isDisabled()) {
+      await expect(page.getByRole('button', { name: 'Semana anterior' })).toBeFocused();
       await page.getByRole('button', { name: 'Semana anterior' }).click();
       await expect(page.getByText('Esta semana', { exact: true })).toBeVisible();
+      await expect(siguiente).toBeFocused();
       await siguiente.click();
     }
     // La nota solo sale si quedan días por abrir (en sábado la semana que sigue cabe entera).
