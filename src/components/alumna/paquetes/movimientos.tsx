@@ -2,7 +2,7 @@
 
 import { ArrowLeftRight, CalendarDays, ChevronDown, Clock, Info, Layers, Snowflake, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ET } from '@/components/alumna/et';
 import { ANotice } from '@/components/alumna/notice';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
@@ -13,10 +13,10 @@ import { cn } from '@/lib/utils';
 const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers, reserva: CalendarDays, regreso: ArrowLeftRight, tarde: Clock, pausa: Snowflake, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
 const MAX = 5;
 
-function Fila({ f }: { f: FilaMov }) {
+function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {
   const Icon = ICONO[f.icono];
   return (
-    <li className="flex items-center gap-3 py-3 not-first:border-t not-first:border-(--a-hair)">
+    <li ref={foco} tabIndex={foco ? -1 : undefined} className="outline-none flex items-center gap-3 py-3 not-first:border-t not-first:border-(--a-hair)">
       <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-background">
         <Icon className="size-[18px]" strokeWidth={1.6} />
       </span>
@@ -37,18 +37,23 @@ function Fila({ f }: { f: FilaMov }) {
   );
 }
 
-function Lista({ filas, id }: { filas: FilaMov[]; id?: string }) {
+function Lista({ filas }: { filas: FilaMov[] }) {
   const [todas, setTodas] = useState(false);
+  const primeraNueva = useRef<HTMLLIElement>(null);
   const vistas = todas ? filas : filas.slice(0, MAX);
+  // Al tocar «Ver los N movimientos» el botón desaparece: el foco pasa al primer renglón nuevo.
+  useEffect(() => {
+    if (todas) primeraNueva.current?.focus();
+  }, [todas]);
   return (
-    <div id={id} className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2.5">
       <ul className="flex flex-col rounded-[24px] bg-(--a-card) px-4 py-1 shadow-(--a-card-shadow)">
-        {vistas.map((f) => (
-          <Fila key={f.id} f={f} />
+        {vistas.map((f, i) => (
+          <Fila key={f.id} f={f} foco={todas && i === MAX ? primeraNueva : undefined} />
         ))}
       </ul>
       {filas.length > MAX && !todas ? (
-        <ATextLink onClick={() => setTodas(true)} className="self-start text-sm">
+        <ATextLink onClick={() => setTodas(true)} className="self-start pt-1 text-sm">
           {`Ver los ${filas.length} movimientos`}
         </ATextLink>
       ) : null}
@@ -94,6 +99,11 @@ function Grupo({ g }: { g: GrupoMov }) {
  */
 export function VerMovimientos({ resumen, grupos }: { resumen: string; grupos: GrupoMov[] }) {
   const router = useRouter();
+  // La hoja se monta por la dirección, sin botón propio: al cerrar, el foco regresa al enlace que la abrió.
+  useEffect(() => {
+    const quien = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => quien?.focus();
+  }, []);
   const cerrar = () => router.replace('/paquetes', { scroll: false });
   return (
     <ASheet open onClose={cerrar} size="lg" tall>

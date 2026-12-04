@@ -50,6 +50,7 @@ test.describe('Paquetes, con quien ya tomó clase', () => {
     await revisarAccesibilidad(page);
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
     await expect(page).toHaveURL(/\/paquetes$/);
+    await expect(tuPaquete(page).getByRole('link', { name: 'Ver movimientos' })).toBeFocused();
   });
 });
 
