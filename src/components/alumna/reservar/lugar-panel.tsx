@@ -111,7 +111,7 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
     return () => cancelAnimationFrame(frame);
   }, [r.llena]);
   const number = r.seats.find((s) => s.id === r.chosen)?.number;
-  const aviso = r.llena ? <SalonAviso id={llenaId} lineas={['Alguien tomó el último lugar y la clase se llenó.']} /> : r.tomado ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined;
+  const aviso = r.llena ? <SalonAviso id={llenaId} renglon lineas={['Alguien tomó el último lugar y la clase se llenó.']} /> : r.tomado ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined;
   return (
     <>
       <Salon seats={r.seats} chosen={r.chosen} onChoose={r.choose} disabled={r.pending || r.llena} recien={r.recien} sacude={r.sacude} aviso={aviso} />

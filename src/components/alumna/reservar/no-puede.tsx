@@ -1,4 +1,4 @@
-import { CalendarDays, Check, Clock, Users, type LucideIcon } from 'lucide-react';
+import { Calendar, Check, Clock, Users, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
 import type { Clase, Razon } from '@/lib/alumna/clase';
@@ -20,12 +20,12 @@ export function noPuedeTexto(c: Pick<Clase, 'razon' | 'time' | 'mine' | 'abreEl'
     case 'mia':
       return { icono: Check, titulo: 'Ya tienes lugar en esta clase.', lead: [`Tu reformer es el ${c.mine}.`, 'Te esperamos.'], boton: 'Ver mi reserva', mia: true };
     case 'abre':
-      return { icono: CalendarDays, titulo: 'Todavía no se puede reservar.', lead: [`Esta clase se abre el ${weekdayDateLabel(c.abreEl!)}.`, 'Vuelve ese día.'], boton: 'Ver el horario' };
+      return { icono: Calendar, titulo: 'Todavía no se puede reservar.', lead: [`Esta clase se abre el ${weekdayDateLabel(c.abreEl!)}.`, 'Vuelve ese día.'], boton: 'Ver el horario' };
     case 'llena':
       // Lectura 28: hasta la tarea 10 del 2e-espera, que la cambia por la lista de espera.
       return { icono: Users, titulo: 'Esta clase está llena.', lead: ['Elige otra hora.'], boton: 'Ver el horario' };
     default:
-      return { icono: CalendarDays, titulo: 'Esa clase ya no está en el horario.', lead: ['El estudio la quitó o la cambió de hora.', 'Mira cómo quedó.'], boton: 'Ver el horario' };
+      return { icono: Calendar, titulo: 'Esa clase ya no está en el horario.', lead: ['El estudio la quitó o la cambió de hora.', 'Mira cómo quedó.'], boton: 'Ver el horario' };
   }
 }
 

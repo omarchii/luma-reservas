@@ -156,6 +156,12 @@
   transform: scaleX(1);
   transform-origin: bottom left;
 }
+/* En celular no hay cursor: «Ver los N movimientos» y «Ver todas» llevan su línea siempre (`liga-linea` del diseño). */
+@media (max-width: 1023.98px) {
+  .a-lnk-fija > span::after {
+    transform: scaleX(1);
+  }
+}
 
 /* El sello de «Reserva confirmada»: la palomita cae girando (`bol-sello` de linea.css). */
 @keyframes a-sello {

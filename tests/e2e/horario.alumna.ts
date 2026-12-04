@@ -156,23 +156,23 @@ test.describe('La semana por páginas', () => {
   test.use({ storageState: ALUMNA });
   test('la semana va por páginas, con flechas', async ({ page }) => {
     await visit(page, '/?vista=semana');
-    await expect(page.getByText('Esta semana', { exact: true })).toBeVisible();
+    await expect(page.getByText('Estos 7 días', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
     const siguiente = page.getByRole('button', { name: 'Semana siguiente' });
     // Si la ventana cabe en una sola semana, no hay a dónde ir.
     test.skip(await siguiente.isDisabled(), 'La ventana cabe en una sola semana');
     await siguiente.click();
-    await expect(page.getByText('La semana que sigue', { exact: true })).toBeVisible();
+    await expect(page.getByText('Los 7 que siguen', { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/semana=1/);
     // En la última página, «Semana siguiente» queda apagada; con la ventana de dos semanas, el regreso funciona.
     if (await siguiente.isDisabled()) {
       await expect(page.getByRole('button', { name: 'Semana anterior' })).toBeFocused();
       await page.getByRole('button', { name: 'Semana anterior' }).click();
-      await expect(page.getByText('Esta semana', { exact: true })).toBeVisible();
+      await expect(page.getByText('Estos 7 días', { exact: true })).toBeVisible();
       await expect(siguiente).toBeFocused();
       await siguiente.click();
     }
-    // La nota solo sale si quedan días por abrir (en sábado la semana que sigue cabe entera).
+    // La nota solo sale si quedan días por abrir (si la última página cabe entera en la ventana).
     const sinAbrir = await page.getByRole('region', { name: 'Las clases de la semana' }).locator('.opacity-40').count();
     if (sinAbrir > 0) await expect(page.getByText(/Los días que faltan se abren \d+ días? antes de cada clase\./).filter({ visible: true })).toBeVisible();
     await revisarAccesibilidad(page);

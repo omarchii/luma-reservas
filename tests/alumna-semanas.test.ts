@@ -4,12 +4,12 @@ import type { DayView } from '@/lib/alumna/horario';
 
 const dia = (date: string) => ({ date, classes: [] }) as unknown as DayView;
 
-describe('la semana por páginas (lectura 29)', () => {
-  it('hoy es lunes 30 y se abre 7 días: esta semana y la que sigue', () => {
+describe('la semana por páginas de 7 días desde hoy (decidido el 2026-12-04)', () => {
+  it('hoy es lunes 30 y se abre 7 días: estos 7 y los 7 que siguen', () => {
     const s = semanas({ today: '2026-11-30', hasta: '2026-12-07', days: ['2026-11-30', '2026-12-01', '2026-12-05', '2026-12-07'].map(dia) });
     expect(s.map((x) => [x.nombre, x.titulo, x.rango, x.falta])).toEqual([
-      ['Esta semana', 'Semana del 30 al 5', '30 nov – 5 dic', false],
-      ['La semana que sigue', 'Semana del 7 al 12', '7 – 12 dic', true],
+      ['Estos 7 días', 'Semana del 30 al 5', '30 nov – 5 dic', false],
+      ['Los 7 que siguen', 'Semana del 7 al 12', '7 – 12 dic', true],
     ]);
     expect(s[0].eyebrow).toBe('Noviembre y diciembre');
     expect(s[1].eyebrow).toBe('Diciembre 2026');
@@ -24,36 +24,41 @@ describe('la semana por páginas (lectura 29)', () => {
     expect(s[0].cols[0]).toMatchObject({ hoy: true, dia: { date: '2026-11-30' } });
   });
 
-  it('a media semana: los días que ya pasaron, apagados', () => {
-    const [s] = semanas({ today: '2026-12-02', hasta: '2026-12-09', days: [dia('2026-12-02')] });
-    expect(s.cols.slice(0, 3).map((c) => c.fuera)).toEqual([true, true, false]);
-    // Los de antes de hoy «ya pasaron»; los de después de `hasta` «aún no abren».
-    expect(s.cols.map((c) => c.antes)).toEqual([true, true, false, false, false, false]);
+  it('a media semana, hoy es la primera columna y ningún día ya pasó', () => {
+    const s = semanas({ today: '2026-12-02', hasta: '2026-12-09', days: [dia('2026-12-02')] });
+    expect(s[0].cols.map((c) => [c.tag, c.day, c.hoy, c.fuera])).toEqual([
+      ['MIÉ', 2, true, false],
+      ['JUE', 3, false, false],
+      ['VIE', 4, false, false],
+      ['SÁB', 5, false, false],
+      ['LUN', 7, false, false],
+      ['MAR', 8, false, false],
+    ]);
+    expect(s[0]).toMatchObject({ titulo: 'Semana del 2 al 8', falta: false });
+    // El 9 ya se abre; del 10 en adelante, apagados y con la nota.
+    expect(s[1].cols.map((c) => c.fuera)).toEqual([false, true, true, true, true, true]);
+    expect(s[1].falta).toBe(true);
   });
 
-  it('con una clase en domingo, la semana trae domingo', () => {
+  it('con una clase en domingo, las páginas traen domingo', () => {
     const s = semanas({ today: '2026-11-30', hasta: '2026-12-07', days: [dia('2026-12-06')] });
     expect(s[0].cols).toHaveLength(7);
     expect(s[0].cols[6].tag).toBe('DOM');
   });
 
-  it('en domingo (sin clases ese día), empieza en la semana que sigue', () => {
+  it('en domingo sin clases ese día: la primera página empieza el lunes y sigue siendo «Estos 7 días»', () => {
     const s = semanas({ today: '2026-12-06', hasta: '2026-12-13', days: ['2026-12-07', '2026-12-12'].map(dia) });
-    expect(s.map((x) => x.titulo)).toEqual(['Semana del 7 al 12']);
-    expect(s[0]).toMatchObject({ nombre: 'Esta semana', falta: false });
+    expect(s.map((x) => [x.nombre, x.titulo, x.falta])).toEqual([['Estos 7 días', 'Semana del 7 al 12', false]]);
+    expect(s[0].cols.some((c) => c.hoy)).toBe(false);
   });
 
-  it('en sábado sin clases ese día, la primera página es «La semana que sigue» (por fecha, no por lugar)', () => {
-    const s = semanas({ today: '2026-12-05', hasta: '2026-12-19', days: ['2026-12-07', '2026-12-14'].map(dia) });
+  it('en sábado: el sábado de hoy es la primera columna', () => {
+    const s = semanas({ today: '2026-12-05', hasta: '2026-12-12', days: ['2026-12-05', '2026-12-07'].map(dia) });
     expect(s.map((x) => [x.nombre, x.titulo])).toEqual([
-      ['La semana que sigue', 'Semana del 7 al 12'],
-      ['En dos semanas', 'Semana del 14 al 19'],
+      ['Estos 7 días', 'Semana del 5 al 11'],
+      ['Los 7 que siguen', 'Semana del 12 al 18'],
     ]);
-  });
-
-  it('en domingo, con clases en domingo, la semana de mañana ya es «La semana que sigue»', () => {
-    const s = semanas({ today: '2026-12-06', hasta: '2026-12-13', days: ['2026-12-07', '2026-12-13'].map(dia) });
-    expect(s.map((x) => [x.nombre, x.titulo])).toEqual([['La semana que sigue', 'Semana del 7 al 13']]);
+    expect(s[0].cols[0]).toMatchObject({ tag: 'SÁB', hoy: true });
   });
 
   it('sin clases, ninguna', () => {
@@ -61,7 +66,7 @@ describe('la semana por páginas (lectura 29)', () => {
   });
 
   it('con 14 días, tres páginas', () => {
-    expect(semanas({ today: '2026-11-30', hasta: '2026-12-14', days: [dia('2026-11-30')] }).map((x) => x.nombre)).toEqual(['Esta semana', 'La semana que sigue', 'En dos semanas']);
+    expect(semanas({ today: '2026-11-30', hasta: '2026-12-14', days: [dia('2026-11-30')] }).map((x) => x.nombre)).toEqual(['Estos 7 días', 'Los 7 que siguen', 'Más adelante']);
   });
 
   it('cruzando el año, «Diciembre y enero» y luego «Enero 2027»', () => {

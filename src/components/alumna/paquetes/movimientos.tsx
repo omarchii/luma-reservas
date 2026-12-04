@@ -1,16 +1,16 @@
 'use client';
 
-import { ArrowLeftRight, CalendarDays, ChevronDown, Clock, Info, Layers, Snowflake, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Calendar, ChevronDown, Clock, Info, Layers, Snowflake, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ET } from '@/components/alumna/et';
 import { ANotice } from '@/components/alumna/notice';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
-import { ATextLink } from '@/components/alumna/text-link';
+import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import type { FilaMov, GrupoMov, IconoMov } from '@/lib/alumna/movimientos';
 import { cn } from '@/lib/utils';
 
-const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers, reserva: CalendarDays, regreso: ArrowLeftRight, tarde: Clock, pausa: Snowflake, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
+const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers, reserva: Calendar, regreso: ArrowLeftRight, tarde: Clock, pausa: Snowflake, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
 const MAX = 5;
 
 function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {
@@ -51,7 +51,7 @@ function Lista({ filas }: { filas: FilaMov[] }) {
         ))}
       </ul>
       {filas.length > MAX && !todas ? (
-        <ATextLink onClick={() => setTodas(true)} className="self-start pt-1 text-sm">
+        <ATextLink onClick={() => setTodas(true)} className={cn(aTextLinkFija, 'self-start pt-1 text-sm')}>
           {`Ver los ${filas.length} movimientos`}
         </ATextLink>
       ) : null}
@@ -104,7 +104,7 @@ export function VerMovimientos({ resumen, grupos }: { resumen: string; grupos: G
   }, []);
   const cerrar = () => router.replace('/paquetes', { scroll: false });
   return (
-    <ASheet open onClose={cerrar} size="lg" tall>
+    <ASheet open onClose={cerrar} size="lg">
       <ASheetHeader compact step={<p className={ET}>Tu paquete</p>} title="Tus movimientos." lead={resumen} />
       {grupos.map((g) => (
         <Grupo key={g.id} g={g} />

@@ -186,6 +186,30 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
   }
 }
 
+/** Lo que dice la tarjeta del saldo del menú de computadora. */
+export type SaldoCardTexto = {
+  /** El número grande; «∞» si es ilimitado. */
+  big: number | '∞';
+  title: string;
+  sub: string;
+  /** Lo que va en tierra después de `sub` («vence en 5 días»). */
+  acento: string | null;
+  /** El copo junto a `sub` (en pausa). */
+  copo: boolean;
+  /** El número apagado (en pausa). */
+  apagado: boolean;
+  /** Sin paquete: el lector de pantalla no dice el 0. */
+  sinNumero?: true;
+};
+
+/**
+ * La tarjeta del saldo del menú de computadora (`.lado-p` del diseño) dice lo mismo que el boleto de Paquetes: sale de
+ * la misma vista, así que no se separan (por vencer, en pausa, dos paquetes, empieza otro día, Ilimitado).
+ */
+export function saldoCardTexto(v: TuPaqueteVista, sinPaquete: boolean): SaldoCardTexto {
+  return { big: v.big ?? '∞', title: v.titulo, sub: v.sub, acento: v.acento, copo: v.copo, apagado: v.apagado, ...(sinPaquete ? { sinNumero: true as const } : {}) };
+}
+
 /** Tu paquete de hoy, con sus textos. */
 export async function loadTuPaquete(db: DbOrTx, studentId: string, now: Date): Promise<{ t: TuPaquete; vista: TuPaqueteVista; rules: BookingRules }> {
   const today = studioDate(now);

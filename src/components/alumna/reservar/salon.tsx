@@ -19,12 +19,15 @@ type Props = {
   aviso?: ReactNode;
 };
 
-/** El aviso dentro del salón: al centro, ícono y letra en tierra, sin línea (`.nota.err.sin-l`). Una frase por renglón. */
-export function SalonAviso({ lineas, id }: { lineas: string[]; id?: string }) {
+/**
+ * El aviso dentro del salón: ícono y letra en tierra, sin línea (`.nota.err.sin-l`). Una frase por renglón, al centro.
+ * Con `renglon` la frase ocupa todo el ancho, pegada a su ícono y sin balancear el corte («le ganaron el último»).
+ */
+export function SalonAviso({ lineas, id, renglon = false }: { lineas: string[]; id?: string; renglon?: boolean }) {
   return (
-    <p id={id} role="alert" className="flex w-full items-center justify-center gap-2 text-center text-sm leading-normal text-em [text-wrap:balance]">
-      <Info aria-hidden className="mt-px size-[18px] shrink-0 self-start lg:mt-0 lg:self-center" strokeWidth={1.6} />
-      <span>
+    <p id={id} role="alert" className={cn('flex w-full gap-2 text-sm leading-normal text-em', renglon ? 'items-start' : 'items-center justify-center text-center [text-wrap:balance]')}>
+      <Info aria-hidden className={cn('mt-px size-[18px] shrink-0', !renglon && 'self-start lg:mt-0 lg:self-center')} strokeWidth={1.6} />
+      <span className={cn(renglon && 'min-w-0 flex-1')}>
         {lineas.map((l) => (
           <span key={l} className="block">
             {l}{' '}

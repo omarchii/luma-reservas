@@ -1,4 +1,4 @@
-import { CalendarDays, Menu, Snowflake } from 'lucide-react';
+import { Calendar, Menu, Snowflake } from 'lucide-react';
 import Link from 'next/link';
 import { ANotice } from '@/components/alumna/notice';
 import type { PieAccion, TuPaqueteVista } from '@/lib/alumna/tu-paquete';
@@ -77,7 +77,7 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
         ) : null}
       </div>
       {v.aviso ? (
-        <ANotice icon={v.aviso.icono === 'copo' ? Snowflake : CalendarDays} className="-mt-1">
+        <ANotice icon={v.aviso.icono === 'copo' ? Snowflake : Calendar} className="-mt-1">
           {v.aviso.texto}
         </ANotice>
       ) : null}

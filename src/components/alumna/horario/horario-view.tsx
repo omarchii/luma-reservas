@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
@@ -106,7 +106,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
         </div>
         <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center">
           <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-card)">
-            <CalendarDays className="size-5" strokeWidth={1.6} />
+            <Calendar className="size-5" strokeWidth={1.6} />
           </span>
           <H2 className="font-heading text-xl leading-6">Todavía no hay clases en el horario</H2>
           <p className="text-(--a-txt2) [text-wrap:balance]">{cuenta ? 'El estudio las publica pronto. Date una vuelta más tarde o escríbenos.' : 'El estudio las publica pronto. Date una vuelta más tarde.'}</p>

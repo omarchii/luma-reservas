@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import type { Pausa } from '@/lib/alumna/congelar';
 import { saldoResumen } from '@/lib/alumna/saldo';
-import { loadTuPaquete, rangoLargo, tuPaquete, tuPaqueteVista } from '@/lib/alumna/tu-paquete';
+import { loadTuPaquete, rangoLargo, saldoCardTexto, tuPaquete, tuPaqueteVista } from '@/lib/alumna/tu-paquete';
 import type { PackageView } from '@/lib/booking/decide';
 import { loadPackages } from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
@@ -153,6 +153,42 @@ describe('tu paquete en el boleto', () => {
 
   it('las fechas de la solicitud, en palabras', () => {
     expect(rangoLargo('2026-12-28', '2027-01-03')).toBe('del 28 de diciembre al 3 de enero');
+  });
+});
+
+describe('la tarjeta del saldo del menú sigue al boleto', () => {
+  const card = (pkgs: PackageView[], pz: [string, Pausa][] = []) => {
+    const t = tuPaquete(pkgs, new Map(pz), HOY, rules);
+    return saldoCardTexto(tuPaqueteVista(t, HOY), t.kind === 'sin');
+  };
+
+  it('un paquete: «de 8 · vence 30 dic»', () => {
+    expect(card([pkg({})])).toEqual({ big: 7, title: 'clases te quedan', sub: 'de 8 · vence 30 dic', acento: null, copo: false, apagado: false });
+  });
+
+  it('por vencer: «de 8 · » y «vence en 5 días» en tierra', () => {
+    expect(card([pkg({ balance: 2, expiresOn: '2026-12-05' })])).toMatchObject({ big: 2, sub: 'de 8 · ', acento: 'vence en 5 días' });
+  });
+
+  it('en pausa: número apagado, «clases, en pausa», copo y «Sigue el»', () => {
+    expect(card([enPausa('2026-11-28', '2026-12-14')])).toEqual({ big: 7, title: 'clases, en pausa', sub: 'Sigue el 15 dic', acento: null, copo: true, apagado: true });
+  });
+
+  it('dos paquetes: «en 2 paquetes»', () => {
+    expect(card([pkg({}), pkg({ id: 'p2', balance: 7, expiresOn: '2027-01-10' })])).toMatchObject({ big: 14, title: 'clases te quedan', sub: 'en 2 paquetes' });
+  });
+
+  it('empieza otro día: «8 clases te esperan · Empieza el 7 dic»', () => {
+    expect(card([pkg({ balance: 8, startsOn: '2026-12-07', expiresOn: '2027-01-06' })])).toMatchObject({ big: 8, title: 'clases te esperan', sub: 'Empieza el 7 dic', copo: false, apagado: false });
+  });
+
+  it('Ilimitado: «∞» y «Paquete ilimitado»', () => {
+    expect(card([pkg({ classes: null, balance: 0 })])).toMatchObject({ big: '∞', title: 'Paquete ilimitado', sub: 'vence 30 dic' });
+  });
+
+  it('se terminó y sin paquete no cambian', () => {
+    expect(card([pkg({ balance: 0 })])).toEqual({ big: 0, title: 'clases te quedan', sub: 'Se terminó', acento: null, copo: false, apagado: false });
+    expect(card([])).toEqual({ big: 0, title: 'Aún sin paquete', sub: 'Elige el tuyo', acento: null, copo: false, apagado: false, sinNumero: true });
   });
 });
 
