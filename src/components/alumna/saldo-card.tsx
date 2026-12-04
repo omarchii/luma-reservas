@@ -31,11 +31,19 @@ export function SaldoCard({ texto, className }: { texto: SaldoCardTexto; classNa
           {sinNumero || big === '∞' ? null : <span className="sr-only">{big} </span>}
           {title}
         </b>
-        <span className="flex items-center gap-[5px] leading-[1.45] text-(--a-txt2)">
-          {copo ? <Snowflake aria-hidden className="size-3.5 shrink-0 text-(--a-copo)" strokeWidth={1.8} /> : null}
-          <span className="truncate">
-            {sub}
-            {acento ? <b className="font-medium text-em">{acento}</b> : null}
+        <span className="flex items-start gap-[5px] leading-[1.45] whitespace-normal text-(--a-txt2)">
+          {copo ? <Snowflake aria-hidden className="mt-[3px] size-3.5 shrink-0 text-(--a-copo)" strokeWidth={1.8} /> : null}
+          {/* Si no cabe en un renglón, se corta en el «·» y nunca a media fecha («de 12 ·» / «vence 3 ene»). */}
+          <span className="min-w-0">
+            {sub.split(' · ').map((t, i, all) =>
+              t ? (
+                <span key={i} className="whitespace-nowrap">
+                  {t}
+                  {i < all.length - 1 ? ' · ' : ''}
+                </span>
+              ) : null,
+            )}
+            {acento ? <b className="font-medium whitespace-nowrap text-em">{acento}</b> : null}
           </span>
         </span>
       </span>
