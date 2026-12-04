@@ -266,6 +266,18 @@ describe('cuando se libera un lugar', () => {
     expect(e.status).toBe('ofrecida');
     expect(e.offerExpiresAt).toEqual(at('2026-11-25', '18:00'));
   });
+
+  it('con turnos hasta el inicio, la segunda oferta a la misma fila avisa aunque venza a la misma hora (la de la clase) (G18)', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, esperaDejaDeOfrecerMinutos: 0, esperaMinutosOferta: 30 } });
+    const s = await join(sofia);
+    await cancelFirst(at('2026-11-25', '17:40'), 'tarde');
+    expect((await entryOf(s.entryId)).offerExpiresAt).toEqual(at('2026-11-25', '18:00'));
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, llena[0].reformerId));
+    expect(await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, at('2026-11-25', '17:42'))).toEqual({ ok: false, reason: 'sin_lugar' });
+    await cancelBooking(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId, expected: 'tarde' }, at('2026-11-25', '17:43'));
+    expect(await entryOf(s.entryId)).toMatchObject({ status: 'ofrecida', reformerId: llena[1].reformerId, offerExpiresAt: at('2026-11-25', '18:00') });
+    expect(await noticesOf(sofia, 'lugar_liberado')).toHaveLength(2);
+  });
 });
 
 describe('tomar o pasar el lugar', () => {

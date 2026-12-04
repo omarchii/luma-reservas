@@ -85,7 +85,7 @@ export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules
       .update(waitlistEntry)
       .set({ status: 'ofrecida', reformerId: free[0].id, offeredAt: now, offerExpiresAt: expiresAt, updatedAt: now })
       .where(eq(waitlistEntry.id, next.id));
-    await notifyStudent(tx, next.studentId, notices.lugarLiberado(next.id, cls.id, await classLabel(tx, cls), expiresAt));
+    await notifyStudent(tx, next.studentId, notices.lugarLiberado(next.id, cls.id, await classLabel(tx, cls), expiresAt, now));
     made++;
   }
 }

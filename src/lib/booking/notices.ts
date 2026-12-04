@@ -53,14 +53,15 @@ export const notices = {
    * La oferta de la lista de espera. Dice hasta qué hora puede tomarla: si lee el aviso tarde, ya sabe que se le pasó
    * (lectura 18 del plan del 2e). «Se acabó el tiempo» sigue solo en la app.
    */
-  lugarLiberado: (entryId: string, classId: string, c: ClassLabel, expiresAt: Date): Notice => ({
+  lugarLiberado: (entryId: string, classId: string, c: ClassLabel, expiresAt: Date, offeredAt: Date): Notice => ({
     kind: 'lugar_liberado',
     title: 'Se liberó tu lugar',
     body: `${c.when} con ${c.coach}. Tienes hasta las ${timeLabel(studioTime(expiresAt))} para tomarlo.`,
     href: `/clase/${classId}`,
-    // Con la hora en que vence: si vuelve a esperar (G18) y se le ofrece otro lugar, ese aviso también sale.
-    // `vigencia.ts` y `canales.ts` leen la fila con `split(':')[1]`.
-    dedupeKey: `liberado:${entryId}:${expiresAt.getTime()}`,
+    // Con la hora en que se ofreció (`offeredAt`): si vuelve a esperar (G18) y se le ofrece otro lugar, ese aviso también
+    // sale, aunque las dos ofertas venzan a la misma hora (la de la clase). `vigencia.ts` y `canales.ts` leen la fila con
+    // `split(':')[1]`; `vigencia.ts`, la hora con `split(':')[2]`.
+    dedupeKey: `liberado:${entryId}:${offeredAt.getTime()}`,
   }),
   /**
    * Para todas (2e-espera, lectura 17): el lugar no se aparta, es de quien lo reserve primero. Uno por cada vez que se
