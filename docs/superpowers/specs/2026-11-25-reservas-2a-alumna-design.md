@@ -331,7 +331,8 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
   - «Tu paquete vence el miércoles 2, antes de esta clase.» · «Ver paquetes»;
   - «Tu paquete empieza el lunes 7, después de esta clase.» · «Ver paquetes»;
   - «Tu paquete está en pausa y sigue el miércoles 16. Quítala y reservas.» · «Quitar la pausa» (la fecha es el día en que sigue, la misma que el boleto de Paquetes);
-  - «Con tu Ilimitado va una clase por día, y hoy ya tienes la de las 8:00 AM.» (o «van 2 clases por día… las de 8:00 y 9:00 AM») · «Ver mi reserva».
+  - «Con tu Ilimitado va una clase por día, y hoy ya tienes la de las 8:00 AM.» (o «van 2 clases por día… las de 8:00 y 9:00 AM») · «Ver mi reserva»;
+  - si la que gastó el día la canceló tarde: «Con tu Ilimitado va una clase por día, y hoy ya usaste la de las 8:00 AM.» · «Ver mis clases». Con las dos (tope de 2 o más), en una sola frase: «…y hoy ya tienes la de las 8:00 AM y usaste la de las 9:00 AM.» · «Ver mi reserva». Solo cuentan las clases del Ilimitado, en pie o canceladas tarde, las mismas que el tope del día (decidido por el usuario el 2026-12-04).
 - **La clase que ya no se puede reservar** (al abrir su dirección, o porque cambió mientras la veía): sin salón; un ícono en círculo, la frase al centro y un solo botón. «Esta clase ya empezó.» (Ver el horario), «Ya no se puede reservar.» (las reservas cerraron), «Ya tienes lugar en esta clase.» (con el ícono en carbón y «Ver mi reserva»), «Esa clase ya no está en el horario.» (la quitó o la canceló el estudio) y «Todavía no se puede reservar.» (el enlace de una clase de más adelante: dice qué día se abre). La llena no sale aquí: es la lista de espera.
 - **Sin clases** (con cuenta): no se le obliga a comprar. A quien se le acabaron las clases (tuvo paquete y hoy no le queda ninguno con clases) le sale un aviso al centro **una vez cada vez que se le acaban**: si después recibe otro paquete y se le vuelve a acabar, le sale otra vez (se anota en `student.noClassesNoticeAt` y se compara con el paquete más nuevo). Las siguientes veces, y quien nunca ha tenido paquete, llegan a «Elegir lugar» con el botón apagado, su frase y «Ver paquetes». (Decidido por el usuario el 2026-12-01.)
   - Celular: el aro en cero y «Uy, se acabaron tus clases.», con «Ver paquetes» y «Ahora no».
@@ -576,6 +577,7 @@ Salieron al cerrar las pantallas del 2c (2026-12-02). Mientras no respondan, el 
 - **Paquete que vence el 25 y clase del 26:** hoy cuenta la fecha de la clase (regla 1): con un paquete que vence el 25 no se puede reservar una clase del 26, aunque se reserve el 24. ¿Así está bien?
 - **Quitar la pausa antes de tiempo:** ¿los días que no usó regresan a sus 15? Mientras, sí regresan (regla 8).
 - **Congelar un Ilimitado:** ya estaba arriba («Congelar», si aplica al Ilimitado); se volvió a preguntar al dibujar Paquetes. Mientras, sí se puede.
+- **Ilimitado con cancelación tardía:** ¿la clase del día cuenta como usada? Mientras, sí: quien canceló tarde la de las 8:00 ya no reserva otra ese día, y el botón apagado le dice «…y hoy ya usaste la de las 8:00 AM.» (2026-12-04).
 - **Cerrar las reservas de una clase a mano:** el interruptor «Se puede reservar» de cada clase (sección 8, para la 2B). ¿Lo quieren, y quién lo puede mover?
 
 ## 12. Lecturas de esta spec
