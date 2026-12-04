@@ -13,6 +13,8 @@ export const aButton = cva(
     'transition-[background-color,border-color,color,transform] duration-300 ease-out active:scale-[.97]',
     'focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background',
     'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 aria-busy:cursor-progress aria-busy:active:scale-100',
+    /* Ocupado: un poco más claro (`.btn.ocup` del diseño, opacity .82; el carbón se ve #504f4d sobre marfil). */
+    'not-disabled:aria-busy:opacity-[.82]',
     'motion-reduce:transition-none motion-reduce:active:scale-100',
     '[&_svg]:pointer-events-none [&_svg]:size-5 [&_svg]:shrink-0',
   ],

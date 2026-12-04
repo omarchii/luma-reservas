@@ -38,7 +38,7 @@ export function saldoResumen(pkgs: PackageView[], today: string): Saldo {
   return { kind: 'clases', quedan: clasesQuedan(pkgs, today), de: con.length === 1 ? con[0].classes : null, vence: con[0].expiresOn };
 }
 
-export type SaldoTexto = { big: number | '∞'; title: string; sub: string };
+export type SaldoTexto = { big: number | '∞'; title: string; sub: string; /** Sin paquete: el lector de pantalla no dice el 0. */ sinNumero?: true };
 
 /** Cómo se dice en la tarjeta: el número grande, «clases te quedan» y «de 8 · vence 30 dic» (`saldoLadoPc` del diseño). */
 export function saldoTexto(s: Saldo): SaldoTexto {
@@ -48,9 +48,9 @@ export function saldoTexto(s: Saldo): SaldoTexto {
     case 'ilimitado':
       return { big: '∞', title: 'Ilimitado', sub: `vence ${dayMonth(s.vence)}` };
     case 'terminado':
-      return { big: 0, title: 'clases te quedan', sub: 'Tu paquete se terminó' };
+      return { big: 0, title: 'clases te quedan', sub: 'Se terminó' };
     default:
-      return { big: 0, title: 'clases te quedan', sub: 'Aún sin paquete' };
+      return { big: 0, title: 'Aún sin paquete', sub: 'Elige el tuyo', sinNumero: true };
   }
 }
 

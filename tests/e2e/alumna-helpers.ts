@@ -49,12 +49,15 @@ export const NUEVA_COMPU = 'tests/e2e/.auth/nueva-compu.json';
 export const SIN_CLASES_CEL = 'tests/e2e/.auth/sinclases-cel.json';
 export const SIN_CLASES_COMPU = 'tests/e2e/.auth/sinclases-compu.json';
 export const NUNCA = 'tests/e2e/.auth/nunca.json';
+/** Solo computadora: su paquete venció con clases sin usar. */
+export const VENCIDA_COMPU = 'tests/e2e/.auth/vencida-compu.json';
 export const CORREOS_2C: Record<string, string> = {
   [NUEVA_CEL]: 'primera-cel@prueba.mx',
   [NUEVA_COMPU]: 'primera-compu@prueba.mx',
   [SIN_CLASES_CEL]: 'sinclases-cel@prueba.mx',
   [SIN_CLASES_COMPU]: 'sinclases-compu@prueba.mx',
   [NUNCA]: 'nunca@prueba.mx',
+  [VENCIDA_COMPU]: 'vencida-compu@prueba.mx',
 };
 
 /** Los dos proyectos de la alumna, con la sesión que le toca a cada ancho. */

@@ -3,7 +3,8 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { classSession, reformer, waitlistEntry } from '@/db/schema';
-import { classState, dayParts, loadHorario, rangeLabel, stateLabel, weekTitle } from '@/lib/alumna/horario';
+import { turnoPasado } from '@/components/alumna/horario/day-list';
+import { classState, dayParts, loadHorario, rangeLabel, stateLabel, weekTitle, type ClassView } from '@/lib/alumna/horario';
 import { book } from '@/lib/booking/book';
 import { DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { grantPackage } from '@/lib/booking/packages';
@@ -24,15 +25,15 @@ describe('los nombres de los días', () => {
       long: 'Lunes 30 de noviembre',
       month: 'Noviembre 2026',
     });
-    expect(dayParts('2026-12-02', '2026-11-30')).toMatchObject({ tag: 'MIÉ', title: 'Miércoles 2', short: 'Mié 2', eyebrow: 'Miércoles 2', long: 'Miércoles 2 de diciembre', month: 'Diciembre 2026' });
+    expect(dayParts('2026-12-02', '2026-11-30')).toMatchObject({ tag: 'MIÉ', title: 'Miércoles 2', short: 'Mié 2', eyebrow: 'Miércoles 2 de diciembre', long: 'Miércoles 2 de diciembre', month: 'Diciembre 2026' });
     expect(dayParts('2026-12-05', '2026-11-30')).toMatchObject({ tag: 'SÁB', short: 'Sáb 5' });
   });
 
   it('las fechas de la semana', () => {
     expect(rangeLabel('2026-11-30', '2026-12-05')).toBe('30 nov – 5 dic');
     expect(rangeLabel('2026-12-07', '2026-12-12')).toBe('7 – 12 dic');
-    expect(weekTitle('2026-11-30', '2026-12-05')).toEqual({ eyebrow: 'Noviembre y diciembre', title: 'Semana del 30 al 5' });
-    expect(weekTitle('2026-12-07', '2026-12-12')).toEqual({ eyebrow: 'Diciembre', title: 'Semana del 7 al 12' });
+    expect(weekTitle('2026-11-30', '2026-12-05')).toEqual({ eyebrow: 'Noviembre y diciembre', title: 'Del 30 al 5' });
+    expect(weekTitle('2026-12-07', '2026-12-12')).toEqual({ eyebrow: 'Diciembre', title: 'Del 7 al 12' });
   });
 });
 
@@ -52,7 +53,7 @@ describe('el estado de una clase', () => {
     expect(classState(clase, now, rules)).toBe(state);
   });
 
-  it('si el estudio cierra la reserva antes de empezar, ya cerró', () => {
+  it('si el estudio cierra la reserva antes de empezar, «Reservas cerradas»', () => {
     expect(classState(c('07:30', 3), now, { ...rules, cierraMinutos: 30 })).toBe('cerrada');
   });
 
@@ -62,9 +63,16 @@ describe('el estado de una clase', () => {
     [{ state: 'llena', free: 0, myReformer: null }, 'Llena'],
     [{ state: 'mia', free: 4, myReformer: 3 }, 'Tu lugar · 3'],
     [{ state: 'paso', free: 5, myReformer: null }, 'Ya pasó'],
-    [{ state: 'cerrada', free: 3, myReformer: null }, 'Ya cerró'],
+    [{ state: 'cerrada', free: 3, myReformer: null }, 'Reservas cerradas'],
   ] as const)('%j dice «%s»', (clase, text) => {
     expect(stateLabel(clase)).toBe(text);
+  });
+
+  it('un turno ya pasó solo si pasaron todas sus clases', () => {
+    const c = (state: ClassView['state']) => ({ state }) as ClassView;
+    expect(turnoPasado([c('paso'), c('paso')])).toBe(true);
+    expect(turnoPasado([c('paso'), c('libre')])).toBe(false);
+    expect(turnoPasado([])).toBe(false);
   });
 });
 
@@ -123,7 +131,7 @@ describe('el horario de la semana', () => {
     expect(h.today).toBe('2026-11-30');
     expect(h.days.map((d) => d.date)).toEqual(['2026-11-30', '2026-12-01', '2026-12-06', '2026-12-07']);
     expect(h.range).toBe('30 nov – 7 dic');
-    expect(h.week).toEqual({ eyebrow: 'Noviembre y diciembre', title: 'Semana del 30 al 7' });
+    expect(h).toMatchObject({ hasta: '2026-12-07', abreDias: 7 });
     expect(h.days[0]).toMatchObject({ tag: 'HOY', title: 'Hoy, lunes 30', mine: true });
     expect(h.days[1]).toMatchObject({ tag: 'MAR', mine: false });
   });

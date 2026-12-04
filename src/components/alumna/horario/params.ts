@@ -3,7 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
 
-export type HorarioParam = 'dia' | 'vista' | 'coach';
+export type HorarioParam = 'dia' | 'vista' | 'coach' | 'semana';
 
 /**
  * Lo que la alumna está viendo (el día, Día o Semana, la coach) vive en la dirección: `?dia=2026-12-03` (lectura 3).

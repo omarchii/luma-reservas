@@ -18,7 +18,7 @@ export type ReservarResult =
   | { kind: 'hecha'; classId: string; reformerNumber: number }
   /**
    * Alguien le ganó el lugar mientras confirmaba: el salón de nuevo, con otro sugerido (lectura 10).
-   * `llena`: era el último; la pantalla pasa a «Esta clase está llena.».
+   * `llena`: era el último; el salón se queda con todo ocupado y el aviso dice que la clase se llenó (lectura 22).
    */
   | { kind: 'tomado'; seats: Seat[]; suggestedId: string | null; llena: boolean };
 

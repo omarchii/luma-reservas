@@ -13,10 +13,17 @@ import { Hora } from '@/components/alumna/hora';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { ANotice } from '@/components/alumna/notice';
 import { aTextLink } from '@/components/alumna/text-link';
+import { cn } from '@/lib/utils';
 import type { Clase } from '@/lib/alumna/clase';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
-import { Salon } from './salon';
+import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from './no-puede';
+import { Salon, SalonAviso } from './salon';
 
+/**
+ * Que el renglón no se parta entre un número y la palabra de antes («miércoles 2», «las 8:00») ni entre la hora y su
+ * AM o PM («8:00 AM»): esos espacios pasan a ser de los que no parten el renglón.
+ */
+const fijaN = (t: string) => t.replace(/ (\d|[AP]M\b)/g, '\u00a0$1');
 
 /** Elegir y reservar: lo mismo en la hoja (celular) y en la columna derecha (computadora). */
 export function useReservar(clase: Clase) {
@@ -24,6 +31,9 @@ export function useReservar(clase: Clase) {
   const [seats, setSeats] = useState(clase.seats);
   const [chosen, setChosen] = useState<string | null>(clase.suggestedId);
   const [tomado, setTomado] = useState(false);
+  /** El reformer que le acaban de ganar (lectura 22) y cuántas veces ha pasado (cada una sacude el salón). */
+  const [recien, setRecien] = useState<string | null>(null);
+  const [sacude, setSacude] = useState(0);
   /** Le ganaron el último lugar: la clase quedó llena (lectura 10). */
   const [llena, setLlena] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,21 +42,38 @@ export function useReservar(clase: Clase) {
   const [pending, startTransition] = useTransition();
   /** Ya reservó y va camino a «Reserva hecha»: el botón sigue ocupado para que no reserve dos veces. */
   const [hecha, setHecha] = useState(false);
+  // Si la clase o el paquete cambian y ya no se puede reservar, la razón se lee en la columna o en la hoja (y el botón
+  // queda apagado): el error de antes sobra, no se repite. Se ajusta al pintar, sin efecto de por medio.
+  const puede = !clase.razon && clase.credit.kind === 'ok';
+  const [pudo, setPudo] = useState(puede);
+  if (pudo !== puede) {
+    setPudo(puede);
+    if (!puede) setError(null);
+  }
 
   function reservar() {
     if (!chosen) return;
     setError(null);
     setOffline(false);
+    setTomado(false);
     startTransition(async () => {
       const r = await reservarAction({ classId: clase.id, reformerId: chosen }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, offline: true }));
       if (!r.ok) {
         if ('offline' in r) setOffline(true);
-        else setError(r.message);
+        else {
+          setError(r.message);
+          // Algo cambió en la clase o en su paquete: se vuelve a leer la página y, si la clase ya no se puede reservar,
+          // la hoja y la columna pasan a su razón (`clase.razon`).
+          router.refresh();
+        }
         return;
       }
       if (r.data.kind === 'tomado') {
         // Lectura 10: el salón de nuevo, con el sugerido elegido.
-        setSeats(r.data.seats);
+        setRecien(chosen);
+        setSacude((n) => n + 1);
+        // Era el último lugar: todo ocupado, aunque al releer hubiera salido uno recién soltado.
+        setSeats(r.data.llena ? r.data.seats.map((s) => ({ ...s, free: false })) : r.data.seats);
         setChosen(r.data.suggestedId);
         setTomado(true);
         setLlena(r.data.llena);
@@ -63,18 +90,19 @@ export function useReservar(clase: Clase) {
     setError(null);
     setOffline(false);
   };
-  return { seats, chosen, choose, tomado, llena, error, offline, pending: pending || hecha, reservar };
+  return { seats, chosen, choose, tomado, llena, recien, sacude, error, offline, pending: pending || hecha, reservar };
 }
 
 /** El salón, la nota y el botón (`lugar()` y `railReservaPc` de pantallas.js). */
 export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof useReservar> }) {
   const [coach] = useHorarioParam('coach');
-  // Si le ganaron el último lugar mientras confirmaba, la clase ya está llena aunque la página se haya abierto con lugar.
-  const closed = r.llena ? 'Esta clase está llena.' : clase.closed;
+  // Si le ganaron el último lugar el salón se queda (todo ocupado), no pasa a «Esta clase está llena.» (lectura 22).
+  // Las clases que ya no se pueden reservar no llegan aquí: la hoja y la columna pintan su razón antes (lectura 28).
   // Si la clase se llenó mientras confirmaba, el botón que tenía el foco desaparece: el foco pasa a «Ver el horario».
   const salida = useRef<HTMLAnchorElement>(null);
-  const avisoId = useId();
   const fallaId = useId();
+  const llenaId = useId();
+  const sinCobroId = useId();
   useEffect(() => {
     if (!r.llena) return;
     salida.current?.focus();
@@ -82,32 +110,32 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
     const frame = requestAnimationFrame(() => salida.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [r.llena]);
-  if (closed) {
-    return (
-      <>
-        <ANotice live>
-          <span id={avisoId}>{closed}</span>
-        </ANotice>
-        <Link ref={salida} aria-describedby={avisoId} href={horarioHref(clase.date, coach)} className={aButton({ variant: 'outline', block: true })}>
-          Ver el horario
-        </Link>
-      </>
-    );
-  }
   const number = r.seats.find((s) => s.id === r.chosen)?.number;
+  const aviso = r.llena ? <SalonAviso id={llenaId} renglon lineas={['Alguien tomó el último lugar y la clase se llenó.']} /> : r.tomado ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined;
   return (
     <>
-      <Salon seats={r.seats} chosen={r.chosen} onChoose={r.choose} disabled={r.pending} />
-      {/* Lugar tomado (tarea 16, pendiente de Fable): hasta su dibujo, el aviso de la línea. */}
-      {r.tomado ? <ANotice tone="error">Alguien acaba de tomar ese lugar. Elige otro.</ANotice> : null}
-      <ANotice icon={Clock}>{clase.nota}</ANotice>
+      <Salon seats={r.seats} chosen={r.chosen} onChoose={r.choose} disabled={r.pending || r.llena} recien={r.recien} sacude={r.sacude} aviso={aviso} />
+      <ANotice icon={Clock}>
+        {clase.notaLineas.map((l) => (
+          <span key={l} className="block">
+            {l}{' '}
+          </span>
+        ))}
+      </ANotice>
       {r.error ? <ANotice tone="error">{r.error}</ANotice> : null}
       {/* `.pie`: en la hoja lleva 12 px de más arriba; en la columna de computadora, no. */}
       <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
-        {clase.credit.kind === 'ok' ? (
+        {r.llena ? (
+          <>
+            <Link ref={salida} aria-describedby={`${llenaId} ${sinCobroId}`} href={horarioHref(clase.date, coach)} className={aButton({ block: true })}>
+              Ver el horario
+            </Link>
+            <small id={sinCobroId} className="text-sm leading-[21px] text-(--a-txt2)">No se usó ninguna clase de tu paquete.</small>
+          </>
+        ) : clase.credit.kind === 'ok' ? (
           <>
             <AButton block loading={r.pending} disabled={!r.chosen} onClick={r.reservar} failed={r.offline} aria-describedby={r.offline ? fallaId : undefined}>
-              Reservar el lugar {number ?? ''}
+              {r.pending ? 'Reservando…' : `Reservar el lugar ${number ?? ''}`}
             </AButton>
             {r.offline ? (
               <ASinInternet id={fallaId} />
@@ -119,13 +147,11 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
             <AButton block disabled>
               Reservar el lugar {number ?? ''}
             </AButton>
-            <div className="flex w-full items-center justify-between gap-3">
-              <span className="text-sm text-(--a-txt2)">{clase.credit.text}</span>
-              {clase.credit.paquetes ? (
-                <Link href="/paquetes" className={aButton({ variant: 'outline', size: 'sm' })}>
-                  Ver paquetes
-                </Link>
-              ) : null}
+            <div className="ap-r flex w-full items-center justify-between gap-3 text-left">
+              <span className="text-sm text-(--a-txt2) [text-wrap:balance]">{fijaN(clase.credit.frase)}</span>
+              <Link href={clase.credit.accion.href} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
+                {clase.credit.accion.label}
+              </Link>
             </div>
           </>
         )}
@@ -138,11 +164,16 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
 export function LugarRail({ clase }: { clase: Clase }) {
   const r = useReservar(clase);
   const [coach] = useHorarioParam('coach');
-  // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón.
+  // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón. Si la clase
+  // cambia mientras la ve (reservar falló y se volvió a leer), el botón que tenía el foco desaparece o se apaga: el foco
+  // pasa al título de lo que se ve ahora («Esta clase ya empezó.», «Elige tu lugar»).
   const titulo = useRef<HTMLHeadingElement>(null);
-  useEffect(() => titulo.current?.focus(), []);
+  const vista = clase.razon ?? clase.credit.kind;
+  useEffect(() => titulo.current?.focus(), [vista]);
+  const t = clase.razon ? noPuedeTexto(clase) : null;
   return (
-    <div className="flex flex-col gap-6">
+    // Con el botón apagado la columna se aprieta (`.pc-rail:has(.ap-r)`): 16 px entre piezas; los 28 px de arriba y abajo los pone el aside (`shell.tsx`).
+    <div className="flex flex-col gap-6 has-[.ap-r]:gap-4">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <p className={ET}>
           Tu reserva
@@ -161,10 +192,27 @@ export function LugarRail({ clase }: { clase: Clase }) {
           </span>
         </span>
       </div>
-      <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 tracking-normal outline-none">
-        Elige tu lugar
-      </h2>
-      <LugarCuerpo clase={clase} r={r} />
+      {t ? (
+        <>
+          <div className="mt-1 flex flex-col items-center gap-2.5 py-2 text-center">
+            <NoPuedeIcono t={t} />
+            <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">
+              {t.titulo}
+            </h2>
+            <p className="text-(--a-txt2) [text-wrap:balance]">
+              <NoPuedeLead t={t} />
+            </p>
+          </div>
+          <NoPuedeBoton t={t} horario={horarioHref(clase.date, coach)} />
+        </>
+      ) : (
+        <>
+          <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 tracking-normal outline-none">
+            Elige tu lugar
+          </h2>
+          <LugarCuerpo clase={clase} r={r} />
+        </>
+      )}
     </div>
   );
 }

@@ -10,6 +10,23 @@ import { useDesktop } from '@/components/alumna/use-desktop';
 import type { Clase } from '@/lib/alumna/clase';
 import { timeLabel } from '@/lib/booking/time';
 import { LugarCuerpo, useReservar } from './lugar-panel';
+import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from './no-puede';
+
+/** Las dos pastillas: la coach y los minutos. */
+function Datos({ clase }: { clase: Clase }) {
+  return (
+    <>
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) py-1.5 pr-4 pl-2 text-sm font-medium">
+        <CoachAvatar coach={clase.coach} size="xs" className="size-6" />
+        {clase.coach.short}
+      </span>
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) px-4 py-2 text-sm font-medium">
+        <Clock aria-hidden className="size-4" strokeWidth={1.6} />
+        {clase.duration} min
+      </span>
+    </>
+  );
+}
 
 /** Celular: Elegir lugar en la hoja que sube sobre el horario (`lugar()` de WAqhy…). En computadora no se abre: va en la columna. */
 export function LugarSheet({ clase }: { clase: Clase }) {
@@ -17,18 +34,27 @@ export function LugarSheet({ clase }: { clase: Clase }) {
   const router = useRouter();
   const [coach] = useHorarioParam('coach');
   const r = useReservar(clase);
+  // El hook va antes del `if` (regla de los hooks).
+  if (clase.razon) {
+    const t = noPuedeTexto(clase);
+    return (
+      <ASheet open={desktop === false} onClose={() => router.push(horarioHref(clase.date, coach))}>
+        <ASheetHeader key="razon" compact center icon={<NoPuedeIcono t={t} />} step={<p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>} title={t.titulo} lead={<NoPuedeLead t={t} />} />
+        <div className="flex flex-wrap justify-center gap-3">
+          <Datos clase={clase} />
+        </div>
+        <div className="pt-3">
+          <NoPuedeBoton t={t} horario={horarioHref(clase.date, coach)} />
+        </div>
+      </ASheet>
+    );
+  }
   return (
     <ASheet open={desktop === false} onClose={() => router.push(horarioHref(clase.date, coach))}>
-      <ASheetHeader compact step={<p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>} title="Elige tu lugar." />
+      {/* Con otra `key` el encabezado se vuelve a montar y se lleva el foco (el botón de Reservar pudo apagarse al releer la clase). */}
+      <ASheetHeader key={clase.credit.kind} compact step={<p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>} title="Elige tu lugar." />
       <div className="flex flex-wrap gap-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) py-1.5 pr-4 pl-2 text-sm font-medium">
-          <CoachAvatar coach={clase.coach} size="xs" className="size-6" />
-          {clase.coach.short}
-        </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) px-4 py-2 text-sm font-medium">
-          <Clock aria-hidden className="size-4" strokeWidth={1.6} />
-          {clase.duration} min
-        </span>
+        <Datos clase={clase} />
       </div>
       <LugarCuerpo clase={clase} r={r} />
     </ASheet>

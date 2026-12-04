@@ -88,7 +88,12 @@ async function main() {
     await seedBooking(db);
     await generateSessions(db, ahora);
     const [sofia] = await db.select({ id: student.id }).from(student).where(eq(student.email, 'sofia@prueba.mx'));
-    await grantPackage(db, sistema, { studentId: sofia.id, typeKey: '12' }, ahora);
+    const paqueteSofia = await grantPackage(db, sistema, { studentId: sofia.id, typeKey: '12' }, ahora);
+    // Tres ajustes que suman y restan una clase (su saldo no cambia): con la alta y su reserva son ocho movimientos, más de
+    // cinco, así «Ver movimientos» siempre trae «Ver los 8 movimientos» y paquetes.alumna.ts prueba la lista completa sola.
+    for (const delta of [1, -1, 1, -1, 1, -1]) {
+      await db.insert(creditMovement).values({ packageId: paqueteSofia, studentId: sofia.id, delta, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: un ajuste que no cambia su saldo' });
+    }
     // Sofía ya tiene una reserva (la última clase de la semana): así tiene «Tu próxima clase» y sus reservas no son la primera.
     const [ultima] = await db.select({ id: classSession.id }).from(classSession).where(lte(classSession.localDate, addDays(hoy, 6))).orderBy(desc(classSession.startsAt)).limit(1);
     await book(db, { kind: 'alumna', id: sofia.id }, { studentId: sofia.id, classId: ultima.id }, ahora);
@@ -104,6 +109,12 @@ async function main() {
       const paqueteLucia = await grantPackage(db, sistema, { studentId: lucia.id, typeKey: '8' }, ahora);
       await db.insert(creditMovement).values({ packageId: paqueteLucia, studentId: lucia.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: sus 8 clases ya tomadas' });
     }
+    // Paula (solo computadora): su paquete de 8 venció hace 10 días con 5 clases sin usar. Es de sin-clases.alumna.ts,
+    // que mira «Tu paquete venció.» sin palomitas (`fin2c`, «suave», tarea 26).
+    const paula = otra('vencida-compu@prueba.mx', 'Paula');
+    await db.insert(student).values(paula);
+    const paquetePaula = await grantPackage(db, sistema, { studentId: paula.id, typeKey: '8', startsOn: addDays(hoy, -40) }, ahora);
+    await db.insert(creditMovement).values({ packageId: paquetePaula, studentId: paula.id, delta: -3, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: 3 de sus 8 clases tomadas' });
     // Nora nunca ha tenido paquete. Sus pruebas solo miran: la comparten los dos anchos.
     await db.insert(student).values(otra('nunca@prueba.mx', 'Nora'));
 

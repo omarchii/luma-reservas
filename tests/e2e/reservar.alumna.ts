@@ -30,17 +30,38 @@ test.describe('Elegir lugar', () => {
     else await panel(page).getByRole('button', { name: 'Cerrar' }).click();
     await expect(page).toHaveURL(/\/\?dia=\d{4}-\d{2}-\d{2}/);
   });
+
+  test('una clase que ya no existe dice que ya no está en el horario', async ({ page }) => {
+    await visit(page, '/clase/00000000-0000-4000-8000-000000000000');
+    const p = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog');
+    await expect(p.getByText('Esa clase ya no está en el horario.')).toBeVisible();
+    await expect(p.getByRole('link', { name: 'Ver el horario' })).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+
+  test('si ya tiene lugar, «Ver mi reserva»', async ({ page }) => {
+    await visit(page, '/');
+    // Un día que no usan las demás pruebas de Sofía (1 y 2 reservan, 3 es «cerrar», 4 y 5 son «lugar tomado»):
+    // el 6 en celular; en computadora, el 3, que «cerrar» abre sin reservar.
+    const url = await abrirUnaClase(page, esComputadora(page) ? 3 : 6);
+    await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+    await expect(page).toHaveURL(/\/hecha$/);
+    await page.goto(url);
+    await expect(panel(page).getByText('Ya tienes lugar en esta clase.')).toBeVisible();
+    await expect(panel(page).getByRole('link', { name: 'Ver mi reserva' })).toHaveAttribute('href', '/mis-clases');
+    await revisarAccesibilidad(page);
+  });
 });
 
 test.describe('Quien nunca ha tenido paquete', () => {
   test.use({ storageState: NUNCA });
 
-  test('llega a Elegir lugar con el botón apagado y «Todavía no tienes clases.»', async ({ page }) => {
+  test('llega a Elegir lugar con el botón apagado y «Todavía no tienes paquete. Elige uno y aparta este lugar.»', async ({ page }) => {
     await visit(page, '/');
     await abrirUnaClase(page);
     const p = panel(page);
     await expect(p.getByRole('button', { name: /Reservar el lugar/ })).toBeDisabled();
-    await expect(p.getByText('Todavía no tienes clases.')).toBeVisible();
+    await expect(p.getByText('Todavía no tienes paquete. Elige uno y aparta este lugar.')).toBeVisible();
     await expect(p.getByRole('link', { name: 'Ver paquetes' })).toBeVisible();
     await revisarAccesibilidad(page);
   });
@@ -72,8 +93,13 @@ for (const [proyecto, ancho] of ANCHOS) {
       await otra.close();
 
       await p.getByRole('button', { name: `Reservar el lugar ${n}` }).click();
-      await expect(p.getByText('Alguien acaba de tomar ese lugar. Elige otro.')).toBeVisible();
-      await expect(p.getByRole('button', { name: `Reformer ${n}, ocupado` })).toBeDisabled();
+      // Lectura 22: el aviso va dentro del salón, en dos renglones; el que le ganaron dice «Ocupado».
+      const salon = p.getByRole('region', { name: 'El salón' });
+      await expect(salon.getByRole('alert')).toContainText('Alguien acaba de tomar ese lugar.');
+      await expect(salon.getByRole('alert')).toContainText('Elige otro.');
+      await expect(p.getByRole('button', { name: `Reformer ${n}, se acaba de ocupar` })).toBeDisabled();
+      await expect(salon.getByText('Ocupado', { exact: true })).toBeVisible();
+      await expect(salon.getByText(/^Elegiste el reformer/)).toHaveCount(0);
       await expect(p.getByRole('button', { name: /^Reservar el lugar \d+$/ })).toBeEnabled();
       await revisarAccesibilidad(page);
     });
@@ -86,7 +112,7 @@ for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Clase llena (${ancho})`, () => {
     test.use({ storageState: ancho === 'cel' ? NUEVA_CEL : NUEVA_COMPU });
 
-    test('si le ganan el último lugar, dice «Esta clase está llena.» y la manda al horario', async ({ page, browser }, info) => {
+    test('si le ganan el último lugar, el salón se queda lleno y la manda al horario', async ({ page, browser }, info) => {
       test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
       await visit(page, '/');
       const porDia = page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true });
@@ -118,7 +144,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       await otra.close();
 
       await p.getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
-      await expect(p.getByText('Esta clase está llena.')).toBeVisible();
+      await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toHaveText('Alguien tomó el último lugar y la clase se llenó.');
+      await expect(p.getByText('No se usó ninguna clase de tu paquete.')).toBeVisible();
+      await expect(p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { name: /, libre$/ })).toHaveCount(0);
       const salida = p.getByRole('link', { name: 'Ver el horario' });
       await expect(salida).toBeVisible();
       // El botón que tenía el foco desapareció: el foco pasa a «Ver el horario».

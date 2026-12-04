@@ -6,9 +6,12 @@ import { HOLDING, takenReformers } from '@/lib/booking/core';
 import { bookingWindow } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
-import { DIAS, DOW, MES_CORTO, MESES } from '@/lib/alumna/fechas';
+import { DIAS, DOW, MESES, rangeLabel, weekTitle } from '@/lib/alumna/fechas';
 import { photoViews } from '@/lib/photos/service';
 import { getPhotoStorage, type PhotoStorage } from '@/lib/photos/storage';
+
+// Viven en fechas.ts (las necesita el navegador); aquí conservan su nombre.
+export { rangeLabel, weekTitle };
 
 /*
  * El horario de la semana, como lo pintan las pantallas de la alumna (spec 2A, sección 5, «Horario y reservar»).
@@ -32,7 +35,7 @@ export type ClassView = {
   myReformer: number | null;
   /** Si está en su lista de espera (2e-espera): anotada (`esperando`) o con una oferta que no ha pasado de su hora (`ofrecida`). */
   lista: 'esperando' | 'ofrecida' | null;
-  /** Lo que dice en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3». */
+  /** Lo que dice en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3», «Reservas cerradas». */
   label: string;
 };
 export type DayParts = {
@@ -58,8 +61,9 @@ export type Horario = {
   coaches: CoachView[];
   /** «30 nov – 5 dic» (computadora). */
   range: string;
-  /** «Noviembre y diciembre» y «Semana del 30 al 5» (celular, por semana). */
-  week: { eyebrow: string; title: string };
+  /** El último día que ya se puede reservar: hoy + `abreDias` (lectura 1). */
+  hasta: string;
+  abreDias: number;
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -76,24 +80,10 @@ export function dayParts(date: string, today: string): DayParts {
     day: d,
     title: hoy ? `Hoy, ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d}`,
     short: hoy ? `Hoy ${d}` : `${cap(DOW[w].toLowerCase())} ${d}`,
-    eyebrow: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d}`,
+    eyebrow: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d} de ${MESES[m - 1]}`,
     long: `${cap(DIAS[w])} ${d} de ${MESES[m - 1]}`,
     month: `${cap(MESES[m - 1])} ${y}`,
   };
-}
-
-/** «30 nov – 5 dic»; en el mismo mes, «7 – 12 dic». */
-export function rangeLabel(first: string, last: string): string {
-  const [, m1, d1] = parts(first);
-  const [, m2, d2] = parts(last);
-  return m1 === m2 ? `${d1} – ${d2} ${MES_CORTO[m2 - 1]}` : `${d1} ${MES_CORTO[m1 - 1]} – ${d2} ${MES_CORTO[m2 - 1]}`;
-}
-
-/** Arriba del cuadro de la semana en celular: «Noviembre y diciembre» y «Semana del 30 al 5». */
-export function weekTitle(first: string, last: string): { eyebrow: string; title: string } {
-  const [, m1, d1] = parts(first);
-  const [, m2, d2] = parts(last);
-  return { eyebrow: m1 === m2 ? cap(MESES[m1 - 1]) : `${cap(MESES[m1 - 1])} y ${MESES[m2 - 1]}`, title: `Semana del ${d1} al ${d2}` };
 }
 
 /** El estado de una clase en el horario (lectura 5). */
@@ -105,7 +95,7 @@ export function classState(c: { startsAt: Date; free: number; mine: number | nul
   return c.free === 1 ? 'ultimo' : 'libre';
 }
 
-/** Lo que dice una clase en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3». */
+/** Lo que dice una clase en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3», «Reservas cerradas». */
 export function stateLabel(c: Pick<ClassView, 'state' | 'free' | 'myReformer'>): string {
   switch (c.state) {
     case 'mia':
@@ -117,7 +107,7 @@ export function stateLabel(c: Pick<ClassView, 'state' | 'free' | 'myReformer'>):
     case 'paso':
       return 'Ya pasó';
     case 'cerrada':
-      return 'Ya cerró';
+      return 'Reservas cerradas';
     default:
       return `${c.free} lugares`;
   }
@@ -150,7 +140,7 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
     .from(classSession)
     .where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, today), lte(classSession.localDate, last)))
     .orderBy(asc(classSession.startsAt));
-  if (rows.length === 0) return { today, days: [], coaches: [], range: '', week: { eyebrow: '', title: '' } };
+  if (rows.length === 0) return { today, days: [], coaches: [], range: '', hasta: last, abreDias: rules.abreDias };
 
   const ids = rows.map((r) => r.id);
   const inUse = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
@@ -202,5 +192,5 @@ export async function loadHorario(db: DbOrTx, studentId: string | null, now: Dat
 
   const first = days[0].date;
   const end = days.at(-1)!.date;
-  return { today, days, coaches: await coachViews(db, rows.map((r) => r.coachId), opts.storage), range: rangeLabel(first, end), week: weekTitle(first, end) };
+  return { today, days, coaches: await coachViews(db, rows.map((r) => r.coachId), opts.storage), range: rangeLabel(first, end), hasta: last, abreDias: rules.abreDias };
 }
