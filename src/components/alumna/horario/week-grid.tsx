@@ -144,9 +144,13 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias }:
       <div className={COLS} style={style}>
         <span />
         {cols.map((d) => (
-          <span key={d.date} className={cn('flex flex-col items-center gap-px lg:gap-0.5', d.hoy && 'text-em', d.fuera && 'opacity-40')}>
-            <i className={cn('text-[10px] font-semibold tracking-[.06em] not-italic lg:text-[11px] lg:tracking-[.08em]', !d.hoy && 'text-(--a-txt2)')}>{d.hoy ? 'HOY' : d.tag}</i>
-            <b className="font-heading text-base font-normal lg:text-[20px]">{d.day}</b>
+          <span key={d.date} className="contents">
+            {/* Fuera de la ventana el día se ve apagado (aria-hidden, como las celdas de otra coach) y el lector lo oye normal. */}
+            {d.fuera ? <span className="sr-only">{`${d.tag} ${d.day}, aún sin clases abiertas`}</span> : null}
+            <span inert={d.fuera || undefined} className={cn('flex flex-col items-center gap-px lg:gap-0.5', d.hoy && 'text-em', d.fuera && 'opacity-40')}>
+              <i className={cn('text-[10px] font-semibold tracking-[.06em] not-italic lg:text-[11px] lg:tracking-[.08em]', !d.hoy && 'text-(--a-txt2)')}>{d.hoy ? 'HOY' : d.tag}</i>
+              <b className="font-heading text-base font-normal lg:text-[20px]">{d.day}</b>
+            </span>
           </span>
         ))}
       </div>

@@ -64,13 +64,7 @@ export function CoachButton({ coaches, days, className }: { coaches: CoachView[]
   };
   return (
     // El `className` de quien lo usa (`lg:hidden`) va aquí, en el `span`, no en el botón.
-    <span
-      className={cn('relative inline-flex', className)}
-      // Tab que sale del menú (o de la pastilla) lo cierra.
-      onBlur={(e) => {
-        if (open && !e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
-      }}
-    >
+    <span className={cn('relative inline-flex', className)}>
       <button
         ref={pastilla}
         type="button"
@@ -100,11 +94,17 @@ export function CoachButton({ coaches, days, className }: { coaches: CoachView[]
             aria-label="Ver las clases de"
             className="a-co-m absolute top-[calc(100%+8px)] right-0 z-[31] flex w-[252px] flex-col gap-0.5 rounded-[24px] bg-(--a-card) p-2 shadow-[0_16px_48px_rgb(44_44_44/0.2)]"
             onKeyDown={(e) => {
-              if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+              // Tab sale del menú y lo cierra (sin preventDefault: el foco sigue su camino).
+              if (e.key === 'Tab') {
+                setOpen(false);
+                return;
+              }
+              if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
               e.preventDefault();
               const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
               const i = items.indexOf(document.activeElement as HTMLButtonElement);
-              items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+              const ir = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : e.key === 'ArrowDown' ? (i + 1) % items.length : i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length;
+              items[ir]?.focus();
             }}
           >
             {[null, ...coaches].map((c, i) => {
@@ -116,6 +116,7 @@ export function CoachButton({ coaches, days, className }: { coaches: CoachView[]
                     ref={i === 0 ? primero : undefined}
                     type="button"
                     role="menuitemradio"
+                    tabIndex={-1}
                     aria-checked={on}
                     onClick={() => elegir(c?.id ?? null)}
                     className={cn('flex min-h-12 w-full items-center gap-3 rounded-[16px] py-1.5 pr-3.5 pl-2 text-left outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ink', on && 'bg-background')}
