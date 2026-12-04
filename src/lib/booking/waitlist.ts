@@ -81,7 +81,7 @@ export async function joinWaitlist(db: Db, actor: BookingActor, input: { student
 }
 
 /**
- * Salir de la lista. Si tenía un lugar apartado («Ya no puedo»), pasa a la siguiente.
+ * Salir de la lista. Si tenía un lugar apartado («No lo quiero»), pasa a la siguiente.
  * Si a su oferta ya se le había acabado el tiempo, se vence como lo haría el reloj (con su aviso) y queda fuera.
  */
 export async function leaveWaitlist(db: Db, actor: BookingActor, input: { studentId: string; entryId: string }, now: Date): Promise<void> {

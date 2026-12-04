@@ -311,7 +311,7 @@ describe('tomar o pasar el lugar', () => {
     expect(await db.select().from(booking).where(eq(booking.studentId, sofia))).toHaveLength(0);
   });
 
-  it('«Ya no puedo» pasa el lugar a la siguiente', async () => {
+  it('«No lo quiero» pasa el lugar a la siguiente', async () => {
     await leaveWaitlist(db, alumna(sofia), { studentId: sofia, entryId: s.entryId }, new Date(T.getTime() + 5 * MIN));
     expect((await entryOf(s.entryId)).status).toBe('retirada');
     expect((await entryOf(m.entryId)).status).toBe('ofrecida');

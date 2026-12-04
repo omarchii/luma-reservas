@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentNotification, teamMember, waitlistEntry } from '@/db/schema';
@@ -98,15 +98,17 @@ async function tuvoTiempoAcabado(db: DbOrTx, studentId: string, entryId: string)
 }
 
 /**
- * ¿Reservó esta clase después de que se le acabó el tiempo? Pudo reservar el lugar para todas y cancelarlo: entonces ya
+ * ¿Reservó esta clase desde que se le acabó el tiempo? Pudo reservar el lugar para todas y cancelarlo: entonces ya
  * no es «Se acabó el tiempo», es una clase llena más (pendiente de la revisión del servidor). Las reservas de antes de
- * esa fila no cuentan (C2). `insertBooking` guarda `createdAt` con el `now` de la operación.
+ * esa fila no cuentan (C2). `insertBooking` guarda `createdAt` con el `now` de la operación; va con «desde» (`gte`)
+ * porque `book` puede vencer la oferta y reservar en la misma operación, con la misma hora. Una reserva suya entre
+ * anotarse y el vencimiento no llega aquí: cierra la fila como `aceptada` (`closeOwnEntries`).
  */
 async function reservoDespues(db: DbOrTx, classId: string, studentId: string, desde: Date): Promise<boolean> {
   const [b] = await db
     .select({ id: booking.id })
     .from(booking)
-    .where(and(eq(booking.classId, classId), eq(booking.studentId, studentId), gt(booking.createdAt, desde)))
+    .where(and(eq(booking.classId, classId), eq(booking.studentId, studentId), gte(booking.createdAt, desde)))
     .limit(1);
   return !!b;
 }
@@ -145,7 +147,7 @@ export type Espera = {
   oferta: Oferta | null;
   /** Con `nada` y `tiempo`: por qué no se puede anotar, con el texto de `joinWaitlist`; null si puede. */
   noPuedeAnotarse: string | null;
-  /** Con `nada` y `tiempo`: las clases de ese día que sí tienen lugar (lectura 10), con sus coaches. */
+  /** Con `nada` y `tiempo`: las clases de ese día que sí tienen lugar (lectura 10), con sus coaches (vacías si esta clase tiene lugar: la página abre Elegir lugar). */
   otras: ClassView[];
   coaches: CoachView[];
   /** «Tendrás 30 minutos para tomar el lugar» (regla `esperaMinutosOferta`). */

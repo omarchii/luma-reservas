@@ -191,6 +191,19 @@ describe('con la base', () => {
       expect(await espera(sofia, new Date(T.getTime() + 35 * MIN))).toMatchObject({ estado: 'nada' });
     });
 
+    it('tampoco si reservó en la misma operación que venció su oferta', async () => {
+      await join(sofia);
+      await liberar();
+      // Nadie venció la oferta antes: `book` la vence y guarda la reserva con la misma hora.
+      const vencio = new Date(T.getTime() + 31 * MIN);
+      const r = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, vencio);
+      await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: r.bookingId }, new Date(T.getTime() + 33 * MIN));
+      const otra = await makeStudent(db, 'Otra');
+      await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, NOW);
+      await book(db, alumna(otra), { studentId: otra, classId: cls }, new Date(T.getTime() + 34 * MIN));
+      expect(await espera(sofia, new Date(T.getTime() + 35 * MIN))).toMatchObject({ estado: 'nada' });
+    });
+
     it('una reserva de antes de anotarse no le quita «Se acabó el tiempo» (C2)', async () => {
       // Sofía reserva el lugar que se libera, cancela, otra lo toma y ella se anota; luego se le ofrece otro y no lo toma.
       await liberar();
