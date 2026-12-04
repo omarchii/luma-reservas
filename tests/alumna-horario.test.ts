@@ -25,7 +25,7 @@ describe('los nombres de los días', () => {
       long: 'Lunes 30 de noviembre',
       month: 'Noviembre 2026',
     });
-    expect(dayParts('2026-12-02', '2026-11-30')).toMatchObject({ tag: 'MIÉ', title: 'Miércoles 2', short: 'Mié 2', eyebrow: 'Miércoles 2', long: 'Miércoles 2 de diciembre', month: 'Diciembre 2026' });
+    expect(dayParts('2026-12-02', '2026-11-30')).toMatchObject({ tag: 'MIÉ', title: 'Miércoles 2', short: 'Mié 2', eyebrow: 'Miércoles 2 de diciembre', long: 'Miércoles 2 de diciembre', month: 'Diciembre 2026' });
     expect(dayParts('2026-12-05', '2026-11-30')).toMatchObject({ tag: 'SÁB', short: 'Sáb 5' });
   });
 

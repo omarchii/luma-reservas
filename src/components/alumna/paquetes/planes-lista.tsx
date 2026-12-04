@@ -35,7 +35,7 @@ export function PlanesLista({ plans }: { plans: Plan[] }) {
             <span className="text-sm text-(--a-txt2)">{p.detalle}</span>
           </span>
           <span className="flex shrink-0 flex-col items-end gap-0.5">
-            <b className="font-heading text-2xl leading-[1.1] font-normal">{p.price}</b>
+            <b className="font-heading text-2xl leading-[1.1] font-normal tabular-nums">{p.price}</b>
             <span className="text-sm text-(--a-txt2)">{p.por}</span>
           </span>
         </li>

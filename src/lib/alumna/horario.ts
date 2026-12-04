@@ -80,7 +80,7 @@ export function dayParts(date: string, today: string): DayParts {
     day: d,
     title: hoy ? `Hoy, ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d}`,
     short: hoy ? `Hoy ${d}` : `${cap(DOW[w].toLowerCase())} ${d}`,
-    eyebrow: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d}`,
+    eyebrow: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d} de ${MESES[m - 1]}`,
     long: `${cap(DIAS[w])} ${d} de ${MESES[m - 1]}`,
     month: `${cap(MESES[m - 1])} ${y}`,
   };

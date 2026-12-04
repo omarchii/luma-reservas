@@ -4,6 +4,7 @@ import { booking, classSession, creditMovement, freezeRequest, studentPackage, t
 import { coachShortName } from '@/lib/booking/coach-name';
 import { USES_DAY, loadPackages } from '@/lib/booking/core';
 import { addDays, dayLabelShort, dayMonth, studioDate, studioInstant, studioTime, timeLabel } from '@/lib/booking/time';
+import { finDePausa } from './pausa';
 
 /*
  * «Ver movimientos» (F4; spec, sección 5): todo lo que sumó o restó clases, por paquete, lo más nuevo arriba
@@ -147,11 +148,16 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
     const ok = p.decidedAt?.getTime() ?? null;
     if (p.decidedAt) filas.push({ id: `${p.id}-ok`, packageId: p.packageId, at: p.decidedAt.getTime(), cuando: cuando(p.decidedAt), icono: 'pausa', titulo: 'El estudio aceptó tu solicitud', detalle: `Congelar del ${dayMonth(p.from)} al ${dayMonth(p.to)}`, delta: null, regreso: false });
     // Solo si ya empezó. Si se aceptó el mismo día en que empieza, va después de aceptarse (arriba de él).
-    // Dice el día en que sigue, el siguiente a `to`, como en todos lados (lectura 23); si ya pasó, en pasado.
-    if (p.from <= today) {
+    // Dice el día en que sigue, el siguiente a `to`, como en todos lados (lectura 23); si ya pasó, en pasado. Con otra
+    // pausa pegada del mismo paquete, sigue al terminar la última (`finDePausa`), y la pegada no vuelve a decir que entró
+    // en pausa: ya estaba (para ella es una sola).
+    const delPaquete = pausas.filter((x) => x.packageId === p.packageId);
+    const continua = delPaquete.some((x) => x.id !== p.id && x.from < p.from && addDays(x.to, 1) >= p.from);
+    if (p.from <= today && !continua) {
       const inicio = Math.max(studioInstant(p.from, '00:00').getTime(), ok ?? 0);
-      const sigue = dayMonth(addDays(p.to, 1));
-      const detalle = p.to >= today ? `Sigue el ${sigue} · tus días no corren` : `Siguió el ${sigue}`;
+      const fin = finDePausa(delPaquete, p.to);
+      const sigue = dayMonth(addDays(fin, 1));
+      const detalle = fin >= today ? `Sigue el ${sigue} · tus días no corren` : `Siguió el ${sigue}`;
       filas.push({ id: `${p.id}-en`, packageId: p.packageId, at: inicio, cuando: p.from === today ? 'Hoy' : dayMonth(p.from), icono: 'pausa', titulo: 'Tu paquete entró en pausa', detalle, delta: null, regreso: false });
     }
   }

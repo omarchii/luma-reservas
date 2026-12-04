@@ -5,6 +5,7 @@ import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, dayMonth, daysBetween, studioDate } from '@/lib/booking/time';
 import { loadPausas, type Pausa } from './congelar';
 import { MESES, weekdayDateLabel } from './fechas';
+import { finDePausa } from './pausa';
 
 /*
  * Tu paquete, como lo pinta el boleto de Paquetes (spec, sección 5; `tuPaq` y `PAQ` del diseño). Solo lee.
@@ -15,6 +16,7 @@ import { MESES, weekdayDateLabel } from './fechas';
  *   empieza primero, y ya empezó si `from <= hoy`. No sale de `loadPausas`, que con una solicitud en revisión del mismo
  *   paquete devuelve solo esa y escondería la pausa en curso. La solicitud en revisión sí sale de `loadPausas` (2d).
  *   Al aceptarse, `expiresOn` ya trae los días de la pausa (`resolveFreeze`), así que la fecha no se vuelve a sumar.
+ *   Dos pausas pegadas (del 8 al 10 y del 11 al 15) son una sola, del 8 al 15 (`finDePausa`).
  */
 
 type Uno = { quedan: number | null; de: number | null; empieza: string; vence: string; venceEnDias: number | null };
@@ -51,7 +53,7 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
     empieza: p.startsOn,
     vence: p.expiresOn,
     venceEnDias: p.startsOn <= today && dias <= rules.venceAvisoDias ? dias : null,
-    pausa: enPausa ? { from: enPausa.from, to: enPausa.to, ya: enPausa.from <= today } : null,
+    pausa: enPausa ? { from: enPausa.from, to: finDePausa(p.pauses, enPausa.to), ya: enPausa.from <= today } : null,
     revision: pz?.estado === 'revision' ? { from: pz.from, to: pz.to } : null,
   };
 }

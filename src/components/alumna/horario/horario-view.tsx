@@ -6,8 +6,10 @@ import { useEffect, useRef } from 'react';
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
+import { DIAS, MESES } from '@/lib/alumna/fechas';
 import type { DayView, Horario } from '@/lib/alumna/horario';
 import type { ScheduleView } from '@/lib/alumna/preferencias';
+import { weekdayOf } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 import { CoachCaritas, CoachViendo } from './coach-filter';
 import { DayList } from './day-list';
@@ -90,9 +92,18 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   const H2 = level === 1 ? 'h2' : 'h3';
 
   if (!day) {
+    // Sin clases se queda el renglón del mes y «Hoy, …» arriba, como con clases (`dayParts`, que no se importa aquí: lee la base).
+    const [y, m, d] = horario.today.split('-').map(Number);
+    const mes = `${MESES[m - 1].charAt(0).toUpperCase()}${MESES[m - 1].slice(1)} ${y}`;
     return (
       <div className="flex flex-col gap-3">
-        <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">Horario</H>
+        <div className="flex min-w-0 flex-col gap-2">
+          <p className={cn(ET, 'lg:hidden')}>{mes}</p>
+          <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">
+            <span className="lg:hidden">{`Hoy, ${DIAS[weekdayOf(horario.today)]} ${d}`}</span>
+            <span className="hidden lg:inline">Horario</span>
+          </H>
+        </div>
         <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center">
           <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-card)">
             <CalendarDays className="size-5" strokeWidth={1.6} />

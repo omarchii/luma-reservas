@@ -2,17 +2,19 @@ import { CalendarDays, Check, Clock, Users, type LucideIcon } from 'lucide-react
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
 import type { Clase, Razon } from '@/lib/alumna/clase';
-import { weekdayDateLabel } from '@/lib/alumna/fechas';
+import { laOLas, weekdayDateLabel } from '@/lib/alumna/fechas';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 
 type Texto = { icono: LucideIcon; titulo: string; lead: string[]; boton: string; mia?: boolean };
 
+const alas = (time: string) => `a ${laOLas(time)} ${timeLabel(time)}`;
+
 /** Los textos de cada caso (`NP` de mas-2c.js). `lead` va una frase por renglón. */
 export function noPuedeTexto(c: Pick<Clase, 'razon' | 'time' | 'mine' | 'abreEl'>): Texto {
   switch (c.razon as Razon) {
     case 'empezo':
-      return { icono: Clock, titulo: 'Esta clase ya empezó.', lead: [`Empezó a las ${timeLabel(c.time)}.`, 'Elige otra hora.'], boton: 'Ver el horario' };
+      return { icono: Clock, titulo: 'Esta clase ya empezó.', lead: [`Empezó ${alas(c.time)}.`, 'Elige otra hora.'], boton: 'Ver el horario' };
     case 'cerro':
       return { icono: Clock, titulo: 'Ya no se puede reservar.', lead: ['Las reservas de esta clase ya cerraron.', 'Elige otra hora.'], boton: 'Ver el horario' };
     case 'mia':

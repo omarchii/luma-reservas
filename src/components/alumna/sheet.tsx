@@ -142,9 +142,16 @@ export function ASheetHeader({
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
   // Si ya hay un campo con el foco dentro de la hoja (el código, por ejemplo), no se lo quita.
   useEffect(() => {
-    const active = document.activeElement;
-    const inField = active instanceof HTMLElement && active.closest('[role="dialog"]') && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
-    if (!inField) heading.current?.focus();
+    const enfocar = () => {
+      const active = document.activeElement;
+      const inField = active instanceof HTMLElement && active.closest('[role="dialog"]') && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
+      if (!inField) heading.current?.focus();
+    };
+    enfocar();
+    // Si el paso cambió porque desapareció el botón que tenía el foco (reservar falló y la clase se volvió a leer), la hoja
+    // se devuelve el foco a sí misma: se reafirma en el cuadro siguiente, como «Ver el horario» en `LugarCuerpo`.
+    const frame = requestAnimationFrame(enfocar);
+    return () => cancelAnimationFrame(frame);
   }, [heading]);
   return (
     <>

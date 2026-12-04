@@ -17,16 +17,14 @@ function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {
   const Icon = ICONO[f.icono];
   return (
     <li ref={foco} tabIndex={foco ? -1 : undefined} className="outline-none flex items-center gap-3 py-3 not-first:border-t not-first:border-(--a-hair)">
-      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-background">
-        <Icon className="size-[18px]" strokeWidth={1.6} />
-      </span>
+      <Icon aria-hidden className="size-6 shrink-0" strokeWidth={1.6} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <b className="font-medium">{f.titulo}</b>
         <span className="text-sm text-(--a-txt2)">{f.detalle}</span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
         {f.delta !== null ? (
-          <b className={cn('font-heading text-xl leading-none font-normal', f.regreso && 'text-em')}>
+          <b className={cn('font-heading text-xl leading-none font-normal tabular-nums', f.regreso && 'text-em')}>
             <span className="sr-only">{f.delta > 0 ? 'suma' : 'resta'} </span>
             {f.delta > 0 ? `+${f.delta}` : `−${-f.delta}`}
           </b>

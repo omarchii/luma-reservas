@@ -26,10 +26,11 @@ function YaPasaron({ turno, className }: { turno: 'manana' | 'tarde'; className?
   );
 }
 
-function Estado({ c }: { c: ClassView }) {
+function Estado({ c, apagada }: { c: ClassView; apagada: boolean }) {
   const acento = c.state === 'ultimo' || c.state === 'mia';
+  // La clase apagada baja la foto y la hora, no su estado: ese se queda en carbón al 65 % (llena un poco más oscura).
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-sm leading-5 whitespace-nowrap text-(--a-txt2)', acento && 'font-medium text-em')}>
+    <span className={cn('inline-flex items-center gap-1.5 text-sm leading-5 whitespace-nowrap', apagada ? 'text-ink/65 lg:text-ink/70' : 'text-(--a-txt2)', acento && 'font-medium text-em')}>
       {c.state === 'mia' ? <Check aria-hidden className="size-3.5" strokeWidth={2} /> : null}
       {c.state === 'ultimo' ? <i aria-hidden className="size-2 rounded-full bg-em" /> : null}
       {c.label}
@@ -47,18 +48,18 @@ function ClaseRow({ c, coach, href, selected, dimmed }: { c: ClassView; coach: C
   const apagada = c.state === 'llena' || c.state === 'paso' || c.state === 'cerrada';
   const body = (
     <>
-      <CoachAvatar coach={coach} size="m" className="lg:hidden" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 lg:contents">
-        <Hora time={c.time} className="lg:min-w-32" />
+      <CoachAvatar coach={coach} size="m" className={cn('lg:hidden', apagada && 'opacity-50')} />
+      <span className={cn('flex min-w-0 flex-1 flex-col gap-0.5 lg:contents', apagada && 'opacity-50 lg:opacity-100')}>
+        <Hora time={c.time} className={cn('lg:min-w-32', apagada && 'lg:opacity-45')} />
         <span className="truncate text-sm text-(--a-txt2) lg:hidden">con {coach.short}</span>
       </span>
-      <CoachAvatar coach={coach} size="s" className="hidden lg:grid" />
+      <CoachAvatar coach={coach} size="s" className={cn('hidden lg:grid', apagada && 'opacity-45')} />
       <span className="hidden min-w-0 flex-1 flex-col gap-1.5 lg:flex">
-        <b className="truncate font-medium">con {coach.short}</b>
-        <Estado c={c} />
+        <b className={cn('truncate font-medium', apagada && 'opacity-45')}>con {coach.short}</b>
+        <Estado c={c} apagada={apagada} />
       </span>
       <span className="shrink-0 lg:hidden">
-        <Estado c={c} />
+        <Estado c={c} apagada={apagada} />
       </span>
       {reservable ? (
         <span aria-hidden className={cn(aButton({ variant: selected ? 'primary' : 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex')}>
@@ -71,7 +72,6 @@ function ClaseRow({ c, coach, href, selected, dimmed }: { c: ClassView; coach: C
     // `.tj` trae un borde transparente de 1 px: la tarjeta mide 86 de alto y el renglón de computadora 73 (74 con su línea).
     'flex items-center gap-3 rounded-[24px] border border-transparent bg-(--a-card) px-4 py-2.5 shadow-(--a-card-shadow)',
     'lg:min-h-[73px] lg:gap-4 lg:rounded-none lg:border-0 lg:bg-transparent lg:px-0 lg:shadow-none lg:not-first:min-h-[74px] lg:not-first:border-t lg:not-first:border-(--a-hair)',
-    apagada && 'opacity-50 shadow-none lg:opacity-100 lg:[&>*]:opacity-45',
     dimmed && 'max-lg:hidden lg:opacity-[.26]',
     selected && 'lg:-mx-3 lg:rounded-[16px] lg:border-transparent lg:px-3 lg:shadow-[inset_0_0_0_1.5px_var(--ink)] lg:[&+*]:border-transparent',
   );

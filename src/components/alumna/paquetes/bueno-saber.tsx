@@ -20,8 +20,8 @@ export function BuenoSaber({ rules }: { rules: Pick<BookingRules, 'llegaMinutosA
       {buenoSaber(rules).map(([t, p], i) => {
         const Icon = ICONOS[i];
         return (
-          <div key={t} className="flex gap-3.5 py-3.5 not-first:border-t not-first:border-(--a-hair)">
-            <span aria-hidden className="mt-0.5 grid size-6 shrink-0 place-items-center">
+          <div key={t} className="flex items-center gap-3.5 py-3.5 not-first:border-t not-first:border-(--a-hair)">
+            <span aria-hidden className="grid size-6 shrink-0 place-items-center">
               <Icon className="size-5" strokeWidth={1.6} />
             </span>
             <span className="flex flex-col gap-0.5">

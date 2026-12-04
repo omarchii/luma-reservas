@@ -174,7 +174,7 @@ test.describe('La semana por páginas', () => {
     }
     // La nota solo sale si quedan días por abrir (en sábado la semana que sigue cabe entera).
     const sinAbrir = await page.getByRole('region', { name: 'Las clases de la semana' }).locator('.opacity-40').count();
-    if (sinAbrir > 0) await expect(page.getByText(/Los días que faltan se abren \d+ días antes de cada clase\./).filter({ visible: true })).toBeVisible();
+    if (sinAbrir > 0) await expect(page.getByText(/Los días que faltan se abren \d+ días? antes de cada clase\./).filter({ visible: true })).toBeVisible();
     await revisarAccesibilidad(page);
   });
 });

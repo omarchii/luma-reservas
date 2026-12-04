@@ -20,7 +20,7 @@ export function SaldoCard({ texto, className }: { texto: SaldoTexto; className?:
   return (
     <div className={cn('flex items-center gap-3 rounded-[20px] bg-(--a-card) px-4 py-3.5', className)}>
       {/* NumberFlow trae aire arriba y abajo para su máscara: el renglón se queda en 38 px, como `.lado-p .num`. */}
-      <span aria-hidden data-saldo-num className="flex h-[38px] items-center font-heading text-[38px] leading-none">
+      <span aria-hidden data-saldo-num className="flex h-[38px] items-center font-heading text-[38px] leading-none tabular-nums">
         {typeof big === 'number' ? <NumberFlow value={shown} /> : big}
       </span>
       <span data-saldo-texto className="flex min-w-0 flex-col gap-0.5 text-sm leading-[1.3] whitespace-nowrap">

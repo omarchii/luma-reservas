@@ -39,7 +39,7 @@ export function LugarSheet({ clase }: { clase: Clase }) {
     const t = noPuedeTexto(clase);
     return (
       <ASheet open={desktop === false} onClose={() => router.push(horarioHref(clase.date, coach))}>
-        <ASheetHeader compact center icon={<NoPuedeIcono t={t} />} step={<p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>} title={t.titulo} lead={<NoPuedeLead t={t} />} />
+        <ASheetHeader key="razon" compact center icon={<NoPuedeIcono t={t} />} step={<p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>} title={t.titulo} lead={<NoPuedeLead t={t} />} />
         <div className="flex flex-wrap justify-center gap-3">
           <Datos clase={clase} />
         </div>
@@ -51,7 +51,8 @@ export function LugarSheet({ clase }: { clase: Clase }) {
   }
   return (
     <ASheet open={desktop === false} onClose={() => router.push(horarioHref(clase.date, coach))}>
-      <ASheetHeader compact step={<p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>} title="Elige tu lugar." />
+      {/* Con otra `key` el encabezado se vuelve a montar y se lleva el foco (el botón de Reservar pudo apagarse al releer la clase). */}
+      <ASheetHeader key={clase.credit.kind} compact step={<p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>} title="Elige tu lugar." />
       <div className="flex flex-wrap gap-3">
         <Datos clase={clase} />
       </div>

@@ -39,14 +39,14 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
       rail={
         <>
           <section aria-labelledby="rail-paquete" className="flex flex-col gap-3">
-            <h2 id="rail-paquete" className={ET}>
+            <h2 id="rail-paquete" className={`font-sans ${ET}`}>
               Tu paquete
             </h2>
             <TuPaqueteBoleto vista={tu.vista} />
           </section>
           {/* El 3 pone aquí «Regala clases» y «¿Te regalaron una? Actívala aquí» (`regala2c`). */}
           <section aria-labelledby="rail-saber" className="flex flex-col gap-3">
-            <h2 id="rail-saber" className={ET}>
+            <h2 id="rail-saber" className={`font-sans ${ET}`}>
               Bueno saber
             </h2>
             <BuenoSaber rules={rules} />
@@ -75,7 +75,7 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
       </section>
       {/* El 3 pone aquí «Para alguien más · Regala clases» (`regalaT`). */}
       <section aria-labelledby="saber" className="flex flex-col gap-3 lg:hidden">
-        <h2 id="saber" className={ET}>
+        <h2 id="saber" className={`font-sans ${ET}`}>
           Bueno saber
         </h2>
         <BuenoSaber rules={rules} />

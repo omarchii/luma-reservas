@@ -104,6 +104,29 @@ describe('Ver movimientos', () => {
     expect(g.filas.find((f) => f.titulo === 'Tu paquete entró en pausa')?.detalle).toBe('Siguió el 26 nov');
   });
 
+  it('con dos pausas pegadas, la primera dice que sigue al terminar la segunda', async () => {
+    const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at('2026-11-15', '09:00'));
+    await db.insert(freezeRequest).values([
+      { packageId: p, studentId: sofia, fromDate: '2026-11-28', toDate: '2026-12-02', reason: 'viaje', status: 'aceptada', decidedAt: at('2026-11-27', '12:00') },
+      { packageId: p, studentId: sofia, fromDate: '2026-12-03', toDate: '2026-12-06', reason: 'viaje', status: 'aceptada', decidedAt: at('2026-11-29', '12:00') },
+    ]);
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    // La segunda todavía no empieza: solo sale aceptada; la primera, en curso, ya dice el 7.
+    expect(g.filas.filter((f) => f.titulo === 'Tu paquete entró en pausa').map((f) => f.detalle)).toEqual(['Sigue el 7 dic · tus días no corren']);
+  });
+
+  it('con dos pausas pegadas y las dos ya empezadas, «entró en pausa» sale una sola vez', async () => {
+    const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at('2026-11-15', '09:00'));
+    await db.insert(freezeRequest).values([
+      { packageId: p, studentId: sofia, fromDate: '2026-11-28', toDate: '2026-11-29', reason: 'viaje', status: 'aceptada', decidedAt: at('2026-11-27', '12:00') },
+      { packageId: p, studentId: sofia, fromDate: '2026-11-30', toDate: '2026-12-06', reason: 'viaje', status: 'aceptada', decidedAt: at('2026-11-28', '12:00') },
+    ]);
+    const [g] = (await loadMovimientos(db, sofia, at('2026-12-01', '09:00'))).grupos;
+    expect(g.filas.filter((f) => f.titulo === 'Tu paquete entró en pausa').map((f) => [f.cuando, f.detalle])).toEqual([['28 nov', 'Sigue el 7 dic · tus días no corren']]);
+    // Las dos solicitudes aceptadas sí salen.
+    expect(g.filas.filter((f) => f.titulo === 'El estudio aceptó tu solicitud')).toHaveLength(2);
+  });
+
   it('lo que regresa una pausa, con la misma hora, sale siempre en el mismo orden', async () => {
     const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
     // Reservadas al revés del orden de sus clases.

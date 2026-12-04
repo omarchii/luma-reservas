@@ -1,4 +1,4 @@
-import { CalendarDays, List, Snowflake } from 'lucide-react';
+import { CalendarDays, Menu, Snowflake } from 'lucide-react';
 import Link from 'next/link';
 import { ANotice } from '@/components/alumna/notice';
 import type { PieAccion, TuPaqueteVista } from '@/lib/alumna/tu-paquete';
@@ -13,7 +13,7 @@ export function Infinito({ className }: { className?: string }) {
   );
 }
 
-const ICONO: Record<PieAccion['id'], typeof List> = { movimientos: List, congelar: Snowflake, quitar: Snowflake, solicitud: Snowflake };
+const ICONO: Record<PieAccion['id'], typeof Menu> = { movimientos: Menu, congelar: Snowflake, quitar: Snowflake, solicitud: Snowflake };
 
 /**
  * Tu paquete (`tuPaq` de mas-2c.js): el boleto con el talón carbón, los paquetes si son varios, el pie con lo que
@@ -28,7 +28,8 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
         {/* Las muescas (`.pase.mue::before/::after`): la de abajo solo sin pie. */}
         <i aria-hidden className="absolute z-[1] top-[-8px] left-[88px] size-4 rounded-full bg-background" />
         {v.pie.length === 0 ? <i aria-hidden className="absolute z-[1] bottom-[-8px] left-[88px] size-4 rounded-full bg-background" /> : null}
-        <div aria-label={v.aria} role="group" className="flex items-stretch gap-3.5">
+        {/* role="img": un grupo con todos sus hijos ocultos lo saltan algunos lectores; la imagen se lee entera con su etiqueta. */}
+        <div aria-label={v.aria} role="img" className="flex items-stretch gap-3.5">
           <span
             aria-hidden
             className={cn(
@@ -36,7 +37,7 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
               v.apagado && '[&>b]:opacity-45',
             )}
           >
-            {v.big === null ? <Infinito /> : <b className="font-heading text-[44px] leading-none font-normal">{v.big}</b>}
+            {v.big === null ? <Infinito /> : <b className="font-heading text-[44px] leading-none font-normal tabular-nums">{v.big}</b>}
             <i className="text-[10px] font-semibold tracking-[.15em] uppercase not-italic opacity-75">{v.unidad}</i>
           </span>
           <span aria-hidden className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-5 pr-5 text-[17px] leading-[1.3]">
@@ -51,8 +52,8 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
         {v.renglones.length > 0 ? (
           <>
             <ul className="flex flex-col px-5 pt-0.5">
-              {v.renglones.map((r) => (
-                <li key={`${r.titulo}-${r.sub}`} className="flex items-baseline justify-between gap-3 border-t border-(--a-hair) py-2.5">
+              {v.renglones.map((r, i) => (
+                <li key={`${i}-${r.titulo}-${r.sub}`} className="flex items-baseline justify-between gap-3 border-t border-(--a-hair) py-2.5">
                   <b className="font-medium">{r.titulo}</b>
                   <span className="text-sm text-(--a-txt2)">{r.sub}</span>
                 </li>

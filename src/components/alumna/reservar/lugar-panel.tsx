@@ -42,6 +42,14 @@ export function useReservar(clase: Clase) {
   const [pending, startTransition] = useTransition();
   /** Ya reservó y va camino a «Reserva hecha»: el botón sigue ocupado para que no reserve dos veces. */
   const [hecha, setHecha] = useState(false);
+  // Si la clase o el paquete cambian y ya no se puede reservar, la razón se lee en la columna o en la hoja (y el botón
+  // queda apagado): el error de antes sobra, no se repite. Se ajusta al pintar, sin efecto de por medio.
+  const puede = !clase.razon && clase.credit.kind === 'ok';
+  const [pudo, setPudo] = useState(puede);
+  if (pudo !== puede) {
+    setPudo(puede);
+    if (!puede) setError(null);
+  }
 
   function reservar() {
     if (!chosen) return;
@@ -156,9 +164,12 @@ export function LugarCuerpo({ clase, r }: { clase: Clase; r: ReturnType<typeof u
 export function LugarRail({ clase }: { clase: Clase }) {
   const r = useReservar(clase);
   const [coach] = useHorarioParam('coach');
-  // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón.
+  // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón. Si la clase
+  // cambia mientras la ve (reservar falló y se volvió a leer), el botón que tenía el foco desaparece o se apaga: el foco
+  // pasa al título de lo que se ve ahora («Esta clase ya empezó.», «Elige tu lugar»).
   const titulo = useRef<HTMLHeadingElement>(null);
-  useEffect(() => titulo.current?.focus(), []);
+  const vista = clase.razon ?? clase.credit.kind;
+  useEffect(() => titulo.current?.focus(), [vista]);
   const t = clase.razon ? noPuedeTexto(clase) : null;
   return (
     // Con el botón apagado la columna se aprieta (`.pc-rail:has(.ap-r)`): 16 px entre piezas; los 28 px de arriba y abajo los pone el aside (`shell.tsx`).

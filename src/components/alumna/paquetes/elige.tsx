@@ -63,7 +63,7 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
                 on ? 'bg-ink text-background' : 'hover:-translate-y-[3px] motion-reduce:hover:translate-y-0',
               )}
             >
-              {x.classes === null ? <Infinito /> : <b className="font-heading text-[30px] leading-none font-normal">{x.classes}</b>}
+              {x.classes === null ? <Infinito /> : <b className="font-heading text-[30px] leading-none font-normal tabular-nums">{x.classes}</b>}
               <i className={cn('px-1.5 text-center text-[10px] leading-[1.35] font-semibold tracking-[.14em] uppercase not-italic', on ? 'text-background/75' : 'text-(--a-txt2)')}>{x.ficha}</i>
               {x.recommended ? <u aria-hidden className="absolute top-2.5 right-3 size-2 rounded-full bg-em" /> : null}
             </button>
@@ -85,7 +85,7 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
           </ul>
         </div>
         <div className="flex flex-col items-end gap-1.5 text-right">
-          <b className="font-heading text-5xl leading-none font-normal">{p.price}</b>
+          <b className="font-heading text-5xl leading-none font-normal tabular-nums">{p.price}</b>
           <span className="text-sm text-(--a-txt2)">{p.por}</span>
           {/* El 3 pone aquí «Comprar» (`btn('sec xs w', 'Comprar')` en pgPaq2c). */}
         </div>
@@ -103,7 +103,7 @@ export function PaquetesElige({ plans }: { plans: Plan[] }) {
                 <i aria-hidden className="h-1.5 rounded-[3px] bg-ink/8">
                   <b className={cn('block h-full rounded-[3px]', x === p ? 'bg-em' : 'bg-ink/30')} style={{ width: `${((x.perClassCents! / tope) * 100).toFixed(1)}%` }} />
                 </i>
-                <span className="text-right font-heading text-[15px]">{x.perClassLabel}</span>
+                <span className="text-right font-heading text-[15px] tabular-nums">{x.perClassLabel}</span>
               </li>
             ))}
         </ul>

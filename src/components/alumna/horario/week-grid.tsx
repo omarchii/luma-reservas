@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { Fragment, type CSSProperties } from 'react';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import type { ClassView, CoachView } from '@/lib/alumna/horario';
-import { timeLabel } from '@/lib/booking/time';
+import { DIAS } from '@/lib/alumna/fechas';
+import { timeLabel, weekdayOf } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 import type { Semana, SemanaCol } from './semanas';
 
@@ -138,7 +139,7 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias }:
     .map((t) => ({ t, horas: [...new Set(todas.filter((c) => c.turno === t).map((c) => c.time))].sort() }))
     .filter((x) => x.horas.length > 0);
   const gris = todas.some((x) => x.state === 'paso' || x.state === 'cerrada');
-  const falta = semana.falta ? `Los días que faltan se abren ${abreDias} días antes de cada clase.` : '';
+  const falta = semana.falta ? `Los días que faltan se abren ${abreDias} ${abreDias === 1 ? 'día' : 'días'} antes de cada clase.` : '';
   return (
     <section aria-label="Las clases de la semana" className="flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-3 lg:px-4 lg:py-5">
       <div className={COLS} style={style}>
@@ -146,7 +147,7 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias }:
         {cols.map((d) => (
           <span key={d.date} className="contents">
             {/* Fuera de la ventana el día se ve apagado (aria-hidden, como las celdas de otra coach) y el lector lo oye normal. */}
-            {d.fuera ? <span className="sr-only">{`${new Date(`${d.date}T12:00:00Z`).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', timeZone: 'UTC' })}, ${d.antes ? 'ya pasó' : 'aún sin clases abiertas'}`}</span> : null}
+            {d.fuera ? <span className="sr-only">{`${DIAS[weekdayOf(d.date)]} ${d.day}, ${d.antes ? 'ya pasó' : 'aún sin clases abiertas'}`}</span> : null}
             <span inert={d.fuera || undefined} className={cn('flex flex-col items-center gap-px lg:gap-0.5', d.hoy && 'text-em', d.fuera && 'opacity-40')}>
               <i className={cn('text-[10px] font-semibold tracking-[.06em] not-italic lg:text-[11px] lg:tracking-[.08em]', !d.hoy && 'text-(--a-txt2)')}>{d.hoy ? 'HOY' : d.tag}</i>
               <b className="font-heading text-base font-normal lg:text-[20px]">{d.day}</b>

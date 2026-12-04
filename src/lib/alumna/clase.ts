@@ -9,8 +9,9 @@ import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/boo
 import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isUuid } from '@/lib/validation';
-import { DIAS } from './fechas';
+import { DIAS, laOLas } from './fechas';
 import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
+import { finDePausa } from './pausa';
 import { clasesQuedan } from './saldo';
 
 /*
@@ -113,7 +114,7 @@ const VER_CLASES: CreditAccion = { label: 'Ver mis clases', href: '/mis-clases' 
 
 /** «tienes la de las 8:00 AM» / «usaste las de 8:00 y 9:00 AM» (con la 1, «la de la 1:00 PM»). */
 const lasDe = (verbo: string, times: string[]) =>
-  times.length > 1 ? `${verbo} las de ${horasTexto(times)}` : `${verbo} la de ${times[0].startsWith('13:') || times[0].startsWith('01:') ? 'la' : 'las'} ${horasTexto(times)}`;
+  times.length > 1 ? `${verbo} las de ${horasTexto(times)}` : `${verbo} la de ${laOLas(times[0])} ${horasTexto(times)}`;
 
 /**
  * ¿Tiene clase para esa fecha? Con qué paquete (reglas 1 y 2 del 2a, `pickPackage`), o por qué no (lectura 9).
@@ -181,12 +182,11 @@ export function creditFor(
     }
     case 'pausa': {
       // Las pausas aceptadas que tapan ese día, de los paquetes que las tienen (el mismo filtro que decidió `pausa`).
-      // Con dos paquetes en pausa a la vez, la que termina primero: ese día ya puede reservar.
+      // Con dos paquetes en pausa a la vez, la que termina primero: ese día ya puede reservar. Con otra pausa pegada del
+      // mismo paquete, termina con la última (`finDePausa`).
       const fin = live
         .filter((p) => p.startsOn <= date && date <= p.expiresOn)
-        .flatMap((p) => p.pauses)
-        .filter((x) => x.from <= date && date <= x.to)
-        .map((x) => x.to)
+        .flatMap((p) => p.pauses.filter((x) => x.from <= date && date <= x.to).map((x) => finDePausa(p.pauses, x.to)))
         .sort()[0];
       // Lectura 23: la misma fecha que el boleto («Sigue el 16 dic», `tuPaqueteVista`), el día siguiente a `to`.
       frase = `Tu paquete está en pausa y sigue el ${diaCorto(addDays(fin, 1))}. Quítala y reservas.`;

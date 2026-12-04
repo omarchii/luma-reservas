@@ -43,6 +43,19 @@ describe('la semana por páginas (lectura 29)', () => {
     expect(s[0]).toMatchObject({ nombre: 'Esta semana', falta: false });
   });
 
+  it('en sábado sin clases ese día, la primera página es «La semana que sigue» (por fecha, no por lugar)', () => {
+    const s = semanas({ today: '2026-12-05', hasta: '2026-12-19', days: ['2026-12-07', '2026-12-14'].map(dia) });
+    expect(s.map((x) => [x.nombre, x.titulo])).toEqual([
+      ['La semana que sigue', 'Semana del 7 al 12'],
+      ['En dos semanas', 'Semana del 14 al 19'],
+    ]);
+  });
+
+  it('en domingo, con clases en domingo, la semana de mañana ya es «La semana que sigue»', () => {
+    const s = semanas({ today: '2026-12-06', hasta: '2026-12-13', days: ['2026-12-07', '2026-12-13'].map(dia) });
+    expect(s.map((x) => [x.nombre, x.titulo])).toEqual([['La semana que sigue', 'Semana del 7 al 13']]);
+  });
+
   it('sin clases, ninguna', () => {
     expect(semanas({ today: '2026-11-30', hasta: '2026-12-07', days: [] })).toEqual([]);
   });
