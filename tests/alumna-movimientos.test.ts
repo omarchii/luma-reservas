@@ -92,9 +92,32 @@ describe('Ver movimientos', () => {
     // El `alta` lleva la hora real de la base, así que aquí no se prueba su lugar en la lista: solo los dos de la pausa, en su orden.
     const pausa = g.filas.filter((f) => f.icono === 'pausa');
     expect(pausa.map((f) => [f.titulo, f.detalle, f.cuando])).toEqual([
-      ['Tu paquete entró en pausa', 'Hasta el 15 dic · tus días no corren', '28 nov'],
+      ['Tu paquete entró en pausa', 'Sigue el 16 dic · tus días no corren', '28 nov'],
       ['El estudio aceptó tu solicitud', 'Congelar del 28 nov al 15 dic', '27 nov'],
     ]);
+  });
+
+  it('la pausa que ya pasó dice en pasado el día en que siguió', async () => {
+    const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at('2026-11-15', '09:00'));
+    await db.insert(freezeRequest).values({ packageId: p, studentId: sofia, fromDate: '2026-11-20', toDate: '2026-11-25', reason: 'viaje', status: 'aceptada', decidedAt: at('2026-11-19', '12:00') });
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    expect(g.filas.find((f) => f.titulo === 'Tu paquete entró en pausa')?.detalle).toBe('Siguió el 26 nov');
+  });
+
+  it('lo que regresa una pausa, con la misma hora, sale siempre en el mismo orden', async () => {
+    const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    // Reservadas al revés del orden de sus clases.
+    await reservar('2026-12-03', '08:00');
+    await reservar('2026-12-02', '18:00');
+    const r = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: p, fromDate: '2026-12-02', toDate: '2026-12-04', reason: 'viaje' }, NOW);
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    for (let vez = 0; vez < 3; vez++) {
+      const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+      expect(g.filas.filter((f) => f.titulo === 'Tu pausa regresó una clase').map((f) => [f.detalle, f.delta, f.regreso])).toEqual([
+        ['Jue 3 dic, 8:00 AM · regresó a tu paquete', 1, true],
+        ['Mié 2 dic, 6:00 PM · regresó a tu paquete', 1, true],
+      ]);
+    }
   });
 
   it('la pausa que todavía no empieza solo dice que se aceptó; la que se acepta el día que empieza va después de aceptarse', async () => {
@@ -134,6 +157,16 @@ describe('Ver movimientos', () => {
     await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3' }, at('2026-10-01', '09:00'));
     const { grupos } = await loadMovimientos(db, sofia, NOW);
     expect(grupos.map((g) => [g.titulo, g.anterior])).toEqual([['Paquete de 3 clases', '3 clases · venció el 31 oct']]);
+  });
+
+  it('el último que terminó se elige por el día en que terminó, no por el día en que vence', async () => {
+    // Se acabó sus 3 clases el 8 nov, aunque el paquete vence hasta el 5 dic.
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3' }, at('2026-11-05', '09:00'));
+    for (const dia of ['2026-11-06', '2026-11-07', '2026-11-08']) await reservar(dia, '08:00', at('2026-11-05', '10:00'));
+    // La clase muestra venció ayer sin usarse.
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: 'muestra' }, at('2026-10-30', '09:00'));
+    const { grupos } = await loadMovimientos(db, sofia, NOW);
+    expect(grupos.map((g) => [g.titulo, g.anterior])).toEqual([['Clase muestra', '1 clase · venció el 29 nov']]);
   });
 
   it('cambiar de clase sale una sola vez, sin número', async () => {
@@ -178,7 +211,20 @@ describe('Ver movimientos', () => {
 
   it('solo ve lo suyo', async () => {
     const sara = await makeStudent(db, 'Sara');
-    await grantPackage(db, SISTEMA, { studentId: sara, typeKey: '12' }, NOW);
-    expect(await loadMovimientos(db, sofia, NOW)).toEqual({ grupos: [] });
+    const mio = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: sara, typeKey: '3' }, NOW);
+    // Las dos en la misma clase, y Sara en otra más.
+    const cls = await makeClass(db, studio, '2026-12-01', '08:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await book(db, alumna(sara), { studentId: sara, classId: cls }, NOW);
+    const otra = await makeClass(db, studio, '2026-12-02', '08:00');
+    await book(db, alumna(sara), { studentId: sara, classId: otra }, NOW);
+    const { grupos } = await loadMovimientos(db, sofia, NOW);
+    expect(grupos.map((g) => [g.id, g.titulo, g.derecha])).toEqual([[mio, 'Paquete de 12 clases', 'te quedan 11']]);
+    expect(grupos[0].filas.map((f) => [f.titulo, f.detalle])).toEqual([
+      ['Reservaste una clase', 'Mar 1 dic, 8:00 AM con Gaby'],
+      ['Recibiste tu paquete de 12 clases', 'Te lo registró el estudio · vence el 30 dic'],
+    ]);
+    expect((await loadMovimientos(db, sara, NOW)).grupos[0].filas).toHaveLength(3);
   });
 });

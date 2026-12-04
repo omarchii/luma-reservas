@@ -3,7 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage, teamMember } from '@/db/schema';
 import { coachShortName } from '@/lib/booking/coach-name';
 import { USES_DAY, loadPackages } from '@/lib/booking/core';
-import { dayLabelShort, dayMonth, studioDate, studioInstant, studioTime, timeLabel } from '@/lib/booking/time';
+import { addDays, dayLabelShort, dayMonth, studioDate, studioInstant, studioTime, timeLabel } from '@/lib/booking/time';
 
 /*
  * «Ver movimientos» (F4; spec, sección 5): todo lo que sumó o restó clases, por paquete, lo más nuevo arriba
@@ -18,6 +18,9 @@ import { dayLabelShort, dayMonth, studioDate, studioInstant, studioTime, timeLab
  * Quién escribe cada motivo hoy: `alta` (grantPackage), `reserva` (book y aceptar la oferta de la lista de espera),
  * `cambio` (moveBooking), `cancelacion` y `cancelacion_tarde` (cancelBooking), `clase_cancelada` (cancelClass) y
  * `pausa` (resolveFreeze). `devolucion` y `ajuste` los escribirá el panel (2B).
+ *
+ * Lo que hace el equipo por ella (`actorKind = 'equipo'`: reservarle, cancelarle) hoy sale como si lo hubiera hecho
+ * ella («Reservaste una clase», «Cancelaste a tiempo»). El panel (2B) pondrá sus textos («El estudio te reservó…»).
  */
 
 export type IconoMov = 'paquete' | 'reserva' | 'regreso' | 'tarde' | 'pausa' | 'ajuste' | 'cambio';
@@ -74,7 +77,9 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
     .leftJoin(classSession, eq(classSession.id, booking.classId))
     .leftJoin(teamMember, eq(teamMember.id, classSession.coachId))
     .where(eq(creditMovement.studentId, studentId))
-    .orderBy(asc(creditMovement.createdAt));
+    // Los de una misma transacción tienen la misma hora (una pausa que regresa varias reservas, cancelar una clase):
+    // entre ellos, por la hora de su clase y al final por id, para que el orden no cambie de una vez a otra.
+    .orderBy(asc(creditMovement.createdAt), asc(classSession.startsAt), asc(creditMovement.id));
   const pausas = await db
     .select({ id: freezeRequest.id, packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate, decidedAt: freezeRequest.decidedAt })
     .from(freezeRequest)
@@ -142,47 +147,63 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
     const ok = p.decidedAt?.getTime() ?? null;
     if (p.decidedAt) filas.push({ id: `${p.id}-ok`, packageId: p.packageId, at: p.decidedAt.getTime(), cuando: cuando(p.decidedAt), icono: 'pausa', titulo: 'El estudio aceptó tu solicitud', detalle: `Congelar del ${dayMonth(p.from)} al ${dayMonth(p.to)}`, delta: null, regreso: false });
     // Solo si ya empezó. Si se aceptó el mismo día en que empieza, va después de aceptarse (arriba de él).
+    // Dice el día en que sigue, el siguiente a `to`, como en todos lados (lectura 23); si ya pasó, en pasado.
     if (p.from <= today) {
       const inicio = Math.max(studioInstant(p.from, '00:00').getTime(), ok ?? 0);
-      filas.push({ id: `${p.id}-en`, packageId: p.packageId, at: inicio, cuando: p.from === today ? 'Hoy' : dayMonth(p.from), icono: 'pausa', titulo: 'Tu paquete entró en pausa', detalle: p.to >= today ? `Hasta el ${dayMonth(p.to)} · tus días no corren` : `Hasta el ${dayMonth(p.to)}`, delta: null, regreso: false });
+      const sigue = dayMonth(addDays(p.to, 1));
+      const detalle = p.to >= today ? `Sigue el ${sigue} · tus días no corren` : `Siguió el ${sigue}`;
+      filas.push({ id: `${p.id}-en`, packageId: p.packageId, at: inicio, cuando: p.from === today ? 'Hoy' : dayMonth(p.from), icono: 'pausa', titulo: 'Tu paquete entró en pausa', detalle, delta: null, regreso: false });
     }
   }
 
-  // Las mismas convenciones que el boleto (`tu-paquete.ts`): vigente es `expiresOn >= hoy`; con clases, Ilimitado o saldo > 0.
-  const enUso = (p: (typeof pkgs)[number]) => p.expiresOn >= today && (p.classes === null || p.balance > 0);
-  const creado = (id: string) => nombre.get(id)?.createdAt.getTime() ?? 0;
-  const usados = pkgs.filter(enUso).sort((a, b) => creado(b.id) - creado(a.id));
-  const terminados = pkgs.filter((p) => !enUso(p)).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn) || creado(b.id) - creado(a.id));
-
-  const grupo = (p: (typeof pkgs)[number], anterior: boolean): GrupoMov => {
-    // Lo más nuevo arriba. Dos movimientos de la misma transacción tienen la misma hora: entre ellos manda el orden
-    // en que se agregaron (el de la consulta), al revés.
-    const suyas = filas
+  type Pkg = (typeof pkgs)[number];
+  // Lo más nuevo arriba. Con la misma hora manda el orden en que entraron a `filas` (el fijo de la consulta y, después,
+  // las de la pausa), al revés: el resultado es siempre el mismo.
+  const filasDe = (id: string) =>
+    filas
       .map((f, i) => [f, i] as const)
-      .filter(([f]) => f.packageId === p.id)
+      .filter(([f]) => f.packageId === id)
       .sort(([a, i], [b, j]) => b.at - a.at || j - i)
       .map(([f]) => f);
+  const terminadaDe = (p: Pkg) => p.classes !== null && p.balance <= 0;
+  /** El día en que terminó: el de su última clase si se acabó las clases, o el día en que venció. */
+  const cierreDe = (p: Pkg, suyas: Con[]): string => {
+    if (!terminadaDe(p)) return p.expiresOn;
+    // Como el dibujo: la del «Vie 27 nov» → «lo terminaste el 27 nov». Si esa clase todavía no llega, o no hay
+    // ninguna, el día de su último movimiento.
+    const clases = movs.filter((m) => m.packageId === p.id && m.date && m.status && USES_DAY.includes(m.status)).map((m) => m.date as string);
+    const ultimaClase = clases.length > 0 ? clases.reduce((a, b) => (b > a ? b : a)) : null;
+    if (ultimaClase && ultimaClase <= today) return ultimaClase;
+    return suyas[0] ? studioDate(new Date(suyas[0].at)) : p.expiresOn;
+  };
+
+  // Las mismas convenciones que el boleto (`tu-paquete.ts`): vigente es `expiresOn >= hoy`; con clases, Ilimitado o saldo > 0.
+  const enUso = (p: Pkg) => p.expiresOn >= today && (p.classes === null || p.balance > 0);
+  const creado = (id: string) => nombre.get(id)?.createdAt.getTime() ?? 0;
+  const usados = pkgs.filter(enUso).sort((a, b) => creado(b.id) - creado(a.id));
+  // «El último que terminó» es el de la fecha de cierre más reciente, no el que vence más tarde: uno que se acabó las
+  // clases hace semanas puede vencer lejos.
+  const terminados = pkgs
+    .filter((p) => !enUso(p))
+    .map((p) => {
+      const suyas = filasDe(p.id);
+      return { p, suyas, cierre: cierreDe(p, suyas) };
+    })
+    .sort((a, b) => b.cierre.localeCompare(a.cierre) || creado(b.p.id) - creado(a.p.id));
+
+  const grupo = (p: Pkg, suyas: Con[], cierre: string | null): GrupoMov => {
     const titulo = p.classes === null ? 'Paquete ilimitado' : p.classes === 1 ? (nombre.get(p.id)?.name ?? clasesDe(1)) : `Paquete de ${clasesDe(p.classes)}`;
-    let fin: string | null = null;
-    if (anterior) {
-      const terminada = p.classes !== null && p.balance <= 0;
-      let cierre = p.expiresOn;
-      if (terminada) {
-        // El día de su última clase (como el dibujo: la del «Vie 27 nov» → «lo terminaste el 27 nov»). Si esa clase
-        // todavía no llega, o no hay ninguna, el día de su último movimiento.
-        const clases = movs.filter((m) => m.packageId === p.id && m.date && m.status && USES_DAY.includes(m.status)).map((m) => m.date as string);
-        const ultimaClase = clases.length > 0 ? clases.reduce((a, b) => (b > a ? b : a)) : null;
-        cierre = ultimaClase && ultimaClase <= today ? ultimaClase : suyas[0] ? studioDate(new Date(suyas[0].at)) : p.expiresOn;
-      }
-      fin = `${p.classes === null ? 'Ilimitado' : clasesDe(p.classes)} · ${terminada ? `${p.classes === 1 ? 'la' : 'lo'} terminaste el ${dayMonth(cierre)}` : `venció el ${dayMonth(p.expiresOn)}`}`;
-    }
+    const fin =
+      cierre === null
+        ? null
+        : `${p.classes === null ? 'Ilimitado' : clasesDe(p.classes)} · ${terminadaDe(p) ? `${p.classes === 1 ? 'la' : 'lo'} terminaste el ${dayMonth(cierre)}` : `venció el ${dayMonth(cierre)}`}`;
     return {
       id: p.id,
       titulo,
-      derecha: anterior ? null : p.classes === null ? 'sin límite' : `te ${p.balance === 1 ? 'queda' : 'quedan'} ${p.balance}`,
+      derecha: cierre !== null ? null : p.classes === null ? 'sin límite' : `te ${p.balance === 1 ? 'queda' : 'quedan'} ${p.balance}`,
       anterior: fin,
       filas: suyas.map((f): FilaMov => ({ id: f.id, icono: f.icono, titulo: f.titulo, detalle: f.detalle, delta: f.delta, regreso: f.regreso, cuando: f.cuando })),
     };
   };
-  return { grupos: [...usados.map((p) => grupo(p, false)), ...terminados.slice(0, 1).map((p) => grupo(p, true))] };
+  return { grupos: [...usados.map((p) => grupo(p, filasDe(p.id), null)), ...terminados.slice(0, 1).map((t) => grupo(t.p, t.suyas, t.cierre))] };
 }
