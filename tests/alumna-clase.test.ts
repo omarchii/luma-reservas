@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, reformer, waitlistEntry } from '@/db/schema';
+import { classSession, reformer, setting, waitlistEntry } from '@/db/schema';
 import { creditFor, loadClase, notaClase } from '@/lib/alumna/clase';
 import { saldoResumen } from '@/lib/alumna/saldo';
 import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
 import type { PackageView } from '@/lib/booking/decide';
 import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
@@ -54,6 +56,23 @@ describe('si tiene clase para esa fecha', () => {
     const c = creditFor([pkg({ classes: null, balance: 0 })], HOY, { p1: 2 }, { ilimitadoPorDia: 2 }, HOY, { mismoDia: ['08:00', '09:00'] });
     expect(c).toMatchObject({ frase: 'Con tu Ilimitado van 2 clases por día, y hoy ya tienes las de 8:00 y 9:00 AM.' });
     expect(creditFor([pkg({ classes: null, balance: 0 })], HOY, { p1: 2 }, { ilimitadoPorDia: 2 }, HOY, { mismoDia: ['09:00', '18:00'] })).toMatchObject({ frase: 'Con tu Ilimitado van 2 clases por día, y hoy ya tienes las de 9:00 AM y 6:00 PM.' });
+  });
+
+  it('el Ilimitado con la del día cancelada tarde: «usaste», y sin reserva que ver', () => {
+    const ili = [pkg({ classes: null, balance: 0 })];
+    expect(creditFor(ili, HOY, { p1: 1 }, rules, HOY, { canceladasTarde: ['08:00'] })).toMatchObject({
+      frase: 'Con tu Ilimitado va una clase por día, y hoy ya usaste la de las 8:00 AM.',
+      accion: { label: 'Ver mis clases', href: '/mis-clases' },
+    });
+    expect(creditFor(ili, HOY, { p1: 2 }, { ilimitadoPorDia: 2 }, HOY, { mismoDia: ['08:00'], canceladasTarde: ['09:00'] })).toMatchObject({
+      frase: 'Con tu Ilimitado van 2 clases por día, y hoy ya tienes la de las 8:00 AM y usaste la de las 9:00 AM.',
+      accion: { label: 'Ver mi reserva', href: '/mis-clases' },
+    });
+  });
+
+  it('con dos paquetes en pausa ese día, sigue el día después de la que termina primero', () => {
+    const dos = [pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-09' }] }), pkg({ id: 'p2', pauses: [{ from: '2026-12-02', to: '2026-12-05' }] })];
+    expect(creditFor(dos, '2026-12-02', {}, rules, HOY)).toMatchObject({ reason: 'pausa', frase: 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.' });
   });
 
   it('la nota sale de las reglas, en singular y sin ceros', () => {
@@ -196,6 +215,47 @@ describe('los lugares de una clase', () => {
     // Otro día sí.
     const manana = await makeClass(db, studio, '2026-12-01', '08:00');
     expect((await loadClase(db, manana, lia, NOW, { storage }))!.credit.kind).toBe('ok');
+  });
+
+  it('con un paquete de clases y un Ilimitado, la frase solo cuenta la del Ilimitado', async () => {
+    const lia = await makeStudent(db, 'Lía');
+    // La muestra vence antes: la de las 8:00 la usa a ella (regla 1); la de las 9:00, el Ilimitado.
+    const muestra = await grantPackage(db, SISTEMA, { studentId: lia, typeKey: 'muestra', startsOn: '2026-11-10' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: lia, typeKey: 'ilimitado' }, NOW);
+    expect((await book(db, alumna(lia), { studentId: lia, classId: await makeClass(db, studio, '2026-11-30', '08:00') }, NOW)).packageId).toBe(muestra);
+    await book(db, alumna(lia), { studentId: lia, classId: await makeClass(db, studio, '2026-11-30', '09:00') }, NOW);
+    expect((await loadClase(db, cls, lia, NOW, { storage }))!.credit).toMatchObject({
+      reason: 'ilimitado_dia',
+      frase: 'Con tu Ilimitado va una clase por día, y hoy ya tienes la de las 9:00 AM.',
+      accion: { label: 'Ver mi reserva', href: '/mis-clases' },
+    });
+  });
+
+  it('con el Ilimitado, la del día cancelada tarde: «ya usaste» y «Ver mis clases»', async () => {
+    const lia = await makeStudent(db, 'Lía');
+    await grantPackage(db, SISTEMA, { studentId: lia, typeKey: 'ilimitado' }, NOW);
+    const { bookingId } = await book(db, alumna(lia), { studentId: lia, classId: await makeClass(db, studio, '2026-11-30', '08:00') }, NOW);
+    // A menos de 6 horas: tarde.
+    expect(await cancelBooking(db, alumna(lia), { studentId: lia, bookingId, expected: 'tarde' }, NOW)).toEqual({ kind: 'tarde' });
+    expect((await loadClase(db, cls, lia, NOW, { storage }))!.credit).toMatchObject({
+      reason: 'ilimitado_dia',
+      frase: 'Con tu Ilimitado va una clase por día, y hoy ya usaste la de las 8:00 AM.',
+      accion: { label: 'Ver mis clases', href: '/mis-clases' },
+    });
+  });
+
+  it('con el Ilimitado de dos por día, una en pie y otra cancelada tarde', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, ilimitadoPorDia: 2 } }).onConflictDoUpdate({ target: setting.key, set: { value: { ...DEFAULT_BOOKING_RULES, ilimitadoPorDia: 2 } } });
+    const lia = await makeStudent(db, 'Lía');
+    await grantPackage(db, SISTEMA, { studentId: lia, typeKey: 'ilimitado' }, NOW);
+    await book(db, alumna(lia), { studentId: lia, classId: await makeClass(db, studio, '2026-11-30', '08:00') }, NOW);
+    const { bookingId } = await book(db, alumna(lia), { studentId: lia, classId: await makeClass(db, studio, '2026-11-30', '09:00') }, NOW);
+    await cancelBooking(db, alumna(lia), { studentId: lia, bookingId, expected: 'tarde' }, NOW);
+    expect((await loadClase(db, cls, lia, NOW, { storage }))!.credit).toMatchObject({
+      reason: 'ilimitado_dia',
+      frase: 'Con tu Ilimitado van 2 clases por día, y hoy ya tienes la de las 8:00 AM y usaste la de las 9:00 AM.',
+      accion: { label: 'Ver mi reserva', href: '/mis-clases' },
+    });
   });
 
   it('sin paquete, lo dice', async () => {

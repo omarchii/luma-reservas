@@ -2,7 +2,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
-import { HOLDING, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
+import { HOLDING, USES_DAY, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
 import { coversDate, pickPackage, suggestReformer, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
@@ -98,6 +98,11 @@ const VER_PAQUETES: CreditAccion = { label: 'Ver paquetes', href: '/paquetes' };
 /** La hoja «¿Quitamos la pausa?» es del 2d: se abre en esta dirección (la misma del pie del boleto, `tu-paquete.ts`). */
 const QUITAR_PAUSA: CreditAccion = { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' };
 const VER_RESERVA: CreditAccion = { label: 'Ver mi reserva', href: '/mis-clases' };
+const VER_CLASES: CreditAccion = { label: 'Ver mis clases', href: '/mis-clases' };
+
+/** «tienes la de las 8:00 AM» / «usaste las de 8:00 y 9:00 AM» (con la 1, «la de la 1:00 PM»). */
+const lasDe = (verbo: string, times: string[]) =>
+  times.length > 1 ? `${verbo} las de ${horasTexto(times)}` : `${verbo} la de ${times[0].startsWith('13:') || times[0].startsWith('01:') ? 'la' : 'las'} ${horasTexto(times)}`;
 
 /**
  * ¿Tiene clase para esa fecha? Con qué paquete (reglas 1 y 2 del 2a, `pickPackage`), o por qué no (lectura 9).
@@ -108,7 +113,8 @@ const VER_RESERVA: CreditAccion = { label: 'Ver mi reserva', href: '/mis-clases'
  * no le sirve para esta fecha, se dice por qué: el Ilimitado ya tiene clase ese día, está en pausa, vence antes o
  * empieza después.
  *
- * `opts.mismoDia`: las horas («08:00») de sus clases de ese día, para la frase del Ilimitado (lectura 27).
+ * Para la frase del Ilimitado (lectura 27), las horas («08:00») de sus clases de ese día con un Ilimitado: las que
+ * siguen en pie (`mismoDia`) y las que canceló tarde (`canceladasTarde`), que también gastan el día (`USES_DAY`).
  */
 export function creditFor(
   pkgs: PackageView[],
@@ -116,7 +122,7 @@ export function creditFor(
   used: Record<string, number>,
   rules: Pick<BookingRules, 'ilimitadoPorDia'>,
   today: string,
-  opts: { mismoDia?: string[] } = {},
+  opts: { mismoDia?: string[]; canceladasTarde?: string[] } = {},
 ): Credit {
   const pkg = pickPackage(pkgs, date, used, rules);
   if (pkg?.classes === null) return { kind: 'ok', line: 'Va con tu Ilimitado' };
@@ -163,13 +169,16 @@ export function creditFor(
       break;
     }
     case 'pausa': {
-      // La pausa aceptada que tapa ese día, del paquete que la tiene (el mismo filtro que decidió `pausa`).
-      const pz = live
+      // Las pausas aceptadas que tapan ese día, de los paquetes que las tienen (el mismo filtro que decidió `pausa`).
+      // Con dos paquetes en pausa a la vez, la que termina primero: ese día ya puede reservar.
+      const fin = live
         .filter((p) => p.startsOn <= date && date <= p.expiresOn)
         .flatMap((p) => p.pauses)
-        .find((x) => x.from <= date && date <= x.to)!;
+        .filter((x) => x.from <= date && date <= x.to)
+        .map((x) => x.to)
+        .sort()[0];
       // Lectura 23: la misma fecha que el boleto («Sigue el 16 dic», `tuPaqueteVista`), el día siguiente a `to`.
-      frase = `Tu paquete está en pausa y sigue el ${diaCorto(addDays(pz.to, 1))}. Quítala y reservas.`;
+      frase = `Tu paquete está en pausa y sigue el ${diaCorto(addDays(fin, 1))}. Quítala y reservas.`;
       accion = QUITAR_PAUSA;
       break;
     }
@@ -178,10 +187,15 @@ export function creditFor(
       const cuando = date === today ? 'hoy' : `el ${diaCorto(date)}`;
       const n = rules.ilimitadoPorDia;
       const inicio = n === 1 ? 'Con tu Ilimitado va una clase por día' : `Con tu Ilimitado van ${n} clases por día`;
-      // Sin las horas (quien llama sin `mismoDia`), sin la hora: «…y hoy ya la tienes.».
-      const horas = opts.mismoDia?.length ? horasTexto(opts.mismoDia) : null;
-      frase = horas ? `${inicio}, y ${cuando} ya tienes ${n === 1 ? 'la de las' : 'las de'} ${horas}.` : `${inicio}, y ${cuando} ya ${n === 1 ? 'la tienes' : 'las tienes'}.`;
-      accion = VER_RESERVA;
+      const enPie = opts.mismoDia ?? [];
+      const tarde = opts.canceladasTarde ?? [];
+      // Las que siguen en pie, «ya tienes…»; las canceladas tarde, «usaste…» (decidido por el usuario el 2026-12-04):
+      // «…y hoy ya tienes la de las 8:00 AM y usaste la de las 9:00 AM.».
+      const partes = [...(enPie.length ? [lasDe('tienes', enPie)] : []), ...(tarde.length ? [lasDe('usaste', tarde)] : [])];
+      // Sin las horas (quien llama sin ellas), sin la hora: «…y hoy ya la tienes.».
+      frase = partes.length ? `${inicio}, y ${cuando} ya ${partes.join(' y ')}.` : `${inicio}, y ${cuando} ya ${n === 1 ? 'la tienes' : 'las tienes'}.`;
+      // Si ninguna sigue en pie, no hay reserva que ver: «Ver mis clases».
+      accion = enPie.length === 0 && tarde.length > 0 ? VER_CLASES : VER_RESERVA;
       break;
     }
   }
@@ -227,14 +241,21 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
   if (!closed && free.length === 0) closed = 'Esta clase está llena.';
 
   const [coach] = await coachViews(db, [cls.coachId], opts.storage);
-  // Las horas de sus clases de ese día, para la frase del Ilimitado (lectura 27).
-  const mismoDia = (
-    await db
-      .select({ startsAt: classSession.startsAt })
+  const pkgs = await loadPackages(db, studentId);
+  const used = await usedThatDay(db, studentId, cls.localDate);
+  let credit = creditFor(pkgs, cls.localDate, used, rules, today);
+  if (credit.kind === 'sin' && credit.reason === 'ilimitado_dia') {
+    // Las horas de sus clases de ese día con un Ilimitado, las mismas que cuenta el tope (`unlimitedUsed` sobre
+    // `usedThatDay`: en pie y canceladas tarde), para la frase (lectura 27).
+    const ilimitados = pkgs.filter((p) => p.classes === null).map((p) => p.id);
+    const rows = await db
+      .select({ startsAt: classSession.startsAt, status: booking.status })
       .from(booking)
       .innerJoin(classSession, eq(classSession.id, booking.classId))
-      .where(and(eq(booking.studentId, studentId), eq(classSession.localDate, cls.localDate), inArray(booking.status, HOLDING)))
-  ).map((r) => studioTime(r.startsAt));
+      .where(and(eq(booking.studentId, studentId), eq(classSession.localDate, cls.localDate), inArray(booking.status, USES_DAY), inArray(booking.packageId, ilimitados)));
+    const horas = (enPie: boolean) => rows.filter((r) => HOLDING.includes(r.status) === enPie).map((r) => studioTime(r.startsAt));
+    credit = creditFor(pkgs, cls.localDate, used, rules, today, { mismoDia: horas(true), canceladasTarde: horas(false) });
+  }
   return {
     id: cls.id,
     date: cls.localDate,
@@ -246,7 +267,7 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     mine: mine?.number ?? null,
     seats,
     suggestedId: seats.find((s) => s.number === suggested)?.id ?? null,
-    credit: creditFor(await loadPackages(db, studentId), cls.localDate, await usedThatDay(db, studentId, cls.localDate), rules, today, { mismoDia }),
+    credit,
     nota: notaClase(rules),
     notaLineas: (({ llega, cancela }) => [llega, cancela] as [string, string])(notaPartes(rules)),
   };

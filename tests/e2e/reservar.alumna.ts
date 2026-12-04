@@ -35,7 +35,7 @@ test.describe('Elegir lugar', () => {
 test.describe('Quien nunca ha tenido paquete', () => {
   test.use({ storageState: NUNCA });
 
-  test('llega a Elegir lugar con el botón apagado y «Todavía no tienes clases.»', async ({ page }) => {
+  test('llega a Elegir lugar con el botón apagado y «Todavía no tienes paquete. Elige uno y aparta este lugar.»', async ({ page }) => {
     await visit(page, '/');
     await abrirUnaClase(page);
     const p = panel(page);
