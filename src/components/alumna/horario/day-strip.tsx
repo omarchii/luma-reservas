@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DayView } from '@/lib/alumna/horario';
 import { cn } from '@/lib/utils';
 
@@ -11,18 +11,23 @@ import { cn } from '@/lib/utils';
 export function DayStrip({ days, selected, onSelect }: { days: DayView[]; selected: string; onSelect: (date: string) => void }) {
   // El destello de «a-elige» es solo al tocar: no al cargar ni al volver de Semana a Día.
   const [tocado, setTocado] = useState<string | null>(null);
+  // El día elegido se trae a la vista al abrir y al cambiar.
+  const elegido = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    elegido.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selected]);
   return (
     <div
       role="group"
       aria-label="Días"
-      style={{ '--n': days.length } as CSSProperties}
-      className="sticky top-0 z-10 -mx-5 grid gap-2 bg-background px-5 py-2 [grid-template-columns:repeat(var(--n),minmax(0,1fr))] lg:static lg:m-0 lg:p-0"
+      className="sticky top-0 z-10 -mx-5 flex snap-x snap-proximity scroll-px-5 gap-2 overflow-x-auto bg-background px-5 py-2 [scrollbar-width:none] lg:static lg:m-0 lg:p-0 [&::-webkit-scrollbar]:hidden"
     >
       {days.map((d) => {
         const on = d.date === selected;
         return (
           <button
             key={d.date}
+            ref={on ? elegido : undefined}
             type="button"
             aria-pressed={on}
             // El nombre lleva el texto que se ve («HOY 1», «MAR 2»): WCAG 2.5.3.
@@ -32,7 +37,9 @@ export function DayStrip({ days, selected, onSelect }: { days: DayView[]; select
               onSelect(d.date);
             }}
             className={cn(
-              'relative flex min-h-16 flex-col items-center gap-0.5 rounded-full bg-(--a-card) pt-2.5 pb-3 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+              'relative flex min-h-16 shrink-0 grow-0 basis-[calc((100%-40px)/6)] snap-start lg:basis-[calc((100%-48px)/7)]',
+              days.length > 7 && 'lg:basis-[calc((100%-56px)/7.5)]',
+              'flex-col items-center gap-0.5 rounded-full bg-(--a-card) pt-2.5 pb-3 outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
               on && 'bg-ink text-background',
               on && tocado === d.date && 'a-elige',
             )}

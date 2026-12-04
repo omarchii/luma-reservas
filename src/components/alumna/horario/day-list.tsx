@@ -1,6 +1,6 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { Check, Clock } from 'lucide-react';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
@@ -10,6 +10,20 @@ import type { ClassView, CoachView, DayView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 
+
+/** Ya pasaron todas las clases de un turno (`todoPaso` de mas-2c.js). */
+export function turnoPasado(classes: Pick<ClassView, 'state'>[]): boolean {
+  return classes.length > 0 && classes.every((c) => c.state === 'paso');
+}
+
+function YaPasaron({ turno }: { turno: 'manana' | 'tarde' }) {
+  return (
+    <p className="flex items-center gap-2 px-1 text-sm text-(--a-txt2)">
+      <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.6} />
+      <span>{`Las clases de la ${turno === 'manana' ? 'mañana' : 'tarde'} ya pasaron.`}</span>
+    </p>
+  );
+}
 
 function Estado({ c }: { c: ClassView }) {
   const acento = c.state === 'ultimo' || c.state === 'mia';
@@ -85,13 +99,17 @@ export function DayList({ day, coaches, coach, href, selectedId }: Props) {
           <p id={`turno-${t}`} className={ET}>
             {t === 'manana' ? 'Mañana' : 'Tarde'}
           </p>
-          <div className="flex flex-col gap-3 lg:gap-0 lg:rounded-[24px] lg:border lg:border-transparent lg:bg-(--a-card) lg:px-5 lg:py-1.5 lg:shadow-(--a-card-shadow)">
-            {classes.map((c) => {
-              const quien = byId.get(c.coachId);
-              if (!quien) return null;
-              return <ClaseRow key={c.id} c={c} coach={quien} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} />;
-            })}
-          </div>
+          {turnoPasado(classes) ? (
+            <YaPasaron turno={t} />
+          ) : (
+            <div className="flex flex-col gap-3 lg:gap-0 lg:rounded-[24px] lg:border lg:border-transparent lg:bg-(--a-card) lg:px-5 lg:py-1.5 lg:shadow-(--a-card-shadow)">
+              {classes.map((c) => {
+                const quien = byId.get(c.coachId);
+                if (!quien) return null;
+                return <ClaseRow key={c.id} c={c} coach={quien} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} />;
+              })}
+            </div>
+          )}
         </section>
       ))}
     </div>

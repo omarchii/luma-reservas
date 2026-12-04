@@ -4,6 +4,21 @@ import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, esComputadora, revisarAccesibil
 test.describe('El horario con cuenta', () => {
   test.use({ storageState: ALUMNA });
 
+  test('la tira de días se desliza en celular y caben todos en computadora', async ({ page }) => {
+    await visit(page, '/?vista=dia');
+    const tira = page.getByRole('group', { name: 'Días' });
+    const dias = tira.getByRole('button');
+    const ancho = await tira.evaluate((el) => el.getBoundingClientRect().width);
+    const boton = await dias.first().evaluate((el) => el.getBoundingClientRect().width);
+    if (esComputadora(page)) expect(boton * (await dias.count())).toBeLessThanOrEqual(ancho + 1);
+    else {
+      // Seis a la vista: cada botón mide (ancho − 5 huecos de 8) / 6, al menos 44 px.
+      expect(boton).toBeGreaterThanOrEqual(44);
+      // Solo se desliza con más de seis días (en domingo hay seis: no se desliza).
+      if ((await dias.count()) > 6) expect(await tira.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    }
+  });
+
   test('por día: la tira, las clases y, en computadora, la columna derecha y el saldo', async ({ page }) => {
     await visit(page, '/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

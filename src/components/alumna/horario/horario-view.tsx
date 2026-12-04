@@ -1,6 +1,9 @@
 'use client';
 
+import { CalendarDays } from 'lucide-react';
+import Link from 'next/link';
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
+import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import type { DayView, Horario } from '@/lib/alumna/horario';
 import type { ScheduleView } from '@/lib/alumna/preferencias';
@@ -42,7 +45,19 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     return (
       <div className="flex flex-col gap-3">
         <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">Horario</H>
-        <p className="text-(--a-txt2)">Por ahora no hay clases en el horario. Vuelve pronto.</p>
+        <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center">
+          <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-card)">
+            <CalendarDays className="size-5" strokeWidth={1.6} />
+          </span>
+          <p className="font-heading text-xl leading-6">Todavía no hay clases en el horario</p>
+          <p className="text-(--a-txt2) [text-wrap:balance]">{cuenta ? 'El estudio las publica pronto. Date una vuelta más tarde o escríbenos.' : 'El estudio las publica pronto. Date una vuelta más tarde.'}</p>
+          {/* «Escríbenos» es de la cuenta: la pantalla la pone el 2f (/cuenta/escribenos). */}
+          {cuenta ? (
+            <Link href="/cuenta/escribenos" className={aButton({ variant: 'outline', size: 'sm' })}>
+              Escríbenos
+            </Link>
+          ) : null}
+        </div>
       </div>
     );
   }

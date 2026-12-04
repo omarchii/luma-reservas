@@ -3,7 +3,8 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { classSession, reformer, waitlistEntry } from '@/db/schema';
-import { classState, dayParts, loadHorario, rangeLabel, stateLabel, weekTitle } from '@/lib/alumna/horario';
+import { turnoPasado } from '@/components/alumna/horario/day-list';
+import { classState, dayParts, loadHorario, rangeLabel, stateLabel, weekTitle, type ClassView } from '@/lib/alumna/horario';
 import { book } from '@/lib/booking/book';
 import { DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { grantPackage } from '@/lib/booking/packages';
@@ -52,7 +53,7 @@ describe('el estado de una clase', () => {
     expect(classState(clase, now, rules)).toBe(state);
   });
 
-  it('si el estudio cierra la reserva antes de empezar, ya cerró', () => {
+  it('si el estudio cierra la reserva antes de empezar, «Reservas cerradas»', () => {
     expect(classState(c('07:30', 3), now, { ...rules, cierraMinutos: 30 })).toBe('cerrada');
   });
 
@@ -62,9 +63,16 @@ describe('el estado de una clase', () => {
     [{ state: 'llena', free: 0, myReformer: null }, 'Llena'],
     [{ state: 'mia', free: 4, myReformer: 3 }, 'Tu lugar · 3'],
     [{ state: 'paso', free: 5, myReformer: null }, 'Ya pasó'],
-    [{ state: 'cerrada', free: 3, myReformer: null }, 'Ya cerró'],
+    [{ state: 'cerrada', free: 3, myReformer: null }, 'Reservas cerradas'],
   ] as const)('%j dice «%s»', (clase, text) => {
     expect(stateLabel(clase)).toBe(text);
+  });
+
+  it('un turno ya pasó solo si pasaron todas sus clases', () => {
+    const c = (state: ClassView['state']) => ({ state }) as ClassView;
+    expect(turnoPasado([c('paso'), c('paso')])).toBe(true);
+    expect(turnoPasado([c('paso'), c('libre')])).toBe(false);
+    expect(turnoPasado([])).toBe(false);
   });
 });
 

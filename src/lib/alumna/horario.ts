@@ -32,7 +32,7 @@ export type ClassView = {
   myReformer: number | null;
   /** Si está en su lista de espera (2e-espera): anotada (`esperando`) o con una oferta que no ha pasado de su hora (`ofrecida`). */
   lista: 'esperando' | 'ofrecida' | null;
-  /** Lo que dice en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3». */
+  /** Lo que dice en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3», «Reservas cerradas». */
   label: string;
 };
 export type DayParts = {
@@ -105,7 +105,7 @@ export function classState(c: { startsAt: Date; free: number; mine: number | nul
   return c.free === 1 ? 'ultimo' : 'libre';
 }
 
-/** Lo que dice una clase en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3». */
+/** Lo que dice una clase en el horario por día: «3 lugares», «Último lugar», «Tu lugar · 3», «Reservas cerradas». */
 export function stateLabel(c: Pick<ClassView, 'state' | 'free' | 'myReformer'>): string {
   switch (c.state) {
     case 'mia':
@@ -117,7 +117,7 @@ export function stateLabel(c: Pick<ClassView, 'state' | 'free' | 'myReformer'>):
     case 'paso':
       return 'Ya pasó';
     case 'cerrada':
-      return 'Ya cerró';
+      return 'Reservas cerradas';
     default:
       return `${c.free} lugares`;
   }
