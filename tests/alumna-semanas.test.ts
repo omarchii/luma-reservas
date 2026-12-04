@@ -8,8 +8,8 @@ describe('la semana por páginas de 7 días desde hoy (decidido el 2026-12-04)',
   it('hoy es lunes 30 y se abre 7 días: estos 7 y los 7 que siguen', () => {
     const s = semanas({ today: '2026-11-30', hasta: '2026-12-07', days: ['2026-11-30', '2026-12-01', '2026-12-05', '2026-12-07'].map(dia) });
     expect(s.map((x) => [x.nombre, x.titulo, x.rango, x.falta])).toEqual([
-      ['Estos 7 días', 'Semana del 30 al 5', '30 nov – 5 dic', false],
-      ['Los 7 que siguen', 'Semana del 7 al 12', '7 – 12 dic', true],
+      ['Estos 7 días', 'Del 30 al 5', '30 nov – 5 dic', false],
+      ['Los 7 que siguen', 'Del 7 al 12', '7 – 12 dic', true],
     ]);
     expect(s[0].eyebrow).toBe('Noviembre y diciembre');
     expect(s[1].eyebrow).toBe('Diciembre 2026');
@@ -34,7 +34,7 @@ describe('la semana por páginas de 7 días desde hoy (decidido el 2026-12-04)',
       ['LUN', 7, false, false],
       ['MAR', 8, false, false],
     ]);
-    expect(s[0]).toMatchObject({ titulo: 'Semana del 2 al 8', falta: false });
+    expect(s[0]).toMatchObject({ titulo: 'Del 2 al 8', falta: false });
     // El 9 ya se abre; del 10 en adelante, apagados y con la nota.
     expect(s[1].cols.map((c) => c.fuera)).toEqual([false, true, true, true, true, true]);
     expect(s[1].falta).toBe(true);
@@ -48,15 +48,15 @@ describe('la semana por páginas de 7 días desde hoy (decidido el 2026-12-04)',
 
   it('en domingo sin clases ese día: la primera página empieza el lunes y sigue siendo «Estos 7 días»', () => {
     const s = semanas({ today: '2026-12-06', hasta: '2026-12-13', days: ['2026-12-07', '2026-12-12'].map(dia) });
-    expect(s.map((x) => [x.nombre, x.titulo, x.falta])).toEqual([['Estos 7 días', 'Semana del 7 al 12', false]]);
+    expect(s.map((x) => [x.nombre, x.titulo, x.falta])).toEqual([['Estos 7 días', 'Del 7 al 12', false]]);
     expect(s[0].cols.some((c) => c.hoy)).toBe(false);
   });
 
   it('en sábado: el sábado de hoy es la primera columna', () => {
     const s = semanas({ today: '2026-12-05', hasta: '2026-12-12', days: ['2026-12-05', '2026-12-07'].map(dia) });
     expect(s.map((x) => [x.nombre, x.titulo])).toEqual([
-      ['Estos 7 días', 'Semana del 5 al 11'],
-      ['Los 7 que siguen', 'Semana del 12 al 18'],
+      ['Estos 7 días', 'Del 5 al 11'],
+      ['Los 7 que siguen', 'Del 12 al 18'],
     ]);
     expect(s[0].cols[0]).toMatchObject({ tag: 'SÁB', hoy: true });
   });

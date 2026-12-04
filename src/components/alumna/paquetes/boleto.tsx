@@ -1,4 +1,5 @@
-import { Calendar, Menu, Snowflake } from 'lucide-react';
+import { Calendar, Menu } from 'lucide-react';
+import { Copo } from '../copo';
 import Link from 'next/link';
 import { ANotice } from '@/components/alumna/notice';
 import type { PieAccion, TuPaqueteVista } from '@/lib/alumna/tu-paquete';
@@ -13,7 +14,7 @@ export function Infinito({ className }: { className?: string }) {
   );
 }
 
-const ICONO: Record<PieAccion['id'], typeof Menu> = { movimientos: Menu, congelar: Snowflake, quitar: Snowflake, solicitud: Snowflake };
+const ICONO: Record<PieAccion['id'], typeof Menu> = { movimientos: Menu, congelar: Copo, quitar: Copo, solicitud: Copo };
 
 /**
  * Tu paquete (`tuPaq` de mas-2c.js): el boleto con el talón carbón, los paquetes si son varios, el pie con lo que
@@ -43,7 +44,7 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
           <span aria-hidden className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-5 pr-5 text-[17px] leading-[1.3]">
             <b className="font-medium">{v.titulo}</b>
             <span className="flex flex-wrap items-center gap-[5px] text-sm text-(--a-txt2)">
-              {v.copo ? <Snowflake className="size-3.5 text-(--a-copo)" strokeWidth={1.8} /> : null}
+              {v.copo ? <Copo className="size-3.5 text-(--a-copo)" strokeWidth={1.8} /> : null}
               {v.sub}
               {v.acento ? <b className="font-medium text-em">{v.acento}</b> : null}
             </span>
@@ -77,7 +78,7 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
         ) : null}
       </div>
       {v.aviso ? (
-        <ANotice icon={v.aviso.icono === 'copo' ? Snowflake : Calendar} className="-mt-1">
+        <ANotice icon={v.aviso.icono === 'copo' ? Copo : Calendar} className="-mt-1">
           {v.aviso.texto}
         </ANotice>
       ) : null}

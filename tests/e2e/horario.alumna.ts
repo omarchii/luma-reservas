@@ -157,17 +157,17 @@ test.describe('La semana por páginas', () => {
   test('la semana va por páginas, con flechas', async ({ page }) => {
     await visit(page, '/?vista=semana');
     await expect(page.getByText('Estos 7 días', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
-    const siguiente = page.getByRole('button', { name: 'Semana siguiente' });
+    await expect(page.getByRole('button', { name: 'Los 7 días anteriores' })).toBeDisabled();
+    const siguiente = page.getByRole('button', { name: 'Los 7 días que siguen' });
     // Si la ventana cabe en una sola semana, no hay a dónde ir.
     test.skip(await siguiente.isDisabled(), 'La ventana cabe en una sola semana');
     await siguiente.click();
     await expect(page.getByText('Los 7 que siguen', { exact: true })).toBeVisible();
     await expect(page).toHaveURL(/semana=1/);
-    // En la última página, «Semana siguiente» queda apagada; con la ventana de dos semanas, el regreso funciona.
+    // En la última página, «Los 7 días que siguen» queda apagada; con la ventana de dos semanas, el regreso funciona.
     if (await siguiente.isDisabled()) {
-      await expect(page.getByRole('button', { name: 'Semana anterior' })).toBeFocused();
-      await page.getByRole('button', { name: 'Semana anterior' }).click();
+      await expect(page.getByRole('button', { name: 'Los 7 días anteriores' })).toBeFocused();
+      await page.getByRole('button', { name: 'Los 7 días anteriores' }).click();
       await expect(page.getByText('Estos 7 días', { exact: true })).toBeVisible();
       await expect(siguiente).toBeFocused();
       await siguiente.click();
@@ -176,5 +176,12 @@ test.describe('La semana por páginas', () => {
     const sinAbrir = await page.getByRole('region', { name: 'Las clases de la semana' }).locator('.opacity-40').count();
     if (sinAbrir > 0) await expect(page.getByText(/Los días que faltan se abren \d+ días? antes de cada clase\./).filter({ visible: true })).toBeVisible();
     await revisarAccesibilidad(page);
+    // La página no se queda pegada: de «Los 7 que siguen» a Día y de regreso, la semana abre otra vez en la de hoy.
+    await page.getByRole('button', { name: 'Ver el día' }).click();
+    await page.getByRole('button', { name: 'Ver la semana' }).click();
+    await expect(page.getByText('Estos 7 días', { exact: true })).toBeVisible();
+    await expect(page).not.toHaveURL(/semana=/);
+    // Se deja guardado «Día», como lo trae la siembra.
+    await page.getByRole('button', { name: 'Ver el día' }).click();
   });
 });

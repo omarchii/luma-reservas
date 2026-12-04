@@ -49,7 +49,7 @@ test.describe('con cuenta', () => {
 
   test('la semana que sigue y el menú de coach', async ({ page }) => {
     await visit(page, '/?vista=semana');
-    const siguiente = page.getByRole('button', { name: 'Semana siguiente' });
+    const siguiente = page.getByRole('button', { name: 'Los 7 días que siguen' });
     if (await siguiente.isEnabled()) {
       await siguiente.click();
       await foto(page, 'horario-semana-siguiente');

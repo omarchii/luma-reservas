@@ -1,4 +1,5 @@
-import { ArrowLeftRight, Clock, Snowflake } from 'lucide-react';
+import { ArrowLeftRight, Clock } from 'lucide-react';
+import { Copo } from '../copo';
 import type { BookingRules } from '@/lib/booking/rules';
 
 /** Las tres notas de Paquetes, en una tarjeta. Los números salen de las reglas, con sus casos en cero. */
@@ -12,7 +13,7 @@ export function buenoSaber(rules: Pick<BookingRules, 'llegaMinutosAntes' | 'canc
   ];
 }
 
-const ICONOS = [Clock, ArrowLeftRight, Snowflake];
+const ICONOS = [Clock, ArrowLeftRight, Copo];
 
 export function BuenoSaber({ rules }: { rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cancelarHoras'> }) {
   return (

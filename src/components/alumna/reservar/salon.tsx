@@ -21,11 +21,11 @@ type Props = {
 
 /**
  * El aviso dentro del salón: ícono y letra en tierra, sin línea (`.nota.err.sin-l`). Una frase por renglón, al centro.
- * Con `renglon` la frase ocupa todo el ancho, pegada a su ícono y sin balancear el corte («le ganaron el último»).
+ * Con `renglon` la frase ocupa todo el ancho, pegada a su ícono, sin balancear el corte y sin dejar una palabra sola abajo («le ganaron el último»).
  */
 export function SalonAviso({ lineas, id, renglon = false }: { lineas: string[]; id?: string; renglon?: boolean }) {
   return (
-    <p id={id} role="alert" className={cn('flex w-full gap-2 text-sm leading-normal text-em', renglon ? 'items-start' : 'items-center justify-center text-center [text-wrap:balance]')}>
+    <p id={id} role="alert" className={cn('flex w-full gap-2 text-sm leading-normal text-em', renglon ? 'items-start [text-wrap:pretty]' : 'items-center justify-center text-center [text-wrap:balance]')}>
       <Info aria-hidden className={cn('mt-px size-[18px] shrink-0', !renglon && 'self-start lg:mt-0 lg:self-center')} strokeWidth={1.6} />
       <span className={cn(renglon && 'min-w-0 flex-1')}>
         {lineas.map((l) => (

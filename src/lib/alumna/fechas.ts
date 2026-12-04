@@ -38,9 +38,9 @@ export function rangeLabel(first: string, last: string): string {
   return m1 === m2 ? `${d1} – ${d2} ${MES_CORTO[m2 - 1]}` : `${d1} ${MES_CORTO[m1 - 1]} – ${d2} ${MES_CORTO[m2 - 1]}`;
 }
 
-/** Arriba del cuadro de la semana en celular: «Noviembre y diciembre» y «Semana del 30 al 5». */
+/** Arriba del cuadro de la semana en celular: «Noviembre y diciembre» y «Del 30 al 5» (7 días desde hoy, no una semana de lunes a sábado). */
 export function weekTitle(first: string, last: string): { eyebrow: string; title: string } {
   const [, m1, d1] = parts(first);
   const [, m2, d2] = parts(last);
-  return { eyebrow: m1 === m2 ? cap(MESES[m1 - 1]) : `${cap(MESES[m1 - 1])} y ${MESES[m2 - 1]}`, title: `Semana del ${d1} al ${d2}` };
+  return { eyebrow: m1 === m2 ? cap(MESES[m1 - 1]) : `${cap(MESES[m1 - 1])} y ${MESES[m2 - 1]}`, title: `Del ${d1} al ${d2}` };
 }

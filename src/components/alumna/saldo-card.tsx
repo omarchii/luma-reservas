@@ -1,8 +1,8 @@
 'use client';
 
 import NumberFlow from '@number-flow/react';
-import { Snowflake } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Copo } from './copo';
 import type { SaldoCardTexto } from '@/lib/alumna/tu-paquete';
 import { cn } from '@/lib/utils';
 
@@ -32,7 +32,7 @@ export function SaldoCard({ texto, className }: { texto: SaldoCardTexto; classNa
           {title}
         </b>
         <span className="flex items-start gap-[5px] leading-[1.45] whitespace-normal text-(--a-txt2)">
-          {copo ? <Snowflake aria-hidden className="mt-[3px] size-3.5 shrink-0 text-(--a-copo)" strokeWidth={1.8} /> : null}
+          {copo ? <Copo aria-hidden className="mt-[3px] size-3.5 shrink-0 text-(--a-copo)" strokeWidth={1.8} /> : null}
           {/* Si no cabe en un renglón, se corta en el «·» y nunca a media fecha («de 12 ·» / «vence 3 ene»). */}
           <span className="min-w-0">
             {sub.split(' · ').map((t, i, all) =>

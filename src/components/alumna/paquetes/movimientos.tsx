@@ -1,6 +1,7 @@
 'use client';
 
-import { ArrowLeftRight, Calendar, ChevronDown, Clock, Info, Layers, Snowflake, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Calendar, ChevronDown, Clock, Info, Layers, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { Copo } from '../copo';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ET } from '@/components/alumna/et';
@@ -10,7 +11,7 @@ import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import type { FilaMov, GrupoMov, IconoMov } from '@/lib/alumna/movimientos';
 import { cn } from '@/lib/utils';
 
-const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers, reserva: Calendar, regreso: ArrowLeftRight, tarde: Clock, pausa: Snowflake, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
+const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers, reserva: Calendar, regreso: ArrowLeftRight, tarde: Clock, pausa: Copo, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
 const MAX = 5;
 
 function Fila({ f, foco }: { f: FilaMov; foco?: React.Ref<HTMLLIElement> }) {

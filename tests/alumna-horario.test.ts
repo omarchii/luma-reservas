@@ -32,8 +32,8 @@ describe('los nombres de los días', () => {
   it('las fechas de la semana', () => {
     expect(rangeLabel('2026-11-30', '2026-12-05')).toBe('30 nov – 5 dic');
     expect(rangeLabel('2026-12-07', '2026-12-12')).toBe('7 – 12 dic');
-    expect(weekTitle('2026-11-30', '2026-12-05')).toEqual({ eyebrow: 'Noviembre y diciembre', title: 'Semana del 30 al 5' });
-    expect(weekTitle('2026-12-07', '2026-12-12')).toEqual({ eyebrow: 'Diciembre', title: 'Semana del 7 al 12' });
+    expect(weekTitle('2026-11-30', '2026-12-05')).toEqual({ eyebrow: 'Noviembre y diciembre', title: 'Del 30 al 5' });
+    expect(weekTitle('2026-12-07', '2026-12-12')).toEqual({ eyebrow: 'Diciembre', title: 'Del 7 al 12' });
   });
 });
 

@@ -53,7 +53,7 @@ function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: 
     <button
       ref={dir < 0 ? anterior : siguiente}
       type="button"
-      aria-label={dir < 0 ? 'Semana anterior' : 'Semana siguiente'}
+      aria-label={dir < 0 ? 'Los 7 días anteriores' : 'Los 7 días que siguen'}
       disabled={dir < 0 ? pagina === 0 : pagina >= total - 1}
       onClick={() => ir(dir)}
       className="grid size-11 place-items-center rounded-full bg-(--a-card) outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:opacity-35"
@@ -98,7 +98,8 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     return (
       <div className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-2">
-          <p className={cn(ET, 'lg:hidden')}>{mes}</p>
+          {/* También en computadora: sin clases no hay rango («4 – 10 DIC»), pero el renglón se queda y el título no brinca. */}
+          <p className={ET}>{mes}</p>
           <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">
             <span className="lg:hidden">{`Hoy, ${DIAS[weekdayOf(horario.today)]} ${d}`}</span>
             <span className="hidden lg:inline">Horario</span>
@@ -122,6 +123,8 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   }
 
   const cambiar = (v: ScheduleView) => {
+    // La semana abre en la página del día elegido (o de hoy), no en la que se quedó antes.
+    setSemana(null);
     setVista(v);
     if (cuenta) void saveScheduleViewAction(v).catch(() => undefined);
   };
@@ -153,7 +156,12 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   };
   // Los días en que la coach elegida no da clase se apagan en la tira.
   const apagados = new Set(coach ? horario.days.filter((d) => !d.classes.some((c) => c.coachId === coach)).map((d) => d.date) : []);
-  const tira = <DayStrip days={horario.days} selected={day.date} onSelect={setDia} apagados={apagados} />;
+  // Al elegir un día, la semana vuelve a abrir en la página de ese día.
+  const elegirDia = (d: string) => {
+    setSemana(null);
+    setDia(d);
+  };
+  const tira = <DayStrip days={horario.days} selected={day.date} onSelect={elegirDia} apagados={apagados} />;
   const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} onVerTodas={() => setCoach(null)} />;
 
   // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
