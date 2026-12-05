@@ -32,7 +32,7 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
     <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly>
       <div className="flex items-center justify-between gap-3 lg:hidden">
         <Marca />
-        <CoachButton coaches={horario.coaches} days={horario.days} />
+        {horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}
       </div>
       <HorarioView horario={horario} cuenta vista={prefs.scheduleView ?? 'dia'} dia={dia} selectedId={selectedId} level={1} />
       {overlay}

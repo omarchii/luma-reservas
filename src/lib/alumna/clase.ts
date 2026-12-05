@@ -3,13 +3,15 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
 import { HOLDING, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
-import { coversDate, pickPackage, suggestReformer, type PackageView } from '@/lib/booking/decide';
+import { bookingWindow, coversDate, pickPackage, suggestReformer, usesDay, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
-import { studioDate, studioTime } from '@/lib/booking/time';
+import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isUuid } from '@/lib/validation';
+import { DIAS, laOLas } from './fechas';
 import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
+import { finDePausa } from './pausa';
 import { clasesQuedan } from './saldo';
 
 /*
@@ -20,11 +22,23 @@ import { clasesQuedan } from './saldo';
 
 export type Seat = { id: string; number: number; free: boolean };
 export type NoCreditReason = 'nunca' | 'terminado' | 'vence_antes' | 'empieza_despues' | 'pausa' | 'ilimitado_dia';
+/** Lo que resuelve el botón apagado: a dónde lleva su botón. */
+export type CreditAccion = { label: string; href: string };
 export type Credit =
   /** Puede reservar. `line` va abajo del botón: «Usa 1 de tus 8 clases». */
   | { kind: 'ok'; line: string }
-  /** No tiene clase para esa fecha (lectura 9). `paquetes`: si trae «Ver paquetes». */
-  | { kind: 'sin'; reason: NoCreditReason; text: string; paquetes: boolean };
+  /**
+   * No tiene clase para esa fecha (lectura 9). `text` es la frase corta (la usa el 2e-espera); `frase`, la del botón
+   * apagado, con su dato (lecturas 23, 26 y 27); `accion`, su botón. `paquetes`: si `accion` lleva a Paquetes.
+   */
+  | { kind: 'sin'; reason: NoCreditReason; text: string; paquetes: boolean; frase: string; accion: CreditAccion };
+
+/**
+ * Por qué ya no se puede reservar (lectura 28), para pintarlo: `empezo` ya empezó, `cerro` las reservas cerraron antes
+ * de empezar (`cierraMinutos`), `abre` todavía no se abre, `quito` el estudio la canceló, `mia` ya tiene lugar, `llena`
+ * sin lugar libre. `llena` la cambia el 2e-espera (su tarea 10) por la lista de espera.
+ */
+export type Razon = 'empezo' | 'cerro' | 'abre' | 'quito' | 'mia' | 'llena';
 
 /** Lo que pinta Elegir lugar. */
 export type Clase = {
@@ -36,6 +50,10 @@ export type Clase = {
   coach: CoachView;
   /** Por qué ya no se puede reservar (lectura 11), o null. */
   closed: string | null;
+  /** La misma razón, para pintarla (lectura 28); null si se puede reservar. */
+  razon: Razon | null;
+  /** Con `abre`, el día (de Cancún) en que se abre: la fecha de la clase menos `abreDias`, como `bookingWindow`. */
+  abreEl: string | null;
   /** Su reformer, si ya tiene lugar. */
   mine: number | null;
   seats: Seat[];
@@ -44,6 +62,8 @@ export type Clase = {
   credit: Credit;
   /** «Llega 10 minutos antes. Cancela sin costo hasta 6 horas antes.» (de las reglas). */
   nota: string;
+  /** La misma nota, una frase por renglón (Elegir lugar la pinta en dos renglones; spec, sección 5). */
+  notaLineas: [string, string];
 };
 
 const NO_CREDIT: Record<Exclude<NoCreditReason, 'ilimitado_dia'>, string> = {
@@ -75,6 +95,27 @@ export function notaClase(rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cance
 
 const inPause = (p: Pick<PackageView, 'pauses'>, date: string) => p.pauses.some((x) => x.from <= date && date <= x.to);
 
+/** «miércoles 2». La pantalla pega el número a su palabra con un espacio que no parte el renglón. */
+const diaCorto = (date: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+
+/** «8:00 AM»; dos, «8:00 y 9:00 AM»; con mañana y tarde, «9:00 AM y 6:00 PM». */
+export function horasTexto(times: string[]): string {
+  const t = [...times].sort().map(timeLabel);
+  const mismo = t.every((x) => x.slice(-2) === t[0].slice(-2));
+  const partes = mismo ? [...t.slice(0, -1).map((x) => x.slice(0, -3)), t.at(-1)!] : t;
+  return partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`;
+}
+
+const VER_PAQUETES: CreditAccion = { label: 'Ver paquetes', href: '/paquetes' };
+/** La hoja «¿Quitamos la pausa?» es del 2d: se abre en esta dirección (la misma del pie del boleto, `tu-paquete.ts`). */
+const QUITAR_PAUSA: CreditAccion = { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' };
+const VER_RESERVA: CreditAccion = { label: 'Ver mi reserva', href: '/mis-clases' };
+const VER_CLASES: CreditAccion = { label: 'Ver mis clases', href: '/mis-clases' };
+
+/** «tienes la de las 8:00 AM» / «usaste las de 8:00 y 9:00 AM» (con la 1, «la de la 1:00 PM»). */
+const lasDe = (verbo: string, times: string[]) =>
+  times.length > 1 ? `${verbo} las de ${horasTexto(times)}` : `${verbo} la de ${laOLas(times[0])} ${horasTexto(times)}`;
+
 /**
  * ¿Tiene clase para esa fecha? Con qué paquete (reglas 1 y 2 del 2a, `pickPackage`), o por qué no (lectura 9).
  * `used` es `usedThatDay` de esa fecha; `today`, el día de Cancún de hoy.
@@ -83,8 +124,19 @@ const inPause = (p: Pick<PackageView, 'pauses'>, date: string) => p.pauses.some(
  * tuvo paquete y hoy ninguno sigue vigente (`expiresOn >= hoy`) con clases o Ilimitado. Si le queda uno así y aun así
  * no le sirve para esta fecha, se dice por qué: el Ilimitado ya tiene clase ese día, está en pausa, vence antes o
  * empieza después.
+ *
+ * Para la frase del Ilimitado (lectura 27), las horas («08:00») de sus clases de ese día con un Ilimitado: las que
+ * siguen en pie (`mismoDia`) y las que canceló tarde (`canceladasTarde`), que gastan el día si el ajuste
+ * `ilimitadoTardeGastaDia` está encendido (`usesDay`, H9).
  */
-export function creditFor(pkgs: PackageView[], date: string, used: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>, today: string): Credit {
+export function creditFor(
+  pkgs: PackageView[],
+  date: string,
+  used: Record<string, number>,
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  today: string,
+  opts: { mismoDia?: string[]; canceladasTarde?: string[] } = {},
+): Credit {
   const pkg = pickPackage(pkgs, date, used, rules);
   if (pkg?.classes === null) return { kind: 'ok', line: 'Va con tu Ilimitado' };
   if (pkg) {
@@ -101,7 +153,65 @@ export function creditFor(pkgs: PackageView[], date: string, used: Record<string
   else if (live.some((p) => p.startsOn <= date && date <= p.expiresOn && inPause(p, date))) reason = 'pausa';
   else if (live.some((p) => p.expiresOn < date)) reason = 'vence_antes';
   else reason = 'empieza_despues';
-  return { kind: 'sin', reason, text: noCreditText(reason, rules.ilimitadoPorDia), paquetes: reason !== 'pausa' && reason !== 'ilimitado_dia' };
+
+  const text = noCreditText(reason, rules.ilimitadoPorDia);
+  const paquetes = reason !== 'pausa' && reason !== 'ilimitado_dia';
+  let frase: string;
+  let accion = VER_PAQUETES;
+  switch (reason) {
+    case 'nunca':
+      frase = 'Todavía no tienes paquete. Elige uno y aparta este lugar.';
+      break;
+    case 'terminado': {
+      // Lectura 26: si el último venció con clases sin usar, no se dice que las usó.
+      const ultimo = [...pkgs].sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
+      const sobran = ultimo.expiresOn < today && (ultimo.classes === null || ultimo.balance > 0);
+      frase = sobran ? `Tu paquete venció el ${diaCorto(ultimo.expiresOn)}. Con otro paquete apartas este lugar.` : 'Ya usaste todas tus clases. Con otro paquete apartas este lugar.';
+      break;
+    }
+    case 'vence_antes': {
+      // El que vence más tarde de los que vencen antes de la clase.
+      const p = live.filter((x) => x.expiresOn < date).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
+      frase = `Tu paquete vence el ${diaCorto(p.expiresOn)}, antes de esta clase.`;
+      break;
+    }
+    case 'empieza_despues': {
+      // El que empieza primero de los que empiezan después de la clase.
+      const p = live.filter((x) => x.startsOn > date).sort((a, b) => a.startsOn.localeCompare(b.startsOn))[0];
+      frase = p ? `Tu paquete empieza el ${diaCorto(p.startsOn)}, después de esta clase.` : text;
+      break;
+    }
+    case 'pausa': {
+      // Las pausas aceptadas que tapan ese día, de los paquetes que las tienen (el mismo filtro que decidió `pausa`).
+      // Con dos paquetes en pausa a la vez, la que termina primero: ese día ya puede reservar. Con otra pausa pegada del
+      // mismo paquete, termina con la última (`finDePausa`).
+      const fin = live
+        .filter((p) => p.startsOn <= date && date <= p.expiresOn)
+        .flatMap((p) => p.pauses.filter((x) => x.from <= date && date <= x.to).map((x) => finDePausa(p.pauses, x.to)))
+        .sort()[0];
+      // Lectura 23: la misma fecha que el boleto («Sigue el 16 dic», `tuPaqueteVista`), el día siguiente a `to`.
+      frase = `Tu paquete está en pausa y sigue el ${diaCorto(addDays(fin, 1))}. Quítala y reservas.`;
+      accion = QUITAR_PAUSA;
+      break;
+    }
+    case 'ilimitado_dia': {
+      // Lectura 27: «hoy» si la clase es de hoy; si no, el día.
+      const cuando = date === today ? 'hoy' : `el ${diaCorto(date)}`;
+      const n = rules.ilimitadoPorDia;
+      const inicio = n === 1 ? 'Con tu Ilimitado va una clase por día' : `Con tu Ilimitado van ${n} clases por día`;
+      const enPie = opts.mismoDia ?? [];
+      const tarde = opts.canceladasTarde ?? [];
+      // Las que siguen en pie, «ya tienes…»; las canceladas tarde, «usaste…» (decidido por el usuario el 2026-12-04):
+      // «…y hoy ya tienes la de las 8:00 AM y usaste la de las 9:00 AM.».
+      const partes = [...(enPie.length ? [lasDe('tienes', enPie)] : []), ...(tarde.length ? [lasDe('usaste', tarde)] : [])];
+      // Sin las horas (quien llama sin ellas), sin la hora: «…y hoy ya la tienes.».
+      frase = partes.length ? `${inicio}, y ${cuando} ya ${partes.join(' y ')}.` : `${inicio}, y ${cuando} ya ${n === 1 ? 'la tienes' : 'las tienes'}.`;
+      // Si ninguna sigue en pie, no hay reserva que ver: «Ver mis clases».
+      accion = enPie.length === 0 && tarde.length > 0 ? VER_CLASES : VER_RESERVA;
+      break;
+    }
+  }
+  return { kind: 'sin', reason, text, paquetes, frase, accion };
 }
 
 /**
@@ -141,8 +251,31 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
   if (!closed && mine) closed = 'Ya tienes lugar en esta clase.';
   // El 2e cambia esto por «Esta clase está llena» con la lista de espera.
   if (!closed && free.length === 0) closed = 'Esta clase está llena.';
+  // La razón sale de los hechos, en el mismo orden que `closed` (no de su texto: el 2e-espera puede cambiar la frase de la llena).
+  let razon: Razon | null = null;
+  const ventana = bookingWindow(cls.startsAt, now, rules);
+  if (cls.status !== 'programada') razon = 'quito';
+  else if (ventana === 'aun_no') razon = 'abre';
+  else if (ventana === 'cerrada') razon = now.getTime() >= cls.startsAt.getTime() ? 'empezo' : 'cerro';
+  else if (mine) razon = 'mia';
+  else if (free.length === 0) razon = 'llena';
 
   const [coach] = await coachViews(db, [cls.coachId], opts.storage);
+  const pkgs = await loadPackages(db, studentId);
+  const used = await usedThatDay(db, studentId, cls.localDate, rules);
+  let credit = creditFor(pkgs, cls.localDate, used, rules, today);
+  if (credit.kind === 'sin' && credit.reason === 'ilimitado_dia') {
+    // Las horas de sus clases de ese día con un Ilimitado, las mismas que cuenta el tope (`unlimitedUsed` sobre
+    // `usedThatDay`: en pie y canceladas tarde), para la frase (lectura 27).
+    const ilimitados = pkgs.filter((p) => p.classes === null).map((p) => p.id);
+    const rows = await db
+      .select({ startsAt: classSession.startsAt, status: booking.status })
+      .from(booking)
+      .innerJoin(classSession, eq(classSession.id, booking.classId))
+      .where(and(eq(booking.studentId, studentId), eq(classSession.localDate, cls.localDate), inArray(booking.status, usesDay(rules)), inArray(booking.packageId, ilimitados)));
+    const horas = (enPie: boolean) => rows.filter((r) => HOLDING.includes(r.status) === enPie).map((r) => studioTime(r.startsAt));
+    credit = creditFor(pkgs, cls.localDate, used, rules, today, { mismoDia: horas(true), canceladasTarde: horas(false) });
+  }
   return {
     id: cls.id,
     date: cls.localDate,
@@ -151,10 +284,13 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     day: dayParts(cls.localDate, today),
     coach,
     closed,
+    razon,
+    abreEl: razon === 'abre' ? addDays(cls.localDate, -rules.abreDias) : null,
     mine: mine?.number ?? null,
     seats,
     suggestedId: seats.find((s) => s.number === suggested)?.id ?? null,
-    credit: creditFor(await loadPackages(db, studentId), cls.localDate, await usedThatDay(db, studentId, cls.localDate, rules), rules, today),
+    credit,
     nota: notaClase(rules),
+    notaLineas: (({ llega, cancela }) => [llega, cancela] as [string, string])(notaPartes(rules)),
   };
 }

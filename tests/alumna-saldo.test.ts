@@ -57,8 +57,8 @@ describe('el saldo', () => {
     [{ kind: 'clases', quedan: 7, de: 8, vence: '2026-12-30' }, { big: 7, title: 'clases te quedan', sub: 'de 8 · vence 30 dic' }],
     [{ kind: 'clases', quedan: 1, de: null, vence: '2026-12-10' }, { big: 1, title: 'clase te queda', sub: 'vence 10 dic' }],
     [{ kind: 'ilimitado', vence: '2026-12-20' }, { big: '∞', title: 'Ilimitado', sub: 'vence 20 dic' }],
-    [{ kind: 'terminado' }, { big: 0, title: 'clases te quedan', sub: 'Tu paquete se terminó' }],
-    [{ kind: 'nunca' }, { big: 0, title: 'clases te quedan', sub: 'Aún sin paquete' }],
+    [{ kind: 'terminado' }, { big: 0, title: 'clases te quedan', sub: 'Se terminó' }],
+    [{ kind: 'nunca' }, { big: 0, title: 'Aún sin paquete', sub: 'Elige el tuyo', sinNumero: true }],
   ] as const)('%j se dice %j', (saldo, texto) => {
     expect(saldoTexto(saldo)).toEqual(texto);
   });
@@ -75,12 +75,20 @@ describe('el saldo', () => {
 });
 
 describe('la columna derecha', () => {
-  it('Tu camino dice cuánto falta para la siguiente meta', () => {
-    const metas = [1, 10, 25, 50, 75, 100];
-    expect(caminoTexto(0, metas)).toBe('Te falta 1 para llegar a tu primera meta.');
-    expect(caminoTexto(1, metas)).toBe('Te faltan 9 para llegar a tu siguiente meta.');
-    expect(caminoTexto(24, metas)).toBe('Te falta 1 para llegar a tu siguiente meta.');
-    expect(caminoTexto(100, metas)).toBe('Llegaste a tu meta de 100 clases.');
+  it.each([
+    [0, 'Te falta 1 para llegar a tu primera meta.'],
+    [1, '¡Llegaste a 1 clase! Tu siguiente meta: 10.'],
+    [7, 'Te faltan 3 para llegar a 10.'],
+    [9, 'Te falta 1 para llegar a 10.'],
+    [10, '¡Llegaste a 10 clases! Tu siguiente meta: 25.'],
+    [100, '¡Llegaste a 100 clases! ¡Qué constancia!'],
+    [120, 'Más de 100 clases. ¡Qué constancia!'],
+  ])('Tu camino con %i', (n, texto) => {
+    expect(caminoTexto(n, [1, 10, 25, 50, 75, 100])).toBe(texto);
+  });
+
+  it('con la primera meta mayor a 1 y ninguna clase, dice «primera meta» con lo que falta', () => {
+    expect(caminoTexto(0, [5, 10])).toBe('Te faltan 5 para llegar a tu primera meta.');
   });
 
   it('tu próxima clase, cuántas más esta semana y cuántas has tomado', async () => {

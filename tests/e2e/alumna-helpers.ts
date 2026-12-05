@@ -4,8 +4,10 @@ export { ready, revisarAccesibilidad, visit } from './helpers';
 
 /** La sesión de Sofía, que guarda alumna.setup.ts. */
 export const ALUMNA = 'tests/e2e/.auth/alumna.json';
+/** El puerto del servidor de pruebas: 3100, o el que dé E2E_PORT (cada sesión con navegador usa el suyo; ver README). */
+export const PUERTO = process.env.E2E_PORT ?? '3100';
 /** El panel, por su dirección (el baseURL de estos proyectos es la de la alumna). */
-export const PANEL_URL = 'http://localhost:3100';
+export const PANEL_URL = `http://localhost:${PUERTO}`;
 /** El código fijo del servidor de pruebas (ALUMNA_CODIGO_FIJO en playwright.config.ts). */
 export const CODIGO = '482917';
 export const SOFIA = 'sofia@prueba.mx';
@@ -49,12 +51,15 @@ export const NUEVA_COMPU = 'tests/e2e/.auth/nueva-compu.json';
 export const SIN_CLASES_CEL = 'tests/e2e/.auth/sinclases-cel.json';
 export const SIN_CLASES_COMPU = 'tests/e2e/.auth/sinclases-compu.json';
 export const NUNCA = 'tests/e2e/.auth/nunca.json';
+/** Solo computadora: su paquete venció con clases sin usar. */
+export const VENCIDA_COMPU = 'tests/e2e/.auth/vencida-compu.json';
 export const CORREOS_2C: Record<string, string> = {
   [NUEVA_CEL]: 'primera-cel@prueba.mx',
   [NUEVA_COMPU]: 'primera-compu@prueba.mx',
   [SIN_CLASES_CEL]: 'sinclases-cel@prueba.mx',
   [SIN_CLASES_COMPU]: 'sinclases-compu@prueba.mx',
   [NUNCA]: 'nunca@prueba.mx',
+  [VENCIDA_COMPU]: 'vencida-compu@prueba.mx',
 };
 
 /** Los dos proyectos de la alumna, con la sesión que le toca a cada ancho. */

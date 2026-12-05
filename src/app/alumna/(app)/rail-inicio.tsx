@@ -45,21 +45,28 @@ export async function RailInicio({ alumna, now }: { alumna: { id: string; name: 
             Tu camino
           </h3>
           <span className="text-sm text-(--a-txt2)">
-            {rail.tomadas} {rail.tomadas === 1 ? 'clase' : 'clases'}
+            {rail.tomadas > rail.metas.at(-1)! ? `Más de ${rail.metas.at(-1)}` : rail.tomadas} {rail.tomadas === 1 ? 'clase' : 'clases'}
           </span>
         </div>
         <ol aria-label="Tus metas" className="flex items-center gap-1.5">
           {rail.metas.map((m, i) => (
             <li key={m} className="contents">
-              {i > 0 ? <i aria-hidden className="h-px flex-1 bg-ink/20" /> : null}
-              <b className={cn('grid size-9 shrink-0 place-items-center rounded-full font-heading text-[13px] font-normal shadow-[inset_0_0_0_1px_rgb(44_44_44/0.2)]', rail.tomadas >= m && 'bg-ink text-background shadow-none')}>
+              {i > 0 ? <i aria-hidden className={cn('h-px flex-1', rail.tomadas >= m ? 'bg-ink' : 'bg-ink/20')} /> : null}
+              {/* La meta recién lograda lleva un aro tierra (`.camino b.ya`); las demás logradas, carbón. */}
+              <b
+                className={cn(
+                  'grid size-9 shrink-0 place-items-center rounded-full font-heading text-[13px] font-normal shadow-[inset_0_0_0_1px_rgb(44_44_44/0.2)]',
+                  rail.tomadas >= m && 'bg-ink text-background shadow-none',
+                  rail.tomadas === m && 'shadow-[0_0_0_2px_var(--background),0_0_0_3px_var(--em)]',
+                )}
+              >
                 {m}
                 <span className="sr-only">{rail.tomadas >= m ? ', lograda' : ''}</span>
               </b>
             </li>
           ))}
         </ol>
-        <p className="text-sm text-(--a-txt2)">{caminoTexto(rail.tomadas, rail.metas)}</p>
+        <p className={cn('text-sm text-(--a-txt2)', rail.metas.includes(rail.tomadas) && 'font-medium text-ink')}>{caminoTexto(rail.tomadas, rail.metas)}</p>
       </section>
       {/* El 3 pone aquí «Comprar paquete» y «Regalar clases» (renglones 9 y 10 de computadora: `railPc`, abajo «los dos»). */}
     </>

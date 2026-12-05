@@ -1,4 +1,4 @@
-import { CalendarDays, Layers, Ticket, User, type LucideIcon } from 'lucide-react';
+import { Calendar, Layers, Ticket, User, type LucideIcon } from 'lucide-react';
 
 /*
  * Lo que arma el armazón de la app de la alumna: la barra principal y el menú de la cuenta.
@@ -16,7 +16,7 @@ export type NavItem = {
 
 /** Las tres secciones (`dockH` y `menuLadoPc` en el diseño). Sus pantallas llegan con el 2c (Horario y Paquetes) y el 2d (Mis clases). */
 export const NAV: NavItem[] = [
-  { href: '/', label: 'Reservar', icon: CalendarDays, also: ['/clase'] },
+  { href: '/', label: 'Reservar', icon: Calendar, also: ['/clase'] },
   { href: '/mis-clases', label: 'Mis clases', icon: Ticket, also: ['/congelar'] },
   { href: '/paquetes', label: 'Paquetes', icon: Layers },
 ];

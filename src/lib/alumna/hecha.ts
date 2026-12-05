@@ -6,6 +6,7 @@ import { addDays, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isUuid } from '@/lib/validation';
 import { notaPartes } from './clase';
+import { laOLas } from './fechas';
 import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
 import { loadSaldo, type Saldo } from './saldo';
 
@@ -74,7 +75,7 @@ export async function loadHecha(db: DbOrTx, classId: string, studentId: string, 
     frase: ['Ya está en Mis clases.', q.frase].filter(Boolean).join(' '),
     first: n === 1,
     notas: [llega, 'Trae calcetas antiderrapantes y agua.', cancela],
-    ejemplo: `Tu clase es ${cuando} a las ${timeLabel(time)} con ${coach.short}. Reformer ${row.number}.`,
+    ejemplo: `Tu clase es ${cuando} a ${laOLas(time)} ${timeLabel(time)} con ${coach.short}. Reformer ${row.number}.`,
     recordatorioHoras: rules.recordatorioHoras,
   };
 }

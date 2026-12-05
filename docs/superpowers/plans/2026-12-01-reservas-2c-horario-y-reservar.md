@@ -14,6 +14,8 @@
 
 **Revisado el 2026-12-01** por un revisor aparte (informe en `luma\research\revisiones\plan-2c-2026-12-01.md`) y corregido con lo que decidió el usuario: el aviso de «sin clases» solo a quien se le acabaron, una vez cada vez que se le acaban (lectura 9); el horario enseña todo lo que ya se puede reservar, de hoy a hoy + `abreDias` (lectura 1); el último lugar ganado por otra deja la clase llena (lectura 10); una sola cuenta de lugares en `src/lib/booking/core.ts` (tarea 3); `volver` también con un paso pendiente de la primera vez (tarea 12); «lugar tomado» se prueba desde la tarea 12; C6 ya no espera a Fable.
 
+**Puesto al día el 2026-12-02** con las pantallas del 2c cerradas (`ELECCIONES-2C.md`, artifact Qfe894A7… v3) y la spec cambiada (`cf97b22`). Las tareas 1 a 15 están hechas y unidas (`f8aacc6`). Las tareas 16 a 27 son nuevas o se reescribieron: ver «Las pantallas cerradas del 2c», con su orden, sus modelos y sus lecturas 22 a 32.
+
 ---
 
 ## Reglas para todas las tareas
@@ -81,11 +83,11 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 | Cuándo | Punto | Qué se le dice |
 |---|---|---|
 | La tarea 15 terminó con todo en verde y `reservas-2c` está unida a `reservas-2` (en local) | **C5** | El horario funciona y está unido: el 2d ya puede hacer «cambiar de clase». Si el 2d ya está unido, se cumple también **C6** (2e-espera). Quedan pendientes de Fable cómo se ve «lugar tomado» y la pestaña Paquetes (tareas 16 y 17); `/paquetes` da 404 hasta la 17. |
-| Las tareas 16 y 17 terminaron y están unidas | (2c completo) | El 2c está completo. **C6** no las espera: la lista de espera usa el horario y Elegir lugar, no Paquetes. |
+| Las tareas 16 a 27 terminaron y están unidas | (2c completo) | El 2c está completo. **C6** ya está cumplido (no las esperaba). El 2d ya puede hacer «Quitar la pausa» en `/paquetes?quitar=pausa`, y el 2e-espera cambiar la clase llena por la lista de espera. |
 
 Si al unir a `reservas-2` choca una migración: este paquete **no crea migración** (las columnas que usa ya están en la 0017 del 2b). Si aparece una, es de otra rama.
 
-Orden de las tareas: 1 a 7 son del servidor; 1, 2 y 6 se pueden hacer a la vez; la 3 va después de la 1 (las dos tocan `src/lib/booking/core.ts`); 4 y 5 van después de la 3, y la 7 después de la 5. La 8 (datos de prueba) y la 9 (piezas) se pueden hacer en cuanto estén 1 a 7. De la 10 a la 15 van en fila (comparten el puerto 3100). Las 16 y 17 esperan los dibujos de Fable.
+Orden de las tareas: 1 a 7 son del servidor; 1, 2 y 6 se pueden hacer a la vez; la 3 va después de la 1 (las dos tocan `src/lib/booking/core.ts`); 4 y 5 van después de la 3, y la 7 después de la 5. La 8 (datos de prueba) y la 9 (piezas) se pueden hacer en cuanto estén 1 a 7. De la 10 a la 15 van en fila (comparten el puerto 3100). De la 16 a la 27, el orden está en «Las pantallas cerradas del 2c», «Orden y modelos».
 
 ## Qué entra (y qué no)
 
@@ -106,14 +108,26 @@ Orden de las tareas: 1 a 7 son del servidor; 1, 2 y 6 se pueden hacer a la vez; 
 | Reserva hecha, y tras la primera reserva «¿Te recordamos tu clase?» y «Pon LÜMA en tu inicio» | 13 |
 | Sin clases: el aviso una vez y las siguientes veces | 14 |
 | Fidelidad, accesibilidad, README y unir (C5) | 15 |
-| **Pendiente de Fable:** lugar tomado | 16 |
-| **Pendiente de Fable:** la pestaña Paquetes | 17 |
+| Lugar tomado, «Reservando…» y la nota en dos renglones | 16 |
+| La pestaña Paquetes (tu paquete en el boleto, la lista, las fichas con nombre, Bueno saber) | 17 |
+| La lectura de Paquetes: tu paquete en sus nueve casos, para qué alcanza y el nombre de la ficha | 18 |
+| La lectura de «Ver movimientos» | 19 |
+| La pantalla «Ver movimientos» | 20 |
+| El botón apagado con su dato | 21 |
+| La clase que ya no se puede reservar, con sus casos | 22 |
+| El horario por día: «Reservas cerradas», el turno que ya pasó, la tira que se desliza y lo vacío al centro | 23 |
+| La semana por páginas | 24 |
+| El menú de coach que sale de la pastilla | 25 |
+| El saldo del menú, «Tu camino» de la columna y «Tu paquete venció» | 26 |
+| Fidelidad, accesibilidad, revisión y unir | 27 |
 
 **No entra en el 2c:**
 
 - Comprar, pagar, regalar, «Comprar otro igual», «Tu último paquete», Elige tu plan y Elige tu paquete (3). Elige tu plan y Elige tu paquete (renglones 5 y 17 de computadora, 96FYU…) son referencia visual de la tarea 17, no se programan.
 - «Mi lugar de siempre», invitada, «Invita a una amiga» (4).
-- La lista de espera: tocar una clase llena (2e-espera). Aquí una clase llena no se toca, y si se abre por su dirección dice «Esta clase está llena.».
+- La lista de espera: tocar una clase llena (2e-espera). Aquí una clase llena no se toca, y si se abre por su dirección dice «Esta clase está llena.» (lectura 28).
+- «Quitar la pausa» (2d): la hoja «¿Quitamos la pausa?» y su acción. Aquí solo sus botones, que llevan a `/paquetes?quitar=pausa`.
+- El interruptor «Se puede reservar» de cada clase (panel, 2B).
 - Mis clases, cambiar de lugar o de clase, cancelar y Tu camino completo (2d). «Ver mis clases» lleva a `/mis-clases`, que existe cuando se une el 2d.
 - Guardar el aparato para los avisos y mandar los avisos (2e). Aquí «Sí, avísame» solo pide el permiso del navegador.
 - La página `/cuenta/instalar`, su renglón del menú y el QR de computadora (2f). Aquí solo la hoja «Pon LÜMA en tu inicio» tras la primera reserva y desde Reserva hecha.
@@ -137,14 +151,14 @@ Lo que la spec no decía y se resolvió al escribir. Si el usuario lo ve distint
 1. **Qué días se ven** (decidido por el usuario el 2026-12-01). Todo lo que ya se puede reservar: de hoy a hoy + `abreDias`, sin los días que no tienen clases. Es la misma cuenta de la regla 3 del 2a (`bookingWindow`: se abre con `daysBetween <= abreDias`), así que una clase se puede reservar desde que aparece en el horario. Con el valor de arranque (7), si hoy es martes 1 se ve hasta el martes 8: el mismo día de la semana sale dos veces, en la tira y en el cuadro (normalmente 7 días con clases, porque el domingo no hay). Si el estudio sube `abreDias`, la tira y el cuadro crecen. Cómo se ven dos martes en la tira y en el cuadro, y que en celular quepan 7 botones (de unos 43 px de ancho), va a `PENDIENTES-FABLE.md` (tarea 15).
 2. **Con qué vista abre.** Con cuenta, la que eligió (`student.scheduleView`); si no ha elegido, por día (lo aceptó el usuario en la línea de celular). Sin cuenta, como se cerró: celular por día, computadora por semana; no se guarda.
 3. **El estado de la vista va en la dirección** (`?dia=2026-12-03`, `?vista=semana`, `?coach=<id>`) y se cambia sin pedir nada al servidor. Así, al cerrar Elegir lugar se regresa al mismo día y con el mismo filtro.
-4. **El filtro de coach** atenúa las clases de las demás (no las esconde) y dice «Solo las clases de Mary Tere. Ver todas.» como en computadora. En computadora son las caritas junto al título. En celular es el botón «Coach» de la cabecera, que abre una hoja con la lista («Todas las coaches» y cada coach con sus clases de la semana): la hoja no está dibujada y va a `PENDIENTES-FABLE.md`. No se guarda.
-5. **Estados de una clase:** «N lugares», «Último lugar» (tierra, con punto), «Llena», «Tu lugar · N» y «Ya pasó». El diseño no dibuja «Ya pasó»: va como «Llena» (apagada y sin tocar), con su texto; si el estudio cierra la reserva antes de empezar (`cierraMinutos`), dice «Ya cerró». Las clases que el estudio canceló no salen.
+4. (Cambiada el 2026-12-02: en celular la pastilla abre un menú y el día enseña solo sus clases; ver lecturas 30 y la tarea 25.) **El filtro de coach** atenúa las clases de las demás (no las esconde) y dice «Solo las clases de Mary Tere. Ver todas.» como en computadora. En computadora son las caritas junto al título. En celular es el botón «Coach» de la cabecera, que abre una hoja con la lista («Todas las coaches» y cada coach con sus clases de la semana): la hoja no está dibujada y va a `PENDIENTES-FABLE.md`. No se guarda.
+5. (Cambiada el 2026-12-02: «Reservas cerradas» en lugar de «Ya cerró»; tarea 23.) **Estados de una clase:** «N lugares», «Último lugar» (tierra, con punto), «Llena», «Tu lugar · N» y «Ya pasó». El diseño no dibuja «Ya pasó»: va como «Llena» (apagada y sin tocar), con su texto; si el estudio cierra la reserva antes de empezar (`cierraMinutos`), dice «Ya cerró». Las clases que el estudio canceló no salen.
 6. **El nombre de la coach.** Si su nombre tiene una o dos palabras, va completo («Gaby», «Mary Tere»); con tres o más, la primera («Valeria», «Andrea»). En el cuadro de la semana, la primera palabra («Mary»). Sale de una sola función y la usan también los avisos (`classLabel`). Es la duda nueva para las dueñas (corrección 5).
 7. **El reparto de ejemplo** pasa a una coach por turno, como el estudio real (memoria del horario real), con las coaches que tienen ficha. Sigue siendo de ejemplo.
 8. **Turnos:** mañana antes de las 14:00 y tarde después. Si en un turno de un día hay más de una coach, en el cuadro de la semana salen sus caritas juntas, sin nombre.
 9. **Sin clases** (aprobado por el usuario el 2026-12-01; corrección 3). Cuenta como «sin clases» quien no tiene un paquete con el que tomar esa clase (regla 1 y 2 del 2a). El aviso al centro sale solo a quien se le acabaron (tuvo paquete y hoy no le queda ninguno con clases), **una vez cada vez que se le acaban**: se anota cuándo salió (`student.noClassesNoticeAt`) y le vuelve a tocar si después recibió un paquete (`student_package.created_at` más nuevo que esa fecha). No hace falta columna nueva. Las siguientes veces, y en los otros casos, llega a Elegir lugar con el botón apagado y una frase: «Ya no te quedan clases.» (se le acabaron), «Todavía no tienes clases.» (nunca tuvo), «Tu paquete vence antes de esta clase.», «Ese día tu paquete está en pausa.» y «Con tu Ilimitado es una clase por día.». Las tres primeras traen «Ver paquetes»; las dos últimas no (comprar no lo arregla). Solo las dos primeras están dibujadas: las otras tres van a `PENDIENTES-FABLE.md`.
-10. **Elegir lugar** abre con el reformer sugerido elegido (regla 11 del 2a). Tocar otro libre lo elige. Si alguien le gana el lugar mientras confirma, la pantalla trae el salón de nuevo, elige el sugerido y lo dice con la pieza de aviso («Alguien acaba de tomar ese lugar. Elige otro.») hasta que Fable dibuje «lugar tomado» (tarea 16). Si el que le ganaron era el **último** lugar (`book` lanza `ClassFullError`, no `PlaceTakenError`), la pantalla pasa a «Esta clase está llena.» con «Ver el horario», como la lectura 11. La prueba de navegador de los dos casos va en la tarea 12; la tarea 16 solo cambia cómo se ve.
-11. **Una clase que ya no se puede reservar** (llena, ya empezó, cancelada, aún no abre, o ya tiene lugar en ella) abierta por su dirección enseña Elegir lugar sin salón, con la razón y «Ver el horario». No está dibujado (`PENDIENTES-FABLE.md`). La llena la cambia el 2e por la lista de espera.
+10. (Cómo se ve, cambiada el 2026-12-02: lectura 22 y tarea 16.) **Elegir lugar** abre con el reformer sugerido elegido (regla 11 del 2a). Tocar otro libre lo elige. Si alguien le gana el lugar mientras confirma, la pantalla trae el salón de nuevo, elige el sugerido y lo dice con la pieza de aviso («Alguien acaba de tomar ese lugar. Elige otro.») hasta que Fable dibuje «lugar tomado» (tarea 16). Si el que le ganaron era el **último** lugar (`book` lanza `ClassFullError`, no `PlaceTakenError`), la pantalla pasa a «Esta clase está llena.» con «Ver el horario», como la lectura 11. La prueba de navegador de los dos casos va en la tarea 12; la tarea 16 solo cambia cómo se ve.
+11. (Dibujada el 2026-12-02: lectura 28 y tarea 22.) **Una clase que ya no se puede reservar** (llena, ya empezó, cancelada, aún no abre, o ya tiene lugar en ella) abierta por su dirección enseña Elegir lugar sin salón, con la razón y «Ver el horario». No está dibujado (`PENDIENTES-FABLE.md`). La llena la cambia el 2e por la lista de espera.
 12. **Reserva hecha tiene dirección propia:** `/clase/<id>/hecha`. Se puede recargar, y «Reservar» sigue encendido en la barra y el menú. En celular es una página, con la barra de abajo; en computadora, una ventana sobre el horario. Celular: el boleto con foto y sello de 96FYU…, sin «A mi calendario» ni «Cómo llegar» (spec, sección 1). Computadora: el talón suelto en carbón que se corta mientras caen papelitos (`ELECCIONES-V7.md`).
 13. **«¿Te recordamos tu clase?»** sale tras la **primera reserva de su vida** (tiene una sola reserva), una vez por aparato, si el navegador puede mandar avisos y todavía no se le preguntó (permiso «por decidir»). En celular, como hoja sobre Reserva hecha, cuando termina su entrada (1.2 s). En computadora, al dejar la ventana de Reserva hecha, como ventana sobre el horario; después sigue a donde iba. «Sí, avísame» pide el permiso del navegador; guardar el aparato y mandar los avisos es del 2e.
 14. **«Pon LÜMA en tu inicio»** (WAqhy… v11, paso 11) sale solo en celular, en iPhone o Android, si la app no está instalada: tras «¿Te recordamos tu clase?» en la primera reserva (o en su lugar, si ese no sale) y desde la tarjeta «Pon LÜMA en tu celular» de Reserva hecha.
@@ -182,6 +196,17 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `pedirPermisoDeAvisos()` | `src/components/alumna/reservar/permiso-avisos.ts` | Lo que hace «Sí, avísame». **El 2e** le agrega guardar el aparato. |
 | `ASheetHeader` con `compact` | `src/components/alumna/sheet.tsx` (del 2b) | Título de 24 px en celular, como las hojas del diseño. |
 | `Vitrina` con `cabecera` y `abajo` | `src/components/alumna/vitrina.tsx` (del 2b) | Lo que va en la cabecera del horario sin cuenta y lo que va abajo, a todo lo ancho. |
+| `loadTuPaquete()`, `tuPaquete()`, `tuPaqueteVista()`, `rangoLargo()`, tipos `TuPaquete`, `TuPaqueteVista`, `PieAccion` | `src/lib/alumna/tu-paquete.ts` (tarea 18) | Tu paquete en el boleto y su pie. **El 2d** agrega la hoja de `/paquetes?quitar=pausa`; **la 15b del 2f** puede leer de aquí el número de Tu cuenta. |
+| `ritmo()`, `fichaNombre()` y en `Plan`: `classes`, `subtitle`, `ficha`, `ritmo`, `por`, `detalle`, `incluye`, `perClassCents`, `perClassLabel` | `src/lib/alumna/precios.ts` (tarea 18) | Lo de Paquetes. **El 3** agrega aquí lo de comprar. |
+| `loadMovimientos()`, tipos `Movimientos`, `GrupoMov`, `FilaMov`, `IconoMov` | `src/lib/alumna/movimientos.ts` (tarea 19) | «Ver movimientos». **El 3** cambia «Recibiste» por «Compraste» con el precio (`origin` del paquete). |
+| `TuPaqueteBoleto`, `Infinito`, `PlanesLista`, `Sello`, `SinPaquetes`, `PaquetesElige`, `BuenoSaber`, `buenoSaber()`, `VerMovimientos` | `src/components/alumna/paquetes/` (tareas 17 y 20) | Las piezas de Paquetes. |
+| `Credit` con `frase` y `accion`; `horasTexto()`; `Clase` con `notaLineas`, `razon` y `abreEl`; tipo `Razon` | `src/lib/alumna/clase.ts` (tareas 16, 21 y 22) | `closed`, `text` y `paquetes` no cambian (los usa **el 2e-espera**). **El 2e-espera** cambia la razón `llena` por la lista de espera. |
+| `SalonAviso`; `Salon` con `recien`, `sacude` y `aviso` | `src/components/alumna/reservar/salon.tsx` (tarea 16) | Lugar tomado. **El 2d** puede usar `aviso` en «cambiar de lugar». |
+| `noPuedeTexto()`, `NoPuedeIcono`, `NoPuedeLead`, `NoPuedeBoton`; `ClaseNoEstaRail`, `ClaseNoEstaHoja` | `src/components/alumna/reservar/no-puede.tsx`, `clase-no-esta.tsx` (tarea 22) | La clase que ya no se puede reservar. |
+| `ASheetHeader` con `center` e `icon` | `src/components/alumna/sheet.tsx` (del 2b; tarea 22) | La cabecera al centro, con su ícono. |
+| `semanas()`, tipos `Semana`, `SemanaCol`; `Horario` con `hasta` y `abreDias`; `rangeLabel` y `weekTitle` en `fechas.ts` | `src/components/alumna/horario/semanas.ts`, `src/lib/alumna/horario.ts` (tarea 24) | La semana por páginas (`?semana=`). |
+| `turnoPasado()` | `src/components/alumna/horario/day-list.tsx` (tarea 23) | Si ya pasó todo un turno. |
+| `vencioTexto()`; `LastPackage` con `expiresOn` | `src/lib/alumna/sin-clases.ts` (tarea 26) | «Tu paquete venció» en computadora. |
 
 ## Archivos
 
@@ -203,7 +228,11 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `src/app/alumna/(app)/page.tsx`, `layout.tsx`, `cuenta/page.tsx` (del 2b) | El horario, el saldo en el menú y el pase de Tu cuenta. |
 | `src/app/alumna/(app)/horario-con-cuenta.tsx`, `vitrina-horario.tsx`, `rail-inicio.tsx` | El horario con y sin cuenta, y la columna derecha. |
 | `src/app/alumna/(app)/clase/[id]/page.tsx`, `clase/[id]/hecha/page.tsx` | Elegir lugar y la reserva hecha. |
-| `src/app/alumna/(app)/paquetes/page.tsx` | Paquetes (tarea 17). |
+| `src/app/alumna/(app)/paquetes/page.tsx` | Paquetes (tarea 17) y «Ver movimientos» encima (tarea 20). |
+| `src/lib/alumna/tu-paquete.ts`, `movimientos.ts` | Tu paquete y sus movimientos (tareas 18 y 19). |
+| `src/components/alumna/paquetes/` | `boleto.tsx`, `planes-lista.tsx`, `elige.tsx`, `bueno-saber.tsx`, `movimientos.tsx` (tareas 17 y 20). |
+| `src/components/alumna/reservar/no-puede.tsx`, `clase-no-esta.tsx` | La clase que ya no se puede reservar (tarea 22). |
+| `src/components/alumna/horario/semanas.ts` | La semana por páginas (tarea 24). |
 | `src/app/alumna/entrar/page.tsx` (del 2b) | Detrás de Entrar, el horario sin cuenta completo. |
 | `src/app/alumna/alumna.css` (del 2b) | Efectos nuevos: sello, brillo, talón, papelitos, palomitas, crecer. |
 | `src/components/alumna/coach-avatar.tsx`, `hora.tsx`, `saldo-card.tsx`, `modal.tsx`, `papelitos.tsx` | Piezas nuevas. |
@@ -213,7 +242,8 @@ Lo que el 2d, 2e, 2f y el 3 toman de aquí. No se renombra sin avisar.
 | `scripts/fotos-alumna.ts` (del 2b), `public/reservas/fundadoras.webp` | La foto del boleto. |
 | `scripts/e2e-prepare.ts`, `playwright.config.ts` (del 2b) | El horario, los paquetes y las alumnas de las pruebas del 2c. |
 | `tests/alumna-*.test.ts`, `tests/booking-coach-name.test.ts`, `tests/booking-taken.test.ts`, `tests/booking-seed.test.ts` | Pruebas de lógica. |
-| `tests/e2e/paquetes.alumna.ts` | Paquetes (tarea 17). |
+| `tests/e2e/paquetes.alumna.ts` | Paquetes y «Ver movimientos» (tareas 17 y 20). |
+| `tests/alumna-tu-paquete.test.ts`, `alumna-precios.test.ts`, `alumna-movimientos.test.ts`, `alumna-semanas.test.ts` | Pruebas de lógica de las tareas 17 a 24. |
 | `tests/e2e/reservar.alumna.setup.ts`, `tests/e2e/horario.alumna.ts`, `reservar.alumna.ts`, `sin-clases.alumna.ts`, `capturas-2c.alumna.ts`, `alumna-helpers.ts` | Pruebas de navegador. |
 
 ---
@@ -5300,134 +5330,3191 @@ Decirle al usuario, en ese momento:
 
 ---
 
-### Task 16: Lugar tomado — **pendiente de Fable**
+## Las pantallas cerradas del 2c (tareas 16 a 27)
 
-**No se programa sin su dibujo.** Lugar tomado no está redibujado con la línea (spec, «De dónde sale»; `conflicto` de `cel2` y el mismo aviso en la columna de `app` son la referencia de contenido). La lógica y su prueba de navegador ya están desde la tarea 12: si alguien le gana el lugar, la acción regresa el salón de nuevo, elige el sugerido y la pantalla lo dice con la pieza de aviso de la línea; si era el último, «Esta clase está llena.». Aquí solo cambia cómo se ve.
+**Puesto al día el 2026-12-02**, cuando las pantallas del 2c quedaron cerradas. El diseño: `..\..\research\diseno-ui-ux\alumna-compartidas-2026-12-01\ELECCIONES-2C.md`, la sección F de `CORRECCIONES-CODIGO.md` de esa carpeta y el artifact Qfe894A7UzRmeU1fLYapUW, **versión 3** (16 pantallas). Para verlo en local: en esa carpeta, `node herramientas\arma.cjs c1` arma `2c-pantallas.html`, que abre como eligió el usuario (fuente: `fuente\mas-2c.js`, `fuente\mas-2c.css` y `fuente\c1.js`; lo que ya venía de la primera pasada, en `fuente\mas-comp*.js` y `.css`). La spec ya está al día (`cf97b22`).
 
-- [ ] **Step 1: ¿Ya está el dibujo?** Buscar el dibujo de «lugar tomado» de Fable (celular y computadora) en `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\` y en `PENDIENTES-FABLE.md`. Si no está, preguntarle al usuario si se espera o si se queda la versión de la tarea 12 (el aviso de la línea), y no seguir sin su respuesta.
+### Antes de la tarea 16
 
-- [ ] **Step 2: La prueba de navegador ya está.** «Lugar tomado (cel)» y «Lugar tomado (compu)» están en `tests/e2e/reservar.alumna.ts` desde la tarea 12 y fijan lo que hace. Si el dibujo de Fable cambia el texto («Alguien acaba de tomar ese lugar. Elige otro.») o el flujo, cambiar primero esa prueba para que pida lo del dibujo, correrla y verla fallar.
+- [ ] `git merge reservas-2` en `reservas-2c`. **Ojo con el 2e-espera:** su servidor (tareas 1 a 9) toca `src/lib/alumna/horario.ts` (le agrega `lista` a `ClassView`). Si ya está unido a `reservas-2`, llega con este merge. Si se une después que el 2c, quien se una segundo resuelve el choque: aquí se agregan `hasta` y `abreDias` a `Horario` y cambia `stateLabel`; allá, `lista` en `ClassView`. Las dos cosas se quedan.
+- [ ] Correr la prueba del diseño: en la carpeta del diseño, `node herramientas\prueba-c1.cjs` → 65 de 65. Así se sabe que el dibujo que se abre es el cerrado.
+- [ ] `P test` y `P exec tsc --noEmit` en verde antes de empezar.
+
+### Orden y modelos
+
+| Tarea | Qué | Modelo | Va después de |
+|---|---|---|---|
+| 16 | Lugar tomado y la nota en dos renglones | Sonnet, medium | — |
+| 18 | La lectura de Paquetes (tu paquete, ritmo, nombre de la ficha) | Opus, high | — |
+| 17 | La pestaña Paquetes | Sonnet, medium | 18 |
+| 19 | La lectura de «Ver movimientos» | Opus, high | 18 |
+| 20 | La pantalla «Ver movimientos» | Sonnet, medium | 17 y 19 |
+| 21 | El botón apagado con su dato | Opus (servidor) y Sonnet (pantalla) | 16 |
+| 22 | La clase que ya no se puede reservar | Opus (servidor) y Sonnet (pantalla) | 21 |
+| 23 | El horario por día: «Reservas cerradas», el turno que ya pasó, la tira que se desliza y lo vacío al centro | Sonnet, medium | — |
+| 24 | La semana por páginas | Sonnet, medium | 23 |
+| 25 | El menú de coach que sale de la pastilla | Sonnet, medium | 23 |
+| 26 | El saldo del menú, «Tu camino» de la columna y «Tu paquete venció» | Sonnet, medium | — |
+| 27 | Fidelidad, accesibilidad, revisión y unir | Fable (comparar) y Opus (revisar) | todas |
+
+**Van en fila, en `r-2c`**, en el orden de la tabla (16, 18, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27). No se reparten en worktrees: varias tocan los mismos archivos (la 24 y la 25 `horario-view.tsx`; la 23 y la 25 `day-list.tsx` y `day-strip.tsx`; la 22 y la 26 `clase/[id]/page.tsx`; la 16, la 21 y la 22 `lugar-panel.tsx`) y todas usan el puerto 3100.
+
+Cada tarea se revisa contra la spec con Opus en high, en agente aparte. Las pruebas de navegador usan el puerto 3100: avisar al usuario antes de correrlas.
+
+**No se planea aquí** (decidido por el usuario el 2026-12-02):
+
+- **Quitar la pausa** es del 2d: la hoja «¿Quitamos la pausa?» y su acción en el servidor. El 2c solo deja la entrada: el botón «Quitar la pausa» del pie del boleto y el del botón apagado llevan a `/paquetes?quitar=pausa`; el 2d hace que esa dirección abra su hoja (ver «Pendientes que deja este paquete»).
+- **El interruptor «Se puede reservar»** de cada clase es del panel (2B, spec 2A sección 8). Cuando exista su columna, `classState` la lee y la clase sale con «Reservas cerradas».
+
+### Lo que dejó la revisión del plan (2026-12-02)
+
+Revisión en agente aparte: `..\..\research\revisiones\plan-2c-pantallas-2026-12-02.md`. Lo que bloqueaba (7) y los importantes 8 a 13 ya están corregidos en las tareas. Los menores se aplican al llegar a su tarea:
+
+- **Tarea 16:** si `book` dice «llena» pero al releer sale un lugar recién soltado, marcar en el navegador todos los reformers como ocupados (la spec dice «todo ocupado»). Corregir el comentario de `reservar.ts:21` («la pantalla pasa a "Esta clase está llena."»), que deja de ser cierto.
+- **Tareas 17 y 20:** que el lector de pantalla diga del boleto sin paquete «Tu paquete: aún sin paquete. Elige el tuyo» (sin el 0). El azul del copo, como valor de `alumna.css` (`--a-copo: #557a96`), no escrito a mano. «Paquete anterior» con `aria-controls` hacia su lista. En la tarjeta grande de computadora, `aria-live` solo en el título, no en toda la tarjeta.
+- **Tarea 21:** la columna de computadora también se aprieta arriba y abajo con el botón apagado (`.pc-rail:has(.ap-r)`: 28 px).
+- **Tareas 21 y 22:** el espacio que no parte el renglón se escribe `' $1'`, no con un espacio que no se ve.
+- **Tarea 23:** imports de `CalendarDays`, `Link` y `aButton` en `horario-view.tsx`, y `useEffect` y `useRef` en `day-strip.tsx`. «Escríbenos» lleva a `/cuenta/escribenos`, que hace el 2f (anotado en «Pendientes»). La pastilla «Coach» tampoco sale sin clases en `vitrina-horario.tsx`.
+- **Tarea 24:** con una semana de un solo mes, el renglón de arriba dice «Diciembre 2026» (con el año), como el dibujo; `weekTitle` hoy da «Diciembre».
+- **Tarea 25:** `CoachButton` pasa a ser un `<span>` con el botón adentro: el `className` que le pasa `vitrina-horario.tsx` (`lg:hidden`) va al `span`, no al botón. El menú se cierra con Tab al salir de él.
+- **Tarea 26:** importar `vencioTexto` en la prueba.
+- **Confirmado con el usuario el 2026-12-02:** en «Ver movimientos» va en tierra solo lo que regresó a su paquete (el «+12» del paquete recibido va en carbón, aunque el dibujo lo pinte en tierra; `regreso` de la tarea 19); sale cerrado solo el último paquete que terminó (lectura 25; la spec ya lo dice); y la pausa dice en todos lados el día en que sigue, «Sigue el 16 dic» en el boleto y «sigue el miércoles 16» en el botón apagado (lectura 23, tarea 21).
+
+### Lecturas de las pantallas cerradas
+
+Siguen la numeración de «Lecturas de este plan». Si el usuario lo ve distinto, se cambia aquí antes de ejecutar.
+
+22. **Lugar tomado** (cambia la lectura 10): nada se cierra. El reformer que le ganaron dice «Ocupado» en tierra mientras siga en la pantalla, aunque elija otro. El aviso reemplaza el renglón «Elegiste el reformer N» dentro del salón y se quita al elegir otro. Si era el último lugar, el salón se queda (todo ocupado) en vez de pasar a «Esta clase está llena.».
+23. **La pausa en el boleto:** la pausa va del día `from` al día `to`, los dos incluidos. «Sigue el 16 dic» es el día después de `to`, y el botón apagado dice la misma fecha: «Tu paquete está en pausa y sigue el miércoles 16. Quítala y reservas.» (decidido por el usuario el 2026-12-02: una sola fecha en todos lados, la del día en que puede volver a reservar; «hasta el 15» se lee de dos maneras). Una pausa aceptada que todavía no empieza no cambia lo que dice el boleto, pero el pie ya dice «Quitar la pausa».
+24. **Varios paquetes:** el número grande es la suma de las clases de los paquetes de clases. Si uno de ellos es Ilimitado, el talón dice ∞ y «Paquete ilimitado · y 1 paquete más». No está dibujado: casi no pasa.
+25. **«Ver movimientos»:**
+    - Salen los paquetes en uso (lo más nuevo arriba) y, cerrado, solo el último que terminó («Paquete anterior»). Los más viejos no salen.
+    - Cambiar de clase deja dos movimientos (`cambio`, +1 y −1): sale uno solo, «Cambiaste de clase», sin número.
+    - La nota que escribe el equipo en un ajuste no sale (puede ser interna).
+    - La pausa sale de la solicitud aceptada: «El estudio aceptó tu solicitud» (el día que se aceptó) y «Tu paquete entró en pausa» (el día que empezó, si ya empezó).
+    - Cada paquete enseña hasta 5 renglones; con más, «Ver los N movimientos» abre los demás ahí mismo.
+26. **El botón apagado, si el paquete venció con clases sin usar:** «Tu paquete venció el lunes 30. Con otro paquete apartas este lugar.» No está dibujado; «Ya usaste todas tus clases» sería falso.
+27. **El Ilimitado con su clase de otro día:** «…y el jueves 3 ya tienes la de las 8:00 AM.»; si la clase es de hoy, «…y hoy ya tienes…».
+28. **La clase llena abierta por su dirección:** hasta la tarea 10 del 2e-espera sigue la pantalla de «no se puede», con «Esta clase está llena.», «Elige otra hora.» y «Ver el horario». El 2e la cambia por la lista de espera. Una clase que ya no existe (borrada) sale como «Esa clase ya no está en el horario», sin el renglón de la clase. Una dirección que no es de una clase sigue dando 404.
+29. **La semana por páginas:**
+    - Cada página es una semana de calendario, de lunes a sábado; el domingo solo si alguna clase de la ventana cae en domingo.
+    - Los días antes de hoy y los que todavía no se abren salen apagados y sin clases.
+    - «Los días que faltan se abren N días antes de cada clase.» sale solo si hay días que todavía no se abren.
+    - La página va en la dirección (`?semana=1`). Abre en la que tiene el día de la clase elegida, o en la de hoy.
+30. **El menú de coach en celular** esconde las clases de las demás. Su clase («Tu lugar») sigue a la vista aunque sea de otra coach. En computadora se atenúan, como hoy.
+31. **«Tu camino» de la columna:** con justo 100 (la última meta), «¡Llegaste a 100 clases! ¡Qué constancia!»; con más, «Más de 100 clases. ¡Qué constancia!». El dibujo solo trae el segundo.
+32. **Lo vacío sin cuenta:** sin el botón «Escríbenos» (Escríbenos es de la cuenta) y sin «o escríbenos» en la frase.
+
+---
+
+### Task 16: Lugar tomado y la nota en dos renglones
+
+Lo que hace ya está desde la tarea 12 (lectura 10). Aquí cambia cómo se ve, como lo cerró el usuario (lectura 22; spec, sección 5, «Reservar y lugar tomado»):
+
+- «Reservar» carga y dice «Reservando…».
+- Si le ganaron el lugar, se sacude todo el salón y el reformer que le ganaron dice «Ocupado» en tierra.
+- Queda marcado el sugerido, y el aviso va dentro del salón, al centro y en dos renglones.
+
+Dibujo: grupo A del artifact («Le ganaron el lugar», celular y computadora; control «Qué pasó»).
+
+**Files:**
+- Modify: `src/lib/alumna/clase.ts` (`notaLineas` en `Clase`)
+- Modify: `src/components/alumna/reservar/salon.tsx`, `src/components/alumna/reservar/lugar-panel.tsx`
+- Modify: `src/app/alumna/alumna.css` (`a-sacude`)
+- Test: `tests/alumna-clase.test.ts`, `tests/e2e/reservar.alumna.ts`
+
+- [ ] **Step 1: La nota en dos renglones, prueba que falla.** En `tests/alumna-clase.test.ts`, en «todo libre: el sugerido es el del centro y puede reservar», agregar al `toMatchObject`:
+
+```ts
+      notaLineas: ['Llega 10 minutos antes.', 'Cancela sin costo hasta 6 horas antes.'],
+```
+
+Run: `P test tests/alumna-clase.test.ts`
+Expected: FAIL (`notaLineas` no existe).
+
+- [ ] **Step 2: `notaLineas`.** En `src/lib/alumna/clase.ts`, en el tipo `Clase`, abajo de `nota`:
+
+```ts
+  /** La misma nota, una frase por renglón (Elegir lugar la pinta en dos renglones; spec, sección 5). */
+  notaLineas: [string, string];
+```
+
+y en el `return` de `loadClase`, abajo de `nota: notaClase(rules),`:
+
+```ts
+    notaLineas: (({ llega, cancela }) => [llega, cancela] as [string, string])(notaPartes(rules)),
+```
+
+Run: `P test tests/alumna-clase.test.ts` → PASS.
+
+- [ ] **Step 3: Las pruebas de navegador piden lo cerrado.** En `tests/e2e/reservar.alumna.ts`:
+
+En «si alguien le gana el lugar mientras confirma, elige otro», cambiar las líneas 75 y 76 por:
+
+```ts
+      // Lectura 22: el aviso va dentro del salón, en dos renglones; el que le ganaron dice «Ocupado».
+      const salon = p.getByRole('region', { name: 'El salón' });
+      await expect(salon.getByRole('alert')).toContainText('Alguien acaba de tomar ese lugar.');
+      await expect(salon.getByRole('alert')).toContainText('Elige otro.');
+      await expect(p.getByRole('button', { name: `Reformer ${n}, se acaba de ocupar` })).toBeDisabled();
+      await expect(salon.getByText('Ocupado', { exact: true })).toBeVisible();
+      await expect(salon.getByText(/^Elegiste el reformer/)).toHaveCount(0);
+```
+
+En «si le ganan el último lugar…», cambiar el nombre de la prueba por `'si le ganan el último lugar, el salón se queda lleno y la manda al horario'` y la línea 121 por:
+
+```ts
+      await expect(p.getByRole('region', { name: 'El salón' }).getByRole('alert')).toHaveText('Alguien tomó el último lugar y la clase se llenó.');
+      await expect(p.getByText('No se usó ninguna clase de tu paquete.')).toBeVisible();
+      await expect(p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { name: /, libre$/ })).toHaveCount(0);
+```
+
+(las líneas 122 a 127 se quedan: «Ver el horario» con el foco y sin botón de reservar).
 
 Avisar al usuario (puerto 3100) y correr:
 
 Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora reservar`
-Expected: FAIL solo si la prueba ya pide lo del dibujo; si el dibujo no cambia el texto ni el flujo, PASS.
+Expected: FAIL en «Lugar tomado» y «Clase llena» (el aviso todavía va fuera del salón y la llena dice «Esta clase está llena.»).
 
-- [ ] **Step 3: Pintarlo como el dibujo.** En `src/components/alumna/reservar/lugar-panel.tsx` (`LugarCuerpo`), cambiar el `ANotice` de `r.tomado` por lo que dibujó Fable, en los dos anchos, con las piezas de la línea (sin cajas de color). Si el dibujo pide otra cosa del flujo (por ejemplo, no elegir el sugerido solo), cambiar `useReservar` y la lectura 10 de este plan.
+- [ ] **Step 4: El sacudido.** En `src/app/alumna/alumna.css`, abajo de `.a-tiembla { … }`:
 
-- [ ] **Step 4: Correr, mirar y commit.**
+```css
+/* Le ganaron el lugar: se sacude todo el salón, una vez (`l-sacude` de mas-2c.css). */
+@keyframes a-sacude {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15% {
+    transform: translateX(-5px);
+  }
+  30% {
+    transform: translateX(5px);
+  }
+  45% {
+    transform: translateX(-4px);
+  }
+  60% {
+    transform: translateX(4px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+  90% {
+    transform: translateX(2px);
+  }
+}
+.a-sacude {
+  animation: a-sacude 0.6s cubic-bezier(0.36, 0.07, 0.19, 0.97) 0.2s both;
+}
+```
 
-Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora reservar`, `P exec tsc --noEmit` y `P lint`
-Expected: PASS y sin errores. Mirar a 390 y 1440 px contra el dibujo.
+y en el bloque `@media (prefers-reduced-motion: reduce)` del final, en la primera lista (`.a-sube, .a-tiembla, .a-elige`), agregar `.a-sacude`.
+
+- [ ] **Step 5: El salón.** En `src/components/alumna/reservar/salon.tsx`:
+
+Cambiar los imports y `Props`:
+
+```tsx
+import { Check, Info, User } from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { Seat } from '@/lib/alumna/clase';
+import { cn } from '@/lib/utils';
+import { CamaSvg } from './cama';
+
+type Props = {
+  seats: Seat[];
+  chosen: string | null;
+  onChoose: (id: string) => void;
+  disabled?: boolean;
+  /** El reformer que le acaban de ganar: dice «Ocupado» en tierra (lectura 22). */
+  recien?: string | null;
+  /** Cuántas veces le han ganado el lugar: cada vez que sube, el salón se sacude una vez. */
+  sacude?: number;
+  /** Lo que va abajo de los reformers en lugar de «Elegiste el reformer N» (el aviso de lugar tomado). */
+  aviso?: ReactNode;
+};
+
+/** El aviso dentro del salón: al centro, ícono y letra en tierra, sin línea (`.nota.err.sin-l`). Una frase por renglón. */
+export function SalonAviso({ lineas }: { lineas: string[] }) {
+  return (
+    <p role="alert" className="flex w-full items-center justify-center gap-2 text-center text-sm leading-normal text-em [text-wrap:balance]">
+      <Info aria-hidden className="size-[18px] shrink-0" strokeWidth={1.6} />
+      <span>
+        {lineas.map((l) => (
+          <span key={l} className="block">
+            {l}
+          </span>
+        ))}
+      </span>
+    </p>
+  );
+}
+```
+
+Cambiar la firma, el `<section>` y el estado de cada reformer:
+
+```tsx
+export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude = 0, aviso }: Props) {
+  const number = seats.find((s) => s.id === chosen && s.free)?.number;
+  return (
+    // `key`: cada vez que le ganan el lugar se vuelve a montar y el sacudido corre otra vez.
+    <section
+      key={sacude}
+      aria-label="El salón"
+      className={cn('flex flex-col items-center gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:gap-3.5 lg:px-3', sacude > 0 && 'a-sacude')}
+    >
+```
+
+En el `map`, el estado y su texto:
+
+```tsx
+          const estado = !s.free ? (s.id === recien ? 'recien' : 'tomado') : s.id === chosen ? 'tuyo' : 'libre';
+          const ocupado = estado === 'tomado' || estado === 'recien';
+```
+
+y en el botón: `aria-label={`Reformer ${s.number}, ${estado === 'recien' ? 'se acaba de ocupar' : estado === 'tomado' ? 'ocupado' : estado === 'tuyo' ? 'el tuyo' : 'libre'}`}`, `disabled={ocupado || disabled}`; el número: `estado === 'tuyo' ? <Check …/> : ocupado ? <User …/> : s.number` con el color `ocupado ? 'text-ink/45'`; y el renglón de abajo:
+
+```tsx
+              <span aria-hidden className={cn(estado === 'recien' && 'font-medium whitespace-nowrap text-em')}>
+                {estado === 'recien' ? 'Ocupado' : estado === 'tomado' ? ' ' : estado === 'tuyo' ? 'Tuyo' : 'Libre'}
+              </span>
+```
+
+Al final, el renglón «Elegiste…» cede su lugar al aviso:
+
+```tsx
+      {aviso ??
+        (number ? (
+          <p className="text-sm leading-[1.45] text-(--a-txt2)">
+            Elegiste el <b className="font-medium text-ink">reformer {number}</b>
+          </p>
+        ) : null)}
+```
+
+- [ ] **Step 6: Reservar carga, el aviso dentro del salón y el último lugar.** En `src/components/alumna/reservar/lugar-panel.tsx`:
+
+En `useReservar`, abajo de `const [tomado, setTomado] = useState(false);`:
+
+```ts
+  /** El reformer que le acaban de ganar (lectura 22) y cuántas veces ha pasado (cada una sacude el salón). */
+  const [recien, setRecien] = useState<string | null>(null);
+  const [sacude, setSacude] = useState(0);
+```
+
+en la rama `if (r.data.kind === 'tomado')`, antes de `setSeats`:
+
+```ts
+        setRecien(chosen);
+        setSacude((n) => n + 1);
+```
+
+y el `return` del hook: `return { seats, chosen, choose, tomado, llena, recien, sacude, error, offline, pending: pending || hecha, reservar };`
+
+En `LugarCuerpo`:
+- `const closed = clase.closed;` (la llena por carrera ya no es `closed`: el salón se queda, lectura 22). El `useEffect` del foco sigue igual (`r.llena`).
+- El salón y la nota:
+
+```tsx
+  const aviso = r.llena ? <SalonAviso lineas={['Alguien tomó el último lugar y la clase se llenó.']} /> : r.tomado ? <SalonAviso lineas={['Alguien acaba de tomar ese lugar.', 'Elige otro.']} /> : undefined;
+  return (
+    <>
+      <Salon seats={r.seats} chosen={r.chosen} onChoose={r.choose} disabled={r.pending || r.llena} recien={r.recien} sacude={r.sacude} aviso={aviso} />
+      <ANotice icon={Clock}>
+        {clase.notaLineas.map((l) => (
+          <span key={l} className="block">
+            {l}
+          </span>
+        ))}
+      </ANotice>
+      {r.error ? <ANotice tone="error">{r.error}</ANotice> : null}
+      <div className="flex flex-col items-center gap-2 pt-3 lg:pt-0">
+        {r.llena ? (
+          <>
+            <Link ref={salida} href={horarioHref(clase.date, coach)} className={aButton({ block: true })}>
+              Ver el horario
+            </Link>
+            <small className="text-sm leading-[21px] text-(--a-txt2)">No se usó ninguna clase de tu paquete.</small>
+          </>
+        ) : clase.credit.kind === 'ok' ? (
+          <>
+            <AButton block loading={r.pending} disabled={!r.chosen} onClick={r.reservar} failed={r.offline} aria-describedby={r.offline ? fallaId : undefined}>
+              {r.pending ? 'Reservando…' : `Reservar el lugar ${number ?? ''}`}
+            </AButton>
+            {r.offline ? <ASinInternet id={fallaId} /> : null}
+            <small className="text-sm leading-[21px] text-(--a-txt2)">{clase.credit.line}</small>
+          </>
+        ) : (
+          // El botón apagado: igual que hoy (lo cambia la tarea 21).
+          <>
+            <AButton block disabled>
+              Reservar el lugar {number ?? ''}
+            </AButton>
+            <div className="flex w-full items-center justify-between gap-3">
+              <span className="text-sm text-(--a-txt2)">{clase.credit.text}</span>
+              {clase.credit.paquetes ? (
+                <Link href="/paquetes" className={aButton({ variant: 'outline', size: 'sm' })}>
+                  Ver paquetes
+                </Link>
+              ) : null}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+```
+
+  Importar `SalonAviso` de `./salon`. El bloque `if (closed) { … }` se queda como está (lo cambia la tarea 22); quitar de él el `aria-describedby`/`avisoId` solo si `tsc` o el lint lo piden.
+
+- [ ] **Step 7: Correr y mirar.** Avisar al usuario (puerto 3100).
+
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora reservar`, `P test tests/alumna-clase.test.ts`, `P exec tsc --noEmit` y `P lint`
+Expected: PASS y sin errores.
+
+Mirar a 390 y 1440 px contra el grupo A del artifact: el aviso al centro y en dos renglones dentro del salón; «Ocupado» en tierra; el salón se sacude una vez (quieto con «reducir movimiento»); «Reservando…» con su aro; la nota de llegada en dos renglones también en la hoja normal.
+
+- [ ] **Step 8: Commit.**
 
 ```bash
-git add src/components/alumna/reservar/lugar-panel.tsx tests/e2e/reservar.alumna.ts
-git commit -m "Alumnas: lugar tomado, como lo dibujó Fable"
+git add src/lib/alumna/clase.ts src/components/alumna/reservar/salon.tsx src/components/alumna/reservar/lugar-panel.tsx src/app/alumna/alumna.css tests/alumna-clase.test.ts tests/e2e/reservar.alumna.ts
+git commit -m "Alumnas: lugar tomado como se cerró (el salón se sacude, «Ocupado» en tierra, el aviso dentro del salón y el último lugar), «Reservando…» y la nota en dos renglones"
 ```
 
 ---
 
-### Task 17: La pestaña Paquetes — **pendiente de Fable**
+### Task 17: La pestaña Paquetes
 
-**No se programa sin su dibujo.** La pestaña Paquetes del 2 solo enseña paquetes y precios (spec, sección 5, «Paquetes»): las tarjetas de la web con el recomendado en carbón y su sello, el precio por clase y las notas de abajo («Antes de venir», «Si no puedes ir», «Si viajas»), sin botones de comprar; la clase muestra solo a quien no ha tomado clase (lectura 18). Está en la primera pasada de pantallas compartidas (`PENDIENTES-FABLE.md`, sección 3), porque el 3 le agrega comprar. **Elige tu plan y Elige tu paquete** (renglones 5 y 17 de computadora; 96FYU…) son la compra del 3: sirven de referencia visual (tarjetas, recomendado en grande, «crece y los demás se apagan»), pero no se programan aquí.
+Dibujo: grupo B del artifact («Paquetes», celular y computadora; controles «Cómo está su paquete», «Los paquetes que vende el estudio» y «Quién la ve»). Usa la lectura de la tarea 18 (`loadTuPaquete`, y `Plan` con `ficha`, `ritmo`, `por`, `detalle`, `incluye` y `perClassLabel`). «Ver movimientos» abre su pantalla en la tarea 20. Spec, sección 5, «Paquetes».
 
-- [ ] **Step 1: ¿Ya está el dibujo?** Buscar el dibujo de Paquetes de Fable (celular y computadora). Si no está, preguntarle al usuario si se espera o si se programa con lo de abajo (las piezas de los precios de la tarea 11), y no seguir sin su respuesta.
+- **Celular:** el boleto arriba, sin título; «Sin contratos, sin permanencia» y «Más clases» (o «Elige tu paquete»); la lista; «Bueno saber» en una tarjeta con los tres.
+- **Computadora:** al centro, «Paquetes», las fichas «¿Cuántas clases quieres?», el elegido en grande y «Lo que te sale cada clase». A la derecha, «Tu paquete» y «Bueno saber».
+- **El recomendado** lleva su sello tierra y no va en carbón, en toda la app. Eso cambia también la tira de precios del horario sin cuenta.
 
-- [ ] **Step 2: Pruebas de navegador, que fallan.** Crear `tests/e2e/paquetes.alumna.ts`:
+**Files:**
+- Create: `src/components/alumna/paquetes/boleto.tsx`, `planes-lista.tsx`, `elige.tsx`, `bueno-saber.tsx`
+- Create: `src/app/alumna/(app)/paquetes/page.tsx`
+- Modify: `src/components/alumna/horario/precios.tsx` (el recomendado sin carbón)
+- Test: `tests/e2e/paquetes.alumna.ts`
+
+- [ ] **Step 1: Pruebas de navegador, que fallan.** Crear `tests/e2e/paquetes.alumna.ts`:
 
 ```ts
-import { expect, test } from '@playwright/test';
-import { ALUMNA, NUNCA, revisarAccesibilidad, visit } from './alumna-helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { ALUMNA, NUNCA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+
+/**
+ * Tu paquete: en celular, su sección arriba de la página; en computadora, la columna derecha. La página pinta las dos
+ * versiones y esconde una con CSS: `getByRole` no ve la escondida, `getByText` sí (por eso los `filter({ visible: true })`).
+ */
+const tuPaquete = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu paquete' }) : page.getByRole('region', { name: 'Tu paquete' }));
 
 test.describe('Paquetes, con quien ya tomó clase', () => {
   test.use({ storageState: ALUMNA });
 
-  test('enseña los paquetes y sus precios, sin la clase muestra y sin comprar', async ({ page }) => {
+  test('su paquete en el boleto, con «Ver movimientos» y «Congelar», y lo que vende el estudio sin comprar', async ({ page }) => {
     await visit(page, '/paquetes');
-    await expect(page.getByRole('heading', { level: 1, name: 'Paquetes' })).toBeVisible();
-    await expect(page.getByText('12 clases', { exact: true })).toBeVisible();
-    await expect(page.getByText('Recomendado')).toBeVisible();
-    await expect(page.getByText('Clase muestra')).toHaveCount(0);
+    const tu = tuPaquete(page);
+    await expect(tu.getByText(/^clases? te queda/)).toBeVisible();
+    await expect(tu.getByText(/^de 12 · vence \d+ \w+$/)).toBeVisible();
+    await expect(tu.getByRole('link', { name: 'Ver movimientos' })).toHaveAttribute('href', '/paquetes?ver=movimientos');
+    await expect(tu.getByRole('link', { name: 'Congelar' })).toHaveAttribute('href', '/congelar');
+    await expect(page.getByText('Bueno saber', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('Si viajas', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Comprar/ })).toHaveCount(0);
-    await expect(page.getByText('Si viajas')).toBeVisible();
+    await expect(page.getByText('Clase muestra')).toHaveCount(0);
+    if (esComputadora(page)) {
+      const fichas = page.getByRole('radiogroup', { name: '¿Cuántas clases quieres?' });
+      // Abre con el recomendado elegido.
+      await expect(fichas.getByRole('radio', { checked: true })).toHaveCount(1);
+      await expect(page.getByText('Recomendado').filter({ visible: true })).toBeVisible();
+      await fichas.getByRole('radio', { name: '16 clases' }).click();
+      await expect(fichas.getByRole('radio', { name: '16 clases' })).toBeChecked();
+      await expect(page.getByRole('heading', { name: 'Para venir 2 o 3 veces por semana.' })).toBeVisible();
+      await expect(page.getByText('Lo que te sale cada clase')).toBeVisible();
+    } else {
+      await expect(page.getByRole('heading', { name: 'Más clases' })).toBeVisible();
+      await expect(page.getByText('12 clases', { exact: true }).filter({ visible: true })).toBeVisible();
+    }
     await revisarAccesibilidad(page);
   });
 });
 
-test.describe('Paquetes, con quien nunca ha tomado clase', () => {
+test.describe('Paquetes, con quien nunca ha tenido paquete', () => {
   test.use({ storageState: NUNCA });
 
-  test('también enseña la clase muestra', async ({ page }) => {
+  test('«Aún sin paquete», sin pie, y sale la clase muestra', async ({ page }) => {
     await visit(page, '/paquetes');
-    await expect(page.getByText('Clase muestra')).toBeVisible();
+    const tu = tuPaquete(page);
+    await expect(tu.getByText('Aún sin paquete')).toBeVisible();
+    await expect(tu.getByText('Elige el tuyo')).toBeVisible();
+    await expect(tu.getByRole('link', { name: 'Ver movimientos' })).toHaveCount(0);
+    if (esComputadora(page)) await expect(page.getByRole('radio', { name: 'Clase muestra' })).toBeVisible();
+    else {
+      await expect(page.getByRole('heading', { name: 'Elige tu paquete' })).toBeVisible();
+      await expect(page.getByText('Clase muestra', { exact: true }).filter({ visible: true })).toBeVisible();
+    }
+    await revisarAccesibilidad(page);
   });
 });
 ```
+
+Si los nombres o precios de `scripts/e2e-prepare.ts` (los de `seed-data.ts`) no traen «16 clases» con 45 días, ajustar la ficha y la frase de la prueba a un paquete que sí esté, sin cambiar lo que prueba.
 
 Avisar al usuario (puerto 3100) y correr:
 
 Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora paquetes`
 Expected: FAIL: `/paquetes` responde 404.
 
-- [ ] **Step 3: Las tarjetas en lista.** En `src/components/alumna/horario/precios.tsx`, `PlanCards` recibe además `lista?: boolean` (en celular, una debajo de otra y a lo ancho, como `paquetes` de `cel2`):
+- [ ] **Step 2: El boleto.** Crear `src/components/alumna/paquetes/boleto.tsx` (`boleto2` con talón carbón y `pase-pie` de `mas-comp2.css`; medidas: tarjeta de radio 20, talón de 96 px de ancho con el número de 44 px y «CLASES» en 10 px espaciado, línea punteada marfil a la derecha del talón, renglones de 20 px de aire; el pie de 48 px con una línea fina arriba y entre los dos botones):
 
-- la firma pasa a `export function PlanCards({ plans, lista = false, className }: { plans: Plan[]; lista?: boolean; className?: string })`;
-- en el `<ul>`: con `lista`, `flex-col overflow-visible px-0 snap-none` en lugar de `snap-x snap-mandatory overflow-x-auto px-6` (con `cn`, el que llega después gana);
-- en cada `<li>`: con `lista`, `w-full` en lugar de `w-[232px]`, y el recomendado en carbón también en celular (`bg-ink text-background` sin `lg:`), como pide la spec para Paquetes.
+```tsx
+import { CalendarDays, List, Snowflake } from 'lucide-react';
+import Link from 'next/link';
+import { ANotice } from '@/components/alumna/notice';
+import type { PieAccion, TuPaqueteVista } from '@/lib/alumna/tu-paquete';
+import { cn } from '@/lib/utils';
 
-- [ ] **Step 4: La página.** Crear `src/app/alumna/(app)/paquetes/page.tsx`:
+/** El ∞ del diseño (`INF` de mas-comp.js). */
+export function Infinito({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 24" aria-hidden className={cn('h-5 w-10 fill-none stroke-current [stroke-width:2.2]', className)}>
+      <path d="M24 12c-3.5-5-6.5-7.5-10.5-7.5a7.5 7.5 0 0 0 0 15c4 0 7-2.5 10.5-7.5zm0 0c3.5 5 6.5 7.5 10.5 7.5a7.5 7.5 0 0 0 0-15c-4 0-7 2.5-10.5 7.5z" />
+    </svg>
+  );
+}
+
+const ICONO: Record<PieAccion['id'], typeof List> = { movimientos: List, congelar: Snowflake, quitar: Snowflake, solicitud: Snowflake };
+
+/**
+ * Tu paquete (`tuPaq` de mas-2c.js): el boleto con el talón carbón, los paquetes si son varios, el pie con lo que
+ * puede hacer y, abajo, el aviso de la solicitud en revisión o del paquete que empieza otro día. Solo pinta: los
+ * textos salen de `tuPaqueteVista` (tarea 18).
+ */
+export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
+  const v = vista;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="overflow-hidden rounded-[20px] bg-(--a-card) shadow-(--a-card-shadow)">
+        <div aria-label={v.aria} role="group" className="flex items-stretch gap-4">
+          <span
+            aria-hidden
+            className={cn(
+              "relative flex w-24 shrink-0 flex-col items-center justify-center gap-0.5 bg-ink px-2.5 py-3 text-background after:absolute after:inset-y-2 after:-right-px after:border-r-2 after:border-dashed after:border-(--a-card) after:content-['']",
+              v.apagado && '[&>b]:opacity-45',
+            )}
+          >
+            {v.big === null ? <Infinito /> : <b className="font-heading text-[44px] leading-none font-normal">{v.big}</b>}
+            <i className="text-[10px] font-semibold tracking-[.15em] uppercase not-italic opacity-75">{v.unidad}</i>
+          </span>
+          <span aria-hidden className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-5 pr-5 text-[17px] leading-[1.3]">
+            <b className="font-medium">{v.titulo}</b>
+            <span className="flex flex-wrap items-center gap-[5px] text-sm text-(--a-txt2)">
+              {v.copo ? <Snowflake className="size-3.5 text-[#557a96]" strokeWidth={1.8} /> : null}
+              {v.sub}
+              {v.acento ? <b className="font-medium text-em">{v.acento}</b> : null}
+            </span>
+          </span>
+        </div>
+        {v.renglones.length > 0 ? (
+          <>
+            <ul className="flex flex-col px-5 pt-0.5">
+              {v.renglones.map((r) => (
+                <li key={`${r.titulo}-${r.sub}`} className="flex items-baseline justify-between gap-3 border-t border-(--a-hair) py-2.5">
+                  <b className="font-medium">{r.titulo}</b>
+                  <span className="text-sm text-(--a-txt2)">{r.sub}</span>
+                </li>
+              ))}
+            </ul>
+            {v.nota ? <p className="px-5 pb-3.5 text-sm text-(--a-txt2)">{v.nota}</p> : null}
+          </>
+        ) : null}
+        {v.pie.length > 0 ? (
+          <div className="flex border-t border-(--a-hair)">
+            {v.pie.map((a) => {
+              const Icon = ICONO[a.id];
+              return (
+                <Link key={a.id} href={a.href} className="flex min-h-12 flex-1 items-center justify-center gap-2 text-sm font-medium outline-none not-first:border-l not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background">
+                  <Icon aria-hidden className={cn('size-4', a.id !== 'movimientos' && 'text-[#557a96]')} strokeWidth={1.7} />
+                  {a.label}
+                </Link>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+      {v.aviso ? (
+        <ANotice icon={v.aviso.icono === 'copo' ? Snowflake : CalendarDays} className="-mt-1">
+          {v.aviso.texto}
+        </ANotice>
+      ) : null}
+    </div>
+  );
+}
+```
+
+  Si el dibujo pinta el copo del pie en carbón y no en azul, manda el dibujo: mirar `.pase-pie .ic` y `ic(a[0], a[2])` con la clase `copo` en `linea.css`.
+
+- [ ] **Step 3: La lista de celular y «Bueno saber».** Crear `src/components/alumna/paquetes/planes-lista.tsx` (`paqCelX`, `.pq-r` de `mas-comp.css`):
+
+```tsx
+import { Layers } from 'lucide-react';
+import type { Plan } from '@/lib/alumna/precios';
+import { cn } from '@/lib/utils';
+
+/** El sello del recomendado: tierra, sin carbón en la tarjeta (en toda la app). */
+export function Sello({ className }: { className?: string }) {
+  return <span className={cn('absolute -top-3 rounded-full bg-em px-4 py-1 text-xs leading-4 font-medium tracking-[.025em] whitespace-nowrap text-white uppercase', className)}>Recomendado</span>;
+}
+
+/** «Por ahora no hay paquetes a la venta.» (`sinPaquetes`). */
+export function SinPaquetes() {
+  return (
+    <div className="flex items-center gap-3.5 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)">
+      <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-background">
+        <Layers className="size-5" strokeWidth={1.6} />
+      </span>
+      <span className="flex flex-col gap-0.5">
+        <b className="font-medium">Por ahora no hay paquetes a la venta.</b>
+        <span className="text-sm text-(--a-txt2)">Escríbenos y te ayudamos a conseguir el tuyo.</span>
+      </span>
+    </div>
+  );
+}
+
+/** Celular: un renglón por paquete, en tarjeta. Con el 3 cada renglón abre la compra (y lleva su flecha). */
+export function PlanesLista({ plans }: { plans: Plan[] }) {
+  if (plans.length === 0) return <SinPaquetes />;
+  return (
+    <ul className="flex flex-col gap-2.5">
+      {plans.map((p) => (
+        <li key={p.id} className={cn('relative flex items-center gap-3 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)', p.recommended && 'mt-3')}>
+          {p.recommended ? <Sello className="left-4" /> : null}
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <b className="font-heading text-xl leading-6 font-normal">{p.name}</b>
+            <span className="text-sm text-(--a-txt2)">{p.detalle}</span>
+          </span>
+          <span className="flex shrink-0 flex-col items-end gap-0.5">
+            <b className="font-heading text-xl leading-6 font-normal">{p.price}</b>
+            <span className="text-sm text-(--a-txt2)">{p.por}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
+
+Crear `src/components/alumna/paquetes/bueno-saber.tsx` (`sabeTj`, `.sb-t` y `.sb-r`; los textos de `NOTAS_PQ`, con los valores de las reglas):
+
+```tsx
+import { ArrowLeftRight, Clock, Snowflake } from 'lucide-react';
+import type { BookingRules } from '@/lib/booking/rules';
+
+/** Las tres notas de Paquetes, en una tarjeta. Los números salen de las reglas, con sus casos en cero. */
+export function buenoSaber(rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cancelarHoras'>): [string, string][] {
+  const llega = rules.llegaMinutosAntes === 0 ? 'Llega puntual' : `Llega ${rules.llegaMinutosAntes} ${rules.llegaMinutosAntes === 1 ? 'minuto' : 'minutos'} antes`;
+  const cancela = rules.cancelarHoras === 0 ? 'Cancela sin costo hasta que empiece' : `Cancela sin costo hasta ${rules.cancelarHoras} ${rules.cancelarHoras === 1 ? 'hora' : 'horas'} antes`;
+  return [
+    ['Antes de venir', `${llega} y trae calcetas antiderrapantes y agua.`],
+    ['Si no puedes ir', `${cancela} y tu clase regresa a tu paquete.`],
+    ['Si viajas', 'Si viajas o te enfermas, tus días dejan de correr y tu paquete te espera.'],
+  ];
+}
+
+const ICONOS = [Clock, ArrowLeftRight, Snowflake];
+
+export function BuenoSaber({ rules }: { rules: Pick<BookingRules, 'llegaMinutosAntes' | 'cancelarHoras'> }) {
+  return (
+    <div className="rounded-[24px] bg-(--a-card) px-4 py-1 shadow-(--a-card-shadow) lg:px-[18px] lg:py-0.5">
+      {buenoSaber(rules).map(([t, p], i) => {
+        const Icon = ICONOS[i];
+        return (
+          <div key={t} className="flex gap-3.5 py-3.5 not-first:border-t not-first:border-(--a-hair)">
+            <span aria-hidden className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-background">
+              <Icon className="size-[18px]" strokeWidth={1.6} />
+            </span>
+            <span className="flex flex-col gap-0.5">
+              <b className="font-medium">{t}</b>
+              <span className="text-sm text-(--a-txt2)">{p}</span>
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+```
+
+Agregar a `tests/alumna-precios.test.ts` (ya existe; el import va arriba, con los demás):
+
+```ts
+import { buenoSaber } from '@/components/alumna/paquetes/bueno-saber';
+
+describe('Bueno saber', () => {
+  it('con las reglas de hoy y con ceros', () => {
+    expect(buenoSaber({ llegaMinutosAntes: 10, cancelarHoras: 6 })[0][1]).toBe('Llega 10 minutos antes y trae calcetas antiderrapantes y agua.');
+    expect(buenoSaber({ llegaMinutosAntes: 0, cancelarHoras: 0 })[1][1]).toBe('Cancela sin costo hasta que empiece y tu clase regresa a tu paquete.');
+  });
+});
+```
+
+- [ ] **Step 4: Elegir en computadora.** Crear `src/components/alumna/paquetes/elige.tsx` (`pgPaq2c`; `.pe-s`, `.pe-o`, `.pe-d` y `.pe-bar` de `mas-comp2.css`: fichas de 84 px de alto y radio 20 con 10 px entre ellas; la elegida en carbón; el punto tierra del recomendado arriba a la derecha; la tarjeta grande de 28 px de aire con la columna del precio de 200 px; las barras de 6 px, la elegida en tierra):
+
+```tsx
+'use client';
+
+import { Check } from 'lucide-react';
+import { useRef, useState, type KeyboardEvent } from 'react';
+import { ET } from '@/components/alumna/et';
+import type { Plan } from '@/lib/alumna/precios';
+import { cn } from '@/lib/utils';
+import { Infinito } from './boleto';
+import { Sello, SinPaquetes } from './planes-lista';
+
+/**
+ * Computadora: «¿Cuántas clases quieres?» con una ficha por paquete (el número y su nombre sin el número), el elegido en
+ * grande con «Para venir N veces por semana» y «Lo que te sale cada clase». Abre con el recomendado. Sin comprar: el 3
+ * pone «Comprar» en la tarjeta grande.
+ */
+export function PaquetesElige({ plans }: { plans: Plan[] }) {
+  const inicial = Math.max(0, plans.findIndex((p) => p.recommended));
+  const [sel, setSel] = useState(inicial);
+  const fichas = useRef<(HTMLButtonElement | null)[]>([]);
+  if (plans.length === 0) return <SinPaquetes />;
+  const p = plans[Math.min(sel, plans.length - 1)];
+  const tope = Math.max(...plans.map((x) => x.perClassCents ?? 0));
+  const columnas = plans.length > 6 ? Math.ceil(plans.length / 2) : plans.length;
+  const mover = (e: KeyboardEvent, i: number) => {
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const j = (i + d + plans.length) % plans.length;
+    setSel(j);
+    fichas.current[j]?.focus();
+  };
+  return (
+    <div className="flex flex-col gap-6">
+      <p id="cuantas" className="font-medium">
+        ¿Cuántas clases quieres?
+      </p>
+      <div role="radiogroup" aria-labelledby="cuantas" className="-mt-3 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` }}>
+        {plans.map((x, i) => {
+          const on = x === p;
+          return (
+            <button
+              key={x.id}
+              ref={(el) => {
+                fichas.current[i] = el;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={x.name}
+              tabIndex={on ? 0 : -1}
+              onClick={() => setSel(i)}
+              onKeyDown={(e) => mover(e, i)}
+              className={cn(
+                'relative flex min-h-[84px] flex-col items-center justify-center gap-0.5 rounded-[20px] bg-(--a-card) shadow-(--a-card-shadow) outline-none transition-[background-color,color,transform] duration-300 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+                on ? 'bg-ink text-background' : 'hover:-translate-y-[3px] motion-reduce:hover:translate-y-0',
+              )}
+            >
+              {x.classes === null ? <Infinito /> : <b className="font-heading text-[30px] leading-none font-normal">{x.classes}</b>}
+              <i className={cn('px-1.5 text-center text-[10px] leading-[1.35] font-semibold tracking-[.14em] uppercase not-italic', on ? 'text-background/75' : 'text-(--a-txt2)')}>{x.ficha}</i>
+              {x.recommended ? <u aria-hidden className="absolute top-2.5 right-3 size-2 rounded-full bg-em" /> : null}
+            </button>
+          );
+        })}
+      </div>
+      <section aria-live="polite" className={cn('relative grid grid-cols-[minmax(0,1fr)_200px] items-center gap-6 rounded-[24px] bg-(--a-card) p-7 shadow-(--a-card-shadow)', p.recommended && 'mt-2')}>
+        {p.recommended ? <Sello className="left-7" /> : null}
+        <div className="flex flex-col gap-2">
+          <p className={ET}>{p.name}</p>
+          <h2 className="font-heading text-[28px] leading-[1.1] tracking-normal">{`${p.ritmo ?? (p.subtitle || p.name)}.`}</h2>
+          <ul className="flex flex-col gap-2 pt-1">
+            {p.incluye.map((l) => (
+              <li key={l} className="flex items-center gap-2 text-sm text-(--a-txt2)">
+                <Check aria-hidden className="size-4 text-em-photo" strokeWidth={2.4} />
+                {l}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="flex flex-col items-end gap-1 text-right">
+          <b className="font-heading text-[32px] leading-none font-normal">{p.price}</b>
+          <span className="text-sm text-(--a-txt2)">{p.por}</span>
+          {/* El 3 pone aquí «Comprar» (`btn('sec xs w', 'Comprar')` en pgPaq2c). */}
+        </div>
+      </section>
+      <section aria-labelledby="cada-clase" className="flex flex-col gap-2.5">
+        <p id="cada-clase" className={ET}>
+          Lo que te sale cada clase
+        </p>
+        <ul className="flex flex-col gap-2">
+          {plans
+            .filter((x) => x.perClassCents)
+            .map((x) => (
+              <li key={x.id} className={cn('grid grid-cols-[110px_minmax(0,1fr)_52px] items-center gap-3 text-sm text-(--a-txt2)', x === p && 'font-medium text-ink')}>
+                <span className="truncate">{x.name}</span>
+                <i aria-hidden className="h-1.5 rounded-[3px] bg-ink/8">
+                  <b className={cn('block h-full rounded-[3px]', x === p ? 'bg-em' : 'bg-ink/30')} style={{ width: `${((x.perClassCents! / tope) * 100).toFixed(1)}%` }} />
+                </i>
+                <span className="text-right font-heading text-[15px]">{x.perClassLabel}</span>
+              </li>
+            ))}
+        </ul>
+        {plans.some((x) => x.classes === null) ? <p className="text-sm text-(--a-txt2)">El ilimitado no tiene precio por clase: depende de cuántas vengas.</p> : null}
+      </section>
+    </div>
+  );
+}
+```
+
+- [ ] **Step 5: La página.** Crear `src/app/alumna/(app)/paquetes/page.tsx`:
 
 ```tsx
 import type { Metadata } from 'next';
-import { PlanCards, TresNotas } from '@/components/alumna/horario/precios';
+import { redirect } from 'next/navigation';
+import { ET } from '@/components/alumna/et';
 import { Marca } from '@/components/alumna/marca';
+import { TuPaqueteBoleto } from '@/components/alumna/paquetes/boleto';
+import { BuenoSaber } from '@/components/alumna/paquetes/bueno-saber';
+import { PaquetesElige } from '@/components/alumna/paquetes/elige';
+import { PlanesLista } from '@/components/alumna/paquetes/planes-lista';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
-import { redirect } from 'next/navigation';
 import { hasTakenClass, loadPlans } from '@/lib/alumna/precios';
 import { getAlumna } from '@/lib/alumna/session';
+import { loadTuPaquete } from '@/lib/alumna/tu-paquete';
 import { getBookingRules } from '@/lib/booking/rules';
 
 export const metadata: Metadata = { title: 'Paquetes' };
 
 /**
- * Paquetes (spec, sección 5): solo enseña paquetes y precios. Comprar llega con el 3 (Elige tu paquete, Pago y
- * Pago listo). La clase muestra solo a quien no ha tomado clase. Sigue el dibujo de Fable (tarea 17).
+ * Paquetes (spec, sección 5; Qfe894A7… v3, grupo B): tu paquete en el boleto, con lo que puede hacer en su pie, y lo
+ * que vende el estudio, sin comprar (el 3 agrega la compra, «Regala clases» y «Actívala aquí»).
  */
 export default async function PaquetesPage() {
   const alumna = await getAlumna();
-  // Sin cuenta, primero Entrar y de regreso aquí (`requireAlumna` manda sin `volver`). Con un paso pendiente, lo hace el layout.
+  // Sin cuenta, primero Entrar y de regreso aquí. Con un paso pendiente, lo hace el layout.
   if (!alumna) redirect(`/entrar?volver=${encodeURIComponent('/paquetes')}`);
-  const [rules, taken] = await Promise.all([getBookingRules(db), hasTakenClass(db, alumna.id)]);
+  const now = new Date();
+  const [rules, taken, tu] = await Promise.all([getBookingRules(db), hasTakenClass(db, alumna.id), loadTuPaquete(db, alumna.id, now)]);
   const plans = await loadPlans(db, { trial: !taken });
+  const nada = tu.t.kind === 'sin';
   return (
-    <AppColumns>
+    <AppColumns
+      railLabel="Tu paquete"
+      railDesktopOnly
+      rail={
+        <>
+          <section aria-labelledby="rail-paquete" className="flex flex-col gap-3">
+            <h2 id="rail-paquete" className={ET}>
+              Tu paquete
+            </h2>
+            <TuPaqueteBoleto vista={tu.vista} />
+          </section>
+          {/* El 3 pone aquí «Regala clases» y «¿Te regalaron una? Actívala aquí» (`regala2c`). */}
+          <section aria-labelledby="rail-saber" className="flex flex-col gap-3">
+            <h2 id="rail-saber" className={ET}>
+              Bueno saber
+            </h2>
+            <BuenoSaber rules={rules} />
+          </section>
+        </>
+      }
+    >
       <Marca className="lg:hidden" />
-      <header className="flex flex-col gap-2">
-        <p className="text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">Sin contratos, sin permanencia</p>
-        <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">Paquetes</h1>
+      <header className="hidden flex-col gap-1.5 lg:flex">
+        <p className={ET}>Sin contratos, sin permanencia</p>
+        <h1 className="font-heading text-[40px] leading-[1.1] tracking-[-0.025em]">Paquetes</h1>
       </header>
-      {/* El 3 agrega aquí comprar: cada tarjeta lleva a Elige tu paquete y Pago. */}
-      <PlanCards plans={plans} lista className="lg:grid lg:grid-cols-3 lg:pt-3.5" />
-      <TresNotas llega={rules.llegaMinutosAntes} cancelar={rules.cancelarHoras} pausa={rules.pausaDiasMax} className="pt-2" />
+      <h1 className="sr-only lg:hidden">Paquetes</h1>
+      <section aria-label="Tu paquete" className="lg:hidden">
+        <TuPaqueteBoleto vista={tu.vista} />
+      </section>
+      <section aria-labelledby="mas-clases" className="flex flex-col gap-3 lg:hidden">
+        <div className="flex flex-col gap-1">
+          <p className={ET}>Sin contratos, sin permanencia</p>
+          <h2 id="mas-clases" className="font-heading text-[28px] leading-[1.1] tracking-normal">
+            {nada ? 'Elige tu paquete' : 'Más clases'}
+          </h2>
+        </div>
+        {/* El 3 hace que cada renglón abra la compra. */}
+        <PlanesLista plans={plans} />
+      </section>
+      {/* El 3 pone aquí «Para alguien más · Regala clases» (`regalaT`). */}
+      <section aria-labelledby="saber" className="flex flex-col gap-3 lg:hidden">
+        <h2 id="saber" className={ET}>
+          Bueno saber
+        </h2>
+        <BuenoSaber rules={rules} />
+      </section>
+      <div className="hidden lg:block">
+        <PaquetesElige plans={plans} />
+      </div>
     </AppColumns>
   );
 }
 ```
 
-Si el dibujo de Fable es distinto, manda el dibujo: se cambian el encabezado, la forma de las tarjetas y las notas, con las mismas piezas.
+  Si `revisarAccesibilidad` se queja de dos `h1`, quitar el `sr-only` y dejar un solo `h1` con `className="sr-only lg:not-sr-only …"`.
+
+- [ ] **Step 6: El recomendado sin carbón, también en el horario sin cuenta.** En `src/components/alumna/horario/precios.tsx`, en `PlanCards`, quitar `p.recommended && 'lg:bg-ink lg:text-background lg:shadow-[0_8px_40px_rgb(44_44_44/0.25)]'` del `<li>` y los `p.recommended && 'lg:text-background/60'`, `'lg:bg-white/10'`, `'lg:text-background/80'` y `'lg:bg-em-photo/30 lg:text-background'` de sus piezas; el sello se queda. Cambiar el comentario: «El recomendado lleva su sello tierra y no va en carbón, en toda la app (`CORRECCIONES-CODIGO.md`, sección D).»
+
+- [ ] **Step 7: Correr, mirar y commit.** Avisar al usuario (puerto 3100).
+
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora paquetes horario`, `P test`, `P exec tsc --noEmit` y `P lint`
+Expected: PASS y sin errores.
+
+Mirar a 390 y 1440 px contra el grupo B del artifact, con «Cómo está su paquete» en sus nueve casos (se arman en local con `P reservas:paquete` y las fechas a mano, o con una prueba de capturas) y «Los paquetes que vende el estudio» con «ninguno» (vaciar `visible` en local).
+
+```bash
+git add "src/app/alumna/(app)/paquetes" src/components/alumna/paquetes src/components/alumna/horario/precios.tsx tests/e2e/paquetes.alumna.ts tests/alumna-precios.test.ts
+git commit -m "Alumnas: la pestaña Paquetes como se cerró (tu paquete en el boleto con su pie, la lista en celular, las fichas con nombre en computadora y Bueno saber); el recomendado sin carbón en toda la app"
+```
+
+---
+
+### Task 18: La lectura de Paquetes
+
+Lo que pinta el boleto en cada caso (spec, sección 5, «Paquetes»; lecturas 23 y 24) y lo que le falta a `Plan` para las fichas y la lista. Usa `loadPausas` del 2d (`src/lib/alumna/congelar.ts`), que ya dice si un paquete está en pausa o tiene una solicitud en revisión.
+
+**Files:**
+- Create: `src/lib/alumna/tu-paquete.ts`
+- Modify: `src/lib/alumna/precios.ts` (`Plan`, `planFrom`, `ritmo`, `fichaNombre`)
+- Test: `tests/alumna-tu-paquete.test.ts`, `tests/alumna-precios.test.ts`
+
+- [ ] **Step 1: Pruebas que fallan, de `Plan`.** `tests/alumna-precios.test.ts` ya existe, con `const tipo = { … }` (un objeto) y su import de `@/lib/alumna/precios`:
+  - sumar `fichaNombre` y `ritmo` a ese import (no repetir `planFrom`);
+  - en «un paquete de varias clases dice cuánto sale cada una», el primer `toEqual(...)` pasa a `toMatchObject(...)` (el plan gana campos nuevos);
+  - agregar al final del archivo:
+
+```ts
+/** Un tipo de paquete de prueba, a partir del `tipo` de arriba. */
+const tipoDe = (o: Partial<typeof tipo> & { classes?: number | null }) => ({ ...tipo, ...o });
+
+describe('para qué alcanza un paquete (F5)', () => {
+  it.each([
+    [8, 30, 'Para venir 2 veces por semana'],
+    [12, 30, 'Para venir 3 veces por semana'],
+    [16, 45, 'Para venir 2 o 3 veces por semana'],
+    [4, 15, 'Para venir 2 veces por semana'],
+    [2, 30, 'Para venir 1 vez por semana'],
+    [null, 30, 'Para venir las veces que quieras'],
+    [1, 30, null],
+  ] as const)('%s clases en %s días', (classes, dias, texto) => {
+    expect(ritmo(classes, dias)).toBe(texto);
+  });
+});
+
+describe('el nombre de cada ficha (F6)', () => {
+  it.each([
+    ['8 clases', 8, 'clases'],
+    ['8 clases de mañana', 8, 'clases de mañana'],
+    ['Clase muestra', 1, 'muestra'],
+    ['Clase suelta', 1, 'suelta'],
+    ['Ilimitado', null, 'sin límite'],
+    ['Ilimitado de tres meses', null, 'de tres meses'],
+  ] as const)('%s', (name, classes, ficha) => {
+    expect(fichaNombre(name, classes)).toBe(ficha);
+  });
+});
+
+describe('lo que trae cada plan para Paquetes', () => {
+  it('uno de clases', () => {
+    expect(planFrom(tipoDe({}))).toMatchObject({ classes: 8, ficha: 'clases', ritmo: 'Para venir 2 veces por semana', por: '$181 por clase', detalle: 'Vigencia 30 días', incluye: ['8 clases de Reformer', 'Vigencia 30 días'], perClassCents: 18125, perClassLabel: '$181' });
+  });
+  it('la clase muestra y el Ilimitado', () => {
+    expect(planFrom(tipoDe({ name: 'Clase muestra', classes: 1, priceCents: 15000, subtitle: 'Tu primera clase', isTrial: true }))).toMatchObject({ ficha: 'muestra', ritmo: null, por: 'una clase', detalle: 'Tu primera clase', perClassCents: 15000, perClassLabel: '$150' });
+    expect(planFrom(tipoDe({ name: 'Ilimitado', classes: null, priceCents: 340000 }))).toMatchObject({ ficha: 'sin límite', ritmo: 'Para venir las veces que quieras', por: 'sin límite', perClassCents: null, perClassLabel: null });
+  });
+});
+```
+
+Run: `P test tests/alumna-precios.test.ts`
+Expected: FAIL (`ritmo` y `fichaNombre` no existen).
+
+- [ ] **Step 2: `Plan` con lo de Paquetes.** En `src/lib/alumna/precios.ts`:
+
+En el tipo `Plan`, abajo de `trial`:
+
+```ts
+  /** Vacío = ilimitado. */
+  classes: number | null;
+  subtitle: string;
+  /** El nombre de la ficha de computadora: el del paquete sin su número (F6). */
+  ficha: string;
+  /** «Para venir 2 veces por semana», o null con una sola clase (F5). */
+  ritmo: string | null;
+  /** A la derecha del precio en Paquetes: «$181 por clase», «una clase» o «sin límite». */
+  por: string;
+  /** Abajo del nombre en la lista de celular: la vigencia, o el subtítulo con una sola clase. */
+  detalle: string;
+  /** Las palomitas de la tarjeta grande de computadora, todas («8 clases de Reformer», «Vigencia 30 días»). */
+  incluye: string[];
+  /** Lo que sale cada clase, en centavos, para las barras; null en el Ilimitado. */
+  perClassCents: number | null;
+  /** El mismo, escrito: «$181». */
+  perClassLabel: string | null;
+```
+
+Abajo de `formatMXN`:
+
+```ts
+/**
+ * Para qué alcanza (F5): las clases entre las semanas de vigencia. Parte decimal menor a 0.3, hacia abajo; mayor a
+ * 0.7, hacia arriba; en medio, «N o N+1». Ilimitado: «las veces que quieras». Una sola clase: null.
+ */
+export function ritmo(classes: number | null, validityDays: number): string | null {
+  if (classes === null) return 'Para venir las veces que quieras';
+  if (classes < 2) return null;
+  const r = classes / (validityDays / 7);
+  const a = Math.floor(r);
+  const f = r - a;
+  let v = f < 0.3 ? [a] : f > 0.7 ? [a + 1] : [a, a + 1];
+  if (v[0] < 1) v = [1];
+  const veces = v.length > 1 ? `${v[0]} o ${v[1]} veces` : v[0] === 1 ? '1 vez' : `${v[0]} veces`;
+  return `Para venir ${veces} por semana`;
+}
+
+/** El nombre de la ficha (F6): sin su número; «Clase muestra» → «muestra»; «Ilimitado» → «sin límite». */
+export function fichaNombre(name: string, classes: number | null): string {
+  let s = name.replace(/^\d+\s*/, '');
+  if (classes === 1) s = s.replace(/^clase\s+/i, '');
+  if (classes === null) s = s.replace(/^ilimitado\s*/i, '') || 'sin límite';
+  return s;
+}
+```
+
+En `planFrom`, la base gana los campos nuevos. Reemplazar el cuerpo por:
+
+```ts
+export function planFrom(t: PlanType): Plan {
+  const vigencia = `Vigencia ${t.validityDays} ${t.validityDays === 1 ? 'día' : 'días'}`;
+  const perClassCents = t.classes === null || t.classes <= 0 ? null : Math.round(t.priceCents / t.classes);
+  const base = {
+    id: t.id,
+    key: t.key,
+    name: t.name,
+    price: formatMXN(t.priceCents),
+    recommended: t.recommended,
+    trial: t.isTrial,
+    classes: t.classes,
+    subtitle: t.subtitle,
+    ficha: fichaNombre(t.name, t.classes),
+    ritmo: ritmo(t.classes, t.validityDays),
+    por: t.classes === null ? 'sin límite' : t.classes === 1 ? 'una clase' : perClassCents ? `${formatMXN(perClassCents)} por clase` : vigencia,
+    detalle: t.classes === 1 ? t.subtitle || vigencia : vigencia,
+    perClassCents,
+    perClassLabel: perClassCents ? formatMXN(perClassCents) : null,
+  };
+  // Lo que ya dice abajo del precio no se repite en las palomitas de la tira del horario (`lines`); `incluye` las lleva todas.
+  const plan = (mi: string, incluye: string[]): Plan => ({ ...base, mi, lines: incluye.filter((l) => l !== mi), incluye });
+  if (t.classes === null) return plan(t.subtitle || 'Clases ilimitadas', ['Clases ilimitadas', vigencia]);
+  if (t.classes === 1) return plan(t.subtitle || vigencia, ['1 clase de Reformer', t.subtitle || vigencia]);
+  // Un tipo sin clases (dato mal capturado) no saca precio por clase: va como la clase suelta, sin «1 clase».
+  if (t.classes <= 0) return plan(t.subtitle || vigencia, [vigencia]);
+  return plan(`${formatMXN(t.priceCents / t.classes)} por clase`, [`${t.classes} clases de Reformer`, vigencia]);
+}
+```
+
+Run: `P test tests/alumna-precios.test.ts tests/alumna-horario.test.ts` → PASS (las pruebas viejas de `planFrom` siguen: `mi` y `lines` no cambian).
+
+- [ ] **Step 3: Pruebas que fallan, de tu paquete.** Crear `tests/alumna-tu-paquete.test.ts`:
+
+```ts
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import type { Pausa } from '@/lib/alumna/congelar';
+import { loadTuPaquete, tuPaquete, tuPaqueteVista } from '@/lib/alumna/tu-paquete';
+import type { PackageView } from '@/lib/booking/decide';
+import { grantPackage } from '@/lib/booking/packages';
+import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+
+const HOY = '2026-11-30';
+const rules = { venceAvisoDias: 5 };
+const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-15', expiresOn: '2026-12-30', balance: 7, pauses: [], ...o });
+const pausa = (from: string, to: string): Pausa => ({ estado: 'pausa', requestId: 'r', from, to, vence: '2026-12-30', reservas: [] });
+const revision = (from: string, to: string): Pausa => ({ estado: 'revision', requestId: 'r', from, to, dias: 8, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-07', reservas: [] });
+const vista = (pkgs: PackageView[], pz: [string, Pausa][] = []) => tuPaqueteVista(tuPaquete(pkgs, new Map(pz), HOY, rules), HOY);
+const ids = (v: ReturnType<typeof vista>) => v.pie.map((a) => a.id);
+
+describe('tu paquete en el boleto', () => {
+  it('le quedan 7 de 8', () => {
+    const v = vista([pkg({})]);
+    expect(v).toMatchObject({ big: 7, unidad: 'clases', titulo: 'clases te quedan', sub: 'de 8 · vence 30 dic', acento: null, aviso: null, resumen: 'Te quedan 7 de 8 · vence 30 dic' });
+    expect(ids(v)).toEqual(['movimientos', 'congelar']);
+  });
+
+  it('por vencer: la fecha cambia por «vence en 5 días», en tierra', () => {
+    expect(vista([pkg({ balance: 2, expiresOn: '2026-12-05' })])).toMatchObject({ big: 2, sub: 'de 8 · ', acento: 'vence en 5 días' });
+    expect(vista([pkg({ balance: 2, expiresOn: '2026-12-01' })]).acento).toBe('vence mañana');
+    expect(vista([pkg({ balance: 2, expiresOn: HOY })]).acento).toBe('vence hoy');
+  });
+
+  it('Ilimitado', () => {
+    expect(vista([pkg({ classes: null, balance: 0 })])).toMatchObject({ big: null, unidad: 'sin límite', titulo: 'Paquete ilimitado', sub: 'vence 30 dic', resumen: 'Ilimitado · vence 30 dic' });
+  });
+
+  it('en pausa: «Sigue» el día después de la pausa, con el copo y «Quitar la pausa»', () => {
+    const v = vista([pkg({})], [['p1', pausa('2026-11-28', '2026-12-15')]]);
+    expect(v).toMatchObject({ big: 7, titulo: 'clases, en pausa', sub: 'Sigue el 16 dic', copo: true, apagado: true, resumen: 'En pausa · sigue el 16 dic' });
+    expect(v.pie.map((a) => [a.label, a.href])).toEqual([
+      ['Ver movimientos', '/paquetes?ver=movimientos'],
+      ['Quitar la pausa', '/paquetes?quitar=pausa'],
+    ]);
+  });
+
+  it('una pausa aceptada que todavía no empieza: el boleto igual, y el pie ya ofrece quitarla (lectura 23)', () => {
+    const v = vista([pkg({})], [['p1', pausa('2026-12-08', '2026-12-15')]]);
+    expect(v).toMatchObject({ titulo: 'clases te quedan', copo: false });
+    expect(ids(v)).toEqual(['movimientos', 'quitar']);
+  });
+
+  it('con una solicitud en revisión: el aviso abajo y «Ver mi solicitud»', () => {
+    const v = vista([pkg({})], [['p1', revision('2026-12-08', '2026-12-15')]]);
+    expect(v.aviso).toEqual({ icono: 'copo', texto: 'Pediste congelarlo del 8 al 15 de diciembre. Te avisamos en cuanto el estudio lo acepte.' });
+    expect(v.pie.map((a) => [a.label, a.href])).toEqual([
+      ['Ver movimientos', '/paquetes?ver=movimientos'],
+      ['Ver mi solicitud', '/mis-clases'],
+    ]);
+    expect(vista([pkg({})], [['p1', revision('2026-11-28', '2026-12-03')]]).aviso!.texto).toBe('Pediste congelarlo del 28 de noviembre al 3 de diciembre. Te avisamos en cuanto el estudio lo acepte.');
+  });
+
+  it('se le terminó: «Se terminó», solo «Ver movimientos»', () => {
+    const v = vista([pkg({ balance: 0 })]);
+    expect(v).toMatchObject({ big: 0, titulo: 'clases te quedan', sub: 'Se terminó', resumen: 'Tu paquete se terminó' });
+    expect(ids(v)).toEqual(['movimientos']);
+    expect(vista([pkg({ expiresOn: '2026-11-20' })]).sub).toBe('Se terminó');
+  });
+
+  it('nunca ha tenido: «Aún sin paquete · Elige el tuyo», sin pie', () => {
+    const v = vista([]);
+    expect(v).toMatchObject({ big: 0, titulo: 'Aún sin paquete', sub: 'Elige el tuyo', pie: [] });
+  });
+
+  it('dos paquetes a la vez: la suma, uno por renglón y cuál se usa primero', () => {
+    const v = vista([pkg({ balance: 2, expiresOn: '2026-12-12' }), pkg({ id: 'p2', classes: 12, balance: 12, startsOn: HOY, expiresOn: '2027-01-11' })]);
+    expect(v).toMatchObject({ big: 14, titulo: 'clases te quedan', sub: 'en 2 paquetes', nota: 'Se usan primero las que vencen antes.', resumen: 'Te quedan 14 en 2 paquetes' });
+    expect(v.renglones).toEqual([
+      { titulo: '2 de 8 clases', sub: 'vencen el 12 dic' },
+      { titulo: '12 de 12 clases', sub: 'vencen el 11 ene' },
+    ]);
+    expect(ids(v)).toEqual(['movimientos', 'congelar']);
+  });
+
+  it('empieza otro día: «clases te esperan», el aviso con la fecha y solo «Ver movimientos»', () => {
+    const v = vista([pkg({ balance: 8, startsOn: '2026-12-07', expiresOn: '2027-01-06' })]);
+    expect(v).toMatchObject({ big: 8, titulo: 'clases te esperan', sub: 'Empieza el 7 dic' });
+    expect(v.aviso).toEqual({ icono: 'cal', texto: 'Empieza el lunes 7 de diciembre. Ya puedes apartar clases de ese día en adelante.' });
+    expect(ids(v)).toEqual(['movimientos']);
+  });
+});
+
+describe('tu paquete, desde la base', () => {
+  let db: Db;
+  beforeEach(async () => {
+    db = await createTestDb();
+  });
+
+  it('lee sus paquetes y sus pausas', async () => {
+    await makeStudio(db);
+    const sofia = await makeStudent(db);
+    expect((await loadTuPaquete(db, sofia, at(HOY, '09:00'))).t).toEqual({ kind: 'sin' });
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at(HOY, '09:00'));
+    const { vista: v } = await loadTuPaquete(db, sofia, at(HOY, '09:00'));
+    expect(v).toMatchObject({ big: 12, titulo: 'clases te quedan', sub: 'de 12 · vence 30 dic' });
+  });
+});
+```
+
+(`createTestDb` no trae tipos de paquete: los pone `makeStudio`, solo `muestra`, `12`, `3` e `ilimitado`, todos de 30 días. Importar `makeStudio` de `./helpers/booking`.)
+
+Run: `P test tests/alumna-tu-paquete.test.ts`
+Expected: FAIL (el módulo no existe).
+
+- [ ] **Step 4: `tu-paquete.ts`.** Crear `src/lib/alumna/tu-paquete.ts`:
+
+```ts
+import type { DbOrTx } from '@/db';
+import { loadPackages } from '@/lib/booking/core';
+import type { PackageView } from '@/lib/booking/decide';
+import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
+import { addDays, dayMonth, daysBetween, studioDate } from '@/lib/booking/time';
+import { loadPausas, type Pausa } from './congelar';
+import { MESES, weekdayDateLabel } from './fechas';
+
+/*
+ * Tu paquete, como lo pinta el boleto de Paquetes (spec, sección 5; `tuPaq` y `PAQ` del diseño). Solo lee. Vigente es
+ * `expiresOn >= hoy` (como el saldo); «con clases» es Ilimitado o saldo mayor a cero.
+ */
+
+type Uno = { quedan: number | null; de: number | null; empieza: string; vence: string; venceEnDias: number | null };
+export type TuPaquete =
+  | { kind: 'sin' }
+  | { kind: 'terminado' }
+  | (Uno & { kind: 'uno'; pausa: { from: string; to: string; ya: boolean } | null; revision: { from: string; to: string } | null })
+  | { kind: 'varios'; quedan: number; ilimitado: boolean; paquetes: Pick<Uno, 'quedan' | 'de' | 'vence'>[] };
+
+export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today: string, rules: Pick<BookingRules, 'venceAvisoDias'>): TuPaquete {
+  if (pkgs.length === 0) return { kind: 'sin' };
+  const vivos = pkgs
+    .filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0))
+    .sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || a.startsOn.localeCompare(b.startsOn));
+  if (vivos.length === 0) return { kind: 'terminado' };
+  const quedan = (p: PackageView) => (p.classes === null ? null : p.balance);
+  if (vivos.length > 1) {
+    return {
+      kind: 'varios',
+      quedan: vivos.reduce((n, p) => n + (p.classes === null ? 0 : p.balance), 0),
+      ilimitado: vivos.some((p) => p.classes === null),
+      paquetes: vivos.map((p) => ({ quedan: quedan(p), de: p.classes, vence: p.expiresOn })),
+    };
+  }
+  const p = vivos[0];
+  const pz = pausas.get(p.id);
+  const dias = daysBetween(today, p.expiresOn);
+  return {
+    kind: 'uno',
+    quedan: quedan(p),
+    de: p.classes,
+    empieza: p.startsOn,
+    vence: p.expiresOn,
+    venceEnDias: p.startsOn <= today && dias <= rules.venceAvisoDias ? dias : null,
+    pausa: pz?.estado === 'pausa' ? { from: pz.from, to: pz.to, ya: pz.from <= today } : null,
+    revision: pz?.estado === 'revision' ? { from: pz.from, to: pz.to } : null,
+  };
+}
+
+export type PieAccion = { id: 'movimientos' | 'congelar' | 'quitar' | 'solicitud'; label: string; href: string };
+export type TuPaqueteVista = {
+  /** El número del talón; null = ∞. */
+  big: number | null;
+  /** Abajo del número: «clases», «clase» o «sin límite». */
+  unidad: string;
+  titulo: string;
+  sub: string;
+  /** Lo que va en tierra después de `sub` («vence en 5 días»). */
+  acento: string | null;
+  /** El copo junto a `sub` (en pausa). */
+  copo: boolean;
+  /** El número apagado (en pausa). */
+  apagado: boolean;
+  /** Con varios paquetes: uno por renglón. */
+  renglones: { titulo: string; sub: string }[];
+  nota: string | null;
+  /** Abajo del boleto: la solicitud en revisión o el paquete que empieza otro día. */
+  aviso: { icono: 'copo' | 'cal'; texto: string } | null;
+  pie: PieAccion[];
+  /** Abajo del título de «Ver movimientos»: «Te quedan 7 de 8 · vence 30 dic». */
+  resumen: string;
+  /** Lo que dice el lector de pantalla del boleto. */
+  aria: string;
+};
+
+const MOV: PieAccion = { id: 'movimientos', label: 'Ver movimientos', href: '/paquetes?ver=movimientos' };
+const CONGELAR: PieAccion = { id: 'congelar', label: 'Congelar', href: '/congelar' };
+/** La hoja «¿Quitamos la pausa?» es del 2d: se abre en esta dirección (ver «Pendientes que deja este paquete»). */
+const QUITAR: PieAccion = { id: 'quitar', label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' };
+const SOLICITUD: PieAccion = { id: 'solicitud', label: 'Ver mi solicitud', href: '/mis-clases' };
+
+const clases = (n: number) => (n === 1 ? 'clase' : 'clases');
+const venceEn = (n: number) => (n === 0 ? 'vence hoy' : n === 1 ? 'vence mañana' : `vence en ${n} días`);
+
+/** «del 8 al 15 de diciembre»; en meses distintos, «del 28 de noviembre al 3 de diciembre». */
+export function rangoLargo(from: string, to: string): string {
+  const [, m1, d1] = from.split('-').map(Number);
+  const [, m2, d2] = to.split('-').map(Number);
+  return m1 === m2 ? `del ${d1} al ${d2} de ${MESES[m2 - 1]}` : `del ${d1} de ${MESES[m1 - 1]} al ${d2} de ${MESES[m2 - 1]}`;
+}
+
+const vacia: Pick<TuPaqueteVista, 'acento' | 'copo' | 'apagado' | 'renglones' | 'nota' | 'aviso'> = { acento: null, copo: false, apagado: false, renglones: [], nota: null, aviso: null };
+
+/** Los textos del boleto (`PAQ` de mas-comp.js y mas-2c.js) y lo que lleva su pie (F2). */
+export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
+  const armar = (v: Omit<TuPaqueteVista, 'aria'>): TuPaqueteVista => ({ ...v, aria: `Tu paquete: ${v.big === null ? 'ilimitado' : `${v.big} ${v.titulo}`}, ${v.sub}${v.acento ?? ''}` });
+  switch (t.kind) {
+    case 'sin':
+      return armar({ ...vacia, big: 0, unidad: 'clases', titulo: 'Aún sin paquete', sub: 'Elige el tuyo', pie: [], resumen: '' });
+    case 'terminado':
+      return armar({ ...vacia, big: 0, unidad: 'clases', titulo: 'clases te quedan', sub: 'Se terminó', pie: [MOV], resumen: 'Tu paquete se terminó' });
+    case 'varios': {
+      const n = t.paquetes.length;
+      return armar({
+        ...vacia,
+        big: t.ilimitado ? null : t.quedan,
+        unidad: t.ilimitado ? 'sin límite' : clases(t.quedan),
+        titulo: t.ilimitado ? 'Paquete ilimitado' : `${clases(t.quedan)} te ${t.quedan === 1 ? 'queda' : 'quedan'}`,
+        sub: t.ilimitado ? `y ${n - 1} ${n - 1 === 1 ? 'paquete' : 'paquetes'} más` : `en ${n} paquetes`,
+        renglones: t.paquetes.map((p) => ({
+          titulo: p.quedan === null ? 'Ilimitado' : `${p.quedan} de ${p.de} ${clases(p.de!)}`,
+          sub: `${p.quedan === null || p.quedan === 1 ? 'vence' : 'vencen'} el ${dayMonth(p.vence)}`,
+        })),
+        nota: 'Se usan primero las que vencen antes.',
+        pie: [MOV, CONGELAR],
+        resumen: t.ilimitado ? `Ilimitado y ${n - 1} ${n - 1 === 1 ? 'paquete' : 'paquetes'} más` : `Te quedan ${t.quedan} en ${n} paquetes`,
+      });
+    }
+    case 'uno': {
+      const il = t.quedan === null;
+      const big = t.quedan;
+      const unidad = il ? 'sin límite' : clases(t.quedan!);
+      if (t.empieza > today) {
+        return armar({
+          ...vacia,
+          big,
+          unidad,
+          titulo: il ? 'Paquete ilimitado' : `${clases(t.quedan!)} te ${t.quedan === 1 ? 'espera' : 'esperan'}`,
+          sub: `Empieza el ${dayMonth(t.empieza)}`,
+          aviso: { icono: 'cal', texto: `Empieza el ${weekdayDateLabel(t.empieza)}. Ya puedes apartar clases de ese día en adelante.` },
+          pie: [MOV],
+          resumen: `Empieza el ${dayMonth(t.empieza)} · vence ${dayMonth(t.vence)}`,
+        });
+      }
+      if (t.pausa?.ya) {
+        const sigue = dayMonth(addDays(t.pausa.to, 1));
+        return armar({
+          ...vacia,
+          big,
+          unidad,
+          titulo: il ? 'Ilimitado, en pausa' : `${clases(t.quedan!)}, en pausa`,
+          sub: `Sigue el ${sigue}`,
+          copo: true,
+          apagado: true,
+          pie: [MOV, QUITAR],
+          resumen: `En pausa · sigue el ${sigue}`,
+        });
+      }
+      const acento = t.venceEnDias === null ? null : venceEn(t.venceEnDias);
+      const fecha = acento ? '' : `vence ${dayMonth(t.vence)}`;
+      return armar({
+        ...vacia,
+        big,
+        unidad,
+        titulo: il ? 'Paquete ilimitado' : `${clases(t.quedan!)} te ${t.quedan === 1 ? 'queda' : 'quedan'}`,
+        sub: il ? fecha || '' : `de ${t.de} · ${fecha}`,
+        acento,
+        aviso: t.revision ? { icono: 'copo', texto: `Pediste congelarlo ${rangoLargo(t.revision.from, t.revision.to)}. Te avisamos en cuanto el estudio lo acepte.` } : null,
+        pie: [MOV, t.pausa ? QUITAR : t.revision ? SOLICITUD : CONGELAR],
+        resumen: il ? `Ilimitado · vence ${dayMonth(t.vence)}` : `Te quedan ${t.quedan} de ${t.de} · vence ${dayMonth(t.vence)}`,
+      });
+    }
+  }
+}
+
+/** Tu paquete de hoy, con sus textos. */
+export async function loadTuPaquete(db: DbOrTx, studentId: string, now: Date): Promise<{ t: TuPaquete; vista: TuPaqueteVista }> {
+  const today = studioDate(now);
+  const [pkgs, pausas, rules] = await Promise.all([loadPackages(db, studentId), loadPausas(db, studentId, now), getBookingRules(db)]);
+  const t = tuPaquete(pkgs, pausas, today, rules);
+  return { t, vista: tuPaqueteVista(t, today) };
+}
+```
+
+  Ojo con el «por vencer» del Ilimitado: `sub` queda vacío y el acento lo dice todo («vence en 5 días»). Si la prueba de la línea `de 8 · ` pide el espacio final, se queda así: el acento va pegado en el diseño (`'de 8 · '` y `<b class="acn">`).
+
+Run: `P test tests/alumna-tu-paquete.test.ts tests/alumna-precios.test.ts`, `P exec tsc --noEmit` y `P lint`
+Expected: PASS y sin errores.
+
+- [ ] **Step 5: Commit.**
+
+```bash
+git add src/lib/alumna/tu-paquete.ts src/lib/alumna/precios.ts tests/alumna-tu-paquete.test.ts tests/alumna-precios.test.ts
+git commit -m "Alumnas: la lectura de Paquetes (tu paquete en sus nueve casos y su pie) y lo que le falta a cada plan (ritmo, nombre de la ficha, precio por clase)"
+```
+
+---
+
+### Task 19: La lectura de «Ver movimientos»
+
+Todo lo que sumó o restó clases, por paquete (F4; spec, sección 5, «Ver movimientos»; lectura 25). Los movimientos ya están en `credit_movement` (2a), con su reserva; la pausa sale de `freeze_request`.
+
+**Files:**
+- Create: `src/lib/alumna/movimientos.ts`
+- Test: `tests/alumna-movimientos.test.ts`
+
+- [ ] **Step 1: Pruebas que fallan.** Crear `tests/alumna-movimientos.test.ts`:
+
+```ts
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { freezeRequest } from '@/db/schema';
+import { loadMovimientos } from '@/lib/alumna/movimientos';
+import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
+import { cancelClass } from '@/lib/booking/class-cancel';
+import { grantPackage } from '@/lib/booking/packages';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+
+describe('Ver movimientos', () => {
+  const NOW = at('2026-11-30', '07:12');
+  let db: Db;
+  let studio: Studio;
+  let sofia: string;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    studio = await makeStudio(db);
+    sofia = await makeStudent(db);
+  });
+
+  const reservar = async (date: string, time: string, now = NOW) => {
+    const cls = await makeClass(db, studio, date, time);
+    return (await book(db, alumna(sofia), { studentId: sofia, classId: cls }, now)).bookingId;
+  };
+
+  it('sin paquetes, nada', async () => {
+    expect(await loadMovimientos(db, sofia, NOW)).toEqual({ grupos: [] });
+  });
+
+  it('lo que recibió, lo que reservó y lo que regresó, lo más nuevo arriba', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    await reservar('2026-11-30', '10:00');
+    const tarde = await reservar('2026-12-01', '08:00');
+    const aTiempo = await reservar('2026-12-02', '18:00');
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: aTiempo, expected: 'a_tiempo' }, at('2026-11-30', '08:00'));
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: tarde, expected: 'tarde' }, at('2026-12-01', '07:00'));
+
+    const { grupos } = await loadMovimientos(db, sofia, at('2026-12-01', '07:30'));
+    expect(grupos).toHaveLength(1);
+    expect(grupos[0]).toMatchObject({ titulo: 'Paquete de 12 clases', derecha: 'te quedan 10', anterior: null });
+    expect(grupos[0].filas.map((f) => [f.titulo, f.delta, f.regreso])).toEqual([
+      ['Cancelaste tarde', null, false],
+      ['Cancelaste a tiempo', 1, true],
+      ['Reservaste una clase', -1, false],
+      ['Reservaste una clase', -1, false],
+      ['Reservaste una clase', -1, false],
+      ['Recibiste tu paquete de 12 clases', 12, false],
+    ]);
+    expect(grupos[0].filas[0].detalle).toBe('Hoy, 8:00 AM · esa clase no regresa');
+    expect(grupos[0].filas[1].detalle).toBe('Mié 2 dic, 6:00 PM · regresó a tu paquete');
+    expect(grupos[0].filas[5].detalle).toBe('Te lo registró el estudio · vence el 30 dic');
+    // `cuando` sale de `created_at`, que pone la base con su hora real (no la `now` de la prueba): solo su forma.
+    for (const f of grupos[0].filas) expect(f.cuando).toMatch(/^(Hoy|\d{1,2} [a-z]{3})$/);
+  });
+
+  it('el estudio canceló la clase: regresó', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const cls = await makeClass(db, studio, '2026-12-01', '09:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await cancelClass(db, { kind: 'sistema' }, { classId: cls }, NOW);
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    expect(g.filas[0]).toMatchObject({ titulo: 'El estudio canceló una clase', delta: 1, regreso: true });
+  });
+
+  it('un Ilimitado no lleva números', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: 'ilimitado' }, NOW);
+    await reservar('2026-11-30', '10:00');
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    expect(g).toMatchObject({ titulo: 'Paquete ilimitado', derecha: 'sin límite' });
+    expect(g.filas.map((f) => [f.titulo, f.delta])).toEqual([
+      ['Reservaste una clase', null],
+      ['Recibiste tu paquete ilimitado', null],
+    ]);
+  });
+
+  it('la pausa aceptada sale de su solicitud', async () => {
+    const p = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at('2026-11-15', '09:00'));
+    await db.insert(freezeRequest).values({ packageId: p, studentId: sofia, fromDate: '2026-11-28', toDate: '2026-12-15', reason: 'viaje', status: 'aceptada', decidedAt: at('2026-11-27', '12:00') });
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    // El `alta` lleva la hora real de la base, así que aquí no se prueba su lugar en la lista: solo los dos de la pausa, en su orden.
+    const pausa = g.filas.filter((f) => f.icono === 'pausa');
+    expect(pausa.map((f) => [f.titulo, f.detalle, f.cuando])).toEqual([
+      ['Tu paquete entró en pausa', 'Hasta el 15 dic · tus días no corren', '28 nov'],
+      ['El estudio aceptó tu solicitud', 'Congelar del 28 nov al 15 dic', '27 nov'],
+    ]);
+  });
+
+  it('el paquete anterior va aparte, cerrado, y solo el último', async () => {
+    const viejo = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: 'muestra' }, at('2026-11-01', '09:00'));
+    await reservar('2026-11-02', '10:00', at('2026-11-01', '10:00'));
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const { grupos } = await loadMovimientos(db, sofia, NOW);
+    expect(grupos.map((g) => g.titulo)).toEqual(['Paquete de 12 clases', 'Clase muestra']);
+    expect(grupos[1]).toMatchObject({ id: viejo, derecha: null });
+    // El día sale de su último movimiento, que lleva la hora real de la base.
+    expect(grupos[1].anterior).toMatch(/^1 clase · la terminaste el \d{1,2} [a-z]{3}$/);
+  });
+
+  it('cambiar de clase sale una sola vez, sin número', async () => {
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const b = await reservar('2026-12-01', '08:00');
+    const otra = await makeClass(db, studio, '2026-12-02', '08:00');
+    const { moveBooking } = await import('@/lib/booking/move');
+    await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId: b, toClassId: otra }, NOW);
+    const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
+    expect(g.filas.map((f) => [f.titulo, f.delta])).toEqual([
+      ['Cambiaste de clase', null],
+      ['Reservaste una clase', -1],
+      ['Recibiste tu paquete de 12 clases', 12],
+    ]);
+    expect(g.filas[0].detalle).toMatch(/^Ahora: Mié 2 dic, 8:00 AM con /);
+  });
+});
+```
+
+Antes de correr, confirmar los nombres: `grep -n "export async function" src/lib/booking/cancel.ts src/lib/booking/class-cancel.ts src/lib/booking/move.ts` y la forma de su entrada (`cancelBooking` con `expected`, `cancelClass` con `classId`, `moveBooking` con `toClassId`). Si alguno se llama distinto, cambiar solo la prueba. `createTestDb` no trae tipos de paquete: los pone `makeStudio`, solo `muestra`, `12`, `3` e `ilimitado`, todos de 30 días (`tests/helpers/booking.ts`). El paquete anterior es la clase muestra: con `3` le quedarían 2 clases y saldría en uso.
+
+Run: `P test tests/alumna-movimientos.test.ts`
+Expected: FAIL (el módulo no existe).
+
+- [ ] **Step 2: `movimientos.ts`.** Crear `src/lib/alumna/movimientos.ts`:
+
+```ts
+import { and, asc, eq } from 'drizzle-orm';
+import type { DbOrTx } from '@/db';
+import { booking, classSession, creditMovement, freezeRequest, studentPackage, teamMember } from '@/db/schema';
+import { coachShortName } from '@/lib/booking/coach-name';
+import { loadPackages } from '@/lib/booking/core';
+import { dayLabelShort, dayMonth, studioDate, studioInstant, studioTime, timeLabel } from '@/lib/booking/time';
+
+/*
+ * «Ver movimientos» (F4; spec, sección 5): todo lo que sumó o restó clases, por paquete, lo más nuevo arriba
+ * (lectura 25). Solo lee. Los movimientos son de `credit_movement` (2a); la pausa, de su solicitud aceptada.
+ */
+
+export type IconoMov = 'paquete' | 'reserva' | 'regreso' | 'tarde' | 'pausa' | 'ajuste' | 'cambio';
+export type FilaMov = { id: string; icono: IconoMov; titulo: string; detalle: string; /** Solo lo que cambió; null si no cambió nada. */ delta: number | null; /** En tierra: lo que regresó a su paquete. */ regreso: boolean; cuando: string };
+export type GrupoMov = {
+  id: string;
+  titulo: string;
+  /** «te quedan 7» o «sin límite»; null si ya terminó. */
+  derecha: string | null;
+  /** «8 clases · lo terminaste el 27 nov» si es el paquete anterior (va cerrado); null si está en uso. */
+  anterior: string | null;
+  filas: FilaMov[];
+};
+export type Movimientos = { grupos: GrupoMov[] };
+
+const clasesDe = (n: number) => `${n} ${n === 1 ? 'clase' : 'clases'}`;
+
+export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date): Promise<Movimientos> {
+  const today = studioDate(now);
+  const pkgs = await loadPackages(db, studentId);
+  if (pkgs.length === 0) return { grupos: [] };
+  const info = await db
+    .select({ id: studentPackage.id, name: studentPackage.name, createdAt: studentPackage.createdAt })
+    .from(studentPackage)
+    .where(eq(studentPackage.studentId, studentId));
+  const nombre = new Map(info.map((p) => [p.id, p]));
+
+  const movs = await db
+    .select({
+      id: creditMovement.id,
+      packageId: creditMovement.packageId,
+      delta: creditMovement.delta,
+      reason: creditMovement.reason,
+      bookingId: creditMovement.bookingId,
+      createdAt: creditMovement.createdAt,
+      date: classSession.localDate,
+      startsAt: classSession.startsAt,
+      coach: teamMember.name,
+    })
+    .from(creditMovement)
+    .leftJoin(booking, eq(booking.id, creditMovement.bookingId))
+    .leftJoin(classSession, eq(classSession.id, booking.classId))
+    .leftJoin(teamMember, eq(teamMember.id, classSession.coachId))
+    .where(eq(creditMovement.studentId, studentId))
+    .orderBy(asc(creditMovement.createdAt));
+  const pausas = await db
+    .select({ id: freezeRequest.id, packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate, decidedAt: freezeRequest.decidedAt })
+    .from(freezeRequest)
+    .where(and(eq(freezeRequest.studentId, studentId), eq(freezeRequest.status, 'aceptada')));
+
+  // Cambiar de clase deja dos `cambio`: el que suelta la vieja (+1) y el que toma la nueva (−1). Sale solo el que
+  // toma la nueva, que es el primer movimiento de su reserva (lectura 25).
+  const primero = new Map<string, string>();
+  for (const m of movs) if (m.bookingId && !primero.has(m.bookingId)) primero.set(m.bookingId, m.id);
+
+  const cuando = (d: Date) => (studioDate(d) === today ? 'Hoy' : dayMonth(studioDate(d)));
+  const clase = (m: (typeof movs)[number], conCoach: boolean) => {
+    if (!m.date || !m.startsAt) return 'Una clase';
+    const dia = m.date === today ? `Hoy, ${timeLabel(studioTime(m.startsAt))}` : `${dayLabelShort(m.date)}, ${timeLabel(studioTime(m.startsAt))}`;
+    return conCoach && m.coach ? `${dia} con ${coachShortName(m.coach)}` : dia;
+  };
+
+  type Con = FilaMov & { at: number; packageId: string };
+  const filas: Con[] = [];
+  for (const m of movs) {
+    const pkg = pkgs.find((p) => p.id === m.packageId)!;
+    const il = pkg.classes === null;
+    const d = m.delta === 0 ? null : m.delta;
+    const base = { id: m.id, packageId: m.packageId, at: m.createdAt.getTime(), cuando: cuando(m.createdAt), regreso: false };
+    const regreso = (titulo: string): Con => ({ ...base, icono: 'regreso', titulo, detalle: il ? clase(m, true) : `${clase(m, false)} · regresó a tu paquete`, delta: d, regreso: !il });
+    switch (m.reason) {
+      case 'alta': {
+        const n = nombre.get(m.packageId)!.name;
+        const titulo = il ? 'Recibiste tu paquete ilimitado' : pkg.classes === 1 ? `Recibiste tu ${n.toLowerCase()}` : `Recibiste tu paquete de ${clasesDe(pkg.classes!)}`;
+        filas.push({ ...base, icono: 'paquete', titulo, detalle: `Te lo registró el estudio · vence el ${dayMonth(pkg.expiresOn)}`, delta: d });
+        break;
+      }
+      case 'reserva':
+        filas.push({ ...base, icono: 'reserva', titulo: 'Reservaste una clase', detalle: clase(m, true), delta: d });
+        break;
+      case 'cambio':
+        if (m.bookingId && primero.get(m.bookingId) === m.id) filas.push({ ...base, icono: 'cambio', titulo: 'Cambiaste de clase', detalle: `Ahora: ${clase(m, true)}`, delta: null });
+        break;
+      case 'cancelacion':
+        filas.push(regreso('Cancelaste a tiempo'));
+        break;
+      case 'cancelacion_tarde':
+        filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · esa clase no regresa`, delta: null });
+        break;
+      case 'clase_cancelada':
+        filas.push(regreso('El estudio canceló una clase'));
+        break;
+      case 'pausa':
+        filas.push(regreso('Tu pausa regresó una clase'));
+        break;
+      case 'devolucion':
+        filas.push({ ...base, icono: 'regreso', titulo: 'El estudio te regresó una clase', detalle: m.date ? clase(m, false) : 'Te la regresó el estudio', delta: d, regreso: !il && (d ?? 0) > 0 });
+        break;
+      default:
+        // `ajuste`: la nota del equipo no sale (puede ser interna).
+        filas.push({ ...base, icono: 'ajuste', titulo: 'El estudio ajustó tus clases', detalle: 'Lo hizo el estudio', delta: d, regreso: !il && (d ?? 0) > 0 });
+    }
+  }
+  for (const p of pausas) {
+    if (p.decidedAt) filas.push({ id: `${p.id}-ok`, packageId: p.packageId, at: p.decidedAt.getTime(), cuando: cuando(p.decidedAt), icono: 'pausa', titulo: 'El estudio aceptó tu solicitud', detalle: `Congelar del ${dayMonth(p.from)} al ${dayMonth(p.to)}`, delta: null, regreso: false });
+    if (p.from <= today) {
+      const inicio = studioInstant(p.from, '00:00');
+      filas.push({ id: `${p.id}-en`, packageId: p.packageId, at: inicio.getTime(), cuando: p.from === today ? 'Hoy' : dayMonth(p.from), icono: 'pausa', titulo: 'Tu paquete entró en pausa', detalle: p.to >= today ? `Hasta el ${dayMonth(p.to)} · tus días no corren` : `Hasta el ${dayMonth(p.to)}`, delta: null, regreso: false });
+    }
+  }
+
+  const enUso = (p: (typeof pkgs)[number]) => p.expiresOn >= today && (p.classes === null || p.balance > 0);
+  const creado = (id: string) => nombre.get(id)!.createdAt.getTime();
+  const usados = pkgs.filter(enUso).sort((a, b) => creado(b.id) - creado(a.id));
+  const terminados = pkgs.filter((p) => !enUso(p)).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn) || creado(b.id) - creado(a.id));
+  const grupo = (p: (typeof pkgs)[number], anterior: boolean): GrupoMov => {
+    // Lo más nuevo arriba. Dos movimientos de la misma transacción tienen la misma hora: entre ellos manda el orden
+    // en que se escribieron (el de la consulta), al revés.
+    const suyas = filas
+      .map((f, i) => [f, i] as const)
+      .filter(([f]) => f.packageId === p.id)
+      .sort(([a, i], [b, j]) => b.at - a.at || j - i)
+      .map(([f]) => f);
+    const titulo = p.classes === null ? 'Paquete ilimitado' : p.classes === 1 ? nombre.get(p.id)!.name : `Paquete de ${clasesDe(p.classes)}`;
+    let fin: string | null = null;
+    if (anterior) {
+      const ultima = suyas[0] ? studioDate(new Date(suyas[0].at)) : p.expiresOn;
+      const terminada = p.classes !== null && p.balance <= 0;
+      fin = `${p.classes === null ? 'Ilimitado' : clasesDe(p.classes)} · ${terminada ? `${p.classes === 1 ? 'la' : 'lo'} terminaste el ${dayMonth(ultima)}` : `venció el ${dayMonth(p.expiresOn)}`}`;
+    }
+    return {
+      id: p.id,
+      titulo,
+      derecha: anterior ? null : p.classes === null ? 'sin límite' : `te ${p.balance === 1 ? 'queda' : 'quedan'} ${p.balance}`,
+      anterior: fin,
+      filas: suyas.map((f): FilaMov => ({ id: f.id, icono: f.icono, titulo: f.titulo, detalle: f.detalle, delta: f.delta, regreso: f.regreso, cuando: f.cuando })),
+    };
+  };
+  return { grupos: [...usados.map((p) => grupo(p, false)), ...terminados.slice(0, 1).map((p) => grupo(p, true))] };
+}
+```
+
+  `created_at` lo pone la base con su hora real (`defaultNow()`), no la `now` de quien escribe: en producción es lo mismo; en las pruebas por eso no se compara `cuando` de los movimientos.
+
+Run: `P test tests/alumna-movimientos.test.ts`, `P exec tsc --noEmit` y `P lint`
+Expected: PASS y sin errores.
+
+- [ ] **Step 3: Commit.**
+
+```bash
+git add src/lib/alumna/movimientos.ts tests/alumna-movimientos.test.ts
+git commit -m "Alumnas: la lectura de «Ver movimientos» (por paquete, lo más nuevo arriba, la pausa de su solicitud y el paquete anterior)"
+```
+
+---
+
+### Task 20: La pantalla «Ver movimientos»
+
+Dibujo: grupo B del artifact («Ver movimientos», celular y computadora; control «Qué tiene»). Hoja que sube en celular, ventana de 560 px al centro en computadora, con Paquetes detrás. Se abre desde el pie del boleto (`/paquetes?ver=movimientos`) y se cierra de regreso a `/paquetes`.
+
+**Files:**
+- Create: `src/components/alumna/paquetes/movimientos.tsx`
+- Modify: `src/app/alumna/(app)/paquetes/page.tsx`
+- Test: `tests/e2e/paquetes.alumna.ts`
+
+- [ ] **Step 1: Prueba de navegador, que falla.** En `tests/e2e/paquetes.alumna.ts`, dentro de «Paquetes, con quien ya tomó clase»:
+
+```ts
+  test('«Ver movimientos» abre la lista y se cierra de regreso', async ({ page }) => {
+    await visit(page, '/paquetes');
+    await tuPaquete(page).getByRole('link', { name: 'Ver movimientos' }).click();
+    const hoja = page.getByRole('dialog', { name: /movimientos/ });
+    await expect(hoja.getByText('Tus movimientos.')).toBeVisible();
+    await expect(hoja.getByText(/^Te quedan \d+ de 12 · vence \d+ \w+$/)).toBeVisible();
+    await expect(hoja.getByText('Paquete de 12 clases', { exact: true })).toBeVisible();
+    await expect(hoja.getByText('Recibiste tu paquete de 12 clases')).toBeVisible();
+    await expect(hoja.getByText('Reservaste una clase').first()).toBeVisible();
+    await expect(hoja.getByText('Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.')).toBeVisible();
+    await revisarAccesibilidad(page);
+    await hoja.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page).toHaveURL(/\/paquetes$/);
+  });
+```
+
+Avisar al usuario (puerto 3100). Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora paquetes` → FAIL (no se abre nada).
+
+- [ ] **Step 2: La pantalla.** Crear `src/components/alumna/paquetes/movimientos.tsx` (`movHoja`, `.mv-*` de `mas-2c.css`: cada paquete en su tarjeta blanca de radio 24 con 16 px a los lados; renglones de 12 px de aire con una línea fina entre ellos; el ícono en un círculo de 36 px color marfil; a la derecha el número en Young Serif de 20 px, en tierra si regresó, y abajo cuándo; «Paquete anterior» como tarjeta que se abre, con su flecha que gira):
+
+```tsx
+'use client';
+
+import { ArrowLeftRight, CalendarDays, ChevronDown, Clock, Info, Layers, Snowflake, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { ET } from '@/components/alumna/et';
+import { AModal, AModalDescription, AModalTitle } from '@/components/alumna/modal';
+import { ANotice } from '@/components/alumna/notice';
+import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { ATextLink } from '@/components/alumna/text-link';
+import { useDesktop } from '@/components/alumna/use-desktop';
+import type { FilaMov, GrupoMov, IconoMov } from '@/lib/alumna/movimientos';
+import { cn } from '@/lib/utils';
+
+const ICONO: Record<IconoMov, LucideIcon> = { paquete: Layers, reserva: CalendarDays, regreso: ArrowLeftRight, tarde: Clock, pausa: Snowflake, ajuste: SlidersHorizontal, cambio: ArrowLeftRight };
+const MAX = 5;
+
+function Fila({ f }: { f: FilaMov }) {
+  const Icon = ICONO[f.icono];
+  return (
+    <li className="flex items-center gap-3 py-3 not-first:border-t not-first:border-(--a-hair)">
+      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-background">
+        <Icon className="size-[18px]" strokeWidth={1.6} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <b className="font-medium">{f.titulo}</b>
+        <span className="text-sm text-(--a-txt2)">{f.detalle}</span>
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+        {f.delta !== null ? (
+          <b className={cn('font-heading text-xl leading-none font-normal', f.regreso && 'text-em')}>
+            <span className="sr-only">{f.delta > 0 ? 'suma' : 'resta'} </span>
+            {f.delta > 0 ? `+${f.delta}` : `−${-f.delta}`}
+          </b>
+        ) : null}
+        <span className="text-sm text-(--a-txt2)">{f.cuando}</span>
+      </span>
+    </li>
+  );
+}
+
+function Lista({ filas }: { filas: FilaMov[] }) {
+  const [todas, setTodas] = useState(false);
+  const vistas = todas ? filas : filas.slice(0, MAX);
+  return (
+    <>
+      <ul className="flex flex-col rounded-[24px] bg-(--a-card) px-4 py-1 shadow-(--a-card-shadow)">
+        {vistas.map((f) => (
+          <Fila key={f.id} f={f} />
+        ))}
+      </ul>
+      {filas.length > MAX && !todas ? (
+        <ATextLink onClick={() => setTodas(true)} className="self-start pt-1 text-sm">
+          {`Ver los ${filas.length} movimientos`}
+        </ATextLink>
+      ) : null}
+    </>
+  );
+}
+
+function Grupo({ g }: { g: GrupoMov }) {
+  const [abierto, setAbierto] = useState(false);
+  if (g.anterior) {
+    return (
+      <section className="flex flex-col gap-2.5">
+        <button type="button" aria-expanded={abierto} onClick={() => setAbierto(!abierto)} className="flex w-full items-center justify-between gap-3 rounded-[24px] bg-(--a-card) px-4 py-3 text-left shadow-(--a-card-shadow) outline-none focus-visible:ring-2 focus-visible:ring-ink">
+          <span className="flex flex-col gap-0.5">
+            <span className={ET}>Paquete anterior</span>
+            <span className="text-sm text-(--a-txt2)">{g.anterior}</span>
+          </span>
+          <span aria-hidden className="grid size-9 place-items-center rounded-full bg-background">
+            <ChevronDown className={cn('size-[18px] transition-transform duration-300 motion-reduce:transition-none', abierto && 'rotate-180')} strokeWidth={1.8} />
+          </span>
+        </button>
+        {abierto ? <Lista filas={g.filas} /> : null}
+      </section>
+    );
+  }
+  return (
+    <section aria-label={g.titulo} className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <p className={ET}>{g.titulo}</p>
+        {g.derecha ? <span className="text-sm text-(--a-txt2)">{g.derecha}</span> : null}
+      </div>
+      <Lista filas={g.filas} />
+    </section>
+  );
+}
+
+function Cuerpo({ grupos }: { grupos: GrupoMov[] }) {
+  return (
+    <>
+      {grupos.map((g) => (
+        <Grupo key={g.id} g={g} />
+      ))}
+      <ANotice icon={Info}>Aquí sale cada clase que reservas o cancelas y cada paquete que recibes.</ANotice>
+    </>
+  );
+}
+
+/** «Ver movimientos» (F4): hoja en celular, ventana de 560 px en computadora. Se cierra de regreso a Paquetes. */
+export function VerMovimientos({ resumen, grupos }: { resumen: string; grupos: GrupoMov[] }) {
+  const router = useRouter();
+  const desktop = useDesktop();
+  const cerrar = () => router.replace('/paquetes', { scroll: false });
+  if (desktop) {
+    return (
+      <AModal open onClose={cerrar} className="lg:w-[560px]">
+        <div className="flex max-h-[85dvh] flex-col gap-5 overflow-y-auto px-8 pt-8 pb-6">
+          <div className="flex flex-col gap-2 pr-12">
+            <p className={ET}>Tu paquete</p>
+            <AModalTitle className="font-heading text-[28px] leading-[1.1] tracking-normal">Tus movimientos.</AModalTitle>
+            <AModalDescription className="text-(--a-txt2)">{resumen}</AModalDescription>
+          </div>
+          <Cuerpo grupos={grupos} />
+        </div>
+      </AModal>
+    );
+  }
+  return (
+    <ASheet open={desktop === false} onClose={cerrar} tall>
+      <ASheetHeader compact step={<p className={ET}>Tu paquete</p>} title="Tus movimientos." lead={resumen} />
+      <Cuerpo grupos={grupos} />
+    </ASheet>
+  );
+}
+```
+
+  Antes de escribirlo, abrir `src/components/alumna/modal.tsx` y `sheet.tsx`: el nombre accesible del diálogo debe incluir «movimientos» (la prueba lo busca así). Si `AModal` no lo toma de `AModalTitle`, pasarle `aria-label="Movimientos de tu paquete"` como lo pide su API, y lo mismo con `ASheet`.
+
+- [ ] **Step 3: La página la abre.** En `src/app/alumna/(app)/paquetes/page.tsx`: la firma pasa a `export default async function PaquetesPage({ searchParams }: { searchParams: Promise<{ ver?: string }> })`; arriba del `return`:
+
+```tsx
+  const { ver } = await searchParams;
+  // «Ver movimientos» (tarea 20): solo se lee cuando se abre. Sin paquete no hay pie, así que no se abre.
+  const movimientos = ver === 'movimientos' && tu.t.kind !== 'sin' ? await loadMovimientos(db, alumna.id, now) : null;
+```
+
+y como último hijo de `AppColumns`: `{movimientos ? <VerMovimientos resumen={tu.vista.resumen} grupos={movimientos.grupos} /> : null}`. Importar `loadMovimientos` de `@/lib/alumna/movimientos` y `VerMovimientos` de `@/components/alumna/paquetes/movimientos`. Leer antes `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/page.md` (los `searchParams` son una promesa).
+
+- [ ] **Step 4: Correr, mirar y commit.** Avisar al usuario (puerto 3100).
+
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora paquetes`, `P exec tsc --noEmit` y `P lint`
+Expected: PASS y sin errores. Mirar a 390 y 1440 px contra «Ver movimientos» con sus cinco casos.
+
+```bash
+git add src/components/alumna/paquetes/movimientos.tsx "src/app/alumna/(app)/paquetes/page.tsx" tests/e2e/paquetes.alumna.ts
+git commit -m "Alumnas: «Ver movimientos», hoja en celular y ventana en computadora"
+```
+
+---
+
+### Task 21: El botón apagado con su dato
+
+Hoy `Credit` manda la frase corta («Tu paquete vence antes de esta clase.»). El diseño pide la frase con el dato y un botón para resolverla (grupo D del artifact, «El botón apagado»; spec, sección 5; lecturas 26 y 27). `text` y `paquetes` se quedan como están (el 2e-espera los usa); se agregan `frase` y `accion`.
+
+**Files:**
+- Modify: `src/lib/alumna/clase.ts` (`Credit`, `creditFor`, `loadClase`)
+- Modify: `src/components/alumna/reservar/lugar-panel.tsx`
+- Test: `tests/alumna-clase.test.ts`, `tests/e2e/reservar.alumna.ts`
+
+- [ ] **Step 1: Pruebas que fallan.** En `tests/alumna-clase.test.ts`, cambiar el `it.each` de los siete casos por:
+
+```ts
+  const VER = { label: 'Ver paquetes', href: '/paquetes' };
+  it.each([
+    ['nunca ha tenido', [], {}, [], 'nunca', 'Todavía no tienes clases.', true, 'Todavía no tienes paquete. Elige uno y aparta este lugar.', VER],
+    ['se le acabaron', [pkg({ balance: 0 })], {}, [], 'terminado', 'Ya no te quedan clases.', true, 'Ya usaste todas tus clases. Con otro paquete apartas este lugar.', VER],
+    ['su paquete venció con clases', [pkg({ expiresOn: '2026-11-20' })], {}, [], 'terminado', 'Ya no te quedan clases.', true, 'Tu paquete venció el viernes 20. Con otro paquete apartas este lugar.', VER],
+    ['vence antes de la clase', [pkg({ expiresOn: '2026-12-01' })], {}, [], 'vence_antes', 'Tu paquete vence antes de esta clase.', true, 'Tu paquete vence el martes 1, antes de esta clase.', VER],
+    ['empieza después de la clase', [pkg({ startsOn: '2026-12-05' })], {}, [], 'empieza_despues', 'Tu paquete empieza después de esta clase.', true, 'Tu paquete empieza el sábado 5, después de esta clase.', VER],
+    ['ese día está en pausa', [pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-05' }] })], {}, [], 'pausa', 'Ese día tu paquete está en pausa.', false, 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.', { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' }],
+    ['su Ilimitado ya tiene clase ese día', [pkg({ classes: null, balance: 0 })], { p1: 1 }, ['08:00'], 'ilimitado_dia', 'Con tu Ilimitado es una clase por día.', false, 'Con tu Ilimitado va una clase por día, y el miércoles 2 ya tienes la de las 8:00 AM.', { label: 'Ver mi reserva', href: '/mis-clases' }],
+  ] as const)('%s', (_, pkgs, used, mismoDia, reason, text, paquetes, frase, accion) => {
+    expect(creditFor([...pkgs], '2026-12-02', used, rules, HOY, { mismoDia: [...mismoDia] })).toEqual({ kind: 'sin', reason, text, paquetes, frase, accion });
+  });
+
+  it('el Ilimitado de dos por día, hoy', () => {
+    const c = creditFor([pkg({ classes: null, balance: 0 })], HOY, { p1: 2 }, { ilimitadoPorDia: 2 }, HOY, { mismoDia: ['08:00', '09:00'] });
+    expect(c).toMatchObject({ frase: 'Con tu Ilimitado van 2 clases por día, y hoy ya tienes las de 8:00 y 9:00 AM.' });
+    expect(creditFor([pkg({ classes: null, balance: 0 })], HOY, { p1: 2 }, { ilimitadoPorDia: 2 }, HOY, { mismoDia: ['09:00', '18:00'] })).toMatchObject({ frase: 'Con tu Ilimitado van 2 clases por día, y hoy ya tienes las de 9:00 AM y 6:00 PM.' });
+  });
+```
+
+y en «con Ilimitado de más de una por día, lo dice con su número», el primer `toEqual` pasa a `toMatchObject({ kind: 'sin', reason: 'ilimitado_dia', text: 'Con tu Ilimitado son 2 clases por día.', paquetes: false })`.
+
+En el mismo archivo, dos pruebas de `loadClase` comparan `credit` completo y también cambian:
+- la de Lía (el Ilimitado con su clase de las 8:00): `toEqual({ kind: 'sin', reason: 'ilimitado_dia', … })` pasa a `toMatchObject({ kind: 'sin', reason: 'ilimitado_dia', text: 'Con tu Ilimitado es una clase por día.', paquetes: false, frase: 'Con tu Ilimitado va una clase por día, y hoy ya tienes la de las 8:00 AM.', accion: { label: 'Ver mi reserva', href: '/mis-clases' } })` (prueba también que `loadClase` manda las horas de ese día);
+- «sin paquete, lo dice»: `toEqual` pasa a `toMatchObject({ kind: 'sin', reason: 'nunca', text: 'Todavía no tienes clases.', paquetes: true, frase: 'Todavía no tienes paquete. Elige uno y aparta este lugar.' })`.
+
+Run: `P test tests/alumna-clase.test.ts`
+Expected: FAIL (no hay `frase` ni `accion`).
+
+- [ ] **Step 2: `Credit` con su dato.** En `src/lib/alumna/clase.ts`:
+
+```ts
+import { DIAS } from './fechas';
+// En la línea que ya existe, sumando addDays: import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
+
+/** Lo que resuelve el botón apagado: a dónde lleva su botón. */
+export type CreditAccion = { label: string; href: string };
+export type Credit =
+  /** Puede reservar. `line` va abajo del botón: «Usa 1 de tus 8 clases». */
+  | { kind: 'ok'; line: string }
+  /**
+   * No tiene clase para esa fecha (lectura 9). `text` es la frase corta (la usa el 2e-espera); `frase`, la del botón
+   * apagado, con su dato (lecturas 26 y 27); `accion`, su botón. `paquetes`: si `accion` lleva a Paquetes.
+   */
+  | { kind: 'sin'; reason: NoCreditReason; text: string; paquetes: boolean; frase: string; accion: CreditAccion };
+
+/** «miércoles 2». */
+const diaCorto = (date: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+
+/** «8:00 AM»; dos, «8:00 y 9:00 AM»; con mañana y tarde, «9:00 AM y 6:00 PM». */
+export function horasTexto(times: string[]): string {
+  const t = [...times].sort().map(timeLabel);
+  const mismo = t.every((x) => x.slice(-2) === t[0].slice(-2));
+  const partes = mismo ? [...t.slice(0, -1).map((x) => x.slice(0, -3)), t.at(-1)!] : t;
+  return partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`;
+}
+
+const VER_PAQUETES: CreditAccion = { label: 'Ver paquetes', href: '/paquetes' };
+```
+
+`creditFor` gana un último parámetro `opts: { mismoDia?: string[] } = {}` (las horas de sus clases de ese día) y, en lugar del `return` final:
+
+```ts
+  const text = noCreditText(reason, rules.ilimitadoPorDia);
+  const paquetes = reason !== 'pausa' && reason !== 'ilimitado_dia';
+  let frase: string;
+  let accion = VER_PAQUETES;
+  switch (reason) {
+    case 'nunca':
+      frase = 'Todavía no tienes paquete. Elige uno y aparta este lugar.';
+      break;
+    case 'terminado': {
+      // Lectura 26: si venció con clases sin usar, no se dice que las usó.
+      const ultimo = [...pkgs].sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
+      const sobran = ultimo.expiresOn < today && (ultimo.classes === null || ultimo.balance > 0);
+      frase = sobran ? `Tu paquete venció el ${diaCorto(ultimo.expiresOn)}. Con otro paquete apartas este lugar.` : 'Ya usaste todas tus clases. Con otro paquete apartas este lugar.';
+      break;
+    }
+    case 'vence_antes': {
+      const p = live.filter((x) => x.expiresOn < date).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
+      frase = `Tu paquete vence el ${diaCorto(p.expiresOn)}, antes de esta clase.`;
+      break;
+    }
+    case 'empieza_despues': {
+      const p = live.filter((x) => x.startsOn > date).sort((a, b) => a.startsOn.localeCompare(b.startsOn))[0];
+      frase = p ? `Tu paquete empieza el ${diaCorto(p.startsOn)}, después de esta clase.` : text;
+      break;
+    }
+    case 'pausa': {
+      const pz = live.flatMap((x) => x.pauses).find((x) => x.from <= date && date <= x.to)!;
+      // Lectura 23: la misma fecha que el boleto, el día en que sigue (el siguiente a `to`).
+      frase = `Tu paquete está en pausa y sigue el ${diaCorto(addDays(pz.to, 1))}. Quítala y reservas.`;
+      accion = { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' };
+      break;
+    }
+    default: {
+      // Lectura 27: «hoy» si la clase es de hoy; si no, el día.
+      const cuando = date === today ? 'hoy' : `el ${diaCorto(date)}`;
+      const n = rules.ilimitadoPorDia;
+      const inicio = n === 1 ? 'Con tu Ilimitado va una clase por día' : `Con tu Ilimitado van ${n} clases por día`;
+      // Sin las horas (quien llama sin `mismoDia`), sin la hora: «…y hoy ya la tienes.».
+      const horas = opts.mismoDia?.length ? horasTexto(opts.mismoDia) : null;
+      frase = horas ? `${inicio}, y ${cuando} ya tienes ${n === 1 ? 'la de las' : 'las de'} ${horas}.` : `${inicio}, y ${cuando} ya ${n === 1 ? 'la tienes' : 'las tienes'}.`;
+      accion = { label: 'Ver mi reserva', href: '/mis-clases' };
+    }
+  }
+  return { kind: 'sin', reason, text, paquetes, frase, accion };
+```
+
+  Los imports nuevos de `@/lib/booking/time` (`timeLabel`, `weekdayOf`) van en la misma línea que ya trae `studioDate` y `studioTime`.
+
+En `loadClase`, antes del `return`, las horas de sus otras clases de ese día:
+
+```ts
+  const mismoDia = (
+    await db
+      .select({ startsAt: classSession.startsAt })
+      .from(booking)
+      .innerJoin(classSession, eq(classSession.id, booking.classId))
+      .where(and(eq(booking.studentId, studentId), eq(classSession.localDate, cls.localDate), inArray(booking.status, HOLDING)))
+  ).map((r) => studioTime(r.startsAt));
+```
+
+y la línea de `credit:` pasa a `credit: creditFor(await loadPackages(db, studentId), cls.localDate, await usedThatDay(db, studentId, cls.localDate), rules, today, { mismoDia }),`.
+
+Run: `P test tests/alumna-clase.test.ts` → PASS.
+
+- [ ] **Step 3: La pantalla.** En `src/components/alumna/reservar/lugar-panel.tsx`, la rama del botón apagado (dibujo: `.ap-r`, la frase a la izquierda con `text-wrap: balance` y el botón de contorno chico a la derecha):
+
+```tsx
+          <>
+            <AButton block disabled>
+              Reservar el lugar {number ?? ''}
+            </AButton>
+            <div className="flex w-full items-center justify-between gap-3 text-left">
+              <span className="text-sm text-(--a-txt2) [text-wrap:balance]">{fijaN(clase.credit.frase)}</span>
+              <Link href={clase.credit.accion.href} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
+                {clase.credit.accion.label}
+              </Link>
+            </div>
+          </>
+```
+
+con, arriba del archivo:
+
+```ts
+/** Los números no se separan de su palabra («miércoles 2», «8:00 AM»): un espacio que no parte el renglón (`fijaN`). */
+const fijaN = (t: string) => t.replace(/ (\d)/g, ' $1');
+```
+
+(el segundo espacio es U+00A0; escribirlo como `' $1'` para que se vea). Importar `cn`.
+
+En `LugarRail`, la columna se aprieta con el botón apagado (`.pc-rail:has(.ap-r)`, 16 px entre piezas): `className={cn('flex flex-col', clase.credit.kind === 'sin' && !clase.closed ? 'gap-4' : 'gap-6')}`.
+
+- [ ] **Step 4: Las pruebas de navegador.**
+  - En `tests/e2e/reservar.alumna.ts`, «Quien nunca ha tenido paquete»: la línea 43 pasa a `await expect(p.getByText('Todavía no tienes paquete. Elige uno y aparta este lugar.')).toBeVisible();`.
+  - En `tests/e2e/sin-clases.alumna.ts`, línea 30 (Lucía, las siguientes veces): `await expect(p.getByText('Ya usaste todas tus clases. Con otro paquete apartas este lugar.')).toBeVisible();`.
+
+Avisar al usuario (puerto 3100). Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora reservar sin-clases`, `P exec tsc --noEmit` y `P lint` → PASS. Mirar a 390 y 1440 contra «El botón apagado» con sus siete frases: «miércoles 2» no se parte; en computadora cabe sin bajar.
+
+- [ ] **Step 5: Commit.**
+
+```bash
+git add src/lib/alumna/clase.ts src/components/alumna/reservar/lugar-panel.tsx tests/alumna-clase.test.ts tests/e2e/reservar.alumna.ts
+git commit -m "Alumnas: el botón apagado dice por qué con su dato y trae el botón que lo resuelve"
+```
+
+---
+
+### Task 22: La clase que ya no se puede reservar
+
+Dibujo: grupo D del artifact («La clase ya no se puede reservar», celular y computadora; control «Qué pasó con la clase»). Sin salón: un ícono en círculo, la frase al centro y un solo botón. Spec, sección 5; lectura 28. `closed` (el texto corto) se queda: lo usa el 2e-espera; se agregan `razon` y `abreEl`.
+
+**Files:**
+- Modify: `src/lib/alumna/clase.ts`
+- Create: `src/components/alumna/reservar/no-puede.tsx`, `src/components/alumna/reservar/clase-no-esta.tsx`
+- Modify: `src/components/alumna/reservar/lugar-panel.tsx`, `lugar-sheet.tsx`, `src/components/alumna/sheet.tsx` (`ASheetHeader` con `center` e `icon`)
+- Modify: `src/app/alumna/(app)/clase/[id]/page.tsx`
+- Test: `tests/alumna-clase.test.ts`, `tests/e2e/reservar.alumna.ts`
+
+- [ ] **Step 1: Pruebas que fallan.** En `tests/alumna-clase.test.ts`:
+
+En «si ya tiene lugar, lo dice»: `expect(c).toMatchObject({ closed: 'Ya tienes lugar en esta clase.', razon: 'mia', mine: 4 });`
+
+Reemplazar «llena, ya empezada o cancelada, no se puede» por:
+
+```ts
+  it('llena, ya empezada, cerrada o cancelada: su razón', async () => {
+    await fillClass(db, cls, NOW);
+    expect(await loadClase(db, cls, sofia, NOW, { storage })).toMatchObject({ closed: 'Esta clase está llena.', razon: 'llena', suggestedId: null });
+    expect(await loadClase(db, cls, sofia, at('2026-11-30', '10:05'), { storage })).toMatchObject({ closed: 'Esta clase ya empezó.', razon: 'empezo' });
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cls));
+    expect(await loadClase(db, cls, sofia, NOW, { storage })).toMatchObject({ closed: 'El estudio canceló esta clase.', razon: 'quito' });
+  });
+
+  it('con las reservas cerradas antes de empezar, «cerro»', async () => {
+    // Como `tests/booking-book.test.ts`: `createTestDb` no trae el renglón de las reglas, se inserta.
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    expect(await loadClase(db, cls, sofia, at('2026-11-30', '09:30'), { storage })).toMatchObject({ razon: 'cerro' });
+  });
+```
+
+Imports nuevos en la prueba: `setting` de `@/db/schema` (junto a `classSession`) y `BOOKING_RULES_KEY`, `DEFAULT_BOOKING_RULES` de `@/lib/booking/rules`.
+
+En «una que todavía no abre, lo dice»: `expect(await loadClase(db, masLejos, sofia, NOW, { storage })).toMatchObject({ closed: 'Esta clase se abre 7 días antes.', razon: 'abre', abreEl: '2026-12-01' });` y para `lejos`, `toMatchObject({ closed: null, razon: null, abreEl: null })`.
+
+Run: `P test tests/alumna-clase.test.ts` → FAIL.
+
+- [ ] **Step 2: `razon` y `abreEl`.** En `src/lib/alumna/clase.ts`:
+
+```ts
+/** Por qué ya no se puede reservar (lectura 28). `llena` la cambia el 2e-espera por la lista de espera. */
+export type Razon = 'empezo' | 'cerro' | 'abre' | 'quito' | 'mia' | 'llena';
+```
+
+En `Clase`, abajo de `closed`:
+
+```ts
+  /** La misma razón, para pintarla (lectura 28); null si se puede reservar. */
+  razon: Razon | null;
+  /** Con `abre`, el día en que se abre (la fecha de la clase menos `abreDias`). */
+  abreEl: string | null;
+```
+
+En `loadClase`, después de calcular `closed` (que no cambia), la razón sale de los hechos, en el mismo orden que `closed` (no de su texto: el 2e-espera puede cambiar la frase de la llena):
+
+```ts
+  let razon: Razon | null = null;
+  const ventana = bookingWindow(cls.startsAt, now, rules);
+  if (cls.status !== 'programada') razon = 'quito';
+  else if (ventana === 'aun_no') razon = 'abre';
+  else if (ventana === 'cerrada') razon = now.getTime() >= cls.startsAt.getTime() ? 'empezo' : 'cerro';
+  else if (mine) razon = 'mia';
+  else if (free.length === 0) razon = 'llena';
+```
+
+y en el `return`: `razon, abreEl: razon === 'abre' ? addDays(cls.localDate, -rules.abreDias) : null,`. Importar `bookingWindow` de `@/lib/booking/decide` y `addDays` de `@/lib/booking/time`.
+
+Run: `P test tests/alumna-clase.test.ts` → PASS.
+
+- [ ] **Step 3: La cabecera al centro.** En `src/components/alumna/sheet.tsx`, `ASheetHeader` gana `center?: boolean` e `icon?: ReactNode` (lo que va arriba del título; `.np-h .hoja-c` de mas-2c.css: al centro, 16 px entre piezas, 12 px de más arriba y la ✕ arriba a la derecha). Sin `center`, nada cambia. La función completa:
+
+```tsx
+export function ASheetHeader({
+  step,
+  title,
+  lead,
+  compact = false,
+  center = false,
+  icon,
+}: {
+  step?: ReactNode;
+  title: ReactNode;
+  lead?: ReactNode;
+  /** 24 px en celular, como las hojas del horario (Elegir lugar, «¿Te recordamos tu clase?»). */
+  compact?: boolean;
+  /** Todo al centro, con la ✕ arriba a la derecha (la clase que ya no se puede reservar). */
+  center?: boolean;
+  /** Lo que va arriba del título, al centro (su ícono en círculo). */
+  icon?: ReactNode;
+}) {
+  const { closable, heading } = useSheet();
+  // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
+  // Si ya hay un campo con el foco dentro de la hoja (el código, por ejemplo), no se lo quita.
+  useEffect(() => {
+    const active = document.activeElement;
+    const inField = active instanceof HTMLElement && active.closest('[role="dialog"]') && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
+    if (!inField) heading.current?.focus();
+  }, [heading]);
+  return (
+    <>
+      {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
+          `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
+      {compact ? null : step}
+      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center pt-3')}>
+        <div className={cn('flex min-w-0 flex-col gap-2', center && 'items-center gap-4 text-center')}>
+          {icon}
+          <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5')}>
+            {compact ? step : null}
+            <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] tracking-normal text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
+              {title}
+            </Dialog.Title>
+            {lead ? <Dialog.Description className={cn('text-[17px] leading-normal text-(--a-txt2)', center && '[text-wrap:balance]')}>{lead}</Dialog.Description> : null}
+          </div>
+        </div>
+        {closable ? (
+          <Dialog.Close
+            aria-label="Cerrar"
+            className={cn(
+              'grid size-11 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
+              center && 'absolute top-0 right-0',
+            )}
+          >
+            <X aria-hidden className="size-[18px]" />
+          </Dialog.Close>
+        ) : null}
+      </div>
+    </>
+  );
+}
+```
+
+  Correr `P exec playwright test --project=alumna-preparar --project=alumna-telefono entrar` después (las hojas de Entrar usan esta pieza) y avisar antes (puerto 3100).
+
+- [ ] **Step 4: La pieza.** Crear `src/components/alumna/reservar/no-puede.tsx` (`nopuede` de mas-2c.js; `.np-i` de 56 px, blanco con sombra y el ícono de 24 px; con «ya tienes lugar», en carbón y con letra marfil):
+
+```tsx
+import { CalendarDays, Check, Clock, Users, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
+import { aButton } from '@/components/alumna/button';
+import type { Clase, Razon } from '@/lib/alumna/clase';
+import { weekdayDateLabel } from '@/lib/alumna/fechas';
+import { timeLabel } from '@/lib/booking/time';
+import { cn } from '@/lib/utils';
+
+type Texto = { icono: LucideIcon; titulo: string; lead: string[]; boton: string; mia?: boolean };
+
+/** Los textos de cada caso (`NP` de mas-2c.js). `lead` va una frase por renglón. */
+export function noPuedeTexto(c: Pick<Clase, 'razon' | 'time' | 'mine' | 'abreEl'>): Texto {
+  switch (c.razon as Razon) {
+    case 'empezo':
+      return { icono: Clock, titulo: 'Esta clase ya empezó.', lead: [`Empezó a las ${timeLabel(c.time)}.`, 'Elige otra hora.'], boton: 'Ver el horario' };
+    case 'cerro':
+      return { icono: Clock, titulo: 'Ya no se puede reservar.', lead: ['Las reservas de esta clase ya cerraron.', 'Elige otra hora.'], boton: 'Ver el horario' };
+    case 'mia':
+      return { icono: Check, titulo: 'Ya tienes lugar en esta clase.', lead: [`Tu reformer es el ${c.mine}.`, 'Te esperamos.'], boton: 'Ver mi reserva', mia: true };
+    case 'abre':
+      return { icono: CalendarDays, titulo: 'Todavía no se puede reservar.', lead: [`Esta clase se abre el ${weekdayDateLabel(c.abreEl!)}.`, 'Vuelve ese día.'], boton: 'Ver el horario' };
+    case 'llena':
+      // Lectura 28: hasta la tarea 10 del 2e-espera, que la cambia por la lista de espera.
+      return { icono: Users, titulo: 'Esta clase está llena.', lead: ['Elige otra hora.'], boton: 'Ver el horario' };
+    default:
+      return { icono: CalendarDays, titulo: 'Esa clase ya no está en el horario.', lead: ['El estudio la quitó o la cambió de hora.', 'Mira cómo quedó.'], boton: 'Ver el horario' };
+  }
+}
+
+export function NoPuedeIcono({ t }: { t: Texto }) {
+  const Icon = t.icono;
+  return (
+    <span aria-hidden className={cn('grid size-14 shrink-0 place-items-center rounded-full shadow-(--a-card-shadow)', t.mia ? 'bg-ink text-background' : 'bg-(--a-card) text-ink')}>
+      <Icon className="size-6" strokeWidth={1.6} />
+    </span>
+  );
+}
+
+export function NoPuedeLead({ t }: { t: Texto }) {
+  return (
+    <>
+      {t.lead.map((l) => (
+        <span key={l} className="block">
+          {l.replace(/ (\d)/g, ' $1')}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** El único botón: a Mis clases si ya tiene lugar; si no, al horario en ese día. */
+export function NoPuedeBoton({ t, horario }: { t: Texto; horario: string }) {
+  return (
+    <Link href={t.mia ? '/mis-clases' : horario} className={aButton({ block: true })}>
+      {t.boton}
+    </Link>
+  );
+}
+```
+
+- [ ] **Step 5: En la hoja y en la columna.** En `src/components/alumna/reservar/lugar-sheet.tsx`, si `clase.razon`:
+
+```tsx
+  if (clase.razon) {
+    const t = noPuedeTexto(clase);
+    return (
+      <ASheet open={desktop === false} onClose={() => router.push(horarioHref(clase.date, coach))}>
+        <ASheetHeader compact center icon={<NoPuedeIcono t={t} />} step={<p className={ET}>{`${clase.day.short} · ${timeLabel(clase.time)}`}</p>} title={t.titulo} lead={<NoPuedeLead t={t} />} />
+        <div className="flex flex-wrap justify-center gap-3">…las dos pastillas de hoy (coach y minutos)…</div>
+        <div className="pt-3">
+          <NoPuedeBoton t={t} horario={horarioHref(clase.date, coach)} />
+        </div>
+      </ASheet>
+    );
+  }
+```
+
+(sacar las dos pastillas a una función `Datos` dentro del archivo para no repetirlas). El `useReservar(clase)` se llama antes del `if` (regla de los hooks).
+
+En `lugar-panel.tsx`, `LugarRail`: debajo del bloque de la coach, si `clase.razon`, en lugar del título «Elige tu lugar» y de `LugarCuerpo`:
+
+```tsx
+      {clase.razon ? (
+        <>
+          <div className="mt-1 flex flex-col items-center gap-2.5 py-2 text-center">
+            <NoPuedeIcono t={t} />
+            <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">
+              {t.titulo}
+            </h2>
+            <p className="text-(--a-txt2) [text-wrap:balance]">
+              <NoPuedeLead t={t} />
+            </p>
+          </div>
+          <NoPuedeBoton t={t} horario={horarioHref(clase.date, coach)} />
+        </>
+      ) : (
+        …el título y `LugarCuerpo` de hoy…
+      )}
+```
+
+con `const t = clase.razon ? noPuedeTexto(clase) : null;` (usar `t!` dentro de la rama). En `LugarCuerpo`, el bloque `if (closed) { … }` ya no se alcanza: la hoja y la columna pintan la razón antes de llegar a `LugarCuerpo`, y la llena por carrera se quedó en el salón (tarea 16). Quitar ese bloque, `closed` y `avisoId`.
+
+- [ ] **Step 6: La clase que ya no existe.** En `src/app/alumna/(app)/clase/[id]/page.tsx`, en lugar de `if (!clase) notFound();`:
+
+```tsx
+  if (!clase) {
+    // Lectura 28: una dirección que no es de una clase da 404; una clase que ya no existe sale como «ya no está en el horario».
+    if (!isUuid(id)) notFound();
+    return <HorarioConCuenta alumna={alumna} rail={<ClaseNoEstaRail />} railLabel="Tu reserva" overlay={<ClaseNoEstaHoja />} />;
+  }
+```
+
+Importar `isUuid` de `@/lib/validation`. Las dos piezas, en un archivo propio del navegador, `src/components/alumna/reservar/clase-no-esta.tsx`:
+
+```tsx
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { useDesktop } from '@/components/alumna/use-desktop';
+import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from './no-puede';
+
+/** La clase ya no existe: «Esa clase ya no está en el horario», sin el renglón de la clase (lectura 28). */
+const t = noPuedeTexto({ razon: 'quito', time: '00:00', mine: null, abreEl: null });
+
+export function ClaseNoEstaRail() {
+  return (
+    <div className="flex flex-col items-center gap-4 pt-2 text-center">
+      <NoPuedeIcono t={t} />
+      <h2 className="font-heading text-xl leading-6">{t.titulo}</h2>
+      <p className="text-(--a-txt2) [text-wrap:balance]">
+        <NoPuedeLead t={t} />
+      </p>
+      <NoPuedeBoton t={t} horario="/" />
+    </div>
+  );
+}
+
+export function ClaseNoEstaHoja() {
+  const desktop = useDesktop();
+  const router = useRouter();
+  return (
+    <ASheet open={desktop === false} onClose={() => router.push('/')}>
+      <ASheetHeader compact center icon={<NoPuedeIcono t={t} />} title={t.titulo} lead={<NoPuedeLead t={t} />} />
+      <div className="pt-3">
+        <NoPuedeBoton t={t} horario="/" />
+      </div>
+    </ASheet>
+  );
+}
+```
+
+`no-puede.tsx` no lleva `'use client'` (no tiene estado), así que se puede usar desde aquí y desde la columna.
+
+- [ ] **Step 6b: Si la clase cambió mientras la veía** (spec, sección 5: «…o porque cambió mientras la veía»). Si al tocar «Reservar» la clase ya empezó, cerró, la quitaron o ya tiene lugar, `book` lanza un `UserFacingError` y hoy sale como error junto al salón. La pantalla se vuelve a leer para que caiga en su razón. En `useReservar` (`lugar-panel.tsx`), la rama del error:
+
+```ts
+      if (!r.ok) {
+        if ('offline' in r) setOffline(true);
+        else {
+          setError(r.message);
+          // Algo cambió en la clase o en su paquete: se vuelve a leer la página. Si la clase ya no se puede reservar,
+          // la hoja y la columna pasan a su razón (`clase.razon`); si fue su paquete, el botón apagado dice por qué.
+          router.refresh();
+        }
+        return;
+      }
+```
+
+  Leer antes `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/use-router.md` (`router.refresh()`). Prueba: no hay forma de cancelar o cerrar una clase desde la app de la alumna en las pruebas de navegador (lo hará el panel), así que se comprueba a mano en la tarea 27: abrir una clase, cancelarla en la base local (`update class_session set status='cancelada'`) y tocar «Reservar» → sale «Esa clase ya no está en el horario.».
+
+- [ ] **Step 7: Prueba de navegador.** En `tests/e2e/reservar.alumna.ts`, dentro de «Elegir lugar»:
+
+```ts
+  test('una clase que ya no existe dice que ya no está en el horario', async ({ page }) => {
+    await visit(page, '/clase/00000000-0000-4000-8000-000000000000');
+    const p = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog');
+    await expect(p.getByText('Esa clase ya no está en el horario.')).toBeVisible();
+    await expect(p.getByRole('link', { name: 'Ver el horario' })).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+
+  test('si ya tiene lugar, «Ver mi reserva»', async ({ page }) => {
+    await visit(page, '/');
+    // Un día que no usan las demás pruebas de Sofía (1 y 2 reservan, 3 es «cerrar», 4 y 5 son «lugar tomado»):
+    // el 6 en celular; en computadora, el 3, que «cerrar» abre sin reservar.
+    const url = await abrirUnaClase(page, esComputadora(page) ? 3 : 6);
+    await panel(page).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+    await expect(page).toHaveURL(/\/hecha$/);
+    await page.goto(url);
+    await expect(panel(page).getByText('Ya tienes lugar en esta clase.')).toBeVisible();
+    await expect(panel(page).getByRole('link', { name: 'Ver mi reserva' })).toHaveAttribute('href', '/mis-clases');
+    await revisarAccesibilidad(page);
+  });
+```
+
+Si el horario de pruebas tiene menos de siete días con clases, usar el último día que haya y decirlo en el commit.
+
+Avisar al usuario (puerto 3100). Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora reservar entrar`, `P test`, `P exec tsc --noEmit` y `P lint` → PASS. Mirar a 390 y 1440 contra «La clase ya no se puede reservar» con sus cinco casos.
+
+- [ ] **Step 8: Commit.**
+
+```bash
+git add src/lib/alumna/clase.ts src/components/alumna/reservar src/components/alumna/sheet.tsx "src/app/alumna/(app)/clase/[id]/page.tsx" tests/alumna-clase.test.ts tests/e2e/reservar.alumna.ts
+git commit -m "Alumnas: la clase que ya no se puede reservar, al centro con su ícono y un solo botón, también la que ya no existe"
+```
+
+---
+
+### Task 23: El horario por día
+
+Dibujo: grupo C del artifact («Reservar, por día» y «Horario, por día»; controles «La hora en que lo abre» y «El horario»). Cuatro correcciones a lo que ya construyó el 2c:
+
+- «Reservas cerradas» en lugar de «Ya cerró».
+- Cuando ya pasó todo un turno, un renglón («Las clases de la mañana ya pasaron.»), solo por día. Mientras quede una clase del turno por dar, cada una sigue en su tarjeta, apagada.
+- La tira de días se desliza: en celular seis a la vista y el séptimo asomado; en computadora caben los siete.
+- El horario vacío va al centro, con su ícono y «Escríbenos» (lectura 32).
+
+**Files:**
+- Modify: `src/lib/alumna/horario.ts` (`stateLabel`)
+- Modify: `src/components/alumna/horario/day-list.tsx`, `day-strip.tsx`, `horario-view.tsx`
+- Modify: `src/app/alumna/(app)/horario-con-cuenta.tsx` (sin pastilla «Coach» si no hay clases)
+- Test: `tests/alumna-horario.test.ts`, `tests/e2e/horario.alumna.ts`
+
+- [ ] **Step 1: «Reservas cerradas», prueba que falla.** En `tests/alumna-horario.test.ts`, el renglón `[{ state: 'cerrada', free: 3, myReformer: null }, 'Ya cerró']` pasa a `'Reservas cerradas'`, y el nombre de la prueba de la línea 55 a `'si el estudio cierra la reserva antes de empezar, «Reservas cerradas»'`.
+
+Run: `P test tests/alumna-horario.test.ts` → FAIL. En `stateLabel` (`src/lib/alumna/horario.ts`), `case 'cerrada': return 'Reservas cerradas';` y cambiar «Ya cerró» por «Reservas cerradas» en el comentario de `ClassView.label`. Run → PASS. Buscar `Ya cerró` en `tests/e2e` y cambiarlo igual.
+
+- [ ] **Step 2: Pruebas de navegador, que fallan.** En `tests/e2e/horario.alumna.ts` (con `ALUMNA`), agregar:
+
+```ts
+test('la tira de días se desliza en celular y caben todos en computadora', async ({ page }) => {
+  await visit(page, '/?vista=dia');
+  const tira = page.getByRole('group', { name: 'Días' });
+  const dias = tira.getByRole('button');
+  const ancho = await tira.evaluate((el) => el.getBoundingClientRect().width);
+  const boton = await dias.first().evaluate((el) => el.getBoundingClientRect().width);
+  if (esComputadora(page)) expect(boton * (await dias.count())).toBeLessThanOrEqual(ancho + 1);
+  else {
+    // Seis a la vista: cada botón mide (ancho − 5 huecos de 8) / 6, al menos 44 px.
+    expect(boton).toBeGreaterThanOrEqual(44);
+    // Solo se desliza con más de seis días (en domingo hay seis: no se desliza).
+    if ((await dias.count()) > 6) expect(await tira.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  }
+});
+```
+
+y para lo vacío, en `tests/alumna-horario.test.ts` no hace falta (es pantalla): se mira con el control «El horario: El estudio aún no publica clases» del artifact y con una base local sin clases.
+
+Para el turno que ya pasó, la prueba de navegador dependería de la hora a la que corre: se prueba la función pura `turnoPasado` del Step 3 en `tests/alumna-horario.test.ts` (Vitest solo toma `tests/**/*.test.ts`):
+
+```ts
+import { turnoPasado } from '@/components/alumna/horario/day-list';
+import type { ClassView } from '@/lib/alumna/horario';
+
+it('un turno ya pasó solo si pasaron todas sus clases', () => {
+  const c = (state: ClassView['state']) => ({ state }) as ClassView;
+  expect(turnoPasado([c('paso'), c('paso')])).toBe(true);
+  expect(turnoPasado([c('paso'), c('libre')])).toBe(false);
+  expect(turnoPasado([])).toBe(false);
+});
+```
+
+Avisar al usuario (puerto 3100). Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora horario` y `P test tests/alumna-horario.test.ts` → FAIL.
+
+- [ ] **Step 3: El turno que ya pasó.** En `src/components/alumna/horario/day-list.tsx`:
+
+```tsx
+import { Clock } from 'lucide-react';
+
+/** Ya pasaron todas las clases de un turno (`todoPaso` de mas-2c.js). */
+export function turnoPasado(classes: Pick<ClassView, 'state'>[]): boolean {
+  return classes.length > 0 && classes.every((c) => c.state === 'paso');
+}
+
+function YaPasaron({ turno, className }: { turno: 'manana' | 'tarde'; className?: string }) {
+  return (
+    <p className={cn('flex items-center gap-2 px-1 text-sm text-(--a-txt2)', className)}>
+      <Clock aria-hidden className="size-4 shrink-0" strokeWidth={1.6} />
+      <span>{`Las clases de la ${turno === 'manana' ? 'mañana' : 'tarde'} ya pasaron.`}</span>
+    </p>
+  );
+}
+```
+
+y en `DayList`, dentro de cada `<section>` de turno, debajo del `<p>` del turno, la lista se cambia por el renglón cuando ya pasaron todas:
+
+```tsx
+          {turnoPasado(classes) ? (
+            <YaPasaron turno={t} />
+          ) : (
+            <div className="flex flex-col gap-3 lg:gap-0 lg:rounded-[24px] lg:border lg:border-transparent lg:bg-(--a-card) lg:px-5 lg:py-1.5 lg:shadow-(--a-card-shadow)">
+              {/* …las `ClaseRow` de hoy, sin cambios… */}
+            </div>
+          )}
+```
+
+(el `div` y su `map` son los de hoy; solo quedan dentro de la rama). La tarea 25 reescribe `DayList` completo con esto y con el filtro de coach de celular.
+
+- [ ] **Step 4: La tira que se desliza.** En `src/components/alumna/horario/day-strip.tsx` (`.h2-tira.h2-desliza` de mas-2c.css: `display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x proximity`, sin barra; cada botón `flex: 0 0 calc((100% - 40px)/6)` en celular y `calc((100% - 48px)/7)` en computadora, o `calc((100% - 56px)/7.5)` si son más de siete):
+
+```tsx
+      className={cn(
+        'sticky top-0 z-10 -mx-5 flex snap-x snap-proximity scroll-px-5 gap-2 overflow-x-auto bg-background px-5 py-2 [scrollbar-width:none] lg:static lg:m-0 lg:p-0 [&::-webkit-scrollbar]:hidden',
+      )}
+```
+
+y cada botón: `'shrink-0 grow-0 basis-[calc((100%-40px)/6)] snap-start lg:basis-[calc((100%-48px)/7)]'` más, si `days.length > 7`, `lg:basis-[calc((100%-56px)/7.5)]`. Quitar el `style` con `--n` y la clase `grid …`. El día elegido se trae a la vista al abrir y al cambiar:
+
+```tsx
+  const elegido = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    elegido.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selected]);
+```
+
+(`ref={on ? elegido : undefined}` en el botón).
+
+- [ ] **Step 5: Lo vacío, al centro.** En `src/components/alumna/horario/horario-view.tsx`, el bloque `if (!day)`:
+
+```tsx
+  if (!day) {
+    return (
+      <div className="flex flex-col gap-3">
+        <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">Horario</H>
+        <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center">
+          <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-card)">
+            <CalendarDays className="size-5" strokeWidth={1.6} />
+          </span>
+          <p className="font-heading text-xl leading-6">Todavía no hay clases en el horario</p>
+          <p className="text-(--a-txt2) [text-wrap:balance]">{cuenta ? 'El estudio las publica pronto. Date una vuelta más tarde o escríbenos.' : 'El estudio las publica pronto. Date una vuelta más tarde.'}</p>
+          {cuenta ? (
+            <Link href="/cuenta/escribenos" className={aButton({ variant: 'outline', size: 'sm' })}>
+              Escríbenos
+            </Link>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+```
+
+En `src/app/alumna/(app)/horario-con-cuenta.tsx`, la pastilla «Coach» solo si hay clases: `{horario.days.length > 0 ? <CoachButton … /> : null}`.
+
+- [ ] **Step 6: Correr, mirar y commit.** Avisar al usuario (puerto 3100).
+
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora horario reservar`, `P test`, `P exec tsc --noEmit` y `P lint` → PASS. Mirar a 390 y 1440 contra «Reservar, por día» y «Horario, por día» a las 8:50 y a las 11:00 (en local, con el reloj de la máquina o una clase de hace un rato).
+
+```bash
+git add src/lib/alumna/horario.ts src/components/alumna/horario "src/app/alumna/(app)/horario-con-cuenta.tsx" tests/alumna-horario.test.ts tests/e2e/horario.alumna.ts
+git commit -m "Alumnas: «Reservas cerradas», el turno que ya pasó en un renglón, la tira que se desliza y el horario vacío al centro"
+```
+
+---
+
+### Task 24: La semana por páginas
+
+Dibujo: grupo C («Reservar, por semana» y «Horario, por semana»; controles «La semana», «Con cuántos días se abre una clase» y «Coaches en un turno»). Semana por semana, con flechas; los días que no se abren, apagados; lo que ya pasó o ya cerró, un punto gris (celular) o «Ya pasó» y «Cerrada» (computadora); dos coaches con «Dos» o sus dos nombres. Lectura 29.
+
+**Files:**
+- Modify: `src/lib/alumna/fechas.ts` (recibe `rangeLabel` y `weekTitle`), `src/lib/alumna/horario.ts` (`hasta` y `abreDias` en `Horario`)
+- Create: `src/components/alumna/horario/semanas.ts`
+- Modify: `src/components/alumna/horario/params.ts` (`semana`), `week-grid.tsx`, `horario-view.tsx`
+- Test: `tests/alumna-semanas.test.ts`, `tests/alumna-horario.test.ts`, `tests/e2e/horario.alumna.ts`
+
+- [ ] **Step 1: Los nombres de las fechas, a `fechas.ts`.** `rangeLabel` y `weekTitle` son puras y las necesita el navegador: moverlas de `horario.ts` a `src/lib/alumna/fechas.ts` (con `cap` y `parts` como funciones locales) y en `horario.ts` dejar `import { rangeLabel, weekTitle } from './fechas';` (los usa `loadHorario`) y `export { rangeLabel, weekTitle };` para no cambiar sus nombres (un `export … from` solo no crea los nombres dentro del archivo). `P test tests/alumna-horario.test.ts` → PASS sin tocar la prueba.
+
+- [ ] **Step 2: `hasta` y `abreDias`.** En `Horario` (`horario.ts`):
+
+```ts
+  /** El último día que ya se puede reservar: hoy + `abreDias` (lectura 1). */
+  hasta: string;
+  abreDias: number;
+```
+
+En `loadHorario`, los dos `return` llevan `hasta: last, abreDias: rules.abreDias`. Agregar a la prueba de `loadHorario` de `tests/alumna-horario.test.ts`: `expect(h).toMatchObject({ hasta: '2026-12-07', abreDias: 7 })` (con su `NOW`). Run → PASS.
+
+- [ ] **Step 3: Las páginas, prueba que falla.** Crear `tests/alumna-semanas.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { semanas } from '@/components/alumna/horario/semanas';
+import type { DayView } from '@/lib/alumna/horario';
+
+const dia = (date: string) => ({ date, classes: [] }) as unknown as DayView;
+
+describe('la semana por páginas (lectura 29)', () => {
+  it('hoy es lunes 30 y se abre 7 días: esta semana y la que sigue', () => {
+    const s = semanas({ today: '2026-11-30', hasta: '2026-12-07', days: ['2026-11-30', '2026-12-01', '2026-12-05', '2026-12-07'].map(dia) });
+    expect(s.map((x) => [x.nombre, x.titulo, x.rango, x.falta])).toEqual([
+      ['Esta semana', 'Semana del 30 al 5', '30 nov – 5 dic', false],
+      ['La semana que sigue', 'Semana del 7 al 12', '7 – 12 dic', true],
+    ]);
+    expect(s[0].eyebrow).toBe('Noviembre y diciembre');
+    expect(s[1].cols.map((c) => [c.tag, c.day, c.fuera])).toEqual([
+      ['LUN', 7, false],
+      ['MAR', 8, true],
+      ['MIÉ', 9, true],
+      ['JUE', 10, true],
+      ['VIE', 11, true],
+      ['SÁB', 12, true],
+    ]);
+    expect(s[0].cols[0]).toMatchObject({ hoy: true, dia: { date: '2026-11-30' } });
+  });
+
+  it('a media semana: los días que ya pasaron, apagados', () => {
+    const [s] = semanas({ today: '2026-12-02', hasta: '2026-12-09', days: [dia('2026-12-02')] });
+    expect(s.cols.slice(0, 3).map((c) => c.fuera)).toEqual([true, true, false]);
+  });
+
+  it('con una clase en domingo, la semana trae domingo', () => {
+    const s = semanas({ today: '2026-11-30', hasta: '2026-12-07', days: [dia('2026-12-06')] });
+    expect(s[0].cols).toHaveLength(7);
+    expect(s[0].cols[6].tag).toBe('DOM');
+  });
+
+  it('en domingo (sin clases ese día), empieza en la semana que sigue', () => {
+    const s = semanas({ today: '2026-12-06', hasta: '2026-12-13', days: ['2026-12-07', '2026-12-12'].map(dia) });
+    expect(s.map((x) => x.titulo)).toEqual(['Semana del 7 al 12']);
+    expect(s[0]).toMatchObject({ nombre: 'Esta semana', falta: false });
+  });
+
+  it('sin clases, ninguna', () => {
+    expect(semanas({ today: '2026-11-30', hasta: '2026-12-07', days: [] })).toEqual([]);
+  });
+
+  it('con 14 días, tres páginas', () => {
+    expect(semanas({ today: '2026-11-30', hasta: '2026-12-14', days: [dia('2026-11-30')] }).map((x) => x.nombre)).toEqual(['Esta semana', 'La semana que sigue', 'En dos semanas']);
+  });
+});
+```
+
+Run: `P test tests/alumna-semanas.test.ts` → FAIL.
+
+- [ ] **Step 4: `semanas.ts`.** Crear `src/components/alumna/horario/semanas.ts` (puro, sin `db`: lo usa el navegador):
+
+```ts
+import type { DayView, Horario } from '@/lib/alumna/horario';
+import { DOW, rangeLabel, weekTitle } from '@/lib/alumna/fechas';
+import { addDays, weekdayOf } from '@/lib/booking/time';
+
+export type SemanaCol = { date: string; tag: string; day: number; hoy: boolean; /** Antes de hoy o después de `hasta`: sin clases y apagado. */ fuera: boolean; dia: DayView | null };
+export type Semana = { nombre: string; eyebrow: string; titulo: string; rango: string; cols: SemanaCol[]; /** Hay días que todavía no se abren. */ falta: boolean };
+
+const NOMBRES = ['Esta semana', 'La semana que sigue', 'En dos semanas'];
+
+/** Las semanas de calendario que tocan lo que ya se puede reservar (lectura 29): de lunes a sábado, y domingo si hay clase en domingo. */
+export function semanas(h: Pick<Horario, 'today' | 'hasta' | 'days'>): Semana[] {
+  if (h.days.length === 0) return [];
+  const domingo = h.days.some((d) => weekdayOf(d.date) === 6);
+  const porFecha = new Map(h.days.map((d) => [d.date, d]));
+  const out: Semana[] = [];
+  // Desde el lunes de la semana del primer día con clases: un domingo sin clases no abre en la semana que ya pasó.
+  const primero = h.days[0].date;
+  for (let lunes = addDays(primero, -weekdayOf(primero)); lunes <= h.hasta; lunes = addDays(lunes, 7)) {
+    const cols = Array.from({ length: domingo ? 7 : 6 }, (_, i) => {
+      const date = addDays(lunes, i);
+      return { date, tag: DOW[i], day: Number(date.slice(8)), hoy: date === h.today, fuera: date < h.today || date > h.hasta, dia: porFecha.get(date) ?? null };
+    });
+    const first = cols[0].date;
+    const last = cols.at(-1)!.date;
+    const { eyebrow, title } = weekTitle(first, last);
+    out.push({ nombre: NOMBRES[out.length] ?? `En ${out.length} semanas`, eyebrow, titulo: title, rango: rangeLabel(first, last), cols, falta: cols.some((c) => c.date > h.hasta) });
+  }
+  return out;
+}
+```
+
+Run: `P test tests/alumna-semanas.test.ts` → PASS.
+
+- [ ] **Step 5: La semana en la dirección.** En `params.ts`: `export type HorarioParam = 'dia' | 'vista' | 'coach' | 'semana';`.
+
+- [ ] **Step 6: El cuadro por páginas.** En `src/components/alumna/horario/week-grid.tsx` se quedan `COLS`, `CELDA` y `HoraCelda`. Lo demás pasa a esto:
+
+```tsx
+import type { Semana, SemanaCol } from './semanas';
+
+/** La coach de ese turno ese día. Con dos (lectura 8): sus caritas juntas, y «Dos» en celular o sus nombres en computadora. */
+function CoachCelda({ coaches, dimmed }: { coaches: CoachView[]; dimmed: boolean }) {
+  if (coaches.length === 0) return <span />;
+  return (
+    <span className={cn('flex min-w-0 flex-col items-center gap-0.5', dimmed && 'opacity-[.26]')}>
+      <span className="flex">
+        {coaches.slice(0, 2).map((c, i) => (
+          <CoachAvatar key={c.id} coach={c} size="s" className={cn(i > 0 && '-ml-3 shadow-[0_0_0_2px_var(--a-card)]')} />
+        ))}
+      </span>
+      <small className="max-w-full truncate text-center text-[10px] leading-[1.2] text-(--a-txt2) lg:text-xs lg:leading-normal">
+        {coaches.length === 1 ? (
+          coaches[0].first
+        ) : (
+          <>
+            <span className="lg:hidden">Dos</span>
+            <span className="hidden lg:inline">{coaches.slice(0, 2).map((c) => c.first).join(' y ')}</span>
+          </>
+        )}
+      </small>
+    </span>
+  );
+}
+
+function Celda({ col, c, quien, coach, href, selected }: { col: SemanaCol; c: ClassView | undefined; quien: CoachView | undefined; coach: string | null; href: (id: string) => string; selected: boolean }) {
+  if (!c || !col.dia) return <span aria-hidden className="h-11" />;
+  const nombre = `${col.dia.title}, ${timeLabel(c.time)}${quien ? ` con ${quien.short}` : ''}`;
+  if (coach !== null && c.coachId !== coach && c.state !== 'mia') {
+    return (
+      <span className={cn(CELDA, 'opacity-[.26]')}>
+        <span className="sr-only">{`${nombre}, ${c.label.toLowerCase()}, de otra coach`}</span>
+        <span aria-hidden className="lg:hidden">
+          {c.free || '–'}
+        </span>
+        <span aria-hidden className="hidden lg:inline">
+          {c.free ? `${c.free} lugares` : c.label}
+        </span>
+      </span>
+    );
+  }
+  if (c.state === 'mia') {
+    return (
+      <span className={cn(CELDA, 'bg-em text-background lg:font-medium')}>
+        <Check aria-hidden className="size-4 lg:size-3.5" strokeWidth={2.2} />
+        <span aria-hidden className="hidden lg:inline">
+          Tuya
+        </span>
+        <span className="sr-only">{`${nombre}, ${c.label}`}</span>
+      </span>
+    );
+  }
+  if (c.state === 'libre' || c.state === 'ultimo') {
+    return (
+      <Link
+        href={href(c.id)}
+        aria-label={`${nombre}, ${c.label.toLowerCase()}. Reservar`}
+        className={cn(
+          CELDA,
+          'bg-background outline-none transition-colors duration-300 hover:bg-[color-mix(in_srgb,var(--em)_16%,var(--background))] lg:hover:bg-ink lg:hover:text-background focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
+          c.state === 'ultimo' && 'lg:font-medium lg:text-em',
+          selected && 'lg:bg-(--a-card) lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
+        )}
+      >
+        <span aria-hidden className="lg:hidden">
+          {c.free}
+        </span>
+        {c.state === 'ultimo' ? <i aria-hidden className="size-[5px] rounded-full bg-em" /> : null}
+        <span aria-hidden className="hidden lg:inline">
+          {c.state === 'ultimo' ? 'Último' : `${c.free} lugares`}
+        </span>
+      </Link>
+    );
+  }
+  if (c.state === 'paso' || c.state === 'cerrada') {
+    // Celular: un punto gris, sin número. Computadora: «Ya pasó» y «Cerrada» (`cuadroPc`).
+    return (
+      <span className={cn(CELDA, 'bg-transparent lg:text-ink/65')}>
+        <i aria-hidden className="size-[5px] rounded-full bg-ink/30 lg:hidden" />
+        <span aria-hidden className="hidden lg:inline">
+          {c.state === 'paso' ? 'Ya pasó' : 'Cerrada'}
+        </span>
+        <span className="sr-only">{`${nombre}, ${c.state === 'paso' ? 'ya pasó' : 'reservas cerradas'}`}</span>
+      </span>
+    );
+  }
+  return (
+    <span className={cn(CELDA, 'bg-background text-ink/35 lg:bg-transparent lg:text-ink/65')}>
+      <span aria-hidden className="lg:hidden">
+        –
+      </span>
+      <span aria-hidden className="hidden lg:inline">
+        {c.label}
+      </span>
+      <span className="sr-only">{`${nombre}, ${c.label.toLowerCase()}`}</span>
+    </span>
+  );
+}
+
+type Props = { semana: Semana; coaches: CoachView[]; coach: string | null; href: (classId: string) => string; selectedId?: string; abreDias: number };
+
+/** Una semana del cuadro (`cuadroCel` y `cuadroPc` de mas-2c.js): días arriba, la coach de cada turno y las horas a un lado. */
+export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias }: Props) {
+  const { cols } = semana;
+  const byId = new Map(coaches.map((c) => [c.id, c]));
+  const style = { '--n': cols.length } as CSSProperties;
+  const todas = cols.flatMap((c) => c.dia?.classes ?? []);
+  const turnos = (['manana', 'tarde'] as const)
+    .map((t) => ({ t, horas: [...new Set(todas.filter((c) => c.turno === t).map((c) => c.time))].sort() }))
+    .filter((x) => x.horas.length > 0);
+  const gris = todas.some((x) => x.state === 'paso' || x.state === 'cerrada');
+  const falta = semana.falta ? `Los días que faltan se abren ${abreDias} días antes de cada clase.` : '';
+  return (
+    <section aria-label="Las clases de la semana" className="flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-3 lg:px-4 lg:py-5">
+      <div className={COLS} style={style}>
+        <span />
+        {cols.map((d) => (
+          <span key={d.date} className={cn('flex flex-col items-center gap-px lg:gap-0.5', d.hoy && 'text-em', d.fuera && 'opacity-40')}>
+            <i className={cn('text-[10px] font-semibold tracking-[.06em] not-italic lg:text-[11px] lg:tracking-[.08em]', !d.hoy && 'text-(--a-txt2)')}>{d.hoy ? 'HOY' : d.tag}</i>
+            <b className="font-heading text-base font-normal lg:text-[20px]">{d.day}</b>
+          </span>
+        ))}
+      </div>
+      {turnos.map(({ t, horas }, ti) => (
+        <Fragment key={t}>
+          {ti > 0 ? <div aria-hidden className="h-px bg-(--a-hair)" /> : null}
+          <div className={COLS} style={style}>
+            <span />
+            {cols.map((d) => {
+              const ids = [...new Set((d.dia?.classes ?? []).filter((c) => c.turno === t).map((c) => c.coachId))];
+              const quienes = ids.map((id) => byId.get(id)).filter((c): c is CoachView => !!c);
+              return <CoachCelda key={d.date} coaches={quienes} dimmed={coach !== null && !ids.includes(coach)} />;
+            })}
+            {horas.map((time) => (
+              <Fragment key={time}>
+                <HoraCelda time={time} />
+                {cols.map((d) => {
+                  const c = d.dia?.classes.find((x) => x.time === time);
+                  return <Celda key={d.date} col={d} c={c} quien={c ? byId.get(c.coachId) : undefined} coach={coach} href={href} selected={!!c && c.id === selectedId} />;
+                })}
+              </Fragment>
+            ))}
+          </div>
+        </Fragment>
+      ))}
+      <div aria-hidden className="h-px bg-(--a-hair) lg:hidden" />
+      <p className="text-xs leading-[1.4] text-(--a-txt2) lg:hidden">
+        {`Toca una clase para apartar tu lugar. El número dice cuántos lugares quedan; con punto, es el último. ${gris ? 'Con un punto gris, ya pasó o ya cerró. ' : ''}${falta}`.trim()}
+      </p>
+      {falta ? (
+        <>
+          <div aria-hidden className="hidden h-px bg-(--a-hair) lg:block" />
+          <p className="hidden text-sm text-(--a-txt2) lg:block">{falta}</p>
+        </>
+      ) : null}
+    </section>
+  );
+}
+```
+
+  Quitar los imports que ya no se usan (`DayView`, `Horario`). En el día de hoy la cabecera dice «HOY» como antes (`DayView.tag`).
+
+- [ ] **Step 7: Las flechas y el título.** En `horario-view.tsx`, junto a los otros `useHorarioParam`, **antes** del `if (!day)` (un hook después de un `return` rompe `react-hooks/rules-of-hooks`). Importar `ChevronLeft` y `ChevronRight` de `lucide-react`, y `semanas` y `type Semana` de `./semanas`:
+
+```tsx
+  const [semanaParam, setSemana] = useHorarioParam('semana');
+  const paginas = semanas(horario);
+  const base = paginas.findIndex((s) => s.cols.some((c) => c.date === (diaParam ?? dia ?? horario.today)));
+  const pagina = Math.min(Math.max(semanaParam !== null ? Number(semanaParam) || 0 : Math.max(base, 0), 0), Math.max(paginas.length - 1, 0));
+  const semana = paginas[pagina];
+```
+
+  En `titulo('semana')`: el renglón de arriba en celular es `semana.eyebrow`, el título `semana.titulo` y en computadora el renglón de arriba `semana.rango` (por día sigue `horario.range`). Arriba del cuadro (`.h2-sn`: en celular las flechas a los extremos; en computadora juntas a la izquierda, 16 px entre piezas):
+
+```tsx
+function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: number; total: number; onChange: (n: number) => void }) {
+  const flecha = (dir: -1 | 1) => (
+    <button type="button" aria-label={dir < 0 ? 'Semana anterior' : 'Semana siguiente'} disabled={dir < 0 ? pagina === 0 : pagina >= total - 1} onClick={() => onChange(pagina + dir)} className="grid size-11 place-items-center rounded-full bg-(--a-card) outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:opacity-35">
+      {dir < 0 ? <ChevronLeft aria-hidden className="size-[18px]" strokeWidth={1.8} /> : <ChevronRight aria-hidden className="size-[18px]" strokeWidth={1.8} />}
+    </button>
+  );
+  return (
+    <div className="flex items-center justify-between gap-3 lg:justify-start lg:gap-4">
+      {flecha(-1)}
+      <b aria-live="polite" className="font-medium">{semana.nombre}</b>
+      {flecha(1)}
+    </div>
+  );
+}
+```
+
+  `porSemana` pasa a `<><Flechas … onChange={(n) => setSemana(String(n))} /><WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} abreDias={horario.abreDias} /></>`.
+
+- [ ] **Step 8: Prueba de navegador.** En `tests/e2e/horario.alumna.ts`:
+
+```ts
+test('la semana va por páginas, con flechas', async ({ page }) => {
+  await visit(page, '/?vista=semana');
+  await expect(page.getByText('Esta semana', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
+  const siguiente = page.getByRole('button', { name: 'Semana siguiente' });
+  // En domingo la ventana cabe en una sola semana: no hay a dónde ir.
+  test.skip(await siguiente.isDisabled(), 'La ventana cabe en una sola semana (hoy es domingo)');
+  await siguiente.click();
+  await expect(page.getByText('La semana que sigue', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/semana=1/);
+  // La nota solo sale si quedan días por abrir (en sábado la semana que sigue cabe entera).
+  const sinAbrir = await page.getByRole('region', { name: 'Las clases de la semana' }).locator('.opacity-40').count();
+  if (sinAbrir > 0) await expect(page.getByText(/Los días que faltan se abren \d+ días antes de cada clase\./).filter({ visible: true })).toBeVisible();
+  await revisarAccesibilidad(page);
+});
+```
+
+  Si alguna prueba vieja contaba las columnas del cuadro o buscaba un día de la semana que sigue en la primera página, cambiarla para que pase por la flecha.
+
+Avisar al usuario (puerto 3100). Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora horario`, `P test`, `P exec tsc --noEmit` y `P lint` → PASS. Mirar a 390 y 1440 contra «Reservar, por semana» y «Horario, por semana».
+
+- [ ] **Step 9: Commit.**
+
+```bash
+git add src/lib/alumna/fechas.ts src/lib/alumna/horario.ts src/components/alumna/horario tests/alumna-semanas.test.ts tests/alumna-horario.test.ts tests/e2e/horario.alumna.ts
+git commit -m "Alumnas: la semana por páginas con flechas, lo que ya pasó en gris y dos coaches con su nombre"
+```
+
+---
+
+### Task 25: El menú de coach que sale de la pastilla
+
+Dibujo: grupo C («Elegir coach»; control «Qué eligió»). En celular la pastilla «Coach» se queda y de ella sale un menú del mismo color (ya no la hoja). Al elegir:
+
+- el menú se cierra y su carita queda en la pastilla;
+- el día enseña solo sus clases;
+- en la tira se apagan los días en que no da clase;
+- «Ver todas» va a la altura del primer turno;
+- si no da clase ese día, el aviso va al centro.
+
+En computadora no cambia (las caritas atenúan). Lectura 30.
+
+**Files:**
+- Modify: `src/components/alumna/horario/coach-filter.tsx`, `day-list.tsx`, `day-strip.tsx`, `horario-view.tsx`
+- Modify: `src/app/alumna/alumna.css` (`a-co-m`)
+- Test: `tests/e2e/horario.alumna.ts`
+
+- [ ] **Step 1: Prueba de navegador, que falla.** En `tests/e2e/horario.alumna.ts`, una prueba solo de celular (`test.skip(esComputadora(page))`):
+
+```ts
+test('el menú de coach sale de la pastilla y el día enseña solo sus clases', async ({ page }) => {
+  test.skip(esComputadora(page), 'En computadora son las caritas');
+  await visit(page, '/?vista=dia');
+  const pastilla = page.getByRole('button', { name: 'Elegir coach' });
+  await pastilla.click();
+  await expect(pastilla).toHaveAttribute('aria-expanded', 'true');
+  const menu = page.getByRole('menu', { name: 'Ver las clases de' });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const una = menu.getByRole('menuitemradio').nth(1);
+  const nombre = (await una.locator('b').textContent())!;
+  await una.click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('button', { name: `Coach: ${nombre}. Cambiar` })).toBeVisible();
+  await expect(page).toHaveURL(/coach=/);
+  // Solo sus clases (las tarjetas visibles dicen «con <su nombre>»), o el aviso al centro si ese día no da clase.
+  // Se cuentan tarjetas, no enlaces: una clase atenuada tampoco era enlace antes.
+  const tarjetas = page.getByRole('main').getByText(/^con /).filter({ visible: true });
+  const ajenas = tarjetas.filter({ hasNotText: nombre });
+  // Su propia clase («Tu lugar») sale aunque sea de otra coach (lectura 30): solo esas pueden ser ajenas.
+  const suyas = page.getByRole('main').getByText(/^Tu lugar/).filter({ visible: true });
+  expect(await ajenas.count()).toBeLessThanOrEqual(await suyas.count());
+  if ((await tarjetas.count()) === 0) await expect(page.getByText(`${nombre} no da clase este día.`)).toBeVisible();
+  await page.getByRole('button', { name: 'Ver todas' }).filter({ visible: true }).first().click();
+  await expect(page).not.toHaveURL(/coach=/);
+  await expect(page.getByRole('button', { name: 'Elegir coach' })).toBeVisible();
+  await revisarAccesibilidad(page);
+});
+```
+
+  **La prueba vieja del filtro** («el filtro de coach deja ver solo sus clases», `tests/e2e/horario.alumna.ts`, líneas 28 a 41) busca en celular la hoja y el renglón «Solo las clases de…», que dejan de existir ahí. Su rama de celular pasa a:
+
+```ts
+    } else {
+      await page.getByRole('button', { name: 'Elegir coach' }).click();
+      await page.getByRole('menu', { name: 'Ver las clases de' }).getByRole('menuitemradio').nth(1).click();
+      await expect(page).toHaveURL(/coach=/);
+      await page.getByRole('button', { name: 'Ver todas' }).filter({ visible: true }).first().click();
+      await expect(page).not.toHaveURL(/coach=/);
+      return;
+    }
+```
+
+  (la rama de computadora, con «Solo las clases de…», se queda como está).
+
+Avisar al usuario (puerto 3100). Run → FAIL (sale la hoja).
+
+- [ ] **Step 2: El menú.** En `src/components/alumna/horario/coach-filter.tsx`, `CoachButton` deja de usar `ASheet` (`.co-w`, `.co-m` de mas-2c.css: 252 px, 8 px de aire, radio 24, del color de la pastilla, sombra `0 16px 48px rgb(44 44 44 / .2)`; renglones de 48 px con radio 16; el elegido en marfil; foto de 36; la flecha de la pastilla gira):
+
+```tsx
+export function CoachButton({ coaches, days, className }: { coaches: CoachView[]; days: DayView[]; className?: string }) {
+  const [coach, setCoach] = useHorarioParam('coach');
+  const [open, setOpen] = useState(false);
+  const pastilla = useRef<HTMLButtonElement>(null);
+  const primero = useRef<HTMLButtonElement>(null);
+  const elegida = coaches.find((c) => c.id === coach) ?? null;
+  useEffect(() => {
+    if (!open) return;
+    primero.current?.focus();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      pastilla.current?.focus();
+    };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [open]);
+  const elegir = (id: string | null) => {
+    setCoach(id);
+    setOpen(false);
+    pastilla.current?.focus();
+  };
+  return (
+    <span className="relative inline-flex">
+      <button
+        ref={pastilla}
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={elegida ? `Coach: ${elegida.short}. Cambiar` : 'Elegir coach'}
+        // La pastilla mide 36 px como `.dato`; el `after` deja 44 px de alto para el dedo.
+        className={cn(
+          'relative inline-flex items-center gap-1.5 rounded-full bg-(--a-card) py-2 pr-4 pl-2 text-sm leading-5 font-medium whitespace-nowrap outline-none after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:ring-2 focus-visible:ring-ink',
+          open && 'z-[31]',
+          className,
+        )}
+      >
+        <span aria-hidden className="flex">
+          {(elegida ? [elegida] : coaches.slice(0, 3)).map((c, i) => (
+            <CoachAvatar key={c.id} coach={c} size="xs" className={cn('-my-0.5 size-6 text-[11px] shadow-[0_0_0_2px_var(--a-card)]', i > 0 && '-ml-2')} />
+          ))}
+        </span>
+        {elegida ? elegida.short : 'Coach'}
+        <ChevronDown aria-hidden className={cn('size-4 transition-transform duration-300 motion-reduce:transition-none', open && 'rotate-180')} strokeWidth={1.8} />
+      </button>
+      {open ? (
+        <>
+          {/* Un velo sin color: tocar fuera cierra. */}
+          <div aria-hidden className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <ul role="menu" aria-label="Ver las clases de" className="a-co-m absolute top-[calc(100%+8px)] right-0 z-[31] flex w-[252px] flex-col gap-0.5 rounded-[24px] bg-(--a-card) p-2 shadow-[0_16px_48px_rgb(44_44_44/0.2)]">
+            {[null, ...coaches].map((c, i) => {
+              const on = (c?.id ?? null) === coach;
+              const n = c ? cuantas(days, c.id) : 0;
+              return (
+                <li key={c?.id ?? 'todas'} role="none">
+                  <button ref={i === 0 ? primero : undefined} type="button" role="menuitemradio" aria-checked={on} onClick={() => elegir(c?.id ?? null)} className={cn('flex min-h-12 w-full items-center gap-3 rounded-[16px] py-1.5 pr-3.5 pl-2 text-left outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ink', on && 'bg-background')}>
+                    {c ? (
+                      <CoachAvatar coach={c} size="xs" className="size-9" />
+                    ) : (
+                      <span aria-hidden className={cn('grid size-9 place-items-center rounded-full', on ? 'bg-(--a-card)' : 'bg-background')}>
+                        <Users className="size-[18px]" strokeWidth={1.6} />
+                      </span>
+                    )}
+                    <b className="mr-auto font-medium">{c ? c.short : 'Todas'}</b>
+                    {c ? <span className="text-sm text-(--a-txt2)">{`${n} ${n === 1 ? 'clase' : 'clases'}`}</span> : on ? <Check aria-hidden className="size-[18px]" strokeWidth={2} /> : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : null}
+    </span>
+  );
+}
+```
+
+  Flechas arriba y abajo entre los renglones del menú (`role="menu"` lo pide), en el `<ul>`:
+
+```tsx
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+              e.preventDefault();
+              const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+              const i = items.indexOf(document.activeElement as HTMLButtonElement);
+              items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+            }}
+```
+
+  Importar `useEffect` y `useRef`. Quitar el import de `ASheet` y `ASheetHeader`.
+
+En `alumna.css`:
+
+```css
+/* El menú de coach sale de la pastilla (`l-co-m`). */
+@keyframes a-co-m {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(-8px);
+  }
+}
+.a-co-m {
+  transform-origin: 100% 0;
+  animation: a-co-m 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+```
+
+  y `.a-co-m` en la lista de `prefers-reduced-motion`.
+
+- [ ] **Step 3: Solo sus clases en celular.** En `day-list.tsx`, en `ClaseRow`, la clase de una clase atenuada pasa de `dimmed && 'opacity-[.26] lg:opacity-[.26]'` a `dimmed && 'max-lg:hidden lg:opacity-[.26]'` (en celular no sale; en computadora se atenúa). `DayList` completo:
+
+```tsx
+type Props = { day: DayView; coaches: CoachView[]; coach: string | null; href: (classId: string) => string; selectedId?: string; /** Quita el filtro de coach. */ onVerTodas: () => void };
+
+/**
+ * Las clases de un día, por turno (`.turno` y `.pc-l`). Con filtro de coach: en celular solo las suyas (lectura 30),
+ * con «Ver todas» a la altura del primer turno; en computadora las demás se atenúan. Un turno que ya pasó completo es un
+ * renglón (tarea 23); en celular se cuenta con las que se ven.
+ */
+export function DayList({ day, coaches, coach, href, selectedId, onVerTodas }: Props) {
+  const byId = new Map(coaches.map((c) => [c.id, c]));
+  const suyas = (classes: ClassView[]) => (coach ? classes.filter((c) => c.coachId === coach || c.state === 'mia') : classes);
+  const turnos = (['manana', 'tarde'] as const).map((t) => ({ t, classes: day.classes.filter((c) => c.turno === t) })).filter((x) => x.classes.length > 0);
+  const quien = coach ? byId.get(coach) : undefined;
+  const primeroCel = turnos.findIndex(({ classes }) => suyas(classes).length > 0);
+  return (
+    <div className="flex flex-col gap-4 lg:gap-6">
+      {quien && primeroCel < 0 ? (
+        <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center lg:hidden">
+          <p className="text-(--a-txt2) [text-wrap:balance]">
+            <b className="font-medium text-ink">{`${quien.short} no da clase este día.`}</b> Arriba se apagan los días en que no da clase.
+          </p>
+          <ATextLink onClick={onVerTodas} className="text-sm">
+            Ver todas
+          </ATextLink>
+        </div>
+      ) : null}
+      {turnos.map(({ t, classes }, i) => {
+        const cel = suyas(classes);
+        const pasoPc = turnoPasado(classes);
+        const pasoCel = turnoPasado(cel);
+        return (
+          <section key={t} aria-labelledby={`turno-${t}`} className={cn('flex flex-col gap-3', cel.length === 0 && 'max-lg:hidden')}>
+            <div className="flex items-center justify-between gap-3">
+              <p id={`turno-${t}`} className={ET}>
+                {t === 'manana' ? 'Mañana' : 'Tarde'}
+              </p>
+              {coach && i === primeroCel ? (
+                <ATextLink onClick={onVerTodas} className="text-sm lg:hidden">
+                  Ver todas
+                </ATextLink>
+              ) : null}
+            </div>
+            {pasoCel ? <YaPasaron turno={t} className="lg:hidden" /> : null}
+            {pasoPc ? <YaPasaron turno={t} className="max-lg:hidden" /> : null}
+            {pasoCel && pasoPc ? null : (
+              <div className={cn('flex flex-col gap-3 lg:gap-0 lg:rounded-[24px] lg:border lg:border-transparent lg:bg-(--a-card) lg:px-5 lg:py-1.5 lg:shadow-(--a-card-shadow)', pasoCel && 'max-lg:hidden', pasoPc && 'lg:hidden')}>
+                {classes.map((c) => {
+                  const q = byId.get(c.coachId);
+                  if (!q) return null;
+                  return <ClaseRow key={c.id} c={c} coach={q} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} />;
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+```
+
+  Importar `ATextLink` de `@/components/alumna/text-link`. En `horario-view.tsx`, `<DayList … onVerTodas={() => setCoach(null)} />` con `const [coachParam, setCoach] = useHorarioParam('coach');`.
+
+- [ ] **Step 4: Los días sin sus clases, apagados.** `DayStrip` recibe `apagados?: Set<string>`. Esos días llevan `opacity-40` y su `aria-label` suma `, sin clases de esta coach`. En `horario-view.tsx`:
+
+```tsx
+  const apagados = new Set(coach ? horario.days.filter((d) => !d.classes.some((c) => c.coachId === coach)).map((d) => d.date) : []);
+```
+
+  `CoachViendo` («Solo las clases de…») queda solo en computadora: `className={elegida ? 'hidden … lg:flex' : 'sr-only'}`.
 
 - [ ] **Step 5: Correr, mirar y commit.** Avisar al usuario (puerto 3100).
 
-Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora paquetes horario`, `P exec tsc --noEmit` y `P lint`
-Expected: PASS y sin errores. Mirar a 390 y 1440 px contra el dibujo.
+Run: `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora horario reservar`, `P exec tsc --noEmit` y `P lint` → PASS. Mirar a 390 contra «Elegir coach» con sus cinco casos, y a 1440 que nada cambió.
 
 ```bash
-git add src/components/alumna/horario/precios.tsx "src/app/alumna/(app)/paquetes" tests/e2e/paquetes.alumna.ts
-git commit -m "Alumnas: la pestaña Paquetes, solo con paquetes y precios"
+git add src/components/alumna/horario src/app/alumna/alumna.css tests/e2e/horario.alumna.ts
+git commit -m "Alumnas: el menú de coach sale de la pastilla; en celular el día enseña solo sus clases y se apagan los días en que no da"
 ```
 
-- [ ] **Step 6: Unir otra vez y avisar.** Con las tareas 16 y 17 hechas: `P test` y `P test:e2e` en verde (avisar por el puerto 3100), unir `reservas-2c` a `reservas-2` como en la tarea 15 y decirle al usuario que el 2c está completo y que `/paquetes` ya existe. **C6** no depende de esta tarea: se marca con la tarea 15 y el 2d unidos.
+---
+
+### Task 26: El saldo del menú, «Tu camino» de la columna y «Tu paquete venció»
+
+Tres pantallas que el usuario dejó «como abre» y que el código pinta distinto:
+
+- **El saldo del menú de 232 px:** sin paquete dice «Aún sin paquete · Elige el tuyo», y terminado, «Se terminó».
+- **«Tu camino» de la columna derecha** (`camino2c`): la meta recién lograda con su aro tierra y las líneas entre metas logradas en carbón. Sus frases: «¡Llegaste a 10 clases! Tu siguiente meta: 25.», «Te faltan 3 para llegar a 10.», «Más de 100 clases. ¡Qué constancia!». Lectura 31.
+- **«Tu paquete venció» en computadora** (`fin2c`, «suave»): si venció con clases sin usar, sin palomitas ni cuenta. Dice «Tu paquete venció.» y «Venció el 28 de noviembre. Elige el siguiente y aparta tu lugar.».
+
+**Files:**
+- Modify: `src/lib/alumna/saldo.ts`, `src/lib/alumna/rail.ts`, `src/app/alumna/(app)/rail-inicio.tsx`, `src/lib/alumna/sin-clases.ts`, `src/components/alumna/reservar/sin-clases.tsx`, `src/app/alumna/(app)/clase/[id]/page.tsx`
+- Test: `tests/alumna-saldo.test.ts`, `tests/alumna-reservar.test.ts`
+
+- [ ] **Step 1: Pruebas que fallan.** En `tests/alumna-saldo.test.ts`:
+  - los dos renglones de `saldoTexto` pasan a `[{ kind: 'terminado' }, { big: 0, title: 'clases te quedan', sub: 'Se terminó' }]` y `[{ kind: 'nunca' }, { big: 0, title: 'Aún sin paquete', sub: 'Elige el tuyo' }]`;
+  - las de `caminoTexto` (líneas 66 a 69), por:
+
+```ts
+  it.each([
+    [0, 'Te falta 1 para llegar a tu primera meta.'],
+    [1, '¡Llegaste a 1 clase! Tu siguiente meta: 10.'],
+    [7, 'Te faltan 3 para llegar a 10.'],
+    [9, 'Te falta 1 para llegar a 10.'],
+    [10, '¡Llegaste a 10 clases! Tu siguiente meta: 25.'],
+    [100, '¡Llegaste a 100 clases! ¡Qué constancia!'],
+    [120, 'Más de 100 clases. ¡Qué constancia!'],
+  ])('Tu camino con %i', (n, texto) => {
+    expect(caminoTexto(n, [1, 10, 25, 50, 75, 100])).toBe(texto);
+  });
+```
+
+En `tests/alumna-reservar.test.ts`, donde se prueba `lastPackage` (líneas 208 a 227): agregar que `lastPackage` devuelve `expiresOn`, y una prueba de `vencioTexto`:
+
+```ts
+  it('«Tu paquete venció» solo si venció con clases sin usar', () => {
+    expect(vencioTexto({ name: '8 clases', classes: 8, used: 3, expired: true, expiresOn: '2026-11-28' })).toBe('Venció el 28 de noviembre. Elige el siguiente y aparta tu lugar.');
+    expect(vencioTexto({ name: '8 clases', classes: 8, used: 8, expired: true, expiresOn: '2026-11-28' })).toBeNull();
+    expect(vencioTexto({ name: 'Ilimitado', classes: null, used: 0, expired: true, expiresOn: '2026-11-28' })).toBe('Venció el 28 de noviembre. Elige el siguiente y aparta tu lugar.');
+    expect(vencioTexto(null)).toBeNull();
+  });
+```
+
+Run: `P test tests/alumna-saldo.test.ts tests/alumna-reservar.test.ts` → FAIL.
+
+- [ ] **Step 2: El saldo.** En `saldoTexto` (`saldo.ts`): `case 'terminado': return { big: 0, title: 'clases te quedan', sub: 'Se terminó' };` y `default: return { big: 0, title: 'Aún sin paquete', sub: 'Elige el tuyo' };`. (Tu cuenta usa la misma; la tarea 15b del 2f la rehace.)
+
+- [ ] **Step 3: «Tu camino».** En `rail.ts`:
+
+```ts
+/** Abajo de las metas (`camino2c` de mas-2c.js; lectura 31). */
+export function caminoTexto(tomadas: number, metas: number[]): string {
+  const { siguiente, faltan } = metasDe(tomadas, metas);
+  const ultima = metas.at(-1)!;
+  if (siguiente === null) return tomadas === ultima ? `¡Llegaste a ${ultima} clases! ¡Qué constancia!` : `Más de ${ultima} clases. ¡Qué constancia!`;
+  if (metas.includes(tomadas)) return `¡Llegaste a ${tomadas} ${tomadas === 1 ? 'clase' : 'clases'}! Tu siguiente meta: ${siguiente}.`;
+  if (tomadas === 0) return `${faltan === 1 ? 'Te falta 1' : `Te faltan ${faltan}`} para llegar a tu primera meta.`;
+  return `${faltan === 1 ? 'Te falta 1' : `Te faltan ${faltan}`} para llegar a ${siguiente}.`;
+}
+```
+
+  Con `metas[0]` mayor a 1 y 0 tomadas, «Te faltan 5 para llegar a tu primera meta.». Leer antes `metasDe` (`src/lib/alumna/camino.ts`) para confirmar que `faltan` y `siguiente` dicen eso.
+
+  En `rail-inicio.tsx`:
+  - A la derecha: `{rail.tomadas > rail.metas.at(-1)! ? `Más de ${rail.metas.at(-1)}` : rail.tomadas} {rail.tomadas === 1 ? 'clase' : 'clases'}`.
+  - La línea entre metas logradas en carbón: `<i … className={cn('h-px flex-1', rail.tomadas >= m ? 'bg-ink' : 'bg-ink/20')} />`.
+  - La recién lograda con su aro tierra: `rail.tomadas === m && 'shadow-[0_0_0_2px_var(--background),0_0_0_3px_var(--em)]'`.
+  - El texto en carbón y en negrita si acaba de lograr una meta: `<p className={cn('text-sm text-(--a-txt2)', rail.metas.includes(rail.tomadas) && 'font-medium text-ink')}>`.
+
+- [ ] **Step 4: «Tu paquete venció».** En `sin-clases.ts`, `LastPackage` gana `expiresOn: string` (en `lastPackage`, `expiresOn: p.expiresOn`) y:
+
+```ts
+/** Computadora: si su paquete venció con clases sin usar, sin palomitas ni cuenta (`fin2c`, «suave»); null si no. */
+export function vencioTexto(last: LastPackage | null): string | null {
+  if (!last || !last.expired) return null;
+  if (last.classes !== null && last.used >= last.classes) return null;
+  const [, m, d] = last.expiresOn.split('-').map(Number);
+  return `Venció el ${d} de ${MESES[m - 1]}. Elige el siguiente y aparta tu lugar.`;
+}
+```
+
+  (importar `MESES` de `./fechas`). En `SinClasesAviso`: nueva prop `vencio: string | null`. Con `vencio`, en computadora no salen las palomitas (`palomitas` se pasa como `null` desde la página) y el aro sigue solo en celular (`className="lg:hidden"`). El título de computadora pasa a `{vencio ? 'Tu paquete venció.' : '¿Lista para otra ronda?'}`. La descripción:
+
+```tsx
+          {desktop === false ? <AModalDescription className="text-(--a-txt2)">{lead}</AModalDescription> : vencio ? <AModalDescription className="text-(--a-txt2)">{vencio}</AModalDescription> : null}
+```
+
+  En la página de la clase: `const vencio = vencioTexto(last);` y `<SinClasesAviso lead={noClassesLead(last)} palomitas={vencio ? null : palomitas(last)} vencio={vencio} dia={clase.date} />`. Con `palomitas` en null, el `Aro` va con `lg:hidden` solo si hay `vencio`. Revisar la clase del `Aro` para que en computadora no salga nada arriba del título.
+
+Run: `P test tests/alumna-saldo.test.ts tests/alumna-reservar.test.ts`, `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y correr `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora sin-clases armazon horario` → PASS (si alguna esperaba «Tu paquete se terminó» o «Aún sin paquete» en el menú, cambiarla a los textos nuevos).
+
+- [ ] **Step 5: Commit.**
+
+```bash
+git add src/lib/alumna/saldo.ts src/lib/alumna/rail.ts "src/app/alumna/(app)/rail-inicio.tsx" src/lib/alumna/sin-clases.ts src/components/alumna/reservar/sin-clases.tsx "src/app/alumna/(app)/clase/[id]/page.tsx" tests
+git commit -m "Alumnas: el saldo del menú dice «Elige el tuyo» y «Se terminó», «Tu camino» festeja la meta, y «Tu paquete venció» sin palomitas"
+```
+
+---
+
+### Task 27: Fidelidad, accesibilidad, revisión y unir
+
+- [ ] **Step 1: Todo en verde.** Avisar al usuario (puerto 3100).
+
+Run: `P lint`, `P exec tsc --noEmit`, `P test`, `P test:pg`, `P build` y `P test:e2e`
+Expected: todo pasa.
+
+- [ ] **Step 2: Comparar con el prototipo (Fable, medium, en agente aparte).** Pantalla por pantalla, a 390 y a 1440 px, la app contra las 16 del artifact Qfe894A7… v3 (`2c-pantallas.html`), con sus controles en cada caso. Las capturas de la app, con `tests/e2e/capturas-2c.alumna.ts` (agregarle Paquetes, «Ver movimientos», el botón apagado, la clase que ya no se puede reservar, la semana que sigue y el menú de coach abierto). **Enseñarle al usuario las diferencias antes de corregirlas.**
+
+- [ ] **Step 3: Revisión de la rama (Opus, high, en agente aparte)** contra la spec 2A (sección 5, «Horario y reservar» y «Paquetes») y estas tareas. Corregir lo que encuentre, con su commit.
+
+- [ ] **Step 4: Unir.** Con el OK del usuario, como en la tarea 15: `git switch reservas-2`, `git merge --no-ff reservas-2c -m "Reservas 2c: las pantallas cerradas (lugar tomado, Paquetes, Ver movimientos, el botón apagado, la clase que ya no se puede reservar y las correcciones del horario)"`, `git switch reservas-2c`. Si el servidor del 2e-espera ya está unido, resolver el choque de `horario.ts` como dice «Antes de la tarea 16». Después, `P test` otra vez en `reservas-2`.
+
+- [ ] **Step 5: Avisar.** Marcar el avance en `..\..\RUTA-EJECUCION-2.md` (tabla de ramas y «Avance»): el 2c está completo. Decirle al usuario:
+  - qué quedó y que nada se subió;
+  - que «Quitar la pausa» lleva a `/paquetes?quitar=pausa` y espera al 2d;
+  - que el 2e-espera ya puede cambiar la clase llena por la lista de espera (lectura 28);
+  - las diferencias con el dibujo que se dejaron a propósito.
 
 ---
 
@@ -5447,19 +8534,27 @@ Para los paquetes que siguen:
 
 - **2d:** «cambiar de clase» usa `HorarioConCuenta` con su aviso «Elige tu nueva clase» en `overlay` y, para la clase nueva, `loadClase`; «cambiar de lugar» usa `Salon`. Las tarjetas de Mis clases salen de `paquetes` (plan del 2d), no de `loadSaldo`; `loadSaldo` y `saldoTexto` son del menú y del pase de Tu cuenta. `/mis-clases` es a donde llevan «Ver mis clases», «Ver mi reserva», el pase de Tu cuenta y «2 clases más esta semana».
 - **2e:** tocar una clase llena (hoy no se toca) lleva a «Esta clase está llena» con la lista de espera; `loadClase` hoy dice «Esta clase está llena.» en `closed`: cambiarlo ahí. «Sí, avísame» llama a `pedirPermisoDeAvisos()` (`src/components/alumna/reservar/permiso-avisos.ts`), que ya guarda el aparato cuando el permiso se da (tarea 15 del 2e-avisos, 2026-12-02). Los correos de «Reserva hecha» (la ventana ya dice «Te mandamos la confirmación a tu correo»). Una oferta para ella en esa clase (la que aparta su reformer) aún no sale en Elegir lugar.
+- **2d, Quitar la pausa** (decidido por el usuario el 2026-12-02; regla 8 de la spec): la hoja «¿Quitamos la pausa?» y una acción de la alumna, sin revisión del equipo. Las dos entradas del 2c llevan a `/paquetes?quitar=pausa` (el pie del boleto en pausa, `tu-paquete.ts`, y el botón apagado, `creditFor` en `clase.ts`). El 2d hace que esa dirección abra su hoja sobre Paquetes y, al quitarla, que el boleto se vuelva a leer. Textos en la spec, sección 5, «Mis clases, Tu camino y congelar». Lo que cambia en el servidor: si la pausa ya empezó, `to` pasa a ayer; si no, se quita entera; `expiresOn` se recorre de regreso los días que no usó (y esos días vuelven a sus 15, porque `pausedDays` suma de `from` a `to`). «Congelar» lleva a `/congelar` y «Ver mi solicitud» a `/mis-clases`.
+- **2e-espera:**
+  - La razón `llena` de `loadClase` (`razon`, tarea 22) la cambia la tarea 10 del 2e-espera por «Esta clase está llena» con la lista de espera; `closed` sigue diciendo «Esta clase está llena.».
+  - La prueba «Clase llena» de `tests/e2e/reservar.alumna.ts` ya no espera «Esta clase está llena.»: ahora el salón se queda lleno, con «Alguien tomó el último lugar y la clase se llenó.» (tarea 16). Hay que corregir en el plan del 2e-espera la línea 1833 y la 1831 («"Ya pasó" y "Ya cerró" siguen sin tocarse»: ahora es «Reservas cerradas»).
+- **2f:** «Escríbenos» del horario vacío (tarea 23) lleva a `/cuenta/escribenos`.
+  - `Credit` ganó `frase` y `accion`; `text` y `paquetes` no cambiaron.
+- **Panel (2B):** el interruptor «Se puede reservar» de cada clase (spec, sección 8). Cuando exista su columna, `classState` (`horario.ts`) la lee: con el interruptor apagado, la clase sale con «Reservas cerradas», y `loadClase` le da la razón `cerro`.
 - **2f:** `/cuenta/instalar` usa `InstallSteps` y `useInstallDevice` (`src/components/alumna/reservar/pon-luma.tsx`) y agrega su renglón a `MENU`; lo de computadora (QR) está por dibujar. Las transiciones de vista entre el horario, Elegir lugar y Reserva hecha. El repaso de fidelidad de todas las pantallas.
 - **3:** el lugar apartado mientras paga (regla 14 de la spec) se cuenta en `takenReformers` (`src/lib/booking/core.ts`) y en ningún otro lado: así el horario, Elegir lugar y reservar lo ven igual. En el horario sin cuenta, los precios se tocan y llevan a elegir plan (`PlanCards`); «Comprar paquete» y «Regalar clases» en la columna derecha (`rail-inicio.tsx`); «Tu último paquete» con «Comprar otro igual» en el aviso de sin clases (`sin-clases.tsx`); comprar en Paquetes; «Pagos y recibos» en el menú. Cada lugar tiene su comentario.
 - **4:** «Invita a una amiga» en Reserva hecha (`hecha.tsx`, dos lugares con comentario); «Mi lugar de siempre» reemplaza al sugerido (`suggestReformer` en `loadClase`).
 
 Para Fable (`..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`):
 
-- Lugar tomado (tarea 16) y la pestaña Paquetes (tarea 17).
+- ~~Lugar tomado (tarea 16) y la pestaña Paquetes (tarea 17).~~ **Dibujadas y cerradas el 2026-12-02** (Qfe894A7… v3), con «Ver movimientos», el botón apagado, la clase que ya no se puede reservar y lo que el horario resolvió sin dibujo (tareas 16 a 26).
+- Para el 2d: lo conmemorativo de Tu camino (animación, o bronce, plata y oro, fuera de la paleta; `ELECCIONES-2C.md`, sección 7).
 - Lo que la tarea 15 agrega en la sección 4 de ese archivo (estados y hojas armados con las piezas de la línea).
 - En la primera pasada de pantallas compartidas: la columna derecha (tarea 10, step 8), el pase de Tu cuenta (tarea 10, step 9), Elegir lugar en la columna (tarea 12) y Reserva hecha con el lugar de lo del 4 (tarea 13).
 
 Para el usuario o para la entrega:
 
 - Las correcciones a la spec 2A de arriba («Correcciones para la spec 2A»), con su OK.
-- Las dudas nuevas para las dueñas (sección 11 de la spec): el nombre corto de cada coach y el reparto real por turno.
+- Las dudas nuevas para las dueñas (sección 11 de la spec): el nombre corto de cada coach y el reparto real por turno; y, del 2026-12-02, a qué hora cierran las reservas, el paquete que vence antes de la clase, los días de pausa que no usó, congelar un Ilimitado y el interruptor «Se puede reservar».
 - Probar en un iPhone real: «¿Te recordamos tu clase?» solo sale con la app instalada (en Safari sin instalar no hay avisos), y los pasos de «Pon LÜMA en tu inicio» con iOS 26.
 - Las coaches sin foto en su ficha salen con su inicial: conviene que todas tengan foto antes de la entrega.

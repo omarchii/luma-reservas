@@ -17,6 +17,8 @@
   --a-win: 0 24px 80px rgb(44 44 44 / 0.22);
   --a-up: 0 -8px 40px rgb(44 44 44 / 0.18);
   --a-card-shadow: 0 4px 24px rgb(178 102 90 / 0.06);
+  /* El azul del copo (congelar y pausa): `--l-copo` del diseño. */
+  --a-copo: #557a96;
   --a-ease: cubic-bezier(0.16, 1, 0.3, 1);
   /* Lo que ocupa abajo la barra del celular (components/alumna/dock.tsx): el contenido deja ese espacio. */
   --a-bottom: 0px;
@@ -54,6 +56,18 @@
   }
 }
 
+/* El menú de coach sale de la pastilla (`l-co-m`). */
+@keyframes a-co-m {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(-8px);
+  }
+}
+.a-co-m {
+  transform-origin: 100% 0;
+  animation: a-co-m 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
 /* Las casillas del código se sacuden si el código no es. */
 @keyframes a-tiembla {
   10%,
@@ -76,6 +90,35 @@
 }
 .a-tiembla {
   animation: a-tiembla 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Le ganaron el lugar: se sacude todo el salón, una vez (`l-sacude` de mas-2c.css). */
+@keyframes a-sacude {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15% {
+    transform: translateX(-5px);
+  }
+  30% {
+    transform: translateX(5px);
+  }
+  45% {
+    transform: translateX(-4px);
+  }
+  60% {
+    transform: translateX(4px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+  90% {
+    transform: translateX(2px);
+  }
+}
+.a-sacude {
+  animation: a-sacude 0.6s cubic-bezier(0.36, 0.07, 0.19, 0.97) 0.2s both;
 }
 
 /* Lo elegido pasa por tierra al tocarlo y se queda en su color. */
@@ -112,6 +155,12 @@
 .a-lnk:focus-visible > span::after {
   transform: scaleX(1);
   transform-origin: bottom left;
+}
+/* En celular no hay cursor: «Ver los N movimientos» y «Ver todas» llevan su línea siempre (`liga-linea` del diseño). */
+@media (max-width: 1023.98px) {
+  .a-lnk-fija > span::after {
+    transform: scaleX(1);
+  }
 }
 
 /* El sello de «Reserva confirmada»: la palomita cae girando (`bol-sello` de linea.css). */
@@ -249,7 +298,7 @@
   }
 }
 
-/* Los reformers del salón (`.ref` de linea.css). El estado va en data-estado: libre, tuyo o tomado. */
+/* Los reformers del salón (`.ref` de linea.css). El estado va en data-estado: libre, tuyo, tomado o recien (el que le acaban de ganar). */
 .a-ref [data-ca],
 .a-ref [data-hm] {
   fill: var(--a-card);
@@ -270,10 +319,10 @@
   stroke: var(--bg);
   opacity: 0.6;
 }
-.a-ref[data-estado='tomado'] svg {
+.a-ref:is([data-estado='tomado'], [data-estado='recien']) svg {
   opacity: 0.35;
 }
-.a-ref[data-estado='tomado'] [data-ca] {
+.a-ref:is([data-estado='tomado'], [data-estado='recien']) [data-ca] {
   fill: var(--a-sand);
   stroke: rgb(44 44 44 / 0.5);
 }
@@ -285,7 +334,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .a-sube,
+  .a-co-m,
   .a-tiembla,
+  .a-sacude,
   .a-elige {
     animation: none;
   }

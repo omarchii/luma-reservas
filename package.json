@@ -25,7 +25,7 @@
     "reservas:paquete": "tsx scripts/reservas-paquete.ts",
     "avisos:llaves": "tsx scripts/avisos-llaves.ts",
     "fotos:probar-r2": "tsx scripts/probar-r2.ts",
-    "e2e:server": "tsx scripts/e2e-prepare.ts && next dev -p 3100",
+    "e2e:server": "tsx scripts/e2e-prepare.ts && node scripts/e2e-next.cjs",
     "fidelidad": "tsx scripts/fidelidad-vista-previa.ts"
   },
   "dependencies": {
