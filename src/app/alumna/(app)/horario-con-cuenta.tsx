@@ -19,13 +19,15 @@ type Props = {
   /** El día que abre (el de la clase, en Elegir lugar). */
   dia?: string;
   selectedId?: string;
+  /** La clase llena se toca y abre su lista de espera (2e-espera). Sin cuenta, no; en «cambiar de clase» (2d), tampoco. */
+  listaDeEspera?: boolean;
 };
 
 /**
  * El horario con cuenta (renglones 9 y 10 de computadora; Horario de WAqhy…). Lo usan `/`, `/clase/[id]` y
  * `/clase/[id]/hecha`. En celular la columna derecha no sale: en el diseño no existe.
  */
-export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId }: Props) {
+export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId, listaDeEspera }: Props) {
   const now = new Date();
   const [horario, prefs] = await Promise.all([loadHorario(db, alumna.id, now), readPreferences(db, alumna.id)]);
   return (
@@ -34,7 +36,7 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
         <Marca />
         {horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}
       </div>
-      <HorarioView horario={horario} cuenta vista={prefs.scheduleView ?? 'dia'} dia={dia} selectedId={selectedId} level={1} />
+      <HorarioView horario={horario} cuenta vista={prefs.scheduleView ?? 'dia'} dia={dia} selectedId={selectedId} level={1} listaDeEspera={listaDeEspera} />
       {overlay}
     </AppColumns>
   );

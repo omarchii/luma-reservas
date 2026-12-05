@@ -31,6 +31,8 @@ type Props = {
   selectedId?: string;
   /** Con cuenta el título es h1; dentro de la vitrina (sin cuenta), h2. */
   level: 1 | 2;
+  /** La clase llena se toca y abre su lista de espera (2e-espera). Sin cuenta, no; en «cambiar de clase» (2d), tampoco. */
+  listaDeEspera?: boolean;
 };
 
 function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: number; total: number; onChange: (n: number) => void }) {
@@ -73,7 +75,7 @@ function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: 
 }
 
 /** El horario (spec, sección 5): Día o Semana, el día elegido y el filtro de coach, todo en la dirección. */
-export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level }: Props) {
+export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level, listaDeEspera }: Props) {
   const [vistaParam, setVista] = useHorarioParam('vista');
   const [diaParam, setDia] = useHorarioParam('dia');
   const [coachParam, setCoach] = useHorarioParam('coach');
@@ -162,11 +164,13 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     setDia(d);
   };
   const tira = <DayStrip days={horario.days} selected={day.date} onSelect={elegirDia} apagados={apagados} />;
-  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} onVerTodas={() => setCoach(null)} />;
+  // La lista de espera (2e-espera): solo con cuenta, y no donde la apaga quien pinta el horario («cambiar de clase»).
+  const conLista = cuenta && (listaDeEspera ?? true);
+  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} onVerTodas={() => setCoach(null)} lista={conLista} />;
 
   // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
   const flechas = semana ? <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} /> : null;
-  const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} abreDias={horario.abreDias} /> : null;
+  const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} abreDias={horario.abreDias} lista={conLista} /> : null;
 
   if (vista) {
     return (
