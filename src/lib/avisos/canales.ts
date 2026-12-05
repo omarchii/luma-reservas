@@ -81,7 +81,7 @@ const DAY_S = 86_400;
 export function pushMessage(n: PushNotice, until: Date, now: Date, unread: number): PushMessage {
   const ttl = Math.max(60, Math.min(DAY_S, Math.floor((until.getTime() - now.getTime()) / 1000)));
   const offer = n.kind === 'lugar_liberado' || n.kind === 'tiempo_acabado';
-  // La clave es "liberado:<fila>" o "tiempo:<fila>": la misma fila de espera. Su uuid sin guiones son 32 caracteres.
+  // La clave es "liberado:<fila>:<ofrecida>" o "tiempo:<fila>": la misma fila de espera. Su uuid sin guiones son 32 caracteres.
   const topic = offer ? (n.dedupeKey.split(':')[1] ?? '').replace(/-/g, '').slice(0, 32) || undefined : undefined;
   return {
     payload: JSON.stringify({ title: n.title, body: n.body, href: n.href, tag: topic ? `oferta-${topic}` : n.id, unread }),

@@ -17,7 +17,7 @@ import {
   type BookingActor,
 } from './core';
 import { notices } from './notices';
-import { expireDueOffers, expireOffer, offerFreePlaces, reformerForStudent, settleDueOffers, type EntryRow } from './offers';
+import { expireDueOffers, expireOffer, heldReformer, offerFreePlaces, reformerForStudent, settleDueOffers, type EntryRow } from './offers';
 import { getBookingRules } from './rules';
 
 /** Su lugar en la fila ya no existe (salió, se le acabó el tiempo, ya tomó el lugar) o no es suyo. */
@@ -81,7 +81,7 @@ export async function joinWaitlist(db: Db, actor: BookingActor, input: { student
 }
 
 /**
- * Salir de la lista. Si tenía un lugar apartado («Ya no puedo»), pasa a la siguiente.
+ * Salir de la lista. Si tenía un lugar apartado («No lo quiero»), pasa a la siguiente.
  * Si a su oferta ya se le había acabado el tiempo, se vence como lo haría el reloj (con su aviso) y queda fuera.
  */
 export async function leaveWaitlist(db: Db, actor: BookingActor, input: { studentId: string; entryId: string }, now: Date): Promise<void> {
@@ -100,12 +100,12 @@ export async function leaveWaitlist(db: Db, actor: BookingActor, input: { studen
   });
 }
 
-export type AcceptResult = { ok: true; booking: BookResult } | { ok: false; reason: 'se_acabo_el_tiempo' | 'sin_clase' };
+export type AcceptResult = { ok: true; booking: BookResult } | { ok: false; reason: 'se_acabo_el_tiempo' | 'sin_clase' | 'sin_lugar' };
 
 /**
  * Tomar el lugar que se le ofreció. Aquí se descuenta la clase.
- * Si el tiempo ya pasó, o ya no tiene clase para ese día, el lugar pasa a la siguiente y se devuelve el motivo
- * (no se lanza: lo que se escribió tiene que quedar guardado).
+ * Si el tiempo ya pasó, o ya no tiene clase para ese día, el lugar pasa a la siguiente; si el reformer apartado salió
+ * de uso y no hay otro, vuelve a esperar. Se devuelve el motivo (no se lanza: lo que se escribió tiene que quedar guardado).
  * Una oferta vencida no se toma aunque el reloj todavía no la haya marcado: aquí se compara con `now`.
  */
 export async function acceptOffer(db: Db, actor: BookingActor, input: { studentId: string; entryId: string }, now: Date): Promise<AcceptResult> {
@@ -141,8 +141,13 @@ export async function acceptOffer(db: Db, actor: BookingActor, input: { studentI
         return { ok: false, reason: 'sin_clase' };
       }
       await assertNotBooked(tx, input.studentId, cls.id);
-      // El reformer apartado, o, si el estudio lo dejó de usar, otro libre (como al reservar).
-      // Si no queda ninguno, «Esta clase está llena.» y su oferta sigue hasta su hora.
+      // El reformer apartado, o, si el estudio lo dejó de usar, otro libre (como al reservar). Si no queda ninguno, vuelve
+      // a esperar con su mismo turno y sin descontar nada: si es por turnos, el siguiente lugar que se libere es para ella
+      // primero; si ya es para todas, le llega el aviso como a las demás (G18).
+      if (!(await heldReformer(tx, input.studentId, cls.id, now)) && (await freeReformers(tx, cls.id)).length === 0) {
+        await tx.update(waitlistEntry).set({ status: 'esperando', reformerId: null, offerExpiresAt: null, updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
+        return { ok: false, reason: 'sin_lugar' };
+      }
       const chosen = await reformerForStudent(tx, cls.id, input.studentId, undefined, now);
       await tx.update(waitlistEntry).set({ status: 'aceptada', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
       const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now });

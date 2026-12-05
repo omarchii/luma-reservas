@@ -24,7 +24,13 @@ async function bookingClass(db: DbOrTx, id: string | undefined) {
 async function entryClass(db: DbOrTx, id: string | undefined) {
   if (!isUuid(id)) return null;
   const [row] = await db
-    .select({ status: waitlistEntry.status, offerExpiresAt: waitlistEntry.offerExpiresAt, startsAt: classSession.startsAt, classStatus: classSession.status })
+    .select({
+      status: waitlistEntry.status,
+      offeredAt: waitlistEntry.offeredAt,
+      offerExpiresAt: waitlistEntry.offerExpiresAt,
+      startsAt: classSession.startsAt,
+      classStatus: classSession.status,
+    })
     .from(waitlistEntry)
     .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
     .where(eq(waitlistEntry.id, id));
@@ -60,8 +66,12 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       break;
     }
     case 'lugar_liberado': {
+      // Solo el aviso de esta oferta: si volvió a esperar (G18) y se le ofreció otro lugar, el de la oferta anterior ya
+      // no sirve (su hora de vencimiento sería otra). La clave lleva la hora en que se ofreció; sin ella (claves de
+      // antes), como siempre.
       const e = await entryClass(db, ref);
-      until = e && e.status === 'ofrecida' && e.offerExpiresAt ? e.offerExpiresAt : null;
+      const at = n.dedupeKey.split(':')[2];
+      until = e && e.status === 'ofrecida' && e.offerExpiresAt && (at === undefined || Number(at) === e.offeredAt?.getTime()) ? e.offerExpiresAt : null;
       break;
     }
     case 'tiempo_acabado': {
