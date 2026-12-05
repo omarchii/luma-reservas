@@ -48,7 +48,7 @@ export function AButton({ className, variant, size, block, loading = false, fail
   return (
     <button
       type={type}
-      className={cn(aButton({ variant, size, block }), failed && (variant === 'outline' ? 'border-em focus-visible:ring-em' : 'ring-2 ring-em ring-offset-2 ring-offset-background focus-visible:ring-em'), className)}
+      className={cn(aButton({ variant, size, block }), failed && (variant === 'outline' ? 'border-em ring-1 ring-em focus-visible:ring-em' : 'ring-2 ring-em ring-offset-2 ring-offset-background focus-visible:ring-em'), className)}
       disabled={disabled}
       aria-disabled={loading || undefined}
       aria-busy={loading || undefined}

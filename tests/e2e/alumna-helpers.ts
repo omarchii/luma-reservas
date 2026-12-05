@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { visit } from './helpers';
@@ -188,3 +189,54 @@ export async function avisoArriba(page: Page) {
     expect(l.top).toBe(14);
   }
 }
+
+/** Las alumnas del 2d (scripts/e2e-prepare.ts, tareas 12 y 17). Su sesión la guarda mis-clases.alumna.setup.ts. */
+export const auth2d = (nombre: string) => `tests/e2e/.auth/2d-${nombre}.json`;
+/** Una por ancho (`<nombre>-cel` y `<nombre>-compu`). */
+const POR_ANCHO_2D = ['misclases', 'cambia', 'ocupa', 'cambiasigue', 'meta-seguir', 'meta-cerrar', 'meta-escape', 'meta-camino', 'congela'];
+/** Una sola, para los dos anchos. */
+const UNA_2D: string[] = [
+  'cambiafuera',
+  'camino',
+  'meta-afuera-compu',
+  'congela-pausa',
+  'congela-revision',
+  'congela-aceptada',
+  'congela-nosepudo',
+  'congela-usada',
+  'congela-fila',
+  'congela-vence',
+  'congela-dos',
+  'quita-dos',
+];
+export const CORREOS_2D: Record<string, string> = Object.fromEntries([
+  ...POR_ANCHO_2D.flatMap((n) => ['cel', 'compu'].map((a) => [auth2d(`${n}-${a}`), `${n}-${a}@prueba.mx`])),
+  ...UNA_2D.map((n) => [auth2d(n), `${n}@prueba.mx`]),
+]);
+
+/** Las reservas de sus próximas clases, por las ligas de Mis clases (`?clase=` o `?cancelar=`). */
+export async function reservasDe(page: Page) {
+  await page.goto('/mis-clases');
+  const hrefs = await page.locator('a[href*="clase="], a[href*="cancelar="]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+  const ids = hrefs.map((h) => {
+    const q = new URL(h, 'http://x').searchParams;
+    return q.get('cancelar') ?? q.get('clase');
+  });
+  return new Set(ids.filter((id): id is string => !!id));
+}
+
+/** Lo que dejó scripts/e2e-prepare.ts para las pruebas de la tarea 17 (`datos2d.tarea17` de tests/e2e/fixtures/datos-2d.json). */
+export type Datos17 = {
+  /** Por ancho: su reserva (del paquete que vence en 2 días) y una clase de cuando ya corre el de la fila. */
+  sigue: Record<'cel' | 'compu', { reserva: string; clase: string }>;
+  /** Por ancho: el reformer que otra alumna ocupa en la última clase a tiempo de `misclases-<ancho>`. */
+  tuClase: Record<'cel' | 'compu', { ocupado: string }>;
+  /** El paquete en fila de `congela-fila`. */
+  fila: string;
+  /** Un paquete de otra alumna. */
+  ajeno: string;
+  /** `congela-vence`: el día después de su vencimiento, en palabras, y el aviso al tocarlo. */
+  vence: { despues: string; aviso: string };
+};
+/** Se lee al correr (lo escribe el servidor al arrancar), no al cargar el archivo. */
+export const datos17 = (): Datos17 => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).tarea17;

@@ -186,6 +186,8 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
     // Como el dibujo: la del «Vie 27 nov» → «lo terminaste el 27 nov». Si esa clase todavía no llega, o no hay
     // ninguna, el día de su último movimiento.
     // Las clases que son suyas (la reserva es de este paquete): una que la pausa pasó al de adelante ya no (tarea 29).
+    // `USES_DAY` y no `usesDay(rules)`: aquí solo hay paquetes de clases (`terminadaDe`), y en ellos una cancelada
+    // tarde siempre gasta su clase. El ajuste del Ilimitado (H9) no aplica.
     const clases = movs.filter((m) => m.packageId === p.id && m.bookingPackageId === p.id && m.date && m.status && USES_DAY.includes(m.status)).map((m) => m.date as string);
     const ultimaClase = clases.length > 0 ? clases.reduce((a, b) => (b > a ? b : a)) : null;
     if (ultimaClase && ultimaClase <= today) return ultimaClase;

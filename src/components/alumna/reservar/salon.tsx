@@ -15,9 +15,32 @@ type Props = {
   recien?: string | null;
   /** Cuántas veces le han ganado el lugar: cada vez que sube, el salón se sacude una vez. */
   sacude?: number;
-  /** Lo que va abajo de los reformers en lugar de «Elegiste el reformer N» (el aviso de lugar tomado). */
+  /** Lo que va abajo de los reformers en lugar de «Elegiste el reformer N» (el aviso de lugar tomado; en «Tu clase», su frase). */
   aviso?: ReactNode;
+  /**
+   * «Tu clase» (2d, H8): el reformer que ya tiene. Se puede volver a tocar aunque `loadClase` lo traiga ocupado (es
+   * suyo). Mientras es el elegido dice «Tuyo»; al elegir otro, ese dice «Nuevo» y el suyo «El de ahora». Elegir lugar
+   * (2c) no lo pasa y se queda igual.
+   */
+  mine?: string | null;
+  /** Para la hoja de «Tu clase»: en computadora es la ventana de 560 px, no la columna (el dibujo, `.hoja .salon`). */
+  className?: string;
 };
+
+type Estado = 'libre' | 'tuyo' | 'nuevo' | 'ahora' | 'tomado' | 'recien';
+const TEXTO: Record<Estado, string> = { libre: 'Libre', tuyo: 'Tuyo', nuevo: 'Nuevo', ahora: 'El de ahora', tomado: ' ', recien: 'Ocupado' };
+const ARIA: Record<Estado, string> = { libre: 'libre', tuyo: 'el tuyo', nuevo: 'el nuevo', ahora: 'el que tienes', tomado: 'ocupado', recien: 'se acaba de ocupar' };
+/** Cómo se pinta (`data-estado`, alumna.css): el nuevo como el tuyo, en tierra con su palomita. */
+const PINTA: Record<Estado, string> = { libre: 'libre', tuyo: 'tuyo', nuevo: 'tuyo', ahora: 'ahora', tomado: 'tomado', recien: 'recien' };
+
+function estadoDe(s: Seat, chosen: string | null, recien: string | null, mine: string | null): Estado {
+  if (mine) {
+    if (s.id === chosen && (s.free || s.id === mine)) return s.id === mine ? 'tuyo' : 'nuevo';
+    if (s.id === mine) return 'ahora';
+  }
+  if (!s.free) return s.id === recien ? 'recien' : 'tomado';
+  return s.id === chosen ? 'tuyo' : 'libre';
+}
 
 /**
  * El aviso dentro del salón: ícono y letra en tierra, sin línea (`.nota.err.sin-l`). Una frase por renglón, al centro.
@@ -40,16 +63,17 @@ export function SalonAviso({ lineas, id, renglon = false }: { lineas: string[]; 
 
 /**
  * El salón (`.salon` de linea.css): el frente, la coach y los reformers con su estado. El elegido va en tierra con
- * su palomita y dice «Tuyo»; uno ocupado va apagado y no se puede tocar.
+ * su palomita y dice «Tuyo»; uno ocupado va apagado y no se puede tocar. En «Tu clase» (`mine`, `salonD` de mas-2d.js)
+ * el que tiene dice «El de ahora» mientras elige otro (`.ref.d2-mio`: letra carbón, sin negritas, y contorno punteado).
  */
-export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude = 0, aviso }: Props) {
+export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude = 0, aviso, mine = null, className }: Props) {
   const number = seats.find((s) => s.id === chosen && s.free)?.number;
   return (
     // `key`: cada vez que le ganan el lugar se vuelve a montar y el sacudido corre otra vez.
     <section
       key={sacude}
       aria-label="El salón"
-      className={cn('flex flex-col items-center gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:gap-3.5 lg:px-3', sacude > 0 && 'a-sacude')}
+      className={cn('flex flex-col items-center gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:gap-3.5 lg:px-3', sacude > 0 && 'a-sacude', className)}
     >
       <div className="flex w-full justify-between text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
         <span>Frente del salón</span>
@@ -61,30 +85,32 @@ export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude
       </span>
       <div role="group" aria-label="Elige tu reformer" className="grid w-full gap-1 [grid-template-columns:repeat(var(--n),minmax(0,1fr))]" style={{ '--n': seats.length } as React.CSSProperties}>
         {seats.map((s) => {
-          const estado = !s.free ? (s.id === recien ? 'recien' : 'tomado') : s.id === chosen ? 'tuyo' : 'libre';
+          const estado = estadoDe(s, chosen, recien, mine);
+          const marcado = estado === 'tuyo' || estado === 'nuevo';
           const ocupado = estado === 'tomado' || estado === 'recien';
           return (
             <button
               key={s.id}
               type="button"
-              data-estado={estado}
-              aria-pressed={estado === 'tuyo'}
-              aria-label={`Reformer ${s.number}, ${estado === 'recien' ? 'se acaba de ocupar' : estado === 'tomado' ? 'ocupado' : estado === 'tuyo' ? 'el tuyo' : 'libre'}`}
+              data-estado={PINTA[estado]}
+              aria-pressed={marcado}
+              aria-label={`Reformer ${s.number}, ${ARIA[estado]}`}
               disabled={ocupado || disabled}
               onClick={() => onChoose(s.id)}
               className={cn(
                 'a-ref flex min-h-11 flex-col items-center gap-1 rounded-[12px] text-sm leading-[21px] text-(--a-txt2) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed',
-                estado === 'tuyo' && 'font-medium text-ink',
+                marcado && 'font-medium text-ink',
+                estado === 'ahora' && 'text-ink',
               )}
             >
               <span className="relative block w-full max-w-[50px] lg:max-w-[46px]">
                 <CamaSvg />
-                <span aria-hidden className={cn('absolute inset-x-0 top-[56%] grid -translate-y-1/2 place-items-center font-heading text-[18px]', estado === 'tuyo' ? 'text-background' : ocupado ? 'text-ink/45' : 'text-ink')}>
-                  {estado === 'tuyo' ? <Check className="size-4" strokeWidth={2} /> : ocupado ? <User className="size-4" strokeWidth={2} /> : s.number}
+                <span aria-hidden className={cn('absolute inset-x-0 top-[56%] grid -translate-y-1/2 place-items-center font-heading text-[18px]', marcado ? 'text-background' : ocupado ? 'text-ink/45' : 'text-ink')}>
+                  {marcado ? <Check className="size-4" strokeWidth={2} /> : ocupado ? <User className="size-4" strokeWidth={2} /> : s.number}
                 </span>
               </span>
               <span aria-hidden className={cn(estado === 'recien' && 'font-medium whitespace-nowrap text-em')}>
-                {estado === 'recien' ? 'Ocupado' : estado === 'tomado' ? ' ' : estado === 'tuyo' ? 'Tuyo' : 'Libre'}
+                {TEXTO[estado]}
               </span>
             </button>
           );

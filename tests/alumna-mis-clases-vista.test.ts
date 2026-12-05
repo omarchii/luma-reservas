@@ -1,0 +1,290 @@
+import { describe, expect, it } from 'vitest';
+import type { Pausa } from '@/lib/alumna/congelar';
+import type { MiPaquete, MisClases } from '@/lib/alumna/mis-clases';
+import { CANCEL_YA_TARDE, hastaAntes } from '@/lib/alumna/mis-clases-textos';
+import {
+  CANCELAR_FALLA,
+  cancelarVista,
+  claseEstado,
+  diaCorto,
+  diaLargo,
+  enPausaHoy,
+  fallaDelServidor,
+  lugarFalla,
+  lugarGanado,
+  notaCambia,
+  paquetesVista,
+  pausaAQuitar,
+  quitarPausaDe,
+  tuClaseTarde,
+  vacio,
+} from '@/lib/alumna/mis-clases-vista';
+
+const HOY = '2026-11-30'; // lunes
+const paq = (o: Partial<MiPaquete> = {}): MiPaquete => ({
+  id: 'p1',
+  name: 'Paquete 8 clases',
+  classes: 8,
+  quedan: 6,
+  startsOn: '2026-11-15',
+  expiresOn: '2026-12-30',
+  pausa: null,
+  pausaUsada: null,
+  enFila: false,
+  followsId: null,
+  porVencer: null,
+  puedeCongelar: true,
+  ...o,
+});
+const reglas = { ilimitadoPorDia: 1 };
+const uno = (o: Partial<MiPaquete> = {}) => paquetesVista({ paquetes: [paq(o)], reglas }, HOY)[0];
+const revision: Pausa = { estado: 'revision', requestId: 'r1', from: '2026-12-02', to: '2026-12-08', dias: 7, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-06', reservas: [] };
+const enPausa: Pausa = { estado: 'pausa', requestId: 'r2', from: '2026-11-28', to: '2026-12-05', vence: '2027-01-07', reservas: [], sigue: '2026-12-06', venceSiQuita: '2027-01-03' };
+const no = (nota: string | null): Pausa => ({ estado: 'no', requestId: 'r3', from: '2026-12-02', to: '2026-12-08', nota });
+
+describe('los días de Mis clases', () => {
+  it('«Hoy, lunes 30», «Mañana, martes 1» y el día de la semana, como el dibujo', () => {
+    expect(diaLargo(HOY, HOY)).toBe('Hoy, lunes 30');
+    expect(diaLargo('2026-12-01', HOY)).toBe('Mañana, martes 1');
+    expect(diaLargo('2026-12-02', HOY)).toBe('Miércoles 2');
+    expect(diaCorto('2026-12-01', HOY)).toBe('Mar 1');
+    expect(diaCorto('2026-12-02', HOY)).toBe('Mié 2');
+    expect(diaCorto('2026-12-05', HOY)).toBe('Sáb 5');
+    expect(diaCorto(HOY, HOY)).toBe('Hoy 30');
+  });
+});
+
+describe('la pastilla de cada clase', () => {
+  it('a tiempo no lleva; tarde, en tierra; empezada, «Ya empezó»', () => {
+    expect(claseEstado({ puede: { cambiarLugar: true, cambiarClase: true, cancelar: 'a_tiempo' } }, 6)).toBeNull();
+    expect(claseEstado({ puede: { cambiarLugar: true, cambiarClase: false, cancelar: 'tarde' } }, 6)).toEqual({ texto: 'Faltan menos de 6 horas', tierra: true });
+    expect(claseEstado({ puede: { cambiarLugar: true, cambiarClase: false, cancelar: 'tarde' } }, 1)).toEqual({ texto: 'Faltan menos de 1 hora', tierra: true });
+    expect(claseEstado({ puede: { cambiarLugar: false, cambiarClase: false, cancelar: null } }, 6)).toEqual({ texto: 'Ya empezó', tierra: false });
+  });
+
+  it('los textos de «Tu clase» y de la columna', () => {
+    expect(tuClaseTarde(6)).toBe('Faltan menos de 6 horas. Ya no se puede cambiar a otra clase, pero sí de lugar.');
+    expect(notaCambia(6)).toBe('Cambia o cancela sin costo hasta 6 horas antes.');
+    expect(notaCambia(0)).toBe('Cambia o cancela sin costo hasta que empiece.');
+    expect(notaCambia(1)).toBe('Cambia o cancela sin costo hasta 1 hora antes.');
+    // Lo mismo en «Si no puedes ir» del horario (2c): sin «1 horas» ni «0 horas antes».
+    expect([hastaAntes(6), hastaAntes(1), hastaAntes(0)]).toEqual(['hasta 6 horas antes', 'hasta 1 hora antes', 'hasta que empiece']);
+    expect(lugarGanado(5, 3)).toBe('Alguien acaba de tomar el lugar 5. Sigues en el 3; puedes elegir otro.');
+    expect(lugarFalla(3)).toBe('No pudimos cambiar tu lugar. Sigues en el 3. Inténtalo de nuevo.');
+  });
+});
+
+describe('el paquete en Mis clases (H4)', () => {
+  it('le quedan 6 de 8: el número, sus fichas y el copo', () => {
+    expect(uno()).toEqual({
+      id: 'p1',
+      num: 6,
+      a: 'clases te quedan',
+      sub: 'de 8 · Vence el 30 dic',
+      subPc: 'de 8 · Paquete 8 clases',
+      vence: 'Vence el 30 dic',
+      urge: null,
+      verPaquetes: false,
+      fichas: { de: 8, llenas: 6 },
+      pausa: null,
+      acciones: [],
+      congelar: true,
+      congelarHref: '/congelar?paquete=p1',
+      despues: [],
+    });
+    expect(uno({ quedan: 1 }).a).toBe('clase te queda');
+  });
+
+  it('Ilimitado: ∞, «una clase por día» y sin fichas', () => {
+    expect(uno({ classes: null, quedan: 0, name: 'Ilimitado' })).toMatchObject({ num: null, a: 'una clase por día', sub: 'Vence el 30 dic', subPc: 'Ilimitado', fichas: null, verPaquetes: false });
+    expect(paquetesVista({ paquetes: [paq({ classes: null, quedan: 0 })], reglas: { ilimitadoPorDia: 2 } }, HOY)[0].a).toBe('2 clases por día');
+  });
+
+  it('por vencer o sin clases: el renglón de abajo y «Ver paquetes» (sin «Renovar»)', () => {
+    expect(uno({ quedan: 2, porVencer: 2 })).toMatchObject({ urge: 'Vence en 2 días', verPaquetes: true, sub: 'de 8 · Vence el miércoles 30', vence: 'Vence el miércoles 30' });
+    expect(uno({ porVencer: 1 }).urge).toBe('Vence mañana');
+    expect(uno({ porVencer: 0 }).urge).toBe('Vence hoy');
+    expect(uno({ quedan: 0, puedeCongelar: false })).toMatchObject({ num: 0, urge: null, verPaquetes: true, congelar: false });
+  });
+
+  it('en revisión: «Ver mi solicitud» y «Retirar solicitud»', () => {
+    const v = uno({ pausa: revision, puedeCongelar: false });
+    expect(v.pausa).toEqual({ icono: 'copo', estado: 'En revisión', texto: 'Pediste congelar del 2 al 8 de diciembre. Si se acepta, tu paquete vencería el 6 de enero.' });
+    expect(v.acciones).toEqual([
+      { id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar?paquete=p1' },
+      { id: 'retirar', label: 'Retirar solicitud', requestId: 'r1' },
+    ]);
+    expect(v.congelar).toBe(false);
+  });
+
+  it('en pausa: «Sigue el…» y «Quitar la pausa», que abre su ventana aquí mismo', () => {
+    const v = uno({ pausa: enPausa, puedeCongelar: false });
+    expect(v.pausa).toEqual({ icono: 'copo', estado: 'En pausa', texto: 'Sigue el domingo 6 de diciembre. Mientras, tus días no corren y no puedes reservar.' });
+    expect(v.acciones).toEqual([{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa&paquete=p1' }]);
+  });
+
+  it('aceptada y todavía sin empezar: «Pausa aceptada» con sus fechas, y también se puede quitar (revisión C3)', () => {
+    const v = uno({ pausa: { ...enPausa, from: '2026-12-08', to: '2026-12-12', sigue: '2026-12-13' }, puedeCongelar: false });
+    expect(v.pausa).toEqual({ icono: 'copo', estado: 'Pausa aceptada', texto: 'Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.' });
+    expect(v.acciones).toEqual([{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa&paquete=p1' }]);
+  });
+
+  it('no se pudo: con la nota del equipo o sin ella; «Entendido» y «Escríbenos»', () => {
+    const con = uno({ pausa: no('Esas fechas ya están muy cerca. Pide otras y con gusto.') });
+    expect(con.pausa).toEqual({ icono: 'info', estado: 'No se pudo congelar tu paquete', texto: 'El equipo te escribió: «Esas fechas ya están muy cerca. Pide otras y con gusto.»' });
+    expect(con.acciones).toEqual([
+      { id: 'entendido', label: 'Entendido', requestId: 'r3' },
+      { id: 'escribenos', label: 'Escríbenos', href: '/cuenta/escribenos' },
+    ]);
+    expect(uno({ pausa: no(null) }).pausa?.texto).toBe('El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.');
+    // Como el dibujo: «Congelar» y el copo esperan a «Entendido» (después, la pausa ya no llega y vuelven).
+    expect(con.congelar).toBe(false);
+    expect(uno({ pausa: null, puedeCongelar: true }).congelar).toBe(true);
+  });
+
+  it('ya la usó: una sola frase, sin botones ni copo para congelar', () => {
+    const v = uno({ pausaUsada: { from: '2026-11-10', to: '2026-11-16', quitada: false }, puedeCongelar: false });
+    expect(v.pausa).toEqual({ icono: 'copo', estado: null, texto: 'Ya usaste la pausa de este paquete.' });
+    expect(v.acciones).toEqual([]);
+    expect(v.congelar).toBe(false);
+  });
+
+  it('con uno en fila: una sola tarjeta, con «Después: …» y su frase', () => {
+    const fila = paq({ id: 'p2', name: 'Paquete 12 clases', classes: 12, quedan: 12, startsOn: '2026-12-31', expiresOn: '2027-02-14', enFila: true, puedeCongelar: false });
+    const vs = paquetesVista({ paquetes: [paq(), fila], reglas }, HOY);
+    expect(vs).toHaveLength(1);
+    // `filaTexto` de la tarea 24 (revisión B2): el título y su frase, que solo va en Mis clases (decisión 7).
+    expect(vs[0].despues).toEqual([{ titulo: 'Después: Paquete 12 clases', detalle: 'Empieza cuando se acabe este. Sus días cuentan desde entonces.' }]);
+  });
+
+  it('con dos que corren a la vez: cada tarjeta lleva a Congelar con su paquete', () => {
+    // El primero en revisión y el segundo (dado con fecha fija) ya corre: «Ver mi solicitud» abre el primero y
+    // «Congelar» de la segunda tarjeta, el segundo (sin `?paquete=`, Congelar abriría siempre el primero).
+    const otro = paq({ id: 'p2', name: 'Paquete 12 clases', classes: 12, quedan: 12, startsOn: '2026-11-20', expiresOn: '2026-12-20' });
+    const vs = paquetesVista({ paquetes: [paq({ pausa: revision, puedeCongelar: false }), otro], reglas }, HOY);
+    expect(vs.map((v) => v.id)).toEqual(['p1', 'p2']);
+    expect(vs[0].acciones[0]).toEqual({ id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar?paquete=p1' });
+    expect(vs[1]).toMatchObject({ congelar: true, congelarHref: '/congelar?paquete=p2' });
+  });
+});
+
+describe('la fila y «Quitar la pausa» con varios paquetes (casos de Fable del 2d, 2026-12-05)', () => {
+  const a = paq({ id: 'a', startsOn: '2026-11-01', expiresOn: '2026-12-20' });
+  const b = paq({ id: 'b', name: 'Paquete 12 clases', classes: 12, quedan: 12, startsOn: '2026-11-25', expiresOn: '2026-12-25' });
+  const enFila = (o: Partial<MiPaquete>) => paq({ enFila: true, puedeCongelar: false, ...o });
+
+  it('«Después: …» va bajo la tarjeta del paquete al que espera, en el orden en que empiezan, sin los que ya no tienen clases', () => {
+    const c = enFila({ id: 'c', name: 'Paquete 3 clases', classes: 3, quedan: 3, followsId: 'b', startsOn: '2026-12-26', expiresOn: '2027-01-25' });
+    expect(paquetesVista({ paquetes: [a, b, c], reglas }, HOY).map((v) => v.despues.map((d) => d.titulo))).toEqual([[], ['Después: Paquete 3 clases']]);
+    // Tres en fila detrás de `a`: el de en medio ya reservó todo (no se dice) y el último cuelga de `a` a través de él.
+    const gastado = enFila({ id: 'g', name: 'Paquete 3 clases', classes: 3, quedan: 0, followsId: 'a', startsOn: '2026-12-21', expiresOn: '2027-01-20' });
+    const ocho = enFila({ id: 'o', name: 'Paquete 8 clases', quedan: 8, followsId: 'g', startsOn: '2026-12-21', expiresOn: '2027-01-20' });
+    const doce = enFila({ id: 'd', name: 'Paquete 12 clases', classes: 12, quedan: 12, followsId: 'o', startsOn: '2027-01-21', expiresOn: '2027-02-20' });
+    expect(paquetesVista({ paquetes: [a, doce, ocho, gastado], reglas }, HOY)[0].despues.map((d) => d.titulo)).toEqual(['Después: Paquete 8 clases', 'Después: Paquete 12 clases']);
+  });
+
+  it('cada tarjeta en pausa abre la suya; la página abre la del paquete que dice, o ninguna si ese no tiene una', () => {
+    const conPausa = (p: MiPaquete, requestId: string): MiPaquete => ({ ...p, pausa: { ...enPausa, requestId }, puedeCongelar: false });
+    const ps = [conPausa(a, 'ra'), conPausa(b, 'rb')];
+    expect(paquetesVista({ paquetes: ps, reglas }, HOY).map((v) => v.acciones)).toEqual([
+      [{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa&paquete=a' }],
+      [{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa&paquete=b' }],
+    ]);
+    expect(quitarPausaDe('b')).toBe('/mis-clases?quitar=pausa&paquete=b');
+    expect(pausaAQuitar(ps, 'pausa', 'b')?.requestId).toBe('rb');
+    expect(pausaAQuitar(ps, 'pausa', 'a')?.requestId).toBe('ra');
+    // Sin `paquete` (una dirección de antes), la primera, como con una sola pausa.
+    expect(pausaAQuitar(ps, 'pausa', undefined)?.requestId).toBe('ra');
+    // Un paquete sin pausa, uno que no es suyo o la dirección repetida: no se abre la de otro.
+    expect(pausaAQuitar([conPausa(a, 'ra'), b], 'pausa', 'b')).toBeNull();
+    expect(pausaAQuitar(ps, 'pausa', 'otro')).toBeNull();
+    expect(pausaAQuitar(ps, 'pausa', ['a', 'b'])).toBeNull();
+    expect(pausaAQuitar(ps, undefined, 'a')).toBeNull();
+  });
+
+  it('hoy en pausa: solo si todos los que le sirven hoy lo están', () => {
+    expect(enPausaHoy([{ ...a, pausa: enPausa }, b], HOY)).toBe(false);
+    expect(enPausaHoy([{ ...a, pausa: enPausa }, { ...b, pausa: enPausa }], HOY)).toBe(true);
+    // El otro ya no tiene clases, o espera en fila: no le sirve hoy.
+    expect(enPausaHoy([{ ...a, pausa: enPausa }, { ...b, quedan: 0 }], HOY)).toBe(true);
+    expect(enPausaHoy([{ ...a, pausa: enPausa }, { ...b, enFila: true, startsOn: '2026-12-21' }], HOY)).toBe(true);
+    // Solo uno, sin clases y en pausa: como siempre.
+    expect(enPausaHoy([{ ...a, quedan: 0, pausa: enPausa }], HOY)).toBe(true);
+  });
+});
+
+describe('sin clases reservadas', () => {
+  const mis = (o: Partial<Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'>>) => ({ sinPaquete: null, vencio: null, paquetes: [paq()], ...o });
+  it('con paquete, en pausa, sin paquete y vencido', () => {
+    expect(vacio(mis({}), HOY)).toEqual({ texto: 'Aún no tienes clases reservadas.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } });
+    expect(vacio(mis({ paquetes: [paq({ pausa: enPausa })] }), HOY)).toEqual({ texto: 'No tienes clases reservadas. Cuando termine tu pausa podrás reservar.', icono: 'cal', accion: null });
+    expect(vacio(mis({ sinPaquete: 'nunca', paquetes: [] }), HOY)).toEqual({ texto: 'Todavía no tienes paquete ni clases reservadas.', icono: 'boleto', accion: { label: 'Ver paquetes', href: '/paquetes' } });
+    expect(vacio(mis({ sinPaquete: 'vencido', vencio: '2026-11-30', paquetes: [] }), HOY)).toEqual({ texto: 'Tu paquete venció el 30 de noviembre.', icono: 'boleto', accion: { label: 'Ver paquetes', href: '/paquetes' } });
+  });
+
+  it('una pausa aceptada que todavía no empieza no cuenta como «en pausa»', () => {
+    expect(enPausaHoy([paq({ pausa: { ...enPausa, from: '2026-12-08', to: '2026-12-15' } })], HOY)).toBe(false);
+    expect(enPausaHoy([paq({ pausa: enPausa })], HOY)).toBe(true);
+  });
+});
+
+describe('la ventana de cancelar (H9, `CAN` de mas-2d.js)', () => {
+  const clase = (ilimitado: boolean) => ({ ilimitado, date: HOY });
+  const pide = (kind: 'a_tiempo' | 'tarde', ilimitado = false, o: { yaTarde?: boolean; tardeGasta?: boolean } = {}) =>
+    cancelarVista(clase(ilimitado), kind, o.yaTarde ?? false, o.tardeGasta ?? true, 6, HOY);
+
+  it('a tiempo: «Estás a tiempo», el boleto y «Sí, cancelar» primero', () => {
+    expect(pide('a_tiempo')).toEqual({
+      eyebrow: 'Estás a tiempo',
+      title: '¿Cancelar tu clase?',
+      renglon: 'La clase regresa a tu paquete.',
+      icono: 'boleto',
+      tierra: false,
+      confirm: 'Sí, cancelar',
+      keep: 'Mejor me quedo',
+      primero: 'confirm',
+    });
+    expect(pide('a_tiempo', true)).toMatchObject({ renglon: 'Puedes reservar otra clase ese día.', icono: 'cal', tierra: false });
+  });
+
+  it('tarde: sin renglón arriba, el reloj en tierra y «Mejor sí voy» primero', () => {
+    expect(pide('tarde')).toEqual({
+      eyebrow: null,
+      title: '¿Segura que quieres cancelarla?',
+      renglon: 'Faltan menos de 6 horas: sí se usa de tu paquete.',
+      icono: 'reloj',
+      tierra: true,
+      confirm: 'Sí, cancelarla',
+      keep: 'Mejor sí voy',
+      primero: 'keep',
+    });
+  });
+
+  it('tarde con Ilimitado: con el ajuste encendido gasta el día; apagado, el calendario sin tierra', () => {
+    expect(pide('tarde', true)).toMatchObject({ renglon: 'Faltan menos de 6 horas: cuenta como tu clase de hoy.', icono: 'reloj', tierra: true });
+    expect(pide('tarde', true, { tardeGasta: false })).toMatchObject({ renglon: 'Puedes reservar otra clase para hoy.', icono: 'cal', tierra: false });
+  });
+
+  it('se hizo tarde mientras leía: con paquete de clases, «Mientras lo pensabas…» con el reloj en tierra', () => {
+    expect(pide('tarde', false, { yaTarde: true })).toMatchObject({ eyebrow: null, title: '¿Segura que quieres cancelarla?', renglon: CANCEL_YA_TARDE, icono: 'reloj', tierra: true, primero: 'keep' });
+  });
+
+  it('se hizo tarde mientras leía con Ilimitado: el renglón de tarde de siempre (duda B1), con el ajuste o sin él', () => {
+    expect(pide('tarde', true, { yaTarde: true })).toMatchObject({ renglon: 'Faltan menos de 6 horas: cuenta como tu clase de hoy.', icono: 'reloj', tierra: true });
+    expect(pide('tarde', true, { yaTarde: true, tardeGasta: false })).toMatchObject({ renglon: 'Puedes reservar otra clase para hoy.', icono: 'cal', tierra: false });
+  });
+
+  it('el aviso de la falla, como el dibujo', () => {
+    expect(CANCELAR_FALLA).toBe('No pudimos cancelar tu clase. Inténtalo de nuevo.');
+  });
+
+  it('si el servidor dice por qué, se ve su mensaje; si no, el de la pantalla (decidido el 2026-12-05)', () => {
+    expect(fallaDelServidor('Esta clase ya empezó.', CANCELAR_FALLA)).toBe('Esta clase ya empezó.');
+    expect(fallaDelServidor('Esa pausa ya no está en curso.', 'No pudimos quitar la pausa. Inténtalo de nuevo.')).toBe('Esa pausa ya no está en curso.');
+    expect(fallaDelServidor('Algo salió mal. Intenta de nuevo en un momento.', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor('Algo falló de nuestro lado. Intenta de nuevo en un momento.', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor('', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor('  ', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor(undefined, CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+  });
+});

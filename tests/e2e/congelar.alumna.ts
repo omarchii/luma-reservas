@@ -1,0 +1,287 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { ANCHOS, NUNCA, aireDelError, auth2d, datos17, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+
+// Congela tu paquete (2d, tarea 16). `congela-cel` y `congela-compu` (scripts/e2e-prepare.ts): paquete de 8 y una clase el
+// día `desde`. Piden la pausa, la mandan y la retiran: al terminar quedan como empezaron. `congela-pausa` (los dos anchos,
+// solo mira) está en pausa desde hoy. Las fechas en palabras salen de tests/e2e/fixtures/datos-2d.json.
+
+type Datos = { desde: string; hasta: string; tope: string };
+const datos = (): Datos => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).congelar;
+
+/** Un día del calendario que se ve (el de celular o el de computadora), por cómo empieza su nombre: «miércoles 2 de diciembre». */
+const dia = (page: Page, nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
+const enviar = (page: Page) => page.getByRole('button', { name: 'Enviar solicitud' });
+
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Congelar (${ancho})`, () => {
+    test.use({ storageState: auth2d(`congela-${ancho}`) });
+    const suAncho = (nombre: string) => test.skip(nombre !== proyecto, 'Su cuenta es del otro ancho');
+
+    test('el botón dice qué falta, el tope sacude y sale el aviso', async ({ page }, info) => {
+      suAncho(info.project.name);
+      const d = datos();
+      await visit(page, '/congelar');
+      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      await expect(page.getByText(/^Te quedan 7 clases · vence el /).filter({ visible: true })).toBeVisible();
+      await expect(enviar(page)).toBeDisabled();
+      await expect(page.getByText('Elige un motivo', { exact: true })).toBeVisible();
+      await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+      await expect(page.getByText('Elige las fechas', { exact: true })).toBeVisible();
+
+      await dia(page, d.desde).click();
+      await expect(dia(page, d.desde)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByText('Elige el último día', { exact: true })).toBeVisible();
+      await expect(page.getByText(`Desde el ${d.desde}. Ahora toca el último día.`).filter({ visible: true })).toBeVisible();
+      // Un día después del tope: se ve apagado, no cambia nada y sale el aviso.
+      await expect(dia(page, d.tope)).toHaveAccessibleName(/, no se puede$/);
+      // `aria-disabled`: Playwright no lo toca sin `force` (la alumna sí puede: sacude y sale el aviso).
+      await dia(page, d.tope).click({ force: true });
+      const aviso = page.getByRole('alert').filter({ hasText: /^Una pausa dura 15 días como máximo\. Puedes elegir hasta el / });
+      await expect(aviso).toBeVisible();
+      await expect(dia(page, d.tope)).toHaveAttribute('aria-pressed', 'false');
+
+      await dia(page, d.hasta).click();
+      await expect(aviso).toHaveCount(0);
+      await expect(enviar(page)).toBeEnabled();
+      await expect(page.getByText('días', { exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(page.getByText(/regresa a tu paquete\.$/).filter({ visible: true })).toBeVisible();
+      await expect(page.getByText('El equipo la revisa y te avisamos')).toBeVisible();
+
+      // «Otro» pide el motivo en palabras.
+      await page.getByRole('radio', { name: 'Otro' }).check({ force: true });
+      await expect(enviar(page)).toBeDisabled();
+      await expect(page.getByText('Cuéntanos el motivo', { exact: true })).toBeVisible();
+      await page.getByLabel('Cuéntanos en pocas palabras').fill('Un viaje de trabajo.');
+      await expect(page.getByText('20 / 140')).toBeVisible();
+      await expect(enviar(page)).toBeEnabled();
+      await revisarAccesibilidad(page);
+
+      await page.getByRole('button', { name: 'Borrar' }).click();
+      await expect(page.getByText('Elige las fechas', { exact: true })).toBeVisible();
+    });
+
+    test('sin internet: el aviso a 16 px del botón (H15)', async ({ page, context }, info) => {
+      suAncho(info.project.name);
+      const d = datos();
+      await visit(page, '/congelar');
+      await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+      await dia(page, d.desde).click();
+      await dia(page, d.hasta).click();
+      await context.setOffline(true);
+      try {
+        await enviar(page).click();
+        const error = page.getByRole('alert').filter({ hasText: 'Parece que no hay internet. Revisa tu conexión y vuelve a intentar.' });
+        await expect(error).toBeVisible();
+        expect((await aireDelError(error)).arriba).toBe(16);
+      } finally {
+        await context.setOffline(false);
+      }
+    });
+
+    test('mandarla: «Solicitud enviada.» con sus datos; retirarla: el aviso y el formulario otra vez', async ({ page }, info) => {
+      suAncho(info.project.name);
+      const d = datos();
+      await visit(page, '/congelar');
+      await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+      await dia(page, d.desde).click();
+      await dia(page, d.hasta).click();
+      await enviar(page).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Solicitud enviada.' })).toBeVisible();
+      await expect(page.getByText('Viaje', { exact: true })).toBeVisible();
+      await expect(page.getByText(/^Del /)).toBeVisible();
+      await expect(page.getByText(/^Tu paquete vencería el /)).toBeVisible();
+      await expect(page.getByText('Regresaría a tu paquete')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Volver a Mis clases' })).toHaveAttribute('href', '/mis-clases');
+      await revisarAccesibilidad(page);
+
+      // Al volver a abrirla dice «en revisión».
+      await visit(page, '/congelar');
+      await expect(page.getByRole('heading', { level: 1, name: 'Tu solicitud está en revisión.' })).toBeVisible();
+      await page.getByRole('button', { name: 'Retirar solicitud' }).click();
+      const listo = page.locator('[data-aviso]').filter({ hasText: 'Retiraste tu solicitud. Tu paquete sigue igual.' });
+      await expect(listo).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      await listo.getByRole('button', { name: 'Cerrar el aviso' }).click();
+      await expect(listo).toHaveCount(0);
+    });
+  });
+}
+
+test.describe('Congelar: en pausa', () => {
+  test.use({ storageState: auth2d('congela-pausa') });
+
+  test('«Sigue el…», sus datos y «Quitar la pausa» lleva a su ventana en Mis clases', async ({ page }) => {
+    await visit(page, '/congelar');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tu paquete está en pausa.' })).toBeVisible();
+    await expect(page.getByText(/^Sigue el .+\. Mientras, tus días no corren y no puedes reservar\.$/)).toBeVisible();
+    await expect(page.getByText('Si la quitas hoy')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/);
+    if (esComputadora(page)) await expect(page.getByRole('link', { name: 'Mis clases' }).filter({ visible: true }).first()).toBeVisible();
+    else await expect(page.getByRole('link', { name: 'Regresar a Mis clases' })).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+});
+
+test.describe('Congelar: sin paquete', () => {
+  test.use({ storageState: NUNCA });
+
+  test('«No tienes un paquete que congelar.» con «Ver paquetes»', async ({ page }) => {
+    await visit(page, '/congelar');
+    await expect(page.getByRole('heading', { level: 1, name: 'No tienes un paquete que congelar.' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', '/paquetes');
+  });
+});
+
+// Tarea 17: los estados de después que solo se miran (los comparten los dos anchos), el paquete en fila, uno que no es
+// suyo y el aviso del vencimiento (scripts/e2e-prepare.ts: `congela-revision`, `-aceptada`, `-nosepudo`, `-usada`,
+// `-fila` y `-vence`).
+
+/** Pausa aceptada que todavía no empieza (revisión C3): las fechas sin el día de la semana. */
+const ACEPTADA = /^Del .+\. Esos días no corren y no podrás reservar\.$/;
+
+const ESTADOS: [string, string, string | null][] = [
+  ['revision', 'Tu solicitud está en revisión.', 'Retirar solicitud'],
+  // El título de la pausa aceptada que todavía no empieza lo revisa Fable (paso 7 de la tarea 17); si lo cambia, cambia aquí.
+  ['aceptada', 'Tu pausa está aceptada.', 'Quitar la pausa'],
+  ['nosepudo', 'No se pudo congelar tu paquete.', 'Pedir otras fechas'],
+  ['usada', 'Ya usaste la pausa de este paquete.', null],
+];
+for (const [cuenta, titulo, accion] of ESTADOS) {
+  test.describe(`Congelar: ${titulo}`, () => {
+    test.use({ storageState: auth2d(`congela-${cuenta}`) });
+
+    test('se ve con sus datos y su botón', async ({ page }) => {
+      await visit(page, '/congelar');
+      await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+      if (accion) await expect(page.getByRole('button', { name: accion }).or(page.getByRole('link', { name: accion }))).toBeVisible();
+      if (cuenta === 'revision') {
+        await expect(page.getByText('Viaje', { exact: true })).toBeVisible();
+        await expect(page.getByText(/^Tu paquete vencería el /)).toBeVisible();
+      }
+      if (cuenta === 'aceptada') {
+        await expect(page.getByText(ACEPTADA)).toBeVisible();
+        // Todavía no empieza: «Si la quitas», sin «hoy».
+        await expect(page.getByText('Si la quitas', { exact: true })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/);
+      }
+      // La quitó antes de que empezara: no se dicen fechas (revisión C10).
+      if (cuenta === 'usada') await expect(page.getByText('Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.')).toBeVisible();
+      await revisarAccesibilidad(page);
+      if (cuenta === 'nosepudo') {
+        await expect(page.getByText('El equipo te escribió: «Esas fechas ya están muy cerca. Pide otras y con gusto.»')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Escríbenos' })).toHaveAttribute('href', '/cuenta/escribenos');
+        // Solo cambia la pantalla: pedir otras fechas no le avisa nada al servidor.
+        await page.getByRole('button', { name: 'Pedir otras fechas' }).click();
+        await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toBeDisabled();
+      }
+    });
+  });
+}
+
+test.describe('Pausa aceptada en Mis clases y en Paquetes', () => {
+  test.use({ storageState: auth2d('congela-aceptada') });
+
+  test('el mismo texto en los dos lugares (revisión C3)', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    await expect(page.getByText('Pausa aceptada', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText(ACEPTADA).filter({ visible: true }).first()).toBeVisible();
+    await visit(page, '/paquetes');
+    await expect(page.getByRole('link', { name: /^Pausa aceptada/ }).filter({ visible: true }).first()).toHaveAttribute('href', '/mis-clases');
+    await expect(page.getByText(ACEPTADA).filter({ visible: true }).first()).toBeVisible();
+  });
+});
+
+test.describe('Congelar: paquetes en fila', () => {
+  test.use({ storageState: auth2d('congela-fila') });
+
+  test('el de la fila todavía no se congela; uno que no es suyo abre el suyo; Mis clases dice cuál sigue', async ({ page }) => {
+    const d = datos17();
+    await visit(page, `/congelar?paquete=${d.fila}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Tu paquete todavía no empieza.' })).toBeVisible();
+    await expect(page.getByText('Lo puedes congelar cuando empiece.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Volver a Mis clases' })).toHaveAttribute('href', '/mis-clases');
+    await revisarAccesibilidad(page);
+
+    // El paquete de otra alumna: no lo abre ni dice nada de él; enseña el suyo, el que está usando.
+    for (const url of [`/congelar?paquete=${d.ajeno}`, '/congelar?paquete=no-existe', '/congelar']) {
+      await visit(page, url);
+      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      await expect(page.getByText(/^Te quedan 8 clases · vence el /).filter({ visible: true })).toBeVisible();
+    }
+
+    // El título y la frase van en dos piezas (`Despues` de la tarea 12; revisión B3).
+    await visit(page, '/mis-clases');
+    await expect(page.getByText('Después: Paquete 12 clases').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Empieza cuando se acabe este. Sus días cuentan desde entonces.').filter({ visible: true }).first()).toBeVisible();
+  });
+});
+
+test.describe('Congelar: el paquete vence pronto', () => {
+  test.use({ storageState: auth2d('congela-vence') });
+
+  test('un día después del vencimiento se ve apagado y, al tocarlo, sale el aviso', async ({ page }) => {
+    const { vence } = datos17();
+    await visit(page, '/congelar');
+    const despues = dia(page, vence.despues);
+    await expect(despues).toHaveAccessibleName(/, no se puede$/);
+    await despues.click({ force: true });
+    const aviso = page.getByRole('alert').filter({ hasText: vence.aviso });
+    await expect(aviso).toBeVisible();
+    await expect(despues).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByText('Elige las fechas', { exact: true }).or(page.getByText('Elige un motivo', { exact: true }))).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+});
+
+test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
+  test.use({ storageState: auth2d('quita-dos') });
+
+  // Revisión de los casos de Fable (2026-12-05): con dos pausas, la ventana de la segunda tarjeta abría la primera.
+  test('«Quitar la pausa» de la segunda tarjeta abre la pausa de ese paquete', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    const quitar = page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true });
+    await expect(quitar).toHaveCount(2);
+    const hrefs = await quitar.evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+    expect(hrefs.every((h) => /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/.test(h))).toBe(true);
+    expect(new Set(hrefs).size).toBe(2);
+    // La segunda tarjeta es la del de 12, en pausa desde hoy; la primera, la del de 8, con la suya por empezar.
+    await quitar.nth(1).click();
+    await expect(page).toHaveURL((u) => u.search === new URL(hrefs[1], 'http://x').search);
+    const ventana = page.getByRole('dialog');
+    await expect(ventana.getByRole('heading', { name: '¿Quitamos la pausa?' })).toBeVisible();
+    await expect(ventana.getByText('Tu paquete está en pausa', { exact: true })).toBeVisible();
+    await expect(ventana.getByText(/^Tus días vuelven a correr desde hoy/)).toBeVisible();
+    await ventana.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Y la de la primera tarjeta, la suya.
+    await visit(page, hrefs[0]);
+    await expect(page.getByRole('dialog').getByText('Pausa aceptada', { exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog').getByText(/^Tu paquete vuelve a vencer el /)).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+});
+
+test.describe('Congelar: dos paquetes que corren a la vez', () => {
+  test.use({ storageState: auth2d('congela-dos') });
+
+  test('el «Congelar» de cada tarjeta de Mis clases abre su paquete', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    // El de 12 vence primero y va arriba; el de 8, en la segunda tarjeta.
+    const congelar = page.getByRole('link', { name: /^Congelar( tu paquete)?$/ }).filter({ visible: true });
+    await expect(congelar).toHaveCount(2);
+    const hrefs = await congelar.evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+    expect(hrefs.every((h) => /^\/congelar\?paquete=[0-9a-f-]{36}$/.test(h ?? ''))).toBe(true);
+    expect(new Set(hrefs).size).toBe(2);
+    for (const [i, quedan] of [
+      [0, 12],
+      [1, 8],
+    ] as const) {
+      await visit(page, '/mis-clases');
+      await page.getByRole('link', { name: /^Congelar( tu paquete)?$/ }).filter({ visible: true }).nth(i).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      await expect(page.getByText(new RegExp(`^Te quedan ${quedan} clases · vence el `)).filter({ visible: true })).toBeVisible();
+    }
+  });
+});

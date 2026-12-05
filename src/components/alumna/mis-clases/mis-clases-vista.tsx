@@ -1,0 +1,138 @@
+'use client';
+
+import { ArrowLeftRight } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import { useAvisoAlVolver } from '@/components/alumna/aviso-al-volver';
+import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
+import { aButton } from '@/components/alumna/button';
+import { ET } from '@/components/alumna/et';
+import { Marca } from '@/components/alumna/marca';
+import { AppColumns } from '@/components/alumna/shell';
+import type { CoachView } from '@/lib/alumna/horario';
+import type { MiClase, MisClases } from '@/lib/alumna/mis-clases';
+import { enPausaHoy, notaCambia, paquetesVista, vacio } from '@/lib/alumna/mis-clases-vista';
+import { cn } from '@/lib/utils';
+import { CancelarVentana } from './cancelar';
+import { CaminoLinea } from './camino-linea';
+import { ClaseBoleto, DespuesCelular, ProximaCelular, SinClases } from './clases';
+import { PaqueteCelular, PaqueteColumna } from './paquete';
+import { QuitarPausa } from './quitar-pausa';
+import { TuClase, type TuClaseDatos } from './tu-clase';
+
+type Props = {
+  mis: MisClases;
+  coaches: CoachView[];
+  today: string;
+  /** `?clase=<bookingId>`: «Tu clase» con su salón. */
+  tuClase: TuClaseDatos | null;
+  /** `?quitar=pausa&paquete=<id>` con una pausa aceptada de ese paquete. `sinEmpezar`: todavía no empieza (revisión C3). */
+  quitar: { requestId: string; venceSiQuita: string; sinEmpezar: boolean } | null;
+  /** `?cancelar=<bookingId>` de una clase que todavía no empieza (H9). */
+  cancelar: MiClase | null;
+};
+
+/**
+ * Mis clases (2d, `misArm` de mas-2d.js). Celular: la próxima en grande, el paquete, «Después», (la lista de espera
+ * del 2e) y Tu camino. Computadora: un boleto por clase y Tu camino a la izquierda; el paquete y la nota a la
+ * derecha. Los avisos de «listo» viven aquí: la página se repinta (`refresh()`) y cambia su dirección sin perderlos.
+ */
+export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar }: Props) {
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const avisar = (texto: string, arriba = false) => setAviso((a) => ({ texto, arriba, n: (a?.n ?? 0) + 1 }));
+  // El de «listo» de cambiar a otra clase (tarea 14), que termina aquí: por el mismo aviso que los de esta pantalla.
+  useAvisoAlVolver(avisar);
+  const coachDe = (c: MiClase) => coaches.find((x) => x.id === c.coachId) ?? { short: c.coachName.split(' ')[0], photo: null };
+  const paquetes = paquetesVista(mis, today);
+  const sin = vacio(mis, today);
+  const h = mis.reglas.cancelarHoras;
+  const [primera, ...resto] = mis.proximas;
+  const reservar = !mis.sinPaquete && !enPausaHoy(mis.paquetes, today);
+  const camino = (
+    <CaminoLinea tomadas={mis.camino.tomadas} siguiente={mis.camino.siguiente} faltan={mis.camino.faltan} metas={mis.camino.metas.map((m) => m.n)} />
+  );
+
+  return (
+    <>
+      <AppColumns
+        railDesktopOnly
+        railLabel="Tu paquete"
+        rail={
+          <>
+            {paquetes.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                <h2 className={cn(ET, 'font-sans')}>Tu paquete</h2>
+                {paquetes.map((p) => (
+                  <PaqueteColumna key={p.id} v={p} onAviso={avisar} />
+                ))}
+              </div>
+            ) : null}
+            {/* `.notas` (`NOTAS_PC`): una línea fina arriba y otra abajo, el ícono y el texto chico. */}
+            <p className="flex items-start gap-3 border-y border-(--a-hair) py-3 text-sm leading-[1.4] text-(--a-txt2)">
+              <ArrowLeftRight aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
+              {notaCambia(h)}
+            </p>
+          </>
+        }
+      >
+        <Marca className="lg:hidden" />
+        {/* Computadora: `.pc-tit`, el renglón chico, el título y «Reservar otra clase» abajo a la derecha. En celular el
+            título solo es para el lector de pantalla (como el dibujo) y no ocupa lugar en la columna. */}
+        <header className="contents lg:flex lg:items-end lg:justify-between lg:gap-4">
+          <div className="contents lg:flex lg:flex-col lg:gap-2">
+            <p className={cn(ET, 'hidden lg:block')}>Tus reservas y tu paquete</p>
+            <h1 className="sr-only font-heading text-[40px] leading-[1.1] tracking-[-0.025em] lg:not-sr-only">Mis clases</h1>
+          </div>
+          {reservar ? (
+            <Link href="/" className={cn(aButton({ size: 'sm' }), 'hidden lg:inline-flex')}>
+              Reservar otra clase
+            </Link>
+          ) : null}
+        </header>
+
+        {/* Celular (`.mis-g`): 16 px entre tarjetas. */}
+        <div className="flex flex-col gap-4 lg:hidden">
+          {primera ? <ProximaCelular c={primera} coach={coachDe(primera)} today={today} cancelarHoras={h} /> : <SinClases v={sin} />}
+          {paquetes.map((p) => (
+            <PaqueteCelular key={p.id} v={p} onAviso={avisar} />
+          ))}
+          {resto.length > 0 ? <DespuesCelular clases={resto} coachDe={coachDe} today={today} /> : null}
+          {/* 2e-espera: aquí va «Lista de espera» (`esperaD` de mas-2d.js, celular), con `mis.espera`. */}
+          {camino}
+        </div>
+
+        {/* Computadora */}
+        <div className="hidden flex-col gap-6 lg:flex">
+          {mis.proximas.length > 0 ? (
+            <section aria-label="Tus clases" className="flex flex-col gap-3">
+              {mis.proximas.map((c) => (
+                <ClaseBoleto key={c.bookingId} c={c} coach={coachDe(c)} today={today} cancelarHoras={h} />
+              ))}
+            </section>
+          ) : (
+            <SinClases v={sin} />
+          )}
+          {/* 2e-espera: aquí va «Lista de espera» (`esperaD` de mas-2d.js, computadora), con `mis.espera`. */}
+          {camino}
+        </div>
+      </AppColumns>
+
+      {tuClase ? <TuClase key={tuClase.clase.bookingId} datos={tuClase} today={today} cancelarHoras={h} onHecho={(t) => avisar(t)} /> : null}
+      {quitar ? (
+        <QuitarPausa key={quitar.requestId} requestId={quitar.requestId} venceSiQuita={quitar.venceSiQuita} sinEmpezar={quitar.sinEmpezar} onHecho={(t) => avisar(t)} />
+      ) : null}
+      {cancelar ? (
+        <CancelarVentana
+          key={cancelar.bookingId}
+          clase={cancelar}
+          coach={coachDe(cancelar)}
+          today={today}
+          tardeGasta={mis.reglas.ilimitadoTardeGastaDia}
+          cancelarHoras={h}
+          onHecho={(t) => avisar(t, true)}
+        />
+      ) : null}
+      <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
+    </>
+  );
+}

@@ -11,6 +11,7 @@ import type { PhotoStorage } from '@/lib/photos/storage';
 import { isUuid } from '@/lib/validation';
 import { DIAS, laOLas } from './fechas';
 import { coachViews, dayParts, type CoachView, type DayParts } from './horario';
+import { quitarPausaDe } from './mis-clases-vista';
 import { finDePausa } from './pausa';
 import { clasesQuedan } from './saldo';
 
@@ -107,8 +108,8 @@ export function horasTexto(times: string[]): string {
 }
 
 const VER_PAQUETES: CreditAccion = { label: 'Ver paquetes', href: '/paquetes' };
-/** La hoja «¿Quitamos la pausa?» es del 2d: se abre en esta dirección (la misma del pie del boleto, `tu-paquete.ts`). */
-const QUITAR_PAUSA: CreditAccion = { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' };
+/** H3 (2026-12-04): «Quitar la pausa» vive en Mis clases; esta dirección abre ahí la ventana de ese paquete (tarea 12). */
+const quitarPausa = (packageId: string): CreditAccion => ({ label: 'Quitar la pausa', href: quitarPausaDe(packageId) });
 const VER_RESERVA: CreditAccion = { label: 'Ver mi reserva', href: '/mis-clases' };
 const VER_CLASES: CreditAccion = { label: 'Ver mis clases', href: '/mis-clases' };
 
@@ -185,13 +186,14 @@ export function creditFor(
       // Las pausas aceptadas que tapan ese día, de los paquetes que las tienen (el mismo filtro que decidió `pausa`).
       // Con dos paquetes en pausa a la vez, la que termina primero: ese día ya puede reservar. Con otra pausa pegada del
       // mismo paquete, termina con la última (`finDePausa`).
-      const fin = live
+      // «Quitar la pausa» abre la de ese paquete.
+      const { id, fin } = live
         .filter((p) => p.startsOn <= date && date <= p.expiresOn)
-        .flatMap((p) => p.pauses.filter((x) => x.from <= date && date <= x.to).map((x) => finDePausa(p.pauses, x.to)))
-        .sort()[0];
+        .flatMap((p) => p.pauses.filter((x) => x.from <= date && date <= x.to).map((x) => ({ id: p.id, fin: finDePausa(p.pauses, x.to) })))
+        .sort((a, b) => a.fin.localeCompare(b.fin))[0];
       // Lectura 23: la misma fecha que el boleto («Sigue el 16 dic», `tuPaqueteVista`), el día siguiente a `to`.
       frase = `Tu paquete está en pausa y sigue el ${diaCorto(addDays(fin, 1))}. Quítala y reservas.`;
-      accion = QUITAR_PAUSA;
+      accion = quitarPausa(id);
       break;
     }
     case 'ilimitado_dia': {
@@ -265,8 +267,9 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
   const used = await usedThatDay(db, studentId, cls.localDate, rules);
   let credit = creditFor(pkgs, cls.localDate, used, rules, today);
   if (credit.kind === 'sin' && credit.reason === 'ilimitado_dia') {
-    // Las horas de sus clases de ese día con un Ilimitado, las mismas que cuenta el tope (`unlimitedUsed` sobre
-    // `usedThatDay`: en pie y canceladas tarde), para la frase (lectura 27).
+    // Las horas de sus clases de ese día con un Ilimitado, las mismas que cuenta el tope (`usedThatDay` con
+    // `usesDay(rules)`: en pie y, si el ajuste está encendido, canceladas tarde), para la frase (lectura 27, H9).
+    // Con el ajuste apagado, una cancelada tarde no gasta el día y no se nombra.
     const ilimitados = pkgs.filter((p) => p.classes === null).map((p) => p.id);
     const rows = await db
       .select({ startsAt: classSession.startsAt, status: booking.status })

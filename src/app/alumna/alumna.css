@@ -382,8 +382,12 @@
   fill: var(--a-sand);
   stroke: rgb(44 44 44 / 0.5);
 }
+/* «Tu clase» (2d, H8): el que tiene mientras elige otro, «El de ahora» (`.ref.d2-mio` de mas-2d.css): contorno punteado. */
+.a-ref[data-estado='ahora'] [data-ca] {
+  stroke-dasharray: 5 4;
+}
 @media (hover: hover) {
-  .a-ref[data-estado='libre']:not(:disabled):hover [data-ca] {
+  .a-ref:is([data-estado='libre'], [data-estado='ahora']):not(:disabled):hover [data-ca] {
     fill: color-mix(in srgb, var(--em) 18%, var(--a-card));
   }
 }
@@ -416,5 +420,94 @@
   }
   .a-crece > *:hover {
     transform: none;
+  }
+}
+
+/* H7: Tu camino en Mis clases (`.d2-ln` de mas-2d.css). La línea se llena al llegar a la vista (data-visto, con un
+   IntersectionObserver) y otra vez si sale y regresa; con «reducir movimiento», quieta y llena. */
+.a-linea u {
+  width: var(--w);
+}
+.a-linea:not([data-visto]) u {
+  width: 0;
+}
+.a-linea[data-visto] u {
+  animation: a-linea 1.3s var(--a-ease) 0.15s both;
+}
+@keyframes a-linea {
+  from {
+    width: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-linea u,
+  .a-linea:not([data-visto]) u {
+    width: var(--w);
+    animation: none;
+  }
+}
+
+/*
+ * El 2d (tareas 15 y 16): el número que sube contando (sin JS), el sello que se estampa, las barras de Mes a mes
+ * y el texto de la meta lograda. Con «reducir movimiento» todo sale quieto en su valor final.
+ */
+@property --a-n {
+  syntax: '<integer>';
+  initial-value: 0;
+  inherits: false;
+}
+.a-cuenta {
+  --a-n: var(--a-h);
+  counter-reset: a-n var(--a-n);
+}
+.a-cuenta::after {
+  content: counter(a-n);
+}
+.a-estampa {
+  transform: rotate(var(--a-g, 0deg));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .a-cuenta {
+    animation: a-cuenta 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) var(--a-dc, 0.45s) both;
+  }
+  .a-estampa {
+    animation: a-estampa var(--a-dur, 0.55s) cubic-bezier(0.2, 1.4, 0.4, 1) var(--a-d, 0.25s) both;
+  }
+  .a-d2-crece {
+    transform-origin: bottom;
+    animation: a-d2-crece 0.6s cubic-bezier(0.16, 1, 0.3, 1) var(--a-d, 0.4s) both;
+  }
+  .a-aparece {
+    animation: a-aparece 0.6s cubic-bezier(0.16, 1, 0.3, 1) var(--a-d, 1s) both;
+  }
+}
+@keyframes a-cuenta {
+  from {
+    --a-n: 0;
+  }
+}
+@keyframes a-estampa {
+  0% {
+    opacity: 0;
+    transform: scale(1.9) rotate(calc(var(--a-g, 0deg) - 16deg));
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.92) rotate(var(--a-g, 0deg));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(var(--a-g, 0deg));
+  }
+}
+@keyframes a-d2-crece {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes a-aparece {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
   }
 }

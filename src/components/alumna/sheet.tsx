@@ -6,10 +6,14 @@ import { createContext, useContext, useEffect, useRef, useState, type ComponentP
 import { sheetDragOffset, shouldCloseOnDrag } from '@/components/kit/sheet-drag';
 import { cn } from '@/lib/utils';
 
-/** El ancho de la ventana en computadora, como el diseño: 400 (Entrar, código), 440 (Tus datos), 540 (Tu salud) y 560 (Conócete). */
+/**
+ * El ancho de la ventana en computadora, como el diseño: 400 (Entrar, código), 440 (Tus datos), 460 (la `.hoja` de
+ * siempre de mas-2d: «¿Quitamos la pausa?»), 540 (Tu salud) y 560 (Conócete).
+ */
 const SIZE = {
   sm: 'lg:w-[400px] lg:px-[26px] lg:pt-6 lg:pb-5',
   md: 'lg:w-[440px] lg:px-[26px] lg:pt-6 lg:pb-5',
+  ventana: 'lg:w-[460px] lg:px-9 lg:pt-8 lg:pb-7',
   /** Tu salud sobre Mis datos (`.hoja.f2-sv` del 2f): 540 con el aire de siempre de la ventana (`.ln.pc .hoja`: 32, 36 y 28). */
   ml: 'lg:w-[540px] lg:px-9 lg:pt-8 lg:pb-7',
   lg: 'lg:w-[560px] lg:px-9 lg:pt-8 lg:pb-7',

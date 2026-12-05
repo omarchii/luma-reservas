@@ -20,7 +20,7 @@
 
 ## Avance de la ejecución (2026-12-01)
 
-**El servidor del 2d (tareas 1 a 11) está listo y probado.** Las tareas 1 a 10 se unieron a `reservas-2` en `21dfab7` (2026-12-01). La 11 se terminó el 2026-12-02 con el 2c ya unido y se une al cerrar esta sesión: eso cumple **C6**. Faltan las reglas nuevas del dibujo (18 a 25) y las pantallas (26 a 28 y 12 a 17), que esperan al 2c unido.
+**El servidor del 2d (tareas 1 a 11) está listo y probado.** Las tareas 1 a 10 se unieron a `reservas-2` en `21dfab7` (2026-12-01). La 11 se terminó el 2026-12-02 con el 2c ya unido y se une al cerrar esta sesión: eso cumple **C6**. Faltan las reglas nuevas del dibujo (18 a 25) y las pantallas (26 a 28 y 12 a 17), que esperan al 2c unido. **Al 2026-12-05 ya están todas** (tabla de abajo); solo falta la fidelidad con Fable (paso 7 de la 17) y unir las 13 a 17.
 
 **Para la sesión que sigue: leer esta sección antes que nada.** Se ejecutó con subagent-driven-development: un agente por tarea (Opus en high) y otro aparte (Opus en high) que revisó contra el plan y la calidad. Las nueve tareas pasaron su revisión a la primera. En la 10, otro agente aparte revisó las tareas 1 a 9 juntas contra el plan y la spec.
 
@@ -54,8 +54,16 @@
 | Duda 3 de Fable: el estudio cancela una clase que ella canceló tarde | Decidido por el usuario el 2026-12-04: se le regresa lo que le costó. `cancelClass` toma también las `cancelada_tarde` de esa clase (con la clase bloqueada y la reserva `for no key update`, como las en pie), las deja en `cancelada` (la hora en que ella la canceló se queda) y pone su `clase_cancelada` +1 (0 en el Ilimitado); así `usedThatDay`, el saldo, `hasTakenClass`, el cierre de «Ver movimientos» y las invariantes la dejan de ver gastada. Con clases regresa al paquete aunque ya haya vencido o esté en pausa (el saldo es siempre sus clases menos las gastadas); se acomoda su fila como a las demás. Aviso `notices.claseCanceladaTarde`: el mismo tipo (`clase_cancelada`: correo siempre y app, vigente hasta que acaba la clase), título «El estudio canceló tu clase», destino `/mis-clases` y clave `cancelada:<reserva>` que `claseCancelada`; texto decidido por el usuario, con el día con su nombre y la hora («del jueves 3 a las 8:00 AM», sin el mes: una cancelada tarde es de las próximas horas). Con Ilimitado y `ilimitadoTardeGastaDia` apagado no hay aviso (no le costó nada). En «Ver movimientos» sale «El estudio canceló una clase · … · regresó a tu paquete» (en tierra, +1) arriba de «Cancelaste tarde · … · esa clase no regresa». `returned` cuenta también estas. Después (corrección de las dos pruebas que fallaban): `cancelClass` bloquea a sus alumnas (por id) antes de tocar sus reservas, no al final; antes solo las esperaba con el candado de llave compartida del aviso, que no choca con `lockStudent`, así que reservar otra ese día podía leer el día todavía gastado mientras el estudio cancelaba. No era un error de saldos ni del tope del día (cualquiera de los dos órdenes da lo mismo que hacerlas una tras otra), pero ahora el orden es el de siempre (clases, luego alumnas, luego escribir) y las carreras con Postgres real lo piden exacto (también G4, que aceptaba dos fechas). La prueba de la fila sin empate de vencimientos (`930368f`). Revisión del 2026-12-05 (M2, decidido por el usuario): si volvió a reservar la misma clase, un solo aviso, el de siempre; lo de la cancelada tarde se regresa igual, sin otro aviso | `edca04c`, `930368f`, este commit |
 | Desempate de la regla 1 (revisión del 2026-12-05) | Decidido por el usuario el 2026-12-05: si dos paquetes vencen el mismo día, el Ilimitado primero (se queda: no gasta clases y la del otro le sirve ese mismo día; nunca contradice «el más viejo» en un caso real, porque usar el Ilimitado no hace perder nada) y luego el más viejo: el que el otro espera en fila (también más atrás, siguiendo `followsId` entre todos sus paquetes), si no el que empezó antes, si no el que se dio antes (`grantedAt`, de `student_package.created_at` en `loadPackages`, opcional en `PackageView`, sin migración); el id solo al final. `ordenRegla1(pkgs)` lo usan `pickPackage` y `paquetesVigentes`; la clave de «Te quedan pocas clases» es el último en ese orden. `ultimoDeLaFila` y el orden de Paquetes (`tu-paquete.ts`, que ya desempata por inicio) no cambian. Pruebas puras y la de la muestra (casos de Fable) (`1202a48`). Revisión siguiente (2026-12-05): la clave de «Te quedan pocas clases» es el paquete de clases vigente que se le dio al último (`grantedAt`), no el que vence al último: uno nuevo de vigencia corta que vence antes que uno viejo ya gastado vuelve a avisar (I1); un solo aviso por alumna y clase aunque la haya cancelado tarde dos veces, y las dos regresan (N1); `ultimoDeLaFila` también desempata con el orden de la regla 1, al revés: el paquete nuevo sigue al más nuevo (N3) | `1202a48`, este commit |
 | 29 La pausa mueve la fila (duda 1 de Fable) | Decidido por el usuario el 2026-12-04 («si se mueve una se mueve la otra»; la tarea 29 trae la regla, las orillas y cómo). `resolveFreeze` cancela las reservas de los días de la pausa con cualquier paquete (cada una regresa al suyo) y llama `pasarAlDeAdelante` (`fila.ts`): de adelante hacia atrás, acomoda la fila y pasa al de adelante cada reserva del de la fila que cae en el vencimiento nuevo de ese, si la puede tomar (`pickPackage` con `among`; el tope del Ilimitado cuenta todos): el de la fila +1 `pausa`, el de adelante −1 `reserva`, la reserva cambia de `packageId` (solo si sigue `reservada` y con el de la fila). Si ninguno puede, se queda y la fila lo jala, como antes. Bloquea también las clases de las reservas en fila (`reservasEnFila`) y las revisa con la alumna bloqueada (`LockSetChanged`). «Ver movimientos»: «Tu pausa pasó una clase a este paquete» (el `reserva` que no es el primero de su reserva) y «Tu pausa pasó una clase a tu otro paquete» (el `pausa` de una reserva que ya es de otro, en tierra); el cierre de un paquete terminado ya no cuenta una clase que pasó a otro. Congelar: lo que regresaría y lo que regresó cuentan cualquier paquete. La duda 1 es prueba; cuatro pruebas que suponían la regla vieja se reescribieron (tres de `booking-fila` y una de `booking-move`: la clase que adelanta al de la fila ahora es una que el Ilimitado de adelante no puede tomar ese día) y la carrera G5 con Postgres real (reservar primero: la pausa ahora cancela esa clase). Pruebas nuevas en `tests/booking-pausa-fila.test.ts` y, con Postgres real, `tests/pg/pausa-fila.pg.test.ts` (aceptar contra reservar, cambiar de clase y que el estudio cancele, en los dos órdenes). Al cerrar: `tsc` limpio, lint sin errores (los 30 avisos de siempre), `P test` 167 archivos y 2234 pruebas, `test:pg` 8 y 54; fallan dos que vienen de la duda 3 (`edca04c`) y no tocan esto: «con clases y uno en fila: la que canceló tarde era su última…» (`casos-fable-2d`) depende del azar, porque A y B vencen el mismo día y la regla 1 desempata por id; y la carrera «Ilimitado: el estudio cancela la clase que canceló tarde…» (`casos-fable-2d.pg`) falla también sin estos cambios: `cancelClass` espera a la alumna con un candado de llave compartida (el aviso) que no choca con el de `book`, así que `book` no espera a que el estudio termine Confirmado por el usuario el 2026-12-05 (revisión, M4): las reservas de los días de la pausa se cancelan con cualquier paquete, también con un segundo que ya corre junto al primero. | `c6e3244`, `799845d` |
-| 26 a 28 H3, errores con aire, copo | Por hacer después de unir el 2c | — |
-| 12 a 17 Pantallas | Pasos escritos el 2026-12-04 con el dibujo; por hacer (Sonnet en medium) | — |
+| 26 «Congelar» vive en Mis clases (H3) | Hecha y revisada (Opus en high, con comprobación visual); arreglos de la revisión (el saldo del menú vuelve a sumar la fila), la spec 2A al día con el boleto de Paquetes y el aviso de «Listo» compartido | `bbd84f1`, `b2dd9c6`, `3fcfc62`, `93226aa` |
+| 27 Los errores con 16 px de aire (H15) | Hecha y revisada | `e342a6d` |
+| 28 El copo nuevo (H16) | Hecha y revisada | `c330ab6` |
+| 12 Mis clases | Hecha y revisada (Opus en high, con comprobación visual a 390 y 1280 px); arreglos de la revisión | `c9ffd5c`, `7fff27f`, `1bf27bc` |
+| Unión a `reservas-2` (26, 27, 28 y 12) | 2026-12-05, sin migración | `75eb78f` |
+| 13 La ventana de cancelar (H9) | Hecha y revisada | `279235f` |
+| 14 Cambiar a otra clase (H10) | Hecha y revisada; arreglos de la revisión | `c308904`, `46559a8` |
+| 15 Tu camino, Todas mis clases y la meta lograda | Hecha y revisada | `8a743b5`, `3a63096` |
+| 16 Congelar | Hecha y revisada; arreglos de la revisión (el calendario nunca se encoge, `cabecera.tsx`) | `d767e02`, `716153d`, `6920a06`, `b1c021e`, `874b2af` |
+| 17 Cierre (pasos 1 a 6 y 8) | Hecha (2026-12-05): las metas salen del ajuste en todos lados (`giroMeta(n, metas)`, `Celebracion.metas`, `CaminoLinea` con `metas`); datos de prueba y pruebas de navegador de lo que faltaba (le ganan el lugar en «Tu clase», cambiar al siguiente paquete, Mis clases de punta a punta, los estados de Congelar, dos paquetes a la vez); README. Revisión aparte de la tarea y de la rama, con sus arreglos (`?paquete=` en cada tarjeta, `congelarHref`; un solo aviso de «listo» con `useAvisoAlVolver`; `Renglones`). Paso 8 con el OK del usuario: el error de cancelar y de quitar la pausa enseña el mensaje del servidor (`fallaDelServidor`, decidido por el usuario el 2026-12-05) y las correcciones 1 y 3 a 7 (más la línea de Tu camino) pasaron a la spec 2A; la 2 sigue en la sección 11. El paso 7 (fidelidad con Fable) y la unión los lleva el coordinador | `4bf10f4`, `c922dd2`, `939d41e`, `29c5854`, este commit |
 
 **Al cerrar la 10:** lint 0 errores (los mismos 30 avisos de antes), `tsc` limpio, lógica 120 archivos y 1369 pruebas, `test:pg` 4 archivos y 21 pruebas. Sin pruebas de navegador (todavía no hay pantallas).
 
@@ -152,7 +160,7 @@ Menores que quedan (para la fidelidad de la 17 o para el usuario):
 - **Quién hace las cosas:** las operaciones de la alumna reciben su id de la sesión (`runAlumnaAction`), nunca del navegador. Ninguna acción de la alumna recibe `studentId`.
 - **Datos de salud:** este paquete no lee los de `student_health`. Lo único que puede traer algo de salud es el motivo de una pausa y su texto con «Otro» (lectura 16): nunca van a la bitácora, al registro del servidor, a un aviso ni a un correo, y en un error no se repiten.
 - **zod:** los esquemas usan `{ error: '…' }` para el texto (zod 4, como el 2c). Si la versión del repo no lo acepta, usar la forma que ya usen `src/lib/alumna/profile.ts` o el 2c (`{ message: '…' }` o `.min(1, '…')`); el texto que esperan las pruebas manda.
-- **Modelo:** tareas 1 a 9 y 11 (saldos, clases que regresan, vigencias y concurrencia) con Opus en high y revisión en agente aparte; las de pantalla, con Sonnet en medium cuando tengan su dibujo.
+- **Modelo:** tareas 1 a 9 y 11 (saldos, clases que regresan, vigencias y concurrencia) con Opus en high y revisión en agente aparte; las de pantalla, con Opus en high cuando tengan su dibujo (antes Sonnet en medium; cambió el 2026-12-04, «Modelos y esfuerzo» de CLAUDE.md: con Sonnet las pantallas salían distintas del dibujo), cada una con su comprobación visual a 390 y 1280 px antes de la revisión.
 
 ## Antes de empezar
 
@@ -263,7 +271,7 @@ Salieron al comparar el prototipo con la spec. No frenan el servidor; si no se c
 
 ## Correcciones para la spec 2A
 
-Se pasan a la spec en la tarea 17, después de unir `reservas-2`, para no chocar con los cambios que le hagan el 2b y el 2c. **Todas aprobadas por el usuario (2026-12-01), salvo la 2, que espera a las dueñas.** Las dudas nuevas para las dueñas sí van a la sección 11 desde ya (regla del proyecto).
+Se pasan a la spec en la tarea 17, después de unir `reservas-2`, para no chocar con los cambios que le hagan el 2b y el 2c. **Todas aprobadas por el usuario (2026-12-01), salvo la 2, que espera a las dueñas.** **Pasadas el 2026-12-05 (tarea 17): la 1 y de la 3 a la 7,** junto con la línea de Tu camino en Mis clases (de 0 a la meta más alta del ajuste), el error de cancelar con el mensaje del servidor y el formato de las fechas («Hoy, lunes 30» y «Mañana, martes 1»; cortas «Hoy 30» y «Mar 1»), las dos confirmadas por el usuario ese día. La 2 sigue esperando; su duda está en la sección 11 («Cambiar de lugar en las últimas 6 horas»). Las dudas nuevas para las dueñas sí van a la sección 11 desde ya (regla del proyecto).
 
 1. **Sección 1 y 5 (Mis clases):** «Próximas e historial» → «Próximas; lo pasado son las clases tomadas, en Tu camino» (lectura 5).
 2. **Sección 5, «Tu clase»:** faltando menos de 6 horas, se puede cambiar de lugar y cancelar; cambiar de clase, no (lectura 4). Depende de lo que respondan las dueñas (la duda ya está en la sección 11, commit de este plan).
@@ -317,11 +325,12 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `cancelDialog(kind, ilimitado, tardeGasta, cancelarHoras, date, today)` (con `icono`), `CANCEL_YA_TARDE`, `pausaTextos(p, today)`, `pausaAceptadaTexto`, `usadaTexto`, `quitarTextos(venceSiQuita, sinEmpezar)`, `quitarToast`, `quitarFechaCambio(newExpiry)`, `RETIRADA_TOAST`, `cambioGanadoTexto` (`{ aviso, boton }`), `cambioLlenaTexto`, `cambioErrorTexto`, `cambioPaqueteTexto`, `cambioToast(c, today, paquete)`, `filaTexto` (`{ titulo, detalle }`), `caminoFaltaTexto(faltan, siguiente, ultima)`, `porVencerTexto`, `vencioTexto`, `topePausaTexto`, `vencePausaTexto`, `diasPausaTexto`, `venceriaTexto`, `regresanTexto`, `selloTexto` | `src/lib/alumna/mis-clases-textos.ts` (tareas 23 y 24) | Los textos nuevos del dibujo y de las respuestas del usuario a la revisión. Las pantallas no los repiten. |
 | `quitarPausaAction({ requestId, expectedExpiry })` → `LiftResult` (`{ ok: true; newExpiry }` o `{ ok: false; reason: 'fecha_cambio'; newExpiry }`) | `src/app/alumna/_acciones/mis-clases.ts` | Quitar la pausa. `expectedExpiry` es la fecha que le dijo la ventana; si cambió, no se quita (decidido por el usuario el 2026-12-04). |
 | `Copo`, `COPO_D` | `src/components/alumna/copo.tsx` (tarea 28) | El copo nuevo (H16). |
-| `diaLargo`, `diaCorto`, `claseEstado`, `tuClaseTarde`, `notaCambia`, `lugarGanado`, `lugarFalla`, `paquetesVista(mis, today)`, `enPausaHoy`, `vacio`, tipos `PausaAccion`, `PaqueteVista` | `src/lib/alumna/mis-clases-vista.ts` (tarea 12, puro) | Lo que pinta Mis clases. |
-| `MisClasesVista`, `TuClase`, `TuClaseDatos`, `QuitarPausa`, `CancelarVentana`, `PaqueteCelular`, `PaqueteColumna`, `CaminoLinea`, `AvisoListo`, tipo `Aviso`, `ProximaCelular`, `DespuesCelular`, `ClaseBoleto`, `SinClases` | `src/components/alumna/mis-clases/` (tareas 12 y 13) | Las piezas de Mis clases. |
-| `deAhoraTexto`, `diaCorto`, `yaEsTexto`; `AvisoAlVolver`, `dejarAviso`; `CambioEncabezado`, `CambioRail`, `CambioLugarRail`, `CambioLugarSheet` | `src/lib/alumna/cambio-vista.ts`, `src/components/alumna/aviso-al-volver.tsx`, `src/components/alumna/mis-clases/` (tarea 14) | Cambiar a otra clase. |
-| `camino-vista.ts` (`sellosVista`, `porMes`, `LO_TUYO_DESDE`…), `calendario-pausa.ts` (`tocarDia`, `alertaTexto`, `resumenPausa`, `estadoCongelar`…) | `src/lib/alumna/` (tareas 15 y 16, puros) | Tu camino y Congelar. |
-| `aireDelError`; `auth2d`, `CORREOS_2D`, `datos2d` | `tests/e2e/alumna-helpers.ts` (tareas 27, 12 y 17) | Las pruebas de navegador del 2d: el aire del error (H15) y las alumnas del 2d (revisión C9). |
+| `diaLargo`, `diaCorto`, `claseEstado`, `tuClaseTarde`, `notaCambia`, `lugarGanado`, `lugarFalla`, `paquetesVista(mis, today)`, `enPausaHoy`, `vacio`, tipos `PausaAccion`, `PaqueteVista` (con `congelarHref`, `/congelar?paquete=<id>`; la acción «solicitud» lleva su `href`); `CANCELAR_FALLA`, `cancelarVista`, `fallaDelServidor(mensaje, porOmision)` | `src/lib/alumna/mis-clases-vista.ts` (tareas 12, 13 y 17, puro) | Lo que pinta Mis clases. `fallaDelServidor`: el mensaje del servidor al fallar cancelar o quitar la pausa, o el de la pantalla si no trae uno propio (decidido por el usuario el 2026-12-05). |
+| `MisClasesVista`, `TuClase`, `TuClaseDatos`, `QuitarPausa`, `CancelarVentana`, `PaqueteCelular`, `PaqueteColumna`, `CaminoLinea` (`clases`, `metas`: las del ajuste, llega a la más alta; antes `ultima`, tarea 17), `AvisoListo`, tipo `Aviso`, `ProximaCelular`, `DespuesCelular`, `ClaseBoleto`, `SinClases`, `Renglones` (`renglones.tsx`: parte un texto en renglones por «. »; lo usan `TuClase`, `CambioEncabezado` y `CambioLugar`) | `src/components/alumna/mis-clases/` (tareas 12, 13 y 17) | Las piezas de Mis clases. |
+| `deAhoraTexto`, `diaCorto`, `yaEsTexto`; `useAvisoAlVolver(avisar)`, `dejarAviso`; `CambioEncabezado`, `CambioRail`, `CambioLugarRail`, `CambioLugarSheet` | `src/lib/alumna/cambio-vista.ts`, `src/components/alumna/aviso-al-volver.tsx`, `src/components/alumna/mis-clases/` (tarea 14) | Cambiar a otra clase. `useAvisoAlVolver` (antes el componente `AvisoAlVolver`, tarea 17) lee el aviso que dejó `dejarAviso` y lo pasa al `AvisoListo` de la pantalla: nunca hay dos a la vez. |
+| `camino-vista.ts` (`sellosVista`, `porMes`, `LO_TUYO_DESDE`, `giroMeta(n, metas)`…), `calendario-pausa.ts` (`tocarDia`, `alertaTexto`, `resumenPausa`, `estadoCongelar`…); `Celebracion.metas` | `src/lib/alumna/` (tareas 15, 16 y 17, puros salvo `metas.ts`) | Tu camino y Congelar. `giroMeta` y la meta lograda usan las metas del ajuste (tarea 17; fuera `metaFecha` y `totalTitulo`). |
+| `CabeceraCelular`, `EtConLiga`, `H1` | `src/components/alumna/cabecera.tsx` (tarea 16, revisión) | La cabecera de celular, el renglón chico con liga y el título de Tu camino y Congelar. |
+| `aireDelError`; `auth2d`, `CORREOS_2D`, `datos2d`, `datos17` (tipo `Datos17`) | `tests/e2e/alumna-helpers.ts` (tareas 27, 12 y 17) | Las pruebas de navegador del 2d: el aire del error (H15) y las alumnas del 2d (revisión C9). |
 | Rutas `/mis-clases`, `/mis-clases/cambiar/[bookingId]` y `/[classId]`, `/mis-clases/camino`, `/mis-clases/camino/lista`, `/congelar` | `src/app/alumna/(app)/` | Las pantallas del 2d. `?clase=`, `?cancelar=` y `?quitar=pausa` abren sus ventanas en Mis clases. |
 
 ## Archivos
@@ -3484,14 +3493,14 @@ git commit -m "Cambiar de clase desde la app: qué fechas le sirven y el cambio 
 | 25 | Revisión del servidor (agente aparte) | Opus high | 18 a 24 |
 | — | **Unir las pantallas del 2c (16 a 27) a `reservas-2` y traerlas** (`git merge reservas-2`) | — | El OK del usuario en el 2c |
 | 26 | H3 Paquetes y el botón apagado; el 2c con la firma nueva de `usedThatDay` | Opus high | 25 y el 2c unido |
-| 27 | H15 los errores con aire en lo ya construido | Sonnet medium | 26 |
-| 28 | H16 el copo nuevo | Sonnet medium | 26 |
-| 12 | Mis clases, «Tu clase», quitar la pausa | Sonnet medium | 26 a 28 |
-| 13 | Cancelar | Sonnet medium | 12 |
-| 14 | Cambiar a otra clase | Sonnet medium | 12 |
-| 15 | Tu camino y la meta lograda | Sonnet medium | 12 |
-| 16 | Congelar | Sonnet medium | 12 |
-| 17 | Cierre: pruebas de navegador, fidelidad, README y unir | Sonnet medium; fidelidad con Fable medium (con OK) | 12 a 16 |
+| 27 | H15 los errores con aire en lo ya construido | Opus high | 26 |
+| 28 | H16 el copo nuevo | Opus high | 26 |
+| 12 | Mis clases, «Tu clase», quitar la pausa | Opus high | 26 a 28 |
+| 13 | Cancelar | Opus high | 12 |
+| 14 | Cambiar a otra clase | Opus high | 12 |
+| 15 | Tu camino y la meta lograda | Opus high | 12 |
+| 16 | Congelar | Opus high | 12 |
+| 17 | Cierre: pruebas de navegador, fidelidad, README y unir | Opus high (pruebas y README pueden ir con Sonnet medium); fidelidad con Fable medium (con OK) | 12 a 16 |
 
 Cada tarea se revisa contra la spec en agente aparte (Opus, high). Van en fila en `r-2d` (varias tocan los mismos archivos). Las de servidor (18 a 25) pueden ir antes de que se una el 2c; tocan `src/lib/booking/` y `src/lib/alumna/`, que el 2c también tocó en `clase.ts`, `tu-paquete.ts` y `movimientos.ts`: si el 2c se une primero, traer `reservas-2` antes de la 18.
 
@@ -6816,7 +6825,7 @@ Se espera: `CONGELAR`, `QUITAR` (`/paquetes?quitar=pausa`) y `SOLICITUD` en `tu-
 - Modify (solo un comentario): `src/lib/alumna/movimientos.ts`
 - Test: `tests/alumna-tu-paquete.test.ts`, `tests/alumna-clase.test.ts`, `tests/e2e/paquetes.alumna.ts`
 
-**Modelo:** Sonnet en medium (los textos y las reglas ya están decididos; la lógica nueva es filtrar la fila). Revisión aparte con Opus en high, junto con la 27 y la 28.
+**Modelo:** Opus en high, con comprobación visual (los textos y las reglas ya están decididos; la lógica nueva es filtrar la fila). Revisión aparte con Opus en high, junto con la 27 y la 28.
 
 Qué cambia (decisiones 6, 7 y 8 del usuario, 2026-12-04):
 
@@ -7326,7 +7335,7 @@ git commit -m "Alumnas: «Congelar» vive en Mis clases (H3): el boleto de Paque
 - Modify: `tests/e2e/alumna-helpers.ts` (el ayudante que mide)
 - Create: `tests/e2e/errores.alumna.ts`
 
-**Modelo:** Sonnet en medium.
+**Modelo:** Opus en high, con comprobación visual a 390 y 1280 px.
 
 **Qué se encontró (2026-12-04):** la app **no** trae la regla vieja del prototipo (`.btn.falla+.campo-m{margin-top:-6px}`): no hay `margin-top` negativo en ningún error. El aviso de un botón que falló (`AButtonError` y `ASinInternet`, sobre `AFieldError`) queda a **8 px** porque todos sus padres son `flex flex-col gap-2`: `email-step.tsx` (dos), `code-step.tsx` (dos), `conocete-step.tsx` (dos), `in-app-step.tsx`, `profile-step.tsx`, `reservar/lugar-panel.tsx` y `sign-out-button.tsx`; el 2c unido no suma usos nuevos. Buscar otra vez después de la unión:
 
@@ -7507,7 +7516,7 @@ git commit -m "Alumnas: el aviso de un botón que falló va a 16 px arriba y aba
 - Modify: `src/components/alumna/paquetes/boleto.tsx`, `src/components/alumna/paquetes/bueno-saber.tsx`, `src/components/alumna/paquetes/movimientos.tsx`
 - Test: `tests/alumna-copo.test.tsx`
 
-**Modelo:** Sonnet en medium.
+**Modelo:** Opus en high, con comprobación visual a 390 y 1280 px.
 
 El copo de lucide (`Snowflake`) «parecía una estrella» (ELECCIONES-2D, sección 2). El nuevo es el trazo de `IC.copo` de `fuente\mas-2d.js` (seis brazos con ramitas, `viewBox` 24, trazo como lucide). Se arma con `createLucideIcon` de `lucide-react` (1.73): sale un `LucideIcon` de verdad, así que entra en los mapas `Record<…, LucideIcon>` de movimientos y en `ANotice icon` sin tocar sus tipos, y lleva los mismos valores de trazo (`stroke="currentColor"`, ancho 2, puntas redondas) y `strokeWidth`/`className` igual que los demás.
 
@@ -7689,7 +7698,7 @@ Esta tarea usa las formas que deja la tarea 24, tal cual (revisión B2: son las 
 - Create: `tests/e2e/mis-clases.alumna.ts`, `tests/e2e/mis-clases.alumna.setup.ts`
 - Modify: `scripts/e2e-prepare.ts` (las alumnas `misclases-*` y `tests/e2e/fixtures/datos-2d.json`), `tests/e2e/alumna-helpers.ts` (`auth2d`, `CORREOS_2D`) — revisión C9
 
-**Modelo:** Sonnet en medium. Revisión aparte con Opus en high (fidelidad contra `PdoU52…` v5, grupos A y B, y la spec).
+**Modelo:** Opus en high, con comprobación visual a 390 y 1280 px. Revisión aparte con Opus en high (fidelidad contra `PdoU52…` v5, grupos A y B, y la spec).
 
 **Cómo se abre cada cosa.** Todo lo que se abre encima va en la dirección, como Elegir lugar del 2c: `?clase=<bookingId>` abre «Tu clase» (H8), `?quitar=pausa` abre «¿Quitamos la pausa?» (H6; también llega así desde Elegir lugar, tarea 26) y `?cancelar=<bookingId>` abre la ventana de cancelar (tarea 13; aquí todavía no hace nada). Cerrar es `router.replace('/mis-clases', { scroll: false })`. La página lee lo que necesita (el salón con `loadClase`) en el servidor. Los avisos de «listo» viven en el estado de `MisClasesVista`, que no se desmonta al cambiar solo la búsqueda de la dirección.
 
@@ -9311,7 +9320,7 @@ git commit -m "Alumnas: Mis clases en celular y computadora: la próxima clase, 
 - Modify: `src/components/alumna/mis-clases/mis-clases-vista.tsx`, `src/app/alumna/(app)/mis-clases/page.tsx`
 - Modify: `tests/e2e/mis-clases.alumna.ts`
 
-**Modelo:** Sonnet en medium. Revisión aparte con Opus en high.
+**Modelo:** Opus en high, con comprobación visual a 390 y 1280 px. Revisión aparte con Opus en high.
 
 **Lo que da la tarea 24** (confirmar antes: `Select-String -Path src/lib/alumna/mis-clases-textos.ts -Pattern "cancelDialog|CANCEL_YA_TARDE|cancelToast"`): `cancelDialog(kind, ilimitado, tardeGasta, cancelarHoras, date, today)` → `{ eyebrow: string | null; title; renglon; icono: 'boleto' | 'cal' | 'reloj'; tono: 'normal' | 'tierra'; confirm; keep; primero: 'confirm' | 'keep' }` (revisión B2: `cancelarHoras` es el ajuste, y `date`/`today` dan «tu clase de hoy» o «de mañana»); `CANCEL_YA_TARDE` («Mientras lo pensabas pasó la hora límite: sí se usa de tu paquete.»); `cancelToast(kind, date, today, ilimitado, tardeGasta)` con los cinco textos del prototipo. Los textos y el ícono ya los fijó su prueba; aquí solo se pintan.
 
@@ -9620,7 +9629,7 @@ Dibujo: `PINTA.otra` de `fuente\mas-2d.js` (pasos `horario`, `lugar`, `fuera`, `
 - Modify: `src/app/alumna/(app)/mis-clases/page.tsx` (de la 12: una línea, `<AvisoAlVolver />`)
 - Test: `tests/alumna-cambio-vista.test.ts`
 
-**Modelo:** Sonnet en medium (revisión aparte con Opus en high).
+**Modelo:** Opus en high, con comprobación visual a 390 y 1280 px (revisión aparte con Opus en high).
 
 **Lo que usa de otras tareas (darlo por hecho; si al ejecutar el nombre es otro, usar el que quedó y anotarlo en el commit):**
 - Tarea 22: `CambiarClaseResult` `hecho` con `ganado: number | null`, **`bookingId: string`** (la reserva nueva; ver «Cambios al acuerdo») y **`paquete: 'mismo' | 'siguiente' | 'otro'`** (de qué paquete se tomó: regla nueva del 2026-12-04, puede caer en cualquiera de sus paquetes), y `Cambio.fuera: Record<string, string>` (fecha → texto de por qué queda fuera, de `fueraDelPaquete`; con un solo paquete el de vencimiento es «Esa clase queda fuera de tu paquete: vence antes de ese día.», con varios «Esa clase queda fuera de tus paquetes: vencen antes de ese día.»).
@@ -10327,7 +10336,7 @@ Dibujo: `PINTA.camino`, `PINTA.lista` y `PINTA.meta` de `fuente\mas-2d.js`; esti
 - Create: `src/app/alumna/(app)/mis-clases/camino/page.tsx` y `src/app/alumna/(app)/mis-clases/camino/lista/page.tsx`
 - Modify: `src/app/alumna/alumna.css` (las animaciones, al final) y `src/app/alumna/(app)/layout.tsx` (solo lo que agrega la ventana de la meta)
 
-**Modelo:** Sonnet en medium (revisión aparte con Opus en high).
+**Modelo:** Opus en high, con comprobación visual a 390 y 1280 px (revisión aparte con Opus en high).
 
 **Lo que usa de otras tareas:** tarea 23: `Meta.clase` y `Celebracion.clase` (`{ date; coachId; coachName } | null`); tarea 12: «Ver mi camino» de Mis clases lleva a `/mis-clases/camino`. `metaVistaAction`, `pendingGoal`, `loadCamino`, `loadTomadas`, `celebracionTexto`, `horarioTexto` y `diaMesLargo` ya existen. `Papelitos` y `AModal` son del 2c.
 
@@ -11182,7 +11191,7 @@ Dibujo: `PINTA.cong` y `estadoCong` de `fuente\mas-2d.js` con `forma: 'una'` (un
 - Create: `src/components/alumna/congelar/calendario.tsx`, `pausa-form.tsx`, `pausa-estado.tsx`, `congelar-vista.tsx` (en `src/components/alumna/congelar/`)
 - Create: `src/app/alumna/(app)/congelar/page.tsx`
 
-**Modelo:** Sonnet en medium (revisión aparte con Opus en high).
+**Modelo:** Opus en high, con comprobación visual a 390 y 1280 px (revisión aparte con Opus en high).
 
 **Lo que usa de otras tareas:** tarea 19: `Pausa` con `{ estado: 'usada'; requestId; from; to; quitada }` y la de `'pausa'` con `sigue` y `venceSiQuita`; `PaqueteCongelable.diasQuedan` (0 si ya la usó), `usada`, `enFila` y `problema` con los textos nuevos; tarea 24: `pausaAceptadaTexto`, `usadaTexto`, `topePausaTexto`, `vencePausaTexto`, `regresanTexto` y `RETIRADA_TOAST` en `mis-clases-textos.ts` (aquí no se repiten; revisión, menor 10); `pausaPreview` recibe `usada` y `enFila` (si al final no los recibe, quitar esas dos llaves en `resumenPausa`). Tarea 28: `Copo` en `src/components/alumna/copo.tsx` (props de un ícono de lucide: `className`, `strokeWidth`). Tarea 12: `AvisoListo` y la ventana de «Quitar la pausa» (H6), que Mis clases abre con `/mis-clases?quitar=pausa`; Mis clases liga «Congelar» a `/congelar` (sin `?paquete`, la página toma el que está usando). `pedirPausaAction`, `retirarPausaAction`, `loadCongelar`, `MOTIVOS`, `OTRO_TEXTO`, `diaMesLargo` y `ultimoDiaPosible` ya existen.
 
@@ -12208,7 +12217,7 @@ git commit -m "Pantallas del 2d: Congela tu paquete en una sola página (H14), c
 - Create: `tests/e2e/camino.alumna.ts` (15), `tests/e2e/congelar.alumna.ts` (16)
 - Modify: `README.md` (sección «La app de las alumnas»)
 
-**Modelo:** Sonnet en medium para los pasos 1 a 4 y 6; la fidelidad (paso 7) con **Fable en medium, solo con el OK del usuario**. Unir (paso 8) solo con el OK del usuario.
+**Modelo:** Opus en high para los pasos 1 a 4 y 6 (las pruebas y el README pueden ir con Sonnet en medium); la fidelidad (paso 7) con **Fable en medium, solo con el OK del usuario**. Unir (paso 8) solo con el OK del usuario.
 
 Los nombres accesibles de las pruebas de Mis clases, «Tu clase» y cancelar salen del dibujo (`fuente\mas-2d.js`) y de lo que dejó la tarea 12 («Cambiar tu clase de …» en computadora, «Toca para cambiarla o cancelarla» en celular). Si la 12 o la 13 dejaron otro nombre accesible para lo mismo, se ajusta la prueba, no la pantalla, y se anota en el commit.
 
