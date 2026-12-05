@@ -18,7 +18,7 @@ export default async function InstalarPage() {
   const liga = `${alumnaOrigin()}/instalar`;
   return (
     <div className="flex min-h-dvh flex-col bg-background">
-      {/* Solo la marca (`.cab` del dibujo): 72 px de alto en celular (16 px arriba y abajo, `min-height:72px`) y 80 en computadora. */}
+      {/* Solo la marca (`.cab` del dibujo): 72 px de alto en celular (20 px arriba y abajo, como `min-height:72px` con la marca de 32) y 80 en computadora. */}
       <header className="mx-auto flex w-full max-w-[1280px] items-center px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-5 lg:min-h-20 lg:px-20 lg:py-4">
         <Marca />
       </header>

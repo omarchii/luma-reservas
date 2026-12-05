@@ -56,6 +56,20 @@ test.describe('Android (el teléfono de las pruebas)', () => {
     await expect(page.getByText('Ya tienes LÜMA en tu inicio.')).toBeVisible();
   });
 
+  test('si el ofrecimiento ya se gastó (la barrita de Chrome), el botón cae a los pasos', async ({ page }) => {
+    await visit(page, '/instalar');
+    await page.evaluate(() => {
+      const e = new Event('beforeinstallprompt') as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+      e.prompt = () => Promise.reject(new DOMException('ya se usó', 'InvalidStateError'));
+      e.userChoice = new Promise(() => undefined);
+      window.dispatchEvent(e);
+    });
+    await page.getByRole('button', { name: 'Instalar LÜMA' }).click();
+    await expect(page.getByText('En Android · 3 toques')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Instalar LÜMA' })).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(3);
+  });
+
   test('ya instalada: lo dice y lleva a reservar', async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
     await visit(page, '/instalar');

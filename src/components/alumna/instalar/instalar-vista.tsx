@@ -106,10 +106,16 @@ async function instalar() {
   if (!e) return;
   // Se usa una sola vez: si dice que no, quedan los pasos del menú.
   w().__lumaInstalar = undefined;
-  await e.prompt();
-  const { outcome } = await e.userChoice;
-  if (outcome === 'accepted') w().__lumaInstalada = true;
-  window.dispatchEvent(new Event(EVENTO_INSTALABLE));
+  try {
+    await e.prompt();
+    const { outcome } = await e.userChoice;
+    if (outcome === 'accepted') w().__lumaInstalada = true;
+  } catch {
+    // Sin `preventDefault()`, la barrita de Chrome puede haber gastado el ofrecimiento: `prompt()` falla
+    // (InvalidStateError). Quedan los pasos del menú.
+  } finally {
+    window.dispatchEvent(new Event(EVENTO_INSTALABLE));
+  }
 }
 
 function EnIPhone({ liga }: { liga: string }) {

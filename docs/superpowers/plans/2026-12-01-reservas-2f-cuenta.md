@@ -6729,6 +6729,11 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 - «Escríbenos: en qué horario contestan» sigue abierta: hoy sale el horario de atención.
 - **Google ligado tras cambiar el correo** (lectura 6): si una alumna que entraba con Google cambia su correo y después crea otra cuenta con su Gmail de antes usando código, tendría dos cuentas. No es un riesgo; si llega a pasar, el panel une o borra la que sobra.
 
+- **`/instalar` (tarea 15):**
+  - un iPad nuevo se anuncia como Mac, así que en `/instalar` le sale el QR de computadora («Ábrela en tu celular»);
+  - Android dentro de Facebook o Instagram ve los pasos de Android (el dibujo solo tiene el caso de iPhone);
+  - falta probar los pasos en un iPhone real (iOS 26) y el botón «Instalar LÜMA» en un Android real.
+
 - **La versión del permiso de salud** (deuda de la tarea 12): se lee al guardar y el texto al pintar; si el panel cambia el texto entre los dos, queda guardada una versión que ella no vio. Se resuelve mandando `permisoSalud.version` con el formulario y comprobándola en `saveHealth` (cambio de servidor con su prueba).
 
 **Para el panel:**
@@ -6745,6 +6750,10 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 
 - **Términos en celular (tarea 14):** el dibujo pone el texto de una sección abierta a 2 px del borde de la tarjeta (`.f2-acs .f2-tx{padding:2px 2px 6px}` en `mas-2f.css:94`, sin el relleno de `.ac-i`). Se construyó con 24 px a los lados (`px-6 pb-5`, como «¿No te aparece…?»), decidido por el usuario el 2026-12-04. Que lo confirme o lo corrija en el dibujo.
 - **Mis datos (tarea 11):** el celular va sin lada, «998 214 5530», como en Tu cuenta (decidido por el usuario el 2026-12-04); el dibujo traía «+52 998 214 5530».
+- **`/instalar` (tarea 15):**
+  - un texto nuevo, «No se pudo copiar. La liga es …», que sale solo si fallan las dos formas de copiar;
+  - el ícono de 18 px de los botones («Instalar LÜMA», «Copiar la liga») lo pide `.f2-ins .btn .ic` pero su dibujo lo pinta en 16 (la regla no alcanza al botón); se construyó en 18;
+  - lo que se abre en «¿No te aparece…?» y «¿No pasa nada al tocarlo?» sigue `.ac-i` de linea.css (14 px, interlínea 1.625, 12 px entre título y texto, 24 abajo; `AYUDA_ABIERTA` en `pon-luma.tsx`). Cambió también la hoja del 2c, que queda más cerca de su dibujo.
 
 **Para el 2d (al unir o al construir su tarea 12):**
 
