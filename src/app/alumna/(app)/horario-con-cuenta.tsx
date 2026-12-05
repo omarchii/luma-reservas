@@ -24,13 +24,17 @@ type Props = {
   selectedId?: string;
   /** La clase llena se toca y abre su lista de espera (2e-espera). Sin cuenta, no; en «cambiar de clase» (2d), tampoco. */
   listaDeEspera?: boolean;
+  /** Cambiar de clase: a dónde lleva tocar una clase (`/mis-clases/cambiar/<reserva>/`), seguido del id de la clase. */
+  claseHref?: string;
+  /** Celular: va en lugar del renglón de la marca y el filtro de coach (el encabezado de «Cambia tu clase»). */
+  encabezado?: ReactNode;
 };
 
 /**
  * El horario con cuenta (renglones 9 y 10 de computadora; Horario de WAqhy…). Lo usan `/`, `/clase/[id]` y
  * `/clase/[id]/hecha`. En celular la columna derecha no sale: en el diseño no existe.
  */
-export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId, listaDeEspera }: Props) {
+export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId, listaDeEspera, claseHref, encabezado }: Props) {
   const now = new Date();
   const [horario, prefs, ofertas] = await Promise.all([
     loadHorario(db, alumna.id, now),
@@ -42,13 +46,24 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
   ]);
   return (
     <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly>
-      <div className="flex items-center justify-between gap-3 lg:hidden">
-        <Marca />
-        {horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}
-      </div>
+      {encabezado ?? (
+        <div className="flex items-center justify-between gap-3 lg:hidden">
+          <Marca />
+          {horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}
+        </div>
+      )}
       {/* G11: arriba del horario, sus lugares liberados con su contador (menos el de la clase abierta). */}
       <OfertaRenglones ofertas={ofertas} ahora={now.toISOString()} excluir={selectedId} />
-      <HorarioView horario={horario} cuenta vista={prefs.scheduleView ?? 'dia'} dia={dia} selectedId={selectedId} level={1} listaDeEspera={listaDeEspera} />
+      <HorarioView
+        horario={horario}
+        cuenta
+        vista={prefs.scheduleView ?? 'dia'}
+        dia={dia}
+        selectedId={selectedId}
+        level={1}
+        listaDeEspera={listaDeEspera}
+        claseHref={claseHref}
+      />
       {overlay}
     </AppColumns>
   );

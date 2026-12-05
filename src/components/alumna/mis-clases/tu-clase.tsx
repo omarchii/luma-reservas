@@ -20,18 +20,9 @@ import { lugarToast } from '@/lib/alumna/mis-clases-textos';
 import { diaLargo, lugarFalla, lugarGanado, tuClaseTarde } from '@/lib/alumna/mis-clases-vista';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
+import { Renglones } from './renglones';
 
 export type TuClaseDatos = { clase: MiClase; seats: Seat[]; coach: Pick<CoachView, 'short' | 'photo'>; duration: number };
-
-/** Una frase por renglón, como el dibujo (`dosR`): «Faltan menos de 6 horas.» / «Ya no se puede…». */
-function Renglones({ texto }: { texto: string }) {
-  const partes = texto.split('. ');
-  return partes.map((p, i) => (
-    <span key={p} className="block">
-      {i < partes.length - 1 ? `${p}. ` : p}
-    </span>
-  ));
-}
 
 /**
  * «Tu clase» (H8, `PINTA.tucl` de mas-2d.js): la hoja en celular y la ventana de 560 px en computadora

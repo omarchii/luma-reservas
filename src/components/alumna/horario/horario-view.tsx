@@ -33,6 +33,8 @@ type Props = {
   level: 1 | 2;
   /** La clase llena se toca y abre su lista de espera (2e-espera). Sin cuenta, no; en «cambiar de clase» (2d), tampoco. */
   listaDeEspera?: boolean;
+  /** Cambiar de clase (tarea 14 del 2d): tocar una clase lleva a `${claseHref}<id de la clase>` en lugar de Elegir lugar. */
+  claseHref?: string;
 };
 
 function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: number; total: number; onChange: (n: number) => void }) {
@@ -75,7 +77,7 @@ function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: 
 }
 
 /** El horario (spec, sección 5): Día o Semana, el día elegido y el filtro de coach, todo en la dirección. */
-export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level, listaDeEspera }: Props) {
+export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level, listaDeEspera, claseHref }: Props) {
   const [vistaParam, setVista] = useHorarioParam('vista');
   const [diaParam, setDia] = useHorarioParam('dia');
   const [coachParam, setCoach] = useHorarioParam('coach');
@@ -131,7 +133,9 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     if (cuenta) void saveScheduleViewAction(v).catch(() => undefined);
   };
   const href = (classId: string) => {
-    const destino = `/clase/${classId}${coach ? `?coach=${encodeURIComponent(coach)}` : ''}`;
+    const q = coach ? `?coach=${encodeURIComponent(coach)}` : '';
+    if (claseHref) return `${claseHref}${classId}${q}`;
+    const destino = `/clase/${classId}${q}`;
     return cuenta ? destino : `/entrar?volver=${encodeURIComponent(destino)}`;
   };
 

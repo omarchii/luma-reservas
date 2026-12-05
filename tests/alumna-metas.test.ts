@@ -37,6 +37,7 @@ describe('la meta que falta celebrar', () => {
       desde: '2026-11-23',
       nombre: 'Sofía',
       clase: { date: '2026-11-23', coachId: studio.coachId, coachName: expect.any(String) },
+      metas: [1, 10, 25, 50, 75, 100],
     });
     await markGoalSeen(db, sofia, { n: 1 });
     expect(await pendingGoal(db, sofia)).toBeNull();

@@ -1,15 +1,18 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { PushSync } from '@/components/alumna/avisos/push-sync';
+import { MetaLograda } from '@/components/alumna/camino/meta-lograda';
 import { OfertaAviso } from '@/components/alumna/espera/oferta-aviso';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
 import { db } from '@/db';
 import { loadOfertasAviso } from '@/lib/alumna/espera';
+import { coachViews } from '@/lib/alumna/horario';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
-import { safeReturn } from '@/lib/alumna/safe-return';
+import { pendingGoal } from '@/lib/alumna/metas';
 import { errorSummary } from '@/lib/alumna/safe-log';
+import { safeReturn } from '@/lib/alumna/safe-return';
 import { loadSaldoCardHoy } from '@/lib/alumna/saldo-hoy';
 import { getAlumna } from '@/lib/alumna/session';
 import { unreadCount } from '@/lib/avisos/bandeja';
@@ -39,6 +42,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       return [];
     }),
   ]);
+  // La meta por celebrar (H12). Corre en todas las pantallas: si falla, la página sale sin la ventana.
+  const meta = await pendingGoal(db, alumna.id).catch((err: unknown) => {
+    console.error('[alumna] no se pudo leer la meta por celebrar:', errorSummary(err));
+    return null;
+  });
+  const metaCoach = meta?.clase ? ((await coachViews(db, [meta.clase.coachId]).catch(() => []))[0] ?? null) : null;
   return (
     <>
       {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}
@@ -48,6 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
         {children}
         <OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />
+        {meta ? <MetaLograda key={meta.n} meta={meta} coach={metaCoach} /> : null}
       </AlumnaShell>
     </>
   );

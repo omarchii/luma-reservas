@@ -13,9 +13,8 @@ type Busqueda = { clase?: string | string[]; cancelar?: string | string[]; quita
 
 /**
  * Mis clases. Lo que se abre encima va en la dirección: `?clase=<bookingId>` («Tu clase», con su salón leído aquí),
- * `?quitar=pausa` («¿Quitamos la pausa?») y `?cancelar=<bookingId>` (la ventana de cancelar, tarea 13: aquí todavía no
- * abre nada). Una dirección que ya no aplica (la clase ya empezó o no es suya, no hay pausa que quitar) solo enseña la
- * pantalla.
+ * `?quitar=pausa` («¿Quitamos la pausa?») y `?cancelar=<bookingId>` (la ventana de cancelar, H9). Una dirección que ya
+ * no aplica (la clase ya empezó o no es suya, no hay pausa que quitar) solo enseña la pantalla.
  */
 export default async function MisClasesPage({ searchParams }: { searchParams: Promise<Busqueda> }) {
   const alumna = await requireAlumna();
@@ -28,6 +27,7 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
   const abierta = typeof sp.clase === 'string' ? (mis.proximas.find((c) => c.bookingId === sp.clase && c.puede.cambiarLugar) ?? null) : null;
   const salon = abierta ? await loadClase(db, abierta.classId, alumna.id, now) : null;
   const pausa = sp.quitar === 'pausa' ? mis.paquetes.map((p) => p.pausa).find((p) => p?.estado === 'pausa') : undefined;
+  const cancela = typeof sp.cancelar === 'string' ? (mis.proximas.find((c) => c.bookingId === sp.cancelar && c.puede.cancelar !== null) ?? null) : null;
 
   return (
     <MisClasesVista
@@ -36,6 +36,7 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
       today={today}
       tuClase={abierta && salon ? { clase: abierta, seats: salon.seats, coach: salon.coach, duration: salon.duration } : null}
       quitar={pausa?.estado === 'pausa' ? { requestId: pausa.requestId, venceSiQuita: pausa.venceSiQuita, sinEmpezar: pausa.from > today } : null}
+      cancelar={cancela}
     />
   );
 }

@@ -1,9 +1,10 @@
 import type { BookingRules } from '@/lib/booking/rules';
+import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
 import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
 import type { Pausa } from './congelar';
 import { DIAS, DIAS_TITULO } from './fechas';
 import type { MiClase, MiPaquete, MisClases } from './mis-clases';
-import { filaTexto, pausaTextos, porVencerTexto, vencioTexto } from './mis-clases-textos';
+import { CANCEL_YA_TARDE, cancelDialog, filaTexto, pausaTextos, porVencerTexto, vencioTexto, type CancelDialog } from './mis-clases-textos';
 
 /*
  * Lo que pintan Mis clases y «Tu clase» (2d: `PdoU52…` v5, grupos A y B; `fuente\mas-2d.js`, `paqD`, `vacioD`,
@@ -46,8 +47,43 @@ export const lugarGanado = (pedido: number, suyo: number) => `Alguien acaba de t
 /** H8: falló el cambio. */
 export const lugarFalla = (suyo: number) => `No pudimos cambiar tu lugar. Sigues en el ${suyo}. Inténtalo de nuevo.`;
 
+/** H9: falló cancelar y el servidor no dijo por qué (el de sin internet es el de siempre). */
+export const CANCELAR_FALLA = 'No pudimos cancelar tu clase. Inténtalo de nuevo.';
+
+/**
+ * Lo que ve la alumna cuando el servidor dice que no (decidido por el usuario el 2026-12-05): su mensaje, como «Esta
+ * clase ya empezó.»; si no trae uno propio (vacío, o el genérico de `runAlumnaAction`), el de la pantalla
+ * (`CANCELAR_FALLA`, o el de Quitar la pausa).
+ */
+export function fallaDelServidor(mensaje: string | undefined, porOmision: string): string {
+  const m = mensaje?.trim();
+  return !m || m === GENERIC_ERROR || m === SERVER_ERROR ? porOmision : m;
+}
+
+/** Lo que pinta la ventana de cancelar: los textos de `cancelDialog` con el renglón en tierra o no. */
+export type CancelarVista = Omit<CancelDialog, 'tono'> & { tierra: boolean };
+
+/**
+ * La ventana de cancelar (H9, `CAN` de mas-2d.js). `kind` es lo que se le pregunta: el `puede.cancelar` que leyó el
+ * servidor, o `tarde` si al confirmar contestó `ya_es_tarde` (`yaTarde`, lectura 1). Entonces, con un paquete de clases,
+ * el renglón es `CANCEL_YA_TARDE`; con Ilimitado se queda el de tarde de siempre, porque ese habla de «tu paquete»
+ * (duda B1 del fragmento B, decidida; Fable lo mira en la fidelidad de la tarea 17).
+ */
+export function cancelarVista(
+  c: Pick<MiClase, 'ilimitado' | 'date'>,
+  kind: 'a_tiempo' | 'tarde',
+  yaTarde: boolean,
+  tardeGasta: boolean,
+  cancelarHoras: number,
+  today: string,
+): CancelarVista {
+  const { tono, ...d } = cancelDialog(kind, c.ilimitado, tardeGasta, cancelarHoras, c.date, today);
+  if (yaTarde && kind === 'tarde' && !c.ilimitado) return { ...d, renglon: CANCEL_YA_TARDE, icono: 'reloj', tierra: true };
+  return { ...d, tierra: tono === 'tierra' };
+}
+
 export type PausaAccion =
-  | { id: 'solicitud'; label: 'Ver mi solicitud'; href: '/congelar' }
+  | { id: 'solicitud'; label: 'Ver mi solicitud'; href: string }
   | { id: 'retirar'; label: 'Retirar solicitud'; requestId: string }
   | { id: 'quitar'; label: 'Quitar la pausa'; href: '/mis-clases?quitar=pausa' }
   | { id: 'entendido'; label: 'Entendido'; requestId: string }
@@ -75,6 +111,8 @@ export type PaqueteVista = {
   acciones: PausaAccion[];
   /** El botón redondo del copo (celular) o «Congelar» en el pie (computadora). */
   congelar: boolean;
+  /** A dónde llevan «Congelar» y «Ver mi solicitud»: Congelar con este paquete (con dos que corren, cada tarjeta el suyo). */
+  congelarHref: string;
   /** Los que esperan en fila detrás de este (H2): «Después: Paquete 12 clases» y su frase (`filaTexto`, tarea 24). */
   despues: { titulo: string; detalle: string }[];
 };
@@ -85,11 +123,14 @@ function pausaDe(p: MiPaquete): Pausa | null {
   return p.pausaUsada ? { estado: 'usada', requestId: '', from: p.pausaUsada.from, to: p.pausaUsada.to, quitada: p.pausaUsada.quitada } : null;
 }
 
-function accionesDe(p: Pausa): PausaAccion[] {
+/** Congelar con ese paquete (`?paquete=`): sin él, Congelar abre el primero. */
+const congelarDe = (packageId: string) => `/congelar?paquete=${packageId}`;
+
+function accionesDe(p: Pausa, packageId: string): PausaAccion[] {
   switch (p.estado) {
     case 'revision':
       return [
-        { id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar' },
+        { id: 'solicitud', label: 'Ver mi solicitud', href: congelarDe(packageId) },
         { id: 'retirar', label: 'Retirar solicitud', requestId: p.requestId },
       ];
     case 'pausa':
@@ -120,9 +161,10 @@ function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pic
     verPaquetes: (p.classes !== null && p.quedan === 0) || p.porVencer !== null,
     fichas: p.classes === null ? null : { de: p.classes, llenas: p.quedan },
     pausa: pz && t ? { icono: pz.estado === 'no' ? 'info' : 'copo', estado: t.estado, texto: t.texto } : null,
-    acciones: pz ? accionesDe(pz) : [],
+    acciones: pz ? accionesDe(pz, p.id) : [],
     // «No se pudo»: sin «Congelar» ni el copo hasta que toque «Entendido», como el dibujo (`q.cong` de mas-2d.js).
     congelar: p.puedeCongelar && pz?.estado !== 'no',
+    congelarHref: congelarDe(p.id),
     despues: fila.map((f) => filaTexto(f.name)),
   };
 }
