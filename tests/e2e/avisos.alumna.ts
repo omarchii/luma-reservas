@@ -8,8 +8,9 @@ for (const [proyecto, ancho] of ANCHOS) {
     test.use({ storageState: sesionAvisos('campana', ancho) });
     test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
 
-    test('está en las pestañas y dice cuántos nuevos hay', async ({ page }) => {
-      for (const ruta of ['/', '/mis-clases', '/paquetes', '/cuenta']) {
+    test('está en las pestañas y en las hijas de Mis clases, y dice cuántos nuevos hay', async ({ page }) => {
+      // Las hijas: Tu camino, Todas mis clases y Congelar (la llevan en los dos anchos, como el dibujo).
+      for (const ruta of ['/', '/mis-clases', '/paquetes', '/cuenta', '/mis-clases/camino', '/mis-clases/camino/lista', '/congelar']) {
         await visit(page, ruta);
         const campana = page.getByRole(ancho === 'compu' ? 'button' : 'link', { name: /^Tus avisos/ }).filter({ visible: true });
         await expect(campana).toHaveCount(1);

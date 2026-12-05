@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { AvisoListo } from '@/components/alumna/aviso-listo';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/cabecera';
 import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
@@ -43,17 +44,25 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
               </h1>
               <p className="hidden text-(--a-txt2) lg:block">{paqueteLinea(p)}</p>
             </div>
-            <span aria-hidden className="hidden size-16 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow) lg:grid">
-              <Copo className="size-[30px] text-(--a-copo)" strokeWidth={1.4} />
-            </span>
+            {/* El copo y, al final, la campana (`ponCamp` del diseño): 24 px entre los dos y centrados con el título (`.d2-cong .pc-tit`). */}
+            <div className="hidden shrink-0 items-center gap-6 lg:flex">
+              <span aria-hidden className="grid size-16 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow)">
+                <Copo className="size-[30px] text-(--a-copo)" strokeWidth={1.4} />
+              </span>
+              <CampanaPc />
+            </div>
           </div>
           <PausaForm p={p} today={today} pausaDiasMax={pausaDiasMax} onEnviando={setEnviada} />
         </>
       ) : (
         <>
-          <EtConLiga href="/mis-clases" liga="Mis clases" className="hidden lg:block">
-            Congelar
-          </EtConLiga>
+          {/* Computadora: «Mis clases · Congelar» y la campana al final del renglón. */}
+          <div className="hidden lg:flex lg:items-center lg:justify-between lg:gap-4">
+            <EtConLiga href="/mis-clases" liga="Mis clases">
+              Congelar
+            </EtConLiga>
+            <CampanaPc />
+          </div>
           <PausaEstado
             estado={estado === 'revision' && enviada ? 'enviada' : (estado as Exclude<typeof estado, 'pedir'>)}
             p={p}

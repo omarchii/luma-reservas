@@ -1,6 +1,7 @@
 import { Calendar } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
 import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/cabecera';
 import { TARJETA } from '@/components/alumna/camino/camino-vista';
@@ -27,11 +28,15 @@ export default async function ListaPage() {
     <AppColumns>
       <CabeceraCelular href="/mis-clases/camino" label="Regresar a Tu camino" />
       <div className="flex flex-col gap-4 lg:gap-6">
-        <div className="flex flex-col gap-2">
-          <EtConLiga href="/mis-clases/camino" liga="Tu camino">
-            Todas mis clases
-          </EtConLiga>
-          <h1 className={H1}>{n === 0 ? 'Todas mis clases' : `${n} ${n === 1 ? 'clase tomada' : 'clases tomadas'}`}</h1>
+        {/* Computadora: la campana al final del renglón del título (`ponCamp`), abajo con él (`.d2-lis .pc-tit`). */}
+        <div className="flex items-end justify-between gap-4">
+          <div className="flex flex-col gap-2">
+            <EtConLiga href="/mis-clases/camino" liga="Tu camino">
+              Todas mis clases
+            </EtConLiga>
+            <h1 className={H1}>{n === 0 ? 'Todas mis clases' : `${n} ${n === 1 ? 'clase tomada' : 'clases tomadas'}`}</h1>
+          </div>
+          <CampanaPc />
         </div>
         {n === 0 ? (
           <section className={cn(TARJETA, 'items-center gap-3.5 py-7 text-center')}>

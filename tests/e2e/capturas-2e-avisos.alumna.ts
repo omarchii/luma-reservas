@@ -3,7 +3,8 @@ import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, visit } from './alu
 
 // Capturas de la campana en las cuatro pestañas y de la bandeja de computadora (2e-avisos, tarea 17), para compararlas
 // con su dibujo (`_local-r4-compartidas.html`, pantallas 3, 4 y 7, y `_local-2f-pantallas.html`, `camp-pc`), y de Tus
-// avisos (tarea 18: `avisos-cel` y `avpc-a` de `_local-2f-pantallas.html`). Solo con
+// avisos (tarea 18: `avisos-cel` y `avpc-a` de `_local-2f-pantallas.html`), y de la campana en las hijas de Mis clases
+// (`camino-*`, `lista-*` y `cong-*` de `_local-2d-pantallas.html`, con la campana «en fila»; quedan como `hija-*.png`). Solo con
 // CAPTURAS=1: así el servidor también prepara las alumnas `cap2e-*` (scripts/e2e-prepare.ts), con los avisos del dibujo.
 // Quedan en fidelidad/alumna/ (no va a git). Computadora a 1280 × 800, como la página del dibujo. CAP_PREFIJO antepone
 // algo al nombre (p. ej. «antes-» para comparar con lo de antes de un cambio).
@@ -23,10 +24,10 @@ async function quieta(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
 }
 
-async function foto(page: Page, nombre: string, esperar = true) {
+async function foto(page: Page, nombre: string, esperar = true, antes = '2e-avisos-') {
   if (esperar) await quieta(page);
   const ancho = esComputadora(page) ? 'computadora' : 'celular';
-  await page.screenshot({ path: `fidelidad/alumna/${ancho}/2e-avisos-${PREFIJO}${nombre}.png` });
+  await page.screenshot({ path: `fidelidad/alumna/${ancho}/${antes}${PREFIJO}${nombre}.png` });
 }
 
 /** Lo de hasta abajo (la captura completa deja la barra fija a media página): para ver que no quede hueco. */
@@ -151,6 +152,36 @@ for (const [proyecto, ancho] of ANCHOS) {
         await foto(otra, 'pagina-ninguno');
         await otra.close();
       }
+    });
+  });
+}
+
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`capturas de la campana en las hijas de Mis clases (${ancho})`, () => {
+    test('Tu camino, Todas mis clases y Congelar', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Otro ancho');
+      // Con avisos nuevos (el punto), sin clases tomadas y con su paquete para pedir la pausa.
+      const page = await como(browser, info, `cap2e-${ancho}@prueba.mx`);
+      for (const [ruta, nombre] of [
+        ['/mis-clases/camino', 'camino-cero'],
+        ['/mis-clases/camino/lista', 'lista-cero'],
+        ['/congelar', 'congelar'],
+      ]) {
+        await visit(page, ruta);
+        await foto(page, nombre, true, 'hija-');
+      }
+      await page.close();
+      // Como el dibujo: con clases tomadas («Ver todas mis clases» junto a la campana) y con la pausa aceptada.
+      const todas = await como(browser, info, 'cap2d-camino-todas@prueba.mx');
+      await visit(todas, '/mis-clases/camino');
+      await foto(todas, 'camino', true, 'hija-');
+      await visit(todas, '/mis-clases/camino/lista');
+      await foto(todas, 'lista', true, 'hija-');
+      await todas.close();
+      const pausa = await como(browser, info, 'cap2d-aceptada@prueba.mx');
+      await visit(pausa, '/congelar');
+      await foto(pausa, 'congelar-pausa', true, 'hija-');
+      await pausa.close();
     });
   });
 }
