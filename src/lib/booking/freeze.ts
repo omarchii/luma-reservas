@@ -1,9 +1,9 @@
-import { and, eq, gt, gte, inArray, lte } from 'drizzle-orm';
-import type { Db, Tx } from '@/db';
+import { and, eq, gt, gte, inArray, lte, max } from 'drizzle-orm';
+import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
+import { HOLDING, addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
 import { REASON_NOTE_MAX, acceptProblem, freezeProblem, liftPreview, pausedDays, spanDays } from './decide';
 import { acomodarFila, enFila } from './fila';
 import { notices } from './notices';
@@ -99,9 +99,26 @@ export async function withdrawFreeze(db: Db, actor: BookingActor, input: { stude
 const NOT_LIFTABLE = 'Esa pausa ya no está en curso.';
 
 /**
+ * El tope de «Quitar la pausa» (decidido por el usuario el 2026-12-04): la fecha de la última clase en pie de ese
+ * paquete, o null. En pie = `HOLDING` (reservada, tomada o falta), como `fechasEnFila`: las canceladas (a tiempo, tarde
+ * o por el estudio) no cuentan. Las tomadas y las faltas son de hoy o de antes y el vencimiento que queda nunca es antes
+ * de hoy, así que no lo mueven; se cuentan para que valga lo mismo que la fila. La usan `liftFreeze` (con la alumna
+ * bloqueada) y Mis clases (`venceSiQuita`), para que la ventana diga la misma fecha que se guarda.
+ */
+export async function ultimaClaseEnPie(db: DbOrTx, packageId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ last: max(classSession.localDate) })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(and(eq(booking.packageId, packageId), inArray(booking.status, HOLDING)));
+  return row?.last ?? null;
+}
+
+/**
  * «Quitar la pausa» (regla 8): la alumna dueña (o el equipo) quita una pausa aceptada que todavía no termina.
  * Si no ha empezado (o empieza hoy) se quita entera y queda `quitada`; si ya empezó, sigue `aceptada` y termina ayer.
- * El vencimiento regresa los días que no usó (`liftPreview`). Cuenta como usada (H1). Las clases que canceló la pausa
+ * El vencimiento regresa los días que no usó (`liftPreview`), pero nunca antes de su última clase en pie con ese paquete
+ * (el tope, decidido por el usuario el 2026-12-04): ninguna reservada queda fuera. Cuenta como usada (H1). Las clases que canceló la pausa
  * no vuelven solas, y no deja aviso en la bandeja: lo hizo ella. Con la alumna bloqueada: tocar dos veces la mueve una vez.
  * El paquete que espera en fila detrás se adelanta con el vencimiento (regla 1).
  */
@@ -129,7 +146,9 @@ export async function liftFreeze(db: Db, actor: BookingActor, input: { studentId
     if (!req || req.status !== 'aceptada' || req.liftedAt || req.toDate < today) throw new UserFacingError(NOT_LIFTABLE);
     const pkg = (await loadPackages(tx, input.studentId)).find((p) => p.id === req.packageId);
     if (!pkg) throw new UserFacingError(NOT_LIFTABLE);
-    const { newExpiry, entera } = liftPreview(pkg, { from: req.fromDate, to: req.toDate }, today);
+    // Con la alumna bloqueada: una reserva que entra a la vez ya está (cuenta para el tope) o espera a que esto termine.
+    const tope = await ultimaClaseEnPie(tx, pkg.id);
+    const { newExpiry, entera } = liftPreview(pkg, { from: req.fromDate, to: req.toDate }, today, tope);
     await tx.update(studentPackage).set({ expiresOn: newExpiry }).where(eq(studentPackage.id, pkg.id));
     await tx
       .update(freezeRequest)

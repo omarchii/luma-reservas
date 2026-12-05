@@ -319,6 +319,49 @@ describe('Mis clases, con Postgres real', () => {
     expect(await balanceOf(ctx.db, b.pkg)).toBe(12);
   });
 
+  it('quitar la pausa mientras reserva una clase después del vencimiento que quedaría: el tope ve la reserva o la reserva ve el vencimiento', async () => {
+    const vencimiento = async (pkg: string) => (await ctx.db.select({ e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, pkg)))[0].e;
+    // Vence el 23 de diciembre; la pausa del 18 al 20 lo recorre al 26. Al quitarla el 19 regresaría al 24.
+    const conPausa = async (name: string) => {
+      const who = await withPackage(name);
+      const r = await requestFreeze(ctx.db, alumna(who.id), { studentId: who.id, packageId: who.pkg, fromDate: '2026-12-18', toDate: '2026-12-20', reason: 'viaje' }, NOW);
+      await resolveFreeze(ctx.db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+      return { ...who, requestId: r.requestId };
+    };
+    const el19 = at('2026-12-19', '10:00');
+
+    // Reserva primero la clase del 25: al quitar la pausa, el tope la ve y vence el 25.
+    const a = await conPausa('A11');
+    const ca = await makeClass(ctx.db, studio, '2026-12-25', '19:00');
+    const r1 = await overlap<unknown>(
+      holdStudent(a.id),
+      [
+        () => book(ctx.newDb(), alumna(a.id), { studentId: a.id, classId: ca }, el19),
+        () => liftFreeze(ctx.db, alumna(a.id), { studentId: a.id, requestId: a.requestId }, el19),
+      ],
+      { inOrder: true },
+    );
+    expect(r1.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect((r1[1] as PromiseFulfilledResult<unknown>).value).toEqual({ newExpiry: '2026-12-25' });
+    expect(await vencimiento(a.pkg)).toBe('2026-12-25');
+
+    // Quita primero: vence el 24 y la clase del 25 ya queda fuera.
+    const b = await conPausa('B11');
+    const cb = await makeClass(ctx.db, studio, '2026-12-25', '20:00');
+    const r2 = await overlap<unknown>(
+      holdStudent(b.id),
+      [
+        () => liftFreeze(ctx.db, alumna(b.id), { studentId: b.id, requestId: b.requestId }, el19),
+        () => book(ctx.newDb(), alumna(b.id), { studentId: b.id, classId: cb }, el19),
+      ],
+      { inOrder: true },
+    );
+    expect(r2[0].status).toBe('fulfilled');
+    expect(r2[1].status).toBe('rejected');
+    expect(await vencimiento(b.pkg)).toBe('2026-12-24');
+    expect(await balanceOf(ctx.db, b.pkg)).toBe(12);
+  });
+
   it('«Quitar la pausa» tocado dos veces a la vez, ya empezada: el vencimiento regresa una sola vez', async () => {
     const a = await withPackage('A9');
     const r = await requestFreeze(ctx.db, alumna(a.id), { studentId: a.id, packageId: a.pkg, fromDate: '2026-11-24', toDate: '2026-11-28', reason: 'viaje' }, NOW);

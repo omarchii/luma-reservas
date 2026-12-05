@@ -280,12 +280,24 @@ export function freezeProblem(
 /**
  * «Quitar la pausa» (regla 8): lo que pasaría si la quita hoy. Si no ha empezado (o empieza hoy) se quita entera;
  * si ya empezó, termina ayer y regresan los días de hoy al último. El vencimiento se recorre de regreso esos días.
- * Si ya terminó, no regresa nada. Puro: lo usan `liftFreeze` y Mis clases (`venceSiQuita`).
+ * Si ya terminó, no regresa nada. Puro: lo usan `liftFreeze` y Mis clases (`venceSiQuita`), las dos con el mismo
+ * `tope` (`ultimaClaseEnPie`), para que la ventana diga la fecha que de verdad queda.
+ * El tope (decidido por el usuario el 2026-12-04): el vencimiento nuevo nunca queda antes de `tope`, la fecha de su
+ * última clase en pie con ese paquete, para que ninguna reservada quede después del vencimiento (como la fila, regla 1).
+ * Solo frena el regreso: nunca vence más tarde que con la pausa puesta. `dias` son los días de pausa que se quitan;
+ * con el tope el vencimiento puede regresar menos.
  */
-export function liftPreview(pkg: Pick<PackageView, 'expiresOn'>, pause: { from: string; to: string }, today: string): { newExpiry: string; dias: number; entera: boolean } {
+export function liftPreview(
+  pkg: Pick<PackageView, 'expiresOn'>,
+  pause: { from: string; to: string },
+  today: string,
+  tope: string | null = null,
+): { newExpiry: string; dias: number; entera: boolean } {
   const entera = pause.from >= today;
   const dias = entera ? spanDays(pause.from, pause.to) : Math.max(0, spanDays(today, pause.to));
-  return { newExpiry: addDays(pkg.expiresOn, -dias), dias, entera };
+  let newExpiry = addDays(pkg.expiresOn, -dias);
+  if (tope && tope > newExpiry) newExpiry = tope < pkg.expiresOn ? tope : pkg.expiresOn;
+  return { newExpiry, dias, entera };
 }
 
 /**

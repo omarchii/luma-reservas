@@ -296,4 +296,21 @@ describe('quitar la pausa (regla 8, H1)', () => {
   it('si ya terminó, no regresa nada', () => {
     expect(liftPreview(p, pausa, '2026-12-06')).toEqual({ newExpiry: '2026-12-28', dias: 0, entera: false });
   });
+
+  describe('con el tope de su última clase en pie (decidido por el usuario el 2026-12-04)', () => {
+    it('con una clase después del vencimiento que quedaría, vence el día de esa clase', () => {
+      expect(liftPreview(p, pausa, '2026-12-03', '2026-12-27')).toEqual({ newExpiry: '2026-12-27', dias: 3, entera: false });
+      expect(liftPreview(p, pausa, '2026-11-23', '2026-12-26')).toEqual({ newExpiry: '2026-12-26', dias: 5, entera: true });
+    });
+
+    it('con una clase antes, o el mismo día, o sin clases, no cambia nada', () => {
+      expect(liftPreview(p, pausa, '2026-12-03', '2026-12-20')).toMatchObject({ newExpiry: '2026-12-25' });
+      expect(liftPreview(p, pausa, '2026-12-03', '2026-12-25')).toMatchObject({ newExpiry: '2026-12-25' });
+      expect(liftPreview(p, pausa, '2026-12-03', null)).toMatchObject({ newExpiry: '2026-12-25' });
+    });
+
+    it('nunca vence más tarde que con la pausa puesta', () => {
+      expect(liftPreview(p, pausa, '2026-12-03', '2026-12-31')).toMatchObject({ newExpiry: '2026-12-28' });
+    });
+  });
 });

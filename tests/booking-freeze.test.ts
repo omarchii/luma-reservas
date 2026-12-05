@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db, Tx } from '@/db';
 import { booking, creditMovement, freezeRequest, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { loadPausas } from '@/lib/alumna/congelar';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { NoCreditError, balanceOf } from '@/lib/booking/core';
@@ -375,5 +376,71 @@ describe('quitar la pausa (regla 8)', () => {
   it('el equipo también la puede quitar', async () => {
     const id = await aceptada();
     expect(await liftFreeze(db, SISTEMA, { studentId: sofia, requestId: id }, NOW)).toEqual({ newExpiry: '2026-12-23' });
+  });
+});
+
+describe('quitar la pausa con clases reservadas después (el tope, decidido por el usuario el 2026-12-04)', () => {
+  // El ejemplo del plan: el paquete vence el 11 de diciembre; la pausa del 8 al 12, aceptada, lo recorre al 16.
+  const EL5 = at('2026-12-05', '10:00');
+  const EL9 = at('2026-12-09', '10:00');
+  const lift = (requestId: string, now = EL9) => liftFreeze(db, alumna(sofia), { studentId: sofia, requestId }, now);
+  const reservar = async (date: string, now: Date, time = '07:00') => book(db, alumna(sofia), { studentId: sofia, classId: await makeClass(db, studio, date, time) }, now);
+  const venceSiQuita = async (now: Date) => (await loadPausas(db, sofia, now)).get(pkg);
+  const pausa = async () => {
+    const r = await request({ fromDate: '2026-12-08', toDate: '2026-12-12' }, EL5);
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, EL5);
+    expect((await pkgOf()).expiresOn).toBe('2026-12-16');
+    return r.requestId;
+  };
+
+  beforeEach(async () => {
+    await db.update(studentPackage).set({ startsOn: '2026-11-11', expiresOn: '2026-12-11' }).where(eq(studentPackage.id, pkg));
+  });
+
+  it('el ejemplo del plan: con una clase el 14, al quitarla el 9 vence el 14 y no el 12; la ventana lo dice antes', async () => {
+    const id = await pausa();
+    const b = await reservar('2026-12-14', at('2026-12-09', '08:00'));
+    expect(b.packageId).toBe(pkg);
+    expect(await venceSiQuita(EL9)).toMatchObject({ estado: 'pausa', vence: '2026-12-16', venceSiQuita: '2026-12-14' });
+    expect(await lift(id)).toEqual({ newExpiry: '2026-12-14' });
+    expect((await pkgOf()).expiresOn).toBe('2026-12-14');
+    expect(await reqOf(id)).toMatchObject({ status: 'aceptada', toDate: '2026-12-08', liftedAt: EL9 });
+    expect(await statusOf(b.bookingId)).toBe('reservada');
+  });
+
+  it('con dos clases después (el 13 y el 15), vence el 15', async () => {
+    const id = await pausa();
+    await reservar('2026-12-15', at('2026-12-09', '08:00'));
+    await reservar('2026-12-13', at('2026-12-09', '08:00'));
+    expect(await venceSiQuita(EL9)).toMatchObject({ venceSiQuita: '2026-12-15' });
+    expect(await lift(id)).toEqual({ newExpiry: '2026-12-15' });
+    expect((await pkgOf()).expiresOn).toBe('2026-12-15');
+  });
+
+  it('una clase antes del vencimiento que quedaría no cambia nada: vence el 12', async () => {
+    const id = await pausa();
+    await reservar('2026-12-07', EL5);
+    expect(await venceSiQuita(EL9)).toMatchObject({ venceSiQuita: '2026-12-12' });
+    expect(await lift(id)).toEqual({ newExpiry: '2026-12-12' });
+  });
+
+  it('una clase después que canceló a tiempo no cuenta: vence el 12', async () => {
+    const id = await pausa();
+    const b = await reservar('2026-12-14', at('2026-12-09', '08:00'));
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: b.bookingId }, at('2026-12-09', '09:00'));
+    expect(await statusOf(b.bookingId)).toBe('cancelada');
+    expect(await venceSiQuita(EL9)).toMatchObject({ venceSiQuita: '2026-12-12' });
+    expect(await lift(id)).toEqual({ newExpiry: '2026-12-12' });
+  });
+
+  it('quitada entera antes de empezar, con una clase en los días que se recorrieron: también el tope', async () => {
+    const id = await pausa();
+    const el7 = at('2026-12-07', '10:00');
+    await reservar('2026-12-13', at('2026-12-07', '08:00'));
+    // Sin el tope regresaría al 11, el vencimiento de antes de la pausa.
+    expect(await venceSiQuita(el7)).toMatchObject({ venceSiQuita: '2026-12-13' });
+    expect(await lift(id, el7)).toEqual({ newExpiry: '2026-12-13' });
+    expect(await reqOf(id)).toMatchObject({ status: 'quitada', fromDate: '2026-12-08', toDate: '2026-12-12' });
+    expect((await pkgOf()).expiresOn).toBe('2026-12-13');
   });
 });

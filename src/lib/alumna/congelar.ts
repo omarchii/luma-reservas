@@ -4,7 +4,7 @@ import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { enFila, liftPreview, paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
-import { FREEZE_REASONS, effectiveSpan, liftFreeze, requestFreeze, withdrawFreeze, type FreezeReason } from '@/lib/booking/freeze';
+import { FREEZE_REASONS, effectiveSpan, liftFreeze, requestFreeze, ultimaClaseEnPie, withdrawFreeze, type FreezeReason } from '@/lib/booking/freeze';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -35,7 +35,10 @@ export type Pausa =
       vence: string;
       /** El día en que sigue: el siguiente al último de la pausa («Sigue el domingo 6 de diciembre.»). */
       sigue: string;
-      /** Cuándo vencería si la quita hoy (`liftPreview`): la ventana de «Quitar la pausa» la dice antes de confirmar. */
+      /**
+       * Cuándo vencería si la quita hoy (`liftPreview`, con el mismo tope que `liftFreeze`: nunca antes de su última
+       * clase en pie con ese paquete): la ventana de «Quitar la pausa» la dice antes de confirmar.
+       */
       venceSiQuita: string;
       /** Las clases de esas fechas que regresaron a su paquete. */
       reservas: ReservaEnPausa[];
@@ -154,7 +157,7 @@ export async function loadPausas(db: DbOrTx, studentId: string, now: Date): Prom
         to: enPausa.to,
         vence: enPausa.expiresOn,
         sigue: addDays(enPausa.to, 1),
-        venceSiQuita: liftPreview({ expiresOn: enPausa.expiresOn }, { from: enPausa.from, to: enPausa.to }, today).newExpiry,
+        venceSiQuita: liftPreview({ expiresOn: enPausa.expiresOn }, { from: enPausa.from, to: enPausa.to }, today, await ultimaClaseEnPie(db, packageId)).newExpiry,
         reservas: await regresaron(db, packageId, enPausa.from, enPausa.to),
       });
       continue;

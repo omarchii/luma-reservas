@@ -265,6 +265,22 @@ describe('la fila, con la base', () => {
     expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-24', expiresOn: '2027-01-23' });
   });
 
+  it('al quitar la pausa con una clase reservada después (el tope), el de la fila empieza al día siguiente de esa clase', async () => {
+    // El primero vence el 11 de diciembre; la pausa del 8 al 12 lo recorre al 16 y el de la fila empieza el 17.
+    const a = await dar('12', NOW, '2026-11-11');
+    const b = await dar('12');
+    expect(await fechasDe(b)).toMatchObject({ followsId: a, startsOn: '2026-12-12' });
+    const el5 = at('2026-12-05', '10:00');
+    const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: a, fromDate: '2026-12-08', toDate: '2026-12-12', reason: 'viaje' }, el5);
+    await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, el5);
+    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-17' });
+    expect((await reservar('2026-12-14', '07:00', at('2026-12-09', '08:00'))).packageId).toBe(a);
+    // Sin el tope el primero regresaría al 12 y el de la fila empezaría el 13; con la clase del 14, vence el 14.
+    expect(await liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: p.requestId }, at('2026-12-09', '10:00'))).toEqual({ newExpiry: '2026-12-14' });
+    expect(await fechasDe(a)).toMatchObject({ expiresOn: '2026-12-14' });
+    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-15', expiresOn: '2027-01-14' });
+  });
+
   it('el de la fila no se congela hasta que empieza', async () => {
     await dar('12');
     const b = await dar('12');
