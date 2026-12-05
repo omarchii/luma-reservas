@@ -4,7 +4,8 @@
  * Cambiar un texto desde el panel cambia su versión. A quien ya lo aceptó no se le vuelve a pedir (decidido por el
  * usuario el 2026-12-01): conserva la versión que aceptó.
  */
-export const TERMS_VERSION = '2026-11';
+// 2026-12: Privacidad suma lo de las copias de seguridad al borrar los datos de salud (2026-12-05).
+export const TERMS_VERSION = '2026-12';
 /** Términos y privacidad en la app (`/cuenta/politicas`), que abre también sin cuenta (tarea 14 del 2f). */
 export const TERMS_URL = '/cuenta/politicas';
 export const PRIVACY_URL = '/cuenta/politicas?ver=privacidad';

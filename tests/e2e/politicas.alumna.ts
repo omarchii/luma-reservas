@@ -44,9 +44,12 @@ test.describe('sin cuenta', () => {
     await expect(page).toHaveURL(/\/cuenta\/politicas\?ver=privacidad$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Aviso de privacidad' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Términos y privacidad' }).getByRole('link', { name: 'Privacidad' })).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByText('Última actualización: 14 de febrero de 2026')).toBeVisible();
+    await expect(page.getByText('Última actualización: 5 de diciembre de 2026')).toBeVisible();
     await abrirSeccion(page, 'Información que Recopilamos');
     await expect(page.locator('b').filter({ hasText: /^Datos de salud:$/ }).filter({ visible: true })).toBeVisible();
+    // Lo de las copias de seguridad al borrar los datos de salud (2026-12-05).
+    await abrirSeccion(page, 'Protección de Datos');
+    await expect(page.getByText(/Pueden quedarse un tiempo en las copias de seguridad/).filter({ visible: true })).toBeVisible();
     await revisarAccesibilidad(page);
   });
 
@@ -118,6 +121,8 @@ test.describe('con cuenta', () => {
 // Para la comprobación visual (Step 9). Solo con CAPTURAS=1; quedan en fidelidad/alumna/ (no va a git).
 test.describe('capturas', () => {
   test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
+  // A tamaño real (390 px de ancho en celular), como las del dibujo.
+  test.use({ deviceScaleFactor: 1 });
 
   async function foto(page: Page, nombre: string) {
     await page.mouse.move(0, 0);
