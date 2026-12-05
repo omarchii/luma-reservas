@@ -4,10 +4,12 @@
  * una carga completa de /cuenta/datos no la ve y no hay diferencia al hidratar). No es `window.history`: ver B1 de la
  * revisión del 2026-12-04.
  *
- * La marca caduca a los pocos segundos: si la navegación a Mis datos se corta (toca otra sección del menú antes de
- * que llegue), la ventana no se abre sola en la siguiente visita.
+ * La marca caduca a los 20 segundos: si la navegación a Mis datos se corta (toca otra sección del menú antes de
+ * que llegue), la ventana no se abre sola en la siguiente visita. 20 y no menos: con la red lenta, o la primera vez
+ * que el servidor de desarrollo compila Mis datos, la llegada tarda varios segundos. Que no se use dos veces lo cuida
+ * `soltarAbrirSalud` al montarse Mis datos.
  */
-const VIGENCIA_MS = 5_000;
+const VIGENCIA_MS = 20_000;
 
 let hasta = 0;
 

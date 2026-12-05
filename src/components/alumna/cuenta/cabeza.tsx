@@ -45,7 +45,8 @@ export function CuentaCabeza({ et, titulo, lead, regresa }: Props) {
             · {et}
           </span>
         </p>
-        <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">{titulo}</h1>
+        {/* `outline-none`, como los títulos de las hojas: Tu salud le manda el foco (con `tabindex=-1`) después de borrar. */}
+        <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] outline-none lg:text-[40px]">{titulo}</h1>
         {lead ? <p className="text-[17px] leading-normal text-(--a-txt2)">{lead}</p> : null}
       </div>
     </>
