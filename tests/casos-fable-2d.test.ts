@@ -790,19 +790,22 @@ describe('el Ilimitado y la cancelada tarde (H9) con uno en fila', () => {
   it('con clases y uno en fila: la que canceló tarde era su última; la clase regresa al primero y el de la fila, que ya empezó, se queda', async () => {
     const a = await dar('3');
     const b = await dar('12');
-    const deA = [await reservar('2026-11-24'), await reservar('2026-11-25'), await reservar('2026-11-26')];
+    // Reserva sus tres clases el 25: ese día se le acaban y el de la fila empieza el 25, así vence el 25 de diciembre,
+    // dos días después del primero (sin empate: con el mismo vencimiento, la regla 1 desempata por id).
+    const el25 = at('2026-11-25', '10:00');
+    const deA = [await reservar('2026-11-26', el25), await reservar('2026-11-27', el25), await reservar('2026-11-28', el25)];
     expect(deA.map((r) => r.packageId)).toEqual([a, a, a]);
-    expect(await paquete(b)).toMatchObject({ startsOn: '2026-11-23', saldo: 12 });
-    await cancelar(deA[2].bookingId, at('2026-11-26', '03:00'), 'tarde');
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-11-25', expiresOn: '2026-12-25', saldo: 12 });
+    await cancelar(deA[2].bookingId, at('2026-11-28', '03:00'), 'tarde');
     expect(await paquete(a)).toMatchObject({ saldo: 0 });
-    const el26 = at('2026-11-26', '04:00');
-    await cancelClass(db, SISTEMA, { classId: await clase('2026-11-26') }, el26);
+    const el28 = at('2026-11-28', '04:00');
+    await cancelClass(db, SISTEMA, { classId: await clase('2026-11-28') }, el28);
     expect(await paquete(a)).toMatchObject({ saldo: 1, expiresOn: '2026-12-23' });
     expect(await movimientos(a)).toEqual(['alta 3', 'cancelacion_tarde 0', 'clase_cancelada 1', 'reserva -1', 'reserva -1', 'reserva -1']);
-    expect(await paquete(b)).toMatchObject({ startsOn: '2026-11-23', expiresOn: '2026-12-23', saldo: 12 });
-    // La siguiente que reserve sale del primero, que vence igual que el de la fila y gasta clases (regla 1).
-    expect((await reservar('2026-11-27', el26)).packageId).toBe(a);
-    await todoCuadra(el26);
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-11-25', expiresOn: '2026-12-25', saldo: 12 });
+    // La siguiente que reserve sale del primero, que vence antes (regla 1).
+    expect((await reservar('2026-11-29', el28)).packageId).toBe(a);
+    await todoCuadra(el28);
   });
 });
 

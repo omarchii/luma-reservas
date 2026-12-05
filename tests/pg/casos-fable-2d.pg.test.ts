@@ -170,10 +170,10 @@ describe('casos de Fable del 2d, con Postgres real', () => {
       expect(await enPie(p.id)).toEqual([]);
       const a = await paquete(p.a);
       expect(a.saldo).toBe(12);
-      // Sin la clase vence el 24. `cancelClass` cancela la reserva antes de bloquear a la alumna, así que mientras no
-      // termina, quitar la pausa todavía ve la clase en pie y el tope deja el vencimiento en el 25: es lo mismo que
-      // quitarla un momento antes de que el estudio cancele (un día a su favor). Nunca antes del 24 ni después del 25.
-      expect(['2026-12-24', '2026-12-25'], primero).toContain(a.expiresOn);
+      // `cancelClass` bloquea a la alumna antes de tocar su reserva. Si el estudio va primero, quitar la pausa espera a
+      // que se guarde y ya no ve la clase: vence el 24. Si ella va primero, el tope cuenta la clase del 25 y ahí se queda
+      // (un día a su favor, como quitarla un momento antes de que el estudio cancele).
+      expect(a.expiresOn, primero).toBe(primero === 'estudio' ? '2026-12-24' : '2026-12-25');
       expect(await paquete(p.b), primero).toMatchObject({ startsOn: addDays(a.expiresOn, 1), expiresOn: addDays(a.expiresOn, 31), saldo: 3 });
       const [q] = await ctx.db.select({ s: freezeRequest.status, to: freezeRequest.toDate }).from(freezeRequest).where(eq(freezeRequest.id, p.requestId));
       expect(q).toEqual({ s: 'aceptada', to: '2026-12-18' });
@@ -377,11 +377,11 @@ describe('casos de Fable del 2d, con Postgres real', () => {
       const [rc, rr] = primero === 'estudio' ? r : [r[1], r[0]];
       expect(value(rc), primero).toEqual({ returned: 1 });
       if (primero === 'estudio') {
-        // El estudio guardó primero: la reserva ya ve el día libre.
+        // El estudio bloquea a la alumna antes de tocar su reserva: la reserva espera a que se guarde y ya ve el día libre.
         expect(rr.status, primero).toBe('fulfilled');
         expect((await enPie(id)).map((e) => [e.classId, e.packageId])).toEqual([[y, i]]);
       } else {
-        // Reservó primero: ese momento el día seguía gastado. Después del estudio, ya puede.
+        // Reservó primero: en ese momento el día seguía gastado. Después del estudio, ya puede.
         expect(message(rr), primero).toBe('No te quedan clases para este día.');
         expect(await enPie(id)).toEqual([]);
         await book(ctx.db, alumna(id), { studentId: id, classId: y }, at(fecha, '04:05'));

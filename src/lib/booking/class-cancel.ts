@@ -33,13 +33,8 @@ export async function cancelClass(db: Db, actor: StudioActor, input: { classId: 
       .from(booking)
       .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')))
       .for('no key update');
-    for (const b of rows) {
-      await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now }).where(eq(booking.id, b.id));
-      await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
-      await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label));
-    }
     // Las que ella ya había cancelado tarde (duda 3 de Fable, decidido por el usuario el 2026-12-04): la clase no se da,
-    // así que se le regresa lo que le costó cancelarla tarde. Con clases, la clase a su paquete (+1, como las de arriba;
+    // así que se le regresa lo que le costó cancelarla tarde. Con clases, la clase a su paquete (+1, como las en pie;
     // también si el paquete ya venció o está en pausa: el saldo es siempre sus clases menos las gastadas). Con Ilimitado,
     // el día: deja de contar para el tope del día, diga lo que diga `ilimitadoTardeGastaDia`. Quedan como las que canceló
     // el estudio (`cancelada`), así ningún contador la ve gastada; la hora en que la canceló ella se queda.
@@ -48,6 +43,18 @@ export async function cancelClass(db: Db, actor: StudioActor, input: { classId: 
       .from(booking)
       .where(and(eq(booking.classId, cls.id), eq(booking.status, 'cancelada_tarde')))
       .for('no key update');
+    // Cada alumna se bloquea antes de tocar nada suyo, en el orden de siempre (clases, luego alumnas, estas por id; dos
+    // cancelaciones a la vez las toman en el mismo orden). Así lo que ella haga a la vez (reservar otra ese día, quitar
+    // la pausa) espera a que esto se guarde y ya ve la clase regresada y el día libre, o va antes y esto la espera.
+    // Se bloquea como `lockStudent`, pero sin pedir la cuenta activa: una dada de baja no hace fallar la cancelación de
+    // toda la clase, y su fila queda al día si la vuelven a activar.
+    const alumnas = [...new Set([...rows, ...tarde].map((b) => b.studentId))].sort();
+    for (const studentId of alumnas) await tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('no key update');
+    for (const b of rows) {
+      await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now }).where(eq(booking.id, b.id));
+      await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
+      await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label));
+    }
     const tardeGastaDia = tarde.length > 0 && (await getBookingRules(tx)).ilimitadoTardeGastaDia;
     for (const b of tarde) {
       await tx.update(booking).set({ status: 'cancelada', updatedAt: now }).where(eq(booking.id, b.id));
@@ -58,15 +65,9 @@ export async function cancelClass(db: Db, actor: StudioActor, input: { classId: 
         await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null));
       }
     }
-    // Regla 1: a cada alumna que le regresó una clase se le acomoda la fila. Ya con la clase bloqueada (el orden de
-    // siempre: clases, luego alumnas); las alumnas por id, para que dos cancelaciones a la vez las tomen en el mismo orden.
-    // Se bloquea como `lockStudent`, pero sin pedir la cuenta activa: acomodar no la necesita, y así una dada de baja
-    // no hace fallar la cancelación de toda la clase y su fila queda al día si la vuelven a activar.
+    // Regla 1: a cada alumna que le regresó una clase se le acomoda la fila (ya bloqueada arriba).
     const today = studioDate(now);
-    for (const studentId of [...new Set([...rows, ...tarde].map((b) => b.studentId))].sort()) {
-      await tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('no key update');
-      await acomodarFila(tx, studentId, today);
-    }
+    for (const studentId of alumnas) await acomodarFila(tx, studentId, today);
     // La fila se cierra en silencio, también las ofertas en pie o ya pasadas de su hora: no hay «Se acabó el tiempo».
     await tx
       .update(waitlistEntry)
