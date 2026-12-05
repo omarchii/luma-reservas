@@ -3,12 +3,18 @@
 import { Cake, Heart, Mail, Smartphone, User, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
+import { BorrarSalud } from '@/components/alumna/cuenta/borrar-salud';
 import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
+import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
+import { ET } from '@/components/alumna/et';
+import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
-import { DATOS, correoListo, type DatoId, type MisDatos } from '@/lib/alumna/mis-datos';
+import { useDesktop } from '@/components/alumna/use-desktop';
+import { DATOS, SALUD_TEXTOS, correoListo, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
 import { cn } from '@/lib/utils';
+import { abrirSalud } from './abrir-salud';
 import { CerrarTodos } from './cerrar-todos';
 import { HojaCorreo } from './hoja-correo';
 import { HojaDato } from './hoja-dato';
@@ -53,13 +59,35 @@ function Renglon({ icon: Icon, etiqueta, valor, onCambiar }: { icon: LucideIcon;
   );
 }
 
-/** Mis datos (pantalla A): sus datos con «Cambiar», Tu salud, cerrar en todos y cómo borrar su cuenta. */
-export function MisDatosVista({ datos }: { datos: MisDatos }) {
+/**
+ * Mis datos (pantalla A): sus datos con «Cambiar», Tu salud, cerrar en todos y cómo borrar su cuenta. En computadora,
+ * Tu salud es una ventana sobre esta página (pantalla C); en celular, su liga lleva a /cuenta/salud.
+ */
+export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludVista }) {
   const router = useRouter();
   const [dato, setDato] = useState<DatoId | null>(null);
   const [correo, setCorreo] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const avisar = (texto: string) => setAviso({ texto, arriba: true, n: Date.now() });
+  const desktop = useDesktop();
+  // Tu salud en computadora: la ventana sobre esta página (abierta de entrada si se llegó por /cuenta/salud). Lo que
+  // enseña se guarda al abrirla, con un número que sube cada vez: no cambia mientras se va (aunque ya llegó lo leído
+  // de nuevo) y cada vez empieza limpia. El número no lleva nada de su salud (M3).
+  const [saludAbierta, setSaludAbierta] = useState(() => abrirSalud.pendiente);
+  const [ventana, setVentana] = useState(() => ({ n: 0, salud }));
+  const [borrar, setBorrar] = useState(false);
+  useEffect(() => {
+    abrirSalud.pendiente = false;
+  }, []);
+
+  function abrirLaSalud() {
+    setVentana((v) => ({ n: v.n + 1, salud }));
+    setSaludAbierta(true);
+  }
+  /** Cierra la ventana. La dirección ya es /cuenta/datos: no se toca (B1). */
+  function cerrarSalud() {
+    setSaludAbierta(false);
+  }
 
   return (
     <div data-mis-datos className="flex w-full flex-col gap-4 lg:mx-auto lg:max-w-[560px] lg:gap-6">
@@ -80,7 +108,16 @@ export function MisDatosVista({ datos }: { datos: MisDatos }) {
           <b className="font-medium">Tu salud</b>
           <span className="text-sm leading-[1.45] text-(--a-txt2)">{datos.permisoEl ? `Nos diste tu permiso el ${datos.permisoEl}.` : 'Aún no nos cuentas cómo llegas. Tu coach lo lee antes de tu clase.'}</span>
         </span>
-        <Link href="/cuenta/salud" className={LIGA}>
+        {/* En computadora abre la ventana aquí mismo, sin navegar; en celular (y antes de saber el ancho), la página. */}
+        <Link
+          href="/cuenta/salud"
+          className={LIGA}
+          onClick={(e) => {
+            if (!desktop) return;
+            e.preventDefault();
+            abrirLaSalud();
+          }}
+        >
           <span>{datos.permisoEl ? 'Actualizar' : 'Llenarlo'}</span>
         </Link>
       </section>
@@ -115,6 +152,39 @@ export function MisDatosVista({ datos }: { datos: MisDatos }) {
           setCorreo(false);
           router.refresh();
           avisar(correoListo(nuevo));
+        }}
+      />
+      {/* `.hoja.f2-sv`: 540 px, con «Mis datos» arriba del título; el formulario con 14 px arriba y 6 abajo. */}
+      <ASheet open={saludAbierta} onClose={cerrarSalud} size="ml">
+        <ASheetHeader compact step={<p className={ET}>Mis datos</p>} title="Tu salud" lead="Cuéntale a tu coach cómo llegas." />
+        <TuSaludForm
+          key={ventana.n}
+          salud={ventana.salud}
+          enVentana
+          cuerpoClassName="pt-3.5 pb-1.5"
+          onGuardada={() => {
+            cerrarSalud();
+            router.refresh();
+            avisar(SALUD_TEXTOS.guardada);
+          }}
+          onBorrar={() => {
+            // Una ventana a la vez: primero se cierra la de Tu salud.
+            cerrarSalud();
+            setBorrar(true);
+          }}
+        />
+      </ASheet>
+      <BorrarSalud
+        open={borrar}
+        onClose={() => {
+          // «No, dejarlos»: regresa a Tu salud, con lo guardado.
+          setBorrar(false);
+          abrirLaSalud();
+        }}
+        onBorrada={() => {
+          setBorrar(false);
+          router.refresh();
+          avisar(SALUD_TEXTOS.borrada);
         }}
       />
       {/* Fuera de todo lo que se anima con `transform`: lo `fixed` de adentro se mide contra la pantalla. */}

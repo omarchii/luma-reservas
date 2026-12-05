@@ -2,9 +2,10 @@ import { db } from '@/db';
 import { loadStudioContact, whatsappLink } from '@/lib/alumna/contacto';
 import { birthdayLabel } from '@/lib/alumna/fechas';
 import { getHealth, type Health } from '@/lib/alumna/health';
-import { mensajeBorrarCuenta, mensajeCorreoTomado, type MisDatos } from '@/lib/alumna/mis-datos';
+import { mensajeBorrarCuenta, mensajeCorreoTomado, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
 import type { Alumna } from '@/lib/alumna/session';
-import { longDate } from '@/lib/dates';
+import { longDate, longDateShort } from '@/lib/dates';
+import { getLegalTexts } from '@/lib/legal/texts';
 import { displayPhone } from '@/lib/phone';
 
 /**
@@ -29,6 +30,20 @@ export async function loadMisDatos(alumna: Alumna): Promise<{ datos: MisDatos; h
       permisoEl: health?.consentAt ? longDate(health.consentAt) : null,
       waBorrarCuenta: wa ? whatsappLink(wa, mensajeBorrarCuenta(nombreCompleto)) : null,
       waCorreoTomado: wa ? whatsappLink(wa, mensajeCorreoTomado(nombreCompleto)) : null,
+    },
+  };
+}
+
+/** Mis datos con lo de Tu salud: lo usan las dos páginas (en computadora Tu salud es una ventana sobre Mis datos). */
+export async function loadTuSalud(alumna: Alumna): Promise<{ datos: MisDatos; salud: SaludVista }> {
+  const [{ datos, health }, legales] = await Promise.all([loadMisDatos(alumna), getLegalTexts(db)]);
+  return {
+    datos,
+    salud: {
+      health,
+      consentText: legales.permisoSalud.texto,
+      permisoEl: datos.permisoEl,
+      borradoEl: health?.withdrawnAt ? longDateShort(health.withdrawnAt) : null,
     },
   };
 }

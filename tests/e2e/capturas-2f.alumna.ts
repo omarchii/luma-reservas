@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ALUMNA, CODIGO, alumnaLista, correoDe, esComputadora, visit } from './alumna-helpers';
 
-// Capturas de Mis datos y cambiar el correo (2f), para compararlas con el dibujo (`_local-2f-pantallas.html`, grupos A y B):
+// Capturas de Mis datos, cambiar el correo y Tu salud (2f), para compararlas con el dibujo (`_local-2f-pantallas.html`, grupos A, B y C):
 // a 390 px y a 1280 px, con la letra a tamaño real (deviceScaleFactor 1), como saca las del dibujo `ver-2f.cjs`.
 // Solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git).
 //
@@ -17,7 +17,8 @@ async function anchoDelDibujo(page: Page) {
   if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 800 });
 }
 
-async function foto(page: Page, nombre: string) {
+/** `abajo`: además, otra captura con la página hasta abajo (`-abajo`), para lo que no cabe en la pantalla del celular. */
+async function foto(page: Page, nombre: string, abajo = false) {
   // El cursor a una orilla: si se queda sobre un botón, sale con su color de «al pasar el cursor».
   await page.mouse.move(0, 0);
   // A que terminen las entradas (la hoja que sube, la ventana, el aviso que baja).
@@ -25,6 +26,12 @@ async function foto(page: Page, nombre: string) {
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
   const ancho = esComputadora(page) ? 'computadora' : 'celular';
   await page.screenshot({ path: `fidelidad/alumna/${ancho}/2f-${nombre}.png` });
+  if (abajo) {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `fidelidad/alumna/${ancho}/2f-${nombre}-abajo.png` });
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
   const hoja = page.getByRole('dialog');
   const baja = (await hoja.count()) ? await hoja.first().evaluate((el) => el.scrollHeight - el.clientHeight) : 0;
   if (baja > 2) console.log(`${ancho} · ${nombre}: hay que bajar ${baja} px`);
@@ -105,4 +112,92 @@ test('Mis datos de una alumna nueva: sin Tu salud, el aviso, sin internet, el co
   await page.getByRole('button', { name: 'Cerrar en todos mis dispositivos' }).click();
   await expect(page.getByRole('button', { name: 'Cerrando…' })).toBeVisible();
   await foto(page, 'cerrando');
+});
+
+/** Detiene la siguiente acción de servidor (la petición con `next-action`) hasta que se llame a lo que devuelve. */
+async function detenerAccion(page: Page): Promise<() => Promise<void>> {
+  let soltar!: () => void;
+  let siguio!: () => void;
+  const suelta = new Promise<void>((r) => (soltar = r));
+  const sigue = new Promise<void>((r) => (siguio = r));
+  const patron = '**/cuenta/**';
+  await page.route(patron, async (route) => {
+    if (route.request().method() !== 'POST' || !(await route.request().headerValue('next-action'))) return route.fallback();
+    await suelta;
+    await route.continue();
+    siguio();
+  });
+  // Se quita después de dejarla seguir: si se quita antes, Playwright da por atendida la petición detenida.
+  return async () => {
+    soltar();
+    await sigue;
+    await page.unroute(patron);
+  };
+}
+
+test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, guardando, guardó, la pregunta, borrando y borró', async ({ page, context }) => {
+  await anchoDelDibujo(page);
+  await alumnaLista(page, 'capturas-salud');
+  await visit(page, '/cuenta/datos');
+  const compu = esComputadora(page);
+  // En computadora, la ventana sobre Mis datos; en celular, su página (también hasta abajo: no cabe en la pantalla).
+  const abrir = async (liga: 'Llenarlo' | 'Actualizar') => {
+    await page.getByRole('link', { name: liga }).click();
+    if (compu) await expect(page.getByRole('dialog', { name: 'Tu salud' })).toBeVisible();
+    else await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
+  };
+  const tuSalud = compu ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main');
+  await abrir('Llenarlo');
+  await foto(page, 'salud-nunca', !compu);
+
+  // Lo del dibujo («Con datos y permiso»): la lesión, embarazo «No» y el contacto.
+  await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
+  await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');
+  await tuSalud.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
+  await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
+  await tuSalud.getByLabel('Su celular').fill('998 310 2244');
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  await expect(tuSalud.getByText('Para guardar falta tu permiso. Márcalo y listo.')).toBeVisible();
+  await foto(page, 'salud-falta', !compu);
+
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await context.setOffline(true);
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  await expect(tuSalud.locator('#salud-falla')).toBeVisible();
+  await foto(page, 'salud-sin-internet', !compu);
+  await context.setOffline(false);
+
+  let soltar = await detenerAccion(page);
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  await expect(tuSalud.getByRole('button', { name: 'Guardando…' })).toBeVisible();
+  await foto(page, 'salud-guardando', !compu);
+  await soltar();
+  await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
+  if (compu) await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText(/^Nos diste tu permiso el /).first()).toBeVisible();
+  await foto(page, 'salud-guardo');
+  await page.getByRole('button', { name: 'Cerrar el aviso' }).click();
+
+  if (compu) await abrir('Actualizar');
+  await foto(page, 'salud-con', !compu);
+
+  await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
+  const pregunta = page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' });
+  await expect(pregunta).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await foto(page, 'salud-pregunta');
+
+  soltar = await detenerAccion(page);
+  await pregunta.getByRole('button', { name: 'Sí, borrar' }).click();
+  await expect(pregunta.getByRole('button', { name: 'Borrando…' })).toBeVisible();
+  await foto(page, 'salud-borrando');
+  await soltar();
+  await expect(page.getByText('Borramos tus datos de salud. Tu contacto de emergencia se quedó.')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await foto(page, 'salud-borro');
+  await page.getByRole('button', { name: 'Cerrar el aviso' }).click();
+
+  if (compu) await abrir('Llenarlo');
+  await expect(tuSalud.getByText(/^Borraste tus datos de salud el /)).toBeVisible();
+  await foto(page, 'salud-borrada', !compu);
 });

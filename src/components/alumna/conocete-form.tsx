@@ -9,6 +9,7 @@ import { aInlineLink } from '@/components/alumna/text-link';
 import { AYesNo } from '@/components/alumna/yes-no';
 import type { Health } from '@/lib/alumna/health';
 import { PRIVACY_URL } from '@/lib/alumna/legal';
+import { cn } from '@/lib/utils';
 
 export type ConoceteData = { hasInjury: boolean | null; injury: string; pregnant: boolean | null; emergencyName: string; emergencyPhone: string; consent: boolean };
 
@@ -30,6 +31,8 @@ type Props = {
   /** El texto del permiso, de los textos legales vigentes (lo lee la página en el servidor). */
   consentText: string;
   onSubmit: (data: ConoceteData) => void;
+  /** Para cambiar el aire entre las preguntas: Tu salud lleva 18 px (`.f2-sf` del 2f); Conócete, los 16 de siempre. */
+  className?: string;
 };
 
 /**
@@ -37,7 +40,7 @@ type Props = {
  * «No / Sí» sin nada marcado y su ícono, el contacto de emergencia y la casilla del permiso. Lo escrito aquí nunca
  * se manda a la consola (ver src/lib/alumna/health.ts).
  */
-export function ConoceteForm({ formId, initial, error, consentText, onSubmit }: Props) {
+export function ConoceteForm({ formId, initial, error, consentText, onSubmit, className }: Props) {
   const start = conoceteInicial(initial);
   const [hasInjury, setHasInjury] = useState<boolean | null>(start.hasInjury);
   const [injury, setInjury] = useState(start.injury);
@@ -63,7 +66,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit }: 
   const injuryError = missing ? 'Cuéntanos cuál, en pocas palabras.' : errorOf('injury');
   const general = error && !['injury', 'emergencyName', 'emergencyPhone', 'consent'].includes(error.field ?? '') ? error.message : null;
   return (
-    <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
+    <form id={formId} onSubmit={submit} noValidate className={cn('flex flex-col gap-4', className)}>
       <div className="flex flex-col gap-3">
         <AYesNo id={`${formId}-lesion`} icon={Cross} question="¿Tienes alguna lesión o molestia?" value={hasInjury} onChange={setHasInjury} />
         {hasInjury ? (

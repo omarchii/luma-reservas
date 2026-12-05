@@ -3,6 +3,8 @@
  * servidor: lo usan las piezas de cliente, la página y su prueba (tests/alumna-mis-datos.test.ts).
  */
 
+import type { Health } from '@/lib/alumna/health';
+
 export type DatoId = 'nombre' | 'cel' | 'cumple';
 
 /** Cada dato que se cambia con su hoja: la etiqueta del renglón, el título de la hoja y el aviso al guardar. */
@@ -61,4 +63,15 @@ export type MisDatos = {
   /** El WhatsApp del estudio con el mensaje ya escrito; null si «Datos del estudio» no trae WhatsApp. */
   waBorrarCuenta: string | null;
   waCorreoTomado: string | null;
+};
+
+/** Tu salud: lo guardado (solo de `getHealth`), el texto del permiso vigente y las dos fechas ya en palabras. */
+export type SaludVista = {
+  health: Health | null;
+  /** `textosLegales.permisoSalud.texto`. */
+  consentText: string;
+  /** «12 de octubre de 2026»: el permiso que sigue en pie; null si nunca lo dio o lo borró. */
+  permisoEl: string | null;
+  /** «20 de noviembre» (con el año si es de otro): cuándo borró sus datos de salud; null si no los ha borrado. */
+  borradoEl: string | null;
 };

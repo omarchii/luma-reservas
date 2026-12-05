@@ -6,7 +6,7 @@ const CARD = 'rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a
 
 /** `.f2-sk`: late de .45 a 1 en 1.2 s, ida y vuelta; con «reducir movimiento», quieto. Círculo o barra, las dos redondas (999px y 50%). */
 function Sk({ w, h }: { w: number; h: number }) {
-  return <i aria-hidden style={{ width: w, height: h }} className="block shrink-0 rounded-full bg-ink/9 motion-safe:animate-[a-late_1.2s_ease-in-out_infinite_alternate]" />;
+  return <i aria-hidden style={{ width: w, height: h }} className="block max-w-full shrink-0 rounded-full bg-ink/9 motion-safe:animate-[a-late_1.2s_ease-in-out_infinite_alternate]" />;
 }
 
 /** Las dos barras de un renglón (`.f2-fl-t`): 2 px de `gap` más 6 de margen entre ellas. */
@@ -43,5 +43,30 @@ export function EsqueletoDatos() {
         <Barras a={[80, 16]} b={[220, 10]} />
       </section>
     </div>
+  );
+}
+
+/** `/cuenta/salud` mientras carga: en celular, Tu salud (su cabeza y la tarjeta del formulario); en computadora, Mis datos, a donde pasa. */
+export function EsqueletoTuSalud() {
+  return (
+    <>
+      <div className="flex w-full flex-col gap-4 lg:hidden" aria-busy="true">
+        <CuentaCabeza et="Tu salud" titulo="Tu salud" lead="Cuéntale a tu coach cómo llegas." regresa={{ href: '/cuenta/datos', nombre: 'Mis datos' }} />
+        <span className="sr-only" role="status">
+          Cargando lo de tu salud…
+        </span>
+        <div className={cn(CARD, 'flex flex-col gap-[18px] px-4 py-[18px]')}>
+          {[200, 150, 230, 180].map((w) => (
+            <span key={w} className="flex flex-col gap-2">
+              <Sk w={w} h={16} />
+              <Sk w={300} h={44} />
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="hidden w-full lg:flex">
+        <EsqueletoDatos />
+      </div>
+    </>
   );
 }

@@ -6,13 +6,17 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import { sheetDragOffset, shouldCloseOnDrag } from '@/components/kit/sheet-drag';
 import { cn } from '@/lib/utils';
 
-/** El ancho de la ventana en computadora, como el diseño: 400 (Entrar, código), 440 (Tus datos) y 560 (Conócete). */
+/** El ancho de la ventana en computadora, como el diseño: 400 (Entrar, código), 440 (Tus datos), 540 (Tu salud) y 560 (Conócete). */
 const SIZE = {
   sm: 'lg:w-[400px] lg:px-[26px] lg:pt-6 lg:pb-5',
   md: 'lg:w-[440px] lg:px-[26px] lg:pt-6 lg:pb-5',
+  /** Tu salud sobre Mis datos (`.hoja.f2-sv` del 2f): 540 con el aire de siempre de la ventana (`.ln.pc .hoja`: 32, 36 y 28). */
+  ml: 'lg:w-[540px] lg:px-9 lg:pt-8 lg:pb-7',
   lg: 'lg:w-[560px] lg:px-9 lg:pt-8 lg:pb-7',
   /** Las hojas de Mis datos (`.hoja.f2-ed` del 2f): 440 de ancho con el aire de siempre de la ventana (32, 36 y 28). */
   cuenta: 'lg:w-[440px] lg:px-9 lg:pt-8 lg:pb-7',
+  /** Una pregunta antes de algo que no se deshace (`.hoja.qp-h` de mas-2c.css, «¿Borrar tus datos de salud?»): 460, con el aire de siempre. */
+  pregunta: 'lg:w-[460px] lg:px-9 lg:pt-8 lg:pb-7',
 } as const;
 
 export type ASheetSize = keyof typeof SIZE;
@@ -129,6 +133,7 @@ export function ASheetHeader({
   compact = false,
   center = false,
   icon,
+  className,
 }: {
   step?: ReactNode;
   title: ReactNode;
@@ -139,6 +144,8 @@ export function ASheetHeader({
   center?: boolean;
   /** Lo que va arriba del título, al centro (su ícono en círculo). */
   icon?: ReactNode;
+  /** Para el renglón de la cabeza: la pregunta de borrar (`.hoja.d2-ca .hoja-c`) va sin aire arriba y con 40 px a los lados. */
+  className?: string;
 }) {
   const { closable, heading } = useSheet();
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
@@ -160,7 +167,7 @@ export function ASheetHeader({
       {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
           `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
       {compact ? null : step}
-      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center pt-3')}>
+      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center pt-3', className)}>
         <div className={cn('flex min-w-0 flex-col gap-2', center && 'items-center gap-4 text-center')}>
           {icon}
           <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5')}>
