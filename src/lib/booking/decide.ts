@@ -62,10 +62,11 @@ export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: st
 /**
  * «Te quedan pocas clases» (regla 13, decidido por el usuario el 2026-12-04): cuántas clases le quedan sumando todos sus
  * paquetes de clases vigentes (el que usa y los que esperan en fila), como el saldo del menú, y el paquete que da la
- * clave del aviso (`pocas:<id>`): el que vence al último de sus paquetes de clases vigentes, le queden clases o no. Así
- * sale una sola vez cada vez que la suma baja (las siguientes reservas dan la misma clave) y vuelve a poder salir cuando
- * recibe otro paquete, que pasa a ser el último. Aunque el último ya se haya gastado, la clave sigue siendo la suya: si
- * no, regresaría a la de uno que ya avisó y no volvería a salir (revisión del 2026-12-04).
+ * clave del aviso (`pocas:<id>`): el que se le dio al último de sus paquetes de clases vigentes, le queden clases o no
+ * (`grantedAt`; sin él, el último en el orden de la regla 1). Así sale una sola vez cada vez que la suma baja (las
+ * siguientes reservas dan la misma clave) y vuelve a poder salir cuando recibe otro paquete, que pasa a ser el último,
+ * aunque venza antes que uno viejo ya gastado. Aunque el último ya se haya gastado, la clave sigue siendo la suya: si no,
+ * regresaría a la de uno que ya avisó y no volvería a salir (revisiones del 2026-12-04 y 05).
  * null si ya no le queda ninguna, o con un Ilimitado vigente (en uso o en fila): con el Ilimitado nunca son pocas.
  */
 export function pocasQuedan(pkgs: Pick<PackageView, 'id' | 'classes' | 'expiresOn' | 'balance' | 'startsOn' | 'followsId' | 'grantedAt'>[], today: string): { quedan: number; packageId: string } | null {
@@ -73,9 +74,9 @@ export function pocasQuedan(pkgs: Pick<PackageView, 'id' | 'classes' | 'expiresO
   if (vigentes.some((p) => p.classes === null)) return null;
   const quedan = vigentes.reduce((n, p) => n + Math.max(p.balance, 0), 0);
   if (quedan === 0) return null;
-  // El último en el orden de la regla 1: el que vence al último y, si empatan, el más nuevo.
+  // El que se le dio al último; sin `grantedAt` (o si empatan), el último en el orden de la regla 1 y luego el id.
   const orden = ordenRegla1(pkgs);
-  const ultimo = [...vigentes].sort((a, b) => orden(b, a))[0];
+  const ultimo = [...vigentes].sort((a, b) => (a.grantedAt !== undefined && b.grantedAt !== undefined ? b.grantedAt - a.grantedAt : 0) || orden(b, a))[0];
   return { quedan, packageId: ultimo.id };
 }
 

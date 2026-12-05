@@ -137,6 +137,11 @@ describe('a quién sigue un paquete nuevo', () => {
   it('al último de la fila: el vigente con clases (o Ilimitado) que vence más tarde', () => {
     expect(ultimoDeLaFila([A], HOY)?.id).toBe('A');
     expect(ultimoDeLaFila([A, B], HOY)?.id).toBe('B');
+    // Revisión del 2026-12-05 (N3): si vencen el mismo día, el último en el orden de la regla 1 (el más nuevo), no el id.
+    const viejo = { ...A, id: 'z', expiresOn: '2026-12-23' };
+    const nuevo = { ...A, id: 'a', startsOn: '2026-11-23', expiresOn: '2026-12-23', followsId: 'z' };
+    expect(ultimoDeLaFila([viejo, nuevo], HOY)?.id).toBe('a');
+    expect(ultimoDeLaFila([nuevo, viejo], HOY)?.id).toBe('a');
     expect(ultimoDeLaFila([{ ...A, classes: null, balance: 0 }], HOY)?.id).toBe('A');
   });
 

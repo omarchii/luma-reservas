@@ -2,7 +2,7 @@ import { and, asc, eq, gt, inArray, lte } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { booking, classSession, studentPackage } from '@/db/schema';
 import { HOLDING, addMovement, loadPackages, usedThatDay, type BookingActor } from './core';
-import { enFila, filaFechas, pickPackage, type PackageView } from './decide';
+import { enFila, filaFechas, ordenRegla1, pickPackage, type PackageView } from './decide';
 import type { BookingRules } from './rules';
 import { studioDate } from './time';
 
@@ -37,12 +37,14 @@ export function paquetesAlSoltar(pkgs: PackageView[], old: { packageId: string; 
  */
 
 /**
- * Al dar un paquete: el de la fila al que va a esperar, o null si empieza ya. Es el vigente que vence más tarde
- * entre los que tienen clases (o son Ilimitado) y los que ya esperan en fila (aunque hayan reservado todas sus clases).
+ * Al dar un paquete: el de la fila al que va a esperar, o null si empieza ya. Es el último en el orden de la regla 1
+ * (el que vence más tarde; si empatan, el más nuevo, revisión del 2026-12-05) entre los vigentes que tienen clases (o son
+ * Ilimitado) y los que ya esperan en fila (aunque hayan reservado todas sus clases).
  */
 export function ultimoDeLaFila(pkgs: PackageView[], today: string): PackageView | null {
   const candidatos = pkgs.filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0 || enFila(p, today)));
-  candidatos.sort((a, b) => b.expiresOn.localeCompare(a.expiresOn) || b.id.localeCompare(a.id));
+  const orden = ordenRegla1(pkgs);
+  candidatos.sort((a, b) => orden(b, a));
   return candidatos[0] ?? null;
 }
 

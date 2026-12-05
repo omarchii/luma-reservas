@@ -145,6 +145,23 @@ describe('el estudio cancela una clase', () => {
     expect(estados).toEqual(['cancelada', 'cancelada']);
   });
 
+  // Revisión del 2026-12-05 (N1): canceló tarde dos veces la misma clase (la volvió a reservar entre una y otra): las dos
+  // regresan y le llega un solo aviso.
+  it('canceló tarde, volvió a reservar y canceló tarde otra vez: las dos regresan, con un solo aviso', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const primera = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: primera.bookingId, expected: 'tarde' }, at('2026-11-25', '14:00'));
+    const segunda = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-25', '14:05'));
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: segunda.bookingId, expected: 'tarde' }, at('2026-11-25', '14:10'));
+    expect(await balanceOf(db, packageId)).toBe(10);
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 2 });
+    expect(await balanceOf(db, packageId)).toBe(12);
+    const avisos = await avisosDe('clase_cancelada');
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0].body).toBe('El estudio canceló la clase del miércoles 25 a las 6:00 PM que cancelaste tarde. Te devolvimos la clase a tu paquete.');
+  });
+
   it('una reserva que canceló a tiempo no recibe nada más: ya le había regresado su clase', async () => {
     const sofia = await makeStudent(db, 'Sofía');
     const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);

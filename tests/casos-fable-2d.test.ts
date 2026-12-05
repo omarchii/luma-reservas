@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, creditMovement, freezeRequest, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { booking, creditMovement, freezeRequest, packageType, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
 import { loadClase } from '@/lib/alumna/clase';
 import { anotarme, loadEspera } from '@/lib/alumna/espera';
@@ -919,6 +919,21 @@ describe('los avisos del paquete con uno detrás (regla 1)', () => {
 
   // Revisión del 2026-12-04 (M1): el de la fila se gasta con clases en sus días y la suma vuelve a bajar a 2. La clave es
   // la del de la fila (el último que vence, aunque ya no tenga clases), no la del primero, que ya había avisado.
+  // Revisión del 2026-12-05 (I1): la clave es la del paquete que se le dio al último, no la del que vence al último. Un
+  // paquete de 4 clases y 60 días se gasta y avisa; el de 3 que recibe después empieza ya y vence antes que el de 60.
+  it('un paquete nuevo que vence antes que el gastado: al bajar a 2, sale otra vez con la clave del nuevo', async () => {
+    await db.insert(packageType).values({ key: '4x60', name: '4 clases', priceCents: 80000, classes: 4, validityDays: 60, sortOrder: 9 });
+    const a = await dar('4x60');
+    expect(await paquete(a)).toMatchObject({ expiresOn: '2027-01-22' });
+    for (const d of ['2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27']) expect((await reservar(d)).packageId).toBe(a);
+    expect((await avisos()).filter((k) => k.startsWith('pocas:'))).toEqual([`pocas:${a}`]);
+    const b = await dar('3');
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-11-23', expiresOn: '2026-12-23', followsId: null });
+    expect((await reservar('2026-11-28')).packageId).toBe(b);
+    expect((await avisos()).filter((k) => k.startsWith('pocas:')).sort()).toEqual([`pocas:${a}`, `pocas:${b}`].sort());
+    await todoCuadra(NOW);
+  });
+
   it('se gasta el de la fila y la suma vuelve a 2: sale otra vez, con la clave del de la fila', async () => {
     const a = await dar('3');
     await reservar('2026-11-24');
