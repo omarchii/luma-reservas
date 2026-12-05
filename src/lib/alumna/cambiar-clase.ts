@@ -55,6 +55,29 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
   return { bookingId, desde, cerrado: null, fechas, fuera };
 }
 
+/**
+ * La pantalla del lugar (tarea 14) se vuelve a pedir al cambiarse (`refresh()` de la acción), cuando la reserva vieja ya
+ * no está en pie y `loadCambio` da null. Si la vieja es suya, ya no está en pie y ahora tiene lugar en `classId`, se
+ * cambió a esa clase: da la clase que dejó, para que la pantalla siga igual («Me quedo con el 5», otro lugar) en vez de
+ * mandarla a Mis clases a media pantalla. Si no, null.
+ */
+export async function loadCambioHecho(db: DbOrTx, studentId: string, bookingId: string, classId: string): Promise<Cambio['desde'] | null> {
+  if (!isUuid(bookingId) || !isUuid(classId)) return null;
+  const [old] = await db
+    .select({ classId: classSession.id, date: classSession.localDate, startsAt: classSession.startsAt, reformer: reformer.number, status: booking.status })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .innerJoin(reformer, eq(reformer.id, booking.reformerId))
+    .where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId)));
+  if (!old || old.status === 'reservada') return null;
+  const [nueva] = await db
+    .select({ id: booking.id })
+    .from(booking)
+    .where(and(eq(booking.studentId, studentId), eq(booking.classId, classId), eq(booking.status, 'reservada')));
+  if (!nueva) return null;
+  return { classId: old.classId, date: old.date, time: studioTime(old.startsAt), reformer: old.reformer };
+}
+
 // Todo con su mensaje en español: lo que diga zod le llega a la alumna tal cual (`parseInput`), como en `reservar.ts`.
 const cambiarSchema = z.object(
   {

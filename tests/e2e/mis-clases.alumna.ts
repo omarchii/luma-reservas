@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { ANCHOS, aireDelError, auth2d, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
@@ -230,3 +231,213 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
   });
 }
+
+// Cambiar a otra clase (tarea 14, H10). Cada ancho tiene su alumna (`cambia-cel`, `cambia-compu`; scripts/e2e-prepare.ts):
+// paquete de 12 y una clase a más de 6 horas; las pruebas van en orden y cada una lee su reserva de Mis clases (cambia al
+// cambiarse). `cambiafuera` la comparten los dos anchos y solo mira. Los ids salen de tests/e2e/fixtures/datos-2d.json.
+
+type DatosCambia = {
+  cel: { ganar: string; ocupado: string; ocupadoNumero: number };
+  compu: { ganar: string; ocupado: string; ocupadoNumero: number };
+  casiLlena: string;
+  fuera: { reserva: string; tarde: string; clase: string };
+};
+/** Se lee al correr (lo escribe el servidor al arrancar), no al cargar el archivo. */
+const datosCambia = (): DatosCambia => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).cambia;
+
+/** El paso 2: la columna «Tu nueva clase» en computadora; la hoja en celular. */
+const nuevaClase = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu nueva clase' }) : page.getByRole('dialog'));
+
+/** De Mis clases a «Cambiar a otra clase» (desde «Tu clase»): el paso 1. Devuelve su dirección. */
+async function abrirCambiar(page: Page) {
+  await visit(page, '/mis-clases');
+  const hoja = await abrirTuClase(page);
+  await hoja.getByRole('link', { name: 'Cambiar a otra clase' }).click();
+  await expect(page).toHaveURL(/\/mis-clases\/cambiar\/[0-9a-f-]{36}$/);
+  return new URL(page.url()).pathname;
+}
+
+/** Del horario del paso 1, la primera clase que se puede tocar: el paso 2. Devuelve el id de la clase. */
+async function elegirClase(page: Page) {
+  await page.getByRole('main').locator('a[href^="/mis-clases/cambiar/"]').filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/mis-clases\/cambiar\/[0-9a-f-]{36}\/[0-9a-f-]{36}/);
+  await expect(nuevaClase(page).getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ })).toBeEnabled();
+  return new URL(page.url()).pathname.split('/').pop()!;
+}
+
+/** Lo que manda «Cambiar a esta clase» va cambiado (`cambia(postData)`): el servidor contesta de verdad. */
+async function alCambiar(page: Page, cambia: (post: string) => string) {
+  await page.route('**/mis-clases/cambiar/**', async (route) => {
+    const r = route.request();
+    if (r.method() !== 'POST' || !r.headers()['next-action']) return route.fallback();
+    await route.continue({ postData: cambia(r.postData()!) });
+  });
+}
+
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Cambiar a otra clase (${ancho})`, () => {
+    test.use({ storageState: auth2d(`cambia-${ancho}`) });
+    const suAncho = (nombre: string) => test.skip(nombre !== proyecto, 'Su cuenta es del otro ancho');
+
+    test('el horario con «Elige tu nueva clase», el lugar y el aviso de «listo» en Mis clases', async ({ page }, info) => {
+      suAncho(info.project.name);
+      await abrirCambiar(page);
+      if (esComputadora(page)) {
+        const rail = page.getByRole('complementary', { name: 'Cambia tu clase' });
+        await expect(rail.getByRole('heading', { name: 'Elige tu nueva clase' })).toBeVisible();
+        await expect(rail.getByText('Tu clase de ahora')).toBeVisible();
+        await expect(rail.getByText('Toca una clase del horario.')).toBeVisible();
+        await expect(rail.getByRole('link', { name: 'No cambiar' })).toHaveAttribute('href', '/mis-clases');
+      } else {
+        await expect(page.getByText('Elige tu nueva clase').filter({ visible: true })).toBeVisible();
+        await expect(page.getByText(/^Tu clase de ahora: \S+ \d+ · \d+:\d\d [AP]M, con .+\.$/)).toBeVisible();
+        await expect(page.getByRole('main').getByRole('link', { name: 'No cambiar' })).toHaveAttribute('href', '/mis-clases');
+      }
+      // Tocar una clase lleva al paso 2, no a Elegir lugar del 2c; su clase de ahora no se puede tocar.
+      await expect(page.getByRole('main').locator('a[href^="/clase/"]')).toHaveCount(0);
+      await revisarAccesibilidad(page);
+      await elegirClase(page);
+      const p = nuevaClase(page);
+      await expect(p.getByRole('heading', { name: /^Elige tu lugar\.?$/ })).toBeVisible();
+      await expect(p.getByText(/^En lugar de tu clase del \S+ \d+ · \d+:\d\d [AP]M$/)).toBeVisible();
+      // Sin el renglón chico bajo el botón (confirmado el 2026-12-04).
+      await expect(p.getByText('No usa otra clase de tu paquete.')).toHaveCount(0);
+      await revisarAccesibilidad(page);
+      const boton = p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ });
+      const lugar = (await boton.textContent())!.match(/\d+$/)![0];
+      await boton.click();
+      await expect(page).toHaveURL(/\/mis-clases$/);
+      const aviso = page.locator('[data-aviso="abajo"]').filter({ hasText: new RegExp(`^Listo: tu clase ahora es .+ a las \\d+:\\d\\d [AP]M, lugar ${lugar}\\.$`) });
+      await expect(aviso).toBeVisible();
+      // Se enseña una sola vez.
+      await page.reload();
+      await expect(page.locator('[data-aviso]')).toHaveCount(0);
+    });
+
+    test('le ganan el lugar: ya está en la nueva con el sugerido y puede elegir otro (H10)', async ({ page }, info) => {
+      suAncho(info.project.name);
+      const d = datosCambia()[ancho];
+      const paso1 = await abrirCambiar(page);
+      await visit(page, `${paso1}/${d.ganar}`);
+      const p = nuevaClase(page);
+      await expect(p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ })).toBeEnabled();
+      // Pide el lugar que ya tiene otra alumna, como si se lo hubieran ganado mientras lo veía.
+      await alCambiar(page, (post) => post.replace(/"reformerId":"[0-9a-f-]{36}"/, `"reformerId":"${d.ocupado}"`));
+      await p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ }).click();
+      await expect(p.getByText(`Alguien acaba de tomar el lugar ${d.ocupadoNumero}.`)).toBeVisible();
+      await expect(p.getByText(/^Te pasamos al \d+; puedes elegir otro\.$/)).toBeVisible();
+      await expect(p.getByRole('heading', { name: /^Ya cambiaste tu clase\.?$/ })).toBeVisible();
+      await expect(p.getByRole('button', { name: `Reformer ${d.ocupadoNumero}, se acaba de ocupar` })).toBeVisible();
+      const quedo = p.getByRole('button', { name: /^Me quedo con el \d+$/ });
+      await expect(quedo).toBeVisible();
+      await expect(p.getByText(/^Tu clase ya es .+ a las \d+:\d\d [AP]M$/)).toBeVisible();
+      // La acción vuelve a pedir la página: sigue aquí, no la manda a Mis clases a media pantalla.
+      await page.waitForLoadState('networkidle');
+      await expect(page).toHaveURL(new RegExp(`${d.ganar}$`));
+      await expect(quedo).toBeVisible();
+      await revisarAccesibilidad(page);
+      await page.unrouteAll();
+      // Otro lugar de la misma clase, sobre la reserva nueva.
+      await p.getByRole('button', { name: /, libre$/ }).first().click();
+      const otro = p.getByRole('button', { name: /^Cambiar al lugar \d+$/ });
+      const lugar = (await otro.textContent())!.match(/\d+$/)![0];
+      await otro.click();
+      await expect(page).toHaveURL(/\/mis-clases$/);
+      await expect(page.locator('[data-aviso="abajo"]').filter({ hasText: new RegExp(`, lugar ${lugar}\\.$`) })).toBeVisible();
+    });
+
+    test('se llena antes: sigue en su clase, «Elegir otra clase» y «No cambiar»', async ({ page, browser }, info) => {
+      suAncho(info.project.name);
+      const { casiLlena } = datosCambia();
+      const paso1 = await abrirCambiar(page);
+      await visit(page, `${paso1}/${casiLlena}`);
+      const p = nuevaClase(page);
+      await expect(p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ })).toBeEnabled();
+      // Otra alumna, en otra ventana, toma el último lugar mientras ella lo piensa.
+      const otra = await browser.newPage({ storageState: auth2d(`ocupa-${ancho}`), viewport: info.project.use.viewport, baseURL: info.project.use.baseURL });
+      try {
+        await otra.goto(`/clase/${casiLlena}`);
+        const q = esComputadora(otra) ? otra.getByRole('complementary', { name: 'Tu reserva' }) : otra.getByRole('dialog');
+        await q.getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+        await expect(otra).toHaveURL(/\/hecha$/);
+
+        await p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ }).click();
+        await expect(p.getByText('Alguien tomó el último lugar y la clase se llenó.')).toBeVisible();
+        await expect(p.getByText(/^Sigues en tu clase del \S+ \d+\.$/)).toBeVisible();
+        await expect(p.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { name: /, libre$/ })).toHaveCount(0);
+        const elegir = p.getByRole('link', { name: 'Elegir otra clase' });
+        await expect(elegir).toHaveAttribute('href', paso1);
+        // El botón que tenía el foco desapareció: el foco pasa a «Elegir otra clase».
+        await expect(elegir).toBeFocused();
+        await expect(p.getByRole('button', { name: /^Cambiar a esta clase/ })).toHaveCount(0);
+        await p.getByRole('link', { name: 'No cambiar' }).click();
+        await expect(page).toHaveURL(/\/mis-clases$/);
+        // No se cambió: no hay aviso de «listo».
+        await expect(page.locator('[data-aviso]')).toHaveCount(0);
+      } finally {
+        // La otra suelta el lugar (es su próxima clase): una clase llena sale apagada y no pasa la revisión de contraste
+        // de las pruebas del 2c, que miran todos los días.
+        await otra.goto('/mis-clases');
+        const liga = esComputadora(otra) ? otra.getByRole('link', { name: /^Cancelar tu clase de / }).first() : otra.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ });
+        await otra.goto(`/mis-clases?cancelar=${idDe((await liga.getAttribute('href'))!)}`);
+        await otra.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
+        await expect(otra.getByRole('dialog')).toHaveCount(0);
+        await otra.close();
+      }
+    });
+
+    test('si falla: «No pudimos cambiar tu clase…» a 16 px; sin internet, su aviso', async ({ page, context }, info) => {
+      suAncho(info.project.name);
+      const paso1 = await abrirCambiar(page);
+      const reserva = paso1.split('/').pop()!;
+      await elegirClase(page);
+      const p = nuevaClase(page);
+      // Con una reserva que no existe: el servidor no cambia nada.
+      await alCambiar(page, (post) => post.replaceAll(reserva, '00000000-0000-4000-8000-000000000000'));
+      const boton = p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ });
+      await boton.click();
+      const error = p.getByRole('alert').filter({ hasText: /^No pudimos cambiar tu clase\. Sigues en la del \S+ \d+\. Inténtalo de nuevo\.$/ });
+      await expect(error).toBeVisible();
+      expect((await aireDelError(error)).arriba).toBe(16);
+      await expect(boton).toHaveAttribute('aria-describedby', (await error.getAttribute('id'))!);
+      await page.unrouteAll();
+      await context.setOffline(true);
+      try {
+        await boton.click();
+        await expect(p.getByRole('alert').filter({ hasText: SIN_INTERNET })).toBeVisible();
+      } finally {
+        await context.setOffline(false);
+      }
+    });
+  });
+}
+
+test.describe('Cambiar a otra clase: fuera de su paquete y ya tarde', () => {
+  test.use({ storageState: auth2d('cambiafuera') });
+
+  test('una clase después de su vencimiento: el botón apagado, el porqué y «Ver paquetes»', async ({ page }) => {
+    const { fuera } = datosCambia();
+    await visit(page, `/mis-clases/cambiar/${fuera.reserva}/${fuera.clase}`);
+    const p = nuevaClase(page);
+    await expect(p.getByText('Esa clase queda fuera de tu paquete: vence antes de ese día.')).toBeVisible();
+    await expect(p.getByRole('button', { name: 'Cambiar a esta clase' })).toBeDisabled();
+    await expect(p.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', '/paquetes');
+    await revisarAccesibilidad(page);
+  });
+
+  test('a menos de 6 horas ya no se puede cambiar; una dirección que no es suya regresa a Mis clases', async ({ page }) => {
+    const { fuera } = datosCambia();
+    await visit(page, `/mis-clases/cambiar/${fuera.tarde}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ya no se puede cambiar' })).toBeVisible();
+    await expect(page.getByText('Faltan menos de 6 horas para tu clase, así que ya no se puede cambiar.')).toBeVisible();
+    await revisarAccesibilidad(page);
+    await visit(page, `/mis-clases/cambiar/${fuera.tarde}/${fuera.clase}`);
+    await expect(page).toHaveURL(new RegExp(`/mis-clases/cambiar/${fuera.tarde}$`));
+    await visit(page, '/mis-clases/cambiar/no-existe');
+    await expect(page).toHaveURL(/\/mis-clases$/);
+    // «No cambiar» del paso 1 regresa a Mis clases sin cambiar nada.
+    await visit(page, `/mis-clases/cambiar/${fuera.reserva}`);
+    await page.getByRole('link', { name: 'No cambiar' }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/mis-clases$/);
+  });
+});

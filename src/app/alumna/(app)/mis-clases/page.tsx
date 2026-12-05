@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { AvisoAlVolver } from '@/components/alumna/aviso-al-volver';
 import { MisClasesVista } from '@/components/alumna/mis-clases/mis-clases-vista';
 import { db } from '@/db';
 import { loadClase } from '@/lib/alumna/clase';
@@ -29,13 +30,17 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
   const cancela = typeof sp.cancelar === 'string' ? (mis.proximas.find((c) => c.bookingId === sp.cancelar && c.puede.cancelar !== null) ?? null) : null;
 
   return (
-    <MisClasesVista
-      mis={mis}
-      coaches={coaches}
-      today={today}
-      tuClase={abierta && salon ? { clase: abierta, seats: salon.seats, coach: salon.coach, duration: salon.duration } : null}
-      quitar={pausa?.estado === 'pausa' ? { requestId: pausa.requestId, venceSiQuita: pausa.venceSiQuita, sinEmpezar: pausa.from > today } : null}
-      cancelar={cancela}
-    />
+    <>
+      <MisClasesVista
+        mis={mis}
+        coaches={coaches}
+        today={today}
+        tuClase={abierta && salon ? { clase: abierta, seats: salon.seats, coach: salon.coach, duration: salon.duration } : null}
+        quitar={pausa?.estado === 'pausa' ? { requestId: pausa.requestId, venceSiQuita: pausa.venceSiQuita, sinEmpezar: pausa.from > today } : null}
+        cancelar={cancela}
+      />
+      {/* El aviso de «listo» de cambiar a otra clase (tarea 14), que termina aquí. */}
+      <AvisoAlVolver />
+    </>
   );
 }

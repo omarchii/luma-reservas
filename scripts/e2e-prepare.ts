@@ -225,6 +225,51 @@ async function main() {
         }
       }
 
+      // Cambiar a otra clase (tarea 14). `cambia-cel` y `cambia-compu`: paquete de 12 y una clase a más de 6 horas (la
+      // segunda del día). `ganar`: una clase con un lugar ocupado por otra alumna (`ocupado`, su reformer): la prueba pide
+      // ese lugar y el servidor la cambia con el sugerido; `ocupa-<ancho>` también toma el último lugar de `casiLlena`
+      // (abajo). `cambiafuera` (los dos anchos, solo mira): paquete de 8 que vence en 2 días, una clase mañana o pasado y
+      // otra en unas 3 horas («Ya no se puede cambiar»); `fuera.clase` es una del sexto día, después de su vencimiento.
+      {
+        /** La clase número `n` (desde 0) de ese día, por hora. */
+        const delDiaN = async (fecha: string, n: number) => {
+          const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
+          return cs[Math.min(n, cs.length - 1)].id;
+        };
+        const cambia: Record<string, unknown> = {};
+        for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+          const id = await nueva2d(`cambia-${ancho}@prueba.mx`, 'Camila');
+          await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
+          await book(db, alumnaDe(id), { studentId: id, classId: await delDiaN(fechas[4 + i], 1) }, ahora);
+          const ganar = await delDiaN(fechas[5 - i], 2);
+          const ocupa = await nueva2d(`ocupa-${ancho}@prueba.mx`, 'Ocupa');
+          await grantPackage(db, sistema, { studentId: ocupa, typeKey: '12' }, ahora);
+          const b = await book(db, alumnaDe(ocupa), { studentId: ocupa, classId: ganar }, ahora);
+          cambia[ancho] = { ganar, ocupado: b.reformerId, ocupadoNumero: b.reformerNumber };
+        }
+        // `casiLlena`: 4 de 5 lugares ocupados; en la prueba, `ocupa-<ancho>` toma el último y luego lo suelta (una clase
+        // llena se ve apagada y no pasa la revisión de contraste de las pruebas del 2c, que miran todos los días). Es la
+        // segunda del cuarto día: entre las dos de «Último lugar» de reservar.alumna.ts (toma la primera y la última) y no
+        // es la primera que se puede reservar de ese día (la de «Lugar tomado»).
+        const casiLlena = await delDiaN(fechas[3], 1);
+        for (let n = 1; n <= 4; n++) {
+          const id = await nueva2d(`lleno${n}@prueba.mx`, 'Lleno');
+          await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
+          await book(db, alumnaDe(id), { studentId: id, classId: casiLlena }, ahora);
+        }
+        const fuera = await nueva2d('cambiafuera@prueba.mx', 'Fernanda');
+        await grantPackage(db, sistema, { studentId: fuera, typeKey: '8', startsOn: addDays(hoy, -28) }, ahora);
+        const fueraReserva = await book(db, alumnaDe(fuera), { studentId: fuera, classId: await delDiaN(fechas[0], 2) }, ahora);
+        const inicioFuera = new Date(ahora.getTime() + 3 * 3_600_000);
+        inicioFuera.setUTCMinutes(7, 0, 0);
+        const [cercaFuera] = await db
+          .insert(classSession)
+          .values({ localDate: studioDate(inicioFuera), startsAt: inicioFuera, durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
+        const fueraTarde = await book(db, alumnaDe(fuera), { studentId: fuera, classId: cercaFuera.id }, ahora);
+        datos2d.cambia = { ...cambia, casiLlena, fuera: { reserva: fueraReserva.bookingId, tarde: fueraTarde.bookingId, clase: await delDiaN(fechas[5], 2) } };
+      }
+
       // Las demás alumnas del 2d (tarea 17) van aquí.
 
       mkdirSync(FIXTURES, { recursive: true });

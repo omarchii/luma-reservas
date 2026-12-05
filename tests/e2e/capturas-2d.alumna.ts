@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, visit } from './alumna-helpers';
 
-// Capturas de Mis clases, «Tu clase», «¿Quitamos la pausa?» (2d, tarea 12) y cancelar (tarea 13; las demás pantallas
+// Capturas de Mis clases, «Tu clase», «¿Quitamos la pausa?» (2d, tarea 12), cancelar (tarea 13) y cambiar a otra clase
+// (tarea 14; las demás pantallas
 // del 2d las suma la 17), para compararlas con su dibujo (`PdoU52…` v5, `_local-2d-pantallas.html`). Solo con
 // CAPTURAS=1: así el servidor también prepara las alumnas `cap2d-*` (scripts/e2e-prepare.ts), una por estado del paquete. Quedan en
 // fidelidad/alumna/ (no va a git). Computadora a 1280 px, como la página del dibujo.
@@ -81,6 +83,19 @@ async function alMandar(page: Page, o: { de?: string; a?: string; espera?: Promi
 }
 
 const NO_EXISTE = '00000000-0000-4000-8000-000000000000';
+
+/** Cambiar a otra clase (tarea 14): lo que manda el botón va cambiado (`cambia`) y `espera` lo detiene (para «Cambiando…»). */
+async function alCambiar(page: Page, o: { cambia?: (post: string) => string; espera?: Promise<void> }) {
+  await page.route('**/mis-clases/cambiar/**', async (route) => {
+    const r = route.request();
+    if (r.method() !== 'POST' || !r.headers()['next-action']) return route.fallback();
+    if (o.espera) await o.espera;
+    await route.continue({ postData: o.cambia ? o.cambia(r.postData()!) : r.postData()! });
+  });
+}
+
+type DatosCambia = { cel: { ganar: string; ocupado: string }; compu: { ganar: string; ocupado: string }; casiLlena: string; fuera: { reserva: string; clase: string } };
+const datosCambia = (): DatosCambia => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).cambia;
 
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`capturas del 2d (${ancho})`, () => {
@@ -202,6 +217,77 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(page, 'cancelar-ili-ya-tarde');
       await page.unrouteAll();
       await page.close();
+    });
+    test('Cambiar a otra clase: el horario, el lugar, cambiando, falla, llena, fuera, lugar ganado y listo', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Otro ancho');
+      const d = datosCambia();
+      const page = await como(browser, info, `cambia-${ancho}@prueba.mx`);
+      await visit(page, '/mis-clases');
+      await abrirTuClase(page, -1);
+      await page.getByRole('dialog').getByRole('link', { name: 'Cambiar a otra clase' }).click();
+      await expect(page).toHaveURL(/\/mis-clases\/cambiar\/[0-9a-f-]{36}$/);
+      const paso1 = new URL(page.url()).pathname;
+      const reserva = paso1.split('/').pop()!;
+      await foto(page, 'cambiar-horario');
+      const panel = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu nueva clase' }) : page.getByRole('dialog');
+      const boton = panel.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ });
+
+      await visit(page, `${paso1}/${d[ancho].ganar}`);
+      await expect(boton).toBeEnabled();
+      await foto(page, 'cambiar-lugar');
+      let soltar = () => {};
+      await alCambiar(page, { cambia: (p) => p.replaceAll(reserva, NO_EXISTE), espera: new Promise<void>((r) => (soltar = r)) });
+      await boton.click();
+      await expect(panel.getByRole('button', { name: 'Cambiando…' })).toBeVisible();
+      await foto(page, 'cambiar-cambiando');
+      soltar();
+      await expect(panel.getByRole('alert')).toBeVisible();
+      await foto(page, 'cambiar-falla');
+      await page.unrouteAll();
+
+      // Otra alumna toma el último lugar de la clase que ve: se llena.
+      await visit(page, `${paso1}/${d.casiLlena}`);
+      await expect(boton).toBeEnabled();
+      const otra = await como(browser, info, `ocupa-${ancho}@prueba.mx`);
+      await visit(otra, `/clase/${d.casiLlena}`);
+      await (esComputadora(otra) ? otra.getByRole('complementary', { name: 'Tu reserva' }) : otra.getByRole('dialog')).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+      await expect(otra).toHaveURL(/\/hecha$/);
+      await boton.click();
+      await expect(panel.getByRole('link', { name: 'Elegir otra clase' })).toBeVisible();
+      await foto(page, 'cambiar-llena');
+      // La otra suelta el lugar (es su próxima clase), para el otro ancho.
+      await visit(otra, '/mis-clases');
+      const liga = esComputadora(otra) ? otra.getByRole('link', { name: /^Cancelar tu clase de / }).first() : otra.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ });
+      const u = new URL((await liga.getAttribute('href'))!, 'http://x').searchParams;
+      await cancelar(otra, (u.get('cancelar') ?? u.get('clase'))!);
+      await otra.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
+      await expect(otra.getByRole('dialog')).toHaveCount(0);
+      await otra.close();
+      await page.unrouteAll();
+
+      // Al final se cambia de verdad: le «ganan» el lugar, pasa al sugerido y se queda con él.
+      await visit(page, `${paso1}/${d[ancho].ganar}`);
+      await alCambiar(page, { cambia: (p) => p.replace(/"reformerId":"[0-9a-f-]{36}"/, `"reformerId":"${d[ancho].ocupado}"`) });
+      await boton.click();
+      const quedo = panel.getByRole('button', { name: /^Me quedo con el \d+$/ });
+      await expect(quedo).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await foto(page, 'cambiar-ganado');
+      await page.unrouteAll();
+      await panel.getByRole('button', { name: /, libre$/ }).first().click();
+      await foto(page, 'cambiar-ganado-otro');
+      await panel.getByRole('button', { name: /, el que tienes$/ }).click();
+      await quedo.click();
+      await expect(page).toHaveURL(/\/mis-clases$/);
+      await expect(page.locator('[data-aviso="abajo"]')).toBeVisible();
+      await foto(page, 'cambiar-listo');
+      await page.close();
+
+      const fuera = await como(browser, info, 'cambiafuera@prueba.mx');
+      await visit(fuera, `/mis-clases/cambiar/${d.fuera.reserva}/${d.fuera.clase}`);
+      await expect(fuera.getByText('Esa clase queda fuera de tu paquete: vence antes de ese día.').filter({ visible: true })).toBeVisible();
+      await foto(fuera, 'cambiar-fuera');
+      await fuera.close();
     });
   });
 }
