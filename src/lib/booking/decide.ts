@@ -131,6 +131,11 @@ export function fueraDelPaquete(
   if (vigentes.some((p) => p.classes === null && coversDate(p, date))) {
     return rules.ilimitadoPorDia === 1 ? 'Ese día ya tienes tu clase del Ilimitado.' : `Ese día ya tienes tus ${rules.ilimitadoPorDia} clases del Ilimitado.`;
   }
+  // La pausa de uno que ya empezó y tiene con qué es lo que se lo impide, aunque tenga otro en fila que todavía no empieza
+  // (duda 2, decidido por el usuario el 2026-12-04): el mismo orden que Elegir lugar (`creditFor`).
+  if (vigentes.length > 1 && vigentes.some((p) => (p.classes === null || p.balance > 0) && p.startsOn <= date && date <= p.expiresOn && p.pauses.some((x) => x.from <= date && date <= x.to))) {
+    return 'Esa clase queda fuera de tu paquete: ese día está en pausa.';
+  }
   if (vigentes.length > 1) {
     return vigentes.every((p) => date > p.expiresOn) ? 'Esa clase queda fuera de tus paquetes: vencen antes de ese día.' : 'Esa clase queda fuera de tus paquetes. Elige otra fecha.';
   }

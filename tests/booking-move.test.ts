@@ -270,8 +270,9 @@ describe('cambiar de clase', () => {
     expect(await balanceOf(db, doce)).toBe(11);
     // Al soltar la del 27, el de 12 regresa a empezar el 29: el de 3 cubre el 23, 24, 27 y 28; el de 12, el 29 y 30.
     expect((await loadCambio(db, lu, b.bookingId, NOW))?.fechas).toEqual(['2026-11-23', '2026-11-24', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30']);
-    // Al 25 (en la pausa del de 3, antes del de 12): ninguno sirve y todo se deshace, la fila también.
-    await expect(moveBooking(db, alumna(lu), { studentId: lu, bookingId: b.bookingId, toClassId: from }, NOW)).rejects.toThrow('Esa clase queda fuera de tus paquetes. Elige otra fecha.');
+    // Al 25 (en la pausa del de 3, antes del de 12): ninguno sirve y todo se deshace, la fila también. Lo que se lo impide
+    // es la pausa (duda 2, decidido por el usuario el 2026-12-04).
+    await expect(moveBooking(db, alumna(lu), { studentId: lu, bookingId: b.bookingId, toClassId: from }, NOW)).rejects.toThrow('Esa clase queda fuera de tu paquete: ese día está en pausa.');
     expect(await statusOf(b.bookingId)).toBe('reservada');
     expect(await fechas()).toEqual({ s: '2026-11-27', e: '2026-12-27' });
     expect(await balanceOf(db, tres)).toBe(3);

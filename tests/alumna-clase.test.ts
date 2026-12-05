@@ -75,6 +75,22 @@ describe('si tiene clase para esa fecha', () => {
     expect(creditFor(dos, '2026-12-02', {}, rules, HOY)).toMatchObject({ reason: 'pausa', frase: 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.' });
   });
 
+  // Duda 2 (decidido por el usuario el 2026-12-04): el paquete nuevo espera en fila al que está en pausa (regla 1) y no
+  // empieza hasta que este vence. Lo que le impide reservar ese día es la pausa: se dice la pausa, no «empieza después».
+  it('en pausa con otro en fila que todavía no empieza: la frase de la pausa, con clases o con un Ilimitado detrás', () => {
+    const enPausa = pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-05' }] });
+    const fila = { startsOn: '2026-12-16', expiresOn: '2027-01-15', followsId: 'p1' };
+    const sin = { kind: 'sin', reason: 'pausa', text: 'Ese día tu paquete está en pausa.', paquetes: false, frase: 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.', accion: { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' } };
+    expect(creditFor([enPausa, pkg({ id: 'p2', balance: 12, ...fila })], '2026-12-02', {}, rules, HOY)).toEqual(sin);
+    expect(creditFor([enPausa, pkg({ id: 'p2', classes: null, balance: 0, ...fila })], '2026-12-02', {}, rules, HOY)).toEqual(sin);
+    // Pasada la pausa, reserva con el pausado.
+    expect(creditFor([enPausa, pkg({ id: 'p2', balance: 12, ...fila })], '2026-12-06', {}, rules, HOY)).toEqual({ kind: 'ok', line: 'Usa 1 de tus 15 clases' });
+    // Con otro que ya empezó y le queda clase, ese día reserva con ese.
+    expect(creditFor([enPausa, pkg({ id: 'p2', balance: 2, startsOn: '2026-11-20', expiresOn: '2026-12-20' })], '2026-12-02', {}, rules, HOY)).toMatchObject({ kind: 'ok' });
+    // Con otro que ya empezó pero sin clases, también es la pausa.
+    expect(creditFor([enPausa, pkg({ id: 'p2', balance: 0, startsOn: '2026-11-20', expiresOn: '2026-12-20' })], '2026-12-02', {}, rules, HOY)).toEqual(sin);
+  });
+
   it('la nota sale de las reglas, en singular y sin ceros', () => {
     expect(notaClase({ llegaMinutosAntes: 10, cancelarHoras: 6 })).toBe('Llega 10 minutos antes. Cancela sin costo hasta 6 horas antes.');
     expect(notaClase({ llegaMinutosAntes: 1, cancelarHoras: 1 })).toBe('Llega 1 minuto antes. Cancela sin costo hasta 1 hora antes.');

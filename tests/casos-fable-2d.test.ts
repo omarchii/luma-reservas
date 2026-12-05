@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { booking, creditMovement, freezeRequest, setting, studentNotification, studentPackage } from '@/db/schema';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
+import { loadClase } from '@/lib/alumna/clase';
 import { loadCongelar, loadPausas, quitarPausa } from '@/lib/alumna/congelar';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
+import { reservar as reservarEnLaApp } from '@/lib/alumna/reservar';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { runBookingTick, sendExpiryNotices } from '@/lib/booking/clock';
@@ -565,9 +567,46 @@ describe('la pausa (regla 8)', () => {
   // diciembre al 23 de enero y ella puede seguir reservando con B del 24 al 26.
   it.todo('al aceptar la pausa del primero, ¿qué pasa con una clase de esos días reservada con el paquete de la fila, y con sus listas de espera?');
 
-  // DUDA: compra otro paquete con el suyo en pausa. El nuevo espera al que está en pausa (regla 1): no empieza hasta
-  // que venza el pausado, así que no puede reservar hoy aunque acaba de pagar. ¿Debe empezar ya, o avisarle al comprar?
-  it.todo('dar un paquete mientras el suyo está en pausa: ¿espera al pausado o empieza ya?');
+  // Duda 2, decidido por el usuario el 2026-12-04: compra otro paquete con el suyo en pausa y el nuevo espera al pausado
+  // (regla 1), así que en los días de la pausa no puede reservar aunque acaba de pagar. Solo cambia lo que se le dice:
+  // la pausa y «Quitar la pausa», no «No te quedan clases para este día.», al reservar y al cambiar de clase.
+  it('dar un paquete mientras el suyo está en pausa: el nuevo espera al pausado y lo que se le dice es la pausa', async () => {
+    const a = await dar('12');
+    await pausar(a, '2026-12-01', '2026-12-05');
+    const r = await reservar('2026-12-07', at('2026-11-30', '10:00'));
+    const el2 = at('2026-12-02', '10:00');
+    const b = await dar('12', el2);
+    expect(await paquete(a)).toMatchObject({ expiresOn: '2026-12-28', saldo: 11 });
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-12-29', followsId: a, saldo: 12 });
+
+    const PAUSA = 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.';
+    const el3 = await clase('2026-12-03');
+    expect((await loadClase(db, el3, sofia, el2))?.credit).toEqual({
+      kind: 'sin',
+      reason: 'pausa',
+      text: 'Ese día tu paquete está en pausa.',
+      paquetes: false,
+      frase: PAUSA,
+      accion: { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' },
+    });
+    // Si la página se quedó abierta de antes y toca Reservar, la misma frase.
+    const err = await reservarEnLaApp(db, sofia, { classId: el3 }, el2).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(NoCreditError);
+    expect((err as Error).message).toBe(PAUSA);
+
+    // Cambiar de clase: la del 7 no puede ir a un día de la pausa, y se dice por qué.
+    const DIA_EN_PAUSA = 'Esa clase queda fuera de tu paquete: ese día está en pausa.';
+    const vista = await loadCambio(db, sofia, r.bookingId, el2);
+    expect(vista?.fuera).toMatchObject({ '2026-12-02': DIA_EN_PAUSA, '2026-12-03': DIA_EN_PAUSA, '2026-12-04': DIA_EN_PAUSA, '2026-12-05': DIA_EN_PAUSA });
+    expect(vista?.fechas).toEqual(['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09']);
+    await expect(cambiar(r.bookingId, '2026-12-03', el2)).rejects.toThrow(DIA_EN_PAUSA);
+
+    // Nada se movió: la pausa sigue, el nuevo espera y pasada la pausa reserva con el pausado.
+    expect(await estado(r.bookingId)).toBe('reservada');
+    expect((await reservar('2026-12-06', el2)).packageId).toBe(a);
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-12-29', followsId: a, saldo: 12 });
+    await todoCuadra(el2);
+  });
 });
 
 describe('la salud en la pausa: el motivo y el texto de «Otro» no salen de la solicitud', () => {

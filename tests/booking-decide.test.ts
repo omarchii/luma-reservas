@@ -296,6 +296,17 @@ describe('cambiar de clase: por qué una clase queda fuera (regla 5, cambiada el
     // Uno vencido ya no cuenta como «tus paquetes».
     expect(fueraDelPaquete([doce, pkg({ id: 'v', expiresOn: '2026-11-10' })], '2026-12-01', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: vence antes de ese día.');
   });
+
+  // Duda 2 (decidido por el usuario el 2026-12-04): con otro en fila que todavía no empieza, lo que se lo impide es la pausa.
+  it('con varios, si lo que se lo impide es la pausa de uno, la pausa', () => {
+    const fila = pkg({ id: 'f', startsOn: '2026-12-01', expiresOn: '2026-12-31', balance: 12, followsId: 'p' });
+    expect(fueraDelPaquete([doce, fila], '2026-11-21', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: ese día está en pausa.');
+    expect(fueraDelPaquete([doce, pkg({ id: 'f', classes: null, balance: 0, startsOn: '2026-12-01', expiresOn: '2026-12-31' })], '2026-11-21', {}, R, HOY)).toBe(
+      'Esa clase queda fuera de tu paquete: ese día está en pausa.',
+    );
+    // El pausado sin clases: la pausa no es lo que se lo impide.
+    expect(fueraDelPaquete([pkg({ ...doce, balance: 0 }), fila], '2026-11-21', {}, R, HOY)).toBe('Esa clase queda fuera de tus paquetes. Elige otra fecha.');
+  });
 });
 
 describe('quitar la pausa (regla 8, H1)', () => {
