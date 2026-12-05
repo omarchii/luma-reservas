@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { setting } from '@/db/schema';
-import { anclaDe, etiquetaDe, loadPoliticas, politicasTab } from '@/lib/alumna/politicas';
+import { anclaDe, anclasDe, etiquetaDe, loadPoliticas, politicasTab } from '@/lib/alumna/politicas';
 import { SEED_SETTINGS } from '@/lib/content/seed-data';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { createTestDb } from './helpers/db';
@@ -35,6 +35,10 @@ describe('el id de cada sección (el índice de computadora)', () => {
     expect(anclaDe('Qué Traer a Clase')).toBe('que-traer-a-clase');
     expect(anclaDe('Información que Recopilamos')).toBe('informacion-que-recopilamos');
     expect(anclaDe('  Salud y Seguridad ')).toBe('salud-y-seguridad');
+  });
+
+  it('dos títulos que dan lo mismo no chocan, y uno sin letras queda «seccion-N»', () => {
+    expect(anclasDe(['Contacto', 'Contácto', 'Contacto', '¿?', 'Contacto-2'])).toEqual(['contacto', 'contacto-2', 'contacto-3', 'seccion-4', 'contacto-2-2']);
   });
 
   it('dentro de cada texto no se repite ninguno', () => {

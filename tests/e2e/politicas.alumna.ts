@@ -69,7 +69,7 @@ test.describe('sin cuenta', () => {
     await visit(page, '/cuenta/politicas');
     const indice = page.getByRole('navigation', { name: 'En esta página' });
     await expect(indice.getByRole('link')).toHaveCount(9);
-    await expect(indice.getByRole('link', { name: 'Reservaciones' })).toHaveAttribute('aria-current', 'true');
+    await expect(indice.getByRole('link', { name: 'Reservaciones' })).toHaveAttribute('aria-current', 'location');
     // Medidas del dibujo (mas-2f.css, .f2-pols-g): 620 de texto, 72 de aire y 260 de índice.
     const col = (await page.locator('[data-politicas]').boundingBox())!;
     const ind = (await indice.boundingBox())!;
@@ -80,14 +80,14 @@ test.describe('sin cuenta', () => {
     // Tocar «Contacto» baja hasta él y lo marca; el índice se queda arriba, a 32 px.
     await indice.getByRole('link', { name: 'Contacto' }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Contacto' })).toBeInViewport();
-    await expect(indice.getByRole('link', { name: 'Contacto' })).toHaveAttribute('aria-current', 'true');
+    await expect(indice.getByRole('link', { name: 'Contacto' })).toHaveAttribute('aria-current', 'location');
     expect(Math.round((await indice.boundingBox())!.y)).toBe(32);
 
     // Al moverse ella misma (la rueda), marca la sección cuyo título ya pasó.
     await page.mouse.move(400, 400);
     await page.mouse.wheel(0, -50);
     await page.evaluate(() => document.getElementById('salud-y-seguridad')!.scrollIntoView({ block: 'start' }));
-    await expect(indice.getByRole('link', { name: 'Salud y Seguridad' })).toHaveAttribute('aria-current', 'true');
+    await expect(indice.getByRole('link', { name: 'Salud y Seguridad' })).toHaveAttribute('aria-current', 'location');
     await expect(indice.getByRole('link', { name: 'Contacto' })).not.toHaveAttribute('aria-current');
     await revisarAccesibilidad(page);
   });

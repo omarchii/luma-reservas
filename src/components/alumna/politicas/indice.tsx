@@ -9,7 +9,7 @@ const LINEA = 120;
 
 /**
  * «En esta página» (`.f2-esp` del dibujo): solo en computadora, fijo a 32 px de arriba. Marca la sección que se está
- * leyendo (`aria-current="true"`); al final de la página, la última. Al tocar una, baja hasta ella (sin animación si
+ * leyendo (`aria-current="location"`); al final de la página, la última. Al tocar una, baja hasta ella (sin animación si
  * pidió reducir el movimiento), la deja marcada aunque no alcance a subir hasta arriba, y le pasa el foco a su título.
  * Esa marca se suelta en cuanto ella se mueve sola (rueda, dedo o teclado).
  */
@@ -76,7 +76,7 @@ export function IndicePoliticas({ secciones, className }: { secciones: { id: str
               <a
                 href={`#${s.id}`}
                 onClick={(e) => ir(e, s.id)}
-                aria-current={on ? 'true' : undefined}
+                aria-current={on ? 'location' : undefined}
                 className={cn(
                   'block border-l-2 py-[7px] pl-3.5 text-[15px] leading-normal outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
                   on ? 'border-em font-semibold text-ink' : 'border-[rgb(44_44_44/0.12)] text-(--a-txt2) hover:text-ink',

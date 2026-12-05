@@ -37,6 +37,21 @@ export function anclaDe(titulo: string): string {
 }
 
 /**
+ * Los ids de todas las secciones de un texto, sin choques: el panel puede dejar dos títulos iguales (o que den lo
+ * mismo sin acentos) o uno sin letras. Al repetido se le suma `-2`, `-3`…; uno vacío queda `seccion-N` (N, su lugar).
+ */
+export function anclasDe(titulos: string[]): string[] {
+  const usados = new Set<string>();
+  return titulos.map((t, i) => {
+    const base = anclaDe(t) || `seccion-${i + 1}`;
+    let id = base;
+    for (let n = 2; usados.has(id); n++) id = `${base}-${n}`;
+    usados.add(id);
+    return id;
+  });
+}
+
+/**
  * Las palabras antes de los dos puntos, que la página pone en negritas (spec, sección 5, 2026-12-04): al inicio de un
  * párrafo o de un punto, de 2 a 42 letras y sin punto antes. Es la regla de `neg()` del dibujo (mas-2f.js). Lo guardado
  * no lleva negritas: así el panel edita texto llano.

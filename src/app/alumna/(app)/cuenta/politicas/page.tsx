@@ -9,7 +9,7 @@ import { IndicePoliticas } from '@/components/alumna/politicas/indice';
 import { AppColumns } from '@/components/alumna/shell';
 import { aTextLink } from '@/components/alumna/text-link';
 import { db } from '@/db';
-import { anclaDe, loadPoliticas, politicasTab } from '@/lib/alumna/politicas';
+import { anclasDe, loadPoliticas, politicasTab } from '@/lib/alumna/politicas';
 import { getAlumna } from '@/lib/alumna/session';
 import { cn } from '@/lib/utils';
 
@@ -25,7 +25,8 @@ export default async function PoliticasPage({ searchParams }: { searchParams: Pr
   const tab = politicasTab(ver);
   const { terminos, privacidad, contacto } = await loadPoliticas(db);
   const doc = tab === 'privacidad' ? privacidad : terminos;
-  const secciones = doc.secciones.map((s) => ({ id: anclaDe(s.titulo), titulo: s.titulo }));
+  const ids = anclasDe(doc.secciones.map((s) => s.titulo));
+  const secciones = doc.secciones.map((s, i) => ({ id: ids[i], titulo: s.titulo }));
   const cuerpo = <PoliticasCuerpo tab={tab} doc={doc} contacto={contacto} />;
 
   if (!alumna) {
@@ -50,7 +51,8 @@ export default async function PoliticasPage({ searchParams }: { searchParams: Pr
   }
 
   return (
-    <AppColumns rail={<IndicePoliticas secciones={secciones} />} railLabel="Índice" railDesktopOnly>
+    // La columna derecha va sin nombre: la zona con nombre es la `nav` «En esta página» de dentro (no dos anidadas).
+    <AppColumns rail={<IndicePoliticas secciones={secciones} />} railDesktopOnly>
       {/* Celular: regresar a Tu cuenta y la marca (`.cab` del dibujo: el círculo a 18 px de arriba y las pestañas a 84). */}
       <div className="-mt-0.5 mb-0.5 flex h-10 items-center gap-3 lg:hidden">
         <Link

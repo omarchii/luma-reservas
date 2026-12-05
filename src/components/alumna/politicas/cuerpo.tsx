@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ADesplegable } from '@/components/alumna/desplegable';
 import type { StudioContact } from '@/lib/alumna/contacto';
-import { anclaDe, etiquetaDe, type PoliticaDoc, type PoliticasTab } from '@/lib/alumna/politicas';
+import { anclasDe, etiquetaDe, type PoliticaDoc, type PoliticasTab } from '@/lib/alumna/politicas';
 import type { LegalBlock } from '@/lib/legal/texts';
 import { cn } from '@/lib/utils';
 
@@ -60,10 +60,11 @@ function Bloque({ bloque, contacto }: { bloque: LegalBlock; contacto: StudioCont
 /**
  * Términos y privacidad (pantalla D del 2f): las pestañas, que son ligas; el título, la fecha y la intro; y las
  * secciones. En celular, una por renglón, que se abre (todas cerradas al llegar). En computadora, todo corrido en
- * 620 px: cada sección con el id de `anclaDe`, que el índice de la derecha usa. Las dos formas van en el DOM y el ancho
+ * 620 px: cada sección con el id de `anclasDe`, que el índice de la derecha usa. Las dos formas van en el DOM y el ancho
  * esconde una. Sirve con y sin cuenta: quien la pone decide el marco.
  */
 export function PoliticasCuerpo({ tab, doc, contacto }: { tab: PoliticasTab; doc: PoliticaDoc; contacto: StudioContact }) {
+  const ids = anclasDe(doc.secciones.map((s) => s.titulo));
   return (
     <div data-politicas className="flex min-w-0 flex-col gap-4 lg:max-w-[620px] lg:gap-6">
       <nav aria-label="Términos y privacidad" className="flex gap-6 border-b border-[rgb(44_44_44/0.14)]">
@@ -94,7 +95,7 @@ export function PoliticasCuerpo({ tab, doc, contacto }: { tab: PoliticasTab; doc
       {/* Celular: una sección por renglón, que se abre. */}
       <div className="flex flex-col gap-2.5 lg:hidden">
         {doc.secciones.map((s, i) => (
-          <ADesplegable key={i} id={`abre-${anclaDe(s.titulo)}`} pregunta={s.titulo} nivel={2}>
+          <ADesplegable key={i} id={`abre-${ids[i]}`} pregunta={s.titulo} nivel={2}>
             <div className="flex flex-col gap-2.5 text-base leading-[1.6] text-ink">
               {s.bloques.map((b, j) => (
                 <Bloque key={j} bloque={b} contacto={contacto} />
@@ -107,7 +108,7 @@ export function PoliticasCuerpo({ tab, doc, contacto }: { tab: PoliticasTab; doc
       {/* Computadora: todo corrido. El título recibe el foco al llegar desde el índice. */}
       <div className="hidden flex-col gap-9 text-[17px] leading-[1.6] text-ink lg:flex">
         {doc.secciones.map((s, i) => {
-          const id = anclaDe(s.titulo);
+          const id = ids[i];
           return (
             <section key={i} id={id} aria-labelledby={`${id}-t`} className="flex scroll-mt-8 flex-col gap-2.5">
               <h2 id={`${id}-t`} tabIndex={-1} className="font-heading text-[20px] leading-[1.2] tracking-normal outline-none">
