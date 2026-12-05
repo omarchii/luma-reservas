@@ -8,7 +8,7 @@ import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { acomodarTrasPausas, dueExpiryNotices, runBookingTick } from '@/lib/booking/clock';
-import { enFila, haySiguiente, pickPackageAfterHolds, type PackageView } from '@/lib/booking/decide';
+import { enFila, haySiguiente, pickPackageAfterHolds, pocasQuedan, type PackageView } from '@/lib/booking/decide';
 import { filaFechas, paquetesAlSoltar, ultimoDeLaFila } from '@/lib/booking/fila';
 import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
@@ -103,6 +103,26 @@ describe('si tiene otro paquete detrás que todavía le sirve (haySiguiente, los
   it('también uno más atrás en la fila: el de en medio ya se gastó pero el siguiente todavía espera', () => {
     const gastado = { ...B, startsOn: '2026-11-20', balance: 0 };
     expect(haySiguiente([A, gastado, { ...C, startsOn: '2026-12-24' }], 'A', HOY)).toBe(true);
+  });
+});
+
+describe('cuántas le quedan para «Te quedan pocas clases» (pocasQuedan, decidido por el usuario el 2026-12-04)', () => {
+  it('suma todos sus paquetes de clases vigentes, el que usa y los de la fila; la clave es el que vence al último', () => {
+    expect(pocasQuedan([A, B], HOY)).toEqual({ quedan: 17, packageId: 'B' });
+    expect(pocasQuedan([A, B, C], HOY)).toEqual({ quedan: 29, packageId: 'C' });
+  });
+
+  it('no cuenta los vencidos ni los que ya no tienen clases; sin clases, null', () => {
+    const vencido = { ...A, id: 'V', expiresOn: '2026-11-22', balance: 4 };
+    expect(pocasQuedan([{ ...A, balance: 0 }, B, vencido], HOY)).toEqual({ quedan: 12, packageId: 'B' });
+    expect(pocasQuedan([{ ...A, balance: 0 }], HOY)).toBeNull();
+    expect(pocasQuedan([], HOY)).toBeNull();
+  });
+
+  it('con un Ilimitado vigente, en uso o en fila, nunca son pocas; uno vencido no cuenta', () => {
+    expect(pocasQuedan([{ ...A, balance: 2 }, { ...B, classes: null, balance: 0 }], HOY)).toBeNull();
+    expect(pocasQuedan([{ ...A, classes: null, balance: 0 }, { ...B, balance: 2 }], HOY)).toBeNull();
+    expect(pocasQuedan([{ ...A, id: 'I', classes: null, balance: 0, expiresOn: '2026-11-22' }, { ...B, balance: 2 }], HOY)).toEqual({ quedan: 2, packageId: 'B' });
   });
 });
 

@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { booking, classSession, studentPackage } from '@/db/schema';
 import { HOLDING, loadPackages } from './core';
-import { enFila, filaFechas, haySiguiente, type PackageView } from './decide';
+import { enFila, filaFechas, type PackageView } from './decide';
 
 // Viven en `decide.ts` (puras) para que la simulación de la lista de espera (`pickPackageAfterHolds`) las use sin importar la base.
 export { enFila, filaFechas };
@@ -42,14 +42,6 @@ export function ultimoDeLaFila(pkgs: PackageView[], today: string): PackageView 
   const candidatos = pkgs.filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0 || enFila(p, today)));
   candidatos.sort((a, b) => b.expiresOn.localeCompare(a.expiresOn) || b.id.localeCompare(a.id));
   return candidatos[0] ?? null;
-}
-
-/**
- * ¿Tiene detrás de este paquete otro que todavía le sirve (`haySiguiente`)? Con uno así no salen «Tu paquete vence» ni
- * «Te quedan pocas clases» (regla 1).
- */
-export async function tieneSiguiente(db: DbOrTx, studentId: string, packageId: string, today: string): Promise<boolean> {
-  return haySiguiente(await loadPackages(db, studentId), packageId, today);
 }
 
 /**

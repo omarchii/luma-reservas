@@ -775,10 +775,27 @@ describe('los avisos del paquete con uno detrás (regla 1)', () => {
     expect((await avisos()).filter((k) => k.startsWith('pocas:') || k.startsWith('vence:'))).toEqual([]);
   });
 
-  // DUDA: reserva con el paquete de la fila (una clase para después del vencimiento del primero) y a ese le quedan 2:
-  // le llega «Te quedan 2 clases · Renueva cuando quieras.» aunque al que está usando le queden 10. El aviso no dice de
-  // qué paquete habla. ¿Debe salir mientras otro paquete suyo tenga clases?
-  it.todo('«Te quedan pocas clases» del paquete en fila mientras el que está usando tiene muchas, ¿sale?');
+  // Decidido por el usuario el 2026-12-04: «Te quedan pocas clases» cuenta las clases de todos sus paquetes vigentes
+  // (el que usa y los de la fila), como el saldo del menú.
+  it('«Te quedan pocas clases» no sale si el de la fila baja a 2 mientras al que está usando le quedan muchas', async () => {
+    await dar('12');
+    const b = await dar('3');
+    // Una clase para después del vencimiento del primero (el 23) se reserva con el de la fila.
+    expect((await reservar('2026-12-24', at('2026-12-20', '10:00'))).packageId).toBe(b);
+    expect(await paquete(b)).toMatchObject({ saldo: 2 });
+    expect((await avisos()).filter((k) => k.startsWith('pocas:'))).toEqual([]);
+  });
+
+  it('cuando la suma de todos baja a 2 sale una sola vez, con la clave de su último paquete', async () => {
+    const a = await dar('3');
+    const b = await dar('3');
+    const el25 = at('2026-11-25', '10:00');
+    for (const d of ['2026-11-26', '2026-11-27', '2026-11-28']) expect((await reservar(d, el25)).packageId).toBe(a);
+    expect((await avisos()).filter((k) => k.startsWith('pocas:'))).toEqual([]);
+    expect((await reservar('2026-11-29', el25)).packageId).toBe(b);
+    expect((await reservar('2026-11-30', el25)).packageId).toBe(b);
+    expect((await avisos()).filter((k) => k.startsWith('pocas:'))).toEqual([`pocas:${b}`]);
+  });
 });
 
 describe('varias cosas seguidas, con todo revisado al final de cada paso', () => {

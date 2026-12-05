@@ -49,6 +49,7 @@
 | 24 Lecturas y textos de Mis clases | Hecha y revisada; arreglos de la revisión | `0c1d9c8`, `b085c79` |
 | 25 Revisión del servidor (18 a 24) | Hecha (2026-12-04): la lista de control completa en verde, sin críticos; el caso que quedó abierto (quitar la pausa con una clase después) lo decidió el usuario y está hecho (abajo) | `592441b`, `b0bfd1e` |
 | Unir el 2c (16 a 27) y traerlo | Hecho: el 2c se unió a reservas-2 en `b248a9e` y se trajo aquí (2026-12-04), con tres pruebas del 2c al día con la fila y la pausa única | `7d00d6f` |
+| Casos de Fable (2d) y avisos de la regla 1 | Hechos (2026-12-04): «tiene otro detrás» cuenta solo uno que todavía le sirve (`haySiguiente`: «Tu paquete vence» y «Vence en…»); «Te quedan pocas clases» cuenta la suma de todos sus paquetes vigentes, con la clave de su último paquete y nunca con un Ilimitado vigente (`pocasQuedan`, decidido por el usuario el 2026-12-04, duda 4 de Fable) | `1529e04`, `3a31da3`, este commit |
 | 26 a 28 H3, errores con aire, copo | Por hacer después de unir el 2c | — |
 | 12 a 17 Pantallas | Pasos escritos el 2026-12-04 con el dibujo; por hacer (Sonnet en medium) | — |
 

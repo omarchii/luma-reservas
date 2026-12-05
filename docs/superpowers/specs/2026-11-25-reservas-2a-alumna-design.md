@@ -233,7 +233,7 @@ Cada valor es un campo de `reglasReservas`. Entre paréntesis, el valor de arran
    Sus días cuentan desde que empieza. Mientras espera, su inicio es provisional (el día siguiente al vencimiento del de adelante) y se mueve con él: si al de adelante se le acaban antes las clases, y cada vez que su pausa cambia el vencimiento: al aceptarse y al descongelarse, sea porque la alumna la quita o porque se acabaron sus días (decidido por el usuario el 2026-12-04). Una vez que empezó, ya no se mueve, aunque al de adelante le regrese una clase. Con tres o más, cada uno espera al de adelante.
    - **Una clase para después del vencimiento del primero** se reserva con el de la fila: ese día ya lo cubre (aprobado por el usuario el 2026-12-04). Si después se le acaban antes las clases al primero, el de la fila empieza antes y vence antes, pero nunca antes de las clases que ya reservó con él. Si una pausa del primero lo alcanza, el de la fila empieza el día de su primera clase reservada.
    - Un paquete en fila no se puede congelar hasta que empieza.
-   - Los avisos «Tu paquete vence» y «Te quedan pocas clases» no salen si ya tiene otro paquete en fila.
+   - El aviso «Tu paquete vence» (y «Vence en…» de Mis clases) no sale si tiene detrás otro paquete que todavía le sirve: uno que espera en fila, o uno que ya empezó, no ha vencido y le quedan clases (o es Ilimitado). «Te quedan pocas clases» cuenta las clases de todos sus paquetes vigentes, el que usa y los de la fila, como el saldo del menú; con un Ilimitado vigente no sale (decidido por el usuario el 2026-12-04).
    - Dónde se ve: en Mis clases, «Después: Paquete 12 clases · Empieza cuando se acabe este. Sus días cuentan desde entonces.»; en el boleto de Paquetes, el que está usando y un renglón «Después: Paquete 12 clases», sin la frase. El saldo del menú suma todas sus clases.
 2. **Ilimitado.** Una clase por día (1).
 
@@ -265,7 +265,7 @@ Cada valor es un campo de `reglasReservas`. Entre paréntesis, el valor de arran
 10. **Si el estudio cancela una clase.** Todas sus reservas regresan a su paquete, su lista de espera se cierra y se avisa a cada alumna.
 11. **Reformer sugerido.** El que más ha usado, si está libre; si no, el libre más cercano a ese. La primera vez, el libre más cercano al centro.
 12. **Metas de Tu camino.** 1, 10, 25, 50, 75 y 100 clases.
-13. **Avisos con tiempo.** Recordatorio 3 horas antes (3); «tu paquete vence» 5 días antes (5); «te quedan pocas clases» al llegar a 2 (2).
+13. **Avisos con tiempo.** Recordatorio 3 horas antes (3); «tu paquete vence» 5 días antes (5); «te quedan pocas clases» cuando la suma de las clases de todos sus paquetes vigentes llega a 2 (2; con un Ilimitado vigente no sale; decidido por el usuario el 2026-12-04).
 
 Llegan con el 3 (pagar), pero se anotan ya:
 
@@ -503,7 +503,7 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 - Un aviso sale por un canal si la tabla lo marca, el canal está encendido y su tipo está encendido.
 - **El correo solo cuando hace falta** (decidido el 2026-12-01, plan del 2e, lectura 18): la reserva la ve en la pantalla al hacerla. «Solo si no le llegó a la app» quiere decir que sale por correo si no tiene aparato con avisos, si apagó «En la app» o si el aviso al celular falló. Así el plan gratis de Resend (100 correos al día) alcanza y no se come el cupo de los códigos para entrar.
 - El recordatorio no sale si reservó con menos de 3 horas.
-- «Vence en 5 días» solo sale si le quedan clases. «Te quedan 2 clases» sale una vez por paquete.
+- «Vence en 5 días» solo sale si le quedan clases. «Te quedan 2 clases» sale una vez cada vez que la suma baja: vuelve a salir cuando recibe otro paquete (decidido por el usuario el 2026-12-04).
 - Cada aviso de la campana lleva a su pantalla: la clase, Mis clases, Paquetes o Tu camino.
 - Con los dos canales apagados, «El estudio canceló tu clase» solo queda en la campana. Para la 2B: al cancelar una clase, el panel le enseña al equipo a quién no le llegó por ningún canal, para que le avise de otra forma.
 - Sin WhatsApp: es del 4.

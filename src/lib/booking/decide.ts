@@ -58,8 +58,24 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
 export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: string): boolean => p.followsId !== null && p.startsOn > today;
 
 /**
- * Regla 1: ¿tiene, detrás de este paquete, otro que todavía le sirve? Con uno así no salen «Te quedan pocas clases» ni
- * «Tu paquete vence», y Mis clases no marca «Vence en…»: sus clases siguen con el otro. Sirve uno que lo espera en fila
+ * «Te quedan pocas clases» (regla 13, decidido por el usuario el 2026-12-04): cuántas clases le quedan sumando todos sus
+ * paquetes de clases vigentes (el que usa y los que esperan en fila), como el saldo del menú, y el paquete que da la
+ * clave del aviso (`pocas:<id>`): el que vence al último de esos. Así sale una sola vez cada vez que la suma baja (las
+ * siguientes reservas dan la misma clave) y vuelve a poder salir cuando recibe otro paquete, que pasa a ser el último.
+ * null si ya no le queda ninguna, o con un Ilimitado vigente (en uso o en fila): con el Ilimitado nunca son pocas.
+ */
+export function pocasQuedan(pkgs: Pick<PackageView, 'id' | 'classes' | 'expiresOn' | 'balance'>[], today: string): { quedan: number; packageId: string } | null {
+  const vigentes = pkgs.filter((p) => p.expiresOn >= today);
+  if (vigentes.some((p) => p.classes === null)) return null;
+  const con = vigentes.filter((p) => p.balance > 0).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn) || b.id.localeCompare(a.id));
+  if (con.length === 0) return null;
+  return { quedan: con.reduce((n, p) => n + p.balance, 0), packageId: con[0].id };
+}
+
+/**
+ * Regla 1: ¿tiene, detrás de este paquete, otro que todavía le sirve? Con uno así no sale «Tu paquete vence» y Mis
+ * clases no marca «Vence en…»: sus clases siguen con el otro. («Te quedan pocas clases» ya no lo usa: cuenta la suma de
+ * todos sus paquetes, `pocasQuedan`.) Sirve uno que lo espera en fila
  * (directo o detrás de otro de la fila, por `followsId`) y todavía no empieza, o que ya empezó, no ha vencido y le quedan
  * clases (o es Ilimitado). Uno que ya empezó y se gastó, o ya venció, no cuenta: el primero vuelve a ser el único que
  * tiene (casos de Fable del 2d: A recupera sus clases después de que B empezó y se acabó).

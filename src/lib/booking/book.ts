@@ -10,14 +10,15 @@ import {
   availablePackage,
   classLabel,
   inBookingTx,
+  loadPackages,
   lockClass,
   lockStudent,
   notifyStudent,
   type BookingActor,
   type ClassRow,
 } from './core';
-import { bookingWindow, type PackageView } from './decide';
-import { acomodarFila, tieneSiguiente } from './fila';
+import { bookingWindow, pocasQuedan, type PackageView } from './decide';
+import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers, settleDueOffers } from './offers';
 import { getBookingRules, type BookingRules } from './rules';
@@ -65,16 +66,11 @@ export async function insertBooking(
   await addMovement(tx, actor, { pkg: p.pkg, studentId: p.studentId, delta: -1, reason: p.reason, bookingId: row.id });
   // Regla 1: si con esta se le acabaron las clases, el de la fila empieza hoy; si es una clase del de la fila, puede moverlo.
   await acomodarFila(tx, p.studentId, studioDate(p.now));
-  const left = p.pkg.balance - 1;
-  // Con otro detrás que todavía le sirve no sale «Te quedan pocas clases» (regla 1, `haySiguiente`).
-  if (
-    p.reason === 'reserva' &&
-    p.pkg.classes !== null &&
-    left >= 1 &&
-    left <= p.rules.pocasClases &&
-    !(await tieneSiguiente(tx, p.studentId, p.pkg.id, studioDate(p.now)))
-  ) {
-    await notifyStudent(tx, p.studentId, notices.pocasClases(p.pkg.id, left));
+  // «Te quedan pocas clases» con la suma de todos sus paquetes vigentes (decidido por el usuario el 2026-12-04,
+  // `pocasQuedan`); la clave es la de su último paquete, así sale una vez cada vez que baja.
+  if (p.reason === 'reserva') {
+    const pocas = pocasQuedan(await loadPackages(tx, p.studentId), studioDate(p.now));
+    if (pocas && pocas.quedan <= p.rules.pocasClases) await notifyStudent(tx, p.studentId, notices.pocasClases(pocas.packageId, pocas.quedan));
   }
   return { bookingId: row.id, reformerId: p.reformer.id, reformerNumber: p.reformer.number, packageId: p.pkg.id };
 }
