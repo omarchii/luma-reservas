@@ -7,6 +7,7 @@ import { AField, AFieldError, A_AREA } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { AYesNo } from '@/components/alumna/yes-no';
 import type { Health } from '@/lib/alumna/health';
+import { displayPhone } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
 export type ConoceteData = { hasInjury: boolean | null; injury: string; pregnant: boolean | null; emergencyName: string; emergencyPhone: string; consent: boolean };
@@ -44,7 +45,9 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
   const [injury, setInjury] = useState(start.injury);
   const [pregnant, setPregnant] = useState<boolean | null>(start.pregnant);
   const [emergencyName, setEmergencyName] = useState(initial?.emergencyName ?? '');
-  const [emergencyPhone, setEmergencyPhone] = useState(initial?.emergencyPhone ?? '');
+  // Como en Mis datos: el de México sin la lada (con «+52» no cabía a 390 px); el de otro país, con la suya. Al guardar,
+  // el servidor lo vuelve a escribir completo («+52 998 310 2244»).
+  const [emergencyPhone, setEmergencyPhone] = useState(initial?.emergencyPhone ? displayPhone(initial.emergencyPhone) : '');
   // El permiso empieza siempre sin marcar, también al actualizar: cada vez que guarda, lo confirma.
   const [consent, setConsent] = useState(false);
   const [missing, setMissing] = useState(false);

@@ -73,6 +73,8 @@ test.describe('Entrar', () => {
     const renglon = hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ }).locator('..');
     const sinPermiso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar tus datos de salud.' });
     expect(await aireEntre(renglon, sinPermiso)).toBe(16);
+    // C2 de la comparación del 2f: el renglón de la casilla mide 44 px como mínimo (`.casilla{min-height:44px}`).
+    expect(Math.round((await renglon.boundingBox())!.height)).toBe(44);
     await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
     await expect(hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).toBeChecked();
     await hoja.getByRole('button', { name: 'Guardar' }).click();

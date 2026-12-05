@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, CODIGO, aireDelError, alumnaLista, avisoArriba, correoDe, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, CODIGO, aireDelError, alumnaLista, avisoArriba, correoDe, esComputadora, iconoDelError, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('Mis datos, con Sofía', () => {
   test.use({ storageState: ALUMNA });
@@ -71,6 +71,12 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     const error = hoja.locator('#dato-falla');
     await expect(error).toBeVisible();
     expect(await aireDelError(error)).toEqual({ arriba: 16, abajo: 16 });
+    // A2: a todo el ancho de la hoja (el de «Guardar») y a la izquierda, como `.e2-err` del dibujo.
+    const guardar = (await hoja.getByRole('button', { name: 'Guardar' }).boundingBox())!;
+    const caja = (await error.boundingBox())!;
+    expect([Math.round(caja.x), Math.round(caja.width)]).toEqual([Math.round(guardar.x), Math.round(guardar.width)]);
+    expect(await error.evaluate((e) => getComputedStyle(e).textAlign)).toBe('left');
+    expect(await iconoDelError(error)).toMatchObject({ arriba: 2, hueco: 6 });
     await context.setOffline(false);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Listo: cambiamos tu celular.')).toBeVisible();
@@ -105,6 +111,17 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
     await expect(hoja.getByText('A ese correo le falta algo. ¿Lo revisas?')).toBeVisible();
     await hoja.getByLabel('Tu correo nuevo').fill(nuevo);
+    // A2: sin internet, el aviso a todo el ancho y a la izquierda (`.e2-err`); «Mientras…» sigue al centro.
+    await context.setOffline(true);
+    await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+    const falla = hoja.locator('#correo-falla');
+    await expect(falla).toBeVisible();
+    const enviar = (await hoja.getByRole('button', { name: 'Enviarme un código' }).boundingBox())!;
+    const caja = (await falla.boundingBox())!;
+    expect([Math.round(caja.x), Math.round(caja.width)]).toEqual([Math.round(enviar.x), Math.round(enviar.width)]);
+    expect(await falla.evaluate((e) => getComputedStyle(e).textAlign)).toBe('left');
+    expect(await aireDelError(falla)).toEqual({ arriba: 16, abajo: null });
+    await context.setOffline(false);
     await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
 
     const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });

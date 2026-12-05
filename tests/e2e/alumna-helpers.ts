@@ -119,6 +119,23 @@ export async function aireDelError(error: Locator): Promise<{ arriba: number | n
 }
 
 /**
+ * C4 de la comparación del 2f (`.campo-m` de mas.css): dónde va el ícono de un error. `arriba`, del borde de arriba
+ * del error al del ícono (2: junto al primer renglón, también con dos); `hueco`, del ícono al texto (6); `renglones`.
+ */
+export async function iconoDelError(error: Locator): Promise<{ arriba: number; hueco: number; renglones: number }> {
+  return error.evaluate((p) => {
+    const svg = p.querySelector('svg')!;
+    const icono = svg.getBoundingClientRect();
+    const caja = p.getBoundingClientRect();
+    const texto = document.createRange();
+    texto.setStartAfter(svg);
+    texto.setEnd(p, p.childNodes.length);
+    const renglones = new Set([...texto.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    return { arriba: Math.round(icono.top - caja.top), hueco: Math.round(texto.getBoundingClientRect().left - icono.right), renglones };
+  });
+}
+
+/**
  * I15: el aire, en px, del borde de abajo de `arriba` al borde de arriba de `abajo`. Para lo que no es un botón junto
  * al error: el renglón de la casilla del permiso, o del error al botón que queda fuera de su grupo.
  */

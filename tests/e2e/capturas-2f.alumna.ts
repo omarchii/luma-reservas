@@ -181,6 +181,16 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   if (compu) await abrir('Actualizar');
   await foto(page, 'salud-con', !compu);
 
+  // C1: con el permiso ya dado y sin la casilla, el error se ve entero sobre el pie (la ventana baja hasta él).
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Para guardar falta tu permiso. Márcalo y listo.' });
+  await expect(sinPermiso).toBeVisible();
+  await foto(page, 'salud-con-falta');
+  const e = (await sinPermiso.boundingBox())!;
+  const pie = (await tuSalud.getByRole('button', { name: 'Guardar' }).locator('..').boundingBox())!;
+  console.log(`${compu ? 'computadora' : 'celular'} · C1: error de ${Math.round(e.y)} a ${Math.round(e.y + e.height)}; pie desde ${Math.round(pie.y)}; pantalla de ${page.viewportSize()!.height}`);
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+
   await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
   const pregunta = page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' });
   await expect(pregunta).toBeVisible();

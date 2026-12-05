@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { ALUMNA, aireDelError, aireEntre, alumnaLista, avisoArriba, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, aireDelError, aireEntre, alumnaLista, avisoArriba, esComputadora, iconoDelError, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, context }) => {
   await alumnaLista(page, 'salud');
@@ -27,14 +27,25 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
   await lesion.getByRole('button', { name: 'Sí' }).click();
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla derecha');
   await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
+  // Se escribe sin lada, como en Mis datos: al guardar queda el número completo («+52 998 310 2244»).
+  await tuSalud.getByLabel('Su celular').fill('998 310 2244');
 
   await test.step('sin la casilla no se guarda: el aviso a 16 px de la casilla', async () => {
     await tuSalud.getByRole('button', { name: 'Guardar' }).click();
-    const sinPermiso = tuSalud.getByText('Para guardar falta tu permiso. Márcalo y listo.');
+    const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Para guardar falta tu permiso. Márcalo y listo.' });
     await expect(sinPermiso).toBeVisible();
-    // Desde el renglón de la casilla (su padre), como en la 10d: el texto puede ser más bajo que la casilla de 26 px.
-    expect(await aireEntre(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ }).locator('..'), sinPermiso)).toBe(16);
+    // Desde el renglón de la casilla (su padre), como en la 10d. C2: el renglón mide 44 px (`.casilla{min-height:44px}`).
+    const renglon = tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ }).locator('..');
+    expect(Math.round((await renglon.boundingBox())!.height)).toBe(44);
+    expect(await aireEntre(renglon, sinPermiso)).toBe(16);
     expect(await aireEntre(sinPermiso, tuSalud.getByRole('button', { name: 'Guardar' }))).toBeGreaterThanOrEqual(16);
+    // C3: la casilla con error lleva el borde y un aro de 1 px en tierra (`.perm.falta .casilla>i`).
+    const casilla = renglon.locator('label[aria-hidden]');
+    // El borde cambia de color con su transición (300 ms): se espera a que termine.
+    await expect.poll(() => casilla.evaluate((c) => getComputedStyle(c).borderTopColor)).toBe('rgb(156, 84, 73)');
+    expect(await casilla.evaluate((c) => getComputedStyle(c).boxShadow)).toContain('rgb(156, 84, 73) 0px 0px 0px 1px');
+    // C4: el ícono junto al primer renglón y a 6 px del texto.
+    expect(await iconoDelError(sinPermiso)).toMatchObject({ arriba: 2, hueco: 6 });
   });
 
   await test.step('sin internet, el aviso bajo «Guardar» a 16 px', async () => {
@@ -44,6 +55,7 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
     const error = tuSalud.locator('#salud-falla');
     await expect(error).toBeVisible();
     expect((await aireDelError(error)).arriba).toBe(16);
+    expect(await iconoDelError(error)).toMatchObject({ arriba: 2, hueco: 6 });
     await context.setOffline(false);
   });
 
@@ -59,6 +71,8 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
     await expect(tuSalud.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
     await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
     await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
+    // El celular de México, sin la lada (como en Mis datos): a 390 px con «+52» no cabía.
+    await expect(tuSalud.getByLabel('Su celular')).toHaveValue('998 310 2244');
   });
 
   await test.step('borrar pregunta antes; «No, dejarlos» no toca nada', async () => {
@@ -157,4 +171,48 @@ test.describe('la dirección /cuenta/salud en celular, con Sofía', () => {
     await expect(page.getByRole('link', { name: 'Regresar a Mis datos' })).toHaveAttribute('href', '/cuenta/datos');
     await revisarAccesibilidad(page);
   });
+});
+
+/**
+ * C1 de la comparación del 2f: con el permiso ya dado, la ventana de Tu salud llega a su tope (90 % del alto) y el pie
+ * («Guardar» y «Borrar…») va fijo abajo. Sin la casilla, el error tiene que quedar a la vista, sobre el pie: la ventana
+ * baja hasta él. En celular (la página) también tiene que verse.
+ */
+test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre el pie', async ({ page }) => {
+  if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 800 });
+  await alumnaLista(page, 'salud-pie');
+  await visit(page, '/cuenta/datos');
+  await page.getByRole('link', { name: 'Llenarlo' }).click();
+  const tuSalud = esComputadora(page) ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main');
+  await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
+  await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');
+  await tuSalud.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
+  await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
+  await tuSalud.getByLabel('Su celular').fill('+1 415 555 2671');
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
+  if (esComputadora(page)) await page.getByRole('link', { name: 'Actualizar' }).click();
+  await expect(tuSalud.getByText(/^Nos diste tu permiso el/)).toBeVisible();
+  // Uno de otro país lleva su lada.
+  await expect(tuSalud.getByLabel('Su celular')).toHaveValue('+1 415 555 2671');
+
+  const guardar = tuSalud.getByRole('button', { name: 'Guardar' });
+  await guardar.click();
+  const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Para guardar falta tu permiso. Márcalo y listo.' });
+  await expect(sinPermiso).toBeVisible();
+  // Lo que tapa abajo: en la ventana, el pie fijo (el padre de «Guardar»); en la página, el borde de la pantalla.
+  const tapa = async () =>
+    esComputadora(page) ? (await guardar.locator('..').boundingBox())!.y : page.viewportSize()!.height;
+  await expect
+    .poll(async () => {
+      const e = (await sinPermiso.boundingBox())!;
+      return Math.round(e.y + e.height) <= Math.round(await tapa());
+    })
+    .toBe(true);
+  const e = (await sinPermiso.boundingBox())!;
+  // Y arriba no se sale: se ve entero.
+  const arriba = esComputadora(page) ? (await tuSalud.boundingBox())!.y : 0;
+  expect(e.y).toBeGreaterThanOrEqual(arriba);
+  if (esComputadora(page)) expect((await tuSalud.boundingBox())!.height).toBe(720);
 });

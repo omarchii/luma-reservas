@@ -178,7 +178,8 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
         <AButton type="submit" form="dato-form" block loading={busy} failed={error?.offline} aria-describedby={error?.offline ? 'dato-falla' : undefined}>
           {busy ? 'Guardando…' : 'Guardar'}
         </AButton>
-        {error?.offline ? <ASinInternet id="dato-falla" /> : null}
+        {/* `.e2-err`: a todo el ancho y a la izquierda, aunque el pie de la hoja vaya al centro. */}
+        {error?.offline ? <ASinInternet id="dato-falla" className="w-full text-left" /> : null}
         <button type="button" onClick={onClose} disabled={busy} className={QUIETO}>
           Cancelar
         </button>

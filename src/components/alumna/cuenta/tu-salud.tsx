@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Info } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { saveHealthAction } from '@/app/alumna/_acciones/salud';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
@@ -36,6 +36,26 @@ const FECHA = 'flex items-center gap-2 text-sm leading-[1.45] text-(--a-txt2)';
 export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuardada, onBorrar }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
+  const pie = useRef<HTMLDivElement>(null);
+
+  // C1 (comparación del 2f): el error de un campo (sobre todo el de la casilla, el último) puede salir debajo del pie
+  // fijo de la ventana. Cada vez que sale uno, se baja hasta que se ve entero sobre el pie, con 16 px de aire; en la
+  // página de celular, sobre la barra de abajo (--a-bottom). Si ya se ve, no se mueve nada (`nearest`).
+  useEffect(() => {
+    if (!error?.field || !pie.current) return;
+    const aviso = pie.current.parentElement?.querySelector<HTMLElement>('form#tu-salud [role="alert"]');
+    if (!aviso) return;
+    if (enVentana) {
+      // Lo que tapa el pie, medido desde abajo de lo que se ve de la ventana (el pie va con `sticky`).
+      const ventana = pie.current.closest<HTMLElement>('[role="dialog"]');
+      const abajo = ventana ? ventana.getBoundingClientRect().top + ventana.clientTop + ventana.clientHeight : window.innerHeight;
+      aviso.style.scrollMarginBottom = `${Math.max(0, abajo - pie.current.getBoundingClientRect().top) + 16}px`;
+    } else {
+      aviso.style.scrollMarginBottom = 'calc(var(--a-bottom) + 16px)';
+    }
+    const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    aviso.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' });
+  }, [error, enVentana]);
 
   async function guardar(data: ConoceteData) {
     if (busy) return;
@@ -79,6 +99,7 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
           `.pie` en la ventana). Solo con `enVentana` va con `sticky`: se queda abajo mientras se desplaza lo demás, con
           el degradado de `.hoja>.pie` (12 px de transparente a marfil). En la página va en su lugar. */}
       <div
+        ref={pie}
         className={cn(
           'flex flex-col gap-2',
           enVentana && 'sticky -bottom-7 -mb-7 bg-[linear-gradient(180deg,transparent,var(--color-background)_12px)] pt-3 pb-7 max-lg:-bottom-6 max-lg:-mb-6 max-lg:pb-6',

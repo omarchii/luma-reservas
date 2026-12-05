@@ -96,7 +96,8 @@ function CuerpoCorreo({ actual, waTomado, onListo }: Pick<Props, 'actual' | 'waT
         <AButton type="submit" form="correo-form" block loading={enviando} failed={sinRed} aria-describedby={sinRed ? 'correo-falla' : undefined}>
           {enviando ? 'Enviando…' : 'Enviarme un código'}
         </AButton>
-        {sinRed ? <ASinInternet id="correo-falla" /> : null}
+        {/* `.e2-err`: a todo el ancho y a la izquierda; «Mientras…» sigue al centro. */}
+        {sinRed ? <ASinInternet id="correo-falla" className="w-full text-left" /> : null}
         {/* `.f2-mi`: al centro, 8 px más abajo. */}
         <Mientras actual={actual} className="mt-2 text-center text-sm leading-[1.45] text-(--a-txt2)" />
       </ASheetFooter>
