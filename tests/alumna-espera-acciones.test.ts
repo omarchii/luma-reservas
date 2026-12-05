@@ -48,6 +48,7 @@ const liberar = () => cancelBooking(db, alumna(llena[0].studentId), { studentId:
 const anotada = async () => {
   const r = await acciones.anotarmeAction({ classId: cls });
   if (!r.ok) throw new Error(r.message);
+  if (r.data.kind !== 'anotada') throw new Error('La clase tenía lugar');
   return r.data.entryId;
 };
 
