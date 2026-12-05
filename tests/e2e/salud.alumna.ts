@@ -79,6 +79,11 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
     await page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' }).getByRole('button', { name: 'Sí, borrar' }).click();
     await expect(page.getByText('Borramos tus datos de salud. Tu contacto de emergencia se quedó.')).toBeVisible();
     await avisoArriba(page);
+    // El botón que abrió la pregunta ya no está: el foco va a lo que queda a la vista (la liga de Tu salud en
+    // computadora, el título de la página en celular), no a la página entera.
+    await expect
+      .poll(() => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim()}`))
+      .toBe(esComputadora(page) ? 'A Llenarlo' : 'H1 Tu salud');
     if (esComputadora(page)) {
       await expect(page.getByText('Aún no nos cuentas cómo llegas. Tu coach lo lee antes de tu clase.')).toBeVisible();
       await page.getByRole('link', { name: 'Llenarlo' }).click();

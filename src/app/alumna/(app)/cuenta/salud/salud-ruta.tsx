@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { BorrarSalud } from '@/components/alumna/cuenta/borrar-salud';
 import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
@@ -9,13 +9,13 @@ import { EsqueletoDatos, EsqueletoTuSalud } from '@/components/alumna/cuenta/esq
 import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
-import { abrirSalud } from '../datos/abrir-salud';
+import { pedirAbrirSalud } from '../datos/abrir-salud';
 
 type Props = { salud: SaludVista };
 
 /**
  * /cuenta/salud: en celular, la página de Tu salud. En computadora pasa a /cuenta/datos con `router.replace` (sin
- * recargar), y Mis datos abre ahí la ventana (`abrirSalud`): así guardar, borrar y cualquier cambio después pasan en la
+ * recargar), y Mis datos abre ahí la ventana (`pedirAbrirSalud`): así guardar, borrar y cualquier cambio después pasan en la
  * vista de `datos` y su aviso de «Listo» no se pierde (B1 de la revisión del 2026-12-04). Mientras no se sabe el ancho,
  * y en computadora hasta que llega Mis datos, el esqueleto. Nunca dos formularios a la vez.
  */
@@ -24,7 +24,7 @@ export function SaludRuta({ salud }: Props) {
   const router = useRouter();
   useEffect(() => {
     if (!desktop) return;
-    abrirSalud.pendiente = true;
+    pedirAbrirSalud();
     router.replace('/cuenta/datos', { scroll: false });
   }, [desktop, router]);
   if (desktop === null) return <EsqueletoTuSalud />;
@@ -35,6 +35,8 @@ export function SaludRuta({ salud }: Props) {
 function TuSaludPagina({ salud }: { salud: SaludVista }) {
   const router = useRouter();
   const [borrar, setBorrar] = useState(false);
+  // Ya borrado, la página se queda (sin «Borrar mis datos de salud», que abrió la pregunta): el foco va a su título.
+  const pagina = useRef<HTMLDivElement>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   // El formulario se vuelve a montar cuando llega lo leído de nuevo (`router.refresh()` trae otro objeto `salud`), con
   // lo guardado. Se cuenta con un número y no con los datos: la lesión no va dentro de una `key` (revisión del
@@ -51,7 +53,7 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
   };
 
   return (
-    <div className="flex w-full flex-col gap-4">
+    <div ref={pagina} className="flex w-full flex-col gap-4">
       <CuentaCabeza et="Tu salud" titulo="Tu salud" lead="Cuéntale a tu coach cómo llegas." regresa={{ href: '/cuenta/datos', nombre: 'Mis datos' }} />
       {/* `.f2-sft`: la tarjeta blanca con 18 × 16 de relleno. */}
       <TuSaludForm
@@ -63,6 +65,12 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
       />
       <BorrarSalud
         open={borrar}
+        focoAlBorrar={() => {
+          const titulo = pagina.current?.querySelector<HTMLHeadingElement>('h1') ?? null;
+          // El título no se alcanza con Tab; solo recibe el foco desde aquí.
+          titulo?.setAttribute('tabindex', '-1');
+          return titulo;
+        }}
         onClose={() => setBorrar(false)}
         onBorrada={() => {
           setBorrar(false);

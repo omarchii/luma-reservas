@@ -3,7 +3,7 @@
 import { Cake, Heart, Mail, Smartphone, User, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { BorrarSalud } from '@/components/alumna/cuenta/borrar-salud';
 import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
@@ -14,7 +14,7 @@ import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import { DATOS, SALUD_TEXTOS, correoListo, type DatoId, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
 import { cn } from '@/lib/utils';
-import { abrirSalud } from './abrir-salud';
+import { hayQueAbrirSalud, soltarAbrirSalud } from './abrir-salud';
 import { CerrarTodos } from './cerrar-todos';
 import { HojaCorreo } from './hoja-correo';
 import { HojaDato } from './hoja-dato';
@@ -73,11 +73,13 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   // Tu salud en computadora: la ventana sobre esta página (abierta de entrada si se llegó por /cuenta/salud). Lo que
   // enseña se guarda al abrirla, con un número que sube cada vez: no cambia mientras se va (aunque ya llegó lo leído
   // de nuevo) y cada vez empieza limpia. El número no lleva nada de su salud (M3).
-  const [saludAbierta, setSaludAbierta] = useState(() => abrirSalud.pendiente);
+  const [saludAbierta, setSaludAbierta] = useState(hayQueAbrirSalud);
   const [ventana, setVentana] = useState(() => ({ n: 0, salud }));
   const [borrar, setBorrar] = useState(false);
+  // Ya borrado, la ventana no vuelve: el foco va a la liga de Tu salud («Llenarlo»), lo que queda a la vista.
+  const ligaSalud = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
-    abrirSalud.pendiente = false;
+    soltarAbrirSalud();
   }, []);
 
   function abrirLaSalud() {
@@ -109,8 +111,11 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
           <span className="text-sm leading-[1.45] text-(--a-txt2)">{datos.permisoEl ? `Nos diste tu permiso el ${datos.permisoEl}.` : 'Aún no nos cuentas cómo llegas. Tu coach lo lee antes de tu clase.'}</span>
         </span>
         {/* En computadora abre la ventana aquí mismo, sin navegar; en celular (y antes de saber el ancho), la página. */}
+        {/* Sin adelantarse a cargar /cuenta/salud: esa página lee lo de su salud y en computadora no se visita. */}
         <Link
+          ref={ligaSalud}
           href="/cuenta/salud"
+          prefetch={false}
           className={LIGA}
           onClick={(e) => {
             if (!desktop) return;
@@ -176,6 +181,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
       </ASheet>
       <BorrarSalud
         open={borrar}
+        focoAlBorrar={() => ligaSalud.current}
         onClose={() => {
           // «No, dejarlos»: regresa a Tu salud, con lo guardado.
           setBorrar(false);

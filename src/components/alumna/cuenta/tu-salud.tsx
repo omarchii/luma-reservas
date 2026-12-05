@@ -14,7 +14,10 @@ import { cn } from '@/lib/utils';
 
 type Props = {
   salud: SaludVista;
-  /** En la ventana de computadora el pie se queda pegado abajo si no cabe todo (`.ln.pc .hoja>.pie`). */
+  /**
+   * Solo en la ventana de computadora: el pie («Guardar» y «Borrar mis datos de salud») va con `sticky` y se queda
+   * pegado abajo si no cabe todo (`.ln.pc .hoja>.pie`). En la página de celular el pie va en su lugar, sin `sticky`.
+   */
   enVentana?: boolean;
   /** El marco del formulario: la tarjeta en la página de celular (`.f2-sft`), el aire de `.f2-sv .f2-sf` en la ventana. */
   cuerpoClassName?: string;
@@ -72,8 +75,9 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
         ) : null}
         <ConoceteForm formId="tu-salud" initial={salud.health} error={deCampo} consentText={salud.consentText} onSubmit={guardar} className="gap-[18px]" />
       </div>
-      {/* `.f2-spie` (y `.pie` en la ventana): 8 px entre piezas; el aviso del botón, a 16 (10d). En la ventana, el pie
-          se queda abajo mientras se desplaza lo demás, con el degradado de `.hoja>.pie` (12 px de transparente a marfil). */}
+      {/* El pie: 8 px entre piezas y el aviso del botón a 16 (10d), en los dos anchos (`.f2-spie` en la página de celular,
+          `.pie` en la ventana). Solo con `enVentana` va con `sticky`: se queda abajo mientras se desplaza lo demás, con
+          el degradado de `.hoja>.pie` (12 px de transparente a marfil). En la página va en su lugar. */}
       <div
         className={cn(
           'flex flex-col gap-2',

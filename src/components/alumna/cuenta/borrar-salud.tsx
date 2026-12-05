@@ -14,6 +14,11 @@ type Props = {
   onClose: () => void;
   /** Ya se borró: quien la abrió se vuelve a leer y enseña el aviso. */
   onBorrada: () => void;
+  /**
+   * A dónde va el foco al cerrarse después de borrar: lo que abrió la pregunta ya no está («Borrar mis datos de salud»
+   * se quita) y sin esto el foco caería en la página entera. Con «No, dejarlos», la ✕ o Esc, lo de siempre.
+   */
+  focoAlBorrar: () => HTMLElement | null;
 };
 
 const RENGLONES = [
@@ -23,14 +28,16 @@ const RENGLONES = [
 ];
 
 /** Tu salud › «Borrar mis datos de salud»: la pregunta antes (`.f2-bo`), con el botón seguro primero. */
-export function BorrarSalud({ open, onClose, onBorrada }: Props) {
+export function BorrarSalud({ open, onClose, onBorrada, focoAlBorrar }: Props) {
   const [borrando, setBorrando] = useState(false);
   const [falla, setFalla] = useState<'red' | 'servidor' | null>(null);
   // Cada vez que se abre empieza limpia. Al borrar no se limpia: mientras baja sigue diciendo «Borrando…».
   const [abierta, setAbierta] = useState(open);
+  const [borrada, setBorrada] = useState(false);
   if (open !== abierta) {
     setAbierta(open);
     if (open) {
+      setBorrada(false);
       setBorrando(false);
       setFalla(null);
     }
@@ -41,13 +48,16 @@ export function BorrarSalud({ open, onClose, onBorrada }: Props) {
     setBorrando(true);
     setFalla(null);
     const result = await withdrawHealthAction().catch(() => null);
-    if (result?.ok) return onBorrada();
+    if (result?.ok) {
+      setBorrada(true);
+      return onBorrada();
+    }
     setBorrando(false);
     setFalla(result ? 'servidor' : 'red');
   }
 
   return (
-    <ASheet open={open} onClose={borrando ? undefined : onClose} size="pregunta">
+    <ASheet open={open} onClose={borrando ? undefined : onClose} size="pregunta" finalFocus={() => (borrada ? (focoAlBorrar() ?? true) : true)}>
       {/* `.hoja.d2-ca .hoja-c` (mas-2d.css:314): la cabeza al centro, sin aire arriba, 40 px a los lados (la ✕ no tapa el
           título) y el título parejo en dos renglones (`text-wrap: balance`); 24 px en celular y 28 en computadora. */}
       <ASheetHeader center compact title="¿Borrar tus datos de salud?" className="px-10 pt-0 [&_h2]:[text-wrap:balance]" />

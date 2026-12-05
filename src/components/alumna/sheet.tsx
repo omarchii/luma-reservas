@@ -2,7 +2,7 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { sheetDragOffset, shouldCloseOnDrag } from '@/components/kit/sheet-drag';
 import { cn } from '@/lib/utils';
 
@@ -37,6 +37,8 @@ export type ASheetProps = {
   size?: ASheetSize;
   /** Solo en celular: si el contenido no cabe, la hoja sube hasta arriba de la pantalla (Conócete). En computadora no cambia. */
   tall?: boolean;
+  /** A dónde va el foco al cerrarse (`finalFocus` de Base UI). Sin esto, lo de siempre: a lo que la abrió. */
+  finalFocus?: ComponentProps<typeof Dialog.Popup>['finalFocus'];
   /** <ASheetHeader>, el contenido y, si lleva, <ASheetFooter>. */
   children: ReactNode;
 };
@@ -45,7 +47,7 @@ export type ASheetProps = {
  * La hoja que sube en el celular (`.hoja` de linea.css) y la ventana al centro en computadora (`.ln.pc .hoja`).
  * Todo su contenido se desplaza junto si no cabe. Puede cambiar de contenido sin cerrarse: cada paso pone su encabezado.
  */
-export function ASheet({ open, onClose, size = 'sm', tall = false, children }: ASheetProps) {
+export function ASheet({ open, onClose, size = 'sm', tall = false, finalFocus, children }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Dónde se tocó la manija (null si no se está arrastrando). En una ref: soltar y perder la captura llegan seguidos.
   const start = useRef<number | null>(null);
@@ -92,6 +94,7 @@ export function ASheet({ open, onClose, size = 'sm', tall = false, children }: A
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-(--a-veil) transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup
           initialFocus={heading}
+          finalFocus={finalFocus}
           data-dragging={drag?.dragging ? '' : undefined}
           style={dragStyle}
           className={cn(
