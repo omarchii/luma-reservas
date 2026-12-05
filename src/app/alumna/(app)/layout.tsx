@@ -7,7 +7,6 @@ import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
 import { db } from '@/db';
-import { loadOfertasAviso } from '@/lib/alumna/espera';
 import { coachViews } from '@/lib/alumna/horario';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
 import { pendingGoal } from '@/lib/alumna/metas';
@@ -17,6 +16,7 @@ import { loadSaldoCardHoy } from '@/lib/alumna/saldo-hoy';
 import { getAlumna } from '@/lib/alumna/session';
 import { unreadCount } from '@/lib/avisos/bandeja';
 import { pushPublicKey } from '@/lib/avisos/vapid';
+import { ofertasDeLaCarga } from './ofertas-de-la-carga';
 
 /**
  * Las pantallas de la app, dentro del armazón. Sin cuenta no hay armazón: cada página decide (el horario sin cuenta
@@ -37,10 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     loadSaldoCardHoy(alumna.id),
     unreadCount(db, alumna.id),
     // El aviso «Se liberó tu lugar» al abrir la app (lectura 13). Si la lectura falla, la página sale sin el aviso.
-    loadOfertasAviso(db, alumna.id, now).catch((err: unknown) => {
-      console.error('[alumna] no se pudieron leer sus ofertas de la lista de espera:', errorSummary(err));
-      return [];
-    }),
+    ofertasDeLaCarga(alumna.id),
   ]);
   // La meta por celebrar (H12). Corre en todas las pantallas: si falla, la página sale sin la ventana.
   const meta = await pendingGoal(db, alumna.id).catch((err: unknown) => {

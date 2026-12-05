@@ -5,10 +5,9 @@ import { HorarioView } from '@/components/alumna/horario/horario-view';
 import { Marca } from '@/components/alumna/marca';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
-import { loadOfertasAviso } from '@/lib/alumna/espera';
 import { loadHorario } from '@/lib/alumna/horario';
 import { readPreferences } from '@/lib/alumna/preferencias';
-import { errorSummary } from '@/lib/alumna/safe-log';
+import { ofertasDeLaCarga } from './ofertas-de-la-carga';
 import { RailInicio } from './rail-inicio';
 
 type Props = {
@@ -39,10 +38,7 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
   const [horario, prefs, ofertas] = await Promise.all([
     loadHorario(db, alumna.id, now),
     readPreferences(db, alumna.id),
-    loadOfertasAviso(db, alumna.id, now).catch((err: unknown) => {
-      console.error('[alumna] no se pudieron leer sus ofertas para el renglón del horario:', errorSummary(err));
-      return [];
-    }),
+    ofertasDeLaCarga(alumna.id),
   ]);
   return (
     <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly>
