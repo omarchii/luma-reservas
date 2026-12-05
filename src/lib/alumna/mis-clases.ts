@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { cancelKind, enFila, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
+import { cancelKind, enFila, haySiguiente, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
@@ -144,8 +144,9 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       pausa?.estado === 'pausa' ? { from: pausa.from, to: pausa.to, quitada: false } : pausa?.estado === 'usada' ? { from: pausa.from, to: pausa.to, quitada: pausa.quitada } : null;
     const fila = enFila(p, today);
     const dias = daysBetween(today, p.expiresOn);
-    // Como `sendExpiryNotices`: con otro en fila detrás no se le avisa que vence (sigue el otro), ni si ya no le quedan clases.
-    const avisa = p.startsOn <= today && dias <= rules.venceAvisoDias && (p.classes === null || p.balance > 0) && !pkgs.some((q) => q.followsId === p.id);
+    // Como `sendExpiryNotices`: con otro detrás que todavía le sirve no se le avisa que vence (sigue el otro,
+    // `haySiguiente`), ni si ya no le quedan clases.
+    const avisa = p.startsOn <= today && dias <= rules.venceAvisoDias && (p.classes === null || p.balance > 0) && !haySiguiente(pkgs, p.id, today);
     const porVencer = avisa ? dias : null;
     return {
       id: p.id,

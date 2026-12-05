@@ -8,7 +8,7 @@ import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { acomodarTrasPausas, dueExpiryNotices, runBookingTick } from '@/lib/booking/clock';
-import { enFila, pickPackageAfterHolds, type PackageView } from '@/lib/booking/decide';
+import { enFila, haySiguiente, pickPackageAfterHolds, type PackageView } from '@/lib/booking/decide';
 import { filaFechas, paquetesAlSoltar, ultimoDeLaFila } from '@/lib/booking/fila';
 import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
@@ -83,6 +83,26 @@ describe('las fechas de la fila (regla 1)', () => {
     expect(enFila(B, HOY)).toBe(true);
     expect(enFila({ ...B, startsOn: HOY }, HOY)).toBe(false);
     expect(enFila({ ...B, followsId: null }, HOY)).toBe(false);
+  });
+});
+
+describe('si tiene otro paquete detrás que todavía le sirve (haySiguiente, los avisos de la regla 1)', () => {
+  it('uno que todavía espera en fila, o que ya empezó y le quedan clases (o es Ilimitado) y no ha vencido', () => {
+    expect(haySiguiente([A, B], 'A', HOY)).toBe(true);
+    expect(haySiguiente([A, { ...B, startsOn: '2026-11-20', balance: 3 }], 'A', HOY)).toBe(true);
+    expect(haySiguiente([A, { ...B, startsOn: '2026-11-20', classes: null, balance: 0 }], 'A', HOY)).toBe(true);
+  });
+
+  it('uno que ya empezó y se le acabaron las clases, o ya venció, no cuenta; tampoco sin ninguno detrás', () => {
+    expect(haySiguiente([A, { ...B, startsOn: '2026-11-20', balance: 0 }], 'A', HOY)).toBe(false);
+    expect(haySiguiente([A, { ...B, startsOn: '2026-10-20', expiresOn: '2026-11-22', balance: 3 }], 'A', HOY)).toBe(false);
+    expect(haySiguiente([A], 'A', HOY)).toBe(false);
+    expect(haySiguiente([A, B], 'B', HOY)).toBe(false);
+  });
+
+  it('también uno más atrás en la fila: el de en medio ya se gastó pero el siguiente todavía espera', () => {
+    const gastado = { ...B, startsOn: '2026-11-20', balance: 0 };
+    expect(haySiguiente([A, gastado, { ...C, startsOn: '2026-12-24' }], 'A', HOY)).toBe(true);
   });
 });
 

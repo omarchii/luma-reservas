@@ -4,6 +4,7 @@ import type { Db } from '@/db';
 import { booking, creditMovement, freezeRequest, setting, studentNotification, studentPackage } from '@/db/schema';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
 import { loadCongelar, loadPausas, quitarPausa } from '@/lib/alumna/congelar';
+import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { runBookingTick, sendExpiryNotices } from '@/lib/booking/clock';
@@ -732,25 +733,37 @@ describe('los avisos del paquete con uno detrás (regla 1)', () => {
     return { a, b, el25 };
   }
 
-  // ROMPE: «Te quedan pocas clases» no sale aunque ya no tiene ningún otro paquete con clases. `tieneSiguiente`
-  // (src/lib/booking/fila.ts:48) pregunta si algún paquete tiene `follows_id` = este, sin ver si ese todavía espera o
-  // si le quedan clases: aquí el que lo seguía ya empezó y ya se acabó. La regla 1 dice «no salen si ya tiene otro
-  // paquete en fila». Esperado: aviso `pocas:<A>` al quedarle 2. Hoy: ninguno. Solo avisos.
-  it.fails('«Te quedan pocas clases» sale cuando el paquete que lo seguía ya empezó y ya no tiene clases', async () => {
+  // El que lo seguía ya empezó y ya se acabó: ya no le sirve, así que A no tiene otro detrás (`haySiguiente`).
+  it('«Te quedan pocas clases» sale cuando el paquete que lo seguía ya empezó y ya no tiene clases', async () => {
     const { a, el25 } = await soloLeQuedaElPrimero();
     expect((await reservar('2026-11-26', el25, '08:00')).packageId).toBe(a);
     expect(await paquete(a)).toMatchObject({ saldo: 2 });
     expect(await avisos()).toContain(`pocas:${a}`);
   });
 
-  // ROMPE: «Tu paquete vence» tampoco sale en ese caso. `dueExpiryNotices` (src/lib/booking/clock.ts:211) descarta todo
-  // paquete que tenga otro con `follows_id` = él, aunque ese otro ya no espere ni tenga clases. Esperado: el 19 de
-  // diciembre, aviso `vence:<A>:2026-12-23` (le quedan 3 clases y vence en 4 días). Hoy: ninguno. Solo avisos; Mis
-  // clases (`porVencer`, src/lib/alumna/mis-clases.ts:148) hace la misma cuenta.
-  it.fails('«Tu paquete vence» sale cuando el paquete que lo seguía ya empezó y ya no tiene clases', async () => {
+  // El 19 de diciembre le quedan 3 clases y vence en 4 días: sale el aviso y Mis clases lo marca (`porVencer`).
+  it('«Tu paquete vence» sale cuando el paquete que lo seguía ya empezó y ya no tiene clases', async () => {
     const { a } = await soloLeQuedaElPrimero();
-    await sendExpiryNotices(db, at('2026-12-19', '10:00'));
+    const el19 = at('2026-12-19', '10:00');
+    await sendExpiryNotices(db, el19);
     expect(await avisos()).toContain(`vence:${a}:2026-12-23`);
+    expect((await loadMisClases(db, sofia, el19)).paquetes.find((p) => p.id === a)).toMatchObject({ porVencer: 4 });
+  });
+
+  it('con el que lo sigue ya empezado y todavía con clases, no sale ninguno de los dos ni Mis clases lo marca', async () => {
+    const a = await dar('3');
+    const b = await dar('3');
+    const el25 = at('2026-11-25', '10:00');
+    const deA = [await reservar('2026-11-26', el25), await reservar('2026-11-27', el25), await reservar('2026-11-28', el25)];
+    // A se acabó: B empieza hoy, con sus tres clases. Después A recupera las suyas.
+    expect(await paquete(b)).toMatchObject({ saldo: 3, startsOn: '2026-11-25', followsId: a });
+    for (const r of deA) await cancelar(r.bookingId, el25);
+    expect((await reservar('2026-11-26', el25, '08:00')).packageId).toBe(a);
+    expect(await paquete(a)).toMatchObject({ saldo: 2 });
+    const el19 = at('2026-12-19', '10:00');
+    await sendExpiryNotices(db, el19);
+    expect((await avisos()).filter((k) => k.startsWith('pocas:') || k.startsWith('vence:'))).toEqual([]);
+    expect((await loadMisClases(db, sofia, el19)).paquetes.find((p) => p.id === a)).toMatchObject({ porVencer: null });
   });
 
   it('con el que lo sigue todavía esperando, no sale ninguno de los dos (como dice la regla 1)', async () => {

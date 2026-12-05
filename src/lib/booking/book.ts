@@ -66,8 +66,14 @@ export async function insertBooking(
   // Regla 1: si con esta se le acabaron las clases, el de la fila empieza hoy; si es una clase del de la fila, puede moverlo.
   await acomodarFila(tx, p.studentId, studioDate(p.now));
   const left = p.pkg.balance - 1;
-  // Con uno en fila detrás no sale «Te quedan pocas clases» (regla 1).
-  if (p.reason === 'reserva' && p.pkg.classes !== null && left >= 1 && left <= p.rules.pocasClases && !(await tieneSiguiente(tx, p.pkg.id))) {
+  // Con otro detrás que todavía le sirve no sale «Te quedan pocas clases» (regla 1, `haySiguiente`).
+  if (
+    p.reason === 'reserva' &&
+    p.pkg.classes !== null &&
+    left >= 1 &&
+    left <= p.rules.pocasClases &&
+    !(await tieneSiguiente(tx, p.studentId, p.pkg.id, studioDate(p.now)))
+  ) {
     await notifyStudent(tx, p.studentId, notices.pocasClases(p.pkg.id, left));
   }
   return { bookingId: row.id, reformerId: p.reformer.id, reformerNumber: p.reformer.number, packageId: p.pkg.id };

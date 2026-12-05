@@ -58,6 +58,32 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
 export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: string): boolean => p.followsId !== null && p.startsOn > today;
 
 /**
+ * Regla 1: ¿tiene, detrás de este paquete, otro que todavía le sirve? Con uno así no salen «Te quedan pocas clases» ni
+ * «Tu paquete vence», y Mis clases no marca «Vence en…»: sus clases siguen con el otro. Sirve uno que lo espera en fila
+ * (directo o detrás de otro de la fila, por `followsId`) y todavía no empieza, o que ya empezó, no ha vencido y le quedan
+ * clases (o es Ilimitado). Uno que ya empezó y se gastó, o ya venció, no cuenta: el primero vuelve a ser el único que
+ * tiene (casos de Fable del 2d: A recupera sus clases después de que B empezó y se acabó).
+ */
+export function haySiguiente(
+  pkgs: Pick<PackageView, 'id' | 'followsId' | 'startsOn' | 'expiresOn' | 'classes' | 'balance'>[],
+  packageId: string,
+  today: string,
+): boolean {
+  const vistos = new Set([packageId]);
+  const pendientes = [packageId];
+  while (pendientes.length > 0) {
+    const id = pendientes.shift()!;
+    for (const q of pkgs) {
+      if (q.followsId !== id || vistos.has(q.id)) continue;
+      if (enFila(q, today) || (q.startsOn <= today && q.expiresOn >= today && (q.classes === null || q.balance > 0))) return true;
+      vistos.add(q.id);
+      pendientes.push(q.id);
+    }
+  }
+  return false;
+}
+
+/**
  * Reglas 1 y 2: el paquete con el que se reserva una clase de esa fecha, o null si no hay.
  * `usedThatDay` dice cuántas clases lleva ese día cada paquete (solo importa para el Ilimitado).
  * El tope del Ilimitado es por alumna (`unlimitedUsed`).
