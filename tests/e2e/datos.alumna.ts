@@ -115,6 +115,9 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await revisarAccesibilidad(page);
     await codigo.getByLabel('Tu código de 6 números').fill(String(CODIGO) === '111111' ? '222222' : '111111');
     await expect(codigo.getByText('Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?')).toBeVisible();
+    // Con el error, la cuenta atrás sigue y «Enviarme otro código» no aparece antes de tiempo.
+    await expect(codigo.getByText(/^Reenviar en 0:\d\d$/)).toBeVisible();
+    await expect(codigo.getByRole('button', { name: 'Enviarme otro código' })).toHaveCount(0);
     await expect(tusDatos.getByText(antes)).toBeVisible();
 
     await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
