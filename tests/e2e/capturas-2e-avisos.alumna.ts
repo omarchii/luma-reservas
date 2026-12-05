@@ -160,8 +160,9 @@ for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`capturas de la campana en las hijas de Mis clases (${ancho})`, () => {
     test('Tu camino, Todas mis clases y Congelar', async ({ browser }, info) => {
       test.skip(info.project.name !== proyecto, 'Otro ancho');
-      // Con avisos nuevos (el punto), sin clases tomadas y con su paquete para pedir la pausa.
-      const page = await como(browser, info, `cap2e-${ancho}@prueba.mx`);
+      // Con avisos nuevos (el punto), sin clases tomadas y con su paquete para pedir la pausa. Su propia alumna: la de
+      // la campana deja vistos sus avisos al abrir la bandeja en computadora.
+      const page = await como(browser, info, `cap2e-hijas-${ancho}@prueba.mx`);
       for (const [ruta, nombre] of [
         ['/mis-clases/camino', 'camino-cero'],
         ['/mis-clases/camino/lista', 'lista-cero'],

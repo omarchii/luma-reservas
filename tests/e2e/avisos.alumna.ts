@@ -12,6 +12,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       // Las hijas: Tu camino, Todas mis clases y Congelar (la llevan en los dos anchos, como el dibujo).
       for (const ruta of ['/', '/mis-clases', '/paquetes', '/cuenta', '/mis-clases/camino', '/mis-clases/camino/lista', '/congelar']) {
         await visit(page, ruta);
+        // Una sola a la vista, sin importar el rol: así una del otro ancho visible por error también se nota.
+        await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(1);
         const campana = page.getByRole(ancho === 'compu' ? 'button' : 'link', { name: /^Tus avisos/ }).filter({ visible: true });
         await expect(campana).toHaveCount(1);
         await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');

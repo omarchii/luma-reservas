@@ -128,14 +128,15 @@ async function main() {
     // Solo para las capturas del 2e-avisos (tests/e2e/capturas-2e-avisos.alumna.ts, con CAPTURAS=1): con los avisos del
     // dibujo (`avisosDe` de mas-comp.js): «Se liberó tu lugar» con su oferta en pie y «El estudio canceló tu clase»
     // nuevos; tres de antes. Una alumna por ancho para la campana (`cap2e-*`, con un paquete y una clase reservada, como
-    // Sofía en el dibujo), otra para Tus avisos (`cap2e-pagina-*`: abrir la bandeja los deja vistos) y una sin avisos
+    // Sofía en el dibujo), otra para la campana en las hijas de Mis clases (`cap2e-hijas-*`), otra para Tus avisos
+    // (`cap2e-pagina-*`: abrir la bandeja los deja vistos) y una sin avisos
     // (`cap2e-ninguno-cel`, «Aquí llegan tus avisos.»).
     if (process.env.CAPTURAS) {
       const { waitlistEntry } = await import('../src/db/schema');
       const hace = (min: number) => new Date(ahora.getTime() - min * 60_000);
       const enviado = { claimedAt: ahora, deliveredAt: ahora };
-      const clases = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(gte(classSession.startsAt, ahora)).orderBy(asc(classSession.startsAt)).limit(8);
-      // La reservada es la 2.ª; las de la oferta, de la 4.ª a la 7.ª (una por alumna).
+      const clases = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(gte(classSession.startsAt, ahora)).orderBy(asc(classSession.startsAt)).limit(9);
+      // La reservada es la 2.ª; las de la oferta, de la 4.ª a la 9.ª (una por alumna).
       if (clases.length < 7) throw new Error(`Las capturas del 2e-avisos necesitan 7 clases por venir y el horario de prueba trae ${clases.length}.`);
       const sofia = async (correo: string, clave: string, oferta: string, reserva: boolean) => {
         const a = otra(correo, 'Sofía');
@@ -168,6 +169,9 @@ async function main() {
       for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
         await sofia(`cap2e-${ancho}@prueba.mx`, ancho, clases[3 + i].id, true);
         await sofia(`cap2e-pagina-${ancho}@prueba.mx`, `pagina-${ancho}`, clases[5 + i].id, false);
+        // Las hijas de Mis clases (la campana con su punto): su propia alumna, así no dependen de que otra prueba abra
+        // antes la bandeja. Sin reserva; su oferta, en la 8.ª o 9.ª si las hay (si no, la misma de la campana).
+        await sofia(`cap2e-hijas-${ancho}@prueba.mx`, `hijas-${ancho}`, (clases[7 + i] ?? clases[3 + i]).id, false);
       }
       const ninguno = otra('cap2e-ninguno-cel@prueba.mx', 'Sofía');
       await db.insert(student).values({ ...ninguno, lastName: 'Martínez' });
