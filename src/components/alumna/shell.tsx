@@ -35,6 +35,7 @@ export function AppColumns({
   rail,
   railLabel,
   railDesktopOnly = false,
+  soloRailEnCelular = false,
 }: {
   children: ReactNode;
   rail?: ReactNode;
@@ -42,12 +43,21 @@ export function AppColumns({
   railLabel?: string;
   /** Sin columna derecha en celular (el horario: en el diseño no existe). */
   railDesktopOnly?: boolean;
+  /** Solo la columna derecha en celular, con el padding de arriba del centro (Elegir qué me avisan: tarea 19). */
+  soloRailEnCelular?: boolean;
 }) {
   return (
     <div className={cn('mx-auto w-full max-w-[1192px] lg:grid lg:min-h-dvh', rail ? 'lg:grid-cols-[minmax(0,1fr)_372px]' : null)}>
-      <div className="flex min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:px-10 lg:pt-11 lg:pb-16">{children}</div>
+      <div className={cn('min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:flex lg:px-10 lg:pt-11 lg:pb-16', soloRailEnCelular ? 'hidden' : 'flex')}>{children}</div>
       {rail ? (
-        <aside aria-label={railLabel} className={cn('flex-col gap-6 px-5 pb-8 lg:px-8 lg:pt-11 lg:pb-12 lg:shadow-[-1px_0_0_var(--a-hair)] lg:has-[.ap-r]:pt-7 lg:has-[.ap-r]:pb-7', railDesktopOnly ? 'hidden lg:flex' : 'flex')}>
+        <aside
+          aria-label={railLabel}
+          className={cn(
+            'flex-col gap-6 px-5 pb-8 lg:px-8 lg:pt-11 lg:pb-12 lg:shadow-[-1px_0_0_var(--a-hair)] lg:has-[.ap-r]:pt-7 lg:has-[.ap-r]:pb-7',
+            railDesktopOnly ? 'hidden lg:flex' : 'flex',
+            soloRailEnCelular && 'pt-[calc(env(safe-area-inset-top)+20px)]',
+          )}
+        >
           {rail}
         </aside>
       ) : null}

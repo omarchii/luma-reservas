@@ -125,31 +125,33 @@ async function main() {
       }
     }
 
-    // Solo para las capturas del 2e-avisos (tests/e2e/capturas-2e-avisos.alumna.ts, con CAPTURAS=1): una alumna por ancho
-    // con los avisos del dibujo (`avisosDe` de mas-comp.js): «Se liberó tu lugar» con su oferta en pie y «El estudio
-    // canceló tu clase» nuevos; tres de antes. Un paquete y una clase reservada, como Sofía en el dibujo.
+    // Solo para las capturas del 2e-avisos (tests/e2e/capturas-2e-avisos.alumna.ts, con CAPTURAS=1): con los avisos del
+    // dibujo (`avisosDe` de mas-comp.js): «Se liberó tu lugar» con su oferta en pie y «El estudio canceló tu clase»
+    // nuevos; tres de antes. Una alumna por ancho para la campana (`cap2e-*`, con un paquete y una clase reservada, como
+    // Sofía en el dibujo), otra para Tus avisos (`cap2e-pagina-*`: abrir la bandeja los deja vistos) y una sin avisos
+    // (`cap2e-ninguno-cel`, «Aquí llegan tus avisos.»).
     if (process.env.CAPTURAS) {
       const { waitlistEntry } = await import('../src/db/schema');
       const hace = (min: number) => new Date(ahora.getTime() - min * 60_000);
       const enviado = { claimedAt: ahora, deliveredAt: ahora };
       const clases = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(gte(classSession.startsAt, ahora)).orderBy(asc(classSession.startsAt)).limit(8);
-      // La reservada es la 2.ª y las de la oferta, la 4.ª y la 5.ª.
-      if (clases.length < 5) throw new Error(`Las capturas del 2e-avisos necesitan 5 clases por venir y el horario de prueba trae ${clases.length}.`);
-      for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
-        const a = otra(`cap2e-${ancho}@prueba.mx`, 'Sofía');
+      // La reservada es la 2.ª; las de la oferta, de la 4.ª a la 7.ª (una por alumna).
+      if (clases.length < 7) throw new Error(`Las capturas del 2e-avisos necesitan 7 clases por venir y el horario de prueba trae ${clases.length}.`);
+      const sofia = async (correo: string, clave: string, oferta: string, reserva: boolean) => {
+        const a = otra(correo, 'Sofía');
         await db.insert(student).values({ ...a, lastName: 'Martínez' });
         await grantPackage(db, sistema, { studentId: a.id, typeKey: '8' }, ahora);
-        await book(db, { kind: 'alumna', id: a.id }, { studentId: a.id, classId: clases[1].id }, ahora);
+        if (reserva) await book(db, { kind: 'alumna', id: a.id }, { studentId: a.id, classId: clases[1].id }, ahora);
         const [entry] = await db
           .insert(waitlistEntry)
-          .values({ classId: clases[3 + i].id, studentId: a.id, status: 'ofrecida', offeredAt: hace(3), offerExpiresAt: new Date(ahora.getTime() + 27 * 60_000 + 30_000) })
+          .values({ classId: oferta, studentId: a.id, status: 'ofrecida', offeredAt: hace(3), offerExpiresAt: new Date(ahora.getTime() + 27 * 60_000 + 30_000) })
           .returning({ id: waitlistEntry.id });
         const n = (k: string, kind: string, title: string, body: string, min: number, read: boolean) => ({
           studentId: a.id,
           kind,
           title,
           body,
-          href: kind === 'lugar_liberado' ? `/clase/${clases[3 + i].id}` : '/mis-clases',
+          href: kind === 'lugar_liberado' ? `/clase/${oferta}` : '/mis-clases',
           dedupeKey: k,
           createdAt: hace(min),
           readAt: read ? ahora : null,
@@ -157,12 +159,19 @@ async function main() {
         });
         await db.insert(studentNotification).values([
           n(`liberado:${entry.id}:${hace(3).getTime()}`, 'lugar_liberado', 'Se liberó tu lugar', 'Hoy 7:00 PM con Valeria', 3, false),
-          n(`e2e:cap2e:${ancho}:cancelada`, 'clase_cancelada', 'El estudio canceló tu clase', 'Mié 2, 7:00 PM. Tu clase regresó a tu paquete', 60 * 24 + 30, false),
-          n(`e2e:cap2e:${ancho}:hecha`, 'reserva_hecha', 'Reservaste tu clase', 'Hoy 10:00 AM con Mary Tere · reformer 3', 60 * 24 * 2 + 30, true),
-          n(`e2e:cap2e:${ancho}:recordatorio`, 'recordatorio', 'Tu clase es en 3 horas', 'Sáb 28, 9:00 AM con Gaby', 60 * 24 * 2 + 90, true),
-          n(`e2e:cap2e:${ancho}:meta`, 'meta', 'Llegaste a 10 clases', 'La que sigue: 25', 60 * 24 * 60, true),
+          n(`e2e:cap2e:${clave}:cancelada`, 'clase_cancelada', 'El estudio canceló tu clase', 'Mié 2, 7:00 PM. Tu clase regresó a tu paquete', 60 * 24 + 30, false),
+          n(`e2e:cap2e:${clave}:hecha`, 'reserva_hecha', 'Reservaste tu clase', 'Hoy 10:00 AM con Mary Tere · reformer 3', 60 * 24 * 2 + 30, true),
+          n(`e2e:cap2e:${clave}:recordatorio`, 'recordatorio', 'Tu clase es en 3 horas', 'Sáb 28, 9:00 AM con Gaby', 60 * 24 * 2 + 90, true),
+          n(`e2e:cap2e:${clave}:meta`, 'meta', 'Llegaste a 10 clases', 'La que sigue: 25', 60 * 24 * 60, true),
         ]);
+      };
+      for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+        await sofia(`cap2e-${ancho}@prueba.mx`, ancho, clases[3 + i].id, true);
+        await sofia(`cap2e-pagina-${ancho}@prueba.mx`, `pagina-${ancho}`, clases[5 + i].id, false);
       }
+      const ninguno = otra('cap2e-ninguno-cel@prueba.mx', 'Sofía');
+      await db.insert(student).values({ ...ninguno, lastName: 'Martínez' });
+      await grantPackage(db, sistema, { studentId: ninguno.id, typeKey: '8' }, ahora);
     }
 
     // Paula (solo computadora): su paquete de 8 venció hace 10 días con 5 clases sin usar. Es de sin-clases.alumna.ts,

@@ -55,3 +55,38 @@ for (const [proyecto, ancho] of ANCHOS) {
     }
   });
 }
+
+// Tus avisos (tarea 18): la alumna `avisos-pagina-*`, no la de la campana (esa ya los dejó vistos).
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Tus avisos (${ancho})`, () => {
+    test.use({ storageState: sesionAvisos('pagina', ancho) });
+    test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
+
+    test('lo nuevo arriba; al volver, ya lo viste; tocar uno abre su pantalla', async ({ page }) => {
+      await visit(page, '/avisos');
+      const main = page.getByRole('main');
+      await expect(main.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+      // «2 nuevos» está dos veces (celular y computadora, una escondida por ancho): solo la que se ve.
+      await expect(main.getByText('2 nuevos').filter({ visible: true })).toHaveCount(1);
+      await expect(main.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
+      if (ancho === 'cel') await expect(page.getByRole('button', { name: 'Cerrar tus avisos' })).toBeVisible();
+      await revisarAccesibilidad(page);
+      await visit(page, '/avisos');
+      await expect(main.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
+      // En computadora la campana sigue al final del título; en celular, en su lugar está la ✕.
+      await expect(page.getByRole(ancho === 'compu' ? 'button' : 'link', { name: 'Tus avisos', exact: true }).filter({ visible: true })).toHaveCount(ancho === 'compu' ? 1 : 0);
+      await main.getByRole('link', { name: /Te quedan 2 clases/ }).click();
+      await expect(page).toHaveURL(/\/paquetes$/);
+    });
+
+    if (ancho === 'cel') {
+      test('«Elegir qué me avisan» lleva a elegir; la ✕ sin venir de la campana va a Reservar', async ({ page }) => {
+        await visit(page, '/avisos');
+        await expect(page.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
+        await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page).not.toHaveURL(/\/avisos$/);
+      });
+    }
+  });
+}

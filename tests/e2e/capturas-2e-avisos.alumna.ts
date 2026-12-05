@@ -2,7 +2,8 @@ import { expect, test, type Browser, type Page, type TestInfo } from '@playwrigh
 import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, visit } from './alumna-helpers';
 
 // Capturas de la campana en las cuatro pestañas y de la bandeja de computadora (2e-avisos, tarea 17), para compararlas
-// con su dibujo (`_local-r4-compartidas.html`, pantallas 3, 4 y 7, y `_local-2f-pantallas.html`, `camp-pc`). Solo con
+// con su dibujo (`_local-r4-compartidas.html`, pantallas 3, 4 y 7, y `_local-2f-pantallas.html`, `camp-pc`), y de Tus
+// avisos (tarea 18: `avisos-cel` y `avpc-a` de `_local-2f-pantallas.html`). Solo con
 // CAPTURAS=1: así el servidor también prepara las alumnas `cap2e-*` (scripts/e2e-prepare.ts), con los avisos del dibujo.
 // Quedan en fidelidad/alumna/ (no va a git). Computadora a 1280 × 800, como la página del dibujo. CAP_PREFIJO antepone
 // algo al nombre (p. ej. «antes-» para comparar con lo de antes de un cambio).
@@ -26,6 +27,13 @@ async function foto(page: Page, nombre: string, esperar = true) {
   if (esperar) await quieta(page);
   const ancho = esComputadora(page) ? 'computadora' : 'celular';
   await page.screenshot({ path: `fidelidad/alumna/${ancho}/2e-avisos-${PREFIJO}${nombre}.png` });
+}
+
+/** Lo de hasta abajo (la captura completa deja la barra fija a media página): para ver que no quede hueco. */
+async function fotoAbajo(page: Page, nombre: string) {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await foto(page, nombre, false);
+  await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 /** Una página nueva con la alumna adentro (entra con su código), al ancho del proyecto (1280 × 800 en computadora). */
@@ -94,6 +102,55 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(page, 'bandeja-nuevos');
       // Al pasar el cursor por la campana cerrada (arena) y la campana abierta (carbón) ya salen en las de arriba.
       await page.close();
+    });
+  });
+}
+
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`capturas de Tus avisos (${ancho})`, () => {
+    test('con dos nuevos, todo visto, ninguno, cargando y con error', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Otro ancho');
+      // Su propia alumna: la de la campana ya dejó vistos los suyos en computadora.
+      const page = await como(browser, info, `cap2e-pagina-${ancho}@prueba.mx`);
+
+      if (ancho === 'cel') {
+        // Cargando: las acciones se quedan esperando (el esqueleto sale después del primer segundo); al cortarlas, el
+        // error. Cortarlas antes de llegar al servidor no marca nada: después sigue con sus dos nuevos.
+        const detenidas: (() => void)[] = [];
+        await page.route('**/*', async (route) => {
+          const r = route.request();
+          if (r.method() === 'POST' && r.headers()['next-action']) {
+            await new Promise<void>((ok) => detenidas.push(ok));
+            await route.abort();
+          } else await route.fallback();
+        });
+        await visit(page, '/avisos');
+        await expect(page.getByText('Cargando tus avisos…')).toBeAttached();
+        await foto(page, 'pagina-cargando');
+        for (const soltar of detenidas.splice(0)) soltar();
+        await expect(page.getByRole('alert').filter({ hasText: 'No pudimos cargar tus avisos.' })).toBeVisible();
+        await foto(page, 'pagina-error');
+        await page.unroute('**/*');
+      }
+
+      // Con dos nuevos (la primera vez que se abre de verdad: después ya quedan vistos). «-abajo»: sin hueco abajo.
+      await visit(page, '/avisos');
+      await expect(page.getByRole('main').getByRole('region', { name: 'Nuevos' })).toBeVisible();
+      await foto(page, 'pagina-nuevos');
+      await fotoAbajo(page, 'pagina-nuevos-abajo');
+      await visit(page, '/avisos');
+      await expect(page.getByRole('main').getByRole('region', { name: 'Ya los viste' })).toBeVisible();
+      await foto(page, 'pagina-vistos');
+      await fotoAbajo(page, 'pagina-vistos-abajo');
+      await page.close();
+
+      if (ancho === 'cel') {
+        const otra = await como(browser, info, 'cap2e-ninguno-cel@prueba.mx');
+        await visit(otra, '/avisos');
+        await expect(otra.getByText('Aquí llegan tus avisos.')).toBeVisible();
+        await foto(otra, 'pagina-ninguno');
+        await otra.close();
+      }
     });
   });
 }

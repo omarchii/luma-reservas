@@ -465,3 +465,13 @@
     animation: none;
   }
 }
+
+/* Tus avisos en celular crece desde la ✕, donde estaba la campana (`.entra .ln.av-crece .avc-p` de mas-comp.css: `l-crece`,
+   .5 s). El dibujo pone el origen en `calc(100% - 46px) -30px` de su `.pag` (24 px a los lados, la campana en la
+   cabecera); aquí el bloque empieza 44 px abajo del centro de la ✕ y termina 20 px a su derecha. La cabecera no crece. */
+@media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  .a-crece-pagina {
+    transform-origin: calc(100% - 20px) -44px;
+    animation: a-crece 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}

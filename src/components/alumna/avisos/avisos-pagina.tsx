@@ -1,0 +1,78 @@
+'use client';
+
+import { Bell } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
+import { Bandeja } from '@/components/alumna/avisos/bandeja';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
+import { aButton } from '@/components/alumna/button';
+import { CabeceraCel } from '@/components/alumna/cabecera-cel';
+import { ET } from '@/components/alumna/et';
+import { AppColumns } from '@/components/alumna/shell';
+import { aTextLink } from '@/components/alumna/text-link';
+import { useDesktop } from '@/components/alumna/use-desktop';
+import { cn } from '@/lib/utils';
+
+const cuantos = (n: number) => `${n} ${n === 1 ? 'nuevo' : 'nuevos'}`;
+
+/**
+ * `/avisos` y `/cuenta/avisos` (spec 2A, sección 5, aprobado el 2026-12-05). En computadora las dos son la misma
+ * página: la bandeja al centro y «Qué te avisamos» (`elegir`) a la derecha. En celular, `/avisos` es solo la bandeja y
+ * `/cuenta/avisos` solo elegir (`cabeceraElegir` y `elegir`). La bandeja marca todo visto cuando se ve: siempre en
+ * `/avisos`; en `/cuenta/avisos`, solo en computadora (en celular no se pinta).
+ * Lo que pinta: `PINTA.avcel2f` (celular) y `PINTA.avpc` con `f: 'una'` (computadora) de mas-2f.js.
+ */
+export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandeja' | 'elegir'; elegir?: React.ReactNode; cabeceraElegir?: React.ReactNode }) {
+  const desktop = useDesktop();
+  const { unread } = useAvisos();
+  // «N nuevos» sale desde el principio con el número de la campana; luego, el de la respuesta.
+  const [nuevos, setNuevos] = useState(unread);
+  const conBandeja = vista === 'bandeja' || desktop === true;
+
+  const bandeja = (
+    <div className={cn('flex-col gap-[22px]', vista === 'elegir' ? 'hidden lg:flex' : 'flex')}>
+      {vista === 'bandeja' ? <CabeceraCel cerrar /> : null}
+      {/* `.avc-p`: 22 px entre partes en celular; en computadora, los 24 de la columna. En celular crece desde la ✕. */}
+      <div className={cn('flex flex-col gap-[22px] lg:gap-6', vista === 'bandeja' && 'a-crece-pagina')}>
+        {/* Computadora: `.pc-tit` (el título con la campana al final del renglón). Celular: `.tit` con 6 px. */}
+        <header className="flex flex-col gap-1.5 lg:flex-row lg:items-end lg:justify-between lg:gap-4">
+          <div className="flex flex-col gap-1.5 lg:gap-2">
+            {/* «Cuenta» es `.lnk`: 44 px de alto, sin mayúsculas, en carbón. */}
+            <p className={cn(ET, 'hidden whitespace-pre lg:flex lg:items-center')}>
+              <Link href="/cuenta" className={cn(aTextLink, 'tracking-normal normal-case')}>
+                Cuenta
+              </Link>
+              {' · Avisos'}
+            </p>
+            {nuevos ? <p className={cn(ET, 'lg:hidden')}>{cuantos(nuevos)}</p> : null}
+            <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">Tus avisos</h1>
+          </div>
+          <CampanaPc />
+        </header>
+        {/* `.f2-nn`: 12 px más pegado al título y 8 a la bandeja. */}
+        {nuevos ? <p className="-mt-3 -mb-2 hidden text-sm leading-[1.45] text-(--a-txt2) lg:block">{cuantos(nuevos)}</p> : null}
+        {conBandeja ? <Bandeja marcar onNuevos={setNuevos} /> : null}
+        {/* `btn sec w`: de contorno, a lo ancho, con la campana de 16. */}
+        <Link href="/cuenta/avisos" className={cn(aButton({ variant: 'outline', block: true }), '[&_svg]:size-4 lg:hidden')}>
+          <Bell aria-hidden strokeWidth={1.6} />
+          Elegir qué me avisan
+        </Link>
+      </div>
+    </div>
+  );
+
+  const derecha = (
+    <div className={cn('flex-col gap-[22px] lg:gap-2.5', vista === 'bandeja' ? 'hidden lg:flex' : 'flex')}>
+      {vista === 'elegir' ? <div className="lg:hidden">{cabeceraElegir}</div> : null}
+      <p className={cn(ET, 'hidden lg:block')}>Qué te avisamos</p>
+      {elegir}
+    </div>
+  );
+
+  return (
+    <AppColumns rail={derecha} railLabel="Qué te avisamos" railDesktopOnly={vista === 'bandeja'} soloRailEnCelular={vista === 'elegir'}>
+      {bandeja}
+    </AppColumns>
+  );
+}
