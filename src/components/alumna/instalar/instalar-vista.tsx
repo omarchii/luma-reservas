@@ -187,7 +187,8 @@ function YaInstalada() {
 /** `instpc` del dibujo: el mismo QR de Tu cuenta, al centro. */
 function EnComputadora({ host, qr }: { host: string; qr: string }) {
   return (
-    <main className="grid flex-1 place-items-center px-10 py-10">
+    // `.ln.pc .pag` (24 arriba, 72 abajo) con `.f2-insp-m` centrado: la tarjeta queda 24 px más arriba que con 40 y 40.
+    <main className="grid flex-1 place-items-center px-10 pt-6 pb-[72px]">
       <section aria-labelledby="instalar-t" className="flex max-w-[760px] items-center gap-10 rounded-[24px] bg-(--a-card) p-10 shadow-(--a-card-shadow)">
         <div data-qr className="size-[220px] shrink-0 rounded-[24px] bg-background p-3.5 text-ink [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: qr }} />
         <div className="flex flex-col gap-3">

@@ -179,6 +179,8 @@ test.describe('con cuenta', () => {
 // instalada en computadora (el `main` de 560 px, centrado).
 test.describe('capturas', () => {
   test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
+  // A tamaño real (390 px de ancho en celular), como las del dibujo.
+  test.use({ deviceScaleFactor: 1 });
   test.beforeEach(async ({ page }) => {
     if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 800 });
   });
