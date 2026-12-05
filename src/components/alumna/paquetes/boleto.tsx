@@ -1,6 +1,6 @@
 import { Calendar, ChevronRight, Layers, Menu } from 'lucide-react';
-import { Copo } from '../copo';
 import Link from 'next/link';
+import { Copo } from '@/components/alumna/copo';
 import { ANotice } from '@/components/alumna/notice';
 import type { TuPaqueteVista } from '@/lib/alumna/tu-paquete';
 import { cn } from '@/lib/utils';

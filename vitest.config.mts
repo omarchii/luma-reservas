@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   test: {
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.{ts,tsx}'],
     // Las de Postgres real van aparte (pnpm test:pg): arrancan un servidor de verdad.
     exclude: ['tests/pg/**', 'node_modules/**'],
     globalSetup: ['tests/helpers/global-setup.ts'],
