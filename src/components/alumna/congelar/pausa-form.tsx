@@ -118,7 +118,20 @@ const SACUDE: Keyframe[] = [
  * Congela tu paquete: el formulario (H14). `onEnviando(true)` al mandar, para que la página diga «Solicitud enviada.»
  * cuando la acción la vuelva a pedir con la solicitud en revisión; `onEnviando(false)` si no se mandó.
  */
-export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCongelable; today: string; pausaDiasMax: number; onEnviando: (si: boolean) => void }) {
+export function PausaForm({
+  p,
+  today,
+  pausaDiasMax,
+  onEnviando,
+  onTocar,
+}: {
+  p: PaqueteCongelable;
+  today: string;
+  pausaDiasMax: number;
+  onEnviando: (si: boolean) => void;
+  /** Tocó un motivo o un día: quien la pinta cierra el aviso de «listo», que en celular taparía el resumen fijo. */
+  onTocar?: () => void;
+}) {
   const router = useRouter();
   const [motivo, setMotivo] = useState<FreezeReason | null>(null);
   const [nota, setNota] = useState('');
@@ -149,6 +162,7 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
   }
 
   function tocar(d: string) {
+    onTocar?.();
     const r = tocarDia(sel, d, lim);
     setSel(r.sel);
     setAlerta(r.alerta);
@@ -229,6 +243,7 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
                 value={m.value}
                 checked={motivo === m.value}
                 onChange={() => {
+                  onTocar?.();
                   setMotivo(m.value);
                   setFalla(null);
                 }}
