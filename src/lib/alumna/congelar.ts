@@ -6,7 +6,7 @@ import { loadPackages } from '@/lib/booking/core';
 import { enFila, liftPreview, paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
 import { FREEZE_REASONS, effectiveSpan, liftFreeze, requestFreeze, topeAlQuitar, withdrawFreeze, type FreezeReason, type LiftResult } from '@/lib/booking/freeze';
 import { getBookingRules } from '@/lib/booking/rules';
-import { addDays, studioDate, studioTime } from '@/lib/booking/time';
+import { addDays, isRealDate, studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid, parseInput } from '@/lib/validation';
 import type { ReservaEnPausa } from './pausa';
@@ -241,7 +241,9 @@ const pedirSchema = z.object({
 });
 const requestSchema = z.object({ requestId: z.string({ error: 'No encontramos esa solicitud.' }) });
 /** `expectedExpiry`: la fecha que le dijo la ventana (`venceSiQuita`). */
-const quitarSchema = requestSchema.extend({ expectedExpiry: z.string({ error: 'No encontramos esa solicitud.' }).optional() });
+const quitarSchema = requestSchema.extend({
+  expectedExpiry: z.string({ error: 'No encontramos esa solicitud.' }).refine(isRealDate, { error: 'No encontramos esa solicitud.' }).optional(),
+});
 
 /** «Enviar solicitud». Las reglas son las del 2a (`requestFreeze`). */
 export async function pedirPausa(db: Db, studentId: string, raw: unknown, now: Date) {

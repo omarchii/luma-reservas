@@ -239,6 +239,51 @@ export function apartadosPorPaquete(
   return tomarApartados(packages, usedByDate, holdDates, rules, today, bookedDates).apartados;
 }
 
+/**
+ * Regla 1 con el tope de «Quitar la pausa» (decidido por el usuario el 2026-12-04): el vencimiento más temprano que
+ * puede tener `leaderId` sin que un lugar apartado a un paquete en fila detrás de él (directo o a través de otro, por
+ * `followsId`) quede fuera cuando `acomodarFila` recorra la fila. Usa la misma cuenta: `filaFechas` con las clases
+ * reservadas de la fila (`bookedDates`, que ya la detienen; las ofertas no). Prueba día por día hacia atrás desde su
+ * vencimiento de ahora, sin bajar de hoy, y se queda con el último que todavía los cubre a todos: así cualquier
+ * vencimiento entre ese y el de ahora también los cubre. null si no hay ninguno, o si ni con el de ahora quedan cubiertos.
+ */
+export function topeFila(
+  packages: PackageView[],
+  leaderId: string,
+  apartados: { date: string; packageId: string | null }[],
+  today: string,
+  bookedDates: Record<string, string[]> = {},
+): string | null {
+  const byId = new Map(packages.map((p) => [p.id, p]));
+  const leader = byId.get(leaderId);
+  if (!leader) return null;
+  const detras = (id: string): boolean => {
+    const seen = new Set<string>();
+    for (let p = byId.get(id); p?.followsId && !seen.has(p.id); p = byId.get(p.followsId)) {
+      seen.add(p.id);
+      if (p.followsId === leaderId) return true;
+    }
+    return false;
+  };
+  const suyos = apartados.filter((a): a is { date: string; packageId: string } => {
+    const p = a.packageId ? byId.get(a.packageId) : undefined;
+    return !!p && enFila(p, today) && detras(p.id);
+  });
+  if (suyos.length === 0) return null;
+  const cubre = (expiresOn: string) => {
+    const view = packages.map((p) => (p.id === leaderId ? { ...p, expiresOn } : p));
+    const fechas = filaFechas(view, today, bookedDates);
+    return suyos.every((a) => {
+      const f = fechas.find((x) => x.id === a.packageId) ?? byId.get(a.packageId)!;
+      return f.startsOn <= a.date && a.date <= f.expiresOn;
+    });
+  };
+  if (!cubre(leader.expiresOn)) return null;
+  let tope = leader.expiresOn;
+  while (tope > today && cubre(addDays(tope, -1))) tope = addDays(tope, -1);
+  return tope;
+}
+
 export type BookingWindow ='abierta' | 'aun_no' | 'cerrada';
 
 /** Regla 3: se abre N días de calendario antes y se cierra M minutos antes de empezar. */

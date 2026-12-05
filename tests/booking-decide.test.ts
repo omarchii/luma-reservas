@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptProblem, apartadosPorPaquete, bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, fueraDelPaquete, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
+import { acceptProblem, apartadosPorPaquete, bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, fueraDelPaquete, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, topeFila, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -120,6 +120,18 @@ describe('lista de espera (regla 7)', () => {
         { date: '2026-11-22', packageId: null },
       ]);
       expect(apartadosPorPaquete([corto], {}, [], R, HOY)).toEqual([]);
+    });
+
+    it('con el Ilimitado: una oferta por día; la segunda del mismo día va al de clases', () => {
+      const ili = pkg({ id: 'i', classes: null, balance: 0, expiresOn: '2026-11-25' });
+      const doce = pkg({ id: 'd', balance: 3, expiresOn: '2026-12-15' });
+      expect(apartadosPorPaquete([ili, doce], {}, ['2026-11-21', '2026-11-21', '2026-11-22'], R, HOY)).toEqual([
+        { date: '2026-11-21', packageId: 'i' },
+        { date: '2026-11-21', packageId: 'd' },
+        { date: '2026-11-22', packageId: 'i' },
+      ]);
+      // Si ese día ya tiene su clase del Ilimitado, la oferta va al otro.
+      expect(apartadosPorPaquete([ili, doce], { '2026-11-21': { i: 1 } }, ['2026-11-21'], R, HOY)).toEqual([{ date: '2026-11-21', packageId: 'd' }]);
     });
 
     it('sin ofertas es lo mismo que pickPackage', () => {
@@ -306,6 +318,34 @@ describe('quitar la pausa (regla 8, H1)', () => {
 
   it('si ya terminó, no regresa nada', () => {
     expect(liftPreview(p, pausa, '2026-12-06')).toEqual({ newExpiry: '2026-12-28', dias: 0, entera: false });
+  });
+
+  describe('el tope por los lugares apartados a la fila de detrás (topeFila)', () => {
+    const HOY = '2026-12-09';
+    // A, en pausa, vence el 16 de diciembre; B lo espera (17 dic al 16 ene) y C espera a B (17 ene al 16 feb).
+    const A = pkg({ id: 'A', startsOn: '2026-11-11', expiresOn: '2026-12-16', balance: 5 });
+    const B = pkg({ id: 'B', startsOn: '2026-12-17', expiresOn: '2027-01-16', balance: 12, followsId: 'A', validityDays: 30 });
+    const C = pkg({ id: 'C', startsOn: '2027-01-17', expiresOn: '2027-02-16', balance: 12, followsId: 'B', validityDays: 30 });
+
+    it('el de la fila tiene que seguir cubriendo su lugar: A vence a lo más tan pronto como lo permita', () => {
+      expect(topeFila([A, B], 'A', [{ date: '2027-01-15', packageId: 'B' }], HOY)).toBe('2026-12-15');
+      expect(topeFila([A, B], 'A', [{ date: '2027-01-16', packageId: 'B' }], HOY)).toBe('2026-12-16');
+    });
+
+    it('también a través de otro de la fila (C espera a B, que espera a A)', () => {
+      expect(topeFila([A, B, C], 'A', [{ date: '2027-02-14', packageId: 'C' }], HOY)).toBe('2026-12-14');
+    });
+
+    it('sin lugares en la fila de detrás, o de otro paquete, no pone tope', () => {
+      expect(topeFila([A, B], 'A', [], HOY)).toBeNull();
+      expect(topeFila([A, B], 'A', [{ date: '2026-12-14', packageId: 'A' }, { date: '2026-12-20', packageId: null }], HOY)).toBeNull();
+      const otro = pkg({ id: 'O', startsOn: '2026-12-20', expiresOn: '2027-01-19', followsId: 'X' });
+      expect(topeFila([A, B, otro], 'A', [{ date: '2027-01-18', packageId: 'O' }], HOY)).toBeNull();
+    });
+
+    it('un lugar cerca del inicio del de la fila no lo detiene: puede regresar hasta hoy', () => {
+      expect(topeFila([A, B], 'A', [{ date: '2026-12-20', packageId: 'B' }], HOY)).toBe(HOY);
+    });
   });
 
   describe('con el tope de su última clase en pie (decidido por el usuario el 2026-12-04)', () => {

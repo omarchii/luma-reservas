@@ -4,7 +4,7 @@ import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } f
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { HOLDING, addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, usedThatDay, type BookingActor, type StudioActor } from './core';
-import { REASON_NOTE_MAX, acceptProblem, apartadosPorPaquete, freezeProblem, liftPreview, pausedDays, spanDays } from './decide';
+import { REASON_NOTE_MAX, acceptProblem, apartadosPorPaquete, freezeProblem, liftPreview, pausedDays, spanDays, topeFila } from './decide';
 import { acomodarFila, enFila, fechasEnFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers } from './offers';
@@ -110,6 +110,9 @@ const NOT_LIFTABLE = 'Esa pausa ya no está en curso.';
  *   reparto de la lista de espera (`apartadosPorPaquete`, el mismo de `pickPackageAfterHolds`), con los paquetes como
  *   están ahora, todavía en pausa, que es como se decidió ofrecérselo. Así, al quitar la pausa, todavía lo puede tomar.
  *   Si lo deja pasar, se queda con esos días.
+ * - Un lugar apartado a un paquete en fila detrás de este tampoco debe quedar fuera cuando la fila se recorra con el
+ *   vencimiento nuevo (`topeFila`, con la misma cuenta que `acomodarFila`). Las clases reservadas de la fila no hace
+ *   falta contarlas: `filaFechas` ya las cubre al recorrerla.
  * Solo puede atrasar el vencimiento nuevo, y `liftPreview` nunca lo deja pasar del que tiene con la pausa puesta.
  */
 export async function topeAlQuitar(db: DbOrTx, studentId: string, packageId: string, now: Date): Promise<string | null> {
@@ -132,10 +135,34 @@ export async function topeAlQuitar(db: DbOrTx, studentId: string, packageId: str
   const dates = holds.map((h) => h.localDate);
   const usedByDate: Record<string, Record<string, number>> = {};
   for (const d of new Set(dates)) usedByDate[d] = await usedThatDay(db, studentId, d, rules);
-  for (const a of apartadosPorPaquete(pkgs, usedByDate, dates, rules, today, await fechasEnFila(db, studentId, pkgs, today))) {
-    if (a.packageId === packageId && (!tope || a.date > tope)) tope = a.date;
+  const booked = await fechasEnFila(db, studentId, pkgs, today);
+  const apartados = apartadosPorPaquete(pkgs, usedByDate, dates, rules, today, booked);
+  for (const d of [...apartados.filter((a) => a.packageId === packageId).map((a) => a.date), topeFila(pkgs, packageId, apartados, today, booked)]) {
+    if (d && (!tope || d > tope)) tope = d;
   }
   return tope;
+}
+
+/** Las clases que todavía no empiezan donde la alumna espera o tiene un lugar apartado: ahí se le puede ofrecer uno. */
+async function clasesEnEspera(tx: Tx, studentId: string, now: Date): Promise<string[]> {
+  const rows = await tx
+    .select({ classId: waitlistEntry.classId })
+    .from(waitlistEntry)
+    .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
+    .where(and(eq(waitlistEntry.studentId, studentId), inArray(waitlistEntry.status, ['esperando', 'ofrecida']), gt(classSession.startsAt, now)));
+  return rows.map((r) => r.classId);
+}
+
+/**
+ * Entre la lectura de qué clases bloquear y el bloqueo de la alumna apareció algo en una clase sin bloquear.
+ * Lleva el código de Postgres «no se pudieron ordenar» (40001): `inBookingTx` deshace todo y vuelve a empezar.
+ */
+class LockSetChanged extends Error {
+  readonly code = '40001';
+  constructor() {
+    super('Cambiaron las clases de la alumna mientras se bloqueaban.');
+    this.name = 'LockSetChanged';
+  }
 }
 
 /** Lo que devuelve «Quitar la pausa». `fecha_cambio`: la fecha que vio ya no es la que quedaría; no se quitó nada. */
@@ -148,7 +175,9 @@ export type LiftResult = { ok: true; newExpiry: string } | { ok: false; reason: 
  * o lugar que le aparta la lista de espera (el tope, `topeAlQuitar`, decidido por el usuario el 2026-12-04): ninguna
  * reservada queda fuera. Cuenta como usada (H1). Las clases que canceló la pausa no vuelven solas, y no deja aviso en la
  * bandeja: lo hizo ella. Con la alumna bloqueada: tocar dos veces la mueve una vez. El paquete que espera en fila detrás
- * se adelanta con el vencimiento (regla 1).
+ * se adelanta con el vencimiento (regla 1). Bloquea antes las clases donde espera o tiene un lugar apartado (como
+ * `resolveFreeze`): una oferta se hace siempre con su clase bloqueada, así que la que llega a la vez ya está (y cuenta
+ * para el tope) o espera a que esto termine y ve el vencimiento nuevo.
  * `expectedExpiry`: la fecha que le dijo la ventana (`venceSiQuita`). Si ya no es la que quedaría (reservó en otra
  * pestaña mientras tanto), no se quita nada y se devuelve la nueva (`fecha_cambio`, decidido por el usuario el
  * 2026-12-04): la ventana se la enseña y ella confirma otra vez. Sin ella (el equipo) no se compara.
@@ -162,7 +191,12 @@ export async function liftFreeze(
   assertActsFor(actor, input.studentId, NOT_LIFTABLE);
   const today = studioDate(now);
   return inBookingTx(db, async (tx): Promise<LiftResult> => {
+    // Las clases, antes que a la alumna (el orden de siempre): una lectura sin bloqueo que se comprueba abajo.
+    const classes = await lockClasses(tx, await clasesEnEspera(tx, input.studentId, now));
     await lockStudent(tx, input.studentId);
+    // Ya con ella bloqueada nadie la anota en otra lista (`joinWaitlist` también la bloquea): si apareció una en una
+    // clase sin bloquear, se vuelve a empezar.
+    if ((await clasesEnEspera(tx, input.studentId, now)).some((id) => !classes.has(id))) throw new LockSetChanged();
     // Solo lo que usa: el texto de «Otro» (`reasonNote`) puede traer algo de salud y aquí no hace falta.
     const [req] = isUuid(input.requestId)
       ? await tx
@@ -214,18 +248,6 @@ async function liveInSpan(tx: Tx, studentId: string, span: { from: string; to: s
     .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
     .where(and(eq(waitlistEntry.studentId, studentId), inArray(waitlistEntry.status, ['esperando', 'ofrecida']), inSpan));
   return { bookings, entries };
-}
-
-/**
- * Entre la lectura de qué clases bloquear y el bloqueo de la alumna apareció algo en una clase sin bloquear.
- * Lleva el código de Postgres «no se pudieron ordenar» (40001): `inBookingTx` deshace todo y vuelve a empezar.
- */
-class LockSetChanged extends Error {
-  readonly code = '40001';
-  constructor() {
-    super('Cambiaron las clases de la pausa mientras se aceptaba.');
-    this.name = 'LockSetChanged';
-  }
 }
 
 /**

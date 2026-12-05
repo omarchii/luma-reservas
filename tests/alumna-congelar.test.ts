@@ -314,6 +314,17 @@ describe('quitar la pausa desde la app', () => {
     expect(await quitarPausa(db, sofia, { requestId: r.requestId, expectedExpiry: '2026-12-23' }, NOW)).toEqual({ ok: true, newExpiry: '2026-12-23' });
   });
 
+  it('una fecha que no es fecha no se acepta y el mensaje no la repite', async () => {
+    const r = await pedir();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    for (const expectedExpiry of ['mañana <b>', '2026-02-30', '2026-12-3', 20261223]) {
+      const err = await quitarPausa(db, sofia, { requestId: r.requestId, expectedExpiry }, NOW).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UserFacingError);
+      expect((err as Error).message).toBe('No encontramos esa solicitud.');
+    }
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toMatchObject({ estado: 'pausa' });
+  });
+
   it('sin datos o con una que no es suya, lo dice en español', async () => {
     await expect(quitarPausa(db, sofia, {}, NOW)).rejects.toThrow('No encontramos esa solicitud.');
     await expect(quitarPausa(db, sofia, { requestId: '00000000-0000-4000-8000-000000000000' }, NOW)).rejects.toThrow('Esa pausa ya no está en curso.');
