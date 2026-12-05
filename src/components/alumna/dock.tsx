@@ -2,18 +2,20 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { MAIN_NAV, isCurrent } from '@/lib/alumna/menu';
+import { MAIN_NAV, conBarra, isCurrent } from '@/lib/alumna/menu';
 import { cn } from '@/lib/utils';
 
 /**
  * La barra de abajo del celular, como se cerró (`.dock` de linea.css con fondo igual a la pantalla, orilla en línea
  * y la sección abierta marcada): cuatro secciones; la abierta en arena y en negrita. El espacio que ocupa lo deja el
- * contenido con --a-bottom (src/app/alumna/alumna.css).
+ * contenido con --a-bottom (src/app/alumna/alumna.css), que solo vale mientras la barra está (`data-alumna-dock`).
+ * Una tarea con su propia salida (Congelar, cambiar de clase) no la lleva, como el dibujo (`conBarra`, 2026-12-05).
  */
 export function Dock() {
   const pathname = usePathname();
+  if (!conBarra(pathname)) return null;
   return (
-    <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-(--a-hair) bg-background px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] lg:hidden">
+    <nav data-alumna-dock aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-(--a-hair) bg-background px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+14px)] lg:hidden">
       {MAIN_NAV.map(({ href, label, icon: Icon, also }) => {
         const on = isCurrent(pathname, { href, also });
         return (

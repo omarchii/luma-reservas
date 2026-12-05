@@ -34,6 +34,18 @@ export function isCurrent(pathname: string, item: { href: string; also?: string[
   return own || (item.also ?? []).some(under);
 }
 
+/**
+ * Las tareas con su propia salida van sin la barra de abajo del celular, como el dibujo (decidido por el usuario el
+ * 2026-12-05): Congelar (sale con «Regresar a Mis clases» y fija abajo el resumen y «Enviar solicitud») y cambiar de
+ * clase, sus dos pasos (sale con «No cambiar»).
+ */
+const SIN_BARRA = ['/congelar', '/mis-clases/cambiar'];
+
+/** ¿Lleva esta pantalla la barra de abajo del celular? */
+export function conBarra(pathname: string): boolean {
+  return !SIN_BARRA.some((base) => pathname === base || pathname.startsWith(`${base}/`));
+}
+
 export type MenuGroup = 'tu' | 'compras' | 'compartir' | 'ayuda';
 
 export type MenuItem = {

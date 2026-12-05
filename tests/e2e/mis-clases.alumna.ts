@@ -331,8 +331,18 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
       // Tocar una clase lleva al paso 2, no a Elegir lugar del 2c; su clase de ahora no se puede tocar.
       await expect(page.getByRole('main').locator('a[href^="/clase/"]')).toHaveCount(0);
+      // Aquí no reserva: cada clase dice «Elegir» (y «Elegida» la que eligió), también para el lector de pantalla
+      // (decidido por el usuario el 2026-12-05).
+      const clases = page.getByRole('main').locator('a[href^="/mis-clases/cambiar/"]');
+      await expect(clases.first()).toHaveAccessibleName(/\. Elegir$/);
+      await expect(page.getByRole('main').getByRole('link', { name: /Reservar$/ })).toHaveCount(0);
+      if (esComputadora(page)) await expect(clases.filter({ visible: true }).first()).toContainText('Elegir');
+      // En celular, sin la barra de abajo: sale con «No cambiar» (D1, decidido por el usuario el 2026-12-05).
+      else await expect(page.getByRole('navigation', { name: 'Secciones' })).toHaveCount(0);
       await revisarAccesibilidad(page);
       await elegirClase(page);
+      if (esComputadora(page)) await expect(page.getByRole('main').getByText('Elegida', { exact: true }).filter({ visible: true })).toBeVisible();
+      else await expect(page.getByRole('navigation', { name: 'Secciones' })).toHaveCount(0);
       const p = nuevaClase(page);
       await expect(p.getByRole('heading', { name: /^Elige tu lugar\.?$/ })).toBeVisible();
       await expect(p.getByText(/^En lugar de tu clase del \S+ \d+ · \d+:\d\d [AP]M$/)).toBeVisible();

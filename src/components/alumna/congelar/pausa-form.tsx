@@ -286,11 +286,20 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
         </section>
 
         {/*
-          «Tu solicitud». Celular (`.pie` con `.d2-res-c`): debajo de las fechas, el resumen en su tarjeta (o el aviso si
-          tocó un día que no se puede), el botón y su renglón. Computadora (`.d2-u3`): a la derecha, tras una línea fina,
-          con el botón abajo. Una sola pieza para los dos anchos: el botón y su aviso no se repiten.
+          «Tu solicitud». Celular (`.pie.pv-fijo` con `.d2-res-c`): fijo abajo, siempre a la vista mientras elige (sin la
+          barra de abajo, decidido por el usuario el 2026-12-05): el resumen en su tarjeta (o el aviso si tocó un día que
+          no se puede), el botón y su renglón, sobre un degradado del fondo (`margin: auto -l-m 0`, `padding: 16px l-m
+          20px`). Al final de la página queda pegado abajo: la columna no deja su aire (`-mb-8`). Computadora (`.d2-u3`):
+          a la derecha, tras una línea fina, con el botón abajo. Una sola pieza para los dos anchos: el botón y su aviso
+          no se repiten.
         */}
-        <div className="flex flex-col items-center gap-2 lg:items-stretch lg:gap-3.5 lg:self-stretch lg:border-l lg:border-(--a-hair) lg:pl-8">
+        <div
+          data-pie-fijo
+          className={cn(
+            'flex flex-col items-center gap-2 lg:items-stretch lg:gap-3.5 lg:self-stretch lg:border-l lg:border-(--a-hair) lg:pl-8',
+            'max-lg:sticky max-lg:bottom-0 max-lg:z-[4] max-lg:-mx-5 max-lg:-mb-8 max-lg:bg-[linear-gradient(180deg,transparent,var(--background)_16px)] max-lg:px-5 max-lg:pt-4 max-lg:pb-[calc(20px+env(safe-area-inset-bottom))]',
+          )}
+        >
           <p className={cn(ET, 'hidden lg:block')}>Tu solicitud</p>
           <div
             ref={resCel}

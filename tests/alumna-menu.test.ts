@@ -1,6 +1,6 @@
 import { Bell, User } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_NAV, MAIN_NAV, NAV, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
+import { ACCOUNT_NAV, MAIN_NAV, NAV, conBarra, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
 
 const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
 
@@ -36,6 +36,11 @@ describe('la barra principal', () => {
   ])('en %s se enciende %s', (pathname, href) => {
     const on = [...NAV, ACCOUNT_NAV].filter((item) => isCurrent(pathname, item)).map((item) => item.href);
     expect(on).toEqual([href]);
+  });
+
+  it('Congelar y cambiar de clase van sin la barra de abajo; lo demás, con ella (2026-12-05)', () => {
+    for (const p of ['/congelar', '/mis-clases/cambiar/8f0c', '/mis-clases/cambiar/8f0c/9a1d']) expect(conBarra(p), p).toBe(false);
+    for (const p of ['/', '/clase/8f0c', '/mis-clases', '/mis-clases/camino', '/paquetes', '/cuenta', '/congelarla', '/mis-clases/cambiarla']) expect(conBarra(p), p).toBe(true);
   });
 
   it('una dirección parecida no enciende nada', () => {
