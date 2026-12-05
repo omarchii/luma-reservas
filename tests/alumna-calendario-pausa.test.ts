@@ -120,15 +120,25 @@ describe('congelar: el calendario', () => {
     expect(mesesComputadora(null, { ...LIM, today: '2026-12-20', expiresOn: '2026-12-31' })).toEqual(['2026-12']);
     // Hoy 5 de diciembre y vence el 4 de enero: del 1 al 4 de enero también se pueden elegir.
     expect(mesesComputadora(null, { today: '2026-12-05', expiresOn: '2027-01-04', diasQuedan: 15 })).toEqual(['2026-12', '2027-01']);
-    // Con un primer día cuyo tope no cruza, solo el mes de hoy.
-    expect(mesesComputadora({ from: '2026-12-08', to: null }, { today: '2026-12-05', expiresOn: '2027-01-04', diasQuedan: 15 })).toEqual(['2026-12']);
+  });
+  it('computadora y celular: elegir un día nunca quita meses ni semanas', () => {
+    // Vence el 4 de enero: enero sale desde el principio y no se pierde al elegir el 8 de diciembre (su tope, el 22, no cruza).
+    const lim = { today: '2026-12-05', expiresOn: '2027-01-04', diasQuedan: 15 };
+    const antes = mesesComputadora(null, lim);
+    expect(antes).toEqual(['2026-12', '2027-01']);
+    expect(mesesComputadora({ from: '2026-12-08', to: null }, lim)).toEqual(antes);
+    expect(mesesComputadora({ from: '2026-12-08', to: '2026-12-10' }, lim)).toEqual(antes);
+    const sem = diasCelular(null, lim).length;
+    expect(diasCelular({ from: '2026-12-08', to: null }, lim)).toHaveLength(sem);
+    expect(diasCelular({ from: '2026-12-08', to: '2026-12-10' }, lim)).toHaveLength(sem);
   });
   it('computadora: un paquete de 45 días, y un primer día al final del mes siguiente (el tope cruza a un tercer mes)', () => {
     const lim = { today: '2026-12-05', expiresOn: '2027-01-19', diasQuedan: 15 };
     expect(mesesComputadora(null, lim)).toEqual(['2026-12', '2027-01']);
     const largo = { today: '2026-12-05', expiresOn: '2027-01-31', diasQuedan: 15 };
     expect(mesesComputadora({ from: '2027-01-30', to: null }, largo)).toEqual(['2026-12', '2027-01', '2027-02']);
-    expect(mesesComputadora({ from: '2027-01-30', to: '2027-01-31' }, largo)).toEqual(['2026-12', '2027-01']);
+    // Con el último elegido no se encoge: sigue hasta el mes del tope.
+    expect(mesesComputadora({ from: '2027-01-30', to: '2027-01-31' }, largo)).toEqual(['2026-12', '2027-01', '2027-02']);
     // Celular, el mismo caso: el tope (13 de febrero) cabe en la undécima semana.
     const d = diasCelular({ from: '2027-01-30', to: null }, largo);
     expect(d).toHaveLength(77);

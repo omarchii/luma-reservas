@@ -67,20 +67,19 @@ export function alertaTexto(alerta: Alerta, sel: Seleccion, lim: Limites): strin
 }
 
 /**
- * Hasta dónde tiene que llegar el calendario para que se vea todo lo que se puede elegir. Sin primer día: el
- * vencimiento (el primer día puede ser hasta ese). Con primer día: el último que eligió o, si falta, el último posible
- * (el tope); en celular, además, nunca antes del vencimiento (`conVence`), para que no cambie de tamaño al tocar.
+ * Hasta dónde llega el calendario: el vencimiento (el primer día puede ser hasta ese) o, si ya eligió un primer día y su
+ * tope cae después, el tope. Nunca depende del último día elegido: tocar un día solo puede sumar semanas o meses, nunca
+ * quitarlos (la pantalla no brinca).
  */
-function hasta(sel: Seleccion, lim: Limites, conVence: boolean): string {
-  if (!sel) return lim.expiresOn;
-  const fin = sel.to ?? ultimoDiaPosible(sel.from, lim.diasQuedan);
-  return conVence && lim.expiresOn > fin ? lim.expiresOn : fin;
+function hasta(sel: Seleccion, lim: Limites): string {
+  const tope = sel ? ultimoDiaPosible(sel.from, lim.diasQuedan) : lim.expiresOn;
+  return tope > lim.expiresOn ? tope : lim.expiresOn;
 }
 
 /** Celular: desde el lunes de esta semana, seis semanas como mínimo y las que hagan falta para llegar al vencimiento o al tope. */
 export function diasCelular(sel: Seleccion, lim: Limites): string[] {
   const inicio = addDays(lim.today, -weekdayOf(lim.today));
-  const semanas = Math.max(6, Math.ceil((daysBetween(inicio, hasta(sel, lim, true)) + 1) / 7));
+  const semanas = Math.max(6, Math.ceil((daysBetween(inicio, hasta(sel, lim)) + 1) / 7));
   return Array.from({ length: semanas * 7 }, (_, i) => addDays(inicio, i));
 }
 
@@ -96,12 +95,11 @@ const siguienteMes = (m: string) => {
 const ultimoDelMes = (m: string) => addDays(`${siguienteMes(m)}-01`, -1);
 
 /**
- * Computadora: el mes de hoy y los siguientes solo si la pausa puede llegar a ellos. Sin primer día, hasta el mes en
- * que vence el paquete (ahí todavía puede empezar). Con primer día, hasta el mes del último que eligió o, si falta, del
- * último posible (el tope): con un primer día al final del mes siguiente, salen tres.
+ * Computadora: del mes de hoy al del vencimiento o, si ya eligió un primer día y su tope cae después, al del tope (con un
+ * primer día al final del mes siguiente, salen tres). Elegir un día nunca quita un mes.
  */
 export function mesesComputadora(sel: Seleccion, lim: Limites): string[] {
-  const ultimo = mes(hasta(sel, lim, false));
+  const ultimo = mes(hasta(sel, lim));
   const meses = [mes(lim.today)];
   while (meses.at(-1)! < ultimo) meses.push(siguienteMes(meses.at(-1)!));
   return meses;

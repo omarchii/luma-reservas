@@ -10,8 +10,8 @@ import { cn } from '@/lib/utils';
 /*
  * El calendario de la pausa (`calD` y `diaC` de mas-2d.js; `.d2-cal`, `.d2-cw`, `.d2-cg`, `.d2-dc` y `.d2-cal2` de
  * mas-2d.css). Celular: seis semanas desde el lunes de esta, o las que hagan falta para llegar al vencimiento o al tope.
- * Computadora: el mes de hoy y los siguientes solo si la pausa puede llegar a ellos (de dos en dos por renglón). Los dos
- * se pintan y cada ancho esconde el otro.
+ * Computadora: del mes de hoy al del vencimiento o al del tope del primer día (de dos en dos por renglón). Tocar un día
+ * nunca quita semanas ni meses. Los dos se pintan y cada ancho esconde el otro.
  */
 
 type Props = {
