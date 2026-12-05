@@ -22,11 +22,26 @@ const nombre = (n: number) => (n ? `Tus avisos, ${n} ${n === 1 ? 'nuevo' : 'nuev
 /** La ✕ de Tus avisos regresa solo si se llegó desde la campana (dentro de LÜMA); si no, a Reservar. */
 const DESDE_CAMPANA = 'luma-avisos-desde-campana';
 
+/** `sessionStorage` puede fallar (Safari privado viejo, almacenamiento bloqueado): entonces la ✕ lleva a Reservar. */
+function marca(accion: 'poner' | 'leer'): boolean {
+  try {
+    if (accion === 'poner') {
+      sessionStorage.setItem(DESDE_CAMPANA, '1');
+      return true;
+    }
+    const hay = sessionStorage.getItem(DESDE_CAMPANA) === '1';
+    if (hay) sessionStorage.removeItem(DESDE_CAMPANA);
+    return hay;
+  } catch {
+    return false;
+  }
+}
+
 /** Celular: la campana de la cabecera lleva a Tus avisos (la bandeja crece desde ella). */
 export function CampanaCel() {
   const { unread } = useAvisos();
   return (
-    <Link href="/avisos" aria-label={nombre(unread)} onClick={() => sessionStorage.setItem(DESDE_CAMPANA, '1')} className={REDONDA}>
+    <Link href="/avisos" aria-label={nombre(unread)} onClick={() => marca('poner')} className={REDONDA}>
       <Bell aria-hidden className="size-5" strokeWidth={1.6} />
       {unread ? <Punto /> : null}
     </Link>
@@ -42,10 +57,7 @@ export function CerrarAvisos() {
   const router = useRouter();
   const desdeCampana = useRef(false);
   useEffect(() => {
-    if (sessionStorage.getItem(DESDE_CAMPANA) === '1') {
-      desdeCampana.current = true;
-      sessionStorage.removeItem(DESDE_CAMPANA);
-    }
+    if (marca('leer')) desdeCampana.current = true;
   }, []);
   // `circ camp-x`: carbón de 40 px con la ✕ marfil de 16; al pasar el cursor o al tocarla, tierra (`.fxc button.circ`).
   // Se ve de 40 y se toca en 44 (el `after`, 2 px más por lado).
@@ -74,6 +86,12 @@ export function CampanaPc({ className }: { className?: string }) {
   const panelId = useId();
   const caja = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+
+  // Al abrir, el foco va al título del panel: el lector dice dónde está y Tab sigue por la bandeja.
+  useEffect(() => {
+    if (abierta) titulo.current?.focus();
+  }, [abierta]);
 
   useEffect(() => {
     if (!abierta) return;
@@ -101,7 +119,7 @@ export function CampanaPc({ className }: { className?: string }) {
         type="button"
         aria-label={nombre(n)}
         aria-expanded={abierta}
-        aria-controls={panelId}
+        aria-controls={abierta ? panelId : undefined}
         onClick={() => {
           // «N nuevos» sale desde el primer momento con el número de la campana y luego toma el de la respuesta: así el
           // título no brinca (hallazgo 21 de la revisión del plan).
@@ -128,7 +146,9 @@ export function CampanaPc({ className }: { className?: string }) {
           {/* `.avp-c`: «Tus avisos» (`t3`, 20 px), «N nuevos» abajo y la ✕ (`.circ.s`: carbón de 36 px). */}
           <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-1">
             <div className="flex flex-col gap-0.5">
-              <h2 className="font-heading text-xl leading-6">Tus avisos</h2>
+              <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">
+                Tus avisos
+              </h2>
               {nuevos ? (
                 <span className="text-sm leading-[1.45] text-(--a-txt2)">
                   {nuevos} {nuevos === 1 ? 'nuevo' : 'nuevos'}
@@ -137,7 +157,7 @@ export function CampanaPc({ className }: { className?: string }) {
             </div>
             <button
               type="button"
-              aria-label="Cerrar"
+              aria-label="Cerrar tus avisos"
               onClick={() => {
                 setAbierta(false);
                 boton.current?.focus();

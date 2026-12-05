@@ -67,9 +67,12 @@ for (const [proyecto, ancho] of ANCHOS) {
       // corta, y sale el error.
       await visit(page, '/');
       let soltar: (() => void) | null = null;
+      // Solo la primera acción (la de la bandeja); las demás siguen su camino.
+      let retenida = false;
       await page.route('**/*', async (route) => {
         const r = route.request();
-        if (r.method() === 'POST' && r.headers()['next-action']) {
+        if (!retenida && r.method() === 'POST' && r.headers()['next-action']) {
+          retenida = true;
           await new Promise<void>((ok) => (soltar = ok));
           await route.abort();
         } else await route.fallback();

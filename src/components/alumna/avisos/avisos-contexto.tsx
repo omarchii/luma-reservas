@@ -23,22 +23,34 @@ export function AvisosProvider({ unread, children }: { unread: number; children:
   }
   const pathname = usePathname();
   const primera = useRef(true);
+  // Una lectura a la vez; las de «al volver a la app», como mucho una cada 30 s (cambiar de pestaña muchas veces no
+  // llena de peticiones la fila de acciones). Las de cambio de página no esperan.
+  const enCurso = useRef(false);
+  const ultimaAlVolver = useRef(0);
   useEffect(() => {
     let vivo = true;
-    const pedir = () =>
+    const pedir = () => {
+      if (enCurso.current) return;
+      enCurso.current = true;
       void avisosNuevosAction()
         .then((r) => {
           if (!vivo || !r.ok) return;
           setN(r.data);
           setBadge(r.data);
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          enCurso.current = false;
+        });
+    };
     // En la primera pintura el número ya viene del layout. Después, cada cambio de página lo pide. Va después de la
     // bandeja de la página nueva (los efectos de los hijos corren antes y las acciones van en fila): llega ya marcado.
     if (primera.current) primera.current = false;
     else pedir();
     const alVolver = () => {
-      if (document.visibilityState === 'visible') pedir();
+      if (document.visibilityState !== 'visible' || Date.now() - ultimaAlVolver.current < 30_000) return;
+      ultimaAlVolver.current = Date.now();
+      pedir();
     };
     document.addEventListener('visibilitychange', alVolver);
     return () => {

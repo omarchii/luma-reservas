@@ -1,8 +1,8 @@
-import { and, count, desc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { studentNotification } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
-import { deliverableUntil } from './vigencia';
+import { MAX_AGE_MS, deliverableUntil } from './vigencia';
 
 export type InboxItem = { id: string; kind: string; title: string; body: string; href: string; read: boolean; createdAt: Date };
 
@@ -53,7 +53,9 @@ const BANDEJA_MAX = 50;
 /**
  * Lo que enseña la bandeja (la campana, Tus avisos y la página de computadora), sin cambiar nada: los 50 más nuevos, con
  * `read` como está (así salen «Nuevos»). «Se liberó tu lugar» trae hasta cuándo sirve la oferta mientras siga en pie,
- * aunque ya se haya visto (la spec no pide que sea nuevo; `deliverableUntil` ya corta a las 24 h).
+ * aunque ya se haya visto (la spec no pide que sea nuevo). Para este aviso `deliverableUntil` da el `offerExpiresAt` de
+ * la oferta, sin tope de 24 h; pero la oferta dura a lo más `esperaMinutosOferta` (240 min), así que uno de más de
+ * 24 h ya no puede estar en pie: va con null sin consultar.
  */
 export async function abrirBandeja(db: DbOrTx, studentId: string, now: Date): Promise<BandejaVista> {
   const rows = await db
@@ -71,7 +73,7 @@ export async function abrirBandeja(db: DbOrTx, studentId: string, now: Date): Pr
       href: r.href,
       read: r.readAt !== null,
       createdAt: r.createdAt,
-      ofertaHasta: r.kind === 'lugar_liberado' ? await deliverableUntil(db, r, now) : null,
+      ofertaHasta: r.kind === 'lugar_liberado' && now.getTime() - r.createdAt.getTime() < MAX_AGE_MS ? await deliverableUntil(db, r, now) : null,
     })),
   );
   return { items, nuevos: items.filter((i) => !i.read).length };
@@ -80,16 +82,17 @@ export async function abrirBandeja(db: DbOrTx, studentId: string, now: Date): Pr
 /**
  * La alumna ya vio `vista`: quedan vistos **sus** nuevos, no «todos» (un aviso que el ciclo de envío escribe entre la
  * lectura y esto sigue nuevo). Si la lista venía llena, también los de más abajo, que no caben y nunca se enseñarían.
+ * «Más abajo» se compara en la base contra la última fila enseñada, por `(created_at, id)` (el mismo orden de
+ * `abrirBandeja`): así entran los que empatan en la fecha y no se pierden los microsegundos que `Date` no guarda.
  */
 export async function marcarVistos(db: DbOrTx, studentId: string, vista: BandejaVista, now: Date): Promise<void> {
   const ids = vista.items.filter((i) => !i.read).map((i) => i.id);
-  const corte = vista.items.length === BANDEJA_MAX ? vista.items[vista.items.length - 1].createdAt : null;
-  if (!ids.length && !corte) return;
-  const cuales = corte
-    ? ids.length
-      ? or(inArray(studentNotification.id, ids), lt(studentNotification.createdAt, corte))
-      : lt(studentNotification.createdAt, corte)
-    : inArray(studentNotification.id, ids);
+  const ultimo = vista.items.length === BANDEJA_MAX ? vista.items[vista.items.length - 1].id : null;
+  if (!ids.length && !ultimo) return;
+  const debajo = ultimo
+    ? sql`(${studentNotification.createdAt}, ${studentNotification.id}) < (select c.created_at, c.id from ${studentNotification} c where c.id = ${ultimo})`
+    : undefined;
+  const cuales = debajo ? (ids.length ? or(inArray(studentNotification.id, ids), debajo) : debajo) : inArray(studentNotification.id, ids);
   await db
     .update(studentNotification)
     .set({ readAt: now })

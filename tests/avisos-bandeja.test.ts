@@ -100,6 +100,28 @@ describe('abrir la bandeja', () => {
     expect(await unreadCount(db, sofia)).toBe(0);
   });
 
+  it('con la lista llena y todos a la misma hora, también deja vistos los que no caben', async () => {
+    const igual = new Date(NOW.getTime() - 60 * 60_000);
+    await db.insert(studentNotification).values(
+      Array.from({ length: 55 }, (_, i) => ({ studentId: sofia, kind: 'meta', title: `Empate ${i}`, href: '/', dedupeKey: `empate:${i}`, createdAt: igual })),
+    );
+    const vista = await abrirBandeja(db, sofia, NOW);
+    expect(vista.items).toHaveLength(50);
+    await marcarVistos(db, sofia, vista, NOW);
+    expect(await unreadCount(db, sofia)).toBe(0);
+  });
+
+  it('un «Se liberó tu lugar» de hace más de 24 h no trae hasta cuándo (ni se consulta)', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const antes = new Date(NOW.getTime() - 25 * 60 * 60_000);
+    // Una oferta «en pie» imposible (la oferta dura a lo más 240 min): sin el filtro, saldría su hora.
+    await db.update(waitlistEntry).set({ status: 'ofrecida', offeredAt: antes, offerExpiresAt: at('2026-11-23', '11:30') }).where(eq(waitlistEntry.id, entryId));
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: `/clase/${cls}`, dedupeKey: `liberado:${entryId}:${antes.getTime()}`, createdAt: antes });
+    expect((await abrirBandeja(db, sofia, NOW)).items[0].ofertaHasta).toBeNull();
+  });
+
   it('«Se liberó tu lugar» trae hasta cuándo mientras la oferta siga en pie, vista o no', async () => {
     const cls = await makeClass(db, studio, '2026-11-23', '18:00');
     await fillClass(db, cls, NOW);

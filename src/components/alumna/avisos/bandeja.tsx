@@ -2,7 +2,7 @@
 
 import { Bell, CalendarDays, Check, Clock, CloudOff, Layers, Snowflake, Star, Ticket, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { abrirAvisosAction } from '@/app/alumna/_acciones/avisos';
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { setBadge } from '@/components/alumna/avisos/push-cliente';
@@ -11,11 +11,12 @@ import { ET } from '@/components/alumna/et';
 import type { ActionResult } from '@/lib/action-result';
 import type { BandejaItem, BandejaVista } from '@/lib/avisos/bandeja';
 import { cuandoLlego, iconoDe, quedaParaTomarlo, type IconoAviso } from '@/lib/avisos/bandeja-vista';
+import { SESSION_CLOSED } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
 const ICONO: Record<IconoAviso, LucideIcon> = { reloj: Clock, boleto: Ticket, cal: CalendarDays, check: Check, copo: Snowflake, capas: Layers, estrella: Star, campana: Bell };
 
-type Estado = { fase: 'cargando'; lento: boolean } | { fase: 'error' } | { fase: 'lista'; items: BandejaItem[]; nuevos: number };
+type Estado = { fase: 'cargando'; lento: boolean } | { fase: 'error' } | { fase: 'sin-sesion' } | { fase: 'lista'; items: BandejaItem[]; nuevos: number };
 
 /** El texto chico gris de la línea (`.ch.p`: 14 px, alto 1.45). */
 const CH = 'text-sm leading-[1.45] text-(--a-txt2)';
@@ -36,6 +37,7 @@ function Circulo({ icono: Icono }: { icono: LucideIcon }) {
  */
 export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; corto?: boolean; onNuevos?: (n: number) => void }) {
   const { setUnread } = useAvisos();
+  const idBase = useId();
   const [estado, setEstado] = useState<Estado>({ fase: 'cargando', lento: false });
   const [now, setNow] = useState(() => new Date());
   const [intento, setIntento] = useState(0);
@@ -53,15 +55,18 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
     }, 1_000);
     pedido.current
       .then((r) => {
-        if (!vivo) return;
-        if (!r.ok) return setEstado({ fase: 'error' });
-        setNow(new Date());
-        setEstado({ fase: 'lista', items: r.data.items, nuevos: r.data.nuevos });
-        avisar.current?.(r.data.nuevos);
-        if (marcar) {
+        // El servidor ya los marcó: el número baja aunque el panel se haya cerrado antes de la respuesta (el proveedor
+        // sigue montado).
+        if (marcar && r.ok) {
           setUnread(0);
           setBadge(0);
         }
+        if (!vivo) return;
+        // Sin sesión, «Reintentar» no sirve: se dice que entre de nuevo.
+        if (!r.ok) return setEstado({ fase: r.message === SESSION_CLOSED ? 'sin-sesion' : 'error' });
+        setNow(new Date());
+        setEstado({ fase: 'lista', items: r.data.items, nuevos: r.data.nuevos });
+        avisar.current?.(r.data.nuevos);
       })
       .catch(() => {
         if (vivo) setEstado({ fase: 'error' });
@@ -89,7 +94,7 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
     // Nada el primer segundo; después, el esqueleto (`.f2-avk`): en tarjeta en la página y suelto en la campana.
     if (!estado.lento) return <div aria-busy="true" className="min-h-16" />;
     return (
-      <div aria-busy="true" className={cn('flex flex-col', corto ? 'px-1' : 'rounded-[24px] bg-(--a-card) px-4 py-1.5')}>
+      <div role="status" aria-busy="true" className={cn('flex flex-col', corto ? 'px-1' : 'rounded-[24px] bg-(--a-card) px-4 py-1.5')}>
         {[0, 1, 2].map((i) => (
           <div key={i} aria-hidden className="flex min-h-16 items-center gap-3 py-2.5 not-first:border-t not-first:border-(--a-hair)">
             <i className="a-sk size-9 rounded-full" />
@@ -101,6 +106,18 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
         ))}
         {/* Al final: así la primera fila es la primera hija y no lleva línea arriba. */}
         <span className="sr-only">Cargando tus avisos…</span>
+      </div>
+    );
+  }
+
+  if (estado.fase === 'sin-sesion') {
+    return (
+      <div role="alert" className={cn('flex flex-col items-center gap-2 text-center', corto ? 'px-2 py-6' : 'px-4 py-10')}>
+        <Circulo icono={Bell} />
+        <p className="font-medium">{SESSION_CLOSED}</p>
+        <Link href="/entrar" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'mt-3')}>
+          Entrar
+        </Link>
       </div>
     );
   }
@@ -133,9 +150,11 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
   const nuevos = items.filter((i) => !i.read);
   const antes = items.filter((i) => i.read);
   // Página (`.av-col`): 10 px y la etiqueta con 4 de sangría y 6 arriba. Campana (`.avp-l`): 4 px y la etiqueta con 10 arriba.
-  const lista = (titulo: string, grupo: BandejaItem[]) => (
-    <section className={cn('flex flex-col', corto ? 'gap-1' : 'gap-2.5')} aria-label={titulo}>
-      <p className={cn(ET, corto ? 'mt-2.5' : 'mt-1.5 pl-1')}>{titulo}</p>
+  const lista = (clave: 'nuevos' | 'antes', titulo: string, grupo: BandejaItem[]) => (
+    <section className={cn('flex flex-col', corto ? 'gap-1' : 'gap-2.5')} aria-labelledby={`${idBase}-${clave}`}>
+      <p id={`${idBase}-${clave}`} className={cn(ET, corto ? 'mt-2.5' : 'mt-1.5 pl-1')}>
+        {titulo}
+      </p>
       <ul className={cn('flex flex-col', !corto && 'rounded-[24px] bg-(--a-card) px-4 py-0.5 shadow-(--a-card-shadow)')}>
         {grupo.map((item) => (
           <Fila key={item.id} item={item} nuevo={!item.read} corto={corto} now={now} />
@@ -145,8 +164,8 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
   );
   return (
     <div className={cn('flex flex-col', corto ? 'gap-1' : 'gap-2.5')}>
-      {nuevos.length ? lista('Nuevos', nuevos) : null}
-      {antes.length ? lista(nuevos.length ? 'Antes' : 'Ya los viste', antes) : null}
+      {nuevos.length ? lista('nuevos', 'Nuevos', nuevos) : null}
+      {antes.length ? lista('antes', nuevos.length ? 'Antes' : 'Ya los viste', antes) : null}
     </div>
   );
 }

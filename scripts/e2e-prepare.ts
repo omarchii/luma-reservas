@@ -133,6 +133,8 @@ async function main() {
       const hace = (min: number) => new Date(ahora.getTime() - min * 60_000);
       const enviado = { claimedAt: ahora, deliveredAt: ahora };
       const clases = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(gte(classSession.startsAt, ahora)).orderBy(asc(classSession.startsAt)).limit(8);
+      // La reservada es la 2.ª y las de la oferta, la 4.ª y la 5.ª.
+      if (clases.length < 5) throw new Error(`Las capturas del 2e-avisos necesitan 5 clases por venir y el horario de prueba trae ${clases.length}.`);
       for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
         const a = otra(`cap2e-${ancho}@prueba.mx`, 'Sofía');
         await db.insert(student).values({ ...a, lastName: 'Martínez' });
