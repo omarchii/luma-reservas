@@ -122,7 +122,7 @@ El menú de la cuenta se arma desde una sola lista; cada sub-proyecto agrega su 
   - Si llegó tocando una clase, el botón dice «Guardar y elegir mi lugar» y la lleva a esa clase; si no, «Guardar».
 - **Sesión:** dura 90 días y se renueva al usarla. «Cerrar sesión» cierra la de ese aparato; «Cerrar en todos mis dispositivos» cierra todas.
 - **Cambiar el correo:** se manda un código al correo nuevo; hasta confirmarlo sigue entrando con el anterior.
-  - Al confirmar, al correo de antes le llega «Cambió tu correo de LÜMA» (como en el panel), por si no fue ella (aprobado el 2026-12-01). Desde la app suma «Tus clases, tu paquete y tus datos siguen igual.» y no dice cuál es el nuevo (2026-12-04).
+  - Al confirmar, al correo de antes le llega «Cambió tu correo de LÜMA» (como en el panel), por si no fue ella (aprobado el 2026-12-01). Desde la app suma «Tus clases, tu paquete y tus datos siguen igual.» y no dice cuál es el nuevo (2026-12-04). También le dice que con el de antes se crearía una cuenta aparte (2026-12-05, sección 11).
   - El correo con el código, que llega al correo nuevo, no lleva su nombre ni su correo de antes: si escribió mal la dirección, quien lo reciba no sabe de quién es. El código va en el asunto y en la ficha, como el de Entrar (decidido por el usuario el 2026-12-04, al comparar con el dibujo).
   - Tope de códigos cada 15 minutos: 5 por alumna, 5 por correo nuevo y 20 por IP (el de la alumna, decidido por el usuario el 2026-12-01).
   - Si el correo nuevo ya tiene cuenta, no se manda nada y la respuesta es la misma. En producción el código sale en segundo plano, para que pedirlo tarde lo mismo en los dos casos (2026-12-01). Si alguien se queda con ese correo entre pedir y confirmar, al confirmar sale «Ese correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.»
@@ -650,6 +650,11 @@ Salieron al dibujar Mis clases (2d, 2026-12-04). Mientras no respondan, el códi
 - **Los paquetes en fila:** ¿de acuerdo con que el segundo paquete empiece cuando se acaba el primero (se le acaban las clases o vence) y sus días cuenten desde entonces? Mientras, sí (regla 1). También aplica si el segundo es un Ilimitado.
 - **Ilimitado y cancelar tarde:** ¿la clase de ese día se pierde? Mientras, sí: ese día ya no reserva otra. Es un ajuste que se apaga desde el panel.
 - **Motivos de la pausa:** ¿son Viaje, Enfermedad y Otro? Mientras, esos tres.
+
+Salieron de los casos de Fable del 2f-cuenta (2026-12-05). Decididos por el usuario; se cambian si las dueñas dicen otra cosa:
+
+- **Entrar con el correo de antes:** después de cambiar el correo, el de antes queda libre, y Entrar crea la cuenta si el correo no existe. Si entra con él por costumbre (o porque el navegador se lo autocompleta), queda en una cuenta nueva, vacía, sin su paquete ni sus clases. Decidido por el usuario el 2026-12-05: el correo «Cambió tu correo de LÜMA» que llega al de antes se lo dice («Este ya no sirve para entrar; con él se crearía una cuenta aparte.»). Entrar no guarda el correo de antes ni la reconoce; si pasa, el equipo lo arregla a mano.
+- **«Escríbenos» sin WhatsApp:** si «Datos del estudio» no trae WhatsApp, «¿Quieres borrar tu cuenta? Escríbenos» queda sin liga. Se deja así (decidido por el usuario el 2026-12-05): el panel no deja guardar esos datos sin WhatsApp.
 
 ## 12. Lecturas de esta spec
 

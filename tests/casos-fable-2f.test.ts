@@ -183,12 +183,22 @@ describe('cambiar el correo: las sesiones', () => {
     expect(await db.select().from(student)).toHaveLength(1);
   });
 
-  // DUDA (para el usuario; no es un error de lo construido). Después del cambio, el correo de antes queda libre. Entrar
-  // crea la cuenta si el correo no existe: si por costumbre (o porque el navegador se lo autocompleta en «Tu correo»)
-  // entra con el de antes, queda en una cuenta nueva y vacía, sin paquete ni clases, y cree que perdió todo. El aviso
-  // al correo de antes dice que ya no sirve para entrar, pero la pantalla de Entrar no sabe nada. El plan lo anota
-  // solo para Google (lectura 6). ¿Se guarda el correo de antes un tiempo para decirle «Ahora entras con tu correo nuevo»?
-  it.todo('DUDA: después del cambio, entrar con el correo de antes crea otra cuenta, vacía');
+  // Era una DUDA: después del cambio el correo de antes queda libre y Entrar crea la cuenta si el correo no existe; si
+  // por costumbre (o porque el navegador se lo autocompleta) entra con el de antes, queda en una cuenta nueva y vacía.
+  // Decidido por el usuario el 2026-12-05 (spec 2A, sección 11): el aviso que llega al correo de antes se lo dice.
+  // Entrar sigue sin saber nada del correo de antes.
+  it('el aviso al correo de antes le dice que con ese correo se crearía una cuenta aparte', async () => {
+    const s = await sofia();
+    await pedir(s, NUEVO);
+    await confirmar(s, NUEVO, lastCode());
+    const aviso = lastMail();
+    expect(aviso.to).toBe(VIEJO);
+    expect(aviso.text).toContain('con él se crearía una cuenta aparte');
+    expect(aviso.html).toContain('con él se crearía una cuenta aparte');
+    // Y sigue sin decir cuál es el nuevo (caso 7).
+    expect(`${aviso.text}
+${aviso.html}`).not.toContain(NUEVO);
+  });
 });
 
 describe('cambiar el correo: lo que llega a cada correo', () => {
@@ -278,18 +288,19 @@ describe('cambiar el correo: dos pestañas', () => {
     expect(lastMail()).toMatchObject({ to: NUEVO, subject: 'Cambió tu correo de LÜMA' });
   });
 
-  // Caso 12. ROMPE (leve). Tiene la hoja del código abierta en dos pestañas para el mismo correo nuevo. Confirma en
-  // una; en la otra escribe el mismo código. Su correo YA es ese, pero Better Auth contesta «Email is the same» sin
-  // código y `toUserError` (src/lib/alumna/email-change.ts:55) no lo conoce: sale un error crudo, que la acción vuelve
-  // «Algo salió mal» bajo las casillas. No pierde nada, pero la pantalla le dice que falló algo que sí pasó.
-  // Debería decir «Ese ya es tu correo.» (o cerrar la hoja con el aviso de «Listo»).
-  it.fails('ROMPE: confirmar en la otra pestaña el correo que ya quedó dice un error crudo, no «Ese ya es tu correo.»', async () => {
+  // Caso 12. Tiene la hoja del código abierta en dos pestañas para el mismo correo nuevo. Confirma en una; en la otra
+  // escribe el mismo código. Su correo YA es ese y Better Auth contesta «Email is the same», sin código: antes salía
+  // «Algo salió mal» bajo las casillas. Ahora `toUserError` (src/lib/alumna/email-change.ts) lo reconoce y dice
+  // «Ese ya es tu correo.», como el primer paso (arreglado el 2026-12-05).
+  it('confirmar en la otra pestaña el correo que ya quedó dice «Ese ya es tu correo.»', async () => {
     const s = await sofia();
     await pedir(s, NUEVO);
     const code = lastCode();
     await confirmar(s, NUEVO, code);
     const ahora = { headers: s.headers, who: { ...s.who, email: NUEVO } };
+    await expect(confirmar(ahora, NUEVO, code)).rejects.toMatchObject({ message: SAME_EMAIL, field: 'otp' });
     await expect(confirmar(ahora, NUEVO, code)).rejects.toBeInstanceOf(UserFacingError);
+    expect(await correoDe(s.who.id)).toBe(NUEVO);
   });
 });
 
@@ -342,13 +353,12 @@ describe('borrar mis datos de salud', () => {
 });
 
 describe('«Escríbenos» sin WhatsApp en los datos del estudio', () => {
-  // Caso 29. ROMPE (leve; sin prueba porque el repo no tiene pruebas de componentes y el panel no deja guardar «Datos
-  // del estudio» sin WhatsApp, así que el navegador no puede llegar a este estado: solo pasa con la base sin sembrar o
-  // con la fila de contacto dañada). Sin WhatsApp, Mis datos pinta «¿Quieres borrar tu cuenta? Escríbenos» con
-  // «Escríbenos» como texto suelto, sin liga (src/app/alumna/(app)/cuenta/datos/mis-datos-vista.tsx:138), y junto a «Ese
+  // Caso 29. Sin WhatsApp en los datos del estudio, Mis datos pinta «¿Quieres borrar tu cuenta? Escríbenos» con
+  // «Escríbenos» como texto suelto, sin liga (src/app/alumna/(app)/cuenta/datos/mis-datos-vista.tsx), y junto a «Ese
   // correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.» no sale nada
-  // (src/app/alumna/(app)/cuenta/datos/hoja-correo.tsx:241). La frase la invita a escribir y no le da por dónde: borrar
-  // la cuenta solo se puede pedir así. Debería ofrecer el correo o el teléfono del estudio (`loadStudioContact` ya los
-  // trae), como hace Escríbenos (lectura 7 del plan), o no pintar la frase.
-  it.todo('ROMPE: sin WhatsApp, «¿Quieres borrar tu cuenta? Escríbenos» da otro medio (correo o teléfono) en vez de un texto sin liga');
+  // (src/app/alumna/(app)/cuenta/datos/hoja-correo.tsx). Se deja así (decidido por el usuario el 2026-12-05): el panel
+  // exige el WhatsApp al guardar «Datos del estudio», así que solo pasa con la base sin sembrar o con la fila de contacto
+  // dañada. Queda anotado por si algún día el WhatsApp deja de ser obligatorio: entonces tendría que ofrecer el correo o
+  // el teléfono del estudio (`loadStudioContact` ya los trae), como Escríbenos (lectura 7 del plan), o no pintar la frase.
+  it.todo('sin WhatsApp, «¿Quieres borrar tu cuenta? Escríbenos» queda sin liga (se deja así: el panel exige el WhatsApp)');
 });
