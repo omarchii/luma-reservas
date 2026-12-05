@@ -6746,6 +6746,10 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 - **Términos en celular (tarea 14):** el dibujo pone el texto de una sección abierta a 2 px del borde de la tarjeta (`.f2-acs .f2-tx{padding:2px 2px 6px}` en `mas-2f.css:94`, sin el relleno de `.ac-i`). Se construyó con 24 px a los lados (`px-6 pb-5`, como «¿No te aparece…?»), decidido por el usuario el 2026-12-04. Que lo confirme o lo corrija en el dibujo.
 - **Mis datos (tarea 11):** el celular va sin lada, «998 214 5530», como en Tu cuenta (decidido por el usuario el 2026-12-04); el dibujo traía «+52 998 214 5530».
 
+**Para el 2d:**
+
+- **Para el 2d (al unir o al construir su tarea 12):** el aviso de «Listo» ya existe en `src/components/alumna/aviso-listo.tsx` (`AvisoListo`, `Aviso`, con la misma API más `centrado`). El 2d no crea `src/components/alumna/mis-clases/aviso-listo.tsx`: importa este (`@/components/alumna/aviso-listo`) en `MisClasesVista`, en el aviso de «cambiaste de clase» y en el de «retiraste tu solicitud». Sus valores siguen el CSS del dibujo, no el plan del 2d: arriba en celular a 14 px (no 16), arriba en computadora a 24 px y 96 px de la derecha (no 32 y 40), la ✕ de 36 px con área de 44, y animaciones propias de 16 px (`a-aviso-sube` y `a-aviso-baja`, no `a-sube`). Su prueba que mide el aviso arriba («`toBeLessThan(200)`») sigue valiendo. En celular va a **20 px de los lados** (`inset-x-5`): el margen de la página de la app (`px-5` del armazón), que es lo que significa `var(--l-m)` en el dibujo (allí vale 24; esa diferencia de toda la app se le plantea al usuario aparte). Un valor más salió del CSS al construir (2026-12-05): la palomita lleva el trazo de 2 de `.ln .ic` (el de Lucide, no 1.8). El código entra con un solo commit (solo `aviso-listo.tsx`, `alumna.css` y `tests/e2e/alumna-helpers.ts`), para traerlo con `git cherry-pick`.
+
 **Para el 2f-cierre:**
 
 - «Elegir qué me avisan» (`/cuenta/avisos`) con su renglón. («Pon LÜMA en tu inicio» ya lo trae la tarea 15, escondido con CSS si la app está instalada.)
