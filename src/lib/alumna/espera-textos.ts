@@ -38,6 +38,11 @@ export function relojVoz(seg: number): string {
   return seg === 1 ? '1 segundo' : `${seg} segundos`;
 }
 
+/** El renglón de arriba del horario (`tiraE` de mas-2e.js): «27 min», y en el último minuto «45 s». */
+export function relojCorto(seg: number): string {
+  return seg >= 60 ? `${Math.ceil(seg / 60)} min` : `${seg} s`;
+}
+
 /** Con 5 minutos o menos, el reloj va en tierra. */
 export const POCO_TIEMPO = 300;
 

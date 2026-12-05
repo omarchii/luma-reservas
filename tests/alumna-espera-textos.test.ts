@@ -8,6 +8,7 @@ import {
   lineasLlena,
   momentoLista,
   pantallaEspera,
+  relojCorto,
   relojTexto,
   relojVoz,
   segundosRestantes,
@@ -45,6 +46,9 @@ describe('el reloj', () => {
     expect(relojVoz(60)).toBe('1 minuto');
     expect(relojVoz(45)).toBe('45 segundos');
     expect(relojVoz(1)).toBe('1 segundo');
+    expect(relojCorto(1601)).toBe('27 min');
+    expect(relojCorto(60)).toBe('1 min');
+    expect(relojCorto(45)).toBe('45 s');
   });
 });
 

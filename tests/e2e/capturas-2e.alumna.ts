@@ -7,7 +7,8 @@ import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, esComputado
 //
 // Se corre sola (`... playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas-2e`).
 // Casi solo mira: no toma lugares. Elena se anota en la clase llena y sale enseguida (queda como estaba); las demás
-// acciones se cortan antes de llegar (`detenerAcciones`). Al pasar a la semana se guarda la vista de la alumna
+// acciones se cortan antes de llegar (`detenerAcciones`): Olga no toma ni suelta sus lugares (la ✕ solo se recuerda en
+// la sesión del navegador de la prueba). Al pasar a la semana se guarda la vista de la alumna
 // (`saveScheduleViewAction`): cada prueba regresa a «Ver el día» al final, para que Elena y Olga abran por día en las
 // pruebas de la tarea 13. Así puede ir antes o después de las demás.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
@@ -37,7 +38,8 @@ async function irAlDiaDe(page: Page, classId: string) {
   const porDia = page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true });
   if ((await porDia.getAttribute('aria-pressed')) !== 'true') await porDia.click();
   const dias = page.getByRole('group', { name: 'Días' }).getByRole('button');
-  const clase = page.getByRole('main').locator(`a[href^="/clase/${classId}"]`).filter({ visible: true });
+  // Sin el «Verlo» del renglón de arriba del horario (tarea 11), que lleva a la misma clase en cualquier día.
+  const clase = page.getByRole('main').locator(`a[href^="/clase/${classId}"]`).filter({ visible: true, hasNotText: /^Verlo$/ });
   for (let i = 0, n = await dias.count(); i < n; i++) {
     await dias.nth(i).click();
     // Hasta que la tira marca el día: antes, la lista todavía es la del día anterior.
@@ -85,6 +87,23 @@ async function fotoClase(page: Page, nombre: string) {
   }
 }
 
+/** La ventana «Se liberó tu lugar» (tarea 11), en los dos anchos; si no cabe, también bajada hasta el final dentro. */
+async function fotoVentana(page: Page, nombre: string) {
+  const ventana = page.getByRole('dialog');
+  await expect(ventana).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
+  const ancho = esComputadora(page) ? 'computadora' : 'celular';
+  await page.screenshot({ path: `fidelidad/alumna/${ancho}/2e-${nombre}.png` });
+  if (await ventana.evaluate((e) => e.scrollHeight > e.clientHeight + 2)) {
+    await ventana.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `fidelidad/alumna/${ancho}/2e-${nombre}-abajo.png` });
+    await ventana.evaluate((e) => e.scrollTo(0, 0));
+  }
+}
+
 /** Donde se ve la clase: la hoja en celular, la columna derecha en computadora. */
 const panelDe = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Lista de espera' }) : page.getByRole('dialog'));
 
@@ -112,7 +131,7 @@ async function detenerAcciones(page: Page) {
 /** Por semana, en la página donde está esa clase. */
 async function irALaSemanaDe(page: Page, classId: string) {
   await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
-  await expect(page.getByRole('main').locator(`a[href^="/clase/${classId}"]`).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole('main').locator(`a[href^="/clase/${classId}"]`).filter({ visible: true, hasNotText: /^Verlo$/ })).toBeVisible();
 }
 
 for (const [proyecto, ancho] of ANCHOS) {
@@ -193,7 +212,30 @@ for (const [proyecto, ancho] of ANCHOS) {
       const viewport = ancho === 'compu' ? { width: 1280, height: 900 } : info.project.use.viewport;
       const page = await browser.newPage({ storageState: ancho === 'cel' ? OFERTA_CEL : OFERTA_COMPU, viewport, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch, deviceScaleFactor: info.project.use.deviceScaleFactor });
       const c = casos(ancho);
+      const ventana = page.getByRole('dialog');
+
+      // Al abrir la app, la ventana (tarea 11): tiene dos a la vez. Tomando y sin internet: se corta, Olga no toma nada.
       await visit(page, '/');
+      await expect(ventana.getByRole('heading', { name: 'Se liberó tu lugar.' })).toBeVisible();
+      await expect(ventana.getByText('Lista de espera · 1 de 2')).toBeVisible();
+      await fotoVentana(page, 'oferta-aviso-dos');
+      let soltar = await detenerAcciones(page);
+      await ventana.getByRole('button', { name: 'Tomar mi lugar' }).click();
+      await expect(ventana.getByRole('button', { name: 'Tomando tu lugar…' })).toBeVisible();
+      await fotoVentana(page, 'oferta-tomando');
+      await soltar('cortar');
+      await expect(ventana.getByRole('alert')).toHaveText('No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.');
+      await fotoVentana(page, 'oferta-sin-internet');
+
+      // La ✕ no suelta nada: sale la segunda y, al cerrarla, quedan los dos renglones arriba del horario.
+      await ventana.getByRole('button', { name: 'Cerrar' }).click();
+      await expect(ventana.getByText('Lista de espera', { exact: true })).toBeVisible();
+      await fotoVentana(page, 'oferta-aviso-segunda');
+      await ventana.getByRole('button', { name: 'Cerrar' }).click();
+      await expect(ventana).toHaveCount(0);
+      await expect(page.getByRole('main').getByText('Se liberó tu lugar', { exact: true })).toHaveCount(2);
+      await foto(page, 'oferta-renglones');
+
       await irAlDiaDe(page, c.oferta);
       await expect(page.getByRole('link', { name: /tu lugar te espera$/ }).filter({ visible: true }).first()).toBeVisible();
       await foto(page, 'horario-dia-oferta');
@@ -201,6 +243,18 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(page, 'horario-semana-oferta');
       await fotoAlPasar(page, /tu lugar te espera$/, 'semana-te-espera-al-pasar');
       await volverAlDia(page);
+
+      // En la clase: la ventana encima y, arriba del horario, el renglón de la otra. «No lo quiero» se corta.
+      await visit(page, `/clase/${c.oferta}`);
+      await expect(ventana.getByRole('heading', { name: 'Se liberó tu lugar.' })).toBeVisible();
+      await fotoVentana(page, 'oferta-clase');
+      soltar = await detenerAcciones(page);
+      await ventana.getByRole('button', { name: 'No lo quiero' }).click();
+      await expect(ventana.getByRole('button', { name: 'Saliendo de la lista…' })).toBeVisible();
+      await fotoVentana(page, 'oferta-soltando');
+      await soltar('cortar');
+      await expect(ventana.getByRole('alert')).toHaveText('No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.');
+      await fotoVentana(page, 'oferta-soltar-error');
       await page.close();
     });
   });

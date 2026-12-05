@@ -1,12 +1,15 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { PushSync } from '@/components/alumna/avisos/push-sync';
+import { OfertaAviso } from '@/components/alumna/espera/oferta-aviso';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { loadOfertasAviso } from '@/lib/alumna/espera';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
 import { safeReturn } from '@/lib/alumna/safe-return';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { loadSaldoCardHoy } from '@/lib/alumna/saldo-hoy';
 import { getAlumna } from '@/lib/alumna/session';
 import { unreadCount } from '@/lib/avisos/bandeja';
@@ -15,7 +18,8 @@ import { pushPublicKey } from '@/lib/avisos/vapid';
 /**
  * Las pantallas de la app, dentro del armazón. Sin cuenta no hay armazón: cada página decide (el horario sin cuenta
  * o mandar a Entrar). Con cuenta y un paso pendiente de la primera vez, primero ese paso.
- * Aquí se pasan los huecos del armazón: `pass` (el saldo, 2c) y `bell` (la campana, 2e).
+ * Aquí se pasan los huecos del armazón: `pass` (el saldo, 2c) y `bell` (la campana, 2e), y va el aviso «Se liberó tu
+ * lugar» al abrir la app (2e-espera).
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const alumna = await getAlumna();
@@ -25,7 +29,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
     redirect(volver === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(volver)}`);
   }
-  const [saldo, unread] = await Promise.all([loadSaldoCardHoy(alumna.id), unreadCount(db, alumna.id)]);
+  const now = new Date();
+  const [saldo, unread, ofertas] = await Promise.all([
+    loadSaldoCardHoy(alumna.id),
+    unreadCount(db, alumna.id),
+    // El aviso «Se liberó tu lugar» al abrir la app (lectura 13). Si la lectura falla, la página sale sin el aviso.
+    loadOfertasAviso(db, alumna.id, now).catch((err: unknown) => {
+      console.error('[alumna] no se pudieron leer sus ofertas de la lista de espera:', errorSummary(err));
+      return [];
+    }),
+  ]);
   return (
     <>
       {/* Renueva la cookie de 90 días una vez por carga (getAlumna no puede: corre en el servidor sin escribir cookies). */}
@@ -34,6 +47,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <PushSync publicKey={pushPublicKey()} unread={unread} />
       <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
         {children}
+        <OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />
       </AlumnaShell>
     </>
   );

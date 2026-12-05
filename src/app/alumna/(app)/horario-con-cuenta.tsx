@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react';
+import { OfertaRenglones } from '@/components/alumna/espera/oferta-aviso';
 import { CoachButton } from '@/components/alumna/horario/coach-filter';
 import { HorarioView } from '@/components/alumna/horario/horario-view';
 import { Marca } from '@/components/alumna/marca';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { loadOfertasAviso } from '@/lib/alumna/espera';
 import { loadHorario } from '@/lib/alumna/horario';
 import { readPreferences } from '@/lib/alumna/preferencias';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { RailInicio } from './rail-inicio';
 
 type Props = {
@@ -29,13 +32,22 @@ type Props = {
  */
 export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId, listaDeEspera }: Props) {
   const now = new Date();
-  const [horario, prefs] = await Promise.all([loadHorario(db, alumna.id, now), readPreferences(db, alumna.id)]);
+  const [horario, prefs, ofertas] = await Promise.all([
+    loadHorario(db, alumna.id, now),
+    readPreferences(db, alumna.id),
+    loadOfertasAviso(db, alumna.id, now).catch((err: unknown) => {
+      console.error('[alumna] no se pudieron leer sus ofertas para el renglón del horario:', errorSummary(err));
+      return [];
+    }),
+  ]);
   return (
     <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly>
       <div className="flex items-center justify-between gap-3 lg:hidden">
         <Marca />
         {horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}
       </div>
+      {/* G11: arriba del horario, sus lugares liberados con su contador (menos el de la clase abierta). */}
+      <OfertaRenglones ofertas={ofertas} ahora={now.toISOString()} excluir={selectedId} />
       <HorarioView horario={horario} cuenta vista={prefs.scheduleView ?? 'dia'} dia={dia} selectedId={selectedId} level={1} listaDeEspera={listaDeEspera} />
       {overlay}
     </AppColumns>
