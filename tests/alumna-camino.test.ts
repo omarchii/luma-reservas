@@ -1,10 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, reformer, teamMember } from '@/db/schema';
+import { booking, classSession, reformer, setting, teamMember } from '@/db/schema';
 import { favoritos, loadCamino, loadTomadas, mesAMes, metasDe, type Tomada } from '@/lib/alumna/camino';
+import { pendingGoal } from '@/lib/alumna/metas';
 import { book } from '@/lib/booking/book';
+import { notifyStudent } from '@/lib/booking/core';
+import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
@@ -17,9 +21,9 @@ describe('las metas', () => {
   it('cuáles lleva, cuál sigue y cuánto le falta', () => {
     expect(metasDe(0, [1, 10, 25])).toEqual({
       metas: [
-        { n: 1, lograda: false, faltan: 1 },
-        { n: 10, lograda: false, faltan: 10 },
-        { n: 25, lograda: false, faltan: 25 },
+        { n: 1, lograda: false, faltan: 1, clase: null },
+        { n: 10, lograda: false, faltan: 10, clase: null },
+        { n: 25, lograda: false, faltan: 25, clase: null },
       ],
       siguiente: 1,
       faltan: 1,
@@ -27,6 +31,20 @@ describe('las metas', () => {
     expect(metasDe(10, [1, 10, 25])).toMatchObject({ siguiente: 25, faltan: 15 });
     expect(metasDe(10, [1, 10, 25]).metas.map((m) => m.lograda)).toEqual([true, true, false]);
     expect(metasDe(30, [1, 10, 25])).toMatchObject({ siguiente: null, faltan: 0 });
+  });
+
+  it('cada meta lograda trae la clase con la que llegó (H11)', () => {
+    // Como las da `loadTomadas`: de la más nueva a la más vieja.
+    const t = (date: string, coachName: string): Tomada => ({ bookingId: date, date, time: '18:00', coachId: `c-${coachName}`, coachName, reformer: 1, reformerLabel: '' });
+    const lista = [t('2026-11-25', 'Ross'), t('2026-11-20', 'José'), t('2026-11-10', 'Cami')];
+    const { metas } = metasDe(3, [1, 2, 10], lista);
+    expect(metas.map((m) => m.clase)).toEqual([
+      { date: '2026-11-10', coachId: 'c-Cami', coachName: 'Cami' },
+      { date: '2026-11-20', coachId: 'c-José', coachName: 'José' },
+      null,
+    ]);
+    // Sin la lista (como el saldo del menú), sin clase.
+    expect(metasDe(3, [1, 2, 10]).metas[0].clase).toBeNull();
   });
 });
 
@@ -167,5 +185,28 @@ describe('Tu camino, de la base', () => {
     await db.insert(booking).values({ id: b2, studentId: sofia, classId: otra, reformerId: studio.reformers[1].id, packageId: pkg, status: 'tomada' });
     expect((await loadTomadas(db, sofia)).map((x) => x.bookingId)).toEqual([b2, b1]);
     expect((await loadTomadas(db, sofia)).map((x) => x.bookingId)).toEqual([b2, b1]);
+  });
+
+  it('la clase de cada meta es la misma en Tu camino y en la meta lograda, también si dos empatan en la hora (H11, H12)', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, metas: [1, 2, 3, 4] } });
+    await pasada(sofia, '2026-11-03', '19:00', 1);
+    // El empate: dos tomadas que empiezan a la misma hora, cada una con su coach (como arriba, la segunda clase se canceló después).
+    const una = await makeClass(db, studio, '2026-11-10', '19:00');
+    const [{ id: otra }] = await db
+      .insert(classSession)
+      .values({ localDate: '2026-11-10', startsAt: at('2026-11-10', '19:00'), durationMinutes: 50, coachId: andrea, status: 'cancelada' })
+      .returning({ id: classSession.id });
+    // La reserva más nueva primero, para que el orden en que se guardan no decida por ellas.
+    await db.insert(booking).values({ id: '00000000-0000-4000-8000-000000000002', studentId: sofia, classId: otra, reformerId: studio.reformers[1].id, packageId: pkg, status: 'tomada' });
+    await db.insert(booking).values({ id: '00000000-0000-4000-8000-000000000001', studentId: sofia, classId: una, reformerId: studio.reformers[0].id, packageId: pkg, status: 'tomada' });
+    await pasada(sofia, '2026-11-12', '19:00', 1);
+
+    const { metas } = await loadCamino(db, sofia, NOW);
+    // Por la reserva: la 2 es la de Gaby y la 3 la de Andrea.
+    expect(metas.map((m) => m.clase?.coachName)).toEqual(['Gaby', 'Gaby', 'Andrea', 'Gaby']);
+    for (const m of metas) {
+      await notifyStudent(db, sofia, notices.meta(m.n, m.n + 1));
+      expect((await pendingGoal(db, sofia))?.clase).toEqual(m.clase);
+    }
   });
 });

@@ -113,6 +113,17 @@ describe('la lista de espera', () => {
     expect(await deliverableUntil(db, aviso('lugar_liberado', `liberado:${entryId}`), NOW)).toBeNull();
   });
 
+  it('«Se liberó tu lugar» de otra oferta a la misma fila ya no sirve; el de esta, hasta su hora; sin hora en la clave, como antes (G18)', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const vence = at('2026-11-23', '10:30');
+    await db.update(waitlistEntry).set({ status: 'ofrecida', offeredAt: NOW, offerExpiresAt: vence }).where(eq(waitlistEntry.id, entryId));
+    expect(await deliverableUntil(db, aviso('lugar_liberado', `liberado:${entryId}:${NOW.getTime()}`), NOW)).toEqual(vence);
+    expect(await deliverableUntil(db, aviso('lugar_liberado', `liberado:${entryId}:${NOW.getTime() - 20 * 60_000}`), NOW)).toBeNull();
+    expect(await deliverableUntil(db, aviso('lugar_liberado', `liberado:${entryId}`), NOW)).toEqual(vence);
+  });
+
   it('«Se liberó tu lugar» ya no sirve pasada su hora, aunque la fila siga «ofrecida»', async () => {
     const cls = await makeClass(db, studio, '2026-11-23', '18:00');
     await fillClass(db, cls, NOW);

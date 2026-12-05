@@ -5,7 +5,8 @@ import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { runAlumnaAction } from '@/lib/alumna/action';
 import { cambiarClase, type CambiarClaseResult } from '@/lib/alumna/cambiar-clase';
-import { entendidoPausa, pedirPausa, retirarPausa } from '@/lib/alumna/congelar';
+import { entendidoPausa, pedirPausa, quitarPausa, retirarPausa } from '@/lib/alumna/congelar';
+import type { LiftResult } from '@/lib/booking/freeze';
 import { markGoalSeen } from '@/lib/alumna/metas';
 import { cambiarLugar, cancelar, type CambiarLugarResult, type CancelarResult } from '@/lib/alumna/tu-clase';
 
@@ -63,6 +64,19 @@ export async function retirarPausaAction(raw: unknown): Promise<ActionResult> {
     await retirarPausa(db, alumna.id, raw, new Date());
     refresh();
     return undefined;
+  });
+}
+
+/**
+ * «Quitar la pausa», con la fecha que le dijo la ventana (`expectedExpiry`). Devuelve el vencimiento nuevo («Listo:
+ * quitaste la pausa. Tu paquete vence el 3 de enero.») o, si la fecha cambió, `fecha_cambio` con la nueva: no se quitó
+ * nada y la ventana sigue abierta (`quitarFechaCambio`), así que no hay nada que volver a pedir.
+ */
+export async function quitarPausaAction(raw: unknown): Promise<ActionResult<LiftResult>> {
+  return runAlumnaAction(async (alumna) => {
+    const r = await quitarPausa(db, alumna.id, raw, new Date());
+    if (r.ok) refresh();
+    return r;
   });
 }
 

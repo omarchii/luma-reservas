@@ -1,11 +1,13 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, creditMovement, reformer, studentNotification, waitlistEntry } from '@/db/schema';
+import { booking, classSession, creditMovement, reformer, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
+import { loadCambio } from '@/lib/alumna/cambiar-clase';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { ClassFullError, PlaceTakenError, balanceOf } from '@/lib/booking/core';
 import { moveBooking } from '@/lib/booking/move';
+import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { createTestDb } from './helpers/db';
@@ -37,6 +39,7 @@ describe('cambiar de clase', () => {
     expect(await statusOf(reserva)).toBe('cancelada');
     expect(await statusOf(r.bookingId)).toBe('reservada');
     expect(r.packageId).toBe(pkg);
+    expect(r.paquete).toBe('mismo');
     expect(await balanceOf(db, pkg)).toBe(11);
     const moves = (await db.select().from(creditMovement)).filter((m) => m.reason === 'cambio');
     expect(moves.map((m) => m.delta).sort()).toEqual([-1, 1]);
@@ -78,6 +81,7 @@ describe('cambiar de clase', () => {
     expect(await balanceOf(db, muestra)).toBe(0);
     const r = await moveBooking(db, alumna(ana), { studentId: ana, bookingId: b.bookingId, toClassId: to }, NOW);
     expect(r.packageId).toBe(muestra);
+    expect(r.paquete).toBe('mismo');
     expect(await statusOf(r.bookingId)).toBe('reservada');
     expect(await balanceOf(db, muestra)).toBe(0);
   });
@@ -107,14 +111,15 @@ describe('cambiar de clase', () => {
     expect(await statusOf(reserva)).toBe('reservada');
   });
 
-  it('la clase nueva tiene que caber en el mismo paquete', async () => {
+  it('la clase nueva tiene que caber en alguno de sus paquetes', async () => {
     // Un paquete que vence el 26 de noviembre: la clase del 27 queda fuera.
     const ana = await makeStudent(db, 'Ana');
-    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-10-27' }, NOW);
+    const anaPkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-10-27' }, NOW);
     const b = await book(db, alumna(ana), { studentId: ana, classId: from }, NOW);
     const fuera = await makeClass(db, studio, '2026-11-27', '07:00');
-    await expect(moveBooking(db, alumna(ana), { studentId: ana, bookingId: b.bookingId, toClassId: fuera }, NOW)).rejects.toThrow('Esa clase queda fuera de tu paquete. Elige otra fecha.');
+    await expect(moveBooking(db, alumna(ana), { studentId: ana, bookingId: b.bookingId, toClassId: fuera }, NOW)).rejects.toThrow('Esa clase queda fuera de tu paquete: vence antes de ese día.');
     expect(await statusOf(b.bookingId)).toBe('reservada');
+    expect(await balanceOf(db, anaPkg)).toBe(11);
   });
 
   it('con el Ilimitado: a otra hora del mismo día sí; a un día donde ya tiene clase, no', async () => {
@@ -125,7 +130,7 @@ describe('cambiar de clase', () => {
     const r = await moveBooking(db, alumna(vero), { studentId: vero, bookingId: b.bookingId, toClassId: mismoDia }, NOW);
     await book(db, alumna(vero), { studentId: vero, classId: to }, NOW);
     const otra26 = await makeClass(db, studio, '2026-11-26', '08:00');
-    await expect(moveBooking(db, alumna(vero), { studentId: vero, bookingId: r.bookingId, toClassId: otra26 }, NOW)).rejects.toThrow('Esa clase queda fuera de tu paquete. Elige otra fecha.');
+    await expect(moveBooking(db, alumna(vero), { studentId: vero, bookingId: r.bookingId, toClassId: otra26 }, NOW)).rejects.toThrow('Ese día ya tienes tu clase del Ilimitado.');
     expect(await statusOf(r.bookingId)).toBe('reservada');
   });
 
@@ -139,7 +144,7 @@ describe('cambiar de clase', () => {
     expect(del25.packageId).toBe(antes);
     expect(del26.packageId).not.toBe(antes);
     const otra26 = await makeClass(db, studio, '2026-11-26', '08:00');
-    await expect(moveBooking(db, alumna(vero), { studentId: vero, bookingId: del25.bookingId, toClassId: otra26 }, NOW)).rejects.toThrow('Esa clase queda fuera de tu paquete. Elige otra fecha.');
+    await expect(moveBooking(db, alumna(vero), { studentId: vero, bookingId: del25.bookingId, toClassId: otra26 }, NOW)).rejects.toThrow('Ese día ya tienes tu clase del Ilimitado.');
     expect(await statusOf(del25.bookingId)).toBe('reservada');
   });
 
@@ -222,5 +227,63 @@ describe('cambiar de clase', () => {
     const [e] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, w.entryId));
     expect(e.status).toBe('vencida');
     expect(await statusOf(reserva)).toBe('cancelada');
+  });
+
+  it('a una fecha después del vencimiento del primero, con uno en fila: el primero recupera su clase y el de la fila la gasta (regla 5, cambiada el 2026-12-04)', async () => {
+    const lu = await makeStudent(db, 'Lu');
+    // El de 3 empezó el 27 de octubre y vence el 26 de noviembre; el de 12 espera en fila y empieza el 27.
+    const tres = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '3', startsOn: '2026-10-27' }, NOW);
+    const doce = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '12' }, NOW);
+    const fechas = async () => (await db.select({ s: studentPackage.startsOn, e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, doce)))[0];
+    expect(await fechas()).toEqual({ s: '2026-11-27', e: '2026-12-27' });
+    const b = await book(db, alumna(lu), { studentId: lu, classId: from }, NOW);
+    expect(b.packageId).toBe(tres);
+    const despues = await makeClass(db, studio, '2026-11-28', '07:00');
+    const r = await moveBooking(db, alumna(lu), { studentId: lu, bookingId: b.bookingId, toClassId: despues }, NOW);
+    expect(r).toMatchObject({ packageId: doce, paquete: 'siguiente' });
+    expect(await statusOf(b.bookingId)).toBe('cancelada');
+    expect(await balanceOf(db, tres)).toBe(3);
+    expect(await balanceOf(db, doce)).toBe(11);
+    // La fila quedó acomodada: al de 3 le quedan clases, así que el de 12 sigue empezando al día siguiente de su vencimiento.
+    expect(await fechas()).toEqual({ s: '2026-11-27', e: '2026-12-27' });
+    // Y de regreso: del 28 (del de 12) al 25 (del de 3), la clase vuelve al de 3 y sale de «otro» paquete.
+    const r2 = await moveBooking(db, alumna(lu), { studentId: lu, bookingId: r.bookingId, toClassId: await makeClass(db, studio, '2026-11-25', '07:00') }, NOW);
+    expect(r2).toMatchObject({ packageId: tres, paquete: 'otro' });
+    expect(await balanceOf(db, tres)).toBe(2);
+    expect(await balanceOf(db, doce)).toBe(12);
+  });
+
+  it('si la clase que suelta era la que adelantaba al de la fila, la fila regresa a su lugar; y si no hay paquete, la fila se queda como estaba (regla 5)', async () => {
+    const lu = await makeStudent(db, 'Lu');
+    // El Ilimitado vence el 26 de noviembre; el de 12 espera en fila y empieza el 27.
+    const ili = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: 'ilimitado', startsOn: '2026-10-27' }, NOW);
+    const doce = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '12' }, NOW);
+    const fechas = async () => (await db.select({ s: studentPackage.startsOn, e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, doce)))[0];
+    // Las dos del 27 salen del de 12.
+    const manana = await book(db, alumna(lu), { studentId: lu, classId: await makeClass(db, studio, '2026-11-27', '07:00') }, NOW);
+    const b = await book(db, alumna(lu), { studentId: lu, classId: await makeClass(db, studio, '2026-11-27', '18:00') }, NOW);
+    expect([manana.packageId, b.packageId]).toEqual([doce, doce]);
+    // Una pausa del Ilimitado del 25 al 26 lo recorre al 28 (tarea 29): la de las 7 pasa al Ilimitado y la de las 6 PM ya
+    // no cabe en su día, así que el de 12 queda jalado al 27 por ella.
+    const p = await requestFreeze(db, alumna(lu), { studentId: lu, packageId: ili, fromDate: '2026-11-25', toDate: '2026-11-26', reason: 'viaje' }, NOW);
+    await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, NOW);
+    expect(await fechas()).toEqual({ s: '2026-11-27', e: '2026-12-27' });
+    expect((await db.select({ p: booking.packageId }).from(booking).where(eq(booking.id, manana.bookingId)))[0].p).toBe(ili);
+    expect(await balanceOf(db, doce)).toBe(11);
+    // Al soltar la de las 6 PM, el de 12 regresa a empezar el 29: el Ilimitado cubre el 23, 24 y 28 (el 27 ya tiene su
+    // clase); el de 12, el 29 y 30.
+    expect((await loadCambio(db, lu, b.bookingId, NOW))?.fechas).toEqual(['2026-11-23', '2026-11-24', '2026-11-28', '2026-11-29', '2026-11-30']);
+    // Al 25 (en la pausa del Ilimitado, antes del de 12): ninguno sirve y todo se deshace, la fila también. Lo que se lo
+    // impide es la pausa (duda 2, decidido por el usuario el 2026-12-04).
+    await expect(moveBooking(db, alumna(lu), { studentId: lu, bookingId: b.bookingId, toClassId: from }, NOW)).rejects.toThrow('Esa clase queda fuera de tu paquete: ese día está en pausa.');
+    expect(await statusOf(b.bookingId)).toBe('reservada');
+    expect(await fechas()).toEqual({ s: '2026-11-27', e: '2026-12-27' });
+    expect(await balanceOf(db, doce)).toBe(11);
+    // Al 28: sale del Ilimitado («otro») y el de 12 vuelve a empezar el 29.
+    const r = await moveBooking(db, alumna(lu), { studentId: lu, bookingId: b.bookingId, toClassId: await makeClass(db, studio, '2026-11-28', '07:00') }, NOW);
+    expect(r).toMatchObject({ packageId: ili, paquete: 'otro' });
+    expect(await statusOf(b.bookingId)).toBe('cancelada');
+    expect(await fechas()).toEqual({ s: '2026-11-29', e: '2026-12-29' });
+    expect(await balanceOf(db, doce)).toBe(12);
   });
 });

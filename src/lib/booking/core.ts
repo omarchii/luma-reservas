@@ -5,10 +5,12 @@ import { kickDelivery } from '@/lib/avisos/empujon';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { coachShortName } from './coach-name';
-import { pickPackage, suggestReformer, type PackageView } from './decide';
+import { HOLDING, USES_DAY, pickPackage, suggestReformer, usesDay, type PackageView } from './decide';
 import type { ClassLabel, Notice } from './notices';
 import type { BookingRules } from './rules';
 import { dayLabelShort, studioTime, timeLabel } from './time';
+
+export { HOLDING, USES_DAY };
 
 /** Quién hace la operación: la alumna, alguien del equipo (2B) o el sistema (el reloj y los scripts). */
 export type BookingActor = { kind: 'alumna'; id: string } | { kind: 'equipo'; id: string } | { kind: 'sistema' };
@@ -55,11 +57,6 @@ export class NoCreditError extends UserFacingError {
     this.name = 'NoCreditError';
   }
 }
-
-/** Estados de una reserva que ocupan su reformer. */
-export const HOLDING = ['reservada', 'tomada', 'falta'];
-/** Estados que gastan la clase del día en el Ilimitado: los de arriba y la cancelada tarde. */
-export const USES_DAY = [...HOLDING, 'cancelada_tarde'];
 
 export type ClassRow = typeof classSession.$inferSelect;
 export type BookingRow = typeof booking.$inferSelect;
@@ -130,7 +127,15 @@ export async function lockStudent(tx: Tx, studentId: string) {
 /** Los paquetes de la alumna con su saldo (la suma de sus movimientos) y sus pausas aceptadas. */
 export async function loadPackages(db: DbOrTx, studentId: string): Promise<PackageView[]> {
   const pkgs = await db
-    .select({ id: studentPackage.id, classes: studentPackage.classes, startsOn: studentPackage.startsOn, expiresOn: studentPackage.expiresOn })
+    .select({
+      id: studentPackage.id,
+      classes: studentPackage.classes,
+      startsOn: studentPackage.startsOn,
+      expiresOn: studentPackage.expiresOn,
+      followsId: studentPackage.followsId,
+      validityDays: studentPackage.validityDays,
+      createdAt: studentPackage.createdAt,
+    })
     .from(studentPackage)
     .where(eq(studentPackage.studentId, studentId));
   if (pkgs.length === 0) return [];
@@ -144,7 +149,12 @@ export async function loadPackages(db: DbOrTx, studentId: string): Promise<Packa
     .from(freezeRequest)
     .where(and(eq(freezeRequest.studentId, studentId), eq(freezeRequest.status, 'aceptada')));
   const balance = new Map(sums.map((s) => [s.packageId, s.total]));
-  return pkgs.map((p) => ({ ...p, balance: balance.get(p.id) ?? 0, pauses: pauses.filter((x) => x.packageId === p.id).map(({ from, to }) => ({ from, to })) }));
+  return pkgs.map(({ createdAt, ...p }) => ({
+    ...p,
+    grantedAt: createdAt.getTime(),
+    balance: balance.get(p.id) ?? 0,
+    pauses: pauses.filter((x) => x.packageId === p.id).map(({ from, to }) => ({ from, to })),
+  }));
 }
 
 /** El saldo de un paquete: la suma de sus movimientos. */
@@ -156,20 +166,34 @@ export async function balanceOf(db: DbOrTx, packageId: string): Promise<number> 
   return row.total;
 }
 
-/** Cuántas clases lleva ese día cada paquete de la alumna (para el Ilimitado). `exceptBookingId` deja fuera una reserva. */
-export async function usedThatDay(db: DbOrTx, studentId: string, localDate: string, exceptBookingId?: string): Promise<Record<string, number>> {
+/**
+ * Cuántas clases lleva ese día cada paquete de la alumna (para el Ilimitado). La cancelada tarde cuenta solo con el
+ * ajuste `ilimitadoTardeGastaDia` encendido (H9). `exceptBookingId` deja fuera una reserva.
+ */
+export async function usedThatDay(
+  db: DbOrTx,
+  studentId: string,
+  localDate: string,
+  rules: Pick<BookingRules, 'ilimitadoTardeGastaDia'>,
+  exceptBookingId?: string,
+): Promise<Record<string, number>> {
   const rows = await db
     .select({ packageId: booking.packageId, n: sql<number>`count(*)::int` })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
-    .where(and(eq(booking.studentId, studentId), eq(classSession.localDate, localDate), inArray(booking.status, USES_DAY), exceptBookingId ? ne(booking.id, exceptBookingId) : undefined))
+    .where(and(eq(booking.studentId, studentId), eq(classSession.localDate, localDate), inArray(booking.status, usesDay(rules)), exceptBookingId ? ne(booking.id, exceptBookingId) : undefined))
     .groupBy(booking.packageId);
   return Object.fromEntries(rows.map((r) => [r.packageId, r.n]));
 }
 
 /** El paquete con el que la alumna puede tomar una clase de esa fecha (reglas 1 y 2), o null si no tiene. */
-export async function availablePackage(db: DbOrTx, studentId: string, localDate: string, rules: Pick<BookingRules, 'ilimitadoPorDia'>): Promise<PackageView | null> {
-  return pickPackage(await loadPackages(db, studentId), localDate, await usedThatDay(db, studentId, localDate), rules);
+export async function availablePackage(
+  db: DbOrTx,
+  studentId: string,
+  localDate: string,
+  rules: Pick<BookingRules, 'ilimitadoPorDia' | 'ilimitadoTardeGastaDia'>,
+): Promise<PackageView | null> {
+  return pickPackage(await loadPackages(db, studentId), localDate, await usedThatDay(db, studentId, localDate, rules), rules);
 }
 
 /**

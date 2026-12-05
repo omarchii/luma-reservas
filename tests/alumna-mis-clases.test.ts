@@ -12,7 +12,7 @@ import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } 
 import { createTestDb } from './helpers/db';
 
 const NOW = at('2026-11-23', '10:00');
-const p = (o: Partial<PackageView>): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-12-15', balance: 3, pauses: [], ...o });
+const p = (o: Partial<PackageView>): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-12-15', balance: 3, pauses: [], followsId: null, validityDays: 44, ...o });
 
 describe('sus paquetes vigentes: primero los que sirven hoy, luego la regla 1 (lectura 6)', () => {
   it('primero los que tienen clases, del que vence primero; después los que ya no tienen; los vencidos no', () => {
@@ -82,7 +82,7 @@ describe('Mis clases', () => {
   it('sin clases reservadas: su paquete, su camino en cero y lo que pide la ventana de cancelar', async () => {
     expect(await loadMisClases(db, sofia, NOW)).toMatchObject({
       proximas: [],
-      paquetes: [{ id: pkg, name: '12 clases', classes: 12, quedan: 12, expiresOn: '2026-12-23', pausa: null, diasPausaQuedan: 15, puedeCongelar: true }],
+      paquetes: [{ id: pkg, name: '12 clases', classes: 12, quedan: 12, expiresOn: '2026-12-23', pausa: null, pausaUsada: null, puedeCongelar: true }],
       sinPaquete: null,
       reglas: { cancelarHoras: 6 },
       camino: { tomadas: 0, siguiente: 1, faltan: 1 },
@@ -152,9 +152,70 @@ describe('Mis clases', () => {
     expect((await loadMisClases(db, sofia, NOW)).paquetes[0]).toMatchObject({ pausa: { estado: 'revision', venceria: '2026-12-30' }, puedeCongelar: false });
   });
 
-  it('con una pausa aceptada y días que le quedan, todavía puede pedir otra (regla 8, lectura 13)', async () => {
+  it('con una pausa aceptada ya no puede pedir otra (una por paquete, H1)', async () => {
     const r = await pedirPausa(db, sofia, { packageId: pkg, fromDate: '2026-12-01', toDate: '2026-12-05', reason: 'viaje' }, NOW);
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
-    expect((await loadMisClases(db, sofia, NOW)).paquetes[0]).toMatchObject({ pausa: { estado: 'pausa' }, diasPausaQuedan: 10, puedeCongelar: true });
+    expect((await loadMisClases(db, sofia, NOW)).paquetes[0]).toMatchObject({
+      pausa: { estado: 'pausa', sigue: '2026-12-06' },
+      pausaUsada: { from: '2026-12-01', to: '2026-12-05', quitada: false },
+      puedeCongelar: false,
+    });
+  });
+
+  it('lo que piden los textos: el ajuste del Ilimitado y el aviso de vencer', async () => {
+    expect((await loadMisClases(db, sofia, NOW)).reglas).toEqual({ cancelarHoras: 6, ilimitadoTardeGastaDia: true, venceAvisoDias: 5, ilimitadoPorDia: 1 });
+  });
+
+  it('por vencer: los días que le quedan si vence dentro del aviso; si no, null (H4)', async () => {
+    // El de Sofía vence el 23 de diciembre: lejos.
+    expect((await loadMisClases(db, sofia, NOW)).paquetes[0].porVencer).toBeNull();
+    const ana = await makeStudent(db, 'Ana');
+    // Del 27 de octubre al 26 de noviembre: le quedan 3 días.
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-10-27' }, NOW);
+    expect((await loadMisClases(db, ana, NOW)).paquetes[0].porVencer).toBe(3);
+    expect((await loadMisClases(db, ana, at('2026-11-26', '10:00'))).paquetes[0].porVencer).toBe(0);
+  });
+
+  it('se le venció: el día que venció el último (H4)', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-09-01' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-10-01' }, NOW);
+    expect(await loadMisClases(db, ana, NOW)).toMatchObject({ sinPaquete: 'vencido', vencio: '2026-10-31' });
+    expect((await loadMisClases(db, sofia, NOW)).vencio).toBeNull();
+    const nora = await makeStudent(db, 'Nora');
+    expect((await loadMisClases(db, nora, NOW)).vencio).toBeNull();
+  });
+
+  it('cada clase dice si es del Ilimitado (la ventana de cancelar cambia, H9)', async () => {
+    const cls = await makeClass(db, studio, '2026-11-25', '18:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    expect((await loadMisClases(db, sofia, NOW)).proximas[0].ilimitado).toBe(false);
+    const vero = await makeStudent(db, 'Vero');
+    await grantPackage(db, SISTEMA, { studentId: vero, typeKey: 'ilimitado' }, NOW);
+    await book(db, alumna(vero), { studentId: vero, classId: cls }, NOW);
+    expect((await loadMisClases(db, vero, NOW)).proximas[0].ilimitado).toBe(true);
+  });
+
+  it('con uno en fila detrás, el de adelante no dice que vence (como los avisos `paqueteVence`)', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    // Del 27 de octubre al 26 de noviembre: le quedan 3 días, pero el segundo espera en fila detrás de él.
+    const a = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12', startsOn: '2026-10-27' }, NOW);
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    const { paquetes } = await loadMisClases(db, ana, NOW);
+    expect(paquetes.find((p) => p.id === a)?.porVencer).toBeNull();
+    expect(paquetes.find((p) => p.id !== a)?.enFila).toBe(true);
+  });
+
+  it('por vencer: sin clases que le queden no se avisa (como el aviso `paqueteVence`, regla 13); el Ilimitado sí', async () => {
+    const ana = await makeStudent(db, 'Ana');
+    // Del 27 de octubre al 26 de noviembre, de 3 clases: las reserva las tres.
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3', startsOn: '2026-10-27' }, NOW);
+    for (const d of ['2026-11-24', '2026-11-25']) await book(db, alumna(ana), { studentId: ana, classId: await makeClass(db, studio, d, '18:00') }, NOW);
+    expect((await loadMisClases(db, ana, NOW)).paquetes[0].porVencer).toBe(3);
+    await book(db, alumna(ana), { studentId: ana, classId: await makeClass(db, studio, '2026-11-26', '18:00') }, NOW);
+    expect((await loadMisClases(db, ana, NOW)).paquetes[0]).toMatchObject({ quedan: 0, porVencer: null });
+    const vero = await makeStudent(db, 'Vero');
+    await grantPackage(db, SISTEMA, { studentId: vero, typeKey: 'ilimitado', startsOn: '2026-10-27' }, NOW);
+    expect((await loadMisClases(db, vero, NOW)).paquetes[0].porVencer).toBe(3);
   });
 });

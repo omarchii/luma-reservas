@@ -10,16 +10,19 @@ import {
   availablePackage,
   classLabel,
   inBookingTx,
+  loadPackages,
   lockClass,
   lockStudent,
   notifyStudent,
   type BookingActor,
   type ClassRow,
 } from './core';
-import { bookingWindow, type PackageView } from './decide';
+import { bookingWindow, pocasQuedan, type PackageView } from './decide';
+import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers, settleDueOffers } from './offers';
 import { getBookingRules, type BookingRules } from './rules';
+import { studioDate } from './time';
 
 export type BookResult = { bookingId: string; reformerId: string; reformerNumber: number; packageId: string };
 
@@ -46,9 +49,11 @@ export async function assertNotBooked(tx: Tx, studentId: string, classId: string
 /**
  * Escribe la reserva y su movimiento. Con la clase y la alumna ya bloqueadas.
  * La hora de la reserva es `now` (de ella depende el recordatorio).
- * Al reservar (no al cambiar de clase) avisa una vez por paquete cuando su saldo queda en pocas clases o menos
- * (no solo al tocar la línea: si el estudio la sube, el paquete que ya estaba abajo también recibe su aviso).
- * Sin clases restantes no avisa.
+ * Al reservar (no al cambiar de clase) avisa «Te quedan pocas clases» cuando la suma de las clases de todos sus paquetes
+ * de clases vigentes (el que usa y los de la fila, como el saldo del menú) queda en pocas clases o menos (regla 13,
+ * `pocasQuedan`). Sale una vez cada vez que la suma baja: la clave es la de su último paquete. Sin clases restantes no
+ * avisa, y con un Ilimitado vigente tampoco.
+ * Después acomoda la fila (regla 1): `book`, `acceptOffer` y `moveBooking` pasan todas por aquí.
  */
 export async function insertBooking(
   tx: Tx,
@@ -60,9 +65,13 @@ export async function insertBooking(
     .values({ studentId: p.studentId, classId: p.cls.id, reformerId: p.reformer.id, packageId: p.pkg.id, createdAt: p.now, updatedAt: p.now })
     .returning({ id: booking.id });
   await addMovement(tx, actor, { pkg: p.pkg, studentId: p.studentId, delta: -1, reason: p.reason, bookingId: row.id });
-  const left = p.pkg.balance - 1;
-  if (p.reason === 'reserva' && p.pkg.classes !== null && left >= 1 && left <= p.rules.pocasClases) {
-    await notifyStudent(tx, p.studentId, notices.pocasClases(p.pkg.id, left));
+  // Regla 1: si con esta se le acabaron las clases, el de la fila empieza hoy; si es una clase del de la fila, puede moverlo.
+  await acomodarFila(tx, p.studentId, studioDate(p.now));
+  // «Te quedan pocas clases» con la suma de todos sus paquetes vigentes (decidido por el usuario el 2026-12-04,
+  // `pocasQuedan`); la clave es la de su último paquete, así sale una vez cada vez que baja.
+  if (p.reason === 'reserva') {
+    const pocas = pocasQuedan(await loadPackages(tx, p.studentId), studioDate(p.now));
+    if (pocas && pocas.quedan <= p.rules.pocasClases) await notifyStudent(tx, p.studentId, notices.pocasClases(pocas.packageId, pocas.quedan));
   }
   return { bookingId: row.id, reformerId: p.reformer.id, reformerNumber: p.reformer.number, packageId: p.pkg.id };
 }

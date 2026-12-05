@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Db } from '@/db';
 import { book } from '@/lib/booking/book';
-import { ClassFullError, PlaceTakenError } from '@/lib/booking/core';
+import { ClassFullError, NoCreditError, PlaceTakenError } from '@/lib/booking/core';
 import { parseInput } from '@/lib/validation';
 import { loadClase, type Seat } from './clase';
 
@@ -34,6 +34,13 @@ export async function reservar(db: Db, studentId: string, raw: unknown, now: Dat
     const r = await book(db, { kind: 'alumna', id: studentId }, { studentId, classId: input.classId, reformerId: input.reformerId }, now);
     return { kind: 'hecha', classId: input.classId, reformerNumber: r.reformerNumber };
   } catch (err) {
+    // Sin clase porque ese día su paquete está en pausa (con la página abierta de antes): la frase de Elegir lugar,
+    // con la pausa, no «No te quedan clases para este día.» (duda 2, decidido por el usuario el 2026-12-04).
+    if (err instanceof NoCreditError) {
+      const credit = (await loadClase(db, input.classId, studentId, now))?.credit;
+      if (credit?.kind === 'sin' && credit.reason === 'pausa') throw new NoCreditError(credit.frase);
+      throw err;
+    }
     // Con el reformer que eligió ocupado, `book` lanza PlaceTakenError; si ya no queda ninguno libre, ClassFullError.
     if (!(err instanceof PlaceTakenError) && !(err instanceof ClassFullError)) throw err;
     const clase = await loadClase(db, input.classId, studentId, now);

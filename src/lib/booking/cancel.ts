@@ -19,9 +19,11 @@ import {
   type BookingActor,
 } from './core';
 import { cancelKind } from './decide';
+import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers, settleDueOffers } from './offers';
 import { getBookingRules } from './rules';
+import { studioDate } from './time';
 
 const NOT_FOUND = 'No encontramos esa reserva.';
 
@@ -75,6 +77,8 @@ export async function cancelBooking(
       reason: kind === 'a_tiempo' ? 'cancelacion' : 'cancelacion_tarde',
       bookingId: b.id,
     });
+    // Regla 1: una clase que suelta el de la fila puede regresarlo a su lugar. Si ya empezó, no se mueve.
+    await acomodarFila(tx, input.studentId, studioDate(now));
     // El lugar queda libre: si hay fila, se aparta para la primera (regla 7).
     await offerFreePlaces(tx, cls, rules, now);
     return { kind };

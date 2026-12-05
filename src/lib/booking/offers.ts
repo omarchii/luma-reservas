@@ -4,8 +4,10 @@ import { classSession, reformer, student, waitlistEntry } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
 import { chooseReformer, classLabel, freeReformers, inBookingTx, loadPackages, lockClass, notifyStudent, usedThatDay, type ClassRow } from './core';
 import { bookingWindow, modoEspera, pickPackageAfterHolds } from './decide';
+import { fechasEnFila } from './fila';
 import { notices, type ClassLabel } from './notices';
 import { getBookingRules, type BookingRules } from './rules';
+import { studioDate } from './time';
 
 export type EntryRow = typeof waitlistEntry.$inferSelect;
 
@@ -26,8 +28,10 @@ async function couldTake(tx: Tx, studentId: string, cls: ClassRow, rules: Bookin
     .orderBy(classSession.startsAt);
   const dates = holds.map((h) => h.localDate);
   const usedByDate: Record<string, Record<string, number>> = {};
-  for (const d of new Set([cls.localDate, ...dates])) usedByDate[d] = await usedThatDay(tx, studentId, d);
-  return pickPackageAfterHolds(await loadPackages(tx, studentId), cls.localDate, usedByDate, dates, rules) !== null;
+  for (const d of new Set([cls.localDate, ...dates])) usedByDate[d] = await usedThatDay(tx, studentId, d, rules);
+  const pkgs = await loadPackages(tx, studentId);
+  const today = studioDate(now);
+  return pickPackageAfterHolds(pkgs, cls.localDate, usedByDate, dates, rules, today, await fechasEnFila(tx, studentId, pkgs, today)) !== null;
 }
 
 /**
@@ -85,7 +89,7 @@ export async function offerFreePlaces(tx: Tx, cls: ClassRow, rules: BookingRules
       .update(waitlistEntry)
       .set({ status: 'ofrecida', reformerId: free[0].id, offeredAt: now, offerExpiresAt: expiresAt, updatedAt: now })
       .where(eq(waitlistEntry.id, next.id));
-    await notifyStudent(tx, next.studentId, notices.lugarLiberado(next.id, cls.id, await classLabel(tx, cls), expiresAt));
+    await notifyStudent(tx, next.studentId, notices.lugarLiberado(next.id, cls.id, await classLabel(tx, cls), expiresAt, now));
     made++;
   }
 }

@@ -6,7 +6,7 @@ import { effectiveSpan, type FreezeReason } from './freeze';
 import { getBookingRules } from './rules';
 import { addDays, studioDate } from './time';
 
-export const FREEZE_STATUSES = ['en_revision', 'aceptada', 'no_aceptada', 'retirada'] as const;
+export const FREEZE_STATUSES = ['en_revision', 'aceptada', 'no_aceptada', 'retirada', 'quitada'] as const;
 export type FreezeStatus = (typeof FREEZE_STATUSES)[number];
 
 /**
@@ -26,7 +26,7 @@ export type FreezeForTeam = {
   from: string;
   to: string;
   dias: number;
-  /** Días de pausa ya aceptados en ese paquete, y los que le quedan. */
+  /** Días de pausa ya aceptados en ese paquete, y los que le quedan: 0 si ya usó su pausa (una por paquete, H1). */
   diasUsados: number;
   diasQuedan: number;
   teamNote: string | null;
@@ -58,20 +58,23 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
     // Si dos se pidieron a la misma hora, por su id: siempre salen en el mismo orden.
     .orderBy(asc(freezeRequest.createdAt), asc(freezeRequest.id));
   if (rows.length === 0) return [];
+  // Las aceptadas dan sus días; una quitada no (sus fechas son las que pidió), pero las dos gastan la pausa del paquete (H1).
   const accepted = await db
-    .select({ packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate })
+    .select({ packageId: freezeRequest.packageId, from: freezeRequest.fromDate, to: freezeRequest.toDate, status: freezeRequest.status })
     .from(freezeRequest)
-    .where(and(inArray(freezeRequest.packageId, [...new Set(rows.map((x) => x.p.id))]), eq(freezeRequest.status, 'aceptada')));
+    .where(and(inArray(freezeRequest.packageId, [...new Set(rows.map((x) => x.p.id))]), inArray(freezeRequest.status, ['aceptada', 'quitada'])));
 
   const out: FreezeForTeam[] = [];
   for (const { r, s, p } of rows) {
-    const pauses = accepted.filter((a) => a.packageId === p.id).map(({ from, to }) => ({ from, to }));
+    const mine = accepted.filter((a) => a.packageId === p.id);
+    const pauses = mine.filter((a) => a.status === 'aceptada').map(({ from, to }) => ({ from, to }));
+    const usada = mine.length > 0;
     const diasUsados = pausedDays({ pauses });
     let alAceptar: FreezeForTeam['alAceptar'] = null;
     let noSePuede: string | null = null;
     if (r.status === 'en_revision') {
       const span = effectiveSpan(r, today);
-      noSePuede = acceptProblem({ expiresOn: p.expiresOn, pauses }, span, today, rules);
+      noSePuede = acceptProblem({ expiresOn: p.expiresOn, pauses, usada }, span, today, rules);
       if (!noSePuede) {
         const dias = spanDays(span.from, span.to);
         const [{ n }] = await db
@@ -102,7 +105,7 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
       to: r.toDate,
       dias: spanDays(r.fromDate, r.toDate),
       diasUsados,
-      diasQuedan: Math.max(0, rules.pausaDiasMax - diasUsados),
+      diasQuedan: usada ? 0 : Math.max(0, rules.pausaDiasMax - diasUsados),
       teamNote: r.teamNote,
       decidedAt: r.decidedAt,
       alAceptar,

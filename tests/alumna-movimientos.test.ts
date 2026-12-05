@@ -177,9 +177,10 @@ describe('Ver movimientos', () => {
 
   it('de los paquetes que ya terminaron sale solo el último; el que venció con clases dice cuándo venció', async () => {
     await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: 'muestra' }, at('2026-09-01', '09:00'));
+    // El 1 oct la muestra todavía sirve (vence ese día con su clase): el de 3 va en fila (regla 1, 2d), empieza el 2 y vence el 1 nov.
     await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3' }, at('2026-10-01', '09:00'));
     const { grupos } = await loadMovimientos(db, sofia, NOW);
-    expect(grupos.map((g) => [g.titulo, g.anterior])).toEqual([['Paquete de 3 clases', '3 clases · venció el 31 oct']]);
+    expect(grupos.map((g) => [g.titulo, g.anterior])).toEqual([['Paquete de 3 clases', '3 clases · venció el 1 nov']]);
   });
 
   it('el último que terminó se elige por el día en que terminó, no por el día en que vence', async () => {

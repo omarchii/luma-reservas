@@ -6,14 +6,21 @@ import { parseInput } from '@/lib/validation';
 
 const alumna = (id: string) => ({ kind: 'alumna', id }) as const;
 
-const cancelarSchema = z.object({
-  bookingId: z.string({ error: 'No encontramos esa reserva.' }).min(1, 'No encontramos esa reserva.'),
-  expected: z.enum(['a_tiempo', 'tarde'], { error: 'Vuelve a intentarlo.' }),
-});
-const lugarSchema = z.object({
-  bookingId: z.string({ error: 'No encontramos esa reserva.' }).min(1, 'No encontramos esa reserva.'),
-  reformerId: z.string({ error: 'Elige un lugar.' }).min(1, 'Elige un lugar.'),
-});
+// Todo con su mensaje en español: lo que diga zod le llega a la alumna tal cual (`parseInput`).
+const cancelarSchema = z.object(
+  {
+    bookingId: z.string({ error: 'No encontramos esa reserva.' }).min(1, 'No encontramos esa reserva.'),
+    expected: z.enum(['a_tiempo', 'tarde'], { error: 'Vuelve a intentarlo.' }),
+  },
+  { error: 'No encontramos esa reserva.' },
+);
+const lugarSchema = z.object(
+  {
+    bookingId: z.string({ error: 'No encontramos esa reserva.' }).min(1, 'No encontramos esa reserva.'),
+    reformerId: z.string({ error: 'Elige un lugar.' }).min(1, 'Elige un lugar.'),
+  },
+  { error: 'Elige un lugar.' },
+);
 
 /** `ya_es_tarde`: se le preguntó «a tiempo» y ya no lo es; la pantalla le vuelve a preguntar (lectura 1). */
 export type CancelarResult = { kind: 'a_tiempo' | 'tarde' } | { kind: 'ya_es_tarde' };
