@@ -1,6 +1,6 @@
 import { Bell, User } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_NAV, MAIN_NAV, NAV, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
+import { ACCOUNT_NAV, MAIN_NAV, MENU, NAV, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
 
 const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
 
@@ -44,6 +44,11 @@ describe('la barra principal', () => {
 });
 
 describe('el menú de la cuenta', () => {
+  it('trae Términos y privacidad, también en computadora (tarea 14)', () => {
+    expect(MENU.find((i) => i.id === 'politicas')).toMatchObject({ group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Los mismos de la web', order: 30 });
+    expect(desktopMenu().map((i) => i.id)).toContain('politicas');
+  });
+
   const items = [row('pol', 'ayuda', 20), row('avisos', 'tu', 30), row('datos', 'tu', 10), row('pagos', 'compras', 10), row('instalar', 'ayuda', 10, false)];
 
   it('en celular va en sus grupos, en orden, y sin los que están vacíos', () => {

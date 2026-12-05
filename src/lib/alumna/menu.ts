@@ -1,4 +1,4 @@
-import { Calendar, Layers, Ticket, User, type LucideIcon } from 'lucide-react';
+import { Calendar, FileText, Layers, Ticket, User, type LucideIcon } from 'lucide-react';
 
 /*
  * Lo que arma el armazón de la app de la alumna: la barra principal y el menú de la cuenta.
@@ -59,6 +59,8 @@ export type MenuItem = {
  */
 export const MENU: MenuItem[] = [
   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', icon: User, order: 10 },
+  // Tarea 14 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js: «doc», «Los mismos de la web»). Sale también en el mosaico de computadora.
+  { id: 'politicas', group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Los mismos de la web', icon: FileText, order: 30 },
 ];
 
 /** El id del renglón de Mis datos, que trae el 2f. */

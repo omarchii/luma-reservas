@@ -5,10 +5,8 @@ import { useState, type FormEvent } from 'react';
 import { AConsent } from '@/components/alumna/consent';
 import { AField, AFieldError, A_AREA } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
-import { aInlineLink } from '@/components/alumna/text-link';
 import { AYesNo } from '@/components/alumna/yes-no';
 import type { Health } from '@/lib/alumna/health';
-import { PRIVACY_URL } from '@/lib/alumna/legal';
 import { cn } from '@/lib/utils';
 
 export type ConoceteData = { hasInjury: boolean | null; injury: string; pregnant: boolean | null; emergencyName: string; emergencyPhone: string; consent: boolean };
@@ -100,10 +98,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit, cl
         </div>
       </fieldset>
       <AConsent id={`${formId}-permiso`} checked={consent} onChange={setConsent} error={errorOf('consent')}>
-        {consentText}{' '}
-        <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
-          Aviso de privacidad
-        </a>
+        {consentText}
       </AConsent>
       {general ? <ANotice tone="error">{general}</ANotice> : null}
     </form>

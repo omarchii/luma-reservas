@@ -14,6 +14,13 @@ test.describe('Entrar', () => {
     await expect(hoja.getByText('Con tu correo entras a tu cuenta o creas una nueva.')).toBeVisible();
     await expect(hoja.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
     await expect(hoja.getByText(/Al continuar aceptas los/)).toBeVisible();
+    // Las ligas abren Términos y privacidad de la app, sin cuenta y en otra pestaña (así no pierde Entrar).
+    const [pol] = await Promise.all([page.context().waitForEvent('page'), hoja.getByRole('link', { name: 'Términos' }).click()]);
+    await pol.waitForLoadState();
+    await expect(pol).toHaveURL(/\/cuenta\/politicas$/);
+    await expect(pol.getByRole('heading', { level: 1, name: 'Términos y condiciones' })).toBeVisible();
+    await pol.close();
+    await expect(hoja.getByRole('link', { name: 'Aviso de privacidad' })).toHaveAttribute('href', '/cuenta/politicas?ver=privacidad');
     await revisarAccesibilidad(page);
 
     await hoja.getByRole('button', { name: 'Cerrar' }).click();
@@ -48,6 +55,8 @@ test.describe('Entrar', () => {
     await llenarDatos(hoja);
 
     await expect(hoja.getByText('Paso 2 de 2 · Conócete')).toBeVisible();
+    // Conócete ya no lleva liga al Aviso de privacidad (corrección 2): con la sesión a medias, la página la mandaría a Entrar.
+    await expect(hoja.getByRole('link', { name: /privacidad/i })).toHaveCount(0);
     await revisarAccesibilidad(page);
     const lesion = hoja.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
     await lesion.getByRole('button', { name: 'Sí' }).click();
