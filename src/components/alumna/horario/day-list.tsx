@@ -7,6 +7,7 @@ import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
 import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView, DayView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
@@ -123,7 +124,7 @@ function ClaseRow({ c, coach, href, selected, dimmed, lista }: { c: ClassView; c
     selected && 'lg:-mx-3 lg:rounded-[16px] lg:border-transparent lg:px-3 lg:shadow-[inset_0_0_0_1.5px_var(--ink)] lg:[&+*]:border-transparent',
   );
   if (!reservable) return <div className={cls}>{body}</div>;
-  const voz = !conLista ? `${c.label}. Reservar` : c.lista === 'ofrecida' ? 'tu lugar te espera' : c.lista === 'esperando' ? 'estás en la lista de espera' : 'llena. Abre la lista de espera';
+  const voz = conLista ? vozLlena(c.lista) : `${c.label}. Reservar`;
   return (
     <Link
       href={href}

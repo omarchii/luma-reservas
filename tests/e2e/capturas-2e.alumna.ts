@@ -6,7 +6,9 @@ import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, esComputado
 // Solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git). En computadora, a 1280 de ancho, como el dibujo.
 //
 // Se corre sola (`... playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas-2e`).
-// Solo mira: no se anota, no sale de la lista ni toma lugares, así que puede ir antes o después de las demás.
+// Solo mira: no se anota, no sale de la lista ni toma lugares. Al pasar a la semana se guarda la vista de la alumna
+// (`saveScheduleViewAction`): cada prueba regresa a «Ver el día» al final, para que Elena y Olga abran por día en las
+// pruebas de la tarea 13. Así puede ir antes o después de las demás.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(120_000);
@@ -44,6 +46,24 @@ async function irAlDiaDe(page: Page, classId: string) {
   throw new Error(`La clase ${classId} no está en la tira de días.`);
 }
 
+/** Regresa a «Ver el día» y espera a que la vista se guarde (la acción va sin esperar respuesta en la pantalla). */
+async function volverAlDia(page: Page) {
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['next-action'] !== undefined),
+    page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true }).click(),
+  ]);
+}
+
+/** Solo computadora: la celda de su lista con el cursor encima (`.ln.pc.fxt button.pcw-c:hover`). */
+async function fotoAlPasar(page: Page, nombre: RegExp, archivo: string) {
+  if (!esComputadora(page)) return;
+  const celda = page.getByRole('main').getByRole('link', { name: nombre }).filter({ visible: true }).first();
+  await celda.hover();
+  await page.waitForTimeout(600);
+  await page.getByRole('region', { name: 'Las clases de la semana' }).screenshot({ path: `fidelidad/alumna/computadora/2e-${archivo}.png` });
+  await page.mouse.move(0, 0);
+}
+
 /** Por semana, en la página donde está esa clase. */
 async function irALaSemanaDe(page: Page, classId: string) {
   await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
@@ -63,6 +83,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(page, 'horario-dia-espera');
       await irALaSemanaDe(page, c.anotada);
       await foto(page, 'horario-semana-espera');
+      await fotoAlPasar(page, /estás en la lista de espera$/, 'semana-en-lista-al-pasar');
+      await volverAlDia(page);
       await page.close();
     });
 
@@ -77,6 +99,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(page, 'horario-dia-oferta');
       await irALaSemanaDe(page, c.oferta);
       await foto(page, 'horario-semana-oferta');
+      await fotoAlPasar(page, /tu lugar te espera$/, 'semana-te-espera-al-pasar');
+      await volverAlDia(page);
       await page.close();
     });
   });

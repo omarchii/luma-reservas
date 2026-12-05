@@ -12,6 +12,7 @@ import {
   relojVoz,
   segundosRestantes,
   tituloLista,
+  vozLlena,
 } from '@/lib/alumna/espera-textos';
 
 describe('los minutos para tomar el lugar, como frase (G21)', () => {
@@ -108,5 +109,13 @@ describe('la dirección de la clase conserva el filtro de coach (lectura 33)', (
     expect(claseHref('c1', { anotada: true, coach: null })).toBe('/clase/c1?anotada=1');
     expect(claseHref('c1', { coach: 'k9' })).toBe('/clase/c1?coach=k9');
     expect(claseHref('c1', {})).toBe('/clase/c1');
+  });
+});
+
+describe('vozLlena', () => {
+  it('dice si su lugar la espera, si está en la lista o que la clase llena abre la lista', () => {
+    expect(vozLlena('ofrecida')).toBe('tu lugar te espera');
+    expect(vozLlena('esperando')).toBe('estás en la lista de espera');
+    expect(vozLlena(null)).toBe('llena. Abre la lista de espera');
   });
 });

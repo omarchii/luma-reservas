@@ -116,6 +116,11 @@ export function claseHref(classId: string, q: { anotada?: boolean; coach?: strin
   return `/clase/${classId}${t ? `?${t}` : ''}`;
 }
 
+/** Lo que oye el lector de pantalla de una clase llena del horario, por día y por semana (tarea 16, G1 a G3). */
+export function vozLlena(lista: 'esperando' | 'ofrecida' | null): string {
+  return lista === 'ofrecida' ? 'tu lugar te espera' : lista === 'esperando' ? 'estás en la lista de espera' : 'llena. Abre la lista de espera';
+}
+
 /** Una frase por renglón (`dosR` del dibujo). */
 export function frases(texto: string): string[] {
   return texto.split(/(?<=\.)\s+/).filter(Boolean);

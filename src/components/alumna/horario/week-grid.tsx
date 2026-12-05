@@ -4,6 +4,7 @@ import { Check, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
 import { Fragment, type CSSProperties } from 'react';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
+import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView } from '@/lib/alumna/horario';
 import { DIAS } from '@/lib/alumna/fechas';
 import { timeLabel, weekdayOf } from '@/lib/booking/time';
@@ -104,12 +105,14 @@ function Celda({
     return (
       <Link
         href={href(c.id)}
-        aria-label={`${nombre}, ${of ? 'tu lugar te espera' : en ? 'estás en la lista de espera' : 'llena. Abre la lista de espera'}`}
+        aria-label={`${nombre}, ${vozLlena(c.lista)}`}
         className={cn(
           CELDA,
           'outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
-          of && 'bg-(--a-card) text-em shadow-[inset_0_0_0_1.5px_var(--em)] lg:font-medium',
-          en && 'bg-background text-ink lg:font-medium',
+          // Al pasar el cursor, «Te espera» y «En lista» van en carbón con letra marfil, como las demás que se tocan
+          // (`.ln.pc.fxt button.pcw-c:hover`; la de «Te espera» conserva su contorno en tierra).
+          of && 'bg-(--a-card) text-em shadow-[inset_0_0_0_1.5px_var(--em)] lg:font-medium lg:hover:bg-ink lg:hover:text-background',
+          en && 'bg-background text-ink lg:font-medium lg:hover:bg-ink lg:hover:text-background',
           !of && !en && 'bg-background text-ink/65 hover:text-ink lg:bg-transparent lg:hover:bg-background',
           selected && !of && 'lg:bg-(--a-card) lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
         )}
@@ -195,9 +198,13 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias, l
     .filter((x) => x.horas.length > 0);
   const gris = todas.some((x) => x.state === 'paso' || x.state === 'cerrada');
   const falta = semana.falta ? `Los días que faltan se abren ${abreDias} ${abreDias === 1 ? 'día' : 'días'} antes de cada clase.` : '';
-  // 2e-espera: la frase de la lista y la leyenda de su clase (`notaSem` y `.e2-ley` de mas-2e.js).
+  // 2e-espera: la frase de la lista y la leyenda de sus clases (`notaSem` y `.e2-ley` de mas-2e.js). Con una ofrecida y
+  // otra donde espera en la misma semana, los dos renglones: primero el de su lugar.
   const suya = lista ? todas.filter((c) => c.state === 'llena' && c.lista) : [];
-  const ley = suya.length === 0 ? null : suya.some((c) => c.lista === 'ofrecida') ? { Icon: Ticket, texto: 'Tu lugar te espera' } : { Icon: Users, texto: 'Estás en la lista de espera' };
+  const ley = [
+    ...(suya.some((c) => c.lista === 'ofrecida') ? [{ Icon: Ticket, texto: 'Tu lugar te espera' }] : []),
+    ...(suya.some((c) => c.lista === 'esperando') ? [{ Icon: Users, texto: 'Estás en la lista de espera' }] : []),
+  ];
   const notaListaCel = lista ? 'La raya es una clase llena: tócala para anotarte en la lista de espera. ' : '';
   const notaListaPc = lista ? 'Toca una clase llena para anotarte en su lista de espera. ' : '';
   return (
@@ -238,12 +245,16 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias, l
         </Fragment>
       ))}
       <div aria-hidden className="h-px bg-(--a-hair) lg:hidden" />
-      {ley ? (
-        // `.e2-ley`: letra de 12 px en carbón, ícono de 14 con trazo 2 y 6 px antes de la nota.
-        <p className="mb-1.5 flex items-center gap-1.5 text-xs leading-[1.4] text-ink lg:hidden">
-          <ley.Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={2} />
-          {ley.texto}
-        </p>
+      {ley.length > 0 ? (
+        // `.e2-ley`: letra de 12 px en carbón, ícono de 14 con trazo 2 y 6 px después de cada renglón.
+        <div className="mb-1.5 flex flex-col gap-1.5 lg:hidden">
+          {ley.map(({ Icon, texto }) => (
+            <p key={texto} className="flex items-center gap-1.5 text-xs leading-[1.4] text-ink">
+              <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={2} />
+              {texto}
+            </p>
+          ))}
+        </div>
       ) : null}
       <p className="text-xs leading-[1.4] text-(--a-txt2) lg:hidden">
         {`Toca una clase para apartar tu lugar. El número dice cuántos lugares quedan; con punto, es el último. ${notaListaCel}${gris ? 'Con un punto gris, ya pasó o ya cerró. ' : ''}${falta}`.trim()}
