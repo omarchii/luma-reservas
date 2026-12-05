@@ -192,7 +192,7 @@ describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
     // Empieza hoy: ya está en pausa.
     expect(pausaTextos({ estado: 'pausa', requestId: 'r', from: '2026-11-30', to: '2026-12-05', vence: '2027-01-05', sigue: '2026-12-06', venceSiQuita: '2027-01-03', reservas: [] }, HOY)).toEqual({
       estado: 'En pausa',
-      texto: 'Sigue el domingo 6 de diciembre. Mientras, tus días no corren y no puedes reservar.',
+      texto: 'Sigue el domingo 6 de diciembre. Mientras, tus días no corren.',
     });
     expect(pausaTextos({ estado: 'no', requestId: 'r', from: '2026-12-02', to: '2026-12-08', nota: 'Esas fechas ya están muy cerca. Pide otras y con gusto.' }, HOY)).toEqual({
       estado: 'No se pudo congelar tu paquete',

@@ -120,7 +120,7 @@ describe('el paquete en Mis clases (H4)', () => {
 
   it('en pausa: «Sigue el…» y «Quitar la pausa», que abre su ventana aquí mismo', () => {
     const v = uno({ pausa: enPausa, puedeCongelar: false });
-    expect(v.pausa).toEqual({ icono: 'copo', estado: 'En pausa', texto: 'Sigue el domingo 6 de diciembre. Mientras, tus días no corren y no puedes reservar.' });
+    expect(v.pausa).toEqual({ icono: 'copo', estado: 'En pausa', texto: 'Sigue el domingo 6 de diciembre. Mientras, tus días no corren.' });
     expect(v.acciones).toEqual([{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa&paquete=p1' }]);
   });
 
@@ -232,9 +232,22 @@ describe('sin clases reservadas', () => {
     expect(vacio(mis({ paquetes: dos }), HOY).texto).toBe('No tienes clases reservadas. Puedes reservar desde el jueves 3.');
     // Uno en pausa y otro que corre: hoy reserva con el otro.
     expect(reservaDesde([paq({ id: 'a', pausa: enPausa }), paq({ id: 'b' })], HOY)).toBeNull();
+    // Un paquete con fecha de inicio por venir (sin fila) que empieza antes: esa fecha, como el boleto (revisión M2).
+    expect(reservaDesde([paq({ id: 'a', pausa: enPausa }), paq({ id: 'b', startsOn: '2026-12-03' })], HOY)).toBe('2026-12-03');
+    expect(reservaDesde([paq({ id: 'a', pausa: enPausa }), paq({ id: 'b', startsOn: '2026-12-20' })], HOY)).toBe('2026-12-06');
+    expect(reservaDesde([paq({ id: 'a', pausa: enPausa }), paq({ id: 'b', startsOn: '2026-12-03', enFila: true })], HOY)).toBe('2026-12-06');
     // En pausa y sin clases: no hay con qué reservar después; lo de siempre.
     expect(reservaDesde([paq({ quedan: 0, pausa: enPausa })], HOY)).toBeNull();
     expect(vacio(mis({ paquetes: [paq({ quedan: 0, pausa: enPausa })] }), HOY).texto).toBe('Aún no tienes clases reservadas.');
+  });
+
+  it('«Ver el horario» en pausa abre en el día «desde» si ya está abierto; si cae más lejos, en hoy (revisión M1)', () => {
+    const conReglas = (abreDias: number) => ({ ...mis({ paquetes: [paq({ pausa: enPausa })] }), reglas: { abreDias } });
+    expect(vacio(conReglas(7), HOY).accion).toEqual({ label: 'Ver el horario', href: '/?dia=2026-12-06' });
+    expect(vacio(conReglas(6), HOY).accion).toEqual({ label: 'Ver el horario', href: '/?dia=2026-12-06' });
+    expect(vacio(conReglas(5), HOY).accion).toEqual({ label: 'Ver el horario', href: '/' });
+    // Sin pausa, siempre en hoy.
+    expect(vacio({ ...mis({}), reglas: { abreDias: 7 } }, HOY).accion).toEqual({ label: 'Ver el horario', href: '/' });
   });
 
   it('una pausa aceptada que todavía no empieza no cuenta como «en pausa»', () => {

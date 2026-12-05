@@ -196,7 +196,7 @@ export function pausaTextos(p: Pausa, today: string): { estado: string | null; t
       return { estado: 'En revisión', texto: `Pediste congelar ${rangoCorto(p.from, p.to)}. Si se acepta, tu paquete vencería el ${diaMesLargo(p.venceria)}.` };
     case 'pausa':
       if (p.from > today) return { estado: 'Pausa aceptada', texto: pausaAceptadaTexto(p.from, p.to) };
-      return { estado: 'En pausa', texto: `Sigue el ${diaLargo(p.sigue)}. Mientras, tus días no corren y no puedes reservar.` };
+      return { estado: 'En pausa', texto: `Sigue el ${diaLargo(p.sigue)}. Mientras, tus días no corren.` };
     case 'no':
       return { estado: 'No se pudo congelar tu paquete', texto: p.nota ? `El equipo te escribió: «${p.nota}»` : 'El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.' };
     case 'usada':

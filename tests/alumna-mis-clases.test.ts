@@ -163,7 +163,7 @@ describe('Mis clases', () => {
   });
 
   it('lo que piden los textos: el ajuste del Ilimitado y el aviso de vencer', async () => {
-    expect((await loadMisClases(db, sofia, NOW)).reglas).toEqual({ cancelarHoras: 6, ilimitadoTardeGastaDia: true, venceAvisoDias: 5, ilimitadoPorDia: 1 });
+    expect((await loadMisClases(db, sofia, NOW)).reglas).toEqual({ cancelarHoras: 6, ilimitadoTardeGastaDia: true, venceAvisoDias: 5, ilimitadoPorDia: 1, abreDias: 7 });
   });
 
   it('por vencer: los días que le quedan si vence dentro del aviso; si no, null (H4)', async () => {

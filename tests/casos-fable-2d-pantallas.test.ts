@@ -356,7 +356,7 @@ describe('congelar: fechas en el borde', () => {
     expect(await paquete(a)).toMatchObject({ expiresOn: '2027-01-07', saldo: 12 });
     expect(await estado(x.bookingId)).toBe('cancelada');
     const v = await pantallas(at('2026-12-23', '23:55'));
-    expect(v.tarjetas[0]).toMatchObject({ num: 12, pausa: { estado: 'En pausa', texto: 'Sigue el jueves 7 de enero. Mientras, tus días no corren y no puedes reservar.' }, congelar: false });
+    expect(v.tarjetas[0]).toMatchObject({ num: 12, pausa: { estado: 'En pausa', texto: 'Sigue el jueves 7 de enero. Mientras, tus días no corren.' }, congelar: false });
     expect(v.boleto).toMatchObject({ titulo: 'clases, en pausa', estado: { texto: 'En pausa · sigue el 7 ene' }, acento: null });
     expect(v.tarjeta).toMatchObject({ title: 'clases, en pausa', sub: 'Sigue el 7 ene', copo: true, apagado: true });
   });
@@ -394,7 +394,7 @@ describe('congelar: fechas en el borde', () => {
     await pausar(a, '2026-12-30', '2027-01-03', el10);
     const vispera = await pantallas(at('2026-12-31', '23:50'));
     expect(vispera.today).toBe('2026-12-31');
-    expect(vispera.tarjetas[0]).toMatchObject({ sub: 'de 12 · Vence el 14 ene', pausa: { estado: 'En pausa', texto: 'Sigue el lunes 4 de enero. Mientras, tus días no corren y no puedes reservar.' } });
+    expect(vispera.tarjetas[0]).toMatchObject({ sub: 'de 12 · Vence el 14 ene', pausa: { estado: 'En pausa', texto: 'Sigue el lunes 4 de enero. Mientras, tus días no corren.' } });
     expect(vispera.boleto).toMatchObject({ sub: 'de 12 · vence 14 ene', estado: { texto: 'En pausa · sigue el 4 ene' } });
     const ultimo = await pantallas(at('2027-01-03', '23:50'));
     expect(ultimo.tarjetas[0].pausa?.estado).toBe('En pausa');
@@ -954,11 +954,30 @@ describe('cancelar', () => {
     const el2 = at('2026-12-02', '10:00');
     const v = await pantallas(el2);
     expect(v.mis.proximas).toEqual([]);
-    expect(vacio(v.mis, v.today)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el domingo 6.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } });
+    // «Ver el horario» abre en ese día: ya está entre los días abiertos (revisión del 2026-12-05, M1).
+    expect(vacio(v.mis, v.today)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el domingo 6.', icono: 'cal', accion: { label: 'Ver el horario', href: '/?dia=2026-12-06' } });
     // La misma fecha que el boleto y el menú («Sigue el 6 dic»).
     expect(v.tarjeta).toMatchObject({ sub: 'Sigue el 6 dic' });
     expect((await loadClase(db, await clase('2026-12-05'), sofia, el2))?.credit).toMatchObject({ kind: 'sin', reason: 'pausa' });
     expect((await reservar('2026-12-06', el2)).packageId).toBe(a);
+  });
+
+  // Revisión del 2026-12-05 (M2): en pausa y con otro paquete de fecha de inicio por venir (sin fila) que empieza antes de
+  // que termine la pausa, Mis clases dice la misma fecha que el boleto y el menú: el día en que empieza ese.
+  it('en pausa hasta el 15 y otro paquete que empieza el 10: Mis clases, el boleto y el menú dicen el 10, y ese día reserva', async () => {
+    const a = await dar('12');
+    await pausar(a, '2026-12-01', '2026-12-15');
+    const b = await dar('3', NOW, '2026-12-10');
+    const el2 = at('2026-12-02', '10:00');
+    const v = await pantallas(el2);
+    expect(v.mis.proximas).toEqual([]);
+    // El 10 cae fuera de los días abiertos (el 2 + 7): «Ver el horario» abre en hoy.
+    expect(vacio(v.mis, v.today)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el jueves 10.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } });
+    expect(v.boleto).toMatchObject({ estado: { texto: 'En pausa · sigue el 10 dic' } });
+    expect(v.tarjeta).toMatchObject({ sub: 'Sigue el 10 dic' });
+    const el5 = at('2026-12-05', '10:00');
+    expect(vacio((await pantallas(el5)).mis, '2026-12-05').accion).toEqual({ label: 'Ver el horario', href: '/?dia=2026-12-10' });
+    expect((await reservar('2026-12-10', el5)).packageId).toBe(b);
   });
 
   it('cancela a tiempo su clase del día que vence el paquete: regresa, y Mis clases y el boleto dicen que vence hoy', async () => {
