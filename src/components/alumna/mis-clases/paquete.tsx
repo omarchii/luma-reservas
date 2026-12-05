@@ -207,7 +207,7 @@ export function PaqueteCelular({ v, onAviso }: { v: PaqueteVista; onAviso: (text
         </span>
         {v.congelar ? (
           <Link
-            href="/congelar"
+            href={v.congelarHref}
             aria-label="Congelar tu paquete"
             className="grid size-11 shrink-0 place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(44_44_44/0.2)] outline-none hover:bg-background focus-visible:ring-2 focus-visible:ring-ink"
           >
@@ -334,7 +334,7 @@ export function PaqueteColumna({ v, onAviso }: { v: PaqueteVista; onAviso: (text
               <AccionPie key={a.id} a={a} v={v} acc={acc} />
             ))}
             {v.congelar ? (
-              <Link href="/congelar" className={CELDA}>
+              <Link href={v.congelarHref} className={CELDA}>
                 {COPO_PIE}
                 Congelar
               </Link>

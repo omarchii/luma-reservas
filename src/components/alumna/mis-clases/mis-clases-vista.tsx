@@ -3,6 +3,7 @@
 import { ArrowLeftRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useAvisoAlVolver } from '@/components/alumna/aviso-al-volver';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
@@ -13,6 +14,7 @@ import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase, MisClases } from '@/lib/alumna/mis-clases';
 import { enPausaHoy, notaCambia, paquetesVista, vacio } from '@/lib/alumna/mis-clases-vista';
 import { cn } from '@/lib/utils';
+import { CancelarVentana } from './cancelar';
 import { CaminoLinea } from './camino-linea';
 import { ClaseBoleto, DespuesCelular, ProximaCelular, SinClases } from './clases';
 import { PaqueteCelular, PaqueteColumna } from './paquete';
@@ -27,6 +29,8 @@ type Props = {
   tuClase: TuClaseDatos | null;
   /** `?quitar=pausa` con una pausa aceptada. `sinEmpezar`: todavía no empieza (revisión C3). */
   quitar: { requestId: string; venceSiQuita: string; sinEmpezar: boolean } | null;
+  /** `?cancelar=<bookingId>` de una clase que todavía no empieza (H9). */
+  cancelar: MiClase | null;
 };
 
 /**
@@ -34,9 +38,11 @@ type Props = {
  * del 2e) y Tu camino. Computadora: un boleto por clase y Tu camino a la izquierda; el paquete y la nota a la
  * derecha. Los avisos de «listo» viven aquí: la página se repinta (`refresh()`) y cambia su dirección sin perderlos.
  */
-export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) {
+export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar }: Props) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const avisar = (texto: string, arriba = false) => setAviso((a) => ({ texto, arriba, n: (a?.n ?? 0) + 1 }));
+  // El de «listo» de cambiar a otra clase (tarea 14), que termina aquí: por el mismo aviso que los de esta pantalla.
+  useAvisoAlVolver(avisar);
   const coachDe = (c: MiClase) => coaches.find((x) => x.id === c.coachId) ?? { short: c.coachName.split(' ')[0], photo: null };
   const paquetes = paquetesVista(mis, today);
   const sin = vacio(mis, today);
@@ -44,7 +50,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
   const [primera, ...resto] = mis.proximas;
   const reservar = !mis.sinPaquete && !enPausaHoy(mis.paquetes, today);
   const camino = (
-    <CaminoLinea tomadas={mis.camino.tomadas} siguiente={mis.camino.siguiente} faltan={mis.camino.faltan} ultima={mis.camino.metas.at(-1)?.n ?? 100} />
+    <CaminoLinea tomadas={mis.camino.tomadas} siguiente={mis.camino.siguiente} faltan={mis.camino.faltan} metas={mis.camino.metas.map((m) => m.n)} />
   );
 
   return (
@@ -120,6 +126,17 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
       {tuClase ? <TuClase key={tuClase.clase.bookingId} datos={tuClase} today={today} cancelarHoras={h} onHecho={(t) => avisar(t)} /> : null}
       {quitar ? (
         <QuitarPausa key={quitar.requestId} requestId={quitar.requestId} venceSiQuita={quitar.venceSiQuita} sinEmpezar={quitar.sinEmpezar} onHecho={(t) => avisar(t)} />
+      ) : null}
+      {cancelar ? (
+        <CancelarVentana
+          key={cancelar.bookingId}
+          clase={cancelar}
+          coach={coachDe(cancelar)}
+          today={today}
+          tardeGasta={mis.reglas.ilimitadoTardeGastaDia}
+          cancelarHoras={h}
+          onHecho={(t) => avisar(t, true)}
+        />
       ) : null}
       <AvisoListo aviso={aviso} onClose={() => setAviso(null)} />
     </>

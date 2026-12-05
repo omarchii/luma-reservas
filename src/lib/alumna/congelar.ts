@@ -57,6 +57,8 @@ export type PaqueteCongelable = {
   id: string;
   name: string;
   classes: number | null;
+  /** Las clases que le quedan (el saldo de `loadPackages`), para «Te quedan 6 clases · vence el 30 dic». */
+  quedan: number;
   startsOn: string;
   expiresOn: string;
   /** Sus pausas aceptadas: el calendario no deja cruzarlas. */
@@ -234,6 +236,7 @@ export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Pr
       id: p.id,
       name: names.find((n) => n.id === p.id)?.name ?? '',
       classes: p.classes,
+      quedan: p.balance,
       startsOn: p.startsOn,
       expiresOn: p.expiresOn,
       pauses: p.pauses,

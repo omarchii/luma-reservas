@@ -1,0 +1,314 @@
+'use client';
+
+import { ArrowLeftRight, Calendar, Info } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useId, useMemo, useRef, useState, useTransition } from 'react';
+import { pedirPausaAction } from '@/app/alumna/_acciones/mis-clases';
+import { AButton } from '@/components/alumna/button';
+import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
+import { ET } from '@/components/alumna/et';
+import { A_AREA, ALabel } from '@/components/alumna/field';
+import { ANotice } from '@/components/alumna/notice';
+import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { alertaTexto, faltaTexto, resumenPausa, tocarDia, type Alerta, type Resumen, type Seleccion } from '@/lib/alumna/calendario-pausa';
+import type { PaqueteCongelable } from '@/lib/alumna/congelar';
+import { MOTIVOS, OTRO_TEXTO } from '@/lib/alumna/mis-clases-textos';
+import type { FreezeReason } from '@/lib/booking/freeze';
+import { GENERIC_ERROR } from '@/lib/messages';
+import { cn } from '@/lib/utils';
+import { Calendario } from './calendario';
+
+/*
+ * Congela tu paquete (H14; `PINTA.cong` con `forma: 'una'`): 1 el motivo, 2 las fechas y «Tu solicitud» con el botón.
+ * Los valores salen de mas-2d.css: `.tj` (16 px de relleno, 14 entre piezas), `.d2-nu`, `.d2-seg`, `.d2-res`,
+ * `.d2-res-c`, `.d2-rn`, `.d2-rl`, `.d2-al` y, en computadora, `.d2-u2` y `.d2-u3`.
+ */
+
+/** `.tj` con `gap:14px`. */
+const TARJETA = 'flex flex-col gap-3.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)';
+/** `.t3`. */
+const H2 = 'font-heading text-xl leading-6 font-normal';
+/** `.ch`. */
+const CH = 'text-sm leading-[1.45] text-(--a-txt2)';
+/** El aviso de falla del dibujo, cuando el servidor no dice algo propio. */
+const FALLA = 'No pudimos enviar tu solicitud. Inténtalo de nuevo.';
+
+/** El número en un círculo de contorno de cada parte (`.d2-nu`). */
+function Nu({ n }: { n: number }) {
+  return (
+    <span aria-hidden className="mr-2.5 inline-grid size-6 place-items-center rounded-full align-[3px] font-heading text-[13px] leading-none shadow-[inset_0_0_0_1px_rgb(44_44_44/0.3)]">
+      {n}
+    </span>
+  );
+}
+
+/** «Una pausa dura… máximo.» y «Puedes elegir…» en dos renglones (`dosR` del dibujo), en computadora. */
+function DosRenglones({ texto }: { texto: string }) {
+  const i = texto.indexOf('. ');
+  if (i < 0) return texto;
+  return (
+    <>
+      <span className="lg:block">{texto.slice(0, i + 1)}</span> <span className="lg:block">{texto.slice(i + 2)}</span>
+    </>
+  );
+}
+
+/** `.d2-al`: el aviso al tocar un día que no se puede (celular, en lugar del resumen). */
+function AlertaCelular({ texto }: { texto: string }) {
+  return (
+    <p role="alert" className="flex items-start gap-2.5 text-left text-sm leading-[1.45] text-em">
+      <Info aria-hidden className="mt-0.5 size-[18px] shrink-0" />
+      <span>{texto}</span>
+    </p>
+  );
+}
+
+/** «Tu solicitud»: lo que va a pasar con las fechas que lleva (`resD`). El número, a 36 px en celular y a 48 en computadora. */
+function ResumenVista({ res }: { res: Resumen }) {
+  if (res.paso === 'fechas') return <p className="text-(--a-txt2)">Elige el primer día de tu pausa.</p>;
+  if (res.paso === 'ultimo')
+    return (
+      <p className="text-(--a-txt2)">
+        Desde el <b className="font-medium text-ink">{res.desde}</b>. Ahora toca el último día.
+      </p>
+    );
+  if (res.paso === 'problema') return <AlertaCelular texto={res.texto} />;
+  return (
+    <>
+      <p className="flex items-center gap-3.5">
+        <b className="font-heading text-[36px] leading-none font-normal lg:text-[48px]">{res.dias}</b>
+        <span className="flex flex-col gap-0.5 text-left">
+          <b className="font-medium">
+            {res.dias === 1 ? 'día' : 'días'}
+            {res.maximo ? ' · el máximo' : ''}
+          </b>
+          <span className={CH}>{res.rango}</span>
+        </span>
+      </p>
+      <ul className="flex flex-col gap-1.5 text-left">
+        <li className={cn('flex items-start gap-2.5', CH)}>
+          <Calendar aria-hidden className="mt-[3px] size-4 shrink-0 text-ink" />
+          <span>
+            Tu paquete vencería el <b className="font-medium text-ink">{res.venceria}</b>.
+          </span>
+        </li>
+        {res.regresan ? (
+          <li className={cn('flex items-start gap-2.5', CH)}>
+            <ArrowLeftRight aria-hidden className="mt-[3px] size-4 shrink-0 text-ink" />
+            <span>{res.regresan}</span>
+          </li>
+        ) : null}
+      </ul>
+    </>
+  );
+}
+
+const SACUDE: Keyframe[] = [
+  { transform: 'translateX(0)' },
+  { transform: 'translateX(-5px)', offset: 0.15 },
+  { transform: 'translateX(5px)', offset: 0.3 },
+  { transform: 'translateX(-4px)', offset: 0.45 },
+  { transform: 'translateX(4px)', offset: 0.6 },
+  { transform: 'translateX(-2px)', offset: 0.75 },
+  { transform: 'translateX(2px)', offset: 0.9 },
+  { transform: 'translateX(0)' },
+];
+
+/**
+ * Congela tu paquete: el formulario (H14). `onEnviando(true)` al mandar, para que la página diga «Solicitud enviada.»
+ * cuando la acción la vuelva a pedir con la solicitud en revisión; `onEnviando(false)` si no se mandó.
+ */
+export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCongelable; today: string; pausaDiasMax: number; onEnviando: (si: boolean) => void }) {
+  const router = useRouter();
+  const [motivo, setMotivo] = useState<FreezeReason | null>(null);
+  const [nota, setNota] = useState('');
+  const [sel, setSel] = useState<Seleccion>(null);
+  const [alerta, setAlerta] = useState<Alerta>(null);
+  const [falla, setFalla] = useState<{ tipo: 'red' } | { tipo: 'servidor'; texto: string } | null>(null);
+  const [pending, startTransition] = useTransition();
+  const cal = useRef<HTMLDivElement>(null);
+  const resCel = useRef<HTMLDivElement>(null);
+  const motivoId = useId();
+  const fechasId = useId();
+  const notaId = useId();
+  const ayudaId = useId();
+  const fallaId = useId();
+  const lim = { today, expiresOn: p.expiresOn, diasQuedan: p.diasQuedan };
+  const conClase = useMemo(() => new Set(p.reservas.map((r) => r.date)), [p.reservas]);
+  const res = resumenPausa(p, sel, today, pausaDiasMax);
+  const falta = faltaTexto(motivo, nota, sel, res);
+  const aviso = alertaTexto(alerta, sel, lim);
+
+  /** El calendario (y en celular, el resumen) se sacude y el teléfono vibra si puede; con «reducir movimiento», solo el aviso. */
+  function sacudir() {
+    if ('vibrate' in navigator) navigator.vibrate(60);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // En computadora el resumen no es una tarjeta y no se mueve; solo el calendario.
+    const celular = !window.matchMedia('(min-width: 64rem)').matches;
+    for (const el of celular ? [cal.current, resCel.current] : [cal.current]) el?.animate(SACUDE, { duration: 500, easing: 'cubic-bezier(0.36, 0.07, 0.19, 0.97)' });
+  }
+
+  function tocar(d: string) {
+    const r = tocarDia(sel, d, lim);
+    setSel(r.sel);
+    setAlerta(r.alerta);
+    setFalla(null);
+    if (r.alerta) sacudir();
+  }
+
+  function enviar() {
+    if (falta || !motivo || !sel?.to) return;
+    const datos = { packageId: p.id, fromDate: sel.from, toDate: sel.to, reason: motivo, reasonNote: motivo === 'otro' ? nota.trim() : null };
+    setFalla(null);
+    onEnviando(true);
+    startTransition(async () => {
+      const r = await pedirPausaAction(datos).catch(() => null);
+      if (r?.ok) return;
+      onEnviando(false);
+      if (!r) return setFalla({ tipo: 'red' });
+      setFalla({ tipo: 'servidor', texto: r.message === GENERIC_ERROR ? FALLA : r.message });
+      // Si algo cambió mientras tanto (otra pestaña la mandó, el equipo la resolvió), la página lo dice.
+      router.refresh();
+    });
+  }
+
+  const borrar = sel ? (
+    <ATextLink
+      className={aTextLinkFija}
+      onClick={() => {
+        setSel(null);
+        setAlerta(null);
+      }}
+    >
+      Borrar
+    </ATextLink>
+  ) : null;
+
+  const boton = falta ? (
+    <>
+      <AButton block disabled>
+        Enviar solicitud
+      </AButton>
+      <small className="text-center text-sm leading-[21px] text-(--a-txt2)">{falta}</small>
+    </>
+  ) : (
+    <>
+      <AButton block loading={pending} onClick={enviar} failed={!!falla} aria-describedby={falla ? fallaId : undefined}>
+        {pending ? 'Enviando…' : 'Enviar solicitud'}
+      </AButton>
+      {falla?.tipo === 'red' ? (
+        <ASinInternet id={fallaId} />
+      ) : falla ? (
+        <AButtonError id={fallaId}>{falla.texto}</AButtonError>
+      ) : (
+        <small className="text-center text-sm leading-[21px] text-(--a-txt2)">El equipo la revisa y te avisamos</small>
+      )}
+    </>
+  );
+
+  return (
+    <div className="flex flex-col gap-4 lg:max-w-[920px]">
+      <section aria-labelledby={motivoId} className={TARJETA}>
+        <h2 id={motivoId} className={H2}>
+          <Nu n={1} />
+          ¿Por qué la pides?
+        </h2>
+        <div role="radiogroup" aria-labelledby={motivoId} className="grid grid-cols-3 overflow-hidden rounded-[16px] shadow-[inset_0_0_0_1px_rgb(44_44_44/0.25)]">
+          {MOTIVOS.map((m, i) => (
+            <label
+              key={m.value}
+              className={cn(
+                'grid min-h-12 cursor-pointer place-items-center px-1.5 text-center text-sm leading-[21px] font-medium transition-colors duration-200 motion-reduce:transition-none',
+                'has-checked:bg-ink has-checked:text-background has-checked:shadow-none has-focus-visible:ring-2 has-focus-visible:ring-ink has-focus-visible:ring-inset',
+                i > 0 && 'shadow-[-1px_0_0_rgb(44_44_44/0.2)]',
+              )}
+            >
+              <input
+                type="radio"
+                name="motivo"
+                value={m.value}
+                checked={motivo === m.value}
+                onChange={() => {
+                  setMotivo(m.value);
+                  setFalla(null);
+                }}
+                className="sr-only"
+              />
+              {m.label}
+            </label>
+          ))}
+        </div>
+        {motivo === 'otro' ? (
+          <div className="flex flex-col gap-2">
+            <ALabel htmlFor={notaId}>{OTRO_TEXTO.pide}</ALabel>
+            <textarea
+              id={notaId}
+              value={nota}
+              onChange={(e) => {
+                setNota(e.target.value);
+                setFalla(null);
+              }}
+              maxLength={OTRO_TEXTO.max}
+              rows={2}
+              aria-describedby={ayudaId}
+              className={cn(A_AREA, 'rounded-[24px] text-sm leading-[21px] font-medium')}
+            />
+            <p id={ayudaId} className={cn('flex justify-between gap-3 font-medium', CH)}>
+              <span>{OTRO_TEXTO.ayuda}</span>
+              <span className="shrink-0">
+                {nota.length} / {OTRO_TEXTO.max}
+              </span>
+            </p>
+          </div>
+        ) : null}
+      </section>
+
+      {/* Celular: la tarjeta de las fechas y, abajo, «Tu solicitud» y el botón. Computadora: una sola tarjeta, con «Tu solicitud» a la derecha (`.d2-u2`). */}
+      <div className={cn(TARJETA, 'max-lg:contents lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-9')}>
+        <section aria-labelledby={fechasId} className={cn(TARJETA, 'lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none')}>
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <h2 id={fechasId} className={H2}>
+              <Nu n={2} />
+              ¿Qué días?
+            </h2>
+            {borrar}
+          </div>
+          <Calendario ref={cal} lim={lim} sel={sel} conClase={conClase} onTocar={tocar} />
+          {aviso ? (
+            <ANotice tone="error" className="hidden lg:flex">
+              <DosRenglones texto={aviso} />
+            </ANotice>
+          ) : null}
+          <p className={cn('flex items-center gap-2', CH)}>
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-em" />
+            Tienes clase ese día
+          </p>
+        </section>
+
+        {/*
+          «Tu solicitud». Celular (`.pie` con `.d2-res-c`): debajo de las fechas, el resumen en su tarjeta (o el aviso si
+          tocó un día que no se puede), el botón y su renglón. Computadora (`.d2-u3`): a la derecha, tras una línea fina,
+          con el botón abajo. Una sola pieza para los dos anchos: el botón y su aviso no se repiten.
+        */}
+        <div className="flex flex-col items-center gap-2 lg:items-stretch lg:gap-3.5 lg:self-stretch lg:border-l lg:border-(--a-hair) lg:pl-8">
+          <p className={cn(ET, 'hidden lg:block')}>Tu solicitud</p>
+          <div
+            ref={resCel}
+            aria-live="polite"
+            className="flex w-full flex-col gap-2 rounded-[20px] bg-(--a-card) px-4 py-3.5 text-left shadow-(--a-card-shadow) lg:gap-3 lg:rounded-none lg:bg-transparent lg:p-0 lg:shadow-none"
+          >
+            {aviso ? (
+              <div className="lg:hidden">
+                <AlertaCelular texto={aviso} />
+              </div>
+            ) : null}
+            <div className={aviso ? 'max-lg:hidden lg:contents' : 'contents'}>
+              <ResumenVista res={res} />
+            </div>
+          </div>
+          <div className="flex w-full flex-col items-center gap-2 lg:mt-auto lg:items-stretch">{boton}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

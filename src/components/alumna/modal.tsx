@@ -2,7 +2,7 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -15,6 +15,10 @@ type Props = {
   closeButton?: boolean;
   /** Dónde va la ✕ si no es en la esquina («¿Te recordamos tu clase?» la trae en el renglón del título). */
   closeClassName?: string;
+  /** En celular ocupa toda la pantalla, sin orillas (la meta lograda); en computadora sigue al centro. */
+  full?: boolean;
+  /** A dónde va el foco al abrir (por omisión, al primer botón). La meta lo pone en su título: sin aro en «Seguir». */
+  initialFocus?: RefObject<HTMLElement | null>;
   children: ReactNode;
 };
 
@@ -23,7 +27,7 @@ type Props = {
  * Reserva hecha y «¿Te recordamos tu clase?» en computadora. En celular deja 24 px a los lados. Su título es
  * `AModalTitle`, que le da nombre a la ventana.
  */
-export function AModal({ open, onClose, className, closeButton = true, closeClassName, children }: Props) {
+export function AModal({ open, onClose, className, closeButton = true, closeClassName, full = false, initialFocus, children }: Props) {
   return (
     <Dialog.Root
       open={open}
@@ -34,9 +38,13 @@ export function AModal({ open, onClose, className, closeButton = true, closeClas
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-(--a-veil) transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup
+          initialFocus={initialFocus}
           className={cn(
-            'fixed inset-x-6 top-1/2 z-50 flex max-h-[88dvh] -translate-y-1/2 flex-col overflow-y-auto overscroll-contain rounded-[24px] bg-background text-[17px] leading-normal text-ink shadow-[0_16px_48px_rgb(44_44_44/0.25)] outline-none [scrollbar-width:none]',
-            'transition-[opacity,scale,translate] duration-[450ms] ease-(--a-ease) data-ending-style:scale-[.96] data-ending-style:opacity-0 data-starting-style:-translate-y-[46%] data-starting-style:scale-[.96] data-starting-style:opacity-0 motion-reduce:transition-none',
+            'fixed z-50 flex flex-col overflow-y-auto overscroll-contain bg-background text-[17px] leading-normal text-ink outline-none [scrollbar-width:none]',
+            'transition-[opacity,scale,translate] duration-[450ms] ease-(--a-ease) data-ending-style:scale-[.96] data-ending-style:opacity-0 data-starting-style:scale-[.96] data-starting-style:opacity-0 motion-reduce:transition-none',
+            full
+              ? 'inset-0 lg:inset-auto lg:top-1/2 lg:max-h-[88dvh] lg:-translate-y-1/2 lg:rounded-[24px] lg:shadow-[0_16px_48px_rgb(44_44_44/0.25)] lg:data-starting-style:-translate-y-[46%]'
+              : 'inset-x-6 top-1/2 max-h-[88dvh] -translate-y-1/2 rounded-[24px] shadow-[0_16px_48px_rgb(44_44_44/0.25)] data-starting-style:-translate-y-[46%]',
             'lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2',
             className,
           )}

@@ -19,19 +19,23 @@ type Props = {
   /** El día que abre (el de la clase, en Elegir lugar). */
   dia?: string;
   selectedId?: string;
+  /** Cambiar de clase: a dónde lleva tocar una clase (`/mis-clases/cambiar/<reserva>/`), seguido del id de la clase. */
+  claseHref?: string;
+  /** Celular: va en lugar del renglón de la marca y el filtro de coach (el encabezado de «Cambia tu clase»). */
+  encabezado?: ReactNode;
 };
 
 /**
  * El horario con cuenta (renglones 9 y 10 de computadora; Horario de WAqhy…). Lo usan `/`, `/clase/[id]` y
  * `/clase/[id]/hecha`. En celular la columna derecha no sale: en el diseño no existe.
  */
-export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId }: Props) {
+export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', overlay, dia, selectedId, claseHref, encabezado }: Props) {
   const now = new Date();
   const [horario, prefs] = await Promise.all([loadHorario(db, alumna.id, now), readPreferences(db, alumna.id)]);
   return (
     <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly>
-      <CabeceraCel>{horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}</CabeceraCel>
-      <HorarioView horario={horario} cuenta vista={prefs.scheduleView ?? 'dia'} dia={dia} selectedId={selectedId} level={1} />
+      {encabezado ?? <CabeceraCel>{horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}</CabeceraCel>}
+      <HorarioView horario={horario} cuenta vista={prefs.scheduleView ?? 'dia'} dia={dia} selectedId={selectedId} level={1} claseHref={claseHref} />
       {overlay}
     </AppColumns>
   );
