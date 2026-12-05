@@ -32,6 +32,39 @@
   }
 }
 
+/*
+ * El ancho del menú de computadora, con los mismos cortes que `AlumnaShell` (shell.tsx): 76 px de 1024 a 1199 px y
+ * 232 px desde 1200. Sin armazón (o en celular), 0. Lo usa el aviso de «Listo» para centrarse sobre el panel
+ * (`--l-lado-w` en mas-2f.css).
+ */
+:root:has([data-alumna]) {
+  --a-menu: 0px;
+}
+@media (width >= 64rem) {
+  :root:has([data-alumna-shell]) {
+    --a-menu: 76px;
+  }
+}
+@media (width >= 1200px) {
+  :root:has([data-alumna-shell]) {
+    --a-menu: 232px;
+  }
+}
+
+/* El aviso de «Listo» (`.d2-av` de mas-2d.css): abajo sube 16 px (`d2-sube`); arriba baja 16 px (`d2-baja`). */
+@keyframes a-aviso-sube {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes a-aviso-baja {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+
 /* Las piezas suben al entrar a una pantalla. --i es el orden: cada una 80 ms después. */
 @keyframes a-sube {
   from {
@@ -326,8 +359,12 @@
   fill: var(--a-sand);
   stroke: rgb(44 44 44 / 0.5);
 }
+/* «Tu clase» (2d, H8): el que tiene mientras elige otro, «El de ahora» (`.ref.d2-mio` de mas-2d.css): contorno punteado. */
+.a-ref[data-estado='ahora'] [data-ca] {
+  stroke-dasharray: 5 4;
+}
 @media (hover: hover) {
-  .a-ref[data-estado='libre']:not(:disabled):hover [data-ca] {
+  .a-ref:is([data-estado='libre'], [data-estado='ahora']):not(:disabled):hover [data-ca] {
     fill: color-mix(in srgb, var(--em) 18%, var(--a-card));
   }
 }
@@ -360,5 +397,29 @@
   }
   .a-crece > *:hover {
     transform: none;
+  }
+}
+
+/* H7: Tu camino en Mis clases (`.d2-ln` de mas-2d.css). La línea se llena al llegar a la vista (data-visto, con un
+   IntersectionObserver) y otra vez si sale y regresa; con «reducir movimiento», quieta y llena. */
+.a-linea u {
+  width: var(--w);
+}
+.a-linea:not([data-visto]) u {
+  width: 0;
+}
+.a-linea[data-visto] u {
+  animation: a-linea 1.3s var(--a-ease) 0.15s both;
+}
+@keyframes a-linea {
+  from {
+    width: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-linea u,
+  .a-linea:not([data-visto]) u {
+    width: var(--w);
+    animation: none;
   }
 }

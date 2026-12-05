@@ -1,9 +1,9 @@
 'use client';
 
 import { ArrowLeftRight, Calendar, ChevronDown, Clock, Info, Layers, SlidersHorizontal, type LucideIcon } from 'lucide-react';
-import { Copo } from '../copo';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
+import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
 import { ANotice } from '@/components/alumna/notice';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';

@@ -39,7 +39,7 @@ Cambiada el 2026-12-04 con las pantallas del paquete 2d dibujadas (`research\dis
 | Celular y computadora | En Entrar, el código, Tus datos y Conócete se usa lo de computadora en los dos anchos. Las demás diferencias se quedan como se cerraron (sección 5). |
 | La cuenta (2026-12-01) | Se pasaron a esta spec, con el servidor del 2f-cuenta, las siete correcciones de su plan: los textos legales con el permiso de salud y sus versiones, sin volver a pedirlos; Términos y privacidad sin cuenta; Escríbenos; el aviso al correo de antes y el tope por alumna al cambiar el correo; sin QR en computadora (cambió el 2026-12-02: renglón de abajo). |
 | Menú de computadora y QR (2026-12-02) | El menú de computadora lleva las mismas cuatro del celular: Reservar, Mis clases, Paquetes y Cuenta. «Cuenta» abre la página Tu cuenta, y ahí va «Cerrar sesión». La tarjeta «LÜMA en tu celular», con QR, sí va en Tu cuenta de computadora. |
-| Paquetes y la pausa (2026-12-02) | Paquetes enseña tu paquete en un boleto con «Ver movimientos» y «Congelar» en su pie, y abajo lo que vende el estudio. «Ver movimientos» es pantalla nueva. **La alumna quita su pausa cuando quiera, sin pasar por el estudio**; solo pedir congelar necesita que el equipo acepte. |
+| Paquetes y la pausa (2026-12-02) | Paquetes enseña tu paquete en un boleto con «Ver movimientos» en su pie (desde el 2026-12-04, H3: «Congelar» y «Quitar la pausa» viven en Mis clases; el boleto dice el estado de la pausa en palabras y lleva ahí), y abajo lo que vende el estudio. «Ver movimientos» es pantalla nueva. **La alumna quita su pausa cuando quiera, sin pasar por el estudio**; solo pedir congelar necesita que el equipo acepte. |
 | Lo que ya no se puede reservar (2026-12-02) | La clase llena abre la lista de espera, no una pantalla de «está llena». La clase que el estudio cancela desaparece del horario. Si le ganan el lugar, nada se cierra: el salón se pone al día en su lugar. |
 | Mis clases dibujada (2026-12-04) | **Una sola pausa por paquete**, de hasta 15 días; quitarla antes de tiempo cuenta como usada. **Los paquetes van en fila:** el segundo empieza cuando se acaba el primero y sus días cuentan desde entonces. «Congelar», «Quitar la pausa» y los estados de la pausa viven en Mis clases; Paquetes solo dice el estado en palabras y lleva ahí. Con Ilimitado, cancelar tarde gasta la clase del día: es un ajuste que arranca encendido. Sin «Renovar». |
 
@@ -57,7 +57,7 @@ Cambiada el 2026-12-04 con las pantallas del paquete 2d dibujadas (`research\dis
 - **Avisos.** Campana y Tus avisos; por correo y en la app; se apagan por tipo. «¿Te recordamos tu clase?» sale tras la primera reserva en los dos anchos.
 - **Cuenta.** Menú, Mis datos, Escríbenos, Políticas e instalar. La página «Pon LÜMA en tu inicio» es solo de celular. En computadora, Tu cuenta lleva la tarjeta «LÜMA en tu celular» con un QR que abre LÜMA en su celular (decidido por el usuario el 2026-12-02; antes, el 2026-12-01, no había QR).
 - **App instalable**, con avisos en el celular.
-- **Paquetes.** Tu paquete en un boleto, con «Ver movimientos» y «Congelar»; abajo, los paquetes que vende el estudio con su precio, sin comprar. La clase muestra solo se le enseña a quien no ha tomado clase.
+- **Paquetes.** Tu paquete en un boleto, con «Ver movimientos» (el estado de la pausa, en un renglón que lleva a Mis clases: H3); abajo, los paquetes que vende el estudio con su precio, sin comprar. La clase muestra solo se le enseña a quien no ha tomado clase.
 - **Datos reales por script:** coaches (ya están en el sistema), horario de clases, reformers, tipos de paquete y reglas.
 
 ### No entra
@@ -433,13 +433,16 @@ Cerrada el 2026-12-02 en celular y computadora (Qfe894A7… v3, grupo B; antes, 
 - **Tu paquete,** en un boleto con el talón carbón (el número y «clases»). Lo que dice, según el caso:
   - con clases: «7 · clases te quedan · de 8 · vence 30 dic»; por vencer, «vence en 5 días» en tierra;
   - Ilimitado: «Paquete ilimitado · vence 30 dic»;
-  - en pausa: «7 · clases, en pausa · Sigue el 16 dic» (pausa hasta el 15: dice el día en que sigue), con el copo;
+  - en pausa: «7 · clases, en pausa · de 8 · vence 30 dic», con el número apagado, y un renglón «En pausa · sigue el 16 dic» con el copo (pausa hasta el 15: dice el día en que sigue) que lleva a Mis clases (H3, 2026-12-04);
+  - con una pausa aceptada que todavía no empieza: como «con clases», y el renglón «Pausa aceptada» con «Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.», que lleva a Mis clases;
   - se le terminó: «0 · clases te quedan · Se terminó»;
   - nunca ha tenido: «Aún sin paquete · Elige el tuyo»;
-  - con una solicitud de congelar en revisión: como «con clases», y abajo «Pediste congelarlo del 8 al 15 de diciembre. Te avisamos en cuanto el estudio lo acepte.»;
+  - con una solicitud de congelar en revisión: como «con clases», y el renglón «En revisión», que lleva a Mis clases (sin aviso abajo);
+  - con uno en fila: el que está usando, y un renglón «Después: Paquete 12 clases», sin la frase; el de la fila no cuenta para «varios» ni para «empieza otro día»;
   - con varios paquetes a la vez: «14 · clases te quedan · en 2 paquetes», y dentro, uno por renglón («2 de 8 clases · vencen el 12 dic») y «Se usan primero las que vencen antes.»;
   - un paquete que empieza otro día: «8 · clases te esperan · Empieza el 7 dic», y abajo «Empieza el lunes 7 de diciembre. Ya puedes apartar clases de ese día en adelante.».
-- **El pie del boleto:** «Ver movimientos» y «Congelar». En pausa, «Quitar la pausa»; con una solicitud en revisión, «Ver mi solicitud» (lleva a Mis clases); terminado o por empezar, solo «Ver movimientos»; sin paquete, sin pie.
+- **El pie del boleto:** solo «Ver movimientos»; sin paquete, sin pie. «Congelar», «Quitar la pausa» y la solicitud viven en Mis clases (H3, 2026-12-04).
+- **La tarjeta del saldo del menú de computadora** dice lo mismo que el boleto, salvo dos casos: en pausa, «7 · clases, en pausa · Sigue el 16 dic» con el copo y el número apagado; con uno en fila, la suma de todas sus clases, como Tu cuenta: «20 · clases te quedan · en 2 paquetes» (en pausa, el número sumado con «Sigue el…»).
 - **Lo que vende el estudio:** «Sin contratos, sin permanencia» y «Más clases» («Elige tu paquete» si nunca ha tenido).
   - Celular: en lista, una tarjeta por paquete con su nombre, su vigencia, su precio y su precio por clase.
   - Computadora: al centro, «¿Cuántas clases quieres?» con una ficha por paquete (el número y, abajo, su nombre sin el número: «8 clases de mañana» → «clases de mañana», «Clase muestra» → «muestra»; con más de seis, dos renglones). La elegida sale en grande, con «Para venir 2 veces por semana.» y sus palomitas; abajo, «Lo que te sale cada clase» en barras. Abre con el recomendado elegido. A la derecha, «Tu paquete» y «Bueno saber».
