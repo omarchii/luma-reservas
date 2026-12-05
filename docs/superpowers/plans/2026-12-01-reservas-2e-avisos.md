@@ -293,8 +293,8 @@ No se renombran sin avisar.
 | `saveDeviceAction`, `removeDeviceAction`, `savePrefsAction`, `markNoticeReadAction`, `markAllNoticesReadAction`, `pushKeyAction` | `src/app/alumna/_acciones/avisos.ts` | Acciones de servidor | Pantallas del 2c, 2f y Fable |
 | `pushState()`, `browserEnv()`, `saveThisDevice()`, `saveAfterPermission()`, `syncOnOpen()`, `readyRegistration()`, `rememberPushKey()`, `knownPushKey()`, `rememberRegistration()`, `setBadge()` | `src/components/alumna/avisos/push-cliente.ts` | Los avisos en este aparato | 2c («Sí, avísame»), 2f-cierre (interruptor «En la app»), 2f-cuenta (instalar), Tus avisos (Fable) |
 | `PushSync` | `src/components/alumna/avisos/push-sync.tsx` | Pone al día el aparato y el número del ícono al abrir | El layout de `(app)` |
-| `abrirBandeja()`, `BandejaItem`, `BandejaVista` | `src/lib/avisos/bandeja.ts` | La bandeja como la ve la pantalla, con la oferta en pie | Tarea 17 |
-| `abrirAvisosAction` | `src/app/alumna/_acciones/avisos.ts` | Abrir la bandeja desde el navegador | La campana, Tus avisos |
+| `abrirBandeja()`, `marcarVistos()`, `BandejaItem`, `BandejaVista` | `src/lib/avisos/bandeja.ts` | La bandeja como la ve la pantalla, con la oferta en pie; dejar vistos solo los que enseñó | Tarea 17 |
+| `abrirAvisosAction`, `avisosNuevosAction` | `src/app/alumna/_acciones/avisos.ts` | Abrir la bandeja desde el navegador; el número de la campana al cambiar de página | La campana, Tus avisos |
 | `filaApp()`, `FilaApp` | `src/lib/avisos/fila-app.ts` | «En la app»: la cuenta y este aparato | Elegir qué me avisan (2f-cierre) |
 | `AvisosProvider`, `useAvisos()` | `src/components/alumna/avisos/avisos-contexto.tsx` | El número de la campana | La campana, la bandeja |
 | `CabeceraCel` | `src/components/alumna/cabecera-cel.tsx` | LÜMA y la campana arriba en celular | Reservar, Mis clases, Paquetes, Cuenta |
@@ -3991,7 +3991,9 @@ git commit -m "Avisos: generar las llaves, README y las horas de los avisos en l
 
 **Orden y modelos.** 17 → 18 → 19 → 20, en fila (17 y 18 comparten `bandeja.tsx`; 18 y 19, `avisos-pagina.tsx`). La 20 no depende de nada y puede ir antes. Todas con **Opus, high**: servidor y pantallas (CLAUDE.md, «Modelos y esfuerzo», cambio del 2026-12-04); pruebas y README pueden ir con Sonnet, medium. Cada tarea se revisa contra la spec en agente aparte (Opus, high). **La 19 la ejecuta el 2f-cierre**, con este plan.
 
-**Antes de la tarea 17:** el 2d (Mis clases) debe estar unido a `reservas-2`: la 17 pone la campana en su cabecera. Si no está, hacer la 17 sin Mis clases y anotarlo en «Avance» para sumarla al unirse.
+**Antes de la tarea 17:** mirar si ya existe `src/app/alumna/(app)/mis-clases/page.tsx` en `reservas-2`. Al 2026-12-05 **no existe**: `b7f2ddc` unió el servidor del 2d, no sus pantallas. Sin ella, la 17 se hace sin Mis clases (ni en el código ni en la prueba de las cuatro pestañas) y se anota en «Avance»: quien una la segunda de las dos ramas (pantallas del 2d o este paquete) pone `<CabeceraCel />` y `<CampanaPc />` en la cabecera de Mis clases y suma `/mis-clases` a la prueba «está en las cuatro pestañas».
+
+**Revisión del 2026-12-05** (agente aparte, Opus high; informe en `luma\research\revisiones\plan-2e-avisos-pantallas-2026-12-05.md`): sus 23 hallazgos están aplicados en las tareas 17 a 20. Lo que cambió de fondo: la bandeja se pide una sola vez aunque React monte dos veces (modo estricto de `next dev`) y marca vistos solo los avisos que enseñó; la oferta en pie lleva su contador aunque ya se haya visto; el número de la campana se pone al día al cambiar de página y al volver a la app; cada prueba de navegador que gasta avisos nuevos tiene su alumna; «Dijo que no» deja el interruptor como estaba la cuenta (ver la tarea 19).
 
 **Puerto.** Las pruebas de navegador de estas tareas van con **`E2E_PORT=3104`** (`535eecf`: cada sesión usa el suyo). Se corren sin avisar al usuario. Donde otra parte de este plan diga «puerto 3100» o «avisar al usuario», ya no vale.
 
@@ -4000,7 +4002,8 @@ git commit -m "Avisos: generar las llaves, README y las horas de los avisos en l
 **Cruces con otras sesiones:**
 
 - **2f-cuenta** (`reservas-2f`): sus tareas 11, 13, 14 y 15 agregan renglones a `MENU` en `src/lib/alumna/menu.ts` (`datos` grupo `tu` orden 10; `instalar`, `escribenos` y `politicas` en `ayuda`, órdenes 10, 20 y 30). La 19 de aquí **agrega** el de Avisos (grupo `tu`, orden 20) sin quitar ninguno. Su tarea 15 cambia `src/app/alumna/(app)/cuenta/page.tsx`, igual que la 17 (una línea: la cabecera). Su spec cambia renglones pegados a los de `7ee3b1e`: al unir la segunda, conservar lo de las dos. Si para la 19 ya está unida su cabecera con «regresar» (`src/components/alumna/cuenta/cabeza.tsx`), usarla en lugar de la de la tarea 19.
-- **2d** (`reservas-2d`): la 17 cambia la cabecera de `src/app/alumna/(app)/mis-clases/page.tsx` (una línea, el `<Marca className="lg:hidden" />`) y su renglón del título (la campana al final).
+- **2d** (`reservas-2d`): cuando exista `src/app/alumna/(app)/mis-clases/page.tsx` (ver «Antes de la tarea 17»), su cabecera de celular pasa a `<CabeceraCel />` y su renglón del título suma la campana al final.
+- **Al unir con el 2f:** `src/app/alumna/alumna.css` y `tests/e2e/alumna-helpers.ts` cambian en las dos ramas (las dos agregan al final): choque de texto sencillo, conservar los dos lados.
 - **2e-espera:** «Tomar mi lugar» de la bandeja solo lleva al `href` del aviso (`/clase/<id>`); tomar el lugar es suyo.
 
 ---
@@ -4009,7 +4012,7 @@ git commit -m "Avisos: generar las llaves, README y las horas de los avisos en l
 
 **Files:**
 - Create: `src/lib/avisos/bandeja-vista.ts`, `src/components/alumna/avisos/avisos-contexto.tsx`, `src/components/alumna/avisos/bandeja.tsx`, `src/components/alumna/avisos/campana.tsx`, `src/components/alumna/cabecera-cel.tsx`, `tests/avisos-bandeja-vista.test.ts`, `tests/e2e/avisos.alumna.ts` (no confundir con `tests/e2e/avisos.spec.ts`, que es del panel)
-- Modify: `src/lib/avisos/bandeja.ts`, `src/app/alumna/_acciones/avisos.ts`, `src/app/alumna/(app)/layout.tsx`, `src/app/alumna/(app)/horario-con-cuenta.tsx`, `src/app/alumna/(app)/paquetes/page.tsx`, `src/app/alumna/(app)/cuenta/page.tsx`, `src/app/alumna/(app)/mis-clases/page.tsx` (si el 2d ya está unido), `src/components/alumna/horario/horario-view.tsx` (el renglón del título de computadora), `src/app/alumna/alumna.css`, `scripts/e2e-prepare.ts`, `tests/avisos-bandeja.test.ts`, `tests/alumna-avisos-acciones.test.ts`
+- Modify: `src/lib/avisos/bandeja.ts`, `src/app/alumna/_acciones/avisos.ts`, `src/app/alumna/(app)/layout.tsx`, `src/app/alumna/(app)/horario-con-cuenta.tsx`, `src/app/alumna/(app)/paquetes/page.tsx`, `src/app/alumna/(app)/cuenta/page.tsx`, `src/app/alumna/(app)/mis-clases/page.tsx` (solo si ya existe), `src/components/alumna/horario/horario-view.tsx` (el renglón del título de computadora), `src/components/alumna/shell.tsx` (quitar `bell`), `src/app/alumna/alumna.css`, `scripts/e2e-prepare.ts`, `tests/e2e/alumna-helpers.ts`, `tests/e2e/reservar.alumna.setup.ts`, `tests/avisos-bandeja.test.ts`, `tests/alumna-avisos-acciones.test.ts`
 
 - [ ] **Step 1: La prueba de las funciones de la vista.** `tests/avisos-bandeja-vista.test.ts`:
 
@@ -4115,62 +4118,80 @@ Confirmar antes que `daysBetween(from, to)` de `src/lib/booking/time.ts` da `to 
 
 - [ ] **Step 4:** `P test tests/avisos-bandeja-vista.test.ts` → PASS.
 
-- [ ] **Step 5: Abrir la bandeja (servidor), la prueba.** En `tests/avisos-bandeja.test.ts`, sumar a la importación `abrirBandeja` y, del archivo `tests/avisos-vigencia.test.ts`, el mismo armado de la lista de espera (`makeClass`, `fillClass`, `joinWaitlist`, `waitlistEntry`, `at`, `alumna`, `studio`; copiar sus importaciones y su `beforeEach`). Agregar:
+- [ ] **Step 5: Abrir la bandeja (servidor), la prueba.** En `tests/avisos-bandeja.test.ts`, sumar a la importación `abrirBandeja` y `marcarVistos`. Del archivo `tests/avisos-vigencia.test.ts` se traen **solo** las piezas de la lista de espera: las importaciones de `makeClass`, `fillClass`, `joinWaitlist`, `waitlistEntry`, `at` y `alumna`, y de su `beforeEach` lo que arma el estudio (`makeStudio`, `grantPackage` para Sofía y `SISTEMA`), guardado en un `studio` de este archivo. **Se quedan** el `aviso(…)` y el `NOW` de `avisos-bandeja.test.ts` (16:00 UTC, 11:00 en Cancún): no copiar los de `avisos-vigencia.test.ts`, que se llaman igual. Agregar:
 
 ```ts
 describe('abrir la bandeja', () => {
-  it('trae la lista como estaba y, si se pide, la marca vista', async () => {
+  it('trae la lista como está, sin cambiar nada', async () => {
     await aviso(sofia, 'a', 30);
     await aviso(sofia, 'b', 10);
-    const vista = await abrirBandeja(db, sofia, NOW, { marcar: true });
+    const vista = await abrirBandeja(db, sofia, NOW);
     expect(vista.items.map((i) => [i.title, i.read])).toEqual([['Aviso b', false], ['Aviso a', false]]);
     expect(vista.nuevos).toBe(2);
-    expect(await unreadCount(db, sofia)).toBe(0);
-    const otra = await abrirBandeja(db, sofia, NOW, { marcar: false });
-    expect(otra.nuevos).toBe(0);
+    expect(await unreadCount(db, sofia)).toBe(2);
   });
 
-  it('sin marcar no cambia nada', async () => {
+  it('marcar vistos deja vistos solo los que enseñó: uno que llega en medio sigue nuevo', async () => {
     await aviso(sofia, 'a', 30);
-    await abrirBandeja(db, sofia, NOW, { marcar: false });
+    const vista = await abrirBandeja(db, sofia, NOW);
+    await aviso(sofia, 'llegó en medio', 1);
+    await marcarVistos(db, sofia, vista, NOW);
     expect(await unreadCount(db, sofia)).toBe(1);
+    const otra = await abrirBandeja(db, sofia, NOW);
+    expect(otra.items.filter((i) => !i.read).map((i) => i.title)).toEqual(['Aviso llegó en medio']);
   });
 
-  it('«Se liberó tu lugar» trae hasta cuándo, solo con la oferta en pie', async () => {
+  it('con la lista llena (50), también deja vistos los de más abajo, que no caben', async () => {
+    for (let i = 0; i < 51; i++) await aviso(sofia, `n${i}`, 60 + i);
+    const vista = await abrirBandeja(db, sofia, NOW);
+    expect(vista.items).toHaveLength(50);
+    await marcarVistos(db, sofia, vista, NOW);
+    expect(await unreadCount(db, sofia)).toBe(0);
+  });
+
+  it('«Se liberó tu lugar» trae hasta cuándo mientras la oferta siga en pie, vista o no', async () => {
     const cls = await makeClass(db, studio, '2026-11-23', '18:00');
     await fillClass(db, cls, NOW);
     const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
-    const vence = at('2026-11-23', '10:30');
+    const vence = at('2026-11-23', '11:30'); // NOW es 11:00 en Cancún: le quedan 30 min
     await db.update(waitlistEntry).set({ status: 'ofrecida', offeredAt: NOW, offerExpiresAt: vence }).where(eq(waitlistEntry.id, entryId));
     await db.insert(studentNotification).values({ studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: `/clase/${cls}`, dedupeKey: `liberado:${entryId}:${NOW.getTime()}`, createdAt: NOW });
-    expect((await abrirBandeja(db, sofia, NOW, { marcar: false })).items[0].ofertaHasta).toEqual(vence);
+    const vista = await abrirBandeja(db, sofia, NOW);
+    expect(vista.items[0].ofertaHasta).toEqual(vence);
+    await marcarVistos(db, sofia, vista, NOW);
+    expect((await abrirBandeja(db, sofia, NOW)).items[0].ofertaHasta).toEqual(vence);
     await db.update(waitlistEntry).set({ status: 'aceptada' }).where(eq(waitlistEntry.id, entryId));
-    expect((await abrirBandeja(db, sofia, NOW, { marcar: false })).items[0].ofertaHasta).toBeNull();
+    expect((await abrirBandeja(db, sofia, NOW)).items[0].ofertaHasta).toBeNull();
   });
 });
 ```
 
-En `tests/alumna-avisos-acciones.test.ts`, con el mismo armado que sus pruebas de `markAllNoticesReadAction`: `abrirAvisosAction({ marcar: true })` devuelve `{ ok: true, value: { items, nuevos } }` y deja `unreadCount` en 0; con `{ marcar: 'sí' }` (no booleano) marca como `false`; sin sesión, el error de sesión de `runAlumnaAction`.
+(Confirmar la firma de `aviso(…)` de `avisos-bandeja.test.ts`: aquí se usa como `aviso(alumna, nombre, minutosAntes)` con título «Aviso <nombre>». Si es otra, ajustar las llamadas, no el helper.)
+
+En `tests/alumna-avisos-acciones.test.ts`, con el mismo armado que sus pruebas de `markAllNoticesReadAction`: `abrirAvisosAction({ marcar: true })` devuelve `{ ok: true, data: { items, nuevos } }` con los nuevos todavía como nuevos (`nuevos` 2) y deja `unreadCount` en 0; con `{ marcar: 'sí' }` (no booleano) no marca; sin sesión, el error de sesión de `runAlumnaAction`. Y `avisosNuevosAction()` devuelve `{ ok: true, data: 2 }` con dos sin ver.
 
 - [ ] **Step 6:** `P test tests/avisos-bandeja.test.ts tests/alumna-avisos-acciones.test.ts` → FAIL.
 
-- [ ] **Step 7: `abrirBandeja` y su acción.** En `src/lib/avisos/bandeja.ts` (importar `deliverableUntil` de `./vigencia`; `vigencia.ts` no importa `bandeja.ts`, así que no hay ciclo):
+- [ ] **Step 7: `abrirBandeja`, `marcarVistos` y sus acciones.** En `src/lib/avisos/bandeja.ts` (importar `deliverableUntil` de `./vigencia`, que no importa `bandeja.ts`: no hay ciclo; y `inArray`, `lt`, `or` de `drizzle-orm`):
 
 ```ts
 export type BandejaItem = InboxItem & { ofertaHasta: Date | null };
 export type BandejaVista = { items: BandejaItem[]; nuevos: number };
 
+const BANDEJA_MAX = 50;
+
 /**
- * Lo que enseña la bandeja (la campana, Tus avisos y la página de computadora): la lista **como estaba** (con «Nuevos»)
- * y, si `marcar`, todo queda visto en ese momento. «Se liberó tu lugar» trae hasta cuándo sirve la oferta.
+ * Lo que enseña la bandeja (la campana, Tus avisos y la página de computadora), sin cambiar nada: los 50 más nuevos, con
+ * `read` como está (así salen «Nuevos»). «Se liberó tu lugar» trae hasta cuándo sirve la oferta mientras siga en pie,
+ * aunque ya se haya visto (la spec no pide que sea nuevo; `deliverableUntil` ya corta a las 24 h).
  */
-export async function abrirBandeja(db: DbOrTx, studentId: string, now: Date, { marcar }: { marcar: boolean }): Promise<BandejaVista> {
+export async function abrirBandeja(db: DbOrTx, studentId: string, now: Date): Promise<BandejaVista> {
   const rows = await db
     .select()
     .from(studentNotification)
     .where(eq(studentNotification.studentId, studentId))
     .orderBy(desc(studentNotification.createdAt), desc(studentNotification.id))
-    .limit(50);
+    .limit(BANDEJA_MAX);
   const items = await Promise.all(
     rows.map(async (r) => ({
       id: r.id,
@@ -4180,27 +4201,56 @@ export async function abrirBandeja(db: DbOrTx, studentId: string, now: Date, { m
       href: r.href,
       read: r.readAt !== null,
       createdAt: r.createdAt,
-      ofertaHasta: r.kind === 'lugar_liberado' && r.readAt === null ? await deliverableUntil(db, r, now) : null,
+      ofertaHasta: r.kind === 'lugar_liberado' ? await deliverableUntil(db, r, now) : null,
     })),
   );
-  if (marcar) await markAllRead(db, studentId, now);
   return { items, nuevos: items.filter((i) => !i.read).length };
 }
-```
 
-(Solo la oferta **sin ver** lleva el contador: es la de «Nuevos». Una oferta ya vista que siga en pie la enseña Reservar y la clase, del 2e-espera.)
+/**
+ * La alumna ya vio `vista`: quedan vistos **sus** nuevos, no «todos» (un aviso que el ciclo de envío escribe entre la
+ * lectura y esto sigue nuevo). Si la lista venía llena, también los de más abajo, que no caben y nunca se enseñarían.
+ */
+export async function marcarVistos(db: DbOrTx, studentId: string, vista: BandejaVista, now: Date): Promise<void> {
+  const ids = vista.items.filter((i) => !i.read).map((i) => i.id);
+  const corte = vista.items.length === BANDEJA_MAX ? vista.items[vista.items.length - 1].createdAt : null;
+  if (!ids.length && !corte) return;
+  const cuales = corte
+    ? ids.length
+      ? or(inArray(studentNotification.id, ids), lt(studentNotification.createdAt, corte))
+      : lt(studentNotification.createdAt, corte)
+    : inArray(studentNotification.id, ids);
+  await db
+    .update(studentNotification)
+    .set({ readAt: now })
+    .where(and(eq(studentNotification.studentId, studentId), isNull(studentNotification.readAt), cuales));
+}
+```
 
 En `src/app/alumna/_acciones/avisos.ts`:
 
 ```ts
-/** La bandeja (campana, Tus avisos, página de computadora). `marcar`: la está viendo, todo queda visto. */
+/**
+ * La bandeja (campana, Tus avisos, página de computadora). `marcar`: la está viendo; quedan vistos los nuevos que se
+ * enseñan, y la respuesta los trae todavía como nuevos (así salen en «Nuevos»).
+ */
 export async function abrirAvisosAction(opts: unknown): Promise<ActionResult<BandejaVista>> {
   const marcar = typeof opts === 'object' && opts !== null && (opts as { marcar?: unknown }).marcar === true;
-  return runAlumnaAction((alumna) => abrirBandeja(db, alumna.id, new Date(), { marcar }));
+  return runAlumnaAction(async (alumna) => {
+    const now = new Date();
+    const vista = await abrirBandeja(db, alumna.id, now);
+    if (marcar) await marcarVistos(db, alumna.id, vista, now);
+    return vista;
+  });
+}
+
+/** El número de la campana, al cambiar de página o al volver a la app. */
+export async function avisosNuevosAction(): Promise<ActionResult<number>> {
+  return runAlumnaAction((alumna) => unreadCount(db, alumna.id));
 }
 ```
 
-(importar `abrirBandeja` y el tipo `BandejaVista`). Sumar `abrirBandeja`, `abrirAvisosAction` y `BandejaVista` a «Nombres que usan los paquetes siguientes».
+(importar `abrirBandeja`, `marcarVistos`, `unreadCount` y el tipo `BandejaVista`; confirmar que `runAlumnaAction` acepta una función `async`, como las demás acciones de ese archivo). `ActionResult` (`src/lib/action-result.ts`) es `{ ok: true; data: T } | { ok: false; … }`: en el navegador se lee `r.data`. Sumar `abrirBandeja`, `marcarVistos`, `abrirAvisosAction`, `avisosNuevosAction` y `BandejaVista` a «Nombres que usan los paquetes siguientes».
 
 - [ ] **Step 8:** `P test tests/avisos-bandeja.test.ts tests/alumna-avisos-acciones.test.ts tests/avisos-bandeja-vista.test.ts` → PASS. `P exec tsc --noEmit`. Commit: «Avisos: abrir la bandeja con la oferta en pie y lo que la pantalla escribe».
 
@@ -4209,20 +4259,52 @@ export async function abrirAvisosAction(opts: unknown): Promise<ActionResult<Ban
 ```tsx
 'use client';
 
-import { createContext, useContext, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { avisosNuevosAction } from '@/app/alumna/_acciones/avisos';
+import { setBadge } from '@/components/alumna/avisos/push-cliente';
 
 type Ctx = { unread: number; setUnread: (n: number) => void };
 const AvisosCtx = createContext<Ctx>({ unread: 0, setUnread: () => undefined });
 
-/** El número de la campana: lo lee el layout en cada carga; al abrir la bandeja baja a 0 sin recargar. */
+/**
+ * El número de la campana. Arranca con el que lee el layout; al abrir la bandeja baja a 0 sin recargar. El layout **no**
+ * se vuelve a pedir al navegar entre páginas que lo comparten, así que el número se pide otra vez al cambiar de página y
+ * al volver a la app (un aviso que llegó con la app abierta prende el punto), y el del ícono (`setBadge`) se pone igual.
+ */
 export function AvisosProvider({ unread, children }: { unread: number; children: React.ReactNode }) {
   const [n, setN] = useState(unread);
   const [visto, setVisto] = useState(unread);
-  // Una carga nueva del layout (otra página) trae el número del servidor.
+  // Si el layout se vuelve a pintar (router.refresh, una acción que revalida), trae el número del servidor.
   if (visto !== unread) {
     setVisto(unread);
     setN(unread);
   }
+  const pathname = usePathname();
+  const primera = useRef(true);
+  useEffect(() => {
+    let vivo = true;
+    const pedir = () =>
+      void avisosNuevosAction()
+        .then((r) => {
+          if (!vivo || !r.ok) return;
+          setN(r.data);
+          setBadge(r.data);
+        })
+        .catch(() => undefined);
+    // En la primera pintura el número ya viene del layout. Después, cada cambio de página lo pide. Va después de la
+    // bandeja de la página nueva (los efectos de los hijos corren antes y las acciones van en fila): llega ya marcado.
+    if (primera.current) primera.current = false;
+    else pedir();
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') pedir();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      vivo = false;
+      document.removeEventListener('visibilitychange', alVolver);
+    };
+  }, [pathname]);
   return <AvisosCtx.Provider value={{ unread: n, setUnread: setN }}>{children}</AvisosCtx.Provider>;
 }
 
@@ -4242,13 +4324,14 @@ En `src/app/alumna/(app)/layout.tsx`, envolver el `<AlumnaShell …>` en `<Aviso
 
 import { Bell, CalendarDays, Check, Clock, Layers, Snowflake, Star, Ticket, WifiOff, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { abrirAvisosAction } from '@/app/alumna/_acciones/avisos';
 import { setBadge } from '@/components/alumna/avisos/push-cliente';
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { AButton, aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
-import type { BandejaItem } from '@/lib/avisos/bandeja';
+import type { BandejaItem, BandejaVista } from '@/lib/avisos/bandeja';
+import type { ActionResult } from '@/lib/action-result';
 import { cuandoLlego, iconoDe, quedaParaTomarlo, type IconoAviso } from '@/lib/avisos/bandeja-vista';
 import { cn } from '@/lib/utils';
 
@@ -4256,35 +4339,53 @@ const ICONO: Record<IconoAviso, LucideIcon> = { reloj: Clock, boleto: Ticket, ca
 
 type Estado = { fase: 'cargando'; lento: boolean } | { fase: 'error' } | { fase: 'lista'; items: BandejaItem[]; nuevos: number };
 
-/** La bandeja. `marcar`: quien la ve la deja vista (el número de la campana y del ícono bajan a 0). `corto`: la de la campana. */
+/**
+ * La bandeja. `marcar`: quien la ve la deja vista (el número de la campana y del ícono bajan a 0). `corto`: la de la campana.
+ * La petición se guarda en un `ref`: en `next dev` React monta dos veces (modo estricto) y una segunda petición ya
+ * llegaría vista, sin «Nuevos». Los `ref` sobreviven a ese doble montaje; «Reintentar» la reemplaza.
+ */
 export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; corto?: boolean; onNuevos?: (n: number) => void }) {
   const { setUnread } = useAvisos();
   const [estado, setEstado] = useState<Estado>({ fase: 'cargando', lento: false });
   const [now, setNow] = useState(() => new Date());
-
-  const cargar = useCallback(async () => {
-    setEstado({ fase: 'cargando', lento: false });
-    const lento = setTimeout(() => setEstado((e) => (e.fase === 'cargando' ? { fase: 'cargando', lento: true } : e)), 1_000);
-    try {
-      const r = await abrirAvisosAction({ marcar });
-      if (!r.ok) throw new Error('bandeja');
-      setNow(new Date());
-      setEstado({ fase: 'lista', items: r.value.items, nuevos: r.value.nuevos });
-      onNuevos?.(r.value.nuevos);
-      if (marcar) {
-        setUnread(0);
-        setBadge(0);
-      }
-    } catch {
-      setEstado({ fase: 'error' });
-    } finally {
-      clearTimeout(lento);
-    }
-  }, [marcar, onNuevos, setUnread]);
+  const [intento, setIntento] = useState(0);
+  const pedido = useRef<Promise<ActionResult<BandejaVista>> | null>(null);
+  const avisar = useRef(onNuevos);
+  avisar.current = onNuevos;
 
   useEffect(() => {
-    void cargar();
-  }, [cargar]);
+    let vivo = true;
+    pedido.current ??= abrirAvisosAction({ marcar });
+    const lento = setTimeout(() => {
+      if (vivo) setEstado((e) => (e.fase === 'cargando' ? { fase: 'cargando', lento: true } : e));
+    }, 1_000);
+    pedido.current
+      .then((r) => {
+        if (!vivo) return;
+        if (!r.ok) return setEstado({ fase: 'error' });
+        setNow(new Date());
+        setEstado({ fase: 'lista', items: r.data.items, nuevos: r.data.nuevos });
+        avisar.current?.(r.data.nuevos);
+        if (marcar) {
+          setUnread(0);
+          setBadge(0);
+        }
+      })
+      .catch(() => {
+        if (vivo) setEstado({ fase: 'error' });
+      })
+      .finally(() => clearTimeout(lento));
+    return () => {
+      vivo = false;
+      clearTimeout(lento);
+    };
+  }, [intento, marcar, setUnread]);
+
+  const reintentar = () => {
+    pedido.current = null;
+    setEstado({ fase: 'cargando', lento: false });
+    setIntento((i) => i + 1);
+  };
 
   // El contador de la oferta se pone al día solo.
   useEffect(() => {
@@ -4318,7 +4419,7 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
         </span>
         <p className="font-medium">No pudimos cargar tus avisos.</p>
         <p className="text-sm text-(--a-txt2)">Revisa tu internet y vuelve a intentar.</p>
-        <AButton variant="outline" size="sm" className="mt-3" onClick={() => void cargar()}>
+        <AButton variant="outline" size="sm" className="mt-3" onClick={reintentar}>
           Reintentar
         </AButton>
       </div>
@@ -4395,7 +4496,7 @@ function Fila({ item, nuevo, corto, now }: { item: BandejaItem; nuevo: boolean; 
 }
 ```
 
-Antes de escribirlo, confirmar en `src/app/alumna/alumna.css` y `src/app/globals.css` los nombres de las variables (`--a-card`, `--a-card-shadow`, `--a-hair`, `--a-txt2`) y de los colores (`ink`, `em`, `bg-background`): son los que usa `cuenta/page.tsx`. Si `aButton` no acepta `size: 'sm'` con un `Link`, usar el `className` como en `cuenta/page.tsx`. En `src/app/alumna/alumna.css`, el esqueleto:
+(`avisar.current = onNuevos` en el cuerpo: si `react-hooks` lo marca, pasarlo a un `useEffect` sin dependencias. `setUnread` es el `setN` de `useState`: no cambia entre pinturas.) Antes de escribirlo, confirmar en `src/app/alumna/alumna.css` y `src/app/globals.css` los nombres de las variables (`--a-card`, `--a-card-shadow`, `--a-hair`, `--a-txt2`) y de los colores (`ink`, `em`, `bg-background`): son los que usa `cuenta/page.tsx`. Si `aButton` no acepta `size: 'sm'` con un `Link`, usar el `className` como en `cuenta/page.tsx`. En `src/app/alumna/alumna.css`, el esqueleto:
 
 ```css
 /* El esqueleto de la bandeja (`.f2-sk` del diseño 2f). */
@@ -4411,7 +4512,7 @@ Antes de escribirlo, confirmar en `src/app/alumna/alumna.css` y `src/app/globals
 ```tsx
 'use client';
 
-import { Bell, ChevronLeft, X } from 'lucide-react';
+import { Bell, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -4428,22 +4529,36 @@ function Punto() {
 
 const nombre = (n: number) => (n ? `Tus avisos, ${n} ${n === 1 ? 'nuevo' : 'nuevos'}` : 'Tus avisos');
 
+/** La ✕ de Tus avisos regresa solo si se llegó desde la campana (dentro de LÜMA); si no, a Reservar. */
+const DESDE_CAMPANA = 'luma-avisos-desde-campana';
+
 /** Celular: la campana de la cabecera lleva a Tus avisos (la bandeja crece desde ella). */
 export function CampanaCel() {
   const { unread } = useAvisos();
   return (
-    <Link href="/avisos" aria-label={nombre(unread)} className={REDONDA}>
+    <Link href="/avisos" aria-label={nombre(unread)} onClick={() => sessionStorage.setItem(DESDE_CAMPANA, '1')} className={REDONDA}>
       <Bell aria-hidden className="size-5" strokeWidth={1.6} />
       {unread ? <Punto /> : null}
     </Link>
   );
 }
 
-/** Celular, en Tus avisos: la ✕ en el lugar de la campana, que regresa a donde estaba. */
+/**
+ * Celular, en Tus avisos: la ✕ en el lugar de la campana, que regresa a donde estaba **dentro de LÜMA**. `history.length`
+ * no sirve: cuenta lo de toda la pestaña, y si llegó desde su correo la sacaría de la app. Se lee la marca de
+ * `CampanaCel` una vez y se borra (el `if` aguanta el doble efecto del modo estricto).
+ */
 export function CerrarAvisos() {
   const router = useRouter();
+  const desdeCampana = useRef(false);
+  useEffect(() => {
+    if (sessionStorage.getItem(DESDE_CAMPANA) === '1') {
+      desdeCampana.current = true;
+      sessionStorage.removeItem(DESDE_CAMPANA);
+    }
+  }, []);
   return (
-    <button type="button" aria-label="Cerrar tus avisos" onClick={() => (history.length > 1 ? router.back() : router.push('/'))} className={REDONDA}>
+    <button type="button" aria-label="Cerrar tus avisos" onClick={() => (desdeCampana.current ? router.back() : router.push('/'))} className={REDONDA}>
       <X aria-hidden className="size-5" strokeWidth={1.6} />
     </button>
   );
@@ -4485,8 +4600,12 @@ export function CampanaPc({ className }: { className?: string }) {
         aria-label={nombre(unread)}
         aria-expanded={abierta}
         aria-controls={panelId}
-        onClick={() => setAbierta((a) => !a)}
-        className={cn(REDONDA, abierta ? 'bg-ink text-background' : 'hover:bg-(--a-arena)')}
+        onClick={() => {
+          // «N nuevos» sale desde el primer momento (con el número de la campana) y luego toma el de la respuesta.
+          if (!abierta) setNuevos(unread);
+          setAbierta((a) => !a);
+        }}
+        className={cn(REDONDA, abierta ? 'bg-ink text-background' : 'hover:bg-(--a-sand)')}
       >
         <Bell aria-hidden className="size-5" strokeWidth={1.6} />
         {unread && !abierta ? <Punto /> : null}
@@ -4521,11 +4640,9 @@ export function CampanaPc({ className }: { className?: string }) {
     </div>
   );
 }
-
-export { ChevronLeft };
 ```
 
-(Quitar la última línea si no se usa: `ChevronLeft` es de la cabecera de Elegir, tarea 19.) Confirmar el nombre de la variable arena (`--a-arena` o la que use `side-menu.tsx`) y el tamaño de `t3` en `alumna.css`. En `src/app/alumna/alumna.css`:
+La arena es `--a-sand` (la usa `side-menu.tsx`). Confirmar el tamaño de `t3` en `linea.css` contra el `text-xl` del título del panel. En `src/app/alumna/alumna.css`:
 
 ```css
 /* La bandeja de la campana crece desde ella (`l-crece` de la línea, .28 s, origen en la campana). */
@@ -4559,79 +4676,115 @@ export function CabeceraCel({ children, cerrar = false }: { children?: React.Rea
 
 Y en cada página, el `<Marca className="lg:hidden" />` (o el renglón de Reservar) pasa a `<CabeceraCel />`:
 - `horario-con-cuenta.tsx`: `<div className="flex items-center justify-between gap-3 lg:hidden"><Marca />{coach}</div>` → `<CabeceraCel>{coach}</CabeceraCel>` (el filtro de coach queda entre LÜMA y la campana, como `x.cab` + `campana` en `barra3`).
-- `paquetes/page.tsx`, `cuenta/page.tsx` y `mis-clases/page.tsx`: `<Marca className="lg:hidden" />` → `<CabeceraCel />` (quitar la importación de `Marca` si ya no se usa).
+- `paquetes/page.tsx` y `cuenta/page.tsx` (y `mis-clases/page.tsx` solo si ya existe): `<Marca className="lg:hidden" />` → `<CabeceraCel />` (quitar la importación de `Marca` si ya no se usa).
 
 - [ ] **Step 13: La campana de computadora en el renglón del título** (`ponCamp` de `mas-comp2.js`: al final del renglón, después de «Por día / Semana»; si la página no tiene nada a la derecha, junto al título, al final del renglón):
 - **Reservar:** en `src/components/alumna/horario/horario-view.tsx`, el renglón del título de computadora (el que trae «Por día / Semana»; buscarlo con `grep -n "Semana" src/components/alumna/horario/*.tsx`) suma `<CampanaPc />` como último hijo, con el mismo `gap` del renglón. Solo con cuenta (`cuenta` en sus props): sin cuenta no hay avisos.
-- **Paquetes y Tu cuenta:** su `<header className="hidden … lg:flex">` pasa a `lg:flex-row lg:items-end lg:justify-between` con el título envuelto en un `<div className="flex flex-col gap-1.5">` y `<CampanaPc />` al final.
-- **Mis clases:** su `<header>` ya es `lg:flex lg:items-end lg:justify-between`; `<CampanaPc />` va al final, después de «Reservar otra clase» (envolver los dos en `<div className="flex items-center gap-3">`).
+- **Paquetes:** su `<header className="hidden … lg:flex">` pasa a `lg:flex-row lg:items-end lg:justify-between` con el título envuelto en un `<div className="flex flex-col gap-1.5">` y `<CampanaPc />` al final.
+- **Tu cuenta:** su encabezado **no** es `hidden … lg:flex`: es `contents lg:flex lg:flex-col lg:gap-1.5` (en celular sus hijos fluyen en la columna). Para no cambiar el celular: el `header` pasa a `contents lg:flex lg:flex-row lg:items-end lg:justify-between`, lo que tenía adentro va en un `div` nuevo con `contents lg:flex lg:flex-col lg:gap-1.5`, y `<CampanaPc />` al final del `header`. Comparar la captura de 390 de Tu cuenta antes y después: debe ser la misma (más la campana de `CabeceraCel`).
+- **Mis clases** (solo si ya existe): su `<header>` es `lg:flex lg:items-end lg:justify-between` en el plan del 2d; `<CampanaPc />` va al final, después de «Reservar otra clase» (envolver los dos en `<div className="flex items-center gap-3">`).
 - Comprobar en la captura de 1280 que la campana queda en la misma altura y el mismo margen derecho en las cuatro (`.pc-tit>.camp{order:9}`).
 
-- [ ] **Step 14: Lo de las pruebas.** En `scripts/e2e-prepare.ts`, después del paquete de Sofía, dos avisos sin leer para ella (los usa `tests/e2e/avisos.alumna.ts`):
+- [ ] **Step 14: Lo de las pruebas: una alumna por prueba y por ancho.** Abrir la bandeja deja vistos sus avisos, y los dos proyectos corren uno tras otro (`workers: 1`) contra la misma base: si dos pruebas usan la misma alumna, la segunda ya no encuentra «2 nuevos». Por eso **Sofía no se usa aquí** y cada prueba que gasta los avisos nuevos (o cambia los interruptores) tiene la suya, una por ancho: `avisos-campana-*` (tarea 17), `avisos-pagina-*` (tarea 18) y `avisos-elegir-*` (tarea 19, sin avisos). Todas con la primera vez hecha (`datos`), como las de `CORREOS_2C`.
+
+En `scripts/e2e-prepare.ts`, después del `for` de Nueva y Lucía:
 
 ```ts
-    // El 2e-avisos: dos avisos sin leer para Sofía (la campana, Tus avisos y la página de computadora).
+    // El 2e-avisos (tests/e2e/avisos.alumna.ts): una alumna por prueba y por ancho, porque abrir la bandeja deja vistos sus
+    // avisos. Van ya «enviados» (`deliveredAt`): el ciclo de envío del servidor de pruebas toma los que no lo tienen.
     const { studentNotification } = await import('../src/db/schema');
-    await db.insert(studentNotification).values([
-      { studentId: sofia.id, kind: 'pausa_aceptada', title: 'Aceptamos tu pausa', body: 'Tu paquete vuelve a correr el 10 dic.', href: '/mis-clases', dedupeKey: 'e2e:avisos:1' },
-      { studentId: sofia.id, kind: 'pocas_clases', title: 'Te quedan 2 clases', body: 'Renueva cuando quieras.', href: '/paquetes', dedupeKey: 'e2e:avisos:2' },
-    ]);
+    for (const ancho of ['cel', 'compu']) {
+      for (const uso of ['campana', 'pagina', 'elegir']) {
+        const ana = otra(`avisos-${uso}-${ancho}@prueba.mx`, 'Ana');
+        await db.insert(student).values(ana);
+        if (uso === 'elegir') continue;
+        const enviado = { deliveredAt: ahora, claimedAt: ahora };
+        await db.insert(studentNotification).values([
+          { studentId: ana.id, kind: 'pausa_aceptada', title: 'Aceptamos tu pausa', body: 'Tu paquete vuelve a correr el 10 dic.', href: '/paquetes', dedupeKey: `e2e:avisos:${uso}-${ancho}:1`, ...enviado },
+          { studentId: ana.id, kind: 'pocas_clases', title: 'Te quedan 2 clases', body: 'Renueva cuando quieras.', href: '/paquetes', dedupeKey: `e2e:avisos:${uso}-${ancho}:2`, ...enviado },
+        ]);
+      }
+    }
 ```
 
-(si `studentNotification` ya se importa arriba, usar esa importación).
+(si `studentNotification` ya se importa arriba, usar esa importación; confirmar en `src/lib/avisos/ciclo.ts` que el ciclo filtra por `deliveredAt` vacío.)
+
+En `tests/e2e/alumna-helpers.ts`, después de `CORREOS_2C`:
+
+```ts
+/** El 2e-avisos: una sesión por prueba que gasta avisos nuevos (o cambia interruptores) y por ancho. */
+export const AVISOS_USOS = ['campana', 'pagina', 'elegir'] as const;
+export const sesionAvisos = (uso: (typeof AVISOS_USOS)[number], ancho: 'cel' | 'compu') => `tests/e2e/.auth/avisos-${uso}-${ancho}.json`;
+export const CORREOS_AVISOS: Record<string, string> = Object.fromEntries(
+  AVISOS_USOS.flatMap((uso) => (['cel', 'compu'] as const).map((ancho) => [sesionAvisos(uso, ancho), `avisos-${uso}-${ancho}@prueba.mx`])),
+);
+```
+
+Y en `tests/e2e/reservar.alumna.setup.ts`, que guarda las sesiones de `CORREOS_2C`: importar `CORREOS_AVISOS` y recorrer `Object.entries({ ...CORREOS_2C, ...CORREOS_AVISOS })` (cambiar el comentario: «Las alumnas de las pruebas del 2c y del 2e-avisos…»).
 
 - [ ] **Step 15: La prueba de navegador.** `tests/e2e/avisos.alumna.ts`:
 
 ```ts
 import { expect, test } from '@playwright/test';
-import { ALUMNA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, revisarAccesibilidad, sesionAvisos, visit } from './alumna-helpers';
 
-test.describe('la campana', () => {
-  test.use({ storageState: ALUMNA });
+// Cada ancho con su alumna (paso 14): las pruebas no dependen del orden ni del otro proyecto.
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`la campana (${ancho})`, () => {
+    test.use({ storageState: sesionAvisos('campana', ancho) });
+    test.beforeEach(({ page }, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
 
-  test('está en las cuatro pestañas y dice cuántos nuevos hay', async ({ page }) => {
-    for (const ruta of ['/', '/mis-clases', '/paquetes', '/cuenta']) {
-      await visit(page, ruta);
-      await expect(page.getByRole(esComputadora(page) ? 'button' : 'link', { name: /^Tus avisos(, \d+ nuevos?)?$/ }).filter({ visible: true })).toHaveCount(1);
+    // Sin Mis clases mientras no exista su página (ver «Antes de la tarea 17»); quien la una la suma aquí.
+    test('está en las pestañas y dice cuántos nuevos hay', async ({ page }) => {
+      for (const ruta of ['/', '/paquetes', '/cuenta']) {
+        await visit(page, ruta);
+        const campana = page.getByRole(ancho === 'compu' ? 'button' : 'link', { name: /^Tus avisos/ }).filter({ visible: true });
+        await expect(campana).toHaveCount(1);
+        await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');
+      }
+    });
+
+    if (ancho === 'compu') {
+      test('abre la bandeja ahí mismo y la deja vista', async ({ page }) => {
+        await visit(page, '/paquetes');
+        // El nombre cambia al abrirla (ya no hay nuevos): se busca por el principio y el número se revisa aparte.
+        const campana = page.getByRole('button', { name: /^Tus avisos/ });
+        await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');
+        await campana.click();
+        const panel = page.getByRole('dialog', { name: 'Tus avisos' });
+        await expect(panel.getByText('Aceptamos tu pausa')).toBeVisible();
+        await expect(panel.getByText('2 nuevos')).toBeVisible();
+        await expect(panel.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
+        await expect(page).toHaveURL(/\/paquetes$/);
+        await revisarAccesibilidad(page);
+        await page.keyboard.press('Escape');
+        await expect(panel).toHaveCount(0);
+        await expect(campana).toBeFocused();
+        await expect(campana).toHaveAccessibleName('Tus avisos');
+        await campana.click();
+        await expect(panel.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
+        await expect(panel.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
+      });
+
+      test('si no se pudo cargar, «Reintentar»', async ({ page }) => {
+        await visit(page, '/');
+        await page.context().setOffline(true);
+        await page.getByRole('button', { name: /^Tus avisos/ }).click();
+        await expect(page.getByRole('alert').filter({ hasText: 'No pudimos cargar tus avisos.' })).toBeVisible();
+        await page.context().setOffline(false);
+        await page.getByRole('button', { name: 'Reintentar' }).click();
+        await expect(page.getByRole('dialog', { name: 'Tus avisos' }).getByRole('region').first()).toBeVisible();
+      });
     }
   });
-
-  test('computadora: abre la bandeja ahí mismo y la deja vista', async ({ page }) => {
-    test.skip(!esComputadora(page), 'Solo en computadora.');
-    await visit(page, '/paquetes');
-    const campana = page.getByRole('button', { name: /^Tus avisos, 2 nuevos$/ });
-    await campana.click();
-    const panel = page.getByRole('dialog', { name: 'Tus avisos' });
-    await expect(panel.getByText('Aceptamos tu pausa')).toBeVisible();
-    await expect(panel.getByText('2 nuevos')).toBeVisible();
-    await expect(page).toHaveURL(/\/paquetes$/);
-    await revisarAccesibilidad(page);
-    await page.keyboard.press('Escape');
-    await expect(panel).toHaveCount(0);
-    await expect(campana).toBeFocused();
-    await expect(page.getByRole('button', { name: 'Tus avisos', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Tus avisos', exact: true }).click();
-    await expect(panel.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
-  });
-
-  test('computadora: si no se pudo cargar, «Reintentar»', async ({ page }) => {
-    test.skip(!esComputadora(page), 'Solo en computadora.');
-    await visit(page, '/');
-    await page.context().setOffline(true);
-    await page.getByRole('button', { name: /^Tus avisos/ }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'No pudimos cargar tus avisos.' })).toBeVisible();
-    await page.context().setOffline(false);
-    await page.getByRole('button', { name: 'Reintentar' }).click();
-    await expect(page.getByRole('dialog', { name: 'Tus avisos' }).getByText(/Aquí llegan tus avisos|Ya los viste|Nuevos/).first()).toBeVisible();
-  });
-});
+}
 ```
 
-Estas pruebas cambian el estado de Sofía (dejan sus avisos vistos): `avisos.alumna.ts` corre en los dos proyectos de la alumna, así que la segunda corrida ya no tiene nuevos. Por eso las pruebas que esperan «2 nuevos» se saltan si no los hay (`test.skip(await …count() === 0)`) **o** cada proyecto usa su propia alumna con dos avisos (como `correoDe` y `CORREOS_2C` en `alumna-helpers.ts`). Elegir la segunda: en `e2e-prepare.ts`, los dos avisos van para `avisos-cel@prueba.mx` y `avisos-compu@prueba.mx` (alumnas nuevas con la primera vez hecha, como las de `CORREOS_2C`), con su sesión guardada en `alumna.setup.ts` como las otras, y estas pruebas usan `correoDe(page, 'avisos')`. Leer cómo lo hacen `CORREOS_2C` y `SIN_CLASES_*` antes de escribirlo.
+(Las pruebas de un mismo `describe` corren en orden: «abre la bandeja» gasta los nuevos y «Reintentar» acepta cualquier lista. La primera solo mira: no abre nada.)
 
-- [ ] **Step 16: Correr.** `P test` (todo vitest), `P exec tsc --noEmit`, `P lint`. Después, con `E2E_PORT=3104`: `P exec playwright test --project=alumna-telefono --project=alumna-computadora avisos armazon cuenta paquetes horario` (y `mis-clases` si existe) → PASS.
+- [ ] **Step 16: Correr.** `P test` (todo vitest), `P exec tsc --noEmit`, `P lint`. Después, con `E2E_PORT=3104`, preparar la base de nuevo (las alumnas del paso 14 son nuevas; el comando de preparar es el de siempre, ver `package.json`) y `P exec playwright test --project=alumna-telefono --project=alumna-computadora avisos armazon cuenta paquetes horario reservar` → PASS (`reservar` porque su archivo de sesiones cambió).
 
-- [ ] **Step 17: Comprobación visual.** Capturas a 390 (Reservar, Paquetes, Cuenta, Mis clases: la campana en la cabecera) y a 1280 (las mismas con la campana en el título, y la bandeja abierta con dos nuevos, cargando y con error) junto a `_local-r4-compartidas.html` (pantallas 3, 4 y 7) y `_local-2f-pantallas.html` (`camp-pc`, con sus tres estados). Corregir lo que no coincida con el CSS.
+- [ ] **Step 17: Comprobación visual.** Capturas a 390 (Reservar, Paquetes y Cuenta, y Mis clases si ya existe: la campana en la cabecera) y a 1280 (las mismas con la campana en el título, y la bandeja abierta con dos nuevos, cargando y con error) junto a `_local-r4-compartidas.html` (pantallas 3, 4 y 7) y `_local-2f-pantallas.html` (`camp-pc`, con sus tres estados). Corregir lo que no coincida con el CSS.
 
 - [ ] **Step 18: Commit.** «Avisos: la campana en las cuatro pestañas y la bandeja de computadora, con cargando y error».
 
@@ -4639,40 +4792,50 @@ Estas pruebas cambian el estado de Sofía (dejan sus avisos vistos): `avisos.alu
 
 **Files:**
 - Create: `src/components/alumna/avisos/avisos-pagina.tsx`, `src/app/alumna/(app)/avisos/page.tsx`
-- Modify: `tests/e2e/avisos.alumna.ts`
+- Modify: `src/components/alumna/shell.tsx` (`AppColumns`: `soloRailEnCelular`), `src/app/alumna/alumna.css`, `tests/e2e/avisos.alumna.ts`
 
 **Lo que pinta** (`PINTA.avcel2f` y `PINTA.avpc` con `f: 'una'`):
 - **Celular (`/avisos`):** la cabecera con LÜMA y la ✕ donde estaba la campana (`CabeceraCel cerrar`); «N nuevos» (`ET`) arriba del título si hay; el título «Tus *avisos*» (Young Serif, `em` en itálica como los demás títulos); la bandeja en tarjeta; abajo «Elegir qué me avisan» (botón de contorno de ancho completo, con la campana), que lleva a `/cuenta/avisos`. La barra de abajo marca Cuenta (ya lo hace `ACCOUNT_NAV.also`). Entre partes 22 px (`.avc-p{gap:22px}`). Al entrar, la página crece desde la campana (`.av-crece .avc-p`: `l-crece` .5 s, origen `calc(100% - 46px) -30px`).
 - **Computadora (`/avisos` y, con la tarea 19, `/cuenta/avisos`):** con el armazón y la columna derecha. Al centro: «Cuenta · Avisos» arriba del título («Cuenta» es liga a `/cuenta`), «Tus *avisos*» con la campana al final del renglón (`CampanaPc`), «N nuevos» abajo (`.f2-nn`: −12 px arriba, −8 abajo) y la bandeja en tarjeta. A la derecha, «Qué te avisamos» (`ET`) y lo de la tarea 19 (aquí, vacío).
 
-- [ ] **Step 1: La prueba de navegador.** En `tests/e2e/avisos.alumna.ts`, otro `describe` con la alumna de dos avisos de su proyecto:
+- [ ] **Step 1: La prueba de navegador.** En `tests/e2e/avisos.alumna.ts`, otro `for` con la alumna `avisos-pagina-*` de su ancho (paso 14 de la tarea 17; no la de la campana, que ya los dejó vistos):
 
 ```ts
-test.describe('Tus avisos', () => {
-  test('lo nuevo arriba; al volver, ya lo viste; tocar uno abre su pantalla', async ({ page }) => {
-    await visit(page, '/avisos');
-    const main = page.getByRole('main');
-    await expect(main.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
-    await expect(main.getByText('2 nuevos')).toBeVisible();
-    await expect(main.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
-    if (!esComputadora(page)) await expect(page.getByRole('button', { name: 'Cerrar tus avisos' })).toBeVisible();
-    await revisarAccesibilidad(page);
-    await visit(page, '/avisos');
-    await expect(main.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
-    await expect(page.getByRole(esComputadora(page) ? 'button' : 'link', { name: 'Tus avisos', exact: true }).filter({ visible: true })).toHaveCount(esComputadora(page) ? 1 : 0);
-    await main.getByRole('link', { name: /Te quedan 2 clases/ }).click();
-    await expect(page).toHaveURL(/\/paquetes$/);
-  });
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Tus avisos (${ancho})`, () => {
+    test.use({ storageState: sesionAvisos('pagina', ancho) });
+    test.beforeEach(({ page }, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
 
-  test('celular: «Elegir qué me avisan» lleva a elegir', async ({ page }) => {
-    test.skip(esComputadora(page), 'En computadora va en la misma página.');
-    await visit(page, '/avisos');
-    await expect(page.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
+    test('lo nuevo arriba; al volver, ya lo viste; tocar uno abre su pantalla', async ({ page }) => {
+      await visit(page, '/avisos');
+      const main = page.getByRole('main');
+      await expect(main.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+      // «2 nuevos» está dos veces (celular y computadora, una escondida por ancho): solo la que se ve.
+      await expect(main.getByText('2 nuevos').filter({ visible: true })).toHaveCount(1);
+      await expect(main.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
+      if (ancho === 'cel') await expect(page.getByRole('button', { name: 'Cerrar tus avisos' })).toBeVisible();
+      await revisarAccesibilidad(page);
+      await visit(page, '/avisos');
+      await expect(main.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
+      await expect(page.getByRole(ancho === 'compu' ? 'button' : 'link', { name: 'Tus avisos', exact: true }).filter({ visible: true })).toHaveCount(ancho === 'compu' ? 1 : 0);
+      await main.getByRole('link', { name: /Te quedan 2 clases/ }).click();
+      await expect(page).toHaveURL(/\/paquetes$/);
+    });
+
+    if (ancho === 'cel') {
+      test('«Elegir qué me avisan» lleva a elegir; la ✕ sin venir de la campana va a Reservar', async ({ page }) => {
+        await visit(page, '/avisos');
+        await expect(page.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
+        await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page).not.toHaveURL(/\/avisos$/);
+      });
+    }
   });
-});
+}
 ```
 
-(En celular, en `/avisos` no hay campana: está la ✕. Usar la misma alumna de dos avisos que la tarea 17, o una tercera pareja si el orden de las pruebas lo complica.)
+(En celular, en `/avisos` no hay campana: está la ✕. Entrar directo a `/avisos` es como llegar desde el correo: la ✕ no regresa, va a Reservar.)
 
 - [ ] **Step 2:** con `E2E_PORT=3104`, `P exec playwright test avisos` → FAIL (`/avisos` da 404).
 
@@ -4684,6 +4847,7 @@ test.describe('Tus avisos', () => {
 import { Bell } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
 import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
@@ -4702,7 +4866,9 @@ import { cn } from '@/lib/utils';
  */
 export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandeja' | 'elegir'; elegir?: React.ReactNode; cabeceraElegir?: React.ReactNode }) {
   const desktop = useDesktop();
-  const [nuevos, setNuevos] = useState(0);
+  const { unread } = useAvisos();
+  // «N nuevos» sale desde el principio con el número de la campana; luego, el de la respuesta.
+  const [nuevos, setNuevos] = useState(unread);
   const conBandeja = vista === 'bandeja' || desktop === true;
 
   const bandeja = (
@@ -4738,14 +4904,29 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
   );
 
   return (
-    <AppColumns rail={derecha} railLabel="Qué te avisamos">
+    <AppColumns rail={derecha} railLabel="Qué te avisamos" railDesktopOnly={vista === 'bandeja'} soloRailEnCelular={vista === 'elegir'}>
       {bandeja}
     </AppColumns>
   );
 }
 ```
 
-Ojo con dos cosas, y confirmarlas en la captura: (1) en celular con `vista='elegir'` la columna del centro queda vacía y la derecha sale abajo: el centro no debe dejar su `gap` ni su padding de arriba de más (si lo deja, pasar `vista` a `AppColumns` como clase o pintar `derecha` en el centro en celular); (2) los tamaños del título (32 en celular, 40 en computadora) se confirman contra `.t1` de `linea.css`. `AppColumns` es de servidor sin estado: se puede usar dentro de un componente de cliente.
+En celular, `AppColumns` pinta la columna derecha (`flex`, `px-5 pb-8`) salvo con `railDesktopOnly`, y el centro siempre: sin arreglo, `/avisos` deja un `aside` vacío «Qué te avisamos» y 32 px de más abajo, y `/cuenta/avisos` deja el centro vacío con su padding (la cabecera bajaría unos 52 px). Por eso: con `vista='bandeja'`, `railDesktopOnly`; con `vista='elegir'`, una prop nueva de `AppColumns` que esconde el centro en celular y le da a la derecha el padding de arriba del centro. En `src/components/alumna/shell.tsx`:
+
+```tsx
+  /** Solo la columna derecha en celular, con el padding de arriba del centro (Elegir qué me avisan: tarea 19). */
+  soloRailEnCelular?: boolean;
+```
+
+(en el tipo de las props, con `soloRailEnCelular = false` en la firma), y en lo que pinta:
+
+```tsx
+      <div className={cn('min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:flex lg:px-10 lg:pt-11 lg:pb-16', soloRailEnCelular ? 'hidden' : 'flex')}>{children}</div>
+      {rail ? (
+        <aside aria-label={railLabel} className={cn('flex-col gap-6 px-5 pb-8 lg:px-8 lg:pt-11 lg:pb-12 lg:shadow-[-1px_0_0_var(--a-hair)] lg:has-[.ap-r]:pt-7 lg:has-[.ap-r]:pb-7', railDesktopOnly ? 'hidden lg:flex' : 'flex', soloRailEnCelular && 'pt-[calc(env(safe-area-inset-top)+20px)]')}>
+```
+
+(lo demás de `AppColumns` no cambia; correr `P exec playwright test armazon horario` para ver que las otras páginas siguen igual). Los tamaños del título (32 en celular, 40 en computadora) se confirman contra `.t1` de `linea.css`. `AppColumns` es de servidor sin estado: se puede usar dentro de un componente de cliente.
 
 - [ ] **Step 4: La ruta.** `src/app/alumna/(app)/avisos/page.tsx`:
 
@@ -4768,9 +4949,9 @@ Antes, confirmar cómo mandan a Entrar las otras páginas con cuenta (`requireAl
 
 - [ ] **Step 5: La animación de celular.** En `alumna.css`, `.a-crece-pagina` con origen `calc(100% - 46px) -30px` y .5 s (`.entra .ln.av-crece .avc-p` de `mas-comp.css`), puesta en el `div` de la bandeja solo con `vista='bandeja'` y solo en celular (`max-lg:`), quieta con `motion-reduce`.
 
-- [ ] **Step 6:** `P exec playwright test avisos armazon cuenta` (con `E2E_PORT=3104`) → PASS. `tsc`, `lint`.
+- [ ] **Step 6:** `P exec playwright test avisos armazon cuenta horario` (con `E2E_PORT=3104`) → PASS. `tsc`, `lint`.
 
-- [ ] **Step 7: Comprobación visual.** 390: `/avisos` con dos nuevos, todo visto, ninguno, cargando y error, junto a `avisos-cel` (grupo G) y Tus avisos de `_local-r4-compartidas.html`. 1280: `/avisos` junto a `avpc-a` (grupo F; la columna derecha estará vacía hasta la 19).
+- [ ] **Step 7: Comprobación visual.** 390: `/avisos` con dos nuevos, todo visto, ninguno, cargando y error (sin hueco abajo de la bandeja), junto a `avisos-cel` (grupo G) y Tus avisos de `_local-r4-compartidas.html`. 1280: `/avisos` junto a `avpc-a` (grupo F; la columna derecha estará vacía hasta la 19).
 
 - [ ] **Step 8: Commit.** «Avisos: Tus avisos en celular y la página de avisos de computadora».
 
@@ -4779,6 +4960,8 @@ Antes, confirmar cómo mandan a Entrar las otras páginas con cuenta (`requireAl
 **Files:**
 - Create: `src/lib/avisos/fila-app.ts`, `src/components/alumna/avisos/elegir.tsx`, `src/app/alumna/(app)/cuenta/avisos/page.tsx`, `tests/avisos-fila-app.test.ts`
 - Modify: `src/components/alumna/avisos/push-cliente.ts` (el iPad), `src/app/alumna/(app)/avisos/page.tsx`, `src/lib/alumna/menu.ts`, `tests/alumna-menu.test.ts`, `tests/alumna-push-cliente.test.ts`, `tests/e2e/avisos.alumna.ts`
+
+**«Dijo que no» (decidido al aplicar la revisión, 2026-12-05):** el interruptor se queda como está la cuenta. Si estaba apagado (`apagado-pide`) y al prenderlo dijo que no, queda apagado, como piden la spec y `canalesF` (`dijono`: `swF(false)`). Si la cuenta estaba prendida (`falta-aqui`, «Activar aquí») y dijo que no, la cuenta **no** se apaga, porque eso quitaría los avisos de sus otros aparatos: el interruptor sigue prendido y el renglón «todavía no · Activar aquí» se cambia por el texto de que dijo que no. «Bloqueados» con el candado sale solo al abrir la página con el permiso ya negado, no en ese momento (aunque `permissions.onchange` avise del cambio).
 
 - [ ] **Step 1: Las pruebas puras.** `tests/avisos-fila-app.test.ts`:
 
@@ -4843,7 +5026,7 @@ y donde la prueba de `menuGroups()` liste los renglones del grupo «Tú», sumar
   - «De qué» (`ET`) y otra tarjeta: Recordatorio de tu clase («3 horas antes»), Se liberó un lugar («De tu lista de espera») y Tu paquete está por vencer («5 días antes, o cuando te quedan 2 clases»).
   - La nota (`.nota`: ícono de info, líneas finas arriba y abajo, 14 px gris): «Si el estudio cancela tu clase o contesta tu pausa, te avisamos siempre por donde tengas prendido.».
   - Con los dos canales apagados, abajo de «Por dónde»: la nota con la campana, «Con los dos apagados, tus avisos solo quedan en la campana.» (`avisoL`, `role="status"`).
-  - **El interruptor** (`.sw`): 52 × 32, redondo, contorno `inset 0 0 0 1px rgba(44,44,44,.55)`; la bolita de 24 en carbón a 4 px; prendido, fondo carbón y la bolita marfil movida 20 px (.3 s, `cubic-bezier(.16,1,.3,1)`); el área de toque crece 6 px arriba y abajo (`::before`). Guardando: `disabled`, `aria-busy`, opacidad .55 y cursor de espera (`.sw.ocup`). `role="switch"`, `aria-checked` y `aria-label` con el nombre del renglón.
+  - **El interruptor** (`.sw`): 52 × 32, redondo, contorno `inset 0 0 0 1px rgba(44,44,44,.55)`; la bolita de 24 en carbón a 4 px; prendido, fondo carbón y la bolita marfil movida 20 px (.3 s, `cubic-bezier(.16,1,.3,1)`); el área de toque crece 6 px arriba y abajo (`::before`). Guardando: `disabled`, `aria-busy`, opacidad .55 y cursor de espera (`.sw.ocup`). `role="switch"`, `aria-checked` y `aria-label` con el nombre **que se ve** en el renglón: el de «En la app» es «En esta computadora» en computadora (`useDesktop`).
   - **«En la app» según `filaApp`** (los textos, letra por letra, de `canalesF`; «aquí» es «este celular» o «esta computadora» según el ancho):
     - `prendido`: interruptor prendido; abajo «En este celular» / «Avisos de tu navegador».
     - `apagado`: apagado, con el mismo renglón chico.
@@ -4852,7 +5035,7 @@ y donde la prueba de `menuGroups()` liste los renglones del grupo «Tú», sumar
     - `bloqueado`: en lugar del interruptor, «Bloqueados» con el candado; renglón chico «Tu navegador los tiene bloqueados»; debajo, en columna, «Cómo activarlos» (negritas) y «En los ajustes de tu celular: Notificaciones, LÜMA y "Permitir". Mientras, te llegan por correo.» / «Toca el candado junto a la dirección, entra a "Notificaciones" y elige "Permitir". Mientras, te llegan por correo.».
     - `instalar`: sin interruptor; «Hace falta tenerla en tu inicio»; debajo, el ícono de la app (28 px, radio 8, la Ü) con «Pon LÜMA en tu inicio para recibirlos» y «Ver cómo» → `/instalar`.
     - `no-disponible`: sin interruptor; «Este navegador no puede mostrar avisos»; debajo, el sobre y «Aquí te llegan por correo.».
-    - Mientras guarda: interruptor ocupado y renglón chico «Guardando…». Si no se guardó: el interruptor regresa y, abajo de la tarjeta, «No pudimos guardar el cambio. Inténtalo de nuevo.» (`role="status"`, tierra, con ícono, 12 px arriba; `.f2-st`). Dijo que no en ese momento: apagado y, debajo, «No se prendieron porque dijiste que no. Si cambias de opinión: en los ajustes de tu celular: …» (o el de computadora, con minúscula al inicio, como `canalesF`).
+    - Mientras guarda: interruptor ocupado y renglón chico «Guardando…». Si no se guardó: el interruptor regresa y, abajo de la tarjeta, «No pudimos guardar el cambio. Inténtalo de nuevo.» (`role="status"`, tierra, con ícono, 12 px arriba; `.f2-st`). Dijo que no en ese momento: el interruptor como está la cuenta (ver «Dijo que no» arriba), el renglón chico de siempre y, debajo, solo «No se prendieron porque dijiste que no. Si cambias de opinión: en los ajustes de tu celular: …» (o el de computadora, con minúscula al inicio, como `canalesF`); ni «Bloqueados» ni «todavía no · Activar aquí».
   - Los de «De qué» y «Correo» usan los mismos estados de guardando y de no se guardó (el mensaje sale abajo de su tarjeta).
 
 ```tsx
@@ -4862,9 +5045,10 @@ import { Bell, Info, Lock, Mail, Monitor, Smartphone } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { pushKeyAction, removeDeviceAction, saveDeviceAction, savePrefsAction } from '@/app/alumna/_acciones/avisos';
-import { browserEnv, pushState, readyRegistration, saveAfterPermission, type PushState } from '@/components/alumna/avisos/push-cliente';
+import { browserEnv, pushState, saveAfterPermission, type PushState } from '@/components/alumna/avisos/push-cliente';
 import { ET } from '@/components/alumna/et';
 import { aInlineLink } from '@/components/alumna/text-link';
+import { useDesktop } from '@/components/alumna/use-desktop';
 import type { NoticePrefs } from '@/lib/avisos/canales';
 import { filaApp } from '@/lib/avisos/fila-app';
 import { cn } from '@/lib/utils';
@@ -4913,14 +5097,20 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
   const [ocupado, setOcupado] = useState<Clave | null>(null);
   const [fallo, setFallo] = useState<'canales' | 'temas' | null>(null);
   const [dijoNo, setDijoNo] = useState(false);
+  const desktop = useDesktop();
 
-  // El estado de este aparato, y al día si cambia el permiso en los ajustes del navegador.
+  // El estado de este aparato, y al día si cambia el permiso en los ajustes del navegador. `getRegistration()` y no
+  // `readyRegistration()`: esa espera `serviceWorker.ready` sin tope, y si el service worker no se registró, el renglón
+  // se quedaría sin estado para siempre.
   useEffect(() => {
     let vivo = true;
     const leer = async () => {
       const env = browserEnv();
       let sub = false;
-      if (env.hasPush) sub = !!(await (await readyRegistration()).pushManager.getSubscription().catch(() => null));
+      if (env.hasPush) {
+        const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+        sub = !!(await reg?.pushManager.getSubscription().catch(() => null));
+      }
       if (vivo) setPush(pushState(env, sub));
     };
     void leer();
@@ -4942,21 +5132,23 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
     setFallo(null);
     const r = await savePrefsAction(cambio).catch(() => ({ ok: false as const }));
     setOcupado(null);
-    if (r.ok) setPrefs(r.value);
+    if (r.ok) setPrefs(r.data);
     else {
       setPrefs(antes);
       setFallo(donde);
     }
   };
 
-  /** Prender «En la app» aquí: el permiso, enseguida guardar el aparato (sin esperas: Safari) y la cuenta. */
+  /**
+   * Prender «En la app» aquí: el permiso, enseguida guardar el aparato (sin esperas: Safari) y la cuenta. Si dice que no,
+   * la cuenta no se toca (ver «Dijo que no»): sigue como estaba y solo sale cómo activarlo.
+   */
   const activarAqui = async () => {
     setDijoNo(false);
     let permiso = Notification.permission;
     if (permiso !== 'granted') permiso = await Notification.requestPermission();
     if (permiso !== 'granted') {
       setDijoNo(true);
-      setPush(permiso === 'denied' ? 'bloqueado' : 'preguntar');
       return;
     }
     const guardado = saveAfterPermission({ key: pushKeyAction, save: saveDeviceAction, remove: removeDeviceAction });
@@ -4966,9 +5158,11 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
 
   const fila = push ? filaApp(prefs.app, push) : null;
   const cero = !prefs.app && !prefs.email;
-  const conInterruptor = fila !== null && fila !== 'bloqueado' && fila !== 'instalar' && fila !== 'no-disponible';
+  // Dijo que no ahora mismo: el interruptor se queda (como la cuenta) aunque `onchange` ya diga «bloqueado».
+  const conInterruptor = dijoNo || (fila !== null && fila !== 'bloqueado' && fila !== 'instalar' && fila !== 'no-disponible');
   const sub =
     ocupado === 'app' ? 'Guardando…'
+    : dijoNo ? null
     : fila === 'apagado-pide' ? 'Al prenderlo, tu navegador te pide permiso'
     : fila === 'bloqueado' ? 'Tu navegador los tiene bloqueados'
     : fila === 'instalar' ? 'Hace falta tenerla en tu inicio'
@@ -4986,18 +5180,18 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
                 <b className="font-medium"><Aqui cel="En la app" pc="En esta computadora" /></b>
                 <span className="text-sm text-(--a-txt2)">{sub ?? <Aqui cel="En este celular" pc="Avisos de tu navegador" />}</span>
               </span>
-              {fila === 'bloqueado' ? (
+              {fila === 'bloqueado' && !dijoNo ? (
                 <span className="inline-flex shrink-0 items-center gap-1.5 text-sm"><Lock aria-hidden className="size-4" strokeWidth={1.6} />Bloqueados</span>
               ) : conInterruptor ? (
                 <Interruptor
                   on={prefs.app}
-                  label="En la app"
+                  label={desktop ? 'En esta computadora' : 'En la app'}
                   ocupado={ocupado === 'app'}
                   onChange={(v) => (v && fila !== 'prendido' && fila !== 'apagado' ? void activarAqui() : void guardar({ app: v }, 'app', 'canales'))}
                 />
               ) : null}
             </li>
-            {fila === 'falta-aqui' && ocupado !== 'app' ? (
+            {fila === 'falta-aqui' && ocupado !== 'app' && !dijoNo ? (
               <li className="-mt-1.5 flex items-center gap-2.5 pt-2.5 pb-3 text-sm text-(--a-txt2)">
                 <Smartphone aria-hidden className="size-4 shrink-0 lg:hidden" strokeWidth={1.6} />
                 <Monitor aria-hidden className="hidden size-4 shrink-0 lg:block" strokeWidth={1.6} />
@@ -5080,7 +5274,7 @@ function Fallo() {
 }
 ```
 
-Revisar al escribirlo: (1) **el toque de Safari:** en `activarAqui`, entre `requestPermission()` y `saveAfterPermission(...)` no debe haber otra espera (por eso el guardado de la cuenta va después y el del aparato se lanza sin esperar); si `Notification.permission` ya es `granted`, no se pide. (2) Mientras no se sabe el estado de este aparato (`push === null`), el renglón sale sin interruptor ni texto de estado, para no enseñar uno equivocado. (3) Apagar «En la app» no quita los aparatos (lo dice la tarea 12). (4) Los textos con comillas: el dibujo usa «» (`canalesF`); confirmar en `mas-2f.js` y copiar. (5) Si el 2f ya trae un interruptor o una nota de línea fina como componente, usarlos.
+Revisar al escribirlo: (1) **el toque de Safari:** en `activarAqui`, entre `requestPermission()` y `saveAfterPermission(...)` no debe haber otra espera (por eso el guardado de la cuenta va después y el del aparato se lanza sin esperar); si `Notification.permission` ya es `granted`, no se pide. (2) Mientras no se sabe el estado de este aparato (`push === null`), el renglón sale sin interruptor ni texto de estado, para no enseñar uno equivocado. (2b) Con `dijoNo`, si toca otra vez el interruptor apagado, `activarAqui` vuelve a pedir: con el permiso ya negado el navegador contesta `denied` sin preguntar y el texto se queda. Al salir y volver a entrar, `dijoNo` se pierde y sale «Bloqueados». (3) Apagar «En la app» no quita los aparatos (lo dice la tarea 12). (4) Los textos con comillas: el dibujo usa «» (`canalesF`); confirmar en `mas-2f.js` y copiar. (5) Si el 2f ya trae un interruptor o una nota de línea fina como componente, usarlos.
 
 - [ ] **Step 7: La página y el renglón.** `src/app/alumna/(app)/cuenta/avisos/page.tsx`:
 
@@ -5138,48 +5332,71 @@ En `src/lib/alumna/menu.ts`, **agregar** a `MENU` (y `Bell` a la importación de
 - [ ] **Step 8: Prueba de navegador.** En `tests/e2e/avisos.alumna.ts`:
 
 ```ts
-test.describe('Elegir qué me avisan', () => {
-  test.use({ storageState: ALUMNA });
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Elegir qué me avisan (${ancho})`, () => {
+    test.use({ storageState: sesionAvisos('elegir', ancho) });
+    test.beforeEach(async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      // El Chromium de las pruebas trae los avisos negados (`denied`: `filaApp` daría «bloqueado», sin interruptor).
+      // Como en reservar.alumna.ts: como si nunca se le hubiera preguntado, y si se le pregunta, dice que no.
+      await page.addInitScript(() => {
+        Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+        Notification.requestPermission = async () => 'denied';
+      });
+    });
 
-  test('Tu cuenta › Avisos lleva a elegir; los dos apagados avisan que quedan en la campana', async ({ page }) => {
-    await visit(page, '/cuenta');
-    await page.getByRole('link', { name: /^Avisos/ }).filter({ visible: true }).click();
-    await expect(page).toHaveURL(/\/cuenta\/avisos$/);
-    const app = page.getByRole('switch', { name: 'En la app' });
-    const correo = page.getByRole('switch', { name: 'Correo' });
-    if ((await app.count()) && (await app.getAttribute('aria-checked')) === 'true') await app.click();
-    if ((await correo.getAttribute('aria-checked')) === 'true') await correo.click();
-    await expect(page.getByText('Con los dos apagados, tus avisos solo quedan en la campana.')).toBeVisible();
-    await visit(page, '/cuenta/avisos');
-    await expect(correo).toHaveAttribute('aria-checked', 'false');
-    await correo.click();
-    await expect(page.getByText('Con los dos apagados')).toHaveCount(0);
-    await revisarAccesibilidad(page);
-  });
+    test('Tu cuenta › Avisos lleva a elegir; los dos apagados avisan que quedan en la campana', async ({ page }) => {
+      await visit(page, '/cuenta');
+      await page.getByRole('link', { name: /^Avisos/ }).filter({ visible: true }).click();
+      await expect(page).toHaveURL(/\/cuenta\/avisos$/);
+      // Su cuenta trae «En la app» prendido y este navegador sin permiso: `falta-aqui`, con «Activar aquí».
+      const app = page.getByRole('switch', { name: ancho === 'compu' ? 'En esta computadora' : 'En la app' });
+      const correo = page.getByRole('switch', { name: 'Correo' });
+      await expect(app).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByRole('button', { name: 'Activar aquí' })).toBeVisible();
+      await app.click();
+      await expect(app).toHaveAttribute('aria-checked', 'false');
+      await correo.click();
+      await expect(correo).toHaveAttribute('aria-checked', 'false');
+      await expect(page.getByText('Con los dos apagados, tus avisos solo quedan en la campana.')).toBeVisible();
+      await revisarAccesibilidad(page);
+      await visit(page, '/cuenta/avisos');
+      await expect(correo).toHaveAttribute('aria-checked', 'false');
+      // Apagado y sin permiso aquí: al prenderlo se pide; dice que no y el interruptor se queda apagado.
+      await expect(page.getByText('Al prenderlo, tu navegador te pide permiso')).toBeVisible();
+      await app.click();
+      await expect(page.getByText(/^No se prendieron porque dijiste que no\./)).toBeVisible();
+      await expect(app).toHaveAttribute('aria-checked', 'false');
+      await correo.click();
+      await expect(page.getByText('Con los dos apagados')).toHaveCount(0);
+    });
 
-  test('computadora: /cuenta/avisos es la misma página que /avisos', async ({ page }) => {
-    test.skip(!esComputadora(page), 'Solo en computadora.');
-    await visit(page, '/cuenta/avisos');
-    await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
-    await expect(page.getByText('Qué te avisamos')).toBeVisible();
-    await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
-    await expect(page.getByText('En esta computadora', { exact: true })).toBeVisible();
-  });
+    if (ancho === 'compu') {
+      test('/cuenta/avisos es la misma página que /avisos', async ({ page }) => {
+        await visit(page, '/cuenta/avisos');
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        // «Qué te avisamos» está también en la cabecera de celular (escondida): solo la que se ve.
+        await expect(page.getByText('Qué te avisamos').filter({ visible: true })).toHaveCount(1);
+        await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
+        await expect(page.getByText('En esta computadora', { exact: true })).toBeVisible();
+      });
+    }
 
-  test('no se guardó: el interruptor regresa y lo dice', async ({ page }) => {
-    await visit(page, '/cuenta/avisos');
-    const tema = page.getByRole('switch', { name: 'Recordatorio de tu clase' });
-    const antes = await tema.getAttribute('aria-checked');
-    await page.context().setOffline(true);
-    await tema.click();
-    await expect(page.getByRole('status').filter({ hasText: 'No pudimos guardar el cambio. Inténtalo de nuevo.' })).toBeVisible();
-    await expect(tema).toHaveAttribute('aria-checked', antes ?? 'true');
-    await page.context().setOffline(false);
+    test('no se guardó: el interruptor regresa y lo dice', async ({ page }) => {
+      await visit(page, '/cuenta/avisos');
+      const tema = page.getByRole('switch', { name: 'Recordatorio de tu clase' });
+      const antes = await tema.getAttribute('aria-checked');
+      await page.context().setOffline(true);
+      await tema.click();
+      await expect(page.getByRole('status').filter({ hasText: 'No pudimos guardar el cambio. Inténtalo de nuevo.' })).toBeVisible();
+      await expect(tema).toHaveAttribute('aria-checked', antes ?? 'true');
+      await page.context().setOffline(false);
+    });
   });
-});
+}
 ```
 
-Chromium de Playwright sin servidor de push da `no-disponible` o `preguntar` según el proyecto: la prueba no depende de cuál; los casos del permiso los cubren `tests/avisos-fila-app.test.ts` y la prueba a mano en aparatos («Antes de subir a `main`»). Estas pruebas dejan los interruptores de Sofía como estaban (vuelve a prender el correo; el recordatorio no cambió porque falló).
+Estas pruebas usan las alumnas `avisos-elegir-*` (paso 14 de la tarea 17), así que pueden dejar sus interruptores cambiados: nadie más las usa. La primera prueba corre antes que las otras dos en su `describe` y deja «En la app» y el correo como los dejó; las otras no dependen de eso (la de computadora solo mira; la de «no se guardó» toca un tema). Los casos `prendido`, `bloqueado`, `instalar` y `no-disponible` los cubren `tests/avisos-fila-app.test.ts`, la comprobación visual y la prueba a mano en aparatos («Antes de subir a `main`»).
 
 - [ ] **Step 9: Correr.** `P test`, `tsc`, `lint`; con `E2E_PORT=3104`, `P exec playwright test avisos cuenta armazon` → PASS.
 
@@ -5210,6 +5427,7 @@ it('el ícono del aviso existe: PNG de 96 × 96 con transparencia', async () => 
 - [ ] **Step 3: El script.** `scripts/hacer-badge.ts` (con `sharp`, como `scripts/hacer-iconos.ts`):
 
 ```ts
+import { writeFileSync } from 'node:fs';
 import sharp from 'sharp';
 
 // El ícono chico del aviso en la barra de Android (badge): la Ü sola, transparente, de un color (diseño 2f, I14; F_SIL.u).
@@ -5217,7 +5435,8 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="
 <path d="M30 40v22a18 18 0 0 0 36 0V40" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
 <circle cx="34" cy="20" r="7" fill="#fff"/><circle cx="62" cy="20" r="7" fill="#fff"/></svg>`;
 
-await sharp(Buffer.from(svg)).png().toFile(new URL('../public/reservas/aviso-badge.png', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'));
+// Con el `URL` directo, como scripts/hacer-iconos.ts (`pathname` dejaría `%20` si la carpeta tiene espacios).
+writeFileSync(new URL('../public/reservas/aviso-badge.png', import.meta.url), await sharp(Buffer.from(svg)).png().toBuffer());
 console.log('public/reservas/aviso-badge.png');
 ```
 
@@ -5233,6 +5452,7 @@ En `package.json`, junto a los de íconos: `"avisos:badge": "tsx scripts/hacer-b
 ## Pendientes que deja este paquete
 
 - **Construir las tareas 17, 18 y 20** (`E2E_PORT=3104`, Opus high con comprobación visual) y **la 19 en el 2f-cierre**, con este plan.
+- **Mis clases:** su página (pantallas del 2d) no existe al 2026-12-05. Quien una la segunda de las dos ramas le pone `<CabeceraCel />` y `<CampanaPc />` en la cabecera y suma `/mis-clases` a la prueba «está en las pestañas» de `tests/e2e/avisos.alumna.ts` (ver «Antes de la tarea 17»).
 - **2e-espera (pantallas, pendiente de Fable):** «Se acabó el tiempo» (`espera-tiempo`, `/clase/[id]`) también cuando llega desde el aviso, el correo o la campana de «Se liberó tu lugar» con la oferta ya vencida: dice que se le pasó, enseña las clases de ese día que sí tienen lugar y deja anotarse otra vez (lectura 18). Anotarlo en `PENDIENTES-FABLE.md` cuando se escriba el plan del 2e-espera.
 - **2c:** si se ejecuta después de este paquete, que «¿Te recordamos tu clase?» use `pushState` para no salir en un iPhone sin instalar, y la tarea 15 de aquí (con `saveAfterPermission()`, que usa el service worker y la llave que dejó `PushSync`).
 - **2B (el panel):** «a quién no le llegó por ningún canal» al cancelar una clase: los avisos `clase_cancelada` de esa clase cuyo `email_result` y `push_result` no son `enviado`. Ojo: mientras `delivered_at` está vacío el aviso todavía no sale (unos segundos); vacío no es «no le llegó».
