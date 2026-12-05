@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { enFila, liftPreview, paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
+import { NO_EMPIEZA, enFila, liftPreview, paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
 import { FREEZE_REASONS, effectiveSpan, liftFreeze, requestFreeze, topeAlQuitar, withdrawFreeze, type FreezeReason, type LiftResult } from '@/lib/booking/freeze';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, isRealDate, studioDate, studioTime } from '@/lib/booking/time';
@@ -229,8 +229,8 @@ export async function loadCongelar(db: DbOrTx, studentId: string, now: Date): Pr
         ? 'Ya tienes una solicitud en revisión.'
         : usada
           ? 'Ya usaste la pausa de este paquete.'
-          : fila
-            ? 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.'
+          : fila || p.startsOn > today
+            ? NO_EMPIEZA
             : null;
     return {
       id: p.id,

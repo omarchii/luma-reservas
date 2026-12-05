@@ -17,6 +17,7 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { balanceOf } from '@/lib/booking/core';
 import { freezeProblem } from '@/lib/booking/decide';
 import { liftFreeze, requestFreeze, resolveFreeze, withdrawFreeze } from '@/lib/booking/freeze';
+import { listFreezeRequests } from '@/lib/booking/freeze-list';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
@@ -39,6 +40,7 @@ let studio: Studio;
 let sofia: string;
 const NOW = at('2026-11-23', '10:00');
 const EL25 = at('2026-11-25', '10:00');
+const EL26 = at('2026-11-26', '10:00');
 
 const clases = new Map<string, string>();
 /** La clase de ese día y hora (una sola por hora: el salón es uno). */
@@ -1080,7 +1082,25 @@ describe('dudas que no son de una pantalla', () => {
   // Ya no la ve en ningún lado (Mis clases dice «Tu paquete venció…»), no la puede retirar y el equipo ya no la puede
   // aceptar («Ese paquete ya venció.»), aunque la pidió a tiempo. Va a la sección 11 de la spec.
   it.todo('DUDA: ¿qué pasa con una solicitud de pausa que sigue en revisión cuando el paquete vence?');
-  // DUDA: a un paquete con fecha de inicio que aún no empieza, el servidor sí le acepta una pausa que empiece ese día
-  // (`freezeProblem` solo niega «en fila»), pero Congelar dice «todavía no empieza». Hoy no se puede pedir desde la app.
-  it.todo('DUDA: ¿se puede congelar un paquete con fecha de inicio antes de que empiece?');
+  // DECIDIDO (2026-12-05): un paquete con fecha de inicio que aún no empieza no se congela, como dice Congelar. El
+  // servidor lo niega al pedirla (con el texto de Congelar) y al aceptarla el equipo (por si quedó una de antes).
+  it('un paquete con fecha de inicio que aún no empieza no se congela: ni al pedirla ni al aceptarla; el día que empieza, el equipo ya la acepta', async () => {
+    const a = await dar('12', NOW, '2026-11-26');
+    const NO = 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.';
+    expect(await mensaje(pedir(a, '2026-11-26', '2026-11-28'))).toBe(NO);
+    expect(await mensaje(pedir(a, '2026-11-30', '2026-12-02'))).toBe(NO);
+    expect(await db.select().from(freezeRequest)).toEqual([]);
+    // Congelar dice lo mismo.
+    const { congelar } = await pantallas(NOW);
+    expect(congelar[0]).toMatchObject({ id: a, problema: NO });
+    expect(estadoCongelar(congelar[0], studioDate(NOW))).toBe('fila');
+    // Una solicitud que quedó de antes: el panel ya avisa que no se puede, y aceptarla no cambia nada.
+    const [vieja] = await db.insert(freezeRequest).values({ packageId: a, studentId: sofia, fromDate: '2026-11-30', toDate: '2026-12-02', reason: 'viaje', createdAt: NOW }).returning({ id: freezeRequest.id });
+    expect((await listFreezeRequests(db, NOW)).map((r) => r.noSePuede)).toEqual(['Ese paquete todavía no empieza.']);
+    expect(await mensaje(resolver(vieja.id, true))).toBe('Ese paquete todavía no empieza.');
+    expect(await paquete(a)).toMatchObject({ startsOn: '2026-11-26', expiresOn: '2026-12-26' });
+    // El día que empieza ya se acepta.
+    expect(await resolver(vieja.id, true, EL26)).toEqual({ status: 'aceptada' });
+    expect(await paquete(a)).toMatchObject({ expiresOn: '2026-12-29' });
+  });
 });

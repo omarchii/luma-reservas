@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptProblem, apartadosPorPaquete, bookingWindow, canOffer, cancelKind, coversDate, esperaEnFila, freezeProblem, fueraDelPaquete, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, topeFila, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
+import { NO_EMPIEZA, acceptProblem, apartadosPorPaquete, bookingWindow, canOffer, cancelKind, coversDate, esperaEnFila, freezeProblem, fueraDelPaquete, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, topeFila, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -267,10 +267,19 @@ describe('congelar (regla 8)', () => {
     expect(freezeProblem({ ...base, hasOpen: true }, R)).toBe('Ya tienes una solicitud en revisión.');
     expect(freezeProblem({ ...base, pkg: pkg({ expiresOn: '2026-11-22' }) }, R)).toBe('Tu paquete ya venció, así que no se puede pausar.');
   });
-  it('no puede empezar antes de que empiece el paquete', () => {
+  it('un paquete que todavía no empieza no se congela, ni con la pausa desde el día que empieza (decidido el 2026-12-05)', () => {
     const p = pkg({ startsOn: '2026-12-01', expiresOn: '2026-12-31' });
-    expect(freezeProblem({ ...base, pkg: p, from: '2026-11-30', to: '2026-12-05' }, R)).toBe('Tu pausa tiene que empezar cuando ya empezó tu paquete.');
-    expect(freezeProblem({ ...base, pkg: p, from: '2026-12-01', to: '2026-12-05' }, R)).toBeNull();
+    const NO = 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.';
+    expect(freezeProblem({ ...base, pkg: p, from: '2026-11-30', to: '2026-12-05' }, R)).toBe(NO);
+    expect(freezeProblem({ ...base, pkg: p, from: '2026-12-01', to: '2026-12-05' }, R)).toBe(NO);
+    // El mismo texto que en fila; y el día que empieza ya se puede.
+    expect(freezeProblem({ ...base, pkg: p, from: '2026-12-01', to: '2026-12-05', enFila: true }, R)).toBe(NO);
+    expect(freezeProblem({ ...base, pkg: p, from: '2026-12-01', to: '2026-12-05', today: '2026-12-01' }, R)).toBeNull();
+  });
+  it('la pausa no puede empezar antes de que empiece el paquete', () => {
+    const p = pkg({ startsOn: '2026-11-20', expiresOn: '2026-12-31' });
+    expect(freezeProblem({ ...base, pkg: p, from: '2026-11-19', to: '2026-11-25', today: '2026-11-19' }, R)).toBe(NO_EMPIEZA);
+    expect(freezeProblem({ ...base, pkg: p, from: '2026-11-19', to: '2026-11-25' }, R)).toBe('Tu pausa tiene que empezar cuando ya empezó tu paquete.');
   });
   it('puede empezar el día en que vence, no después', () => {
     expect(freezeProblem({ ...base, from: '2026-12-15', to: '2026-12-16' }, R)).toBeNull();
@@ -301,6 +310,11 @@ describe('aceptar una pausa (regla 8): lo que revisa resolveFreeze y ve el panel
     expect(acceptProblem(p, { from: '2026-12-24', to: '2026-12-30' }, '2026-12-24', R)).toBe('Ese paquete ya venció.');
     expect(acceptProblem(p, { from: '2026-12-15', to: '2026-12-20' }, '2026-11-30', R)).toBe('Con esta pausa pasaría de 15 días.');
     expect(acceptProblem(p, { from: '2026-12-09', to: '2026-12-12' }, '2026-11-30', R)).toBe('Esas fechas se cruzan con otra pausa de este paquete.');
+  });
+  it('un paquete que todavía no empieza no se congela (decidido el 2026-12-05)', () => {
+    const q = pkg({ startsOn: '2026-12-01', expiresOn: '2026-12-31' });
+    expect(acceptProblem(q, { from: '2026-12-01', to: '2026-12-05' }, '2026-11-30', R)).toBe('Ese paquete todavía no empieza.');
+    expect(acceptProblem(q, { from: '2026-12-01', to: '2026-12-05' }, '2026-12-01', R)).toBeNull();
   });
   it('una pausa por paquete (H1): si el paquete ya usó la suya, no se acepta otra', () => {
     expect(acceptProblem({ ...p, usada: true }, { from: '2026-12-15', to: '2026-12-16' }, '2026-11-30', R)).toBe('Ese paquete ya usó su pausa.');
