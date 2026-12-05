@@ -59,6 +59,9 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
  */
 export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: string): boolean => p.followsId !== null && p.startsOn > today;
 
+/** «Faltan menos de 6 horas» (con 1, «Faltan menos de 1 hora»): Mis clases, «Tu clase», cancelar, cambiar de clase y los errores del servidor. */
+export const faltanMenos = (cancelarHoras: number) => `Faltan menos de ${cancelarHoras} ${cancelarHoras === 1 ? 'hora' : 'horas'}`;
+
 /**
  * Para lo que ve la alumna (boleto, menú y Mis clases): ¿espera de verdad a que se acabe otro? Es `enFila`, salvo que el
  * primero de adelante que no está en fila ya no tenga clases (ni sea Ilimitado): entonces ya no espera a nada, tiene día

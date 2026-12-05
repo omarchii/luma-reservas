@@ -8,7 +8,7 @@ import { loadClase } from '@/lib/alumna/clase';
 import { entendidoPausa, loadCongelar, pedirPausa, quitarPausa, type PaqueteCongelable } from '@/lib/alumna/congelar';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { CANCEL_YA_TARDE, cambioToast, cancelToast } from '@/lib/alumna/mis-clases-textos';
-import { CANCELAR_FALLA, cancelarVista, claseEstado, fallaDelServidor, notaCambia, paquetesVista, vacio } from '@/lib/alumna/mis-clases-vista';
+import { CANCELAR_FALLA, cancelarVista, claseEstado, fallaDelServidor, notaCambia, paquetesVista, pausaAQuitar, vacio } from '@/lib/alumna/mis-clases-vista';
 import { loadSaldo, saldoTexto } from '@/lib/alumna/saldo';
 import { cancelar as cancelarEnLaApp } from '@/lib/alumna/tu-clase';
 import { loadTuPaquete, saldoCardTexto } from '@/lib/alumna/tu-paquete';
@@ -188,6 +188,23 @@ describe('el caso raro: un paquete que aún no empieza y ya no tiene clases, con
     expect(tarjetas.map((t) => [t.id, t.num, t.a, t.sub, t.despues.length])).toEqual([
       [q, 12, 'clases te quedan', 'de 12 · Vence el 26 dic', 0],
       [p, 0, 'clases te quedan', 'de 3 · Vence el 26 dic', 0],
+    ]);
+  });
+
+  // Revisión del 2026-12-05: con un Ilimitado detrás, Tu cuenta decía «Se terminó» mientras el menú y el boleto decían
+  // «∞ · Empieza el 26 nov». `saldoResumen` (saldo.ts) mira la fila con `esperaEnFila`, como el boleto.
+  it('con un Ilimitado detrás: boleto, menú y Tu cuenta dicen Ilimitado (que empieza el 26), ninguno «Se terminó»', async () => {
+    const p = await dar('3', NOW, '2026-11-26');
+    const i = await dar('ilimitado');
+    for (const d of ['2026-11-26', '2026-11-27', '2026-11-28']) expect((await reservar(d)).packageId).toBe(p);
+    expect(await paquete(i)).toMatchObject({ startsOn: '2026-11-26', expiresOn: '2026-12-26', followsId: p });
+    const v = await pantallas(NOW);
+    expect(v.boleto).toMatchObject({ big: null, unidad: 'sin límite', titulo: 'Paquete ilimitado', sub: 'Empieza el 26 nov', despues: null });
+    expect(v.tarjeta).toMatchObject({ big: '∞', title: 'Paquete ilimitado', sub: 'Empieza el 26 nov' });
+    expect(v.cuenta).toEqual({ big: '∞', title: 'Ilimitado', sub: 'vence 26 dic' });
+    expect(v.tarjetas.map((t) => [t.id, t.num, t.despues.length])).toEqual([
+      [i, null, 0],
+      [p, 0, 0],
     ]);
   });
 
@@ -688,12 +705,25 @@ describe('dos paquetes que corren a la vez', () => {
   // Lo mismo desde el botón apagado de Elegir lugar. La liga tendría que decir cuál (como `?paquete=` en Congelar).
   it('los dos con pausa: «Quitar la pausa» de cada tarjeta abre la suya', async () => {
     const { a, b } = await dosQueCorren();
-    await pausar(a, '2026-11-25', '2026-11-28', EL25);
-    await pausar(b, '2026-11-26', '2026-11-30', EL25);
-    const { tarjetas } = await pantallas(EL25);
-    const ligas = tarjetas.map((t) => t.acciones.find((x) => x.id === 'quitar')).map((x) => (x && 'href' in x ? x.href : null));
-    expect(ligas.every(Boolean)).toBe(true);
-    expect(new Set(ligas).size).toBe(2);
+    const pa = await pausar(a, '2026-11-25', '2026-11-28', EL25);
+    const pb = await pausar(b, '2026-11-26', '2026-11-30', EL25);
+    const { tarjetas, mis } = await pantallas(EL25);
+    const ligas = tarjetas.map((t) => [t.id, t.acciones.find((x) => x.id === 'quitar')]).map(([id, x]) => [id, x && typeof x === 'object' && 'href' in x ? x.href : null]);
+    // Cada tarjeta lleva su paquete en la liga…
+    expect(ligas).toEqual([
+      [b, `/mis-clases?quitar=pausa&paquete=${b}`],
+      [a, `/mis-clases?quitar=pausa&paquete=${a}`],
+    ]);
+    // …y la página (la misma cuenta que `mis-clases/page.tsx`) abre la pausa de ese paquete, no la primera.
+    const abre = (href: string) => {
+      const q = new URL(href, 'http://x').searchParams;
+      return pausaAQuitar(mis.paquetes, q.get('quitar') ?? undefined, q.get('paquete') ?? undefined)?.requestId;
+    };
+    expect(abre(`/mis-clases?quitar=pausa&paquete=${a}`)).toBe(pa);
+    expect(abre(`/mis-clases?quitar=pausa&paquete=${b}`)).toBe(pb);
+    // Desde Elegir lugar, un día que tapan las dos: abre la que termina primero (la de `a`), la misma de su frase.
+    const credito = (await loadClase(db, await clase('2026-11-27', '19:00'), sofia, EL25))?.credit;
+    expect(credito).toMatchObject({ kind: 'sin', reason: 'pausa', accion: { label: 'Quitar la pausa', href: `/mis-clases?quitar=pausa&paquete=${a}` } });
   });
 
   it('con otro más en fila: espera al que se le dio al último (el de 12), no al que vence primero', async () => {
@@ -819,9 +849,14 @@ describe('cancelar', () => {
     await reglas({ cancelarHoras: 1 });
     await dar('12');
     const x = await reservar('2026-11-24', NOW, '18:00');
-    const cambio = await loadCambio(db, sofia, x.bookingId, at('2026-11-24', '17:30'));
-    expect(cambio?.cerrado).toBeTruthy();
-    expect(cambio?.cerrado).not.toContain('1 horas');
+    const tarde = at('2026-11-24', '17:30');
+    const cambio = await loadCambio(db, sofia, x.bookingId, tarde);
+    expect(cambio?.cerrado).toBe('Faltan menos de 1 hora para tu clase, así que ya no se puede cambiar.');
+    // El servidor lo dice igual, al cambiar y al cancelar «a tiempo» cuando ya es tarde (revisión, 2026-12-05).
+    expect(await mensaje(cambiarClase(db, sofia, { bookingId: x.bookingId, toClassId: await clase('2026-11-25') }, tarde))).toBe(
+      'Faltan menos de 1 hora para tu clase, así que ya no se puede cambiar.',
+    );
+    expect(await mensaje(cancelar(x.bookingId, tarde, 'a_tiempo'))).toBe('Ya faltan menos de 1 hora para tu clase, así que si la cancelas sí se usa de tu paquete.');
   });
 
   /** La ventana de cancelar tarde su clase de hoy con el Ilimitado, y lo que pasa después con otra clase de ese día. */

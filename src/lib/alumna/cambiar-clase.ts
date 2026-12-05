@@ -3,13 +3,12 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, reformer } from '@/db/schema';
 import { ClassFullError, PlaceTakenError, loadPackages, usedThatDay } from '@/lib/booking/core';
-import { cancelKind, fueraDelPaquete } from '@/lib/booking/decide';
+import { cancelKind, faltanMenos, fueraDelPaquete } from '@/lib/booking/decide';
 import { fechasEnFila, paquetesAlSoltar } from '@/lib/booking/fila';
 import { moveBooking, type MoveResult } from '@/lib/booking/move';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { isUuid, parseInput } from '@/lib/validation';
-import { faltanMenos } from './mis-clases-textos';
 
 /** Lo que necesita el horario con «Elige tu nueva clase» encima. */
 export type Cambio = {

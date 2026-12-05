@@ -145,6 +145,7 @@ const UNA_2D: string[] = [
   'congela-fila',
   'congela-vence',
   'congela-dos',
+  'quita-dos',
 ];
 export const CORREOS_2D: Record<string, string> = Object.fromEntries([
   ...POR_ANCHO_2D.flatMap((n) => ['cel', 'compu'].map((a) => [auth2d(`${n}-${a}`), `${n}-${a}@prueba.mx`])),

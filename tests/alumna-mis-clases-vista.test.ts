@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pausa } from '@/lib/alumna/congelar';
 import type { MiPaquete, MisClases } from '@/lib/alumna/mis-clases';
-import { CANCEL_YA_TARDE } from '@/lib/alumna/mis-clases-textos';
+import { CANCEL_YA_TARDE, hastaAntes } from '@/lib/alumna/mis-clases-textos';
 import {
   CANCELAR_FALLA,
   cancelarVista,
@@ -66,6 +66,9 @@ describe('la pastilla de cada clase', () => {
     expect(tuClaseTarde(6)).toBe('Faltan menos de 6 horas. Ya no se puede cambiar a otra clase, pero sí de lugar.');
     expect(notaCambia(6)).toBe('Cambia o cancela sin costo hasta 6 horas antes.');
     expect(notaCambia(0)).toBe('Cambia o cancela sin costo hasta que empiece.');
+    expect(notaCambia(1)).toBe('Cambia o cancela sin costo hasta 1 hora antes.');
+    // Lo mismo en «Si no puedes ir» del horario (2c): sin «1 horas» ni «0 horas antes».
+    expect([hastaAntes(6), hastaAntes(1), hastaAntes(0)]).toEqual(['hasta 6 horas antes', 'hasta 1 hora antes', 'hasta que empiece']);
     expect(lugarGanado(5, 3)).toBe('Alguien acaba de tomar el lugar 5. Sigues en el 3; puedes elegir otro.');
     expect(lugarFalla(3)).toBe('No pudimos cambiar tu lugar. Sigues en el 3. Inténtalo de nuevo.');
   });

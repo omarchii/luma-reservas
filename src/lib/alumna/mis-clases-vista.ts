@@ -4,7 +4,7 @@ import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
 import type { Pausa } from './congelar';
 import { DIAS, DIAS_TITULO } from './fechas';
 import type { MiClase, MiPaquete, MisClases } from './mis-clases';
-import { CANCEL_YA_TARDE, cancelDialog, faltanMenos, filaTexto, pausaTextos, porVencerTexto, vencioTexto, type CancelDialog } from './mis-clases-textos';
+import { CANCEL_YA_TARDE, cancelDialog, faltanMenos, filaTexto, hastaAntes, pausaTextos, porVencerTexto, vencioTexto, type CancelDialog } from './mis-clases-textos';
 
 /*
  * Lo que pintan Mis clases y «Tu clase» (2d: `PdoU52…` v5, grupos A y B; `fuente\mas-2d.js`, `paqD`, `vacioD`,
@@ -28,8 +28,6 @@ export function diaCorto(date: string, today: string): string {
   return `${DIAS_TITULO[weekdayOf(date)].slice(0, 3)} ${Number(date.slice(8))}`;
 }
 
-const horas = (h: number) => `${h} ${h === 1 ? 'hora' : 'horas'}`;
-
 /** La pastilla de una clase (`estD`): «Faltan menos de 6 horas» en tierra, o «Ya empezó». null si no lleva. */
 export function claseEstado(c: Pick<MiClase, 'puede'>, cancelarHoras: number): { texto: string; tierra: boolean } | null {
   if (!c.puede.cambiarLugar) return { texto: 'Ya empezó', tierra: false };
@@ -40,8 +38,7 @@ export function claseEstado(c: Pick<MiClase, 'puede'>, cancelarHoras: number): {
 /** H8: la nota de «Tu clase» cuando ya es tarde. */
 export const tuClaseTarde = (cancelarHoras: number) => `${faltanMenos(cancelarHoras)}. Ya no se puede cambiar a otra clase, pero sí de lugar.`;
 /** La nota de abajo de la columna en computadora (`NOTAS_PC`). */
-export const notaCambia = (cancelarHoras: number) =>
-  cancelarHoras === 0 ? 'Cambia o cancela sin costo hasta que empiece.' : `Cambia o cancela sin costo hasta ${horas(cancelarHoras)} antes.`;
+export const notaCambia = (cancelarHoras: number) => `Cambia o cancela sin costo ${hastaAntes(cancelarHoras)}.`;
 /** H8: le ganaron el lugar que pidió. */
 export const lugarGanado = (pedido: number, suyo: number) => `Alguien acaba de tomar el lugar ${pedido}. Sigues en el ${suyo}; puedes elegir otro.`;
 /** H8: falló el cambio. */
