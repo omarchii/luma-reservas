@@ -11,7 +11,6 @@ import { AField, AFieldError, AInput, A_SELECT } from '@/components/alumna/field
 import { ANotice } from '@/components/alumna/notice';
 import { APhoneField } from '@/components/alumna/phone-field';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
-import { ATextLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { MESES } from '@/lib/alumna/fechas';
 import { DATOS, fechaDePartes, partesDeFecha, type DatoId, type MisDatos } from '@/lib/alumna/mis-datos';
@@ -20,8 +19,12 @@ import { cn } from '@/lib/utils';
 
 const digits = (v: string) => v.replace(/\D/g, '');
 
-/** «Cancelar» (`.btn.quieto` del dibujo): sin fondo, 14 px y del alto de «Guardar» (49). */
-const CANCELAR = 'min-h-[49px] px-4 text-sm';
+/**
+ * «Cancelar» (`.btn.quieto` del dibujo): un botón sin fondo ni línea, 14 px y 500, 13 × 16 de relleno con su borde
+ * transparente (49 de alto, como «Guardar»). No cambia al pasar el cursor.
+ */
+const QUIETO =
+  'inline-flex min-h-11 items-center justify-center rounded-full border border-transparent px-4 py-[13px] text-sm leading-[21px] font-medium text-ink outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50';
 
 type Props = {
   /** El dato que se está cambiando; null con la hoja cerrada. */
@@ -34,9 +37,17 @@ type Props = {
 
 /** Mis datos › «Cambiar» (pantalla A, `.hoja.f2-ed`): un solo campo, «Guardar» y «Cancelar». 440 px en computadora. */
 export function HojaDato({ dato, datos, onClose, onListo }: Props) {
+  // El último dato abierto se queda puesto mientras la hoja se va (Base UI la deja 500 ms): así no se vacía al bajar.
+  // `n` sube cada vez que se abre, para que el formulario empiece limpio (sin el error ni lo escrito antes).
+  const [previo, setPrevio] = useState(dato);
+  const [abierto, setAbierto] = useState<{ dato: DatoId; n: number } | null>(dato ? { dato, n: 0 } : null);
+  if (dato !== previo) {
+    setPrevio(dato);
+    if (dato) setAbierto({ dato, n: (abierto?.n ?? 0) + 1 });
+  }
   return (
     <ASheet open={dato !== null} onClose={onClose} size="cuenta">
-      {dato ? <CuerpoDato key={dato} dato={dato} datos={datos} onClose={onClose} onListo={onListo} /> : null}
+      {abierto ? <CuerpoDato key={abierto.n} dato={abierto.dato} datos={datos} onClose={onClose} onListo={onListo} /> : null}
     </ASheet>
   );
 }
@@ -168,9 +179,9 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
           {busy ? 'Guardando…' : 'Guardar'}
         </AButton>
         {error?.offline ? <ASinInternet id="dato-falla" /> : null}
-        <ATextLink onClick={onClose} disabled={busy} className={CANCELAR}>
+        <button type="button" onClick={onClose} disabled={busy} className={QUIETO}>
           Cancelar
-        </ATextLink>
+        </button>
       </ASheetFooter>
     </>
   );

@@ -33,9 +33,17 @@ type Props = {
 
 /** Mis datos › «Cambiar correo» (pantalla B, `.f2-ed.f2-co`): dos pasos en la misma hoja. */
 export function HojaCorreo({ open, actual, waTomado, onClose, onListo }: Props) {
+  // El contenido se queda puesto mientras la hoja se va (Base UI la deja 500 ms): así no se vacía al bajar. `vez` sube
+  // cada vez que se abre, para que empiece de cero en el primer paso.
+  const [previo, setPrevio] = useState(open);
+  const [vez, setVez] = useState(0);
+  if (open !== previo) {
+    setPrevio(open);
+    if (open) setVez(vez + 1);
+  }
   return (
     <ASheet open={open} onClose={onClose} size="cuenta">
-      {open ? <CuerpoCorreo actual={actual} waTomado={waTomado} onListo={onListo} /> : null}
+      <CuerpoCorreo key={vez} actual={actual} waTomado={waTomado} onListo={onListo} />
     </ASheet>
   );
 }

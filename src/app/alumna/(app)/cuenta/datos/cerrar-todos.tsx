@@ -30,16 +30,15 @@ export function CerrarTodos() {
   }
 
   return (
-    // `.f2-ct`: 10 px entre piezas, al centro; en computadora a la izquierda y el botón a su ancho.
-    <div className="flex flex-col gap-2.5 text-center lg:items-start lg:text-left">
-      <div className="flex flex-col gap-2 lg:items-start">
-        <AButton variant="outline" block className="lg:w-auto" onClick={cerrar} loading={cerrando} failed={!!falla} aria-describedby={falla ? 'cerrar-falla' : undefined}>
-          {cerrando ? 'Cerrando…' : 'Cerrar en todos mis dispositivos'}
-        </AButton>
-        {falla?.red ? <ASinInternet id="cerrar-falla" /> : falla ? <AButtonError id="cerrar-falla">{falla.texto}</AButtonError> : null}
-      </div>
+    // `.f2-ct`: 10 px del botón al texto, al centro; en computadora a la izquierda y el botón a su ancho. Con error,
+    // 16 arriba y abajo de él (H15): 8 del `gap` más 8 de su `my-2`, y el texto sin sus 2 de más.
+    <div className="flex flex-col gap-2 text-center lg:items-start lg:text-left">
+      <AButton variant="outline" block className="lg:w-auto" onClick={cerrar} loading={cerrando} failed={!!falla} aria-describedby={falla ? 'cerrar-falla' : undefined}>
+        {cerrando ? 'Cerrando…' : 'Cerrar en todos mis dispositivos'}
+      </AButton>
+      {falla?.red ? <ASinInternet id="cerrar-falla" /> : falla ? <AButtonError id="cerrar-falla">{falla.texto}</AButtonError> : null}
       {/* Se decide por el ancho con CSS (no con useDesktop): el servidor ya pinta la palabra que va. */}
-      <p className="text-sm leading-[1.45] text-(--a-txt2)">
+      <p className="mt-0.5 text-sm leading-[1.45] text-(--a-txt2) [[role=alert]+&]:mt-0">
         También cierra la sesión en <span className="lg:hidden">este celular</span>
         <span className="hidden lg:inline">esta computadora</span>: vas a entrar otra vez con tu correo.
       </p>
