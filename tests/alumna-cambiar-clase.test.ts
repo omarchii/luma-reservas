@@ -4,6 +4,7 @@ import type { Db } from '@/db';
 import { booking, reformer, studentPackage } from '@/db/schema';
 import { cambiarClase, loadCambio, loadCambioHecho } from '@/lib/alumna/cambiar-clase';
 import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { balanceOf } from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
@@ -40,6 +41,7 @@ describe('qué fechas le sirven para cambiarse', () => {
       cerrado: null,
       fechas: SEMANA,
       fuera: {},
+      fueraOtra: 'Esa clase queda fuera de tu paquete. Elige otra fecha.',
     });
   });
 
@@ -76,7 +78,8 @@ describe('qué fechas le sirven para cambiarse', () => {
     const b = await book(db, alumna(lu), { studentId: lu, classId: from }, NOW);
     expect(b.packageId).toBe(tres);
     const c = await loadCambio(db, lu, b.bookingId, NOW);
-    expect(c).toMatchObject({ fechas: SEMANA, fuera: {} });
+    // Con dos paquetes, el texto genérico dice «tus paquetes», como `fueraDelPaquete`.
+    expect(c).toMatchObject({ fechas: SEMANA, fuera: {}, fueraOtra: 'Esa clase queda fuera de tus paquetes. Elige otra fecha.' });
     const el28 = await makeClass(db, studio, '2026-11-28', '07:00');
     const r = await cambiarClase(db, lu, { bookingId: b.bookingId, toClassId: el28 }, NOW);
     expect(r).toMatchObject({ kind: 'hecho', date: '2026-11-28', ganado: null, paquete: 'siguiente' });
@@ -181,5 +184,19 @@ describe('la pantalla del lugar, ya cambiada (tarea 14)', () => {
     expect(await loadCambioHecho(db, await makeStudent(db, 'Mariana'), reserva, to)).toBeNull();
     expect(await loadCambioHecho(db, sofia, 'nada', to)).toBeNull();
     expect(await loadCambioHecho(db, sofia, reserva, 'nada')).toBeNull();
+  });
+
+  it('si la canceló y luego reservó esa clase aparte, no cuenta como cambio', async () => {
+    const to = await makeClass(db, studio, '2026-11-26', '07:00');
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, NOW);
+    await book(db, alumna(sofia), { studentId: sofia, classId: to }, at('2026-11-23', '10:05'));
+    expect(await loadCambioHecho(db, sofia, reserva, to)).toBeNull();
+  });
+
+  it('si la reservó antes de dejar la otra, tampoco', async () => {
+    const to = await makeClass(db, studio, '2026-11-26', '07:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: to }, NOW);
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: reserva }, at('2026-11-23', '10:05'));
+    expect(await loadCambioHecho(db, sofia, reserva, to)).toBeNull();
   });
 });

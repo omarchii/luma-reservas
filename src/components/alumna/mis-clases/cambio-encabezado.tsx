@@ -28,7 +28,7 @@ function Renglones({ texto }: { texto: string }) {
  * `PINTA.otra`). Va en lugar del renglón de la marca. La barra de abajo del armazón se queda (duda D1 del fragmento D).
  * Del botón a la nota hay 24 px (los 16 de la cabecera y los 8 de la página); de la nota al horario, 16.
  */
-export function CambioEncabezado({ ahora, coach }: { ahora: string; coach: string }) {
+export function CambioEncabezado({ ahora, coach }: { ahora: string; coach: string | null }) {
   return (
     <div className="-mb-2 flex flex-col gap-6 lg:hidden">
       <div className="flex items-center justify-between gap-3">
@@ -42,7 +42,7 @@ export function CambioEncabezado({ ahora, coach }: { ahora: string; coach: strin
         </Link>
       </div>
       <ANotice icon={ArrowLeftRight}>
-        <Renglones texto={`Tu clase de ahora: ${ahora}, con ${coach}. No usa otra clase de tu paquete.`} />
+        <Renglones texto={`Tu clase de ahora: ${ahora}${coach ? `, con ${coach}` : ''}. No usa otra clase de tu paquete.`} />
       </ANotice>
     </div>
   );

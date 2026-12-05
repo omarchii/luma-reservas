@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
-import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, visit } from './alumna-helpers';
+import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, reservasDe, visit } from './alumna-helpers';
 
 // Capturas de Mis clases, «Tu clase», «¿Quitamos la pausa?» (2d, tarea 12), cancelar (tarea 13) y cambiar a otra clase
 // (tarea 14; las demás pantallas
@@ -249,20 +249,30 @@ for (const [proyecto, ancho] of ANCHOS) {
       await visit(page, `${paso1}/${d.casiLlena}`);
       await expect(boton).toBeEnabled();
       const otra = await como(browser, info, `ocupa-${ancho}@prueba.mx`);
-      await visit(otra, `/clase/${d.casiLlena}`);
-      await (esComputadora(otra) ? otra.getByRole('complementary', { name: 'Tu reserva' }) : otra.getByRole('dialog')).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
-      await expect(otra).toHaveURL(/\/hecha$/);
-      await boton.click();
-      await expect(panel.getByRole('link', { name: 'Elegir otra clase' })).toBeVisible();
-      await foto(page, 'cambiar-llena');
-      // La otra suelta el lugar (es su próxima clase), para el otro ancho.
-      await visit(otra, '/mis-clases');
-      const liga = esComputadora(otra) ? otra.getByRole('link', { name: /^Cancelar tu clase de / }).first() : otra.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ });
-      const u = new URL((await liga.getAttribute('href'))!, 'http://x').searchParams;
-      await cancelar(otra, (u.get('cancelar') ?? u.get('clase'))!);
-      await otra.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
-      await expect(otra.getByRole('dialog')).toHaveCount(0);
-      await otra.close();
+      let antes: Set<string> | null = null;
+      try {
+        antes = await reservasDe(otra);
+        await visit(otra, `/clase/${d.casiLlena}`);
+        await (esComputadora(otra) ? otra.getByRole('complementary', { name: 'Tu reserva' }) : otra.getByRole('dialog')).getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
+        await expect(otra).toHaveURL(/\/hecha$/);
+        await boton.click();
+        await expect(panel.getByRole('link', { name: 'Elegir otra clase' })).toBeVisible();
+        await foto(page, 'cambiar-llena');
+      } finally {
+        // La otra suelta solo el lugar que tomó, para el otro ancho; la ventana se cierra pase lo que pase.
+        try {
+          if (antes) {
+            const ya = antes;
+            for (const id of [...(await reservasDe(otra))].filter((x) => !ya.has(x))) {
+              await cancelar(otra, id);
+              await otra.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
+              await expect(otra.getByRole('dialog')).toHaveCount(0);
+            }
+          }
+        } finally {
+          await otra.close();
+        }
+      }
       await page.unrouteAll();
 
       // Al final se cambia de verdad: le «ganan» el lugar, pasa al sugerido y se queda con él.

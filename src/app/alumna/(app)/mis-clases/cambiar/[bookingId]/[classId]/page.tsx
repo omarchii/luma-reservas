@@ -32,8 +32,8 @@ export default async function CambiarLugarPage({ params }: { params: Promise<{ b
     redirect(paso1);
   }
   // `cambio.fuera` trae el texto de `fueraDelPaquete` para cada fecha del horario que no cabe en ninguno de sus paquetes
-  // (con varios dice «tus paquetes»); el de abajo es el genérico de esa misma función, por si la fecha no estaba.
-  const fuera = !cambio || cambio.fechas.includes(clase.date) ? null : (cambio.fuera[clase.date] ?? 'Esa clase queda fuera de tu paquete. Elige otra fecha.');
+  // (con varios dice «tus paquetes»); `fueraOtra` es el genérico de esa misma función, por si la fecha no estaba.
+  const fuera = !cambio || cambio.fechas.includes(clase.date) ? null : (cambio.fuera[clase.date] ?? cambio.fueraOtra);
   const props: CambioLugarProps = { clase, bookingId, desde: { date: viene.date, time: viene.time }, fuera, today: studioDate(now), paso1 };
   return (
     <HorarioConCuenta
@@ -41,7 +41,7 @@ export default async function CambiarLugarPage({ params }: { params: Promise<{ b
       dia={clase.date}
       selectedId={clase.id}
       claseHref={`${paso1}/`}
-      encabezado={<CambioEncabezado ahora={deAhoraTexto(viene)} coach={desde?.coach.short ?? ''} />}
+      encabezado={<CambioEncabezado ahora={deAhoraTexto(viene)} coach={desde?.coach.short ?? null} />}
       rail={<CambioLugarRail {...props} />}
       railLabel="Tu nueva clase"
       overlay={<CambioLugarSheet {...props} />}

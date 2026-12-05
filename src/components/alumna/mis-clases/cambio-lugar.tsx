@@ -85,10 +85,13 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
 
   function cambiar() {
     if (!chosen) return;
-    const antes = actual;
+    // La clase se fija antes de esperar: la acción vuelve a pedir la página y, si el cambio se hizo, la clase recién
+    // leída ya la trae como suya («ya es tuya»). Si no hubo cambio, se suelta.
+    setFija(actual);
     setFalla(null);
     startTransition(async () => {
       const r = await cambiarClaseAction({ bookingId, toClassId: clase.id, reformerId: chosen }).catch(() => null);
+      if (!r || !r.ok || r.data.kind === 'tomado') setFija(null);
       if (!r) return setFalla({ tipo: 'red' });
       if (!r.ok) {
         // Como el dibujo: «No pudimos cambiar tu clase. Sigues en la del…». Y se vuelve a leer la página: si algo cambió
@@ -115,7 +118,6 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
         return;
       }
       const d = r.data;
-      setFija(antes);
       // Si la nueva se tomó de otro de sus paquetes, el aviso lo dice («Se toma de tu siguiente paquete.»).
       const texto = cambioToast({ date: d.date, time: d.time, reformer: d.reformerNumber }, today, d.paquete);
       if (d.ganado === null) {

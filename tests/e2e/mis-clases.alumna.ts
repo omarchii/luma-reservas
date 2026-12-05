@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, aireDelError, auth2d, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, aireDelError, auth2d, esComputadora, reservasDe, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Mis clases (2d, tarea 12). Cada ancho tiene su alumna (`misclases-cel`, `misclases-compu`; scripts/e2e-prepare.ts):
 // paquete de 12, dos clases a más de 6 horas el mismo día y una que empieza en unas 3 horas (su próxima). El archivo se
@@ -355,7 +355,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(p.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ })).toBeEnabled();
       // Otra alumna, en otra ventana, toma el último lugar mientras ella lo piensa.
       const otra = await browser.newPage({ storageState: auth2d(`ocupa-${ancho}`), viewport: info.project.use.viewport, baseURL: info.project.use.baseURL });
+      // Lo que ya tenía antes de reservar: al final se cancela solo la reserva nueva, si la hubo.
+      let antes: Set<string> | null = null;
       try {
+        antes = await reservasDe(otra);
         await otra.goto(`/clase/${casiLlena}`);
         const q = esComputadora(otra) ? otra.getByRole('complementary', { name: 'Tu reserva' }) : otra.getByRole('dialog');
         await q.getByRole('button', { name: /^Reservar el lugar \d+$/ }).click();
@@ -375,14 +378,20 @@ for (const [proyecto, ancho] of ANCHOS) {
         // No se cambió: no hay aviso de «listo».
         await expect(page.locator('[data-aviso]')).toHaveCount(0);
       } finally {
-        // La otra suelta el lugar (es su próxima clase): una clase llena sale apagada y no pasa la revisión de contraste
-        // de las pruebas del 2c, que miran todos los días.
-        await otra.goto('/mis-clases');
-        const liga = esComputadora(otra) ? otra.getByRole('link', { name: /^Cancelar tu clase de / }).first() : otra.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ });
-        await otra.goto(`/mis-clases?cancelar=${idDe((await liga.getAttribute('href'))!)}`);
-        await otra.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
-        await expect(otra.getByRole('dialog')).toHaveCount(0);
-        await otra.close();
+        // La otra suelta el lugar que tomó (solo esa reserva): una clase llena sale apagada y no pasa la revisión de
+        // contraste de las pruebas del 2c, que miran todos los días. La ventana se cierra pase lo que pase.
+        try {
+          if (antes) {
+            const ya = antes;
+            for (const id of [...(await reservasDe(otra))].filter((x) => !ya.has(x))) {
+              await otra.goto(`/mis-clases?cancelar=${id}`);
+              await otra.getByRole('dialog').getByRole('button', { name: 'Sí, cancelar' }).click();
+              await expect(otra.getByRole('dialog')).toHaveCount(0);
+            }
+          }
+        } finally {
+          await otra.close();
+        }
       }
     });
 

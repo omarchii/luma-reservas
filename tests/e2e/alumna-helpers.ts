@@ -137,3 +137,14 @@ export const CORREOS_2D: Record<string, string> = Object.fromEntries([
   ...POR_ANCHO_2D.flatMap((n) => ['cel', 'compu'].map((a) => [auth2d(`${n}-${a}`), `${n}-${a}@prueba.mx`])),
   ...UNA_2D.map((n) => [auth2d(n), `${n}@prueba.mx`]),
 ]);
+
+/** Las reservas de sus próximas clases, por las ligas de Mis clases (`?clase=` o `?cancelar=`). */
+export async function reservasDe(page: Page) {
+  await page.goto('/mis-clases');
+  const hrefs = await page.locator('a[href*="clase="], a[href*="cancelar="]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+  const ids = hrefs.map((h) => {
+    const q = new URL(h, 'http://x').searchParams;
+    return q.get('cancelar') ?? q.get('clase');
+  });
+  return new Set(ids.filter((id): id is string => !!id));
+}
