@@ -300,6 +300,85 @@ for (const [proyecto, ancho] of ANCHOS) {
       await fuera.close();
     });
 
+    // Tarea 16: Congelar. El formulario vacío, con el primer día, con el aviso del tope, listo, con «Otro», enviando, la
+    // falla y «Solicitud enviada.» (y la retira, para el otro ancho); los estados de después con las alumnas `cap2d-*`.
+    test('Congelar: el formulario y los estados de después', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Otro ancho');
+      const c: { desde: string; hasta: string; tope: string } = JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).congelar;
+      const page = await como(browser, info, `congela-${ancho}@prueba.mx`);
+      const dia = (nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
+      // En celular, la captura de toda la página deja la barra de abajo encima del resumen: otra, al final de la página.
+      const abajo = async (nombre: string) => {
+        if (esComputadora(page)) return;
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: `fidelidad/alumna/celular/2d-${nombre}-abajo.png` });
+      };
+      await visit(page, '/congelar');
+      await foto(page, 'congelar');
+      await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+      await dia(c.desde).click();
+      await foto(page, 'congelar-primero');
+      await dia(c.tope).click({ force: true });
+      await page.waitForTimeout(600);
+      await foto(page, 'congelar-tope');
+      await abajo('congelar-tope');
+      await dia(c.hasta).click();
+      await foto(page, 'congelar-listo');
+      await abajo('congelar-listo');
+      let soltar = () => {};
+      const espera = new Promise<void>((r) => (soltar = r));
+      await page.route('**/congelar*', async (route) => {
+        const r = route.request();
+        if (r.method() !== 'POST' || !r.headers()['next-action']) return route.fallback();
+        await espera;
+        await route.continue({ postData: r.postData()!.replace(/"packageId":"[0-9a-f-]{36}"/, `"packageId":"${NO_EXISTE}"`) });
+      });
+      await page.getByRole('button', { name: 'Enviar solicitud' }).click();
+      await expect(page.getByRole('button', { name: 'Enviando…' })).toBeVisible();
+      await foto(page, 'congelar-enviando');
+      soltar();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await foto(page, 'congelar-falla');
+      await abajo('congelar-falla');
+      await page.unrouteAll();
+      await page.getByRole('radio', { name: 'Otro' }).check({ force: true });
+      await page.getByLabel('Cuéntanos en pocas palabras').fill('Tengo un viaje de trabajo y no sé cuándo regreso.');
+      await foto(page, 'congelar-otro');
+      await abajo('congelar-otro');
+      await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+      await page.getByRole('button', { name: 'Enviar solicitud' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Solicitud enviada.' })).toBeVisible();
+      await foto(page, 'congelar-enviada');
+      await page.getByRole('button', { name: 'Retirar solicitud' }).click();
+      await expect(page.locator('[data-aviso]')).toBeVisible();
+      await foto(page, 'congelar-retirada');
+      await page.close();
+
+      const fila = JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).filaPaquete as string;
+      for (const [correo, nombre, ruta] of [
+        ['cap2d-revision@prueba.mx', 'revision', '/congelar'],
+        ['cap2d-otro@prueba.mx', 'revision-otro', '/congelar'],
+        ['cap2d-enpausa@prueba.mx', 'enpausa', '/congelar'],
+        ['cap2d-aceptada@prueba.mx', 'aceptada', '/congelar'],
+        ['cap2d-nosepudo@prueba.mx', 'nosepudo', '/congelar'],
+        ['cap2d-terminada@prueba.mx', 'usada', '/congelar'],
+        ['cap2d-usada@prueba.mx', 'usada-quitada', '/congelar'],
+        ['cap2d-fila@prueba.mx', 'fila', `/congelar?paquete=${fila}`],
+        ['cap2d-ilimitado@prueba.mx', 'ilimitado', '/congelar'],
+        ['nunca@prueba.mx', 'sinpaq', '/congelar'],
+      ]) {
+        const p = await como(browser, info, correo);
+        await visit(p, ruta);
+        await foto(p, `congelar-${nombre}`);
+        if (nombre === 'nosepudo') {
+          await p.getByRole('button', { name: 'Pedir otras fechas' }).click();
+          await foto(p, 'congelar-nosepudo-otra');
+        }
+        await p.close();
+      }
+    });
+
     // Tarea 15: Tu camino con 27 clases (`camino`), con una, sin ninguna y con 112; Todas mis clases antes y después de
     // «Ver meses anteriores»; la línea de Mis clases; la meta de 1 y la de 100 (sin cerrarlas: las comparten los anchos).
     test('Tu camino, Todas mis clases y la meta lograda', async ({ browser }, info) => {

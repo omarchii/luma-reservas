@@ -200,7 +200,8 @@ async function main() {
         await resolveFreeze(db, sistema, { requestId: rUsada, accept: true }, ahora);
         await liftFreeze(db, alumnaDe(usada.id), { studentId: usada.id, requestId: rUsada }, ahora);
         const fila = await cap('fila', '8', [[0, 1]]);
-        await grantPackage(db, sistema, { studentId: fila.id, typeKey: '12' }, ahora);
+        // Congelar (tarea 16) abre el de la fila con `?paquete=`.
+        datos2d.filaPaquete = await grantPackage(db, sistema, { studentId: fila.id, typeKey: '12' }, ahora);
         await cap('ilimitado', 'ilimitado', [[0, 1], [1, 1]]);
         // Vence en 2 días y le quedan 2.
         const vence = await cap('vence', '8', [[0, 2]], addDays(hoy, -28));
@@ -347,6 +348,53 @@ async function main() {
           const primera = await nueva2d('cap2d-meta-primera@prueba.mx', 'Sofía');
           await unaSola(primera);
           await porCelebrar(primera, 1);
+        }
+      }
+
+      // Congelar (tarea 16). `congela-cel` y `congela-compu`: paquete de 8 y una clase el día `desde` (una propia, a la
+      // 1:23 PM): la prueba pide la pausa de ese día a dos después (su clase «regresa»), la manda y la retira; también toca el
+      // día siguiente al tope de 15 (`tope`). `desde` es un día cuyo tope no cae en fin de mes: en computadora, el día de
+      // después del tope tiene que verse (el mes siguiente solo sale si la pausa puede cruzar). `congela-pausa` (los dos
+      // anchos, solo mira): en pausa desde hoy. Las pruebas leen las fechas en palabras de `datos2d.congelar`.
+      {
+        const { requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
+        const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');
+        const { studioInstant } = await import('../src/lib/booking/time');
+        const finDeMes = (d: string) => addDays(d, 1).endsWith('-01');
+        // Dentro de los 7 días en que ya se puede reservar; su clase, a una hora con minutos que no usa ninguna otra.
+        const desde = [3, 4, 5, 6, 2].map((n) => addDays(hoy, n)).find((f) => !finDeMes(addDays(f, 14)))!;
+        const inicioCongela = studioInstant(desde, '13:23');
+        const [claseCongela] = await db
+          .insert(classSession)
+          .values({ localDate: desde, startsAt: inicioCongela, durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
+        for (const ancho of ['cel', 'compu'] as const) {
+          const id = await nueva2d(`congela-${ancho}@prueba.mx`, 'Sofía');
+          await grantPackage(db, sistema, { studentId: id, typeKey: '8' }, ahora);
+          await book(db, alumnaDe(id), { studentId: id, classId: claseCongela.id }, ahora);
+        }
+        datos2d.congelar = { desde: diaLargo(desde), hasta: diaLargo(addDays(desde, 2)), tope: diaLargo(addDays(desde, 15)) };
+        const enPausa = await nueva2d('congela-pausa@prueba.mx', 'Sofía');
+        const pkgPausa = await grantPackage(db, sistema, { studentId: enPausa, typeKey: '8' }, ahora);
+        const { requestId } = await requestFreeze(db, alumnaDe(enPausa), { studentId: enPausa, packageId: pkgPausa, fromDate: hoy, toDate: addDays(hoy, 4), reason: 'viaje' }, ahora);
+        await resolveFreeze(db, sistema, { requestId, accept: true }, ahora);
+
+        // Solo para las capturas (CAPTURAS=1): la pausa que ya terminó (pedida y aceptada hace 15 días; «Este lo
+        // congelaste del…»), una en revisión con «Otro» y el paquete en fila de `cap2d-fila` (`?paquete=`).
+        if (process.env.CAPTURAS) {
+          const antes = new Date(ahora.getTime() - 15 * 86_400_000);
+          const terminada = await nueva2d('cap2d-terminada@prueba.mx', 'Sofía');
+          const pkgT = await grantPackage(db, sistema, { studentId: terminada, typeKey: '8', startsOn: addDays(hoy, -20) }, antes);
+          const t = await requestFreeze(db, alumnaDe(terminada), { studentId: terminada, packageId: pkgT, fromDate: addDays(hoy, -14), toDate: addDays(hoy, -10), reason: 'viaje' }, antes);
+          await resolveFreeze(db, sistema, { requestId: t.requestId, accept: true }, antes);
+          const otro = await nueva2d('cap2d-otro@prueba.mx', 'Sofía');
+          const pkgO = await grantPackage(db, sistema, { studentId: otro, typeKey: '8' }, ahora);
+          await requestFreeze(
+            db,
+            alumnaDe(otro),
+            { studentId: otro, packageId: pkgO, fromDate: addDays(hoy, 3), toDate: addDays(hoy, 9), reason: 'otro', reasonNote: 'Tengo un viaje de trabajo y no sé cuándo regreso.' },
+            ahora,
+          );
         }
       }
 
