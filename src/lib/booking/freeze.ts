@@ -5,7 +5,7 @@ import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { HOLDING, addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, usedThatDay, type BookingActor, type StudioActor } from './core';
 import { REASON_NOTE_MAX, acceptProblem, apartadosPorPaquete, freezeProblem, liftPreview, pausedDays, spanDays, topeFila } from './decide';
-import { acomodarFila, enFila, fechasEnFila } from './fila';
+import { acomodarFila, enFila, fechasEnFila, pasarAlDeAdelante, reservasEnFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers } from './offers';
 import { getBookingRules } from './rules';
@@ -252,9 +252,11 @@ async function liveInSpan(tx: Tx, studentId: string, span: { from: string; to: s
 
 /**
  * El equipo acepta o no una pausa (2B; en el 2a, las pruebas).
- * Al aceptarse: el vencimiento se recorre esos días (y con él, el paquete que espera en fila detrás, regla 1), las
- * reservas de este paquete en esas fechas regresan, la alumna sale de las listas de espera de esos días y cada lugar
- * que deja se ofrece a su fila.
+ * Al aceptarse: el vencimiento se recorre esos días; sus reservas de esas fechas se cancelan y regresan al paquete con el
+ * que las tomó, sea cual sea (tarea 29, decidido por el usuario el 2026-12-04; antes solo las de este paquete); la
+ * alumna sale de las listas de espera de esos días y cada lugar que deja se ofrece a su fila. El paquete que espera en
+ * fila detrás se recorre con él (regla 1) y las clases suyas que caen en el vencimiento nuevo pasan a este, si las puede
+ * tomar (`pasarAlDeAdelante`).
  * Si la pausa ya empezó, cuenta desde hoy (`effectiveSpan`); si ya pasó entera, no se acepta.
  * Solo el equipo o el sistema: una alumna nunca resuelve una pausa, ni la suya.
  */
@@ -269,8 +271,11 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
   return inBookingTx(db, async (tx) => {
     const rules = await getBookingRules(tx);
     // Qué clases bloquear (antes que a la alumna): una lectura sin bloqueo que se comprueba abajo, ya con ella bloqueada.
+    // Las de esos días (sus reservas de cualquier paquete y sus listas) y las de sus reservas en fila, que pueden pasar
+    // al de adelante (tarea 29).
     const toLock = input.accept && span.from <= span.to ? await liveInSpan(tx, seen.studentId, span, now) : { bookings: [], entries: [] };
-    const classes = await lockClasses(tx, [...toLock.bookings, ...toLock.entries].map((x) => x.classId));
+    const filaToLock = input.accept && span.from <= span.to ? await reservasEnFila(tx, seen.studentId, now) : [];
+    const classes = await lockClasses(tx, [...toLock.bookings, ...toLock.entries, ...filaToLock].map((x) => x.classId));
     await lockStudent(tx, seen.studentId);
     const [req] = await tx.select().from(freezeRequest).where(eq(freezeRequest.id, seen.id)).for('no key update');
     if (!req || req.status !== 'en_revision') throw new UserFacingError(NOT_IN_REVIEW);
@@ -285,7 +290,8 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
       return { status: 'no_aceptada' as const };
     }
 
-    const pkg = (await loadPackages(tx, req.studentId)).find((p) => p.id === req.packageId);
+    const pkgs = await loadPackages(tx, req.studentId);
+    const pkg = pkgs.find((p) => p.id === req.packageId);
     if (!pkg) throw new UserFacingError('No encontramos ese paquete.');
     // Se revisa otra vez lo que pudo cambiar desde que la pidió (lo mismo que ve el panel: `acceptProblem`), con H1.
     const used = await tx
@@ -299,8 +305,8 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
 
     // Ya con la alumna bloqueada nadie le agrega nada: si algo cayó en una clase que no se bloqueó, se vuelve a empezar.
     const live = await liveInSpan(tx, req.studentId, span, now);
-    const mine = live.bookings.filter((b) => b.packageId === pkg.id);
-    if ([...mine, ...live.entries].some((x) => !classes.has(x.classId))) throw new LockSetChanged();
+    const fila = await reservasEnFila(tx, req.studentId, now);
+    if ([...live.bookings, ...live.entries, ...fila].some((x) => !classes.has(x.classId))) throw new LockSetChanged();
 
     const newExpiry = addDays(pkg.expiresOn, days);
     await tx.update(studentPackage).set({ expiresOn: newExpiry }).where(eq(studentPackage.id, pkg.id));
@@ -311,7 +317,10 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
 
     // Las clases donde suelta un lugar (una reserva o una oferta): ahí el lugar pasa a la fila.
     const freed = new Set(live.entries.filter((e) => e.status === 'ofrecida').map((e) => e.classId));
-    for (const b of mine) {
+    // Sus reservas de esos días, de cualquier paquete (tarea 29): cada una regresa al paquete con el que la tomó.
+    for (const b of live.bookings) {
+      const suyo = pkgs.find((p) => p.id === b.packageId);
+      if (!suyo) continue;
       // Solo si seguía en pie: la clase regresa una sola vez.
       const [done] = await tx
         .update(booking)
@@ -319,7 +328,7 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
         .where(and(eq(booking.id, b.id), eq(booking.status, 'reservada')))
         .returning({ id: booking.id });
       if (done) {
-        await addMovement(tx, actor, { pkg, studentId: req.studentId, delta: 1, reason: 'pausa', bookingId: b.id });
+        await addMovement(tx, actor, { pkg: suyo, studentId: req.studentId, delta: 1, reason: 'pausa', bookingId: b.id });
         freed.add(b.classId);
       }
     }
@@ -334,13 +343,14 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
           ),
         );
     }
-    // Regla 1: el vencimiento se recorrió; el que espera en fila detrás se recorre con él.
-    await acomodarFila(tx, req.studentId, today);
+    // Regla 1 y tarea 29: el vencimiento se recorrió; el que espera en fila detrás se recorre con él y sus clases que
+    // caen en el vencimiento nuevo pasan a este si las puede tomar. Termina con la fila acomodada.
+    await pasarAlDeAdelante(tx, actor, req.studentId, pkg.id, rules, now);
     // En cada clase bloqueada se vencen primero las ofertas que ya pasaron de su hora, aunque el reloj no haya pasado.
     for (const cls of classes.values()) await expireDueOffers(tx, cls, rules, now);
     // Cada lugar que deja se ofrece a su fila (regla 7). Donde solo esperaba no suelta nada: por turnos se reintenta,
     // como en el 2a; para todas no se vuelve a avisar (2e-espera, lectura 17). Todas esas clases ya están bloqueadas.
-    for (const classId of new Set([...mine, ...live.entries].map((x) => x.classId))) {
+    for (const classId of new Set([...live.bookings, ...live.entries].map((x) => x.classId))) {
       const cls = classes.get(classId);
       if (cls) await (freed.has(classId) ? offerFreePlaces : retryOffers)(tx, cls, rules, now);
     }

@@ -19,6 +19,11 @@ import { finDePausa } from './pausa';
  * Quién escribe cada motivo hoy: `alta` (grantPackage), `reserva` (book y aceptar la oferta de la lista de espera),
  * `cambio` (moveBooking), `cancelacion` y `cancelacion_tarde` (cancelBooking), `clase_cancelada` (cancelClass) y
  * `pausa` (resolveFreeze). `devolucion` y `ajuste` los escribirá el panel (2B).
+ * - La pausa que mueve la fila (tarea 29, `pasarAlDeAdelante`) pasa una reserva del de la fila al de adelante con dos:
+ *   `pausa` +1 en el que la suelta y `reserva` −1 en el que la toma. Se reconocen así: el `reserva` que no es el primer
+ *   movimiento de su reserva es el que la tomó («Tu pausa pasó una clase a este paquete»); el `pausa` de una reserva
+ *   que ya es de otro paquete es el que la soltó («Tu pausa pasó una clase a tu otro paquete», en tierra). Una reserva
+ *   solo pasa a uno de adelante en su fila, nunca de regreso, así que la que ya es de otro nunca vuelve a este.
  *
  * Lo que hace el equipo por ella (`actorKind = 'equipo'`: reservarle, cancelarle) hoy sale como si lo hubiera hecho
  * ella («Reservaste una clase», «Cancelaste a tiempo»). El panel (2B) pondrá sus textos («El estudio te reservó…»).
@@ -69,6 +74,7 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
       bookingId: creditMovement.bookingId,
       createdAt: creditMovement.createdAt,
       status: booking.status,
+      bookingPackageId: booking.packageId,
       date: classSession.localDate,
       startsAt: classSession.startsAt,
       coach: teamMember.name,
@@ -119,7 +125,8 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
         break;
       }
       case 'reserva':
-        filas.push({ ...base, icono: 'reserva', titulo: 'Reservaste una clase', detalle: clase(m, true) });
+        // No es el primer movimiento de su reserva: la pausa la pasó a este paquete desde el de la fila (tarea 29).
+        filas.push({ ...base, icono: 'reserva', titulo: m.bookingId && primero.get(m.bookingId) !== m.id ? 'Tu pausa pasó una clase a este paquete' : 'Reservaste una clase', detalle: clase(m, true) });
         break;
       case 'cambio':
         if (m.bookingId && primero.get(m.bookingId) === m.id) filas.push({ ...base, icono: 'cambio', titulo: 'Cambiaste de clase', detalle: `Ahora: ${clase(m, true)}`, delta: null });
@@ -134,7 +141,8 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
         filas.push(regreso('El estudio canceló una clase'));
         break;
       case 'pausa':
-        filas.push(regreso('Tu pausa regresó una clase'));
+        // La reserva ya es de otro paquete: la pausa la pasó al de adelante y aquí regresó la clase (tarea 29).
+        filas.push(regreso(m.bookingPackageId && m.bookingPackageId !== m.packageId ? 'Tu pausa pasó una clase a tu otro paquete' : 'Tu pausa regresó una clase'));
         break;
       case 'devolucion':
         filas.push({ ...base, icono: 'regreso', titulo: 'El estudio te regresó una clase', detalle: m.date ? clase(m, false) : 'Te la regresó el estudio', regreso: !il && (d ?? 0) > 0 });
@@ -177,7 +185,8 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
     if (!terminadaDe(p)) return p.expiresOn;
     // Como el dibujo: la del «Vie 27 nov» → «lo terminaste el 27 nov». Si esa clase todavía no llega, o no hay
     // ninguna, el día de su último movimiento.
-    const clases = movs.filter((m) => m.packageId === p.id && m.date && m.status && USES_DAY.includes(m.status)).map((m) => m.date as string);
+    // Las clases que son suyas (la reserva es de este paquete): una que la pausa pasó al de adelante ya no (tarea 29).
+    const clases = movs.filter((m) => m.packageId === p.id && m.bookingPackageId === p.id && m.date && m.status && USES_DAY.includes(m.status)).map((m) => m.date as string);
     const ultimaClase = clases.length > 0 ? clases.reduce((a, b) => (b > a ? b : a)) : null;
     if (ultimaClase && ultimaClase <= today) return ultimaClase;
     return suyas[0] ? studioDate(new Date(suyas[0].at)) : p.expiresOn;

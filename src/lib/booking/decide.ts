@@ -102,11 +102,18 @@ export function haySiguiente(
 /**
  * Reglas 1 y 2: el paquete con el que se reserva una clase de esa fecha, o null si no hay.
  * `usedThatDay` dice cuántas clases lleva ese día cada paquete (solo importa para el Ilimitado).
- * El tope del Ilimitado es por alumna (`unlimitedUsed`).
+ * El tope del Ilimitado es por alumna (`unlimitedUsed`, con todos sus paquetes).
+ * `among`: elige solo entre esos paquetes (la pausa que mueve la fila, `pasarAlDeAdelante`); el tope sigue contando todos.
  */
-export function pickPackage(packages: PackageView[], date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): PackageView | null {
+export function pickPackage(
+  packages: PackageView[],
+  date: string,
+  usedThatDay: Record<string, number>,
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  among?: ReadonlySet<string>,
+): PackageView | null {
   const usedUnlimited = unlimitedUsed(packages, usedThatDay);
-  const ok = packages.filter((p) => coversDate(p, date) && (p.classes === null ? usedUnlimited < rules.ilimitadoPorDia : p.balance > 0));
+  const ok = packages.filter((p) => (!among || among.has(p.id)) && coversDate(p, date) && (p.classes === null ? usedUnlimited < rules.ilimitadoPorDia : p.balance > 0));
   ok.sort(ordenRegla1);
   return ok[0] ?? null;
 }

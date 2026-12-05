@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { student, studentNotification, studentPackage } from '@/db/schema';
+import { booking, student, studentNotification, studentPackage } from '@/db/schema';
 import { loadCongelar } from '@/lib/alumna/congelar';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { book } from '@/lib/booking/book';
@@ -224,28 +224,35 @@ describe('la fila, con la base', () => {
     expect(await fechasDe(m)).toMatchObject({ startsOn: '2026-11-23', followsId: null });
   });
 
-  it('el estudio cancela la clase que había adelantado al de la fila: regresa a su lugar (revisión C2)', async () => {
-    const a = await dar('12');
+  /**
+   * El de la fila adelantado por una clase que el primero no puede tomar después de su pausa (tarea 29): A es Ilimitado,
+   * vence el 23 y su pausa del 21 al 25 lo lleva al 28. B tenía dos clases el 26: la de las 7 pasa a A y la de las 7 PM
+   * ya no cabe en el día de A, así que B empieza el 26. Devuelve la clase de las 7 PM.
+   */
+  async function adelantadoPorLaPausa(el20: Date) {
+    const a = await dar('ilimitado');
     const b = await dar('12');
-    const el20 = at('2026-12-20', '10:00');
-    const cls = await makeClass(db, studio, '2026-12-24', '07:00');
-    expect((await book(db, alumna(sofia), { studentId: sofia, classId: cls }, el20)).packageId).toBe(b);
+    const manana = await makeClass(db, studio, '2026-12-26', '07:00');
+    const noche = await makeClass(db, studio, '2026-12-26', '19:00');
+    expect((await book(db, alumna(sofia), { studentId: sofia, classId: manana }, el20)).packageId).toBe(b);
+    expect((await book(db, alumna(sofia), { studentId: sofia, classId: noche }, el20)).packageId).toBe(b);
     const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: a, fromDate: '2026-12-21', toDate: '2026-12-25', reason: 'viaje' }, el20);
     await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, el20);
-    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-24', expiresOn: '2027-01-23' });
-    await cancelClass(db, SISTEMA, { classId: cls }, el20);
+    expect(await fechasDe(a)).toMatchObject({ expiresOn: '2026-12-28' });
+    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-26', expiresOn: '2027-01-25' });
+    return { a, b, noche };
+  }
+
+  it('el estudio cancela la clase que había adelantado al de la fila: regresa a su lugar (revisión C2)', async () => {
+    const el20 = at('2026-12-20', '10:00');
+    const { b, noche } = await adelantadoPorLaPausa(el20);
+    await cancelClass(db, SISTEMA, { classId: noche }, el20);
     expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
   });
 
   it('con una alumna dada de baja, el estudio cancela la clase igual y su fila se acomoda', async () => {
-    const a = await dar('12');
-    const b = await dar('12');
     const el20 = at('2026-12-20', '10:00');
-    const cls = await makeClass(db, studio, '2026-12-24', '07:00');
-    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, el20);
-    const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: a, fromDate: '2026-12-21', toDate: '2026-12-25', reason: 'viaje' }, el20);
-    await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, el20);
-    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-24', expiresOn: '2027-01-23' });
+    const { b, noche: cls } = await adelantadoPorLaPausa(el20);
     await db.update(student).set({ active: false }).where(eq(student.id, sofia));
     expect(await cancelClass(db, SISTEMA, { classId: cls }, el20)).toEqual({ returned: 1 });
     // Si la vuelven a activar, su fila ya está al día.
@@ -281,17 +288,25 @@ describe('la fila, con la base', () => {
     expect(await fechasDe(a)).toMatchObject({ expiresOn: '2026-12-23' });
   });
 
-  it('una pausa del primero que lo alcanza: empieza el día de su primera clase reservada; al cancelarla, regresa a su lugar', async () => {
+  it('una pausa del primero que lo alcanza (tarea 29): su clase de esos días regresa al de la fila, que se recorre detrás del vencimiento nuevo', async () => {
     const a = await dar('12');
     const b = await dar('12');
     const el20 = at('2026-12-20', '10:00');
     const r = await reservar('2026-12-24', '07:00', el20);
+    expect(r.packageId).toBe(b);
     const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: a, fromDate: '2026-12-21', toDate: '2026-12-25', reason: 'viaje' }, el20);
     await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, el20);
-    // El primero vence el 28; el de la fila empezaría el 29, pero ya tiene una clase el 24.
+    // El primero vence el 28; la clase del 24 se canceló y regresó a B, que empieza el 29.
     expect(await fechasDe(a)).toMatchObject({ expiresOn: '2026-12-28' });
-    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-24', expiresOn: '2027-01-23' });
-    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: r.bookingId, expected: 'a_tiempo' }, el20);
+    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
+    expect((await db.select({ s: booking.status }).from(booking).where(eq(booking.id, r.bookingId)))[0].s).toBe('cancelada');
+  });
+
+  it('la clase que el primero no puede tomar tras su pausa adelanta al de la fila; al cancelarla, regresa a su lugar', async () => {
+    const el20 = at('2026-12-20', '10:00');
+    const { b, noche } = await adelantadoPorLaPausa(el20);
+    const [r] = await db.select({ id: booking.id }).from(booking).where(eq(booking.classId, noche));
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: r.id, expected: 'a_tiempo' }, el20);
     expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
   });
 

@@ -255,34 +255,35 @@ describe('cambiar de clase', () => {
 
   it('si la clase que suelta era la que adelantaba al de la fila, la fila regresa a su lugar; y si no hay paquete, la fila se queda como estaba (regla 5)', async () => {
     const lu = await makeStudent(db, 'Lu');
-    // El de 3 vence el 26 de noviembre; el de 12 espera en fila y empieza el 27.
-    const tres = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '3', startsOn: '2026-10-27' }, NOW);
+    // El Ilimitado vence el 26 de noviembre; el de 12 espera en fila y empieza el 27.
+    const ili = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: 'ilimitado', startsOn: '2026-10-27' }, NOW);
     const doce = await grantPackage(db, SISTEMA, { studentId: lu, typeKey: '12' }, NOW);
     const fechas = async () => (await db.select({ s: studentPackage.startsOn, e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, doce)))[0];
-    // La del 27 sale del de 12.
+    // Las dos del 27 salen del de 12.
+    const manana = await book(db, alumna(lu), { studentId: lu, classId: await makeClass(db, studio, '2026-11-27', '07:00') }, NOW);
     const b = await book(db, alumna(lu), { studentId: lu, classId: await makeClass(db, studio, '2026-11-27', '18:00') }, NOW);
-    expect(b.packageId).toBe(doce);
-    // Una pausa del de 3 del 25 al 26 lo recorre al 28; el de 12 queda jalado al 27 por su clase de ese día.
-    const p = await requestFreeze(db, alumna(lu), { studentId: lu, packageId: tres, fromDate: '2026-11-25', toDate: '2026-11-26', reason: 'viaje' }, NOW);
+    expect([manana.packageId, b.packageId]).toEqual([doce, doce]);
+    // Una pausa del Ilimitado del 25 al 26 lo recorre al 28 (tarea 29): la de las 7 pasa al Ilimitado y la de las 6 PM ya
+    // no cabe en su día, así que el de 12 queda jalado al 27 por ella.
+    const p = await requestFreeze(db, alumna(lu), { studentId: lu, packageId: ili, fromDate: '2026-11-25', toDate: '2026-11-26', reason: 'viaje' }, NOW);
     await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, NOW);
     expect(await fechas()).toEqual({ s: '2026-11-27', e: '2026-12-27' });
-    expect(await balanceOf(db, tres)).toBe(3);
+    expect((await db.select({ p: booking.packageId }).from(booking).where(eq(booking.id, manana.bookingId)))[0].p).toBe(ili);
     expect(await balanceOf(db, doce)).toBe(11);
-    // Al soltar la del 27, el de 12 regresa a empezar el 29: el de 3 cubre el 23, 24, 27 y 28; el de 12, el 29 y 30.
-    expect((await loadCambio(db, lu, b.bookingId, NOW))?.fechas).toEqual(['2026-11-23', '2026-11-24', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30']);
-    // Al 25 (en la pausa del de 3, antes del de 12): ninguno sirve y todo se deshace, la fila también. Lo que se lo impide
-    // es la pausa (duda 2, decidido por el usuario el 2026-12-04).
+    // Al soltar la de las 6 PM, el de 12 regresa a empezar el 29: el Ilimitado cubre el 23, 24 y 28 (el 27 ya tiene su
+    // clase); el de 12, el 29 y 30.
+    expect((await loadCambio(db, lu, b.bookingId, NOW))?.fechas).toEqual(['2026-11-23', '2026-11-24', '2026-11-28', '2026-11-29', '2026-11-30']);
+    // Al 25 (en la pausa del Ilimitado, antes del de 12): ninguno sirve y todo se deshace, la fila también. Lo que se lo
+    // impide es la pausa (duda 2, decidido por el usuario el 2026-12-04).
     await expect(moveBooking(db, alumna(lu), { studentId: lu, bookingId: b.bookingId, toClassId: from }, NOW)).rejects.toThrow('Esa clase queda fuera de tu paquete: ese día está en pausa.');
     expect(await statusOf(b.bookingId)).toBe('reservada');
     expect(await fechas()).toEqual({ s: '2026-11-27', e: '2026-12-27' });
-    expect(await balanceOf(db, tres)).toBe(3);
     expect(await balanceOf(db, doce)).toBe(11);
-    // Al 28: sale del de 3 («otro») y el de 12 vuelve a empezar el 29.
+    // Al 28: sale del Ilimitado («otro») y el de 12 vuelve a empezar el 29.
     const r = await moveBooking(db, alumna(lu), { studentId: lu, bookingId: b.bookingId, toClassId: await makeClass(db, studio, '2026-11-28', '07:00') }, NOW);
-    expect(r).toMatchObject({ packageId: tres, paquete: 'otro' });
+    expect(r).toMatchObject({ packageId: ili, paquete: 'otro' });
     expect(await statusOf(b.bookingId)).toBe('cancelada');
     expect(await fechas()).toEqual({ s: '2026-11-29', e: '2026-12-29' });
-    expect(await balanceOf(db, tres)).toBe(2);
     expect(await balanceOf(db, doce)).toBe(12);
   });
 });

@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, creditMovement, freezeRequest, setting, studentNotification, studentPackage } from '@/db/schema';
+import { booking, creditMovement, freezeRequest, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
 import { loadClase } from '@/lib/alumna/clase';
 import { loadCongelar, loadPausas, quitarPausa } from '@/lib/alumna/congelar';
@@ -18,7 +18,8 @@ import { moveBooking } from '@/lib/booking/move';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { addDays } from '@/lib/booking/time';
-import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { joinWaitlist } from '@/lib/booking/waitlist';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { invariantesReservas } from './helpers/invariantes-reservas';
 
@@ -559,14 +560,30 @@ describe('la pausa (regla 8)', () => {
     expect(await paquete(a)).toMatchObject({ expiresOn: '2026-12-28' });
   });
 
-  // DUDA: al aceptar una pausa del primero, una clase reservada con el paquete de la fila en esos días se queda
-  // (`resolveFreeze` solo regresa las de ese paquete) y ese paquete empieza a correr el día de esa clase, a media pausa;
-  // pero de las listas de espera de esos días sí sale, aunque las hubiera tomado con el de la fila. La regla 8 dice «las
-  // reservas de esas fechas se cancelan» y «no puede reservar en ellos», sin decir de qué paquete. El plan ya lo trae
-  // como menor («Con una pausa del primero que alcanza al de la fila…»). Hoy: A vence el 23, B espera desde el 24;
-  // reserva el 24 con B; pausa de A del 22 al 26 aceptada el 20 → la clase del 24 sigue en pie, B va del 24 de
-  // diciembre al 23 de enero y ella puede seguir reservando con B del 24 al 26.
-  it.todo('al aceptar la pausa del primero, ¿qué pasa con una clase de esos días reservada con el paquete de la fila, y con sus listas de espera?');
+  // Duda 1, decidido por el usuario el 2026-12-04 (tarea 29, «si se mueve una se mueve la otra»): al aceptar la pausa
+  // del primero, el de la fila se recorre con él. Sus clases de esos días se cancelan con cualquier paquete y regresan
+  // al suyo; sale de las listas de espera de esos días, como antes; y en esos días ya no reserva con ninguno.
+  it('al aceptar la pausa del primero, la clase de esos días reservada con el de la fila regresa a ese, que se recorre detrás, y sale de sus listas de espera', async () => {
+    const a = await dar('12');
+    const b = await dar('12');
+    const r = await pedir(a, '2026-12-22', '2026-12-26');
+    const el20 = at('2026-12-20', '10:00');
+    const x24 = await reservar('2026-12-24', el20);
+    expect(x24.packageId).toBe(b);
+    const llena25 = await clase('2026-12-25', '19:00');
+    await fillClass(db, llena25, el20);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: llena25 }, el20);
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-12-24' });
+
+    await resolver(r.requestId, true, el20);
+    expect(await estado(x24.bookingId)).toBe('cancelada');
+    expect(await movimientos(b)).toEqual(['alta 12', 'pausa 1', 'reserva -1']);
+    expect(await paquete(a)).toMatchObject({ expiresOn: '2026-12-28', saldo: 12 });
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28', saldo: 12 });
+    expect((await db.select({ s: waitlistEntry.status }).from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0].s).toBe('retirada');
+    for (const d of ['2026-12-24', '2026-12-25', '2026-12-26']) await expect(reservar(d, el20)).rejects.toBeInstanceOf(NoCreditError);
+    await todoCuadra(el20);
+  });
 
   // Duda 2, decidido por el usuario el 2026-12-04: compra otro paquete con el suyo en pausa y el nuevo espera al pausado
   // (regla 1), así que en los días de la pausa no puede reservar aunque acaba de pagar. Solo cambia lo que se le dice:

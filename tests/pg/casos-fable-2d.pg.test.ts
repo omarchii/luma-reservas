@@ -181,7 +181,7 @@ describe('casos de Fable del 2d, con Postgres real', () => {
     }
   });
 
-  it('el equipo acepta la pausa del primero mientras ella reserva, con el de la fila, una clase de esos días: ninguna queda fuera de su paquete', async () => {
+  it('el equipo acepta la pausa del primero mientras ella reserva, con el de la fila, una clase de esos días: en los dos órdenes queda sin esa clase y el de la fila empieza el 29', async () => {
     const el20 = at('2026-12-20', '10:00');
     const preparar = async (name: string) => {
       const id = await makeStudent(ctx.db, name);
@@ -191,7 +191,8 @@ describe('casos de Fable del 2d, con Postgres real', () => {
       return { id, a, b, requestId: r.requestId, clase: await claseEl('2026-12-24') };
     };
 
-    // Reserva primero: el 24 ya es del paquete de la fila, que empieza ese día; la pausa del primero no la toca.
+    // Reserva primero: el 24 entra con el paquete de la fila; la pausa, al aceptarse, la cancela y regresa a él, que se
+    // recorre al 29 (tarea 29, decidido por el usuario el 2026-12-04; antes se quedaba y el de la fila empezaba el 24).
     const p = await preparar('G5a');
     const r1 = await overlap<unknown>(
       holdStudent(p.id),
@@ -199,9 +200,10 @@ describe('casos de Fable del 2d, con Postgres real', () => {
       { inOrder: true },
     );
     expect(r1.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
-    expect((await enPie(p.id)).map((b) => b.packageId)).toEqual([p.b]);
+    expect(value(r1[0])).toMatchObject({ packageId: p.b });
+    expect(await enPie(p.id)).toEqual([]);
     expect(await paquete(p.a)).toMatchObject({ expiresOn: '2026-12-28', saldo: 12 });
-    expect(await paquete(p.b)).toMatchObject({ startsOn: '2026-12-24', expiresOn: '2027-01-23', saldo: 2 });
+    expect(await paquete(p.b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28', saldo: 3 });
     await todoCuadra(p.id, el20);
 
     // Acepta primero: el de la fila se recorrió al 29 y el 24 ya no lo cubre nadie.
