@@ -81,3 +81,19 @@ export async function abrirUnaClase(page: Page, dia = 1) {
   await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}/);
   return page.url();
 }
+
+/**
+ * I10: dónde quedó el aviso de «Listo». `top` es su borde de arriba ya quieto; `centro` y `panel`, el centro del aviso
+ * y el del panel (`main`, sin el menú). En computadora, centrado: `centro` y `panel` iguales (±1) y `top` 6.
+ */
+export async function lugarDelAviso(page: Page): Promise<{ lado: string | null; top: number; centro: number; panel: number }> {
+  const aviso = page.locator('[data-aviso]');
+  await expect(aviso).toBeVisible();
+  // Se mide quieto: la animación lo mueve 16 px al salir.
+  await aviso.evaluate((a) => Promise.all(a.getAnimations().map((x) => x.finished)));
+  return aviso.evaluate((a) => {
+    const c = a.getBoundingClientRect();
+    const m = document.querySelector('main')!.getBoundingClientRect();
+    return { lado: a.getAttribute('data-aviso'), top: Math.round(c.top), centro: Math.round(c.left + c.width / 2), panel: Math.round(m.left + m.width / 2) };
+  });
+}
