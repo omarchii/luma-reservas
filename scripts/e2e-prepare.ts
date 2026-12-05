@@ -1,7 +1,7 @@
 import './_env';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
-import { asc, desc, eq, gte, lte } from 'drizzle-orm';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import sharp from 'sharp';
 
 const URL = 'pglite:./.pglite-e2e';
@@ -128,6 +128,75 @@ async function main() {
       const [clase] = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(desc(classSession.startsAt)).limit(1);
       for (const r of relleno) await book(db, { kind: 'alumna', id: r.id }, { studentId: r.id, classId: clase.id }, ahora);
     }
+
+    // El 2e-espera (tarea 13). Por ancho, Elena (la lista) y Olga (sus lugares liberados, que salen al abrir la app).
+    const { joinWaitlist } = await import('../src/lib/booking/waitlist');
+    const { cancelBooking } = await import('../src/lib/booking/cancel');
+    const { expireOffers } = await import('../src/lib/booking/clock');
+    const { waitlistEntry } = await import('../src/db/schema');
+    const candidatas: string[] = [];
+    for (const [i, fecha] of fechas.slice(0, 6).entries()) {
+      const delDia = (await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt))).map((r) => r.id);
+      const ultimoLugar2c = i === 2 || i === 3 ? delDia.at(-1) : undefined;
+      candidatas.push(...delDia.slice(1).filter((id) => id !== ultima.id && id !== ultimoLugar2c));
+    }
+    if (candidatas.length < 12) throw new Error(`Las pruebas de la lista de espera necesitan 12 clases y hay ${candidatas.length}.`);
+    // Seis llenadoras con 16 clases: reservan varias clases del mismo día (con 12 no alcanza).
+    const llenadoras = Array.from({ length: 6 }, (_, i) => otra(`lista${i + 1}@prueba.mx`, 'Lista'));
+    await db.insert(student).values(llenadoras);
+    for (const l of llenadoras) await grantPackage(db, sistema, { studentId: l.id, typeKey: '16' }, ahora);
+    const reservar = async (classId: string, n: number) => {
+      const out: { studentId: string; bookingId: string }[] = [];
+      for (const l of llenadoras.slice(0, n)) {
+        const b = await book(db, { kind: 'alumna', id: l.id }, { studentId: l.id, classId }, ahora);
+        out.push({ studentId: l.id, bookingId: b.bookingId });
+      }
+      return out;
+    };
+    const anotar = (studentId: string, classId: string) => joinWaitlist(db, { kind: 'alumna', id: studentId }, { studentId, classId }, ahora);
+    const soltarUna = (r: { studentId: string; bookingId: string }) => cancelBooking(db, { kind: 'alumna', id: r.studentId }, r, ahora);
+    // Las ofertas de prueba duran 4 horas, no 30 minutos: la corrida completa puede tardar más (C5).
+    const alargar = (studentId: string, classId: string) =>
+      db
+        .update(waitlistEntry)
+        .set({ offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) })
+        .where(and(eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.classId, classId), eq(waitlistEntry.status, 'ofrecida')));
+    const casos: Record<string, Record<string, string>> = {};
+    for (const [k, ancho] of (['cel', 'compu'] as const).entries()) {
+      const elena = otra(`espera-${ancho}@prueba.mx`, 'Elena');
+      const olga = otra(`oferta-${ancho}@prueba.mx`, 'Olga');
+      await db.insert(student).values([elena, olga]);
+      await grantPackage(db, sistema, { studentId: elena.id, typeKey: '12' }, ahora);
+      await grantPackage(db, sistema, { studentId: olga.id, typeKey: '12' }, ahora);
+      const [llena, anotada, tiempo, libre, oferta, noLoQuiero] = candidatas.slice(k * 6, k * 6 + 6);
+      // Llena: Elena se anota en la prueba.
+      await reservar(llena, 5);
+      // Anotada: Elena ya está en la lista.
+      await reservar(anotada, 5);
+      await anotar(elena.id, anotada);
+      // Se acabó el tiempo: su oferta venció y el lugar pasó a la sexta, que sigue con él apartado (la clase sigue llena).
+      const enTiempo = await reservar(tiempo, 5);
+      const fila = await anotar(elena.id, tiempo);
+      await anotar(llenadoras[5].id, tiempo);
+      await soltarUna(enTiempo[0]);
+      await db.update(waitlistEntry).set({ offerExpiresAt: new Date(ahora.getTime() - 60_000) }).where(eq(waitlistEntry.id, fila.entryId));
+      await expireOffers(db, ahora);
+      await alargar(llenadoras[5].id, tiempo);
+      // Lugar libre estando anotada: tres reservas («2 lugares», no «Último lugar», que busca otra prueba del 2c) y Elena en
+      // la fila, directo a la tabla (anotarse pide la clase llena). Faltan días: va por turnos.
+      await reservar(libre, 3);
+      await db.insert(waitlistEntry).values({ classId: libre, studentId: elena.id, createdAt: ahora, updatedAt: ahora });
+      // Olga: dos lugares liberados por turnos, sola en cada lista: «No lo quiero» y «Tomar mi lugar».
+      for (const classId of [oferta, noLoQuiero]) {
+        const r = await reservar(classId, 5);
+        await anotar(olga.id, classId);
+        await soltarUna(r[0]);
+        await alargar(olga.id, classId);
+      }
+      casos[ancho] = { llena, anotada, tiempo, libre, oferta, noLoQuiero };
+    }
+    mkdirSync('tests/e2e/.auth', { recursive: true });
+    writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
 
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });
