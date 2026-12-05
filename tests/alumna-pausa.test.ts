@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PackageView } from '@/lib/booking/decide';
 import { creditFor } from '@/lib/alumna/clase';
 import { finDePausa } from '@/lib/alumna/pausa';
-import { tuPaquete, tuPaqueteVista } from '@/lib/alumna/tu-paquete';
+import { saldoCardTexto, tuPaquete, tuPaqueteVista } from '@/lib/alumna/tu-paquete';
 
 // Dos solicitudes aceptadas por separado, una pegada a la otra: para la alumna es una sola pausa (revisión de la tarea 27, R1).
 const pegadas = [
@@ -21,7 +21,9 @@ describe('dos pausas pegadas', () => {
 
   it('el boleto dice que sigue al terminar la segunda', () => {
     const v = tuPaqueteVista(tuPaquete([pkg], new Map(), '2026-12-09', { venceAvisoDias: 5 }), '2026-12-09');
-    expect(v.sub).toBe('Sigue el 16 dic');
+    // Desde H3 la fecha va en el renglón del estado; la tarjeta del menú la sigue diciendo junto al copo.
+    expect(v.estado?.texto).toBe('En pausa · sigue el 16 dic');
+    expect(saldoCardTexto(v, false)).toMatchObject({ sub: 'Sigue el 16 dic', copo: true });
   });
 
   it('el botón apagado dice el mismo día, toque la clase la primera pausa o la segunda', () => {

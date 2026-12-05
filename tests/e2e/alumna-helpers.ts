@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export { ready, revisarAccesibilidad, visit } from './helpers';
 
@@ -81,3 +81,59 @@ export async function abrirUnaClase(page: Page, dia = 1) {
   await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}/);
   return page.url();
 }
+
+/**
+ * I10: dónde quedó el aviso de «Listo». `top` es su borde de arriba ya quieto; `centro` y `panel`, el centro del aviso
+ * y el del panel (`main`, sin el menú). En computadora, centrado: `centro` y `panel` iguales (±1) y `top` 6.
+ */
+export async function lugarDelAviso(page: Page): Promise<{ lado: string | null; top: number; centro: number; panel: number }> {
+  const aviso = page.locator('[data-aviso]');
+  await expect(aviso).toBeVisible();
+  // Se mide quieto: la animación lo mueve 16 px al salir.
+  await aviso.evaluate((a) => Promise.all(a.getAnimations().map((x) => x.finished)));
+  return aviso.evaluate((a) => {
+    const c = a.getBoundingClientRect();
+    const m = document.querySelector('main')!.getBoundingClientRect();
+    return { lado: a.getAttribute('data-aviso'), top: Math.round(c.top), centro: Math.round(c.left + c.width / 2), panel: Math.round(m.left + m.width / 2) };
+  });
+}
+
+/**
+ * H15: el aire entre el aviso de un botón que falló y los botones de junto (como `mide-errores.cjs` del diseño).
+ * `arriba`: del botón de antes al aviso; `abajo`: del aviso al botón de después. null si junto no hay botón.
+ */
+export async function aireDelError(error: Locator): Promise<{ arriba: number | null; abajo: number | null }> {
+  return error.evaluate((e) => {
+    const caja = (x: Element) => x.getBoundingClientRect();
+    const esBoton = (x: Element | null): x is Element => !!x && x.matches('button, a') && caja(x).height > 0;
+    const c = caja(e);
+    const antes = e.previousElementSibling;
+    const despues = e.nextElementSibling;
+    return {
+      arriba: esBoton(antes) ? Math.round(c.top - caja(antes).bottom) : null,
+      abajo: esBoton(despues) ? Math.round(caja(despues).top - c.bottom) : null,
+    };
+  });
+}
+
+/**
+ * I15: el aire, en px, del borde de abajo de `arriba` al borde de arriba de `abajo`. Para lo que no es un botón junto
+ * al error: el renglón de la casilla del permiso, o del error al botón que queda fuera de su grupo.
+ */
+export async function aireEntre(arriba: Locator, abajo: Locator): Promise<number> {
+  const a = await arriba.boundingBox();
+  const b = await abajo.boundingBox();
+  if (!a || !b) throw new Error('aireEntre: uno de los dos no se ve');
+  return Math.round(b.y - (a.y + a.height));
+}
+
+/** Las alumnas del 2d (scripts/e2e-prepare.ts, tareas 12 y 17). Su sesión la guarda mis-clases.alumna.setup.ts. */
+export const auth2d = (nombre: string) => `tests/e2e/.auth/2d-${nombre}.json`;
+/** Una por ancho (`<nombre>-cel` y `<nombre>-compu`). La tarea 17 suma las suyas. */
+const POR_ANCHO_2D = ['misclases'];
+/** Una sola, para los dos anchos. La tarea 17 suma las suyas. */
+const UNA_2D: string[] = [];
+export const CORREOS_2D: Record<string, string> = Object.fromEntries([
+  ...POR_ANCHO_2D.flatMap((n) => ['cel', 'compu'].map((a) => [auth2d(`${n}-${a}`), `${n}-${a}@prueba.mx`])),
+  ...UNA_2D.map((n) => [auth2d(n), `${n}@prueba.mx`]),
+]);

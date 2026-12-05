@@ -1,5 +1,5 @@
 import { ArrowLeftRight, Clock } from 'lucide-react';
-import { Copo } from '../copo';
+import { Copo } from '@/components/alumna/copo';
 import type { BookingRules } from '@/lib/booking/rules';
 
 /** Las tres notas de Paquetes, en una tarjeta. Los números salen de las reglas, con sus casos en cero. */
