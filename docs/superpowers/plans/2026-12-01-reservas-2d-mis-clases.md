@@ -7620,6 +7620,37 @@ git commit -m "Alumnas: el copo nuevo de seis brazos (H16) en lugar del de lucid
 
 ---
 
+### Tarea 29: la pausa mueve la fila (decidido por el usuario el 2026-12-04)
+
+Viene de la duda 1 de los casos de Fable (`tests/casos-fable-2d.test.ts`, el único `it.todo`) y del menor «Con una pausa del primero que alcanza al de la fila…». Solo servidor (Opus en high); sin migración y sin pantalla nueva.
+
+**El caso.** A vence el 23; B espera en fila detrás de A. Reserva el 24 con B (hoy B empieza el 24). Se acepta una pausa de A del 22 al 26. Hoy: la clase del 24 se queda, B empieza el 24, a media pausa, y con B puede seguir reservando en los días de la pausa.
+
+**La regla («si se mueve una se mueve la otra»).** Al aceptarse la pausa de A:
+
+1. A vence el 28 (23 + 5 días), como hoy.
+2. Sus reservas en pie de los días de la pausa se cancelan y la clase regresa **al paquete con el que la reservó**, sea cual sea (la del 24 regresa a B; antes solo se cancelaban las de A). Así queda igual que la lista de espera, de la que ya salía en esos días con cualquier paquete.
+3. Cada reserva de un paquete que espera en fila detrás de A (directo o más atrás, por `followsId`) que ya no cabe en su paquete porque cae dentro del vencimiento nuevo del de adelante (el 27 o el 28) **pasa al de adelante**, si ese la puede tomar: con clases, si le quedan; Ilimitado, si ese día lo tiene libre (el tope del día es por alumna). Va en el orden de las clases y elige como `pickPackage`, pero solo entre los paquetes de adelante en su fila. El de la fila +1 (`pausa`), el de adelante −1 (`reserva`) y la reserva cambia de `packageId`. Si ninguno de adelante la puede tomar, se queda en su paquete y ese empieza ese día (la fila lo jala, como hoy).
+4. Al final `acomodarFila`: B queda del 29 (el día siguiente al vencimiento nuevo de A) a su vigencia; C detrás de B se recorre también, y sus reservas que caen dentro del vencimiento nuevo de B pasan a B por el mismo paso 3 (se recorre la fila de adelante hacia atrás, acomodándola antes de cada nivel).
+
+La idea: después de aceptarla, cada reserva queda con el paquete con el que la habría tomado si la pausa hubiera llegado antes. Aceptar y reservar a la vez da lo mismo en los dos órdenes.
+
+**Orillas.**
+- **A sin clases al aceptar:** B ya empezó (la fila arranca el día que se le acaban, regla 1; la invariante 4 lo exige), así que no hay nadie en fila detrás de A: no se mueve nada. Sus clases de B en los días de la pausa sí se cancelan (paso 2) y, como B corre, puede volver a reservarlas con B, igual que la lista de espera hoy.
+- **La que se pasa a A le gasta su última clase:** A se queda sin clases y, por la regla 1, B empieza ese día (el de aceptar), no el 29: es lo mismo que si la pausa hubiera llegado antes y ella reservara esa clase con A. Se le dice al usuario para que lo confirme.
+- **Ilimitado:** A Ilimitado toma la clase si ese día no tiene ya la suya (su movimiento queda en 0); B Ilimitado regresa 0 y A con clases gasta una (es el paquete que tocaría al reservar ese día).
+- **Ofertas de la lista de espera** que caen en el rango nuevo de A: una oferta no guarda paquete; al tomarla se elige con `pickPackage` sobre las reservas ya movidas (`tomarApartados` / `apartadosPorPaquete` cuentan primero las reservas, luego las ofertas en orden), así que se le cuenta a A si le alcanza. Si A no puede (Ilimitado con el día ya usado) y B ya no cubre ese día, al tomarla sale «sin clase» y el lugar pasa a la siguiente, como cualquier oferta que ya no puede tomar. Las de los días de la pausa se retiran, como hoy.
+- **El reloj al terminar la pausa** (`acomodarTrasPausas`): no mueve nada; la fila ya quedó con el vencimiento de A.
+- **Quitar la pausa después:** A regresa (`liftPreview`), pero nunca antes de su última clase en pie (`topeAlQuitar`), y las que pasaron a A ya cuentan ahí; `acomodarFila` regresa a B detrás de A. Las que pasaron a A se quedan con A. Las canceladas no vuelven.
+- **«Ver movimientos»:** el `reserva` que no es el primer movimiento de su reserva es el lado que tomó una clase movida («Tu pausa pasó una clase a este paquete», −1); el `pausa` de una reserva que ya es de otro paquete es el lado que la soltó («Tu pausa pasó una clase a tu otro paquete», +1 en tierra). Los textos son nuevos: confirmarlos con el usuario.
+- **Congelar:** lo que regresaría (y lo que regresó) cuenta las clases de esos días de cualquiera de sus paquetes, como el paso 2.
+
+**Bloqueos.** En la misma transacción de `resolveFreeze`: las clases antes que la alumna. Se bloquean, además de las de esos días (de cualquier paquete) y las de sus listas, las de sus reservas en pie que todavía no empiezan de los paquetes en fila; con la alumna bloqueada se vuelven a leer y, si apareció una en una clase sin bloquear, `LockSetChanged` y se vuelve a empezar. Mover una reserva la escribe con la condición `status = 'reservada'` y `packageId` del de la fila: si `cancelClass` la tocó antes, no se mueve.
+
+**Cómo.** `pickPackage` recibe opcional el conjunto de paquetes entre los que elige (el tope del Ilimitado sigue contando todos). `pasarAlDeAdelante(tx, actor, studentId, packageId, rules, now)` en `fila.ts` hace los pasos 3 y 4. `resolveFreeze` cancela las de cualquier paquete y lo llama. `movimientos.ts` y `congelar.ts` con lo de arriba. Pruebas primero: `tests/booking-pausa-fila.test.ts` (el caso exacto, A sin clases, A con su última clase, Ilimitado de cada lado, la cadena A→B→C, quitar la pausa, el reloj, la oferta, con `invariantesReservas` tras cada una), la duda 1 de Fable como prueba, «Ver movimientos» y Congelar; con Postgres real, aceptar la pausa contra reservar y contra cambiar de clase con B, en los dos órdenes. Spec 2A (reglas 1 y 8) y «Avance de la ejecución».
+
+---
+
 ### Task 12: Mis clases, en celular y en computadora
 
 **Antes de empezar:**
