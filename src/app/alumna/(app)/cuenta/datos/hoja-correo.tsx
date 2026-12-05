@@ -9,6 +9,7 @@ import { ASinInternet } from '@/components/alumna/button-error';
 import { ACodeInput } from '@/components/alumna/code-input';
 import { ET } from '@/components/alumna/et';
 import { AField } from '@/components/alumna/field';
+import { CorreoEntero } from '@/components/alumna/correo-entero';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink, aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
@@ -49,31 +50,10 @@ export function HojaCorreo({ open, actual, waTomado, onClose, onListo }: Props) 
   );
 }
 
-/**
- * Un correo dentro de una frase: se parte antes de la arroba (como el renglón «Correo» de Mis datos) y, si aun así no
- * cabe, donde haga falta. Sin esto un correo largo sacaba la hoja de su ancho (caso 19 de Fable, 2026-12-05).
- */
-function Correo({ correo, className }: { correo: string; className?: string }) {
-  const i = correo.lastIndexOf('@');
-  return (
-    <span className={cn('[overflow-wrap:anywhere]', className)}>
-      {i > 0 ? (
-        <>
-          {correo.slice(0, i)}
-          <wbr />
-          {correo.slice(i)}
-        </>
-      ) : (
-        correo
-      )}
-    </span>
-  );
-}
-
 function Mientras({ actual, className }: { actual: string; className?: string }) {
   return (
     <p className={className}>
-      Mientras, sigues entrando con <Correo correo={actual} className="font-medium text-ink" />.
+      Mientras, sigues entrando con <CorreoEntero correo={actual} fin="." className="font-medium text-ink" />
     </p>
   );
 }
@@ -224,7 +204,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
         title="Escribe tu código."
         lead={
           <>
-            Lo mandamos a <Correo correo={nuevo} />. Se confirma solo al sexto número.
+            Lo mandamos a <CorreoEntero correo={nuevo} fin="." /> Se confirma solo al sexto número.
           </>
         }
       />

@@ -260,6 +260,55 @@ test('con un correo largo, el aviso de «Listo», la hoja del código y Mis dato
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
+// Revisión del 2026-12-05 al arreglo del caso 19: un correo normal no se parte. Si no cabe al final del renglón, baja
+// entero al siguiente (como `correo-cel` del dibujo); solo uno que no cabe en un renglón se parte, antes de la arroba si
+// se puede. Se mira en la hoja del código («Lo mandamos a…»), el aviso de «Listo» y «Mientras, sigues entrando con…»;
+// en el renglón «Correo» de Mis datos, que va solo o partido justo antes de la arroba.
+test('un correo normal se queda entero, en un solo renglón, en la hoja del código, el aviso, «Mientras…» y Mis datos', async ({ page }) => {
+  await alumnaLista(page, 'casos-entero');
+  await visit(page, '/cuenta/datos');
+  // Los mismos largos en los dos anchos; en computadora cambia la primera letra (cada correo es de una sola cuenta).
+  const comun = (c: string) => (esComputadora(page) ? `x${c.slice(1)}` : c);
+  /** El texto de `l`, renglón por renglón (cada letra con su altura en la pantalla). */
+  const lineas = (l: Locator) =>
+    l.evaluate((e) => {
+      const out = new Map<number, string>();
+      const textos = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      const r = document.createRange();
+      for (let t = textos.nextNode(); t; t = textos.nextNode()) {
+        for (let i = 0; i < (t.textContent ?? '').length; i++) {
+          r.setStart(t, i);
+          r.setEnd(t, i + 1);
+          const top = Math.round(r.getBoundingClientRect().top);
+          out.set(top, (out.get(top) ?? '') + t.textContent![i]);
+        }
+      }
+      return [...out.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+    });
+  const renglones = async (l: Locator) => (await lineas(l)).length;
+  for (const correo of ['sofia.martinez@gmail.com', 'valeria.hernandez@icloud.com', 'karla.rdz@yahoo.com.mx'].map(comun)) {
+    await pedirCambio(page, correo);
+    const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
+    await expect(codigo.getByText(`Lo mandamos a ${correo}. Se confirma solo al sexto número.`)).toBeVisible();
+    expect.soft(await renglones(codigo.getByText(correo, { exact: true })), `«Lo mandamos a…» con ${correo}`).toBe(1);
+    await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
+    await expect(aviso(page).filter({ hasText: correo })).toBeVisible();
+    expect.soft(await renglones(aviso(page).getByText(correo, { exact: true })), `el aviso con ${correo}`).toBe(1);
+    await expect(tusDatos(page).getByText(correo, { exact: true })).toBeVisible();
+    // En Mis datos el correo va solo en su renglón: en celular, si no cabe junto a «Cambiar», se parte justo antes de la
+    // arroba (mas-2f.css), nunca a la mitad.
+    const enDatos = await lineas(tusDatos(page).getByText(correo, { exact: true }));
+    expect.soft(enDatos.length === 1 || (enDatos.length === 2 && enDatos[1].startsWith('@')), `Mis datos con ${correo}: ${enDatos.join(' | ')}`).toBe(true);
+    // «Mientras, sigues entrando con…», ya con este correo.
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu correo nuevo' });
+    await expect(hoja.getByText(`Mientras, sigues entrando con ${correo}.`)).toBeVisible();
+    expect.soft(await renglones(hoja.getByText(correo, { exact: true })), `«Mientras…» con ${correo}`).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+});
+
 // Caso 19b. Con el código agotado toca «Enviarme otro código»: el botón desaparece y el foco vuelve a las casillas para
 // escribir el nuevo. Rompía (arreglado el 2026-12-05): el foco llegaba a las casillas y unos 10 ms después lo recogía la
 // hoja entera (al quitarse el botón que lo tenía, Base UI lo reclama): con teclado había que tabular y en celular no se
@@ -513,11 +562,22 @@ test('el aviso de «Listo» se queda mientras el cursor o el foco están en él,
     });
   }
 
-  await test.step('con el foco en su ✕ no se va; al salir el foco, sí', async () => {
+  await test.step('con el foco en su ✕ no se va, tampoco si se cambia de app; al salir el foco, sí', async () => {
     await guardarNombre('Renata Foco');
-    await aviso(page).getByRole('button', { name: 'Cerrar el aviso' }).focus();
+    const equis = aviso(page).getByRole('button', { name: 'Cerrar el aviso' });
+    await equis.focus();
+    // Cambia de app con el foco en la ✕: la ventana pierde el foco (un `focusout` sin `relatedTarget` y la página sin
+    // foco). La pausa sigue: al regresar, el foco vuelve a la ✕ y el aviso sigue ahí.
+    await equis.evaluate((e) => {
+      Object.defineProperty(document, 'hasFocus', { value: () => false, configurable: true });
+      e.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    });
     await page.waitForTimeout(AVISO_DURA_MS + 1000);
     await expect(aviso(page)).toBeVisible();
+    await equis.evaluate(() => {
+      delete (document as unknown as { hasFocus?: unknown }).hasFocus;
+    });
+    await expect(equis).toBeFocused();
     await page.getByRole('button', { name: 'Cambiar celular' }).focus();
     await expect(aviso(page)).toHaveCount(0, { timeout: AVISO_DURA_MS + 2000 });
   });
@@ -569,6 +629,10 @@ test('si el siguiente guardado falla, no se queda arriba el «Listo» del anteri
   await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla derecha y hombro');
   await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
   await context.setOffline(true);
+  // El «Listo» de antes sigue a la vista justo antes de guardar (si se hubiera ido solo, esta prueba no probaría nada).
+  // En computadora ya se quitó al volver a abrir la ventana de Tu salud: eso es parte del arreglo.
+  if (esComputadora(page)) await expect(aviso(page)).toHaveCount(0);
+  else await expect(aviso(page).filter({ hasText: GUARDADA })).toBeVisible();
   await tuSalud.getByRole('button', { name: 'Guardar' }).click();
   await expect(tuSalud.locator('#salud-falla')).toBeVisible();
   await context.setOffline(false);

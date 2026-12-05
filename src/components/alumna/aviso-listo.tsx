@@ -1,7 +1,8 @@
 'use client';
 
 import { Check, X } from 'lucide-react';
-import { Fragment, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { conCorreos } from '@/components/alumna/correo-entero';
 import { cn } from '@/lib/utils';
 
 /** `n` cambia con cada aviso: si sale el mismo texto dos veces, se vuelve a animar. */
@@ -33,7 +34,9 @@ export const AVISO_DURA_MS = 6000;
  * `onClose`, el mismo de la ✕, así que vale para todos los que lo usan (también Mis clases) sin cambiar cómo se llama.
  * Mientras el cursor está encima o el foco está dentro, la cuenta se pausa y sigue al salir (WCAG 2.2.1). La ✕ lo
  * cierra antes. Al irse solo, sube o baja 16 px y se desvanece; con «reducir movimiento», se quita sin animarse.
- * El texto parte palabras largas (un correo largo) para no pasar sobre la ✕ ni salirse de la tarjeta (caso 19).
+ * Si la ventana entera pierde el foco (cambia de app con el foco en la ✕), la pausa sigue: el foco vuelve ahí al regresar.
+ * Un correo en el texto baja entero si cabe y solo se parte si no cabe en un renglón (`conCorreos`, caso 19): no pasa
+ * sobre la ✕ ni se sale de la tarjeta.
  */
 export function AvisoListo({ aviso, onClose, centrado = false }: { aviso: Aviso | null; onClose: () => void; centrado?: boolean }) {
   return (
@@ -43,21 +46,6 @@ export function AvisoListo({ aviso, onClose, centrado = false }: { aviso: Aviso 
       {aviso ? <Tarjeta key={aviso.n} aviso={aviso} onClose={onClose} centrado={centrado} /> : null}
     </div>
   );
-}
-
-/** Un correo en el texto se parte primero antes de la arroba, como en Mis datos («se parte antes de la arroba», mas-2f.css). */
-function conCorte(texto: string): ReactNode {
-  const partes = texto.split('@');
-  return partes.map((p, i) => (
-    <Fragment key={i}>
-      {i > 0 ? (
-        <>
-          <wbr />@
-        </>
-      ) : null}
-      {p}
-    </Fragment>
-  ));
 }
 
 /** Una por aviso (`key` es su `n`): cada aviso nuevo empieza su cuenta de cero. */
@@ -88,6 +76,8 @@ function Tarjeta({ aviso, onClose, centrado }: { aviso: Aviso; onClose: () => vo
       onPointerLeave={() => setEncima(false)}
       onFocus={() => setFoco(true)}
       onBlur={(e) => {
+        // Sin `relatedTarget` y sin foco en la página: se fue a otra app o pestaña, no salió del aviso.
+        if (e.relatedTarget === null && !document.hasFocus()) return;
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFoco(false);
       }}
       onAnimationEnd={(e) => {
@@ -108,7 +98,7 @@ function Tarjeta({ aviso, onClose, centrado }: { aviso: Aviso; onClose: () => vo
     >
       {/* `.d2-av>.ic`: 20 px con el trazo de 2 de `.ln .ic` (el de Lucide). */}
       <Check aria-hidden className="size-5 shrink-0" />
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{conCorte(aviso.texto)}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{conCorreos(aviso.texto)}</span>
       <button
         type="button"
         aria-label="Cerrar el aviso"
