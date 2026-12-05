@@ -1960,7 +1960,7 @@ Siguen la numeración de «Lecturas de este plan». Si el usuario lo ve distinto
 26. **La ✕ y «dos a la vez»** (G10, G11): el aviso al abrir la app enseña primero el que vence antes (`loadOfertasAviso` ya los da en ese orden). La ✕ no suelta nada: se recuerda en el aparato por oferta (`sessionStorage`, `luma-oferta-cerrada:<fila>:<vence>`, dentro de `try/catch`; si no se puede guardar, sale otra vez) y sale la siguiente. **La ✕ de la ventana de la página de la clase también la recuerda** (`recordarCerrada`, exportada de `oferta-aviso.tsx`): el aviso del layout no se vuelve a pintar al navegar y la abriría otra vez al llegar al horario (B4). El aviso del layout tampoco enseña una oferta cuya hora ya pasó con la hora del servidor (su lista puede ser de la primera carga). No sale en las páginas de una clase (`/clase/…`: si es la de su oferta, la pinta la página; si es otra, dos ventanas una sobre otra no se entienden) ni en Mis clases (`/mis-clases`: ahí está su tarjeta arriba de todo, G14). Mientras la oferta siga en pie, en Reservar (`HorarioConCuenta`) queda un renglón arriba del horario con su contador y «Verlo» (a `/clase/<id>`), salvo en la clase de esa misma oferta. El renglón sale solo después de la ✕ (como el dibujo: con la ventana abierta encima, el lector de pantalla lo encontraría al cerrarla) o en una página de clase, donde la ventana del layout no sale. «No lo quiero» en la página de la clase la regresa al horario de ese día (el aviso «se va», `OPC.oferta`), no a Elegir lugar del lugar que acaba de soltar (C3).
 27. **«Otras clases de hoy con lugar»**: con una clase de otro día, «Otras clases de ese día con lugar» (no está dibujado).
 28. **Lo que le cuesta tomarlo** va en texto plano: el dibujo pone en negritas «te quedan 5», «última clase» e «Ilimitado», pero la frase viene armada del servidor (`oferta.usa`). Se anota en la fidelidad (tarea 13).
-29. **Los títulos con palabra en tierra** («Esta clase está *llena.*», «Se acabó el *tiempo.*»): la última palabra va en `<em>` con `text-em not-italic` (`.t2 em` de la línea: `--l-c-tit-ac`).
+29. **La última palabra del título** («Esta clase está *llena.*», «Se acabó el *tiempo.*»): va en `<em>` con `not-italic`, derecha y en carbón como el resto del título (`.t2 em` de la línea usa `--l-c-tit-ac`, que vale `#2c2c2c`; los títulos van completos en carbón, `LINEA-DE-DIRECCION.md`). No va en tierra (corregido en la tarea 10, 2026-12-05).
 30. **Los errores** van bajo su botón con `AButtonError` (ícono y letra en tierra, sin caja). Sin internet (la acción no llegó), el texto del dibujo («No pudimos anotarte. Revisa tu internet e inténtalo otra vez.»); si el servidor contestó un error, su texto.
 31. **`loadEspera` no lee el horario cuando la clase tiene lugar** (C4): Elegir lugar es el camino que más se usa. Con `nada` o `tiempo` y lugar libre, `porQueNoSeAnota` ya da «todavía tiene lugar» y la página va a Elegir lugar: no se calculan «otras» (`loadHorario`).
 32. **Ligas dentro de un texto** («Ver paquetes» en el renglón de lo que le cuesta): `aInlineLink` de `text-link.tsx` (decisión del 2026-12-02), no clases a mano.
@@ -3402,6 +3402,7 @@ import {
   TITULO_NO_SE_PUDO,
   TITULO_OFERTA,
   TITULO_TIEMPO,
+  VER_PAQUETES,
   YA_TOMADO,
   claseHref,
   frases,
@@ -3518,7 +3519,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
           {tiempo && o.oferta.sinClase ? (
             <>
               {verHorario('primary')}
-              <SinClaseRenglon texto={SIN_CLASE_OTRA_VEZ} paquetes={o.oferta.paquetes} />
+              <SinClaseRenglon texto={SIN_CLASE_OTRA_VEZ} accion={o.oferta.paquetes ? VER_PAQUETES : null} />
             </>
           ) : tiempo ? (
             <>

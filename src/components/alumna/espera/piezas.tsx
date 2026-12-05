@@ -4,6 +4,8 @@ import { aButton } from '@/components/alumna/button';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { claseHref, type Linea, type Titulo } from '@/lib/alumna/espera-textos';
+import type { CreditAccion } from '@/lib/alumna/clase';
+import { fijaN } from '@/lib/alumna/fechas';
 import type { ClassView, CoachView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
@@ -110,14 +112,18 @@ export function OtrasClases({ otras, coaches, hoy, coach, className }: { otras: 
   );
 }
 
-/** La frase de por qué no, con «Ver paquetes» al lado (`.ap-r`): el mismo acomodo del botón apagado de Elegir lugar. */
-export function SinClaseRenglon({ texto, paquetes }: { texto: string; paquetes: boolean }) {
+/**
+ * La frase de por qué no, con su botón al lado (`.ap-r`): el mismo acomodo del botón apagado de Elegir lugar. El botón es
+ * la acción de Elegir lugar (`Clase.credit.accion`: «Ver paquetes» o, con el paquete en pausa, «Quitar la pausa»,
+ * decisión del 2026-12-05); en la ventana de la oferta, `VER_PAQUETES` si `oferta.paquetes`. Sin acción, solo la frase.
+ */
+export function SinClaseRenglon({ texto, accion }: { texto: string; accion: CreditAccion | null }) {
   return (
     <div className="ap-r mt-1 flex w-full items-center justify-between gap-3 text-left">
-      <span className="text-sm leading-[1.45] text-(--a-txt2) [text-wrap:balance]">{texto}</span>
-      {paquetes ? (
-        <Link href="/paquetes" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
-          Ver paquetes
+      <span className="text-sm leading-[1.45] text-(--a-txt2) [text-wrap:balance]">{fijaN(texto)}</span>
+      {accion ? (
+        <Link href={accion.href} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
+          {accion.label}
         </Link>
       ) : null}
     </div>

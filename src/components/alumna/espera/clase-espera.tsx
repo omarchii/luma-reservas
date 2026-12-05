@@ -46,9 +46,8 @@ import { Frases, IconoCirculo, Lineas, OtrasClases, SinClaseRenglon, TituloE } f
 type Props = { espera: Espera; clase: Clase; pantalla: Exclude<PantallaEspera, 'ofrecida'>; momento: MomentoLista };
 
 /** Anotarse y salir, en la hoja y en la columna (lecturas 16, 21, 25 y 30). */
-function useLista(espera: Espera, clase: Clase) {
+function useLista(espera: Espera, clase: Clase, coach: string | null) {
   const router = useRouter();
-  const [coach] = useHorarioParam('coach');
   const [pending, start] = useTransition();
   const [accion, setAccion] = useState<'anotar' | 'salir' | null>(null);
   const [error, setError] = useState<{ en: 'anotar' | 'salir'; texto: string } | null>(null);
@@ -90,14 +89,15 @@ type Partes = { icono: ReactNode; titulo: ReactNode; lead: ReactNode | null; cue
  * Lo que pinta cada pantalla (`vLlena`, `vEnLista` y `vTiempo` de mas-2e.js). `caja`: en computadora, los renglones van
  * en el recuadro blanco; `otrasCls`, el ajuste de «Otras clases» en la columna (`.pc-rail .e2-o`).
  */
-function usePartes({ espera, clase, pantalla, momento }: Props, caja: boolean, otrasCls?: string): Partes {
-  const l = useLista(espera, clase);
-  const [coach] = useHorarioParam('coach');
+function usePartes({ espera, clase, pantalla, momento }: Props, coach: string | null, caja: boolean, otrasCls?: string): Partes {
+  const l = useLista(espera, clase, coach);
   const errorId = useId();
   const horario = horarioHref(clase.date, coach);
   const hoy = clase.day.tag === 'HOY';
-  const sinClase = clase.credit.kind === 'sin';
-  const paquetes = clase.credit.kind === 'sin' && clase.credit.paquetes;
+  // Junto a la frase de por qué no, la acción de Elegir lugar: «Ver paquetes» o, en pausa, «Quitar la pausa» (2026-12-05).
+  const accion = clase.credit.kind === 'sin' ? clase.credit.accion : null;
+  // «Se acabó el tiempo» dice «para anotarte otra vez» si no tiene clase; con la pausa, la frase de la pausa (la del servidor).
+  const otraVez = clase.credit.kind === 'sin' && clase.credit.reason !== 'pausa';
   const anotando = l.pending && l.accion === 'anotar';
   const saliendo = l.pending && l.accion === 'salir';
   const fallo = (en: 'anotar' | 'salir') => l.error?.en === en;
@@ -137,7 +137,7 @@ function usePartes({ espera, clase, pantalla, momento }: Props, caja: boolean, o
             <Link href={horario} className={aButton({ block: true })}>
               Ver el horario
             </Link>
-            <SinClaseRenglon texto={sinClase ? SIN_CLASE_OTRA_VEZ : espera.noPuedeAnotarse} paquetes={paquetes} />
+            <SinClaseRenglon texto={otraVez ? SIN_CLASE_OTRA_VEZ : espera.noPuedeAnotarse} accion={accion} />
           </>
         ) : (
           <>
@@ -170,7 +170,7 @@ function usePartes({ espera, clase, pantalla, momento }: Props, caja: boolean, o
           <AButton block disabled>
             Anotarme en la lista de espera
           </AButton>
-          <SinClaseRenglon texto={espera.noPuedeAnotarse} paquetes={paquetes} />
+          <SinClaseRenglon texto={espera.noPuedeAnotarse} accion={accion} />
         </>
       ) : (
         <>
@@ -186,8 +186,8 @@ function usePartes({ espera, clase, pantalla, momento }: Props, caja: boolean, o
 /** Computadora: la columna derecha (`hoja2e` con `S.pc` de mas-2e.js), como la clase que ya no se puede reservar. */
 export function EsperaRail(props: Props) {
   const { clase } = props;
-  const p = usePartes(props, true, '-mt-1');
   const [coach] = useHorarioParam('coach');
+  const p = usePartes(props, coach, true, '-mt-1');
   // Como Elegir lugar: al abrir (o al pasar de una pantalla a otra), el foco va al título.
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => titulo.current?.focus(), [props.pantalla, props.momento]);
@@ -230,7 +230,7 @@ export function EsperaHoja(props: Props) {
   const desktop = useDesktop();
   const router = useRouter();
   const [coach] = useHorarioParam('coach');
-  const p = usePartes(props, false);
+  const p = usePartes(props, coach, false);
   return (
     <ASheet open={desktop === false} onClose={() => router.push(horarioHref(clase.date, coach))}>
       {/* Con otra `key` el encabezado se vuelve a montar y se lleva el foco: al anotarse o salir cambia de pantalla sin cerrar la hoja. */}

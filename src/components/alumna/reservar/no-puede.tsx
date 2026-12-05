@@ -1,10 +1,10 @@
 import { Calendar, Check, Clock, Users, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
+import { IconoCirculo } from '@/components/alumna/espera/piezas';
 import type { Clase, Razon } from '@/lib/alumna/clase';
 import { laOLas, weekdayDateLabel } from '@/lib/alumna/fechas';
 import { timeLabel } from '@/lib/booking/time';
-import { cn } from '@/lib/utils';
 
 type Texto = { icono: LucideIcon; titulo: string; lead: string[]; boton: string; mia?: boolean };
 
@@ -22,20 +22,17 @@ export function noPuedeTexto(c: Pick<Clase, 'razon' | 'time' | 'mine' | 'abreEl'
     case 'abre':
       return { icono: Calendar, titulo: 'Todavía no se puede reservar.', lead: [`Esta clase se abre el ${weekdayDateLabel(c.abreEl!)}.`, 'Vuelve ese día.'], boton: 'Ver el horario' };
     case 'llena':
-      // Lectura 28: hasta la tarea 10 del 2e-espera, que la cambia por la lista de espera.
+      // Lectura 28. Desde la tarea 10 del 2e-espera la clase llena abre su lista de espera; aquí solo cae todavía la que
+      // tiene su lugar apartado (`ofrecida`), hasta que la tarea 11 pinte «Se liberó tu lugar».
       return { icono: Users, titulo: 'Esta clase está llena.', lead: ['Elige otra hora.'], boton: 'Ver el horario' };
     default:
       return { icono: Calendar, titulo: 'Esa clase ya no está en el horario.', lead: ['El estudio la quitó o la cambió de hora.', 'Mira cómo quedó.'], boton: 'Ver el horario' };
   }
 }
 
+/** El ícono en círculo (`.np-i`), la misma pieza de la lista de espera; con «Ya tienes lugar», en carbón. */
 export function NoPuedeIcono({ t }: { t: Texto }) {
-  const Icon = t.icono;
-  return (
-    <span aria-hidden className={cn('grid size-14 shrink-0 place-items-center rounded-full shadow-(--a-card-shadow)', t.mia ? 'bg-ink text-background' : 'bg-(--a-card) text-ink')}>
-      <Icon className="size-6" strokeWidth={1.6} />
-    </span>
-  );
+  return <IconoCirculo icon={t.icono} oscuro={t.mia} />;
 }
 
 /** Cada frase en su renglón; el espacio antes de un número no parte el renglón (NBSP escapado). */

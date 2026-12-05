@@ -66,7 +66,7 @@ export function momentoLista(q: { anotada?: string | null; aviso?: string | null
   return 'vuelve';
 }
 
-/** Un título del dibujo: lo de antes y la última palabra, que va en tierra (lectura 29). */
+/** Un título del dibujo: lo de antes y la última palabra, que va en `<em>` derecha y en carbón, como el título (lectura 29). */
 export type Titulo = { antes: string; enfasis: string };
 
 const TITULOS_LISTA: Record<MomentoLista, Titulo & { lead: string[]; palomita: boolean }> = {
@@ -128,6 +128,8 @@ export function frases(texto: string): string[] {
 
 export const TIEMPO_TEXTO = 'Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.';
 export const SIN_CLASE_OTRA_VEZ = 'Para anotarte otra vez necesitas tener una clase disponible para ese día.';
+/** «Ver paquetes» junto a la frase de por qué no (`SinClaseRenglon`), para la ventana de la oferta (tarea 11), que no trae `Clase.credit`. */
+export const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
 /** Lectura 14 del plan; el texto es el del dibujo (G9). */
 export const SIN_CLASE_AL_TOMAR = 'Ya no tienes una clase disponible para ese día. El lugar pasó a quien seguía en la lista.';
 /** G18. */

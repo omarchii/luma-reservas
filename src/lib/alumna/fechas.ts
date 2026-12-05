@@ -6,6 +6,13 @@ import { MONTHS, weekdayOf } from '@/lib/booking/time';
 
 /* Los nombres de meses y días viven aquí y en ningún otro lado. Sin `db` ni `drizzle`: se puede importar desde el navegador. */
 
+/**
+ * Que el renglón no se parta entre un número y la palabra de antes («miércoles 2», «las 8:00») ni entre la hora y su
+ * AM o PM («8:00 AM»): esos espacios pasan a ser de los que no parten el renglón. Lo usan las frases del botón apagado
+ * (Elegir lugar y la lista de espera).
+ */
+export const fijaN = (t: string) => t.replace(/ (\d|[AP]M\b)/g, '\u00a0$1');
+
 export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 /** Mis datos › Cumpleaños: "1995-03-14" → "14 de marzo" (spec, lectura 2: día y mes). */
