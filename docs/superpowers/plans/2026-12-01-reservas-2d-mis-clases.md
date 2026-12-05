@@ -48,7 +48,7 @@
 | 23 La clase de cada sello y de la meta (H11, H12) | Hecha y revisada; prueba cruzada de la revisión | `15d2c04`, `aa5d18b` |
 | 24 Lecturas y textos de Mis clases | Hecha y revisada; arreglos de la revisión | `0c1d9c8`, `b085c79` |
 | 25 Revisión del servidor (18 a 24) | Hecha (2026-12-04): la lista de control completa en verde, sin críticos; el caso que quedó abierto (quitar la pausa con una clase después) lo decidió el usuario y está hecho (abajo) | `592441b`, `b0bfd1e` |
-| Unir el 2c (16 a 27) y traerlo | Espera el OK del usuario en el 2c | — |
+| Unir el 2c (16 a 27) y traerlo | Hecho: el 2c se unió a reservas-2 en `b248a9e` y se trajo aquí (2026-12-04), con tres pruebas del 2c al día con la fila y la pausa única | `7d00d6f` |
 | 26 a 28 H3, errores con aire, copo | Por hacer después de unir el 2c | — |
 | 12 a 17 Pantallas | Pasos escritos el 2026-12-04 con el dibujo; por hacer (Sonnet en medium) | — |
 
@@ -103,6 +103,8 @@ Lo que cambió respecto al texto de las tareas (además de «Cambios al acuerdo�
 **Caso de la revisión de la 25 (viene de la 19), decidido por el usuario el 2026-12-04: opción 1, el tope.** Hecho en `b0bfd1e`: `liftFreeze` deja el vencimiento nuevo en el de `liftPreview`, pero nunca antes de la fecha de la última clase en pie de ese paquete (`ultimaClaseEnPie`: reservada, tomada o falta, como la fila; las canceladas no cuentan) ni después del vencimiento con la pausa puesta; va en la misma transacción, con la alumna bloqueada, y la fila se acomoda después. `venceSiQuita` lleva el mismo tope (mismo cargador y `liftPreview(…, tope)`), así que la ventana de H6 y el aviso dicen la fecha que se guarda. En el ejemplo de abajo vence el 14, no el 12. La spec 2A (regla 8, «Quitar la pausa») ya lo dice. Sin pantalla nueva. El caso como se planteó: quitar la pausa puede dejar una clase ya reservada después del vencimiento nuevo (A vence el 11, pausa del 8 al 12 → vence el 16; reserva el 14 con A; la quita el 9 → A vuelve al 12 y la clase del 14 sigue con A; si la cancela a tiempo, regresa a un paquete vencido). La spec no lo dice. Salidas: (1) tope: el vencimiento nuevo nunca antes de su última clase en pie, como la fila (costo bajo, sin pantalla nueva); (2) no dejarla quitar y decírselo (estado nuevo en la ventana de H6, dibujo de Fable); (3) pasar esas clases al paquete que toque (alto: saldo, movimientos, avisos); (4) dejarlo.
 
 **Spec 2A al día con la semana del horario:** la semana va por páginas de 7 días desde hoy («Del 4 al 10»), no de lunes a sábado (lectura 29); quedó escrito al traer `reservas-2` en `7d00d6f`.
+
+Menor, de la revisión del tope (sin hacer, para notar): una oferta de la lista de espera abierta para una clase después del vencimiento con tope no se vuelve a revisar al quitar la pausa; al aceptarla le sale «sin clase» y el lugar pasa a la siguiente. Ya pasaba antes del tope. La ventana de H6 puede enseñar una fecha que cambia si reserva en otra pestaña antes de confirmar; el aviso de «Listo» dice la que se guardó.
 
 Menores que quedan (para la fidelidad de la 17 o para el usuario):
 
