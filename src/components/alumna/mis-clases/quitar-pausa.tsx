@@ -31,7 +31,7 @@ function ConFecha({ texto, fecha }: { texto: string; fecha: string }) {
  * H6 (`hojaQP` de mas-2d.js, clases `.hoja.qp-h.d2-ca` y `.d2-qpb` de mas-2d.css): se confirma ahí mismo. Como el
  * dibujo, es la hoja de siempre: sube desde abajo en celular y es una ventana de 460 px al centro en computadora; todo
  * centrado y el texto en una tarjeta blanca. La fecha nueva ya viene del servidor (`venceSiQuita`). Se abre con
- * `/mis-clases?quitar=pausa` (también desde Elegir lugar, tarea 26). Todos los textos salen de `quitarTextos` (tarea 24).
+ * `/mis-clases?quitar=pausa&paquete=<id>` (`quitarPausaDe`; también desde Elegir lugar, tarea 26, y Congelar). Todos los textos salen de `quitarTextos` (tarea 24).
  * `sinEmpezar`: la pausa aceptada todavía no empieza (revisión C3): «Pausa aceptada» y «Tu paquete vuelve a vencer el…».
  * Al confirmar manda la fecha que le dijo (`expectedExpiry`). Si cambió mientras tanto (reservó en otra pestaña), no se
  * quitó (`fecha_cambio`, decidido por el usuario el 2026-12-04): la ventana sigue abierta, su texto dice la fecha nueva

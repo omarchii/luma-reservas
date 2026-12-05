@@ -6,6 +6,7 @@ import { Carrusel } from '@/components/alumna/horario/carrusel';
 import { Sello } from '@/components/alumna/paquetes/planes-lista';
 import { InvitaEntrar } from '@/components/alumna/sin-entrar';
 import { aInlineLink } from '@/components/alumna/text-link';
+import { hastaAntes } from '@/lib/alumna/mis-clases-textos';
 import type { Plan } from '@/lib/alumna/precios';
 import { cn } from '@/lib/utils';
 
@@ -51,7 +52,7 @@ export function PlanCards({ plans, className }: { plans: Plan[]; className?: str
 export function TresNotas({ llega, cancelar, pausa, className }: { llega: number; cancelar: number; pausa: number; className?: string }) {
   const notas = [
     ['Antes de venir', `Llega ${llega} minutos antes y trae calcetas antiderrapantes y agua.`],
-    ['Si no puedes ir', `Cancela o cambia tu clase sin costo hasta ${cancelar} horas antes.`],
+    ['Si no puedes ir', `Cancela o cambia tu clase sin costo ${hastaAntes(cancelar)}.`],
     ['Si viajas', `Puedes congelar tu paquete hasta ${pausa} días.`],
   ];
   return (

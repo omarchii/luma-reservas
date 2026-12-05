@@ -59,6 +59,35 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
  */
 export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: string): boolean => p.followsId !== null && p.startsOn > today;
 
+/** «Faltan menos de 6 horas» (con 1, «Faltan menos de 1 hora»): Mis clases, «Tu clase», cancelar, cambiar de clase y los errores del servidor. */
+export const faltanMenos = (cancelarHoras: number) => `Faltan menos de ${cancelarHoras} ${cancelarHoras === 1 ? 'hora' : 'horas'}`;
+
+/**
+ * Para lo que ve la alumna (boleto, menú y Mis clases): ¿espera de verdad a que se acabe otro? Es `enFila`, salvo que el
+ * primero de adelante que no está en fila ya no tenga clases (ni sea Ilimitado): entonces ya no espera a nada, tiene día
+ * de inicio y se pinta como un paquete que empieza otro día (el caso raro de un paquete dado con fecha de inicio, con
+ * todas sus clases reservadas y otro detrás; decidido por Fable el 2026-12-05). Los de en medio de la fila sin clases se
+ * saltan: el de atrás sigue esperando al de adelante de ellos. Uno que espera a un paquete que no está en `pkgs` sigue
+ * en fila. El servidor (pausas, reservas) sigue con `enFila`.
+ */
+export function esperaEnFila(
+  p: Pick<PackageView, 'id' | 'followsId' | 'startsOn'>,
+  pkgs: Pick<PackageView, 'id' | 'followsId' | 'startsOn' | 'expiresOn' | 'classes' | 'balance'>[],
+  today: string,
+): boolean {
+  if (!enFila(p, today)) return false;
+  const vistos = new Set([p.id]);
+  let lider = pkgs.find((x) => x.id === p.followsId);
+  while (lider && !vistos.has(lider.id)) {
+    if (lider.expiresOn >= today && (lider.classes === null || lider.balance > 0)) return true;
+    if (!enFila(lider, today)) return false;
+    vistos.add(lider.id);
+    const sigue = lider.followsId;
+    lider = pkgs.find((x) => x.id === sigue);
+  }
+  return true;
+}
+
 /**
  * «Te quedan pocas clases» (regla 13, decidido por el usuario el 2026-12-04): cuántas clases le quedan sumando todos sus
  * paquetes de clases vigentes (el que usa y los que esperan en fila), como el saldo del menú, y el paquete que da la

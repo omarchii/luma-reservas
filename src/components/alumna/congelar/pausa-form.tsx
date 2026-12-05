@@ -306,7 +306,8 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
               <ResumenVista res={res} />
             </div>
           </div>
-          <div className="flex w-full flex-col items-center gap-2 lg:mt-auto lg:items-stretch">{boton}</div>
+          {/* El error del botón va a lo ancho y a la izquierda, como el dibujo (`.campo-m`); el renglón de abajo, al centro. */}
+          <div className="flex w-full flex-col items-center gap-2 lg:mt-auto lg:items-stretch [&>[role=alert]]:self-stretch [&>[role=alert]]:text-left">{boton}</div>
         </div>
       </div>
     </div>
