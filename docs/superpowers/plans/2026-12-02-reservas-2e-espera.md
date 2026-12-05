@@ -86,6 +86,45 @@ Hechas en `reservas-2e-espera`, **sin unir y sin subir, sin migración**. Antes 
 
 **Lo que sigue:** la 16 (el horario), la 10 y la 11, con Opus en high y la comprobación visual (cambio del 2026-12-04); la 12 espera la tarea 12 del 2d; la 13 cierra. Las pantallas usan el puerto de navegador.
 
+## Avance de la ejecución: las pantallas (2026-12-05)
+
+Las tareas 16, 10, 11, 12 y 13 están hechas en `reservas-2e-espera`, **sin unir y sin subir, sin migración**. Cada pantalla la programó Opus en high con la comprobación visual a 390 y 1280 px (cambio del 2026-12-04), con los valores tomados del CSS del prototipo. Antes de la 12 se trajo `reservas-2` en `740cbd9`; al cerrar, otra vez (`f0b2401`, con las tareas 13 a 17 del 2d de `1bccee9`).
+
+| Tarea | Commits |
+|---|---|
+| 16 | `2427770` (datos de prueba adelantados de la 13), `af8537f`, `6b20db4` |
+| 10 | `f25bbe4`, `db6b0e0` |
+| 11 | `80e63ff`, `027ecd8` |
+| 12 | `5a4a538`, `9f83b6b` |
+| 13 | `fc81545` (pruebas de navegador), `188ecc2` (README) |
+| Traer `reservas-2` | `740cbd9`; `f0b2401` (chocaron `horario-con-cuenta.tsx`, `layout.tsx`, `horario-view.tsx`, `mis-clases-vista.tsx` y `alumna-helpers.ts`; quedó lo de los dos lados) |
+| Revisión final | `2c2011c` (Cambiar sin lista), `8845196` (una lectura de ofertas por carga), `4dffdd8` (la meta espera a la oferta) y el de este avance |
+
+**Lo que cambió respecto al plan:**
+
+- En cada tarea, los espacios, tamaños, colores y letras salen del CSS del prototipo (`fuente\mas-*.css`), no de los valores que traía el plan.
+- El `<em>` de los títulos va en carbón, no en tierra (tierra solo de acento).
+- La pausa: con el paquete en pausa, la clase llena y «Se acabó el tiempo» dicen la frase de la pausa y ofrecen «Quitar la pausa», como Elegir lugar (decidido por el usuario el 2026-12-05).
+- Los finales de la ventana van sin ✕ y se cierran con Esc; la ventana lleva `onSale`, `yendo`, `saliendo` y `mostrada` para no perder la oferta al cambiar de página ni al llegar a cero con ella abierta.
+- El número del reloj, con 100 minutos o más, va a 24 px dentro del aro.
+- La ✕ de la ventana se llama «Cerrar y decidir después» y devuelve el foco al cerrar.
+- Mis clases: si al soltar la oferta ya la había tomado, el aviso «Listo» de la página dice `YA_TOMADO_MIS_CLASES` (no un error junto al botón).
+- Mis clases (tarea 12) se acomodó a la estructura que dejó el 2d (sus renglones, `useAvisoAlVolver`, `coachDe` con `Pick`).
+- `revisarAccesibilidad(page, include)`: axe revisa solo la pieza nueva (la hoja, la columna o la ventana), no el horario de atrás.
+- **La meta espera a la oferta** (decidido por el usuario el 2026-12-05): mientras haya un lugar liberado con su reloj corriendo, el layout no lee ni pinta `MetaLograda` (`metaEspera` en `espera-textos.ts`), así que no se anota como vista; sale en la siguiente carga. Anotado en la spec 2A, junto a la meta lograda.
+- **Cambiar de clase no ofrece la lista:** las dos páginas de cambiar pasan `listaDeEspera={false}`, `HorarioView` la apaga con cualquier `claseHref` y `HorarioConCuenta` no pinta el renglón «Verlo» en ese flujo. Con su prueba de navegador (Olga ocupa el quinto lugar de `anotada`; `espera.json` suma `cambiar` y `llenaDia`).
+- `loadOfertasAviso` se lee una vez por carga: `ofertasDeLaCarga` (`app/alumna/(app)/ofertas-de-la-carga.ts`) con `cache()` de React, por alumna.
+
+**Decisiones del usuario de hoy:**
+
+- El contraste de la clase «Llena» (hora y coach al 45-50 %) lo decide Fable; mientras, unas 13 pruebas de navegador viejas del horario quedan en rojo por axe `color-contrast`. Las nuevas revisan solo su pieza.
+- La pausa: «Quitar la pausa» desde la lista.
+- La meta: primero el lugar, después la meta.
+
+**Pruebas al cerrar:** Vitest 2312 de 2312 (173 archivos), `test:pg` 54 de 54, `tsc` limpio, lint 0 errores (los mismos 30 avisos). Navegador de la alumna (`alumna-preparar`, `alumna-telefono`, `alumna-computadora`, puerto 3103): 231 pasan, 200 se saltan (las de un ancho en el proyecto del otro) y 13 fallan, todas por axe `color-contrast` en la hora y la coach de la clase «Llena» del horario (la decisión para Fable); ninguna de la lista de espera. La prueba nueva de Cambiar pasa en los dos anchos.
+
+**Lo que queda:** la fidelidad con Fable en medium (tarea 13, paso 3), los casos para romper con Fable en agente aparte y unir a `reservas-2` con el OK del usuario (tarea 13, paso 6). Sin prueba de navegador de la meta que espera: pide una alumna con meta por celebrar y una oferta en pie, y los datos del 2d y del 2e se preparan en bloques separados; queda la prueba unitaria de `metaEspera`.
+
 ## Reglas para todas las tareas
 
 - **pnpm:** todo comando corre como `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm …`. Aquí se abrevia **`P`**. El Node global (22.12) no se toca.
@@ -2659,7 +2698,7 @@ Dibujo: grupo F del artifact («Reservar, con la lista de espera», control «La
 **Files:**
 - Modify: `src/components/alumna/horario/day-list.tsx`, `src/components/alumna/horario/week-grid.tsx`, `src/components/alumna/horario/horario-view.tsx`, `src/app/alumna/(app)/horario-con-cuenta.tsx`
 
-- [ ] **Step 1: El interruptor.** En `horario-view.tsx`, `Props` suma:
+- [x] **Step 1: El interruptor.** En `horario-view.tsx`, `Props` suma:
 
 ```ts
   /** La clase llena se toca y abre su lista de espera (2e-espera). Sin cuenta, no; en «cambiar de clase» (2d), tampoco. */
@@ -2668,7 +2707,7 @@ Dibujo: grupo F del artifact («Reservar, con la lista de espera», control «La
 
   En `HorarioView`, `const lista = cuenta && (listaDeEspera ?? true);` y pasar `lista={lista}` a `<DayList …>` y a `<WeekGrid …>`. Si alguien más pinta `DayList` o `WeekGrid` (`grep -rn "<DayList\|<WeekGrid" src`; por ejemplo la vitrina sin cuenta), pasarle `lista={false}`. En `horario-con-cuenta.tsx`, `Props` suma el mismo `listaDeEspera?: boolean` (mismo comentario) y se pasa a `<HorarioView … listaDeEspera={listaDeEspera} />`.
 
-- [ ] **Step 2: Por día.** En `day-list.tsx`, importar `ChevronRight`, `Ticket` y `Users` de `lucide-react`. `Estado` pasa a:
+- [x] **Step 2: Por día.** En `day-list.tsx`, importar `ChevronRight`, `Ticket` y `Users` de `lucide-react`. `Estado` pasa a:
 
 ```tsx
 function Estado({ c, lista }: { c: ClassView; lista: boolean }) {
@@ -2756,7 +2795,7 @@ function Estado({ c, lista }: { c: ClassView; lista: boolean }) {
 
   `DayList` recibe `lista: boolean` en `Props` y lo pasa a cada `<ClaseRow … lista={lista} />`.
 
-- [ ] **Step 3: Por semana.** En `week-grid.tsx`, importar `Ticket` y `Users`. `Celda` recibe `lista: boolean`; antes de `if (c.state === 'libre' || c.state === 'ultimo') {`:
+- [x] **Step 3: Por semana.** En `week-grid.tsx`, importar `Ticket` y `Users`. `Celda` recibe `lista: boolean`; antes de `if (c.state === 'libre' || c.state === 'ultimo') {`:
 
 ```tsx
   if (lista && c.state === 'llena') {
@@ -2824,9 +2863,9 @@ function Estado({ c, lista }: { c: ClassView; lista: boolean }) {
 
   (Los nombres `semana.cols` y `col.dia.classes` son los de la tarea 24 del 2c: confirmarlos en «Antes de la tarea 14».)
 
-- [ ] **Step 4: Comprobar.** `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y correr `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora horario reservar` → PASS (las del 2c no cambian: sus clases no están llenas). La prueba de navegador de esto va en la tarea 13. Mirar a 390 y 1440 contra «Reservar, con la lista de espera» (por día y por semana, con los tres casos del control).
+- [x] **Step 4: Comprobar.** `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y correr `P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora horario reservar` → PASS (las del 2c no cambian: sus clases no están llenas). La prueba de navegador de esto va en la tarea 13. Mirar a 390 y 1440 contra «Reservar, con la lista de espera» (por día y por semana, con los tres casos del control).
 
-- [ ] **Step 5: Commit.**
+- [x] **Step 5: Commit.**
 
 ```bash
 git add src/components/alumna/horario "src/app/alumna/(app)/horario-con-cuenta.tsx"
@@ -2845,7 +2884,7 @@ Antes de tocar la página, leer `node_modules/next/dist/docs/01-app/03-api-refer
 - Create: `src/components/alumna/espera/piezas.tsx`, `src/components/alumna/espera/clase-espera.tsx`
 - Modify: `src/app/alumna/(app)/clase/[id]/page.tsx`
 
-- [ ] **Step 1: Las piezas que se repiten.** Crear `src/components/alumna/espera/piezas.tsx` (sin estado; lo usan la clase, la ventana y Mis clases):
+- [x] **Step 1: Las piezas que se repiten.** Crear `src/components/alumna/espera/piezas.tsx` (sin estado; lo usan la clase, la ventana y Mis clases):
 
 ```tsx
 import { Bell, ChevronRight, Clock, Ticket, Users, type LucideIcon } from 'lucide-react';
@@ -2964,7 +3003,7 @@ export function SinClaseRenglon({ texto, paquetes }: { texto: string; paquetes: 
 
   («Ver paquetes» usa `aButton({ variant: 'outline', size: 'sm' })` si se prefiere: es lo mismo que Elegir lugar. Que quede igual que allá.)
 
-- [ ] **Step 2: Lo que hace cada botón.** Crear `src/components/alumna/espera/clase-espera.tsx`. Primero el gancho y el cuerpo, que comparten la hoja y la columna:
+- [x] **Step 2: Lo que hace cada botón.** Crear `src/components/alumna/espera/clase-espera.tsx`. Primero el gancho y el cuerpo, que comparten la hoja y la columna:
 
 ```tsx
 'use client';
@@ -3141,7 +3180,7 @@ function usePartes({ espera, clase, pantalla, momento }: Props, caja: boolean): 
 
   (importar `cn` de `@/lib/utils`.)
 
-- [ ] **Step 3: La columna y la hoja.** En el mismo archivo:
+- [x] **Step 3: La columna y la hoja.** En el mismo archivo:
 
 ```tsx
 /** Computadora: la columna derecha (`hoja2e` con `S.pc` de mas-2e.js), como la clase que ya no se puede reservar. */
@@ -3214,7 +3253,7 @@ export function EsperaHoja(props: Props) {
 
   `ASheetHeader` envuelve `lead` en `Dialog.Description` (un `<p>`): `Frases` da `<span className="block">`, que sí cabe en un `<p>`.
 
-- [ ] **Step 4: La página.** En `src/app/alumna/(app)/clase/[id]/page.tsx` (lo que dejó el 2c se queda; esto se agrega):
+- [x] **Step 4: La página.** En `src/app/alumna/(app)/clase/[id]/page.tsx` (lo que dejó el 2c se queda; esto se agrega):
 
   Firma y redirección (G15: la marca sobrevive a Entrar):
 
@@ -3246,9 +3285,9 @@ export default async function ClasePage({ params, searchParams }: { params: Prom
 
   Imports: `loadEspera` de `@/lib/alumna/espera`; `AVISO_LUGAR`, `momentoLista` y `pantallaEspera` de `@/lib/alumna/espera-textos`; `EsperaHoja` y `EsperaRail` de `@/components/alumna/espera/clase-espera`. El `metadata` se queda («Elige tu lugar»). La rama `ofrecida` la pone la tarea 11; mientras, esa clase cae en lo del 2c, como hoy.
 
-- [ ] **Step 5: Comprobar.** `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100), levantar la app con los datos de prueba de la tarea 13 si ya existen o, si no, con una clase llena hecha a mano en la base local, y mirar a 390 y 1440 contra los grupos A, B y D, caso por caso: llena (por turnos y para todas, con y sin otras clases, sin clase para ese día, anotándote, error), en la lista (los tres títulos, con y sin su lugar, saliendo, error) y se acabó el tiempo (puede, no puede, anotándote). Las pruebas de navegador van en la tarea 13.
+- [x] **Step 5: Comprobar.** `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100), levantar la app con los datos de prueba de la tarea 13 si ya existen o, si no, con una clase llena hecha a mano en la base local, y mirar a 390 y 1440 contra los grupos A, B y D, caso por caso: llena (por turnos y para todas, con y sin otras clases, sin clase para ese día, anotándote, error), en la lista (los tres títulos, con y sin su lugar, saliendo, error) y se acabó el tiempo (puede, no puede, anotándote). Las pruebas de navegador van en la tarea 13.
 
-- [ ] **Step 6: Commit.**
+- [x] **Step 6: Commit.**
 
 ```bash
 git add src/components/alumna/espera "src/app/alumna/(app)/clase/[id]/page.tsx"
@@ -3267,7 +3306,7 @@ Antes, leer `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/us
 - Create: `src/components/alumna/espera/reloj.tsx`, `src/components/alumna/espera/oferta.tsx`, `src/components/alumna/espera/oferta-aviso.tsx`, `src/components/alumna/espera/marco.tsx`
 - Modify: `src/app/alumna/(app)/clase/[id]/page.tsx`, `src/app/alumna/(app)/layout.tsx`, `src/app/alumna/(app)/horario-con-cuenta.tsx`
 
-- [ ] **Step 1: El reloj.** Crear `src/components/alumna/espera/reloj.tsx`:
+- [x] **Step 1: El reloj.** Crear `src/components/alumna/espera/reloj.tsx`:
 
 ```tsx
 'use client';
@@ -3321,7 +3360,7 @@ export function Reloj({ seg, total }: { seg: number; total: number }) {
 }
 ```
 
-- [ ] **Step 2: Lo que se recuerda en el aparato.** Crear `src/components/alumna/espera/oferta-aviso.tsx` con, por ahora, solo esto (el aviso y el renglón van en los pasos 4 y 6):
+- [x] **Step 2: Lo que se recuerda en el aparato.** Crear `src/components/alumna/espera/oferta-aviso.tsx` con, por ahora, solo esto (el aviso y el renglón van en los pasos 4 y 6):
 
 ```tsx
 'use client';
@@ -3372,7 +3411,7 @@ export function recordarCerrada(o: OfertaVista) {
 }
 ```
 
-- [ ] **Step 3: La ventana.** Crear `src/components/alumna/espera/oferta.tsx`:
+- [x] **Step 3: La ventana.** Crear `src/components/alumna/espera/oferta.tsx`:
 
 ```tsx
 'use client';
@@ -3616,7 +3655,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
 
   (El reloj se pinta dos veces, uno por ancho; uno siempre va con `hidden`, así que el lector de pantalla oye uno solo.)
 
-- [ ] **Step 4: Al abrir la app.** En `oferta-aviso.tsx`, debajo de lo del paso 2 (sumar a los imports `usePathname`, `useRouter` de `next/navigation`, `useState` de `react`, `segundosRestantes` de `@/lib/alumna/espera-textos`, `OfertaVentana` y `FinalOferta` de `./oferta` y `useHoraServidor` de `./reloj`):
+- [x] **Step 4: Al abrir la app.** En `oferta-aviso.tsx`, debajo de lo del paso 2 (sumar a los imports `usePathname`, `useRouter` de `next/navigation`, `useState` de `react`, `segundosRestantes` de `@/lib/alumna/espera-textos`, `OfertaVentana` y `FinalOferta` de `./oferta` y `useHoraServidor` de `./reloj`):
 
 ```tsx
 /** Donde el aviso no sale (lectura 26): las páginas de una clase y Mis clases, que ya enseña su tarjeta (G14). */
@@ -3686,7 +3725,7 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
 
   y, dentro de `<AlumnaShell>` después de `{children}`: `<OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />`. Imports: `loadOfertasAviso` de `@/lib/alumna/espera`, `errorSummary` de `@/lib/alumna/safe-log`, `OfertaAviso` de `@/components/alumna/espera/oferta-aviso`. (Antes `loadSaldo` recibía `new Date()`; ahora el mismo `now`.)
 
-- [ ] **Step 5: En la clase, un solo marco para todas las ramas** (lectura 22, B3). Crear `src/components/alumna/espera/marco.tsx`:
+- [x] **Step 5: En la clase, un solo marco para todas las ramas** (lectura 22, B3). Crear `src/components/alumna/espera/marco.tsx`:
 
 ```tsx
 'use client';
@@ -3791,7 +3830,7 @@ function ofertaDeLaClase(espera: Espera, clase: Clase): OfertaVista | null {
 
   Imports: los tipos `Espera` y `OfertaVista` de `@/lib/alumna/espera`, `Clase` de `@/lib/alumna/clase` y `ReactNode` de `react`; `EsperaMarco` de `@/components/alumna/espera/marco`. `EsperaRail` y `EsperaHoja` siguen con `pantalla: Exclude<PantallaEspera, 'ofrecida'>`. `Clase.day` es un `DayParts` desde el 2c.
 
-- [ ] **Step 6: El renglón que deja la ✕ (G11).** En `oferta-aviso.tsx` (sumar a los imports `Clock` y `Ticket` de `lucide-react`, `Link` de `next/link`, `aButton` de `@/components/alumna/button`, `POCO_TIEMPO` y `relojTexto` de `@/lib/alumna/espera-textos`, `timeLabel` de `@/lib/booking/time` y `cn` de `@/lib/utils`):
+- [x] **Step 6: El renglón que deja la ✕ (G11).** En `oferta-aviso.tsx` (sumar a los imports `Clock` y `Ticket` de `lucide-react`, `Link` de `next/link`, `aButton` de `@/components/alumna/button`, `POCO_TIEMPO` y `relojTexto` de `@/lib/alumna/espera-textos`, `timeLabel` de `@/lib/booking/time` y `cn` de `@/lib/utils`):
 
 ```tsx
 /**
@@ -3853,9 +3892,9 @@ export function OfertaRenglones({ ofertas, ahora, excluir }: { ofertas: OfertaVi
       <HorarioView … />
 ```
 
-- [ ] **Step 7: Comprobar.** `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y mirar a 390 y 1440 contra el grupo C, caso por caso: con tiempo, con menos de 5 minutos, tomando, sin internet, «ya no tenía clase» al tomarlo (con otra alumna en la lista **y sola**: debe salir el final, no Elegir lugar), el reformer salió de uso, «ya tomado» al soltarlo, dos a la vez, lo que le cuesta (paquete, última, Ilimitado, sin clase con «Ver paquetes»), se acabó con la ventana abierta (puede y no puede anotarse; sola en la lista, «Anotarme otra vez» lleva a Elegir lugar), la ✕ en el aviso y en la clase (al llegar al horario no vuelve a salir y queda el renglón), «No lo quiero» en la clase (regresa al horario) y con «reducir movimiento». Para forzar los estados en la base local: una oferta en pie (`update waitlist_entry set status='ofrecida', reformer_id=…, offered_at=now(), offer_expires_at=now()+interval '30 min'`), con `offer_expires_at=now()+interval '20 seconds'` para verla llegar a cero, y `update reformer set in_use=false` para el reformer fuera de uso.
+- [x] **Step 7: Comprobar.** `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y mirar a 390 y 1440 contra el grupo C, caso por caso: con tiempo, con menos de 5 minutos, tomando, sin internet, «ya no tenía clase» al tomarlo (con otra alumna en la lista **y sola**: debe salir el final, no Elegir lugar), el reformer salió de uso, «ya tomado» al soltarlo, dos a la vez, lo que le cuesta (paquete, última, Ilimitado, sin clase con «Ver paquetes»), se acabó con la ventana abierta (puede y no puede anotarse; sola en la lista, «Anotarme otra vez» lleva a Elegir lugar), la ✕ en el aviso y en la clase (al llegar al horario no vuelve a salir y queda el renglón), «No lo quiero» en la clase (regresa al horario) y con «reducir movimiento». Para forzar los estados en la base local: una oferta en pie (`update waitlist_entry set status='ofrecida', reformer_id=…, offered_at=now(), offer_expires_at=now()+interval '30 min'`), con `offer_expires_at=now()+interval '20 seconds'` para verla llegar a cero, y `update reformer set in_use=false` para el reformer fuera de uso.
 
-- [ ] **Step 8: Commit.**
+- [x] **Step 8: Commit.**
 
 ```bash
 git add src/components/alumna/espera "src/app/alumna/(app)/clase/[id]/page.tsx" "src/app/alumna/(app)/layout.tsx" "src/app/alumna/(app)/horario-con-cuenta.tsx"
@@ -4149,7 +4188,7 @@ git commit -m "Alumnas: la lista de espera en Mis clases, en su propio bloque, y
 
 ### Task 13: Pruebas de navegador, fidelidad, README y unir
 
-- [ ] **Step 1: Datos de prueba.** En `scripts/e2e-prepare.ts`, después de lo del 2c (usa `ultima`, `fechas`, `otra`, `sistema`, `ahora`, `book` y `grantPackage`, que ya están). Una alumna por ancho para la lista (Elena) y otra para las ofertas (Olga: el aviso al abrir la app taparía las demás pruebas). Las clases de cada caso se guardan en `tests/e2e/.auth/espera.json` (la carpeta ya está fuera de git).
+- [x] **Step 1: Datos de prueba.** En `scripts/e2e-prepare.ts`, después de lo del 2c (usa `ultima`, `fechas`, `otra`, `sistema`, `ahora`, `book` y `grantPackage`, que ya están). Una alumna por ancho para la lista (Elena) y otra para las ofertas (Olga: el aviso al abrir la app taparía las demás pruebas). Las clases de cada caso se guardan en `tests/e2e/.auth/espera.json` (la carpeta ya está fuera de git).
 
   El horario de prueba es el de arranque (`src/lib/booking/seed-data.ts`): 6 clases de lunes a jueves (8, 9 y 10 AM; 6, 7 y 8 PM), 5 el viernes, 3 el sábado y ninguna el domingo; 5 reformers. **Las clases se eligen por lo que son, no por el índice del día** (revisión del plan, B1): de los próximos seis días con clases se dejan fuera la primera de cada día (la abren las pruebas del 2c con `abrirUnaClase`), la reserva de Sofía (`ultima`) y las dos de «Último lugar» del 2c (la última de `fechas[2]` y de `fechas[3]`). Quedan más de 12 cualquier día de la semana.
 
@@ -4244,7 +4283,7 @@ export const OFERTA_COMPU = 'tests/e2e/.auth/oferta-compu.json';
   [OFERTA_COMPU]: 'oferta-compu@prueba.mx',
 ```
 
-- [ ] **Step 2: Las pruebas.** Crear `tests/e2e/espera.alumna.ts`, con el patrón de `reservar.alumna.ts` (`ANCHOS`, sesión por ancho y `test.skip` en cada prueba; B2):
+- [x] **Step 2: Las pruebas.** Crear `tests/e2e/espera.alumna.ts`, con el patrón de `reservar.alumna.ts` (`ANCHOS`, sesión por ancho y `test.skip` en cada prueba; B2):
 
 ```ts
 import { readFileSync } from 'node:fs';
@@ -4368,9 +4407,9 @@ for (const [proyecto, ancho] of ANCHOS) {
   - en computadora, la ✕ de la ventana va en el renglón del título (`ASheetHeader`) y no en la esquina, y el título no va al centro (el reloj sí va arriba, como el dibujo);
   - una clase de su lista con oferta y otro lugar libre dice «Último lugar» o «N lugares», no «Tu lugar te espera» (las marcas solo van con la clase llena, lectura 11).
 
-- [ ] **Step 4: README.** En «La app de las alumnas», la lista de espera ya tiene su párrafo (tarea 9): sumarle las pantallas (la clase llena se toca, la ventana al abrir la app y en la clase, el renglón de Reservar y su parte de Mis clases si ya está). Sin variables nuevas.
+- [x] **Step 4: README.** En «La app de las alumnas», la lista de espera ya tiene su párrafo (tarea 9): sumarle las pantallas (la clase llena se toca, la ventana al abrir la app y en la clase, el renglón de Reservar y su parte de Mis clases si ya está). Sin variables nuevas.
 
-- [ ] **Step 5: Todo en verde.** `P test`, `P test:pg`, `P exec tsc --noEmit`, `P lint` y las de navegador → PASS.
+- [x] **Step 5: Todo en verde.** `P test`, `P test:pg`, `P exec tsc --noEmit`, `P lint` y las de navegador → PASS.
 
 - [ ] **Step 6: Revisión final y unir.** Revisión de la rama completa con Opus en high, en agente aparte (contra la spec y este plan). Con el OK del usuario, unir a `reservas-2` en local (`git merge --no-ff reservas-2e-espera` desde `luma\reservas`, rama `reservas-2`) y marcar el avance en la ruta. Si la tarea 12 quedó pendiente, decirlo: el 2e-espera no está completo hasta que se haga. Si ya está y los demás paquetes están unidos, se cumple **C8**.
 
