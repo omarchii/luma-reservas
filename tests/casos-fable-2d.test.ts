@@ -9,6 +9,7 @@ import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { reservar as reservarEnLaApp } from '@/lib/alumna/reservar';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
+import { cancelClass } from '@/lib/booking/class-cancel';
 import { runBookingTick, sendExpiryNotices } from '@/lib/booking/clock';
 import { NoCreditError, balanceOf } from '@/lib/booking/core';
 import { filaFechas, liftPreview, spanDays, type PackageView } from '@/lib/booking/decide';
@@ -751,11 +752,41 @@ describe('el Ilimitado y la cancelada tarde (H9) con uno en fila', () => {
     await todoCuadra(tarde);
   });
 
-  // DUDA: con Ilimitado cancela tarde una clase (gasta su día, H9) y después el estudio cancela esa misma clase.
-  // `cancelClass` no toca una cancelada tarde («esa clase ya se había perdido»), así que ese día sigue gastado y no puede
-  // reservar otra, aunque la clase que le costó el día ya no se dio. Con un paquete de clases perder la clase es claro;
-  // con el Ilimitado lo que pierde es poder ir ese día. ¿Se le libera el día cuando el estudio cancela esa clase?
-  it.todo('Ilimitado: canceló tarde y luego el estudio canceló esa clase, ¿su día sigue gastado?');
+  // Duda 3, decidido por el usuario el 2026-12-04: si el estudio cancela la clase que ella canceló tarde, se le regresa
+  // lo que le costó cancelarla tarde. Con el Ilimitado, el día: ese día puede reservar otra.
+  it('Ilimitado: canceló tarde y luego el estudio canceló esa clase: se le regresa el día y reserva otra', async () => {
+    const i = await dar('ilimitado');
+    const b = await dar('12');
+    const x = await reservar('2026-11-24');
+    const tarde = at('2026-11-24', '03:00');
+    await cancelar(x.bookingId, tarde, 'tarde');
+    await expect(reservar('2026-11-24', tarde, '19:00')).rejects.toBeInstanceOf(NoCreditError);
+    await cancelClass(db, SISTEMA, { classId: await clase('2026-11-24') }, at('2026-11-24', '04:00'));
+    expect(await estado(x.bookingId)).toBe('cancelada');
+    expect(await avisos()).toContain(`cancelada:${x.bookingId}`);
+    const despues = at('2026-11-24', '04:05');
+    expect((await reservar('2026-11-24', despues, '19:00')).packageId).toBe(i);
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-12-24', saldo: 12 });
+    await todoCuadra(despues);
+  });
+
+  it('con clases y uno en fila: la que canceló tarde era su última; la clase regresa al primero y el de la fila, que ya empezó, se queda', async () => {
+    const a = await dar('3');
+    const b = await dar('12');
+    const deA = [await reservar('2026-11-24'), await reservar('2026-11-25'), await reservar('2026-11-26')];
+    expect(deA.map((r) => r.packageId)).toEqual([a, a, a]);
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-11-23', saldo: 12 });
+    await cancelar(deA[2].bookingId, at('2026-11-26', '03:00'), 'tarde');
+    expect(await paquete(a)).toMatchObject({ saldo: 0 });
+    const el26 = at('2026-11-26', '04:00');
+    await cancelClass(db, SISTEMA, { classId: await clase('2026-11-26') }, el26);
+    expect(await paquete(a)).toMatchObject({ saldo: 1, expiresOn: '2026-12-23' });
+    expect(await movimientos(a)).toEqual(['alta 3', 'cancelacion_tarde 0', 'clase_cancelada 1', 'reserva -1', 'reserva -1', 'reserva -1']);
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-11-23', expiresOn: '2026-12-23', saldo: 12 });
+    // La siguiente que reserve sale del primero, que vence igual que el de la fila y gasta clases (regla 1).
+    expect((await reservar('2026-11-27', el26)).packageId).toBe(a);
+    await todoCuadra(el26);
+  });
 });
 
 describe('los avisos del paquete con uno detrás (regla 1)', () => {

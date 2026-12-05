@@ -13,7 +13,7 @@ import { acceptOffer, joinWaitlist } from '@/lib/booking/waitlist';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { invariantesReservas } from '../helpers/invariantes-reservas';
 import { startRealPostgres } from './helpers';
-import { holdStudent, overlapTools, reason } from './overlap';
+import { holdClass, holdStudent, overlapTools, reason } from './overlap';
 
 /*
  * Casos de Fable del 2d con Postgres real: dos operaciones de la misma alumna (o del estudio) encimadas de verdad.
@@ -355,6 +355,57 @@ describe('casos de Fable del 2d, con Postgres real', () => {
       expect((await enPie(s.id)).map((b) => b.classId)).toEqual([z]);
       expect(await paquete(s.b)).toMatchObject({ startsOn: '2026-11-23', expiresOn: '2026-12-23', saldo: 12 });
       await todoCuadra(s.id, NOW);
+    }
+  });
+
+  // Duda 3, decidido por el usuario el 2026-12-04: el estudio cancela la clase que ella canceló tarde y le regresa el día.
+  it('Ilimitado: el estudio cancela la clase que canceló tarde mientras ella reserva otra ese día: o la reserva ve el día gastado, o ya lo ve libre', async () => {
+    for (const primero of ['estudio', 'reservar'] as const) {
+      const id = await makeStudent(ctx.db, `D3 ${primero}`);
+      const i = await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: 'ilimitado' }, NOW);
+      const fecha = primero === 'estudio' ? '2026-11-27' : '2026-11-28';
+      const x = await claseEl(fecha);
+      const y = await claseEl(fecha);
+      const b = await book(ctx.db, alumna(id), { studentId: id, classId: x }, NOW);
+      await cancelBooking(ctx.db, alumna(id), { studentId: id, bookingId: b.bookingId, expected: 'tarde' }, at(fecha, '03:00'));
+      const t = at(fecha, '04:00');
+      const cancela = () => cancelClass(ctx.newDb(), SISTEMA, { classId: x }, t);
+      const reserva = () => book(ctx.db, alumna(id), { studentId: id, classId: y }, t);
+      const r = await overlap<unknown>(holdStudent(id), primero === 'estudio' ? [cancela, reserva] : [reserva, cancela], { inOrder: true });
+      const [rc, rr] = primero === 'estudio' ? r : [r[1], r[0]];
+      expect(value(rc), primero).toEqual({ returned: 1 });
+      if (primero === 'estudio') {
+        // El estudio guardó primero: la reserva ya ve el día libre.
+        expect(rr.status, primero).toBe('fulfilled');
+        expect((await enPie(id)).map((e) => [e.classId, e.packageId])).toEqual([[y, i]]);
+      } else {
+        // Reservó primero: ese momento el día seguía gastado. Después del estudio, ya puede.
+        expect(message(rr), primero).toBe('No te quedan clases para este día.');
+        expect(await enPie(id)).toEqual([]);
+        await book(ctx.db, alumna(id), { studentId: id, classId: y }, at(fecha, '04:05'));
+      }
+      const [x2] = await ctx.db.select({ s: booking.status }).from(booking).where(eq(booking.id, b.bookingId));
+      expect(x2.s, primero).toBe('cancelada');
+      await todoCuadra(id, t);
+    }
+  });
+
+  it('ella cancela tarde mientras el estudio cancela esa clase: la clase regresa una sola vez, sea cual sea el orden', async () => {
+    for (const primero of ['ella', 'estudio'] as const) {
+      const id = await makeStudent(ctx.db, `D3b ${primero}`);
+      const a = await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+      const x = await claseEl('2026-11-29');
+      const b = await book(ctx.db, alumna(id), { studentId: id, classId: x }, NOW);
+      const t = at('2026-11-29', '03:00');
+      const ella = () => cancelBooking(ctx.newDb(), alumna(id), { studentId: id, bookingId: b.bookingId, expected: 'tarde' }, t);
+      const estudio = () => cancelClass(ctx.db, SISTEMA, { classId: x }, t);
+      const r = await overlap<unknown>(holdClass(x), primero === 'ella' ? [ella, estudio] : [estudio, ella], { inOrder: true });
+      if (primero === 'ella') expect(r.map((v) => v.status)).toEqual(['fulfilled', 'fulfilled']);
+      else expect(r.map((v) => v.status)).toEqual(['fulfilled', 'rejected']);
+      expect(await balanceOf(ctx.db, a), primero).toBe(12);
+      const [x2] = await ctx.db.select({ s: booking.status }).from(booking).where(eq(booking.id, b.bookingId));
+      expect(x2.s, primero).toBe('cancelada');
+      await todoCuadra(id, t);
     }
   });
 });
