@@ -6,7 +6,8 @@ import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, esComputado
 // Solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git). En computadora, a 1280 de ancho, como el dibujo.
 //
 // Se corre sola (`... playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas-2e`).
-// Solo mira: no se anota, no sale de la lista ni toma lugares. Al pasar a la semana se guarda la vista de la alumna
+// Casi solo mira: no toma lugares. Elena se anota en la clase llena y sale enseguida (queda como estaba); las demás
+// acciones se cortan antes de llegar (`detenerAcciones`). Al pasar a la semana se guarda la vista de la alumna
 // (`saveScheduleViewAction`): cada prueba regresa a «Ver el día» al final, para que Elena y Olga abran por día en las
 // pruebas de la tarea 13. Así puede ir antes o después de las demás.
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
@@ -64,6 +65,50 @@ async function fotoAlPasar(page: Page, nombre: RegExp, archivo: string) {
   await page.mouse.move(0, 0);
 }
 
+/**
+ * La clase de la lista (tarea 10): en celular, la hoja; si no cabe, también bajada hasta el final dentro de la hoja.
+ * En computadora, la columna derecha (con `foto`, que baja la página).
+ */
+async function fotoClase(page: Page, nombre: string) {
+  if (esComputadora(page)) return foto(page, nombre);
+  const hoja = page.getByRole('dialog');
+  await expect(hoja).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
+  await page.screenshot({ path: `fidelidad/alumna/celular/2e-${nombre}.png` });
+  if (await hoja.evaluate((e) => e.scrollHeight > e.clientHeight + 2)) {
+    await hoja.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `fidelidad/alumna/celular/2e-${nombre}-abajo.png` });
+    await hoja.evaluate((e) => e.scrollTo(0, 0));
+  }
+}
+
+/** Donde se ve la clase: la hoja en celular, la columna derecha en computadora. */
+const panelDe = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Lista de espera' }) : page.getByRole('dialog'));
+
+/**
+ * Detiene las acciones (POST con `next-action`) hasta que se suelten: para ver «Anotándote…» y «Saliendo de la lista…».
+ * `soltar('seguir')` las deja llegar; `soltar('cortar')` las corta como sin internet (la base no cambia).
+ */
+async function detenerAcciones(page: Page) {
+  let abrir: (v: 'seguir' | 'cortar') => void = () => undefined;
+  const puerta = new Promise<'seguir' | 'cortar'>((r) => (abrir = r));
+  const ruta = '**/*';
+  await page.route(ruta, async (route) => {
+    const r = route.request();
+    if (r.method() !== 'POST' || r.headers()['next-action'] === undefined) return route.fallback();
+    if ((await puerta) === 'cortar') return route.abort('internetdisconnected');
+    return route.fallback();
+  });
+  return async (v: 'seguir' | 'cortar') => {
+    abrir(v);
+    await page.waitForTimeout(300);
+    await page.unroute(ruta);
+  };
+}
+
 /** Por semana, en la página donde está esa clase. */
 async function irALaSemanaDe(page: Page, classId: string) {
   await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
@@ -85,6 +130,61 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(page, 'horario-semana-espera');
       await fotoAlPasar(page, /estás en la lista de espera$/, 'semana-en-lista-al-pasar');
       await volverAlDia(page);
+      await page.close();
+    });
+
+    test('Elena: la clase llena, estás en la lista y se acabó el tiempo', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      const viewport = ancho === 'compu' ? { width: 1280, height: 900 } : info.project.use.viewport;
+      const page = await browser.newPage({ storageState: ancho === 'cel' ? ESPERA_CEL : ESPERA_COMPU, viewport, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch, deviceScaleFactor: info.project.use.deviceScaleFactor });
+      const c = casos(ancho);
+      const panel = panelDe(page);
+
+      // Esta clase está llena: como abre, sin internet al anotarse y anotándote.
+      await visit(page, `/clase/${c.llena}`);
+      await expect(panel.getByRole('heading', { name: 'Esta clase está llena.' })).toBeVisible();
+      await fotoClase(page, 'clase-llena');
+      let soltar = await detenerAcciones(page);
+      await panel.getByRole('button', { name: 'Anotarme en la lista de espera' }).click();
+      await expect(panel.getByRole('button', { name: 'Anotándote…' })).toBeVisible();
+      await fotoClase(page, 'clase-llena-anotando');
+      await soltar('cortar');
+      await expect(panel.getByRole('alert')).toHaveText('No pudimos anotarte. Revisa tu internet e inténtalo otra vez.');
+      await fotoClase(page, 'clase-llena-error');
+
+      // Se anota de verdad: «Ya estás en la lista.»; después, sin internet al salir, saliendo, y sale (Elena queda como estaba).
+      await panel.getByRole('button', { name: 'Anotarme en la lista de espera' }).click();
+      await expect(panel.getByRole('heading', { name: 'Ya estás en la lista.' })).toBeVisible();
+      await expect(page).toHaveURL(/\?anotada=1$/);
+      await fotoClase(page, 'clase-lista-recien');
+      soltar = await detenerAcciones(page);
+      await panel.getByRole('button', { name: 'Salir de la lista' }).click();
+      await expect(panel.getByRole('button', { name: 'Saliendo de la lista…' })).toBeVisible();
+      await fotoClase(page, 'clase-lista-saliendo');
+      await soltar('cortar');
+      await expect(panel.getByRole('alert')).toHaveText('No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.');
+      await fotoClase(page, 'clase-lista-error');
+      await panel.getByRole('button', { name: 'Salir de la lista' }).click();
+      await expect(panel.getByRole('heading', { name: 'Esta clase está llena.' })).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/clase/${c.llena}$`));
+
+      // Estás en la lista, al volver y al llegar tarde al aviso para todas.
+      await visit(page, `/clase/${c.anotada}`);
+      await expect(panel.getByRole('heading', { name: 'Sigues en la lista.' })).toBeVisible();
+      await fotoClase(page, 'clase-lista-sigues');
+      await visit(page, `/clase/${c.anotada}?aviso=lugar`);
+      await expect(panel.getByRole('heading', { name: 'Ese lugar ya lo tomaron.' })).toBeVisible();
+      await fotoClase(page, 'clase-lista-tomaron');
+
+      // Se acabó el tiempo, y anotándote otra vez (se corta: la tarea 13 usa esta clase como está).
+      await visit(page, `/clase/${c.tiempo}`);
+      await expect(panel.getByRole('heading', { name: 'Se acabó el tiempo.' })).toBeVisible();
+      await fotoClase(page, 'clase-tiempo');
+      soltar = await detenerAcciones(page);
+      await panel.getByRole('button', { name: 'Anotarme otra vez' }).click();
+      await expect(panel.getByRole('button', { name: 'Anotándote…' })).toBeVisible();
+      await fotoClase(page, 'clase-tiempo-anotando');
+      await soltar('cortar');
       await page.close();
     });
 
