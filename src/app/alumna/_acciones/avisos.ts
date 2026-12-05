@@ -6,7 +6,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { SESSION_CLOSED, runAlumnaAction } from '@/lib/alumna/action';
 import { alumnaSessionId } from '@/lib/alumna/session';
 import { removePushDevice, savePushDevice } from '@/lib/avisos/aparatos';
-import { markAllRead, markRead } from '@/lib/avisos/bandeja';
+import { abrirBandeja, markAllRead, markRead, marcarVistos, unreadCount, type BandejaVista } from '@/lib/avisos/bandeja';
 import type { NoticePrefs } from '@/lib/avisos/canales';
 import { savePrefs } from '@/lib/avisos/preferencias';
 import { pushPublicKey } from '@/lib/avisos/vapid';
@@ -61,6 +61,25 @@ export async function markNoticeReadAction(id: unknown): Promise<ActionResult> {
 /** Al abrir Tus avisos: todo visto. Devuelve cuántos cambió. */
 export async function markAllNoticesReadAction(): Promise<ActionResult<number>> {
   return runAlumnaAction((alumna) => markAllRead(db, alumna.id, new Date()));
+}
+
+/**
+ * La bandeja (campana, Tus avisos, página de computadora). `marcar`: la está viendo; quedan vistos los nuevos que se
+ * enseñan, y la respuesta los trae todavía como nuevos (así salen en «Nuevos»).
+ */
+export async function abrirAvisosAction(opts: unknown): Promise<ActionResult<BandejaVista>> {
+  const marcar = typeof opts === 'object' && opts !== null && (opts as { marcar?: unknown }).marcar === true;
+  return runAlumnaAction(async (alumna) => {
+    const now = new Date();
+    const vista = await abrirBandeja(db, alumna.id, now);
+    if (marcar) await marcarVistos(db, alumna.id, vista, now);
+    return vista;
+  });
+}
+
+/** El número de la campana, al cambiar de página o al volver a la app. */
+export async function avisosNuevosAction(): Promise<ActionResult<number>> {
+  return runAlumnaAction((alumna) => unreadCount(db, alumna.id));
 }
 
 /** La llave pública para suscribir este aparato. null: el servidor no manda avisos de la app. No guarda nada. */
