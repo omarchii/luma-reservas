@@ -342,7 +342,7 @@ describe('Mis clases, con Postgres real', () => {
       { inOrder: true },
     );
     expect(r1.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
-    expect((r1[1] as PromiseFulfilledResult<unknown>).value).toEqual({ newExpiry: '2026-12-25' });
+    expect((r1[1] as PromiseFulfilledResult<unknown>).value).toEqual({ ok: true, newExpiry: '2026-12-25' });
     expect(await vencimiento(a.pkg)).toBe('2026-12-25');
 
     // Quita primero: vence el 24 y la clase del 25 ya queda fuera.
@@ -360,6 +360,21 @@ describe('Mis clases, con Postgres real', () => {
     expect(r2[1].status).toBe('rejected');
     expect(await vencimiento(b.pkg)).toBe('2026-12-24');
     expect(await balanceOf(ctx.db, b.pkg)).toBe(12);
+
+    // Reserva primero y la ventana le decía el 24: no se quita y le dice la fecha nueva.
+    const c = await conPausa('C11');
+    const cc = await makeClass(ctx.db, studio, '2026-12-25', '21:00');
+    const r3 = await overlap<unknown>(
+      holdStudent(c.id),
+      [
+        () => book(ctx.newDb(), alumna(c.id), { studentId: c.id, classId: cc }, el19),
+        () => liftFreeze(ctx.db, alumna(c.id), { studentId: c.id, requestId: c.requestId, expectedExpiry: '2026-12-24' }, el19),
+      ],
+      { inOrder: true },
+    );
+    expect(r3.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect((r3[1] as PromiseFulfilledResult<unknown>).value).toEqual({ ok: false, reason: 'fecha_cambio', newExpiry: '2026-12-25' });
+    expect(await vencimiento(c.pkg)).toBe('2026-12-26');
   });
 
   it('«Quitar la pausa» tocado dos veces a la vez, ya empezada: el vencimiento regresa una sola vez', async () => {

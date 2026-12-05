@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, fueraDelPaquete, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
+import { acceptProblem, apartadosPorPaquete, bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, fueraDelPaquete, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -109,6 +109,17 @@ describe('lista de espera (regla 7)', () => {
       expect(pickPackageAfterHolds([pkg({ balance: 1 })], D, {}, ['2026-11-19'], R, HOY)).toBeNull();
       expect(pickPackageAfterHolds([pkg({ balance: 2 })], D, {}, ['2026-11-19'], R, HOY)?.id).toBe('a');
       expect(pickPackageAfterHolds([pkg({ balance: 2 })], D, {}, ['2026-11-19', '2026-11-21'], R, HOY)).toBeNull();
+    });
+
+    it('a qué paquete se le cuenta cada oferta: el mismo reparto, en orden (el tope de quitar la pausa lo usa)', () => {
+      const corto = pkg({ id: 'c', balance: 1, expiresOn: '2026-11-25' });
+      const largo = pkg({ id: 'l', balance: 1, expiresOn: '2026-12-15' });
+      expect(apartadosPorPaquete([corto, largo], {}, ['2026-11-19', '2026-11-21', '2026-11-22'], R, HOY)).toEqual([
+        { date: '2026-11-19', packageId: 'c' },
+        { date: '2026-11-21', packageId: 'l' },
+        { date: '2026-11-22', packageId: null },
+      ]);
+      expect(apartadosPorPaquete([corto], {}, [], R, HOY)).toEqual([]);
     });
 
     it('sin ofertas es lo mismo que pickPackage', () => {

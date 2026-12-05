@@ -104,7 +104,10 @@ Lo que cambió respecto al texto de las tareas (además de «Cambios al acuerdo�
 
 **Spec 2A al día con la semana del horario:** la semana va por páginas de 7 días desde hoy («Del 4 al 10»), no de lunes a sábado (lectura 29); quedó escrito al traer `reservas-2` en `7d00d6f`.
 
-Menor, de la revisión del tope (sin hacer, para notar): una oferta de la lista de espera abierta para una clase después del vencimiento con tope no se vuelve a revisar al quitar la pausa; al aceptarla le sale «sin clase» y el lugar pasa a la siguiente. Ya pasaba antes del tope. La ventana de H6 puede enseñar una fecha que cambia si reserva en otra pestaña antes de confirmar; el aviso de «Listo» dice la que se guardó.
+Menor, de la revisión del tope: una oferta de la lista de espera abierta para una clase después del vencimiento con tope no se volvía a revisar al quitar la pausa; al aceptarla le salía «sin clase» y el lugar pasaba a la siguiente. La ventana de H6 podía enseñar una fecha que cambia si reserva en otra pestaña antes de confirmar. **Las dos, decididas por el usuario el 2026-12-04 y hechas** (este commit, sobre `b0bfd1e`):
+
+- **El tope también cuenta el lugar que le aparta la lista de espera.** `topeAlQuitar` (antes `ultimaClaseEnPie`) suma las ofertas `ofrecida` que no han vencido a la hora `now` (la misma cuenta que `couldTake` y `acceptOffer`). Una oferta no guarda paquete: se le cuenta al que le toca con el reparto de la lista de espera (`apartadosPorPaquete`, que comparte el reparto con `pickPackageAfterHolds`), con los paquetes como están, todavía en pausa. Así, después de quitarla, la puede tomar con ese paquete; si la deja pasar, se queda con esos días. Una oferta vencida no cuenta y la que se le cuenta a otro paquete no lo mueve. `venceSiQuita` usa el mismo cargador.
+- **La fecha que vio se revisa antes de quitarla.** `liftFreeze` recibe `expectedExpiry` (opcional; el equipo no lo manda) y, con la alumna bloqueada, si ya no es la que quedaría no quita nada y devuelve `{ ok: false, reason: 'fecha_cambio', newExpiry }`; si sí, `{ ok: true, newExpiry }`. `quitarPausa` y `quitarPausaAction` lo pasan (la acción solo llama `refresh()` si se quitó). Texto: `quitarFechaCambio(newExpiry)`, «La fecha cambió: tu paquete vencerá el 14 de diciembre.». La ventana de la tarea 12 (paso 10) ya lo usa.
 
 Menores que quedan (para la fidelidad de la 17 o para el usuario):
 
@@ -298,8 +301,8 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `Meta.clase`, `Celebracion.clase`, tipo `ClaseDeMeta` | `src/lib/alumna/camino.ts`, `metas.ts` (tarea 23) | La clase de cada sello y de la meta (H11, H12). |
 | `quitarPausa`, `Pausa` con `'usada'` (y su `quitada: boolean`), `sigue` y `venceSiQuita`; `PaqueteCongelable` con `usada` y `enFila` | `src/lib/alumna/congelar.ts` (tarea 19) | Quitar la pausa y sus estados. `quitada`: la quitó antes de que empezara (revisión C10). |
 | `MiPaquete.pausaUsada` (`{ from, to, quitada }`), `enFila`, `porVencer`; `MiClase.ilimitado`; `MisClases.vencio` y `reglas` con `cancelarHoras`, `ilimitadoTardeGastaDia`, `venceAvisoDias` e `ilimitadoPorDia` | `src/lib/alumna/mis-clases.ts` (tarea 24) | Lo que leen las pantallas. |
-| `cancelDialog(kind, ilimitado, tardeGasta, cancelarHoras, date, today)` (con `icono`), `CANCEL_YA_TARDE`, `pausaTextos(p, today)`, `pausaAceptadaTexto`, `usadaTexto`, `quitarTextos(venceSiQuita, sinEmpezar)`, `quitarToast`, `RETIRADA_TOAST`, `cambioGanadoTexto` (`{ aviso, boton }`), `cambioLlenaTexto`, `cambioErrorTexto`, `cambioPaqueteTexto`, `cambioToast(c, today, paquete)`, `filaTexto` (`{ titulo, detalle }`), `caminoFaltaTexto(faltan, siguiente, ultima)`, `porVencerTexto`, `vencioTexto`, `topePausaTexto`, `vencePausaTexto`, `diasPausaTexto`, `venceriaTexto`, `regresanTexto`, `selloTexto` | `src/lib/alumna/mis-clases-textos.ts` (tareas 23 y 24) | Los textos nuevos del dibujo y de las respuestas del usuario a la revisión. Las pantallas no los repiten. |
-| `quitarPausaAction({ requestId })` | `src/app/alumna/_acciones/mis-clases.ts` | Quitar la pausa. |
+| `cancelDialog(kind, ilimitado, tardeGasta, cancelarHoras, date, today)` (con `icono`), `CANCEL_YA_TARDE`, `pausaTextos(p, today)`, `pausaAceptadaTexto`, `usadaTexto`, `quitarTextos(venceSiQuita, sinEmpezar)`, `quitarToast`, `quitarFechaCambio(newExpiry)`, `RETIRADA_TOAST`, `cambioGanadoTexto` (`{ aviso, boton }`), `cambioLlenaTexto`, `cambioErrorTexto`, `cambioPaqueteTexto`, `cambioToast(c, today, paquete)`, `filaTexto` (`{ titulo, detalle }`), `caminoFaltaTexto(faltan, siguiente, ultima)`, `porVencerTexto`, `vencioTexto`, `topePausaTexto`, `vencePausaTexto`, `diasPausaTexto`, `venceriaTexto`, `regresanTexto`, `selloTexto` | `src/lib/alumna/mis-clases-textos.ts` (tareas 23 y 24) | Los textos nuevos del dibujo y de las respuestas del usuario a la revisión. Las pantallas no los repiten. |
+| `quitarPausaAction({ requestId, expectedExpiry })` → `LiftResult` (`{ ok: true; newExpiry }` o `{ ok: false; reason: 'fecha_cambio'; newExpiry }`) | `src/app/alumna/_acciones/mis-clases.ts` | Quitar la pausa. `expectedExpiry` es la fecha que le dijo la ventana; si cambió, no se quita (decidido por el usuario el 2026-12-04). |
 | `Copo`, `COPO_D` | `src/components/alumna/copo.tsx` (tarea 28) | El copo nuevo (H16). |
 | `diaLargo`, `diaCorto`, `claseEstado`, `tuClaseTarde`, `notaCambia`, `lugarGanado`, `lugarFalla`, `paquetesVista(mis, today)`, `enPausaHoy`, `vacio`, tipos `PausaAccion`, `PaqueteVista` | `src/lib/alumna/mis-clases-vista.ts` (tarea 12, puro) | Lo que pinta Mis clases. |
 | `MisClasesVista`, `TuClase`, `TuClaseDatos`, `QuitarPausa`, `CancelarVentana`, `PaqueteCelular`, `PaqueteColumna`, `CaminoLinea`, `AvisoListo`, tipo `Aviso`, `ProximaCelular`, `DespuesCelular`, `ClaseBoleto`, `SinClases` | `src/components/alumna/mis-clases/` (tareas 12 y 13) | Las piezas de Mis clases. |
@@ -8519,19 +8522,25 @@ import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
 import { AModal, AModalTitle } from '@/components/alumna/modal';
 import { ATextLink } from '@/components/alumna/text-link';
-import { quitarTextos, quitarToast } from '@/lib/alumna/mis-clases-textos';
+import { quitarFechaCambio, quitarTextos, quitarToast } from '@/lib/alumna/mis-clases-textos';
 
 /**
  * H6 (`hojaQP` de mas-2d.js): se confirma ahí mismo, en una ventana centrada, con el texto en una tarjeta blanca. La
  * fecha nueva ya viene del servidor (`venceSiQuita`). Se abre con `/mis-clases?quitar=pausa` (también desde Elegir
  * lugar, tarea 26). Todos los textos salen de `quitarTextos` (tarea 24; revisión, menor 10). `sinEmpezar`: la pausa
  * aceptada todavía no empieza (revisión C3): «Pausa aceptada» y «Tu paquete vuelve a vencer el…».
+ * Al confirmar manda la fecha que le dijo (`expectedExpiry`). Si cambió mientras tanto (reservó en otra pestaña), no se
+ * quitó (`fecha_cambio`, decidido por el usuario el 2026-12-04): la ventana sigue abierta, su texto dice la fecha
+ * nueva y junto al botón sale `quitarFechaCambio` con `AButtonError` (16 px, como los otros errores); confirma otra vez
+ * con la nueva. Fable revisa ese texto en la fidelidad de la tarea 17 (paso 7).
  */
 export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { requestId: string; venceSiQuita: string; sinEmpezar: boolean; onHecho: (texto: string) => void }) {
   const router = useRouter();
-  const [falla, setFalla] = useState<'red' | 'servidor' | null>(null);
+  const [falla, setFalla] = useState<'red' | 'servidor' | 'fecha' | null>(null);
+  // La fecha que le dice la ventana: la del servidor al abrir, o la nueva si cambió al confirmar.
+  const [vence, setVence] = useState(venceSiQuita);
   const [pending, startTransition] = useTransition();
-  const t = quitarTextos(venceSiQuita, sinEmpezar);
+  const t = quitarTextos(vence, sinEmpezar);
   // El dibujo pone en cursiva la última palabra del título («¿Quitamos la *pausa?*»).
   const corte = t.title.lastIndexOf(' ') + 1;
   const cerrar = () => {
@@ -8541,9 +8550,13 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
   function quitar() {
     setFalla(null);
     startTransition(async () => {
-      const r = await quitarPausaAction({ requestId }).catch(() => null);
+      const r = await quitarPausaAction({ requestId, expectedExpiry: vence }).catch(() => null);
       if (!r) return setFalla('red');
       if (!r.ok) return setFalla('servidor');
+      if (!r.data.ok) {
+        setVence(r.data.newExpiry);
+        return setFalla('fecha');
+      }
       onHecho(quitarToast(r.data.newExpiry));
       router.replace('/mis-clases', { scroll: false });
     });
@@ -8569,7 +8582,13 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
         <AButton block loading={pending} failed={falla !== null} onClick={quitar} aria-describedby={falla ? 'quitar-falla' : undefined}>
           {pending ? t.ocupado : t.confirm}
         </AButton>
-        {falla === 'red' ? <ASinInternet id="quitar-falla" /> : falla === 'servidor' ? <AButtonError id="quitar-falla">{t.error}</AButtonError> : null}
+        {falla === 'red' ? (
+          <ASinInternet id="quitar-falla" />
+        ) : falla === 'servidor' ? (
+          <AButtonError id="quitar-falla">{t.error}</AButtonError>
+        ) : falla === 'fecha' ? (
+          <AButtonError id="quitar-falla">{quitarFechaCambio(vence)}</AButtonError>
+        ) : null}
         <ATextLink onClick={cerrar} disabled={pending}>
           {t.keep}
         </ATextLink>
@@ -12589,6 +12608,7 @@ Proponerle al usuario: «Comparar las pantallas del 2d con su prototipo (PdoU52�
 - **C6 (fila más pausa):** con el primer paquete en pausa y el segundo ya corriendo por fecha, «En pausa» dice «no puedes reservar» aunque sí puede con el segundo. El texto no cambia; que diga si basta.
 - **B1 («Mientras lo pensabas…» con Ilimitado):** con Ilimitado, la ventana de tarde de siempre, sin ese renglón (tarea 13).
 - **«Pausa aceptada»** (revisión C3) en Mis clases, en Congelar (con el título «Tu pausa está aceptada.») y en el boleto de Paquetes (dos renglones); y el encabezado «Pausa aceptada» de la ventana de quitarla antes de que empiece, con «Tu paquete vuelve a vencer el…».
+- **«La fecha cambió» al quitar la pausa** (decidido por el usuario el 2026-12-04): si reservó en otra pestaña con la ventana de H6 abierta, la ventana sigue abierta con la fecha nueva y «La fecha cambió: tu paquete vencerá el 14 de diciembre.» junto al botón (`quitarFechaCambio`). Que diga si el texto basta.
 - **Congelar «ya la usó» cuando la quitó antes de empezar:** «Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.» (revisión C10).
 - **Cambiar de clase con la regla nueva** (puede caer en otro de sus paquetes): «No usa otra clase de tu paquete.» en el paso 1 y el aviso «Se toma de tu siguiente paquete.».
 - **D1 y D2** (barra de abajo en «Cambia tu clase»; resumen y botón de Congelar al final en celular) y **C1 y C3 del fragmento C** (el boleto en pausa con el estado en su renglón; sin el aviso de la solicitud abajo del boleto).

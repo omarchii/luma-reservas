@@ -225,6 +225,14 @@ export function quitarTextos(venceSiQuita: string, sinEmpezar: boolean) {
   };
 }
 
+/**
+ * La fecha cambió desde que abrió la ventana de «Quitar la pausa» (reservó en otra pestaña): no se quitó y la ventana
+ * sigue abierta con la fecha nueva, para que confirme otra vez (`fecha_cambio`, decidido por el usuario el 2026-12-04).
+ */
+export function quitarFechaCambio(newExpiry: string): string {
+  return `La fecha cambió: tu paquete vencerá el ${diaMesLargo(newExpiry)}.`;
+}
+
 /** El aviso de después de quitar la pausa (H6, H17), con el vencimiento que devolvió `quitarPausa`. */
 export function quitarToast(newExpiry: string): string {
   return `Listo: quitaste la pausa. Tu paquete vence el ${diaMesLargo(newExpiry)}.`;

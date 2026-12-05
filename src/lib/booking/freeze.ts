@@ -3,9 +3,9 @@ import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { HOLDING, addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
-import { REASON_NOTE_MAX, acceptProblem, freezeProblem, liftPreview, pausedDays, spanDays } from './decide';
-import { acomodarFila, enFila } from './fila';
+import { HOLDING, addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, usedThatDay, type BookingActor, type StudioActor } from './core';
+import { REASON_NOTE_MAX, acceptProblem, apartadosPorPaquete, freezeProblem, liftPreview, pausedDays, spanDays } from './decide';
+import { acomodarFila, enFila, fechasEnFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers } from './offers';
 import { getBookingRules } from './rules';
@@ -99,33 +99,69 @@ export async function withdrawFreeze(db: Db, actor: BookingActor, input: { stude
 const NOT_LIFTABLE = 'Esa pausa ya no está en curso.';
 
 /**
- * El tope de «Quitar la pausa» (decidido por el usuario el 2026-12-04): la fecha de la última clase en pie de ese
- * paquete, o null. En pie = `HOLDING` (reservada, tomada o falta), como `fechasEnFila`: las canceladas (a tiempo, tarde
- * o por el estudio) no cuentan. Las tomadas y las faltas son de hoy o de antes y el vencimiento que queda nunca es antes
- * de hoy, así que no lo mueven; se cuentan para que valga lo mismo que la fila. La usan `liftFreeze` (con la alumna
+ * El tope de «Quitar la pausa» (decidido por el usuario el 2026-12-04): la fecha más tardía entre sus clases en pie
+ * con ese paquete y los lugares que la lista de espera le aparta con él, o null. La usan `liftFreeze` (con la alumna
  * bloqueada) y Mis clases (`venceSiQuita`), para que la ventana diga la misma fecha que se guarda.
+ * - En pie = `HOLDING` (reservada, tomada o falta), como `fechasEnFila`: las canceladas (a tiempo, tarde o por el
+ *   estudio) no cuentan. Las tomadas y las faltas son de hoy o de antes y el vencimiento que queda nunca es antes de
+ *   hoy, así que no lo mueven; se cuentan para que valga lo mismo que la fila.
+ * - Un lugar apartado es una oferta `ofrecida` que no ha vencido a la hora `now` (la misma cuenta que `couldTake`; al
+ *   tomarla, `acceptOffer` también compara con `now`). Una oferta no guarda paquete: se le cuenta al que le toca con el
+ *   reparto de la lista de espera (`apartadosPorPaquete`, el mismo de `pickPackageAfterHolds`), con los paquetes como
+ *   están ahora, todavía en pausa, que es como se decidió ofrecérselo. Así, al quitar la pausa, todavía lo puede tomar.
+ *   Si lo deja pasar, se queda con esos días.
+ * Solo puede atrasar el vencimiento nuevo, y `liftPreview` nunca lo deja pasar del que tiene con la pausa puesta.
  */
-export async function ultimaClaseEnPie(db: DbOrTx, packageId: string): Promise<string | null> {
+export async function topeAlQuitar(db: DbOrTx, studentId: string, packageId: string, now: Date): Promise<string | null> {
   const [row] = await db
     .select({ last: max(classSession.localDate) })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(and(eq(booking.packageId, packageId), inArray(booking.status, HOLDING)));
-  return row?.last ?? null;
+  let tope = row?.last ?? null;
+  const holds = await db
+    .select({ localDate: classSession.localDate })
+    .from(waitlistEntry)
+    .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
+    .where(and(eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now)))
+    .orderBy(classSession.startsAt);
+  if (holds.length === 0) return tope;
+  const rules = await getBookingRules(db);
+  const pkgs = await loadPackages(db, studentId);
+  const today = studioDate(now);
+  const dates = holds.map((h) => h.localDate);
+  const usedByDate: Record<string, Record<string, number>> = {};
+  for (const d of new Set(dates)) usedByDate[d] = await usedThatDay(db, studentId, d, rules);
+  for (const a of apartadosPorPaquete(pkgs, usedByDate, dates, rules, today, await fechasEnFila(db, studentId, pkgs, today))) {
+    if (a.packageId === packageId && (!tope || a.date > tope)) tope = a.date;
+  }
+  return tope;
 }
+
+/** Lo que devuelve «Quitar la pausa». `fecha_cambio`: la fecha que vio ya no es la que quedaría; no se quitó nada. */
+export type LiftResult = { ok: true; newExpiry: string } | { ok: false; reason: 'fecha_cambio'; newExpiry: string };
 
 /**
  * «Quitar la pausa» (regla 8): la alumna dueña (o el equipo) quita una pausa aceptada que todavía no termina.
  * Si no ha empezado (o empieza hoy) se quita entera y queda `quitada`; si ya empezó, sigue `aceptada` y termina ayer.
  * El vencimiento regresa los días que no usó (`liftPreview`), pero nunca antes de su última clase en pie con ese paquete
- * (el tope, decidido por el usuario el 2026-12-04): ninguna reservada queda fuera. Cuenta como usada (H1). Las clases que canceló la pausa
- * no vuelven solas, y no deja aviso en la bandeja: lo hizo ella. Con la alumna bloqueada: tocar dos veces la mueve una vez.
- * El paquete que espera en fila detrás se adelanta con el vencimiento (regla 1).
+ * o lugar que le aparta la lista de espera (el tope, `topeAlQuitar`, decidido por el usuario el 2026-12-04): ninguna
+ * reservada queda fuera. Cuenta como usada (H1). Las clases que canceló la pausa no vuelven solas, y no deja aviso en la
+ * bandeja: lo hizo ella. Con la alumna bloqueada: tocar dos veces la mueve una vez. El paquete que espera en fila detrás
+ * se adelanta con el vencimiento (regla 1).
+ * `expectedExpiry`: la fecha que le dijo la ventana (`venceSiQuita`). Si ya no es la que quedaría (reservó en otra
+ * pestaña mientras tanto), no se quita nada y se devuelve la nueva (`fecha_cambio`, decidido por el usuario el
+ * 2026-12-04): la ventana se la enseña y ella confirma otra vez. Sin ella (el equipo) no se compara.
  */
-export async function liftFreeze(db: Db, actor: BookingActor, input: { studentId: string; requestId: string }, now: Date): Promise<{ newExpiry: string }> {
+export async function liftFreeze(
+  db: Db,
+  actor: BookingActor,
+  input: { studentId: string; requestId: string; expectedExpiry?: string },
+  now: Date,
+): Promise<LiftResult> {
   assertActsFor(actor, input.studentId, NOT_LIFTABLE);
   const today = studioDate(now);
-  return inBookingTx(db, async (tx) => {
+  return inBookingTx(db, async (tx): Promise<LiftResult> => {
     await lockStudent(tx, input.studentId);
     // Solo lo que usa: el texto de «Otro» (`reasonNote`) puede traer algo de salud y aquí no hace falta.
     const [req] = isUuid(input.requestId)
@@ -147,8 +183,9 @@ export async function liftFreeze(db: Db, actor: BookingActor, input: { studentId
     const pkg = (await loadPackages(tx, input.studentId)).find((p) => p.id === req.packageId);
     if (!pkg) throw new UserFacingError(NOT_LIFTABLE);
     // Con la alumna bloqueada: una reserva que entra a la vez ya está (cuenta para el tope) o espera a que esto termine.
-    const tope = await ultimaClaseEnPie(tx, pkg.id);
+    const tope = await topeAlQuitar(tx, input.studentId, pkg.id, now);
     const { newExpiry, entera } = liftPreview(pkg, { from: req.fromDate, to: req.toDate }, today, tope);
+    if (input.expectedExpiry !== undefined && input.expectedExpiry !== newExpiry) return { ok: false, reason: 'fecha_cambio', newExpiry };
     await tx.update(studentPackage).set({ expiresOn: newExpiry }).where(eq(studentPackage.id, pkg.id));
     await tx
       .update(freezeRequest)
@@ -156,7 +193,7 @@ export async function liftFreeze(db: Db, actor: BookingActor, input: { studentId
       .where(eq(freezeRequest.id, req.id));
     // Regla 1: el vencimiento regresó; el de la fila se adelanta con él (nunca antes de sus clases reservadas).
     await acomodarFila(tx, input.studentId, today);
-    return { newExpiry };
+    return { ok: true, newExpiry };
   });
 }
 

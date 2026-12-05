@@ -4,7 +4,7 @@ import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { enFila, liftPreview, paquetesVigentes, pausedDays, spanDays } from '@/lib/booking/decide';
-import { FREEZE_REASONS, effectiveSpan, liftFreeze, requestFreeze, ultimaClaseEnPie, withdrawFreeze, type FreezeReason } from '@/lib/booking/freeze';
+import { FREEZE_REASONS, effectiveSpan, liftFreeze, requestFreeze, topeAlQuitar, withdrawFreeze, type FreezeReason, type LiftResult } from '@/lib/booking/freeze';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -37,7 +37,8 @@ export type Pausa =
       sigue: string;
       /**
        * Cuándo vencería si la quita hoy (`liftPreview`, con el mismo tope que `liftFreeze`: nunca antes de su última
-       * clase en pie con ese paquete): la ventana de «Quitar la pausa» la dice antes de confirmar.
+       * clase en pie con ese paquete ni del lugar que le aparta la lista de espera): la ventana de «Quitar la pausa» la
+       * dice antes de confirmar y la manda de vuelta al confirmar (`expectedExpiry`).
        */
       venceSiQuita: string;
       /** Las clases de esas fechas que regresaron a su paquete. */
@@ -157,7 +158,7 @@ export async function loadPausas(db: DbOrTx, studentId: string, now: Date): Prom
         to: enPausa.to,
         vence: enPausa.expiresOn,
         sigue: addDays(enPausa.to, 1),
-        venceSiQuita: liftPreview({ expiresOn: enPausa.expiresOn }, { from: enPausa.from, to: enPausa.to }, today, await ultimaClaseEnPie(db, packageId)).newExpiry,
+        venceSiQuita: liftPreview({ expiresOn: enPausa.expiresOn }, { from: enPausa.from, to: enPausa.to }, today, await topeAlQuitar(db, studentId, packageId, now)).newExpiry,
         reservas: await regresaron(db, packageId, enPausa.from, enPausa.to),
       });
       continue;
@@ -239,6 +240,8 @@ const pedirSchema = z.object({
   reasonNote: z.string({ error: 'Cuéntanos en pocas palabras por qué.' }).nullish(),
 });
 const requestSchema = z.object({ requestId: z.string({ error: 'No encontramos esa solicitud.' }) });
+/** `expectedExpiry`: la fecha que le dijo la ventana (`venceSiQuita`). */
+const quitarSchema = requestSchema.extend({ expectedExpiry: z.string({ error: 'No encontramos esa solicitud.' }).optional() });
 
 /** «Enviar solicitud». Las reglas son las del 2a (`requestFreeze`). */
 export async function pedirPausa(db: Db, studentId: string, raw: unknown, now: Date) {
@@ -268,8 +271,11 @@ export async function entendidoPausa(db: DbOrTx, studentId: string, raw: unknown
   if (rows.length === 0) throw new UserFacingError('No encontramos esa solicitud.');
 }
 
-/** «Quitar la pausa» (regla 8): las reglas son las de `liftFreeze`. Devuelve el vencimiento nuevo para el aviso. */
-export async function quitarPausa(db: Db, studentId: string, raw: unknown, now: Date): Promise<{ newExpiry: string }> {
-  const { requestId } = parseInput(requestSchema, raw);
-  return liftFreeze(db, { kind: 'alumna', id: studentId }, { studentId, requestId }, now);
+/**
+ * «Quitar la pausa» (regla 8): las reglas son las de `liftFreeze`. Devuelve el vencimiento nuevo para el aviso, o
+ * `fecha_cambio` con la fecha nueva si ya no es la que le dijo la ventana (`expectedExpiry`; entonces no se quitó).
+ */
+export async function quitarPausa(db: Db, studentId: string, raw: unknown, now: Date): Promise<LiftResult> {
+  const { requestId, expectedExpiry } = parseInput(quitarSchema, raw);
+  return liftFreeze(db, { kind: 'alumna', id: studentId }, { studentId, requestId, expectedExpiry }, now);
 }

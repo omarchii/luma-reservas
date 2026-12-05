@@ -169,29 +169,29 @@ export function filaFechas(pkgs: PackageView[], today: string, bookedDates: Reco
 }
 
 /**
- * Regla 7, con lo que ya tiene apartado: el paquete con el que tomaría una clase de `date` si antes tomara
- * cada lugar que se le ofreció en otras clases (`holdDates`, las fechas de esas clases en el orden en que empiezan).
- * Cada oferta se cuenta como una reserva: le resta una clase al paquete que usaría, o le gasta el día al Ilimitado.
- * Después de cada una, la fila se acomoda con `filaFechas` (regla 1), como lo hace `acomodarFila` después de cada
- * reserva: si a uno se le acaban las clases, los que esperan detrás (toda la fila, no solo el siguiente) se adelantan
- * (revisión, menor 3). Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay`
- * por fecha; `bookedDates`, las fechas de las clases reservadas de cada paquete en fila (`fechasEnFila`); cada oferta
- * que tomaría un paquete en fila se le suma. No cambia lo que recibe.
+ * Regla 7: toma, en orden, cada lugar que se le ofreció (`holdDates`, las fechas de esas clases en el orden en que
+ * empiezan) como si fuera una reserva: le resta una clase al paquete que usaría (`pickPackage`), o le gasta el día al
+ * Ilimitado. Después de cada una, la fila se acomoda con `filaFechas` (regla 1), como lo hace `acomodarFila` después de
+ * cada reserva: si a uno se le acaban las clases, los que esperan detrás (toda la fila, no solo el siguiente) se
+ * adelantan (revisión, menor 3). Una oferta que de todos modos no podría tomar no aparta nada (`packageId` null).
+ * `usedByDate` es `usedThatDay` por fecha; `bookedDates`, las fechas de las clases reservadas de cada paquete en fila
+ * (`fechasEnFila`); cada oferta que tomaría un paquete en fila se le suma. No cambia lo que recibe.
  */
-export function pickPackageAfterHolds(
+function tomarApartados(
   packages: PackageView[],
-  date: string,
   usedByDate: Record<string, Record<string, number>>,
   holdDates: string[],
   rules: Pick<BookingRules, 'ilimitadoPorDia'>,
   today: string,
-  bookedDates: Record<string, string[]> = {},
-): PackageView | null {
+  bookedDates: Record<string, string[]>,
+): { pkgs: PackageView[]; used: Record<string, Record<string, number>>; apartados: { date: string; packageId: string | null }[] } {
   const pkgs = packages.map((p) => ({ ...p }));
   const used: Record<string, Record<string, number>> = Object.fromEntries(Object.entries(usedByDate).map(([d, u]) => [d, { ...u }]));
   const booked: Record<string, string[]> = Object.fromEntries(Object.entries(bookedDates).map(([id, ds]) => [id, [...ds]]));
+  const apartados: { date: string; packageId: string | null }[] = [];
   for (const d of holdDates) {
     const p = pickPackage(pkgs, d, used[d] ?? {}, rules);
+    apartados.push({ date: d, packageId: p?.id ?? null });
     if (!p) continue;
     if (p.classes === null) used[d] = { ...used[d], [p.id]: (used[d]?.[p.id] ?? 0) + 1 };
     else p.balance -= 1;
@@ -203,7 +203,40 @@ export function pickPackageAfterHolds(
       q.expiresOn = f.expiresOn;
     }
   }
+  return { pkgs, used, apartados };
+}
+
+/**
+ * Regla 7, con lo que ya tiene apartado: el paquete con el que tomaría una clase de `date` si antes tomara
+ * cada lugar que se le ofreció en otras clases (`tomarApartados`).
+ */
+export function pickPackageAfterHolds(
+  packages: PackageView[],
+  date: string,
+  usedByDate: Record<string, Record<string, number>>,
+  holdDates: string[],
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  today: string,
+  bookedDates: Record<string, string[]> = {},
+): PackageView | null {
+  const { pkgs, used } = tomarApartados(packages, usedByDate, holdDates, rules, today, bookedDates);
   return pickPackage(pkgs, date, used[date] ?? {}, rules);
+}
+
+/**
+ * Regla 7: a qué paquete se le cuenta cada lugar que se le ofreció, con el mismo reparto que `pickPackageAfterHolds`
+ * (en el orden en que empiezan las clases; null si ninguno le alcanza). Lo usa el tope de «Quitar la pausa»
+ * (`topeAlQuitar`): un lugar apartado con un paquete cuenta como una clase suya.
+ */
+export function apartadosPorPaquete(
+  packages: PackageView[],
+  usedByDate: Record<string, Record<string, number>>,
+  holdDates: string[],
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  today: string,
+  bookedDates: Record<string, string[]> = {},
+): { date: string; packageId: string | null }[] {
+  return tomarApartados(packages, usedByDate, holdDates, rules, today, bookedDates).apartados;
 }
 
 export type BookingWindow ='abierta' | 'aun_no' | 'cerrada';
@@ -281,9 +314,10 @@ export function freezeProblem(
  * «Quitar la pausa» (regla 8): lo que pasaría si la quita hoy. Si no ha empezado (o empieza hoy) se quita entera;
  * si ya empezó, termina ayer y regresan los días de hoy al último. El vencimiento se recorre de regreso esos días.
  * Si ya terminó, no regresa nada. Puro: lo usan `liftFreeze` y Mis clases (`venceSiQuita`), las dos con el mismo
- * `tope` (`ultimaClaseEnPie`), para que la ventana diga la fecha que de verdad queda.
+ * `tope` (`topeAlQuitar`), para que la ventana diga la fecha que de verdad queda.
  * El tope (decidido por el usuario el 2026-12-04): el vencimiento nuevo nunca queda antes de `tope`, la fecha de su
- * última clase en pie con ese paquete, para que ninguna reservada quede después del vencimiento (como la fila, regla 1).
+ * última clase en pie con ese paquete o del último lugar que la lista de espera le aparta con él, para que ninguna
+ * reservada quede después del vencimiento y pueda tomar el lugar ofrecido (como la fila, regla 1).
  * Solo frena el regreso: nunca vence más tarde que con la pausa puesta. `dias` son los días de pausa que se quitan;
  * con el tope el vencimiento puede regresar menos.
  */
