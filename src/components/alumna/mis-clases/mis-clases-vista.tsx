@@ -3,6 +3,7 @@
 import { ArrowLeftRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useAvisoAlVolver } from '@/components/alumna/aviso-al-volver';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
@@ -39,6 +40,8 @@ type Props = {
 export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar }: Props) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const avisar = (texto: string, arriba = false) => setAviso((a) => ({ texto, arriba, n: (a?.n ?? 0) + 1 }));
+  // El de «listo» de cambiar a otra clase (tarea 14), que termina aquí: por el mismo aviso que los de esta pantalla.
+  useAvisoAlVolver(avisar);
   const coachDe = (c: MiClase) => coaches.find((x) => x.id === c.coachId) ?? { short: c.coachName.split(' ')[0], photo: null };
   const paquetes = paquetesVista(mis, today);
   const sin = vacio(mis, today);

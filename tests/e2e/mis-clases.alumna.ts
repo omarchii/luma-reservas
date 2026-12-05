@@ -490,6 +490,8 @@ test.describe('Cambiar a otra clase: fuera de su paquete y ya tarde', () => {
 // con una clase y uno de 12 en fila; la clase nueva es de cuando ya corre el de la fila.
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Cambiar a otra clase del siguiente paquete (${ancho})`, () => {
+    // En un reintento ya se cambió: no hay de dónde cambiar.
+    test.describe.configure({ retries: 0 });
     test.use({ storageState: auth2d(`cambiasigue-${ancho}`) });
 
     test('el aviso de «listo» dice «Se toma de tu siguiente paquete.»', async ({ page }, info) => {
@@ -521,6 +523,8 @@ async function abrirLaProxima(page: Page) {
 
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Mis clases de punta a punta (${ancho})`, () => {
+    // Cuenta con lo que dejaron las de arriba y cancela: un reintento no tendría qué cancelar.
+    test.describe.configure({ retries: 0 });
     test.use({ storageState: auth2d(`misclases-${ancho}`) });
 
     test('la que empieza pronto: cambiar de lugar, no de clase; cancelar tarde y la otra a tiempo', async ({ page }, info) => {

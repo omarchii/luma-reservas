@@ -234,3 +234,26 @@ test.describe('Congelar: el paquete vence pronto', () => {
     await revisarAccesibilidad(page);
   });
 });
+
+test.describe('Congelar: dos paquetes que corren a la vez', () => {
+  test.use({ storageState: auth2d('congela-dos') });
+
+  test('el «Congelar» de cada tarjeta de Mis clases abre su paquete', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    // El de 12 vence primero y va arriba; el de 8, en la segunda tarjeta.
+    const congelar = page.getByRole('link', { name: /^Congelar( tu paquete)?$/ }).filter({ visible: true });
+    await expect(congelar).toHaveCount(2);
+    const hrefs = await congelar.evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+    expect(hrefs.every((h) => /^\/congelar\?paquete=[0-9a-f-]{36}$/.test(h ?? ''))).toBe(true);
+    expect(new Set(hrefs).size).toBe(2);
+    for (const [i, quedan] of [
+      [0, 12],
+      [1, 8],
+    ] as const) {
+      await visit(page, '/mis-clases');
+      await page.getByRole('link', { name: /^Congelar( tu paquete)?$/ }).filter({ visible: true }).nth(i).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      await expect(page.getByText(new RegExp(`^Te quedan ${quedan} clases · vence el `)).filter({ visible: true })).toBeVisible();
+    }
+  });
+});

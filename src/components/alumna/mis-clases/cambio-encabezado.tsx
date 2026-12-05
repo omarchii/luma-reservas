@@ -10,18 +10,9 @@ import { DIAS_TITULO } from '@/lib/alumna/fechas';
 import type { CoachView } from '@/lib/alumna/horario';
 import { weekdayOf } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
+import { Renglones } from './renglones';
 
 export type Desde = { date: string; time: string; reformer: number; coach: Pick<CoachView, 'short' | 'photo'> };
-
-/** Cada frase en su renglón, como el dibujo (`dosR`). */
-function Renglones({ texto }: { texto: string }) {
-  const partes = texto.split('. ');
-  return partes.map((p, i) => (
-    <span key={p} className="block">
-      {i < partes.length - 1 ? `${p}. ` : p}
-    </span>
-  ));
-}
 
 /**
  * Celular: «Cambia tu clase / Elige tu nueva clase», «No cambiar» y la clase de ahora (`d2-cab` y `d2-cb` de

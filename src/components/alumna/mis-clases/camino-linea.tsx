@@ -24,7 +24,7 @@ export function CaminoLinea({
   tomadas: number;
   siguiente: number | null;
   faltan: number;
-  /** Las metas del estudio (`mis.camino.metas`); la más alta cierra la línea y dice «Más de 100 clases. ¡Qué constancia!». */
+  /** Las metas del estudio (`mis.camino.metas`); la más alta cierra la línea y, pasándola, dice «Más de <la más alta> clases. ¡Qué constancia!». */
   metas: number[];
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -41,6 +41,8 @@ export function CaminoLinea({
   const clases = `${tomadas} ${tomadas === 1 ? 'clase' : 'clases'}`;
   const ultima = metas.at(-1) ?? 100;
   const pct = (n: number) => `${(Math.min(n, ultima) / ultima) * 100}%`;
+  /** La primera marca, si cae casi en el arranque (el 1 de 100), va pegada a la orilla izquierda; si no, centrada en su lugar. */
+  const alArranque = (i: number) => i === 0 && (metas[0] / ultima) * 100 < 5;
   return (
     <Link
       href="/mis-clases/camino"
@@ -66,10 +68,10 @@ export function CaminoLinea({
             {metas.map((m, i) => (
               <i
                 key={m}
-                style={{ left: i === 0 ? 0 : pct(m) }}
+                style={{ left: alArranque(i) ? 0 : pct(m) }}
                 className={cn(
                   'absolute top-0 font-heading text-xs leading-[14px] not-italic',
-                  i === 0 ? '' : i === metas.length - 1 ? '-translate-x-full' : '-translate-x-1/2',
+                  alArranque(i) ? '' : i === metas.length - 1 ? '-translate-x-full' : '-translate-x-1/2',
                   m <= tomadas ? 'text-ink' : m === siguiente ? 'text-em' : 'text-(--a-txt2)',
                 )}
               >

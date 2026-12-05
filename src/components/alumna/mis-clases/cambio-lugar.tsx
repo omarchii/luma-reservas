@@ -23,6 +23,7 @@ import { cambioErrorTexto, cambioGanadoTexto, cambioLlenaTexto, cambioToast } fr
 import { lugarFalla } from '@/lib/alumna/mis-clases-vista';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
+import { Renglones } from './renglones';
 
 export type CambioLugarProps = {
   clase: Clase;
@@ -42,16 +43,6 @@ type Estado = 'elige' | 'ganado' | 'llena' | 'tomado';
 type Paquete = 'mismo' | 'siguiente' | 'otro';
 /** Lo que falló: sin internet (`red`) o el servidor, con su texto. */
 type Falla = { tipo: 'red' } | { tipo: 'servidor'; texto: string };
-
-/** Cada frase en su renglón, como el dibujo (`dosR`). */
-function Renglones({ texto }: { texto: string }) {
-  const partes = texto.split('. ');
-  return partes.map((p, i) => (
-    <span key={p} className="block">
-      {i < partes.length - 1 ? `${p}. ` : p}
-    </span>
-  ));
-}
 
 /** Cambiar a esta clase (`moveBooking` por la acción), y lo que pasa si le ganan el lugar o se llena (H10). */
 function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps) {

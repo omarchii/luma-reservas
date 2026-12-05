@@ -69,6 +69,7 @@ describe('el paquete en Mis clases (H4)', () => {
       pausa: null,
       acciones: [],
       congelar: true,
+      congelarHref: '/congelar?paquete=p1',
       despues: [],
     });
     expect(uno({ quedan: 1 }).a).toBe('clase te queda');
@@ -90,7 +91,7 @@ describe('el paquete en Mis clases (H4)', () => {
     const v = uno({ pausa: revision, puedeCongelar: false });
     expect(v.pausa).toEqual({ icono: 'copo', estado: 'En revisión', texto: 'Pediste congelar del 2 al 8 de diciembre. Si se acepta, tu paquete vencería el 6 de enero.' });
     expect(v.acciones).toEqual([
-      { id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar' },
+      { id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar?paquete=p1' },
       { id: 'retirar', label: 'Retirar solicitud', requestId: 'r1' },
     ]);
     expect(v.congelar).toBe(false);
@@ -134,6 +135,16 @@ describe('el paquete en Mis clases (H4)', () => {
     expect(vs).toHaveLength(1);
     // `filaTexto` de la tarea 24 (revisión B2): el título y su frase, que solo va en Mis clases (decisión 7).
     expect(vs[0].despues).toEqual([{ titulo: 'Después: Paquete 12 clases', detalle: 'Empieza cuando se acabe este. Sus días cuentan desde entonces.' }]);
+  });
+
+  it('con dos que corren a la vez: cada tarjeta lleva a Congelar con su paquete', () => {
+    // El primero en revisión y el segundo (dado con fecha fija) ya corre: «Ver mi solicitud» abre el primero y
+    // «Congelar» de la segunda tarjeta, el segundo (sin `?paquete=`, Congelar abriría siempre el primero).
+    const otro = paq({ id: 'p2', name: 'Paquete 12 clases', classes: 12, quedan: 12, startsOn: '2026-11-20', expiresOn: '2026-12-20' });
+    const vs = paquetesVista({ paquetes: [paq({ pausa: revision, puedeCongelar: false }), otro], reglas }, HOY);
+    expect(vs.map((v) => v.id)).toEqual(['p1', 'p2']);
+    expect(vs[0].acciones[0]).toEqual({ id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar?paquete=p1' });
+    expect(vs[1]).toMatchObject({ congelar: true, congelarHref: '/congelar?paquete=p2' });
   });
 });
 

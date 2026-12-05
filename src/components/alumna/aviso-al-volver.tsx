@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { AvisoListo } from '@/components/alumna/aviso-listo';
+import { useEffect, useRef } from 'react';
 
 const KEY = 'luma:aviso';
 
@@ -14,19 +13,24 @@ export function dejarAviso(texto: string) {
   }
 }
 
-/** En Mis clases: enseña una vez el aviso que dejó la pantalla anterior, abajo, con el `AvisoListo` de siempre. */
-export function AvisoAlVolver() {
-  const [texto, setTexto] = useState<string | null>(null);
+/**
+ * En Mis clases: al llegar, pasa una vez a `avisar` el aviso que dejó la pantalla anterior. Lo enseña el `AvisoListo` de
+ * la pantalla, el mismo de sus otros avisos: si enseguida pasa otra cosa, el nuevo reemplaza a este (nunca dos a la vez).
+ */
+export function useAvisoAlVolver(avisar: (texto: string) => void) {
+  const avisarRef = useRef(avisar);
+  useEffect(() => {
+    avisarRef.current = avisar;
+  });
   useEffect(() => {
     try {
       const t = sessionStorage.getItem(KEY);
       if (!t) return;
       sessionStorage.removeItem(KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- se lee una sola vez, ya en el navegador (en el servidor no hay sessionStorage)
-      setTexto(t);
+      // Se lee una sola vez, ya en el navegador (en el servidor no hay sessionStorage).
+      avisarRef.current(t);
     } catch {
       // Igual que arriba.
     }
   }, []);
-  return <AvisoListo aviso={texto ? { texto, arriba: false, n: 1 } : null} onClose={() => setTexto(null)} />;
 }

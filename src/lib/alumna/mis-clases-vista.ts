@@ -72,7 +72,7 @@ export function cancelarVista(
 }
 
 export type PausaAccion =
-  | { id: 'solicitud'; label: 'Ver mi solicitud'; href: '/congelar' }
+  | { id: 'solicitud'; label: 'Ver mi solicitud'; href: string }
   | { id: 'retirar'; label: 'Retirar solicitud'; requestId: string }
   | { id: 'quitar'; label: 'Quitar la pausa'; href: '/mis-clases?quitar=pausa' }
   | { id: 'entendido'; label: 'Entendido'; requestId: string }
@@ -100,6 +100,8 @@ export type PaqueteVista = {
   acciones: PausaAccion[];
   /** El botón redondo del copo (celular) o «Congelar» en el pie (computadora). */
   congelar: boolean;
+  /** A dónde llevan «Congelar» y «Ver mi solicitud»: Congelar con este paquete (con dos que corren, cada tarjeta el suyo). */
+  congelarHref: string;
   /** Los que esperan en fila detrás de este (H2): «Después: Paquete 12 clases» y su frase (`filaTexto`, tarea 24). */
   despues: { titulo: string; detalle: string }[];
 };
@@ -110,11 +112,14 @@ function pausaDe(p: MiPaquete): Pausa | null {
   return p.pausaUsada ? { estado: 'usada', requestId: '', from: p.pausaUsada.from, to: p.pausaUsada.to, quitada: p.pausaUsada.quitada } : null;
 }
 
-function accionesDe(p: Pausa): PausaAccion[] {
+/** Congelar con ese paquete (`?paquete=`): sin él, Congelar abre el primero. */
+const congelarDe = (packageId: string) => `/congelar?paquete=${packageId}`;
+
+function accionesDe(p: Pausa, packageId: string): PausaAccion[] {
   switch (p.estado) {
     case 'revision':
       return [
-        { id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar' },
+        { id: 'solicitud', label: 'Ver mi solicitud', href: congelarDe(packageId) },
         { id: 'retirar', label: 'Retirar solicitud', requestId: p.requestId },
       ];
     case 'pausa':
@@ -145,9 +150,10 @@ function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pic
     verPaquetes: (p.classes !== null && p.quedan === 0) || p.porVencer !== null,
     fichas: p.classes === null ? null : { de: p.classes, llenas: p.quedan },
     pausa: pz && t ? { icono: pz.estado === 'no' ? 'info' : 'copo', estado: t.estado, texto: t.texto } : null,
-    acciones: pz ? accionesDe(pz) : [],
+    acciones: pz ? accionesDe(pz, p.id) : [],
     // «No se pudo»: sin «Congelar» ni el copo hasta que toque «Entendido», como el dibujo (`q.cong` de mas-2d.js).
     congelar: p.puedeCongelar && pz?.estado !== 'no',
+    congelarHref: congelarDe(p.id),
     despues: fila.map((f) => filaTexto(f.name)),
   };
 }

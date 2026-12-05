@@ -151,6 +151,13 @@ async function main() {
           .limit(1);
         return c.id;
       };
+      /** La clase número `n` (desde 0) de ese día, por hora. */
+      const claseN = async (fecha: string, n: number) => {
+        const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
+        return cs[Math.min(n, cs.length - 1)].id;
+      };
+      /** ¿Es el último día de su mes? */
+      const finDeMes = (d: string) => addDays(d, 1).endsWith('-01');
       const datos2d: Record<string, unknown> = {};
 
       for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
@@ -175,11 +182,6 @@ async function main() {
       // paquete, con clases en los primeros días (las de las pruebas no corren en esa misma base). Las comparten los dos anchos.
       if (process.env.CAPTURAS) {
         const { requestFreeze, resolveFreeze, liftFreeze } = await import('../src/lib/booking/freeze');
-        /** La clase número `n` (desde 0) de ese día, por hora. */
-        const claseN = async (fecha: string, n: number) => {
-          const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
-          return cs[Math.min(n, cs.length - 1)].id;
-        };
         const cap = async (nombre: string, typeKey: string, clases: [number, number][], startsOn?: string) => {
           const id = await nueva2d(`cap2d-${nombre}@prueba.mx`, 'Sofía');
           const packageId = await grantPackage(db, sistema, { studentId: id, typeKey, startsOn }, ahora);
@@ -232,17 +234,12 @@ async function main() {
       // (abajo). `cambiafuera` (los dos anchos, solo mira): paquete de 8 que vence en 2 días, una clase mañana o pasado y
       // otra en unas 3 horas («Ya no se puede cambiar»); `fuera.clase` es una del sexto día, después de su vencimiento.
       {
-        /** La clase número `n` (desde 0) de ese día, por hora. */
-        const delDiaN = async (fecha: string, n: number) => {
-          const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
-          return cs[Math.min(n, cs.length - 1)].id;
-        };
         const cambia: Record<string, unknown> = {};
         for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
           const id = await nueva2d(`cambia-${ancho}@prueba.mx`, 'Camila');
           await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
-          await book(db, alumnaDe(id), { studentId: id, classId: await delDiaN(fechas[4 + i], 1) }, ahora);
-          const ganar = await delDiaN(fechas[5 - i], 2);
+          await book(db, alumnaDe(id), { studentId: id, classId: await claseN(fechas[4 + i], 1) }, ahora);
+          const ganar = await claseN(fechas[5 - i], 2);
           const ocupa = await nueva2d(`ocupa-${ancho}@prueba.mx`, 'Ocupa');
           await grantPackage(db, sistema, { studentId: ocupa, typeKey: '12' }, ahora);
           const b = await book(db, alumnaDe(ocupa), { studentId: ocupa, classId: ganar }, ahora);
@@ -252,7 +249,7 @@ async function main() {
         // llena se ve apagada y no pasa la revisión de contraste de las pruebas del 2c, que miran todos los días). Es la
         // segunda del cuarto día: entre las dos de «Último lugar» de reservar.alumna.ts (toma la primera y la última) y no
         // es la primera que se puede reservar de ese día (la de «Lugar tomado»).
-        const casiLlena = await delDiaN(fechas[3], 1);
+        const casiLlena = await claseN(fechas[3], 1);
         for (let n = 1; n <= 4; n++) {
           const id = await nueva2d(`lleno${n}@prueba.mx`, 'Lleno');
           await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
@@ -260,7 +257,7 @@ async function main() {
         }
         const fuera = await nueva2d('cambiafuera@prueba.mx', 'Fernanda');
         await grantPackage(db, sistema, { studentId: fuera, typeKey: '8', startsOn: addDays(hoy, -28) }, ahora);
-        const fueraReserva = await book(db, alumnaDe(fuera), { studentId: fuera, classId: await delDiaN(fechas[0], 2) }, ahora);
+        const fueraReserva = await book(db, alumnaDe(fuera), { studentId: fuera, classId: await claseN(fechas[0], 2) }, ahora);
         const inicioFuera = new Date(ahora.getTime() + 3 * 3_600_000);
         inicioFuera.setUTCMinutes(7, 0, 0);
         const [cercaFuera] = await db
@@ -268,7 +265,7 @@ async function main() {
           .values({ localDate: studioDate(inicioFuera), startsAt: inicioFuera, durationMinutes: 50, coachId: coaches2d[0].id })
           .returning({ id: classSession.id });
         const fueraTarde = await book(db, alumnaDe(fuera), { studentId: fuera, classId: cercaFuera.id }, ahora);
-        datos2d.cambia = { ...cambia, casiLlena, fuera: { reserva: fueraReserva.bookingId, tarde: fueraTarde.bookingId, clase: await delDiaN(fechas[5], 2) } };
+        datos2d.cambia = { ...cambia, casiLlena, fuera: { reserva: fueraReserva.bookingId, tarde: fueraTarde.bookingId, clase: await claseN(fechas[5], 2) } };
       }
 
       // Tu camino y la meta lograda (tarea 15). Una clase tomada es una clase ya pasada (cerrada) con su reserva `tomada`;
@@ -360,7 +357,6 @@ async function main() {
         const { requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
         const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');
         const { studioInstant } = await import('../src/lib/booking/time');
-        const finDeMes = (d: string) => addDays(d, 1).endsWith('-01');
         // Dentro de los 7 días en que ya se puede reservar; su clase, a una hora con minutos que no usa ninguna otra.
         const desde = [3, 4, 5, 6, 2].map((n) => addDays(hoy, n)).find((f) => !finDeMes(addDays(f, 14)))!;
         const inicioCongela = studioInstant(desde, '13:23');
@@ -399,28 +395,32 @@ async function main() {
       }
 
       // Tarea 17: lo que faltaba probar de punta a punta.
-      // `cambiasigue-<ancho>`: un paquete de 8 que vence en 2 días con una clase el primer día (la tercera; la misma de
-      // `cambiafuera`) y uno de 12 en fila: al cambiarse a una clase de cuando ya corre el de la fila, «Se toma de tu
-      // siguiente paquete.». Los estados de Congelar (los dos anchos, solo miran): `congela-revision`, `-aceptada` (todavía
+      // `cambiasigue-<ancho>`: un paquete de 8 que vence en 2 días con una clase el primer día (una propia, a la 1:37 PM: a más de
+      // 6 horas y sin llenar ninguna del horario) y uno de 12 en fila: al cambiarse a una clase de cuando ya corre el de la fila,
+      // «Se toma de tu siguiente paquete.». Los estados de Congelar (los dos anchos, solo miran): `congela-revision`, `-aceptada` (todavía
       // sin empezar), `-nosepudo` (con nota), `-usada` (quitada antes de empezar), `-fila` (uno de 8 y uno de 12 en fila;
       // también mira Mis clases y un `?paquete=` que no es suyo) y `-vence` (vence en 2 o 3 días, nunca el último del mes:
       // el día siguiente se ve en el calendario de computadora y al tocarlo sale el aviso del vencimiento). `tuclase-ocupa-<ancho>`
       // toma un lugar en la última clase a tiempo de `misclases-<ancho>`: su prueba pide ese lugar en «Tu clase» (le ganan el lugar).
+      // `congela-dos` (los dos anchos, solo mira): dos paquetes que corren a la vez (el de 12 dado con fecha fija, hace 5 días:
+      // vence primero y va arriba); el «Congelar» de cada tarjeta de Mis clases abre el suyo.
       {
         const { liftFreeze, requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
         const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');
         const { vencePausaTexto } = await import('../src/lib/alumna/mis-clases-textos');
-        /** La clase número `n` (desde 0) de ese día, por hora. */
-        const claseN = async (fecha: string, n: number) => {
-          const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
-          return cs[Math.min(n, cs.length - 1)].id;
-        };
+        const { studioInstant } = await import('../src/lib/booking/time');
+        // El primer día con clases (mañana, o pasado si mañana no hay): antes de que venza el de 8 y después de las clases
+        // de la mañana de ese día (las pruebas del 2c abren la primera que se puede reservar).
+        const [claseSigue] = await db
+          .insert(classSession)
+          .values({ localDate: fechas[0], startsAt: studioInstant(fechas[0], '13:37'), durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
         const sigue: Record<string, unknown> = {};
         for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
           const id = await nueva2d(`cambiasigue-${ancho}@prueba.mx`, 'Camila');
           await grantPackage(db, sistema, { studentId: id, typeKey: '8', startsOn: addDays(hoy, -28) }, ahora);
           await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
-          const r = await book(db, alumnaDe(id), { studentId: id, classId: await claseN(fechas[0], 2) }, ahora);
+          const r = await book(db, alumnaDe(id), { studentId: id, classId: claseSigue.id }, ahora);
           sigue[ancho] = { reserva: r.bookingId, clase: await claseN(fechas[4 + i], 0) };
         }
         const tuClase: Record<string, unknown> = {};
@@ -447,7 +447,9 @@ async function main() {
         const fila = await nueva2d('congela-fila@prueba.mx', 'Fernanda');
         await grantPackage(db, sistema, { studentId: fila, typeKey: '8' }, ahora);
         const filaPaquete = await grantPackage(db, sistema, { studentId: fila, typeKey: '12' }, ahora);
-        const finDeMes = (d: string) => addDays(d, 1).endsWith('-01');
+        const dos = await nueva2d('congela-dos@prueba.mx', 'Sofía');
+        await grantPackage(db, sistema, { studentId: dos, typeKey: '8' }, ahora);
+        await grantPackage(db, sistema, { studentId: dos, typeKey: '12', startsOn: addDays(hoy, -5) }, ahora);
         const vence = await nueva2d('congela-vence@prueba.mx', 'Sofía');
         const venceEn = finDeMes(addDays(hoy, 2)) ? 3 : 2;
         await grantPackage(db, sistema, { studentId: vence, typeKey: '8', startsOn: addDays(hoy, venceEn - 30) }, ahora);
