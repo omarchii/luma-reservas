@@ -2,6 +2,7 @@ import { Clock } from 'lucide-react';
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { aButton } from '@/components/alumna/button';
+import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/cabecera';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { AppColumns } from '@/components/alumna/shell';
@@ -11,7 +12,6 @@ import type { CoachView } from '@/lib/alumna/horario';
 import { horarioTexto } from '@/lib/alumna/mis-clases-textos';
 import { dayLabelShort, timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
-import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/cabecera';
 import { Sello } from './sello';
 
 /** `.tj` de la línea: tarjeta blanca con 16 px de relleno. */
@@ -60,7 +60,7 @@ function Sellos({ camino, today, cortos }: { camino: Camino; today: string; cort
         {camino.tomadas === 0
           ? 'Cada meta deja un sello con la fecha de esa clase. El primero llega con tu primera clase.'
           : logradas === v.length
-            ? 'Lograste los seis sellos. ¡Qué constancia!'
+            ? `Lograste ${v.length === 6 ? 'los seis' : 'todos tus'} sellos. ¡Qué constancia!`
             : 'Cada sello guarda la fecha y la coach de la clase con la que llegaste.'}
       </p>
     </section>

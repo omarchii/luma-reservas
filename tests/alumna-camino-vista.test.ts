@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Meta, Tomada } from '@/lib/alumna/camino';
-import { desdeTexto, filaDia, giroMeta, metaFecha, porMes, selloFecha, sellosVista, totalTitulo, ultimosMeses } from '@/lib/alumna/camino-vista';
+import { desdeTexto, filaDia, giroMeta, porMes, selloFecha, sellosVista, ultimosMeses } from '@/lib/alumna/camino-vista';
 
 const HOY = '2026-11-30';
 const t = (date: string): Tomada => ({ bookingId: date, date, time: '19:00', coachId: 'mt', coachName: 'Mary Tere López', reformer: 3, reformerLabel: '' });
@@ -10,10 +10,6 @@ describe('Tu camino: vista', () => {
   it('la fecha del sello lleva el año solo si no es este', () => {
     expect(selloFecha('2026-08-20', HOY)).toBe('20 ago');
     expect(selloFecha('2025-08-20', HOY)).toBe('20 ago 2025');
-  });
-
-  it('la clase de la meta, con su día', () => {
-    expect(metaFecha('2026-11-21')).toBe('Sábado 21 de noviembre');
   });
 
   it('desde cuándo', () => {
@@ -62,14 +58,12 @@ describe('Tu camino: vista', () => {
     ]);
   });
 
-  it('el sello grande de la meta lograda gira como el suyo en Tu camino', () => {
-    expect([1, 10, 25, 50, 75, 100].map(giroMeta)).toEqual([-8, 6, -4, 9, -6, 5]);
-    expect(giroMeta(30)).toBe(0);
-  });
-
-  it('el título de la lista', () => {
-    expect(totalTitulo(0)).toBeNull();
-    expect(totalTitulo(1)).toBe('1 clase tomada');
-    expect(totalTitulo(27)).toBe('27 clases tomadas');
+  it('el sello grande de la meta lograda gira como el suyo en Tu camino, con las metas del estudio', () => {
+    const metas = [1, 10, 25, 50, 75, 100];
+    expect(metas.map((n) => giroMeta(n, metas))).toEqual([-8, 6, -4, 9, -6, 5]);
+    expect(giroMeta(30, metas)).toBe(0);
+    // Si el estudio cambia sus metas, gira como el sello de esa posición.
+    expect(giroMeta(20, [1, 5, 20, 40])).toBe(-4);
+    expect(giroMeta(5, [1, 5, 20, 40])).toBe(6);
   });
 });

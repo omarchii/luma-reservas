@@ -6,8 +6,11 @@ import { getBookingRules } from '@/lib/booking/rules';
 import { parseInput } from '@/lib/validation';
 import type { ClaseDeMeta } from './camino';
 
-/** Lo que pinta la meta lograda. `clase`: la n-ésima tomada (H12), o null si el pase de lista ya no deja tantas. */
-export type Celebracion = { n: number; siguiente: number | null; /** El día de su primera clase tomada. */ desde: string | null; nombre: string; clase: ClaseDeMeta | null };
+/**
+ * Lo que pinta la meta lograda. `clase`: la n-ésima tomada (H12), o null si el pase de lista ya no deja tantas. `metas`:
+ * las del ajuste del estudio (`rules.metas`), para que el sello gire como el suyo en Tu camino.
+ */
+export type Celebracion = { n: number; siguiente: number | null; /** El día de su primera clase tomada. */ desde: string | null; nombre: string; clase: ClaseDeMeta | null; metas: number[] };
 
 /**
  * La meta más alta que el reloj ya le dejó en la bandeja. La clave es la de `notices.meta` ("meta:25"),
@@ -40,7 +43,7 @@ export async function pendingGoal(db: DbOrTx, studentId: string): Promise<Celebr
       .orderBy(asc(classSession.startsAt), asc(booking.id));
   const [first] = await tomadas().limit(1);
   const [nth] = await tomadas().limit(1).offset(top - 1);
-  return { n: top, siguiente: rules.metas.find((m) => m > top) ?? null, desde: first?.date ?? null, nombre: s.name, clase: nth ?? null };
+  return { n: top, siguiente: rules.metas.find((m) => m > top) ?? null, desde: first?.date ?? null, nombre: s.name, clase: nth ?? null, metas: rules.metas };
 }
 
 const seenSchema = z.object({ n: z.number({ error: 'No encontramos esa meta.' }).int().min(1, 'No encontramos esa meta.') });

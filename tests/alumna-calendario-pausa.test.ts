@@ -194,4 +194,20 @@ describe('congelar: el resumen, el botón y el estado', () => {
       estadoCongelar(paq({ pausa: { estado: 'pausa', requestId: 'r', from: '2026-12-02', to: '2026-12-08', vence: '2027-01-06', sigue: '2026-12-09', venceSiQuita: '2026-12-30', reservas: [] } }), HOY),
     ).toBe('pausa');
   });
+
+  it('cuando se juntan: lo de su pausa gana a la fila, y sin pausa la fila gana a pedir', () => {
+    // Un paquete que ya no empieza hoy (la fila se movió) y que trae una pausa: la página dice lo de la pausa.
+    const fila = { startsOn: '2026-12-31', enFila: true };
+    const pausas: [NonNullable<PaqueteCongelable['pausa']>, string][] = [
+      [{ estado: 'revision', requestId: 'r', from: '2027-01-02', to: '2027-01-08', dias: 7, motivo: 'viaje', motivoTexto: null, venceria: '2027-02-06', reservas: [] }, 'revision'],
+      [{ estado: 'pausa', requestId: 'r', from: '2027-01-02', to: '2027-01-08', vence: '2027-02-06', sigue: '2027-01-09', venceSiQuita: '2027-01-30', reservas: [] }, 'pausa'],
+      [{ estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16', quitada: true }, 'usada'],
+      [{ estado: 'no', requestId: 'r', from: '2027-01-02', to: '2027-01-08', nota: 'Otras fechas, por favor.' }, 'no'],
+    ];
+    for (const [pausa, estado] of pausas) expect(estadoCongelar(paq({ ...fila, usada: true, pausa }), HOY)).toBe(estado);
+    // Sin pausa a la vista, la fila (aunque traiga su `problema`).
+    expect(estadoCongelar(paq({ ...fila, problema: 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.' }), HOY)).toBe('fila');
+    // El día en que empieza ya no está en fila.
+    expect(estadoCongelar(paq({ startsOn: HOY }), HOY)).toBe('pedir');
+  });
 });

@@ -41,7 +41,7 @@ export function MetaLograda({ meta, coach }: { meta: Celebracion; coach: CoachVi
       {/* `.d2-meta`: 28 px entre el sello, el texto y los botones; en celular el sello y los botones se separan hacia las orillas. */}
       <div className="flex min-h-full flex-col items-center gap-7 px-6 pt-14 pb-7 text-center lg:px-12 lg:pt-12">
         <div className="mt-auto lg:mt-0" style={{ '--a-dur': '0.7s' } as CSSProperties}>
-          <Sello n={meta.n} estado="rec" grande cuenta retraso="0.3s" giro={giroMeta(meta.n)} />
+          <Sello n={meta.n} estado="rec" grande cuenta retraso="0.3s" giro={giroMeta(meta.n, meta.metas)} />
         </div>
         <div className="a-aparece flex flex-col items-center gap-3">
           <p className={ET}>{t.eyebrow}</p>

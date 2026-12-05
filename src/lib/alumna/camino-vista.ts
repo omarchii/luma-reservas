@@ -1,6 +1,6 @@
 import { MONTHS, weekdayOf } from '@/lib/booking/time';
 import type { Meta, Tomada } from './camino';
-import { DIAS, DIAS_TITULO, MESES } from './fechas';
+import { DIAS, MESES } from './fechas';
 import { diaMesLargo } from './mis-clases-textos';
 
 /*
@@ -14,9 +14,10 @@ export const LO_TUYO_DESDE = 3;
 /** El giro de cada sello logrado, en el orden de las metas (`selloD`). */
 const GIROS = [-8, 6, -4, 9, -6, 5];
 
-/** El giro del sello grande de la meta lograda: el de esa meta en Tu camino (`selloD`, con las metas de siempre). */
-export function giroMeta(n: number): number {
-  return GIROS[[1, 10, 25, 50, 75, 100].indexOf(n)] ?? 0;
+/** El giro del sello grande de la meta lograda: el de esa meta en Tu camino (`selloD`). `metas`: las del ajuste del estudio. */
+export function giroMeta(n: number, metas: number[]): number {
+  const i = metas.indexOf(n);
+  return i < 0 ? 0 : (GIROS[i] ?? 0);
 }
 
 const anio = (date: string) => date.slice(0, 4);
@@ -25,11 +26,6 @@ const anio = (date: string) => date.slice(0, 4);
 export function selloFecha(date: string, today: string): string {
   const base = `${Number(date.slice(8))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
   return anio(date) === anio(today) ? base : `${base} ${anio(date)}`;
-}
-
-/** "2026-11-21" → "Sábado 21 de noviembre" (la meta lograda: «Tu sello guarda esta clase»). */
-export function metaFecha(date: string): string {
-  return `${DIAS_TITULO[weekdayOf(date)]} ${diaMesLargo(date)}`;
 }
 
 /** Bajo el título de Tu camino. Null sin clases tomadas. */
@@ -97,10 +93,4 @@ export function filaDia(date: string): { dia: number; semana: string } {
 /** Mes a mes: los últimos seis meses, con su nombre corto en mayúsculas («AGO»). */
 export function ultimosMeses(meses: { month: string; n: number }[], cuantos = 6): { label: string; n: number }[] {
   return meses.slice(-cuantos).map((m) => ({ label: MONTHS[Number(m.month.slice(5)) - 1].toUpperCase(), n: m.n }));
-}
-
-/** «27 clases tomadas»; null sin ninguna (la lista dice «Todas mis clases»). */
-export function totalTitulo(n: number): string | null {
-  if (!n) return null;
-  return n === 1 ? '1 clase tomada' : `${n} clases tomadas`;
 }

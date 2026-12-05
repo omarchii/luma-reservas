@@ -46,7 +46,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
   const [primera, ...resto] = mis.proximas;
   const reservar = !mis.sinPaquete && !enPausaHoy(mis.paquetes, today);
   const camino = (
-    <CaminoLinea tomadas={mis.camino.tomadas} siguiente={mis.camino.siguiente} faltan={mis.camino.faltan} ultima={mis.camino.metas.at(-1)?.n ?? 100} />
+    <CaminoLinea tomadas={mis.camino.tomadas} siguiente={mis.camino.siguiente} faltan={mis.camino.faltan} metas={mis.camino.metas.map((m) => m.n)} />
   );
 
   return (

@@ -223,10 +223,17 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
                 i > 0 && 'shadow-[-1px_0_0_rgb(44_44_44/0.2)]',
               )}
             >
-              <input type="radio" name="motivo" value={m.value} checked={motivo === m.value} onChange={() => {
+              <input
+                type="radio"
+                name="motivo"
+                value={m.value}
+                checked={motivo === m.value}
+                onChange={() => {
                   setMotivo(m.value);
                   setFalla(null);
-                }} className="sr-only" />
+                }}
+                className="sr-only"
+              />
               {m.label}
             </label>
           ))}
