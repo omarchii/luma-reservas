@@ -206,6 +206,23 @@ async function main() {
         const vence = await cap('vence', '8', [[0, 2]], addDays(hoy, -28));
         await db.insert(creditMovement).values({ packageId: vence.packageId, studentId: vence.id, delta: -5, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: 5 de sus 8 clases tomadas' });
         await cap('varias', '8', [[0, 2], [1, 2], [2, 0], [3, 0], [4, 2]]);
+        // Cancelar con Ilimitado (tarea 13): una clase a más de 6 horas y otra en unas 2 horas (tarde), a una hora con
+        // minutos que no usa ninguna otra clase.
+        const cancelaIli = await cap('cancelaili', 'ilimitado', [[4, 1]]);
+        const inicioIli = new Date(ahora.getTime() + 2 * 3_600_000);
+        inicioIli.setUTCMinutes(32, 0, 0);
+        const [cercaIli] = await db
+          .insert(classSession)
+          .values({ localDate: studioDate(inicioIli), startsAt: inicioIli, durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
+        await book(db, alumnaDe(cancelaIli.id), { studentId: cancelaIli.id, classId: cercaIli.id }, ahora);
+        // Para la foto de «tarde con Ilimitado» con el ajuste apagado (capturas-2d, CAPTURAS_SIN_GASTO=1).
+        if (process.env.CAPTURAS_SIN_GASTO) {
+          const { BOOKING_RULES_KEY, getBookingRules } = await import('../src/lib/booking/rules');
+          const { setting } = await import('../src/db/schema');
+          const value = { ...(await getBookingRules(db)), ilimitadoTardeGastaDia: false };
+          await db.insert(setting).values({ key: BOOKING_RULES_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value } });
+        }
       }
 
       // Las demás alumnas del 2d (tarea 17) van aquí.

@@ -3,7 +3,7 @@ import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
 import type { Pausa } from './congelar';
 import { DIAS, DIAS_TITULO } from './fechas';
 import type { MiClase, MiPaquete, MisClases } from './mis-clases';
-import { filaTexto, pausaTextos, porVencerTexto, vencioTexto } from './mis-clases-textos';
+import { CANCEL_YA_TARDE, cancelDialog, filaTexto, pausaTextos, porVencerTexto, vencioTexto, type CancelDialog } from './mis-clases-textos';
 
 /*
  * Lo que pintan Mis clases y «Tu clase» (2d: `PdoU52…` v5, grupos A y B; `fuente\mas-2d.js`, `paqD`, `vacioD`,
@@ -45,6 +45,31 @@ export const notaCambia = (cancelarHoras: number) =>
 export const lugarGanado = (pedido: number, suyo: number) => `Alguien acaba de tomar el lugar ${pedido}. Sigues en el ${suyo}; puedes elegir otro.`;
 /** H8: falló el cambio. */
 export const lugarFalla = (suyo: number) => `No pudimos cambiar tu lugar. Sigues en el ${suyo}. Inténtalo de nuevo.`;
+
+/** H9: falló cancelar (el de sin internet es el de siempre). */
+export const CANCELAR_FALLA = 'No pudimos cancelar tu clase. Inténtalo de nuevo.';
+
+/** Lo que pinta la ventana de cancelar: los textos de `cancelDialog` con el renglón en tierra o no. */
+export type CancelarVista = Omit<CancelDialog, 'tono'> & { tierra: boolean };
+
+/**
+ * La ventana de cancelar (H9, `CAN` de mas-2d.js). `kind` es lo que se le pregunta: el `puede.cancelar` que leyó el
+ * servidor, o `tarde` si al confirmar contestó `ya_es_tarde` (`yaTarde`, lectura 1). Entonces, con un paquete de clases,
+ * el renglón es `CANCEL_YA_TARDE`; con Ilimitado se queda el de tarde de siempre, porque ese habla de «tu paquete»
+ * (duda B1 del fragmento B, decidida; Fable lo mira en la fidelidad de la tarea 17).
+ */
+export function cancelarVista(
+  c: Pick<MiClase, 'ilimitado' | 'date'>,
+  kind: 'a_tiempo' | 'tarde',
+  yaTarde: boolean,
+  tardeGasta: boolean,
+  cancelarHoras: number,
+  today: string,
+): CancelarVista {
+  const { tono, ...d } = cancelDialog(kind, c.ilimitado, tardeGasta, cancelarHoras, c.date, today);
+  if (yaTarde && kind === 'tarde' && !c.ilimitado) return { ...d, renglon: CANCEL_YA_TARDE, icono: 'reloj', tierra: true };
+  return { ...d, tierra: tono === 'tierra' };
+}
 
 export type PausaAccion =
   | { id: 'solicitud'; label: 'Ver mi solicitud'; href: '/congelar' }

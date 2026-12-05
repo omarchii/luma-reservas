@@ -1,13 +1,15 @@
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, visit } from './alumna-helpers';
 
-// Capturas de Mis clases, «Tu clase» y «¿Quitamos la pausa?» (2d, tarea 12; las demás pantallas del 2d las suma la 17),
-// para compararlas con su dibujo (`PdoU52…` v5, `_local-2d-pantallas.html`). Solo con CAPTURAS=1: así el servidor
-// también prepara las alumnas `cap2d-*` (scripts/e2e-prepare.ts), una por estado del paquete. Quedan en
+// Capturas de Mis clases, «Tu clase», «¿Quitamos la pausa?» (2d, tarea 12) y cancelar (tarea 13; las demás pantallas
+// del 2d las suma la 17), para compararlas con su dibujo (`PdoU52…` v5, `_local-2d-pantallas.html`). Solo con
+// CAPTURAS=1: así el servidor también prepara las alumnas `cap2d-*` (scripts/e2e-prepare.ts), una por estado del paquete. Quedan en
 // fidelidad/alumna/ (no va a git). Computadora a 1280 px, como la página del dibujo.
 //
 // Se corre sola, con su propia base recién preparada:
 // CAPTURAS=1 E2E_PORT=3101 pnpm exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas-2d
+// Cancelar con Ilimitado y el ajuste «cancelar tarde gasta el día» apagado, en otra corrida (el panel todavía no lo cambia):
+// CAPTURAS=1 CAPTURAS_SIN_GASTO=1 E2E_PORT=3101 pnpm exec playwright test … capturas-2d --grep=Ilimitado
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(240_000);
@@ -47,6 +49,38 @@ async function abrirTuClase(page: Page, cual: 0 | -1) {
   await (cual === 0 ? ligas.first() : ligas.last()).click();
   await expect(page.getByRole('dialog').getByText('Tu clase.')).toBeVisible();
 }
+
+/** Las reservas de la que es tarde (su próxima) y de la última a tiempo, de las ligas de Mis clases. */
+async function reservas(page: Page) {
+  await visit(page, '/mis-clases');
+  const ligas = esComputadora(page) ? page.getByRole('link', { name: /^Cancelar tu clase de / }) : page.getByRole('main').getByRole('link', { name: /^(Toca para cambiarla o cancelarla|.+ · \d+:\d\d [AP]M)/ });
+  const id = async (l: ReturnType<Page['getByRole']>) => {
+    const u = new URL((await l.getAttribute('href'))!, 'http://x').searchParams;
+    return (u.get('cancelar') ?? u.get('clase'))!;
+  };
+  return { tarde: await id(ligas.first()), aTiempo: await id(ligas.last()) };
+}
+
+/** Abre la ventana de cancelar de esa reserva. */
+async function cancelar(page: Page, bookingId: string) {
+  await visit(page, `/mis-clases?cancelar=${bookingId}`);
+  await expect(page.getByRole('dialog').getByRole('heading')).toBeVisible();
+}
+
+/**
+ * Lo que mande el botón: con `de` y `a` va con otra reserva (el servidor contesta de verdad sin cancelar la de la ventana) y
+ * `espera` lo detiene hasta que se suelte (para ver «Cancelando…»).
+ */
+async function alMandar(page: Page, o: { de?: string; a?: string; espera?: Promise<void> }) {
+  await page.route('**/mis-clases*', async (route) => {
+    const r = route.request();
+    if (r.method() !== 'POST' || !r.headers()['next-action']) return route.fallback();
+    if (o.espera) await o.espera;
+    await route.continue({ postData: o.de && o.a ? r.postData()!.replaceAll(o.de, o.a) : r.postData()! });
+  });
+}
+
+const NO_EXISTE = '00000000-0000-4000-8000-000000000000';
 
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`capturas del 2d (${ancho})`, () => {
@@ -97,6 +131,77 @@ for (const [proyecto, ancho] of ANCHOS) {
         await foto(page, `mis-clases-${nombre}`);
         await page.close();
       }
+    });
+    test('Cancelar: a tiempo, tarde, «mientras lo pensabas», cancelando, falla y hecho', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Otro ancho');
+      const page = await como(browser, info, `misclases-${ancho}@prueba.mx`);
+      const { tarde, aTiempo } = await reservas(page);
+      const ventana = page.getByRole('dialog');
+
+      await cancelar(page, aTiempo);
+      await foto(page, 'cancelar-a-tiempo');
+      await alMandar(page, { de: aTiempo, a: NO_EXISTE });
+      await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
+      await expect(ventana.getByRole('alert')).toBeVisible();
+      await foto(page, 'cancelar-falla');
+      await page.unrouteAll();
+
+      await cancelar(page, aTiempo);
+      await alMandar(page, { de: aTiempo, a: tarde });
+      await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
+      await expect(ventana.getByText(/^Mientras lo pensabas/)).toBeVisible();
+      await foto(page, 'cancelar-ya-tarde');
+      await page.unrouteAll();
+
+      await cancelar(page, tarde);
+      await foto(page, 'cancelar-tarde');
+      let soltar = () => {};
+      await alMandar(page, { de: tarde, a: NO_EXISTE, espera: new Promise<void>((r) => (soltar = r)) });
+      await ventana.getByRole('button', { name: 'Sí, cancelarla' }).click();
+      await expect(ventana.getByRole('button', { name: 'Cancelando…' })).toBeVisible();
+      await foto(page, 'cancelar-tarde-cancelando');
+      soltar();
+      await expect(ventana.getByRole('alert')).toBeVisible();
+      await foto(page, 'cancelar-tarde-falla');
+      await page.unrouteAll();
+
+      // Al final cancela de verdad la de a tiempo: «Cancelando…» y el aviso de arriba.
+      await cancelar(page, aTiempo);
+      await alMandar(page, { espera: new Promise<void>((r) => (soltar = r)) });
+      await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
+      await expect(ventana.getByRole('button', { name: 'Cancelando…' })).toBeVisible();
+      await foto(page, 'cancelar-cancelando');
+      soltar();
+      await expect(page.locator('[data-aviso="arriba"]')).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await foto(page, 'cancelar-hecho');
+      await page.unrouteAll();
+      await page.close();
+    });
+
+    test('Cancelar con Ilimitado: a tiempo, tarde con el ajuste y sin él, y «mientras lo pensabas»', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Otro ancho');
+      const page = await como(browser, info, 'cap2d-cancelaili@prueba.mx');
+      const { tarde, aTiempo } = await reservas(page);
+      const ventana = page.getByRole('dialog');
+      // Con el ajuste apagado (CAPTURAS_SIN_GASTO=1, el servidor prepara la base así): solo la de tarde.
+      if (process.env.CAPTURAS_SIN_GASTO) {
+        await cancelar(page, tarde);
+        await expect(ventana.getByText(/^Puedes reservar otra clase para/)).toBeVisible();
+        await foto(page, 'cancelar-ili-tarde-apagado');
+        return page.close();
+      }
+      await cancelar(page, aTiempo);
+      await foto(page, 'cancelar-ili-a-tiempo');
+      await cancelar(page, tarde);
+      await foto(page, 'cancelar-ili-tarde');
+      await cancelar(page, aTiempo);
+      await alMandar(page, { de: aTiempo, a: tarde });
+      await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
+      await expect(ventana.getByRole('heading', { name: '¿Segura que quieres cancelarla?' })).toBeVisible();
+      await foto(page, 'cancelar-ili-ya-tarde');
+      await page.unrouteAll();
+      await page.close();
     });
   });
 }

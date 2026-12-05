@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Pausa } from '@/lib/alumna/congelar';
 import type { MiPaquete, MisClases } from '@/lib/alumna/mis-clases';
-import { claseEstado, diaCorto, diaLargo, enPausaHoy, lugarFalla, lugarGanado, notaCambia, paquetesVista, tuClaseTarde, vacio } from '@/lib/alumna/mis-clases-vista';
+import { CANCEL_YA_TARDE } from '@/lib/alumna/mis-clases-textos';
+import { CANCELAR_FALLA, cancelarVista, claseEstado, diaCorto, diaLargo, enPausaHoy, lugarFalla, lugarGanado, notaCambia, paquetesVista, tuClaseTarde, vacio } from '@/lib/alumna/mis-clases-vista';
 
 const HOY = '2026-11-30'; // lunes
 const paq = (o: Partial<MiPaquete> = {}): MiPaquete => ({
@@ -148,5 +149,56 @@ describe('sin clases reservadas', () => {
   it('una pausa aceptada que todavía no empieza no cuenta como «en pausa»', () => {
     expect(enPausaHoy([paq({ pausa: { ...enPausa, from: '2026-12-08', to: '2026-12-15' } })], HOY)).toBe(false);
     expect(enPausaHoy([paq({ pausa: enPausa })], HOY)).toBe(true);
+  });
+});
+
+describe('la ventana de cancelar (H9, `CAN` de mas-2d.js)', () => {
+  const clase = (ilimitado: boolean) => ({ ilimitado, date: HOY });
+  const pide = (kind: 'a_tiempo' | 'tarde', ilimitado = false, o: { yaTarde?: boolean; tardeGasta?: boolean } = {}) =>
+    cancelarVista(clase(ilimitado), kind, o.yaTarde ?? false, o.tardeGasta ?? true, 6, HOY);
+
+  it('a tiempo: «Estás a tiempo», el boleto y «Sí, cancelar» primero', () => {
+    expect(pide('a_tiempo')).toEqual({
+      eyebrow: 'Estás a tiempo',
+      title: '¿Cancelar tu clase?',
+      renglon: 'La clase regresa a tu paquete.',
+      icono: 'boleto',
+      tierra: false,
+      confirm: 'Sí, cancelar',
+      keep: 'Mejor me quedo',
+      primero: 'confirm',
+    });
+    expect(pide('a_tiempo', true)).toMatchObject({ renglon: 'Puedes reservar otra clase ese día.', icono: 'cal', tierra: false });
+  });
+
+  it('tarde: sin renglón arriba, el reloj en tierra y «Mejor sí voy» primero', () => {
+    expect(pide('tarde')).toEqual({
+      eyebrow: null,
+      title: '¿Segura que quieres cancelarla?',
+      renglon: 'Faltan menos de 6 horas: sí se usa de tu paquete.',
+      icono: 'reloj',
+      tierra: true,
+      confirm: 'Sí, cancelarla',
+      keep: 'Mejor sí voy',
+      primero: 'keep',
+    });
+  });
+
+  it('tarde con Ilimitado: con el ajuste encendido gasta el día; apagado, el calendario sin tierra', () => {
+    expect(pide('tarde', true)).toMatchObject({ renglon: 'Faltan menos de 6 horas: cuenta como tu clase de hoy.', icono: 'reloj', tierra: true });
+    expect(pide('tarde', true, { tardeGasta: false })).toMatchObject({ renglon: 'Puedes reservar otra clase para hoy.', icono: 'cal', tierra: false });
+  });
+
+  it('se hizo tarde mientras leía: con paquete de clases, «Mientras lo pensabas…» con el reloj en tierra', () => {
+    expect(pide('tarde', false, { yaTarde: true })).toMatchObject({ eyebrow: null, title: '¿Segura que quieres cancelarla?', renglon: CANCEL_YA_TARDE, icono: 'reloj', tierra: true, primero: 'keep' });
+  });
+
+  it('se hizo tarde mientras leía con Ilimitado: el renglón de tarde de siempre (duda B1), con el ajuste o sin él', () => {
+    expect(pide('tarde', true, { yaTarde: true })).toMatchObject({ renglon: 'Faltan menos de 6 horas: cuenta como tu clase de hoy.', icono: 'reloj', tierra: true });
+    expect(pide('tarde', true, { yaTarde: true, tardeGasta: false })).toMatchObject({ renglon: 'Puedes reservar otra clase para hoy.', icono: 'cal', tierra: false });
+  });
+
+  it('el aviso de la falla, como el dibujo', () => {
+    expect(CANCELAR_FALLA).toBe('No pudimos cancelar tu clase. Inténtalo de nuevo.');
   });
 });
