@@ -1,0 +1,148 @@
+import type { BookingRules } from '@/lib/booking/rules';
+import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
+import type { Pausa } from './congelar';
+import { DIAS_TITULO } from './fechas';
+import type { MiClase, MiPaquete, MisClases } from './mis-clases';
+import { filaTexto, pausaTextos, porVencerTexto, vencioTexto } from './mis-clases-textos';
+
+/*
+ * Lo que pintan Mis clases y «Tu clase» (2d: `PdoU52…` v5, grupos A y B; `fuente\mas-2d.js`, `paqD`, `vacioD`,
+ * `estD`, `PINTA.tucl`), sacado de `loadMisClases`. Puro: lo usan el servidor y el navegador.
+ */
+
+/** «Hoy», «Mañana» o «Miércoles 2». */
+export function diaLargo(date: string, today: string): string {
+  if (date === today) return 'Hoy';
+  if (date === addDays(today, 1)) return 'Mañana';
+  return `${DIAS_TITULO[weekdayOf(date)]} ${Number(date.slice(8))}`;
+}
+
+/** «Hoy», «Mañana» o «Mié 2». */
+export function diaCorto(date: string, today: string): string {
+  if (date === today || date === addDays(today, 1)) return diaLargo(date, today);
+  return `${DIAS_TITULO[weekdayOf(date)].slice(0, 3)} ${Number(date.slice(8))}`;
+}
+
+const horas = (h: number) => `${h} ${h === 1 ? 'hora' : 'horas'}`;
+
+/** La pastilla de una clase (`estD`): «Faltan menos de 6 horas» en tierra, o «Ya empezó». null si no lleva. */
+export function claseEstado(c: Pick<MiClase, 'puede'>, cancelarHoras: number): { texto: string; tierra: boolean } | null {
+  if (!c.puede.cambiarLugar) return { texto: 'Ya empezó', tierra: false };
+  if (c.puede.cancelar === 'tarde') return { texto: `Faltan menos de ${horas(cancelarHoras)}`, tierra: true };
+  return null;
+}
+
+/** H8: la nota de «Tu clase» cuando ya es tarde. */
+export const tuClaseTarde = (cancelarHoras: number) => `Faltan menos de ${horas(cancelarHoras)}. Ya no se puede cambiar a otra clase, pero sí de lugar.`;
+/** La nota de abajo de la columna en computadora (`NOTAS_PC`). */
+export const notaCambia = (cancelarHoras: number) =>
+  cancelarHoras === 0 ? 'Cambia o cancela sin costo hasta que empiece.' : `Cambia o cancela sin costo hasta ${horas(cancelarHoras)} antes.`;
+/** H8: le ganaron el lugar que pidió. */
+export const lugarGanado = (pedido: number, suyo: number) => `Alguien acaba de tomar el lugar ${pedido}. Sigues en el ${suyo}; puedes elegir otro.`;
+/** H8: falló el cambio. */
+export const lugarFalla = (suyo: number) => `No pudimos cambiar tu lugar. Sigues en el ${suyo}. Inténtalo de nuevo.`;
+
+export type PausaAccion =
+  | { id: 'solicitud'; label: 'Ver mi solicitud'; href: '/congelar' }
+  | { id: 'retirar'; label: 'Retirar solicitud'; requestId: string }
+  | { id: 'quitar'; label: 'Quitar la pausa'; href: '/mis-clases?quitar=pausa' }
+  | { id: 'entendido'; label: 'Entendido'; requestId: string }
+  | { id: 'escribenos'; label: 'Escríbenos'; href: '/cuenta/escribenos' };
+
+export type PaqueteVista = {
+  id: string;
+  /** null = ∞ (Ilimitado). */
+  num: number | null;
+  /** Junto al número: «clases te quedan», «clase te queda» o «una clase por día». */
+  a: string;
+  /** Celular, bajo `a`: «de 8 · Vence el 30 dic» (Ilimitado: «Vence el 30 dic»). */
+  sub: string;
+  /** Computadora, bajo `a`: «de 8 · Paquete 8 clases» (Ilimitado: su nombre). */
+  subPc: string;
+  vence: string;
+  /** «Vence en 2 días», con el reloj en tierra, en su propio renglón. */
+  urge: string | null;
+  /** Sin «Renovar»: «Ver paquetes» solo si se le acabaron o está por vencer. */
+  verPaquetes: boolean;
+  /** Computadora: una ficha por clase, llenas las que le quedan. null en Ilimitado. */
+  fichas: { de: number; llenas: number } | null;
+  /** H5, centrado. */
+  pausa: { icono: 'copo' | 'info'; estado: string | null; texto: string } | null;
+  acciones: PausaAccion[];
+  /** El botón redondo del copo (celular) o «Congelar» en el pie (computadora). */
+  congelar: boolean;
+  /** Los que esperan en fila detrás de este (H2): «Después: Paquete 12 clases» y su frase (`filaTexto`, tarea 24). */
+  despues: { titulo: string; detalle: string }[];
+};
+
+/** Su pausa a la vista; si no hay ninguna pero ya la usó, «ya la usó». */
+function pausaDe(p: MiPaquete): Pausa | null {
+  if (p.pausa) return p.pausa;
+  return p.pausaUsada ? { estado: 'usada', requestId: '', from: p.pausaUsada.from, to: p.pausaUsada.to, quitada: p.pausaUsada.quitada } : null;
+}
+
+function accionesDe(p: Pausa): PausaAccion[] {
+  switch (p.estado) {
+    case 'revision':
+      return [
+        { id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar' },
+        { id: 'retirar', label: 'Retirar solicitud', requestId: p.requestId },
+      ];
+    case 'pausa':
+      return [{ id: 'quitar', label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa' }];
+    case 'no':
+      return [
+        { id: 'entendido', label: 'Entendido', requestId: p.requestId },
+        { id: 'escribenos', label: 'Escríbenos', href: '/cuenta/escribenos' },
+      ];
+    case 'usada':
+      return [];
+  }
+}
+
+function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pick<BookingRules, 'ilimitadoPorDia'>, today: string): PaqueteVista {
+  const vence = `Vence el ${dayMonth(p.expiresOn)}`;
+  const pz = pausaDe(p);
+  const t = pz ? pausaTextos(pz, today) : null;
+  return {
+    id: p.id,
+    num: p.classes === null ? null : p.quedan,
+    a: p.classes === null ? (reglas.ilimitadoPorDia === 1 ? 'una clase por día' : `${reglas.ilimitadoPorDia} clases por día`) : p.quedan === 1 ? 'clase te queda' : 'clases te quedan',
+    sub: p.classes === null ? vence : `de ${p.classes} · ${vence}`,
+    subPc: p.classes === null ? p.name : `de ${p.classes} · ${p.name}`,
+    vence,
+    urge: p.porVencer === null ? null : porVencerTexto(p.porVencer),
+    verPaquetes: (p.classes !== null && p.quedan === 0) || p.porVencer !== null,
+    fichas: p.classes === null ? null : { de: p.classes, llenas: p.quedan },
+    pausa: pz && t ? { icono: pz.estado === 'no' ? 'info' : 'copo', estado: t.estado, texto: t.texto } : null,
+    acciones: pz ? accionesDe(pz) : [],
+    congelar: p.puedeCongelar,
+    despues: fila.map((f) => filaTexto(f.name)),
+  };
+}
+
+/**
+ * Una tarjeta por paquete que ya corre; los de la fila van dentro de la primera como «Después: …». `today` es el día
+ * de Cancún (del servidor): una pausa aceptada que todavía no empieza dice «Pausa aceptada» (`pausaTextos`).
+ */
+export function paquetesVista(mis: { paquetes: MiPaquete[]; reglas: Pick<BookingRules, 'ilimitadoPorDia'> }, today: string): PaqueteVista[] {
+  const fila = mis.paquetes.filter((p) => p.enFila);
+  const corren = mis.paquetes.filter((p) => !p.enFila);
+  if (corren.length === 0) return mis.paquetes.map((p) => paqueteVista(p, [], mis.reglas, today));
+  return corren.map((p, i) => paqueteVista(p, i === 0 ? fila : [], mis.reglas, today));
+}
+
+/** ¿Hoy corre una pausa? Sin clases, entonces no se ofrece reservar. */
+export function enPausaHoy(paquetes: Pick<MiPaquete, 'pausa'>[], today: string): boolean {
+  return paquetes.some((p) => p.pausa?.estado === 'pausa' && p.pausa.from <= today && today <= p.pausa.to);
+}
+
+const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
+
+/** Sin clases reservadas (`vacioD`). */
+export function vacio(mis: Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'>, today: string): { texto: string; icono: 'boleto' | 'cal'; accion: { label: string; href: string } | null } {
+  if (mis.sinPaquete === 'vencido' && mis.vencio) return { texto: vencioTexto(mis.vencio), icono: 'boleto', accion: VER_PAQUETES };
+  if (mis.sinPaquete) return { texto: 'Todavía no tienes paquete ni clases reservadas.', icono: 'boleto', accion: VER_PAQUETES };
+  if (enPausaHoy(mis.paquetes, today)) return { texto: 'No tienes clases reservadas. Cuando termine tu pausa podrás reservar.', icono: 'cal', accion: null };
+  return { texto: 'Aún no tienes clases reservadas.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } };
+}
