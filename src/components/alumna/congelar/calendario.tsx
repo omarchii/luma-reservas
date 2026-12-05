@@ -9,8 +9,9 @@ import { cn } from '@/lib/utils';
 
 /*
  * El calendario de la pausa (`calD` y `diaC` de mas-2d.js; `.d2-cal`, `.d2-cw`, `.d2-cg`, `.d2-dc` y `.d2-cal2` de
- * mas-2d.css). Celular: seis semanas desde el lunes de esta (siete si la pausa puede pasar de ahí). Computadora: el mes
- * de hoy y el siguiente solo si la pausa puede cruzar. Los dos se pintan y cada ancho esconde el otro.
+ * mas-2d.css). Celular: seis semanas desde el lunes de esta, o las que hagan falta para llegar al vencimiento o al tope.
+ * Computadora: el mes de hoy y los siguientes solo si la pausa puede llegar a ellos (de dos en dos por renglón). Los dos
+ * se pintan y cada ancho esconde el otro.
  */
 
 type Props = {
@@ -83,8 +84,8 @@ function Dia({ d, lim, sel, conClase, onTocar }: Props & { d: string }) {
 
 /** El `ref` es para sacudirlo al tocar un día que no se puede. */
 export function Calendario({ ref, ...props }: Props & { ref?: Ref<HTMLDivElement> }) {
-  const dias = diasCelular(props.lim.today, props.sel, props.lim.diasQuedan);
-  const meses = mesesComputadora(props.lim.today, props.sel, props.lim);
+  const dias = diasCelular(props.sel, props.lim);
+  const meses = mesesComputadora(props.sel, props.lim);
   return (
     <div ref={ref}>
       <div className="flex flex-col gap-2 lg:hidden">

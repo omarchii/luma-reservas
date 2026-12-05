@@ -2,7 +2,7 @@
 
 import { Check, Info, Ticket } from 'lucide-react';
 import Link from 'next/link';
-import { useId, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { retirarPausaAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton, aButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
@@ -39,11 +39,18 @@ function Dato({ a, b }: { a: string; b: string }) {
   );
 }
 
-/** «Retirar solicitud» (`.btn.quieto`), con «Retirando…» y su rueda mientras corre, y el aviso si falla (H15). */
+/**
+ * «Retirar solicitud» (`.btn.quieto`). Mientras corre, el mismo botón queda apagado con «Retirando…» y su rueda; si
+ * falla, el foco vuelve a él (al apagarse, el navegador se lo quita) y sale el aviso debajo (H15).
+ */
 function Retirar({ requestId, onRetirada }: { requestId: string; onRetirada: () => void }) {
   const [pending, startTransition] = useTransition();
   const [falla, setFalla] = useState<'red' | 'servidor' | null>(null);
+  const boton = useRef<HTMLButtonElement>(null);
   const id = useId();
+  useEffect(() => {
+    if (falla && !pending) boton.current?.focus();
+  }, [falla, pending]);
   const retirar = () =>
     startTransition(async () => {
       setFalla(null);
@@ -52,18 +59,27 @@ function Retirar({ requestId, onRetirada }: { requestId: string; onRetirada: () 
       if (!r.ok) return setFalla('servidor');
       onRetirada();
     });
-  if (pending)
-    return (
-      <span role="status" className={cn('inline-flex items-center gap-2 text-(--a-txt2)', QUIETO)}>
-        <Spinner className="size-4 border-2 border-current/30 border-t-current" />
-        Retirando…
-      </span>
-    );
   return (
     <>
-      <ATextLink onClick={retirar} aria-describedby={falla ? id : undefined} className={cn(QUIETO, falla && 'text-em')}>
-        Retirar solicitud
+      <ATextLink
+        ref={boton}
+        onClick={retirar}
+        disabled={pending}
+        aria-describedby={falla ? id : undefined}
+        className={cn(QUIETO, 'disabled:cursor-wait disabled:text-(--a-txt2) disabled:opacity-100', falla && !pending && 'text-em')}
+      >
+        {pending ? (
+          <span className="inline-flex items-center gap-2">
+            <Spinner className="size-4 border-2 border-current/30 border-t-current" />
+            Retirando…
+          </span>
+        ) : (
+          'Retirar solicitud'
+        )}
       </ATextLink>
+      <span role="status" className="sr-only">
+        {pending ? 'Retirando tu solicitud…' : ''}
+      </span>
       {falla === 'red' ? <ASinInternet id={id} /> : falla ? <AButtonError id={id}>No pudimos retirar tu solicitud. Inténtalo de nuevo.</AButtonError> : null}
     </>
   );

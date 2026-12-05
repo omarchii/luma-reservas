@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { AvisoListo } from '@/components/alumna/aviso-listo';
-import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/camino/camino-vista';
+import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/cabecera';
 import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
 import { estadoCongelar, paqueteLinea } from '@/lib/alumna/calendario-pausa';
@@ -17,7 +17,7 @@ import { PausaForm } from './pausa-form';
  * con el círculo para regresar y 16 px entre piezas (`.pag`); en computadora, sin columna, «Mis clases · Congelar»
  * arriba, 24 px entre piezas (`.pc-main`) y el copo en un círculo blanco de 64 px a la derecha del título (`.d2-cpt`).
  */
-export function CongelarVista({ p, quedan, today, pausaDiasMax }: { p: PaqueteCongelable | null; quedan: number; today: string; pausaDiasMax: number }) {
+export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable | null; today: string; pausaDiasMax: number }) {
   /** Recién mandada: «Solicitud enviada.» en lugar de «en revisión». */
   const [enviada, setEnviada] = useState(false);
   /** Recién retirada: el aviso de «listo» (abajo). */
@@ -37,11 +37,11 @@ export function CongelarVista({ p, quedan, today, pausaDiasMax }: { p: PaqueteCo
               <EtConLiga href="/mis-clases" liga="Mis clases" className="hidden lg:block">
                 Congelar
               </EtConLiga>
-              <p className={cn(ET, 'lg:hidden')}>{paqueteLinea(p, quedan)}</p>
+              <p className={cn(ET, 'lg:hidden')}>{paqueteLinea(p)}</p>
               <h1 className={cn(H1, '[&_em]:not-italic')}>
                 Congela tu <em>paquete</em>
               </h1>
-              <p className="hidden text-(--a-txt2) lg:block">{paqueteLinea(p, quedan)}</p>
+              <p className="hidden text-(--a-txt2) lg:block">{paqueteLinea(p)}</p>
             </div>
             <span aria-hidden className="hidden size-16 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow) lg:grid">
               <Copo className="size-[30px] text-(--a-copo)" strokeWidth={1.4} />

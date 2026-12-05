@@ -25,6 +25,7 @@ const paq = (o: Partial<PaqueteCongelable> = {}): PaqueteCongelable => ({
   id: 'p1',
   name: 'Paquete 8 clases',
   classes: 8,
+  quedan: 6,
   startsOn: '2026-11-01',
   expiresOn: '2026-12-30',
   pauses: [],
@@ -48,9 +49,9 @@ describe('congelar: fechas en palabras', () => {
     expect(rangoCorto('2026-11-28', '2026-12-03')).toBe('del 28 de noviembre al 3 de diciembre');
   });
   it('el renglón del paquete', () => {
-    expect(paqueteLinea(paq(), 6)).toBe('Te quedan 6 clases · vence el 30 dic');
-    expect(paqueteLinea(paq(), 1)).toBe('Te queda 1 clase · vence el 30 dic');
-    expect(paqueteLinea(paq({ classes: null }), 0)).toBe('Ilimitado · vence el 30 dic');
+    expect(paqueteLinea(paq({ quedan: 6 }))).toBe('Te quedan 6 clases · vence el 30 dic');
+    expect(paqueteLinea(paq({ quedan: 1 }))).toBe('Te queda 1 clase · vence el 30 dic');
+    expect(paqueteLinea(paq({ classes: null, quedan: 0 }))).toBe('Ilimitado · vence el 30 dic');
   });
 });
 
@@ -88,22 +89,50 @@ describe('congelar: tocar los días', () => {
 });
 
 describe('congelar: el calendario', () => {
-  it('celular: seis semanas desde el lunes; siete si la pausa puede pasar de ahí', () => {
-    const d = diasCelular(HOY, null, 15);
+  it('celular: seis semanas desde el lunes como mínimo; las que hagan falta para llegar al vencimiento o al tope', () => {
+    const d = diasCelular(null, LIM);
     expect(d).toHaveLength(42);
     expect([d[0], d.at(-1)]).toEqual(['2026-11-30', '2027-01-10']);
     expect(rangoCalendario(d)).toBe('30 nov – 10 ene');
-    expect(diasCelular('2026-12-02', null, 15)[0]).toBe('2026-11-30');
-    expect(diasCelular(HOY, { from: '2026-12-30', to: null }, 15)).toHaveLength(49);
+    expect(diasCelular(null, { ...LIM, today: '2026-12-02' })[0]).toBe('2026-11-30');
+    // El primer día el 30 de diciembre: su tope es el 13 de enero, en la séptima semana.
+    expect(diasCelular({ from: '2026-12-30', to: null }, LIM)).toHaveLength(49);
+    // Con uno elegido dentro de las seis semanas, siguen siendo seis.
+    expect(diasCelular({ from: '2026-12-02', to: '2026-12-08' }, LIM)).toHaveLength(42);
   });
-  it('computadora: un mes; el segundo si la pausa puede cruzar', () => {
-    expect(mesesComputadora('2026-12-03', null, { ...LIM, today: '2026-12-03' })).toEqual(['2026-12']);
-    expect(mesesComputadora('2026-12-03', { from: '2026-12-20', to: null }, { ...LIM, today: '2026-12-03' })).toEqual(['2026-12', '2027-01']);
-    expect(mesesComputadora('2026-12-03', { from: '2026-12-02', to: '2026-12-08' }, { ...LIM, today: '2026-12-03' })).toEqual(['2026-12']);
-    // A menos de 15 días de acabar el mes, y con el paquete vigente en el siguiente, ya sale el segundo.
-    expect(mesesComputadora(HOY, null, LIM)).toEqual(['2026-11', '2026-12']);
-    // Si vence ese mismo mes, no.
-    expect(mesesComputadora('2026-12-20', null, { ...LIM, today: '2026-12-20', expiresOn: '2026-12-31' })).toEqual(['2026-12']);
+  it('celular: un paquete de 45 días enseña hasta su vencimiento', () => {
+    // Hoy sábado 5 de diciembre; vence el martes 19 de enero: ocho semanas, hasta el domingo 24.
+    const lim = { today: '2026-12-05', expiresOn: '2027-01-19', diasQuedan: 15 };
+    const d = diasCelular(null, lim);
+    expect(d).toHaveLength(56);
+    expect([d[0], d.at(-1)]).toEqual(['2026-11-30', '2027-01-24']);
+    expect(d).toContain('2027-01-19');
+    // El primer día el 19 de enero: el tope (2 de febrero) también se ve.
+    expect(diasCelular({ from: '2027-01-19', to: null }, lim)).toContain('2027-02-02');
+  });
+  it('computadora: un mes; los siguientes solo si la pausa puede llegar a ellos', () => {
+    const dic3 = { ...LIM, today: '2026-12-03' };
+    expect(mesesComputadora(null, dic3)).toEqual(['2026-12']);
+    expect(mesesComputadora({ from: '2026-12-20', to: null }, dic3)).toEqual(['2026-12', '2027-01']);
+    expect(mesesComputadora({ from: '2026-12-02', to: '2026-12-08' }, dic3)).toEqual(['2026-12']);
+    expect(mesesComputadora(null, LIM)).toEqual(['2026-11', '2026-12']);
+    // Si vence ese mismo mes, uno.
+    expect(mesesComputadora(null, { ...LIM, today: '2026-12-20', expiresOn: '2026-12-31' })).toEqual(['2026-12']);
+    // Hoy 5 de diciembre y vence el 4 de enero: del 1 al 4 de enero también se pueden elegir.
+    expect(mesesComputadora(null, { today: '2026-12-05', expiresOn: '2027-01-04', diasQuedan: 15 })).toEqual(['2026-12', '2027-01']);
+    // Con un primer día cuyo tope no cruza, solo el mes de hoy.
+    expect(mesesComputadora({ from: '2026-12-08', to: null }, { today: '2026-12-05', expiresOn: '2027-01-04', diasQuedan: 15 })).toEqual(['2026-12']);
+  });
+  it('computadora: un paquete de 45 días, y un primer día al final del mes siguiente (el tope cruza a un tercer mes)', () => {
+    const lim = { today: '2026-12-05', expiresOn: '2027-01-19', diasQuedan: 15 };
+    expect(mesesComputadora(null, lim)).toEqual(['2026-12', '2027-01']);
+    const largo = { today: '2026-12-05', expiresOn: '2027-01-31', diasQuedan: 15 };
+    expect(mesesComputadora({ from: '2027-01-30', to: null }, largo)).toEqual(['2026-12', '2027-01', '2027-02']);
+    expect(mesesComputadora({ from: '2027-01-30', to: '2027-01-31' }, largo)).toEqual(['2026-12', '2027-01']);
+    // Celular, el mismo caso: el tope (13 de febrero) cabe en la undécima semana.
+    const d = diasCelular({ from: '2027-01-30', to: null }, largo);
+    expect(d).toHaveLength(77);
+    expect(d.at(-1)).toBe('2027-02-14');
   });
   it('las celdas de un mes', () => {
     const c = celdasMes('2026-12');

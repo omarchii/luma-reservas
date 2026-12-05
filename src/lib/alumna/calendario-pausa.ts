@@ -1,5 +1,5 @@
 import type { FreezeReason } from '@/lib/booking/freeze';
-import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayMonth, daysBetween, weekdayOf } from '@/lib/booking/time';
 import type { PaqueteCongelable } from './congelar';
 import { DIAS } from './fechas';
 import { diaMesLargo, regresanTexto, topePausaTexto, vencePausaTexto } from './mis-clases-textos';
@@ -38,9 +38,9 @@ export function rangoCorto(from: string, to: string): string {
 export const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** «Te quedan 6 clases · vence el 30 dic» (con el título). */
-export function paqueteLinea(p: Pick<PaqueteCongelable, 'classes' | 'expiresOn'>, quedan: number): string {
-  const saldo = p.classes === null ? 'Ilimitado' : quedan === 1 ? 'Te queda 1 clase' : `Te quedan ${quedan} clases`;
-  return `${saldo} · vence el ${dayMonth(p.expiresOn)}`;
+export function paqueteLinea({ classes, quedan, expiresOn }: Pick<PaqueteCongelable, 'classes' | 'quedan' | 'expiresOn'>): string {
+  const saldo = classes === null ? 'Ilimitado' : quedan === 1 ? 'Te queda 1 clase' : `Te quedan ${quedan} clases`;
+  return `${saldo} · vence el ${dayMonth(expiresOn)}`;
 }
 
 /** ¿Se ve apagado (y al tocarlo sacude)? Antes de elegir el primero, después del vencimiento; con el primero, más allá del tope. */
@@ -66,11 +66,22 @@ export function alertaTexto(alerta: Alerta, sel: Seleccion, lim: Limites): strin
   return null;
 }
 
-/** Celular: seis semanas desde el lunes de esta semana; siete si el último día posible cae después. */
-export function diasCelular(today: string, sel: Seleccion, diasQuedan: number): string[] {
-  const inicio = addDays(today, -weekdayOf(today));
-  const n = sel && ultimoDiaPosible(sel.from, diasQuedan) > addDays(inicio, 41) ? 49 : 42;
-  return Array.from({ length: n }, (_, i) => addDays(inicio, i));
+/**
+ * Hasta dónde tiene que llegar el calendario para que se vea todo lo que se puede elegir. Sin primer día: el
+ * vencimiento (el primer día puede ser hasta ese). Con primer día: el último que eligió o, si falta, el último posible
+ * (el tope); en celular, además, nunca antes del vencimiento (`conVence`), para que no cambie de tamaño al tocar.
+ */
+function hasta(sel: Seleccion, lim: Limites, conVence: boolean): string {
+  if (!sel) return lim.expiresOn;
+  const fin = sel.to ?? ultimoDiaPosible(sel.from, lim.diasQuedan);
+  return conVence && lim.expiresOn > fin ? lim.expiresOn : fin;
+}
+
+/** Celular: desde el lunes de esta semana, seis semanas como mínimo y las que hagan falta para llegar al vencimiento o al tope. */
+export function diasCelular(sel: Seleccion, lim: Limites): string[] {
+  const inicio = addDays(lim.today, -weekdayOf(lim.today));
+  const semanas = Math.max(6, Math.ceil((daysBetween(inicio, hasta(sel, lim, true)) + 1) / 7));
+  return Array.from({ length: semanas * 7 }, (_, i) => addDays(inicio, i));
 }
 
 /** «30 nov – 10 ene», arriba del calendario de celular. */
@@ -85,15 +96,15 @@ const siguienteMes = (m: string) => {
 const ultimoDelMes = (m: string) => addDays(`${siguienteMes(m)}-01`, -1);
 
 /**
- * Computadora: el mes de hoy y, solo si la pausa puede cruzar, el siguiente. Con un primer día, cruza si su último día
- * posible (o el que eligió) cae en el mes siguiente. Sin primer día, si faltan menos de 15 días para que acabe el mes y
- * el paquete sigue vigente en el siguiente (si no, no podría elegir un primer día del mes que sigue).
+ * Computadora: el mes de hoy y los siguientes solo si la pausa puede llegar a ellos. Sin primer día, hasta el mes en
+ * que vence el paquete (ahí todavía puede empezar). Con primer día, hasta el mes del último que eligió o, si falta, del
+ * último posible (el tope): con un primer día al final del mes siguiente, salen tres.
  */
-export function mesesComputadora(today: string, sel: Seleccion, lim: Limites): string[] {
-  const m1 = mes(today);
-  const fin = ultimoDelMes(m1);
-  const cruza = sel ? (sel.to ?? ultimoDiaPosible(sel.from, lim.diasQuedan)) > fin : addDays(today, 14) > fin && lim.expiresOn > fin;
-  return cruza ? [m1, siguienteMes(m1)] : [m1];
+export function mesesComputadora(sel: Seleccion, lim: Limites): string[] {
+  const ultimo = mes(hasta(sel, lim, false));
+  const meses = [mes(lim.today)];
+  while (meses.at(-1)! < ultimo) meses.push(siguienteMes(meses.at(-1)!));
+  return meses;
 }
 
 /** Las celdas de un mes: cuántas van vacías antes del día 1 (lunes primero) y sus días. */

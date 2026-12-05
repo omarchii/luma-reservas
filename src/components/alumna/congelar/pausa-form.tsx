@@ -223,7 +223,10 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
                 i > 0 && 'shadow-[-1px_0_0_rgb(44_44_44/0.2)]',
               )}
             >
-              <input type="radio" name="motivo" value={m.value} checked={motivo === m.value} onChange={() => setMotivo(m.value)} className="sr-only" />
+              <input type="radio" name="motivo" value={m.value} checked={motivo === m.value} onChange={() => {
+                  setMotivo(m.value);
+                  setFalla(null);
+                }} className="sr-only" />
               {m.label}
             </label>
           ))}
@@ -234,7 +237,10 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
             <textarea
               id={notaId}
               value={nota}
-              onChange={(e) => setNota(e.target.value)}
+              onChange={(e) => {
+                setNota(e.target.value);
+                setFalla(null);
+              }}
               maxLength={OTRO_TEXTO.max}
               rows={2}
               aria-describedby={ayudaId}
