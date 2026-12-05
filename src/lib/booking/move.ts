@@ -18,7 +18,7 @@ import {
   type BookingActor,
   type ClassRow,
 } from './core';
-import { cancelKind, fueraDelPaquete, pickPackage, type PackageView } from './decide';
+import { cancelKind, faltanMenos, fueraDelPaquete, pickPackage, type PackageView } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { closeOwnEntries, expireDueOffers, offerFreePlaces, reformerForStudent, retryOffers, settleDueOffers } from './offers';
@@ -66,7 +66,7 @@ export async function moveBooking(db: Db, actor: BookingActor, input: { studentI
       const kind = cancelKind(from.startsAt, now, rules);
       if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
       if (kind !== 'a_tiempo') {
-        throw new UserFacingError(`Faltan menos de ${rules.cancelarHoras} horas para tu clase, así que ya no se puede cambiar.`);
+        throw new UserFacingError(`${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`);
       }
       assertBookable(to, now, rules);
       await assertNotBooked(tx, input.studentId, to.id);

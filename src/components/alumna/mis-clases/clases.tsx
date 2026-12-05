@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronRight, Clock, Ticket } from 'lucide-react';
+import { Calendar, ChevronRight, Clock, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
@@ -151,7 +151,7 @@ export function ClaseBoleto({ c, coach, today, cancelarHoras }: Props) {
 
 /** Sin clases reservadas (`vacioD`, `.d2-va`). */
 export function SinClases({ v }: { v: ReturnType<typeof vacio> }) {
-  const Icono = v.icono === 'boleto' ? Ticket : CalendarDays;
+  const Icono = v.icono === 'boleto' ? Ticket : Calendar;
   return (
     <section className="flex flex-col items-center gap-3.5 rounded-[24px] border border-transparent bg-(--a-card) px-4 py-7 text-center shadow-(--a-card-shadow)">
       <span aria-hidden className="grid size-14 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow)">

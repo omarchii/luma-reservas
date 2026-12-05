@@ -515,6 +515,19 @@ async function main() {
         const dos = await nueva2d('congela-dos@prueba.mx', 'Sofía');
         await grantPackage(db, sistema, { studentId: dos, typeKey: '8' }, ahora);
         await grantPackage(db, sistema, { studentId: dos, typeKey: '12', startsOn: addDays(hoy, -5) }, ahora);
+        // `quita-dos` (los dos anchos, solo mira): dos que corren, cada uno con su pausa aceptada. El de 8, que sirve
+        // hoy, va arriba con la suya por empezar («Pausa aceptada»); el de 12, abajo, en pausa desde hoy. «Quitar la
+        // pausa» de cada tarjeta abre la suya (`?quitar=pausa&paquete=`; revisión de los casos de Fable, 2026-12-05).
+        const quita = await nueva2d('quita-dos@prueba.mx', 'Sofía');
+        const ocho = await grantPackage(db, sistema, { studentId: quita, typeKey: '8' }, ahora);
+        const doce = await grantPackage(db, sistema, { studentId: quita, typeKey: '12', startsOn: addDays(hoy, -5) }, ahora);
+        for (const [packageId, desde, hasta] of [
+          [doce, hoy, addDays(hoy, 2)],
+          [ocho, addDays(hoy, 3), addDays(hoy, 4)],
+        ] as const) {
+          const r = await requestFreeze(db, alumnaDe(quita), { studentId: quita, packageId, fromDate: desde, toDate: hasta, reason: 'viaje' }, ahora);
+          await resolveFreeze(db, sistema, { requestId: r.requestId, accept: true }, ahora);
+        }
         const vence = await nueva2d('congela-vence@prueba.mx', 'Sofía');
         const venceEn = finDeMes(addDays(hoy, 2)) ? 3 : 2;
         await grantPackage(db, sistema, { studentId: vence, typeKey: '8', startsOn: addDays(hoy, venceEn - 30) }, ahora);

@@ -43,8 +43,13 @@ export function paqueteLinea({ classes, quedan, expiresOn }: Pick<PaqueteCongela
   return `${saldo} · vence el ${dayMonth(expiresOn)}`;
 }
 
-/** ¿Se ve apagado (y al tocarlo sacude)? Antes de elegir el primero, después del vencimiento; con el primero, más allá del tope. */
+/**
+ * ¿Se ve apagado (y al tocarlo sacude)? Antes de elegir el primero, después del vencimiento; con el primero, más allá del
+ * tope. Un día del rango ya elegido nunca: el último puede caer después del vencimiento (lectura 17) y es suyo (casos de
+ * Fable del 2d, 2026-12-05).
+ */
 export function apagado(d: string, sel: Seleccion, lim: Limites): boolean {
+  if (sel && sel.to !== null && sel.from <= d && d <= sel.to) return false;
   if (sel && sel.to === null && d >= sel.from) return d > ultimoDiaPosible(sel.from, lim.diasQuedan);
   return d > lim.expiresOn;
 }

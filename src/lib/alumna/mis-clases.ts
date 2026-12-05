@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentPackage, teamMember } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { cancelKind, enFila, haySiguiente, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
+import { cancelKind, esperaEnFila, haySiguiente, paqueteActual, paquetesVigentes } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
@@ -45,7 +45,8 @@ export type MiPaquete = {
   expiresOn: string;
   /**
    * Días que le quedan si vence dentro de `venceAvisoDias` («Vence en 2 días», H4), como `tu-paquete.ts`; null si no, si
-   * todavía no empieza, si tiene otro en fila detrás o si ya no le quedan clases (como el aviso `paqueteVence`, regla 13).
+   * todavía no empieza, si tiene otro en fila detrás, si ya no le quedan clases (como el aviso `paqueteVence`, regla 13)
+   * o si hoy está en pausa (sus días no corren; el boleto tampoco lo dice).
    */
   porVencer: number | null;
   pausa: Pausa | null;
@@ -54,9 +55,18 @@ export type MiPaquete = {
    * del 10 al 16 de noviembre». `quitada`: la quitó antes de que empezara («Quitaste su pausa antes de que empezara.», C10).
    */
   pausaUsada: { from: string; to: string; quitada: boolean } | null;
-  /** Espera en fila y todavía no empieza (regla 1): «Después: Paquete 12 clases · Empieza cuando se acabe este…». */
+  /**
+   * Espera en fila y todavía no empieza (regla 1): «Después: Paquete 12 clases · Empieza cuando se acabe este…». Para las
+   * vistas (`esperaEnFila`): si el de adelante ya no tiene clases y empieza otro día, este ya no espera a nada y se pinta
+   * como un paquete que empieza otro día (el caso raro, decidido por Fable el 2026-12-05).
+   */
   enFila: boolean;
-  /** Regla 8: todavía no usa su pausa, no tiene una solicitud en revisión y no espera en fila. */
+  /** El paquete al que espera en fila, o null: «Después: …» va bajo la tarjeta de ese (o del primero de su fila que corre). */
+  followsId: string | null;
+  /**
+   * Regla 8: ya empezó, todavía no usa su pausa y no tiene una solicitud en revisión. Uno que todavía no empieza (en fila
+   * o con fecha de inicio) no se congela: Congelar diría «Tu paquete todavía no empieza.».
+   */
   puedeCongelar: boolean;
 };
 
@@ -142,11 +152,12 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     const pausa = pausas.get(p.id) ?? null;
     const pausaUsada =
       pausa?.estado === 'pausa' ? { from: pausa.from, to: pausa.to, quitada: false } : pausa?.estado === 'usada' ? { from: pausa.from, to: pausa.to, quitada: pausa.quitada } : null;
-    const fila = enFila(p, today);
+    const fila = esperaEnFila(p, pkgs, today);
     const dias = daysBetween(today, p.expiresOn);
     // Como `sendExpiryNotices`: con otro detrás que todavía le sirve no se le avisa que vence (sigue el otro,
-    // `haySiguiente`), ni si ya no le quedan clases.
-    const avisa = p.startsOn <= today && dias <= rules.venceAvisoDias && (p.classes === null || p.balance > 0) && !haySiguiente(pkgs, p.id, today);
+    // `haySiguiente`), ni si ya no le quedan clases. En pausa tampoco, como el boleto (`tuPaqueteVista`).
+    const enPausa = p.pauses.some((x) => x.from <= today && today <= x.to);
+    const avisa = p.startsOn <= today && !enPausa && dias <= rules.venceAvisoDias && (p.classes === null || p.balance > 0) && !haySiguiente(pkgs, p.id, today);
     const porVencer = avisa ? dias : null;
     return {
       id: p.id,
@@ -159,7 +170,8 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
       pausa,
       pausaUsada,
       enFila: fila,
-      puedeCongelar: !pausaUsada && pausa?.estado !== 'revision' && !fila,
+      followsId: p.followsId,
+      puedeCongelar: !pausaUsada && pausa?.estado !== 'revision' && p.startsOn <= today,
     };
   });
   const sinPaquete = paquetes.length > 0 ? null : pkgs.length === 0 ? 'nunca' : 'vencido';

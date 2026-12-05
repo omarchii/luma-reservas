@@ -2,7 +2,7 @@ import { inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { enFila, type PackageView } from '@/lib/booking/decide';
+import { esperaEnFila, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, dayMonth, daysBetween, studioDate } from '@/lib/booking/time';
 import { loadPausas, type Pausa } from './congelar';
@@ -20,7 +20,9 @@ import { finDePausa } from './pausa';
  *   paquete devuelve solo esa y escondería la pausa en curso. La solicitud en revisión sí sale de `loadPausas` (2d).
  *   Al aceptarse, `expiresOn` ya trae los días de la pausa (`resolveFreeze`), así que la fecha no se vuelve a sumar.
  *   Dos pausas pegadas (del 8 al 10 y del 11 al 15) son una sola, del 8 al 15 (`finDePausa`).
- * - los paquetes en fila (`enFila`, H2) no se pintan: el boleto enseña el que usa y «Después: …» (decisión 7, 2026-12-04).
+ * - los paquetes en fila (`esperaEnFila`, H2) no se pintan: el boleto enseña el que usa y «Después: …» (decisión 7,
+ *   2026-12-04). Uno cuyo paquete de adelante ya no tiene clases y empieza otro día no espera a nada: se pinta como «un
+ *   paquete que empieza otro día» (el caso raro, decidido por Fable el 2026-12-05).
  */
 
 type Uno = { quedan: number | null; de: number | null; empieza: string; vence: string; venceEnDias: number | null };
@@ -52,8 +54,9 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
   if (pkgs.length === 0) return { kind: 'sin' };
   const conClases = (p: PackageView) => p.expiresOn >= today && (p.classes === null || p.balance > 0);
   // Los que esperan en fila (H2) no cuentan para «varios» ni para «empieza otro día»: el primero sale en «Después: …».
-  const fila = pkgs.filter((p) => enFila(p, today) && conClases(p)).sort((a, b) => a.startsOn.localeCompare(b.startsOn));
-  const vivos = pkgs.filter((p) => conClases(p) && !enFila(p, today)).sort(porVencer);
+  const espera = (p: PackageView) => esperaEnFila(p, pkgs, today);
+  const fila = pkgs.filter((p) => espera(p) && conClases(p)).sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+  const vivos = pkgs.filter((p) => conClases(p) && !espera(p)).sort(porVencer);
   if (vivos.length === 0) return { kind: 'terminado' };
   const quedan = (p: PackageView) => (p.classes === null ? null : p.balance);
   if (vivos.length > 1) {
@@ -307,7 +310,7 @@ export async function loadTuPaquete(db: DbOrTx, studentId: string, now: Date): P
   const today = studioDate(now);
   const [pkgs, pausas, rules] = await Promise.all([loadPackages(db, studentId), loadPausas(db, studentId, now), getBookingRules(db)]);
   // Los nombres de los que esperan en fila, para «Después: …» (decisión 7).
-  const enEspera = pkgs.filter((p) => enFila(p, today)).map((p) => p.id);
+  const enEspera = pkgs.filter((p) => esperaEnFila(p, pkgs, today)).map((p) => p.id);
   const nombres = new Map(
     enEspera.length === 0
       ? []

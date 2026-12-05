@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptProblem, apartadosPorPaquete, bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, fueraDelPaquete, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, topeFila, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
+import { acceptProblem, apartadosPorPaquete, bookingWindow, canOffer, cancelKind, coversDate, esperaEnFila, freezeProblem, fueraDelPaquete, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, topeFila, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -92,6 +92,33 @@ describe('qué paquete se usa (reglas 1 y 2)', () => {
     expect(unlimitedUsed([uno, otro, doce], { i1: 1, i2: 1, a: 3 })).toBe(2);
     expect(unlimitedUsed([doce], { a: 3 })).toBe(0);
     expect(unlimitedUsed([uno], {})).toBe(0);
+  });
+});
+
+describe('la fila como la ve la alumna (`esperaEnFila`, casos de Fable del 2d)', () => {
+  const HOY = '2026-11-23';
+  it('espera mientras el de adelante tenga clases, aunque haya en medio uno que ya reservó todas', () => {
+    const a = pkg({ id: 'a', expiresOn: '2026-12-23' });
+    const b = pkg({ id: 'b', balance: 0, startsOn: '2026-12-24', expiresOn: '2027-01-23', followsId: 'a' });
+    const c = pkg({ id: 'c', balance: 8, startsOn: '2026-12-24', expiresOn: '2027-01-23', followsId: 'b' });
+    expect([a, b, c].map((p) => esperaEnFila(p, [a, b, c], HOY))).toEqual([false, true, true]);
+    // Un Ilimitado adelante, aunque su saldo sea 0, sigue contando.
+    const i = pkg({ id: 'a', classes: null, balance: 0, expiresOn: '2026-12-23' });
+    expect(esperaEnFila(c, [i, b, c], HOY)).toBe(true);
+  });
+
+  it('el caso raro: el de adelante empieza otro día y ya no tiene clases; el de atrás ya no espera a nada', () => {
+    const p = pkg({ id: 'p', classes: 3, balance: 0, startsOn: '2026-11-26', expiresOn: '2026-12-26' });
+    const q = pkg({ id: 'q', balance: 12, startsOn: '2026-11-26', expiresOn: '2026-12-26', followsId: 'p' });
+    expect(esperaEnFila(q, [p, q], HOY)).toBe(false);
+    // Si recupera una clase, vuelve a esperar.
+    expect(esperaEnFila(q, [{ ...p, balance: 1 }, q], HOY)).toBe(true);
+  });
+
+  it('el que ya empezó o no espera a nadie no está en fila; uno que espera a un paquete que no está en la lista, sí', () => {
+    expect(esperaEnFila(pkg({ followsId: 'x', startsOn: HOY }), [], HOY)).toBe(false);
+    expect(esperaEnFila(pkg({ startsOn: '2026-12-01' }), [], HOY)).toBe(false);
+    expect(esperaEnFila(pkg({ followsId: 'x', startsOn: '2026-12-01' }), [], HOY)).toBe(true);
   });
 });
 

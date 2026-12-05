@@ -128,7 +128,8 @@ export function TuClase({ datos, today, cancelarHoras, onHecho }: { datos: TuCla
           <Renglones texto={tuClaseTarde(cancelarHoras)} />
         </ANotice>
       )}
-      <ASheetFooter>
+      {/* El error del botón va a lo ancho y a la izquierda (`.campo-m`); solo Cancelar y Quitar la pausa lo centran. */}
+      <ASheetFooter className="[&>[role=alert]]:self-stretch [&>[role=alert]]:text-left">
         {nuevo ? (
           <>
             <AButton block loading={pending} failed={falla !== null} onClick={cambiar} aria-describedby={falla ? 'lugar-falla' : undefined}>

@@ -27,7 +27,7 @@ type Props = {
   today: string;
   /** `?clase=<bookingId>`: «Tu clase» con su salón. */
   tuClase: TuClaseDatos | null;
-  /** `?quitar=pausa` con una pausa aceptada. `sinEmpezar`: todavía no empieza (revisión C3). */
+  /** `?quitar=pausa&paquete=<id>` con una pausa aceptada de ese paquete. `sinEmpezar`: todavía no empieza (revisión C3). */
   quitar: { requestId: string; venceSiQuita: string; sinEmpezar: boolean } | null;
   /** `?cancelar=<bookingId>` de una clase que todavía no empieza (H9). */
   cancelar: MiClase | null;

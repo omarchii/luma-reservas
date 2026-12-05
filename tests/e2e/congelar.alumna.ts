@@ -116,7 +116,7 @@ test.describe('Congelar: en pausa', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Tu paquete está en pausa.' })).toBeVisible();
     await expect(page.getByText(/^Sigue el .+\. Mientras, tus días no corren y no puedes reservar\.$/)).toBeVisible();
     await expect(page.getByText('Si la quitas hoy')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', '/mis-clases?quitar=pausa');
+    await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/);
     if (esComputadora(page)) await expect(page.getByRole('link', { name: 'Mis clases' }).filter({ visible: true }).first()).toBeVisible();
     else await expect(page.getByRole('link', { name: 'Regresar a Mis clases' })).toBeVisible();
     await revisarAccesibilidad(page);
@@ -163,7 +163,7 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
         await expect(page.getByText(ACEPTADA)).toBeVisible();
         // Todavía no empieza: «Si la quitas», sin «hoy».
         await expect(page.getByText('Si la quitas', { exact: true })).toBeVisible();
-        await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', '/mis-clases?quitar=pausa');
+        await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/);
       }
       // La quitó antes de que empezara: no se dicen fechas (revisión C10).
       if (cuenta === 'usada') await expect(page.getByText('Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.')).toBeVisible();
@@ -231,6 +231,34 @@ test.describe('Congelar: el paquete vence pronto', () => {
     await expect(aviso).toBeVisible();
     await expect(despues).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByText('Elige las fechas', { exact: true }).or(page.getByText('Elige un motivo', { exact: true }))).toBeVisible();
+    await revisarAccesibilidad(page);
+  });
+});
+
+test.describe('Quitar la pausa: dos paquetes, cada uno con su pausa', () => {
+  test.use({ storageState: auth2d('quita-dos') });
+
+  // Revisión de los casos de Fable (2026-12-05): con dos pausas, la ventana de la segunda tarjeta abría la primera.
+  test('«Quitar la pausa» de la segunda tarjeta abre la pausa de ese paquete', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    const quitar = page.getByRole('link', { name: 'Quitar la pausa' }).filter({ visible: true });
+    await expect(quitar).toHaveCount(2);
+    const hrefs = await quitar.evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+    expect(hrefs.every((h) => /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/.test(h))).toBe(true);
+    expect(new Set(hrefs).size).toBe(2);
+    // La segunda tarjeta es la del de 12, en pausa desde hoy; la primera, la del de 8, con la suya por empezar.
+    await quitar.nth(1).click();
+    await expect(page).toHaveURL((u) => u.search === new URL(hrefs[1], 'http://x').search);
+    const ventana = page.getByRole('dialog');
+    await expect(ventana.getByRole('heading', { name: '¿Quitamos la pausa?' })).toBeVisible();
+    await expect(ventana.getByText('Tu paquete está en pausa', { exact: true })).toBeVisible();
+    await expect(ventana.getByText(/^Tus días vuelven a correr desde hoy/)).toBeVisible();
+    await ventana.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // Y la de la primera tarjeta, la suya.
+    await visit(page, hrefs[0]);
+    await expect(page.getByRole('dialog').getByText('Pausa aceptada', { exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog').getByText(/^Tu paquete vuelve a vencer el /)).toBeVisible();
     await revisarAccesibilidad(page);
   });
 });
