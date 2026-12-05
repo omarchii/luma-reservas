@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, CARLA, SOFIA, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, CARLA, PUERTO, SOFIA, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('Tu cuenta', () => {
   test.use({ storageState: ALUMNA });
@@ -61,7 +61,7 @@ test.describe('Cerrar sesión', () => {
 
     // «Cerrar sesión» vive en Tu cuenta, en celular y en computadora (el menú de un lado ya no lo trae).
     await page.getByRole('main').getByRole('button', { name: 'Cerrar sesión' }).click();
-    await expect(page).toHaveURL(/3100\/$/);
+    await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
     await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible();
 
     await page.context().addCookies([token!]);
