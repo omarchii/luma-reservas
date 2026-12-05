@@ -94,7 +94,7 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
     // Nada el primer segundo; después, el esqueleto (`.f2-avk`): en tarjeta en la página y suelto en la campana.
     if (!estado.lento) return <div aria-busy="true" className="min-h-16" />;
     return (
-      <div role="status" aria-busy="true" className={cn('flex flex-col', corto ? 'px-1' : 'rounded-[24px] bg-(--a-card) px-4 py-1.5')}>
+      <div role="status" className={cn('flex flex-col', corto ? 'px-1' : 'rounded-[24px] bg-(--a-card) px-4 py-1.5')}>
         {[0, 1, 2].map((i) => (
           <div key={i} aria-hidden className="flex min-h-16 items-center gap-3 py-2.5 not-first:border-t not-first:border-(--a-hair)">
             <i className="a-sk size-9 rounded-full" />
