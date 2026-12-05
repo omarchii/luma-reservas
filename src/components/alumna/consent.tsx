@@ -13,6 +13,7 @@ type Props = {
 /**
  * La casilla del permiso (`.casilla` de linea.css): 24 px, radio 8, marcada en carbón. Por dentro es una casilla
  * del navegador: se marca con el teclado y con el texto, y el lector de pantalla la lee como tal.
+ * Su error va a 16 px del renglón (I15): 8 del gap más 8 de `mt-2`.
  */
 export function AConsent({ id, checked, onChange, error, children }: Props) {
   return (
@@ -38,7 +39,7 @@ export function AConsent({ id, checked, onChange, error, children }: Props) {
           {children}
         </label>
       </div>
-      {error ? <AFieldError id={`${id}-error`}>{error}</AFieldError> : null}
+      {error ? <AFieldError id={`${id}-error`} className="mt-2">{error}</AFieldError> : null}
     </div>
   );
 }

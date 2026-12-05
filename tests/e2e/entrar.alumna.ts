@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { CODIGO, PANEL_URL, PUERTO, correoDe, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, correoDe, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Entra con un correo nuevo y llega a Tus datos. */
 async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'): Promise<Locator> {
@@ -82,6 +82,10 @@ test.describe('Entrar', () => {
     // Sin la casilla no guarda, y lo dice junto a ella.
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(hoja.getByText('Marca la casilla para guardar tus datos de salud.')).toBeVisible();
+    // I15: el aviso de la casilla va a 16 px de su renglón (el renglón es el padre de la casilla, que está oculta a la vista).
+    const renglon = hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ }).locator('..');
+    const sinPermiso = hoja.getByRole('alert').filter({ hasText: 'Marca la casilla para guardar tus datos de salud.' });
+    expect(await aireEntre(renglon, sinPermiso)).toBe(16);
     await hoja.getByText(/Acepto que LÜMA guarde estos datos de salud/).click({ position: { x: 4, y: 4 } });
     await expect(hoja.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).toBeChecked();
     await hoja.getByRole('button', { name: 'Guardar' }).click();
@@ -213,6 +217,8 @@ test.describe('Entrar, sin internet', () => {
       await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
       await expect(hoja.getByText('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.')).toBeVisible();
       await expect(hoja.getByRole('button', { name: 'Enviarme un código' })).toHaveAccessibleDescription('Parece que no hay internet. Revisa tu conexión y vuelve a intentar.');
+      // H15: 16 px entre el botón y su aviso. Debajo no hay botón.
+      expect(await aireDelError(hoja.getByRole('alert').filter({ hasText: 'Parece que no hay internet.' }))).toEqual({ arriba: 16, abajo: null });
     } finally {
       await context.setOffline(false);
     }
