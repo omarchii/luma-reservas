@@ -9,6 +9,7 @@ import {
   diaCorto,
   diaLargo,
   enPausaHoy,
+  reservaDesde,
   fallaDelServidor,
   lugarFalla,
   lugarGanado,
@@ -217,9 +218,23 @@ describe('sin clases reservadas', () => {
   const mis = (o: Partial<Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'>>) => ({ sinPaquete: null, vencio: null, paquetes: [paq()], ...o });
   it('con paquete, en pausa, sin paquete y vencido', () => {
     expect(vacio(mis({}), HOY)).toEqual({ texto: 'Aún no tienes clases reservadas.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } });
-    expect(vacio(mis({ paquetes: [paq({ pausa: enPausa })] }), HOY)).toEqual({ texto: 'No tienes clases reservadas. Cuando termine tu pausa podrás reservar.', icono: 'cal', accion: null });
+    // En pausa ya puede reservar los días de después: el día y «Ver el horario» (decidido por el usuario el 2026-12-05).
+    expect(vacio(mis({ paquetes: [paq({ pausa: enPausa })] }), HOY)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el domingo 6.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } });
     expect(vacio(mis({ sinPaquete: 'nunca', paquetes: [] }), HOY)).toEqual({ texto: 'Todavía no tienes paquete ni clases reservadas.', icono: 'boleto', accion: { label: 'Ver paquetes', href: '/paquetes' } });
     expect(vacio(mis({ sinPaquete: 'vencido', vencio: '2026-11-30', paquetes: [] }), HOY)).toEqual({ texto: 'Tu paquete venció el 30 de noviembre.', icono: 'boleto', accion: { label: 'Ver paquetes', href: '/paquetes' } });
+  });
+
+  it('en pausa: «desde mañana, …» si vuelve mañana; con dos en pausa, el que vuelve primero; sin clases, lo de siempre', () => {
+    const manana = { ...enPausa, to: HOY, sigue: '2026-12-01' };
+    expect(vacio(mis({ paquetes: [paq({ pausa: manana })] }), HOY).texto).toBe('No tienes clases reservadas. Puedes reservar desde mañana, martes 1.');
+    const dos = [paq({ id: 'a', pausa: enPausa }), paq({ id: 'b', pausa: { ...enPausa, to: '2026-12-02', sigue: '2026-12-03' } })];
+    expect(reservaDesde(dos, HOY)).toBe('2026-12-03');
+    expect(vacio(mis({ paquetes: dos }), HOY).texto).toBe('No tienes clases reservadas. Puedes reservar desde el jueves 3.');
+    // Uno en pausa y otro que corre: hoy reserva con el otro.
+    expect(reservaDesde([paq({ id: 'a', pausa: enPausa }), paq({ id: 'b' })], HOY)).toBeNull();
+    // En pausa y sin clases: no hay con qué reservar después; lo de siempre.
+    expect(reservaDesde([paq({ quedan: 0, pausa: enPausa })], HOY)).toBeNull();
+    expect(vacio(mis({ paquetes: [paq({ quedan: 0, pausa: enPausa })] }), HOY).texto).toBe('Aún no tienes clases reservadas.');
   });
 
   it('una pausa aceptada que todavía no empieza no cuenta como «en pausa»', () => {
