@@ -6,7 +6,9 @@ import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
 
 /** Una clase tomada (regla 9). `date` es el día de Cancún y `time` la hora ("19:00"). */
 export type Tomada = { bookingId: string; date: string; time: string; coachId: string; coachName: string; reformer: number; reformerLabel: string };
-export type Meta = { n: number; lograda: boolean; faltan: number };
+/** La clase con la que llegó a una meta: la n-ésima tomada (H11). El nombre de la coach, completo (lectura 14). */
+export type ClaseDeMeta = { date: string; coachId: string; coachName: string };
+export type Meta = { n: number; lograda: boolean; faltan: number; clase: ClaseDeMeta | null };
 
 export type Camino = {
   tomadas: number;
@@ -50,11 +52,17 @@ export async function loadTomadas(db: DbOrTx, studentId: string): Promise<Tomada
   return rows.map(({ startsAt, ...r }) => ({ ...r, time: studioTime(startsAt) }));
 }
 
-/** Regla 12: cada meta, si ya la logró y cuánto le falta; la siguiente. */
-export function metasDe(tomadas: number, metas: number[]): { metas: Meta[]; siguiente: number | null; faltan: number } {
+/**
+ * Regla 12: cada meta, si ya la logró y cuánto le falta; la siguiente. Con `lista` (sus tomadas como las da
+ * `loadTomadas`, de la más nueva a la más vieja), cada meta lograda trae su clase; sin ella (el menú), null.
+ */
+export function metasDe(tomadas: number, metas: number[], lista: Tomada[] = []): { metas: Meta[]; siguiente: number | null; faltan: number } {
   const siguiente = metas.find((n) => n > tomadas) ?? null;
   return {
-    metas: metas.map((n) => ({ n, lograda: tomadas >= n, faltan: Math.max(0, n - tomadas) })),
+    metas: metas.map((n) => {
+      const t = tomadas >= n ? lista[lista.length - n] : undefined;
+      return { n, lograda: tomadas >= n, faltan: Math.max(0, n - tomadas), clase: t ? { date: t.date, coachId: t.coachId, coachName: t.coachName } : null };
+    }),
     siguiente,
     faltan: siguiente === null ? 0 : siguiente - tomadas,
   };
@@ -125,7 +133,7 @@ export async function loadCamino(db: DbOrTx, studentId: string, now: Date): Prom
   return {
     tomadas: lista.length,
     desde: lista.at(-1)?.date ?? null,
-    ...metasDe(lista.length, rules.metas),
+    ...metasDe(lista.length, rules.metas, lista),
     reservadasSemana: n,
     ...favoritos(lista),
     meses: mesAMes(lista, today),

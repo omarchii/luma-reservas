@@ -112,7 +112,8 @@ describe('loadEscribenos', () => {
     await makeStudio(db);
     const id = await makeStudent(db);
     await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
-    await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'ilimitado' }, NOW);
+    // Con fecha fija: los dos corren a la vez (sin fila).
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'ilimitado', startsOn: '2026-11-30' }, NOW);
     await db.update(studentPackage).set({ expiresOn: '2027-03-01' }).where(eq(studentPackage.studentId, id));
     const e = await loadEscribenos(db, { id, name: 'Sofía', lastName: '' }, NOW);
     expect(e.topics[0].message).toBe('Hola, soy Sofía. Tengo una duda sobre mi paquete Ilimitado.');
@@ -123,7 +124,8 @@ describe('loadEscribenos', () => {
     const studio = await makeStudio(db);
     const id = await makeStudent(db);
     const doce = await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
-    const ili = await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'ilimitado' }, NOW);
+    // Con fecha fija: los dos corren a la vez (sin fila).
+    const ili = await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'ilimitado', startsOn: '2026-11-30' }, NOW);
     await db.update(studentPackage).set({ expiresOn: '2027-03-01' }).where(eq(studentPackage.studentId, id));
     const hoy = await makeClass(db, studio, '2026-11-30', '10:00');
     await book(db, alumna(id), { studentId: id, classId: hoy }, NOW);

@@ -12,6 +12,7 @@ describe('reglas de reservas', () => {
       cierraMinutos: 0,
       cancelarHoras: 6,
       ilimitadoPorDia: 1,
+      ilimitadoTardeGastaDia: true,
       esperaMinutosOferta: 30,
       esperaDejaDeOfrecerMinutos: 60,
       esperaSinTurnos: false,

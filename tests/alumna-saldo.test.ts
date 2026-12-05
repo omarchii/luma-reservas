@@ -9,7 +9,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
-const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-01', expiresOn: '2026-12-30', balance: 7, pauses: [], ...o });
+const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-01', expiresOn: '2026-12-30', balance: 7, pauses: [], followsId: null, validityDays: 59, ...o });
 const HOY = '2026-11-30';
 
 describe('el saldo', () => {
@@ -37,6 +37,20 @@ describe('el saldo', () => {
   it('el día que vence todavía cuenta, y una pausa no le quita clases', () => {
     expect(saldoResumen([pkg({ expiresOn: HOY })], HOY)).toEqual({ kind: 'clases', quedan: 7, de: 8, vence: HOY });
     expect(saldoResumen([pkg({ pauses: [{ from: '2026-11-28', to: '2026-12-05' }] })], HOY)).toEqual({ kind: 'clases', quedan: 7, de: 8, vence: '2026-12-30' });
+  });
+
+  it('con un Ilimitado en fila detrás de su paquete de 12, dice las clases del 12 (regla 1)', () => {
+    const doce = pkg({ id: 'p1', classes: 12, balance: 7, expiresOn: '2026-12-20' });
+    const ili = pkg({ id: 'p2', classes: null, balance: 0, startsOn: '2026-12-21', expiresOn: '2027-01-20', followsId: 'p1' });
+    expect(saldoResumen([doce, ili], HOY)).toEqual({ kind: 'clases', quedan: 7, de: 12, vence: '2026-12-20' });
+    // Ya empezado (no en fila), el Ilimitado manda.
+    expect(saldoResumen([doce, { ...ili, startsOn: HOY }], HOY)).toEqual({ kind: 'ilimitado', vence: '2027-01-20' });
+  });
+
+  it('con un 12 en fila detrás de otro, suma las clases de los dos (decisión 4 del 2026-12-04)', () => {
+    const uno = pkg({ id: 'p1', classes: 8, balance: 3, expiresOn: '2026-12-20' });
+    const dos = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2026-12-21', expiresOn: '2027-01-20', followsId: 'p1' });
+    expect(saldoResumen([uno, dos], HOY)).toEqual({ kind: 'clases', quedan: 15, de: null, vence: '2026-12-20' });
   });
 
   it.each([

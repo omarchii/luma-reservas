@@ -13,7 +13,7 @@ export type ReservaEnPausa = { bookingId: string; date: string; time: string };
 export type PausaPreview = { ok: true; dias: number; venceria: string; regresan: ReservaEnPausa[] } | { ok: false; problema: string };
 
 export function pausaPreview(
-  p: { pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean; reservas: ReservaEnPausa[] },
+  p: { pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean; usada: boolean; enFila: boolean; reservas: ReservaEnPausa[] },
   rules: Pick<BookingRules, 'pausaDiasMax'>,
 ): PausaPreview {
   const problema = freezeProblem(p, rules);

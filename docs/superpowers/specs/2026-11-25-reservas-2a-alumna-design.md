@@ -4,6 +4,8 @@ Fecha: 2026-11-25. Estado: diseño aprobado por el usuario en cinco partes. Es l
 
 Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respuestas del usuario están en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\CAMBIOS-SPEC-2A.md` y `ELECCIONES-V7.md`. Cambiada otra vez el mismo día con el servidor del 2f-cuenta: las siete correcciones de su plan (`docs/superpowers/plans/2026-12-01-reservas-2f-cuenta.md`, «Correcciones para la spec 2A»). Cambiada el 2026-12-02 con dos decisiones del usuario de la cuarta vuelta de Fable (`research\diseno-ui-ux\alumna-compartidas-2026-12-01\ELECCIONES-4.md`): el menú de computadora y la tarjeta «LÜMA en tu celular» con QR. Cambiada otra vez el 2026-12-02 con las pantallas del paquete 2c, cerradas ese día (`research\diseno-ui-ux\alumna-compartidas-2026-12-01\ELECCIONES-2C.md`, artifact Qfe894A7UzRmeU1fLYapUW, versión 3): Paquetes, «Ver movimientos», «Congelar», quitar la pausa, lugar tomado, el botón apagado, la clase que ya no se puede reservar y lo que el horario resolvió sin dibujo.
 
+Cambiada el 2026-12-04 con las pantallas del paquete 2d dibujadas (`research\diseno-ui-ux\alumna-compartidas-2026-12-01\ELECCIONES-2D.md`, sección H de `CORRECCIONES-CODIGO.md` y D-27; artifact PdoU52us1aAYHz8tmC9cJP, versión 5): una sola pausa por paquete, los paquetes en fila, «Congelar» y «Quitar la pausa» en Mis clases, el ajuste del Ilimitado al cancelar tarde, sin «Renovar» y los textos nuevos de Mis clases, cancelar, cambiar de clase, Tu camino, la meta y congelar. Con la revisión del plan (mismo día), el usuario decidió además que cambiar de clase ya no exige el mismo paquete (regla 5), el estado «Pausa aceptada» para una pausa que todavía no empieza y el texto de Congelar cuando quitó la pausa antes de que empezara (sección 5). **Ojo al unir con el 2c:** el 2c cambió esta spec en su rama (Paquetes con «Congelar» en el pie del boleto, y «Quitar la pausa» devolviendo los días a sus 15); lo de aquí manda sobre eso.
+
 ## De dónde sale
 
 - **La fuente visual y de textos es la línea de la web**, cerrada en tres artifacts. Fuente de los tres en `research\diseno-ui-ux\alumna-linea-web-2026-11-28\` (`pantallas.js` y `linea.css`; cómo se arman, en su `LEEME.md`):
@@ -39,6 +41,7 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 | Menú de computadora y QR (2026-12-02) | El menú de computadora lleva las mismas cuatro del celular: Reservar, Mis clases, Paquetes y Cuenta. «Cuenta» abre la página Tu cuenta, y ahí va «Cerrar sesión». La tarjeta «LÜMA en tu celular», con QR, sí va en Tu cuenta de computadora. |
 | Paquetes y la pausa (2026-12-02) | Paquetes enseña tu paquete en un boleto con «Ver movimientos» y «Congelar» en su pie, y abajo lo que vende el estudio. «Ver movimientos» es pantalla nueva. **La alumna quita su pausa cuando quiera, sin pasar por el estudio**; solo pedir congelar necesita que el equipo acepte. |
 | Lo que ya no se puede reservar (2026-12-02) | La clase llena abre la lista de espera, no una pantalla de «está llena». La clase que el estudio cancela desaparece del horario. Si le ganan el lugar, nada se cierra: el salón se pone al día en su lugar. |
+| Mis clases dibujada (2026-12-04) | **Una sola pausa por paquete**, de hasta 15 días; quitarla antes de tiempo cuenta como usada. **Los paquetes van en fila:** el segundo empieza cuando se acaba el primero y sus días cuentan desde entonces. «Congelar», «Quitar la pausa» y los estados de la pausa viven en Mis clases; Paquetes solo dice el estado en palabras y lleva ahí. Con Ilimitado, cancelar tarde gasta la clase del día: es un ajuste que arranca encendido. Sin «Renovar». |
 
 ## 1. Alcance
 
@@ -49,7 +52,7 @@ Cambiada el 2026-12-01 con la línea de la web: la lista de cambios y las respue
 - **Reservar.** Reformer sugerido, reserva hecha, Ilimitado con una clase por día. Sin clases: a quien se le acabaron (tuvo paquete), un aviso amigable al centro, **una vez cada vez que se le acaban**, con «Ver paquetes» y «Ahora no»; las siguientes veces, y a quien nunca ha tenido paquete, llega a «Elegir lugar» con el botón apagado y «Ver paquetes».
 - **Mis clases.** Próximas e historial, cambiar de lugar o de clase, cancelar.
 - **Tu camino.** Tablero, metas y celebración.
-- **Congelar.** Solicitud con calendario, retirarla mientras está en revisión, sus tres estados y quitar la pausa cuando quiera (2026-12-02).
+- **Congelar.** Desde Mis clases: solicitud con calendario, retirarla mientras está en revisión, sus estados y quitar la pausa cuando quiera. Una sola pausa por paquete (2026-12-04).
 - **Lista de espera completa.** Anotarse, oferta de 30 minutos, tomar el lugar o pasarlo.
 - **Avisos.** Campana y Tus avisos; por correo y en la app; se apagan por tipo. «¿Te recordamos tu clase?» sale tras la primera reserva en los dos anchos.
 - **Cuenta.** Menú, Mis datos, Escríbenos, Políticas e instalar. La página «Pon LÜMA en tu inicio» es solo de celular. En computadora, Tu cuenta lleva la tarjeta «LÜMA en tu celular» con un QR que abre LÜMA en su celular (decidido por el usuario el 2026-12-02; antes, el 2026-12-01, no había QR).
@@ -222,14 +225,25 @@ Los datos de salud no se escriben en la bitácora ni en el registro del servidor
 Cada valor es un campo de `reglasReservas`. Entre paréntesis, el valor de arranque.
 
 1. **Qué paquete se usa.** El que vence primero entre los que tienen clases y cubren la fecha de la clase: la clase cae entre su inicio y su vencimiento, y fuera de una pausa aceptada.
+
+   **Los paquetes van en fila** (decidido por el usuario el 2026-12-04). Un paquete que recibe mientras tiene otro con clases (o un Ilimitado) que no ha vencido no corre a la vez: espera en fila y empieza cuando ese se acaba, lo que pase antes:
+   - se le acaban las clases (reserva la última): el de la fila empieza **ese mismo día**, para que pueda seguir reservando;
+   - vence: el de la fila empieza **al día siguiente**.
+
+   Sus días cuentan desde que empieza. Mientras espera, su inicio es provisional (el día siguiente al vencimiento del de adelante) y se mueve con él: si al de adelante se le acaban antes las clases, y cada vez que su pausa cambia el vencimiento: al aceptarse y al descongelarse, sea porque la alumna la quita o porque se acabaron sus días (decidido por el usuario el 2026-12-04). Una vez que empezó, ya no se mueve, aunque al de adelante le regrese una clase. Con tres o más, cada uno espera al de adelante.
+   - **Una clase para después del vencimiento del primero** se reserva con el de la fila: ese día ya lo cubre (aprobado por el usuario el 2026-12-04). Si después se le acaban antes las clases al primero, el de la fila empieza antes y vence antes, pero nunca antes de las clases que ya reservó con él. Si una pausa del primero lo alcanza, el de la fila empieza el día de su primera clase reservada.
+   - Un paquete en fila no se puede congelar hasta que empieza.
+   - Los avisos «Tu paquete vence» y «Te quedan pocas clases» no salen si ya tiene otro paquete en fila.
+   - Dónde se ve: en Mis clases, «Después: Paquete 12 clases · Empieza cuando se acabe este. Sus días cuentan desde entonces.»; en el boleto de Paquetes, el que está usando y un renglón «Después: Paquete 12 clases», sin la frase. El saldo del menú suma todas sus clases.
 2. **Ilimitado.** Una clase por día (1).
 
    «Tener una clase disponible para una fecha» quiere decir, en toda la spec: hay un paquete que cumple la regla 1 con saldo, o un Ilimitado que cubre esa fecha sin otra reserva ese día.
 3. **Cuándo se puede reservar.** Desde 7 días antes (7) y hasta que empieza la clase (0 minutos).
-4. **Cancelar.** Siempre pregunta. Hasta 6 horas antes (6) la clase regresa a su paquete. Después queda como cancelada tarde: la clase se pierde y el lugar se libera.
+4. **Cancelar.** Siempre pregunta. Hasta 6 horas antes (6) la clase regresa a su paquete. Después queda como cancelada tarde: la clase se pierde y el lugar se libera. Siempre se puede cancelar, también tarde.
+   - **Con Ilimitado, cancelar tarde gasta la clase del día** (encendido): ese día ya no reserva otra. Es un ajuste del estudio (decidido por el usuario el 2026-12-04); apagado, la cancelada tarde no cuenta para el tope del día y puede reservar otra.
 5. **Cambiar.**
    - De reformer: hasta que empiece la clase.
-   - De clase: solo mientras cancelar todavía sea a tiempo (hasta 6 horas antes de la clase que deja, igual que la regla 4), y en un solo paso. O se hacen las dos cosas (soltar una y tomar la otra) o ninguna. La clase nueva tiene que caber en el mismo paquete, así que no usa otra clase.
+   - De clase: solo mientras cancelar todavía sea a tiempo (hasta 6 horas antes de la clase que deja, igual que la regla 4), y en un solo paso. O se hacen las dos cosas (soltar una y tomar la otra) o ninguna. Es cancelar a tiempo y reservar: la vieja regresa a su paquete y la nueva se toma del paquete que toque, como al reservar (regla 1), el de la fila incluido (cambiado por el usuario el 2026-12-04; antes tenía que caber en el mismo paquete). Si ninguno sirve, no se cambia.
 6. **Choques.** La base impide dos personas en el mismo reformer y dos reservas de la misma alumna en una clase. La segunda en llegar ve el aviso de lugar tomado (`conflicto`) y elige otro.
 7. **Lista de espera.**
    - Para anotarse hay que tener una clase disponible para esa fecha. Anotarse no cuesta.
@@ -241,12 +255,12 @@ Cada valor es un campo de `reglasReservas`. Entre paréntesis, el valor de arran
    - Al empezar la clase, la lista se cierra sin aviso.
    - Nunca se enseña el lugar en la fila. Enseñarlo es un ajuste (apagado).
 8. **Congelar.**
-   - Hasta 15 días por paquete (15), sumando sus pausas aceptadas; una solicitud en revisión a la vez; no con el paquete vencido.
+   - **Una sola pausa por paquete** (decidido por el usuario el 2026-12-04; antes se podían sumar varias), de hasta 15 días (15); una solicitud en revisión a la vez; no con el paquete vencido ni con uno en fila (regla 1). Una solicitud que no se aceptó o que ella retiró no la gasta. Una pausa aceptada sí, aunque la quite antes de tiempo o antes de que empiece.
    - Motivos: viaje, enfermedad u otro.
    - En revisión, nada cambia y la alumna la puede retirar.
    - Al aceptarse: el vencimiento se recorre esos días, las reservas de esas fechas se cancelan y regresan al paquete, sale de las listas de espera de esos días y no puede reservar en ellos.
    - Si no se acepta, el paquete sigue igual y la alumna ve la nota del equipo.
-   - **Quitar la pausa** (decidido por el usuario el 2026-12-02): la alumna quita una pausa aceptada cuando quiera, sin pasar por el estudio. Antes pregunta («¿Quitamos la pausa?») y le dice cuándo vencerá su paquete. Si la pausa ya empezó, termina el día anterior; si todavía no empieza, se quita entera. El vencimiento se recorre de regreso los días que no usó, y esos días vuelven a sus 15 (valor de arranque; duda para las dueñas, sección 11). Las clases que la pausa canceló no vuelven a reservarse solas. Lo construye el 2d.
+   - **Quitar la pausa:** la alumna quita una pausa aceptada cuando quiera, desde Mis clases y sin pasar por el estudio. Antes se le pregunta y se le dice la fecha en que vencerá su paquete (el servidor la calcula). Si la pausa ya empezó, termina el día anterior; si todavía no empieza, se quita entera. El vencimiento se recorre de regreso los días que no usó, pero nunca queda antes de su última clase todavía reservada con ese paquete (el tope, decidido por el usuario el 2026-12-04): ninguna clase reservada queda después del vencimiento, y la fecha que se le dice antes de confirmar ya lo cuenta. Ya usó su pausa: ese paquete no se vuelve a congelar, aunque la haya quitado antes de que empezara. Las clases que la pausa canceló no vuelven a reservarse solas.
 9. **Clases tomadas.** Mientras no haya pase de lista (2B), una reserva que sigue en pie al terminar la clase cuenta como tomada. Tu camino cuenta las tomadas.
 10. **Si el estudio cancela una clase.** Todas sus reservas regresan a su paquete, su lista de espera se cierra y se avisa a cada alumna.
 11. **Reformer sugerido.** El que más ha usado, si está libre; si no, el libre más cercano a ese. La primera vez, el libre más cercano al centro.
@@ -315,7 +329,7 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 - Estados de una clase en el horario: con lugares, último lugar, llena, «Tu lugar · N», «Ya pasó» y «Reservas cerradas» (no «Ya cerró», que se lee como que el estudio cerró).
 - **Lo que el horario resolvió sin dibujo** (cerrado el 2026-12-02, Qfe894A7… v3, grupo C):
   - La tira de días en celular se desliza: seis a la vista y el siguiente asomado. En computadora caben los siete.
-  - La semana va semana por semana, con flechas («Esta semana», «La semana que sigue»), en los dos anchos: así el mismo día no sale dos veces. Los días que todavía no se abren salen apagados, con «Los días que faltan se abren 7 días antes de cada clase.».
+  - La semana va por páginas de **7 días desde hoy**, no de lunes a sábado (lectura 29, como la construyó el 2c el 2026-12-04): arriba el mes y «Del 4 al 10», y las flechas avanzan o regresan 7 días («Estos 7 días», «Los 7 que siguen»), en los dos anchos; así el mismo día no sale dos veces. Al elegir un día, la semana abre en la página de ese día. Los días que todavía no se abren salen apagados, con «Los días que faltan se abren 7 días antes de cada clase.».
   - Las clases que ya pasaron se quedan cada una en su tarjeta, apagada. Cuando ya pasó todo un turno, en la vista por día se junta en un renglón («Las clases de la mañana ya pasaron.») y el siguiente turno sube; en la semana, lo que ya pasó o ya cerró es un punto gris, sin número (en computadora, «Ya pasó» y «Cerrada»).
   - Dos coaches en un turno: sus dos caritas; en celular dice «Dos», en computadora sus dos nombres.
   - El filtro de coach en celular: la pastilla «Coach» se queda y de ella sale un menú del mismo color, pegado a la pastilla, con «Todas» y cada coach con sus clases de la semana. Al elegir una, su carita queda en la pastilla, el día enseña solo sus clases y en la tira se apagan los días en que no da clase; «Ver todas» va a la altura del primer turno. Si no da clase ese día, al centro: «Valeria no da clase este día.». En computadora siguen las caritas junto al título, que atenúan las clases de las demás, con «Solo las clases de Valeria. Ver todas».
@@ -357,13 +371,19 @@ En las tablas, «Computadora» es el renglón del artifact SQ1Ee… y «Celular�
 | En pausa | `/mis-clases` | `cong-ok` | `cong-ok` |
 | No se pudo | `/mis-clases` | `cong-no` | `cong-no` |
 
-- **Mis clases:** en celular, tu próxima clase primero y sin título. En computadora, cada clase en su boleto, «Tu camino» abajo y tu paquete a la derecha.
-- «Renovar» y «Comprar otro paquete» llevan a `/paquetes`.
-- La celebración de una meta sale una vez, la siguiente vez que abre la app después de lograrla.
-- El tablero de Tu camino trae: el número de clases y desde cuándo, tus metas, tu coach, tu horario, tu reformer, mes a mes y la última. Sin «Tu ritmo».
-- El copo va en azul apagado, chico, en la esquina de «En revisión» y «En pausa».
-- **«Congelar»** es el nombre del botón (antes «Pausar»), en el pie del boleto de Paquetes; abre «Congela tu paquete» (`/congelar`).
-- **Quitar la pausa** (regla 8, decidido el 2026-12-02): desde el pie del boleto en pausa y desde el botón apagado de Elegir lugar. Sale una hoja: «Tu paquete está en pausa», «¿Quitamos la pausa?», «Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el 30 de diciembre.», «Quitar la pausa» y «Dejarla como está». No pasa por el estudio. La construye el 2d, con su acción en el servidor.
+**Dibujadas el 2026-12-04** (artifact PdoU52us1aAYHz8tmC9cJP, versión 5; `ELECCIONES-2D.md` y la sección H de `CORRECCIONES-CODIGO.md`). Ese dibujo manda sobre los nombres de `cel2` y `app` de la tabla.
+
+- **Mis clases:** en celular, tu próxima clase primero y sin título. En computadora, cada clase en su boleto, «Tu camino» abajo de las clases y tu paquete a la derecha.
+- **Tu paquete en Mis clases,** sin «Renovar», sin aro y sin tiritas. Celular: una tarjeta con el número, «clases te quedan», «de 8 · Vence el 30 dic» y un botón redondo con el copo, sin palabra («Congelar tu paquete» para el lector); «Vence en 2 días» y «Ver paquetes» en un segundo renglón. Computadora: el número grande, una ficha por clase (llenas las que le quedan; el Ilimitado sin fichas) y un pie de botones como el del boleto de Paquetes: «Congelar»; en revisión, «Ver mi solicitud» y «Retirar solicitud»; en pausa, «Quitar la pausa»; si no se pudo, «Entendido» y «Escríbenos». «Ver paquetes» solo sale si se le acabaron las clases o el paquete está por vencer. Con un paquete en fila: «Después: Paquete 12 clases · Empieza cuando se acabe este. Sus días cuentan desde entonces.». Paquete vencido: «Tu paquete venció el 30 de noviembre.» con «Ver paquetes».
+- **Los estados de la pausa, en Mis clases y centrados:** en revisión, las fechas y «Si se acepta, tu paquete vencería el…», sin contar días, con «Retirar solicitud» («Retirando…», y después «Retiraste tu solicitud. Tu paquete sigue igual.»); en pausa, «Sigue el domingo 6 de diciembre. Mientras, tus días no corren y no puedes reservar.» (el día en que vuelve a reservar, el siguiente al último de la pausa: una sola fecha en toda la app, como el boleto de Paquetes y el botón apagado; el dibujo decía «Hasta el sábado 5», y se cambió el 2026-12-04); no se pudo, con la nota del equipo entre comillas o «El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.», y «Entendido» lo quita; ya la usó, «Ya usaste la pausa de este paquete.» con sus fechas («Este lo congelaste del 10 al 16 de noviembre.»). **Aceptada y todavía sin empezar** (decidido por el usuario el 2026-12-04; el dibujo no la trae): «Pausa aceptada» y «Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.» (un solo día: «El 8 de diciembre. Ese día no corre y no podrás reservar.»); hoy sus días corren y puede reservar, así que no se dice «En pausa». La misma frase va en Congelar y en el boleto de Paquetes, que antes decía «En pausa desde el 8 dic». **Congelar cuando la quitó antes de que empezara:** «Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.», sin fechas, porque nunca estuvo congelado (decidido por el usuario el 2026-12-04).
+- **Quitar la pausa** se confirma en una ventana en Mis clases: «Tus días vuelven a correr desde hoy y ya puedes reservar. Tu paquete vencerá el 3 de enero.» y «Cada paquete se congela una sola vez: este ya no lo podrás congelar de nuevo.»; «Quitando la pausa…», «No pudimos quitar la pausa. Inténtalo de nuevo.» y el aviso «Listo: quitaste la pausa. Tu paquete vence el 3 de enero.». Si todavía no empieza, arriba del título dice «Pausa aceptada» y el texto es «Tu paquete vuelve a vencer el 30 de diciembre.» (2026-12-04). El botón apagado de Elegir lugar en pausa («… Quítala y reservas.» · «Quitar la pausa», del 2c) abre esta ventana en Mis clases (`/mis-clases?quitar=pausa`).
+- **Tu camino dentro de Mis clases:** una línea de 0 a 100 con las metas marcadas y «Te faltan 23 para llegar a 50.», que se llena cuando llega a la vista.
+- **Cancelar:** centrada y sin texto bajo el título; la clase en una tarjeta y, bajo una línea fina, un renglón que dice qué pasa con ella. A tiempo: «Estás a tiempo», «¿Cancelar tu clase?», «La clase regresa a tu paquete.» (Ilimitado: «Puedes reservar otra clase ese día.»), «Sí, cancelar» y «Mejor me quedo». Tarde: «¿Segura que quieres cancelarla?», en tierra «Faltan menos de 6 horas: sí se usa de tu paquete.» (Ilimitado: «…cuenta como tu clase de hoy.», o «de mañana» si la clase es mañana temprano; con el ajuste apagado, «Puedes reservar otra clase para hoy.» o «para mañana»), primero «Mejor sí voy» y luego «Sí, cancelarla». Si se hizo tarde mientras leía: «Mientras lo pensabas pasó la hora límite: sí se usa de tu paquete.» (con Ilimitado, el renglón de tarde de siempre; Fable lo revisa). El aviso de después sale arriba: «Cancelaste tu clase de hoy y tu lugar quedó libre. …».
+- **Cambiar a otra clase:** si le ganan el lugar, el cambio se hace con otro reformer: «Alguien acaba de tomar el lugar 3. Te pasamos al 5; puedes elegir otro.» y «Me quedo con el 5». Fuera del paquete: «Esa clase queda fuera de tu paquete: vence antes de ese día.». Solo si ninguno de sus paquetes sirve; con varios, «Esa clase queda fuera de tus paquetes: vencen antes de ese día.» (o «…de tus paquetes. Elige otra fecha.»). Si la nueva sale de su siguiente paquete, el aviso suma «Se toma de tu siguiente paquete.» (regla 5, cambiada el 2026-12-04).
+- **Tu camino:** seis sellos de tinta; cada sello logrado guarda la fecha y la coach de la clase con la que llegó. Todas mis clases, solo en lista, por mes.
+- **La meta lograda** sale una vez, la siguiente vez que abre la app después de lograrla, con 20 papelitos y «Tu sello guarda esta clase» con su día y su coach.
+- **Congela tu paquete:** una sola página, primero el motivo y después las fechas; el copo en la esquina, decorativo.
+- **Los avisos de «listo»** salen abajo, salvo el de cancelar, que sale arriba. Los errores van junto a su botón con 16 px de aire arriba y abajo, en toda la app.
 
 ### Lista de espera
 
@@ -518,7 +538,7 @@ Un plan y una rama cada uno, en este orden. Cada uno termina con sus pruebas en 
 | **2a · Datos y reglas** | Las tablas de reformers, horario, clases, paquetes, movimientos, reservas, lista de espera, pausas y la bandeja de avisos (`student_notification`); `student` en su forma mínima; el módulo `src/lib/booking/`; el ajuste `reglasReservas`; el paso del reloj; `reservas:cargar` y `reservas:paquete`. | Todas las reglas de la sección 4 pasan sus pruebas, sin ninguna pantalla. |
 | **2b · Entrar y armazón** | La segunda dirección en el proxy; las cuentas de alumna con código y Google; Entrar, el código, Tus datos y Conócete, con el paso a paso armado desde una lista; el armazón de celular y de computadora con su menú; manifiesto y service worker; el horario real en `reservas:cargar`. | Una alumna entra por `reservas.` en celular y computadora, y lo de cada lado da 404 en el otro. |
 | **2c · Horario y reservar** | Horario sin cuenta, Horario (día, semana y coach, sin mosaico), elegir lugar, lugar tomado, sin clases (el aviso una vez cada vez que se le acaban y las siguientes veces), reserva hecha, «¿Te recordamos tu clase?», la hoja «Pon LÜMA en tu inicio» (tras la primera reserva y desde Reserva hecha, solo en celular), Paquetes con tu paquete en el boleto y «Ver movimientos». | Reserva de punta a punta en los dos anchos. |
-| **2d · Mis clases** | Mis clases, cambiar de lugar y de clase, cancelar, Tu camino con metas y congelar con sus estados, y quitar la pausa (la hoja y su acción). | Cambiar, cancelar y pedir una pausa de punta a punta. |
+| **2d · Mis clases** | Mis clases, cambiar de lugar y de clase, cancelar, Tu camino con metas y congelar con sus estados; quitar la pausa, una pausa por paquete, los paquetes en fila y el ajuste del Ilimitado al cancelar tarde (2026-12-04). | Cambiar, cancelar y pedir una pausa de punta a punta. |
 | **2e · Lista de espera y avisos** | La lista de espera con su oferta; la campana y Tus avisos; los correos; el push y su permiso; los recordatorios del reloj. | La oferta corre completa y cada aviso de la sección 7 sale por donde debe. |
 | **2f · La cuenta y pulido** | Mis datos y salud, elegir qué me avisan, Escríbenos, Términos y privacidad, instalar (la página `/instalar`, sin cuenta, y su renglón del menú, con `InstallSteps` del 2c), y el repaso de fidelidad de todas las pantallas. | Todas las pantallas de la sección 5 pasan fidelidad y accesibilidad. |
 
@@ -580,6 +600,13 @@ Salieron al cerrar las pantallas del 2c (2026-12-02). Mientras no respondan, el 
 - **Ilimitado con cancelación tardía:** ¿la clase del día cuenta como usada? Mientras, sí: quien canceló tarde la de las 8:00 ya no reserva otra ese día, y el botón apagado le dice «…y hoy ya usaste la de las 8:00 AM.» (2026-12-04).
 - **Cerrar las reservas de una clase a mano:** el interruptor «Se puede reservar» de cada clase (sección 8, para la 2B). ¿Lo quieren, y quién lo puede mover?
 
+Salieron al dibujar Mis clases (2d, 2026-12-04). Mientras no respondan, el código hace lo que dice cada punto:
+
+- **Una sola pausa por paquete:** ¿de acuerdo, aunque la alumna la quite antes de tiempo? Mientras, sí: quitarla cuenta como usada (regla 8). Antes se podían sumar varias pausas hasta 15 días.
+- **Los paquetes en fila:** ¿de acuerdo con que el segundo paquete empiece cuando se acaba el primero (se le acaban las clases o vence) y sus días cuenten desde entonces? Mientras, sí (regla 1). También aplica si el segundo es un Ilimitado.
+- **Ilimitado y cancelar tarde:** ¿la clase de ese día se pierde? Mientras, sí: ese día ya no reserva otra. Es un ajuste que se apaga desde el panel.
+- **Motivos de la pausa:** ¿son Viaje, Enfermedad y Otro? Mientras, esos tres.
+
 ## 12. Lecturas de esta spec
 
 Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aquí si el usuario lo ve distinto.
@@ -589,7 +616,7 @@ Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aqu
 3. «Cerrar en todos mis dispositivos» va al final de Mis datos.
 4. En «Elegir qué me avisan» hay dos canales y tres tipos; WhatsApp y «Novedades del estudio» llegan con el 4.
 5. Apagar el correo apaga todos los correos de avisos, también «El estudio canceló tu clase» (decisión del usuario al revisar la spec). El código para entrar sale siempre porque no es un aviso.
-6. Congelar: los 15 días son por paquete y se pueden usar en varias pausas, como sugiere `cong-no` («Ya usaste tus 15 días de pausa»).
+6. ~~Congelar: los 15 días son por paquete y se pueden usar en varias pausas, como sugiere `cong-no` («Ya usaste tus 15 días de pausa»).~~ Reemplazada el 2026-12-04: una sola pausa por paquete (regla 8).
 7. Una clase cancelada tarde libera su lugar, y ese lugar se ofrece a la lista de espera.
 8. El reformer sugerido sale del que más ha usado; «Mi lugar de siempre» (4) lo reemplazará.
 9. (Cambiada el 2026-12-01.) La semana existe en los dos anchos: en celular es el cuadro, sin «Mañana / Tarde».

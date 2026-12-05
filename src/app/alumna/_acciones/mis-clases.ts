@@ -5,7 +5,7 @@ import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { runAlumnaAction } from '@/lib/alumna/action';
 import { cambiarClase, type CambiarClaseResult } from '@/lib/alumna/cambiar-clase';
-import { entendidoPausa, pedirPausa, retirarPausa } from '@/lib/alumna/congelar';
+import { entendidoPausa, pedirPausa, quitarPausa, retirarPausa } from '@/lib/alumna/congelar';
 import { markGoalSeen } from '@/lib/alumna/metas';
 import { cambiarLugar, cancelar, type CambiarLugarResult, type CancelarResult } from '@/lib/alumna/tu-clase';
 
@@ -63,6 +63,15 @@ export async function retirarPausaAction(raw: unknown): Promise<ActionResult> {
     await retirarPausa(db, alumna.id, raw, new Date());
     refresh();
     return undefined;
+  });
+}
+
+/** «Quitar la pausa». Devuelve el vencimiento nuevo («Listo: quitaste la pausa. Tu paquete vence el 3 de enero.»). */
+export async function quitarPausaAction(raw: unknown): Promise<ActionResult<{ newExpiry: string }>> {
+  return runAlumnaAction(async (alumna) => {
+    const r = await quitarPausa(db, alumna.id, raw, new Date());
+    refresh();
+    return r;
   });
 }
 

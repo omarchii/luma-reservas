@@ -67,7 +67,7 @@ async function ofertaDe(db: DbOrTx, studentId: string, p: { date: string; reform
     reformer: p.reformer,
     expiresAt: p.expiresAt.toISOString(),
     hasta: timeLabel(studioTime(p.expiresAt)),
-    usa: ofertaUsa(pkgs, p.date, await usedThatDay(db, studentId, p.date), rules, today),
+    usa: ofertaUsa(pkgs, p.date, await usedThatDay(db, studentId, p.date, rules), rules, today),
   };
 }
 

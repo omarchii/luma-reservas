@@ -3,8 +3,9 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, reformer } from '@/db/schema';
 import { ClassFullError, PlaceTakenError, loadPackages, usedThatDay } from '@/lib/booking/core';
-import { cancelKind, fitsSamePackage } from '@/lib/booking/decide';
-import { moveBooking } from '@/lib/booking/move';
+import { cancelKind, fueraDelPaquete } from '@/lib/booking/decide';
+import { fechasEnFila, paquetesAlSoltar } from '@/lib/booking/fila';
+import { moveBooking, type MoveResult } from '@/lib/booking/move';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { isUuid, parseInput } from '@/lib/validation';
@@ -16,8 +17,10 @@ export type Cambio = {
   desde: { classId: string; date: string; time: string; reformer: number };
   /** Si ya no se puede cambiar, por qué (regla 5). */
   cerrado: string | null;
-  /** Las fechas del horario (de hoy a hoy + `abreDias`) en que una clase cabe en el mismo paquete. */
+  /** Las fechas del horario (de hoy a hoy + `abreDias`) en que una clase se puede tomar de alguno de sus paquetes (regla 5). */
   fechas: string[];
+  /** Las fechas del horario que no le sirven, con el texto que se le enseña al tocarlas (H10). Vacío si `cerrado`. */
+  fuera: Record<string, string>;
 };
 
 /** El cambio de una reserva suya en pie, o null si no es suya o ya no está en pie. */
@@ -35,16 +38,21 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
   const kind = cancelKind(row.startsAt, now, rules);
   if (kind !== 'a_tiempo') {
     const cerrado = kind === 'ya_empezo' ? 'Esta clase ya empezó.' : `Faltan menos de ${rules.cancelarHoras} horas para tu clase, así que ya no se puede cambiar.`;
-    return { bookingId, desde, cerrado, fechas: [] };
+    return { bookingId, desde, cerrado, fechas: [], fuera: {} };
   }
   const packages = await loadPackages(db, studentId);
   const today = studioDate(now);
+  // Como quedarían sus paquetes al soltar la vieja (regla 5, cambiada el 2026-12-04): lo mismo que hace `moveBooking`.
+  const sueltos = paquetesAlSoltar(packages, { packageId: row.packageId, date: row.date }, today, await fechasEnFila(db, studentId, packages, today));
   const fechas: string[] = [];
+  const fuera: Record<string, string> = {};
   for (let i = 0; i <= rules.abreDias; i++) {
     const date = addDays(today, i);
-    if (fitsSamePackage(packages, row.packageId, date, await usedThatDay(db, studentId, date, bookingId), rules)) fechas.push(date);
+    const motivo = fueraDelPaquete(sueltos, date, await usedThatDay(db, studentId, date, rules, bookingId), rules, today);
+    if (motivo === null) fechas.push(date);
+    else fuera[date] = motivo;
   }
-  return { bookingId, desde, cerrado: null, fechas };
+  return { bookingId, desde, cerrado: null, fechas, fuera };
 }
 
 // Todo con su mensaje en español: lo que diga zod le llega a la alumna tal cual (`parseInput`), como en `reservar.ts`.
@@ -57,16 +65,45 @@ const cambiarSchema = z.object(
   { error: 'Elige tu nueva clase.' },
 );
 
-/** `tomado`: la nueva se llenó (`llena`) o le ganaron ese reformer; se queda con la que tenía. */
-export type CambiarClaseResult = { kind: 'hecho'; classId: string; date: string; time: string; reformerNumber: number } | { kind: 'tomado'; llena: boolean };
+/**
+ * `hecho`: ya está en la nueva (`bookingId` es su reserva nueva, para cambiar de lugar ahí mismo). `ganado` es el lugar que
+ * pidió y alguien tomó antes: el cambio se hizo con el sugerido (H10); null si le tocó el que pidió. `paquete`: de qué
+ * paquete salió la nueva (`MoveResult`); con `'siguiente'` el aviso dice «Se toma de tu siguiente paquete.».
+ * `tomado`: la nueva se llenó (`llena`) o el lugar que mandó no es un reformer en uso; se queda con la que tenía.
+ */
+export type CambiarClaseResult =
+  | { kind: 'hecho'; bookingId: string; classId: string; date: string; time: string; reformerNumber: number; ganado: number | null; paquete: MoveResult['paquete'] }
+  | { kind: 'tomado'; llena: boolean };
 
-/** «Cambiar a esta clase · lugar N». Las reglas son las del 2a (`moveBooking`). */
+/** El número de un reformer en uso, o null si ese id no es uno. */
+async function numeroEnUso(db: DbOrTx, reformerId: string): Promise<number | null> {
+  if (!isUuid(reformerId)) return null;
+  const [r] = await db.select({ number: reformer.number }).from(reformer).where(and(eq(reformer.id, reformerId), eq(reformer.inUse, true)));
+  return r?.number ?? null;
+}
+
+/**
+ * «Cambiar a esta clase · lugar N». Las reglas son las de `moveBooking`. Si alguien le gana ese reformer, se intenta
+ * otra vez con el sugerido (H10): la clase que eligió importa más que el lugar, y lo puede cambiar después.
+ */
 export async function cambiarClase(db: Db, studentId: string, raw: unknown, now: Date): Promise<CambiarClaseResult> {
   const input = parseInput(cambiarSchema, raw);
+  const mover = (reformerId: string | undefined) =>
+    moveBooking(db, { kind: 'alumna', id: studentId }, { studentId, bookingId: input.bookingId, toClassId: input.toClassId, reformerId }, now);
   try {
-    const r = await moveBooking(db, { kind: 'alumna', id: studentId }, { studentId, ...input }, now);
+    let ganado: number | null = null;
+    let r: MoveResult;
+    try {
+      r = await mover(input.reformerId);
+    } catch (err) {
+      if (!(err instanceof PlaceTakenError) || !input.reformerId) throw err;
+      ganado = await numeroEnUso(db, input.reformerId);
+      // Un id que no es un reformer en uso: nadie se lo ganó (la pantalla nunca lo manda). Como antes.
+      if (ganado === null) throw err;
+      r = await mover(undefined);
+    }
     const [to] = await db.select({ date: classSession.localDate, startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.id, input.toClassId));
-    return { kind: 'hecho', classId: input.toClassId, date: to.date, time: studioTime(to.startsAt), reformerNumber: r.reformerNumber };
+    return { kind: 'hecho', bookingId: r.bookingId, classId: input.toClassId, date: to.date, time: studioTime(to.startsAt), reformerNumber: r.reformerNumber, ganado, paquete: r.paquete };
   } catch (err) {
     if (err instanceof ClassFullError) return { kind: 'tomado', llena: true };
     if (err instanceof PlaceTakenError) return { kind: 'tomado', llena: false };

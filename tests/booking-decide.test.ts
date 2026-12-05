@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, fitsSamePackage, freezeProblem, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
+import { acceptProblem, bookingWindow, canOffer, cancelKind, coversDate, freezeProblem, fueraDelPaquete, liftPreview, milestonesReached, modoEspera, pickPackage, pickPackageAfterHolds, suggestReformer, unlimitedUsed, type PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES as R } from '@/lib/booking/rules';
 import { studioInstant } from '@/lib/booking/time';
 
-const pkg = (over: Partial<PackageView> = {}): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-11-30', balance: 5, pauses: [], ...over });
+const pkg = (over: Partial<PackageView> = {}): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-11-30', balance: 5, pauses: [], followsId: null, validityDays: 29, ...over });
 
 describe('qué paquete se usa (reglas 1 y 2)', () => {
   it('cubre la fecha entre su inicio y su vencimiento, los dos incluidos', () => {
@@ -96,6 +96,7 @@ describe('cancelar (regla 4)', () => {
 });
 
 describe('lista de espera (regla 7)', () => {
+  const HOY = '2026-11-18';
   const clase = studioInstant('2026-12-02', '18:00');
   it('se ofrece mientras falten más de 60 minutos', () => {
     expect(canOffer(clase, studioInstant('2026-12-02', '16:59'), R)).toBe(true);
@@ -105,35 +106,35 @@ describe('lista de espera (regla 7)', () => {
   describe('un lugar que ya se le ofreció cuenta como reservado', () => {
     const D = '2026-11-20';
     it('con una sola clase y una oferta en pie ya no le alcanza; con dos, sí', () => {
-      expect(pickPackageAfterHolds([pkg({ balance: 1 })], D, {}, ['2026-11-19'], R)).toBeNull();
-      expect(pickPackageAfterHolds([pkg({ balance: 2 })], D, {}, ['2026-11-19'], R)?.id).toBe('a');
-      expect(pickPackageAfterHolds([pkg({ balance: 2 })], D, {}, ['2026-11-19', '2026-11-21'], R)).toBeNull();
+      expect(pickPackageAfterHolds([pkg({ balance: 1 })], D, {}, ['2026-11-19'], R, HOY)).toBeNull();
+      expect(pickPackageAfterHolds([pkg({ balance: 2 })], D, {}, ['2026-11-19'], R, HOY)?.id).toBe('a');
+      expect(pickPackageAfterHolds([pkg({ balance: 2 })], D, {}, ['2026-11-19', '2026-11-21'], R, HOY)).toBeNull();
     });
 
     it('sin ofertas es lo mismo que pickPackage', () => {
-      expect(pickPackageAfterHolds([pkg({ balance: 1 })], D, {}, [], R)?.id).toBe('a');
+      expect(pickPackageAfterHolds([pkg({ balance: 1 })], D, {}, [], R, HOY)?.id).toBe('a');
     });
 
     it('el Ilimitado: una oferta ese mismo día le gasta el día; en otro día, no', () => {
       const ili = pkg({ id: 'i', classes: null, balance: 0 });
-      expect(pickPackageAfterHolds([ili], D, {}, [D], R)).toBeNull();
-      expect(pickPackageAfterHolds([ili], D, {}, ['2026-11-21'], R)?.id).toBe('i');
-      expect(pickPackageAfterHolds([ili], D, {}, [D], { ilimitadoPorDia: 2 })?.id).toBe('i');
-      expect(pickPackageAfterHolds([ili], D, { [D]: { i: 1 } }, [D], { ilimitadoPorDia: 2 })).toBeNull();
+      expect(pickPackageAfterHolds([ili], D, {}, [D], R, HOY)).toBeNull();
+      expect(pickPackageAfterHolds([ili], D, {}, ['2026-11-21'], R, HOY)?.id).toBe('i');
+      expect(pickPackageAfterHolds([ili], D, {}, [D], { ilimitadoPorDia: 2 }, HOY)?.id).toBe('i');
+      expect(pickPackageAfterHolds([ili], D, { [D]: { i: 1 } }, [D], { ilimitadoPorDia: 2 }, HOY)).toBeNull();
     });
 
     it('cada oferta usa el paquete que vence primero', () => {
       const corto = pkg({ id: 'c', balance: 1, expiresOn: '2026-11-25' });
       const largo = pkg({ id: 'l', balance: 1, expiresOn: '2026-12-15' });
-      expect(pickPackageAfterHolds([corto, largo], D, {}, ['2026-11-19'], R)?.id).toBe('l');
-      expect(pickPackageAfterHolds([corto, largo], D, {}, ['2026-11-19', '2026-11-21'], R)).toBeNull();
+      expect(pickPackageAfterHolds([corto, largo], D, {}, ['2026-11-19'], R, HOY)?.id).toBe('l');
+      expect(pickPackageAfterHolds([corto, largo], D, {}, ['2026-11-19', '2026-11-21'], R, HOY)).toBeNull();
     });
 
     it('una oferta que no podría tomar no aparta nada, y no cambia lo que recibe', () => {
       const p = pkg({ balance: 1, startsOn: '2026-11-10' });
       const used = { [D]: {} };
-      expect(pickPackageAfterHolds([p], D, used, ['2026-11-05'], R)?.id).toBe('a');
-      expect(pickPackageAfterHolds([p], D, used, ['2026-11-19'], R)).toBeNull();
+      expect(pickPackageAfterHolds([p], D, used, ['2026-11-05'], R, HOY)?.id).toBe('a');
+      expect(pickPackageAfterHolds([p], D, used, ['2026-11-19'], R, HOY)).toBeNull();
       expect(p.balance).toBe(1);
       expect(used).toEqual({ [D]: {} });
     });
@@ -171,7 +172,7 @@ describe('reformer sugerido (regla 11)', () => {
 });
 
 describe('congelar (regla 8)', () => {
-  const base = { pkg: pkg({ expiresOn: '2026-12-15' }), from: '2026-11-26', to: '2026-12-02', today: '2026-11-23', usedDays: 0, hasOpen: false };
+  const base = { pkg: pkg({ expiresOn: '2026-12-15' }), from: '2026-11-26', to: '2026-12-02', today: '2026-11-23', usedDays: 0, hasOpen: false, usada: false, enFila: false };
   it('acepta una pausa de 7 días dentro del paquete', () => {
     expect(freezeProblem(base, R)).toBeNull();
   });
@@ -204,6 +205,11 @@ describe('congelar (regla 8)', () => {
     const p = pkg({ expiresOn: '2026-12-15', pauses: [{ from: '2026-12-01', to: '2026-12-03' }] });
     expect(freezeProblem({ ...base, pkg: p, usedDays: 3 }, R)).toBe('Esas fechas se cruzan con otra pausa de este paquete.');
   });
+  it('una pausa por paquete: con la suya ya usada no se pide otra (H1)', () => {
+    expect(freezeProblem({ ...base, usada: true }, R)).toBe('Ya usaste la pausa de este paquete.');
+    // Con una en revisión se dice eso primero (no puede haber las dos, pero el orden queda fijo).
+    expect(freezeProblem({ ...base, usada: true, hasOpen: true }, R)).toBe('Ya tienes una solicitud en revisión.');
+  });
 });
 
 describe('aceptar una pausa (regla 8): lo que revisa resolveFreeze y ve el panel', () => {
@@ -217,6 +223,10 @@ describe('aceptar una pausa (regla 8): lo que revisa resolveFreeze y ve el panel
     expect(acceptProblem(p, { from: '2026-12-15', to: '2026-12-20' }, '2026-11-30', R)).toBe('Con esta pausa pasaría de 15 días.');
     expect(acceptProblem(p, { from: '2026-12-09', to: '2026-12-12' }, '2026-11-30', R)).toBe('Esas fechas se cruzan con otra pausa de este paquete.');
   });
+  it('una pausa por paquete (H1): si el paquete ya usó la suya, no se acepta otra', () => {
+    expect(acceptProblem({ ...p, usada: true }, { from: '2026-12-15', to: '2026-12-16' }, '2026-11-30', R)).toBe('Ese paquete ya usó su pausa.');
+    expect(acceptProblem({ ...p, usada: false }, { from: '2026-12-15', to: '2026-12-16' }, '2026-11-30', R)).toBeNull();
+  });
 });
 
 describe('metas (regla 12)', () => {
@@ -228,22 +238,79 @@ describe('metas (regla 12)', () => {
   });
 });
 
-describe('cambiar de clase: cabe en el mismo paquete (regla 5)', () => {
-  it('dentro de su vigencia y fuera de sus pausas', () => {
-    const a = pkg({ id: 'a', expiresOn: '2026-11-30', pauses: [{ from: '2026-11-25', to: '2026-11-26' }] });
-    expect(fitsSamePackage([a], 'a', '2026-11-24', {}, R)).toBe(true);
-    expect(fitsSamePackage([a], 'a', '2026-11-25', {}, R)).toBe(false);
-    expect(fitsSamePackage([a], 'a', '2026-12-01', {}, R)).toBe(false);
-    expect(fitsSamePackage([a], 'otro', '2026-11-24', {}, R)).toBe(false);
+describe('cambiar de clase: por qué una clase queda fuera (regla 5, cambiada el 2026-12-04, y H10)', () => {
+  // `packages` ya llegan como quedan al soltar la vieja (`paquetesAlSoltar`): aquí solo importa qué fechas cubren y su saldo.
+  const HOY = '2026-11-18';
+  const doce = pkg({ id: 'p', startsOn: '2026-11-01', expiresOn: '2026-11-30', pauses: [{ from: '2026-11-20', to: '2026-11-22' }] });
+  const ili = pkg({ id: 'i', classes: null, balance: 0 });
+
+  it('si algún paquete sirve, null: ya no tiene que ser el mismo', () => {
+    expect(fueraDelPaquete([doce], '2026-11-25', {}, R, HOY)).toBeNull();
+    const siguiente = pkg({ id: 's', startsOn: '2026-12-01', expiresOn: '2026-12-31', balance: 12 });
+    expect(fueraDelPaquete([doce, siguiente], '2026-12-05', {}, R, HOY)).toBeNull();
+    // Con saldo en cero no sirve: la clase que suelta ya se sumó antes (`paquetesAlSoltar`).
+    expect(fueraDelPaquete([pkg({ id: 'p', balance: 0 })], '2026-11-25', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete. Elige otra fecha.');
   });
 
-  it('con saldo en cero también: no usa otra clase', () => {
-    expect(fitsSamePackage([pkg({ id: 'a', balance: 0 })], 'a', '2026-11-24', {}, R)).toBe(true);
+  it('con un solo paquete, cada motivo con su texto', () => {
+    expect(fueraDelPaquete([doce], '2026-12-01', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: vence antes de ese día.');
+    expect(fueraDelPaquete([pkg({ startsOn: '2026-11-25' })], '2026-11-24', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: todavía no empieza ese día.');
+    expect(fueraDelPaquete([doce], '2026-11-21', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: ese día está en pausa.');
+    expect(fueraDelPaquete([], '2026-11-25', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete. Elige otra fecha.');
   });
 
-  it('el Ilimitado, sin pasar del tope del día (sin contar la que deja)', () => {
-    const i = pkg({ id: 'i', classes: null, balance: 0 });
-    expect(fitsSamePackage([i], 'i', '2026-11-24', {}, R)).toBe(true);
-    expect(fitsSamePackage([i], 'i', '2026-11-24', { i: 1 }, R)).toBe(false);
+  it('el Ilimitado con su tope del día ya usado (sin contar la que deja), con uno o con varios', () => {
+    expect(fueraDelPaquete([ili], '2026-11-24', {}, R, HOY)).toBeNull();
+    expect(fueraDelPaquete([ili], '2026-11-24', { i: 1 }, R, HOY)).toBe('Ese día ya tienes tu clase del Ilimitado.');
+    expect(fueraDelPaquete([ili], '2026-11-24', { i: 2 }, { ...R, ilimitadoPorDia: 2 }, HOY)).toBe('Ese día ya tienes tus 2 clases del Ilimitado.');
+    expect(fueraDelPaquete([ili, pkg({ id: 'p', balance: 0 })], '2026-11-24', { i: 1 }, R, HOY)).toBe('Ese día ya tienes tu clase del Ilimitado.');
+  });
+
+  it('con varios paquetes, «tus paquetes»', () => {
+    const otro = pkg({ id: 'o', startsOn: '2026-11-01', expiresOn: '2026-12-10', balance: 0 });
+    expect(fueraDelPaquete([doce, otro], '2026-12-15', {}, R, HOY)).toBe('Esa clase queda fuera de tus paquetes: vencen antes de ese día.');
+    expect(fueraDelPaquete([doce, otro], '2026-12-05', {}, R, HOY)).toBe('Esa clase queda fuera de tus paquetes. Elige otra fecha.');
+    // Uno vencido ya no cuenta como «tus paquetes».
+    expect(fueraDelPaquete([doce, pkg({ id: 'v', expiresOn: '2026-11-10' })], '2026-12-01', {}, R, HOY)).toBe('Esa clase queda fuera de tu paquete: vence antes de ese día.');
+  });
+});
+
+describe('quitar la pausa (regla 8, H1)', () => {
+  // Vencía el 23 de diciembre; la pausa del 1 al 5 lo recorrió al 28.
+  const p = { expiresOn: '2026-12-28' };
+  const pausa = { from: '2026-12-01', to: '2026-12-05' };
+
+  it('si todavía no empieza, se quita entera y regresan todos sus días', () => {
+    expect(liftPreview(p, pausa, '2026-11-23')).toEqual({ newExpiry: '2026-12-23', dias: 5, entera: true });
+  });
+
+  it('si empieza hoy, también entera', () => {
+    expect(liftPreview(p, pausa, '2026-12-01')).toEqual({ newExpiry: '2026-12-23', dias: 5, entera: true });
+  });
+
+  it('si ya empezó, termina ayer: regresan los días de hoy al último', () => {
+    expect(liftPreview(p, pausa, '2026-12-03')).toEqual({ newExpiry: '2026-12-25', dias: 3, entera: false });
+    expect(liftPreview(p, pausa, '2026-12-05')).toEqual({ newExpiry: '2026-12-27', dias: 1, entera: false });
+  });
+
+  it('si ya terminó, no regresa nada', () => {
+    expect(liftPreview(p, pausa, '2026-12-06')).toEqual({ newExpiry: '2026-12-28', dias: 0, entera: false });
+  });
+
+  describe('con el tope de su última clase en pie (decidido por el usuario el 2026-12-04)', () => {
+    it('con una clase después del vencimiento que quedaría, vence el día de esa clase', () => {
+      expect(liftPreview(p, pausa, '2026-12-03', '2026-12-27')).toEqual({ newExpiry: '2026-12-27', dias: 3, entera: false });
+      expect(liftPreview(p, pausa, '2026-11-23', '2026-12-26')).toEqual({ newExpiry: '2026-12-26', dias: 5, entera: true });
+    });
+
+    it('con una clase antes, o el mismo día, o sin clases, no cambia nada', () => {
+      expect(liftPreview(p, pausa, '2026-12-03', '2026-12-20')).toMatchObject({ newExpiry: '2026-12-25' });
+      expect(liftPreview(p, pausa, '2026-12-03', '2026-12-25')).toMatchObject({ newExpiry: '2026-12-25' });
+      expect(liftPreview(p, pausa, '2026-12-03', null)).toMatchObject({ newExpiry: '2026-12-25' });
+    });
+
+    it('nunca vence más tarde que con la pausa puesta', () => {
+      expect(liftPreview(p, pausa, '2026-12-03', '2026-12-31')).toMatchObject({ newExpiry: '2026-12-28' });
+    });
   });
 });

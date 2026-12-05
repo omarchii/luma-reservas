@@ -18,6 +18,11 @@ export const bookingRulesSchema = z.object({
   cancelarHoras: int(0, 72, 6),
   /** Clases por día con el Ilimitado. */
   ilimitadoPorDia: int(1, 5, 1),
+  /**
+   * Con Ilimitado, cancelar tarde gasta la clase del día (H9): ese día ya no reserva otra. Encendido de inicio;
+   * lo cambia el estudio en su panel (2B). Lo ya guardado sin este campo lo lee encendido.
+   */
+  ilimitadoTardeGastaDia: z.boolean().default(true),
   /** Minutos para tomar un lugar que se liberó. */
   esperaMinutosOferta: int(5, 240, 30),
   /**

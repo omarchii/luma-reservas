@@ -12,7 +12,7 @@ import { createTestDb } from './helpers/db';
 
 const HOY = '2026-11-30';
 const rules = { venceAvisoDias: 5 };
-const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-15', expiresOn: '2026-12-30', balance: 7, pauses: [], ...o });
+const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-15', expiresOn: '2026-12-30', balance: 7, pauses: [], followsId: null, validityDays: 45, ...o });
 /** Una pausa aceptada: la trae el paquete (`loadPackages`), no `loadPausas`. */
 const enPausa = (from: string, to: string, o: Partial<PackageView> = {}) => pkg({ pauses: [{ from, to }], ...o });
 const revision = (from: string, to: string): Pausa => ({ estado: 'revision', requestId: 'r', from, to, dias: 8, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-07', reservas: [] });
@@ -225,7 +225,8 @@ describe('tu paquete, desde la base', () => {
     expect((await loadTuPaquete(db, sofia, at('2026-12-16', '09:00'))).vista).toMatchObject({ titulo: 'clases te quedan', copo: false });
   });
 
-  it('en pausa, pide otra: el boleto sigue en pausa aunque `loadPausas` solo traiga la nueva', async () => {
+  // Antes (2c) pedía otra pausa del mismo paquete; con una pausa por paquete (H1, 2d) ya no se puede.
+  it('en pausa, ya no puede pedir otra (una por paquete) y el boleto sigue en pausa', async () => {
     await makeStudio(db);
     const sofia = await makeStudent(db);
     await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at(HOY, '09:00'));
@@ -233,10 +234,10 @@ describe('tu paquete, desde la base', () => {
     const pide = (fromDate: string, toDate: string, dia: string) => requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate, toDate, reason: 'viaje' }, at(dia, '09:00'));
     const r = await pide('2026-12-01', '2026-12-05', HOY);
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, at(HOY, '10:00'));
-    await pide('2026-12-10', '2026-12-14', '2026-12-03');
+    await expect(pide('2026-12-10', '2026-12-14', '2026-12-03')).rejects.toThrow('Ya usaste la pausa de este paquete.');
     const v = (await loadTuPaquete(db, sofia, at('2026-12-03', '10:00'))).vista;
     expect(v).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 6 dic', copo: true });
     expect(v.pie.map((a) => a.id)).toEqual(['movimientos', 'quitar']);
-    expect(v.aviso?.texto).toBe('Pediste congelarlo del 10 al 14 de diciembre. Te avisamos en cuanto el estudio lo acepte.');
+    expect(v.aviso).toBeNull();
   });
 });

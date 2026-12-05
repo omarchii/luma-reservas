@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { booking, freezeRequest, studentPackage } from '@/db/schema';
-import { entendidoPausa, loadCongelar, loadPausas, pedirPausa, retirarPausa } from '@/lib/alumna/congelar';
+import { entendidoPausa, loadCongelar, loadPausas, pedirPausa, quitarPausa, retirarPausa } from '@/lib/alumna/congelar';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { pausaPreview, ultimoDiaPosible } from '@/lib/alumna/pausa';
 import { book } from '@/lib/booking/book';
@@ -38,6 +38,8 @@ describe('la vista previa de la pausa', () => {
     today: '2026-11-23',
     usedDays: 0,
     hasOpen: false,
+    usada: false,
+    enFila: false,
     reservas: [
       { bookingId: 'b1', date: '2026-11-27', time: '07:00' },
       { bookingId: 'b2', date: '2026-12-05', time: '18:00' },
@@ -122,11 +124,11 @@ describe('lo que pinta Congela tu paquete', () => {
     expect(p.pausa?.estado).toBe('revision');
   });
 
-  it('con sus 15 días usados, también', async () => {
+  it('con su pausa ya usada, también (una por paquete, H1)', async () => {
     const r = await pedir({ fromDate: '2026-11-24', toDate: '2026-12-08' });
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
     const [p] = await loadCongelar(db, sofia, at('2026-12-10', '10:00'));
-    expect(p).toMatchObject({ diasUsados: 15, diasQuedan: 0, problema: 'Ya usaste tus 15 días de pausa.' });
+    expect(p).toMatchObject({ diasUsados: 15, diasQuedan: 0, usada: true, problema: 'Ya usaste la pausa de este paquete.' });
   });
 });
 
@@ -160,8 +162,18 @@ describe('los estados de la pausa en Mis clases', () => {
   it('aceptada: en pausa hasta su último día, con el vencimiento ya recorrido', async () => {
     const r = await pedir();
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
-    expect((await loadPausas(db, sofia, at('2026-12-02', '10:00'))).get(pkg)).toEqual({ estado: 'pausa', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02', vence: '2026-12-30', reservas: [] });
-    expect((await loadPausas(db, sofia, at('2026-12-03', '10:00'))).get(pkg)).toBeUndefined();
+    // El 2 de diciembre es su último día: si la quita, regresa ese día (vence el 29). Sigue el 3.
+    expect((await loadPausas(db, sofia, at('2026-12-02', '10:00'))).get(pkg)).toEqual({
+      estado: 'pausa',
+      requestId: r.requestId,
+      from: '2026-11-26',
+      to: '2026-12-02',
+      vence: '2026-12-30',
+      sigue: '2026-12-03',
+      venceSiQuita: '2026-12-29',
+      reservas: [],
+    });
+    expect((await loadPausas(db, sofia, at('2026-12-03', '10:00'))).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02', quitada: false });
   });
 
   it('nombra las clases de esas fechas: las que siguen reservadas y, ya aceptada, las que regresaron (lectura 12)', async () => {
@@ -269,6 +281,33 @@ describe('pedir, retirar y «Entendido» desde la app', () => {
     expect(await status(b1.bookingId)).toBe('cancelada');
     expect(await status(b2.bookingId)).toBe('reservada');
     const [p] = await loadCongelar(db, sofia, NOW);
-    expect(p).toMatchObject({ expiresOn: '2026-12-30', diasUsados: 7, diasQuedan: 8 });
+    expect(p).toMatchObject({ expiresOn: '2026-12-30', diasUsados: 7, diasQuedan: 0, usada: true });
+  });
+});
+
+describe('quitar la pausa desde la app', () => {
+  it('antes de que empiece: se quita entera, vence como antes y el paquete queda «usada»', async () => {
+    const r = await pedir();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toMatchObject({ estado: 'pausa', sigue: '2026-12-03', venceSiQuita: '2026-12-23' });
+    expect(await quitarPausa(db, sofia, { requestId: r.requestId }, NOW)).toEqual({ newExpiry: '2026-12-23' });
+    // La quitó antes de que empezara (revisión C10): Congelar lo dice así, no «Este lo congelaste…».
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02', quitada: true });
+    const [p] = await loadCongelar(db, sofia, NOW);
+    expect(p).toMatchObject({ expiresOn: '2026-12-23', diasQuedan: 0, usada: true, problema: 'Ya usaste la pausa de este paquete.' });
+  });
+
+  it('ya empezada: termina ayer y lo dice así', async () => {
+    const r = await pedir();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    const el28 = at('2026-11-28', '10:00');
+    expect((await loadPausas(db, sofia, el28)).get(pkg)).toMatchObject({ estado: 'pausa', venceSiQuita: '2026-12-25' });
+    expect(await quitarPausa(db, sofia, { requestId: r.requestId }, el28)).toEqual({ newExpiry: '2026-12-25' });
+    expect((await loadPausas(db, sofia, el28)).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-11-27', quitada: false });
+  });
+
+  it('sin datos o con una que no es suya, lo dice en español', async () => {
+    await expect(quitarPausa(db, sofia, {}, NOW)).rejects.toThrow('No encontramos esa solicitud.');
+    await expect(quitarPausa(db, sofia, { requestId: '00000000-0000-4000-8000-000000000000' }, NOW)).rejects.toThrow('Esa pausa ya no está en curso.');
   });
 });

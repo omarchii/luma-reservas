@@ -90,7 +90,7 @@ export function topicHints(id: TopicId, rules: Pick<BookingRules, 'cancelarHoras
  * con clases, el que vence primero, el Ilimitado si empatan y su tope por día). Si el tope deja fuera todo, hace un
  * segundo intento sin el tope para nombrar el paquete igual. Sin ninguno, null (el mensaje se acorta).
  */
-async function paqueteDeHoy(db: DbOrTx, studentId: string, today: string, rules: Pick<BookingRules, 'ilimitadoPorDia'>): Promise<MessageContext['paquete']> {
+async function paqueteDeHoy(db: DbOrTx, studentId: string, today: string, rules: Pick<BookingRules, 'ilimitadoPorDia' | 'ilimitadoTardeGastaDia'>): Promise<MessageContext['paquete']> {
   // Segundo intento sin el tope del día (usedThatDay vacío): si ya reservó hoy su Ilimitado, el estudio igual debe verlo nombrado.
   const p = (await availablePackage(db, studentId, today, rules)) ?? pickPackage(await loadPackages(db, studentId), today, {}, rules);
   if (!p) return null;

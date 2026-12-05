@@ -17,7 +17,7 @@ async function main() {
       correo: { type: 'string' },
       paquete: { type: 'string' },
       nombre: { type: 'string' }, // solo hace falta si la alumna todavía no existe
-      desde: { type: 'string' }, // día en que empieza; por omisión, hoy
+      desde: { type: 'string' }, // día en que empieza; por omisión, hoy (o en fila detrás del que ya tiene, regla 1)
     },
   });
   const email = values.correo?.trim().toLowerCase();

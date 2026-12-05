@@ -17,7 +17,7 @@ import { acceptOffer, joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
-const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-01', expiresOn: '2026-12-15', balance: 7, pauses: [], ...o });
+const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, startsOn: '2026-11-01', expiresOn: '2026-12-15', balance: 7, pauses: [], followsId: null, validityDays: 44, ...o });
 
 describe('qué pasa con su saldo si toma el lugar', () => {
   it.each([
