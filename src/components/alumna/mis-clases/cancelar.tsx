@@ -1,7 +1,7 @@
 'use client';
 
 import { Dialog } from '@base-ui/react/dialog';
-import { CalendarDays, Clock, Ticket, X } from 'lucide-react';
+import { Calendar, Clock, Ticket, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { cancelarAction } from '@/app/alumna/_acciones/mis-clases';
@@ -31,7 +31,7 @@ type Props = {
 };
 
 /** El ícono de cada renglón (lo elige `cancelDialog`): `boleto`, `cal` y `reloj` del dibujo. */
-const ICONOS = { boleto: Ticket, cal: CalendarDays, reloj: Clock } as const;
+const ICONOS = { boleto: Ticket, cal: Calendar, reloj: Clock } as const;
 
 /**
  * Cancelar (H9, `PINTA.canc` de mas-2d.js, clases `.hoja.qp-h.d2-ca`, `.d2-cr2` y `.d2-cq` de mas-2d.css). Es la misma

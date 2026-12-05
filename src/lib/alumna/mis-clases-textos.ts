@@ -14,6 +14,9 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const deDia = (date: string, today: string) => (date === today ? 'de hoy' : date === addDays(today, 1) ? 'de mañana' : `del ${lower(dayLabelShort(date))}`);
 const paraDia = (date: string, today: string) => (date === today ? 'para hoy' : date === addDays(today, 1) ? 'para mañana' : `para el ${lower(dayLabelShort(date))}`);
 
+/** «Faltan menos de 6 horas» (con 1, «Faltan menos de 1 hora»): Mis clases, «Tu clase», cancelar y cambiar de clase. */
+export const faltanMenos = (cancelarHoras: number) => `Faltan menos de ${cancelarHoras} ${cancelarHoras === 1 ? 'hora' : 'horas'}`;
+
 /** La ventana de cancelar (H9): sin texto bajo el título; lo que pasa con la clase va en un solo renglón, con su ícono. */
 export type CancelDialog = {
   /** Arriba del título; tarde no lleva. */
@@ -45,7 +48,7 @@ export function cancelDialog(kind: 'a_tiempo' | 'tarde', ilimitado: boolean, tar
   }
   const base = { eyebrow: null, title: '¿Segura que quieres cancelarla?', confirm: 'Sí, cancelarla', keep: 'Mejor sí voy', primero: 'keep' } as const;
   if (ilimitado && !tardeGasta) return { ...base, renglon: `Puedes reservar otra clase ${paraDia(date, today)}.`, icono: 'cal', tono: 'normal' };
-  const faltan = `Faltan menos de ${cancelarHoras} ${cancelarHoras === 1 ? 'hora' : 'horas'}`;
+  const faltan = faltanMenos(cancelarHoras);
   return {
     ...base,
     renglon: ilimitado ? `${faltan}: cuenta como tu clase ${deDia(date, today)}.` : `${faltan}: sí se usa de tu paquete.`,

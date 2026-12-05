@@ -116,7 +116,7 @@ test.describe('Congelar: en pausa', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Tu paquete está en pausa.' })).toBeVisible();
     await expect(page.getByText(/^Sigue el .+\. Mientras, tus días no corren y no puedes reservar\.$/)).toBeVisible();
     await expect(page.getByText('Si la quitas hoy')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', '/mis-clases?quitar=pausa');
+    await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/);
     if (esComputadora(page)) await expect(page.getByRole('link', { name: 'Mis clases' }).filter({ visible: true }).first()).toBeVisible();
     else await expect(page.getByRole('link', { name: 'Regresar a Mis clases' })).toBeVisible();
     await revisarAccesibilidad(page);
@@ -163,7 +163,7 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
         await expect(page.getByText(ACEPTADA)).toBeVisible();
         // Todavía no empieza: «Si la quitas», sin «hoy».
         await expect(page.getByText('Si la quitas', { exact: true })).toBeVisible();
-        await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', '/mis-clases?quitar=pausa');
+        await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/);
       }
       // La quitó antes de que empezara: no se dicen fechas (revisión C10).
       if (cuenta === 'usada') await expect(page.getByText('Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.')).toBeVisible();

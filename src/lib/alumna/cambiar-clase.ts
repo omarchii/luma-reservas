@@ -9,6 +9,7 @@ import { moveBooking, type MoveResult } from '@/lib/booking/move';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime } from '@/lib/booking/time';
 import { isUuid, parseInput } from '@/lib/validation';
+import { faltanMenos } from './mis-clases-textos';
 
 /** Lo que necesita el horario con «Elige tu nueva clase» encima. */
 export type Cambio = {
@@ -39,7 +40,7 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
   const desde = { classId: row.classId, date: row.date, time: studioTime(row.startsAt), reformer: row.reformer };
   const kind = cancelKind(row.startsAt, now, rules);
   if (kind !== 'a_tiempo') {
-    const cerrado = kind === 'ya_empezo' ? 'Esta clase ya empezó.' : `Faltan menos de ${rules.cancelarHoras} horas para tu clase, así que ya no se puede cambiar.`;
+    const cerrado = kind === 'ya_empezo' ? 'Esta clase ya empezó.' : `${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`;
     return { bookingId, desde, cerrado, fechas: [], fuera: {}, fueraOtra: '' };
   }
   const packages = await loadPackages(db, studentId);

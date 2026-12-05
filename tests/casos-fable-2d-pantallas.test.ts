@@ -157,9 +157,9 @@ describe('el caso raro: un paquete que aún no empieza y ya no tiene clases, con
     ]);
   });
 
-  // FALLA: el boleto dice «0 · clases te quedan · Se terminó» aunque tiene 12 clases que empiezan el jueves.
+  // FALLABA (arreglado el 2026-12-05): el boleto dice «0 · clases te quedan · Se terminó» aunque tiene 12 clases que empiezan el jueves.
   // `tuPaquete` (tu-paquete.ts) deja fuera de `vivos` al de la fila y da `terminado`.
-  it.fails('el boleto de Paquetes: «12 · clases te esperan · Empieza el 26 nov» y su aviso, sin «Después: …»', async () => {
+  it('el boleto de Paquetes: «12 · clases te esperan · Empieza el 26 nov» y su aviso, sin «Después: …»', async () => {
     await raro();
     const { boleto } = await pantallas(NOW);
     expect(boleto).toMatchObject({
@@ -172,17 +172,17 @@ describe('el caso raro: un paquete que aún no empieza y ya no tiene clases, con
     });
   });
 
-  // FALLA: la tarjeta del menú dice «0 · clases te quedan · Se terminó» y Tu cuenta, en la misma pantalla, «12 · clases te quedan».
-  it.fails('la tarjeta del menú dice lo mismo que el boleto: «12 · clases te esperan · Empieza el 26 nov»', async () => {
+  // FALLABA (arreglado el 2026-12-05): la tarjeta del menú dice «0 · clases te quedan · Se terminó» y Tu cuenta, en la misma pantalla, «12 · clases te quedan».
+  it('la tarjeta del menú dice lo mismo que el boleto: «12 · clases te esperan · Empieza el 26 nov»', async () => {
     await raro();
     const { tarjeta } = await pantallas(NOW);
     expect(tarjeta).toMatchObject({ big: 12, title: 'clases te esperan', sub: 'Empieza el 26 nov', copo: false, apagado: false });
   });
 
-  // FALLA: Mis clases enseña una sola tarjeta, la del paquete sin clases («0 · de 3», con «Ver paquetes»), y debajo
+  // FALLABA (arreglado el 2026-12-05): Mis clases enseña una sola tarjeta, la del paquete sin clases («0 · de 3», con «Ver paquetes»), y debajo
   // «Después: Paquete 12 clases · Empieza cuando se acabe este.», cuando «este» ya se acabó. `paquetesVista`
   // (mis-clases-vista.ts) toma al de 12 por «en fila» y lo cuelga del otro.
-  it.fails('Mis clases: primero el paquete que sí tiene clases y después el que ya no, sin «Después: …»', async () => {
+  it('Mis clases: primero el paquete que sí tiene clases y después el que ya no, sin «Después: …»', async () => {
     const { p, q } = await raro();
     const { tarjetas } = await pantallas(NOW);
     expect(tarjetas.map((t) => [t.id, t.num, t.a, t.sub, t.despues.length])).toEqual([
@@ -294,10 +294,10 @@ describe('congelar: el calendario contra lo que acepta el servidor', () => {
     expect(tocarDia({ from: '2027-02-20', to: null }, '2027-03-06', { today: '2027-02-10', expiresOn: '2027-02-28', diasQuedan: MAX }).alerta).toBeNull();
   });
 
-  // FALLA: con el rango ya elegido, sus días de después del vencimiento se ven apagados (.36) y el lector dice «martes 5
+  // FALLABA (arreglado el 2026-12-05): con el rango ya elegido, sus días de después del vencimiento se ven apagados (.36) y el lector dice «martes 5
   // de enero, no se puede» del último día que ella eligió y que sí se puede (lectura 17). `apagado` (calendario-pausa.ts)
   // solo mira el vencimiento cuando el rango está completo; el prototipo (`diaC` de mas-2d.js) tiene el mismo descuido.
-  it.fails('con el rango elegido, ninguno de sus días se ve apagado, aunque el último caiga después del vencimiento', () => {
+  it('con el rango elegido, ninguno de sus días se ve apagado, aunque el último caiga después del vencimiento', () => {
     const lim: Limites = { today: '2026-11-30', expiresOn: '2026-12-30', diasQuedan: MAX };
     const sel = tocarDia(tocarDia(null, '2026-12-28', lim).sel, '2027-01-05', lim).sel;
     expect(sel).toEqual({ from: '2026-12-28', to: '2027-01-05' });
@@ -567,10 +567,10 @@ describe('congelar: lo que ve cada tarjeta', () => {
     expect(el31.tarjetas[0]).toMatchObject({ urge: 'Vence en 3 días', verPaquetes: true });
   });
 
-  // FALLA: en pausa, la tarjeta de Mis clases dice «En pausa… tus días no corren» y, junto, «Vence en 5 días» con el
+  // FALLABA (arreglado el 2026-12-05): en pausa, la tarjeta de Mis clases dice «En pausa… tus días no corren» y, junto, «Vence en 5 días» con el
   // reloj en tierra y «Ver paquetes»; al día siguiente, «Vence en 4 días». El boleto de Paquetes no lo dice en pausa.
   // `porVencer` (mis-clases.ts, `avisa`) no mira si hoy está en pausa, como sí lo hace `tuPaqueteVista`.
-  it.fails('en pausa y a 5 días de vencer: Mis clases tampoco dice «Vence en 5 días» ni ofrece «Ver paquetes»', async () => {
+  it('en pausa y a 5 días de vencer: Mis clases tampoco dice «Vence en 5 días» ni ofrece «Ver paquetes»', async () => {
     await enPausaYPorVencer();
     const { tarjetas } = await pantallas(at('2026-12-29', '10:00'));
     expect(tarjetas[0]).toMatchObject({ urge: null, verPaquetes: false });
@@ -584,10 +584,10 @@ describe('congelar: lo que ve cada tarjeta', () => {
     expect(v.tarjetas.map((t) => t.id)).toEqual([p]);
   });
 
-  // FALLA: Mis clases ofrece el copo («Congelar») en un paquete que aún no empieza, y al tocarlo Congelar dice «Tu
+  // FALLABA (arreglado el 2026-12-05): Mis clases ofrece el copo («Congelar») en un paquete que aún no empieza, y al tocarlo Congelar dice «Tu
   // paquete todavía no empieza. Lo puedes congelar cuando empiece.». `puedeCongelar` (mis-clases.ts) solo mira `enFila`
   // (que pide `followsId`) y la página mira `startsOn > today` (`estadoCongelar`).
-  it.fails('un paquete con fecha de inicio que aún no empieza: Mis clases no ofrece «Congelar»', async () => {
+  it('un paquete con fecha de inicio que aún no empieza: Mis clases no ofrece «Congelar»', async () => {
     await dar('3', NOW, '2026-11-26');
     const { tarjetas } = await pantallas(NOW);
     expect(tarjetas[0].congelar).toBe(false);
@@ -659,10 +659,10 @@ describe('dos paquetes que corren a la vez', () => {
     expect((await reservar('2026-11-25', EL25, '19:00')).packageId).toBe(b);
   });
 
-  // FALLA: sin clases reservadas, Mis clases dice «No tienes clases reservadas. Cuando termine tu pausa podrás
+  // FALLABA (arreglado el 2026-12-05): sin clases reservadas, Mis clases dice «No tienes clases reservadas. Cuando termine tu pausa podrás
   // reservar.» y no ofrece «Ver el horario», aunque hoy mismo puede reservar con su otro paquete. `vacio` y
   // `enPausaHoy` (mis-clases-vista.ts) se conforman con que alguno de sus paquetes esté en pausa (`some`).
-  it.fails('uno en pausa hoy y el otro no: sin clases reservadas, Mis clases ofrece «Ver el horario»', async () => {
+  it('uno en pausa hoy y el otro no: sin clases reservadas, Mis clases ofrece «Ver el horario»', async () => {
     const { a } = await dosQueCorren();
     await pausar(a, '2026-11-25', '2026-11-28', EL25);
     const v = await pantallas(EL25);
@@ -682,11 +682,11 @@ describe('dos paquetes que corren a la vez', () => {
     expect(v.mis.paquetes.map((p) => (p.pausa?.estado === 'pausa' ? p.pausa.venceSiQuita : null))).toEqual(['2026-12-25', '2026-12-23']);
   });
 
-  // FALLA: «Quitar la pausa» lleva a `/mis-clases?quitar=pausa` en las dos tarjetas, y la página abre la primera pausa
+  // FALLABA (arreglado el 2026-12-05): «Quitar la pausa» lleva a `/mis-clases?quitar=pausa` en las dos tarjetas, y la página abre la primera pausa
   // que encuentra (`mis-clases/page.tsx`). Aquí toca la del paquete en pausa y se abre la del otro («Pausa aceptada»,
   // que aún no empieza): si confirma, quita la que no quería, y esa ya no se puede volver a pedir (una por paquete).
   // Lo mismo desde el botón apagado de Elegir lugar. La liga tendría que decir cuál (como `?paquete=` en Congelar).
-  it.fails('los dos con pausa: «Quitar la pausa» de cada tarjeta abre la suya', async () => {
+  it('los dos con pausa: «Quitar la pausa» de cada tarjeta abre la suya', async () => {
     const { a, b } = await dosQueCorren();
     await pausar(a, '2026-11-25', '2026-11-28', EL25);
     await pausar(b, '2026-11-26', '2026-11-30', EL25);
@@ -706,10 +706,10 @@ describe('dos paquetes que corren a la vez', () => {
     expect(v.cuenta).toMatchObject({ big: 18 });
   });
 
-  // FALLA: «Después: Paquete 3 clases · Empieza cuando se acabe este.» sale en la tarjeta del primer paquete, pero el de
+  // FALLABA (arreglado el 2026-12-05): «Después: Paquete 3 clases · Empieza cuando se acabe este.» sale en la tarjeta del primer paquete, pero el de
   // la fila espera al segundo (`followsId`): empieza cuando se acabe aquel. `paquetesVista` cuelga toda la fila de la
   // primera tarjeta (`i === 0`).
-  it.fails('con otro más en fila: «Después: … Empieza cuando se acabe este.» va en la tarjeta del paquete al que espera', async () => {
+  it('con otro más en fila: «Después: … Empieza cuando se acabe este.» va en la tarjeta del paquete al que espera', async () => {
     await dosQueCorren();
     await dar('3', EL25);
     const { tarjetas } = await pantallas(EL25);
@@ -813,9 +813,9 @@ describe('cancelar', () => {
     expect(notaCambia(1)).toBe('Cambia o cancela sin costo hasta 1 hora antes.');
   });
 
-  // FALLA (texto): si abre «Cambiar a otra clase» cuando ya es tarde, lee «Faltan menos de 1 horas para tu clase, así
+  // FALLABA (texto; arreglado el 2026-12-05): si abre «Cambiar a otra clase» cuando ya es tarde, lee «Faltan menos de 1 horas para tu clase, así
   // que ya no se puede cambiar.». `loadCambio` (cambiar-clase.ts) arma la frase sin el singular que sí usan los demás.
-  it.fails('con «cancelar hasta 1 hora antes»: «Cambiar a otra clase» ya cerrada también lo dice en singular', async () => {
+  it('con «cancelar hasta 1 hora antes»: «Cambiar a otra clase» ya cerrada también lo dice en singular', async () => {
     await reglas({ cancelarHoras: 1 });
     await dar('12');
     const x = await reservar('2026-11-24', NOW, '18:00');
@@ -1025,10 +1025,10 @@ describe('la fila en las tarjetas', () => {
     expect(v.tarjetas.map((t) => t.id)).toEqual([a]);
   });
 
-  // FALLA: Mis clases dice «Después: Paquete 8 clases» y luego «Después: Paquete 3 clases», al revés de la fila y con
+  // FALLABA (arreglado el 2026-12-05): Mis clases dice «Después: Paquete 8 clases» y luego «Después: Paquete 3 clases», al revés de la fila y con
   // uno al que ya no le queda ninguna clase; el boleto de Paquetes solo dice «Después: Paquete 8 clases».
   // `paquetesVista` toma la fila en el orden de `paquetesVigentes` (primero los que tienen clases) y no quita los gastados.
-  it.fails('tres en fila y el de en medio ya reservó todas sus clases: Mis clases dice lo mismo que el boleto, solo el que todavía tiene clases', async () => {
+  it('tres en fila y el de en medio ya reservó todas sus clases: Mis clases dice lo mismo que el boleto, solo el que todavía tiene clases', async () => {
     const { el20 } = await filaConUnoGastado();
     const v = await pantallas(el20);
     expect(v.tarjetas[0].despues.map((d) => d.titulo)).toEqual(['Después: Paquete 8 clases']);
