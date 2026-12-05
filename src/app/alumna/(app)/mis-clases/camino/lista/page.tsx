@@ -1,21 +1,21 @@
-import { CalendarDays, ChevronLeft } from 'lucide-react';
+import { Calendar } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
+import { CabeceraCelular, EtConLiga, H1, TARJETA } from '@/components/alumna/camino/camino-vista';
 import { ListaMeses } from '@/components/alumna/camino/lista-meses';
-import { ET } from '@/components/alumna/et';
 import { AppColumns } from '@/components/alumna/shell';
-import { aInlineLink } from '@/components/alumna/text-link';
 import { db } from '@/db';
 import { loadTomadas } from '@/lib/alumna/camino';
 import { porMes } from '@/lib/alumna/camino-vista';
 import { coachViews } from '@/lib/alumna/horario';
 import { requireAlumna } from '@/lib/alumna/session';
 import { studioDate } from '@/lib/booking/time';
+import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Todas mis clases' };
 
-/** Todas mis clases (`PINTA.lista`): solo en lista, por mes. */
+/** Todas mis clases (`PINTA.lista`): solo en lista, por mes; en computadora, sin columna derecha. */
 export default async function ListaPage() {
   const alumna = await requireAlumna();
   const lista = await loadTomadas(db, alumna.id);
@@ -24,35 +24,21 @@ export default async function ListaPage() {
   const n = lista.length;
   return (
     <AppColumns>
-      <div className="flex flex-col gap-6">
-        <Link href="/mis-clases/camino" aria-label="Regresar a Tu camino" className="grid size-11 place-items-center rounded-full bg-(--a-card) lg:hidden">
-          <ChevronLeft aria-hidden className="size-[18px]" strokeWidth={1.8} />
-        </Link>
+      <CabeceraCelular href="/mis-clases/camino" label="Regresar a Tu camino" />
+      <div className="flex flex-col gap-4 lg:gap-6">
         <div className="flex flex-col gap-2">
-          <p className={ET}>
-            <Link href="/mis-clases/camino" className={aInlineLink}>
-              Tu camino
-            </Link>{' '}
-            · Todas mis clases
-          </p>
-          <h1 className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em] [&_em]:text-em">
-            {n === 0 ? (
-              <>
-                Todas mis <em>clases</em>
-              </>
-            ) : (
-              <>
-                {n} {n === 1 ? 'clase' : 'clases'} <em>{n === 1 ? 'tomada' : 'tomadas'}</em>
-              </>
-            )}
-          </h1>
+          <EtConLiga href="/mis-clases/camino" liga="Tu camino">
+            Todas mis clases
+          </EtConLiga>
+          <h1 className={H1}>{n === 0 ? 'Todas mis clases' : `${n} ${n === 1 ? 'clase tomada' : 'clases tomadas'}`}</h1>
         </div>
         {n === 0 ? (
-          <section className="flex flex-col items-center gap-3 rounded-[24px] bg-(--a-card) p-6 text-center shadow-(--a-card-shadow)">
-            <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-sand)">
-              <CalendarDays className="size-5" strokeWidth={1.6} />
+          <section className={cn(TARJETA, 'items-center gap-3.5 py-7 text-center')}>
+            {/* `.np-i`: el ícono en un círculo blanco de 56 px. */}
+            <span aria-hidden className="grid size-14 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow)">
+              <Calendar className="size-6" strokeWidth={2} />
             </span>
-            <p className="text-(--a-txt2) [text-wrap:balance]">Aún no has tomado clases. Aquí va a quedar cada una, con su fecha y su coach.</p>
+            <p className="text-(--a-txt2)">Aún no has tomado clases. Aquí va a quedar cada una, con su fecha y su coach.</p>
             <Link href="/" className={aButton({ size: 'sm' })}>
               Ver el horario
             </Link>

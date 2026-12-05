@@ -14,6 +14,11 @@ export const LO_TUYO_DESDE = 3;
 /** El giro de cada sello logrado, en el orden de las metas (`selloD`). */
 const GIROS = [-8, 6, -4, 9, -6, 5];
 
+/** El giro del sello grande de la meta lograda: el de esa meta en Tu camino (`selloD`, con las metas de siempre). */
+export function giroMeta(n: number): number {
+  return GIROS[[1, 10, 25, 50, 75, 100].indexOf(n)] ?? 0;
+}
+
 const anio = (date: string) => date.slice(0, 4);
 
 /** "2026-08-20" → "20 ago"; de otro año, "20 ago 2025". */

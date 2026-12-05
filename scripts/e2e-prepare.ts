@@ -270,6 +270,86 @@ async function main() {
         datos2d.cambia = { ...cambia, casiLlena, fuera: { reserva: fueraReserva.bookingId, tarde: fueraTarde.bookingId, clase: await delDiaN(fechas[5], 2) } };
       }
 
+      // Tu camino y la meta lograda (tarea 15). Una clase tomada es una clase ya pasada (cerrada) con su reserva `tomada`;
+      // la meta por celebrar, el aviso `meta:<n>` que deja el reloj al cerrar la clase (notices.meta). Las clases pasadas
+      // se comparten: lunes y miércoles a las 7:00 PM con una coach y sábados a las 9:00 AM con la otra, como el dibujo;
+      // cada alumna toma otro lugar si el suyo ya está ocupado.
+      // `camino` (los dos anchos, solo mira): 27 clases en cuatro meses, sin meta por celebrar. `meta-<cierre>-<ancho>`:
+      // su primera clase y la meta de 1 por celebrar; cada prueba la cierra de un modo (Seguir, la ✕, Escape, afuera o «Ver mi
+      // camino») y la deja vista.
+      {
+        const { booking, reformer } = await import('../src/db/schema');
+        const { notifyStudent } = await import('../src/lib/booking/core');
+        const { notices } = await import('../src/lib/booking/notices');
+        const { studioInstant, weekdayOf } = await import('../src/lib/booking/time');
+        const lugares = (await db.select({ id: reformer.id, number: reformer.number }).from(reformer).orderBy(asc(reformer.number))).map((r) => r.id);
+        const pasadas = new Map<string, { id: string; usados: Set<string> }>();
+        /** La clase pasada de ese día y hora (la crea la primera vez). */
+        const clasePasada = async (fecha: string, hora: string) => {
+          const clave = `${fecha} ${hora}`;
+          let c = pasadas.get(clave);
+          if (!c) {
+            const [row] = await db
+              .insert(classSession)
+              .values({ localDate: fecha, startsAt: studioInstant(fecha, hora), durationMinutes: 50, coachId: coaches2d[hora === '09:00' ? 1 : 0].id, closedAt: ahora })
+              .returning({ id: classSession.id });
+            c = { id: row.id, usados: new Set() };
+            pasadas.set(clave, c);
+          }
+          return c;
+        };
+        /**
+         * `n` clases tomadas, de ayer hacia atrás: lunes y miércoles a las 7:00 PM y sábados a las 9:00 AM; con `paso`, una
+         * de cada tantas (más espaciadas, para que «desde» caiga el año pasado), y `salta` las primeras (así las de una sola
+         * clase no caen todas en la misma). Casi siempre en el reformer 3.
+         */
+        const tomadas = async (studentId: string, n: number, { paso = 1, salta = 0 } = {}) => {
+          const packageId = await grantPackage(db, sistema, { studentId, typeKey: '8' }, ahora);
+          let hechas = 0;
+          for (let dia = 1, i = 0; hechas < n; dia++) {
+            const fecha = addDays(hoy, -dia);
+            const wd = weekdayOf(fecha);
+            const hora = wd === 0 || wd === 2 ? '19:00' : wd === 5 ? '09:00' : null;
+            if (!hora) continue;
+            const k = i++;
+            if (k < salta || (k - salta) % paso) continue;
+            const c = await clasePasada(fecha, hora);
+            const prefiere = [2, hechas % 4, 1, 3, 4, 0].map((k) => lugares[k]);
+            const lugar = prefiere.find((r) => !c.usados.has(r))!;
+            c.usados.add(lugar);
+            await db.insert(booking).values({ studentId, classId: c.id, reformerId: lugar, packageId, status: 'tomada' });
+            hechas++;
+          }
+        };
+        /** La meta `m` por celebrar, como la deja el reloj. */
+        const porCelebrar = (studentId: string, m: number) => notifyStudent(db, studentId, notices.meta(m, [1, 10, 25, 50, 75, 100].find((x) => x > m) ?? null));
+        let solas = 0;
+        /** Una alumna con una sola clase tomada, cada una en otra clase. */
+        const unaSola = (studentId: string) => tomadas(studentId, 1, { salta: solas++ });
+
+        await tomadas(await nueva2d('camino@prueba.mx', 'Sofía'), 27);
+        for (const ancho of ['cel', 'compu'] as const) {
+          for (const cierre of ancho === 'cel' ? ['seguir', 'cerrar', 'escape', 'camino'] : ['seguir', 'cerrar', 'escape', 'afuera', 'camino']) {
+            const id = await nueva2d(`meta-${cierre}-${ancho}@prueba.mx`, 'Sofía');
+            await unaSola(id);
+            await porCelebrar(id, 1);
+          }
+        }
+        // Solo para las capturas (CAPTURAS=1): Tu camino con una clase, sin ninguna y con 112 (los seis sellos, desde el
+        // año pasado); la meta de 100 (con «desde» del año pasado).
+        if (process.env.CAPTURAS) {
+          await unaSola(await nueva2d('cap2d-camino-una@prueba.mx', 'Sofía'));
+          await nueva2d('cap2d-camino-cero@prueba.mx', 'Sofía');
+          await tomadas(await nueva2d('cap2d-camino-todas@prueba.mx', 'Sofía'), 112, { paso: 2 });
+          const cien = await nueva2d('cap2d-meta-cien@prueba.mx', 'Sofía');
+          await tomadas(cien, 100, { paso: 2 });
+          await porCelebrar(cien, 100);
+          const primera = await nueva2d('cap2d-meta-primera@prueba.mx', 'Sofía');
+          await unaSola(primera);
+          await porCelebrar(primera, 1);
+        }
+      }
+
       // Las demás alumnas del 2d (tarea 17) van aquí.
 
       mkdirSync(FIXTURES, { recursive: true });

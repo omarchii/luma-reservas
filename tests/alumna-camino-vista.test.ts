@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Meta, Tomada } from '@/lib/alumna/camino';
-import { desdeTexto, filaDia, metaFecha, porMes, selloFecha, sellosVista, totalTitulo, ultimosMeses } from '@/lib/alumna/camino-vista';
+import { desdeTexto, filaDia, giroMeta, metaFecha, porMes, selloFecha, sellosVista, totalTitulo, ultimosMeses } from '@/lib/alumna/camino-vista';
 
 const HOY = '2026-11-30';
 const t = (date: string): Tomada => ({ bookingId: date, date, time: '19:00', coachId: 'mt', coachName: 'Mary Tere López', reformer: 3, reformerLabel: '' });
@@ -60,6 +60,11 @@ describe('Tu camino: vista', () => {
       { label: 'OCT', n: 5 },
       { label: 'NOV', n: 6 },
     ]);
+  });
+
+  it('el sello grande de la meta lograda gira como el suyo en Tu camino', () => {
+    expect([1, 10, 25, 50, 75, 100].map(giroMeta)).toEqual([-8, 6, -4, 9, -6, 5]);
+    expect(giroMeta(30)).toBe(0);
   });
 
   it('el título de la lista', () => {

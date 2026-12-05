@@ -299,5 +299,44 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(fuera, 'cambiar-fuera');
       await fuera.close();
     });
+
+    // Tarea 15: Tu camino con 27 clases (`camino`), con una, sin ninguna y con 112; Todas mis clases antes y después de
+    // «Ver meses anteriores»; la línea de Mis clases; la meta de 1 y la de 100 (sin cerrarlas: las comparten los anchos).
+    test('Tu camino, Todas mis clases y la meta lograda', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Otro ancho');
+      for (const [correo, nombre] of [
+        ['camino@prueba.mx', 'camino'],
+        ['cap2d-camino-una@prueba.mx', 'camino-una'],
+        ['cap2d-camino-cero@prueba.mx', 'camino-cero'],
+        ['cap2d-camino-todas@prueba.mx', 'camino-todas'],
+      ]) {
+        const page = await como(browser, info, correo);
+        await visit(page, '/mis-clases/camino');
+        await foto(page, nombre);
+        if (nombre === 'camino') {
+          await visit(page, '/mis-clases');
+          await foto(page, 'camino-linea');
+          await visit(page, '/mis-clases/camino/lista');
+          await foto(page, 'lista');
+          await page.getByRole('button', { name: 'Ver meses anteriores' }).click();
+          await foto(page, 'lista-mas');
+        }
+        if (nombre === 'camino-cero') {
+          await visit(page, '/mis-clases/camino/lista');
+          await foto(page, 'lista-cero');
+        }
+        await page.close();
+      }
+      for (const [correo, nombre] of [
+        ['cap2d-meta-primera@prueba.mx', 'meta-primera'],
+        ['cap2d-meta-cien@prueba.mx', 'meta-cien'],
+      ]) {
+        const page = await como(browser, info, correo);
+        await visit(page, '/mis-clases');
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await foto(page, nombre);
+        await page.close();
+      }
+    });
   });
 }
