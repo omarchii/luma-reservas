@@ -748,12 +748,32 @@ describe('dos paquetes que corren a la vez', () => {
     expect(tarjetas.map((t) => t.despues.map((d) => d.titulo))).toEqual([[], ['Después: Paquete 3 clases']]);
   });
 
-  // DUDA: con dos que corren y otro en fila, el boleto de Paquetes dice «15 · clases te quedan · en 2 paquetes» sin
-  // «Después: …», y el menú, «18 · en 3 paquetes». La spec solo dibuja «Después» con un paquete en uso.
-  it.todo('DUDA: ¿el boleto con varios paquetes a la vez también lleva «Después: …» si hay otro en fila?');
-  // DUDA: con los dos en pausa hoy no puede reservar, pero el boleto y el menú dicen «15 · clases te quedan · en 2
-  // paquetes», sin copo ni «Sigue el…». La spec solo dice la pausa en el boleto con un paquete.
-  it.todo('DUDA: ¿qué dicen el boleto y el menú cuando todos los paquetes que corren están en pausa hoy?');
+  // DECIDIDO (2026-12-05): con dos que corren y otro en fila, el boleto de Paquetes también lleva «Después: …», con el
+  // mismo texto y orden que Mis clases (el que sigue según `followsId`, sin los ya gastados); el menú suma las tres.
+  it('con otro más en fila: el boleto con varios también dice «Después: Paquete 3 clases», como Mis clases', async () => {
+    await dosQueCorren();
+    await dar('3', EL25);
+    const v = await pantallas(EL25);
+    expect(v.boleto).toMatchObject({ big: 15, sub: 'en 2 paquetes', despues: 'Después: Paquete 3 clases' });
+    expect(v.tarjetas.flatMap((t) => t.despues.map((d) => d.titulo))).toEqual([v.boleto.despues]);
+    expect(v.tarjeta).toMatchObject({ big: 18, sub: 'en 3 paquetes' });
+  });
+  // DECIDIDO (2026-12-05): con todos los que corren en pausa hoy, el boleto y el menú dicen la pausa como con un solo
+  // paquete: el número apagado, el copo y «Sigue el…» (el día más próximo en que vuelve a poder usar uno).
+  it('los dos en pausa hoy: el boleto y el menú dicen la pausa, con «Sigue el…» del que vuelve primero', async () => {
+    const { a, b } = await dosQueCorren();
+    await pausar(a, '2026-11-25', '2026-11-28', EL25);
+    await pausar(b, '2026-11-25', '2026-11-30', EL25);
+    const v = await pantallas(EL25);
+    expect(v.boleto).toMatchObject({ big: 15, titulo: 'clases, en pausa', sub: 'en 2 paquetes', apagado: true, estado: { texto: 'En pausa · sigue el 29 nov', href: '/mis-clases' } });
+    expect(v.tarjeta).toEqual({ big: 15, title: 'clases, en pausa', sub: 'Sigue el 29 nov', acento: null, copo: true, apagado: true });
+    // Y de verdad: hoy no reserva; el 29, sí.
+    expect((await loadClase(db, await clase('2026-11-25', '19:00'), sofia, EL25))?.credit).toMatchObject({ kind: 'sin', reason: 'pausa' });
+    expect((await reservar('2026-11-29', EL25)).packageId).toBe(a);
+    // Si solo uno sigue en pausa (el otro la quitó), ya no.
+    const sinPausa = await pantallas(at('2026-11-29', '10:00'));
+    expect(sinPausa.boleto).toMatchObject({ titulo: 'clases te quedan', apagado: false, estado: null });
+  });
 });
 
 describe('cancelar', () => {
@@ -926,9 +946,20 @@ describe('cancelar', () => {
     expect((await reservar('2026-12-07', el2, '08:00')).packageId).toBe(a);
   });
 
-  // DUDA: en pausa y sin clases reservadas, Mis clases dice «No tienes clases reservadas. Cuando termine tu pausa
-  // podrás reservar.», sin botón. Pero ya puede reservar para los días de después de la pausa (el caso de arriba).
-  it.todo('DUDA: en pausa y sin clases, ¿Mis clases ofrece «Ver el horario» para reservar los días de después de la pausa?');
+  // DECIDIDO (2026-12-05): en pausa y sin clases reservadas, Mis clases ofrece «Ver el horario» y dice desde cuándo puede
+  // reservar (ya puede reservar los días de después de la pausa, el caso de arriba).
+  it('en pausa y sin clases: «Puedes reservar desde el domingo 6.» con «Ver el horario», y ese día sí reserva', async () => {
+    const a = await dar('12');
+    await pausar(a, '2026-12-01', '2026-12-05');
+    const el2 = at('2026-12-02', '10:00');
+    const v = await pantallas(el2);
+    expect(v.mis.proximas).toEqual([]);
+    expect(vacio(v.mis, v.today)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el domingo 6.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } });
+    // La misma fecha que el boleto y el menú («Sigue el 6 dic»).
+    expect(v.tarjeta).toMatchObject({ sub: 'Sigue el 6 dic' });
+    expect((await loadClase(db, await clase('2026-12-05'), sofia, el2))?.credit).toMatchObject({ kind: 'sin', reason: 'pausa' });
+    expect((await reservar('2026-12-06', el2)).packageId).toBe(a);
+  });
 
   it('cancela a tiempo su clase del día que vence el paquete: regresa, y Mis clases y el boleto dicen que vence hoy', async () => {
     const a = await dar('12');
@@ -1071,10 +1102,17 @@ describe('la fila en las tarjetas', () => {
     expect(v.tarjetas[0].despues.map((d) => d.titulo)).toEqual(['Después: Paquete 8 clases']);
   });
 
-  // DUDA: a 3 días de vencer y con otro en fila, el boleto de Paquetes dice «de 12 · vence en 3 días» en tierra;
-  // Mis clases no lo dice («Vence el 23 dic», sin reloj) ni llega el aviso, porque sus clases siguen con el otro
-  // (regla 1). La spec solo nombra a Mis clases y al aviso.
-  it.todo('DUDA: con otro paquete en fila, ¿el boleto de Paquetes deja de decir «vence en N días» en tierra, como Mis clases?');
+  // DECIDIDO (2026-12-05): con otro en fila, el boleto de Paquetes tampoco dice «vence en N días» en tierra (sus clases
+  // siguen con el otro, regla 1): dice la fecha, como Mis clases; el menú y Tu cuenta tampoco lo dicen.
+  it('a 3 días de vencer y con otro en fila: ni el boleto, ni el menú, ni Tu cuenta, ni Mis clases dicen «vence en…»', async () => {
+    const a = await dar('12');
+    await dar('3');
+    const v = await pantallas(at('2026-12-20', '10:00'));
+    expect(v.boleto).toMatchObject({ big: 12, sub: 'de 12 · vence 23 dic', acento: null, despues: 'Después: Paquete 3 clases' });
+    expect(v.tarjeta).toMatchObject({ big: 15, sub: 'en 2 paquetes', acento: null });
+    expect(v.cuenta).toEqual({ big: 15, title: 'clases te quedan', sub: 'vence 23 dic' });
+    expect(v.tarjetas[0]).toMatchObject({ id: a, sub: 'de 12 · Vence el 23 dic', urge: null });
+  });
 });
 
 describe('dudas que no son de una pantalla', () => {
