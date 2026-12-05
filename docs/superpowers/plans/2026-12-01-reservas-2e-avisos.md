@@ -4,7 +4,7 @@
 
 **Goal:** Que cada aviso que ya cae en la bandeja de la alumna (lo dejan las reglas del 2a) salga además por correo y al celular, según la tabla de la sección 7 de la spec y sus interruptores, sin repetirse y sin mandar lo que ya no sirve.
 
-**Architecture:** La bandeja (`student_notification`) es la fuente de verdad: cada aviso entra ahí en la misma transacción que lo causa, como ya hace el 2a. El 2e le agrega columnas de envío y un ciclo propio (`src/lib/avisos/`) que cada minuto, y unos segundos después de cada aviso nuevo, toma lo pendiente con `FOR UPDATE SKIP LOCKED`, decide por qué canal sale (la tabla de la spec y los interruptores), revisa que todavía sirva y lo manda por correo (el sistema de correos del 1) y por push web (`web-push`, llaves VAPID) a los aparatos de la alumna. Cada aparato va ligado a su sesión: al cerrarla, se borra. El service worker del 2b aprende a enseñar el aviso y a abrir su pantalla. Las pantallas (la campana, Tus avisos) esperan a Fable; aquí quedan sus funciones y acciones de servidor.
+**Architecture:** La bandeja (`student_notification`) es la fuente de verdad: cada aviso entra ahí en la misma transacción que lo causa, como ya hace el 2a. El 2e le agrega columnas de envío y un ciclo propio (`src/lib/avisos/`) que cada minuto, y unos segundos después de cada aviso nuevo, toma lo pendiente con `FOR UPDATE SKIP LOCKED`, decide por qué canal sale (la tabla de la spec y los interruptores), revisa que todavía sirva y lo manda por correo (el sistema de correos del 1) y por push web (`web-push`, llaves VAPID) a los aparatos de la alumna. Cada aparato va ligado a su sesión: al cerrarla, se borra. El service worker del 2b aprende a enseñar el aviso y a abrir su pantalla. Las pantallas (la campana, Tus avisos, Elegir qué me avisan y el ícono del aviso) son las tareas 17 a 20, con su dibujo cerrado (puestas al día el 2026-12-05).
 
 **Tech Stack:** Next.js 16, Drizzle (PGlite en pruebas, Postgres real en `test:pg`), Better Auth 1.7.25 (la sesión de la alumna), Vitest. Dependencias nuevas: `web-push` 3.6.7 y `@types/web-push` 3.6.4.
 
@@ -13,6 +13,8 @@
 **Investigación:** `..\..\research\tecnica\push-web-2026-12.md` (2026-12-01), sobre todo «Qué cambia para LÜMA». De ahí salen las lecturas 4 a 9.
 
 **Escrito el 2026-12-01 desde `reservas-2b` (2adab5a)**, porque el 2b aún no está unido a `reservas-2`. **Puesto al día el mismo día contra `reservas-2b` en `d275f23`** (con las tareas 12, 13 y 14 del 2b; unido a esta rama en `1a15b3f`): ver «Puesta al día contra el 2b», abajo. **Y otra vez contra `reservas-2` en `741374a`** (el 2b terminado, unido a esta rama en `49d4f7e`): lo único que tocó a este plan fue `a6fea72` (la caché de «Sin conexión» lleva el resumen de su página y el service worker solo atiende navegaciones `GET`); quedó en la lectura 16 y en la tarea 13. Se ejecuta con **C4** cumplido: usa el armazón, la sesión y el service worker del 2b (tareas 7, 12 y 14).
+
+**Tareas 17 a 20 puestas al día el 2026-12-05** con el dibujo cerrado (spec 2A en `7ee3b1e`): ver «Las pantallas: tareas 17 a 20», al final.
 
 **Revisado en agente aparte el 2026-12-01** (`luma\research\revisiones\plan-2e-avisos-2026-12-01.md`) **y corregido con las respuestas del usuario:** ver «Cambios tras la revisión», abajo. Qué avisos van por correo lo decidió el usuario el mismo día (lectura 18). El plan está listo para ejecutar las tareas 1 a 16.
 
@@ -83,7 +85,7 @@ Las tareas 1 a 16 están hechas en `reservas-2e-avisos`. El Step 1 de la 15 se h
 
 - ~~**2c, al unirse:** `pedirPermisoDeAvisos` llama a `saveAfterPermission` (Step 1 de la tarea 15).~~ Hecho el 2026-12-02 (`f044df1`, `b9afa7f`).
 - **Prueba a mano después de desplegar:** en iPhone con LÜMA en el inicio, que «Sí, avísame» deje el aparato guardado (entre el permiso y `subscribe()` queda una sola espera, `getSubscription()`, que la revisión de la tarea 5 ya aceptó).
-- **Fable:** las tareas 17 a 19, y un ícono en silueta de un solo color para el `badge` del aviso. Hoy usa `icono-192`, de color, y en Android sale un cuadro blanco.
+- ~~**Fable:** las tareas 17 a 19 y el ícono del `badge`.~~ Dibujados (2026-12-02 y 2026-12-04); son las tareas 17 a 20, puestas al día el 2026-12-05.
 - **2f:** tras «Cerrar en todos» o una sesión vencida, el número del ícono se queda viejo en el otro aparato. Además, iPad con Safari se presenta como Mac: `pushState` da `no-disponible` en lugar de `instalar`; hay que detectar `maxTouchPoints > 1`.
 - **2B (el panel):** «a quién no le llegó» con `email_result` y `push_result`. Los avisos de antes de la migración quedan entregados con los dos resultados en NULL: son «de antes de los envíos», no «no le llegó».
 - **Correo:** `resendDriver` (`src/lib/email/drivers.ts`) no tiene tiempo límite. Si se toca, conviene `AbortSignal.timeout(15_000)` o algo parecido.
@@ -129,7 +131,7 @@ Se comparó el plan con el código real del armazón (tarea 12, `b65b01c`), Tu c
   - `git log --format=%B reservas-2..HEAD | grep -ci claude` debe dar 0.
 - **Nada se sube:** ni a GitHub ni a `main`. Un push a `main` despliega y migra en Railway; se hace solo con el OK del usuario.
 - **Next.js 16:** antes de tocar un layout, una ruta o una acción de servidor, leer su guía en `node_modules/next/dist/docs/` (lo pide `AGENTS.md`). Las de este paquete: `01-app/02-guides/progressive-web-apps.md` (la parte de push), `01-app/03-api-reference/05-config/01-next-config-js/serverExternalPackages.md` y `01-app/03-api-reference/03-file-conventions/instrumentation.md`.
-- **Pruebas por tarea:** las suyas (`P test tests/<archivo>.test.ts`), más `P exec tsc --noEmit` y `P lint`. Las tareas 1 a 15 **no** usan el puerto 3100. Solo la 16 corre pruebas de navegador del 2b (puerto 3100), y antes de correrlas se le avisa al usuario.
+- **Pruebas por tarea:** las suyas (`P test tests/<archivo>.test.ts`), más `P exec tsc --noEmit` y `P lint`. Las tareas 1 a 15 no corren pruebas de navegador; la 16 las corrió con el puerto 3100 (ya hecha). **Las 17 a 20 usan `E2E_PORT=3104`** y se corren sin avisar al usuario (desde `535eecf` cada sesión tiene su puerto); «avisar al usuario» y «puerto 3100» ya no valen para ellas.
 - **Migraciones:** el plan no les pone número. Dice qué tablas y columnas entran; el archivo lo genera `P db:generate --name=reservas-2e-avisos` al ejecutar, con el número que toque.
 - **Datos de la alumna en el registro:** nada de su correo, su nombre ni el texto de un aviso va a `console.*`. Cuando falla algo, solo `errorSummary(err)` (`src/lib/alumna/safe-log.ts`).
 - **Textos:** en tú y sin palabras técnicas.
@@ -164,7 +166,7 @@ Si al unir a `reservas-2` otra rama ya unió una migración con el mismo número
 - Después de la 9: la 10 y la 11.
 - La 12 necesita la 3, la 4 y la 5.
 - La 14 necesita la 12 y la 13. Siguen la 15 y la 16.
-- Las 17, 18 y 19 son **pendientes de Fable**: no se ejecutan con C4 ni cuentan para C7. Cada una espera su dibujo; la 19 la ejecuta el 2f-cierre.
+- Las 17 a 20 (pantallas, dibujo cerrado) van en fila: 17, 18, 19 y 20 (la 20 puede ir antes). La 17 espera que el 2d esté unido; la 19 la ejecuta el 2f-cierre. No cuentan para C7.
 
 Si se hacen a la vez, cada una en su worktree (`r-2e-<algo>`), como enseñó el 2b: en el mismo worktree, `tsc` de un agente ve los archivos a medias del otro.
 
@@ -188,13 +190,13 @@ Si se hacen a la vez, cada una en su worktree (`r-2e-<algo>`), como enseñó el 
 | En el navegador: el estado de este aparato, guardarlo y ponerse al día al abrir la app | 14 |
 | «Sí, avísame» (2c) guarda el aparato | 15 |
 | Generar las llaves, README, `.env.example`, dudas para las dueñas y revisión completa | 16 |
-| La campana (**pendiente de Fable**) | 17 |
-| Tus avisos y el renglón «Avisos» de `MENU` (**pendiente de Fable**) | 18 |
-| «Elegir qué me avisan», los interruptores (**pendiente de Fable**; la ejecuta el 2f-cierre) | 19 |
+| Abrir la bandeja (con la oferta en pie) y la campana en las cuatro pestañas; la bandeja de computadora | 17 |
+| Tus avisos (celular) y la página de avisos de computadora | 18 |
+| «Elegir qué me avisan» con «En la app» por aparato y el renglón «Avisos» de `MENU` (la ejecuta el 2f-cierre) | 19 |
+| El ícono del aviso (`badge`) | 20 |
 
 **No entra en este plan:**
 
-- **Ejecutar las pantallas:** las tareas 17, 18 y 19 dejan escrito qué usan y dónde van, pero esperan su dibujo (`PENDIENTES-FABLE.md`).
 - Las pantallas de la lista de espera (2e-espera).
 - WhatsApp y «Novedades del estudio» (4).
 - En el panel, a quién no le llegó un aviso (2B): las columnas `email_result` y `push_result` quedan listas para eso.
@@ -291,6 +293,11 @@ No se renombran sin avisar.
 | `saveDeviceAction`, `removeDeviceAction`, `savePrefsAction`, `markNoticeReadAction`, `markAllNoticesReadAction`, `pushKeyAction` | `src/app/alumna/_acciones/avisos.ts` | Acciones de servidor | Pantallas del 2c, 2f y Fable |
 | `pushState()`, `browserEnv()`, `saveThisDevice()`, `saveAfterPermission()`, `syncOnOpen()`, `readyRegistration()`, `rememberPushKey()`, `knownPushKey()`, `rememberRegistration()`, `setBadge()` | `src/components/alumna/avisos/push-cliente.ts` | Los avisos en este aparato | 2c («Sí, avísame»), 2f-cierre (interruptor «En la app»), 2f-cuenta (instalar), Tus avisos (Fable) |
 | `PushSync` | `src/components/alumna/avisos/push-sync.tsx` | Pone al día el aparato y el número del ícono al abrir | El layout de `(app)` |
+| `abrirBandeja()`, `BandejaItem`, `BandejaVista` | `src/lib/avisos/bandeja.ts` | La bandeja como la ve la pantalla, con la oferta en pie | Tarea 17 |
+| `abrirAvisosAction` | `src/app/alumna/_acciones/avisos.ts` | Abrir la bandeja desde el navegador | La campana, Tus avisos |
+| `filaApp()`, `FilaApp` | `src/lib/avisos/fila-app.ts` | «En la app»: la cuenta y este aparato | Elegir qué me avisan (2f-cierre) |
+| `AvisosProvider`, `useAvisos()` | `src/components/alumna/avisos/avisos-contexto.tsx` | El número de la campana | La campana, la bandeja |
+| `CabeceraCel` | `src/components/alumna/cabecera-cel.tsx` | LÜMA y la campana arriba en celular | Reservar, Mis clases, Paquetes, Cuenta |
 | `kickDelivery()` | `src/lib/avisos/empujon.ts` | Pide un envío en unos segundos | `notifyStudent` |
 | `studentNotification.emailResult`, `.pushResult` | `src/db/schema/booking.ts` | Cómo salió cada aviso | La 2B («a quién no le llegó») |
 
@@ -3965,67 +3972,1267 @@ git commit -m "Avisos: generar las llaves, README y las horas de los avisos en l
   4. **Cerrar sesión** en el iPhone: el siguiente aviso ya no llega a ese teléfono y el número del ícono se quita.
   5. **«Sin conexión» sigue igual** con el service worker nuevo: en modo avión, abrir LÜMA desde el inicio.
 
-## Las pantallas: tareas 17, 18 y 19 (pendientes de Fable)
+## Las pantallas: tareas 17 a 20 (dibujo cerrado; puestas al día el 2026-12-05)
 
-**No se ejecutan con este plan ni cuentan para C7.** Ninguna está redibujada con la línea de la web (`PENDIENTES-FABLE.md`, en `research\diseno-ui-ux\alumna-linea-web-2026-11-28`). Cuando Fable entregue su dibujo, se completa la tarea con él (textos, medidas y pruebas exactas) y se ejecuta. Lo que sigue es lo que ya deja el servidor y el 2b, dónde va y qué debe probarse. Antes de diseñar o programar cualquiera: la línea de dirección y las reglas de diseño del proyecto (sin cajas ni pastillas rellenas de color para avisar).
+**El dibujo está en tres lugares** (`luma\research\diseno-ui-ux\alumna-compartidas-2026-12-01`):
 
-### Task 17: La campana — pendiente de Fable
+- **La campana y la bandeja (celular y computadora), Tus avisos y Elegir en celular:** `ELECCIONES-1.md` a `ELECCIONES-4.md` y las secciones C y D de `CORRECCIONES-CODIGO.md`. Se ve con `node <ruta absoluta>\herramientas\arma.cjs b4` → `_local-r4-compartidas.html`. Las piezas: `campana`, `insig`, `avisosDe`, `avFila`, `bandeja`, `temasAv`, `swLista` en `fuente\mas-comp.js`; `campB`, `panelAv` y `ponCamp` en `fuente\mas-comp2.js`; la campana en las cuatro cabeceras de celular en `fuente\mas-comp3.js` (`campCelTodas`).
+- **Lo que faltaba (computadora, estados, el ícono):** `ELECCIONES-2F.md` y la sección I de `CORRECCIONES-CODIGO.md`, puntos I1 a I5 e I14 (D-28). Se ve con `node <ruta absoluta>\herramientas\arma.cjs f1` → `_local-2f-pantallas.html`, grupos F (`avpc-a`, `camp-pc`), G (`elegir-cel`, `avisos-cel`) y H (`badge`). Las piezas: `canalesF`, `elegirF`, `bandejaF`, `PINTA.avpc`, `PINTA.camp2f`, `PINTA.avcel2f`, `PINTA.elg2f` y `F_SIL` en `fuente\mas-2f.js`.
+- **Los valores** (espacios, tamaños, colores, letras) se toman del CSS: `fuente\mas-comp.css` (`.camp`, `.nb`, `.av-*`, `.sw`, `.sw-l`, `.av-panel`, `.avp-*`), `fuente\mas-comp2.css` (`.camp.on`, `.av-panel.de-fila`, `.con-rail`), `fuente\mas-2f.css` (bloque «avisos»: `.f2-sub`, `.sw.ocup`, `.f2-st`, `.f2-nn`, `.f2-avk`, `.f2-ave`) y la línea (`..\alumna-linea-web-2026-11-28\linea.css`: `.tj`, `.nota`, `.et`, `.e-ico` en `fuente\mas.css`). Si un valor de este plan no coincide con el CSS, manda el CSS.
 
-**Referencia de hoy:** `cuenta` (`cel2`) en celular. En computadora la decide la primera pasada de pantallas compartidas de Fable.
+**Lo que cambió respecto a lo que decían estas tareas** (spec 2A al día en `7ee3b1e`, aprobada por el usuario el 2026-12-05):
 
-**Lo que ya está:**
-- `unreadCount()` (tarea 4). El layout de `(app)` ya lee `unread` una vez por carga (tarea 14): se pasa el mismo número, sin otra consulta.
-- El hueco `bell` de `AlumnaShell` (tarea 12 del 2b): se pinta dentro de la columna del contenido (`relative`), arriba de `<main>`, en todas las pantallas con cuenta y en los dos tamaños. Si Fable la pone solo en el encabezado de Tu cuenta (celular), va en `src/app/alumna/(app)/cuenta/page.tsx` y `bell` queda solo para computadora (`hidden lg:…`).
+- **I1:** «Avisos» de Tu cuenta lleva a Elegir qué me avisan (`/cuenta/avisos`), no a la bandeja. Por eso **el renglón de `MENU` va en la tarea 19**, que es la que crea esa página; la 18 ya no lo toca.
+- **I2:** en computadora, una sola página (bandeja al centro, «Qué te avisamos» a la derecha). **`/avisos` y `/cuenta/avisos` enseñan esa misma página en computadora**, sin redirección. En celular siguen siendo dos páginas. Abrir la bandeja marca como vistos: en computadora siempre; en celular, solo `/avisos`.
+- **La campana va en las cuatro cabeceras de celular** (tercera vuelta), no solo en Tu cuenta; el punto de nuevos va en la campana, no en la pestaña Cuenta. En computadora va al final del renglón del título («junto a Por día / Semana») y abre la bandeja ahí mismo.
+- **I5:** la bandeja carga en el navegador (una acción de servidor), con «cargando» (nada el primer segundo, después el esqueleto) y «No pudimos cargar tus avisos.» con «Reintentar», en los tres lugares.
+- **I4:** «En la app» es de la cuenta (`student_notification_pref.app`); el permiso es de cada aparato (`pushState()`). El servidor ya los distingue y no cambia: al mandar, el push solo sale con el interruptor prendido **y** un aparato guardado; si no, `sin_aparato` y correo de respaldo. Lo nuevo es una función pura que junta los dos para la pantalla (`filaApp`, tarea 19).
+- **La bandeja trae la oferta en pie:** «Se liberó tu lugar» con la oferta vigente dice «Te quedan N min para tomarlo» y, en la página (no en la campana), «Tomar mi lugar», que abre la clase (la ventana de la oferta es del 2e-espera). El dato sale de `deliverableUntil` (tarea 8), sin consulta nueva.
 
-**Files (según el dibujo):**
-- Create: `src/components/alumna/avisos/campana.tsx`
-- Modify: `src/app/alumna/(app)/layout.tsx` (`<AlumnaShell … bell={<Campana unread={unread} />}>`) y, si toca, `src/app/alumna/(app)/cuenta/page.tsx`
-- Test: `tests/e2e/avisos.alumna.ts` (no confundir con `tests/e2e/avisos.spec.ts`, que es del panel)
+**Orden y modelos.** 17 → 18 → 19 → 20, en fila (17 y 18 comparten `bandeja.tsx`; 18 y 19, `avisos-pagina.tsx`). La 20 no depende de nada y puede ir antes. Todas con **Opus, high**: servidor y pantallas (CLAUDE.md, «Modelos y esfuerzo», cambio del 2026-12-04); pruebas y README pueden ir con Sonnet, medium. Cada tarea se revisa contra la spec en agente aparte (Opus, high). **La 19 la ejecuta el 2f-cierre**, con este plan.
 
-- [ ] **Step 1:** con el dibujo, la prueba de navegador que falla: la campana lleva a `/avisos`; su nombre accesible es «Avisos» y suma «, N nuevos» si hay; sin avisos nuevos no enseña número. Para la prueba, `scripts/e2e-prepare.ts` le deja a Sofía dos avisos sin leer.
-- [ ] **Step 2:** la campana, con lo que diga el dibujo.
-- [ ] **Step 3:** avisar al usuario (puerto 3100), correr `avisos armazon cuenta` en los tres proyectos de la alumna, `tsc` y `lint`; commit «Avisos: la campana».
+**Antes de la tarea 17:** el 2d (Mis clases) debe estar unido a `reservas-2`: la 17 pone la campana en su cabecera. Si no está, hacer la 17 sin Mis clases y anotarlo en «Avance» para sumarla al unirse.
 
-### Task 18: Tus avisos y su renglón en el menú — pendiente de Fable
+**Puerto.** Las pruebas de navegador de estas tareas van con **`E2E_PORT=3104`** (`535eecf`: cada sesión usa el suyo). Se corren sin avisar al usuario. Donde otra parte de este plan diga «puerto 3100» o «avisar al usuario», ya no vale.
 
-**Referencia de hoy:** `avisos11` y `avisos11-vistos` (`cel2`), `campana` (`app`) y la spec, sección 5: «2 nuevos» o «Al día», las secciones Nuevos y Antes, la ✕ donde estaba la campana y «Elegir qué me avisan» abajo.
+**Comprobación visual** (cada tarea de pantalla, antes de pedir su revisión): captura a 390 y a 1280 px de la app (con `E2E_PORT=3104`) junto a la pantalla del dibujo (`_local-r4-compartidas.html` o `_local-2f-pantallas.html`, abriendo la pantalla que diga la tarea), y los valores del CSS de arriba. Las pruebas en verde no bastan.
 
-**Lo que ya está:**
-- `listInbox()` (leído o no, lo más nuevo primero) y `unreadCount()` (tarea 4); `markNoticeReadAction` y `markAllNoticesReadAction` (tarea 12); `setBadge()` (tarea 14).
-- `/avisos` ya es de la sección Cuenta (`ACCOUNT_NAV.also`, 2b): la barra de abajo marca Cuenta sin tocar nada.
-- `MENU` empieza vacío (2b); este paquete agrega el renglón.
+**Cruces con otras sesiones:**
 
-**Files (según el dibujo):**
-- Create: `src/app/alumna/(app)/avisos/page.tsx` (con `requireAlumna()` y `AppColumns`) y su pieza de navegador en `src/components/alumna/avisos/`
-- Modify: `src/lib/alumna/menu.ts` (`MENU`), `tests/alumna-menu.test.ts`, `tests/e2e/avisos.alumna.ts`
+- **2f-cuenta** (`reservas-2f`): sus tareas 11, 13, 14 y 15 agregan renglones a `MENU` en `src/lib/alumna/menu.ts` (`datos` grupo `tu` orden 10; `instalar`, `escribenos` y `politicas` en `ayuda`, órdenes 10, 20 y 30). La 19 de aquí **agrega** el de Avisos (grupo `tu`, orden 20) sin quitar ninguno. Su tarea 15 cambia `src/app/alumna/(app)/cuenta/page.tsx`, igual que la 17 (una línea: la cabecera). Su spec cambia renglones pegados a los de `7ee3b1e`: al unir la segunda, conservar lo de las dos. Si para la 19 ya está unida su cabecera con «regresar» (`src/components/alumna/cuenta/cabeza.tsx`), usarla en lugar de la de la tarea 19.
+- **2d** (`reservas-2d`): la 17 cambia la cabecera de `src/app/alumna/(app)/mis-clases/page.tsx` (una línea, el `<Marca className="lg:hidden" />`) y su renglón del título (la campana al final).
+- **2e-espera:** «Tomar mi lugar» de la bandeja solo lleva al `href` del aviso (`/clase/<id>`); tomar el lugar es suyo.
 
-- [ ] **Step 1: El renglón.** En `MENU`: `{ id: 'avisos', group: 'tu', href: '/avisos', title: 'Avisos', detail: <el del dibujo>, icon: Bell, order: <el del dibujo> }`. En `tests/alumna-menu.test.ts`, que sale en Tu cuenta (grupo «Tú») y en el menú de computadora. Si el dibujo le cambia el nombre, cambiar también el «Tu cuenta › Avisos» del pie del correo (`noticeEmail`, tarea 7).
-- [ ] **Step 2: La pantalla.** El servidor la arma con `listInbox()` **antes** de marcar nada, para que «Nuevos» enseñe lo que no había visto. Ya en el navegador:
-  - `markAllNoticesReadAction()`, después `setBadge(0)` y `router.refresh()`: el número de la campana lo leyó el layout al cargar y no baja solo;
-  - tocar un aviso lleva a su `href` y, si no estaba visto, `markNoticeReadAction(id)`;
-  - sin avisos: el estado vacío del dibujo.
-- [ ] **Step 3:** la prueba de navegador: con dos avisos sin leer, «2 nuevos»; al volver, «Al día» y la campana sin número; tocar un aviso abre su pantalla. Avisar al usuario (puerto 3100) y correr `avisos armazon cuenta`, `tsc` y `lint`; commit «Avisos: Tus avisos y su renglón en el menú».
+---
 
-### Task 19: Elegir qué me avisan — pendiente de Fable, la ejecuta el 2f-cierre
+### Task 17: La bandeja en el servidor y la campana
 
-Es la pantalla de **C7** (2f-cierre). Aquí queda lo que debe usar; su plan la escribe con el dibujo.
+**Files:**
+- Create: `src/lib/avisos/bandeja-vista.ts`, `src/components/alumna/avisos/avisos-contexto.tsx`, `src/components/alumna/avisos/bandeja.tsx`, `src/components/alumna/avisos/campana.tsx`, `src/components/alumna/cabecera-cel.tsx`, `tests/avisos-bandeja-vista.test.ts`, `tests/e2e/avisos.alumna.ts` (no confundir con `tests/e2e/avisos.spec.ts`, que es del panel)
+- Modify: `src/lib/avisos/bandeja.ts`, `src/app/alumna/_acciones/avisos.ts`, `src/app/alumna/(app)/layout.tsx`, `src/app/alumna/(app)/horario-con-cuenta.tsx`, `src/app/alumna/(app)/paquetes/page.tsx`, `src/app/alumna/(app)/cuenta/page.tsx`, `src/app/alumna/(app)/mis-clases/page.tsx` (si el 2d ya está unido), `src/components/alumna/horario/horario-view.tsx` (el renglón del título de computadora), `src/app/alumna/alumna.css`, `scripts/e2e-prepare.ts`, `tests/avisos-bandeja.test.ts`, `tests/alumna-avisos-acciones.test.ts`
 
-**Lo que ya está:** `getPrefs()` y `savePrefsAction()` (devuelve cómo quedaron todos), `pushState()`, `browserEnv()`, `readyRegistration()`, `knownPushKey()`, `saveThisDevice()` y `saveAfterPermission()`.
+- [ ] **Step 1: La prueba de las funciones de la vista.** `tests/avisos-bandeja-vista.test.ts`:
 
-**Lo que debe hacer** (spec, sección 7; investigación, punto 5):
-- **Por dónde:** Correo y En la app. **De qué:** Recordatorio de tu clase, Se liberó un lugar y Tu paquete está por vencer. Con los dos canales apagados, decir que los avisos solo quedan en la campana.
-- **«En la app», según `pushState()`:**
-  - `activo` o `preguntar`: el interruptor. Al encenderlo, dentro del mismo toque: `Notification.requestPermission()`, después `saveAfterPermission({ key: pushKeyAction, save: saveDeviceAction, remove: removeDeviceAction })` (sin esperas entre el permiso y la suscripción: Safari) y `savePrefsAction({ app: true })`. Al apagarlo, `savePrefsAction({ app: false })`: los aparatos se quedan, porque el canal es de la alumna y no del aparato.
-  - `instalar` (iPhone o iPad sin LÜMA en su inicio): en lugar del interruptor, «Instala LÜMA en tu inicio para recibirlos», con liga a «Pon LÜMA en tu inicio» (2f-cuenta).
-  - `bloqueado`: cómo activarlo en los ajustes del teléfono.
-  - `no-disponible`: que en este navegador llegan por correo.
-- Escuchar `navigator.permissions.query({ name: 'notifications' })` y su `onchange` para no enseñar un estado viejo.
-- **La ruta** es `/cuenta/avisos`, la de la spec (sección 5), salvo que el dibujo diga otra; bajo `/cuenta` la barra sigue marcando Cuenta.
+```ts
+import { describe, expect, it } from 'vitest';
+import { cuandoLlego, iconoDe, quedaParaTomarlo } from '@/lib/avisos/bandeja-vista';
+
+// Cancún no cambia de horario: UTC−5.
+const NOW = new Date('2026-11-30T12:12:00Z'); // lunes 30 nov, 7:12 AM en Cancún
+
+describe('cuándo llegó', () => {
+  it('ahora, minutos, horas, ayer, la semana y lo de antes', () => {
+    expect(cuandoLlego(new Date('2026-11-30T12:11:40Z'), NOW)).toBe('Ahora');
+    expect(cuandoLlego(new Date('2026-11-30T12:09:00Z'), NOW)).toBe('Hace 3 min');
+    expect(cuandoLlego(new Date('2026-11-30T06:30:00Z'), NOW)).toBe('Hace 5 h'); // 1:30 AM del mismo día
+    expect(cuandoLlego(new Date('2026-11-30T04:00:00Z'), NOW)).toBe('Ayer'); // domingo 29, 11:00 PM
+    expect(cuandoLlego(new Date('2026-11-28T15:00:00Z'), NOW)).toBe('Sáb 28');
+    expect(cuandoLlego(new Date('2026-11-24T15:00:00Z'), NOW)).toBe('Mar 24'); // 6 días
+    expect(cuandoLlego(new Date('2026-11-23T15:00:00Z'), NOW)).toBe('23 nov'); // 7 días o más
+    expect(cuandoLlego(new Date('2026-10-03T15:00:00Z'), NOW)).toBe('3 oct');
+  });
+});
+
+describe('el ícono de cada aviso', () => {
+  it('uno por tipo; lo desconocido, la campana', () => {
+    expect(iconoDe('recordatorio')).toBe('reloj');
+    expect(iconoDe('lugar_liberado')).toBe('boleto');
+    expect(iconoDe('lugar_para_todas')).toBe('boleto');
+    expect(iconoDe('tiempo_acabado')).toBe('reloj');
+    expect(iconoDe('clase_cancelada')).toBe('cal');
+    expect(iconoDe('reserva_hecha')).toBe('check');
+    expect(iconoDe('reserva_cambiada')).toBe('check');
+    expect(iconoDe('pausa_aceptada')).toBe('copo');
+    expect(iconoDe('pausa_no_aceptada')).toBe('copo');
+    expect(iconoDe('paquete_vence')).toBe('capas');
+    expect(iconoDe('pocas_clases')).toBe('capas');
+    expect(iconoDe('meta')).toBe('estrella');
+    expect(iconoDe('otro')).toBe('campana');
+  });
+});
+
+describe('cuánto le queda a la oferta', () => {
+  it('en minutos hacia arriba; sin oferta o ya vencida, nada', () => {
+    expect(quedaParaTomarlo(new Date('2026-11-30T12:39:00Z'), NOW)).toBe('Te quedan 27 min para tomarlo');
+    expect(quedaParaTomarlo(new Date('2026-11-30T12:12:30Z'), NOW)).toBe('Te queda 1 min para tomarlo');
+    expect(quedaParaTomarlo(new Date('2026-11-30T12:12:00Z'), NOW)).toBeNull();
+    expect(quedaParaTomarlo(null, NOW)).toBeNull();
+  });
+});
+```
+
+- [ ] **Step 2:** `P test tests/avisos-bandeja-vista.test.ts` → FAIL (el archivo no existe).
+
+- [ ] **Step 3: Las funciones.** `src/lib/avisos/bandeja-vista.ts` (sin base ni navegador: lo usan el servidor y la pantalla):
+
+```ts
+import { MONTHS, daysBetween, studioDate, weekdayOf } from '@/lib/booking/time';
+
+const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+/** «Ahora», «Hace 3 min», «Hace 5 h» (el mismo día), «Ayer», «Sáb 28» (menos de 7 días) o «3 oct» (`avisosDe` del diseño). */
+export function cuandoLlego(at: Date, now: Date): string {
+  const min = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  const dia = studioDate(at);
+  const dias = daysBetween(dia, studioDate(now));
+  if (dias === 0) return min < 1 ? 'Ahora' : min < 60 ? `Hace ${min} min` : `Hace ${Math.floor(min / 60)} h`;
+  if (dias === 1) return 'Ayer';
+  const [, m, d] = dia.split('-').map(Number);
+  return dias < 7 ? `${DIAS_CORTOS[weekdayOf(dia)]} ${d}` : `${d} ${MONTHS[m - 1]}`;
+}
+
+export type IconoAviso = 'reloj' | 'boleto' | 'cal' | 'check' | 'copo' | 'capas' | 'estrella' | 'campana';
+
+const ICONOS: Record<string, IconoAviso> = {
+  recordatorio: 'reloj',
+  lugar_liberado: 'boleto',
+  lugar_para_todas: 'boleto',
+  tiempo_acabado: 'reloj',
+  clase_cancelada: 'cal',
+  reserva_hecha: 'check',
+  reserva_cambiada: 'check',
+  pausa_aceptada: 'copo',
+  pausa_no_aceptada: 'copo',
+  paquete_vence: 'capas',
+  pocas_clases: 'capas',
+  meta: 'estrella',
+};
+
+/** El ícono de línea de cada aviso (`avFila` con `iconF: 'punto'`). */
+export const iconoDe = (kind: string): IconoAviso => ICONOS[kind] ?? 'campana';
+
+/** «Te quedan 27 min para tomarlo» mientras la oferta siga en pie (minutos hacia arriba). */
+export function quedaParaTomarlo(hasta: Date | null, now: Date): string | null {
+  if (!hasta) return null;
+  const ms = hasta.getTime() - now.getTime();
+  if (ms <= 0) return null;
+  const min = Math.ceil(ms / 60_000);
+  return min === 1 ? 'Te queda 1 min para tomarlo' : `Te quedan ${min} min para tomarlo`;
+}
+```
+
+Confirmar antes que `daysBetween(from, to)` de `src/lib/booking/time.ts` da `to − from` en días (su prueba está en `tests/booking-time.test.ts`); si es al revés, cambiar el orden de los argumentos, no la prueba.
+
+- [ ] **Step 4:** `P test tests/avisos-bandeja-vista.test.ts` → PASS.
+
+- [ ] **Step 5: Abrir la bandeja (servidor), la prueba.** En `tests/avisos-bandeja.test.ts`, sumar a la importación `abrirBandeja` y, del archivo `tests/avisos-vigencia.test.ts`, el mismo armado de la lista de espera (`makeClass`, `fillClass`, `joinWaitlist`, `waitlistEntry`, `at`, `alumna`, `studio`; copiar sus importaciones y su `beforeEach`). Agregar:
+
+```ts
+describe('abrir la bandeja', () => {
+  it('trae la lista como estaba y, si se pide, la marca vista', async () => {
+    await aviso(sofia, 'a', 30);
+    await aviso(sofia, 'b', 10);
+    const vista = await abrirBandeja(db, sofia, NOW, { marcar: true });
+    expect(vista.items.map((i) => [i.title, i.read])).toEqual([['Aviso b', false], ['Aviso a', false]]);
+    expect(vista.nuevos).toBe(2);
+    expect(await unreadCount(db, sofia)).toBe(0);
+    const otra = await abrirBandeja(db, sofia, NOW, { marcar: false });
+    expect(otra.nuevos).toBe(0);
+  });
+
+  it('sin marcar no cambia nada', async () => {
+    await aviso(sofia, 'a', 30);
+    await abrirBandeja(db, sofia, NOW, { marcar: false });
+    expect(await unreadCount(db, sofia)).toBe(1);
+  });
+
+  it('«Se liberó tu lugar» trae hasta cuándo, solo con la oferta en pie', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const vence = at('2026-11-23', '10:30');
+    await db.update(waitlistEntry).set({ status: 'ofrecida', offeredAt: NOW, offerExpiresAt: vence }).where(eq(waitlistEntry.id, entryId));
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: `/clase/${cls}`, dedupeKey: `liberado:${entryId}:${NOW.getTime()}`, createdAt: NOW });
+    expect((await abrirBandeja(db, sofia, NOW, { marcar: false })).items[0].ofertaHasta).toEqual(vence);
+    await db.update(waitlistEntry).set({ status: 'aceptada' }).where(eq(waitlistEntry.id, entryId));
+    expect((await abrirBandeja(db, sofia, NOW, { marcar: false })).items[0].ofertaHasta).toBeNull();
+  });
+});
+```
+
+En `tests/alumna-avisos-acciones.test.ts`, con el mismo armado que sus pruebas de `markAllNoticesReadAction`: `abrirAvisosAction({ marcar: true })` devuelve `{ ok: true, value: { items, nuevos } }` y deja `unreadCount` en 0; con `{ marcar: 'sí' }` (no booleano) marca como `false`; sin sesión, el error de sesión de `runAlumnaAction`.
+
+- [ ] **Step 6:** `P test tests/avisos-bandeja.test.ts tests/alumna-avisos-acciones.test.ts` → FAIL.
+
+- [ ] **Step 7: `abrirBandeja` y su acción.** En `src/lib/avisos/bandeja.ts` (importar `deliverableUntil` de `./vigencia`; `vigencia.ts` no importa `bandeja.ts`, así que no hay ciclo):
+
+```ts
+export type BandejaItem = InboxItem & { ofertaHasta: Date | null };
+export type BandejaVista = { items: BandejaItem[]; nuevos: number };
+
+/**
+ * Lo que enseña la bandeja (la campana, Tus avisos y la página de computadora): la lista **como estaba** (con «Nuevos»)
+ * y, si `marcar`, todo queda visto en ese momento. «Se liberó tu lugar» trae hasta cuándo sirve la oferta.
+ */
+export async function abrirBandeja(db: DbOrTx, studentId: string, now: Date, { marcar }: { marcar: boolean }): Promise<BandejaVista> {
+  const rows = await db
+    .select()
+    .from(studentNotification)
+    .where(eq(studentNotification.studentId, studentId))
+    .orderBy(desc(studentNotification.createdAt), desc(studentNotification.id))
+    .limit(50);
+  const items = await Promise.all(
+    rows.map(async (r) => ({
+      id: r.id,
+      kind: r.kind,
+      title: r.title,
+      body: r.body,
+      href: r.href,
+      read: r.readAt !== null,
+      createdAt: r.createdAt,
+      ofertaHasta: r.kind === 'lugar_liberado' && r.readAt === null ? await deliverableUntil(db, r, now) : null,
+    })),
+  );
+  if (marcar) await markAllRead(db, studentId, now);
+  return { items, nuevos: items.filter((i) => !i.read).length };
+}
+```
+
+(Solo la oferta **sin ver** lleva el contador: es la de «Nuevos». Una oferta ya vista que siga en pie la enseña Reservar y la clase, del 2e-espera.)
+
+En `src/app/alumna/_acciones/avisos.ts`:
+
+```ts
+/** La bandeja (campana, Tus avisos, página de computadora). `marcar`: la está viendo, todo queda visto. */
+export async function abrirAvisosAction(opts: unknown): Promise<ActionResult<BandejaVista>> {
+  const marcar = typeof opts === 'object' && opts !== null && (opts as { marcar?: unknown }).marcar === true;
+  return runAlumnaAction((alumna) => abrirBandeja(db, alumna.id, new Date(), { marcar }));
+}
+```
+
+(importar `abrirBandeja` y el tipo `BandejaVista`). Sumar `abrirBandeja`, `abrirAvisosAction` y `BandejaVista` a «Nombres que usan los paquetes siguientes».
+
+- [ ] **Step 8:** `P test tests/avisos-bandeja.test.ts tests/alumna-avisos-acciones.test.ts tests/avisos-bandeja-vista.test.ts` → PASS. `P exec tsc --noEmit`. Commit: «Avisos: abrir la bandeja con la oferta en pie y lo que la pantalla escribe».
+
+- [ ] **Step 9: El número de nuevos, compartido.** `src/components/alumna/avisos/avisos-contexto.tsx`:
+
+```tsx
+'use client';
+
+import { createContext, useContext, useState } from 'react';
+
+type Ctx = { unread: number; setUnread: (n: number) => void };
+const AvisosCtx = createContext<Ctx>({ unread: 0, setUnread: () => undefined });
+
+/** El número de la campana: lo lee el layout en cada carga; al abrir la bandeja baja a 0 sin recargar. */
+export function AvisosProvider({ unread, children }: { unread: number; children: React.ReactNode }) {
+  const [n, setN] = useState(unread);
+  const [visto, setVisto] = useState(unread);
+  // Una carga nueva del layout (otra página) trae el número del servidor.
+  if (visto !== unread) {
+    setVisto(unread);
+    setN(unread);
+  }
+  return <AvisosCtx.Provider value={{ unread: n, setUnread: setN }}>{children}</AvisosCtx.Provider>;
+}
+
+export const useAvisos = () => useContext(AvisosCtx);
+```
+
+En `src/app/alumna/(app)/layout.tsx`, envolver el `<AlumnaShell …>` en `<AvisosProvider unread={unread}>` (el `PushSync` se queda como está) y borrar del comentario «y `bell` (la campana, 2e)»: la campana no va por el hueco. En `src/components/alumna/shell.tsx`, quitar la prop `bell` y su `{bell}` (nadie la usa; revisar con `grep -rn "bell=" src`).
+
+- [ ] **Step 10: La bandeja (navegador).** `src/components/alumna/avisos/bandeja.tsx`. Lo que pinta, del dibujo (`bandeja`, `avFila` con `iconF: 'punto'`, `bandejaF`):
+  - **Lista:** «Nuevos» y «Antes» (si no hay nuevos, «Ya los viste»), cada una con `ET`; en la página van en tarjeta blanca (`.av-l.tj`: padding 2px 16px), en la campana sin tarjeta (`corto`). Cada aviso es un `<Link href={item.href}>` (`.av-b`: flex, gap 12, padding 14px 0, alineado arriba), con línea fina arriba salvo el primero (`.av-f`). El ícono de línea de 20 px en una caja de 24 (`.av-i.li`), con el punto tierra de 8 px arriba a la derecha (`.nb.pt`: top −3, right −4, aro de 2 px del color de la tarjeta) si es nuevo. Título (`font-medium`, `font-semibold` si es nuevo), texto (`text-sm text-(--a-txt2)`), y a la derecha cuándo (`cuandoLlego`, 12 px, sin cortar, padding-top 3). Con oferta en pie, bajo el texto, el reloj de 14 px y `quedaParaTomarlo` en tierra (`.av-u`: `text-em font-medium`, gap 5), puesto al día cada 30 s; en la página (no `corto`), abajo «Tomar mi lugar» (`AButton` chico, `href` del aviso; `.av-acc`: padding 0 0 14px 36px).
+  - **Ninguno:** el círculo de 56 px con la campana (`.e-ico`), «Aquí llegan tus avisos.» y «Te avisamos de tus clases, de tu lugar en la lista de espera y de tu paquete.» (`.av-vacio`: centrado, gap 8, padding 40px 16px; en la campana 24px 8px).
+  - **Cargando:** nada el primer segundo; después, `aria-busy`, «Cargando tus avisos…» solo para el lector y tres renglones de esqueleto (círculo de 36 y dos barras: 160/190/140 × 14 y 210/170/230 × 10; `.f2-sk`: `rgba(44,44,44,.09)`, redondeado, late 1.2 s y quieto con `motion-reduce`), en tarjeta blanca en la página y sin tarjeta en la campana (`.f2-avk`).
+  - **Error:** `role="alert"`, el círculo con el ícono de sin red (`WifiOff`), «No pudimos cargar tus avisos.» (medio), «Revisa tu internet y vuelve a intentar.» (`text-sm`, gris) y «Reintentar» (`AButton variant="outline" size="sm"`, 12 px arriba), que vuelve a pedir.
+
+```tsx
+'use client';
+
+import { Bell, CalendarDays, Check, Clock, Layers, Snowflake, Star, Ticket, WifiOff, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { abrirAvisosAction } from '@/app/alumna/_acciones/avisos';
+import { setBadge } from '@/components/alumna/avisos/push-cliente';
+import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
+import { AButton, aButton } from '@/components/alumna/button';
+import { ET } from '@/components/alumna/et';
+import type { BandejaItem } from '@/lib/avisos/bandeja';
+import { cuandoLlego, iconoDe, quedaParaTomarlo, type IconoAviso } from '@/lib/avisos/bandeja-vista';
+import { cn } from '@/lib/utils';
+
+const ICONO: Record<IconoAviso, LucideIcon> = { reloj: Clock, boleto: Ticket, cal: CalendarDays, check: Check, copo: Snowflake, capas: Layers, estrella: Star, campana: Bell };
+
+type Estado = { fase: 'cargando'; lento: boolean } | { fase: 'error' } | { fase: 'lista'; items: BandejaItem[]; nuevos: number };
+
+/** La bandeja. `marcar`: quien la ve la deja vista (el número de la campana y del ícono bajan a 0). `corto`: la de la campana. */
+export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; corto?: boolean; onNuevos?: (n: number) => void }) {
+  const { setUnread } = useAvisos();
+  const [estado, setEstado] = useState<Estado>({ fase: 'cargando', lento: false });
+  const [now, setNow] = useState(() => new Date());
+
+  const cargar = useCallback(async () => {
+    setEstado({ fase: 'cargando', lento: false });
+    const lento = setTimeout(() => setEstado((e) => (e.fase === 'cargando' ? { fase: 'cargando', lento: true } : e)), 1_000);
+    try {
+      const r = await abrirAvisosAction({ marcar });
+      if (!r.ok) throw new Error('bandeja');
+      setNow(new Date());
+      setEstado({ fase: 'lista', items: r.value.items, nuevos: r.value.nuevos });
+      onNuevos?.(r.value.nuevos);
+      if (marcar) {
+        setUnread(0);
+        setBadge(0);
+      }
+    } catch {
+      setEstado({ fase: 'error' });
+    } finally {
+      clearTimeout(lento);
+    }
+  }, [marcar, onNuevos, setUnread]);
+
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  // El contador de la oferta se pone al día solo.
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (estado.fase === 'cargando') {
+    if (!estado.lento) return <div aria-busy="true" className="min-h-16" />;
+    return (
+      <div aria-busy="true" className={cn('flex flex-col', corto ? 'px-1' : 'rounded-[24px] bg-(--a-card) px-4 py-1.5 shadow-(--a-card-shadow)')}>
+        <span className="sr-only">Cargando tus avisos…</span>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex min-h-16 items-center gap-3">
+            <i className="a-sk size-9 rounded-full" />
+            <span className="flex flex-col gap-1.5">
+              <i className="a-sk h-3.5 rounded-full" style={{ width: [160, 190, 140][i] }} />
+              <i className="a-sk h-2.5 rounded-full" style={{ width: [210, 170, 230][i] }} />
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (estado.fase === 'error') {
+    return (
+      <div role="alert" className={cn('flex flex-col items-center gap-2 text-center', corto ? 'px-2 py-6' : 'px-4 py-10')}>
+        <span className="grid size-14 place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(44_44_44/0.3)]">
+          <WifiOff aria-hidden className="size-6" strokeWidth={1.6} />
+        </span>
+        <p className="font-medium">No pudimos cargar tus avisos.</p>
+        <p className="text-sm text-(--a-txt2)">Revisa tu internet y vuelve a intentar.</p>
+        <AButton variant="outline" size="sm" className="mt-3" onClick={() => void cargar()}>
+          Reintentar
+        </AButton>
+      </div>
+    );
+  }
+
+  const { items } = estado;
+  if (items.length === 0) {
+    return (
+      <div className={cn('flex flex-col items-center gap-2 text-center', corto ? 'px-2 py-6' : 'px-4 py-10')}>
+        <span className="grid size-14 place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(44_44_44/0.3)]">
+          <Bell aria-hidden className="size-6" strokeWidth={1.6} />
+        </span>
+        <p className="font-medium">Aquí llegan tus avisos.</p>
+        <p className="text-sm text-(--a-txt2)">Te avisamos de tus clases, de tu lugar en la lista de espera y de tu paquete.</p>
+      </div>
+    );
+  }
+
+  const nuevos = items.filter((i) => !i.read);
+  const antes = items.filter((i) => i.read);
+  const lista = (titulo: string, grupo: BandejaItem[]) => (
+    <section className="flex flex-col gap-2.5" aria-label={titulo}>
+      <p className={cn(ET, 'pl-1')}>{titulo}</p>
+      <ul className={cn('flex flex-col', !corto && 'rounded-[24px] bg-(--a-card) px-4 py-0.5 shadow-(--a-card-shadow)')}>
+        {grupo.map((item) => (
+          <Fila key={item.id} item={item} nuevo={!item.read} corto={corto} now={now} />
+        ))}
+      </ul>
+    </section>
+  );
+  return (
+    <div className="flex flex-col gap-2.5">
+      {nuevos.length ? lista('Nuevos', nuevos) : null}
+      {antes.length ? lista(nuevos.length ? 'Antes' : 'Ya los viste', antes) : null}
+    </div>
+  );
+}
+
+function Fila({ item, nuevo, corto, now }: { item: BandejaItem; nuevo: boolean; corto: boolean; now: Date }) {
+  const Icono = ICONO[iconoDe(item.kind)];
+  const queda = quedaParaTomarlo(item.ofertaHasta, now);
+  return (
+    <li className="border-t border-(--a-hair) first:border-t-0">
+      <Link href={item.href} className="flex w-full items-start gap-3 py-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ink">
+        <span className="relative mt-px grid size-6 shrink-0 place-items-center">
+          <Icono aria-hidden className="size-5" strokeWidth={1.6} />
+          {nuevo ? <i aria-hidden className="absolute -top-[3px] -right-1 size-2 rounded-full bg-em shadow-[0_0_0_2px_var(--a-card)]" /> : null}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <b className={cn('font-medium', nuevo && 'font-semibold')}>
+            {nuevo ? <span className="sr-only">Nuevo: </span> : null}
+            {item.title}
+          </b>
+          {item.body ? <span className="text-sm text-(--a-txt2)">{item.body}</span> : null}
+          {queda ? (
+            <span className="inline-flex items-center gap-[5px] text-sm font-medium text-em">
+              <Clock aria-hidden className="size-3.5" strokeWidth={1.6} />
+              {queda}
+            </span>
+          ) : null}
+        </span>
+        <span className="shrink-0 pt-[3px] text-xs whitespace-nowrap text-(--a-txt2)">{cuandoLlego(item.createdAt, now)}</span>
+      </Link>
+      {queda && !corto ? (
+        <div className="pb-3.5 pl-9">
+          <Link href={item.href} className={aButton({ size: 'sm' })}>
+            Tomar mi lugar
+          </Link>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+```
+
+Antes de escribirlo, confirmar en `src/app/alumna/alumna.css` y `src/app/globals.css` los nombres de las variables (`--a-card`, `--a-card-shadow`, `--a-hair`, `--a-txt2`) y de los colores (`ink`, `em`, `bg-background`): son los que usa `cuenta/page.tsx`. Si `aButton` no acepta `size: 'sm'` con un `Link`, usar el `className` como en `cuenta/page.tsx`. En `src/app/alumna/alumna.css`, el esqueleto:
+
+```css
+/* El esqueleto de la bandeja (`.f2-sk` del diseño 2f). */
+.a-sk { display: block; flex: none; background: rgb(44 44 44 / 0.09); animation: a-late 1.2s ease-in-out infinite alternate; }
+@keyframes a-late { from { opacity: 1; } to { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .a-sk { animation: none; } }
+```
+
+(confirmar contra `@keyframes f2-late` de `fuente\mas-2f.css` y copiar sus valores si son otros).
+
+- [ ] **Step 11: La campana.** `src/components/alumna/avisos/campana.tsx`. Del dibujo: botón redondo de 44 px, blanco con la sombra de tarjeta, la campana de 20 px (trazo 1.6); el punto de 8 px en tierra arriba a la derecha (top 7, right 8, aro de 2 px blanco) si hay nuevos; su nombre «Tus avisos» y, con nuevos, «Tus avisos, 2 nuevos» (`campB`). En computadora, abierta: carbón con la campana marfil (`.camp.on`) y al pasar el cursor, arena; la bandeja en un panel de 400 px, radio 24, blanco, sombra `0 24px 80px rgba(44,44,44,.22), 0 0 0 1px rgba(44,44,44,.06)`, alineado a la derecha de la campana y 12 px abajo, hasta `100dvh − 150px` de alto (`.av-panel.de-fila`), que crece desde la campana (`l-crece`, .28 s; sin animación con `motion-reduce`). Arriba «Tus avisos» (`t3`) con «N nuevos» abajo y la ✕ (círculo chico); abajo, con línea fina, la liga «Elegir qué me avisan» con la campana de 18 px (`.avp-*`). Se cierra con la ✕, con Escape (el foco vuelve a la campana) y al tocar fuera. Al abrirse carga con `marcar: true`.
+
+```tsx
+'use client';
+
+import { Bell, ChevronLeft, X } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
+import { Bandeja } from '@/components/alumna/avisos/bandeja';
+import { aInlineLink } from '@/components/alumna/text-link';
+import { cn } from '@/lib/utils';
+
+const REDONDA = 'relative grid size-11 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow) outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink';
+
+function Punto() {
+  return <i aria-hidden className="absolute top-[7px] right-2 size-2 rounded-full bg-em shadow-[0_0_0_2px_var(--a-card)]" />;
+}
+
+const nombre = (n: number) => (n ? `Tus avisos, ${n} ${n === 1 ? 'nuevo' : 'nuevos'}` : 'Tus avisos');
+
+/** Celular: la campana de la cabecera lleva a Tus avisos (la bandeja crece desde ella). */
+export function CampanaCel() {
+  const { unread } = useAvisos();
+  return (
+    <Link href="/avisos" aria-label={nombre(unread)} className={REDONDA}>
+      <Bell aria-hidden className="size-5" strokeWidth={1.6} />
+      {unread ? <Punto /> : null}
+    </Link>
+  );
+}
+
+/** Celular, en Tus avisos: la ✕ en el lugar de la campana, que regresa a donde estaba. */
+export function CerrarAvisos() {
+  const router = useRouter();
+  return (
+    <button type="button" aria-label="Cerrar tus avisos" onClick={() => (history.length > 1 ? router.back() : router.push('/'))} className={REDONDA}>
+      <X aria-hidden className="size-5" strokeWidth={1.6} />
+    </button>
+  );
+}
+
+/** Computadora: al final del renglón del título; abre la bandeja sin cambiar de página. */
+export function CampanaPc({ className }: { className?: string }) {
+  const { unread } = useAvisos();
+  const [abierta, setAbierta] = useState(false);
+  const [nuevos, setNuevos] = useState(0);
+  const panelId = useId();
+  const caja = useRef<HTMLDivElement>(null);
+  const boton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!abierta) return;
+    const fuera = (e: PointerEvent) => {
+      if (!caja.current?.contains(e.target as Node)) setAbierta(false);
+    };
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAbierta(false);
+        boton.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', fuera);
+    document.addEventListener('keydown', tecla);
+    return () => {
+      document.removeEventListener('pointerdown', fuera);
+      document.removeEventListener('keydown', tecla);
+    };
+  }, [abierta]);
+
+  return (
+    <div ref={caja} className={cn('relative hidden lg:block', className)}>
+      <button
+        ref={boton}
+        type="button"
+        aria-label={nombre(unread)}
+        aria-expanded={abierta}
+        aria-controls={panelId}
+        onClick={() => setAbierta((a) => !a)}
+        className={cn(REDONDA, abierta ? 'bg-ink text-background' : 'hover:bg-(--a-arena)')}
+      >
+        <Bell aria-hidden className="size-5" strokeWidth={1.6} />
+        {unread && !abierta ? <Punto /> : null}
+      </button>
+      {abierta ? (
+        <section
+          id={panelId}
+          role="dialog"
+          aria-label="Tus avisos"
+          className="a-crece absolute top-[calc(100%+12px)] right-0 z-30 flex max-h-[calc(100dvh-150px)] w-[400px] flex-col overflow-hidden rounded-[24px] bg-(--a-card) shadow-[0_24px_80px_rgb(44_44_44/0.22),0_0_0_1px_rgb(44_44_44/0.06)]"
+        >
+          <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-1">
+            <div className="flex flex-col gap-0.5">
+              <h2 className="font-heading text-xl leading-tight">Tus avisos</h2>
+              {nuevos ? <span className="text-sm text-(--a-txt2)">{nuevos} {nuevos === 1 ? 'nuevo' : 'nuevos'}</span> : null}
+            </div>
+            <button type="button" aria-label="Cerrar" onClick={() => setAbierta(false)} className="grid size-9 place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(44_44_44/0.25)] outline-none focus-visible:ring-2 focus-visible:ring-ink">
+              <X aria-hidden className="size-4" strokeWidth={1.6} />
+            </button>
+          </div>
+          <div className="flex flex-col gap-1 overflow-y-auto px-5 pb-1">
+            <Bandeja marcar corto onNuevos={setNuevos} />
+          </div>
+          <div className="border-t border-(--a-hair) px-5 pt-1 pb-2">
+            <Link href="/cuenta/avisos" className={cn(aInlineLink, 'inline-flex min-h-11 items-center gap-2')}>
+              <Bell aria-hidden className="size-[18px]" strokeWidth={1.6} />
+              Elegir qué me avisan
+            </Link>
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+export { ChevronLeft };
+```
+
+(Quitar la última línea si no se usa: `ChevronLeft` es de la cabecera de Elegir, tarea 19.) Confirmar el nombre de la variable arena (`--a-arena` o la que use `side-menu.tsx`) y el tamaño de `t3` en `alumna.css`. En `src/app/alumna/alumna.css`:
+
+```css
+/* La bandeja de la campana crece desde ella (`l-crece` de la línea, .28 s, origen en la campana). */
+.a-crece { transform-origin: calc(100% - 22px) -20px; animation: a-crece 0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes a-crece { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .a-crece { animation: none; } }
+```
+
+(confirmar contra `@keyframes l-crece` de `linea.css` y copiar sus valores).
+
+- [ ] **Step 12: La cabecera de celular.** `src/components/alumna/cabecera-cel.tsx`:
+
+```tsx
+import { CampanaCel, CerrarAvisos } from '@/components/alumna/avisos/campana';
+import { Marca } from '@/components/alumna/marca';
+
+/**
+ * Arriba de Reservar, Mis clases, Paquetes y Cuenta en celular (`.cab` + `campCelTodas` del diseño): LÜMA, lo que traiga
+ * la página (el filtro de coach en Reservar) y la campana a la derecha. En Tus avisos, la ✕ en su lugar.
+ */
+export function CabeceraCel({ children, cerrar = false }: { children?: React.ReactNode; cerrar?: boolean }) {
+  return (
+    <div className="flex min-h-11 items-center gap-3 lg:hidden">
+      <Marca className="mr-auto" />
+      {children}
+      {cerrar ? <CerrarAvisos /> : <CampanaCel />}
+    </div>
+  );
+}
+```
+
+Y en cada página, el `<Marca className="lg:hidden" />` (o el renglón de Reservar) pasa a `<CabeceraCel />`:
+- `horario-con-cuenta.tsx`: `<div className="flex items-center justify-between gap-3 lg:hidden"><Marca />{coach}</div>` → `<CabeceraCel>{coach}</CabeceraCel>` (el filtro de coach queda entre LÜMA y la campana, como `x.cab` + `campana` en `barra3`).
+- `paquetes/page.tsx`, `cuenta/page.tsx` y `mis-clases/page.tsx`: `<Marca className="lg:hidden" />` → `<CabeceraCel />` (quitar la importación de `Marca` si ya no se usa).
+
+- [ ] **Step 13: La campana de computadora en el renglón del título** (`ponCamp` de `mas-comp2.js`: al final del renglón, después de «Por día / Semana»; si la página no tiene nada a la derecha, junto al título, al final del renglón):
+- **Reservar:** en `src/components/alumna/horario/horario-view.tsx`, el renglón del título de computadora (el que trae «Por día / Semana»; buscarlo con `grep -n "Semana" src/components/alumna/horario/*.tsx`) suma `<CampanaPc />` como último hijo, con el mismo `gap` del renglón. Solo con cuenta (`cuenta` en sus props): sin cuenta no hay avisos.
+- **Paquetes y Tu cuenta:** su `<header className="hidden … lg:flex">` pasa a `lg:flex-row lg:items-end lg:justify-between` con el título envuelto en un `<div className="flex flex-col gap-1.5">` y `<CampanaPc />` al final.
+- **Mis clases:** su `<header>` ya es `lg:flex lg:items-end lg:justify-between`; `<CampanaPc />` va al final, después de «Reservar otra clase» (envolver los dos en `<div className="flex items-center gap-3">`).
+- Comprobar en la captura de 1280 que la campana queda en la misma altura y el mismo margen derecho en las cuatro (`.pc-tit>.camp{order:9}`).
+
+- [ ] **Step 14: Lo de las pruebas.** En `scripts/e2e-prepare.ts`, después del paquete de Sofía, dos avisos sin leer para ella (los usa `tests/e2e/avisos.alumna.ts`):
+
+```ts
+    // El 2e-avisos: dos avisos sin leer para Sofía (la campana, Tus avisos y la página de computadora).
+    const { studentNotification } = await import('../src/db/schema');
+    await db.insert(studentNotification).values([
+      { studentId: sofia.id, kind: 'pausa_aceptada', title: 'Aceptamos tu pausa', body: 'Tu paquete vuelve a correr el 10 dic.', href: '/mis-clases', dedupeKey: 'e2e:avisos:1' },
+      { studentId: sofia.id, kind: 'pocas_clases', title: 'Te quedan 2 clases', body: 'Renueva cuando quieras.', href: '/paquetes', dedupeKey: 'e2e:avisos:2' },
+    ]);
+```
+
+(si `studentNotification` ya se importa arriba, usar esa importación).
+
+- [ ] **Step 15: La prueba de navegador.** `tests/e2e/avisos.alumna.ts`:
+
+```ts
+import { expect, test } from '@playwright/test';
+import { ALUMNA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+
+test.describe('la campana', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('está en las cuatro pestañas y dice cuántos nuevos hay', async ({ page }) => {
+    for (const ruta of ['/', '/mis-clases', '/paquetes', '/cuenta']) {
+      await visit(page, ruta);
+      await expect(page.getByRole(esComputadora(page) ? 'button' : 'link', { name: /^Tus avisos(, \d+ nuevos?)?$/ }).filter({ visible: true })).toHaveCount(1);
+    }
+  });
+
+  test('computadora: abre la bandeja ahí mismo y la deja vista', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Solo en computadora.');
+    await visit(page, '/paquetes');
+    const campana = page.getByRole('button', { name: /^Tus avisos, 2 nuevos$/ });
+    await campana.click();
+    const panel = page.getByRole('dialog', { name: 'Tus avisos' });
+    await expect(panel.getByText('Aceptamos tu pausa')).toBeVisible();
+    await expect(panel.getByText('2 nuevos')).toBeVisible();
+    await expect(page).toHaveURL(/\/paquetes$/);
+    await revisarAccesibilidad(page);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(campana).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Tus avisos', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Tus avisos', exact: true }).click();
+    await expect(panel.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
+  });
+
+  test('computadora: si no se pudo cargar, «Reintentar»', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Solo en computadora.');
+    await visit(page, '/');
+    await page.context().setOffline(true);
+    await page.getByRole('button', { name: /^Tus avisos/ }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'No pudimos cargar tus avisos.' })).toBeVisible();
+    await page.context().setOffline(false);
+    await page.getByRole('button', { name: 'Reintentar' }).click();
+    await expect(page.getByRole('dialog', { name: 'Tus avisos' }).getByText(/Aquí llegan tus avisos|Ya los viste|Nuevos/).first()).toBeVisible();
+  });
+});
+```
+
+Estas pruebas cambian el estado de Sofía (dejan sus avisos vistos): `avisos.alumna.ts` corre en los dos proyectos de la alumna, así que la segunda corrida ya no tiene nuevos. Por eso las pruebas que esperan «2 nuevos» se saltan si no los hay (`test.skip(await …count() === 0)`) **o** cada proyecto usa su propia alumna con dos avisos (como `correoDe` y `CORREOS_2C` en `alumna-helpers.ts`). Elegir la segunda: en `e2e-prepare.ts`, los dos avisos van para `avisos-cel@prueba.mx` y `avisos-compu@prueba.mx` (alumnas nuevas con la primera vez hecha, como las de `CORREOS_2C`), con su sesión guardada en `alumna.setup.ts` como las otras, y estas pruebas usan `correoDe(page, 'avisos')`. Leer cómo lo hacen `CORREOS_2C` y `SIN_CLASES_*` antes de escribirlo.
+
+- [ ] **Step 16: Correr.** `P test` (todo vitest), `P exec tsc --noEmit`, `P lint`. Después, con `E2E_PORT=3104`: `P exec playwright test --project=alumna-telefono --project=alumna-computadora avisos armazon cuenta paquetes horario` (y `mis-clases` si existe) → PASS.
+
+- [ ] **Step 17: Comprobación visual.** Capturas a 390 (Reservar, Paquetes, Cuenta, Mis clases: la campana en la cabecera) y a 1280 (las mismas con la campana en el título, y la bandeja abierta con dos nuevos, cargando y con error) junto a `_local-r4-compartidas.html` (pantallas 3, 4 y 7) y `_local-2f-pantallas.html` (`camp-pc`, con sus tres estados). Corregir lo que no coincida con el CSS.
+
+- [ ] **Step 18: Commit.** «Avisos: la campana en las cuatro pestañas y la bandeja de computadora, con cargando y error».
+
+### Task 18: Tus avisos (celular) y la página de avisos de computadora
+
+**Files:**
+- Create: `src/components/alumna/avisos/avisos-pagina.tsx`, `src/app/alumna/(app)/avisos/page.tsx`
+- Modify: `tests/e2e/avisos.alumna.ts`
+
+**Lo que pinta** (`PINTA.avcel2f` y `PINTA.avpc` con `f: 'una'`):
+- **Celular (`/avisos`):** la cabecera con LÜMA y la ✕ donde estaba la campana (`CabeceraCel cerrar`); «N nuevos» (`ET`) arriba del título si hay; el título «Tus *avisos*» (Young Serif, `em` en itálica como los demás títulos); la bandeja en tarjeta; abajo «Elegir qué me avisan» (botón de contorno de ancho completo, con la campana), que lleva a `/cuenta/avisos`. La barra de abajo marca Cuenta (ya lo hace `ACCOUNT_NAV.also`). Entre partes 22 px (`.avc-p{gap:22px}`). Al entrar, la página crece desde la campana (`.av-crece .avc-p`: `l-crece` .5 s, origen `calc(100% - 46px) -30px`).
+- **Computadora (`/avisos` y, con la tarea 19, `/cuenta/avisos`):** con el armazón y la columna derecha. Al centro: «Cuenta · Avisos» arriba del título («Cuenta» es liga a `/cuenta`), «Tus *avisos*» con la campana al final del renglón (`CampanaPc`), «N nuevos» abajo (`.f2-nn`: −12 px arriba, −8 abajo) y la bandeja en tarjeta. A la derecha, «Qué te avisamos» (`ET`) y lo de la tarea 19 (aquí, vacío).
+
+- [ ] **Step 1: La prueba de navegador.** En `tests/e2e/avisos.alumna.ts`, otro `describe` con la alumna de dos avisos de su proyecto:
+
+```ts
+test.describe('Tus avisos', () => {
+  test('lo nuevo arriba; al volver, ya lo viste; tocar uno abre su pantalla', async ({ page }) => {
+    await visit(page, '/avisos');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+    await expect(main.getByText('2 nuevos')).toBeVisible();
+    await expect(main.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
+    if (!esComputadora(page)) await expect(page.getByRole('button', { name: 'Cerrar tus avisos' })).toBeVisible();
+    await revisarAccesibilidad(page);
+    await visit(page, '/avisos');
+    await expect(main.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
+    await expect(page.getByRole(esComputadora(page) ? 'button' : 'link', { name: 'Tus avisos', exact: true }).filter({ visible: true })).toHaveCount(esComputadora(page) ? 1 : 0);
+    await main.getByRole('link', { name: /Te quedan 2 clases/ }).click();
+    await expect(page).toHaveURL(/\/paquetes$/);
+  });
+
+  test('celular: «Elegir qué me avisan» lleva a elegir', async ({ page }) => {
+    test.skip(esComputadora(page), 'En computadora va en la misma página.');
+    await visit(page, '/avisos');
+    await expect(page.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
+  });
+});
+```
+
+(En celular, en `/avisos` no hay campana: está la ✕. Usar la misma alumna de dos avisos que la tarea 17, o una tercera pareja si el orden de las pruebas lo complica.)
+
+- [ ] **Step 2:** con `E2E_PORT=3104`, `P exec playwright test avisos` → FAIL (`/avisos` da 404).
+
+- [ ] **Step 3: La pieza de las dos direcciones.** `src/components/alumna/avisos/avisos-pagina.tsx`:
+
+```tsx
+'use client';
+
+import { Bell } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import { Bandeja } from '@/components/alumna/avisos/bandeja';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
+import { aButton } from '@/components/alumna/button';
+import { CabeceraCel } from '@/components/alumna/cabecera-cel';
+import { ET } from '@/components/alumna/et';
+import { aInlineLink } from '@/components/alumna/text-link';
+import { useDesktop } from '@/components/alumna/use-desktop';
+import { AppColumns } from '@/components/alumna/shell';
+import { cn } from '@/lib/utils';
+
+/**
+ * `/avisos` y `/cuenta/avisos` (spec 2A, sección 5, aprobado el 2026-12-05). En computadora las dos son la misma
+ * página: la bandeja al centro y «Qué te avisamos» (`elegir`) a la derecha. En celular, `/avisos` es solo la bandeja y
+ * `/cuenta/avisos` solo elegir (`cabeceraElegir` y `elegir`). La bandeja marca todo visto cuando se ve: siempre en
+ * `/avisos`; en `/cuenta/avisos`, solo en computadora (en celular no se pinta).
+ */
+export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandeja' | 'elegir'; elegir?: React.ReactNode; cabeceraElegir?: React.ReactNode }) {
+  const desktop = useDesktop();
+  const [nuevos, setNuevos] = useState(0);
+  const conBandeja = vista === 'bandeja' || desktop === true;
+
+  const bandeja = (
+    <div className={cn('flex-col gap-[22px]', vista === 'elegir' ? 'hidden lg:flex' : 'flex')}>
+      {vista === 'bandeja' ? <CabeceraCel cerrar /> : null}
+      <header className="flex flex-col gap-1.5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col gap-1.5">
+          <p className={cn(ET, 'hidden lg:block')}>
+            <Link href="/cuenta" className={aInlineLink}>Cuenta</Link> · Avisos
+          </p>
+          {nuevos ? <p className={cn(ET, 'lg:hidden')}>{nuevos} {nuevos === 1 ? 'nuevo' : 'nuevos'}</p> : null}
+          <h1 className="font-heading text-[32px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">
+            Tus <em>avisos</em>
+          </h1>
+        </div>
+        <CampanaPc />
+      </header>
+      {nuevos ? <p className="-mt-3 -mb-2 hidden text-sm text-(--a-txt2) lg:block">{nuevos} {nuevos === 1 ? 'nuevo' : 'nuevos'}</p> : null}
+      {conBandeja ? <Bandeja marcar onNuevos={setNuevos} /> : null}
+      <Link href="/cuenta/avisos" className={cn(aButton({ variant: 'outline', block: true }), 'lg:hidden')}>
+        <Bell aria-hidden strokeWidth={1.6} />
+        Elegir qué me avisan
+      </Link>
+    </div>
+  );
+
+  const derecha = (
+    <div className={cn('flex-col gap-[22px] lg:gap-2.5', vista === 'bandeja' ? 'hidden lg:flex' : 'flex')}>
+      {vista === 'elegir' ? <div className="lg:hidden">{cabeceraElegir}</div> : null}
+      <p className={cn(ET, 'hidden lg:block')}>Qué te avisamos</p>
+      {elegir}
+    </div>
+  );
+
+  return (
+    <AppColumns rail={derecha} railLabel="Qué te avisamos">
+      {bandeja}
+    </AppColumns>
+  );
+}
+```
+
+Ojo con dos cosas, y confirmarlas en la captura: (1) en celular con `vista='elegir'` la columna del centro queda vacía y la derecha sale abajo: el centro no debe dejar su `gap` ni su padding de arriba de más (si lo deja, pasar `vista` a `AppColumns` como clase o pintar `derecha` en el centro en celular); (2) los tamaños del título (32 en celular, 40 en computadora) se confirman contra `.t1` de `linea.css`. `AppColumns` es de servidor sin estado: se puede usar dentro de un componente de cliente.
+
+- [ ] **Step 4: La ruta.** `src/app/alumna/(app)/avisos/page.tsx`:
+
+```tsx
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { AvisosPagina } from '@/components/alumna/avisos/avisos-pagina';
+import { getAlumna } from '@/lib/alumna/session';
+
+export const metadata: Metadata = { title: 'Tus avisos' };
+
+/** Tus avisos (celular) y la página de avisos de computadora. Sin cuenta, a Entrar. */
+export default async function AvisosPage() {
+  if (!(await getAlumna())) redirect('/entrar?volver=%2Favisos');
+  return <AvisosPagina vista="bandeja" />;
+}
+```
+
+Antes, confirmar cómo mandan a Entrar las otras páginas con cuenta (`requireAlumna()` u otra; usar la misma) y el formato del `metadata.title` (plantilla del layout).
+
+- [ ] **Step 5: La animación de celular.** En `alumna.css`, `.a-crece-pagina` con origen `calc(100% - 46px) -30px` y .5 s (`.entra .ln.av-crece .avc-p` de `mas-comp.css`), puesta en el `div` de la bandeja solo con `vista='bandeja'` y solo en celular (`max-lg:`), quieta con `motion-reduce`.
+
+- [ ] **Step 6:** `P exec playwright test avisos armazon cuenta` (con `E2E_PORT=3104`) → PASS. `tsc`, `lint`.
+
+- [ ] **Step 7: Comprobación visual.** 390: `/avisos` con dos nuevos, todo visto, ninguno, cargando y error, junto a `avisos-cel` (grupo G) y Tus avisos de `_local-r4-compartidas.html`. 1280: `/avisos` junto a `avpc-a` (grupo F; la columna derecha estará vacía hasta la 19).
+
+- [ ] **Step 8: Commit.** «Avisos: Tus avisos en celular y la página de avisos de computadora».
+
+### Task 19: Elegir qué me avisan y el renglón «Avisos» (la ejecuta el 2f-cierre)
+
+**Files:**
+- Create: `src/lib/avisos/fila-app.ts`, `src/components/alumna/avisos/elegir.tsx`, `src/app/alumna/(app)/cuenta/avisos/page.tsx`, `tests/avisos-fila-app.test.ts`
+- Modify: `src/components/alumna/avisos/push-cliente.ts` (el iPad), `src/app/alumna/(app)/avisos/page.tsx`, `src/lib/alumna/menu.ts`, `tests/alumna-menu.test.ts`, `tests/alumna-push-cliente.test.ts`, `tests/e2e/avisos.alumna.ts`
+
+- [ ] **Step 1: Las pruebas puras.** `tests/avisos-fila-app.test.ts`:
+
+```ts
+import { describe, expect, it } from 'vitest';
+import { filaApp } from '@/lib/avisos/fila-app';
+
+describe('«En la app»: la cuenta y este aparato', () => {
+  it('lo que el aparato no puede manda, esté como esté la cuenta', () => {
+    for (const app of [true, false]) {
+      expect(filaApp(app, 'bloqueado')).toBe('bloqueado');
+      expect(filaApp(app, 'instalar')).toBe('instalar');
+      expect(filaApp(app, 'no-disponible')).toBe('no-disponible');
+    }
+  });
+  it('prendido en la cuenta: con permiso aquí, prendido; sin él, falta aquí', () => {
+    expect(filaApp(true, 'activo')).toBe('prendido');
+    expect(filaApp(true, 'preguntar')).toBe('falta-aqui');
+  });
+  it('apagado en la cuenta: si aquí no hay permiso, al prenderlo se pide', () => {
+    expect(filaApp(false, 'activo')).toBe('apagado');
+    expect(filaApp(false, 'preguntar')).toBe('apagado-pide');
+  });
+});
+```
+
+En `tests/alumna-push-cliente.test.ts`, en el `describe` de `pushState`: «un iPad que se presenta como Mac, sin LÜMA en su inicio: instalar» → `pushState({ ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', standalone: false, hasPush: false, permission: null, touchMac: true }, false)` da `'instalar'`, y la misma Mac sin `touchMac` da `'no-disponible'`.
+
+- [ ] **Step 2:** `P test tests/avisos-fila-app.test.ts tests/alumna-push-cliente.test.ts` → FAIL.
+
+- [ ] **Step 3: `filaApp` y el iPad.** `src/lib/avisos/fila-app.ts`:
+
+```ts
+import type { PushState } from '@/components/alumna/avisos/push-cliente';
+
+/** El renglón «En la app» de Elegir qué me avisan (spec 2A, sección 5; I4): el interruptor es de la cuenta, el permiso de este aparato. */
+export type FilaApp = 'prendido' | 'apagado' | 'apagado-pide' | 'falta-aqui' | 'bloqueado' | 'instalar' | 'no-disponible';
+
+export function filaApp(app: boolean, push: PushState): FilaApp {
+  if (push === 'bloqueado' || push === 'instalar' || push === 'no-disponible') return push;
+  if (app) return push === 'activo' ? 'prendido' : 'falta-aqui';
+  return push === 'activo' ? 'apagado' : 'apagado-pide';
+}
+```
+
+(`push-cliente.ts` solo exporta el tipo y funciones que no tocan el navegador al importarse: la importación de tipo es segura.) En `push-cliente.ts`: `PushEnv` suma `touchMac?: boolean` («Safari de iPad se presenta como Mac; se reconoce por el toque»); `browserEnv()` lo llena con `/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1`; y en `pushState`, la primera línea pasa a `… return (/iPhone|iPad|iPod/.test(env.ua) || env.touchMac) && !env.standalone ? 'instalar' : 'no-disponible';`. Quitar de «Pendientes para otros» el renglón del iPad.
+
+- [ ] **Step 4:** `P test tests/avisos-fila-app.test.ts tests/alumna-push-cliente.test.ts` → PASS. Commit: «Avisos: «En la app» junta la cuenta y este aparato; el iPad que se presenta como Mac».
+
+- [ ] **Step 5: El renglón del menú, la prueba.** En `tests/alumna-menu.test.ts`, dentro de `describe('el menú de la cuenta', …)`:
+
+```ts
+  it('trae «Avisos», que lleva a elegir qué te avisan (I1)', () => {
+    expect(MENU.find((i) => i.id === 'avisos')).toMatchObject({ group: 'tu', href: '/cuenta/avisos', title: 'Avisos', detail: 'Qué te avisamos y por dónde', order: 20 });
+  });
+```
+
+y donde la prueba de `menuGroups()` liste los renglones del grupo «Tú», sumar `avisos` después de `datos` (si el 2f ya está unido; si no, solo `avisos`).
+
+- [ ] **Step 6: Elegir (navegador).** `src/components/alumna/avisos/elegir.tsx`. Lo que pinta (`canalesF`, `elegirF`, `swLista`):
+  - «Por dónde» (`ET`) y una tarjeta con dos renglones (`.sw-l li`: flex, gap 12, alto mínimo 60, padding 10px 0, línea fina entre ellos; la tarjeta con `margin: -12px 0` para la lista). **En la app** / **En esta computadora** (negritas; el nombre según el ancho, con `lg:hidden` / `hidden lg:inline`), con su renglón chico abajo; y **Correo**, con su correo abajo.
+  - «De qué» (`ET`) y otra tarjeta: Recordatorio de tu clase («3 horas antes»), Se liberó un lugar («De tu lista de espera») y Tu paquete está por vencer («5 días antes, o cuando te quedan 2 clases»).
+  - La nota (`.nota`: ícono de info, líneas finas arriba y abajo, 14 px gris): «Si el estudio cancela tu clase o contesta tu pausa, te avisamos siempre por donde tengas prendido.».
+  - Con los dos canales apagados, abajo de «Por dónde»: la nota con la campana, «Con los dos apagados, tus avisos solo quedan en la campana.» (`avisoL`, `role="status"`).
+  - **El interruptor** (`.sw`): 52 × 32, redondo, contorno `inset 0 0 0 1px rgba(44,44,44,.55)`; la bolita de 24 en carbón a 4 px; prendido, fondo carbón y la bolita marfil movida 20 px (.3 s, `cubic-bezier(.16,1,.3,1)`); el área de toque crece 6 px arriba y abajo (`::before`). Guardando: `disabled`, `aria-busy`, opacidad .55 y cursor de espera (`.sw.ocup`). `role="switch"`, `aria-checked` y `aria-label` con el nombre del renglón.
+  - **«En la app» según `filaApp`** (los textos, letra por letra, de `canalesF`; «aquí» es «este celular» o «esta computadora» según el ancho):
+    - `prendido`: interruptor prendido; abajo «En este celular» / «Avisos de tu navegador».
+    - `apagado`: apagado, con el mismo renglón chico.
+    - `apagado-pide`: apagado; abajo «Al prenderlo, tu navegador te pide permiso».
+    - `falta-aqui`: prendido; debajo, un renglón propio (`.f2-sub`: sin línea arriba, −6 px, 14 px gris, ícono de 16 del aparato) «En este celular todavía no» con «Activar aquí» (liga) a la derecha.
+    - `bloqueado`: en lugar del interruptor, «Bloqueados» con el candado; renglón chico «Tu navegador los tiene bloqueados»; debajo, en columna, «Cómo activarlos» (negritas) y «En los ajustes de tu celular: Notificaciones, LÜMA y "Permitir". Mientras, te llegan por correo.» / «Toca el candado junto a la dirección, entra a "Notificaciones" y elige "Permitir". Mientras, te llegan por correo.».
+    - `instalar`: sin interruptor; «Hace falta tenerla en tu inicio»; debajo, el ícono de la app (28 px, radio 8, la Ü) con «Pon LÜMA en tu inicio para recibirlos» y «Ver cómo» → `/instalar`.
+    - `no-disponible`: sin interruptor; «Este navegador no puede mostrar avisos»; debajo, el sobre y «Aquí te llegan por correo.».
+    - Mientras guarda: interruptor ocupado y renglón chico «Guardando…». Si no se guardó: el interruptor regresa y, abajo de la tarjeta, «No pudimos guardar el cambio. Inténtalo de nuevo.» (`role="status"`, tierra, con ícono, 12 px arriba; `.f2-st`). Dijo que no en ese momento: apagado y, debajo, «No se prendieron porque dijiste que no. Si cambias de opinión: en los ajustes de tu celular: …» (o el de computadora, con minúscula al inicio, como `canalesF`).
+  - Los de «De qué» y «Correo» usan los mismos estados de guardando y de no se guardó (el mensaje sale abajo de su tarjeta).
+
+```tsx
+'use client';
+
+import { Bell, Info, Lock, Mail, Monitor, Smartphone } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { pushKeyAction, removeDeviceAction, saveDeviceAction, savePrefsAction } from '@/app/alumna/_acciones/avisos';
+import { browserEnv, pushState, readyRegistration, saveAfterPermission, type PushState } from '@/components/alumna/avisos/push-cliente';
+import { ET } from '@/components/alumna/et';
+import { aInlineLink } from '@/components/alumna/text-link';
+import type { NoticePrefs } from '@/lib/avisos/canales';
+import { filaApp } from '@/lib/avisos/fila-app';
+import { cn } from '@/lib/utils';
+
+type Clave = keyof NoticePrefs;
+const TEMAS: [Clave, string, string][] = [
+  ['recordatorio', 'Recordatorio de tu clase', '3 horas antes'],
+  ['lugar', 'Se liberó un lugar', 'De tu lista de espera'],
+  ['paquete', 'Tu paquete está por vencer', '5 días antes, o cuando te quedan 2 clases'],
+];
+const COMO_CEL = 'En los ajustes de tu celular: Notificaciones, LÜMA y «Permitir».';
+const COMO_PC = 'Toca el candado junto a la dirección, entra a «Notificaciones» y elige «Permitir».';
+
+function Interruptor({ on, label, ocupado, onChange }: { on: boolean; label: string; ocupado?: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={ocupado}
+      aria-busy={ocupado || undefined}
+      onClick={() => onChange(!on)}
+      className={cn(
+        'relative h-8 w-[52px] shrink-0 rounded-full outline-none transition-[background-color,box-shadow] duration-300 before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2',
+        on ? 'bg-ink' : 'shadow-[inset_0_0_0_1px_rgb(44_44_44/0.55)]',
+        ocupado && 'cursor-progress opacity-55',
+      )}
+    >
+      <i className={cn('absolute top-1 left-1 size-6 rounded-full transition-[transform,background-color] duration-300 ease-[cubic-bezier(.16,1,.3,1)] motion-reduce:transition-none', on ? 'translate-x-5 bg-background' : 'bg-ink')} />
+    </button>
+  );
+}
+
+const Aqui = ({ cel, pc }: { cel: string; pc: string }) => (
+  <>
+    <span className="lg:hidden">{cel}</span>
+    <span className="hidden lg:inline">{pc}</span>
+  </>
+);
+
+/** «Qué te avisamos» (spec 2A, sección 5): los dos canales y los tres temas, guardados al tocarlos. */
+export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; correo: string }) {
+  const [prefs, setPrefs] = useState(inicial);
+  const [push, setPush] = useState<PushState | null>(null);
+  const [ocupado, setOcupado] = useState<Clave | null>(null);
+  const [fallo, setFallo] = useState<'canales' | 'temas' | null>(null);
+  const [dijoNo, setDijoNo] = useState(false);
+
+  // El estado de este aparato, y al día si cambia el permiso en los ajustes del navegador.
+  useEffect(() => {
+    let vivo = true;
+    const leer = async () => {
+      const env = browserEnv();
+      let sub = false;
+      if (env.hasPush) sub = !!(await (await readyRegistration()).pushManager.getSubscription().catch(() => null));
+      if (vivo) setPush(pushState(env, sub));
+    };
+    void leer();
+    let estado: PermissionStatus | null = null;
+    void navigator.permissions?.query({ name: 'notifications' }).then((s) => {
+      estado = s;
+      s.onchange = () => void leer();
+    }).catch(() => undefined);
+    return () => {
+      vivo = false;
+      if (estado) estado.onchange = null;
+    };
+  }, []);
+
+  const guardar = async (cambio: Partial<NoticePrefs>, clave: Clave, donde: 'canales' | 'temas') => {
+    const antes = prefs;
+    setPrefs({ ...prefs, ...cambio });
+    setOcupado(clave);
+    setFallo(null);
+    const r = await savePrefsAction(cambio).catch(() => ({ ok: false as const }));
+    setOcupado(null);
+    if (r.ok) setPrefs(r.value);
+    else {
+      setPrefs(antes);
+      setFallo(donde);
+    }
+  };
+
+  /** Prender «En la app» aquí: el permiso, enseguida guardar el aparato (sin esperas: Safari) y la cuenta. */
+  const activarAqui = async () => {
+    setDijoNo(false);
+    let permiso = Notification.permission;
+    if (permiso !== 'granted') permiso = await Notification.requestPermission();
+    if (permiso !== 'granted') {
+      setDijoNo(true);
+      setPush(permiso === 'denied' ? 'bloqueado' : 'preguntar');
+      return;
+    }
+    const guardado = saveAfterPermission({ key: pushKeyAction, save: saveDeviceAction, remove: removeDeviceAction });
+    await guardar({ app: true }, 'app', 'canales');
+    if (await guardado.catch(() => false)) setPush('activo');
+  };
+
+  const fila = push ? filaApp(prefs.app, push) : null;
+  const cero = !prefs.app && !prefs.email;
+  const conInterruptor = fila !== null && fila !== 'bloqueado' && fila !== 'instalar' && fila !== 'no-disponible';
+  const sub =
+    ocupado === 'app' ? 'Guardando…'
+    : fila === 'apagado-pide' ? 'Al prenderlo, tu navegador te pide permiso'
+    : fila === 'bloqueado' ? 'Tu navegador los tiene bloqueados'
+    : fila === 'instalar' ? 'Hace falta tenerla en tu inicio'
+    : fila === 'no-disponible' ? 'Este navegador no puede mostrar avisos'
+    : null;
+
+  return (
+    <div className="flex flex-col gap-[22px]">
+      <section aria-labelledby="por-donde" className="flex flex-col gap-2.5">
+        <p id="por-donde" className={cn(ET, 'pl-1')}>Por dónde</p>
+        <div className="rounded-[24px] bg-(--a-card) px-4 py-0.5 shadow-(--a-card-shadow)">
+          <ul className="flex flex-col">
+            <li className="flex min-h-[60px] items-center gap-3 py-2.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-px">
+                <b className="font-medium"><Aqui cel="En la app" pc="En esta computadora" /></b>
+                <span className="text-sm text-(--a-txt2)">{sub ?? <Aqui cel="En este celular" pc="Avisos de tu navegador" />}</span>
+              </span>
+              {fila === 'bloqueado' ? (
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-sm"><Lock aria-hidden className="size-4" strokeWidth={1.6} />Bloqueados</span>
+              ) : conInterruptor ? (
+                <Interruptor
+                  on={prefs.app}
+                  label="En la app"
+                  ocupado={ocupado === 'app'}
+                  onChange={(v) => (v && fila !== 'prendido' && fila !== 'apagado' ? void activarAqui() : void guardar({ app: v }, 'app', 'canales'))}
+                />
+              ) : null}
+            </li>
+            {fila === 'falta-aqui' && ocupado !== 'app' ? (
+              <li className="-mt-1.5 flex items-center gap-2.5 pt-2.5 pb-3 text-sm text-(--a-txt2)">
+                <Smartphone aria-hidden className="size-4 shrink-0 lg:hidden" strokeWidth={1.6} />
+                <Monitor aria-hidden className="hidden size-4 shrink-0 lg:block" strokeWidth={1.6} />
+                <span className="flex-1"><Aqui cel="En este celular todavía no" pc="En esta computadora todavía no" /></span>
+                <button type="button" onClick={() => void activarAqui()} className={aInlineLink}>Activar aquí</button>
+              </li>
+            ) : null}
+            {dijoNo || fila === 'bloqueado' ? (
+              <li className="-mt-1.5 flex flex-col items-start gap-1 pt-2.5 pb-3 text-sm text-(--a-txt2)">
+                {fila === 'bloqueado' && !dijoNo ? <b className="font-medium text-ink">Cómo activarlos</b> : null}
+                <span>
+                  {dijoNo ? 'No se prendieron porque dijiste que no. Si cambias de opinión: ' : ''}
+                  <Aqui cel={dijoNo ? COMO_CEL.charAt(0).toLowerCase() + COMO_CEL.slice(1) : COMO_CEL} pc={dijoNo ? COMO_PC.charAt(0).toLowerCase() + COMO_PC.slice(1) : COMO_PC} />
+                  {fila === 'bloqueado' && !dijoNo ? ' Mientras, te llegan por correo.' : ''}
+                </span>
+              </li>
+            ) : null}
+            {fila === 'instalar' ? (
+              <li className="-mt-1.5 flex items-center gap-2.5 pt-2.5 pb-3 text-sm text-(--a-txt2)">
+                <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-em font-heading text-[15px] text-background">Ü</span>
+                <span className="flex-1">Pon LÜMA en tu inicio para recibirlos</span>
+                <Link href="/instalar" className={aInlineLink}>Ver cómo</Link>
+              </li>
+            ) : null}
+            {fila === 'no-disponible' ? (
+              <li className="-mt-1.5 flex items-center gap-2.5 pt-2.5 pb-3 text-sm text-(--a-txt2)">
+                <Mail aria-hidden className="size-4 shrink-0" strokeWidth={1.6} />
+                <span className="flex-1">Aquí te llegan por correo.</span>
+              </li>
+            ) : null}
+            <li className="flex min-h-[60px] items-center gap-3 border-t border-(--a-hair) py-2.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-px">
+                <b className="font-medium">Correo</b>
+                <span className="text-sm [overflow-wrap:anywhere] text-(--a-txt2)">{ocupado === 'email' ? 'Guardando…' : correo}</span>
+              </span>
+              <Interruptor on={prefs.email} label="Correo" ocupado={ocupado === 'email'} onChange={(v) => void guardar({ email: v }, 'email', 'canales')} />
+            </li>
+          </ul>
+        </div>
+        {fallo === 'canales' ? <Fallo /> : null}
+        {cero ? (
+          <p role="status" className="flex items-start gap-3 border-y border-(--a-hair) py-3.5 text-sm text-(--a-txt2)">
+            <Bell aria-hidden className="mt-0.5 size-5 shrink-0" strokeWidth={1.6} />
+            Con los dos apagados, tus avisos solo quedan en la campana.
+          </p>
+        ) : null}
+      </section>
+
+      <section aria-labelledby="de-que" className="flex flex-col gap-2.5">
+        <p id="de-que" className={cn(ET, 'pl-1')}>De qué</p>
+        <ul className="flex flex-col rounded-[24px] bg-(--a-card) px-4 py-0.5 shadow-(--a-card-shadow)">
+          {TEMAS.map(([k, titulo, detalle]) => (
+            <li key={k} className="flex min-h-[60px] items-center gap-3 border-t border-(--a-hair) py-2.5 first:border-t-0">
+              <span className="flex min-w-0 flex-1 flex-col gap-px">
+                <b className="font-medium">{titulo}</b>
+                <span className="text-sm text-(--a-txt2)">{ocupado === k ? 'Guardando…' : detalle}</span>
+              </span>
+              <Interruptor on={prefs[k]} label={titulo} ocupado={ocupado === k} onChange={(v) => void guardar({ [k]: v }, k, 'temas')} />
+            </li>
+          ))}
+        </ul>
+        {fallo === 'temas' ? <Fallo /> : null}
+      </section>
+
+      <p className="flex items-start gap-3 border-y border-(--a-hair) py-3.5 text-sm text-(--a-txt2)">
+        <Info aria-hidden className="mt-0.5 size-5 shrink-0" strokeWidth={1.6} />
+        Si el estudio cancela tu clase o contesta tu pausa, te avisamos siempre por donde tengas prendido.
+      </p>
+    </div>
+  );
+}
+
+function Fallo() {
+  return (
+    <p role="status" className="mx-1 mt-3 flex items-start gap-2 text-sm text-em">
+      <Info aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.6} />
+      No pudimos guardar el cambio. Inténtalo de nuevo.
+    </p>
+  );
+}
+```
+
+Revisar al escribirlo: (1) **el toque de Safari:** en `activarAqui`, entre `requestPermission()` y `saveAfterPermission(...)` no debe haber otra espera (por eso el guardado de la cuenta va después y el del aparato se lanza sin esperar); si `Notification.permission` ya es `granted`, no se pide. (2) Mientras no se sabe el estado de este aparato (`push === null`), el renglón sale sin interruptor ni texto de estado, para no enseñar uno equivocado. (3) Apagar «En la app» no quita los aparatos (lo dice la tarea 12). (4) Los textos con comillas: el dibujo usa «» (`canalesF`); confirmar en `mas-2f.js` y copiar. (5) Si el 2f ya trae un interruptor o una nota de línea fina como componente, usarlos.
+
+- [ ] **Step 7: La página y el renglón.** `src/app/alumna/(app)/cuenta/avisos/page.tsx`:
+
+```tsx
+import { ChevronLeft } from 'lucide-react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { AvisosPagina } from '@/components/alumna/avisos/avisos-pagina';
+import { ElegirAvisos } from '@/components/alumna/avisos/elegir';
+import { ET } from '@/components/alumna/et';
+import { Marca } from '@/components/alumna/marca';
+import { db } from '@/db';
+import { getAlumna } from '@/lib/alumna/session';
+import { getPrefs } from '@/lib/avisos/preferencias';
+
+export const metadata: Metadata = { title: 'Qué te avisamos' };
+
+/** Elegir qué me avisan (celular) y, en computadora, la misma página que /avisos. */
+export default async function ElegirAvisosPage() {
+  const alumna = await getAlumna();
+  if (!alumna) redirect('/entrar?volver=%2Fcuenta%2Favisos');
+  const prefs = await getPrefs(db, alumna.id);
+  const cabecera = (
+    <div className="flex flex-col gap-[22px]">
+      <div className="flex min-h-11 items-center gap-1">
+        <Link href="/cuenta" aria-label="Regresar" className="grid size-11 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow)">
+          <ChevronLeft aria-hidden className="size-5" strokeWidth={1.6} />
+        </Link>
+        <Marca className="ml-1" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <p className={ET}>Avisos</p>
+        <h1 className="font-heading text-[32px] leading-[1.1] tracking-[-0.025em]">
+          Qué te <em>avisamos</em>
+        </h1>
+      </div>
+    </div>
+  );
+  const elegir = <ElegirAvisos prefs={prefs} correo={alumna.email} />;
+  return <AvisosPagina vista="elegir" cabeceraElegir={cabecera} elegir={elegir} />;
+}
+```
+
+(En computadora el `h1` es el de la bandeja, «Tus avisos»: el de la cabecera de celular va dentro de `lg:hidden`, así que hay uno solo a la vez. Confirmarlo con la revisión de accesibilidad.) En `src/app/alumna/(app)/avisos/page.tsx`, pasar también `elegir` (mismo `getPrefs` y `ElegirAvisos`), para que la columna derecha de computadora lo traiga.
+
+En `src/lib/alumna/menu.ts`, **agregar** a `MENU` (y `Bell` a la importación de `lucide-react`), sin quitar los renglones del 2f:
+
+```ts
+  { id: 'avisos', group: 'tu', href: '/cuenta/avisos', title: 'Avisos', detail: 'Qué te avisamos y por dónde', icon: Bell, order: 20 },
+```
+
+`ACCOUNT_NAV.also` sigue con `/avisos` (y `/cuenta/avisos` ya cae bajo `/cuenta`). El pie del correo (`noticeEmail`, tarea 7) dice «Tu cuenta › Avisos»: sigue valiendo.
+
+- [ ] **Step 8: Prueba de navegador.** En `tests/e2e/avisos.alumna.ts`:
+
+```ts
+test.describe('Elegir qué me avisan', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('Tu cuenta › Avisos lleva a elegir; los dos apagados avisan que quedan en la campana', async ({ page }) => {
+    await visit(page, '/cuenta');
+    await page.getByRole('link', { name: /^Avisos/ }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/cuenta\/avisos$/);
+    const app = page.getByRole('switch', { name: 'En la app' });
+    const correo = page.getByRole('switch', { name: 'Correo' });
+    if ((await app.count()) && (await app.getAttribute('aria-checked')) === 'true') await app.click();
+    if ((await correo.getAttribute('aria-checked')) === 'true') await correo.click();
+    await expect(page.getByText('Con los dos apagados, tus avisos solo quedan en la campana.')).toBeVisible();
+    await visit(page, '/cuenta/avisos');
+    await expect(correo).toHaveAttribute('aria-checked', 'false');
+    await correo.click();
+    await expect(page.getByText('Con los dos apagados')).toHaveCount(0);
+    await revisarAccesibilidad(page);
+  });
+
+  test('computadora: /cuenta/avisos es la misma página que /avisos', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Solo en computadora.');
+    await visit(page, '/cuenta/avisos');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+    await expect(page.getByText('Qué te avisamos')).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
+    await expect(page.getByText('En esta computadora', { exact: true })).toBeVisible();
+  });
+
+  test('no se guardó: el interruptor regresa y lo dice', async ({ page }) => {
+    await visit(page, '/cuenta/avisos');
+    const tema = page.getByRole('switch', { name: 'Recordatorio de tu clase' });
+    const antes = await tema.getAttribute('aria-checked');
+    await page.context().setOffline(true);
+    await tema.click();
+    await expect(page.getByRole('status').filter({ hasText: 'No pudimos guardar el cambio. Inténtalo de nuevo.' })).toBeVisible();
+    await expect(tema).toHaveAttribute('aria-checked', antes ?? 'true');
+    await page.context().setOffline(false);
+  });
+});
+```
+
+Chromium de Playwright sin servidor de push da `no-disponible` o `preguntar` según el proyecto: la prueba no depende de cuál; los casos del permiso los cubren `tests/avisos-fila-app.test.ts` y la prueba a mano en aparatos («Antes de subir a `main`»). Estas pruebas dejan los interruptores de Sofía como estaban (vuelve a prender el correo; el recordatorio no cambió porque falló).
+
+- [ ] **Step 9: Correr.** `P test`, `tsc`, `lint`; con `E2E_PORT=3104`, `P exec playwright test avisos cuenta armazon` → PASS.
+
+- [ ] **Step 10: Comprobación visual.** 390: `/cuenta/avisos` en sus estados (los de `F_APP`: forzarlos en la captura con `page.addInitScript` que cambie `Notification.permission` y `navigator.standalone`, o capturando cada caso con su `filaApp`), junto a `elegir-cel` (grupo G). 1280: `/avisos` y `/cuenta/avisos` junto a `avpc-a` con sus controles (bandeja, «En esta computadora», los dos canales).
+
+- [ ] **Step 11: Commit.** «Avisos: Elegir qué me avisan con «En la app» por aparato, la página de computadora completa y el renglón «Avisos» de Tu cuenta».
+
+### Task 20: El ícono del aviso (`badge`)
+
+**Files:**
+- Create: `scripts/hacer-badge.ts`, `public/reservas/aviso-badge.png`
+- Modify: `src/lib/alumna/service-worker.ts`, `tests/alumna-sw.test.ts`, `package.json`
+
+El dibujo (I14, grupo H de `f1`): **la Ü sola**, PNG de **96 × 96**, fondo **transparente**, la figura en un solo color (Android pinta de un color todo lo que no es transparente; iPhone y computadora no lo usan). El trazo es `F_SIL.u` de `fuente\mas-2f.js` (viewBox 96 × 96).
+
+- [ ] **Step 1: La prueba.** En `tests/alumna-sw.test.ts`, en la prueba que revisa las opciones del aviso (la que espera `icon: '/reservas/icono-192.png', badge: '/reservas/icono-192.png'`), cambiar a `badge: '/reservas/aviso-badge.png'` (el `icon` se queda). Sumar:
+
+```ts
+it('el ícono del aviso existe: PNG de 96 × 96 con transparencia', async () => {
+  const sharp = (await import('sharp')).default;
+  const meta = await sharp('public/reservas/aviso-badge.png').metadata();
+  expect([meta.format, meta.width, meta.height, meta.hasAlpha]).toEqual(['png', 96, 96, true]);
+});
+```
+
+- [ ] **Step 2:** `P test tests/alumna-sw.test.ts` → FAIL.
+
+- [ ] **Step 3: El script.** `scripts/hacer-badge.ts` (con `sharp`, como `scripts/hacer-iconos.ts`):
+
+```ts
+import sharp from 'sharp';
+
+// El ícono chico del aviso en la barra de Android (badge): la Ü sola, transparente, de un color (diseño 2f, I14; F_SIL.u).
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+<path d="M30 40v22a18 18 0 0 0 36 0V40" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round"/>
+<circle cx="34" cy="20" r="7" fill="#fff"/><circle cx="62" cy="20" r="7" fill="#fff"/></svg>`;
+
+await sharp(Buffer.from(svg)).png().toFile(new URL('../public/reservas/aviso-badge.png', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'));
+console.log('public/reservas/aviso-badge.png');
+```
+
+En `package.json`, junto a los de íconos: `"avisos:badge": "tsx scripts/hacer-badge.ts"`. Correr `P avisos:badge` y abrir el PNG para verlo (la Ü blanca sobre transparente).
+
+- [ ] **Step 4: El service worker.** En `src/lib/alumna/service-worker.ts`: `const BADGE = '/reservas/aviso-badge.png';` junto a `ICON`, y en las opciones del aviso `badge: BADGE`. Si el 2b sirve `public/reservas/` con una lista de archivos o una caché, sumarlo ahí (confirmar con `grep -rn "icono-192" src`).
+
+- [ ] **Step 5:** `P test tests/alumna-sw.test.ts` → PASS; `tsc`, `lint`. Commit: «Avisos: el ícono del aviso en Android, la Ü sola (96 × 96, transparente)».
+
+- [ ] **Falta validar (a mano, después de desplegar):** en un Android real, que el ícono se lea en la barra; que iPhone y la computadora lo ignoren.
+
 
 ## Pendientes que deja este paquete
 
-- **Fable:** la campana (tarea 17), Tus avisos con su renglón de `MENU` (tarea 18) y «Elegir qué me avisan» (tarea 19).
-- **2f-cierre:** ejecuta la tarea 19 con su dibujo: «En la app» según `pushState`, el permiso y `saveAfterPermission` dentro del toque, y `permissions.onchange`.
+- **Construir las tareas 17, 18 y 20** (`E2E_PORT=3104`, Opus high con comprobación visual) y **la 19 en el 2f-cierre**, con este plan.
 - **2e-espera (pantallas, pendiente de Fable):** «Se acabó el tiempo» (`espera-tiempo`, `/clase/[id]`) también cuando llega desde el aviso, el correo o la campana de «Se liberó tu lugar» con la oferta ya vencida: dice que se le pasó, enseña las clases de ese día que sí tienen lugar y deja anotarse otra vez (lectura 18). Anotarlo en `PENDIENTES-FABLE.md` cuando se escriba el plan del 2e-espera.
 - **2c:** si se ejecuta después de este paquete, que «¿Te recordamos tu clase?» use `pushState` para no salir en un iPhone sin instalar, y la tarea 15 de aquí (con `saveAfterPermission()`, que usa el service worker y la llave que dejó `PushSync`).
 - **2B (el panel):** «a quién no le llegó por ningún canal» al cancelar una clase: los avisos `clase_cancelada` de esa clase cuyo `email_result` y `push_result` no son `enviado`. Ojo: mientras `delivered_at` está vacío el aviso todavía no sale (unos segundos); vacío no es «no le llegó».
