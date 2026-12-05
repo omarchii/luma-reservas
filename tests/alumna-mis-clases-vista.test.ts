@@ -25,13 +25,14 @@ const enPausa: Pausa = { estado: 'pausa', requestId: 'r2', from: '2026-11-28', t
 const no = (nota: string | null): Pausa => ({ estado: 'no', requestId: 'r3', from: '2026-12-02', to: '2026-12-08', nota });
 
 describe('los días de Mis clases', () => {
-  it('«Hoy», «Mañana» y el día de la semana', () => {
-    expect(diaLargo(HOY, HOY)).toBe('Hoy');
-    expect(diaLargo('2026-12-01', HOY)).toBe('Mañana');
+  it('«Hoy, lunes 30», «Mañana, martes 1» y el día de la semana, como el dibujo', () => {
+    expect(diaLargo(HOY, HOY)).toBe('Hoy, lunes 30');
+    expect(diaLargo('2026-12-01', HOY)).toBe('Mañana, martes 1');
     expect(diaLargo('2026-12-02', HOY)).toBe('Miércoles 2');
+    expect(diaCorto('2026-12-01', HOY)).toBe('Mar 1');
     expect(diaCorto('2026-12-02', HOY)).toBe('Mié 2');
     expect(diaCorto('2026-12-05', HOY)).toBe('Sáb 5');
-    expect(diaCorto(HOY, HOY)).toBe('Hoy');
+    expect(diaCorto(HOY, HOY)).toBe('Hoy 30');
   });
 });
 
@@ -78,7 +79,7 @@ describe('el paquete en Mis clases (H4)', () => {
   });
 
   it('por vencer o sin clases: el renglón de abajo y «Ver paquetes» (sin «Renovar»)', () => {
-    expect(uno({ quedan: 2, porVencer: 2 })).toMatchObject({ urge: 'Vence en 2 días', verPaquetes: true });
+    expect(uno({ quedan: 2, porVencer: 2 })).toMatchObject({ urge: 'Vence en 2 días', verPaquetes: true, sub: 'de 8 · Vence el miércoles 30', vence: 'Vence el miércoles 30' });
     expect(uno({ porVencer: 1 }).urge).toBe('Vence mañana');
     expect(uno({ porVencer: 0 }).urge).toBe('Vence hoy');
     expect(uno({ quedan: 0, puedeCongelar: false })).toMatchObject({ num: 0, urge: null, verPaquetes: true, congelar: false });

@@ -23,6 +23,8 @@ type Props = {
    * (2c) no lo pasa y se queda igual.
    */
   mine?: string | null;
+  /** Para la hoja de «Tu clase»: en computadora es la ventana de 560 px, no la columna (el dibujo, `.hoja .salon`). */
+  className?: string;
 };
 
 type Estado = 'libre' | 'tuyo' | 'nuevo' | 'ahora' | 'tomado' | 'recien';
@@ -64,14 +66,14 @@ export function SalonAviso({ lineas, id, renglon = false }: { lineas: string[]; 
  * su palomita y dice «Tuyo»; uno ocupado va apagado y no se puede tocar. En «Tu clase» (`mine`, `salonD` de mas-2d.js)
  * el que tiene dice «El de ahora» mientras elige otro (`.ref.d2-mio`: letra carbón, sin negritas, y contorno punteado).
  */
-export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude = 0, aviso, mine = null }: Props) {
+export function Salon({ seats, chosen, onChoose, disabled, recien = null, sacude = 0, aviso, mine = null, className }: Props) {
   const number = seats.find((s) => s.id === chosen && s.free)?.number;
   return (
     // `key`: cada vez que le ganan el lugar se vuelve a montar y el sacudido corre otra vez.
     <section
       key={sacude}
       aria-label="El salón"
-      className={cn('flex flex-col items-center gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:gap-3.5 lg:px-3', sacude > 0 && 'a-sacude')}
+      className={cn('flex flex-col items-center gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow) lg:gap-3.5 lg:px-3', sacude > 0 && 'a-sacude', className)}
     >
       <div className="flex w-full justify-between text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
         <span>Frente del salón</span>

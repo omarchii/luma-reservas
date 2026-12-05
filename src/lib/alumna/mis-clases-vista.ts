@@ -1,7 +1,7 @@
 import type { BookingRules } from '@/lib/booking/rules';
 import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
 import type { Pausa } from './congelar';
-import { DIAS_TITULO } from './fechas';
+import { DIAS, DIAS_TITULO } from './fechas';
 import type { MiClase, MiPaquete, MisClases } from './mis-clases';
 import { filaTexto, pausaTextos, porVencerTexto, vencioTexto } from './mis-clases-textos';
 
@@ -10,16 +10,20 @@ import { filaTexto, pausaTextos, porVencerTexto, vencioTexto } from './mis-clase
  * `estD`, `PINTA.tucl`), sacado de `loadMisClases`. Puro: lo usan el servidor y el navegador.
  */
 
-/** «Hoy», «Mañana» o «Miércoles 2». */
+/**
+ * «Hoy, lunes 30», «Mañana, martes 1» o «Miércoles 2». Hoy, como el dibujo (`dl` de mas-2d.js) y el horario del 2c
+ * (`dayParts().title`); mañana, igual pero con «Mañana» (el dibujo no la pinta).
+ */
 export function diaLargo(date: string, today: string): string {
-  if (date === today) return 'Hoy';
-  if (date === addDays(today, 1)) return 'Mañana';
+  const dia = `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+  if (date === today) return `Hoy, ${dia}`;
+  if (date === addDays(today, 1)) return `Mañana, ${dia}`;
   return `${DIAS_TITULO[weekdayOf(date)]} ${Number(date.slice(8))}`;
 }
 
-/** «Hoy», «Mañana» o «Mié 2». */
+/** «Hoy 30» o «Mié 2», como el dibujo (`dc`) y el horario del 2c (`dayParts().short`). */
 export function diaCorto(date: string, today: string): string {
-  if (date === today || date === addDays(today, 1)) return diaLargo(date, today);
+  if (date === today) return `Hoy ${Number(date.slice(8))}`;
   return `${DIAS_TITULO[weekdayOf(date)].slice(0, 3)} ${Number(date.slice(8))}`;
 }
 
@@ -101,7 +105,8 @@ function accionesDe(p: Pausa): PausaAccion[] {
 }
 
 function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pick<BookingRules, 'ilimitadoPorDia'>, today: string): PaqueteVista {
-  const vence = `Vence el ${dayMonth(p.expiresOn)}`;
+  // Por vencer, con el día de la semana, como el dibujo («Vence el miércoles 2»); si no, «Vence el 30 dic».
+  const vence = p.porVencer === null ? `Vence el ${dayMonth(p.expiresOn)}` : `Vence el ${DIAS[weekdayOf(p.expiresOn)]} ${Number(p.expiresOn.slice(8))}`;
   const pz = pausaDe(p);
   const t = pz ? pausaTextos(pz, today) : null;
   return {

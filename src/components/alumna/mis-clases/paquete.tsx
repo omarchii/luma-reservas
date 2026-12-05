@@ -76,6 +76,24 @@ function Numero({ v, className, infinito }: { v: PaqueteVista; className: string
 }
 
 /**
+ * Las fechas de la pausa, al principio del texto (`pausaTextos`), en negritas como el dibujo (`<b class="fu">`): «del 2 al 8
+ * de diciembre», «domingo 6 de diciembre». «El equipo…» (no se pudo) no lleva.
+ */
+const FECHAS = /^(Pediste congelar del |Sigue el |Del (?=\d)|El (?=\d))([^.]+)(\.[\s\S]*)$/;
+
+function ConFechas({ texto }: { texto: string }) {
+  const m = FECHAS.exec(texto);
+  if (!m) return texto;
+  return (
+    <>
+      {m[1]}
+      <b className="font-medium text-ink">{m[2]}</b>
+      {m[3]}
+    </>
+  );
+}
+
+/**
  * H5: el estado de la pausa (`.d2-pz .est` y su texto). «Ya la usó» (`estado: null`) va en un solo renglón con el copo
  * (`.d2-us`). Va dentro de un contenedor centrado que pone el aire entre las piezas.
  */
@@ -100,7 +118,9 @@ function PausaTexto({ v }: { v: PaqueteVista }) {
         )}
         {p.estado}
       </span>
-      <p className="text-sm leading-[1.45] text-(--a-txt2)">{p.texto}</p>
+      <p className="text-sm leading-[1.45] text-(--a-txt2)">
+        <ConFechas texto={p.texto} />
+      </p>
     </>
   );
 }
