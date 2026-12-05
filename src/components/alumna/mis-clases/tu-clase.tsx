@@ -55,6 +55,8 @@ export function TuClase({ datos, today, cancelarHoras, onHecho }: { datos: TuCla
   const cerrar = () => {
     if (!pending) router.replace('/mis-clases', { scroll: false });
   };
+  // Mientras cambia de lugar las ligas no llevan a ningún lado: ni con el dedo ni con Enter, y salen del recorrido del teclado.
+  const apagada = pending ? { 'aria-disabled': true, tabIndex: -1, onClick: (e: React.MouseEvent) => e.preventDefault() } : {};
 
   function elegir(id: string) {
     setChosen(id);
@@ -147,7 +149,7 @@ export function TuClase({ datos, today, cancelarHoras, onHecho }: { datos: TuCla
         {/* `.d2-ligas`: las dos ligas al centro, a 28 px una de otra. */}
         <div className="flex w-full flex-wrap justify-center gap-x-7">
           {c.puede.cambiarClase ? (
-            <Link href={`/mis-clases/cambiar/${c.bookingId}`} className={cn(aTextLink, aTextLinkFija, pending && 'pointer-events-none opacity-50')} aria-disabled={pending || undefined}>
+            <Link href={`/mis-clases/cambiar/${c.bookingId}`} className={cn(aTextLink, aTextLinkFija, pending && 'pointer-events-none opacity-50')} {...apagada}>
               <span>Cambiar a otra clase</span>
             </Link>
           ) : null}
@@ -156,7 +158,7 @@ export function TuClase({ datos, today, cancelarHoras, onHecho }: { datos: TuCla
             replace
             scroll={false}
             className={cn(aTextLink, aTextLinkFija, pending && 'pointer-events-none opacity-50')}
-            aria-disabled={pending || undefined}
+            {...apagada}
           >
             <span>Cancelar la clase</span>
           </Link>

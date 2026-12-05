@@ -90,7 +90,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
           {paquetes.map((p) => (
             <PaqueteCelular key={p.id} v={p} onAviso={avisar} />
           ))}
-          {resto.length > 0 ? <DespuesCelular clases={resto} coachDe={coachDe} today={today} cancelarHoras={h} /> : null}
+          {resto.length > 0 ? <DespuesCelular clases={resto} coachDe={coachDe} today={today} /> : null}
           {/* 2e-espera: aquí va «Lista de espera» (`esperaD` de mas-2d.js, celular), con `mis.espera`. */}
           {camino}
         </div>

@@ -73,8 +73,8 @@ export function ProximaCelular({ c, coach, today, cancelarHoras }: Props) {
   );
 }
 
-/** Celular: las demás, en «Después», con su cuenta (`.e2-sec`, `.rg`). */
-export function DespuesCelular({ clases, coachDe, today, cancelarHoras }: { clases: MiClase[]; coachDe: (c: MiClase) => Coach; today: string; cancelarHoras: number }) {
+/** Celular: las demás, en «Después», con su cuenta (`.e2-sec`, `.rg`). Sin el aviso de tiempo: el dibujo no lo pone aquí (`rgD` sin `conEst`). */
+export function DespuesCelular({ clases, coachDe, today }: { clases: MiClase[]; coachDe: (c: MiClase) => Coach; today: string }) {
   return (
     <section aria-labelledby="despues-t" className="flex flex-col rounded-[24px] border border-transparent bg-(--a-card) p-4 shadow-(--a-card-shadow)">
       <div className="mb-3 flex items-center justify-between gap-3">
@@ -93,7 +93,6 @@ export function DespuesCelular({ clases, coachDe, today, cancelarHoras }: { clas
               <span className="text-sm leading-[1.45] text-(--a-txt2)">
                 Con {coach.short} · lugar {c.reformer}
               </span>
-              <Pastilla c={c} cancelarHoras={cancelarHoras} />
             </span>
           </>
         );

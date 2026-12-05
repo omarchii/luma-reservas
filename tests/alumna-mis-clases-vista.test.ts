@@ -115,6 +115,9 @@ describe('el paquete en Mis clases (H4)', () => {
       { id: 'escribenos', label: 'Escríbenos', href: '/cuenta/escribenos' },
     ]);
     expect(uno({ pausa: no(null) }).pausa?.texto).toBe('El equipo no pudo aceptar tu solicitud. Tu paquete sigue igual.');
+    // Como el dibujo: «Congelar» y el copo esperan a «Entendido» (después, la pausa ya no llega y vuelven).
+    expect(con.congelar).toBe(false);
+    expect(uno({ pausa: null, puedeCongelar: true }).congelar).toBe(true);
   });
 
   it('ya la usó: una sola frase, sin botones ni copo para congelar', () => {

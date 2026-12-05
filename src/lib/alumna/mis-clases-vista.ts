@@ -121,7 +121,8 @@ function paqueteVista(p: MiPaquete, fila: Pick<MiPaquete, 'name'>[], reglas: Pic
     fichas: p.classes === null ? null : { de: p.classes, llenas: p.quedan },
     pausa: pz && t ? { icono: pz.estado === 'no' ? 'info' : 'copo', estado: t.estado, texto: t.texto } : null,
     acciones: pz ? accionesDe(pz) : [],
-    congelar: p.puedeCongelar,
+    // «No se pudo»: sin «Congelar» ni el copo hasta que toque «Entendido», como el dibujo (`q.cong` de mas-2d.js).
+    congelar: p.puedeCongelar && pz?.estado !== 'no',
     despues: fila.map((f) => filaTexto(f.name)),
   };
 }

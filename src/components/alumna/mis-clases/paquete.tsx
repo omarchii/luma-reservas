@@ -290,7 +290,8 @@ export function PaqueteColumna({ v, onAviso }: { v: PaqueteVista; onAviso: (text
   const hayPie = v.verPaquetes || v.acciones.length > 0 || v.congelar;
   return (
     <div className="flex flex-col gap-2">
-      <section aria-label="Tu paquete" className="flex flex-col overflow-hidden rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a-card-shadow)">
+      {/* Sin nombre propio: la columna ya se llama «Tu paquete» (el `aside` y su título). */}
+      <section className="flex flex-col overflow-hidden rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a-card-shadow)">
         <div className="flex flex-col gap-4 px-6 pt-6 pb-[22px] text-left">
           <div className="flex items-center gap-4">
             <Numero v={v} className="text-[88px] leading-[.9] tracking-[-.03em]" infinito="h-[66px] w-[132px]" />
