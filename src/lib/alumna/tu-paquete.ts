@@ -2,7 +2,7 @@ import { inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import { esperaEnFila, type PackageView } from '@/lib/booking/decide';
+import { esperaEnFila, haySiguiente, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, dayMonth, daysBetween, studioDate } from '@/lib/booking/time';
 import { loadPausas, type Pausa } from './congelar';
@@ -22,7 +22,12 @@ import { finDePausa } from './pausa';
  *   Dos pausas pegadas (del 8 al 10 y del 11 al 15) son una sola, del 8 al 15 (`finDePausa`).
  * - los paquetes en fila (`esperaEnFila`, H2) no se pintan: el boleto enseña el que usa y «Después: …» (decisión 7,
  *   2026-12-04). Uno cuyo paquete de adelante ya no tiene clases y empieza otro día no espera a nada: se pinta como «un
- *   paquete que empieza otro día» (el caso raro, decidido por Fable el 2026-12-05).
+ *   paquete que empieza otro día» (el caso raro, decidido por Fable el 2026-12-05). Con varios a la vez y otro en fila,
+ *   también «Después: …» (decidido por el usuario el 2026-12-05).
+ * - por vencer («vence en 5 días» en tierra) solo si no tiene otro paquete que lo siga (`haySiguiente`, como Mis clases y
+ *   el aviso de vencer): con otro en fila sus clases siguen con ese (decidido por el usuario el 2026-12-05).
+ * - con varios a la vez y todos los que ya corren en pausa hoy, la pausa se dice como con uno: el copo y «Sigue el…», el
+ *   día más próximo en que vuelve a poder usar uno (decidido por el usuario el 2026-12-05).
  */
 
 type Uno = { quedan: number | null; de: number | null; empieza: string; vence: string; venceEnDias: number | null };
@@ -45,6 +50,10 @@ export type TuPaquete =
       paquetes: Pick<Uno, 'quedan' | 'de' | 'vence'>[];
       /** Los que esperan en fila detrás (no se pintan en el boleto; la tarjeta del menú los suma). */
       fila: { quedan: number | null }[];
+      /** El nombre del primero que espera en fila, o null («Después: …», como con uno). */
+      despues: string | null;
+      /** Todos los que ya corren están en pausa hoy: el día más próximo en que vuelve a poder usar uno. Si no, null. */
+      sigue: string | null;
     };
 
 /** Del que vence primero al último («Se usan primero las que vencen antes»); si empatan, el que empezó antes. */
@@ -59,6 +68,7 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
   const vivos = pkgs.filter((p) => conClases(p) && !espera(p)).sort(porVencer);
   if (vivos.length === 0) return { kind: 'terminado' };
   const quedan = (p: PackageView) => (p.classes === null ? null : p.balance);
+  const despues = fila[0] ? (nombres.get(fila[0].id) ?? null) : null;
   if (vivos.length > 1) {
     return {
       kind: 'varios',
@@ -66,6 +76,8 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
       ilimitado: vivos.some((p) => p.classes === null),
       paquetes: vivos.map((p) => ({ quedan: quedan(p), de: p.classes, vence: p.expiresOn })),
       fila: fila.map((x) => ({ quedan: quedan(x) })),
+      despues,
+      sigue: sigueTodos(vivos, today),
     };
   }
   const p = vivos[0];
@@ -78,12 +90,30 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
     de: p.classes,
     empieza: p.startsOn,
     vence: p.expiresOn,
-    venceEnDias: p.startsOn <= today && dias <= rules.venceAvisoDias ? dias : null,
+    venceEnDias: p.startsOn <= today && dias <= rules.venceAvisoDias && !haySiguiente(pkgs, p.id, today) ? dias : null,
     pausa: enPausa ? { from: enPausa.from, to: finDePausa(p.pauses, enPausa.to), ya: enPausa.from <= today } : null,
     revision: pz?.estado === 'revision' ? { from: pz.from, to: pz.to } : null,
-    despues: fila[0] ? (nombres.get(fila[0].id) ?? null) : null,
+    despues,
     fila: fila.map((x) => ({ quedan: quedan(x) })),
   };
+}
+
+/**
+ * Con varios a la vez: si todos los que ya corren están en pausa hoy, el día en que vuelve a poder usar uno (el siguiente
+ * al último de la pausa que termina primero; o el día que empieza uno que todavía no empieza, si es antes). Si alguno
+ * corre sin pausa, o ninguno empezó, null.
+ */
+function sigueTodos(vivos: PackageView[], today: string): string | null {
+  const corren = vivos.filter((p) => p.startsOn <= today);
+  if (corren.length === 0) return null;
+  const dias: string[] = [];
+  for (const p of corren) {
+    const hoy = p.pauses.find((x) => x.from <= today && today <= x.to);
+    if (!hoy) return null;
+    dias.push(addDays(finDePausa(p.pauses, hoy.to), 1));
+  }
+  for (const p of vivos) if (p.startsOn > today) dias.push(p.startsOn);
+  return dias.sort()[0];
 }
 
 export type PieAccion = { id: 'movimientos'; label: string; href: string };
@@ -189,8 +219,13 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
       // Con otros en fila, la tarjeta del menú los suma (decisión 4); el boleto enseña los que usa.
       const enFila = t.fila.length;
       const total = t.fila.reduce((n, x) => n + (x.quedan ?? 0), t.quedan);
-      const tarjeta: Tarjeta | null =
-        enFila === 0
+      // Todos en pausa hoy: como con uno (el número apagado, el renglón «En pausa · sigue el…» y, en el menú, el copo
+      // con «Sigue el…» y el número sumado; decidido por el usuario el 2026-12-05).
+      const sigue = t.sigue ? dayMonth(t.sigue) : null;
+      const enPausa = (n: number) => (t.ilimitado ? 'Ilimitado, en pausa' : `${clases(n)}, en pausa`);
+      const tarjeta: Tarjeta | null = sigue
+        ? { big: t.ilimitado ? null : total, titulo: enPausa(total), sub: `Sigue el ${sigue}`, acento: null, copo: true, apagado: true }
+        : enFila === 0
           ? null
           : t.ilimitado
             ? { big: null, titulo: 'Paquete ilimitado', sub: `y ${masPaquetes(otros + enFila)}`, acento: null, copo: false, apagado: false }
@@ -199,7 +234,10 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
         ...vacia,
         big: t.ilimitado ? null : t.quedan,
         unidad: t.ilimitado ? 'sin límite' : clases(t.quedan),
-        titulo: t.ilimitado ? 'Paquete ilimitado' : `${clases(t.quedan)} te ${t.quedan === 1 ? 'queda' : 'quedan'}`,
+        titulo: sigue ? enPausa(t.quedan) : t.ilimitado ? 'Paquete ilimitado' : `${clases(t.quedan)} te ${t.quedan === 1 ? 'queda' : 'quedan'}`,
+        apagado: !!sigue,
+        estado: sigue ? { texto: `En pausa · sigue el ${sigue}`, detalle: null, href: '/mis-clases' } : null,
+        despues: t.despues ? filaTexto(t.despues).titulo : null,
         sub: t.ilimitado ? `y ${masPaquetes(otros)}` : `en ${t.paquetes.length} paquetes`,
         renglones: t.paquetes.map((p) => ({
           titulo: p.quedan === null ? 'Ilimitado' : `${p.quedan} de ${p.de} ${clases(p.de ?? 0)}`,
@@ -208,7 +246,7 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
         nota: 'Se usan primero las que vencen antes.',
         tarjeta,
         pie: [MOV],
-        resumen: t.ilimitado ? `Ilimitado y ${masPaquetes(otros)}` : `Te quedan ${t.quedan} en ${t.paquetes.length} paquetes`,
+        resumen: sigue ? `En pausa · sigue el ${sigue}` : t.ilimitado ? `Ilimitado y ${masPaquetes(otros)}` : `Te quedan ${t.quedan} en ${t.paquetes.length} paquetes`,
       });
     }
     case 'uno': {
