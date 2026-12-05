@@ -1,0 +1,145 @@
+import { expect, test } from '@playwright/test';
+import { ALUMNA, CODIGO, aireDelError, alumnaLista, avisoArriba, correoDe, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+
+test.describe('Mis datos, con Sofía', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('enseña sus datos con «Cambiar», su salud, cerrar en todos y cómo borrar su cuenta', async ({ page }) => {
+    await visit(page, '/cuenta/datos');
+    await expect(page.getByRole('heading', { level: 1, name: 'Mis datos' })).toBeVisible();
+    for (const nombre of ['Cambiar nombre y apellido', 'Cambiar celular', 'Cambiar cumpleaños', 'Cambiar correo']) {
+      await expect(page.getByRole('button', { name: nombre })).toBeVisible();
+    }
+    // Sus datos, en su tarjeta (el menú de un lado también lleva su nombre).
+    const tusDatos = page.getByRole('region', { name: 'Tus datos' });
+    await expect(tusDatos.getByText('Sofía Martínez', { exact: true })).toBeVisible();
+    await expect(tusDatos.getByText('998 214 5530', { exact: true })).toBeVisible();
+    await expect(tusDatos.getByText('14 de marzo')).toBeVisible();
+    await expect(tusDatos.getByText('sofia@prueba.mx')).toBeVisible();
+    await expect(page.getByText(/Nos diste tu permiso el|Aún no nos cuentas cómo llegas/)).toBeVisible();
+    // Las dos palabras van en dos `span` (`lg:hidden` y `hidden lg:inline`): `getByText` no mira el CSS, así que se prueban por partes.
+    await expect(page.getByText(/^También cierra la sesión en/)).toBeVisible();
+    await expect(page.getByText(esComputadora(page) ? 'esta computadora' : 'este celular', { exact: true })).toBeVisible();
+    await expect(page.getByText(esComputadora(page) ? 'este celular' : 'esta computadora', { exact: true })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Cerrar en todos mis dispositivos' })).toBeVisible();
+    // «Datos del estudio» de arranque trae WhatsApp: la liga abre el chat con el mensaje escrito, en otra pestaña.
+    const wa = page.getByRole('link', { name: 'Escríbenos' });
+    await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\/\d+\?text=Hola%2C%20soy%20Sof%C3%ADa%20Mart%C3%ADnez\.%20Quiero%20borrar%20mi%20cuenta/);
+    await expect(wa).toHaveAttribute('target', '_blank');
+    await revisarAccesibilidad(page);
+  });
+
+  test('en computadora la columna va al centro del panel', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Solo en computadora');
+    await visit(page, '/cuenta/datos');
+    const col = await page.locator('[data-mis-datos]').boundingBox();
+    const main = await page.locator('main').boundingBox();
+    expect(col!.width).toBe(560);
+    expect(Math.abs(col!.x + col!.width / 2 - (main!.x + main!.width / 2))).toBeLessThanOrEqual(1);
+  });
+});
+
+// Una sola alumna nueva por ancho para todo lo que cambia datos: cada cuenta nueva entra con código, y Better Auth
+// deja 20 por minuto por IP. El orden importa: cerrar en todos va al final.
+test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mis dispositivos', async ({ page, context }) => {
+  const antes = await alumnaLista(page, 'datos');
+  await visit(page, '/cuenta/datos');
+  // Por su etiqueta y no por su rol: con una hoja abierta, lo de atrás queda fuera del árbol de accesibilidad.
+  const tusDatos = page.locator('section[aria-label="Tus datos"]');
+
+  await test.step('el nombre: el error junto al campo, y al guardar el aviso arriba', async () => {
+    await page.getByRole('button', { name: 'Cambiar nombre y apellido' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu nombre' });
+    await revisarAccesibilidad(page);
+    await hoja.getByLabel('Nombre', { exact: true }).fill('');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(hoja.getByText('Escribe tu nombre.')).toBeVisible();
+    await hoja.getByLabel('Nombre', { exact: true }).fill('Renata Sofía');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText('Listo: cambiamos tu nombre.')).toBeVisible();
+    await avisoArriba(page);
+    await expect(tusDatos.getByText('Renata Sofía Solís')).toBeVisible();
+  });
+
+  await test.step('el celular: sin internet, el aviso a 16 px de «Guardar» y de «Cancelar»', async () => {
+    await page.getByRole('button', { name: 'Cambiar celular' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu celular' });
+    await hoja.getByLabel('Celular', { exact: true }).fill('9983102244');
+    await context.setOffline(true);
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    const error = hoja.locator('#dato-falla');
+    await expect(error).toBeVisible();
+    expect(await aireDelError(error)).toEqual({ arriba: 16, abajo: 16 });
+    await context.setOffline(false);
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Listo: cambiamos tu celular.')).toBeVisible();
+    await expect(tusDatos.getByText('998 310 2244', { exact: true })).toBeVisible();
+  });
+
+  await test.step('el cumpleaños, en sus tres campos', async () => {
+    await page.getByRole('button', { name: 'Cambiar cumpleaños' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu cumpleaños' });
+    await expect(hoja.getByLabel('Día')).toHaveValue('14');
+    await hoja.getByLabel('Mes').selectOption('05');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Listo: cambiamos tu cumpleaños.')).toBeVisible();
+    await expect(tusDatos.getByText('14 de mayo')).toBeVisible();
+  });
+
+  await test.step('«Cancelar» cierra sin cambiar nada', async () => {
+    await page.getByRole('button', { name: 'Cambiar celular' }).click();
+    await page.getByRole('dialog', { name: 'Tu celular' }).getByRole('button', { name: 'Cancelar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  await test.step('el correo: los errores del primer paso, el código equivocado y, con el bueno, el correo nuevo', async () => {
+    const nuevo = correoDe(page, 'datos-nuevo');
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu correo nuevo' });
+    await expect(hoja.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
+    await hoja.getByLabel('Tu correo nuevo').fill(antes);
+    await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+    await expect(hoja.getByText('Ese ya es tu correo.')).toBeVisible();
+    await hoja.getByLabel('Tu correo nuevo').fill('datos-nuevo@prueba');
+    await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+    await expect(hoja.getByText('A ese correo le falta algo. ¿Lo revisas?')).toBeVisible();
+    await hoja.getByLabel('Tu correo nuevo').fill(nuevo);
+    await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+
+    const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
+    await expect(codigo.getByText(`Lo mandamos a ${nuevo}. Se confirma solo al sexto número.`)).toBeVisible();
+    await expect(codigo.getByText(/^Reenviar en 0:\d\d$/)).toBeVisible();
+    await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
+    await expect(codigo.getByText('¿No te llega? Búscalo en Spam o en Promociones.')).toBeVisible();
+    await revisarAccesibilidad(page);
+    await codigo.getByLabel('Tu código de 6 números').fill(String(CODIGO) === '111111' ? '222222' : '111111');
+    await expect(codigo.getByText('Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?')).toBeVisible();
+    await expect(tusDatos.getByText(antes)).toBeVisible();
+
+    await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText(`Listo. Desde ahora entras con ${nuevo}.`)).toBeVisible();
+    await avisoArriba(page);
+    await expect(tusDatos.getByText(nuevo)).toBeVisible();
+  });
+
+  await test.step('«Escribir otro correo» regresa al primer paso con lo escrito', async () => {
+    await page.getByRole('button', { name: 'Cambiar correo' }).click();
+    await page.getByRole('dialog').getByLabel('Tu correo nuevo').fill(correoDe(page, 'datos-otro'));
+    await page.getByRole('dialog').getByRole('button', { name: 'Enviarme un código' }).click();
+    await page.getByRole('dialog', { name: 'Escribe tu código.' }).getByRole('button', { name: 'Escribir otro correo' }).click();
+    await expect(page.getByRole('dialog', { name: 'Tu correo nuevo' }).getByLabel('Tu correo nuevo')).toHaveValue(correoDe(page, 'datos-otro'));
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  await test.step('«Cerrar en todos mis dispositivos» la saca, la manda a Entrar y «atrás» no regresa', async () => {
+    await page.getByRole('button', { name: 'Cerrar en todos mis dispositivos' }).click();
+    await expect(page).toHaveURL(/\/entrar$/);
+    await page.goBack();
+    await expect(page).not.toHaveURL(/\/cuenta\/datos$/);
+    await visit(page, '/cuenta/datos');
+    await expect(page).toHaveURL(/\/entrar/);
+  });
+});

@@ -1,27 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, correoDe, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
-
-/** Entra con un correo nuevo y llega a Tus datos. */
-async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'): Promise<Locator> {
-  await visit(page, entrar);
-  await pedirCodigo(page, correoDe(page, nombre));
-  await escribirCodigo(page);
-  const hoja = page.getByRole('dialog');
-  await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
-  return hoja;
-}
-
-/** Llena Tus datos y sigue. */
-async function llenarDatos(hoja: Locator) {
-  await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
-  await hoja.getByLabel('Apellido').fill('Solís');
-  await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
-  await hoja.getByLabel('Día').fill('14');
-  await hoja.getByLabel('Mes').selectOption('03');
-  await hoja.getByLabel('Año').fill('1995');
-  await hoja.getByRole('button', { name: 'Continuar' }).click();
-  await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
-}
+import { expect, test } from '@playwright/test';
+import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, correoDe, cuentaNueva, esComputadora, escribirCodigo, llenarDatos, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('Entrar', () => {
   test('sin cuenta se ve el horario, y Entrar va encima', async ({ page }) => {

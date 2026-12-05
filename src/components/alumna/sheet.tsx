@@ -11,6 +11,8 @@ const SIZE = {
   sm: 'lg:w-[400px] lg:px-[26px] lg:pt-6 lg:pb-5',
   md: 'lg:w-[440px] lg:px-[26px] lg:pt-6 lg:pb-5',
   lg: 'lg:w-[560px] lg:px-9 lg:pt-8 lg:pb-7',
+  /** Las hojas de Mis datos (`.hoja.f2-ed` del 2f): 440 de ancho con el aire de siempre de la ventana (32, 36 y 28). */
+  cuenta: 'lg:w-[440px] lg:px-9 lg:pt-8 lg:pb-7',
 } as const;
 
 export type ASheetSize = keyof typeof SIZE;

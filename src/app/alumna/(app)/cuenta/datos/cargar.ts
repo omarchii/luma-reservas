@@ -1,0 +1,34 @@
+import { db } from '@/db';
+import { loadStudioContact, whatsappLink } from '@/lib/alumna/contacto';
+import { birthdayLabel } from '@/lib/alumna/fechas';
+import { getHealth, type Health } from '@/lib/alumna/health';
+import { mensajeBorrarCuenta, mensajeCorreoTomado, type MisDatos } from '@/lib/alumna/mis-datos';
+import type { Alumna } from '@/lib/alumna/session';
+import { longDate } from '@/lib/dates';
+import { displayPhone } from '@/lib/phone';
+
+/**
+ * Mis datos (y Tu salud en computadora, que es una ventana sobre esta página): sus datos ya en palabras, lo de salud
+ * (solo con `getHealth`) y las ligas de WhatsApp ya armadas (contacto.ts lee la base: no va al cliente).
+ */
+export async function loadMisDatos(alumna: Alumna): Promise<{ datos: MisDatos; health: Health | null }> {
+  const [health, contacto] = await Promise.all([getHealth(db, alumna.id), loadStudioContact(db)]);
+  const nombreCompleto = [alumna.name, alumna.lastName].filter(Boolean).join(' ');
+  const wa = contacto.whatsapp?.digits;
+  return {
+    health,
+    datos: {
+      name: alumna.name,
+      lastName: alumna.lastName,
+      nombreCompleto,
+      phone: alumna.phone,
+      celular: alumna.phone ? displayPhone(alumna.phone) : null,
+      birthDate: alumna.birthDate,
+      cumple: alumna.birthDate ? birthdayLabel(alumna.birthDate) : null,
+      correo: alumna.email,
+      permisoEl: health?.consentAt ? longDate(health.consentAt) : null,
+      waBorrarCuenta: wa ? whatsappLink(wa, mensajeBorrarCuenta(nombreCompleto)) : null,
+      waCorreoTomado: wa ? whatsappLink(wa, mensajeCorreoTomado(nombreCompleto)) : null,
+    },
+  };
+}

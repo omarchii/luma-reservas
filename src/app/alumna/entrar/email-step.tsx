@@ -10,10 +10,10 @@ import { ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { aInlineLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { ACCOUNT_PAUSED, ACCOUNT_PAUSED_CODE, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage, type AuthError, type GoogleError } from '@/lib/alumna/auth-messages';
+import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
 import type { InApp } from '@/lib/alumna/in-app';
 import { LegalLine } from './legal-line';
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Sin respuesta del servidor (sin internet): un error sin `status`. */
 const offline = (): { error: AuthError } => ({ error: {} });
 
@@ -60,8 +60,8 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, next, googleE
     const value = email.trim().toLowerCase();
     setNotice(null);
     setFailed(null);
-    if (!EMAIL.test(value)) {
-      setFieldError('A ese correo le falta algo. ¿Lo revisas?');
+    if (!correoCompleto(value)) {
+      setFieldError(CORREO_INCOMPLETO);
       return;
     }
     setFieldError(null);

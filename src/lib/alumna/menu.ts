@@ -57,7 +57,9 @@ export type MenuItem = {
  *
  *   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', icon: User, order: 10 },
  */
-export const MENU: MenuItem[] = [];
+export const MENU: MenuItem[] = [
+  { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', icon: User, order: 10 },
+];
 
 /** El id del renglón de Mis datos, que trae el 2f. */
 export const DATOS_ID = 'datos';

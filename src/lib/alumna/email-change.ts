@@ -2,7 +2,7 @@ import { isAPIError } from 'better-auth/api';
 import { z } from 'zod';
 import type { Db } from '@/db';
 import { ALUMNA_AUTH_ERRORS, type AlumnaAuth } from '@/lib/alumna-auth';
-import { authMessage } from '@/lib/alumna/auth-messages';
+import { EMAIL_TAKEN, SAME_EMAIL, authMessage } from '@/lib/alumna/auth-messages';
 import { CODE_WINDOW_MS, createCodeLimiter } from '@/lib/alumna/code-limit';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { clientIpFrom } from '@/lib/client-ip';
@@ -21,8 +21,7 @@ import { parseInput } from '@/lib/validation';
  */
 
 const BAD_EMAIL = 'Revisa el correo, parece que le falta algo.';
-export const SAME_EMAIL = 'Ese ya es tu correo.';
-export const EMAIL_TAKEN = 'Ese correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.';
+export { EMAIL_TAKEN, SAME_EMAIL } from './auth-messages';
 
 const newEmail = z.string({ error: 'Revisa los datos.' }).trim().toLowerCase().max(254, BAD_EMAIL).pipe(z.email(BAD_EMAIL));
 const requestSchema = z.object({ newEmail }, { error: 'Revisa los datos.' });
