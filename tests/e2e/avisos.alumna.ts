@@ -37,6 +37,10 @@ for (const [proyecto, ancho] of ANCHOS) {
         await campana.click();
         await expect(panel.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
         await expect(panel.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
+        // Un aviso que lleva a la página donde ya está (/paquetes) igual cierra el panel.
+        await panel.getByRole('link', { name: /Aceptamos tu pausa/ }).click();
+        await expect(panel).toHaveCount(0);
+        await expect(page).toHaveURL(/\/paquetes$/);
       });
 
       test('si no se pudo cargar, «Reintentar»', async ({ page }) => {

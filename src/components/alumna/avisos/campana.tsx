@@ -47,9 +47,16 @@ export function CerrarAvisos() {
       sessionStorage.removeItem(DESDE_CAMPANA);
     }
   }, []);
+  // `circ camp-x`: carbón de 40 px con la ✕ marfil de 16; al pasar el cursor o al tocarla, tierra (`.fxc button.circ`).
+  // Se ve de 40 y se toca en 44 (el `after`, 2 px más por lado).
   return (
-    <button type="button" aria-label="Cerrar tus avisos" onClick={() => (desdeCampana.current ? router.back() : router.push('/'))} className={REDONDA}>
-      <X aria-hidden className="size-5" strokeWidth={1.6} />
+    <button
+      type="button"
+      aria-label="Cerrar tus avisos"
+      onClick={() => (desdeCampana.current ? router.back() : router.push('/'))}
+      className="relative grid size-10 shrink-0 place-items-center rounded-full bg-ink text-background transition-colors duration-300 after:absolute after:-inset-0.5 after:rounded-full after:content-[''] hover:bg-em-photo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:bg-em-photo motion-reduce:transition-none"
+    >
+      <X aria-hidden className="size-4" strokeWidth={2} />
     </button>
   );
 }
@@ -62,6 +69,8 @@ export function CampanaPc({ className }: { className?: string }) {
   const { unread } = useAvisos();
   const [abierta, setAbierta] = useState(false);
   const [nuevos, setNuevos] = useState(0);
+  // Cerrada, el número de la campana; abierta, el del panel (arranca con el de la campana y toma el de la respuesta).
+  const n = abierta ? nuevos : unread;
   const panelId = useId();
   const caja = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
@@ -90,25 +99,30 @@ export function CampanaPc({ className }: { className?: string }) {
       <button
         ref={boton}
         type="button"
-        aria-label={nombre(unread)}
+        aria-label={nombre(n)}
         aria-expanded={abierta}
         aria-controls={panelId}
         onClick={() => {
-          // «N nuevos» sale cuando llega la lista (`camp2f`: cargando y error van sin él).
-          if (!abierta) setNuevos(0);
+          // «N nuevos» sale desde el primer momento con el número de la campana y luego toma el de la respuesta: así el
+          // título no brinca (hallazgo 21 de la revisión del plan).
+          if (!abierta) setNuevos(unread);
           setAbierta((a) => !a);
         }}
         className={cn(REDONDA, abierta ? 'bg-ink text-background' : 'hover:bg-(--a-sand)')}
       >
         <Bell aria-hidden className="size-5" strokeWidth={1.6} />
-        {/* Abierta, el punto sigue mientras el panel diga «N nuevos» (`campB` con `.on`); al cerrarla ya no hay nuevos. */}
-        {unread || (abierta && nuevos) ? <Punto /> : null}
+        {/* Abierta, el punto y el nombre siguen mientras el panel diga «N nuevos» (`campB` con `.on`); al cerrarla ya no hay nuevos. */}
+        {n ? <Punto /> : null}
       </button>
       {abierta ? (
         <section
           id={panelId}
           role="dialog"
           aria-label="Tus avisos"
+          // Tocar un aviso o una liga de adentro cierra el panel: si lleva a la página donde ya está, igual se nota.
+          onClick={(e) => {
+            if ((e.target as Element).closest('a')) setAbierta(false);
+          }}
           className="a-crece absolute top-[calc(100%+12px)] right-0 z-30 flex max-h-[calc(100dvh-150px)] w-[400px] flex-col overflow-hidden rounded-[24px] bg-(--a-card) text-left shadow-[0_24px_80px_rgb(44_44_44/0.22),0_0_0_1px_rgb(44_44_44/0.06)]"
         >
           {/* `.avp-c`: «Tus avisos» (`t3`, 20 px), «N nuevos» abajo y la ✕ (`.circ.s`: carbón de 36 px). */}
@@ -128,7 +142,7 @@ export function CampanaPc({ className }: { className?: string }) {
                 setAbierta(false);
                 boton.current?.focus();
               }}
-              className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 motion-reduce:transition-none"
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-background transition-colors duration-300 hover:bg-em-photo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:bg-em-photo motion-reduce:transition-none"
             >
               <X aria-hidden className="size-4" />
             </button>
@@ -140,7 +154,7 @@ export function CampanaPc({ className }: { className?: string }) {
           {/* `.avp-p`: la línea fina y la liga con la campana de 18 px. */}
           <div className="border-t border-(--a-hair) px-5 pt-1 pb-2">
             <Link href="/cuenta/avisos" className={cn(aTextLink, '[&_svg]:size-[18px]')}>
-              <Bell aria-hidden strokeWidth={1.6} />
+              <Bell aria-hidden strokeWidth={1.5} />
               <span>Elegir qué me avisan</span>
             </Link>
           </div>

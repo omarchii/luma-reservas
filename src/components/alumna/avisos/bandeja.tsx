@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, CalendarDays, Check, Clock, Layers, Snowflake, Star, Ticket, WifiOff, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarDays, Check, Clock, CloudOff, Layers, Snowflake, Star, Ticket, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { abrirAvisosAction } from '@/app/alumna/_acciones/avisos';
@@ -108,7 +108,8 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
   if (estado.fase === 'error') {
     return (
       <div role="alert" className={cn('flex flex-col items-center gap-2 text-center', corto ? 'px-2 py-6' : 'px-4 py-10')}>
-        <Circulo icono={WifiOff} />
+        {/* `sinred` del dibujo: la nube tachada. */}
+        <Circulo icono={CloudOff} />
         <p className="font-medium">No pudimos cargar tus avisos.</p>
         <p className={CH}>Revisa tu internet y vuelve a intentar.</p>
         <AButton variant="outline" size="sm" className="mt-3" onClick={reintentar}>
