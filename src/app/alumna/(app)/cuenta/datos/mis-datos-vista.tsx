@@ -69,6 +69,12 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   const [correo, setCorreo] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const avisar = (texto: string) => setAviso({ texto, arriba: true, n: Date.now() });
+  // Al abrir otra hoja (cambiar un dato, el correo, Tu salud o la pregunta de borrar) se quita el «Listo» de antes: si
+  // lo que sigue falla, no se queda arriba diciendo que todo salió bien (caso 28 de Fable, 2026-12-05).
+  const abrirDato = (d: DatoId) => {
+    setAviso(null);
+    setDato(d);
+  };
   const desktop = useDesktop();
   // Tu salud en computadora: la ventana sobre esta página (abierta de entrada si se llegó por /cuenta/salud). Lo que
   // enseña se guarda al abrirla, con un número que sube cada vez: no cambia mientras se va (aunque ya llegó lo leído
@@ -83,6 +89,7 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
   }, []);
 
   function abrirLaSalud() {
+    setAviso(null);
     setVentana((v) => ({ n: v.n + 1, salud }));
     setSaludAbierta(true);
   }
@@ -96,10 +103,13 @@ export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludV
       <CuentaCabeza et="Mis datos" titulo="Mis datos" regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
       {/* `.f2-ls`: 4 px arriba y abajo, 16 a los lados; una línea fina entre renglones. */}
       <section aria-label="Tus datos" className={cn(CARD, 'px-4 py-1')}>
-        <Renglon icon={User} etiqueta={DATOS.nombre.etiqueta} valor={datos.nombreCompleto} onCambiar={() => setDato('nombre')} />
-        <Renglon icon={Smartphone} etiqueta={DATOS.cel.etiqueta} valor={datos.celular ?? 'Sin celular'} onCambiar={() => setDato('cel')} />
-        <Renglon icon={Cake} etiqueta={DATOS.cumple.etiqueta} valor={datos.cumple ?? 'Sin cumpleaños'} onCambiar={() => setDato('cumple')} />
-        <Renglon icon={Mail} etiqueta="Correo" valor={correoPartible(datos.correo)} onCambiar={() => setCorreo(true)} />
+        <Renglon icon={User} etiqueta={DATOS.nombre.etiqueta} valor={datos.nombreCompleto} onCambiar={() => abrirDato('nombre')} />
+        <Renglon icon={Smartphone} etiqueta={DATOS.cel.etiqueta} valor={datos.celular ?? 'Sin celular'} onCambiar={() => abrirDato('cel')} />
+        <Renglon icon={Cake} etiqueta={DATOS.cumple.etiqueta} valor={datos.cumple ?? 'Sin cumpleaños'} onCambiar={() => abrirDato('cumple')} />
+        <Renglon icon={Mail} etiqueta="Correo" valor={correoPartible(datos.correo)} onCambiar={() => {
+            setAviso(null);
+            setCorreo(true);
+          }} />
       </section>
       {/* `.f2-sa`: el ícono con aro fino y corazón tierra, el texto y la liga. */}
       <section aria-label="Tu salud" className={cn(CARD, 'flex items-center gap-3 p-4')}>

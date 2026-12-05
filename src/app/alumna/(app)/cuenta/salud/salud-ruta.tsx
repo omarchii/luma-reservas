@@ -53,7 +53,10 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
   };
 
   return (
-    <div ref={pagina} className="flex w-full flex-col gap-4">
+    // Al volver a guardar (el `submit` del formulario sube hasta aquí) se quita el «Listo» de antes: si este guardado
+    // falla, no se queda arriba diciendo que todo salió bien (caso 28 de Fable, 2026-12-05). Igual al abrir la pregunta
+    // de borrar.
+    <div ref={pagina} className="flex w-full flex-col gap-4" onSubmit={() => setAviso(null)}>
       <CuentaCabeza et="Tu salud" titulo="Tu salud" lead="Cuéntale a tu coach cómo llegas." regresa={{ href: '/cuenta/datos', nombre: 'Mis datos' }} />
       {/* `.f2-sft`: la tarjeta blanca con 18 × 16 de relleno. */}
       <TuSaludForm
@@ -61,7 +64,10 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
         salud={salud}
         cuerpoClassName="rounded-[24px] border border-transparent bg-(--a-card) px-4 py-[18px] shadow-(--a-card-shadow)"
         onGuardada={() => listo(SALUD_TEXTOS.guardada)}
-        onBorrar={() => setBorrar(true)}
+        onBorrar={() => {
+          setAviso(null);
+          setBorrar(true);
+        }}
       />
       <BorrarSalud
         open={borrar}

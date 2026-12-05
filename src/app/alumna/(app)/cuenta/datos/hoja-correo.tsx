@@ -1,7 +1,8 @@
 'use client';
 
 import { Clock, Info, Loader2, WifiOff } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { confirmEmailChangeAction, requestEmailChangeAction } from '@/app/alumna/_acciones/correo';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
@@ -48,10 +49,31 @@ export function HojaCorreo({ open, actual, waTomado, onClose, onListo }: Props) 
   );
 }
 
+/**
+ * Un correo dentro de una frase: se parte antes de la arroba (como el renglón «Correo» de Mis datos) y, si aun así no
+ * cabe, donde haga falta. Sin esto un correo largo sacaba la hoja de su ancho (caso 19 de Fable, 2026-12-05).
+ */
+function Correo({ correo, className }: { correo: string; className?: string }) {
+  const i = correo.lastIndexOf('@');
+  return (
+    <span className={cn('[overflow-wrap:anywhere]', className)}>
+      {i > 0 ? (
+        <>
+          {correo.slice(0, i)}
+          <wbr />
+          {correo.slice(i)}
+        </>
+      ) : (
+        correo
+      )}
+    </span>
+  );
+}
+
 function Mientras({ actual, className }: { actual: string; className?: string }) {
   return (
     <p className={className}>
-      Mientras, sigues entrando con <b className="font-medium text-ink [overflow-wrap:anywhere]">{actual}</b>.
+      Mientras, sigues entrando con <Correo correo={actual} className="font-medium text-ink" />.
     </p>
   );
 }
@@ -123,12 +145,10 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
     return () => clearTimeout(timer);
   }, [wait]);
 
-  // Al vencer el código, el foco va al botón que lo reemplaza; al reenviar bien, vuelve a las casillas.
-  const wasDead = useRef(false);
+  // Al vencer el código, el foco va al botón que lo reemplaza. Al reenviar bien vuelve a las casillas: eso lo hace
+  // `reenviar`, en el mismo momento en que quita el botón (ver ahí).
   useEffect(() => {
     if (dead) document.getElementById('otro-codigo')?.focus();
-    else if (wasDead.current) document.getElementById('codigo')?.focus();
-    wasDead.current = dead;
   }, [dead]);
 
   async function check(value: string) {
@@ -181,18 +201,33 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
       setTomado(false);
       return;
     }
-    setError(null);
-    setTomado(false);
-    setDead(false);
-    setCode('');
-    setSentAgain(true);
-    setWait(RESEND_SECONDS);
+    // El botón que tenía el foco («Enviarme otro código») desaparece al revivir las casillas. Si el foco se quedara sin
+    // dueño, la hoja (Base UI) lo recoge un instante después y en celular no se abre el teclado (caso 19b de Fable,
+    // 2026-12-05). Por eso se pinta de una vez (`flushSync`) y el foco pasa a las casillas antes de que la hoja lo reclame.
+    flushSync(() => {
+      setError(null);
+      setTomado(false);
+      setDead(false);
+      setCode('');
+      setSentAgain(true);
+      setWait(RESEND_SECONDS);
+    });
+    document.getElementById('codigo')?.focus();
   }
 
   const Icono = error?.icono === 'red' ? WifiOff : error?.icono === 'reloj' ? Clock : Info;
   return (
     <>
-      <ASheetHeader compact step={<p className={ET}>Mis datos</p>} title="Escribe tu código." lead={`Lo mandamos a ${nuevo}. Se confirma solo al sexto número.`} />
+      <ASheetHeader
+        compact
+        step={<p className={ET}>Mis datos</p>}
+        title="Escribe tu código."
+        lead={
+          <>
+            Lo mandamos a <Correo correo={nuevo} />. Se confirma solo al sexto número.
+          </>
+        }
+      />
       {/* `.cod-m`: 4 px menos que el aire de la hoja, 12 bajo las casillas. */}
       <div className="flex flex-col gap-3">
         <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} shake={shake} errorId={error ? 'codigo-error' : undefined} />
