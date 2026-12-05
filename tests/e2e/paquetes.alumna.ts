@@ -10,13 +10,13 @@ const tuPaquete = (page: Page) => (esComputadora(page) ? page.getByRole('complem
 test.describe('Paquetes, con quien ya tomó clase', () => {
   test.use({ storageState: ALUMNA });
 
-  test('su paquete en el boleto, con «Ver movimientos» y «Congelar», y lo que vende el estudio sin comprar', async ({ page }) => {
+  test('su paquete en el boleto, con «Ver movimientos» (sin «Congelar»: vive en Mis clases), y lo que vende el estudio sin comprar', async ({ page }) => {
     await visit(page, '/paquetes');
     const tu = tuPaquete(page);
     await expect(tu.getByText(/^clases? te queda/)).toBeVisible();
     await expect(tu.getByText(/^de 12 · vence \d+ \w+$/)).toBeVisible();
     await expect(tu.getByRole('link', { name: 'Ver movimientos' })).toHaveAttribute('href', '/paquetes?ver=movimientos');
-    await expect(tu.getByRole('link', { name: 'Congelar' })).toHaveAttribute('href', '/congelar');
+    await expect(tu.getByRole('link', { name: 'Congelar' })).toHaveCount(0);
     await expect(page.getByText('Bueno saber', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.getByText('Si viajas', { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /Comprar/ })).toHaveCount(0);

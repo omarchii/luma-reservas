@@ -129,6 +129,91 @@ async function main() {
       for (const r of relleno) await book(db, { kind: 'alumna', id: r.id }, { studentId: r.id, classId: clase.id }, ahora);
     }
 
+    // El 2d (tareas 12 y 17): cada prueba de navegador que cambia algo tiene su alumna por ancho; las que solo miran se
+    // comparten. `fechas` (de mañana en adelante, con clases): de la 0 a la 3 son del 2c; el 2d usa de la 4 en adelante.
+    // Las pruebas leen ids, fechas y textos de tests/e2e/fixtures/datos-2d.json. Va en su propio bloque (con su import)
+    // para chocar lo menos posible con las otras ramas del 2 al unir.
+    {
+      const { writeFileSync } = await import('node:fs');
+      const alumnaDe = (id: string) => ({ kind: 'alumna', id }) as const;
+      const nueva2d = async (email: string, name: string) => {
+        const a = otra(email, name);
+        await db.insert(student).values(a);
+        return a.id;
+      };
+      const coaches2d = await db.select({ id: teamMember.id }).from(teamMember).orderBy(asc(teamMember.name)).limit(2);
+      const delDia = async (fecha: string, cual: 'primera' | 'ultima') => {
+        const [c] = await db
+          .select({ id: classSession.id })
+          .from(classSession)
+          .where(eq(classSession.localDate, fecha))
+          .orderBy(cual === 'primera' ? asc(classSession.startsAt) : desc(classSession.startsAt))
+          .limit(1);
+        return c.id;
+      };
+      const datos2d: Record<string, unknown> = {};
+
+      for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+        // Mis clases (12, 13 y 17): paquete de 12 y tres clases (le quedan 9). Dos a más de 6 horas, el mismo día (la
+        // 12 cambia de lugar en la última; la 13 la cancela a tiempo) y una que empieza en unas 3 horas, su próxima (la
+        // 13 abre la ventana de tarde; la 17 cancela las dos que quedan).
+        const mc = await nueva2d(`misclases-${ancho}@prueba.mx`, 'Mía');
+        await grantPackage(db, sistema, { studentId: mc, typeKey: '12' }, ahora);
+        await book(db, alumnaDe(mc), { studentId: mc, classId: await delDia(fechas[4 + i], 'primera') }, ahora);
+        await book(db, alumnaDe(mc), { studentId: mc, classId: await delDia(fechas[4 + i], 'ultima') }, ahora);
+        // A una hora con minutos que ninguna clase del horario usa (empiezan en punto): no choca con `class_session_start_idx`.
+        const inicio = new Date(ahora.getTime() + 3 * 3_600_000);
+        inicio.setUTCMinutes(i === 0 ? 17 : 47, 0, 0);
+        const [cerca] = await db
+          .insert(classSession)
+          .values({ localDate: studioDate(inicio), startsAt: inicio, durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
+        await book(db, alumnaDe(mc), { studentId: mc, classId: cerca.id }, ahora);
+      }
+
+      // Solo para las capturas del 2d (tests/e2e/capturas-2d.alumna.ts, con CAPTURAS=1): una alumna por estado del
+      // paquete, con clases en los primeros días (las de las pruebas no corren en esa misma base). Las comparten los dos anchos.
+      if (process.env.CAPTURAS) {
+        const { requestFreeze, resolveFreeze, liftFreeze } = await import('../src/lib/booking/freeze');
+        /** La clase número `n` (desde 0) de ese día, por hora. */
+        const claseN = async (fecha: string, n: number) => {
+          const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
+          return cs[Math.min(n, cs.length - 1)].id;
+        };
+        const cap = async (nombre: string, typeKey: string, clases: [number, number][], startsOn?: string) => {
+          const id = await nueva2d(`cap2d-${nombre}@prueba.mx`, 'Sofía');
+          const packageId = await grantPackage(db, sistema, { studentId: id, typeKey, startsOn }, ahora);
+          for (const [d, n] of clases) await book(db, alumnaDe(id), { studentId: id, classId: await claseN(fechas[d], n) }, ahora);
+          return { id, packageId };
+        };
+        const pausa = async (a: { id: string; packageId: string }, empieza: number) =>
+          (await requestFreeze(db, alumnaDe(a.id), { studentId: a.id, packageId: a.packageId, fromDate: addDays(hoy, empieza), toDate: addDays(hoy, empieza + 4), reason: 'viaje' }, ahora)).requestId;
+        await pausa(await cap('revision', '8', [[0, 0]]), 3);
+        const aceptada = await cap('aceptada', '8', [[0, 0]]);
+        await resolveFreeze(db, sistema, { requestId: await pausa(aceptada, 3), accept: true }, ahora);
+        const enPausa = await cap('enpausa', '8', [[5, 1]]);
+        await resolveFreeze(db, sistema, { requestId: await pausa(enPausa, 0), accept: true }, ahora);
+        const noSePudo = await cap('nosepudo', '8', [[0, 0]]);
+        await resolveFreeze(db, sistema, { requestId: await pausa(noSePudo, 3), accept: false, note: 'Esas fechas ya están muy cerca. Pide otras y con gusto.' }, ahora);
+        const usada = await cap('usada', '8', [[0, 1]]);
+        const rUsada = await pausa(usada, 3);
+        await resolveFreeze(db, sistema, { requestId: rUsada, accept: true }, ahora);
+        await liftFreeze(db, alumnaDe(usada.id), { studentId: usada.id, requestId: rUsada }, ahora);
+        const fila = await cap('fila', '8', [[0, 1]]);
+        await grantPackage(db, sistema, { studentId: fila.id, typeKey: '12' }, ahora);
+        await cap('ilimitado', 'ilimitado', [[0, 1], [1, 1]]);
+        // Vence en 2 días y le quedan 2.
+        const vence = await cap('vence', '8', [[0, 2]], addDays(hoy, -28));
+        await db.insert(creditMovement).values({ packageId: vence.packageId, studentId: vence.id, delta: -5, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: 5 de sus 8 clases tomadas' });
+        await cap('varias', '8', [[0, 2], [1, 2], [2, 0], [3, 0], [4, 2]]);
+      }
+
+      // Las demás alumnas del 2d (tarea 17) van aquí.
+
+      mkdirSync(FIXTURES, { recursive: true });
+      writeFileSync(`${FIXTURES}/datos-2d.json`, JSON.stringify(datos2d, null, 2));
+    }
+
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });
     await sharp(await solid(1800, 2400, '#b2665a')).toFile(`${FIXTURES}/foto-vertical.jpg`);

@@ -46,7 +46,7 @@ describe('si tiene clase para esa fecha', () => {
     ['su paquete venció con clases', [pkg({ expiresOn: '2026-11-20' })], {}, [], 'terminado', 'Ya no te quedan clases.', true, 'Tu paquete venció el viernes 20. Con otro paquete apartas este lugar.', VER],
     ['vence antes de la clase', [pkg({ expiresOn: '2026-12-01' })], {}, [], 'vence_antes', 'Tu paquete vence antes de esta clase.', true, 'Tu paquete vence el martes 1, antes de esta clase.', VER],
     ['empieza después de la clase', [pkg({ startsOn: '2026-12-05' })], {}, [], 'empieza_despues', 'Tu paquete empieza después de esta clase.', true, 'Tu paquete empieza el sábado 5, después de esta clase.', VER],
-    ['ese día está en pausa', [pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-05' }] })], {}, [], 'pausa', 'Ese día tu paquete está en pausa.', false, 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.', { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' }],
+    ['ese día está en pausa', [pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-05' }] })], {}, [], 'pausa', 'Ese día tu paquete está en pausa.', false, 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.', { label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa' }],
     ['su Ilimitado ya tiene clase ese día', [pkg({ classes: null, balance: 0 })], { p1: 1 }, ['08:00'], 'ilimitado_dia', 'Con tu Ilimitado es una clase por día.', false, 'Con tu Ilimitado va una clase por día, y el miércoles 2 ya tienes la de las 8:00 AM.', { label: 'Ver mi reserva', href: '/mis-clases' }],
   ] as const)('%s', (_, pkgs, used, mismoDia, reason, text, paquetes, frase, accion) => {
     expect(creditFor([...pkgs], '2026-12-02', used, rules, HOY, { mismoDia: [...mismoDia] })).toEqual({ kind: 'sin', reason, text, paquetes, frase, accion });
@@ -80,7 +80,7 @@ describe('si tiene clase para esa fecha', () => {
   it('en pausa con otro en fila que todavía no empieza: la frase de la pausa, con clases o con un Ilimitado detrás', () => {
     const enPausa = pkg({ pauses: [{ from: '2026-12-01', to: '2026-12-05' }] });
     const fila = { startsOn: '2026-12-16', expiresOn: '2027-01-15', followsId: 'p1' };
-    const sin = { kind: 'sin', reason: 'pausa', text: 'Ese día tu paquete está en pausa.', paquetes: false, frase: 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.', accion: { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' } };
+    const sin = { kind: 'sin', reason: 'pausa', text: 'Ese día tu paquete está en pausa.', paquetes: false, frase: 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.', accion: { label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa' } };
     expect(creditFor([enPausa, pkg({ id: 'p2', balance: 12, ...fila })], '2026-12-02', {}, rules, HOY)).toEqual(sin);
     expect(creditFor([enPausa, pkg({ id: 'p2', classes: null, balance: 0, ...fila })], '2026-12-02', {}, rules, HOY)).toEqual(sin);
     // Pasada la pausa, reserva con el pausado.

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import type { Pausa } from '@/lib/alumna/congelar';
-import { saldoResumen } from '@/lib/alumna/saldo';
+import { loadSaldo, saldoResumen } from '@/lib/alumna/saldo';
 import { loadTuPaquete, rangoLargo, saldoCardTexto, tuPaquete, tuPaqueteVista } from '@/lib/alumna/tu-paquete';
 import type { PackageView } from '@/lib/booking/decide';
 import { loadPackages } from '@/lib/booking/core';
@@ -16,15 +16,15 @@ const pkg = (o: Partial<PackageView>): PackageView => ({ id: 'p1', classes: 8, s
 /** Una pausa aceptada: la trae el paquete (`loadPackages`), no `loadPausas`. */
 const enPausa = (from: string, to: string, o: Partial<PackageView> = {}) => pkg({ pauses: [{ from, to }], ...o });
 const revision = (from: string, to: string): Pausa => ({ estado: 'revision', requestId: 'r', from, to, dias: 8, motivo: 'viaje', motivoTexto: null, venceria: '2027-01-07', reservas: [] });
-const vista = (pkgs: PackageView[], pz: [string, Pausa][] = []) => tuPaqueteVista(tuPaquete(pkgs, new Map(pz), HOY, rules), HOY);
+const vista = (pkgs: PackageView[], pz: [string, Pausa][] = [], nombres: [string, string][] = []) => tuPaqueteVista(tuPaquete(pkgs, new Map(pz), HOY, rules, new Map(nombres)), HOY);
 const ids = (v: ReturnType<typeof vista>) => v.pie.map((a) => a.id);
 
 describe('tu paquete en el boleto', () => {
   it('le quedan 7 de 8', () => {
     const v = vista([pkg({})]);
-    expect(v).toMatchObject({ big: 7, unidad: 'clases', titulo: 'clases te quedan', sub: 'de 8 · vence 30 dic', acento: null, aviso: null, resumen: 'Te quedan 7 de 8 · vence 30 dic' });
+    expect(v).toMatchObject({ big: 7, unidad: 'clases', titulo: 'clases te quedan', sub: 'de 8 · vence 30 dic', acento: null, aviso: null, estado: null, despues: null, resumen: 'Te quedan 7 de 8 · vence 30 dic' });
     expect(v.aria).toBe('Tu paquete: 7 clases te quedan, de 8 · vence 30 dic');
-    expect(ids(v)).toEqual(['movimientos', 'congelar']);
+    expect(v.pie.map((a) => [a.label, a.href])).toEqual([['Ver movimientos', '/paquetes?ver=movimientos']]);
   });
 
   it('le queda una: en singular', () => {
@@ -44,60 +44,49 @@ describe('tu paquete en el boleto', () => {
     expect(vista([pkg({ classes: null, balance: 0, expiresOn: '2026-12-02' })])).toMatchObject({ sub: '', acento: 'vence en 2 días' });
   });
 
-  it('en pausa: «Sigue» el día después de la pausa, con el copo y «Quitar la pausa»', () => {
+  it('en pausa: el estado en palabras lleva a Mis clases; el número apagado y solo «Ver movimientos» (H3)', () => {
     const v = vista([enPausa('2026-11-28', '2026-12-15')]);
-    expect(v).toMatchObject({ big: 7, titulo: 'clases, en pausa', sub: 'Sigue el 16 dic', copo: true, apagado: true, resumen: 'En pausa · sigue el 16 dic' });
-    expect(v.pie.map((a) => [a.label, a.href])).toEqual([
-      ['Ver movimientos', '/paquetes?ver=movimientos'],
-      ['Quitar la pausa', '/paquetes?quitar=pausa'],
-    ]);
+    expect(v).toMatchObject({ big: 7, titulo: 'clases, en pausa', sub: 'de 8 · vence 30 dic', apagado: true, resumen: 'En pausa · sigue el 16 dic' });
+    expect(v.estado).toEqual({ texto: 'En pausa · sigue el 16 dic', detalle: null, href: '/mis-clases' });
+    expect(ids(v)).toEqual(['movimientos']);
   });
 
   it('Ilimitado en pausa: el lector de pantalla dice «en pausa»', () => {
-    expect(vista([enPausa('2026-11-28', '2026-12-15', { classes: null, balance: 0 })]).aria).toBe('Tu paquete: ilimitado, en pausa, sigue el 16 dic');
+    expect(vista([enPausa('2026-11-28', '2026-12-15', { classes: null, balance: 0 })]).aria).toBe('Tu paquete: ilimitado, en pausa, vence 30 dic');
   });
 
   it('la pausa que termina hoy todavía es pausa; sigue mañana', () => {
-    expect(vista([enPausa('2026-11-25', HOY)])).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 1 dic' });
+    const v = vista([enPausa('2026-11-25', HOY)]);
+    expect(v.titulo).toBe('clases, en pausa');
+    expect(v.estado?.texto).toBe('En pausa · sigue el 1 dic');
   });
 
   it('una pausa que ya pasó no cuenta; con dos, la que corre', () => {
-    expect(vista([enPausa('2026-11-20', '2026-11-25')])).toMatchObject({ titulo: 'clases te quedan', copo: false });
-    expect(ids(vista([enPausa('2026-11-20', '2026-11-25')]))).toEqual(['movimientos', 'congelar']);
-    expect(vista([pkg({ pauses: [{ from: '2026-12-20', to: '2026-12-22' }, { from: '2026-11-28', to: '2026-12-02' }] })])).toMatchObject({ sub: 'Sigue el 3 dic', copo: true });
+    expect(vista([enPausa('2026-11-20', '2026-11-25')])).toMatchObject({ titulo: 'clases te quedan', estado: null, apagado: false });
+    expect(vista([pkg({ pauses: [{ from: '2026-12-20', to: '2026-12-22' }, { from: '2026-11-28', to: '2026-12-02' }] })]).estado?.texto).toBe('En pausa · sigue el 3 dic');
   });
 
-  it('en pausa y con otra solicitud en revisión del mismo paquete: sigue en pausa, y la solicitud abajo', () => {
-    // En pausa del 1 al 5 dic; el día 3 pide otra del 10 al 14. `loadPausas` solo devuelve la de revisión.
-    const hoy = '2026-12-03';
-    const t = tuPaquete([enPausa('2026-12-01', '2026-12-05')], new Map([['p1', revision('2026-12-10', '2026-12-14')]]), hoy, rules);
-    const v = tuPaqueteVista(t, hoy);
-    expect(v).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 6 dic', copo: true, apagado: true, resumen: 'En pausa · sigue el 6 dic' });
-    expect(v.pie.map((a) => a.id)).toEqual(['movimientos', 'quitar']);
-    expect(v.aviso).toEqual({ icono: 'copo', texto: 'Pediste congelarlo del 10 al 14 de diciembre. Te avisamos en cuanto el estudio lo acepte.' });
-  });
-
-  it('una pausa aceptada que todavía no empieza: el boleto igual, y el pie ya ofrece quitarla (lectura 23)', () => {
+  it('una pausa aceptada que todavía no empieza: el boleto igual y «Pausa aceptada» con sus fechas, como Mis clases (revisión C3)', () => {
     const v = vista([enPausa('2026-12-08', '2026-12-15')]);
-    expect(v).toMatchObject({ titulo: 'clases te quedan', copo: false });
-    expect(ids(v)).toEqual(['movimientos', 'quitar']);
+    expect(v).toMatchObject({ titulo: 'clases te quedan', apagado: false });
+    expect(v.estado).toEqual({ texto: 'Pausa aceptada', detalle: 'Del 8 al 15 de diciembre. Esos días no corren y no podrás reservar.', href: '/mis-clases' });
+    expect(ids(v)).toEqual(['movimientos']);
   });
 
-  it('con una solicitud en revisión: el aviso abajo y «Ver mi solicitud»', () => {
+  it('con una solicitud en revisión: «En revisión», sin aviso abajo y solo «Ver movimientos»', () => {
     const v = vista([pkg({})], [['p1', revision('2026-12-08', '2026-12-15')]]);
-    expect(v.aviso).toEqual({ icono: 'copo', texto: 'Pediste congelarlo del 8 al 15 de diciembre. Te avisamos en cuanto el estudio lo acepte.' });
-    expect(v.pie.map((a) => [a.label, a.href])).toEqual([
-      ['Ver movimientos', '/paquetes?ver=movimientos'],
-      ['Ver mi solicitud', '/mis-clases'],
-    ]);
-    expect(vista([pkg({})], [['p1', revision('2026-11-28', '2026-12-03')]]).aviso!.texto).toBe('Pediste congelarlo del 28 de noviembre al 3 de diciembre. Te avisamos en cuanto el estudio lo acepte.');
+    expect(v).toMatchObject({ aviso: null, estado: { texto: 'En revisión', detalle: null, href: '/mis-clases' } });
+    expect(ids(v)).toEqual(['movimientos']);
   });
 
-  it('«No se pudo» del 2d no cambia el boleto', () => {
+  it('«No se pudo» y «ya la usó» no cambian el boleto', () => {
     const no: Pausa = { estado: 'no', requestId: 'r', from: '2026-12-08', to: '2026-12-15', nota: null };
-    const v = vista([pkg({})], [['p1', no]]);
-    expect(v).toMatchObject({ titulo: 'clases te quedan', aviso: null, copo: false });
-    expect(ids(v)).toEqual(['movimientos', 'congelar']);
+    const usada: Pausa = { estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16', quitada: false };
+    for (const p of [no, usada]) {
+      const v = vista([pkg({})], [['p1', p]]);
+      expect(v).toMatchObject({ titulo: 'clases te quedan', aviso: null, estado: null, tarjeta: null });
+      expect(ids(v)).toEqual(['movimientos']);
+    }
   });
 
   it('se le terminó: «Se terminó», solo «Ver movimientos»', () => {
@@ -113,14 +102,27 @@ describe('tu paquete en el boleto', () => {
     expect(v.aria).toBe('Tu paquete: aún sin paquete. Elige el tuyo');
   });
 
-  it('dos paquetes a la vez: la suma, uno por renglón y cuál se usa primero', () => {
+  it('dos paquetes a la vez (sin fila): la suma, uno por renglón y solo «Ver movimientos»', () => {
     const v = vista([pkg({ id: 'p2', classes: 12, balance: 12, startsOn: HOY, expiresOn: '2027-01-11' }), pkg({ balance: 2, expiresOn: '2026-12-12' })]);
     expect(v).toMatchObject({ big: 14, titulo: 'clases te quedan', sub: 'en 2 paquetes', nota: 'Se usan primero las que vencen antes.', resumen: 'Te quedan 14 en 2 paquetes' });
     expect(v.renglones).toEqual([
       { titulo: '2 de 8 clases', sub: 'vencen el 12 dic' },
       { titulo: '12 de 12 clases', sub: 'vencen el 11 ene' },
     ]);
-    expect(ids(v)).toEqual(['movimientos', 'congelar']);
+    expect(ids(v)).toEqual(['movimientos']);
+  });
+
+  it('con uno en fila: el que usa, y «Después: …» sin la frase (decisión 7)', () => {
+    const fila = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2026-12-31', expiresOn: '2027-02-14', followsId: 'p1' });
+    const v = vista([pkg({}), fila], [], [['p2', 'Paquete 12 clases']]);
+    expect(v).toMatchObject({ big: 7, titulo: 'clases te quedan', sub: 'de 8 · vence 30 dic', renglones: [], despues: 'Después: Paquete 12 clases', aviso: null });
+    expect(ids(v)).toEqual(['movimientos']);
+  });
+
+  it('el de la fila que ya empezó (el de adelante se acabó) es el que usa', () => {
+    const usado = pkg({ balance: 0 });
+    const fila = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: HOY, expiresOn: '2027-01-29', followsId: 'p1' });
+    expect(vista([usado, fila], [], [['p2', 'Paquete 12 clases']])).toMatchObject({ big: 12, sub: 'de 12 · vence 29 ene', despues: null });
   });
 
   it('dos paquetes, uno Ilimitado: ∞ y «y 1 paquete más» (lectura 24)', () => {
@@ -174,8 +176,37 @@ describe('la tarjeta del saldo del menú sigue al boleto', () => {
     expect(card([enPausa('2026-11-28', '2026-12-14')])).toEqual({ big: 7, title: 'clases, en pausa', sub: 'Sigue el 15 dic', acento: null, copo: true, apagado: true });
   });
 
+  it('con H3 la tarjeta no cambia: en pausa dice «Sigue el» con el copo; en revisión o con la pausa que no empieza, la fecha de siempre', () => {
+    expect(card([enPausa('2026-11-28', '2026-12-14', { classes: null, balance: 0 })])).toEqual({ big: '∞', title: 'Ilimitado, en pausa', sub: 'Sigue el 15 dic', acento: null, copo: true, apagado: true });
+    expect(card([enPausa('2026-12-08', '2026-12-15')])).toEqual({ big: 7, title: 'clases te quedan', sub: 'de 8 · vence 30 dic', acento: null, copo: false, apagado: false });
+    expect(card([pkg({})], [['p1', revision('2026-12-08', '2026-12-15')]])).toEqual({ big: 7, title: 'clases te quedan', sub: 'de 8 · vence 30 dic', acento: null, copo: false, apagado: false });
+  });
+
   it('dos paquetes: «en 2 paquetes»', () => {
     expect(card([pkg({}), pkg({ id: 'p2', balance: 7, expiresOn: '2027-01-10' })])).toMatchObject({ big: 14, title: 'clases te quedan', sub: 'en 2 paquetes' });
+  });
+
+  it('con uno en fila: suma todas sus clases, como saldoResumen y Tu cuenta (decisión 4), en la forma de «varios»', () => {
+    const fila = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2026-12-31', expiresOn: '2027-02-14', followsId: 'p1' });
+    const pkgs = [pkg({}), fila];
+    expect(card(pkgs)).toEqual({ big: 19, title: 'clases te quedan', sub: 'en 2 paquetes', acento: null, copo: false, apagado: false });
+    const s = saldoResumen(pkgs, HOY);
+    expect(s.kind === 'clases' && s.quedan).toBe(19);
+    // El boleto sigue enseñando solo el que usa.
+    expect(vista(pkgs, [], [['p2', '12 clases']])).toMatchObject({ big: 7, sub: 'de 8 · vence 30 dic', despues: 'Después: Paquete 12 clases' });
+  });
+
+  it('con uno en fila y en pausa: el número sumado, apagado, con el copo y «Sigue el»', () => {
+    const fila = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2027-01-14', expiresOn: '2027-02-27', followsId: 'p1' });
+    expect(card([enPausa('2026-11-28', '2026-12-14'), fila])).toEqual({ big: 19, title: 'clases, en pausa', sub: 'Sigue el 15 dic', acento: null, copo: true, apagado: true });
+  });
+
+  it('con fila detrás de un Ilimitado o de dos a la vez: lo mismo que «varios»', () => {
+    const filaDe = (followsId: string) => pkg({ id: 'p3', classes: 12, balance: 12, startsOn: '2027-01-14', expiresOn: '2027-02-27', followsId });
+    expect(card([pkg({ classes: null, balance: 0 }), filaDe('p1')])).toEqual({ big: '∞', title: 'Paquete ilimitado', sub: 'y 1 paquete más', acento: null, copo: false, apagado: false });
+    expect(card([pkg({}), pkg({ id: 'p2', balance: 2, expiresOn: '2026-12-12' }), filaDe('p1')])).toMatchObject({ big: 21, title: 'clases te quedan', sub: 'en 3 paquetes' });
+    // Un Ilimitado que espera en fila todavía no corre: no vuelve ∞ la tarjeta (como saldoResumen).
+    expect(card([pkg({}), pkg({ id: 'p3', classes: null, balance: 0, startsOn: '2026-12-31', expiresOn: '2027-01-30', followsId: 'p1' })])).toMatchObject({ big: 7, sub: 'en 2 paquetes' });
   });
 
   it('empieza otro día: «8 clases te esperan · Empieza el 7 dic»', () => {
@@ -214,30 +245,28 @@ describe('tu paquete, desde la base', () => {
     const [{ id: packageId }] = await loadPackages(db, sofia);
     const r = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-08', toDate: '2026-12-15', reason: 'viaje' }, at(HOY, '09:00'));
     const pedida = (await loadTuPaquete(db, sofia, at(HOY, '10:00'))).vista;
-    expect(pedida.aviso?.texto).toBe('Pediste congelarlo del 8 al 15 de diciembre. Te avisamos en cuanto el estudio lo acepte.');
-    expect(pedida.pie.map((a) => a.id)).toEqual(['movimientos', 'solicitud']);
+    expect(pedida).toMatchObject({ aviso: null, estado: { texto: 'En revisión', href: '/mis-clases' } });
+    expect(pedida.pie.map((a) => a.id)).toEqual(['movimientos']);
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, at(HOY, '11:00'));
     const aceptada = (await loadTuPaquete(db, sofia, at(HOY, '12:00'))).vista;
-    // Aceptada y sin empezar: el boleto igual (ya con los 8 días de la pausa en la fecha) y el pie ofrece quitarla.
-    expect(aceptada).toMatchObject({ titulo: 'clases te quedan', sub: 'de 12 · vence 7 ene', aviso: null });
-    expect(aceptada.pie.map((a) => a.id)).toEqual(['movimientos', 'quitar']);
-    expect((await loadTuPaquete(db, sofia, at('2026-12-10', '09:00'))).vista).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 16 dic', copo: true });
-    expect((await loadTuPaquete(db, sofia, at('2026-12-16', '09:00'))).vista).toMatchObject({ titulo: 'clases te quedan', copo: false });
+    // Aceptada y sin empezar: el boleto igual (ya con los 8 días de la pausa en la fecha).
+    expect(aceptada).toMatchObject({ titulo: 'clases te quedan', sub: 'de 12 · vence 7 ene', estado: { texto: 'Pausa aceptada', detalle: 'Del 8 al 15 de diciembre. Esos días no corren y no podrás reservar.' } });
+    expect((await loadTuPaquete(db, sofia, at('2026-12-10', '09:00'))).vista).toMatchObject({ titulo: 'clases, en pausa', apagado: true, estado: { texto: 'En pausa · sigue el 16 dic' } });
+    expect((await loadTuPaquete(db, sofia, at('2026-12-16', '09:00'))).vista).toMatchObject({ titulo: 'clases te quedan', estado: null });
   });
 
-  // Antes (2c) pedía otra pausa del mismo paquete; con una pausa por paquete (H1, 2d) ya no se puede.
-  it('en pausa, ya no puede pedir otra (una por paquete) y el boleto sigue en pausa', async () => {
+  it('un segundo paquete espera en fila: el boleto enseña el primero y «Después: …»', async () => {
     await makeStudio(db);
     const sofia = await makeStudent(db);
     await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at(HOY, '09:00'));
-    const [{ id: packageId }] = await loadPackages(db, sofia);
-    const pide = (fromDate: string, toDate: string, dia: string) => requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate, toDate, reason: 'viaje' }, at(dia, '09:00'));
-    const r = await pide('2026-12-01', '2026-12-05', HOY);
-    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, at(HOY, '10:00'));
-    await expect(pide('2026-12-10', '2026-12-14', '2026-12-03')).rejects.toThrow('Ya usaste la pausa de este paquete.');
-    const v = (await loadTuPaquete(db, sofia, at('2026-12-03', '10:00'))).vista;
-    expect(v).toMatchObject({ titulo: 'clases, en pausa', sub: 'Sigue el 6 dic', copo: true });
-    expect(v.pie.map((a) => a.id)).toEqual(['movimientos', 'quitar']);
-    expect(v.aviso).toBeNull();
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, at(HOY, '09:30'));
+    const { t, vista: v } = await loadTuPaquete(db, sofia, at(HOY, '10:00'));
+    expect(t.kind).toBe('uno');
+    expect(v.big).toBe(12);
+    expect(v.despues).toMatch(/^Después: \S/);
+    expect(v.renglones).toEqual([]);
+    // La tarjeta del menú suma las dos, igual que el saldo de Tu cuenta (decisión 4).
+    expect(saldoCardTexto(v, false)).toMatchObject({ big: 24, sub: 'en 2 paquetes' });
+    expect(await loadSaldo(db, sofia, at(HOY, '10:00'))).toMatchObject({ kind: 'clases', quedan: 24 });
   });
 });
