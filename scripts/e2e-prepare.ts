@@ -151,6 +151,13 @@ async function main() {
           .limit(1);
         return c.id;
       };
+      /** La clase número `n` (desde 0) de ese día, por hora. */
+      const claseN = async (fecha: string, n: number) => {
+        const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
+        return cs[Math.min(n, cs.length - 1)].id;
+      };
+      /** ¿Es el último día de su mes? */
+      const finDeMes = (d: string) => addDays(d, 1).endsWith('-01');
       const datos2d: Record<string, unknown> = {};
 
       for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
@@ -175,11 +182,6 @@ async function main() {
       // paquete, con clases en los primeros días (las de las pruebas no corren en esa misma base). Las comparten los dos anchos.
       if (process.env.CAPTURAS) {
         const { requestFreeze, resolveFreeze, liftFreeze } = await import('../src/lib/booking/freeze');
-        /** La clase número `n` (desde 0) de ese día, por hora. */
-        const claseN = async (fecha: string, n: number) => {
-          const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
-          return cs[Math.min(n, cs.length - 1)].id;
-        };
         const cap = async (nombre: string, typeKey: string, clases: [number, number][], startsOn?: string) => {
           const id = await nueva2d(`cap2d-${nombre}@prueba.mx`, 'Sofía');
           const packageId = await grantPackage(db, sistema, { studentId: id, typeKey, startsOn }, ahora);
@@ -200,15 +202,266 @@ async function main() {
         await resolveFreeze(db, sistema, { requestId: rUsada, accept: true }, ahora);
         await liftFreeze(db, alumnaDe(usada.id), { studentId: usada.id, requestId: rUsada }, ahora);
         const fila = await cap('fila', '8', [[0, 1]]);
-        await grantPackage(db, sistema, { studentId: fila.id, typeKey: '12' }, ahora);
+        // Congelar (tarea 16) abre el de la fila con `?paquete=`.
+        datos2d.filaPaquete = await grantPackage(db, sistema, { studentId: fila.id, typeKey: '12' }, ahora);
         await cap('ilimitado', 'ilimitado', [[0, 1], [1, 1]]);
         // Vence en 2 días y le quedan 2.
         const vence = await cap('vence', '8', [[0, 2]], addDays(hoy, -28));
         await db.insert(creditMovement).values({ packageId: vence.packageId, studentId: vence.id, delta: -5, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: 5 de sus 8 clases tomadas' });
         await cap('varias', '8', [[0, 2], [1, 2], [2, 0], [3, 0], [4, 2]]);
+        // Cancelar con Ilimitado (tarea 13): una clase a más de 6 horas y otra en unas 2 horas (tarde), a una hora con
+        // minutos que no usa ninguna otra clase.
+        const cancelaIli = await cap('cancelaili', 'ilimitado', [[4, 1]]);
+        const inicioIli = new Date(ahora.getTime() + 2 * 3_600_000);
+        inicioIli.setUTCMinutes(32, 0, 0);
+        const [cercaIli] = await db
+          .insert(classSession)
+          .values({ localDate: studioDate(inicioIli), startsAt: inicioIli, durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
+        await book(db, alumnaDe(cancelaIli.id), { studentId: cancelaIli.id, classId: cercaIli.id }, ahora);
+        // Para la foto de «tarde con Ilimitado» con el ajuste apagado (capturas-2d, CAPTURAS_SIN_GASTO=1).
+        if (process.env.CAPTURAS_SIN_GASTO) {
+          const { BOOKING_RULES_KEY, getBookingRules } = await import('../src/lib/booking/rules');
+          const { setting } = await import('../src/db/schema');
+          const value = { ...(await getBookingRules(db)), ilimitadoTardeGastaDia: false };
+          await db.insert(setting).values({ key: BOOKING_RULES_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value } });
+        }
       }
 
-      // Las demás alumnas del 2d (tarea 17) van aquí.
+      // Cambiar a otra clase (tarea 14). `cambia-cel` y `cambia-compu`: paquete de 12 y una clase a más de 6 horas (la
+      // segunda del día). `ganar`: una clase con un lugar ocupado por otra alumna (`ocupado`, su reformer): la prueba pide
+      // ese lugar y el servidor la cambia con el sugerido; `ocupa-<ancho>` también toma el último lugar de `casiLlena`
+      // (abajo). `cambiafuera` (los dos anchos, solo mira): paquete de 8 que vence en 2 días, una clase mañana o pasado y
+      // otra en unas 3 horas («Ya no se puede cambiar»); `fuera.clase` es una del sexto día, después de su vencimiento.
+      {
+        const cambia: Record<string, unknown> = {};
+        for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+          const id = await nueva2d(`cambia-${ancho}@prueba.mx`, 'Camila');
+          await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
+          await book(db, alumnaDe(id), { studentId: id, classId: await claseN(fechas[4 + i], 1) }, ahora);
+          const ganar = await claseN(fechas[5 - i], 2);
+          const ocupa = await nueva2d(`ocupa-${ancho}@prueba.mx`, 'Ocupa');
+          await grantPackage(db, sistema, { studentId: ocupa, typeKey: '12' }, ahora);
+          const b = await book(db, alumnaDe(ocupa), { studentId: ocupa, classId: ganar }, ahora);
+          cambia[ancho] = { ganar, ocupado: b.reformerId, ocupadoNumero: b.reformerNumber };
+        }
+        // `casiLlena`: 4 de 5 lugares ocupados; en la prueba, `ocupa-<ancho>` toma el último y luego lo suelta (una clase
+        // llena se ve apagada y no pasa la revisión de contraste de las pruebas del 2c, que miran todos los días). Es la
+        // segunda del cuarto día: entre las dos de «Último lugar» de reservar.alumna.ts (toma la primera y la última) y no
+        // es la primera que se puede reservar de ese día (la de «Lugar tomado»).
+        const casiLlena = await claseN(fechas[3], 1);
+        for (let n = 1; n <= 4; n++) {
+          const id = await nueva2d(`lleno${n}@prueba.mx`, 'Lleno');
+          await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
+          await book(db, alumnaDe(id), { studentId: id, classId: casiLlena }, ahora);
+        }
+        const fuera = await nueva2d('cambiafuera@prueba.mx', 'Fernanda');
+        await grantPackage(db, sistema, { studentId: fuera, typeKey: '8', startsOn: addDays(hoy, -28) }, ahora);
+        const fueraReserva = await book(db, alumnaDe(fuera), { studentId: fuera, classId: await claseN(fechas[0], 2) }, ahora);
+        const inicioFuera = new Date(ahora.getTime() + 3 * 3_600_000);
+        inicioFuera.setUTCMinutes(7, 0, 0);
+        const [cercaFuera] = await db
+          .insert(classSession)
+          .values({ localDate: studioDate(inicioFuera), startsAt: inicioFuera, durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
+        const fueraTarde = await book(db, alumnaDe(fuera), { studentId: fuera, classId: cercaFuera.id }, ahora);
+        datos2d.cambia = { ...cambia, casiLlena, fuera: { reserva: fueraReserva.bookingId, tarde: fueraTarde.bookingId, clase: await claseN(fechas[5], 2) } };
+      }
+
+      // Tu camino y la meta lograda (tarea 15). Una clase tomada es una clase ya pasada (cerrada) con su reserva `tomada`;
+      // la meta por celebrar, el aviso `meta:<n>` que deja el reloj al cerrar la clase (notices.meta). Las clases pasadas
+      // se comparten: lunes y miércoles a las 7:00 PM con una coach y sábados a las 9:00 AM con la otra, como el dibujo;
+      // cada alumna toma otro lugar si el suyo ya está ocupado.
+      // `camino` (los dos anchos, solo mira): 27 clases en cuatro meses, sin meta por celebrar. `meta-<cierre>-<ancho>`:
+      // su primera clase y la meta de 1 por celebrar; cada prueba la cierra de un modo (Seguir, la ✕, Escape, afuera o «Ver mi
+      // camino») y la deja vista.
+      {
+        const { booking, reformer } = await import('../src/db/schema');
+        const { notifyStudent } = await import('../src/lib/booking/core');
+        const { notices } = await import('../src/lib/booking/notices');
+        const { studioInstant, weekdayOf } = await import('../src/lib/booking/time');
+        const lugares = (await db.select({ id: reformer.id, number: reformer.number }).from(reformer).orderBy(asc(reformer.number))).map((r) => r.id);
+        const pasadas = new Map<string, { id: string; usados: Set<string> }>();
+        /** La clase pasada de ese día y hora (la crea la primera vez). */
+        const clasePasada = async (fecha: string, hora: string) => {
+          const clave = `${fecha} ${hora}`;
+          let c = pasadas.get(clave);
+          if (!c) {
+            const [row] = await db
+              .insert(classSession)
+              .values({ localDate: fecha, startsAt: studioInstant(fecha, hora), durationMinutes: 50, coachId: coaches2d[hora === '09:00' ? 1 : 0].id, closedAt: ahora })
+              .returning({ id: classSession.id });
+            c = { id: row.id, usados: new Set() };
+            pasadas.set(clave, c);
+          }
+          return c;
+        };
+        /**
+         * `n` clases tomadas, de ayer hacia atrás: lunes y miércoles a las 7:00 PM y sábados a las 9:00 AM; con `paso`, una
+         * de cada tantas (más espaciadas, para que «desde» caiga el año pasado), y `salta` las primeras (así las de una sola
+         * clase no caen todas en la misma). Casi siempre en el reformer 3.
+         */
+        const tomadas = async (studentId: string, n: number, { paso = 1, salta = 0 } = {}) => {
+          const packageId = await grantPackage(db, sistema, { studentId, typeKey: '8' }, ahora);
+          let hechas = 0;
+          for (let dia = 1, i = 0; hechas < n; dia++) {
+            const fecha = addDays(hoy, -dia);
+            const wd = weekdayOf(fecha);
+            const hora = wd === 0 || wd === 2 ? '19:00' : wd === 5 ? '09:00' : null;
+            if (!hora) continue;
+            const k = i++;
+            if (k < salta || (k - salta) % paso) continue;
+            const c = await clasePasada(fecha, hora);
+            const prefiere = [2, hechas % 4, 1, 3, 4, 0].map((k) => lugares[k]);
+            const lugar = prefiere.find((r) => !c.usados.has(r))!;
+            c.usados.add(lugar);
+            await db.insert(booking).values({ studentId, classId: c.id, reformerId: lugar, packageId, status: 'tomada' });
+            hechas++;
+          }
+        };
+        /** La meta `m` por celebrar, como la deja el reloj. */
+        const porCelebrar = (studentId: string, m: number) => notifyStudent(db, studentId, notices.meta(m, [1, 10, 25, 50, 75, 100].find((x) => x > m) ?? null));
+        let solas = 0;
+        /** Una alumna con una sola clase tomada, cada una en otra clase. */
+        const unaSola = (studentId: string) => tomadas(studentId, 1, { salta: solas++ });
+
+        await tomadas(await nueva2d('camino@prueba.mx', 'Sofía'), 27);
+        for (const ancho of ['cel', 'compu'] as const) {
+          for (const cierre of ancho === 'cel' ? ['seguir', 'cerrar', 'escape', 'camino'] : ['seguir', 'cerrar', 'escape', 'afuera', 'camino']) {
+            const id = await nueva2d(`meta-${cierre}-${ancho}@prueba.mx`, 'Sofía');
+            await unaSola(id);
+            await porCelebrar(id, 1);
+          }
+        }
+        // Solo para las capturas (CAPTURAS=1): Tu camino con una clase, sin ninguna y con 112 (los seis sellos, desde el
+        // año pasado); la meta de 100 (con «desde» del año pasado).
+        if (process.env.CAPTURAS) {
+          await unaSola(await nueva2d('cap2d-camino-una@prueba.mx', 'Sofía'));
+          await nueva2d('cap2d-camino-cero@prueba.mx', 'Sofía');
+          await tomadas(await nueva2d('cap2d-camino-todas@prueba.mx', 'Sofía'), 112, { paso: 2 });
+          const cien = await nueva2d('cap2d-meta-cien@prueba.mx', 'Sofía');
+          await tomadas(cien, 100, { paso: 2 });
+          await porCelebrar(cien, 100);
+          const primera = await nueva2d('cap2d-meta-primera@prueba.mx', 'Sofía');
+          await unaSola(primera);
+          await porCelebrar(primera, 1);
+        }
+      }
+
+      // Congelar (tarea 16). `congela-cel` y `congela-compu`: paquete de 8 y una clase el día `desde` (una propia, a la
+      // 1:23 PM): la prueba pide la pausa de ese día a dos después (su clase «regresa»), la manda y la retira; también toca el
+      // día siguiente al tope de 15 (`tope`). `desde` es un día cuyo tope no cae en fin de mes: en computadora, el día de
+      // después del tope tiene que verse (el mes siguiente solo sale si la pausa puede cruzar). `congela-pausa` (los dos
+      // anchos, solo mira): en pausa desde hoy. Las pruebas leen las fechas en palabras de `datos2d.congelar`.
+      {
+        const { requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
+        const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');
+        const { studioInstant } = await import('../src/lib/booking/time');
+        // Dentro de los 7 días en que ya se puede reservar; su clase, a una hora con minutos que no usa ninguna otra.
+        const desde = [3, 4, 5, 6, 2].map((n) => addDays(hoy, n)).find((f) => !finDeMes(addDays(f, 14)))!;
+        const inicioCongela = studioInstant(desde, '13:23');
+        const [claseCongela] = await db
+          .insert(classSession)
+          .values({ localDate: desde, startsAt: inicioCongela, durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
+        for (const ancho of ['cel', 'compu'] as const) {
+          const id = await nueva2d(`congela-${ancho}@prueba.mx`, 'Sofía');
+          await grantPackage(db, sistema, { studentId: id, typeKey: '8' }, ahora);
+          await book(db, alumnaDe(id), { studentId: id, classId: claseCongela.id }, ahora);
+        }
+        datos2d.congelar = { desde: diaLargo(desde), hasta: diaLargo(addDays(desde, 2)), tope: diaLargo(addDays(desde, 15)) };
+        const enPausa = await nueva2d('congela-pausa@prueba.mx', 'Sofía');
+        const pkgPausa = await grantPackage(db, sistema, { studentId: enPausa, typeKey: '8' }, ahora);
+        const { requestId } = await requestFreeze(db, alumnaDe(enPausa), { studentId: enPausa, packageId: pkgPausa, fromDate: hoy, toDate: addDays(hoy, 4), reason: 'viaje' }, ahora);
+        await resolveFreeze(db, sistema, { requestId, accept: true }, ahora);
+
+        // Solo para las capturas (CAPTURAS=1): la pausa que ya terminó (pedida y aceptada hace 15 días; «Este lo
+        // congelaste del…»), una en revisión con «Otro» y el paquete en fila de `cap2d-fila` (`?paquete=`).
+        if (process.env.CAPTURAS) {
+          const antes = new Date(ahora.getTime() - 15 * 86_400_000);
+          const terminada = await nueva2d('cap2d-terminada@prueba.mx', 'Sofía');
+          const pkgT = await grantPackage(db, sistema, { studentId: terminada, typeKey: '8', startsOn: addDays(hoy, -20) }, antes);
+          const t = await requestFreeze(db, alumnaDe(terminada), { studentId: terminada, packageId: pkgT, fromDate: addDays(hoy, -14), toDate: addDays(hoy, -10), reason: 'viaje' }, antes);
+          await resolveFreeze(db, sistema, { requestId: t.requestId, accept: true }, antes);
+          const otro = await nueva2d('cap2d-otro@prueba.mx', 'Sofía');
+          const pkgO = await grantPackage(db, sistema, { studentId: otro, typeKey: '8' }, ahora);
+          await requestFreeze(
+            db,
+            alumnaDe(otro),
+            { studentId: otro, packageId: pkgO, fromDate: addDays(hoy, 3), toDate: addDays(hoy, 9), reason: 'otro', reasonNote: 'Tengo un viaje de trabajo y no sé cuándo regreso.' },
+            ahora,
+          );
+        }
+      }
+
+      // Tarea 17: lo que faltaba probar de punta a punta.
+      // `cambiasigue-<ancho>`: un paquete de 8 que vence en 2 días con una clase el primer día (una propia, a la 1:37 PM: a más de
+      // 6 horas y sin llenar ninguna del horario) y uno de 12 en fila: al cambiarse a una clase de cuando ya corre el de la fila,
+      // «Se toma de tu siguiente paquete.». Los estados de Congelar (los dos anchos, solo miran): `congela-revision`, `-aceptada` (todavía
+      // sin empezar), `-nosepudo` (con nota), `-usada` (quitada antes de empezar), `-fila` (uno de 8 y uno de 12 en fila;
+      // también mira Mis clases y un `?paquete=` que no es suyo) y `-vence` (vence en 2 o 3 días, nunca el último del mes:
+      // el día siguiente se ve en el calendario de computadora y al tocarlo sale el aviso del vencimiento). `tuclase-ocupa-<ancho>`
+      // toma un lugar en la última clase a tiempo de `misclases-<ancho>`: su prueba pide ese lugar en «Tu clase» (le ganan el lugar).
+      // `congela-dos` (los dos anchos, solo mira): dos paquetes que corren a la vez (el de 12 dado con fecha fija, hace 5 días:
+      // vence primero y va arriba); el «Congelar» de cada tarjeta de Mis clases abre el suyo.
+      {
+        const { liftFreeze, requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
+        const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');
+        const { vencePausaTexto } = await import('../src/lib/alumna/mis-clases-textos');
+        const { studioInstant } = await import('../src/lib/booking/time');
+        // El primer día con clases (mañana, o pasado si mañana no hay): antes de que venza el de 8 y después de las clases
+        // de la mañana de ese día (las pruebas del 2c abren la primera que se puede reservar).
+        const [claseSigue] = await db
+          .insert(classSession)
+          .values({ localDate: fechas[0], startsAt: studioInstant(fechas[0], '13:37'), durationMinutes: 50, coachId: coaches2d[0].id })
+          .returning({ id: classSession.id });
+        const sigue: Record<string, unknown> = {};
+        for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+          const id = await nueva2d(`cambiasigue-${ancho}@prueba.mx`, 'Camila');
+          await grantPackage(db, sistema, { studentId: id, typeKey: '8', startsOn: addDays(hoy, -28) }, ahora);
+          await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
+          const r = await book(db, alumnaDe(id), { studentId: id, classId: claseSigue.id }, ahora);
+          sigue[ancho] = { reserva: r.bookingId, clase: await claseN(fechas[4 + i], 0) };
+        }
+        const tuClase: Record<string, unknown> = {};
+        for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+          const id = await nueva2d(`tuclase-ocupa-${ancho}@prueba.mx`, 'Ocupa');
+          await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
+          const b = await book(db, alumnaDe(id), { studentId: id, classId: await delDia(fechas[4 + i], 'ultima') }, ahora);
+          tuClase[ancho] = { ocupado: b.reformerId };
+        }
+        const conPausa = async (nombre: string, empieza = 3) => {
+          const id = await nueva2d(`congela-${nombre}@prueba.mx`, 'Sofía');
+          const packageId = await grantPackage(db, sistema, { studentId: id, typeKey: '8' }, ahora);
+          const { requestId } = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId, fromDate: addDays(hoy, empieza), toDate: addDays(hoy, empieza + 4), reason: 'viaje' }, ahora);
+          return { id, packageId, requestId };
+        };
+        const revision = await conPausa('revision');
+        const aceptada = await conPausa('aceptada');
+        await resolveFreeze(db, sistema, { requestId: aceptada.requestId, accept: true }, ahora);
+        const noSePudo = await conPausa('nosepudo');
+        await resolveFreeze(db, sistema, { requestId: noSePudo.requestId, accept: false, note: 'Esas fechas ya están muy cerca. Pide otras y con gusto.' }, ahora);
+        const usada = await conPausa('usada');
+        await resolveFreeze(db, sistema, { requestId: usada.requestId, accept: true }, ahora);
+        await liftFreeze(db, alumnaDe(usada.id), { studentId: usada.id, requestId: usada.requestId }, ahora);
+        const fila = await nueva2d('congela-fila@prueba.mx', 'Fernanda');
+        await grantPackage(db, sistema, { studentId: fila, typeKey: '8' }, ahora);
+        const filaPaquete = await grantPackage(db, sistema, { studentId: fila, typeKey: '12' }, ahora);
+        const dos = await nueva2d('congela-dos@prueba.mx', 'Sofía');
+        await grantPackage(db, sistema, { studentId: dos, typeKey: '8' }, ahora);
+        await grantPackage(db, sistema, { studentId: dos, typeKey: '12', startsOn: addDays(hoy, -5) }, ahora);
+        const vence = await nueva2d('congela-vence@prueba.mx', 'Sofía');
+        const venceEn = finDeMes(addDays(hoy, 2)) ? 3 : 2;
+        await grantPackage(db, sistema, { studentId: vence, typeKey: '8', startsOn: addDays(hoy, venceEn - 30) }, ahora);
+        datos2d.tarea17 = {
+          sigue,
+          tuClase,
+          fila: filaPaquete,
+          // El paquete de otra alumna: Congelar no lo abre y enseña el suyo.
+          ajeno: revision.packageId,
+          vence: { despues: diaLargo(addDays(hoy, venceEn + 1)), aviso: vencePausaTexto(addDays(hoy, venceEn)) },
+        };
+      }
 
       mkdirSync(FIXTURES, { recursive: true });
       writeFileSync(`${FIXTURES}/datos-2d.json`, JSON.stringify(datos2d, null, 2));

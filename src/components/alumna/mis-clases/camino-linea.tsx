@@ -7,27 +7,25 @@ import { ET } from '@/components/alumna/et';
 import { caminoFaltaTexto } from '@/lib/alumna/mis-clases-textos';
 import { cn } from '@/lib/utils';
 
-const MARCAS = [1, 10, 25, 50, 75, 100];
-
 /** Lo que tapa abajo la barra del celular (`.ln` de mas-2d.js le resta 96 px): ahí la línea todavía no se ve. */
 const BARRA_CEL = 96;
 
 /**
- * Tu camino dentro de Mis clases (H7, `caminoL` y `.d2-cm`/`.d2-ln` de mas-2d): una línea de 0 a 100 con las marcas de
- * las metas. Se llena cuando llega entera a la vista y otra vez si sale y regresa («si no, el efecto se pierde porque
+ * Tu camino dentro de Mis clases (H7, `caminoL` y `.d2-cm`/`.d2-ln` de mas-2d): una línea de 0 a la meta más alta con
+ * las marcas de las metas del ajuste del estudio (`metas`; las de siempre llegan a 100). Se llena cuando llega entera a la vista y otra vez si sale y regresa («si no, el efecto se pierde porque
  * queda abajo»); con «reducir movimiento», quieta (alumna.css, `.a-linea`). Toda la tarjeta lleva a Tu camino.
  */
 export function CaminoLinea({
   tomadas,
   siguiente,
   faltan,
-  ultima,
+  metas,
 }: {
   tomadas: number;
   siguiente: number | null;
   faltan: number;
-  /** La meta más alta (`mis.camino.metas`), para «Más de 100 clases. ¡Qué constancia!». */
-  ultima: number;
+  /** Las metas del estudio (`mis.camino.metas`); la más alta cierra la línea y, pasándola, dice «Más de <la más alta> clases. ¡Qué constancia!». */
+  metas: number[];
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [visto, setVisto] = useState(false);
@@ -41,6 +39,10 @@ export function CaminoLinea({
     return () => io.disconnect();
   }, []);
   const clases = `${tomadas} ${tomadas === 1 ? 'clase' : 'clases'}`;
+  const ultima = metas.at(-1) ?? 100;
+  const pct = (n: number) => `${(Math.min(n, ultima) / ultima) * 100}%`;
+  /** La primera marca, si cae casi en el arranque (el 1 de 100), va pegada a la orilla izquierda; si no, centrada en su lugar. */
+  const alArranque = (i: number) => i === 0 && (metas[0] / ultima) * 100 < 5;
   return (
     <Link
       href="/mis-clases/camino"
@@ -54,22 +56,22 @@ export function CaminoLinea({
         <span
           ref={ref}
           role="img"
-          aria-label={`${clases} de 100`}
+          aria-label={`${clases} de ${ultima}`}
           data-visto={visto ? '' : undefined}
           className="a-linea relative block pb-[22px]"
-          style={{ '--w': `${Math.min(tomadas, 100)}%` } as React.CSSProperties}
+          style={{ '--w': pct(tomadas) } as React.CSSProperties}
         >
           <span className="block h-1.5 overflow-hidden rounded-[3px] bg-ink/12">
             <u className="block h-full rounded-[3px] bg-ink no-underline" />
           </span>
           <span aria-hidden className="absolute inset-x-0 bottom-0 h-3.5">
-            {MARCAS.map((m, i) => (
+            {metas.map((m, i) => (
               <i
                 key={m}
-                style={{ left: i === 0 ? 0 : `${m}%` }}
+                style={{ left: alArranque(i) ? 0 : pct(m) }}
                 className={cn(
                   'absolute top-0 font-heading text-xs leading-[14px] not-italic',
-                  i === 0 ? '' : i === MARCAS.length - 1 ? '-translate-x-full' : '-translate-x-1/2',
+                  alArranque(i) ? '' : i === metas.length - 1 ? '-translate-x-full' : '-translate-x-1/2',
                   m <= tomadas ? 'text-ink' : m === siguiente ? 'text-em' : 'text-(--a-txt2)',
                 )}
               >

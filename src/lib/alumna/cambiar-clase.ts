@@ -1,7 +1,7 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gte } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
-import { booking, classSession, reformer } from '@/db/schema';
+import { booking, classSession, creditMovement, reformer } from '@/db/schema';
 import { ClassFullError, PlaceTakenError, loadPackages, usedThatDay } from '@/lib/booking/core';
 import { cancelKind, fueraDelPaquete } from '@/lib/booking/decide';
 import { fechasEnFila, paquetesAlSoltar } from '@/lib/booking/fila';
@@ -21,6 +21,8 @@ export type Cambio = {
   fechas: string[];
   /** Las fechas del horario que no le sirven, con el texto que se le enseña al tocarlas (H10). Vacío si `cerrado`. */
   fuera: Record<string, string>;
+  /** El texto genérico de `fueraDelPaquete` para una fecha que no está en `fuera` («tus paquetes» si tiene varios). Vacío si `cerrado`. */
+  fueraOtra: string;
 };
 
 /** El cambio de una reserva suya en pie, o null si no es suya o ya no está en pie. */
@@ -38,7 +40,7 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
   const kind = cancelKind(row.startsAt, now, rules);
   if (kind !== 'a_tiempo') {
     const cerrado = kind === 'ya_empezo' ? 'Esta clase ya empezó.' : `Faltan menos de ${rules.cancelarHoras} horas para tu clase, así que ya no se puede cambiar.`;
-    return { bookingId, desde, cerrado, fechas: [], fuera: {} };
+    return { bookingId, desde, cerrado, fechas: [], fuera: {}, fueraOtra: '' };
   }
   const packages = await loadPackages(db, studentId);
   const today = studioDate(now);
@@ -52,7 +54,36 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
     if (motivo === null) fechas.push(date);
     else fuera[date] = motivo;
   }
-  return { bookingId, desde, cerrado: null, fechas, fuera };
+  // El mismo criterio que `fueraDelPaquete` para decir «tu paquete» o «tus paquetes».
+  const varios = sueltos.filter((p) => p.expiresOn >= today).length > 1;
+  const fueraOtra = `Esa clase queda fuera de ${varios ? 'tus paquetes' : 'tu paquete'}. Elige otra fecha.`;
+  return { bookingId, desde, cerrado: null, fechas, fuera, fueraOtra };
+}
+
+/**
+ * La pantalla del lugar (tarea 14) se vuelve a pedir al cambiarse (`refresh()` de la acción), cuando la reserva vieja ya
+ * no está en pie y `loadCambio` da null. Si la vieja es suya y `moveBooking` la cambió a `classId` (la vieja cancelada y
+ * la nueva nacida de ese cambio, en pie), se cambió a esa clase: da la clase que dejó, para que la pantalla siga igual («Me quedo con el 5», otro lugar) en vez de
+ * mandarla a Mis clases a media pantalla. Si no, null.
+ */
+export async function loadCambioHecho(db: DbOrTx, studentId: string, bookingId: string, classId: string): Promise<Cambio['desde'] | null> {
+  if (!isUuid(bookingId) || !isUuid(classId)) return null;
+  const [old] = await db
+    .select({ classId: classSession.id, date: classSession.localDate, startsAt: classSession.startsAt, reformer: reformer.number, status: booking.status, cancelledAt: booking.cancelledAt })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .innerJoin(reformer, eq(reformer.id, booking.reformerId))
+    .where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId)));
+  if (!old || old.status !== 'cancelada' || !old.cancelledAt) return null;
+  // Lo que deja `moveBooking`: la nueva nace en el mismo momento en que se cancela la vieja y su movimiento dice «cambio».
+  // Así no cuenta cancelarla y reservar esa clase aparte, ni haberla tenido de antes.
+  const [nueva] = await db
+    .select({ id: booking.id })
+    .from(booking)
+    .innerJoin(creditMovement, and(eq(creditMovement.bookingId, booking.id), eq(creditMovement.reason, 'cambio')))
+    .where(and(eq(booking.studentId, studentId), eq(booking.classId, classId), eq(booking.status, 'reservada'), gte(booking.createdAt, old.cancelledAt)));
+  if (!nueva) return null;
+  return { classId: old.classId, date: old.date, time: studioTime(old.startsAt), reformer: old.reformer };
 }
 
 // Todo con su mensaje en español: lo que diga zod le llega a la alumna tal cual (`parseInput`), como en `reservar.ts`.

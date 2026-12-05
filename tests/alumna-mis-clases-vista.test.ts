@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Pausa } from '@/lib/alumna/congelar';
 import type { MiPaquete, MisClases } from '@/lib/alumna/mis-clases';
-import { claseEstado, diaCorto, diaLargo, enPausaHoy, lugarFalla, lugarGanado, notaCambia, paquetesVista, tuClaseTarde, vacio } from '@/lib/alumna/mis-clases-vista';
+import { CANCEL_YA_TARDE } from '@/lib/alumna/mis-clases-textos';
+import { CANCELAR_FALLA, cancelarVista, claseEstado, diaCorto, diaLargo, enPausaHoy, fallaDelServidor, lugarFalla, lugarGanado, notaCambia, paquetesVista, tuClaseTarde, vacio } from '@/lib/alumna/mis-clases-vista';
 
 const HOY = '2026-11-30'; // lunes
 const paq = (o: Partial<MiPaquete> = {}): MiPaquete => ({
@@ -68,6 +69,7 @@ describe('el paquete en Mis clases (H4)', () => {
       pausa: null,
       acciones: [],
       congelar: true,
+      congelarHref: '/congelar?paquete=p1',
       despues: [],
     });
     expect(uno({ quedan: 1 }).a).toBe('clase te queda');
@@ -89,7 +91,7 @@ describe('el paquete en Mis clases (H4)', () => {
     const v = uno({ pausa: revision, puedeCongelar: false });
     expect(v.pausa).toEqual({ icono: 'copo', estado: 'En revisión', texto: 'Pediste congelar del 2 al 8 de diciembre. Si se acepta, tu paquete vencería el 6 de enero.' });
     expect(v.acciones).toEqual([
-      { id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar' },
+      { id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar?paquete=p1' },
       { id: 'retirar', label: 'Retirar solicitud', requestId: 'r1' },
     ]);
     expect(v.congelar).toBe(false);
@@ -134,6 +136,16 @@ describe('el paquete en Mis clases (H4)', () => {
     // `filaTexto` de la tarea 24 (revisión B2): el título y su frase, que solo va en Mis clases (decisión 7).
     expect(vs[0].despues).toEqual([{ titulo: 'Después: Paquete 12 clases', detalle: 'Empieza cuando se acabe este. Sus días cuentan desde entonces.' }]);
   });
+
+  it('con dos que corren a la vez: cada tarjeta lleva a Congelar con su paquete', () => {
+    // El primero en revisión y el segundo (dado con fecha fija) ya corre: «Ver mi solicitud» abre el primero y
+    // «Congelar» de la segunda tarjeta, el segundo (sin `?paquete=`, Congelar abriría siempre el primero).
+    const otro = paq({ id: 'p2', name: 'Paquete 12 clases', classes: 12, quedan: 12, startsOn: '2026-11-20', expiresOn: '2026-12-20' });
+    const vs = paquetesVista({ paquetes: [paq({ pausa: revision, puedeCongelar: false }), otro], reglas }, HOY);
+    expect(vs.map((v) => v.id)).toEqual(['p1', 'p2']);
+    expect(vs[0].acciones[0]).toEqual({ id: 'solicitud', label: 'Ver mi solicitud', href: '/congelar?paquete=p1' });
+    expect(vs[1]).toMatchObject({ congelar: true, congelarHref: '/congelar?paquete=p2' });
+  });
 });
 
 describe('sin clases reservadas', () => {
@@ -148,5 +160,66 @@ describe('sin clases reservadas', () => {
   it('una pausa aceptada que todavía no empieza no cuenta como «en pausa»', () => {
     expect(enPausaHoy([paq({ pausa: { ...enPausa, from: '2026-12-08', to: '2026-12-15' } })], HOY)).toBe(false);
     expect(enPausaHoy([paq({ pausa: enPausa })], HOY)).toBe(true);
+  });
+});
+
+describe('la ventana de cancelar (H9, `CAN` de mas-2d.js)', () => {
+  const clase = (ilimitado: boolean) => ({ ilimitado, date: HOY });
+  const pide = (kind: 'a_tiempo' | 'tarde', ilimitado = false, o: { yaTarde?: boolean; tardeGasta?: boolean } = {}) =>
+    cancelarVista(clase(ilimitado), kind, o.yaTarde ?? false, o.tardeGasta ?? true, 6, HOY);
+
+  it('a tiempo: «Estás a tiempo», el boleto y «Sí, cancelar» primero', () => {
+    expect(pide('a_tiempo')).toEqual({
+      eyebrow: 'Estás a tiempo',
+      title: '¿Cancelar tu clase?',
+      renglon: 'La clase regresa a tu paquete.',
+      icono: 'boleto',
+      tierra: false,
+      confirm: 'Sí, cancelar',
+      keep: 'Mejor me quedo',
+      primero: 'confirm',
+    });
+    expect(pide('a_tiempo', true)).toMatchObject({ renglon: 'Puedes reservar otra clase ese día.', icono: 'cal', tierra: false });
+  });
+
+  it('tarde: sin renglón arriba, el reloj en tierra y «Mejor sí voy» primero', () => {
+    expect(pide('tarde')).toEqual({
+      eyebrow: null,
+      title: '¿Segura que quieres cancelarla?',
+      renglon: 'Faltan menos de 6 horas: sí se usa de tu paquete.',
+      icono: 'reloj',
+      tierra: true,
+      confirm: 'Sí, cancelarla',
+      keep: 'Mejor sí voy',
+      primero: 'keep',
+    });
+  });
+
+  it('tarde con Ilimitado: con el ajuste encendido gasta el día; apagado, el calendario sin tierra', () => {
+    expect(pide('tarde', true)).toMatchObject({ renglon: 'Faltan menos de 6 horas: cuenta como tu clase de hoy.', icono: 'reloj', tierra: true });
+    expect(pide('tarde', true, { tardeGasta: false })).toMatchObject({ renglon: 'Puedes reservar otra clase para hoy.', icono: 'cal', tierra: false });
+  });
+
+  it('se hizo tarde mientras leía: con paquete de clases, «Mientras lo pensabas…» con el reloj en tierra', () => {
+    expect(pide('tarde', false, { yaTarde: true })).toMatchObject({ eyebrow: null, title: '¿Segura que quieres cancelarla?', renglon: CANCEL_YA_TARDE, icono: 'reloj', tierra: true, primero: 'keep' });
+  });
+
+  it('se hizo tarde mientras leía con Ilimitado: el renglón de tarde de siempre (duda B1), con el ajuste o sin él', () => {
+    expect(pide('tarde', true, { yaTarde: true })).toMatchObject({ renglon: 'Faltan menos de 6 horas: cuenta como tu clase de hoy.', icono: 'reloj', tierra: true });
+    expect(pide('tarde', true, { yaTarde: true, tardeGasta: false })).toMatchObject({ renglon: 'Puedes reservar otra clase para hoy.', icono: 'cal', tierra: false });
+  });
+
+  it('el aviso de la falla, como el dibujo', () => {
+    expect(CANCELAR_FALLA).toBe('No pudimos cancelar tu clase. Inténtalo de nuevo.');
+  });
+
+  it('si el servidor dice por qué, se ve su mensaje; si no, el de la pantalla (decidido el 2026-12-05)', () => {
+    expect(fallaDelServidor('Esta clase ya empezó.', CANCELAR_FALLA)).toBe('Esta clase ya empezó.');
+    expect(fallaDelServidor('Esa pausa ya no está en curso.', 'No pudimos quitar la pausa. Inténtalo de nuevo.')).toBe('Esa pausa ya no está en curso.');
+    expect(fallaDelServidor('Algo salió mal. Intenta de nuevo en un momento.', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor('Algo falló de nuestro lado. Intenta de nuevo en un momento.', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor('', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor('  ', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor(undefined, CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
   });
 });
