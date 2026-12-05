@@ -1,11 +1,12 @@
 'use client';
 
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
+import { ListaEsperaCelular, ListaEsperaComputadora, OfertasMisClases } from '@/components/alumna/espera/mis-clases';
 import { Marca } from '@/components/alumna/marca';
 import { AppColumns } from '@/components/alumna/shell';
 import type { CoachView } from '@/lib/alumna/horario';
@@ -36,7 +37,8 @@ type Props = {
 export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const avisar = (texto: string, arriba = false) => setAviso((a) => ({ texto, arriba, n: (a?.n ?? 0) + 1 }));
-  const coachDe = (c: MiClase) => coaches.find((x) => x.id === c.coachId) ?? { short: c.coachName.split(' ')[0], photo: null };
+  // También para las filas de la lista de espera (2e-espera), que traen lo mismo.
+  const coachDe = (c: Pick<MiClase, 'coachId' | 'coachName'>) => coaches.find((x) => x.id === c.coachId) ?? { short: c.coachName.split(' ')[0], photo: null };
   const paquetes = paquetesVista(mis, today);
   const sin = vacio(mis, today);
   const h = mis.reglas.cancelarHoras;
@@ -61,11 +63,20 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
                 ))}
               </div>
             ) : null}
-            {/* `.notas` (`NOTAS_PC`): una línea fina arriba y otra abajo, el ícono y el texto chico. */}
-            <p className="flex items-start gap-3 border-y border-(--a-hair) py-3 text-sm leading-[1.4] text-(--a-txt2)">
-              <ArrowLeftRight aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
-              {notaCambia(h)}
-            </p>
+            {/* `.notas` (`NOTAS_PC`): una línea fina arriba, otra abajo y otra entre las dos; el ícono y el texto chico. La
+                de la lista de espera (2e-espera) solo si está en alguna. */}
+            <ul className="flex flex-col border-y border-(--a-hair)">
+              <li className="flex items-start gap-3 py-3 text-sm leading-[1.4] text-(--a-txt2)">
+                <ArrowLeftRight aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
+                {notaCambia(h)}
+              </li>
+              {mis.espera.length > 0 ? (
+                <li className="flex items-start gap-3 border-t border-(--a-hair) py-3 text-sm leading-[1.4] text-(--a-txt2)">
+                  <Users aria-hidden className="mt-px size-[18px] shrink-0 text-ink" />
+                  Anotarte en una lista de espera no usa clases.
+                </li>
+              ) : null}
+            </ul>
           </>
         }
       >
@@ -84,6 +95,9 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
           ) : null}
         </header>
 
+        {/* 2e-espera: su lugar liberado, arriba de todo (antes de «Tu próxima clase» o de los boletos, G14). */}
+        <OfertasMisClases filas={mis.espera} coachDe={coachDe} today={today} ahora={mis.ahora} />
+
         {/* Celular (`.mis-g`): 16 px entre tarjetas. */}
         <div className="flex flex-col gap-4 lg:hidden">
           {primera ? <ProximaCelular c={primera} coach={coachDe(primera)} today={today} cancelarHoras={h} /> : <SinClases v={sin} />}
@@ -91,7 +105,8 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
             <PaqueteCelular key={p.id} v={p} onAviso={avisar} />
           ))}
           {resto.length > 0 ? <DespuesCelular clases={resto} coachDe={coachDe} today={today} /> : null}
-          {/* 2e-espera: aquí va «Lista de espera» (`esperaD` de mas-2d.js, celular), con `mis.espera`. */}
+          {/* 2e-espera: «Lista de espera», en su propio bloque. «Después» cuenta solo sus reservas. */}
+          <ListaEsperaCelular filas={mis.espera} coachDe={coachDe} today={today} />
           {camino}
         </div>
 
@@ -106,7 +121,8 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
           ) : (
             <SinClases v={sin} />
           )}
-          {/* 2e-espera: aquí va «Lista de espera» (`esperaD` de mas-2d.js, computadora), con `mis.espera`. */}
+          {/* 2e-espera: «Lista de espera», debajo de los boletos. */}
+          <ListaEsperaComputadora filas={mis.espera} coachDe={coachDe} today={today} />
           {camino}
         </div>
       </AppColumns>

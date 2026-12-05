@@ -22,7 +22,8 @@ export default async function MisClasesPage({ searchParams }: { searchParams: Pr
   const now = new Date();
   const today = studioDate(now);
   const [sp, mis] = await Promise.all([searchParams, loadMisClases(db, alumna.id, now)]);
-  const coaches = await coachViews(db, [...new Set(mis.proximas.map((c) => c.coachId))]);
+  // Las coaches de sus reservas y de sus filas en listas de espera (2e-espera), en una sola lectura.
+  const coaches = await coachViews(db, [...new Set([...mis.proximas, ...mis.espera].map((c) => c.coachId))]);
 
   const abierta = typeof sp.clase === 'string' ? (mis.proximas.find((c) => c.bookingId === sp.clase && c.puede.cambiarLugar) ?? null) : null;
   const salon = abierta ? await loadClase(db, abierta.classId, alumna.id, now) : null;

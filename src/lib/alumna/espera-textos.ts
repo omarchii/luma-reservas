@@ -3,6 +3,9 @@
  * dibujo cerrado en ELECCIONES-2E.md). Lo importan las piezas del navegador: aquí no entra nada del servidor.
  */
 
+import { weekdayOf } from '@/lib/booking/time';
+import { DIAS } from './fechas';
+
 /** La marca de la liga del aviso para todas (G15): `/clase/<id>?aviso=lugar`. */
 export const AVISO_LUGAR = 'lugar';
 
@@ -144,3 +147,20 @@ export const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en 
 export const ERROR_ANOTAR = 'No pudimos anotarte. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_SALIR = 'No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_TOMAR = 'No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.';
+
+/** «de hoy» o «del jueves 3»: para los nombres de los botones («Salir de la lista de espera del jueves 3 a las 10:00 AM»). */
+export function delDia(date: string, today: string): string {
+  return date === today ? 'de hoy' : `del ${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+}
+
+/**
+ * Sus filas en Mis clases (tarea 12, G14): las que esperan, por hora de la clase, van en el bloque «Lista de espera»;
+ * las de su lugar liberado van arriba de todo, primero la que vence antes (como el aviso al abrir la app, G10).
+ */
+export function filasMisClases<F extends { estado: 'esperando' | 'ofrecida'; oferta: { expiresAt: string } | null }>(filas: F[]): { esperando: F[]; ofertas: (F & { oferta: NonNullable<F['oferta']> })[] } {
+  const ofertas = filas.filter((f): f is F & { oferta: NonNullable<F['oferta']> } => f.estado === 'ofrecida' && f.oferta !== null);
+  return {
+    esperando: filas.filter((f) => f.estado === 'esperando'),
+    ofertas: [...ofertas].sort((a, b) => a.oferta.expiresAt.localeCompare(b.oferta.expiresAt)),
+  };
+}

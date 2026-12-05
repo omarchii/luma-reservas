@@ -3874,7 +3874,7 @@ Dibujo: grupo E del artifact (control «Dónde va la lista de espera»: **en su 
 - Create: `src/components/alumna/espera/mis-clases.tsx`
 - Modify: la página de Mis clases del 2d (`src/app/alumna/(app)/mis-clases/page.tsx`) y, si la lectura falla, `src/lib/alumna/mis-clases.ts`
 
-- [ ] **Step 1: Que una falla de la lista no tumbe Mis clases** (pendiente de la revisión del servidor). En `loadMisClases`, `espera: await loadFilas(db, studentId, now)` pasa a:
+- [x] **Step 1: Que una falla de la lista no tumbe Mis clases** (pendiente de la revisión del servidor). En `loadMisClases`, `espera: await loadFilas(db, studentId, now)` pasa a:
 
 ```ts
     // Si la lista de espera no se puede leer, Mis clases sale igual, sin ella.
@@ -3886,7 +3886,7 @@ Dibujo: grupo E del artifact (control «Dónde va la lista de espera»: **en su 
 
   (importar `errorSummary` de `./safe-log`). Sin prueba propia: hacer fallar solo esa lectura pide un espía sobre el orden de las consultas de `loadMisClases`, que no es fijo. Es el mismo patrón que la lectura del layout (lectura 13), que tampoco la tiene; lo mira la revisión.
 
-- [ ] **Step 2: Las piezas.** Crear `src/components/alumna/espera/mis-clases.tsx`:
+- [x] **Step 2: Las piezas.** Crear `src/components/alumna/espera/mis-clases.tsx`:
 
 ```tsx
 'use client';
@@ -4111,7 +4111,7 @@ function OfertaTarjeta({ f, seg, onFinal }: { f: Fila; seg: number; onFinal: (te
 
   (El contador va en tierra siempre, como el dibujo de Mis clases.)
 
-- [ ] **Step 3: En la página del 2d.** En `src/app/alumna/(app)/mis-clases/page.tsx` (la del 2d): con `MisClases.espera`, armar las filas con su día y su coach (en el servidor, con lo que ya lee la página):
+- [x] **Step 3: En la página del 2d.** En `src/app/alumna/(app)/mis-clases/page.tsx` (la del 2d): con `MisClases.espera`, armar las filas con su día y su coach (en el servidor, con lo que ya lee la página):
 
 ```tsx
   const coachesEspera = new Map((await coachViews(db, mis.espera.map((f) => f.coachId))).map((c) => [c.id, c]));
@@ -4130,7 +4130,15 @@ function OfertaTarjeta({ f, seg, onFinal }: { f: Fila; seg: number; onFinal: (te
 
   Los nombres exactos de la página son los que deje la tarea 12 del 2d: buscarlos antes y anotarlos aquí si difieren.
 
-- [ ] **Step 4: Comprobar y commit.** `P test`, `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y mirar a 390 y 1440 contra el grupo E (una, tres, oferta y otra esperando; con y sin su lugar; «Salir» cargando). La prueba de navegador va en la tarea 13 (`describe` de Mis clases).
+  **Cómo quedó (2026-12-05, hecha con Opus en high; navegador en el puerto 3103).** La página del 2d es corta y delega: `page.tsx` lee y `src/components/alumna/mis-clases/mis-clases-vista.tsx` (`MisClasesVista`) pinta. Se usaron estos nombres en lugar de los supuestos:
+  - **Las filas no se arman en la página.** `MisClasesVista` ya recibe `mis` (con `mis.espera` y `mis.ahora`), `coaches` y `today`; la página solo suma los `coachId` de `mis.espera` a la llamada de `coachViews` que ya hacía. Las piezas reciben `MiFila[]` y el `coachDe` de la vista (ahora acepta `{ coachId, coachName }`). Los días se escriben con `diaCorto` y `diaLargo` del 2d («Jue 3», «Hoy, lunes 30», «Mañana, martes 1»), no con `dayParts`, para que la página diga los días igual en todos lados.
+  - **Las piezas** (`src/components/alumna/espera/mis-clases.tsx`): `OfertasMisClases` (una tarjeta por lugar liberado; dentro, `OfertaTarjeta` con su árbol de celular `.prox.e2-ofc` y su boleto de computadora `.mis-b.e2-bo`, y `NoSePudoTarjeta` para C9), `ListaEsperaCelular` (`.e2-sec`, con «Te avisamos si se libera un lugar. Anotarte no usa clases.») y `ListaEsperaComputadora` (`.e2-lt` y `.e2-ll`: el título con su número fuera de la tarjeta y los renglones dentro). Lo que no tiene base va en `espera-textos.ts`: `filasMisClases` (las que esperan y las ofertas, primero la que vence antes) y `delDia` («de hoy», «del jueves 3», para los nombres de los botones), con sus pruebas en `tests/alumna-espera-textos.test.ts`.
+  - **Dónde.** `<OfertasMisClases>` va entre el encabezado y los dos bloques del 2d (el de celular y el de computadora): así queda arriba de «Tu próxima clase» en celular y arriba de los boletos en computadora con una sola copia del reloj y de los avisos. `<ListaEsperaCelular>` va donde el 2d dejó su marca, después de `DespuesCelular` y antes de «Tu camino»; `<ListaEsperaComputadora>`, después de los boletos (o de `SinClases`) y antes de «Tu camino». «Después» (`DespuesCelular`) ya contaba solo reservas: no se tocó. La nota de la columna derecha pasó de un `<p>` a una lista (`.notas`), con el renglón de `Users` solo si `mis.espera` no está vacía.
+  - **Lo que ganó de las tareas 10 y 11 sobre el código de arriba:** el reloj con `useHoraServidor` (solo corre con ofertas a la vista); el título de C9 con `TituloE` en carbón (lectura 29, no `text-em`); con `tiempo` al tomar, nada de final: la acción ya volvió a pintar y la tarjeta se va (lectura 19 y 24, como la ventana); al tomar (`hecha`) la tarjeta sigue cargando hasta `/hecha` (C10); sin clase, el renglón `.e2-no` de la ventana (ícono de información en tierra, `usa` y «Ver paquetes» con `aInlineLink`); C9 con «Ver paquetes» y «Entendido» si ya no tenía clase (como el final de la ventana) y solo «Entendido» si el reformer salió de uso, y el foco pasa a su título.
+  - **Lo que ganó del CSS del dibujo sobre la descripción:** «Salir» y, en computadora, «No lo quiero» son ligas de 17 px y 500 (`.lnk`, `ATextLink`; en celular con su línea fija), no texto de 14 px; los renglones de celular llevan la foto de 48 × 64 (`.rg`), no la chica; en computadora, la foto en arco de 48 × 64, renglones de 68 px (`.pc-r`) y «Vas en el lugar N» como marca a la derecha (en celular va en el renglón: «Con Valeria · vas en el lugar 2»); la tarjeta de celular sin talón y con «reformer 3» en su renglón; los botones de celular de 8 px a los lados (`.e2-ofc .dos .btn`); 16 px hasta «Tu próxima clase» y 20 px hasta los boletos (`.e2-bo`, margen de −4).
+  - Las tarjetas de la oferta y de C9 van en `<article>`, no en regiones: con dos lugares liberados, axe marcaba dos regiones con el mismo nombre (`landmark-unique`).
+
+- [x] **Step 4: Comprobar y commit.** `P test`, `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y mirar a 390 y 1440 contra el grupo E (una, tres, oferta y otra esperando; con y sin su lugar; «Salir» cargando). La prueba de navegador va en la tarea 13 (`describe` de Mis clases).
 
 ```bash
 git add src/components/alumna/espera/mis-clases.tsx "src/app/alumna/(app)/mis-clases/page.tsx" src/lib/alumna/mis-clases.ts tests/alumna-espera.test.ts

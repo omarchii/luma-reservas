@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   AVISO_LUGAR,
   claseHref,
+  delDia,
   duracionTexto,
+  filasMisClases,
   frases,
   lineasLista,
   lineasLlena,
@@ -121,5 +123,31 @@ describe('vozLlena', () => {
     expect(vozLlena('ofrecida')).toBe('tu lugar te espera');
     expect(vozLlena('esperando')).toBe('estás en la lista de espera');
     expect(vozLlena(null)).toBe('llena. Abre la lista de espera');
+  });
+});
+
+describe('Mis clases (tarea 12)', () => {
+  it('«de hoy» o «del jueves 3», para los nombres de los botones', () => {
+    expect(delDia('2026-11-30', '2026-11-30')).toBe('de hoy');
+    expect(delDia('2026-12-03', '2026-11-30')).toBe('del jueves 3');
+    expect(delDia('2026-12-01', '2026-11-30')).toBe('del martes 1');
+  });
+
+  it('las que esperan van al bloque; las ofertas, arriba, primero la que vence antes (G14)', () => {
+    const fila = (entryId: string, estado: 'esperando' | 'ofrecida', expiresAt?: string) => ({ entryId, estado, oferta: expiresAt ? { expiresAt } : null });
+    const { esperando, ofertas } = filasMisClases([
+      fila('a', 'esperando'),
+      fila('b', 'ofrecida', '2026-11-30T15:00:00.000Z'),
+      fila('c', 'esperando'),
+      fila('d', 'ofrecida', '2026-11-30T14:00:00.000Z'),
+      // Sin su oferta (no debería pasar): no va arriba ni en el bloque.
+      fila('e', 'ofrecida'),
+    ]);
+    expect(esperando.map((f) => f.entryId)).toEqual(['a', 'c']);
+    expect(ofertas.map((f) => f.entryId)).toEqual(['d', 'b']);
+  });
+
+  it('sin filas, nada', () => {
+    expect(filasMisClases([])).toEqual({ esperando: [], ofertas: [] });
   });
 });

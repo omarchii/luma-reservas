@@ -257,5 +257,54 @@ for (const [proyecto, ancho] of ANCHOS) {
       await fotoVentana(page, 'oferta-soltar-error');
       await page.close();
     });
+
+    test('Elena: la lista en Mis clases', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      const viewport = ancho === 'compu' ? { width: 1280, height: 900 } : info.project.use.viewport;
+      const page = await browser.newPage({ storageState: ancho === 'cel' ? ESPERA_CEL : ESPERA_COMPU, viewport, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch, deviceScaleFactor: info.project.use.deviceScaleFactor });
+
+      // En su propio bloque, debajo de sus reservas (tarea 12). Está en la lista de dos clases.
+      await visit(page, '/mis-clases');
+      await expect(page.getByRole('heading', { name: 'Lista de espera' }).filter({ visible: true })).toBeVisible();
+      await foto(page, 'mis-clases-lista');
+
+      // «Salir» cargando y sin internet: se corta, Elena sigue en las dos listas (las usa la tarea 13).
+      const salir = page.getByRole('button', { name: /^Salir de la lista de espera/ }).filter({ visible: true }).first();
+      const soltar = await detenerAcciones(page);
+      await salir.click();
+      await expect(page.getByText('Saliendo…').filter({ visible: true })).toBeVisible();
+      await foto(page, 'mis-clases-saliendo');
+      await soltar('cortar');
+      await expect(page.getByRole('main').getByRole('alert').filter({ visible: true })).toHaveText('No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.');
+      await foto(page, 'mis-clases-salir-error');
+      await page.close();
+    });
+
+    test('Olga: su lugar liberado en Mis clases', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      const viewport = ancho === 'compu' ? { width: 1280, height: 900 } : info.project.use.viewport;
+      const page = await browser.newPage({ storageState: ancho === 'cel' ? OFERTA_CEL : OFERTA_COMPU, viewport, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch, deviceScaleFactor: info.project.use.deviceScaleFactor });
+
+      // Arriba de todo, una tarjeta por lugar (G14); el aviso al abrir la app no sale aquí (lectura 26).
+      await visit(page, '/mis-clases');
+      await expect(page.getByRole('heading', { name: /^Se liberó tu lugar/ }).filter({ visible: true })).toHaveCount(2);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await foto(page, 'mis-clases-oferta');
+
+      // «Tomar mi lugar» y «No lo quiero», cargando y sin internet: se cortan, Olga no toma ni suelta nada.
+      let soltar = await detenerAcciones(page);
+      await page.getByRole('button', { name: /^Tomar mi lugar/ }).filter({ visible: true }).first().click();
+      await expect(page.getByRole('button', { name: 'Tomando…' }).filter({ visible: true })).toBeVisible();
+      await foto(page, 'mis-clases-tomando');
+      await soltar('cortar');
+      await expect(page.getByRole('main').getByRole('alert').filter({ visible: true })).toHaveText('No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.');
+      await foto(page, 'mis-clases-tomar-error');
+      soltar = await detenerAcciones(page);
+      await page.getByRole('button', { name: /^No lo quiero/ }).filter({ visible: true }).first().click();
+      await expect(page.getByText('Saliendo…').filter({ visible: true })).toBeVisible();
+      await foto(page, 'mis-clases-soltando');
+      await soltar('cortar');
+      await page.close();
+    });
   });
 }
