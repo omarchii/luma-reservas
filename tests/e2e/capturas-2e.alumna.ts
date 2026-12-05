@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, esComputadora, visit } from './alumna-helpers';
+import { ANCHOS, casos, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, esComputadora, visit } from './alumna-helpers';
 
 // Capturas de las pantallas del 2e-espera, para compararlas con el dibujo (Ph2sLS… v4, `node herramientas\ver.cjs e1`).
 // Solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git). En computadora, a 1280 de ancho, como el dibujo.
@@ -14,10 +13,6 @@ import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, esComputado
 test.skip(!process.env.CAPTURAS, 'Solo con CAPTURAS=1');
 // El servidor de desarrollo compila cada pantalla la primera vez que se abre.
 test.setTimeout(120_000);
-
-type Caso = 'llena' | 'anotada' | 'tiempo' | 'libre' | 'oferta' | 'noLoQuiero';
-/** Las clases que preparó `scripts/e2e-prepare.ts` para cada ancho. */
-const casos = (ancho: 'cel' | 'compu') => (JSON.parse(readFileSync('tests/e2e/.auth/espera.json', 'utf8')) as Record<'cel' | 'compu', Record<Caso, string>>)[ancho];
 
 async function foto(page: Page, nombre: string) {
   // El cursor a una orilla: si se queda sobre un botón, sale con su color de «al pasar el cursor».

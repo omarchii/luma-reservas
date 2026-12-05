@@ -93,8 +93,11 @@ export async function ensureGalleryDescribed(page: Page) {
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 
-/** Revisa con axe la pantalla tal como está (WCAG 2.2 AA). La usan accesibilidad.spec.ts y la historia de las solicitudes. */
-export async function revisarAccesibilidad(page: Page) {
+/**
+ * Revisa con axe la pantalla tal como está (WCAG 2.2 AA). La usan accesibilidad.spec.ts y la historia de las solicitudes.
+ * Con `include` (un selector CSS) revisa solo esa pieza.
+ */
+export async function revisarAccesibilidad(page: Page, include?: string) {
   // Se revisa la pantalla ya quieta: a media entrada (fundidos) los colores aún no son los finales.
   await page.evaluate(async () => {
     // Las que se repiten sin fin (cargas, latidos) no terminan nunca: solo se esperan las de entrada.
@@ -106,7 +109,8 @@ export async function revisarAccesibilidad(page: Page) {
   });
   // Con la máquina cargada puede empezar otra entrada después: se vuelve a mirar. Un problema de verdad sigue ahí.
   await expect(async () => {
-    const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    const axe = new AxeBuilder({ page }).withTags(AXE_TAGS);
+    const r = await (include ? axe.include(include) : axe).analyze();
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.length} (${v.nodes.map((n) => n.target.join(' ') + ' ' + JSON.stringify(n.any[0]?.data ?? '')).join(' | ')})`)).toEqual([]);
   }).toPass({ timeout: 15_000 });
 }
