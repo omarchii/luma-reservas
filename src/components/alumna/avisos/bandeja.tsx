@@ -2,6 +2,7 @@
 
 import { Bell, CalendarDays, Check, Clock, CloudOff, Layers, Snowflake, Star, Ticket, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { abrirAvisosAction } from '@/app/alumna/_acciones/avisos';
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
@@ -37,6 +38,7 @@ function Circulo({ icono: Icono }: { icono: LucideIcon }) {
  */
 export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; corto?: boolean; onNuevos?: (n: number) => void }) {
   const { setUnread } = useAvisos();
+  const pathname = usePathname();
   const idBase = useId();
   const [estado, setEstado] = useState<Estado>({ fase: 'cargando', lento: false });
   const [now, setNow] = useState(() => new Date());
@@ -120,7 +122,8 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
       <div role="alert" className={cn('flex flex-col items-center gap-2 text-center', corto ? 'px-2 py-6' : 'px-4 py-10')}>
         <Circulo icono={Bell} />
         <p className="font-medium">{SESSION_CLOSED}</p>
-        <Link href="/entrar" className={cn(aButton({ variant: 'outline', size: 'sm' }), 'mt-3')}>
+        {/* Al entrar, de regreso a donde estaba (como `entrar-flow.tsx`: en el horario, sin `volver`). */}
+        <Link href={pathname === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(pathname)}`} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'mt-3')}>
           Entrar
         </Link>
       </div>

@@ -33,7 +33,7 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
     <div className={cn('flex-col gap-[22px]', vista === 'elegir' ? 'hidden lg:flex' : 'flex')}>
       {vista === 'bandeja' ? <CabeceraCel cerrar /> : null}
       {/* `.avc-p`: 22 px entre partes en celular; en computadora, los 24 de la columna. En celular crece desde la ✕. */}
-      <div className={cn('flex flex-col gap-[22px] lg:gap-6', vista === 'bandeja' && 'a-crece-pagina')}>
+      <div className={cn('flex flex-col gap-[22px] lg:gap-6', vista === 'bandeja' && 'a-avisos-crece')}>
         {/* Computadora: `.pc-tit` (el título con la campana al final del renglón). Celular: `.tit` con 6 px. */}
         <header className="flex flex-col gap-1.5 lg:flex-row lg:items-end lg:justify-between lg:gap-4">
           <div className="flex flex-col gap-1.5 lg:gap-2">

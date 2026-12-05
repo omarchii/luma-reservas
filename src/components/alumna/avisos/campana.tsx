@@ -142,7 +142,7 @@ export function CampanaPc({ className }: { className?: string }) {
           onClick={(e) => {
             if ((e.target as Element).closest('a')) setAbierta(false);
           }}
-          className="a-crece absolute top-[calc(100%+12px)] right-0 z-30 flex max-h-[calc(100dvh-150px)] w-[400px] flex-col overflow-hidden rounded-[24px] bg-(--a-card) text-left shadow-[0_24px_80px_rgb(44_44_44/0.22),0_0_0_1px_rgb(44_44_44/0.06)]"
+          className="a-campana-crece absolute top-[calc(100%+12px)] right-0 z-30 flex max-h-[calc(100dvh-150px)] w-[400px] flex-col overflow-hidden rounded-[24px] bg-(--a-card) text-left shadow-[0_24px_80px_rgb(44_44_44/0.22),0_0_0_1px_rgb(44_44_44/0.06)]"
         >
           {/* `.avp-c`: «Tus avisos» (`t3`, 20 px), «N nuevos» abajo y la ✕ (`.circ.s`: carbón de 36 px). */}
           <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-1">
