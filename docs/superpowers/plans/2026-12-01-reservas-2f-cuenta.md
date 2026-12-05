@@ -18,7 +18,9 @@
 
 **Revisión en agente aparte (2026-12-01):** informe en `..\..\research\revisiones\plan-2f-cuenta-2026-12-01.md` (carpeta `luma`): 2 bloquean, 8 conviene arreglar y 12 menores. **Corregido el mismo día con las respuestas del usuario** (al final del informe, «Lo que decidió el usuario»): Términos y privacidad solo se abre desde Entrar (sin sesión) y desde el menú, y Conócete ya no lleva liga; lo del contacto se llama `contacto.ts`; Términos y Escríbenos fuera del menú de computadora; el cambio de correo con tope por alumna y el código enviado en segundo plano; sin QR. Listo para ejecutar las tareas 1 a 10.
 
-**Puesto al día el 2026-12-04 con las pantallas dibujadas** (ver «Pantallas dibujadas (2026-12-04)»): las tareas 11, 12, 14 y 15 dejan de esperar a Fable y traen su código; se suman la 10b (lo que el dibujo le pide al servidor), la 10c (el aviso de «Listo», compartido con el 2d), la 10d (16 px de aire en los errores) y la 15c (la hoja ya construida con los textos de iOS 26). La spec 2A ya trae el cambio (`d382880`). Este plan, puesto al día, todavía no tiene revisión en agente aparte: pedirla antes de ejecutar la 10b.
+**Puesto al día el 2026-12-04 con las pantallas dibujadas** (ver «Pantallas dibujadas (2026-12-04)»): las tareas 11, 12, 14 y 15 dejan de esperar a Fable y traen su código; se suman la 10b (lo que el dibujo le pide al servidor), la 10c (el aviso de «Listo», compartido con el 2d), la 10d (16 px de aire en los errores) y la 15c (la hoja ya construida con los textos de iOS 26). La spec 2A ya trae el cambio (`d382880`).
+
+**Revisión en agente aparte (2026-12-04):** informe en `..\..\research\revisiones\plan-2f-cuenta-pantallas-2026-12-04.md` (carpeta `luma`): 1 bloqueaba, 9 convenía arreglar y 13 menores. **Corregido el mismo día** con las respuestas del usuario (al final del informe, «Corregido el 2026-12-04»): Tu salud en computadora pasa a `/cuenta/datos` con `router.replace` (no `history.replaceState`), el celular de Mis datos sin lada, Términos con 24 px a los lados y la barrita de Chrome para instalar se queda (sin `preventDefault()`). El C7 (el aviso de «Listo» en el plan del 2d y en la ruta) lo lleva la sesión que coordina. Listo para ejecutar la 10b.
 
 ---
 
@@ -45,7 +47,7 @@
 - [x] **C4** cumplido (2026-12-01, `ea14249`).
 - [x] `reservas-2` traída el 2026-12-01 (`cd36a60`). Al empezar, `git merge reservas-2` otra vez por si se unió algo después (quizá el 2c, el 2d o el 2e-avisos).
 - [x] Plan revisado contra lo que quedó del 2b (informe del 2026-12-01): cada nombre de la tabla existe con esa forma. Si se unió algo después, volver a correr las búsquedas; si algo cambió de nombre o de forma, corregir el plan antes de empezar y decírselo al usuario.
-- [ ] *(No aplicó: al hacer las tareas 1 a 10 el 2c no estaba unido.)* **Si el 2c ya está unido:** confirmar que su archivo `src/lib/alumna/estudio.ts` (`loadEstudio`) existe y que este plan no lo toca (lo del 2f va en `contacto.ts`).
+- [x] *(Al hacer las tareas 1 a 10 el 2c no estaba unido; ya lo está desde `b248a9e`, revisado el 2026-12-04.)* **Si el 2c ya está unido:** confirmar que su archivo `src/lib/alumna/estudio.ts` (`loadEstudio`) existe y que este plan no lo toca (lo del 2f va en `contacto.ts`). Existe, junto a `contacto.ts`.
 
 | Lo que usa este plan | Dónde lo dejó el 2b | Búsqueda |
 |---|---|---|
@@ -181,7 +183,7 @@ Lo que el 2f-cierre, el panel y el 3 toman de aquí. No se renombra sin avisar.
 | `getHealth()` (con el permiso retirado no da lesión ni embarazo), `withdrawHealth()` (devuelve `boolean`: `false` si no había fila) | `src/lib/alumna/health.ts` | **La única lectura de salud.** El panel (ficha de la alumna, lista de la coach) la usa; no lee `student_health` directo. |
 | `updateProfile()`, `profileChangeSchema` | `src/lib/alumna/profile.ts` | Mis datos › «Cambiar». |
 | `birthdayLabel()`, `weekdayDateLabel()`, `MESES` | `src/lib/alumna/fechas.ts` | Fechas en palabras que no había: «14 de marzo», «martes 8 de diciembre». La fecha completa usa `longDate` de `src/lib/dates.ts`. |
-| `requestEmailChange()`, `confirmEmailChange()`, `createEmailChangeLimiter()`, `emailChangeLimiter`, tipo `EmailChangeLimiter`, `SAME_EMAIL`, `EMAIL_TAKEN`, `CODES_PER_STUDENT` | `src/lib/alumna/email-change.ts` | Cambiar el correo. |
+| `requestEmailChange()`, `confirmEmailChange()`, `createEmailChangeLimiter()`, `emailChangeLimiter`, tipo `EmailChangeLimiter`, `SAME_EMAIL`, `EMAIL_TAKEN` (desde la tarea 11 viven en `auth-messages.ts` y aquí se reexportan), `CODES_PER_STUDENT` | `src/lib/alumna/email-change.ts` | Cambiar el correo. |
 | `emailChangeCodeEmail()`; `emailChangedEmail()` con `donde: 'app'` (`donde` es opcional: si no llega, vale `'panel'`) | `src/lib/email/templates.ts` | Los dos correos del cambio de correo (el aviso al de antes es el mismo del panel, con «la app de LÜMA»). |
 | `clientIpFrom(headers)` | `src/lib/client-ip.ts` | La IP desde una acción de servidor (sin `Request`). |
 | `CODE_NOT_ARRIVED` | `src/lib/alumna/auth-messages.ts` | «¿No te llega? Búscalo en Spam o en Promociones.»: Entrar (tarea 9b) y cambiar el correo (tarea 11). |
@@ -197,11 +199,14 @@ Lo que el 2f-cierre, el panel y el 3 toman de aquí. No se renombra sin avisar.
 | `correoCompleto()`, `CORREO_INCOMPLETO` | `src/lib/alumna/correo-valido.ts` | La revisión del correo de Entrar, compartida con cambiar el correo. |
 | `DATOS`, `SALUD_TEXTOS`, `partesDeFecha()`, `fechaDePartes()`, los mensajes de WhatsApp, tipos `MisDatos` y `SaludVista` | `src/lib/alumna/mis-datos.ts` | Mis datos y Tu salud. |
 | `CuentaCabeza` | `src/components/alumna/cuenta/cabeza.tsx` | La cabeza de una página de la cuenta («Regresar», la marca, la etiqueta y el título). |
+| `EsqueletoDatos` | `src/components/alumna/cuenta/esqueleto-datos.tsx` | Mis datos mientras carga, con su cabeza (tareas 11 y 12). |
 | `TuSaludForm`, `BorrarSalud` | `src/components/alumna/cuenta/` | Tu salud y la pregunta de borrar. |
 | tamaño `ml` (540 px) de `ASheet` | `src/components/alumna/sheet.tsx` | La ventana de Tu salud en computadora. |
 | `ADesplegable` | `src/components/alumna/desplegable.tsx` | Una sección que se abre (Términos en celular, «¿No te aparece…?»). |
 | `anclaDe()`, `etiquetaDe()`; `PoliticasCuerpo`, `IndicePoliticas` | `src/lib/alumna/politicas.ts`, `src/components/alumna/politicas/` | Términos y privacidad. |
-| `InstalarCaso`, `instalarCaso()`, `EVENTO_INSTALABLE`, `CAPTURA_INSTALAR` y los pasos de iOS 26 | `src/lib/alumna/instalar.ts` | `/instalar` y la hoja «Pon LÜMA en tu inicio» (tareas 15c y 15). |
+| `InstalarCaso`, `instalarCaso()`, `EVENTO_INSTALABLE`, `CAPTURA_INSTALAR` (sin `preventDefault()`) y los pasos de iOS 26 | `src/lib/alumna/instalar.ts` | `/instalar` y la hoja «Pon LÜMA en tu inicio» (tareas 15c y 15). |
+| `GuionEnLinea` | `src/components/alumna/guion-en-linea.tsx` | Un guion en línea que corre una vez al cargar, sin el aviso de React (tarea 15). |
+| `MenuItem.soloSinInstalar` | `src/lib/alumna/menu.ts` | El renglón no sale con la app instalada (CSS, `display-mode: standalone`; tarea 15). |
 | `consentText` en `ConoceteForm`, `StepScreenProps` y `EntrarFlow` | `src/components/alumna/conocete-form.tsx`, `src/app/alumna/entrar/entrar-flow.tsx` | El texto del permiso llega del ajuste. |
 
 ## Archivos
@@ -222,17 +227,17 @@ Lo que el 2f-cierre, el panel y el 3 toman de aquí. No se renombra sin avisar.
 | `src/components/alumna/conocete-form.tsx`, `src/app/alumna/entrar/entrar-flow.tsx`, `conocete-step.tsx`, `page.tsx` | El texto del permiso llega del ajuste (sin cambio visual). |
 | `scripts/reservas-cargar.ts` | Pone los textos legales de arranque. |
 | `src/lib/alumna/politicas.ts`, `src/lib/alumna/escribenos.ts` | Lo que leen Políticas y Escríbenos (nuevos). |
-| `src/lib/alumna/auth-messages.ts`, `src/app/alumna/entrar/code-step.tsx` | `CODE_NOT_ARRIVED`: la ayuda si el código no llega, en Entrar (tarea 9b) y en cambiar el correo (tarea 11). |
+| `src/lib/alumna/auth-messages.ts`, `src/app/alumna/entrar/code-step.tsx` | `CODE_NOT_ARRIVED`: la ayuda si el código no llega, en Entrar (tarea 9b) y en cambiar el correo (tarea 11). Desde la tarea 11, también `SAME_EMAIL` y `EMAIL_TAKEN` (para reconocerlos por su texto en el cliente). |
 | `src/app/alumna/_acciones/salud.ts`, `perfil.ts`, `correo.ts` | Acciones de servidor (`correo.ts` es nuevo). |
 | `src/lib/alumna/menu.ts` | Los renglones de Mis datos, Escríbenos, Términos y privacidad e instalar (tareas 11, 13, 14 y 15); solo el de instalar con `desktop: false` (desde la cuarta vuelta, 2026-12-02, `desktopMenu()` arma las tarjetas del mosaico de Tu cuenta y el dibujo pone ahí Escríbenos y Términos). |
 | `src/components/alumna/aviso-listo.tsx`, `field.tsx`, `button-error.tsx`, `consent.tsx`, `sheet.tsx`, `desplegable.tsx`, `src/app/alumna/alumna.css` | El aviso de «Listo», los errores con 16 px, la ventana de 540 px y la sección que se abre (tareas 10c, 10d, 12 y 14). |
 | `src/lib/alumna/correo-valido.ts`, `src/lib/alumna/mis-datos.ts`, `src/app/alumna/entrar/email-step.tsx` | La revisión del correo compartida y los textos de Mis datos y Tu salud (tareas 11 y 12). |
-| `src/components/alumna/cuenta/` (`cabeza.tsx`, `tu-salud.tsx`, `borrar-salud.tsx`), `src/components/alumna/politicas/`, `src/components/alumna/instalar/instalar-vista.tsx` | Las piezas de las pantallas. |
-| `src/app/alumna/(app)/cuenta/datos/`, `salud/`, `escribenos/`, `politicas/` | Las pantallas de la cuenta (tareas 11 a 14). |
+| `src/components/alumna/cuenta/` (`cabeza.tsx`, `esqueleto-datos.tsx`, `tu-salud.tsx`, `borrar-salud.tsx`), `src/components/alumna/guion-en-linea.tsx`, `src/components/alumna/politicas/`, `src/components/alumna/instalar/instalar-vista.tsx` | Las piezas de las pantallas. |
+| `src/app/alumna/(app)/cuenta/datos/`, `salud/`, `escribenos/`, `politicas/` | Las pantallas de la cuenta (tareas 11 a 14). `datos/abrir-salud.ts`: la marca con la que `/cuenta/salud` abre la ventana de Tu salud en computadora (tarea 12). |
 | `src/app/alumna/instalar/page.tsx`, `src/app/alumna/layout.tsx`, `src/lib/alumna/instalar.ts`, `src/components/alumna/reservar/pon-luma.tsx` | `/instalar`, fuera de `(app)` y sin menú, y la hoja con los textos de iOS 26 (tareas 15c y 15). |
 | `tests/alumna-health.test.ts`, `alumna-profile.test.ts`, `alumna-fechas.test.ts`, `email-codigo.test.ts`, `alumna-auth.test.ts`, `alumna-email-change.test.ts`, `client-ip.test.ts`, `alumna-contacto.test.ts`, `legal-texts.test.ts`, `write-guard.test.ts`, `alumna-politicas.test.ts`, `alumna-escribenos.test.ts` | Pruebas de lógica. |
 | `tests/alumna-mis-datos.test.ts`, `alumna-instalar.test.ts`, `alumna-menu.test.ts` | Pruebas de lógica de las pantallas. |
-| `tests/e2e/datos.alumna.ts`, `salud.alumna.ts`, `politicas.alumna.ts`, `instalar.alumna.ts`, `capturas-2f.alumna.ts`; cambian `alumna-helpers.ts` y `entrar.alumna.ts` | Pruebas de navegador y capturas para la comprobación visual (tareas 10c a 15). |
+| `tests/e2e/datos.alumna.ts`, `salud.alumna.ts`, `politicas.alumna.ts`, `instalar.alumna.ts`, `capturas-2f.alumna.ts`; cambian `alumna-helpers.ts` y `entrar.alumna.ts` | Pruebas de navegador y capturas para la comprobación visual (tareas 10c a 15). Las capturas de Mis datos y Tu salud (tareas 11 y 12) van en `capturas-2f.alumna.ts`; las de Términos y `/instalar` (tareas 14 y 15), en un `describe('capturas')` dentro de su propio archivo, porque usan sus ayudantes. Las dos formas corren solo con `CAPTURAS=1` y guardan en `fidelidad/alumna/`. |
 
 ---
 
@@ -2351,7 +2356,7 @@ Expected: la suite de lógica completa pasa, sin errores. (Las pruebas de navega
 
   *Hecho el 2026-12-01:* `git merge reservas-2` trajo el servidor del 2d (`9ba0dd7`); con él, `de80ce3` cambió un comentario de `src/lib/booking/freeze-list.ts` que nombraba la tabla de salud (la prueba no se aflojó) y `bb8008d` ajustó la prueba del contacto. Spec en `2b54754`.
 
-- [x] **Step 5: Unir a `reservas-2` (en local).** *(Hecho el 2026-12-01 con el OK del usuario en su prompt: `4822719`, `--no-ff`, en `lumaeservas`.)* `git checkout reservas-2` no se hace aquí (otra carpeta lo tiene): correr otra vez el Step 1 y después, en la carpeta donde esté `reservas-2`, unir `reservas-2f` **solo si el usuario lo aprueba** en ese momento. Si no hay carpeta con `reservas-2` libre, avisar al usuario y dejarlo para la tarea 16. Nada se sube ni va a `main`.
+- [x] **Step 5: Unir a `reservas-2` (en local).** *(Hecho el 2026-12-01 con el OK del usuario en su prompt: `4822719`, `--no-ff`, en `luma\reservas`.)* `git checkout reservas-2` no se hace aquí (otra carpeta lo tiene): correr otra vez el Step 1 y después, en la carpeta donde esté `reservas-2`, unir `reservas-2f` **solo si el usuario lo aprueba** en ese momento. Si no hay carpeta con `reservas-2` libre, avisar al usuario y dejarlo para la tarea 16. Nada se sube ni va a `main`.
 
 - [x] **Step 6: Anotar.** *(Hecho: luma-docs `79f3ef0`.)* En `..\..\RUTA-EJECUCION-2.md`, en «Después de C4» y en la tabla «Ramas y worktrees», anotar: «Servidor del 2f-cuenta hecho (fecha, commit); las pantallas esperan a Fable». Commit en `luma-docs` (la carpeta `luma`) solo de ese archivo.
 
@@ -2601,7 +2606,9 @@ function lugar(arriba: boolean, centrado: boolean): string {
  */
 export function AvisoListo({ aviso, onClose, centrado = false }: { aviso: Aviso | null; onClose: () => void; centrado?: boolean }) {
   return (
-    <div role="status" className="contents">
+    // `absolute` (no `contents`): fuera del flujo, así no suma un `gap` en la columna, y conserva su rol; con
+    // `display: contents` algunos lectores (VoiceOver en Safari) pierden el `role="status"`. El aviso es `fixed`.
+    <div role="status" className="absolute">
       {aviso ? (
         <div
           key={aviso.n}
@@ -2758,8 +2765,10 @@ import { expect, type Locator, type Page } from '@playwright/test';
 - [ ] **Step 3: Las pruebas que fallan.** En `tests/e2e/entrar.alumna.ts`, sumar `aireDelError` y `aireEntre` a la importación de `./alumna-helpers`:
 
 ```ts
-import { CODIGO, PANEL_URL, aireDelError, aireEntre, correoDe, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { CODIGO, PANEL_URL, PUERTO, aireDelError, aireEntre, correoDe, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 ```
+
+(`PUERTO` se queda: el archivo lo usa en varias pruebas. Si la importación trae más nombres que estos, conservarlos: solo se suman los dos.)
 
 En «cuenta nueva: código, Tus datos y Conócete, de punta a punta», después de:
 
@@ -2898,8 +2907,10 @@ git commit -m "Alumnas: los errores con 16 px de aire junto al botón y junto a 
 - Modify: `src/app/alumna/entrar/email-step.tsx` (la importa; nada cambia en lo que hace)
 - Create: `src/lib/alumna/mis-datos.ts` (los textos del dibujo, los mensajes de WhatsApp, la fecha en tres partes y el tipo `MisDatos`)
 - Create: `src/components/alumna/cuenta/cabeza.tsx` (`CuentaCabeza`: «Regresar», la marca, la etiqueta y el título de una página de la cuenta)
+- Create: `src/components/alumna/cuenta/esqueleto-datos.tsx` (`EsqueletoDatos`: Mis datos mientras carga; lo usan los dos `loading.tsx` y la ruta de Tu salud)
 - Create: `src/app/alumna/(app)/cuenta/datos/cargar.ts` (`loadMisDatos`), `page.tsx`, `loading.tsx`, `mis-datos-vista.tsx`, `hoja-dato.tsx`, `hoja-correo.tsx`, `cerrar-todos.tsx`
 - Modify: `src/lib/alumna/menu.ts` (renglón `datos`)
+- Modify: `src/lib/alumna/auth-messages.ts` (llegan `SAME_EMAIL` y `EMAIL_TAKEN`) y `src/lib/alumna/email-change.ts` (las importa y las reexporta)
 - Modify: `tests/e2e/alumna-helpers.ts` (mover ahí `cuentaNueva` y `llenarDatos` de `entrar.alumna.ts`; sumar `alumnaLista` y `avisoArriba`), `tests/e2e/entrar.alumna.ts` (las importa)
 - Test: `tests/alumna-mis-datos.test.ts`, `tests/e2e/datos.alumna.ts`
 
@@ -3060,7 +3071,7 @@ export type MisDatos = {
   nombreCompleto: string;
   /** Como está guardado ("+52 998 214 5530"), para llenar la hoja; null si no hay. */
   phone: string | null;
-  /** Para leerlo en el renglón. */
+  /** Para leerlo en el renglón, con `displayPhone`: «998 214 5530», sin lada si es de México, como en Tu cuenta (decidido por el usuario el 2026-12-04; el dibujo traía «+52»). */
   celular: string | null;
   /** "1995-03-14", para llenar la hoja. */
   birthDate: string | null;
@@ -3174,7 +3185,7 @@ export async function loadMisDatos(alumna: Alumna): Promise<{ datos: MisDatos; h
 }
 ```
 
-- [ ] **Step 7: Las pruebas de navegador, que fallan.** En `tests/e2e/alumna-helpers.ts`: mover `cuentaNueva` y `llenarDatos` desde `tests/e2e/entrar.alumna.ts` (exportadas, sin cambiarlas; si falta `type Locator` en la primera importación, sumarlo) y agregar al final:
+- [ ] **Step 7: Las pruebas de navegador, que fallan.** En `tests/e2e/alumna-helpers.ts`: mover `cuentaNueva` y `llenarDatos` desde `tests/e2e/entrar.alumna.ts` (exportadas, sin cambiarlas; si falta `type Locator` en la primera importación, sumarlo). `cuentaNueva` usa `visit`, y `alumna-helpers.ts` hoy solo lo reexporta (`export { ready, revisarAccesibilidad, visit } from './helpers';`, que no crea el nombre dentro del archivo): sumar arriba `import { visit } from './helpers';` y dejar el reexport como está. Después, agregar al final:
 
 ```ts
 /** Una alumna nueva con sus datos y sin Conócete, ya en la app. Para las pruebas que cambian sus datos (no tocan a Sofía). */
@@ -3217,12 +3228,15 @@ test.describe('Mis datos, con Sofía', () => {
       await expect(page.getByRole('button', { name: nombre })).toBeVisible();
     }
     await expect(page.getByText('Sofía Martínez', { exact: true })).toBeVisible();
-    await expect(page.getByText('+52 998 214 5530')).toBeVisible();
+    await expect(page.getByText('998 214 5530', { exact: true })).toBeVisible();
     await expect(page.getByText('14 de marzo')).toBeVisible();
     await expect(page.getByText('sofia@prueba.mx')).toBeVisible();
     await expect(page.getByText(/Nos diste tu permiso el|Aún no nos cuentas cómo llegas/)).toBeVisible();
+    // Las dos palabras van en dos `span` (`lg:hidden` y `hidden lg:inline`): `getByText` no mira el CSS, así que se prueban por partes.
+    await expect(page.getByText(/^También cierra la sesión en/)).toBeVisible();
+    await expect(page.getByText(esComputadora(page) ? 'esta computadora' : 'este celular', { exact: true })).toBeVisible();
+    await expect(page.getByText(esComputadora(page) ? 'este celular' : 'esta computadora', { exact: true })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Cerrar en todos mis dispositivos' })).toBeVisible();
-    await expect(page.getByText(esComputadora(page) ? 'También cierra la sesión en esta computadora: vas a entrar otra vez con tu correo.' : 'También cierra la sesión en este celular: vas a entrar otra vez con tu correo.')).toBeVisible();
     // «Datos del estudio» de arranque trae WhatsApp: la liga abre el chat con el mensaje escrito, en otra pestaña.
     const wa = page.getByRole('link', { name: 'Escríbenos' });
     await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\/\d+\?text=Hola%2C%20soy%20Sof%C3%ADa%20Mart%C3%ADnez\.%20Quiero%20borrar%20mi%20cuenta/);
@@ -3273,7 +3287,7 @@ test('Mis datos con una alumna propia: sus datos, su correo y cerrar en todos mi
     await context.setOffline(false);
     await hoja.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByText('Listo: cambiamos tu celular.')).toBeVisible();
-    await expect(page.getByText('+52 998 310 2244')).toBeVisible();
+    await expect(page.getByText('998 310 2244', { exact: true })).toBeVisible();
   });
 
   await test.step('el cumpleaños, en sus tres campos', async () => {
@@ -3351,23 +3365,27 @@ Con un puerto propio (`E2E_PORT`, ver `playwright.config.ts` y `scripts/e2e-next
 Run: `$env:E2E_PORT = '3102'; P test:e2e --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora datos` (en bash, `E2E_PORT=3102 P test:e2e …`)
 Expected: FAIL (`/cuenta/datos` da 404).
 
-- [ ] **Step 8: El esqueleto.** Create `src/app/alumna/(app)/cuenta/datos/loading.tsx` (`.f2-sk` de `mas-2f.css`: un renglón por dato con su círculo de 40 px y dos barras, y el recuadro de Tu salud):
+- [ ] **Step 8: El esqueleto.** Create `src/components/alumna/cuenta/esqueleto-datos.tsx` (`.f2-sk` de `mas-2f.css`: la cabeza de Mis datos, un renglón por dato con su círculo de 40 px y dos barras, y el recuadro de Tu salud). Va en un archivo de componentes, no dentro de `loading.tsx`: lo usan los `loading.tsx` de `datos` y de `salud` y la ruta de Tu salud (tarea 12), y un archivo especial de Next solo exporta su `default`.
 
 ```tsx
-import { AppColumns } from '@/components/alumna/shell';
+import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
 import { cn } from '@/lib/utils';
 
 const CARD = 'rounded-[24px] bg-(--a-card) shadow-(--a-card-shadow)';
 
-/** `.f2-sk`: late de .45 a 1 en 1.2 s, ida y vuelta; con «reducir movimiento», quieto. */
+/** `.f2-sk`: late de .45 a 1 en 1.2 s, ida y vuelta; con «reducir movimiento», quieto. Círculo o barra con puntas redondas. */
 function Sk({ w, h, round = false }: { w: number; h: number; round?: boolean }) {
-  return <i aria-hidden style={{ width: w, height: h }} className={cn('block shrink-0 bg-ink/9 motion-safe:animate-[a-late_1.2s_ease-in-out_infinite_alternate]', round ? 'rounded-full' : 'rounded-full')} />;
+  return <i aria-hidden style={{ width: w, height: h }} className={cn('block shrink-0 bg-ink/9 motion-safe:animate-[a-late_1.2s_ease-in-out_infinite_alternate]', round ? 'rounded-full' : 'rounded-md')} />;
 }
 
-/** Mis datos mientras carga (`datosArm` con «Cargando»). También lo usa Tu salud en computadora antes de saber el ancho. */
+/**
+ * Mis datos mientras carga (`datosArm` con «Cargando»): la cabeza ya va puesta (como en el dibujo), así no salta al
+ * llegar la página. También lo usa `/cuenta/salud` en computadora mientras pasa a Mis datos (tarea 12).
+ */
 export function EsqueletoDatos() {
   return (
     <div data-mis-datos className="flex w-full flex-col gap-4 lg:mx-auto lg:max-w-[560px] lg:gap-6" aria-busy="true">
+      <CuentaCabeza et="Mis datos" titulo="Mis datos" regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
       <span className="sr-only" role="status">
         Cargando tus datos…
       </span>
@@ -3392,6 +3410,13 @@ export function EsqueletoDatos() {
     </div>
   );
 }
+```
+
+Create `src/app/alumna/(app)/cuenta/datos/loading.tsx`:
+
+```tsx
+import { EsqueletoDatos } from '@/components/alumna/cuenta/esqueleto-datos';
+import { AppColumns } from '@/components/alumna/shell';
 
 export default function Loading() {
   return (
@@ -3600,7 +3625,9 @@ function CuerpoDato({ dato, datos, onClose, onListo }: Props & { dato: DatoId })
 
 Los textos de error del dibujo («A tu celular le faltan números: son 10.», «Esa fecha no existe. ¿La revisas?») eran de muestra: salen los del servidor (`profileSchema` y `assertBirthDate`), los mismos de Tus datos.
 
-- [ ] **Step 10: La hoja del correo.** Create `src/app/alumna/(app)/cuenta/datos/hoja-correo.tsx`. Primer paso: el correo nuevo, revisado en la pantalla con la regla de Entrar; segundo: el código, que se confirma solo al sexto número, con la cuenta atrás y los casos de `code-step.tsx` (casillas apagadas y «Enviarme otro código» si venció o se acabaron los intentos). El servidor devuelve el mensaje y el campo, no el código de Better Auth: el código vencido o sin intentos se reconoce por su texto (`authMessage` es la misma lista de textos que usa el servidor), y «ese correo ya tiene cuenta» porque al confirmar llega con `field: 'newEmail'` (el texto `EMAIL_TAKEN` vive en `email-change.ts`, que el cliente no puede importar).
+- [ ] **Step 10: La hoja del correo.** Create `src/app/alumna/(app)/cuenta/datos/hoja-correo.tsx`. Primer paso: el correo nuevo, revisado en la pantalla con la regla de Entrar; segundo: el código, que se confirma solo al sexto número, con la cuenta atrás y los casos de `code-step.tsx` (casillas apagadas y «Enviarme otro código» si venció o se acabaron los intentos). El servidor devuelve el mensaje y el campo, no el código de Better Auth: el código vencido o sin intentos se reconoce por su texto (`authMessage` es la misma lista de textos que usa el servidor), y «ese correo ya tiene cuenta» también por su texto, `EMAIL_TAKEN` (no por `field: 'newEmail'`, que comparten el tope y «es el mismo correo»: revisión del 2026-12-04).
+
+Antes, **mover `SAME_EMAIL` y `EMAIL_TAKEN` a `src/lib/alumna/auth-messages.ts`** (que ya se importa en el cliente), con los mismos textos. En `src/lib/alumna/email-change.ts`, quitar las dos `const`, importarlas de `./auth-messages` y reexportarlas (`export { EMAIL_TAKEN, SAME_EMAIL } from './auth-messages';`): así `tests/alumna-email-change.test.ts` y quien las use desde ahí no cambian. `email-change.ts` lee la base y no puede ir al cliente.
 
 ```tsx
 'use client';
@@ -3615,7 +3642,7 @@ import { ET } from '@/components/alumna/et';
 import { AField } from '@/components/alumna/field';
 import { ASheet, ASheetFooter, ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink, aTextLink } from '@/components/alumna/text-link';
-import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, authMessage } from '@/lib/alumna/auth-messages';
+import { ALUMNA_NETWORK_ERROR, CODE_NOT_ARRIVED, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
 
 /** Cuánto espera para poder pedir otro código (como Entrar). */
@@ -3745,7 +3772,7 @@ function PasoCodigo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo:
       return;
     }
     setError({ texto: result.message, icono: result.message === VENCIDO ? 'reloj' : 'info' });
-    setTomado(result.field === 'newEmail');
+    setTomado(result.message === EMAIL_TAKEN);
     if (MUERTO.has(result.message)) {
       setDead(true);
       return;
@@ -3911,7 +3938,7 @@ Create `src/app/alumna/(app)/cuenta/datos/mis-datos-vista.tsx`:
 import { Cake, Heart, Mail, Smartphone, User, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
 import { aInlineLink, aTextLink } from '@/components/alumna/text-link';
@@ -3923,8 +3950,22 @@ import { HojaDato } from './hoja-dato';
 
 const CARD = 'rounded-[24px] bg-(--a-card) shadow-(--a-card-shadow)';
 
+/** El correo se parte antes de la arroba (`<wbr>` de `datosArm`; «se parte antes de la arroba» en mas-2f.css). */
+function correoPartible(correo: string): ReactNode {
+  const i = correo.lastIndexOf('@');
+  return i > 0 ? (
+    <>
+      {correo.slice(0, i)}
+      <wbr />
+      {correo.slice(i)}
+    </>
+  ) : (
+    correo
+  );
+}
+
 /** Un renglón (`.f2-fl`): ícono en círculo marfil, etiqueta chica, el dato y «Cambiar». */
-function Renglon({ icon: Icon, etiqueta, valor, onCambiar }: { icon: LucideIcon; etiqueta: string; valor: string; onCambiar: () => void }) {
+function Renglon({ icon: Icon, etiqueta, valor, onCambiar }: { icon: LucideIcon; etiqueta: string; valor: ReactNode; onCambiar: () => void }) {
   return (
     <div className="flex min-h-[68px] items-center gap-2.5 py-2.5 lg:gap-3 [&+&]:border-t [&+&]:border-(--a-hair)">
       <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-background text-ink lg:size-10">
@@ -3957,7 +3998,7 @@ export function MisDatosVista({ datos }: { datos: MisDatos }) {
         <Renglon icon={User} etiqueta={DATOS.nombre.etiqueta} valor={datos.nombreCompleto} onCambiar={() => setDato('nombre')} />
         <Renglon icon={Smartphone} etiqueta={DATOS.cel.etiqueta} valor={datos.celular ?? 'Sin celular'} onCambiar={() => setDato('cel')} />
         <Renglon icon={Cake} etiqueta={DATOS.cumple.etiqueta} valor={datos.cumple ?? 'Sin cumpleaños'} onCambiar={() => setDato('cumple')} />
-        <Renglon icon={Mail} etiqueta="Correo" valor={datos.correo} onCambiar={() => setCorreo(true)} />
+        <Renglon icon={Mail} etiqueta="Correo" valor={correoPartible(datos.correo)} onCambiar={() => setCorreo(true)} />
       </section>
       {/* `.f2-sa`: el ícono con aro fino y corazón tierra, el texto y la liga. */}
       <section aria-label="Tu salud" className={cn(CARD, 'flex items-center gap-3 p-4')}>
@@ -4057,7 +4098,7 @@ Run: `P test tests/alumna-mis-datos.test.ts`, `$env:E2E_PORT = '3102'; P test:e2
 Expected: PASS y sin errores.
 
 ```bash
-git add src/lib/alumna/correo-valido.ts src/lib/alumna/mis-datos.ts src/app/alumna/entrar/email-step.tsx src/components/alumna/cuenta/cabeza.tsx "src/app/alumna/(app)/cuenta/datos" src/app/alumna/alumna.css src/lib/alumna/menu.ts tests/alumna-mis-datos.test.ts tests/e2e/alumna-helpers.ts tests/e2e/entrar.alumna.ts tests/e2e/datos.alumna.ts tests/e2e/capturas-2f.alumna.ts
+git add src/lib/alumna/correo-valido.ts src/lib/alumna/mis-datos.ts src/lib/alumna/auth-messages.ts src/lib/alumna/email-change.ts src/app/alumna/entrar/email-step.tsx src/components/alumna/cuenta/cabeza.tsx src/components/alumna/cuenta/esqueleto-datos.tsx "src/app/alumna/(app)/cuenta/datos" src/app/alumna/alumna.css src/lib/alumna/menu.ts tests/alumna-mis-datos.test.ts tests/e2e/alumna-helpers.ts tests/e2e/entrar.alumna.ts tests/e2e/datos.alumna.ts tests/e2e/capturas-2f.alumna.ts
 git commit -m "Alumnas: Mis datos con su Cambiar, cambiar el correo en dos pasos y cerrar en todos mis dispositivos, como lo dibujó Fable"
 ```
 
@@ -4072,8 +4113,8 @@ git commit -m "Alumnas: Mis datos con su Cambiar, cambiar el correo en dos pasos
 
 **Lo que dice el dibujo y decidió el usuario:**
 - **Celular:** página propia, `/cuenta/salud`, con «Regresar a Mis datos». Etiqueta «Tu salud», título «Tu salud» y «Cuéntale a tu coach cómo llegas.». El formulario va en una tarjeta (`.f2-sft`: 18 × 16) y abajo «Guardar» y «Borrar mis datos de salud».
-- **Computadora:** ventana de **540 px** (`.hoja.f2-sv`) sobre Mis datos, con «Mis datos» arriba del título. «Actualizar» (o «Llenarlo») de Mis datos la abre ahí mismo, sin navegar. Si se abre `/cuenta/salud` en computadora, sale Mis datos con la ventana abierta y, al cerrarla, la dirección vuelve a `/cuenta/datos` con `window.history.replaceState` sin recargar (Next 16 lo integra con su router: `node_modules/next/dist/docs/01-app/01-getting-started/04-linking-and-navigating.md`, «Native History API»).
-- **Nunca dos formularios montados a la vez:** en `/cuenta/salud` se pinta uno u otro según `useDesktop()`; mientras vale null (servidor e hidratación) sale el esqueleto de Mis datos. En `/cuenta/datos` la ventana solo se monta abierta (Base UI desmonta su contenido al cerrar y además va dentro de `{abierta ? … : null}`).
+- **Computadora:** ventana de **540 px** (`.hoja.f2-sv`) sobre Mis datos, con «Mis datos» arriba del título. «Actualizar» (o «Llenarlo») de Mis datos la abre ahí mismo, sin navegar. Si se abre `/cuenta/salud` en computadora, pasa enseguida a `/cuenta/datos` con `router.replace` (sin recargar; «atrás» no regresa a `/cuenta/salud`) y Mis datos abre la ventana al llegar. **No se usa `window.history.replaceState`** (revisión del 2026-12-04, B1): Next 16 lo integra conservando el árbol de antes, y el `router.refresh()` que sigue a guardar o borrar pide la página de `datos` sobre la de `salud`; React monta la vista otra vez y el aviso de «Listo» se pierde. Con `router.replace` toda la vida de la ventana pasa en la vista de `datos`.
+- **Nunca dos formularios montados a la vez:** en `/cuenta/salud` se pinta la página de Tu salud solo en celular; en computadora, y mientras `useDesktop()` vale null (servidor e hidratación), sale el esqueleto de Mis datos (en computadora, hasta que `router.replace` llega a `/cuenta/datos`). En `/cuenta/datos` la ventana solo se monta abierta (Base UI desmonta su contenido al cerrar y además va dentro de `{abierta ? … : null}`).
 - **Formulario:** `ConoceteForm` con lo guardado (`initial`) y el texto del permiso vigente (`consentText` de `getLegalTexts`). Arriba, con palomita, «Nos diste tu permiso el 12 de octubre de 2026.» (`longDate(consentAt)`), o, con ícono de información, «Borraste tus datos de salud el 20 de noviembre. Si quieres, cuéntanos de nuevo.» (`longDateShort(withdrawnAt)`, el campo de la 10b). La casilla nace sin marcar cada vez; si falta, «Para guardar falta tu permiso. Márcalo y listo.» junto a la casilla, a 16 px (I15), **sin llamar al servidor** (Conócete se queda con el texto del servidor, «Marca la casilla para guardar tus datos de salud.»). «Guardar» → «Guardando…»; si falla, «No pudimos guardar. Inténtalo de nuevo.» bajo el botón (sin internet, el aviso de siempre).
 - **«Borrar mis datos de salud»** (liga, al centro bajo «Guardar») solo si tiene datos con permiso. Pregunta en una ventana sola (en computadora primero se cierra la de Tu salud): «¿Borrar tus datos de salud?», tres renglones en una tarjeta («Se borran tu lesión y lo de embarazo. No se pueden recuperar.», «Tu contacto de emergencia se queda.», «Tu coach ya no lo verá antes de tu clase.», con sus íconos en tierra), «No, dejarlos» primero (principal) y «Sí, borrar» (de contorno) → «Borrando…»; si falla, «No pudimos borrarlos. Inténtalo de nuevo.». «No, dejarlos» regresa a Tu salud (en computadora, la ventana se abre otra vez).
 - **Avisos arriba:** «Listo: guardamos lo de tu salud.» y «Borramos tus datos de salud. Tu contacto de emergencia se quedó.». En computadora, la ventana se cierra y el aviso sale centrado sobre Mis datos; en celular se queda en la página, con el formulario puesto al día.
@@ -4082,8 +4123,10 @@ git commit -m "Alumnas: Mis datos con su Cambiar, cambiar el correo en dos pasos
 - Modify: `src/components/alumna/sheet.tsx` (tamaño `ml`, 540 px)
 - Modify: `src/lib/alumna/mis-datos.ts` (tipo `SaludVista`)
 - Modify: `src/app/alumna/(app)/cuenta/datos/cargar.ts` (`loadTuSalud`), `page.tsx`, `mis-datos-vista.tsx` (la ventana y la pregunta)
+- Create: `src/app/alumna/(app)/cuenta/datos/abrir-salud.ts` (la marca «abre la ventana al llegar», para `/cuenta/salud` en computadora)
 - Create: `src/components/alumna/cuenta/tu-salud.tsx` (`TuSaludForm`), `src/components/alumna/cuenta/borrar-salud.tsx` (`BorrarSalud`)
-- Create: `src/app/alumna/(app)/cuenta/salud/page.tsx`, `salud-ruta.tsx`
+- Create: `src/app/alumna/(app)/cuenta/salud/page.tsx`, `salud-ruta.tsx`, `loading.tsx`
+- Modify: `src/components/alumna/cuenta/esqueleto-datos.tsx` (`EsqueletoTuSalud`)
 - Test: `tests/e2e/salud.alumna.ts`
 
 - [ ] **Step 1: Confirmar lo que usa.**
@@ -4128,7 +4171,8 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
     await tuSalud.getByRole('button', { name: 'Guardar' }).click();
     const sinPermiso = tuSalud.getByText('Para guardar falta tu permiso. Márcalo y listo.');
     await expect(sinPermiso).toBeVisible();
-    expect(await aireEntre(tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/), sinPermiso)).toBe(16);
+    // Desde el renglón de la casilla (su padre), como en la 10d: el texto puede ser más bajo que la casilla de 26 px.
+    expect(await aireEntre(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ }).locator('..'), sinPermiso)).toBe(16);
     expect(await aireEntre(sinPermiso, tuSalud.getByRole('button', { name: 'Guardar' }))).toBeGreaterThanOrEqual(16);
   });
 
@@ -4189,19 +4233,54 @@ test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, c
 test.describe('la dirección /cuenta/salud, con Sofía', () => {
   test.use({ storageState: ALUMNA });
 
-  test('en computadora es Mis datos con la ventana abierta; al cerrarla, la dirección vuelve a /cuenta/datos sin recargar', async ({ page }) => {
+  test('en computadora pasa a /cuenta/datos sin recargar, con la ventana abierta; al cerrarla, Mis datos', async ({ page }) => {
     test.skip(!esComputadora(page), 'Solo en computadora');
     await visit(page, '/cuenta/salud');
     await expect(page.getByRole('dialog', { name: 'Tu salud' })).toBeVisible();
+    await expect(page).toHaveURL(/\/cuenta\/datos$/);
     // Un solo formulario montado.
     await expect(page.locator('form#tu-salud')).toHaveCount(1);
-    await page.evaluate(() => ((window as unknown as { sinRecargar: boolean }).sinRecargar = true));
+    // Una marca en la ventana: si algo recargara la página, se perdería.
+    await page.evaluate(() => ((window as unknown as { sinRecargar: string }).sinRecargar = 'misma'));
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page).toHaveURL(/\/cuenta\/datos$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Mis datos' })).toBeVisible();
-    expect(await page.evaluate(() => (window as unknown as { sinRecargar?: boolean }).sinRecargar)).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { sinRecargar?: unknown }).sinRecargar)).toBe('misma');
   });
+});
+
+// B1 de la revisión del 2026-12-04: llegar por /cuenta/salud, guardar y que el aviso de «Listo» se quede (con una
+// alumna propia: guarda datos de salud y no se toca a Sofía).
+test('en computadora, por /cuenta/salud: guarda, el aviso se queda y el siguiente cambio también avisa', async ({ page }) => {
+  test.skip(!esComputadora(page), 'Solo en computadora');
+  await alumnaLista(page, 'salud-ruta');
+  await visit(page, '/cuenta/salud');
+  const tuSalud = page.getByRole('dialog', { name: 'Tu salud' });
+  await expect(tuSalud).toBeVisible();
+  await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
+  await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  const listo = page.getByText('Listo: guardamos lo de tu salud.');
+  await expect(listo).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Ya llegó lo leído de nuevo (la fecha del permiso) y el aviso sigue ahí: la vista no se volvió a montar.
+  await expect(page.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
+  await expect(listo).toBeVisible();
+  await avisoArriba(page);
+
+  await page.getByRole('button', { name: 'Cambiar nombre y apellido' }).click();
+  const hoja = page.getByRole('dialog', { name: 'Tu nombre' });
+  await hoja.getByLabel('Nombre', { exact: true }).fill('Renata Sofía');
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Listo: cambiamos tu nombre.')).toBeVisible();
+  await expect(page.getByText('Renata Sofía Solís')).toBeVisible();
+  await expect(page.getByText('Listo: cambiamos tu nombre.')).toBeVisible();
+});
+
+test.describe('la dirección /cuenta/salud en celular, con Sofía', () => {
+  test.use({ storageState: ALUMNA });
 
   test('en celular es su página, con «Regresar a Mis datos»', async ({ page }) => {
     test.skip(esComputadora(page), 'Solo en celular');
@@ -4280,6 +4359,7 @@ import { ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-fo
 import { ATextLink } from '@/components/alumna/text-link';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
 import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
+import { GENERIC_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -4313,7 +4393,9 @@ export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuard
     const result = await saveHealthAction(data).catch(() => null);
     setBusy(false);
     if (!result) return setError({ message: ALUMNA_NETWORK_ERROR, offline: true });
-    if (!result.ok) return setError(result.field ? { field: result.field, message: result.message } : { message: SALUD_TEXTOS.noGuardo });
+    // Sin campo: el error genérico del servidor pasa a «No pudimos guardar…» (el texto del dibujo); los demás (la
+    // sesión se cerró, la cuenta no está…) se dicen tal cual, para que no lo intente otra vez sin remedio (M4).
+    if (!result.ok) return setError(result.field ? { field: result.field, message: result.message } : { message: result.message === GENERIC_ERROR ? SALUD_TEXTOS.noGuardo : result.message });
     onGuardada();
   }
 
@@ -4412,7 +4494,8 @@ export function BorrarSalud({ open, onClose, onBorrada }: Props) {
       }
       size="md"
     >
-      <ASheetHeader title="¿Borrar tus datos de salud?" />
+      {/* `.hoja.d2-ca .hoja-c` (mas-2d.css:314): la cabeza al centro. */}
+      <ASheetHeader center title="¿Borrar tus datos de salud?" />
       {/* `.tj.d2-qpb.f2-bol`: una tarjeta, 12 px entre renglones, el ícono en tierra arriba. */}
       <div className="mt-4 flex flex-col gap-3 rounded-[24px] bg-(--a-card) p-4 text-left shadow-(--a-card-shadow)">
         {RENGLONES.map(({ icon: Icon, texto }) => (
@@ -4436,7 +4519,7 @@ export function BorrarSalud({ open, onClose, onBorrada }: Props) {
 }
 ```
 
-(Si en el dibujo el título de la pregunta va al centro — `.qp-h` —, pasar `center` a `ASheetHeader`; se decide en el Step 8.)
+(Decidido al revisar el plan, 2026-12-04: el título va al centro porque la hoja lleva `.d2-ca`, y `.hoja.d2-ca .hoja-c` centra la cabeza (`mas-2d.css:314-316`). En computadora, `.qp-h` la hace de 460 px (`mas-2c.css:36`) y `md` es de 440: mirarlo en el Step 8 y, si se nota, sumar un tamaño a `SIZE`. Mientras borra, `onClose` vale `undefined` y la ✕ se quita, como en las demás hojas que esperan al servidor: mirar en el Step 8 que la cabeza no brinque; si brinca, dejar la ✕ apagada en vez de quitarla.)
 
 - [ ] **Step 6: La ventana en Mis datos.** En `src/app/alumna/(app)/cuenta/datos/mis-datos-vista.tsx`:
 
@@ -4450,24 +4533,38 @@ import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { useDesktop } from '@/components/alumna/use-desktop';
 ```
 
-y `SALUD_TEXTOS` y `type SaludVista` a la de `@/lib/alumna/mis-datos`.
+y `SALUD_TEXTOS` y `type SaludVista` a la de `@/lib/alumna/mis-datos`, `useEffect` a la de `react` e `import { abrirSalud } from './abrir-salud';`.
+
+Antes, create `src/app/alumna/(app)/cuenta/datos/abrir-salud.ts`:
+
+```ts
+/**
+ * Se llegó por /cuenta/salud en computadora: `SaludRuta` la prende y pasa a /cuenta/datos con `router.replace`, y
+ * Mis datos abre la ventana de Tu salud al montarse. Vive solo en el navegador (el servidor nunca la cambia, así que
+ * una carga completa de /cuenta/datos la ve apagada y no hay diferencia al hidratar). No es `window.history`: ver B1
+ * de la revisión del 2026-12-04.
+ */
+export const abrirSalud = { pendiente: false };
+```
 
 2. Cambiar la firma y sumar el estado, después de `const avisar = …`:
 
 ```tsx
-export function MisDatosVista({ datos, salud, saludInicial = false }: { datos: MisDatos; salud: SaludVista; saludInicial?: boolean }) {
+export function MisDatosVista({ datos, salud }: { datos: MisDatos; salud: SaludVista }) {
 ```
 
 ```tsx
   const desktop = useDesktop();
   // Tu salud en computadora: la ventana sobre esta página (abierta de entrada si se llegó por /cuenta/salud).
-  const [saludAbierta, setSaludAbierta] = useState(saludInicial);
+  const [saludAbierta, setSaludAbierta] = useState(() => abrirSalud.pendiente);
   const [borrar, setBorrar] = useState(false);
+  useEffect(() => {
+    abrirSalud.pendiente = false;
+  }, []);
 
-  /** Al cerrar la ventana, si se llegó por /cuenta/salud, la dirección vuelve a /cuenta/datos sin recargar (Next 16 lo integra). */
+  /** Cierra la ventana. La dirección ya es /cuenta/datos: no se toca (B1). */
   function cerrarSalud() {
     setSaludAbierta(false);
-    if (window.location.pathname.endsWith('/cuenta/salud')) window.history.replaceState(null, '', '/cuenta/datos');
   }
 ```
 
@@ -4546,26 +4643,34 @@ En `src/app/alumna/(app)/cuenta/datos/page.tsx`, leer con `loadTuSalud` (cambiar
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
 import { BorrarSalud } from '@/components/alumna/cuenta/borrar-salud';
 import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
+import { EsqueletoDatos, EsqueletoTuSalud } from '@/components/alumna/cuenta/esqueleto-datos';
 import { TuSaludForm } from '@/components/alumna/cuenta/tu-salud';
 import { useDesktop } from '@/components/alumna/use-desktop';
-import { SALUD_TEXTOS, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
-import { EsqueletoDatos } from '../datos/loading';
-import { MisDatosVista } from '../datos/mis-datos-vista';
+import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
+import { abrirSalud } from '../datos/abrir-salud';
 
-type Props = { datos: MisDatos; salud: SaludVista };
+type Props = { salud: SaludVista };
 
 /**
- * /cuenta/salud: en celular, la página de Tu salud; en computadora, Mis datos con la ventana abierta. Uno u otro,
- * nunca los dos (dos formularios con el mismo id). Mientras no se sabe el ancho, el esqueleto de Mis datos.
+ * /cuenta/salud: en celular, la página de Tu salud. En computadora pasa a /cuenta/datos con `router.replace` (sin
+ * recargar), y Mis datos abre ahí la ventana (`abrirSalud`): así guardar, borrar y cualquier cambio después pasan en la
+ * vista de `datos` y su aviso de «Listo» no se pierde (B1 de la revisión del 2026-12-04). Mientras no se sabe el ancho,
+ * y en computadora hasta que llega Mis datos, el esqueleto de Mis datos. Nunca dos formularios a la vez.
  */
-export function SaludRuta({ datos, salud }: Props) {
+export function SaludRuta({ salud }: Props) {
   const desktop = useDesktop();
-  if (desktop === null) return <EsqueletoDatos />;
-  if (desktop) return <MisDatosVista datos={datos} salud={salud} saludInicial />;
+  const router = useRouter();
+  useEffect(() => {
+    if (!desktop) return;
+    abrirSalud.pendiente = true;
+    router.replace('/cuenta/datos', { scroll: false });
+  }, [desktop, router]);
+  if (desktop === null) return <EsqueletoTuSalud />;
+  if (desktop) return <EsqueletoDatos />;
   return <TuSaludPagina salud={salud} />;
 }
 
@@ -4573,10 +4678,16 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
   const router = useRouter();
   const [borrar, setBorrar] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  // El formulario se vuelve a montar con lo guardado: al terminar (vuelta) y cuando llega lo leído de nuevo (salud).
+  // El formulario se vuelve a montar cuando llega lo leído de nuevo (`router.refresh()` trae otro objeto `salud`), con
+  // lo guardado. Se cuenta con un número y no con los datos: la lesión no va dentro de una `key` (revisión del
+  // 2026-12-04, M3). Es el patrón de «guardar el prop de antes» de React, sin efecto.
+  const [visto, setVisto] = useState(salud);
   const [vuelta, setVuelta] = useState(0);
-  const listo = (texto: string) => {
+  if (salud !== visto) {
+    setVisto(salud);
     setVuelta((n) => n + 1);
+  }
+  const listo = (texto: string) => {
     router.refresh();
     setAviso({ texto, arriba: true, n: Date.now() });
   };
@@ -4585,7 +4696,7 @@ function TuSaludPagina({ salud }: { salud: SaludVista }) {
     <div className="flex w-full flex-col gap-4">
       <CuentaCabeza et="Tu salud" titulo="Tu salud" lead="Cuéntale a tu coach cómo llegas." regresa={{ href: '/cuenta/datos', nombre: 'Mis datos' }} />
       <TuSaludForm
-        key={`${vuelta}-${JSON.stringify([salud.permisoEl, salud.borradoEl, salud.health])}`}
+        key={vuelta}
         salud={salud}
         cuerpoClassName="rounded-[24px] bg-(--a-card) px-4 py-[18px] shadow-(--a-card-shadow)"
         onGuardada={() => listo(SALUD_TEXTOS.guardada)}
@@ -4619,20 +4730,60 @@ export const metadata: Metadata = { title: 'Tu salud' };
 /** Tu salud (pantalla C del 2f): página en celular, ventana sobre Mis datos en computadora. */
 export default async function TuSaludPage() {
   const alumna = await requireAlumna();
-  const { datos, salud } = await loadTuSalud(alumna);
+  const { salud } = await loadTuSalud(alumna);
   return (
     <AppColumns>
-      <SaludRuta datos={datos} salud={salud} />
+      <SaludRuta salud={salud} />
     </AppColumns>
   );
 }
 ```
 
-Create `src/app/alumna/(app)/cuenta/salud/loading.tsx` (las carpetas son hermanas: no hereda el de `datos`; el mismo esqueleto, porque en computadora sale Mis datos):
+Create `src/app/alumna/(app)/cuenta/salud/loading.tsx` (las carpetas son hermanas: no hereda el de `datos`):
 
 ```tsx
-export { default } from '../datos/loading';
+import { EsqueletoTuSalud } from '@/components/alumna/cuenta/esqueleto-datos';
+import { AppColumns } from '@/components/alumna/shell';
+
+export default function Loading() {
+  return (
+    <AppColumns>
+      <EsqueletoTuSalud />
+    </AppColumns>
+  );
+}
 ```
+
+Y al final de `src/components/alumna/cuenta/esqueleto-datos.tsx` (tarea 11), el esqueleto de `/cuenta/salud`, que se decide por el ancho con CSS (el servidor no sabe el ancho):
+
+```tsx
+/** `/cuenta/salud` mientras carga: en celular, Tu salud (su cabeza y la tarjeta del formulario); en computadora, Mis datos, a donde pasa. */
+export function EsqueletoTuSalud() {
+  return (
+    <>
+      <div className="flex w-full flex-col gap-4 lg:hidden" aria-busy="true">
+        <CuentaCabeza et="Tu salud" titulo="Tu salud" lead="Cuéntale a tu coach cómo llegas." regresa={{ href: '/cuenta/datos', nombre: 'Mis datos' }} />
+        <span className="sr-only" role="status">
+          Cargando lo de tu salud…
+        </span>
+        <div className={cn(CARD, 'flex flex-col gap-[18px] px-4 py-[18px]')}>
+          {[200, 150, 230, 180].map((w) => (
+            <span key={w} className="flex flex-col gap-2">
+              <Sk w={w} h={16} />
+              <Sk w={300} h={44} />
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="hidden w-full lg:flex">
+        <EsqueletoDatos />
+      </div>
+    </>
+  );
+}
+```
+
+(`SaludRuta` usa el mismo `EsqueletoTuSalud` en vez de `EsqueletoDatos` mientras `useDesktop()` vale null; en computadora, ya sabido el ancho, `EsqueletoDatos`.)
 
 - [ ] **Step 8: Comprobación visual antes de la revisión.** Las pruebas en verde no bastan.
   1. En `..\..\research\diseno-ui-ux\alumna-compartidas-2026-12-01\`: `node herramientas\arma.cjs f1` y abrir `_local-2f-pantallas.html`, grupo **C · Tu salud** (`salud2f`), en celular y en computadora, con «Lo que tiene guardado» en «Con datos y permiso», «Nunca la llenó» y «Borró sus datos antes», y «Qué pasa» en «Lo que toques», «Falta marcar la casilla», «Guardando…», «Falló al guardar», «Guardó: aviso arriba», «Borrar: la pregunta», «Borrando…», «Falló al borrar» y «Ya borró: aviso arriba».
@@ -4648,7 +4799,7 @@ Run: `$env:E2E_PORT = '3102'; P test:e2e --project=alumna-preparar --project=alu
 Expected: PASS y sin errores. (`entrar` porque Conócete usa `ConoceteForm` y `AConsent`.)
 
 ```bash
-git add src/components/alumna/sheet.tsx src/lib/alumna/mis-datos.ts "src/app/alumna/(app)/cuenta/datos" "src/app/alumna/(app)/cuenta/salud" src/components/alumna/cuenta/tu-salud.tsx src/components/alumna/cuenta/borrar-salud.tsx tests/e2e/salud.alumna.ts tests/e2e/capturas-2f.alumna.ts
+git add src/components/alumna/sheet.tsx src/lib/alumna/mis-datos.ts "src/app/alumna/(app)/cuenta/datos" "src/app/alumna/(app)/cuenta/salud" src/components/alumna/cuenta/tu-salud.tsx src/components/alumna/cuenta/borrar-salud.tsx src/components/alumna/cuenta/esqueleto-datos.tsx tests/e2e/salud.alumna.ts tests/e2e/capturas-2f.alumna.ts
 git commit -m "Alumnas: Tu salud con la fecha del permiso y la del borrado, y borrar mis datos de salud; en computadora, ventana sobre Mis datos, como lo dibujó Fable"
 ```
 
@@ -4704,7 +4855,7 @@ Expected: FAIL (`/cuenta/escribenos` da 404).
 
 - [ ] **Step 3: La página.** `src/app/alumna/(app)/cuenta/escribenos/page.tsx`: `requireAlumna()` y `loadEscribenos(db, alumna, new Date(), extra)`. **Si el 2c ya está unido**, `extra.paquete` sale de su saldo: `const t = saldoTexto(await loadSaldo(db, alumna.id, new Date()));` y `extra = { paquete: \`${t.big} ${t.title} · ${t.sub}\` }` (o la forma que pida el dibujo); si no, sin `extra`. Cada tema abre en su lugar (`aria-expanded`), con sus ligas y el botón de WhatsApp (`<a href={topic.whatsappUrl} target="_blank" rel="noreferrer">`; si es `null`, no sale). El teléfono (`telefono.url`) y el horario (`horario`) al lado. Íconos por `id` (lucide: `CreditCard`, `Repeat`, `HeartPulse`, `MessageCircle`), salvo que el dibujo diga otros.
 
-- [ ] **Step 4: El renglón o la tarjeta.** Si el dibujo lo pone en la lista del menú, en `MENU`: `{ id: 'escribenos', group: 'ayuda', href: '/cuenta/escribenos', title: 'Escríbenos', detail: 'Dudas de una reserva, un pago o tu paquete', icon: MessageCircle, order: 10 }` (importar `MessageCircle`), **sin `desktop: false`**: desde la cuarta vuelta (2026-12-02) el menú de computadora lleva solo las cuatro secciones y `desktopMenu()` arma las tarjetas del mosaico de Tu cuenta (tarea 15b), donde el dibujo pone Escríbenos.
+- [ ] **Step 4: El renglón o la tarjeta.** Si el dibujo lo pone en la lista del menú, en `MENU`: `{ id: 'escribenos', group: 'ayuda', href: '/cuenta/escribenos', title: 'Escríbenos', detail: 'Dudas de una reserva, un pago o tu paquete', icon: MessageCircle, order: 20 }` (importar `MessageCircle`; `order: 20` porque el 10 es de «Pon LÜMA en tu inicio», tarea 15, y el 30 de Términos, tarea 14: el orden del dibujo, `cuGrupos` de mas-comp.js). Al sumarlo, la prueba «trae «Pon LÜMA en tu inicio», solo en celular» de `tests/alumna-menu.test.ts` (tarea 15) pasa a esperar `['instalar', 'escribenos', 'politicas']`; **sin `desktop: false`**: desde la cuarta vuelta (2026-12-02) el menú de computadora lleva solo las cuatro secciones y `desktopMenu()` arma las tarjetas del mosaico de Tu cuenta (tarea 15b), donde el dibujo pone Escríbenos.
 
 - [ ] **Step 5: Correr, mirar y commit.**
 
@@ -4746,7 +4897,7 @@ git commit -m "Alumnas: Escríbenos, como lo dibujó Fable"
 | Intro | `.p.f2-in`: `rgba(.75)` | `text-(--a-txt2)` |
 | Celular: entre partes | `.f2-pag{gap:16px}` | `gap-4` |
 | Celular: secciones | `.f2-acs{gap:10px}`; `.ac`: tarjeta blanca, radio 16; `.ac-b`: `padding:20px 24px`, 500, `gap:16px`; `.circ` de 40 px carbón con la flecha, que gira 180° | `ADesplegable` (Step 4): `gap-2.5`, `rounded-[16px] bg-(--a-card)`, `px-6 py-5 font-medium gap-4`, `size-10 bg-ink` |
-| Celular: texto de una sección | `.f2-acs .f2-tx`: `gap:10px`, 16 px, `line-height:1.6`, `padding:2px 2px 6px` | `gap-2.5 text-base leading-[1.6]` dentro de `px-6 pb-5` (ver la duda de abajo) |
+| Celular: texto de una sección | `.f2-acs .f2-tx`: `gap:10px`, 16 px, `line-height:1.6`, `padding:2px 2px 6px` | `gap-2.5 text-base leading-[1.6]` dentro de `px-6 pb-5` (decidido, ver abajo) |
 | Computadora: columna | `.f2-lee{max-width:620px; gap:24px}` | `lg:max-w-[620px] lg:gap-6` |
 | Computadora: secciones | `.ln.pc.f2-pol .f2-tx{gap:36px}`; `section{gap:10px}`; título `.t3` (20 px en computadora, `line-height:1.2`) | `gap-9`; `gap-2.5`; `text-[20px] leading-[1.2]`. *Medir* |
 | Texto | `.f2-tx`: 17 px, `line-height:1.6`, carbón; `ul{gap:8px}`; `li{padding-left:18px}` con punto de 6 px en `--l-tierra` a `left:2px; top:.62em`; título de lista `.f2-lt{font-weight:600}` | `text-[17px] leading-[1.6] text-ink`; `gap-2`; `pl-[18px] before:size-1.5 before:bg-luma-tierra before:left-0.5 before:top-[.62em]`; `font-semibold` |
@@ -4758,7 +4909,7 @@ git commit -m "Alumnas: Escríbenos, como lo dibujó Fable"
 | Con cuenta, computadora | `.f2-miga{margin-bottom:-8px}` en un `.pag` de `gap:24px` | `lg:-mb-2` (las piezas de `AppColumns` van a `gap-6`) |
 | «Entrar» sin cuenta | `btn('sec xs')`: de contorno, `padding:11px 16px` | `aButton({ variant: 'outline', size: 'sm' })` con `px-4` |
 
-**Duda (el texto de una sección en celular).** El CSS le da a `.f2-acs .f2-tx` solo `padding:2px 2px 6px`, sin el margen de 24 px que tiene `.ac-i`. Así, el texto quedaría pegado al borde de la tarjeta. Este plan usa el mismo margen que «¿No te aparece…?» (`px-6 pb-5`). En el Step 9, comparar con el dibujo. Si el dibujo lo pega de verdad, preguntarle al usuario antes de cambiarlo.
+**El texto de una sección en celular (decidido por el usuario el 2026-12-04).** El dibujo sí lo pega: `.ac-c > div` no tiene relleno (`linea.css:126`) y `.f2-acs .f2-tx` solo `padding:2px 2px 6px` (`mas-2f.css:94`), así que el texto queda a 2 px del borde de la tarjeta, mientras el botón de la sección tiene 24. Va con el mismo margen que «¿No te aparece…?»: **`px-6 pb-5`** (24 a los lados). Queda anotado en «Pendientes que deja este paquete», «Para Fable».
 
 **Files:**
 - Modify: `src/lib/alumna/politicas.ts` (`anclaDe`, `etiquetaDe`)
@@ -4808,14 +4959,15 @@ describe('las palabras antes de los dos puntos (en negritas)', () => {
     expect(etiquetaDe('Las reservaciones se realizan a través de nuestra plataforma en línea o por WhatsApp')).toBeNull();
   });
 
-  it('en los textos de arranque: cuatro en Términos y cuatro en Privacidad', () => {
+  // Cinco en Términos: «Sin contratos ni renovaciones automáticas:» (Paquetes) también cumple la regla, y el dibujo (`neg()`) también la pone en negritas.
+  it('en los textos de arranque: cinco en Términos y cuatro en Privacidad', () => {
     const etiquetas = (doc: typeof DEFAULT_LEGAL_TEXTS.terminos) =>
       doc.secciones
         .flatMap((s) => s.bloques)
         .flatMap((b) => (b.tipo === 'parrafo' ? [b.texto] : b.tipo === 'lista' ? b.items : []))
         .map((t) => etiquetaDe(t)?.etiqueta)
         .filter(Boolean);
-    expect(etiquetas(DEFAULT_LEGAL_TEXTS.terminos)).toEqual(['Cancelaciones sin cargo:', 'Cancelaciones con menos de 6 horas:', 'No presentarse (no-show):', 'Llegadas tarde de más de 10 minutos:']);
+    expect(etiquetas(DEFAULT_LEGAL_TEXTS.terminos)).toEqual(['Cancelaciones sin cargo:', 'Cancelaciones con menos de 6 horas:', 'No presentarse (no-show):', 'Llegadas tarde de más de 10 minutos:', 'Sin contratos ni renovaciones automáticas:']);
     expect(etiquetas(DEFAULT_LEGAL_TEXTS.privacidad)).toEqual(['Datos de contacto:', 'Información de reservas:', 'Datos de salud:', 'Datos técnicos:']);
   });
 });
@@ -4840,7 +4992,8 @@ Expected: FAIL. `anclaDe` y `etiquetaDe` no existen, y `MENU` no trae `politicas
 export function anclaDe(titulo: string): string {
   return titulo
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    // Sin acentos: `\p{M}` (las marcas que deja NFD), como `src/lib/phone.ts`; sin escribir los signos combinados a mano.
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
@@ -5297,6 +5450,8 @@ export function IndicePoliticas({ secciones, className }: { secciones: { id: str
     setActual(id);
     const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     destino.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'start' });
+    // Solo cambia el ancla (la ruta y `?ver=` se quedan): Next lo integra sin cambiar de segmento, y aquí no sigue
+    // ningún `router.refresh()` (lo que rompía Tu salud, B1 de la revisión del 2026-12-04). `replace`: «atrás» no se llena de anclas.
     window.history.replaceState(null, '', `#${id}`);
     destino.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
   }
@@ -5447,7 +5602,7 @@ Expected: PASS y sin errores, en `alumna-telefono` (390) y `alumna-computadora` 
 4. Medir en el dibujo con las herramientas del navegador (`getComputedStyle`), sin quitarle el zoom de la pantalla. Lo marcado *medir* en la tabla:
    - el tamaño del título a 390 y en computadora;
    - el del título de cada sección en computadora;
-   - el margen del texto dentro de una sección abierta (la duda de arriba).
+   - que el texto de una sección abierta quede a 24 px de los lados (`px-6`, decidido; el dibujo trae 2 px).
    Si no coincide con lo puesto, corregir la clase con el valor del dibujo.
 5. Revisar también:
    - en las pestañas, la línea de 2 px en tierra bajo la abierta;
@@ -5715,6 +5870,8 @@ git commit -m "Alumnas: la hoja «Pon LÜMA en tu inicio» con los textos de iOS
 - El servidor calcula el caso con el agente de usuario (`instalarCaso`), y la página sale ya con él: sin parpadeo.
 - En el navegador se afina: si está instalada, `ya`.
 - El botón de Android depende del evento `beforeinstallprompt`. Chrome lo lanza una vez por carga, a veces antes de que React tome la página. Por eso lo atrapa un guion en línea en el layout de la alumna (`CAPTURA_INSTALAR`), que lo guarda en `window` para cuando la página lo pida. El guion va en el layout porque también se llega a `/instalar` desde Tu cuenta, sin recargar.
+- **El guion no llama a `preventDefault()`** (decidido por el usuario el 2026-12-04): la barrita propia de Chrome («Agregar LÜMA a la pantalla principal») sigue saliendo en cualquier página. El evento guardado sirve igual para el botón «Instalar LÜMA» de `/instalar` (`prompt()` no pide `preventDefault()`; se puede llamar una sola vez).
+- El guion se pinta con `GuionEnLinea` (componente de cliente, como `InlineScript` de la guía de Next `01-app/02-guides/preventing-flash-before-hydration.md`): en el servidor es `text/javascript` y corre al cargar; si React lo vuelve a crear en el navegador, sale `text/plain`, no corre dos veces y React no avisa «Encountered a script tag» en desarrollo.
 - La CSP ya permite guiones en línea (`security-headers.ts`).
 - Ningún navegador instala desde un enlace. `navigator.install` sigue en prueba y no se usa.
 
@@ -5738,7 +5895,9 @@ git commit -m "Alumnas: la hoja «Pon LÜMA en tu inicio» con los textos de iOS
 - Modify: `src/app/alumna/layout.tsx` (el guion que atrapa el ofrecimiento de instalar)
 - Create: `src/components/alumna/instalar/instalar-vista.tsx`
 - Create: `src/app/alumna/instalar/page.tsx`
-- Modify: `src/lib/alumna/menu.ts` (el renglón, solo celular)
+- Create: `src/components/alumna/guion-en-linea.tsx` (`GuionEnLinea`)
+- Modify: `src/lib/alumna/menu.ts` (el renglón, solo celular, y el campo `soloSinInstalar` de `MenuItem`)
+- Modify: `src/app/alumna/(app)/cuenta/page.tsx` (el renglón se esconde si ya está instalada, con CSS)
 - Test: `tests/alumna-instalar.test.ts`, `tests/alumna-menu.test.ts`, `tests/e2e/instalar.alumna.ts` (nuevo)
 
 - [ ] **Step 1: Las pruebas que fallan (lógica).** En `tests/alumna-instalar.test.ts`:
@@ -5784,7 +5943,7 @@ describe('el guion que atrapa el ofrecimiento de instalar', () => {
     }
   }
 
-  it('lo guarda, evita la barra del navegador y avisa; al instalar, lo suelta y marca que ya está', () => {
+  it('lo guarda sin quitar la barra del navegador y avisa; al instalar, lo suelta y marca que ya está', () => {
     const oyentes: Record<string, (e: unknown) => void> = {};
     const w: Record<string, unknown> = {
       addEventListener: (t: string, f: (e: unknown) => void) => {
@@ -5796,7 +5955,8 @@ describe('el guion que atrapa el ofrecimiento de instalar', () => {
 
     const ofrecimiento = { preventDefault: vi.fn() };
     oyentes.beforeinstallprompt(ofrecimiento);
-    expect(ofrecimiento.preventDefault).toHaveBeenCalled();
+    // La barrita propia de Chrome se queda (decidido por el usuario el 2026-12-04).
+    expect(ofrecimiento.preventDefault).not.toHaveBeenCalled();
     expect(w.__lumaInstalar).toBe(ofrecimiento);
     expect(w.dispatchEvent).toHaveBeenLastCalledWith(expect.objectContaining({ type: EVENTO_INSTALABLE }));
 
@@ -5812,13 +5972,12 @@ Y en `tests/alumna-menu.test.ts`, dentro de `describe('el menú de la cuenta', �
 
 ```ts
   it('trae «Pon LÜMA en tu inicio», solo en celular (tarea 15)', () => {
-    expect(MENU.find((i) => i.id === 'instalar')).toMatchObject({ group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Para abrirla de un toque y recibir avisos', order: 10, desktop: false });
+    expect(MENU.find((i) => i.id === 'instalar')).toMatchObject({ group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Para abrirla de un toque y recibir avisos', order: 10, desktop: false, soloSinInstalar: true });
     expect(desktopMenu().map((i) => i.id)).not.toContain('instalar');
+    // Escríbenos (tarea 13) no entra en esta tanda; cuando entre, con `order: 20`, queda en medio (lo dice su Step 4).
     expect(menuGroups().find((g) => g.id === 'ayuda')?.items.map((i) => i.id)).toEqual(['instalar', 'politicas']);
   });
 ```
-
-(Si la tarea 13 ya se hizo y puso Escríbenos con `order: 20`, el último `toEqual` es `['instalar', 'escribenos', 'politicas']`.)
 
 Run: `P test tests/alumna-instalar.test.ts tests/alumna-menu.test.ts`
 Expected: FAIL. `instalarCaso`, `CAPTURA_INSTALAR` y `EVENTO_INSTALABLE` no existen, y `MENU` no trae `instalar`.
@@ -5849,18 +6008,42 @@ export const EVENTO_INSTALABLE = 'luma-instalable';
 /**
  * Guion en línea del layout de la alumna. Chrome de Android ofrece instalar una sola vez por carga
  * (`beforeinstallprompt`), a veces antes de que React tome la página: aquí se guarda en `window.__lumaInstalar` para
- * el botón «Instalar LÜMA» de `/instalar`. Se evita su barra propia (`preventDefault`): la app ofrece el suyo. Al
- * instalar (`appinstalled`), `window.__lumaInstalada`.
+ * el botón «Instalar LÜMA» de `/instalar`. **Sin `preventDefault()`**: la barrita propia de Chrome sigue saliendo
+ * (decidido por el usuario el 2026-12-04), y el evento guardado sirve igual para `prompt()`. Al instalar
+ * (`appinstalled`), `window.__lumaInstalada`.
  */
-export const CAPTURA_INSTALAR = `(function(w){w.addEventListener('beforeinstallprompt',function(e){e.preventDefault();w.__lumaInstalar=e;w.dispatchEvent(new Event('${EVENTO_INSTALABLE}'))});w.addEventListener('appinstalled',function(){w.__lumaInstalar=undefined;w.__lumaInstalada=true;w.dispatchEvent(new Event('${EVENTO_INSTALABLE}'))})})(window)`;
+export const CAPTURA_INSTALAR = `(function(w){w.addEventListener('beforeinstallprompt',function(e){w.__lumaInstalar=e;w.dispatchEvent(new Event('${EVENTO_INSTALABLE}'))});w.addEventListener('appinstalled',function(){w.__lumaInstalar=undefined;w.__lumaInstalada=true;w.dispatchEvent(new Event('${EVENTO_INSTALABLE}'))})})(window)`;
+```
+
+En `MenuItem` (`src/lib/alumna/menu.ts`), después de `desktop?`:
+
+```ts
+  /**
+   * true: no sale si LÜMA ya está instalada (el dibujo lo quita: `o.instalada !== 'si'` en `cuGrupos`). Se esconde con
+   * CSS (`@media (display-mode: standalone)`, la app abierta desde el inicio): el servidor no sabe si está instalada y
+   * así no parpadea.
+   */
+  soloSinInstalar?: boolean;
 ```
 
 `MENU` en `src/lib/alumna/menu.ts`: **agregar** (y `Smartphone` a la importación de `lucide-react`):
 
 ```ts
   // Tarea 15 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js). Solo celular: en computadora, Tu cuenta lleva la tarjeta con el QR.
-  { id: 'instalar', group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Para abrirla de un toque y recibir avisos', icon: Smartphone, order: 10, desktop: false },
+  { id: 'instalar', group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Para abrirla de un toque y recibir avisos', icon: Smartphone, order: 10, desktop: false, soloSinInstalar: true },
 ```
+
+En `src/app/alumna/(app)/cuenta/page.tsx`, la lista del celular: sumar arriba
+
+```ts
+/**
+ * Un renglón que no sale con la app instalada (`soloSinInstalar`). Si era el primero de su tarjeta, el que sigue pierde
+ * su línea de arriba (si no, la tarjeta empezaría con una línea).
+ */
+const SOLO_SIN_INSTALAR = '[@media(display-mode:standalone)]:hidden [@media(display-mode:standalone)]:first:[&+*]:border-t-0';
+```
+
+y en el `Link` de cada renglón, `className={cn('flex min-h-16 …', item.soloSinInstalar && SOLO_SIN_INSTALAR)}` (las clases de hoy, sin cambiar). En la comprobación visual (Step 7), mirar las reglas en el CSS armado: `grep -o "display-mode:standalone[^}]*" .next/static/css/*.css` debe traer `display:none` y el `border-top-width:0`.
 
 Run: `P test tests/alumna-instalar.test.ts tests/alumna-menu.test.ts`
 Expected: PASS.
@@ -5870,15 +6053,30 @@ Expected: PASS.
 ```tsx
     <div data-alumna className="min-h-dvh bg-background text-[17px] leading-normal text-ink">
       {/* Atrapa el «¿instalar?» de Chrome de Android antes de que React tome la página (lo usa /instalar). */}
-      <script dangerouslySetInnerHTML={{ __html: CAPTURA_INSTALAR }} />
+      <GuionEnLinea html={CAPTURA_INSTALAR} />
       {children}
+```
+
+e importar `GuionEnLinea` de `@/components/alumna/guion-en-linea`. Create `src/components/alumna/guion-en-linea.tsx` (lo pide la guía de Next `01-app/02-guides/preventing-flash-before-hydration.md`, «Extracting a reusable component»; leerla antes):
+
+```tsx
+'use client';
+
+/**
+ * Un guion en línea que corre una vez, al cargar la página. En el servidor sale `text/javascript` y el navegador lo
+ * corre mientras lee el HTML. Si React lo vuelve a crear en el navegador, sale `text/plain`: no corre otra vez y React
+ * no avisa «Encountered a script tag». `suppressHydrationWarning` acepta la diferencia del `type` al hidratar.
+ */
+export function GuionEnLinea({ html }: { html: string }) {
+  return <script type={typeof window === 'undefined' ? 'text/javascript' : 'text/plain'} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: html }} />;
+}
 ```
 
 - [ ] **Step 4: La prueba de navegador, que falla.** Crear `tests/e2e/instalar.alumna.ts`:
 
 ```ts
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, aireDelError, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
 const INSTAGRAM = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 356.0.0.24.108 (iPhone16,2; iOS 26_0; es_MX)';
@@ -5967,6 +6165,26 @@ test.describe('iPhone con Safari', () => {
   });
 });
 
+test.describe('iPhone con Safari, si no se puede copiar', () => {
+  test.use({ userAgent: IPHONE });
+
+  test('dice la liga escrita, a 16 px del botón', async ({ page }) => {
+    test.skip(esComputadora(page), 'Es del celular');
+    // Sin portapapeles: fallan el moderno y el viejo (como dentro de algunas apps).
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } });
+      document.execCommand = () => false;
+    });
+    await visit(page, '/instalar');
+    const boton = page.getByRole('button', { name: 'Copiar la liga' });
+    await boton.click();
+    const error = page.locator('#copiar-error');
+    await expect(error).toHaveText(/^No se pudo copiar\. La liga es reservas\.localhost:\d+\/instalar$/);
+    await expect(boton).toHaveAccessibleDescription(/No se pudo copiar/);
+    expect(await aireDelError(error)).toEqual({ arriba: 16, abajo: null });
+  });
+});
+
 test.describe('iPhone dentro de Instagram', () => {
   test.use({ userAgent: INSTAGRAM });
 
@@ -6007,6 +6225,8 @@ test.describe('con cuenta', () => {
       await expect(fila).toHaveCount(0);
       await visit(page, '/instalar');
     } else {
+      // Con la app instalada no sale (CSS; Playwright no emula `display-mode`, así que se mira la clase).
+      await expect(fila).toHaveClass(/display-mode:standalone\)\]:hidden/);
       await fila.click();
     }
     await expect(page).toHaveURL(/\/instalar$/);
@@ -6281,7 +6501,8 @@ export function InstalarVista({ inicial, liga, host, qr }: { inicial: InstalarCa
 
   const lead = caso === 'iphone' ? installLead('iphone') : caso === 'otra-app' ? 'Primero ábrela en Safari' : caso === 'android' ? (boton ? 'En Android · 1 toque' : installLead('android')) : null;
   return (
-    <main className="flex flex-col gap-4 px-5 pt-2 pb-10">
+    // Con ancho máximo: también la abren una tableta Android acostada o la app instalada en computadora (caso `ya`).
+    <main className="mx-auto flex w-full max-w-[560px] flex-col gap-4 px-5 pt-2 pb-10">
       <div className="flex flex-col gap-1.5">
         {lead ? <p className={ET}>{lead}</p> : null}
         <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em]">Pon LÜMA en tu inicio.</h1>
@@ -6328,7 +6549,7 @@ export default async function InstalarPage() {
 ```
 
 Run (PowerShell): `$env:E2E_PORT = '3102'; P test:e2e --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora instalar cuenta reservar instalable`, `P test tests/alumna-instalar.test.ts tests/alumna-menu.test.ts tests/alumna-qr.test.ts`, `P exec tsc --noEmit` y `P lint`
-Expected: PASS y sin errores. `instalable.alumna.ts` sigue en verde: el guion del layout no cambia el manifiesto ni el service worker. `cuenta.alumna.ts`: en celular, el grupo de ayuda trae el renglón nuevo; si la prueba cuenta renglones, sumarlo.
+Expected: PASS y sin errores. `instalable.alumna.ts` sigue en verde: el guion del layout no cambia el manifiesto ni el service worker. `cuenta.alumna.ts` no cuenta renglones (revisado el 2026-12-04): el renglón nuevo no la cambia.
 
 - [ ] **Step 7: Comprobación visual, antes de la revisión.**
 
@@ -6355,13 +6576,12 @@ Las pruebas en verde no bastan: no miden si se parece.
 - [ ] **Step 8: Commit.**
 
 ```bash
-git add src/lib/alumna/instalar.ts src/app/alumna/layout.tsx src/components/alumna/instalar "src/app/alumna/instalar" src/lib/alumna/menu.ts tests/alumna-instalar.test.ts tests/alumna-menu.test.ts tests/e2e/instalar.alumna.ts
+git add src/lib/alumna/instalar.ts src/app/alumna/layout.tsx src/components/alumna/guion-en-linea.tsx src/components/alumna/instalar "src/app/alumna/instalar" "src/app/alumna/(app)/cuenta/page.tsx" src/lib/alumna/menu.ts tests/alumna-instalar.test.ts tests/alumna-menu.test.ts tests/e2e/instalar.alumna.ts
 git commit -m "Alumnas: /instalar sin cuenta y sin menú, con los pasos de cada aparato, el botón de Android y el QR en computadora, como lo dibujó Fable"
 ```
 
 - [ ] **Step 9: Anotar lo que queda.** En «Pendientes que deja este paquete» de este plan:
 
-  - **Para el 2f-cierre:** el renglón «Pon LÜMA en tu inicio» de Tu cuenta (celular) sale aunque ya la tenga instalada; el dibujo lo quita en ese caso (`o.instalada !== 'si'` en `cuGrupos`). `MENU` se arma en el servidor, que no sabe si está instalada. Se resuelve con el menú del 2f-cierre, o escondiendo el renglón en el navegador con `estaInstalada()` de `pon-luma.tsx`.
   - **Para el usuario:**
     - un iPad nuevo se anuncia como Mac, así que en `/instalar` le sale el QR de computadora («Ábrela en tu celular»);
     - Android dentro de Facebook o Instagram ve los pasos de Android (el dibujo solo tiene el caso de iPhone).
@@ -6488,7 +6708,7 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
   - `src/app/alumna/entrar/page.tsx`: `backdrop={<VitrinaHorario />}` junto con `consentText`, y los imports `db` y `getLegalTexts`;
   - además, pasarle `codesPerIp()` del 2c a `createEmailChangeLimiter` (`src/lib/alumna/email-change.ts`), para que las pruebas de navegador del cambio de correo no topen con 20 por IP.
 - (c) **2e-avisos:** `scripts/vista-correos.ts`, juntar los imports y las entradas de las dos ramas.
-- (d) **Nombres de meses y días repetidos:** en esta rama ya hay dos copias (`src/lib/alumna/fechas.ts` y `src/lib/alumna/mis-clases-textos.ts` del 2d) y el 2c traerá la tercera (`horario.ts`). Dejar una.
+- (d) **Nombres de meses y días repetidos:** en esta rama ya hay dos copias (`src/lib/alumna/fechas.ts` y `src/lib/alumna/mis-clases-textos.ts` del 2d) y el 2c trajo la tercera (`horario.ts`, ya unido en `b248a9e`). Dejar una.
 
 **Deuda menor (no bloquea):**
 
@@ -6521,9 +6741,14 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 
 - `web\src\pages\terminos.astro` y `privacidad.astro` siguen escritos a mano. Para tener una sola fuente, la web puede leer `textosLegales` del endpoint público en cada build (como «Datos del estudio»). Se decide con el usuario; no frena nada.
 
+**Para Fable:**
+
+- **Términos en celular (tarea 14):** el dibujo pone el texto de una sección abierta a 2 px del borde de la tarjeta (`.f2-acs .f2-tx{padding:2px 2px 6px}` en `mas-2f.css:94`, sin el relleno de `.ac-i`). Se construyó con 24 px a los lados (`px-6 pb-5`, como «¿No te aparece…?»), decidido por el usuario el 2026-12-04. Que lo confirme o lo corrija en el dibujo.
+- **Mis datos (tarea 11):** el celular va sin lada, «998 214 5530», como en Tu cuenta (decidido por el usuario el 2026-12-04); el dibujo traía «+52 998 214 5530».
+
 **Para el 2f-cierre:**
 
-- «Elegir qué me avisan» (`/cuenta/avisos`) con su renglón, y «Pon LÜMA en tu inicio» ahí si no la tiene instalada (usa `installDevice` del 2c).
+- «Elegir qué me avisan» (`/cuenta/avisos`) con su renglón. («Pon LÜMA en tu inicio» ya lo trae la tarea 15, escondido con CSS si la app está instalada.)
 - El repaso de fidelidad y las transiciones de vista.
 
 **Para el 3:**
