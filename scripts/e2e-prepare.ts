@@ -209,6 +209,20 @@ async function main() {
         const vence = await cap('vence', '8', [[0, 2]], addDays(hoy, -28));
         await db.insert(creditMovement).values({ packageId: vence.packageId, studentId: vence.id, delta: -5, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: 5 de sus 8 clases tomadas' });
         await cap('varias', '8', [[0, 2], [1, 2], [2, 0], [3, 0], [4, 2]]);
+        // Decisiones del 2026-12-05 (el boleto de Paquetes con varios a la vez): dos que corren (con fecha fija, sin fila)
+        // y otro en fila detrás («Después: …»); y dos que corren, los dos en pausa hoy (copo y «Sigue el…»).
+        const dos = async (nombre: string) => {
+          const a = await cap(nombre, '8', [], addDays(hoy, -5));
+          const b = await grantPackage(db, sistema, { studentId: a.id, typeKey: '12', startsOn: hoy }, ahora);
+          return { a, b: { id: a.id, packageId: b } };
+        };
+        const dosFila = await dos('dosfila');
+        await grantPackage(db, sistema, { studentId: dosFila.a.id, typeKey: '8' }, ahora);
+        const dosPausa = await dos('dospausa');
+        for (const [x, dias] of [[dosPausa.a, 4], [dosPausa.b, 2]] as const) {
+          const r = await requestFreeze(db, alumnaDe(x.id), { studentId: x.id, packageId: x.packageId, fromDate: hoy, toDate: addDays(hoy, dias), reason: 'viaje' }, ahora);
+          await resolveFreeze(db, sistema, { requestId: r.requestId, accept: true }, ahora);
+        }
         // Cancelar con Ilimitado (tarea 13): una clase a más de 6 horas y otra en unas 2 horas (tarde), a una hora con
         // minutos que no usa ninguna otra clase.
         const cancelaIli = await cap('cancelaili', 'ilimitado', [[4, 1]]);
