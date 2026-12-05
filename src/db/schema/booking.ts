@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, boolean, check, date, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 import { teamMember } from './content';
 
@@ -148,6 +148,13 @@ export const studentPackage = pgTable(
     startsOn: date('starts_on').notNull(),
     /** Último día en que se puede tomar una clase. Una pausa aceptada lo recorre. */
     expiresOn: date('expires_on').notNull(),
+    /** Los días de su vigencia, copiados del tipo al darlo: con ellos se recalcula el vencimiento de uno en fila (regla 1, 2d). */
+    validityDays: integer('validity_days').notNull(),
+    /**
+     * El paquete al que espera en fila (regla 1, 2d); null = no espera a nadie. Mientras no empieza, su inicio y su
+     * vencimiento son provisionales y los mueve `acomodarFila`; una vez que empezó, ya no se mueven.
+     */
+    followsId: uuid('follows_id').references((): AnyPgColumn => studentPackage.id, { onDelete: 'restrict' }),
     /** 'script' | 'recepcion' (pago y regalo llegan en el 3). */
     origin: text('origin').notNull(),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
@@ -255,7 +262,10 @@ export const waitlistEntry = pgTable(
   ],
 );
 
-/** Una solicitud de pausa. status: 'en_revision' | 'aceptada' | 'no_aceptada' | 'retirada'. */
+/**
+ * Una solicitud de pausa. status: 'en_revision' | 'aceptada' | 'no_aceptada' | 'retirada' | 'quitada'
+ * ('quitada': se quitó entera antes de empezar; cuenta como usada).
+ */
 export const freezeRequest = pgTable(
   'freeze_request',
   {
@@ -279,6 +289,8 @@ export const freezeRequest = pgTable(
     decidedAt: ts('decided_at'),
     /** Cuándo tocó «Entendido» en «No se pudo»: después ya no sale en Mis clases (2d). */
     seenAt: ts('seen_at'),
+    /** Cuándo la quitó (regla 8, «Quitar la pausa», 2d). Si ya había empezado, sigue `aceptada` con `toDate` en el día anterior. */
+    liftedAt: ts('lifted_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -286,7 +298,7 @@ export const freezeRequest = pgTable(
     index('freeze_student_idx').on(t.studentId, t.status),
     check('freeze_reason_check', sql`${t.reason} in ('viaje', 'enfermedad', 'otro')`),
     check('freeze_reason_note_check', sql`${t.reasonNote} is null or (${t.reason} = 'otro' and char_length(${t.reasonNote}) between 1 and 140)`),
-    check('freeze_status_check', sql`${t.status} in ('en_revision', 'aceptada', 'no_aceptada', 'retirada')`),
+    check('freeze_status_check', sql`${t.status} in ('en_revision', 'aceptada', 'no_aceptada', 'retirada', 'quitada')`),
     check('freeze_dates_check', sql`${t.toDate} >= ${t.fromDate}`),
   ],
 );

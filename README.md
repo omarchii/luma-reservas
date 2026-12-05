@@ -76,7 +76,7 @@ Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que lla
 ```
 pnpm test        # lógica y permisos (Vitest, base en memoria)
 pnpm test:pg     # Postgres real (la primera vez descarga sus binarios)
-pnpm test:e2e    # navegador (Playwright, puerto 3100, base .pglite-e2e)
+pnpm test:e2e    # navegador (Playwright, puerto 3100 o el de E2E_PORT, base .pglite-e2e)
 ```
 
 La primera vez de las pruebas e2e hace falta `pnpm exec playwright install chromium`.
@@ -84,7 +84,7 @@ La primera vez de las pruebas e2e hace falta `pnpm exec playwright install chrom
 Cómo están armadas las e2e:
 
 - El servidor e2e usa `PUBLISH_PROVIDER=simulado`, `PUBLISH_SIMULATED_SECONDS=2` y `PUBLISH_SIMULATED_FILE=.publicar-simulado-e2e` (ver `playwright.config.ts`), para no pisar el archivo del simulador de desarrollo.
-- `scripts/e2e-prepare.ts` borra y vuelve a crear `.pglite-e2e/` y `.fotos-e2e/` en cada corrida: migra, siembra, crea a la dueña (`ximena@prueba.mx`) y a una coach ligada a la ficha de Gaby (`coach@prueba.mx`), y genera las fotos de prueba en `tests/e2e/fixtures/` (no van a git). Luego levanta `next dev -p 3100`, que no choca con el servidor de desarrollo.
+- `scripts/e2e-prepare.ts` borra y vuelve a crear `.pglite-e2e/` y `.fotos-e2e/` en cada corrida: migra, siembra, crea a la dueña (`ximena@prueba.mx`) y a una coach ligada a la ficha de Gaby (`coach@prueba.mx`), y genera las fotos de prueba en `tests/e2e/fixtures/` (no van a git). Luego levanta `next dev` en el puerto 3100 (o en el de `E2E_PORT`; `scripts/e2e-next.cjs`), que no choca con el servidor de desarrollo. **Varias sesiones a la vez:** cada una en su worktree y con su puerto (`E2E_PORT=3101 pnpm test:e2e`, `3102`…): la base (`.pglite-e2e`), las fotos y la sesión guardada son de cada carpeta; si dos sesiones usan el mismo puerto, la segunda no arranca.
 - Proyectos de Playwright, en orden: `preparar` (entra una vez con cada persona y guarda la sesión en `tests/e2e/.auth/`, por el límite de 5 entradas por minuto), `computadora` y `telefono` (los `*.spec.ts`), y al final `solicitudes` (`solicitudes.flujo.ts`), que deja avisos que las otras pruebas no esperan.
 - La app de las alumnas tiene sus proyectos: `alumna-preparar` (entra una vez como Sofía con el código fijo `482917` y guarda su sesión), `alumna-telefono` (390 px) y `alumna-computadora` (1440 px). Corren los archivos `*.alumna.ts` por `http://reservas.localhost:3100`. Piden todo con `page.goto` o con `fetch` desde la página, porque Node no resuelve `reservas.localhost` en Windows. Solo ellos: `pnpm exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora`.
 - `CAPTURAS=1` con esos proyectos y el archivo `capturas` deja en `fidelidad/alumna/` una captura de cada pantalla, para compararla con el diseño (`research\diseno-ui-ux\alumna-linea-web-2026-11-28\referencia-2b\` en la carpeta `luma`).

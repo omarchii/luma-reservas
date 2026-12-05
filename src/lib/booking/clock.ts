@@ -1,9 +1,11 @@
-import { and, eq, gt, gte, inArray, isNull, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNull, lt, lte, not, notExists, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '@/db';
-import { booking, classSession, scheduleSlot, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
+import { booking, classSession, freezeRequest, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
 import { readState, writeState } from '@/lib/system-state';
-import { balanceOf, classLabel, inBookingTx, lockClass, notifyStudent, reformerNumber } from './core';
+import { balanceOf, classLabel, inBookingTx, lockClass, lockStudent, notifyStudent, reformerNumber } from './core';
 import { milestonesReached } from './decide';
+import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
 import { getBookingRules, type BookingRules } from './rules';
@@ -190,7 +192,10 @@ export async function sendReminders(db: Db, now: Date): Promise<number> {
   return n;
 }
 
-/** Los paquetes que vencen dentro de N días y todavía no tienen su aviso para esa fecha. */
+/** Otro paquete de la misma tabla: el que espera en fila detrás de uno (regla 1). */
+const siguiente = alias(studentPackage, 'siguiente');
+
+/** Los paquetes que vencen dentro de N días y todavía no tienen su aviso para esa fecha, sin uno en fila detrás (regla 1). */
 export async function dueExpiryNotices(db: Db, now: Date, rules: Pick<BookingRules, 'venceAvisoDias'>) {
   const today = studioDate(now);
   return db
@@ -202,6 +207,8 @@ export async function dueExpiryNotices(db: Db, now: Date, rules: Pick<BookingRul
         lte(studentPackage.expiresOn, addDays(today, rules.venceAvisoDias)),
         // Misma clave que `notices.paqueteVence`.
         not(alreadyNotified(studentPackage.studentId, sql`'vence:' || ${studentPackage.id}::text || ':' || to_char(${studentPackage.expiresOn}, 'YYYY-MM-DD')`)),
+        // Con un paquete en fila detrás no sale «Tu paquete vence» (regla 1).
+        notExists(db.select({ id: siguiente.id }).from(siguiente).where(eq(siguiente.followsId, studentPackage.id))),
       ),
     );
 }
@@ -218,6 +225,43 @@ export async function sendExpiryNotices(db: Db, now: Date): Promise<number> {
   return n;
 }
 
+/** Cuántos días atrás busca el reloj pausas que terminaron: si estuvo parado, al volver no se le pasa ninguna. */
+const PAUSAS_ATRAS_DIAS = 7;
+
+/**
+ * 5c. Las pausas aceptadas que ya terminaron (regla 1, decidido por el usuario el 2026-12-04): al descongelarse,
+ * el paquete que espera en fila detrás se acomoda. Idempotente: correrlo otra vez no escribe nada.
+ * Cada alumna en su propia transacción y bloqueada; si una falla, se anota y siguen las demás.
+ */
+export async function acomodarTrasPausas(db: Db, now: Date): Promise<number> {
+  const today = studioDate(now);
+  // Solo alumnas activas: con una dada de baja `lockStudent` falla y el reloj anotaría un error en cada vuelta (revisión, menor 2).
+  const rows = await db
+    .selectDistinct({ studentId: freezeRequest.studentId })
+    .from(freezeRequest)
+    .innerJoin(student, eq(student.id, freezeRequest.studentId))
+    .where(
+      and(
+        eq(freezeRequest.status, 'aceptada'),
+        eq(student.active, true),
+        gte(freezeRequest.toDate, addDays(today, -PAUSAS_ATRAS_DIAS)),
+        lt(freezeRequest.toDate, today),
+      ),
+    );
+  let n = 0;
+  for (const { studentId } of rows) {
+    try {
+      n += await inBookingTx(db, async (tx) => {
+        await lockStudent(tx, studentId);
+        return acomodarFila(tx, studentId, today);
+      });
+    } catch (err) {
+      console.error('[reloj] falló "pausas" con una alumna', err);
+    }
+  }
+  return n;
+}
+
 /** Un paso del reloj. Cada tarea va por su cuenta: si una falla, se anota y siguen las demás (queda en −1). */
 export async function runBookingTick(db: Db, now: Date): Promise<Record<string, number>> {
   const steps: [string, () => Promise<number>][] = [
@@ -227,6 +271,7 @@ export async function runBookingTick(db: Db, now: Date): Promise<Record<string, 
     ['terminadas', () => closeFinishedClasses(db, now)],
     ['recordatorios', () => sendReminders(db, now)],
     ['vencimientos', () => sendExpiryNotices(db, now)],
+    ['pausas', () => acomodarTrasPausas(db, now)],
   ];
   const out: Record<string, number> = {};
   for (const [name, step] of steps) {

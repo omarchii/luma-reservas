@@ -1,6 +1,6 @@
 import type { DbOrTx } from '@/db';
 import { loadPackages } from '@/lib/booking/core';
-import type { PackageView } from '@/lib/booking/decide';
+import { enFila, type PackageView } from '@/lib/booking/decide';
 import { dayMonth, studioDate } from '@/lib/booking/time';
 
 /*
@@ -8,6 +8,7 @@ import { dayMonth, studioDate } from '@/lib/booking/time';
  * Solo lee. Los paquetes y su saldo salen de `loadPackages` (2a), y se lee con las convenciones del 2a:
  * - vencido es `expiresOn < hoy` (como `freezeProblem` y `dueExpiryNotices`); el día que vence todavía cuenta;
  * - Ilimitado es `classes === null` (`PackageView`);
+ * - un paquete en fila (regla 1) suma sus clases, pero un Ilimitado en fila todavía no es «Ilimitado»;
  * - una pausa no quita clases: alarga `expiresOn` al aceptarse (`freeze.ts`), así que aquí no se mira.
  */
 
@@ -31,7 +32,8 @@ export function clasesQuedan(pkgs: PackageView[], today: string): number {
 /** El saldo de hoy, a partir de sus paquetes con su saldo ya sumado. */
 export function saldoResumen(pkgs: PackageView[], today: string): Saldo {
   if (pkgs.length === 0) return { kind: 'nunca' };
-  const ilimitado = pkgs.filter((p) => p.classes === null && p.expiresOn >= today).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
+  // Un Ilimitado que espera en fila todavía no corre: manda el paquete que está usando (regla 1).
+  const ilimitado = pkgs.filter((p) => p.classes === null && p.expiresOn >= today && !enFila(p, today)).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
   if (ilimitado) return { kind: 'ilimitado', vence: ilimitado.expiresOn };
   const con = paquetesConClases(pkgs, today);
   if (con.length === 0) return { kind: 'terminado' };

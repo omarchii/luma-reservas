@@ -1,5 +1,15 @@
 import type { BookingRules } from './rules';
-import { daysBetween, studioDate } from './time';
+import { addDays, daysBetween, studioDate } from './time';
+
+/** Estados de una reserva que ocupan su reformer. */
+export const HOLDING = ['reservada', 'tomada', 'falta'];
+/** Estados que gastan la clase del día en el Ilimitado con el ajuste encendido: los de arriba y la cancelada tarde. */
+export const USES_DAY = [...HOLDING, 'cancelada_tarde'];
+
+/** Los estados que gastan la clase del día del Ilimitado, según el ajuste `ilimitadoTardeGastaDia` (H9). */
+export function usesDay(rules: Pick<BookingRules, 'ilimitadoTardeGastaDia'>): string[] {
+  return rules.ilimitadoTardeGastaDia ? USES_DAY : HOLDING;
+}
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -13,6 +23,10 @@ export type PackageView = {
   expiresOn: string;
   balance: number;
   pauses: { from: string; to: string }[];
+  /** El paquete al que espera en fila (regla 1), o null. */
+  followsId: string | null;
+  /** Los días de su vigencia: el vencimiento de uno en fila es su inicio más estos días. */
+  validityDays: number;
 };
 
 /** ¿El paquete sirve para una clase de esa fecha? Dentro de su vigencia y fuera de sus pausas. */
@@ -38,6 +52,12 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
 }
 
 /**
+ * Regla 1: el paquete espera en fila (a `followsId`) y todavía no empieza. Sus fechas son provisionales.
+ * Vive aquí (y no en `fila.ts`) para que lo usen las decisiones puras sin importar la base.
+ */
+export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: string): boolean => p.followsId !== null && p.startsOn > today;
+
+/**
  * Reglas 1 y 2: el paquete con el que se reserva una clase de esa fecha, o null si no hay.
  * `usedThatDay` dice cuántas clases lleva ese día cada paquete (solo importa para el Ilimitado).
  * El tope del Ilimitado es por alumna (`unlimitedUsed`).
@@ -50,13 +70,34 @@ export function pickPackage(packages: PackageView[], date: string, usedThatDay: 
 }
 
 /**
- * Regla 5: ¿cabe en el mismo paquete una clase de esa fecha al cambiarse? Dentro de su vigencia y fuera de sus
- * pausas, aunque su saldo esté en cero (no usa otra clase). En el Ilimitado, sin pasar del tope del día, que es
- * por alumna: `usedThatDay` ya deja fuera la reserva que suelta.
+ * Cambiar de clase (regla 5, cambiada el 2026-12-04): por qué una clase de esa fecha no se puede tomar de ninguno de sus
+ * paquetes, o null si alguno sirve. `packages` son los que quedan al soltar la reserva vieja (`paquetesAlSoltar`), así
+ * que es la misma pregunta que al reservar (`pickPackage`). En el Ilimitado el tope del día es por alumna: `usedThatDay`
+ * ya deja fuera la reserva que suelta. El texto es el que lee la alumna (H10): con un solo paquete vigente dice por qué
+ * con «tu paquete»; con varios, «tus paquetes».
  */
-export function fitsSamePackage(packages: PackageView[], packageId: string, date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): boolean {
-  const pkg = packages.find((p) => p.id === packageId);
-  return !!pkg && coversDate(pkg, date) && (pkg.classes !== null || unlimitedUsed(packages, usedThatDay) < rules.ilimitadoPorDia);
+export function fueraDelPaquete(
+  packages: PackageView[],
+  date: string,
+  usedThatDay: Record<string, number>,
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  today: string,
+): string | null {
+  if (pickPackage(packages, date, usedThatDay, rules)) return null;
+  const vigentes = packages.filter((p) => p.expiresOn >= today);
+  // Un Ilimitado cubre ese día y ya tiene su clase (o sus clases) de ese día, y ningún otro sirve.
+  if (vigentes.some((p) => p.classes === null && coversDate(p, date))) {
+    return rules.ilimitadoPorDia === 1 ? 'Ese día ya tienes tu clase del Ilimitado.' : `Ese día ya tienes tus ${rules.ilimitadoPorDia} clases del Ilimitado.`;
+  }
+  if (vigentes.length > 1) {
+    return vigentes.every((p) => date > p.expiresOn) ? 'Esa clase queda fuera de tus paquetes: vencen antes de ese día.' : 'Esa clase queda fuera de tus paquetes. Elige otra fecha.';
+  }
+  const pkg = vigentes[0];
+  if (!pkg) return 'Esa clase queda fuera de tu paquete. Elige otra fecha.';
+  if (date > pkg.expiresOn) return 'Esa clase queda fuera de tu paquete: vence antes de ese día.';
+  if (date < pkg.startsOn) return 'Esa clase queda fuera de tu paquete: todavía no empieza ese día.';
+  if (pkg.pauses.some((x) => x.from <= date && date <= x.to)) return 'Esa clase queda fuera de tu paquete: ese día está en pausa.';
+  return 'Esa clase queda fuera de tu paquete. Elige otra fecha.';
 }
 
 /**
@@ -89,11 +130,53 @@ export function paqueteActual<P extends PackageView>(pkgs: P[], today: string): 
 }
 
 /**
+ * Las fechas de cada paquete que espera en fila y no ha empezado, en el orden de la fila (primero el de adelante).
+ * Pura. `bookedDates` son las fechas de sus clases reservadas (en pie) por paquete.
+ * - Empieza el día siguiente al vencimiento del de adelante; o, si al de adelante (con clases) ya no le quedan,
+ *   el día que empezó ese o hoy, lo que sea más tarde.
+ * - Si su primera clase reservada cae antes, empieza ese día (una pausa del de adelante lo alcanzó). Nunca antes de hoy.
+ * - Vence a su inicio más su vigencia (y los días de una pausa suya, que en fila no puede tener), pero nunca antes de
+ *   su última clase reservada.
+ * Uno que espera a un paquete que no está en la lista no se toca. Vive aquí (y `fila.ts` la vuelve a exportar) para que
+ * la use la simulación de la lista de espera (`pickPackageAfterHolds`) sin importar la base.
+ */
+export function filaFechas(pkgs: PackageView[], today: string, bookedDates: Record<string, string[]>): { id: string; startsOn: string; expiresOn: string }[] {
+  const byId = new Map(pkgs.map((p) => [p.id, { ...p }]));
+  const out: { id: string; startsOn: string; expiresOn: string }[] = [];
+  const done = new Set<string>();
+  const visit = (id: string, path: Set<string>): void => {
+    const p = byId.get(id);
+    if (!p || done.has(id) || path.has(id)) return;
+    done.add(id);
+    if (!p.followsId || !enFila(p, today)) return;
+    const leader = byId.get(p.followsId);
+    if (!leader) return;
+    visit(leader.id, new Set([...path, id]));
+    const agotado = leader.classes !== null && leader.balance <= 0;
+    let start = agotado ? (leader.startsOn > today ? leader.startsOn : today) : addDays(leader.expiresOn, 1);
+    const dates = [...(bookedDates[p.id] ?? [])].sort();
+    if (dates.length > 0 && dates[0] < start) start = dates[0];
+    if (start < today) start = today;
+    let expires = addDays(start, p.validityDays + pausedDays(p));
+    const last = dates.at(-1);
+    if (last && last > expires) expires = last;
+    p.startsOn = start;
+    p.expiresOn = expires;
+    out.push({ id: p.id, startsOn: start, expiresOn: expires });
+  };
+  for (const p of pkgs) visit(p.id, new Set());
+  return out;
+}
+
+/**
  * Regla 7, con lo que ya tiene apartado: el paquete con el que tomaría una clase de `date` si antes tomara
  * cada lugar que se le ofreció en otras clases (`holdDates`, las fechas de esas clases en el orden en que empiezan).
  * Cada oferta se cuenta como una reserva: le resta una clase al paquete que usaría, o le gasta el día al Ilimitado.
- * Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay` por fecha.
- * No cambia lo que recibe.
+ * Después de cada una, la fila se acomoda con `filaFechas` (regla 1), como lo hace `acomodarFila` después de cada
+ * reserva: si a uno se le acaban las clases, los que esperan detrás (toda la fila, no solo el siguiente) se adelantan
+ * (revisión, menor 3). Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay`
+ * por fecha; `bookedDates`, las fechas de las clases reservadas de cada paquete en fila (`fechasEnFila`); cada oferta
+ * que tomaría un paquete en fila se le suma. No cambia lo que recibe.
  */
 export function pickPackageAfterHolds(
   packages: PackageView[],
@@ -101,14 +184,24 @@ export function pickPackageAfterHolds(
   usedByDate: Record<string, Record<string, number>>,
   holdDates: string[],
   rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  today: string,
+  bookedDates: Record<string, string[]> = {},
 ): PackageView | null {
   const pkgs = packages.map((p) => ({ ...p }));
   const used: Record<string, Record<string, number>> = Object.fromEntries(Object.entries(usedByDate).map(([d, u]) => [d, { ...u }]));
+  const booked: Record<string, string[]> = Object.fromEntries(Object.entries(bookedDates).map(([id, ds]) => [id, [...ds]]));
   for (const d of holdDates) {
     const p = pickPackage(pkgs, d, used[d] ?? {}, rules);
     if (!p) continue;
     if (p.classes === null) used[d] = { ...used[d], [p.id]: (used[d]?.[p.id] ?? 0) + 1 };
     else p.balance -= 1;
+    if (enFila(p, today)) (booked[p.id] ??= []).push(d);
+    for (const f of filaFechas(pkgs, today, booked)) {
+      const q = pkgs.find((x) => x.id === f.id);
+      if (!q) continue;
+      q.startsOn = f.startsOn;
+      q.expiresOn = f.expiresOn;
+    }
   }
   return pickPackage(pkgs, date, used[date] ?? {}, rules);
 }
@@ -160,13 +253,19 @@ export function suggestReformer(free: number[], timesUsed: Record<number, number
   return nearest(sorted.length > 0 ? sorted[Math.floor((sorted.length - 1) / 2)] : free[0]);
 }
 
-/** Regla 8: por qué no se puede pedir esta pausa, o null si sí se puede. Los días cuentan los dos extremos. */
+/**
+ * Regla 8: por qué no se puede pedir esta pausa, o null si sí se puede. Los días cuentan los dos extremos.
+ * `usada`: ese paquete ya tuvo una pausa aceptada, aunque la haya quitado (una por paquete, H1).
+ * `enFila`: el paquete espera en fila y todavía no empieza (regla 1).
+ */
 export function freezeProblem(
-  p: { pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean },
+  p: { pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean; usada: boolean; enFila: boolean },
   rules: Pick<BookingRules, 'pausaDiasMax'>,
 ): string | null {
   if (p.hasOpen) return 'Ya tienes una solicitud en revisión.';
+  if (p.usada) return 'Ya usaste la pausa de este paquete.';
   if (p.pkg.expiresOn < p.today) return 'Tu paquete ya venció, así que no se puede pausar.';
+  if (p.enFila) return 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.';
   if (p.from < p.pkg.startsOn) return 'Tu pausa tiene que empezar cuando ya empezó tu paquete.';
   if (p.to < p.from) return 'Revisa las fechas: el último día va después del primero.';
   if (p.from < p.today) return 'Elige fechas de hoy en adelante.';
@@ -179,15 +278,41 @@ export function freezeProblem(
 }
 
 /**
+ * «Quitar la pausa» (regla 8): lo que pasaría si la quita hoy. Si no ha empezado (o empieza hoy) se quita entera;
+ * si ya empezó, termina ayer y regresan los días de hoy al último. El vencimiento se recorre de regreso esos días.
+ * Si ya terminó, no regresa nada. Puro: lo usan `liftFreeze` y Mis clases (`venceSiQuita`), las dos con el mismo
+ * `tope` (`ultimaClaseEnPie`), para que la ventana diga la fecha que de verdad queda.
+ * El tope (decidido por el usuario el 2026-12-04): el vencimiento nuevo nunca queda antes de `tope`, la fecha de su
+ * última clase en pie con ese paquete, para que ninguna reservada quede después del vencimiento (como la fila, regla 1).
+ * Solo frena el regreso: nunca vence más tarde que con la pausa puesta. `dias` son los días de pausa que se quitan;
+ * con el tope el vencimiento puede regresar menos.
+ */
+export function liftPreview(
+  pkg: Pick<PackageView, 'expiresOn'>,
+  pause: { from: string; to: string },
+  today: string,
+  tope: string | null = null,
+): { newExpiry: string; dias: number; entera: boolean } {
+  const entera = pause.from >= today;
+  const dias = entera ? spanDays(pause.from, pause.to) : Math.max(0, spanDays(today, pause.to));
+  let newExpiry = addDays(pkg.expiresOn, -dias);
+  if (tope && tope > newExpiry) newExpiry = tope < pkg.expiresOn ? tope : pkg.expiresOn;
+  return { newExpiry, dias, entera };
+}
+
+/**
  * Regla 8, al aceptar: por qué ya no se puede aceptar esta pausa, o null. `span` es `effectiveSpan` (desde hoy si ya
  * empezó). La usan `resolveFreeze`, que la vuelve a revisar con la alumna bloqueada, y el panel, para decirlo antes.
+ * `usada`: el paquete ya tuvo una pausa aceptada, aunque la haya quitado (H1). `requestFreeze` ya no deja pedir otra;
+ * esto es la defensa para una solicitud que quedó en revisión de antes.
  */
 export function acceptProblem(
-  pkg: Pick<PackageView, 'expiresOn' | 'pauses'>,
+  pkg: Pick<PackageView, 'expiresOn' | 'pauses'> & { usada?: boolean },
   span: { from: string; to: string },
   today: string,
   rules: Pick<BookingRules, 'pausaDiasMax'>,
 ): string | null {
+  if (pkg.usada) return 'Ese paquete ya usó su pausa.';
   if (span.to < today) return 'Esas fechas ya pasaron.';
   if (span.from > pkg.expiresOn) return 'Ese paquete ya venció.';
   if (pausedDays(pkg) + spanDays(span.from, span.to) > rules.pausaDiasMax) return `Con esta pausa pasaría de ${rules.pausaDiasMax} días.`;

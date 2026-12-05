@@ -4,8 +4,10 @@ export { ready, revisarAccesibilidad, visit } from './helpers';
 
 /** La sesión de Sofía, que guarda alumna.setup.ts. */
 export const ALUMNA = 'tests/e2e/.auth/alumna.json';
+/** El puerto del servidor de pruebas: 3100, o el que dé E2E_PORT (cada sesión con navegador usa el suyo; ver README). */
+export const PUERTO = process.env.E2E_PORT ?? '3100';
 /** El panel, por su dirección (el baseURL de estos proyectos es la de la alumna). */
-export const PANEL_URL = 'http://localhost:3100';
+export const PANEL_URL = `http://localhost:${PUERTO}`;
 /** El código fijo del servidor de pruebas (ALUMNA_CODIGO_FIJO en playwright.config.ts). */
 export const CODIGO = '482917';
 export const SOFIA = 'sofia@prueba.mx';

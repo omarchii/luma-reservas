@@ -9,7 +9,7 @@ const pegadas = [
   { from: '2026-12-08', to: '2026-12-10' },
   { from: '2026-12-11', to: '2026-12-15' },
 ];
-const pkg: PackageView = { id: 'p1', classes: 8, balance: 5, startsOn: '2026-12-01', expiresOn: '2027-01-08', pauses: pegadas };
+const pkg: PackageView = { id: 'p1', classes: 8, balance: 5, startsOn: '2026-12-01', expiresOn: '2027-01-08', pauses: pegadas, followsId: null, validityDays: 38 };
 
 describe('dos pausas pegadas', () => {
   it('finDePausa encadena la que empieza el día siguiente, y no la que deja un día libre', () => {

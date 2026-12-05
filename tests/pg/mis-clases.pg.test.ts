@@ -4,7 +4,7 @@ import { booking, classSession, creditMovement, freezeRequest, studentPackage } 
 import { book } from '@/lib/booking/book';
 import { cancelBooking, changeReformer } from '@/lib/booking/cancel';
 import { ClassFullError, HOLDING, PlaceTakenError, balanceOf } from '@/lib/booking/core';
-import { requestFreeze, resolveFreeze, withdrawFreeze } from '@/lib/booking/freeze';
+import { liftFreeze, requestFreeze, resolveFreeze, withdrawFreeze } from '@/lib/booking/freeze';
 import { moveBooking } from '@/lib/booking/move';
 import { grantPackage } from '@/lib/booking/packages';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
@@ -274,5 +274,140 @@ describe('Mis clases, con Postgres real', () => {
     expect(await balanceOf(ctx.db, b.who.pkg)).toBe(12);
     expect(await estado(b.req.requestId)).toBe('aceptada');
     expect(await vencimiento(b.who.pkg)).toBe('2026-12-24');
+  });
+
+  it('quitar la pausa mientras reserva una clase de esos días: lo que pase primero manda', async () => {
+    const vencimiento = async (pkg: string) => (await ctx.db.select({ e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, pkg)))[0].e;
+    const enPausa = async (who: { id: string; pkg: string }, classId: string) => {
+      const [c] = await ctx.db.select({ d: classSession.localDate }).from(classSession).where(eq(classSession.id, classId));
+      const r = await requestFreeze(ctx.db, alumna(who.id), { studentId: who.id, packageId: who.pkg, fromDate: c.d, toDate: c.d, reason: 'viaje' }, NOW);
+      await resolveFreeze(ctx.db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+      return r.requestId;
+    };
+
+    // Quita primero: la clase ya no está en pausa y la reserva entra.
+    const a = await withPackage('A8');
+    const ca = await nextClass();
+    const ra = await enPausa(a, ca);
+    const r1 = await overlap<unknown>(
+      holdStudent(a.id),
+      [
+        () => liftFreeze(ctx.db, alumna(a.id), { studentId: a.id, requestId: ra }, NOW),
+        () => book(ctx.newDb(), alumna(a.id), { studentId: a.id, classId: ca }, NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(r1.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect(await vencimiento(a.pkg)).toBe('2026-12-23');
+    expect(await balanceOf(ctx.db, a.pkg)).toBe(11);
+
+    // Reserva primero: ese día sigue en pausa y no hay clase; después la pausa se quita.
+    const b = await withPackage('B8');
+    const cb = await nextClass();
+    const rb = await enPausa(b, cb);
+    const r2 = await overlap<unknown>(
+      holdStudent(b.id),
+      [
+        () => book(ctx.newDb(), alumna(b.id), { studentId: b.id, classId: cb }, NOW),
+        () => liftFreeze(ctx.db, alumna(b.id), { studentId: b.id, requestId: rb }, NOW),
+      ],
+      { inOrder: true },
+    );
+    expect(message(r2[0])).toBe('No te quedan clases para este día.');
+    expect(r2[1].status).toBe('fulfilled');
+    expect(await vencimiento(b.pkg)).toBe('2026-12-23');
+    expect(await balanceOf(ctx.db, b.pkg)).toBe(12);
+  });
+
+  it('quitar la pausa mientras reserva una clase después del vencimiento que quedaría: el tope ve la reserva o la reserva ve el vencimiento', async () => {
+    const vencimiento = async (pkg: string) => (await ctx.db.select({ e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, pkg)))[0].e;
+    // Vence el 23 de diciembre; la pausa del 18 al 20 lo recorre al 26. Al quitarla el 19 regresaría al 24.
+    const conPausa = async (name: string) => {
+      const who = await withPackage(name);
+      const r = await requestFreeze(ctx.db, alumna(who.id), { studentId: who.id, packageId: who.pkg, fromDate: '2026-12-18', toDate: '2026-12-20', reason: 'viaje' }, NOW);
+      await resolveFreeze(ctx.db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+      return { ...who, requestId: r.requestId };
+    };
+    const el19 = at('2026-12-19', '10:00');
+
+    // Reserva primero la clase del 25: al quitar la pausa, el tope la ve y vence el 25.
+    const a = await conPausa('A11');
+    const ca = await makeClass(ctx.db, studio, '2026-12-25', '19:00');
+    const r1 = await overlap<unknown>(
+      holdStudent(a.id),
+      [
+        () => book(ctx.newDb(), alumna(a.id), { studentId: a.id, classId: ca }, el19),
+        () => liftFreeze(ctx.db, alumna(a.id), { studentId: a.id, requestId: a.requestId }, el19),
+      ],
+      { inOrder: true },
+    );
+    expect(r1.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect((r1[1] as PromiseFulfilledResult<unknown>).value).toEqual({ newExpiry: '2026-12-25' });
+    expect(await vencimiento(a.pkg)).toBe('2026-12-25');
+
+    // Quita primero: vence el 24 y la clase del 25 ya queda fuera.
+    const b = await conPausa('B11');
+    const cb = await makeClass(ctx.db, studio, '2026-12-25', '20:00');
+    const r2 = await overlap<unknown>(
+      holdStudent(b.id),
+      [
+        () => liftFreeze(ctx.db, alumna(b.id), { studentId: b.id, requestId: b.requestId }, el19),
+        () => book(ctx.newDb(), alumna(b.id), { studentId: b.id, classId: cb }, el19),
+      ],
+      { inOrder: true },
+    );
+    expect(r2[0].status).toBe('fulfilled');
+    expect(r2[1].status).toBe('rejected');
+    expect(await vencimiento(b.pkg)).toBe('2026-12-24');
+    expect(await balanceOf(ctx.db, b.pkg)).toBe(12);
+  });
+
+  it('«Quitar la pausa» tocado dos veces a la vez, ya empezada: el vencimiento regresa una sola vez', async () => {
+    const a = await withPackage('A9');
+    const r = await requestFreeze(ctx.db, alumna(a.id), { studentId: a.id, packageId: a.pkg, fromDate: '2026-11-24', toDate: '2026-11-28', reason: 'viaje' }, NOW);
+    await resolveFreeze(ctx.db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    // Vence el 28 de diciembre. El 26 de noviembre la pausa ya empezó: regresan 3 días (26, 27 y 28).
+    const el26 = at('2026-11-26', '10:00');
+    const lift = (db: typeof ctx.db) => () => liftFreeze(db, alumna(a.id), { studentId: a.id, requestId: r.requestId }, el26);
+    const res = await overlap<unknown>(holdStudent(a.id), [lift(ctx.db), lift(ctx.newDb())]);
+    expect(res.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    expect(res.map(message).filter(Boolean)).toEqual(['Esa pausa ya no está en curso.']);
+    const [p] = await ctx.db.select({ e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, a.pkg));
+    expect(p.e).toBe('2026-12-25');
+    const [q] = await ctx.db.select().from(freezeRequest).where(eq(freezeRequest.id, r.requestId));
+    expect(q).toMatchObject({ status: 'aceptada', toDate: '2026-11-25', liftedAt: el26 });
+  });
+
+  it('dos reservas a la vez con la última clase del primero: una la toma, la otra usa el de la fila, que empieza hoy', async () => {
+    const id = await makeStudent(ctx.db, 'A10');
+    const a = await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '3' }, NOW);
+    const b = await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+    await book(ctx.db, alumna(id), { studentId: id, classId: await nextClass() }, NOW);
+    await book(ctx.db, alumna(id), { studentId: id, classId: await nextClass() }, NOW);
+    const [c1, c2] = [await nextClass(), await nextClass()];
+    const res = await overlap<{ packageId: string }>(holdStudent(id), [
+      () => book(ctx.db, alumna(id), { studentId: id, classId: c1 }, NOW),
+      () => book(ctx.newDb(), alumna(id), { studentId: id, classId: c2 }, NOW),
+    ]);
+    expect(res.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect(res.map((r) => (r.status === 'fulfilled' ? r.value.packageId : null)).sort()).toEqual([a, b].sort());
+    expect(await balanceOf(ctx.db, a)).toBe(0);
+    expect(await balanceOf(ctx.db, b)).toBe(11);
+    const [p] = await ctx.db.select({ s: studentPackage.startsOn, e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, b));
+    expect(p).toEqual({ s: '2026-11-23', e: '2026-12-23' });
+  });
+
+  it('dar un paquete mientras reserva la última clase del que tiene: de cualquier forma, el nuevo empieza hoy', async () => {
+    const id = await makeStudent(ctx.db, 'B10');
+    await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: 'muestra' }, NOW);
+    const cls = await nextClass();
+    const res = await overlap<unknown>(holdStudent(id), [
+      () => book(ctx.db, alumna(id), { studentId: id, classId: cls }, NOW),
+      () => grantPackage(ctx.newDb(), SISTEMA, { studentId: id, typeKey: '12' }, NOW),
+    ]);
+    expect(res.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    const nuevo = res[1].status === 'fulfilled' ? (res[1].value as string) : '';
+    const [p] = await ctx.db.select({ s: studentPackage.startsOn, e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, nuevo));
+    expect(p).toEqual({ s: '2026-11-23', e: '2026-12-23' });
   });
 });

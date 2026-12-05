@@ -2,8 +2,8 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
-import { HOLDING, USES_DAY, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
-import { bookingWindow, coversDate, pickPackage, suggestReformer, type PackageView } from '@/lib/booking/decide';
+import { HOLDING, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
+import { bookingWindow, coversDate, pickPackage, suggestReformer, usesDay, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -126,7 +126,8 @@ const lasDe = (verbo: string, times: string[]) =>
  * empieza después.
  *
  * Para la frase del Ilimitado (lectura 27), las horas («08:00») de sus clases de ese día con un Ilimitado: las que
- * siguen en pie (`mismoDia`) y las que canceló tarde (`canceladasTarde`), que también gastan el día (`USES_DAY`).
+ * siguen en pie (`mismoDia`) y las que canceló tarde (`canceladasTarde`), que gastan el día si el ajuste
+ * `ilimitadoTardeGastaDia` está encendido (`usesDay`, H9).
  */
 export function creditFor(
   pkgs: PackageView[],
@@ -261,7 +262,7 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
 
   const [coach] = await coachViews(db, [cls.coachId], opts.storage);
   const pkgs = await loadPackages(db, studentId);
-  const used = await usedThatDay(db, studentId, cls.localDate);
+  const used = await usedThatDay(db, studentId, cls.localDate, rules);
   let credit = creditFor(pkgs, cls.localDate, used, rules, today);
   if (credit.kind === 'sin' && credit.reason === 'ilimitado_dia') {
     // Las horas de sus clases de ese día con un Ilimitado, las mismas que cuenta el tope (`unlimitedUsed` sobre
@@ -271,7 +272,7 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
       .select({ startsAt: classSession.startsAt, status: booking.status })
       .from(booking)
       .innerJoin(classSession, eq(classSession.id, booking.classId))
-      .where(and(eq(booking.studentId, studentId), eq(classSession.localDate, cls.localDate), inArray(booking.status, USES_DAY), inArray(booking.packageId, ilimitados)));
+      .where(and(eq(booking.studentId, studentId), eq(classSession.localDate, cls.localDate), inArray(booking.status, usesDay(rules)), inArray(booking.packageId, ilimitados)));
     const horas = (enPie: boolean) => rows.filter((r) => HOLDING.includes(r.status) === enPie).map((r) => studioTime(r.startsAt));
     credit = creditFor(pkgs, cls.localDate, used, rules, today, { mismoDia: horas(true), canceladasTarde: horas(false) });
   }

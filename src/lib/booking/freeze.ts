@@ -1,10 +1,11 @@
-import { and, eq, gt, gte, inArray, lte } from 'drizzle-orm';
-import type { Db, Tx } from '@/db';
+import { and, eq, gt, gte, inArray, lte, max } from 'drizzle-orm';
+import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
-import { REASON_NOTE_MAX, acceptProblem, freezeProblem, pausedDays, spanDays } from './decide';
+import { HOLDING, addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, type BookingActor, type StudioActor } from './core';
+import { REASON_NOTE_MAX, acceptProblem, freezeProblem, liftPreview, pausedDays, spanDays } from './decide';
+import { acomodarFila, enFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers } from './offers';
 import { getBookingRules } from './rules';
@@ -57,7 +58,17 @@ export async function requestFreeze(
       .select({ id: freezeRequest.id })
       .from(freezeRequest)
       .where(and(eq(freezeRequest.packageId, pkg.id), eq(freezeRequest.status, 'en_revision')));
-    const problem = freezeProblem({ pkg, from: input.fromDate, to: input.toDate, today: studioDate(now), usedDays: pausedDays(pkg), hasOpen: open.length > 0 }, rules);
+    // Una por paquete (H1): una aceptada la gasta aunque la haya quitado; retirada o no aceptada, no.
+    const used = await tx
+      .select({ id: freezeRequest.id })
+      .from(freezeRequest)
+      .where(and(eq(freezeRequest.packageId, pkg.id), inArray(freezeRequest.status, ['aceptada', 'quitada'])))
+      .limit(1);
+    const today = studioDate(now);
+    const problem = freezeProblem(
+      { pkg, from: input.fromDate, to: input.toDate, today, usedDays: pausedDays(pkg), hasOpen: open.length > 0, usada: used.length > 0, enFila: enFila(pkg, today) },
+      rules,
+    );
     if (problem) throw new UserFacingError(problem);
     const [row] = await tx
       .insert(freezeRequest)
@@ -82,6 +93,70 @@ export async function withdrawFreeze(db: Db, actor: BookingActor, input: { stude
       : [];
     if (!req || req.status !== 'en_revision') throw new UserFacingError(NOT_IN_REVIEW);
     await tx.update(freezeRequest).set({ status: 'retirada', decidedAt: now }).where(eq(freezeRequest.id, req.id));
+  });
+}
+
+const NOT_LIFTABLE = 'Esa pausa ya no está en curso.';
+
+/**
+ * El tope de «Quitar la pausa» (decidido por el usuario el 2026-12-04): la fecha de la última clase en pie de ese
+ * paquete, o null. En pie = `HOLDING` (reservada, tomada o falta), como `fechasEnFila`: las canceladas (a tiempo, tarde
+ * o por el estudio) no cuentan. Las tomadas y las faltas son de hoy o de antes y el vencimiento que queda nunca es antes
+ * de hoy, así que no lo mueven; se cuentan para que valga lo mismo que la fila. La usan `liftFreeze` (con la alumna
+ * bloqueada) y Mis clases (`venceSiQuita`), para que la ventana diga la misma fecha que se guarda.
+ */
+export async function ultimaClaseEnPie(db: DbOrTx, packageId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ last: max(classSession.localDate) })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(and(eq(booking.packageId, packageId), inArray(booking.status, HOLDING)));
+  return row?.last ?? null;
+}
+
+/**
+ * «Quitar la pausa» (regla 8): la alumna dueña (o el equipo) quita una pausa aceptada que todavía no termina.
+ * Si no ha empezado (o empieza hoy) se quita entera y queda `quitada`; si ya empezó, sigue `aceptada` y termina ayer.
+ * El vencimiento regresa los días que no usó (`liftPreview`), pero nunca antes de su última clase en pie con ese paquete
+ * (el tope, decidido por el usuario el 2026-12-04): ninguna reservada queda fuera. Cuenta como usada (H1). Las clases que canceló la pausa
+ * no vuelven solas, y no deja aviso en la bandeja: lo hizo ella. Con la alumna bloqueada: tocar dos veces la mueve una vez.
+ * El paquete que espera en fila detrás se adelanta con el vencimiento (regla 1).
+ */
+export async function liftFreeze(db: Db, actor: BookingActor, input: { studentId: string; requestId: string }, now: Date): Promise<{ newExpiry: string }> {
+  assertActsFor(actor, input.studentId, NOT_LIFTABLE);
+  const today = studioDate(now);
+  return inBookingTx(db, async (tx) => {
+    await lockStudent(tx, input.studentId);
+    // Solo lo que usa: el texto de «Otro» (`reasonNote`) puede traer algo de salud y aquí no hace falta.
+    const [req] = isUuid(input.requestId)
+      ? await tx
+          .select({
+            id: freezeRequest.id,
+            packageId: freezeRequest.packageId,
+            status: freezeRequest.status,
+            fromDate: freezeRequest.fromDate,
+            toDate: freezeRequest.toDate,
+            liftedAt: freezeRequest.liftedAt,
+          })
+          .from(freezeRequest)
+          .where(and(eq(freezeRequest.id, input.requestId), eq(freezeRequest.studentId, input.studentId)))
+          .for('no key update')
+      : [];
+    // Ya quitada (entera o la segunda vez que toca), todavía en revisión o ya terminada: no hay nada que quitar.
+    if (!req || req.status !== 'aceptada' || req.liftedAt || req.toDate < today) throw new UserFacingError(NOT_LIFTABLE);
+    const pkg = (await loadPackages(tx, input.studentId)).find((p) => p.id === req.packageId);
+    if (!pkg) throw new UserFacingError(NOT_LIFTABLE);
+    // Con la alumna bloqueada: una reserva que entra a la vez ya está (cuenta para el tope) o espera a que esto termine.
+    const tope = await ultimaClaseEnPie(tx, pkg.id);
+    const { newExpiry, entera } = liftPreview(pkg, { from: req.fromDate, to: req.toDate }, today, tope);
+    await tx.update(studentPackage).set({ expiresOn: newExpiry }).where(eq(studentPackage.id, pkg.id));
+    await tx
+      .update(freezeRequest)
+      .set(entera ? { status: 'quitada', liftedAt: now } : { toDate: addDays(today, -1), liftedAt: now })
+      .where(eq(freezeRequest.id, req.id));
+    // Regla 1: el vencimiento regresó; el de la fila se adelanta con él (nunca antes de sus clases reservadas).
+    await acomodarFila(tx, input.studentId, today);
+    return { newExpiry };
   });
 }
 
@@ -118,8 +193,9 @@ class LockSetChanged extends Error {
 
 /**
  * El equipo acepta o no una pausa (2B; en el 2a, las pruebas).
- * Al aceptarse: el vencimiento se recorre esos días, las reservas de este paquete en esas fechas regresan,
- * la alumna sale de las listas de espera de esos días y cada lugar que deja se ofrece a su fila.
+ * Al aceptarse: el vencimiento se recorre esos días (y con él, el paquete que espera en fila detrás, regla 1), las
+ * reservas de este paquete en esas fechas regresan, la alumna sale de las listas de espera de esos días y cada lugar
+ * que deja se ofrece a su fila.
  * Si la pausa ya empezó, cuenta desde hoy (`effectiveSpan`); si ya pasó entera, no se acepta.
  * Solo el equipo o el sistema: una alumna nunca resuelve una pausa, ni la suya.
  */
@@ -152,8 +228,13 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
 
     const pkg = (await loadPackages(tx, req.studentId)).find((p) => p.id === req.packageId);
     if (!pkg) throw new UserFacingError('No encontramos ese paquete.');
-    // Se revisa otra vez lo que pudo cambiar desde que la pidió (lo mismo que ve el panel: `acceptProblem`).
-    const problem = acceptProblem(pkg, span, today, rules);
+    // Se revisa otra vez lo que pudo cambiar desde que la pidió (lo mismo que ve el panel: `acceptProblem`), con H1.
+    const used = await tx
+      .select({ id: freezeRequest.id })
+      .from(freezeRequest)
+      .where(and(eq(freezeRequest.packageId, pkg.id), inArray(freezeRequest.status, ['aceptada', 'quitada'])))
+      .limit(1);
+    const problem = acceptProblem({ ...pkg, usada: used.length > 0 }, span, today, rules);
     if (problem) throw new UserFacingError(problem);
     const days = spanDays(span.from, span.to);
 
@@ -194,6 +275,8 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
           ),
         );
     }
+    // Regla 1: el vencimiento se recorrió; el que espera en fila detrás se recorre con él.
+    await acomodarFila(tx, req.studentId, today);
     // En cada clase bloqueada se vencen primero las ofertas que ya pasaron de su hora, aunque el reloj no haya pasado.
     for (const cls of classes.values()) await expireDueOffers(tx, cls, rules, now);
     // Cada lugar que deja se ofrece a su fila (regla 7). Donde solo esperaba no suelta nada: por turnos se reintenta,

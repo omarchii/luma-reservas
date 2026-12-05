@@ -81,7 +81,7 @@ async function ofertaDe(db: DbOrTx, studentId: string, p: { date: string; reform
     reformer: p.reformer,
     expiresAt: p.expiresAt.toISOString(),
     hasta: timeLabel(studioTime(p.expiresAt)),
-    ...ofertaCosto(pkgs, p.date, await usedThatDay(db, studentId, p.date), rules, today),
+    ...ofertaCosto(pkgs, p.date, await usedThatDay(db, studentId, p.date, rules), rules, today),
     // `offerFreePlaces` escribe las dos horas juntas; sin `offeredAt` (no debería pasar), la regla de hoy.
     totalSeg: p.offeredAt ? Math.round((p.expiresAt.getTime() - p.offeredAt.getTime()) / 1000) : rules.esperaMinutosOferta * 60,
   };

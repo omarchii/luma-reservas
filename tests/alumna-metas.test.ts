@@ -31,9 +31,29 @@ describe('la meta que falta celebrar', () => {
     const cls = await makeClass(db, studio, '2026-11-23', '18:00');
     await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
     await closeFinishedClasses(db, at('2026-11-23', '19:00'));
-    expect(await pendingGoal(db, sofia)).toEqual({ n: 1, siguiente: 10, desde: '2026-11-23', nombre: 'Sofía' });
+    expect(await pendingGoal(db, sofia)).toEqual({
+      n: 1,
+      siguiente: 10,
+      desde: '2026-11-23',
+      nombre: 'Sofía',
+      clase: { date: '2026-11-23', coachId: studio.coachId, coachName: expect.any(String) },
+    });
     await markGoalSeen(db, sofia, { n: 1 });
     expect(await pendingGoal(db, sofia)).toBeNull();
+  });
+
+  it('la clase de la meta es la n-ésima tomada; si ya no hay tantas, ninguna (H12)', async () => {
+    // Dos clases que todavía se pueden reservar con `NOW` (23 de noviembre, 10:00): la del 23 a las 7 ya empezó (revisión B1).
+    for (const date of ['2026-11-24', '2026-11-25']) {
+      const cls = await makeClass(db, studio, date, '07:00');
+      await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    }
+    await closeFinishedClasses(db, at('2026-11-25', '09:00'));
+    // El reloj dejó «meta:1»; una meta 2 inventada a mano para probar la segunda.
+    await notifyStudent(db, sofia, notices.meta(2, 10));
+    expect((await pendingGoal(db, sofia))?.clase?.date).toBe('2026-11-25');
+    await notifyStudent(db, sofia, notices.meta(5, 10));
+    expect((await pendingGoal(db, sofia))?.clase).toBeNull();
   });
 
   it('si logró dos de golpe, se celebra la más alta', async () => {
