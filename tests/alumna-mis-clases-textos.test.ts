@@ -22,6 +22,7 @@ import {
   pausaResumen,
   pausaTextos,
   porVencerTexto,
+  quitarFechaCambio,
   quitarTextos,
   quitarToast,
   regresanTexto,
@@ -229,6 +230,8 @@ describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {
     // Antes de que empiece: sus días todavía no se detienen, solo regresa su vencimiento (revisión C3).
     expect(quitarTextos('2026-12-30', true)).toMatchObject({ eyebrow: 'Pausa aceptada', texto: 'Tu paquete vuelve a vencer el 30 de diciembre.' });
     expect(quitarToast('2027-01-03')).toBe('Listo: quitaste la pausa. Tu paquete vence el 3 de enero.');
+    // La fecha cambió desde que abrió la ventana (reservó en otra pestaña): la ventana sigue abierta con la nueva.
+    expect(quitarFechaCambio('2026-12-14')).toBe('La fecha cambió: tu paquete vencerá el 14 de diciembre.');
     expect(RETIRADA_TOAST).toBe('Retiraste tu solicitud. Tu paquete sigue igual.');
   });
 });

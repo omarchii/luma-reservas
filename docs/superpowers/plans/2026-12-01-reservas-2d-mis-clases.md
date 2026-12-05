@@ -49,6 +49,11 @@
 | 24 Lecturas y textos de Mis clases | Hecha y revisada; arreglos de la revisión | `0c1d9c8`, `b085c79` |
 | 25 Revisión del servidor (18 a 24) | Hecha (2026-12-04): la lista de control completa en verde, sin críticos; el caso que quedó abierto (quitar la pausa con una clase después) lo decidió el usuario y está hecho (abajo) | `592441b`, `b0bfd1e` |
 | Unir el 2c (16 a 27) y traerlo | Hecho: el 2c se unió a reservas-2 en `b248a9e` y se trajo aquí (2026-12-04), con tres pruebas del 2c al día con la fila y la pausa única | `7d00d6f` |
+| Casos de Fable (2d) y avisos de la regla 1 | Hechos (2026-12-04): «tiene otro detrás» cuenta solo uno que todavía le sirve (`haySiguiente`: «Tu paquete vence» y «Vence en…»); «Te quedan pocas clases» cuenta la suma de todos sus paquetes vigentes, con la clave de su último paquete y nunca con un Ilimitado vigente (`pocasQuedan`, decidido por el usuario el 2026-12-04, duda 4 de Fable). Revisión del 2026-12-04: la clave es la del último paquete de clases vigente aunque ya no tenga clases (antes, solo entre los que tenían, y al gastarse el de la fila regresaba a la de uno ya avisado); por eso, si recupera clases y la suma vuelve a bajar sin un paquete nuevo, no se repite. Con la misma revisión, anotarse en la lista de espera en un día de pausa da la frase de la pausa (`anotarme` y «no se puede anotar» de `loadEspera`) y el comentario de `insertBooking` dice la regla de la suma | `1529e04`, `3a31da3`, `c2e6c45`, este commit |
+| Duda 2 de Fable: paquete nuevo con el suyo en pausa | Decidido por el usuario el 2026-12-04: el nuevo sigue esperando en fila al pausado (regla 1); solo cambia lo que se le dice. Si la pausa es lo que le impide ese día, se dice la pausa: Elegir lugar ya lo hacía (`creditFor`); ahora también Reservar con la página abierta de antes (la frase de la pausa en vez de «No te quedan clases para este día.», `reservar.ts`) y Cambiar de clase («Esa clase queda fuera de tu paquete: ese día está en pausa.» también con otro en fila, `fueraDelPaquete`). Sin textos nuevos. «Para anotarte necesitas tener una clase disponible para ese día.» de la lista de espera se queda igual para todo motivo | `f987889` |
+| Duda 3 de Fable: el estudio cancela una clase que ella canceló tarde | Decidido por el usuario el 2026-12-04: se le regresa lo que le costó. `cancelClass` toma también las `cancelada_tarde` de esa clase (con la clase bloqueada y la reserva `for no key update`, como las en pie), las deja en `cancelada` (la hora en que ella la canceló se queda) y pone su `clase_cancelada` +1 (0 en el Ilimitado); así `usedThatDay`, el saldo, `hasTakenClass`, el cierre de «Ver movimientos» y las invariantes la dejan de ver gastada. Con clases regresa al paquete aunque ya haya vencido o esté en pausa (el saldo es siempre sus clases menos las gastadas); se acomoda su fila como a las demás. Aviso `notices.claseCanceladaTarde`: el mismo tipo (`clase_cancelada`: correo siempre y app, vigente hasta que acaba la clase), título «El estudio canceló tu clase», destino `/mis-clases` y clave `cancelada:<reserva>` que `claseCancelada`; texto decidido por el usuario, con el día con su nombre y la hora («del jueves 3 a las 8:00 AM», sin el mes: una cancelada tarde es de las próximas horas). Con Ilimitado y `ilimitadoTardeGastaDia` apagado no hay aviso (no le costó nada). En «Ver movimientos» sale «El estudio canceló una clase · … · regresó a tu paquete» (en tierra, +1) arriba de «Cancelaste tarde · … · esa clase no regresa». `returned` cuenta también estas. Después (corrección de las dos pruebas que fallaban): `cancelClass` bloquea a sus alumnas (por id) antes de tocar sus reservas, no al final; antes solo las esperaba con el candado de llave compartida del aviso, que no choca con `lockStudent`, así que reservar otra ese día podía leer el día todavía gastado mientras el estudio cancelaba. No era un error de saldos ni del tope del día (cualquiera de los dos órdenes da lo mismo que hacerlas una tras otra), pero ahora el orden es el de siempre (clases, luego alumnas, luego escribir) y las carreras con Postgres real lo piden exacto (también G4, que aceptaba dos fechas). La prueba de la fila sin empate de vencimientos (`930368f`). Revisión del 2026-12-05 (M2, decidido por el usuario): si volvió a reservar la misma clase, un solo aviso, el de siempre; lo de la cancelada tarde se regresa igual, sin otro aviso | `edca04c`, `930368f`, este commit |
+| Desempate de la regla 1 (revisión del 2026-12-05) | Decidido por el usuario el 2026-12-05: si dos paquetes vencen el mismo día, el Ilimitado primero (se queda: no gasta clases y la del otro le sirve ese mismo día; nunca contradice «el más viejo» en un caso real, porque usar el Ilimitado no hace perder nada) y luego el más viejo: el que el otro espera en fila (también más atrás, siguiendo `followsId` entre todos sus paquetes), si no el que empezó antes, si no el que se dio antes (`grantedAt`, de `student_package.created_at` en `loadPackages`, opcional en `PackageView`, sin migración); el id solo al final. `ordenRegla1(pkgs)` lo usan `pickPackage` y `paquetesVigentes`; la clave de «Te quedan pocas clases» es el último en ese orden. `ultimoDeLaFila` y el orden de Paquetes (`tu-paquete.ts`, que ya desempata por inicio) no cambian. Pruebas puras y la de la muestra (casos de Fable) (`1202a48`). Revisión siguiente (2026-12-05): la clave de «Te quedan pocas clases» es el paquete de clases vigente que se le dio al último (`grantedAt`), no el que vence al último: uno nuevo de vigencia corta que vence antes que uno viejo ya gastado vuelve a avisar (I1); un solo aviso por alumna y clase aunque la haya cancelado tarde dos veces, y las dos regresan (N1); `ultimoDeLaFila` también desempata con el orden de la regla 1, al revés: el paquete nuevo sigue al más nuevo (N3) | `1202a48`, este commit |
+| 29 La pausa mueve la fila (duda 1 de Fable) | Decidido por el usuario el 2026-12-04 («si se mueve una se mueve la otra»; la tarea 29 trae la regla, las orillas y cómo). `resolveFreeze` cancela las reservas de los días de la pausa con cualquier paquete (cada una regresa al suyo) y llama `pasarAlDeAdelante` (`fila.ts`): de adelante hacia atrás, acomoda la fila y pasa al de adelante cada reserva del de la fila que cae en el vencimiento nuevo de ese, si la puede tomar (`pickPackage` con `among`; el tope del Ilimitado cuenta todos): el de la fila +1 `pausa`, el de adelante −1 `reserva`, la reserva cambia de `packageId` (solo si sigue `reservada` y con el de la fila). Si ninguno puede, se queda y la fila lo jala, como antes. Bloquea también las clases de las reservas en fila (`reservasEnFila`) y las revisa con la alumna bloqueada (`LockSetChanged`). «Ver movimientos»: «Tu pausa pasó una clase a este paquete» (el `reserva` que no es el primero de su reserva) y «Tu pausa pasó una clase a tu otro paquete» (el `pausa` de una reserva que ya es de otro, en tierra); el cierre de un paquete terminado ya no cuenta una clase que pasó a otro. Congelar: lo que regresaría y lo que regresó cuentan cualquier paquete. La duda 1 es prueba; cuatro pruebas que suponían la regla vieja se reescribieron (tres de `booking-fila` y una de `booking-move`: la clase que adelanta al de la fila ahora es una que el Ilimitado de adelante no puede tomar ese día) y la carrera G5 con Postgres real (reservar primero: la pausa ahora cancela esa clase). Pruebas nuevas en `tests/booking-pausa-fila.test.ts` y, con Postgres real, `tests/pg/pausa-fila.pg.test.ts` (aceptar contra reservar, cambiar de clase y que el estudio cancele, en los dos órdenes). Al cerrar: `tsc` limpio, lint sin errores (los 30 avisos de siempre), `P test` 167 archivos y 2234 pruebas, `test:pg` 8 y 54; fallan dos que vienen de la duda 3 (`edca04c`) y no tocan esto: «con clases y uno en fila: la que canceló tarde era su última…» (`casos-fable-2d`) depende del azar, porque A y B vencen el mismo día y la regla 1 desempata por id; y la carrera «Ilimitado: el estudio cancela la clase que canceló tarde…» (`casos-fable-2d.pg`) falla también sin estos cambios: `cancelClass` espera a la alumna con un candado de llave compartida (el aviso) que no choca con el de `book`, así que `book` no espera a que el estudio termine Confirmado por el usuario el 2026-12-05 (revisión, M4): las reservas de los días de la pausa se cancelan con cualquier paquete, también con un segundo que ya corre junto al primero. | `c6e3244`, `799845d` |
 | 26 a 28 H3, errores con aire, copo | Por hacer después de unir el 2c | — |
 | 12 a 17 Pantallas | Pasos escritos el 2026-12-04 con el dibujo; por hacer (Sonnet en medium) | — |
 
@@ -104,13 +109,24 @@ Lo que cambió respecto al texto de las tareas (además de «Cambios al acuerdo�
 
 **Spec 2A al día con la semana del horario:** la semana va por páginas de 7 días desde hoy («Del 4 al 10»), no de lunes a sábado (lectura 29); quedó escrito al traer `reservas-2` en `7d00d6f`.
 
-Menor, de la revisión del tope (sin hacer, para notar): una oferta de la lista de espera abierta para una clase después del vencimiento con tope no se vuelve a revisar al quitar la pausa; al aceptarla le sale «sin clase» y el lugar pasa a la siguiente. Ya pasaba antes del tope. La ventana de H6 puede enseñar una fecha que cambia si reserva en otra pestaña antes de confirmar; el aviso de «Listo» dice la que se guardó.
+Menor, de la revisión del tope: una oferta de la lista de espera abierta para una clase después del vencimiento con tope no se volvía a revisar al quitar la pausa; al aceptarla le salía «sin clase» y el lugar pasaba a la siguiente. La ventana de H6 podía enseñar una fecha que cambia si reserva en otra pestaña antes de confirmar. **Las dos, decididas por el usuario el 2026-12-04 y hechas** (este commit, sobre `b0bfd1e`):
+
+- **El tope también cuenta el lugar que le aparta la lista de espera.** `topeAlQuitar` (antes `ultimaClaseEnPie`) suma las ofertas `ofrecida` que no han vencido a la hora `now` (la misma cuenta que `couldTake` y `acceptOffer`). Una oferta no guarda paquete: se le cuenta al que le toca con el reparto de la lista de espera (`apartadosPorPaquete`, que comparte el reparto con `pickPackageAfterHolds`), con los paquetes como están, todavía en pausa. Así, después de quitarla, la puede tomar con ese paquete; si la deja pasar, se queda con esos días. Una oferta vencida no cuenta y la que se le cuenta a otro paquete no lo mueve. `venceSiQuita` usa el mismo cargador.
+- **La fecha que vio se revisa antes de quitarla.** `liftFreeze` recibe `expectedExpiry` (opcional; el equipo no lo manda) y, con la alumna bloqueada, si ya no es la que quedaría no quita nada y devuelve `{ ok: false, reason: 'fecha_cambio', newExpiry }`; si sí, `{ ok: true, newExpiry }`. `quitarPausa` y `quitarPausaAction` lo pasan (la acción solo llama `refresh()` si se quitó). Texto: `quitarFechaCambio(newExpiry)`, «La fecha cambió: tu paquete vencerá el 14 de diciembre.». La ventana de la tarea 12 (paso 10) ya lo usa.
+
+Lo menor de la revisión de `7ce8f6d` (aprobada), **decidido por el usuario el 2026-12-04 y hecho** (este commit):
+
+- **La carrera con una oferta que llega a la vez.** `couldTake` lee los paquetes sin bloquear a la alumna: una oferta que se hacía mientras se quitaba la pausa, ya leído el tope, se decidía con el vencimiento de la pausa y después daba «sin clase». Ahora `liftFreeze` bloquea antes, como `resolveFreeze`, las clases donde espera o tiene un lugar apartado (`clasesEnEspera`, de las que todavía no empiezan); después de bloquear a la alumna vuelve a leerlas y, si apareció una en una clase sin bloquear, `LockSetChanged` y `inBookingTx` vuelve a empezar. Orden: clases → alumna. Prueba con Postgres real que falla sin los bloqueos (determinista: otra conexión detiene la quita al guardar el vencimiento mientras otra alumna cancela en esa clase) y prueba del reintento.
+- **Ofertas que se le cuentan al de la fila detrás.** Con la fila recorrida al quitar la pausa, el de la fila podía dejar de cubrir su lugar apartado (el caso de la revisión: abreDias 60, el lugar del 15 de enero de B). `topeFila` (puro, en `decide.ts`) da el vencimiento más temprano de A con el que `filaFechas`, con las mismas clases reservadas que usa `acomodarFila`, sigue cubriendo cada lugar apartado a un paquete detrás de A (directo o por `followsId`); prueba día por día hacia atrás desde el vencimiento con la pausa. En el caso de la revisión A vence el 15 y B va del 16 de diciembre al 15 de enero. Las clases reservadas de la fila no hacían falta: `filaFechas` ya las cubre (empieza a más tardar en la primera y vence a lo menos en la última).
+- **Pruebas que faltaban:** `fecha_cambio` porque la oferta venció entre la ventana (8:10, el 14) y el botón (8:35, el 12; con el 12, se quita), y el reparto de ofertas con un Ilimitado (puro y con la base).
+- **`topeFila` ya no es todo o nada** (revisión de `738aae0`, decidido por el usuario el 2026-12-04, hecho en el commit que sigue a `738aae0`): un lugar que la fila no cubre ni con la pausa puesta se deja fuera y los demás conservan su tope.
+- **`expectedExpiry` se valida** en `quitarSchema` como fecha real (`isRealDate`); si no, el mismo «No encontramos esa solicitud.», sin repetir lo que llegó.
 
 Menores que quedan (para la fidelidad de la 17 o para el usuario):
 
 - Una pausa que empieza hoy y se quita ese día queda `quitada` y Congelar dice «Quitaste su pausa antes de que empezara.», aunque ese día ya decía «En pausa» y canceló sus clases de hoy.
 - `porVencerTexto` trae «Vence hoy» y «Vence mañana», que no están dibujados; `porVencer` sale también durante una pausa en curso.
-- Con una pausa del primero que alcanza al de la fila (C6), ella puede reservar con el de la fila dentro de los días de la pausa.
+- ~~Con una pausa del primero que alcanza al de la fila (C6), ella puede reservar con el de la fila dentro de los días de la pausa.~~ Resuelto en la tarea 29 (2026-12-04): el de la fila se recorre con la pausa.
 - `insertBooking` no manda «Te quedan pocas clases» con motivo `cambio`, aunque el cambio ya puede restarle a otro paquete.
 - `cambioPaqueteTexto('otro')` = «Se toma de tu otro paquete.»: con tres paquetes queda ambiguo.
 - `ClaseDeMeta.coachName` es el nombre completo y `selloTexto` espera el corto: la pantalla (15) lo pasa por `coachViews`.
@@ -298,8 +314,8 @@ Lo que el 2e, el 2f, el 3 y el panel toman de aquí. No se renombra sin avisar.
 | `Meta.clase`, `Celebracion.clase`, tipo `ClaseDeMeta` | `src/lib/alumna/camino.ts`, `metas.ts` (tarea 23) | La clase de cada sello y de la meta (H11, H12). |
 | `quitarPausa`, `Pausa` con `'usada'` (y su `quitada: boolean`), `sigue` y `venceSiQuita`; `PaqueteCongelable` con `usada` y `enFila` | `src/lib/alumna/congelar.ts` (tarea 19) | Quitar la pausa y sus estados. `quitada`: la quitó antes de que empezara (revisión C10). |
 | `MiPaquete.pausaUsada` (`{ from, to, quitada }`), `enFila`, `porVencer`; `MiClase.ilimitado`; `MisClases.vencio` y `reglas` con `cancelarHoras`, `ilimitadoTardeGastaDia`, `venceAvisoDias` e `ilimitadoPorDia` | `src/lib/alumna/mis-clases.ts` (tarea 24) | Lo que leen las pantallas. |
-| `cancelDialog(kind, ilimitado, tardeGasta, cancelarHoras, date, today)` (con `icono`), `CANCEL_YA_TARDE`, `pausaTextos(p, today)`, `pausaAceptadaTexto`, `usadaTexto`, `quitarTextos(venceSiQuita, sinEmpezar)`, `quitarToast`, `RETIRADA_TOAST`, `cambioGanadoTexto` (`{ aviso, boton }`), `cambioLlenaTexto`, `cambioErrorTexto`, `cambioPaqueteTexto`, `cambioToast(c, today, paquete)`, `filaTexto` (`{ titulo, detalle }`), `caminoFaltaTexto(faltan, siguiente, ultima)`, `porVencerTexto`, `vencioTexto`, `topePausaTexto`, `vencePausaTexto`, `diasPausaTexto`, `venceriaTexto`, `regresanTexto`, `selloTexto` | `src/lib/alumna/mis-clases-textos.ts` (tareas 23 y 24) | Los textos nuevos del dibujo y de las respuestas del usuario a la revisión. Las pantallas no los repiten. |
-| `quitarPausaAction({ requestId })` | `src/app/alumna/_acciones/mis-clases.ts` | Quitar la pausa. |
+| `cancelDialog(kind, ilimitado, tardeGasta, cancelarHoras, date, today)` (con `icono`), `CANCEL_YA_TARDE`, `pausaTextos(p, today)`, `pausaAceptadaTexto`, `usadaTexto`, `quitarTextos(venceSiQuita, sinEmpezar)`, `quitarToast`, `quitarFechaCambio(newExpiry)`, `RETIRADA_TOAST`, `cambioGanadoTexto` (`{ aviso, boton }`), `cambioLlenaTexto`, `cambioErrorTexto`, `cambioPaqueteTexto`, `cambioToast(c, today, paquete)`, `filaTexto` (`{ titulo, detalle }`), `caminoFaltaTexto(faltan, siguiente, ultima)`, `porVencerTexto`, `vencioTexto`, `topePausaTexto`, `vencePausaTexto`, `diasPausaTexto`, `venceriaTexto`, `regresanTexto`, `selloTexto` | `src/lib/alumna/mis-clases-textos.ts` (tareas 23 y 24) | Los textos nuevos del dibujo y de las respuestas del usuario a la revisión. Las pantallas no los repiten. |
+| `quitarPausaAction({ requestId, expectedExpiry })` → `LiftResult` (`{ ok: true; newExpiry }` o `{ ok: false; reason: 'fecha_cambio'; newExpiry }`) | `src/app/alumna/_acciones/mis-clases.ts` | Quitar la pausa. `expectedExpiry` es la fecha que le dijo la ventana; si cambió, no se quita (decidido por el usuario el 2026-12-04). |
 | `Copo`, `COPO_D` | `src/components/alumna/copo.tsx` (tarea 28) | El copo nuevo (H16). |
 | `diaLargo`, `diaCorto`, `claseEstado`, `tuClaseTarde`, `notaCambia`, `lugarGanado`, `lugarFalla`, `paquetesVista(mis, today)`, `enPausaHoy`, `vacio`, tipos `PausaAccion`, `PaqueteVista` | `src/lib/alumna/mis-clases-vista.ts` (tarea 12, puro) | Lo que pinta Mis clases. |
 | `MisClasesVista`, `TuClase`, `TuClaseDatos`, `QuitarPausa`, `CancelarVentana`, `PaqueteCelular`, `PaqueteColumna`, `CaminoLinea`, `AvisoListo`, tipo `Aviso`, `ProximaCelular`, `DespuesCelular`, `ClaseBoleto`, `SinClases` | `src/components/alumna/mis-clases/` (tareas 12 y 13) | Las piezas de Mis clases. |
@@ -7606,6 +7622,37 @@ git commit -m "Alumnas: el copo nuevo de seis brazos (H16) en lugar del de lucid
 
 ---
 
+### Tarea 29: la pausa mueve la fila (decidido por el usuario el 2026-12-04)
+
+Viene de la duda 1 de los casos de Fable (`tests/casos-fable-2d.test.ts`, el único `it.todo`) y del menor «Con una pausa del primero que alcanza al de la fila…». Solo servidor (Opus en high); sin migración y sin pantalla nueva.
+
+**El caso.** A vence el 23; B espera en fila detrás de A. Reserva el 24 con B (hoy B empieza el 24). Se acepta una pausa de A del 22 al 26. Hoy: la clase del 24 se queda, B empieza el 24, a media pausa, y con B puede seguir reservando en los días de la pausa.
+
+**La regla («si se mueve una se mueve la otra»).** Al aceptarse la pausa de A:
+
+1. A vence el 28 (23 + 5 días), como hoy.
+2. Sus reservas en pie de los días de la pausa se cancelan y la clase regresa **al paquete con el que la reservó**, sea cual sea (la del 24 regresa a B; antes solo se cancelaban las de A). Así queda igual que la lista de espera, de la que ya salía en esos días con cualquier paquete.
+3. Cada reserva de un paquete que espera en fila detrás de A (directo o más atrás, por `followsId`) que ya no cabe en su paquete porque cae dentro del vencimiento nuevo del de adelante (el 27 o el 28) **pasa al de adelante**, si ese la puede tomar: con clases, si le quedan; Ilimitado, si ese día lo tiene libre (el tope del día es por alumna). Va en el orden de las clases y elige como `pickPackage`, pero solo entre los paquetes de adelante en su fila. El de la fila +1 (`pausa`), el de adelante −1 (`reserva`) y la reserva cambia de `packageId`. Si ninguno de adelante la puede tomar, se queda en su paquete y ese empieza ese día (la fila lo jala, como hoy).
+4. Al final `acomodarFila`: B queda del 29 (el día siguiente al vencimiento nuevo de A) a su vigencia; C detrás de B se recorre también, y sus reservas que caen dentro del vencimiento nuevo de B pasan a B por el mismo paso 3 (se recorre la fila de adelante hacia atrás, acomodándola antes de cada nivel).
+
+La idea: después de aceptarla, cada reserva queda con el paquete con el que la habría tomado si la pausa hubiera llegado antes. Aceptar y reservar a la vez da lo mismo en los dos órdenes.
+
+**Orillas.**
+- **A sin clases al aceptar:** B ya empezó (la fila arranca el día que se le acaban, regla 1; la invariante 4 lo exige), así que no hay nadie en fila detrás de A: no se mueve nada. Sus clases de B en los días de la pausa sí se cancelan (paso 2) y, como B corre, puede volver a reservarlas con B, igual que la lista de espera hoy.
+- **La que se pasa a A le gasta su última clase:** A se queda sin clases y, por la regla 1, B empieza ese día (el de aceptar), no el 29: es lo mismo que si la pausa hubiera llegado antes y ella reservara esa clase con A. Se le dice al usuario para que lo confirme.
+- **Ilimitado:** A Ilimitado toma la clase si ese día no tiene ya la suya (su movimiento queda en 0); B Ilimitado regresa 0 y A con clases gasta una (es el paquete que tocaría al reservar ese día).
+- **Ofertas de la lista de espera** que caen en el rango nuevo de A: una oferta no guarda paquete; al tomarla se elige con `pickPackage` sobre las reservas ya movidas (`tomarApartados` / `apartadosPorPaquete` cuentan primero las reservas, luego las ofertas en orden), así que se le cuenta a A si le alcanza. Si A no puede (Ilimitado con el día ya usado) y B ya no cubre ese día, al tomarla sale «sin clase» y el lugar pasa a la siguiente, como cualquier oferta que ya no puede tomar. Las de los días de la pausa se retiran, como hoy.
+- **El reloj al terminar la pausa** (`acomodarTrasPausas`): no mueve nada; la fila ya quedó con el vencimiento de A.
+- **Quitar la pausa después:** A regresa (`liftPreview`), pero nunca antes de su última clase en pie (`topeAlQuitar`), y las que pasaron a A ya cuentan ahí; `acomodarFila` regresa a B detrás de A. Las que pasaron a A se quedan con A. Las canceladas no vuelven.
+- **«Ver movimientos»:** el `reserva` que no es el primer movimiento de su reserva es el lado que tomó una clase movida («Tu pausa pasó una clase a este paquete», −1); el `pausa` de una reserva que ya es de otro paquete es el lado que la soltó («Tu pausa pasó una clase a tu otro paquete», +1 en tierra). Los textos son nuevos: confirmarlos con el usuario.
+- **Congelar:** lo que regresaría (y lo que regresó) cuenta las clases de esos días de cualquiera de sus paquetes, como el paso 2.
+
+**Bloqueos.** En la misma transacción de `resolveFreeze`: las clases antes que la alumna. Se bloquean, además de las de esos días (de cualquier paquete) y las de sus listas, las de sus reservas en pie que todavía no empiezan de los paquetes en fila; con la alumna bloqueada se vuelven a leer y, si apareció una en una clase sin bloquear, `LockSetChanged` y se vuelve a empezar. Mover una reserva la escribe con la condición `status = 'reservada'` y `packageId` del de la fila: si `cancelClass` la tocó antes, no se mueve.
+
+**Cómo.** `pickPackage` recibe opcional el conjunto de paquetes entre los que elige (el tope del Ilimitado sigue contando todos). `pasarAlDeAdelante(tx, actor, studentId, packageId, rules, now)` en `fila.ts` hace los pasos 3 y 4. `resolveFreeze` cancela las de cualquier paquete y lo llama. `movimientos.ts` y `congelar.ts` con lo de arriba. Pruebas primero: `tests/booking-pausa-fila.test.ts` (el caso exacto, A sin clases, A con su última clase, Ilimitado de cada lado, la cadena A→B→C, quitar la pausa, el reloj, la oferta, con `invariantesReservas` tras cada una), la duda 1 de Fable como prueba, «Ver movimientos» y Congelar; con Postgres real, aceptar la pausa contra reservar y contra cambiar de clase con B, en los dos órdenes. Spec 2A (reglas 1 y 8) y «Avance de la ejecución».
+
+---
+
 ### Task 12: Mis clases, en celular y en computadora
 
 **Antes de empezar:**
@@ -8519,19 +8566,25 @@ import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
 import { AModal, AModalTitle } from '@/components/alumna/modal';
 import { ATextLink } from '@/components/alumna/text-link';
-import { quitarTextos, quitarToast } from '@/lib/alumna/mis-clases-textos';
+import { quitarFechaCambio, quitarTextos, quitarToast } from '@/lib/alumna/mis-clases-textos';
 
 /**
  * H6 (`hojaQP` de mas-2d.js): se confirma ahí mismo, en una ventana centrada, con el texto en una tarjeta blanca. La
  * fecha nueva ya viene del servidor (`venceSiQuita`). Se abre con `/mis-clases?quitar=pausa` (también desde Elegir
  * lugar, tarea 26). Todos los textos salen de `quitarTextos` (tarea 24; revisión, menor 10). `sinEmpezar`: la pausa
  * aceptada todavía no empieza (revisión C3): «Pausa aceptada» y «Tu paquete vuelve a vencer el…».
+ * Al confirmar manda la fecha que le dijo (`expectedExpiry`). Si cambió mientras tanto (reservó en otra pestaña), no se
+ * quitó (`fecha_cambio`, decidido por el usuario el 2026-12-04): la ventana sigue abierta, su texto dice la fecha
+ * nueva y junto al botón sale `quitarFechaCambio` con `AButtonError` (16 px, como los otros errores); confirma otra vez
+ * con la nueva. Fable revisa ese texto en la fidelidad de la tarea 17 (paso 7).
  */
 export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { requestId: string; venceSiQuita: string; sinEmpezar: boolean; onHecho: (texto: string) => void }) {
   const router = useRouter();
-  const [falla, setFalla] = useState<'red' | 'servidor' | null>(null);
+  const [falla, setFalla] = useState<'red' | 'servidor' | 'fecha' | null>(null);
+  // La fecha que le dice la ventana: la del servidor al abrir, o la nueva si cambió al confirmar.
+  const [vence, setVence] = useState(venceSiQuita);
   const [pending, startTransition] = useTransition();
-  const t = quitarTextos(venceSiQuita, sinEmpezar);
+  const t = quitarTextos(vence, sinEmpezar);
   // El dibujo pone en cursiva la última palabra del título («¿Quitamos la *pausa?*»).
   const corte = t.title.lastIndexOf(' ') + 1;
   const cerrar = () => {
@@ -8541,9 +8594,13 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
   function quitar() {
     setFalla(null);
     startTransition(async () => {
-      const r = await quitarPausaAction({ requestId }).catch(() => null);
+      const r = await quitarPausaAction({ requestId, expectedExpiry: vence }).catch(() => null);
       if (!r) return setFalla('red');
       if (!r.ok) return setFalla('servidor');
+      if (!r.data.ok) {
+        setVence(r.data.newExpiry);
+        return setFalla('fecha');
+      }
       onHecho(quitarToast(r.data.newExpiry));
       router.replace('/mis-clases', { scroll: false });
     });
@@ -8569,7 +8626,13 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
         <AButton block loading={pending} failed={falla !== null} onClick={quitar} aria-describedby={falla ? 'quitar-falla' : undefined}>
           {pending ? t.ocupado : t.confirm}
         </AButton>
-        {falla === 'red' ? <ASinInternet id="quitar-falla" /> : falla === 'servidor' ? <AButtonError id="quitar-falla">{t.error}</AButtonError> : null}
+        {falla === 'red' ? (
+          <ASinInternet id="quitar-falla" />
+        ) : falla === 'servidor' ? (
+          <AButtonError id="quitar-falla">{t.error}</AButtonError>
+        ) : falla === 'fecha' ? (
+          <AButtonError id="quitar-falla">{quitarFechaCambio(vence)}</AButtonError>
+        ) : null}
         <ATextLink onClick={cerrar} disabled={pending}>
           {t.keep}
         </ATextLink>
@@ -12589,6 +12652,8 @@ Proponerle al usuario: «Comparar las pantallas del 2d con su prototipo (PdoU52�
 - **C6 (fila más pausa):** con el primer paquete en pausa y el segundo ya corriendo por fecha, «En pausa» dice «no puedes reservar» aunque sí puede con el segundo. El texto no cambia; que diga si basta.
 - **B1 («Mientras lo pensabas…» con Ilimitado):** con Ilimitado, la ventana de tarde de siempre, sin ese renglón (tarea 13).
 - **«Pausa aceptada»** (revisión C3) en Mis clases, en Congelar (con el título «Tu pausa está aceptada.») y en el boleto de Paquetes (dos renglones); y el encabezado «Pausa aceptada» de la ventana de quitarla antes de que empiece, con «Tu paquete vuelve a vencer el…».
+- **El estudio canceló una clase que cancelaste tarde** (decidido por el usuario el 2026-12-04, duda 3): el aviso en la bandeja y por correo dice «El estudio canceló la clase del jueves 3 a las 8:00 AM que cancelaste tarde. Te devolvimos la clase a tu paquete.» o, con Ilimitado, «El estudio canceló la clase del jueves 3 a las 8:00 AM que cancelaste tarde. Te devolvimos tu día: puedes reservar otra.», con el título «El estudio canceló tu clase». En «Ver movimientos» quedan los dos renglones de esa clase: «El estudio canceló una clase» (regresó, en tierra) arriba de «Cancelaste tarde · esa clase no regresa». Que diga si se leen bien juntos.
+- **«La fecha cambió» al quitar la pausa** (decidido por el usuario el 2026-12-04): si reservó en otra pestaña con la ventana de H6 abierta, la ventana sigue abierta con la fecha nueva y «La fecha cambió: tu paquete vencerá el 14 de diciembre.» junto al botón (`quitarFechaCambio`). Que diga si el texto basta.
 - **Congelar «ya la usó» cuando la quitó antes de empezar:** «Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.» (revisión C10).
 - **Cambiar de clase con la regla nueva** (puede caer en otro de sus paquetes): «No usa otra clase de tu paquete.» en el paso 1 y el aviso «Se toma de tu siguiente paquete.».
 - **D1 y D2** (barra de abajo en «Cambia tu clase»; resumen y botón de Congelar al final en celular) y **C1 y C3 del fragmento C** (el boleto en pausa con el estado en su renglón; sin el aviso de la solicitud abajo del boleto).

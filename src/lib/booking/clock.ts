@@ -1,10 +1,9 @@
-import { and, eq, gt, gte, inArray, isNull, lt, lte, not, notExists, sql, type AnyColumn, type SQL } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { booking, classSession, freezeRequest, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
 import { readState, writeState } from '@/lib/system-state';
-import { balanceOf, classLabel, inBookingTx, lockClass, lockStudent, notifyStudent, reformerNumber } from './core';
-import { milestonesReached } from './decide';
+import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber } from './core';
+import { haySiguiente, milestonesReached, type PackageView } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
@@ -192,13 +191,13 @@ export async function sendReminders(db: Db, now: Date): Promise<number> {
   return n;
 }
 
-/** Otro paquete de la misma tabla: el que espera en fila detrás de uno (regla 1). */
-const siguiente = alias(studentPackage, 'siguiente');
-
-/** Los paquetes que vencen dentro de N días y todavía no tienen su aviso para esa fecha, sin uno en fila detrás (regla 1). */
+/**
+ * Los paquetes que vencen dentro de N días y todavía no tienen su aviso para esa fecha, sin otro detrás que todavía le
+ * sirva (regla 1, `haySiguiente`).
+ */
 export async function dueExpiryNotices(db: Db, now: Date, rules: Pick<BookingRules, 'venceAvisoDias'>) {
   const today = studioDate(now);
-  return db
+  const rows = await db
     .select({ id: studentPackage.id, studentId: studentPackage.studentId, classes: studentPackage.classes, expiresOn: studentPackage.expiresOn })
     .from(studentPackage)
     .where(
@@ -207,10 +206,17 @@ export async function dueExpiryNotices(db: Db, now: Date, rules: Pick<BookingRul
         lte(studentPackage.expiresOn, addDays(today, rules.venceAvisoDias)),
         // Misma clave que `notices.paqueteVence`.
         not(alreadyNotified(studentPackage.studentId, sql`'vence:' || ${studentPackage.id}::text || ':' || to_char(${studentPackage.expiresOn}, 'YYYY-MM-DD')`)),
-        // Con un paquete en fila detrás no sale «Tu paquete vence» (regla 1).
-        notExists(db.select({ id: siguiente.id }).from(siguiente).where(eq(siguiente.followsId, studentPackage.id))),
       ),
     );
+  // Con otro detrás que todavía le sirve no sale «Tu paquete vence» (regla 1). Los paquetes de cada alumna, una vez.
+  const porAlumna = new Map<string, PackageView[]>();
+  const out: typeof rows = [];
+  for (const r of rows) {
+    let pkgs = porAlumna.get(r.studentId);
+    if (!pkgs) porAlumna.set(r.studentId, (pkgs = await loadPackages(db, r.studentId)));
+    if (!haySiguiente(pkgs, r.id, today)) out.push(r);
+  }
+  return out;
 }
 
 /** 5b. «Tu paquete vence», N días antes, si le quedan clases (regla 13). Uno por paquete y fecha de vencimiento. */

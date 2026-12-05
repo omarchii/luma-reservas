@@ -290,7 +290,7 @@ describe('quitar la pausa desde la app', () => {
     const r = await pedir();
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
     expect((await loadPausas(db, sofia, NOW)).get(pkg)).toMatchObject({ estado: 'pausa', sigue: '2026-12-03', venceSiQuita: '2026-12-23' });
-    expect(await quitarPausa(db, sofia, { requestId: r.requestId }, NOW)).toEqual({ newExpiry: '2026-12-23' });
+    expect(await quitarPausa(db, sofia, { requestId: r.requestId }, NOW)).toEqual({ ok: true, newExpiry: '2026-12-23' });
     // La quitó antes de que empezara (revisión C10): Congelar lo dice así, no «Este lo congelaste…».
     expect((await loadPausas(db, sofia, NOW)).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-12-02', quitada: true });
     const [p] = await loadCongelar(db, sofia, NOW);
@@ -302,8 +302,27 @@ describe('quitar la pausa desde la app', () => {
     await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
     const el28 = at('2026-11-28', '10:00');
     expect((await loadPausas(db, sofia, el28)).get(pkg)).toMatchObject({ estado: 'pausa', venceSiQuita: '2026-12-25' });
-    expect(await quitarPausa(db, sofia, { requestId: r.requestId }, el28)).toEqual({ newExpiry: '2026-12-25' });
+    expect(await quitarPausa(db, sofia, { requestId: r.requestId }, el28)).toEqual({ ok: true, newExpiry: '2026-12-25' });
     expect((await loadPausas(db, sofia, el28)).get(pkg)).toEqual({ estado: 'usada', requestId: r.requestId, from: '2026-11-26', to: '2026-11-27', quitada: false });
+  });
+
+  it('si la fecha que vio ya no es la que queda, no la quita y le dice la nueva; con la nueva, sí', async () => {
+    const r = await pedir();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    expect(await quitarPausa(db, sofia, { requestId: r.requestId, expectedExpiry: '2026-12-22' }, NOW)).toEqual({ ok: false, reason: 'fecha_cambio', newExpiry: '2026-12-23' });
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toMatchObject({ estado: 'pausa', vence: '2026-12-30' });
+    expect(await quitarPausa(db, sofia, { requestId: r.requestId, expectedExpiry: '2026-12-23' }, NOW)).toEqual({ ok: true, newExpiry: '2026-12-23' });
+  });
+
+  it('una fecha que no es fecha no se acepta y el mensaje no la repite', async () => {
+    const r = await pedir();
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    for (const expectedExpiry of ['mañana <b>', '2026-02-30', '2026-12-3', 20261223]) {
+      const err = await quitarPausa(db, sofia, { requestId: r.requestId, expectedExpiry }, NOW).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UserFacingError);
+      expect((err as Error).message).toBe('No encontramos esa solicitud.');
+    }
+    expect((await loadPausas(db, sofia, NOW)).get(pkg)).toMatchObject({ estado: 'pausa' });
   });
 
   it('sin datos o con una que no es suya, lo dice en español', async () => {

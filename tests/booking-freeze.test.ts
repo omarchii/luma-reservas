@@ -9,7 +9,7 @@ import { NoCreditError, balanceOf } from '@/lib/booking/core';
 import { liftFreeze, requestFreeze, resolveFreeze, withdrawFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
-import { joinWaitlist } from '@/lib/booking/waitlist';
+import { acceptOffer, joinWaitlist } from '@/lib/booking/waitlist';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 
@@ -327,7 +327,7 @@ describe('quitar la pausa (regla 8)', () => {
     // Sin aviso a la bandeja: lo hizo ella. Se cuentan todos los avisos (el de «pausa aceptada» ya está), no uno por su clave.
     const avisos = async () => (await db.select({ id: studentNotification.id }).from(studentNotification).where(eq(studentNotification.studentId, sofia))).length;
     const antes = await avisos();
-    expect(await lift(id)).toEqual({ newExpiry: '2026-12-23' });
+    expect(await lift(id)).toEqual({ ok: true, newExpiry: '2026-12-23' });
     expect(await reqOf(id)).toMatchObject({ status: 'quitada', liftedAt: NOW, fromDate: '2026-11-26', toDate: '2026-12-02' });
     expect((await pkgOf()).expiresOn).toBe('2026-12-23');
     expect(await avisos()).toBe(antes);
@@ -338,7 +338,7 @@ describe('quitar la pausa (regla 8)', () => {
     const id = await aceptada();
     const el28 = at('2026-11-28', '10:00');
     // Del 28 al 2 son 5 días: del 30 de diciembre al 25.
-    expect(await lift(id, el28)).toEqual({ newExpiry: '2026-12-25' });
+    expect(await lift(id, el28)).toEqual({ ok: true, newExpiry: '2026-12-25' });
     expect(await reqOf(id)).toMatchObject({ status: 'aceptada', fromDate: '2026-11-26', toDate: '2026-11-27', liftedAt: el28 });
     const cls = await makeClass(db, studio, '2026-11-29', '07:00');
     expect((await book(db, alumna(sofia), { studentId: sofia, classId: cls }, el28)).packageId).toBe(pkg);
@@ -375,7 +375,7 @@ describe('quitar la pausa (regla 8)', () => {
 
   it('el equipo también la puede quitar', async () => {
     const id = await aceptada();
-    expect(await liftFreeze(db, SISTEMA, { studentId: sofia, requestId: id }, NOW)).toEqual({ newExpiry: '2026-12-23' });
+    expect(await liftFreeze(db, SISTEMA, { studentId: sofia, requestId: id }, NOW)).toEqual({ ok: true, newExpiry: '2026-12-23' });
   });
 });
 
@@ -402,7 +402,7 @@ describe('quitar la pausa con clases reservadas después (el tope, decidido por 
     const b = await reservar('2026-12-14', at('2026-12-09', '08:00'));
     expect(b.packageId).toBe(pkg);
     expect(await venceSiQuita(EL9)).toMatchObject({ estado: 'pausa', vence: '2026-12-16', venceSiQuita: '2026-12-14' });
-    expect(await lift(id)).toEqual({ newExpiry: '2026-12-14' });
+    expect(await lift(id)).toEqual({ ok: true, newExpiry: '2026-12-14' });
     expect((await pkgOf()).expiresOn).toBe('2026-12-14');
     expect(await reqOf(id)).toMatchObject({ status: 'aceptada', toDate: '2026-12-08', liftedAt: EL9 });
     expect(await statusOf(b.bookingId)).toBe('reservada');
@@ -413,7 +413,7 @@ describe('quitar la pausa con clases reservadas después (el tope, decidido por 
     await reservar('2026-12-15', at('2026-12-09', '08:00'));
     await reservar('2026-12-13', at('2026-12-09', '08:00'));
     expect(await venceSiQuita(EL9)).toMatchObject({ venceSiQuita: '2026-12-15' });
-    expect(await lift(id)).toEqual({ newExpiry: '2026-12-15' });
+    expect(await lift(id)).toEqual({ ok: true, newExpiry: '2026-12-15' });
     expect((await pkgOf()).expiresOn).toBe('2026-12-15');
   });
 
@@ -421,7 +421,7 @@ describe('quitar la pausa con clases reservadas después (el tope, decidido por 
     const id = await pausa();
     await reservar('2026-12-07', EL5);
     expect(await venceSiQuita(EL9)).toMatchObject({ venceSiQuita: '2026-12-12' });
-    expect(await lift(id)).toEqual({ newExpiry: '2026-12-12' });
+    expect(await lift(id)).toEqual({ ok: true, newExpiry: '2026-12-12' });
   });
 
   it('una clase después que canceló a tiempo no cuenta: vence el 12', async () => {
@@ -430,7 +430,7 @@ describe('quitar la pausa con clases reservadas después (el tope, decidido por 
     await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: b.bookingId }, at('2026-12-09', '09:00'));
     expect(await statusOf(b.bookingId)).toBe('cancelada');
     expect(await venceSiQuita(EL9)).toMatchObject({ venceSiQuita: '2026-12-12' });
-    expect(await lift(id)).toEqual({ newExpiry: '2026-12-12' });
+    expect(await lift(id)).toEqual({ ok: true, newExpiry: '2026-12-12' });
   });
 
   it('quitada entera antes de empezar, con una clase en los días que se recorrieron: también el tope', async () => {
@@ -439,8 +439,132 @@ describe('quitar la pausa con clases reservadas después (el tope, decidido por 
     await reservar('2026-12-13', at('2026-12-07', '08:00'));
     // Sin el tope regresaría al 11, el vencimiento de antes de la pausa.
     expect(await venceSiQuita(el7)).toMatchObject({ venceSiQuita: '2026-12-13' });
-    expect(await lift(id, el7)).toEqual({ newExpiry: '2026-12-13' });
+    expect(await lift(id, el7)).toEqual({ ok: true, newExpiry: '2026-12-13' });
     expect(await reqOf(id)).toMatchObject({ status: 'quitada', fromDate: '2026-12-08', toDate: '2026-12-12' });
     expect((await pkgOf()).expiresOn).toBe('2026-12-13');
+  });
+
+  describe('una oferta abierta de la lista de espera también cuenta (decidido por el usuario el 2026-12-04)', () => {
+    const at9 = (time: string) => at('2026-12-09', time);
+    /** Una clase llena de ese día: se anota y, al cancelar una de las que estaban, se le aparta el lugar por 30 minutos. */
+    const ofrecida = async (date: string, now: Date, llenaNow = now) => {
+      const cls = await makeClass(db, studio, date, '07:00');
+      const [primera] = await fillClass(db, cls, llenaNow);
+      const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, now);
+      await cancelBooking(db, alumna(primera.studentId), { studentId: primera.studentId, bookingId: primera.bookingId }, now);
+      const [e] = await db.select({ status: waitlistEntry.status }).from(waitlistEntry).where(eq(waitlistEntry.id, entryId));
+      expect(e.status).toBe('ofrecida');
+      return entryId;
+    };
+
+    it('con una oferta abierta para el 14, vence el 14 y después la puede tomar con ese paquete', async () => {
+      const id = await pausa();
+      const entryId = await ofrecida('2026-12-14', at9('08:00'));
+      expect(await venceSiQuita(at9('08:10'))).toMatchObject({ venceSiQuita: '2026-12-14' });
+      expect(await lift(id, at9('08:10'))).toEqual({ ok: true, newExpiry: '2026-12-14' });
+      const r = await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId }, at9('08:15'));
+      expect(r.ok && r.booking.packageId).toBe(pkg);
+    });
+
+    it('una oferta a la que ya se le acabó el tiempo no cuenta', async () => {
+      const id = await pausa();
+      await ofrecida('2026-12-14', at9('08:00'));
+      // Apartada de 8:00 a 8:30: a las 8:40 sigue «ofrecida» (el reloj no ha pasado), pero ya no aparta.
+      expect(await venceSiQuita(at9('08:40'))).toMatchObject({ venceSiQuita: '2026-12-12' });
+      expect(await lift(id, at9('08:40'))).toEqual({ ok: true, newExpiry: '2026-12-12' });
+    });
+
+    it('una oferta que se le cuenta a otro paquete no lo mueve: el reparto es el de la lista de espera', async () => {
+      // Otro paquete (fecha fija, no en fila) que vence el 25, y uno de 3 clases que vence el 11 y es el que se pausa.
+      await db.update(studentPackage).set({ startsOn: '2026-11-25', expiresOn: '2026-12-25' }).where(eq(studentPackage.id, pkg));
+      const tres = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '3', startsOn: '2026-11-11' }, NOW);
+      expect((await reservar('2026-12-06', EL5)).packageId).toBe(tres);
+      expect((await reservar('2026-12-07', EL5)).packageId).toBe(tres);
+      const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: tres, fromDate: '2026-12-08', toDate: '2026-12-12', reason: 'viaje' }, EL5);
+      await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, EL5);
+      // Le queda una clase al de 3: la oferta del 14 se le cuenta a él y la del 15, al otro.
+      await ofrecida('2026-12-14', at9('08:00'));
+      await ofrecida('2026-12-15', at9('08:00'));
+      const r = await liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: p.requestId }, at9('08:10'));
+      expect(r).toEqual({ ok: true, newExpiry: '2026-12-14' });
+    });
+
+    it('con un Ilimitado también: la oferta se le cuenta, vence ese día y la toma con él', async () => {
+      // El de 12 ya venció: solo queda el Ilimitado, que vence el 11 y es el que se pausa.
+      await db.update(studentPackage).set({ startsOn: '2026-10-01', expiresOn: '2026-10-31' }).where(eq(studentPackage.id, pkg));
+      const ili = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: 'ilimitado', startsOn: '2026-11-11' }, NOW);
+      const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: ili, fromDate: '2026-12-08', toDate: '2026-12-12', reason: 'viaje' }, EL5);
+      await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, EL5);
+      const entryId = await ofrecida('2026-12-14', at9('08:00'));
+      expect((await loadPausas(db, sofia, at9('08:10'))).get(ili)).toMatchObject({ venceSiQuita: '2026-12-14' });
+      expect(await liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: p.requestId }, at9('08:10'))).toEqual({ ok: true, newExpiry: '2026-12-14' });
+      const r = await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId }, at9('08:15'));
+      expect(r.ok && r.booking.packageId).toBe(ili);
+    });
+
+    it('si la oferta vence entre la ventana y el botón, la fecha cambió: no se quita y le dice la nueva; con la nueva, sí', async () => {
+      const id = await pausa();
+      await ofrecida('2026-12-14', at9('08:00'));
+      expect(await venceSiQuita(at9('08:10'))).toMatchObject({ venceSiQuita: '2026-12-14' });
+      // Apartada hasta las 8:30: a las 8:35 ya no cuenta.
+      const quitar = (fecha: string) => liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: id, expectedExpiry: fecha }, at9('08:35'));
+      expect(await quitar('2026-12-14')).toEqual({ ok: false, reason: 'fecha_cambio', newExpiry: '2026-12-12' });
+      expect((await pkgOf()).expiresOn).toBe('2026-12-16');
+      expect(await quitar('2026-12-12')).toEqual({ ok: true, newExpiry: '2026-12-12' });
+    });
+
+    it('una oferta que se le cuenta al de la fila detrás: el primero no regresa tanto que el de la fila deje de cubrirla', async () => {
+      await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, abreDias: 60 } });
+      const b = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+      const fechasB = async () => (await db.select({ s: studentPackage.startsOn, e: studentPackage.expiresOn }).from(studentPackage).where(eq(studentPackage.id, b)))[0];
+      const id = await pausa();
+      expect(await fechasB()).toEqual({ s: '2026-12-17', e: '2027-01-16' });
+      // El lugar del 15 de enero se le cuenta al de la fila (las que llenan la clase reservan con paquetes del 20 de diciembre).
+      const entryId = await ofrecida('2027-01-15', at9('08:00'), at('2026-12-20', '10:00'));
+      // Sin el tope el primero vencería el 12 y el de la fila iría del 13 de diciembre al 12 de enero: el 15 quedaría fuera.
+      expect(await venceSiQuita(at9('08:10'))).toMatchObject({ venceSiQuita: '2026-12-15' });
+      expect(await lift(id, at9('08:10'))).toEqual({ ok: true, newExpiry: '2026-12-15' });
+      expect(await fechasB()).toEqual({ s: '2026-12-16', e: '2027-01-15' });
+      const r = await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId }, at9('08:15'));
+      expect(r.ok && r.booking.packageId).toBe(b);
+    });
+
+    it('si se anota en otra lista de espera mientras la quita, vuelve a empezar con esa clase bloqueada', async () => {
+      const id = await pausa();
+      const otra = await makeClass(db, studio, '2026-12-14', '18:00');
+      // Una lista de espera que aparece justo después de leer qué clases bloquear: su clase no quedó bloqueada.
+      hook.beforeLockStudent = async (tx) => {
+        await tx.insert(waitlistEntry).values({ classId: otra, studentId: sofia, createdAt: EL9, updatedAt: EL9 });
+      };
+      let attempts = 0;
+      const counting = new Proxy(db, {
+        get: (t, k) => (k === 'transaction' ? (...a: Parameters<Db['transaction']>) => (attempts++, t.transaction(...a)) : Reflect.get(t, k)),
+      });
+      expect(await liftFreeze(counting, alumna(sofia), { studentId: sofia, requestId: id }, EL9)).toEqual({ ok: true, newExpiry: '2026-12-12' });
+      expect(attempts).toBe(2);
+      // El primer intento se deshizo entero.
+      expect(await db.select().from(waitlistEntry).where(eq(waitlistEntry.classId, otra))).toEqual([]);
+    });
+  });
+
+  describe('la fecha que vio en la ventana (decidido por el usuario el 2026-12-04)', () => {
+    const liftViendo = (requestId: string, expectedExpiry: string, now = EL9) => liftFreeze(db, alumna(sofia), { studentId: sofia, requestId, expectedExpiry }, now);
+
+    it('si es la que queda, se quita', async () => {
+      const id = await pausa();
+      expect(await liftViendo(id, '2026-12-12')).toEqual({ ok: true, newExpiry: '2026-12-12' });
+      expect((await pkgOf()).expiresOn).toBe('2026-12-12');
+    });
+
+    it('si cambió desde que abrió la ventana (reservó en otra pestaña), no se quita nada y le dice la nueva', async () => {
+      const id = await pausa();
+      expect(await venceSiQuita(EL9)).toMatchObject({ venceSiQuita: '2026-12-12' });
+      await reservar('2026-12-14', at('2026-12-09', '09:00'));
+      expect(await liftViendo(id, '2026-12-12')).toEqual({ ok: false, reason: 'fecha_cambio', newExpiry: '2026-12-14' });
+      expect(await reqOf(id)).toMatchObject({ status: 'aceptada', fromDate: '2026-12-08', toDate: '2026-12-12', liftedAt: null });
+      expect((await pkgOf()).expiresOn).toBe('2026-12-16');
+      // Confirma otra vez con la fecha nueva: ahora sí.
+      expect(await liftViendo(id, '2026-12-14')).toEqual({ ok: true, newExpiry: '2026-12-14' });
+    });
   });
 });

@@ -1,14 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { student, studentNotification, studentPackage } from '@/db/schema';
+import { booking, student, studentNotification, studentPackage } from '@/db/schema';
 import { loadCongelar } from '@/lib/alumna/congelar';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { acomodarTrasPausas, dueExpiryNotices, runBookingTick } from '@/lib/booking/clock';
-import { enFila, pickPackageAfterHolds, type PackageView } from '@/lib/booking/decide';
+import { enFila, haySiguiente, pickPackageAfterHolds, pocasQuedan, type PackageView } from '@/lib/booking/decide';
 import { filaFechas, paquetesAlSoltar, ultimoDeLaFila } from '@/lib/booking/fila';
 import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
@@ -86,10 +86,62 @@ describe('las fechas de la fila (regla 1)', () => {
   });
 });
 
+describe('si tiene otro paquete detrás que todavía le sirve (haySiguiente, los avisos de la regla 1)', () => {
+  it('uno que todavía espera en fila, o que ya empezó y le quedan clases (o es Ilimitado) y no ha vencido', () => {
+    expect(haySiguiente([A, B], 'A', HOY)).toBe(true);
+    expect(haySiguiente([A, { ...B, startsOn: '2026-11-20', balance: 3 }], 'A', HOY)).toBe(true);
+    expect(haySiguiente([A, { ...B, startsOn: '2026-11-20', classes: null, balance: 0 }], 'A', HOY)).toBe(true);
+  });
+
+  it('uno que ya empezó y se le acabaron las clases, o ya venció, no cuenta; tampoco sin ninguno detrás', () => {
+    expect(haySiguiente([A, { ...B, startsOn: '2026-11-20', balance: 0 }], 'A', HOY)).toBe(false);
+    expect(haySiguiente([A, { ...B, startsOn: '2026-10-20', expiresOn: '2026-11-22', balance: 3 }], 'A', HOY)).toBe(false);
+    expect(haySiguiente([A], 'A', HOY)).toBe(false);
+    expect(haySiguiente([A, B], 'B', HOY)).toBe(false);
+  });
+
+  it('también uno más atrás en la fila: el de en medio ya se gastó pero el siguiente todavía espera', () => {
+    const gastado = { ...B, startsOn: '2026-11-20', balance: 0 };
+    expect(haySiguiente([A, gastado, { ...C, startsOn: '2026-12-24' }], 'A', HOY)).toBe(true);
+  });
+});
+
+describe('cuántas le quedan para «Te quedan pocas clases» (pocasQuedan, decidido por el usuario el 2026-12-04)', () => {
+  it('suma todos sus paquetes de clases vigentes, el que usa y los de la fila; la clave es el que vence al último', () => {
+    expect(pocasQuedan([A, B], HOY)).toEqual({ quedan: 17, packageId: 'B' });
+    expect(pocasQuedan([A, B, C], HOY)).toEqual({ quedan: 29, packageId: 'C' });
+  });
+
+  it('no cuenta los vencidos ni los que ya no tienen clases; sin clases, null', () => {
+    const vencido = { ...A, id: 'V', expiresOn: '2026-11-22', balance: 4 };
+    expect(pocasQuedan([{ ...A, balance: 0 }, B, vencido], HOY)).toEqual({ quedan: 12, packageId: 'B' });
+    expect(pocasQuedan([{ ...A, balance: 0 }], HOY)).toBeNull();
+    expect(pocasQuedan([], HOY)).toBeNull();
+  });
+
+  // Revisión del 2026-12-04 (M1): la clave sale del último que vence aunque ya no tenga clases. Si no, al gastarse el de
+  // la fila la clave regresaba al primero (ya avisado) y el aviso no salía aunque la suma volviera a bajar.
+  it('la clave es el último vigente aunque ya no le queden clases; la suma sigue sin él', () => {
+    expect(pocasQuedan([{ ...A, balance: 2 }, { ...B, balance: 0 }], HOY)).toEqual({ quedan: 2, packageId: 'B' });
+    expect(pocasQuedan([{ ...A, balance: 0 }, { ...B, balance: 0 }], HOY)).toBeNull();
+  });
+
+  it('con un Ilimitado vigente, en uso o en fila, nunca son pocas; uno vencido no cuenta', () => {
+    expect(pocasQuedan([{ ...A, balance: 2 }, { ...B, classes: null, balance: 0 }], HOY)).toBeNull();
+    expect(pocasQuedan([{ ...A, classes: null, balance: 0 }, { ...B, balance: 2 }], HOY)).toBeNull();
+    expect(pocasQuedan([{ ...A, id: 'I', classes: null, balance: 0, expiresOn: '2026-11-22' }, { ...B, balance: 2 }], HOY)).toEqual({ quedan: 2, packageId: 'B' });
+  });
+});
+
 describe('a quién sigue un paquete nuevo', () => {
   it('al último de la fila: el vigente con clases (o Ilimitado) que vence más tarde', () => {
     expect(ultimoDeLaFila([A], HOY)?.id).toBe('A');
     expect(ultimoDeLaFila([A, B], HOY)?.id).toBe('B');
+    // Revisión del 2026-12-05 (N3): si vencen el mismo día, el último en el orden de la regla 1 (el más nuevo), no el id.
+    const viejo = { ...A, id: 'z', expiresOn: '2026-12-23' };
+    const nuevo = { ...A, id: 'a', startsOn: '2026-11-23', expiresOn: '2026-12-23', followsId: 'z' };
+    expect(ultimoDeLaFila([viejo, nuevo], HOY)?.id).toBe('a');
+    expect(ultimoDeLaFila([nuevo, viejo], HOY)?.id).toBe('a');
     expect(ultimoDeLaFila([{ ...A, classes: null, balance: 0 }], HOY)?.id).toBe('A');
   });
 
@@ -184,28 +236,35 @@ describe('la fila, con la base', () => {
     expect(await fechasDe(m)).toMatchObject({ startsOn: '2026-11-23', followsId: null });
   });
 
-  it('el estudio cancela la clase que había adelantado al de la fila: regresa a su lugar (revisión C2)', async () => {
-    const a = await dar('12');
+  /**
+   * El de la fila adelantado por una clase que el primero no puede tomar después de su pausa (tarea 29): A es Ilimitado,
+   * vence el 23 y su pausa del 21 al 25 lo lleva al 28. B tenía dos clases el 26: la de las 7 pasa a A y la de las 7 PM
+   * ya no cabe en el día de A, así que B empieza el 26. Devuelve la clase de las 7 PM.
+   */
+  async function adelantadoPorLaPausa(el20: Date) {
+    const a = await dar('ilimitado');
     const b = await dar('12');
-    const el20 = at('2026-12-20', '10:00');
-    const cls = await makeClass(db, studio, '2026-12-24', '07:00');
-    expect((await book(db, alumna(sofia), { studentId: sofia, classId: cls }, el20)).packageId).toBe(b);
+    const manana = await makeClass(db, studio, '2026-12-26', '07:00');
+    const noche = await makeClass(db, studio, '2026-12-26', '19:00');
+    expect((await book(db, alumna(sofia), { studentId: sofia, classId: manana }, el20)).packageId).toBe(b);
+    expect((await book(db, alumna(sofia), { studentId: sofia, classId: noche }, el20)).packageId).toBe(b);
     const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: a, fromDate: '2026-12-21', toDate: '2026-12-25', reason: 'viaje' }, el20);
     await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, el20);
-    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-24', expiresOn: '2027-01-23' });
-    await cancelClass(db, SISTEMA, { classId: cls }, el20);
+    expect(await fechasDe(a)).toMatchObject({ expiresOn: '2026-12-28' });
+    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-26', expiresOn: '2027-01-25' });
+    return { a, b, noche };
+  }
+
+  it('el estudio cancela la clase que había adelantado al de la fila: regresa a su lugar (revisión C2)', async () => {
+    const el20 = at('2026-12-20', '10:00');
+    const { b, noche } = await adelantadoPorLaPausa(el20);
+    await cancelClass(db, SISTEMA, { classId: noche }, el20);
     expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
   });
 
   it('con una alumna dada de baja, el estudio cancela la clase igual y su fila se acomoda', async () => {
-    const a = await dar('12');
-    const b = await dar('12');
     const el20 = at('2026-12-20', '10:00');
-    const cls = await makeClass(db, studio, '2026-12-24', '07:00');
-    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, el20);
-    const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: a, fromDate: '2026-12-21', toDate: '2026-12-25', reason: 'viaje' }, el20);
-    await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, el20);
-    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-24', expiresOn: '2027-01-23' });
+    const { b, noche: cls } = await adelantadoPorLaPausa(el20);
     await db.update(student).set({ active: false }).where(eq(student.id, sofia));
     expect(await cancelClass(db, SISTEMA, { classId: cls }, el20)).toEqual({ returned: 1 });
     // Si la vuelven a activar, su fila ya está al día.
@@ -241,17 +300,25 @@ describe('la fila, con la base', () => {
     expect(await fechasDe(a)).toMatchObject({ expiresOn: '2026-12-23' });
   });
 
-  it('una pausa del primero que lo alcanza: empieza el día de su primera clase reservada; al cancelarla, regresa a su lugar', async () => {
+  it('una pausa del primero que lo alcanza (tarea 29): su clase de esos días regresa al de la fila, que se recorre detrás del vencimiento nuevo', async () => {
     const a = await dar('12');
     const b = await dar('12');
     const el20 = at('2026-12-20', '10:00');
     const r = await reservar('2026-12-24', '07:00', el20);
+    expect(r.packageId).toBe(b);
     const p = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId: a, fromDate: '2026-12-21', toDate: '2026-12-25', reason: 'viaje' }, el20);
     await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, el20);
-    // El primero vence el 28; el de la fila empezaría el 29, pero ya tiene una clase el 24.
+    // El primero vence el 28; la clase del 24 se canceló y regresó a B, que empieza el 29.
     expect(await fechasDe(a)).toMatchObject({ expiresOn: '2026-12-28' });
-    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-24', expiresOn: '2027-01-23' });
-    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: r.bookingId, expected: 'a_tiempo' }, el20);
+    expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
+    expect((await db.select({ s: booking.status }).from(booking).where(eq(booking.id, r.bookingId)))[0].s).toBe('cancelada');
+  });
+
+  it('la clase que el primero no puede tomar tras su pausa adelanta al de la fila; al cancelarla, regresa a su lugar', async () => {
+    const el20 = at('2026-12-20', '10:00');
+    const { b, noche } = await adelantadoPorLaPausa(el20);
+    const [r] = await db.select({ id: booking.id }).from(booking).where(eq(booking.classId, noche));
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: r.id, expected: 'a_tiempo' }, el20);
     expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-29', expiresOn: '2027-01-28' });
   });
 
@@ -276,7 +343,7 @@ describe('la fila, con la base', () => {
     expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-17' });
     expect((await reservar('2026-12-14', '07:00', at('2026-12-09', '08:00'))).packageId).toBe(a);
     // Sin el tope el primero regresaría al 12 y el de la fila empezaría el 13; con la clase del 14, vence el 14.
-    expect(await liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: p.requestId }, at('2026-12-09', '10:00'))).toEqual({ newExpiry: '2026-12-14' });
+    expect(await liftFreeze(db, alumna(sofia), { studentId: sofia, requestId: p.requestId }, at('2026-12-09', '10:00'))).toEqual({ ok: true, newExpiry: '2026-12-14' });
     expect(await fechasDe(a)).toMatchObject({ expiresOn: '2026-12-14' });
     expect(await fechasDe(b)).toMatchObject({ startsOn: '2026-12-15', expiresOn: '2027-01-14' });
   });

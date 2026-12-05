@@ -27,6 +27,8 @@ export type PackageView = {
   followsId: string | null;
   /** Los días de su vigencia: el vencimiento de uno en fila es su inicio más estos días. */
   validityDays: number;
+  /** Cuándo se le dio (milisegundos), para el desempate de la regla 1. Opcional: lo llena `loadPackages`. */
+  grantedAt?: number;
 };
 
 /** ¿El paquete sirve para una clase de esa fecha? Dentro de su vigencia y fuera de sus pausas. */
@@ -58,14 +60,69 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
 export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: string): boolean => p.followsId !== null && p.startsOn > today;
 
 /**
+ * «Te quedan pocas clases» (regla 13, decidido por el usuario el 2026-12-04): cuántas clases le quedan sumando todos sus
+ * paquetes de clases vigentes (el que usa y los que esperan en fila), como el saldo del menú, y el paquete que da la
+ * clave del aviso (`pocas:<id>`): el que se le dio al último de sus paquetes de clases vigentes, le queden clases o no
+ * (`grantedAt`; sin él, el último en el orden de la regla 1). Así sale una sola vez cada vez que la suma baja (las
+ * siguientes reservas dan la misma clave) y vuelve a poder salir cuando recibe otro paquete, que pasa a ser el último,
+ * aunque venza antes que uno viejo ya gastado. Aunque el último ya se haya gastado, la clave sigue siendo la suya: si no,
+ * regresaría a la de uno que ya avisó y no volvería a salir (revisiones del 2026-12-04 y 05).
+ * null si ya no le queda ninguna, o con un Ilimitado vigente (en uso o en fila): con el Ilimitado nunca son pocas.
+ */
+export function pocasQuedan(pkgs: Pick<PackageView, 'id' | 'classes' | 'expiresOn' | 'balance' | 'startsOn' | 'followsId' | 'grantedAt'>[], today: string): { quedan: number; packageId: string } | null {
+  const vigentes = pkgs.filter((p) => p.expiresOn >= today);
+  if (vigentes.some((p) => p.classes === null)) return null;
+  const quedan = vigentes.reduce((n, p) => n + Math.max(p.balance, 0), 0);
+  if (quedan === 0) return null;
+  // El que se le dio al último; sin `grantedAt` (o si empatan), el último en el orden de la regla 1 y luego el id.
+  const orden = ordenRegla1(pkgs);
+  const ultimo = [...vigentes].sort((a, b) => (a.grantedAt !== undefined && b.grantedAt !== undefined ? b.grantedAt - a.grantedAt : 0) || orden(b, a))[0];
+  return { quedan, packageId: ultimo.id };
+}
+
+/**
+ * Regla 1: ¿tiene, detrás de este paquete, otro que todavía le sirve? Con uno así no sale «Tu paquete vence» y Mis
+ * clases no marca «Vence en…»: sus clases siguen con el otro. («Te quedan pocas clases» ya no lo usa: cuenta la suma de
+ * todos sus paquetes, `pocasQuedan`.) Sirve uno que lo espera en fila
+ * (directo o detrás de otro de la fila, por `followsId`) y todavía no empieza, o que ya empezó, no ha vencido y le quedan
+ * clases (o es Ilimitado). Uno que ya empezó y se gastó, o ya venció, no cuenta: el primero vuelve a ser el único que
+ * tiene (casos de Fable del 2d: A recupera sus clases después de que B empezó y se acabó).
+ */
+export function haySiguiente(
+  pkgs: Pick<PackageView, 'id' | 'followsId' | 'startsOn' | 'expiresOn' | 'classes' | 'balance'>[],
+  packageId: string,
+  today: string,
+): boolean {
+  const vistos = new Set([packageId]);
+  const pendientes = [packageId];
+  while (pendientes.length > 0) {
+    const id = pendientes.shift()!;
+    for (const q of pkgs) {
+      if (q.followsId !== id || vistos.has(q.id)) continue;
+      if (enFila(q, today) || (q.startsOn <= today && q.expiresOn >= today && (q.classes === null || q.balance > 0))) return true;
+      vistos.add(q.id);
+      pendientes.push(q.id);
+    }
+  }
+  return false;
+}
+
+/**
  * Reglas 1 y 2: el paquete con el que se reserva una clase de esa fecha, o null si no hay.
  * `usedThatDay` dice cuántas clases lleva ese día cada paquete (solo importa para el Ilimitado).
- * El tope del Ilimitado es por alumna (`unlimitedUsed`).
+ * El tope del Ilimitado es por alumna (`unlimitedUsed`, con todos sus paquetes).
+ * `among`: elige solo entre esos paquetes (la pausa que mueve la fila, `pasarAlDeAdelante`); el tope sigue contando todos.
  */
-export function pickPackage(packages: PackageView[], date: string, usedThatDay: Record<string, number>, rules: Pick<BookingRules, 'ilimitadoPorDia'>): PackageView | null {
+export function pickPackage(
+  packages: PackageView[],
+  date: string,
+  usedThatDay: Record<string, number>,
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  among?: ReadonlySet<string>,
+): PackageView | null {
   const usedUnlimited = unlimitedUsed(packages, usedThatDay);
-  const ok = packages.filter((p) => coversDate(p, date) && (p.classes === null ? usedUnlimited < rules.ilimitadoPorDia : p.balance > 0));
-  ok.sort(ordenRegla1);
+  const ok = packages.filter((p) => (!among || among.has(p.id)) && coversDate(p, date) && (p.classes === null ? usedUnlimited < rules.ilimitadoPorDia : p.balance > 0));
+  ok.sort(ordenRegla1(packages));
   return ok[0] ?? null;
 }
 
@@ -89,6 +146,11 @@ export function fueraDelPaquete(
   if (vigentes.some((p) => p.classes === null && coversDate(p, date))) {
     return rules.ilimitadoPorDia === 1 ? 'Ese día ya tienes tu clase del Ilimitado.' : `Ese día ya tienes tus ${rules.ilimitadoPorDia} clases del Ilimitado.`;
   }
+  // La pausa de uno que ya empezó y tiene con qué es lo que se lo impide, aunque tenga otro en fila que todavía no empieza
+  // (duda 2, decidido por el usuario el 2026-12-04): el mismo orden que Elegir lugar (`creditFor`).
+  if (vigentes.length > 1 && vigentes.some((p) => (p.classes === null || p.balance > 0) && p.startsOn <= date && date <= p.expiresOn && p.pauses.some((x) => x.from <= date && date <= x.to))) {
+    return 'Esa clase queda fuera de tu paquete: ese día está en pausa.';
+  }
   if (vigentes.length > 1) {
     return vigentes.every((p) => date > p.expiresOn) ? 'Esa clase queda fuera de tus paquetes: vencen antes de ese día.' : 'Esa clase queda fuera de tus paquetes. Elige otra fecha.';
   }
@@ -101,11 +163,30 @@ export function fueraDelPaquete(
 }
 
 /**
- * El orden de la regla 1, el mismo para reservar (`pickPackage`), Mis clases y Congelar:
- * el que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
+ * El orden de la regla 1, el mismo para reservar (`pickPackage`), Mis clases y Congelar: el que vence primero. Si vencen
+ * el mismo día, el Ilimitado (no gasta clases, y la clase del otro le queda para ese mismo día); luego el más viejo
+ * (decidido por el usuario el 2026-12-05): el que el otro espera en fila (también más atrás en la fila), si no el que
+ * empezó antes, si no el que se dio antes; el id solo al final, para que siempre salga el mismo. `pkgs` son todos sus
+ * paquetes, para seguir la fila aunque el de en medio ya no sirva.
  */
-function ordenRegla1(a: PackageView, b: PackageView): number {
-  return a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id);
+export function ordenRegla1(pkgs: Pick<PackageView, 'id' | 'followsId'>[]): (a: Pick<PackageView, 'id' | 'classes' | 'expiresOn' | 'startsOn' | 'followsId' | 'grantedAt'>, b: Pick<PackageView, 'id' | 'classes' | 'expiresOn' | 'startsOn' | 'followsId' | 'grantedAt'>) => number {
+  const sigue = new Map(pkgs.map((p) => [p.id, p.followsId]));
+  /** ¿`b` espera en fila (directo o más atrás) detrás de `a`? */
+  const detras = (a: { id: string }, b: { followsId: string | null }) => {
+    const vistos = new Set<string>();
+    for (let x = b.followsId; x !== null && x !== undefined && !vistos.has(x); x = sigue.get(x) ?? null) {
+      if (x === a.id) return true;
+      vistos.add(x);
+    }
+    return false;
+  };
+  return (a, b) =>
+    a.expiresOn.localeCompare(b.expiresOn) ||
+    Number(a.classes !== null) - Number(b.classes !== null) ||
+    (detras(a, b) ? -1 : detras(b, a) ? 1 : 0) ||
+    a.startsOn.localeCompare(b.startsOn) ||
+    (a.grantedAt !== undefined && b.grantedAt !== undefined ? a.grantedAt - b.grantedAt : 0) ||
+    a.id.localeCompare(b.id);
 }
 
 const conClases = (p: PackageView) => p.classes === null || p.balance > 0;
@@ -118,7 +199,7 @@ const conClases = (p: PackageView) => p.classes === null || p.balance > 0;
  * una clase de hoy, y no uno que vence antes pero todavía no empieza o está en pausa.
  */
 export function paquetesVigentes<P extends PackageView>(pkgs: P[], today: string): P[] {
-  const vigentes = pkgs.filter((p) => p.expiresOn >= today).sort(ordenRegla1);
+  const vigentes = pkgs.filter((p) => p.expiresOn >= today).sort(ordenRegla1(pkgs));
   const sirveHoy = (p: P) => coversDate(p, today);
   const conHoyPrimero = (grupo: P[]) => [...grupo.filter(sirveHoy), ...grupo.filter((p) => !sirveHoy(p))];
   return [...conHoyPrimero(vigentes.filter(conClases)), ...conHoyPrimero(vigentes.filter((p) => !conClases(p)))];
@@ -169,29 +250,29 @@ export function filaFechas(pkgs: PackageView[], today: string, bookedDates: Reco
 }
 
 /**
- * Regla 7, con lo que ya tiene apartado: el paquete con el que tomaría una clase de `date` si antes tomara
- * cada lugar que se le ofreció en otras clases (`holdDates`, las fechas de esas clases en el orden en que empiezan).
- * Cada oferta se cuenta como una reserva: le resta una clase al paquete que usaría, o le gasta el día al Ilimitado.
- * Después de cada una, la fila se acomoda con `filaFechas` (regla 1), como lo hace `acomodarFila` después de cada
- * reserva: si a uno se le acaban las clases, los que esperan detrás (toda la fila, no solo el siguiente) se adelantan
- * (revisión, menor 3). Una oferta que de todos modos no podría tomar no aparta nada. `usedByDate` es `usedThatDay`
- * por fecha; `bookedDates`, las fechas de las clases reservadas de cada paquete en fila (`fechasEnFila`); cada oferta
- * que tomaría un paquete en fila se le suma. No cambia lo que recibe.
+ * Regla 7: toma, en orden, cada lugar que se le ofreció (`holdDates`, las fechas de esas clases en el orden en que
+ * empiezan) como si fuera una reserva: le resta una clase al paquete que usaría (`pickPackage`), o le gasta el día al
+ * Ilimitado. Después de cada una, la fila se acomoda con `filaFechas` (regla 1), como lo hace `acomodarFila` después de
+ * cada reserva: si a uno se le acaban las clases, los que esperan detrás (toda la fila, no solo el siguiente) se
+ * adelantan (revisión, menor 3). Una oferta que de todos modos no podría tomar no aparta nada (`packageId` null).
+ * `usedByDate` es `usedThatDay` por fecha; `bookedDates`, las fechas de las clases reservadas de cada paquete en fila
+ * (`fechasEnFila`); cada oferta que tomaría un paquete en fila se le suma. No cambia lo que recibe.
  */
-export function pickPackageAfterHolds(
+function tomarApartados(
   packages: PackageView[],
-  date: string,
   usedByDate: Record<string, Record<string, number>>,
   holdDates: string[],
   rules: Pick<BookingRules, 'ilimitadoPorDia'>,
   today: string,
-  bookedDates: Record<string, string[]> = {},
-): PackageView | null {
+  bookedDates: Record<string, string[]>,
+): { pkgs: PackageView[]; used: Record<string, Record<string, number>>; apartados: { date: string; packageId: string | null }[] } {
   const pkgs = packages.map((p) => ({ ...p }));
   const used: Record<string, Record<string, number>> = Object.fromEntries(Object.entries(usedByDate).map(([d, u]) => [d, { ...u }]));
   const booked: Record<string, string[]> = Object.fromEntries(Object.entries(bookedDates).map(([id, ds]) => [id, [...ds]]));
+  const apartados: { date: string; packageId: string | null }[] = [];
   for (const d of holdDates) {
     const p = pickPackage(pkgs, d, used[d] ?? {}, rules);
+    apartados.push({ date: d, packageId: p?.id ?? null });
     if (!p) continue;
     if (p.classes === null) used[d] = { ...used[d], [p.id]: (used[d]?.[p.id] ?? 0) + 1 };
     else p.balance -= 1;
@@ -203,7 +284,87 @@ export function pickPackageAfterHolds(
       q.expiresOn = f.expiresOn;
     }
   }
+  return { pkgs, used, apartados };
+}
+
+/**
+ * Regla 7, con lo que ya tiene apartado: el paquete con el que tomaría una clase de `date` si antes tomara
+ * cada lugar que se le ofreció en otras clases (`tomarApartados`).
+ */
+export function pickPackageAfterHolds(
+  packages: PackageView[],
+  date: string,
+  usedByDate: Record<string, Record<string, number>>,
+  holdDates: string[],
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  today: string,
+  bookedDates: Record<string, string[]> = {},
+): PackageView | null {
+  const { pkgs, used } = tomarApartados(packages, usedByDate, holdDates, rules, today, bookedDates);
   return pickPackage(pkgs, date, used[date] ?? {}, rules);
+}
+
+/**
+ * Regla 7: a qué paquete se le cuenta cada lugar que se le ofreció, con el mismo reparto que `pickPackageAfterHolds`
+ * (en el orden en que empiezan las clases; null si ninguno le alcanza). Lo usa el tope de «Quitar la pausa»
+ * (`topeAlQuitar`): un lugar apartado con un paquete cuenta como una clase suya.
+ */
+export function apartadosPorPaquete(
+  packages: PackageView[],
+  usedByDate: Record<string, Record<string, number>>,
+  holdDates: string[],
+  rules: Pick<BookingRules, 'ilimitadoPorDia'>,
+  today: string,
+  bookedDates: Record<string, string[]> = {},
+): { date: string; packageId: string | null }[] {
+  return tomarApartados(packages, usedByDate, holdDates, rules, today, bookedDates).apartados;
+}
+
+/**
+ * Regla 1 con el tope de «Quitar la pausa» (decidido por el usuario el 2026-12-04): el vencimiento más temprano que
+ * puede tener `leaderId` sin que un lugar apartado a un paquete en fila detrás de él (directo o a través de otro, por
+ * `followsId`) quede fuera cuando `acomodarFila` recorra la fila. Usa la misma cuenta: `filaFechas` con las clases
+ * reservadas de la fila (`bookedDates`, que ya la detienen; las ofertas no). Prueba día por día hacia atrás desde su
+ * vencimiento de ahora, sin bajar de hoy, y se queda con el último que todavía los cubre a todos: así cualquier
+ * vencimiento entre ese y el de ahora también los cubre. Solo cuida los que la fila cubre con el vencimiento de ahora:
+ * uno que ni así queda cubierto no se puede cuidar y no les quita el tope a los demás. null si no queda ninguno.
+ */
+export function topeFila(
+  packages: PackageView[],
+  leaderId: string,
+  apartados: { date: string; packageId: string | null }[],
+  today: string,
+  bookedDates: Record<string, string[]> = {},
+): string | null {
+  const byId = new Map(packages.map((p) => [p.id, p]));
+  const leader = byId.get(leaderId);
+  if (!leader) return null;
+  const detras = (id: string): boolean => {
+    const seen = new Set<string>();
+    for (let p = byId.get(id); p?.followsId && !seen.has(p.id); p = byId.get(p.followsId)) {
+      seen.add(p.id);
+      if (p.followsId === leaderId) return true;
+    }
+    return false;
+  };
+  const suyos = apartados.filter((a): a is { date: string; packageId: string } => {
+    const p = a.packageId ? byId.get(a.packageId) : undefined;
+    return !!p && enFila(p, today) && detras(p.id);
+  });
+  const cubiertos = (expiresOn: string, lugares: typeof suyos) => {
+    const view = packages.map((p) => (p.id === leaderId ? { ...p, expiresOn } : p));
+    const fechas = filaFechas(view, today, bookedDates);
+    return lugares.filter((a) => {
+      const f = fechas.find((x) => x.id === a.packageId) ?? byId.get(a.packageId)!;
+      return f.startsOn <= a.date && a.date <= f.expiresOn;
+    });
+  };
+  // Uno que la fila no cubre ni con la pausa puesta no se puede cuidar, pero no le quita el tope a los demás.
+  const cuidar = cubiertos(leader.expiresOn, suyos);
+  if (cuidar.length === 0) return null;
+  let tope = leader.expiresOn;
+  while (tope > today && cubiertos(addDays(tope, -1), cuidar).length === cuidar.length) tope = addDays(tope, -1);
+  return tope;
 }
 
 export type BookingWindow ='abierta' | 'aun_no' | 'cerrada';
@@ -281,9 +442,10 @@ export function freezeProblem(
  * «Quitar la pausa» (regla 8): lo que pasaría si la quita hoy. Si no ha empezado (o empieza hoy) se quita entera;
  * si ya empezó, termina ayer y regresan los días de hoy al último. El vencimiento se recorre de regreso esos días.
  * Si ya terminó, no regresa nada. Puro: lo usan `liftFreeze` y Mis clases (`venceSiQuita`), las dos con el mismo
- * `tope` (`ultimaClaseEnPie`), para que la ventana diga la fecha que de verdad queda.
+ * `tope` (`topeAlQuitar`), para que la ventana diga la fecha que de verdad queda.
  * El tope (decidido por el usuario el 2026-12-04): el vencimiento nuevo nunca queda antes de `tope`, la fecha de su
- * última clase en pie con ese paquete, para que ninguna reservada quede después del vencimiento (como la fila, regla 1).
+ * última clase en pie con ese paquete o del último lugar que la lista de espera le aparta con él, para que ninguna
+ * reservada quede después del vencimiento y pueda tomar el lugar ofrecido (como la fila, regla 1).
  * Solo frena el regreso: nunca vence más tarde que con la pausa puesta. `dias` son los días de pausa que se quitan;
  * con el tope el vencimiento puede regresar menos.
  */

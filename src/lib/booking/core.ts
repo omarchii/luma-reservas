@@ -134,6 +134,7 @@ export async function loadPackages(db: DbOrTx, studentId: string): Promise<Packa
       expiresOn: studentPackage.expiresOn,
       followsId: studentPackage.followsId,
       validityDays: studentPackage.validityDays,
+      createdAt: studentPackage.createdAt,
     })
     .from(studentPackage)
     .where(eq(studentPackage.studentId, studentId));
@@ -148,7 +149,12 @@ export async function loadPackages(db: DbOrTx, studentId: string): Promise<Packa
     .from(freezeRequest)
     .where(and(eq(freezeRequest.studentId, studentId), eq(freezeRequest.status, 'aceptada')));
   const balance = new Map(sums.map((s) => [s.packageId, s.total]));
-  return pkgs.map((p) => ({ ...p, balance: balance.get(p.id) ?? 0, pauses: pauses.filter((x) => x.packageId === p.id).map(({ from, to }) => ({ from, to })) }));
+  return pkgs.map(({ createdAt, ...p }) => ({
+    ...p,
+    grantedAt: createdAt.getTime(),
+    balance: balance.get(p.id) ?? 0,
+    pauses: pauses.filter((x) => x.packageId === p.id).map(({ from, to }) => ({ from, to })),
+  }));
 }
 
 /** El saldo de un paquete: la suma de sus movimientos. */

@@ -1,4 +1,4 @@
-import { addDays, dayMonth, studioTime, timeLabel } from './time';
+import { addDays, dayMonth, studioTime, timeLabel, weekdayOf } from './time';
 
 export type NoticeKind =
   | 'reserva_hecha'
@@ -19,6 +19,14 @@ export type Notice = { kind: NoticeKind; title: string; body: string; href: stri
 
 /** Cómo se nombra una clase en un aviso: "Lun 23 nov · 6:00 PM", "6:00 PM" y el nombre de la coach. */
 export type ClassLabel = { when: string; time: string; coach: string };
+
+const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+
+/**
+ * «jueves 3 a las 8:00 AM» (a la 1, «a la 1:00 PM», como `laOLas` de `src/lib/alumna/fechas.ts`). Sin el mes: una
+ * clase que canceló tarde es de las próximas horas. `time` es la hora de Cancún, «08:00».
+ */
+const diaYHora = (date: string, time: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))} a ${time.startsWith('13:') || time.startsWith('01:') ? 'la' : 'las'} ${timeLabel(time)}`;
 
 /** La clave del aviso «Se acabó el tiempo» de una fila de espera. El 2e-espera la busca para saber que se le acabó el tiempo. */
 export const tiempoKey = (entryId: string) => `tiempo:${entryId}`;
@@ -87,6 +95,18 @@ export const notices = {
     kind: 'clase_cancelada',
     title: 'El estudio canceló tu clase',
     body: `${c.when} con ${c.coach}. La clase regresó a tu paquete.`,
+    href: '/mis-clases',
+    dedupeKey: `cancelada:${bookingId}`,
+  }),
+  /**
+   * El estudio canceló una clase que ella ya había cancelado tarde y se le regresó lo que le costó (regla 10, duda 3 de
+   * Fable, decidido por el usuario el 2026-12-04). El mismo tipo, título, destino y clave que `claseCancelada`: sale por
+   * los mismos canales y hasta la misma hora (`canales.ts`, `vigencia.ts`). Los textos los decidió el usuario.
+   */
+  claseCanceladaTarde: (bookingId: string, date: string, time: string, ilimitado: boolean): Notice => ({
+    kind: 'clase_cancelada',
+    title: 'El estudio canceló tu clase',
+    body: `El estudio canceló la clase del ${diaYHora(date, time)} que cancelaste tarde. ${ilimitado ? 'Te devolvimos tu día: puedes reservar otra.' : 'Te devolvimos la clase a tu paquete.'}`,
     href: '/mis-clases',
     dedupeKey: `cancelada:${bookingId}`,
   }),
