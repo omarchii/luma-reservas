@@ -62,6 +62,13 @@ export const CORREOS_2C: Record<string, string> = {
   [VENCIDA_COMPU]: 'vencida-compu@prueba.mx',
 };
 
+/** El 2e-avisos: una sesión por prueba que gasta avisos nuevos (o cambia interruptores) y por ancho. */
+export const AVISOS_USOS = ['campana', 'pagina', 'elegir'] as const;
+export const sesionAvisos = (uso: (typeof AVISOS_USOS)[number], ancho: 'cel' | 'compu') => `tests/e2e/.auth/avisos-${uso}-${ancho}.json`;
+export const CORREOS_AVISOS: Record<string, string> = Object.fromEntries(
+  AVISOS_USOS.flatMap((uso) => (['cel', 'compu'] as const).map((ancho) => [sesionAvisos(uso, ancho), `avisos-${uso}-${ancho}@prueba.mx`])),
+);
+
 /** Los dos proyectos de la alumna, con la sesión que le toca a cada ancho. */
 export const ANCHOS = [
   ['alumna-telefono', 'cel'],

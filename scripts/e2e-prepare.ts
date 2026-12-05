@@ -109,6 +109,60 @@ async function main() {
       const paqueteLucia = await grantPackage(db, sistema, { studentId: lucia.id, typeKey: '8' }, ahora);
       await db.insert(creditMovement).values({ packageId: paqueteLucia, studentId: lucia.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: sus 8 clases ya tomadas' });
     }
+    // El 2e-avisos (tests/e2e/avisos.alumna.ts): una alumna por prueba y por ancho, porque abrir la bandeja deja vistos sus
+    // avisos. Van ya «enviados» (`deliveredAt`): el ciclo de envío del servidor de pruebas toma los que no lo tienen.
+    const { studentNotification } = await import('../src/db/schema');
+    for (const ancho of ['cel', 'compu']) {
+      for (const uso of ['campana', 'pagina', 'elegir']) {
+        const ana = otra(`avisos-${uso}-${ancho}@prueba.mx`, 'Ana');
+        await db.insert(student).values(ana);
+        if (uso === 'elegir') continue;
+        const enviado = { deliveredAt: ahora, claimedAt: ahora };
+        await db.insert(studentNotification).values([
+          { studentId: ana.id, kind: 'pausa_aceptada', title: 'Aceptamos tu pausa', body: 'Tu paquete vuelve a correr el 10 dic.', href: '/paquetes', dedupeKey: `e2e:avisos:${uso}-${ancho}:1`, ...enviado },
+          { studentId: ana.id, kind: 'pocas_clases', title: 'Te quedan 2 clases', body: 'Renueva cuando quieras.', href: '/paquetes', dedupeKey: `e2e:avisos:${uso}-${ancho}:2`, ...enviado },
+        ]);
+      }
+    }
+
+    // Solo para las capturas del 2e-avisos (tests/e2e/capturas-2e-avisos.alumna.ts, con CAPTURAS=1): una alumna por ancho
+    // con los avisos del dibujo (`avisosDe` de mas-comp.js): «Se liberó tu lugar» con su oferta en pie y «El estudio
+    // canceló tu clase» nuevos; tres de antes. Un paquete y una clase reservada, como Sofía en el dibujo.
+    if (process.env.CAPTURAS) {
+      const { waitlistEntry } = await import('../src/db/schema');
+      const hace = (min: number) => new Date(ahora.getTime() - min * 60_000);
+      const enviado = { claimedAt: ahora, deliveredAt: ahora };
+      const clases = await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(gte(classSession.startsAt, ahora)).orderBy(asc(classSession.startsAt)).limit(8);
+      for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+        const a = otra(`cap2e-${ancho}@prueba.mx`, 'Sofía');
+        await db.insert(student).values({ ...a, lastName: 'Martínez' });
+        await grantPackage(db, sistema, { studentId: a.id, typeKey: '8' }, ahora);
+        await book(db, { kind: 'alumna', id: a.id }, { studentId: a.id, classId: clases[1].id }, ahora);
+        const [entry] = await db
+          .insert(waitlistEntry)
+          .values({ classId: clases[3 + i].id, studentId: a.id, status: 'ofrecida', offeredAt: hace(3), offerExpiresAt: new Date(ahora.getTime() + 27 * 60_000 + 30_000) })
+          .returning({ id: waitlistEntry.id });
+        const n = (k: string, kind: string, title: string, body: string, min: number, read: boolean) => ({
+          studentId: a.id,
+          kind,
+          title,
+          body,
+          href: kind === 'lugar_liberado' ? `/clase/${clases[3 + i].id}` : '/mis-clases',
+          dedupeKey: k,
+          createdAt: hace(min),
+          readAt: read ? ahora : null,
+          ...enviado,
+        });
+        await db.insert(studentNotification).values([
+          n(`liberado:${entry.id}:${hace(3).getTime()}`, 'lugar_liberado', 'Se liberó tu lugar', 'Hoy 7:00 PM con Valeria', 3, false),
+          n(`e2e:cap2e:${ancho}:cancelada`, 'clase_cancelada', 'El estudio canceló tu clase', 'Mié 2, 7:00 PM. Tu clase regresó a tu paquete', 60 * 24 + 30, false),
+          n(`e2e:cap2e:${ancho}:hecha`, 'reserva_hecha', 'Reservaste tu clase', 'Hoy 10:00 AM con Mary Tere · reformer 3', 60 * 24 * 2 + 30, true),
+          n(`e2e:cap2e:${ancho}:recordatorio`, 'recordatorio', 'Tu clase es en 3 horas', 'Sáb 28, 9:00 AM con Gaby', 60 * 24 * 2 + 90, true),
+          n(`e2e:cap2e:${ancho}:meta`, 'meta', 'Llegaste a 10 clases', 'La que sigue: 25', 60 * 24 * 60, true),
+        ]);
+      }
+    }
+
     // Paula (solo computadora): su paquete de 8 venció hace 10 días con 5 clases sin usar. Es de sin-clases.alumna.ts,
     // que mira «Tu paquete venció.» sin palomitas (`fin2c`, «suave», tarea 26).
     const paula = otra('vencida-compu@prueba.mx', 'Paula');

@@ -7,8 +7,6 @@ type Props = {
   alumna: { name: string; lastName: string };
   /** El saldo del menú de computadora y de Tu cuenta (lo pone el 2c). */
   pass?: ReactNode;
-  /** La campana (la pone el 2e, donde la dibuje Fable). */
-  bell?: ReactNode;
   children: ReactNode;
 };
 
@@ -16,12 +14,11 @@ type Props = {
  * El armazón de la app de la alumna. Celular: el contenido y la barra de abajo. Computadora: el menú de 232 px a la
  * izquierda (de 1024 a 1199 px, de 76 px con puros íconos) y el contenido, todo en marfil (`shellPc` en el diseño).
  */
-export function AlumnaShell({ alumna, pass, bell, children }: Props) {
+export function AlumnaShell({ alumna, pass, children }: Props) {
   return (
     <div data-alumna-shell className="min-h-dvh bg-background lg:grid lg:max-[1200px]:grid-cols-[76px_minmax(0,1fr)] min-[1200px]:grid-cols-[232px_minmax(0,1fr)]">
       <SideMenu alumna={alumna} pass={pass} />
       <div className="relative min-w-0">
-        {bell}
         <main className="pb-(--a-bottom)">{children}</main>
       </div>
       <Dock />

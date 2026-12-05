@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
+import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { CoachButton } from '@/components/alumna/horario/coach-filter';
 import { HorarioView } from '@/components/alumna/horario/horario-view';
-import { Marca } from '@/components/alumna/marca';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
 import { loadHorario } from '@/lib/alumna/horario';
@@ -30,10 +30,7 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
   const [horario, prefs] = await Promise.all([loadHorario(db, alumna.id, now), readPreferences(db, alumna.id)]);
   return (
     <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly>
-      <div className="flex items-center justify-between gap-3 lg:hidden">
-        <Marca />
-        {horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}
-      </div>
+      <CabeceraCel>{horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}</CabeceraCel>
       <HorarioView horario={horario} cuenta vista={prefs.scheduleView ?? 'dia'} dia={dia} selectedId={selectedId} level={1} />
       {overlay}
     </AppColumns>

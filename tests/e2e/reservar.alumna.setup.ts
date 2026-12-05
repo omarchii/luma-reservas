@@ -1,8 +1,8 @@
 import { expect, test as setup } from '@playwright/test';
-import { CORREOS_2C, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
+import { CORREOS_2C, CORREOS_AVISOS, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
 
-// Las alumnas de las pruebas del 2c entran una sola vez y se guarda su sesión (plan del 2c, lectura 21).
-for (const [archivo, correo] of Object.entries(CORREOS_2C)) {
+// Las alumnas de las pruebas del 2c y del 2e-avisos entran una sola vez y se guarda su sesión (plan del 2c, lectura 21).
+for (const [archivo, correo] of Object.entries({ ...CORREOS_2C, ...CORREOS_AVISOS })) {
   setup(`entra ${correo}`, async ({ page }) => {
     await visit(page, '/entrar');
     await pedirCodigo(page, correo);
