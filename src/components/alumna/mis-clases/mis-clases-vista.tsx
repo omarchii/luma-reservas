@@ -96,7 +96,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
         </header>
 
         {/* 2e-espera: su lugar liberado, arriba de todo (antes de «Tu próxima clase» o de los boletos, G14). */}
-        <OfertasMisClases filas={mis.espera} coachDe={coachDe} today={today} ahora={mis.ahora} />
+        <OfertasMisClases filas={mis.espera} coachDe={coachDe} today={today} ahora={mis.ahora} onAviso={(t) => avisar(t)} />
 
         {/* Celular (`.mis-g`): 16 px entre tarjetas. */}
         <div className="flex flex-col gap-4 lg:hidden">
@@ -106,7 +106,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
           ))}
           {resto.length > 0 ? <DespuesCelular clases={resto} coachDe={coachDe} today={today} /> : null}
           {/* 2e-espera: «Lista de espera», en su propio bloque. «Después» cuenta solo sus reservas. */}
-          <ListaEsperaCelular filas={mis.espera} coachDe={coachDe} today={today} />
+          <ListaEsperaCelular filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} />
           {camino}
         </div>
 
@@ -122,7 +122,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar }: Props) 
             <SinClases v={sin} />
           )}
           {/* 2e-espera: «Lista de espera», debajo de los boletos. */}
-          <ListaEsperaComputadora filas={mis.espera} coachDe={coachDe} today={today} />
+          <ListaEsperaComputadora filas={mis.espera} coachDe={coachDe} today={today} onAviso={(t) => avisar(t)} />
           {camino}
         </div>
       </AppColumns>

@@ -1,6 +1,7 @@
-import { Bell, ChevronRight, Clock, Ticket, Users, type LucideIcon } from 'lucide-react';
+import { Bell, ChevronRight, Clock, Info, Ticket, Users, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
+import { aInlineLink } from '@/components/alumna/text-link';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { claseHref, type Linea, type Titulo } from '@/lib/alumna/espera-textos';
@@ -127,5 +128,27 @@ export function SinClaseRenglon({ texto, accion, onAccion }: { texto: string; ac
         </Link>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Ya no tiene clase para ese día con su lugar liberado en pie (G17, `.e2-no`): el ícono de información, la frase en
+ * tierra y «Ver paquetes» dentro del texto. «Tomar mi lugar» va apagado y lo apunta con `aria-describedby` (`id`). La
+ * usan la ventana (un renglón de su lista, `li`) y la tarjeta de Mis clases (`p`).
+ */
+export function SinClaseLinea({ usa, paquetes, id, como = 'p', onVerPaquetes }: { usa: string; paquetes: boolean; id?: string; como?: 'p' | 'li'; onVerPaquetes?: () => void }) {
+  const Tag = como;
+  return (
+    <Tag id={id} className="flex items-start gap-2.5 text-sm leading-[1.4] text-em">
+      <Info aria-hidden className="mt-px size-[18px] shrink-0" strokeWidth={1.6} />
+      <span>
+        {usa}{' '}
+        {paquetes ? (
+          <Link href="/paquetes" onClick={onVerPaquetes} className={aInlineLink}>
+            Ver paquetes
+          </Link>
+        ) : null}
+      </span>
+    </Tag>
   );
 }

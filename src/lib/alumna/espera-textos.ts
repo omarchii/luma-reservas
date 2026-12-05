@@ -144,6 +144,11 @@ export const SIN_CLASE_AL_TOMAR = 'Ya no tienes una clase disponible para ese d�
 export const FUERA_DE_USO = 'Ese reformer salió de uso y la clase quedó llena. Si se libera otro lugar, te avisamos.';
 /** Lectura 7. */
 export const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
+/**
+ * Lo mismo en Mis clases, donde ya se ve su reserva: va en el aviso de la página, porque el renglón o la tarjeta se van
+ * al volver a pintar (texto por revisar con Fable, como `YA_TOMADO`).
+ */
+export const YA_TOMADO_MIS_CLASES = 'Ya tomaste este lugar: está con tus clases.';
 export const ERROR_ANOTAR = 'No pudimos anotarte. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_SALIR = 'No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_TOMAR = 'No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.';

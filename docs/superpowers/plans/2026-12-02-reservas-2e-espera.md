@@ -4141,7 +4141,7 @@ function OfertaTarjeta({ f, seg, onFinal }: { f: Fila; seg: number; onFinal: (te
 - [x] **Step 4: Comprobar y commit.** `P test`, `P exec tsc --noEmit` y `P lint` → PASS. Avisar al usuario (puerto 3100) y mirar a 390 y 1440 contra el grupo E (una, tres, oferta y otra esperando; con y sin su lugar; «Salir» cargando). La prueba de navegador va en la tarea 13 (`describe` de Mis clases).
 
 ```bash
-git add src/components/alumna/espera/mis-clases.tsx "src/app/alumna/(app)/mis-clases/page.tsx" src/lib/alumna/mis-clases.ts tests/alumna-espera.test.ts
+git add src/components/alumna/espera/mis-clases.tsx "src/app/alumna/(app)/mis-clases/page.tsx" src/lib/alumna/mis-clases.ts tests/alumna-espera-textos.test.ts
 git commit -m "Alumnas: la lista de espera en Mis clases, en su propio bloque, y su lugar liberado arriba de todo"
 ```
 

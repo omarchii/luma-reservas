@@ -12,7 +12,6 @@ import { ET } from '@/components/alumna/et';
 import { Hora } from '@/components/alumna/hora';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
-import { aInlineLink } from '@/components/alumna/text-link';
 import type { OfertaVista } from '@/lib/alumna/espera';
 import {
   ERROR_ANOTAR,
@@ -32,7 +31,7 @@ import {
   segundosRestantes,
 } from '@/lib/alumna/espera-textos';
 import { timeLabel } from '@/lib/booking/time';
-import { Frases, SinClaseRenglon, TituloE } from './piezas';
+import { Frases, SinClaseLinea, SinClaseRenglon, TituloE } from './piezas';
 import { Reloj } from './reloj';
 
 /** Cómo terminó: lo guarda quien contiene la ventana, para que no se pierda al volver a pintar la página (lectura 22). */
@@ -220,17 +219,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
         </li>
         {o.oferta.sinClase ? (
           // G17: sin clase para ese día, la frase del motivo en tierra y «Ver paquetes».
-          <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-em">
-            <Info aria-hidden className="mt-px size-[18px] shrink-0" strokeWidth={1.6} />
-            <span>
-              {o.oferta.usa}{' '}
-              {o.oferta.paquetes ? (
-                <Link href="/paquetes" onClick={onSale} className={aInlineLink}>
-                  Ver paquetes
-                </Link>
-              ) : null}
-            </span>
-          </li>
+          <SinClaseLinea como="li" usa={o.oferta.usa} paquetes={o.oferta.paquetes} onVerPaquetes={onSale} />
         ) : (
           <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
             <Ticket aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />

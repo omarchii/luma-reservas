@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, Info } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
@@ -11,7 +11,7 @@ import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { Hora } from '@/components/alumna/hora';
 import { Spinner } from '@/components/publish/spinner';
-import { ATextLink, aInlineLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import type { MiFila, Oferta } from '@/lib/alumna/espera';
 import {
   ERROR_SALIR,
@@ -19,7 +19,7 @@ import {
   FUERA_DE_USO,
   SIN_CLASE_AL_TOMAR,
   TITULO_NO_SE_PUDO,
-  YA_TOMADO,
+  YA_TOMADO_MIS_CLASES,
   delDia,
   filasMisClases,
   frases,
@@ -30,7 +30,7 @@ import type { CoachView } from '@/lib/alumna/horario';
 import { diaCorto, diaLargo } from '@/lib/alumna/mis-clases-vista';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
-import { Frases, TituloE } from './piezas';
+import { Frases, SinClaseLinea, TituloE } from './piezas';
 import { useHoraServidor } from './reloj';
 
 /*
@@ -54,8 +54,12 @@ function Saliendo() {
   );
 }
 
-/** Salir de una fila: no pregunta (G13); el renglón se va cuando la acción vuelve a pintar la página (lectura 16). */
-function useSalir(entryId: string) {
+/**
+ * Salir de una fila: no pregunta (G13); el renglón se va cuando la acción vuelve a pintar la página (lectura 16). Si ya
+ * había tomado ese lugar, la acción también vuelve a pintar (el renglón se va y la clase sale con sus reservas): el
+ * porqué no puede quedarse bajo un renglón que ya no existe, así que va en el aviso de la página (`onAviso`).
+ */
+function useSalir(entryId: string, onAviso: (texto: string) => void) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const salir = () =>
@@ -64,18 +68,24 @@ function useSalir(entryId: string) {
       const r = await salirDeListaAction({ entryId }).catch(() => null);
       if (!r) setError(ERROR_SALIR);
       else if (!r.ok) setError(r.message);
-      else if (r.data.kind === 'ya_tomado') setError(YA_TOMADO);
+      else if (r.data.kind === 'ya_tomado') onAviso(YA_TOMADO_MIS_CLASES);
     });
   return { pending, error, salir };
 }
 
 /* ------------------------------------------------ La lista ------------------------------------------------ */
 
-type ListaProps = { filas: MiFila[]; coachDe: CoachDe; today: string };
+type ListaProps = {
+  filas: MiFila[];
+  coachDe: CoachDe;
+  today: string;
+  /** El aviso de la página (`AvisoListo` de `MisClasesVista`). */
+  onAviso: (texto: string) => void;
+};
 
 /** Un renglón de la lista, en celular (`.rg.e2-f`) o en computadora (`.pc-r` dentro de `.e2-ll`). */
-function FilaEspera({ f, coach, today, pc }: { f: MiFila; coach: Coach; today: string; pc: boolean }) {
-  const { pending, error, salir } = useSalir(f.entryId);
+function FilaEspera({ f, coach, today, pc, onAviso }: { f: MiFila; coach: Coach; today: string; pc: boolean; onAviso: (texto: string) => void }) {
+  const { pending, error, salir } = useSalir(f.entryId, onAviso);
   const errorId = useId();
   const hora = timeLabel(f.time);
   return (
@@ -110,7 +120,7 @@ function FilaEspera({ f, coach, today, pc }: { f: MiFila; coach: Coach; today: s
 }
 
 /** Celular: el bloque «Lista de espera» después de «Después», en su tarjeta (`.e2-sec`). Sin filas que esperan, no sale. */
-export function ListaEsperaCelular({ filas, coachDe, today }: ListaProps) {
+export function ListaEsperaCelular({ filas, coachDe, today, onAviso }: ListaProps) {
   const { esperando } = filasMisClases(filas);
   if (esperando.length === 0) return null;
   return (
@@ -123,7 +133,7 @@ export function ListaEsperaCelular({ filas, coachDe, today }: ListaProps) {
       </div>
       <p className="mt-2 mb-3 text-sm leading-[1.45] text-(--a-txt2)">Te avisamos si se libera un lugar. Anotarte no usa clases.</p>
       {esperando.map((f) => (
-        <FilaEspera key={f.entryId} f={f} coach={coachDe(f)} today={today} pc={false} />
+        <FilaEspera key={f.entryId} f={f} coach={coachDe(f)} today={today} pc={false} onAviso={onAviso} />
       ))}
     </section>
   );
@@ -133,7 +143,7 @@ export function ListaEsperaCelular({ filas, coachDe, today }: ListaProps) {
  * Computadora: debajo de los boletos, el título con su número fuera de la tarjeta (`.e2-lt`) y los renglones, más ligeros
  * que un boleto y sin talón (`.e2-ll`): todavía no tiene reformer.
  */
-export function ListaEsperaComputadora({ filas, coachDe, today }: ListaProps) {
+export function ListaEsperaComputadora({ filas, coachDe, today, onAviso }: ListaProps) {
   const { esperando } = filasMisClases(filas);
   if (esperando.length === 0) return null;
   return (
@@ -146,7 +156,7 @@ export function ListaEsperaComputadora({ filas, coachDe, today }: ListaProps) {
       </div>
       <div className="flex flex-col rounded-[24px] border border-transparent bg-(--a-card) px-4 py-1 shadow-(--a-card-shadow)">
         {esperando.map((f) => (
-          <FilaEspera key={f.entryId} f={f} coach={coachDe(f)} today={today} pc />
+          <FilaEspera key={f.entryId} f={f} coach={coachDe(f)} today={today} pc onAviso={onAviso} />
         ))}
       </div>
     </section>
@@ -170,14 +180,28 @@ const claveDe = (f: ConOferta) => `${f.entryId}:${f.oferta.expiresAt}`;
  * Si no se pudo tomar (ya no tenía clase, o el reformer salió de uso), el porqué se dice aquí (revisión del plan, C9):
  * la acción ya volvió a pintar la página sin esa oferta, así que el aviso lo guarda este bloque hasta «Entendido».
  */
-export function OfertasMisClases({ filas, coachDe, today, ahora }: ListaProps & { ahora: string }) {
+export function OfertasMisClases({ filas, coachDe, today, ahora, onAviso }: ListaProps & { ahora: string }) {
+  const router = useRouter();
   const { ofertas } = filasMisClases(filas);
   const [avisos, setAvisos] = useState<NoSePudo[]>([]);
   // Tomó el lugar: la tarjeta sigue, cargando, hasta que llega `/hecha` (como la ventana, C10), aunque la acción ya la haya quitado.
   const [yendo, setYendo] = useState<ConOferta | null>(null);
-  const servidor = useHoraServidor(ahora, ofertas.length > 0 || yendo !== null);
+  // Las que ya llegaron a cero con la página abierta: cada una pide la página otra vez una sola vez (abajo).
+  const [vencidas, setVencidas] = useState<string[]>([]);
+  const vivas = ofertas.filter((f) => !vencidas.includes(claveDe(f)));
+  // El reloj corre solo si queda alguna con tiempo por delante, o mientras va a `/hecha`.
+  const servidor = useHoraServidor(ahora, vivas.length > 0 || yendo !== null);
 
-  const tarjetas = ofertas.filter((f) => !avisos.some((a) => a.clave === claveDe(f)) && segundosRestantes(f.oferta.expiresAt, servidor) > 0);
+  // Al llegar a cero, la tarjeta se va y la página se vuelve a pedir (lecturas 5 y 24): sin la oferta, la fila sale de
+  // la lista. Se guarda al pintar (como `OfertaAviso`), una vez por oferta, para que no se repita si el servidor
+  // todavía la enseña.
+  const nuevas = vivas.filter((f) => claveDe(f) !== (yendo && claveDe(yendo)) && segundosRestantes(f.oferta.expiresAt, servidor) === 0).map(claveDe);
+  if (nuevas.length > 0) setVencidas((v) => [...v, ...nuevas]);
+  useEffect(() => {
+    if (vencidas.length > 0) router.refresh();
+  }, [vencidas.length, router]);
+
+  const tarjetas = vivas.filter((f) => !avisos.some((a) => a.clave === claveDe(f)) && segundosRestantes(f.oferta.expiresAt, servidor) > 0);
   if (yendo && !tarjetas.some((f) => claveDe(f) === claveDe(yendo))) tarjetas.unshift(yendo);
   if (tarjetas.length === 0 && avisos.length === 0) return null;
 
@@ -196,6 +220,7 @@ export function OfertasMisClases({ filas, coachDe, today, ahora }: ListaProps & 
           seg={segundosRestantes(f.oferta.expiresAt, servidor)}
           yendo={yendo !== null && claveDe(yendo) === claveDe(f)}
           onYendo={() => setYendo(f)}
+          onAviso={onAviso}
           onNoSePudo={(final) => setAvisos((xs) => [...xs, { clave: claveDe(f), f, final }])}
         />
       ))}
@@ -211,6 +236,7 @@ type TarjetaProps = {
   yendo: boolean;
   onYendo: () => void;
   onNoSePudo: (final: NoSePudo['final']) => void;
+  onAviso: (texto: string) => void;
 };
 
 /** «Te quedan 26:41», con el reloj, siempre en tierra (`.av-u.rj`). */
@@ -225,24 +251,7 @@ function Queda({ seg }: { seg: number }) {
   );
 }
 
-/** Ya no tiene clase para ese día (G17): «Tomar mi lugar» va apagado y aquí dice por qué, como en la ventana (`.e2-no`). */
-function SinClase({ o, id }: { o: Oferta; id: string }) {
-  return (
-    <p id={id} className="flex items-start gap-2.5 text-sm leading-[1.4] text-em">
-      <Info aria-hidden className="mt-px size-[18px] shrink-0" strokeWidth={1.6} />
-      <span>
-        {o.usa}{' '}
-        {o.paquetes ? (
-          <Link href="/paquetes" className={aInlineLink}>
-            Ver paquetes
-          </Link>
-        ) : null}
-      </span>
-    </p>
-  );
-}
-
-function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo }: TarjetaProps) {
+function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAviso }: TarjetaProps) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [accion, setAccion] = useState<'tomar' | 'soltar' | null>(null);
@@ -280,7 +289,8 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo }: Tar
       const r = await salirDeListaAction({ entryId: f.entryId }).catch(() => null);
       if (!r) return setError({ en: 'soltar', texto: ERROR_SALIR });
       if (!r.ok) return setError({ en: 'soltar', texto: r.message });
-      if (r.data.kind === 'ya_tomado') setError({ en: 'soltar', texto: YA_TOMADO });
+      // Ya lo había tomado (en otro aparato): la acción volvió a pintar y la tarjeta se va; el porqué, en el aviso de la página.
+      if (r.data.kind === 'ya_tomado') onAviso(YA_TOMADO_MIS_CLASES);
     });
   }
 
@@ -337,7 +347,7 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo }: Tar
             {soltando ? 'Saliendo…' : 'No lo quiero'}
           </AButton>
         </div>
-        {o.sinClase ? <SinClase o={o} id={id('sin', false)} /> : null}
+        {o.sinClase ? <SinClaseLinea usa={o.usa} paquetes={o.paquetes} id={id('sin', false)} /> : null}
         {fallo(false)}
       </article>
 
@@ -355,7 +365,7 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo }: Tar
             <Hora time={f.time} className="text-[24px] leading-[1.1]" />
             <span className="text-sm leading-[1.45] text-(--a-txt2)">Con {coach.short}</span>
             <Queda seg={seg} />
-            {o.sinClase ? <SinClase o={o} id={id('sin', true)} /> : null}
+            {o.sinClase ? <SinClaseLinea usa={o.usa} paquetes={o.paquetes} id={id('sin', true)} /> : null}
           </span>
         </div>
         <div className="flex max-w-60 flex-col items-end pr-4">
