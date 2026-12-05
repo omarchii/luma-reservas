@@ -1,10 +1,13 @@
+import { inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
+import { studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
-import type { PackageView } from '@/lib/booking/decide';
+import { enFila, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, dayMonth, daysBetween, studioDate } from '@/lib/booking/time';
 import { loadPausas, type Pausa } from './congelar';
 import { MESES, weekdayDateLabel } from './fechas';
+import { filaTexto, pausaAceptadaTexto } from './mis-clases-textos';
 import { finDePausa } from './pausa';
 
 /*
@@ -17,21 +20,31 @@ import { finDePausa } from './pausa';
  *   paquete devuelve solo esa y escondería la pausa en curso. La solicitud en revisión sí sale de `loadPausas` (2d).
  *   Al aceptarse, `expiresOn` ya trae los días de la pausa (`resolveFreeze`), así que la fecha no se vuelve a sumar.
  *   Dos pausas pegadas (del 8 al 10 y del 11 al 15) son una sola, del 8 al 15 (`finDePausa`).
+ * - los paquetes en fila (`enFila`, H2) no se pintan: el boleto enseña el que usa y «Después: …» (decisión 7, 2026-12-04).
  */
 
 type Uno = { quedan: number | null; de: number | null; empieza: string; vence: string; venceEnDias: number | null };
 export type TuPaquete =
   | { kind: 'sin' }
   | { kind: 'terminado' }
-  | (Uno & { kind: 'uno'; pausa: { from: string; to: string; ya: boolean } | null; revision: { from: string; to: string } | null })
+  | (Uno & {
+      kind: 'uno';
+      pausa: { from: string; to: string; ya: boolean } | null;
+      revision: { from: string; to: string } | null;
+      /** El nombre del primero que espera en fila, o null. */
+      despues: string | null;
+    })
   | { kind: 'varios'; quedan: number; ilimitado: boolean; paquetes: Pick<Uno, 'quedan' | 'de' | 'vence'>[] };
 
 /** Del que vence primero al último («Se usan primero las que vencen antes»); si empatan, el que empezó antes. */
 const porVencer = (a: PackageView, b: PackageView) => a.expiresOn.localeCompare(b.expiresOn) || a.startsOn.localeCompare(b.startsOn) || a.id.localeCompare(b.id);
 
-export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today: string, rules: Pick<BookingRules, 'venceAvisoDias'>): TuPaquete {
+export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today: string, rules: Pick<BookingRules, 'venceAvisoDias'>, nombres: Map<string, string> = new Map()): TuPaquete {
   if (pkgs.length === 0) return { kind: 'sin' };
-  const vivos = pkgs.filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0)).sort(porVencer);
+  const conClases = (p: PackageView) => p.expiresOn >= today && (p.classes === null || p.balance > 0);
+  // Los que esperan en fila (H2) no cuentan para «varios» ni para «empieza otro día»: el primero sale en «Después: …».
+  const fila = pkgs.filter((p) => enFila(p, today) && conClases(p)).sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+  const vivos = pkgs.filter((p) => conClases(p) && !enFila(p, today)).sort(porVencer);
   if (vivos.length === 0) return { kind: 'terminado' };
   const quedan = (p: PackageView) => (p.classes === null ? null : p.balance);
   if (vivos.length > 1) {
@@ -55,10 +68,11 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
     venceEnDias: p.startsOn <= today && dias <= rules.venceAvisoDias ? dias : null,
     pausa: enPausa ? { from: enPausa.from, to: finDePausa(p.pauses, enPausa.to), ya: enPausa.from <= today } : null,
     revision: pz?.estado === 'revision' ? { from: pz.from, to: pz.to } : null,
+    despues: fila[0] ? (nombres.get(fila[0].id) ?? null) : null,
   };
 }
 
-export type PieAccion = { id: 'movimientos' | 'congelar' | 'quitar' | 'solicitud'; label: string; href: string };
+export type PieAccion = { id: 'movimientos'; label: string; href: string };
 export type TuPaqueteVista = {
   /** El número del talón; null = ∞. */
   big: number | null;
@@ -68,15 +82,28 @@ export type TuPaqueteVista = {
   sub: string;
   /** Lo que va en tierra después de `sub` («vence en 5 días»). */
   acento: string | null;
-  /** El copo junto a `sub` (en pausa). */
+  /** El copo junto a `sub`. Desde H3 el copo del boleto va en el renglón del estado: siempre false; se queda por el 2c. */
   copo: boolean;
   /** El número apagado (en pausa). */
   apagado: boolean;
   /** Con varios paquetes: uno por renglón. */
   renglones: { titulo: string; sub: string }[];
   nota: string | null;
-  /** Abajo del boleto: la solicitud en revisión o el paquete que empieza otro día. */
+  /** Abajo del boleto: el paquete que empieza otro día. */
   aviso: { icono: 'copo' | 'cal'; texto: string } | null;
+  /**
+   * H3: el estado de la pausa en palabras; al tocarlo lleva a Mis clases. `detalle`: un segundo renglón, solo en la pausa
+   * aceptada que todavía no empieza («Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.», revisión C3).
+   */
+  estado: { texto: string; detalle: string | null; href: '/mis-clases' } | null;
+  /** Decisión 7: «Después: Paquete 12 clases», sin la frase. */
+  despues: string | null;
+  /**
+   * En pausa: «Sigue el 16 dic», lo que dice la tarjeta del saldo del menú junto al copo (`saldoCardTexto`). El boleto ya
+   * no lo pone en `sub` (lo dice el renglón del estado), pero la tarjeta no cambió con H3.
+   */
+  sigue: string | null;
+  /** Solo «Ver movimientos» (H3). Vacío sin paquete. */
   pie: PieAccion[];
   /** Abajo del título de «Ver movimientos»: «Te quedan 7 de 8 · vence 30 dic». */
   resumen: string;
@@ -84,11 +111,8 @@ export type TuPaqueteVista = {
   aria: string;
 };
 
+/** H3 (2026-12-04): «Congelar», «Quitar la pausa» y «Ver mi solicitud» viven en Mis clases; el pie se queda con este. */
 const MOV: PieAccion = { id: 'movimientos', label: 'Ver movimientos', href: '/paquetes?ver=movimientos' };
-const CONGELAR: PieAccion = { id: 'congelar', label: 'Congelar', href: '/congelar' };
-/** La hoja «¿Quitamos la pausa?» es del 2d: se abre en esta dirección (ver «Pendientes que deja este paquete»). */
-const QUITAR: PieAccion = { id: 'quitar', label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' };
-const SOLICITUD: PieAccion = { id: 'solicitud', label: 'Ver mi solicitud', href: '/mis-clases' };
 
 const clases = (n: number) => (n === 1 ? 'clase' : 'clases');
 const venceEn = (n: number) => (n === 0 ? 'vence hoy' : n === 1 ? 'vence mañana' : `vence en ${n} días`);
@@ -101,7 +125,17 @@ export function rangoLargo(from: string, to: string): string {
   return m1 === m2 ? `del ${d1} al ${d2} de ${MESES[m2 - 1]}` : `del ${d1} de ${MESES[m1 - 1]} al ${d2} de ${MESES[m2 - 1]}`;
 }
 
-const vacia: Pick<TuPaqueteVista, 'acento' | 'copo' | 'apagado' | 'renglones' | 'nota' | 'aviso'> = { acento: null, copo: false, apagado: false, renglones: [], nota: null, aviso: null };
+const vacia: Pick<TuPaqueteVista, 'acento' | 'copo' | 'apagado' | 'renglones' | 'nota' | 'aviso' | 'estado' | 'despues' | 'sigue'> = {
+  acento: null,
+  copo: false,
+  apagado: false,
+  renglones: [],
+  nota: null,
+  aviso: null,
+  estado: null,
+  despues: null,
+  sigue: null,
+};
 
 /** Lo que oye el lector de pantalla: el número con su título y lo de abajo. Sin paquete, sin el 0 (revisión del plan, 26). */
 function ariaDe(v: Omit<TuPaqueteVista, 'aria'>, sin: boolean): string {
@@ -130,14 +164,15 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
           sub: `${p.quedan === null || p.quedan === 1 ? 'vence' : 'vencen'} el ${dayMonth(p.vence)}`,
         })),
         nota: 'Se usan primero las que vencen antes.',
-        pie: [MOV, CONGELAR],
+        pie: [MOV],
         resumen: t.ilimitado ? `Ilimitado y ${masPaquetes(otros)}` : `Te quedan ${t.quedan} en ${t.paquetes.length} paquetes`,
       });
     }
     case 'uno': {
       const big = t.quedan;
-      const avisoRevision = t.revision ? { icono: 'copo' as const, texto: `Pediste congelarlo ${rangoLargo(t.revision.from, t.revision.to)}. Te avisamos en cuanto el estudio lo acepte.` } : null;
       const unidad = big === null ? 'sin límite' : clases(big);
+      // Decisión 7: solo el título, sin la frase «Empieza cuando…» (`filaTexto` da `{ titulo, detalle }`, tarea 24).
+      const despues = t.despues ? filaTexto(t.despues).titulo : null;
       if (t.empieza > today) {
         return armar({
           ...vacia,
@@ -146,40 +181,50 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
           titulo: big === null ? 'Paquete ilimitado' : `${clases(big)} te ${big === 1 ? 'espera' : 'esperan'}`,
           sub: `Empieza el ${dayMonth(t.empieza)}`,
           aviso: { icono: 'cal', texto: `Empieza el ${weekdayDateLabel(t.empieza)}. Ya puedes apartar clases de ese día en adelante.` },
+          despues,
           pie: [MOV],
           resumen: `Empieza el ${dayMonth(t.empieza)} · vence ${dayMonth(t.vence)}`,
         });
       }
+      // Por vencer: la fecha cambia por el acento en tierra («de 8 · » + «vence en 5 días», como el diseño). En pausa no:
+      // sus días no corren.
+      const acento = t.venceEnDias === null || t.pausa?.ya ? null : venceEn(t.venceEnDias);
+      const fecha = acento ? '' : `vence ${dayMonth(t.vence)}`;
+      const sub = big === null ? fecha : `de ${t.de} · ${fecha}`;
       if (t.pausa?.ya) {
-        // Una sola fecha en todos lados: el día en que vuelve a reservar, el siguiente al último de la pausa (lectura 23).
+        // Una sola fecha en todos lados: el día en que vuelve a reservar, el siguiente al último de la pausa (decisión 3).
+        // Con el estado en su renglón, `sub` vuelve a la fecha de siempre (`expiresOn` ya trae los días de la pausa).
         const sigue = dayMonth(addDays(t.pausa.to, 1));
         return armar({
           ...vacia,
           big,
           unidad,
           titulo: big === null ? 'Ilimitado, en pausa' : `${clases(big)}, en pausa`,
-          sub: `Sigue el ${sigue}`,
-          copo: true,
+          sub,
           apagado: true,
-          // Si además pidió otra pausa, su solicitud sigue a la vista abajo; el pie ofrece quitar la que corre.
-          aviso: avisoRevision,
-          pie: [MOV, QUITAR],
+          estado: { texto: `En pausa · sigue el ${sigue}`, detalle: null, href: '/mis-clases' },
+          despues,
+          sigue: `Sigue el ${sigue}`,
+          pie: [MOV],
           resumen: `En pausa · sigue el ${sigue}`,
         });
       }
-      // Por vencer: la fecha cambia por el acento en tierra («de 8 · » + «vence en 5 días», como el diseño).
-      const acento = t.venceEnDias === null ? null : venceEn(t.venceEnDias);
-      const fecha = acento ? '' : `vence ${dayMonth(t.vence)}`;
+      // Una pausa aceptada que todavía no empieza: el mismo texto que Mis clases (revisión C3).
+      const estado = t.pausa
+        ? { texto: 'Pausa aceptada', detalle: pausaAceptadaTexto(t.pausa.from, t.pausa.to), href: '/mis-clases' as const }
+        : t.revision
+          ? { texto: 'En revisión', detalle: null, href: '/mis-clases' as const }
+          : null;
       return armar({
         ...vacia,
         big,
         unidad,
         titulo: big === null ? 'Paquete ilimitado' : `${clases(big)} te ${big === 1 ? 'queda' : 'quedan'}`,
-        sub: big === null ? fecha : `de ${t.de} · ${fecha}`,
+        sub,
         acento,
-        aviso: avisoRevision,
-        // Una pausa aceptada que todavía no empieza ya se puede quitar (lectura 23).
-        pie: [MOV, t.pausa ? QUITAR : t.revision ? SOLICITUD : CONGELAR],
+        estado,
+        despues,
+        pie: [MOV],
         resumen: big === null ? `Ilimitado · vence ${dayMonth(t.vence)}` : `Te quedan ${big} de ${t.de} · vence ${dayMonth(t.vence)}`,
       });
     }
@@ -207,13 +252,22 @@ export type SaldoCardTexto = {
  * la misma vista, así que no se separan (por vencer, en pausa, dos paquetes, empieza otro día, Ilimitado).
  */
 export function saldoCardTexto(v: TuPaqueteVista, sinPaquete: boolean): SaldoCardTexto {
-  return { big: v.big ?? '∞', title: v.titulo, sub: v.sub, acento: v.acento, copo: v.copo, apagado: v.apagado, ...(sinPaquete ? { sinNumero: true as const } : {}) };
+  // En pausa la tarjeta sigue diciendo «Sigue el 16 dic» con el copo (`.lado-p.en-pausa`); el boleto lo dice en su renglón (H3).
+  const sub = v.sigue ?? v.sub;
+  return { big: v.big ?? '∞', title: v.titulo, sub, acento: v.acento, copo: v.sigue !== null || v.copo, apagado: v.apagado, ...(sinPaquete ? { sinNumero: true as const } : {}) };
 }
 
 /** Tu paquete de hoy, con sus textos. */
 export async function loadTuPaquete(db: DbOrTx, studentId: string, now: Date): Promise<{ t: TuPaquete; vista: TuPaqueteVista; rules: BookingRules }> {
   const today = studioDate(now);
   const [pkgs, pausas, rules] = await Promise.all([loadPackages(db, studentId), loadPausas(db, studentId, now), getBookingRules(db)]);
-  const t = tuPaquete(pkgs, pausas, today, rules);
+  // Los nombres de los que esperan en fila, para «Después: …» (decisión 7).
+  const enEspera = pkgs.filter((p) => enFila(p, today)).map((p) => p.id);
+  const nombres = new Map(
+    enEspera.length === 0
+      ? []
+      : (await db.select({ id: studentPackage.id, name: studentPackage.name }).from(studentPackage).where(inArray(studentPackage.id, enEspera))).map((r) => [r.id, r.name] as const),
+  );
+  const t = tuPaquete(pkgs, pausas, today, rules, nombres);
   return { t, vista: tuPaqueteVista(t, today), rules };
 }

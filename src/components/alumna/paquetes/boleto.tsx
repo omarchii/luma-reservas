@@ -1,8 +1,8 @@
-import { Calendar, Menu } from 'lucide-react';
+import { Calendar, ChevronRight, Layers, Menu } from 'lucide-react';
 import { Copo } from '../copo';
 import Link from 'next/link';
 import { ANotice } from '@/components/alumna/notice';
-import type { PieAccion, TuPaqueteVista } from '@/lib/alumna/tu-paquete';
+import type { TuPaqueteVista } from '@/lib/alumna/tu-paquete';
 import { cn } from '@/lib/utils';
 
 /** El ∞ del diseño (`INF` de mas-comp.js). */
@@ -14,12 +14,10 @@ export function Infinito({ className }: { className?: string }) {
   );
 }
 
-const ICONO: Record<PieAccion['id'], typeof Menu> = { movimientos: Menu, congelar: Copo, quitar: Copo, solicitud: Copo };
-
 /**
- * Tu paquete (`tuPaq` de mas-2c.js): el boleto con el talón carbón, los paquetes si son varios, el pie con lo que
- * puede hacer y, abajo, el aviso de la solicitud en revisión o del paquete que empieza otro día. Solo pinta: los
- * textos salen de `tuPaqueteVista` (tarea 18).
+ * Tu paquete (`tuPaq` de mas-2c.js): el boleto con el talón carbón, los paquetes si son varios, el estado de la pausa
+ * en palabras (lleva a Mis clases, H3), el que espera en fila («Después: …», `d2-sig` de mas-2d.js), el pie con «Ver
+ * movimientos» y, abajo, el aviso del paquete que empieza otro día. Solo pinta: los textos salen de `tuPaqueteVista`.
  */
 export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
   const v = vista;
@@ -44,7 +42,6 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
           <span aria-hidden className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-5 pr-5 text-[17px] leading-[1.3]">
             <b className="font-medium">{v.titulo}</b>
             <span className="flex flex-wrap items-center gap-[5px] text-sm text-(--a-txt2)">
-              {v.copo ? <Copo className="size-3.5 text-(--a-copo)" strokeWidth={1.8} /> : null}
               {v.sub}
               {v.acento ? <b className="font-medium text-em">{v.acento}</b> : null}
             </span>
@@ -63,17 +60,35 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
             {v.nota ? <p className="px-5 pb-3.5 text-sm text-(--a-txt2)">{v.nota}</p> : null}
           </>
         ) : null}
+        {v.estado ? (
+          // H3: el estado de la pausa en palabras; «Congelar» y «Quitar la pausa» viven en Mis clases.
+          <Link
+            href={v.estado.href}
+            data-estado
+            className="flex min-h-12 items-center gap-2 border-t border-(--a-hair) px-5 text-sm font-medium outline-none hover:bg-background focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink"
+          >
+            <Copo aria-hidden className={cn('size-[18px] shrink-0 text-(--a-copo)', v.estado.detalle && 'self-start mt-[13px]')} strokeWidth={1.5} />
+            <span className="flex flex-1 flex-col gap-0.5 py-3">
+              {v.estado.texto}
+              {v.estado.detalle ? <span className="font-normal text-(--a-txt2)">{v.estado.detalle}</span> : null}
+            </span>
+            <ChevronRight aria-hidden className="size-4 shrink-0 text-(--a-txt2)" strokeWidth={1.7} />
+          </Link>
+        ) : null}
+        {v.despues ? (
+          <p data-despues className="flex items-center gap-3 border-t border-(--a-hair) px-5 py-3">
+            <Layers aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
+            <b className="font-medium">{v.despues}</b>
+          </p>
+        ) : null}
         {v.pie.length > 0 ? (
           <div className="flex border-t border-(--a-hair)">
-            {v.pie.map((a) => {
-              const Icon = ICONO[a.id];
-              return (
-                <Link key={a.id} href={a.href} className="flex min-h-12 flex-1 items-center justify-center gap-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink not-first:border-l not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background">
-                  <Icon aria-hidden className={cn('size-4', a.id !== 'movimientos' && 'text-(--a-copo)')} strokeWidth={1.7} />
-                  {a.label}
-                </Link>
-              );
-            })}
+            {v.pie.map((a) => (
+              <Link key={a.id} href={a.href} className="flex min-h-12 flex-1 items-center justify-center gap-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink not-first:border-l not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background">
+                <Menu aria-hidden className="size-4" strokeWidth={1.7} />
+                {a.label}
+              </Link>
+            ))}
           </div>
         ) : null}
       </div>

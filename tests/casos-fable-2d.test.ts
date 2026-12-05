@@ -613,7 +613,7 @@ describe('la pausa (regla 8)', () => {
       text: 'Ese día tu paquete está en pausa.',
       paquetes: false,
       frase: PAUSA,
-      accion: { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' },
+      accion: { label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa' },
     });
     // Si la página se quedó abierta de antes y toca Reservar, la misma frase.
     const err = await reservarEnLaApp(db, sofia, { classId: el3 }, el2).catch((e: Error) => e);

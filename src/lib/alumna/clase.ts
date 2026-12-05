@@ -107,8 +107,8 @@ export function horasTexto(times: string[]): string {
 }
 
 const VER_PAQUETES: CreditAccion = { label: 'Ver paquetes', href: '/paquetes' };
-/** La hoja «¿Quitamos la pausa?» es del 2d: se abre en esta dirección (la misma del pie del boleto, `tu-paquete.ts`). */
-const QUITAR_PAUSA: CreditAccion = { label: 'Quitar la pausa', href: '/paquetes?quitar=pausa' };
+/** H3 (2026-12-04): «Quitar la pausa» vive en Mis clases; esta dirección abre ahí su ventana (tarea 12). */
+const QUITAR_PAUSA: CreditAccion = { label: 'Quitar la pausa', href: '/mis-clases?quitar=pausa' };
 const VER_RESERVA: CreditAccion = { label: 'Ver mi reserva', href: '/mis-clases' };
 const VER_CLASES: CreditAccion = { label: 'Ver mis clases', href: '/mis-clases' };
 
@@ -265,8 +265,9 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
   const used = await usedThatDay(db, studentId, cls.localDate, rules);
   let credit = creditFor(pkgs, cls.localDate, used, rules, today);
   if (credit.kind === 'sin' && credit.reason === 'ilimitado_dia') {
-    // Las horas de sus clases de ese día con un Ilimitado, las mismas que cuenta el tope (`unlimitedUsed` sobre
-    // `usedThatDay`: en pie y canceladas tarde), para la frase (lectura 27).
+    // Las horas de sus clases de ese día con un Ilimitado, las mismas que cuenta el tope (`usedThatDay` con
+    // `usesDay(rules)`: en pie y, si el ajuste está encendido, canceladas tarde), para la frase (lectura 27, H9).
+    // Con el ajuste apagado, una cancelada tarde no gasta el día y no se nombra.
     const ilimitados = pkgs.filter((p) => p.classes === null).map((p) => p.id);
     const rows = await db
       .select({ startsAt: classSession.startsAt, status: booking.status })
