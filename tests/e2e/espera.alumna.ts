@@ -113,6 +113,23 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(verlo(page)).toHaveCount(2);
     });
 
+    test('en «cambiar de clase» no hay lista de espera ni el renglón «Verlo» (aunque lo haya cerrado)', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      const { cambiar, llena, llenaDia } = casos(ancho);
+      // Cierra las dos ventanas: en el horario de inicio quedan sus renglones con «Verlo».
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      await expect(verlo(page)).toHaveCount(2);
+      // En Cambiar, el día de la clase llena de Elena: la clase llena no se toca ni dice «Lista de espera».
+      await visit(page, `/mis-clases/cambiar/${cambiar}?dia=${llenaDia}`);
+      const main = page.getByRole('main');
+      await expect(main.locator(`a[href^="/mis-clases/cambiar/${cambiar}/"]`).filter({ visible: true }).first()).toBeVisible();
+      await expect(main.locator(`a[href*="${llena}"]`)).toHaveCount(0);
+      await expect(main.getByText('Lista de espera')).toHaveCount(0);
+      await expect(verlo(page)).toHaveCount(0);
+      await expect(ventana(page)).toHaveCount(0);
+    });
+
     test('«No lo quiero» en la clase la saca de la lista y regresa al horario', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, `/clase/${casos(ancho).noLoQuiero}`);

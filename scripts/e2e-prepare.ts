@@ -512,8 +512,10 @@ async function main() {
       const [llena, anotada, tiempo, libre, oferta, noLoQuiero] = candidatas.slice(k * 6, k * 6 + 6);
       // Llena: Elena se anota en la prueba.
       await reservar(llena, 5);
-      // Anotada: Elena ya está en la lista.
-      await reservar(anotada, 5);
+      // Anotada: Elena ya está en la lista. El quinto lugar es de Olga: con esa reserva prueba que en «cambiar de clase»
+      // no hay lista de espera ni el renglón de sus lugares liberados (va a la clase llena de Elena con `llenaDia`).
+      await reservar(anotada, 4);
+      const cambiar = (await book(db, { kind: 'alumna', id: olga.id }, { studentId: olga.id, classId: anotada }, ahora)).bookingId;
       await anotar(elena.id, anotada);
       // Se acabó el tiempo: su oferta venció y el lugar pasó a la sexta, que sigue con él apartado (la clase sigue llena).
       const enTiempo = await reservar(tiempo, 5);
@@ -534,7 +536,8 @@ async function main() {
         await soltarUna(r[0]);
         await alargar(olga.id, classId);
       }
-      casos[ancho] = { llena, anotada, tiempo, libre, oferta, noLoQuiero };
+      const [{ llenaDia }] = await db.select({ llenaDia: classSession.localDate }).from(classSession).where(eq(classSession.id, llena));
+      casos[ancho] = { llena, anotada, tiempo, libre, oferta, noLoQuiero, cambiar, llenaDia };
     }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));

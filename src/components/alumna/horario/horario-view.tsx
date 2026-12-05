@@ -168,8 +168,9 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     setDia(d);
   };
   const tira = <DayStrip days={horario.days} selected={day.date} onSelect={elegirDia} apagados={apagados} />;
-  // La lista de espera (2e-espera): solo con cuenta, y no donde la apaga quien pinta el horario («cambiar de clase»).
-  const conLista = cuenta && (listaDeEspera ?? true);
+  // La lista de espera (2e-espera): solo con cuenta, y no donde la apaga quien pinta el horario. En «cambiar de clase»
+  // (con `claseHref`) nunca: la clase llena no se toca ni dice «Lista de espera».
+  const conLista = cuenta && !claseHref && (listaDeEspera ?? true);
   const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} onVerTodas={() => setCoach(null)} lista={conLista} />;
 
   // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).

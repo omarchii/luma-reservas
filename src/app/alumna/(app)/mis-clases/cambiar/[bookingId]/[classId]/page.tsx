@@ -41,6 +41,7 @@ export default async function CambiarLugarPage({ params }: { params: Promise<{ b
       dia={clase.date}
       selectedId={clase.id}
       claseHref={`${paso1}/`}
+      listaDeEspera={false}
       encabezado={<CambioEncabezado ahora={deAhoraTexto(viene)} coach={desde?.coach.short ?? null} />}
       rail={<CambioLugarRail {...props} />}
       railLabel="Tu nueva clase"

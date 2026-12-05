@@ -52,8 +52,9 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
           {horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}
         </div>
       )}
-      {/* G11: arriba del horario, sus lugares liberados con su contador (menos el de la clase abierta). */}
-      <OfertaRenglones ofertas={ofertas} ahora={now.toISOString()} excluir={selectedId} />
+      {/* G11: arriba del horario, sus lugares liberados con su contador (menos el de la clase abierta). En «cambiar de
+          clase» no: «Verlo» la sacaría del cambio. */}
+      {claseHref ? null : <OfertaRenglones ofertas={ofertas} ahora={now.toISOString()} excluir={selectedId} />}
       <HorarioView
         horario={horario}
         cuenta
@@ -61,7 +62,7 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
         dia={dia}
         selectedId={selectedId}
         level={1}
-        listaDeEspera={listaDeEspera}
+        listaDeEspera={claseHref ? false : listaDeEspera}
         claseHref={claseHref}
       />
       {overlay}
