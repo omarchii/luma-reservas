@@ -6776,3 +6776,12 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 - `src/lib/alumna/menu.ts` (`MENU`): conservar los renglones de todas.
 - `src/lib/alumna/code-limit.ts`: el 2c sube el tope por IP con el código fijo; `createEmailChangeLimiter` usa `createCodeLimiter()` y toma lo que deje el 2c.
 - `src/lib/alumna/estudio.ts` y `tests/alumna-estudio.test.ts` son **del 2c**; los del 2f son `contacto.ts` y `alumna-contacto.test.ts`. No deben chocar.
+
+**Lo que dejaron la comparación y los casos de Fable (2026-12-05).** Informes en `luma\research\revisiones\fidelidad-2f-cuenta-2026-12-05.md` y `casos-2f-cuenta-2026-12-05.md` (luma-docs `e54a03b`). Arreglado con el OK del usuario en `efb7d77` (la cuenta atrás sigue tras un código equivocado), `5896a7a`, `415920a` y `df63fd9` (tanda 1: correo largo, el «Listo» viejo, el aviso que se va solo, el foco, la otra pestaña, `codesPerIp()` y la frase al correo de antes) y `f388bc0`, `c207323` y `10b93bf` (tanda 2: el error de Tu salud sobre el pie, «sin internet» a la izquierda, QR, `/instalar`, la casilla de 44 px con su aro, el ícono del error arriba, el celular de emergencia sin «+52» y los respaldos en Privacidad). Cada tanda, revisada aparte. Al unir:
+
+- **`field.tsx` y `button-error.tsx` chocan con `reservas-2`** (la H15 llegó en `e342a6d` allá y en `e86e832` aquí): quedarse **entera con la versión del 2f**, que contiene la de `reservas-2` más el `className` opcional y el ícono arriba a 6 px (`.campo-m`). Un error de un renglón queda 2 px más a la izquierda en toda la app.
+- **`AvisoListo` se va solo a los 6 s** (pausa con el cursor o el foco dentro) y entiende correos en el texto (`conCorreos`), con las mismas props. En Mis clases conviene repetir los casos 24 y 28 de Fable: allí abrir «Tu clase» no quita el aviso.
+- **`jsqr`** es dependencia nueva de desarrollo: si choca `pnpm-lock.yaml`, correr `pnpm install`.
+- **Textos legales:** `seedLegalTexts` no pisa una fila ya guardada; una base con `textosLegales` no recibe el párrafo de los respaldos ni la versión `2026-12` hasta editarlo desde el panel. La página `privacidad.astro` de la web (otro repo) sigue con el texto viejo. Si alguna vez se saca un respaldo a mano con datos de salud reales, borrarlo pasado un tiempo, o la frase deja de ser cierta.
+- **Pruebas que dependen del día:** `horario.alumna.ts:22` y `reservar.alumna.ts:42` (del 2c) fallan en sábado, porque la tira empieza en el siguiente día con clases. No vienen del 2f.
+- **Para el dibujo** (Fable): lo de «Corregir el dibujo» del informe de fidelidad.
