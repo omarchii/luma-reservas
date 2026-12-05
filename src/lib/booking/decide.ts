@@ -245,7 +245,8 @@ export function apartadosPorPaquete(
  * `followsId`) quede fuera cuando `acomodarFila` recorra la fila. Usa la misma cuenta: `filaFechas` con las clases
  * reservadas de la fila (`bookedDates`, que ya la detienen; las ofertas no). Prueba día por día hacia atrás desde su
  * vencimiento de ahora, sin bajar de hoy, y se queda con el último que todavía los cubre a todos: así cualquier
- * vencimiento entre ese y el de ahora también los cubre. null si no hay ninguno, o si ni con el de ahora quedan cubiertos.
+ * vencimiento entre ese y el de ahora también los cubre. Solo cuida los que la fila cubre con el vencimiento de ahora:
+ * uno que ni así queda cubierto no se puede cuidar y no les quita el tope a los demás. null si no queda ninguno.
  */
 export function topeFila(
   packages: PackageView[],
@@ -269,18 +270,19 @@ export function topeFila(
     const p = a.packageId ? byId.get(a.packageId) : undefined;
     return !!p && enFila(p, today) && detras(p.id);
   });
-  if (suyos.length === 0) return null;
-  const cubre = (expiresOn: string) => {
+  const cubiertos = (expiresOn: string, lugares: typeof suyos) => {
     const view = packages.map((p) => (p.id === leaderId ? { ...p, expiresOn } : p));
     const fechas = filaFechas(view, today, bookedDates);
-    return suyos.every((a) => {
+    return lugares.filter((a) => {
       const f = fechas.find((x) => x.id === a.packageId) ?? byId.get(a.packageId)!;
       return f.startsOn <= a.date && a.date <= f.expiresOn;
     });
   };
-  if (!cubre(leader.expiresOn)) return null;
+  // Uno que la fila no cubre ni con la pausa puesta no se puede cuidar, pero no le quita el tope a los demás.
+  const cuidar = cubiertos(leader.expiresOn, suyos);
+  if (cuidar.length === 0) return null;
   let tope = leader.expiresOn;
-  while (tope > today && cubre(addDays(tope, -1))) tope = addDays(tope, -1);
+  while (tope > today && cubiertos(addDays(tope, -1), cuidar).length === cuidar.length) tope = addDays(tope, -1);
   return tope;
 }
 

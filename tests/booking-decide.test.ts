@@ -343,6 +343,17 @@ describe('quitar la pausa (regla 8, H1)', () => {
       expect(topeFila([A, B, otro], 'A', [{ date: '2027-01-18', packageId: 'O' }], HOY)).toBeNull();
     });
 
+    it('un lugar que la fila no cubre ni con la pausa puesta no le quita el tope a los demás', () => {
+      // A tiene una clase: el reparto le cuenta el 13 y le cuenta el 14 a B (como si B empezara hoy), pero B empieza el 17.
+      const unaClase = { ...A, balance: 1 };
+      const apartados = [
+        { date: '2026-12-13', packageId: 'A' },
+        { date: '2026-12-14', packageId: 'B' },
+        { date: '2027-01-15', packageId: 'B' },
+      ];
+      expect(topeFila([unaClase, B], 'A', apartados, HOY)).toBe('2026-12-15');
+    });
+
     it('un lugar cerca del inicio del de la fila no lo detiene: puede regresar hasta hoy', () => {
       expect(topeFila([A, B], 'A', [{ date: '2026-12-20', packageId: 'B' }], HOY)).toBe(HOY);
     });
