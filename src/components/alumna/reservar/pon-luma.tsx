@@ -61,12 +61,18 @@ export function PasosLista({ pasos }: { pasos: Paso[] }) {
   );
 }
 
+/**
+ * Lo de dentro de «¿No te aparece…?» y «¿No pasa nada al tocarlo?» (`.ac-i` de linea.css): 14 px con interlínea
+ * 1.625, 12 px entre el título y el texto y 24 px abajo; el título en carbón y el texto en gris.
+ */
+export const AYUDA_ABIERTA = 'flex flex-col gap-3 pb-6 text-sm leading-[1.625] text-(--a-txt2) [&_b]:font-medium [&_b]:text-ink';
+
 /** «¿No te aparece «Agregar a pantalla de inicio»?», que se abre. Solo iPhone. */
 export function NoAparece() {
   return (
-    <ADesplegable id="no-aparece" pregunta={NO_APARECE.pregunta} className="flex flex-col gap-1">
-      <b className="font-medium">{NO_APARECE.titulo}</b>
-      <p className="text-sm text-(--a-txt2)">{NO_APARECE.texto}</p>
+    <ADesplegable id="no-aparece" pregunta={NO_APARECE.pregunta} className={AYUDA_ABIERTA}>
+      <b>{NO_APARECE.titulo}</b>
+      <p>{NO_APARECE.texto}</p>
     </ADesplegable>
   );
 }

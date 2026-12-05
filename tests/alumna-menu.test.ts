@@ -49,6 +49,13 @@ describe('el menú de la cuenta', () => {
     expect(desktopMenu().map((i) => i.id)).toContain('politicas');
   });
 
+  it('trae «Pon LÜMA en tu inicio», solo en celular (tarea 15)', () => {
+    expect(MENU.find((i) => i.id === 'instalar')).toMatchObject({ group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Para abrirla de un toque y recibir avisos', order: 10, desktop: false, soloSinInstalar: true });
+    expect(desktopMenu().map((i) => i.id)).not.toContain('instalar');
+    // Escríbenos (tarea 13) no entra en esta tanda; cuando entre, con `order: 20`, queda en medio (lo dice su Step 4).
+    expect(menuGroups().find((g) => g.id === 'ayuda')?.items.map((i) => i.id)).toEqual(['instalar', 'politicas']);
+  });
+
   const items = [row('pol', 'ayuda', 20), row('avisos', 'tu', 30), row('datos', 'tu', 10), row('pagos', 'compras', 10), row('instalar', 'ayuda', 10, false)];
 
   it('en celular va en sus grupos, en orden, y sin los que están vacíos', () => {

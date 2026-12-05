@@ -1,4 +1,4 @@
-import { Calendar, FileText, Layers, Ticket, User, type LucideIcon } from 'lucide-react';
+import { Calendar, FileText, Layers, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
 
 /*
  * Lo que arma el armazón de la app de la alumna: la barra principal y el menú de la cuenta.
@@ -49,6 +49,12 @@ export type MenuItem = {
   order: number;
   /** false: no sale en Tu cuenta de computadora (solo en la del celular). */
   desktop?: boolean;
+  /**
+   * true: no sale si LÜMA ya está instalada (el dibujo lo quita: `o.instalada !== 'si'` en `cuGrupos`). Se esconde con
+   * CSS (`@media (display-mode: standalone)`, la app abierta desde el inicio): el servidor no sabe si está instalada y
+   * así no parpadea.
+   */
+  soloSinInstalar?: boolean;
 };
 
 /**
@@ -60,6 +66,8 @@ export type MenuItem = {
 export const MENU: MenuItem[] = [
   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', icon: User, order: 10 },
   // Tarea 14 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js: «doc», «Los mismos de la web»). Sale también en el mosaico de computadora.
+  // Tarea 15 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js). Solo celular: en computadora, Tu cuenta lleva la tarjeta con el QR.
+  { id: 'instalar', group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Para abrirla de un toque y recibir avisos', icon: Smartphone, order: 10, desktop: false, soloSinInstalar: true },
   { id: 'politicas', group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Los mismos de la web', icon: FileText, order: 30 },
 ];
 
