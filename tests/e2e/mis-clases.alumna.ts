@@ -241,14 +241,15 @@ for (const [proyecto, ancho] of ANCHOS) {
       else await expect(page.getByRole('link', { name: /^Toca para cambiarla o cancelarla/ })).toHaveAttribute('href', new RegExp(tarde));
     });
 
-    test('si falla: «No pudimos cancelar tu clase…» a 16 px, y no se cierra', async ({ page }, info) => {
+    test('si falla: el mensaje del servidor a 16 px, y no se cierra', async ({ page }, info) => {
       suAncho(info.project.name);
       await visit(page, '/mis-clases');
       const ventana = await abrirCancelar(page);
-      // Una reserva que no existe: el servidor no la cancela.
+      // Una reserva que no existe: el servidor no la cancela y dice por qué (decidido el 2026-12-05). Si no dijera
+      // nada propio, saldría «No pudimos cancelar tu clase…» (`fallaDelServidor`, prueba unitaria).
       const llevaba = await otraReserva(page, idDe(page.url())!, '00000000-0000-4000-8000-000000000000');
       await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
-      const error = ventana.getByRole('alert').filter({ hasText: 'No pudimos cancelar tu clase. Inténtalo de nuevo.' });
+      const error = ventana.getByRole('alert').filter({ hasText: 'No encontramos esa reserva.' });
       await expect(error).toBeVisible();
       llevaba();
       expect(await aireDelError(error)).toEqual({ arriba: 16, abajo: 16 });

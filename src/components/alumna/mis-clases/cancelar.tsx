@@ -14,7 +14,7 @@ import { ATextLink } from '@/components/alumna/text-link';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
 import { cancelToast } from '@/lib/alumna/mis-clases-textos';
-import { CANCELAR_FALLA, cancelarVista, diaLargo } from '@/lib/alumna/mis-clases-vista';
+import { CANCELAR_FALLA, cancelarVista, diaLargo, fallaDelServidor } from '@/lib/alumna/mis-clases-vista';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 
@@ -51,6 +51,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
   const [kind, setKind] = useState<'a_tiempo' | 'tarde'>(c.puede.cancelar ?? 'tarde');
   const [yaTarde, setYaTarde] = useState(false);
   const [falla, setFalla] = useState<'red' | 'servidor' | null>(null);
+  const [mensaje, setMensaje] = useState(CANCELAR_FALLA);
   const [pending, startTransition] = useTransition();
   const v = cancelarVista(c, kind, yaTarde, tardeGasta, cancelarHoras, today);
   const Icono = ICONOS[v.icono];
@@ -70,7 +71,10 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
     startTransition(async () => {
       const r = await cancelarAction({ bookingId: c.bookingId, expected: kind }).catch(() => null);
       if (!r) return setFalla('red');
-      if (!r.ok) return setFalla('servidor');
+      if (!r.ok) {
+        setMensaje(fallaDelServidor(r.message, CANCELAR_FALLA));
+        return setFalla('servidor');
+      }
       if (r.data.kind === 'ya_es_tarde') {
         setKind('tarde');
         setYaTarde(true);
@@ -94,7 +98,7 @@ export function CancelarVentana({ clase: c, coach, today, tardeGasta, cancelarHo
       {pending ? 'Cancelando…' : v.confirm}
     </AButton>
   );
-  const error = falla === 'red' ? <ASinInternet id="cancelar-falla" /> : falla === 'servidor' ? <AButtonError id="cancelar-falla">{CANCELAR_FALLA}</AButtonError> : null;
+  const error = falla === 'red' ? <ASinInternet id="cancelar-falla" /> : falla === 'servidor' ? <AButtonError id="cancelar-falla">{mensaje}</AButtonError> : null;
 
   return (
     // Mientras cancela no se cierra (ni con Esc ni arrastrándola): sin `onClose`, la hoja no se deja cerrar.

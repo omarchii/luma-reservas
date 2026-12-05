@@ -1,4 +1,5 @@
 import type { BookingRules } from '@/lib/booking/rules';
+import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
 import { addDays, dayMonth, weekdayOf } from '@/lib/booking/time';
 import type { Pausa } from './congelar';
 import { DIAS, DIAS_TITULO } from './fechas';
@@ -46,8 +47,18 @@ export const lugarGanado = (pedido: number, suyo: number) => `Alguien acaba de t
 /** H8: falló el cambio. */
 export const lugarFalla = (suyo: number) => `No pudimos cambiar tu lugar. Sigues en el ${suyo}. Inténtalo de nuevo.`;
 
-/** H9: falló cancelar (el de sin internet es el de siempre). */
+/** H9: falló cancelar y el servidor no dijo por qué (el de sin internet es el de siempre). */
 export const CANCELAR_FALLA = 'No pudimos cancelar tu clase. Inténtalo de nuevo.';
+
+/**
+ * Lo que ve la alumna cuando el servidor dice que no (decidido por el usuario el 2026-12-05): su mensaje, como «Esta
+ * clase ya empezó.»; si no trae uno propio (vacío, o el genérico de `runAlumnaAction`), el de la pantalla
+ * (`CANCELAR_FALLA`, o el de Quitar la pausa).
+ */
+export function fallaDelServidor(mensaje: string | undefined, porOmision: string): string {
+  const m = mensaje?.trim();
+  return !m || m === GENERIC_ERROR || m === SERVER_ERROR ? porOmision : m;
+}
 
 /** Lo que pinta la ventana de cancelar: los textos de `cancelDialog` con el renglón en tierra o no. */
 export type CancelarVista = Omit<CancelDialog, 'tono'> & { tierra: boolean };

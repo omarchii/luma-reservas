@@ -12,6 +12,7 @@ import { ET } from '@/components/alumna/et';
 import { ASheet, ASheetFooter } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { diaMesLargo, quitarFechaCambio, quitarTextos, quitarToast } from '@/lib/alumna/mis-clases-textos';
+import { fallaDelServidor } from '@/lib/alumna/mis-clases-vista';
 
 /** «3 de enero» en negritas dentro del texto, como el dibujo (`<b class="fu">`). */
 function ConFecha({ texto, fecha }: { texto: string; fecha: string }) {
@@ -41,6 +42,8 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
   const router = useRouter();
   const titulo = useRef<HTMLHeadingElement>(null);
   const [falla, setFalla] = useState<'red' | 'servidor' | 'fecha' | null>(null);
+  // Lo que dijo el servidor al no quitarla (como «Esa pausa ya no está en curso.»), o `t.error` si no dijo por qué.
+  const [mensaje, setMensaje] = useState<string | null>(null);
   // La fecha que le dice la ventana: la del servidor al abrir, o la nueva si cambió al confirmar.
   const [vence, setVence] = useState(venceSiQuita);
   const [pending, startTransition] = useTransition();
@@ -61,7 +64,10 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
     startTransition(async () => {
       const r = await quitarPausaAction({ requestId, expectedExpiry: vence }).catch(() => null);
       if (!r) return setFalla('red');
-      if (!r.ok) return setFalla('servidor');
+      if (!r.ok) {
+        setMensaje(fallaDelServidor(r.message, t.error));
+        return setFalla('servidor');
+      }
       if (!r.data.ok) {
         setVence(r.data.newExpiry);
         return setFalla('fecha');
@@ -104,7 +110,7 @@ export function QuitarPausa({ requestId, venceSiQuita, sinEmpezar, onHecho }: { 
         {falla === 'red' ? (
           <ASinInternet id="quitar-falla" />
         ) : falla === 'servidor' ? (
-          <AButtonError id="quitar-falla">{t.error}</AButtonError>
+          <AButtonError id="quitar-falla">{mensaje ?? t.error}</AButtonError>
         ) : falla === 'fecha' ? (
           <AButtonError id="quitar-falla">{quitarFechaCambio(vence)}</AButtonError>
         ) : null}

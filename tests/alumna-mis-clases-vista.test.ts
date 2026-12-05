@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Pausa } from '@/lib/alumna/congelar';
 import type { MiPaquete, MisClases } from '@/lib/alumna/mis-clases';
 import { CANCEL_YA_TARDE } from '@/lib/alumna/mis-clases-textos';
-import { CANCELAR_FALLA, cancelarVista, claseEstado, diaCorto, diaLargo, enPausaHoy, lugarFalla, lugarGanado, notaCambia, paquetesVista, tuClaseTarde, vacio } from '@/lib/alumna/mis-clases-vista';
+import { CANCELAR_FALLA, cancelarVista, claseEstado, diaCorto, diaLargo, enPausaHoy, fallaDelServidor, lugarFalla, lugarGanado, notaCambia, paquetesVista, tuClaseTarde, vacio } from '@/lib/alumna/mis-clases-vista';
 
 const HOY = '2026-11-30'; // lunes
 const paq = (o: Partial<MiPaquete> = {}): MiPaquete => ({
@@ -211,5 +211,15 @@ describe('la ventana de cancelar (H9, `CAN` de mas-2d.js)', () => {
 
   it('el aviso de la falla, como el dibujo', () => {
     expect(CANCELAR_FALLA).toBe('No pudimos cancelar tu clase. Inténtalo de nuevo.');
+  });
+
+  it('si el servidor dice por qué, se ve su mensaje; si no, el de la pantalla (decidido el 2026-12-05)', () => {
+    expect(fallaDelServidor('Esta clase ya empezó.', CANCELAR_FALLA)).toBe('Esta clase ya empezó.');
+    expect(fallaDelServidor('Esa pausa ya no está en curso.', 'No pudimos quitar la pausa. Inténtalo de nuevo.')).toBe('Esa pausa ya no está en curso.');
+    expect(fallaDelServidor('Algo salió mal. Intenta de nuevo en un momento.', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor('Algo falló de nuestro lado. Intenta de nuevo en un momento.', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor('', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor('  ', CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
+    expect(fallaDelServidor(undefined, CANCELAR_FALLA)).toBe(CANCELAR_FALLA);
   });
 });
