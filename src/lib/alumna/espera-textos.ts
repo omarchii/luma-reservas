@@ -25,6 +25,15 @@ export function segundosRestantes(expiresAt: string, servidor: number): number {
   return Math.max(0, Math.ceil((Date.parse(expiresAt) - servidor) / 1000));
 }
 
+/**
+ * Primero el lugar, después la meta (decidido el 2026-12-05): mientras tenga un lugar liberado con su reloj corriendo, la
+ * meta lograda espera (no se pinta ni se anota como vista). Toda oferta en pie está a la vista en alguna parte: la ventana
+ * al abrir la app, su clase o la tarjeta de Mis clases. La meta no vence: sale en una carga posterior.
+ */
+export function metaEspera(ofertas: readonly { oferta: { expiresAt: string } }[], servidor: number): boolean {
+  return ofertas.some((o) => segundosRestantes(o.oferta.expiresAt, servidor) > 0);
+}
+
 /** «26:41» */
 export function relojTexto(seg: number): string {
   const m = Math.floor(seg / 60);

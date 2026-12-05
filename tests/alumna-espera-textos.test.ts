@@ -8,6 +8,7 @@ import {
   frases,
   lineasLista,
   lineasLlena,
+  metaEspera,
   momentoLista,
   pantallaEspera,
   relojCorto,
@@ -149,5 +150,22 @@ describe('Mis clases (tarea 12)', () => {
 
   it('sin filas, nada', () => {
     expect(filasMisClases([])).toEqual({ esperando: [], ofertas: [] });
+  });
+});
+
+describe('metaEspera: primero el lugar, después la meta (2026-12-05)', () => {
+  const ahora = Date.parse('2026-12-05T18:00:00Z');
+  const oferta = (expiresAt: string) => ({ oferta: { expiresAt } });
+  it('sin ofertas, la meta sale', () => {
+    expect(metaEspera([], ahora)).toBe(false);
+  });
+  it('con un lugar liberado y su reloj corriendo, la meta espera', () => {
+    expect(metaEspera([oferta('2026-12-05T18:25:00Z')], ahora)).toBe(true);
+  });
+  it('con todas vencidas (o venciendo justo ahora), la meta sale', () => {
+    expect(metaEspera([oferta('2026-12-05T17:59:00Z'), oferta('2026-12-05T18:00:00Z')], ahora)).toBe(false);
+  });
+  it('basta con una en pie entre varias', () => {
+    expect(metaEspera([oferta('2026-12-05T17:00:00Z'), oferta('2026-12-05T18:00:01Z')], ahora)).toBe(true);
   });
 });

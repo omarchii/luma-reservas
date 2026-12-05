@@ -7,6 +7,7 @@ import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { metaEspera } from '@/lib/alumna/espera-textos';
 import { coachViews } from '@/lib/alumna/horario';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
 import { pendingGoal } from '@/lib/alumna/metas';
@@ -39,11 +40,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // El aviso «Se liberó tu lugar» al abrir la app (lectura 13). Si la lectura falla, la página sale sin el aviso.
     ofertasDeLaCarga(alumna.id),
   ]);
-  // La meta por celebrar (H12). Corre en todas las pantallas: si falla, la página sale sin la ventana.
-  const meta = await pendingGoal(db, alumna.id).catch((err: unknown) => {
-    console.error('[alumna] no se pudo leer la meta por celebrar:', errorSummary(err));
-    return null;
-  });
+  // La meta por celebrar (H12). Corre en todas las pantallas: si falla, la página sale sin la ventana. Con un lugar
+  // liberado en pie, espera (primero el lugar, después la meta): ni se lee ni se anota como vista.
+  const meta = metaEspera(ofertas, now.getTime())
+    ? null
+    : await pendingGoal(db, alumna.id).catch((err: unknown) => {
+        console.error('[alumna] no se pudo leer la meta por celebrar:', errorSummary(err));
+        return null;
+      });
   const metaCoach = meta?.clase ? ((await coachViews(db, [meta.clase.coachId]).catch(() => []))[0] ?? null) : null;
   return (
     <>
