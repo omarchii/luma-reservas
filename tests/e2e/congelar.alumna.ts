@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, NUNCA, aireDelError, auth2d, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, NUNCA, aireDelError, auth2d, datos17, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Congela tu paquete (2d, tarea 16). `congela-cel` y `congela-compu` (scripts/e2e-prepare.ts): paquete de 8 y una clase el
 // día `desde`. Piden la pausa, la mandan y la retiran: al terminar quedan como empezaron. `congela-pausa` (los dos anchos,
@@ -130,5 +130,107 @@ test.describe('Congelar: sin paquete', () => {
     await visit(page, '/congelar');
     await expect(page.getByRole('heading', { level: 1, name: 'No tienes un paquete que congelar.' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', '/paquetes');
+  });
+});
+
+// Tarea 17: los estados de después que solo se miran (los comparten los dos anchos), el paquete en fila, uno que no es
+// suyo y el aviso del vencimiento (scripts/e2e-prepare.ts: `congela-revision`, `-aceptada`, `-nosepudo`, `-usada`,
+// `-fila` y `-vence`).
+
+/** Pausa aceptada que todavía no empieza (revisión C3): las fechas sin el día de la semana. */
+const ACEPTADA = /^Del .+\. Esos días no corren y no podrás reservar\.$/;
+
+const ESTADOS: [string, string, string | null][] = [
+  ['revision', 'Tu solicitud está en revisión.', 'Retirar solicitud'],
+  // El título de la pausa aceptada que todavía no empieza lo revisa Fable (paso 7 de la tarea 17); si lo cambia, cambia aquí.
+  ['aceptada', 'Tu pausa está aceptada.', 'Quitar la pausa'],
+  ['nosepudo', 'No se pudo congelar tu paquete.', 'Pedir otras fechas'],
+  ['usada', 'Ya usaste la pausa de este paquete.', null],
+];
+for (const [cuenta, titulo, accion] of ESTADOS) {
+  test.describe(`Congelar: ${titulo}`, () => {
+    test.use({ storageState: auth2d(`congela-${cuenta}`) });
+
+    test('se ve con sus datos y su botón', async ({ page }) => {
+      await visit(page, '/congelar');
+      await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+      if (accion) await expect(page.getByRole('button', { name: accion }).or(page.getByRole('link', { name: accion }))).toBeVisible();
+      if (cuenta === 'revision') {
+        await expect(page.getByText('Viaje', { exact: true })).toBeVisible();
+        await expect(page.getByText(/^Tu paquete vencería el /)).toBeVisible();
+      }
+      if (cuenta === 'aceptada') {
+        await expect(page.getByText(ACEPTADA)).toBeVisible();
+        // Todavía no empieza: «Si la quitas», sin «hoy».
+        await expect(page.getByText('Si la quitas', { exact: true })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', '/mis-clases?quitar=pausa');
+      }
+      // La quitó antes de que empezara: no se dicen fechas (revisión C10).
+      if (cuenta === 'usada') await expect(page.getByText('Cada paquete se congela una sola vez. Quitaste su pausa antes de que empezara.')).toBeVisible();
+      await revisarAccesibilidad(page);
+      if (cuenta === 'nosepudo') {
+        await expect(page.getByText('El equipo te escribió: «Esas fechas ya están muy cerca. Pide otras y con gusto.»')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Escríbenos' })).toHaveAttribute('href', '/cuenta/escribenos');
+        // Solo cambia la pantalla: pedir otras fechas no le avisa nada al servidor.
+        await page.getByRole('button', { name: 'Pedir otras fechas' }).click();
+        await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Enviar solicitud' })).toBeDisabled();
+      }
+    });
+  });
+}
+
+test.describe('Pausa aceptada en Mis clases y en Paquetes', () => {
+  test.use({ storageState: auth2d('congela-aceptada') });
+
+  test('el mismo texto en los dos lugares (revisión C3)', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    await expect(page.getByText('Pausa aceptada', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText(ACEPTADA).filter({ visible: true }).first()).toBeVisible();
+    await visit(page, '/paquetes');
+    await expect(page.getByRole('link', { name: /^Pausa aceptada/ }).filter({ visible: true }).first()).toHaveAttribute('href', '/mis-clases');
+    await expect(page.getByText(ACEPTADA).filter({ visible: true }).first()).toBeVisible();
+  });
+});
+
+test.describe('Congelar: paquetes en fila', () => {
+  test.use({ storageState: auth2d('congela-fila') });
+
+  test('el de la fila todavía no se congela; uno que no es suyo abre el suyo; Mis clases dice cuál sigue', async ({ page }) => {
+    const d = datos17();
+    await visit(page, `/congelar?paquete=${d.fila}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Tu paquete todavía no empieza.' })).toBeVisible();
+    await expect(page.getByText('Lo puedes congelar cuando empiece.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Volver a Mis clases' })).toHaveAttribute('href', '/mis-clases');
+    await revisarAccesibilidad(page);
+
+    // El paquete de otra alumna: no lo abre ni dice nada de él; enseña el suyo, el que está usando.
+    for (const url of [`/congelar?paquete=${d.ajeno}`, '/congelar?paquete=no-existe', '/congelar']) {
+      await visit(page, url);
+      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      await expect(page.getByText(/^Te quedan 8 clases · vence el /).filter({ visible: true })).toBeVisible();
+    }
+
+    // El título y la frase van en dos piezas (`Despues` de la tarea 12; revisión B3).
+    await visit(page, '/mis-clases');
+    await expect(page.getByText('Después: Paquete 12 clases').filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText('Empieza cuando se acabe este. Sus días cuentan desde entonces.').filter({ visible: true }).first()).toBeVisible();
+  });
+});
+
+test.describe('Congelar: el paquete vence pronto', () => {
+  test.use({ storageState: auth2d('congela-vence') });
+
+  test('un día después del vencimiento se ve apagado y, al tocarlo, sale el aviso', async ({ page }) => {
+    const { vence } = datos17();
+    await visit(page, '/congelar');
+    const despues = dia(page, vence.despues);
+    await expect(despues).toHaveAccessibleName(/, no se puede$/);
+    await despues.click({ force: true });
+    const aviso = page.getByRole('alert').filter({ hasText: vence.aviso });
+    await expect(aviso).toBeVisible();
+    await expect(despues).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByText('Elige las fechas', { exact: true }).or(page.getByText('Elige un motivo', { exact: true }))).toBeVisible();
+    await revisarAccesibilidad(page);
   });
 });

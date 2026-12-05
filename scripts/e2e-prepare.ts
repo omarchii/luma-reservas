@@ -398,7 +398,68 @@ async function main() {
         }
       }
 
-      // Las demás alumnas del 2d (tarea 17) van aquí.
+      // Tarea 17: lo que faltaba probar de punta a punta.
+      // `cambiasigue-<ancho>`: un paquete de 8 que vence en 2 días con una clase el primer día (la tercera; la misma de
+      // `cambiafuera`) y uno de 12 en fila: al cambiarse a una clase de cuando ya corre el de la fila, «Se toma de tu
+      // siguiente paquete.». Los estados de Congelar (los dos anchos, solo miran): `congela-revision`, `-aceptada` (todavía
+      // sin empezar), `-nosepudo` (con nota), `-usada` (quitada antes de empezar), `-fila` (uno de 8 y uno de 12 en fila;
+      // también mira Mis clases y un `?paquete=` que no es suyo) y `-vence` (vence en 2 o 3 días, nunca el último del mes:
+      // el día siguiente se ve en el calendario de computadora y al tocarlo sale el aviso del vencimiento). `tuclase-ocupa-<ancho>`
+      // toma un lugar en la última clase a tiempo de `misclases-<ancho>`: su prueba pide ese lugar en «Tu clase» (le ganan el lugar).
+      {
+        const { liftFreeze, requestFreeze, resolveFreeze } = await import('../src/lib/booking/freeze');
+        const { diaLargo } = await import('../src/lib/alumna/calendario-pausa');
+        const { vencePausaTexto } = await import('../src/lib/alumna/mis-clases-textos');
+        /** La clase número `n` (desde 0) de ese día, por hora. */
+        const claseN = async (fecha: string, n: number) => {
+          const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
+          return cs[Math.min(n, cs.length - 1)].id;
+        };
+        const sigue: Record<string, unknown> = {};
+        for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+          const id = await nueva2d(`cambiasigue-${ancho}@prueba.mx`, 'Camila');
+          await grantPackage(db, sistema, { studentId: id, typeKey: '8', startsOn: addDays(hoy, -28) }, ahora);
+          await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
+          const r = await book(db, alumnaDe(id), { studentId: id, classId: await claseN(fechas[0], 2) }, ahora);
+          sigue[ancho] = { reserva: r.bookingId, clase: await claseN(fechas[4 + i], 0) };
+        }
+        const tuClase: Record<string, unknown> = {};
+        for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+          const id = await nueva2d(`tuclase-ocupa-${ancho}@prueba.mx`, 'Ocupa');
+          await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
+          const b = await book(db, alumnaDe(id), { studentId: id, classId: await delDia(fechas[4 + i], 'ultima') }, ahora);
+          tuClase[ancho] = { ocupado: b.reformerId };
+        }
+        const conPausa = async (nombre: string, empieza = 3) => {
+          const id = await nueva2d(`congela-${nombre}@prueba.mx`, 'Sofía');
+          const packageId = await grantPackage(db, sistema, { studentId: id, typeKey: '8' }, ahora);
+          const { requestId } = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId, fromDate: addDays(hoy, empieza), toDate: addDays(hoy, empieza + 4), reason: 'viaje' }, ahora);
+          return { id, packageId, requestId };
+        };
+        const revision = await conPausa('revision');
+        const aceptada = await conPausa('aceptada');
+        await resolveFreeze(db, sistema, { requestId: aceptada.requestId, accept: true }, ahora);
+        const noSePudo = await conPausa('nosepudo');
+        await resolveFreeze(db, sistema, { requestId: noSePudo.requestId, accept: false, note: 'Esas fechas ya están muy cerca. Pide otras y con gusto.' }, ahora);
+        const usada = await conPausa('usada');
+        await resolveFreeze(db, sistema, { requestId: usada.requestId, accept: true }, ahora);
+        await liftFreeze(db, alumnaDe(usada.id), { studentId: usada.id, requestId: usada.requestId }, ahora);
+        const fila = await nueva2d('congela-fila@prueba.mx', 'Fernanda');
+        await grantPackage(db, sistema, { studentId: fila, typeKey: '8' }, ahora);
+        const filaPaquete = await grantPackage(db, sistema, { studentId: fila, typeKey: '12' }, ahora);
+        const finDeMes = (d: string) => addDays(d, 1).endsWith('-01');
+        const vence = await nueva2d('congela-vence@prueba.mx', 'Sofía');
+        const venceEn = finDeMes(addDays(hoy, 2)) ? 3 : 2;
+        await grantPackage(db, sistema, { studentId: vence, typeKey: '8', startsOn: addDays(hoy, venceEn - 30) }, ahora);
+        datos2d.tarea17 = {
+          sigue,
+          tuClase,
+          fila: filaPaquete,
+          // El paquete de otra alumna: Congelar no lo abre y enseña el suyo.
+          ajeno: revision.packageId,
+          vence: { despues: diaLargo(addDays(hoy, venceEn + 1)), aviso: vencePausaTexto(addDays(hoy, venceEn)) },
+        };
+      }
 
       mkdirSync(FIXTURES, { recursive: true });
       writeFileSync(`${FIXTURES}/datos-2d.json`, JSON.stringify(datos2d, null, 2));

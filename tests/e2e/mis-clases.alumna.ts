@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, aireDelError, auth2d, esComputadora, reservasDe, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, aireDelError, auth2d, datos17, esComputadora, reservasDe, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Mis clases (2d, tarea 12). Cada ancho tiene su alumna (`misclases-cel`, `misclases-compu`; scripts/e2e-prepare.ts):
 // paquete de 12, dos clases a más de 6 horas el mismo día y una que empieza en unas 3 horas (su próxima). El archivo se
@@ -74,6 +74,35 @@ for (const [proyecto, ancho] of ANCHOS) {
       }
     });
 
+    test('le ganan el lugar: sigue en el suyo y puede elegir otro (H8)', async ({ page }, info) => {
+      suAncho(info.project.name);
+      const { ocupado } = datos17().tuClase[ancho];
+      await visit(page, '/mis-clases');
+      const hoja = await abrirTuClase(page);
+      const suyo = (await hoja.getByRole('button', { name: /, el tuyo$/ }).getAttribute('aria-label'))!.match(/Reformer (\d+)/)![1];
+      const libre = hoja.getByRole('button', { name: /, libre$/ }).first();
+      const pedido = (await libre.getAttribute('aria-label'))!.match(/Reformer (\d+)/)![1];
+      await libre.click();
+      // Lo que manda «Cambiar al lugar» va con el reformer que ya tiene otra alumna, como si se lo hubieran ganado mientras lo veía.
+      let cambiado = false;
+      await page.route('**/mis-clases*', async (route) => {
+        const r = route.request();
+        if (r.method() !== 'POST' || !r.headers()['next-action']) return route.fallback();
+        const post = r.postData()!;
+        cambiado ||= /"reformerId":"[0-9a-f-]{36}"/.test(post);
+        await route.continue({ postData: post.replace(/"reformerId":"[0-9a-f-]{36}"/, `"reformerId":"${ocupado}"`) });
+      });
+      await hoja.getByRole('button', { name: `Cambiar al lugar ${pedido}` }).click();
+      await expect(hoja.getByText(`Alguien acaba de tomar el lugar ${pedido}.`)).toBeVisible();
+      await expect(hoja.getByText(`Sigues en el ${suyo}; puedes elegir otro.`)).toBeVisible();
+      expect(cambiado).toBe(true);
+      await page.unrouteAll();
+      // No cambió nada: sigue en el suyo, sin aviso de «listo» y con la hoja abierta.
+      await expect(hoja.getByRole('button', { name: `Reformer ${suyo}, el tuyo` })).toBeVisible();
+      await expect(page.locator('[data-aviso]')).toHaveCount(0);
+      await revisarAccesibilidad(page);
+    });
+
     test('una dirección que ya no aplica solo enseña la pantalla', async ({ page }, info) => {
       suAncho(info.project.name);
       await visit(page, '/mis-clases?quitar=pausa');
@@ -111,11 +140,15 @@ async function idDeLaTarde(page: Page) {
  * verdad sin mover su reloj (el «ya es tarde» de la lectura 1) ni cancelar la clase de la ventana.
  */
 async function otraReserva(page: Page, de: string, a: string) {
+  const vistas: boolean[] = [];
   await page.route('**/mis-clases*', async (route) => {
     const r = route.request();
     if (r.method() !== 'POST' || !r.headers()['next-action']) return route.fallback();
+    vistas.push(r.postData()!.includes(de));
     await route.continue({ postData: r.postData()!.replaceAll(de, a) });
   });
+  /** Si la acción no lleva la reserva tal cual (cambió su forma), la prueba no probaría nada: que lo diga. */
+  return () => expect(vistas, 'la acción de cancelar lleva la reserva de la ventana').toEqual([true]);
 }
 
 for (const [proyecto, ancho] of ANCHOS) {
@@ -189,9 +222,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       const ventana = await abrirCancelar(page);
       await expect(ventana.getByText('Estás a tiempo')).toBeVisible();
       // Lo que se le preguntó fue «a tiempo», pero va con la clase de menos de 6 horas: el servidor contesta que ya es tarde.
-      await otraReserva(page, idDe(page.url())!, tarde);
+      const llevaba = await otraReserva(page, idDe(page.url())!, tarde);
       await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
       await expect(ventana.getByRole('heading', { name: '¿Segura que quieres cancelarla?' })).toBeVisible();
+      llevaba();
       await expect(ventana.getByText('Estás a tiempo')).toHaveCount(0);
       await expect(ventana.getByText('Mientras lo pensabas pasó la hora límite: sí se usa de tu paquete.')).toBeVisible();
       const botones = ventana.getByRole('button', { name: /^(Mejor sí voy|Sí, cancelarla)$/ });
@@ -212,10 +246,11 @@ for (const [proyecto, ancho] of ANCHOS) {
       await visit(page, '/mis-clases');
       const ventana = await abrirCancelar(page);
       // Una reserva que no existe: el servidor no la cancela.
-      await otraReserva(page, idDe(page.url())!, '00000000-0000-4000-8000-000000000000');
+      const llevaba = await otraReserva(page, idDe(page.url())!, '00000000-0000-4000-8000-000000000000');
       await ventana.getByRole('button', { name: 'Sí, cancelar' }).click();
       const error = ventana.getByRole('alert').filter({ hasText: 'No pudimos cancelar tu clase. Inténtalo de nuevo.' });
       await expect(error).toBeVisible();
+      llevaba();
       expect(await aireDelError(error)).toEqual({ arriba: 16, abajo: 16 });
       await expect(ventana.getByRole('button', { name: 'Sí, cancelar' })).toHaveAttribute('aria-describedby', 'cancelar-falla');
       await page.unrouteAll();
@@ -450,3 +485,94 @@ test.describe('Cambiar a otra clase: fuera de su paquete y ya tarde', () => {
     await expect(page).toHaveURL(/\/mis-clases$/);
   });
 });
+
+// Cambiar a otra clase que sale del paquete en fila (tarea 17). `cambiasigue-<ancho>`: un paquete de 8 que vence en 2 días
+// con una clase y uno de 12 en fila; la clase nueva es de cuando ya corre el de la fila.
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Cambiar a otra clase del siguiente paquete (${ancho})`, () => {
+    test.use({ storageState: auth2d(`cambiasigue-${ancho}`) });
+
+    test('el aviso de «listo» dice «Se toma de tu siguiente paquete.»', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      const d = datos17().sigue[ancho];
+      await visit(page, `/mis-clases/cambiar/${d.reserva}/${d.clase}`);
+      const boton = nuevaClase(page).getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ });
+      await expect(boton).toBeEnabled();
+      await boton.click();
+      await expect(page).toHaveURL(/\/mis-clases$/);
+      await expect(page.locator('[data-aviso]').filter({ hasText: /^Listo: tu clase ahora es .+ a las \d+:\d\d [AP]M, lugar \d+\. Se toma de tu siguiente paquete\.$/ })).toBeVisible();
+    });
+  });
+}
+
+// Mis clases de punta a punta (tarea 17). Va al final del archivo (`workers: 1`): de las tres clases de `misclases-<ancho>`,
+// la 13 ya canceló una a tiempo; le quedan la que empieza en unas 3 horas (su próxima) y una a tiempo.
+
+/** Abre «Tu clase» de su próxima: en computadora, «Cambiar tu clase de …» del primer boleto; en celular, la próxima en grande. */
+async function abrirLaProxima(page: Page) {
+  await page
+    .getByRole('link', { name: /^Cambiar tu clase de |^Toca para cambiarla o cancelarla/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(page.getByRole('dialog').getByText('Tu clase.')).toBeVisible();
+  return page.getByRole('dialog');
+}
+
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Mis clases de punta a punta (${ancho})`, () => {
+    test.use({ storageState: auth2d(`misclases-${ancho}`) });
+
+    test('la que empieza pronto: cambiar de lugar, no de clase; cancelar tarde y la otra a tiempo', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      await visit(page, '/mis-clases');
+      await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true }).first()).toBeVisible();
+      // El saldo: en computadora, las fichas de «Tu paquete»; en celular, su número grande.
+      const quedan = async () =>
+        esComputadora(page)
+          ? Number((await paquete(page).getByRole('img', { name: /^\d+ de 12 clases$/ }).getAttribute('aria-label'))!.match(/^\d+/)![0])
+          : Number((await paquete(page).innerText()).match(/(\d+)\s*clases? te queda/)![1]);
+      const antes = await quedan();
+
+      // «Tu clase» de la que empieza pronto: se puede cambiar de lugar, no de clase (lectura 4, H8).
+      let tuClase = await abrirLaProxima(page);
+      await expect(tuClase.getByText('Faltan menos de 6 horas. Ya no se puede cambiar a otra clase, pero sí de lugar.')).toBeVisible();
+      await expect(tuClase.getByRole('link', { name: 'Cambiar a otra clase' })).toHaveCount(0);
+      const libre = tuClase.getByRole('group', { name: 'Elige tu reformer' }).getByRole('button', { name: /, libre$/ }).first();
+      const numero = (await libre.getAttribute('aria-label'))!.match(/Reformer (\d+)/)![1];
+      await libre.click();
+      await tuClase.getByRole('button', { name: `Cambiar al lugar ${numero}` }).click();
+      await expect(page.locator('[data-aviso]').filter({ hasText: `Listo: ahora tienes el lugar ${numero}.` })).toBeVisible();
+
+      // Cancelar tarde: la ventana lo dice, «Mejor sí voy» va primero y la clase no regresa.
+      if (esComputadora(page)) {
+        await page.getByRole('article').filter({ hasText: 'Faltan menos de 6 horas' }).getByRole('link', { name: /^Cancelar tu clase de / }).click();
+      } else {
+        tuClase = await abrirLaProxima(page);
+        await tuClase.getByRole('link', { name: 'Cancelar la clase' }).click();
+      }
+      const tarde = page.getByRole('dialog');
+      await expect(tarde.getByRole('heading', { name: '¿Segura que quieres cancelarla?' })).toBeVisible();
+      await expect(tarde.getByText('Faltan menos de 6 horas: sí se usa de tu paquete.')).toBeVisible();
+      await expect(tarde.getByRole('button', { name: /^(Mejor sí voy|Sí, cancelarla)$/ }).first()).toHaveText('Mejor sí voy');
+      await tarde.getByRole('button', { name: 'Sí, cancelarla' }).click();
+      await expect(page.locator('[data-aviso]').filter({ hasText: /^Cancelaste tu clase .+ Esta clase sí se usó de tu paquete\.$/ })).toBeVisible();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect.poll(quedan).toBe(antes);
+      await expect(page.getByText('Faltan menos de 6 horas').filter({ visible: true })).toHaveCount(0);
+
+      // Cancelar a tiempo la que queda: la clase regresa (el saldo sube) y ya no tiene clases.
+      if (esComputadora(page)) await page.getByRole('link', { name: /^Cancelar tu clase de / }).click();
+      else await (await abrirLaProxima(page)).getByRole('link', { name: 'Cancelar la clase' }).click();
+      const aTiempo = page.getByRole('dialog');
+      await expect(aTiempo.getByRole('heading', { name: '¿Cancelar tu clase?' })).toBeVisible();
+      await expect(aTiempo.getByText('Estás a tiempo')).toBeVisible();
+      await expect(aTiempo.getByText('La clase regresa a tu paquete.')).toBeVisible();
+      await aTiempo.getByRole('button', { name: 'Sí, cancelar' }).click();
+      await expect(page.locator('[data-aviso]').filter({ hasText: /La clase regresó a tu paquete\.$/ })).toBeVisible();
+      await expect.poll(quedan).toBe(antes + 1);
+      await expect(page.getByText('Aún no tienes clases reservadas.').filter({ visible: true }).first()).toBeVisible();
+      await revisarAccesibilidad(page);
+    });
+  });
+}

@@ -21,9 +21,23 @@ async function foto(page: Page, nombre: string) {
   await page.mouse.move(0, 0);
   // A que terminen las entradas (la hoja que sube, la ventana, la línea de Tu camino).
   await page.waitForTimeout(1800);
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
+  const quieta = () => page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
+  await quieta();
   const ancho = esComputadora(page) ? 'computadora' : 'celular';
-  await page.screenshot({ path: `fidelidad/alumna/${ancho}/2d-${nombre}.png`, fullPage: !(await page.getByRole('dialog').count()) });
+  const entera = !(await page.getByRole('dialog').count());
+  const vista = page.viewportSize();
+  const alto = await page.evaluate(() => document.documentElement.scrollHeight);
+  // Computadora: la página entera se toma con la ventana ya de ese alto y quieta. Si no, al tomarla entera lo que estaba
+  // abajo entra en ese momento con su animación (el segundo mes de Congelar salía movido y pálido).
+  if (entera && esComputadora(page) && vista && alto > vista.height) {
+    await page.setViewportSize({ width: vista.width, height: alto });
+    await page.waitForTimeout(600);
+    await quieta();
+    await page.screenshot({ path: `fidelidad/alumna/${ancho}/2d-${nombre}.png` });
+    await page.setViewportSize(vista);
+    return;
+  }
+  await page.screenshot({ path: `fidelidad/alumna/${ancho}/2d-${nombre}.png`, fullPage: entera });
 }
 
 /** Una página nueva con la alumna adentro (entra con su código), al ancho del proyecto (1280 en computadora). */
