@@ -1,0 +1,525 @@
+import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { CODIGO, alumnaLista, avisoArriba, correoDe, esComputadora, escribirCodigo, pedirCodigo, visit } from './alumna-helpers';
+
+/*
+ * Casos para romper el 2f-cuenta en el navegador: el cambio de correo, el borrado de los datos de salud y los avisos
+ * de «Listo». Los que no necesitan navegador están en tests/casos-fable-2f.test.ts. La lista completa, con el porqué
+ * de cada caso: research\revisiones\casos-2f-cuenta-2026-12-05.md (en luma-docs).
+ *
+ * Un caso que pasa es un `test`. El que enseña un error va con `rompe` (es `test.fixme`) y un comentario «ROMPE», con
+ * el archivo y la línea: la app no se arregla aquí. Para verlos fallar, CASOS_ROMPE=1 los corre como pruebas normales;
+ * al arreglar uno, su `rompe` pasa a `test`.
+ *
+ * Cada prueba tiene su alumna (por ancho) y su propia IP (`conSuIp`): el tope de códigos para cambiar el correo es de
+ * 20 por IP cada 15 minutos y sin esto todas las pruebas de navegador lo comparten («local»).
+ */
+
+/** Un caso que hoy falla: no corre (`test.fixme`), salvo con CASOS_ROMPE=1. */
+const rompe = process.env.CASOS_ROMPE ? test : test.fixme;
+
+const NO_COINCIDE = 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?';
+const YA_NO_SIRVE = 'Ese código ya no sirve. Pide uno nuevo.';
+const TOPE = 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.';
+const TOMADO = 'Ese correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.';
+const GUARDADA = 'Listo: guardamos lo de tu salud.';
+const BORRADA = 'Borramos tus datos de salud. Tu contacto de emergencia se quedó.';
+
+/** Las peticiones de esta prueba llegan con su propia IP (X-Real-IP, como la pone Railway): `n` distinto por prueba. */
+async function conSuIp(page: Page, n: number) {
+  await page.context().setExtraHTTPHeaders({ 'x-real-ip': `10.26.${esComputadora(page) ? 1 : 0}.${n}` });
+}
+
+/** Otro aparato (otro navegador, sin la sesión del primero): entra con ese correo y espera a salir de Entrar. */
+async function otroAparato(browser: Browser, info: TestInfo, correo: string, n: number): Promise<Page> {
+  const { viewport, baseURL, userAgent } = info.project.use;
+  const otra = await browser.newPage({ viewport, baseURL, userAgent, extraHTTPHeaders: { 'x-real-ip': `10.26.${(viewport?.width ?? 0) >= 1024 ? 3 : 2}.${n}` } });
+  await visit(otra, '/entrar');
+  await pedirCodigo(otra, correo);
+  await escribirCodigo(otra);
+  return otra;
+}
+
+const tusDatos = (page: Page) => page.locator('section[aria-label="Tus datos"]');
+const tarjetaSalud = (page: Page) => page.locator('section[aria-label="Tu salud"]');
+const aviso = (page: Page) => page.locator('[data-aviso]');
+
+/** Abre «Cambiar correo», escribe el correo nuevo y pide el código. Devuelve la hoja. */
+async function pedirCambio(page: Page, nuevo: string): Promise<Locator> {
+  if ((await page.getByRole('dialog').count()) === 0) await page.getByRole('button', { name: 'Cambiar correo' }).click();
+  const hoja = page.getByRole('dialog');
+  await hoja.getByLabel('Tu correo nuevo').fill(nuevo);
+  await hoja.getByRole('button', { name: 'Enviarme un código' }).click();
+  return hoja;
+}
+
+/** Tu salud: la página en celular; en computadora, la ventana sobre Mis datos. */
+const tuSaludDe = (page: Page) => (esComputadora(page) ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main'));
+const lesionDe = (tuSalud: Locator) => tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
+
+/** En Tu salud ya abierta: «Sí», cuál, el permiso y «Guardar». Espera el aviso. */
+async function guardarLesion(page: Page, cual: string) {
+  const tuSalud = tuSaludDe(page);
+  await lesionDe(tuSalud).getByRole('button', { name: 'Sí' }).click();
+  await tuSalud.getByLabel('Cuéntanos cuál').fill(cual);
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  await expect(aviso(page).filter({ hasText: GUARDADA })).toBeVisible();
+}
+
+/** Desde Mis datos, abre Tu salud con la liga de su tarjeta («Llenarlo» o «Actualizar»). */
+async function abrirTuSalud(page: Page) {
+  await tarjetaSalud(page).getByRole('link').click();
+  if (esComputadora(page)) await expect(page.getByRole('dialog', { name: 'Tu salud' })).toBeVisible();
+  else await expect(page).toHaveURL(/\/cuenta\/salud$/);
+}
+
+/**
+ * Anota cada aviso de «Listo» en el momento en que entra a la página: su texto, si su región (`role="status"`) estaba
+ * escondida para el lector de pantalla (dentro de algo con `aria-hidden` o `inert`) y cuántos avisos había a la vez.
+ */
+async function espiarAvisos(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { avisosVistos: { texto: string; escondido: boolean; aLaVez: number }[] };
+    w.avisosVistos = [];
+    const vistos = new WeakSet<Element>();
+    new MutationObserver(() => {
+      const todos = document.querySelectorAll('[data-aviso]');
+      for (const a of todos) {
+        if (vistos.has(a)) continue;
+        vistos.add(a);
+        const region = a.closest('[role="status"]');
+        w.avisosVistos.push({ texto: a.querySelector('span')?.textContent ?? '', escondido: !region || !!region.closest('[aria-hidden="true"], [inert]'), aLaVez: todos.length });
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+const avisosVistos = (page: Page) => page.evaluate(() => (window as unknown as { avisosVistos: { texto: string; escondido: boolean; aLaVez: number }[] }).avisosVistos);
+
+// ───────────────────────── El cambio de correo ─────────────────────────
+
+// Caso 14. Pide el código para un correo y, antes de escribirlo, otra persona crea su cuenta con ese mismo correo
+// (lo escribió mal y era de alguien más, o una amiga se le adelantó). Al confirmar no cambia nada, lo dice junto al
+// código y le da cómo escribirle al estudio. Su correo de siempre sigue siendo el suyo.
+test('cambiar el correo: si otra cuenta se queda con ese correo antes de confirmar, lo dice, ofrece «Escríbenos» y no cambia nada', async ({ page, browser }, info) => {
+  await conSuIp(page, 14);
+  const antes = await alumnaLista(page, 'casos-ganan');
+  await visit(page, '/cuenta/datos');
+  const nuevo = correoDe(page, 'casos-ganan-nuevo');
+  const hoja = await pedirCambio(page, nuevo);
+  const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
+  await expect(codigo).toBeVisible();
+
+  const otra = await otroAparato(browser, info, nuevo, 14);
+  await expect(otra.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  await otra.close();
+
+  await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
+  await expect(codigo.getByRole('alert').filter({ hasText: TOMADO })).toBeVisible();
+  const wa = codigo.getByRole('link', { name: 'Escríbenos' });
+  await expect(wa).toHaveAttribute('href', /^https:\/\/wa\.me\/\d+\?text=Hola%2C%20soy%20Renata%20Sol%C3%ADs\.%20Quiero%20cambiar%20mi%20correo/);
+  await expect(wa).toHaveAttribute('target', '_blank');
+  // No es un código muerto: no hay que pedir otro, hay que escribir otro correo.
+  await expect(codigo.getByLabel('Tu código de 6 números')).toBeEnabled();
+  await expect(codigo.getByText(`Mientras, sigues entrando con ${antes}.`)).toBeVisible();
+  await codigo.getByRole('button', { name: 'Escribir otro correo' }).click();
+  await expect(hoja.getByLabel('Tu correo nuevo')).toHaveValue(nuevo);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(aviso(page)).toHaveCount(0);
+  await expect(tusDatos(page).getByText(antes)).toBeVisible();
+  // Y sigue siendo así al volver a leer.
+  await visit(page, '/cuenta/datos');
+  await expect(tusDatos(page).getByText(antes)).toBeVisible();
+});
+
+// Casos 15 a 18, con una sola alumna (el tope cuenta los códigos de toda la prueba: 5 por alumna cada 15 minutos).
+test('cambiar el correo: el código agotado, pedir otro, su otro aparato y el tope de códigos', async ({ page, browser }, info) => {
+  test.setTimeout(120_000);
+  await conSuIp(page, 15);
+  const antes = await alumnaLista(page, 'casos-codigo');
+  const nuevo = correoDe(page, 'casos-codigo-nuevo');
+  // Su otro aparato, con la sesión abierta desde antes.
+  const otra = await otroAparato(browser, info, antes, 15);
+  await otra.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+  await visit(otra, '/cuenta/datos');
+  await expect(tusDatos(otra).getByText(antes)).toBeVisible();
+  await visit(page, '/cuenta/datos');
+
+  // Caso 15. Lo escribe con mayúsculas y espacios (el teclado del celular pone la primera en mayúscula y un espacio al
+  // autocompletar): es el mismo correo, en minúsculas, en lo que dice la hoja y en lo que se guarda.
+  await pedirCambio(page, `  ${nuevo.toUpperCase()} `);
+  const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
+  await expect(codigo.getByText(`Lo mandamos a ${nuevo}. Se confirma solo al sexto número.`)).toBeVisible();
+  const casillas = codigo.getByLabel('Tu código de 6 números');
+
+  await test.step('caso 16: tres códigos equivocados y, al cuarto intento, el código ya no sirve aunque sea el bueno', async () => {
+    for (const malo of ['111111', '222222', '333333']) {
+      await casillas.fill(malo);
+      await expect(codigo.getByRole('alert').filter({ hasText: NO_COINCIDE })).toBeVisible();
+      await expect(casillas).toBeEnabled();
+    }
+    await casillas.fill(CODIGO);
+    await expect(codigo.getByRole('alert').filter({ hasText: YA_NO_SIRVE })).toBeVisible();
+    // Las casillas se apagan y lo único que queda es pedir otro: el foco va a ese botón.
+    await expect(casillas).toBeDisabled();
+    await expect(codigo.getByRole('button', { name: 'Enviarme otro código' })).toBeFocused();
+    await expect(codigo.getByText(/^Reenviar en/)).toHaveCount(0);
+    // Y no cambió nada: su otro aparato sigue viendo el correo de siempre.
+    await visit(otra, '/cuenta/datos');
+    await expect(tusDatos(otra).getByText(antes)).toBeVisible();
+  });
+
+  await test.step('caso 16: «Enviarme otro código» la saca del atasco y con el código nuevo cambia el correo', async () => {
+    await codigo.getByRole('button', { name: 'Enviarme otro código' }).click();
+    await expect(codigo.getByText('Te mandamos un código nuevo.')).toBeVisible();
+    await expect(casillas).toBeEnabled();
+    await expect(casillas).toHaveValue('');
+    await expect(codigo.getByText(/^Reenviar en 0:\d\d$/)).toBeVisible();
+    await casillas.fill(CODIGO);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(aviso(page).filter({ hasText: `Listo. Desde ahora entras con ${nuevo}.` })).toBeVisible();
+    await expect(tusDatos(page).getByText(nuevo)).toBeVisible();
+  });
+
+  await test.step('caso 17: su otro aparato sigue dentro, en la misma cuenta, y ya dice el correo nuevo', async () => {
+    await visit(otra, '/cuenta/datos');
+    await expect(otra).toHaveURL(/\/cuenta\/datos$/);
+    await expect(tusDatos(otra).getByText(nuevo)).toBeVisible();
+    await expect(tusDatos(otra).getByText(antes)).toHaveCount(0);
+    // La hoja de cambiar correo de ese aparato ya parte del nuevo.
+    await otra.getByRole('button', { name: 'Cambiar correo' }).click();
+    await expect(otra.getByRole('dialog').getByText(`Mientras, sigues entrando con ${nuevo}.`)).toBeVisible();
+    await otra.close();
+  });
+
+  await test.step('caso 18: al sexto código en 15 minutos, pide esperar junto al campo y no pasa al código', async () => {
+    await page.getByRole('button', { name: 'Cerrar el aviso' }).click();
+    // Ya van 2 códigos (el primero y el reenvío). Tres más, cada uno a otro correo.
+    for (let i = 3; i <= 5; i++) {
+      const hoja = await pedirCambio(page, correoDe(page, `casos-tope-${i}`));
+      await expect(page.getByRole('dialog', { name: 'Escribe tu código.' })).toBeVisible();
+      await hoja.getByRole('button', { name: 'Escribir otro correo' }).click();
+    }
+    const hoja = await pedirCambio(page, correoDe(page, 'casos-tope-6'));
+    await expect(hoja.getByText(TOPE)).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Tu correo nuevo' })).toBeVisible();
+    await expect(hoja.getByLabel('Tu correo nuevo')).toHaveAttribute('aria-invalid', 'true');
+    // Su correo sigue siendo el que confirmó.
+    await page.keyboard.press('Escape');
+    await expect(tusDatos(page).getByText(nuevo)).toBeVisible();
+  });
+});
+
+// Caso 19. ROMPE. Un correo largo no cabe en un renglón y no tiene dónde partirse (los navegadores no parten en el
+// punto ni en la arroba):
+//  - en el aviso «Listo. Desde ahora entras con <correo>.» el correo pasa por encima de la ✕ y, en celular, se corta en
+//    la orilla de la pantalla: src/components/alumna/aviso-listo.tsx:46 (el `span` del texto no parte palabras largas).
+//    A 390 px pasa desde unas 36 letras (medido con «ana.sofia.martinez.lopez.t@hotmail.com», 38); a 1440, desde unas 49;
+//  - en la hoja «Escribe tu código.», «Lo mandamos a <correo>…» se sale de la hoja, que queda con desplazamiento a los
+//    lados: src/app/alumna/(app)/cuenta/datos/hoja-correo.tsx:195 (el `lead`, que pinta sheet.tsx:181 sin partir el
+//    correo; «Mientras, sigues entrando con…», línea 54, sí lo parte con `[overflow-wrap:anywhere]`). Medido con un
+//    correo de 59 letras en los dos anchos; el renglón «Correo» de Mis datos sí lo parte bien.
+rompe('ROMPE: con un correo largo, el aviso de «Listo» y la hoja del código no se desbordan', async ({ page }) => {
+  await conSuIp(page, 19);
+  await alumnaLista(page, 'casos-largo');
+  await visit(page, '/cuenta/datos');
+  const ancho = esComputadora(page) ? 'c' : 't';
+  const cabe = (l: Locator) => l.evaluate((e) => e.scrollWidth - e.clientWidth);
+  for (const nuevo of [`ana.sofia.martinez.lopez.${ancho}@hotmail.com`, `maria.fernanda.gonzalez.hernandez.${ancho}@correodelaempresa.com.mx`]) {
+    await pedirCambio(page, nuevo);
+    const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
+    await expect(codigo).toBeVisible();
+    // La hoja no se desplaza a los lados.
+    expect.soft(await cabe(codigo), `la hoja con ${nuevo}`).toBeLessThanOrEqual(0);
+    await codigo.getByLabel('Tu código de 6 números').fill(CODIGO);
+    await expect(aviso(page).filter({ hasText: nuevo })).toBeVisible();
+    // El texto del aviso cabe en su lugar: no pasa por encima de la ✕ ni se sale de la tarjeta.
+    expect.soft(await cabe(aviso(page).locator('span').first()), `el aviso con ${nuevo}`).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: 'Cerrar el aviso' }).click();
+  }
+});
+
+// Caso 19b. ROMPE (leve). Con el código agotado toca «Enviarme otro código»: el botón desaparece y el foco debería
+// volver a las casillas para escribir el nuevo (así lo dice el comentario de hoja-correo.tsx:127), pero se queda en la
+// hoja entera: con teclado hay que tabular hasta las casillas y en celular no se abre el teclado.
+// src/app/alumna/(app)/cuenta/datos/hoja-correo.tsx:128-132 (el efecto enfoca `#codigo`, y al quitarse el botón que
+// tenía el foco, la hoja lo recoge después).
+rompe('ROMPE: con el código agotado, al pedir otro el foco vuelve a las casillas', async ({ page }) => {
+  await conSuIp(page, 29);
+  await alumnaLista(page, 'casos-foco');
+  await visit(page, '/cuenta/datos');
+  await pedirCambio(page, correoDe(page, 'casos-foco-nuevo'));
+  const codigo = page.getByRole('dialog', { name: 'Escribe tu código.' });
+  const casillas = codigo.getByLabel('Tu código de 6 números');
+  for (const malo of ['111111', '222222', '333333']) {
+    await casillas.fill(malo);
+    await expect(codigo.getByRole('alert').filter({ hasText: NO_COINCIDE })).toBeVisible();
+  }
+  await casillas.fill(CODIGO);
+  await expect(codigo.getByRole('alert').filter({ hasText: YA_NO_SIRVE })).toBeVisible();
+  await codigo.getByRole('button', { name: 'Enviarme otro código' }).click();
+  await expect(codigo.getByText('Te mandamos un código nuevo.')).toBeVisible();
+  await expect(casillas).toBeEnabled();
+  await expect(casillas).toBeFocused();
+});
+
+// ───────────────────────── Borrar los datos de salud ─────────────────────────
+
+// Caso 20. Lo que promete la pregunta («No se pueden recuperar»), mirado como lo vive ella: después de borrar, la
+// lesión no vuelve a salir por ningún lado (ni con «atrás» y «adelante» del navegador, que enseñan lo que ya se
+// había cargado, ni al recargar), y al llenarla otra vez empieza en blanco, con un permiso nuevo.
+test('Tu salud: después de borrar, la lesión no regresa con «atrás», «adelante» ni al recargar, y se puede llenar otra vez', async ({ page }) => {
+  await conSuIp(page, 20);
+  await alumnaLista(page, 'casos-salud');
+  const cel = !esComputadora(page);
+  const tuSalud = tuSaludDe(page);
+  await visit(page, '/cuenta/datos');
+  await abrirTuSalud(page);
+  await guardarLesion(page, 'Rodilla derecha');
+
+  if (cel) {
+    await test.step('«atrás» después de guardar: Mis datos ya dice que dio su permiso', async () => {
+      await page.goBack();
+      await expect(page).toHaveURL(/\/cuenta\/datos$/);
+      await expect(tarjetaSalud(page).getByText(/^Nos diste tu permiso el/)).toBeVisible();
+      await expect(tarjetaSalud(page).getByRole('link', { name: 'Actualizar' })).toBeVisible();
+      // El aviso era de la otra página: no la sigue.
+      await expect(aviso(page)).toHaveCount(0);
+      await page.goForward();
+      await expect(page).toHaveURL(/\/cuenta\/salud$/);
+      await expect(aviso(page)).toHaveCount(0);
+    });
+  } else {
+    await abrirTuSalud(page);
+  }
+  await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
+
+  await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
+  await page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' }).getByRole('button', { name: 'Sí, borrar' }).click();
+  await expect(aviso(page).filter({ hasText: BORRADA })).toBeVisible();
+  // Un solo aviso: el de «guardamos» de antes no se queda junto al de «borramos».
+  await expect(aviso(page)).toHaveCount(1);
+
+  if (cel) {
+    await test.step('«atrás» y «adelante» después de borrar: ni el permiso ni la lesión', async () => {
+      await expect(tuSalud.getByText(/^Borraste tus datos de salud el/)).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(/\/cuenta\/datos$/);
+      await expect(tarjetaSalud(page).getByText('Aún no nos cuentas cómo llegas. Tu coach lo lee antes de tu clase.')).toBeVisible();
+      await expect(tarjetaSalud(page).getByText(/Nos diste tu permiso/)).toHaveCount(0);
+      await page.goForward();
+      await expect(page).toHaveURL(/\/cuenta\/salud$/);
+    });
+  } else {
+    await expect(tarjetaSalud(page).getByText('Aún no nos cuentas cómo llegas. Tu coach lo lee antes de tu clase.')).toBeVisible();
+    await abrirTuSalud(page);
+  }
+  const sinLesion = async () => {
+    await expect(tuSalud.getByText(/^Borraste tus datos de salud el/)).toBeVisible();
+    await expect(lesionDe(tuSalud).getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText('Rodilla derecha');
+    await expect(tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' })).toHaveCount(0);
+  };
+  await sinLesion();
+
+  await test.step('al recargar sigue borrado', async () => {
+    await visit(page, '/cuenta/datos');
+    await expect(tarjetaSalud(page).getByText('Aún no nos cuentas cómo llegas. Tu coach lo lee antes de tu clase.')).toBeVisible();
+    await abrirTuSalud(page);
+    await sinLesion();
+  });
+
+  await test.step('la llena otra vez: empieza en blanco, pide el permiso de nuevo y guarda lo nuevo', async () => {
+    await lesionDe(tuSalud).getByRole('button', { name: 'Sí' }).click();
+    // El campo nace vacío: no trae lo que borró.
+    await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('');
+    await expect(tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ })).not.toBeChecked();
+    await guardarLesion(page, 'Hombro izquierdo');
+    if (!cel) await abrirTuSalud(page);
+    await expect(tuSalud.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
+    await expect(tuSalud.getByText(/Borraste tus datos de salud/)).toHaveCount(0);
+    await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Hombro izquierdo');
+    await expect(tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' })).toBeVisible();
+  });
+});
+
+// Caso 21. Tiene la pregunta de borrar abierta y, desde otro aparato, cierra todas sus sesiones (o la sesión venció).
+// «Sí, borrar» ya no puede borrar: no debe decir «Borramos tus datos de salud», y al entrar de nuevo sus datos siguen
+// ahí, con «Borrar mis datos de salud» a la mano.
+test('Tu salud: con la sesión cerrada desde otro aparato, «Sí, borrar» no dice que borró y la manda a entrar; sus datos siguen', async ({ page, browser }, info) => {
+  test.setTimeout(120_000);
+  await conSuIp(page, 21);
+  const correo = await alumnaLista(page, 'casos-sesion');
+  const tuSalud = tuSaludDe(page);
+  await visit(page, '/cuenta/datos');
+  await abrirTuSalud(page);
+  await guardarLesion(page, 'Rodilla derecha');
+  if (esComputadora(page)) await abrirTuSalud(page);
+  await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
+  const pregunta = page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' });
+  await expect(pregunta).toBeVisible();
+
+  const otra = await otroAparato(browser, info, correo, 21);
+  await otra.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+  await visit(otra, '/cuenta/datos');
+  await otra.getByRole('button', { name: 'Cerrar en todos mis dispositivos' }).click();
+  await expect(otra).toHaveURL(/\/entrar$/);
+  await otra.close();
+
+  await pregunta.getByRole('button', { name: 'Sí, borrar' }).click();
+  await expect(page).toHaveURL(/\/entrar/);
+  await expect(page.getByText(BORRADA)).toHaveCount(0);
+
+  // Entra otra vez: no se borró nada.
+  await pedirCodigo(page, correo);
+  await escribirCodigo(page);
+  await page.waitForURL((u) => !u.pathname.startsWith('/entrar'));
+  await visit(page, '/cuenta/datos');
+  await expect(tarjetaSalud(page).getByText(/^Nos diste tu permiso el/)).toBeVisible();
+  await abrirTuSalud(page);
+  await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
+  await expect(tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' })).toBeVisible();
+});
+
+// ───────────────────────── Los avisos de «Listo» ─────────────────────────
+
+// Casos 22 a 25, con una sola alumna.
+test('el aviso de «Listo»: uno a la vez, se lee al aparecer, se cierra con una hoja abierta y no regresa al volver a la página', async ({ page }) => {
+  await conSuIp(page, 22);
+  await alumnaLista(page, 'casos-aviso');
+  await visit(page, '/cuenta/datos');
+  await espiarAvisos(page);
+  const guardarNombre = async (nombre: string) => {
+    await page.getByRole('button', { name: 'Cambiar nombre y apellido' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu nombre' });
+    await hoja.getByLabel('Nombre', { exact: true }).fill(nombre);
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(tusDatos(page).getByText(`${nombre} Solís`)).toBeVisible();
+  };
+
+  await test.step('caso 22: un aviso tras otro (el mismo texto dos veces y luego otro): siempre uno solo, el último', async () => {
+    await guardarNombre('Renata Uno');
+    await expect(aviso(page).filter({ hasText: 'Listo: cambiamos tu nombre.' })).toBeVisible();
+    await guardarNombre('Renata Dos');
+    await expect(aviso(page)).toHaveCount(1);
+    await page.getByRole('button', { name: 'Cambiar cumpleaños' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu cumpleaños' });
+    await hoja.getByLabel('Mes').selectOption('05');
+    await hoja.getByRole('button', { name: 'Guardar' }).click();
+    await expect(aviso(page).filter({ hasText: 'Listo: cambiamos tu cumpleaños.' })).toBeVisible();
+    await expect(aviso(page)).toHaveCount(1);
+    await avisoArriba(page);
+  });
+
+  await test.step('caso 23: el lector de pantalla lo dice: cada aviso entró a una región viva que no estaba escondida', async () => {
+    const vistos = await avisosVistos(page);
+    // El segundo «cambiamos tu nombre» es un aviso nuevo (se vuelve a decir), no el mismo de antes.
+    expect(vistos.map((v) => v.texto)).toEqual(['Listo: cambiamos tu nombre.', 'Listo: cambiamos tu nombre.', 'Listo: cambiamos tu cumpleaños.']);
+    // Sale mientras la hoja todavía se está yendo (Base UI la deja 500 ms): la página ya no está escondida para el lector.
+    expect(vistos.filter((v) => v.escondido)).toEqual([]);
+    expect(vistos.every((v) => v.aLaVez === 1)).toBe(true);
+    // La región es `role="status"` (se dice sin quitarle el turno a lo demás) y la ✕ tiene nombre.
+    await expect(page.locator('[role="status"]').filter({ has: aviso(page) })).toHaveCount(1);
+    await expect(aviso(page).getByRole('button', { name: 'Cerrar el aviso' })).toBeVisible();
+  });
+
+  await test.step('caso 24: con el aviso arriba abre otra hoja: la ✕ del aviso lo cierra a él, no a la hoja', async () => {
+    await page.getByRole('button', { name: 'Cambiar celular' }).click();
+    const hoja = page.getByRole('dialog', { name: 'Tu celular' });
+    await expect(hoja).toBeVisible();
+    await expect(aviso(page)).toBeVisible();
+    // El aviso no tapa nada de la hoja.
+    const a = (await aviso(page).boundingBox())!;
+    const h = (await hoja.boundingBox())!;
+    expect(a.y + a.height).toBeLessThanOrEqual(h.y);
+    // Con el ratón o el dedo, en su lugar (para el lector, lo de atrás de una hoja no existe).
+    const x = (await aviso(page).locator('button').boundingBox())!;
+    await page.mouse.click(x.x + x.width / 2, x.y + x.height / 2);
+    await expect(aviso(page)).toHaveCount(0);
+    await expect(hoja).toBeVisible();
+    await hoja.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  await test.step('caso 25: se va a otra pantalla con el aviso abierto y regresa con «atrás»: el aviso no vuelve a salir', async () => {
+    await guardarNombre('Renata Tres');
+    await expect(aviso(page)).toBeVisible();
+    // Por el menú (la barra de abajo en celular, el de un lado en computadora), que el aviso no tapa.
+    await page.getByRole('navigation', { name: 'Secciones' }).filter({ visible: true }).getByRole('link', { name: 'Paquetes' }).click();
+    await expect(page).toHaveURL(/\/paquetes$/);
+    await expect(aviso(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/cuenta\/datos$/);
+    await expect(tusDatos(page).getByText('Renata Tres Solís')).toBeVisible();
+    await expect(aviso(page)).toHaveCount(0);
+  });
+});
+
+// Caso 26. ROMPE (del dibujo, no de cómo se construyó). En celular el aviso sale arriba (I10: a 14 px) y queda justo
+// encima de «Regresar» (el círculo de la cabeza, de 18 a 58 px). El aviso no se va solo: hasta que toca su ✕, el
+// único «Regresar» de la pantalla no se puede tocar. Pasa en Mis datos («Regresar a Cuenta») y en Tu salud
+// («Regresar a Mis datos»), justo después de guardar, que es cuando quiere regresar.
+// src/components/alumna/aviso-listo.tsx:9 (`ARRIBA_CEL`) con src/components/alumna/cuenta/cabeza.tsx:28.
+// En computadora no tapa nada que se toque (caso 27).
+rompe('ROMPE: en celular el aviso de «Listo» no tapa «Regresar»', async ({ page }) => {
+  test.skip(esComputadora(page), 'Solo en celular');
+  await conSuIp(page, 26);
+  await alumnaLista(page, 'casos-tapa');
+  await visit(page, '/cuenta/salud');
+  await guardarLesion(page, 'Rodilla derecha');
+  await avisoArriba(page);
+  // Sin cerrar el aviso: «Regresar a Mis datos» se puede tocar (Playwright no da el clic si algo lo tapa).
+  await page.getByRole('link', { name: 'Regresar a Mis datos' }).click({ timeout: 3000 });
+  await expect(page).toHaveURL(/\/cuenta\/datos$/);
+});
+
+// Caso 27. En computadora el aviso va arriba y al centro del panel: no tapa nada que se toque en Mis datos.
+test('en computadora, el aviso de «Listo» no tapa nada que se pueda tocar en Mis datos', async ({ page }) => {
+  test.skip(!esComputadora(page), 'Solo en computadora');
+  await conSuIp(page, 27);
+  await alumnaLista(page, 'casos-tapa-compu');
+  await visit(page, '/cuenta/datos');
+  await abrirTuSalud(page);
+  await guardarLesion(page, 'Rodilla derecha');
+  await avisoArriba(page);
+  const tapados = await page.evaluate(() => {
+    const a = document.querySelector('[data-aviso]')!;
+    const out: string[] = [];
+    for (const el of document.querySelectorAll('a, button, input, select, textarea')) {
+      if (a.contains(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const encima = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (encima && a.contains(encima)) out.push((el.getAttribute('aria-label') ?? el.textContent ?? el.tagName).trim());
+    }
+    return out;
+  });
+  expect(tapados).toEqual([]);
+});
+
+// Caso 28. ROMPE. El aviso no se quita solo ni cuando empieza otra cosa. Guarda su salud («Listo: guardamos lo de tu
+// salud.» se queda arriba), cambia algo y guarda otra vez, ahora sin internet: bajo el botón dice que no hay internet
+// y arriba sigue diciendo «Listo: guardamos lo de tu salud.». Lo último que hizo NO se guardó y la pantalla dice las
+// dos cosas. En celular, src/app/alumna/(app)/cuenta/salud/salud-ruta.tsx:50 (`listo` solo pone el aviso; nada lo
+// quita al volver a guardar); en computadora, src/app/alumna/(app)/cuenta/datos/mis-datos-vista.tsx:71 (el aviso
+// queda encima de la ventana de Tu salud).
+rompe('ROMPE: si el siguiente guardado falla, no se queda arriba el «Listo» del anterior', async ({ page, context }) => {
+  await conSuIp(page, 28);
+  await alumnaLista(page, 'casos-miente');
+  const tuSalud = tuSaludDe(page);
+  await visit(page, '/cuenta/datos');
+  await abrirTuSalud(page);
+  await guardarLesion(page, 'Rodilla derecha');
+  if (esComputadora(page)) await abrirTuSalud(page);
+  // Ya con lo guardado a la vista (en celular el formulario se vuelve a montar al llegar lo leído de nuevo).
+  await expect(tuSalud.getByText(/^Nos diste tu permiso el/)).toBeVisible();
+  await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla derecha y hombro');
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await context.setOffline(true);
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  await expect(tuSalud.locator('#salud-falla')).toBeVisible();
+  await context.setOffline(false);
+  await expect(aviso(page).filter({ hasText: GUARDADA })).toHaveCount(0);
+});
