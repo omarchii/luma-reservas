@@ -93,6 +93,39 @@ Las tareas 1 a 16 están hechas en `reservas-2e-avisos`. El Step 1 de la 15 se h
 
 **Antes de subir a `main`:** ver la sección «Antes de subir a `main` (lo hace el usuario)», al final de este plan.
 
+## Avance de las pantallas (2026-12-05)
+
+Las tareas 17, 18 y 20 están hechas en `reservas-2e-avisos`, después de traer `reservas-2` (`490221f`, con Mis clases ya construida; ahí está la campana y en la prueba de las cuatro pestañas). La 19 sigue pendiente: la hace el 2f-cierre. Cada tarea la construyó Opus high con comprobación visual (390 y 1280 px junto al dibujo) y se revisó contra la spec en un agente aparte (Opus high); la 17 tuvo además revisión de calidad. Al final hubo una revisión de toda la rama y se trajo `reservas-2` otra vez (`3cfacde`, la unión del 2d `1bccee9`, sin migración). Vitest 2318, `tsc` y lint limpios; las 229 pruebas de navegador de la alumna en verde con `E2E_PORT=3104`. **Sin unir a `reservas-2` y sin subir.** Mientras no exista la 19, la liga «Elegir qué me avisan» da 404 y la columna derecha de `/avisos` en computadora solo dice «Qué te avisamos»: esta rama no llega a `main` sin la 19.
+
+| Tarea | Commits |
+|---|---|
+| 17 | `a46041a`, `8381279`; revisión: `03298d9`, `9274218`, `42aa3d5` |
+| 18 | `2954df2`; revisión: `770e206` |
+| 20 | `eabb433` |
+| Revisión de la rama | `0bd1bf6` (la animación de la campana con su propio nombre; «Entrar» regresa), `3cfacde` (unión con `reservas-2`) |
+
+**Lo que cambió respecto al plan** (manda el CSS del dibujo):
+
+- T17: el esqueleto late de .45 a 1 (`f2-late`), con filas de 64 px y línea entre ellas (`.f2-fl`); en la página, tarjeta sin sombra (`.f2-avk`). La bandeja crece desde `scale(.25)` (`l-crece`). La ✕ del panel es `.circ.s` (carbón de 36 px, tierra al pasar el cursor) y la de Tus avisos `circ camp-x` (carbón de 40 px, que se toca en 44). «Elegir qué me avisan» es `.lnk` (`aTextLink`). «Tomar mi lugar» es `btn pri xs`. El ícono sin red es `CloudOff` (nube tachada, `IC.sinred`). La cabecera de celular lleva `-mt-1` para quedar como `.cab` (todo baja 8 px en Mis clases y Tu cuenta).
+- T17: con el panel abierto, el punto y el nombre de la campana siguen con «N nuevos» (`campB`). El panel se cierra al tocar cualquier liga suya. Al abrirse, el foco va a su título. Sin sesión, la bandeja dice «Tu sesión se cerró. Entra de nuevo.» con «Entrar», que regresa a la página (`SESSION_CLOSED` pasó a `src/lib/messages.ts`; `action.ts` lo vuelve a exportar). `marcarVistos` corta por la fila del lugar 50 y su id, no por la fecha. Las ofertas de más de 24 h no se consultan. El número de la campana no se pierde al navegar rápido y no pide una lectura encima de otra (las de «al volver» como mucho una cada 30 s).
+- T18: el título mide 30 px en celular (`--l-s-h1`) y «avisos» va sin itálica (`.ln em{font-style:normal}`; ningún título de la app la usa). «Cuenta» es `.lnk` de 44 px. Las partes van a 24 px en computadora (22 en celular). La columna derecha va a 24 px (`.pc-rail`). La página crece desde la ✕ (`calc(100% - 20px) -44px`), solo en celular y con relleno `backwards`. «N nuevos» no sale si la bandeja falla. `/avisos` sin cuenta va a `/entrar?volver=%2Favisos`.
+- T20: el script envuelve el `await` en `main()` (tsx lo corre como CommonJS).
+- Revisión de la rama: `.a-crece` ya existía (los precios de la vitrina); la campana usa `a-campana-crece` y Tus avisos `a-avisos-crece`.
+
+**Deuda que queda (a propósito):**
+
+- La cuenta regresiva de la oferta usa el reloj del aparato, no el del servidor.
+- El botón carbón con ✕ se repite en `campana.tsx` (dos veces), `modal.tsx` y `quitar-pausa.tsx`: conviene una sola pieza.
+- `listInbox`, `markNoticeReadAction` y `markAllNoticesReadAction` ya no los usa ninguna pantalla.
+- Con el reintento de Playwright en CI (`retries: 1`), una prueba que ya gastó los avisos de su alumna falla en el reintento.
+- Tus avisos crece en cada entrada en celular, no solo al llegar desde la campana (el dibujo lo liga a la campana).
+- «Cuenta · Avisos» se hizo aparte de `CuentaCabeza` del 2f: unirlas cuando el 2f esté unido.
+- En `/avisos` de computadora conviven la bandeja de la página y la de la campana del título: si se abre la campana, su panel dice «Ya los viste» mientras la página sigue con «Nuevos».
+- La ✕ de Tus avisos lleva a Reservar si la alumna abrió un aviso y regresó con «atrás» (la marca de la campana se lee una vez).
+- Si el layout se vuelve a pintar con el mismo número que tenía antes de abrir la bandeja, el punto no se prende hasta cambiar de página o volver a la app.
+
+**Por decidir (el usuario):** la campana sale también en cambiar de clase en computadora (`HorarioView` la pone con cuenta); en celular, las páginas hijas del 2d (Tu camino, Todas mis clases, Congelar) no la llevan.
+
 ## Puesta al día contra el 2b (`d275f23`)
 
 Se comparó el plan con el código real del armazón (tarea 12, `b65b01c`), Tu cuenta (tarea 13, `73a3c53` y `32d4662`) y la app instalable (tarea 14, `71ce85c`). La parte del servidor (tareas 1 a 12) no cambia: la sesión, `runAlumnaAction`, `notifyStudent`, el reloj y el arranque son los mismos que en `2adab5a`.
@@ -5451,8 +5484,8 @@ En `package.json`, junto a los de íconos: `"avisos:badge": "tsx scripts/hacer-b
 
 ## Pendientes que deja este paquete
 
-- **Construir las tareas 17, 18 y 20** (`E2E_PORT=3104`, Opus high con comprobación visual) y **la 19 en el 2f-cierre**, con este plan.
-- **Mis clases:** su página (pantallas del 2d) no existe al 2026-12-05. Quien una la segunda de las dos ramas le pone `<CabeceraCel />` y `<CampanaPc />` en la cabecera y suma `/mis-clases` a la prueba «está en las pestañas» de `tests/e2e/avisos.alumna.ts` (ver «Antes de la tarea 17»).
+- ~~**Construir las tareas 17, 18 y 20**~~ Hechas el 2026-12-05 (ver «Avance de las pantallas»). **Falta la 19, en el 2f-cierre**, con este plan.
+- ~~**Mis clases:** su página no existe al 2026-12-05.~~ Ya existía al empezar la 17: lleva `<CabeceraCel />` y `<CampanaPc />`, y `/mis-clases` está en la prueba de las pestañas.
 - **2e-espera (pantallas, pendiente de Fable):** «Se acabó el tiempo» (`espera-tiempo`, `/clase/[id]`) también cuando llega desde el aviso, el correo o la campana de «Se liberó tu lugar» con la oferta ya vencida: dice que se le pasó, enseña las clases de ese día que sí tienen lugar y deja anotarse otra vez (lectura 18). Anotarlo en `PENDIENTES-FABLE.md` cuando se escriba el plan del 2e-espera.
 - **2c:** si se ejecuta después de este paquete, que «¿Te recordamos tu clase?» use `pushState` para no salir en un iPhone sin instalar, y la tarea 15 de aquí (con `saveAfterPermission()`, que usa el service worker y la llave que dejó `PushSync`).
 - **2B (el panel):** «a quién no le llegó por ningún canal» al cancelar una clase: los avisos `clase_cancelada` de esa clase cuyo `email_result` y `push_result` no son `enviado`. Ojo: mientras `delivered_at` está vacío el aviso todavía no sale (unos segundos); vacío no es «no le llegó».
