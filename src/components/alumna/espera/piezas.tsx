@@ -117,12 +117,12 @@ export function OtrasClases({ otras, coaches, hoy, coach, className }: { otras: 
  * la acción de Elegir lugar (`Clase.credit.accion`: «Ver paquetes» o, con el paquete en pausa, «Quitar la pausa»,
  * decisión del 2026-12-05); en la ventana de la oferta, `VER_PAQUETES` si `oferta.paquetes`. Sin acción, solo la frase.
  */
-export function SinClaseRenglon({ texto, accion }: { texto: string; accion: CreditAccion | null }) {
+export function SinClaseRenglon({ texto, accion, onAccion }: { texto: string; accion: CreditAccion | null; onAccion?: () => void }) {
   return (
     <div className="ap-r mt-1 flex w-full items-center justify-between gap-3 text-left">
       <span className="text-sm leading-[1.45] text-(--a-txt2) [text-wrap:balance]">{fijaN(texto)}</span>
       {accion ? (
-        <Link href={accion.href} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
+        <Link href={accion.href} onClick={onAccion} className={cn(aButton({ variant: 'outline', size: 'sm' }), 'shrink-0')}>
           {accion.label}
         </Link>
       ) : null}

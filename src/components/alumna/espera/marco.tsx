@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import type { OfertaVista } from '@/lib/alumna/espera';
 import { OfertaVentana, type FinalOferta } from './oferta';
-import { claveOferta, recordarCerrada } from './oferta-aviso';
+import { claveOferta, enfocarTrasCerrar, recordarCerrada } from './oferta-aviso';
 import { useHoraServidor } from './reloj';
 
 /**
@@ -19,11 +19,15 @@ export function EsperaMarco({ vista, ahora, date, children }: { vista: OfertaVis
   const [coach] = useHorarioParam('coach');
   const [fija, setFija] = useState<{ o: OfertaVista; final: FinalOferta } | null>(null);
   const [yendo, setYendo] = useState<OfertaVista | null>(null);
+  // Se va al horario (la ✕, «No lo quiero») o por una liga de la ventana: mientras llega la otra página no se pinta nada,
+  // para que no asome la hoja de la rama que la acción ya volvió a pintar (Elegir lugar o «Esta clase está llena»).
+  const [saliendo, setSaliendo] = useState(false);
   // La oferta que ya soltó o dejó: aunque la página tarde en volver a pintarse, no sale otra vez. Una nueva (otra hora) sí.
   const [dejada, setDejada] = useState<string | null>(null);
   const servidor = useHoraServidor(ahora, vista !== null || fija !== null);
   const vigente = vista && claveOferta(vista) !== dejada ? vista : null;
   const o = fija?.o ?? yendo ?? vigente;
+  if (saliendo) return null;
   if (!o) return <>{children}</>;
 
   const horario = horarioHref(date, coach);
@@ -41,19 +45,22 @@ export function EsperaMarco({ vista, ahora, date, children }: { vista: OfertaVis
       final={fija?.final ?? null}
       setFinal={(final) => setFija({ o, final })}
       onCerrar={() => {
-        // La ✕ no suelta nada y se recuerda (B4): al horario de ese día, donde queda el renglón con su contador.
-        if (!fija) recordarCerrada(o);
-        soltar();
+        // La ✕ (solo la ventana con reloj la tiene) no suelta nada y se recuerda (B4): al horario de ese día, donde queda
+        // el renglón con su contador.
+        recordarCerrada(o);
+        setSaliendo(true);
         router.push(horario);
+        enfocarTrasCerrar(claveOferta(o));
       }}
+      onEsc={soltar}
       onSale={() => {
         // Una liga de la ventana ya lleva a donde va: sin final, se recuerda como la ✕.
         if (!fija) recordarCerrada(o);
-        soltar();
+        setSaliendo(true);
       }}
       onSuelta={() => {
         // «No lo quiero»: el aviso se va, de regreso al horario (C3), no a Elegir lugar del lugar que soltó.
-        soltar();
+        setSaliendo(true);
         router.replace(horario);
       }}
       onListo={soltar}

@@ -36,6 +36,11 @@ export type ASheetProps = {
   open: boolean;
   /** Al pedir cerrarla (la ✕, Esc, tocar fuera o arrastrarla hacia abajo). Sin esto no se cierra. */
   onClose?: () => void;
+  /**
+   * Sin `onClose`: solo Esc la quita (sin ✕, sin tocar fuera, sin arrastrar). Los finales de «Se liberó tu lugar», que
+   * se ven sin ✕ como el dibujo pero no dejan al teclado sin salida.
+   */
+  onEsc?: () => void;
   size?: ASheetSize;
   /** Solo en celular: si el contenido no cabe, la hoja sube hasta arriba de la pantalla (Conócete). En computadora no cambia. */
   tall?: boolean;
@@ -47,7 +52,7 @@ export type ASheetProps = {
  * La hoja que sube en el celular (`.hoja` de linea.css) y la ventana al centro en computadora (`.ln.pc .hoja`).
  * Todo su contenido se desplaza junto si no cabe. Puede cambiar de contenido sin cerrarse: cada paso pone su encabezado.
  */
-export function ASheet({ open, onClose, size = 'sm', tall = false, children }: ASheetProps) {
+export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, children }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Dónde se tocó la manija (null si no se está arrastrando). En una ref: soltar y perder la captura llegan seguidos.
   const start = useRef<number | null>(null);
@@ -80,8 +85,10 @@ export function ASheet({ open, onClose, size = 'sm', tall = false, children }: A
   return (
     <Dialog.Root
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose?.();
+      onOpenChange={(next, details) => {
+        if (next) return;
+        if (onClose) onClose();
+        else if (details.reason === 'escape-key') onEsc?.();
       }}
       onOpenChangeComplete={(o) => {
         if (!o) {
@@ -136,6 +143,7 @@ export function ASheetHeader({
   center = false,
   centerLg = false,
   icon,
+  closeLabel = 'Cerrar',
 }: {
   step?: ReactNode;
   title: ReactNode;
@@ -151,6 +159,8 @@ export function ASheetHeader({
   centerLg?: boolean;
   /** Lo que va arriba del título, al centro (su ícono en círculo). */
   icon?: ReactNode;
+  /** El nombre de la ✕ para el lector de pantalla («Cerrar y decidir después» en «Se liberó tu lugar»). */
+  closeLabel?: string;
 }) {
   const { closable, heading } = useSheet();
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
@@ -186,7 +196,7 @@ export function ASheetHeader({
         </div>
         {closable ? (
           <Dialog.Close
-            aria-label="Cerrar"
+            aria-label={closeLabel}
             className={cn(
               'grid size-11 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
               center && 'absolute top-0 right-0',

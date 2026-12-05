@@ -6,7 +6,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
 import { aButton } from '@/components/alumna/button';
 import type { OfertaVista } from '@/lib/alumna/espera';
-import { relojCorto, segundosRestantes } from '@/lib/alumna/espera-textos';
+import { useHorarioParam } from '@/components/alumna/horario/params';
+import { claseHref, relojCorto, segundosRestantes } from '@/lib/alumna/espera-textos';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 import { OfertaVentana, type FinalOferta } from './oferta';
@@ -54,6 +55,28 @@ export function recordarCerrada(o: OfertaVista) {
   window.dispatchEvent(new Event(EVENTO));
 }
 
+/**
+ * Al cerrar con la ✕ la ventana se va de golpe y el foco caería en la página entera. Si no se abrió otra ventana, va al
+ * «Verlo» del renglón que deja esa oferta (en Reservar, también al llegar desde la clase) o, si no hay, al título de la
+ * página.
+ */
+export function enfocarTrasCerrar(clave: string) {
+  let intentos = 0;
+  const buscar = () => {
+    const activo = document.activeElement;
+    if (document.querySelector('[role="dialog"]') || (activo && activo !== document.body)) return;
+    const verlo = document.querySelector<HTMLElement>(`[data-oferta="${CSS.escape(clave)}"] a`);
+    if (verlo) return verlo.focus();
+    // Hasta 2 s (si va de la clase al horario, llega con la otra página); después, el título.
+    if (++intentos < 40) return void setTimeout(buscar, 50);
+    const titulo = document.querySelector<HTMLElement>('main h1, main h2');
+    if (!titulo) return;
+    if (!titulo.hasAttribute('tabindex')) titulo.setAttribute('tabindex', '-1');
+    titulo.focus();
+  };
+  requestAnimationFrame(buscar);
+}
+
 /** Donde el aviso no sale (lectura 26): las páginas de una clase y Mis clases, que ya enseña su tarjeta (G14). */
 const sinAviso = (pathname: string) => pathname.startsWith('/clase/') || pathname === '/mis-clases' || pathname.startsWith('/mis-clases/');
 
@@ -80,7 +103,9 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
       setFija(null);
     }
   }
-  const servidor = useHoraServidor(ahora, ofertas.length > 0 || fija !== null);
+  // El reloj corre solo si hay una ventana a la vista (no en `/clase/…` ni en Mis clases, ni con todas cerradas).
+  const puedeVerse = cerradas >= 0 && !sinAviso(pathname) && (fija !== null || yendo !== null || ofertas.some((x) => !quitadas.includes(claveOferta(x)) && !fueCerrada(x)));
+  const servidor = useHoraServidor(ahora, puedeVerse);
 
   // La que está a la vista: aunque llegue a cero sigue aquí, para que pase a «Se acabó el tiempo» (lectura 24).
   const [mostrada, setMostrada] = useState<string | null>(null);
@@ -108,9 +133,12 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
       final={fija?.final ?? null}
       setFinal={(final) => setFija({ o, final })}
       onCerrar={() => {
-        if (!fija) recordarCerrada(o);
+        // Solo la ventana con reloj tiene ✕ (los finales no).
+        recordarCerrada(o);
         quitar(o);
+        enfocarTrasCerrar(claveOferta(o));
       }}
+      onEsc={() => quitar(o)}
       onSale={() => {
         if (!fija) recordarCerrada(o);
         quitar(o);
@@ -132,10 +160,12 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
 export function OfertaRenglones({ ofertas, ahora, excluir }: { ofertas: OfertaVista[]; ahora: string; excluir?: string }) {
   const pathname = usePathname();
   const cerradas = useCerradas();
-  const servidor = useHoraServidor(ahora, ofertas.length > 0);
-  if (cerradas < 0) return null;
+  const [coach] = useHorarioParam('coach');
   const enClase = pathname.startsWith('/clase/');
-  const filas = ofertas.filter((o) => o.classId !== excluir && (enClase || fueCerrada(o)) && segundosRestantes(o.oferta.expiresAt, servidor) > 0);
+  const candidatas = cerradas < 0 ? [] : ofertas.filter((o) => o.classId !== excluir && (enClase || fueCerrada(o)));
+  // El reloj corre solo con algún renglón a la vista.
+  const servidor = useHoraServidor(ahora, candidatas.length > 0);
+  const filas = candidatas.filter((o) => segundosRestantes(o.oferta.expiresAt, servidor) > 0);
   if (filas.length === 0) return null;
   return (
     <div className="flex flex-col">
@@ -143,7 +173,7 @@ export function OfertaRenglones({ ofertas, ahora, excluir }: { ofertas: OfertaVi
         const seg = segundosRestantes(o.oferta.expiresAt, servidor);
         return (
           // `.urge` de mas-comp.css: el boleto sin círculo, tres renglones (el del reloj siempre en tierra) y «Verlo».
-          <div key={claveOferta(o)} className="flex items-center gap-3 border-y border-(--a-hair) py-3 not-first:border-t-0">
+          <div key={claveOferta(o)} data-oferta={claveOferta(o)} className="flex items-center gap-3 border-y border-(--a-hair) py-3 not-first:border-t-0">
             <Ticket aria-hidden className="m-0.5 size-5 shrink-0 text-ink" strokeWidth={1.6} />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <b className="font-medium">Se liberó tu lugar</b>
@@ -157,7 +187,12 @@ export function OfertaRenglones({ ofertas, ahora, excluir }: { ofertas: OfertaVi
                 </span>
               </span>
             </span>
-            <Link href={`/clase/${o.classId}`} className={cn(aButton({ size: 'sm' }), 'shrink-0 px-4')}>
+            {/* Con el filtro de coach que traía (lectura 33); el nombre dice cuál, para que dos renglones no suenen igual. */}
+            <Link
+              href={claseHref(o.classId, { coach })}
+              aria-label={`Verlo: tu lugar ${o.day.tag === 'HOY' ? 'de hoy' : `del ${o.day.title.toLowerCase()}`} a las ${timeLabel(o.time)}`}
+              className={cn(aButton({ size: 'sm' }), 'shrink-0 px-4')}
+            >
               Verlo
             </Link>
           </div>

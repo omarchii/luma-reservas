@@ -49,6 +49,8 @@ type Props = {
   setFinal: (f: FinalOferta) => void;
   /** La ✕, Esc o tocar fuera: no suelta nada. */
   onCerrar: () => void;
+  /** Esc en un final (no tiene ✕): solo se quita el final, sin ir a otro lado. */
+  onEsc: () => void;
   /**
    * Se va por una liga de la ventana: «Ver paquetes» junto a «Ya no te quedan clases» (G17: compra y vuelve dentro de su
    * tiempo, con el renglón de arriba del horario) o «Ver el horario» y «Ver paquetes» de los finales. La liga ya lleva a
@@ -64,7 +66,7 @@ type Props = {
 };
 
 /** «Se liberó tu lugar» con su reloj, y sus finales (`ofertaWin` y `ofertaNo` de mas-2e.js; `ur-fin` de mas-comp2.js). */
-export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, onCerrar, onSale, onSuelta, onListo, onYendo }: Props) {
+export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, onCerrar, onEsc, onSale, onSuelta, onListo, onYendo }: Props) {
   const router = useRouter();
   const [coach] = useHorarioParam('coach');
   const seg = segundosRestantes(o.oferta.expiresAt, servidor);
@@ -144,7 +146,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
     const lead = tiempo ? TIEMPO_TEXTO : final === 'sin_clase' ? SIN_CLASE_AL_TOMAR : FUERA_DE_USO;
     const Icono = tiempo ? Clock : Info;
     return (
-      <ASheet key={`final-${final}`} open size="ofertaFin">
+      <ASheet key={`final-${final}`} open onEsc={onEsc} size="ofertaFin">
         <ASheetHeader
           compact
           center
@@ -160,7 +162,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
           {tiempo && o.oferta.sinClase ? (
             <>
               {verHorario('primary')}
-              <SinClaseRenglon texto={SIN_CLASE_OTRA_VEZ} accion={o.oferta.paquetes ? VER_PAQUETES : null} />
+              <SinClaseRenglon texto={SIN_CLASE_OTRA_VEZ} accion={o.oferta.paquetes ? VER_PAQUETES : null} onAccion={onSale} />
             </>
           ) : tiempo ? (
             <>
@@ -192,7 +194,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
     <ASheet key="oferta" open onClose={onCerrar} size="oferta">
       {/* Computadora: el reloj arriba del título (`ur-cen`); celular: debajo, con «para tomarlo» (`.ur3-rj`). */}
       <div className="hidden justify-center lg:flex">{reloj}</div>
-      <ASheetHeader compact centerLg step={<p className={ET}>{total > 1 ? `Lista de espera · 1 de ${total}` : 'Lista de espera'}</p>} title={<TituloE t={TITULO_OFERTA} />} />
+      <ASheetHeader compact centerLg closeLabel="Cerrar y decidir después" step={<p className={ET}>{total > 1 ? `Lista de espera · 1 de ${total}` : 'Lista de espera'}</p>} title={<TituloE t={TITULO_OFERTA} />} />
       <div className="flex flex-col items-center gap-2 lg:hidden">
         {reloj}
         <span className="text-sm leading-[1.45] text-(--a-txt2)">para tomarlo</span>
