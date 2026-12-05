@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, reformer, studentNotification, teamMember, waitlistEntry } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
-import { availablePackage, loadPackages, takenReformers, usedThatDay, type ClassRow } from '@/lib/booking/core';
+import { NoCreditError, availablePackage, loadPackages, takenReformers, usedThatDay, type ClassRow } from '@/lib/booking/core';
 import { modoEspera, pickPackage, type PackageView } from '@/lib/booking/decide';
 import { tiempoKey } from '@/lib/booking/notices';
 import { settleDueOffers } from '@/lib/booking/offers';
@@ -118,6 +118,15 @@ async function reservoDespues(db: DbOrTx, classId: string, studentId: string, de
  * «Ya tienes lugar» y «ya estás en la lista» no se revisan aquí: la página resuelve antes esos casos (lectura 9)
  * y `joinWaitlist` los frena igual. Se puede hasta que empieza la clase (lectura 18).
  */
+/**
+ * Si lo único que le impide ese día es la pausa de su paquete: la frase de Elegir lugar (`creditFor`), «Tu paquete está
+ * en pausa y sigue el…». Si no, null y se dice lo de siempre (duda 2 de Fable y revisión del 2026-12-04).
+ */
+async function fraseDePausa(db: DbOrTx, studentId: string, date: string, rules: BookingRules, now: Date): Promise<string | null> {
+  const credit = creditFor(await loadPackages(db, studentId), date, await usedThatDay(db, studentId, date, rules), rules, studioDate(now));
+  return credit.kind === 'sin' && credit.reason === 'pausa' ? credit.frase : null;
+}
+
 async function porQueNoSeAnota(db: DbOrTx, cls: ClassRow, studentId: string, rules: BookingRules, now: Date): Promise<string | null> {
   try {
     assertBookable(cls, now, rules);
@@ -128,7 +137,7 @@ async function porQueNoSeAnota(db: DbOrTx, cls: ClassRow, studentId: string, rul
   const inUse = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
   const taken = (await takenReformers(db, [cls.id], { now })).get(cls.id)!;
   if (inUse.some((r) => !taken.has(r.id))) return TODAVIA_HAY_LUGAR;
-  if (!(await availablePackage(db, studentId, cls.localDate, rules))) return SIN_CLASE_PARA_ANOTARSE;
+  if (!(await availablePackage(db, studentId, cls.localDate, rules))) return (await fraseDePausa(db, studentId, cls.localDate, rules, now)) ?? SIN_CLASE_PARA_ANOTARSE;
   return null;
 }
 
@@ -332,11 +341,19 @@ const filaSchema = z.object({ entryId: z.string({ error: NOT_IN_LIST }).min(1, N
 
 /**
  * Anotarse en la lista de una clase llena, siempre por la alumna de la sesión. No cuesta (lectura 1) y se puede hasta
- * que empieza la clase (lectura 18).
+ * que empieza la clase (lectura 18). Sin clase porque ese día su paquete está en pausa (con la página abierta de antes),
+ * la frase de la pausa, como al reservar (`reservar.ts`), en vez de la de siempre.
  */
 export async function anotarme(db: Db, studentId: string, raw: unknown, now: Date): Promise<{ entryId: string }> {
   const { classId } = parseInput(anotarmeSchema, raw);
-  return joinWaitlist(db, { kind: 'alumna', id: studentId }, { studentId, classId }, now);
+  try {
+    return await joinWaitlist(db, { kind: 'alumna', id: studentId }, { studentId, classId }, now);
+  } catch (err) {
+    if (!(err instanceof NoCreditError)) throw err;
+    const [cls] = await db.select({ date: classSession.localDate }).from(classSession).where(eq(classSession.id, classId));
+    const frase = cls ? await fraseDePausa(db, studentId, cls.date, await getBookingRules(db), now) : null;
+    throw frase ? new NoCreditError(frase) : err;
+  }
 }
 
 export type AnotarseResult = { kind: 'anotada'; entryId: string } | { kind: 'hay_lugar' };

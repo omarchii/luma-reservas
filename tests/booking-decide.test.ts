@@ -27,6 +27,35 @@ describe('qué paquete se usa (reglas 1 y 2)', () => {
     expect(pickPackage([a, b], '2026-11-20', {}, R)?.id).toBe('b');
   });
 
+  // Decidido por el usuario el 2026-12-05: si vencen el mismo día, primero el más viejo; el id, solo al final.
+  describe('si vencen el mismo día: el Ilimitado, luego el más viejo', () => {
+    const V = '2026-11-30';
+    it('el que espera en fila va después del que sigue, sea cual sea su id, también más atrás en la fila', () => {
+      const z = pkg({ id: 'z', expiresOn: V });
+      const a = pkg({ id: 'a', expiresOn: V, followsId: 'z' });
+      expect(pickPackage([a, z], '2026-11-20', {}, R)?.id).toBe('z');
+      expect(pickPackage([z, a], '2026-11-20', {}, R)?.id).toBe('z');
+      // z ← m ← a: a va detrás de z aunque m (el de en medio) ya no sirva.
+      const m = pkg({ id: 'm', expiresOn: V, followsId: 'z', balance: 0 });
+      const a2 = pkg({ id: 'a', expiresOn: V, followsId: 'm' });
+      expect(pickPackage([a2, m, z], '2026-11-20', {}, R)?.id).toBe('z');
+    });
+
+    it('sin fila entre ellos, el que empezó antes; si empezaron el mismo día, el que se dio antes; el id al final', () => {
+      expect(pickPackage([pkg({ id: 'a', expiresOn: V, startsOn: '2026-11-05' }), pkg({ id: 'z', expiresOn: V, startsOn: '2026-11-01' })], '2026-11-20', {}, R)?.id).toBe('z');
+      expect(pickPackage([pkg({ id: 'a', expiresOn: V, grantedAt: 2000 }), pkg({ id: 'z', expiresOn: V, grantedAt: 1000 })], '2026-11-20', {}, R)?.id).toBe('z');
+      expect(pickPackage([pkg({ id: 'z', expiresOn: V }), pkg({ id: 'a', expiresOn: V })], '2026-11-20', {}, R)?.id).toBe('a');
+    });
+
+    it('el Ilimitado sigue primero, aunque sea el más nuevo: no gasta clases y la del otro le queda para ese mismo día', () => {
+      const viejo = pkg({ id: 'a', expiresOn: V });
+      const ili = pkg({ id: 'z', classes: null, balance: 0, expiresOn: V, followsId: 'a' });
+      expect(pickPackage([viejo, ili], '2026-11-20', {}, R)?.id).toBe('z');
+      // Con su clase del día ya usada, el de clases.
+      expect(pickPackage([viejo, ili], '2026-11-20', { z: 1 }, R)?.id).toBe('a');
+    });
+  });
+
   it('salta el que no tiene clases o no cubre la fecha', () => {
     const vacio = pkg({ id: 'a', balance: 0, expiresOn: '2026-11-25' });
     const bueno = pkg({ id: 'b', expiresOn: '2026-12-15' });

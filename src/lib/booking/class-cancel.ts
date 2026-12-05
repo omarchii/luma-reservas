@@ -55,13 +55,16 @@ export async function cancelClass(db: Db, actor: StudioActor, input: { classId: 
       await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
       await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label));
     }
+    const enPie = new Set(rows.map((b) => b.studentId));
     const tardeGastaDia = tarde.length > 0 && (await getBookingRules(tx)).ilimitadoTardeGastaDia;
     for (const b of tarde) {
       await tx.update(booking).set({ status: 'cancelada', updatedAt: now }).where(eq(booking.id, b.id));
       const pkg = await packageOf(tx, b.packageId);
       await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
-      // Con Ilimitado y el ajuste apagado, cancelar tarde no le gastó el día: no hay nada que decirle.
-      if (pkg.classes !== null || tardeGastaDia) {
+      // Con Ilimitado y el ajuste apagado, cancelar tarde no le gastó el día: no hay nada que decirle. Si volvió a
+      // reservar esta misma clase, ya le llegó el aviso de siempre: uno solo (revisión del 2026-12-05, decidido por el
+      // usuario); lo de la cancelada tarde se le regresa igual, sin otro aviso.
+      if (!enPie.has(b.studentId) && (pkg.classes !== null || tardeGastaDia)) {
         await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null));
       }
     }

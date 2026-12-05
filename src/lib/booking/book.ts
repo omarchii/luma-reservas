@@ -49,9 +49,10 @@ export async function assertNotBooked(tx: Tx, studentId: string, classId: string
 /**
  * Escribe la reserva y su movimiento. Con la clase y la alumna ya bloqueadas.
  * La hora de la reserva es `now` (de ella depende el recordatorio).
- * Al reservar (no al cambiar de clase) avisa una vez por paquete cuando su saldo queda en pocas clases o menos
- * (no solo al tocar la línea: si el estudio la sube, el paquete que ya estaba abajo también recibe su aviso).
- * Sin clases restantes no avisa, y tampoco si otro paquete espera en fila detrás de este (regla 1).
+ * Al reservar (no al cambiar de clase) avisa «Te quedan pocas clases» cuando la suma de las clases de todos sus paquetes
+ * de clases vigentes (el que usa y los de la fila, como el saldo del menú) queda en pocas clases o menos (regla 13,
+ * `pocasQuedan`). Sale una vez cada vez que la suma baja: la clave es la de su último paquete. Sin clases restantes no
+ * avisa, y con un Ilimitado vigente tampoco.
  * Después acomoda la fila (regla 1): `book`, `acceptOffer` y `moveBooking` pasan todas por aquí.
  */
 export async function insertBooking(

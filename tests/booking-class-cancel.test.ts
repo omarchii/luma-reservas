@@ -129,6 +129,22 @@ describe('el estudio cancela una clase', () => {
     expect(await avisosDe('clase_cancelada')).toEqual([]);
   });
 
+  // Revisión del 2026-12-05 (M2, decidido por el usuario): si canceló tarde y volvió a reservar la misma clase, un solo
+  // aviso, el de siempre; lo de la cancelada tarde se le regresa igual, sin otro aviso.
+  it('canceló tarde y volvió a reservar la misma clase: las dos regresan, con un solo aviso, el de siempre', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const primera = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await cancelBooking(db, alumna(sofia), { studentId: sofia, bookingId: primera.bookingId, expected: 'tarde' }, at('2026-11-25', '14:00'));
+    const otra = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-25', '14:05'));
+    expect(await balanceOf(db, packageId)).toBe(10);
+    expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '15:00'))).toEqual({ returned: 2 });
+    expect(await balanceOf(db, packageId)).toBe(12);
+    expect(await avisosDe('clase_cancelada')).toMatchObject([{ studentId: sofia, body: 'Mié 25 nov · 6:00 PM con Gaby. La clase regresó a tu paquete.', dedupeKey: `cancelada:${otra.bookingId}` }]);
+    const estados = (await db.select().from(booking).where(eq(booking.classId, cls))).map((b) => b.status);
+    expect(estados).toEqual(['cancelada', 'cancelada']);
+  });
+
   it('una reserva que canceló a tiempo no recibe nada más: ya le había regresado su clase', async () => {
     const sofia = await makeStudent(db, 'Sofía');
     const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);

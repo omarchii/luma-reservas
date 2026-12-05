@@ -27,6 +27,8 @@ export type PackageView = {
   followsId: string | null;
   /** Los días de su vigencia: el vencimiento de uno en fila es su inicio más estos días. */
   validityDays: number;
+  /** Cuándo se le dio (milisegundos), para el desempate de la regla 1. Opcional: lo llena `loadPackages`. */
+  grantedAt?: number;
 };
 
 /** ¿El paquete sirve para una clase de esa fecha? Dentro de su vigencia y fuera de sus pausas. */
@@ -60,16 +62,21 @@ export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: st
 /**
  * «Te quedan pocas clases» (regla 13, decidido por el usuario el 2026-12-04): cuántas clases le quedan sumando todos sus
  * paquetes de clases vigentes (el que usa y los que esperan en fila), como el saldo del menú, y el paquete que da la
- * clave del aviso (`pocas:<id>`): el que vence al último de esos. Así sale una sola vez cada vez que la suma baja (las
- * siguientes reservas dan la misma clave) y vuelve a poder salir cuando recibe otro paquete, que pasa a ser el último.
+ * clave del aviso (`pocas:<id>`): el que vence al último de sus paquetes de clases vigentes, le queden clases o no. Así
+ * sale una sola vez cada vez que la suma baja (las siguientes reservas dan la misma clave) y vuelve a poder salir cuando
+ * recibe otro paquete, que pasa a ser el último. Aunque el último ya se haya gastado, la clave sigue siendo la suya: si
+ * no, regresaría a la de uno que ya avisó y no volvería a salir (revisión del 2026-12-04).
  * null si ya no le queda ninguna, o con un Ilimitado vigente (en uso o en fila): con el Ilimitado nunca son pocas.
  */
-export function pocasQuedan(pkgs: Pick<PackageView, 'id' | 'classes' | 'expiresOn' | 'balance'>[], today: string): { quedan: number; packageId: string } | null {
+export function pocasQuedan(pkgs: Pick<PackageView, 'id' | 'classes' | 'expiresOn' | 'balance' | 'startsOn' | 'followsId' | 'grantedAt'>[], today: string): { quedan: number; packageId: string } | null {
   const vigentes = pkgs.filter((p) => p.expiresOn >= today);
   if (vigentes.some((p) => p.classes === null)) return null;
-  const con = vigentes.filter((p) => p.balance > 0).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn) || b.id.localeCompare(a.id));
-  if (con.length === 0) return null;
-  return { quedan: con.reduce((n, p) => n + p.balance, 0), packageId: con[0].id };
+  const quedan = vigentes.reduce((n, p) => n + Math.max(p.balance, 0), 0);
+  if (quedan === 0) return null;
+  // El último en el orden de la regla 1: el que vence al último y, si empatan, el más nuevo.
+  const orden = ordenRegla1(pkgs);
+  const ultimo = [...vigentes].sort((a, b) => orden(b, a))[0];
+  return { quedan, packageId: ultimo.id };
 }
 
 /**
@@ -114,7 +121,7 @@ export function pickPackage(
 ): PackageView | null {
   const usedUnlimited = unlimitedUsed(packages, usedThatDay);
   const ok = packages.filter((p) => (!among || among.has(p.id)) && coversDate(p, date) && (p.classes === null ? usedUnlimited < rules.ilimitadoPorDia : p.balance > 0));
-  ok.sort(ordenRegla1);
+  ok.sort(ordenRegla1(packages));
   return ok[0] ?? null;
 }
 
@@ -155,11 +162,30 @@ export function fueraDelPaquete(
 }
 
 /**
- * El orden de la regla 1, el mismo para reservar (`pickPackage`), Mis clases y Congelar:
- * el que vence primero; si empatan, el Ilimitado (no gasta clases); luego por id, para que siempre salga el mismo.
+ * El orden de la regla 1, el mismo para reservar (`pickPackage`), Mis clases y Congelar: el que vence primero. Si vencen
+ * el mismo día, el Ilimitado (no gasta clases, y la clase del otro le queda para ese mismo día); luego el más viejo
+ * (decidido por el usuario el 2026-12-05): el que el otro espera en fila (también más atrás en la fila), si no el que
+ * empezó antes, si no el que se dio antes; el id solo al final, para que siempre salga el mismo. `pkgs` son todos sus
+ * paquetes, para seguir la fila aunque el de en medio ya no sirva.
  */
-function ordenRegla1(a: PackageView, b: PackageView): number {
-  return a.expiresOn.localeCompare(b.expiresOn) || Number(a.classes !== null) - Number(b.classes !== null) || a.id.localeCompare(b.id);
+export function ordenRegla1(pkgs: Pick<PackageView, 'id' | 'followsId'>[]): (a: Pick<PackageView, 'id' | 'classes' | 'expiresOn' | 'startsOn' | 'followsId' | 'grantedAt'>, b: Pick<PackageView, 'id' | 'classes' | 'expiresOn' | 'startsOn' | 'followsId' | 'grantedAt'>) => number {
+  const sigue = new Map(pkgs.map((p) => [p.id, p.followsId]));
+  /** ¿`b` espera en fila (directo o más atrás) detrás de `a`? */
+  const detras = (a: { id: string }, b: { followsId: string | null }) => {
+    const vistos = new Set<string>();
+    for (let x = b.followsId; x !== null && x !== undefined && !vistos.has(x); x = sigue.get(x) ?? null) {
+      if (x === a.id) return true;
+      vistos.add(x);
+    }
+    return false;
+  };
+  return (a, b) =>
+    a.expiresOn.localeCompare(b.expiresOn) ||
+    Number(a.classes !== null) - Number(b.classes !== null) ||
+    (detras(a, b) ? -1 : detras(b, a) ? 1 : 0) ||
+    a.startsOn.localeCompare(b.startsOn) ||
+    (a.grantedAt !== undefined && b.grantedAt !== undefined ? a.grantedAt - b.grantedAt : 0) ||
+    a.id.localeCompare(b.id);
 }
 
 const conClases = (p: PackageView) => p.classes === null || p.balance > 0;
@@ -172,7 +198,7 @@ const conClases = (p: PackageView) => p.classes === null || p.balance > 0;
  * una clase de hoy, y no uno que vence antes pero todavía no empieza o está en pausa.
  */
 export function paquetesVigentes<P extends PackageView>(pkgs: P[], today: string): P[] {
-  const vigentes = pkgs.filter((p) => p.expiresOn >= today).sort(ordenRegla1);
+  const vigentes = pkgs.filter((p) => p.expiresOn >= today).sort(ordenRegla1(pkgs));
   const sirveHoy = (p: P) => coversDate(p, today);
   const conHoyPrimero = (grupo: P[]) => [...grupo.filter(sirveHoy), ...grupo.filter((p) => !sirveHoy(p))];
   return [...conHoyPrimero(vigentes.filter(conClases)), ...conHoyPrimero(vigentes.filter((p) => !conClases(p)))];

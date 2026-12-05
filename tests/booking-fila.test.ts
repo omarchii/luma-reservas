@@ -119,6 +119,13 @@ describe('cuántas le quedan para «Te quedan pocas clases» (pocasQuedan, decid
     expect(pocasQuedan([], HOY)).toBeNull();
   });
 
+  // Revisión del 2026-12-04 (M1): la clave sale del último que vence aunque ya no tenga clases. Si no, al gastarse el de
+  // la fila la clave regresaba al primero (ya avisado) y el aviso no salía aunque la suma volviera a bajar.
+  it('la clave es el último vigente aunque ya no le queden clases; la suma sigue sin él', () => {
+    expect(pocasQuedan([{ ...A, balance: 2 }, { ...B, balance: 0 }], HOY)).toEqual({ quedan: 2, packageId: 'B' });
+    expect(pocasQuedan([{ ...A, balance: 0 }, { ...B, balance: 0 }], HOY)).toBeNull();
+  });
+
   it('con un Ilimitado vigente, en uso o en fila, nunca son pocas; uno vencido no cuenta', () => {
     expect(pocasQuedan([{ ...A, balance: 2 }, { ...B, classes: null, balance: 0 }], HOY)).toBeNull();
     expect(pocasQuedan([{ ...A, classes: null, balance: 0 }, { ...B, balance: 2 }], HOY)).toBeNull();

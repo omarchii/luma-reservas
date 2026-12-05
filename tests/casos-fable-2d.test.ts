@@ -4,6 +4,7 @@ import type { Db } from '@/db';
 import { booking, creditMovement, freezeRequest, setting, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
 import { loadClase } from '@/lib/alumna/clase';
+import { anotarme, loadEspera } from '@/lib/alumna/espera';
 import { loadCongelar, loadPausas, quitarPausa } from '@/lib/alumna/congelar';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { reservar as reservarEnLaApp } from '@/lib/alumna/reservar';
@@ -599,6 +600,13 @@ describe('la pausa (regla 8)', () => {
 
     const PAUSA = 'Tu paquete está en pausa y sigue el domingo 6. Quítala y reservas.';
     const el3 = await clase('2026-12-03');
+    // Llena: la lista de espera dice lo mismo, al verla y al anotarse con la página abierta de antes (revisión, M3).
+    const llena = await clase('2026-12-03', '08:00');
+    await fillClass(db, llena, el2);
+    expect((await loadEspera(db, llena, sofia, el2))?.noPuedeAnotarse).toBe(PAUSA);
+    const errLista = await anotarme(db, sofia, { classId: llena }, el2).catch((e: Error) => e);
+    expect(errLista).toBeInstanceOf(NoCreditError);
+    expect((errLista as Error).message).toBe(PAUSA);
     expect((await loadClase(db, el3, sofia, el2))?.credit).toEqual({
       kind: 'sin',
       reason: 'pausa',
@@ -754,6 +762,24 @@ describe('cambiar de clase (regla 5)', () => {
   });
 });
 
+describe('si dos paquetes vencen el mismo día (regla 1, decidido por el usuario el 2026-12-05)', () => {
+  // La muestra se gasta el día que empieza; el de 12 que esperaba detrás empieza ese mismo día y vence igual. Cancela a
+  // tiempo la clase de la muestra: la siguiente sale de la muestra, la más vieja (antes dependía del id, al azar).
+  it('la muestra se gasta el día que empieza, el de la fila empieza ese día y vence igual; recupera la de la muestra: la siguiente es de la muestra', async () => {
+    const m = await dar('muestra');
+    const doce = await dar('12');
+    const x = await reservar('2026-11-24');
+    expect(x.packageId).toBe(m);
+    expect(await paquete(doce)).toMatchObject({ startsOn: '2026-11-23', followsId: m });
+    expect((await paquete(m)).expiresOn).toBe((await paquete(doce)).expiresOn);
+    await cancelar(x.bookingId);
+    expect(await paquete(m)).toMatchObject({ saldo: 1 });
+    expect((await reservar('2026-11-25')).packageId).toBe(m);
+    expect(await paquete(doce)).toMatchObject({ saldo: 12 });
+    await todoCuadra(NOW);
+  });
+});
+
 describe('el Ilimitado y la cancelada tarde (H9) con uno en fila', () => {
   it('encendido: la cancelada tarde gasta el día y el paquete de la fila no la rescata; apagado, ese día reserva otra con el Ilimitado', async () => {
     const i = await dar('ilimitado');
@@ -823,12 +849,16 @@ describe('los avisos del paquete con uno detrás (regla 1)', () => {
     return { a, b, el25 };
   }
 
-  // El que lo seguía ya empezó y ya se acabó: ya no le sirve, así que A no tiene otro detrás (`haySiguiente`).
-  it('«Te quedan pocas clases» sale cuando el paquete que lo seguía ya empezó y ya no tiene clases', async () => {
-    const { a, el25 } = await soloLeQuedaElPrimero();
+  // «Te quedan pocas clases» cuenta la suma de sus paquetes (duda 4) con la clave del último que vence, le queden clases
+  // o no (revisión del 2026-12-04, M1). Aquí la suma bajó a 2 cuando se gastaba B y ese aviso ya salió con la clave de B;
+  // al recuperar A sus tres y volver a bajar a 2, la clave sigue siendo la de B: no se repite (solo vuelve a salir al
+  // recibir otro paquete).
+  it('«Te quedan pocas clases» sale una vez con la clave del último, aunque ya no tenga clases, y no se repite al recuperar clases', async () => {
+    const { a, b, el25 } = await soloLeQuedaElPrimero();
+    expect((await avisos()).filter((k) => k.startsWith('pocas:'))).toEqual([`pocas:${b}`]);
     expect((await reservar('2026-11-26', el25, '08:00')).packageId).toBe(a);
     expect(await paquete(a)).toMatchObject({ saldo: 2 });
-    expect(await avisos()).toContain(`pocas:${a}`);
+    expect((await avisos()).filter((k) => k.startsWith('pocas:'))).toEqual([`pocas:${b}`]);
   });
 
   // El 19 de diciembre le quedan 3 clases y vence en 4 días: sale el aviso y Mis clases lo marca (`porVencer`).
@@ -885,6 +915,21 @@ describe('los avisos del paquete con uno detrás (regla 1)', () => {
     expect((await reservar('2026-11-29', el25)).packageId).toBe(b);
     expect((await reservar('2026-11-30', el25)).packageId).toBe(b);
     expect((await avisos()).filter((k) => k.startsWith('pocas:'))).toEqual([`pocas:${b}`]);
+  });
+
+  // Revisión del 2026-12-04 (M1): el de la fila se gasta con clases en sus días y la suma vuelve a bajar a 2. La clave es
+  // la del de la fila (el último que vence, aunque ya no tenga clases), no la del primero, que ya había avisado.
+  it('se gasta el de la fila y la suma vuelve a 2: sale otra vez, con la clave del de la fila', async () => {
+    const a = await dar('3');
+    await reservar('2026-11-24');
+    expect((await avisos()).filter((k) => k.startsWith('pocas:'))).toEqual([`pocas:${a}`]);
+    const b = await dar('3');
+    expect(await paquete(b)).toMatchObject({ startsOn: '2026-12-24', followsId: a });
+    const el19 = at('2026-12-19', '10:00');
+    for (const d of ['2026-12-24', '2026-12-25', '2026-12-26']) expect((await reservar(d, el19)).packageId).toBe(b);
+    expect(await paquete(a)).toMatchObject({ saldo: 2 });
+    expect((await avisos()).filter((k) => k.startsWith('pocas:')).sort()).toEqual([`pocas:${a}`, `pocas:${b}`].sort());
+    await todoCuadra(el19);
   });
 });
 
