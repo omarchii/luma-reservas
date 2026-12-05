@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
 import { aTextLink } from '@/components/alumna/text-link';
+import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
 import { cn } from '@/lib/utils';
 
 /** `.camp`: 44 px, blanca con la sombra de tarjeta. */
@@ -17,7 +18,7 @@ function Punto() {
   return <i aria-hidden className="absolute top-[7px] right-2 size-2 rounded-full bg-em shadow-[0_0_0_2px_var(--a-card)]" />;
 }
 
-const nombre = (n: number) => (n ? `Tus avisos, ${n} ${n === 1 ? 'nuevo' : 'nuevos'}` : 'Tus avisos');
+const nombre = (n: number) => (n ? `Tus avisos, ${cuantosNuevos(n)}` : 'Tus avisos');
 
 /** La ✕ de Tus avisos regresa solo si se llegó desde la campana (dentro de LÜMA); si no, a Reservar. */
 const DESDE_CAMPANA = 'luma-avisos-desde-campana';
@@ -150,9 +151,7 @@ export function CampanaPc({ className }: { className?: string }) {
                 Tus avisos
               </h2>
               {nuevos ? (
-                <span className="text-sm leading-[1.45] text-(--a-txt2)">
-                  {nuevos} {nuevos === 1 ? 'nuevo' : 'nuevos'}
-                </span>
+                <span className="text-sm leading-[1.45] text-(--a-txt2)">{cuantosNuevos(nuevos)}</span>
               ) : null}
             </div>
             <button

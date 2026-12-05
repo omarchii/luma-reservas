@@ -78,15 +78,22 @@ for (const [proyecto, ancho] of ANCHOS) {
       await main.getByRole('link', { name: /Te quedan 2 clases/ }).click();
       await expect(page).toHaveURL(/\/paquetes$/);
     });
+  });
 
-    if (ancho === 'cel') {
+  if (ancho === 'cel') {
+    // Con la alumna `avisos-elegir-cel`: no tiene avisos, así que abrir su bandeja no gasta nada (la de arriba se queda
+    // con sus dos nuevos aunque esta corra antes o se reintente) ni toca sus interruptores (la tarea 19 los usa).
+    test.describe(`Tus avisos, sus ligas (${ancho})`, () => {
+      test.use({ storageState: sesionAvisos('elegir', ancho) });
+      test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
+
       test('«Elegir qué me avisan» lleva a elegir; la ✕ sin venir de la campana va a Reservar', async ({ page }) => {
         await visit(page, '/avisos');
         await expect(page.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
         await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
+        await expect(page).toHaveURL(/\/$/);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-        await expect(page).not.toHaveURL(/\/avisos$/);
       });
-    }
-  });
+    });
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cuandoLlego, iconoDe, quedaParaTomarlo } from '@/lib/avisos/bandeja-vista';
+import { cuandoLlego, cuantosNuevos, iconoDe, quedaParaTomarlo } from '@/lib/avisos/bandeja-vista';
 
 // Cancún no cambia de horario: UTC−5.
 const NOW = new Date('2026-11-30T12:12:00Z'); // lunes 30 nov, 7:12 AM en Cancún
@@ -41,5 +41,12 @@ describe('cuánto le queda a la oferta', () => {
     expect(quedaParaTomarlo(new Date('2026-11-30T12:12:30Z'), NOW)).toBe('Te queda 1 min para tomarlo');
     expect(quedaParaTomarlo(new Date('2026-11-30T12:12:00Z'), NOW)).toBeNull();
     expect(quedaParaTomarlo(null, NOW)).toBeNull();
+  });
+});
+
+describe('cuántos nuevos', () => {
+  it('en singular y en plural', () => {
+    expect(cuantosNuevos(1)).toBe('1 nuevo');
+    expect(cuantosNuevos(2)).toBe('2 nuevos');
   });
 });

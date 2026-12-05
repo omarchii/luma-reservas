@@ -33,6 +33,9 @@ const ICONOS: Record<string, IconoAviso> = {
 /** El ícono de línea de cada aviso (`avFila` con `iconF: 'punto'`). */
 export const iconoDe = (kind: string): IconoAviso => ICONOS[kind] ?? 'campana';
 
+/** «1 nuevo», «2 nuevos»: el número de la página, del panel de la campana y del nombre de la campana. */
+export const cuantosNuevos = (n: number): string => `${n} ${n === 1 ? 'nuevo' : 'nuevos'}`;
+
 /** «Te quedan 27 min para tomarlo» mientras la oferta siga en pie (minutos hacia arriba). */
 export function quedaParaTomarlo(hasta: Date | null, now: Date): string | null {
   if (!hasta) return null;

@@ -62,14 +62,19 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
           setBadge(0);
         }
         if (!vivo) return;
-        // Sin sesión, «Reintentar» no sirve: se dice que entre de nuevo.
-        if (!r.ok) return setEstado({ fase: r.message === SESSION_CLOSED ? 'sin-sesion' : 'error' });
+        // Sin sesión, «Reintentar» no sirve: se dice que entre de nuevo. Sin la lista, tampoco «N nuevos» (como el dibujo).
+        if (!r.ok) {
+          avisar.current?.(0);
+          return setEstado({ fase: r.message === SESSION_CLOSED ? 'sin-sesion' : 'error' });
+        }
         setNow(new Date());
         setEstado({ fase: 'lista', items: r.data.items, nuevos: r.data.nuevos });
         avisar.current?.(r.data.nuevos);
       })
       .catch(() => {
-        if (vivo) setEstado({ fase: 'error' });
+        if (!vivo) return;
+        avisar.current?.(0);
+        setEstado({ fase: 'error' });
       })
       .finally(() => clearTimeout(lento));
     return () => {
