@@ -33,8 +33,17 @@ export type TuPaquete =
       revision: { from: string; to: string } | null;
       /** El nombre del primero que espera en fila, o null. */
       despues: string | null;
+      /** Las clases que le quedan a cada uno de los que esperan en fila (null = Ilimitado), para la tarjeta del menú. */
+      fila: { quedan: number | null }[];
     })
-  | { kind: 'varios'; quedan: number; ilimitado: boolean; paquetes: Pick<Uno, 'quedan' | 'de' | 'vence'>[] };
+  | {
+      kind: 'varios';
+      quedan: number;
+      ilimitado: boolean;
+      paquetes: Pick<Uno, 'quedan' | 'de' | 'vence'>[];
+      /** Los que esperan en fila detrás (no se pintan en el boleto; la tarjeta del menú los suma). */
+      fila: { quedan: number | null }[];
+    };
 
 /** Del que vence primero al último («Se usan primero las que vencen antes»); si empatan, el que empezó antes. */
 const porVencer = (a: PackageView, b: PackageView) => a.expiresOn.localeCompare(b.expiresOn) || a.startsOn.localeCompare(b.startsOn) || a.id.localeCompare(b.id);
@@ -53,6 +62,7 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
       quedan: vivos.reduce((n, p) => n + (p.classes === null ? 0 : p.balance), 0),
       ilimitado: vivos.some((p) => p.classes === null),
       paquetes: vivos.map((p) => ({ quedan: quedan(p), de: p.classes, vence: p.expiresOn })),
+      fila: fila.map((x) => ({ quedan: quedan(x) })),
     };
   }
   const p = vivos[0];
@@ -69,6 +79,7 @@ export function tuPaquete(pkgs: PackageView[], pausas: Map<string, Pausa>, today
     pausa: enPausa ? { from: enPausa.from, to: finDePausa(p.pauses, enPausa.to), ya: enPausa.from <= today } : null,
     revision: pz?.estado === 'revision' ? { from: pz.from, to: pz.to } : null,
     despues: fila[0] ? (nombres.get(fila[0].id) ?? null) : null,
+    fila: fila.map((x) => ({ quedan: quedan(x) })),
   };
 }
 
@@ -82,15 +93,13 @@ export type TuPaqueteVista = {
   sub: string;
   /** Lo que va en tierra después de `sub` («vence en 5 días»). */
   acento: string | null;
-  /** El copo junto a `sub`. Desde H3 el copo del boleto va en el renglón del estado: siempre false; se queda por el 2c. */
-  copo: boolean;
   /** El número apagado (en pausa). */
   apagado: boolean;
   /** Con varios paquetes: uno por renglón. */
   renglones: { titulo: string; sub: string }[];
   nota: string | null;
   /** Abajo del boleto: el paquete que empieza otro día. */
-  aviso: { icono: 'copo' | 'cal'; texto: string } | null;
+  aviso: { icono: 'cal'; texto: string } | null;
   /**
    * H3: el estado de la pausa en palabras; al tocarlo lleva a Mis clases. `detalle`: un segundo renglón, solo en la pausa
    * aceptada que todavía no empieza («Del 8 al 12 de diciembre. Esos días no corren y no podrás reservar.», revisión C3).
@@ -99,10 +108,12 @@ export type TuPaqueteVista = {
   /** Decisión 7: «Después: Paquete 12 clases», sin la frase. */
   despues: string | null;
   /**
-   * En pausa: «Sigue el 16 dic», lo que dice la tarjeta del saldo del menú junto al copo (`saldoCardTexto`). El boleto ya
-   * no lo pone en `sub` (lo dice el renglón del estado), pero la tarjeta no cambió con H3.
+   * Lo que la tarjeta del saldo del menú (`saldoCardTexto`) dice distinto del boleto; null = lo mismo que el boleto.
+   * - En pausa: «Sigue el 16 dic» con el copo (`.lado-p.en-pausa`); el boleto ya lo dice en el renglón del estado (H3).
+   * - Con uno en fila: la suma de todas sus clases, como `saldoResumen` y Tu cuenta (decisión 4 del 2026-12-04), con la
+   *   forma de «varios» («20 clases te quedan · en 2 paquetes»); el boleto enseña solo el que usa.
    */
-  sigue: string | null;
+  tarjeta: Tarjeta | null;
   /** Solo «Ver movimientos» (H3). Vacío sin paquete. */
   pie: PieAccion[];
   /** Abajo del título de «Ver movimientos»: «Te quedan 7 de 8 · vence 30 dic». */
@@ -125,17 +136,36 @@ export function rangoLargo(from: string, to: string): string {
   return m1 === m2 ? `del ${d1} al ${d2} de ${MESES[m2 - 1]}` : `del ${d1} de ${MESES[m1 - 1]} al ${d2} de ${MESES[m2 - 1]}`;
 }
 
-const vacia: Pick<TuPaqueteVista, 'acento' | 'copo' | 'apagado' | 'renglones' | 'nota' | 'aviso' | 'estado' | 'despues' | 'sigue'> = {
+/** Lo que dice la tarjeta del menú cuando no es lo del boleto (`TuPaqueteVista.tarjeta`). */
+type Tarjeta = { big: number | null; titulo: string; sub: string; acento: string | null; copo: boolean; apagado: boolean };
+
+const vacia: Pick<TuPaqueteVista, 'acento' | 'apagado' | 'renglones' | 'nota' | 'aviso' | 'estado' | 'despues' | 'tarjeta'> = {
   acento: null,
-  copo: false,
   apagado: false,
   renglones: [],
   nota: null,
   aviso: null,
   estado: null,
   despues: null,
-  sigue: null,
+  tarjeta: null,
 };
+
+/**
+ * La tarjeta del menú con uno o más en fila: todas sus clases sumadas, como `saldoResumen` (un Ilimitado que espera no
+ * corre todavía: solo cuenta el que usa). En pausa dice la pausa con el número sumado; si no, la forma de «varios».
+ */
+function tarjetaConFila(t: Extract<TuPaquete, { kind: 'uno' }>, verbo: ['queda', 'quedan'] | ['espera', 'esperan'], sigue: string | null): Tarjeta {
+  const otros = t.fila.length;
+  if (t.quedan === null) {
+    return sigue
+      ? { big: null, titulo: 'Ilimitado, en pausa', sub: sigue, acento: null, copo: true, apagado: true }
+      : { big: null, titulo: 'Paquete ilimitado', sub: `y ${masPaquetes(otros)}`, acento: null, copo: false, apagado: false };
+  }
+  const total = t.fila.reduce((n, x) => n + (x.quedan ?? 0), t.quedan);
+  return sigue
+    ? { big: total, titulo: `${clases(total)}, en pausa`, sub: sigue, acento: null, copo: true, apagado: true }
+    : { big: total, titulo: `${clases(total)} te ${total === 1 ? verbo[0] : verbo[1]}`, sub: `en ${otros + 1} paquetes`, acento: null, copo: false, apagado: false };
+}
 
 /** Lo que oye el lector de pantalla: el número con su título y lo de abajo. Sin paquete, sin el 0 (revisión del plan, 26). */
 function ariaDe(v: Omit<TuPaqueteVista, 'aria'>, sin: boolean): string {
@@ -153,6 +183,15 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
       return armar({ ...vacia, big: 0, unidad: 'clases', titulo: 'clases te quedan', sub: 'Se terminó', pie: [MOV], resumen: 'Tu paquete se terminó' });
     case 'varios': {
       const otros = t.paquetes.length - 1;
+      // Con otros en fila, la tarjeta del menú los suma (decisión 4); el boleto enseña los que usa.
+      const enFila = t.fila.length;
+      const total = t.fila.reduce((n, x) => n + (x.quedan ?? 0), t.quedan);
+      const tarjeta: Tarjeta | null =
+        enFila === 0
+          ? null
+          : t.ilimitado
+            ? { big: null, titulo: 'Paquete ilimitado', sub: `y ${masPaquetes(otros + enFila)}`, acento: null, copo: false, apagado: false }
+            : { big: total, titulo: `${clases(total)} te ${total === 1 ? 'queda' : 'quedan'}`, sub: `en ${t.paquetes.length + enFila} paquetes`, acento: null, copo: false, apagado: false };
       return armar({
         ...vacia,
         big: t.ilimitado ? null : t.quedan,
@@ -164,6 +203,7 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
           sub: `${p.quedan === null || p.quedan === 1 ? 'vence' : 'vencen'} el ${dayMonth(p.vence)}`,
         })),
         nota: 'Se usan primero las que vencen antes.',
+        tarjeta,
         pie: [MOV],
         resumen: t.ilimitado ? `Ilimitado y ${masPaquetes(otros)}` : `Te quedan ${t.quedan} en ${t.paquetes.length} paquetes`,
       });
@@ -182,6 +222,7 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
           sub: `Empieza el ${dayMonth(t.empieza)}`,
           aviso: { icono: 'cal', texto: `Empieza el ${weekdayDateLabel(t.empieza)}. Ya puedes apartar clases de ese día en adelante.` },
           despues,
+          tarjeta: t.fila.length > 0 ? tarjetaConFila(t, ['espera', 'esperan'], null) : null,
           pie: [MOV],
           resumen: `Empieza el ${dayMonth(t.empieza)} · vence ${dayMonth(t.vence)}`,
         });
@@ -204,7 +245,10 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
           apagado: true,
           estado: { texto: `En pausa · sigue el ${sigue}`, detalle: null, href: '/mis-clases' },
           despues,
-          sigue: `Sigue el ${sigue}`,
+          tarjeta:
+            t.fila.length > 0
+              ? tarjetaConFila(t, ['queda', 'quedan'], `Sigue el ${sigue}`)
+              : { big, titulo: big === null ? 'Ilimitado, en pausa' : `${clases(big)}, en pausa`, sub: `Sigue el ${sigue}`, acento: null, copo: true, apagado: true },
           pie: [MOV],
           resumen: `En pausa · sigue el ${sigue}`,
         });
@@ -224,6 +268,7 @@ export function tuPaqueteVista(t: TuPaquete, today: string): TuPaqueteVista {
         acento,
         estado,
         despues,
+        tarjeta: t.fila.length > 0 ? tarjetaConFila(t, ['queda', 'quedan'], null) : null,
         pie: [MOV],
         resumen: big === null ? `Ilimitado · vence ${dayMonth(t.vence)}` : `Te quedan ${big} de ${t.de} · vence ${dayMonth(t.vence)}`,
       });
@@ -249,12 +294,12 @@ export type SaldoCardTexto = {
 
 /**
  * La tarjeta del saldo del menú de computadora (`.lado-p` del diseño) dice lo mismo que el boleto de Paquetes: sale de
- * la misma vista, así que no se separan (por vencer, en pausa, dos paquetes, empieza otro día, Ilimitado).
+ * la misma vista, así que no se separan (por vencer, dos paquetes, empieza otro día, Ilimitado). En pausa y con uno en
+ * fila dice lo suyo (`TuPaqueteVista.tarjeta`).
  */
 export function saldoCardTexto(v: TuPaqueteVista, sinPaquete: boolean): SaldoCardTexto {
-  // En pausa la tarjeta sigue diciendo «Sigue el 16 dic» con el copo (`.lado-p.en-pausa`); el boleto lo dice en su renglón (H3).
-  const sub = v.sigue ?? v.sub;
-  return { big: v.big ?? '∞', title: v.titulo, sub, acento: v.acento, copo: v.sigue !== null || v.copo, apagado: v.apagado, ...(sinPaquete ? { sinNumero: true as const } : {}) };
+  const c: Tarjeta = v.tarjeta ?? { big: v.big, titulo: v.titulo, sub: v.sub, acento: v.acento, copo: false, apagado: v.apagado };
+  return { big: c.big ?? '∞', title: c.titulo, sub: c.sub, acento: c.acento, copo: c.copo, apagado: c.apagado, ...(sinPaquete ? { sinNumero: true as const } : {}) };
 }
 
 /** Tu paquete de hoy, con sus textos. */

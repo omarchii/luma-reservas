@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import type { Pausa } from '@/lib/alumna/congelar';
-import { saldoResumen } from '@/lib/alumna/saldo';
+import { loadSaldo, saldoResumen } from '@/lib/alumna/saldo';
 import { loadTuPaquete, rangoLargo, saldoCardTexto, tuPaquete, tuPaqueteVista } from '@/lib/alumna/tu-paquete';
 import type { PackageView } from '@/lib/booking/decide';
 import { loadPackages } from '@/lib/booking/core';
@@ -46,7 +46,7 @@ describe('tu paquete en el boleto', () => {
 
   it('en pausa: el estado en palabras lleva a Mis clases; el número apagado y solo «Ver movimientos» (H3)', () => {
     const v = vista([enPausa('2026-11-28', '2026-12-15')]);
-    expect(v).toMatchObject({ big: 7, titulo: 'clases, en pausa', sub: 'de 8 · vence 30 dic', copo: false, apagado: true, resumen: 'En pausa · sigue el 16 dic' });
+    expect(v).toMatchObject({ big: 7, titulo: 'clases, en pausa', sub: 'de 8 · vence 30 dic', apagado: true, resumen: 'En pausa · sigue el 16 dic' });
     expect(v.estado).toEqual({ texto: 'En pausa · sigue el 16 dic', detalle: null, href: '/mis-clases' });
     expect(ids(v)).toEqual(['movimientos']);
   });
@@ -84,7 +84,7 @@ describe('tu paquete en el boleto', () => {
     const usada: Pausa = { estado: 'usada', requestId: 'r', from: '2026-11-10', to: '2026-11-16', quitada: false };
     for (const p of [no, usada]) {
       const v = vista([pkg({})], [['p1', p]]);
-      expect(v).toMatchObject({ titulo: 'clases te quedan', aviso: null, estado: null, copo: false });
+      expect(v).toMatchObject({ titulo: 'clases te quedan', aviso: null, estado: null, tarjeta: null });
       expect(ids(v)).toEqual(['movimientos']);
     }
   });
@@ -186,6 +186,29 @@ describe('la tarjeta del saldo del menú sigue al boleto', () => {
     expect(card([pkg({}), pkg({ id: 'p2', balance: 7, expiresOn: '2027-01-10' })])).toMatchObject({ big: 14, title: 'clases te quedan', sub: 'en 2 paquetes' });
   });
 
+  it('con uno en fila: suma todas sus clases, como saldoResumen y Tu cuenta (decisión 4), en la forma de «varios»', () => {
+    const fila = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2026-12-31', expiresOn: '2027-02-14', followsId: 'p1' });
+    const pkgs = [pkg({}), fila];
+    expect(card(pkgs)).toEqual({ big: 19, title: 'clases te quedan', sub: 'en 2 paquetes', acento: null, copo: false, apagado: false });
+    const s = saldoResumen(pkgs, HOY);
+    expect(s.kind === 'clases' && s.quedan).toBe(19);
+    // El boleto sigue enseñando solo el que usa.
+    expect(vista(pkgs, [], [['p2', '12 clases']])).toMatchObject({ big: 7, sub: 'de 8 · vence 30 dic', despues: 'Después: Paquete 12 clases' });
+  });
+
+  it('con uno en fila y en pausa: el número sumado, apagado, con el copo y «Sigue el»', () => {
+    const fila = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2027-01-14', expiresOn: '2027-02-27', followsId: 'p1' });
+    expect(card([enPausa('2026-11-28', '2026-12-14'), fila])).toEqual({ big: 19, title: 'clases, en pausa', sub: 'Sigue el 15 dic', acento: null, copo: true, apagado: true });
+  });
+
+  it('con fila detrás de un Ilimitado o de dos a la vez: lo mismo que «varios»', () => {
+    const filaDe = (followsId: string) => pkg({ id: 'p3', classes: 12, balance: 12, startsOn: '2027-01-14', expiresOn: '2027-02-27', followsId });
+    expect(card([pkg({ classes: null, balance: 0 }), filaDe('p1')])).toEqual({ big: '∞', title: 'Paquete ilimitado', sub: 'y 1 paquete más', acento: null, copo: false, apagado: false });
+    expect(card([pkg({}), pkg({ id: 'p2', balance: 2, expiresOn: '2026-12-12' }), filaDe('p1')])).toMatchObject({ big: 21, title: 'clases te quedan', sub: 'en 3 paquetes' });
+    // Un Ilimitado que espera en fila todavía no corre: no vuelve ∞ la tarjeta (como saldoResumen).
+    expect(card([pkg({}), pkg({ id: 'p3', classes: null, balance: 0, startsOn: '2026-12-31', expiresOn: '2027-01-30', followsId: 'p1' })])).toMatchObject({ big: 7, sub: 'en 2 paquetes' });
+  });
+
   it('empieza otro día: «8 clases te esperan · Empieza el 7 dic»', () => {
     expect(card([pkg({ balance: 8, startsOn: '2026-12-07', expiresOn: '2027-01-06' })])).toMatchObject({ big: 8, title: 'clases te esperan', sub: 'Empieza el 7 dic', copo: false, apagado: false });
   });
@@ -242,5 +265,8 @@ describe('tu paquete, desde la base', () => {
     expect(v.big).toBe(12);
     expect(v.despues).toMatch(/^Después: \S/);
     expect(v.renglones).toEqual([]);
+    // La tarjeta del menú suma las dos, igual que el saldo de Tu cuenta (decisión 4).
+    expect(saldoCardTexto(v, false)).toMatchObject({ big: 24, sub: 'en 2 paquetes' });
+    expect(await loadSaldo(db, sofia, at(HOY, '10:00'))).toMatchObject({ kind: 'clases', quedan: 24 });
   });
 });

@@ -93,7 +93,7 @@ export function TuPaqueteBoleto({ vista }: { vista: TuPaqueteVista }) {
         ) : null}
       </div>
       {v.aviso ? (
-        <ANotice icon={v.aviso.icono === 'copo' ? Copo : Calendar} className="-mt-1">
+        <ANotice icon={Calendar} className="-mt-1">
           {v.aviso.texto}
         </ANotice>
       ) : null}
