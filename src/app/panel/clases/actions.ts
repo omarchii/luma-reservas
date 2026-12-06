@@ -11,7 +11,7 @@ import { TIPOS_AVISO_CLASE, entregaDeAvisos, type TipoAvisoClase } from '@/lib/e
 import { pasarLista } from '@/lib/equipo/lista';
 import { guardarNota } from '@/lib/equipo/nota';
 import { buscarAlumnas, cambiarPorAlumna, cancelarPorAlumna, reservarPorAlumna } from '@/lib/equipo/reservas';
-import { entrada, id, idAlumna, motivo, runEquipoAction, runEquipoRead } from '@/lib/equipo/sesion';
+import { entrada, id, idAlumna, motivo, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
 
 /*
  * Acciones del panel para las clases (sin páginas todavía). Solo traducen: sesión → `Equipo` → servicio → ActionResult.
@@ -26,7 +26,7 @@ const opcionalId = z.union([id, z.literal(''), z.null()]).optional().transform((
 const entregaSchema = z.object({ classId: id, tipo: z.enum(TIPOS_AVISO_CLASE) });
 const listaSchema = z.object({ bookingId: id, mark: z.enum(['llego', 'falta', 'sin_marcar']) });
 // La nota mide su largo en el servicio (después de recortar); aquí solo se frena lo que no es texto o es enorme.
-const notaSchema = z.object({ classId: id, text: z.string().max(4000).optional().default('') });
+const notaSchema = z.object({ classId: id, text: texto.max(4000).optional().default('') });
 const cancelarSchema = z.object({ classId: id, reason: motivo });
 // Hasta 50 clases elegidas: un día del estudio tiene unas cuantas.
 const cerrarDiaSchema = z.object({ date: fecha, classIds: z.array(id).max(50).optional(), reason: motivo });
@@ -53,7 +53,7 @@ export async function entregaAction(input: { classId: string; tipo: TipoAvisoCla
 }
 export async function buscarAlumnasAction(q: string) {
   // Las primeras 80 letras (por letras, para no partir un emoji), sin armar un arreglo con todo lo que llegue.
-  return runEquipoRead(async (e) => buscarAlumnas(db, e, [...entrada(z.string(), q).slice(0, 400)].slice(0, 80).join('')));
+  return runEquipoRead(async (e) => buscarAlumnas(db, e, [...entrada(texto, q).slice(0, 400)].slice(0, 80).join('')));
 }
 
 export async function pasarListaAction(input: { bookingId: string; mark: 'llego' | 'falta' | 'sin_marcar' }) {

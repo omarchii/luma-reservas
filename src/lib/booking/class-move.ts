@@ -1,16 +1,19 @@
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking, classSession, teamMember, waitlistEntry } from '@/db/schema';
-import { UserFacingError } from '@/lib/errors';
+import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { coachShortName } from './coach-name';
-import { SIN_MARCA, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, type ClassRow, type StudioActor } from './core';
+import { SIN_MARCA, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, pgConstraint, type ClassRow, type StudioActor } from './core';
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
 import { getBookingRules } from './rules';
 import { addDays, studioInstant, studioTime } from './time';
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+const YA_HAY_OTRA = 'A esa hora ya hay otra clase.';
+/** Un solo salón: no hay dos clases en pie a la misma hora (`class_session_start_idx`). */
+const UNA_POR_HORA = 'class_session_start_idx';
 
 /**
  * Mover una clase a otra hora del mismo día (2026-11-25, punto 2; decisión 4): las reservas se quedan, cada alumna recibe
@@ -20,6 +23,11 @@ const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
  * una falta marcada a la hora vieja no cuenta para la nueva.
  * `alGuardar` corre al final, en la misma transacción, con la clase bloqueada tal como estaba antes de moverla (su hora
  * «de antes»): ahí el panel escribe la bitácora. Si falla, no se mueve nada.
+ * Dos movimientos del mismo día van uno detrás del otro (casos de Fable del panel, 10): cada uno busca choques sin ver lo
+ * que el otro no ha guardado, así que antes del candado de la clase se toma uno por día (`pg_advisory_xact_lock`). Solo lo
+ * toma `moveClass` y siempre antes que cualquier fila, así que no cambia el orden clase → alumnas → reservas ni se cruza
+ * con `closeDay` o `cancelClass` (que no lo piden). Si otra cosa crea una clase a esa misma hora a la vez, el índice de
+ * una clase por hora lo frena y se dice igual: «A esa hora ya hay otra clase.».
  */
 export async function moveClass(
   db: Db,
@@ -30,7 +38,25 @@ export async function moveClass(
 ): Promise<{ notified: number }> {
   assertStudio(actor, 'No encontramos esa clase.');
   if (!HORA.test(input.time)) throw new UserFacingError('Revisa la hora.');
+  try {
+    return await moverEnTx(db, actor, input, now, alGuardar);
+  } catch (err) {
+    if (isUniqueViolation(err) && pgConstraint(err) === UNA_POR_HORA) throw new UserFacingError(YA_HAY_OTRA);
+    throw err;
+  }
+}
+
+async function moverEnTx(
+  db: Db,
+  actor: StudioActor,
+  input: { classId: string; time: string },
+  now: Date,
+  alGuardar?: (tx: Tx, cls: ClassRow) => Promise<void>,
+): Promise<{ notified: number }> {
   return inBookingTx(db, async (tx) => {
+    // El día de la clase se lee sin candado (mover no lo cambia) para tomar el candado del día antes que el de la clase.
+    const [dia] = isUuid(input.classId) ? await tx.select({ localDate: classSession.localDate }).from(classSession).where(eq(classSession.id, input.classId)) : [];
+    if (dia) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`luma:clases.mover:${dia.localDate}`}))`);
     const cls = await lockClass(tx, input.classId);
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
     if (now.getTime() >= cls.startsAt.getTime()) throw new UserFacingError('Esta clase ya empezó.');
@@ -51,12 +77,18 @@ export async function moveClass(
           sql`${classSession.startsAt} + make_interval(mins => ${classSession.durationMinutes}) > ${to.toISOString()}::timestamptz`,
         ),
       );
-    if (choca) throw new UserFacingError('A esa hora ya hay otra clase.');
+    if (choca) throw new UserFacingError(YA_HAY_OTRA);
     const rules = await getBookingRules(tx);
     // Antes de tocar las ofertas, se vencen las que ya vencieron con la hora de antes (como lo haría el reloj).
     await expireDueOffers(tx, cls, rules, now);
-    // `moved_from` y `moved_at` van juntas: la hora de origen (la primera, si se mueve otra vez) y cuándo se movió.
-    await tx.update(classSession).set({ startsAt: to, movedAt: now, movedFrom: cls.movedFrom ?? cls.startsAt }).where(eq(classSession.id, cls.id));
+    // `moved_from` es la hora de origen (la primera, si se mueve otra vez); `moved_at`, cuándo se movió. Si regresa a su
+    // hora de origen, `moved_from` se vacía (el panel ya no dice «antes a las …»; casos de Fable del panel, 14), pero
+    // `moved_at` se queda: el aviso de este movimiento sale y quien tenía lugar conserva el cancelar sin costo.
+    const origen = cls.movedFrom ?? cls.startsAt;
+    await tx
+      .update(classSession)
+      .set({ startsAt: to, movedAt: now, movedFrom: origen.getTime() === to.getTime() ? null : origen })
+      .where(eq(classSession.id, cls.id));
     // La lista ya marcada (desde `listaAbreMinutos` antes de la hora vieja) se borra: se vuelve a pasar a la hora nueva.
     await tx
       .update(booking)
@@ -80,7 +112,9 @@ export async function moveClass(
       .select({ id: booking.id, studentId: booking.studentId })
       .from(booking)
       .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')));
-    for (const b of rows) await notifyStudent(tx, b.studentId, notices.claseMovida(b.id, label, studioTime(cls.startsAt), now));
+    // Con la hora real de la base (casos de Fable del panel, 9): un recordatorio escrito antes, con la clase bloqueada,
+    // queda antes que este aviso y no sale con la hora vieja (`vigencia.ts`, `movidaDespues`).
+    for (const b of rows) await notifyStudent(tx, b.studentId, notices.claseMovida(b.id, label, studioTime(cls.startsAt), now), { horaReal: true });
     // La fila de espera también se entera (decisión 15).
     const fila = await tx
       .select({ id: waitlistEntry.id, studentId: waitlistEntry.studentId })

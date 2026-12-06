@@ -21,6 +21,7 @@ const ICONOS: Record<string, IconoAviso> = {
   lugar_para_todas: 'boleto',
   tiempo_acabado: 'reloj',
   clase_cancelada: 'cal',
+  reserva_cancelada: 'cal',
   clase_movida: 'cal',
   coach_cambiada: 'cal',
   espera_movida: 'cal',

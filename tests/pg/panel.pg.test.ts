@@ -8,7 +8,7 @@ import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
-import { closeFinishedClasses } from '@/lib/booking/clock';
+import { closeFinishedClasses, sendReminders } from '@/lib/booking/clock';
 import { balanceOf, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
@@ -16,7 +16,7 @@ import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { pasarLista } from '@/lib/equipo/lista';
-import { studioTime as studioTimeOf } from '@/lib/booking/time';
+import { studioInstant, studioTime as studioTimeOf } from '@/lib/booking/time';
 import { CONCURRENT_CHANGE } from '@/lib/errors';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { makeEquipo } from '../helpers/equipo';
@@ -343,5 +343,68 @@ describe('el panel con Postgres real', () => {
       expect(await ctx.db.select().from(auditLog).where(eq(auditLog.entityId, cls)), primero).toEqual([]);
       expect(await invariantesReservas(ctx.db, s.id, now), primero).toEqual([]);
     }
+  });
+
+  it('el recordatorio contra mover la clase, en los dos órdenes: no sale con la hora vieja (casos de Fable del panel, 9)', async () => {
+    const casos = [
+      { primero: 'reloj', dia: '2026-12-07' },
+      { primero: 'mover', dia: '2026-12-08' },
+    ] as const;
+    for (const { primero, dia } of casos) {
+      const s = await withPackage(`Recordatorio ${primero}`);
+      const cls = await makeClass(ctx.db, studio, dia, '18:00');
+      const bookingId = await reservar(s.id, cls, studioInstant(dia, '08:00'));
+      const now = studioInstant(dia, '15:00');
+      const reloj = () => sendReminders(ctx.newDb(), now);
+      const mover = () => moveClass(ctx.newDb(), SISTEMA, { classId: cls, time: '20:00' }, now);
+      // Las dos se detienen al escribirle a la alumna: así se enciman de verdad.
+      const r = await overlap<unknown>(holdStudent(s.id), primero === 'reloj' ? [reloj, mover] : [mover, reloj], { inOrder: true });
+      sinTrabarse(r);
+      expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'fulfilled']);
+      expect(studioTimeOf((await claseDe(cls)).startsAt), primero).toBe('20:00');
+      for (const n of (await avisos(s.id)).filter((x) => x.dedupeKey === `recordatorio:${bookingId}`)) {
+        // Si sale, dice la hora nueva; uno con la de antes ya no sale.
+        const until = await deliverableUntil(ctx.db, n, now);
+        expect(until === null || n.body.startsWith('8:00 PM'), `${primero}: ${n.body}`).toBe(true);
+      }
+      // «Tu clase cambió de hora» sí le llega (el recordatorio no la tapa).
+      expect((await avisos(s.id)).filter((x) => x.kind === 'clase_movida'), primero).toHaveLength(1);
+    }
+  });
+
+  it('dos clases del mismo día movidas a la vez, en los dos órdenes: la segunda recibe «A esa hora ya hay otra clase.» (casos de Fable del panel, 10)', async () => {
+    const casos = [
+      { primero: 'ocho', dia: '2026-12-09' },
+      { primero: 'nueve', dia: '2026-12-10' },
+    ] as const;
+    for (const { primero, dia } of casos) {
+      const s = await withPackage(`Dos movidas ${primero}`);
+      const ocho = await makeClass(ctx.db, studio, dia, '08:00');
+      const nueve = await makeClass(ctx.db, studio, dia, '09:00');
+      // La misma alumna en las dos: cada movimiento se detiene al avisarle.
+      await reservar(s.id, ocho, studioInstant(dia, '06:00'));
+      await reservar(s.id, nueve, studioInstant(dia, '06:00'));
+      const now = studioInstant(dia, '06:30');
+      const moverOcho = () => moveClass(ctx.newDb(), SISTEMA, { classId: ocho, time: '12:00' }, now);
+      const moverNueve = () => moveClass(ctx.newDb(), SISTEMA, { classId: nueve, time: '12:30' }, now);
+      const r = await overlap<unknown>(holdStudent(s.id), primero === 'ocho' ? [moverOcho, moverNueve] : [moverNueve, moverOcho], { inOrder: true });
+      sinTrabarse(r);
+      expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'rejected']);
+      expect(motivo(r[1]), primero).toBe('A esa hora ya hay otra clase.');
+      const horas = [studioTimeOf((await claseDe(ocho)).startsAt), studioTimeOf((await claseDe(nueve)).startsAt)];
+      expect(horas, primero).toEqual(primero === 'ocho' ? ['12:00', '09:00'] : ['08:00', '12:30']);
+    }
+  });
+
+  it('mover a una hora donde otra conexión está creando una clase: «A esa hora ya hay otra clase.», no «Algo salió mal» (casos de Fable del panel, 10)', async () => {
+    const dia = '2026-12-11';
+    const cls = await makeClass(ctx.db, studio, dia, '08:00');
+    const now = studioInstant(dia, '06:30');
+    // Otra conexión inserta una clase a las 12:00 y no confirma: el índice `class_session_start_idx` hace esperar al
+    // movimiento, que no la vio al buscar choques, y al confirmar choca.
+    const crear = (tx: Tx) => tx.insert(classSession).values({ localDate: dia, startsAt: studioInstant(dia, '12:00'), durationMinutes: 50, coachId: studio.coachId });
+    const [r] = await overlap<unknown>(crear, [() => moveClass(ctx.newDb(), SISTEMA, { classId: cls, time: '12:00' }, now)]);
+    expect(motivo(r)).toBe('A esa hora ya hay otra clase.');
+    expect(studioTimeOf((await claseDe(cls)).startsAt)).toBe('08:00');
   });
 });

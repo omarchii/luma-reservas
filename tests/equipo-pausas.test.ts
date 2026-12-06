@@ -2,10 +2,11 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { freezeRequest, student } from '@/db/schema';
+import { book } from '@/lib/booking/book';
 import { requestFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { contarPausas, contestarPausa, listarPausas } from '@/lib/equipo/pausas';
-import { SISTEMA, alumna, at, makeStudent, makeStudio } from './helpers/booking';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
 
@@ -15,10 +16,11 @@ const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
 let db: Db;
 let sofia: string;
 let requestId: string;
+let studio: Studio;
 
 beforeEach(async () => {
   db = await createTestDb();
-  await makeStudio(db);
+  studio = await makeStudio(db);
   sofia = await makeStudent(db);
   const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
   ({ requestId } = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-05', toDate: '2026-12-06', reason: 'viaje' }, NOW));
@@ -39,7 +41,7 @@ describe('pausas para el equipo', () => {
 
   it('Gerencia acepta; queda quién contestó', async () => {
     const gerencia = await makeEquipo(db, 'duena');
-    expect(await contestarPausa(db, gerencia, { requestId, accept: true }, NOW)).toEqual({ status: 'aceptada' });
+    expect(await contestarPausa(db, gerencia, { requestId, accept: true }, NOW)).toEqual({ status: 'aceptada', regresaron: 0 });
     expect(await solicitud()).toMatchObject({ status: 'aceptada', decidedBy: gerencia.id });
   });
 
@@ -67,8 +69,19 @@ describe('pausas para el equipo', () => {
 
   it('al aceptar la nota no se usa: una de 300 letras no impide aceptar', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    expect(await contestarPausa(db, recepcion, { requestId, accept: true, note: 'x'.repeat(300) }, NOW)).toEqual({ status: 'aceptada' });
+    expect(await contestarPausa(db, recepcion, { requestId, accept: true, note: 'x'.repeat(300) }, NOW)).toEqual({ status: 'aceptada', regresaron: 0 });
     expect(await solicitud()).toMatchObject({ status: 'aceptada', teamNote: null });
+  });
+
+  it('al aceptar dice cuántas clases regresaron de verdad, aunque reservó otra después de que se leyó la lista (casos de Fable del panel, 13)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const luego = at('2026-11-29', '10:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: await makeClass(db, studio, '2026-12-05', '08:00') }, luego);
+    const [antes] = await listarPausas(db, recepcion, luego);
+    expect(antes.alAceptar?.regresan).toBe(1);
+    // Mientras Recepción ve «regresa 1», ella reserva otra clase en esos días.
+    await book(db, alumna(sofia), { studentId: sofia, classId: await makeClass(db, studio, '2026-12-06', '08:00') }, luego);
+    expect(await contestarPausa(db, recepcion, { requestId, accept: true }, luego)).toEqual({ status: 'aceptada', regresaron: 2 });
   });
 
   it('la coach no ve, no cuenta ni contesta', async () => {

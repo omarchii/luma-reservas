@@ -26,6 +26,8 @@ export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze(
   lugar_para_todas: { email: 'respaldo', app: true, type: 'lugar' },
   tiempo_acabado: { email: 'no', app: true, type: 'lugar' },
   clase_cancelada: { email: 'siempre', app: true, type: null },
+  // El equipo canceló su reserva (casos de Fable del panel, 2): como «El estudio canceló tu clase», importante y raro.
+  reserva_cancelada: { email: 'siempre', app: true, type: null },
   clase_movida: { email: 'siempre', app: true, type: null },
   coach_cambiada: { email: 'respaldo', app: true, type: null },
   espera_movida: { email: 'respaldo', app: true, type: null },

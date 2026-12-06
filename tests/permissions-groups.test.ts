@@ -23,3 +23,25 @@ describe('grupos de permisos de la pantalla de una cuenta', () => {
     for (const i of grupo.items) expect(i.description).not.toBe('');
   });
 });
+
+describe('los textos dicen la regla de hoy (casos de Fable del panel, 18 y 20)', () => {
+  const textos = (key: string) => [
+    PERMISSION_CATALOG.find((p) => p.key === key)!.description,
+    PERMISSION_GROUPS.flatMap((g) => g.items).find((i) => i.key === key)!.description,
+  ];
+
+  it('salud en sus clases: de hoy en adelante y de los últimos días, sin un número fijo (sale de un ajuste)', () => {
+    for (const t of textos('salud.ver_propias')) {
+      expect(t).toContain('de hoy en adelante y de los últimos días');
+      expect(t).not.toMatch(/\d/);
+    }
+  });
+
+  it('salud en todas las clases: sin ventana', () => {
+    for (const t of textos('salud.ver_todas')) expect(t).toContain('de cualquier fecha');
+  });
+
+  it('la nota: una coach la escribe solo en las clases que da', () => {
+    for (const t of textos('clases.nota')) expect(t).toContain('una coach la escribe solo en las clases que da');
+  });
+});

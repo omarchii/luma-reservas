@@ -1,6 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { teamMember } from '@/db/schema';
+import { bookingWindow } from '@/lib/booking/decide';
 import type { BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -55,13 +56,21 @@ export const termino = (c: Pick<ClaseParaAcceso, 'startsAt' | 'durationMinutes' 
  * con la clase terminada. Lo de salud: «en todas» o, en las suyas, «en sus clases»; nunca por ver todas las clases. «En
  * sus clases» solo de hoy en adelante y de los últimos `saludDiasAtras` días (decisión del usuario, 2026-12-06).
  */
-export function acceso(e: Equipo, c: ClaseParaAcceso, now: Date, rules: Pick<BookingRules, 'listaAbreMinutos' | 'saludDiasAtras'>): Acceso {
+export function acceso(
+  e: Equipo,
+  c: ClaseParaAcceso,
+  now: Date,
+  rules: Pick<BookingRules, 'listaAbreMinutos' | 'saludDiasAtras' | 'abreDias' | 'cierraMinutos'>,
+): Acceso {
   const has = (k: PermissionKey) => e.permissions.has(k);
   const esSuya = e.coachId !== null && e.coachId === c.coachId;
   const ver = has('clases.ver_todas') || (esSuya && has('clases.ver_propias'));
   if (!ver) return NADA;
   const enPie = c.status === 'programada';
   const acabo = termino(c, now);
+  // Lo que aplican los servicios (casos de Fable del panel, 6): mover y reservar, hasta que empieza (`moveClass`,
+  // `assertBookable`); reservar, además, con la ventana abierta (`abreDias` antes, hasta `cierraMinutos` antes).
+  const empezo = now.getTime() >= c.startsAt.getTime();
   const abre = c.startsAt.getTime() - rules.listaAbreMinutos * MIN;
   return {
     ver,
@@ -77,9 +86,9 @@ export function acceso(e: Equipo, c: ClaseParaAcceso, now: Date, rules: Pick<Boo
     // demás, no la escribe. Gerencia y Recepción, en cualquiera (también una Gerencia que da clases).
     nota: enPie && has('clases.nota') && (e.role !== 'coach' || esSuya),
     cancelar: enPie && !acabo && has('clases.cancelar'),
-    mover: enPie && !acabo && has('clases.mover'),
+    mover: enPie && !empezo && has('clases.mover'),
     cambiarCoach: enPie && !acabo && has('clases.coach'),
-    reservar: enPie && !acabo && has('reservas.alumnas'),
+    reservar: enPie && bookingWindow(c.startsAt, now, rules) === 'abierta' && has('reservas.alumnas'),
     entrega: has('clases.cancelar') || has('clases.mover') || has('clases.coach') || has('reservas.alumnas'),
   };
 }

@@ -312,11 +312,14 @@ export async function packageOf(db: DbOrTx, packageId: string): Promise<{ id: st
 /**
  * Deja un aviso en la bandeja de la alumna, en la misma transacción que lo causa.
  * Si ya estaba, no lo repite. Devuelve true si lo puso.
+ * Con `horaReal`, `created_at` es la hora de la base al escribirlo (`clock_timestamp()`) y no la del inicio de la
+ * transacción: el recordatorio y «Tu clase cambió de hora» se escriben con la clase bloqueada, y así su orden es el del
+ * candado (casos de Fable del panel, 9).
  */
-export async function notifyStudent(tx: DbOrTx, studentId: string, n: Notice): Promise<boolean> {
+export async function notifyStudent(tx: DbOrTx, studentId: string, n: Notice, opts: { horaReal?: boolean } = {}): Promise<boolean> {
   const rows = await tx
     .insert(studentNotification)
-    .values({ studentId, ...n })
+    .values({ studentId, ...n, ...(opts.horaReal ? { createdAt: sql`clock_timestamp()` } : {}) })
     .onConflictDoNothing({ target: [studentNotification.studentId, studentNotification.dedupeKey] })
     .returning({ id: studentNotification.id });
   if (rows.length === 0) return false;

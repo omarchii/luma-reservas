@@ -73,16 +73,30 @@ function deepFreeze<T extends object>(o: T): T {
 /** Las reglas de arranque. Congeladas: nadie las puede cambiar por accidente; `getBookingRules` entrega una copia. */
 export const DEFAULT_BOOKING_RULES: BookingRules = deepFreeze(bookingRulesSchema.parse({}));
 
-/** Las reglas vigentes. Sin fila, o con una fila que no pasa el esquema, valen las de arranque (una copia). */
+/**
+ * Las reglas vigentes. Sin fila, valen las de arranque (una copia). Si un campo guardado no pasa el esquema, solo ese
+ * toma su valor de arranque y los demás se quedan como los dejó el estudio (casos de Fable del panel, 21: una ventana de
+ * salud en 0 no se abre a 2 porque otra regla venga rota). Lo guardado que ni siquiera es un objeto: todas las de arranque.
+ */
 export async function getBookingRules(db: DbOrTx): Promise<BookingRules> {
   const [row] = await db.select({ value: setting.value }).from(setting).where(eq(setting.key, BOOKING_RULES_KEY));
   if (!row) return structuredClone(DEFAULT_BOOKING_RULES);
   const parsed = bookingRulesSchema.safeParse(row.value);
-  if (!parsed.success) {
-    console.error('[reservas] las reglas guardadas no pasan su esquema; se usan las de arranque', parsed.error.issues);
-    return structuredClone(DEFAULT_BOOKING_RULES);
+  if (parsed.success) return parsed.data;
+  const v = row.value;
+  const guardado = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  const out: Record<string, unknown> = {};
+  const malos: string[] = [];
+  for (const [k, campo] of Object.entries(bookingRulesSchema.shape)) {
+    const r = campo.safeParse(guardado[k]);
+    if (r.success) out[k] = r.data;
+    else {
+      malos.push(k);
+      out[k] = structuredClone(DEFAULT_BOOKING_RULES[k as keyof BookingRules]);
+    }
   }
-  return parsed.data;
+  console.error('[reservas] reglas guardadas que no pasan su esquema; esas toman su valor de arranque', malos.length > 0 ? malos : 'no es un objeto');
+  return out as BookingRules;
 }
 
 /** Guarda las reglas de arranque si todavía no hay ninguna. Devuelve true si las puso. */

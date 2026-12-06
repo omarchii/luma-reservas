@@ -76,8 +76,17 @@ export async function insertBooking(
   return { bookingId: row.id, reformerId: p.reformer.id, reformerNumber: p.reformer.number, packageId: p.pkg.id };
 }
 
-/** Reservar un lugar. Sin `reformerId` aparta el sugerido. */
-export async function book(db: Db, actor: BookingActor, input: { studentId: string; classId: string; reformerId?: string }, now: Date): Promise<BookResult> {
+/**
+ * Reservar un lugar. Sin `reformerId` aparta el sugerido. `alGuardar` corre al final, en la misma transacción y con la
+ * clase bloqueada: ahí el panel escribe la bitácora cuando reserva el equipo (casos de Fable del panel, 2).
+ */
+export async function book(
+  db: Db,
+  actor: BookingActor,
+  input: { studentId: string; classId: string; reformerId?: string },
+  now: Date,
+  alGuardar?: (tx: Tx, r: { cls: ClassRow; bookingId: string }) => Promise<void>,
+): Promise<BookResult> {
   assertActsFor(actor, input.studentId, 'No encontramos tu cuenta.');
   await settleDueOffers(db, input.classId, now);
   return inBookingTx(
@@ -99,6 +108,7 @@ export async function book(db: Db, actor: BookingActor, input: { studentId: stri
       // si reservó el mismo, no se liberó nada (para todas, no se vuelve a avisar).
       const held = await closeOwnEntries(tx, input.studentId, cls.id, now);
       if (held) await (held === chosen.id ? retryOffers : offerFreePlaces)(tx, cls, rules, now);
+      await alGuardar?.(tx, { cls, bookingId: result.bookingId });
       return result;
     },
     { placeTaken: true },

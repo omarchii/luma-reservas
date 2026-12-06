@@ -31,7 +31,8 @@ export async function revisarMetas(tx: Tx, studentId: string, rules: Pick<Bookin
  * ninguna pantalla de la alumna cambia; al cerrar, la falta queda `falta` y lo demás `tomada` (regla 9). Ya cerrada,
  * también cambia el estado: «sin marcar» vuelve a contar como tomada. Quién puede lo decide `src/lib/equipo/lista.ts`.
  * `attendanceAt` y `attendanceBy` van siempre con `attendance`: se ponen y se quitan juntas (la base no lo exige).
- * Ya cerrada, si la marca no cambia nada (misma marca y mismo estado) no escribe: `cambio` va en falso.
+ * Si la marca no cambia nada (misma marca y mismo estado) no escribe ni llama a `alGuardar`: `cambio` va en falso. Vale
+ * también antes del cierre (casos de Fable del panel, 15): tocar la misma marca no reescribe su hora ni llena la bitácora.
  * `revisar` corre con la clase ya bloqueada: quien llama vuelve a comprobar ahí el acceso (la coach pudo cambiar entre
  * su lectura y el candado, tarea 11) y lanza si ya no puede. `alGuardar` corre en la misma transacción, con la clase
  * bloqueada, solo si la marca cambió algo: ahí quien llama escribe la bitácora (si falla, no se guarda nada).
@@ -61,7 +62,7 @@ export async function markAttendance(
     const attendance = input.mark === 'sin_marcar' ? null : input.mark;
     const cerrada = cls.closedAt !== null;
     const status = cerrada ? (attendance === 'falta' ? 'falta' : 'tomada') : b.status;
-    if (cerrada && b.attendance === attendance && b.status === status) return { status, attendance, cerrada, cambio: false };
+    if (b.attendance === attendance && b.status === status) return { status, attendance, cerrada, cambio: false };
     await tx
       .update(booking)
       .set({ attendance, attendanceAt: attendance ? now : null, attendanceBy: attendance ? actor.id : null, status, updatedAt: now })

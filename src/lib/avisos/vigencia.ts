@@ -127,7 +127,9 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       until = sigue ? earliest(b.startsAt, maxAge) : null;
       break;
     }
-    case 'clase_cancelada': {
+    case 'clase_cancelada':
+    case 'reserva_cancelada': {
+      // «El estudio canceló tu reserva» (casos de Fable del panel, 2), igual: la reserva ya está cancelada a propósito.
       // Hasta el final de la clase: el estudio puede cancelarla ya empezada y la alumna igual tiene que saberlo
       // (decisión del usuario, 2026-12-02).
       const b = await bookingClass(db, ref);
@@ -164,7 +166,12 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       // Mientras siga en la fila (si ya reservó o salió, no) y antes de que se cierre la reserva: `cierraMinutos`
       // antes de la clase (2e-espera, lectura 17).
       const e = await entryClass(db, ref);
-      if (!e || e.status !== 'esperando' || e.classStatus !== 'programada') {
+      // Armado antes de que el estudio moviera la clase, diría la hora de antes (casos de Fable del panel, 9): no sale.
+      // «Cambió la hora de la clase» ya le llega a la fila. La clave lleva la hora en que se armó (`todas:<fila>:<ms>`,
+      // el `now` del servicio), en la misma escala que `moved_at`, como «Cambió tu coach».
+      const armado = horaDeLaClave(n.dedupeKey);
+      const viejo = e?.movedAt != null && Number.isFinite(armado) && e.movedAt.getTime() > armado;
+      if (!e || e.status !== 'esperando' || e.classStatus !== 'programada' || viejo) {
         until = null;
         break;
       }

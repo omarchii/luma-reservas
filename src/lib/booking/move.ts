@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import type { Db } from '@/db';
+import type { Db, Tx } from '@/db';
 import { booking } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { assertBookable, assertNotBooked, insertBooking, type BookResult } from './book';
@@ -47,8 +47,16 @@ function paqueteDelCambio(nuevo: Pick<PackageView, 'id' | 'startsOn'>, oldId: st
  * la vieja regresa a su paquete y la nueva se toma del paquete que toque, como al reservar (regla 1), el de la fila
  * incluido. Si ninguno sirve, se lanza el porqué (`fueraDelPaquete`) y la transacción se deshace entera.
  * Si en la clase nueva ya se le apartó un reformer, se queda con ese (salvo que pida otro).
+ * Si la cambia el equipo, el aviso dice «El estudio cambió tu reserva» (casos de Fable del panel, 2). `alGuardar` corre al
+ * final, en la misma transacción y con las dos clases bloqueadas: ahí el panel escribe la bitácora.
  */
-export async function moveBooking(db: Db, actor: BookingActor, input: { studentId: string; bookingId: string; toClassId: string; reformerId?: string }, now: Date): Promise<MoveResult> {
+export async function moveBooking(
+  db: Db,
+  actor: BookingActor,
+  input: { studentId: string; bookingId: string; toClassId: string; reformerId?: string },
+  now: Date,
+  alGuardar?: (tx: Tx, r: { from: ClassRow; to: ClassRow; bookingId: string }) => Promise<void>,
+): Promise<MoveResult> {
   assertActsFor(actor, input.studentId, 'No encontramos esa reserva.');
   const fromClassId = await classOfBooking(db, input.bookingId, input.studentId);
   if (fromClassId === input.toClassId) throw new UserFacingError('Elige una clase distinta a la que ya tienes.');
@@ -88,7 +96,7 @@ export async function moveBooking(db: Db, actor: BookingActor, input: { studentI
       if (!pkg) throw new UserFacingError(fueraDelPaquete(packages, to.localDate, thatDay, rules, today) ?? 'Esa clase queda fuera de tu paquete. Elige otra fecha.');
       const paquete = paqueteDelCambio(pkg, oldPkg.id, packages.find((p) => p.id === oldPkg.id)?.startsOn ?? oldPkg.startsOn);
       const result = await insertBooking(tx, actor, { studentId: input.studentId, cls: to, reformer: chosen, pkg, reason: 'cambio', rules, now });
-      await notifyStudent(tx, input.studentId, notices.reservaCambiada(result.bookingId, await classLabel(tx, to), chosen.number, now));
+      await notifyStudent(tx, input.studentId, notices.reservaCambiada(result.bookingId, await classLabel(tx, to), chosen.number, now, actor.kind === 'equipo'));
       // Si estaba en la fila de la clase nueva, sale de ella. Si tenía apartado otro reformer, ese queda libre para la
       // fila; si se quedó con el mismo, no se liberó nada (para todas, no se vuelve a avisar).
       const held = await closeOwnEntries(tx, input.studentId, to.id, now);
@@ -97,6 +105,7 @@ export async function moveBooking(db: Db, actor: BookingActor, input: { studentI
       // las ofertas de esa clase que ya pasaron de su hora.
       await expireDueOffers(tx, from, rules, now);
       await offerFreePlaces(tx, from, rules, now);
+      await alGuardar?.(tx, { from, to, bookingId: result.bookingId });
       return { ...result, paquete };
     },
     { placeTaken: true },

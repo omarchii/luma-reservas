@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import type { Db } from '@/db';
+import type { Db, Tx } from '@/db';
 import { booking } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import {
@@ -18,6 +18,7 @@ import {
   packageOf,
   reformerNumber,
   type BookingActor,
+  type ClassRow,
 } from './core';
 import { cancelKind, faltanMenos, movidaDespues } from './decide';
 import { acomodarFila } from './fila';
@@ -47,12 +48,16 @@ export class CancelChangedError extends UserFacingError {
  * le preguntó: si fue «a tiempo» y ya es tarde, no cancela (`CancelChangedError`).
  * Sin `expected`, la alumna cuenta como «a tiempo»: nunca pierde una clase sin que se lo digamos. El equipo y el
  * sistema, sin `expected`, cancelan sin preguntar.
+ * Si la cancela el equipo, la alumna recibe «El estudio canceló tu reserva» (casos de Fable del panel, 2). `alGuardar`
+ * corre al final, en la misma transacción y con la clase bloqueada: ahí el panel escribe la bitácora (si falla, no se
+ * cancela nada).
  */
 export async function cancelBooking(
   db: Db,
   actor: BookingActor,
   input: { studentId: string; bookingId: string; expected?: 'a_tiempo' | 'tarde' },
   now: Date,
+  alGuardar?: (tx: Tx, r: { cls: ClassRow; bookingId: string; kind: 'a_tiempo' | 'tarde' }) => Promise<void>,
 ): Promise<{ kind: 'a_tiempo' | 'tarde' }> {
   assertActsFor(actor, input.studentId, NOT_FOUND);
   const expected = input.expected ?? (actor.kind === 'alumna' ? 'a_tiempo' : undefined);
@@ -72,8 +77,9 @@ export async function cancelBooking(
       .update(booking)
       .set({ status: kind === 'a_tiempo' ? 'cancelada' : 'cancelada_tarde', cancelledAt: now, updatedAt: now, ...SIN_MARCA })
       .where(eq(booking.id, b.id));
+    const pkg = await packageOf(tx, b.packageId);
     await addMovement(tx, actor, {
-      pkg: await packageOf(tx, b.packageId),
+      pkg,
       studentId: input.studentId,
       delta: kind === 'a_tiempo' ? 1 : 0,
       reason: kind === 'a_tiempo' ? 'cancelacion' : 'cancelacion_tarde',
@@ -83,6 +89,10 @@ export async function cancelBooking(
     await acomodarFila(tx, input.studentId, studioDate(now));
     // El lugar queda libre: si hay fila, se aparta para la primera (regla 7).
     await offerFreePlaces(tx, cls, rules, now);
+    if (actor.kind === 'equipo') {
+      await notifyStudent(tx, input.studentId, notices.reservaCancelada(b.id, await classLabel(tx, cls), kind, pkg.classes === null, rules.ilimitadoTardeGastaDia));
+    }
+    await alGuardar?.(tx, { cls, bookingId: b.id, kind });
     return { kind };
   });
 }

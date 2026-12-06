@@ -143,6 +143,18 @@ describe('acciones del panel de clases', () => {
     }
   });
 
+  it('«Ver como» una coach con «Ver todas las clases»: en las ajenas `acceso.nota` sale falso; en la suya, verdadero (casos de Fable del panel, 22c)', async () => {
+    // Una coach con su propia ficha (no la de esta clase) y «Ver todas las clases» además de lo de su plantilla.
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const coach = await makeEquipo(db, 'coach', { coachId: mary.id, permissions: ['clases.ver_todas', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'] });
+    const suya = await makeClass(db, { ...studio, coachId: mary.id }, DIA, '19:00');
+    await entra(await makeMember(db, { role: 'duena' }), coach);
+    const ajena = await claseAction(cls);
+    expect(ajena.ok && ajena.data.acceso).toMatchObject({ ver: true, esSuya: false, nota: false });
+    const propia = await claseAction(suya);
+    expect(propia.ok && propia.data.acceso).toMatchObject({ ver: true, esSuya: true, nota: true });
+  });
+
   it('Recepción viendo como una coach tampoco: «Ver como» pide «Gestionar cuentas», así que ve su propia cuenta', async () => {
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     // `resolveViewAs` no deja «Ver como» sin `cuentas.gestionar`; la sesión de prueba lo arma igual para comprobar que,
@@ -290,6 +302,27 @@ describe('acciones del panel de clases', () => {
     expect(await reservarPorAlumnaAction({ studentId: "x' or 1=1", classId: cls })).toEqual(BAD);
     expect(await cambiarPorAlumnaAction({ studentId: 'a'.repeat(65), bookingId: llena[0].bookingId, toClassId: cls })).toEqual(BAD);
     expect(await cancelarPorAlumnaAction({ studentId: '', bookingId: llena[0].bookingId, expected: 'tarde' })).toEqual(BAD);
+  });
+});
+
+describe('el carácter nulo (casos de Fable del panel, 17)', () => {
+  it('en la nota, el motivo, la nota de la pausa o la búsqueda: «Revisa los datos.», sin llegar a la base ni al registro', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await entra(await makeMember(db, { role: 'duena' }));
+      expect(await guardarNotaAction({ classId: cls, text: 'Ana \u0000rodilla' })).toEqual(BAD);
+      expect(await cancelarClaseAction({ classId: cls, reason: 'luz\u0000' })).toEqual(BAD);
+      expect(await cerrarDiaAction({ date: DIA, reason: '\u0000' })).toEqual(BAD);
+      expect(await buscarAlumnasAction('Lle\u0000na')).toEqual(BAD);
+      const sofia = await makeStudent(db, 'Sofía');
+      const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, new Date());
+      const { requestId } = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: DIA, toDate: DIA, reason: 'viaje' }, new Date());
+      expect(await contestarPausaAction({ requestId, accept: false, note: 'no\u0000' })).toEqual(BAD);
+      expect((await claseRow(cls))).toMatchObject({ status: 'programada', staffNote: null });
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 

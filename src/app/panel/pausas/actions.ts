@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { db } from '@/db';
 import { FREEZE_STATUSES, type FreezeStatus } from '@/lib/booking/freeze-list';
 import { contarPausas, contestarPausa, listarPausas } from '@/lib/equipo/pausas';
-import { entrada, id, runEquipoAction, runEquipoRead } from '@/lib/equipo/sesion';
+import { entrada, id, runEquipoAction, runEquipoRead, texto } from '@/lib/equipo/sesion';
 
 /* Acciones del panel para las pausas (sin páginas todavía): se ven en «Te esperan» del Inicio (bloque 4). */
 
@@ -14,7 +14,7 @@ const estadosSchema = z.array(z.enum(FREEZE_STATUSES)).max(FREEZE_STATUSES.lengt
 const contestarSchema = z.object({
   requestId: id,
   accept: z.boolean(),
-  note: z.string().max(4000).nullable().optional().transform((v) => v ?? undefined),
+  note: texto.max(4000).nullable().optional().transform((v) => v ?? undefined),
 });
 
 export async function pausasAction(status?: FreezeStatus[]) {

@@ -206,6 +206,18 @@ describe('las marcas, con fila, Ilimitado y pausa', () => {
     await book(db, alumna(id), { studentId: id, classId: nueve }, at('2026-11-24', '10:00'));
     expect(await marcasDe(id)).toEqual({ sinClases: false, venceEseDia: true });
   });
+
+  it('«vence ese día» no sale si ya tiene otro paquete detrás, como en su app (`haySiguiente`; casos de Fable del panel, 8)', async () => {
+    const id = await makeStudent(db, 'Eli');
+    // Empieza el 26 oct y vence el 25 nov, el día de la clase; el segundo espera en fila detrás.
+    const pkg = await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, at('2026-10-26', '10:00'));
+    await book(db, alumna(id), { studentId: id, classId: nueve }, at('2026-11-24', '10:00'));
+    const sinOtro = await marcasDe(id);
+    expect(sinOtro.venceEseDia).toBe(true);
+    const otro = await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, at('2026-11-24', '11:00'));
+    expect(otro).not.toBe(pkg);
+    expect(await marcasDe(id)).toEqual({ sinClases: false, venceEseDia: false });
+  });
 });
 
 describe('los lugares de cada clase', () => {

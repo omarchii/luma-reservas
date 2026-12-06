@@ -64,12 +64,18 @@ export const id = z.guid();
 /** El id de una alumna: texto de Better Auth, no uuid (`STUDENT_ID`). */
 export const idAlumna = z.string().regex(STUDENT_ID);
 
+/**
+ * Texto que llega del navegador sin el carácter nulo (casos de Fable del panel, 17): Postgres no lo guarda y el error
+ * saldría «Algo salió mal» con el texto en los parámetros de la consulta. Con él, «Revisa los datos.» sin llegar a la base.
+ */
+export const texto = z.string().refine((v) => !v.includes('\u0000'));
+
 /** Lo más largo del motivo al cancelar una clase o cerrar un día, como la nota de la clase (lo ve el equipo en el día). */
 export const MOTIVO_MAX = 140;
 const letras = (s: string) => [...s.trim()].length;
 /** Motivo opcional: vacío o null es sin motivo; con texto, hasta 140 letras sin contar los espacios de las orillas. */
 export const motivo = z
-  .union([z.string(), z.null()])
+  .union([texto, z.null()])
   .optional()
   .transform((v) => (v ? v : undefined))
   .refine((v) => v === undefined || letras(v) <= MOTIVO_MAX, { error: `Es muy largo. Usa hasta ${MOTIVO_MAX} letras.` });

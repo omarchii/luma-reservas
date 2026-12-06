@@ -102,7 +102,7 @@ describe('aceptar una pausa', () => {
     const b2 = await book(db, alumna(sofia), { studentId: sofia, classId: dentro }, NOW);
     expect(await balanceOf(db, pkg)).toBe(10);
     const r = await request();
-    expect(await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW)).toEqual({ status: 'aceptada' });
+    expect(await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW)).toEqual({ status: 'aceptada', regresaron: 1 });
     expect((await pkgOf()).expiresOn).toBe('2026-12-30');
     expect(await statusOf(b1.bookingId)).toBe('reservada');
     expect(await statusOf(b2.bookingId)).toBe('cancelada');
@@ -254,7 +254,7 @@ describe('aceptar una pausa', () => {
     const counting = new Proxy(db, {
       get: (t, k) => (k === 'transaction' ? (...a: Parameters<Db['transaction']>) => (attempts++, t.transaction(...a)) : Reflect.get(t, k)),
     });
-    expect(await resolveFreeze(counting, SISTEMA, { requestId: r.requestId, accept: true }, NOW)).toEqual({ status: 'aceptada' });
+    expect(await resolveFreeze(counting, SISTEMA, { requestId: r.requestId, accept: true }, NOW)).toEqual({ status: 'aceptada', regresaron: 0 });
     expect(attempts).toBe(2);
     // El primer intento se deshizo entero: nada se canceló en una clase sin bloquear.
     expect(injected).toBeDefined();

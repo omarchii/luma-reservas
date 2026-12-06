@@ -1,10 +1,13 @@
 import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
-import type { Db, DbOrTx } from '@/db';
+import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, student } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { CancelChangedError, cancelBooking } from '@/lib/booking/cancel';
 import { moveBooking } from '@/lib/booking/move';
+import { logAudit } from '@/lib/audit';
+import type { ClassRow } from '@/lib/booking/core';
 import { getBookingRules } from '@/lib/booking/rules';
+import { dayLabelShort, studioTime, timeLabel } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, acceso, puede as puedeCon, type Equipo } from './acceso';
@@ -90,6 +93,29 @@ export function paraEquipo(message: string): string {
   return message;
 }
 
+/*
+ * Lo que hace el equipo por una alumna va a la bitácora («Lo último»; casos de Fable del panel, 2), en la transacción del
+ * servicio y con las clases bloqueadas: si no se puede escribir, no se guarda nada (como `clases.ts`). En tercera persona,
+ * con quién lo hizo (`actorId`), qué alumna (nombre y apellido) y qué clase. Nada de salud.
+ */
+
+/** «mié 25 nov · 8:00 AM»: la clase en un renglón de la bitácora. */
+const cuando = (c: Pick<ClassRow, 'localDate' | 'startsAt'>) => `${dayLabelShort(c.localDate).toLowerCase()} · ${timeLabel(studioTime(c.startsAt))}`;
+
+/** Nombre y apellido de la alumna, para la bitácora. */
+async function nombreDe(tx: Tx, studentId: string) {
+  const [s] = await tx.select({ name: student.name, lastName: student.lastName }).from(student).where(eq(student.id, studentId));
+  return `${s?.name ?? ''} ${s?.lastName ?? ''}`.trim() || 'una alumna';
+}
+
+/** Con las clases ya bloqueadas se vuelve a ver que las siga viendo (pudo cambiar la coach entre la lectura y el candado). */
+async function sigueViendo(tx: Tx, e: Equipo, now: Date, clases: ClassRow[]) {
+  const rules = await getBookingRules(tx);
+  for (const c of clases) if (!acceso(e, c, now, rules).ver) throw new UserFacingError(NO_ENCONTRADA);
+}
+
+const anotar = (tx: Tx, e: Equipo, action: string, entityId: string, summary: string) => logAudit(tx, { actorId: e.id, action, entity: 'reserva', entityId, summary });
+
 async function porElEquipo<T>(studentId: string, fn: () => Promise<T>): Promise<T> {
   // `student.id` es texto de Better Auth, no uuid: un id con otra forma no llega a la base.
   if (!isStudentId(studentId)) throw new UserFacingError(NO_ALUMNA);
@@ -106,7 +132,10 @@ export async function reservarPorAlumna(db: Db, e: Equipo, input: { studentId: s
   const actor = puede(e);
   return porElEquipo(input.studentId, async () => {
     await laVe(db, e, input.classId, now);
-    return book(db, actor, input, now);
+    return book(db, actor, input, now, async (tx, { cls, bookingId }) => {
+      await sigueViendo(tx, e, now, [cls]);
+      await anotar(tx, e, 'reserva.reservar', bookingId, `Reservó a ${await nombreDe(tx, input.studentId)} en la clase del ${cuando(cls)}`);
+    });
   });
 }
 
@@ -117,7 +146,10 @@ export async function cambiarPorAlumna(db: Db, e: Equipo, input: { studentId: st
     const desde = await claseDeLaReserva(db, input.studentId, input.bookingId);
     if (desde) await laVe(db, e, desde, now);
     await laVe(db, e, input.toClassId, now);
-    return moveBooking(db, actor, input, now);
+    return moveBooking(db, actor, input, now, async (tx, { from, to, bookingId }) => {
+      await sigueViendo(tx, e, now, [from, to]);
+      await anotar(tx, e, 'reserva.cambiar', bookingId, `Cambió la reserva de ${await nombreDe(tx, input.studentId)} del ${cuando(from)} a la del ${cuando(to)}`);
+    });
   });
 }
 
@@ -127,6 +159,10 @@ export async function cancelarPorAlumna(db: Db, e: Equipo, input: { studentId: s
   return porElEquipo(input.studentId, async () => {
     const desde = await claseDeLaReserva(db, input.studentId, input.bookingId);
     if (desde) await laVe(db, e, desde, now);
-    return cancelBooking(db, actor, input, now);
+    return cancelBooking(db, actor, input, now, async (tx, { cls, bookingId, kind }) => {
+      await sigueViendo(tx, e, now, [cls]);
+      const como = kind === 'a_tiempo' ? 'a tiempo' : 'tarde';
+      await anotar(tx, e, 'reserva.cancelar', bookingId, `Canceló ${como} la reserva de ${await nombreDe(tx, input.studentId)} del ${cuando(cls)}`);
+    });
   });
 }

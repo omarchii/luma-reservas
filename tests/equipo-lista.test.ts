@@ -143,3 +143,49 @@ describe('pasar lista desde el panel', () => {
     expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0].attendance).toBeNull();
   });
 });
+
+describe('casos de Fable del panel (12, 15 y 16)', () => {
+  it('12: a quien tiene «Pasar lista» pero no da la clase se le dice la verdad', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'lista.pasar'] });
+    await expect(pasarLista(db, recepcion, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('Solo la coach de la clase pasa lista.');
+    // Gerencia antes de que termine sigue oyendo cuándo puede corregir (tiene «Corregir una lista»).
+    await expect(pasarLista(db, await makeEquipo(db, 'duena'), { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('Podrás corregirla cuando termine la clase.');
+  });
+
+  it('12: la coach con «Pasar lista» pero sin «Ver sus clases»: le falta ese permiso (no «No encontramos esa reserva.»)', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['lista.pasar'] });
+    await expect(pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow(
+      'Para pasar lista te falta el permiso «Ver sus clases». Pídele acceso a gerencia.',
+    );
+    // Si no es su clase, sigue sin existir para ella.
+    const otra = await makeEquipo(db, 'coach', { permissions: ['lista.pasar'] });
+    await expect(pasarLista(db, otra, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('No encontramos esa reserva.');
+  });
+
+  it('15: la misma marca entre el fin de la clase y el cierre del reloj no se escribe ni se anota', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await pasarLista(db, gerencia, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:52'));
+    const antes = (await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0];
+    expect(await pasarLista(db, gerencia, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:55'))).toEqual({ status: 'reservada', attendance: 'llego' });
+    const despues = (await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0];
+    expect(despues.attendanceAt).toEqual(antes.attendanceAt);
+    expect(despues.updatedAt).toEqual(antes.updatedAt);
+    expect(await db.select().from(auditLog)).toHaveLength(1);
+    // La coach, antes de que termine: tampoco reescribe la hora de la marca.
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await pasarLista(db, coach, { bookingId: llena[1].bookingId, mark: 'falta' }, at('2026-11-25', '08:00'));
+    await pasarLista(db, coach, { bookingId: llena[1].bookingId, mark: 'falta' }, at('2026-11-25', '08:05'));
+    expect((await db.select().from(booking).where(eq(booking.id, llena[1].bookingId)))[0].attendanceAt).toEqual(at('2026-11-25', '08:00'));
+  });
+
+  it('16: «Podrás pasar lista desde…» dice el día cuando no es hoy', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const marcar = (now: Date) => pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'llego' }, now);
+    await expect(marcar(at('2026-11-24', '09:00'))).rejects.toThrow('Podrás pasar lista desde mañana a las 7:30 AM.');
+    await expect(marcar(at('2026-11-22', '09:00'))).rejects.toThrow('Podrás pasar lista desde el mié 25 nov a las 7:30 AM.');
+    // Una clase a las 00:15 abre su lista a las 11:45 PM del día anterior: el día es el de la hora en que abre.
+    const madrugada = await makeClass(db, studio, '2026-11-27', '00:15');
+    const [r] = await fillClass(db, madrugada, at('2026-11-23', '10:00'));
+    await expect(pasarLista(db, coach, { bookingId: r.bookingId, mark: 'llego' }, at('2026-11-26', '09:00'))).rejects.toThrow('Podrás pasar lista desde las 11:45 PM.');
+  });
+});

@@ -1,5 +1,5 @@
 import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
-import type { Db } from '@/db';
+import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, freezeRequest, reformer, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
 import { readState, writeState } from '@/lib/system-state';
 import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
@@ -188,9 +188,9 @@ const alreadyNotified = (studentId: SQL | AnyColumn, dedupeKey: SQL) =>
 
 /**
  * Las reservas a las que les toca su recordatorio y todavía no lo tienen. No entra la que se hizo con menos
- * anticipación que el recordatorio (regla 13). Así cada paso del reloj solo trabaja lo nuevo.
+ * anticipación que el recordatorio (regla 13). Así cada paso del reloj solo trabaja lo nuevo. Con `bookingId`, solo esa.
  */
-export async function dueReminders(db: Db, now: Date, rules: Pick<BookingRules, 'recordatorioHoras'>) {
+export async function dueReminders(db: DbOrTx, now: Date, rules: Pick<BookingRules, 'recordatorioHoras'>, bookingId?: string) {
   const ahead = rules.recordatorioHoras * 60 * MIN;
   return db
     .select({ b: booking, c: classSession })
@@ -198,6 +198,7 @@ export async function dueReminders(db: Db, now: Date, rules: Pick<BookingRules, 
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(
       and(
+        bookingId ? eq(booking.id, bookingId) : undefined,
         eq(booking.status, 'reservada'),
         eq(classSession.status, 'programada'),
         gt(classSession.startsAt, now),
@@ -212,13 +213,24 @@ export async function dueReminders(db: Db, now: Date, rules: Pick<BookingRules, 
 /**
  * 5a. El recordatorio de la clase, N horas antes (regla 13).
  * La bandeja no repite el mismo aviso (`recordatorio:<reserva>`), así que correrlo otra vez no duplica.
+ * Cada uno se arma y se guarda en su transacción, con la clase bloqueada y releída (casos de Fable del panel, 9): si el
+ * estudio la mueve a la vez, o el recordatorio ya sale con la hora nueva (o ya no toca), o se guarda antes que «Tu clase
+ * cambió de hora». Los dos se fechan con la hora real de la base al escribirse (`horaReal`): así su orden es el del
+ * candado y la regla que esconde el recordatorio de antes de mover la clase (`vigencia.ts`) no se equivoca.
  */
 export async function sendReminders(db: Db, now: Date): Promise<number> {
   const rules = await getBookingRules(db);
   const today = studioDate(now);
   let n = 0;
   for (const { b, c } of await dueReminders(db, now, rules)) {
-    if (await notifyStudent(db, b.studentId, notices.recordatorio(b.id, await classLabel(db, c), await reformerNumber(db, b.reformerId), c.localDate, today))) n++;
+    const puesto = await inBookingTx(db, async (tx) => {
+      await lockClass(tx, c.id);
+      const [vigente] = await dueReminders(tx, now, rules, b.id);
+      if (!vigente) return false;
+      const aviso = notices.recordatorio(b.id, await classLabel(tx, vigente.c), await reformerNumber(tx, vigente.b.reformerId), vigente.c.localDate, today);
+      return notifyStudent(tx, b.studentId, aviso, { horaReal: true });
+    });
+    if (puesto) n++;
   }
   return n;
 }

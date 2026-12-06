@@ -1,14 +1,17 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, classSession, creditMovement, student, teamMember } from '@/db/schema';
+import { auditLog, booking, classSession, creditMovement, student, studentHealth, studentNotification, teamMember } from '@/db/schema';
+import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
+import { moveBooking } from '@/lib/booking/move';
 import { grantPackage } from '@/lib/booking/packages';
 import { fueraDelPaquete, type PackageView } from '@/lib/booking/decide';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as reservas from '@/lib/equipo/reservas';
 import { buscarAlumnas, paraEquipo } from '@/lib/equipo/reservas';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, at, idDeAlumna, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, idDeAlumna, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 /** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
@@ -230,5 +233,107 @@ describe('solo en las clases que ve (revisión final, importante 2)', () => {
     const cambio = await cambiarPorAlumna(db, recepcion, { studentId: bea, bookingId: enOtra.bookingId, toClassId: suya }, NOW);
     expect(await estado(enOtra.bookingId)).toBe('cancelada');
     expect((await cancelarPorAlumna(db, recepcion, { studentId: bea, bookingId: cambio.bookingId, expected: 'a_tiempo' }, NOW)).kind).toBe('a_tiempo');
+  });
+});
+
+describe('lo que el equipo hace por una alumna deja rastro y le avisa (casos de Fable del panel, 2)', () => {
+  const avisosDe = async (id: string) => db.select().from(studentNotification).where(eq(studentNotification.studentId, id));
+  const bitacora = () => db.select().from(auditLog);
+  // `not valid`: los renglones de antes se quedan; solo falla uno nuevo.
+  const sinBitacora = () => db.execute(sql`alter table audit_log add constraint sin_bitacora check (false) not valid`);
+
+  it('reservar: queda en la bitácora con quién, qué alumna y qué clase', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW);
+    expect(await bitacora()).toMatchObject([
+      { actorId: recepcion.id, action: 'reserva.reservar', entity: 'reserva', entityId: r.bookingId, summary: 'Reservó a Ana Pérez en la clase del mié 25 nov · 8:00 AM' },
+    ]);
+  });
+
+  it('cancelar tarde: la alumna recibe «El estudio canceló tu reserva» con que sí se usó de su paquete, y queda en la bitácora', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW);
+    await cancelarPorAlumna(db, recepcion, { studentId: ana, bookingId: r.bookingId, expected: 'tarde' }, at('2026-11-25', '06:00'));
+    const aviso = (await avisosDe(ana)).find((n) => n.kind === 'reserva_cancelada');
+    expect(aviso).toMatchObject({
+      title: 'El estudio canceló tu reserva',
+      body: 'Mié 25 nov · 8:00 AM con Gaby. Ya era tarde para cancelarla, así que la clase sí se usó de tu paquete.',
+      href: '/mis-clases',
+      dedupeKey: `reserva-cancelada:${r.bookingId}`,
+    });
+    expect((await bitacora()).map((x) => x.summary)).toContain('Canceló tarde la reserva de Ana Pérez del mié 25 nov · 8:00 AM');
+    expect((await bitacora()).find((x) => x.action === 'reserva.cancelar')).toMatchObject({ actorId: recepcion.id, entity: 'reserva', entityId: r.bookingId });
+  });
+
+  it('cancelar a tiempo: la clase regresó a su paquete', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW);
+    await cancelarPorAlumna(db, recepcion, { studentId: ana, bookingId: r.bookingId, expected: 'a_tiempo' }, NOW);
+    expect((await avisosDe(ana)).find((n) => n.kind === 'reserva_cancelada')).toMatchObject({ body: 'Mié 25 nov · 8:00 AM con Gaby. La clase regresó a tu paquete.' });
+    expect((await bitacora()).map((x) => x.summary)).toContain('Canceló a tiempo la reserva de Ana Pérez del mié 25 nov · 8:00 AM');
+  });
+
+  it('con Ilimitado: a tiempo puede reservar otra ese día; tarde, cuenta como su clase de ese día', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const bea = await makeStudent(db, 'Bea');
+    await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'ilimitado' }, NOW);
+    const r1 = await reservarPorAlumna(db, recepcion, { studentId: bea, classId: cls }, NOW);
+    await cancelarPorAlumna(db, recepcion, { studentId: bea, bookingId: r1.bookingId, expected: 'a_tiempo' }, NOW);
+    const r2 = await reservarPorAlumna(db, recepcion, { studentId: bea, classId: cls }, NOW);
+    await cancelarPorAlumna(db, recepcion, { studentId: bea, bookingId: r2.bookingId, expected: 'tarde' }, at('2026-11-25', '06:00'));
+    const cuerpos = (await avisosDe(bea)).filter((n) => n.kind === 'reserva_cancelada').map((n) => n.body).sort();
+    expect(cuerpos).toEqual([
+      'Mié 25 nov · 8:00 AM con Gaby. Puedes reservar otra clase ese día.',
+      'Mié 25 nov · 8:00 AM con Gaby. Ya era tarde para cancelarla, así que cuenta como tu clase de ese día.',
+    ]);
+  });
+
+  it('cambiar: «El estudio cambió tu reserva» (no «Cambiaste tu reserva») y queda en la bitácora', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW);
+    const otra = await makeClass(db, studio, '2026-11-26', '18:00');
+    const c = await cambiarPorAlumna(db, recepcion, { studentId: ana, bookingId: r.bookingId, toClassId: otra }, NOW);
+    const aviso = (await avisosDe(ana)).find((n) => n.kind === 'reserva_cambiada');
+    expect(aviso).toMatchObject({ title: 'El estudio cambió tu reserva', body: `Jue 26 nov · 6:00 PM con Gaby · Reformer ${c.reformerNumber}` });
+    expect((await bitacora()).find((x) => x.action === 'reserva.cambiar')).toMatchObject({
+      actorId: recepcion.id,
+      entityId: c.bookingId,
+      summary: 'Cambió la reserva de Ana Pérez del mié 25 nov · 8:00 AM a la del jue 26 nov · 6:00 PM',
+    });
+  });
+
+  it('lo que hace la alumna sola sigue igual: sin aviso de cancelación, «Cambiaste tu reserva» y nada en la bitácora', async () => {
+    const r = await book(db, alumna(ana), { studentId: ana, classId: cls }, NOW);
+    const otra = await makeClass(db, studio, '2026-11-26', '18:00');
+    const c = await moveBooking(db, alumna(ana), { studentId: ana, bookingId: r.bookingId, toClassId: otra }, NOW);
+    await cancelBooking(db, alumna(ana), { studentId: ana, bookingId: c.bookingId }, NOW);
+    const avisos = await avisosDe(ana);
+    expect(avisos.filter((n) => n.kind === 'reserva_cancelada')).toEqual([]);
+    expect(avisos.find((n) => n.kind === 'reserva_cambiada')?.title).toBe('Cambiaste tu reserva');
+    expect(await bitacora()).toEqual([]);
+  });
+
+  it('nada de salud en la bitácora ni en los avisos', async () => {
+    await db.insert(studentHealth).values({ studentId: ana, hasInjury: true, injury: 'Rodilla operada', pregnant: true, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' });
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW);
+    const otra = await makeClass(db, studio, '2026-11-26', '18:00');
+    const c = await cambiarPorAlumna(db, recepcion, { studentId: ana, bookingId: r.bookingId, toClassId: otra }, NOW);
+    await cancelarPorAlumna(db, recepcion, { studentId: ana, bookingId: c.bookingId, expected: 'a_tiempo' }, NOW);
+    const todo = JSON.stringify([await bitacora(), await avisosDe(ana)]);
+    for (const dato of ['Rodilla', 'embaraz', 'Luis', '998 000 0000']) expect(todo).not.toContain(dato);
+  });
+
+  it('si no se puede escribir la bitácora, no se reserva, ni se cambia, ni se cancela, ni se avisa', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW);
+    const otra = await makeClass(db, studio, '2026-11-26', '18:00');
+    const antes = (await avisosDe(ana)).length;
+    await sinBitacora();
+    await expect(reservarPorAlumna(db, recepcion, { studentId: ana, classId: otra }, NOW)).rejects.toThrow();
+    await expect(cambiarPorAlumna(db, recepcion, { studentId: ana, bookingId: r.bookingId, toClassId: otra }, NOW)).rejects.toThrow();
+    await expect(cancelarPorAlumna(db, recepcion, { studentId: ana, bookingId: r.bookingId, expected: 'a_tiempo' }, NOW)).rejects.toThrow();
+    expect((await db.select().from(booking)).map((b) => [b.classId, b.status])).toEqual([[cls, 'reservada']]);
+    expect(await avisosDe(ana)).toHaveLength(antes);
   });
 });

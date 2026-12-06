@@ -5,9 +5,9 @@ import { getHealthMany } from '@/lib/alumna/health';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { clasesQuedan, saldoResumen } from '@/lib/alumna/saldo';
 import { loadPackages } from '@/lib/booking/core';
-import { HOLDING } from '@/lib/booking/decide';
+import { HOLDING, haySiguiente } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
-import { studioTime } from '@/lib/booking/time';
+import { studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isUuid } from '@/lib/validation';
@@ -25,7 +25,7 @@ export type ReservaEquipo = {
   alumna: { id: string; name: string; lastName: string };
   status: 'reservada' | 'tomada' | 'falta';
   attendance: 'llego' | 'falta' | null;
-  /** «sin clases»: después de esta no le queda ninguna clase vigente y no tiene Ilimitado; «vence ese día»: el paquete de esta reserva vence el día de la clase. */
+  /** «sin clases»: después de esta no le queda ninguna clase vigente y no tiene Ilimitado; «vence ese día»: el paquete de esta reserva vence el día de la clase y no tiene otro detrás. */
   marcas: { sinClases: boolean; venceEseDia: boolean };
   /** Solo en `claseParaEquipo`, solo con `acceso.salud` y solo si la alumna dio su permiso; si no, null. */
   salud: SaludParaEquipo | null;
@@ -79,6 +79,13 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
     const pkgs = paquetes.get(sid)!;
     return saldoResumen(pkgs, dia).kind !== 'ilimitado' && clasesQuedan(pkgs, dia) === 0;
   };
+  // «vence ese día»: el paquete de la reserva vence el día de la clase y no tiene otro detrás que le sirva (regla 1,
+  // `haySiguiente`, la misma que usa su app; casos de Fable del panel, 8): con otro detrás no hay nada que ofrecerle.
+  const hoy = studioDate(now);
+  const venceEseDia = (sid: string, packageId: string, dia: string) => {
+    const pkgs = paquetes.get(sid)!;
+    return pkgs.find((p) => p.id === packageId)?.expiresOn === dia && !haySiguiente(pkgs, packageId, hoy);
+  };
   // Lo de salud solo se lee de las alumnas de las clases donde esta persona lo puede ver (nunca en el día).
   const conSalud = new Set(detalle ? visibles.filter((x) => x.a.salud).map((x) => x.c.id) : []);
   const salud = conSalud.size > 0 ? await saludDe(db, reservas.filter((r) => conSalud.has(r.b.classId)).map((r) => r.s.id)) : new Map<string, SaludParaEquipo>();
@@ -100,7 +107,7 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
               attendance: r.b.attendance as ReservaEquipo['attendance'],
               marcas: {
                 sinClases: sinClases(r.s.id, c.localDate),
-                venceEseDia: paquetes.get(r.s.id)!.find((p) => p.id === r.b.packageId)?.expiresOn === c.localDate,
+                venceEseDia: venceEseDia(r.s.id, r.b.packageId, c.localDate),
               },
               salud: a.salud && conSalud.has(c.id) ? (salud.get(r.s.id) ?? null) : null,
             }

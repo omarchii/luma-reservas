@@ -185,6 +185,20 @@ describe('la lista de espera', () => {
     expect(await deliverableUntil(db, aviso('lugar_para_todas', key), NOW)).toEqual(at('2026-11-23', '17:45'));
     expect(await deliverableUntil(db, aviso('lugar_para_todas', key), at('2026-11-23', '17:45'))).toBeNull();
   });
+
+  it('«Se liberó un lugar» (para todas) armado antes de que el estudio moviera la clase no sale; el de después, sí (casos de Fable del panel, 9)', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const antes = `todas:${entryId}:${NOW.getTime()}`;
+    const movida = new Date(NOW.getTime() + 60_000);
+    await db.update(classSession).set({ startsAt: at('2026-11-23', '19:00'), movedAt: movida, movedFrom: at('2026-11-23', '18:00') }).where(eq(classSession.id, cls));
+    expect(await deliverableUntil(db, aviso('lugar_para_todas', antes), NOW)).toBeNull();
+    expect(await deliverableUntil(db, aviso('lugar_para_todas', `${antes}:r`), NOW)).toBeNull();
+    const despues = `todas:${entryId}:${movida.getTime() + 1000}`;
+    expect(await deliverableUntil(db, aviso('lugar_para_todas', despues), NOW)).toEqual(at('2026-11-23', '19:00'));
+    expect(await deliverableUntil(db, aviso('lugar_para_todas', `${despues}:r`), NOW)).toEqual(at('2026-11-23', '19:00'));
+  });
 });
 
 describe('los demás', () => {

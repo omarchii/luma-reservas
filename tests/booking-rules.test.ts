@@ -55,6 +55,18 @@ describe('reglas de reservas', () => {
     expect(await getBookingRules(db)).toEqual(DEFAULT_BOOKING_RULES);
   });
 
+  it('si un solo campo guardado no sirve, solo ese toma su valor de arranque (casos de Fable del panel, 21)', async () => {
+    const db = await createTestDb();
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { saludDiasAtras: 0, abreDias: 999, cancelarHoras: 8 } });
+    const r = await getBookingRules(db);
+    expect(r.saludDiasAtras).toBe(0);
+    expect(r.cancelarHoras).toBe(8);
+    expect(r.abreDias).toBe(7);
+    // Lo guardado que no es un objeto: todas las de arranque.
+    await db.update(setting).set({ value: [1, 2] }).where(eq(setting.key, BOOKING_RULES_KEY));
+    expect(await getBookingRules(db)).toEqual(DEFAULT_BOOKING_RULES);
+  });
+
   it('quien cambie las reglas que leyó no pisa las de arranque', async () => {
     const db = await createTestDb();
     const r = await getBookingRules(db);

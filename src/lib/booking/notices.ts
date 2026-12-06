@@ -8,6 +8,7 @@ export type NoticeKind =
   | 'lugar_para_todas'
   | 'tiempo_acabado'
   | 'clase_cancelada'
+  | 'reserva_cancelada'
   | 'clase_movida'
   | 'coach_cambiada'
   | 'espera_movida'
@@ -42,9 +43,10 @@ export const notices = {
     href: '/mis-clases',
     dedupeKey: `reserva:${bookingId}`,
   }),
-  reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date): Notice => ({
+  /** Con `porElEstudio`, la cambió el equipo desde el panel («Reservar por una alumna»; casos de Fable del panel, 2). */
+  reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date, porElEstudio = false): Notice => ({
     kind: 'reserva_cambiada',
-    title: 'Cambiaste tu reserva',
+    title: porElEstudio ? 'El estudio cambió tu reserva' : 'Cambiaste tu reserva',
     body: `${c.when} con ${c.coach} · Reformer ${reformerNumber}`,
     href: '/mis-clases',
     dedupeKey: `cambio:${bookingId}:${now.getTime()}`,
@@ -128,6 +130,29 @@ export const notices = {
     body: `${c.when} con ${c.coach}. La clase regresó a tu paquete.`,
     href: '/mis-clases',
     dedupeKey: `cancelada:${bookingId}`,
+  }),
+  /**
+   * El equipo canceló su reserva desde el panel («Reservar por una alumna»; casos de Fable del panel, 2). Dice si la clase
+   * regresó a su paquete o si, por ser tarde, sí se usó; con Ilimitado, lo de su día (`tardeGasta`: el ajuste
+   * `ilimitadoTardeGastaDia`). Una reserva se cancela una vez: la clave es la reserva, aparte de la de «El estudio canceló
+   * tu clase» (que puede llegar después, si el estudio cancela la clase y le regresa lo que le costó).
+   */
+  reservaCancelada: (bookingId: string, c: ClassLabel, kind: 'a_tiempo' | 'tarde', ilimitado: boolean, tardeGasta: boolean): Notice => ({
+    kind: 'reserva_cancelada',
+    title: 'El estudio canceló tu reserva',
+    body: `${c.when} con ${c.coach}. ${
+      kind === 'a_tiempo'
+        ? ilimitado
+          ? 'Puedes reservar otra clase ese día.'
+          : 'La clase regresó a tu paquete.'
+        : !ilimitado
+          ? 'Ya era tarde para cancelarla, así que la clase sí se usó de tu paquete.'
+          : tardeGasta
+            ? 'Ya era tarde para cancelarla, así que cuenta como tu clase de ese día.'
+            : 'Puedes reservar otra clase ese día.'
+    }`,
+    href: '/mis-clases',
+    dedupeKey: `reserva-cancelada:${bookingId}`,
   }),
   /**
    * El estudio canceló una clase que ella ya había cancelado tarde y se le regresó lo que le costó (regla 10, duda 3 de
