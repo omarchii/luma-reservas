@@ -1516,7 +1516,7 @@ export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classI
 
 **Files:** Create `src/lib/equipo/entrega.ts`; Create `tests/equipo-entrega.test.ts`
 
-- [ ] **Paso 1: prueba que falla.**
+- [x] **Paso 1: prueba que falla.**
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -1567,7 +1567,7 @@ describe('a quién le llegó el aviso de la clase cancelada', () => {
 });
 ```
 
-- [ ] **Paso 2:** falla. **Paso 3:** `src/lib/equipo/entrega.ts`:
+- [x] **Paso 2:** falla. **Paso 3:** `src/lib/equipo/entrega.ts`:
 
 ```ts
 import { and, eq, inArray } from 'drizzle-orm';
@@ -1621,7 +1621,8 @@ export async function entregaDeAvisos(db: DbOrTx, e: Equipo, input: { classId: s
 ```
 
 (El orden de la prueba con nombres «Llena 1…5» sale de `localeCompare`: ajustar la lista esperada si el nombre manda otro orden entre las «enviando».)
-- [ ] **Paso 4:** pasa; `tsc`; `lint`. **Paso 5:** commit «Panel: a quién le llegó el aviso de una clase».
+**Hecho el 2026-12-06, con un cambio:** un aviso entregado con los dos resultados vacíos es de antes de la migración 0019 y el plan del 2e-avisos (2B) dice que es «de antes de los envíos», no «no le llegó»; el código de arriba lo contaba como `no_le_llego`. Se suma el estado `de_antes` (va al final) y su prueba, más una de «solo esta clase y ese tipo» y otra de id que no existe.
+- [x] **Paso 4:** pasa; `tsc`; `lint`. **Paso 5:** commit «Panel: a quién le llegó el aviso de una clase».
 
 ### Tarea 10: Mover una clase (mismo día)
 
