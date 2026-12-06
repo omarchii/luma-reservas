@@ -617,10 +617,12 @@ import type { Db } from '@/db';
 import { teamMember } from '@/db/schema';
 import { comoEquipo, type Equipo } from '@/lib/equipo/acceso';
 import { DEFAULT_ROLE_TEMPLATES, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
+import { syncCatalog } from '@/lib/permissions/service';
 import { makeMember } from './db';
 
 /** Una persona del equipo con la plantilla de su rol (o los permisos dados); con `coachId`, ligada a esa ficha. */
 export async function makeEquipo(db: Db, role: RoleKey, opts: { coachId?: string; permissions?: PermissionKey[] } = {}): Promise<Equipo> {
+  await syncCatalog(db); // la tabla `permission` va vacía en la base de prueba y `user_permission` la exige (2.ª revisión)
   const m = await makeMember(db, { role, permissions: opts.permissions ?? [...DEFAULT_ROLE_TEMPLATES[role]] });
   if (opts.coachId) await db.update(teamMember).set({ userId: m.id }).where(eq(teamMember.id, opts.coachId));
   return comoEquipo(db, m);
@@ -648,7 +650,7 @@ beforeEach(async () => {
   const studio = await makeStudio(db);
   cls = await makeClass(db, studio, '2026-11-25', '08:00');
   llena = await fillClass(db, cls, at('2026-11-23', '10:00'));
-  equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach' })).id };
+  equipo = { kind: 'equipo', id: (await makeMember(db, { role: 'coach', permissions: [] })).id }; // sin permisos: no hace falta syncCatalog
 });
 const estado = async (id: string) => (await db.select().from(booking).where(eq(booking.id, id)))[0];
 
@@ -1095,7 +1097,7 @@ describe('el día para el equipo', () => {
 
   it('marca «sin clases» a quien no le queda ninguna después de esta, y «vence ese día»', async () => {
     const ana = await makeStudent(db, 'Ana');
-    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, at('2026-10-27', '10:00')); // 30 días: vence el 25 nov
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, at('2026-10-26', '10:00')); // empieza el 26 oct + 30 días (`addDays`): vence el 25 nov
     await book(db, alumna(ana), { studentId: ana, classId: nueve }, at('2026-11-24', '10:00'));
     const gerencia = await makeEquipo(db, 'duena');
     const [, n] = await diaParaEquipo(db, gerencia, '2026-11-25', NOW, { storage });
@@ -1188,7 +1190,24 @@ export async function getHealthMany(db: DbOrTx, studentIds: string[]): Promise<M
 }
 ```
 
-(Sumar `inArray` al import de `drizzle-orm`. `tests/alumna-health.test.ts` —o el que pruebe `getHealth`, `grep -rln "getHealth" tests`— sigue pasando sin cambios.) La prueba de la nota y la de salud buscan que **ningún otro archivo** lea `studentHealth`: sumar a `tests/equipo-dia.test.ts` un caso como el de la nota (recorrer `src/` y esperar que `studentHealth` solo aparezca en `src/lib/alumna/health.ts` y en `src/db/schema`; si hay otro de antes, como el borrado de cuenta, se anota en la lista de permitidos con su motivo).
+(Sumar `inArray` al import de `drizzle-orm`. `tests/alumna-health.test.ts` —o el que pruebe `getHealth`, `grep -rln "getHealth" tests`— sigue pasando sin cambios.) La prueba de la nota y la de salud buscan que **ningún otro archivo** lea `studentHealth`: sumar a `tests/equipo-dia.test.ts`:
+
+```ts
+describe('lo de salud tiene una sola lectura', () => {
+  const archivos = (dir: string): string[] =>
+    readdirSync(dir).flatMap((f) => {
+      const p = join(dir, f);
+      return statSync(p).isDirectory() ? archivos(p) : /\.(ts|tsx)$/.test(f) ? [p] : [];
+    });
+  it('solo src/lib/alumna/health.ts y el esquema nombran studentHealth', () => {
+    const raiz = join(__dirname, '..', 'src');
+    const con = archivos(raiz).filter((p) => /studentHealth|student_health/.test(readFileSync(p, 'utf8'))).map((p) => relative(raiz, p).replaceAll('\\', '/'));
+    expect(con.filter((p) => !p.startsWith('db/schema/') && p !== 'lib/alumna/health.ts')).toEqual([]);
+  });
+});
+```
+
+(imports `readdirSync`, `readFileSync`, `statSync` de `node:fs` y `join`, `relative` de `node:path`. Hoy solo la lee `health.ts`.)
 - [ ] **Paso 3:** `src/lib/equipo/dia.ts`. Pasos del armado (código completo):
 
 ```ts
@@ -1716,7 +1735,28 @@ describe('mover una clase', () => {
 });
 ```
 
-(Imports que suma la prueba: `setting`, `waitlistEntry` del esquema; `BOOKING_RULES_KEY`, `DEFAULT_BOOKING_RULES`; `joinWaitlist`; `loadCambio` de `@/lib/alumna/cambiar-clase`; `claseEstado` de `@/lib/alumna/mis-clases-vista`. `loadMisClases(db, studentId, now)` está confirmado. Las dos pruebas de la oferta dependen de que `cancelBooking` ofrezca el lugar por turnos a esa hora (por defecto `esperaDejaDeOfrecerMinutos` 60 y `esperaMinutosOferta` 30): si la oferta no se hace, revisar esas reglas en el `setting` de la prueba antes de tocar el código.) En `tests/avisos-canales.test.ts`, sumar `'clase_movida'`, `'coach_cambiada'` y `'espera_movida'` a la lista de «la tabla trae todos los tipos»; en `tests/avisos-vigencia.test.ts`, un caso por cada uno (sale mientras la reserva o la fila sigan en pie y hasta que empieza la clase; con la reserva cancelada o la fila cerrada, `null`).
+(Imports que suma la prueba: `setting`, `waitlistEntry` del esquema; `BOOKING_RULES_KEY`, `DEFAULT_BOOKING_RULES`; `joinWaitlist`; `loadCambio` de `@/lib/alumna/cambiar-clase`; `claseEstado` de `@/lib/alumna/mis-clases-vista`. `loadMisClases(db, studentId, now)` está confirmado. Las dos pruebas de la oferta dependen de que `cancelBooking` ofrezca el lugar por turnos a esa hora (por defecto `esperaDejaDeOfrecerMinutos` 60 y `esperaMinutosOferta` 30): si la oferta no se hace, revisar esas reglas en el `setting` de la prueba antes de tocar el código.) En `tests/avisos-canales.test.ts`, sumar `'clase_movida'`, `'coach_cambiada'` y `'espera_movida'` a la lista de «la tabla trae todos los tipos»; y en `tests/booking-class-move.test.ts` (ya tiene la clase llena):
+
+```ts
+  it('los avisos de la clase movida salen mientras la reserva o la fila sigan en pie, hasta que empieza', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    const ns = await db.select().from(studentNotification);
+    const movida = ns.find((n) => n.kind === 'clase_movida' && n.studentId === llena[0].studentId)!;
+    const fila = ns.find((n) => n.kind === 'espera_movida')!;
+    const now = at('2026-11-24', '11:00');
+    expect(await deliverableUntil(db, movida, now)).toEqual(at('2026-11-25', '09:00'));
+    expect(await deliverableUntil(db, fila, now)).toEqual(at('2026-11-25', '09:00'));
+    await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, now);
+    await leaveWaitlist(db, alumna(sofia), { studentId: sofia, entryId }, now);
+    expect(await deliverableUntil(db, movida, now)).toBeNull();
+    expect(await deliverableUntil(db, fila, now)).toBeNull();
+  });
+```
+
+(imports `deliverableUntil` de `@/lib/avisos/vigencia` y `leaveWaitlist`. `coach_cambiada` va en el mismo `case` que `clase_movida`.)
 - [ ] **Paso 2:** fallan.
 - [ ] **Paso 3: cancelar sin costo.** En `decide.ts`:
 
@@ -1850,6 +1890,8 @@ export async function moveClass(db: Db, actor: StudioActor, input: { classId: st
 (imports: `inArray`. Si la clase se movió más tarde y la reserva vuelve a estar abierta, los lugares libres los ofrece la vuelta del reloj, `ofrecerLugaresLibres`, como siempre.)
 
 (Choque de índice único: si a la vez otra cosa pone una clase a esa hora, `class_session_start_idx` lo impide y la transacción falla; está bien.)
+
+**Riesgo aceptado (2.ª revisión):** la revisión de choque no bloquea las demás clases del día; si a la vez se mueven dos clases a horas que se enciman sin empezar igual, las dos pasan. Con una sola Gerencia moviendo clases es muy raro; si pasa, se ve en el panel y se vuelve a mover. No se bloquean las clases del día para no cambiar el orden de candados de siempre.
 - [ ] **Paso 6: el permiso.** En `src/lib/equipo/clases.ts`:
 
 ```ts
@@ -1940,7 +1982,20 @@ export async function cambiarCoach(db: Db, e: Equipo, input: { classId: string; 
 }
 ```
 
-Y en `tests/equipo-clases.test.ts`, «cambiar la coach pide “Cambiar la coach de un día”: quien solo lo tiene a él cambia la coach y no puede cancelar; Recepción no».
+Y en `tests/equipo-clases.test.ts`:
+
+```ts
+  it('cambiar la coach pide «Cambiar la coach de un día»: con solo ese permiso cambia la coach y no cancela; Recepción no', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await expect(cambiarCoach(db, await makeEquipo(db, 'recepcion'), { classId: cls, coachId: mary.id }, NOW)).rejects.toThrow('No tienes permiso');
+    const soloCoach = await makeEquipo(db, 'duena', { permissions: ['clases.ver_todas', 'clases.coach'] });
+    await expect(cancelarClase(db, soloCoach, { classId: cls }, NOW)).rejects.toThrow('No tienes permiso');
+    expect((await cambiarCoach(db, soloCoach, { classId: cls, coachId: mary.id }, NOW)).notified).toBe(5);
+    expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.coach', summary: 'Cambió la coach de la clase del 25 nov a las 8:00 AM' });
+  });
+```
+
+(imports `teamMember`, `cambiarCoach`.)
 - [ ] **Paso 4:** pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: cambiar la coach de un día, con aviso».
 
 ### Tarea 12: Reservar, cambiar y cancelar por una alumna
@@ -2019,8 +2074,9 @@ const puede = (e: Equipo) => {
 };
 
 // Sin acentos ni mayúsculas, sin la extensión `unaccent` (no está en la base y sumarla sería otra migración).
-const CON = 'áéíóúüñàèìòù';
-const SIN = 'aeiouunaeiou';
+// Con mayúsculas: con la configuración «C» de la base, `lower()` no baja «Á» (2.ª revisión).
+const CON = 'áéíóúüñàèìòùÁÉÍÓÚÜÑÀÈÌÒÙ';
+const SIN = 'aeiouunaeiouaeiouunaeiou';
 const plano = (v: SQL) => sql`translate(lower(${v}), ${CON}, ${SIN})`;
 const planoJs = (v: string) => [...v.toLowerCase()].map((ch) => (CON.includes(ch) ? SIN[CON.indexOf(ch)] : ch)).join('');
 
@@ -2146,7 +2202,7 @@ export async function contarPausas(db: DbOrTx, e: Equipo) {
 /** «Aceptar» revisa otra vez lo que pudo cambiar (`resolveFreeze`); «No» lleva la nota para la alumna. */
 export async function contestarPausa(db: Db, e: Equipo, input: { requestId: string; accept: boolean; note?: string }, now: Date) {
   const actor = puede(e);
-  if (input.note && input.note.trim().length > NOTA_PAUSA_MAX) throw new UserFacingError(`Es muy larga. Usa hasta ${NOTA_PAUSA_MAX} letras.`, 'note');
+  if (input.note && [...input.note.trim()].length > NOTA_PAUSA_MAX) throw new UserFacingError(`Es muy larga. Usa hasta ${NOTA_PAUSA_MAX} letras.`, 'note');
   return resolveFreeze(db, actor, input, now);
 }
 ```
@@ -2298,7 +2354,8 @@ const SALUD: readonly PermissionKey[] = ['salud.ver_propias', 'salud.ver_todas']
 /**
  * Con qué permisos se lee el panel. En «Ver como» son los de la persona vista (para ver lo que ella ve), salvo lo de
  * salud: solo sale si la cuenta que entró tiene «Ver lo de salud en todas las clases» (decisión 7). Así nadie ve lo de
- * salud con permisos ajenos (revisión, bloquea 3).
+ * salud con permisos ajenos (revisión, bloquea 3). Con `salud.ver_todas` y sin `clases.ver_todas` en la cuenta real, ve lo de
+ * salud de las clases de la persona vista: cumple la decisión 7 tal como está escrita (2.ª revisión, menor 2).
  */
 export function permisosParaLeer(s: PanelSession): ReadonlySet<PermissionKey> {
   if (!s.viewed) return s.real.permissions;
@@ -2500,7 +2557,7 @@ export async function contestarPausaAction(input: { requestId: string; accept: b
 }
 ```
 
-- [ ] **Paso 7:** `P test tests/equipo-acciones.test.ts tests/action-result-keys.test.ts` → pasan; `tsc`; `lint`; `P build` (que compilan como acciones de servidor; si `action-result-keys` revisa que toda acción use `runAction`/`runReadAction`, sumar `runEquipoAction`/`runEquipoRead` a lo que acepta y anotarlo).
+- [ ] **Paso 7:** `P test tests/equipo-acciones.test.ts tests/action-result-keys.test.ts` → pasan; `tsc`; `lint`; `P build` (que compilan como acciones de servidor).
 - [ ] **Paso 8:** commit «Panel: acciones de servidor de clases y pausas (sin páginas); en "Ver como" lo de salud solo con permiso propio».
 
 ### Tarea 15: Postgres real y lo que se encima
@@ -2522,7 +2579,7 @@ export async function contestarPausaAction(input: { requestId: string; accept: b
 - [ ] `git log --format=%B reservas-2..HEAD | grep -ci claude` → 0.
 - [ ] Revisión final de la rama en agente aparte (Opus, high) contra este plan; si el usuario lo aprueba, casos para romper con Fable en agente aparte (permisos, salud y lo que se encima).
 - [ ] Anotar en este plan «Avance de la ejecución» (commits por tarea, lo que cambió, pruebas) y en `luma\RUTA-EJECUCION-2.md` el avance del carril del panel. Actualizar la memoria `luma-permisos` con los doce permisos, sus claves y plantillas (tabla de «Decisiones aprobadas»).
-- [ ] **No unir a `reservas-2` ni subir:** decirle al usuario que está listo y esperar su OK. Antes de llegar a `main`, la migración 0021 y el reparto de permisos corren en el despliegue (`db:migrate` y `db:seed`).
+- [ ] **No unir a `reservas-2` ni subir:** decirle al usuario que está listo y esperar su OK. Antes de llegar a `main`: la migración 0021 y el reparto de permisos corren en el despliegue con `pnpm release` (`scripts/release.ts`).
 
 ## Revisión propia contra lo pedido
 
