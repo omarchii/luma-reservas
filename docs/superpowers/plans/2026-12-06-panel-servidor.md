@@ -10,6 +10,8 @@
 
 **Escrito el 2026-12-06** en la rama `reservas-panel-servidor` (worktree `luma\.worktrees\r-panel-servidor`), salida de `reservas-2` en `585e504`. Puerto de navegador: `E2E_PORT=3105`.
 
+**Corregido el 2026-12-06** con la revisión (`luma\research\revisiones\plan-panel-servidor-2026-12-06.md`: 4 que bloquean, 8 que conviene arreglar, 5 menores) y las respuestas del usuario a las 15 preguntas («todo como recomiendas»). Cuatro hallazgos más, del código: Railway corre `scripts/release.ts` y no `db:seed` (el reparto va en los dos); `getHealth` es la única lectura de `student_health` (el panel pasa por ahí); `unaccent` no existe en la base (se busca con `translate`); y el arreglo 6 de la revisión no cerraba el hueco de salud (lo de salud se parte en dos permisos).
+
 **Fuentes de lo decidido:** `luma\RUTA-EJECUCION-2.md` («El carril del panel»); memoria `luma-permisos` (plantillas del 2026-11-25 y el cambio del 2026-11-26); `research\diseno-ui-ux\reservas-panel-equipo\respuestas\2026-11-25-antes-de-construir.md` (mover una clase, objeción 3 de pasar lista); `research\diseno-ui-ux\panel-reservas-2026-12-05\ELECCION-LINEA.md` (D-30: quién marca la lista y cuándo corrige Gerencia, qué hace «Cerrar este día»); spec 2A (`docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`), reglas 9 y 10, secciones 7 y 8.
 
 ---
@@ -20,14 +22,14 @@
 
 | Pieza | Qué decide el servidor |
 |---|---|
-| Permisos | Nueve permisos nuevos, sus textos y sus plantillas de arranque (tarea 1). |
+| Permisos | Doce permisos nuevos, sus textos y sus plantillas de arranque (tarea 1), repartidos una vez a las cuentas que ya existen (tarea 2). |
 | El día y una clase | Qué clases ve cada quien, quién viene y en qué reformer, marcas «sin clases» y «vence ese día», lo de salud solo a quien puede, la fila de espera, la nota (tarea 7). |
 | Pasar lista | La coach de la clase marca «Llegó» o «Falta»; Gerencia corrige cuando terminó; Recepción solo ve. Sin marcar cuenta como tomada (tareas 4 y 5). |
 | Nota de la clase | Corta (140), solo para el equipo; nunca llega a la alumna, con prueba (tarea 6). |
 | Pausas | Listar y contestar con su permiso (tarea 13; el servidor de la 2A ya resuelve). |
 | Cancelar una clase y cerrar un día | Con permiso y bitácora; cerrar un día cancela, en una sola transacción, las clases de ese día que aún no empiezan (tarea 8). |
 | A quién no le llegó | Por clase: a quién le llegó el aviso, a quién no y a quién todavía se le está mandando, con su teléfono (tarea 9). |
-| Mover una clase | Las reservas se quedan, se avisa a cada alumna y puede cancelar sin costo aunque falten menos de 6 horas (tarea 10). |
+| Mover una clase | Las reservas se quedan, se avisa a cada alumna y a la fila de espera, y quien ya tenía lugar puede cancelar sin costo aunque falten menos de 6 horas (tarea 10). |
 | Cambiar la coach de un día | Cambia esa clase y se avisa (tarea 11). |
 | Reservar por una alumna | Buscarla y reservar, cambiar o cancelar por ella con las reglas de siempre (tarea 12). |
 
@@ -35,15 +37,40 @@
 
 **NAV_ITEMS:** este plan no agrega renglones al menú: un renglón sin página da 404 y el buscador lo ofrecería. El plan de pantallas sumará, en `src/components/shell/nav-items.ts`, `Clases` (`/panel/clases`, `anyOf: ['clases.ver_todas', 'clases.ver_propias']`; para la coach se lee «Mis clases», D-30) en un grupo nuevo del día a día, y las pausas viven en «Te esperan» del Inicio (bloque 4), sin renglón propio. `anyOf` alcanza porque **ver sus clases es un permiso** (`clases.ver_propias`), no algo implícito por ser coach.
 
-## Decisiones de este plan que el usuario confirma al revisarlo
+## Decisiones aprobadas por el usuario (2026-12-06, «todo como recomiendas»)
 
 1. **Migración `0021_panel-servidor`** (tarea 3): `booking.attendance`, `attendance_at`, `attendance_by`; `class_session.staff_note`, `staff_note_at`, `staff_note_by`, `moved_at`, `moved_from`. Solo agrega columnas que pueden ir vacías; no toca datos.
 2. **Pasar lista no cambia el estado de la reserva antes de que termine la clase.** «Llegó» y «Falta» se guardan aparte (`attendance`); al cerrar la clase el reloj pasa la falta a `falta` y todo lo demás a `tomada` (regla 9 intacta: sin marcar, tomada). Así ninguna pantalla de la alumna cambia. Después del cierre, una corrección cambia también el estado.
-3. **Cuándo marca la coach:** desde `listaAbreMinutos` antes de empezar (30 de arranque, un ajuste nuevo de `reglasReservas`, editable en Políticas con el bloque 3) hasta que acaba ese día de Cancún. Después, solo quien tenga «Corregir una lista», y solo con la clase terminada.
+3. **Cuándo marca la coach:** desde `listaAbreMinutos` antes de empezar (30 de arranque, un ajuste nuevo de `reglasReservas`, editable en Políticas con el bloque 3) hasta que acaba ese día de Cancún (así la coach corrige su lista el mismo día: queda resuelto el supuesto de la memoria `luma-permisos`). Después, solo quien tenga «Corregir una lista», y solo con la clase terminada.
 4. **Mover una clase es dentro del mismo día.** Cambiar de día afectaría el tope del Ilimitado, las pausas y la vigencia de cada paquete; para otro día se cancela y las alumnas reservan otra vez.
-5. **Avisos nuevos a la alumna** (textos propuestos, se pueden cambiar): «Tu clase cambió de hora» (por correo siempre y por la app, como «El estudio canceló tu clase») y «Cambió tu coach» (por la app; por correo solo si no le llegó).
-6. **Repartir los permisos nuevos a las cuentas que ya existen** (tarea 2): una sola vez, a cada cuenta los que su plantilla de rol ya trae, y a Soporte todos. Sin esto, en producción nadie podría usar lo nuevo hasta que Gerencia marque casilla por casilla. La regla «cambiar una plantilla no toca a las cuentas creadas» sigue igual: esto no cambia una plantilla, reparte permisos que no existían.
-7. **Lo de salud** lo ve quien tenga «Ver lo de salud» en las clases que puede ver (Gerencia, todas; la coach, las suyas) y solo si la alumna dio su permiso; el contacto de emergencia también. Nunca va a la bitácora ni al registro del servidor.
+5. **Avisos nuevos a la alumna:** «Tu clase cambió de hora» (por correo siempre y por la app, como «El estudio canceló tu clase»), «Cambió tu coach» (por la app; por correo solo si no le llegó) y, para la fila de espera, «Cambió la hora de la clase» (por la app; correo de respaldo). Textos en la tarea 10 y la 11.
+6. **Repartir los permisos nuevos a las cuentas que ya existen** (tarea 2): una sola vez, a cada cuenta los que su plantilla de rol ya trae, y a Soporte todos menos los de salud. Corre en el despliegue (`scripts/release.ts`) y en `db:seed`. La regla «cambiar una plantilla no toca a las cuentas creadas» sigue igual: esto no cambia una plantilla, reparte permisos que no existían.
+7. **Lo de salud:** Gerencia en todas las clases y la coach solo en las suyas; Recepción nunca. Lesión y embarazo, solo si la alumna dio su permiso (`getHealth` los vacía si lo retiró). **El contacto de emergencia sí se enseña aunque haya retirado el permiso** (no es dato de salud y sirve en una emergencia). Para que lo que firma la alumna se cumpla aunque Gerencia marque otras casillas, son **dos permisos**: «Ver lo de salud en sus clases» (`salud.ver_propias`) y «Ver lo de salud en todas las clases» (`salud.ver_todas`); con uno solo, una coach a la que se le diera «Ver todas las clases» vería la salud de todas (el arreglo 6 de la revisión no lo cerraba). En «Ver como», lo de salud solo sale si la cuenta que entró tiene «Ver lo de salud en todas las clases». Nunca va a la bitácora, al registro del servidor ni a un error.
+8. **Nota de la clase:** la escriben Gerencia, Recepción y la coach de esa clase (las mismas que la ven). Es una sola por clase: quien guarda al último la reemplaza.
+9. **«Cambiar una clase» son tres permisos:** «Cancelar una clase o cerrar un día» (`clases.cancelar`), «Mover una clase» (`clases.mover`) y «Cambiar la coach de un día» (`clases.coach`). Gerencia trae los tres.
+10. **«A quién no le llegó el aviso»** lo ven Gerencia y Recepción (quien tenga alguno de los tres de arriba o «Reservar por una alumna»); la coach no.
+11. **Soporte** recibe todos los permisos nuevos menos los dos de salud.
+12. **Gerencia trae «Pasar lista en sus clases».** Solo sirve en las clases que da ella (ficha ligada a su cuenta); a la que no da clases no le cambia nada.
+13. **Nota al contestar «No» a una pausa:** hasta 280 letras.
+14. **Bitácora:** pasar lista no va; sí va toda corrección: la de Gerencia y la de la coach cuando la clase ya cerró (ya le quitó o le regresó la clase a la alumna).
+15. **Mover una clase avisa también a la fila de espera.** Si alguien tenía un lugar ofrecido y con la hora nueva la reserva ya quedó cerrada, vuelve a esperar con su turno, sin «Se acabó el tiempo» (misma regla que el reformer que sale de uso). Si no, su oferta no pasa del nuevo cierre.
+
+**Los doce permisos y sus plantillas de arranque:**
+
+| Clave | Nombre | Gerencia | Recepción | Coach | Soporte |
+|---|---|---|---|---|---|
+| `clases.ver_todas` | Ver todas las clases | sí | sí | no | sí |
+| `clases.ver_propias` | Ver sus clases | no | no | sí | sí |
+| `lista.pasar` | Pasar lista en sus clases | sí | no | sí | sí |
+| `lista.corregir` | Corregir una lista | sí | no | no | sí |
+| `salud.ver_propias` | Ver lo de salud en sus clases | no | no | sí | **no** |
+| `salud.ver_todas` | Ver lo de salud en todas las clases | sí | no | no | **no** |
+| `clases.nota` | Escribir la nota de la clase | sí | sí | sí | sí |
+| `reservas.alumnas` | Reservar por una alumna | sí | sí | no | sí |
+| `pausas.contestar` | Contestar pausas | sí | sí | no | sí |
+| `clases.cancelar` | Cancelar una clase o cerrar un día | sí | no | no | sí |
+| `clases.mover` | Mover una clase | sí | no | no | sí |
+| `clases.coach` | Cambiar la coach de un día | sí | no | no | sí |
 
 ---
 
@@ -79,7 +106,12 @@
 | `CHANNELS`, `ICONOS`, `deliverableUntil` (casos) | `src/lib/avisos/canales.ts`, `bandeja-vista.ts`, `vigencia.ts` | `grep -n "clase_cancelada" src/lib/avisos/*.ts` |
 | `coachViews` | `src/lib/alumna/horario.ts` | `grep -n "export async function coachViews" src/lib/alumna/horario.ts` |
 | `clasesQuedan`, `saldoResumen` | `src/lib/alumna/saldo.ts` | `grep -n "^export function" src/lib/alumna/saldo.ts` |
-| `getHealth` | `src/lib/alumna/health.ts` | `grep -n "export async function getHealth" src/lib/alumna/health.ts` |
+| `getHealth` (confirmado: `getHealth(db, studentId)`, l. 71; la única lectura de `student_health`) | `src/lib/alumna/health.ts` | `grep -n "export async function getHealth" src/lib/alumna/health.ts` |
+| `loadMisClases` (confirmado: `loadMisClases(db, studentId, now)`, l. 98), `loadClase`, `loadEspera`, `loadHorario`, `listInbox` | `src/lib/alumna/mis-clases.ts`, `clase.ts`, `espera.ts`, `horario.ts`, `src/lib/avisos/bandeja.ts` | `grep -n "^export async function" src/lib/alumna/mis-clases.ts src/lib/alumna/clase.ts src/lib/alumna/espera.ts src/lib/alumna/horario.ts src/lib/avisos/bandeja.ts` |
+| `EmailMode` con `'respaldo'` (confirmado: `'siempre' \| 'respaldo' \| 'no'`) | `src/lib/avisos/canales.ts` | `grep -n "EmailMode" src/lib/avisos/canales.ts` |
+| `finOferta`, `bookingWindow`, `HOLDING` | `src/lib/booking/decide.ts` | `grep -n "export function finOferta\|export const HOLDING" src/lib/booking/decide.ts` |
+| `toActionError`, `requirePanelSession` | `src/lib/action-result.ts`, `src/lib/session.ts` | `grep -n "export" src/lib/action-result.ts src/lib/session.ts` |
+| Lo que corre Railway antes de desplegar (confirmado: `pnpm release` → `scripts/release.ts`, **no** `db:seed`) | `scripts/release.ts`, `README.md` («Pre-deploy command») | `grep -n "syncCatalog" scripts/release.ts scripts/seed.ts` |
 | `runAction`, `runReadAction`; `obj`, `str`, `strOrNull` | `src/lib/action-result.ts`, `src/lib/action-input.ts` | `grep -n "^export" src/lib/action-result.ts src/lib/action-input.ts` |
 | `logAudit` | `src/lib/audit.ts` | `grep -n "export async function logAudit" src/lib/audit.ts` |
 | Ayudantes de prueba | `tests/helpers/booking.ts`, `tests/helpers/db.ts`, `tests/pg/*.ts` | `grep -n "^export" tests/helpers/booking.ts tests/helpers/db.ts tests/pg/helpers.ts tests/pg/overlap.ts` |
@@ -91,9 +123,11 @@
 
 | Archivo | Qué hace |
 |---|---|
-| `src/lib/permissions/catalog.ts` (cambia) | Los nueve permisos y sus plantillas. |
+| `src/lib/permissions/catalog.ts` (cambia) | Los doce permisos y sus plantillas. |
 | `src/lib/permissions/reparto.ts` (nuevo) | Reparte una vez los permisos nuevos a las cuentas que ya existen. |
-| `scripts/seed.ts` (cambia) | Llama al reparto después de `syncCatalog`. |
+| `scripts/release.ts`, `scripts/seed.ts` (cambian) | Llaman al reparto después de `syncCatalog` (Railway corre `release`; en local, `db:seed`). |
+| `src/lib/alumna/health.ts` (cambia) | `getHealthMany`: la misma lectura que `getHealth`, para varias alumnas. |
+| `src/lib/booking/book.ts`, `src/lib/alumna/clase.ts`, `espera.ts` (cambian) | Las lecturas de la alumna toman columnas elegidas de la clase, nunca la nota. |
 | `src/db/schema/booking.ts` (cambia), `drizzle/0021_panel-servidor.sql` (nuevo) | Columnas de lista, nota y clase movida. |
 | `src/lib/booking/rules.ts` (cambia) | `listaAbreMinutos`. |
 | `src/lib/booking/attendance.ts` (nuevo) | `markAttendance` y `revisarMetas`. |
@@ -103,13 +137,14 @@
 | `src/lib/booking/decide.ts`, `cancel.ts`, `move.ts`, `src/lib/alumna/cambiar-clase.ts`, `mis-clases.ts` (cambian) | Cancelar sin costo una clase que el estudio movió. |
 | `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts`, `bandeja-vista.ts`, `vigencia.ts` (cambian) | Los dos avisos nuevos. |
 | `src/lib/equipo/acceso.ts` | `Equipo`, `comoEquipo`, `acceso` (quién puede qué en una clase). |
+| `src/lib/equipo/sesion.ts` | `permisosParaLeer` (lo de salud en «Ver como»), `runEquipoRead`, `runEquipoAction`. |
 | `src/lib/equipo/dia.ts` | `diaParaEquipo`, `claseParaEquipo`. |
 | `src/lib/equipo/lista.ts`, `nota.ts`, `clases.ts`, `entrega.ts`, `reservas.ts`, `pausas.ts` | Lo que hace el equipo, con su permiso y su bitácora. |
 | `src/app/panel/clases/actions.ts`, `src/app/panel/pausas/actions.ts` | Acciones de servidor (sin páginas). |
 
 ---
 
-### Tarea 1: Los nueve permisos
+### Tarea 1: Los doce permisos
 
 **Files:** Modify `src/lib/permissions/catalog.ts`; Modify `tests/permissions.test.ts:37-38`; Create `tests/permisos-reservas.test.ts`
 
@@ -119,16 +154,19 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, isPermissionKey, type PermissionKey, type RoleKey } from '@/lib/permissions/catalog';
 
-export const NUEVOS = [
+const NUEVOS = [
   'clases.ver_todas',
   'clases.ver_propias',
   'lista.pasar',
   'lista.corregir',
-  'salud.ver',
+  'salud.ver_propias',
+  'salud.ver_todas',
   'clases.nota',
   'reservas.alumnas',
   'pausas.contestar',
-  'clases.cambiar',
+  'clases.cancelar',
+  'clases.mover',
+  'clases.coach',
 ] as const;
 
 describe('permisos del panel de reservas', () => {
@@ -141,28 +179,35 @@ describe('permisos del panel de reservas', () => {
     }
   });
 
-  it('las plantillas de arranque son las aprobadas (memoria luma-permisos, 2026-11-25 y 2026-11-26)', () => {
+  it('las plantillas de arranque son las aprobadas (2026-12-06, decisiones 7 a 12)', () => {
     const tiene = (rol: RoleKey) => NUEVOS.filter((k) => (DEFAULT_ROLE_TEMPLATES[rol] as readonly PermissionKey[]).includes(k));
-    expect(tiene('duena')).toEqual(['clases.ver_todas', 'lista.corregir', 'salud.ver', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'clases.cambiar']);
+    expect(tiene('duena')).toEqual([
+      'clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar',
+      'clases.cancelar', 'clases.mover', 'clases.coach',
+    ]);
     expect(tiene('recepcion')).toEqual(['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar']);
-    expect(tiene('coach')).toEqual(['clases.ver_propias', 'lista.pasar', 'salud.ver', 'clases.nota']);
+    expect(tiene('coach')).toEqual(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota']);
   });
 });
 ```
 
+(`tiene` respeta el orden de `NUEVOS`, que es el del catálogo.)
 - [ ] **Paso 2:** `P test tests/permisos-reservas.test.ts` → falla (`isPermissionKey('clases.ver_todas')` es false).
-- [ ] **Paso 3: el catálogo.** En `PERMISSION_CATALOG`, después de `web.publicar`:
+- [ ] **Paso 3: el catálogo.** En `PERMISSION_CATALOG`, después de `web.publicar`, en este orden:
 
 ```ts
   { key: 'clases.ver_todas', label: 'Ver todas las clases', description: 'Las clases de cada día, quién viene y en qué reformer.' },
   { key: 'clases.ver_propias', label: 'Ver sus clases', description: 'Las clases que da: quién viene y en qué reformer.' },
-  { key: 'lista.pasar', label: 'Pasar lista en sus clases', description: 'Marca quién llegó a las clases que da, el mismo día.' },
+  { key: 'lista.pasar', label: 'Pasar lista en sus clases', description: 'Marca quién llegó a las clases que da, ese mismo día.' },
   { key: 'lista.corregir', label: 'Corregir una lista', description: 'Cambia quién llegó en una clase que ya terminó.' },
-  { key: 'salud.ver', label: 'Ver lo de salud', description: 'Lesión, embarazo y contacto de emergencia de las alumnas de las clases que ve, si ellas dieron su permiso.' },
-  { key: 'clases.nota', label: 'Escribir la nota de la clase', description: 'Una nota corta para el equipo. Las alumnas nunca la ven.' },
-  { key: 'reservas.alumnas', label: 'Reservar por una alumna', description: 'Reserva, cambia o cancela la clase de una alumna.' },
+  { key: 'salud.ver_propias', label: 'Ver lo de salud en sus clases', description: 'Lesión, embarazo y contacto de emergencia de las alumnas de las clases que da. Lesión y embarazo, solo si ellas dieron su permiso.' },
+  { key: 'salud.ver_todas', label: 'Ver lo de salud en todas las clases', description: 'Lesión, embarazo y contacto de emergencia de las alumnas de cualquier clase que vea. Lesión y embarazo, solo si ellas dieron su permiso.' },
+  { key: 'clases.nota', label: 'Escribir la nota de la clase', description: 'Una nota corta para el equipo en las clases que ve. Las alumnas nunca la ven.' },
+  { key: 'reservas.alumnas', label: 'Reservar por una alumna', description: 'Busca a una alumna y reserva, cambia o cancela su clase.' },
   { key: 'pausas.contestar', label: 'Contestar pausas', description: 'Acepta o no las solicitudes de pausa de las alumnas.' },
-  { key: 'clases.cambiar', label: 'Cambiar una clase', description: 'Cancela o mueve una clase, cambia su coach o cierra un día.' },
+  { key: 'clases.cancelar', label: 'Cancelar una clase o cerrar un día', description: 'Cancela una clase o todas las de un día; a cada alumna se le regresa su clase y se le avisa.' },
+  { key: 'clases.mover', label: 'Mover una clase', description: 'Cambia la hora de una clase dentro del mismo día; se les avisa a las alumnas.' },
+  { key: 'clases.coach', label: 'Cambiar la coach de un día', description: 'Pone a otra coach en una clase; se les avisa a las alumnas.' },
 ```
 
 Y las plantillas:
@@ -171,27 +216,29 @@ Y las plantillas:
 export const DEFAULT_ROLE_TEMPLATES: Record<RoleKey, readonly PermissionKey[]> = {
   duena: [
     'estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar',
-    'clases.ver_todas', 'lista.corregir', 'salud.ver', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'clases.cambiar',
+    'clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar',
+    'clases.cancelar', 'clases.mover', 'clases.coach',
   ],
   recepcion: ['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar'],
-  coach: ['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver', 'clases.nota'],
+  coach: ['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'],
 };
 ```
 
+(Antes de escribir, `grep -n "DEFAULT_ROLE_TEMPLATES" -A8 src/lib/permissions/catalog.ts`: si la plantilla de `duena` de la rama trae otros permisos de antes, se quedan y solo se suman los nuevos.)
 - [ ] **Paso 4: pruebas que cambian.** En `tests/permissions.test.ts` («carga las plantillas por defecto»):
 
 ```ts
-    expect(await getRoleTemplate(db, 'coach')).toEqual(['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver', 'clases.nota']);
+    expect(await getRoleTemplate(db, 'coach')).toEqual(['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota']);
     expect(await getRoleTemplate(db, 'recepcion')).toEqual(['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar']);
 ```
 
-Buscar otras que fijen la lista vieja: `grep -rn "\['perfil.proponer'\]\|toEqual(\[\])" tests | grep -i "plantilla\|template\|permis"`; corregir cada una con la lista nueva y anotarlo en el commit. `tests/nav.test.ts` no cambia (el menú no usa estos permisos).
+(`getRoleTemplate` ordena por catálogo: `perfil.proponer` va antes de los nuevos.) Buscar otras que fijen la lista vieja: `grep -rn "\['perfil.proponer'\]\|toEqual(\[\])" tests | grep -i "plantilla\|template\|permis"`; corregir cada una con la lista nueva y anotarlo en el commit. `tests/nav.test.ts` no cambia (el menú no usa estos permisos). En `README.md`, «Permisos», cambiar la frase de las plantillas por defecto (coach y recepción ya traen los de reservas).
 - [ ] **Paso 5:** `P test tests/permisos-reservas.test.ts tests/permissions.test.ts tests/nav.test.ts tests/accounts.test.ts` → pasan; `P exec tsc --noEmit`.
-- [ ] **Paso 6:** commit «Panel: nueve permisos de reservas y sus plantillas de arranque».
+- [ ] **Paso 6:** commit «Panel: doce permisos de reservas y sus plantillas de arranque».
 
 ### Tarea 2: Repartir los permisos nuevos a las cuentas que ya existen
 
-**Files:** Create `src/lib/permissions/reparto.ts`; Modify `src/lib/system-state.ts` (`StateKey`); Modify `scripts/seed.ts`; Create `tests/permisos-reparto.test.ts`
+**Files:** Create `src/lib/permissions/reparto.ts`; Modify `src/lib/system-state.ts` (`StateKey`); Modify `scripts/release.ts`, `scripts/seed.ts`; Create `tests/permisos-reparto.test.ts`
 
 - [ ] **Paso 1: prueba que falla.**
 
@@ -211,17 +258,19 @@ beforeEach(async () => {
 });
 
 describe('reparto de los permisos de reservas', () => {
-  it('da a cada cuenta los nuevos de su plantilla, a Soporte todos, y una sola vez', async () => {
+  it('da a cada cuenta los nuevos de su plantilla, a Soporte todos menos salud, y una sola vez', async () => {
     const coach = await makeMember(db, { role: 'coach', permissions: ['perfil.proponer'] });
     const recepcion = await makeMember(db, { role: 'recepcion', permissions: [] });
     const gerencia = await makeMember(db, { role: 'duena', permissions: ['cuentas.gestionar'] });
     const soporte = await makeMember(db, { role: 'duena', permissions: [], support: true });
     await repartirPermisosNuevos(db, LOTE_RESERVAS);
-    expect([...(await getUserPermissions(db, coach.id))].sort()).toEqual(['clases.nota', 'clases.ver_propias', 'lista.pasar', 'perfil.proponer', 'salud.ver']);
+    expect([...(await getUserPermissions(db, coach.id))].sort()).toEqual(['clases.nota', 'clases.ver_propias', 'lista.pasar', 'perfil.proponer', 'salud.ver_propias']);
     expect([...(await getUserPermissions(db, recepcion.id))].sort()).toEqual(['clases.nota', 'clases.ver_todas', 'pausas.contestar', 'reservas.alumnas']);
-    expect(await getUserPermissions(db, gerencia.id)).toContain('clases.cambiar');
-    expect((await getUserPermissions(db, gerencia.id)).has('estudio.editar')).toBe(false); // solo los nuevos
-    expect([...(await getUserPermissions(db, soporte.id))]).toEqual(expect.arrayContaining([...LOTE_RESERVAS.keys]));
+    const g = await getUserPermissions(db, gerencia.id);
+    expect(['clases.cancelar', 'clases.mover', 'clases.coach', 'lista.pasar', 'salud.ver_todas'].every((k) => g.has(k as never))).toBe(true);
+    expect(g.has('estudio.editar')).toBe(false); // solo los nuevos
+    const s = await getUserPermissions(db, soporte.id);
+    expect(LOTE_RESERVAS.keys.filter((k) => !s.has(k)).sort()).toEqual(['salud.ver_propias', 'salud.ver_todas']);
     // Una segunda vez no hace nada, aunque Gerencia le haya quitado uno.
     await db.delete(userPermission).where(eq(userPermission.userId, recepcion.id));
     expect(await repartirPermisosNuevos(db, LOTE_RESERVAS)).toBe(0);
@@ -249,16 +298,26 @@ import { getAllRoleTemplates } from './service';
 
 export type Lote = { key: StateKey; keys: readonly PermissionKey[] };
 
+/**
+ * Lo de salud no va a Soporte (decisión del 2026-12-06): el permiso que firma la alumna dice que lo ven su coach y
+ * Gerencia. Como nadie del estudio puede editar a Soporte, así se queda.
+ */
+export const SALUD: readonly PermissionKey[] = ['salud.ver_propias', 'salud.ver_todas'];
+
 /** Los permisos del panel de reservas (plan del 2026-12-06). */
 export const LOTE_RESERVAS: Lote = {
   key: 'permisos.reparto.reservas-panel',
-  keys: ['clases.ver_todas', 'clases.ver_propias', 'lista.pasar', 'lista.corregir', 'salud.ver', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'clases.cambiar'],
+  keys: [
+    'clases.ver_todas', 'clases.ver_propias', 'lista.pasar', 'lista.corregir', 'salud.ver_propias', 'salud.ver_todas',
+    'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'clases.cancelar', 'clases.mover', 'clases.coach',
+  ],
 };
 
 /**
  * Una sola vez por lote: a cada cuenta del equipo que ya existía le da los permisos del lote que trae la plantilla
- * guardada de su rol; a Soporte, todos. No cambia ninguna plantilla ni toca permisos de antes. Las cuentas que se crean
- * después reciben su plantilla al crearse. Correr después de `syncCatalog` (que ya sumó los nuevos a las plantillas).
+ * guardada de su rol; a Soporte, todos menos los de salud. No cambia ninguna plantilla ni toca permisos de antes. Las
+ * cuentas que se crean después reciben su plantilla al crearse. Correr después de `syncCatalog` (que ya sumó los nuevos a
+ * las plantillas). Lo llaman `scripts/release.ts` (Railway, antes de cada despliegue) y `scripts/seed.ts` (local).
  */
 export async function repartirPermisosNuevos(db: DbOrTx, lote: Lote): Promise<number> {
   return db.transaction(async (tx) => {
@@ -268,7 +327,7 @@ export async function repartirPermisosNuevos(db: DbOrTx, lote: Lote): Promise<nu
     let dados = 0;
     for (const c of cuentas) {
       const role = toRoleKey(c.role);
-      const keys = c.support ? [...lote.keys] : role ? lote.keys.filter((k) => plantillas[role].includes(k)) : [];
+      const keys = c.support ? lote.keys.filter((k) => !SALUD.includes(k)) : role ? lote.keys.filter((k) => plantillas[role].includes(k)) : [];
       if (keys.length === 0) continue;
       const rows = await tx
         .insert(userPermission)
@@ -283,7 +342,7 @@ export async function repartirPermisosNuevos(db: DbOrTx, lote: Lote): Promise<nu
 }
 ```
 
-- [ ] **Paso 4:** en `scripts/seed.ts`, justo después de `await syncCatalog(db);`: `console.log('Permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));` (con su import).
+- [ ] **Paso 4: donde corre.** En `scripts/release.ts` (lo que Railway corre antes de cada despliegue, «Pre-deploy command: `pnpm release`» del README), justo después de `await syncCatalog(db);`: `console.log('[release] permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));`. En `scripts/seed.ts`, igual después de su `syncCatalog`: `console.log('Permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));` (con su import en los dos). Si el reparto falla, `release` sale con error y el despliegue no sigue: es lo que se quiere.
 - [ ] **Paso 5:** `P test tests/permisos-reparto.test.ts tests/permissions.test.ts` → pasan; `tsc`.
 - [ ] **Paso 6:** commit «Panel: repartir una vez los permisos de reservas a las cuentas que ya existen».
 
@@ -391,10 +450,10 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 const RULES = { listaAbreMinutos: 30 };
 const cls = { coachId: 'jose', localDate: '2026-12-09', startsAt: at('2026-12-09', '08:00'), durationMinutes: 50, status: 'programada', closedAt: null };
 const quien = (perms: PermissionKey[], coachId: string | null = null): Equipo => ({ id: 'u', name: 'X', permissions: new Set(perms), coachId });
-const GERENCIA = quien(['clases.ver_todas', 'lista.corregir', 'salud.ver', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'clases.cambiar']);
+const GERENCIA = quien(['clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'clases.cancelar', 'clases.mover', 'clases.coach']);
 const RECEPCION = quien(['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar']);
-const JOSE = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver', 'clases.nota'], 'jose');
-const OTRA = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver', 'clases.nota'], 'mary');
+const JOSE = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'], 'jose');
+const OTRA = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'], 'mary');
 
 describe('acceso a una clase', () => {
   it('la coach ve solo las suyas; Recepción y Gerencia, todas', () => {
@@ -413,25 +472,45 @@ describe('acceso a una clase', () => {
     expect(acceso(RECEPCION, cls, at('2026-12-09', '08:10'), RULES)).toMatchObject({ pasarLista: false, corregirLista: false });
   });
 
-  it('Gerencia corrige solo cuando la clase terminó', () => {
+  it('Gerencia corrige solo cuando la clase terminó; en la clase de otra no pasa lista', () => {
     expect(acceso(GERENCIA, cls, at('2026-12-09', '08:49'), RULES).corregirLista).toBe(false);
     expect(acceso(GERENCIA, cls, at('2026-12-09', '08:50'), RULES).corregirLista).toBe(true);
     expect(acceso(GERENCIA, cls, at('2026-12-20', '10:00'), RULES).corregirLista).toBe(true);
-    expect(acceso(GERENCIA, cls, at('2026-12-09', '08:49'), RULES).pasarLista).toBe(false);
+    expect(acceso(GERENCIA, cls, at('2026-12-09', '08:00'), RULES).pasarLista).toBe(false);
   });
 
-  it('salud: Gerencia y la coach de la clase; Recepción no', () => {
+  it('una Gerencia que da la clase pasa lista en ella (decisión 12)', () => {
+    const ross = { ...GERENCIA, coachId: 'jose' };
+    expect(acceso(ross, cls, at('2026-12-09', '07:30'), RULES).pasarLista).toBe(true);
+  });
+
+  it('salud: Gerencia en todas, la coach solo en las suyas; Recepción no', () => {
     const now = at('2026-12-09', '07:00');
     expect(acceso(GERENCIA, cls, now, RULES).salud).toBe(true);
     expect(acceso(JOSE, cls, now, RULES).salud).toBe(true);
     expect(acceso(RECEPCION, cls, now, RULES).salud).toBe(false);
   });
 
-  it('cambiar la clase y reservar: solo antes de que termine y si sigue en pie', () => {
-    expect(acceso(GERENCIA, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ cambiar: true, reservar: true });
-    expect(acceso(RECEPCION, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ cambiar: false, reservar: true });
-    expect(acceso(GERENCIA, cls, at('2026-12-09', '08:50'), RULES)).toMatchObject({ cambiar: false, reservar: false });
-    expect(acceso(GERENCIA, { ...cls, status: 'cancelada' }, at('2026-12-09', '07:00'), RULES)).toMatchObject({ ver: true, cambiar: false, reservar: false, nota: false, pasarLista: false });
+  it('salud: una coach a la que se le dio «Ver todas las clases» no ve la salud de las que no da', () => {
+    const mary = quien(['clases.ver_todas', 'clases.ver_propias', 'salud.ver_propias'], 'mary');
+    expect(acceso(mary, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ ver: true, esSuya: false, salud: false });
+  });
+
+  it('cancelar, mover, cambiar la coach y reservar: cada uno con su permiso, antes de que termine y si sigue en pie', () => {
+    expect(acceso(GERENCIA, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ cancelar: true, mover: true, cambiarCoach: true, reservar: true });
+    expect(acceso(RECEPCION, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ cancelar: false, mover: false, cambiarCoach: false, reservar: true });
+    expect(acceso(quien(['clases.ver_todas', 'clases.coach']), cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ cancelar: false, mover: false, cambiarCoach: true });
+    expect(acceso(GERENCIA, cls, at('2026-12-09', '08:50'), RULES)).toMatchObject({ cancelar: false, mover: false, cambiarCoach: false, reservar: false });
+    expect(acceso(GERENCIA, { ...cls, status: 'cancelada' }, at('2026-12-09', '07:00'), RULES)).toMatchObject({
+      ver: true, cancelar: false, mover: false, cambiarCoach: false, reservar: false, nota: false, pasarLista: false,
+    });
+  });
+
+  it('a quién no le llegó: Gerencia y Recepción; la coach no', () => {
+    const now = at('2026-12-09', '07:00');
+    expect(acceso(GERENCIA, cls, now, RULES).entrega).toBe(true);
+    expect(acceso(RECEPCION, cls, now, RULES).entrega).toBe(true);
+    expect(acceso(JOSE, cls, now, RULES).entrega).toBe(false);
   });
 
   it('sin ficha ligada, «Ver sus clases» no enseña nada', () => {
@@ -474,19 +553,27 @@ export type Acceso = {
   corregirLista: boolean;
   salud: boolean;
   nota: boolean;
-  cambiar: boolean;
+  cancelar: boolean;
+  mover: boolean;
+  cambiarCoach: boolean;
   reservar: boolean;
+  /** «A quién no le llegó el aviso» (decisión 10): quien cambia clases o reserva por alumnas. */
+  entrega: boolean;
 };
 
 const MIN = 60_000;
-const NADA: Acceso = { ver: false, esSuya: false, pasarLista: false, corregirLista: false, salud: false, nota: false, cambiar: false, reservar: false };
+const NADA: Acceso = {
+  ver: false, esSuya: false, pasarLista: false, corregirLista: false, salud: false, nota: false,
+  cancelar: false, mover: false, cambiarCoach: false, reservar: false, entrega: false,
+};
 
 export const termino = (c: Pick<ClaseParaAcceso, 'startsAt' | 'durationMinutes' | 'closedAt'>, now: Date) =>
   c.closedAt !== null || now.getTime() >= c.startsAt.getTime() + c.durationMinutes * MIN;
 
 /**
- * La única regla de quién puede qué en una clase (memoria luma-permisos; D-30). La coach ve y pasa lista solo en las
- * suyas, desde `listaAbreMinutos` antes y hasta que acaba ese día; corregir una lista es solo con la clase terminada.
+ * La única regla de quién puede qué en una clase (memoria luma-permisos; D-30; decisiones del 2026-12-06). La coach ve
+ * y pasa lista solo en las suyas, desde `listaAbreMinutos` antes y hasta que acaba ese día; corregir una lista es solo
+ * con la clase terminada. Lo de salud: «en todas» o, en las suyas, «en sus clases»; nunca por ver todas las clases.
  */
 export function acceso(e: Equipo, c: ClaseParaAcceso, now: Date, rules: Pick<BookingRules, 'listaAbreMinutos'>): Acceso {
   const has = (k: PermissionKey) => e.permissions.has(k);
@@ -501,10 +588,13 @@ export function acceso(e: Equipo, c: ClaseParaAcceso, now: Date, rules: Pick<Boo
     esSuya,
     pasarLista: enPie && esSuya && has('lista.pasar') && now.getTime() >= abre && studioDate(now) === c.localDate,
     corregirLista: enPie && acabo && has('lista.corregir'),
-    salud: has('salud.ver'),
+    salud: has('salud.ver_todas') || (esSuya && has('salud.ver_propias')),
     nota: enPie && has('clases.nota'),
-    cambiar: enPie && !acabo && has('clases.cambiar'),
+    cancelar: enPie && !acabo && has('clases.cancelar'),
+    mover: enPie && !acabo && has('clases.mover'),
+    cambiarCoach: enPie && !acabo && has('clases.coach'),
     reservar: enPie && !acabo && has('reservas.alumnas'),
+    entrega: has('clases.cancelar') || has('clases.mover') || has('clases.coach') || has('reservas.alumnas'),
   };
 }
 
@@ -589,6 +679,12 @@ describe('pasar lista', () => {
     expect(await estado(llena[2].bookingId)).toMatchObject({ status: 'tomada', attendance: null });
   });
 
+  it('dice si la clase ya estaba cerrada (para la bitácora)', async () => {
+    expect((await markAttendance(db, equipo, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '07:50'))).cerrada).toBe(false);
+    await closeFinishedClasses(db, at('2026-11-25', '09:00'));
+    expect((await markAttendance(db, equipo, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '10:00'))).cerrada).toBe(true);
+  });
+
   it('no marca una reserva cancelada', async () => {
     await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, llena[0].bookingId));
     await expect(markAttendance(db, equipo, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '07:50'))).rejects.toThrow('Esta reserva ya está cancelada.');
@@ -640,6 +736,17 @@ describe('pasar lista desde el panel', () => {
     await expect(pasarLista(db, otra, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('No encontramos esa reserva.');
   });
 
+  it('la coach cambia una marca después del cierre, el mismo día: cambia el estado y queda en la bitácora (decisión 14)', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'));
+    await closeFinishedClasses(db, at('2026-11-25', '09:00'));
+    expect(await db.select().from(auditLog)).toHaveLength(0);
+    await pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '13:00'));
+    expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0].status).toBe('falta');
+    const [a] = await db.select().from(auditLog);
+    expect(a).toMatchObject({ action: 'lista.corregir', actorId: coach.id, summary: 'Corrigió la lista de la clase del 25 nov a las 8:00 AM' });
+  });
+
   it('Gerencia corrige cuando terminó, y queda en la bitácora sin el nombre de la alumna', async () => {
     const gerencia = await makeEquipo(db, 'duena');
     await expect(pasarLista(db, gerencia, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '08:10'))).rejects.toThrow('Podrás corregirla cuando termine la clase.');
@@ -688,8 +795,9 @@ export async function revisarMetas(tx: Tx, studentId: string, rules: Pick<Bookin
  * también cambia el estado: «sin marcar» vuelve a contar como tomada. Quién puede lo decide `src/lib/equipo/lista.ts`.
  */
 export async function markAttendance(db: Db, actor: { kind: 'equipo'; id: string }, input: { bookingId: string; mark: Mark }, now: Date) {
+  const NO_ESTA = 'No encontramos esa reserva.';
   const [seen] = isUuid(input.bookingId) ? await db.select({ classId: booking.classId, studentId: booking.studentId }).from(booking).where(eq(booking.id, input.bookingId)) : [];
-  if (!seen) throw new UserFacingError('No encontramos esa reserva.');
+  if (!seen) throw new UserFacingError(NO_ESTA);
   return inBookingTx(db, async (tx) => {
     const rules = await getBookingRules(tx);
     const cls = await lockClass(tx, seen.classId);
@@ -697,15 +805,19 @@ export async function markAttendance(db: Db, actor: { kind: 'equipo'; id: string
     // Como en cancelClass: se bloquea a la alumna sin pedir su cuenta activa.
     await tx.select({ id: student.id }).from(student).where(eq(student.id, seen.studentId)).for('no key update');
     const [b] = await tx.select().from(booking).where(eq(booking.id, input.bookingId)).for('no key update');
-    if (!b || b.status === 'cancelada' || b.status === 'cancelada_tarde') throw new UserFacingError('Esta reserva ya está cancelada.');
+    // La reserva se leyó sin candado: si entre tanto se cambió a otra clase, el candado tomado es el de la clase equivocada.
+    if (!b || b.classId !== cls.id) throw new UserFacingError(NO_ESTA);
+    if (b.status === 'cancelada' || b.status === 'cancelada_tarde') throw new UserFacingError('Esta reserva ya está cancelada.');
     const attendance = input.mark === 'sin_marcar' ? null : input.mark;
-    const status = cls.closedAt ? (attendance === 'falta' ? 'falta' : 'tomada') : b.status;
+    const cerrada = cls.closedAt !== null;
+    const status = cerrada ? (attendance === 'falta' ? 'falta' : 'tomada') : b.status;
     await tx
       .update(booking)
       .set({ attendance, attendanceAt: attendance ? now : null, attendanceBy: attendance ? actor.id : null, status, updatedAt: now })
       .where(eq(booking.id, b.id));
     if (b.status !== 'tomada' && status === 'tomada') await revisarMetas(tx, b.studentId, rules);
-    return { status, attendance };
+    // `cerrada`: el reloj ya había cerrado la clase, así que esto cambió el estado de la reserva (va a la bitácora).
+    return { status, attendance, cerrada };
   });
 }
 ```
@@ -762,9 +874,12 @@ export async function pasarLista(db: Db, e: Equipo, input: { bookingId: string; 
     throw new UserFacingError(SIN_PERMISO);
   }
   const r = await markAttendance(db, { kind: 'equipo', id: e.id }, input, now);
-  // Solo las correcciones van a la bitácora («Lo último»): pasar lista es lo de todos los días.
-  if (!a.pasarLista) await logAudit(db, { actorId: e.id, action: 'lista.corregir', entity: 'clase', entityId: row.c.id, summary: `Corrigió la lista de ${claseEnTexto(row.c)}` });
-  return r;
+  // A la bitácora («Lo último») va toda corrección (decisión 14): la de quien corrige con la clase terminada y la de la
+  // coach cuando el reloj ya la cerró (ya le quitó o le regresó la clase a la alumna). Pasar lista no: es de todos los días.
+  if (!a.pasarLista || r.cerrada) {
+    await logAudit(db, { actorId: e.id, action: 'lista.corregir', entity: 'clase', entityId: row.c.id, summary: `Corrigió la lista de ${claseEnTexto(row.c)}` });
+  }
+  return { status: r.status, attendance: r.attendance };
 }
 ```
 
@@ -830,11 +945,43 @@ describe('la nota no sale del panel', () => {
     const conNota = donde.filter((p) => /staffNote|staff_note/.test(readFileSync(p, 'utf8')));
     expect(conNota).toEqual([]);
   });
+
+  it('con una nota guardada, nada de lo que lee la alumna la trae (Mis clases, la clase, la lista, el horario, la bandeja)', async () => {
+    const SECRETA = 'NOTA-SECRETA-del-equipo';
+    const ana = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, at('2026-11-23', '10:00'));
+    await book(db, alumna(ana), { studentId: ana, classId: cls }, at('2026-11-23', '10:00'));
+    const llena = await makeClass(db, studio, '2026-11-25', '09:00');
+    await fillClass(db, llena, at('2026-11-23', '10:00'));
+    await joinWaitlist(db, alumna(ana), { studentId: ana, classId: llena }, at('2026-11-23', '11:00'));
+    await db.update(classSession).set({ staffNote: SECRETA }).where(inArray(classSession.id, [cls, llena]));
+    const now = at('2026-11-24', '10:00');
+    const storage = memoryStorage();
+    const todo = JSON.stringify([
+      await loadMisClases(db, ana, now),
+      await loadClase(db, cls, ana, now, { storage }),
+      await loadEspera(db, llena, ana, now, { storage }),
+      await loadFilas(db, ana, now),
+      await loadHorario(db, ana, now, { storage }),
+      await listInbox(db, ana),
+    ]);
+    expect(todo).not.toContain(SECRETA);
+  });
 });
 ```
 
-(Si `src/app/api` no existe en la rama, quitarlo de la lista.)
+(Imports que suma: `inArray` de `drizzle-orm`; `book`, `grantPackage`, `joinWaitlist`; `loadMisClases`, `loadClase`, `loadEspera`, `loadFilas`, `loadHorario`, `listInbox`; `memoryStorage`; y de `./helpers/booking`, `SISTEMA`, `alumna`, `fillClass`, `makeStudent`. Si `src/app/api` no existe en la rama, quitarlo de la lista de la primera prueba.)
 - [ ] **Paso 2:** `P test tests/equipo-nota.test.ts` → falla.
+- [ ] **Paso 2b: las lecturas de la alumna, sin la fila entera de la clase.** Hoy `loadClase` (`src/lib/alumna/clase.ts:228`) y `loadEspera` (`src/lib/alumna/espera.ts:183`) leen `select()` de `classSession`: una devolución futura con `...cls` sacaría la nota. Cambiar las dos a columnas elegidas, las que usan:
+
+```ts
+  const [cls] = await db
+    .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, durationMinutes: classSession.durationMinutes, coachId: classSession.coachId, status: classSession.status })
+    .from(classSession)
+    .where(eq(classSession.id, classId));
+```
+
+y en `src/lib/booking/book.ts`, `assertBookable(cls: Pick<ClassRow, 'status' | 'startsAt'>, …)` (solo lee esas dos). Antes, `grep -n "cls\.\w*" -o src/lib/alumna/clase.ts src/lib/alumna/espera.ts | sort -u`: si alguna usa otra columna, sumarla al `select`; nunca `staffNote*`. `P test tests/alumna-clase.test.ts tests/alumna-espera.test.ts tests/booking-book.test.ts` siguen pasando.
 - [ ] **Paso 3:** `src/lib/equipo/nota.ts`:
 
 ```ts
@@ -937,7 +1084,7 @@ describe('el día para el equipo', () => {
     const dia = await diaParaEquipo(db, recepcion, '2026-11-25', NOW, { storage });
     expect(dia.map((c) => [c.time, c.ocupados, c.lugares.length])).toEqual([['08:00', 5, 5], ['09:00', 0, 5]]);
     expect(dia[0].lugares[0].reserva?.salud).toBeNull();
-    expect(dia[0].acceso).toMatchObject({ ver: true, reservar: true, cambiar: false, salud: false });
+    expect(dia[0].acceso).toMatchObject({ ver: true, reservar: true, cancelar: false, mover: false, cambiarCoach: false, salud: false });
   });
 
   it('una coach sin ficha ligada no ve nada; la de la clase ve las suyas', async () => {
@@ -961,19 +1108,35 @@ describe('el día para el equipo', () => {
 });
 
 describe('una clase para el equipo', () => {
-  it('lo de salud: la coach de la clase y Gerencia, con permiso de la alumna; sin permiso, nada', async () => {
-    const [a, b] = llena;
+  it('lo de salud: la coach de la clase y Gerencia; lesión y embarazo con permiso; el contacto, aunque lo haya retirado', async () => {
+    const [a, b, c3, d] = llena;
     await db.insert(studentHealth).values([
       { studentId: a.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' },
-      { studentId: b.studentId, hasInjury: true, injury: 'Hombro', pregnant: false, consentAt: NOW, consentVersion: '1', consentWithdrawnAt: NOW },
+      // Retiró el permiso, sin contacto: nada.
+      { studentId: b.studentId, hasInjury: true, injury: 'Hombro', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: NOW, consentVersion: '1', consentWithdrawnAt: NOW },
+      // Retiró el permiso, con contacto: solo el contacto (decisión 7).
+      { studentId: c3.studentId, hasInjury: true, injury: 'Espalda', pregnant: true, emergencyName: 'Rosa', emergencyPhone: '998 111 0000', consentAt: NOW, consentVersion: '1', consentWithdrawnAt: NOW },
+      // Con permiso y todo en «No»: nada que enseñar.
+      { studentId: d.studentId, hasInjury: false, injury: '', pregnant: false, emergencyName: '', emergencyPhone: '', consentAt: NOW, consentVersion: '1' },
     ]);
     const jose = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     const c = await claseParaEquipo(db, jose, ocho, NOW, { storage });
     const de = (id: string) => c.lugares.find((l) => l.reserva?.alumna.id === id)!.reserva!.salud;
     expect(de(a.studentId)).toEqual({ lesion: 'Rodilla', embarazo: false, emergencia: { nombre: 'Luis', telefono: '998 000 0000' } });
     expect(de(b.studentId)).toBeNull();
+    expect(de(c3.studentId)).toEqual({ lesion: null, embarazo: false, emergencia: { nombre: 'Rosa', telefono: '998 111 0000' } });
+    expect(de(d.studentId)).toBeNull();
+    expect(de(llena[4].studentId)).toBeNull(); // nunca la llenó
+    const gerencia = await makeEquipo(db, 'duena');
+    expect((await claseParaEquipo(db, gerencia, ocho, NOW, { storage })).lugares.find((l) => l.reserva?.alumna.id === a.studentId)!.reserva!.salud).not.toBeNull();
     const recepcion = await makeEquipo(db, 'recepcion');
-    expect((await claseParaEquipo(db, recepcion, ocho, NOW, { storage })).lugares.every((l) => l.reserva?.salud === null)).toBe(true);
+    expect((await claseParaEquipo(db, recepcion, ocho, NOW, { storage })).lugares.every((l) => !l.reserva || l.reserva.salud === null)).toBe(true);
+  });
+
+  it('el día (la vista corta) nunca trae lo de salud, ni a Gerencia', async () => {
+    await db.insert(studentHealth).values({ studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' });
+    const [o] = await diaParaEquipo(db, await makeEquipo(db, 'duena'), '2026-11-25', NOW, { storage });
+    expect(o.lugares.every((l) => !l.reserva || l.reserva.salud === null)).toBe(true);
   });
 
   it('trae la fila en su orden, la nota y la hora original si se movió', async () => {
@@ -993,15 +1156,50 @@ describe('una clase para el equipo', () => {
 ```
 
 - [ ] **Paso 2:** `P test tests/equipo-dia.test.ts` → falla.
+- [ ] **Paso 2b: una sola lectura de salud.** `getHealth` dice que es la única lectura de `student_health` («el panel también pasa por aquí»). En `src/lib/alumna/health.ts`, sacar el armado a una función privada y sumar la lectura de varias, sin cambiar lo que devuelve `getHealth`:
+
+```ts
+type HealthRow = typeof studentHealth.$inferSelect;
+
+/** Con el permiso retirado nadie lee lesión ni embarazo; el contacto de emergencia se queda (2026-12-01). */
+function toHealth(row: HealthRow): Health {
+  const withdrawn = row.consentWithdrawnAt !== null;
+  return {
+    hasInjury: withdrawn ? null : row.hasInjury,
+    injury: withdrawn ? '' : row.injury,
+    pregnant: withdrawn ? null : row.pregnant,
+    emergencyName: row.emergencyName,
+    emergencyPhone: row.emergencyPhone,
+    consentAt: withdrawn ? null : row.consentAt,
+    withdrawnAt: row.consentWithdrawnAt,
+  };
+}
+
+export async function getHealth(db: DbOrTx, studentId: string): Promise<Health | null> {
+  const [row] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, studentId));
+  return row ? toHealth(row) : null;
+}
+
+/** Lo mismo que `getHealth`, de varias alumnas (la lista de una clase en el panel). Las que no tienen fila no vienen. */
+export async function getHealthMany(db: DbOrTx, studentIds: string[]): Promise<Map<string, Health>> {
+  if (studentIds.length === 0) return new Map();
+  const rows = await db.select().from(studentHealth).where(inArray(studentHealth.studentId, [...new Set(studentIds)]));
+  return new Map(rows.map((r) => [r.studentId, toHealth(r)]));
+}
+```
+
+(Sumar `inArray` al import de `drizzle-orm`. `tests/alumna-health.test.ts` —o el que pruebe `getHealth`, `grep -rln "getHealth" tests`— sigue pasando sin cambios.) La prueba de la nota y la de salud buscan que **ningún otro archivo** lea `studentHealth`: sumar a `tests/equipo-dia.test.ts` un caso como el de la nota (recorrer `src/` y esperar que `studentHealth` solo aparezca en `src/lib/alumna/health.ts` y en `src/db/schema`; si hay otro de antes, como el borrado de cuenta, se anota en la lista de permitidos con su motivo).
 - [ ] **Paso 3:** `src/lib/equipo/dia.ts`. Pasos del armado (código completo):
 
 ```ts
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, reformer, student, studentHealth, waitlistEntry } from '@/db/schema';
+import { booking, classSession, reformer, student, waitlistEntry } from '@/db/schema';
+import { getHealthMany } from '@/lib/alumna/health';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { clasesQuedan, saldoResumen } from '@/lib/alumna/saldo';
-import { HOLDING, loadPackages } from '@/lib/booking/core';
+import { loadPackages } from '@/lib/booking/core';
+import { HOLDING } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -1031,30 +1229,32 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
     .where(and(inArray(waitlistEntry.classId, ids), eq(waitlistEntry.status, 'ofrecida')));
   const usados = new Set(reservas.map((r) => r.b.reformerId));
   const reformers = (await db.select().from(reformer).orderBy(asc(reformer.number))).filter((r) => r.inUse || usados.has(r.id));
-  // Marcas por alumna (una lectura de sus paquetes por alumna, no por reserva).
-  const marcas = new Map<string, { sinClases: boolean; pkgs: Awaited<ReturnType<typeof loadPackages>> }>();
-  for (const sid of new Set(reservas.map((r) => r.s.id))) {
-    const pkgs = await loadPackages(db, sid);
-    const hoy = visibles[0].c.localDate;
-    marcas.set(sid, { pkgs, sinClases: saldoResumen(pkgs, hoy).kind !== 'ilimitado' && clasesQuedan(pkgs, hoy) === 0 });
-  }
+  // Paquetes por alumna (una lectura por alumna, no por reserva); la marca «sin clases», con el día de cada clase.
+  const paquetes = new Map<string, Awaited<ReturnType<typeof loadPackages>>>();
+  for (const sid of new Set(reservas.map((r) => r.s.id))) paquetes.set(sid, await loadPackages(db, sid));
+  const sinClases = (sid: string, dia: string) => {
+    const pkgs = paquetes.get(sid)!;
+    return saldoResumen(pkgs, dia).kind !== 'ilimitado' && clasesQuedan(pkgs, dia) === 0;
+  };
   const salud = detalle ? await saludDe(db, reservas.map((r) => r.s.id)) : new Map<string, SaludParaEquipo>();
   const filas = detalle ? await filaDe(db, ids) : new Map<string, ClaseEquipo['fila']>();
   return visibles.map(({ c, a }) => {
     const suyas = reservas.filter((r) => r.b.classId === c.id);
     const lugares: LugarEquipo[] = reformers.map((rf) => {
       const r = suyas.find((x) => x.b.reformerId === rf.id);
-      const m = r ? marcas.get(r.s.id)! : null;
       return {
         reformer: { id: rf.id, number: rf.number, label: rf.label },
         apartado: ofertas.some((o) => o.classId === c.id && o.reformerId === rf.id),
-        reserva: r && m
+        reserva: r
           ? {
               id: r.b.id,
               alumna: r.s,
               status: r.b.status as ReservaEquipo['status'],
               attendance: r.b.attendance as ReservaEquipo['attendance'],
-              marcas: { sinClases: m.sinClases, venceEseDia: m.pkgs.find((p) => p.id === r.b.packageId)?.expiresOn === c.localDate },
+              marcas: {
+                sinClases: sinClases(r.s.id, c.localDate),
+                venceEseDia: paquetes.get(r.s.id)!.find((p) => p.id === r.b.packageId)?.expiresOn === c.localDate,
+              },
               salud: a.salud ? (salud.get(r.s.id) ?? null) : null,
             }
           : null,
@@ -1070,22 +1270,23 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
   });
 }
 
-/** Lo de salud con permiso vigente. Nada de esto va al registro ni a la bitácora. */
+/**
+ * Lo de salud para el equipo, por `getHealthMany` (la única lectura). Lesión y embarazo solo con el permiso en pie
+ * (`getHealth` ya los vacía si lo retiró); el contacto de emergencia, aunque lo haya retirado (decisión 7). Si no queda
+ * nada que enseñar, no viene. Nada de esto va al registro, a la bitácora ni a un error.
+ */
 async function saludDe(db: DbOrTx, ids: string[]): Promise<Map<string, SaludParaEquipo>> {
-  if (ids.length === 0) return new Map();
-  const rows = await db.select().from(studentHealth).where(inArray(studentHealth.studentId, ids));
-  return new Map(
-    rows
-      .filter((h) => h.consentAt !== null && h.consentWithdrawnAt === null)
-      .map((h) => [
-        h.studentId,
-        {
-          lesion: h.hasInjury ? h.injury : null,
-          embarazo: h.pregnant === true,
-          emergencia: h.emergencyName || h.emergencyPhone ? { nombre: h.emergencyName, telefono: h.emergencyPhone } : null,
-        },
-      ]),
-  );
+  const out = new Map<string, SaludParaEquipo>();
+  for (const [id, h] of await getHealthMany(db, ids)) {
+    const conPermiso = h.consentAt !== null;
+    const s: SaludParaEquipo = {
+      lesion: conPermiso && h.hasInjury === true && h.injury ? h.injury : null,
+      embarazo: conPermiso && h.pregnant === true,
+      emergencia: h.emergencyName || h.emergencyPhone ? { nombre: h.emergencyName, telefono: h.emergencyPhone } : null,
+    };
+    if (s.lesion || s.embarazo || s.emergencia) out.set(id, s);
+  }
+  return out;
 }
 
 async function filaDe(db: DbOrTx, ids: string[]): Promise<Map<string, ClaseEquipo['fila']>> {
@@ -1119,7 +1320,7 @@ export async function claseParaEquipo(db: DbOrTx, e: Equipo, classId: string, no
 }
 ```
 
-Notas: (a) «sin clases» usa el día de la clase (`localDate`) y la misma suma que el menú de la alumna (`clasesQuedan`); (b) si `HOLDING` no se exporta de `core.ts` en la rama, importarlo de `decide.ts`; (c) `coachViews` lee el almacén de fotos de producción si no se le da `storage`: las pruebas pasan `memoryStorage()`.
+Notas: (a) «sin clases» usa el día de cada clase (`c.localDate`) y la misma suma que el menú de la alumna (`clasesQuedan`); (b) `HOLDING` vive en `decide.ts` (confirmado); (c) `coachViews` lee el almacén de fotos de producción si no se le da `storage`: las pruebas pasan `memoryStorage()`.
 - [ ] **Paso 4:** `P test tests/equipo-dia.test.ts` → pasa; `tsc`; `lint`.
 - [ ] **Paso 5:** commit «Panel: el día y una clase para el equipo, con marcas, salud con permiso, fila y nota».
 
@@ -1131,12 +1332,13 @@ Notas: (a) «sin clases» usa el día de la clase (`localDate`) y la misma suma 
 
 ```ts
 describe('cerrar un día', () => {
+  // El `cls` del beforeEach es del 25 a las 18:00: estas pruebas cierran el 26, así esa queda como «otro día».
   it('cancela en un solo paso las clases de ese día que aún no empiezan', async () => {
-    const ocho = await makeClass(db, studio, '2026-11-25', '08:00');
-    const diez = await makeClass(db, studio, '2026-11-25', '10:00');
+    const ocho = await makeClass(db, studio, '2026-11-26', '08:00');
+    const diez = await makeClass(db, studio, '2026-11-26', '10:00');
     await fillClass(db, diez, NOW);
-    const r = await closeDay(db, SISTEMA, { date: '2026-11-25', reason: 'Día festivo' }, at('2026-11-25', '09:00'));
-    expect(r.returned).toBe(5);
+    const r = await closeDay(db, SISTEMA, { date: '2026-11-26', reason: 'Día festivo' }, at('2026-11-26', '09:00'));
+    expect(r).toMatchObject({ classes: [diez], returned: 5 });
     const estados = await db.select({ id: classSession.id, status: classSession.status }).from(classSession);
     expect(estados.find((c) => c.id === ocho)!.status).toBe('programada'); // ya empezó: se queda
     expect(estados.find((c) => c.id === diez)!.status).toBe('cancelada');
@@ -1144,10 +1346,18 @@ describe('cerrar un día', () => {
   });
 
   it('con clases elegidas, solo esas; si una ya empezó, no cancela ninguna', async () => {
-    const ocho = await makeClass(db, studio, '2026-11-25', '08:00');
-    const diez = await makeClass(db, studio, '2026-11-25', '10:00');
-    await expect(closeDay(db, SISTEMA, { date: '2026-11-25', classIds: [ocho, diez] }, at('2026-11-25', '08:30'))).rejects.toThrow('Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.');
+    const ocho = await makeClass(db, studio, '2026-11-26', '08:00');
+    const diez = await makeClass(db, studio, '2026-11-26', '10:00');
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [ocho, diez] }, at('2026-11-26', '08:30'))).rejects.toThrow('Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.');
     expect((await db.select().from(classSession).where(eq(classSession.id, diez)))[0].status).toBe('programada');
+    const r = await closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [diez] }, at('2026-11-26', '08:30'));
+    expect(r.classes).toEqual([diez]);
+  });
+
+  it('una clase de otro día en la lista no se cancela', async () => {
+    const diez = await makeClass(db, studio, '2026-11-26', '10:00');
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [diez, cls] }, NOW)).rejects.toThrow('Alguna de esas clases ya empezó o ya no está.');
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].status).toBe('programada');
   });
 
   it('un día pasado o sin clases por cancelar', async () => {
@@ -1255,31 +1465,31 @@ import { claseEnTexto } from './lista';
 
 const equipo = (e: Equipo) => ({ kind: 'equipo', id: e.id }) as const;
 
-/** La clase, si esta persona la ve y puede cambiarla. */
-async function paraCambiar(db: Db, e: Equipo, classId: string, now: Date) {
+/** La clase, si esta persona la ve y tiene el permiso de esa acción (cada acción, su permiso: decisión 9). */
+async function paraCambiar(db: Db, e: Equipo, classId: string, now: Date, permiso: 'clases.cancelar' | 'clases.mover' | 'clases.coach') {
   const [c] = isUuid(classId) ? await db.select().from(classSession).where(eq(classSession.id, classId)) : [];
   const a = c ? acceso(e, c, now, await getBookingRules(db)) : null;
   if (!c || !a?.ver) throw new UserFacingError(NO_ENCONTRADA);
-  if (!e.permissions.has('clases.cambiar')) throw new UserFacingError(SIN_PERMISO);
+  if (!e.permissions.has(permiso)) throw new UserFacingError(SIN_PERMISO);
   return c;
 }
 
 export async function cancelarClase(db: Db, e: Equipo, input: { classId: string; reason?: string }, now: Date) {
-  const c = await paraCambiar(db, e, input.classId, now);
+  const c = await paraCambiar(db, e, input.classId, now, 'clases.cancelar');
   const r = await cancelClass(db, equipo(e), input, now);
   await logAudit(db, { actorId: e.id, action: 'clase.cancelar', entity: 'clase', entityId: c.id, summary: `Canceló ${claseEnTexto(c)}` });
   return r;
 }
 
 export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classIds?: string[]; reason?: string }, now: Date) {
-  if (!e.permissions.has('clases.cambiar')) throw new UserFacingError(SIN_PERMISO);
+  if (!e.permissions.has('clases.cancelar')) throw new UserFacingError(SIN_PERMISO);
   const r = await closeDay(db, equipo(e), input, now);
   await logAudit(db, { actorId: e.id, action: 'dia.cerrar', entity: 'dia', entityId: input.date, summary: `Cerró el día ${dayMonth(input.date)} (${r.classes.length} ${r.classes.length === 1 ? 'clase' : 'clases'})` });
   return r;
 }
 ```
 
-(`paraCambiar` revisa el permiso aparte de `acceso().cambiar` a propósito: así la regla de «ya empezó» o «ya terminó» la dice el núcleo con su texto. `claseEnTexto` devuelve «la clase del 25 nov a las 8:00 AM».)
+(`paraCambiar` revisa el permiso aparte de `acceso().cancelar`/`mover`/`cambiarCoach` a propósito: así la regla de «ya empezó» o «ya terminó» la dice el núcleo con su texto. `claseEnTexto` devuelve «la clase del 25 nov a las 8:00 AM».)
 - [ ] **Paso 5:** `P test tests/booking-class-cancel.test.ts tests/equipo-clases.test.ts` → pasan; `tsc`; `lint`.
 - [ ] **Paso 6:** commit «Panel: cerrar un día en una sola transacción; cancelar y cerrar con permiso y bitácora».
 
@@ -1297,16 +1507,17 @@ import { student, studentNotification } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { entregaDeAvisos } from '@/lib/equipo/entrega';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, at, fillClass, makeClass, makeStudio, type Filled } from './helpers/booking';
+import { SISTEMA, at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 let db: Db;
+let studio: Studio;
 let cls: string;
 let llena: Filled[];
 const NOW = at('2026-11-23', '10:00');
 beforeEach(async () => {
   db = await createTestDb();
-  const studio = await makeStudio(db);
+  studio = await makeStudio(db);
   cls = await makeClass(db, studio, '2026-11-25', '08:00');
   llena = await fillClass(db, cls, NOW);
   await db.update(student).set({ phone: '+52 998 111 2222' }).where(eq(student.id, llena[1].studentId));
@@ -1328,8 +1539,11 @@ describe('a quién le llegó el aviso de la clase cancelada', () => {
     expect(r.map((x) => x.estado)).toEqual(['no_le_llego', 'enviando', 'enviando', 'enviando', 'le_llego']); // primero las que no
   });
 
-  it('una coach no lo ve', async () => {
+  it('Recepción lo ve; una coach no (ni la de la clase)', async () => {
+    expect(await entregaDeAvisos(db, await makeEquipo(db, 'recepcion'), { classId: cls, tipo: 'clase_cancelada' }, NOW)).toHaveLength(5);
     await expect(entregaDeAvisos(db, await makeEquipo(db, 'coach'), { classId: cls, tipo: 'clase_cancelada' }, NOW)).rejects.toThrow('No encontramos esa clase.');
+    const suya = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await expect(entregaDeAvisos(db, suya, { classId: cls, tipo: 'clase_cancelada' }, NOW)).rejects.toThrow('No tienes permiso');
   });
 });
 ```
@@ -1362,15 +1576,16 @@ export async function entregaDeAvisos(db: DbOrTx, e: Equipo, input: { classId: s
   const [c] = isUuid(input.classId) ? await db.select().from(classSession).where(eq(classSession.id, input.classId)) : [];
   const a = c ? acceso(e, c, now, await getBookingRules(db)) : null;
   if (!c || !a?.ver) throw new UserFacingError(NO_ENCONTRADA);
-  if (!e.permissions.has('clases.cambiar') && !e.permissions.has('reservas.alumnas')) throw new UserFacingError(SIN_PERMISO);
-  const reservas = await db.select({ id: booking.id }).from(booking).where(eq(booking.classId, c.id));
+  if (!a.entrega) throw new UserFacingError(SIN_PERMISO);
+  // Una sola lectura de las reservas de la clase: sus ids (para la clave del aviso) y sus alumnas.
+  const reservas = await db.select({ id: booking.id, studentId: booking.studentId }).from(booking).where(eq(booking.classId, c.id));
   if (reservas.length === 0) return [];
   const ids = new Set(reservas.map((r) => r.id));
   const avisos = await db
     .select({ n: studentNotification, s: { id: student.id, name: student.name, lastName: student.lastName, phone: student.phone } })
     .from(studentNotification)
     .innerJoin(student, eq(student.id, studentNotification.studentId))
-    .where(and(eq(studentNotification.kind, input.tipo), inArray(studentNotification.studentId, db.select({ id: booking.studentId }).from(booking).where(eq(booking.classId, c.id)))));
+    .where(and(eq(studentNotification.kind, input.tipo), inArray(studentNotification.studentId, [...new Set(reservas.map((r) => r.studentId))])));
   // La clave lleva la reserva en su segundo pedazo («cancelada:<reserva>», «movida:<reserva>:<hora>»): solo los de esta clase.
   const deLaClase = avisos.filter((x) => ids.has(x.n.dedupeKey.split(':')[1]));
   const ultimo = new Map<string, (typeof deLaClase)[number]>();
@@ -1444,10 +1659,52 @@ describe('mover una clase', () => {
     expect((await cancelBooking(db, alumna(nueva), { studentId: nueva, bookingId: nb.bookingId, expected: 'tarde' }, at('2026-11-25', '07:00'))).kind).toBe('tarde');
   });
 
-  it('Mis clases le ofrece cancelar a tiempo y cambiar de clase', async () => {
+  it('Mis clases le ofrece cancelar a tiempo y cambiar de clase, sin «Faltan menos de 6 horas» y con hasta cuándo = la hora de la clase', async () => {
     await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
     const m = await loadMisClases(db, llena[0].studentId, at('2026-11-25', '07:00'));
-    expect(m.proximas[0].puede).toMatchObject({ cancelar: 'a_tiempo', cambiarClase: true });
+    expect(m.proximas[0].puede).toEqual({ cambiarLugar: true, cancelar: 'a_tiempo', cambiarClase: true });
+    expect(m.proximas[0].cambiaHasta).toEqual(at('2026-11-25', '09:00'));
+    expect(claseEstado(m.proximas[0], 6)).toBeNull();
+    const cambio = await loadCambio(db, llena[0].studentId, llena[0].bookingId, at('2026-11-25', '07:00'));
+    expect(cambio).not.toBeNull();
+    expect(cambio!.cerrado ?? null).toBeNull(); // a tiempo: no dice «Faltan menos de 6 horas para tu clase…»
+  });
+
+  it('avisa a la fila de espera con su propio texto', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    const [n] = (await db.select().from(studentNotification)).filter((x) => x.kind === 'espera_movida');
+    expect(n).toMatchObject({ studentId: sofia, title: 'Cambió la hora de la clase', body: 'La clase en la que esperas lugar ahora es el Mié 25 nov · 9:00 AM con Gaby. Sigues en la lista.' });
+  });
+
+  it('una oferta en pie: si la reserva ya quedó cerrada con la hora nueva, vuelve a esperar con su turno y sin «Se acabó el tiempo»', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    const tarde = await makeClass(db, studio, '2026-11-26', '18:00');
+    const enTarde = await fillClass(db, tarde, NOW);
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: tarde }, NOW);
+    await cancelBooking(db, alumna(enTarde[0].studentId), { studentId: enTarde[0].studentId, bookingId: enTarde[0].bookingId }, at('2026-11-26', '08:00'));
+    expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0].status).toBe('ofrecida');
+    // (El 26, para no chocar con `cls`, que es el 25 a las 8:00.) A las 8:10 se mueve a las 9:00: con 60 min de cierre, la reserva ya cerró (8:00).
+    await moveClass(db, SISTEMA, { classId: tarde, time: '09:00' }, at('2026-11-26', '08:10'));
+    expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0]).toMatchObject({ status: 'esperando', reformerId: null, offerExpiresAt: null });
+    expect((await db.select().from(studentNotification)).filter((x) => x.kind === 'tiempo_acabado')).toHaveLength(0);
+  });
+
+  it('una oferta en pie no pasa del nuevo cierre', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 15 } });
+    const tarde = await makeClass(db, studio, '2026-11-26', '18:00');
+    const enTarde = await fillClass(db, tarde, NOW);
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: tarde }, NOW);
+    await cancelBooking(db, alumna(enTarde[0].studentId), { studentId: enTarde[0].studentId, bookingId: enTarde[0].bookingId }, at('2026-11-26', '08:00'));
+    // La oferta dura 30 min (hasta las 8:30); la clase pasa a las 8:40 y la reserva cierra a las 8:25.
+    await moveClass(db, SISTEMA, { classId: tarde, time: '08:40' }, at('2026-11-26', '08:05'));
+    expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0]).toMatchObject({ status: 'ofrecida', offerExpiresAt: at('2026-11-26', '08:25') });
   });
 
   it('no a una hora con otra clase, ni ya empezada, ni a una hora pasada', async () => {
@@ -1459,7 +1716,7 @@ describe('mover una clase', () => {
 });
 ```
 
-(Si `loadMisClases` pide otra firma u otro nombre en la rama, usar el de `grep -n "export async function" src/lib/alumna/mis-clases.ts`.) En `tests/avisos-canales.test.ts`, sumar `'clase_movida'` y `'coach_cambiada'` a la lista de «la tabla trae todos los tipos».
+(Imports que suma la prueba: `setting`, `waitlistEntry` del esquema; `BOOKING_RULES_KEY`, `DEFAULT_BOOKING_RULES`; `joinWaitlist`; `loadCambio` de `@/lib/alumna/cambiar-clase`; `claseEstado` de `@/lib/alumna/mis-clases-vista`. `loadMisClases(db, studentId, now)` está confirmado. Las dos pruebas de la oferta dependen de que `cancelBooking` ofrezca el lugar por turnos a esa hora (por defecto `esperaDejaDeOfrecerMinutos` 60 y `esperaMinutosOferta` 30): si la oferta no se hace, revisar esas reglas en el `setting` de la prueba antes de tocar el código.) En `tests/avisos-canales.test.ts`, sumar `'clase_movida'`, `'coach_cambiada'` y `'espera_movida'` a la lista de «la tabla trae todos los tipos»; en `tests/avisos-vigencia.test.ts`, un caso por cada uno (sale mientras la reserva o la fila sigan en pie y hasta que empieza la clase; con la reserva cancelada o la fila cerrada, `null`).
 - [ ] **Paso 2:** fallan.
 - [ ] **Paso 3: cancelar sin costo.** En `decide.ts`:
 
@@ -1476,7 +1733,7 @@ export function cancelKind(startsAt: Date, now: Date, rules: Pick<BookingRules, 
 export const movidaDespues = (cls: { movedAt: Date | null }, b: { createdAt: Date }) => cls.movedAt !== null && b.createdAt.getTime() < cls.movedAt.getTime();
 ```
 
-Las cuatro llamadas: `cancel.ts` → `cancelKind(cls.startsAt, now, rules, movidaDespues(cls, b))`; `move.ts` → `cancelKind(from.startsAt, now, rules, movidaDespues(from, old))`; `cambiar-clase.ts` → sumar `movedAt: classSession.movedAt, bookedAt: booking.createdAt` al `select` y llamar `cancelKind(row.startsAt, now, rules, movidaDespues(row, { createdAt: row.bookedAt }))`; `mis-clases.ts` → sumar los mismos dos campos al `select`, sacarlos en la desestructuración junto a `packageId` (`({ packageId, movedAt, bookedAt, ...r })`) y llamar `cancelKind(r.startsAt, now, rules, movidaDespues({ movedAt }, { createdAt: bookedAt }))`.
+Las cuatro llamadas: `cancel.ts` → `cancelKind(cls.startsAt, now, rules, movidaDespues(cls, b))`; `move.ts` → `cancelKind(from.startsAt, now, rules, movidaDespues(from, old))`; `cambiar-clase.ts` → sumar `movedAt: classSession.movedAt, bookedAt: booking.createdAt` al `select` y llamar `cancelKind(row.startsAt, now, rules, movidaDespues(row, { createdAt: row.bookedAt }))`; `mis-clases.ts` → sumar los mismos dos campos al `select`, sacarlos en la desestructuración junto a `packageId` (`({ packageId, movedAt, bookedAt, ...r })`), calcular `const movida = movidaDespues({ movedAt }, { createdAt: bookedAt })`, llamar `cancelKind(r.startsAt, now, rules, movida)` y poner `cambiaHasta: movida ? r.startsAt : new Date(r.startsAt.getTime() - rules.cancelarHoras * HOUR)`. La hoja de cancelar (`components/alumna/mis-clases/cancelar.tsx`) y la pastilla «Faltan menos de…» (`claseEstado`) salen de `puede.cancelar`, así que con esto ya dicen lo correcto; `notaClase` («Cancela sin costo hasta 6 horas antes») es la regla general para quien reserva, y no cambia.
 - [ ] **Paso 4: los avisos.** En `notices.ts`: sumar `| 'clase_movida' | 'coach_cambiada'` a `NoticeKind` y
 
 ```ts
@@ -1495,9 +1752,26 @@ Las cuatro llamadas: `cancel.ts` → `cancelKind(cls.startsAt, now, rules, movid
     href: '/mis-clases',
     dedupeKey: `coach:${bookingId}:${now.getTime()}`,
   }),
+  /** A quien espera en la fila de una clase que el estudio movió (decisión 15). */
+  esperaMovida: (entryId: string, classId: string, c: ClassLabel, now: Date): Notice => ({
+    kind: 'espera_movida',
+    title: 'Cambió la hora de la clase',
+    body: `La clase en la que esperas lugar ahora es el ${c.when} con ${c.coach}. Sigues en la lista.`,
+    href: `/clase/${classId}`,
+    dedupeKey: `espera-movida:${entryId}:${now.getTime()}`,
+  }),
 ```
 
-En `canales.ts`, `CHANNELS`: `clase_movida: { email: 'siempre', app: true, type: null },` y `coach_cambiada: { email: 'respaldo', app: true, type: null },`. En `bandeja-vista.ts`, `ICONOS`: `clase_movida: 'cal', coach_cambiada: 'cal',`. En `vigencia.ts`, agregar los dos al `case 'reserva_hecha': case 'reserva_cambiada':` (solo si la reserva sigue en pie y hasta que empieza).
+(sumar también `| 'espera_movida'` a `NoticeKind`). En `canales.ts`, `CHANNELS`: `clase_movida: { email: 'siempre', app: true, type: null },`, `coach_cambiada: { email: 'respaldo', app: true, type: null },` y `espera_movida: { email: 'respaldo', app: true, type: null },`. En `bandeja-vista.ts`, `ICONOS`: `clase_movida: 'cal', coach_cambiada: 'cal', espera_movida: 'cal',`. En `vigencia.ts`, agregar `clase_movida` y `coach_cambiada` al `case 'reserva_hecha': case 'reserva_cambiada':` (solo si la reserva sigue en pie y hasta que empieza), y:
+
+```ts
+    case 'espera_movida': {
+      // Mientras siga en la fila (esperando u ofrecida) y la clase en pie, hasta que empieza.
+      const e = await entryClass(db, ref);
+      until = e && (e.status === 'esperando' || e.status === 'ofrecida') && e.classStatus === 'programada' ? earliest(e.startsAt, maxAge) : null;
+      break;
+    }
+```
 - [ ] **Paso 5: el núcleo.** `src/lib/booking/class-move.ts`:
 
 ```ts
@@ -1543,34 +1817,61 @@ export async function moveClass(db: Db, actor: StudioActor, input: { classId: st
     if (choca) throw new UserFacingError('A esa hora ya hay otra clase.');
     await tx.update(classSession).set({ startsAt: to, movedAt: now, movedFrom: cls.movedFrom ?? cls.startsAt }).where(eq(classSession.id, cls.id));
     const rules = await getBookingRules(tx);
-    const cierre = new Date(to.getTime() - rules.cierraMinutos * 60_000);
-    await tx
-      .update(waitlistEntry)
-      .set({ offerExpiresAt: sql`least(${waitlistEntry.offerExpiresAt}, ${cierre.toISOString()}::timestamptz)` })
-      .where(and(eq(waitlistEntry.classId, cls.id), eq(waitlistEntry.status, 'ofrecida')));
     const movida = { ...cls, startsAt: to };
-    await expireDueOffers(tx, movida, rules, now);
+    // Antes de tocar las ofertas, se vencen las que ya vencieron con la hora de antes (como lo haría el reloj).
+    await expireDueOffers(tx, cls, rules, now);
+    const ofrecidas = and(eq(waitlistEntry.classId, cls.id), eq(waitlistEntry.status, 'ofrecida'));
+    const cierre = new Date(to.getTime() - rules.cierraMinutos * 60_000);
+    if (cierre.getTime() <= now.getTime()) {
+      // Con la hora nueva la reserva ya cerró: nadie podría tomar el lugar apartado. No fue culpa suya, así que vuelve a
+      // esperar con su turno y sin «Se acabó el tiempo» (decisión 15; la misma regla que el reformer que sale de uso, G18).
+      await tx.update(waitlistEntry).set({ status: 'esperando', reformerId: null, offerExpiresAt: null, updatedAt: now }).where(ofrecidas);
+    } else {
+      // Una oferta nunca pasa del cierre de la reserva (`finOferta`, 2026-12-05): con la hora nueva, tampoco.
+      await tx
+        .update(waitlistEntry)
+        .set({ offerExpiresAt: sql`least(${waitlistEntry.offerExpiresAt}, ${cierre.toISOString()}::timestamptz)`, updatedAt: now })
+        .where(ofrecidas);
+    }
     const label = await classLabel(tx, movida);
     const rows = await tx.select({ id: booking.id, studentId: booking.studentId }).from(booking).where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')));
     for (const b of rows) await notifyStudent(tx, b.studentId, notices.claseMovida(b.id, label, studioTime(cls.startsAt), now));
-    return { notified: rows.length };
+    // La fila de espera también se entera (decisión 15).
+    const fila = await tx
+      .select({ id: waitlistEntry.id, studentId: waitlistEntry.studentId })
+      .from(waitlistEntry)
+      .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
+    for (const w of fila) await notifyStudent(tx, w.studentId, notices.esperaMovida(w.id, cls.id, label, now));
+    return { notified: rows.length + fila.length };
   });
 }
 ```
+
+(imports: `inArray`. Si la clase se movió más tarde y la reserva vuelve a estar abierta, los lugares libres los ofrece la vuelta del reloj, `ofrecerLugaresLibres`, como siempre.)
 
 (Choque de índice único: si a la vez otra cosa pone una clase a esa hora, `class_session_start_idx` lo impide y la transacción falla; está bien.)
 - [ ] **Paso 6: el permiso.** En `src/lib/equipo/clases.ts`:
 
 ```ts
 export async function moverClase(db: Db, e: Equipo, input: { classId: string; time: string }, now: Date) {
-  const c = await paraCambiar(db, e, input.classId, now);
+  const c = await paraCambiar(db, e, input.classId, now, 'clases.mover');
   const r = await moveClass(db, equipo(e), input, now);
   await logAudit(db, { actorId: e.id, action: 'clase.mover', entity: 'clase', entityId: c.id, summary: `Movió ${claseEnTexto(c)} a ${laHora(input.time)}` });
   return r;
 }
 ```
 
-(imports `moveClass`, `laHora`). Y en `tests/equipo-clases.test.ts`: «Gerencia mueve y queda “Movió la clase del 25 nov a las 8:00 AM a las 9:00 AM”; Recepción no puede».
+(imports `moveClass`, `laHora`). Y en `tests/equipo-clases.test.ts`:
+
+```ts
+  it('mover pide «Mover una clase»: Gerencia mueve y queda en la bitácora; Recepción y quien solo cancela, no', async () => {
+    await expect(moverClase(db, await makeEquipo(db, 'recepcion'), { classId: cls, time: '09:00' }, NOW)).rejects.toThrow('No tienes permiso');
+    const soloCancela = await makeEquipo(db, 'duena', { permissions: ['clases.ver_todas', 'clases.cancelar'] });
+    await expect(moverClase(db, soloCancela, { classId: cls, time: '09:00' }, NOW)).rejects.toThrow('No tienes permiso');
+    expect((await moverClase(db, await makeEquipo(db, 'duena'), { classId: cls, time: '09:00' }, NOW)).notified).toBe(5);
+    expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.mover', summary: 'Movió la clase del 25 nov a las 8:00 AM a las 9:00 AM' });
+  });
+```
 - [ ] **Paso 7:** `P test tests/booking-class-move.test.ts tests/equipo-clases.test.ts tests/booking-cancel.test.ts tests/booking-move.test.ts tests/alumna-cambiar-clase.test.ts tests/alumna-mis-clases.test.ts tests/avisos-canales.test.ts tests/avisos-vigencia.test.ts tests/avisos-bandeja-vista.test.ts` → pasan; `tsc`; `lint`.
 - [ ] **Paso 8:** commit «Panel: mover una clase el mismo día; quien ya tenía lugar cancela sin costo».
 
@@ -1588,18 +1889,20 @@ describe('cambiar la coach de un día', () => {
     expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].coachId).toBe(mary.id);
     const avisos = (await db.select().from(studentNotification)).filter((n) => n.kind === 'coach_cambiada');
     expect(avisos).toHaveLength(5);
-    expect(avisos[0].body).toBe('Mié 25 nov · 8:00 AM: ahora te da la clase Mary.');
+    expect(avisos[0].body).toBe('Mié 25 nov · 8:00 AM: ahora te da la clase Mary Tere.'); // `coachShortName`: con dos palabras, completo
   });
 
-  it('no a la misma, ni a alguien quitado del equipo', async () => {
+  it('no a la misma, ni a alguien quitado del equipo, ni a una fundadora que no da clases', async () => {
     await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: studio.coachId }, NOW)).rejects.toThrow('Ya es su coach.');
     const [ida] = await db.insert(teamMember).values({ name: 'Ida', role: 'Instructora', kind: 'instructora', sortOrder: 3, removedAt: NOW }).returning();
     await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: ida.id }, NOW)).rejects.toThrow('No encontramos a esa coach.');
+    const [xime] = await db.insert(teamMember).values({ name: 'Ximena', role: 'Co-Fundadora', kind: 'fundadora', sortOrder: 4 }).returning();
+    await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: xime.id }, NOW)).rejects.toThrow('No encontramos a esa coach.');
   });
 });
 ```
 
-(El cuerpo dice «Mary»: `classLabel` usa `coachShortName`; ajustar si su regla da otro nombre corto.)
+(`classLabel` usa `coachShortName`: «Mary Tere» va completo, `src/lib/booking/coach-name.ts:14`.)
 - [ ] **Paso 2:** fallan. **Paso 3:**
 
 ```ts
@@ -1611,7 +1914,11 @@ export async function changeClassCoach(db: Db, actor: StudioActor, input: { clas
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
     if (now.getTime() >= cls.startsAt.getTime()) throw new UserFacingError('Esta clase ya empezó.');
     if (cls.coachId === input.coachId) throw new UserFacingError('Ya es su coach.');
-    const [coach] = isUuid(input.coachId) ? await tx.select({ id: teamMember.id }).from(teamMember).where(and(eq(teamMember.id, input.coachId), isNull(teamMember.removedAt))) : [];
+    // Solo fichas de instructora: las fundadoras de la web (barista, nutrióloga) no dan clases. Una fundadora que dé clases
+    // tendría que cambiar su ficha a instructora en Equipo.
+    const [coach] = isUuid(input.coachId)
+      ? await tx.select({ id: teamMember.id }).from(teamMember).where(and(eq(teamMember.id, input.coachId), isNull(teamMember.removedAt), eq(teamMember.kind, 'instructora')))
+      : [];
     if (!coach) throw new UserFacingError('No encontramos a esa coach.');
     await tx.update(classSession).set({ coachId: coach.id }).where(eq(classSession.id, cls.id));
     const label = await classLabel(tx, { ...cls, coachId: coach.id });
@@ -1622,7 +1929,18 @@ export async function changeClassCoach(db: Db, actor: StudioActor, input: { clas
 }
 ```
 
-(imports `isNull`, `teamMember`, `isUuid`). En `equipo/clases.ts`, `cambiarCoach` como `moverClase`, con bitácora `clase.coach` y resumen `` `Cambió la coach de ${claseEnTexto(c)}` ``.
+(imports `isNull`, `teamMember`, `isUuid`). En `equipo/clases.ts`:
+
+```ts
+export async function cambiarCoach(db: Db, e: Equipo, input: { classId: string; coachId: string }, now: Date) {
+  const c = await paraCambiar(db, e, input.classId, now, 'clases.coach');
+  const r = await changeClassCoach(db, equipo(e), input, now);
+  await logAudit(db, { actorId: e.id, action: 'clase.coach', entity: 'clase', entityId: c.id, summary: `Cambió la coach de ${claseEnTexto(c)}` });
+  return r;
+}
+```
+
+Y en `tests/equipo-clases.test.ts`, «cambiar la coach pide “Cambiar la coach de un día”: quien solo lo tiene a él cambia la coach y no puede cancelar; Recepción no».
 - [ ] **Paso 4:** pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: cambiar la coach de un día, con aviso».
 
 ### Tarea 12: Reservar, cambiar y cancelar por una alumna
@@ -1686,7 +2004,7 @@ describe('reservar por una alumna', () => {
 - [ ] **Paso 2:** fallan. **Paso 3:** `src/lib/equipo/reservas.ts`:
 
 ```ts
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { student } from '@/db/schema';
 import { book } from '@/lib/booking/book';
@@ -1700,10 +2018,16 @@ const puede = (e: Equipo) => {
   return { kind: 'equipo', id: e.id } as const;
 };
 
+// Sin acentos ni mayúsculas, sin la extensión `unaccent` (no está en la base y sumarla sería otra migración).
+const CON = 'áéíóúüñàèìòù';
+const SIN = 'aeiouunaeiou';
+const plano = (v: SQL) => sql`translate(lower(${v}), ${CON}, ${SIN})`;
+const planoJs = (v: string) => [...v.toLowerCase()].map((ch) => (CON.includes(ch) ? SIN[CON.indexOf(ch)] : ch)).join('');
+
 /** Alumnas activas cuyo nombre, apellido o correo contiene el texto (sin acentos ni mayúsculas). Hasta 20. */
 export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string) {
   puede(e);
-  const t = q.trim();
+  const t = planoJs(q.trim());
   if (t.length < 2) return [];
   const like = `%${t.replace(/[%_\\]/g, '\\$&')}%`;
   return db
@@ -1712,7 +2036,7 @@ export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string) {
     .where(
       and(
         eq(student.active, true),
-        sql`unaccent(${student.name} || ' ' || ${student.lastName} || ' ' || ${student.email}) ilike unaccent(${like})`,
+        sql`${plano(sql`${student.name} || ' ' || ${student.lastName} || ' ' || ${student.email}`)} like ${like}`,
       ),
     )
     .orderBy(asc(student.name), asc(student.lastName))
@@ -1725,15 +2049,73 @@ export const cambiarPorAlumna = (db: Db, e: Equipo, input: { studentId: string; 
 export const cancelarPorAlumna = (db: Db, e: Equipo, input: { studentId: string; bookingId: string; expected: 'a_tiempo' | 'tarde' }, now: Date) => cancelBooking(db, puede(e), input, now);
 ```
 
-**Antes de usar `unaccent`:** `grep -rn "unaccent" drizzle src` — si la extensión no está en las migraciones, **no** crearla (sería otra migración): quitar `unaccent(…)` y comparar con `lower(…) like lower(…)`, y cambiar la prueba a `'pérez'`. Decírselo al usuario en el informe de la tarea.
+Confirmado: `unaccent` no está en `drizzle/` ni en `src/`, así que se usa `translate` (arriba). Sumar a la prueba: `expect((await buscarAlumnas(db, recepcion, 'PÉREZ')).map((a) => a.id)).toEqual([ana]);` y que `'%%'` no devuelva a todas (`expect(await buscarAlumnas(db, recepcion, '%%')).toEqual([])`).
 - [ ] **Paso 4:** pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: reservar, cambiar y cancelar por una alumna, y buscarla».
 
 ### Tarea 13: Pausas para el equipo
 
 **Files:** Create `src/lib/equipo/pausas.ts`; Create `tests/equipo-pausas.test.ts`
 
-- [ ] **Paso 1: pruebas que fallan.** Con el arreglo de `tests/booking-freeze-list.test.ts` (copiar su `beforeEach` para tener una solicitud en revisión): (a) Recepción lista y contesta «no» con nota, y `decidedBy` queda con su id; (b) la coach recibe «No tienes permiso» en las dos; (c) `contarPausas` da 1 y 0 después de contestar.
-- [ ] **Paso 2:** fallan. **Paso 3:**
+- [ ] **Paso 1: pruebas que fallan.** `tests/equipo-pausas.test.ts` (el arreglo es el de `tests/booking-freeze-list.test.ts`: una solicitud en revisión):
+
+```ts
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { freezeRequest } from '@/db/schema';
+import { requestFreeze } from '@/lib/booking/freeze';
+import { grantPackage } from '@/lib/booking/packages';
+import { contarPausas, contestarPausa, listarPausas } from '@/lib/equipo/pausas';
+import { SISTEMA, alumna, at, makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+const NOW = at('2026-11-23', '10:00');
+let db: Db;
+let requestId: string;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  await makeStudio(db);
+  const sofia = await makeStudent(db);
+  const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+  ({ requestId } = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-05', toDate: '2026-12-06', reason: 'viaje' }, NOW));
+});
+
+const solicitud = async () => (await db.select().from(freezeRequest).where(eq(freezeRequest.id, requestId)))[0];
+
+describe('pausas para el equipo', () => {
+  it('Recepción lista, cuenta y contesta «No» con nota; queda quién contestó', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    expect((await listarPausas(db, recepcion, NOW)).map((x) => x.id)).toEqual([requestId]);
+    expect(await contarPausas(db, recepcion)).toBe(1);
+    expect(await contestarPausa(db, recepcion, { requestId, accept: false, note: '  Tu paquete vence antes; escríbenos.  ' }, NOW)).toEqual({ status: 'no_aceptada' });
+    expect(await solicitud()).toMatchObject({ status: 'no_aceptada', decidedBy: recepcion.id, teamNote: 'Tu paquete vence antes; escríbenos.' });
+    expect(await contarPausas(db, recepcion)).toBe(0);
+    expect(await listarPausas(db, recepcion, NOW, ['no_aceptada'])).toHaveLength(1);
+  });
+
+  it('la nota del «No» va hasta 280 letras (decisión 13)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await expect(contestarPausa(db, recepcion, { requestId, accept: false, note: 'x'.repeat(281) }, NOW)).rejects.toThrow('Es muy larga. Usa hasta 280 letras.');
+    expect((await solicitud()).status).toBe('en_revision');
+    await contestarPausa(db, recepcion, { requestId, accept: false, note: 'x'.repeat(280) }, NOW);
+    expect((await solicitud()).teamNote).toHaveLength(280);
+  });
+
+  it('la coach no ve, no cuenta ni contesta', async () => {
+    const coach = await makeEquipo(db, 'coach');
+    await expect(listarPausas(db, coach, NOW)).rejects.toThrow('No tienes permiso');
+    await expect(contarPausas(db, coach)).rejects.toThrow('No tienes permiso');
+    await expect(contestarPausa(db, coach, { requestId, accept: false }, NOW)).rejects.toThrow('No tienes permiso');
+    expect((await solicitud()).status).toBe('en_revision');
+  });
+});
+```
+
+(Si `requestFreeze` rechaza la solicitud porque el paquete no ha empezado —«un paquete sin empezar no se congela», 2026-12-05—, hacer antes una reserva como en `booking-freeze-list.test.ts` (`book` en una clase dentro de esas fechas) y anotarlo en el commit. Aceptar ya lo prueban `tests/booking-freeze*.test.ts`; aquí solo cambia quién puede.)
+- [ ] **Paso 2:** `P test tests/equipo-pausas.test.ts` → falla (no existe el módulo).
+- [ ] **Paso 3:** `src/lib/equipo/pausas.ts`:
 
 ```ts
 import type { Db, DbOrTx } from '@/db';
@@ -1742,82 +2124,229 @@ import { resolveFreeze } from '@/lib/booking/freeze';
 import { UserFacingError } from '@/lib/errors';
 import { SIN_PERMISO, type Equipo } from './acceso';
 
+/** Lo más largo de la nota para la alumna al contestar «No» (decisión 13). `teamNote` no tenía tope. */
+export const NOTA_PAUSA_MAX = 280;
+
 const puede = (e: Equipo) => {
   if (!e.permissions.has('pausas.contestar')) throw new UserFacingError(SIN_PERMISO);
   return { kind: 'equipo', id: e.id } as const;
 };
 
-/** Las solicitudes (por omisión, las que esperan respuesta). El motivo puede traer salud: nunca a la bitácora. */
-export const listarPausas = (db: DbOrTx, e: Equipo, now: Date, status?: FreezeStatus[]) => (puede(e), listFreezeRequests(db, now, status ? { status } : {}));
-export const contarPausas = (db: DbOrTx, e: Equipo) => (puede(e), countPendingFreezes(db));
-/** «Aceptar» revisa otra vez lo que pudo cambiar (`acceptProblem`); «No» lleva la nota para la alumna (hasta 280). */
+/** Las solicitudes (por omisión, las que esperan respuesta). El motivo puede traer algo de salud: nunca a la bitácora. */
+export async function listarPausas(db: DbOrTx, e: Equipo, now: Date, status?: FreezeStatus[]) {
+  puede(e);
+  return listFreezeRequests(db, now, status ? { status } : {});
+}
+
+export async function contarPausas(db: DbOrTx, e: Equipo) {
+  puede(e);
+  return countPendingFreezes(db);
+}
+
+/** «Aceptar» revisa otra vez lo que pudo cambiar (`resolveFreeze`); «No» lleva la nota para la alumna. */
 export async function contestarPausa(db: Db, e: Equipo, input: { requestId: string; accept: boolean; note?: string }, now: Date) {
-  if (input.note && input.note.trim().length > 280) throw new UserFacingError('Es muy larga. Usa hasta 280 letras.', 'note');
-  return resolveFreeze(db, puede(e), input, now);
+  const actor = puede(e);
+  if (input.note && input.note.trim().length > NOTA_PAUSA_MAX) throw new UserFacingError(`Es muy larga. Usa hasta ${NOTA_PAUSA_MAX} letras.`, 'note');
+  return resolveFreeze(db, actor, input, now);
 }
 ```
 
-(El tope de 280 es nuevo: `teamNote` no tenía tope. Si el usuario prefiere otro, cambia aquí y en su prueba.)
-- [ ] **Paso 4:** pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: pausas para el equipo, con su permiso».
+- [ ] **Paso 4:** `P test tests/equipo-pausas.test.ts tests/booking-freeze-list.test.ts` → pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: pausas para el equipo, con su permiso y nota de hasta 280».
 
 ### Tarea 14: Acciones de servidor
 
 **Files:** Create `src/lib/equipo/sesion.ts`; Create `src/app/panel/clases/actions.ts`, `src/app/panel/pausas/actions.ts`; Create `tests/equipo-acciones.test.ts`
 
-- [ ] **Paso 1: leer** `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/revalidatePath.md`.
-- [ ] **Paso 2: prueba que falla.** Con el mismo arreglo de `tests/account-photo.test.ts` (sesión de prueba con `vi.mock('@/lib/session', …)`, `next/cache` con `revalidatePath` vacío, `globalThis.__lumaDb = db`):
+- [ ] **Paso 1: leer** `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/revalidatePath.md` (lo pide `AGENTS.md`).
+- [ ] **Paso 2: pruebas que fallan.** `tests/equipo-acciones.test.ts` (la sesión de prueba es la de `tests/account-photo.test.ts`):
 
 ```ts
-const { pasarListaAction, guardarNotaAction, cancelarClaseAction, diaAction } = await import('@/app/panel/clases/actions');
-const { contestarPausaAction } = await import('@/app/panel/pausas/actions');
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { classSession, studentHealth } from '@/db/schema';
+import { requestFreeze } from '@/lib/booking/freeze';
+import { grantPackage } from '@/lib/booking/packages';
+import { loadMember, type Member } from '@/lib/member';
+import { syncCatalog } from '@/lib/permissions/service';
+import { VIEW_AS_BLOCKED, type PanelSession } from '@/lib/view-as';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
+import { createTestDb, makeMember } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
 
-it('la acción usa la cuenta real y sus permisos; con «Ver como» no guarda', async () => {
-  const gerencia = await makeMember(db, { role: 'duena' });
-  const real = await loadMember(db, gerencia.id);
-  state.session = { real: real!, viewed: null, viewAsEnded: false, sessionId: 's' } as never;
-  expect(await cancelarClaseAction({ classId: cls })).toMatchObject({ ok: true });
-  state.session = { real: real!, viewed: (await loadMember(db, (await makeMember(db, { role: 'recepcion' })).id))!, viewAsEnded: false, sessionId: 's' } as never;
-  expect(await guardarNotaAction({ classId: cls, text: 'hola' })).toMatchObject({ ok: false });
+// Las acciones leen la sesión de Next: aquí se reemplaza por una de prueba.
+const state = vi.hoisted(() => ({ session: null as (PanelSession & { sessionId: string }) | null }));
+vi.mock('@/lib/session', () => ({
+  requirePanelSession: async () => state.session,
+  getPanelSession: async () => state.session,
+  requireMember: async () => state.session && (state.session.viewed ?? state.session.real),
+}));
+vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
+
+const { cancelarClaseAction, claseAction, diaAction, guardarNotaAction, pasarListaAction } = await import('@/app/panel/clases/actions');
+const { contestarPausaAction, pausasAction } = await import('@/app/panel/pausas/actions');
+
+let db: Db;
+let studio: Studio;
+let cls: string;
+let llena: Filled[];
+// Las acciones usan `new Date()`: la clase va en el futuro de verdad, para que no haya empezado.
+const DIA = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+
+beforeEach(async () => {
+  db = await createTestDb();
+  await syncCatalog(db);
+  (globalThis as unknown as { __lumaDb?: Db }).__lumaDb = db;
+  studio = await makeStudio(db);
+  cls = await makeClass(db, studio, DIA, '18:00');
+  llena = await fillClass(db, cls, new Date());
+  await db.insert(studentHealth).values({
+    studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: new Date(), consentVersion: '1',
+  });
+  state.session = null;
 });
 
-it('datos que no son de fiar: «Revisa los datos.»', async () => {
-  expect(await pasarListaAction({ bookingId: 5, mark: 'llego' } as never)).toEqual({ ok: false, message: 'Revisa los datos.' });
-  expect(await pasarListaAction({ bookingId: 'x', mark: 'tarde' } as never)).toEqual({ ok: false, message: 'Revisa los datos.' });
+const miembro = async (id: string) => (await loadMember(db, id)) as Member;
+const entra = async (real: { id: string }, viewed?: { id: string }) => {
+  state.session = { real: await miembro(real.id), viewed: viewed ? await miembro(viewed.id) : null, viewAsEnded: false, sessionId: 's' };
+};
+const saludEn = (data: unknown) =>
+  (data as { lugares: { reserva: { alumna: { id: string }; salud: unknown } | null }[] }).lugares.find((l) => l.reserva?.alumna.id === llena[0].studentId)!.reserva!.salud;
+
+describe('acciones del panel de clases', () => {
+  it('guardar usa la cuenta real con sus permisos; en «Ver como» no guarda', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    await entra(gerencia);
+    expect(await cancelarClaseAction({ classId: cls })).toMatchObject({ ok: true, data: { returned: 5 } });
+    const otra = await makeClass(db, studio, DIA, '19:00');
+    const recepcion = await makeMember(db, { role: 'recepcion' });
+    await entra(gerencia, recepcion);
+    expect(await guardarNotaAction({ classId: otra, text: 'hola' })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect((await db.select().from(classSession).where(eq(classSession.id, otra)))[0].staffNote).toBeNull();
+  });
+
+  it('datos que no son de fiar: «Revisa los datos.»', async () => {
+    await entra(await makeMember(db, { role: 'duena' }));
+    expect(await pasarListaAction({ bookingId: 5, mark: 'llego' } as never)).toEqual({ ok: false, message: 'Revisa los datos.' });
+    expect(await pasarListaAction({ bookingId: llena[0].bookingId, mark: 'tarde' } as never)).toEqual({ ok: false, message: 'Revisa los datos.' });
+    expect(await diaAction('ayer' as never)).toEqual({ ok: false, message: 'Revisa los datos.' });
+    expect(await guardarNotaAction(null as never)).toEqual({ ok: false, message: 'Revisa los datos.' });
+  });
+
+  it('leer el día usa a la persona que se ve (también en «Ver como»)', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await entra(gerencia, coach);
+    const r = await diaAction(DIA);
+    expect(r.ok && r.data.map((c) => c.id)).toEqual([cls]);
+    expect(r.ok && r.data[0].acceso).toMatchObject({ esSuya: true, cancelar: false });
+  });
+
+  it('«Ver como» no enseña lo de salud a quien no lo puede ver con su propia cuenta (bloquea 3)', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    // Una Gerencia a la que le quitaron «Ver lo de salud en todas las clases» ve como la coach: sin salud.
+    const sinSalud = await makeMember(db, { role: 'duena', permissions: ['cuentas.gestionar', 'clases.ver_todas'] });
+    await entra(sinSalud, coach);
+    const r = await claseAction(cls);
+    expect(r.ok).toBe(true);
+    expect(saludEn(r.ok && r.data)).toBeNull();
+    // La coach misma sí la ve; y una Gerencia con el permiso, viendo como la coach, también.
+    await entra(coach);
+    expect(saludEn((await claseAction(cls) as { data: unknown }).data)).not.toBeNull();
+    await entra(await makeMember(db, { role: 'duena' }), coach);
+    expect(saludEn((await claseAction(cls) as { data: unknown }).data)).not.toBeNull();
+  });
+
+  it('Recepción viendo como una coach tampoco: «Ver como» pide «Gestionar cuentas», así que ve su propia cuenta', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    // `resolveViewAs` no deja «Ver como» sin `cuentas.gestionar`; la sesión de prueba lo arma igual para comprobar que,
+    // aun así, lo de salud no sale con los permisos de la coach.
+    await entra(await makeMember(db, { role: 'recepcion' }), coach);
+    expect(saludEn((await claseAction(cls) as { data: unknown }).data)).toBeNull();
+  });
 });
 
-it('leer el día usa a la persona que se ve (también en «Ver como»)', async () => {
-  // sesión con viewed = una coach ligada a la ficha: diaAction devuelve solo sus clases
+describe('acciones de pausas', () => {
+  it('Recepción lista y contesta; la coach recibe «No tienes permiso»', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, new Date());
+    const { requestId } = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: DIA, toDate: DIA, reason: 'viaje' }, new Date());
+    await entra(await makeMember(db, { role: 'coach' }));
+    expect(await pausasAction()).toMatchObject({ ok: false, message: expect.stringContaining('No tienes permiso') });
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    expect(await pausasAction()).toMatchObject({ ok: true });
+    expect(await contestarPausaAction({ requestId, accept: 'si' } as never)).toEqual({ ok: false, message: 'Revisa los datos.' });
+    expect(await contestarPausaAction({ requestId, accept: false, note: 'No se puede esas fechas.' })).toEqual({ ok: true, data: { status: 'no_aceptada' } });
+  });
 });
 ```
 
-(Completar la tercera prueba con `makeEquipo`-like: ligar la ficha a la persona vista y esperar `data` con las clases de su coach.)
-- [ ] **Paso 3:** `src/lib/equipo/sesion.ts`:
+(Si la solicitud de pausa no se acepta por el paquete sin empezar, el mismo arreglo de la tarea 13. `makeEquipo` liga la ficha y devuelve un `Equipo` con `id`, que es lo único que usa `entra`.)
+- [ ] **Paso 3:** `P test tests/equipo-acciones.test.ts` → falla.
+- [ ] **Paso 4: la sesión del equipo.** `src/lib/equipo/sesion.ts`:
 
 ```ts
 import { db } from '@/db';
-import type { Member } from '@/lib/member';
+import { toActionError, type ActionResult } from '@/lib/action-result';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import { requirePanelSession } from '@/lib/session';
+import { assertWritable, type PanelSession } from '@/lib/view-as';
 import { comoEquipo, type Equipo } from './acceso';
 
-export const equipoDe = (m: Member): Promise<Equipo> => comoEquipo(db, m);
+const SALUD: readonly PermissionKey[] = ['salud.ver_propias', 'salud.ver_todas'];
+
+/**
+ * Con qué permisos se lee el panel. En «Ver como» son los de la persona vista (para ver lo que ella ve), salvo lo de
+ * salud: solo sale si la cuenta que entró tiene «Ver lo de salud en todas las clases» (decisión 7). Así nadie ve lo de
+ * salud con permisos ajenos (revisión, bloquea 3).
+ */
+export function permisosParaLeer(s: PanelSession): ReadonlySet<PermissionKey> {
+  if (!s.viewed) return s.real.permissions;
+  if (s.real.permissions.has('salud.ver_todas')) return s.viewed.permissions;
+  return new Set([...s.viewed.permissions].filter((k) => !SALUD.includes(k)));
+}
+
+/** Para las acciones del panel que solo leen: la persona que se ve, con `permisosParaLeer`. Nunca guardar desde aquí. */
+export async function runEquipoRead<T>(fn: (e: Equipo) => Promise<T>): Promise<ActionResult<T>> {
+  // Fuera del try a propósito: redirect() lanza un error especial de Next que no se debe atrapar (como `runAction`).
+  const s = await requirePanelSession();
+  try {
+    const quien = s.viewed ?? s.real;
+    return { ok: true, data: await fn(await comoEquipo(db, { id: quien.id, name: quien.name, permissions: permisosParaLeer(s) })) };
+  } catch (err) {
+    return toActionError(err);
+  }
+}
+
+/** Para las que guardan: la cuenta real, nunca en «Ver como» (`assertWritable`), como `runAction`. */
+export async function runEquipoAction<T>(fn: (e: Equipo) => Promise<T>): Promise<ActionResult<T>> {
+  const s = await requirePanelSession();
+  try {
+    return { ok: true, data: await fn(await comoEquipo(db, assertWritable(s))) };
+  } catch (err) {
+    return toActionError(err);
+  }
+}
 ```
 
-`src/app/panel/clases/actions.ts`:
+(Con «Ver como» terminado solo —`viewAsEnded`, `viewed` en null— lee con la cuenta real, igual que `requireMember`, y no guarda: lo frena `assertWritable`.) Una prueba pura de `permisosParaLeer` va en `tests/equipo-acciones.test.ts` o aparte: sin «Ver como», los de la cuenta real; con «Ver como» y `salud.ver_todas` en la real, los de la vista tal cual; sin él, los de la vista sin `salud.*`.
+- [ ] **Paso 5: las acciones de clases.** `src/app/panel/clases/actions.ts`:
 
 ```ts
 'use server';
 
 import { revalidatePath } from 'next/cache';
 import { db } from '@/db';
-import { obj, str, strOrNull } from '@/lib/action-input';
-import { runAction, runReadAction, type ActionResult } from '@/lib/action-result';
-import type { Mark } from '@/lib/booking/attendance';
-import { cancelarClase, cambiarCoach, cerrarDia, moverClase } from '@/lib/equipo/clases';
+import { obj, str } from '@/lib/action-input';
+import type { ActionResult } from '@/lib/action-result';
+import { isRealDate } from '@/lib/booking/time';
+import { cambiarCoach, cancelarClase, cerrarDia, moverClase } from '@/lib/equipo/clases';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
-import { entregaDeAvisos, type TipoAvisoClase } from '@/lib/equipo/entrega';
+import { entregaDeAvisos } from '@/lib/equipo/entrega';
 import { pasarLista } from '@/lib/equipo/lista';
 import { guardarNota } from '@/lib/equipo/nota';
-import { buscarAlumnas, cancelarPorAlumna, cambiarPorAlumna, reservarPorAlumna } from '@/lib/equipo/reservas';
-import { equipoDe } from '@/lib/equipo/sesion';
+import { buscarAlumnas, cambiarPorAlumna, cancelarPorAlumna, reservarPorAlumna } from '@/lib/equipo/reservas';
+import { runEquipoAction, runEquipoRead } from '@/lib/equipo/sesion';
 import { UserFacingError } from '@/lib/errors';
 
 const BAD = 'Revisa los datos.';
@@ -1826,106 +2355,153 @@ const uno = <T extends string>(v: unknown, opciones: readonly T[]): T => {
   return v as T;
 };
 const opcional = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : str(v));
-const refrescar = () => revalidatePath('/panel', 'layout');
+const fecha = (v: unknown) => {
+  const d = str(v);
+  if (!isRealDate(d)) throw new UserFacingError(BAD);
+  return d;
+};
+const lista = (v: unknown) => {
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v) || v.length > 50) throw new UserFacingError(BAD);
+  return v.map(str);
+};
+/** Después de guardar, el panel se vuelve a leer. */
+const refrescar = <T>(r: ActionResult<T>) => {
+  if (r.ok) revalidatePath('/panel', 'layout');
+  return r;
+};
 
 export async function diaAction(date: string) {
-  return runReadAction(async (m) => diaParaEquipo(db, await equipoDe(m), str(date), new Date()));
+  return runEquipoRead((e) => diaParaEquipo(db, e, fecha(date), new Date()));
 }
 export async function claseAction(classId: string) {
-  return runReadAction(async (m) => claseParaEquipo(db, await equipoDe(m), str(classId), new Date()));
+  return runEquipoRead((e) => claseParaEquipo(db, e, str(classId), new Date()));
 }
-export async function entregaAction(input: { classId: string; tipo: TipoAvisoClase }) {
-  return runReadAction(async (m) => {
+export async function entregaAction(input: { classId: string; tipo: 'clase_cancelada' | 'clase_movida' | 'coach_cambiada' }) {
+  return runEquipoRead((e) => {
     const i = obj(input);
-    return entregaDeAvisos(db, await equipoDe(m), { classId: str(i.classId), tipo: uno(i.tipo, ['clase_cancelada', 'clase_movida', 'coach_cambiada'] as const) }, new Date());
+    return entregaDeAvisos(db, e, { classId: str(i.classId), tipo: uno(i.tipo, ['clase_cancelada', 'clase_movida', 'coach_cambiada'] as const) }, new Date());
   });
 }
 export async function buscarAlumnasAction(q: string) {
-  return runReadAction(async (m) => buscarAlumnas(db, await equipoDe(m), typeof q === 'string' ? q : ''));
+  return runEquipoRead((e) => buscarAlumnas(db, e, typeof q === 'string' ? q.slice(0, 80) : ''));
 }
 
-export async function pasarListaAction(input: { bookingId: string; mark: Mark }) {
-  const r = await runAction(async (m) => {
-    const i = obj(input);
-    return pasarLista(db, await equipoDe(m), { bookingId: str(i.bookingId), mark: uno(i.mark, ['llego', 'falta', 'sin_marcar'] as const) }, new Date());
-  });
-  if (r.ok) refrescar();
-  return r;
+export async function pasarListaAction(input: { bookingId: string; mark: 'llego' | 'falta' | 'sin_marcar' }) {
+  return refrescar(
+    await runEquipoAction((e) => {
+      const i = obj(input);
+      return pasarLista(db, e, { bookingId: str(i.bookingId), mark: uno(i.mark, ['llego', 'falta', 'sin_marcar'] as const) }, new Date());
+    }),
+  );
 }
 export async function guardarNotaAction(input: { classId: string; text: string }) {
-  const r = await runAction(async (m) => {
-    const i = obj(input);
-    return guardarNota(db, await equipoDe(m), { classId: str(i.classId), text: typeof i.text === 'string' ? i.text : '' }, new Date());
-  });
-  if (r.ok) refrescar();
-  return r;
+  return refrescar(
+    await runEquipoAction((e) => {
+      const i = obj(input);
+      if (i.text !== undefined && typeof i.text !== 'string') throw new UserFacingError(BAD);
+      return guardarNota(db, e, { classId: str(i.classId), text: (i.text as string | undefined) ?? '' }, new Date());
+    }),
+  );
 }
 export async function cancelarClaseAction(input: { classId: string; reason?: string }) {
-  const r = await runAction(async (m) => {
-    const i = obj(input);
-    return cancelarClase(db, await equipoDe(m), { classId: str(i.classId), reason: opcional(i.reason) }, new Date());
-  });
-  if (r.ok) refrescar();
-  return r;
+  return refrescar(
+    await runEquipoAction((e) => {
+      const i = obj(input);
+      return cancelarClase(db, e, { classId: str(i.classId), reason: opcional(i.reason) }, new Date());
+    }),
+  );
 }
 export async function cerrarDiaAction(input: { date: string; classIds?: string[]; reason?: string }) {
-  const r = await runAction(async (m) => {
-    const i = obj(input);
-    const classIds = i.classIds === undefined ? undefined : Array.isArray(i.classIds) ? i.classIds.map(str) : (() => { throw new UserFacingError(BAD); })();
-    return cerrarDia(db, await equipoDe(m), { date: str(i.date), classIds, reason: opcional(i.reason) }, new Date());
-  });
-  if (r.ok) refrescar();
-  return r;
+  return refrescar(
+    await runEquipoAction((e) => {
+      const i = obj(input);
+      return cerrarDia(db, e, { date: fecha(i.date), classIds: lista(i.classIds), reason: opcional(i.reason) }, new Date());
+    }),
+  );
 }
 export async function moverClaseAction(input: { classId: string; time: string }) {
-  const r = await runAction(async (m) => {
-    const i = obj(input);
-    return moverClase(db, await equipoDe(m), { classId: str(i.classId), time: str(i.time) }, new Date());
-  });
-  if (r.ok) refrescar();
-  return r;
+  return refrescar(
+    await runEquipoAction((e) => {
+      const i = obj(input);
+      return moverClase(db, e, { classId: str(i.classId), time: str(i.time) }, new Date());
+    }),
+  );
 }
 export async function cambiarCoachAction(input: { classId: string; coachId: string }) {
-  const r = await runAction(async (m) => {
-    const i = obj(input);
-    return cambiarCoach(db, await equipoDe(m), { classId: str(i.classId), coachId: str(i.coachId) }, new Date());
-  });
-  if (r.ok) refrescar();
-  return r;
+  return refrescar(
+    await runEquipoAction((e) => {
+      const i = obj(input);
+      return cambiarCoach(db, e, { classId: str(i.classId), coachId: str(i.coachId) }, new Date());
+    }),
+  );
 }
 export async function reservarPorAlumnaAction(input: { studentId: string; classId: string; reformerId?: string }) {
-  const r = await runAction(async (m) => {
-    const i = obj(input);
-    return reservarPorAlumna(db, await equipoDe(m), { studentId: str(i.studentId), classId: str(i.classId), reformerId: opcional(i.reformerId) }, new Date());
-  });
-  if (r.ok) refrescar();
-  return r;
+  return refrescar(
+    await runEquipoAction((e) => {
+      const i = obj(input);
+      return reservarPorAlumna(db, e, { studentId: str(i.studentId), classId: str(i.classId), reformerId: opcional(i.reformerId) }, new Date());
+    }),
+  );
 }
 export async function cambiarPorAlumnaAction(input: { studentId: string; bookingId: string; toClassId: string; reformerId?: string }) {
-  const r = await runAction(async (m) => {
-    const i = obj(input);
-    return cambiarPorAlumna(db, await equipoDe(m), { studentId: str(i.studentId), bookingId: str(i.bookingId), toClassId: str(i.toClassId), reformerId: opcional(i.reformerId) }, new Date());
-  });
-  if (r.ok) refrescar();
-  return r;
+  return refrescar(
+    await runEquipoAction((e) => {
+      const i = obj(input);
+      return cambiarPorAlumna(db, e, { studentId: str(i.studentId), bookingId: str(i.bookingId), toClassId: str(i.toClassId), reformerId: opcional(i.reformerId) }, new Date());
+    }),
+  );
 }
 export async function cancelarPorAlumnaAction(input: { studentId: string; bookingId: string; expected: 'a_tiempo' | 'tarde' }) {
-  const r = await runAction(async (m) => {
-    const i = obj(input);
-    return cancelarPorAlumna(db, await equipoDe(m), { studentId: str(i.studentId), bookingId: str(i.bookingId), expected: uno(i.expected, ['a_tiempo', 'tarde'] as const) }, new Date());
-  });
-  if (r.ok) refrescar();
-  return r;
+  return refrescar(
+    await runEquipoAction((e) => {
+      const i = obj(input);
+      return cancelarPorAlumna(db, e, { studentId: str(i.studentId), bookingId: str(i.bookingId), expected: uno(i.expected, ['a_tiempo', 'tarde'] as const) }, new Date());
+    }),
+  );
 }
-
-export type { ActionResult };
 ```
 
-(`strOrNull` no se usa: quitar el import si el lint lo marca.) `src/app/panel/pausas/actions.ts`: `pausasAction()` (`runReadAction` → `listarPausas`), `contarPausasAction()` y `contestarPausaAction({ requestId, accept, note? })` (`runAction`, `bool(i.accept)`, `refrescar()`), con el mismo estilo.
+(Sin `export type` ni `strOrNull`: un archivo `'use server'` solo exporta funciones async.)
+- [ ] **Paso 6: las acciones de pausas.** `src/app/panel/pausas/actions.ts`:
 
-**Ojo:** un `'use server'` solo puede exportar funciones async; el `export type` está permitido (se borra al compilar). Si `tsc` o el build se quejan, quitarlo.
-- [ ] **Paso 4:** `P test tests/equipo-acciones.test.ts tests/action-result-keys.test.ts` → pasan; `tsc`; `lint`; `P build` (que las acciones compilan como acciones de servidor).
-- [ ] **Paso 5:** commit «Panel: acciones de servidor de clases y pausas (sin páginas)».
+```ts
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { db } from '@/db';
+import { bool, obj, str } from '@/lib/action-input';
+import { FREEZE_STATUSES, type FreezeStatus } from '@/lib/booking/freeze-list';
+import { contarPausas, contestarPausa, listarPausas } from '@/lib/equipo/pausas';
+import { runEquipoAction, runEquipoRead } from '@/lib/equipo/sesion';
+import { UserFacingError } from '@/lib/errors';
+
+const BAD = 'Revisa los datos.';
+const estados = (v: unknown): FreezeStatus[] | undefined => {
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v) || !v.every((x) => (FREEZE_STATUSES as readonly unknown[]).includes(x))) throw new UserFacingError(BAD);
+  return v as FreezeStatus[];
+};
+
+export async function pausasAction(status?: FreezeStatus[]) {
+  return runEquipoRead((e) => listarPausas(db, e, new Date(), estados(status)));
+}
+export async function contarPausasAction() {
+  return runEquipoRead((e) => contarPausas(db, e));
+}
+export async function contestarPausaAction(input: { requestId: string; accept: boolean; note?: string }) {
+  const r = await runEquipoAction((e) => {
+    const i = obj(input);
+    if (i.note !== undefined && i.note !== null && typeof i.note !== 'string') throw new UserFacingError(BAD);
+    return contestarPausa(db, e, { requestId: str(i.requestId), accept: bool(i.accept), note: (i.note as string | null | undefined) ?? undefined }, new Date());
+  });
+  if (r.ok) revalidatePath('/panel', 'layout');
+  return r;
+}
+```
+
+- [ ] **Paso 7:** `P test tests/equipo-acciones.test.ts tests/action-result-keys.test.ts` → pasan; `tsc`; `lint`; `P build` (que compilan como acciones de servidor; si `action-result-keys` revisa que toda acción use `runAction`/`runReadAction`, sumar `runEquipoAction`/`runEquipoRead` a lo que acepta y anotarlo).
+- [ ] **Paso 8:** commit «Panel: acciones de servidor de clases y pausas (sin páginas); en "Ver como" lo de salud solo con permiso propio».
 
 ### Tarea 15: Postgres real y lo que se encima
 
@@ -1945,7 +2521,7 @@ export type { ActionResult };
 - [ ] Navegador, para ver que nada de la alumna se rompió: `$env:E2E_PORT='3105'; P test:e2e`. Comparar contra lo que da `reservas-2` hoy (495 sin fallos el 2026-12-06); un fallo nuevo se arregla antes de seguir.
 - [ ] `git log --format=%B reservas-2..HEAD | grep -ci claude` → 0.
 - [ ] Revisión final de la rama en agente aparte (Opus, high) contra este plan; si el usuario lo aprueba, casos para romper con Fable en agente aparte (permisos, salud y lo que se encima).
-- [ ] Anotar en este plan «Avance de la ejecución» (commits por tarea, lo que cambió, pruebas) y en `luma\RUTA-EJECUCION-2.md` el avance del carril del panel. Actualizar la memoria `luma-permisos` con los nueve permisos y sus claves.
+- [ ] Anotar en este plan «Avance de la ejecución» (commits por tarea, lo que cambió, pruebas) y en `luma\RUTA-EJECUCION-2.md` el avance del carril del panel. Actualizar la memoria `luma-permisos` con los doce permisos, sus claves y plantillas (tabla de «Decisiones aprobadas»).
 - [ ] **No unir a `reservas-2` ni subir:** decirle al usuario que está listo y esperar su OK. Antes de llegar a `main`, la migración 0021 y el reparto de permisos corren en el despliegue (`db:migrate` y `db:seed`).
 
 ## Revisión propia contra lo pedido
