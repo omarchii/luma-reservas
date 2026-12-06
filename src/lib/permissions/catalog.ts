@@ -16,9 +16,9 @@ export const PERMISSION_CATALOG = [
   { key: 'clases.nota', label: 'Escribir la nota de la clase', description: 'Una nota corta para el equipo en las clases que ve; una coach la escribe solo en las clases que da. Las alumnas nunca la ven.' },
   { key: 'reservas.alumnas', label: 'Reservar por una alumna', description: 'Busca a una alumna y reserva, cambia o cancela su clase.' },
   { key: 'pausas.contestar', label: 'Contestar pausas', description: 'Acepta o no las solicitudes de pausa de las alumnas.' },
-  { key: 'clases.cancelar', label: 'Cancelar una clase o cerrar un día', description: 'Cancela una clase o todas las de un día; a cada alumna se le regresa su clase y se le avisa.' },
+  { key: 'clases.cancelar', label: 'Cancelar una clase o cerrar un día', description: 'Cancela una clase o todas las de un día; a cada alumna se le regresa su clase y se le avisa. Una clase que no se dio, también ese mismo día.' },
   { key: 'clases.mover', label: 'Mover una clase', description: 'Cambia la hora de una clase dentro del mismo día; se les avisa a las alumnas.' },
-  { key: 'clases.coach', label: 'Cambiar la coach de un día', description: 'Pone a otra coach en una clase; se les avisa a las alumnas.' },
+  { key: 'clases.coach', label: 'Cambiar la coach de un día', description: 'Pone a otra coach en una clase, hasta que termina. Si no ha empezado, se les avisa a las alumnas.' },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]['key'];

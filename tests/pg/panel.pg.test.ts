@@ -15,6 +15,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import type { Equipo } from '@/lib/equipo/acceso';
+import { cancelarClase } from '@/lib/equipo/clases';
 import { pasarLista } from '@/lib/equipo/lista';
 import { studioInstant, studioTime as studioTimeOf } from '@/lib/booking/time';
 import { CONCURRENT_CHANGE } from '@/lib/errors';
@@ -406,5 +407,30 @@ describe('el panel con Postgres real', () => {
     const [r] = await overlap<unknown>(crear, [() => moveClass(ctx.newDb(), SISTEMA, { classId: cls, time: '12:00' }, now)]);
     expect(motivo(r)).toBe('A esa hora ya hay otra clase.');
     expect(studioTimeOf((await claseDe(cls)).startsAt)).toBe('08:00');
+  });
+
+  it('cancelar una clase que no se dio contra el reloj que la cierra, en los dos órdenes: la clase regresa y no queda meta (casos de Fable del panel, 1)', async () => {
+    const casos = [
+      { primero: 'reloj', dia: '2026-12-12' },
+      { primero: 'cancelar', dia: '2026-12-13' },
+    ] as const;
+    for (const { primero, dia } of casos) {
+      const s = await withPackage(`No se dio ${primero}`);
+      const cls = await makeClass(ctx.db, studio, dia, '08:00');
+      const bookingId = await reservar(s.id, cls, studioInstant(dia, '06:00'));
+      const now = studioInstant(dia, '09:00');
+      const reloj = () => closeFinishedClasses(ctx.newDb(), now);
+      const cancelar = () => cancelarClase(ctx.newDb(), gerencia, { classId: cls, reason: 'La coach no llegó' }, now);
+      const r = await overlap<unknown>(holdClass(cls), primero === 'reloj' ? [reloj, cancelar] : [cancelar, reloj], { inOrder: true });
+      sinTrabarse(r);
+      expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'fulfilled']);
+      expect(await reservaDe(bookingId), primero).toMatchObject({ status: 'cancelada', attendance: null });
+      expect((await claseDe(cls)).status, primero).toBe('cancelada');
+      expect(await balanceOf(ctx.db, s.pkg), primero).toBe(12);
+      expect((await avisos(s.id)).filter((n) => n.kind === 'meta'), primero).toEqual([]);
+      expect((await avisos(s.id)).filter((n) => n.kind === 'clase_cancelada'), primero).toHaveLength(1);
+      expect((await ctx.db.select().from(auditLog).where(eq(auditLog.entityId, cls))).map((a) => a.action), primero).toEqual(['clase.cancelar']);
+      expect(await invariantesReservas(ctx.db, s.id, now), primero).toEqual([]);
+    }
   });
 });

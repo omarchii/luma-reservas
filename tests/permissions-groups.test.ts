@@ -45,3 +45,16 @@ describe('los textos dicen la regla de hoy (casos de Fable del panel, 18 y 20)',
     for (const t of textos('clases.nota')) expect(t).toContain('una coach la escribe solo en las clases que da');
   });
 });
+
+describe('cancelar y cambiar la coach, con las decisiones del 2026-12-06 (casos de Fable del panel, 1 y 5)', () => {
+  const textos = (key: string) => [
+    PERMISSION_CATALOG.find((p) => p.key === key)!.description,
+    PERMISSION_GROUPS.flatMap((g) => g.items).find((i) => i.key === key)!.description,
+  ];
+  it('una clase que no se dio se cancela ese mismo día', () => {
+    for (const t of textos('clases.cancelar')) expect(t).toContain('Una clase que no se dio, también ese mismo día.');
+  });
+  it('la coach se cambia hasta que termina; si no ha empezado, se avisa', () => {
+    for (const t of textos('clases.coach')) expect(t).toMatch(/hasta que termina.*Si no ha empezado, se les avisa a las alumnas\./i);
+  });
+});

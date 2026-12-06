@@ -25,7 +25,10 @@ export type ReservaEquipo = {
   alumna: { id: string; name: string; lastName: string };
   status: 'reservada' | 'tomada' | 'falta';
   attendance: 'llego' | 'falta' | null;
-  /** «sin clases»: después de esta no le queda ninguna clase vigente y no tiene Ilimitado; «vence ese día»: el paquete de esta reserva vence el día de la clase y no tiene otro detrás. */
+  /**
+   * «sin clases»: es su última reserva en pie y después de esta no le queda ninguna clase vigente (sin Ilimitado); «vence
+   * ese día»: el paquete de esta reserva vence el día de la clase y no tiene otro detrás. En clases que ya terminaron, ninguna.
+   */
   marcas: { sinClases: boolean; venceEseDia: boolean };
   /** Solo en `claseParaEquipo`, solo con `acceso.salud` y solo si la alumna dio su permiso; si no, null. */
   salud: SaludParaEquipo | null;
@@ -72,12 +75,31 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
     .from(waitlistEntry)
     .where(and(inArray(waitlistEntry.classId, ids), ofertaEnPie(now)));
   const reformers = await db.select().from(reformer).orderBy(asc(reformer.number));
+  // Las marcas solo en clases que no han terminado (decisión del usuario, 2026-12-06; casos de Fable del panel, 7): en
+  // una pasada el saldo sería el de hoy y nadie puede hacer nada con él. Así tampoco se leen sus paquetes.
+  const conMarcas = reservas.filter((r) => {
+    const c = visibles.find((x) => x.c.id === r.b.classId)!.c;
+    return r.b.status === 'reservada' && !termino(c, now);
+  });
+  const alumnasConMarcas = [...new Set(conMarcas.map((r) => r.s.id))];
   // Paquetes por alumna (una lectura por alumna, no por reserva); la marca «sin clases», con el día de cada clase.
   const paquetes = new Map<string, Awaited<ReturnType<typeof loadPackages>>>();
-  for (const sid of new Set(reservas.map((r) => r.s.id))) paquetes.set(sid, await loadPackages(db, sid));
-  const sinClases = (sid: string, dia: string) => {
+  for (const sid of alumnasConMarcas) paquetes.set(sid, await loadPackages(db, sid));
+  // Sus reservas en pie (de cualquier clase), para saber si después de esta le queda alguna ya pagada.
+  const enPie =
+    alumnasConMarcas.length > 0
+      ? await db
+          .select({ studentId: booking.studentId, startsAt: classSession.startsAt })
+          .from(booking)
+          .innerJoin(classSession, eq(classSession.id, booking.classId))
+          .where(and(inArray(booking.studentId, alumnasConMarcas), eq(booking.status, 'reservada'), eq(classSession.status, 'programada')))
+      : [];
+  // «sin clases» solo en su última reserva en pie: con su saldo y sin reservas después de esta, al salir ya no le queda
+  // nada (el día que se le acaba). Sin Ilimitado.
+  const sinClases = (sid: string, c: ClassRow) => {
     const pkgs = paquetes.get(sid)!;
-    return saldoResumen(pkgs, dia).kind !== 'ilimitado' && clasesQuedan(pkgs, dia) === 0;
+    if (enPie.some((x) => x.studentId === sid && x.startsAt.getTime() > c.startsAt.getTime())) return false;
+    return saldoResumen(pkgs, c.localDate).kind !== 'ilimitado' && clasesQuedan(pkgs, c.localDate) === 0;
   };
   // «vence ese día»: el paquete de la reserva vence el día de la clase y no tiene otro detrás que le sirva (regla 1,
   // `haySiguiente`, la misma que usa su app; casos de Fable del panel, 8): con otro detrás no hay nada que ofrecerle.
@@ -105,10 +127,10 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
               alumna: r.s,
               status: r.b.status as ReservaEquipo['status'],
               attendance: r.b.attendance as ReservaEquipo['attendance'],
-              marcas: {
-                sinClases: sinClases(r.s.id, c.localDate),
-                venceEseDia: venceEseDia(r.s.id, r.b.packageId, c.localDate),
-              },
+              marcas:
+                r.b.status === 'reservada' && !termino(c, now)
+                  ? { sinClases: sinClases(r.s.id, c), venceEseDia: venceEseDia(r.s.id, r.b.packageId, c.localDate) }
+                  : { sinClases: false, venceEseDia: false },
               salud: a.salud && conSalud.has(c.id) ? (salud.get(r.s.id) ?? null) : null,
             }
           : null,

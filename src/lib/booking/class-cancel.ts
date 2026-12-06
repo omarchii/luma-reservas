@@ -3,6 +3,7 @@ import type { Db, Tx } from '@/db';
 import { booking, classSession, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { SIN_MARCA, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
+import { quitarMetasQueYaNoTiene } from './attendance';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { getBookingRules } from './rules';
@@ -17,6 +18,9 @@ import { isRealDate, studioDate, studioTime } from './time';
  * La pantalla llega en la 2B. Solo el equipo o el sistema: una alumna nunca cancela una clase.
  * `alGuardar` corre al final, en la misma transacción y con la clase bloqueada (la fila de antes de cancelarla): ahí el
  * panel escribe la bitácora. Si falla, no se cancela nada.
+ * Una clase que no se dio se cancela también ya terminada, aunque el reloj ya la haya cerrado, hasta que acaba ese día de
+ * Cancún (decisión del usuario, 2026-12-06; casos de Fable del panel, 1): regresa la clase a todas, también a las que el
+ * reloj ya pasó a tomada o falta. Al día siguiente, «Esta clase ya terminó.».
  */
 export async function cancelClass(
   db: Db,
@@ -29,8 +33,9 @@ export async function cancelClass(
   return inBookingTx(db, async (tx) => {
     const cls = await lockClass(tx, input.classId);
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
-    // Ya terminó, aunque el reloj todavía no la haya cerrado. Durante la clase sí se puede.
-    if (cls.closedAt || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000) throw new UserFacingError('Esta clase ya terminó.');
+    // Durante la clase sí se puede; ya terminada (aunque el reloj todavía no la cierre, o ya la cerró), solo ese mismo día.
+    const terminada = cls.closedAt !== null || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000;
+    if (terminada && studioDate(now) !== cls.localDate) throw new UserFacingError('Esta clase ya terminó.');
     const r = await cancelClassInTx(tx, actor, cls, input.reason, now);
     await alGuardar?.(tx, cls);
     return r;
@@ -38,8 +43,9 @@ export async function cancelClass(
 }
 
 /**
- * El cuerpo de `cancelClass` (regla 10), ya con la clase bloqueada y revisada (en pie y sin terminar). Lo usan
- * `cancelClass` y `closeDay`: quien llama bloquea antes las clases y revisa.
+ * El cuerpo de `cancelClass` (regla 10), ya con la clase bloqueada y revisada (en pie; terminada, solo ese mismo día).
+ * Lo usan `cancelClass` y `closeDay`: quien llama bloquea antes las clases y revisa. Las reservas que el reloj ya pasó a
+ * tomada o falta (una clase que no se dio: casos de Fable del panel, 1) regresan igual que las en pie.
  */
 export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow, reason: string | undefined, now: Date): Promise<{ returned: number }> {
   await tx
@@ -50,7 +56,7 @@ export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow,
   const rows = await tx
     .select()
     .from(booking)
-    .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')))
+    .where(and(eq(booking.classId, cls.id), inArray(booking.status, ['reservada', 'tomada', 'falta'])))
     .for('no key update');
   // Las que ella ya había cancelado tarde (duda 3 de Fable, decidido por el usuario el 2026-12-04): la clase no se da,
   // así que se le regresa lo que le costó cancelarla tarde. Con clases, la clase a su paquete (+1, como las en pie;
@@ -90,6 +96,9 @@ export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow,
       await notifyStudent(tx, b.studentId, notices.claseCanceladaTarde(b.id, cls.localDate, studioTime(cls.startsAt), pkg.classes === null));
     }
   }
+  // A quien el reloj ya le había contado esta clase como tomada, se le quitan de la bandeja las metas que ya no tiene
+  // (ya bloqueada arriba, en el orden de siempre).
+  for (const studentId of [...new Set(rows.filter((b) => b.status === 'tomada').map((b) => b.studentId))].sort()) await quitarMetasQueYaNoTiene(tx, studentId);
   // Regla 1: a cada alumna que le regresó una clase se le acomoda la fila (ya bloqueada arriba).
   const today = studioDate(now);
   for (const studentId of alumnas) await acomodarFila(tx, studentId, today);

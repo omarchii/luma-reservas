@@ -3,6 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, studentNotification, waitlistEntry } from '@/db/schema';
 import { HOLDING } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
+import { addDays, studioInstant } from '@/lib/booking/time';
 import { isUuid } from '@/lib/validation';
 
 /** Lo más que espera un aviso para salir: si el servidor estuvo caído, al volver no llegan avisos viejos (lectura 4). */
@@ -31,6 +32,8 @@ async function bookingClass(db: DbOrTx, id: string | undefined) {
       durationMinutes: classSession.durationMinutes,
       classStatus: classSession.status,
       movedAt: classSession.movedAt,
+      localDate: classSession.localDate,
+      classCancelledAt: classSession.cancelledAt,
     })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
@@ -132,8 +135,11 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       // «El estudio canceló tu reserva» (casos de Fable del panel, 2), igual: la reserva ya está cancelada a propósito.
       // Hasta el final de la clase: el estudio puede cancelarla ya empezada y la alumna igual tiene que saberlo
       // (decisión del usuario, 2026-12-02).
+      // Si el estudio la canceló ya terminada (una clase que no se dio; casos de Fable del panel, 1), hasta que acaba ese día.
       const b = await bookingClass(db, ref);
-      until = b ? earliest(new Date(b.startsAt.getTime() + b.durationMinutes * 60_000), maxAge) : null;
+      const fin = b ? new Date(b.startsAt.getTime() + b.durationMinutes * 60_000) : null;
+      const despues = b?.classCancelledAt != null && fin !== null && b.classCancelledAt.getTime() >= fin.getTime();
+      until = b && fin ? earliest(despues ? studioInstant(addDays(b.localDate, 1), '00:00') : fin, maxAge) : null;
       break;
     }
     case 'lugar_liberado': {

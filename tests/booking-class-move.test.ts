@@ -285,7 +285,8 @@ describe('cambiar la coach de un día', () => {
 
   it('no ya empezada ni cancelada, ni a una coach que ya da otra clase a esa hora', async () => {
     const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
-    await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, at('2026-11-25', '08:10'))).rejects.toThrow('Esta clase ya empezó.');
+    // Ya terminada no (a media clase sí: casos de Fable del panel, 5).
+    await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, at('2026-11-25', '08:50'))).rejects.toThrow('Esta clase ya terminó.');
     const suya = await makeClass(db, studio, '2026-11-25', '08:30');
     await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, suya));
     await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, NOW)).rejects.toThrow('Mary Tere ya da otra clase a esa hora.');

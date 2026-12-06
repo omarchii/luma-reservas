@@ -85,7 +85,9 @@ export function acceso(
     // solo en las que da, aunque se le haya dado «Ver todas las clases» (decisión del usuario, 2026-12-06): la lee en las
     // demás, no la escribe. Gerencia y Recepción, en cualquiera (también una Gerencia que da clases).
     nota: enPie && has('clases.nota') && (e.role !== 'coach' || esSuya),
-    cancelar: enPie && !acabo && has('clases.cancelar'),
+    // Cancelar, también ya terminada, hasta que acaba ese día (una clase que no se dio; decisión del usuario, 2026-12-06).
+    // Cambiar la coach, hasta que termina (la suplente que llega con la clase empezada; misma decisión).
+    cancelar: enPie && (!acabo || studioDate(now) === c.localDate) && has('clases.cancelar'),
     mover: enPie && !empezo && has('clases.mover'),
     cambiarCoach: enPie && !acabo && has('clases.coach'),
     reservar: enPie && bookingWindow(c.startsAt, now, rules) === 'abierta' && has('reservas.alumnas'),

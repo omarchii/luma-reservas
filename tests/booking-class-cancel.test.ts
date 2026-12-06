@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { booking, classSession, creditMovement, setting, studentNotification, waitlistEntry } from '@/db/schema';
 import { loadMovimientos } from '@/lib/alumna/movimientos';
+import { deliverableUntil } from '@/lib/avisos/vigencia';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
+import { closeFinishedClasses } from '@/lib/booking/clock';
 import { NoCreditError, balanceOf } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
@@ -240,17 +242,54 @@ describe('el estudio cancela una clase', () => {
     expect(await statusOf(enOtra.entryId)).toBe('ofrecida');
   });
 
-  it('no se cancela una clase que ya terminó, aunque el reloj todavía no la cierre; durante la clase, sí', async () => {
+  it('una clase que ya terminó se cancela hasta que acaba ese día; al día siguiente, ya no (decisión del usuario, 2026-12-06; casos de Fable del panel, 1)', async () => {
     // La clase de las 18:00 dura 50 minutos.
-    await expect(cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '18:50'))).rejects.toThrow('Esta clase ya terminó.');
     expect(await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '18:49'))).toEqual({ returned: 0 });
+    const otra = await makeClass(db, studio, '2026-11-25', '20:00');
+    expect(await cancelClass(db, SISTEMA, { classId: otra }, at('2026-11-25', '23:59'))).toEqual({ returned: 0 });
+    const tercera = await makeClass(db, studio, '2026-11-24', '18:00');
+    await expect(cancelClass(db, SISTEMA, { classId: tercera }, at('2026-11-25', '00:00'))).rejects.toThrow('Esta clase ya terminó.');
   });
 
-  it('no se cancela una clase que el reloj ya cerró', async () => {
-    await db.update(classSession).set({ closedAt: at('2026-11-25', '18:50') }).where(eq(classSession.id, cls));
-    await expect(cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '18:30'))).rejects.toThrow('Esta clase ya terminó.');
-    const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
-    expect(c.status).toBe('programada');
+  it('el reloj ya la cerró: el mismo día se cancela y regresa la clase a todas (tomada, falta y en pie), limpia la lista, quita las metas que ya no tiene y avisa (casos de Fable del panel, 1)', async () => {
+    const llena = await fillClass(db, cls, NOW);
+    // Una marcada «falta» por la coach; las demás quedan tomadas al cerrar. Para todas es su primera clase: meta 1.
+    await db.update(booking).set({ attendance: 'falta' }).where(eq(booking.id, llena[0].bookingId));
+    await db.update(booking).set({ attendance: 'llego' }).where(eq(booking.id, llena[1].bookingId));
+    await closeFinishedClasses(db, at('2026-11-25', '18:55'));
+    const estados = (await db.select().from(booking).where(eq(booking.classId, cls))).map((b) => b.status).sort();
+    expect(estados).toEqual(['falta', 'tomada', 'tomada', 'tomada', 'tomada']);
+    expect((await avisosDe('meta')).length).toBe(4);
+    const saldos = await Promise.all(llena.map(async (f) => balanceOf(db, (await db.select().from(booking).where(eq(booking.id, f.bookingId)))[0].packageId)));
+    expect(saldos).toEqual([11, 11, 11, 11, 11]);
+
+    const r = await cancelClass(db, SISTEMA, { classId: cls, reason: 'La coach no llegó' }, at('2026-11-25', '20:00'));
+    expect(r.returned).toBe(5);
+    const rows = await db.select().from(booking).where(eq(booking.classId, cls));
+    expect(rows.every((b) => b.status === 'cancelada' && b.attendance === null && b.attendanceAt === null && b.attendanceBy === null)).toBe(true);
+    const despues = await Promise.all(rows.map((b) => balanceOf(db, b.packageId)));
+    expect(despues).toEqual([12, 12, 12, 12, 12]);
+    // «Llegaste a tu primera clase» ya no es cierto: se quita de su bandeja; volverá a salir cuando la tome de verdad.
+    expect(await avisosDe('meta')).toEqual([]);
+    expect(await avisosDe('clase_cancelada')).toHaveLength(5);
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].status).toBe('cancelada');
+    // El aviso sale aunque la clase ya terminó: hasta que acaba ese día.
+    const [aviso] = await avisosDe('clase_cancelada');
+    expect(await deliverableUntil(db, aviso, at('2026-11-25', '20:01'))).toEqual(at('2026-11-26', '00:00'));
+    expect(await deliverableUntil(db, aviso, at('2026-11-26', '00:00'))).toBeNull();
+  });
+
+  it('una meta que ya tenía por otras clases no se quita', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const antes = await makeClass(db, studio, '2026-11-24', '18:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: antes }, NOW);
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await closeFinishedClasses(db, at('2026-11-24', '19:00'));
+    await closeFinishedClasses(db, at('2026-11-25', '19:00'));
+    expect((await avisosDe('meta')).map((n) => n.dedupeKey)).toEqual(['meta:1']);
+    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '20:00'));
+    expect((await avisosDe('meta')).map((n) => n.dedupeKey)).toEqual(['meta:1']);
   });
 
   it('una clase cancelada ya no se reserva ni se cancela otra vez', async () => {

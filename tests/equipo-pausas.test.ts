@@ -84,6 +84,24 @@ describe('pausas para el equipo', () => {
     expect(await contestarPausa(db, recepcion, { requestId, accept: true }, luego)).toEqual({ status: 'aceptada', regresaron: 2 });
   });
 
+  it('el texto del motivo sale solo en las que esperan respuesta; en el historial, solo el tipo (decisión del usuario, 2026-12-06; casos de Fable del panel, 4)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const bea = await makeStudent(db, 'Bea');
+    const hace60 = at('2026-09-24', '10:00');
+    const vieja = await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '12' }, hace60);
+    const r = await requestFreeze(db, alumna(bea), { studentId: bea, packageId: vieja, fromDate: '2026-10-01', toDate: '2026-10-03', reason: 'otro', reasonNote: 'Me operan de la rodilla' }, hace60);
+    await contestarPausa(db, gerencia, { requestId: r.requestId, accept: true }, hace60);
+    const carla = await makeStudent(db, 'Carla');
+    const nueva = await grantPackage(db, SISTEMA, { studentId: carla, typeKey: '12' }, NOW);
+    const r2 = await requestFreeze(db, alumna(carla), { studentId: carla, packageId: nueva, fromDate: '2026-12-01', toDate: '2026-12-02', reason: 'otro', reasonNote: 'Viaje de trabajo' }, NOW);
+    for (const quien of [gerencia, await makeEquipo(db, 'recepcion')]) {
+      const historial = await listarPausas(db, quien, NOW, ['aceptada']);
+      expect(historial.find((x) => x.id === r.requestId)).toMatchObject({ reason: 'otro', reasonNote: null });
+      const pendientes = await listarPausas(db, quien, NOW);
+      expect(pendientes.find((x) => x.id === r2.requestId)).toMatchObject({ reason: 'otro', reasonNote: 'Viaje de trabajo' });
+    }
+  });
+
   it('la coach no ve, no cuenta ni contesta', async () => {
     const coach = await makeEquipo(db, 'coach');
     await expect(listarPausas(db, coach, NOW)).rejects.toThrow('No tienes permiso');

@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, booking, classSession, setting, studentNotification, teamMember } from '@/db/schema';
+import { auditLog, booking, classSession, setting, studentHealth, studentNotification, teamMember } from '@/db/schema';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { pasarLista } from '@/lib/equipo/lista';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, getBookingRules } from '@/lib/booking/rules';
@@ -243,5 +243,38 @@ describe('mover una clase y regresarla a su hora (casos de Fable del panel, 14)'
     // Si después se mueve otra vez, «antes» vuelve a ser la de las 8:00.
     await moverClase(db, gerencia, { classId: cls, time: '11:00' }, new Date(luego.getTime() + 60_000));
     expect((await claseParaEquipo(db, gerencia, cls, luego)).movidaDe).toBe('08:00');
+  });
+});
+
+describe('la suplente que llega con la clase empezada (decisión del usuario, 2026-12-06; casos de Fable del panel, 5)', () => {
+  it('a media clase se cambia la coach sin avisar a las alumnas; la suplente pasa lista y ve la salud; la de antes ya no', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const suplente = await makeEquipo(db, 'coach', { coachId: mary.id });
+    const [primera] = await db.select().from(booking).where(eq(booking.classId, cls));
+    await db.insert(studentHealth).values({ studentId: primera.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' });
+    const media = at('2026-11-25', '08:03');
+    const [antes] = await db.select().from(classSession).where(eq(classSession.id, cls));
+    expect(acceso(await makeEquipo(db, 'duena'), antes, media, DEFAULT_BOOKING_RULES).cambiarCoach).toBe(true);
+    expect((await cambiarCoach(db, await makeEquipo(db, 'duena'), { classId: cls, coachId: mary.id }, media)).notified).toBe(0);
+    expect((await db.select().from(studentNotification)).filter((n) => n.kind === 'coach_cambiada')).toEqual([]);
+    expect((await db.select().from(auditLog)).map((a) => a.action)).toEqual(['clase.coach']);
+    // La suplente pasa lista y ve lo de salud.
+    await pasarLista(db, suplente, { bookingId: primera.id, mark: 'llego' }, at('2026-11-25', '08:05'));
+    expect((await db.select().from(booking).where(eq(booking.id, primera.id)))[0].attendance).toBe('llego');
+    const vista = await claseParaEquipo(db, suplente, cls, at('2026-11-25', '08:05'));
+    expect(vista.lugares.find((l) => l.reserva?.id === primera.id)!.reserva!.salud).toMatchObject({ lesion: 'Rodilla' });
+    // La de antes ya no la ve.
+    await expect(claseParaEquipo(db, gaby, cls, at('2026-11-25', '08:05'))).rejects.toThrow('No encontramos esa clase.');
+    await expect(pasarLista(db, gaby, { bookingId: primera.id, mark: 'falta' }, at('2026-11-25', '08:05'))).rejects.toThrow('No encontramos esa reserva.');
+  });
+
+  it('antes de empezar se avisa como siempre; ya terminada, «Esta clase ya terminó.»', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const gerencia = await makeEquipo(db, 'duena');
+    const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
+    expect(acceso(gerencia, c, at('2026-11-25', '08:50'), DEFAULT_BOOKING_RULES).cambiarCoach).toBe(false);
+    await expect(cambiarCoach(db, gerencia, { classId: cls, coachId: mary.id }, at('2026-11-25', '08:50'))).rejects.toThrow('Esta clase ya terminó.');
+    expect((await cambiarCoach(db, gerencia, { classId: cls, coachId: mary.id }, at('2026-11-25', '07:59'))).notified).toBe(5);
   });
 });

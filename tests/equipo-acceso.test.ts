@@ -56,7 +56,10 @@ describe('acceso a una clase', () => {
     expect(acceso(GERENCIA, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ cancelar: true, mover: true, cambiarCoach: true, reservar: true });
     expect(acceso(RECEPCION, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ cancelar: false, mover: false, cambiarCoach: false, reservar: true });
     expect(acceso(quien(['clases.ver_todas', 'clases.coach']), cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ cancelar: false, mover: false, cambiarCoach: true });
-    expect(acceso(GERENCIA, cls, at('2026-12-09', '08:50'), RULES)).toMatchObject({ cancelar: false, mover: false, cambiarCoach: false, reservar: false });
+    // Terminada: cancelar sí, hasta que acaba ese día (decisión del usuario, 2026-12-06; casos de Fable del panel, 1).
+    expect(acceso(GERENCIA, cls, at('2026-12-09', '08:50'), RULES)).toMatchObject({ cancelar: true, mover: false, cambiarCoach: false, reservar: false });
+    expect(acceso(GERENCIA, cls, at('2026-12-09', '23:59'), RULES).cancelar).toBe(true);
+    expect(acceso(GERENCIA, cls, at('2026-12-10', '00:00'), RULES).cancelar).toBe(false);
     expect(acceso(GERENCIA, { ...cls, status: 'cancelada' }, at('2026-12-09', '07:00'), RULES)).toMatchObject({
       ver: true, cancelar: false, mover: false, cambiarCoach: false, reservar: false, nota: false, pasarLista: false,
     });
@@ -114,7 +117,7 @@ describe('acceso a una clase', () => {
     const cerrada = { ...cls, closedAt: at('2026-12-09', '08:30') };
     const now = at('2026-12-09', '08:31');
     expect(termino(cerrada, now)).toBe(true);
-    expect(acceso(GERENCIA, cerrada, now, RULES)).toMatchObject({ corregirLista: true, cancelar: false, mover: false, cambiarCoach: false, reservar: false });
+    expect(acceso(GERENCIA, cerrada, now, RULES)).toMatchObject({ corregirLista: true, cancelar: true, mover: false, cambiarCoach: false, reservar: false });
   });
 
   it('una clase a las 00:15 abre su lista a las 23:45 del día anterior (hora de Cancún)', () => {

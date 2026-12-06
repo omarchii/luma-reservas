@@ -1,6 +1,6 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking } from '@/db/schema';
+import { booking, studentNotification } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { inBookingTx, lockClass, lockStudentRow, notifyStudent, type ClassRow } from './core';
@@ -24,6 +24,26 @@ export async function revisarMetas(tx: Tx, studentId: string, rules: Pick<Bookin
     .where(and(eq(booking.studentId, studentId), eq(booking.status, 'tomada')));
   const metas = [...rules.metas].sort((a, b) => a - b);
   for (const m of milestonesReached(total - 1, total, metas)) await notifyStudent(tx, studentId, notices.meta(m, metas.find((x) => x > m) ?? null));
+}
+
+/**
+ * Cuando el estudio cancela una clase que el reloj ya le había contado como tomada (casos de Fable del panel, 1), las
+ * metas de su bandeja por encima de las clases que de verdad lleva ya no son ciertas: se quitan. Así Tu camino no le
+ * celebra una meta que no tiene, y cuando la alcance de verdad el aviso vuelve a entrar (su clave es la meta). Una meta
+ * que ya celebró no se le vuelve a celebrar (`celebratedGoal` no se toca). Las metas solo van a la bandeja (ni correo ni
+ * app): no hay nada que ya haya salido por otro lado. Con la alumna ya bloqueada.
+ */
+export async function quitarMetasQueYaNoTiene(tx: Tx, studentId: string) {
+  const [{ total }] = await tx
+    .select({ total: sql<number>`count(*)::int` })
+    .from(booking)
+    .where(and(eq(booking.studentId, studentId), eq(booking.status, 'tomada')));
+  const suyas = await tx
+    .select({ id: studentNotification.id, key: studentNotification.dedupeKey })
+    .from(studentNotification)
+    .where(and(eq(studentNotification.studentId, studentId), eq(studentNotification.kind, 'meta')));
+  const sobran = suyas.filter((m) => /^meta:\d+$/.test(m.key) && Number(m.key.slice(5)) > total).map((m) => m.id);
+  if (sobran.length > 0) await tx.delete(studentNotification).where(inArray(studentNotification.id, sobran));
 }
 
 /**

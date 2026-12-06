@@ -220,6 +220,29 @@ describe('las marcas, con fila, Ilimitado y pausa', () => {
   });
 });
 
+describe('una sola marca (decisión del usuario, 2026-12-06; casos de Fable del panel, 7)', () => {
+  const marcasEn = async (classId: string, id: string, now = NOW) =>
+    (await claseParaEquipo(db, await makeEquipo(db, 'duena'), classId, now, { storage })).lugares.find((l) => l.reserva?.alumna.id === id)!.reserva!.marcas;
+
+  it('paquete de 3 con tres reservas en tres días: «sin clases» sale solo en la tercera', async () => {
+    const id = await makeStudent(db, 'Fer');
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: '3' }, at('2026-11-20', '10:00'));
+    const clases = [nueve, await makeClass(db, studio, '2026-11-26', '09:00'), await makeClass(db, studio, '2026-11-27', '09:00')];
+    for (const c of clases) await book(db, alumna(id), { studentId: id, classId: c }, at('2026-11-21', '10:00'));
+    expect((await Promise.all(clases.map((c) => marcasEn(c, id)))).map((m) => m.sinClases)).toEqual([false, false, true]);
+  });
+
+  it('en una clase que ya terminó no sale ninguna', async () => {
+    const id = await makeStudent(db, 'Gina');
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'muestra' }, at('2026-10-26', '10:00')); // vence el 25 nov
+    await book(db, alumna(id), { studentId: id, classId: nueve }, at('2026-11-24', '10:00'));
+    expect(await marcasEn(nueve, id)).toEqual({ sinClases: true, venceEseDia: true });
+    // Ya terminó (sin que el reloj la cierre todavía) y al día siguiente: sin marcas.
+    expect(await marcasEn(nueve, id, at('2026-11-25', '09:55'))).toEqual({ sinClases: false, venceEseDia: false });
+    expect(await marcasEn(nueve, id, at('2026-11-26', '08:00'))).toEqual({ sinClases: false, venceEseDia: false });
+  });
+});
+
 describe('los lugares de cada clase', () => {
   it('un reformer fuera de uso sale solo en la clase donde está reservado', async () => {
     const fuera = llena[4].reformerId;

@@ -43,9 +43,9 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: 'clases.nota', label: 'Escribir la nota de la clase', description: 'Una nota corta para el equipo; una coach la escribe solo en las clases que da. Las alumnas nunca la ven.' },
       { key: 'reservas.alumnas', label: 'Reservar por una alumna', description: 'Buscarla y reservar, cambiar o cancelar su clase.' },
       { key: 'pausas.contestar', label: 'Contestar pausas', description: 'Aceptar o no las pausas que piden las alumnas.' },
-      { key: 'clases.cancelar', label: 'Cancelar una clase o cerrar un día', description: 'A cada alumna se le regresa su clase y se le avisa.' },
+      { key: 'clases.cancelar', label: 'Cancelar una clase o cerrar un día', description: 'A cada alumna se le regresa su clase y se le avisa. Una clase que no se dio, también ese mismo día.' },
       { key: 'clases.mover', label: 'Mover una clase', description: 'Cambiar su hora dentro del mismo día. Se les avisa a las alumnas.' },
-      { key: 'clases.coach', label: 'Cambiar la coach de un día', description: 'Poner a otra coach en una clase. Se les avisa a las alumnas.' },
+      { key: 'clases.coach', label: 'Cambiar la coach de un día', description: 'Poner a otra coach en una clase, hasta que termina. Si no ha empezado, se les avisa a las alumnas.' },
     ],
   },
 ];

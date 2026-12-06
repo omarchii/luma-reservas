@@ -17,7 +17,11 @@ export type FreezeForTeam = {
   id: string;
   status: FreezeStatus;
   reason: FreezeReason;
-  /** Con «Otro», lo que escribió (lectura 16); si no, null. */
+  /**
+   * Con «Otro», lo que escribió (lectura 16); si no, null. Solo en las que esperan respuesta: en el historial va en null,
+   * para todas las que contestan pausas (puede traer algo de salud; decisión del usuario, 2026-12-06, casos de Fable del
+   * panel, 4). El tipo de motivo (`reason`) sí sale siempre.
+   */
   reasonNote: string | null;
   createdAt: Date;
   student: { id: string; name: string; lastName: string; phone: string | null };
@@ -99,7 +103,7 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
       id: r.id,
       status: r.status as FreezeStatus,
       reason: r.reason as FreezeReason,
-      reasonNote: r.reasonNote,
+      reasonNote: r.status === 'en_revision' ? r.reasonNote : null,
       createdAt: r.createdAt,
       student: s,
       package: p,
