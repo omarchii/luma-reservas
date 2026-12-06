@@ -1,10 +1,10 @@
 import { Calendar } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
-import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/cabecera';
+import { EtConLiga, H1 } from '@/components/alumna/cabecera';
 import { TARJETA } from '@/components/alumna/camino/camino-vista';
+import { CabeceraHija, CerrarHija } from '@/components/alumna/cerrar-hija';
 import { ListaMeses } from '@/components/alumna/camino/lista-meses';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
@@ -26,9 +26,10 @@ export default async function ListaPage() {
   const n = lista.length;
   return (
     <AppColumns>
-      <CabeceraCelular href="/mis-clases/camino" label="Regresar a Tu camino" />
+      {/* Hija de Tu camino (D-31; regresa ahí, como su liga de arriba): sin campana, la ✕ en su lugar. */}
+      <CabeceraHija madre={{ href: '/mis-clases/camino', nombre: 'Tu camino' }} />
       <div className="flex flex-col gap-4 lg:gap-6">
-        {/* Computadora: la campana al final del renglón del título (`ponCamp`), abajo con él (`.d2-lis .pc-tit`). */}
+        {/* Computadora: la ✕ al final del renglón del título, donde va la campana (`ponCamp`), abajo con él (`.d2-lis .pc-tit`). */}
         <div className="flex items-end justify-between gap-4">
           <div className="flex flex-col gap-2">
             <EtConLiga href="/mis-clases/camino" liga="Tu camino">
@@ -36,7 +37,7 @@ export default async function ListaPage() {
             </EtConLiga>
             <h1 className={H1}>{n === 0 ? 'Todas mis clases' : `${n} ${n === 1 ? 'clase tomada' : 'clases tomadas'}`}</h1>
           </div>
-          <CampanaPc />
+          <CerrarHija href="/mis-clases/camino" nombre="Tu camino" className="hidden lg:grid" />
         </div>
         {n === 0 ? (
           <section className={cn(TARJETA, 'items-center gap-3.5 py-7 text-center')}>

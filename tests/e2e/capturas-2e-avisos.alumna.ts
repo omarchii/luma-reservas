@@ -195,7 +195,7 @@ for (const [proyecto, ancho] of ANCHOS) {
         await foto(page, 'congelar-tras-avisos', true, 'hija-');
       }
       await page.close();
-      // Como el dibujo: con clases tomadas («Ver todas mis clases» junto a la campana) y con la pausa aceptada.
+      // Como el dibujo: con clases tomadas («Ver todas mis clases» junto a la ✕, que va donde iba la campana: D-31) y con la pausa aceptada.
       const todas = await como(browser, info, 'cap2d-camino-todas@prueba.mx');
       await visit(todas, '/mis-clases/camino');
       await foto(todas, 'camino', true, 'hija-');
