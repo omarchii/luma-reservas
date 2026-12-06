@@ -21,12 +21,34 @@ export function consoleDriver(log: (...args: unknown[]) => void = console.log): 
   };
 }
 
+/** El `name` del error que devuelve Resend en el cuerpo, o null si no es JSON. */
+function errorName(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return parsed && typeof parsed === 'object' && 'name' in parsed && typeof parsed.name === 'string' ? parsed.name : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Lo más que se espera a Resend. Si no responde, el envío lanza (un error `TimeoutError`) y quien manda lo cuenta como
  * fallo, no como enviado. Así una vuelta de avisos nunca se traba más allá de su presupuesto y de los 10 minutos en que
  * otra la retomaría (y repetiría el correo).
  */
 export const RESEND_TIMEOUT_MS = 15_000;
+
+/**
+ * Resend respondió 409 `invalid_idempotent_request`: esa llave ya se usó con otro cuerpo (por ejemplo, un despliegue
+ * cambió el texto entre el primer envío y el reintento). El correo de esa llave ya salió una vez: quien manda lo cuenta
+ * como enviado. Sin datos de la alumna en el mensaje.
+ */
+export class AlreadySentError extends Error {
+  constructor() {
+    super('Resend: ese correo ya salió con la misma llave (409 invalid_idempotent_request)');
+    this.name = 'AlreadySentError';
+  }
+}
 
 export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fetch = fetch, timeoutMs = RESEND_TIMEOUT_MS): EmailDriver {
   return {
@@ -41,7 +63,10 @@ export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fet
         body: JSON.stringify({ from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!res.ok) throw new Error(`Resend respondió ${res.status}: ${await res.text()}`);
+      if (res.ok) return;
+      const text = await res.text();
+      if (res.status === 409 && msg.idempotencyKey && errorName(text) === 'invalid_idempotent_request') throw new AlreadySentError();
+      throw new Error(`Resend respondió ${res.status}: ${text}`);
     },
   };
 }

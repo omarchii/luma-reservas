@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { emailAssetsBase } from '@/lib/email/assets';
-import { RESEND_TIMEOUT_MS, consoleDriver, driverFromEnv, resendDriver } from '@/lib/email/drivers';
+import { AlreadySentError, RESEND_TIMEOUT_MS, consoleDriver, driverFromEnv, resendDriver } from '@/lib/email/drivers';
 import type { EmailFooter } from '@/lib/email/footer';
 import { accountEmail, requestEmail, tokenEmail } from '@/lib/email/templates';
 
@@ -115,6 +115,17 @@ describe('drivers', () => {
     expect(headers[1]).not.toHaveProperty('Idempotency-Key');
     // La llave no va en el cuerpo del correo.
     expect(JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).not.toHaveProperty('idempotencyKey');
+  });
+
+  it('resend: un 409 invalid_idempotent_request (la misma llave con otro cuerpo) lanza AlreadySentError: ese correo ya salió', async () => {
+    const r409 = (name: string) => vi.fn(async () => new Response(JSON.stringify({ statusCode: 409, name, message: 'x' }), { status: 409 }));
+    const conLlave = { ...msg, idempotencyKey: 'aviso-1-correo' };
+    await expect(resendDriver('k', 'f', r409('invalid_idempotent_request') as unknown as typeof fetch).send(conLlave)).rejects.toBeInstanceOf(AlreadySentError);
+    // Otro 409 (la misma llave todavía en curso) o sin llave: un error cualquiera.
+    await expect(resendDriver('k', 'f', r409('concurrent_idempotent_requests') as unknown as typeof fetch).send(conLlave)).rejects.not.toBeInstanceOf(AlreadySentError);
+    await expect(resendDriver('k', 'f', r409('invalid_idempotent_request') as unknown as typeof fetch).send(msg)).rejects.not.toBeInstanceOf(AlreadySentError);
+    const roto = vi.fn(async () => new Response('no es json', { status: 409 }));
+    await expect(resendDriver('k', 'f', roto as unknown as typeof fetch).send(conLlave)).rejects.toThrow('409');
   });
 
   it('resend avisa si falla', async () => {

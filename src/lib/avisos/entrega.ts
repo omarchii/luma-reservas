@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { student, studentNotification } from '@/db/schema';
 import { errorSummary } from '@/lib/alumna/safe-log';
-import type { EmailMessage } from '@/lib/email/drivers';
+import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
 import { loadEmailFooter, type EmailFooter } from '@/lib/email/footer';
 import { noticeEmail } from '@/lib/email/templates';
 import { devicesFor, forgetEndpoint, markSent } from './aparatos';
@@ -113,6 +113,8 @@ async function sendByEmail(run: Run, to: string, n: NoticeRow): Promise<EmailRes
     });
     return 'enviado';
   } catch (err) {
+    // La misma llave ya mandó este correo (con otro cuerpo): ya le llegó una vez.
+    if (err instanceof AlreadySentError) return 'enviado';
     // El error del proveedor puede traer el correo de la alumna: solo el tipo.
     console.error('[avisos] no salió un correo de aviso:', errorSummary(err));
     return 'fallo';

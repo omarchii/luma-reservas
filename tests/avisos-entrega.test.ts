@@ -13,7 +13,7 @@ import { classLabel, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
-import { resendDriver, type EmailMessage } from '@/lib/email/drivers';
+import { AlreadySentError, resendDriver, type EmailMessage } from '@/lib/email/drivers';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
@@ -507,6 +507,12 @@ describe('lo que no se repite (lectura 15)', () => {
     // La primera vuelta mandó el correo y se cayó antes de anotarlo; la de 10 minutos después lo vuelve a mandar.
     await deliverPending(db, LATER, deps());
     expect(emails.find((e) => e.subject === 'Tu clase es hoy')?.idempotencyKey).toBe(`aviso-${id}-correo`);
+  });
+
+  it('si Resend dice que esa llave ya se usó con otro cuerpo (el correo ya salió una vez), queda enviado', async () => {
+    await reservaConRecordatorio();
+    await deliverPending(db, NOON, deps({ sendEmail: async () => { throw new AlreadySentError(); } }));
+    expect((await byKind('recordatorio')).emailResult).toBe('enviado');
   });
 
   it('la vuelta vieja que perdió la toma mientras mandaba el push ya no manda el correo', async () => {
