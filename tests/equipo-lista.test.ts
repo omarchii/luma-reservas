@@ -1,0 +1,66 @@
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { auditLog, booking } from '@/db/schema';
+import { closeFinishedClasses } from '@/lib/booking/clock';
+import { pasarLista } from '@/lib/equipo/lista';
+import { createTestDb } from './helpers/db';
+import { at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
+import { makeEquipo } from './helpers/equipo';
+
+let db: Db;
+let studio: Studio;
+let cls: string;
+let llena: Filled[];
+beforeEach(async () => {
+  db = await createTestDb();
+  studio = await makeStudio(db);
+  cls = await makeClass(db, studio, '2026-11-25', '08:00');
+  llena = await fillClass(db, cls, at('2026-11-23', '10:00'));
+});
+
+describe('pasar lista desde el panel', () => {
+  it('la coach de la clase marca; no queda en la bitácora', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '07:45'));
+    expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0].attendance).toBe('llego');
+    expect(await db.select().from(auditLog)).toHaveLength(0);
+  });
+
+  it('muy temprano, le dice desde qué hora', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await expect(pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '07:00'))).rejects.toThrow('Podrás pasar lista desde las 7:30 AM.');
+  });
+
+  it('Recepción no marca; una coach que no da esa clase ni la ve', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await expect(pasarLista(db, recepcion, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('No tienes permiso');
+    const otra = await makeEquipo(db, 'coach');
+    await expect(pasarLista(db, otra, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('No encontramos esa reserva.');
+  });
+
+  it('la coach cambia una marca después del cierre, el mismo día: cambia el estado y queda en la bitácora (decisión 14)', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'));
+    await closeFinishedClasses(db, at('2026-11-25', '09:00'));
+    expect(await db.select().from(auditLog)).toHaveLength(0);
+    await pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '13:00'));
+    expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0].status).toBe('falta');
+    const [a] = await db.select().from(auditLog);
+    expect(a).toMatchObject({ action: 'lista.corregir', actorId: coach.id, summary: 'Corrigió la lista de la clase del 25 nov a las 8:00 AM' });
+  });
+
+  it('Gerencia corrige cuando terminó, y queda en la bitácora sin el nombre de la alumna', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await expect(pasarLista(db, gerencia, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '08:10'))).rejects.toThrow('Podrás corregirla cuando termine la clase.');
+    await closeFinishedClasses(db, at('2026-11-25', '09:00'));
+    await pasarLista(db, gerencia, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '12:00'));
+    const [a] = await db.select().from(auditLog);
+    expect(a).toMatchObject({ action: 'lista.corregir', entity: 'clase', entityId: cls, summary: 'Corrigió la lista de la clase del 25 nov a las 8:00 AM' });
+  });
+
+  it('al día siguiente la coach ya no marca', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await expect(pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-26', '08:00'))).rejects.toThrow('Esta lista ya solo la corrige Gerencia.');
+  });
+});

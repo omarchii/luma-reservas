@@ -609,7 +609,7 @@ export const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a 
 
 **Files:** Create `src/lib/booking/attendance.ts`; Modify `src/lib/booking/clock.ts` (`closeFinishedClasses`); Create `src/lib/equipo/lista.ts`; Create `tests/booking-attendance.test.ts`, `tests/equipo-lista.test.ts`
 
-- [ ] **Paso 1: pruebas que fallan.** Ayudante común, en `tests/helpers/equipo.ts` (nuevo):
+- [x] **Paso 1: pruebas que fallan.** Ayudante común, en `tests/helpers/equipo.ts` (nuevo):
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -765,8 +765,8 @@ describe('pasar lista desde el panel', () => {
 });
 ```
 
-- [ ] **Paso 2:** `P test tests/booking-attendance.test.ts tests/equipo-lista.test.ts` → fallan.
-- [ ] **Paso 3: el núcleo.** `src/lib/booking/attendance.ts`:
+- [x] **Paso 2:** `P test tests/booking-attendance.test.ts tests/equipo-lista.test.ts` → fallan.
+- [x] **Paso 3: el núcleo.** `src/lib/booking/attendance.ts`:
 
 ```ts
 import { and, eq, sql } from 'drizzle-orm';
@@ -824,7 +824,7 @@ export async function markAttendance(db: Db, actor: { kind: 'equipo'; id: string
 }
 ```
 
-- [ ] **Paso 4: el cierre.** En `closeFinishedClasses`, reemplazar el `update … set status 'tomada'` y el ciclo de metas por:
+- [x] **Paso 4: el cierre.** En `closeFinishedClasses`, reemplazar el `update … set status 'tomada'` y el ciclo de metas por:
 
 ```ts
         // Lo que la coach marcó como falta queda falta (panel); lo demás en pie cuenta como tomada (regla 9).
@@ -841,7 +841,7 @@ export async function markAttendance(db: Db, actor: { kind: 'equipo'; id: string
 ```
 
 (importar `revisarMetas` de `./attendance`; quitar los imports que queden sin uso). `tests/booking-clock.test.ts` debe seguir pasando sin cambios.
-- [ ] **Paso 5: el permiso.** `src/lib/equipo/lista.ts`:
+- [x] **Paso 5: el permiso.** `src/lib/equipo/lista.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -885,8 +885,8 @@ export async function pasarLista(db: Db, e: Equipo, input: { bookingId: string; 
 }
 ```
 
-- [ ] **Paso 6:** `P test tests/booking-attendance.test.ts tests/equipo-lista.test.ts tests/booking-clock.test.ts tests/alumna-metas.test.ts tests/alumna-camino.test.ts` → pasan; `tsc`; `lint`.
-- [ ] **Paso 7:** commit «Panel: pasar lista (llegó y falta) y corregirla; el cierre respeta la falta».
+- [x] **Paso 6:** `P test tests/booking-attendance.test.ts tests/equipo-lista.test.ts tests/booking-clock.test.ts tests/alumna-metas.test.ts tests/alumna-camino.test.ts` → pasan; `tsc`; `lint`.
+- [x] **Paso 7:** commit «Panel: pasar lista (llegó y falta) y corregirla; el cierre respeta la falta».
 
 ### Tarea 6: La nota de la clase
 

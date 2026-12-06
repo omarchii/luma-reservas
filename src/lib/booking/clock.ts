@@ -3,7 +3,8 @@ import type { Db } from '@/db';
 import { booking, classSession, freezeRequest, reformer, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
 import { readState, writeState } from '@/lib/system-state';
 import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
-import { bookingWindow, haySiguiente, milestonesReached, type PackageView } from './decide';
+import { revisarMetas } from './attendance';
+import { bookingWindow, haySiguiente, type PackageView } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, ofrecerLugaresLibres } from './offers';
@@ -145,8 +146,9 @@ export async function closeWaitlists(db: Db, now: Date): Promise<number> {
 }
 
 /**
- * 4. Al terminar una clase, sus reservas en pie cuentan como tomadas (regla 9) y se revisan las metas (regla 12).
- * La clase queda marcada (`closedAt`): no se vuelve a cerrar. El pase de lista de la 2B podrá cambiar una tomada a falta.
+ * 4. Al terminar una clase, sus reservas en pie cuentan como tomadas (regla 9), salvo las que la coach marcó como falta
+ * al pasar lista, y se revisan las metas (regla 12). La clase queda marcada (`closedAt`): no se vuelve a cerrar.
+ * Después, una corrección de la lista cambia el estado (`markAttendance`).
  */
 export async function closeFinishedClasses(db: Db, now: Date): Promise<number> {
   const open = await db
@@ -162,21 +164,17 @@ export async function closeFinishedClasses(db: Db, now: Date): Promise<number> {
         const rules = await getBookingRules(tx);
         const cls = await lockClass(tx, classId);
         if (cls.closedAt || cls.status !== 'programada' || !ended(cls)) return 0;
+        // Lo que la coach marcó como falta queda falta (panel); lo demás en pie cuenta como tomada (regla 9).
+        await tx
+          .update(booking)
+          .set({ status: 'falta', updatedAt: now })
+          .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada'), eq(booking.attendance, 'falta')));
         const taken = await tx
           .update(booking)
           .set({ status: 'tomada', updatedAt: now })
           .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')))
           .returning({ studentId: booking.studentId });
-        const metas = [...rules.metas].sort((a, b) => a - b);
-        for (const t of taken) {
-          const [{ total }] = await tx
-            .select({ total: sql<number>`count(*)::int` })
-            .from(booking)
-            .where(and(eq(booking.studentId, t.studentId), eq(booking.status, 'tomada')));
-          for (const m of milestonesReached(total - 1, total, metas)) {
-            await notifyStudent(tx, t.studentId, notices.meta(m, metas.find((x) => x > m) ?? null));
-          }
-        }
+        for (const t of taken) await revisarMetas(tx, t.studentId, rules);
         await tx.update(classSession).set({ closedAt: now }).where(eq(classSession.id, cls.id));
         return 1;
       }),

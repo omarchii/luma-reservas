@@ -1,0 +1,54 @@
+import { and, eq, sql } from 'drizzle-orm';
+import type { Db, Tx } from '@/db';
+import { booking, student } from '@/db/schema';
+import { UserFacingError } from '@/lib/errors';
+import { isUuid } from '@/lib/validation';
+import { inBookingTx, lockClass, notifyStudent } from './core';
+import { milestonesReached } from './decide';
+import { notices } from './notices';
+import { getBookingRules, type BookingRules } from './rules';
+
+export type Mark = 'llego' | 'falta' | 'sin_marcar';
+
+/** Regla 12: con una reserva suya recién pasada a tomada, le avisa la meta a la que llegó (una vez: la clave es la meta). */
+export async function revisarMetas(tx: Tx, studentId: string, rules: Pick<BookingRules, 'metas'>) {
+  const [{ total }] = await tx
+    .select({ total: sql<number>`count(*)::int` })
+    .from(booking)
+    .where(and(eq(booking.studentId, studentId), eq(booking.status, 'tomada')));
+  const metas = [...rules.metas].sort((a, b) => a - b);
+  for (const m of milestonesReached(total - 1, total, metas)) await notifyStudent(tx, studentId, notices.meta(m, metas.find((x) => x > m) ?? null));
+}
+
+/**
+ * Pase de lista (panel). Antes de que el reloj cierre la clase solo anota (`attendance`): la reserva sigue `reservada` y
+ * ninguna pantalla de la alumna cambia; al cerrar, la falta queda `falta` y lo demás `tomada` (regla 9). Ya cerrada,
+ * también cambia el estado: «sin marcar» vuelve a contar como tomada. Quién puede lo decide `src/lib/equipo/lista.ts`.
+ * `attendanceAt` y `attendanceBy` van siempre con `attendance`: se ponen y se quitan juntas (la base no lo exige).
+ */
+export async function markAttendance(db: Db, actor: { kind: 'equipo'; id: string }, input: { bookingId: string; mark: Mark }, now: Date) {
+  const NO_ESTA = 'No encontramos esa reserva.';
+  const [seen] = isUuid(input.bookingId) ? await db.select({ classId: booking.classId, studentId: booking.studentId }).from(booking).where(eq(booking.id, input.bookingId)) : [];
+  if (!seen) throw new UserFacingError(NO_ESTA);
+  return inBookingTx(db, async (tx) => {
+    const rules = await getBookingRules(tx);
+    const cls = await lockClass(tx, seen.classId);
+    if (cls.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
+    // Como en cancelClass: se bloquea a la alumna sin pedir su cuenta activa.
+    await tx.select({ id: student.id }).from(student).where(eq(student.id, seen.studentId)).for('no key update');
+    const [b] = await tx.select().from(booking).where(eq(booking.id, input.bookingId)).for('no key update');
+    // La reserva se leyó sin candado: si entre tanto se cambió a otra clase, el candado tomado es el de la clase equivocada.
+    if (!b || b.classId !== cls.id) throw new UserFacingError(NO_ESTA);
+    if (b.status === 'cancelada' || b.status === 'cancelada_tarde') throw new UserFacingError('Esta reserva ya está cancelada.');
+    const attendance = input.mark === 'sin_marcar' ? null : input.mark;
+    const cerrada = cls.closedAt !== null;
+    const status = cerrada ? (attendance === 'falta' ? 'falta' : 'tomada') : b.status;
+    await tx
+      .update(booking)
+      .set({ attendance, attendanceAt: attendance ? now : null, attendanceBy: attendance ? actor.id : null, status, updatedAt: now })
+      .where(eq(booking.id, b.id));
+    if (b.status !== 'tomada' && status === 'tomada') await revisarMetas(tx, b.studentId, rules);
+    // `cerrada`: el reloj ya había cerrado la clase, así que esto cambió el estado de la reserva (va a la bitácora).
+    return { status, attendance, cerrada };
+  });
+}
