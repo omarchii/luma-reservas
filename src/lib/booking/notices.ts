@@ -1,4 +1,4 @@
-import { addDays, dayMonth, laOLas, studioTime, timeLabel, weekdayOf } from './time';
+import { addDays, dayMonth, laHora, studioTime, weekdayOf } from './time';
 
 export type NoticeKind =
   | 'reserva_hecha'
@@ -21,9 +21,6 @@ export type Notice = { kind: NoticeKind; title: string; body: string; href: stri
 export type ClassLabel = { when: string; time: string; coach: string };
 
 const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
-
-/** «las 8:00 AM», pero «la 1:15 PM» y «la 1:15 AM» (`laOLas`). `time` es la hora de Cancún, «13:15». */
-const laHora = (time: string) => `${laOLas(time)} ${timeLabel(time)}`;
 
 /**
  * «jueves 3 a las 8:00 AM», «a la 1:00 PM». Sin el mes: una clase que canceló tarde es de las próximas horas. `time` es
