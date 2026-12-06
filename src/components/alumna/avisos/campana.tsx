@@ -100,7 +100,8 @@ export function CerrarAvisos() {
  * `pagina`: en Tus avisos, la lista que enseña la página. Abrirla los dejó vistos y el servidor ya dice 0, pero mientras
  * la página diga «N nuevos» la campana conserva su punto (`avpc-a` del dibujo) y su panel enseña la misma lista. Al salir
  * de la página, esta campana se va con ella y la de la otra página dice lo del servidor. Si llega un aviso estando ahí
- * (`unread`), manda el servidor: el panel lo pide de nuevo.
+ * (`unread`), manda el servidor: la página vuelve a pedir su bandeja (y deja `pagina` en `null` mientras) y el panel,
+ * si se abre antes, pide la suya.
  */
 export function CampanaPc({ className, pagina }: { className?: string; pagina?: BandejaVista | null }) {
   const { unread } = useAvisos();

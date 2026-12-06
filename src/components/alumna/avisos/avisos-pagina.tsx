@@ -30,6 +30,13 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
   const [nuevos, setNuevos] = useState(unread);
   // Lo que enseña la bandeja: la campana del título (computadora) conserva su punto mientras diga «N nuevos».
   const [lista, setLista] = useState<BandejaVista | null>(null);
+  // Llegó un aviso estando aquí (el número se vuelve a pedir al volver a la app): la bandeja se pide otra vez, así la
+  // página, la campana y su panel dicen lo mismo. Mientras llega, la campana dice lo del servidor.
+  const [vuelta, setVuelta] = useState(0);
+  if (unread > 0 && lista) {
+    setLista(null);
+    setVuelta((v) => v + 1);
+  }
   const conBandeja = vista === 'bandeja' || desktop === true;
   // Crece desde la ✕ solo si se llegó tocando la campana; al volver con «atrás», al recargar o desde un aviso, entra quieta.
   const crece = useDesdeCampana() && vista === 'bandeja';
@@ -56,7 +63,7 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
         </header>
         {/* `.f2-nn`: 12 px más pegado al título y 8 a la bandeja. */}
         {nuevos ? <p className="-mt-3 -mb-2 hidden text-sm leading-[1.45] text-(--a-txt2) lg:block">{cuantosNuevos(nuevos)}</p> : null}
-        {conBandeja ? <Bandeja marcar onNuevos={setNuevos} onLista={setLista} /> : null}
+        {conBandeja ? <Bandeja key={vuelta} marcar onNuevos={setNuevos} onLista={setLista} /> : null}
         {/* `btn sec w`: de contorno, a lo ancho, con la campana de 16. */}
         <Link href="/cuenta/avisos" className={cn(aButton({ variant: 'outline', block: true }), '[&_svg]:size-4 lg:hidden')}>
           <Bell aria-hidden strokeWidth={1.6} />
