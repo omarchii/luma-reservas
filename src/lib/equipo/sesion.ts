@@ -4,6 +4,7 @@ import { toActionError, type ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { requirePanelSession } from '@/lib/session';
+import { STUDENT_ID } from '@/lib/validation';
 import { assertWritable, type PanelSession } from '@/lib/view-as';
 import { comoEquipo, type Equipo } from './acceso';
 
@@ -59,8 +60,10 @@ export function entrada<T extends z.ZodType>(schema: T, raw: unknown): z.output<
   throw new UserFacingError(issue?.message ?? BAD, field);
 }
 
-/** Cualquier uuid que Postgres acepte, como `isUuid`. */
+/** Cualquier uuid que Postgres acepte, como `isUuid`: clases, reservas, reformers, pausas y fichas de coach. */
 export const id = z.guid();
+/** El id de una alumna: texto de Better Auth, no uuid (`STUDENT_ID`). */
+export const idAlumna = z.string().regex(STUDENT_ID);
 
 /** Lo más largo del motivo al cancelar una clase o cerrar un día, como la nota de la clase (lo ve el equipo en el día). */
 export const MOTIVO_MAX = 140;

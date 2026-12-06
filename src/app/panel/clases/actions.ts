@@ -11,7 +11,7 @@ import { entregaDeAvisos } from '@/lib/equipo/entrega';
 import { pasarLista } from '@/lib/equipo/lista';
 import { guardarNota } from '@/lib/equipo/nota';
 import { buscarAlumnas, cambiarPorAlumna, cancelarPorAlumna, reservarPorAlumna } from '@/lib/equipo/reservas';
-import { entrada, id, motivo, runEquipoAction, runEquipoRead } from '@/lib/equipo/sesion';
+import { entrada, id, idAlumna, motivo, runEquipoAction, runEquipoRead } from '@/lib/equipo/sesion';
 
 /*
  * Acciones del panel para las clases (sin páginas todavía). Solo traducen: sesión → `Equipo` → servicio → ActionResult.
@@ -32,9 +32,9 @@ const cancelarSchema = z.object({ classId: id, reason: motivo });
 const cerrarDiaSchema = z.object({ date: fecha, classIds: z.array(id).max(50).optional(), reason: motivo });
 const moverSchema = z.object({ classId: id, time: z.string().min(1).max(5) });
 const coachSchema = z.object({ classId: id, coachId: id });
-const reservarSchema = z.object({ studentId: id, classId: id, reformerId: opcionalId });
-const cambiarSchema = z.object({ studentId: id, bookingId: id, toClassId: id, reformerId: opcionalId });
-const cancelarPorAlumnaSchema = z.object({ studentId: id, bookingId: id, expected: z.enum(['a_tiempo', 'tarde']) });
+const reservarSchema = z.object({ studentId: idAlumna, classId: id, reformerId: opcionalId });
+const cambiarSchema = z.object({ studentId: idAlumna, bookingId: id, toClassId: id, reformerId: opcionalId });
+const cancelarPorAlumnaSchema = z.object({ studentId: idAlumna, bookingId: id, expected: z.enum(['a_tiempo', 'tarde']) });
 
 /** Después de guardar, el panel se vuelve a leer (en una acción, `revalidatePath` refresca lo que se está viendo). */
 const refrescar = <T>(r: ActionResult<T>) => {
@@ -52,8 +52,8 @@ export async function entregaAction(input: { classId: string; tipo: 'clase_cance
   return runEquipoRead(async (e) => entregaDeAvisos(db, e, entrada(entregaSchema, input), new Date()));
 }
 export async function buscarAlumnasAction(q: string) {
-  // Por letras, para no partir un emoji a la mitad.
-  return runEquipoRead(async (e) => buscarAlumnas(db, e, [...entrada(z.string(), q)].slice(0, 80).join('')));
+  // Las primeras 80 letras (por letras, para no partir un emoji), sin armar un arreglo con todo lo que llegue.
+  return runEquipoRead(async (e) => buscarAlumnas(db, e, [...entrada(z.string(), q).slice(0, 400)].slice(0, 80).join('')));
 }
 
 export async function pasarListaAction(input: { bookingId: string; mark: 'llego' | 'falta' | 'sin_marcar' }) {

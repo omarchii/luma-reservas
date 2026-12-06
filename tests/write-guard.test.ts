@@ -184,6 +184,31 @@ describe('guardia de escritura en "Ver como"', () => {
     expect(cuerpo('runEquipoRead')).not.toMatch(/assertWritable|\b(insert|update|delete)\s*\(/);
   });
 
+  // Clases y pausas del panel: guardar (y refrescar el panel) solo con la cuenta real; leer nunca refresca ni guarda.
+  const EQUIPO_FILES = ['app/panel/clases/actions.ts', 'app/panel/pausas/actions.ts'];
+  const REFRESCA = /\b(refrescar|revalidatePath)\s*\(/;
+
+  it('en clases y pausas, toda acción que refresca pasa por runEquipoAction y las de runEquipoRead no refrescan', () => {
+    let guardan = 0;
+    let leen = 0;
+    for (const rel of EQUIPO_FILES) {
+      const f = files.find((x) => x.rel === rel);
+      expect(f, `${rel} no existe`).toBeDefined();
+      for (const a of exportedActions(f!.code)) {
+        const escribe = /\brunEquipoAction\s*\(/.test(a.body);
+        const lee = /\brunEquipoRead\s*\(/.test(a.body);
+        expect(escribe !== lee, `${rel}: ${a.name} debe usar runEquipoAction o runEquipoRead (uno solo)`).toBe(true);
+        if (REFRESCA.test(a.body)) expect(escribe, `${rel}: ${a.name} refresca sin runEquipoAction`).toBe(true);
+        if (lee) expect(REFRESCA.test(a.body), `${rel}: ${a.name} lee con runEquipoRead y refresca`).toBe(false);
+        if (escribe) guardan++;
+        if (lee) leen++;
+      }
+    }
+    // Que la prueba de verdad mire las acciones (si cambia la forma de escribirlas, falla en vez de no revisar nada).
+    expect(guardan).toBeGreaterThanOrEqual(10);
+    expect(leen).toBeGreaterThanOrEqual(5);
+  });
+
   it('cada acción de ALUMNA_READ existe y no guarda nada', () => {
     for (const key of Object.keys(ALUMNA_READ)) {
       const [rel, name] = key.split('#');

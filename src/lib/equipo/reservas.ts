@@ -5,7 +5,7 @@ import { book } from '@/lib/booking/book';
 import { CancelChangedError, cancelBooking } from '@/lib/booking/cancel';
 import { moveBooking } from '@/lib/booking/move';
 import { UserFacingError } from '@/lib/errors';
-import { isUuid } from '@/lib/validation';
+import { isStudentId } from '@/lib/validation';
 import { SIN_PERMISO, type Equipo } from './acceso';
 
 /**
@@ -76,7 +76,8 @@ export function paraEquipo(message: string): string {
 }
 
 async function porElEquipo<T>(studentId: string, fn: () => Promise<T>): Promise<T> {
-  if (!isUuid(studentId)) throw new UserFacingError(NO_ALUMNA);
+  // `student.id` es texto de Better Auth, no uuid: un id con otra forma no llega a la base.
+  if (!isStudentId(studentId)) throw new UserFacingError(NO_ALUMNA);
   try {
     return await fn();
   } catch (err) {

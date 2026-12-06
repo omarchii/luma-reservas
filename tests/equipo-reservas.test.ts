@@ -8,7 +8,7 @@ import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as reservas from '@/lib/equipo/reservas';
 import { buscarAlumnas, paraEquipo } from '@/lib/equipo/reservas';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, at, idDeAlumna, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 /** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
@@ -125,10 +125,12 @@ describe('con la reserva o la alumna equivocada', () => {
     expect(await estado(deBea.bookingId)).toBe('reservada');
   });
 
-  it('una alumna inactiva o un id que no es uuid: «No encontramos a esa alumna.»', async () => {
+  it('una alumna inactiva, que no existe o con un id de otra forma: «No encontramos a esa alumna.»', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    await expect(reservarPorAlumna(db, recepcion, { studentId: 'no-es-uuid', classId: cls }, NOW)).rejects.toThrow('No encontramos a esa alumna.');
-    await expect(cancelarPorAlumna(db, recepcion, { studentId: 'x', bookingId: 'y', expected: 'a_tiempo' }, NOW)).rejects.toThrow('No encontramos a esa alumna.');
+    // `student.id` es texto de Better Auth (no uuid): uno con otra forma no llega a la base.
+    await expect(reservarPorAlumna(db, recepcion, { studentId: "x' or 1=1", classId: cls }, NOW)).rejects.toThrow('No encontramos a esa alumna.');
+    await expect(cancelarPorAlumna(db, recepcion, { studentId: 'a'.repeat(65), bookingId: 'y', expected: 'a_tiempo' }, NOW)).rejects.toThrow('No encontramos a esa alumna.');
+    await expect(reservarPorAlumna(db, recepcion, { studentId: idDeAlumna(), classId: cls }, NOW)).rejects.toThrow('No encontramos a esa alumna.');
     await db.update(student).set({ active: false }).where(eq(student.id, ana));
     await expect(reservarPorAlumna(db, recepcion, { studentId: ana, classId: cls }, NOW)).rejects.toThrow('No encontramos a esa alumna.');
     expect(await db.select().from(booking)).toEqual([]);

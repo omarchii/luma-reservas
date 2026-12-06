@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, studentHealth } from '@/db/schema';
+import { booking, classSession, studentHealth, teamMember } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { requestFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
@@ -23,10 +23,23 @@ vi.mock('@/lib/session', () => ({
 }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 
-const { buscarAlumnasAction, cancelarClaseAction, cancelarPorAlumnaAction, cerrarDiaAction, claseAction, diaAction, guardarNotaAction, pasarListaAction } =
-  await import('@/app/panel/clases/actions');
-const { contestarPausaAction, pausasAction } = await import('@/app/panel/pausas/actions');
-const { permisosParaLeer } = await import('@/lib/equipo/sesion');
+const {
+  buscarAlumnasAction,
+  cambiarCoachAction,
+  cambiarPorAlumnaAction,
+  cancelarClaseAction,
+  cancelarPorAlumnaAction,
+  cerrarDiaAction,
+  claseAction,
+  diaAction,
+  entregaAction,
+  guardarNotaAction,
+  moverClaseAction,
+  pasarListaAction,
+  reservarPorAlumnaAction,
+} = await import('@/app/panel/clases/actions');
+const { contarPausasAction, contestarPausaAction, pausasAction } = await import('@/app/panel/pausas/actions');
+const { MOTIVO_MAX, permisosParaLeer } = await import('@/lib/equipo/sesion');
 
 let db: Db;
 let studio: Studio;
@@ -134,15 +147,16 @@ describe('acciones del panel de clases', () => {
     expect((await claseRow(cls)).staffNote).toBeNull();
   });
 
-  it('el motivo de cancelar una clase tiene tope de 140 letras (un emoji cuenta una)', async () => {
+  it('el motivo de cancelar una clase tiene tope de MOTIVO_MAX letras (un emoji cuenta una)', async () => {
+    expect(MOTIVO_MAX).toBe(140);
     await entra(await makeMember(db, { role: 'duena' }));
-    const largo = { ok: false, message: 'Es muy largo. Usa hasta 140 letras.', field: 'reason' };
-    expect(await cancelarClaseAction({ classId: cls, reason: '🌧'.repeat(141) })).toEqual(largo);
-    expect(await cerrarDiaAction({ date: DIA, reason: 'a'.repeat(141) })).toEqual(largo);
+    const largo = { ok: false, message: `Es muy largo. Usa hasta ${MOTIVO_MAX} letras.`, field: 'reason' };
+    expect(await cancelarClaseAction({ classId: cls, reason: '🌧'.repeat(MOTIVO_MAX + 1) })).toEqual(largo);
+    expect(await cerrarDiaAction({ date: DIA, reason: 'a'.repeat(MOTIVO_MAX + 1) })).toEqual(largo);
     expect((await claseRow(cls)).status).toBe('programada');
     // Los espacios de las orillas no cuentan (el servicio los quita al guardar).
-    expect(await cancelarClaseAction({ classId: cls, reason: `  ${'🌧'.repeat(140)}  ` })).toMatchObject({ ok: true });
-    expect((await claseRow(cls)).cancelReason).toBe('🌧'.repeat(140));
+    expect(await cancelarClaseAction({ classId: cls, reason: `  ${'🌧'.repeat(MOTIVO_MAX)}  ` })).toMatchObject({ ok: true });
+    expect((await claseRow(cls)).cancelReason).toBe('🌧'.repeat(MOTIVO_MAX));
   });
 
   it('cerrar un día devuelve las clases por hora y acepta motivo vacío', async () => {
@@ -176,6 +190,82 @@ describe('acciones del panel de clases', () => {
     const r = await buscarAlumnasAction('llena');
     expect(r.ok && r.data).toHaveLength(5);
   });
+
+  it('buscar con un texto enorme no falla: usa sus primeras 80 letras', async () => {
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    const r = await buscarAlumnasAction(`llena${'x'.repeat(100_000)}`);
+    expect(r).toEqual({ ok: true, data: [] });
+    expect(await buscarAlumnasAction(`${'🌧'.repeat(10_000)}`)).toEqual({ ok: true, data: [] });
+  });
+
+  it('a quién no le llegó el aviso: Gerencia lo lee; viendo como una coach, no (lee con los permisos de ella)', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    await entra(gerencia);
+    await cancelarClaseAction({ classId: cls });
+    const r = await entregaAction({ classId: cls, tipo: 'clase_cancelada' });
+    expect(r.ok && r.data.map((x) => x.alumna.id).sort()).toEqual(llena.map((l) => l.studentId).sort());
+    await entra(gerencia, await makeEquipo(db, 'coach', { coachId: studio.coachId }));
+    expect(await entregaAction({ classId: cls, tipo: 'clase_cancelada' })).toMatchObject({ ok: false, message: expect.stringContaining('No tienes permiso') });
+  });
+
+  it('mover una clase: Gerencia la mueve; en «Ver como» no', async () => {
+    const gerencia = await makeMember(db, { role: 'duena' });
+    await entra(gerencia, await makeMember(db, { role: 'duena' }));
+    expect(await moverClaseAction({ classId: cls, time: '19:30' })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(studioTime((await claseRow(cls)).startsAt)).toBe('18:00');
+    await entra(gerencia);
+    expect(await moverClaseAction({ classId: cls, time: '19:30' })).toEqual({ ok: true, data: { notified: 5 } });
+    expect(studioTime((await claseRow(cls)).startsAt)).toBe('19:30');
+  });
+
+  it('cambiar la coach: Gerencia la cambia; en «Ver como» no', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const gerencia = await makeMember(db, { role: 'duena' });
+    await entra(gerencia, await makeMember(db, { role: 'duena' }));
+    expect(await cambiarCoachAction({ classId: cls, coachId: mary.id })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect((await claseRow(cls)).coachId).toBe(studio.coachId);
+    await entra(gerencia);
+    expect(await cambiarCoachAction({ classId: cls, coachId: mary.id })).toEqual({ ok: true, data: { notified: 5 } });
+    expect((await claseRow(cls)).coachId).toBe(mary.id);
+  });
+
+  it('reservar y cambiar por una alumna con id de Better Auth (32 letras y números, no uuid); en «Ver como» no', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    expect(sofia).toMatch(/^[A-Za-z0-9]{32}$/);
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, new Date());
+    const siete = await makeClass(db, studio, DIA, '07:00');
+    const ocho = await makeClass(db, studio, DIA, '08:00');
+    const recepcion = await makeMember(db, { role: 'recepcion' });
+    const enPie = async () => (await db.select().from(booking).where(eq(booking.studentId, sofia))).filter((b) => b.status === 'reservada');
+
+    await entra(await makeMember(db, { role: 'duena' }), recepcion);
+    expect(await reservarPorAlumnaAction({ studentId: sofia, classId: siete })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect(await enPie()).toHaveLength(0);
+
+    await entra(recepcion);
+    const r = await reservarPorAlumnaAction({ studentId: sofia, classId: siete, reformerId: '' });
+    expect(r).toMatchObject({ ok: true });
+    const bookingId = (r as { data: { bookingId: string } }).data.bookingId;
+
+    await entra(await makeMember(db, { role: 'duena' }), recepcion);
+    expect(await cambiarPorAlumnaAction({ studentId: sofia, bookingId, toClassId: ocho })).toEqual({ ok: false, message: VIEW_AS_BLOCKED });
+    expect((await enPie()).map((b) => b.classId)).toEqual([siete]);
+
+    await entra(recepcion);
+    expect(await cambiarPorAlumnaAction({ studentId: sofia, bookingId, toClassId: ocho })).toMatchObject({ ok: true });
+    const [nueva] = await enPie();
+    expect(nueva.classId).toBe(ocho);
+    // Cancelar también, con el mismo id.
+    expect(await cancelarPorAlumnaAction({ studentId: sofia, bookingId: nueva.id, expected: 'a_tiempo' })).toEqual({ ok: true, data: { kind: 'a_tiempo' } });
+    expect(await enPie()).toHaveLength(0);
+  });
+
+  it('un id de alumna con otra forma es «Revisa los datos.» y no llega al servicio', async () => {
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    expect(await reservarPorAlumnaAction({ studentId: "x' or 1=1", classId: cls })).toEqual(BAD);
+    expect(await cambiarPorAlumnaAction({ studentId: 'a'.repeat(65), bookingId: llena[0].bookingId, toClassId: cls })).toEqual(BAD);
+    expect(await cancelarPorAlumnaAction({ studentId: '', bookingId: llena[0].bookingId, expected: 'tarde' })).toEqual(BAD);
+  });
 });
 
 describe('permisosParaLeer', () => {
@@ -207,6 +297,16 @@ describe('acciones de pausas', () => {
     expect(await contestarPausaAction({ requestId, accept: 'si' } as never)).toEqual(BAD);
     expect(await contestarPausaAction({ requestId: 'x', accept: false })).toEqual(BAD);
     expect(await contestarPausaAction({ requestId, accept: false, note: 'No se puede esas fechas.' })).toEqual({ ok: true, data: { status: 'no_aceptada' } });
+  });
+
+  it('contar las pausas: Recepción las cuenta; Gerencia viendo como una coach, no (lee con los permisos de ella)', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, new Date());
+    await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: DIA, toDate: DIA, reason: 'viaje' }, new Date());
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    expect(await contarPausasAction()).toEqual({ ok: true, data: 1 });
+    await entra(await makeMember(db, { role: 'duena' }), await makeMember(db, { role: 'coach' }));
+    expect(await contarPausasAction()).toMatchObject({ ok: false, message: expect.stringContaining('No tienes permiso') });
   });
 
   it('en «Ver como» no contesta', async () => {
