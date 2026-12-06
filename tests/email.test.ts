@@ -109,4 +109,13 @@ describe('drivers', () => {
     expect(() => driverFromEnv({ NODE_ENV: 'production' })).toThrow('EMAIL_PROVIDER');
     expect(driverFromEnv({ NODE_ENV: 'production', EMAIL_PROVIDER: 'console' })).toBeDefined();
   });
+
+  it('un valor desconocido no cae en la consola: avisa, en cualquier ambiente', () => {
+    for (const env of [{}, { NODE_ENV: 'production' }]) {
+      expect(() => driverFromEnv({ ...env, EMAIL_PROVIDER: 'Resend' })).toThrow('EMAIL_PROVIDER no válido: "Resend". Usa "resend" o "console".');
+      expect(() => driverFromEnv({ ...env, EMAIL_PROVIDER: 'resend ' })).toThrow('EMAIL_PROVIDER no válido');
+    }
+    // Vacía cuenta como sin poner: en desarrollo, la consola.
+    expect(driverFromEnv({ EMAIL_PROVIDER: '' })).toBeDefined();
+  });
 });

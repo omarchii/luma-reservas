@@ -350,13 +350,14 @@ describe('servidor: el correo, el proveedor y el registro', () => {
     expect((await delTipo('recordatorio'))[0].emailResult).toBe('enviado');
   });
 
-  // FALLA: `EMAIL_PROVIDER=Resend` (con mayúscula), `resend ` (con un espacio) o cualquier otro valor que no sea
-  // `resend` cae, sin decir nada, en el proveedor de consola, también en producción (`src/lib/email/drivers.ts:27-35`):
-  // ningún correo de aviso sale (ni los códigos para entrar), todos quedan «enviado», y el registro del servidor se
-  // llena con el correo de cada alumna y el texto de sus avisos. `checkEnv` no lo detiene. Debería no arrancar, como
-  // ya hace con `PUBLISH_PROVIDER` y `PHOTO_STORAGE` cuando traen un valor desconocido.
-  it.fails('FALLA: en producción, un `EMAIL_PROVIDER` mal escrito no deja arrancar (hoy manda los correos al registro)', () => {
-    expect(() => driverFromEnv({ ...PROD, EMAIL_PROVIDER: 'Resend' })).toThrow();
+  // Arreglado el 2026-12-05: `EMAIL_PROVIDER=Resend` (con mayúscula), `resend ` (con un espacio) o cualquier otro valor
+  // que no fuera `resend` caía, sin decir nada, en el proveedor de consola, también en producción: ningún correo de
+  // aviso salía (ni los códigos para entrar), todos quedaban «enviado» y el registro se llenaba con el correo de cada
+  // alumna. Ahora `driverFromEnv` lanza con un valor desconocido, como `PUBLISH_PROVIDER`, y `checkEnv` no deja arrancar.
+  it('en producción, un `EMAIL_PROVIDER` mal escrito no deja arrancar (antes mandaba los correos al registro)', () => {
+    for (const malo of ['Resend', 'resend ', 'consola']) {
+      expect(() => driverFromEnv({ ...PROD, EMAIL_PROVIDER: malo })).toThrow(`EMAIL_PROVIDER no válido: "${malo}"`);
+    }
   });
 
   it('una vuelta en la que todo falla (el correo, el celular) no deja en el registro su nombre, su correo, su aparato ni el texto del aviso, por ningún nivel', async () => {
