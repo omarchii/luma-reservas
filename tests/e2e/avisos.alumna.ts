@@ -9,9 +9,10 @@ for (const [proyecto, ancho] of ANCHOS) {
     test.use({ storageState: sesionAvisos('campana', ancho) });
     test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
 
-    test('está en las pestañas y en las hijas de Mis clases, y dice cuántos nuevos hay', async ({ page }) => {
-      // Las hijas: Tu camino, Todas mis clases y Congelar (la llevan en los dos anchos, como el dibujo).
-      for (const ruta of ['/', '/mis-clases', '/paquetes', '/cuenta', '/mis-clases/camino', '/mis-clases/camino/lista', '/congelar']) {
+    test('está en las pestañas y en Congelar, y dice cuántos nuevos hay', async ({ page }) => {
+      // Congelar la lleva en los dos anchos (D-31, punto 4). Tu camino y Todas mis clases, no: la ✕ va en su lugar
+      // (`cerrar-hija.alumna.ts`).
+      for (const ruta of ['/', '/mis-clases', '/paquetes', '/cuenta', '/congelar']) {
         await visit(page, ruta);
         // Una sola a la vista, sin importar el rol: así una del otro ancho visible por error también se nota.
         await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(1);
@@ -246,10 +247,11 @@ for (const [proyecto, ancho] of ANCHOS) {
         }
       });
     } else {
-      test('celular: «Regresar a Cuenta» y sin la bandeja', async ({ page }) => {
+      test('celular: la ✕ a Cuenta en lugar de la campana, y sin la bandeja', async ({ page }) => {
         await visit(page, '/cuenta/avisos');
         await expect(page.getByRole('heading', { level: 1, name: 'Qué te avisamos' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Tus avisos' })).toHaveCount(0);
+        await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(0);
         await page.getByRole('link', { name: 'Regresar a Cuenta' }).click();
         await expect(page).toHaveURL(/\/cuenta$/);
       });

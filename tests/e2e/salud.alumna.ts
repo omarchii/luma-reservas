@@ -163,7 +163,7 @@ test('en computadora, por /cuenta/salud: guarda, el aviso se queda y el siguient
 test.describe('la dirección /cuenta/salud en celular, con Sofía', () => {
   test.use({ storageState: ALUMNA });
 
-  test('en celular es su página, con «Regresar a Mis datos»', async ({ page }) => {
+  test('en celular es su página, con la ✕ a Mis datos en lugar de la campana', async ({ page }) => {
     test.skip(esComputadora(page), 'Solo en celular');
     await visit(page, '/cuenta/salud');
     await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
