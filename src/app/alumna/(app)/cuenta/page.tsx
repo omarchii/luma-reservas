@@ -21,6 +21,12 @@ import { cn } from '@/lib/utils';
 export const metadata: Metadata = { title: 'Tu cuenta' };
 
 /**
+ * Un renglón que no sale con la app instalada (`soloSinInstalar`). Si era el primero de su tarjeta, el que sigue pierde
+ * su línea de arriba (si no, la tarjeta empezaría con una línea).
+ */
+const SOLO_SIN_INSTALAR = '[@media(display-mode:standalone)]:hidden [@media(display-mode:standalone)]:first:[&+*]:border-t-0';
+
+/**
  * Tu cuenta. En celular, una lista: tu nombre, tu paquete con sus fichas, el menú por grupos y «Cerrar sesión».
  * En computadora, un mosaico: tú, tu paquete, una tarjeta por renglón del menú, tu próxima clase, «LÜMA en tu celular»
  * y «Cerrar sesión». Los renglones salen de MENU (src/lib/alumna/menu.ts): cada paquete agrega el suyo.
@@ -88,7 +94,7 @@ export default async function CuentaPage() {
             </h2>
             <div className="overflow-hidden rounded-[24px] bg-(--a-card) shadow-(--a-card-shadow)">
               {group.items.map((item) => (
-                <Link key={item.id} href={item.href} className="flex min-h-16 items-center gap-3.5 px-4 py-3 outline-none not-first:border-t not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background">
+                <Link key={item.id} href={item.href} className={cn('flex min-h-16 items-center gap-3.5 px-4 py-3 outline-none not-first:border-t not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background', item.soloSinInstalar && SOLO_SIN_INSTALAR)}>
                   <item.icon aria-hidden className="size-[22px] shrink-0" strokeWidth={1.6} />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{item.title}</span>

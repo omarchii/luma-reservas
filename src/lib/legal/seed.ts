@@ -93,7 +93,8 @@ export const LEGAL_TEXTS_START = {
     ],
   },
   privacidad: {
-    actualizado: '2026-02-14',
+    // 2026-12-05: se sumó lo de las copias de seguridad (Protección de Datos). Por eso cambió `version`.
+    actualizado: '2026-12-05',
     intro: 'En LÜMA Pilates, respetamos tu privacidad y nos comprometemos a proteger tus datos personales. Esta política describe cómo recopilamos, usamos y protegemos tu información cuando visitas nuestro sitio web o utilizas nuestros servicios.',
     secciones: [
       {
@@ -126,6 +127,9 @@ export const LEGAL_TEXTS_START = {
         bloques: [
           parrafo(
             'Implementamos medidas de seguridad técnicas y organizativas para proteger tus datos personales contra acceso no autorizado, pérdida o alteración. Nuestro sitio web utiliza encriptación SSL para proteger la transmisión de datos.',
+          ),
+          parrafo(
+            'Si borras tus datos de salud, los quitamos de la app al momento y en el estudio ya nadie los ve. Pueden quedarse un tiempo en las copias de seguridad de nuestra base de datos, hasta que esas copias se renuevan solas.',
           ),
         ],
       },

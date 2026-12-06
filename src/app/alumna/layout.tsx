@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
+import { GuionEnLinea } from '@/components/alumna/guion-en-linea';
 import { RegisterServiceWorker } from '@/components/alumna/register-sw';
 import { HydrationMarker } from '@/components/shell/hydration-marker';
+import { CAPTURA_INSTALAR } from '@/lib/alumna/instalar';
 import './alumna.css';
 
 // Todo lo de src/app/alumna se sirve por la dirección de la alumna, sin este prefijo (src/proxy.ts).
@@ -18,6 +20,8 @@ export default function AlumnaLayout({ children }: { children: React.ReactNode }
   return (
     // La letra de lectura de la línea es de 17 px.
     <div data-alumna className="min-h-dvh bg-background text-[17px] leading-normal text-ink">
+      {/* Atrapa el «¿instalar?» de Chrome de Android antes de que React tome la página (lo usa /instalar). */}
+      <GuionEnLinea html={CAPTURA_INSTALAR} />
       {children}
       {/* Las pruebas de navegador esperan esta marca antes de tocar algo (tests/e2e/helpers.ts). */}
       <HydrationMarker />
