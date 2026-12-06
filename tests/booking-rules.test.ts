@@ -23,6 +23,7 @@ describe('reglas de reservas', () => {
       pocasClases: 2,
       metas: [1, 10, 25, 50, 75, 100],
       llegaMinutosAntes: 10,
+      listaAbreMinutos: 30,
     });
   });
 

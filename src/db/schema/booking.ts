@@ -98,6 +98,13 @@ export const classSession = pgTable(
     cancelReason: text('cancel_reason'),
     /** Cuándo la cerró el reloj al terminar (reservas en pie marcadas como tomadas). */
     closedAt: ts('closed_at'),
+    /** Nota de la clase, solo para el equipo (1 a 140). Nunca llega a la alumna (prueba en tests/equipo-nota.test.ts). */
+    staffNote: text('staff_note'),
+    staffNoteAt: ts('staff_note_at'),
+    staffNoteBy: text('staff_note_by').references(() => user.id, { onDelete: 'set null' }),
+    /** Cuándo la movió el equipo a otra hora del mismo día, y a qué hora empezaba la primera vez. */
+    movedAt: ts('moved_at'),
+    movedFrom: ts('moved_from'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -107,6 +114,7 @@ export const classSession = pgTable(
     uniqueIndex('class_session_start_idx').on(t.startsAt).where(sql`${t.status} = 'programada'`),
     index('class_session_date_idx').on(t.localDate),
     check('class_session_status_check', sql`${t.status} in ('programada', 'cancelada')`),
+    check('class_session_staff_note_check', sql`${t.staffNote} is null or char_length(${t.staffNote}) between 1 and 140`),
   ],
 );
 
@@ -186,6 +194,10 @@ export const booking = pgTable(
       .references(() => studentPackage.id, { onDelete: 'restrict' }),
     status: text('status').notNull().default('reservada'),
     cancelledAt: ts('cancelled_at'),
+    /** Pase de lista (panel): 'llego' | 'falta'; vacío = sin marcar. Al cerrar la clase, falta → `falta` y lo demás → `tomada` (regla 9). */
+    attendance: text('attendance'),
+    attendanceAt: ts('attendance_at'),
+    attendanceBy: text('attendance_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
@@ -195,6 +207,7 @@ export const booking = pgTable(
     uniqueIndex('booking_class_student_idx').on(t.classId, t.studentId).where(sql`${t.status} in ('reservada', 'tomada', 'falta')`),
     index('booking_student_idx').on(t.studentId, t.status),
     check('booking_status_check', sql`${t.status} in ('reservada', 'cancelada', 'cancelada_tarde', 'tomada', 'falta')`),
+    check('booking_attendance_check', sql`${t.attendance} in ('llego', 'falta')`),
   ],
 );
 

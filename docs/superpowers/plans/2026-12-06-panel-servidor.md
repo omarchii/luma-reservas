@@ -350,7 +350,7 @@ export async function repartirPermisosNuevos(db: DbOrTx, lote: Lote): Promise<nu
 
 **Files:** Modify `src/db/schema/booking.ts`; Create `drizzle/0021_panel-servidor.sql` (generada); Modify `src/lib/booking/rules.ts`; Modify `tests/booking-rules.test.ts`; Create `tests/panel-esquema.test.ts`
 
-- [ ] **Paso 1: prueba que falla.** `tests/panel-esquema.test.ts`:
+- [x] **Paso 1: prueba que falla.** `tests/panel-esquema.test.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -400,8 +400,8 @@ describe('columnas del panel (migración 0021)', () => {
 });
 ```
 
-- [ ] **Paso 2:** `P test tests/panel-esquema.test.ts` → falla (`attendance` no existe).
-- [ ] **Paso 3: el esquema.** En `booking` (después de `cancelledAt`):
+- [x] **Paso 2:** `P test tests/panel-esquema.test.ts` → falla (`attendance` no existe).
+- [x] **Paso 3: el esquema.** En `booking` (después de `cancelledAt`):
 
 ```ts
     /** Pase de lista (panel): 'llego' | 'falta'; vacío = sin marcar. Al cerrar la clase, falta → `falta` y lo demás → `tomada` (regla 9). */
@@ -423,8 +423,8 @@ y en sus índices: `check('booking_attendance_check', sql`${t.attendance} in ('l
 ```
 
 y `check('class_session_staff_note_check', sql`${t.staffNote} is null or char_length(${t.staffNote}) between 1 and 140`),`.
-- [ ] **Paso 4: generar.** `P db:generate --name panel-servidor`. Abrir `drizzle/0021_panel-servidor.sql`: solo `ALTER TABLE … ADD COLUMN`, las dos `CHECK` y las dos llaves a `user`. Si trae otra cosa (un índice o una tabla), parar y avisar al usuario.
-- [ ] **Paso 5: el ajuste.** En `bookingRulesSchema`, después de `llegaMinutosAntes`:
+- [x] **Paso 4: generar.** `P db:generate --name panel-servidor`. Abrir `drizzle/0021_panel-servidor.sql`: solo `ALTER TABLE … ADD COLUMN`, las dos `CHECK` y las dos llaves a `user`. Si trae otra cosa (un índice o una tabla), parar y avisar al usuario.
+- [x] **Paso 5: el ajuste.** En `bookingRulesSchema`, después de `llegaMinutosAntes`:
 
 ```ts
   /** La coach puede pasar lista desde estos minutos antes de que empiece la clase (plan del panel, 2026-12-06). */
@@ -432,8 +432,8 @@ y `check('class_session_staff_note_check', sql`${t.staffNote} is null or char_le
 ```
 
 En `tests/booking-rules.test.ts`, sumar `listaAbreMinutos: 30` al objeto completo de `DEFAULT_BOOKING_RULES`.
-- [ ] **Paso 6:** `P test tests/panel-esquema.test.ts tests/booking-rules.test.ts` → pasan; `P test` completo (la base de prueba se arma con la migración nueva); `tsc`.
-- [ ] **Paso 7:** commit «Panel: migración 0021 (lista, nota de la clase y clase movida) y el ajuste listaAbreMinutos».
+- [x] **Paso 6:** `P test tests/panel-esquema.test.ts tests/booking-rules.test.ts` → pasan; `P test` completo (la base de prueba se arma con la migración nueva); `tsc`.
+- [x] **Paso 7:** commit «Panel: migración 0021 (lista, nota de la clase y clase movida) y el ajuste listaAbreMinutos».
 
 ### Tarea 4: Quién puede qué en una clase
 

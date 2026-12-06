@@ -148,6 +148,13 @@
       "when": 1796408439127,
       "tag": "0020_reservas-2d-fila",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796555319120,
+      "tag": "0021_panel-servidor",
+      "breakpoints": true
     }
   ]
 }
