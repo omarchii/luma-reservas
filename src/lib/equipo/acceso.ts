@@ -61,9 +61,13 @@ export function acceso(e: Equipo, c: ClaseParaAcceso, now: Date, rules: Pick<Boo
   return {
     ver,
     esSuya,
-    pasarLista: enPie && esSuya && has('lista.pasar') && now.getTime() >= abre && studioDate(now) === c.localDate,
+    // Abre `listaAbreMinutos` antes (el límite de abajo) y cierra al acabar el día de la clase. Con `<=` y no `===`,
+    // una clase a las 00:15 abre a las 23:45 del día anterior (fechas 'YYYY-MM-DD': se comparan como texto).
+    pasarLista: enPie && esSuya && has('lista.pasar') && now.getTime() >= abre && studioDate(now) <= c.localDate,
     corregirLista: enPie && acabo && has('lista.corregir'),
     salud: has('salud.ver_todas') || (esSuya && has('salud.ver_propias')),
+    // Decisión 8: la nota la escriben Gerencia, Recepción y la coach de esa clase. Si Gerencia le da a una coach «Ver
+    // todas las clases», también podrá escribir la nota en las demás: los permisos son por persona y se acepta así.
     nota: enPie && has('clases.nota'),
     cancelar: enPie && !acabo && has('clases.cancelar'),
     mover: enPie && !acabo && has('clases.mover'),

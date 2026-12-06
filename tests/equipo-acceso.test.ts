@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { at } from './helpers/booking';
-import { acceso, type Equipo } from '@/lib/equipo/acceso';
+import { acceso, termino, type Equipo } from '@/lib/equipo/acceso';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
 const RULES = { listaAbreMinutos: 30 };
@@ -71,5 +71,54 @@ describe('acceso a una clase', () => {
 
   it('sin ficha ligada, «Ver sus clases» no enseña nada', () => {
     expect(acceso(quien(['clases.ver_propias', 'lista.pasar']), cls, at('2026-12-09', '08:00'), RULES).ver).toBe(false);
+  });
+
+  it('Soporte sin ficha: no pasa lista antes de que termine; ya terminada, corrige', () => {
+    const soporte = quien(['clases.ver_todas', 'clases.ver_propias', 'lista.pasar', 'lista.corregir', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'clases.cancelar', 'clases.mover', 'clases.coach']);
+    expect(acceso(soporte, cls, at('2026-12-09', '08:10'), RULES)).toMatchObject({ ver: true, esSuya: false, pasarLista: false, corregirLista: false, salud: false });
+    expect(acceso(soporte, cls, at('2026-12-09', '09:00'), RULES)).toMatchObject({ pasarLista: false, corregirLista: true });
+  });
+
+  it('una coach con su ficha pero sin «Ver sus clases» no recibe nada', () => {
+    const sinVer = quien(['lista.pasar', 'salud.ver_propias', 'clases.nota'], 'jose');
+    expect(acceso(sinVer, cls, at('2026-12-09', '07:45'), RULES)).toEqual({
+      ver: false, esSuya: false, pasarLista: false, corregirLista: false, salud: false, nota: false,
+      cancelar: false, mover: false, cambiarCoach: false, reservar: false, entrega: false,
+    });
+  });
+
+  it('salud en todas y cancelar, sin ningún «Ver … clases»: nada', () => {
+    expect(acceso(quien(['salud.ver_todas', 'clases.cancelar']), cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ ver: false, salud: false, entrega: false, cancelar: false });
+  });
+
+  it('clase cancelada: la coach no pasa lista y Gerencia no corrige', () => {
+    const cancelada = { ...cls, status: 'cancelada' };
+    expect(acceso(JOSE, cancelada, at('2026-12-09', '07:45'), RULES).pasarLista).toBe(false);
+    expect(acceso(GERENCIA, cancelada, at('2026-12-09', '09:00'), RULES).corregirLista).toBe(false);
+  });
+
+  it('cerrada antes del fin teórico: cuenta como terminada', () => {
+    const cerrada = { ...cls, closedAt: at('2026-12-09', '08:30') };
+    const now = at('2026-12-09', '08:31');
+    expect(termino(cerrada, now)).toBe(true);
+    expect(acceso(GERENCIA, cerrada, now, RULES)).toMatchObject({ corregirLista: true, cancelar: false, mover: false, cambiarCoach: false, reservar: false });
+  });
+
+  it('una clase a las 00:15 abre su lista a las 23:45 del día anterior (hora de Cancún)', () => {
+    const temprano = { ...cls, localDate: '2026-12-10', startsAt: at('2026-12-10', '00:15') };
+    expect(acceso(JOSE, temprano, at('2026-12-09', '23:44'), RULES).pasarLista).toBe(false);
+    expect(acceso(JOSE, temprano, at('2026-12-09', '23:45'), RULES).pasarLista).toBe(true);
+    expect(acceso(JOSE, temprano, at('2026-12-10', '23:59'), RULES).pasarLista).toBe(true);
+    expect(acceso(JOSE, temprano, at('2026-12-11', '00:00'), RULES).pasarLista).toBe(false);
+  });
+
+  it('Recepción a la que se le dio «Pasar lista», sin ficha, no pasa lista', () => {
+    const recepcion = quien(['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'lista.pasar']);
+    expect(acceso(recepcion, cls, at('2026-12-09', '08:00'), RULES).pasarLista).toBe(false);
+  });
+
+  it('una coach con «Ver todas las clases» escribe la nota en una ajena, pero no ve su salud', () => {
+    const mary = quien(['clases.ver_todas', 'clases.ver_propias', 'clases.nota', 'salud.ver_propias'], 'mary');
+    expect(acceso(mary, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ ver: true, esSuya: false, nota: true, salud: false, pasarLista: false });
   });
 });
