@@ -10,6 +10,7 @@ import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { moveClass } from '@/lib/booking/class-move';
 import { balanceOf } from '@/lib/booking/core';
+import { moveBooking } from '@/lib/booking/move';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
@@ -154,5 +155,67 @@ describe('mover una clase', () => {
     expect(r).toHaveLength(4);
     expect(r.map((x) => x.alumna.id)).not.toContain(ella.studentId);
     expect(r.every((x) => x.estado === 'enviando')).toBe(true);
+  });
+
+  it('movida dos veces antes de que saliera el primer aviso: el primero ya no sale (diría una hora vieja) y el segundo sí', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    await moveClass(db, SISTEMA, { classId: cls, time: '10:00' }, at('2026-11-24', '10:05'));
+    const ns = await db.select().from(studentNotification);
+    const suyos = ns.filter((n) => n.kind === 'clase_movida' && n.studentId === llena[0].studentId).sort((a, b) => a.dedupeKey.localeCompare(b.dedupeKey));
+    const fila = ns.filter((n) => n.kind === 'espera_movida').sort((a, b) => a.dedupeKey.localeCompare(b.dedupeKey));
+    expect(suyos).toHaveLength(2);
+    expect(fila).toHaveLength(2);
+    const now = at('2026-11-24', '10:06');
+    expect(await deliverableUntil(db, suyos[0], now)).toBeNull();
+    expect(await deliverableUntil(db, suyos[1], now)).toEqual(at('2026-11-25', '10:00'));
+    expect(await deliverableUntil(db, fila[0], now)).toBeNull();
+    expect(await deliverableUntil(db, fila[1], now)).toEqual(at('2026-11-25', '10:00'));
+  });
+
+  it('no a una hora en que terminaría al día siguiente', async () => {
+    await expect(moveClass(db, SISTEMA, { classId: cls, time: '23:30' }, NOW)).rejects.toThrow('A esa hora la clase terminaría al día siguiente. Elige una más temprano.');
+    // 23:10 + 50 min = medianoche justa: sí.
+    await moveClass(db, SISTEMA, { classId: cls, time: '23:10' }, NOW);
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].startsAt).toEqual(at('2026-11-25', '23:10'));
+  });
+
+  it('cambiar de clase (moveBooking) desde una clase movida, a menos de 6 horas: sin costo y el saldo igual', async () => {
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    const ella = llena[0];
+    const [b] = await db.select().from(booking).where(eq(booking.id, ella.bookingId));
+    const antes = await balanceOf(db, b.packageId);
+    const r = await moveBooking(db, alumna(ella.studentId), { studentId: ella.studentId, bookingId: ella.bookingId, toClassId: otra }, at('2026-11-25', '07:00'));
+    expect(r.paquete).toBe('mismo');
+    expect(await balanceOf(db, b.packageId)).toBe(antes);
+    expect((await db.select().from(booking).where(eq(booking.id, ella.bookingId)))[0].status).toBe('cancelada');
+  });
+
+  it('quien reservó entre dos movimientos cancela sin costo tras el segundo', async () => {
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    await cancelBooking(db, alumna(llena[1].studentId), { studentId: llena[1].studentId, bookingId: llena[1].bookingId }, at('2026-11-24', '10:30'));
+    const nueva = await makeStudent(db, 'Nueva');
+    await grantPackage(db, SISTEMA, { studentId: nueva, typeKey: '12' }, NOW);
+    const nb = await book(db, alumna(nueva), { studentId: nueva, classId: cls }, at('2026-11-24', '11:00'));
+    await moveClass(db, SISTEMA, { classId: cls, time: '10:00' }, at('2026-11-24', '12:00'));
+    expect((await cancelBooking(db, alumna(nueva), { studentId: nueva, bookingId: nb.bookingId }, at('2026-11-25', '07:00'))).kind).toBe('a_tiempo');
+    const [b] = await db.select().from(booking).where(eq(booking.id, nb.bookingId));
+    expect(await balanceOf(db, b.packageId)).toBe(12);
+  });
+
+  it('una oferta en pie cuando la clase se mueve más tarde: conserva su vencimiento, no se alarga', async () => {
+    const tarde = await makeClass(db, studio, '2026-11-26', '18:00');
+    const enTarde = await fillClass(db, tarde, NOW);
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: tarde }, NOW);
+    await cancelBooking(db, alumna(enTarde[0].studentId), { studentId: enTarde[0].studentId, bookingId: enTarde[0].bookingId }, at('2026-11-26', '08:00'));
+    const [antes] = await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId));
+    expect(antes.status).toBe('ofrecida');
+    await moveClass(db, SISTEMA, { classId: tarde, time: '20:00' }, at('2026-11-26', '08:05'));
+    expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0]).toMatchObject({ status: 'ofrecida', offerExpiresAt: antes.offerExpiresAt });
   });
 });

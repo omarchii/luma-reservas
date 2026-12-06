@@ -12,10 +12,22 @@ type Notice = { kind: string; dedupeKey: string; createdAt: Date };
 
 const earliest = (a: Date, b: Date) => (a.getTime() <= b.getTime() ? a : b);
 
+/**
+ * El aviso de una clase movida es del último movimiento: su clave lleva la hora del cambio (`movida:<reserva>:<ms>`,
+ * `espera-movida:<fila>:<ms>`). Si se movió otra vez antes de que saliera, ya diría una hora vieja y no sale.
+ */
+const delUltimoMovimiento = (n: Notice, movedAt: Date | null) => movedAt !== null && n.dedupeKey.split(':')[2] === String(movedAt.getTime());
+
 async function bookingClass(db: DbOrTx, id: string | undefined) {
   if (!isUuid(id)) return null;
   const [row] = await db
-    .select({ status: booking.status, startsAt: classSession.startsAt, durationMinutes: classSession.durationMinutes, classStatus: classSession.status })
+    .select({
+      status: booking.status,
+      startsAt: classSession.startsAt,
+      durationMinutes: classSession.durationMinutes,
+      classStatus: classSession.status,
+      movedAt: classSession.movedAt,
+    })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(eq(booking.id, id));
@@ -31,6 +43,7 @@ async function entryClass(db: DbOrTx, id: string | undefined) {
       offerExpiresAt: waitlistEntry.offerExpiresAt,
       startsAt: classSession.startsAt,
       classStatus: classSession.status,
+      movedAt: classSession.movedAt,
       // Si la dueña de la fila tiene una reserva en pie en esa clase.
       booked: exists(
         db
@@ -64,8 +77,10 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
     case 'clase_movida':
     case 'coach_cambiada': {
       // «Reserva confirmada» (o «Tu clase cambió de hora») de una reserva que ya canceló confunde: solo si sigue en pie.
+      // «Tu clase cambió de hora», además, solo el del último movimiento.
       const b = await bookingClass(db, ref);
-      until = b && b.status === 'reservada' && b.classStatus === 'programada' ? earliest(b.startsAt, maxAge) : null;
+      const vigente = b && b.status === 'reservada' && b.classStatus === 'programada' && (n.kind !== 'clase_movida' || delUltimoMovimiento(n, b.movedAt));
+      until = vigente ? earliest(b.startsAt, maxAge) : null;
       break;
     }
     case 'clase_cancelada': {
@@ -92,9 +107,10 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       break;
     }
     case 'espera_movida': {
-      // Mientras siga en la fila (esperando u ofrecida) y la clase en pie, hasta que empieza.
+      // Mientras siga en la fila (esperando u ofrecida) y la clase en pie, hasta que empieza; solo el del último movimiento.
       const e = await entryClass(db, ref);
-      until = e && (e.status === 'esperando' || e.status === 'ofrecida') && e.classStatus === 'programada' ? earliest(e.startsAt, maxAge) : null;
+      const vigente = e && (e.status === 'esperando' || e.status === 'ofrecida') && e.classStatus === 'programada' && delUltimoMovimiento(n, e.movedAt);
+      until = vigente ? earliest(e.startsAt, maxAge) : null;
       break;
     }
     case 'lugar_para_todas': {

@@ -6,7 +6,7 @@ import { SIN_MARCA, assertStudio, classLabel, inBookingTx, lockClass, notifyStud
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
 import { getBookingRules } from './rules';
-import { studioInstant, studioTime } from './time';
+import { addDays, studioInstant, studioTime } from './time';
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -28,6 +28,8 @@ export async function moveClass(db: Db, actor: StudioActor, input: { classId: st
     if (to.getTime() === cls.startsAt.getTime()) throw new UserFacingError('Elige una hora distinta.');
     if (to.getTime() <= now.getTime()) throw new UserFacingError('Esa hora ya pasó.');
     const fin = new Date(to.getTime() + cls.durationMinutes * 60_000);
+    // Del mismo día (decisión 4): también tiene que terminar ese día, antes de la medianoche de Cancún.
+    if (fin.getTime() > studioInstant(addDays(cls.localDate, 1), '00:00').getTime()) throw new UserFacingError('A esa hora la clase terminaría al día siguiente. Elige una más temprano.');
     const [choca] = await tx
       .select({ id: classSession.id })
       .from(classSession)
