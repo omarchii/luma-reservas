@@ -1,4 +1,5 @@
 import { Bell, Calendar, FileText, Layers, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
+import { Whats } from '@/components/alumna/whats';
 
 /*
  * Lo que arma el armazón de la app de la alumna: la barra principal y el menú de la cuenta.
@@ -81,6 +82,8 @@ export const MENU: MenuItem[] = [
   { id: 'avisos', group: 'tu', href: '/cuenta/avisos', title: 'Avisos', detail: 'Qué te avisamos y por dónde', icon: Bell, order: 20 },
   // Tarea 15 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js). Solo celular: en computadora, Tu cuenta lleva la tarjeta con el QR.
   { id: 'instalar', group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Para abrirla de un toque y recibir avisos', icon: Smartphone, order: 10, desktop: false, soloSinInstalar: true },
+  // Tarea 13 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js: «whats», «Te contestamos por WhatsApp»). Sale también en el mosaico de computadora.
+  { id: 'escribenos', group: 'ayuda', href: '/cuenta/escribenos', title: 'Escríbenos', detail: 'Te contestamos por WhatsApp', icon: Whats, order: 20 },
   // Tarea 14 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js: «doc», «Los mismos de la web»). Sale también en el mosaico de computadora.
   { id: 'politicas', group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Los mismos de la web', icon: FileText, order: 30 },
 ];
