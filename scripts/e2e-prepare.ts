@@ -666,31 +666,6 @@ async function main() {
       const [{ llenaDia }] = await db.select({ llenaDia: classSession.localDate }).from(classSession).where(eq(classSession.id, llena));
       casos[ancho] = { llena, anotada, tiempo, libre, oferta, noLoQuiero, cambiar, llenaDia };
     }
-    // «No lo quiero» después de tomarlo en otro aparato (G24): Yara, con tres lugares liberados por ancho, en el orden en
-    // que vencen (el aviso enseña primero el que vence antes, G10): `avisoYa` (el aviso al abrir la app, y después sale
-    // el siguiente), `claseYa` (la ventana en la página de la clase) y `relojYa` (el reloj llega a cero). Sus propias
-    // llenadoras, para no tocar las clases ni los paquetes de las de arriba.
-    if (candidatas.length < 18) throw new Error(`Las pruebas de «Ya tomaste» necesitan 18 clases y hay ${candidatas.length}.`);
-    const llenadorasYa = Array.from({ length: 5 }, (_, i) => otra(`yallena${i + 1}@prueba.mx`, 'Llena'));
-    await db.insert(student).values(llenadorasYa);
-    for (const l of llenadorasYa) await grantPackage(db, sistema, { studentId: l.id, typeKey: '16' }, ahora);
-    for (const [k, ancho] of (['cel', 'compu'] as const).entries()) {
-      const yara = otra(`yatomado-${ancho}@prueba.mx`, 'Yara');
-      await db.insert(student).values(yara);
-      await grantPackage(db, sistema, { studentId: yara.id, typeKey: '12' }, ahora);
-      const [avisoYa, claseYa, relojYa] = candidatas.slice(12 + k * 3, 15 + k * 3);
-      for (const [i, classId] of [avisoYa, claseYa, relojYa].entries()) {
-        const r: { studentId: string; bookingId: string }[] = [];
-        for (const l of llenadorasYa) r.push({ studentId: l.id, bookingId: (await book(db, { kind: 'alumna', id: l.id }, { studentId: l.id, classId }, ahora)).bookingId });
-        await anotar(yara.id, classId);
-        await soltarUna(r[0]);
-        await db
-          .update(waitlistEntry)
-          .set({ offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000 + i * 60_000) })
-          .where(and(eq(waitlistEntry.studentId, yara.id), eq(waitlistEntry.classId, classId), eq(waitlistEntry.status, 'ofrecida')));
-      }
-      Object.assign(casos[ancho], { avisoYa, claseYa, relojYa });
-    }
     // Inés: un lugar liberado y ya sin clases para ese día (G23, el renglón sin clases de Mis clases). Su paquete de 8 está
     // terminado («Ya no te quedan clases.»); la oferta va directo a la tabla, con el reformer más alto, en la última clase
     // del horario de prueba (todavía no se abre: ninguna prueba reserva ahí ni la ve en el horario), y dura 4 horas. Sus
@@ -704,6 +679,43 @@ async function main() {
       const [clase] = await db.select({ id: classSession.id }).from(classSession).orderBy(desc(classSession.startsAt)).limit(1);
       const [alto] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(desc(reformer.number)).limit(1);
       await db.insert(waitlistEntry).values({ classId: clase.id, studentId: ines.id, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) });
+    }
+    // «No lo quiero» después de tomarlo en otro aparato (G24): una Yara por prueba y por ancho (`yatomado-<uso>-<ancho>`),
+    // para que ninguna dependa de lo que gastó otra. Sus lugares liberados van en clases propias, a las 22 h del último día
+    // del horario abierto, a minutos que no usa ninguna otra clase: no dependen de cuántas clases del horario queden libres
+    // (con CAPTURAS no alcanzaban) y ninguna prueba las abre por ser la primera del día. Va después de Inés, que toma la
+    // última clase del horario. Como la de Inés, la oferta va directo a la tabla, con el reformer más alto apartado, sin
+    // llenar la clase. Duran 4 horas y la primera de cada una vence antes (el aviso enseña primero la que vence antes,
+    // G10): `aviso` y `yendo` tienen dos, para «1 de 2» y la línea de la siguiente; `clase` y `reloj`, una.
+    {
+      const { reformer } = await import('../src/db/schema');
+      const { studioInstant } = await import('../src/lib/booking/time');
+      const [coachYa] = await db.select({ id: teamMember.id }).from(teamMember).orderBy(asc(teamMember.name)).limit(1);
+      const [alto] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(desc(reformer.number)).limit(1);
+      const diaYa = fechas.filter((f) => f <= addDays(hoy, 6)).at(-1)!;
+      const usosYa = [
+        ['aviso', 2],
+        ['clase', 1],
+        ['reloj', 1],
+        ['yendo', 2],
+      ] as const;
+      let minuto = 1;
+      for (const ancho of ['cel', 'compu'] as const) {
+        for (const [uso, n] of usosYa) {
+          const yara = otra(`yatomado-${uso}-${ancho}@prueba.mx`, 'Yara');
+          await db.insert(student).values(yara);
+          await grantPackage(db, sistema, { studentId: yara.id, typeKey: '12' }, ahora);
+          for (let j = 0; j < n; j++) {
+            const [c] = await db
+              .insert(classSession)
+              .values({ localDate: diaYa, startsAt: studioInstant(diaYa, `22:${String(minuto).padStart(2, '0')}`), durationMinutes: 50, coachId: coachYa.id })
+              .returning({ id: classSession.id });
+            minuto += 2;
+            await db.insert(waitlistEntry).values({ classId: c.id, studentId: yara.id, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000 + j * 60_000) });
+            if (j === 0) casos[ancho][`${uso}Ya`] = c.id;
+          }
+        }
+      }
     }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));

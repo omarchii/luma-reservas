@@ -61,9 +61,15 @@ export const ESPERA_CEL = 'tests/e2e/.auth/espera-cel.json';
 export const ESPERA_COMPU = 'tests/e2e/.auth/espera-compu.json';
 export const OFERTA_CEL = 'tests/e2e/.auth/oferta-cel.json';
 export const OFERTA_COMPU = 'tests/e2e/.auth/oferta-compu.json';
-/** Yara: tres lugares liberados que toma en otra pestaña antes de decir «No lo quiero» (G24). Una por ancho. */
-export const YATOMADO_CEL = 'tests/e2e/.auth/yatomado-cel.json';
-export const YATOMADO_COMPU = 'tests/e2e/.auth/yatomado-compu.json';
+/**
+ * Yara (G24): toma su lugar liberado en otra pestaña antes de decir «No lo quiero». Una por prueba y por ancho, para que
+ * ninguna dependa de lo que gastó otra: `aviso` y `yendo` con dos lugares, `clase` y `reloj` con uno.
+ */
+export const YA_USOS = ['aviso', 'clase', 'reloj', 'yendo'] as const;
+export const sesionYa = (uso: (typeof YA_USOS)[number], ancho: 'cel' | 'compu') => `tests/e2e/.auth/yatomado-${uso}-${ancho}.json`;
+const CORREOS_YA: Record<string, string> = Object.fromEntries(
+  YA_USOS.flatMap((uso) => (['cel', 'compu'] as const).map((ancho) => [sesionYa(uso, ancho), `yatomado-${uso}-${ancho}@prueba.mx`])),
+);
 /** Inés: un lugar liberado y sin clases para ese día (G23). Sus pruebas solo miran: la comparten los dos anchos. */
 export const OFERTA_SIN = 'tests/e2e/.auth/ofertasin.json';
 export const CORREOS_2C: Record<string, string> = {
@@ -77,8 +83,7 @@ export const CORREOS_2C: Record<string, string> = {
   [ESPERA_COMPU]: 'espera-compu@prueba.mx',
   [OFERTA_CEL]: 'oferta-cel@prueba.mx',
   [OFERTA_COMPU]: 'oferta-compu@prueba.mx',
-  [YATOMADO_CEL]: 'yatomado-cel@prueba.mx',
-  [YATOMADO_COMPU]: 'yatomado-compu@prueba.mx',
+  ...CORREOS_YA,
   [OFERTA_SIN]: 'ofertasin@prueba.mx',
 };
 
@@ -266,6 +271,6 @@ export type Datos17 = {
 /** Se lee al correr (lo escribe el servidor al arrancar), no al cargar el archivo. */
 export const datos17 = (): Datos17 => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).tarea17;
 /** `cambiar` es la reserva de Olga (en `anotada`) y `llenaDia` el día de `llena`: no son clases. */
-export type CasoEspera = 'llena' | 'anotada' | 'tiempo' | 'libre' | 'oferta' | 'noLoQuiero' | 'cambiar' | 'llenaDia' | 'avisoYa' | 'claseYa' | 'relojYa';
+export type CasoEspera = 'llena' | 'anotada' | 'tiempo' | 'libre' | 'oferta' | 'noLoQuiero' | 'cambiar' | 'llenaDia' | 'avisoYa' | 'claseYa' | 'relojYa' | 'yendoYa';
 /** Las clases que preparó `scripts/e2e-prepare.ts` para cada ancho del 2e-espera (tests/e2e/.auth/espera.json). */
 export const casos = (ancho: 'cel' | 'compu') => (JSON.parse(readFileSync('tests/e2e/.auth/espera.json', 'utf8')) as Record<'cel' | 'compu', Record<CasoEspera, string>>)[ancho];

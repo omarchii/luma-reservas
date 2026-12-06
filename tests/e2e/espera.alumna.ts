@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, YATOMADO_CEL, YATOMADO_COMPU, casos, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, casos, esComputadora, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
 // salen al abrir la app y taparían a las demás). Los datos los prepara scripts/e2e-prepare.ts; cada acción que cambia la
@@ -17,6 +17,9 @@ const ventana = (page: Page) => page.getByRole('dialog', { name: /Se liberó tu/
 /** El «Verlo» del renglón de arriba del horario (su nombre dice cuál lugar). */
 const verlo = (page: Page) => page.getByRole('link', { name: /^Verlo:/ }).filter({ visible: true });
 const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
+
+/** La respuesta de una acción (POST con `next-action`): trae la página ya vuelta a pintar. */
+const respuestaDeAccion = (page: Page) => page.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['next-action'] !== undefined);
 
 /** Toma el lugar de esa clase en otra pestaña de la misma sesión: «el otro aparato» de G24. */
 async function tomarEnOtraPestana(context: BrowserContext, classId: string) {
@@ -291,30 +294,36 @@ for (const [proyecto, ancho] of ANCHOS) {
 
   // G24: «No lo quiero» de un lugar que ya tomó en otro aparato (aquí, otra pestaña). La acción vuelve a pintar la página
   // sin esa oferta; el aviso al abrir la app se queda con «Ya tomaste este lugar» hasta que lo cierre. En la página de la
-  // clase no cambia: termina en «Ya tienes lugar en esta clase.» (decidido por el usuario, 2026-12-05). Yara tiene tres
-  // lugares; el aviso enseña primero el que vence antes (`avisoYa`, después `claseYa` y `relojYa`).
-  test.describe(`Ya tomaste este lugar (${ancho})`, () => {
-    test.describe.configure({ mode: 'serial' });
-    test.use({ storageState: ancho === 'cel' ? YATOMADO_CEL : YATOMADO_COMPU });
+  // clase no cambia: termina en «Ya tienes lugar en esta clase.» (decidido por el usuario, 2026-12-05). Cada prueba tiene
+  // su Yara (`sesionYa`) con sus lugares: ninguna depende de otra. En un reintento ya tomó el lugar, así que van sin
+  // reintento (como las de Sin clases y las de cambiar de paquete en Mis clases).
+  test.describe(`Ya tomaste este lugar: el aviso (${ancho})`, () => {
+    test.describe.configure({ retries: 0 });
+    test.use({ storageState: sesionYa('aviso', ancho) });
 
     test('el aviso al abrir la app se queda con «Ya tomaste este lugar»; con la ✕ sale el siguiente', async ({ page, context }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, '/');
-      await expect(ventana(page).getByText('Lista de espera · 1 de 3')).toBeVisible();
+      await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
       await tomarEnOtraPestana(context, casos(ancho).avisoYa);
-      await ventana(page).getByRole('button', { name: 'No lo quiero' }).click();
-      const renglon = ventana(page).getByRole('status').filter({ hasText: YA_TOMADO });
-      await expect(renglon).toBeVisible();
-      // Se queda aunque la página ya llegó sin esa oferta, sin que la siguiente la reemplace a media lectura.
-      await page.waitForTimeout(2000);
-      await expect(renglon).toBeVisible();
-      await expect(ventana(page).getByText('Lista de espera · 1 de 3')).toBeVisible();
+      await Promise.all([respuestaDeAccion(page), ventana(page).getByRole('button', { name: 'No lo quiero' }).click()]);
+      // La acción terminó (el botón ya no dice «Saliendo de la lista…») con la página nueva, que ya no trae esta oferta: la
+      // ventana sigue, con el renglón, sin que la siguiente la reemplace a media lectura.
+      await expect(ventana(page).getByRole('button', { name: 'No lo quiero' })).toBeEnabled();
+      await expect(ventana(page).getByRole('status').filter({ hasText: YA_TOMADO })).toBeVisible();
+      await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
+      await expect(ventana(page).getByText(/^También se liberó tu lugar/)).toBeVisible();
       await expect(ventana(page).getByRole('button', { name: 'No lo quiero' })).not.toHaveAttribute('data-failed');
       await revisarAccesibilidad(page, '[role="dialog"]');
       await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
-      await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
+      await expect(ventana(page).getByText('Lista de espera', { exact: true })).toBeVisible();
       await expect(ventana(page).getByText(YA_TOMADO)).toHaveCount(0);
     });
+  });
+
+  test.describe(`Ya tomaste este lugar: la página de la clase (${ancho})`, () => {
+    test.describe.configure({ retries: 0 });
+    test.use({ storageState: sesionYa('clase', ancho) });
 
     test('en la página de la clase no cambia: termina en «Ya tienes lugar en esta clase.»', async ({ page, context }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
@@ -328,6 +337,11 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(ventana(page)).toHaveCount(0);
       await expect(page).toHaveURL(new RegExp(`/clase/${claseYa}$`));
     });
+  });
+
+  test.describe(`Ya tomaste este lugar: el reloj en cero (${ancho})`, () => {
+    test.describe.configure({ retries: 0 });
+    test.use({ storageState: sesionYa('reloj', ancho) });
 
     test('con «Ya tomaste este lugar», al llegar el reloj a cero la ventana se cierra sin «Se acabó el tiempo»', async ({ page, context }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
@@ -340,9 +354,38 @@ for (const [proyecto, ancho] of ANCHOS) {
       // La oferta dura 4 horas: el reloj del aparato pasa de su hora.
       await page.clock.fastForward('04:10:00');
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await page.waitForTimeout(1500);
-      await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.getByText('Se acabó el tiempo')).toHaveCount(0);
+    });
+  });
+
+  test.describe(`Se liberó tu lugar: camino a la reserva hecha (${ancho})`, () => {
+    test.describe.configure({ retries: 0 });
+    test.use({ storageState: sesionYa('yendo', ancho) });
+
+    test('«Tomar mi lugar»: mientras llega la reserva hecha, «1 de 2» y la línea de la siguiente se quedan', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await visit(page, '/');
+      const linea = ventana(page).getByText(/^También se liberó tu lugar/);
+      await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
+      await expect(linea).toBeVisible();
+      // La reserva hecha no llega hasta que se suelte: la ventana sigue, cargando (C10). Es una guarda: con el código de
+      // antes de 50557e2 también pasa (la página que trae la acción, ya sin esta oferta, no se pinta mientras va a
+      // `/hecha`), pero si eso cambia, la cuenta y la línea no deben moverse.
+      let soltar: () => void = () => undefined;
+      const puerta = new Promise<void>((r) => (soltar = r));
+      const hecha = (url: URL) => url.pathname.endsWith('/hecha');
+      await page.route(hecha, async (route) => {
+        await puerta;
+        await route.fallback();
+      });
+      const pedida = page.waitForRequest((r) => hecha(new URL(r.url())));
+      await Promise.all([respuestaDeAccion(page), ventana(page).getByRole('button', { name: 'Tomar mi lugar' }).click()]);
+      await pedida;
+      await expect(ventana(page).getByText('Tomando tu lugar…')).toBeVisible();
+      await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
+      await expect(linea).toBeVisible();
+      soltar();
+      await expect(page).toHaveURL(/\/hecha$/);
     });
   });
 }
