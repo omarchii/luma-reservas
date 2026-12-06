@@ -32,7 +32,8 @@ export async function contarPausas(db: DbOrTx, e: Equipo) {
  */
 export async function contestarPausa(db: Db, e: Equipo, input: { requestId: string; accept: boolean; note?: string }, now: Date) {
   const actor = puede(e);
-  if (input.note && [...input.note.trim()].length > NOTA_PAUSA_MAX) throw new UserFacingError(`Es muy larga. Usa hasta ${NOTA_PAUSA_MAX} letras.`, 'note');
+  // La nota solo va con «No» (`resolveFreeze` la ignora al aceptar): aceptar nunca falla por ella.
+  if (!input.accept && input.note && [...input.note.trim()].length > NOTA_PAUSA_MAX) throw new UserFacingError(`Es muy larga. Usa hasta ${NOTA_PAUSA_MAX} letras.`, 'note');
   try {
     return await resolveFreeze(db, actor, input, now);
   } catch (err) {

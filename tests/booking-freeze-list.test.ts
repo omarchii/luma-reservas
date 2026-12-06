@@ -1,6 +1,7 @@
+import { inArray } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { freezeRequest } from '@/db/schema';
+import { booking, freezeRequest } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { liftFreeze, requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { countPendingFreezes, listFreezeRequests } from '@/lib/booking/freeze-list';
@@ -70,6 +71,23 @@ describe('las solicitudes de pausa, para el panel', () => {
     const el24 = at('2026-12-24', '10:00');
     expect((await listFreezeRequests(db, el24))[0]).toMatchObject({ alAceptar: null, noSePuede: 'Ese paquete ya venció.' });
     await expect(resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, el24)).rejects.toThrow('Ese paquete ya venció.');
+  });
+
+  it('«regresan» cuenta sus reservas de esos días de cualquier paquete, como al aceptar (tarea 29)', async () => {
+    // pSofia vence el 23 de diciembre; el siguiente espera en fila y empieza el 24. Pausa de pSofia del 22 al 26.
+    const siguiente = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const r = await pedir(sofia, pSofia, '2026-12-22', '2026-12-26');
+    const el20 = at('2026-12-20', '10:00');
+    const b22 = await book(db, alumna(sofia), { studentId: sofia, classId: await makeClass(db, studio, '2026-12-22', '07:00') }, el20);
+    const b24 = await book(db, alumna(sofia), { studentId: sofia, classId: await makeClass(db, studio, '2026-12-24', '07:00') }, el20);
+    expect([b22.packageId, b24.packageId]).toEqual([pSofia, siguiente]);
+    // La de Mariana esos días no cuenta.
+    await book(db, alumna(mariana), { studentId: mariana, classId: await makeClass(db, studio, '2026-12-23', '07:00') }, el20);
+
+    expect((await listFreezeRequests(db, el20)).find((x) => x.id === r.requestId)!.alAceptar).toMatchObject({ regresan: 2 });
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, el20);
+    const estados = await db.select({ id: booking.id, status: booking.status }).from(booking).where(inArray(booking.id, [b22.bookingId, b24.bookingId]));
+    expect(estados.map((x) => x.status)).toEqual(['cancelada', 'cancelada']);
   });
 
   it('las ya contestadas, con su nota, y los días que lleva usados el paquete', async () => {

@@ -32,8 +32,9 @@ export type FreezeForTeam = {
   teamNote: string | null;
   decidedAt: Date | null;
   /**
-   * Lo que pasaría si se acepta ahora (`resolveFreeze`): si ya empezó, cuenta desde hoy; cuántas reservas de ese
-   * paquete regresan. null si ya no está en revisión o si ya no se puede aceptar (`noSePuede`).
+   * Lo que pasaría si se acepta ahora (`resolveFreeze`): si ya empezó, cuenta desde hoy; cuántas reservas suyas de esos
+   * días regresan, de cualquiera de sus paquetes (tarea 29; las mismas que cancela `resolveFreeze`). null si ya no está
+   * en revisión o si ya no se puede aceptar (`noSePuede`).
    */
   alAceptar: { from: string; to: string; dias: number; venceria: string; regresan: number } | null;
   /** Por qué ya no se puede aceptar, con el texto que daría `resolveFreeze` (`acceptProblem`). Solo en revisión; si no, null. */
@@ -83,7 +84,8 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
           .innerJoin(classSession, eq(classSession.id, booking.classId))
           .where(
             and(
-              eq(booking.packageId, p.id),
+              // Como `liveInSpan` de `resolveFreeze`: de la alumna, de cualquier paquete (tarea 29).
+              eq(booking.studentId, r.studentId),
               eq(booking.status, 'reservada'),
               gte(classSession.localDate, span.from),
               lte(classSession.localDate, span.to),

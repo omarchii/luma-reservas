@@ -47,8 +47,28 @@ describe('pausas para el equipo', () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     await expect(contestarPausa(db, recepcion, { requestId, accept: false, note: 'x'.repeat(281) }, NOW)).rejects.toThrow('Es muy larga. Usa hasta 280 letras.');
     expect((await solicitud()).status).toBe('en_revision');
+    await expect(contestarPausa(db, recepcion, { requestId, accept: false, note: '😀'.repeat(281) }, NOW)).rejects.toThrow('Es muy larga. Usa hasta 280 letras.');
+    expect((await solicitud()).status).toBe('en_revision');
     await contestarPausa(db, recepcion, { requestId, accept: false, note: 'x'.repeat(280) }, NOW);
     expect((await solicitud()).teamNote).toHaveLength(280);
+  });
+
+  it('el tope cuenta letras y no espacios de los lados: un emoji es una letra', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await contestarPausa(db, recepcion, { requestId, accept: false, note: '😀'.repeat(280) }, NOW);
+    expect([...(await solicitud()).teamNote!]).toHaveLength(280);
+  });
+
+  it('con espacios a los lados se guarda recortada, con sus 280 letras', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await contestarPausa(db, recepcion, { requestId, accept: false, note: '  ' + 'x'.repeat(280) + '  ' }, NOW);
+    expect((await solicitud()).teamNote).toBe('x'.repeat(280));
+  });
+
+  it('al aceptar la nota no se usa: una de 300 letras no impide aceptar', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    expect(await contestarPausa(db, recepcion, { requestId, accept: true, note: 'x'.repeat(300) }, NOW)).toEqual({ status: 'aceptada' });
+    expect(await solicitud()).toMatchObject({ status: 'aceptada', teamNote: null });
   });
 
   it('la coach no ve, no cuenta ni contesta', async () => {
