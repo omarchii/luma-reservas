@@ -118,13 +118,23 @@ Las tareas 17, 18 y 20 están hechas en `reservas-2e-avisos`, después de traer 
 - El botón carbón con ✕ se repite en `campana.tsx` (dos veces), `modal.tsx` y `quitar-pausa.tsx`: conviene una sola pieza.
 - `listInbox`, `markNoticeReadAction` y `markAllNoticesReadAction` ya no los usa ninguna pantalla.
 - Con el reintento de Playwright en CI (`retries: 1`), una prueba que ya gastó los avisos de su alumna falla en el reintento.
-- Tus avisos crece en cada entrada en celular, no solo al llegar desde la campana (el dibujo lo liga a la campana).
+- ~~Tus avisos crece en cada entrada en celular, no solo al llegar desde la campana (el dibujo lo liga a la campana).~~ Arreglado en `fb69aa7`.
 - «Cuenta · Avisos» se hizo aparte de `CuentaCabeza` del 2f: unirlas cuando el 2f esté unido.
 - En `/avisos` de computadora conviven la bandeja de la página y la de la campana del título: si se abre la campana, su panel dice «Ya los viste» mientras la página sigue con «Nuevos».
 - La ✕ de Tus avisos lleva a Reservar si la alumna abrió un aviso y regresó con «atrás» (la marca de la campana se lee una vez).
 - Si el layout se vuelve a pintar con el mismo número que tenía antes de abrir la bandeja, el punto no se prende hasta cambiar de página o volver a la app.
+- Con dos pestañas de LÜMA en la computadora, si abre la campana en una y regresa a la otra antes de 30 s, la otra sigue con el número viejo («3 nuevos»); al abrir ahí la campana dice «3 nuevos» un instante y luego «Ya los viste». Es consecuencia del límite de una lectura «al volver» cada 30 s (`avisos-contexto.tsx`) y se corrige al cambiar de página o al volver más tarde. Arreglo, si se quiere: avisar entre pestañas (`BroadcastChannel` o el evento `storage`). Caso de Fable del 2e-avisos (sigue como `it.fails`).
+- Con el reloj del aparato unos segundos atrasado, un aviso que entró a la medianoche («Tu paquete vence» entra a esa hora) dice «Mar 24» en vez de «Ahora» (`bandeja-vista.ts`: los días salen en −1). Irreal en la práctica: hay que mirarlo justo en esos segundos. Caso de Fable del 2e-avisos (sigue como `it.fails`); el arreglo es una línea («del futuro» = «Ahora»).
 
-**Por decidir (el usuario):** la campana sale también en cambiar de clase en computadora (`HorarioView` la pone con cuenta); en celular, las páginas hijas del 2d (Tu camino, Todas mis clases, Congelar) no la llevan.
+**~~Por decidir (el usuario)~~** Decidido por Fable el 2026-12-05 (ver abajo): ~~la campana sale también en cambiar de clase en computadora (`HorarioView` la pone con cuenta); en celular, las páginas hijas del 2d (Tu camino, Todas mis clases, Congelar) no la llevan.~~
+
+**Lo hecho después de las tareas (2026-12-05):**
+
+- La campana en las hijas de Mis clases (Tu camino, Todas mis clases y Congelar): `e0f4c9a`, con sus pruebas en `ba44157`.
+- Los arreglos de la comparación de Fable: Congelar en computadora con la campana sola arriba en `.pc-top` (`d97cb1a`), el calendario liso en «El estudio canceló tu clase» (`822b65d`) y Tus avisos en celular crece desde la ✕ solo si se llegó tocando la campana (`fb69aa7`).
+- Los casos de Fable (`d1ab211`, `tests/casos-fable-2e-avisos.test.ts`; informe y medición en `research/revisiones/fable-casos-2e-avisos-2026-12-05.md` de luma-docs).
+- Dos arreglos de esos casos: «Tienes hasta **la** 1:15 PM» (`laOLas` pasa a `src/lib/booking/time.ts` y la usan los avisos; `8bfcb5f`) y, con más de 50 sin ver, la bandeja dice el mismo número que la campana (`35bc50f`). Los otros tres errores del servidor (`EMAIL_PROVIDER` mal escrito, «Se acabó el tiempo» después de reservar, la vuelta lenta) esperan al usuario y siguen como `it.fails`.
+- **Decisiones de Fable:** la campana sí va en cambiar de clase en computadora; en Tu camino va en el renglón del título; en Congelar, en `.pc-top`.
 
 ## Puesta al día contra el 2b (`d275f23`)
 

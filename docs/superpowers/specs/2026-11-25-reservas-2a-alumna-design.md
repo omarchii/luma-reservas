@@ -649,6 +649,12 @@ Salieron con los casos de Fable de las pantallas del 2d (2026-12-05). Mientras n
 
 - **Una solicitud de pausa sigue en revisión cuando vence el paquete:** la alumna la pide a tiempo (por ejemplo, el día que vence) y el equipo no la contesta antes de la medianoche. Al vencer, la alumna ya no la ve en ningún lado (Mis clases dice «Tu paquete venció…»), no la puede retirar, y el equipo ya no la puede aceptar («Ese paquete ya venció.»). Mientras, así queda. Opciones: contestarlas antes de que venza el paquete; o aceptarla igual y recorrer el vencimiento desde el día que se acepta (como la «Pausa contestada después del vencimiento», arriba).
 
+Salieron con los casos de Fable de los avisos (2e-avisos, 2026-12-05). Mientras no respondan, el código hace lo que dice cada punto:
+
+- **«Se liberó un lugar» apagado y en lista de espera:** cuando le toca, el lugar se le aparta 30 minutos igual, pero nada le avisa (solo queda en la campana): nadie más lo puede tomar y ella no se entera. Mientras, se le sigue apartando. Opciones: que la fila se la salte, o que «Elegir qué me avisan» le diga que así puede perder lugares. (Casos de Fable del 2e-avisos, 2026-12-05.)
+- **La bandeja que no llegó a pintarse:** al abrir la campana o Tus avisos, el servidor deja vistos los avisos antes de saber si la lista se pintó. Si la respuesta se pierde (toca «Reintentar») o cierra el panel antes de que conteste, al volver a abrirla ya salen bajo «Ya los viste». Mientras, así queda. ¿Deben seguir como «Nuevos»? Arreglarlo pide que el navegador confirme lo que pintó. Es más del usuario que de las dueñas. (Casos de Fable del 2e-avisos, 2026-12-05.)
+- **Avisos de hace más de un año:** dicen «23 nov» sin año, igual que uno de la semana pasada. Hoy nadie tiene avisos tan viejos y la bandeja no los borra. Mientras, sin año; ¿lo llevan («23 nov 2025»)? (Casos de Fable del 2e-avisos, 2026-12-05.)
+
 ## 12. Lecturas de esta spec
 
 Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aquí si el usuario lo ve distinto.
