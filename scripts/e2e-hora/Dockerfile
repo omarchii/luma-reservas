@@ -2,7 +2,9 @@
 # Chromium y sus dependencias; se le suman el Node y el pnpm del proyecto y libfaketime, que adelanta o atrasa el
 # reloj de todo el proceso (servidor, PGlite y Chromium) sin tocar el código de la app. Solo corre en Linux: por eso
 # va en un contenedor.
-FROM mcr.microsoft.com/playwright:v1.65.1-noble
+# La versión la pasa scripts/e2e-hora.cjs, leída de node_modules/@playwright/test.
+ARG PLAYWRIGHT_VERSION=1.65.1
+FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
 
 ARG NODE_VERSION=22.23.4
 ARG PNPM_VERSION=11.1.1

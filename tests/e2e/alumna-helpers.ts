@@ -264,19 +264,22 @@ export const hoyEnCancun = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'A
  * El primer botón de la tira de días, como debe verse y nombrarse: el primer día con clase desde hoy (de
  * tests/e2e/fixtures/horario.json, que escribe scripts/e2e-prepare.ts). Es «HOY» solo si hoy tiene clase; pasada la
  * última del día, o en domingo, la tira empieza mañana. Hoy se mira al correr: la preparación pudo ser antes de las 12.
+ * `hoys` son los «hoy» de antes y de después de cargar la página: si la medianoche cae en medio, vale cualquiera.
  */
-export function primerDiaDeLaTira(): { texto: RegExp; nombre: RegExp } {
+export function primerDiaDeLaTira(hoys: string[]): { texto: RegExp; nombre: RegExp } {
   const { diasConClase } = JSON.parse(readFileSync('tests/e2e/fixtures/horario.json', 'utf8')) as { diasConClase: string[] };
-  const hoy = hoyEnCancun();
-  const fecha = diasConClase.find((d) => d >= hoy);
-  if (!fecha) throw new Error(`El horario de prueba no tiene clases desde ${hoy}.`);
-  const [y, m, d] = fecha.split('-').map(Number);
-  const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  const dia = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][w];
-  const corto = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][w];
-  // El nombre empieza con lo que se ve («HOY 5» → «Hoy 5, sábado 5»; «DOM 6» → «Dom 6, domingo 6»): WCAG 2.5.3.
-  if (fecha === hoy) return { texto: new RegExp(`^HOY\\s*${d}$`), nombre: new RegExp(`^Hoy ${d}, ${dia} ${d}(,|$)`) };
-  return { texto: new RegExp(`^${corto.toUpperCase()}\\s*${d}$`), nombre: new RegExp(`^${corto} ${d}, ${dia} ${d}(,|$)`) };
+  const formas = [...new Set(hoys)].map((hoy) => {
+    const fecha = diasConClase.find((d) => d >= hoy);
+    if (!fecha) throw new Error(`El horario de prueba no tiene clases desde ${hoy}.`);
+    const [y, m, d] = fecha.split('-').map(Number);
+    const w = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const dia = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][w];
+    const corto = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][w];
+    // El nombre empieza con lo que se ve («HOY 5» → «Hoy 5, sábado 5»; «DOM 6» → «Dom 6, domingo 6»): WCAG 2.5.3.
+    if (fecha === hoy) return { texto: `^HOY\\s*${d}$`, nombre: `^Hoy ${d}, ${dia} ${d}(,|$)` };
+    return { texto: `^${corto.toUpperCase()}\\s*${d}$`, nombre: `^${corto} ${d}, ${dia} ${d}(,|$)` };
+  });
+  return { texto: new RegExp(formas.map((f) => `(${f.texto})`).join('|')), nombre: new RegExp(formas.map((f) => `(${f.nombre})`).join('|')) };
 }
 
 /** `cambiar` es la reserva de Olga (en `anotada`) y `llenaDia` el día de `llena`: no son clases. */

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, esComputadora, primerDiaDeLaTira, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, esComputadora, hoyEnCancun, primerDiaDeLaTira, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('El horario con cuenta', () => {
   test.use({ storageState: ALUMNA });
@@ -20,12 +20,13 @@ test.describe('El horario con cuenta', () => {
   });
 
   test('por día: la tira, las clases y, en computadora, la columna derecha y el saldo', async ({ page }) => {
+    const antes = hoyEnCancun();
     await visit(page, '/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Días' })).toBeVisible();
     // El primer botón es «HOY» si hoy tiene clase; si no (de noche o en domingo), el siguiente día con clase. Su nombre
     // contiene lo que se ve («HOY 1» → «Hoy 1, martes 1»): WCAG 2.5.3.
-    const primero = primerDiaDeLaTira();
+    const primero = primerDiaDeLaTira([antes, hoyEnCancun()]);
     const boton = page.getByRole('group', { name: 'Días' }).getByRole('button').first();
     await expect(boton).toHaveAccessibleName(primero.nombre);
     await expect(boton).toContainText(primero.texto);
