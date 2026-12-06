@@ -68,7 +68,7 @@ function Interruptor({ on, label, ocupado, onChange }: { on: boolean; label: str
 
 /** La computadora del dibujo (`IC.compu` de mas-2f.js): pantalla sobre la mesa. Lucide no la trae. */
 const Compu = () => (
-  <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="hidden size-4 shrink-0 lg:block">
+  <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="hidden size-4 shrink-0 lg:block">
     <path d="M4 5h16v11H4zM2 20h20M9 16v4M15 16v4" />
   </svg>
 );
@@ -85,7 +85,7 @@ const Aqui = ({ cel, pc }: { cel: string; pc: string }) => (
 function Fallo() {
   return (
     <p role="status" className="mx-1 mt-3 flex items-start gap-1.5 text-sm leading-[1.4] font-medium text-em">
-      <Info aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
+      <Info aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
       No pudimos guardar el cambio. Inténtalo de nuevo.
     </p>
   );
@@ -218,7 +218,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
             {fila === 'bloqueado' && !dijoNo ? (
               // `.est`: 14 px en gris, el candado de 14.
               <span className="inline-flex shrink-0 items-center gap-1.5 text-sm leading-5 whitespace-nowrap text-(--a-txt2)">
-                <Lock aria-hidden className="size-3.5" strokeWidth={1.8} />
+                <Lock aria-hidden className="size-3.5" strokeWidth={2} />
                 Bloqueados
               </span>
             ) : sinInterruptor ? null : (
@@ -232,7 +232,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
           </li>
           {fila === 'falta-aqui' && !guardandoApp && !dijoNo ? (
             <li className={SUB}>
-              <Smartphone aria-hidden className="size-4 shrink-0 lg:hidden" strokeWidth={1.6} />
+              <Smartphone aria-hidden className="size-4 shrink-0 lg:hidden" strokeWidth={2} />
               <Compu />
               <span className="min-w-0 flex-1">
                 <Aqui cel="En este celular todavía no" pc="En esta computadora todavía no" />
@@ -269,7 +269,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
           ) : null}
           {fila === 'no-disponible' ? (
             <li className={SUB}>
-              <Mail aria-hidden className="size-4 shrink-0" strokeWidth={1.6} />
+              <Mail aria-hidden className="size-4 shrink-0" strokeWidth={2} />
               <span className="min-w-0 flex-1">Aquí te llegan por correo.</span>
             </li>
           ) : null}
@@ -283,7 +283,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
         </ul>
         {fallo.canales ? <Fallo /> : null}
         {cero ? (
-          <ANotice icon={Bell} live>
+          <ANotice icon={Bell} live className="-mt-1">
             Con los dos apagados, tus avisos solo quedan en la campana.
           </ANotice>
         ) : null}

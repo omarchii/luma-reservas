@@ -14,8 +14,8 @@ export function EscribenosVista({ e }: { e: Escribenos }) {
     <AppColumns rail={hayEstudio(e) ? <EstudioColumna whatsapp={e.whatsapp} telefono={e.telefono} donde={e.donde} /> : undefined} railLabel="El estudio" railDesktopOnly>
       {/* `.esc-p`: 22 px entre partes en celular; en computadora, los 24 de `.pc-main`. */}
       <div className="flex flex-col gap-[22px] lg:gap-6">
-        {/* 24 px del círculo de «Regresar» a la etiqueta (`.cab` de 72 y los 8 de arriba de `.esc-p`). */}
-        <div className="flex flex-col gap-3.5">
+        {/* 16 px del círculo de «Regresar» a la etiqueta, como Qué te avisamos, Mis datos y Tu salud (comparación de Fable, 2026-12-06). */}
+        <div className="flex flex-col gap-4">
           <CuentaCabeza et="Escríbenos" titulo="¿En qué te ayudamos?" regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
         </div>
         <TemasEscribenos temas={e.topics} />
