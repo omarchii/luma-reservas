@@ -1,0 +1,98 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { ANCHOS, OFERTA_CEL, OFERTA_COMPU, visit } from './alumna-helpers';
+
+// Casos de Fable del 2e-espera en el navegador: solo lo que la lógica no alcanza a cubrir (el reloj que corre en el
+// aparato y la ✕ que se recuerda). Usan a Olga, la de los dos lugares liberados (scripts/e2e-prepare.ts: ofertas de 4
+// horas). Este archivo corre antes que espera.alumna.ts y no cambia la base: aquí nadie toca «Tomar mi lugar», «No lo
+// quiero» ni «Salir»; la ✕ solo escribe en la memoria de la pestaña.
+
+const OTRO = 'Su cuenta es del otro ancho';
+const HORA = 3_600_000;
+const ventana = (page: Page) => page.getByRole('dialog', { name: /Se liberó tu/ });
+const verlo = (page: Page) => page.getByRole('link', { name: /^Verlo:/ }).filter({ visible: true });
+const relojes = (donde: Page | Locator) => donde.getByRole('timer').filter({ visible: true });
+const cerrar = (page: Page) => ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+
+/** Los minutos que dice un reloj: «239:41», «240 min» o «Te quedan 240 minutos para tomarlo». */
+async function minutos(reloj: Locator): Promise<number> {
+  const texto = `${(await reloj.getAttribute('aria-label')) ?? ''} ${(await reloj.textContent()) ?? ''}`;
+  const m = /(\d+)(?::\d\d| min)/.exec(texto);
+  return m ? Number(m[1]) : -1;
+}
+
+/** Las ofertas de prueba duran 4 horas y la corrida no llega a 2: a cualquier reloj le quedan entre 2 y 4 horas. */
+async function leQuedaLoDelServidor(reloj: Locator) {
+  await expect.poll(() => minutos(reloj)).toBeGreaterThan(120);
+  expect(await minutos(reloj)).toBeLessThanOrEqual(240);
+}
+
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Casos de Fable: su lugar liberado en el navegador (${ancho})`, () => {
+    test.use({ storageState: ancho === 'cel' ? OFERTA_CEL : OFERTA_COMPU });
+
+    // El reloj corre con la hora del servidor, no con la del aparato (lecturas 8 y 23). Con el celular cinco horas adelantado,
+    // una cuenta hecha con su hora daría la oferta por vencida («Se acabó el tiempo»); con cinco horas de atraso le daría
+    // nueve horas. En los dos casos tiene que decir lo mismo: lo que de verdad queda, en la ventana, en el renglón de
+    // arriba del horario y en Mis clases.
+    for (const [como, horas] of [
+      ['adelantado', 5],
+      ['atrasado', -5],
+    ] as const) {
+      test(`con el reloj del aparato cinco horas ${como}, la ventana, el renglón y Mis clases dicen el tiempo del servidor`, async ({ page }, info) => {
+        test.skip(info.project.name !== proyecto, OTRO);
+        await page.clock.install({ time: new Date(Date.now() + horas * HORA) });
+        await visit(page, '/');
+        // El aparato sí trae la hora movida (si no, este caso no probaría nada).
+        const desfase = (await page.evaluate(() => Date.now())) - Date.now();
+        expect(Math.abs(desfase - horas * HORA)).toBeLessThan(60_000);
+        await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
+        const grande = relojes(ventana(page)).first();
+        // El reloj ya corre en el aparato: el número cambia cada segundo.
+        const antes = await grande.textContent();
+        await expect(grande).not.toHaveText(antes ?? '');
+        await leQuedaLoDelServidor(grande);
+        await expect(page.getByRole('heading', { name: 'Se acabó el tiempo.' })).toHaveCount(0);
+
+        // Cierra las dos: quedan sus renglones arriba del horario, cada uno con su reloj.
+        await cerrar(page);
+        await cerrar(page);
+        await expect(ventana(page)).toHaveCount(0);
+        await expect(verlo(page)).toHaveCount(2);
+        await expect(relojes(page)).toHaveCount(2);
+        for (const reloj of await relojes(page).all()) await leQuedaLoDelServidor(reloj);
+
+        // Mis clases: sus dos tarjetas, con el mismo tiempo.
+        await visit(page, '/mis-clases');
+        await expect(page.getByRole('button', { name: /^Tomar mi lugar/ }).filter({ visible: true })).toHaveCount(2);
+        await expect(relojes(page)).toHaveCount(2);
+        for (const reloj of await relojes(page).all()) await leQuedaLoDelServidor(reloj);
+        await expect(page.getByText('Se acabó el tiempo')).toHaveCount(0);
+      });
+    }
+
+    // «Se liberó tu lugar» sale sobre lo que esté viendo (lectura 13), no solo en el horario; y la ✕ se recuerda en toda
+    // la visita (lecturas 13 y 26): no vuelve a salir en otra página ni al recargar, y su lugar sigue en el renglón del horario.
+    test('la ventana sale también en Paquetes y en Tu cuenta; cerrada con la ✕, no vuelve en otra página ni al recargar', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await visit(page, '/cuenta');
+      await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
+      await visit(page, '/paquetes');
+      await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
+      await cerrar(page);
+      await expect(ventana(page).getByText('Lista de espera', { exact: true })).toBeVisible();
+      await cerrar(page);
+      await expect(ventana(page)).toHaveCount(0);
+      // En Paquetes no hay renglón del horario: su lugar se ve al ir a Reservar.
+      await expect(verlo(page)).toHaveCount(0);
+      await visit(page, '/cuenta');
+      await expect(page.getByRole('main')).toBeVisible();
+      await expect(ventana(page)).toHaveCount(0);
+      await visit(page, '/');
+      await expect(verlo(page)).toHaveCount(2);
+      await expect(ventana(page)).toHaveCount(0);
+      await page.reload();
+      await expect(verlo(page)).toHaveCount(2);
+      await expect(ventana(page)).toHaveCount(0);
+    });
+  });
+}
