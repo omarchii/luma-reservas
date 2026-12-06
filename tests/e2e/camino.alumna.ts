@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { ANCHOS, auth2d, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Tu camino, Todas mis clases y la meta lograda (2d, tarea 15). `camino` (los dos anchos, solo mira) tiene 27 clases
@@ -62,6 +62,20 @@ test.describe('Tu camino', () => {
   });
 
   test('Todas mis clases: dos meses al abrir y «Ver meses anteriores» suma uno', async ({ page }) => {
+    // Al cambiar de página, la campana pide sus avisos (una acción del servidor): se espera a que termine la de Todas mis
+    // clases, y a que no quede ninguna en camino, antes de contar; si no, cae dentro de la cuenta de «Ver meses anteriores».
+    const enVuelo = new Set<Request>();
+    let enLista = 0;
+    const esAccion = (r: Request) => r.method() === 'POST' && !!r.headers()['next-action'];
+    page.on('request', (r) => {
+      if (esAccion(r)) enVuelo.add(r);
+    });
+    const termina = (r: Request) => {
+      if (!enVuelo.delete(r)) return;
+      if (new URL(r.url()).pathname === '/mis-clases/camino/lista') enLista++;
+    };
+    page.on('requestfinished', termina);
+    page.on('requestfailed', termina);
     await visit(page, '/mis-clases/camino');
     await page.getByRole('link', { name: 'Ver todas mis clases' }).filter({ visible: true }).click();
     await expect(page).toHaveURL(/\/mis-clases\/camino\/lista$/);
@@ -69,6 +83,16 @@ test.describe('Tu camino', () => {
     const meses = page.getByRole('main').getByRole('region');
     await expect(meses).toHaveCount(2);
     await expect(meses.first().getByRole('listitem').first()).toContainText(/Reformer \d/);
+    await expect.poll(() => enLista > 0 && enVuelo.size === 0).toBe(true);
+    // Y que la página ya la tenga en su cuenta (la acción va a la misma dirección, sin `?_rsc=`).
+    const accionContada = () =>
+      page.evaluate(() =>
+        performance.getEntriesByType('resource').some((e) => {
+          const u = new URL(e.name);
+          return u.pathname === '/mis-clases/camino/lista' && !u.search;
+        }),
+      );
+    await expect.poll(accionContada).toBe(true);
     const antes = await page.evaluate(() => performance.getEntriesByType('resource').length);
     await page.getByRole('button', { name: 'Ver meses anteriores' }).click();
     await expect(meses).toHaveCount(3);

@@ -21,11 +21,14 @@ export function ALabel({ htmlFor, icon: Icon, children }: { htmlFor: string; ico
   );
 }
 
-/** Lo que falta o está mal en un campo: debajo de él, con un ícono y en tierra (sin caja de color). */
+/**
+ * Lo que falta o está mal en un campo: debajo de él, con un ícono y en tierra (sin caja de color). `.campo-m` de
+ * mas.css: el ícono arriba, junto al primer renglón (2 px abajo), y a 6 px del texto, también si el texto da dos renglones.
+ */
 export function AFieldError({ id, icon: Icon = Info, className, children }: { id: string; icon?: LucideIcon; className?: string; children: React.ReactNode }) {
   return (
-    <p id={id} role="alert" className={cn('flex items-center gap-2 text-sm leading-[1.4] font-medium text-em', className)}>
-      <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
+    <p id={id} role="alert" className={cn('flex items-start gap-1.5 text-sm leading-[1.4] font-medium text-em', className)}>
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
       {children}
     </p>
   );

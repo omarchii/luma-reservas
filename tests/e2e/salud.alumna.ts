@@ -1,0 +1,218 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { ALUMNA, aireDelError, aireEntre, alumnaLista, avisoArriba, esComputadora, iconoDelError, revisarAccesibilidad, visit } from './alumna-helpers';
+
+test('Tu salud: llenarla, guardarla con su permiso y borrarla', async ({ page, context }) => {
+  await alumnaLista(page, 'salud');
+  await visit(page, '/cuenta/datos');
+  await page.getByRole('link', { name: 'Llenarlo' }).click();
+
+  // En computadora, la ventana sobre Mis datos (sin navegar); en celular, su página.
+  let tuSalud: Locator;
+  if (esComputadora(page)) {
+    tuSalud = page.getByRole('dialog', { name: 'Tu salud' });
+    await expect(tuSalud).toBeVisible();
+    await expect(page).toHaveURL(/\/cuenta\/datos$/);
+    expect((await tuSalud.boundingBox())!.width).toBe(540);
+  } else {
+    await expect(page).toHaveURL(/\/cuenta\/salud$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
+    tuSalud = page.locator('main');
+  }
+  await expect(tuSalud.getByText('Cuéntale a tu coach cómo llegas.')).toBeVisible();
+  await expect(tuSalud.getByText('Lo ven la coach de tu clase y Gerencia. Nadie más.')).toHaveCount(0);
+  await expect(tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' })).toHaveCount(0);
+  await revisarAccesibilidad(page);
+
+  const lesion = tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' });
+  await lesion.getByRole('button', { name: 'Sí' }).click();
+  await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla derecha');
+  await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
+  // Se escribe sin lada, como en Mis datos: al guardar queda el número completo («+52 998 310 2244»).
+  await tuSalud.getByLabel('Su celular').fill('998 310 2244');
+
+  await test.step('sin la casilla no se guarda: el aviso a 16 px de la casilla', async () => {
+    await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+    const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Para guardar falta tu permiso. Márcalo y listo.' });
+    await expect(sinPermiso).toBeVisible();
+    // Desde el renglón de la casilla (su padre), como en la 10d. C2: el renglón mide 44 px (`.casilla{min-height:44px}`).
+    const renglon = tuSalud.getByRole('checkbox', { name: /Acepto que LÜMA guarde/ }).locator('..');
+    expect(Math.round((await renglon.boundingBox())!.height)).toBe(44);
+    expect(await aireEntre(renglon, sinPermiso)).toBe(16);
+    expect(await aireEntre(sinPermiso, tuSalud.getByRole('button', { name: 'Guardar' }))).toBeGreaterThanOrEqual(16);
+    // C3: la casilla con error lleva el borde y un aro de 1 px en tierra (`.perm.falta .casilla>i`).
+    const casilla = renglon.locator('label[aria-hidden]');
+    // El borde cambia de color con su transición (300 ms): se espera a que termine.
+    await expect.poll(() => casilla.evaluate((c) => getComputedStyle(c).borderTopColor)).toBe('rgb(156, 84, 73)');
+    expect(await casilla.evaluate((c) => getComputedStyle(c).boxShadow)).toContain('rgb(156, 84, 73) 0px 0px 0px 1px');
+    // C4: el ícono junto al primer renglón y a 6 px del texto.
+    expect(await iconoDelError(sinPermiso)).toMatchObject({ arriba: 2, hueco: 6 });
+  });
+
+  await test.step('sin internet, el aviso bajo «Guardar» a 16 px', async () => {
+    await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+    await context.setOffline(true);
+    await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+    const error = tuSalud.locator('#salud-falla');
+    await expect(error).toBeVisible();
+    expect((await aireDelError(error)).arriba).toBe(16);
+    expect(await iconoDelError(error)).toMatchObject({ arriba: 2, hueco: 6 });
+    await context.setOffline(false);
+  });
+
+  await test.step('guarda: el aviso arriba y la fecha del permiso', async () => {
+    await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
+    await avisoArriba(page);
+    if (esComputadora(page)) {
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
+      await page.getByRole('link', { name: 'Actualizar' }).click();
+    }
+    await expect(tuSalud.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
+    await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
+    // El celular de México, sin la lada (como en Mis datos): a 390 px con «+52» no cabía.
+    await expect(tuSalud.getByLabel('Su celular')).toHaveValue('998 310 2244');
+  });
+
+  await test.step('borrar pregunta antes; «No, dejarlos» no toca nada', async () => {
+    await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
+    const pregunta = page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' });
+    await expect(pregunta).toBeVisible();
+    // Una ventana sola: en computadora la de Tu salud ya se cerró.
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(pregunta.getByText('Tu contacto de emergencia se queda.')).toBeVisible();
+    await revisarAccesibilidad(page);
+    await pregunta.getByRole('button', { name: 'No, dejarlos' }).click();
+    await expect(pregunta).toHaveCount(0);
+    await expect(tuSalud.getByLabel('Cuéntanos cuál')).toHaveValue('Rodilla derecha');
+  });
+
+  await test.step('«Sí, borrar»: el aviso arriba, lesión y embarazo sin marcar y el contacto se queda', async () => {
+    await tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' }).click();
+    await page.getByRole('dialog', { name: '¿Borrar tus datos de salud?' }).getByRole('button', { name: 'Sí, borrar' }).click();
+    await expect(page.getByText('Borramos tus datos de salud. Tu contacto de emergencia se quedó.')).toBeVisible();
+    await avisoArriba(page);
+    // El botón que abrió la pregunta ya no está: el foco va a lo que queda a la vista (la liga de Tu salud en
+    // computadora, el título de la página en celular), no a la página entera.
+    await expect
+      .poll(() => page.evaluate(() => `${document.activeElement?.tagName} ${document.activeElement?.textContent?.trim()}`))
+      .toBe(esComputadora(page) ? 'A Llenarlo' : 'H1 Tu salud');
+    if (esComputadora(page)) {
+      await expect(page.getByText('Aún no nos cuentas cómo llegas. Tu coach lo lee antes de tu clase.')).toBeVisible();
+      await page.getByRole('link', { name: 'Llenarlo' }).click();
+    }
+    await expect(tuSalud.getByText(/^Borraste tus datos de salud el \d+ de \w+\. Si quieres, cuéntanos de nuevo\.$/)).toBeVisible();
+    await expect(lesion.getByRole('button', { name: 'Sí' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(lesion.getByRole('button', { name: 'No' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(tuSalud.getByLabel('Su nombre')).toHaveValue('Laura Martínez');
+    await expect(tuSalud.getByRole('button', { name: 'Borrar mis datos de salud' })).toHaveCount(0);
+  });
+});
+
+test.describe('la dirección /cuenta/salud, con Sofía', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('en computadora pasa a /cuenta/datos sin recargar, con la ventana abierta; al cerrarla, Mis datos', async ({ page }) => {
+    test.skip(!esComputadora(page), 'Solo en computadora');
+    await visit(page, '/cuenta/salud');
+    await expect(page.getByRole('dialog', { name: 'Tu salud' })).toBeVisible();
+    await expect(page).toHaveURL(/\/cuenta\/datos$/);
+    // Un solo formulario montado.
+    await expect(page.locator('form#tu-salud')).toHaveCount(1);
+    // Una marca en la ventana: si algo recargara la página, se perdería.
+    await page.evaluate(() => ((window as unknown as { sinRecargar: string }).sinRecargar = 'misma'));
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/cuenta\/datos$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Mis datos' })).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { sinRecargar?: unknown }).sinRecargar)).toBe('misma');
+  });
+});
+
+// B1 de la revisión del 2026-12-04: llegar por /cuenta/salud, guardar y que el aviso de «Listo» se quede (con una
+// alumna propia: guarda datos de salud y no se toca a Sofía).
+test('en computadora, por /cuenta/salud: guarda, el aviso se queda y el siguiente cambio también avisa', async ({ page }) => {
+  test.skip(!esComputadora(page), 'Solo en computadora');
+  await alumnaLista(page, 'salud-ruta');
+  await visit(page, '/cuenta/salud');
+  const tuSalud = page.getByRole('dialog', { name: 'Tu salud' });
+  await expect(tuSalud).toBeVisible();
+  await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'No' }).click();
+  await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  const listo = page.getByText('Listo: guardamos lo de tu salud.');
+  await expect(listo).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Ya llegó lo leído de nuevo (la fecha del permiso) y el aviso sigue ahí: la vista no se volvió a montar.
+  await expect(page.getByText(/^Nos diste tu permiso el \d+ de \w+ de \d{4}\.$/)).toBeVisible();
+  await expect(listo).toBeVisible();
+  await avisoArriba(page);
+
+  await page.getByRole('button', { name: 'Cambiar nombre y apellido' }).click();
+  const hoja = page.getByRole('dialog', { name: 'Tu nombre' });
+  await hoja.getByLabel('Nombre', { exact: true }).fill('Renata Sofía');
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Listo: cambiamos tu nombre.')).toBeVisible();
+  // En la tarjeta de sus datos (el menú de computadora también dice su nombre).
+  await expect(page.getByRole('region', { name: 'Tus datos' }).getByText('Renata Sofía Solís')).toBeVisible();
+  await expect(page.getByText('Listo: cambiamos tu nombre.')).toBeVisible();
+});
+
+test.describe('la dirección /cuenta/salud en celular, con Sofía', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('en celular es su página, con «Regresar a Mis datos»', async ({ page }) => {
+    test.skip(esComputadora(page), 'Solo en celular');
+    await visit(page, '/cuenta/salud');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tu salud' })).toBeVisible();
+    await expect(page.locator('form#tu-salud')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Regresar a Mis datos' })).toHaveAttribute('href', '/cuenta/datos');
+    await revisarAccesibilidad(page);
+  });
+});
+
+/**
+ * C1 de la comparación del 2f: con el permiso ya dado, la ventana de Tu salud llega a su tope (90 % del alto) y el pie
+ * («Guardar» y «Borrar…») va fijo abajo. Sin la casilla, el error tiene que quedar a la vista, sobre el pie: la ventana
+ * baja hasta él. En celular (la página) también tiene que verse.
+ */
+test('sin la casilla, con el permiso ya dado: el error queda a la vista, sobre el pie', async ({ page }) => {
+  if (esComputadora(page)) await page.setViewportSize({ width: 1280, height: 800 });
+  await alumnaLista(page, 'salud-pie');
+  await visit(page, '/cuenta/datos');
+  await page.getByRole('link', { name: 'Llenarlo' }).click();
+  const tuSalud = esComputadora(page) ? page.getByRole('dialog', { name: 'Tu salud' }) : page.locator('main');
+  await tuSalud.getByRole('group', { name: '¿Tienes alguna lesión o molestia?' }).getByRole('button', { name: 'Sí' }).click();
+  await tuSalud.getByLabel('Cuéntanos cuál').fill('Rodilla izquierda, operada en 2024');
+  await tuSalud.getByRole('group', { name: '¿Estás embarazada?' }).getByRole('button', { name: 'No' }).click();
+  await tuSalud.getByLabel('Su nombre').fill('Laura Martínez');
+  await tuSalud.getByLabel('Su celular').fill('+1 415 555 2671');
+  await tuSalud.getByText(/Acepto que LÜMA guarde estos datos de salud/).click();
+  await tuSalud.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Listo: guardamos lo de tu salud.')).toBeVisible();
+  if (esComputadora(page)) await page.getByRole('link', { name: 'Actualizar' }).click();
+  await expect(tuSalud.getByText(/^Nos diste tu permiso el/)).toBeVisible();
+  // Uno de otro país lleva su lada.
+  await expect(tuSalud.getByLabel('Su celular')).toHaveValue('+1 415 555 2671');
+
+  const guardar = tuSalud.getByRole('button', { name: 'Guardar' });
+  await guardar.click();
+  const sinPermiso = tuSalud.getByRole('alert').filter({ hasText: 'Para guardar falta tu permiso. Márcalo y listo.' });
+  await expect(sinPermiso).toBeVisible();
+  // Lo que tapa abajo: en la ventana, el pie fijo (el padre de «Guardar»); en la página, el borde de la pantalla.
+  const tapa = async () =>
+    esComputadora(page) ? (await guardar.locator('..').boundingBox())!.y : page.viewportSize()!.height;
+  await expect
+    .poll(async () => {
+      const e = (await sinPermiso.boundingBox())!;
+      return Math.round(e.y + e.height) <= Math.round(await tapa());
+    })
+    .toBe(true);
+  const e = (await sinPermiso.boundingBox())!;
+  // Y arriba no se sale: se ve entero.
+  const arriba = esComputadora(page) ? (await tuSalud.boundingBox())!.y : 0;
+  expect(e.y).toBeGreaterThanOrEqual(arriba);
+  if (esComputadora(page)) expect((await tuSalud.boundingBox())!.height).toBe(720);
+});

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 
+import { visit } from './helpers';
+
 export { ready, revisarAccesibilidad, visit } from './helpers';
 
 /** La sesión de Sofía, que guarda alumna.setup.ts. */
@@ -72,6 +74,13 @@ export const CORREOS_2C: Record<string, string> = {
   [OFERTA_COMPU]: 'oferta-compu@prueba.mx',
 };
 
+/** El 2e-avisos: una sesión por prueba que gasta avisos nuevos (o cambia interruptores) y por ancho. */
+export const AVISOS_USOS = ['campana', 'pagina', 'elegir'] as const;
+export const sesionAvisos = (uso: (typeof AVISOS_USOS)[number], ancho: 'cel' | 'compu') => `tests/e2e/.auth/avisos-${uso}-${ancho}.json`;
+export const CORREOS_AVISOS: Record<string, string> = Object.fromEntries(
+  AVISOS_USOS.flatMap((uso) => (['cel', 'compu'] as const).map((ancho) => [sesionAvisos(uso, ancho), `avisos-${uso}-${ancho}@prueba.mx`])),
+);
+
 /** Los dos proyectos de la alumna, con la sesión que le toca a cada ancho. */
 export const ANCHOS = [
   ['alumna-telefono', 'cel'],
@@ -127,6 +136,23 @@ export async function aireDelError(error: Locator): Promise<{ arriba: number | n
 }
 
 /**
+ * C4 de la comparación del 2f (`.campo-m` de mas.css): dónde va el ícono de un error. `arriba`, del borde de arriba
+ * del error al del ícono (2: junto al primer renglón, también con dos); `hueco`, del ícono al texto (6); `renglones`.
+ */
+export async function iconoDelError(error: Locator): Promise<{ arriba: number; hueco: number; renglones: number }> {
+  return error.evaluate((p) => {
+    const svg = p.querySelector('svg')!;
+    const icono = svg.getBoundingClientRect();
+    const caja = p.getBoundingClientRect();
+    const texto = document.createRange();
+    texto.setStartAfter(svg);
+    texto.setEnd(p, p.childNodes.length);
+    const renglones = new Set([...texto.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    return { arriba: Math.round(icono.top - caja.top), hueco: Math.round(texto.getBoundingClientRect().left - icono.right), renglones };
+  });
+}
+
+/**
  * I15: el aire, en px, del borde de abajo de `arriba` al borde de arriba de `abajo`. Para lo que no es un botón junto
  * al error: el renglón de la casilla del permiso, o del error al botón que queda fuera de su grupo.
  */
@@ -137,16 +163,60 @@ export async function aireEntre(arriba: Locator, abajo: Locator): Promise<number
   return Math.round(b.y - (a.y + a.height));
 }
 
+/** Entra con un correo nuevo y llega a Tus datos. */
+export async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'): Promise<Locator> {
+  await visit(page, entrar);
+  await pedirCodigo(page, correoDe(page, nombre));
+  await escribirCodigo(page);
+  const hoja = page.getByRole('dialog');
+  await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  return hoja;
+}
+
+/** Llena Tus datos y sigue. */
+export async function llenarDatos(hoja: Locator) {
+  await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
+  await hoja.getByLabel('Apellido').fill('Solís');
+  await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+  await hoja.getByLabel('Día').fill('14');
+  await hoja.getByLabel('Mes').selectOption('03');
+  await hoja.getByLabel('Año').fill('1995');
+  await hoja.getByRole('button', { name: 'Continuar' }).click();
+  await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
+}
+
+/** Una alumna nueva con sus datos y sin Conócete, ya en la app. Para las pruebas que cambian sus datos (no tocan a Sofía). */
+export async function alumnaLista(page: Page, nombre: string): Promise<string> {
+  const hoja = await cuentaNueva(page, nombre);
+  await llenarDatos(hoja);
+  await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  return correoDe(page, nombre);
+}
+
+/** I10: el aviso de «Listo» de la cuenta, arriba (14 px en celular) y, en computadora, a 6 px y al centro del panel. */
+export async function avisoArriba(page: Page) {
+  const l = await lugarDelAviso(page);
+  expect(l.lado).toBe('arriba');
+  if (esComputadora(page)) {
+    expect(l.top).toBe(6);
+    expect(Math.abs(l.centro - l.panel)).toBeLessThanOrEqual(1);
+  } else {
+    expect(l.top).toBe(14);
+  }
+}
+
 /** Las alumnas del 2d (scripts/e2e-prepare.ts, tareas 12 y 17). Su sesión la guarda mis-clases.alumna.setup.ts. */
 export const auth2d = (nombre: string) => `tests/e2e/.auth/2d-${nombre}.json`;
 /** Una por ancho (`<nombre>-cel` y `<nombre>-compu`). */
-const POR_ANCHO_2D = ['misclases', 'cambia', 'ocupa', 'cambiasigue', 'meta-seguir', 'meta-cerrar', 'meta-escape', 'meta-camino', 'congela'];
+const POR_ANCHO_2D = ['misclases', 'cambia', 'ocupa', 'cambiasigue', 'meta-seguir', 'meta-cerrar', 'meta-escape', 'meta-camino', 'congela', 'avisos'];
 /** Una sola, para los dos anchos. */
 const UNA_2D: string[] = [
   'cambiafuera',
   'camino',
   'meta-afuera-compu',
   'congela-pausa',
+  'congela-lejos',
   'congela-revision',
   'congela-aceptada',
   'congela-nosepudo',
@@ -154,6 +224,7 @@ const UNA_2D: string[] = [
   'congela-fila',
   'congela-vence',
   'congela-dos',
+  'quita-dos',
 ];
 export const CORREOS_2D: Record<string, string> = Object.fromEntries([
   ...POR_ANCHO_2D.flatMap((n) => ['cel', 'compu'].map((a) => [auth2d(`${n}-${a}`), `${n}-${a}@prueba.mx`])),

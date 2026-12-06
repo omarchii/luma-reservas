@@ -1,4 +1,4 @@
-import { addDays, dayMonth, studioTime, timeLabel, weekdayOf } from './time';
+import { addDays, dayMonth, laOLas, studioTime, timeLabel, weekdayOf } from './time';
 
 export type NoticeKind =
   | 'reserva_hecha'
@@ -22,12 +22,14 @@ export type ClassLabel = { when: string; time: string; coach: string };
 
 const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
+/** «las 8:00 AM», pero «la 1:15 PM» y «la 1:15 AM» (`laOLas`). `time` es la hora de Cancún, «13:15». */
+const laHora = (time: string) => `${laOLas(time)} ${timeLabel(time)}`;
+
 /**
- * «jueves 3 a las 8:00 AM» (a la 1, «a la 1:00 PM», como `laOLas` de `src/lib/alumna/fechas.ts`). Sin el mes: una
- * clase que canceló tarde es de las próximas horas. `time` es la hora de Cancún, «08:00».
+ * «jueves 3 a las 8:00 AM», «a la 1:00 PM». Sin el mes: una clase que canceló tarde es de las próximas horas. `time` es
+ * la hora de Cancún, «08:00».
  */
-const laOLas = (time: string) => (time.startsWith('13:') || time.startsWith('01:') ? 'la' : 'las');
-const diaYHora = (date: string, time: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))} a ${laOLas(time)} ${timeLabel(time)}`;
+const diaYHora = (date: string, time: string) => `${DIAS[weekdayOf(date)]} ${Number(date.slice(8))} a ${laHora(time)}`;
 
 /** La clave del aviso «Se acabó el tiempo» de una fila de espera. El 2e-espera la busca para saber que se le acabó el tiempo. */
 export const tiempoKey = (entryId: string) => `tiempo:${entryId}`;
@@ -60,13 +62,12 @@ export const notices = {
   }),
   /**
    * La oferta de la lista de espera. Dice hasta qué hora puede tomarla: si lee el aviso tarde, ya sabe que se le pasó
-   * (lectura 18 del plan del 2e). «Se acabó el tiempo» sigue solo en la app.
+   * (lectura 18 del plan del 2e). «Se acabó el tiempo» sigue solo en la app. A la 1, «hasta la 1:15 PM» (`laOLas`).
    */
   lugarLiberado: (entryId: string, classId: string, c: ClassLabel, expiresAt: Date, offeredAt: Date): Notice => ({
     kind: 'lugar_liberado',
     title: 'Se liberó tu lugar',
-    // «hasta la 1:10 PM» (casos de Fable del 2e-espera, ROMPE 2).
-    body: `${c.when} con ${c.coach}. Tienes hasta ${laOLas(studioTime(expiresAt))} ${timeLabel(studioTime(expiresAt))} para tomarlo.`,
+    body: `${c.when} con ${c.coach}. Tienes hasta ${laHora(studioTime(expiresAt))} para tomarlo.`,
     href: `/clase/${classId}`,
     // Con la hora en que se ofreció (`offeredAt`): si vuelve a esperar (G18) y se le ofrece otro lugar, ese aviso también
     // sale, aunque las dos ofertas venzan a la misma hora (la de la clase). `vigencia.ts` y `canales.ts` leen la fila con

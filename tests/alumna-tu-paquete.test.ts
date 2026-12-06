@@ -119,6 +119,33 @@ describe('tu paquete en el boleto', () => {
     expect(ids(v)).toEqual(['movimientos']);
   });
 
+  it('por vencer con otro en fila: sin «vence en N días» en tierra, la fecha de siempre, como Mis clases (decidido el 2026-12-05)', () => {
+    const fila = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2026-12-06', expiresOn: '2027-01-05', followsId: 'p1' });
+    const v = vista([pkg({ balance: 2, expiresOn: '2026-12-05' }), fila], [], [['p2', 'Paquete 12 clases']]);
+    expect(v).toMatchObject({ big: 2, sub: 'de 8 · vence 5 dic', acento: null, despues: 'Después: Paquete 12 clases' });
+    // El menú suma las dos, sin tierra.
+    expect(saldoCardTexto(v, false)).toMatchObject({ big: 14, sub: 'en 2 paquetes', acento: null });
+  });
+
+  it('dos a la vez y otro en fila: también «Después: …», el que sigue (decidido el 2026-12-05)', () => {
+    const fila = pkg({ id: 'p3', classes: 3, balance: 3, startsOn: '2027-01-12', expiresOn: '2027-02-11', followsId: 'p2' });
+    const v = vista([pkg({}), pkg({ id: 'p2', classes: 12, balance: 12, startsOn: HOY, expiresOn: '2027-01-11' }), fila], [], [['p3', 'Paquete 3 clases']]);
+    expect(v).toMatchObject({ big: 19, sub: 'en 2 paquetes', despues: 'Después: Paquete 3 clases', estado: null });
+    // Uno de la fila ya sin clases no se dice.
+    expect(vista([pkg({}), pkg({ id: 'p2', classes: 12, balance: 12, startsOn: HOY, expiresOn: '2027-01-11' }), { ...fila, balance: 0 }], [], [['p3', 'Paquete 3 clases']]).despues).toBeNull();
+  });
+
+  it('dos a la vez, los dos en pausa hoy: como con uno, el número apagado y «En pausa · sigue el…» del que vuelve primero (decidido el 2026-12-05)', () => {
+    const a = enPausa('2026-11-28', '2026-12-04');
+    const b = enPausa('2026-11-30', '2026-12-02', { id: 'p2', classes: 12, balance: 12, startsOn: '2026-11-20', expiresOn: '2027-01-11' });
+    const v = vista([a, b]);
+    expect(v).toMatchObject({ big: 19, titulo: 'clases, en pausa', sub: 'en 2 paquetes', apagado: true, resumen: 'En pausa · sigue el 3 dic' });
+    expect(v.estado).toEqual({ texto: 'En pausa · sigue el 3 dic', detalle: null, href: '/mis-clases' });
+    expect(v.renglones).toHaveLength(2);
+    // Solo uno en pausa: hoy reserva con el otro, nada de pausa.
+    expect(vista([a, pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2026-11-20', expiresOn: '2027-01-11' })])).toMatchObject({ titulo: 'clases te quedan', apagado: false, estado: null });
+  });
+
   it('el de la fila que ya empezó (el de adelante se acabó) es el que usa', () => {
     const usado = pkg({ balance: 0 });
     const fila = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: HOY, expiresOn: '2027-01-29', followsId: 'p1' });
@@ -199,6 +226,15 @@ describe('la tarjeta del saldo del menú sigue al boleto', () => {
   it('con uno en fila y en pausa: el número sumado, apagado, con el copo y «Sigue el»', () => {
     const fila = pkg({ id: 'p2', classes: 12, balance: 12, startsOn: '2027-01-14', expiresOn: '2027-02-27', followsId: 'p1' });
     expect(card([enPausa('2026-11-28', '2026-12-14'), fila])).toEqual({ big: 19, title: 'clases, en pausa', sub: 'Sigue el 15 dic', acento: null, copo: true, apagado: true });
+  });
+
+  it('dos a la vez, todos en pausa hoy: el copo y «Sigue el…», el número sumado y apagado (decidido el 2026-12-05)', () => {
+    const a = enPausa('2026-11-28', '2026-12-04');
+    const b = enPausa('2026-11-30', '2026-12-02', { id: 'p2', classes: 12, balance: 12, startsOn: '2026-11-20', expiresOn: '2027-01-11' });
+    expect(card([a, b])).toEqual({ big: 19, title: 'clases, en pausa', sub: 'Sigue el 3 dic', acento: null, copo: true, apagado: true });
+    const fila = pkg({ id: 'p3', classes: 3, balance: 3, startsOn: '2027-01-12', expiresOn: '2027-02-11', followsId: 'p2' });
+    expect(card([a, b, fila])).toEqual({ big: 22, title: 'clases, en pausa', sub: 'Sigue el 3 dic', acento: null, copo: true, apagado: true });
+    expect(card([a, { ...b, classes: null, balance: 0 }])).toEqual({ big: '∞', title: 'Ilimitado, en pausa', sub: 'Sigue el 3 dic', acento: null, copo: true, apagado: true });
   });
 
   it('con fila detrás de un Ilimitado o de dos a la vez: lo mismo que «varios»', () => {

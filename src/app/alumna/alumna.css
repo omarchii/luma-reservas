@@ -20,12 +20,13 @@
   /* El azul del copo (congelar y pausa): `--l-copo` del diseño. */
   --a-copo: #557a96;
   --a-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  /* Lo que ocupa abajo la barra del celular (components/alumna/dock.tsx): el contenido deja ese espacio. */
+  /* Lo que ocupa abajo la barra del celular (components/alumna/dock.tsx): el contenido deja ese espacio. Sin barra, 0. */
   --a-bottom: 0px;
 }
 
+/* Solo mientras la barra está: Congelar y cambiar de clase van sin ella (`conBarra` en lib/alumna/menu.ts). */
 @media (width < 64rem) {
-  :root:has([data-alumna-shell]) {
+  :root:has([data-alumna-dock]) {
     --a-bottom: calc(76px + env(safe-area-inset-bottom));
     /* Los avisos (sonner) flotan arriba de la barra: usan la misma variable que el panel. */
     --bottom-h: calc(76px + env(safe-area-inset-bottom));
@@ -64,6 +65,19 @@
     transform: translateY(-16px);
   }
 }
+/* Al irse solo (a los 6 s): el de arriba vuelve a subir y el de abajo a bajar, 16 px, mientras se desvanece. */
+@keyframes a-aviso-sube-sale {
+  to {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+@keyframes a-aviso-baja-sale {
+  to {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
 
 /* Las piezas suben al entrar a una pantalla. --i es el orden: cada una 80 ms después. */
 @keyframes a-sube {
@@ -74,6 +88,16 @@
 }
 .a-sube {
   animation: a-sube 0.6s var(--a-ease) calc(var(--i, 0) * 80ms) both;
+}
+
+/* El esqueleto de la cuenta (`.f2-sk` de mas-2f.css). */
+@keyframes a-late {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* Al cambiar de página en computadora el contenido sube. `backwards`: al terminar no queda `transform` (lo `fixed` de dentro no se descoloca). */
@@ -421,6 +445,59 @@
   .a-linea:not([data-visto]) u {
     width: var(--w);
     animation: none;
+  }
+}
+
+/* El esqueleto de la bandeja (`.f2-sk` y `f2-late` de mas-2f.css): late de .45 a 1 en 1.2 s; quieto si se pide menos movimiento. */
+.a-sk {
+  display: block;
+  flex: none;
+  background: rgb(44 44 44 / 0.09);
+  animation: a-late 1.2s ease-in-out infinite alternate;
+}
+@keyframes a-late {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-sk {
+    animation: none;
+  }
+}
+
+/* La bandeja de la campana crece desde ella (`l-crece` de mas-comp.css y `.av-panel.de-fila` de mas-comp2.css). */
+.a-campana-crece {
+  transform-origin: calc(100% - 22px) -20px;
+  animation: a-campana-crece 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes a-campana-crece {
+  from {
+    transform: scale(0.25);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-campana-crece {
+    animation: none;
+  }
+}
+
+/* Tus avisos en celular crece desde la ✕, donde estaba la campana (`.entra .ln.av-crece .avc-p` de mas-comp.css: `l-crece`,
+   .5 s). El dibujo pone el origen en `calc(100% - 46px) -30px` de su `.pag` (24 px a los lados, la campana en la
+   cabecera); aquí el bloque empieza 44 px abajo del centro de la ✕ y termina 20 px a su derecha. La cabecera no crece.
+   `backwards`, como `.a-pagina`: al terminar no queda `transform` (lo `fixed` de dentro no se descoloca). */
+@media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  .a-avisos-crece {
+    transform-origin: calc(100% - 20px) -44px;
+    animation: a-campana-crece 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
 }
 

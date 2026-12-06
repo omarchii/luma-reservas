@@ -243,6 +243,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const paso1 = new URL(page.url()).pathname;
       const reserva = paso1.split('/').pop()!;
       await foto(page, 'cambiar-horario');
+      if (!esComputadora(page)) await page.screenshot({ path: 'fidelidad/alumna/celular/2d-cambiar-horario-vista.png' });
       const panel = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu nueva clase' }) : page.getByRole('dialog');
       const boton = panel.getByRole('button', { name: /^Cambiar a esta clase · lugar \d+$/ });
 
@@ -321,15 +322,23 @@ for (const [proyecto, ancho] of ANCHOS) {
       const c: { desde: string; hasta: string; tope: string } = JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).congelar;
       const page = await como(browser, info, `congela-${ancho}@prueba.mx`);
       const dia = (nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
-      // En celular, la captura de toda la página deja la barra de abajo encima del resumen: otra, al final de la página.
+      // En celular el resumen y el botón van fijos abajo (2026-12-05): además de la página entera, lo que se ve sin bajar
+      // (`-vista`) y al final de la página (`-abajo`).
       const abajo = async (nombre: string) => {
         if (esComputadora(page)) return;
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
         await page.waitForTimeout(400);
         await page.screenshot({ path: `fidelidad/alumna/celular/2d-${nombre}-abajo.png` });
       };
+      const vista = async (nombre: string) => {
+        if (esComputadora(page)) return;
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: `fidelidad/alumna/celular/2d-${nombre}-vista.png` });
+      };
       await visit(page, '/congelar');
       await foto(page, 'congelar');
+      await vista('congelar');
       await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
       await dia(c.desde).click();
       await foto(page, 'congelar-primero');
@@ -340,6 +349,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await dia(c.hasta).click();
       await foto(page, 'congelar-listo');
       await abajo('congelar-listo');
+      await vista('congelar-listo');
       let soltar = () => {};
       const espera = new Promise<void>((r) => (soltar = r));
       await page.route('**/congelar*', async (route) => {
@@ -367,6 +377,11 @@ for (const [proyecto, ancho] of ANCHOS) {
       await page.getByRole('button', { name: 'Retirar solicitud' }).click();
       await expect(page.locator('[data-aviso]')).toBeVisible();
       await foto(page, 'congelar-retirada');
+      await vista('congelar-retirada');
+      // Al tocar un día el aviso se cierra y el resumen queda a la vista (revisión del 2026-12-05, I1).
+      await dia(c.desde).click();
+      await expect(page.locator('[data-aviso]')).toHaveCount(0);
+      await vista('congelar-retirada-toca');
       await page.close();
 
       const fila = JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).filaPaquete as string;
@@ -391,6 +406,35 @@ for (const [proyecto, ancho] of ANCHOS) {
         }
         await p.close();
       }
+    });
+
+    // Decisiones del usuario del 2026-12-05: el boleto de Paquetes (y Mis clases) con dos a la vez y otro en fila, con los
+    // dos en pausa hoy y por vencer con otro en fila; Mis clases en pausa y sin clases («Puedes reservar desde…»).
+    test('Decisiones del 2026-12-05: el boleto con varios, en pausa y por vencer con fila; Mis clases en pausa sin clases', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Otro ancho');
+      for (const [correo, nombre] of [
+        ['cap2d-dosfila@prueba.mx', 'dosfila'],
+        ['cap2d-dospausa@prueba.mx', 'dospausa'],
+        [`cambiasigue-${ancho}@prueba.mx`, 'vence-fila'],
+      ]) {
+        const page = await como(browser, info, correo);
+        await visit(page, '/paquetes');
+        await foto(page, `paquetes-${nombre}`);
+        await visit(page, '/mis-clases');
+        await foto(page, `mis-clases-${nombre}`);
+        await page.close();
+      }
+      const page = await como(browser, info, 'congela-pausa@prueba.mx');
+      await visit(page, '/mis-clases');
+      await expect(page.getByText(/^No tienes clases reservadas\. Puedes reservar desde /).filter({ visible: true })).toBeVisible();
+      await foto(page, 'mis-clases-pausa-sin-clases');
+      await page.close();
+      // Más allá de los días abiertos: sin «Ver el horario» ni «Reservar otra clase» (I2, opción a, 2026-12-05).
+      const lejos = await como(browser, info, 'congela-lejos@prueba.mx');
+      await visit(lejos, '/mis-clases');
+      await expect(lejos.getByText(/^No tienes clases reservadas\. Puedes reservar desde /).filter({ visible: true })).toBeVisible();
+      await foto(lejos, 'mis-clases-pausa-lejos');
+      await lejos.close();
     });
 
     // Tarea 15: Tu camino con 27 clases (`camino`), con una, sin ninguna y con 112; Todas mis clases antes y después de

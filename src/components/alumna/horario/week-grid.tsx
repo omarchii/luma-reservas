@@ -61,6 +61,7 @@ function Celda({
   coach,
   href,
   selected,
+  verbo,
   lista,
 }: {
   col: SemanaCol;
@@ -69,6 +70,7 @@ function Celda({
   coach: string | null;
   href: (id: string) => string;
   selected: boolean;
+  verbo: string;
   lista: boolean;
 }) {
   if (!c || !col.dia) return <span aria-hidden className="h-11" />;
@@ -133,7 +135,7 @@ function Celda({
     return (
       <Link
         href={href(c.id)}
-        aria-label={`${nombre}, ${c.label.toLowerCase()}. Reservar`}
+        aria-label={`${nombre}, ${c.label.toLowerCase()}. ${verbo}`}
         className={cn(
           CELDA,
           'bg-background outline-none transition-colors duration-300 hover:bg-[color-mix(in_srgb,var(--em)_16%,var(--background))] lg:hover:bg-ink lg:hover:text-background focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
@@ -182,13 +184,15 @@ type Props = {
   coach: string | null;
   href: (classId: string) => string;
   selectedId?: string;
+  /** Lo que dice cada clase que se puede tocar: «Reservar», o «Elegir» al cambiar de clase (2026-12-05). */
+  verbo?: string;
   abreDias: number;
   /** La clase llena se toca y abre su lista de espera, con las marcas de su lista (2e-espera). */
   lista: boolean;
 };
 
 /** Una semana del cuadro (`cuadroCel` y `cuadroPc` de mas-2c.js): días arriba, la coach de cada turno y las horas a un lado. */
-export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias, lista }: Props) {
+export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Reservar', abreDias, lista }: Props) {
   const { cols } = semana;
   const byId = new Map(coaches.map((c) => [c.id, c]));
   const style = { '--n': cols.length } as CSSProperties;
@@ -237,7 +241,7 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias, l
                 <HoraCelda time={time} />
                 {cols.map((d) => {
                   const c = d.dia?.classes.find((x) => x.time === time);
-                  return <Celda key={d.date} col={d} c={c} quien={c ? byId.get(c.coachId) : undefined} coach={coach} href={href} selected={!!c && c.id === selectedId} lista={lista} />;
+                  return <Celda key={d.date} col={d} c={c} quien={c ? byId.get(c.coachId) : undefined} coach={coach} href={href} selected={!!c && c.id === selectedId} verbo={verbo} lista={lista} />;
                 })}
               </Fragment>
             ))}

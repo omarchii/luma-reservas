@@ -1,8 +1,9 @@
 import { ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
+import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { ET } from '@/components/alumna/et';
-import { Marca } from '@/components/alumna/marca';
 import { PaqueteFichas } from '@/components/alumna/cuenta/fichas';
 import { MosaicoMenu } from '@/components/alumna/cuenta/mosaico';
 import { TarjetaCelular } from '@/components/alumna/cuenta/tarjeta-celular';
@@ -18,6 +19,12 @@ import { displayPhone } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Tu cuenta' };
+
+/**
+ * Un renglón que no sale con la app instalada (`soloSinInstalar`). Si era el primero de su tarjeta, el que sigue pierde
+ * su línea de arriba (si no, la tarjeta empezaría con una línea).
+ */
+const SOLO_SIN_INSTALAR = '[@media(display-mode:standalone)]:hidden [@media(display-mode:standalone)]:first:[&+*]:border-t-0';
 
 /**
  * Tu cuenta. En celular, una lista: tu nombre, tu paquete con sus fichas, el menú por grupos y «Cerrar sesión».
@@ -45,11 +52,15 @@ export default async function CuentaPage() {
 
   return (
     <AppColumns>
-      <Marca className="lg:hidden" />
-      {/* En celular el título es el nombre de abajo: el h1 queda solo para el lector de pantalla. */}
-      <header className="contents lg:flex lg:flex-col lg:gap-1.5">
-        <p className={cn(ET, 'hidden lg:block')}>Hola, {alumna.name}</p>
-        <h1 className="sr-only font-heading leading-[1.1] tracking-[-0.025em] lg:not-sr-only lg:text-[40px]">Tu cuenta</h1>
+      <CabeceraCel />
+      {/* En celular el título es el nombre de abajo: el h1 queda solo para el lector de pantalla. En computadora, el
+          renglón del título con la campana al final (`ponCamp` del diseño). */}
+      <header className="contents lg:flex lg:flex-row lg:items-end lg:justify-between lg:gap-4">
+        <div className="contents lg:flex lg:flex-col lg:gap-1.5">
+          <p className={cn(ET, 'hidden lg:block')}>Hola, {alumna.name}</p>
+          <h1 className="sr-only font-heading leading-[1.1] tracking-[-0.025em] lg:not-sr-only lg:text-[40px]">Tu cuenta</h1>
+        </div>
+        <CampanaPc />
       </header>
 
       {/* Todo lo de abajo va junto: 22 px entre partes en celular (26 hasta «Cerrar sesión») y 16 en computadora. */}
@@ -83,7 +94,7 @@ export default async function CuentaPage() {
             </h2>
             <div className="overflow-hidden rounded-[24px] bg-(--a-card) shadow-(--a-card-shadow)">
               {group.items.map((item) => (
-                <Link key={item.id} href={item.href} className="flex min-h-16 items-center gap-3.5 px-4 py-3 outline-none not-first:border-t not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background">
+                <Link key={item.id} href={item.href} className={cn('flex min-h-16 items-center gap-3.5 px-4 py-3 outline-none not-first:border-t not-first:border-(--a-hair) hover:bg-background focus-visible:bg-background', item.soloSinInstalar && SOLO_SIN_INSTALAR)}>
                   <item.icon aria-hidden className="size-[22px] shrink-0" strokeWidth={1.6} />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{item.title}</span>

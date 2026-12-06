@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, reformer } from '@/db/schema';
 import { ClassFullError, PlaceTakenError, loadPackages, usedThatDay } from '@/lib/booking/core';
-import { cancelKind, fueraDelPaquete } from '@/lib/booking/decide';
+import { cancelKind, faltanMenos, fueraDelPaquete } from '@/lib/booking/decide';
 import { fechasEnFila, paquetesAlSoltar } from '@/lib/booking/fila';
 import { moveBooking, type MoveResult } from '@/lib/booking/move';
 import { getBookingRules } from '@/lib/booking/rules';
@@ -39,7 +39,7 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
   const desde = { classId: row.classId, date: row.date, time: studioTime(row.startsAt), reformer: row.reformer };
   const kind = cancelKind(row.startsAt, now, rules);
   if (kind !== 'a_tiempo') {
-    const cerrado = kind === 'ya_empezo' ? 'Esta clase ya empezó.' : `Faltan menos de ${rules.cancelarHoras} horas para tu clase, así que ya no se puede cambiar.`;
+    const cerrado = kind === 'ya_empezo' ? 'Esta clase ya empezó.' : `${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`;
     return { bookingId, desde, cerrado, fechas: [], fuera: {}, fueraOtra: '' };
   }
   const packages = await loadPackages(db, studentId);

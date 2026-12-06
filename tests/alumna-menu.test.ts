@@ -1,6 +1,6 @@
 import { Bell, User } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_NAV, MAIN_NAV, NAV, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
+import { ACCOUNT_NAV, MAIN_NAV, MENU, NAV, conBarra, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
 
 const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
 
@@ -38,12 +38,29 @@ describe('la barra principal', () => {
     expect(on).toEqual([href]);
   });
 
+  it('Congelar y cambiar de clase van sin la barra de abajo; lo demás, con ella (2026-12-05)', () => {
+    for (const p of ['/congelar', '/mis-clases/cambiar/8f0c', '/mis-clases/cambiar/8f0c/9a1d']) expect(conBarra(p), p).toBe(false);
+    for (const p of ['/', '/clase/8f0c', '/mis-clases', '/mis-clases/camino', '/paquetes', '/cuenta', '/congelarla', '/mis-clases/cambiarla']) expect(conBarra(p), p).toBe(true);
+  });
+
   it('una dirección parecida no enciende nada', () => {
     expect([...NAV, ACCOUNT_NAV].filter((item) => isCurrent('/paquetes-de-regalo', item))).toEqual([]);
   });
 });
 
 describe('el menú de la cuenta', () => {
+  it('trae Términos y privacidad, también en computadora (tarea 14)', () => {
+    expect(MENU.find((i) => i.id === 'politicas')).toMatchObject({ group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Los mismos de la web', order: 30 });
+    expect(desktopMenu().map((i) => i.id)).toContain('politicas');
+  });
+
+  it('trae «Pon LÜMA en tu inicio», solo en celular (tarea 15)', () => {
+    expect(MENU.find((i) => i.id === 'instalar')).toMatchObject({ group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Para abrirla de un toque y recibir avisos', order: 10, desktop: false, soloSinInstalar: true });
+    expect(desktopMenu().map((i) => i.id)).not.toContain('instalar');
+    // Escríbenos (tarea 13) no entra en esta tanda; cuando entre, con `order: 20`, queda en medio (lo dice su Step 4).
+    expect(menuGroups().find((g) => g.id === 'ayuda')?.items.map((i) => i.id)).toEqual(['instalar', 'politicas']);
+  });
+
   const items = [row('pol', 'ayuda', 20), row('avisos', 'tu', 30), row('datos', 'tu', 10), row('pagos', 'compras', 10), row('instalar', 'ayuda', 10, false)];
 
   it('en celular va en sus grupos, en orden, y sin los que están vacíos', () => {

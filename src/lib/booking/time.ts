@@ -69,6 +69,12 @@ export function timeLabel(time: string): string {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+/**
+ * «a las 8:00 AM», pero «a la 1:00 PM»: el artículo de una hora («13:00», «01:15»). Va con `timeLabel` y vale para
+ * pantallas, avisos, correo y push (`src/lib/alumna/fechas.ts` lo vuelve a exportar).
+ */
+export const laOLas = (time: string) => (time.startsWith('13:') || time.startsWith('01:') ? 'la' : 'las');
+
 /** "2026-11-23" → "Lun 23 nov". */
 export function dayLabelShort(date: string): string {
   const [, m, d] = date.split('-').map(Number);

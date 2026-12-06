@@ -74,10 +74,11 @@ function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: 
 
 /**
  * Una clase. Celular: su tarjeta (`.cl`) con la foto, la hora, «con Mary Tere» y su estado a la derecha.
- * Computadora: un renglón (`.pc-f`) con la hora, la foto, la coach con su estado y «Reservar». Es el mismo
+ * Computadora: un renglón (`.pc-f`) con la hora, la foto, la coach con su estado y «Reservar» (`verbo`: «Elegir» al
+ * cambiar de clase, decidido por el usuario el 2026-12-05; la elegida dice «Elegida»). Es el mismo
  * marcado: en computadora el bloque de la hora se deshace (`lg:contents`) y sus piezas quedan en fila.
  */
-function ClaseRow({ c, coach, href, selected, dimmed, lista }: { c: ClassView; coach: CoachView; href: string; selected: boolean; dimmed: boolean; lista: boolean }) {
+function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: ClassView; coach: CoachView; href: string; selected: boolean; dimmed: boolean; verbo: string; lista: boolean }) {
   // G1: con cuenta, la clase llena se toca y abre su lista (la de su lista también). Las de otra coach no (`dimmed`).
   const conLista = lista && c.state === 'llena' && !dimmed;
   const reservable = ((c.state === 'libre' || c.state === 'ultimo') && !dimmed) || conLista;
@@ -111,7 +112,7 @@ function ClaseRow({ c, coach, href, selected, dimmed, lista }: { c: ClassView; c
         )
       ) : reservable ? (
         <span aria-hidden className={cn(aButton({ variant: selected ? 'primary' : 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex')}>
-          {selected ? 'Elegida' : 'Reservar'}
+          {selected ? 'Elegida' : verbo}
         </span>
       ) : null}
     </>
@@ -124,7 +125,7 @@ function ClaseRow({ c, coach, href, selected, dimmed, lista }: { c: ClassView; c
     selected && 'lg:-mx-3 lg:rounded-[16px] lg:border-transparent lg:px-3 lg:shadow-[inset_0_0_0_1.5px_var(--ink)] lg:[&+*]:border-transparent',
   );
   if (!reservable) return <div className={cls}>{body}</div>;
-  const voz = conLista ? vozLlena(c.lista) : `${c.label}. Reservar`;
+  const voz = conLista ? vozLlena(c.lista) : `${c.label}. ${verbo}`;
   return (
     <Link
       href={href}
@@ -142,6 +143,8 @@ type Props = {
   coach: string | null;
   href: (classId: string) => string;
   selectedId?: string;
+  /** «Reservar», o «Elegir» al cambiar de clase (2026-12-05). */
+  verbo?: string;
   /** Quita el filtro de coach. */
   onVerTodas: () => void;
   /** La clase llena se toca y abre su lista de espera, con las marcas de su lista (2e-espera). */
@@ -153,7 +156,7 @@ type Props = {
  * con «Ver todas» a la altura del primer turno; en computadora las demás se atenúan. Un turno que ya pasó completo es un
  * renglón (tarea 23); en celular se cuenta con las que se ven.
  */
-export function DayList({ day, coaches, coach, href, selectedId, onVerTodas, lista }: Props) {
+export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reservar', onVerTodas, lista }: Props) {
   const byId = new Map(coaches.map((c) => [c.id, c]));
   const suyas = (classes: ClassView[]) => (coach ? classes.filter((c) => c.coachId === coach || c.state === 'mia') : classes);
   const turnos = (['manana', 'tarde'] as const).map((t) => ({ t, classes: day.classes.filter((c) => c.turno === t) })).filter((x) => x.classes.length > 0);
@@ -194,7 +197,7 @@ export function DayList({ day, coaches, coach, href, selectedId, onVerTodas, lis
                 {classes.map((c) => {
                   const q = byId.get(c.coachId);
                   if (!q) return null;
-                  return <ClaseRow key={c.id} c={c} coach={q} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} lista={lista} />;
+                  return <ClaseRow key={c.id} c={c} coach={q} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} verbo={verbo} lista={lista} />;
                 })}
               </div>
             )}

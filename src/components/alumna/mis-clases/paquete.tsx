@@ -23,11 +23,14 @@ import { cn } from '@/lib/utils';
 type ConSolicitud = Extract<PausaAccion, { requestId: string }>;
 
 /** «Retirar solicitud» y «Entendido»: lo que corre en la tarjeta. Al terminar, `refresh()` de la acción la repinta. */
-function usePausaAcciones(onAviso: (texto: string) => void) {
+function usePausaAcciones(onAviso: (texto: string | null) => void) {
   const [pendiente, setPendiente] = useState<ConSolicitud['id'] | null>(null);
   const [falla, setFalla] = useState<{ id: ConSolicitud['id']; mensaje: string | null } | null>(null);
   const [, startTransition] = useTransition();
   function correr(a: ConSolicitud) {
+    // Se quita el «listo» de antes: si esta falla, no se queda abajo diciendo que todo salió bien (caso 28 de Fable del
+    // 2f, repetido en Mis clases el 2026-12-05).
+    onAviso(null);
     setFalla(null);
     setPendiente(a.id);
     startTransition(async () => {
@@ -195,7 +198,7 @@ function AccionCelular({ a, v, acc }: { a: PausaAccion; v: PaqueteVista; acc: Ac
  * redondo de 44 px; «Vence en 2 días» y «Ver paquetes» en su renglón; abajo, el estado de la pausa (centrado, con sus
  * acciones) y la fila.
  */
-export function PaqueteCelular({ v, onAviso }: { v: PaqueteVista; onAviso: (texto: string) => void }) {
+export function PaqueteCelular({ v, onAviso }: { v: PaqueteVista; /** Con `null`, quita el aviso que haya. */ onAviso: (texto: string | null) => void }) {
   const acc = usePausaAcciones(onAviso);
   return (
     <section aria-label="Tu paquete" className="flex flex-col gap-3.5 rounded-[24px] border border-transparent bg-(--a-card) p-4 text-left shadow-(--a-card-shadow)">
@@ -285,7 +288,7 @@ function AccionPie({ a, v, acc }: { a: PausaAccion; v: PaqueteVista; acc: Acc })
  * la pausa y la fila; abajo, un pie de botones como el del boleto de Paquetes («Ver paquetes», las de la pausa y
  * «Congelar»). Va sin su título: «Tu paquete» lo pone la pantalla.
  */
-export function PaqueteColumna({ v, onAviso }: { v: PaqueteVista; onAviso: (texto: string) => void }) {
+export function PaqueteColumna({ v, onAviso }: { v: PaqueteVista; /** Con `null`, quita el aviso que haya. */ onAviso: (texto: string | null) => void }) {
   const acc = usePausaAcciones(onAviso);
   const hayPie = v.verPaquetes || v.acciones.length > 0 || v.congelar;
   return (

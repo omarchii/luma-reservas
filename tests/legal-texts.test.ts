@@ -23,7 +23,19 @@ describe('los textos legales de arranque', () => {
       'Información que Recopilamos', 'Uso de la Información', 'Protección de Datos', 'Compartir Información', 'Tus Derechos', 'Cookies', 'Contacto',
     ]);
     expect(DEFAULT_LEGAL_TEXTS.terminos.actualizado).toBe('2026-10-31');
-    expect(DEFAULT_LEGAL_TEXTS.privacidad.actualizado).toBe('2026-02-14');
+    // Privacidad cambió el 2026-12-05: lo de las copias de seguridad (abajo).
+    expect(DEFAULT_LEGAL_TEXTS.privacidad.actualizado).toBe('2026-12-05');
+  });
+
+  it('Privacidad dice que lo de salud que se borra puede quedar un tiempo en las copias de seguridad, sin plazo', () => {
+    const proteccion = DEFAULT_LEGAL_TEXTS.privacidad.secciones.find((s) => s.titulo === 'Protección de Datos')!;
+    const texto = proteccion.bloques.map((b) => (b.tipo === 'parrafo' ? b.texto : '')).join(' ');
+    expect(texto).toContain('Si borras tus datos de salud, los quitamos de la app al momento');
+    expect(texto).toContain('copias de seguridad');
+    expect(texto).not.toMatch(/\d+\s*días/);
+    // Cambió Privacidad, así que cambia su versión; el permiso de salud sigue igual (no se le vuelve a pedir a nadie).
+    expect(TERMS_VERSION).toBe('2026-12');
+    expect(HEALTH_CONSENT_VERSION).toBe('2026-12');
   });
 
   it('no traen datos de contacto: los pone la página desde Datos del estudio', () => {

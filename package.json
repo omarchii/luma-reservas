@@ -24,6 +24,7 @@
     "reservas:cargar": "tsx scripts/reservas-cargar.ts",
     "reservas:paquete": "tsx scripts/reservas-paquete.ts",
     "avisos:llaves": "tsx scripts/avisos-llaves.ts",
+    "avisos:badge": "tsx scripts/hacer-badge.ts",
     "fotos:probar-r2": "tsx scripts/probar-r2.ts",
     "e2e:server": "tsx scripts/e2e-prepare.ts && node scripts/e2e-next.cjs",
     "fidelidad": "tsx scripts/fidelidad-vista-previa.ts"
@@ -77,6 +78,7 @@
     "embedded-postgres": "17.11.0-beta.19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "jsqr": "1.4.0",
     "pixelmatch": "7.1.0",
     "pngjs": "7.0.0",
     "tailwindcss": "4.3.3",

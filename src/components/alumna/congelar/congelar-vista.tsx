@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { AvisoListo } from '@/components/alumna/aviso-listo';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/cabecera';
 import { Copo } from '@/components/alumna/copo';
 import { ET } from '@/components/alumna/et';
@@ -15,7 +16,7 @@ import { PausaForm } from './pausa-form';
 /*
  * Congela tu paquete (`PINTA.cong`, una sola página): el formulario o el estado de su pausa. En celular, la cabecera
  * con el círculo para regresar y 16 px entre piezas (`.pag`); en computadora, sin columna, «Mis clases · Congelar»
- * arriba, 24 px entre piezas (`.pc-main`) y el copo en un círculo blanco de 64 px a la derecha del título (`.d2-cpt`).
+ * arriba, 24 px entre piezas (`.pc-main`), la campana sola en su renglón (`.pc-top`) y el copo en un círculo blanco de 64 px a la derecha del título (`.d2-cpt`).
  */
 export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable | null; today: string; pausaDiasMax: number }) {
   /** Recién mandada: «Solicitud enviada.» en lugar de «en revisión». */
@@ -30,6 +31,11 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
       <CabeceraCelular href="/mis-clases" label="Regresar a Mis clases" />
+      {/* Computadora: la campana sola, arriba en la orilla derecha de la página y fuera de los 920 px (`.ln.pc .pc-top`
+          de mas-comp2.css: `margin:-24px 0 -20px`), en el mismo lugar con el formulario y con los estados. */}
+      <div className="-mt-6 -mb-5 hidden justify-end lg:flex">
+        <CampanaPc />
+      </div>
       {p && conFormulario ? (
         <>
           <div className="flex items-center justify-between gap-6 lg:max-w-[920px]">
@@ -43,14 +49,18 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
               </h1>
               <p className="hidden text-(--a-txt2) lg:block">{paqueteLinea(p)}</p>
             </div>
+            {/* El copo solo, al final de los 920 px y centrado con el título (`.d2-cong .pc-tit` y `.d2-cpt`). */}
             <span aria-hidden className="hidden size-16 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow) lg:grid">
               <Copo className="size-[30px] text-(--a-copo)" strokeWidth={1.4} />
             </span>
           </div>
-          <PausaForm p={p} today={today} pausaDiasMax={pausaDiasMax} onEnviando={setEnviada} />
+          {/* Al tocar un motivo o un día se cierra el aviso de «Retiraste tu solicitud…»: en celular tapa el resumen fijo
+              abajo, que cambia mientras elige (revisión del 2026-12-05, I1). */}
+          <PausaForm p={p} today={today} pausaDiasMax={pausaDiasMax} onEnviando={setEnviada} onTocar={() => setRetirada(0)} />
         </>
       ) : (
         <>
+          {/* Computadora: «Mis clases · Congelar». */}
           <EtConLiga href="/mis-clases" liga="Mis clases" className="hidden lg:block">
             Congelar
           </EtConLiga>

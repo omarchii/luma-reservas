@@ -21,8 +21,8 @@ export function birthdayLabel(iso: string): string {
   return `${d} de ${MESES[m - 1]}`;
 }
 
-/** «a las 8:00 AM», pero «a la 1:00 PM»: el artículo de una hora («13:00»). */
-export const laOLas = (time: string) => (time.startsWith('13:') || time.startsWith('01:') ? 'la' : 'las');
+/** «a las 8:00 AM», pero «a la 1:00 PM»: vive junto a `timeLabel` para que los avisos usen la misma. */
+export { laOLas } from '@/lib/booking/time';
 
 /** Lo mismo con la hora ya escrita («1:10 PM» → «la»; «9:30 AM» → «las»). */
 export const laOLasEtiqueta = (label: string) => (label.startsWith('1:') ? 'la' : 'las');

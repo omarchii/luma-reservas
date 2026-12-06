@@ -1,0 +1,123 @@
+'use client';
+
+import { Check, Info } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { saveHealthAction } from '@/app/alumna/_acciones/salud';
+import { AButton } from '@/components/alumna/button';
+import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
+import { ConoceteForm, type ConoceteData } from '@/components/alumna/conocete-form';
+import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
+import { SALUD_TEXTOS, type SaludVista } from '@/lib/alumna/mis-datos';
+import { GENERIC_ERROR } from '@/lib/messages';
+import { cn } from '@/lib/utils';
+
+type Props = {
+  salud: SaludVista;
+  /**
+   * Solo en la ventana de computadora: el pie («Guardar» y «Borrar mis datos de salud») va con `sticky` y se queda
+   * pegado abajo si no cabe todo (`.ln.pc .hoja>.pie`). En la página de celular el pie va en su lugar, sin `sticky`.
+   */
+  enVentana?: boolean;
+  /** El marco del formulario: la tarjeta en la página de celular (`.f2-sft`), el aire de `.f2-sv .f2-sf` en la ventana. */
+  cuerpoClassName?: string;
+  onGuardada: () => void;
+  onBorrar: () => void;
+};
+
+/** `.f2-pe`: 14 px en gris, el ícono de 16 y 8 px entre los dos. */
+const FECHA = 'flex items-center gap-2 text-sm leading-[1.45] text-(--a-txt2)';
+
+/**
+ * Tu salud (pantalla C, `saludForm`): la fecha del permiso o la del borrado, los campos de Conócete con lo guardado
+ * y la casilla sin marcar, «Guardar» y, si tiene datos con permiso, «Borrar mis datos de salud». Nada de lo escrito
+ * va a la consola (src/lib/alumna/health.ts).
+ */
+export function TuSaludForm({ salud, enVentana = false, cuerpoClassName, onGuardada, onBorrar }: Props) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ field?: string; message: string; offline?: boolean } | null>(null);
+  const pie = useRef<HTMLDivElement>(null);
+
+  // C1 (comparación del 2f): el error de un campo (sobre todo el de la casilla, el último) puede salir debajo del pie
+  // fijo de la ventana. Cada vez que sale uno, se baja hasta que se ve entero sobre el pie, con 16 px de aire; en la
+  // página de celular, sobre la barra de abajo (--a-bottom). Si ya se ve, no se mueve nada (`nearest`).
+  useEffect(() => {
+    if (!error?.field || !pie.current) return;
+    const aviso = pie.current.parentElement?.querySelector<HTMLElement>('form#tu-salud [role="alert"]');
+    if (!aviso) return;
+    if (enVentana) {
+      // Lo que tapa el pie, medido desde abajo de lo que se ve de la ventana (el pie va con `sticky`).
+      const ventana = pie.current.closest<HTMLElement>('[role="dialog"]');
+      const abajo = ventana ? ventana.getBoundingClientRect().top + ventana.clientTop + ventana.clientHeight : window.innerHeight;
+      aviso.style.scrollMarginBottom = `${Math.max(0, abajo - pie.current.getBoundingClientRect().top) + 16}px`;
+    } else {
+      aviso.style.scrollMarginBottom = 'calc(var(--a-bottom) + 16px)';
+    }
+    const quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    aviso.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' });
+  }, [error, enVentana]);
+
+  async function guardar(data: ConoceteData) {
+    if (busy) return;
+    // Sin la casilla no se manda nada: el texto es el del dibujo (Conócete sigue con el del servidor).
+    if (!data.consent) {
+      setError({ field: 'consent', message: SALUD_TEXTOS.sinPermiso });
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const result = await saveHealthAction(data).catch(() => null);
+    setBusy(false);
+    if (!result) return setError({ message: ALUMNA_NETWORK_ERROR, offline: true });
+    // Sin campo: el error genérico del servidor pasa a «No pudimos guardar…» (el texto del dibujo); los demás (la
+    // sesión se cerró, la cuenta no está…) se dicen tal cual, para que no lo intente otra vez sin remedio (M4).
+    if (!result.ok) return setError(result.field ? { field: result.field, message: result.message } : { message: result.message === GENERIC_ERROR ? SALUD_TEXTOS.noGuardo : result.message });
+    onGuardada();
+  }
+
+  // Solo los errores de un campo van al formulario; los demás, bajo «Guardar».
+  const deCampo = error?.field ? { field: error.field, message: error.message } : null;
+  const delBoton = error && !error.field ? error : null;
+  return (
+    <>
+      {/* `.f2-sf`: 18 px entre piezas (también entre las preguntas de Conócete). */}
+      <div className={cn('flex flex-col gap-[18px]', cuerpoClassName)}>
+        {salud.permisoEl ? (
+          <p className={FECHA}>
+            <Check aria-hidden className="size-4 shrink-0" />
+            <span>Nos diste tu permiso el {salud.permisoEl}.</span>
+          </p>
+        ) : salud.borradoEl ? (
+          <p className={FECHA}>
+            <Info aria-hidden className="size-4 shrink-0" />
+            <span>Borraste tus datos de salud el {salud.borradoEl}. Si quieres, cuéntanos de nuevo.</span>
+          </p>
+        ) : null}
+        <ConoceteForm formId="tu-salud" initial={salud.health} error={deCampo} consentText={salud.consentText} onSubmit={guardar} className="gap-[18px]" />
+      </div>
+      {/* El pie: 8 px entre piezas y el aviso del botón a 16 (10d), en los dos anchos (`.f2-spie` en la página de celular,
+          `.pie` en la ventana). Solo con `enVentana` va con `sticky`: se queda abajo mientras se desplaza lo demás, con
+          el degradado de `.hoja>.pie` (12 px de transparente a marfil). En la página va en su lugar. */}
+      <div
+        ref={pie}
+        className={cn(
+          'flex flex-col gap-2',
+          enVentana && 'sticky -bottom-7 -mb-7 bg-[linear-gradient(180deg,transparent,var(--color-background)_12px)] pt-3 pb-7 max-lg:-bottom-6 max-lg:-mb-6 max-lg:pb-6',
+        )}
+      >
+        <AButton type="submit" form="tu-salud" block loading={busy} failed={!!delBoton} aria-describedby={delBoton ? 'salud-falla' : undefined}>
+          {busy ? 'Guardando…' : 'Guardar'}
+        </AButton>
+        {delBoton?.offline ? <ASinInternet id="salud-falla" /> : delBoton ? <AButtonError id="salud-falla">{delBoton.message}</AButtonError> : null}
+        {salud.permisoEl ? (
+          // `.f2-bb`: al centro, 8 px más abajo. Con el aviso de un error encima, ese aire ya lo da su margen (16 en total).
+          <div className={cn('flex justify-center', !delBoton && 'pt-2')}>
+            <ATextLink onClick={onBorrar} disabled={busy} className={aTextLinkFija}>
+              Borrar mis datos de salud
+            </ATextLink>
+          </div>
+        ) : null}
+      </div>
+    </>
+  );
+}

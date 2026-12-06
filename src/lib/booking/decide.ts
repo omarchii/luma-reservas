@@ -59,6 +59,35 @@ export function unlimitedUsed(packages: Pick<PackageView, 'id' | 'classes'>[], u
  */
 export const enFila = (p: Pick<PackageView, 'followsId' | 'startsOn'>, today: string): boolean => p.followsId !== null && p.startsOn > today;
 
+/** «Faltan menos de 6 horas» (con 1, «Faltan menos de 1 hora»): Mis clases, «Tu clase», cancelar, cambiar de clase y los errores del servidor. */
+export const faltanMenos = (cancelarHoras: number) => `Faltan menos de ${cancelarHoras} ${cancelarHoras === 1 ? 'hora' : 'horas'}`;
+
+/**
+ * Para lo que ve la alumna (boleto, menú y Mis clases): ¿espera de verdad a que se acabe otro? Es `enFila`, salvo que el
+ * primero de adelante que no está en fila ya no tenga clases (ni sea Ilimitado): entonces ya no espera a nada, tiene día
+ * de inicio y se pinta como un paquete que empieza otro día (el caso raro de un paquete dado con fecha de inicio, con
+ * todas sus clases reservadas y otro detrás; decidido por Fable el 2026-12-05). Los de en medio de la fila sin clases se
+ * saltan: el de atrás sigue esperando al de adelante de ellos. Uno que espera a un paquete que no está en `pkgs` sigue
+ * en fila. El servidor (pausas, reservas) sigue con `enFila`.
+ */
+export function esperaEnFila(
+  p: Pick<PackageView, 'id' | 'followsId' | 'startsOn'>,
+  pkgs: Pick<PackageView, 'id' | 'followsId' | 'startsOn' | 'expiresOn' | 'classes' | 'balance'>[],
+  today: string,
+): boolean {
+  if (!enFila(p, today)) return false;
+  const vistos = new Set([p.id]);
+  let lider = pkgs.find((x) => x.id === p.followsId);
+  while (lider && !vistos.has(lider.id)) {
+    if (lider.expiresOn >= today && (lider.classes === null || lider.balance > 0)) return true;
+    if (!enFila(lider, today)) return false;
+    vistos.add(lider.id);
+    const sigue = lider.followsId;
+    lider = pkgs.find((x) => x.id === sigue);
+  }
+  return true;
+}
+
 /**
  * «Te quedan pocas clases» (regla 13, decidido por el usuario el 2026-12-04): cuántas clases le quedan sumando todos sus
  * paquetes de clases vigentes (el que usa y los que esperan en fila), como el saldo del menú, y el paquete que da la
@@ -423,10 +452,15 @@ export function suggestReformer(free: number[], timesUsed: Record<number, number
   return nearest(sorted.length > 0 ? sorted[Math.floor((sorted.length - 1) / 2)] : free[0]);
 }
 
+/** Un paquete que todavía no empieza no se congela (el texto de Congelar, `loadCongelar`). */
+export const NO_EMPIEZA = 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.';
+
 /**
  * Regla 8: por qué no se puede pedir esta pausa, o null si sí se puede. Los días cuentan los dos extremos.
  * `usada`: ese paquete ya tuvo una pausa aceptada, aunque la haya quitado (una por paquete, H1).
  * `enFila`: el paquete espera en fila y todavía no empieza (regla 1).
+ * Un paquete que todavía no empieza (en fila o con fecha de inicio por venir) no se congela: lo dice igual que Congelar
+ * (decidido por el usuario el 2026-12-05; antes se aceptaba si la pausa empezaba el día que empieza).
  */
 export function freezeProblem(
   p: { pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean; usada: boolean; enFila: boolean },
@@ -435,7 +469,7 @@ export function freezeProblem(
   if (p.hasOpen) return 'Ya tienes una solicitud en revisión.';
   if (p.usada) return 'Ya usaste la pausa de este paquete.';
   if (p.pkg.expiresOn < p.today) return 'Tu paquete ya venció, así que no se puede pausar.';
-  if (p.enFila) return 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.';
+  if (p.enFila || p.pkg.startsOn > p.today) return NO_EMPIEZA;
   if (p.from < p.pkg.startsOn) return 'Tu pausa tiene que empezar cuando ya empezó tu paquete.';
   if (p.to < p.from) return 'Revisa las fechas: el último día va después del primero.';
   if (p.from < p.today) return 'Elige fechas de hoy en adelante.';
@@ -478,12 +512,14 @@ export function liftPreview(
  * esto es la defensa para una solicitud que quedó en revisión de antes.
  */
 export function acceptProblem(
-  pkg: Pick<PackageView, 'expiresOn' | 'pauses'> & { usada?: boolean },
+  pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'> & { usada?: boolean },
   span: { from: string; to: string },
   today: string,
   rules: Pick<BookingRules, 'pausaDiasMax'>,
 ): string | null {
   if (pkg.usada) return 'Ese paquete ya usó su pausa.';
+  // Uno que todavía no empieza no se congela (2026-12-05): p. ej. uno que volvió a esperar en fila después de pedirla.
+  if (pkg.startsOn > today) return 'Ese paquete todavía no empieza.';
   if (span.to < today) return 'Esas fechas ya pasaron.';
   if (span.from > pkg.expiresOn) return 'Ese paquete ya venció.';
   if (pausedDays(pkg) + spanDays(span.from, span.to) > rules.pausaDiasMax) return `Con esta pausa pasaría de ${rules.pausaDiasMax} días.`;

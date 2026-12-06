@@ -18,7 +18,7 @@ import {
   reformerNumber,
   type BookingActor,
 } from './core';
-import { cancelKind } from './decide';
+import { cancelKind, faltanMenos } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers, settleDueOffers } from './offers';
@@ -34,7 +34,7 @@ const NOT_FOUND = 'No encontramos esa reserva.';
  */
 export class CancelChangedError extends UserFacingError {
   constructor(hours: number) {
-    super(`Ya faltan menos de ${hours} horas para tu clase, así que si la cancelas sí se usa de tu paquete.`);
+    super(`Ya ${faltanMenos(hours).toLowerCase()} para tu clase, así que si la cancelas sí se usa de tu paquete.`);
     this.name = 'CancelChangedError';
   }
 }

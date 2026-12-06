@@ -2,15 +2,15 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { sheetDragOffset, shouldCloseOnDrag } from '@/components/kit/sheet-drag';
 import { cn } from '@/lib/utils';
 
 /**
  * El ancho de la ventana en computadora, como el diseño: 400 (Entrar, código), 440 (Tus datos), 460 (la `.hoja` de
- * siempre de mas-2d: «¿Quitamos la pausa?») y 560 (Conócete). La ventana «Se liberó tu lugar» (`.ur-win.ur-cen` de
- * mas-comp2.css) es de 440 con 20 × 16 px de aire y 12 entre piezas; sus finales (`.ur-fin`), de 440 con el aire de la
- * `.hoja` de siempre.
+ * siempre de mas-2d: «¿Quitamos la pausa?»), 540 (Tu salud) y 560 (Conócete). La ventana «Se liberó tu lugar»
+ * (`.ur-win.ur-cen` de mas-comp2.css) es de 440 con 20 × 16 px de aire y 12 entre piezas; sus finales (`.ur-fin`), de
+ * 440 con el aire de la `.hoja` de siempre.
  */
 const SIZE = {
   sm: 'lg:w-[400px] lg:px-[26px] lg:pt-6 lg:pb-5',
@@ -18,7 +18,13 @@ const SIZE = {
   oferta: 'lg:w-[440px] lg:gap-3 lg:px-4 lg:py-5',
   ofertaFin: 'lg:w-[440px] lg:px-9 lg:pt-8 lg:pb-7',
   ventana: 'lg:w-[460px] lg:px-9 lg:pt-8 lg:pb-7',
+  /** Tu salud sobre Mis datos (`.hoja.f2-sv` del 2f): 540 con el aire de siempre de la ventana (`.ln.pc .hoja`: 32, 36 y 28). */
+  ml: 'lg:w-[540px] lg:px-9 lg:pt-8 lg:pb-7',
   lg: 'lg:w-[560px] lg:px-9 lg:pt-8 lg:pb-7',
+  /** Las hojas de Mis datos (`.hoja.f2-ed` del 2f): 440 de ancho con el aire de siempre de la ventana (32, 36 y 28). */
+  cuenta: 'lg:w-[440px] lg:px-9 lg:pt-8 lg:pb-7',
+  /** Una pregunta antes de algo que no se deshace (`.hoja.qp-h` de mas-2c.css, «¿Borrar tus datos de salud?»): 460, con el aire de siempre. */
+  pregunta: 'lg:w-[460px] lg:px-9 lg:pt-8 lg:pb-7',
 } as const;
 
 export type ASheetSize = keyof typeof SIZE;
@@ -44,6 +50,8 @@ export type ASheetProps = {
   size?: ASheetSize;
   /** Solo en celular: si el contenido no cabe, la hoja sube hasta arriba de la pantalla (Conócete). En computadora no cambia. */
   tall?: boolean;
+  /** A dónde va el foco al cerrarse (`finalFocus` de Base UI). Sin esto, lo de siempre: a lo que la abrió. */
+  finalFocus?: ComponentProps<typeof Dialog.Popup>['finalFocus'];
   /** <ASheetHeader>, el contenido y, si lleva, <ASheetFooter>. */
   children: ReactNode;
 };
@@ -52,7 +60,7 @@ export type ASheetProps = {
  * La hoja que sube en el celular (`.hoja` de linea.css) y la ventana al centro en computadora (`.ln.pc .hoja`).
  * Todo su contenido se desplaza junto si no cabe. Puede cambiar de contenido sin cerrarse: cada paso pone su encabezado.
  */
-export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, children }: ASheetProps) {
+export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalFocus, children }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Dónde se tocó la manija (null si no se está arrastrando). En una ref: soltar y perder la captura llegan seguidos.
   const start = useRef<number | null>(null);
@@ -101,6 +109,7 @@ export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, childr
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-(--a-veil) transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
         <Dialog.Popup
           initialFocus={heading}
+          finalFocus={finalFocus}
           data-dragging={drag?.dragging ? '' : undefined}
           style={dragStyle}
           className={cn(
@@ -144,6 +153,7 @@ export function ASheetHeader({
   centerLg = false,
   icon,
   closeLabel = 'Cerrar',
+  className,
 }: {
   step?: ReactNode;
   title: ReactNode;
@@ -161,6 +171,8 @@ export function ASheetHeader({
   icon?: ReactNode;
   /** El nombre de la ✕ para el lector de pantalla («Cerrar y decidir después» en «Se liberó tu lugar»). */
   closeLabel?: string;
+  /** Para el renglón de la cabeza: la pregunta de borrar (`.hoja.d2-ca .hoja-c`) va sin aire arriba y con 40 px a los lados. */
+  className?: string;
 }) {
   const { closable, heading } = useSheet();
   // Al cambiar de paso sin cerrar la hoja, el lector de pantalla y el teclado empiezan en el título nuevo.
@@ -183,7 +195,7 @@ export function ASheetHeader({
           `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
       {compact ? null : step}
       {/* Con `center`, 12 px arriba para la ✕ de la esquina; sin ✕ (los finales de «Se liberó tu lugar»), no. */}
-      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center', center && closable && 'pt-3', centerLg && 'lg:justify-center')}>
+      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center', center && closable && 'pt-3', centerLg && 'lg:justify-center', className)}>
         <div className={cn('flex min-w-0 flex-col gap-2', center && 'items-center gap-4 text-center', centerLg && 'lg:items-center lg:text-center')}>
           {icon}
           <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5', centerLg && 'lg:items-center')}>

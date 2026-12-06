@@ -1,4 +1,6 @@
+import jsQR from 'jsqr';
 import QRCode from 'qrcode';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { qrSvg } from '@/lib/alumna/qr';
 
@@ -30,7 +32,23 @@ describe('el código QR', () => {
     // La suma de lo largo de cada trazo es la cantidad de módulos oscuros.
     const area = [...d.matchAll(/h(\d+)v1/g)].reduce((n, m) => n + Number(m[1]), 0);
     expect(area).toBe(oscuros);
-    // Margen de 4 módulos a cada lado.
-    expect(svg).toContain(`viewBox="0 0 ${modules.size + 8} ${modules.size + 8}"`);
+    // Margen de 2 módulos a cada lado (E1 de la comparación del 2f): el cuadro claro que lo lleva da el resto.
+    expect(svg).toContain(`viewBox="0 0 ${modules.size + 4} ${modules.size + 4}"`);
+  });
+
+  it('se sigue leyendo: pintado como imagen, un lector de QR saca la dirección', async () => {
+    for (const direccion of [url, 'http://reservas.localhost:3102/instalar']) {
+      // Carbón sobre marfil, como sale en la tarjeta, a 6 px por módulo.
+      const svg = qrSvg(direccion, label).replace('fill="currentColor"', 'fill="#2c2c2c"');
+      const lado = Number(/viewBox="0 0 (\d+)/.exec(svg)![1]) * 6;
+      const { data, info } = await sharp(Buffer.from(svg), { density: 72 * 6 })
+        .resize(lado, lado)
+        .flatten({ background: '#f9f3e8' })
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const leido = jsQR(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), info.width, info.height);
+      expect(leido?.data).toBe(direccion);
+    }
   });
 });

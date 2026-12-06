@@ -7,8 +7,6 @@ type Props = {
   alumna: { name: string; lastName: string };
   /** El saldo del menú de computadora y de Tu cuenta (lo pone el 2c). */
   pass?: ReactNode;
-  /** La campana (la pone el 2e, donde la dibuje Fable). */
-  bell?: ReactNode;
   children: ReactNode;
 };
 
@@ -16,12 +14,11 @@ type Props = {
  * El armazón de la app de la alumna. Celular: el contenido y la barra de abajo. Computadora: el menú de 232 px a la
  * izquierda (de 1024 a 1199 px, de 76 px con puros íconos) y el contenido, todo en marfil (`shellPc` en el diseño).
  */
-export function AlumnaShell({ alumna, pass, bell, children }: Props) {
+export function AlumnaShell({ alumna, pass, children }: Props) {
   return (
     <div data-alumna-shell className="min-h-dvh bg-background lg:grid lg:max-[1200px]:grid-cols-[76px_minmax(0,1fr)] min-[1200px]:grid-cols-[232px_minmax(0,1fr)]">
       <SideMenu alumna={alumna} pass={pass} />
       <div className="relative min-w-0">
-        {bell}
         <main className="pb-(--a-bottom)">{children}</main>
       </div>
       <Dock />
@@ -38,6 +35,7 @@ export function AppColumns({
   rail,
   railLabel,
   railDesktopOnly = false,
+  soloRailEnCelular = false,
 }: {
   children: ReactNode;
   rail?: ReactNode;
@@ -45,12 +43,21 @@ export function AppColumns({
   railLabel?: string;
   /** Sin columna derecha en celular (el horario: en el diseño no existe). */
   railDesktopOnly?: boolean;
+  /** Solo la columna derecha en celular, con el padding de arriba del centro (Elegir qué me avisan: tarea 19). */
+  soloRailEnCelular?: boolean;
 }) {
   return (
     <div className={cn('mx-auto w-full max-w-[1192px] lg:grid lg:min-h-dvh', rail ? 'lg:grid-cols-[minmax(0,1fr)_372px]' : null)}>
-      <div className="flex min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:px-10 lg:pt-11 lg:pb-16">{children}</div>
+      <div className={cn('min-w-0 flex-col gap-6 px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-8 lg:flex lg:px-10 lg:pt-11 lg:pb-16', soloRailEnCelular ? 'hidden' : 'flex')}>{children}</div>
       {rail ? (
-        <aside aria-label={railLabel} className={cn('flex-col gap-6 px-5 pb-8 lg:px-8 lg:pt-11 lg:pb-12 lg:shadow-[-1px_0_0_var(--a-hair)] lg:has-[.ap-r]:pt-7 lg:has-[.ap-r]:pb-7', railDesktopOnly ? 'hidden lg:flex' : 'flex')}>
+        <aside
+          aria-label={railLabel}
+          className={cn(
+            'flex-col gap-6 px-5 pb-8 lg:px-8 lg:pt-11 lg:pb-12 lg:shadow-[-1px_0_0_var(--a-hair)] lg:has-[.ap-r]:pt-7 lg:has-[.ap-r]:pb-7',
+            railDesktopOnly ? 'hidden lg:flex' : 'flex',
+            soloRailEnCelular && 'pt-[calc(env(safe-area-inset-top)+20px)]',
+          )}
+        >
           {rail}
         </aside>
       ) : null}

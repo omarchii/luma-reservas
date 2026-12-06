@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
+import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { OfertaRenglones } from '@/components/alumna/espera/oferta-aviso';
 import { CoachButton } from '@/components/alumna/horario/coach-filter';
 import { HorarioView } from '@/components/alumna/horario/horario-view';
-import { Marca } from '@/components/alumna/marca';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
 import { loadHorario } from '@/lib/alumna/horario';
@@ -42,12 +42,7 @@ export async function HorarioConCuenta({ alumna, rail, railLabel = 'Tu día', ov
   ]);
   return (
     <AppColumns rail={rail ?? <RailInicio alumna={alumna} now={now} />} railLabel={railLabel} railDesktopOnly>
-      {encabezado ?? (
-        <div className="flex items-center justify-between gap-3 lg:hidden">
-          <Marca />
-          {horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}
-        </div>
-      )}
+      {encabezado ?? <CabeceraCel>{horario.days.length > 0 ? <CoachButton coaches={horario.coaches} days={horario.days} /> : null}</CabeceraCel>}
       {/* G11: arriba del horario, sus lugares liberados con su contador (menos el de la clase abierta). En «cambiar de
           clase» no: «Verlo» la sacaría del cambio. */}
       {claseHref ? null : <OfertaRenglones ofertas={ofertas} ahora={now.toISOString()} excluir={selectedId} />}

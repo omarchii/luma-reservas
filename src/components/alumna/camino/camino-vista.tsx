@@ -1,6 +1,7 @@
 import { Clock } from 'lucide-react';
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
 import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/cabecera';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
@@ -227,7 +228,11 @@ export function CaminoVista({ camino, coaches, today }: { camino: Camino; coache
             <h1 className={H1}>{titulo}</h1>
             {desde ? <p className="text-(--a-txt2)">{desde}</p> : null}
           </div>
-          <div className="hidden shrink-0 lg:block">{ver(false)}</div>
+          {/* «Ver todas mis clases» y la campana al final (`ponCamp` del diseño), 16 px entre los dos (`.pc-tit`). */}
+          <div className="hidden shrink-0 lg:flex lg:items-end lg:gap-4">
+            {ver(false)}
+            <CampanaPc />
+          </div>
         </div>
         <Sellos camino={camino} today={today} cortos={cortos} />
         <div className="contents lg:hidden">
