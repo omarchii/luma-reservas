@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { booking, classSession, student, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
-import { addMovement, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, packageOf, type StudioActor } from './core';
+import { SIN_MARCA, addMovement, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, packageOf, type StudioActor } from './core';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { getBookingRules } from './rules';
@@ -51,7 +51,7 @@ export async function cancelClass(db: Db, actor: StudioActor, input: { classId: 
     const alumnas = [...new Set([...rows, ...tarde].map((b) => b.studentId))].sort();
     for (const studentId of alumnas) await tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('no key update');
     for (const b of rows) {
-      await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now }).where(eq(booking.id, b.id));
+      await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
       await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
       await notifyStudent(tx, b.studentId, notices.claseCancelada(b.id, label));
     }
@@ -60,7 +60,7 @@ export async function cancelClass(db: Db, actor: StudioActor, input: { classId: 
     const avisadas = new Set(rows.map((b) => b.studentId));
     const tardeGastaDia = tarde.length > 0 && (await getBookingRules(tx)).ilimitadoTardeGastaDia;
     for (const b of tarde) {
-      await tx.update(booking).set({ status: 'cancelada', updatedAt: now }).where(eq(booking.id, b.id));
+      await tx.update(booking).set({ status: 'cancelada', updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
       const pkg = await packageOf(tx, b.packageId);
       await addMovement(tx, actor, { pkg, studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
       // Con Ilimitado y el ajuste apagado, cancelar tarde no le gastó el día: no hay nada que decirle. Si volvió a

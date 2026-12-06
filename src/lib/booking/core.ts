@@ -59,6 +59,11 @@ export class NoCreditError extends UserFacingError {
 }
 
 export type ClassRow = typeof classSession.$inferSelect;
+/**
+ * Al cancelar una reserva se quita la marca de la lista con su hora y quién la puso (las tres van juntas): una
+ * cancelada no se pasa por lista, y si vuelve a quedar en pie no debe llegar al cierre con una falta vieja.
+ */
+export const SIN_MARCA = { attendance: null, attendanceAt: null, attendanceBy: null } as const;
 export type BookingRow = typeof booking.$inferSelect;
 
 /** El índice único que impide dos reservas en el mismo reformer de una clase. */

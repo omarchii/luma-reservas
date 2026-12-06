@@ -3,7 +3,7 @@ import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, freezeRequest, studentPackage, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { HOLDING, addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, usedThatDay, type BookingActor, type StudioActor } from './core';
+import { HOLDING, SIN_MARCA, addMovement, assertActsFor, assertStudio, inBookingTx, loadPackages, lockClasses, lockStudent, notifyStudent, usedThatDay, type BookingActor, type StudioActor } from './core';
 import { REASON_NOTE_MAX, acceptProblem, apartadosPorPaquete, freezeProblem, liftPreview, pausedDays, spanDays, topeFila } from './decide';
 import { acomodarFila, enFila, fechasEnFila, pasarAlDeAdelante, reservasEnFila } from './fila';
 import { notices } from './notices';
@@ -324,7 +324,7 @@ export async function resolveFreeze(db: Db, actor: StudioActor, input: { request
       // Solo si seguía en pie: la clase regresa una sola vez.
       const [done] = await tx
         .update(booking)
-        .set({ status: 'cancelada', cancelledAt: now, updatedAt: now })
+        .set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA })
         .where(and(eq(booking.id, b.id), eq(booking.status, 'reservada')))
         .returning({ id: booking.id });
       if (done) {

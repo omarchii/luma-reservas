@@ -19,9 +19,10 @@ export async function pasarLista(db: Db, e: Equipo, input: { bookingId: string; 
   const rules = await getBookingRules(db);
   const a = row ? acceso(e, row.c, now, rules) : null;
   if (!row || !a?.ver) throw new UserFacingError('No encontramos esa reserva.');
+  if (row.c.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
   if (!a.pasarLista && !a.corregirLista) {
     const c = row.c;
-    if (a.esSuya && e.permissions.has('lista.pasar') && c.status === 'programada') {
+    if (a.esSuya && e.permissions.has('lista.pasar')) {
       const abre = new Date(c.startsAt.getTime() - rules.listaAbreMinutos * MIN);
       if (now < abre) throw new UserFacingError(`Podrás pasar lista desde ${laHora(studioTime(abre))}.`);
       throw new UserFacingError('Esta lista ya solo la corrige Gerencia.');
@@ -32,7 +33,7 @@ export async function pasarLista(db: Db, e: Equipo, input: { bookingId: string; 
   const r = await markAttendance(db, { kind: 'equipo', id: e.id }, input, now);
   // A la bitácora («Lo último») va toda corrección (decisión 14): la de quien corrige con la clase terminada y la de la
   // coach cuando el reloj ya la cerró (ya le quitó o le regresó la clase a la alumna). Pasar lista no: es de todos los días.
-  if (!a.pasarLista || r.cerrada) {
+  if (r.cambio && (!a.pasarLista || r.cerrada)) {
     await logAudit(db, { actorId: e.id, action: 'lista.corregir', entity: 'clase', entityId: row.c.id, summary: `Corrigió la lista de ${claseEnTexto(row.c)}` });
   }
   return { status: r.status, attendance: r.attendance };

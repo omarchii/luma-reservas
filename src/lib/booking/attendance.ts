@@ -10,8 +10,14 @@ import { getBookingRules, type BookingRules } from './rules';
 
 export type Mark = 'llego' | 'falta' | 'sin_marcar';
 
-/** Regla 12: con una reserva suya recién pasada a tomada, le avisa la meta a la que llegó (una vez: la clave es la meta). */
+/**
+ * Regla 12: con una reserva suya recién pasada a tomada, le avisa la meta a la que llegó (una vez: la clave es la meta).
+ * Bloquea a la alumna antes de contar (va después de la clase, en el orden de siempre): si el reloj cierra una clase
+ * suya mientras se corrige otra, la segunda cuenta ya con la primera guardada y no se salta una meta. Sin pedir la
+ * cuenta activa, como `cancelClass`: una dada de baja no hace fallar el cierre.
+ */
 export async function revisarMetas(tx: Tx, studentId: string, rules: Pick<BookingRules, 'metas'>) {
+  await tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('no key update');
   const [{ total }] = await tx
     .select({ total: sql<number>`count(*)::int` })
     .from(booking)
@@ -25,6 +31,7 @@ export async function revisarMetas(tx: Tx, studentId: string, rules: Pick<Bookin
  * ninguna pantalla de la alumna cambia; al cerrar, la falta queda `falta` y lo demás `tomada` (regla 9). Ya cerrada,
  * también cambia el estado: «sin marcar» vuelve a contar como tomada. Quién puede lo decide `src/lib/equipo/lista.ts`.
  * `attendanceAt` y `attendanceBy` van siempre con `attendance`: se ponen y se quitan juntas (la base no lo exige).
+ * Ya cerrada, si la marca no cambia nada (misma marca y mismo estado) no escribe: `cambio` va en falso.
  */
 export async function markAttendance(db: Db, actor: { kind: 'equipo'; id: string }, input: { bookingId: string; mark: Mark }, now: Date) {
   const NO_ESTA = 'No encontramos esa reserva.';
@@ -43,12 +50,13 @@ export async function markAttendance(db: Db, actor: { kind: 'equipo'; id: string
     const attendance = input.mark === 'sin_marcar' ? null : input.mark;
     const cerrada = cls.closedAt !== null;
     const status = cerrada ? (attendance === 'falta' ? 'falta' : 'tomada') : b.status;
+    if (cerrada && b.attendance === attendance && b.status === status) return { status, attendance, cerrada, cambio: false };
     await tx
       .update(booking)
       .set({ attendance, attendanceAt: attendance ? now : null, attendanceBy: attendance ? actor.id : null, status, updatedAt: now })
       .where(eq(booking.id, b.id));
     if (b.status !== 'tomada' && status === 'tomada') await revisarMetas(tx, b.studentId, rules);
     // `cerrada`: el reloj ya había cerrado la clase, así que esto cambió el estado de la reserva (va a la bitácora).
-    return { status, attendance, cerrada };
+    return { status, attendance, cerrada, cambio: true };
   });
 }

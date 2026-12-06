@@ -4,6 +4,7 @@ import { booking } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import {
   PlaceTakenError,
+  SIN_MARCA,
   addMovement,
   assertActsFor,
   classLabel,
@@ -68,7 +69,7 @@ export async function cancelBooking(
     if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
     await tx
       .update(booking)
-      .set({ status: kind === 'a_tiempo' ? 'cancelada' : 'cancelada_tarde', cancelledAt: now, updatedAt: now })
+      .set({ status: kind === 'a_tiempo' ? 'cancelada' : 'cancelada_tarde', cancelledAt: now, updatedAt: now, ...SIN_MARCA })
       .where(eq(booking.id, b.id));
     await addMovement(tx, actor, {
       pkg: await packageOf(tx, b.packageId),

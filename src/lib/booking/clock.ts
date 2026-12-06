@@ -174,7 +174,8 @@ export async function closeFinishedClasses(db: Db, now: Date): Promise<number> {
           .set({ status: 'tomada', updatedAt: now })
           .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')))
           .returning({ studentId: booking.studentId });
-        for (const t of taken) await revisarMetas(tx, t.studentId, rules);
+        // Por id, como `cancelClass`: dos transacciones que bloquean a varias alumnas las toman en el mismo orden.
+        for (const studentId of [...new Set(taken.map((t) => t.studentId))].sort()) await revisarMetas(tx, studentId, rules);
         await tx.update(classSession).set({ closedAt: now }).where(eq(classSession.id, cls.id));
         return 1;
       }),

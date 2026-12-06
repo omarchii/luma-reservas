@@ -1,11 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, booking } from '@/db/schema';
+import { cancelClass } from '@/lib/booking/class-cancel';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { pasarLista } from '@/lib/equipo/lista';
 import { createTestDb } from './helpers/db';
-import { at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
+import { SISTEMA, at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 let db: Db;
@@ -57,6 +59,48 @@ describe('pasar lista desde el panel', () => {
     await pasarLista(db, gerencia, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '12:00'));
     const [a] = await db.select().from(auditLog);
     expect(a).toMatchObject({ action: 'lista.corregir', entity: 'clase', entityId: cls, summary: 'Corrigió la lista de la clase del 25 nov a las 8:00 AM' });
+  });
+
+  it('con la clase cancelada, lo dice antes que cualquier otra cosa', async () => {
+    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '06:00'));
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await expect(pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '07:00'))).rejects.toThrow('El estudio canceló esta clase.');
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await expect(pasarLista(db, recepcion, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('El estudio canceló esta clase.');
+  });
+
+  it('una reserva que no existe o un id que no es de reserva', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await expect(pasarLista(db, coach, { bookingId: randomUUID(), mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('No encontramos esa reserva.');
+    await expect(pasarLista(db, coach, { bookingId: 'x', mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('No encontramos esa reserva.');
+  });
+
+  it('Gerencia corrige entre la hora de fin y el cierre del reloj: queda reservada, se anota y el reloj aplica la marca', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await pasarLista(db, gerencia, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '08:55'));
+    expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0]).toMatchObject({ status: 'reservada', attendance: 'falta' });
+    expect(await db.select().from(auditLog)).toHaveLength(1);
+    await closeFinishedClasses(db, at('2026-11-25', '09:00'));
+    expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0].status).toBe('falta');
+  });
+
+  it('la coach pone «sin marcar» después del cierre, el mismo día: pasa a tomada y se anota', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '08:00'));
+    await closeFinishedClasses(db, at('2026-11-25', '09:00'));
+    await pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'sin_marcar' }, at('2026-11-25', '13:00'));
+    expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0]).toMatchObject({ status: 'tomada', attendance: null });
+    expect(await db.select().from(auditLog)).toHaveLength(1);
+  });
+
+  it('tras el cierre, la misma marca no se anota', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '08:00'));
+    await closeFinishedClasses(db, at('2026-11-25', '09:00'));
+    expect(await pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '13:00'))).toEqual({ status: 'falta', attendance: 'falta' });
+    const gerencia = await makeEquipo(db, 'duena');
+    await pasarLista(db, gerencia, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-26', '10:00'));
+    expect(await db.select().from(auditLog)).toHaveLength(0);
   });
 
   it('al día siguiente la coach ya no marca', async () => {

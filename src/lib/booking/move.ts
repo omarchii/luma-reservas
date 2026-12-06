@@ -4,6 +4,7 @@ import { booking } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { assertBookable, assertNotBooked, insertBooking, type BookResult } from './book';
 import {
+  SIN_MARCA,
   addMovement,
   assertActsFor,
   classLabel,
@@ -76,7 +77,7 @@ export async function moveBooking(db: Db, actor: BookingActor, input: { studentI
       const oldPkg = antes.find((p) => p.id === old.packageId);
       if (!oldPkg) throw new UserFacingError('No encontramos esa reserva.');
       const today = studioDate(now);
-      await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now }).where(eq(booking.id, old.id));
+      await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, old.id));
       await addMovement(tx, actor, { pkg: oldPkg, studentId: input.studentId, delta: 1, reason: 'cambio', bookingId: old.id });
       await acomodarFila(tx, input.studentId, today);
       // La nueva se toma del paquete que toque, como al reservar. La vieja ya está cancelada: no cuenta para el tope del
