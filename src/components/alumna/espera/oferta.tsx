@@ -243,13 +243,16 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
         </AButton>
         {fallo('soltar')}
         {/* G24 (`mas-2e.css:29-32`, `.campo-m` de mas.css): palomita de 16 px a 6 px del texto, 14 px con peso 500 y carbón
-            al 70 % (5.03:1 sobre el marfil de la ventana), a 16 px del botón (8 de la columna + 8). Se anuncia sin interrumpir. */}
-        {yaTomado ? (
-          <p role="status" className="mt-2 flex w-full items-start gap-1.5 text-left text-sm leading-[1.4] font-medium text-ink/70">
-            <Check aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
-            <span className="min-w-0 flex-1">{YA_TOMADO}</span>
-          </p>
-        ) : null}
+            al 70 % (5.03:1 sobre el marfil de la ventana), a 16 px del botón (8 de la columna + 8). Se anuncia sin interrumpir:
+            la región `status` está siempre (vacía y sin ocupar lugar) para que el lector lea el renglón al aparecer. */}
+        <div role="status" className="contents">
+          {yaTomado ? (
+            <p className="mt-2 flex w-full items-start gap-1.5 text-left text-sm leading-[1.4] font-medium text-ink/70">
+              <Check aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
+              <span className="min-w-0 flex-1">{YA_TOMADO}</span>
+            </p>
+          ) : null}
+        </div>
       </div>
       {siguiente ? (
         <p className="w-full border-t border-(--a-hair) pt-3 text-center text-sm text-(--a-txt2) [text-wrap:balance]">
