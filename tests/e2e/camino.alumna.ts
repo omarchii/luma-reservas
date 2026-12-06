@@ -55,9 +55,10 @@ test.describe('Tu camino', () => {
     await expect(tuyo.getByText('El 3')).toBeVisible();
     await expect(tuyo.getByText('Lunes y miércoles, 7:00 PM')).toBeVisible();
     await expect(page.getByRole('region', { name: 'La última' }).filter({ visible: true })).toBeVisible();
-    // En celular, el círculo para regresar; en computadora, la liga del renglón de arriba.
+    // Hija de Mis clases (D-32): sin campana, la ✕ en su lugar en los dos anchos; en computadora, además, la liga de arriba.
+    await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Regresar a Mis clases' })).toHaveAttribute('href', '/mis-clases');
     if (esComputadora(page)) await expect(page.getByRole('main').getByRole('link', { name: 'Mis clases', exact: true })).toHaveAttribute('href', '/mis-clases');
-    else await expect(page.getByRole('link', { name: 'Regresar a Mis clases' })).toHaveAttribute('href', '/mis-clases');
     await revisarAccesibilidad(page);
   });
 
@@ -102,9 +103,10 @@ test.describe('Tu camino', () => {
     if (total < 27) await expect(page.getByRole('button', { name: 'Ver meses anteriores' })).toBeVisible();
     else await expect(page.getByRole('button', { name: 'Ver meses anteriores' })).toHaveCount(0);
     await revisarAccesibilidad(page);
-    // Regresa a Tu camino.
-    if (esComputadora(page)) await page.getByRole('main').getByRole('link', { name: 'Tu camino', exact: true }).click();
-    else await page.getByRole('link', { name: 'Regresar a Tu camino' }).click();
+    // Regresa a Tu camino con la ✕ (D-32: en el lugar de la campana, en los dos anchos); en computadora, también la liga de arriba.
+    await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(0);
+    if (esComputadora(page)) await expect(page.getByRole('main').getByRole('link', { name: 'Tu camino', exact: true })).toHaveAttribute('href', '/mis-clases/camino');
+    await page.getByRole('link', { name: 'Regresar a Tu camino' }).click();
     await expect(page).toHaveURL(/\/mis-clases\/camino$/);
   });
 

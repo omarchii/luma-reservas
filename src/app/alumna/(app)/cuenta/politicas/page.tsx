@@ -1,7 +1,7 @@
-import { ChevronLeft } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
+import { CabeceraHija, CerrarHija } from '@/components/alumna/cerrar-hija';
 import { ET } from '@/components/alumna/et';
 import { Marca } from '@/components/alumna/marca';
 import { PoliticasCuerpo } from '@/components/alumna/politicas/cuerpo';
@@ -53,25 +53,21 @@ export default async function PoliticasPage({ searchParams }: { searchParams: Pr
   return (
     // La columna derecha va sin nombre: la zona con nombre es la `nav` «En esta página» de dentro (no dos anidadas).
     <AppColumns rail={<IndicePoliticas secciones={secciones} />} railDesktopOnly>
-      {/* Celular: regresar a Tu cuenta y la marca (`.cab` del dibujo: el círculo a 18 px de arriba y las pestañas a 84). */}
-      <div className="-mt-0.5 mb-0.5 flex h-10 items-center gap-3 lg:hidden">
-        <Link
-          href="/cuenta"
-          aria-label="Regresar a Tu cuenta"
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none"
-        >
-          <ChevronLeft aria-hidden className="size-[18px]" strokeWidth={1.8} />
-        </Link>
-        <Marca className="ml-1" />
-      </div>
+      {/* Celular: LÜMA y la ✕ que regresa a Tu cuenta, donde va la campana (D-32; `.cab`: 44 px a 16 de arriba y las
+          pestañas a 84, como antes con el círculo de «Regresar»). */}
+      <CabeceraHija madre={{ href: '/cuenta', nombre: 'Cuenta' }} />
       {/* Computadora: «Cuenta · Términos y privacidad» (`.f2-miga`), a 16 px del texto. La liga, de 44 px de alto como
-          `.et .lnk` (sin mayúsculas ni espacio entre letras, carbón y 500), igual que en `CuentaCabeza`. */}
-      <p className={cn(ET, 'hidden lg:-mb-2 lg:block')}>
-        <Link href="/cuenta" className={cn(aTextLink, 'align-middle font-medium tracking-normal normal-case')}>
-          <span>Cuenta</span>
-        </Link>{' '}
-        · Términos y privacidad
-      </p>
+          `.et .lnk` (sin mayúsculas ni espacio entre letras, carbón y 500), igual que en `CuentaCabeza`. La ✕ al final
+          de ese renglón (el título va debajo de las pestañas), en la orilla derecha de los 620 px del texto. */}
+      <div className="hidden items-center justify-between gap-4 lg:-mb-2 lg:flex lg:max-w-[620px]">
+        <p className={ET}>
+          <Link href="/cuenta" className={cn(aTextLink, 'align-middle font-medium tracking-normal normal-case')}>
+            <span>Cuenta</span>
+          </Link>{' '}
+          · Términos y privacidad
+        </p>
+        <CerrarHija href="/cuenta" nombre="Cuenta" />
+      </div>
       {cuerpo}
     </AppColumns>
   );

@@ -1,0 +1,130 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { ALUMNA, auth2d, esComputadora, visit } from './alumna-helpers';
+
+// D-32 (2026-12-06): las páginas principales llevan la campana; una página hija que es una vuelta hacia atrás lleva una
+// ✕ en el lugar y del tamaño de la campana, que regresa a su madre y es la única salida (sin el círculo de «Regresar»).
+// Congelar se queda con la campana. Se mide contra la campana de una página principal del mismo armazón.
+
+/** La campana que se ve (botón en computadora, liga en celular). */
+const campana = (page: Page) => page.locator('[aria-label^="Tus avisos"]').filter({ visible: true });
+/** Las ligas para regresar que se ven: en una hija, solo la ✕. */
+const regresar = (page: Page) => page.locator('a[aria-label^="Regresar a"]').filter({ visible: true });
+
+async function caja(l: Locator) {
+  await expect(l).toBeVisible();
+  const b = await l.boundingBox();
+  if (!b) throw new Error('sin caja');
+  return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height), r: Math.round(b.x + b.width) };
+}
+
+/** La campana de una página principal: en celular, su caja entera; en computadora, el tamaño y la orilla derecha. */
+async function cajaDeCampana(page: Page, ruta: string) {
+  await visit(page, ruta);
+  await expect(campana(page)).toHaveCount(1);
+  return caja(campana(page));
+}
+
+/** Una hija: sin campana, una sola liga para regresar (la ✕), a su madre, y en el lugar de la campana. */
+async function hija(page: Page, ruta: string, madre: { href: string; nombre: string }, comoLaCampana: { x: number; y: number; w: number; h: number; r: number }) {
+  await visit(page, ruta);
+  // Tu salud pasa por su esqueleto (`loading.tsx`, con la misma cabeza) antes de la página.
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(campana(page)).toHaveCount(0);
+  await expect(regresar(page)).toHaveCount(1);
+  const x = page.getByRole('link', { name: `Regresar a ${madre.nombre}` });
+  await expect(x).toHaveAttribute('href', madre.href);
+  const b = await caja(x);
+  expect({ w: b.w, h: b.h }).toEqual({ w: 44, h: 44 });
+  // Celular: en la cabecera, justo donde va la campana. Computadora: al final del renglón del título, en la misma orilla.
+  if (esComputadora(page)) expect(b.r).toBe(comoLaCampana.r);
+  else expect(b).toEqual(comoLaCampana);
+  return x;
+}
+
+test.describe('las hijas de Tu cuenta', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('Mis datos, Tu salud, Términos y privacidad, Escríbenos y Qué te avisamos: la ✕ en el lugar de la campana', async ({ page }) => {
+    const pc = esComputadora(page);
+    // Cuenta, sin columna derecha; Mis clases, con ella (como Escríbenos y Términos).
+    const sinColumna = await cajaDeCampana(page, '/cuenta');
+    const conColumna = await cajaDeCampana(page, '/mis-clases');
+    const cuenta = { href: '/cuenta', nombre: 'Cuenta' };
+
+    // Escríbenos: con la columna del estudio. Regresa a Tu cuenta.
+    await (await hija(page, '/cuenta/escribenos', cuenta, conColumna)).click();
+    await expect(page).toHaveURL(/\/cuenta$/);
+
+    if (pc) {
+      // Mis datos va en su columna de 560 al centro: la ✕ al final de su renglón del título, a la orilla de la columna.
+      await visit(page, '/cuenta/datos');
+      await expect(campana(page)).toHaveCount(0);
+      await expect(regresar(page)).toHaveCount(1);
+      const x = await caja(page.getByRole('link', { name: 'Regresar a Cuenta' }));
+      const columna = await caja(page.locator('[data-mis-datos]'));
+      const titulo = await caja(page.getByRole('heading', { level: 1, name: 'Mis datos' }));
+      expect({ w: x.w, h: x.h, r: x.r, abajo: x.y + x.h }).toEqual({ w: 44, h: 44, r: columna.r, abajo: titulo.y + titulo.h });
+      // Las migas se quedan.
+      await expect(page.getByRole('main').getByRole('link', { name: 'Cuenta', exact: true })).toHaveAttribute('href', '/cuenta');
+      // Términos: la ✕ al final del renglón de las migas, en la orilla de los 620 px del texto (la de sus pestañas).
+      await visit(page, '/cuenta/politicas');
+      await expect(campana(page)).toHaveCount(0);
+      await expect(regresar(page)).toHaveCount(1);
+      const xp = await caja(page.getByRole('link', { name: 'Regresar a Cuenta' }));
+      const pestanas = await caja(page.getByRole('navigation', { name: 'Términos y privacidad' }));
+      expect({ w: xp.w, h: xp.h, r: xp.r }).toEqual({ w: 44, h: 44, r: pestanas.r });
+      // Qué te avisamos: en computadora es la página de Tus avisos (la de la campana), que se queda con ella.
+      await visit(page, '/cuenta/avisos');
+      await expect(campana(page)).toHaveCount(1);
+      await expect(regresar(page)).toHaveCount(0);
+    } else {
+      await (await hija(page, '/cuenta/datos', cuenta, sinColumna)).click();
+      await expect(page).toHaveURL(/\/cuenta$/);
+      await (await hija(page, '/cuenta/politicas', cuenta, sinColumna)).click();
+      await expect(page).toHaveURL(/\/cuenta$/);
+      await (await hija(page, '/cuenta/avisos', cuenta, sinColumna)).click();
+      await expect(page).toHaveURL(/\/cuenta$/);
+      // Tu salud es su página en celular, hija de Mis datos.
+      await (await hija(page, '/cuenta/salud', { href: '/cuenta/datos', nombre: 'Mis datos' }, sinColumna)).click();
+      await expect(page).toHaveURL(/\/cuenta\/datos$/);
+      // La etiqueta y el título no se movieron: la etiqueta a 84, como con el círculo de «Regresar».
+      await visit(page, '/cuenta/escribenos');
+      const etiqueta = page.getByRole('heading', { level: 1 }).locator('xpath=preceding-sibling::p[1]');
+      // Con `useInnerText`, sin la miga escondida de computadora (y en mayúsculas, como se ve).
+      await expect(etiqueta).toHaveText(/^Escríbenos$/i, { useInnerText: true });
+      expect((await caja(etiqueta)).y).toBe(84);
+    }
+  });
+});
+
+test.describe('las hijas de Mis clases', () => {
+  test.use({ storageState: auth2d('camino') });
+
+  test('Tu camino y Todas mis clases: la ✕ en el lugar de la campana; Congelar se queda con la campana', async ({ page }) => {
+    const pc = esComputadora(page);
+    const conColumna = await cajaDeCampana(page, '/mis-clases');
+    const sinColumna = await cajaDeCampana(page, '/cuenta');
+
+    // Tu camino (con «Lo tuyo» a la derecha en computadora) regresa a Mis clases.
+    await hija(page, '/mis-clases/camino', { href: '/mis-clases', nombre: 'Mis clases' }, pc ? conColumna : sinColumna);
+    // Todas mis clases (sin columna) regresa a Tu camino, como su liga de arriba.
+    const x = await hija(page, '/mis-clases/camino/lista', { href: '/mis-clases/camino', nombre: 'Tu camino' }, sinColumna);
+    if (pc) {
+      const titulo = await caja(page.getByRole('heading', { level: 1 }));
+      const b = await caja(x);
+      expect(b.y + b.h).toBe(titulo.y + titulo.h);
+    }
+    // En celular la ✕ es la única salida: la liga «Tu camino» de las migas es solo de computadora.
+    await expect(page.getByRole('main').getByRole('link', { name: 'Tu camino', exact: true })).toBeVisible({ visible: pc });
+    await x.click();
+    await expect(page).toHaveURL(/\/mis-clases\/camino$/);
+    await page.getByRole('link', { name: 'Regresar a Mis clases' }).click();
+    await expect(page).toHaveURL(/\/mis-clases$/);
+
+    // Congelar: una tarea con su formulario, no una vuelta: la campana se queda (y en celular, su círculo para regresar).
+    await visit(page, '/congelar');
+    await expect(campana(page)).toHaveCount(1);
+    if (!pc) await expect(page.getByRole('link', { name: 'Regresar a Mis clases' })).toBeVisible();
+  });
+});
