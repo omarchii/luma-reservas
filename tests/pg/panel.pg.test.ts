@@ -9,7 +9,8 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { moveClass } from '@/lib/booking/class-move';
 import { closeFinishedClasses } from '@/lib/booking/clock';
-import { balanceOf } from '@/lib/booking/core';
+import { balanceOf, notifyStudent } from '@/lib/booking/core';
+import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
@@ -108,15 +109,22 @@ describe('el panel con Postgres real', () => {
         const enA = await reservar(s.id, claseA);
         // La clase B cierra con falta (marcada antes del cierre); la A todavía no termina.
         await markAttendance(ctx.db, { kind: 'equipo', id: coach.id }, { bookingId: enB, mark: 'falta' }, cierraB);
-        expect(await closeFinishedClasses(ctx.db, cierraB)).toBe(1);
+        // El reloj cierra todas las clases ya terminadas de la base: se mira la de este caso, no cuántas cerró.
+        expect(await closeFinishedClasses(ctx.db, cierraB)).toBeGreaterThanOrEqual(1);
+        expect((await claseDe(claseB)).closedAt).not.toBeNull();
         expect(await reservaDe(enB)).toMatchObject({ status: 'falta' });
         // Ya terminó la A: el reloj la cierra (tomada) mientras Gerencia corrige la B a «Llegó» (tomada).
         const reloj = () => closeFinishedClasses(ctx.newDb(), now);
         const corregir = () => pasarLista(ctx.newDb(), gerencia, { bookingId: enB, mark: 'llego' }, now);
-        const r = await overlap<unknown>(holdStudent(s.id), primero === 'reloj' ? [reloj, corregir] : [corregir, reloj], { inOrder: true });
+        // Otra conexión deja sin guardar «meta:1» de la alumna: quien cuente 1 se detiene al insertar la suya (índice único
+        // `(student_id, dedupe_key)`), ya con su cuenta hecha. Sin el candado de la alumna en `revisarMetas`, la otra
+        // cuenta también antes de que nada se guarde, las dos ven 1 y «meta:2» no sale nunca (comprobado quitándolo).
+        // Con el candado, la segunda espera a la primera y cuenta 2. Al soltar, «meta:1» queda guardada por esta conexión.
+        const hold = (tx: Tx) => notifyStudent(tx, s.id, notices.meta(1, 2));
+        const r = await overlap<unknown>(hold, primero === 'reloj' ? [reloj, corregir] : [corregir, reloj], { inOrder: true });
         expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'fulfilled']);
         const cerro = r[primero === 'reloj' ? 0 : 1] as PromiseFulfilledResult<number>;
-        expect(cerro.value, primero).toBe(1);
+        expect(cerro.value, primero).toBeGreaterThanOrEqual(1);
         expect(await reservaDe(enA), primero).toMatchObject({ status: 'tomada' });
         expect(await reservaDe(enB), primero).toMatchObject({ status: 'tomada', attendance: 'llego', attendanceBy: gerencia.id });
         expect((await claseDe(claseA)).closedAt, primero).not.toBeNull();
