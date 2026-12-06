@@ -15,21 +15,29 @@ const ICONO: Record<TopicId, LucideIcon> = { paquete: Layers, clase: ArrowLeftRi
 /**
  * Los temas de Escríbenos (`temasH` de mas-comp.js, con los íconos en tierra de la tercera vuelta): tarjetas blancas
  * que se abren en su lugar, una a la vez (`S.ui.tema`). Dentro: «Quizá ya está aquí» con sus ligas (si hay), el mensaje
- * ya empezado y «Escribir por WhatsApp» (sin WhatsApp en Datos del estudio, ni el mensaje ni el botón).
+ * ya empezado y «Escribir por WhatsApp» (sin WhatsApp en Datos del estudio, ni el mensaje ni el botón). Un tema sin
+ * nada que abrir no se enseña: una tarjeta que no hace nada confunde (decisión del usuario, 2026-12-06).
  */
 export function TemasEscribenos({ temas }: { temas: Topic[] }) {
   const [abierto, setAbierto] = useState<TopicId | null>(null);
   const base = useId();
+  const visibles = temas.filter(hayDentro);
+  if (visibles.length === 0) return null;
   return (
     <div className="flex flex-col gap-2">
-      {temas.map((t) => (
+      {visibles.map((t) => (
         <Tema key={t.id} tema={t} id={`${base}-${t.id}`} abierto={abierto === t.id} alternar={() => setAbierto((a) => (a === t.id ? null : t.id))} />
       ))}
     </div>
   );
 }
 
-/** El ícono en tierra y el título con su detalle (`.cf-i` y `.cf-x`): lo mismo en el renglón que se abre y en el que no. */
+/** Si el tema tiene algo que abrir: sus ligas de «Quizá ya está aquí» o el WhatsApp del estudio. */
+function hayDentro(tema: Topic): boolean {
+  return tema.hints.length > 0 || tema.whatsappUrl !== null;
+}
+
+/** El ícono en tierra y el título con su detalle (`.cf-i` y `.cf-x`). */
 function Cabeza({ tema }: { tema: Topic }) {
   const Icono = ICONO[tema.id];
   return (
@@ -48,15 +56,6 @@ function Cabeza({ tema }: { tema: Topic }) {
 
 function Tema({ tema, id, abierto, alternar }: { tema: Topic; id: string; abierto: boolean; alternar: () => void }) {
   const mensaje = tema.message.trim();
-  const hayDentro = tema.hints.length > 0 || tema.whatsappUrl !== null;
-  // Sin nada que abrir (sin ligas y sin WhatsApp en Datos del estudio): el renglón solo, sin botón ni flecha.
-  if (!hayDentro) {
-    return (
-      <div className="flex items-center gap-3.5 rounded-[16px] bg-(--a-card) p-4 font-medium">
-        <Cabeza tema={tema} />
-      </div>
-    );
-  }
   return (
     // `.ac.es-t`: tarjeta blanca de radio 16.
     <div className="rounded-[16px] bg-(--a-card)">

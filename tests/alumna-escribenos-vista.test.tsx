@@ -40,10 +40,10 @@ describe('Escríbenos, lo que sale según «Datos del estudio»', () => {
     expect(html).not.toContain('Abrir en Maps');
   });
 
-  it('un tema sin nada dentro (sin ligas y sin WhatsApp) va sin botón ni flecha', () => {
+  it('un tema sin nada dentro (sin ligas y sin WhatsApp) no se enseña', () => {
     const html = vista({ telefono: null, whatsapp: null, donde: null }, false);
     expect(html).not.toContain('aria-expanded');
-    expect(html).toContain('Otra cosa');
+    expect(html).not.toContain('Otra cosa');
     // Con WhatsApp, los cuatro se abren.
     expect(vista(COMPLETO).match(/aria-expanded="false"/g)).toHaveLength(4);
   });
