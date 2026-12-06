@@ -4,6 +4,7 @@ import { waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { assertBookable, assertNotBooked, insertBooking, type BookResult } from './book';
+import { bookingWindow } from './decide';
 import {
   NoCreditError,
   assertActsFor,
@@ -123,6 +124,9 @@ export async function acceptOffer(db: Db, actor: BookingActor, input: { studentI
       const entry = await lockOwnEntry(tx, input.entryId, input.studentId);
       // Ya vencida (por el reloj o justo arriba): para la alumna es lo mismo, se acabó el tiempo.
       if (entry.status === 'vencida') return { ok: false, reason: 'se_acabo_el_tiempo' };
+      // Ya se le había ofrecido y volvió a esperar porque su reformer salió de uso (G18, al tocar en otro aparato o al
+      // vencer sin tocar, DUDA 1): la misma respuesta que la primera vez.
+      if (entry.status === 'esperando' && entry.offeredAt) return { ok: false, reason: 'sin_lugar' };
       if (entry.status === 'esperando') throw new UserFacingError('Todavía no se libera un lugar para ti.');
       if (entry.status !== 'ofrecida' || !entry.reformerId || !entry.offerExpiresAt) throw new NotInListError();
       // La clase ya empezó o el estudio la canceló: su lista se cierra sin aviso y el lugar no pasa a nadie.
@@ -130,9 +134,11 @@ export async function acceptOffer(db: Db, actor: BookingActor, input: { studentI
         await tx.update(waitlistEntry).set({ status: 'vencida', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
         return { ok: false, reason: 'se_acabo_el_tiempo' };
       }
-      if (now.getTime() >= entry.offerExpiresAt.getTime()) {
-        await expireOffer(tx, entry, cls, rules, now);
-        return { ok: false, reason: 'se_acabo_el_tiempo' };
+      // La oferta nunca pasa del cierre de la reserva (`finOferta`); si el estudio subió `cierraMinutos` después de
+      // ofrecerla, el cierre también la vence (ROMPE 1 de los casos de Fable, opción b).
+      if (now.getTime() >= entry.offerExpiresAt.getTime() || bookingWindow(cls.startsAt, now, rules) === 'cerrada') {
+        // Si su reformer salió de uso y no queda otro, no se venció: volvió a esperar con su turno (DUDA 1, G18).
+        return { ok: false, reason: (await expireOffer(tx, entry, cls, rules, now)) ? 'se_acabo_el_tiempo' : 'sin_lugar' };
       }
       const pkg = await availablePackage(tx, input.studentId, cls.localDate, rules);
       if (!pkg) {

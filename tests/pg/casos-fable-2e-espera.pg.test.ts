@@ -1,10 +1,10 @@
 import { and, eq, inArray, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { booking, studentNotification, waitlistEntry } from '@/db/schema';
+import { booking, reformer, studentNotification, waitlistEntry } from '@/db/schema';
 import { anotarme, salirDeLista, tomarLugar, type SalirResult, type TomarResult } from '@/lib/alumna/espera';
 import { book, type BookResult } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { expireOffers } from '@/lib/booking/clock';
+import { expireOffers, offerFreePlacesTick } from '@/lib/booking/clock';
 import { ClassFullError, balanceOf } from '@/lib/booking/core';
 import { moveBooking, type MoveResult } from '@/lib/booking/move';
 import { grantPackage } from '@/lib/booking/packages';
@@ -307,6 +307,45 @@ describe('casos de Fable: la lista de espera con dos cosas a la vez', () => {
       expect(await ctx.db.select().from(booking).where(and(eq(booking.classId, o.cls), inArray(booking.studentId, [a.id, b.id])))).toHaveLength(0);
       expect([await balanceOf(ctx.db, a.pkg), await balanceOf(ctx.db, b.pkg)]).toEqual([12, 12]);
       await todoCuadra(FIN, a, b);
+    });
+  }
+
+  // La vuelta del reloj por los lugares libres (DUDAS 2 y 3, decididas el 2026-12-05) contra alguien de fuera de la lista
+  // que reserva ese mismo lugar. El reformer vuelve a estar en uso en una clase llena con fila. En cada orden: o se le
+  // aparta a la primera de la fila (y la reserva de fuera choca con «llena»), o lo reservó la de fuera (y el reloj no
+  // aparta nada). Nunca los dos, nada se traba y nadie paga dos veces.
+  for (const primero of ['reloj', 'reservar'] as const) {
+    it(`la vuelta del reloj por un reformer que vuelve a estar en uso contra reservarlo desde fuera (llega antes ${primero}): un solo dueño`, async () => {
+      const a = await withPackage(`L1a-${primero}`);
+      const b = await withPackage(`L1b-${primero}`);
+      const c = await conFila([a]);
+      const numero = c.llena[0].reformerNumber;
+      const usar = (inUse: boolean) => ctx.db.update(reformer).set({ inUse }).where(eq(reformer.number, numero));
+      await usar(false);
+      await soltar(c.llena[0]);
+      expect(await ofrecidas(c.cls)).toHaveLength(0);
+      await usar(true);
+      const ahora = new Date(T.getTime() + MIN);
+      const reloj = () => offerFreePlacesTick(primero === 'reloj' ? ctx.db : ctx.newDb(), ahora);
+      const reservar = () => book(primero === 'reservar' ? ctx.db : ctx.newDb(), alumna(b.id), { studentId: b.id, classId: c.cls }, ahora);
+      const ops: (() => Promise<unknown>)[] = primero === 'reloj' ? [reloj, reservar] : [reservar, reloj];
+      const r = await overlap<unknown>(holdClass(c.cls), ops, { inOrder: true });
+      const [rReloj, rReservar] = primero === 'reloj' ? r : [r[1], r[0]];
+      expect(rReloj.status).toBe('fulfilled');
+      if (primero === 'reloj') {
+        expect((await filaDe(c.entradas[0])).status).toBe('ofrecida');
+        expect(reason(rReservar)).toBeInstanceOf(ClassFullError);
+        expect(await reservadas(b.id, c.cls)).toHaveLength(0);
+        expect(await avisos(a.id, `liberado:${c.entradas[0]}`)).toBe(1);
+      } else {
+        expect(rReservar.status).toBe('fulfilled');
+        expect((await filaDe(c.entradas[0])).status).toBe('esperando');
+        expect(await reservadas(b.id, c.cls)).toHaveLength(1);
+        expect(await avisos(a.id, `liberado:${c.entradas[0]}`)).toBe(0);
+      }
+      expect(await balanceOf(ctx.db, a.pkg)).toBe(12);
+      expect(await balanceOf(ctx.db, b.pkg)).toBe(primero === 'reloj' ? 12 : 11);
+      await todoCuadra(ahora, a, b);
     });
   }
 });

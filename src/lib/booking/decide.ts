@@ -398,6 +398,15 @@ export function modoEspera(startsAt: Date, now: Date, rules: Pick<BookingRules, 
 }
 
 /**
+ * Regla 7: hasta cuándo dura un lugar apartado que se ofrece a `now`: `esperaMinutosOferta`, pero nunca más allá del
+ * cierre de la reserva (`cierraMinutos` antes de la clase; con 0, la hora en que empieza). Decidido por el usuario el
+ * 2026-12-05 (casos de Fable del 2e-espera, ROMPE 1, opción b): con la reserva cerrada nadie toma lugar, tampoco el apartado.
+ */
+export function finOferta(startsAt: Date, now: Date, rules: Pick<BookingRules, 'esperaMinutosOferta' | 'cierraMinutos'>): Date {
+  return new Date(Math.min(now.getTime() + rules.esperaMinutosOferta * MIN, startsAt.getTime() - rules.cierraMinutos * MIN));
+}
+
+/**
  * Regla 11: el reformer que se le propone. El que más ha usado si está libre; si no, el libre más
  * cercano a ese. La primera vez, el libre más cercano al centro del salón.
  * `inService` son todos los reformers en servicio (libres u ocupados): de ahí sale el centro.

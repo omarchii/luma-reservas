@@ -17,7 +17,7 @@ import { savePrefs } from '@/lib/avisos/preferencias';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
-import { expireOffers } from '@/lib/booking/clock';
+import { expireOffers, offerFreePlacesTick } from '@/lib/booking/clock';
 import { balanceOf, freeReformers } from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { moveBooking } from '@/lib/booking/move';
@@ -35,8 +35,8 @@ vi.mock('server-only', () => ({}));
  * Casos para romper la lista de espera y sus avisos (2e-espera; spec 2A, regla 7 de la sección 4, «Lista de espera» de
  * la sección 5 y la tabla de la sección 7; lecturas del plan `2026-12-02-reservas-2e-espera.md`).
  * Un caso que pasa es un `it`; el que enseña un error va con `it.fails` y un comentario «ROMPE»; lo que la spec no deja
- * claro va con `it.todo` y un comentario «DUDA». Junto a cada duda hay un caso «hoy (DUDA n)» que pasa y deja escrito
- * lo que el sistema hace hoy: si se decide otra cosa, ese caso cambia.
+ * claro va con `it.todo` y un comentario «DUDA». Los dos ROMPE y las tres DUDAS los decidió el usuario el 2026-12-05 y
+ * ya están arreglados: cada caso dice qué se decidió (informe `research\revisiones\fable-casos-2e-espera-2026-12-05.md`).
  * Todo corre con PGlite; lo de dos operaciones a la vez está en `tests/pg/casos-fable-2e-espera.pg.test.ts`.
  *
  * El lunes 23 de noviembre a las 10:00 se llenan las clases y se anotan. El martes 24 a las 9:00 (`T`) alguien cancela:
@@ -308,26 +308,32 @@ describe('por turnos y para todas (lectura 17)', () => {
     await todoCuadra(T, sofia, mariana);
   });
 
-  // Turnos hasta el inicio y la reserva cerrada 30 minutos antes (las dos reglas se pueden poner así). El 2a (lectura
-  // 9.2): «por turnos sí se aparta» con la reserva cerrada. La oferta nunca pasa del inicio de la clase.
-  it('con turnos hasta el inicio y la reserva ya cerrada: el lugar apartado se toma hasta el último segundo y ni uno más', async () => {
+  // Turnos hasta el inicio y la reserva cerrada 30 minutos antes (las dos reglas se pueden poner así). Antes (2a, lectura
+  // 9.2) por turnos se apartaba aunque la reserva estuviera cerrada; desde el 2026-12-05 (decisión del usuario, ROMPE 1
+  // opción b) la oferta no pasa del cierre: se toma hasta el último milisegundo antes de cerrar, y con la reserva ya
+  // cerrada un lugar que se libera no se aparta.
+  it('con turnos hasta el inicio y la reserva que cierra 30 minutos antes: el lugar apartado se toma hasta el cierre y ni uno más', async () => {
     await reglas({ esperaDejaDeOfrecerMinutos: 0, cierraMinutos: 30 });
     const pkg = await dar('12');
-    const o = await conLista('2026-11-24', '18:00', { libera: at('2026-11-24', '17:40') });
-    const inicio = at('2026-11-24', '18:00');
-    const a545 = at('2026-11-24', '17:45');
-    expect((await vistas(o.cls, a545)).clase).toMatchObject({ hasta: '6:00 PM', totalSeg: 20 * 60, expiresAt: inicio.toISOString() });
-    expect((await loadClase(db, o.cls, sofia, a545, { storage }))?.razon).toBe('cerro');
-    expect(await pantalla(o.cls, a545)).toBe('ofrecida');
-    expect(await tomar(o.entryId, new Date(inicio.getTime() - 1))).toEqual({ kind: 'hecha', classId: o.cls, reformerNumber: o.reformer });
+    const o = await conLista('2026-11-24', '18:00', { libera: at('2026-11-24', '17:20') });
+    const cierre = at('2026-11-24', '17:30');
+    const a525 = at('2026-11-24', '17:25');
+    expect((await vistas(o.cls, a525)).clase).toMatchObject({ hasta: '5:30 PM', totalSeg: 10 * 60, expiresAt: cierre.toISOString() });
+    expect(await pantalla(o.cls, a525)).toBe('ofrecida');
+    expect(await tomar(o.entryId, new Date(cierre.getTime() - 1))).toEqual({ kind: 'hecha', classId: o.cls, reformerNumber: o.reformer });
     expect(await balanceOf(db, pkg)).toBe(11);
 
-    // Otra clase igual, tocada justo a la hora: ya empezó, no se cobra y no hay «Se acabó el tiempo» (la fila se cierra callada).
-    const p = await conLista('2026-11-25', '18:00', { libera: at('2026-11-25', '17:40') });
-    expect(await tomar(p.entryId, at('2026-11-25', '18:00'))).toEqual({ kind: 'tiempo' });
+    // Otra clase igual, tocada justo al cierre: se acabó el tiempo y no se cobra.
+    const p = await conLista('2026-11-25', '18:00', { libera: at('2026-11-25', '17:20') });
+    expect(await tomar(p.entryId, at('2026-11-25', '17:30'))).toEqual({ kind: 'tiempo' });
     expect(await balanceOf(db, pkg)).toBe(11);
-    expect(await tipos()).toEqual(['lugar_liberado', 'lugar_liberado']);
-    await todoCuadra(at('2026-11-25', '18:00'));
+    expect(await tipos()).toEqual(['lugar_liberado', 'lugar_liberado', 'tiempo_acabado']);
+
+    // Y una tercera, con el lugar liberado ya cerrada la reserva: no se aparta ni se avisa.
+    const q = await conLista('2026-11-26', '18:00', { libera: at('2026-11-26', '17:40') });
+    expect(await estadoEn(q.cls)).toBe('esperando');
+    expect((await avisos()).filter((n) => n.href.includes(q.cls))).toEqual([]);
+    await todoCuadra(at('2026-11-26', '17:41'));
   });
 });
 
@@ -471,62 +477,105 @@ describe('el reformer fuera de uso (G18)', () => {
     await todoCuadra(a902, sofia, mariana);
   });
 
-  // Hoy (DUDA 1): el reformer apartado sale de uso y ella no toca nada. Al vencer la oferta le llega «Se acabó el tiempo»
-  // y sale de la lista; si hubiera tocado «Tomar mi lugar» habría vuelto a esperar con su turno (el caso de arriba).
-  it('hoy (DUDA 1): con el reformer apartado fuera de uso, si no toca nada se le acaba el tiempo y pierde su turno', async () => {
-    await dar('12');
+  // DUDA 1, decidida el 2026-12-05 (sí): el reformer apartado sale de uso y ella no toca nada. Al vencer la oferta no
+  // hubo lugar que tomar: vuelve a esperar con su turno, sin «Se acabó el tiempo», como si hubiera tocado (G18). El
+  // siguiente lugar que se libera es para ella antes que para Mariana. Si toca tarde, «No se pudo tomar el lugar».
+  it('DUDA 1: con el reformer apartado fuera de uso, si no toca nada vuelve a esperar con su turno, sin aviso, y el siguiente lugar es para ella', async () => {
+    const pkg = await dar('12');
     const o = await conLista('2026-11-25', '18:00', { detras: [mariana] });
     await usar(o.reformer, false);
     await expireOffers(db, FIN);
-    expect((await fila(o.entryId)).status).toBe('vencida');
-    expect(await tipos()).toEqual(['lugar_liberado', 'tiempo_acabado']);
-    // No había lugar que pasar: la clase quedó llena con cuatro reformers y Mariana sigue esperando.
+    expect((await fila(o.entryId)).status).toBe('esperando');
+    expect(await tipos()).toEqual(['lugar_liberado']);
     expect(await estadoEn(o.cls, mariana)).toBe('esperando');
-    expect(await freeReformers(db, o.cls)).toHaveLength(0);
+    expect(await vistas(o.cls, FIN)).toEqual({ ventana: null, mis: null, horario: 'esperando', clase: null, estado: 'en_lista' });
+    expect(await tomar(o.entryId, FIN)).toEqual({ kind: 'fuera_de_uso' });
+
+    const a940 = new Date(T.getTime() + 40 * MIN);
+    await soltar(o.llena[1], a940);
+    expect(await estadoEn(o.cls)).toBe('ofrecida');
+    expect(await estadoEn(o.cls, mariana)).toBe('esperando');
+    expect(await tomar(o.entryId, a940)).toEqual({ kind: 'hecha', classId: o.cls, reformerNumber: o.llena[1].reformerNumber });
+    expect(await balanceOf(db, pkg)).toBe(11);
+    await todoCuadra(a940, sofia, mariana);
   });
 
-  // DUDA 1: el reformer apartado sale de uso y la alumna no toca nada hasta que vence la oferta. Hoy recibe «Se acabó
-  // el tiempo» («Ese lugar pasó a quien seguía en la lista»), sale de la lista y tendría que anotarse otra vez al final;
-  // si tocó «Tomar mi lugar» antes, conserva su turno. G18 solo habla de cuando toca. ¿Debe conservar su turno también
-  // si no tocó (volver a esperar sin aviso, o con uno que diga que el reformer salió de uso)?
-  it.todo('DUDA 1: reformer apartado fuera de uso y la oferta vence sin que toque nada: ¿pierde su turno o vuelve a esperar como en G18?');
+  // Control de la DUDA 1: si su reformer salió de uso pero queda otro libre, sí se le acabó el tiempo (pudo tomar ese, G18).
+  it('DUDA 1 (control): si queda otro reformer libre, al vencer sí se le acaba el tiempo', async () => {
+    await dar('12');
+    const o = await conLista('2026-11-25', '18:00');
+    await usar(o.reformer, false);
+    await soltar(o.llena[1], new Date(T.getTime() + MIN));
+    expect(await freeReformers(db, o.cls)).toHaveLength(1);
+    await expireOffers(db, FIN);
+    expect((await fila(o.entryId)).status).toBe('vencida');
+    expect(await tipos()).toEqual(['lugar_liberado', 'tiempo_acabado']);
+  });
 
-  // Hoy (DUDA 2): el estudio vuelve a poner en uso un reformer (o agrega uno) y una clase llena con lista de espera
-  // amanece con un lugar libre. Nadie de la lista recibe nada, ni al pasar el reloj: el lugar es de quien abra la clase.
-  it('hoy (DUDA 2): un reformer vuelve a estar en uso y la clase con lista de espera queda con lugar libre sin avisarle a nadie', async () => {
+  // DUDA 1 con otra en la fila: el lugar que se liberó mientras tanto se le apartó a Mariana (Sofía ya tenía oferta).
+  // Al vencer la de Sofía no queda lugar libre: vuelve a esperar primera. Al vencer la de Mariana, el lugar es de Sofía.
+  it('DUDA 1 con otra en la fila: vuelve a esperar primera y, al vencer la oferta de la siguiente, el lugar es suyo', async () => {
+    await dar('12');
+    const o = await conLista('2026-11-25', '18:00', { detras: [mariana] });
+    await usar(o.reformer, false);
+    await soltar(o.llena[1], new Date(T.getTime() + MIN));
+    expect(await estadoEn(o.cls, mariana)).toBe('ofrecida');
+    await expireOffers(db, FIN);
+    expect((await fila(o.entryId)).status).toBe('esperando');
+    await expireOffers(db, new Date(T.getTime() + 31 * MIN));
+    expect([await estadoEn(o.cls), await estadoEn(o.cls, mariana)]).toEqual(['ofrecida', 'vencida']);
+    expect(await tipos()).toEqual(['lugar_liberado', 'lugar_liberado']);
+    await todoCuadra(new Date(T.getTime() + 31 * MIN), sofia, mariana);
+  });
+
+  // DUDA 2, decidida el 2026-12-05 (sí, igual que una cancelación): el estudio vuelve a poner en uso un reformer en una
+  // clase llena con lista. A más tardar en la vuelta del reloj (cada minuto) se aparta para la primera de la fila, con
+  // su aviso; nadie de fuera de la lista se lo gana.
+  it('DUDA 2: un reformer vuelve a estar en uso y la vuelta del reloj se lo aparta a la primera de la fila, con su aviso', async () => {
     await dar('12');
     const o = await conLista('2026-11-25', '18:00', { detras: [mariana] });
     await usar(o.reformer, false);
     const a901 = new Date(T.getTime() + MIN);
     expect(await tomar(o.entryId, a901)).toEqual({ kind: 'fuera_de_uso' });
     await usar(o.reformer, true);
-    await expireOffers(db, new Date(T.getTime() + 10 * MIN));
-    expect([await estadoEn(o.cls), await estadoEn(o.cls, mariana)]).toEqual(['esperando', 'esperando']);
-    expect(await freeReformers(db, o.cls)).toHaveLength(1);
-    expect(await tipos()).toEqual(['lugar_liberado']);
-    expect(await tipos(mariana)).toEqual([]);
-    // Alguien que no estaba en la lista lo reserva antes que las dos.
+    const a910 = new Date(T.getTime() + 10 * MIN);
+    expect(await offerFreePlacesTick(db, a910)).toBe(1);
+    expect([await estadoEn(o.cls), await estadoEn(o.cls, mariana)]).toEqual(['ofrecida', 'esperando']);
+    expect(await tipos()).toEqual(['lugar_liberado', 'lugar_liberado']);
+    expect((await vistas(o.cls, a910)).clase).toMatchObject({ reformer: o.reformer, hasta: '9:40 AM' });
+    // La vuelta siguiente no repite nada.
+    expect(await offerFreePlacesTick(db, new Date(a910.getTime() + MIN))).toBe(0);
+    expect(await tipos()).toEqual(['lugar_liberado', 'lugar_liberado']);
+    // Alguien de fuera ya no se lo gana.
     const ajena = await makeStudent(db, 'Ajena');
     await dar('12', ajena);
-    const r = await book(db, alumna(ajena), { studentId: ajena, classId: o.cls }, new Date(T.getTime() + 11 * MIN));
-    expect(r.reformerNumber).toBe(o.reformer);
-    // Las dos siguen «en la lista» de una clase otra vez llena, sin haber sabido del lugar.
-    expect(await pantalla(o.cls, new Date(T.getTime() + 12 * MIN))).toBe('en_lista');
+    await expect(book(db, alumna(ajena), { studentId: ajena, classId: o.cls }, new Date(a910.getTime() + MIN))).rejects.toThrow();
   });
 
-  // DUDA 2: un lugar que aparece sin que nadie cancele (un reformer que vuelve a estar en uso, o uno nuevo) en una clase
-  // con lista de espera. Hoy no se ofrece ni se avisa: queda libre en el horario y lo toma quien llegue. La regla 7 habla
-  // de «cuando se libera un lugar» pensando en cancelaciones. ¿Debe ofrecerse a la lista (por turnos o para todas) al
-  // guardar el cambio del reformer, o se deja así porque es raro?
-  it.todo('DUDA 2: un reformer vuelve a estar en uso y deja lugar libre en una clase con lista de espera: ¿se ofrece a la lista?');
+  // DUDA 2 para todas (cerca de la clase): el reformer que vuelve avisa «Se liberó un lugar» a la fila que no lo sabía.
+  it('DUDA 2 para todas: cerca de la clase, el reformer que vuelve a estar en uso le avisa a la fila «Se liberó un lugar»', async () => {
+    await dar('12');
+    const o = await conLista('2026-11-24', '19:00', { detras: [mariana], libera: null });
+    // El estudio deja de usar un reformer reservado y esa reserva se cancela: no hay lugar libre, nadie recibe nada.
+    await usar(o.reformer, false);
+    await soltar(o.llena[0], at('2026-11-24', '18:05'));
+    expect([await tipos(), await tipos(mariana)]).toEqual([[], []]);
+    await usar(o.reformer, true);
+    await offerFreePlacesTick(db, at('2026-11-24', '18:10'));
+    expect([await tipos(), await tipos(mariana)]).toEqual([['lugar_para_todas'], ['lugar_para_todas']]);
+    // Sin repetir en la vuelta siguiente.
+    await offerFreePlacesTick(db, at('2026-11-24', '18:11'));
+    expect([await tipos(), await tipos(mariana)]).toEqual([['lugar_para_todas'], ['lugar_para_todas']]);
+    expect([await estadoEn(o.cls), await estadoEn(o.cls, mariana)]).toEqual(['esperando', 'esperando']);
+  });
 });
 
 describe('a quien se saltaron porque no podía, y después ya puede', () => {
-  // Hoy (DUDA 3): con una sola clase tiene dos listas. Se libera un lugar en cada una: se le aparta el primero y el
-  // segundo se lo saltan (bien: no aparta dos con una clase). Suelta el primero («No lo quiero») y ya podría tomar el
-  // segundo, que sigue libre: nadie se lo ofrece ni le avisa, y Mis clases la sigue enseñando «en la lista» de una clase con lugar.
-  it('hoy (DUDA 3): se la saltaron por tener su única clase apartada en otra lista; al soltar esa oferta nadie le ofrece el lugar que quedó libre', async () => {
-    await dar('muestra');
+  // DUDA 3, decidida el 2026-12-05 (sí): con una sola clase tiene dos listas. Se libera un lugar en cada una: se le
+  // aparta el primero y el segundo se lo saltan (bien: no aparta dos con una clase). Suelta el primero («No lo quiero»)
+  // y ya puede tomar el segundo, que sigue libre: a más tardar en la vuelta del reloj se le aparta, con su aviso.
+  it('DUDA 3: se la saltaron por tener su única clase apartada en otra lista; al soltar esa oferta, la vuelta del reloj le aparta el lugar que quedó libre', async () => {
+    const pkg = await dar('muestra');
     const x = await conLista('2026-11-25', '18:00');
     const z = await conLista('2026-11-26', '18:00');
     expect([await estadoEn(x.cls), await estadoEn(z.cls)]).toEqual(['ofrecida', 'esperando']);
@@ -534,25 +583,38 @@ describe('a quien se saltaron porque no podía, y después ya puede', () => {
 
     const a901 = new Date(T.getTime() + MIN);
     expect(await noLoQuiero(x.entryId, a901)).toEqual({ kind: 'fuera' });
-    await expireOffers(db, new Date(T.getTime() + 5 * MIN));
-    expect(await estadoEn(z.cls)).toBe('esperando');
-    expect(await freeReformers(db, z.cls)).toHaveLength(1);
-    expect((await avisos()).filter((n) => n.href.includes(z.cls))).toEqual([]);
-    // Lo que ve: Mis clases dice que espera en esa clase; el horario, «Último lugar»; al abrirla, Elegir lugar.
-    const a906 = new Date(T.getTime() + 6 * MIN);
-    expect((await loadMisClases(db, sofia, a906)).espera.map((f) => [f.classId, f.estado])).toEqual([[z.cls, 'esperando']]);
-    const enHorario = (await loadHorario(db, sofia, a906, { storage })).days.flatMap((d) => d.classes).find((c) => c.id === z.cls);
-    expect(enHorario).toMatchObject({ state: 'ultimo', lista: 'esperando' });
-    expect(await pantalla(z.cls, a906)).toBeNull();
+    const a902 = new Date(T.getTime() + 2 * MIN);
+    expect(await offerFreePlacesTick(db, a902)).toBe(1);
+    expect(await estadoEn(z.cls)).toBe('ofrecida');
+    expect((await avisos()).filter((n) => n.href.includes(z.cls)).map((n) => n.kind)).toEqual(['lugar_liberado']);
+    const v = await vistas(z.cls, a902);
+    expect(v.clase).toMatchObject({ reformer: z.reformer, hasta: '9:32 AM' });
+    expect(v.mis).toEqual(v.clase);
+    expect(await tomar(z.entryId, a902)).toEqual({ kind: 'hecha', classId: z.cls, reformerNumber: z.reformer });
+    expect(await balanceOf(db, pkg)).toBe(0);
+    await todoCuadra(a902);
   });
 
-  // DUDA 3: a una alumna de la fila se la saltan porque en ese momento no puede tomar el lugar (su única clase o su día
-  // de Ilimitado están apartados en otra oferta, o ya no tiene clases) y nadie más lo toma: el lugar queda libre. Cuando
-  // después ya puede (suelta la otra oferta, se le vence, cancela la otra clase de ese día o compra un paquete), hoy
-  // nadie se lo ofrece ni le avisa; sigue «en la lista» de una clase con lugar hasta que la abra por su cuenta. La regla
-  // 7 solo dice que se salta a quien no puede. ¿Se le debe ofrecer (o avisar) en cuanto vuelve a poder, o basta con que
-  // lo vea libre en el horario?
-  it.todo('DUDA 3: se saltaron a una alumna porque no podía y el lugar quedó libre: cuando ya puede, ¿se le ofrece o se le avisa?');
+  // DUDA 3 con la oferta que se le vence (no la suelta): al vencer, la vuelta del mismo minuto le aparta la otra.
+  it('DUDA 3: al vencerse la oferta que la bloqueaba, la vuelta del reloj le aparta el lugar de la otra lista', async () => {
+    await dar('muestra');
+    const x = await conLista('2026-11-25', '18:00');
+    const z = await conLista('2026-11-26', '18:00');
+    await expireOffers(db, FIN);
+    expect(await offerFreePlacesTick(db, FIN)).toBe(1);
+    expect([await estadoEn(x.cls), await estadoEn(z.cls)]).toEqual(['vencida', 'ofrecida']);
+    expect(await tipos()).toEqual(['lugar_liberado', 'lugar_liberado', 'tiempo_acabado']);
+  });
+
+  // Control: si sigue sin poder, la vuelta del reloj no le aparta nada ni le avisa, minuto tras minuto.
+  it('DUDA 3 (control): si sigue sin poder, la vuelta del reloj no le aparta nada ni le avisa', async () => {
+    await dar('muestra');
+    const x = await conLista('2026-11-25', '18:00');
+    const z = await conLista('2026-11-26', '18:00');
+    for (let m = 1; m <= 3; m++) expect(await offerFreePlacesTick(db, new Date(T.getTime() + m * MIN))).toBe(0);
+    expect([await estadoEn(x.cls), await estadoEn(z.cls)]).toEqual(['ofrecida', 'esperando']);
+    expect((await avisos()).filter((n) => n.href.includes(z.cls))).toEqual([]);
+  });
 });
 
 describe('los avisos (sección 7; lecturas 3, 4, 15 y 18)', () => {
@@ -684,11 +746,10 @@ describe('los avisos (sección 7; lecturas 3, 4, 15 y 18)', () => {
     expect(c).toHaveLength(1);
   });
 
-  // ROMPE (texto): una oferta que vence entre la 1:00 y la 1:59 PM dice «Tienes hasta las 1:10 PM para tomarlo.» en el
-  // aviso (campana, celular y correo): `notices.lugarLiberado` escribe siempre «las». El resto de la app ya dice «la 1»
-  // (`laOLas` en `fechas.ts`, `diaYHora` en el mismo `notices.ts`). La ventana tiene el mismo texto fijo: «Te lo
-  // guardamos hasta las 1:10 PM» (`oferta.tsx`). Pasa con cualquier cancelación entre las 12:30 y la 1:29 PM.
-  it.fails('ROMPE (texto): el aviso de una oferta que vence a la 1 dice «hasta las 1:10 PM»', async () => {
+  // Era ROMPE (texto), arreglado el 2026-12-05 con el OK del usuario: una oferta que vence entre la 1:00 y la 1:59 PM
+  // decía «Tienes hasta las 1:10 PM para tomarlo.» en el aviso (campana, celular y correo) y «Te lo guardamos hasta las
+  // 1:10 PM» en la ventana. Ahora «la 1», como el resto de la app (`laOLas`).
+  it('el aviso de una oferta que vence a la 1 dice «hasta la 1:10 PM»', async () => {
     await dar('12');
     const o = await conLista('2026-11-25', '18:00', { libera: at('2026-11-24', '12:40') });
     expect((await vistas(o.cls, at('2026-11-24', '12:41'))).clase).toMatchObject({ hasta: '1:10 PM' });
@@ -740,7 +801,7 @@ describe('la misma oferta se ve igual en todas partes (lecturas 5, 8 y 13)', () 
   });
 });
 
-describe('su lugar apartado en el horario, con la reserva ya cerrada (G3; lecturas 9 y 20)', () => {
+describe('el lugar apartado y el cierre de la reserva (G3; decidido el 2026-12-05: la oferta no pasa del cierre)', () => {
   /** Lo que dice el renglón de esa clase en el horario por día, ya dibujado. */
   async function renglon(classId: string, now: Date) {
     const h = await loadHorario(db, sofia, now, { storage });
@@ -757,30 +818,52 @@ describe('su lugar apartado en el horario, con la reserva ya cerrada (G3; lectur
     expect(await renglon(o.cls, at('2026-11-24', '17:20'))).toEqual({ state: 'llena', lista: 'ofrecida', marca: true, abre: true, cerradas: false });
   });
 
-  // ROMPE (lo que ve): el estudio pone «la reserva cierra 45 minutos antes». Se libera un lugar a las 4:55 PM de la clase
-  // de las 6:00 PM: su oferta dura hasta las 5:25 PM, y la reserva cerró a las 5:15 PM. A las 5:20 PM, con cinco minutos
-  // para tomarlo, el horario dice «Reservas cerradas» en esa clase, sin «Tu lugar te espera» y sin dejar tocarla. La
-  // lectura del horario sí trae su oferta (`lista: 'ofrecida'`); el renglón solo pinta las marcas de la lista en una clase
-  // «llena» (`day-list.tsx`, y lo mismo en `week-grid.tsx`). La spec pide la marca en el horario (G3) y el plan dice que
-  // cerrar la reserva no esconde una oferta en pie (lecturas 9 y 20; comentario de `horario.ts`). La ventana al abrir la
-  // app, el renglón de arriba y Mis clases sí la enseñan, y tomarla funciona. Solo pasa con `cierraMinutos` mayor que 0.
-  it.fails('ROMPE (lo que ve): con la reserva cerrada y su lugar apartado, el horario dice «Reservas cerradas» en vez de «Tu lugar te espera»', async () => {
+  // Era ROMPE (lo que ve). Decidido por el usuario el 2026-12-05 (opción b): la oferta nunca dura más allá del cierre de
+  // la reserva. Con «la reserva cierra 45 minutos antes», un lugar que se libera a las 4:55 PM de la clase de las 6:00 PM
+  // dura hasta las 5:15 PM, no hasta las 5:25 PM: el horario nunca enseña «Reservas cerradas» con un lugar apartado.
+  it('con la reserva que cierra 45 minutos antes, la oferta dura hasta el cierre, y después se acabó el tiempo en todas las vistas', async () => {
     await reglas({ cierraMinutos: 45 });
     await dar('12');
     const o = await conLista('2026-11-24', '18:00', { libera: at('2026-11-24', '16:55') });
+    const a510 = at('2026-11-24', '17:10');
+    expect((await vistas(o.cls, a510)).ventana).toMatchObject({ reformer: o.reformer, hasta: '5:15 PM', totalSeg: 20 * 60 });
+    expect(await renglon(o.cls, a510)).toMatchObject({ lista: 'ofrecida', marca: true, abre: true, cerradas: false });
+    const [aviso] = await avisos();
+    expect(aviso.body).toContain('Tienes hasta las 5:15 PM para tomarlo.');
     const a520 = at('2026-11-24', '17:20');
-    // La oferta está en pie y se puede tomar: la ventana y Mis clases la traen.
-    expect((await vistas(o.cls, a520)).ventana).toMatchObject({ reformer: o.reformer, hasta: '5:25 PM' });
-    expect(await renglon(o.cls, a520)).toEqual({ state: 'cerrada', lista: 'ofrecida', marca: true, abre: true, cerradas: false });
+    expect(await tomar(o.entryId, a520)).toEqual({ kind: 'tiempo' });
+    expect(await vistas(o.cls, a520)).toMatchObject({ ventana: null, mis: null, clase: null, estado: 'tiempo' });
+    expect(await tipos()).toEqual(['lugar_liberado', 'tiempo_acabado']);
+  });
+
+  // Con la reserva ya cerrada, un lugar que se libera no se aparta ni se avisa: nadie podría tomarlo.
+  it('con la reserva ya cerrada, el lugar que se libera no se aparta ni se avisa', async () => {
+    await reglas({ cierraMinutos: 45 });
+    await dar('12');
+    const o = await conLista('2026-11-24', '18:00', { detras: [mariana], libera: at('2026-11-24', '17:20') });
+    expect([await estadoEn(o.cls), await estadoEn(o.cls, mariana)]).toEqual(['esperando', 'esperando']);
+    expect([await tipos(), await tipos(mariana)]).toEqual([[], []]);
+    expect(await offerFreePlacesTick(db, at('2026-11-24', '17:21'))).toBe(0);
+    expect(await tipos()).toEqual([]);
+  });
+
+  // Si el estudio sube `cierraMinutos` con una oferta ya en pie, el cierre también la vence al tocar.
+  it('si el estudio sube el cierre con una oferta en pie, al tocar después del cierre se acabó el tiempo y no cobra', async () => {
+    const pkg = await dar('12');
+    const o = await conLista('2026-11-24', '18:00', { libera: at('2026-11-24', '16:55') });
+    await db.delete(setting).where(eq(setting.key, BOOKING_RULES_KEY));
+    await reglas({ cierraMinutos: 45 });
+    expect(await tomar(o.entryId, at('2026-11-24', '17:20'))).toEqual({ kind: 'tiempo' });
+    expect(await balanceOf(db, pkg)).toBe(12);
   });
 
   // Lo que sí funciona en ese mismo momento: tomar el lugar con la reserva cerrada (lectura 20).
-  it('con la reserva cerrada, su lugar apartado se toma igual y cobra una clase', async () => {
+  it('antes del cierre, su lugar apartado se toma y cobra una clase', async () => {
     await reglas({ cierraMinutos: 45 });
     const pkg = await dar('12');
     const o = await conLista('2026-11-24', '18:00', { libera: at('2026-11-24', '16:55') });
-    expect(await tomar(o.entryId, at('2026-11-24', '17:20'))).toEqual({ kind: 'hecha', classId: o.cls, reformerNumber: o.reformer });
+    expect(await tomar(o.entryId, at('2026-11-24', '17:14'))).toEqual({ kind: 'hecha', classId: o.cls, reformerNumber: o.reformer });
     expect(await balanceOf(db, pkg)).toBe(11);
-    await todoCuadra(at('2026-11-24', '17:20'));
+    await todoCuadra(at('2026-11-24', '17:14'));
   });
 });
