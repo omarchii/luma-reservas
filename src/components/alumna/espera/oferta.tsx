@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, Info, Ticket } from 'lucide-react';
+import { Check, Clock, Info, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState, useTransition } from 'react';
@@ -74,6 +74,8 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
   const [accion, setAccion] = useState<'tomar' | 'soltar' | 'anotar' | null>(null);
   const [yendo, setYendo] = useState(false);
   const [error, setError] = useState<{ en: 'tomar' | 'soltar' | 'anotar'; texto: string } | null>(null);
+  // G24: «No lo quiero» después de tomarlo en otro aparato no es un error: un aviso con palomita, sin tierra.
+  const [yaTomado, setYaTomado] = useState(false);
   const errorId = useId();
   const horario = horarioHref(o.date, coach);
 
@@ -87,6 +89,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
 
   function tomar() {
     setError(null);
+    setYaTomado(false);
     setAccion('tomar');
     start(async () => {
       const r = await tomarLugarAction({ entryId: o.entryId }).catch(() => null);
@@ -107,18 +110,20 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
 
   function soltar() {
     setError(null);
+    setYaTomado(false);
     setAccion('soltar');
     start(async () => {
       const r = await salirDeListaAction({ entryId: o.entryId }).catch(() => null);
       if (!r) return setError({ en: 'soltar', texto: ERROR_SALIR });
       if (!r.ok) return setError({ en: 'soltar', texto: r.message });
-      if (r.data.kind === 'ya_tomado') return setError({ en: 'soltar', texto: YA_TOMADO });
+      if (r.data.kind === 'ya_tomado') return setYaTomado(true);
       onSuelta();
     });
   }
 
   function anotar() {
     setError(null);
+    setYaTomado(false);
     setAccion('anotar');
     start(async () => {
       const r = await anotarmeAction({ classId: o.classId }).catch(() => null);
@@ -237,6 +242,14 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
           {soltando ? 'Saliendo de la lista…' : 'No lo quiero'}
         </AButton>
         {fallo('soltar')}
+        {/* G24 (`mas-2e.css:29-32`, `.campo-m` de mas.css): palomita de 16 px a 6 px del texto, 14 px con peso 500 y carbón
+            al 70 % (5.03:1 sobre el marfil de la ventana), a 16 px del botón (8 de la columna + 8). Se anuncia sin interrumpir. */}
+        {yaTomado ? (
+          <p role="status" className="mt-2 flex w-full items-start gap-1.5 text-left text-sm leading-[1.4] font-medium text-ink/70">
+            <Check aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
+            <span className="min-w-0 flex-1">{YA_TOMADO}</span>
+          </p>
+        ) : null}
       </div>
       {siguiente ? (
         <p className="w-full border-t border-(--a-hair) pt-3 text-center text-sm text-(--a-txt2) [text-wrap:balance]">
