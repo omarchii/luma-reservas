@@ -389,10 +389,11 @@ describe('servidor: el texto de los avisos', () => {
     expect(aviso.body).toContain('1:15 PM para tomarlo.');
   });
 
-  // FALLA: «Tienes hasta las 1:15 PM para tomarlo.» (`src/lib/booking/notices.ts:67`). Va en el aviso del celular, en
-  // el correo de respaldo y en la campana. El aviso de la clase cancelada tarde sí cuida «a la 1:00 PM» (`diaYHora`,
-  // en el mismo archivo). Pasa con cualquier lugar que se libere entre las 12:30 y la 1:29 PM con la regla de 30 min.
-  it.fails('FALLA: «Se liberó tu lugar» dice «hasta la 1:15 PM», no «hasta las 1:15 PM»', async () => {
+  // Arreglado el 2026-12-05: decía «Tienes hasta las 1:15 PM para tomarlo.». Va en el aviso del celular, en el correo
+  // de respaldo y en la campana. Ahora `notices.ts` usa `laOLas` (`src/lib/booking/time.ts`), la misma de «a la 1:00 PM»
+  // del aviso de la clase cancelada tarde y de las pantallas. Pasaba con cualquier lugar que se liberara entre las 12:30
+  // y la 1:29 PM con la regla de 30 min.
+  it('«Se liberó tu lugar» dice «hasta la 1:15 PM», no «hasta las 1:15 PM»', async () => {
     await conOferta(at(LUN, '12:45'));
     const [aviso] = await delTipo('lugar_liberado');
     expect(aviso.body).toContain('Tienes hasta la 1:15 PM para tomarlo.');
@@ -403,6 +404,14 @@ describe('servidor: el texto de los avisos', () => {
     const cuerpo = (hora: string) => notices.lugarLiberado(randomUUID(), randomUUID(), c, at(LUN, hora), at(LUN, '12:00')).body;
     expect(cuerpo('12:59')).toContain('Tienes hasta las 12:59 PM para tomarlo.');
     expect(cuerpo('14:00')).toContain('Tienes hasta las 2:00 PM para tomarlo.');
+  });
+
+  it('de madrugada también: «hasta la 1:15 AM», y «hasta las 12:30 AM» y «hasta las 2:00 AM»', () => {
+    const c = { when: 'Lun 23 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' };
+    const cuerpo = (hora: string) => notices.lugarLiberado(randomUUID(), randomUUID(), c, at(LUN, hora), at(LUN, '00:00')).body;
+    expect(cuerpo('01:15')).toContain('Tienes hasta la 1:15 AM para tomarlo.');
+    expect(cuerpo('00:30')).toContain('Tienes hasta las 12:30 AM para tomarlo.');
+    expect(cuerpo('02:00')).toContain('Tienes hasta las 2:00 AM para tomarlo.');
   });
 });
 
