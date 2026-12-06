@@ -38,6 +38,7 @@ for (const [proyecto, ancho] of ANCHOS) {
 
     test('casos 24 y 28 de Fable: abrir otra hoja quita el «listo», y no se queda junto a un error nuevo', async ({ page, context }, info) => {
       test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      test.skip(!!process.env.CAPTURAS, 'Con CAPTURAS no se crean sus clases (scripts/e2e-prepare.ts), para que no salgan en las capturas');
       await visit(page, '/mis-clases');
 
       // Quitar la pausa (el de 12): «Listo: quitaste la pausa…».

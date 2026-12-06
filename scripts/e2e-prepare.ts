@@ -488,11 +488,13 @@ async function main() {
           const r = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId: doce, fromDate: hoy, toDate: addDays(hoy, 2), reason: 'viaje' }, ahora);
           await resolveFreeze(db, sistema, { requestId: r.requestId, accept: true }, ahora);
           await requestFreeze(db, alumnaDe(id), { studentId: id, packageId: ocho, fromDate: addDays(hoy, 9), toDate: addDays(hoy, 10), reason: 'viaje' }, ahora);
-          // Dos clases propias el último día con clases a 6 días o menos (dentro del horario abierto), a horas con minutos
-          // que no usa ninguna otra y antes de las del horario: así cambiar de clase toma una de estas y ninguna del
-          // horario se llena (una llena no pasa el contraste del 2c).
-          const dia = fechas.filter((f) => f <= addDays(hoy, 6)).at(-1)!;
-          for (const hora of i === 0 ? ['05:13', '05:29'] : ['05:41', '05:53']) {
+          // Dos clases propias, a horas con minutos que no usa ninguna otra y antes de las del horario: así cambiar de
+          // clase toma una de estas y ninguna del horario se llena (una llena no pasa el contraste del 2c). Las mismas dos
+          // horas para las dos, en días distintos: los dos últimos con clases a 6 días o menos (dentro del horario
+          // abierto). Con CAPTURAS no se crean (su prueba se salta): la semana de las capturas sale sin ellas.
+          if (process.env.CAPTURAS) continue;
+          const dia = fechas.filter((f) => f <= addDays(hoy, 6)).at(i === 0 ? -1 : -2)!;
+          for (const hora of ['05:13', '05:29']) {
             const [c] = await db
               .insert(classSession)
               .values({ localDate: dia, startsAt: studioInstant(dia, hora), durationMinutes: 50, coachId: coaches2d[0].id })
