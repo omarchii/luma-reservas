@@ -19,7 +19,7 @@ import {
   reformerNumber,
   type BookingActor,
 } from './core';
-import { cancelKind, faltanMenos } from './decide';
+import { cancelKind, faltanMenos, movidaDespues } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, offerFreePlaces, retryOffers, settleDueOffers } from './offers';
@@ -64,7 +64,7 @@ export async function cancelBooking(
     await expireDueOffers(tx, cls, rules, now);
     await lockStudent(tx, input.studentId);
     const b = await lockOwnBooking(tx, input.bookingId, input.studentId);
-    const kind = cancelKind(cls.startsAt, now, rules);
+    const kind = cancelKind(cls.startsAt, now, rules, movidaDespues(cls, b));
     if (kind === 'ya_empezo') throw new UserFacingError('Esta clase ya empezó.');
     if (expected === 'a_tiempo' && kind === 'tarde') throw new CancelChangedError(rules.cancelarHoras);
     await tx

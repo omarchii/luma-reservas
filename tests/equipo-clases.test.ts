@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, classSession } from '@/db/schema';
 import { notices } from '@/lib/booking/notices';
-import { cancelarClase, cerrarDia } from '@/lib/equipo/clases';
+import { cancelarClase, cerrarDia, moverClase } from '@/lib/equipo/clases';
 import { createTestDb } from './helpers/db';
 import { at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -59,5 +59,13 @@ describe('cancelar y cerrar desde el panel', () => {
     }
     expect((await db.select().from(classSession))[0].status).toBe('programada');
     expect(await db.select().from(auditLog)).toHaveLength(0);
+  });
+
+  it('mover pide «Mover una clase»: Gerencia mueve y queda en la bitácora; Recepción y quien solo cancela, no', async () => {
+    await expect(moverClase(db, await makeEquipo(db, 'recepcion'), { classId: cls, time: '09:00' }, NOW)).rejects.toThrow('No tienes permiso');
+    const soloCancela = await makeEquipo(db, 'duena', { permissions: ['clases.ver_todas', 'clases.cancelar'] });
+    await expect(moverClase(db, soloCancela, { classId: cls, time: '09:00' }, NOW)).rejects.toThrow('No tienes permiso');
+    expect((await moverClase(db, await makeEquipo(db, 'duena'), { classId: cls, time: '09:00' }, NOW)).notified).toBe(5);
+    expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.mover', summary: 'Movió la clase del 25 nov a las 8:00 AM a las 9:00 AM' });
   });
 });

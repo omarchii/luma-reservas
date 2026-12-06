@@ -8,6 +8,9 @@ export type NoticeKind =
   | 'lugar_para_todas'
   | 'tiempo_acabado'
   | 'clase_cancelada'
+  | 'clase_movida'
+  | 'coach_cambiada'
+  | 'espera_movida'
   | 'pausa_aceptada'
   | 'pausa_no_aceptada'
   | 'paquete_vence'
@@ -91,6 +94,33 @@ export const notices = {
     body: `${c.when} con ${c.coach}`,
     href: `/clase/${classId}`,
     dedupeKey: tiempoKey(entryId),
+  }),
+  /**
+   * El estudio movió la clase a otra hora del mismo día (panel). `antes` es la hora de Cancún de antes, «08:00». La clave
+   * lleva la reserva en su segundo pedazo (`entrega.ts`, `vigencia.ts`) y la hora del cambio, por si se mueve otra vez.
+   */
+  claseMovida: (bookingId: string, c: ClassLabel, antes: string, now: Date): Notice => ({
+    kind: 'clase_movida',
+    title: 'Tu clase cambió de hora',
+    body: `Ahora es el ${c.when} con ${c.coach}; antes era a ${laHora(antes)}. Si no te queda, cancélala sin costo.`,
+    href: '/mis-clases',
+    dedupeKey: `movida:${bookingId}:${now.getTime()}`,
+  }),
+  /** El estudio cambió la coach de esa clase (panel, tarea 11). */
+  coachCambiada: (bookingId: string, c: ClassLabel, now: Date): Notice => ({
+    kind: 'coach_cambiada',
+    title: 'Cambió tu coach',
+    body: `${c.when}: ahora te da la clase ${c.coach}.`,
+    href: '/mis-clases',
+    dedupeKey: `coach:${bookingId}:${now.getTime()}`,
+  }),
+  /** A quien espera en la fila de una clase que el estudio movió (decisión 15). */
+  esperaMovida: (entryId: string, classId: string, c: ClassLabel, now: Date): Notice => ({
+    kind: 'espera_movida',
+    title: 'Cambió la hora de la clase',
+    body: `La clase en la que esperas lugar ahora es el ${c.when} con ${c.coach}. Sigues en la lista.`,
+    href: `/clase/${classId}`,
+    dedupeKey: `espera-movida:${entryId}:${now.getTime()}`,
   }),
   claseCancelada: (bookingId: string, c: ClassLabel): Notice => ({
     kind: 'clase_cancelada',

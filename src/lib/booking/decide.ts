@@ -406,12 +406,20 @@ export function bookingWindow(startsAt: Date, now: Date, rules: Pick<BookingRule
 
 export type CancelKind = 'a_tiempo' | 'tarde' | 'ya_empezo';
 
-/** Regla 4: a tiempo hasta N horas antes (incluida esa hora exacta); después, tarde. */
-export function cancelKind(startsAt: Date, now: Date, rules: Pick<BookingRules, 'cancelarHoras'>): CancelKind {
+/**
+ * Regla 4: a tiempo hasta N horas antes (incluida esa hora exacta); después, tarde. Si el estudio movió la clase después
+ * de que reservó, siempre a tiempo hasta que empieza (2026-11-25, «mover una clase»).
+ */
+export function cancelKind(startsAt: Date, now: Date, rules: Pick<BookingRules, 'cancelarHoras'>, movidaDespues = false): CancelKind {
   const left = startsAt.getTime() - now.getTime();
   if (left <= 0) return 'ya_empezo';
+  if (movidaDespues) return 'a_tiempo';
   return left >= rules.cancelarHoras * HOUR ? 'a_tiempo' : 'tarde';
 }
+
+/** El estudio movió la clase después de que se hizo esta reserva: la puede cancelar o cambiar sin costo (`cancelKind`). */
+export const movidaDespues = (cls: { movedAt: Date | null }, b: { createdAt: Date }): boolean =>
+  cls.movedAt !== null && b.createdAt.getTime() < cls.movedAt.getTime();
 
 /** Regla 7: un lugar libre se ofrece a la lista de espera mientras falten más de N minutos. */
 export function canOffer(startsAt: Date, now: Date, rules: Pick<BookingRules, 'esperaDejaDeOfrecerMinutos'>): boolean {

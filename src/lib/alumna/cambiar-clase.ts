@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Db, DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, reformer } from '@/db/schema';
 import { ClassFullError, PlaceTakenError, loadPackages, usedThatDay } from '@/lib/booking/core';
-import { cancelKind, faltanMenos, fueraDelPaquete } from '@/lib/booking/decide';
+import { cancelKind, faltanMenos, fueraDelPaquete, movidaDespues } from '@/lib/booking/decide';
 import { fechasEnFila, paquetesAlSoltar } from '@/lib/booking/fila';
 import { moveBooking, type MoveResult } from '@/lib/booking/move';
 import { getBookingRules } from '@/lib/booking/rules';
@@ -29,7 +29,15 @@ export type Cambio = {
 export async function loadCambio(db: DbOrTx, studentId: string, bookingId: string, now: Date): Promise<Cambio | null> {
   if (!isUuid(bookingId)) return null;
   const [row] = await db
-    .select({ classId: classSession.id, date: classSession.localDate, startsAt: classSession.startsAt, reformer: reformer.number, packageId: booking.packageId })
+    .select({
+      classId: classSession.id,
+      date: classSession.localDate,
+      startsAt: classSession.startsAt,
+      movedAt: classSession.movedAt,
+      reformer: reformer.number,
+      packageId: booking.packageId,
+      bookedAt: booking.createdAt,
+    })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .innerJoin(reformer, eq(reformer.id, booking.reformerId))
@@ -37,7 +45,8 @@ export async function loadCambio(db: DbOrTx, studentId: string, bookingId: strin
   if (!row) return null;
   const rules = await getBookingRules(db);
   const desde = { classId: row.classId, date: row.date, time: studioTime(row.startsAt), reformer: row.reformer };
-  const kind = cancelKind(row.startsAt, now, rules);
+  // Lo mismo que `moveBooking`: si el estudio la movió después de que reservó, se cambia sin costo hasta que empieza.
+  const kind = cancelKind(row.startsAt, now, rules, movidaDespues(row, { createdAt: row.bookedAt }));
   if (kind !== 'a_tiempo') {
     const cerrado = kind === 'ya_empezo' ? 'Esta clase ya empezó.' : `${faltanMenos(rules.cancelarHoras)} para tu clase, así que ya no se puede cambiar.`;
     return { bookingId, desde, cerrado, fechas: [], fuera: {}, fueraOtra: '' };

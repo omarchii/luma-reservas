@@ -1,0 +1,158 @@
+import { and, eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { booking, classSession, setting, studentNotification, waitlistEntry } from '@/db/schema';
+import { loadCambio } from '@/lib/alumna/cambiar-clase';
+import { loadMisClases } from '@/lib/alumna/mis-clases';
+import { claseEstado } from '@/lib/alumna/mis-clases-vista';
+import { deliverableUntil } from '@/lib/avisos/vigencia';
+import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
+import { moveClass } from '@/lib/booking/class-move';
+import { balanceOf } from '@/lib/booking/core';
+import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
+import { joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
+import { entregaDeAvisos } from '@/lib/equipo/entrega';
+import { createTestDb } from './helpers/db';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
+import { makeEquipo } from './helpers/equipo';
+
+let db: Db;
+let studio: Studio;
+let cls: string;
+let llena: Filled[];
+const NOW = at('2026-11-23', '10:00');
+beforeEach(async () => {
+  db = await createTestDb();
+  studio = await makeStudio(db);
+  cls = await makeClass(db, studio, '2026-11-25', '08:00');
+  llena = await fillClass(db, cls, NOW);
+});
+
+describe('mover una clase', () => {
+  it('cambia la hora el mismo día, guarda la de antes y avisa a cada alumna', async () => {
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
+    expect(c).toMatchObject({ startsAt: at('2026-11-25', '09:00'), movedFrom: at('2026-11-25', '08:00'), movedAt: at('2026-11-24', '10:00'), localDate: '2026-11-25' });
+    const avisos = (await db.select().from(studentNotification)).filter((n) => n.kind === 'clase_movida');
+    expect(avisos).toHaveLength(5);
+    expect(avisos[0]).toMatchObject({ title: 'Tu clase cambió de hora', body: 'Ahora es el Mié 25 nov · 9:00 AM con Gaby; antes era a las 8:00 AM. Si no te queda, cancélala sin costo.' });
+  });
+
+  it('movida dos veces: `moved_from` se queda con la hora de origen y `moved_at` con la última vez', async () => {
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    await moveClass(db, SISTEMA, { classId: cls, time: '10:00' }, at('2026-11-24', '11:00'));
+    const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
+    expect(c).toMatchObject({ startsAt: at('2026-11-25', '10:00'), movedFrom: at('2026-11-25', '08:00'), movedAt: at('2026-11-24', '11:00') });
+    const avisos = (await db.select().from(studentNotification)).filter((n) => n.kind === 'clase_movida' && n.studentId === llena[0].studentId);
+    expect(avisos).toHaveLength(2);
+  });
+
+  it('una lista ya marcada se borra al moverla: la falta de la hora vieja no cuenta para la nueva', async () => {
+    await db.update(booking).set({ attendance: 'falta', attendanceAt: at('2026-11-25', '07:40') }).where(eq(booking.id, llena[0].bookingId));
+    await moveClass(db, SISTEMA, { classId: cls, time: '10:00' }, at('2026-11-25', '07:45'));
+    const [b] = await db.select().from(booking).where(eq(booking.id, llena[0].bookingId));
+    expect(b).toMatchObject({ status: 'reservada', attendance: null, attendanceAt: null, attendanceBy: null });
+  });
+
+  it('quien reservó antes de que se moviera cancela sin costo aunque falten menos de 6 horas; quien reservó después, no', async () => {
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    const ella = llena[0];
+    const r = await cancelBooking(db, alumna(ella.studentId), { studentId: ella.studentId, bookingId: ella.bookingId }, at('2026-11-25', '07:00'));
+    expect(r.kind).toBe('a_tiempo');
+    const [b] = await db.select().from(booking).where(eq(booking.id, ella.bookingId));
+    expect(await balanceOf(db, b.packageId)).toBe(12);
+    const nueva = await makeStudent(db, 'Nueva');
+    await grantPackage(db, SISTEMA, { studentId: nueva, typeKey: '12' }, NOW);
+    const nb = await book(db, alumna(nueva), { studentId: nueva, classId: cls }, at('2026-11-25', '06:00'));
+    expect((await cancelBooking(db, alumna(nueva), { studentId: nueva, bookingId: nb.bookingId, expected: 'tarde' }, at('2026-11-25', '07:00'))).kind).toBe('tarde');
+  });
+
+  it('Mis clases le ofrece cancelar a tiempo y cambiar de clase, sin «Faltan menos de 6 horas» y con hasta cuándo = la hora de la clase', async () => {
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    const m = await loadMisClases(db, llena[0].studentId, at('2026-11-25', '07:00'));
+    expect(m.proximas[0].puede).toEqual({ cambiarLugar: true, cancelar: 'a_tiempo', cambiarClase: true });
+    expect(m.proximas[0].cambiaHasta).toEqual(at('2026-11-25', '09:00'));
+    expect(claseEstado(m.proximas[0], 6)).toBeNull();
+    const cambio = await loadCambio(db, llena[0].studentId, llena[0].bookingId, at('2026-11-25', '07:00'));
+    expect(cambio).not.toBeNull();
+    expect(cambio!.cerrado ?? null).toBeNull(); // a tiempo: no dice «Faltan menos de 6 horas para tu clase…»
+  });
+
+  it('avisa a la fila de espera con su propio texto', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    const [n] = (await db.select().from(studentNotification)).filter((x) => x.kind === 'espera_movida');
+    expect(n).toMatchObject({ studentId: sofia, title: 'Cambió la hora de la clase', body: 'La clase en la que esperas lugar ahora es el Mié 25 nov · 9:00 AM con Gaby. Sigues en la lista.' });
+  });
+
+  it('una oferta en pie: si la reserva ya quedó cerrada con la hora nueva, vuelve a esperar con su turno y sin «Se acabó el tiempo»', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 60 } });
+    const tarde = await makeClass(db, studio, '2026-11-26', '18:00');
+    const enTarde = await fillClass(db, tarde, NOW);
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: tarde }, NOW);
+    await cancelBooking(db, alumna(enTarde[0].studentId), { studentId: enTarde[0].studentId, bookingId: enTarde[0].bookingId }, at('2026-11-26', '08:00'));
+    expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0].status).toBe('ofrecida');
+    // (El 26, para no chocar con `cls`, que es el 25 a las 8:00.) A las 8:10 se mueve a las 9:00: con 60 min de cierre, la reserva ya cerró (8:00).
+    await moveClass(db, SISTEMA, { classId: tarde, time: '09:00' }, at('2026-11-26', '08:10'));
+    expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0]).toMatchObject({ status: 'esperando', reformerId: null, offerExpiresAt: null });
+    expect((await db.select().from(studentNotification)).filter((x) => x.kind === 'tiempo_acabado')).toHaveLength(0);
+  });
+
+  it('una oferta en pie no pasa del nuevo cierre', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, cierraMinutos: 15 } });
+    const tarde = await makeClass(db, studio, '2026-11-26', '18:00');
+    const enTarde = await fillClass(db, tarde, NOW);
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: tarde }, NOW);
+    await cancelBooking(db, alumna(enTarde[0].studentId), { studentId: enTarde[0].studentId, bookingId: enTarde[0].bookingId }, at('2026-11-26', '08:00'));
+    // La oferta dura 30 min (hasta las 8:30); la clase pasa a las 8:40 y la reserva cierra a las 8:25.
+    await moveClass(db, SISTEMA, { classId: tarde, time: '08:40' }, at('2026-11-26', '08:05'));
+    expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0]).toMatchObject({ status: 'ofrecida', offerExpiresAt: at('2026-11-26', '08:25') });
+  });
+
+  it('no a una hora con otra clase, ni ya empezada, ni a una hora pasada', async () => {
+    await makeClass(db, studio, '2026-11-25', '09:00');
+    await expect(moveClass(db, SISTEMA, { classId: cls, time: '09:30' }, NOW)).rejects.toThrow('A esa hora ya hay otra clase.');
+    await expect(moveClass(db, SISTEMA, { classId: cls, time: '07:00' }, at('2026-11-25', '08:10'))).rejects.toThrow('Esta clase ya empezó.');
+    await expect(moveClass(db, SISTEMA, { classId: cls, time: '06:00' }, at('2026-11-25', '07:00'))).rejects.toThrow('Esa hora ya pasó.');
+  });
+
+  it('los avisos de la clase movida salen mientras la reserva o la fila sigan en pie, hasta que empieza', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    const ns = await db.select().from(studentNotification);
+    const movida = ns.find((n) => n.kind === 'clase_movida' && n.studentId === llena[0].studentId)!;
+    const fila = ns.find((n) => n.kind === 'espera_movida')!;
+    const now = at('2026-11-24', '11:00');
+    expect(await deliverableUntil(db, movida, now)).toEqual(at('2026-11-25', '09:00'));
+    expect(await deliverableUntil(db, fila, now)).toEqual(at('2026-11-25', '09:00'));
+    await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, now);
+    await leaveWaitlist(db, alumna(sofia), { studentId: sofia, entryId }, now);
+    expect(await deliverableUntil(db, movida, now)).toBeNull();
+    expect(await deliverableUntil(db, fila, now)).toBeNull();
+  });
+
+  it('a quién le llegó «Tu clase cambió de hora»: la que canceló sin costo después ya no sale como «no le llegó»', async () => {
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    const ella = llena[0];
+    await cancelBooking(db, alumna(ella.studentId), { studentId: ella.studentId, bookingId: ella.bookingId }, at('2026-11-24', '10:01'));
+    // La vuelta de envíos la encuentra cancelada: su aviso queda vencido por los dos canales.
+    await db
+      .update(studentNotification)
+      .set({ deliveredAt: at('2026-11-24', '10:02'), emailResult: 'vencido', pushResult: 'vencido' })
+      .where(and(eq(studentNotification.studentId, ella.studentId), eq(studentNotification.kind, 'clase_movida')));
+    const r = await entregaDeAvisos(db, await makeEquipo(db, 'duena'), { classId: cls, tipo: 'clase_movida' }, at('2026-11-24', '10:05'));
+    expect(r).toHaveLength(4);
+    expect(r.map((x) => x.alumna.id)).not.toContain(ella.studentId);
+    expect(r.every((x) => x.estado === 'enviando')).toBe(true);
+  });
+});

@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, student, studentNotification } from '@/db/schema';
+import { HOLDING } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
@@ -39,8 +40,14 @@ export async function entregaDeAvisos(db: DbOrTx, e: Equipo, input: { classId: s
   const a = c ? acceso(e, c, now, await getBookingRules(db)) : null;
   if (!c || !a?.ver) throw new UserFacingError(NO_ENCONTRADA);
   if (!a.entrega) throw new UserFacingError(SIN_PERMISO);
-  // Una sola lectura de las reservas de la clase: sus ids (para la clave del aviso) y sus alumnas.
-  const reservas = await db.select({ id: booking.id, studentId: booking.studentId }).from(booking).where(eq(booking.classId, c.id));
+  // Una sola lectura de las reservas de la clase: sus ids (para la clave del aviso) y sus alumnas. Si la clase se movió o
+  // cambió de coach, solo las que siguen en pie: a la que canceló sin costo después del cambio su aviso le salió vencido,
+  // y no se le tiene que avisar de otra forma (revisión de la tarea 9). Cancelada la clase, todas pasan a `cancelada`.
+  const enPie = input.tipo === 'clase_cancelada' ? undefined : inArray(booking.status, HOLDING);
+  const reservas = await db
+    .select({ id: booking.id, studentId: booking.studentId })
+    .from(booking)
+    .where(and(eq(booking.classId, c.id), enPie));
   if (reservas.length === 0) return [];
   const ids = new Set(reservas.map((r) => r.id));
   const avisos = await db

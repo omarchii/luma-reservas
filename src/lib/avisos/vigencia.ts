@@ -60,8 +60,10 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       break;
     }
     case 'reserva_hecha':
-    case 'reserva_cambiada': {
-      // «Reserva confirmada» de una reserva que ya canceló confunde: solo si sigue en pie.
+    case 'reserva_cambiada':
+    case 'clase_movida':
+    case 'coach_cambiada': {
+      // «Reserva confirmada» (o «Tu clase cambió de hora») de una reserva que ya canceló confunde: solo si sigue en pie.
       const b = await bookingClass(db, ref);
       until = b && b.status === 'reservada' && b.classStatus === 'programada' ? earliest(b.startsAt, maxAge) : null;
       break;
@@ -87,6 +89,12 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       // vence las ofertas pasadas antes de que pase el reloj). Caso de Fable del 2e-avisos.
       const e = await entryClass(db, ref);
       until = e && e.classStatus === 'programada' && !e.booked ? earliest(e.startsAt, maxAge) : null;
+      break;
+    }
+    case 'espera_movida': {
+      // Mientras siga en la fila (esperando u ofrecida) y la clase en pie, hasta que empieza.
+      const e = await entryClass(db, ref);
+      until = e && (e.status === 'esperando' || e.status === 'ofrecida') && e.classStatus === 'programada' ? earliest(e.startsAt, maxAge) : null;
       break;
     }
     case 'lugar_para_todas': {

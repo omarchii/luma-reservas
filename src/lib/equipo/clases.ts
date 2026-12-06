@@ -3,8 +3,9 @@ import type { Db } from '@/db';
 import { classSession } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
+import { moveClass } from '@/lib/booking/class-move';
 import { getBookingRules } from '@/lib/booking/rules';
-import { dayMonth } from '@/lib/booking/time';
+import { dayMonth, laHora } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, SIN_PERMISO, acceso, type Equipo } from './acceso';
@@ -30,6 +31,14 @@ export async function cancelarClase(db: Db, e: Equipo, input: { classId: string;
   const c = await paraCambiar(db, e, input.classId, now, 'clases.cancelar');
   const r = await cancelClass(db, equipo(e), input, now);
   await logAudit(db, { actorId: e.id, action: 'clase.cancelar', entity: 'clase', entityId: c.id, summary: `Canceló ${claseEnTexto(c)}` });
+  return r;
+}
+
+/** Mover una clase a otra hora del mismo día (decisión 4), con «Mover una clase» y su renglón en la bitácora. */
+export async function moverClase(db: Db, e: Equipo, input: { classId: string; time: string }, now: Date) {
+  const c = await paraCambiar(db, e, input.classId, now, 'clases.mover');
+  const r = await moveClass(db, equipo(e), input, now);
+  await logAudit(db, { actorId: e.id, action: 'clase.mover', entity: 'clase', entityId: c.id, summary: `Movió ${claseEnTexto(c)} a ${laHora(input.time)}` });
   return r;
 }
 

@@ -1628,7 +1628,7 @@ export async function entregaDeAvisos(db: DbOrTx, e: Equipo, input: { classId: s
 
 **Files:** Create `src/lib/booking/class-move.ts`; Modify `src/lib/booking/decide.ts`, `cancel.ts`, `move.ts`, `src/lib/alumna/cambiar-clase.ts`, `src/lib/alumna/mis-clases.ts`; Modify `src/lib/booking/notices.ts`, `src/lib/avisos/canales.ts`, `bandeja-vista.ts`, `vigencia.ts`; Modify `src/lib/equipo/clases.ts`; Create `tests/booking-class-move.test.ts`; Modify `tests/avisos-canales.test.ts`
 
-- [ ] **Paso 1: pruebas que fallan.** `tests/booking-class-move.test.ts`:
+- [x] **Paso 1: pruebas que fallan.** `tests/booking-class-move.test.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -1758,8 +1758,8 @@ describe('mover una clase', () => {
 ```
 
 (imports `deliverableUntil` de `@/lib/avisos/vigencia` y `leaveWaitlist`. `coach_cambiada` va en el mismo `case` que `clase_movida`.)
-- [ ] **Paso 2:** fallan.
-- [ ] **Paso 3: cancelar sin costo.** En `decide.ts`:
+- [x] **Paso 2:** fallan.
+- [x] **Paso 3: cancelar sin costo.** En `decide.ts`:
 
 ```ts
 /** Regla 4: a tiempo hasta N horas antes (incluida esa hora exacta); después, tarde. Si el estudio movió la clase después de que reservó, siempre a tiempo (2026-11-25, «mover una clase»). */
@@ -1775,7 +1775,7 @@ export const movidaDespues = (cls: { movedAt: Date | null }, b: { createdAt: Dat
 ```
 
 Las cuatro llamadas: `cancel.ts` → `cancelKind(cls.startsAt, now, rules, movidaDespues(cls, b))`; `move.ts` → `cancelKind(from.startsAt, now, rules, movidaDespues(from, old))`; `cambiar-clase.ts` → sumar `movedAt: classSession.movedAt, bookedAt: booking.createdAt` al `select` y llamar `cancelKind(row.startsAt, now, rules, movidaDespues(row, { createdAt: row.bookedAt }))`; `mis-clases.ts` → sumar los mismos dos campos al `select`, sacarlos en la desestructuración junto a `packageId` (`({ packageId, movedAt, bookedAt, ...r })`), calcular `const movida = movidaDespues({ movedAt }, { createdAt: bookedAt })`, llamar `cancelKind(r.startsAt, now, rules, movida)` y poner `cambiaHasta: movida ? r.startsAt : new Date(r.startsAt.getTime() - rules.cancelarHoras * HOUR)`. La hoja de cancelar (`components/alumna/mis-clases/cancelar.tsx`) y la pastilla «Faltan menos de…» (`claseEstado`) salen de `puede.cancelar`, así que con esto ya dicen lo correcto; `notaClase` («Cancela sin costo hasta 6 horas antes») es la regla general para quien reserva, y no cambia.
-- [ ] **Paso 4: los avisos.** En `notices.ts`: sumar `| 'clase_movida' | 'coach_cambiada'` a `NoticeKind` y
+- [x] **Paso 4: los avisos.** En `notices.ts`: sumar `| 'clase_movida' | 'coach_cambiada'` a `NoticeKind` y
 
 ```ts
   /** El estudio movió la clase a otra hora del mismo día (panel). `antes` es la hora de Cancún de antes, «08:00». */
@@ -1813,7 +1813,7 @@ Las cuatro llamadas: `cancel.ts` → `cancelKind(cls.startsAt, now, rules, movid
       break;
     }
 ```
-- [ ] **Paso 5: el núcleo.** `src/lib/booking/class-move.ts`:
+- [x] **Paso 5: el núcleo.** `src/lib/booking/class-move.ts`:
 
 ```ts
 import { and, eq, ne, sql } from 'drizzle-orm';
@@ -1893,7 +1893,7 @@ export async function moveClass(db: Db, actor: StudioActor, input: { classId: st
 (Choque de índice único: si a la vez otra cosa pone una clase a esa hora, `class_session_start_idx` lo impide y la transacción falla; está bien.)
 
 **Riesgo aceptado (2.ª revisión):** la revisión de choque no bloquea las demás clases del día; si a la vez se mueven dos clases a horas que se enciman sin empezar igual, las dos pasan. Con una sola Gerencia moviendo clases es muy raro; si pasa, se ve en el panel y se vuelve a mover. No se bloquean las clases del día para no cambiar el orden de candados de siempre.
-- [ ] **Paso 6: el permiso.** En `src/lib/equipo/clases.ts`:
+- [x] **Paso 6: el permiso.** En `src/lib/equipo/clases.ts`:
 
 ```ts
 export async function moverClase(db: Db, e: Equipo, input: { classId: string; time: string }, now: Date) {
@@ -1915,8 +1915,8 @@ export async function moverClase(db: Db, e: Equipo, input: { classId: string; ti
     expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.mover', summary: 'Movió la clase del 25 nov a las 8:00 AM a las 9:00 AM' });
   });
 ```
-- [ ] **Paso 7:** `P test tests/booking-class-move.test.ts tests/equipo-clases.test.ts tests/booking-cancel.test.ts tests/booking-move.test.ts tests/alumna-cambiar-clase.test.ts tests/alumna-mis-clases.test.ts tests/avisos-canales.test.ts tests/avisos-vigencia.test.ts tests/avisos-bandeja-vista.test.ts` → pasan; `tsc`; `lint`.
-- [ ] **Paso 8:** commit «Panel: mover una clase el mismo día; quien ya tenía lugar cancela sin costo».
+- [x] **Paso 7:** `P test tests/booking-class-move.test.ts tests/equipo-clases.test.ts tests/booking-cancel.test.ts tests/booking-move.test.ts tests/alumna-cambiar-clase.test.ts tests/alumna-mis-clases.test.ts tests/avisos-canales.test.ts tests/avisos-vigencia.test.ts tests/avisos-bandeja-vista.test.ts` → pasan; `tsc`; `lint`.
+- [x] **Paso 8:** commit «Panel: mover una clase el mismo día; quien ya tenía lugar cancela sin costo».
 
 ### Tarea 11: Cambiar la coach de un día
 

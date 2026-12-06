@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { student, studentNotification } from '@/db/schema';
+import { booking, classSession, student, studentNotification } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { entregaDeAvisos } from '@/lib/equipo/entrega';
@@ -55,6 +55,9 @@ describe('a quién le llegó el aviso de la clase cancelada', () => {
   });
 
   it('dos avisos de la misma alumna y clase: gana el último', async () => {
+    // La coach cambió dos veces con la clase en pie: para «Cambió tu coach» solo cuentan las reservas en pie.
+    await db.update(classSession).set({ status: 'programada', cancelledAt: null }).where(eq(classSession.id, cls));
+    await db.update(booking).set({ status: 'reservada', cancelledAt: null }).where(eq(booking.id, llena[0].bookingId));
     const base = { studentId: llena[0].studentId, kind: 'coach_cambiada', title: 'Cambió tu coach', href: '/mis-clases' };
     await db.insert(studentNotification).values([
       { ...base, dedupeKey: `coach:${llena[0].bookingId}:1`, createdAt: at('2026-11-23', '09:00'), deliveredAt: NOW, emailResult: 'enviado', pushResult: 'enviado' },
