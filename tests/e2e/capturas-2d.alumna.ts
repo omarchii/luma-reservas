@@ -377,6 +377,11 @@ for (const [proyecto, ancho] of ANCHOS) {
       await page.getByRole('button', { name: 'Retirar solicitud' }).click();
       await expect(page.locator('[data-aviso]')).toBeVisible();
       await foto(page, 'congelar-retirada');
+      await vista('congelar-retirada');
+      // Al tocar un día el aviso se cierra y el resumen queda a la vista (revisión del 2026-12-05, I1).
+      await dia(c.desde).click();
+      await expect(page.locator('[data-aviso]')).toHaveCount(0);
+      await vista('congelar-retirada-toca');
       await page.close();
 
       const fila = JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).filaPaquete as string;
