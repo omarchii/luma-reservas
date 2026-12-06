@@ -89,8 +89,9 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
   const router = useRouter();
   const cerradas = useCerradas();
   const [quitadas, setQuitadas] = useState<string[]>([]);
-  // Con un final, la oferta se queda fija aunque la página se vuelva a pintar sin ella (lectura 22).
-  const [fija, setFija] = useState<{ o: OfertaVista; final: FinalOferta } | null>(null);
+  // Con un final, la oferta se queda fija aunque la página se vuelva a pintar sin ella (lectura 22). También sin final, con
+  // «Ya tomaste este lugar» (G24): la ventana sigue con su reloj y el renglón hasta que la cierre (la ✕ o Esc).
+  const [fija, setFija] = useState<{ o: OfertaVista; final: FinalOferta | null; yaTomado?: boolean } | null>(null);
   // Tomó el lugar: la ventana sigue, cargando, hasta que llega `/hecha` (C10), aunque la acción ya la haya quitado de la lista.
   const [yendo, setYendo] = useState<OfertaVista | null>(null);
   // Si se fue a otra página con el final abierto (la liga «Ver paquetes» junto a la frase), ese final ya pasó.
@@ -119,6 +120,10 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
   if (clave !== mostrada) setMostrada(clave);
   if (!o || !clave) return null;
 
+  // Las que siguen, sin esta: con la fija de «Ya tomaste» la página ya llegó sin ella, y la cuenta («1 de 3») y la línea
+  // de la siguiente no cambian a media lectura. La siguiente sale al cerrarla.
+  const otras = pendientes.filter((x) => claveOferta(x) !== clave);
+  const final = fija?.final ?? null;
   const quitar = (x: OfertaVista) => {
     setQuitadas((q) => [...q, claveOferta(x)]);
     setFija(null);
@@ -128,10 +133,10 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
       key={claveOferta(o)}
       o={o}
       servidor={servidor}
-      siguiente={fija ? null : (pendientes[1] ?? null)}
-      total={fija ? 1 : pendientes.length}
-      final={fija?.final ?? null}
-      setFinal={(final) => setFija({ o, final })}
+      siguiente={final ? null : (otras[0] ?? null)}
+      total={final ? 1 : otras.length + 1}
+      final={final}
+      setFinal={(f) => setFija({ o, final: f })}
       onCerrar={() => {
         // Solo la ventana con reloj tiene ✕ (los finales no).
         recordarCerrada(o);
@@ -149,6 +154,8 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
       }}
       onListo={() => quitar(o)}
       onYendo={() => setYendo(o)}
+      onYaTomado={() => setFija({ o, final: null, yaTomado: true })}
+      yaTomado={fija?.yaTomado}
     />
   );
 }

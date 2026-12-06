@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, casos, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, YATOMADO_CEL, YATOMADO_COMPU, casos, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
 // salen al abrir la app y taparían a las demás). Los datos los prepara scripts/e2e-prepare.ts; cada acción que cambia la
@@ -16,6 +16,16 @@ const SELECTOR_LISTA = (page: Page) => (esComputadora(page) ? '[aria-label="List
 const ventana = (page: Page) => page.getByRole('dialog', { name: /Se liberó tu/ });
 /** El «Verlo» del renglón de arriba del horario (su nombre dice cuál lugar). */
 const verlo = (page: Page) => page.getByRole('link', { name: /^Verlo:/ }).filter({ visible: true });
+const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
+
+/** Toma el lugar de esa clase en otra pestaña de la misma sesión: «el otro aparato» de G24. */
+async function tomarEnOtraPestana(context: BrowserContext, classId: string) {
+  const otra = await context.newPage();
+  await visit(otra, `/clase/${classId}`);
+  await ventana(otra).getByRole('button', { name: 'Tomar mi lugar' }).click();
+  await expect(otra).toHaveURL(/\/hecha$/);
+  await otra.close();
+}
 
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`La lista de espera (${ancho})`, () => {
@@ -154,5 +164,47 @@ for (const [proyecto, ancho] of ANCHOS) {
       await ventana(page).getByRole('button', { name: 'Tomar mi lugar' }).click();
       await expect(page).toHaveURL(/\/hecha$/);
     });
+  });
+
+  // G24: «No lo quiero» de un lugar que ya tomó en otro aparato (aquí, otra pestaña). La acción vuelve a pintar la página
+  // sin esa oferta; el aviso al abrir la app se queda con «Ya tomaste este lugar» hasta que lo cierre. En la página de la
+  // clase no cambia: termina en «Ya tienes lugar en esta clase.» (decidido por el usuario, 2026-12-05). Yara tiene tres
+  // lugares; el aviso enseña primero el que vence antes (`avisoYa`, después `claseYa` y `relojYa`).
+  test.describe(`Ya tomaste este lugar (${ancho})`, () => {
+    test.describe.configure({ mode: 'serial' });
+    test.use({ storageState: ancho === 'cel' ? YATOMADO_CEL : YATOMADO_COMPU });
+
+    test('el aviso al abrir la app se queda con «Ya tomaste este lugar»; con la ✕ sale el siguiente', async ({ page, context }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await visit(page, '/');
+      await expect(ventana(page).getByText('Lista de espera · 1 de 3')).toBeVisible();
+      await tomarEnOtraPestana(context, casos(ancho).avisoYa);
+      await ventana(page).getByRole('button', { name: 'No lo quiero' }).click();
+      const renglon = ventana(page).getByRole('status').filter({ hasText: YA_TOMADO });
+      await expect(renglon).toBeVisible();
+      // Se queda aunque la página ya llegó sin esa oferta, sin que la siguiente la reemplace a media lectura.
+      await page.waitForTimeout(2000);
+      await expect(renglon).toBeVisible();
+      await expect(ventana(page).getByText('Lista de espera · 1 de 3')).toBeVisible();
+      await expect(ventana(page).getByRole('button', { name: 'No lo quiero' })).not.toHaveAttribute('data-failed');
+      await revisarAccesibilidad(page, '[role="dialog"]');
+      await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
+      await expect(ventana(page).getByText(YA_TOMADO)).toHaveCount(0);
+    });
+
+    test('en la página de la clase no cambia: termina en «Ya tienes lugar en esta clase.»', async ({ page, context }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      const { claseYa } = casos(ancho);
+      await visit(page, `/clase/${claseYa}`);
+      await expect(ventana(page)).toBeVisible();
+      await tomarEnOtraPestana(context, claseYa);
+      await ventana(page).getByRole('button', { name: 'No lo quiero' }).click();
+      const panel = esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog');
+      await expect(panel.getByText('Ya tienes lugar en esta clase.')).toBeVisible();
+      await expect(ventana(page)).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/clase/${claseYa}$`));
+    });
+
   });
 }

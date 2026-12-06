@@ -63,10 +63,17 @@ type Props = {
   onListo: () => void;
   /** Tomó el lugar y va camino a la reserva hecha: quien la contiene la sigue enseñando, cargando (C10). */
   onYendo: () => void;
+  /**
+   * «No lo quiero» de un lugar que ya tomó en otro aparato (G24): la acción vuelve a pintar la página sin esta oferta.
+   * Quien la contiene puede dejarla fija con el renglón (el aviso al abrir la app); si no, se va con la página.
+   */
+  onYaTomado?: () => void;
+  /** Fija con «Ya tomaste este lugar»: si se vuelve a montar, el renglón sigue. */
+  yaTomado?: boolean;
 };
 
 /** «Se liberó tu lugar» con su reloj, y sus finales (`ofertaWin` y `ofertaNo` de mas-2e.js; `ur-fin` de mas-comp2.js). */
-export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, onCerrar, onEsc, onSale, onSuelta, onListo, onYendo }: Props) {
+export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, onCerrar, onEsc, onSale, onSuelta, onListo, onYendo, onYaTomado, yaTomado: fijaYaTomado = false }: Props) {
   const router = useRouter();
   const [coach] = useHorarioParam('coach');
   const seg = segundosRestantes(o.oferta.expiresAt, servidor);
@@ -75,7 +82,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
   const [yendo, setYendo] = useState(false);
   const [error, setError] = useState<{ en: 'tomar' | 'soltar' | 'anotar'; texto: string } | null>(null);
   // G24: «No lo quiero» después de tomarlo en otro aparato no es un error: un aviso con palomita, sin tierra.
-  const [yaTomado, setYaTomado] = useState(false);
+  const [yaTomado, setYaTomado] = useState(fijaYaTomado);
   const errorId = useId();
   const horario = horarioHref(o.date, coach);
 
@@ -116,7 +123,11 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
       const r = await salirDeListaAction({ entryId: o.entryId }).catch(() => null);
       if (!r) return setError({ en: 'soltar', texto: ERROR_SALIR });
       if (!r.ok) return setError({ en: 'soltar', texto: r.message });
-      if (r.data.kind === 'ya_tomado') return setYaTomado(true);
+      if (r.data.kind === 'ya_tomado') {
+        setYaTomado(true);
+        onYaTomado?.();
+        return;
+      }
       onSuelta();
     });
   }
