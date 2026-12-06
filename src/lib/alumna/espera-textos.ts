@@ -34,31 +34,56 @@ export function metaEspera(ofertas: readonly { oferta: { expiresAt: string } }[]
   return ofertas.some((o) => segundosRestantes(o.oferta.expiresAt, servidor) > 0);
 }
 
-/** «26:41» */
+/** Desde 100 minutos el reloj se lee en horas y minutos (G25; `LARGO` de mas-2e.js). */
+export const RELOJ_LARGO = 6000;
+
+/** «3 h 56 min», «2 h» (los minutos en cero no se dicen): hacia abajo, como «mm:ss» (`relojTxt` de mas-2e.js). */
+function horasMinutos(seg: number): string {
+  const m = Math.floor(seg / 60);
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+
+/** «26:41»; con 100 minutos o más, «3 h 56 min» (G25). */
 export function relojTexto(seg: number): string {
+  if (seg >= RELOJ_LARGO) return horasMinutos(seg);
   const m = Math.floor(seg / 60);
   const s = seg % 60;
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
-/** Para el lector de pantalla: «27 minutos», «45 segundos». */
+/** Para el lector de pantalla: «27 minutos», «45 segundos»; con 100 minutos o más, «3 horas 56 minutos» (`relojVoz` de mas-2e.js). */
 export function relojVoz(seg: number): string {
+  if (seg >= RELOJ_LARGO) {
+    const m = Math.floor(seg / 60);
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    return `${h === 1 ? '1 hora' : `${h} horas`}${r ? ` ${r === 1 ? '1 minuto' : `${r} minutos`}` : ''}`;
+  }
   if (seg >= 60) {
-    const m = Math.ceil(seg / 60);
+    // Hacia arriba, pero sin llegar a 100 (de 5941 a 5999 s), como el renglón de arriba del horario.
+    const m = Math.min(99, Math.ceil(seg / 60));
     return m === 1 ? '1 minuto' : `${m} minutos`;
   }
   return seg === 1 ? '1 segundo' : `${seg} segundos`;
 }
 
-/** Lo que lee el lector de pantalla en el reloj: «Te quedan 27 minutos para tomarlo», «Te queda 1 minuto para tomarlo». */
+/**
+ * Lo que lee el lector de pantalla en el reloj: «Te quedan 27 minutos para tomarlo», «Te queda 1 minuto para tomarlo».
+ * Con horas siempre «Te quedan», también con 1 hora («Te quedan 1 hora 41 minutos», como el dibujo).
+ */
 export function relojVozFrase(seg: number): string {
   const voz = relojVoz(seg);
-  return `${voz.startsWith('1 ') ? 'Te queda' : 'Te quedan'} ${voz} para tomarlo`;
+  return `${seg < RELOJ_LARGO && voz.startsWith('1 ') ? 'Te queda' : 'Te quedan'} ${voz} para tomarlo`;
 }
 
-/** El renglón de arriba del horario (`tiraE` de mas-2e.js): «27 min», y en el último minuto «45 s». */
+/**
+ * El renglón de arriba del horario (`tiraE` de mas-2e.js): «27 min», y en el último minuto «45 s». Con 100 minutos o más,
+ * «3 h 56 min», con las reglas del reloj grande (decidido el 2026-12-05). Por debajo, los minutos van hacia arriba y se
+ * quedan en 99: de 5941 a 5999 segundos dirían «100 min».
+ */
 export function relojCorto(seg: number): string {
-  return seg >= 60 ? `${Math.ceil(seg / 60)} min` : `${seg} s`;
+  if (seg >= RELOJ_LARGO) return horasMinutos(seg);
+  return seg >= 60 ? `${Math.min(99, Math.ceil(seg / 60))} min` : `${seg} s`;
 }
 
 /** Con 5 minutos o menos, el reloj va en tierra. */

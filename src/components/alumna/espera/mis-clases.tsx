@@ -24,6 +24,7 @@ import {
   filasMisClases,
   frases,
   relojTexto,
+  relojVozFrase,
   segundosRestantes,
 } from '@/lib/alumna/espera-textos';
 import type { CoachView } from '@/lib/alumna/horario';
@@ -242,7 +243,8 @@ type TarjetaProps = {
 /** «Te quedan 26:41», con el reloj, siempre en tierra (`.av-u.rj`). */
 function Queda({ seg }: { seg: number }) {
   return (
-    <span role="timer" className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
+    // La voz del reloj grande (revisión de G25): con «3 h 56 min» el lector diría las letras sueltas.
+    <span role="timer" aria-label={relojVozFrase(seg)} className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
       <Clock aria-hidden className="size-3.5 shrink-0" strokeWidth={1.8} />
       <span>
         Te quedan <b className="font-semibold tabular-nums">{relojTexto(seg)}</b>
@@ -365,10 +367,11 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
             <Hora time={f.time} className="text-[24px] leading-[1.1]" />
             <span className="text-sm leading-[1.45] text-(--a-txt2)">Con {coach.short}</span>
             <Queda seg={seg} />
-            {o.sinClase ? <SinClaseLinea usa={o.usa} paquetes={o.paquetes} id={id('sin', true)} /> : null}
           </span>
         </div>
-        <div className="flex max-w-60 flex-col items-end pr-4">
+        {/* El mismo aire arriba y abajo que la columna de la hora (py-3.5): con el renglón sin clases en dos y el aviso de
+            fallo, esta columna es la más alta y el boleto crece por ella, sin que los botones toquen su orilla. */}
+        <div className="flex max-w-60 flex-col items-end py-3.5 pr-4">
           <div className="flex items-center gap-3.5">
             {tomarBoton(true)}
             {soltando ? (
@@ -379,6 +382,10 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
               </ATextLink>
             )}
           </div>
+          {/* G23 con la salida B (decisión del 2026-12-05): sin clases para ese día, el renglón va bajo los botones, a 8 px y
+              pegado a la derecha, sin «Ver paquetes». Vive dentro de esta columna (240 px con su margen) y parte aquí cuando
+              no cabe en uno: nunca se sale hacia la del reloj, y cuando cabe en uno el boleto no crece. */}
+          {o.sinClase ? <SinClaseLinea usa={o.usa} paquetes={o.paquetes} liga={false} id={id('sin', true)} className="mt-2" /> : null}
           {fallo(true)}
         </div>
         <div className="flex flex-col items-center justify-center gap-0.5 self-stretch border-l border-dashed border-ink/28 bg-(--a-sand)">

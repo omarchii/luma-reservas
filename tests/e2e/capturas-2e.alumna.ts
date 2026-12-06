@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, casos, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, esComputadora, visit } from './alumna-helpers';
+import { ANCHOS, casos, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, esComputadora, visit } from './alumna-helpers';
 
 // Capturas de las pantallas del 2e-espera, para compararlas con el dibujo (Ph2sLS… v4, `node herramientas\ver.cjs e1`).
 // Solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git). En computadora, a 1280 de ancho, como el dibujo.
@@ -123,6 +123,16 @@ async function detenerAcciones(page: Page) {
   };
 }
 
+/** Solo computadora: la misma pantalla a 1024 y a 1440 (`2e-<nombre>-1024.png`), y de vuelta a 1280. */
+async function fotoEnAnchos(page: Page, nombre: string) {
+  if (!esComputadora(page)) return;
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await foto(page, `${nombre}-${width}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+
 /** Por semana, en la página donde está esa clase. */
 async function irALaSemanaDe(page: Page, classId: string) {
   await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
@@ -236,6 +246,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(page, 'horario-dia-oferta');
       await irALaSemanaDe(page, c.oferta);
       await foto(page, 'horario-semana-oferta');
+      // DESIGN_RULES §6: también a 1024 y 1440, donde el ícono de «Te espera» entra o sale según el ancho de la celda.
+      await fotoEnAnchos(page, 'horario-semana-oferta');
       await fotoAlPasar(page, /tu lugar te espera$/, 'semana-te-espera-al-pasar');
       await volverAlDia(page);
 
@@ -299,6 +311,35 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByText('Saliendo…').filter({ visible: true })).toBeVisible();
       await foto(page, 'mis-clases-soltando');
       await soltar('cortar');
+      await page.close();
+    });
+
+    // G23 con la salida B (2026-12-05): Inés, con su lugar liberado y sin clases para ese día. Solo mira.
+    test('Inés: su lugar liberado sin clases en Mis clases', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Una vez por ancho');
+      const viewport = ancho === 'compu' ? { width: 1280, height: 900 } : info.project.use.viewport;
+      const page = await browser.newPage({ storageState: OFERTA_SIN, viewport, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch, deviceScaleFactor: info.project.use.deviceScaleFactor });
+      await visit(page, '/mis-clases');
+      await expect(page.getByText('Ya no te quedan clases.').filter({ visible: true })).toBeVisible();
+      await foto(page, 't12-ines-sinclase');
+      await fotoEnAnchos(page, 't12-ines-sinclase');
+      await page.close();
+    });
+
+    // Irene: la frase en dos renglones y, con «No lo quiero» sin internet (se corta: no suelta nada), el aviso de fallo.
+    test('Irene: sin clases en dos renglones y el aviso de fallo', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo el boleto de computadora');
+      const page = await browser.newPage({ storageState: OFERTA_VENCE, viewport: { width: 1280, height: 900 }, baseURL: info.project.use.baseURL });
+      await visit(page, '/mis-clases');
+      await expect(page.getByText('Tu paquete vence antes de esta clase.').filter({ visible: true })).toBeVisible();
+      await foto(page, 't12-irene-vence');
+      await fotoEnAnchos(page, 't12-irene-vence');
+      const soltar = await detenerAcciones(page);
+      await page.getByRole('button', { name: /^No lo quiero/ }).filter({ visible: true }).click();
+      await soltar('cortar');
+      await expect(page.getByRole('main').getByRole('alert').filter({ visible: true })).toHaveText('No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.');
+      await foto(page, 't12-irene-vence-fallo');
+      await fotoEnAnchos(page, 't12-irene-vence-fallo');
       await page.close();
     });
   });

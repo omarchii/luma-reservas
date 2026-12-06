@@ -203,7 +203,9 @@ export function EsperaRail(props: Props) {
       <div className="flex items-center gap-4">
         <CoachAvatar coach={clase.coach} size="l" />
         <span className="flex min-w-0 flex-col gap-[3px]">
-          <span className={ET}>{clase.day.eyebrow}</span>
+          {/* G26 (`mas-2e.js:170, 183`): sin el mes, «MIÉRCOLES 9»; hoy sigue «HOY · LUNES 30». Elegir lugar y cambiar de
+              clase se quedan con el mes (decidido el 2026-12-05; van a la pausa de base compartida). */}
+          <span className={ET}>{clase.day.eyebrowDia}</span>
           <Hora time={clase.time} />
           <span className="text-sm text-(--a-txt2)">
             Con {clase.coach.short} · {clase.duration} minutos

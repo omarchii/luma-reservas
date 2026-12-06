@@ -134,19 +134,40 @@ export function SinClaseRenglon({ texto, accion, onAccion }: { texto: string; ac
 /**
  * Ya no tiene clase para ese día con su lugar liberado en pie (G17, `.e2-no`): el ícono de información, la frase en
  * tierra y «Ver paquetes» dentro del texto. «Tomar mi lugar» va apagado y lo apunta con `aria-describedby` (`id`). La
- * usan la ventana (un renglón de su lista, `li`) y la tarjeta de Mis clases (`p`).
+ * usan la ventana (un renglón de su lista, `li`) y la tarjeta de Mis clases (`p`). Con `liga={false}` va solo la frase:
+ * el boleto de Mis clases en computadora no lleva «Ver paquetes» (G23, salida B del 2026-12-05).
  */
-export function SinClaseLinea({ usa, paquetes, id, como = 'p', onVerPaquetes }: { usa: string; paquetes: boolean; id?: string; como?: 'p' | 'li'; onVerPaquetes?: () => void }) {
+export function SinClaseLinea({
+  usa,
+  paquetes,
+  liga = true,
+  id,
+  como = 'p',
+  onVerPaquetes,
+  className,
+}: {
+  usa: string;
+  paquetes: boolean;
+  liga?: boolean;
+  id?: string;
+  como?: 'p' | 'li';
+  onVerPaquetes?: () => void;
+  className?: string;
+}) {
   const Tag = como;
   return (
-    <Tag id={id} className="flex items-start gap-2.5 text-sm leading-[1.4] text-em">
+    <Tag id={id} className={cn('flex items-start gap-2.5 text-sm leading-[1.4] text-em', className)}>
       <Info aria-hidden className="mt-px size-[18px] shrink-0" strokeWidth={1.6} />
       <span>
-        {usa}{' '}
-        {paquetes ? (
-          <Link href="/paquetes" onClick={onVerPaquetes} className={aInlineLink}>
-            Ver paquetes
-          </Link>
+        {usa}
+        {paquetes && liga ? (
+          <>
+            {' '}
+            {/* Subrayada también en computadora (mas-2e.css:28, revisión de G23). */}
+            <Link href="/paquetes" onClick={onVerPaquetes} className={cn(aInlineLink, 'lg:underline')}>
+              Ver paquetes
+            </Link>
+          </>
         ) : null}
       </span>
     </Tag>

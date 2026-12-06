@@ -13,9 +13,14 @@ const verlo = (page: Page) => page.getByRole('link', { name: /^Verlo:/ }).filter
 const relojes = (donde: Page | Locator) => donde.getByRole('timer').filter({ visible: true });
 const cerrar = (page: Page) => ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
 
-/** Los minutos que dice un reloj: «239:41», «240 min» o «Te quedan 240 minutos para tomarlo». */
+/**
+ * Los minutos que dice un reloj: «3 h 56 min», «2 h» o «Te quedan 3 horas 56 minutos para tomarlo» (con 100 minutos o
+ * más, G25); «99:41», «27 min» o «Te quedan 27 minutos para tomarlo» por debajo.
+ */
 async function minutos(reloj: Locator): Promise<number> {
   const texto = `${(await reloj.getAttribute('aria-label')) ?? ''} ${(await reloj.textContent()) ?? ''}`;
+  const h = /(\d+) h(?:oras?)?(?: (\d+) min)?/.exec(texto);
+  if (h) return Number(h[1]) * 60 + Number(h[2] ?? 0);
   const m = /(\d+)(?::\d\d| min)/.exec(texto);
   return m ? Number(m[1]) : -1;
 }
@@ -47,9 +52,11 @@ for (const [proyecto, ancho] of ANCHOS) {
         expect(Math.abs(desfase - horas * HORA)).toBeLessThan(60_000);
         await expect(ventana(page).getByText('Lista de espera · 1 de 2')).toBeVisible();
         const grande = relojes(ventana(page)).first();
-        // El reloj ya corre en el aparato: el número cambia cada segundo.
-        const antes = await grande.textContent();
-        await expect(grande).not.toHaveText(antes ?? '');
+        // El reloj ya corre en el aparato. Con 100 minutos o más el número dice horas y minutos (G25) y cambia una vez por
+        // minuto; el aro sí baja con los segundos: con una oferta de 4 horas, una décima cada 5 s.
+        const aro = grande.locator('circle').nth(1);
+        const antes = await aro.getAttribute('stroke-dasharray');
+        await expect.poll(() => aro.getAttribute('stroke-dasharray'), { timeout: 15_000 }).not.toBe(antes);
         await leQuedaLoDelServidor(grande);
         await expect(page.getByRole('heading', { name: 'Se acabó el tiempo.' })).toHaveCount(0);
 

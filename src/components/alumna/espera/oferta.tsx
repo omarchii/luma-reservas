@@ -1,9 +1,9 @@
 'use client';
 
-import { Clock, Info, Ticket } from 'lucide-react';
+import { Check, Clock, Info, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { anotarmeAction, salirDeListaAction, tomarLugarAction } from '@/app/alumna/_acciones/espera';
 import { AButton, aButton } from '@/components/alumna/button';
 import { AButtonError } from '@/components/alumna/button-error';
@@ -59,14 +59,25 @@ type Props = {
   onSale: () => void;
   /** Soltó el lugar con «No lo quiero». */
   onSuelta: () => void;
-  /** Ya no hay oferta que enseñar y la pantalla va a otro lado (se anotó otra vez, o `tiempo` al tomar): solo se suelta. */
-  onListo: () => void;
+  /**
+   * Ya no hay oferta que enseñar: se anotó otra vez y va a la clase (`navega`: se va a otra página), `tiempo` al tomar, o
+   * el reloj llegó a cero con «Ya tomaste este lugar» (en esos dos la página se vuelve a pedir y se queda). Solo se
+   * suelta; quien la contiene decide a dónde va el foco.
+   */
+  onListo: (como?: { navega: boolean }) => void;
   /** Tomó el lugar y va camino a la reserva hecha: quien la contiene la sigue enseñando, cargando (C10). */
   onYendo: () => void;
+  /**
+   * «No lo quiero» de un lugar que ya tomó en otro aparato (G24): la acción vuelve a pintar la página sin esta oferta.
+   * Quien la contiene puede dejarla fija con el renglón (el aviso al abrir la app); si no, se va con la página.
+   */
+  onYaTomado?: () => void;
+  /** Quien la contiene la tiene fija con «Ya tomaste este lugar»: el renglón sigue aunque falle otra acción. */
+  yaTomado?: boolean;
 };
 
 /** «Se liberó tu lugar» con su reloj, y sus finales (`ofertaWin` y `ofertaNo` de mas-2e.js; `ur-fin` de mas-comp2.js). */
-export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, onCerrar, onEsc, onSale, onSuelta, onListo, onYendo }: Props) {
+export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, onCerrar, onEsc, onSale, onSuelta, onListo, onYendo, onYaTomado, yaTomado: fijaYaTomado = false }: Props) {
   const router = useRouter();
   const [coach] = useHorarioParam('coach');
   const seg = segundosRestantes(o.oferta.expiresAt, servidor);
@@ -74,19 +85,33 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
   const [accion, setAccion] = useState<'tomar' | 'soltar' | 'anotar' | null>(null);
   const [yendo, setYendo] = useState(false);
   const [error, setError] = useState<{ en: 'tomar' | 'soltar' | 'anotar'; texto: string } | null>(null);
+  // G24: «No lo quiero» después de tomarlo en otro aparato no es un error: un aviso con palomita, sin tierra. Si quien la
+  // contiene la dejó fija (el aviso al abrir la app), manda lo suyo: otra acción que falle no quita el renglón ni hace
+  // que el reloj en cero diga «Se acabó el tiempo» de un lugar que ya es suyo. Si no (la página de la clase), lo de aquí.
+  const [yaTomadoAqui, setYaTomado] = useState(false);
+  const yaTomado = fijaYaTomado || yaTomadoAqui;
   const errorId = useId();
   const horario = horarioHref(o.date, coach);
 
-  // Lectura 24: al llegar a cero con la ventana abierta, su final, y el servidor vence la oferta.
+  // Lectura 24: al llegar a cero con la ventana abierta, su final, y el servidor vence la oferta. Con «Ya tomaste este
+  // lugar» el lugar ya es suyo: no dice «Se acabó el tiempo», se cierra sola y la página se vuelve a pedir (2026-12-05).
+  // Una sola vez: quien la contiene tarda una pintura en quitarla.
+  const cerro = useRef(false);
   useEffect(() => {
-    if (seg === 0 && !final && !pending && !yendo) {
-      setFinal('tiempo');
+    if (seg !== 0 || final || pending || yendo || cerro.current) return;
+    if (yaTomado) {
+      cerro.current = true;
+      onListo();
       router.refresh();
+      return;
     }
-  }, [seg, final, pending, yendo, setFinal, router]);
+    setFinal('tiempo');
+    router.refresh();
+  }, [seg, final, pending, yendo, yaTomado, setFinal, onListo, router]);
 
   function tomar() {
     setError(null);
+    setYaTomado(false);
     setAccion('tomar');
     start(async () => {
       const r = await tomarLugarAction({ entryId: o.entryId }).catch(() => null);
@@ -107,24 +132,30 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
 
   function soltar() {
     setError(null);
+    setYaTomado(false);
     setAccion('soltar');
     start(async () => {
       const r = await salirDeListaAction({ entryId: o.entryId }).catch(() => null);
       if (!r) return setError({ en: 'soltar', texto: ERROR_SALIR });
       if (!r.ok) return setError({ en: 'soltar', texto: r.message });
-      if (r.data.kind === 'ya_tomado') return setError({ en: 'soltar', texto: YA_TOMADO });
+      if (r.data.kind === 'ya_tomado') {
+        setYaTomado(true);
+        onYaTomado?.();
+        return;
+      }
       onSuelta();
     });
   }
 
   function anotar() {
     setError(null);
+    setYaTomado(false);
     setAccion('anotar');
     start(async () => {
       const r = await anotarmeAction({ classId: o.classId }).catch(() => null);
       if (!r) return setError({ en: 'anotar', texto: ERROR_ANOTAR });
       if (!r.ok) return setError({ en: 'anotar', texto: r.message });
-      onListo();
+      onListo({ navega: true });
       // Con lugar libre, Elegir lugar; si no, «Ya estás en la lista.» (lecturas 21 y 25).
       router.push(claseHref(o.classId, { anotada: r.data.kind === 'anotada', coach }));
     });
@@ -237,6 +268,18 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
           {soltando ? 'Saliendo de la lista…' : 'No lo quiero'}
         </AButton>
         {fallo('soltar')}
+        {/* G24 (`mas-2e.css:29-32`, `.campo-m` de mas.css): palomita de 16 px a 6 px del texto, 14 px con peso 500 y carbón
+            al 70 % (5.03:1 sobre el marfil de la ventana), a 16 px del botón (8 de la columna + 8). Se anuncia sin interrumpir:
+            la región `status` está siempre para que el lector lea el renglón al aparecer. Vacía va `sr-only` (absoluta: no
+            ocupa lugar ni suma el gap de la columna), sin `display:contents`, que Safari no siempre expone. */}
+        <p role="status" className={yaTomado ? 'mt-2 flex w-full items-start gap-1.5 text-left text-sm leading-[1.4] font-medium text-ink/70' : 'sr-only'}>
+          {yaTomado ? (
+            <>
+              <Check aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
+              <span className="min-w-0 flex-1">{YA_TOMADO}</span>
+            </>
+          ) : null}
+        </p>
       </div>
       {siguiente ? (
         <p className="w-full border-t border-(--a-hair) pt-3 text-center text-sm text-(--a-txt2) [text-wrap:balance]">

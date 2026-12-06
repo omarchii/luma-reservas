@@ -29,8 +29,8 @@ function YaPasaron({ turno, className }: { turno: 'manana' | 'tarde'; className?
 
 function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: boolean }) {
   const base = 'inline-flex items-center gap-1.5 text-sm leading-5 whitespace-nowrap';
-  // La clase apagada baja la foto y la hora, no su estado: ese se queda en carbón al 65 % (llena un poco más oscura).
-  const gris = apagada ? 'text-ink/65 lg:text-ink/70' : 'text-(--a-txt2)';
+  // La clase apagada baja el color de cada texto (G22, `mas-2c.css:90, 94`): su estado, carbón al 70 % en los dos anchos.
+  const gris = apagada ? 'text-ink/70' : 'text-(--a-txt2)';
   // 2e-espera: sus marcas solo van en una clase llena (lectura 9). Íconos de 14 px con trazo 2 (`.est .ic` del dibujo).
   if (lista && c.state === 'llena' && c.lista === 'ofrecida') {
     // G3: en tierra y sin reloj; el reloj va en el renglón de arriba del horario (tarea 11).
@@ -82,18 +82,20 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
   // G1: con cuenta, la clase llena se toca y abre su lista (la de su lista también). Las de otra coach no (`dimmed`).
   const conLista = lista && c.state === 'llena' && !dimmed;
   const reservable = ((c.state === 'libre' || c.state === 'ultimo') && !dimmed) || conLista;
-  // La llena sin anotar sigue apagada (foto y hora); la de su lista no (`.cl.e2-mia` y `.pc-f.e2-mia` del dibujo).
+  // La llena sin anotar sigue apagada (la foto, la hora, la coach y su estado; G22); la de su lista no (`.cl.e2-mia` y `.pc-f.e2-mia` del dibujo).
   const apagada = (c.state === 'llena' && !(conLista && c.lista)) || c.state === 'paso' || c.state === 'cerrada';
   const body = (
     <>
+      {/* G22 (`mas-2c.css:87-94`): ya no se apaga el bloque con opacidad. La foto, al 50 % en los dos anchos; la hora, al 60 %;
+          «AM/PM», «con <coach>» y el estado, al 70 %. Así pasan el contraste sobre la tarjeta blanca. */}
       <CoachAvatar coach={coach} size="m" className={cn('lg:hidden', apagada && 'opacity-50')} />
-      <span className={cn('flex min-w-0 flex-1 flex-col gap-0.5 lg:contents', apagada && 'opacity-50 lg:opacity-100')}>
-        <Hora time={c.time} className={cn('lg:min-w-32', apagada && 'lg:opacity-45')} />
-        <span className="truncate text-sm text-(--a-txt2) lg:hidden">con {coach.short}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 lg:contents">
+        <Hora time={c.time} apagada={apagada} className="lg:min-w-32" />
+        <span className={cn('truncate text-sm lg:hidden', apagada ? 'text-ink/70' : 'text-(--a-txt2)')}>con {coach.short}</span>
       </span>
-      <CoachAvatar coach={coach} size="s" className={cn('hidden lg:grid', apagada && 'opacity-45')} />
+      <CoachAvatar coach={coach} size="s" className={cn('hidden lg:grid', apagada && 'opacity-50')} />
       <span className="hidden min-w-0 flex-1 flex-col gap-1.5 lg:flex">
-        <b className={cn('truncate font-medium', apagada && 'opacity-45')}>con {coach.short}</b>
+        <b className={cn('truncate font-medium', apagada && 'text-ink/70')}>con {coach.short}</b>
         <Estado c={c} apagada={apagada} lista={lista} />
       </span>
       <span className="shrink-0 lg:hidden">

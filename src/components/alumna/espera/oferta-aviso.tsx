@@ -7,7 +7,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { aButton } from '@/components/alumna/button';
 import type { OfertaVista } from '@/lib/alumna/espera';
 import { useHorarioParam } from '@/components/alumna/horario/params';
-import { claseHref, relojCorto, segundosRestantes } from '@/lib/alumna/espera-textos';
+import { claseHref, relojCorto, relojVozFrase, segundosRestantes } from '@/lib/alumna/espera-textos';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 import { OfertaVentana, type FinalOferta } from './oferta';
@@ -58,17 +58,18 @@ export function recordarCerrada(o: OfertaVista) {
 /**
  * Al cerrar con la ✕ la ventana se va de golpe y el foco caería en la página entera. Si no se abrió otra ventana, va al
  * «Verlo» del renglón que deja esa oferta (en Reservar, también al llegar desde la clase) o, si no hay, al título de la
- * página.
+ * página. Con `directo` (se cerró sola y la oferta ya no existe: su renglón se va con la página que se vuelve a pedir),
+ * al título de una vez, sin buscar el «Verlo».
  */
-export function enfocarTrasCerrar(clave: string) {
+export function enfocarTrasCerrar(clave: string, { directo = false } = {}) {
   let intentos = 0;
   const buscar = () => {
     const activo = document.activeElement;
     if (document.querySelector('[role="dialog"]') || (activo && activo !== document.body)) return;
-    const verlo = document.querySelector<HTMLElement>(`[data-oferta="${CSS.escape(clave)}"] a`);
+    const verlo = directo ? null : document.querySelector<HTMLElement>(`[data-oferta="${CSS.escape(clave)}"] a`);
     if (verlo) return verlo.focus();
     // Hasta 2 s (si va de la clase al horario, llega con la otra página); después, el título.
-    if (++intentos < 40) return void setTimeout(buscar, 50);
+    if (!directo && ++intentos < 40) return void setTimeout(buscar, 50);
     const titulo = document.querySelector<HTMLElement>('main h1, main h2');
     if (!titulo) return;
     if (!titulo.hasAttribute('tabindex')) titulo.setAttribute('tabindex', '-1');
@@ -76,6 +77,9 @@ export function enfocarTrasCerrar(clave: string) {
   };
   requestAnimationFrame(buscar);
 }
+
+/** La ventana que se queda aunque la página llegue sin su oferta: con su final, o con «Ya tomaste este lugar» (G24). */
+type Fija = { como: 'final'; o: OfertaVista; final: FinalOferta } | { como: 'ya_tomado'; o: OfertaVista };
 
 /** Donde el aviso no sale (lectura 26): las páginas de una clase y Mis clases, que ya enseña su tarjeta (G14). */
 const sinAviso = (pathname: string) => pathname.startsWith('/clase/') || pathname === '/mis-clases' || pathname.startsWith('/mis-clases/');
@@ -89,8 +93,9 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
   const router = useRouter();
   const cerradas = useCerradas();
   const [quitadas, setQuitadas] = useState<string[]>([]);
-  // Con un final, la oferta se queda fija aunque la página se vuelva a pintar sin ella (lectura 22).
-  const [fija, setFija] = useState<{ o: OfertaVista; final: FinalOferta } | null>(null);
+  // La oferta se queda fija aunque la página se vuelva a pintar sin ella: con un final (lectura 22), o con «Ya tomaste este
+  // lugar» (G24), que sigue con su reloj y el renglón hasta que la cierre (la ✕ o Esc) o el reloj llegue a cero.
+  const [fija, setFija] = useState<Fija | null>(null);
   // Tomó el lugar: la ventana sigue, cargando, hasta que llega `/hecha` (C10), aunque la acción ya la haya quitado de la lista.
   const [yendo, setYendo] = useState<OfertaVista | null>(null);
   // Si se fue a otra página con el final abierto (la liga «Ver paquetes» junto a la frase), ese final ya pasó.
@@ -119,6 +124,10 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
   if (clave !== mostrada) setMostrada(clave);
   if (!o || !clave) return null;
 
+  // Las que siguen, sin esta: con la fija de «Ya tomaste» la página ya llegó sin ella, y la cuenta («1 de 3») y la línea
+  // de la siguiente no cambian a media lectura. La siguiente sale al cerrarla.
+  const otras = pendientes.filter((x) => claveOferta(x) !== clave);
+  const final = fija?.como === 'final' ? fija.final : null;
   const quitar = (x: OfertaVista) => {
     setQuitadas((q) => [...q, claveOferta(x)]);
     setFija(null);
@@ -128,10 +137,10 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
       key={claveOferta(o)}
       o={o}
       servidor={servidor}
-      siguiente={fija ? null : (pendientes[1] ?? null)}
-      total={fija ? 1 : pendientes.length}
-      final={fija?.final ?? null}
-      setFinal={(final) => setFija({ o, final })}
+      siguiente={final ? null : (otras[0] ?? null)}
+      total={final ? 1 : otras.length + 1}
+      final={final}
+      setFinal={(f) => setFija({ como: 'final', o, final: f })}
       onCerrar={() => {
         // Solo la ventana con reloj tiene ✕ (los finales no).
         recordarCerrada(o);
@@ -140,15 +149,23 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
       }}
       onEsc={() => quitar(o)}
       onSale={() => {
-        if (!fija) recordarCerrada(o);
+        // Sin final, se recuerda como la ✕.
+        if (!final) recordarCerrada(o);
         quitar(o);
       }}
       onSuelta={() => {
         quitar(o);
         router.refresh();
       }}
-      onListo={() => quitar(o)}
+      onListo={(como) => {
+        quitar(o);
+        // «Anotarme otra vez» se va a la clase: la otra página pone su foco. Si se cerró sola y se queda (el reloj en cero
+        // con «Ya tomaste», o `tiempo` al tomar), la oferta ya no existe: el foco va directo al título.
+        if (!como?.navega) enfocarTrasCerrar(claveOferta(o), { directo: true });
+      }}
       onYendo={() => setYendo(o)}
+      onYaTomado={() => setFija({ como: 'ya_tomado', o })}
+      yaTomado={fija?.como === 'ya_tomado'}
     />
   );
 }
@@ -180,7 +197,7 @@ export function OfertaRenglones({ ofertas, ahora, excluir }: { ofertas: OfertaVi
               <span className="truncate text-sm leading-[1.45] text-(--a-txt2)">
                 {o.day.tag === 'HOY' ? 'Hoy' : o.day.short} {timeLabel(o.time)} con {o.coach.short}
               </span>
-              <span role="timer" className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
+              <span role="timer" aria-label={relojVozFrase(seg)} className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
                 <Clock aria-hidden className="size-3.5 shrink-0" strokeWidth={1.8} />
                 <span>
                   Te quedan <b className="font-semibold tabular-nums">{relojCorto(seg)}</b>

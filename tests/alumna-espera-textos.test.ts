@@ -14,6 +14,7 @@ import {
   relojCorto,
   relojTexto,
   relojVoz,
+  relojVozFrase,
   segundosRestantes,
   tituloLista,
   vozLlena,
@@ -52,6 +53,38 @@ describe('el reloj', () => {
     expect(relojCorto(1601)).toBe('27 min');
     expect(relojCorto(60)).toBe('1 min');
     expect(relojCorto(45)).toBe('45 s');
+  });
+  // Decisión 4 de ELECCIONES-2E §9 (2026-12-05; `relojTxt` y `relojVoz` de mas-2e.js): con 100 minutos o más, horas y
+  // minutos, redondeados hacia abajo; con los minutos en cero, solo las horas. Por debajo de 100 minutos, como antes.
+  it('con 100 minutos o más se lee «3 h 56 min»', () => {
+    expect(relojTexto(14207)).toBe('3 h 56 min');
+    expect(relojTexto(6000)).toBe('1 h 40 min');
+    expect(relojTexto(7200)).toBe('2 h');
+    expect(relojTexto(7259)).toBe('2 h');
+    expect(relojTexto(14400)).toBe('4 h');
+    expect(relojTexto(5999)).toBe('99:59');
+  });
+  it('y el lector de pantalla oye «Te quedan 3 horas 56 minutos para tomarlo»', () => {
+    expect(relojVoz(14207)).toBe('3 horas 56 minutos');
+    expect(relojVoz(6061)).toBe('1 hora 41 minutos');
+    expect(relojVoz(7260)).toBe('2 horas 1 minuto');
+    expect(relojVoz(7200)).toBe('2 horas');
+    expect(relojVozFrase(14207)).toBe('Te quedan 3 horas 56 minutos para tomarlo');
+    expect(relojVozFrase(6061)).toBe('Te quedan 1 hora 41 minutos para tomarlo');
+    expect(relojVozFrase(1601)).toBe('Te quedan 27 minutos para tomarlo');
+    expect(relojVozFrase(60)).toBe('Te queda 1 minuto para tomarlo');
+  });
+  it('el renglón de arriba del horario también: «3 h 56 min» desde 100 minutos, «27 min» por debajo', () => {
+    expect(relojCorto(14207)).toBe('3 h 56 min');
+    expect(relojCorto(7200)).toBe('2 h');
+    expect(relojCorto(6000)).toBe('1 h 40 min');
+    expect(relojCorto(5880)).toBe('98 min');
+    // Por debajo de 100 minutos los minutos van hacia arriba, pero no llegan a «100 min».
+    expect(relojCorto(5941)).toBe('99 min');
+    expect(relojCorto(5999)).toBe('99 min');
+    // Y la voz, igual: «Te quedan 99 minutos», no «100 minutos».
+    expect(relojVoz(5941)).toBe('99 minutos');
+    expect(relojVoz(5999)).toBe('99 minutos');
   });
 });
 

@@ -47,8 +47,10 @@ export type DayParts = {
   title: string;
   /** «Hoy 30», «Mar 1». */
   short: string;
-  /** «Hoy · lunes 30», «Martes 1». */
+  /** «Hoy · lunes 30», «Martes 1 de diciembre». */
   eyebrow: string;
+  /** Como `eyebrow`, sin el mes: «Hoy · lunes 30», «Miércoles 2». Solo la columna de la lista de espera (G26). */
+  eyebrowDia: string;
   /** «Lunes 30 de noviembre». */
   long: string;
   /** «Noviembre 2026». */
@@ -81,6 +83,7 @@ export function dayParts(date: string, today: string): DayParts {
     title: hoy ? `Hoy, ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d}`,
     short: hoy ? `Hoy ${d}` : `${cap(DOW[w].toLowerCase())} ${d}`,
     eyebrow: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d} de ${MESES[m - 1]}`,
+    eyebrowDia: hoy ? `Hoy · ${DIAS[w]} ${d}` : `${cap(DIAS[w])} ${d}`,
     long: `${cap(DIAS[w])} ${d} de ${MESES[m - 1]}`,
     month: `${cap(MESES[m - 1])} ${y}`,
   };
