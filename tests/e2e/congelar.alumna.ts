@@ -130,9 +130,11 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
       // Al tocar un día (o un motivo) el aviso se cierra: en celular tapaba el resumen fijo abajo (revisión del
       // 2026-12-05, I1), y el resumen queda a la vista.
+      // Enseguida, mucho antes de los 6 s en que se iría solo (AVISO_DURA_MS): si no, pasaría aunque tocar no lo cerrara.
+      await expect(listo).toBeVisible();
       await dia(page, d.desde).click();
-      await expect(listo).toHaveCount(0);
-      await expect(page.locator('[data-aviso]')).toHaveCount(0);
+      await expect(listo).toHaveCount(0, { timeout: 1500 });
+      await expect(page.locator('[data-aviso]')).toHaveCount(0, { timeout: 1500 });
       await expect(page.getByText(`Desde el ${d.desde}. Ahora toca el último día.`).filter({ visible: true })).toBeInViewport({ ratio: 1 });
     });
   });
