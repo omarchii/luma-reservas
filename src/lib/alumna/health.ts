@@ -56,6 +56,11 @@ export type Health = {
   emergencyPhone: string;
   /** Cuándo dio el permiso que sigue en pie. Vacío si lo retiró (y entonces lesión y embarazo también salen vacíos). */
   consentAt: Date | null;
+  /**
+   * Cuándo borró sus datos de salud: Tu salud dice «Borraste tus datos de salud el 20 de noviembre.» (I13). Vacío si
+   * nunca los borró o si después los volvió a guardar (`saveHealth` lo deja en null). Si borró dos veces, la primera.
+   */
+  withdrawnAt: Date | null;
 };
 
 /**
@@ -74,6 +79,7 @@ export async function getHealth(db: DbOrTx, studentId: string): Promise<Health |
     emergencyName: row.emergencyName,
     emergencyPhone: row.emergencyPhone,
     consentAt: withdrawn ? null : row.consentAt,
+    withdrawnAt: row.consentWithdrawnAt,
   };
 }
 

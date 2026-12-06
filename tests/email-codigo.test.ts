@@ -66,4 +66,20 @@ describe('emailChangedEmail para una alumna', () => {
   it('sin donde, sigue siendo el del panel', () => {
     expect(emailChangedEmail({ name: 'Ana', footer, assetsBase }).text).toContain('desde hoy entras al panel');
   });
+
+  it('desde la app dice que con este correo se crearía una cuenta aparte; el del panel no', () => {
+    expect(m.text).toContain('Este ya no sirve para entrar; con él se crearía una cuenta aparte.');
+    expect(m.html).toContain('con él se crearía una cuenta aparte');
+    expect(emailChangedEmail({ name: 'Ana', footer, assetsBase }).text).not.toContain('cuenta aparte');
+  });
+
+  it('desde la app dice que lo demás sigue igual; el del panel no', () => {
+    expect(m.text).toContain('Tus clases, tu paquete y tus datos siguen igual.');
+    expect(m.html).toContain('Tus clases, tu paquete y tus datos siguen igual.');
+    expect(emailChangedEmail({ name: 'Ana', footer, assetsBase }).text).not.toContain('siguen igual');
+  });
+
+  it('el correo del código no cambia', () => {
+    expect(emailChangeCodeEmail({ code: '482917', minutes: 10, footer, assetsBase }).text).not.toContain('siguen igual');
+  });
 });

@@ -5,7 +5,7 @@ import type { Db } from '@/db';
 import { student, studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { authMessage } from '@/lib/alumna/auth-messages';
-import { CODES_PER_EMAIL } from '@/lib/alumna/code-limit';
+import { CODES_PER_EMAIL, CODES_PER_IP } from '@/lib/alumna/code-limit';
 import { CODES_PER_STUDENT, EMAIL_TAKEN, SAME_EMAIL, confirmEmailChange, createEmailChangeLimiter, requestEmailChange } from '@/lib/alumna/email-change';
 import { createTestDb } from './helpers/db';
 
@@ -216,5 +216,23 @@ describe('confirmar con el código', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('createEmailChangeLimiter: el tope por IP', () => {
+  // Muchas alumnas, cada una a su correo, desde la misma IP: solo cuenta el de la IP.
+  const pedirDesde = (limiter: ReturnType<typeof createEmailChangeLimiter>, i: number) => limiter.allow(`alumna-${i}`, `nuevo-${i}@prueba.mx`, '10.0.0.1', 1_000);
+
+  it(`sin decir nada, ${CODES_PER_IP} por IP, como entrar`, () => {
+    const limiter = createEmailChangeLimiter();
+    for (let i = 0; i < CODES_PER_IP; i++) expect(pedirDesde(limiter, i)).toBe(true);
+    expect(pedirDesde(limiter, CODES_PER_IP)).toBe(false);
+  });
+
+  // El de la app lo recibe de codesPerIp() (src/lib/alumna-auth.ts): 200 solo con el código fijo de las pruebas.
+  it('toma el tope por IP que se le da', () => {
+    const limiter = createEmailChangeLimiter({ perIp: CODES_PER_IP + 5 });
+    for (let i = 0; i < CODES_PER_IP + 5; i++) expect(pedirDesde(limiter, i)).toBe(true);
+    expect(pedirDesde(limiter, CODES_PER_IP + 5)).toBe(false);
   });
 });

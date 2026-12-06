@@ -112,7 +112,13 @@ export function emailChangedEmail(opts: { name: string; donde?: 'panel' | 'app';
       preheader: `Desde hoy entras ${a} con otro correo.`,
       eyebrow: 'Tu cuenta',
       heading: 'Cambió tu correo',
-      intro: [`Hola, ${opts.name}: desde hoy entras ${a} con tu correo nuevo. Este ya no sirve para entrar.`],
+      intro: [
+        // Desde la app, Entrar crea la cuenta si el correo no existe: con el de antes quedaría en una cuenta vacía (lo
+        // decidió el usuario el 2026-12-05, spec 2A, sección 11). El panel no crea cuentas así.
+        `Hola, ${opts.name}: desde hoy entras ${a} con tu correo nuevo. ${opts.donde === 'app' ? 'Este ya no sirve para entrar; con él se crearía una cuenta aparte.' : 'Este ya no sirve para entrar.'}`,
+        // Desde la app (2f, 2026-12-04): que no se preocupe por lo demás. El del panel no lo lleva.
+        ...(opts.donde === 'app' ? ['Tus clases, tu paquete y tus datos siguen igual.'] : []),
+      ],
       help: '¿No fuiste tú?',
       signoff: 'Nos vemos en el estudio,',
       reason: 'Recibes este correo porque era el de tu cuenta de LÜMA Pilates.',

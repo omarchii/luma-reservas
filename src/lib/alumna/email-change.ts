@@ -1,8 +1,8 @@
 import { isAPIError } from 'better-auth/api';
 import { z } from 'zod';
 import type { Db } from '@/db';
-import { ALUMNA_AUTH_ERRORS, type AlumnaAuth } from '@/lib/alumna-auth';
-import { authMessage } from '@/lib/alumna/auth-messages';
+import { ALUMNA_AUTH_ERRORS, codesPerIp, type AlumnaAuth } from '@/lib/alumna-auth';
+import { EMAIL_TAKEN, SAME_EMAIL, authMessage } from '@/lib/alumna/auth-messages';
 import { CODE_WINDOW_MS, createCodeLimiter } from '@/lib/alumna/code-limit';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { clientIpFrom } from '@/lib/client-ip';
@@ -21,8 +21,7 @@ import { parseInput } from '@/lib/validation';
  */
 
 const BAD_EMAIL = 'Revisa el correo, parece que le falta algo.';
-export const SAME_EMAIL = 'Ese ya es tu correo.';
-export const EMAIL_TAKEN = 'Ese correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.';
+export { EMAIL_TAKEN, SAME_EMAIL } from './auth-messages';
 
 const newEmail = z.string({ error: 'Revisa los datos.' }).trim().toLowerCase().max(254, BAD_EMAIL).pipe(z.email(BAD_EMAIL));
 const requestSchema = z.object({ newEmail }, { error: 'Revisa los datos.' });
@@ -39,15 +38,19 @@ export type EmailChangeLimiter = { allow(studentId: string, newEmail: string, ip
 /**
  * Cuántos códigos para cambiar el correo cada 15 minutos: 5 por alumna (así nadie con cuenta manda correos de LÜMA
  * a muchos correos ajenos), y además 5 por correo nuevo y 20 por IP, como entrar. Primero la alumna: si ya no puede,
- * no gasta el cupo de la IP ni el del correo.
+ * no gasta el cupo de la IP ni el del correo. `perIp` es el de la IP (20 si no se dice).
  */
-export function createEmailChangeLimiter(): EmailChangeLimiter {
+export function createEmailChangeLimiter(opts: { perIp?: number } = {}): EmailChangeLimiter {
   const byStudent = createRateLimiter(CODES_PER_STUDENT, CODE_WINDOW_MS);
-  const codes = createCodeLimiter();
+  const codes = createCodeLimiter({ perIp: opts.perIp });
   return { allow: (studentId, to, ip, now = Date.now()) => byStudent(studentId, now) && codes.allow(to, ip, now) };
 }
 
-export const emailChangeLimiter: EmailChangeLimiter = createEmailChangeLimiter();
+/**
+ * El de la app. Con el código fijo de las pruebas (`codesPerIp`, como entrar) la IP sube a 200: todas las pruebas de
+ * navegador entran desde la misma IP y no comparten el tope de 20. En producción, 20.
+ */
+export const emailChangeLimiter: EmailChangeLimiter = createEmailChangeLimiter({ perIp: codesPerIp() });
 
 type Who = { id: string; email: string; name: string };
 type Input = { who: Who; raw: unknown; headers: Headers };
@@ -58,6 +61,8 @@ function toUserError(err: unknown): never {
     const code = typeof err.body?.code === 'string' ? err.body.code : undefined;
     if (code === 'INVALID_OTP' || code === 'OTP_EXPIRED' || code === 'TOO_MANY_ATTEMPTS') throw new UserFacingError(authMessage({ code }), 'otp');
     if (code === 'EMAIL_ALREADY_IN_USE' || err.body?.message === 'Email already in use') throw new UserFacingError(EMAIL_TAKEN, 'newEmail');
+    // Confirmó en otra pestaña el mismo correo (caso 12 de Fable): ya es el suyo. Better Auth lo dice sin código.
+    if (err.body?.message === 'Email is the same') throw new UserFacingError(SAME_EMAIL, 'otp');
   }
   // Dos confirmaron el mismo correo a la vez: las dos pasaron la revisión de Better Auth y la segunda chocó con el
   // unique de student.email. Es lo mismo que «ya tiene cuenta» (y el error, que trae el correo, no va al registro).

@@ -65,6 +65,19 @@
     transform: translateY(-16px);
   }
 }
+/* Al irse solo (a los 6 s): el de arriba vuelve a subir y el de abajo a bajar, 16 px, mientras se desvanece. */
+@keyframes a-aviso-sube-sale {
+  to {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+@keyframes a-aviso-baja-sale {
+  to {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
 
 /* Las piezas suben al entrar a una pantalla. --i es el orden: cada una 80 ms después. */
 @keyframes a-sube {
@@ -75,6 +88,16 @@
 }
 .a-sube {
   animation: a-sube 0.6s var(--a-ease) calc(var(--i, 0) * 80ms) both;
+}
+
+/* El esqueleto de la cuenta (`.f2-sk` de mas-2f.css). */
+@keyframes a-late {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* Al cambiar de página en computadora el contenido sube. `backwards`: al terminar no queda `transform` (lo `fixed` de dentro no se descoloca). */
