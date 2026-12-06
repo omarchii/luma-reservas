@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Dejar hecho en el servidor todo lo de la cuenta de la alumna (cambiar sus datos y su correo, Tu salud con «Borrar mis datos de salud», Escríbenos con el WhatsApp del estudio, los textos legales como ajuste editable) y ponerle pantalla a cada cosa como la dibujó Fable (2026-12-04): Mis datos con cambiar el correo, Tu salud, Términos y privacidad y `/instalar`. Escríbenos (tarea 13) no entra en esta tanda.
+**Goal:** Dejar hecho en el servidor todo lo de la cuenta de la alumna (cambiar sus datos y su correo, Tu salud con «Borrar mis datos de salud», Escríbenos con el WhatsApp del estudio, los textos legales como ajuste editable) y ponerle pantalla a cada cosa como la dibujó Fable (2026-12-04): Mis datos con cambiar el correo, Tu salud, Términos y privacidad y `/instalar`; y Escríbenos (tarea 13), con su dibujo cerrado el 2026-12-02 en la primera pasada de pantallas compartidas (la sumó el usuario el 2026-12-06).
 
 **Architecture:** Las reglas viven en `src/lib/alumna/` (salud, datos, cambio de correo, Escríbenos, Políticas) y en `src/lib/legal/` (los textos legales, que también usará el panel). Todo lo del estudio (teléfono, WhatsApp, correo, ciudad y horario) se lee de «Datos del estudio» (`setting`), nunca se escribe en el código. Los textos legales son un ajuste nuevo, `textosLegales`, con su esquema propio, como `reglasReservas`. El cambio de correo usa el plugin de códigos de Better Auth llamado desde acciones de servidor (con su límite y su aviso al correo de antes); sus rutas siguen apagadas por fuera. Las pantallas van al final, una tarea cada una, con el dibujo de Fable cerrado el 2026-12-04.
 
@@ -69,7 +69,7 @@
 | `clientIp(request)`, `IP_HEADER` | `src/lib/client-ip.ts` | `grep -n "export" src/lib/client-ip.ts` |
 | `codeEmail`, `renderEmail`, `loadEmailFooter`, `emailAssetsBase`, `whatsappDisplay`, `readAllSettings`, `getBookingRules` | `src/lib/email/`, `src/lib/phone.ts`, `src/lib/settings/service.ts`, `src/lib/booking/rules.ts` | `grep -n "export function codeEmail\|export async function loadEmailFooter\|export function whatsappDisplay\|export async function readAllSettings\|export async function getBookingRules" -r src/lib` |
 
-- [x] Fable entregó los dibujos de Mis datos, cambiar el correo, Tu salud, Términos y `/instalar` el 2026-12-04 (ver «Pantallas dibujadas»). Escríbenos (tarea 13) no entra en esta tanda.
+- [x] Fable entregó los dibujos de Mis datos, cambiar el correo, Tu salud, Términos y `/instalar` el 2026-12-04 (ver «Pantallas dibujadas»). El de Escríbenos (tarea 13) estaba cerrado desde el 2026-12-02 (ver la tarea 13).
 - [x] `P install --frozen-lockfile`
 - [x] Si no existe, `Copy-Item .env.example .env.local` y poner `BETTER_AUTH_SECRET` (cualquier texto largo sirve en local).
 - [x] `P test tests/alumna-health.test.ts tests/alumna-auth.test.ts tests/alumna-profile.test.ts` → pasan. Es la señal de que el 2b está.
@@ -107,18 +107,17 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 | Cada error con 16 px de aire arriba y abajo (I15/H15) | 10d |
 | Mis datos (renglones con «Cambiar» y su hoja), cambiar el correo en dos pasos, el recuadro Tu salud, «Cerrar en todos mis dispositivos» y «¿Quieres borrar tu cuenta? Escríbenos» (WhatsApp). **Dibujo cerrado** (pantallas A y B) | 11 |
 | Tu salud (página en celular, ventana sobre Mis datos en computadora) y «Borrar mis datos de salud». **Dibujo cerrado** (pantalla C) | 12 |
-| **Pendiente, no entra en esta tanda:** Escríbenos | 13 |
+| Escríbenos: los temas que se abren, «Quizá ya está aquí», el WhatsApp con el mensaje ya escrito, «¿Prefieres llamar?» en celular y la columna del estudio en computadora. **Dibujo cerrado** el 2026-12-02 (`esc3` y `esc3pc`) | 13 |
 | Términos y privacidad: secciones que se abren en celular, índice fijo en computadora, negritas antes de los dos puntos. **Dibujo cerrado** (pantalla D) | 14 |
 | La hoja «Pon LÜMA en tu inicio» ya construida, con los textos de iOS 26 (I7) | 15c |
 | `/instalar`, pública: iPhone, dentro de otra app, Android (con «Instalar LÜMA» si el navegador lo ofrece), ya instalada y computadora con QR. **Dibujo cerrado** (pantalla E e `instpc`) | 15 |
 | **Tu cuenta, rediseñada** (mosaico en computadora, tu paquete con fichas, tarjeta «LÜMA en tu celular» con QR). **Dibujo cerrado** (`ELECCIONES-3` y `ELECCIONES-4`): se puede construir sin esperar a Fable | 15b |
 | README, revisión completa y unir | 16 |
 
-**Orden de las pantallas (2026-12-04):** 10b, 10c, 10d, 11, 12, 14, 15c y 15, en fila (comparten `menu.ts`; las pruebas de navegador van con `E2E_PORT=3102`), y al final la 16. La 13 se queda como está.
+**Orden de las pantallas (2026-12-04):** 10b, 10c, 10d, 11, 12, 14, 15c y 15, en fila (comparten `menu.ts`; las pruebas de navegador van con `E2E_PORT=3102`), y al final la 16. La 13 (Escríbenos) entró el 2026-12-06, después de la tarea 19 del 2e-avisos (que también toca `menu.ts`).
 
 **No entra en el 2f-cuenta:**
 
-- Escríbenos (tarea 13) en esta tanda: su dibujo ya estaba cerrado pero el usuario la dejó fuera; las ligas «Escríbenos» de Mis datos y del cambio de correo abren el WhatsApp del estudio directo.
 - Los grupos F, G y H del dibujo del 2f (avisos en computadora y el ícono del aviso): son del 2e-avisos.
 - «Elegir qué me avisan» y su renglón «Avisos» del menú (2f-cierre, después de **C7**; los interruptores son del 2e-avisos).
 - El repaso de fidelidad de todas las pantallas y las transiciones de vista (2f-cierre, **C8**).
@@ -167,7 +166,7 @@ Lo que se confirmó contra el servidor al poner el plan al día:
 - **Los dos correos del servidor se quedan.** El del código lleva el código en la ficha y en el asunto, como ya está. Al aviso al correo de antes se le suma la frase «Tus clases, tu paquete y tus datos siguen igual.» (tarea 10b).
 - **Los textos de error se quedan como en Entrar** (decidido por el usuario): «Ya te mandamos varios códigos. Espera unos minutos y pide otro.» y «Ese código ya no sirve. Pide uno nuevo.».
 - **«Escríbenos» de estas pantallas abre el WhatsApp del estudio directo** (decidido por el usuario), con el mensaje ya escrito: al final de Mis datos («¿Quieres borrar tu cuenta? Escríbenos») y junto a «Ese correo ya tiene una cuenta…». Sin WhatsApp en «Datos del estudio», la línea va sin liga.
-- **La tarea 13 (Escríbenos) no entra en esta tanda.**
+- **La tarea 13 (Escríbenos)** quedó fuera de la tanda del 2026-12-04 y entró el 2026-12-06: su dibujo es de la primera pasada de pantallas compartidas, cerrado el 2026-12-02 (ver la tarea 13). Las ligas «Escríbenos» de Mis datos y del cambio de correo siguen abriendo el WhatsApp directo.
 - **`AvisoListo` es compartido con el 2d:** se crea aquí en `src/components/alumna/aviso-listo.tsx` (tarea 10c) con la misma API que el plan del 2d; el 2d lo importa en vez de crear el suyo.
 - **Todos los avisos de «Listo» de la cuenta van arriba** (Mis datos, cambiar el correo y Tu salud, en los dos anchos); en computadora, centrados sobre el panel.
 - **Tu salud en computadora es una ventana sobre Mis datos**, sin el renglón de quién la ve. Términos en celular, por secciones que se abren. `/instalar` en computadora, el mismo QR al centro. Textos de iPhone como iOS 26, también en la hoja ya construida (tarea 15c).
@@ -4807,18 +4806,33 @@ git commit -m "Alumnas: Tu salud con la fecha del permiso y la del borrado, y bo
 
 ---
 
-### Task 13: Escríbenos — **pendiente de Fable**
+### Task 13: Escríbenos
 
-> **No entra en esta tanda (2026-12-04).** Se queda como estaba; no se ejecuta con las tareas 10b a 15. Mientras, las ligas «Escríbenos» de Mis datos y del cambio de correo abren el WhatsApp del estudio directo (tarea 11).
+**Modelo:** Opus en high (pantalla con dibujo cerrado), con la comprobación visual a 390 y 1280 px (y 1024 y 1440).
 
-**No se programa sin su dibujo.** Está en la primera pasada de pantallas compartidas (`PENDIENTES-FABLE.md`, por «Tus recibos» del 3). Referencia de contenido: `escribe` y `escribe-tema` (`cel2`, `c10.js`) y `ayuda` (`app`). En celular, la entrada a Escríbenos en Tu cuenta es una tarjeta aparte («Por WhatsApp, …», `c11.js`), no un renglón: lo decide el dibujo. Lo del servidor ya está (tareas 6 y 9).
+**El dibujo está cerrado desde el 2026-12-02** (primera pasada de pantallas compartidas, tres vueltas). Carpeta `..\..\research\diseno-ui-ux\alumna-compartidas-2026-12-01`:
+
+- Lo que eligió el usuario: `ELECCIONES-1.md` (notas 13 y 14: el número se veía feo en celular; en computadora, el WhatsApp como botón, el teléfono que se pueda tocar y «Dónde» que abra Maps), `ELECCIONES-2.md` (10 y 11, con su tabla: en celular el teléfono es un botón de contorno «Llamar al 998 …» bajo «¿Prefieres llamar?»; en computadora la columna del estudio lleva la foto y tres renglones que se tocan, «Abrir el chat», «Llamar» y «Abrir en Maps», con el número siempre escrito), `ELECCIONES-3.md` (los íconos en tierra: los de los temas en los dos anchos y los tres del estudio en computadora) y `ELECCIONES-2F.md` («Ya cerrado, no se redibujó»). En `CORRECCIONES-CODIGO.md`, secciones C y D. El botón de WhatsApp es el principal, en carbón (`ELECCIONES-1.md`, tabla).
+- Para verlo: `node herramientas\arma.cjs b3` arma `_local-r3-compartidas.html`; pantallas `escribe-cel` (tipo `esc3`) y `escribe-pc` (`esc3pc`, que es `pgEsc` con `ladoEsc: 'acciones'`), con `icoC` en tierra. **Ojo:** `arma.cjs b3` también reescribe `r3-compartidas.html`; regresarlo con `git checkout` en `luma-docs`.
+- El código del dibujo: `fuente\mas-comp.js` (`temasEsc`, `temasH`, `cuGrupos`), `fuente\mas-comp2.js` (`pgEsc`, `telBloque('boton')`), `fuente\mas-comp3.js` (`esc3`, `esc3pc`) y `fuente\mas-comp4.js` (la tarjeta «Escríbenos» del mosaico de Tu cuenta). Los valores salen de `mas-comp.css` (`.es-t`, `.es-ya`, `.es-r`, `.es-wa`, `.esc-p`, `.cf-i`, `.cf-x`), `mas-comp2.css` (`.es-tel.tb`, `.es-f`, `.es-al`, `.es-a`, `.es-ax`, `.es-aq`), `mas-comp3.css` (`.ico-tierra`) y `..\alumna-linea-web-2026-11-28\linea.css`.
+
+**Qué se decidió al ponerla en esta tanda (el usuario, 2026-12-06):**
+
+1. Todo lo del estudio (WhatsApp, teléfono, dirección y enlace del mapa) se lee de «Datos del estudio». `StudioContact` suma `donde` (la calle y la ciudad, y el enlace del mapa; sin enlace, una búsqueda de Google Maps con la dirección guardada; sin calle, «Dónde» no sale). Sin teléfono no sale «¿Prefieres llamar?» ni «Llamar»; sin WhatsApp, ni el botón ni «Abrir el chat».
+2. El número se escribe sin lada («998 123 4567», con `displayPhone`, como Mis datos); las ligas `tel:` y de WhatsApp conservan el +52.
+3. «Anotarlo tú misma» dice «En Mis datos; solo lo ven tu coach y la gerencia», como el dibujo; su liga sigue siendo `/cuenta/salud`.
+4. «Tu paquete» va con el saldo del 2c, en la forma del dibujo: «Vence el 30 de diciembre y te quedan 7». Sin paquete, no sale. «Tus recibos» es del 3. Los títulos de los temas se quedan como `TOPICS`.
+5. «Abrir el chat» de la columna derecha lleva el mensaje de «Otra cosa».
+6. La foto de la columna es la fija de la vitrina, `/reservas/estudio-arcos.webp`, con el alt del dibujo. **Deuda:** cuando la app lea la galería, cambia.
+7. El horario de atención no sale en el dibujo final: `loadEscribenos` lo sigue entregando, pero la pantalla no lo pinta. La duda «en qué horario contestan» sigue en «Pendientes».
+8. Entrada desde Tu cuenta: un renglón del menú (grupo «Ayuda», entre «Pon LÜMA en tu inicio» y «Términos»), también en el mosaico de computadora. El detalle, de `cuGrupos`: «Te contestamos por WhatsApp».
 
 **Files:**
 - Create: `src/app/alumna/(app)/cuenta/escribenos/page.tsx` y su pieza de cliente
-- Modify: `src/lib/alumna/menu.ts` (renglón «Escríbenos», si el dibujo lo pone en la lista)
+- Modify: `src/lib/alumna/menu.ts` (renglón «Escríbenos»), `src/lib/alumna/contacto.ts` (`donde`), `src/lib/alumna/escribenos.ts` (texto de salud, «Tu paquete», el contacto sin lada) y sus pruebas
 - Test: `tests/e2e/escribenos.alumna.ts`
 
-- [ ] **Step 1: ¿Ya está el dibujo?** Como la tarea 11.
+- [ ] **Step 1: El dibujo, a la vista.** Ya está cerrado (arriba). Armarlo con `arma.cjs b3`, capturar `escribe-cel` y `escribe-pc` a 390 y 1280 px con un tema cerrado y uno abierto, y sacar sus valores del CSS. Antes de la página, el servidor (decisiones 1 a 4), con sus pruebas primero.
 
 - [ ] **Step 2: Las pruebas de navegador, que fallan.** Crear `tests/e2e/escribenos.alumna.ts`:
 
