@@ -23,10 +23,20 @@ test.describe('El horario con cuenta', () => {
     await visit(page, '/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Días' })).toBeVisible();
-    // El nombre del botón de hoy contiene lo que se ve («HOY 1»): WCAG 2.5.3.
-    const hoy = page.getByRole('group', { name: 'Días' }).getByRole('button').first();
-    await expect(hoy).toHaveAccessibleName(/^Hoy \d+, /);
-    await expect(hoy).toContainText(/^HOY\s*\d+$/);
+    // La tira empieza en el primer día con clases: hoy, o el siguiente si a esta hora ya no queda ninguna (el reloj no
+    // genera las que ya pasaron; de noche la tira abre en mañana). La prueba no depende de la hora en que corre.
+    // En los dos casos, el nombre del botón contiene lo que se ve («HOY 1», «DOM 6»): WCAG 2.5.3.
+    const dias = page.getByRole('group', { name: 'Días' }).getByRole('button');
+    const primero = dias.first();
+    if (((await primero.getAttribute('aria-label')) ?? '').startsWith('Hoy ')) {
+      await expect(primero).toHaveAccessibleName(/^Hoy \d+, /);
+      await expect(primero).toContainText(/^HOY\s*\d+$/);
+    } else {
+      // Hoy ya no tiene clases: no sale en la tira.
+      await expect(dias.filter({ hasText: /^HOY/ })).toHaveCount(0);
+      await expect(primero).toHaveAccessibleName(/^(Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d+, /);
+      await expect(primero).toContainText(/^(LUN|MAR|MIÉ|JUE|VIE|SÁB|DOM)\s*\d+$/);
+    }
     await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(1).click();
     await expect(page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first()).toBeVisible();
     if (esComputadora(page)) {
