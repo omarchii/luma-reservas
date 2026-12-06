@@ -2,7 +2,7 @@
 
 import { Bell, Info, Lock, Mail, Smartphone } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { pushKeyAction, removeDeviceAction, saveDeviceAction, savePrefsAction } from '@/app/alumna/_acciones/avisos';
 import { browserEnv, pushState, saveAfterPermission, type PushState } from '@/components/alumna/avisos/push-cliente';
 import { ET } from '@/components/alumna/et';
@@ -102,7 +102,12 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
   const [ocupado, setOcupado] = useState<Partial<Record<Clave, boolean>>>({});
   const [fallo, setFallo] = useState<Partial<Record<Donde, boolean>>>({});
   const [dijoNo, setDijoNo] = useState(false);
+  // «Activar aquí»: mientras se guarda este aparato (aunque la cuenta ya esté prendida).
+  const [aparato, setAparato] = useState(false);
   const desktop = useDesktop();
+  const id = useId();
+  // Volver a leer el estado de este aparato (lo deja el efecto): después de guardarlo y cuando cambia el permiso.
+  const leerRef = useRef<() => Promise<void>>(async () => undefined);
 
   // El estado de este aparato, y al día si cambia el permiso en los ajustes del navegador. `getRegistration()` y no
   // `readyRegistration()`: esa espera `serviceWorker.ready` sin tope, y si el service worker no se registró, el renglón
@@ -118,6 +123,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
       }
       if (vivo) setPush(pushState(env, sub));
     };
+    leerRef.current = leer;
     void leer();
     let estado: PermissionStatus | null = null;
     void navigator.permissions
@@ -125,7 +131,11 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
       .then((s) => {
         if (!vivo) return;
         estado = s;
-        s.onchange = () => void leer();
+        s.onchange = () => {
+          // Si lo permitió en los ajustes, ya no aplica «dijiste que no».
+          if (Notification.permission !== 'denied') setDijoNo(false);
+          void leer();
+        };
       })
       .catch(() => undefined);
     return () => {
@@ -142,7 +152,9 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
     setFallo((f) => ({ ...f, [donde]: false }));
     const r = await savePrefsAction({ [clave]: valor }).catch(() => ({ ok: false as const }));
     setOcupado((o) => ({ ...o, [clave]: false }));
-    if (r.ok) setPrefs(r.data);
+    // Solo su clave: con dos interruptores seguidos (Next manda las acciones en fila), la respuesta del primero no
+    // pisa lo que se ve del segundo mientras se guarda.
+    if (r.ok) setPrefs((p) => ({ ...p, [clave]: r.data[clave] }));
     else {
       setPrefs((p) => ({ ...p, [clave]: antes }));
       setFallo((f) => ({ ...f, [donde]: true }));
@@ -152,7 +164,8 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
   /**
    * Prender «En la app» aquí: el permiso y enseguida guardar el aparato (sin otra espera en medio: Safari pierde el
    * toque), y luego la cuenta si estaba apagada. Si dice que no, la cuenta no se toca («Dijo que no», tarea 19): sigue
-   * como estaba y solo sale cómo activarlo.
+   * como estaba y solo sale cómo activarlo. Mientras se guarda el aparato, «Guardando…»; si no se pudo, lo dice abajo
+   * de la tarjeta. Al terminar se vuelve a leer el estado de este aparato (no se supone).
    */
   const activarAqui = async () => {
     setDijoNo(false);
@@ -162,14 +175,19 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
       setDijoNo(true);
       return;
     }
-    const guardado = saveAfterPermission({ key: pushKeyAction, save: saveDeviceAction, remove: removeDeviceAction });
+    const guardado = saveAfterPermission({ key: pushKeyAction, save: saveDeviceAction, remove: removeDeviceAction }).catch(() => false);
+    setAparato(true);
+    setFallo((f) => ({ ...f, canales: false }));
     if (!prefs.app) await guardar('app', true, 'canales');
-    if (await guardado.catch(() => false)) setPush('activo');
+    const ok = await guardado;
+    await leerRef.current();
+    setAparato(false);
+    if (!ok) setFallo((f) => ({ ...f, canales: true }));
   };
 
   const fila = push ? filaApp(prefs.app, push) : null;
   const cero = !prefs.app && !prefs.email;
-  const guardandoApp = !!ocupado.app;
+  const guardandoApp = !!ocupado.app || aparato;
   // Dijo que no ahora mismo: el interruptor se queda (como la cuenta) aunque `onchange` ya diga «bloqueado».
   const sinInterruptor = !dijoNo && (fila === null || fila === 'bloqueado' || fila === 'instalar' || fila === 'no-disponible');
   const subApp =
@@ -185,8 +203,8 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
   return (
     <>
       {/* `.cu-g`: la etiqueta y su tarjeta a 10 px; la etiqueta 4 px adentro en celular (en la columna de computadora, no). */}
-      <section aria-labelledby="avisos-por-donde" className="flex flex-col gap-2.5">
-        <h2 id="avisos-por-donde" className={cn(ET, 'pl-1 font-sans lg:pl-0')}>
+      <section aria-labelledby={`${id}-por-donde`} className="flex flex-col gap-2.5">
+        <h2 id={`${id}-por-donde`} className={cn(ET, 'pl-1 font-sans lg:pl-0')}>
           Por dónde
         </h2>
         <ul className={TARJETA}>
@@ -212,14 +230,14 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
               />
             )}
           </li>
-          {fila === 'falta-aqui' && !guardandoApp && !dijoNo ? (
+          {fila === 'falta-aqui' && !ocupado.app && !dijoNo ? (
             <li className={SUB}>
               <Smartphone aria-hidden className="size-4 shrink-0 lg:hidden" strokeWidth={1.6} />
               <Compu />
               <span className="min-w-0 flex-1">
                 <Aqui cel="En este celular todavía no" pc="En esta computadora todavía no" />
               </span>
-              <button type="button" onClick={() => void activarAqui()} className={cn(aTextLink, aTextLinkFija, 'shrink-0')}>
+              <button type="button" onClick={() => void activarAqui()} disabled={aparato} className={cn(aTextLink, aTextLinkFija, 'shrink-0')}>
                 <span>Activar aquí</span>
               </button>
             </li>
@@ -271,8 +289,8 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
         ) : null}
       </section>
 
-      <section aria-labelledby="avisos-de-que" className="flex flex-col gap-2.5">
-        <h2 id="avisos-de-que" className={cn(ET, 'pl-1 font-sans lg:pl-0')}>
+      <section aria-labelledby={`${id}-de-que`} className="flex flex-col gap-2.5">
+        <h2 id={`${id}-de-que`} className={cn(ET, 'pl-1 font-sans lg:pl-0')}>
           De qué
         </h2>
         <ul className={TARJETA}>

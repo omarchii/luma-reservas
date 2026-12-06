@@ -205,6 +205,13 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(app).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByRole('button', { name: 'Activar aquí' })).toBeVisible();
       await expect(page.getByText(ancho === 'compu' ? 'En esta computadora todavía no' : 'En este celular todavía no')).toBeVisible();
+      // «Dijo que no» con la cuenta prendida: la cuenta no se apaga (quitaría los avisos de sus otros aparatos); solo
+      // sale cómo activarlo, sin «todavía no · Activar aquí» ni «Bloqueados».
+      await page.getByRole('button', { name: 'Activar aquí' }).click();
+      await expect(page.getByText(/^No se prendieron porque dijiste que no\./)).toBeVisible();
+      await expect(app).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByRole('button', { name: 'Activar aquí' })).toHaveCount(0);
+      await expect(page.getByText('Bloqueados')).toHaveCount(0);
       await app.click();
       await expect(app).toHaveAttribute('aria-checked', 'false');
       await expect(app).toBeEnabled();
@@ -247,6 +254,49 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(page).toHaveURL(/\/cuenta$/);
       });
     }
+
+    test('dos interruptores seguidos: la respuesta del primero no pisa al segundo', async ({ page }) => {
+      await visit(page, '/cuenta/avisos');
+      const lugar = page.getByRole('switch', { name: 'Se liberó un lugar' });
+      const paquete = page.getByRole('switch', { name: 'Tu paquete está por vencer' });
+      await expect(lugar).toHaveAttribute('aria-checked', 'true');
+      await expect(paquete).toHaveAttribute('aria-checked', 'true');
+      // Las dos se detienen: la de «lugar» hasta que ya se tocó «paquete» (así se cruzan); la de «paquete» (Next manda
+      // las acciones en fila: sale después) hasta el final, y luego se corta.
+      let soltarLugar: (() => void) | null = null;
+      let soltar: (() => void) | null = null;
+      await page.route('**/*', async (r) => {
+        const cuerpo = r.request().method() === 'POST' ? (r.request().postData() ?? '') : '';
+        if (cuerpo.includes('"lugar"')) {
+          await new Promise<void>((ok) => (soltarLugar = ok));
+          await r.continue();
+        } else if (cuerpo.includes('"paquete"')) {
+          await new Promise<void>((ok) => (soltar = ok));
+          await r.abort();
+        } else await r.fallback();
+      });
+      await lugar.click();
+      await expect.poll(() => soltarLugar !== null).toBe(true);
+      await paquete.click();
+      await expect(paquete).toHaveAttribute('aria-busy', 'true');
+      (soltarLugar as (() => void) | null)?.();
+      // Ya contestó el de «lugar» (guardado con «paquete» todavía prendido en el servidor): el segundo sigue como se tocó.
+      await expect(lugar).toBeEnabled();
+      await expect(lugar).toHaveAttribute('aria-checked', 'false');
+      await expect(paquete).toHaveAttribute('aria-busy', 'true');
+      await expect(paquete).toHaveAttribute('aria-checked', 'false');
+      await expect.poll(() => soltar !== null).toBe(true);
+      (soltar as (() => void) | null)?.();
+      // El segundo no se guardó: solo él regresa; el primero se queda como quedó.
+      await expect(page.getByRole('status').filter({ hasText: 'No pudimos guardar el cambio. Inténtalo de nuevo.' })).toBeVisible();
+      await expect(paquete).toHaveAttribute('aria-checked', 'true');
+      await expect(lugar).toHaveAttribute('aria-checked', 'false');
+      await page.unroute('**/*');
+      // Como estaba, para la próxima vez.
+      await lugar.click();
+      await expect(lugar).toHaveAttribute('aria-checked', 'true');
+      await expect(lugar).toBeEnabled();
+    });
 
     test('no se guardó: el interruptor regresa y lo dice', async ({ page }) => {
       await visit(page, '/cuenta/avisos');
