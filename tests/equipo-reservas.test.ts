@@ -1,12 +1,45 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { booking, creditMovement, student } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
-import { buscarAlumnas, cancelarPorAlumna, cambiarPorAlumna, paraEquipo, reservarPorAlumna } from '@/lib/equipo/reservas';
+import { fueraDelPaquete, type PackageView } from '@/lib/booking/decide';
+import { SIN_PERMISO } from '@/lib/equipo/acceso';
+import * as reservas from '@/lib/equipo/reservas';
+import { buscarAlumnas, paraEquipo } from '@/lib/equipo/reservas';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
+
+/** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+
+// Red general: todo mensaje que sale de las tres acciones en este archivo se revisa. «No tienes permiso…» queda fuera:
+// le habla a quien está en el panel y sale antes, del permiso, no de los servicios de reservas.
+const mensajes: string[] = [];
+const red =
+  <A extends unknown[], R>(fn: (...a: A) => Promise<R>) =>
+  async (...a: A): Promise<R> => {
+    try {
+      return await fn(...a);
+    } catch (err) {
+      if (err instanceof Error && err.message !== SIN_PERMISO) mensajes.push(err.message);
+      throw err;
+    }
+  };
+const reservarPorAlumna = red(reservas.reservarPorAlumna);
+const cambiarPorAlumna = red(reservas.cambiarPorAlumna);
+const cancelarPorAlumna = red(reservas.cancelarPorAlumna);
+let revisados = 0;
+afterEach(() => {
+  for (const m of mensajes.splice(0)) {
+    revisados++;
+    expect(m).not.toMatch(A_LA_ALUMNA);
+  }
+});
+afterAll(() => {
+  expect(revisados).toBeGreaterThan(5); // la red sí atrapó mensajes
+});
 
 let db: Db;
 let studio: Studio;
@@ -134,12 +167,32 @@ describe('los mensajes le hablan al equipo de la alumna', () => {
     await expect(reservarPorAlumna(db, recepcion, { studentId: bea, classId: cls }, NOW)).rejects.toThrow('No le quedan clases para este día.');
   });
 
-  it('la tabla: cada texto de la alumna tiene el suyo para el equipo, y lo demás pasa igual', () => {
+  it('la tabla: cada texto de «fuera del paquete» tiene el suyo para el equipo, y lo demás pasa igual', () => {
+    const DIA = '2026-11-25';
+    const HOY = '2026-11-23';
+    const pk = (o: Partial<PackageView> = {}): PackageView => ({
+      id: 'p', classes: 12, startsOn: '2026-11-01', expiresOn: '2026-11-30', balance: 5, pauses: [], followsId: null, validityDays: 30, ...o,
+    });
+    const ilimitado = pk({ id: 'i', classes: null, balance: 0 });
+    const casos: [string, string | null][] = [
+      ['Ilimitado lleno con 1', fueraDelPaquete([ilimitado], DIA, { i: 1 }, { ilimitadoPorDia: 1 }, HOY)],
+      ['Ilimitado lleno con varias', fueraDelPaquete([ilimitado], DIA, { i: 2 }, { ilimitadoPorDia: 2 }, HOY)],
+      ['en pausa', fueraDelPaquete([pk({ pauses: [{ from: DIA, to: DIA }] })], DIA, {}, { ilimitadoPorDia: 1 }, HOY)],
+      ['en pausa, con varios', fueraDelPaquete([pk({ pauses: [{ from: DIA, to: DIA }] }), pk({ id: 'q', startsOn: '2026-11-26' })], DIA, {}, { ilimitadoPorDia: 1 }, HOY)],
+      ['vencido', fueraDelPaquete([pk({ expiresOn: '2026-11-24' })], DIA, {}, { ilimitadoPorDia: 1 }, HOY)],
+      ['vencidos, varios', fueraDelPaquete([pk({ expiresOn: '2026-11-24' }), pk({ id: 'q', expiresOn: '2026-11-23' })], DIA, {}, { ilimitadoPorDia: 1 }, HOY)],
+      ['todavía no empieza', fueraDelPaquete([pk({ startsOn: '2026-11-26' })], DIA, {}, { ilimitadoPorDia: 1 }, HOY)],
+      ['sin clases', fueraDelPaquete([pk({ balance: 0 })], DIA, {}, { ilimitadoPorDia: 1 }, HOY)],
+      ['sin clases, varios', fueraDelPaquete([pk({ balance: 0 }), pk({ id: 'q', balance: 0 })], DIA, {}, { ilimitadoPorDia: 1 }, HOY)],
+      ['sin paquete', fueraDelPaquete([], DIA, {}, { ilimitadoPorDia: 1 }, HOY)],
+    ];
+    for (const [caso, texto] of casos) {
+      expect(texto, caso).not.toBeNull();
+      expect(texto, caso).toMatch(A_LA_ALUMNA); // el de la alumna sí le habla a ella…
+      expect(paraEquipo(texto!), caso).not.toMatch(A_LA_ALUMNA); // …y el del equipo ya no
+    }
     expect(paraEquipo('No encontramos tu cuenta.')).toBe('No encontramos a esa alumna.');
-    expect(paraEquipo('Ese día ya tienes tu clase del Ilimitado.')).toBe('Ese día ya tiene su clase del Ilimitado.');
-    expect(paraEquipo('Ese día ya tienes tus 2 clases del Ilimitado.')).toBe('Ese día ya tiene sus 2 clases del Ilimitado.');
-    expect(paraEquipo('Esa clase queda fuera de tu paquete: vence antes de ese día.')).toBe('Esa clase queda fuera de su paquete: vence antes de ese día.');
-    expect(paraEquipo('Esa clase queda fuera de tus paquetes. Elige otra fecha.')).toBe('Esa clase queda fuera de sus paquetes. Elige otra fecha.');
+    expect(paraEquipo(casos[0][1]!)).toBe('Ese día ya tiene su clase del Ilimitado.');
     expect(paraEquipo('Esta clase está llena.')).toBe('Esta clase está llena.');
   });
 });
