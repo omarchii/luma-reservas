@@ -1049,7 +1049,7 @@ export type ClaseEquipo = {
 };
 ```
 
-- [ ] **Paso 1: pruebas que fallan.** `tests/equipo-dia.test.ts`:
+- [x] **Paso 1: pruebas que fallan.** `tests/equipo-dia.test.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -1157,8 +1157,8 @@ describe('una clase para el equipo', () => {
 });
 ```
 
-- [ ] **Paso 2:** `P test tests/equipo-dia.test.ts` → falla.
-- [ ] **Paso 2b: una sola lectura de salud.** `getHealth` dice que es la única lectura de `student_health` («el panel también pasa por aquí»). En `src/lib/alumna/health.ts`, sacar el armado a una función privada y sumar la lectura de varias, sin cambiar lo que devuelve `getHealth`:
+- [x] **Paso 2:** `P test tests/equipo-dia.test.ts` → falla.
+- [x] **Paso 2b: una sola lectura de salud.** `getHealth` dice que es la única lectura de `student_health` («el panel también pasa por aquí»). En `src/lib/alumna/health.ts`, sacar el armado a una función privada y sumar la lectura de varias, sin cambiar lo que devuelve `getHealth`:
 
 ```ts
 type HealthRow = typeof studentHealth.$inferSelect;
@@ -1208,7 +1208,7 @@ describe('lo de salud tiene una sola lectura', () => {
 ```
 
 (imports `readdirSync`, `readFileSync`, `statSync` de `node:fs` y `join`, `relative` de `node:path`. Hoy solo la lee `health.ts`.)
-- [ ] **Paso 3:** `src/lib/equipo/dia.ts`. Pasos del armado (código completo):
+- [x] **Paso 3:** `src/lib/equipo/dia.ts`. Pasos del armado (código completo):
 
 ```ts
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
@@ -1340,8 +1340,8 @@ export async function claseParaEquipo(db: DbOrTx, e: Equipo, classId: string, no
 ```
 
 Notas: (a) «sin clases» usa el día de cada clase (`c.localDate`) y la misma suma que el menú de la alumna (`clasesQuedan`); (b) `HOLDING` vive en `decide.ts` (confirmado); (c) `coachViews` lee el almacén de fotos de producción si no se le da `storage`: las pruebas pasan `memoryStorage()`.
-- [ ] **Paso 4:** `P test tests/equipo-dia.test.ts` → pasa; `tsc`; `lint`.
-- [ ] **Paso 5:** commit «Panel: el día y una clase para el equipo, con marcas, salud con permiso, fila y nota».
+- [x] **Paso 4:** `P test tests/equipo-dia.test.ts` → pasa; `tsc`; `lint`.
+- [x] **Paso 5:** commit «Panel: el día y una clase para el equipo, con marcas, salud con permiso, fila y nota».
 
 ### Tarea 8: Cancelar una clase y cerrar un día
 
