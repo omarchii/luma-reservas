@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import { eq } from 'drizzle-orm';
 import { closeDb, db } from '../src/db';
 import { teamMember, user, userPermission } from '../src/db/schema';
-import { PERMISSION_CATALOG } from '../src/lib/permissions/catalog';
+import { permisosDeSoporte } from '../src/lib/permissions/reparto';
 import { syncCatalog } from '../src/lib/permissions/service';
 
 const USAGE = 'Uso: pnpm crear-soporte --correo tu@correo.mx  (la cuenta ya debe existir)';
@@ -31,7 +31,8 @@ async function main() {
       .returning({ name: teamMember.name });
     await tx
       .insert(userPermission)
-      .values(PERMISSION_CATALOG.map((p) => ({ userId: u.id, permissionKey: p.key })))
+      // Todos menos los de salud (decisión 11 del plan del panel, 2026-12-06).
+      .values(permisosDeSoporte().map((k) => ({ userId: u.id, permissionKey: k })))
       .onConflictDoNothing();
     return fichas.map((f) => f.name);
   });

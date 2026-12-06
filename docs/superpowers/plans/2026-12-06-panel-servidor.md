@@ -240,7 +240,7 @@ export const DEFAULT_ROLE_TEMPLATES: Record<RoleKey, readonly PermissionKey[]> =
 
 **Files:** Create `src/lib/permissions/reparto.ts`; Modify `src/lib/system-state.ts` (`StateKey`); Modify `scripts/release.ts`, `scripts/seed.ts`; Create `tests/permisos-reparto.test.ts`
 
-- [ ] **Paso 1: prueba que falla.**
+- [x] **Paso 1: prueba que falla.**
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -286,8 +286,8 @@ describe('reparto de los permisos de reservas', () => {
 });
 ```
 
-- [ ] **Paso 2:** `P test tests/permisos-reparto.test.ts` → falla (no existe el módulo).
-- [ ] **Paso 3:** en `src/lib/system-state.ts`, sumar a `StateKey`: `| 'permisos.reparto.reservas-panel' // cuándo se repartieron los permisos del panel de reservas a las cuentas que ya existían`. Crear `src/lib/permissions/reparto.ts`:
+- [x] **Paso 2:** `P test tests/permisos-reparto.test.ts` → falla (no existe el módulo).
+- [x] **Paso 3:** en `src/lib/system-state.ts`, sumar a `StateKey`: `| 'permisos.reparto.reservas-panel' // cuándo se repartieron los permisos del panel de reservas a las cuentas que ya existían`. Crear `src/lib/permissions/reparto.ts`:
 
 ```ts
 import { user, userPermission } from '@/db/schema';
@@ -342,9 +342,9 @@ export async function repartirPermisosNuevos(db: DbOrTx, lote: Lote): Promise<nu
 }
 ```
 
-- [ ] **Paso 4: donde corre.** En `scripts/release.ts` (lo que Railway corre antes de cada despliegue, «Pre-deploy command: `pnpm release`» del README), justo después de `await syncCatalog(db);`: `console.log('[release] permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));`. En `scripts/seed.ts`, igual después de su `syncCatalog`: `console.log('Permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));` (con su import en los dos). Si el reparto falla, `release` sale con error y el despliegue no sigue: es lo que se quiere.
-- [ ] **Paso 5:** `P test tests/permisos-reparto.test.ts tests/permissions.test.ts` → pasan; `tsc`.
-- [ ] **Paso 6:** commit «Panel: repartir una vez los permisos de reservas a las cuentas que ya existen».
+- [x] **Paso 4: donde corre.** En `scripts/release.ts` (lo que Railway corre antes de cada despliegue, «Pre-deploy command: `pnpm release`» del README), justo después de `await syncCatalog(db);`: `console.log('[release] permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));`. En `scripts/seed.ts`, igual después de su `syncCatalog`: `console.log('Permisos repartidos:', await repartirPermisosNuevos(db, LOTE_RESERVAS));` (con su import en los dos). Si el reparto falla, `release` sale con error y el despliegue no sigue: es lo que se quiere.
+- [x] **Paso 5:** `P test tests/permisos-reparto.test.ts tests/permissions.test.ts` → pasan; `tsc`.
+- [x] **Paso 6:** commit «Panel: repartir una vez los permisos de reservas a las cuentas que ya existen».
 
 ### Tarea 3: La migración y el ajuste de la lista
 
