@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, CalendarDays, Check, Clock, CloudOff, Layers, Snowflake, Star, Ticket, type LucideIcon } from 'lucide-react';
+import { Bell, Calendar, Check, Clock, CloudOff, Layers, Snowflake, Star, Ticket, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -15,7 +15,7 @@ import { cuandoLlego, iconoDe, quedaParaTomarlo, type IconoAviso } from '@/lib/a
 import { SESSION_CLOSED } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
-const ICONO: Record<IconoAviso, LucideIcon> = { reloj: Clock, boleto: Ticket, cal: CalendarDays, check: Check, copo: Snowflake, capas: Layers, estrella: Star, campana: Bell };
+const ICONO: Record<IconoAviso, LucideIcon> = { reloj: Clock, boleto: Ticket, cal: Calendar, check: Check, copo: Snowflake, capas: Layers, estrella: Star, campana: Bell };
 
 type Estado = { fase: 'cargando'; lento: boolean } | { fase: 'error' } | { fase: 'sin-sesion' } | { fase: 'lista'; items: BandejaItem[]; nuevos: number };
 
