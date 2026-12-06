@@ -127,7 +127,7 @@ async function fraseDePausa(db: DbOrTx, studentId: string, date: string, rules: 
   return credit.kind === 'sin' && credit.reason === 'pausa' ? credit.frase : null;
 }
 
-async function porQueNoSeAnota(db: DbOrTx, cls: ClassRow, studentId: string, rules: BookingRules, now: Date): Promise<string | null> {
+async function porQueNoSeAnota(db: DbOrTx, cls: Pick<ClassRow, 'id' | 'localDate' | 'status' | 'startsAt'>, studentId: string, rules: BookingRules, now: Date): Promise<string | null> {
   try {
     assertBookable(cls, now, rules);
   } catch (err) {
@@ -180,7 +180,11 @@ export async function loadEspera(db: Db, classId: string, studentId: string, now
   } catch (err) {
     console.error('[alumna] no se pudieron vencer las ofertas al abrir la clase:', errorSummary(err));
   }
-  const [cls] = await db.select().from(classSession).where(eq(classSession.id, classId));
+  // Columnas elegidas, nunca la fila entera: la nota del equipo de la clase no llega a la alumna (panel, tarea 6).
+  const [cls] = await db
+    .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, durationMinutes: classSession.durationMinutes, coachId: classSession.coachId, status: classSession.status })
+    .from(classSession)
+    .where(eq(classSession.id, classId));
   if (!cls) return null;
   const rules = await getBookingRules(db);
   const base: Espera = {

@@ -27,7 +27,7 @@ import { studioDate } from './time';
 export type BookResult = { bookingId: string; reformerId: string; reformerNumber: number; packageId: string };
 
 /** La clase sigue en pie y dentro de su ventana para reservar (regla 3). */
-export function assertBookable(cls: ClassRow, now: Date, rules: BookingRules) {
+export function assertBookable(cls: Pick<ClassRow, 'status' | 'startsAt'>, now: Date, rules: BookingRules) {
   if (cls.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
   const window = bookingWindow(cls.startsAt, now, rules);
   if (window === 'cerrada') {

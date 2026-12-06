@@ -892,7 +892,7 @@ export async function pasarLista(db: Db, e: Equipo, input: { bookingId: string; 
 
 **Files:** Create `src/lib/equipo/nota.ts`; Create `tests/equipo-nota.test.ts`
 
-- [ ] **Paso 1: pruebas que fallan.**
+- [x] **Paso 1: pruebas que fallan.**
 
 ```ts
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -973,8 +973,8 @@ describe('la nota no sale del panel', () => {
 ```
 
 (Imports que suma: `inArray` de `drizzle-orm`; `book`, `grantPackage`, `joinWaitlist`; `loadMisClases`, `loadClase`, `loadEspera`, `loadFilas`, `loadHorario`, `listInbox`; `memoryStorage`; y de `./helpers/booking`, `SISTEMA`, `alumna`, `fillClass`, `makeStudent`. Si `src/app/api` no existe en la rama, quitarlo de la lista de la primera prueba.)
-- [ ] **Paso 2:** `P test tests/equipo-nota.test.ts` → falla.
-- [ ] **Paso 2b: las lecturas de la alumna, sin la fila entera de la clase.** Hoy `loadClase` (`src/lib/alumna/clase.ts:228`) y `loadEspera` (`src/lib/alumna/espera.ts:183`) leen `select()` de `classSession`: una devolución futura con `...cls` sacaría la nota. Cambiar las dos a columnas elegidas, las que usan:
+- [x] **Paso 2:** `P test tests/equipo-nota.test.ts` → falla.
+- [x] **Paso 2b: las lecturas de la alumna, sin la fila entera de la clase.** Hoy `loadClase` (`src/lib/alumna/clase.ts:228`) y `loadEspera` (`src/lib/alumna/espera.ts:183`) leen `select()` de `classSession`: una devolución futura con `...cls` sacaría la nota. Cambiar las dos a columnas elegidas, las que usan:
 
 ```ts
   const [cls] = await db
@@ -984,7 +984,7 @@ describe('la nota no sale del panel', () => {
 ```
 
 y en `src/lib/booking/book.ts`, `assertBookable(cls: Pick<ClassRow, 'status' | 'startsAt'>, …)` (solo lee esas dos). Antes, `grep -n "cls\.\w*" -o src/lib/alumna/clase.ts src/lib/alumna/espera.ts | sort -u`: si alguna usa otra columna, sumarla al `select`; nunca `staffNote*`. `P test tests/alumna-clase.test.ts tests/alumna-espera.test.ts tests/booking-book.test.ts` siguen pasando.
-- [ ] **Paso 3:** `src/lib/equipo/nota.ts`:
+- [x] **Paso 3:** `src/lib/equipo/nota.ts`:
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -1013,8 +1013,8 @@ export async function guardarNota(db: Db, e: Equipo, input: { classId: string; t
 }
 ```
 
-- [ ] **Paso 4:** `P test tests/equipo-nota.test.ts` → pasa; `tsc`; `lint`.
-- [ ] **Paso 5:** commit «Panel: nota de la clase, solo para el equipo, con prueba de que no sale del panel».
+- [x] **Paso 4:** `P test tests/equipo-nota.test.ts` → pasa; `tsc`; `lint`.
+- [x] **Paso 5:** commit «Panel: nota de la clase, solo para el equipo, con prueba de que no sale del panel».
 
 ### Tarea 7: El día y una clase, para el equipo
 

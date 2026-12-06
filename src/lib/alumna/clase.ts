@@ -225,7 +225,11 @@ export function creditFor(
  */
 export async function loadClase(db: DbOrTx, classId: string, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Clase | null> {
   if (!isUuid(classId)) return null;
-  const [cls] = await db.select().from(classSession).where(eq(classSession.id, classId));
+  // Columnas elegidas, nunca la fila entera: la nota del equipo de la clase no llega a la alumna (panel, tarea 6).
+  const [cls] = await db
+    .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, durationMinutes: classSession.durationMinutes, coachId: classSession.coachId, status: classSession.status })
+    .from(classSession)
+    .where(eq(classSession.id, classId));
   if (!cls) return null;
   const rules = await getBookingRules(db);
   const today = studioDate(now);
