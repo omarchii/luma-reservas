@@ -193,6 +193,9 @@ test.describe('Datos del estudio, con la dueña', () => {
     await visit(other, '/panel/estudio');
     const mail = (p: Page) => p.getByRole('region', { name: 'Contacto' }).getByLabel('Correo');
     const conflict = (p: Page) => p.getByRole('alert').filter({ hasText: 'Alguien más cambió esto hace un momento.' });
+    // El correo del estudio sale en Términos de la app de las alumnas (politicas.alumna.ts), que corre después en la
+    // misma base: al final se deja el que había.
+    const original = await mail(page).inputValue();
 
     await mail(page).fill('primera@prueba.mx');
     await save(page).click();
@@ -221,6 +224,13 @@ test.describe('Datos del estudio, con la dueña', () => {
 
     await reload(page);
     await expect(mail(page)).toHaveValue('segunda@prueba.mx');
+
+    await other.close();
+    await mail(page).fill(original);
+    await save(page).click();
+    await expect(save(page)).toBeHidden();
+    await reload(page);
+    await expect(mail(page)).toHaveValue(original);
   });
 });
 
