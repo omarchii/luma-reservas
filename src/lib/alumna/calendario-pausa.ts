@@ -169,6 +169,9 @@ export function estadoCongelar(p: PaqueteCongelable | null, today: string): Esta
  * Lo que Congelar recuerda mientras no se manda (D1 de la comparación del 2e-avisos): si toca la campana a medio
  * formulario y regresa con la ✕, siguen el motivo, la nota y los días. Uno solo, del paquete que estaba pidiendo.
  */
+/** Dónde se guarda, en `sessionStorage`. Al cerrar sesión se borra (`use-sign-out.ts`): la nota puede ser de salud. */
+export const BORRADOR_PAUSA = 'luma-pausa-borrador';
+
 export type BorradorPausa = { paquete: string; motivo: FreezeReason | null; nota: string; sel: Seleccion };
 
 /**

@@ -10,7 +10,7 @@ import { ET } from '@/components/alumna/et';
 import { A_AREA, ALabel } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
-import { alertaTexto, faltaTexto, recuperarBorrador, resumenPausa, tocarDia, type Alerta, type BorradorPausa, type Limites, type Resumen, type Seleccion } from '@/lib/alumna/calendario-pausa';
+import { BORRADOR_PAUSA, alertaTexto, faltaTexto, recuperarBorrador, resumenPausa, tocarDia, type Alerta, type BorradorPausa, type Limites, type Resumen, type Seleccion } from '@/lib/alumna/calendario-pausa';
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
 import { MOTIVOS, OTRO_TEXTO } from '@/lib/alumna/mis-clases-textos';
 import type { FreezeReason } from '@/lib/booking/freeze';
@@ -104,7 +104,7 @@ function ResumenVista({ res }: { res: Resumen }) {
 }
 
 /** Lo elegido mientras no se manda (`recuperarBorrador`): uno solo, del paquete que se está pidiendo. */
-const BORRADOR = 'luma-pausa-borrador';
+const BORRADOR = BORRADOR_PAUSA;
 
 /**
  * El borrador de este paquete, si sigue valiendo. El de otro paquete (o uno que ya no vale) se borra. `sessionStorage`
