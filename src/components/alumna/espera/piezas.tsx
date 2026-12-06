@@ -144,7 +144,8 @@ export function SinClaseLinea({ usa, paquetes, id, como = 'p', onVerPaquetes, cl
       <span>
         {usa}{' '}
         {paquetes ? (
-          <Link href="/paquetes" onClick={onVerPaquetes} className={aInlineLink}>
+          // Subrayada también en computadora (mas-2e.css:28, revisión de G23).
+          <Link href="/paquetes" onClick={onVerPaquetes} className={cn(aInlineLink, 'lg:underline')}>
             Ver paquetes
           </Link>
         ) : null}
