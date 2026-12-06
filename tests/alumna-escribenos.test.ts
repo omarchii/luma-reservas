@@ -24,6 +24,11 @@ describe('el mensaje ya escrito', () => {
     expect(topicMessage('clase', { ...base, clase: { startsAt: at('2026-12-08', '08:00') } })).toBe('Hola, soy Sofía Martínez. Necesito ayuda con mi clase del martes 8 de diciembre a las 8:00 AM.');
   });
 
+  it('«a la 1:00», en la mañana y en la tarde', () => {
+    expect(topicMessage('clase', { ...base, clase: { startsAt: at('2026-11-30', '13:00') } })).toBe('Hola, soy Sofía Martínez. Necesito ayuda con mi clase de hoy a la 1:00 PM.');
+    expect(topicMessage('clase', { ...base, clase: { startsAt: at('2026-12-01', '01:30') } })).toBe('Hola, soy Sofía Martínez. Necesito ayuda con mi clase de mañana a la 1:30 AM.');
+  });
+
   it('sin paquete o sin clase, la frase se acorta', () => {
     expect(topicMessage('paquete', base)).toBe('Hola, soy Sofía Martínez. Tengo una duda sobre mi paquete.');
     expect(topicMessage('clase', base)).toBe('Hola, soy Sofía Martínez. Necesito ayuda con una clase.');

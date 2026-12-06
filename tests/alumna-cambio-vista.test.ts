@@ -15,4 +15,10 @@ describe('cambiar a otra clase: textos', () => {
     expect(yaEsTexto({ date: HOY, time: '19:00' }, HOY)).toBe('Tu clase ya es hoy a las 7:00 PM');
     expect(yaEsTexto({ date: '2026-12-01', time: '08:00' }, HOY)).toBe('Tu clase ya es mañana a las 8:00 AM');
   });
+
+  it('«a la 1:00», en la mañana y en la tarde', () => {
+    expect(yaEsTexto({ date: HOY, time: '13:00' }, HOY)).toBe('Tu clase ya es hoy a la 1:00 PM');
+    expect(yaEsTexto({ date: '2026-12-01', time: '01:30' }, HOY)).toBe('Tu clase ya es mañana a la 1:30 AM');
+    expect(yaEsTexto({ date: HOY, time: '12:00' }, HOY)).toBe('Tu clase ya es hoy a las 12:00 PM');
+  });
 });

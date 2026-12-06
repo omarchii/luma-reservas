@@ -176,6 +176,11 @@ describe('cambiar de clase', () => {
     expect(cambioToast({ date: '2026-11-26', time: '07:00', reformer: 2 }, '2026-11-23')).toBe('Listo: tu clase ahora es el jueves 26 a las 7:00 AM, lugar 2.');
     expect(cambioToast({ date: '2026-12-03', time: '18:00', reformer: 5 }, '2026-11-30')).toBe('Listo: tu clase ahora es el jueves 3 a las 6:00 PM, lugar 5.');
   });
+
+  it('«a la 1:00», en la mañana y en la tarde', () => {
+    expect(cambioToast({ date: '2026-11-23', time: '13:00', reformer: 3 }, '2026-11-23')).toBe('Listo: tu clase ahora es hoy a la 1:00 PM, lugar 3.');
+    expect(cambioToast({ date: '2026-11-24', time: '01:15', reformer: 2 }, '2026-11-23')).toBe('Listo: tu clase ahora es mañana a la 1:15 AM, lugar 2.');
+  });
 });
 
 describe('los estados de la pausa en Mis clases (H5) y quitarla (H6)', () => {

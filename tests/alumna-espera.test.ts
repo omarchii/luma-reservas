@@ -101,7 +101,7 @@ describe('con la base', () => {
       expect(await espera(sofia, new Date(T.getTime() + 5 * MIN))).toMatchObject({
         estado: 'ofrecida',
         entryId,
-        oferta: { reformer: llena[0].reformerNumber, expiresAt: new Date(T.getTime() + 30 * MIN).toISOString(), hasta: '9:30 AM', usa: 'Usas 1 clase de tu paquete y te quedan 11', sinClase: false, paquetes: false, totalSeg: 1800 },
+        oferta: { reformer: llena[0].reformerNumber, expiresAt: new Date(T.getTime() + 30 * MIN).toISOString(), hasta: 'las 9:30 AM', usa: 'Usas 1 clase de tu paquete y te quedan 11', sinClase: false, paquetes: false, totalSeg: 1800 },
       });
     });
 
@@ -247,7 +247,7 @@ describe('con la base', () => {
         [cls, 'esperando'],
       ]);
       expect(filas[0]).toMatchObject({ entryId, date: '2026-11-25', time: '08:00', duration: 50, coachName: 'Gaby', lugar: null });
-      expect(filas[0].oferta).toEqual({ reformer: llenaTemprano[0].reformerNumber, expiresAt: new Date(T.getTime() + 30 * MIN).toISOString(), hasta: '9:30 AM', usa: 'Usas 1 clase de tu paquete y te quedan 11', sinClase: false, paquetes: false, totalSeg: 1800 });
+      expect(filas[0].oferta).toEqual({ reformer: llenaTemprano[0].reformerNumber, expiresAt: new Date(T.getTime() + 30 * MIN).toISOString(), hasta: 'las 9:30 AM', usa: 'Usas 1 clase de tu paquete y te quedan 11', sinClase: false, paquetes: false, totalSeg: 1800 });
       expect(filas[1]).toMatchObject({ entryId: tarde.entryId, oferta: null });
       expect((await loadFilas(db, sofia, ahora, { soloOfertas: true })).map((f) => f.classId)).toEqual([temprano]);
     });

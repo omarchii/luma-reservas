@@ -9,7 +9,7 @@ import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase } from '@/lib/alumna/mis-clases';
 import { claseEstado, diaCorto, diaLargo } from '@/lib/alumna/mis-clases-vista';
 import type { vacio } from '@/lib/alumna/mis-clases-vista';
-import { timeLabel } from '@/lib/booking/time';
+import { laHora, timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 
 /*
@@ -117,7 +117,7 @@ export function DespuesCelular({ clases, coachDe, today }: { clases: MiClase[]; 
  * derecha, el reformer en arena con su línea punteada.
  */
 export function ClaseBoleto({ c, coach, today, cancelarHoras }: Props) {
-  const cuando = `${diaLargo(c.date, today).toLowerCase()} a las ${timeLabel(c.time)}`;
+  const cuando = `${diaLargo(c.date, today).toLowerCase()} a ${laHora(c.time)}`;
   return (
     <article className="grid grid-cols-[minmax(0,1fr)_auto_84px] items-center overflow-hidden rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a-card-shadow)">
       <div className="flex min-w-0 items-center gap-3.5 py-3.5 pr-3 pl-[18px]">

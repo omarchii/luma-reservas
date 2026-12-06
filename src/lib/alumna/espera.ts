@@ -8,7 +8,7 @@ import { modoEspera, pickPackage, type PackageView } from '@/lib/booking/decide'
 import { tiempoKey } from '@/lib/booking/notices';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
-import { studioDate, studioTime, timeLabel } from '@/lib/booking/time';
+import { laHora, studioDate, studioTime } from '@/lib/booking/time';
 import { NOT_IN_LIST, NotInListError, SIN_CLASE_PARA_ANOTARSE, TODAVIA_HAY_LUGAR, acceptOffer, joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
 import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
@@ -36,7 +36,7 @@ export type Oferta = {
   reformer: number;
   /** Hasta cuándo, en ISO. El reloj cuenta con esto y con la hora del servidor (lectura 8), no con la del aparato. */
   expiresAt: string;
-  /** «9:30 AM», para «Te lo guardamos hasta las 9:30 AM». */
+  /** «las 9:30 AM» o «la 1:00 PM», con su artículo, para «Te lo guardamos hasta las 9:30 AM». */
   hasta: string;
   /** «Usas 1 clase de tu paquete y te quedan 6» (`ofertaUsa`). */
   usa: string;
@@ -80,7 +80,7 @@ async function ofertaDe(db: DbOrTx, studentId: string, p: { date: string; reform
   return {
     reformer: p.reformer,
     expiresAt: p.expiresAt.toISOString(),
-    hasta: timeLabel(studioTime(p.expiresAt)),
+    hasta: laHora(studioTime(p.expiresAt)),
     ...ofertaCosto(pkgs, p.date, await usedThatDay(db, studentId, p.date, rules), rules, today),
     // `offerFreePlaces` escribe las dos horas juntas; sin `offeredAt` (no debería pasar), la regla de hoy.
     totalSeg: p.offeredAt ? Math.round((p.expiresAt.getTime() - p.offeredAt.getTime()) / 1000) : rules.esperaMinutosOferta * 60,

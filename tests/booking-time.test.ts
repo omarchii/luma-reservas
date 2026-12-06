@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dayLabelShort, dayMonth, daysBetween, isRealDate, studioDate, studioInstant, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayLabelShort, dayMonth, daysBetween, isRealDate, laHora, laOLas, studioDate, studioInstant, studioTime, timeLabel, weekdayOf } from '@/lib/booking/time';
 
 describe('la hora del estudio', () => {
   it('un instante se lee en el día y la hora de Cancún', () => {
@@ -38,6 +38,15 @@ describe('la hora del estudio', () => {
     expect(timeLabel('00:05')).toBe('12:05 AM');
     expect(dayLabelShort('2026-11-23')).toBe('Lun 23 nov');
     expect(dayMonth('2026-12-15')).toBe('15 dic');
+  });
+
+  it('la hora con su artículo: «la 1:00» en la mañana y en la tarde, «las» las demás', () => {
+    expect(laHora('13:00')).toBe('la 1:00 PM');
+    expect(laHora('01:30')).toBe('la 1:30 AM');
+    expect(laHora('09:30')).toBe('las 9:30 AM');
+    expect(laHora('12:00')).toBe('las 12:00 PM');
+    expect(laHora('00:15')).toBe('las 12:15 AM');
+    expect(laOLas('11:00')).toBe('las');
   });
 
   it('las orillas: medianoche, mediodía, fin del día, año bisiesto y enero', () => {
