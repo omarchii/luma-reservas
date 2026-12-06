@@ -108,6 +108,8 @@ async function sendByEmail(run: Run, to: string, n: NoticeRow): Promise<EmailRes
     await run.deps.sendEmail({
       to,
       ...noticeEmail({ title: n.title, body: n.body, url: link.url, button: noticeButton(link.path), footer: run.footer, assetsBase: run.deps.assetsBase }),
+      // Fija por aviso y canal: si la base falla después de mandarlo y otra vuelta lo retoma, Resend no lo repite (24 h).
+      idempotencyKey: `aviso-${n.id}-correo`,
     });
     return 'enviado';
   } catch (err) {

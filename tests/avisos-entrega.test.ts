@@ -500,6 +500,15 @@ describe('lo que no se repite (lectura 15)', () => {
     expect(await byKind('pausa_no_aceptada')).toMatchObject({ claimedAt: LATER, deliveredAt: null, emailResult: null, pushResult: 'sin_aparato' });
   });
 
+  it('el correo de un aviso lleva una llave fija por aviso y canal: si una vuelta lo retoma y lo manda otra vez, Resend no lo repite', async () => {
+    await reservaConRecordatorio();
+    const id = (await byKind('recordatorio')).id;
+    await db.update(studentNotification).set({ claimedAt: NOON }).where(eq(studentNotification.id, id));
+    // La primera vuelta mandó el correo y se cayó antes de anotarlo; la de 10 minutos después lo vuelve a mandar.
+    await deliverPending(db, LATER, deps());
+    expect(emails.find((e) => e.subject === 'Tu clase es hoy')?.idempotencyKey).toBe(`aviso-${id}-correo`);
+  });
+
   it('la vuelta vieja que perdió la toma mientras mandaba el push ya no manda el correo', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await withDevice(sofia);

@@ -1,4 +1,14 @@
-export type EmailMessage = { to: string; subject: string; text: string; html: string };
+export type EmailMessage = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  /**
+   * Opcional: la misma llave en dos envíos hace que Resend mande el correo una sola vez (`Idempotency-Key`, dura 24 h).
+   * Los avisos la pasan (una por aviso y canal) para que una vuelta que retoma un aviso ya mandado no lo repita.
+   */
+  idempotencyKey?: string;
+};
 export interface EmailDriver {
   send(msg: EmailMessage): Promise<void>;
 }
@@ -23,7 +33,11 @@ export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fet
     async send(msg) {
       const res = await fetchImpl('https://api.resend.com/emails', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          ...(msg.idempotencyKey ? { 'Idempotency-Key': msg.idempotencyKey } : {}),
+        },
         body: JSON.stringify({ from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text }),
         signal: AbortSignal.timeout(timeoutMs),
       });

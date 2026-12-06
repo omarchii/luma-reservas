@@ -106,6 +106,17 @@ describe('drivers', () => {
     expect((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('resend manda la llave para no repetir (Idempotency-Key) solo si quien llama la pasa', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }));
+    await resendDriver('k', 'f', fetchImpl).send({ ...msg, idempotencyKey: 'aviso-123-correo' });
+    await resendDriver('k', 'f', fetchImpl).send(msg);
+    const headers = fetchImpl.mock.calls.map((c) => (c as unknown as [string, RequestInit])[1].headers as Record<string, string>);
+    expect(headers[0]['Idempotency-Key']).toBe('aviso-123-correo');
+    expect(headers[1]).not.toHaveProperty('Idempotency-Key');
+    // La llave no va en el cuerpo del correo.
+    expect(JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).not.toHaveProperty('idempotencyKey');
+  });
+
   it('resend avisa si falla', async () => {
     const fetchImpl = vi.fn(async () => new Response('bad', { status: 422 }));
     await expect(resendDriver('k', 'f', fetchImpl).send(msg)).rejects.toThrow('422');
