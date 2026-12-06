@@ -669,6 +669,15 @@ async function main() {
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
 
+    // Los días que tienen clase, ya con todas las de arriba: la tira del horario empieza en el primero desde hoy, que no
+    // siempre es hoy (las clases nacen solo hacia adelante; pasada la última del día, o en domingo, empieza mañana).
+    // horario.alumna.ts lo lee para saber si el primer botón es «HOY» sin depender de la hora a la que se corre.
+    {
+      const dias = await db.selectDistinct({ d: classSession.localDate }).from(classSession).where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, hoy))).orderBy(asc(classSession.localDate));
+      mkdirSync(FIXTURES, { recursive: true });
+      writeFileSync(`${FIXTURES}/horario.json`, JSON.stringify({ diasConClase: dias.map((r) => r.d) }, null, 2));
+    }
+
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });
     await sharp(await solid(1800, 2400, '#b2665a')).toFile(`${FIXTURES}/foto-vertical.jpg`);
