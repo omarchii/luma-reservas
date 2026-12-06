@@ -1,9 +1,9 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { roleTemplate, userPermission } from '@/db/schema';
-import { PERMISSION_CATALOG } from '@/lib/permissions/catalog';
-import { LOTE_RESERVAS, permisosDeSoporte, repartirPermisosNuevos } from '@/lib/permissions/reparto';
+import { roleTemplate, user, userPermission } from '@/db/schema';
+import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG } from '@/lib/permissions/catalog';
+import { LOTE_RESERVAS, permisosDeSoporte, repartirPermisosNuevos, volverSoporte } from '@/lib/permissions/reparto';
 import { getUserPermissions, syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 
@@ -47,5 +47,16 @@ describe('permisos de Soporte', () => {
     const todos = PERMISSION_CATALOG.map((p) => p.key);
     expect(todos.filter((k) => !permisosDeSoporte().includes(k)).sort()).toEqual(['salud.ver_propias', 'salud.ver_todas']);
     expect(permisosDeSoporte().every((k) => todos.includes(k))).toBe(true);
+  });
+
+  it('volver Soporte a una cuenta con la plantilla de Gerencia le quita lo de salud y le deja lo demás', async () => {
+    const cuenta = await makeMember(db, { role: 'duena' });
+    expect(cuenta.permissions.has('salud.ver_todas')).toBe(true); // la plantilla de Gerencia lo trae
+    expect(await volverSoporte(db, cuenta.id)).toEqual([]);
+    const p = await getUserPermissions(db, cuenta.id);
+    expect([...p].sort()).toEqual([...permisosDeSoporte()].sort());
+    expect(DEFAULT_ROLE_TEMPLATES.duena.filter((k) => !p.has(k)).sort()).toEqual(['salud.ver_todas']);
+    const [u] = await db.select({ support: user.support }).from(user).where(eq(user.id, cuenta.id));
+    expect(u.support).toBe(true);
   });
 });
