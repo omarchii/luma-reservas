@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page, type Response, type TestInfo } from '@playwright/test';
 import { ALTA, ANCHA, CHICA, COACH, DUENA, HORIZONTAL, PHOTO_SRC, VERTICAL, expectPhotoShape, reload, uploadPhoto, visit } from './helpers';
+import { SEED_SETTINGS } from '../../src/lib/content/seed-data';
 import { SAVED_FOR_PUBLISH } from '../../src/lib/messages';
 
 const VIEW_AS_BLOCKED = 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.';
@@ -231,6 +232,21 @@ test.describe('Datos del estudio, con la dueña', () => {
     await expect(saved(page)).toBeVisible();
     await reload(page);
     await expect(mail(page)).toHaveValue(original);
+  });
+
+  // El correo del estudio sale en Términos de la app de las alumnas (politicas.alumna.ts), que corre después en la misma
+  // base: «si otra pestaña guardó antes» lo deja como lo sembró e2e-prepare, también si falla a la mitad.
+  test.afterEach(async ({ page }, info) => {
+    if (info.title !== 'si otra pestaña guardó antes: Ver lo nuevo y Guardar lo mío' || info.status === 'skipped') return;
+    for (const otra of page.context().pages()) if (otra !== page) await otra.close();
+    await visit(page, '/panel/estudio');
+    const correo = page.getByRole('region', { name: 'Contacto' }).getByLabel('Correo');
+    if ((await correo.inputValue()) === SEED_SETTINGS.contacto.correo) return;
+    await correo.fill(SEED_SETTINGS.contacto.correo);
+    await save(page).click();
+    await expect(save(page)).toBeHidden();
+    await reload(page);
+    await expect(correo).toHaveValue(SEED_SETTINGS.contacto.correo);
   });
 });
 

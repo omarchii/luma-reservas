@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "test:pg": "vitest run --config vitest.pg.config.mts",
     "test:e2e": "playwright test",
+    "test:e2e:hora": "node scripts/e2e-hora.cjs",
     "release": "tsx scripts/release.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",

@@ -50,6 +50,7 @@ next-env.d.ts
 /tests/e2e/fixtures/
 # pruebas
 /test-results/
+/test-results-hora/
 /playwright-report/
 !.env.example
 

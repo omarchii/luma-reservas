@@ -193,9 +193,11 @@ async function main() {
     const relleno = Array.from({ length: 4 }, (_, i) => otra(`relleno${i + 1}@prueba.mx`, 'Relleno'));
     await db.insert(student).values(relleno);
     for (const r of relleno) await grantPackage(db, sistema, { studentId: r.id, typeKey: '12' }, ahora);
+    const ultimoLugar2c: string[] = [];
     for (const fecha of [fechas[2], fechas[3]]) {
       const [clase] = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(desc(classSession.startsAt)).limit(1);
       for (const r of relleno) await book(db, { kind: 'alumna', id: r.id }, { studentId: r.id, classId: clase.id }, ahora);
+      ultimoLugar2c.push(clase.id);
     }
 
     // El 2d (tareas 12 y 17): cada prueba de navegador que cambia algo tiene su alumna por ancho; las que solo miran se
@@ -224,6 +226,11 @@ async function main() {
       const claseN = async (fecha: string, n: number) => {
         const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
         return cs[Math.min(n, cs.length - 1)].id;
+      };
+      /** Como `claseN`, pero nunca la última del día, que es la de `misclases-<ancho>` (un sábado solo trae tres). */
+      const claseNSinLaUltima = async (fecha: string, n: number) => {
+        const cs = await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt));
+        return cs[Math.max(0, Math.min(n, cs.length - 2))].id;
       };
       /** ¿Es el último día de su mes? */
       const finDeMes = (d: string) => addDays(d, 1).endsWith('-01');
@@ -322,7 +329,10 @@ async function main() {
           const id = await nueva2d(`cambia-${ancho}@prueba.mx`, 'Camila');
           await grantPackage(db, sistema, { studentId: id, typeKey: '12' }, ahora);
           await book(db, alumnaDe(id), { studentId: id, classId: await claseN(fechas[4 + i], 1) }, ahora);
-          const ganar = await claseN(fechas[5 - i], 2);
+          // La tercera del día del otro ancho, nunca la última: esa ya tiene a `misclases` y a `tuclase-ocupa`, y en domingo
+          // o lunes (cuando ese día es sábado) también a Sofía. Con `ocupa` y la que se cambia ahí, se llenaba. En sábado
+          // (tres clases) es la de las 9:00, la misma de `cambia-<otro ancho>`: así va bien, no es un error.
+          const ganar = await claseNSinLaUltima(fechas[5 - i], 2);
           const ocupa = await nueva2d(`ocupa-${ancho}@prueba.mx`, 'Ocupa');
           await grantPackage(db, sistema, { studentId: ocupa, typeKey: '12' }, ahora);
           const b = await book(db, alumnaDe(ocupa), { studentId: ocupa, classId: ganar }, ahora);
@@ -590,6 +600,32 @@ async function main() {
         };
       }
 
+      // Ninguna clase queda con uno o ningún lugar libre (4 o 5 de 5) sin quererlo. Un día con tres clases (el sábado) hace que «la
+      // tercera» sea también «la última», y en domingo y lunes también cae ahí la de Sofía: esa clase sale como «Último lugar»
+      // (Clase llena la toma) y, ya llena, las pruebas de Mis clases no encuentran un lugar libre. Solo van así a propósito
+      // las dos de «Último lugar» del 2c (se guardan al crearlas: más tarde, la de Congelar puede caer el mismo día y ser
+      // la última) y `casiLlena`. Va antes de la lista de espera, que sí llena las suyas. Con CAPTURAS no se mira: sus
+      // alumnas llenan clases a propósito y en esa base no corren estas pruebas.
+      if (!process.env.CAPTURAS) {
+        const { count } = await import('drizzle-orm');
+        const { booking } = await import('../src/db/schema');
+        const aProposito = new Set([...ultimoLugar2c, (datos2d.cambia as { casiLlena: string }).casiLlena]);
+        const casiLlenas = (
+          await db
+            .select({ id: booking.classId, fecha: classSession.localDate, inicio: classSession.startsAt, n: count() })
+            .from(booking)
+            .innerJoin(classSession, eq(classSession.id, booking.classId))
+            .where(and(eq(booking.status, 'reservada'), gte(classSession.startsAt, ahora)))
+            .groupBy(booking.classId, classSession.localDate, classSession.startsAt)
+        ).filter((c) => c.n >= 4 && !aProposito.has(c.id));
+        if (casiLlenas.length > 0) {
+          const quienes = async (id: string) =>
+            (await db.select({ email: student.email }).from(booking).innerJoin(student, eq(student.id, booking.studentId)).where(and(eq(booking.classId, id), eq(booking.status, 'reservada')))).map((r) => r.email).join(', ');
+          const cuales = (await Promise.all(casiLlenas.map(async (c) => `${c.fecha} ${c.inicio.toISOString()} (${await quienes(c.id)})`))).join('; ');
+          throw new Error(`Datos de prueba: clases con uno o ningún lugar libre sin quererlo (hoy es ${hoy}): ${cuales}.`);
+        }
+      }
+
       mkdirSync(FIXTURES, { recursive: true });
       writeFileSync(`${FIXTURES}/datos-2d.json`, JSON.stringify(datos2d, null, 2));
     }
@@ -603,10 +639,9 @@ async function main() {
     const { booking, waitlistEntry } = await import('../src/db/schema');
     const conReserva = new Set((await db.selectDistinct({ id: booking.classId }).from(booking)).map((r) => r.id));
     const candidatas: string[] = [];
-    for (const [i, fecha] of fechas.slice(0, 6).entries()) {
+    for (const fecha of fechas.slice(0, 6)) {
       const delDia = (await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt))).map((r) => r.id);
-      const ultimoLugar2c = i === 2 || i === 3 ? delDia.at(-1) : undefined;
-      candidatas.push(...delDia.slice(1).filter((id) => id !== ultima.id && id !== ultimoLugar2c && !conReserva.has(id)));
+      candidatas.push(...delDia.slice(1).filter((id) => id !== ultima.id && !ultimoLugar2c.includes(id) && !conReserva.has(id)));
     }
     if (candidatas.length < 12) throw new Error(`Las pruebas de la lista de espera necesitan 12 clases y hay ${candidatas.length}.`);
     // Seis llenadoras con 16 clases: reservan varias clases del mismo día (con 12 no alcanza).
@@ -769,6 +804,15 @@ async function main() {
     }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
+
+    // Los días que tienen clase, ya con todas las de arriba: la tira del horario empieza en el primero desde hoy, que no
+    // siempre es hoy (las clases nacen solo hacia adelante; pasada la última del día, o en domingo, empieza mañana).
+    // horario.alumna.ts lo lee para saber si el primer botón es «HOY» sin depender de la hora a la que se corre.
+    {
+      const dias = await db.selectDistinct({ d: classSession.localDate }).from(classSession).where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, hoy))).orderBy(asc(classSession.localDate));
+      mkdirSync(FIXTURES, { recursive: true });
+      writeFileSync(`${FIXTURES}/horario.json`, JSON.stringify({ diasConClase: dias.map((r) => r.d) }, null, 2));
+    }
 
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });
