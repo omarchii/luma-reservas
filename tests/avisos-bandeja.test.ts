@@ -96,8 +96,21 @@ describe('abrir la bandeja', () => {
     for (let i = 0; i < 51; i++) await aviso(sofia, `n${i}`, 60 + i);
     const vista = await abrirBandeja(db, sofia, NOW);
     expect(vista.items).toHaveLength(50);
+    // El mismo número que la campana: también cuenta el que no cabe.
+    expect(vista.nuevos).toBe(51);
     await marcarVistos(db, sofia, vista, NOW);
     expect(await unreadCount(db, sofia)).toBe(0);
+  });
+
+  it('con la lista llena, «nuevos» no cuenta los ya vistos de más abajo ni los de otra alumna', async () => {
+    const viejos: string[] = [];
+    for (let i = 0; i < 53; i++) viejos.push(await aviso(sofia, `v${i}`, 60 + i));
+    await aviso(ana, 'de-ana', 500);
+    await markRead(db, sofia, viejos[52], NOW); // el último, que no cabe
+    await markRead(db, sofia, viejos[0], NOW); // el primero, que sí
+    const vista = await abrirBandeja(db, sofia, NOW);
+    expect(vista.nuevos).toBe(51);
+    expect(vista.nuevos).toBe(await unreadCount(db, sofia));
   });
 
   it('con la lista llena y todos a la misma hora, también deja vistos los que no caben', async () => {
@@ -107,6 +120,7 @@ describe('abrir la bandeja', () => {
     );
     const vista = await abrirBandeja(db, sofia, NOW);
     expect(vista.items).toHaveLength(50);
+    expect(vista.nuevos).toBe(55);
     await marcarVistos(db, sofia, vista, NOW);
     expect(await unreadCount(db, sofia)).toBe(0);
   });

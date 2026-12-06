@@ -859,11 +859,11 @@ describe('el número de la campana', () => {
     expect(await unreadCount(db, sofia)).toBe(0);
   });
 
-  // FALLA: el título arranca con el número de la campana («60 nuevos») y, al llegar la lista, brinca a «50 nuevos»:
-  // `abrirBandeja` cuenta los nuevos de las 50 que enseña (`src/lib/avisos/bandeja.ts:79`) y la campana cuenta todos
-  // (`unreadCount`). Los otros 10 quedan vistos sin haberse enseñado (eso sí está decidido). Arreglo: que la bandeja
-  // devuelva el mismo número que la campana, o que la campana y el título digan «50+».
-  it.fails('FALLA: con más de 50 sin ver, la bandeja dice el mismo número que anunció la campana', async () => {
+  // Arreglado el 2026-12-05: el título arrancaba con el número de la campana («60 nuevos») y, al llegar la lista,
+  // brincaba a «50 nuevos», porque `abrirBandeja` contaba solo los nuevos de las 50 que enseña. Ahora suma los sin ver
+  // de más abajo (los mismos que `marcarVistos` deja vistos), así que dice lo mismo que `unreadCount`. Los otros 10
+  // siguen quedando vistos sin haberse enseñado (eso sí está decidido).
+  it('con más de 50 sin ver, la bandeja dice el mismo número que anunció la campana', async () => {
     const { alAbrir, panel } = await sesentaSinVer();
     expect(panel.nuevos).toBe(alAbrir);
   });
