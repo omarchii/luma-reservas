@@ -429,6 +429,12 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByText(/^No tienes clases reservadas\. Puedes reservar desde /).filter({ visible: true })).toBeVisible();
       await foto(page, 'mis-clases-pausa-sin-clases');
       await page.close();
+      // Más allá de los días abiertos: sin «Ver el horario» ni «Reservar otra clase» (I2, opción a, 2026-12-05).
+      const lejos = await como(browser, info, 'congela-lejos@prueba.mx');
+      await visit(lejos, '/mis-clases');
+      await expect(lejos.getByText(/^No tienes clases reservadas\. Puedes reservar desde /).filter({ visible: true })).toBeVisible();
+      await foto(lejos, 'mis-clases-pausa-lejos');
+      await lejos.close();
     });
 
     // Tarea 15: Tu camino con 27 clases (`camino`), con una, sin ninguna y con 112; Todas mis clases antes y después de

@@ -207,6 +207,7 @@ const UNA_2D: string[] = [
   'camino',
   'meta-afuera-compu',
   'congela-pausa',
+  'congela-lejos',
   'congela-revision',
   'congela-aceptada',
   'congela-nosepudo',

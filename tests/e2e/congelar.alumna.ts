@@ -191,6 +191,20 @@ test.describe('Mis clases: en pausa y sin clases', () => {
   });
 });
 
+test.describe('Mis clases: en pausa y sin clases, más allá de los días abiertos', () => {
+  test.use({ storageState: auth2d('congela-lejos') });
+
+  // Decidido por el usuario el 2026-12-05 (I2, opción a): si el día en que vuelve a poder reservar cae más allá de los
+  // días abiertos del horario, solo el texto: sin «Ver el horario» ni, en computadora, «Reservar otra clase».
+  test('dice desde cuándo puede reservar, sin «Ver el horario» ni «Reservar otra clase»', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    await expect(page.getByText(/^No tienes clases reservadas\. Puedes reservar desde el \S+ \d+\.$/).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: 'Ver el horario' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Reservar otra clase' })).toHaveCount(0);
+    await revisarAccesibilidad(page);
+  });
+});
+
 test.describe('Congelar: sin paquete', () => {
   test.use({ storageState: NUNCA });
 
