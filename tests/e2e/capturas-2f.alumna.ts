@@ -211,3 +211,22 @@ test('Tu salud de una alumna nueva: sin llenar, falta la casilla, sin internet, 
   await expect(tuSalud.getByText(/^Borraste tus datos de salud el /)).toBeVisible();
   await foto(page, 'salud-borrada', !compu);
 });
+
+// Escríbenos (tarea 13): contra `escribe-cel` y `escribe-pc` de `_local-r3-compartidas.html` (`arma.cjs b3`), cerrado y con
+// el primer tema abierto, como el control «caso» del dibujo. En computadora, también a 1024 (el menú en íconos) y a 1440.
+test.describe('Escríbenos, con Sofía', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('cerrado y con «Un pago o mi paquete» abierto', async ({ page }) => {
+    const anchos = esComputadora(page) ? [1280, 1024, 1440] : [390];
+    for (const ancho of anchos) {
+      if (esComputadora(page)) await page.setViewportSize({ width: ancho, height: 800 });
+      const sufijo = ancho === 1280 || ancho === 390 ? '' : `-${ancho}`;
+      await visit(page, '/cuenta/escribenos');
+      await foto(page, `escribenos${sufijo}`, !esComputadora(page));
+      await page.getByRole('button', { name: /^Un pago o mi paquete/ }).click();
+      await expect(page.getByRole('button', { name: /^Un pago o mi paquete/ })).toHaveAttribute('aria-expanded', 'true');
+      await foto(page, `escribenos-abierto${sufijo}`, !esComputadora(page));
+    }
+  });
+});

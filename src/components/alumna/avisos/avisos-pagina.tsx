@@ -8,9 +8,9 @@ import { Bandeja } from '@/components/alumna/avisos/bandeja';
 import { CampanaPc, useDesdeCampana } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
 import { CabeceraCel } from '@/components/alumna/cabecera-cel';
+import { CuentaMigas } from '@/components/alumna/cuenta/cabeza';
 import { ET } from '@/components/alumna/et';
 import { AppColumns } from '@/components/alumna/shell';
-import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
 import type { BandejaVista } from '@/lib/avisos/bandeja';
 import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
@@ -49,12 +49,9 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
         {/* Computadora: `.pc-tit` (el título con la campana al final del renglón). Celular: `.tit` con 6 px. */}
         <header className="flex flex-col gap-1.5 lg:flex-row lg:items-end lg:justify-between lg:gap-4">
           <div className="flex flex-col gap-1.5 lg:gap-2">
-            {/* «Cuenta» es `.lnk`: 44 px de alto, sin mayúsculas, en carbón; el texto en su `span` (ahí pinta `.a-lnk` la línea). */}
-            <p className={cn(ET, 'hidden whitespace-pre lg:flex lg:items-center')}>
-              <Link href="/cuenta" className={cn(aTextLink, 'tracking-normal normal-case')}>
-                <span>Cuenta</span>
-              </Link>
-              {' · Avisos'}
+            {/* «Cuenta · Avisos», como la cabeza de las demás páginas de la cuenta. */}
+            <p className={cn(ET, 'hidden lg:block')}>
+              <CuentaMigas et="Avisos" regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
             </p>
             {nuevos ? <p className={cn(ET, 'lg:hidden')}>{cuantosNuevos(nuevos)}</p> : null}
             <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">Tus avisos</h1>

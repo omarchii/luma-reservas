@@ -112,7 +112,7 @@ test.describe('con cuenta', () => {
       await page.getByRole('main').getByRole('link', { name: 'Cuenta', exact: true }).click();
     } else {
       await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Cuenta' })).toHaveAttribute('aria-current', 'page');
-      await page.getByRole('link', { name: 'Regresar a Tu cuenta' }).click();
+      await page.getByRole('link', { name: 'Regresar a Cuenta' }).click();
     }
     await expect(page).toHaveURL(/\/cuenta$/);
   });

@@ -15,6 +15,11 @@ export type StudioContact = {
   correo: string | null;
   /** "Cancún, Quintana Roo, México", como la web. */
   ciudad: string | null;
+  /**
+   * «Dónde» de Escríbenos: la calle y la ciudad, un renglón cada una, y la liga del mapa (la guardada; sin ella, una
+   * búsqueda de Google Maps con la dirección completa). Sin calle, null: el renglón no sale.
+   */
+  donde: { lineas: string[]; mapa: string } | null;
   /** El horario de atención, un renglón por grupo de días: "Lunes a Sábado · 6AM - 11AM · 5PM - 10PM". */
   horario: string[];
 };
@@ -29,11 +34,18 @@ export function studioContactFrom(s: Settings): StudioContact {
   const tel = s.contacto?.telefono?.trim();
   const wa = s.contacto?.whatsapp?.trim();
   const ciudad = s.direccion?.ciudad?.trim();
+  const calle = s.direccion?.direccion?.trim();
+  const buscar = () => {
+    const d = s.direccion;
+    const q = [calle, d?.cp?.trim(), ciudad, d?.estado?.trim()].filter(Boolean).join(', ');
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+  };
   return {
     telefono: tel ? { texto: tel, url: `tel:${tel.replace(/[^\d+]/g, '')}` } : null,
     whatsapp: wa ? { texto: whatsappDisplay(wa), digits: wa } : null,
     correo: s.contacto?.correo?.trim() || null,
     ciudad: ciudad ? [ciudad, s.direccion?.estado?.trim(), 'México'].filter(Boolean).join(', ') : null,
+    donde: calle ? { lineas: ciudad ? [calle, ciudad] : [calle], mapa: s.direccion?.enlaceMapa?.trim() || buscar() } : null,
     horario: (s.horario?.renglones ?? []).map((r) => `${r.dias} · ${r.horas}`),
   };
 }

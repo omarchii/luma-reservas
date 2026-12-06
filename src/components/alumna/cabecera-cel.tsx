@@ -1,14 +1,15 @@
 import { CampanaCel, CerrarAvisos } from '@/components/alumna/avisos/campana';
+import { CABECERA_CEL } from '@/components/alumna/cerrar-hija';
 import { Marca } from '@/components/alumna/marca';
 
 /**
  * Arriba de Reservar, Mis clases, Paquetes y Cuenta en celular (`.cab` + `campCelTodas` del diseño): LÜMA, lo que traiga
- * la página (el filtro de coach en Reservar) y la campana a la derecha. En Tus avisos, la ✕ en su lugar.
+ * la página (el filtro de coach en Reservar) y la campana a la derecha. En Tus avisos, la ✕ en su lugar. Las páginas
+ * hijas (las de Tu cuenta, Tu camino y Todas mis clases) usan `CabeceraHija`, el mismo renglón con su ✕.
  */
 export function CabeceraCel({ children, cerrar = false }: { children?: React.ReactNode; cerrar?: boolean }) {
-  // `.cab`: la campana a 16 px de arriba y lo de abajo a 24 de ella. La columna arranca a 20: sube 4.
   return (
-    <div className="-mt-1 flex min-h-11 items-center gap-3 lg:hidden">
+    <div className={CABECERA_CEL}>
       <Marca className="mr-auto" />
       {children}
       {cerrar ? <CerrarAvisos /> : <CampanaCel />}

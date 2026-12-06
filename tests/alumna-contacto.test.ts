@@ -15,22 +15,39 @@ describe('los datos del estudio', () => {
       whatsapp: { texto: '+52 998 407 8307', digits: '529984078307' },
       correo: 'lumapilates.cun@gmail.com',
       ciudad: 'Cancún, Quintana Roo, México',
+      donde: { lineas: [SEED_SETTINGS.direccion.direccion, 'Cancún'], mapa: SEED_SETTINGS.direccion.enlaceMapa },
       horario: ['Lunes a Sábado · 6AM - 11AM · 5PM - 10PM', 'Domingo · Cerrado'],
     });
   });
 
   it('sin ajustes, nada', () => {
-    expect(studioContactFrom({})).toEqual({ telefono: null, whatsapp: null, correo: null, ciudad: null, horario: [] });
+    expect(studioContactFrom({})).toEqual({ telefono: null, whatsapp: null, correo: null, ciudad: null, donde: null, horario: [] });
+  });
+
+  it('«Dónde» (Escríbenos): sin el enlace del mapa, una búsqueda de Google Maps con la dirección guardada', () => {
+    const d = SEED_SETTINGS.direccion;
+    const { donde } = studioContactFrom({ direccion: { ...d, enlaceMapa: '' } });
+    expect(donde?.lineas).toEqual([d.direccion, 'Cancún']);
+    expect(donde?.mapa).toBe(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${d.direccion}, ${d.cp}, Cancún, Quintana Roo`)}`);
+  });
+
+  it('«Dónde» no sale sin la calle, aunque haya ciudad', () => {
+    const d = SEED_SETTINGS.direccion;
+    expect(studioContactFrom({ direccion: { ...d, direccion: '  ' } }).donde).toBeNull();
+    // Sin ciudad, la calle sola.
+    expect(studioContactFrom({ direccion: { ...d, ciudad: '' } }).donde?.lineas).toEqual([d.direccion]);
   });
 
   it('se leen de la base', async () => {
     const db = await createTestDb();
-    expect(await loadStudioContact(db)).toEqual({ telefono: null, whatsapp: null, correo: null, ciudad: null, horario: [] });
+    expect(await loadStudioContact(db)).toEqual({ telefono: null, whatsapp: null, correo: null, ciudad: null, donde: null, horario: [] });
     await db.insert(setting).values([
       { key: 'contacto', value: SEED_SETTINGS.contacto },
       { key: 'horario', value: SEED_SETTINGS.horario },
     ]);
-    expect(await loadStudioContact(db)).toMatchObject({ whatsapp: { digits: '529984078307' }, ciudad: null, horario: HORARIO });
+    expect(await loadStudioContact(db)).toMatchObject({ whatsapp: { digits: '529984078307' }, ciudad: null, donde: null, horario: HORARIO });
+    await db.insert(setting).values({ key: 'direccion', value: SEED_SETTINGS.direccion });
+    expect((await loadStudioContact(db)).donde).toEqual({ lineas: [SEED_SETTINGS.direccion.direccion, 'Cancún'], mapa: SEED_SETTINGS.direccion.enlaceMapa });
   });
 });
 

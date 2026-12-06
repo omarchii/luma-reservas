@@ -1,7 +1,14 @@
 /** Cómo están los avisos de la app en este aparato. 'instalar': iPhone o iPad sin LÜMA en su inicio (sin eso no hay push). */
 export type PushState = 'activo' | 'preguntar' | 'bloqueado' | 'instalar' | 'no-disponible';
 
-export type PushEnv = { ua: string; standalone: boolean; hasPush: boolean; permission: NotificationPermission | null };
+export type PushEnv = {
+  ua: string;
+  standalone: boolean;
+  hasPush: boolean;
+  permission: NotificationPermission | null;
+  /** Safari de iPad se presenta como Mac; se reconoce por el toque. */
+  touchMac?: boolean;
+};
 
 type Deps = {
   save: (sub: PushSubscriptionJSON) => Promise<{ ok: boolean }>;
@@ -16,12 +23,13 @@ export function browserEnv(): PushEnv {
     standalone: window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true,
     hasPush: 'serviceWorker' in nav && 'PushManager' in window,
     permission: 'Notification' in window ? Notification.permission : null,
+    touchMac: /Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1,
   };
 }
 
 /** El estado para la pantalla («En la app» del 2f, «¿Te recordamos tu clase?» del 2c). */
 export function pushState(env: PushEnv, subscribed: boolean): PushState {
-  if (!env.hasPush || env.permission === null) return /iPhone|iPad|iPod/.test(env.ua) && !env.standalone ? 'instalar' : 'no-disponible';
+  if (!env.hasPush || env.permission === null) return (/iPhone|iPad|iPod/.test(env.ua) || env.touchMac) && !env.standalone ? 'instalar' : 'no-disponible';
   if (env.permission === 'denied') return 'bloqueado';
   return env.permission === 'granted' && subscribed ? 'activo' : 'preguntar';
 }

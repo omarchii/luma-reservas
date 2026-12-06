@@ -89,7 +89,7 @@ Las tareas 1 a 16 están hechas en `reservas-2e-avisos`. El Step 1 de la 15 se h
 - ~~**2c, al unirse:** `pedirPermisoDeAvisos` llama a `saveAfterPermission` (Step 1 de la tarea 15).~~ Hecho el 2026-12-02 (`f044df1`, `b9afa7f`).
 - **Prueba a mano después de desplegar:** en iPhone con LÜMA en el inicio, que «Sí, avísame» deje el aparato guardado (entre el permiso y `subscribe()` queda una sola espera, `getSubscription()`, que la revisión de la tarea 5 ya aceptó).
 - ~~**Fable:** las tareas 17 a 19 y el ícono del `badge`.~~ Dibujados (2026-12-02 y 2026-12-04); son las tareas 17 a 20, puestas al día el 2026-12-05.
-- **2f:** tras «Cerrar en todos» o una sesión vencida, el número del ícono se queda viejo en el otro aparato. Además, iPad con Safari se presenta como Mac: `pushState` da `no-disponible` en lugar de `instalar`; hay que detectar `maxTouchPoints > 1`.
+- **2f:** tras «Cerrar en todos» o una sesión vencida, el número del ícono se queda viejo en el otro aparato. ~~Además, iPad con Safari se presenta como Mac: `pushState` da `no-disponible` en lugar de `instalar`; hay que detectar `maxTouchPoints > 1`.~~ Lo del iPad, hecho en la tarea 19 (`touchMac`).
 - **2B (el panel):** «a quién no le llegó» con `email_result` y `push_result`. Los avisos de antes de la migración quedan entregados con los dos resultados en NULL: son «de antes de los envíos», no «no le llegó».
 - ~~**Correo:** `resendDriver` (`src/lib/email/drivers.ts`) no tiene tiempo límite. Si se toca, conviene `AbortSignal.timeout(15_000)` o algo parecido.~~ Hecho el 2026-12-05 (`15a1377`): corta a los 15 s (`RESEND_TIMEOUT_MS`) y el aviso queda `fallo`, no `enviado`.
 - **Ya venía de antes del 2e:** el código de navegador de `/panel/cuenta` arrastra drizzle y el esquema por `src/lib/accounts/text-size.ts`.
@@ -98,7 +98,7 @@ Las tareas 1 a 16 están hechas en `reservas-2e-avisos`. El Step 1 de la 15 se h
 
 ## Avance de las pantallas (2026-12-05)
 
-Las tareas 17, 18 y 20 están hechas en `reservas-2e-avisos`, después de traer `reservas-2` (`490221f`, con Mis clases ya construida; ahí está la campana y en la prueba de las cuatro pestañas). La 19 sigue pendiente: la hace el 2f-cierre. Cada tarea la construyó Opus high con comprobación visual (390 y 1280 px junto al dibujo) y se revisó contra la spec en un agente aparte (Opus high); la 17 tuvo además revisión de calidad. Al final hubo una revisión de toda la rama y se trajo `reservas-2` otra vez (`3cfacde`, la unión del 2d `1bccee9`, sin migración). Vitest 2318, `tsc` y lint limpios; las 229 pruebas de navegador de la alumna en verde con `E2E_PORT=3104`. **Sin unir a `reservas-2` y sin subir.** Mientras no exista la 19, la liga «Elegir qué me avisan» da 404 y la columna derecha de `/avisos` en computadora solo dice «Qué te avisamos»: esta rama no llega a `main` sin la 19.
+Las tareas 17, 18 y 20 están hechas en `reservas-2e-avisos`, después de traer `reservas-2` (`490221f`, con Mis clases ya construida; ahí está la campana y en la prueba de las cuatro pestañas). La 19 sigue pendiente: la hace el 2f-cierre (hecha el 2026-12-06, ver «La tarea 19» abajo). Cada tarea la construyó Opus high con comprobación visual (390 y 1280 px junto al dibujo) y se revisó contra la spec en un agente aparte (Opus high); la 17 tuvo además revisión de calidad. Al final hubo una revisión de toda la rama y se trajo `reservas-2` otra vez (`3cfacde`, la unión del 2d `1bccee9`, sin migración). Vitest 2318, `tsc` y lint limpios; las 229 pruebas de navegador de la alumna en verde con `E2E_PORT=3104`. **Sin unir a `reservas-2` y sin subir.** Mientras no exista la 19, la liga «Elegir qué me avisan» da 404 y la columna derecha de `/avisos` en computadora solo dice «Qué te avisamos»: esta rama no llega a `main` sin la 19.
 
 | Tarea | Commits |
 |---|---|
@@ -122,7 +122,10 @@ Las tareas 17, 18 y 20 están hechas en `reservas-2e-avisos`, después de traer 
 - `listInbox`, `markNoticeReadAction` y `markAllNoticesReadAction` ya no los usa ninguna pantalla.
 - Con el reintento de Playwright en CI (`retries: 1`), una prueba que ya gastó los avisos de su alumna falla en el reintento.
 - ~~Tus avisos crece en cada entrada en celular, no solo al llegar desde la campana (el dibujo lo liga a la campana).~~ Arreglado en `fb69aa7`.
-- «Cuenta · Avisos» se hizo aparte de `CuentaCabeza` del 2f: unirlas cuando el 2f esté unido.
+- ~~«Cuenta · Avisos» se hizo aparte de `CuentaCabeza` del 2f: unirlas cuando el 2f esté unido.~~ Unidas en la tarea 19 (`1a081de`, `CuentaMigas`).
+- `/avisos` en celular también lee `getPrefs` y monta `ElegirAvisos` escondido (la columna derecha solo se ve en computadora; la página no sabe el ancho en el servidor). Es una consulta chica y el componente no pide nada al servidor hasta que se toca; si se quiere, se puede montar solo con `useDesktop()`.
+- Las regiones `role="status"` de Elegir («No pudimos guardar…», «Con los dos apagados…») aparecen ya con su texto, como en toda la app: algunos lectores de pantalla no anuncian una región viva que nace llena. Arreglo, si se quiere, para toda la app: dejar la región montada y vacía, y poner el texto después.
+- En computadora la columna de «Qué te avisamos» es `section` en `/cuenta/avisos` (por `soloRailEnCelular`) y `aside` en `/avisos`: la misma página con dos marcas distintas. Aceptado en la segunda revisión de la tarea 19.
 - En `/avisos` de computadora conviven la bandeja de la página y la de la campana del título: si se abre la campana, su panel dice «Ya los viste» mientras la página sigue con «Nuevos».
 - La ✕ de Tus avisos lleva a Reservar si la alumna abrió un aviso y regresó con «atrás» (la marca de la campana se lee una vez).
 - Si el layout se vuelve a pintar con el mismo número que tenía antes de abrir la bandeja, el punto no se prende hasta cambiar de página o volver a la app.
@@ -134,6 +137,7 @@ Las tareas 17, 18 y 20 están hechas en `reservas-2e-avisos`, después de traer 
 **Lo hecho después de las tareas (2026-12-05):**
 
 - La campana en las hijas de Mis clases (Tu camino, Todas mis clases y Congelar): `e0f4c9a`, con sus pruebas en `ba44157`.
+  - **Cambió el 2026-12-06 (D-32, decisión del usuario):** Tu camino y Todas mis clases ya no llevan la campana: en su lugar, la ✕ que regresa a su madre (Mis clases; Todas mis clases, a Tu camino), y lo mismo las páginas hijas de Tu cuenta (Mis datos, Tu salud en celular, Términos, Escríbenos y Qué te avisamos en celular). Congelar se queda con la campana. En computadora, `/avisos` y `/cuenta/avisos` (la página de Tus avisos) también se quedan con ella. Commits `561a09a` y `bd7ae3f` en `reservas-2f`; el detalle, en el plan del 2f (`2026-12-01-reservas-2f-cuenta.md`, avance del 2f-cierre).
 - Los arreglos de la comparación de Fable: Congelar en computadora con la campana sola arriba en `.pc-top` (`d97cb1a`), el calendario liso en «El estudio canceló tu clase» (`822b65d`) y Tus avisos en celular crece desde la ✕ solo si se llegó tocando la campana (`fb69aa7`).
 - Los casos de Fable (`d1ab211`, `tests/casos-fable-2e-avisos.test.ts`; informe y medición en `research/revisiones/fable-casos-2e-avisos-2026-12-05.md` de luma-docs).
 - Dos arreglos de esos casos: «Tienes hasta **la** 1:15 PM» (`laOLas` pasa a `src/lib/booking/time.ts` y la usan los avisos; `8bfcb5f`) y, con más de 50 sin ver, la bandeja dice el mismo número que la campana (`35bc50f`). ~~Los otros tres errores del servidor (`EMAIL_PROVIDER` mal escrito, «Se acabó el tiempo» después de reservar, la vuelta lenta) esperan al usuario y siguen como `it.fails`.~~ Arreglados el 2026-12-05 con el OK del usuario (abajo).
@@ -152,6 +156,17 @@ Las tareas 17, 18 y 20 están hechas en `reservas-2e-avisos`, después de traer 
   - **El 409 de la llave** (`4e6b351`): `resendDriver` lanza `AlreadySentError` con 409 `invalid_idempotent_request` (solo si el correo llevaba llave) y `sendByEmail` lo cuenta como `enviado`. Otro 409 (`concurrent_idempotent_requests`) o una respuesta que no es JSON siguen siendo error. Pruebas en `email.test.ts` y `avisos-entrega.test.ts`.
   - **Aviso para quien una el 2e-espera:** esta rama y `reservas-2e-espera` cambian `src/lib/booking/offers.ts` cerca de la misma línea de importación (aquí entran `studentNotification` y `tiempoKey`, y la función nueva `forgetTimeUp` va antes de `closeOwnEntries`); también `waitlist.ts` importa `forgetTimeUp`. Al unir, conservar los dos lados y correr los casos de las dos ramas (`casos-fable-2e-avisos` y `casos-fable-2e-espera-*`): con el borrado por identidad, un caso de la otra rama que espere «Se acabó el tiempo» después de que ella reservó esa clase tiene que cambiar. `casos-fable-2e-espera-azar.test.ts` cuenta los «Se acabó el tiempo» de la bandeja y pide que haya alguno (`tiempos > 0`): con la semilla fija debería seguir habiendo, pero ahí habrá menos.
 - **Decisiones de Fable:** la campana sí va en cambiar de clase en computadora; en Tu camino va en el renglón del título; en Congelar, en `.pc-top`.
+
+**La tarea 19 (2026-12-06, en `reservas-2f`, sobre `585e504`; Opus high):** `e112e1d` (`filaApp` y el iPad que se presenta como Mac), `1ea6feb` (Elegir qué me avisan, `/cuenta/avisos`, «Qué te avisamos» en la columna de `/avisos` en computadora, el renglón «Avisos» del menú, `tu`/20, y su tarjeta en el mosaico de Tu cuenta) y `1a081de` («Cuenta · Avisos» con `CuentaMigas`, la misma pieza de `CuentaCabeza`; comparada píxel a píxel: sin cambio a la vista). Vitest 2574 (+2 `it.fails`), `tsc` y lint sin errores; navegador `avisos cuenta armazon` con `E2E_PORT=3102`: 89 sin fallos. Comprobación visual a 390 (los nueve estados de `F_APP` y los dos apagados) junto a `elegir-cel`, y a 1280 junto a `avpc-a` (también 1024 y 1440); las capturas salen con `CAPTURAS=1 … capturas-2e-avisos -g "Elegir qué me avisan"` (`2e-avisos-elegir-*.png`). Lo que cambió respecto al plan (manda el CSS):
+
+- La cabecera de celular es `CuentaCabeza` (et «Avisos», «Qué te avisamos», regresa a Cuenta), no la escrita a mano; va en un `gap-4` para los 26 px de `.cab` a la etiqueta, como Mis datos.
+- `ElegirAvisos` devuelve sus tres partes sueltas («Por dónde», «De qué» y la nota): las separa la columna (22 px en celular, 24 en computadora), como `.elg-p` y `.pc-rail`. «Por dónde» y «De qué» son `h2` con `ET`, 4 px adentro solo en celular (`.pc-rail .cu-g>.et{padding-left:0}`).
+- La tarjeta es `.tj` con `.sw-l`: 16 a los lados y **4** arriba y abajo (16 − 12), con su línea transparente; no `py-0.5`.
+- «Activar aquí» y «Ver cómo» son `.lnk` (`aTextLink` + `aTextLinkFija`, 44 px, la línea siempre en celular), no ligas dentro del texto. El ícono de computadora es el del dibujo (`IC.compu`, pantalla sobre la mesa), no `Monitor`.
+- «Bloqueados» es `.est` (14 px gris, candado de 14). El ícono de la app de `instalar` es carbón (`.icoapp`), no tierra, con radio de 8 px exactos (`rounded-lg` del tema sale redondo).
+- «No pudimos guardar…» es `.campo-m.f2-st`: 500, 14 px, interlínea 1.4, 6 px al ícono de 16, 12 arriba. Las dos notas (la de siempre y la de los dos apagados, `role="status"`) usan `ANotice`.
+- Guardando y el error son por interruptor y por tarjeta (dos a la vez no se pisan). «Activar aquí» con la cuenta ya prendida solo guarda este aparato.
+- Revisión aparte (aprobada contra la spec y el dibujo; arreglos de calidad en `a7ef7ae`): la respuesta de un interruptor solo pone su clave (con dos seguidos, la del primero pisaba lo que se veía del segundo; prueba de navegador nueva que cruza las dos acciones y falla con el código de antes); «Activar aquí» dice «Guardando…», se desactiva mientras guarda el aparato y, si no se pudo, sale «No pudimos guardar el cambio…» de la tarjeta; al terminar se vuelve a leer el estado del aparato (no se supone `activo`) y `onchange` quita «dijiste que no» si el permiso deja de estar negado; ids con `useId`. Segunda revisión (`7eced1f`): el renglón «todavía no · Activar aquí» se esconde mientras guarda (como el estado `guardando` del dibujo, sin `.f2-sub`) y `onchange` mira `PermissionStatus.state`. Con `soloRailEnCelular` la columna es `section` y no `aside` (el `h1` de la página ya no queda en un `complementary`). Prueba nueva de «Dijo que no» con la cuenta prendida. Navegador `avisos cuenta armazon` (`E2E_PORT=3102`): 91 sin fallos. Lo que no se cambió quedó en «Deuda que queda».
 
 ## Puesta al día contra el 2b (`d275f23`)
 
@@ -5023,7 +5038,7 @@ Antes, confirmar cómo mandan a Entrar las otras páginas con cuenta (`requireAl
 
 **«Dijo que no» (aprobado por el usuario el 2026-12-05 y anotado en la spec 2A, sección 5):** el interruptor se queda como está la cuenta. Si estaba apagado (`apagado-pide`) y al prenderlo dijo que no, queda apagado, como piden la spec y `canalesF` (`dijono`: `swF(false)`). Si la cuenta estaba prendida (`falta-aqui`, «Activar aquí») y dijo que no, la cuenta **no** se apaga, porque eso quitaría los avisos de sus otros aparatos: el interruptor sigue prendido y el renglón «todavía no · Activar aquí» se cambia por el texto de que dijo que no. «Bloqueados» con el candado sale solo al abrir la página con el permiso ya negado, no en ese momento (aunque `permissions.onchange` avise del cambio).
 
-- [ ] **Step 1: Las pruebas puras.** `tests/avisos-fila-app.test.ts`:
+- [x] **Step 1: Las pruebas puras.** `tests/avisos-fila-app.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -5050,9 +5065,9 @@ describe('«En la app»: la cuenta y este aparato', () => {
 
 En `tests/alumna-push-cliente.test.ts`, en el `describe` de `pushState`: «un iPad que se presenta como Mac, sin LÜMA en su inicio: instalar» → `pushState({ ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', standalone: false, hasPush: false, permission: null, touchMac: true }, false)` da `'instalar'`, y la misma Mac sin `touchMac` da `'no-disponible'`.
 
-- [ ] **Step 2:** `P test tests/avisos-fila-app.test.ts tests/alumna-push-cliente.test.ts` → FAIL.
+- [x] **Step 2:** `P test tests/avisos-fila-app.test.ts tests/alumna-push-cliente.test.ts` → FAIL.
 
-- [ ] **Step 3: `filaApp` y el iPad.** `src/lib/avisos/fila-app.ts`:
+- [x] **Step 3: `filaApp` y el iPad.** `src/lib/avisos/fila-app.ts`:
 
 ```ts
 import type { PushState } from '@/components/alumna/avisos/push-cliente';
@@ -5069,9 +5084,9 @@ export function filaApp(app: boolean, push: PushState): FilaApp {
 
 (`push-cliente.ts` solo exporta el tipo y funciones que no tocan el navegador al importarse: la importación de tipo es segura.) En `push-cliente.ts`: `PushEnv` suma `touchMac?: boolean` («Safari de iPad se presenta como Mac; se reconoce por el toque»); `browserEnv()` lo llena con `/Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1`; y en `pushState`, la primera línea pasa a `… return (/iPhone|iPad|iPod/.test(env.ua) || env.touchMac) && !env.standalone ? 'instalar' : 'no-disponible';`. Quitar de «Pendientes para otros» el renglón del iPad.
 
-- [ ] **Step 4:** `P test tests/avisos-fila-app.test.ts tests/alumna-push-cliente.test.ts` → PASS. Commit: «Avisos: «En la app» junta la cuenta y este aparato; el iPad que se presenta como Mac».
+- [x] **Step 4:** `P test tests/avisos-fila-app.test.ts tests/alumna-push-cliente.test.ts` → PASS. Commit: «Avisos: «En la app» junta la cuenta y este aparato; el iPad que se presenta como Mac».
 
-- [ ] **Step 5: El renglón del menú, la prueba.** En `tests/alumna-menu.test.ts`, dentro de `describe('el menú de la cuenta', …)`:
+- [x] **Step 5: El renglón del menú, la prueba.** En `tests/alumna-menu.test.ts`, dentro de `describe('el menú de la cuenta', …)`:
 
 ```ts
   it('trae «Avisos», que lleva a elegir qué te avisan (I1)', () => {
@@ -5081,7 +5096,7 @@ export function filaApp(app: boolean, push: PushState): FilaApp {
 
 y donde la prueba de `menuGroups()` liste los renglones del grupo «Tú», sumar `avisos` después de `datos` (si el 2f ya está unido; si no, solo `avisos`).
 
-- [ ] **Step 6: Elegir (navegador).** `src/components/alumna/avisos/elegir.tsx`. Lo que pinta (`canalesF`, `elegirF`, `swLista`):
+- [x] **Step 6: Elegir (navegador).** `src/components/alumna/avisos/elegir.tsx`. Lo que pinta (`canalesF`, `elegirF`, `swLista`):
   - «Por dónde» (`ET`) y una tarjeta con dos renglones (`.sw-l li`: flex, gap 12, alto mínimo 60, padding 10px 0, línea fina entre ellos; la tarjeta con `margin: -12px 0` para la lista). **En la app** / **En esta computadora** (negritas; el nombre según el ancho, con `lg:hidden` / `hidden lg:inline`), con su renglón chico abajo; y **Correo**, con su correo abajo.
   - «De qué» (`ET`) y otra tarjeta: Recordatorio de tu clase («3 horas antes»), Se liberó un lugar («De tu lista de espera») y Tu paquete está por vencer («5 días antes, o cuando te quedan 2 clases»).
   - La nota (`.nota`: ícono de info, líneas finas arriba y abajo, 14 px gris): «Si el estudio cancela tu clase o contesta tu pausa, te avisamos siempre por donde tengas prendido.».
@@ -5336,7 +5351,7 @@ function Fallo() {
 
 Revisar al escribirlo: (1) **el toque de Safari:** en `activarAqui`, entre `requestPermission()` y `saveAfterPermission(...)` no debe haber otra espera (por eso el guardado de la cuenta va después y el del aparato se lanza sin esperar); si `Notification.permission` ya es `granted`, no se pide. (2) Mientras no se sabe el estado de este aparato (`push === null`), el renglón sale sin interruptor ni texto de estado, para no enseñar uno equivocado. (2b) Con `dijoNo`, si toca otra vez el interruptor apagado, `activarAqui` vuelve a pedir: con el permiso ya negado el navegador contesta `denied` sin preguntar y el texto se queda. Al salir y volver a entrar, `dijoNo` se pierde y sale «Bloqueados». (3) Apagar «En la app» no quita los aparatos (lo dice la tarea 12). (4) Los textos con comillas: el dibujo usa «» (`canalesF`); confirmar en `mas-2f.js` y copiar. (5) Si el 2f ya trae un interruptor o una nota de línea fina como componente, usarlos.
 
-- [ ] **Step 7: La página y el renglón.** `src/app/alumna/(app)/cuenta/avisos/page.tsx`:
+- [x] **Step 7: La página y el renglón.** `src/app/alumna/(app)/cuenta/avisos/page.tsx`:
 
 ```tsx
 import { ChevronLeft } from 'lucide-react';
@@ -5389,7 +5404,7 @@ En `src/lib/alumna/menu.ts`, **agregar** a `MENU` (y `Bell` a la importación de
 
 `ACCOUNT_NAV.also` sigue con `/avisos` (y `/cuenta/avisos` ya cae bajo `/cuenta`). El pie del correo (`noticeEmail`, tarea 7) dice «Tu cuenta › Avisos»: sigue valiendo.
 
-- [ ] **Step 8: Prueba de navegador.** En `tests/e2e/avisos.alumna.ts`:
+- [x] **Step 8: Prueba de navegador.** En `tests/e2e/avisos.alumna.ts`:
 
 ```ts
 for (const [proyecto, ancho] of ANCHOS) {
@@ -5458,11 +5473,11 @@ for (const [proyecto, ancho] of ANCHOS) {
 
 Estas pruebas usan las alumnas `avisos-elegir-*` (paso 14 de la tarea 17), así que pueden dejar sus interruptores cambiados: nadie más las usa. La primera prueba corre antes que las otras dos en su `describe` y deja «En la app» y el correo como los dejó; las otras no dependen de eso (la de computadora solo mira; la de «no se guardó» toca un tema). Los casos `prendido`, `bloqueado`, `instalar` y `no-disponible` los cubren `tests/avisos-fila-app.test.ts`, la comprobación visual y la prueba a mano en aparatos («Antes de subir a `main`»).
 
-- [ ] **Step 9: Correr.** `P test`, `tsc`, `lint`; con `E2E_PORT=3104`, `P exec playwright test avisos cuenta armazon` → PASS.
+- [x] **Step 9: Correr.** `P test`, `tsc`, `lint`; con `E2E_PORT=3104`, `P exec playwright test avisos cuenta armazon` → PASS.
 
-- [ ] **Step 10: Comprobación visual.** 390: `/cuenta/avisos` en sus estados (los de `F_APP`: forzarlos en la captura con `page.addInitScript` que cambie `Notification.permission` y `navigator.standalone`, o capturando cada caso con su `filaApp`), junto a `elegir-cel` (grupo G). 1280: `/avisos` y `/cuenta/avisos` junto a `avpc-a` con sus controles (bandeja, «En esta computadora», los dos canales).
+- [x] **Step 10: Comprobación visual.** 390: `/cuenta/avisos` en sus estados (los de `F_APP`: forzarlos en la captura con `page.addInitScript` que cambie `Notification.permission` y `navigator.standalone`, o capturando cada caso con su `filaApp`), junto a `elegir-cel` (grupo G). 1280: `/avisos` y `/cuenta/avisos` junto a `avpc-a` con sus controles (bandeja, «En esta computadora», los dos canales).
 
-- [ ] **Step 11: Commit.** «Avisos: Elegir qué me avisan con «En la app» por aparato, la página de computadora completa y el renglón «Avisos» de Tu cuenta».
+- [x] **Step 11: Commit.** «Avisos: Elegir qué me avisan con «En la app» por aparato, la página de computadora completa y el renglón «Avisos» de Tu cuenta».
 
 ### Task 20: El ícono del aviso (`badge`)
 

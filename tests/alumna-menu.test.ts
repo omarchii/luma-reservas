@@ -1,5 +1,6 @@
 import { Bell, User } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
+import { Whats } from '@/components/alumna/whats';
 import { ACCOUNT_NAV, MAIN_NAV, MENU, NAV, conBarra, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
 
 const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
@@ -57,8 +58,19 @@ describe('el menú de la cuenta', () => {
   it('trae «Pon LÜMA en tu inicio», solo en celular (tarea 15)', () => {
     expect(MENU.find((i) => i.id === 'instalar')).toMatchObject({ group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Para abrirla de un toque y recibir avisos', order: 10, desktop: false, soloSinInstalar: true });
     expect(desktopMenu().map((i) => i.id)).not.toContain('instalar');
-    // Escríbenos (tarea 13) no entra en esta tanda; cuando entre, con `order: 20`, queda en medio (lo dice su Step 4).
-    expect(menuGroups().find((g) => g.id === 'ayuda')?.items.map((i) => i.id)).toEqual(['instalar', 'politicas']);
+    expect(menuGroups().find((g) => g.id === 'ayuda')?.items.map((i) => i.id)).toEqual(['instalar', 'escribenos', 'politicas']);
+  });
+
+  it('trae «Escríbenos», entre «Pon LÜMA en tu inicio» y Términos, también en computadora (tarea 13)', () => {
+    expect(MENU.find((i) => i.id === 'escribenos')).toMatchObject({ group: 'ayuda', href: '/cuenta/escribenos', title: 'Escríbenos', detail: 'Te contestamos por WhatsApp', icon: Whats, order: 20 });
+    expect(MENU.find((i) => i.id === 'escribenos')?.desktop).toBeUndefined();
+  });
+
+  it('trae «Avisos», que lleva a elegir qué te avisan (I1)', () => {
+    expect(MENU.find((i) => i.id === 'avisos')).toMatchObject({ group: 'tu', href: '/cuenta/avisos', title: 'Avisos', detail: 'Qué te avisamos y por dónde', icon: Bell, order: 20 });
+    expect(menuGroups().find((g) => g.id === 'tu')?.items.map((i) => i.id)).toEqual(['datos', 'avisos']);
+    // En computadora, la primera tarjeta del mosaico (Mis datos es la tarjeta «tú» de arriba; CORRECCIONES-CODIGO, E).
+    expect(desktopMenu().map((i) => i.id)).toEqual(['datos', 'avisos', 'escribenos', 'politicas']);
   });
 
   const items = [row('pol', 'ayuda', 20), row('avisos', 'tu', 30), row('datos', 'tu', 10), row('pagos', 'compras', 10), row('instalar', 'ayuda', 10, false)];

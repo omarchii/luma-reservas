@@ -1,9 +1,9 @@
 import { Clock } from 'lucide-react';
 import Link from 'next/link';
 import type { CSSProperties } from 'react';
-import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
-import { CabeceraCelular, EtConLiga, H1 } from '@/components/alumna/cabecera';
+import { EtConLiga, H1 } from '@/components/alumna/cabecera';
+import { CabeceraHija, CerrarHija } from '@/components/alumna/cerrar-hija';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { ET } from '@/components/alumna/et';
 import { AppColumns } from '@/components/alumna/shell';
@@ -216,7 +216,8 @@ export function CaminoVista({ camino, coaches, today }: { camino: Camino; coache
   );
   return (
     <AppColumns rail={rail} railLabel="Lo tuyo" railDesktopOnly>
-      <CabeceraCelular href="/mis-clases" label="Regresar a Mis clases" />
+      {/* Hija de Mis clases (D-32): sin campana, la ✕ en su lugar regresa a Mis clases. */}
+      <CabeceraHija madre={{ href: '/mis-clases', nombre: 'Mis clases' }} />
       {/* Celular (`.pag`): 16 px entre bloques; computadora (`.pc-main`): 24. */}
       <div className="flex flex-col gap-4 lg:gap-6">
         <div className="flex items-end justify-between gap-4">
@@ -228,10 +229,10 @@ export function CaminoVista({ camino, coaches, today }: { camino: Camino; coache
             <h1 className={H1}>{titulo}</h1>
             {desde ? <p className="text-(--a-txt2)">{desde}</p> : null}
           </div>
-          {/* «Ver todas mis clases» y la campana al final (`ponCamp` del diseño), 16 px entre los dos (`.pc-tit`). */}
+          {/* «Ver todas mis clases» y, donde va la campana (`ponCamp` del diseño), la ✕ que regresa a Mis clases (D-32), 16 px entre los dos (`.pc-tit`). */}
           <div className="hidden shrink-0 lg:flex lg:items-end lg:gap-4">
             {ver(false)}
-            <CampanaPc />
+            <CerrarHija href="/mis-clases" nombre="Mis clases" />
           </div>
         </div>
         <Sellos camino={camino} today={today} cortos={cortos} />

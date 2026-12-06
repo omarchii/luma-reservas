@@ -30,7 +30,7 @@ export const AVISO_DURA_MS = 6000;
  * En celular va con el margen de la página de la app (`px-5` del armazón, 20 px), que es lo que significa `var(--l-m)`
  * en el dibujo (allí 24; la diferencia de toda la app queda anotada para el usuario).
  *
- * Se va solo a los 6 segundos (2026-12-05, caso 26 de Fable: en celular, arriba, tapaba «Regresar»): llama a
+ * Se va solo a los 6 segundos (2026-12-05, caso 26 de Fable: en celular, arriba, tapaba «Regresar»; hoy tapa la ✕ de las páginas hijas, D-32): llama a
  * `onClose`, el mismo de la ✕, así que vale para todos los que lo usan (también Mis clases) sin cambiar cómo se llama.
  * Mientras el cursor está encima o el foco está dentro, la cuenta se pausa y sigue al salir (WCAG 2.2.1). La ✕ lo
  * cierra antes. Al irse solo, sube o baja 16 px y se desvanece; con «reducir movimiento», se quita sin animarse.

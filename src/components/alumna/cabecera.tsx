@@ -8,17 +8,19 @@ import { aTextLink, aTextLinkFija } from '@/components/alumna/text-link';
 import { cn } from '@/lib/utils';
 
 /*
- * La cabecera de las páginas hijas de la alumna (Tu camino, Todas mis clases, Congelar): en celular el círculo para
- * regresar con «LÜMA» y la campana; en computadora el renglón chico con su liga; y el título grande. Sin nada de
- * servidor: la usan también vistas de cliente.
+ * Piezas de la cabecera de las páginas hijas de Mis clases: en celular, la de Congelar (el círculo para regresar con
+ * «LÜMA» y la campana); en computadora el renglón chico con su liga; y el título grande. Tu camino y Todas mis clases
+ * llevan la ✕ en lugar de la campana (D-32): `CabeceraHija` de `cerrar-hija.tsx`. Sin nada de servidor: la usan
+ * también vistas de cliente.
  */
 
 /** `.t1`: 30 px en celular, 40 en computadora. */
 export const H1 = 'font-heading text-[30px] leading-[1.1] tracking-[-0.025em] [text-wrap:balance] lg:text-[40px]';
 
 /**
- * La cabecera de celular de las páginas hijas (`.cab` con `.circ`, y `campana` de `cel2c`): el círculo carbón para
- * regresar, «LÜMA» y la campana a la derecha, como en las pestañas (`CabeceraCel`).
+ * La cabecera de celular de Congelar (`.cab` con `.circ`, y `campana` de `cel2c`): el círculo carbón para regresar,
+ * «LÜMA» y la campana a la derecha, como en las pestañas (`CabeceraCel`). Congelar es una tarea con su formulario, no
+ * una vuelta hacia atrás: se queda con la campana (D-32, punto 4).
  */
 export function CabeceraCelular({ href, label }: { href: string; label: string }) {
   // `.cab`: centrados en el alto de la campana (44), que queda a 16 px de arriba, como en las pestañas. La columna

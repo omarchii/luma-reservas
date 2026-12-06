@@ -6,13 +6,14 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
+import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { BandejaVista } from '@/lib/avisos/bandeja';
 import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
 import { cn } from '@/lib/utils';
 
-/** `.camp`: 44 px, blanca con la sombra de tarjeta. */
-const REDONDA = 'relative grid size-11 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow) outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none';
+/** `.camp`: 44 px, blanca con la sombra de tarjeta (la misma de la ✕ de las páginas hijas). */
+const REDONDA = CIRCULO_CAMPANA;
 
 /** El punto de nuevos (`.camp .nb.pt`): 8 px en tierra, con un aro del color de la campana. */
 function Punto() {
@@ -79,14 +80,15 @@ export function CerrarAvisos() {
   useEffect(() => {
     if (marca('leer')) desdeCampana.current = true;
   }, []);
-  // `circ camp-x`: carbón de 40 px con la ✕ marfil de 16; al pasar el cursor o al tocarla, tierra (`.fxc button.circ`).
-  // Se ve de 40 y se toca en 44 (el `after`, 2 px más por lado).
+  // La misma ✕ de las páginas hijas (D-32, punto 5, recomendación de Fable del 2026-12-06): blanca de 44 con la sombra
+  // de tarjeta, en el lugar de la campana, y arena al pasar el cursor. Antes, la carbón de 40 del dibujo (`circ camp-x`),
+  // que era el círculo por omisión y no una elección.
   return (
     <button
       type="button"
       aria-label="Cerrar tus avisos"
       onClick={() => (desdeCampana.current ? router.back() : router.push('/'))}
-      className="relative grid size-10 shrink-0 place-items-center rounded-full bg-ink text-background transition-colors duration-300 after:absolute after:-inset-0.5 after:rounded-full after:content-[''] hover:bg-em-photo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:bg-em-photo motion-reduce:transition-none"
+      className={cn(REDONDA, 'hover:bg-(--a-sand)')}
     >
       <X aria-hidden className="size-4" strokeWidth={2} />
     </button>

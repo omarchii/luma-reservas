@@ -2,15 +2,18 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, studentPackage } from '@/db/schema';
 import { loadStudioContact, whatsappLink, type StudioContact } from '@/lib/alumna/contacto';
-import { weekdayDateLabel } from '@/lib/alumna/fechas';
+import { birthdayLabel, weekdayDateLabel } from '@/lib/alumna/fechas';
+import { loadSaldo, type Saldo } from '@/lib/alumna/saldo';
 import { availablePackage, loadPackages } from '@/lib/booking/core';
 import { pickPackage } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, laHora, studioDate, studioTime } from '@/lib/booking/time';
+import { displayPhone } from '@/lib/phone';
 
 /*
- * Escríbenos (`escribe`, `escribe-tema` y `ayuda` del diseño). Cada tema abre «Quizá ya está aquí» y el WhatsApp del
- * estudio con el mensaje ya escrito. El teléfono, el WhatsApp y el horario salen de «Datos del estudio».
+ * Escríbenos (`esc3` y `esc3pc` del dibujo, tercera vuelta de las pantallas compartidas). Cada tema abre «Quizá ya está
+ * aquí» y el WhatsApp del estudio con el mensaje ya escrito. El teléfono, el WhatsApp y la dirección salen de «Datos
+ * del estudio».
  */
 
 export type TopicId = 'paquete' | 'clase' | 'salud' | 'otra';
@@ -66,23 +69,51 @@ export function topicMessage(id: TopicId, ctx: MessageContext): string {
 }
 
 /**
- * «Quizá ya está aquí». `extra.paquete` es la línea de su saldo (la arma la pantalla con el saldo del 2c); sin ella,
- * «Tu paquete» no sale. **El 3** agrega aquí «Tus recibos».
+ * «Quizá ya está aquí». `extra.paquete` es «Tu paquete» con su saldo (lo arma `loadEscribenos` con `saldoHint`); sin
+ * él, no sale. **El 3** agrega aquí «Tus recibos».
  */
-export function topicHints(id: TopicId, rules: Pick<BookingRules, 'cancelarHoras'>, extra: { paquete?: string } = {}): TopicHint[] {
+export function topicHints(id: TopicId, rules: Pick<BookingRules, 'cancelarHoras'>, extra: { paquete?: Pick<TopicHint, 'detail' | 'href'> } = {}): TopicHint[] {
   switch (id) {
     case 'paquete':
-      return extra.paquete ? [{ title: 'Tu paquete', detail: extra.paquete, href: '/mis-clases' }] : [];
+      return extra.paquete ? [{ title: 'Tu paquete', ...extra.paquete }] : [];
     case 'clase': {
       const h = rules.cancelarHoras;
       const plazo = h === 0 ? 'hasta que empiece la clase' : `hasta ${h} ${h === 1 ? 'hora' : 'horas'} antes`;
       return [{ title: 'Cambiar o cancelar', detail: `Sin costo ${plazo}, en Mis clases`, href: '/mis-clases' }];
     }
     case 'salud':
-      return [{ title: 'Anotarlo tú misma', detail: 'En Tu salud; solo lo ven tu coach y la gerencia', href: '/cuenta/salud' }];
+      // Dice «En Mis datos», como el dibujo (Tu salud está dentro de Mis datos); la liga lleva a Tu salud.
+      return [{ title: 'Anotarlo tú misma', detail: 'En Mis datos; solo lo ven tu coach y la gerencia', href: '/cuenta/salud' }];
     default:
       return [];
   }
+}
+
+/**
+ * «Tu paquete» de «Quizá ya está aquí», con el saldo del 2c, como el dibujo: «Vence el 30 de diciembre y te quedan 7».
+ * Sin paquete, null (no sale).
+ */
+export function saldoLinea(s: Saldo): string | null {
+  switch (s.kind) {
+    case 'clases':
+      return `Vence el ${birthdayLabel(s.vence)} y te ${s.quedan === 1 ? 'queda' : 'quedan'} ${s.quedan}`;
+    case 'ilimitado':
+      return `Ilimitado, vence el ${birthdayLabel(s.vence)}`;
+    case 'terminado':
+      return 'Ya no te quedan clases';
+    default:
+      return null;
+  }
+}
+
+/**
+ * «Tu paquete» entero: su línea y a dónde lleva. Con el paquete terminado lleva a Paquetes, como Tu cuenta (ahí compra
+ * otro); si no, a Mis clases, donde está su paquete. Sin paquete, null.
+ */
+export function saldoHint(s: Saldo): Pick<TopicHint, 'detail' | 'href'> | null {
+  const detail = saldoLinea(s);
+  if (!detail) return null;
+  return { detail, href: s.kind === 'terminado' ? '/paquetes' : '/mis-clases' };
 }
 
 /**
@@ -98,20 +129,25 @@ async function paqueteDeHoy(db: DbOrTx, studentId: string, today: string, rules:
   return row ? { name: row.name, classes: p.classes } : null;
 }
 
-export type Escribenos = { horario: string[]; telefono: StudioContact['telefono']; topics: Topic[] };
+export type Escribenos = {
+  /** El horario de atención. La pantalla no lo pinta (el dibujo final no lo trae); la duda de en qué horario contestan sigue abierta. */
+  horario: string[];
+  /** El número sin lada («998 123 4567», como Mis datos) y la liga para llamar, con el +52. */
+  telefono: { texto: string; url: string } | null;
+  /** «Abrir el chat» de la columna del estudio: el número sin lada y el chat con el mensaje de «Otra cosa». */
+  whatsapp: { texto: string; url: string } | null;
+  donde: StudioContact['donde'];
+  topics: Topic[];
+};
 
-/** Todo lo que enseña Escríbenos para esta alumna. */
-export async function loadEscribenos(
-  db: DbOrTx,
-  who: { id: string; name: string; lastName: string },
-  now: Date,
-  extra: { paquete?: string } = {},
-): Promise<Escribenos> {
+/** Todo lo que enseña Escríbenos para esta alumna. «Tu paquete» sale de su saldo de hoy (2c). */
+export async function loadEscribenos(db: DbOrTx, who: { id: string; name: string; lastName: string }, now: Date): Promise<Escribenos> {
   const today = studioDate(now);
   const rules = await getBookingRules(db);
-  const [contact, paquete, [clase]] = await Promise.all([
+  const [contact, paquete, saldo, [clase]] = await Promise.all([
     loadStudioContact(db),
     paqueteDeHoy(db, who.id, today, rules),
+    loadSaldo(db, who.id, now),
     // La que todavía no termina: también la que ya empezó (si va tarde, de esa quiere hablar).
     db
       .select({ startsAt: classSession.startsAt })
@@ -129,9 +165,18 @@ export async function loadEscribenos(
       .limit(1),
   ]);
   const ctx: MessageContext = { fullName: `${who.name} ${who.lastName}`.trim(), paquete, clase: clase ?? null, now };
+  const hint = saldoHint(saldo);
+  const extra = hint ? { paquete: hint } : {};
+  const wa = contact.whatsapp;
   const topics = TOPICS.map((t) => {
     const message = topicMessage(t.id, ctx);
-    return { ...t, message, whatsappUrl: contact.whatsapp ? whatsappLink(contact.whatsapp.digits, message) : null, hints: topicHints(t.id, rules, extra) };
+    return { ...t, message, whatsappUrl: wa ? whatsappLink(wa.digits, message) : null, hints: topicHints(t.id, rules, extra) };
   });
-  return { horario: contact.horario, telefono: contact.telefono, topics };
+  return {
+    horario: contact.horario,
+    telefono: contact.telefono ? { texto: displayPhone(contact.telefono.texto), url: contact.telefono.url } : null,
+    whatsapp: wa ? { texto: displayPhone(wa.digits), url: whatsappLink(wa.digits, topicMessage('otra', ctx)) } : null,
+    donde: contact.donde,
+    topics,
+  };
 }
