@@ -74,7 +74,7 @@ export async function listFreezeRequests(db: DbOrTx, now: Date, opts: { status?:
     let noSePuede: string | null = null;
     if (r.status === 'en_revision') {
       const span = effectiveSpan(r, today);
-      noSePuede = acceptProblem({ expiresOn: p.expiresOn, pauses, usada }, span, today, rules);
+      noSePuede = acceptProblem({ startsOn: p.startsOn, expiresOn: p.expiresOn, pauses, usada }, span, today, rules);
       if (!noSePuede) {
         const dias = spanDays(span.from, span.to);
         const [{ n }] = await db

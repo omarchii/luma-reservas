@@ -63,6 +63,32 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByText('Elige las fechas', { exact: true })).toBeVisible();
     });
 
+    // Decidido por el usuario el 2026-12-05 (D2 de la comparación de Fable): en celular, sin la barra de abajo; el resumen
+    // y «Enviar solicitud» van fijos abajo, a la vista sin bajar, y el resumen cambia mientras elige (`.pie.pv-fijo`).
+    test('celular: sin la barra de abajo, el resumen y «Enviar solicitud» fijos abajo y a la vista sin bajar', async ({ page }, info) => {
+      suAncho(info.project.name);
+      test.skip(esComputadora(page), 'Solo en celular: en computadora el resumen va a la derecha');
+      const d = datos();
+      await visit(page, '/congelar');
+      await expect(page.getByRole('navigation', { name: 'Secciones' })).toHaveCount(0);
+      const alto = page.viewportSize()!.height;
+      await expect(enviar(page)).toBeInViewport({ ratio: 1 });
+      await expect(page.getByText('Elige el primer día de tu pausa.')).toBeInViewport({ ratio: 1 });
+      // El pie llega hasta abajo de la pantalla (sin el aire de la barra): 20 px bajo el renglón del botón.
+      const pie = page.locator('[data-pie-fijo]');
+      expect(Math.round((await pie.boundingBox())!.y + (await pie.boundingBox())!.height)).toBe(alto);
+      await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+      await dia(page, d.desde).click();
+      await expect(page.getByText(`Desde el ${d.desde}. Ahora toca el último día.`).filter({ visible: true })).toBeInViewport({ ratio: 1 });
+      await dia(page, d.hasta).click();
+      await expect(enviar(page)).toBeEnabled();
+      await expect(enviar(page)).toBeInViewport({ ratio: 1 });
+      await expect(page.getByText('días', { exact: true }).filter({ visible: true })).toBeInViewport({ ratio: 1 });
+      // Hasta abajo de la página sigue pegado a la orilla, sin hueco debajo.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      expect(Math.round((await pie.boundingBox())!.y + (await pie.boundingBox())!.height)).toBe(alto);
+    });
+
     test('sin internet: el aviso a 16 px del botón (H15)', async ({ page, context }, info) => {
       suAncho(info.project.name);
       const d = datos();
@@ -113,8 +139,14 @@ for (const [proyecto, ancho] of ANCHOS) {
       const listo = page.locator('[data-aviso]').filter({ hasText: 'Retiraste tu solicitud. Tu paquete sigue igual.' });
       await expect(listo).toBeVisible();
       await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
-      await listo.getByRole('button', { name: 'Cerrar el aviso' }).click();
-      await expect(listo).toHaveCount(0);
+      // Al tocar un día (o un motivo) el aviso se cierra: en celular tapaba el resumen fijo abajo (revisión del
+      // 2026-12-05, I1), y el resumen queda a la vista.
+      // Enseguida, mucho antes de los 6 s en que se iría solo (AVISO_DURA_MS): si no, pasaría aunque tocar no lo cerrara.
+      await expect(listo).toBeVisible();
+      await dia(page, d.desde).click();
+      await expect(listo).toHaveCount(0, { timeout: 1500 });
+      await expect(page.locator('[data-aviso]')).toHaveCount(0, { timeout: 1500 });
+      await expect(page.getByText(`Desde el ${d.desde}. Ahora toca el último día.`).filter({ visible: true })).toBeInViewport({ ratio: 1 });
     });
   });
 }
@@ -125,12 +157,37 @@ test.describe('Congelar: en pausa', () => {
   test('«Sigue el…», sus datos y «Quitar la pausa» lleva a su ventana en Mis clases', async ({ page }) => {
     await visit(page, '/congelar');
     await expect(page.getByRole('heading', { level: 1, name: 'Tu paquete está en pausa.' })).toBeVisible();
-    await expect(page.getByText(/^Sigue el .+\. Mientras, tus días no corren y no puedes reservar\.$/)).toBeVisible();
+    await expect(page.getByText(/^Sigue el .+\. Mientras, tus días no corren\.$/)).toBeVisible();
     await expect(page.getByText('Si la quitas hoy')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Quitar la pausa' })).toHaveAttribute('href', /^\/mis-clases\?quitar=pausa&paquete=[0-9a-f-]{36}$/);
     if (esComputadora(page)) await expect(page.getByRole('link', { name: 'Mis clases' }).filter({ visible: true }).first()).toBeVisible();
-    else await expect(page.getByRole('link', { name: 'Regresar a Mis clases' })).toBeVisible();
+    else {
+      await expect(page.getByRole('link', { name: 'Regresar a Mis clases' })).toBeVisible();
+      // Sin la barra de abajo: los botones van hasta abajo, como el dibujo (2026-12-05).
+      await expect(page.getByRole('navigation', { name: 'Secciones' })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Volver a Mis clases' })).toBeInViewport({ ratio: 1 });
+    }
     await revisarAccesibilidad(page);
+  });
+});
+
+test.describe('Mis clases: en pausa y sin clases', () => {
+  test.use({ storageState: auth2d('congela-pausa') });
+
+  // Decidido por el usuario el 2026-12-05: ya puede reservar los días de después de la pausa.
+  test('dice desde cuándo puede reservar y ofrece «Ver el horario»', async ({ page }) => {
+    await visit(page, '/mis-clases');
+    await expect(page.getByText(/^No tienes clases reservadas\. Puedes reservar desde (mañana, )?(el )?\S+ \d+\.$/).filter({ visible: true })).toBeVisible();
+    // Abre en ese día si ya está entre los días abiertos del horario (revisión del 2026-12-05, M1); si no, en hoy.
+    const ver = page.getByRole('main').getByRole('link', { name: 'Ver el horario' }).filter({ visible: true });
+    await expect(ver).toHaveAttribute('href', /^\/(\?dia=\d{4}-\d{2}-\d{2})?$/);
+    const dia = new URLSearchParams((await ver.getAttribute('href'))!.split('?')[1] ?? '').get('dia');
+    if (dia) {
+      await ver.click();
+      await expect(page).toHaveURL((u) => u.pathname === '/' && u.searchParams.get('dia') === dia);
+      // El día elegido en la tira es ese (su número, el de «desde»).
+      await expect(page.getByRole('group', { name: 'Días' }).getByRole('button', { pressed: true })).toHaveAccessibleName(new RegExp(` ${Number(dia.slice(8))}(,|$)`));
+    }
   });
 });
 

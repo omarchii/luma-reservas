@@ -229,12 +229,44 @@ export function enPausaHoy(paquetes: Pick<MiPaquete, 'pausa' | 'enFila' | 'start
   return grupo.length > 0 && grupo.every((p) => enPausaEl(p, today));
 }
 
-const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
+/**
+ * En pausa hoy (`enPausaHoy`) y con clases: el día en que vuelve a poder reservar con uno, el siguiente al último de la
+ * pausa que termina primero entre los que le sirven, o el día en que empieza uno con fecha de inicio por venir (sin fila),
+ * si es antes: la misma fecha que el boleto y el menú (`sigueTodos` de tu-paquete; revisión del 2026-12-05). Sin clases
+ * en ninguno, o sin pausa hoy, null.
+ */
+export function reservaDesde(paquetes: Pick<MiPaquete, 'pausa' | 'enFila' | 'startsOn' | 'classes' | 'quedan'>[], today: string): string | null {
+  if (!enPausaHoy(paquetes, today)) return null;
+  const sirven = paquetes.filter((p) => !p.enFila && p.startsOn <= today && conClases(p));
+  const dias = sirven.map((p) => (p.pausa?.estado === 'pausa' ? p.pausa.sigue : null)).filter((d): d is string => d !== null);
+  if (dias.length === 0) return null;
+  for (const p of paquetes) if (!p.enFila && p.startsOn > today && conClases(p)) dias.push(p.startsOn);
+  return dias.sort()[0];
+}
 
-/** Sin clases reservadas (`vacioD`). */
-export function vacio(mis: Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'>, today: string): { texto: string; icono: 'boleto' | 'cal'; accion: { label: string; href: string } | null } {
+/** «mañana, martes 8» o «el martes 8», con el formato de las fechas de la spec 2A (2026-12-05). */
+const desdeTexto = (date: string, today: string) => `${date === addDays(today, 1) ? 'mañana, ' : 'el '}${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+
+const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
+const VER_HORARIO = { label: 'Ver el horario', href: '/' };
+
+/**
+ * «Ver el horario» en pausa: abre en el día «desde» si ya está entre los días abiertos del horario (hoy + `abreDias`);
+ * si cae más lejos, en hoy (revisión del 2026-12-05, M1; qué hacer entonces lo decide el usuario).
+ */
+function horarioDesde(desde: string, today: string, abreDias: number | undefined) {
+  return abreDias !== undefined && desde <= addDays(today, abreDias) ? { ...VER_HORARIO, href: `/?dia=${desde}` } : VER_HORARIO;
+}
+
+/**
+ * Sin clases reservadas (`vacioD`). En pausa ya puede reservar los días de después: «Puedes reservar desde el martes 8.»
+ * con «Ver el horario» (decidido por el usuario el 2026-12-05; el dibujo decía «Cuando termine tu pausa podrás reservar.»
+ * sin botón).
+ */
+export function vacio(mis: Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'> & { reglas?: Pick<MisClases['reglas'], 'abreDias'> }, today: string): { texto: string; icono: 'boleto' | 'cal'; accion: { label: string; href: string } | null } {
   if (mis.sinPaquete === 'vencido' && mis.vencio) return { texto: vencioTexto(mis.vencio), icono: 'boleto', accion: VER_PAQUETES };
   if (mis.sinPaquete) return { texto: 'Todavía no tienes paquete ni clases reservadas.', icono: 'boleto', accion: VER_PAQUETES };
-  if (enPausaHoy(mis.paquetes, today)) return { texto: 'No tienes clases reservadas. Cuando termine tu pausa podrás reservar.', icono: 'cal', accion: null };
-  return { texto: 'Aún no tienes clases reservadas.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } };
+  const desde = reservaDesde(mis.paquetes, today);
+  if (desde) return { texto: `No tienes clases reservadas. Puedes reservar desde ${desdeTexto(desde, today)}.`, icono: 'cal', accion: horarioDesde(desde, today, mis.reglas?.abreDias) };
+  return { texto: 'Aún no tienes clases reservadas.', icono: 'cal', accion: VER_HORARIO };
 }

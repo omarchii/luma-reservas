@@ -54,7 +54,9 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
               <Copo className="size-[30px] text-(--a-copo)" strokeWidth={1.4} />
             </span>
           </div>
-          <PausaForm p={p} today={today} pausaDiasMax={pausaDiasMax} onEnviando={setEnviada} />
+          {/* Al tocar un motivo o un día se cierra el aviso de «Retiraste tu solicitud…»: en celular tapa el resumen fijo
+              abajo, que cambia mientras elige (revisión del 2026-12-05, I1). */}
+          <PausaForm p={p} today={today} pausaDiasMax={pausaDiasMax} onEnviando={setEnviada} onTocar={() => setRetirada(0)} />
         </>
       ) : (
         <>

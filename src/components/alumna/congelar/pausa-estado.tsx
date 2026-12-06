@@ -152,7 +152,7 @@ export function PausaEstado({ estado, p, today, onPedirOtra, onRetirada }: { est
         Tu paquete está en <em>pausa.</em>
       </>
     );
-    lead = sinEmpezar ? pausaAceptadaTexto(pausa.from, pausa.to) : `Sigue el ${diaLargo(pausa.sigue)}. Mientras, tus días no corren y no puedes reservar.`;
+    lead = sinEmpezar ? pausaAceptadaTexto(pausa.from, pausa.to) : `Sigue el ${diaLargo(pausa.sigue)}. Mientras, tus días no corren.`;
     datos = (
       <>
         <Dato a="Tu paquete" b={`Vence el ${diaMesLargo(pausa.vence)}`} />

@@ -53,7 +53,7 @@ function CoachCelda({ coaches, dimmed }: { coaches: CoachView[]; dimmed: boolean
   );
 }
 
-function Celda({ col, c, quien, coach, href, selected }: { col: SemanaCol; c: ClassView | undefined; quien: CoachView | undefined; coach: string | null; href: (id: string) => string; selected: boolean }) {
+function Celda({ col, c, quien, coach, href, selected, verbo }: { col: SemanaCol; c: ClassView | undefined; quien: CoachView | undefined; coach: string | null; href: (id: string) => string; selected: boolean; verbo: string }) {
   if (!c || !col.dia) return <span aria-hidden className="h-11" />;
   const nombre = `${col.dia.title}, ${timeLabel(c.time)}${quien ? ` con ${quien.short}` : ''}`;
   if (coach !== null && c.coachId !== coach && c.state !== 'mia') {
@@ -84,7 +84,7 @@ function Celda({ col, c, quien, coach, href, selected }: { col: SemanaCol; c: Cl
     return (
       <Link
         href={href(c.id)}
-        aria-label={`${nombre}, ${c.label.toLowerCase()}. Reservar`}
+        aria-label={`${nombre}, ${c.label.toLowerCase()}. ${verbo}`}
         className={cn(
           CELDA,
           'bg-background outline-none transition-colors duration-300 hover:bg-[color-mix(in_srgb,var(--em)_16%,var(--background))] lg:hover:bg-ink lg:hover:text-background focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
@@ -127,10 +127,19 @@ function Celda({ col, c, quien, coach, href, selected }: { col: SemanaCol; c: Cl
   );
 }
 
-type Props = { semana: Semana; coaches: CoachView[]; coach: string | null; href: (classId: string) => string; selectedId?: string; abreDias: number };
+type Props = {
+  semana: Semana;
+  coaches: CoachView[];
+  coach: string | null;
+  href: (classId: string) => string;
+  selectedId?: string;
+  /** Lo que dice cada clase que se puede tocar: «Reservar», o «Elegir» al cambiar de clase (2026-12-05). */
+  verbo?: string;
+  abreDias: number;
+};
 
 /** Una semana del cuadro (`cuadroCel` y `cuadroPc` de mas-2c.js): días arriba, la coach de cada turno y las horas a un lado. */
-export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias }: Props) {
+export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Reservar', abreDias }: Props) {
   const { cols } = semana;
   const byId = new Map(coaches.map((c) => [c.id, c]));
   const style = { '--n': cols.length } as CSSProperties;
@@ -170,7 +179,7 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, abreDias }:
                 <HoraCelda time={time} />
                 {cols.map((d) => {
                   const c = d.dia?.classes.find((x) => x.time === time);
-                  return <Celda key={d.date} col={d} c={c} quien={c ? byId.get(c.coachId) : undefined} coach={coach} href={href} selected={!!c && c.id === selectedId} />;
+                  return <Celda key={d.date} col={d} c={c} quien={c ? byId.get(c.coachId) : undefined} coach={coach} href={href} selected={!!c && c.id === selectedId} verbo={verbo} />;
                 })}
               </Fragment>
             ))}

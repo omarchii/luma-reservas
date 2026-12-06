@@ -12,7 +12,7 @@ import { ET } from '@/components/alumna/et';
 import { AppColumns } from '@/components/alumna/shell';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase, MisClases } from '@/lib/alumna/mis-clases';
-import { enPausaHoy, notaCambia, paquetesVista, vacio } from '@/lib/alumna/mis-clases-vista';
+import { notaCambia, paquetesVista, vacio } from '@/lib/alumna/mis-clases-vista';
 import { cn } from '@/lib/utils';
 import { CancelarVentana } from './cancelar';
 import { CaminoLinea } from './camino-linea';
@@ -41,6 +41,17 @@ type Props = {
 export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar }: Props) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const avisar = (texto: string, arriba = false) => setAviso((a) => ({ texto, arriba, n: (a?.n ?? 0) + 1 }));
+  /** Lo de las tarjetas del paquete: `null` al empezar «Retirar solicitud» o «Entendido» quita el aviso de antes. */
+  const avisarTarjeta = (texto: string | null) => (texto === null ? setAviso(null) : avisar(texto));
+  // Al abrir una hoja (Tu clase, Cancelar o Quitar la pausa) se quita el «listo» de antes, como en Mis datos del 2f
+  // (casos 24 y 28 de Fable, repetidos en Mis clases el 2026-12-05): no queda encima de la hoja ni junto a un error
+  // nuevo de lo que se haga en ella. Al terminar, la hoja avisa y se cierra: cerrarla no quita nada.
+  const hoja = tuClase ? `clase:${tuClase.clase.bookingId}` : quitar ? `quitar:${quitar.requestId}` : cancelar ? `cancelar:${cancelar.bookingId}` : null;
+  const [hojaAntes, setHojaAntes] = useState(hoja);
+  if (hoja !== hojaAntes) {
+    setHojaAntes(hoja);
+    if (hoja) setAviso(null);
+  }
   // El de «listo» de cambiar a otra clase (tarea 14), que termina aquí: por el mismo aviso que los de esta pantalla.
   useAvisoAlVolver(avisar);
   const coachDe = (c: MiClase) => coaches.find((x) => x.id === c.coachId) ?? { short: c.coachName.split(' ')[0], photo: null };
@@ -48,7 +59,8 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
   const sin = vacio(mis, today);
   const h = mis.reglas.cancelarHoras;
   const [primera, ...resto] = mis.proximas;
-  const reservar = !mis.sinPaquete && !enPausaHoy(mis.paquetes, today);
+  // En pausa también: ya puede reservar los días de después (decidido por el usuario el 2026-12-05).
+  const reservar = !mis.sinPaquete;
   const camino = (
     <CaminoLinea tomadas={mis.camino.tomadas} siguiente={mis.camino.siguiente} faltan={mis.camino.faltan} metas={mis.camino.metas.map((m) => m.n)} />
   );
@@ -64,7 +76,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
               <div className="flex flex-col gap-2">
                 <h2 className={cn(ET, 'font-sans')}>Tu paquete</h2>
                 {paquetes.map((p) => (
-                  <PaqueteColumna key={p.id} v={p} onAviso={avisar} />
+                  <PaqueteColumna key={p.id} v={p} onAviso={avisarTarjeta} />
                 ))}
               </div>
             ) : null}
@@ -100,7 +112,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
         <div className="flex flex-col gap-4 lg:hidden">
           {primera ? <ProximaCelular c={primera} coach={coachDe(primera)} today={today} cancelarHoras={h} /> : <SinClases v={sin} />}
           {paquetes.map((p) => (
-            <PaqueteCelular key={p.id} v={p} onAviso={avisar} />
+            <PaqueteCelular key={p.id} v={p} onAviso={avisarTarjeta} />
           ))}
           {resto.length > 0 ? <DespuesCelular clases={resto} coachDe={coachDe} today={today} /> : null}
           {/* 2e-espera: aquí va «Lista de espera» (`esperaD` de mas-2d.js, celular), con `mis.espera`. */}

@@ -172,11 +172,13 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     setDia(d);
   };
   const tira = <DayStrip days={horario.days} selected={day.date} onSelect={elegirDia} apagados={apagados} />;
-  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} onVerTodas={() => setCoach(null)} />;
+  // Al cambiar de clase no reserva: elige (decidido por el usuario el 2026-12-05).
+  const verbo = claseHref ? 'Elegir' : 'Reservar';
+  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} verbo={verbo} onVerTodas={() => setCoach(null)} />;
 
   // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
   const flechas = semana ? <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} /> : null;
-  const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} abreDias={horario.abreDias} /> : null;
+  const cuadro = semana ? <WeekGrid semana={semana} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} verbo={verbo} abreDias={horario.abreDias} /> : null;
 
   if (vista) {
     return (

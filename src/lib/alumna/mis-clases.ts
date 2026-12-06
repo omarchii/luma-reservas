@@ -82,8 +82,11 @@ export type MisClases = {
   sinPaquete: 'nunca' | 'vencido' | null;
   /** Con `sinPaquete === 'vencido'`, el día que venció el último («Tu paquete venció el 30 de noviembre.»); si no, null. */
   vencio: string | null;
-  /** Lo que piden los textos de la pantalla: la ventana de cancelar (`cancelDialog`, `cancelToast`) y el aviso de vencer. */
-  reglas: Pick<BookingRules, 'cancelarHoras' | 'ilimitadoTardeGastaDia' | 'venceAvisoDias' | 'ilimitadoPorDia'>;
+  /**
+   * Lo que piden los textos de la pantalla: la ventana de cancelar (`cancelDialog`, `cancelToast`), el aviso de vencer y
+   * los días abiertos del horario («Ver el horario» en pausa, `vacio`).
+   */
+  reglas: Pick<BookingRules, 'cancelarHoras' | 'ilimitadoTardeGastaDia' | 'venceAvisoDias' | 'ilimitadoPorDia' | 'abreDias'>;
   camino: Pick<Camino, 'tomadas' | 'desde' | 'ultima' | 'metas' | 'siguiente' | 'faltan' | 'reservadasSemana'>;
 };
 
@@ -185,7 +188,7 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
     paquetes,
     sinPaquete,
     vencio,
-    reglas: { cancelarHoras: rules.cancelarHoras, ilimitadoTardeGastaDia: rules.ilimitadoTardeGastaDia, venceAvisoDias: rules.venceAvisoDias, ilimitadoPorDia: rules.ilimitadoPorDia },
+    reglas: { cancelarHoras: rules.cancelarHoras, ilimitadoTardeGastaDia: rules.ilimitadoTardeGastaDia, venceAvisoDias: rules.venceAvisoDias, ilimitadoPorDia: rules.ilimitadoPorDia, abreDias: rules.abreDias },
     camino: { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana },
   };
 }

@@ -443,10 +443,15 @@ export function suggestReformer(free: number[], timesUsed: Record<number, number
   return nearest(sorted.length > 0 ? sorted[Math.floor((sorted.length - 1) / 2)] : free[0]);
 }
 
+/** Un paquete que todavía no empieza no se congela (el texto de Congelar, `loadCongelar`). */
+export const NO_EMPIEZA = 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.';
+
 /**
  * Regla 8: por qué no se puede pedir esta pausa, o null si sí se puede. Los días cuentan los dos extremos.
  * `usada`: ese paquete ya tuvo una pausa aceptada, aunque la haya quitado (una por paquete, H1).
  * `enFila`: el paquete espera en fila y todavía no empieza (regla 1).
+ * Un paquete que todavía no empieza (en fila o con fecha de inicio por venir) no se congela: lo dice igual que Congelar
+ * (decidido por el usuario el 2026-12-05; antes se aceptaba si la pausa empezaba el día que empieza).
  */
 export function freezeProblem(
   p: { pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'>; from: string; to: string; today: string; usedDays: number; hasOpen: boolean; usada: boolean; enFila: boolean },
@@ -455,7 +460,7 @@ export function freezeProblem(
   if (p.hasOpen) return 'Ya tienes una solicitud en revisión.';
   if (p.usada) return 'Ya usaste la pausa de este paquete.';
   if (p.pkg.expiresOn < p.today) return 'Tu paquete ya venció, así que no se puede pausar.';
-  if (p.enFila) return 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.';
+  if (p.enFila || p.pkg.startsOn > p.today) return NO_EMPIEZA;
   if (p.from < p.pkg.startsOn) return 'Tu pausa tiene que empezar cuando ya empezó tu paquete.';
   if (p.to < p.from) return 'Revisa las fechas: el último día va después del primero.';
   if (p.from < p.today) return 'Elige fechas de hoy en adelante.';
@@ -498,12 +503,14 @@ export function liftPreview(
  * esto es la defensa para una solicitud que quedó en revisión de antes.
  */
 export function acceptProblem(
-  pkg: Pick<PackageView, 'expiresOn' | 'pauses'> & { usada?: boolean },
+  pkg: Pick<PackageView, 'startsOn' | 'expiresOn' | 'pauses'> & { usada?: boolean },
   span: { from: string; to: string },
   today: string,
   rules: Pick<BookingRules, 'pausaDiasMax'>,
 ): string | null {
   if (pkg.usada) return 'Ese paquete ya usó su pausa.';
+  // Uno que todavía no empieza no se congela (2026-12-05): p. ej. uno que volvió a esperar en fila después de pedirla.
+  if (pkg.startsOn > today) return 'Ese paquete todavía no empieza.';
   if (span.to < today) return 'Esas fechas ya pasaron.';
   if (span.from > pkg.expiresOn) return 'Ese paquete ya venció.';
   if (pausedDays(pkg) + spanDays(span.from, span.to) > rules.pausaDiasMax) return `Con esta pausa pasaría de ${rules.pausaDiasMax} días.`;
