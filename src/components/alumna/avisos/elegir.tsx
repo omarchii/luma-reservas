@@ -133,7 +133,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
         estado = s;
         s.onchange = () => {
           // Si lo permitió en los ajustes, ya no aplica «dijiste que no».
-          if (Notification.permission !== 'denied') setDijoNo(false);
+          if (s.state !== 'denied') setDijoNo(false);
           void leer();
         };
       })
@@ -230,7 +230,7 @@ export function ElegirAvisos({ prefs: inicial, correo }: { prefs: NoticePrefs; c
               />
             )}
           </li>
-          {fila === 'falta-aqui' && !ocupado.app && !dijoNo ? (
+          {fila === 'falta-aqui' && !guardandoApp && !dijoNo ? (
             <li className={SUB}>
               <Smartphone aria-hidden className="size-4 shrink-0 lg:hidden" strokeWidth={1.6} />
               <Compu />
