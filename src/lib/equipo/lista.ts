@@ -30,7 +30,12 @@ export async function pasarLista(db: Db, e: Equipo, input: { bookingId: string; 
     if (e.permissions.has('lista.corregir') && !termino(c, now)) throw new UserFacingError('Podrás corregirla cuando termine la clase.');
     throw new UserFacingError(SIN_PERMISO);
   }
-  const r = await markAttendance(db, { kind: 'equipo', id: e.id }, input, now);
+  // Con la clase ya bloqueada se vuelve a mirar el acceso: si entre tanto le cambiaron la coach (tarea 11), la de antes
+  // ya no marca. Gerencia corrigiendo no depende de la coach y sigue igual.
+  const r = await markAttendance(db, { kind: 'equipo', id: e.id }, input, now, (cls) => {
+    const b = acceso(e, cls, now, rules);
+    if (!b.pasarLista && !b.corregirLista) throw new UserFacingError(a.esSuya && !b.esSuya ? 'Esta clase ya no es tuya.' : SIN_PERMISO);
+  });
   // A la bitácora («Lo último») va toda corrección (decisión 14): la de quien corrige con la clase terminada y la de la
   // coach cuando el reloj ya la cerró (ya le quitó o le regresó la clase a la alumna). Pasar lista no: es de todos los días.
   if (r.cambio && (!a.pasarLista || r.cerrada)) {

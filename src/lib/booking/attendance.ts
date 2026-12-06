@@ -32,8 +32,16 @@ export async function revisarMetas(tx: Tx, studentId: string, rules: Pick<Bookin
  * también cambia el estado: «sin marcar» vuelve a contar como tomada. Quién puede lo decide `src/lib/equipo/lista.ts`.
  * `attendanceAt` y `attendanceBy` van siempre con `attendance`: se ponen y se quitan juntas (la base no lo exige).
  * Ya cerrada, si la marca no cambia nada (misma marca y mismo estado) no escribe: `cambio` va en falso.
+ * `revisar` corre con la clase ya bloqueada: quien llama vuelve a comprobar ahí el acceso (la coach pudo cambiar entre
+ * su lectura y el candado, tarea 11) y lanza si ya no puede.
  */
-export async function markAttendance(db: Db, actor: { kind: 'equipo'; id: string }, input: { bookingId: string; mark: Mark }, now: Date) {
+export async function markAttendance(
+  db: Db,
+  actor: { kind: 'equipo'; id: string },
+  input: { bookingId: string; mark: Mark },
+  now: Date,
+  revisar?: (cls: Awaited<ReturnType<typeof lockClass>>) => void,
+) {
   const NO_ESTA = 'No encontramos esa reserva.';
   const [seen] = isUuid(input.bookingId) ? await db.select({ classId: booking.classId, studentId: booking.studentId }).from(booking).where(eq(booking.id, input.bookingId)) : [];
   if (!seen) throw new UserFacingError(NO_ESTA);
@@ -41,6 +49,7 @@ export async function markAttendance(db: Db, actor: { kind: 'equipo'; id: string
     const rules = await getBookingRules(tx);
     const cls = await lockClass(tx, seen.classId);
     if (cls.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
+    revisar?.(cls);
     // Como en cancelClass: se bloquea a la alumna sin pedir su cuenta activa.
     await tx.select({ id: student.id }).from(student).where(eq(student.id, seen.studentId)).for('no key update');
     const [b] = await tx.select().from(booking).where(eq(booking.id, input.bookingId)).for('no key update');

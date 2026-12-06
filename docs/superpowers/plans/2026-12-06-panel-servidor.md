@@ -1999,7 +1999,7 @@ Y en `tests/equipo-clases.test.ts`:
 (imports `teamMember`, `cambiarCoach`.)
 - [x] **Paso 4:** pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: cambiar la coach de un día, con aviso».
 
-  **Hecho (2026-12-06), con tres cosas que el plan no decía:** (1) la coach nueva no puede tener otra clase en pie a esa hora («Mary Tere ya da otra clase a esa hora.»; una consulta); (2) la lista ya marcada se queda (la clase es a la misma hora; la nueva coach la corrige mientras siga abierta); (3) si la coach cambia dos veces antes de que salga el primer «Cambió tu coach», el primero también sale y nombra a la coach de en medio (a diferencia de `clase_movida`, no hay columna con la hora del último cambio de coach). Pruebas extra: acceso de la coach de antes y la nueva, la bitácora sin renglón si falla, y «A quién no le llegó» con `coach_cambiada`.
+  **Hecho (2026-12-06), con tres cosas que el plan no decía:** (1) la coach nueva no puede tener otra clase en pie a esa hora («Mary Tere ya da otra clase a esa hora.»; una consulta); (2) la lista ya marcada se queda (la clase es a la misma hora; la nueva coach la corrige mientras siga abierta); (3) con la revisión: «Cambió tu coach» solo sale si es del último cambio (ni tras otro cambio de coach ni tras mover la clase; `vigencia.ts` compara la hora de la clave `coach:<reserva>:<ms>`, no `created_at`, que es la hora de la base), la bitácora nombra a las dos coaches y `markAttendance` vuelve a mirar el acceso con la clase bloqueada («Esta clase ya no es tuya.»). Pruebas extra: acceso de la coach de antes y la nueva, la bitácora sin renglón si falla, y «A quién no le llegó» con `coach_cambiada`.
 
 ### Tarea 12: Reservar, cambiar y cancelar por una alumna
 

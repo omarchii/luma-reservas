@@ -1,6 +1,6 @@
-import { and, eq, exists, inArray } from 'drizzle-orm';
+import { and, eq, exists, inArray, like } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, waitlistEntry } from '@/db/schema';
+import { booking, classSession, studentNotification, waitlistEntry } from '@/db/schema';
 import { HOLDING } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { isUuid } from '@/lib/validation';
@@ -23,6 +23,7 @@ async function bookingClass(db: DbOrTx, id: string | undefined) {
   const [row] = await db
     .select({
       status: booking.status,
+      studentId: booking.studentId,
       startsAt: classSession.startsAt,
       durationMinutes: classSession.durationMinutes,
       classStatus: classSession.status,
@@ -32,6 +33,24 @@ async function bookingClass(db: DbOrTx, id: string | undefined) {
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(eq(booking.id, id));
   return row ?? null;
+}
+
+/**
+ * «Cambió tu coach» sale solo si es del último cambio: si después se movió la clase, «Tu clase cambió de hora» ya nombra
+ * a la coach nueva; y si la coach se cambió otra vez, el aviso más nuevo de esa reserva es el que vale. Se compara la hora
+ * del cambio que lleva la clave (`coach:<reserva>:<ms>`, el `now` del servicio) y no `created_at`, que es la hora de la
+ * base: así se compara con `moved_at` en la misma escala. Busca con el índice `(student_id, dedupe_key)`.
+ */
+async function delUltimoCambioDeCoach(db: DbOrTx, n: Notice, b: { studentId: string; movedAt: Date | null }) {
+  const [, ref, ms] = n.dedupeKey.split(':');
+  const cuando = Number(ms);
+  if (!Number.isFinite(cuando)) return false;
+  if (b.movedAt && b.movedAt.getTime() > cuando) return false;
+  const suyos = await db
+    .select({ key: studentNotification.dedupeKey })
+    .from(studentNotification)
+    .where(and(eq(studentNotification.studentId, b.studentId), like(studentNotification.dedupeKey, `coach:${ref}:%`)));
+  return suyos.every((x) => Number(x.key.split(':')[2]) <= cuando);
 }
 
 async function entryClass(db: DbOrTx, id: string | undefined) {
@@ -80,7 +99,7 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       // «Tu clase cambió de hora», además, solo el del último movimiento.
       const b = await bookingClass(db, ref);
       const vigente = b && b.status === 'reservada' && b.classStatus === 'programada' && (n.kind !== 'clase_movida' || delUltimoMovimiento(n, b.movedAt));
-      until = vigente ? earliest(b.startsAt, maxAge) : null;
+      until = vigente && (n.kind !== 'coach_cambiada' || (await delUltimoCambioDeCoach(db, n, b))) ? earliest(b.startsAt, maxAge) : null;
       break;
     }
     case 'clase_cancelada': {

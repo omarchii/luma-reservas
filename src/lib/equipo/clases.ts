@@ -1,9 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { classSession } from '@/db/schema';
+import { classSession, teamMember } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
+import { coachShortName } from '@/lib/booking/coach-name';
 import { getBookingRules } from '@/lib/booking/rules';
 import { dayMonth, laHora } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -46,7 +47,16 @@ export async function moverClase(db: Db, e: Equipo, input: { classId: string; ti
 export async function cambiarCoach(db: Db, e: Equipo, input: { classId: string; coachId: string }, now: Date) {
   const c = await paraCambiar(db, e, input.classId, now, 'clases.coach');
   const r = await changeClassCoach(db, equipo(e), input, now);
-  await logAudit(db, { actorId: e.id, action: 'clase.coach', entity: 'clase', entityId: c.id, summary: `Cambió la coach de ${claseEnTexto(c)}` });
+  // Nombres de las coaches (nunca de alumnas), para que «Lo último» diga quién la daba y quién la da.
+  const fichas = await db.select({ id: teamMember.id, name: teamMember.name }).from(teamMember).where(inArray(teamMember.id, [c.coachId, input.coachId]));
+  const nombre = (id: string) => coachShortName(fichas.find((f) => f.id === id)?.name ?? 'otra coach');
+  await logAudit(db, {
+    actorId: e.id,
+    action: 'clase.coach',
+    entity: 'clase',
+    entityId: c.id,
+    summary: `Cambió la coach de ${claseEnTexto(c)} (de ${nombre(c.coachId)} a ${nombre(input.coachId)})`,
+  });
   return r;
 }
 

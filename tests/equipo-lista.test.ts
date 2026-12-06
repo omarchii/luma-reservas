@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, booking } from '@/db/schema';
+import { auditLog, booking, classSession, teamMember } from '@/db/schema';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { pasarLista } from '@/lib/equipo/lista';
@@ -106,5 +106,25 @@ describe('pasar lista desde el panel', () => {
   it('al día siguiente la coach ya no marca', async () => {
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     await expect(pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-26', '08:00'))).rejects.toThrow('Esta lista ya solo la corrige Gerencia.');
+  });
+
+  it('si le cambian la coach entre que lee y marca, la de antes ya no marca («Esta clase ya no es tuya.»); Gerencia corrige igual', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    // Entre la lectura de `pasarLista` y el candado de la clase, otra persona cambia la coach.
+    const original = db.transaction.bind(db);
+    const spy = vi.spyOn(db, 'transaction').mockImplementationOnce((async (fn: Parameters<Db['transaction']>[0]) => {
+      await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, cls));
+      return original(fn);
+    }) as Db['transaction']);
+    try {
+      await expect(pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '07:45'))).rejects.toThrow('Esta clase ya no es tuya.');
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0].attendance).toBeNull();
+    // Gerencia corrige con la clase terminada, sin importar quién la da.
+    await pasarLista(db, await makeEquipo(db, 'duena'), { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '09:00'));
+    expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0].attendance).toBe('falta');
   });
 });

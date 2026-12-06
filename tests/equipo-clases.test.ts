@@ -78,7 +78,7 @@ describe('cancelar y cerrar desde el panel', () => {
     const soloCoach = await makeEquipo(db, 'duena', { permissions: ['clases.ver_todas', 'clases.coach'] });
     await expect(cancelarClase(db, soloCoach, { classId: cls }, NOW)).rejects.toThrow('No tienes permiso');
     expect((await cambiarCoach(db, soloCoach, { classId: cls, coachId: mary.id }, NOW)).notified).toBe(5);
-    expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.coach', entityId: cls, summary: 'Cambió la coach de la clase del 25 nov a las 8:00 AM' });
+    expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.coach', entityId: cls, summary: 'Cambió la coach de la clase del 25 nov a las 8:00 AM (de Gaby a Mary Tere)' });
   });
 
   it('al cambiar la coach, la de antes deja de ver la clase (y su salud y lista) y la nueva la gana', async () => {

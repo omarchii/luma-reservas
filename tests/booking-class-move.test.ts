@@ -271,3 +271,53 @@ describe('cambiar la coach de un día', () => {
     expect(r.map((x) => x.alumna.id)).not.toContain(llena[0].studentId);
   });
 });
+
+describe('«Cambió tu coach»: solo sale el del último cambio', () => {
+  const coachAviso = async (studentId: string) =>
+    (await db.select().from(studentNotification)).filter((n) => n.kind === 'coach_cambiada' && n.studentId === studentId).sort((a, b) => a.dedupeKey.localeCompare(b.dedupeKey));
+  const nuevaCoach = async (name: string, extra: { visible?: boolean } = {}) =>
+    (await db.insert(teamMember).values({ name, role: 'Instructora', kind: 'instructora', sortOrder: 5, ...extra }).returning())[0];
+
+  it('si después se mueve la clase, ya no sale («Tu clase cambió de hora» nombra a la coach nueva)', async () => {
+    const mary = await nuevaCoach('Mary Tere');
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, at('2026-11-24', '10:00'));
+    const [n] = await coachAviso(llena[0].studentId);
+    expect(await deliverableUntil(db, n, at('2026-11-24', '10:01'))).toEqual(at('2026-11-25', '08:00'));
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:02'));
+    expect(await deliverableUntil(db, n, at('2026-11-24', '10:03'))).toBeNull();
+  });
+
+  it('dos cambios seguidos: solo el último', async () => {
+    const mary = await nuevaCoach('Mary Tere');
+    const ross = await nuevaCoach('Ross');
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, at('2026-11-24', '10:00'));
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: ross.id }, at('2026-11-24', '10:05'));
+    const [primero, segundo] = await coachAviso(llena[0].studentId);
+    expect(segundo.body).toBe('Mié 25 nov · 8:00 AM: ahora te da la clase Ross.');
+    expect(await deliverableUntil(db, primero, at('2026-11-24', '10:06'))).toBeNull();
+    expect(await deliverableUntil(db, segundo, at('2026-11-24', '10:06'))).toEqual(at('2026-11-25', '08:00'));
+  });
+
+  it('si después cancela, ya no sale', async () => {
+    const mary = await nuevaCoach('Mary Tere');
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, at('2026-11-24', '10:00'));
+    await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, at('2026-11-24', '10:01'));
+    const [n] = await coachAviso(llena[0].studentId);
+    expect(await deliverableUntil(db, n, at('2026-11-24', '10:02'))).toBeNull();
+  });
+
+  it('quien espera en la fila no recibe «Cambió tu coach»', async () => {
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const mary = await nuevaCoach('Mary Tere');
+    expect((await changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, NOW)).notified).toBe(5);
+    expect(await coachAviso(sofia)).toHaveLength(0);
+  });
+
+  it('una coach que no sale en la web (`visible` en falso) sí se puede asignar', async () => {
+    const oculta = await nuevaCoach('Andy', { visible: false });
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: oculta.id }, NOW);
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].coachId).toBe(oculta.id);
+  });
+});
