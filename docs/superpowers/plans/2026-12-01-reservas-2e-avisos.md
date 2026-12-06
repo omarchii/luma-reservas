@@ -123,6 +123,8 @@ Las tareas 17, 18 y 20 están hechas en `reservas-2e-avisos`, después de traer 
 - Con el reintento de Playwright en CI (`retries: 1`), una prueba que ya gastó los avisos de su alumna falla en el reintento.
 - ~~Tus avisos crece en cada entrada en celular, no solo al llegar desde la campana (el dibujo lo liga a la campana).~~ Arreglado en `fb69aa7`.
 - ~~«Cuenta · Avisos» se hizo aparte de `CuentaCabeza` del 2f: unirlas cuando el 2f esté unido.~~ Unidas en la tarea 19 (`1a081de`, `CuentaMigas`).
+- `/avisos` en celular también lee `getPrefs` y monta `ElegirAvisos` escondido (la columna derecha solo se ve en computadora; la página no sabe el ancho en el servidor). Es una consulta chica y el componente no pide nada al servidor hasta que se toca; si se quiere, se puede montar solo con `useDesktop()`.
+- Las regiones `role="status"` de Elegir («No pudimos guardar…», «Con los dos apagados…») aparecen ya con su texto, como en toda la app: algunos lectores de pantalla no anuncian una región viva que nace llena. Arreglo, si se quiere, para toda la app: dejar la región montada y vacía, y poner el texto después.
 - En `/avisos` de computadora conviven la bandeja de la página y la de la campana del título: si se abre la campana, su panel dice «Ya los viste» mientras la página sigue con «Nuevos».
 - La ✕ de Tus avisos lleva a Reservar si la alumna abrió un aviso y regresó con «atrás» (la marca de la campana se lee una vez).
 - Si el layout se vuelve a pintar con el mismo número que tenía antes de abrir la bandeja, el punto no se prende hasta cambiar de página o volver a la app.
@@ -162,6 +164,7 @@ Las tareas 17, 18 y 20 están hechas en `reservas-2e-avisos`, después de traer 
 - «Bloqueados» es `.est` (14 px gris, candado de 14). El ícono de la app de `instalar` es carbón (`.icoapp`), no tierra, con radio de 8 px exactos (`rounded-lg` del tema sale redondo).
 - «No pudimos guardar…» es `.campo-m.f2-st`: 500, 14 px, interlínea 1.4, 6 px al ícono de 16, 12 arriba. Las dos notas (la de siempre y la de los dos apagados, `role="status"`) usan `ANotice`.
 - Guardando y el error son por interruptor y por tarjeta (dos a la vez no se pisan). «Activar aquí» con la cuenta ya prendida solo guarda este aparato.
+- Revisión aparte (aprobada contra la spec y el dibujo; arreglos de calidad en `a7ef7ae`): la respuesta de un interruptor solo pone su clave (con dos seguidos, la del primero pisaba lo que se veía del segundo; prueba de navegador nueva que cruza las dos acciones y falla con el código de antes); «Activar aquí» dice «Guardando…», se desactiva mientras guarda el aparato y, si no se pudo, sale «No pudimos guardar el cambio…» de la tarjeta; al terminar se vuelve a leer el estado del aparato (no se supone `activo`) y `onchange` quita «dijiste que no» si el permiso deja de estar negado; ids con `useId`; con `soloRailEnCelular` la columna es `section` y no `aside` (el `h1` de la página ya no queda en un `complementary`). Prueba nueva de «Dijo que no» con la cuenta prendida. Navegador `avisos cuenta armazon` (`E2E_PORT=3102`): 91 sin fallos. Lo que no se cambió quedó en «Deuda que queda».
 
 ## Puesta al día contra el 2b (`d275f23`)
 
