@@ -1,6 +1,7 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, exists, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, waitlistEntry } from '@/db/schema';
+import { HOLDING } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { isUuid } from '@/lib/validation';
 
@@ -25,28 +26,23 @@ async function entryClass(db: DbOrTx, id: string | undefined) {
   if (!isUuid(id)) return null;
   const [row] = await db
     .select({
-      studentId: waitlistEntry.studentId,
-      classId: waitlistEntry.classId,
       status: waitlistEntry.status,
       offeredAt: waitlistEntry.offeredAt,
       offerExpiresAt: waitlistEntry.offerExpiresAt,
       startsAt: classSession.startsAt,
       classStatus: classSession.status,
+      // Si la dueña de la fila tiene una reserva en pie en esa clase.
+      booked: exists(
+        db
+          .select({ one: booking.id })
+          .from(booking)
+          .where(and(eq(booking.studentId, waitlistEntry.studentId), eq(booking.classId, waitlistEntry.classId), inArray(booking.status, HOLDING))),
+      ).mapWith(Boolean),
     })
     .from(waitlistEntry)
     .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
     .where(eq(waitlistEntry.id, id));
   return row ?? null;
-}
-
-/** Si la alumna tiene una reserva en pie en esa clase. */
-async function hasBooking(db: DbOrTx, studentId: string, classId: string) {
-  const [row] = await db
-    .select({ id: booking.id })
-    .from(booking)
-    .where(and(eq(booking.studentId, studentId), eq(booking.classId, classId), eq(booking.status, 'reservada')))
-    .limit(1);
-  return !!row;
 }
 
 /**
@@ -90,7 +86,7 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       // Si ya reservó la clase, ya no sirve: la oferta pudo vencer en la misma operación que le dio el lugar (`book`
       // vence las ofertas pasadas antes de que pase el reloj). Caso de Fable del 2e-avisos.
       const e = await entryClass(db, ref);
-      until = e && e.classStatus === 'programada' && !(await hasBooking(db, e.studentId, e.classId)) ? earliest(e.startsAt, maxAge) : null;
+      until = e && e.classStatus === 'programada' && !e.booked ? earliest(e.startsAt, maxAge) : null;
       break;
     }
     case 'lugar_para_todas': {
