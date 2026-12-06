@@ -176,29 +176,35 @@ export async function reformerForStudent(tx: Tx, classId: string, studentId: str
 }
 
 /**
- * La alumna ya tiene lugar en la clase por otro camino: sale de su fila.
- * Devuelve el reformer que tenía apartado (o null): si no es el que reservó, ese lugar queda libre para la fila.
- * Si en esta misma operación se le venció la oferta de esa clase (`book` y `moveBooking` vencen las ofertas pasadas
- * antes de que pase el reloj, con su misma hora), se borra el «Se acabó el tiempo» que eso dejó: el lugar ya es suyo y
- * en la campana quedaría junto a «Reserva confirmada» (caso de Fable del 2e-avisos). El de una oferta que venció antes
- * (el reloj, otra operación) se queda: ese sí le pasó.
+ * La alumna ya tiene lugar en la clase (`book`, `moveBooking`, `acceptOffer`, con la reserva ya escrita en la misma
+ * transacción): se borran sus «Se acabó el tiempo» de las filas de esa clase, por sus ids, sin mirar cuándo ni quién
+ * venció la oferta (`book`, el reloj o `loadEspera` al abrir la lista). Si no, en la campana quedaría junto a «Reserva
+ * confirmada» (caso de Fable del 2e-avisos, decidido en la revisión). Los de otras clases no se tocan.
  */
-export async function closeOwnEntries(tx: Tx, studentId: string, classId: string, now: Date): Promise<string | null> {
-  const justExpired = await tx
+export async function forgetTimeUp(tx: Tx, studentId: string, classId: string): Promise<void> {
+  const entries = await tx
     .select({ id: waitlistEntry.id })
     .from(waitlistEntry)
-    .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'vencida'), eq(waitlistEntry.updatedAt, now)));
-  if (justExpired.length > 0) {
-    await tx.delete(studentNotification).where(
-      and(
-        eq(studentNotification.studentId, studentId),
-        inArray(
-          studentNotification.dedupeKey,
-          justExpired.map((e) => tiempoKey(e.id)),
-        ),
+    .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId)));
+  if (entries.length === 0) return;
+  await tx.delete(studentNotification).where(
+    and(
+      eq(studentNotification.studentId, studentId),
+      inArray(
+        studentNotification.dedupeKey,
+        entries.map((e) => tiempoKey(e.id)),
       ),
-    );
-  }
+    ),
+  );
+}
+
+/**
+ * La alumna ya tiene lugar en la clase por otro camino (`book`, `moveBooking`): sale de su fila y se borran sus
+ * «Se acabó el tiempo» de esa clase (`forgetTimeUp`).
+ * Devuelve el reformer que tenía apartado (o null): si no es el que reservó, ese lugar queda libre para la fila.
+ */
+export async function closeOwnEntries(tx: Tx, studentId: string, classId: string, now: Date): Promise<string | null> {
+  await forgetTimeUp(tx, studentId, classId);
   const mine = await tx
     .select({ id: waitlistEntry.id, status: waitlistEntry.status, reformerId: waitlistEntry.reformerId })
     .from(waitlistEntry)

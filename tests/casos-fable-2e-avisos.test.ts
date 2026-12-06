@@ -17,6 +17,7 @@ import { moveBooking } from '@/lib/booking/move';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, bookingRulesSchema } from '@/lib/booking/rules';
+import { settleDueOffers } from '@/lib/booking/offers';
 import { acceptOffer, joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
 import { consoleDriver, driverFromEnv, type EmailMessage } from '@/lib/email/drivers';
 import { SESSION_CLOSED } from '@/lib/messages';
@@ -224,10 +225,54 @@ describe('servidor: la lista de espera, de la operación al aviso', () => {
     expect(await delTipo('tiempo_acabado')).toHaveLength(1);
   });
 
-  it('si el reloj ya le venció la oferta y después reserva el lugar libre, «Se acabó el tiempo» se queda: es de otra operación', async () => {
+  // Decidido en la revisión (2026-12-05): cuando una reserva o un cambio la deja con lugar en la clase, se borran sus
+  // «Se acabó el tiempo» de esa clase, sin mirar quién ni cuándo venció la oferta: la clase ya es suya.
+  it('si el reloj ya le venció la oferta y después reserva el lugar libre, «Se acabó el tiempo» también se borra: la clase ya es suya', async () => {
     const { cls } = await conOferta();
     await expireOffers(db, at(LUN, '10:31'));
     await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at(LUN, '10:35'));
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
+  });
+
+  it('con el reloj y la reserva a la misma hora, se borra igual (no depende de la hora)', async () => {
+    const { cls } = await conOferta();
+    const t = seg(at(LUN, '10:30'), 40);
+    await expireOffers(db, t);
+    expect(await delTipo('tiempo_acabado')).toHaveLength(1);
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, t);
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
+  });
+
+  it('si abre la lista (que vence la oferta) y luego reserva, en la campana solo queda «Reserva confirmada»', async () => {
+    const { cls } = await conOferta();
+    // `loadEspera` (`src/lib/alumna/espera.ts`) vence con `settleDueOffers` al leer, en su propia operación.
+    await settleDueOffers(db, cls, seg(at(LUN, '10:30'), 20));
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, seg(at(LUN, '10:30'), 50));
+    const vista = await abrirBandeja(db, sofia, seg(at(LUN, '10:30'), 51));
+    expect(vista.items.map((i) => i.title)).toContain('Reserva confirmada');
+    expect(vista.items.map((i) => i.title)).not.toContain('Se acabó el tiempo');
+  });
+
+  it('si se le acabó el tiempo, vuelve a anotarse y toma el siguiente lugar que se le aparta, «Se acabó el tiempo» de la primera vez se borra', async () => {
+    const { cls, llenas } = await conOferta();
+    await expireOffers(db, at(LUN, '10:31'));
+    // Nadie más esperaba: el lugar quedó libre. Lo reserva otra y Sofía vuelve a la fila.
+    const otra = await makeStudent(db, 'Otra');
+    await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, T0900);
+    await book(db, alumna(otra), { studentId: otra, classId: cls }, at(LUN, '10:32'));
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, at(LUN, '10:33'));
+    await cancelBooking(db, SISTEMA, { studentId: llenas[1].studentId, bookingId: llenas[1].bookingId }, at(LUN, '10:40'));
+    expect(await delTipo('tiempo_acabado')).toHaveLength(1);
+    const r = await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId }, at(LUN, '10:41'));
+    expect(r.ok).toBe(true);
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
+  });
+
+  it('el «Se acabó el tiempo» de otra clase no se toca', async () => {
+    await conOferta();
+    await expireOffers(db, at(LUN, '10:31'));
+    const otra = await makeClass(db, studio, '2026-11-25', '08:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: otra }, at(LUN, '10:35'));
     expect(await delTipo('tiempo_acabado')).toHaveLength(1);
   });
 
