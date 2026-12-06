@@ -480,7 +480,7 @@ async function main() {
         // `avisos-<ancho>`: los casos 24 y 28 de Fable del 2f, repetidos en Mis clases (2026-12-05). Uno de 8 que sirve
         // hoy, con una solicitud en revisión (días sin clases suyas, más allá del horario: «Retirar solicitud»); uno de 12
         // dado con fecha fija, en pausa desde hoy («Quitar la pausa»), y dos clases a más de 6 horas (Tu clase, cambiar de
-        // lugar, cancelar y cambiar de clase).
+        // lugar, cancelar y cambiar de clase), propias.
         for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
           const id = await nueva2d(`avisos-${ancho}@prueba.mx`, 'Sofía');
           const ocho = await grantPackage(db, sistema, { studentId: id, typeKey: '8' }, ahora);
@@ -488,8 +488,17 @@ async function main() {
           const r = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId: doce, fromDate: hoy, toDate: addDays(hoy, 2), reason: 'viaje' }, ahora);
           await resolveFreeze(db, sistema, { requestId: r.requestId, accept: true }, ahora);
           await requestFreeze(db, alumnaDe(id), { studentId: id, packageId: ocho, fromDate: addDays(hoy, 9), toDate: addDays(hoy, 10), reason: 'viaje' }, ahora);
-          await book(db, alumnaDe(id), { studentId: id, classId: await delDia(fechas[2 + i], 'primera') }, ahora);
-          await book(db, alumnaDe(id), { studentId: id, classId: await delDia(fechas[2 + i], 'ultima') }, ahora);
+          // Dos clases propias el último día con clases a 6 días o menos (dentro del horario abierto), a horas con minutos
+          // que no usa ninguna otra y antes de las del horario: así cambiar de clase toma una de estas y ninguna del
+          // horario se llena (una llena no pasa el contraste del 2c).
+          const dia = fechas.filter((f) => f <= addDays(hoy, 6)).at(-1)!;
+          for (const hora of i === 0 ? ['05:13', '05:29'] : ['05:41', '05:53']) {
+            const [c] = await db
+              .insert(classSession)
+              .values({ localDate: dia, startsAt: studioInstant(dia, hora), durationMinutes: 50, coachId: coaches2d[0].id })
+              .returning({ id: classSession.id });
+            await book(db, alumnaDe(id), { studentId: id, classId: c.id }, ahora);
+          }
         }
         const vence = await nueva2d('congela-vence@prueba.mx', 'Sofía');
         const venceEn = finDeMes(addDays(hoy, 2)) ? 3 : 2;
