@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, like, lte, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, like, lte, ne } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import { classSession, reformer, student, studentNotification, waitlistEntry } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
@@ -37,8 +37,9 @@ async function couldTake(tx: Tx, studentId: string, cls: ClassRow, rules: Bookin
 /**
  * Para todas (2e-espera, lectura 17): sin apartar nada, avisa a cada una de la fila que podría tomar el lugar
  * (`couldTake`); es de quien lo reserve primero. A las que ya salieron de la fila no les llega. Con la clase ya bloqueada.
- * Con `soloSinAviso` (la vuelta del reloj, `ofrecerLugaresLibres`) avisa solo a quien de esa fila nunca recibió «Se liberó
- * un lugar»: la que se saltaron porque no podía y ahora ya puede. Así la vuelta de cada minuto no repite avisos.
+ * Con `soloSinAviso` (la vuelta del reloj, `ofrecerLugaresLibres`) avisa solo a quien no recibió el último «Se liberó un
+ * lugar» de esa clase (`faltaUltimoAviso`): la que se saltaron porque no podía y ahora ya puede. Así la vuelta de cada
+ * minuto no repite avisos. Lo que cuesta menos va primero: el aviso antes que `couldTake`.
  */
 async function avisarATodas(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date, soloSinAviso = false): Promise<void> {
   if ((await freeReformers(tx, cls.id)).length === 0) return;
@@ -48,22 +49,36 @@ async function avisarATodas(tx: Tx, cls: ClassRow, rules: BookingRules, now: Dat
     .where(and(eq(waitlistEntry.classId, cls.id), eq(waitlistEntry.status, 'esperando')))
     .orderBy(waitlistEntry.position);
   let label: ClassLabel | null = null;
+  const falta = soloSinAviso ? await faltaUltimoAviso(tx, cls.id) : null;
   for (const w of waiting) {
+    if (falta && !falta(w.id)) continue;
     if (!(await couldTake(tx, w.studentId, cls, rules, now))) continue;
-    if (soloSinAviso && (await yaAvisadaParaTodas(tx, w.studentId, w.id))) continue;
     label ??= await classLabel(tx, cls);
-    await notifyStudent(tx, w.studentId, notices.lugarParaTodas(w.id, cls.id, label, now));
+    await notifyStudent(tx, w.studentId, notices.lugarParaTodas(w.id, cls.id, label, now, soloSinAviso));
   }
 }
 
-/** ¿Ya le llegó «Se liberó un lugar» de esa fila alguna vez? */
-async function yaAvisadaParaTodas(tx: Tx, studentId: string, entryId: string): Promise<boolean> {
-  const [row] = await tx
-    .select({ id: studentNotification.id })
+/**
+ * ¿A qué filas de la clase les falta el último «Se liberó un lugar» que se mandó en ella? La clave lleva la fila y la hora
+ * (`todas:<fila>:<ms>`). Le falta a quien nunca lo recibió o a quien solo tiene uno anterior al último (se la saltaron
+ * porque no podía). Sin ningún aviso en la clase, les falta a todas. Los de la vuelta del reloj (`:r`) cuentan para la
+ * fila que lo recibió, pero no mueven «el último»: si no, cada vuelta le volvería a avisar a las demás.
+ */
+async function faltaUltimoAviso(tx: Tx, classId: string): Promise<(entryId: string) => boolean> {
+  const rows = await tx
+    .select({ key: studentNotification.dedupeKey })
     .from(studentNotification)
-    .where(and(eq(studentNotification.studentId, studentId), like(studentNotification.dedupeKey, `todas:${entryId}:%`)))
-    .limit(1);
-  return !!row;
+    .where(and(eq(studentNotification.kind, 'lugar_para_todas'), like(studentNotification.href, `/clase/${classId}?%`)));
+  let ultimo = -1;
+  const deFila = new Map<string, number>();
+  for (const { key } of rows) {
+    const [, fila, ms, marca] = key.split(':');
+    const t = Number(ms);
+    if (!fila || !Number.isFinite(t)) continue;
+    if (marca !== 'r') ultimo = Math.max(ultimo, t);
+    deFila.set(fila, Math.max(deFila.get(fila) ?? -1, t));
+  }
+  return (entryId) => !deFila.has(entryId) || deFila.get(entryId)! < ultimo;
 }
 
 /**
@@ -123,8 +138,16 @@ export async function retryOffers(tx: Tx, cls: ClassRow, rules: BookingRules, no
  * esperar con su mismo turno y sin aviso, igual que si hubiera tocado «Tomar mi lugar» (G18). Decidido por el usuario el
  * 2026-12-05 (casos de Fable del 2e-espera, DUDA 1). Devuelve si se venció.
  */
-export async function expireOffer(tx: Tx, entry: Pick<EntryRow, 'id' | 'studentId' | 'reformerId'>, cls: ClassRow, rules: BookingRules, now: Date): Promise<boolean> {
-  if (entry.reformerId && !(await enUso(tx, entry.reformerId)) && (await freeReformers(tx, cls.id)).length === 0) {
+export async function expireOffer(
+  tx: Tx,
+  entry: Pick<EntryRow, 'id' | 'studentId' | 'reformerId'>,
+  cls: ClassRow,
+  rules: BookingRules,
+  now: Date,
+  opts: { cerrada?: boolean } = {},
+): Promise<boolean> {
+  // Con la reserva cerrada no vuelve a esperar: ya nadie le avisaría (revisión del 2026-12-05, hallazgo 5).
+  if (!opts.cerrada && entry.reformerId && !(await enUso(tx, entry.reformerId)) && (await freeReformers(tx, cls.id)).length === 0) {
     await tx.update(waitlistEntry).set({ status: 'esperando', reformerId: null, offerExpiresAt: null, updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
     return false;
   }
@@ -147,11 +170,14 @@ async function enUso(tx: Tx, reformerId: string): Promise<boolean> {
  */
 export async function expireDueOffers(tx: Tx, cls: ClassRow, rules: BookingRules, now: Date): Promise<number> {
   if (cls.status !== 'programada' || now.getTime() >= cls.startsAt.getTime()) return 0;
+  // Primero las que tenían apartado un reformer que salió de uso: vuelven a esperar antes de que se venzan las demás, y
+  // el lugar que sueltan esas otras les llega con su turno (revisión del 2026-12-05, hallazgo 3).
   const due = await tx
-    .select({ id: waitlistEntry.id, studentId: waitlistEntry.studentId, reformerId: waitlistEntry.reformerId })
+    .select({ id: waitlistEntry.id, studentId: waitlistEntry.studentId, reformerId: waitlistEntry.reformerId, inUse: reformer.inUse })
     .from(waitlistEntry)
+    .leftJoin(reformer, eq(reformer.id, waitlistEntry.reformerId))
     .where(and(eq(waitlistEntry.classId, cls.id), eq(waitlistEntry.status, 'ofrecida'), lte(waitlistEntry.offerExpiresAt, now)))
-    .orderBy(waitlistEntry.position);
+    .orderBy(asc(reformer.inUse), waitlistEntry.position);
   let n = 0;
   for (const e of due) if (await expireOffer(tx, e, cls, rules, now)) n++;
   return n;

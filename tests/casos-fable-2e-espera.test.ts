@@ -528,6 +528,23 @@ describe('el reformer fuera de uso (G18)', () => {
     await todoCuadra(new Date(T.getTime() + 31 * MIN), sofia, mariana);
   });
 
+  // Revisión del 2026-12-05, hallazgo 3: dos ofertas vencen a la vez y la de atrás tenía su reformer fuera de uso. Esa
+  // vuelve a esperar primero, así que el lugar que suelta la de adelante le llega con su turno, antes que a Carla.
+  it('dos ofertas vencen a la vez y una tenía su reformer fuera de uso: el lugar de la otra le llega a ella con su turno', async () => {
+    await dar('12');
+    const carla = await makeStudent(db, 'Carla');
+    await dar('12', carla);
+    const o = await conLista('2026-11-25', '18:00', { detras: [mariana, carla], libera: null });
+    await soltar(o.llena[0]);
+    await soltar(o.llena[1]);
+    expect([await estadoEn(o.cls), await estadoEn(o.cls, mariana), await estadoEn(o.cls, carla)]).toEqual(['ofrecida', 'ofrecida', 'esperando']);
+    await usar(o.llena[1].reformerNumber, false);
+    await expireOffers(db, FIN);
+    expect([await estadoEn(o.cls), await estadoEn(o.cls, mariana), await estadoEn(o.cls, carla)]).toEqual(['vencida', 'ofrecida', 'esperando']);
+    expect((await vistas(o.cls, FIN, mariana)).clase).toMatchObject({ reformer: o.llena[0].reformerNumber });
+    await todoCuadra(FIN, sofia, mariana, carla);
+  });
+
   // DUDA 2, decidida el 2026-12-05 (sí, igual que una cancelación): el estudio vuelve a poner en uso un reformer en una
   // clase llena con lista. A más tardar en la vuelta del reloj (cada minuto) se aparta para la primera de la fila, con
   // su aviso; nadie de fuera de la lista se lo gana.
@@ -604,6 +621,27 @@ describe('a quien se saltaron porque no podía, y después ya puede', () => {
     expect(await offerFreePlacesTick(db, FIN)).toBe(1);
     expect([await estadoEn(x.cls), await estadoEn(z.cls)]).toEqual(['vencida', 'ofrecida']);
     expect(await tipos()).toEqual(['lugar_liberado', 'lugar_liberado', 'tiempo_acabado']);
+  });
+
+  // DUDA 3 para todas (revisión del 2026-12-05, hallazgo 1): ya le había llegado «Se liberó un lugar» por un lugar
+  // anterior; al liberarse otro se la saltan porque gastó su única clase ese día. Compra un paquete: la vuelta del reloj
+  // le avisa del lugar nuevo (le faltaba el último aviso de la clase), sin repetírselo a la que ya lo tenía.
+  it('DUDA 3 para todas: a la que se saltaron en el último aviso y ya puede, la vuelta del reloj le avisa aunque tuviera uno anterior', async () => {
+    await reglas({ esperaSinTurnos: true });
+    await dar('muestra');
+    const o = await conLista('2026-11-25', '18:00', { who: mariana, detras: [sofia] });
+    expect([await tipos(), await tipos(mariana)]).toEqual([['lugar_para_todas'], ['lugar_para_todas']]);
+    const ajena = await makeStudent(db, 'Ajena');
+    await dar('12', ajena);
+    await book(db, alumna(ajena), { studentId: ajena, classId: o.cls }, new Date(T.getTime() + MIN));
+    await book(db, alumna(sofia), { studentId: sofia, classId: await clase('2026-11-25', '20:00') }, new Date(T.getTime() + 2 * MIN));
+    await soltar(o.llena[1], new Date(T.getTime() + 3 * MIN));
+    expect([await tipos(), await tipos(mariana)]).toEqual([['lugar_para_todas'], ['lugar_para_todas', 'lugar_para_todas']]);
+    await dar('12', sofia, new Date(T.getTime() + 4 * MIN));
+    await offerFreePlacesTick(db, new Date(T.getTime() + 5 * MIN));
+    expect([await tipos(), await tipos(mariana)]).toEqual([['lugar_para_todas', 'lugar_para_todas'], ['lugar_para_todas', 'lugar_para_todas']]);
+    await offerFreePlacesTick(db, new Date(T.getTime() + 6 * MIN));
+    expect([await tipos(), await tipos(mariana)]).toEqual([['lugar_para_todas', 'lugar_para_todas'], ['lugar_para_todas', 'lugar_para_todas']]);
   });
 
   // Control: si sigue sin poder, la vuelta del reloj no le aparta nada ni le avisa, minuto tras minuto.
@@ -845,6 +883,18 @@ describe('el lugar apartado y el cierre de la reserva (G3; decidido el 2026-12-0
     expect([await tipos(), await tipos(mariana)]).toEqual([[], []]);
     expect(await offerFreePlacesTick(db, at('2026-11-24', '17:21'))).toBe(0);
     expect(await tipos()).toEqual([]);
+  });
+
+  // Revisión del 2026-12-05, hallazgo 5: con el cierre ya pasado y su reformer fuera de uso, al tocar se acabó el tiempo
+  // (no vuelve a esperar: con la reserva cerrada nadie le avisaría).
+  it('con el cierre ya pasado y su reformer fuera de uso, al tocar se acabó el tiempo y sale de la lista', async () => {
+    const pkg = await dar('12');
+    const o = await conLista('2026-11-24', '18:00', { libera: at('2026-11-24', '16:55') });
+    await usar(o.reformer, false);
+    await reglas({ cierraMinutos: 45 });
+    expect(await tomar(o.entryId, at('2026-11-24', '17:20'))).toEqual({ kind: 'tiempo' });
+    expect((await fila(o.entryId)).status).toBe('vencida');
+    expect(await balanceOf(db, pkg)).toBe(12);
   });
 
   // Si el estudio sube `cierraMinutos` con una oferta ya en pie, el cierre también la vence al tocar.

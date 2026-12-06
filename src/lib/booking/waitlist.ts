@@ -136,9 +136,11 @@ export async function acceptOffer(db: Db, actor: BookingActor, input: { studentI
       }
       // La oferta nunca pasa del cierre de la reserva (`finOferta`); si el estudio subió `cierraMinutos` después de
       // ofrecerla, el cierre también la vence (ROMPE 1 de los casos de Fable, opción b).
-      if (now.getTime() >= entry.offerExpiresAt.getTime() || bookingWindow(cls.startsAt, now, rules) === 'cerrada') {
-        // Si su reformer salió de uso y no queda otro, no se venció: volvió a esperar con su turno (DUDA 1, G18).
-        return { ok: false, reason: (await expireOffer(tx, entry, cls, rules, now)) ? 'se_acabo_el_tiempo' : 'sin_lugar' };
+      const cerrada = bookingWindow(cls.startsAt, now, rules) === 'cerrada';
+      if (now.getTime() >= entry.offerExpiresAt.getTime() || cerrada) {
+        // Si su reformer salió de uso y no queda otro, no se venció: volvió a esperar con su turno (DUDA 1, G18); con la
+        // reserva cerrada, siempre se vence.
+        return { ok: false, reason: (await expireOffer(tx, entry, cls, rules, now, { cerrada })) ? 'se_acabo_el_tiempo' : 'sin_lugar' };
       }
       const pkg = await availablePackage(tx, input.studentId, cls.localDate, rules);
       if (!pkg) {

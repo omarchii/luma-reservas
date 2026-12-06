@@ -1,9 +1,9 @@
 import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, classSession, freezeRequest, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
+import { booking, classSession, freezeRequest, reformer, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
 import { readState, writeState } from '@/lib/system-state';
-import { balanceOf, classLabel, freeReformers, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber } from './core';
-import { haySiguiente, milestonesReached, type PackageView } from './decide';
+import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
+import { bookingWindow, haySiguiente, milestonesReached, type PackageView } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { expireDueOffers, ofrecerLugaresLibres } from './offers';
@@ -93,13 +93,22 @@ export async function expireOffers(db: Db, now: Date): Promise<number> {
  * Primero mira sin bloquear si la clase tiene lugar; solo entonces la bloquea. Devuelve cuántas ofertas hizo.
  */
 export async function offerFreePlacesTick(db: Db, now: Date): Promise<number> {
-  const waiting = await db
-    .selectDistinct({ classId: waitlistEntry.classId })
-    .from(waitlistEntry)
-    .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
-    .where(and(eq(waitlistEntry.status, 'esperando'), eq(classSession.status, 'programada'), gt(classSession.startsAt, now)));
-  const conLugar: string[] = [];
-  for (const w of waiting) if ((await freeReformers(db, w.classId)).length > 0) conLugar.push(w.classId);
+  const rules = await getBookingRules(db);
+  const waiting = (
+    await db
+      .selectDistinct({ classId: waitlistEntry.classId, startsAt: classSession.startsAt })
+      .from(waitlistEntry)
+      .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
+      .where(and(eq(waitlistEntry.status, 'esperando'), eq(classSession.status, 'programada'), gt(classSession.startsAt, now)))
+  ).filter((w) => bookingWindow(w.startsAt, now, rules) === 'abierta');
+  if (waiting.length === 0) return 0;
+  // Una sola lectura de lo ocupado para todas (con las ofertas en pie, como `freeReformers`).
+  const enUso = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
+  const ocupados = await takenReformers(
+    db,
+    waiting.map((w) => w.classId),
+  );
+  const conLugar = waiting.filter((w) => enUso.some((r) => !ocupados.get(w.classId)!.has(r.id))).map((w) => w.classId);
   return eachClass('lugares', conLugar, (classId) =>
     inBookingTx(db, async (tx) => {
       const rules = await getBookingRules(tx);
