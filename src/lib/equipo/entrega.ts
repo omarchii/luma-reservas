@@ -79,23 +79,7 @@ export async function entregaDeAvisos(db: DbOrTx, e: Equipo, input: { classId: s
   // Los avisos que `vigencia.ts` esconde porque otro los reemplazó no son «no le llegó»: no se enseñan.
   // «Cambió tu coach» de antes de que se moviera la clase: lo reemplazó «Tu clase cambió de hora», que ya nombra a la
   // coach nueva. La hora del cambio va en la clave (`coach:<reserva>:<ms>`), en la misma escala que `moved_at`.
-  // «Tu clase cambió de hora» de antes de un cambio de coach: lo reemplazó «Cambió tu coach», que lleva la hora vigente.
-  const ultimaCoach = new Map<string, number>();
-  if (input.tipo === 'clase_movida') {
-    const deCoach = await db
-      .select({ key: studentNotification.dedupeKey })
-      .from(studentNotification)
-      .where(and(eq(studentNotification.kind, 'coach_cambiada'), inArray(studentNotification.studentId, alumnas)));
-    for (const { key } of deCoach) {
-      const ref = key.split(':')[1];
-      ultimaCoach.set(ref, Math.max(ultimaCoach.get(ref) ?? -Infinity, horaDeLaClave(key)));
-    }
-  }
-  const reemplazado = (key: string) => {
-    if (input.tipo === 'coach_cambiada') return c.movedAt !== null && c.movedAt.getTime() > horaDeLaClave(key);
-    if (input.tipo === 'clase_movida') return (ultimaCoach.get(key.split(':')[1]) ?? -Infinity) > horaDeLaClave(key);
-    return false;
-  };
+  const reemplazado = (key: string) => input.tipo === 'coach_cambiada' && c.movedAt !== null && c.movedAt.getTime() > horaDeLaClave(key);
   // La clave lleva la reserva (o la fila) en su segundo pedazo («cancelada:<reserva>», «movida:<reserva>:<hora>»,
   // «espera-movida:<fila>:<hora>»): solo los de esta clase.
   const deLaClase = avisos.filter((x) => ids.has(x.n.dedupeKey.split(':')[1]) && !reemplazado(x.n.dedupeKey));

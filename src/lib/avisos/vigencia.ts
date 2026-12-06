@@ -57,22 +57,7 @@ async function delUltimoCambioDeCoach(db: DbOrTx, n: Notice, b: { studentId: str
 }
 
 /**
- * «Tu clase cambió de hora» nombra a la coach que tenía la clase al moverla. Si después se cambió la coach, ya diría la
- * de antes: no sale, y sale «Cambió tu coach», que lleva la hora vigente de la clase (revisión final). Es el orden
- * contrario de `delUltimoCambioDeCoach`; se compara igual, con la hora que llevan las dos claves.
- */
-async function coachCambiadaDespues(db: DbOrTx, n: Notice, studentId: string) {
-  const [, ref] = n.dedupeKey.split(':');
-  const cuando = horaDeLaClave(n.dedupeKey);
-  const suyos = await db
-    .select({ key: studentNotification.dedupeKey })
-    .from(studentNotification)
-    .where(and(eq(studentNotification.studentId, studentId), like(studentNotification.dedupeKey, `coach:${ref}:%`)));
-  return suyos.some((x) => horaDeLaClave(x.key) > cuando);
-}
-
-/**
- * «Reserva confirmada» y el recordatorio dicen la hora de la clase al crearse. Si la clase se movió después, ya dirían
+ * «Reserva confirmada», «Cambiaste tu reserva» y el recordatorio dicen la hora de la clase al crearse. Si la clase se movió después, ya dirían
  * la de antes: no salen (le llega «Tu clase cambió de hora», que va a toda reserva en pie al moverla). Sus claves no
  * llevan hora; se compara con la de «Tu clase cambió de hora» de esa reserva por `created_at`, las dos de la base.
  */
@@ -129,15 +114,16 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
     case 'clase_movida':
     case 'coach_cambiada': {
       // «Reserva confirmada» (o «Tu clase cambió de hora») de una reserva que ya canceló confunde: solo si sigue en pie.
-      // «Tu clase cambió de hora», además, solo el del último movimiento y si no se cambió la coach después; «Reserva
-      // confirmada», solo si la clase no se movió después.
+      // «Tu clase cambió de hora», además, solo el del último movimiento. Si después se cambió la coach, sale igual
+      // (revisión final, decidido): dice la hora nueva y que puede cancelar sin costo; si nombra a la coach de antes,
+      // «Cambió tu coach» llega después y lo corrige. «Reserva confirmada» y «Cambiaste tu reserva», solo si la clase no
+      // se movió después.
       const b = await bookingClass(db, ref);
       const vigente = b && b.status === 'reservada' && b.classStatus === 'programada' && (n.kind !== 'clase_movida' || delUltimoMovimiento(n, b.movedAt));
       const sigue =
         vigente &&
         (n.kind !== 'coach_cambiada' || (await delUltimoCambioDeCoach(db, n, b))) &&
-        (n.kind !== 'clase_movida' || !(await coachCambiadaDespues(db, n, b.studentId))) &&
-        (n.kind !== 'reserva_hecha' || !(await movidaDespues(db, n, b.studentId)));
+        ((n.kind !== 'reserva_hecha' && n.kind !== 'reserva_cambiada') || !(await movidaDespues(db, n, b.studentId)));
       until = sigue ? earliest(b.startsAt, maxAge) : null;
       break;
     }
