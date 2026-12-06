@@ -343,17 +343,28 @@ for (const [proyecto, ancho] of ANCHOS) {
     test.describe.configure({ retries: 0 });
     test.use({ storageState: sesionYa('reloj', ancho) });
 
-    test('con «Ya tomaste este lugar», al llegar el reloj a cero la ventana se cierra sin «Se acabó el tiempo»', async ({ page, context }, info) => {
+    test('con «Ya tomaste», aunque falle «Tomar mi lugar», el reloj en cero cierra la ventana sin «Se acabó el tiempo» y el foco no se pierde', async ({ page, context }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await page.clock.install({ time: new Date() });
       await visit(page, '/');
       await expect(ventana(page).getByText('Lista de espera', { exact: true })).toBeVisible();
       await tomarEnOtraPestana(context, casos(ancho).relojYa);
       await ventana(page).getByRole('button', { name: 'No lo quiero' }).click();
-      await expect(ventana(page).getByText(YA_TOMADO)).toBeVisible();
+      const renglon = ventana(page).getByRole('status').filter({ hasText: YA_TOMADO });
+      await expect(renglon).toBeVisible();
+      // Sin internet, «Tomar mi lugar» falla: el renglón sigue (lo guarda el aviso).
+      const ruta = '**/*';
+      await page.route(ruta, (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] !== undefined ? route.abort('internetdisconnected') : route.fallback()));
+      await ventana(page).getByRole('button', { name: 'Tomar mi lugar' }).click();
+      await expect(ventana(page).getByRole('button', { name: 'Tomar mi lugar' })).toHaveAttribute('data-failed', 'true');
+      await expect(renglon).toBeVisible();
+      await page.unroute(ruta);
       // La oferta dura 4 horas: el reloj del aparato pasa de su hora.
       await page.clock.fastForward('04:10:00');
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByText('Se acabó el tiempo')).toHaveCount(0);
+      // El foco va a donde lo lleva la ✕ (sin su renglón «Verlo», al título de la página), no se queda en la página entera.
+      await expect.poll(() => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)).toBe(true);
       await expect(page.getByText('Se acabó el tiempo')).toHaveCount(0);
     });
   });

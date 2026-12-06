@@ -59,7 +59,10 @@ type Props = {
   onSale: () => void;
   /** Soltó el lugar con «No lo quiero». */
   onSuelta: () => void;
-  /** Ya no hay oferta que enseñar y la pantalla va a otro lado (se anotó otra vez, o `tiempo` al tomar): solo se suelta. */
+  /**
+   * Ya no hay oferta que enseñar: se anotó otra vez y va a la clase, `tiempo` al tomar, o el reloj llegó a cero con «Ya
+   * tomaste este lugar» (la página se vuelve a pedir). Solo se suelta; quien la contiene decide a dónde va el foco.
+   */
   onListo: () => void;
   /** Tomó el lugar y va camino a la reserva hecha: quien la contiene la sigue enseñando, cargando (C10). */
   onYendo: () => void;
@@ -68,7 +71,7 @@ type Props = {
    * Quien la contiene puede dejarla fija con el renglón (el aviso al abrir la app); si no, se va con la página.
    */
   onYaTomado?: () => void;
-  /** Fija con «Ya tomaste este lugar»: si se vuelve a montar, el renglón sigue. */
+  /** Quien la contiene la tiene fija con «Ya tomaste este lugar»: el renglón sigue aunque falle otra acción. */
   yaTomado?: boolean;
 };
 
@@ -81,8 +84,11 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
   const [accion, setAccion] = useState<'tomar' | 'soltar' | 'anotar' | null>(null);
   const [yendo, setYendo] = useState(false);
   const [error, setError] = useState<{ en: 'tomar' | 'soltar' | 'anotar'; texto: string } | null>(null);
-  // G24: «No lo quiero» después de tomarlo en otro aparato no es un error: un aviso con palomita, sin tierra.
-  const [yaTomado, setYaTomado] = useState(fijaYaTomado);
+  // G24: «No lo quiero» después de tomarlo en otro aparato no es un error: un aviso con palomita, sin tierra. Si quien la
+  // contiene la dejó fija (el aviso al abrir la app), manda lo suyo: otra acción que falle no quita el renglón ni hace
+  // que el reloj en cero diga «Se acabó el tiempo» de un lugar que ya es suyo. Si no (la página de la clase), lo de aquí.
+  const [yaTomadoAqui, setYaTomado] = useState(false);
+  const yaTomado = fijaYaTomado || yaTomadoAqui;
   const errorId = useId();
   const horario = horarioHref(o.date, coach);
 
