@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
 import { describePermissions, extrasForRole, missingForRole, shortPermissions } from '@/lib/permissions/describe';
 
 describe('permisos en palabras', () => {
@@ -9,7 +10,7 @@ describe('permisos en palabras', () => {
     expect(describePermissions('Mariana', [])).toBe('Mariana todavía no puede cambiar nada. Puede entrar y ver sus avisos.');
   });
   it('dueña completa', () => {
-    expect(describePermissions('Ximena', ['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'])).toBe('Ximena puede hacer todo en el panel.');
+    expect(describePermissions('Ximena', DEFAULT_ROLE_TEMPLATES.duena)).toBe('Ximena puede hacer todo en el panel.');
   });
   it('"ver" sobra si también puede cambiar', () => {
     expect(describePermissions('Recepción', ['estudio.ver', 'estudio.editar'])).toBe('Recepción puede cambiar los datos del estudio. Nada más.');
@@ -25,14 +26,19 @@ describe('permisos en palabras', () => {
   });
   it('usa la plantilla guardada si se la dan', () => {
     expect(extrasForRole('coach', ['perfil.proponer', 'galeria.editar'], ['perfil.proponer', 'galeria.editar'])).toEqual([]);
-    expect(missingForRole('coach', ['galeria.editar'])).toEqual(['perfil.proponer']);
+    expect(missingForRole('coach', ['galeria.editar'])).toEqual(['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota']);
     expect(missingForRole('coach', ['galeria.editar'], [])).toEqual([]);
+  });
+  it('"sus clases" sobra si ve todas (permisos de reservas)', () => {
+    expect(describePermissions('Gaby', DEFAULT_ROLE_TEMPLATES.coach)).toBe('Gaby puede proponer cambios a su perfil, ver sus clases, pasar lista en sus clases, ver lo de salud en sus clases y escribir la nota de la clase. Nada más.');
+    expect(shortPermissions(['clases.ver_todas', 'clases.ver_propias', 'salud.ver_propias', 'salud.ver_todas'])).toBe('Todas las clases y salud en todas las clases');
   });
   it('frase corta para la tabla', () => {
     expect(shortPermissions(['perfil.proponer'])).toBe('Su perfil');
     expect(shortPermissions(['perfil.proponer', 'galeria.editar'])).toBe('Su perfil y la galería');
     expect(shortPermissions(['estudio.ver', 'estudio.editar'])).toBe('Datos del estudio');
     expect(shortPermissions([])).toBe('Nada todavía');
-    expect(shortPermissions(['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'])).toBe('Todo');
+    expect(shortPermissions(DEFAULT_ROLE_TEMPLATES.duena)).toBe('Todo');
+    expect(shortPermissions(['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'])).not.toBe('Todo');
   });
 });

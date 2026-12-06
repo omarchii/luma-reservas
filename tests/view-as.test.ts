@@ -37,7 +37,7 @@ describe('resolveViewAs', () => {
     const coach = await makeMember(db, { name: 'Gaby', role: 'coach' });
     const viewed = await resolveViewAs(db, duena, coach.id);
     expect(viewed).toMatchObject({ id: coach.id, name: 'Gaby' });
-    expect([...viewed!.permissions].sort()).toEqual(['perfil.proponer']);
+    expect([...viewed!.permissions].sort()).toEqual(['clases.nota', 'clases.ver_propias', 'lista.pasar', 'perfil.proponer', 'salud.ver_propias']);
   });
 
   it('nadie más puede, ni como sí misma, ni con cuentas desactivadas', async () => {

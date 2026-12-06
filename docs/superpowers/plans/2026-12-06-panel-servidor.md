@@ -148,7 +148,7 @@
 
 **Files:** Modify `src/lib/permissions/catalog.ts`; Modify `tests/permissions.test.ts:37-38`; Create `tests/permisos-reservas.test.ts`
 
-- [ ] **Paso 1: prueba que falla.** `tests/permisos-reservas.test.ts`:
+- [x] **Paso 1: prueba que falla.** `tests/permisos-reservas.test.ts`:
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -192,8 +192,8 @@ describe('permisos del panel de reservas', () => {
 ```
 
 (`tiene` respeta el orden de `NUEVOS`, que es el del catálogo.)
-- [ ] **Paso 2:** `P test tests/permisos-reservas.test.ts` → falla (`isPermissionKey('clases.ver_todas')` es false).
-- [ ] **Paso 3: el catálogo.** En `PERMISSION_CATALOG`, después de `web.publicar`, en este orden:
+- [x] **Paso 2:** `P test tests/permisos-reservas.test.ts` → falla (`isPermissionKey('clases.ver_todas')` es false).
+- [x] **Paso 3: el catálogo.** En `PERMISSION_CATALOG`, después de `web.publicar`, en este orden:
 
 ```ts
   { key: 'clases.ver_todas', label: 'Ver todas las clases', description: 'Las clases de cada día, quién viene y en qué reformer.' },
@@ -225,7 +225,7 @@ export const DEFAULT_ROLE_TEMPLATES: Record<RoleKey, readonly PermissionKey[]> =
 ```
 
 (Antes de escribir, `grep -n "DEFAULT_ROLE_TEMPLATES" -A8 src/lib/permissions/catalog.ts`: si la plantilla de `duena` de la rama trae otros permisos de antes, se quedan y solo se suman los nuevos.)
-- [ ] **Paso 4: pruebas que cambian.** En `tests/permissions.test.ts` («carga las plantillas por defecto»):
+- [x] **Paso 4: pruebas que cambian.** En `tests/permissions.test.ts` («carga las plantillas por defecto»):
 
 ```ts
     expect(await getRoleTemplate(db, 'coach')).toEqual(['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota']);
@@ -233,8 +233,8 @@ export const DEFAULT_ROLE_TEMPLATES: Record<RoleKey, readonly PermissionKey[]> =
 ```
 
 (`getRoleTemplate` ordena por catálogo: `perfil.proponer` va antes de los nuevos.) Buscar otras que fijen la lista vieja: `grep -rn "\['perfil.proponer'\]\|toEqual(\[\])" tests | grep -i "plantilla\|template\|permis"`; corregir cada una con la lista nueva y anotarlo en el commit. `tests/nav.test.ts` no cambia (el menú no usa estos permisos). En `README.md`, «Permisos», cambiar la frase de las plantillas por defecto (coach y recepción ya traen los de reservas).
-- [ ] **Paso 5:** `P test tests/permisos-reservas.test.ts tests/permissions.test.ts tests/nav.test.ts tests/accounts.test.ts` → pasan; `P exec tsc --noEmit`.
-- [ ] **Paso 6:** commit «Panel: doce permisos de reservas y sus plantillas de arranque».
+- [x] **Paso 5:** `P test tests/permisos-reservas.test.ts tests/permissions.test.ts tests/nav.test.ts tests/accounts.test.ts` → pasan; `P exec tsc --noEmit`.
+- [x] **Paso 6:** commit «Panel: doce permisos de reservas y sus plantillas de arranque».
 
 ### Tarea 2: Repartir los permisos nuevos a las cuentas que ya existen
 

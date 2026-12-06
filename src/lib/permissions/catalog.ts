@@ -7,6 +7,18 @@ export const PERMISSION_CATALOG = [
   { key: 'galeria.editar', label: 'Cambiar las fotos de la galería', description: 'Las fotos de tu página, menos las del equipo.' },
   { key: 'cuentas.gestionar', label: 'Manejar las cuentas del equipo', description: 'Agregar personas, darles o quitarles permisos y desactivarlas.' },
   { key: 'web.publicar', label: 'Publicar en la página', description: 'Hace que los cambios hechos en el panel se vean en lumapilates.mx.' },
+  { key: 'clases.ver_todas', label: 'Ver todas las clases', description: 'Las clases de cada día, quién viene y en qué reformer.' },
+  { key: 'clases.ver_propias', label: 'Ver sus clases', description: 'Las clases que da: quién viene y en qué reformer.' },
+  { key: 'lista.pasar', label: 'Pasar lista en sus clases', description: 'Marca quién llegó a las clases que da, ese mismo día.' },
+  { key: 'lista.corregir', label: 'Corregir una lista', description: 'Cambia quién llegó en una clase que ya terminó.' },
+  { key: 'salud.ver_propias', label: 'Ver lo de salud en sus clases', description: 'Lesión, embarazo y contacto de emergencia de las alumnas de las clases que da. Lesión y embarazo, solo si ellas dieron su permiso.' },
+  { key: 'salud.ver_todas', label: 'Ver lo de salud en todas las clases', description: 'Lesión, embarazo y contacto de emergencia de las alumnas de cualquier clase que vea. Lesión y embarazo, solo si ellas dieron su permiso.' },
+  { key: 'clases.nota', label: 'Escribir la nota de la clase', description: 'Una nota corta para el equipo en las clases que ve. Las alumnas nunca la ven.' },
+  { key: 'reservas.alumnas', label: 'Reservar por una alumna', description: 'Busca a una alumna y reserva, cambia o cancela su clase.' },
+  { key: 'pausas.contestar', label: 'Contestar pausas', description: 'Acepta o no las solicitudes de pausa de las alumnas.' },
+  { key: 'clases.cancelar', label: 'Cancelar una clase o cerrar un día', description: 'Cancela una clase o todas las de un día; a cada alumna se le regresa su clase y se le avisa.' },
+  { key: 'clases.mover', label: 'Mover una clase', description: 'Cambia la hora de una clase dentro del mismo día; se les avisa a las alumnas.' },
+  { key: 'clases.coach', label: 'Cambiar la coach de un día', description: 'Pone a otra coach en una clase; se les avisa a las alumnas.' },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]['key'];
@@ -41,9 +53,13 @@ export const ROLE_LABELS: Record<RoleKey, string> = {
 
 /** Solo se usan la primera vez que aparece un rol o un permiso; después manda lo guardado en la base. */
 export const DEFAULT_ROLE_TEMPLATES: Record<RoleKey, readonly PermissionKey[]> = {
-  duena: ['estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar'],
-  recepcion: [],
-  coach: ['perfil.proponer'],
+  duena: [
+    'estudio.ver', 'estudio.editar', 'equipo.editar', 'perfil.aprobar', 'galeria.editar', 'cuentas.gestionar', 'web.publicar',
+    'clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar',
+    'clases.cancelar', 'clases.mover', 'clases.coach',
+  ],
+  recepcion: ['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar'],
+  coach: ['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'],
 };
 
 export function permissionLabel(key: PermissionKey) {

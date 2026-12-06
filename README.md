@@ -332,7 +332,7 @@ El catálogo vive en `src/lib/permissions/catalog.ts`. Para agregar un permiso:
 2. Correr `pnpm db:seed` (sincroniza el catálogo y lo agrega a las plantillas que lo traen por defecto).
 3. Verificarlo en el servidor con `assertCan` (y `assertActorStillCan` en cambios delicados).
 
-Plantillas por defecto: la dueña trae todo menos proponer cambios a su perfil; coach, solo "Proponer cambios a su propio perfil"; recepción, nada (la dueña le da lo que haga falta al crearla). Las plantillas solo cuentan al crear a alguien: cambiarlas no toca las cuentas que ya existen.
+Plantillas por defecto: la dueña trae todo menos proponer cambios a su perfil, "Ver sus clases" y "Ver lo de salud en sus clases" (ella trae las versiones de todas las clases); coach, "Proponer cambios a su propio perfil" y los de reservas de sus clases (ver sus clases, pasar lista, lo de salud en sus clases y la nota de la clase); recepción, los de reservas del mostrador (ver todas las clases, la nota de la clase, reservar por una alumna y contestar pausas), sin salud. Las plantillas solo cuentan al crear a alguien: cambiarlas no toca las cuentas que ya existen.
 
 - **Datos del estudio** es solo de las dueñas. Recepción y coaches ya no traen "Ver los datos del estudio" (migración `0003`); el permiso sigue existiendo para dárselo a alguien en particular, que entonces ve la pantalla en solo lectura.
 - **Equipo** aparece en el menú para quien puede cambiar el equipo **o** aprobar solicitudes. **Mi perfil**, solo para quien puede proponer cambios.
