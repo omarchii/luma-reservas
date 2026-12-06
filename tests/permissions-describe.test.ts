@@ -29,9 +29,16 @@ describe('permisos en palabras', () => {
     expect(missingForRole('coach', ['galeria.editar'])).toEqual(['perfil.proponer', 'clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota']);
     expect(missingForRole('coach', ['galeria.editar'], [])).toEqual([]);
   });
-  it('"sus clases" sobra si ve todas (permisos de reservas)', () => {
+  it('la coach de arranque, en palabras', () => {
     expect(describePermissions('Gaby', DEFAULT_ROLE_TEMPLATES.coach)).toBe('Gaby puede proponer cambios a su perfil, ver sus clases, pasar lista en sus clases, ver lo de salud en sus clases y escribir la nota de la clase. Nada más.');
+  });
+  it('"sus clases" sobra si ve todas', () => {
     expect(shortPermissions(['clases.ver_todas', 'clases.ver_propias', 'salud.ver_propias', 'salud.ver_todas'])).toBe('Todas las clases y salud en todas las clases');
+  });
+  it('sin "Ver los datos del estudio" no es todo, aunque pueda cambiarlos', () => {
+    const sinVer = DEFAULT_ROLE_TEMPLATES.duena.filter((k) => k !== 'estudio.ver');
+    expect(shortPermissions(sinVer)).not.toBe('Todo');
+    expect(describePermissions('Ximena', sinVer)).not.toBe('Ximena puede hacer todo en el panel.');
   });
   it('frase corta para la tabla', () => {
     expect(shortPermissions(['perfil.proponer'])).toBe('Su perfil');

@@ -49,9 +49,8 @@ const SHORT: Record<PermissionKey, string> = {
   'clases.coach': 'cambiar la coach',
 };
 
-/** Lo que ya va dentro de otro permiso: "ver" si también puede cambiar; "sus clases" si ve todas. */
+/** "Sus clases" va dentro de "todas las clases": quien ve todas no necesita la versión de las suyas. */
 const COVERED_BY: Partial<Record<PermissionKey, PermissionKey>> = {
-  'estudio.ver': 'estudio.editar',
   'clases.ver_propias': 'clases.ver_todas',
   'salud.ver_propias': 'salud.ver_todas',
 };
@@ -60,14 +59,14 @@ const covered = (set: ReadonlySet<PermissionKey>, k: PermissionKey) => {
   return by !== undefined && set.has(by);
 };
 
-/** Todo, salvo proponer cambios a su perfil (quien puede cambiar el equipo no lo necesita) y lo que ya cubre otro permiso. */
+/** Todo, salvo proponer cambios a su perfil (quien puede cambiar el equipo no lo necesita) y la versión "sus clases" si trae la de todas. */
 function hasEverything(set: ReadonlySet<PermissionKey>) {
   return PERMISSION_CATALOG.every((p) => set.has(p.key) || p.key === 'perfil.proponer' || covered(set, p.key));
 }
 
-/** En orden del catálogo, sin lo que ya cubre otro permiso. */
+/** En orden del catálogo; "ver" sobra si también puede cambiar, y "sus clases" si trae la de todas. */
 function shownKeys(set: ReadonlySet<PermissionKey>): PermissionKey[] {
-  return PERMISSION_CATALOG.map((p) => p.key).filter((k) => set.has(k) && !covered(set, k));
+  return PERMISSION_CATALOG.map((p) => p.key).filter((k) => set.has(k) && !(k === 'estudio.ver' && set.has('estudio.editar')) && !covered(set, k));
 }
 
 export function describePermissions(name: string, perms: Iterable<PermissionKey>): string {
