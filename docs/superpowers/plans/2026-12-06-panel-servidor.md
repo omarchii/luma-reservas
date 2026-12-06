@@ -2584,13 +2584,19 @@ export async function contestarPausaAction(input: { requestId: string; accept: b
 
 **Files:** Create `tests/pg/panel.pg.test.ts`
 
-- [ ] **Paso 1:** con `startRealPostgres` y `overlapTools` (como `tests/pg/espera.pg.test.ts`), cuatro casos, cada uno en las dos órdenes (`inOrder`):
+- [x] **Paso 1:** con `startRealPostgres` y `overlapTools` (como `tests/pg/espera.pg.test.ts`), cuatro casos, cada uno en las dos órdenes (`inOrder`):
   1. `markAttendance` (falta) contra `closeFinishedClasses` de la misma clase: al final la reserva es `falta`, nunca `tomada` con `attendance = 'falta'`.
   2. `closeDay` contra `book` de una alumna en una de esas clases: o la reserva entra y se regresa con la clase, o `book` falla con «El estudio canceló esta clase.»; el saldo cuadra (`tests/helpers/invariantes-reservas.ts`).
   3. `moveClass` contra `cancelBooking` de la alumna con `expected: 'tarde'`: si el cancelar va primero, se descuenta; si va después, `a_tiempo` (y si mandó `'tarde'`, igual se regresa: `expected` solo frena el caso contrario).
   4. `closeDay` de dos días con alumnas en común contra `cancelClass` de una de esas clases: ninguna se traba más de lo que `inBookingTx` reintenta; las clases quedan canceladas una vez.
-- [ ] **Paso 2:** `P test:pg` → pasan todas (las de antes y estas).
-- [ ] **Paso 3:** commit «Panel: pruebas con Postgres real de lista, cerrar día y mover clase».
+- [x] **Paso 2:** `P test:pg` → pasan todas (las de antes y estas).
+- [x] **Paso 3:** commit «Panel: pruebas con Postgres real de lista, cerrar día y mover clase».
+- **Notas al hacerla (2026-12-06):**
+  - **Caso 1** va por `pasarLista` de la coach (que llama a `markAttendance`), así cubre también lo que pidieron las revisiones: si la coach marca antes, el cierre respeta la falta y no va a la bitácora; si el reloj cierra antes, la marca de la coach el mismo día cambia el estado (tomada → falta) y va a la bitácora como corrección; al día siguiente se rechaza («Esta lista ya solo la corrige Gerencia.») sin cambiar nada. Se comprobó quitando la falta del cierre: falla.
+  - **Caso 2:** con la reserva primero, `closeDay` la regresa (devuelve 2 con la vecina); con cerrar primero, `book` falla y no queda reserva. Saldo 12 e invariantes limpias en las dos.
+  - **Caso 3:** el «mover» va a 16:30 desde las 11:00 (5.5 horas), para que sin el movimiento siguiera siendo tarde. Después de cancelar, «Tu clase cambió de hora» ya no sale.
+  - **Caso 4:** tres a la vez (cerrar el día 1, cancelar la clase x del día 1, cerrar el día 2), con el candado de x y de una alumna común. Si va primero cerrar, cancelar x da «Esta clase ya estaba cancelada.»; si va primero cancelar, cerrar el día 1 da «Alguna de esas clases ya empezó…» y **no cancela ninguna de ese día** (la otra clase sigue en pie, como dice `closeDay`: todo o nada). Ninguna da «Alguien más estaba cambiando…»; cada reserva cancelada tiene un solo regreso.
+  - **De las revisiones, además:** (a) el reloj cierra la clase A de una alumna mientras Gerencia corrige su clase B de falta a «Llegó», en los dos órdenes, con las metas en 1 y 2: quedan «meta:1» y «meta:2» y ninguna se traba. Quitando el candado de la alumna en `revisarMetas` la prueba **sigue pasando**: sin él, el aviso igual espera la llave de la alumna y, al soltarla, el reloj suele guardar antes de que la corrección cuente; la prueba enseña que el orden real cuenta bien, no prueba que el candado sea necesario. (b) `moveClass` con `now` en `…:00.123Z`: `moved_at` guarda los milisegundos y «Tu clase cambió de hora» y «Cambió la hora de la clase» siguen vigentes (`deliverableUntil` no null); la reserva de antes cancela sin costo. (c) va en el caso 1.
 
 ### Tarea 16: Cierre
 
