@@ -8,7 +8,7 @@ import { loadClase } from '@/lib/alumna/clase';
 import { entendidoPausa, loadCongelar, pedirPausa, quitarPausa, type PaqueteCongelable } from '@/lib/alumna/congelar';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { CANCEL_YA_TARDE, cambioToast, cancelToast } from '@/lib/alumna/mis-clases-textos';
-import { CANCELAR_FALLA, cancelarVista, claseEstado, fallaDelServidor, notaCambia, paquetesVista, pausaAQuitar, vacio } from '@/lib/alumna/mis-clases-vista';
+import { CANCELAR_FALLA, cancelarVista, claseEstado, fallaDelServidor, notaCambia, paquetesVista, pausaAQuitar, reservaFuera, vacio } from '@/lib/alumna/mis-clases-vista';
 import { loadSaldo, saldoTexto } from '@/lib/alumna/saldo';
 import { cancelar as cancelarEnLaApp } from '@/lib/alumna/tu-clase';
 import { loadTuPaquete, saldoCardTexto } from '@/lib/alumna/tu-paquete';
@@ -971,8 +971,10 @@ describe('cancelar', () => {
     const el2 = at('2026-12-02', '10:00');
     const v = await pantallas(el2);
     expect(v.mis.proximas).toEqual([]);
-    // El 10 cae fuera de los días abiertos (el 2 + 7): «Ver el horario» abre en hoy.
-    expect(vacio(v.mis, v.today)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el jueves 10.', icono: 'cal', accion: { label: 'Ver el horario', href: '/' } });
+    // El 10 cae fuera de los días abiertos (el 2 + 7): solo el texto, sin «Ver el horario» ni «Reservar otra clase»
+    // (decidido por el usuario el 2026-12-05, I2 opción a).
+    expect(vacio(v.mis, v.today)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el jueves 10.', icono: 'cal', accion: null });
+    expect(reservaFuera(v.mis, v.today)).toBe(true);
     expect(v.boleto).toMatchObject({ estado: { texto: 'En pausa · sigue el 10 dic' } });
     expect(v.tarjeta).toMatchObject({ sub: 'Sigue el 10 dic' });
     const el5 = at('2026-12-05', '10:00');

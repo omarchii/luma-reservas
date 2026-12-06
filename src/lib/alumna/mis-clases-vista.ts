@@ -250,12 +250,26 @@ const desdeTexto = (date: string, today: string) => `${date === addDays(today, 1
 const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
 const VER_HORARIO = { label: 'Ver el horario', href: '/' };
 
+type ConReglas = Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'> & { reglas?: Pick<MisClases['reglas'], 'abreDias'> };
+
 /**
- * «Ver el horario» en pausa: abre en el día «desde» si ya está entre los días abiertos del horario (hoy + `abreDias`);
- * si cae más lejos, en hoy (revisión del 2026-12-05, M1; qué hacer entonces lo decide el usuario).
+ * En pausa, el día «desde» (`reservaDesde`) cae más allá de los días abiertos del horario (hoy + `abreDias`): todavía no
+ * hay nada que pueda reservar, así que ni «Ver el horario» ni «Reservar otra clase» (decidido por el usuario el
+ * 2026-12-05, I2 opción a). Sin las reglas (`abreDias`), no se sabe: false.
  */
-function horarioDesde(desde: string, today: string, abreDias: number | undefined) {
-  return abreDias !== undefined && desde <= addDays(today, abreDias) ? { ...VER_HORARIO, href: `/?dia=${desde}` } : VER_HORARIO;
+export function reservaFuera(mis: ConReglas, today: string): boolean {
+  const desde = reservaDesde(mis.paquetes, today);
+  const abreDias = mis.reglas?.abreDias;
+  return !!desde && abreDias !== undefined && desde > addDays(today, abreDias);
+}
+
+/**
+ * «Ver el horario» en pausa: abre en el día «desde» si ya está entre los días abiertos del horario (hoy + `abreDias`;
+ * revisión del 2026-12-05, M1); si cae más lejos, sin botón (`reservaFuera`).
+ */
+function horarioDesde(mis: ConReglas, desde: string, today: string) {
+  if (reservaFuera(mis, today)) return null;
+  return mis.reglas?.abreDias !== undefined ? { ...VER_HORARIO, href: `/?dia=${desde}` } : VER_HORARIO;
 }
 
 /**
@@ -263,10 +277,10 @@ function horarioDesde(desde: string, today: string, abreDias: number | undefined
  * con «Ver el horario» (decidido por el usuario el 2026-12-05; el dibujo decía «Cuando termine tu pausa podrás reservar.»
  * sin botón).
  */
-export function vacio(mis: Pick<MisClases, 'sinPaquete' | 'vencio' | 'paquetes'> & { reglas?: Pick<MisClases['reglas'], 'abreDias'> }, today: string): { texto: string; icono: 'boleto' | 'cal'; accion: { label: string; href: string } | null } {
+export function vacio(mis: ConReglas, today: string): { texto: string; icono: 'boleto' | 'cal'; accion: { label: string; href: string } | null } {
   if (mis.sinPaquete === 'vencido' && mis.vencio) return { texto: vencioTexto(mis.vencio), icono: 'boleto', accion: VER_PAQUETES };
   if (mis.sinPaquete) return { texto: 'Todavía no tienes paquete ni clases reservadas.', icono: 'boleto', accion: VER_PAQUETES };
   const desde = reservaDesde(mis.paquetes, today);
-  if (desde) return { texto: `No tienes clases reservadas. Puedes reservar desde ${desdeTexto(desde, today)}.`, icono: 'cal', accion: horarioDesde(desde, today, mis.reglas?.abreDias) };
+  if (desde) return { texto: `No tienes clases reservadas. Puedes reservar desde ${desdeTexto(desde, today)}.`, icono: 'cal', accion: horarioDesde(mis, desde, today) };
   return { texto: 'Aún no tienes clases reservadas.', icono: 'cal', accion: VER_HORARIO };
 }

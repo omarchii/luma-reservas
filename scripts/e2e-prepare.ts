@@ -457,6 +457,12 @@ async function main() {
         const pkgPausa = await grantPackage(db, sistema, { studentId: enPausa, typeKey: '8' }, ahora);
         const { requestId } = await requestFreeze(db, alumnaDe(enPausa), { studentId: enPausa, packageId: pkgPausa, fromDate: hoy, toDate: addDays(hoy, 4), reason: 'viaje' }, ahora);
         await resolveFreeze(db, sistema, { requestId, accept: true }, ahora);
+        // `congela-lejos` (los dos anchos, solo mira): en pausa desde hoy 15 días; vuelve a reservar más allá de los días
+        // abiertos del horario: Mis clases lo dice sin «Ver el horario» ni «Reservar otra clase» (I2, opción a, 2026-12-05).
+        const lejos = await nueva2d('congela-lejos@prueba.mx', 'Sofía');
+        const pkgLejos = await grantPackage(db, sistema, { studentId: lejos, typeKey: '12' }, ahora);
+        const rLejos = await requestFreeze(db, alumnaDe(lejos), { studentId: lejos, packageId: pkgLejos, fromDate: hoy, toDate: addDays(hoy, 14), reason: 'viaje' }, ahora);
+        await resolveFreeze(db, sistema, { requestId: rLejos.requestId, accept: true }, ahora);
 
         // Solo para las capturas (CAPTURAS=1): la pausa que ya terminó (pedida y aceptada hace 15 días; «Este lo
         // congelaste del…»), una en revisión con «Otro» y el paquete en fila de `cap2d-fila` (`?paquete=`).

@@ -10,6 +10,7 @@ import {
   diaLargo,
   enPausaHoy,
   reservaDesde,
+  reservaFuera,
   fallaDelServidor,
   lugarFalla,
   lugarGanado,
@@ -241,11 +242,17 @@ describe('sin clases reservadas', () => {
     expect(vacio(mis({ paquetes: [paq({ quedan: 0, pausa: enPausa })] }), HOY).texto).toBe('Aún no tienes clases reservadas.');
   });
 
-  it('«Ver el horario» en pausa abre en el día «desde» si ya está abierto; si cae más lejos, en hoy (revisión M1)', () => {
+  it('«Ver el horario» en pausa abre en el día «desde» si ya está abierto (M1); si cae más lejos, sin botón (I2, opción a)', () => {
     const conReglas = (abreDias: number) => ({ ...mis({ paquetes: [paq({ pausa: enPausa })] }), reglas: { abreDias } });
     expect(vacio(conReglas(7), HOY).accion).toEqual({ label: 'Ver el horario', href: '/?dia=2026-12-06' });
     expect(vacio(conReglas(6), HOY).accion).toEqual({ label: 'Ver el horario', href: '/?dia=2026-12-06' });
-    expect(vacio(conReglas(5), HOY).accion).toEqual({ label: 'Ver el horario', href: '/' });
+    expect(reservaFuera(conReglas(6), HOY)).toBe(false);
+    // El 6 cae más allá de hoy + 5: solo el texto, sin botón; y sin «Reservar otra clase» (`reservaFuera`).
+    expect(vacio(conReglas(5), HOY)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el domingo 6.', icono: 'cal', accion: null });
+    expect(reservaFuera(conReglas(5), HOY)).toBe(true);
+    // Sin pausa o sin reglas, nunca «fuera».
+    expect(reservaFuera({ ...mis({}), reglas: { abreDias: 0 } }, HOY)).toBe(false);
+    expect(reservaFuera(mis({ paquetes: [paq({ pausa: enPausa })] }), HOY)).toBe(false);
     // Sin pausa, siempre en hoy.
     expect(vacio({ ...mis({}), reglas: { abreDias: 7 } }, HOY).accion).toEqual({ label: 'Ver el horario', href: '/' });
   });

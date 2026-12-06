@@ -12,7 +12,7 @@ import { ET } from '@/components/alumna/et';
 import { AppColumns } from '@/components/alumna/shell';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase, MisClases } from '@/lib/alumna/mis-clases';
-import { notaCambia, paquetesVista, vacio } from '@/lib/alumna/mis-clases-vista';
+import { notaCambia, paquetesVista, reservaFuera, vacio } from '@/lib/alumna/mis-clases-vista';
 import { cn } from '@/lib/utils';
 import { CancelarVentana } from './cancelar';
 import { CaminoLinea } from './camino-linea';
@@ -59,8 +59,9 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
   const sin = vacio(mis, today);
   const h = mis.reglas.cancelarHoras;
   const [primera, ...resto] = mis.proximas;
-  // En pausa también: ya puede reservar los días de después (decidido por el usuario el 2026-12-05).
-  const reservar = !mis.sinPaquete;
+  // En pausa también: ya puede reservar los días de después (decidido por el usuario el 2026-12-05); salvo que el día en
+  // que vuelve a poder reservar caiga más allá de los días abiertos del horario (I2, opción a, 2026-12-05).
+  const reservar = !mis.sinPaquete && !reservaFuera(mis, today);
   const camino = (
     <CaminoLinea tomadas={mis.camino.tomadas} siguiente={mis.camino.siguiente} faltan={mis.camino.faltan} metas={mis.camino.metas.map((m) => m.n)} />
   );
