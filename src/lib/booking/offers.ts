@@ -1,11 +1,11 @@
 import { and, eq, gt, inArray, lte, ne } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { classSession, reformer, student, waitlistEntry } from '@/db/schema';
+import { classSession, reformer, student, studentNotification, waitlistEntry } from '@/db/schema';
 import { isUuid } from '@/lib/validation';
 import { chooseReformer, classLabel, freeReformers, inBookingTx, loadPackages, lockClass, notifyStudent, usedThatDay, type ClassRow } from './core';
 import { bookingWindow, modoEspera, pickPackageAfterHolds } from './decide';
 import { fechasEnFila } from './fila';
-import { notices, type ClassLabel } from './notices';
+import { notices, tiempoKey, type ClassLabel } from './notices';
 import { getBookingRules, type BookingRules } from './rules';
 import { studioDate } from './time';
 
@@ -178,8 +178,27 @@ export async function reformerForStudent(tx: Tx, classId: string, studentId: str
 /**
  * La alumna ya tiene lugar en la clase por otro camino: sale de su fila.
  * Devuelve el reformer que tenía apartado (o null): si no es el que reservó, ese lugar queda libre para la fila.
+ * Si en esta misma operación se le venció la oferta de esa clase (`book` y `moveBooking` vencen las ofertas pasadas
+ * antes de que pase el reloj, con su misma hora), se borra el «Se acabó el tiempo» que eso dejó: el lugar ya es suyo y
+ * en la campana quedaría junto a «Reserva confirmada» (caso de Fable del 2e-avisos). El de una oferta que venció antes
+ * (el reloj, otra operación) se queda: ese sí le pasó.
  */
 export async function closeOwnEntries(tx: Tx, studentId: string, classId: string, now: Date): Promise<string | null> {
+  const justExpired = await tx
+    .select({ id: waitlistEntry.id })
+    .from(waitlistEntry)
+    .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'vencida'), eq(waitlistEntry.updatedAt, now)));
+  if (justExpired.length > 0) {
+    await tx.delete(studentNotification).where(
+      and(
+        eq(studentNotification.studentId, studentId),
+        inArray(
+          studentNotification.dedupeKey,
+          justExpired.map((e) => tiempoKey(e.id)),
+        ),
+      ),
+    );
+  }
   const mine = await tx
     .select({ id: waitlistEntry.id, status: waitlistEntry.status, reformerId: waitlistEntry.reformerId })
     .from(waitlistEntry)

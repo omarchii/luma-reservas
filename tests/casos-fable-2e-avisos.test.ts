@@ -11,7 +11,7 @@ import type { PushSender } from '@/lib/avisos/push';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
-import { sendReminders } from '@/lib/booking/clock';
+import { expireOffers, sendReminders } from '@/lib/booking/clock';
 import { notifyStudent } from '@/lib/booking/core';
 import { moveBooking } from '@/lib/booking/move';
 import { notices } from '@/lib/booking/notices';
@@ -188,12 +188,47 @@ describe('servidor: la lista de espera, de la operación al aviso', () => {
 
   // Arreglado el 2026-12-05: dos segundos después de reservar le llegaba al celular «Se acabó el tiempo · Lun 23 nov ·
   // 6:00 PM con Gaby», de la misma clase que acababa de reservar. `deliverableUntil` solo miraba que la clase siguiera
-  // programada; ahora, si ella tiene una reserva en pie en esa clase, el aviso ya no sirve y queda «vencido».
+  // programada; ahora, si ella tiene una reserva en pie en esa clase, el aviso ya no sirve y queda «vencido» (eso lo
+  // prueba `avisos-vigencia`). Aquí, además, la reserva borra el aviso (el caso que sigue).
   it('«Se acabó el tiempo» no le llega al celular de una clase que ya reservó', async () => {
     await reservaConLaOfertaRecienVencida();
     await entregar(seg(at(LUN, '10:30'), 42));
     expect(pushes.map((p) => p.title)).not.toContain('Se acabó el tiempo');
-    expect((await delTipo('tiempo_acabado'))[0]).toMatchObject({ pushResult: 'vencido' });
+  });
+
+  // Arreglado el 2026-12-05 (revisión de los arreglos): además del push, «Se acabó el tiempo» quedaba en la campana junto
+  // a «Reserva confirmada». Si la misma operación vence su oferta y le da el lugar, el aviso ya no se queda.
+  it('si la misma reserva vence su oferta y le da el lugar, en la campana solo queda «Reserva confirmada»', async () => {
+    await reservaConLaOfertaRecienVencida();
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
+    const vista = await abrirBandeja(db, sofia, seg(at(LUN, '10:30'), 41));
+    expect(vista.items.map((i) => i.title)).not.toContain('Se acabó el tiempo');
+    expect(vista.items.map((i) => i.title)).toContain('Reserva confirmada');
+  });
+
+  it('lo mismo si se cambia a esa clase desde otra reserva con la oferta recién vencida', async () => {
+    await conAparato(sofia);
+    const otra = await makeClass(db, studio, '2026-11-25', '08:00');
+    const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: otra }, T0900);
+    const { cls } = await conOferta();
+    await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId, toClassId: cls }, seg(at(LUN, '10:30'), 40));
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
+  });
+
+  it('si otra de la fila se queda con el lugar al vencer su oferta, a ella sí le queda «Se acabó el tiempo» (y no reserva)', async () => {
+    const { cls } = await conOferta();
+    const ana = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, T0900);
+    await joinWaitlist(db, alumna(ana), { studentId: ana, classId: cls }, at(LUN, '10:05'));
+    await expect(book(db, alumna(sofia), { studentId: sofia, classId: cls }, seg(at(LUN, '10:30'), 40))).rejects.toThrow();
+    expect(await delTipo('tiempo_acabado')).toHaveLength(1);
+  });
+
+  it('si el reloj ya le venció la oferta y después reserva el lugar libre, «Se acabó el tiempo» se queda: es de otra operación', async () => {
+    const { cls } = await conOferta();
+    await expireOffers(db, at(LUN, '10:31'));
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at(LUN, '10:35'));
+    expect(await delTipo('tiempo_acabado')).toHaveLength(1);
   });
 
   it('si el estudio cancela la clase con su lugar apartado, no le llega «Se acabó el tiempo» y la bandeja ya no cuenta minutos', async () => {
