@@ -12,6 +12,7 @@ import { ET } from '@/components/alumna/et';
 import { AppColumns } from '@/components/alumna/shell';
 import { aTextLink } from '@/components/alumna/text-link';
 import { useDesktop } from '@/components/alumna/use-desktop';
+import type { BandejaVista } from '@/lib/avisos/bandeja';
 import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
 import { cn } from '@/lib/utils';
 
@@ -27,6 +28,8 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
   const { unread } = useAvisos();
   // «N nuevos» sale desde el principio con el número de la campana; luego, el de la respuesta (0 si no se pudo cargar).
   const [nuevos, setNuevos] = useState(unread);
+  // Lo que enseña la bandeja: la campana del título (computadora) conserva su punto mientras diga «N nuevos».
+  const [lista, setLista] = useState<BandejaVista | null>(null);
   const conBandeja = vista === 'bandeja' || desktop === true;
   // Crece desde la ✕ solo si se llegó tocando la campana; al volver con «atrás», al recargar o desde un aviso, entra quieta.
   const crece = useDesdeCampana() && vista === 'bandeja';
@@ -49,11 +52,11 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
             {nuevos ? <p className={cn(ET, 'lg:hidden')}>{cuantosNuevos(nuevos)}</p> : null}
             <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] lg:text-[40px]">Tus avisos</h1>
           </div>
-          <CampanaPc />
+          <CampanaPc pagina={lista} />
         </header>
         {/* `.f2-nn`: 12 px más pegado al título y 8 a la bandeja. */}
         {nuevos ? <p className="-mt-3 -mb-2 hidden text-sm leading-[1.45] text-(--a-txt2) lg:block">{cuantosNuevos(nuevos)}</p> : null}
-        {conBandeja ? <Bandeja marcar onNuevos={setNuevos} /> : null}
+        {conBandeja ? <Bandeja marcar onNuevos={setNuevos} onLista={setLista} /> : null}
         {/* `btn sec w`: de contorno, a lo ancho, con la campana de 16. */}
         <Link href="/cuenta/avisos" className={cn(aButton({ variant: 'outline', block: true }), '[&_svg]:size-4 lg:hidden')}>
           <Bell aria-hidden strokeWidth={1.6} />

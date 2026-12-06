@@ -139,6 +139,13 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('main').getByRole('region', { name: 'Nuevos' })).toBeVisible();
       await foto(page, 'pagina-nuevos');
       await fotoAbajo(page, 'pagina-nuevos-abajo');
+      if (ancho === 'compu') {
+        // La campana del título conserva su punto mientras la página dice «2 nuevos», y su panel enseña lo mismo.
+        await page.getByRole('button', { name: /^Tus avisos/ }).click();
+        await expect(page.getByRole('dialog', { name: 'Tus avisos' }).getByRole('region', { name: 'Nuevos' })).toBeVisible();
+        await foto(page, 'pagina-nuevos-campana-abierta');
+        await page.keyboard.press('Escape');
+      }
       await visit(page, '/avisos');
       await expect(page.getByRole('main').getByRole('region', { name: 'Ya los viste' })).toBeVisible();
       await foto(page, 'pagina-vistos');

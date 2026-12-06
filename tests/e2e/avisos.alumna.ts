@@ -74,6 +74,27 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(main.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
       if (ancho === 'cel') await expect(page.getByRole('button', { name: 'Cerrar tus avisos' })).toBeVisible();
       await revisarAccesibilidad(page);
+      if (ancho === 'compu') {
+        // Como el dibujo (`avpc-a`): abrir la página los dejó vistos, pero mientras diga «2 nuevos» la campana del título
+        // conserva su punto, y su panel enseña lo mismo que la página.
+        const campana = page.getByRole('button', { name: /^Tus avisos/ });
+        await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');
+        await expect(campana.locator('i')).toHaveCount(1);
+        await campana.click();
+        const panel = page.getByRole('dialog', { name: 'Tus avisos' });
+        await expect(panel.getByText('2 nuevos')).toBeVisible();
+        await expect(panel.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
+        await page.keyboard.press('Escape');
+        await expect(panel).toHaveCount(0);
+        await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');
+        await expect(campana.locator('i')).toHaveCount(1);
+        // Al salir de la página (sin recargar), lo del servidor: ya los vio.
+        await main.getByRole('link', { name: 'Cuenta', exact: true }).click();
+        await expect(page).toHaveURL(/\/cuenta$/);
+        const otra = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
+        await expect(otra).toHaveAccessibleName('Tus avisos');
+        await expect(otra.locator('i')).toHaveCount(0);
+      }
       await visit(page, '/avisos');
       await expect(main.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
       // En computadora la campana sigue al final del título; en celular, en su lugar está la ✕.

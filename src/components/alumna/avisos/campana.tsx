@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
 import { aTextLink } from '@/components/alumna/text-link';
+import type { BandejaVista } from '@/lib/avisos/bandeja';
 import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
 import { cn } from '@/lib/utils';
 
@@ -95,13 +96,20 @@ export function CerrarAvisos() {
 /**
  * Computadora: al final del renglón del título; abre la bandeja sin cambiar de página (`campB` y `panelAv` del diseño,
  * `.av-panel.de-fila`). Se cierra con la ✕, con Escape (el foco vuelve a la campana) y al tocar fuera.
+ *
+ * `pagina`: en Tus avisos, la lista que enseña la página. Abrirla los dejó vistos y el servidor ya dice 0, pero mientras
+ * la página diga «N nuevos» la campana conserva su punto (`avpc-a` del dibujo) y su panel enseña la misma lista. Al salir
+ * de la página, esta campana se va con ella y la de la otra página dice lo del servidor. Si llega un aviso estando ahí
+ * (`unread`), manda el servidor: el panel lo pide de nuevo.
  */
-export function CampanaPc({ className }: { className?: string }) {
+export function CampanaPc({ className, pagina }: { className?: string; pagina?: BandejaVista | null }) {
   const { unread } = useAvisos();
   const [abierta, setAbierta] = useState(false);
   const [nuevos, setNuevos] = useState(0);
+  const deLaPagina = pagina && pagina.nuevos > 0 && unread === 0 ? pagina : undefined;
+  const cerrada = deLaPagina ? deLaPagina.nuevos : unread;
   // Cerrada, el número de la campana; abierta, el del panel (arranca con el de la campana y toma el de la respuesta).
-  const n = abierta ? nuevos : unread;
+  const n = abierta ? nuevos : cerrada;
   const panelId = useId();
   const caja = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
@@ -142,7 +150,7 @@ export function CampanaPc({ className }: { className?: string }) {
         onClick={() => {
           // «N nuevos» sale desde el primer momento con el número de la campana y luego toma el de la respuesta: así el
           // título no brinca (hallazgo 21 de la revisión del plan).
-          if (!abierta) setNuevos(unread);
+          if (!abierta) setNuevos(cerrada);
           setAbierta((a) => !a);
         }}
         className={cn(REDONDA, abierta ? 'bg-ink text-background' : 'hover:bg-(--a-sand)')}
@@ -186,7 +194,7 @@ export function CampanaPc({ className }: { className?: string }) {
           </div>
           {/* `.avp-l`: 20 px a los lados y 4 abajo; se desliza si no cabe. */}
           <div className="flex min-h-0 flex-col overflow-y-auto px-5 pb-1">
-            <Bandeja marcar corto onNuevos={setNuevos} />
+            <Bandeja marcar corto onNuevos={setNuevos} inicial={deLaPagina} />
           </div>
           {/* `.avp-p`: la línea fina y la liga con la campana de 18 px. */}
           <div className="border-t border-(--a-hair) px-5 pt-1 pb-2">
