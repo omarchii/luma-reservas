@@ -365,7 +365,6 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
             <Hora time={f.time} className="text-[24px] leading-[1.1]" />
             <span className="text-sm leading-[1.45] text-(--a-txt2)">Con {coach.short}</span>
             <Queda seg={seg} />
-            {o.sinClase ? <SinClaseLinea usa={o.usa} paquetes={o.paquetes} id={id('sin', true)} /> : null}
           </span>
         </div>
         <div className="flex max-w-60 flex-col items-end pr-4">
@@ -379,6 +378,14 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
               </ATextLink>
             )}
           </div>
+          {/* G23 (`mas-2e.css:84-87`): sin clases para ese día, el renglón va bajo los botones, a 8 px, pegado a la derecha y en
+              un solo renglón. Su caja mide 0 de ancho y el texto se sale hacia la izquierda: no ensancha la columna de los
+              botones ni se mete en la del reloj, y el boleto se queda en 142 px. */}
+          {o.sinClase ? (
+            <div className="mt-2 flex w-0 justify-end whitespace-nowrap">
+              <SinClaseLinea usa={o.usa} paquetes={o.paquetes} id={id('sin', true)} className="shrink-0" />
+            </div>
+          ) : null}
           {fallo(true)}
         </div>
         <div className="flex flex-col items-center justify-center gap-0.5 self-stretch border-l border-dashed border-ink/28 bg-(--a-sand)">

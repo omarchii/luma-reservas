@@ -136,10 +136,10 @@ export function SinClaseRenglon({ texto, accion, onAccion }: { texto: string; ac
  * tierra y «Ver paquetes» dentro del texto. «Tomar mi lugar» va apagado y lo apunta con `aria-describedby` (`id`). La
  * usan la ventana (un renglón de su lista, `li`) y la tarjeta de Mis clases (`p`).
  */
-export function SinClaseLinea({ usa, paquetes, id, como = 'p', onVerPaquetes }: { usa: string; paquetes: boolean; id?: string; como?: 'p' | 'li'; onVerPaquetes?: () => void }) {
+export function SinClaseLinea({ usa, paquetes, id, como = 'p', onVerPaquetes, className }: { usa: string; paquetes: boolean; id?: string; como?: 'p' | 'li'; onVerPaquetes?: () => void; className?: string }) {
   const Tag = como;
   return (
-    <Tag id={id} className="flex items-start gap-2.5 text-sm leading-[1.4] text-em">
+    <Tag id={id} className={cn('flex items-start gap-2.5 text-sm leading-[1.4] text-em', className)}>
       <Info aria-hidden className="mt-px size-[18px] shrink-0" strokeWidth={1.6} />
       <span>
         {usa}{' '}
