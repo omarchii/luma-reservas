@@ -77,7 +77,7 @@ Las tareas 1 a 16 están hechas en `reservas-2e-avisos`. El Step 1 de la 15 se h
 **Riesgos aceptados:**
 
 - Si la base falla justo después de mandar un push, al retomar el aviso ese push sale otra vez (llega al menos una vez).
-- El correo puede repetirse si otra vuelta retoma el aviso mientras se está mandando.
+- El correo puede repetirse si otra vuelta retoma el aviso mientras se está mandando, o si la base falla justo después de mandarlo (su resultado se anota junto con el cierre del aviso). Desde `15a1377` es menos probable: con el tiempo límite de Resend (15 s) una vuelta ya no puede quedarse trabada hasta los 10 minutos en que otra la retoma. Un correo que Resend aceptó pero tardó más de 15 s en contestar queda `fallo` y no se reintenta: no se repite.
 
 **Decidido por el usuario (2026-12-02):** si el estudio cancela una clase ya empezada (se permite), «El estudio canceló tu clase» sale igual, por correo y al celular, hasta que termina la clase (antes vencía al inicio). Está en `src/lib/avisos/vigencia.ts` y en la lectura 4.
 
@@ -88,7 +88,7 @@ Las tareas 1 a 16 están hechas en `reservas-2e-avisos`. El Step 1 de la 15 se h
 - ~~**Fable:** las tareas 17 a 19 y el ícono del `badge`.~~ Dibujados (2026-12-02 y 2026-12-04); son las tareas 17 a 20, puestas al día el 2026-12-05.
 - **2f:** tras «Cerrar en todos» o una sesión vencida, el número del ícono se queda viejo en el otro aparato. Además, iPad con Safari se presenta como Mac: `pushState` da `no-disponible` en lugar de `instalar`; hay que detectar `maxTouchPoints > 1`.
 - **2B (el panel):** «a quién no le llegó» con `email_result` y `push_result`. Los avisos de antes de la migración quedan entregados con los dos resultados en NULL: son «de antes de los envíos», no «no le llegó».
-- **Correo:** `resendDriver` (`src/lib/email/drivers.ts`) no tiene tiempo límite. Si se toca, conviene `AbortSignal.timeout(15_000)` o algo parecido.
+- ~~**Correo:** `resendDriver` (`src/lib/email/drivers.ts`) no tiene tiempo límite. Si se toca, conviene `AbortSignal.timeout(15_000)` o algo parecido.~~ Hecho el 2026-12-05 (`15a1377`): corta a los 15 s (`RESEND_TIMEOUT_MS`) y el aviso queda `fallo`, no `enviado`.
 - **Ya venía de antes del 2e:** el código de navegador de `/panel/cuenta` arrastra drizzle y el esquema por `src/lib/accounts/text-size.ts`.
 
 **Antes de subir a `main`:** ver la sección «Antes de subir a `main` (lo hace el usuario)», al final de este plan.
@@ -133,7 +133,11 @@ Las tareas 17, 18 y 20 están hechas en `reservas-2e-avisos`, después de traer 
 - La campana en las hijas de Mis clases (Tu camino, Todas mis clases y Congelar): `e0f4c9a`, con sus pruebas en `ba44157`.
 - Los arreglos de la comparación de Fable: Congelar en computadora con la campana sola arriba en `.pc-top` (`d97cb1a`), el calendario liso en «El estudio canceló tu clase» (`822b65d`) y Tus avisos en celular crece desde la ✕ solo si se llegó tocando la campana (`fb69aa7`).
 - Los casos de Fable (`d1ab211`, `tests/casos-fable-2e-avisos.test.ts`; informe y medición en `research/revisiones/fable-casos-2e-avisos-2026-12-05.md` de luma-docs).
-- Dos arreglos de esos casos: «Tienes hasta **la** 1:15 PM» (`laOLas` pasa a `src/lib/booking/time.ts` y la usan los avisos; `8bfcb5f`) y, con más de 50 sin ver, la bandeja dice el mismo número que la campana (`35bc50f`). Los otros tres errores del servidor (`EMAIL_PROVIDER` mal escrito, «Se acabó el tiempo» después de reservar, la vuelta lenta) esperan al usuario y siguen como `it.fails`.
+- Dos arreglos de esos casos: «Tienes hasta **la** 1:15 PM» (`laOLas` pasa a `src/lib/booking/time.ts` y la usan los avisos; `8bfcb5f`) y, con más de 50 sin ver, la bandeja dice el mismo número que la campana (`35bc50f`). ~~Los otros tres errores del servidor (`EMAIL_PROVIDER` mal escrito, «Se acabó el tiempo» después de reservar, la vuelta lenta) esperan al usuario y siguen como `it.fails`.~~ Arreglados el 2026-12-05 con el OK del usuario (abajo).
+- Los otros tres errores del servidor de esos casos, aprobados por el usuario el 2026-12-05 (sus casos pasan de `it.fails` a `it`; quedan dos `it.fails`, las dos pestañas y «Mar 24», en «Deuda que queda»):
+  - **`EMAIL_PROVIDER` mal escrito** (`d7b44f1`): `driverFromEnv` (`src/lib/email/drivers.ts`) lanza con un valor que no sea `resend` ni `console` («EMAIL_PROVIDER no válido…»), en cualquier ambiente, como `PUBLISH_PROVIDER`; `checkEnv` ya la llama, así que el servidor no arranca. `console` sigue valiendo en producción. Pruebas nuevas en `email.test.ts` y `env-check.test.ts`.
+  - **«Se acabó el tiempo» de una clase que ya reservó** (`60d97b1`): en `src/lib/avisos/vigencia.ts`, `entryClass` trae la alumna y la clase, y el aviso ya no sirve (queda `vencido`) si ella tiene una reserva `reservada` en esa clase. Para quien de verdad perdió el lugar no cambia nada. Prueba nueva en `avisos-vigencia.test.ts`.
+  - **La vuelta lenta** (`15a1377`): en `src/lib/avisos/entrega.ts`, la vigencia de cada aviso y el tiempo de vida de su push se deciden con `nowOf(run)`, la hora de arranque más lo que lleva la vuelta en el reloj inyectado (`deps.clock`); el correo de respaldo se vuelve a mirar contra esa hora justo antes de salir (si el push tardó y mientras tanto venció, queda `vencido`). `claimed_at` y `delivered_at` siguen con la hora de la vuelta. Además, `resendDriver` corta a los 15 s (`AbortSignal.timeout`, `RESEND_TIMEOUT_MS`): el aviso queda `fallo`. Pruebas nuevas en `avisos-entrega.test.ts` (el push sale con el tiempo de vida que le queda; el correo de respaldo no sale si venció mientras salía el push; un correo colgado queda `fallo`) y en `email.test.ts` (el tiempo límite). Las pruebas de `avisos-entrega` usan un reloj quieto por omisión.
 - **Decisiones de Fable:** la campana sí va en cambiar de clase en computadora; en Tu camino va en el renglón del título; en Congelar, en `.pc-top`.
 
 ## Puesta al día contra el 2b (`d275f23`)
