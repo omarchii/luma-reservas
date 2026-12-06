@@ -20,7 +20,8 @@ export const hayEstudio = (c: Contacto) => Boolean(c.whatsapp || c.telefono || c
 export function EstudioColumna({ whatsapp, telefono, donde }: Contacto) {
   return (
     <>
-      {/* `.es-f`: 16:10, radio 24. */}
+      {/* `.es-f`: 16:10, radio 24. Con `<img>`, como la vitrina y `not-found.tsx`: es una sola foto fija de `public/`. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/reservas/estudio-arcos.webp" alt="El salón del estudio, con sus espejos de arco" className="aspect-[16/10] w-full rounded-[24px] object-cover" />
       <div className="flex flex-col gap-2">
         <p className={ET}>El estudio</p>

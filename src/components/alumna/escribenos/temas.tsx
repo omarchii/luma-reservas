@@ -12,15 +12,12 @@ import { cn } from '@/lib/utils';
 /** El ícono de cada tema (`temasEsc` del dibujo: capas, cambio, cruz e info), con los de la app para lo mismo. */
 const ICONO: Record<TopicId, LucideIcon> = { paquete: Layers, clase: ArrowLeftRight, salud: Cross, otra: Info };
 
-/** Lo que el tema necesita en el navegador: el mensaje y las ligas ya armados en el servidor. */
-export type TemaVista = Pick<Topic, 'id' | 'title' | 'detail' | 'message' | 'whatsappUrl' | 'hints'>;
-
 /**
  * Los temas de Escríbenos (`temasH` de mas-comp.js, con los íconos en tierra de la tercera vuelta): tarjetas blancas
  * que se abren en su lugar, una a la vez (`S.ui.tema`). Dentro: «Quizá ya está aquí» con sus ligas (si hay), el mensaje
  * ya empezado y «Escribir por WhatsApp» (sin WhatsApp en Datos del estudio, ni el mensaje ni el botón).
  */
-export function TemasEscribenos({ temas }: { temas: TemaVista[] }) {
+export function TemasEscribenos({ temas }: { temas: Topic[] }) {
   const [abierto, setAbierto] = useState<TopicId | null>(null);
   const base = useId();
   return (
@@ -32,10 +29,34 @@ export function TemasEscribenos({ temas }: { temas: TemaVista[] }) {
   );
 }
 
-function Tema({ tema, id, abierto, alternar }: { tema: TemaVista; id: string; abierto: boolean; alternar: () => void }) {
+/** El ícono en tierra y el título con su detalle (`.cf-i` y `.cf-x`): lo mismo en el renglón que se abre y en el que no. */
+function Cabeza({ tema }: { tema: Topic }) {
   const Icono = ICONO[tema.id];
+  return (
+    <>
+      <span aria-hidden className="grid w-6 shrink-0 place-items-center text-em">
+        <Icono className="size-5" strokeWidth={1.6} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-px">
+        <span>{tema.title}</span>
+        {/* El dibujo corta el detalle con «…»; aquí se parte en dos renglones si no cabe (DESIGN_RULES §6: antes que cortar). */}
+        <span className="text-sm leading-[1.45] text-(--a-txt2)">{tema.detail}</span>
+      </span>
+    </>
+  );
+}
+
+function Tema({ tema, id, abierto, alternar }: { tema: Topic; id: string; abierto: boolean; alternar: () => void }) {
   const mensaje = tema.message.trim();
   const hayDentro = tema.hints.length > 0 || tema.whatsappUrl !== null;
+  // Sin nada que abrir (sin ligas y sin WhatsApp en Datos del estudio): el renglón solo, sin botón ni flecha.
+  if (!hayDentro) {
+    return (
+      <div className="flex items-center gap-3.5 rounded-[16px] bg-(--a-card) p-4 font-medium">
+        <Cabeza tema={tema} />
+      </div>
+    );
+  }
   return (
     // `.ac.es-t`: tarjeta blanca de radio 16.
     <div className="rounded-[16px] bg-(--a-card)">
@@ -48,14 +69,7 @@ function Tema({ tema, id, abierto, alternar }: { tema: TemaVista; id: string; ab
         onClick={alternar}
         className="group flex w-full items-center gap-3.5 rounded-[16px] p-4 text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-ink"
       >
-        <span aria-hidden className="grid w-6 shrink-0 place-items-center text-em">
-          <Icono className="size-5" strokeWidth={1.6} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-px">
-          <span>{tema.title}</span>
-          {/* El dibujo corta el detalle con «…»; aquí se parte en dos renglones si no cabe (DESIGN_RULES §6: antes que cortar). */}
-          <span className="text-sm leading-[1.45] text-(--a-txt2)">{tema.detail}</span>
-        </span>
+        <Cabeza tema={tema} />
         {/* `.fxc` del dibujo: el círculo pasa a tierra abierto y al apretarlo; la flecha gira. */}
         <span
           aria-hidden
@@ -78,9 +92,8 @@ function Tema({ tema, id, abierto, alternar }: { tema: TemaVista; id: string; ab
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          {hayDentro ? (
-            // `.es-t .ac-i`: 16 a los lados y abajo, 16 entre partes, 14 px en gris.
-            <div className="flex flex-col gap-4 px-4 pb-4 text-sm leading-[1.625] text-(--a-txt2)">
+          {/* `.es-t .ac-i`: 16 a los lados y abajo, 16 entre partes, 14 px en gris. */}
+          <div className="flex flex-col gap-4 px-4 pb-4 text-sm leading-[1.625] text-(--a-txt2)">
               {tema.hints.length > 0 ? (
                 <div className="flex flex-col">
                   <p className={cn(ET, 'mb-2')}>Quizá ya está aquí</p>
@@ -110,8 +123,7 @@ function Tema({ tema, id, abierto, alternar }: { tema: TemaVista; id: string; ab
                   </a>
                 </div>
               ) : null}
-            </div>
-          ) : null}
+          </div>
         </div>
       </div>
     </div>

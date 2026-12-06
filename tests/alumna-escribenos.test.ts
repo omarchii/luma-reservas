@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { setting, student, studentPackage } from '@/db/schema';
 import { whatsappLink } from '@/lib/alumna/contacto';
-import { TOPICS, loadEscribenos, saldoLinea, topicHints, topicMessage } from '@/lib/alumna/escribenos';
+import { TOPICS, loadEscribenos, saldoHint, saldoLinea, topicHints, topicMessage } from '@/lib/alumna/escribenos';
+import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import { SEED_SETTINGS } from '@/lib/content/seed-data';
@@ -50,7 +51,9 @@ describe('«Quizá ya está aquí»', () => {
   it('salud lleva a Tu salud (dice «En Mis datos», como el dibujo); «Tu paquete» solo si llega su saldo; «Otra cosa» no trae nada', () => {
     expect(topicHints('salud', { cancelarHoras: 6 })).toEqual([{ title: 'Anotarlo tú misma', detail: 'En Mis datos; solo lo ven tu coach y la gerencia', href: '/cuenta/salud' }]);
     expect(topicHints('paquete', { cancelarHoras: 6 })).toEqual([]);
-    expect(topicHints('paquete', { cancelarHoras: 6 }, { paquete: '7 clases te quedan · vence 30 dic' })).toEqual([{ title: 'Tu paquete', detail: '7 clases te quedan · vence 30 dic', href: '/mis-clases' }]);
+    expect(topicHints('paquete', { cancelarHoras: 6 }, { paquete: { detail: 'Vence el 30 de diciembre y te quedan 7', href: '/mis-clases' } })).toEqual([
+      { title: 'Tu paquete', detail: 'Vence el 30 de diciembre y te quedan 7', href: '/mis-clases' },
+    ]);
     expect(topicHints('otra', { cancelarHoras: 6 })).toEqual([]);
   });
 
@@ -60,6 +63,13 @@ describe('«Quizá ya está aquí»', () => {
     expect(saldoLinea({ kind: 'ilimitado', vence: '2026-12-30' })).toBe('Ilimitado, vence el 30 de diciembre');
     expect(saldoLinea({ kind: 'terminado' })).toBe('Ya no te quedan clases');
     expect(saldoLinea({ kind: 'nunca' })).toBeNull();
+  });
+
+  it('«Tu paquete» lleva a Mis clases; terminado, a Paquetes (como Tu cuenta)', () => {
+    expect(saldoHint({ kind: 'clases', quedan: 7, de: 8, vence: '2026-12-30' })?.href).toBe('/mis-clases');
+    expect(saldoHint({ kind: 'ilimitado', vence: '2026-12-30' })?.href).toBe('/mis-clases');
+    expect(saldoHint({ kind: 'terminado' })).toEqual({ detail: 'Ya no te quedan clases', href: '/paquetes' });
+    expect(saldoHint({ kind: 'nunca' })).toBeNull();
   });
 
   it('los cuatro temas, en el orden del diseño', () => {
@@ -98,7 +108,7 @@ describe('loadEscribenos', () => {
     expect(e.donde).toEqual({ lineas: [SEED_SETTINGS.direccion.direccion, 'Cancún'], mapa: SEED_SETTINGS.direccion.enlaceMapa });
     const [paquete, clase] = e.topics;
     // «Tu paquete», con su saldo (una clase ya reservada: le quedan 11).
-    expect(paquete.hints).toEqual([{ title: 'Tu paquete', detail: expect.stringMatching(/^Vence el \d{1,2} de [a-z]+ y te quedan 11$/), href: '/mis-clases' }]);
+    expect(paquete.hints).toEqual([{ title: 'Tu paquete', detail: 'Vence el 30 de diciembre y te quedan 11', href: '/mis-clases' }]);
     expect(paquete.message).toBe('Hola, soy Sofía Martínez. Tengo una duda sobre mi paquete de 12 clases.');
     expect(clase.message).toBe('Hola, soy Sofía Martínez. Necesito ayuda con mi clase de mañana a las 10:00 AM.');
     expect(clase.whatsappUrl).toBe(`https://wa.me/529984078307?text=${encodeURIComponent(clase.message)}`);
@@ -107,6 +117,18 @@ describe('loadEscribenos', () => {
     // Si ya empezó y no ha terminado (va tarde, la razón más común para escribir), el mensaje habla de esa clase.
     const tarde = await loadEscribenos(db, { id, name: 'Sofía', lastName: 'Martínez' }, at('2026-12-01', '10:20'));
     expect(tarde.topics[1].message).toBe('Hola, soy Sofía Martínez. Necesito ayuda con mi clase de hoy a las 10:00 AM.');
+  });
+
+  it('«Tu paquete» con el paquete en pausa: la fecha ya corrida por la pausa y las mismas clases', async () => {
+    const db = await createTestDb();
+    await makeStudio(db);
+    const id = await makeStudent(db);
+    const p = await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+    // En pausa desde hoy, cinco días: sus días no corren y vence cinco días después.
+    const r = await requestFreeze(db, alumna(id), { studentId: id, packageId: p, fromDate: '2026-11-30', toDate: '2026-12-04', reason: 'viaje' }, NOW);
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, NOW);
+    const e = await loadEscribenos(db, { id, name: 'Sofía', lastName: '' }, NOW);
+    expect(e.topics[0].hints).toEqual([{ title: 'Tu paquete', detail: 'Vence el 4 de enero y te quedan 12', href: '/mis-clases' }]);
   });
 
   it('el paquete es el que le sirve hoy: vencido o sin vigencia aún, no se nombra', async () => {

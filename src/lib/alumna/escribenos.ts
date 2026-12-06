@@ -69,13 +69,13 @@ export function topicMessage(id: TopicId, ctx: MessageContext): string {
 }
 
 /**
- * «Quizá ya está aquí». `extra.paquete` es la línea de su saldo (la arma la pantalla con el saldo del 2c); sin ella,
- * «Tu paquete» no sale. **El 3** agrega aquí «Tus recibos».
+ * «Quizá ya está aquí». `extra.paquete` es «Tu paquete» con su saldo (lo arma `loadEscribenos` con `saldoHint`); sin
+ * él, no sale. **El 3** agrega aquí «Tus recibos».
  */
-export function topicHints(id: TopicId, rules: Pick<BookingRules, 'cancelarHoras'>, extra: { paquete?: string } = {}): TopicHint[] {
+export function topicHints(id: TopicId, rules: Pick<BookingRules, 'cancelarHoras'>, extra: { paquete?: Pick<TopicHint, 'detail' | 'href'> } = {}): TopicHint[] {
   switch (id) {
     case 'paquete':
-      return extra.paquete ? [{ title: 'Tu paquete', detail: extra.paquete, href: '/mis-clases' }] : [];
+      return extra.paquete ? [{ title: 'Tu paquete', ...extra.paquete }] : [];
     case 'clase': {
       const h = rules.cancelarHoras;
       const plazo = h === 0 ? 'hasta que empiece la clase' : `hasta ${h} ${h === 1 ? 'hora' : 'horas'} antes`;
@@ -104,6 +104,16 @@ export function saldoLinea(s: Saldo): string | null {
     default:
       return null;
   }
+}
+
+/**
+ * «Tu paquete» entero: su línea y a dónde lleva. Con el paquete terminado lleva a Paquetes, como Tu cuenta (ahí compra
+ * otro); si no, a Mis clases, donde está su paquete. Sin paquete, null.
+ */
+export function saldoHint(s: Saldo): Pick<TopicHint, 'detail' | 'href'> | null {
+  const detail = saldoLinea(s);
+  if (!detail) return null;
+  return { detail, href: s.kind === 'terminado' ? '/paquetes' : '/mis-clases' };
 }
 
 /**
@@ -155,8 +165,8 @@ export async function loadEscribenos(db: DbOrTx, who: { id: string; name: string
       .limit(1),
   ]);
   const ctx: MessageContext = { fullName: `${who.name} ${who.lastName}`.trim(), paquete, clase: clase ?? null, now };
-  const linea = saldoLinea(saldo);
-  const extra = linea ? { paquete: linea } : {};
+  const hint = saldoHint(saldo);
+  const extra = hint ? { paquete: hint } : {};
   const wa = contact.whatsapp;
   const topics = TOPICS.map((t) => {
     const message = topicMessage(t.id, ctx);
