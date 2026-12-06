@@ -82,7 +82,7 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: Class
   // G1: con cuenta, la clase llena se toca y abre su lista (la de su lista también). Las de otra coach no (`dimmed`).
   const conLista = lista && c.state === 'llena' && !dimmed;
   const reservable = ((c.state === 'libre' || c.state === 'ultimo') && !dimmed) || conLista;
-  // La llena sin anotar sigue apagada (foto y hora); la de su lista no (`.cl.e2-mia` y `.pc-f.e2-mia` del dibujo).
+  // La llena sin anotar sigue apagada (la foto, la hora, la coach y su estado; G22); la de su lista no (`.cl.e2-mia` y `.pc-f.e2-mia` del dibujo).
   const apagada = (c.state === 'llena' && !(conLista && c.lista)) || c.state === 'paso' || c.state === 'cerrada';
   const body = (
     <>
