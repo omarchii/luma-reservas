@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
-import { CampanaPc } from '@/components/alumna/avisos/campana';
+import { CampanaPc, useDesdeCampana } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
 import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { ET } from '@/components/alumna/et';
@@ -28,12 +28,14 @@ export function AvisosPagina({ vista, elegir, cabeceraElegir }: { vista: 'bandej
   // «N nuevos» sale desde el principio con el número de la campana; luego, el de la respuesta (0 si no se pudo cargar).
   const [nuevos, setNuevos] = useState(unread);
   const conBandeja = vista === 'bandeja' || desktop === true;
+  // Crece desde la ✕ solo si se llegó tocando la campana; al volver con «atrás», al recargar o desde un aviso, entra quieta.
+  const crece = useDesdeCampana() && vista === 'bandeja';
 
   const bandeja = (
     <div className={cn('flex-col gap-[22px]', vista === 'elegir' ? 'hidden lg:flex' : 'flex')}>
       {vista === 'bandeja' ? <CabeceraCel cerrar /> : null}
-      {/* `.avc-p`: 22 px entre partes en celular; en computadora, los 24 de la columna. En celular crece desde la ✕. */}
-      <div className={cn('flex flex-col gap-[22px] lg:gap-6', vista === 'bandeja' && 'a-avisos-crece')}>
+      {/* `.avc-p`: 22 px entre partes en celular; en computadora, los 24 de la columna. En celular, si se llegó desde la campana, crece desde la ✕. */}
+      <div className={cn('flex flex-col gap-[22px] lg:gap-6', crece && 'a-avisos-crece')}>
         {/* Computadora: `.pc-tit` (el título con la campana al final del renglón). Celular: `.tit` con 6 px. */}
         <header className="flex flex-col gap-1.5 lg:flex-row lg:items-end lg:justify-between lg:gap-4">
           <div className="flex flex-col gap-1.5 lg:gap-2">

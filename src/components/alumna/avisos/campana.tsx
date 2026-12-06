@@ -3,7 +3,7 @@
 import { Bell, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
 import { aTextLink } from '@/components/alumna/text-link';
@@ -23,19 +23,37 @@ const nombre = (n: number) => (n ? `Tus avisos, ${cuantosNuevos(n)}` : 'Tus avis
 /** La ✕ de Tus avisos regresa solo si se llegó desde la campana (dentro de LÜMA); si no, a Reservar. */
 const DESDE_CAMPANA = 'luma-avisos-desde-campana';
 
-/** `sessionStorage` puede fallar (Safari privado viejo, almacenamiento bloqueado): entonces la ✕ lleva a Reservar. */
-function marca(accion: 'poner' | 'leer'): boolean {
+/**
+ * `sessionStorage` puede fallar (Safari privado viejo, almacenamiento bloqueado): entonces la ✕ lleva a Reservar y Tus
+ * avisos no crece. `ver` la mira sin borrarla; `leer` la borra.
+ */
+function marca(accion: 'poner' | 'ver' | 'leer'): boolean {
   try {
     if (accion === 'poner') {
       sessionStorage.setItem(DESDE_CAMPANA, '1');
       return true;
     }
     const hay = sessionStorage.getItem(DESDE_CAMPANA) === '1';
-    if (hay) sessionStorage.removeItem(DESDE_CAMPANA);
+    if (hay && accion === 'leer') sessionStorage.removeItem(DESDE_CAMPANA);
     return hay;
   } catch {
     return false;
   }
+}
+
+const sinCambios = () => () => {};
+
+/**
+ * Celular: si se llegó a Tus avisos tocando la campana (entonces crece desde la ✕, `.av-crece` del dibujo). Se decide
+ * al montar, antes de pintar, y no cambia. Solo mira la marca: la borra `CerrarAvisos` en su efecto, después de
+ * pintar, así que el doble montaje del modo estricto la encuentra las dos veces. Al hidratar (entrada directa o
+ * recarga) siempre es `false`, igual que en el servidor: ahí no hubo campana, y si quedó una marca vieja no se
+ * descuadra la hidratación ni crece tarde.
+ */
+export function useDesdeCampana(): boolean {
+  const enCliente = useSyncExternalStore(sinCambios, () => true, () => false);
+  const [desde] = useState(() => enCliente && marca('ver'));
+  return desde;
 }
 
 /** Celular: la campana de la cabecera lleva a Tus avisos (la bandeja crece desde ella). */

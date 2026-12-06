@@ -97,6 +97,29 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(page).toHaveURL(/\/$/);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       });
+
+      test('crece desde la ✕ solo si se llegó tocando la campana', async ({ page }) => {
+        const crece = page.locator('.a-avisos-crece');
+        // Desde la campana: crece (en `next dev` también con el doble montaje del modo estricto).
+        await visit(page, '/');
+        await page.getByRole('link', { name: /^Tus avisos/ }).click();
+        await expect(page).toHaveURL(/\/avisos$/);
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        await expect(crece).toHaveCount(1);
+        // Al volver con «atrás» desde otra página: entra quieta.
+        await page.getByRole('link', { name: 'Elegir qué me avisan' }).click();
+        await expect(page).toHaveURL(/\/cuenta\/avisos$/);
+        await page.goBack();
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        await expect(crece).toHaveCount(0);
+        // Al recargar y al entrar directo, tampoco.
+        await page.reload();
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        await expect(crece).toHaveCount(0);
+        await visit(page, '/avisos');
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        await expect(crece).toHaveCount(0);
+      });
     });
   }
 }
