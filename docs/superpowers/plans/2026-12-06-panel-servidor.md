@@ -2005,7 +2005,7 @@ Y en `tests/equipo-clases.test.ts`:
 
 **Files:** Create `src/lib/equipo/reservas.ts`; Create `tests/equipo-reservas.test.ts`
 
-- [ ] **Paso 1: pruebas que fallan.**
+- [x] **Paso 1: pruebas que fallan.**
 
 ```ts
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -2059,7 +2059,7 @@ describe('reservar por una alumna', () => {
 });
 ```
 
-- [ ] **Paso 2:** fallan. **Paso 3:** `src/lib/equipo/reservas.ts`:
+- [x] **Paso 2:** fallan. **Paso 3:** `src/lib/equipo/reservas.ts`:
 
 ```ts
 import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
@@ -2109,7 +2109,9 @@ export const cancelarPorAlumna = (db: Db, e: Equipo, input: { studentId: string;
 ```
 
 Confirmado: `unaccent` no está en `drizzle/` ni en `src/`, así que se usa `translate` (arriba). Sumar a la prueba: `expect((await buscarAlumnas(db, recepcion, 'PÉREZ')).map((a) => a.id)).toEqual([ana]);` y que `'%%'` no devuelva a todas (`expect(await buscarAlumnas(db, recepcion, '%%')).toEqual([])`).
-- [ ] **Paso 4:** pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: reservar, cambiar y cancelar por una alumna, y buscarla».
+- [x] **Paso 4:** pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: reservar, cambiar y cancelar por una alumna, y buscarla».
+
+  **Hecho (2026-12-06), con dos cosas que el plan no decía:** (1) `reservarPorAlumna`, `cambiarPorAlumna` y `cancelarPorAlumna` son `async`: como venían, sin permiso lanzaban el error antes de devolver la promesa (la prueba con `rejects` no lo atrapaba); (2) la búsqueda ordena también por `id` para que el límite de 20 sea estable. Sin excepciones para el equipo: tope, saldo, Ilimitado, fila y horas para cancelar son los de la alumna. Pruebas extra: `PÉREZ`, nombre y apellido juntos, `%%` y `__` no traen a todas, menos de 2 letras no busca, solo activas, solo los cinco campos, límite de 20, «a tiempo» que ya es tarde no cancela y sin permiso tampoco cambia ni cancela.
 
 ### Tarea 13: Pausas para el equipo
 
