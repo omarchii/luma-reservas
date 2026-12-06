@@ -80,14 +80,15 @@ export function CerrarAvisos() {
   useEffect(() => {
     if (marca('leer')) desdeCampana.current = true;
   }, []);
-  // `circ camp-x`: carbón de 40 px con la ✕ marfil de 16; al pasar el cursor o al tocarla, tierra (`.fxc button.circ`).
-  // Se ve de 40 y se toca en 44 (el `after`, 2 px más por lado).
+  // La misma ✕ de las páginas hijas (D-32, punto 5, recomendación de Fable del 2026-12-06): blanca de 44 con la sombra
+  // de tarjeta, en el lugar de la campana, y arena al pasar el cursor. Antes, la carbón de 40 del dibujo (`circ camp-x`),
+  // que era el círculo por omisión y no una elección.
   return (
     <button
       type="button"
       aria-label="Cerrar tus avisos"
       onClick={() => (desdeCampana.current ? router.back() : router.push('/'))}
-      className="relative grid size-10 shrink-0 place-items-center rounded-full bg-ink text-background transition-colors duration-300 after:absolute after:-inset-0.5 after:rounded-full after:content-[''] hover:bg-em-photo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:bg-em-photo motion-reduce:transition-none"
+      className={cn(REDONDA, 'hover:bg-(--a-sand)')}
     >
       <X aria-hidden className="size-4" strokeWidth={2} />
     </button>

@@ -4,8 +4,8 @@ import { Marca } from '@/components/alumna/marca';
 import { cn } from '@/lib/utils';
 
 /**
- * `.camp`: 44 px, blanca con la sombra de tarjeta. La usan la campana (`campana.tsx`) y la ✕ de las páginas hijas, que
- * va en su lugar. Vive aquí y no en `campana.tsx` porque aquel es de cliente: una constante que se importa de un módulo
+ * `.camp`: 44 px, blanca con la sombra de tarjeta. La usan la campana (`campana.tsx`), la ✕ de las páginas hijas, que
+ * va en su lugar, y la ✕ de Tus avisos en celular (D-32, punto 5). Vive aquí y no en `campana.tsx` porque aquel es de cliente: una constante que se importa de un módulo
  * `'use client'` desde el servidor no llega como texto.
  */
 export const CIRCULO_CAMPANA =

@@ -143,6 +143,18 @@ for (const [proyecto, ancho] of ANCHOS) {
       test('«Elegir qué me avisan» lleva a elegir; la ✕ sin venir de la campana va a Reservar', async ({ page }) => {
         await visit(page, '/avisos');
         await expect(page.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
+        // La ✕ de Tus avisos es la misma que la de las páginas hijas (D-32, punto 5): mismo lugar, tamaño, fondo y sombra.
+        const forma = (l: import('@playwright/test').Locator) =>
+          l.evaluate((e) => {
+            const r = e.getBoundingClientRect();
+            const s = getComputedStyle(e);
+            return { x: r.x, y: r.y, w: r.width, h: r.height, fondo: s.backgroundColor, sombra: s.boxShadow };
+          });
+        const deAvisos = await forma(page.getByRole('button', { name: 'Cerrar tus avisos' }));
+        expect(deAvisos.w).toBe(44);
+        await visit(page, '/cuenta/avisos');
+        expect(await forma(page.getByRole('link', { name: 'Regresar a Cuenta' }))).toEqual(deAvisos);
+        await visit(page, '/avisos');
         await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
         await expect(page).toHaveURL(/\/$/);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
