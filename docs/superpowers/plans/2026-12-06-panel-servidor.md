@@ -2118,7 +2118,7 @@ Confirmado: `unaccent` no está en `drizzle/` ni en `src/`, así que se usa `tra
 
 **Files:** Create `src/lib/equipo/pausas.ts`; Create `tests/equipo-pausas.test.ts`
 
-- [ ] **Paso 1: pruebas que fallan.** `tests/equipo-pausas.test.ts` (el arreglo es el de `tests/booking-freeze-list.test.ts`: una solicitud en revisión):
+- [x] **Paso 1: pruebas que fallan.** `tests/equipo-pausas.test.ts` (el arreglo es el de `tests/booking-freeze-list.test.ts`: una solicitud en revisión):
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -2176,8 +2176,8 @@ describe('pausas para el equipo', () => {
 ```
 
 (Si `requestFreeze` rechaza la solicitud porque el paquete no ha empezado —«un paquete sin empezar no se congela», 2026-12-05—, hacer antes una reserva como en `booking-freeze-list.test.ts` (`book` en una clase dentro de esas fechas) y anotarlo en el commit. Aceptar ya lo prueban `tests/booking-freeze*.test.ts`; aquí solo cambia quién puede.)
-- [ ] **Paso 2:** `P test tests/equipo-pausas.test.ts` → falla (no existe el módulo).
-- [ ] **Paso 3:** `src/lib/equipo/pausas.ts`:
+- [x] **Paso 2:** `P test tests/equipo-pausas.test.ts` → falla (no existe el módulo).
+- [x] **Paso 3:** `src/lib/equipo/pausas.ts`:
 
 ```ts
 import type { Db, DbOrTx } from '@/db';
@@ -2213,7 +2213,9 @@ export async function contestarPausa(db: Db, e: Equipo, input: { requestId: stri
 }
 ```
 
-- [ ] **Paso 4:** `P test tests/equipo-pausas.test.ts tests/booking-freeze-list.test.ts` → pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: pausas para el equipo, con su permiso y nota de hasta 280».
+- [x] **Paso 4:** `P test tests/equipo-pausas.test.ts tests/booking-freeze-list.test.ts` → pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: pausas para el equipo, con su permiso y nota de hasta 280».
+
+  **Hecho (2026-12-06), con una cosa que el plan no decía:** `contestarPausa` pasa los errores de `resolveFreeze` por `paraEquipo` (de la tarea 12), sin cambiar su tipo: con la alumna dada de baja, `lockStudent` decía «No encontramos tu cuenta.» y al equipo le llega «No encontramos a esa alumna.». Los demás textos de `resolveFreeze` ya hablan del paquete o de la solicitud. `requestFreeze` no la rechazó (el paquete de 12 empieza al darse), así que no hizo falta la reserva previa. Pruebas extra: Gerencia (`duena`) acepta y queda quién contestó; alumna dada de baja, solicitud ya contestada e id raro, con la red contra «tu/tus/tienes/te». No toca transacciones ni candados (solo llama a `resolveFreeze`).
 
 ### Tarea 14: Acciones de servidor
 

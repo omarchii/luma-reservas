@@ -1,0 +1,80 @@
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db';
+import { freezeRequest, student } from '@/db/schema';
+import { requestFreeze } from '@/lib/booking/freeze';
+import { grantPackage } from '@/lib/booking/packages';
+import { contarPausas, contestarPausa, listarPausas } from '@/lib/equipo/pausas';
+import { SISTEMA, alumna, at, makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
+
+const NOW = at('2026-11-23', '10:00');
+/** Al equipo no se le habla como a la alumna (como en `equipo-reservas.test.ts`). */
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+let db: Db;
+let sofia: string;
+let requestId: string;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  await makeStudio(db);
+  sofia = await makeStudent(db);
+  const packageId = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+  ({ requestId } = await requestFreeze(db, alumna(sofia), { studentId: sofia, packageId, fromDate: '2026-12-05', toDate: '2026-12-06', reason: 'viaje' }, NOW));
+});
+
+const solicitud = async () => (await db.select().from(freezeRequest).where(eq(freezeRequest.id, requestId)))[0];
+
+describe('pausas para el equipo', () => {
+  it('Recepción lista, cuenta y contesta «No» con nota; queda quién contestó', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    expect((await listarPausas(db, recepcion, NOW)).map((x) => x.id)).toEqual([requestId]);
+    expect(await contarPausas(db, recepcion)).toBe(1);
+    expect(await contestarPausa(db, recepcion, { requestId, accept: false, note: '  Tu paquete vence antes; escríbenos.  ' }, NOW)).toEqual({ status: 'no_aceptada' });
+    expect(await solicitud()).toMatchObject({ status: 'no_aceptada', decidedBy: recepcion.id, teamNote: 'Tu paquete vence antes; escríbenos.' });
+    expect(await contarPausas(db, recepcion)).toBe(0);
+    expect(await listarPausas(db, recepcion, NOW, ['no_aceptada'])).toHaveLength(1);
+  });
+
+  it('Gerencia acepta; queda quién contestó', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    expect(await contestarPausa(db, gerencia, { requestId, accept: true }, NOW)).toEqual({ status: 'aceptada' });
+    expect(await solicitud()).toMatchObject({ status: 'aceptada', decidedBy: gerencia.id });
+  });
+
+  it('la nota del «No» va hasta 280 letras (decisión 13)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await expect(contestarPausa(db, recepcion, { requestId, accept: false, note: 'x'.repeat(281) }, NOW)).rejects.toThrow('Es muy larga. Usa hasta 280 letras.');
+    expect((await solicitud()).status).toBe('en_revision');
+    await contestarPausa(db, recepcion, { requestId, accept: false, note: 'x'.repeat(280) }, NOW);
+    expect((await solicitud()).teamNote).toHaveLength(280);
+  });
+
+  it('la coach no ve, no cuenta ni contesta', async () => {
+    const coach = await makeEquipo(db, 'coach');
+    await expect(listarPausas(db, coach, NOW)).rejects.toThrow('No tienes permiso');
+    await expect(contarPausas(db, coach)).rejects.toThrow('No tienes permiso');
+    await expect(contestarPausa(db, coach, { requestId, accept: false }, NOW)).rejects.toThrow('No tienes permiso');
+    expect((await solicitud()).status).toBe('en_revision');
+  });
+
+  it('los errores del servicio de la alumna le llegan al equipo en tercera persona', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    // `lockStudent` le dice a la alumna «No encontramos tu cuenta.»; al equipo, de ella.
+    await db.update(student).set({ active: false }).where(eq(student.id, sofia));
+    const err = await contestarPausa(db, recepcion, { requestId, accept: false }, NOW).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe('No encontramos a esa alumna.');
+    expect((err as Error).message).not.toMatch(A_LA_ALUMNA);
+    expect((await solicitud()).status).toBe('en_revision');
+
+    // Los demás textos de `resolveFreeze` ya hablan del paquete o la solicitud, no de «tú».
+    await db.update(student).set({ active: true }).where(eq(student.id, sofia));
+    await contestarPausa(db, recepcion, { requestId, accept: false }, NOW);
+    const otra = await contestarPausa(db, recepcion, { requestId, accept: true }, NOW).catch((e: Error) => e);
+    expect((otra as Error).message).toBe('Esa solicitud ya no está en revisión.');
+    const rara = await contestarPausa(db, recepcion, { requestId: 'no-es-uuid', accept: true }, NOW).catch((e: Error) => e);
+    expect((rara as Error).message).toBe('No encontramos esa solicitud.');
+  });
+});
