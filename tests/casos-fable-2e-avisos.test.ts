@@ -186,14 +186,14 @@ describe('servidor: la lista de espera, de la operación al aviso', () => {
     expect(await delTipo('reserva_hecha')).toHaveLength(1);
   });
 
-  // FALLA: dos segundos después de reservar le llega al celular «Se acabó el tiempo · Lun 23 nov · 6:00 PM con Gaby»,
-  // de la misma clase que acaba de reservar (y en la campana queda junto a «Reserva confirmada»). `deliverableUntil`
-  // solo mira que la clase siga programada (`src/lib/avisos/vigencia.ts:77-80`); no mira si ella ya tiene lugar ahí.
-  // Debería quedar «vencido»: ya no sirve decirle que se le acabó el tiempo de una clase que ya es suya.
-  it.fails('FALLA: «Se acabó el tiempo» no le llega al celular de una clase que ya reservó', async () => {
+  // Arreglado el 2026-12-05: dos segundos después de reservar le llegaba al celular «Se acabó el tiempo · Lun 23 nov ·
+  // 6:00 PM con Gaby», de la misma clase que acababa de reservar. `deliverableUntil` solo miraba que la clase siguiera
+  // programada; ahora, si ella tiene una reserva en pie en esa clase, el aviso ya no sirve y queda «vencido».
+  it('«Se acabó el tiempo» no le llega al celular de una clase que ya reservó', async () => {
     await reservaConLaOfertaRecienVencida();
     await entregar(seg(at(LUN, '10:30'), 42));
     expect(pushes.map((p) => p.title)).not.toContain('Se acabó el tiempo');
+    expect((await delTipo('tiempo_acabado'))[0]).toMatchObject({ pushResult: 'vencido' });
   });
 
   it('si el estudio cancela la clase con su lugar apartado, no le llega «Se acabó el tiempo» y la bandeja ya no cuenta minutos', async () => {
