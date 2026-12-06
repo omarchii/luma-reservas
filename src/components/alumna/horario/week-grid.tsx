@@ -113,7 +113,8 @@ function Celda({
           'outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
           // Al pasar el cursor, «Te espera» y «En lista» van en carbón con letra marfil, como las demás que se tocan
           // (`.ln.pc.fxt button.pcw-c:hover`; la de «Te espera» conserva su contorno en tierra).
-          of && 'bg-(--a-card) text-em shadow-[inset_0_0_0_1.5px_var(--em)] lg:font-medium lg:hover:bg-ink lg:hover:text-background',
+          // G27 (`mas-2e.css:58`): en «Te espera» el ícono va a 3 px del texto (no 6), para que la «a» no se corte en la celda.
+          of && 'bg-(--a-card) text-em shadow-[inset_0_0_0_1.5px_var(--em)] lg:gap-[3px] lg:font-medium lg:hover:bg-ink lg:hover:text-background',
           en && 'bg-background text-ink lg:font-medium lg:hover:bg-ink lg:hover:text-background',
           !of && !en && 'bg-background text-ink/65 hover:text-ink lg:bg-transparent lg:hover:bg-background',
           selected && !of && 'lg:bg-(--a-card) lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
