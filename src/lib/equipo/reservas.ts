@@ -2,9 +2,10 @@ import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
 import { student } from '@/db/schema';
 import { book } from '@/lib/booking/book';
-import { cancelBooking } from '@/lib/booking/cancel';
+import { CancelChangedError, cancelBooking } from '@/lib/booking/cancel';
 import { moveBooking } from '@/lib/booking/move';
 import { UserFacingError } from '@/lib/errors';
+import { isUuid } from '@/lib/validation';
 import { SIN_PERMISO, type Equipo } from './acceso';
 
 /**
@@ -49,12 +50,54 @@ export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string) {
     .limit(LIMITE);
 }
 
-export const reservarPorAlumna = async (db: Db, e: Equipo, input: { studentId: string; classId: string; reformerId?: string }, now: Date) =>
-  book(db, puede(e), input, now);
+const NO_ALUMNA = 'No encontramos a esa alumna.';
 
-export const cambiarPorAlumna = async (db: Db, e: Equipo, input: { studentId: string; bookingId: string; toClassId: string; reformerId?: string }, now: Date) =>
-  moveBooking(db, puede(e), input, now);
+/**
+ * Los servicios le hablan a la alumna («No te quedan clases…»); al equipo se le habla de ella. Se cambia solo el texto
+ * y el error sigue siendo del mismo tipo (`NoCreditError` sigue diciendo a la pantalla que ofrezca paquetes).
+ */
+const PARA_EQUIPO: [RegExp, string][] = [
+  [/^No encontramos tu cuenta\.$/, NO_ALUMNA],
+  [/^Ya tienes lugar en esta clase\.$/, 'Ya tiene lugar en esta clase.'],
+  [/^No te quedan clases para este día\.$/, 'No le quedan clases para este día.'],
+  [/^Elige una clase distinta a la que ya tienes\.$/, 'Elige una clase distinta a la que ya tiene.'],
+  [/^(Faltan menos de .+) para tu clase, así que ya no se puede cambiar\.$/, '$1 para su clase, así que ya no se puede cambiar.'],
+  [/^Ese día ya tienes tu clase del Ilimitado\.$/, 'Ese día ya tiene su clase del Ilimitado.'],
+  [/^Ese día ya tienes tus (\d+) clases del Ilimitado\.$/, 'Ese día ya tiene sus $1 clases del Ilimitado.'],
+  [/^Esa clase queda fuera de tu paquete(.*)$/, 'Esa clase queda fuera de su paquete$1'],
+  [/^Esa clase queda fuera de tus paquetes(.*)$/, 'Esa clase queda fuera de sus paquetes$1'],
+];
+const TARDE = 'Ya es tarde: si la cancelas, la clase sí se usa de su paquete.';
+
+/** El texto que ve el equipo para un error de los servicios de reservas (los demás no hablan de «tú»). */
+export function paraEquipo(message: string): string {
+  for (const [re, to] of PARA_EQUIPO) if (re.test(message)) return message.replace(re, to);
+  return message;
+}
+
+async function porElEquipo<T>(studentId: string, fn: () => Promise<T>): Promise<T> {
+  if (!isUuid(studentId)) throw new UserFacingError(NO_ALUMNA);
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof CancelChangedError) err.message = TARDE;
+    else if (err instanceof UserFacingError) err.message = paraEquipo(err.message);
+    throw err;
+  }
+}
+
+export async function reservarPorAlumna(db: Db, e: Equipo, input: { studentId: string; classId: string; reformerId?: string }, now: Date) {
+  const actor = puede(e);
+  return porElEquipo(input.studentId, () => book(db, actor, input, now));
+}
+
+export async function cambiarPorAlumna(db: Db, e: Equipo, input: { studentId: string; bookingId: string; toClassId: string; reformerId?: string }, now: Date) {
+  const actor = puede(e);
+  return porElEquipo(input.studentId, () => moveBooking(db, actor, input, now));
+}
 
 /** El equipo dice en `expected` lo que le enseñó la pantalla: si fue «a tiempo» y ya es tarde, no cancela (`CancelChangedError`). */
-export const cancelarPorAlumna = async (db: Db, e: Equipo, input: { studentId: string; bookingId: string; expected: 'a_tiempo' | 'tarde' }, now: Date) =>
-  cancelBooking(db, puede(e), input, now);
+export async function cancelarPorAlumna(db: Db, e: Equipo, input: { studentId: string; bookingId: string; expected: 'a_tiempo' | 'tarde' }, now: Date) {
+  const actor = puede(e);
+  return porElEquipo(input.studentId, () => cancelBooking(db, actor, input, now));
+}

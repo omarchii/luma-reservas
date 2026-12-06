@@ -2112,6 +2112,7 @@ Confirmado: `unaccent` no está en `drizzle/` ni en `src/`, así que se usa `tra
 - [x] **Paso 4:** pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: reservar, cambiar y cancelar por una alumna, y buscarla».
 
   **Hecho (2026-12-06), con dos cosas que el plan no decía:** (1) `reservarPorAlumna`, `cambiarPorAlumna` y `cancelarPorAlumna` son `async`: como venían, sin permiso lanzaban el error antes de devolver la promesa (la prueba con `rejects` no lo atrapaba); (2) la búsqueda ordena también por `id` para que el límite de 20 sea estable. Sin excepciones para el equipo: tope, saldo, Ilimitado, fila y horas para cancelar son los de la alumna. Pruebas extra: `PÉREZ`, nombre y apellido juntos, `%%` y `__` no traen a todas, menos de 2 letras no busca, solo activas, solo los cinco campos, límite de 20, «a tiempo» que ya es tarde no cancela y sin permiso tampoco cambia ni cancela.
+**Con la revisión (2026-12-06):** un `studentId` que no es uuid no llega al servicio («No encontramos a esa alumna.»), y los errores de los servicios que le hablan a la alumna se le dicen al equipo en tercera persona (`paraEquipo`: una tabla pequeña de textos, más `CancelChangedError` por tipo → «Ya es tarde: si la cancelas, la clase sí se usa de su paquete.»); el error sigue siendo del mismo tipo y los textos de la alumna no cambian. Pruebas: reserva de otra alumna al cancelar y cambiar, alumna inactiva, id raro, «tarde» cuando aún es a tiempo, búsqueda por correo y «pena» → «Peña», y los mensajes traducidos.
 
 ### Tarea 13: Pausas para el equipo
 
