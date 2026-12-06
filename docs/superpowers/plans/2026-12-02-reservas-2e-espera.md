@@ -4415,7 +4415,7 @@ for (const [proyecto, ancho] of ANCHOS) {
 
 ## Casos de Fable y lo que se decidió (2026-12-05)
 
-Fable (agente aparte, high) escribió 56 casos para romper la lista y sus avisos (`dd78286` a `d59afd8`; informe en `luma-docs`, `researchevisionesable-casos-2e-espera-2026-12-05.md`). Nada de dinero. Lo que decidió el usuario ese día, arreglado con Opus:
+Fable (agente aparte, high) escribió 56 casos para romper la lista y sus avisos (`dd78286` a `d59afd8`; informe en `luma-docs`, `research\revisiones\fable-casos-2e-espera-2026-12-05.md`). Nada de dinero. Lo que decidió el usuario ese día, arreglado con Opus:
 
 - **ROMPE 1, opción b: la oferta no pasa del cierre de la reserva.** `finOferta` (`decide.ts`) corta la vigencia en `startsAt − cierraMinutos`; con la reserva ya cerrada (o sin abrir) `offerFreePlaces` no aparta ni avisa, y `acceptOffer` trata el cierre como vencimiento (por si el estudio subió `cierraMinutos` con una oferta en pie). Cambia la lectura 9.2 del 2a y la nota de la lectura 9 de aquí: ya no hay oferta en pie con la reserva cerrada, así que el horario nunca enseña «Reservas cerradas» con un lugar apartado.
 - **ROMPE 2: «hasta la 1:10 PM».** El aviso (`notices.lugarLiberado`) y la ventana (`oferta.tsx`, con `laOLasEtiqueta`) dicen «la» a la 1. De paso, el lector de pantalla del reloj dice «Te queda 1 minuto» (`relojVozFrase`).
@@ -4423,6 +4423,23 @@ Fable (agente aparte, high) escribió 56 casos para romper la lista y sus avisos
 - **DUDAS 2 y 3, sí: un lugar libre que nadie ofreció.** Paso nuevo del reloj, `lugares` (`offerFreePlacesTick`, entre `ofertas` y `filas`): cada clase futura con fila `esperando` y lugar libre se bloquea y pasa por `ofrecerLugaresLibres`. Por turnos aparta como al cancelar; para todas avisa solo a quien de esa fila nunca recibió «Se liberó un lugar» (así la vuelta de cada minuto no repite). Cubre el reformer que vuelve a estar en uso y a quien se saltaron porque no podía y ya puede (soltó, se le venció, canceló, compró o quitó la pausa), a más tardar al minuto.
 
 Casos: los de Fable cambiados a lo decidido (sin `it.fails` ni `it.todo`) y uno nuevo en Postgres real, la vuelta del reloj contra reservar el mismo lugar desde fuera, en los dos órdenes.
+
+**Revisión contra la spec (Opus, agente aparte, 2026-12-05): se puede unir.** Nada de dinero, sin bloqueos mutuos ni avisos repetidos. Arreglado con su caso:
+
+- Hallazgo 1: para todas, la vuelta del reloj solo avisaba a quien *nunca* había recibido «Se liberó un lugar» de esa fila; a la que se saltaron en un aviso posterior no le llegaba. Ahora avisa a quien le falta **el último** aviso de la clase (`faltaUltimoAviso`); los avisos de la vuelta llevan «:r» en la clave y no cuentan como un lugar nuevo (si no, cada vuelta le volvía a avisar a las demás).
+- Hallazgo 3: `expireDueOffers` vence primero las ofertas con su reformer fuera de uso; así el lugar que suelta la de adelante le llega con su turno a la que vuelve a esperar.
+- Hallazgo 5: con la reserva cerrada, `acceptOffer` siempre vence (`expireOffer` con `cerrada`), sin regresarla a esperar: ya nadie le avisaría.
+- Hallazgo 6, en parte: la vuelta lee las reglas una vez, deja fuera las clases con la reserva cerrada o sin abrir, junta lo ocupado en una sola lectura (`takenReformers`) y revisa el aviso antes que `couldTake`.
+- Hallazgo 8: la ruta del informe en este plan.
+
+Quedan, sin arreglar:
+
+- **Antes del control del panel para sacar o volver a poner reformers en uso (hoy nada en `src` lo cambia):**
+  - Hallazgo 2: para todas, un reformer que vuelve no se le anuncia a quien ya tenía el último aviso. El control del panel tiene que llamar `offerFreePlaces` en cada clase futura con lista (para todas avisa a toda la fila, como una cancelación).
+  - Hallazgo 4: una oferta en pie cuyo reformer salió de uso no recibe el lugar libre que aparece mientras tanto; se le aparta a la siguiente. Arreglo: pasar esas ofertas a un reformer libre antes de ofrecer a las que esperan. **Duda para el usuario:** ¿su tiempo sigue igual o empieza de nuevo?
+- Hallazgo 7 (de antes): `couldTake` lee el saldo sin bloquear a la alumna; si en ese instante gasta su última clase, la oferta se desperdicia (al tocar, `sin_clase` y el lugar sigue a la siguiente). Sin cobro doble.
+- Hallazgo 9: «la/las» vive en `notices.ts` (`laOLas` local), `fechas.ts` (`laOLas`) y `laOLasEtiqueta`. Los textos están bien.
+- Si `cierraMinutos` es mayor que `esperaDejaDeOfrecerMinutos`, una oferta hecha justo antes del cierre dura segundos («Se liberó tu lugar» seguido de «Se acabó el tiempo»). Es lo decidido; que el panel lo advierta.
 
 ## Pendientes que deja este paquete
 
