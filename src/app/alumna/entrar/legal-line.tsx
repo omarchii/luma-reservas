@@ -1,7 +1,7 @@
 import { aInlineLink } from '@/components/alumna/text-link';
 import { PRIVACY_URL, TERMS_URL } from '@/lib/alumna/legal';
 
-/** «Al continuar aceptas…», al pie de Entrar. Las ligas abren la web del estudio en otra pestaña (el 2f trae la página propia). */
+/** «Al continuar aceptas…», al pie de Entrar. Las ligas abren Términos y privacidad de la app en otra pestaña, sin cuenta. */
 export function LegalLine() {
   return (
     <p className="text-sm leading-normal text-(--a-txt2)">

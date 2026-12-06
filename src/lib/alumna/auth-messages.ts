@@ -13,6 +13,12 @@ export const GOOGLE_FAILED = 'No pudimos entrar con Google. Intenta de nuevo o u
 /** Debajo de «Escribe tu código» y del código para cambiar el correo: dónde buscarlo si no llega. */
 export const CODE_NOT_ARRIVED = '¿No te llega? Búscalo en Spam o en Promociones.';
 
+/** Mis datos › cambiar el correo: el nuevo es el mismo de hoy. Aquí (y no en email-change.ts, que lee la base) para que la hoja lo use. */
+export const SAME_EMAIL = 'Ese ya es tu correo.';
+
+/** Al confirmar el correo nuevo, otra cuenta ya lo tiene. La hoja lo reconoce por este texto y pone «Escríbenos» junto. */
+export const EMAIL_TAKEN = 'Ese correo ya tiene una cuenta en LÜMA. Si es tuyo, escríbenos y lo vemos.';
+
 /** El código con el que el servidor avisa que la cuenta está en pausa (ALUMNA_AUTH_ERRORS.inactive). */
 export const ACCOUNT_PAUSED_CODE = 'CUENTA_DESACTIVADA';
 

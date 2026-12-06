@@ -5,10 +5,10 @@ import { useState, type FormEvent } from 'react';
 import { AConsent } from '@/components/alumna/consent';
 import { AField, AFieldError, A_AREA } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
-import { aInlineLink } from '@/components/alumna/text-link';
 import { AYesNo } from '@/components/alumna/yes-no';
 import type { Health } from '@/lib/alumna/health';
-import { PRIVACY_URL } from '@/lib/alumna/legal';
+import { displayPhone } from '@/lib/phone';
+import { cn } from '@/lib/utils';
 
 export type ConoceteData = { hasInjury: boolean | null; injury: string; pregnant: boolean | null; emergencyName: string; emergencyPhone: string; consent: boolean };
 
@@ -30,6 +30,8 @@ type Props = {
   /** El texto del permiso, de los textos legales vigentes (lo lee la página en el servidor). */
   consentText: string;
   onSubmit: (data: ConoceteData) => void;
+  /** Para cambiar el aire entre las preguntas: Tu salud lleva 18 px (`.f2-sf` del 2f); Conócete, los 16 de siempre. */
+  className?: string;
 };
 
 /**
@@ -37,13 +39,15 @@ type Props = {
  * «No / Sí» sin nada marcado y su ícono, el contacto de emergencia y la casilla del permiso. Lo escrito aquí nunca
  * se manda a la consola (ver src/lib/alumna/health.ts).
  */
-export function ConoceteForm({ formId, initial, error, consentText, onSubmit }: Props) {
+export function ConoceteForm({ formId, initial, error, consentText, onSubmit, className }: Props) {
   const start = conoceteInicial(initial);
   const [hasInjury, setHasInjury] = useState<boolean | null>(start.hasInjury);
   const [injury, setInjury] = useState(start.injury);
   const [pregnant, setPregnant] = useState<boolean | null>(start.pregnant);
   const [emergencyName, setEmergencyName] = useState(initial?.emergencyName ?? '');
-  const [emergencyPhone, setEmergencyPhone] = useState(initial?.emergencyPhone ?? '');
+  // Como en Mis datos: el de México sin la lada (con «+52» no cabía a 390 px); el de otro país, con la suya. Al guardar,
+  // el servidor lo vuelve a escribir completo («+52 998 310 2244»).
+  const [emergencyPhone, setEmergencyPhone] = useState(initial?.emergencyPhone ? displayPhone(initial.emergencyPhone) : '');
   // El permiso empieza siempre sin marcar, también al actualizar: cada vez que guarda, lo confirma.
   const [consent, setConsent] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -63,7 +67,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit }: 
   const injuryError = missing ? 'Cuéntanos cuál, en pocas palabras.' : errorOf('injury');
   const general = error && !['injury', 'emergencyName', 'emergencyPhone', 'consent'].includes(error.field ?? '') ? error.message : null;
   return (
-    <form id={formId} onSubmit={submit} noValidate className="flex flex-col gap-4">
+    <form id={formId} onSubmit={submit} noValidate className={cn('flex flex-col gap-4', className)}>
       <div className="flex flex-col gap-3">
         <AYesNo id={`${formId}-lesion`} icon={Cross} question="¿Tienes alguna lesión o molestia?" value={hasInjury} onChange={setHasInjury} />
         {hasInjury ? (
@@ -97,10 +101,7 @@ export function ConoceteForm({ formId, initial, error, consentText, onSubmit }: 
         </div>
       </fieldset>
       <AConsent id={`${formId}-permiso`} checked={consent} onChange={setConsent} error={errorOf('consent')}>
-        {consentText}{' '}
-        <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={aInlineLink}>
-          Aviso de privacidad
-        </a>
+        {consentText}
       </AConsent>
       {general ? <ANotice tone="error">{general}</ANotice> : null}
     </form>

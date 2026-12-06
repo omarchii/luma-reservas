@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 
+import { visit } from './helpers';
+
 export { ready, revisarAccesibilidad, visit } from './helpers';
 
 /** La sesión de Sofía, que guarda alumna.setup.ts. */
@@ -118,6 +120,23 @@ export async function aireDelError(error: Locator): Promise<{ arriba: number | n
 }
 
 /**
+ * C4 de la comparación del 2f (`.campo-m` de mas.css): dónde va el ícono de un error. `arriba`, del borde de arriba
+ * del error al del ícono (2: junto al primer renglón, también con dos); `hueco`, del ícono al texto (6); `renglones`.
+ */
+export async function iconoDelError(error: Locator): Promise<{ arriba: number; hueco: number; renglones: number }> {
+  return error.evaluate((p) => {
+    const svg = p.querySelector('svg')!;
+    const icono = svg.getBoundingClientRect();
+    const caja = p.getBoundingClientRect();
+    const texto = document.createRange();
+    texto.setStartAfter(svg);
+    texto.setEnd(p, p.childNodes.length);
+    const renglones = new Set([...texto.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+    return { arriba: Math.round(icono.top - caja.top), hueco: Math.round(texto.getBoundingClientRect().left - icono.right), renglones };
+  });
+}
+
+/**
  * I15: el aire, en px, del borde de abajo de `arriba` al borde de arriba de `abajo`. Para lo que no es un botón junto
  * al error: el renglón de la casilla del permiso, o del error al botón que queda fuera de su grupo.
  */
@@ -126,6 +145,49 @@ export async function aireEntre(arriba: Locator, abajo: Locator): Promise<number
   const b = await abajo.boundingBox();
   if (!a || !b) throw new Error('aireEntre: uno de los dos no se ve');
   return Math.round(b.y - (a.y + a.height));
+}
+
+/** Entra con un correo nuevo y llega a Tus datos. */
+export async function cuentaNueva(page: Page, nombre: string, entrar = '/entrar'): Promise<Locator> {
+  await visit(page, entrar);
+  await pedirCodigo(page, correoDe(page, nombre));
+  await escribirCodigo(page);
+  const hoja = page.getByRole('dialog');
+  await expect(hoja.getByRole('heading', { name: '¿Cómo te llamas?' })).toBeVisible();
+  return hoja;
+}
+
+/** Llena Tus datos y sigue. */
+export async function llenarDatos(hoja: Locator) {
+  await hoja.getByLabel('Nombre', { exact: true }).fill('Renata');
+  await hoja.getByLabel('Apellido').fill('Solís');
+  await hoja.getByLabel('Celular', { exact: true }).fill('9982145530');
+  await hoja.getByLabel('Día').fill('14');
+  await hoja.getByLabel('Mes').selectOption('03');
+  await hoja.getByLabel('Año').fill('1995');
+  await hoja.getByRole('button', { name: 'Continuar' }).click();
+  await expect(hoja.getByRole('heading', { name: 'Cuéntale a tu coach cómo llegas.' })).toBeVisible();
+}
+
+/** Una alumna nueva con sus datos y sin Conócete, ya en la app. Para las pruebas que cambian sus datos (no tocan a Sofía). */
+export async function alumnaLista(page: Page, nombre: string): Promise<string> {
+  const hoja = await cuentaNueva(page, nombre);
+  await llenarDatos(hoja);
+  await hoja.getByRole('button', { name: 'Ahora no, se lo digo a mi coach' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  return correoDe(page, nombre);
+}
+
+/** I10: el aviso de «Listo» de la cuenta, arriba (14 px en celular) y, en computadora, a 6 px y al centro del panel. */
+export async function avisoArriba(page: Page) {
+  const l = await lugarDelAviso(page);
+  expect(l.lado).toBe('arriba');
+  if (esComputadora(page)) {
+    expect(l.top).toBe(6);
+    expect(Math.abs(l.centro - l.panel)).toBeLessThanOrEqual(1);
+  } else {
+    expect(l.top).toBe(14);
+  }
 }
 
 /** Las alumnas del 2d (scripts/e2e-prepare.ts, tareas 12 y 17). Su sesión la guarda mis-clases.alumna.setup.ts. */

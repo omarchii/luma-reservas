@@ -1,7 +1,11 @@
 import QRCode from 'qrcode';
 
-/** Margen claro de 4 módulos alrededor (lo que pide la norma ISO para que las cámaras lo lean). */
-const QUIET = 4;
+/**
+ * Margen claro de 2 módulos alrededor (E1 de la comparación del 2f: el dibujo lleva 1 y el código se veía chico).
+ * La norma pide 4, pero el resto lo da el cuadro claro que lo lleva: el marfil de 14 px en /instalar y el relleno de
+ * la tarjeta en Tu cuenta. La prueba (tests/alumna-qr.test.ts) lo pinta y lo lee con un lector de QR.
+ */
+const QUIET = 2;
 
 /**
  * El código QR de una dirección, como SVG listo para pintarse en el servidor (sin JavaScript en el navegador).
