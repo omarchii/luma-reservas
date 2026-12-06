@@ -40,15 +40,20 @@ function porQueNo(e: Equipo, c: ClaseParaAcceso, a: Acceso, now: Date, rules: Pi
   return SIN_PERMISO;
 }
 
+const CANCELADA = 'El estudio canceló esta clase.';
+
 export async function pasarLista(db: Db, e: Equipo, input: { bookingId: string; mark: Mark }, now: Date) {
   const [row] = isUuid(input.bookingId)
     ? await db.select({ c: classSession }).from(booking).innerJoin(classSession, eq(classSession.id, booking.classId)).where(eq(booking.id, input.bookingId))
     : [];
   const rules = await getBookingRules(db);
   const a = row ? acceso(e, row.c, now, rules) : null;
-  if (row && !a?.ver && e.coachId !== null && e.coachId === row.c.coachId && e.permissions.has('lista.pasar')) throw new UserFacingError(SIN_VER_SUS_CLASES);
+  // Su clase, con «Pasar lista» y sin «Ver sus clases»: le falta ese permiso; si el estudio la canceló, eso primero.
+  if (row && !a?.ver && e.coachId !== null && e.coachId === row.c.coachId && e.permissions.has('lista.pasar')) {
+    throw new UserFacingError(row.c.status !== 'programada' ? CANCELADA : SIN_VER_SUS_CLASES);
+  }
   if (!row || !a?.ver) throw new UserFacingError('No encontramos esa reserva.');
-  if (row.c.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
+  if (row.c.status !== 'programada') throw new UserFacingError(CANCELADA);
   if (!a.pasarLista && !a.corregirLista) throw new UserFacingError(porQueNo(e, row.c, a, now, rules));
   // Con la clase ya bloqueada se vuelve a mirar el acceso: si entre tanto le cambiaron la coach (tarea 11), la de antes
   // ya no marca; si la movieron más tarde, se le dice desde qué hora. Gerencia corrigiendo no depende de la coach.

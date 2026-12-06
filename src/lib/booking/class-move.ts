@@ -120,7 +120,8 @@ async function moverEnTx(
       .select({ id: waitlistEntry.id, studentId: waitlistEntry.studentId })
       .from(waitlistEntry)
       .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
-    for (const w of fila) await notifyStudent(tx, w.studentId, notices.esperaMovida(w.id, cls.id, label, now));
+    // También con la hora real de la base: «Se liberó un lugar» armado antes, con la clase bloqueada, ya no sale (`vigencia.ts`).
+    for (const w of fila) await notifyStudent(tx, w.studentId, notices.esperaMovida(w.id, cls.id, label, now), { horaReal: true });
     // Si se movió más tarde y la reserva vuelve a estar abierta, los lugares libres los ofrece la vuelta del reloj
     // (`ofrecerLugaresLibres`), como siempre.
     await alGuardar?.(tx, cls);

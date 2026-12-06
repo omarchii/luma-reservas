@@ -41,6 +41,12 @@ describe('pasar lista desde el panel', () => {
     await expect(pasarLista(db, otra, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('No encontramos esa reserva.');
   });
 
+  it('12: en su clase cancelada, a esa coach se le dice primero que el estudio la canceló (revisión de los arreglos)', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['lista.pasar'] });
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cls));
+    await expect(pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'))).rejects.toThrow('El estudio canceló esta clase.');
+  });
+
   it('la coach cambia una marca después del cierre, el mismo día: cambia el estado y queda en la bitácora (decisión 14)', async () => {
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     await pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '08:00'));

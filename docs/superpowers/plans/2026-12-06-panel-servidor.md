@@ -2633,6 +2633,11 @@ export async function contestarPausaAction(input: { requestId: string; accept: b
     - **10.** `moveClass` toma un candado por día (`pg_advisory_xact_lock`) antes de la clase; el choque con `class_session_start_idx` dice «A esa hora ya hay otra clase.». Pruebas pg.
     - **12.** Pasar lista: «Solo la coach de la clase pasa lista.» y «Para pasar lista te falta el permiso «Ver sus clases». Pídele acceso a gerencia.».
     - **13.** Aceptar una pausa devuelve cuántas regresaron de verdad. **14.** Regresar una clase a su hora limpia `moved_from`. **15.** La misma marca no se reescribe ni va a la bitácora. **16.** «Podrás pasar lista desde las 7:30 AM / mañana a las … / el mié 25 nov a las …». **17.** El carácter nulo es «Revisa los datos.»; el registro de errores no lleva los parámetros de la consulta. **18.** Textos de los permisos al día (salud propia con ventana, salud de todas de cualquier fecha, la coach escribe la nota en las suyas; con 1 y 5, cancelar el mismo día y cambiar la coach hasta que termina). **21.** Una regla guardada rota toma solo su valor de arranque. **22c.** Prueba añadida.
+  - **Confirmado por el usuario (2026-12-06), sin cambios:** lo que el equipo reserva o cambia por ella sale solo en la bandeja, sin correo; la bitácora lleva el nombre de la alumna.
+  - **Revisión de los arreglos (Opus, aparte): se puede unir; tres menores, arreglados con su prueba.**
+    - El registro de errores usa `errorSummary` (`alumna/safe-log.ts`): solo el tipo y el código de Postgres, y de un error de Drizzle su SQL sin parámetros. Ya no el mensaje (Postgres pone el valor dentro: «invalid input syntax for type uuid: "…"») ni `String(e)` de algo que no es un `Error`.
+    - «Se liberó un lugar» contra el movimiento de la clase, con horas de la base: él y «Cambió la hora de la clase» de la fila se escriben con la clase bloqueada y `clock_timestamp()`, y `vigencia.ts` compara sus `created_at` (como `movidaDespues`). `moved_at` sigue siendo el `now` del servicio, así las claves `movida:<reserva>:<ms>`, `espera-movida:<fila>:<ms>` y `coach:<reserva>:<ms>` siguen coincidiendo con él.
+    - Prueba del caso 1 con Ilimitado (el día queda libre y reserva otra esa noche). En su clase cancelada, a la coach sin «Ver sus clases» se le dice primero «El estudio canceló esta clase.».
 
 ## Avance de la ejecución (2026-12-06)
 

@@ -35,6 +35,7 @@ describe('toActionError no manda al registro los parámetros de la consulta (cas
       const pg = Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), { code: '22021' });
       const drizzle = Object.assign(new Error('Failed query: update "class_session" set "staff_note" = $1\nparams: Ana embarazada,cuidar abdomen'), {
         name: 'DrizzleQueryError',
+        query: 'update "class_session" set "staff_note" = $1',
         params: ['Ana embarazada', 'cuidar abdomen'],
         cause: pg,
       });
@@ -43,7 +44,26 @@ describe('toActionError no manda al registro los parámetros de la consulta (cas
       expect(logged).not.toContain('embarazada');
       expect(logged).toContain('DrizzleQueryError');
       expect(logged).toContain('22021');
-      expect(logged).toContain('Failed query: update');
+      // El SQL de Drizzle sí, sin sus parámetros: sus valores van como $1.
+      expect(logged).toContain('update \\"class_session\\" set \\"staff_note\\" = $1');
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('ni el valor que Postgres pone en su mensaje ni lo que lanza algo que no es un Error (revisión de los arreglos)', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const pg = Object.assign(new Error('invalid input syntax for type uuid: "Ana Pérez 998 123 4567"'), { code: '22P02' });
+      toActionError(Object.assign(new Error('Failed query: select 1'), { name: 'DrizzleQueryError', query: 'select 1', cause: pg }));
+      toActionError('Rodilla operada, Ana Pérez');
+      toActionError({ message: 'embarazada', name: 'raro' });
+      const logged = JSON.stringify(log.mock.calls);
+      expect(logged).not.toContain('Ana');
+      expect(logged).not.toContain('Rodilla');
+      expect(logged).not.toContain('embarazada');
+      expect(logged).toContain('22P02');
+      expect(logged).toContain('string');
     } finally {
       log.mockRestore();
     }

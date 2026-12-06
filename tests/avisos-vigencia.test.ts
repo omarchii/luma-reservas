@@ -4,7 +4,10 @@ import type { Db } from '@/db';
 import { booking, classSession, setting, studentNotification, waitlistEntry } from '@/db/schema';
 import { MAX_AGE_MS, deliverableUntil } from '@/lib/avisos/vigencia';
 import { book } from '@/lib/booking/book';
+import { moveClass } from '@/lib/booking/class-move';
+import { notifyStudent } from '@/lib/booking/core';
 import { moveBooking } from '@/lib/booking/move';
+import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
@@ -186,18 +189,29 @@ describe('la lista de espera', () => {
     expect(await deliverableUntil(db, aviso('lugar_para_todas', key), at('2026-11-23', '17:45'))).toBeNull();
   });
 
-  it('«Se liberó un lugar» (para todas) armado antes de que el estudio moviera la clase no sale; el de después, sí (casos de Fable del panel, 9)', async () => {
+  it('«Se liberó un lugar» (para todas) armado antes de que el estudio moviera la clase no sale; el de después, sí, aunque las horas del servidor vengan al revés (casos de Fable del panel, 9, y su revisión)', async () => {
     const cls = await makeClass(db, studio, '2026-11-23', '18:00');
     await fillClass(db, cls, NOW);
     const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
-    const antes = `todas:${entryId}:${NOW.getTime()}`;
-    const movida = new Date(NOW.getTime() + 60_000);
-    await db.update(classSession).set({ startsAt: at('2026-11-23', '19:00'), movedAt: movida, movedFrom: at('2026-11-23', '18:00') }).where(eq(classSession.id, cls));
-    expect(await deliverableUntil(db, aviso('lugar_para_todas', antes), NOW)).toBeNull();
-    expect(await deliverableUntil(db, aviso('lugar_para_todas', `${antes}:r`), NOW)).toBeNull();
-    const despues = `todas:${entryId}:${movida.getTime() + 1000}`;
-    expect(await deliverableUntil(db, aviso('lugar_para_todas', despues), NOW)).toEqual(at('2026-11-23', '19:00'));
-    expect(await deliverableUntil(db, aviso('lugar_para_todas', `${despues}:r`), NOW)).toEqual(at('2026-11-23', '19:00'));
+    const label = { when: 'Lun 23 nov · 6:00 PM', time: '6:00 PM', coach: 'Gaby' };
+    // Armado con la clase bloqueada y con un `now` del servidor más tarde que el del movimiento que va después.
+    await db.transaction(async (tx) => {
+      await notifyStudent(tx, sofia, notices.lugarParaTodas(entryId, cls, label, at('2026-11-23', '10:05')), { horaReal: true });
+      await notifyStudent(tx, sofia, notices.lugarParaTodas(entryId, cls, label, at('2026-11-23', '10:05'), true), { horaReal: true });
+    });
+    await moveClass(db, SISTEMA, { classId: cls, time: '19:00' }, NOW);
+    // Y uno armado después, con un `now` del servidor más temprano que los de antes.
+    await db.transaction(async (tx) => {
+      await notifyStudent(tx, sofia, notices.lugarParaTodas(entryId, cls, label, at('2026-11-23', '10:01')), { horaReal: true });
+    });
+    const rows = await db.select().from(studentNotification).where(and(eq(studentNotification.studentId, sofia), eq(studentNotification.kind, 'lugar_para_todas')));
+    const de = (key: string) => rows.find((r) => r.dedupeKey === key)!;
+    expect(await deliverableUntil(db, de(`todas:${entryId}:${at('2026-11-23', '10:05').getTime()}`), NOW)).toBeNull();
+    expect(await deliverableUntil(db, de(`todas:${entryId}:${at('2026-11-23', '10:05').getTime()}:r`), NOW)).toBeNull();
+    expect(await deliverableUntil(db, de(`todas:${entryId}:${at('2026-11-23', '10:01').getTime()}`), NOW)).toEqual(at('2026-11-23', '19:00'));
+    // «Cambió la hora de la clase» de la fila sigue siendo del último movimiento: su clave coincide con `moved_at`.
+    const [movida] = await db.select().from(studentNotification).where(and(eq(studentNotification.studentId, sofia), eq(studentNotification.kind, 'espera_movida')));
+    expect(await deliverableUntil(db, movida, NOW)).toEqual(at('2026-11-23', '19:00'));
   });
 });
 

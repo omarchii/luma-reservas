@@ -74,11 +74,23 @@ async function movidaDespues(db: DbOrTx, n: Notice, studentId: string) {
   return despues !== undefined;
 }
 
+/** «Se liberó un lugar» armado antes de «Cambió la hora de la clase» de esa fila: las dos horas de la base. */
+async function esperaMovidaDespues(db: DbOrTx, n: Notice, studentId: string) {
+  const [, ref] = n.dedupeKey.split(':');
+  const [despues] = await db
+    .select({ id: studentNotification.id })
+    .from(studentNotification)
+    .where(and(eq(studentNotification.studentId, studentId), like(studentNotification.dedupeKey, `espera-movida:${ref}:%`), gt(studentNotification.createdAt, n.createdAt)))
+    .limit(1);
+  return despues !== undefined;
+}
+
 async function entryClass(db: DbOrTx, id: string | undefined) {
   if (!isUuid(id)) return null;
   const [row] = await db
     .select({
       status: waitlistEntry.status,
+      studentId: waitlistEntry.studentId,
       offeredAt: waitlistEntry.offeredAt,
       offerExpiresAt: waitlistEntry.offerExpiresAt,
       startsAt: classSession.startsAt,
@@ -173,11 +185,9 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       // antes de la clase (2e-espera, lectura 17).
       const e = await entryClass(db, ref);
       // Armado antes de que el estudio moviera la clase, diría la hora de antes (casos de Fable del panel, 9): no sale.
-      // «Cambió la hora de la clase» ya le llega a la fila. La clave lleva la hora en que se armó (`todas:<fila>:<ms>`,
-      // el `now` del servicio), en la misma escala que `moved_at`, como «Cambió tu coach».
-      const armado = horaDeLaClave(n.dedupeKey);
-      const viejo = e?.movedAt != null && Number.isFinite(armado) && e.movedAt.getTime() > armado;
-      if (!e || e.status !== 'esperando' || e.classStatus !== 'programada' || viejo) {
+      // «Cambió la hora de la clase» ya le llega a la fila. Los dos se escriben con la clase bloqueada y con la hora real
+      // de la base (`clock_timestamp()`): se compara su `created_at`, como `movidaDespues`, y no la hora de cada servidor.
+      if (!e || e.status !== 'esperando' || e.classStatus !== 'programada' || (e.movedAt !== null && (await esperaMovidaDespues(db, n, e.studentId)))) {
         until = null;
         break;
       }

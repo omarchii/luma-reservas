@@ -1,3 +1,4 @@
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { CONCURRENT_CHANGE, ConflictError, UserFacingError, isConcurrencyFailure, type ErrorCode } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { requireMember, requirePanelSession, type Member } from '@/lib/session';
@@ -6,23 +7,14 @@ import { assertWritable } from '@/lib/view-as';
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string; code?: ErrorCode; conflictKeys?: string[] };
 
 /**
- * Lo que se anota de un error: el nombre, el código y el mensaje de cada error de la cadena (`cause`), sin los parámetros
- * de la consulta (casos de Fable del panel, 17). Drizzle pone en el mensaje y en `params` los valores que mandó, y ahí
- * pueden ir el texto de una nota o algo de salud: nunca van al registro del servidor.
+ * Lo que se anota de un error (casos de Fable del panel, 17, y su revisión): lo de `errorSummary` (el tipo y el código
+ * de Postgres, nunca un mensaje: Postgres pone el valor en el suyo, «invalid input syntax for type uuid: "…"») y, de un
+ * error de Drizzle, su SQL sin los parámetros (los valores van como $1). Ni el mensaje ni `params`: ahí pueden ir el
+ * texto de una nota o algo de salud, y nunca van al registro del servidor.
  */
-export function errorParaElRegistro(err: unknown) {
-  const out: { name?: string; code?: string; message?: string }[] = [];
-  let e: unknown = err;
-  for (let i = 0; e && i < 4; i++) {
-    const x = e as { name?: unknown; code?: unknown; message?: unknown; cause?: unknown };
-    out.push({
-      name: typeof x.name === 'string' ? x.name : undefined,
-      code: typeof x.code === 'string' ? x.code : undefined,
-      message: typeof x.message === 'string' ? x.message.split('\nparams:')[0] : String(e),
-    });
-    e = x.cause;
-  }
-  return out;
+export function errorParaElRegistro(err: unknown): { error: string; sql?: string } {
+  const query = err instanceof Error && err.name === 'DrizzleQueryError' ? (err as { query?: unknown }).query : undefined;
+  return { error: errorSummary(err), ...(typeof query === 'string' ? { sql: query.slice(0, 500) } : {}) };
 }
 
 /** Traduce un error a lo que ve la persona. Lo que no es para mostrar se anota en el servidor (sin los parámetros). */
