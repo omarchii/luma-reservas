@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { POCO_TIEMPO, relojTexto, relojVozFrase } from '@/lib/alumna/espera-textos';
+import { POCO_TIEMPO, RELOJ_LARGO, relojTexto, relojVozFrase } from '@/lib/alumna/espera-textos';
 import { cn } from '@/lib/utils';
 
 /**
@@ -33,6 +33,7 @@ export function useHoraServidor(ahora: string, activo = true): number {
 export function Reloj({ seg, total }: { seg: number; total: number }) {
   const poco = seg <= POCO_TIEMPO;
   const parte = total > 0 ? Math.min(1, seg / total) : 0;
+  const largo = seg >= RELOJ_LARGO;
   return (
     <span role="timer" aria-label={relojVozFrase(seg)} className="relative grid size-[148px] shrink-0 place-items-center rounded-full bg-(--a-card) shadow-[0_8px_28px_rgb(178_102_90/0.14),0_0_0_1px_rgb(44_44_44/0.05)]">
       <svg viewBox="0 0 104 104" aria-hidden className="absolute inset-[10px] size-[calc(100%-20px)]">
@@ -50,10 +51,10 @@ export function Reloj({ seg, total }: { seg: number; total: number }) {
         />
       </svg>
       <span aria-hidden className="relative flex flex-col items-center leading-none">
-        {/* 36 px como el dibujo («26:41»); con 100 minutos o más (la regla llega a 240) el número es más largo y baja a 24
-            para caber dentro del aro (unos 105 px por dentro). */}
-        <b className={cn('font-heading leading-none font-normal tabular-nums', seg >= 6000 ? 'text-[24px]' : 'text-[36px]', poco && 'text-em')}>{relojTexto(seg)}</b>
-        <i className="mt-[5px] text-[11px] font-semibold tracking-[.14em] text-(--a-txt2) uppercase not-italic">min</i>
+        {/* 36 px como el dibujo («26:41»). Con 100 minutos o más (G25, `.rj-largo` de mas-2e.css:35-36) dice «3 h 56 min» en
+            un renglón a 18 px (mide unos 97 px; el aro deja unos 107 por dentro) y se va la palabra «min» de abajo. */}
+        <b className={cn('font-heading leading-none font-normal tabular-nums', largo ? 'text-[18px] whitespace-nowrap' : 'text-[36px]', poco && 'text-em')}>{relojTexto(seg)}</b>
+        {largo ? null : <i className="mt-[5px] text-[11px] font-semibold tracking-[.14em] text-(--a-txt2) uppercase not-italic">min</i>}
       </span>
     </span>
   );
