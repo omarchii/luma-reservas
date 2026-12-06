@@ -33,9 +33,13 @@ export async function cancelarClase(db: Db, e: Equipo, input: { classId: string;
   return r;
 }
 
-/** «Cerrar este día» (D-30): con el mismo permiso que cancelar una clase; la bitácora dice cuántas cerró. */
+/**
+ * «Cerrar este día» (D-30): con el mismo permiso que cancelar una clase y, como toca las clases de todo el estudio,
+ * también con «Ver todas las clases» (una coach que solo ve las suyas no cierra el día de las demás). La bitácora dice
+ * cuántas cerró.
+ */
 export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classIds?: string[]; reason?: string }, now: Date) {
-  if (!e.permissions.has('clases.cancelar')) throw new UserFacingError(SIN_PERMISO);
+  if (!e.permissions.has('clases.cancelar') || !e.permissions.has('clases.ver_todas')) throw new UserFacingError(SIN_PERMISO);
   const r = await closeDay(db, equipo(e), input, now);
   await logAudit(db, {
     actorId: e.id,

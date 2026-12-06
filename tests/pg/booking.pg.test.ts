@@ -295,4 +295,30 @@ describe('cerrar un día, con Postgres real', () => {
     }
     expect(await balanceOf(ctx.db, otra.pkg)).toBe(12);
   });
+
+  it('cerrar el día bloquea a todas sus alumnas antes, en orden: no se traba con otra cancelación que las toma por id', async () => {
+    // Dos clases del día: closeDay las procesa en orden de id. La primera solo tiene a la de id mayor y la segunda solo a
+    // la de id menor; otra clase (c3) tiene a las dos. Sin el bloqueo previo, closeDay tomaría a la mayor y luego
+    // esperaría a la menor, mientras cancelClass(c3) tiene a la menor y espera a la mayor: Postgres cortaría una (40P01)
+    // y la repetiría.
+    const [primera, segunda] = [await makeClass(ctx.db, studio, DIA, '10:00'), await makeClass(ctx.db, studio, DIA, '11:00')].sort();
+    const c3 = await makeClass(ctx.db, studio, DIA, '12:00');
+    const [baja, alta] = [await withPackage('Uno'), await withPackage('Dos')].sort((a, b) => (a.id < b.id ? -1 : 1));
+    await book(ctx.db, alumna(alta.id), { studentId: alta.id, classId: primera }, NOW);
+    await book(ctx.db, alumna(baja.id), { studentId: baja.id, classId: segunda }, NOW);
+    await book(ctx.db, alumna(baja.id), { studentId: baja.id, classId: c3 }, NOW);
+    await book(ctx.db, alumna(alta.id), { studentId: alta.id, classId: c3 }, NOW);
+    const cancela = countedDb();
+    const cierra = countedDb();
+    const r = await overlap<unknown>(
+      holdStudent(baja.id),
+      [() => cancelClass(cancela.d, SISTEMA, { classId: c3 }, NOW), () => closeDay(cierra.d, SISTEMA, { date: DIA, classIds: [primera, segunda] }, NOW)],
+      { inOrder: true },
+    );
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect(cancela.tx).toHaveBeenCalledTimes(1);
+    expect(cierra.tx).toHaveBeenCalledTimes(1);
+    expect(await balanceOf(ctx.db, baja.pkg)).toBe(12);
+    expect(await balanceOf(ctx.db, alta.pkg)).toBe(12);
+  });
 });

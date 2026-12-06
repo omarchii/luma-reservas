@@ -366,8 +366,41 @@ describe('cerrar un día', () => {
     expect((await db.select().from(classSession).where(eq(classSession.id, diez)))[0].cancelReason).toBe('Día festivo');
   });
 
-  it('un día pasado o sin clases por cancelar', async () => {
+  it('una fecha que no existe, un día pasado, ninguna clase elegida, un día sin clases o sin clases por cancelar', async () => {
+    await expect(closeDay(db, SISTEMA, { date: '2026-02-30' }, NOW)).rejects.toThrow('Revisa la fecha.');
+    await expect(closeDay(db, SISTEMA, { date: '26/11/2026' }, NOW)).rejects.toThrow('Revisa la fecha.');
     await expect(closeDay(db, SISTEMA, { date: '2026-11-22' }, NOW)).rejects.toThrow('Ese día ya pasó.');
-    await expect(closeDay(db, SISTEMA, { date: '2026-11-24' }, NOW)).rejects.toThrow('Ese día ya no tiene clases por cancelar.');
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-25', classIds: [] }, NOW)).rejects.toThrow('Elige al menos una clase.');
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-24' }, NOW)).rejects.toThrow('Ese día no tiene clases.');
+    // Con clases, pero una ya empezó y la otra ya estaba cancelada.
+    await makeClass(db, studio, '2026-11-26', '08:00');
+    const diez = await makeClass(db, studio, '2026-11-26', '10:00');
+    await cancelClass(db, SISTEMA, { classId: diez }, NOW);
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-26' }, at('2026-11-26', '08:10'))).rejects.toThrow('Ese día ya no tiene clases por cancelar.');
+  });
+
+  it('con una reserva cancelada tarde y una oferta en pie: regresa lo de la tarde con su aviso y cierra la oferta sin «Se acabó el tiempo»', async () => {
+    const doce = await makeClass(db, studio, '2026-11-26', '12:00');
+    const llena = await fillClass(db, doce, NOW);
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const w = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: doce }, NOW);
+    const ella = llena[0];
+    await cancelBooking(db, alumna(ella.studentId), { studentId: ella.studentId, bookingId: ella.bookingId, expected: 'tarde' }, at('2026-11-26', '09:00'));
+    const [antes] = await db.select().from(booking).where(eq(booking.id, ella.bookingId));
+    expect(antes.status).toBe('cancelada_tarde');
+    expect(await balanceOf(db, antes.packageId)).toBe(11);
+    expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, w.entryId)))[0].status).toBe('ofrecida');
+
+    const r = await closeDay(db, SISTEMA, { date: '2026-11-26' }, at('2026-11-26', '09:10'));
+    expect(r).toEqual({ classes: [doce], returned: 5 });
+    expect((await db.select().from(booking).where(eq(booking.id, ella.bookingId)))[0].status).toBe('cancelada');
+    expect(await balanceOf(db, antes.packageId)).toBe(12);
+    const suyos = (await avisosDe('clase_cancelada')).filter((n) => n.studentId === ella.studentId);
+    expect(suyos).toHaveLength(1);
+    expect(suyos[0].body).toContain('que cancelaste tarde');
+    expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, w.entryId)))[0].status).toBe('vencida');
+    expect(await avisosDe('tiempo_acabado')).toHaveLength(0);
+    expect((await avisosDe('clase_cancelada')).map((n) => n.studentId)).not.toContain(sofia);
   });
 });

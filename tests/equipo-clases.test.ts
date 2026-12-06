@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, classSession } from '@/db/schema';
+import { notices } from '@/lib/booking/notices';
 import { cancelarClase, cerrarDia } from '@/lib/equipo/clases';
 import { createTestDb } from './helpers/db';
 import { at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
@@ -32,5 +33,31 @@ describe('cancelar y cerrar desde el panel', () => {
     expect(r.classes).toHaveLength(2);
     expect((await db.select().from(classSession)).every((c) => c.status === 'cancelada')).toBe(true);
     expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'dia.cerrar', summary: 'Cerró el día 25 nov (2 clases)' });
+  });
+
+  it('cerrar el día es para todo el estudio: una coach con «Cancelar…» pero solo «Ver sus clases» no puede', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId, permissions: ['clases.ver_propias', 'clases.cancelar'] });
+    await expect(cerrarDia(db, coach, { date: '2026-11-25' }, NOW)).rejects.toThrow('No tienes permiso');
+    expect((await db.select().from(classSession)).every((c) => c.status === 'programada')).toBe(true);
+    // La misma coach sí cancela su clase: «Cancelar una clase» le alcanza para las que ve.
+    expect((await cancelarClase(db, coach, { classId: cls }, NOW)).returned).toBe(5);
+  });
+
+  it('un cierre que falla no deja renglón en la bitácora', async () => {
+    const duena = await makeEquipo(db, 'duena');
+    await expect(cerrarDia(db, duena, { date: '2026-11-24' }, NOW)).rejects.toThrow('Ese día no tiene clases.');
+    await expect(cerrarDia(db, duena, { date: '2026-11-25', classIds: [cls] }, at('2026-11-25', '08:10'))).rejects.toThrow('Alguna de esas clases ya empezó');
+    await expect(cerrarDia(db, duena, { date: '2026-02-30' }, NOW)).rejects.toThrow('Revisa la fecha.');
+    // También si falla a media transacción: no se cancela nada ni se anota.
+    const spy = vi.spyOn(notices, 'claseCancelada').mockImplementation(() => {
+      throw new Error('falla a media cancelación');
+    });
+    try {
+      await expect(cerrarDia(db, duena, { date: '2026-11-25' }, NOW)).rejects.toThrow('falla a media cancelación');
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await db.select().from(classSession))[0].status).toBe('programada');
+    expect(await db.select().from(auditLog)).toHaveLength(0);
   });
 });

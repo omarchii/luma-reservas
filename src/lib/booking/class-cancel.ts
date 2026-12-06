@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { booking, classSession, student, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
@@ -108,12 +108,16 @@ export async function closeDay(
   assertStudio(actor, 'No encontramos ese día.');
   if (!isRealDate(input.date)) throw new UserFacingError('Revisa la fecha.');
   if (input.date < studioDate(now)) throw new UserFacingError('Ese día ya pasó.');
-  const porCancelar = await db
-    .select({ id: classSession.id })
+  if (input.classIds && input.classIds.length === 0) throw new UserFacingError('Elige al menos una clase.');
+  const delDia = await db
+    .select({ id: classSession.id, status: classSession.status, startsAt: classSession.startsAt })
     .from(classSession)
-    .where(and(eq(classSession.localDate, input.date), eq(classSession.status, 'programada'), gt(classSession.startsAt, now)));
-  const ids = input.classIds ? [...new Set(input.classIds)] : porCancelar.map((c) => c.id);
-  if (input.classIds && ids.some((id) => !porCancelar.some((c) => c.id === id))) throw new UserFacingError(CLASE_YA_EMPEZO);
+    .where(eq(classSession.localDate, input.date));
+  if (delDia.length === 0) throw new UserFacingError('Ese día no tiene clases.');
+  // Las que aún se pueden cancelar: en pie y sin empezar (la misma regla se revisa abajo, ya con candado).
+  const porCancelar = new Set(delDia.filter((c) => c.status === 'programada' && c.startsAt.getTime() > now.getTime()).map((c) => c.id));
+  const ids = input.classIds ? [...new Set(input.classIds)] : [...porCancelar];
+  if (input.classIds && ids.some((id) => !porCancelar.has(id))) throw new UserFacingError(CLASE_YA_EMPEZO);
   if (ids.length === 0) throw new UserFacingError('Ese día ya no tiene clases por cancelar.');
   return inBookingTx(db, async (tx) => {
     // Las clases primero y en orden (como toda operación de reservas); luego se revisa otra vez, ya bloqueadas, por si
