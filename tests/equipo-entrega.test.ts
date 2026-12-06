@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, student, studentNotification } from '@/db/schema';
+import { booking, classSession, student, studentNotification, teamMember } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelClass } from '@/lib/booking/class-cancel';
+import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { entregaDeAvisos } from '@/lib/equipo/entrega';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
@@ -97,5 +98,22 @@ describe('a quién le llegó el aviso de la clase cancelada', () => {
     const e = await makeEquipo(db, 'duena');
     await expect(entregaDeAvisos(db, e, { classId: 'nada', tipo: 'clase_cancelada' }, NOW)).rejects.toThrow('No encontramos esa clase.');
     await expect(entregaDeAvisos(db, e, { classId: '00000000-0000-4000-8000-000000000000', tipo: 'clase_cancelada' }, NOW)).rejects.toThrow('No encontramos esa clase.');
+  });
+});
+
+describe('a quién le llegó «Cambió tu coach»', () => {
+  it('si después se movió la clase, ese aviso quedó reemplazado por «Tu clase cambió de hora»: no sale en la lista', async () => {
+    const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    const enOtra = await fillClass(db, otra, NOW);
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await changeClassCoach(db, SISTEMA, { classId: otra, coachId: mary.id }, at('2026-11-24', '10:00'));
+    const duena = await makeEquipo(db, 'duena');
+    expect(await entregaDeAvisos(db, duena, { classId: otra, tipo: 'coach_cambiada' }, at('2026-11-24', '10:01'))).toHaveLength(5);
+    await moveClass(db, SISTEMA, { classId: otra, time: '09:00' }, at('2026-11-24', '10:02'));
+    expect(await entregaDeAvisos(db, duena, { classId: otra, tipo: 'coach_cambiada' }, at('2026-11-24', '10:03'))).toEqual([]);
+    // Un cambio de coach después del movimiento sí sale.
+    await changeClassCoach(db, SISTEMA, { classId: otra, coachId: studio.coachId }, at('2026-11-24', '10:04'));
+    const r = await entregaDeAvisos(db, duena, { classId: otra, tipo: 'coach_cambiada' }, at('2026-11-24', '10:05'));
+    expect(r.map((x) => x.alumna.id).sort()).toEqual(enOtra.map((x) => x.studentId).sort());
   });
 });

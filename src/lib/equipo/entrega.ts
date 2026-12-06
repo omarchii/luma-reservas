@@ -56,7 +56,11 @@ export async function entregaDeAvisos(db: DbOrTx, e: Equipo, input: { classId: s
     .innerJoin(student, eq(student.id, studentNotification.studentId))
     .where(and(eq(studentNotification.kind, input.tipo), inArray(studentNotification.studentId, [...new Set(reservas.map((r) => r.studentId))])));
   // La clave lleva la reserva en su segundo pedazo («cancelada:<reserva>», «movida:<reserva>:<hora>»): solo los de esta clase.
-  const deLaClase = avisos.filter((x) => ids.has(x.n.dedupeKey.split(':')[1]));
+  // «Cambió tu coach» de antes de que se moviera la clase: lo reemplazó «Tu clase cambió de hora», que ya nombra a la coach
+  // nueva (y no salió: `vigencia.ts`). No es «no le llegó»: no se enseña. La hora del cambio va en la clave
+  // (`coach:<reserva>:<ms>`), en la misma escala que `moved_at`.
+  const reemplazado = (key: string) => input.tipo === 'coach_cambiada' && c.movedAt !== null && c.movedAt.getTime() > Number(key.split(':')[2]);
+  const deLaClase = avisos.filter((x) => ids.has(x.n.dedupeKey.split(':')[1]) && !reemplazado(x.n.dedupeKey));
   const ultimo = new Map<string, (typeof deLaClase)[number]>();
   for (const x of deLaClase) if (!ultimo.has(x.s.id) || ultimo.get(x.s.id)!.n.createdAt < x.n.createdAt) ultimo.set(x.s.id, x);
   return [...ultimo.values()]
