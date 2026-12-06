@@ -8,6 +8,7 @@ import { daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
 import { loadPausas, type Pausa } from './congelar';
 import { loadFilas, type MiFila } from './espera';
+import { errorSummary } from './safe-log';
 
 const HOUR = 3_600_000;
 
@@ -183,7 +184,11 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
   const { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana } = await loadCamino(db, studentId, now);
   return {
     proximas,
-    espera: await loadFilas(db, studentId, now),
+    // Si la lista de espera no se puede leer, Mis clases sale igual, sin ella.
+    espera: await loadFilas(db, studentId, now).catch((err: unknown) => {
+      console.error('[alumna] no se pudo leer su lista de espera en Mis clases:', errorSummary(err));
+      return [];
+    }),
     ahora: now.toISOString(),
     paquetes,
     sinPaquete,

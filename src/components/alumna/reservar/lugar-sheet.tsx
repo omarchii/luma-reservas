@@ -12,8 +12,8 @@ import { timeLabel } from '@/lib/booking/time';
 import { LugarCuerpo, useReservar } from './lugar-panel';
 import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from './no-puede';
 
-/** Las dos pastillas: la coach y los minutos. */
-function Datos({ clase }: { clase: Clase }) {
+/** Las dos pastillas: la coach y los minutos (también en la hoja de la lista de espera). */
+export function Datos({ clase }: { clase: Clase }) {
   return (
     <>
       <span className="inline-flex items-center gap-1.5 rounded-full bg-(--a-card) py-1.5 pr-4 pl-2 text-sm font-medium">

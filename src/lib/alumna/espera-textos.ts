@@ -3,6 +3,9 @@
  * dibujo cerrado en ELECCIONES-2E.md). Lo importan las piezas del navegador: aquí no entra nada del servidor.
  */
 
+import { weekdayOf } from '@/lib/booking/time';
+import { DIAS } from './fechas';
+
 /** La marca de la liga del aviso para todas (G15): `/clase/<id>?aviso=lugar`. */
 export const AVISO_LUGAR = 'lugar';
 
@@ -22,6 +25,15 @@ export function segundosRestantes(expiresAt: string, servidor: number): number {
   return Math.max(0, Math.ceil((Date.parse(expiresAt) - servidor) / 1000));
 }
 
+/**
+ * Primero el lugar, después la meta (decidido el 2026-12-05): mientras tenga un lugar liberado con su reloj corriendo, la
+ * meta lograda espera (no se pinta ni se anota como vista). Toda oferta en pie está a la vista en alguna parte: la ventana
+ * al abrir la app, su clase o la tarjeta de Mis clases. La meta no vence: sale en una carga posterior.
+ */
+export function metaEspera(ofertas: readonly { oferta: { expiresAt: string } }[], servidor: number): boolean {
+  return ofertas.some((o) => segundosRestantes(o.oferta.expiresAt, servidor) > 0);
+}
+
 /** «26:41» */
 export function relojTexto(seg: number): string {
   const m = Math.floor(seg / 60);
@@ -36,6 +48,17 @@ export function relojVoz(seg: number): string {
     return m === 1 ? '1 minuto' : `${m} minutos`;
   }
   return seg === 1 ? '1 segundo' : `${seg} segundos`;
+}
+
+/** Lo que lee el lector de pantalla en el reloj: «Te quedan 27 minutos para tomarlo», «Te queda 1 minuto para tomarlo». */
+export function relojVozFrase(seg: number): string {
+  const voz = relojVoz(seg);
+  return `${voz.startsWith('1 ') ? 'Te queda' : 'Te quedan'} ${voz} para tomarlo`;
+}
+
+/** El renglón de arriba del horario (`tiraE` de mas-2e.js): «27 min», y en el último minuto «45 s». */
+export function relojCorto(seg: number): string {
+  return seg >= 60 ? `${Math.ceil(seg / 60)} min` : `${seg} s`;
 }
 
 /** Con 5 minutos o menos, el reloj va en tierra. */
@@ -66,7 +89,7 @@ export function momentoLista(q: { anotada?: string | null; aviso?: string | null
   return 'vuelve';
 }
 
-/** Un título del dibujo: lo de antes y la última palabra, que va en tierra (lectura 29). */
+/** Un título del dibujo: lo de antes y la última palabra, que va en `<em>` derecha y en carbón, como el título (lectura 29). */
 export type Titulo = { antes: string; enfasis: string };
 
 const TITULOS_LISTA: Record<MomentoLista, Titulo & { lead: string[]; palomita: boolean }> = {
@@ -116,6 +139,11 @@ export function claseHref(classId: string, q: { anotada?: boolean; coach?: strin
   return `/clase/${classId}${t ? `?${t}` : ''}`;
 }
 
+/** Lo que oye el lector de pantalla de una clase llena del horario, por día y por semana (tarea 16, G1 a G3). */
+export function vozLlena(lista: 'esperando' | 'ofrecida' | null): string {
+  return lista === 'ofrecida' ? 'tu lugar te espera' : lista === 'esperando' ? 'estás en la lista de espera' : 'llena. Abre la lista de espera';
+}
+
 /** Una frase por renglón (`dosR` del dibujo). */
 export function frases(texto: string): string[] {
   return texto.split(/(?<=\.)\s+/).filter(Boolean);
@@ -123,12 +151,36 @@ export function frases(texto: string): string[] {
 
 export const TIEMPO_TEXTO = 'Ese lugar pasó a quien seguía en la lista. No se usó ninguna clase de tu paquete.';
 export const SIN_CLASE_OTRA_VEZ = 'Para anotarte otra vez necesitas tener una clase disponible para ese día.';
+/** «Ver paquetes» junto a la frase de por qué no (`SinClaseRenglon`), para la ventana de la oferta (tarea 11), que no trae `Clase.credit`. */
+export const VER_PAQUETES = { label: 'Ver paquetes', href: '/paquetes' };
 /** Lectura 14 del plan; el texto es el del dibujo (G9). */
 export const SIN_CLASE_AL_TOMAR = 'Ya no tienes una clase disponible para ese día. El lugar pasó a quien seguía en la lista.';
 /** G18. */
 export const FUERA_DE_USO = 'Ese reformer salió de uso y la clase quedó llena. Si se libera otro lugar, te avisamos.';
 /** Lectura 7. */
 export const YA_TOMADO = 'Ya tomaste este lugar. Si no puedes ir, cancélalo en Mis clases.';
+/**
+ * Lo mismo en Mis clases, donde ya se ve su reserva: va en el aviso de la página, porque el renglón o la tarjeta se van
+ * al volver a pintar (texto por revisar con Fable, como `YA_TOMADO`).
+ */
+export const YA_TOMADO_MIS_CLASES = 'Ya tomaste este lugar: está con tus clases.';
 export const ERROR_ANOTAR = 'No pudimos anotarte. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_SALIR = 'No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.';
 export const ERROR_TOMAR = 'No pudimos tomar tu lugar. Revisa tu internet e inténtalo otra vez.';
+
+/** «de hoy» o «del jueves 3»: para los nombres de los botones («Salir de la lista de espera del jueves 3 a las 10:00 AM»). */
+export function delDia(date: string, today: string): string {
+  return date === today ? 'de hoy' : `del ${DIAS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+}
+
+/**
+ * Sus filas en Mis clases (tarea 12, G14): las que esperan, por hora de la clase, van en el bloque «Lista de espera»;
+ * las de su lugar liberado van arriba de todo, primero la que vence antes (como el aviso al abrir la app, G10).
+ */
+export function filasMisClases<F extends { estado: 'esperando' | 'ofrecida'; oferta: { expiresAt: string } | null }>(filas: F[]): { esperando: F[]; ofertas: (F & { oferta: NonNullable<F['oferta']> })[] } {
+  const ofertas = filas.filter((f): f is F & { oferta: NonNullable<F['oferta']> } => f.estado === 'ofrecida' && f.oferta !== null);
+  return {
+    esperando: filas.filter((f) => f.estado === 'esperando'),
+    ofertas: [...ofertas].sort((a, b) => a.oferta.expiresAt.localeCompare(b.oferta.expiresAt)),
+  };
+}

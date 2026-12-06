@@ -1,9 +1,10 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { Check, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
 import { Fragment, type CSSProperties } from 'react';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
+import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView } from '@/lib/alumna/horario';
 import { DIAS } from '@/lib/alumna/fechas';
 import { timeLabel, weekdayOf } from '@/lib/booking/time';
@@ -53,7 +54,25 @@ function CoachCelda({ coaches, dimmed }: { coaches: CoachView[]; dimmed: boolean
   );
 }
 
-function Celda({ col, c, quien, coach, href, selected, verbo }: { col: SemanaCol; c: ClassView | undefined; quien: CoachView | undefined; coach: string | null; href: (id: string) => string; selected: boolean; verbo: string }) {
+function Celda({
+  col,
+  c,
+  quien,
+  coach,
+  href,
+  selected,
+  verbo,
+  lista,
+}: {
+  col: SemanaCol;
+  c: ClassView | undefined;
+  quien: CoachView | undefined;
+  coach: string | null;
+  href: (id: string) => string;
+  selected: boolean;
+  verbo: string;
+  lista: boolean;
+}) {
   if (!c || !col.dia) return <span aria-hidden className="h-11" />;
   const nombre = `${col.dia.title}, ${timeLabel(c.time)}${quien ? ` con ${quien.short}` : ''}`;
   if (coach !== null && c.coachId !== coach && c.state !== 'mia') {
@@ -78,6 +97,38 @@ function Celda({ col, c, quien, coach, href, selected, verbo }: { col: SemanaCol
         </span>
         <span className="sr-only">{`${nombre}, ${c.label}`}</span>
       </span>
+    );
+  }
+  if (lista && c.state === 'llena') {
+    // G1 a G3: la celda llena se toca. Celular: la raya, o el ícono de su lista; computadora: «Llena», «En lista» o «Te espera».
+    // Valores de `.sem-c.e2-*` y `.pcw-c.e2-*` (mas-2e.css): ícono de 16 px y trazo 1.6 en celular, de 14 y trazo 2 en computadora.
+    const of = c.lista === 'ofrecida';
+    const en = c.lista === 'esperando';
+    return (
+      <Link
+        href={href(c.id)}
+        aria-label={`${nombre}, ${vozLlena(c.lista)}`}
+        className={cn(
+          CELDA,
+          'outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
+          // Al pasar el cursor, «Te espera» y «En lista» van en carbón con letra marfil, como las demás que se tocan
+          // (`.ln.pc.fxt button.pcw-c:hover`; la de «Te espera» conserva su contorno en tierra).
+          of && 'bg-(--a-card) text-em shadow-[inset_0_0_0_1.5px_var(--em)] lg:font-medium lg:hover:bg-ink lg:hover:text-background',
+          en && 'bg-background text-ink lg:font-medium lg:hover:bg-ink lg:hover:text-background',
+          !of && !en && 'bg-background text-ink/65 hover:text-ink lg:bg-transparent lg:hover:bg-background',
+          selected && !of && 'lg:bg-(--a-card) lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
+        )}
+      >
+        {of ? <Ticket aria-hidden className="size-4 lg:size-3.5 lg:stroke-2" strokeWidth={1.6} /> : en ? <Users aria-hidden className="size-4 lg:size-3.5 lg:stroke-2" strokeWidth={1.6} /> : null}
+        {of || en ? null : (
+          <span aria-hidden className="lg:hidden">
+            –
+          </span>
+        )}
+        <span aria-hidden className="hidden lg:inline">
+          {of ? 'Te espera' : en ? 'En lista' : c.label}
+        </span>
+      </Link>
     );
   }
   if (c.state === 'libre' || c.state === 'ultimo') {
@@ -136,10 +187,12 @@ type Props = {
   /** Lo que dice cada clase que se puede tocar: «Reservar», o «Elegir» al cambiar de clase (2026-12-05). */
   verbo?: string;
   abreDias: number;
+  /** La clase llena se toca y abre su lista de espera, con las marcas de su lista (2e-espera). */
+  lista: boolean;
 };
 
 /** Una semana del cuadro (`cuadroCel` y `cuadroPc` de mas-2c.js): días arriba, la coach de cada turno y las horas a un lado. */
-export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Reservar', abreDias }: Props) {
+export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Reservar', abreDias, lista }: Props) {
   const { cols } = semana;
   const byId = new Map(coaches.map((c) => [c.id, c]));
   const style = { '--n': cols.length } as CSSProperties;
@@ -149,6 +202,15 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
     .filter((x) => x.horas.length > 0);
   const gris = todas.some((x) => x.state === 'paso' || x.state === 'cerrada');
   const falta = semana.falta ? `Los días que faltan se abren ${abreDias} ${abreDias === 1 ? 'día' : 'días'} antes de cada clase.` : '';
+  // 2e-espera: la frase de la lista y la leyenda de sus clases (`notaSem` y `.e2-ley` de mas-2e.js). Con una ofrecida y
+  // otra donde espera en la misma semana, los dos renglones: primero el de su lugar.
+  const suya = lista ? todas.filter((c) => c.state === 'llena' && c.lista) : [];
+  const ley = [
+    ...(suya.some((c) => c.lista === 'ofrecida') ? [{ Icon: Ticket, texto: 'Tu lugar te espera' }] : []),
+    ...(suya.some((c) => c.lista === 'esperando') ? [{ Icon: Users, texto: 'Estás en la lista de espera' }] : []),
+  ];
+  const notaListaCel = lista ? 'La raya es una clase llena: tócala para anotarte en la lista de espera. ' : '';
+  const notaListaPc = lista ? 'Toca una clase llena para anotarte en su lista de espera. ' : '';
   return (
     <section aria-label="Las clases de la semana" className="flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-3 lg:px-4 lg:py-5">
       <div className={COLS} style={style}>
@@ -179,7 +241,7 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
                 <HoraCelda time={time} />
                 {cols.map((d) => {
                   const c = d.dia?.classes.find((x) => x.time === time);
-                  return <Celda key={d.date} col={d} c={c} quien={c ? byId.get(c.coachId) : undefined} coach={coach} href={href} selected={!!c && c.id === selectedId} verbo={verbo} />;
+                  return <Celda key={d.date} col={d} c={c} quien={c ? byId.get(c.coachId) : undefined} coach={coach} href={href} selected={!!c && c.id === selectedId} verbo={verbo} lista={lista} />;
                 })}
               </Fragment>
             ))}
@@ -187,13 +249,24 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
         </Fragment>
       ))}
       <div aria-hidden className="h-px bg-(--a-hair) lg:hidden" />
+      {ley.length > 0 ? (
+        // `.e2-ley`: letra de 12 px en carbón, ícono de 14 con trazo 2 y 6 px después de cada renglón.
+        <div className="mb-1.5 flex flex-col gap-1.5 lg:hidden">
+          {ley.map(({ Icon, texto }) => (
+            <p key={texto} className="flex items-center gap-1.5 text-xs leading-[1.4] text-ink">
+              <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={2} />
+              {texto}
+            </p>
+          ))}
+        </div>
+      ) : null}
       <p className="text-xs leading-[1.4] text-(--a-txt2) lg:hidden">
-        {`Toca una clase para apartar tu lugar. El número dice cuántos lugares quedan; con punto, es el último. ${gris ? 'Con un punto gris, ya pasó o ya cerró. ' : ''}${falta}`.trim()}
+        {`Toca una clase para apartar tu lugar. El número dice cuántos lugares quedan; con punto, es el último. ${notaListaCel}${gris ? 'Con un punto gris, ya pasó o ya cerró. ' : ''}${falta}`.trim()}
       </p>
-      {falta ? (
+      {notaListaPc || falta ? (
         <>
           <div aria-hidden className="hidden h-px bg-(--a-hair) lg:block" />
-          <p className="hidden text-sm text-(--a-txt2) lg:block">{falta}</p>
+          <p className="hidden text-sm text-(--a-txt2) lg:block">{`${notaListaPc}${falta}`.trim()}</p>
         </>
       ) : null}
     </section>

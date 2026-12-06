@@ -1,0 +1,248 @@
+'use client';
+
+import { Clock, Info, Ticket } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useState, useTransition } from 'react';
+import { anotarmeAction, salirDeListaAction, tomarLugarAction } from '@/app/alumna/_acciones/espera';
+import { AButton, aButton } from '@/components/alumna/button';
+import { AButtonError } from '@/components/alumna/button-error';
+import { CoachAvatar } from '@/components/alumna/coach-avatar';
+import { ET } from '@/components/alumna/et';
+import { Hora } from '@/components/alumna/hora';
+import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
+import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import type { OfertaVista } from '@/lib/alumna/espera';
+import { laOLasEtiqueta } from '@/lib/alumna/fechas';
+import {
+  ERROR_ANOTAR,
+  ERROR_SALIR,
+  ERROR_TOMAR,
+  FUERA_DE_USO,
+  SIN_CLASE_AL_TOMAR,
+  SIN_CLASE_OTRA_VEZ,
+  TIEMPO_TEXTO,
+  TITULO_NO_SE_PUDO,
+  TITULO_OFERTA,
+  TITULO_TIEMPO,
+  VER_PAQUETES,
+  YA_TOMADO,
+  claseHref,
+  frases,
+  segundosRestantes,
+} from '@/lib/alumna/espera-textos';
+import { timeLabel } from '@/lib/booking/time';
+import { Frases, SinClaseLinea, SinClaseRenglon, TituloE } from './piezas';
+import { Reloj } from './reloj';
+
+/** Cómo terminó: lo guarda quien contiene la ventana, para que no se pierda al volver a pintar la página (lectura 22). */
+export type FinalOferta = 'tiempo' | 'sin_clase' | 'fuera_de_uso';
+
+type Props = {
+  o: OfertaVista;
+  /** La hora del servidor (`useHoraServidor`). */
+  servidor: number;
+  /** Con dos a la vez: la que sigue (G10). */
+  siguiente: OfertaVista | null;
+  total: number;
+  final: FinalOferta | null;
+  setFinal: (f: FinalOferta) => void;
+  /** La ✕, Esc o tocar fuera: no suelta nada. */
+  onCerrar: () => void;
+  /** Esc en un final (no tiene ✕): solo se quita el final, sin ir a otro lado. */
+  onEsc: () => void;
+  /**
+   * Se va por una liga de la ventana: «Ver paquetes» junto a «Ya no te quedan clases» (G17: compra y vuelve dentro de su
+   * tiempo, con el renglón de arriba del horario) o «Ver el horario» y «Ver paquetes» de los finales. La liga ya lleva a
+   * donde va: aquí solo se quita la ventana (y, sin final, se recuerda como la ✕).
+   */
+  onSale: () => void;
+  /** Soltó el lugar con «No lo quiero». */
+  onSuelta: () => void;
+  /** Ya no hay oferta que enseñar y la pantalla va a otro lado (se anotó otra vez, o `tiempo` al tomar): solo se suelta. */
+  onListo: () => void;
+  /** Tomó el lugar y va camino a la reserva hecha: quien la contiene la sigue enseñando, cargando (C10). */
+  onYendo: () => void;
+};
+
+/** «Se liberó tu lugar» con su reloj, y sus finales (`ofertaWin` y `ofertaNo` de mas-2e.js; `ur-fin` de mas-comp2.js). */
+export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, onCerrar, onEsc, onSale, onSuelta, onListo, onYendo }: Props) {
+  const router = useRouter();
+  const [coach] = useHorarioParam('coach');
+  const seg = segundosRestantes(o.oferta.expiresAt, servidor);
+  const [pending, start] = useTransition();
+  const [accion, setAccion] = useState<'tomar' | 'soltar' | 'anotar' | null>(null);
+  const [yendo, setYendo] = useState(false);
+  const [error, setError] = useState<{ en: 'tomar' | 'soltar' | 'anotar'; texto: string } | null>(null);
+  const errorId = useId();
+  const horario = horarioHref(o.date, coach);
+
+  // Lectura 24: al llegar a cero con la ventana abierta, su final, y el servidor vence la oferta.
+  useEffect(() => {
+    if (seg === 0 && !final && !pending && !yendo) {
+      setFinal('tiempo');
+      router.refresh();
+    }
+  }, [seg, final, pending, yendo, setFinal, router]);
+
+  function tomar() {
+    setError(null);
+    setAccion('tomar');
+    start(async () => {
+      const r = await tomarLugarAction({ entryId: o.entryId }).catch(() => null);
+      if (!r) return setError({ en: 'tomar', texto: ERROR_TOMAR });
+      if (!r.ok) return setError({ en: 'tomar', texto: r.message });
+      if (r.data.kind === 'hecha') {
+        setYendo(true);
+        onYendo();
+        router.push(`/clase/${r.data.classId}/hecha`);
+        return;
+      }
+      if (r.data.kind === 'sin_clase' || r.data.kind === 'fuera_de_uso') return setFinal(r.data.kind);
+      // `tiempo` (lectura 19): puede no ser el tiempo; se cierra y la página se vuelve a pedir.
+      onListo();
+      router.refresh();
+    });
+  }
+
+  function soltar() {
+    setError(null);
+    setAccion('soltar');
+    start(async () => {
+      const r = await salirDeListaAction({ entryId: o.entryId }).catch(() => null);
+      if (!r) return setError({ en: 'soltar', texto: ERROR_SALIR });
+      if (!r.ok) return setError({ en: 'soltar', texto: r.message });
+      if (r.data.kind === 'ya_tomado') return setError({ en: 'soltar', texto: YA_TOMADO });
+      onSuelta();
+    });
+  }
+
+  function anotar() {
+    setError(null);
+    setAccion('anotar');
+    start(async () => {
+      const r = await anotarmeAction({ classId: o.classId }).catch(() => null);
+      if (!r) return setError({ en: 'anotar', texto: ERROR_ANOTAR });
+      if (!r.ok) return setError({ en: 'anotar', texto: r.message });
+      onListo();
+      // Con lugar libre, Elegir lugar; si no, «Ya estás en la lista.» (lecturas 21 y 25).
+      router.push(claseHref(o.classId, { anotada: r.data.kind === 'anotada', coach }));
+    });
+  }
+
+  const fallo = (en: 'tomar' | 'soltar' | 'anotar') => (error?.en === en ? <AButtonError id={errorId}>{error.texto}</AButtonError> : null);
+  const ocupado = (en: 'tomar' | 'soltar' | 'anotar') => (pending || yendo) && accion === en;
+  const verHorario = (variant: 'primary' | 'outline') => (
+    <Link href={horario} onClick={onSale} className={aButton({ variant, block: true })}>
+      Ver el horario
+    </Link>
+  );
+
+  if (final) {
+    // Los finales: «Se acabó el tiempo» (G12, G19), «ya no tenía clase» (G9) y «el reformer salió de uso» (G18).
+    // Otra `key`: el foco pasa al título nuevo (el botón que lo tenía ya no existe). Como el dibujo (`.ur-fin`), sin ✕:
+    // se sale por sus botones. El ícono va en el círculo de línea fina (`.e-ico`), no en el blanco de la clase.
+    const tiempo = final === 'tiempo';
+    const lead = tiempo ? TIEMPO_TEXTO : final === 'sin_clase' ? SIN_CLASE_AL_TOMAR : FUERA_DE_USO;
+    const Icono = tiempo ? Clock : Info;
+    return (
+      <ASheet key={`final-${final}`} open onEsc={onEsc} size="ofertaFin">
+        <ASheetHeader
+          compact
+          center
+          icon={
+            <span aria-hidden className="mt-1 grid size-14 shrink-0 place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(44_44_44/0.3)]">
+              <Icono className="size-6" strokeWidth={1.6} />
+            </span>
+          }
+          title={<TituloE t={tiempo ? TITULO_TIEMPO : TITULO_NO_SE_PUDO} />}
+          lead={<Frases lineas={frases(lead)} />}
+        />
+        <div className="flex w-full flex-col gap-2">
+          {tiempo && o.oferta.sinClase ? (
+            <>
+              {verHorario('primary')}
+              <SinClaseRenglon texto={SIN_CLASE_OTRA_VEZ} accion={o.oferta.paquetes ? VER_PAQUETES : null} onAccion={onSale} />
+            </>
+          ) : tiempo ? (
+            <>
+              <AButton block loading={ocupado('anotar')} failed={error?.en === 'anotar'} aria-describedby={error?.en === 'anotar' ? errorId : undefined} onClick={anotar}>
+                {ocupado('anotar') ? 'Anotándote…' : 'Anotarme otra vez'}
+              </AButton>
+              {fallo('anotar')}
+              {verHorario('outline')}
+            </>
+          ) : final === 'sin_clase' ? (
+            <>
+              <Link href="/paquetes" onClick={onSale} className={aButton({ block: true })}>
+                Ver paquetes
+              </Link>
+              {verHorario('outline')}
+            </>
+          ) : (
+            verHorario('primary')
+          )}
+        </div>
+      </ASheet>
+    );
+  }
+
+  const tomando = ocupado('tomar');
+  const soltando = ocupado('soltar');
+  const reloj = <Reloj seg={seg} total={o.oferta.totalSeg} />;
+  return (
+    <ASheet key="oferta" open onClose={onCerrar} size="oferta">
+      {/* Computadora: el reloj arriba del título (`ur-cen`); celular: debajo, con «para tomarlo» (`.ur3-rj`). */}
+      <div className="hidden justify-center lg:flex">{reloj}</div>
+      <ASheetHeader compact centerLg closeLabel="Cerrar y decidir después" step={<p className={ET}>{total > 1 ? `Lista de espera · 1 de ${total}` : 'Lista de espera'}</p>} title={<TituloE t={TITULO_OFERTA} />} />
+      <div className="flex flex-col items-center gap-2 lg:hidden">
+        {reloj}
+        <span className="text-sm leading-[1.45] text-(--a-txt2)">para tomarlo</span>
+      </div>
+      {/* La clase (`.ur-c`), en su tarjeta blanca. */}
+      <div className="flex w-full items-center gap-4 rounded-[20px] bg-(--a-card) p-3.5 text-left shadow-(--a-card-shadow)">
+        <CoachAvatar coach={o.coach} size="l" />
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className={ET}>{o.day.title}</span>
+          <Hora time={o.time} />
+          <span className="text-(--a-txt2)">
+            con {o.coach.short} · {o.duration} min
+          </span>
+        </span>
+      </div>
+      {/* `.ur-d`: en celular a todo el ancho; en computadora, al centro como grupo (`.ur-cen .ur-d`). */}
+      <ul className="flex w-full max-w-full flex-col gap-2 text-left lg:mx-auto lg:w-fit">
+        <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
+          <Clock aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
+          <span>
+            Te lo guardamos hasta {laOLasEtiqueta(o.oferta.hasta)} <b className="font-medium text-ink">{o.oferta.hasta}</b>
+          </span>
+        </li>
+        {o.oferta.sinClase ? (
+          // G17: sin clase para ese día, la frase del motivo en tierra y «Ver paquetes».
+          <SinClaseLinea como="li" usa={o.oferta.usa} paquetes={o.oferta.paquetes} onVerPaquetes={onSale} />
+        ) : (
+          <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
+            <Ticket aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
+            <span>{o.oferta.usa}</span>
+          </li>
+        )}
+      </ul>
+      <div className="flex w-full flex-col gap-2">
+        <AButton block loading={tomando} disabled={o.oferta.sinClase || soltando} failed={error?.en === 'tomar'} aria-describedby={error?.en === 'tomar' ? errorId : undefined} onClick={tomar}>
+          {tomando ? 'Tomando tu lugar…' : 'Tomar mi lugar'}
+        </AButton>
+        {fallo('tomar')}
+        <AButton variant="outline" block loading={soltando} disabled={tomando} failed={error?.en === 'soltar'} aria-describedby={error?.en === 'soltar' ? errorId : undefined} onClick={soltar}>
+          {soltando ? 'Saliendo de la lista…' : 'No lo quiero'}
+        </AButton>
+        {fallo('soltar')}
+      </div>
+      {siguiente ? (
+        <p className="w-full border-t border-(--a-hair) pt-3 text-center text-sm text-(--a-txt2) [text-wrap:balance]">
+          También se liberó tu lugar {siguiente.day.tag === 'HOY' ? 'de hoy' : `del ${siguiente.day.title.toLowerCase()}`} a las {timeLabel(siguiente.time)}. Te lo enseñamos enseguida.
+        </p>
+      ) : null}
+    </ASheet>
+  );
+}

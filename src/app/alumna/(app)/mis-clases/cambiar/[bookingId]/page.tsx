@@ -46,6 +46,7 @@ export default async function CambiarPage({ params }: { params: Promise<{ bookin
       alumna={alumna}
       dia={cambio.desde.date}
       claseHref={`/mis-clases/cambiar/${bookingId}/`}
+      listaDeEspera={false}
       encabezado={<CambioEncabezado ahora={deAhoraTexto(cambio.desde)} coach={desde.coach.short} />}
       rail={<CambioRail desde={{ date: cambio.desde.date, time: cambio.desde.time, reformer: cambio.desde.reformer, coach: desde.coach }} />}
       railLabel="Cambia tu clase"

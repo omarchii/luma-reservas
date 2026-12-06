@@ -16,14 +16,9 @@ import { aTextLink } from '@/components/alumna/text-link';
 import { cn } from '@/lib/utils';
 import type { Clase } from '@/lib/alumna/clase';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
+import { fijaN } from '@/lib/alumna/fechas';
 import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from './no-puede';
 import { Salon, SalonAviso } from './salon';
-
-/**
- * Que el renglón no se parta entre un número y la palabra de antes («miércoles 2», «las 8:00») ni entre la hora y su
- * AM o PM («8:00 AM»): esos espacios pasan a ser de los que no parten el renglón.
- */
-const fijaN = (t: string) => t.replace(/ (\d|[AP]M\b)/g, '\u00a0$1');
 
 /** Elegir y reservar: lo mismo en la hoja (celular) y en la columna derecha (computadora). */
 export function useReservar(clase: Clase) {
