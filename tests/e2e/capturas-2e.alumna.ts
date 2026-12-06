@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ANCHOS, casos, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, esComputadora, visit } from './alumna-helpers';
+import { ANCHOS, casos, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, esComputadora, visit } from './alumna-helpers';
 
 // Capturas de las pantallas del 2e-espera, para compararlas con el dibujo (Ph2sLS… v4, `node herramientas\ver.cjs e1`).
 // Solo con CAPTURAS=1. Quedan en fidelidad/alumna/ (no va a git). En computadora, a 1280 de ancho, como el dibujo.
@@ -311,6 +311,18 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByText('Saliendo…').filter({ visible: true })).toBeVisible();
       await foto(page, 'mis-clases-soltando');
       await soltar('cortar');
+      await page.close();
+    });
+
+    // G23 con la salida B (2026-12-05): Inés, con su lugar liberado y sin clases para ese día. Solo mira.
+    test('Inés: su lugar liberado sin clases en Mis clases', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Una vez por ancho');
+      const viewport = ancho === 'compu' ? { width: 1280, height: 900 } : info.project.use.viewport;
+      const page = await browser.newPage({ storageState: OFERTA_SIN, viewport, userAgent: info.project.use.userAgent, baseURL: info.project.use.baseURL, isMobile: info.project.use.isMobile, hasTouch: info.project.use.hasTouch, deviceScaleFactor: info.project.use.deviceScaleFactor });
+      await visit(page, '/mis-clases');
+      await expect(page.getByText('Ya no te quedan clases.').filter({ visible: true })).toBeVisible();
+      await foto(page, 't12-olga-sinclase');
+      await fotoEnAnchos(page, 't12-olga-sinclase');
       await page.close();
     });
   });

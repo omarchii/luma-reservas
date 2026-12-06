@@ -691,6 +691,20 @@ async function main() {
       }
       Object.assign(casos[ancho], { avisoYa, claseYa, relojYa });
     }
+    // Inés: un lugar liberado y ya sin clases para ese día (G23, el renglón sin clases de Mis clases). Su paquete de 8 está
+    // terminado («Ya no te quedan clases.»); la oferta va directo a la tabla, con el reformer más alto, en la última clase
+    // del horario de prueba (todavía no se abre: ninguna prueba reserva ahí ni la ve en el horario), y dura 4 horas. Sus
+    // pruebas solo miran: la comparten los dos anchos.
+    {
+      const { reformer } = await import('../src/db/schema');
+      const ines = otra('ofertasin@prueba.mx', 'Inés');
+      await db.insert(student).values(ines);
+      const paqueteInes = await grantPackage(db, sistema, { studentId: ines.id, typeKey: '8' }, ahora);
+      await db.insert(creditMovement).values({ packageId: paqueteInes, studentId: ines.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: sus 8 clases ya tomadas' });
+      const [clase] = await db.select({ id: classSession.id }).from(classSession).orderBy(desc(classSession.startsAt)).limit(1);
+      const [alto] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(desc(reformer.number)).limit(1);
+      await db.insert(waitlistEntry).values({ classId: clase.id, studentId: ines.id, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) });
+    }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
 

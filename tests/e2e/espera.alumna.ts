@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, YATOMADO_CEL, YATOMADO_COMPU, casos, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, YATOMADO_CEL, YATOMADO_COMPU, casos, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
 // salen al abrir la app y taparían a las demás). Los datos los prepara scripts/e2e-prepare.ts; cada acción que cambia la
@@ -249,6 +249,43 @@ for (const [proyecto, ancho] of ANCHOS) {
       await visit(page, `/clase/${casos(ancho).oferta}`);
       await ventana(page).getByRole('button', { name: 'Tomar mi lugar' }).click();
       await expect(page).toHaveURL(/\/hecha$/);
+    });
+  });
+
+  // G23 con la salida B (2026-12-05): con su lugar liberado y sin clases para ese día, el renglón de por qué va bajo los
+  // botones. En computadora, sin «Ver paquetes», dentro de la columna de los botones: parte ahí si no cabe y nunca tapa
+  // «Con <coach>», la hora ni el reloj. En celular conserva su liga. Inés solo mira: la comparten los dos anchos.
+  test.describe(`Se liberó tu lugar, sin clases para ese día (${ancho})`, () => {
+    test.use({ storageState: OFERTA_SIN });
+
+    test('Mis clases: el renglón sin clases', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await visit(page, '/mis-clases');
+      const boleto = page.getByRole('article', { name: /^Se liberó tu lugar/ }).filter({ visible: true });
+      const renglon = boleto.locator('p').filter({ hasText: 'Ya no te quedan clases.' });
+      await expect(renglon).toBeVisible();
+      await expect(boleto.getByRole('button', { name: /^Tomar mi lugar/ })).toBeDisabled();
+      if (!esComputadora(page)) {
+        await expect(renglon.getByRole('link', { name: 'Ver paquetes' })).toHaveAttribute('href', '/paquetes');
+        return;
+      }
+      await expect(boleto.getByRole('link', { name: 'Ver paquetes' })).toHaveCount(0);
+      // La caja justa de un texto (no la de su renglón, que en una columna flex llega a todo lo ancho).
+      const texto = (l: typeof boleto) => l.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const q = r.getBoundingClientRect(); return { x: q.x, y: q.y, width: q.width, height: q.height }; });
+      const encima = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      for (const width of [1024, 1100, 1215, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const r = (await renglon.boundingBox())!;
+        const b = (await boleto.boundingBox())!;
+        expect(r.x >= b.x && r.x + r.width <= b.x + b.width && r.y >= b.y && r.y + r.height <= b.y + b.height, `dentro del boleto a ${width}`).toBe(true);
+        for (const [que, l] of [
+          ['la coach', boleto.getByText(/^Con /)],
+          ['el reloj', boleto.getByRole('timer')],
+          ['la hora', boleto.locator('.font-heading.tabular-nums')],
+        ] as const) {
+          expect(encima(r, await texto(l)), `tapa ${que} a ${width}`).toBe(false);
+        }
+      }
     });
   });
 
