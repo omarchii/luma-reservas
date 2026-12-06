@@ -392,6 +392,22 @@ describe('lo que ya no sirve (lectura 4)', () => {
     expect(emails).toHaveLength(0);
   });
 
+  it('si mientras salía el push el estudio canceló la clase, el correo de respaldo del recordatorio ya no sale', async () => {
+    await withDevice(sofia);
+    const { cls } = await reservaConRecordatorio();
+    const lenta = deps({
+      push: async (to, msg) => {
+        pushes.push({ endpoint: to.endpoint, payload: JSON.parse(msg.payload), ttl: msg.ttl, urgency: msg.urgency });
+        // Mientras el push sale (y falla), el estudio cancela la clase: la hora no cambió, el estado sí.
+        await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cls));
+        return 'error';
+      },
+    });
+    await deliverPending(db, NOON, lenta);
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'vencido', pushResult: 'fallo' });
+    expect(emails).toHaveLength(0);
+  });
+
   it('«Se acabó el tiempo» sin aparato: nunca por correo, queda en la campana', async () => {
     const cls = await makeClass(db, studio, '2026-11-23', '18:00');
     await fillClass(db, cls, BOOKED);

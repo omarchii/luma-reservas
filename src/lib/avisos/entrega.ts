@@ -92,11 +92,13 @@ async function claim(db: Db, now: Date): Promise<NoticeRow[]> {
   return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 }
 
-async function sendByEmail(run: Run, to: string, n: NoticeRow, until: Date): Promise<EmailResult> {
+async function sendByEmail(run: Run, to: string, n: NoticeRow): Promise<EmailResult> {
+  if (run.emailsSent > 0 && run.deps.emailGapMs) await sleep(run.deps.emailGapMs);
+  // Lo que tardó el push o la pausa entre correos: si mientras tanto dejó de servir (pasó su hora, reservó, el estudio
+  // canceló la clase), no sale. Se vuelve a preguntar a la base, no solo a la hora. Va fuera del `try`: si la base
+  // falla aquí, el aviso queda tomado y otra vuelta lo retoma (lectura 15), en vez de quedar como `fallo`.
+  if (!(await deliverableUntil(run.db, n, nowOf(run)))) return 'vencido';
   try {
-    if (run.emailsSent > 0 && run.deps.emailGapMs) await sleep(run.deps.emailGapMs);
-    // Lo que tardó el push o la pausa entre correos: si mientras tanto dejó de servir, no sale.
-    if (until.getTime() <= nowOf(run).getTime()) return 'vencido';
     const link = appLink(run.deps.origin, n.href);
     if (!link.url) {
       console.error('[avisos] la dirección de la app no es válida: no se arma el correo');
@@ -172,7 +174,7 @@ async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome | null> {
   let email = had.email;
   if (!email) {
     const needed = plan.email === 'enviar' && !(plan.backup && push === 'enviado');
-    email = needed ? await sendByEmail(run, s.email, n, until) : plan.email === 'enviar' ? 'no_hizo_falta' : plan.email;
+    email = needed ? await sendByEmail(run, s.email, n) : plan.email === 'enviar' ? 'no_hizo_falta' : plan.email;
   }
   return { email, push };
 }
