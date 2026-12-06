@@ -181,7 +181,11 @@ test.describe('La semana por páginas', () => {
     await page.getByRole('button', { name: 'Ver la semana' }).click();
     await expect(page.getByText('Estos 7 días', { exact: true })).toBeVisible();
     await expect(page).not.toHaveURL(/semana=/);
-    // Se deja guardado «Día», como lo trae la siembra.
-    await page.getByRole('button', { name: 'Ver el día' }).click();
+    // Se deja guardado «Día», como lo trae la siembra. Se espera a que se guarde (`saveScheduleViewAction` va sin esperar
+    // respuesta en la pantalla): si no, la prueba que sigue con la misma cuenta abre todavía en «Ver la semana».
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['next-action'] !== undefined),
+      page.getByRole('button', { name: 'Ver el día' }).click(),
+    ]);
   });
 });
