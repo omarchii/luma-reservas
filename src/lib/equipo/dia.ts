@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer, student, waitlistEntry } from '@/db/schema';
 import { getHealthMany } from '@/lib/alumna/health';
@@ -65,12 +65,13 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
     .from(booking)
     .innerJoin(student, eq(student.id, booking.studentId))
     .where(and(inArray(booking.classId, ids), inArray(booking.status, HOLDING)));
+  // Lo apartado por una oferta, con el mismo filtro que `takenReformers` (la única cuenta de lugares) con `now`: una
+  // oferta vencida que el reloj aún no barre ya no aparta.
   const ofertas = await db
     .select({ classId: waitlistEntry.classId, reformerId: waitlistEntry.reformerId })
     .from(waitlistEntry)
-    .where(and(inArray(waitlistEntry.classId, ids), eq(waitlistEntry.status, 'ofrecida')));
-  const usados = new Set(reservas.map((r) => r.b.reformerId));
-  const reformers = (await db.select().from(reformer).orderBy(asc(reformer.number))).filter((r) => r.inUse || usados.has(r.id));
+    .where(and(inArray(waitlistEntry.classId, ids), ofertaEnPie(now)));
+  const reformers = await db.select().from(reformer).orderBy(asc(reformer.number));
   // Paquetes por alumna (una lectura por alumna, no por reserva); la marca «sin clases», con el día de cada clase.
   const paquetes = new Map<string, Awaited<ReturnType<typeof loadPackages>>>();
   for (const sid of new Set(reservas.map((r) => r.s.id))) paquetes.set(sid, await loadPackages(db, sid));
@@ -81,10 +82,12 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
   // Lo de salud solo se lee de las alumnas de las clases donde esta persona lo puede ver (nunca en el día).
   const conSalud = new Set(detalle ? visibles.filter((x) => x.a.salud).map((x) => x.c.id) : []);
   const salud = conSalud.size > 0 ? await saludDe(db, reservas.filter((r) => conSalud.has(r.b.classId)).map((r) => r.s.id)) : new Map<string, SaludParaEquipo>();
-  const filas = detalle ? await filaDe(db, ids) : new Map<string, ClaseEquipo['fila']>();
+  const filas = detalle ? await filaDe(db, ids, now) : new Map<string, ClaseEquipo['fila']>();
   return visibles.map(({ c, a }) => {
     const suyas = reservas.filter((r) => r.b.classId === c.id);
-    const lugares: LugarEquipo[] = reformers.map((rf) => {
+    // Un reformer fuera de uso sale solo en la clase donde alguien lo tiene reservado, no como lugar libre en las demás.
+    const enEsta = new Set(suyas.map((r) => r.b.reformerId));
+    const lugares: LugarEquipo[] = reformers.filter((rf) => rf.inUse || enEsta.has(rf.id)).map((rf) => {
       const r = suyas.find((x) => x.b.reformerId === rf.id);
       return {
         reformer: { id: rf.id, number: rf.number, label: rf.label },
@@ -143,12 +146,17 @@ async function saludDe(db: DbOrTx, ids: string[]): Promise<Map<string, SaludPara
   return out;
 }
 
-async function filaDe(db: DbOrTx, ids: string[]): Promise<Map<string, ClaseEquipo['fila']>> {
+/** Una oferta que sigue en pie a esta hora: sin vencimiento o con el vencimiento por delante (como `takenReformers`). */
+const ofertaEnPie = (now: Date) =>
+  and(eq(waitlistEntry.status, 'ofrecida'), or(isNull(waitlistEntry.offerExpiresAt), gt(waitlistEntry.offerExpiresAt, now)));
+
+/** La fila de espera: las que esperan y las ofertas en pie. Una oferta vencida que el reloj aún no barre no sale. */
+async function filaDe(db: DbOrTx, ids: string[], now: Date): Promise<Map<string, ClaseEquipo['fila']>> {
   const rows = await db
     .select({ w: waitlistEntry, s: { id: student.id, name: student.name, lastName: student.lastName } })
     .from(waitlistEntry)
     .innerJoin(student, eq(student.id, waitlistEntry.studentId))
-    .where(and(inArray(waitlistEntry.classId, ids), or(eq(waitlistEntry.status, 'esperando'), eq(waitlistEntry.status, 'ofrecida'))))
+    .where(and(inArray(waitlistEntry.classId, ids), or(eq(waitlistEntry.status, 'esperando'), ofertaEnPie(now))))
     .orderBy(asc(waitlistEntry.position));
   const out = new Map<string, ClaseEquipo['fila']>();
   for (const r of rows) {

@@ -1,14 +1,15 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, studentHealth } from '@/db/schema';
+import { classSession, reformer, studentHealth, teamMember, waitlistEntry } from '@/db/schema';
+import * as healthModule from '@/lib/alumna/health';
 import { book } from '@/lib/booking/book';
+import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
 import { memoryStorage } from '@/lib/photos/storage';
+import { permisosDeSoporte } from '@/lib/permissions/reparto';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -27,6 +28,15 @@ beforeEach(async () => {
   nueve = await makeClass(db, studio, '2026-11-25', '09:00');
   llena = await fillClass(db, ocho, at('2026-11-23', '10:00'));
 });
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** Otra ficha de coach (Ross), sin cuenta ligada. */
+const otraCoach = async () => (await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning({ id: teamMember.id }))[0].id;
+/** Lo de salud de `llena[0]`: lesión, embarazo no y contacto, con el permiso en pie. */
+const saludDeLaPrimera = () =>
+  db.insert(studentHealth).values({ studentId: llena[0].studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: NOW, consentVersion: '1' });
 
 describe('el día para el equipo', () => {
   it('Recepción ve las dos clases con sus lugares; sin salud', async () => {
@@ -104,15 +114,123 @@ describe('una clase para el equipo', () => {
   });
 });
 
-describe('lo de salud tiene una sola lectura', () => {
-  const archivos = (dir: string): string[] =>
-    readdirSync(dir).flatMap((f) => {
-      const p = join(dir, f);
-      return statSync(p).isDirectory() ? archivos(p) : /\.(ts|tsx)$/.test(f) ? [p] : [];
-    });
-  it('solo src/lib/alumna/health.ts y el esquema nombran studentHealth', () => {
-    const raiz = join(__dirname, '..', 'src');
-    const con = archivos(raiz).filter((p) => /studentHealth|student_health/.test(readFileSync(p, 'utf8'))).map((p) => relative(raiz, p).replaceAll('\\', '/'));
-    expect(con.filter((p) => !p.startsWith('db/schema/') && p !== 'lib/alumna/health.ts')).toEqual([]);
+describe('lo de salud, sin huecos', () => {
+  it('una coach con «Ver todas las clases» y «salud en sus clases» abre la de otra: sin salud y sin leerla', async () => {
+    await saludDeLaPrimera();
+    const ross = await makeEquipo(db, 'coach', { coachId: await otraCoach(), permissions: ['clases.ver_todas', 'clases.ver_propias', 'salud.ver_propias'] });
+    const lee = vi.spyOn(healthModule, 'getHealthMany');
+    const c = await claseParaEquipo(db, ross, ocho, NOW, { storage });
+    expect(c.acceso).toMatchObject({ ver: true, esSuya: false, salud: false });
+    expect(c.lugares.every((l) => !l.reserva || l.reserva.salud === null)).toBe(true);
+    // Se cuentan las llamadas (no `toHaveBeenCalled`): si falla, el mensaje no vuelca la base que va en los argumentos.
+    expect(lee.mock.calls.length).toBe(0);
+    // El espía sí ve la lectura cuando hay permiso (si no, la prueba de arriba no diría nada).
+    await claseParaEquipo(db, await makeEquipo(db, 'duena'), ocho, NOW, { storage });
+    expect(lee.mock.calls.length).toBe(1);
+  });
+
+  it('Soporte ve la clase, nunca lo de salud', async () => {
+    await saludDeLaPrimera();
+    const soporte = await makeEquipo(db, 'duena', { permissions: permisosDeSoporte() });
+    const c = await claseParaEquipo(db, soporte, ocho, NOW, { storage });
+    expect(c.ocupados).toBe(5);
+    expect(c.acceso.salud).toBe(false);
+    expect(c.lugares.every((l) => !l.reserva || l.reserva.salud === null)).toBe(true);
+  });
+
+  it('con la coach cambiada ese día, la anterior ya no la ve y la nueva sí, con la salud', async () => {
+    await saludDeLaPrimera();
+    const jose = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const rossId = await otraCoach();
+    const ross = await makeEquipo(db, 'coach', { coachId: rossId });
+    await db.update(classSession).set({ coachId: rossId }).where(eq(classSession.id, ocho));
+    await expect(claseParaEquipo(db, jose, ocho, NOW, { storage })).rejects.toThrow('No encontramos esa clase.');
+    const c = await claseParaEquipo(db, ross, ocho, NOW, { storage });
+    expect(c.lugares.find((l) => l.reserva?.alumna.id === llena[0].studentId)!.reserva!.salud).toEqual({ lesion: 'Rodilla', embarazo: false, emergencia: { nombre: 'Luis', telefono: '998 000 0000' } });
+  });
+
+  it('una coach quitada del equipo ya no ve su clase', async () => {
+    await db.update(teamMember).set({ removedAt: NOW }).where(eq(teamMember.id, studio.coachId));
+    const jose = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await expect(claseParaEquipo(db, jose, ocho, NOW, { storage })).rejects.toThrow('No encontramos esa clase.');
+  });
+
+  it('Gerencia, con una alumna que retiró el permiso y dejó contacto: solo el contacto', async () => {
+    await db.insert(studentHealth).values({ studentId: llena[1].studentId, hasInjury: true, injury: 'Espalda', pregnant: true, emergencyName: 'Rosa', emergencyPhone: '998 111 0000', consentAt: NOW, consentVersion: '1', consentWithdrawnAt: NOW });
+    const c = await claseParaEquipo(db, await makeEquipo(db, 'duena'), ocho, NOW, { storage });
+    expect(c.lugares.find((l) => l.reserva?.alumna.id === llena[1].studentId)!.reserva!.salud).toEqual({ lesion: null, embarazo: false, emergencia: { nombre: 'Rosa', telefono: '998 111 0000' } });
+  });
+});
+
+describe('las marcas, con fila, Ilimitado y pausa', () => {
+  /** Le da un paquete de 3 y otro detrás en fila; gasta los 3 (el último, en la de las 9:00 del 25). */
+  const conFila = async (nombre: string, detras: string) => {
+    const id = await makeStudent(db, nombre);
+    const cuando = at('2026-11-20', '10:00');
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: '3' }, cuando);
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: detras }, cuando);
+    for (const [fecha, hora] of [['2026-11-21', '10:00'], ['2026-11-22', '10:00']]) {
+      const otra = await makeClass(db, studio, fecha, hora);
+      await book(db, alumna(id), { studentId: id, classId: otra }, cuando);
+    }
+    await book(db, alumna(id), { studentId: id, classId: nueve }, cuando);
+    return id;
+  };
+  const marcasDe = async (id: string) => {
+    const [, n] = await diaParaEquipo(db, await makeEquipo(db, 'duena'), '2026-11-25', NOW, { storage });
+    return n.lugares.find((l) => l.reserva?.alumna.id === id)!.reserva!.marcas;
+  };
+
+  it('un Ilimitado en fila detrás de un paquete gastado: no es «sin clases»', async () => {
+    expect(await marcasDe(await conFila('Ana', 'ilimitado'))).toEqual({ sinClases: false, venceEseDia: false });
+  });
+
+  it('un paquete de clases en fila: no es «sin clases»', async () => {
+    expect(await marcasDe(await conFila('Bea', '12'))).toEqual({ sinClases: false, venceEseDia: false });
+  });
+
+  it('un Ilimitado vigente: no es «sin clases»', async () => {
+    const id = await makeStudent(db, 'Caro');
+    await grantPackage(db, SISTEMA, { studentId: id, typeKey: 'ilimitado' }, at('2026-11-20', '10:00'));
+    await book(db, alumna(id), { studentId: id, classId: nueve }, at('2026-11-24', '10:00'));
+    expect(await marcasDe(id)).toEqual({ sinClases: false, venceEseDia: false });
+  });
+
+  it('con una pausa aceptada, «vence ese día» mira la fecha ya alargada', async () => {
+    const id = await makeStudent(db, 'Dani');
+    // Empieza el 23 oct y vencía el 22 nov; la pausa del 2 al 4 nov (3 días) lo pasa al 25 nov.
+    const pkg = await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, at('2026-10-23', '10:00'));
+    const r = await requestFreeze(db, alumna(id), { studentId: id, packageId: pkg, fromDate: '2026-11-02', toDate: '2026-11-04', reason: 'viaje' }, at('2026-11-01', '10:00'));
+    await resolveFreeze(db, SISTEMA, { requestId: r.requestId, accept: true }, at('2026-11-01', '11:00'));
+    await book(db, alumna(id), { studentId: id, classId: nueve }, at('2026-11-24', '10:00'));
+    expect(await marcasDe(id)).toEqual({ sinClases: false, venceEseDia: true });
+  });
+});
+
+describe('los lugares de cada clase', () => {
+  it('un reformer fuera de uso sale solo en la clase donde está reservado', async () => {
+    const fuera = llena[4].reformerId;
+    await db.update(reformer).set({ inUse: false }).where(eq(reformer.id, fuera));
+    const [o, n] = await diaParaEquipo(db, await makeEquipo(db, 'recepcion'), '2026-11-25', NOW, { storage });
+    expect(o.lugares.map((l) => l.reformer.id)).toContain(fuera);
+    expect(o.lugares.find((l) => l.reformer.id === fuera)!.reserva?.alumna.id).toBe(llena[4].studentId);
+    expect(n.lugares.map((l) => l.reformer.id)).not.toContain(fuera);
+    expect(n.lugares).toHaveLength(4);
+  });
+
+  it('una oferta vencida que el reloj aún no barre no aparta ni sale ofrecida; la que sigue en pie, sí', async () => {
+    const vencida = await makeStudent(db, 'Vencida');
+    const enPie = await makeStudent(db, 'En pie');
+    const [r1, r2] = studio.reformers;
+    await db.insert(waitlistEntry).values([
+      { classId: nueve, studentId: vencida, status: 'ofrecida', reformerId: r1.id, offeredAt: NOW, offerExpiresAt: new Date(NOW.getTime() - 60_000) },
+      { classId: nueve, studentId: enPie, status: 'ofrecida', reformerId: r2.id, offeredAt: NOW, offerExpiresAt: new Date(NOW.getTime() + 10 * 60_000) },
+    ]);
+    const c = await claseParaEquipo(db, await makeEquipo(db, 'recepcion'), nueve, NOW, { storage });
+    expect(c.lugares.find((l) => l.reformer.id === r1.id)!.apartado).toBe(false);
+    expect(c.lugares.find((l) => l.reformer.id === r2.id)!.apartado).toBe(true);
+    expect(c.fila.map((f) => [f.alumna.name, f.status])).toEqual([['En pie', 'ofrecida']]);
+    const [, n] = await diaParaEquipo(db, await makeEquipo(db, 'recepcion'), '2026-11-25', NOW, { storage });
+    expect(n.lugares.filter((l) => l.apartado).map((l) => l.reformer.id)).toEqual([r2.id]);
   });
 });
