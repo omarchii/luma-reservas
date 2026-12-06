@@ -94,6 +94,19 @@ Cómo están armadas las e2e:
 
 Las pruebas de accesibilidad (`accesibilidad.spec.ts`) corren con las demás e2e.
 
+### Pruebas a otra hora
+
+La base e2e se arma con la hora real y las clases nacen solo hacia adelante: lo que se ve depende del día y la hora a la que se corre (de noche hoy ya no tiene clases; el domingo no hay). Para probar esos casos sin esperar a que lleguen:
+
+```
+pnpm test:e2e:hora "2026-12-05 22:30" tests/e2e/horario.alumna.ts   # hora de Cancún; lo demás va a playwright test
+```
+
+- Corre en un contenedor de Linux (`scripts/e2e-hora/`, imagen oficial de Playwright con el Node y el pnpm del proyecto) con `libfaketime`: el servidor, PGlite y Chromium ven esa hora y el reloj sigue corriendo desde ahí. No cambia nada de la app. Necesita **Docker Desktop encendido**; en Windows no se puede sin contenedor.
+- El código se copia dentro del contenedor (de solo lectura): no toca la base, las fotos, la sesión ni el puerto del worktree, así que puede correr a la vez que `pnpm test:e2e`. Los resultados quedan en `test-results-hora/`. Las dependencias de Linux se guardan en volúmenes de Docker (`luma-e2e-hora-*`) entre corridas.
+- La primera vez baja la imagen (unos 2 GB). Los temporizadores siguen el reloj de verdad (`FAKETIME_DONT_FAKE_MONOTONIC=1`); sin `FAKETIME_FORCE_MONOTONIC_FIX=0` Chromium gira sin parar, y sin `NO_FAKE_STAT=1` el servidor de desarrollo recompila de más.
+- Las pruebas no deben suponer la hora: si algo cambia con ella, que lo lean de lo que preparó `e2e-prepare.ts` (por ejemplo `tests/e2e/fixtures/horario.json`, los días con clase) y se corran también a la hora difícil con este comando.
+
 - Las de lógica copian una base ya preparada (`tests/helpers/global-setup.ts` la migra una vez por corrida) y `createTestDb` la cierra al terminar cada prueba; en un `beforeAll` va `createTestDb({ compartida: true })`.
 - **CI** (`.github/workflows/ci.yml`): Railway espera a que termine. Tarda unos 3 minutos y medio: cada máquina tarda casi 2 en prepararse, así que cada una lleva cerca de un minuto de pruebas. Corren a la vez estilo, tipos con Postgres real y build (tres máquinas); las de lógica en cuatro partes; y las de navegador en doce grupos, cada uno con su servidor y su base. Un archivo o un bloque (`test.describe`) e2e nuevo cae solo en el grupo "resto" de su tamaño; un *proyecto* nuevo de Playwright hay que agregarlo. Si un grupo crece de más, se parte en `ci.yml`. En la CI cada prueba de navegador se intenta una vez más: si pasa a la segunda queda como `flaky` en el registro, y conviene arreglarla.
 
