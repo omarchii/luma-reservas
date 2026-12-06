@@ -53,6 +53,13 @@ describe('cómo están los avisos en este aparato', () => {
   ] as const)('%j, suscrito %s → %s', (env, subscribed, state) => {
     expect(pushState(env, subscribed)).toBe(state);
   });
+
+  it('un iPad que se presenta como Mac, sin LÜMA en su inicio: instalar', () => {
+    const mac = { ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', standalone: false, hasPush: false, permission: null };
+    expect(pushState({ ...mac, touchMac: true }, false)).toBe('instalar');
+    // La misma Mac sin toque es una Mac de verdad (Safari viejo, sin avisos).
+    expect(pushState(mac, false)).toBe('no-disponible');
+  });
 });
 
 describe('la llave pública', () => {
