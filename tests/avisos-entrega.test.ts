@@ -13,7 +13,7 @@ import { classLabel, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
-import type { EmailMessage } from '@/lib/email/drivers';
+import { resendDriver, type EmailMessage } from '@/lib/email/drivers';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
@@ -53,6 +53,9 @@ const deps = (over: Partial<DeliveryDeps> = {}): DeliveryDeps => ({
   },
   origin: 'https://reservas.lumapilates.mx',
   assetsBase: 'https://app.lumapilates.mx/correo',
+  // El reloj de la vuelta, quieto: la vigencia y el tiempo de vida del push se cuentan con la hora de la vuelta más lo
+  // que lleva, y así los milisegundos de la prueba no le quitan un segundo al push.
+  clock: () => 0,
   ...over,
 });
 
@@ -331,6 +334,64 @@ describe('lo que ya no sirve (lectura 4)', () => {
     expect(pushes[0]).toMatchObject({ ttl: 30 * 60, urgency: 'high' });
   });
 
+  /** Un correo de antes en la fila (la pausa) y «Se liberó tu lugar» con la oferta hasta `vence`. */
+  async function correoYOferta(vence: Date) {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, BOOKED);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+    await db.update(waitlistEntry).set({ status: 'ofrecida', offerExpiresAt: vence }).where(eq(waitlistEntry.id, entryId));
+    await db.insert(studentNotification).values([
+      { studentId: sofia, kind: 'pausa_no_aceptada', title: 'No se pudo pausar tu paquete', href: '/mis-clases', dedupeKey: 'pausa:antes', createdAt: at('2026-11-23', '11:00') },
+      { studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: `/clase/${cls}`, dedupeKey: `liberado:${entryId}`, createdAt: at('2026-11-23', '11:01') },
+    ]);
+    await withDevice(sofia);
+  }
+
+  it('en una vuelta lenta, la vigencia y el tiempo de vida del push se cuentan con la hora en que sale, no con la de arranque', async () => {
+    await correoYOferta(at('2026-11-23', '12:30'));
+    let t = 0;
+    // La vuelta empieza a las 12:00 y el correo de antes tarda 20 minutos: el push sale a las 12:20. (Con más
+    // presupuesto que los 4 minutos, para que la vuelta no suelte el segundo.)
+    const lenta = deps({
+      budgetMs: 60 * 60_000,
+      clock: () => t,
+      sendEmail: async (m) => {
+        emails.push(m);
+        t += 20 * 60_000;
+      },
+    });
+    await deliverPending(db, NOON, lenta);
+    expect(pushes.map((p) => [p.payload.title, p.ttl])).toEqual([
+      ['No se pudo pausar tu paquete', expect.any(Number)],
+      ['Se liberó tu lugar', 10 * 60],
+    ]);
+    // La toma y la entrega se siguen anotando con la hora de la vuelta.
+    expect(await byKind('lugar_liberado')).toMatchObject({ pushResult: 'enviado', deliveredAt: NOON, claimedAt: NOON });
+  });
+
+  it('si el push tarda y falla, y mientras vence la oferta, el correo de respaldo ya no sale', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    await fillClass(db, cls, BOOKED);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+    await db.update(waitlistEntry).set({ status: 'ofrecida', offerExpiresAt: at('2026-11-23', '12:01') }).where(eq(waitlistEntry.id, entryId));
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: `/clase/${cls}`, dedupeKey: `liberado:${entryId}` });
+    await withDevice(sofia);
+    let t = 0;
+    // A las 12:00 todavía sirve; el push tarda 2 minutos y falla: a las 12:02 la oferta ya venció.
+    const lenta = deps({
+      clock: () => t,
+      push: async (to, msg) => {
+        pushes.push({ endpoint: to.endpoint, payload: JSON.parse(msg.payload), ttl: msg.ttl, urgency: msg.urgency });
+        t += 2 * 60_000;
+        return 'error';
+      },
+    });
+    await deliverPending(db, NOON, lenta);
+    expect(pushes).toHaveLength(1);
+    expect(await byKind('lugar_liberado')).toMatchObject({ emailResult: 'vencido', pushResult: 'fallo' });
+    expect(emails).toHaveLength(0);
+  });
+
   it('«Se acabó el tiempo» sin aparato: nunca por correo, queda en la campana', async () => {
     const cls = await makeClass(db, studio, '2026-11-23', '18:00');
     await fillClass(db, cls, BOOKED);
@@ -462,6 +523,17 @@ describe('lo demás', () => {
     await deliverPending(db, NOON, deps({ sendEmail: async () => { throw new Error(`Resend no aceptó ${email}`); } }));
     expect((await byKind('recordatorio')).emailResult).toBe('fallo');
     expect(log.mock.calls.flat().join(' ')).not.toContain(email);
+    log.mockRestore();
+  });
+
+  it('un correo que se queda colgado (Resend sin responder) se corta a su tiempo límite y queda fallo, no enviado', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await reservaConRecordatorio();
+    const colgado = (async (_url: string, init: RequestInit) =>
+      new Promise<Response>((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))) as unknown as typeof fetch;
+    const resend = resendDriver('re_prueba', 'LÜMA <hola@lumapilates.mx>', colgado, 20);
+    await deliverPending(db, NOON, deps({ sendEmail: (m) => resend.send(m) }));
+    expect((await byKind('recordatorio')).emailResult).toBe('fallo');
     log.mockRestore();
   });
 

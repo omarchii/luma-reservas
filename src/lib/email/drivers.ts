@@ -11,13 +11,21 @@ export function consoleDriver(log: (...args: unknown[]) => void = console.log): 
   };
 }
 
-export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fetch = fetch): EmailDriver {
+/**
+ * Lo más que se espera a Resend. Si no responde, el envío lanza (un error `TimeoutError`) y quien manda lo cuenta como
+ * fallo, no como enviado. Así una vuelta de avisos nunca se traba más allá de su presupuesto y de los 10 minutos en que
+ * otra la retomaría (y repetiría el correo).
+ */
+export const RESEND_TIMEOUT_MS = 15_000;
+
+export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fetch = fetch, timeoutMs = RESEND_TIMEOUT_MS): EmailDriver {
   return {
     async send(msg) {
       const res = await fetchImpl('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text }),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`Resend respondió ${res.status}: ${await res.text()}`);
     },

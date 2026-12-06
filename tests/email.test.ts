@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { emailAssetsBase } from '@/lib/email/assets';
-import { consoleDriver, driverFromEnv, resendDriver } from '@/lib/email/drivers';
+import { RESEND_TIMEOUT_MS, consoleDriver, driverFromEnv, resendDriver } from '@/lib/email/drivers';
 import type { EmailFooter } from '@/lib/email/footer';
 import { accountEmail, requestEmail, tokenEmail } from '@/lib/email/templates';
 
@@ -93,6 +93,17 @@ describe('drivers', () => {
     expect(url).toBe('https://api.resend.com/emails');
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer key123');
     expect(JSON.parse(init.body as string)).toMatchObject({ from: 'LÜMA <no@luma.mx>', to: ['gaby@correo.mx'], subject: 'Hola' });
+  });
+
+  it('resend tiene tiempo límite: si su API no responde, corta y avisa (15 s por omisión)', async () => {
+    const colgado = vi.fn(
+      async (_url: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason))),
+    );
+    await expect(resendDriver('k', 'f', colgado as unknown as typeof fetch, 20).send(msg)).rejects.toMatchObject({ name: 'TimeoutError' });
+    expect(RESEND_TIMEOUT_MS).toBe(15_000);
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }));
+    await resendDriver('k', 'f', fetchImpl).send(msg);
+    expect((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].signal).toBeInstanceOf(AbortSignal);
   });
 
   it('resend avisa si falla', async () => {

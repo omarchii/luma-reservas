@@ -252,15 +252,15 @@ describe('servidor: una vuelta lenta', () => {
     expect(pushes.map((p) => p.title)).toEqual(['Se liberó tu lugar']);
   });
 
-  // FALLA: el correo de Ana tarda 3 minutos (Resend lento; la vuelta puede trabajar hasta 4). Cuando le toca al aviso
-  // de Sofía ya son las 10:32 y su oferta venció a las 10:30, pero sale igual: toda la vuelta juzga «¿todavía sirve?»
-  // con la hora en que empezó (`deliverableUntil(run.db, n, run.now)`, `src/lib/avisos/entrega.ts:156`), y el tiempo
-  // de vida del push se cuenta desde ahí. Lo mismo con un recordatorio de una clase que empezó a media vuelta.
-  // Debería quedar «vencido» (lectura 4). Arreglo: para la vigencia, la hora de arranque más lo que lleva la vuelta.
-  it.fails('FALLA: una vuelta lenta no manda «Se liberó tu lugar» de una oferta que venció mientras salían los correos de antes', async () => {
+  // Arreglado el 2026-12-05: el correo de Ana tarda 3 minutos (Resend lento). Cuando le toca al aviso de Sofía ya son
+  // las 10:32 y su oferta venció a las 10:30, y salía igual: toda la vuelta juzgaba «¿todavía sirve?» con la hora en que
+  // empezó. Ahora la vigencia (y el tiempo de vida del push) se cuentan con la hora de arranque más lo que lleva la
+  // vuelta, y queda «vencido» (lectura 4). Además, `resendDriver` corta a los 15 s.
+  it('una vuelta lenta no manda «Se liberó tu lugar» de una oferta que venció mientras salían los correos de antes', async () => {
     await vueltaConUnCorreoDe(180);
     expect(emails).toHaveLength(1);
     expect(pushes.map((p) => p.title)).not.toContain('Se liberó tu lugar');
+    expect((await delTipo('lugar_liberado'))[0]).toMatchObject({ pushResult: 'vencido' });
   });
 });
 
