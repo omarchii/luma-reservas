@@ -1,4 +1,4 @@
-import { Calendar, FileText, Layers, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
+import { Bell, Calendar, FileText, Layers, Smartphone, Ticket, User, type LucideIcon } from 'lucide-react';
 
 /*
  * Lo que arma el armazón de la app de la alumna: la barra principal y el menú de la cuenta.
@@ -77,6 +77,8 @@ export type MenuItem = {
  */
 export const MENU: MenuItem[] = [
   { id: 'datos', group: 'tu', href: '/cuenta/datos', title: 'Mis datos', detail: 'Tu nombre, tu correo, tu teléfono y tu salud', icon: User, order: 10 },
+  // Tarea 19 del 2e-avisos (I1): lleva a elegir qué te avisan, no a la bandeja (esa se abre desde la campana). Texto e ícono de `cuGrupos`.
+  { id: 'avisos', group: 'tu', href: '/cuenta/avisos', title: 'Avisos', detail: 'Qué te avisamos y por dónde', icon: Bell, order: 20 },
   // Tarea 15 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js). Solo celular: en computadora, Tu cuenta lleva la tarjeta con el QR.
   { id: 'instalar', group: 'ayuda', href: '/instalar', title: 'Pon LÜMA en tu inicio', detail: 'Para abrirla de un toque y recibir avisos', icon: Smartphone, order: 10, desktop: false, soloSinInstalar: true },
   // Tarea 14 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js: «doc», «Los mismos de la web»). Sale también en el mosaico de computadora.

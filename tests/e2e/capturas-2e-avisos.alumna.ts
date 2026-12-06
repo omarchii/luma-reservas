@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContextOptions, type Page, type TestInfo } from '@playwright/test';
 import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, visit } from './alumna-helpers';
 
 // Capturas de la campana en las cuatro pestañas y de la bandeja de computadora (2e-avisos, tarea 17), para compararlas
@@ -8,6 +8,9 @@ import { ANCHOS, escribirCodigo, esComputadora, pedirCodigo, visit } from './alu
 // CAPTURAS=1: así el servidor también prepara las alumnas `cap2e-*` (scripts/e2e-prepare.ts), con los avisos del dibujo.
 // Quedan en fidelidad/alumna/ (no va a git). Computadora a 1280 × 800, como la página del dibujo. CAP_PREFIJO antepone
 // algo al nombre (p. ej. «antes-» para comparar con lo de antes de un cambio).
+//
+// Elegir qué me avisan (tarea 19: `elegir-cel` y `avpc-a` de `_local-2f-pantallas.html`, con los estados de `F_APP`)
+// quedan como `2e-avisos-elegir-*.png`; en computadora, también a 1024 y 1440 (DESIGN_RULES §6).
 //
 // Se corre sola, con su propia base recién preparada (abrir la bandeja deja vistos los avisos de su alumna):
 // CAPTURAS=1 E2E_PORT=3104 pnpm exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora capturas-2e-avisos
@@ -203,6 +206,151 @@ for (const [proyecto, ancho] of ANCHOS) {
       await visit(pausa, '/congelar');
       await foto(pausa, 'congelar-pausa', true, 'hija-');
       await pausa.close();
+    });
+  });
+}
+
+/**
+ * Lo que dice este navegador de los avisos, para pintar cada estado de «En la app» (`F_APP` del dibujo). Va en
+ * `addInitScript`: corre antes que la página.
+ */
+const APARATO = {
+  // Con permiso y suscrito: `activo`.
+  activo: () => {
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+    navigator.serviceWorker.getRegistration = async () => ({ pushManager: { getSubscription: async () => ({ endpoint: 'https://push.ejemplo/x' }) } }) as unknown as ServiceWorkerRegistration;
+  },
+  // Nunca se le preguntó; si se le pregunta, dice que no: `preguntar`.
+  preguntar: () => {
+    Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+    Notification.requestPermission = async () => 'denied';
+  },
+  bloqueado: () => {
+    Object.defineProperty(Notification, 'permission', { get: () => 'denied' });
+  },
+  // Un iPhone sin LÜMA en su inicio: sin push.
+  instalar: () => {
+    delete (window as { PushManager?: unknown }).PushManager;
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)' });
+  },
+  nodisp: () => {
+    delete (window as { PushManager?: unknown }).PushManager;
+  },
+} as const;
+
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`capturas de Elegir qué me avisan (${ancho})`, () => {
+    test('los estados de «En la app», los dos apagados y lo que no se guardó', async ({ browser }, info) => {
+      test.skip(info.project.name !== proyecto, 'Otro ancho');
+      // Computadora: con los avisos del dibujo en la bandeja (las hijas de Mis clases no la abren en computadora).
+      const entrada = await como(browser, info, ancho === 'compu' ? 'cap2e-hijas-compu@prueba.mx' : 'cap2e-ninguno-cel@prueba.mx');
+      const sesion = await entrada.context().storageState();
+      await entrada.close();
+      const compu = ancho === 'compu';
+      const opciones: BrowserContextOptions = {
+        storageState: sesion,
+        viewport: compu ? { width: 1280, height: 800 } : info.project.use.viewport,
+        userAgent: info.project.use.userAgent,
+        baseURL: info.project.use.baseURL,
+        isMobile: info.project.use.isMobile,
+        hasTouch: info.project.use.hasTouch,
+        deviceScaleFactor: 1,
+      };
+      const ruta = '/cuenta/avisos';
+      const con = async (aparato: keyof typeof APARATO) => {
+        const ctx = await browser.newContext(opciones);
+        await ctx.addInitScript(APARATO[aparato]);
+        const page = await ctx.newPage();
+        await visit(page, ruta);
+        await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
+        return page;
+      };
+      const nombreApp = compu ? 'En esta computadora' : 'En la app';
+      const toma = async (page: Page, nombre: string) => {
+        await quieta(page);
+        await page.screenshot({ path: `fidelidad/alumna/${compu ? 'computadora' : 'celular'}/2e-avisos-elegir-${PREFIJO}${nombre}.png`, fullPage: !compu });
+      };
+
+      // Prendido en la cuenta, este aparato sin permiso: «todavía no · Activar aquí».
+      const page = await con('preguntar');
+      await expect(page.getByRole('button', { name: 'Activar aquí' })).toBeVisible();
+      await toma(page, 'otroap');
+      if (compu) {
+        for (const w of [1024, 1440]) {
+          await page.setViewportSize({ width: w, height: 900 });
+          await toma(page, `otroap-${w}`);
+        }
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await visit(page, '/avisos');
+        await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
+        await toma(page, 'en-avisos');
+        await visit(page, ruta);
+      }
+      // Guardando: las acciones se quedan esperando (en computadora también la de la bandeja); al soltarlas, se guarda apagado.
+      // Next manda las acciones de una en una: después de soltarlas ya no se detiene ninguna (la de guardar puede ir detrás).
+      const detenidas: (() => void)[] = [];
+      let sueltas = false;
+      await page.route('**/*', async (r) => {
+        if (!sueltas && r.request().method() === 'POST' && r.request().headers()['next-action']) {
+          await new Promise<void>((ok) => detenidas.push(ok));
+          await r.continue();
+        } else await r.fallback();
+      });
+      const app = page.getByRole('switch', { name: nombreApp });
+      await app.click();
+      await expect(app).toHaveAttribute('aria-busy', 'true');
+      await toma(page, 'guardando');
+      sueltas = true;
+      for (const ok of detenidas.splice(0)) ok();
+      await expect(app).toBeEnabled();
+      await page.unroute('**/*');
+      // Apagado y sin permiso: al prenderlo se pide.
+      await visit(page, ruta);
+      await expect(page.getByText('Al prenderlo, tu navegador te pide permiso')).toBeVisible();
+      await toma(page, 'preguntar');
+      // Dijo que no.
+      await app.click();
+      await expect(page.getByText(/^No se prendieron porque dijiste que no/)).toBeVisible();
+      await toma(page, 'dijono');
+      // No se guardó (sin internet).
+      await visit(page, ruta);
+      await page.context().setOffline(true);
+      await page.getByRole('switch', { name: 'Correo' }).click();
+      await expect(page.getByText('No pudimos guardar el cambio. Inténtalo de nuevo.')).toBeVisible();
+      await toma(page, 'nosave');
+      await page.context().setOffline(false);
+      // Los dos apagados.
+      await visit(page, ruta);
+      await page.getByRole('switch', { name: 'Correo' }).click();
+      await expect(page.getByText('Con los dos apagados, tus avisos solo quedan en la campana.')).toBeVisible();
+      await toma(page, 'cero');
+      await page.getByRole('switch', { name: 'Correo' }).click();
+      await expect(page.getByRole('switch', { name: 'Correo' })).toHaveAttribute('aria-checked', 'true');
+      // Que se guarde antes de cerrar (el interruptor cambia antes de que conteste el servidor).
+      await expect(page.getByRole('switch', { name: 'Correo' })).toBeEnabled();
+      await page.context().close();
+
+      // Con permiso: prenderlo solo guarda la cuenta. Luego, prendido.
+      const activo = await con('activo');
+      const appActivo = activo.getByRole('switch', { name: nombreApp });
+      await appActivo.click();
+      await expect(appActivo).toHaveAttribute('aria-checked', 'true');
+      await expect(appActivo).toBeEnabled();
+      await visit(activo, ruta);
+      await expect(appActivo).toHaveAttribute('aria-checked', 'true');
+      await toma(activo, 'activo');
+      if (compu) {
+        await visit(activo, '/avisos');
+        await expect(activo.getByRole('switch', { name: 'Correo' })).toBeVisible();
+        await toma(activo, 'activo-en-avisos');
+      }
+      await activo.context().close();
+
+      for (const aparato of compu ? (['bloqueado', 'nodisp'] as const) : (['bloqueado', 'instalar', 'nodisp'] as const)) {
+        const p = await con(aparato);
+        await toma(p, aparato);
+        await p.context().close();
+      }
     });
   });
 }

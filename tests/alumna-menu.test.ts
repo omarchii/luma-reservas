@@ -61,6 +61,13 @@ describe('el menú de la cuenta', () => {
     expect(menuGroups().find((g) => g.id === 'ayuda')?.items.map((i) => i.id)).toEqual(['instalar', 'politicas']);
   });
 
+  it('trae «Avisos», que lleva a elegir qué te avisan (I1)', () => {
+    expect(MENU.find((i) => i.id === 'avisos')).toMatchObject({ group: 'tu', href: '/cuenta/avisos', title: 'Avisos', detail: 'Qué te avisamos y por dónde', icon: Bell, order: 20 });
+    expect(menuGroups().find((g) => g.id === 'tu')?.items.map((i) => i.id)).toEqual(['datos', 'avisos']);
+    // En computadora, la primera tarjeta del mosaico (Mis datos es la tarjeta «tú» de arriba; CORRECCIONES-CODIGO, E).
+    expect(desktopMenu().map((i) => i.id)).toEqual(['datos', 'avisos', 'politicas']);
+  });
+
   const items = [row('pol', 'ayuda', 20), row('avisos', 'tu', 30), row('datos', 'tu', 10), row('pagos', 'compras', 10), row('instalar', 'ayuda', 10, false)];
 
   it('en celular va en sus grupos, en orden, y sin los que están vacíos', () => {
