@@ -439,7 +439,7 @@ En `tests/booking-rules.test.ts`, sumar `listaAbreMinutos: 30` al objeto complet
 
 **Files:** Create `src/lib/equipo/acceso.ts`; Create `tests/equipo-acceso.test.ts`
 
-- [ ] **Paso 1: prueba que falla.**
+- [x] **Paso 1: prueba que falla.**
 
 ```ts
 import { describe, expect, it } from 'vitest';
@@ -519,8 +519,8 @@ describe('acceso a una clase', () => {
 });
 ```
 
-- [ ] **Paso 2:** `P test tests/equipo-acceso.test.ts` → falla.
-- [ ] **Paso 3:** `src/lib/equipo/acceso.ts`:
+- [x] **Paso 2:** `P test tests/equipo-acceso.test.ts` → falla.
+- [x] **Paso 3:** `src/lib/equipo/acceso.ts`:
 
 ```ts
 import { and, eq, isNull } from 'drizzle-orm';
@@ -602,8 +602,8 @@ export const NO_ENCONTRADA = 'No encontramos esa clase.';
 export const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
 ```
 
-- [ ] **Paso 4:** `P test tests/equipo-acceso.test.ts` → pasa; `tsc`; `lint`.
-- [ ] **Paso 5:** commit «Panel: quién puede qué en una clase (acceso)».
+- [x] **Paso 4:** `P test tests/equipo-acceso.test.ts` → pasa; `tsc`; `lint`.
+- [x] **Paso 5:** commit «Panel: quién puede qué en una clase (acceso)».
 
 ### Tarea 5: Pasar lista
 
