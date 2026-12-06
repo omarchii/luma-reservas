@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Dejar hecho en el servidor todo lo de la cuenta de la alumna (cambiar sus datos y su correo, Tu salud con «Borrar mis datos de salud», Escríbenos con el WhatsApp del estudio, los textos legales como ajuste editable) y ponerle pantalla a cada cosa como la dibujó Fable (2026-12-04): Mis datos con cambiar el correo, Tu salud, Términos y privacidad y `/instalar`. Escríbenos (tarea 13) no entra en esta tanda.
+**Goal:** Dejar hecho en el servidor todo lo de la cuenta de la alumna (cambiar sus datos y su correo, Tu salud con «Borrar mis datos de salud», Escríbenos con el WhatsApp del estudio, los textos legales como ajuste editable) y ponerle pantalla a cada cosa como la dibujó Fable (2026-12-04): Mis datos con cambiar el correo, Tu salud, Términos y privacidad y `/instalar`; y Escríbenos (tarea 13), con su dibujo cerrado el 2026-12-02 en la primera pasada de pantallas compartidas (la sumó el usuario el 2026-12-06).
 
 **Architecture:** Las reglas viven en `src/lib/alumna/` (salud, datos, cambio de correo, Escríbenos, Políticas) y en `src/lib/legal/` (los textos legales, que también usará el panel). Todo lo del estudio (teléfono, WhatsApp, correo, ciudad y horario) se lee de «Datos del estudio» (`setting`), nunca se escribe en el código. Los textos legales son un ajuste nuevo, `textosLegales`, con su esquema propio, como `reglasReservas`. El cambio de correo usa el plugin de códigos de Better Auth llamado desde acciones de servidor (con su límite y su aviso al correo de antes); sus rutas siguen apagadas por fuera. Las pantallas van al final, una tarea cada una, con el dibujo de Fable cerrado el 2026-12-04.
 
@@ -69,7 +69,7 @@
 | `clientIp(request)`, `IP_HEADER` | `src/lib/client-ip.ts` | `grep -n "export" src/lib/client-ip.ts` |
 | `codeEmail`, `renderEmail`, `loadEmailFooter`, `emailAssetsBase`, `whatsappDisplay`, `readAllSettings`, `getBookingRules` | `src/lib/email/`, `src/lib/phone.ts`, `src/lib/settings/service.ts`, `src/lib/booking/rules.ts` | `grep -n "export function codeEmail\|export async function loadEmailFooter\|export function whatsappDisplay\|export async function readAllSettings\|export async function getBookingRules" -r src/lib` |
 
-- [x] Fable entregó los dibujos de Mis datos, cambiar el correo, Tu salud, Términos y `/instalar` el 2026-12-04 (ver «Pantallas dibujadas»). Escríbenos (tarea 13) no entra en esta tanda.
+- [x] Fable entregó los dibujos de Mis datos, cambiar el correo, Tu salud, Términos y `/instalar` el 2026-12-04 (ver «Pantallas dibujadas»). El de Escríbenos (tarea 13) estaba cerrado desde el 2026-12-02 (ver la tarea 13).
 - [x] `P install --frozen-lockfile`
 - [x] Si no existe, `Copy-Item .env.example .env.local` y poner `BETTER_AUTH_SECRET` (cualquier texto largo sirve en local).
 - [x] `P test tests/alumna-health.test.ts tests/alumna-auth.test.ts tests/alumna-profile.test.ts` → pasan. Es la señal de que el 2b está.
@@ -107,18 +107,17 @@ La ruta de todo el sub-proyecto 2 está en `..\..\RUTA-EJECUCION-2.md` (carpeta 
 | Cada error con 16 px de aire arriba y abajo (I15/H15) | 10d |
 | Mis datos (renglones con «Cambiar» y su hoja), cambiar el correo en dos pasos, el recuadro Tu salud, «Cerrar en todos mis dispositivos» y «¿Quieres borrar tu cuenta? Escríbenos» (WhatsApp). **Dibujo cerrado** (pantallas A y B) | 11 |
 | Tu salud (página en celular, ventana sobre Mis datos en computadora) y «Borrar mis datos de salud». **Dibujo cerrado** (pantalla C) | 12 |
-| **Pendiente, no entra en esta tanda:** Escríbenos | 13 |
+| Escríbenos: los temas que se abren, «Quizá ya está aquí», el WhatsApp con el mensaje ya escrito, «¿Prefieres llamar?» en celular y la columna del estudio en computadora. **Dibujo cerrado** el 2026-12-02 (`esc3` y `esc3pc`) | 13 |
 | Términos y privacidad: secciones que se abren en celular, índice fijo en computadora, negritas antes de los dos puntos. **Dibujo cerrado** (pantalla D) | 14 |
 | La hoja «Pon LÜMA en tu inicio» ya construida, con los textos de iOS 26 (I7) | 15c |
 | `/instalar`, pública: iPhone, dentro de otra app, Android (con «Instalar LÜMA» si el navegador lo ofrece), ya instalada y computadora con QR. **Dibujo cerrado** (pantalla E e `instpc`) | 15 |
 | **Tu cuenta, rediseñada** (mosaico en computadora, tu paquete con fichas, tarjeta «LÜMA en tu celular» con QR). **Dibujo cerrado** (`ELECCIONES-3` y `ELECCIONES-4`): se puede construir sin esperar a Fable | 15b |
 | README, revisión completa y unir | 16 |
 
-**Orden de las pantallas (2026-12-04):** 10b, 10c, 10d, 11, 12, 14, 15c y 15, en fila (comparten `menu.ts`; las pruebas de navegador van con `E2E_PORT=3102`), y al final la 16. La 13 se queda como está.
+**Orden de las pantallas (2026-12-04):** 10b, 10c, 10d, 11, 12, 14, 15c y 15, en fila (comparten `menu.ts`; las pruebas de navegador van con `E2E_PORT=3102`), y al final la 16. La 13 (Escríbenos) entró el 2026-12-06, después de la tarea 19 del 2e-avisos (que también toca `menu.ts`).
 
 **No entra en el 2f-cuenta:**
 
-- Escríbenos (tarea 13) en esta tanda: su dibujo ya estaba cerrado pero el usuario la dejó fuera; las ligas «Escríbenos» de Mis datos y del cambio de correo abren el WhatsApp del estudio directo.
 - Los grupos F, G y H del dibujo del 2f (avisos en computadora y el ícono del aviso): son del 2e-avisos.
 - «Elegir qué me avisan» y su renglón «Avisos» del menú (2f-cierre, después de **C7**; los interruptores son del 2e-avisos).
 - El repaso de fidelidad de todas las pantallas y las transiciones de vista (2f-cierre, **C8**).
@@ -167,7 +166,7 @@ Lo que se confirmó contra el servidor al poner el plan al día:
 - **Los dos correos del servidor se quedan.** El del código lleva el código en la ficha y en el asunto, como ya está. Al aviso al correo de antes se le suma la frase «Tus clases, tu paquete y tus datos siguen igual.» (tarea 10b).
 - **Los textos de error se quedan como en Entrar** (decidido por el usuario): «Ya te mandamos varios códigos. Espera unos minutos y pide otro.» y «Ese código ya no sirve. Pide uno nuevo.».
 - **«Escríbenos» de estas pantallas abre el WhatsApp del estudio directo** (decidido por el usuario), con el mensaje ya escrito: al final de Mis datos («¿Quieres borrar tu cuenta? Escríbenos») y junto a «Ese correo ya tiene una cuenta…». Sin WhatsApp en «Datos del estudio», la línea va sin liga.
-- **La tarea 13 (Escríbenos) no entra en esta tanda.**
+- **La tarea 13 (Escríbenos)** quedó fuera de la tanda del 2026-12-04 y entró el 2026-12-06: su dibujo es de la primera pasada de pantallas compartidas, cerrado el 2026-12-02 (ver la tarea 13). Las ligas «Escríbenos» de Mis datos y del cambio de correo siguen abriendo el WhatsApp directo.
 - **`AvisoListo` es compartido con el 2d:** se crea aquí en `src/components/alumna/aviso-listo.tsx` (tarea 10c) con la misma API que el plan del 2d; el 2d lo importa en vez de crear el suyo.
 - **Todos los avisos de «Listo» de la cuenta van arriba** (Mis datos, cambiar el correo y Tu salud, en los dos anchos); en computadora, centrados sobre el panel.
 - **Tu salud en computadora es una ventana sobre Mis datos**, sin el renglón de quién la ve. Términos en celular, por secciones que se abren. `/instalar` en computadora, el mismo QR al centro. Textos de iPhone como iOS 26, también en la hoja ya construida (tarea 15c).
@@ -4807,20 +4806,35 @@ git commit -m "Alumnas: Tu salud con la fecha del permiso y la del borrado, y bo
 
 ---
 
-### Task 13: Escríbenos — **pendiente de Fable**
+### Task 13: Escríbenos
 
-> **No entra en esta tanda (2026-12-04).** Se queda como estaba; no se ejecuta con las tareas 10b a 15. Mientras, las ligas «Escríbenos» de Mis datos y del cambio de correo abren el WhatsApp del estudio directo (tarea 11).
+**Modelo:** Opus en high (pantalla con dibujo cerrado), con la comprobación visual a 390 y 1280 px (y 1024 y 1440).
 
-**No se programa sin su dibujo.** Está en la primera pasada de pantallas compartidas (`PENDIENTES-FABLE.md`, por «Tus recibos» del 3). Referencia de contenido: `escribe` y `escribe-tema` (`cel2`, `c10.js`) y `ayuda` (`app`). En celular, la entrada a Escríbenos en Tu cuenta es una tarjeta aparte («Por WhatsApp, …», `c11.js`), no un renglón: lo decide el dibujo. Lo del servidor ya está (tareas 6 y 9).
+**El dibujo está cerrado desde el 2026-12-02** (primera pasada de pantallas compartidas, tres vueltas). Carpeta `..\..\research\diseno-ui-ux\alumna-compartidas-2026-12-01`:
+
+- Lo que eligió el usuario: `ELECCIONES-1.md` (notas 13 y 14: el número se veía feo en celular; en computadora, el WhatsApp como botón, el teléfono que se pueda tocar y «Dónde» que abra Maps), `ELECCIONES-2.md` (10 y 11, con su tabla: en celular el teléfono es un botón de contorno «Llamar al 998 …» bajo «¿Prefieres llamar?»; en computadora la columna del estudio lleva la foto y tres renglones que se tocan, «Abrir el chat», «Llamar» y «Abrir en Maps», con el número siempre escrito), `ELECCIONES-3.md` (los íconos en tierra: los de los temas en los dos anchos y los tres del estudio en computadora) y `ELECCIONES-2F.md` («Ya cerrado, no se redibujó»). En `CORRECCIONES-CODIGO.md`, secciones C y D. El botón de WhatsApp es el principal, en carbón (`ELECCIONES-1.md`, tabla).
+- Para verlo: `node herramientas\arma.cjs b3` arma `_local-r3-compartidas.html`; pantallas `escribe-cel` (tipo `esc3`) y `escribe-pc` (`esc3pc`, que es `pgEsc` con `ladoEsc: 'acciones'`), con `icoC` en tierra. **Ojo:** `arma.cjs b3` también reescribe `r3-compartidas.html`; regresarlo con `git checkout` en `luma-docs`.
+- El código del dibujo: `fuente\mas-comp.js` (`temasEsc`, `temasH`, `cuGrupos`), `fuente\mas-comp2.js` (`pgEsc`, `telBloque('boton')`), `fuente\mas-comp3.js` (`esc3`, `esc3pc`) y `fuente\mas-comp4.js` (la tarjeta «Escríbenos» del mosaico de Tu cuenta). Los valores salen de `mas-comp.css` (`.es-t`, `.es-ya`, `.es-r`, `.es-wa`, `.esc-p`, `.cf-i`, `.cf-x`), `mas-comp2.css` (`.es-tel.tb`, `.es-f`, `.es-al`, `.es-a`, `.es-ax`, `.es-aq`), `mas-comp3.css` (`.ico-tierra`) y `..\alumna-linea-web-2026-11-28\linea.css`.
+
+**Qué se decidió al ponerla en esta tanda (el usuario, 2026-12-06):**
+
+1. Todo lo del estudio (WhatsApp, teléfono, dirección y enlace del mapa) se lee de «Datos del estudio». `StudioContact` suma `donde` (la calle y la ciudad, y el enlace del mapa; sin enlace, una búsqueda de Google Maps con la dirección guardada; sin calle, «Dónde» no sale). Sin teléfono no sale «¿Prefieres llamar?» ni «Llamar»; sin WhatsApp, ni el botón ni «Abrir el chat».
+2. El número se escribe sin lada («998 123 4567», con `displayPhone`, como Mis datos); las ligas `tel:` y de WhatsApp conservan el +52.
+3. «Anotarlo tú misma» dice «En Mis datos; solo lo ven tu coach y la gerencia», como el dibujo; su liga sigue siendo `/cuenta/salud`.
+4. «Tu paquete» va con el saldo del 2c, en la forma del dibujo: «Vence el 30 de diciembre y te quedan 7». Sin paquete, no sale. «Tus recibos» es del 3. Los títulos de los temas se quedan como `TOPICS`.
+5. «Abrir el chat» de la columna derecha lleva el mensaje de «Otra cosa».
+6. La foto de la columna es la fija de la vitrina, `/reservas/estudio-arcos.webp`, con el alt del dibujo. **Deuda:** cuando la app lea la galería, cambia.
+7. El horario de atención no sale en el dibujo final: `loadEscribenos` lo sigue entregando, pero la pantalla no lo pinta. La duda «en qué horario contestan» sigue en «Pendientes».
+8. Entrada desde Tu cuenta: un renglón del menú (grupo «Ayuda», entre «Pon LÜMA en tu inicio» y «Términos»), también en el mosaico de computadora. El detalle, de `cuGrupos`: «Te contestamos por WhatsApp».
 
 **Files:**
 - Create: `src/app/alumna/(app)/cuenta/escribenos/page.tsx` y su pieza de cliente
-- Modify: `src/lib/alumna/menu.ts` (renglón «Escríbenos», si el dibujo lo pone en la lista)
+- Modify: `src/lib/alumna/menu.ts` (renglón «Escríbenos»), `src/lib/alumna/contacto.ts` (`donde`), `src/lib/alumna/escribenos.ts` (texto de salud, «Tu paquete», el contacto sin lada) y sus pruebas
 - Test: `tests/e2e/escribenos.alumna.ts`
 
-- [ ] **Step 1: ¿Ya está el dibujo?** Como la tarea 11.
+- [x] **Step 1: El dibujo, a la vista.** Ya está cerrado (arriba). Armarlo con `arma.cjs b3`, capturar `escribe-cel` y `escribe-pc` a 390 y 1280 px con un tema cerrado y uno abierto, y sacar sus valores del CSS. Antes de la página, el servidor (decisiones 1 a 4), con sus pruebas primero.
 
-- [ ] **Step 2: Las pruebas de navegador, que fallan.** Crear `tests/e2e/escribenos.alumna.ts`:
+- [x] **Step 2: Las pruebas de navegador, que fallan.** Crear `tests/e2e/escribenos.alumna.ts` (lo de abajo es el punto de partida; la prueba final sigue la pantalla real, en los dos anchos, y suma «sin cuenta», la columna del estudio y la entrada desde Tu cuenta):
 
 ```ts
 import { expect, test } from '@playwright/test';
@@ -4853,11 +4867,11 @@ Correr con el puerto propio (`E2E_PORT=3102`, ver «Pruebas de navegador» arrib
 Run: `E2E_PORT=3102 P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora escribenos`
 Expected: FAIL (`/cuenta/escribenos` da 404).
 
-- [ ] **Step 3: La página.** `src/app/alumna/(app)/cuenta/escribenos/page.tsx`: `requireAlumna()` y `loadEscribenos(db, alumna, new Date(), extra)`. **Si el 2c ya está unido**, `extra.paquete` sale de su saldo: `const t = saldoTexto(await loadSaldo(db, alumna.id, new Date()));` y `extra = { paquete: \`${t.big} ${t.title} · ${t.sub}\` }` (o la forma que pida el dibujo); si no, sin `extra`. Cada tema abre en su lugar (`aria-expanded`), con sus ligas y el botón de WhatsApp (`<a href={topic.whatsappUrl} target="_blank" rel="noreferrer">`; si es `null`, no sale). El teléfono (`telefono.url`) y el horario (`horario`) al lado. Íconos por `id` (lucide: `CreditCard`, `Repeat`, `HeartPulse`, `MessageCircle`), salvo que el dibujo diga otros.
+- [x] **Step 3: La página.** (Hecho de otra forma: `getAlumna()` y, sin cuenta, `redirect('/entrar?volver=%2Fcuenta%2Fescribenos')`, como `/cuenta/avisos`; `loadEscribenos(db, alumna, new Date())` ya lee el saldo y arma «Tu paquete» con `saldoLinea`; íconos `Layers`, `ArrowLeftRight`, `Cross` e `Info`, los de la app para los del dibujo; el horario no se pinta. Ver «Avance».) Lo escrito antes: `src/app/alumna/(app)/cuenta/escribenos/page.tsx`: `requireAlumna()` y `loadEscribenos(db, alumna, new Date(), extra)`. **Si el 2c ya está unido**, `extra.paquete` sale de su saldo: `const t = saldoTexto(await loadSaldo(db, alumna.id, new Date()));` y `extra = { paquete: \`${t.big} ${t.title} · ${t.sub}\` }` (o la forma que pida el dibujo); si no, sin `extra`. Cada tema abre en su lugar (`aria-expanded`), con sus ligas y el botón de WhatsApp (`<a href={topic.whatsappUrl} target="_blank" rel="noreferrer">`; si es `null`, no sale). El teléfono (`telefono.url`) y el horario (`horario`) al lado. Íconos por `id` (lucide: `CreditCard`, `Repeat`, `HeartPulse`, `MessageCircle`), salvo que el dibujo diga otros.
 
-- [ ] **Step 4: El renglón o la tarjeta.** Si el dibujo lo pone en la lista del menú, en `MENU`: `{ id: 'escribenos', group: 'ayuda', href: '/cuenta/escribenos', title: 'Escríbenos', detail: 'Dudas de una reserva, un pago o tu paquete', icon: MessageCircle, order: 20 }` (importar `MessageCircle`; `order: 20` porque el 10 es de «Pon LÜMA en tu inicio», tarea 15, y el 30 de Términos, tarea 14: el orden del dibujo, `cuGrupos` de mas-comp.js). Al sumarlo, la prueba «trae «Pon LÜMA en tu inicio», solo en celular» de `tests/alumna-menu.test.ts` (tarea 15) pasa a esperar `['instalar', 'escribenos', 'politicas']`; **sin `desktop: false`**: desde la cuarta vuelta (2026-12-02) el menú de computadora lleva solo las cuatro secciones y `desktopMenu()` arma las tarjetas del mosaico de Tu cuenta (tarea 15b), donde el dibujo pone Escríbenos.
+- [x] **Step 4: El renglón o la tarjeta.** Hecho con el detalle y el ícono del dibujo (`cuGrupos`): `detail: 'Te contestamos por WhatsApp'`, `icon: Whats` (`src/components/alumna/whats.tsx`, el trazo de `IC.whats` con `createLucideIcon`, como `Copo`). Lo escrito antes: en `MENU`: `{ id: 'escribenos', group: 'ayuda', href: '/cuenta/escribenos', title: 'Escríbenos', detail: 'Dudas de una reserva, un pago o tu paquete', icon: MessageCircle, order: 20 }` (importar `MessageCircle`; `order: 20` porque el 10 es de «Pon LÜMA en tu inicio», tarea 15, y el 30 de Términos, tarea 14: el orden del dibujo, `cuGrupos` de mas-comp.js). Al sumarlo, la prueba «trae «Pon LÜMA en tu inicio», solo en celular» de `tests/alumna-menu.test.ts` (tarea 15) pasa a esperar `['instalar', 'escribenos', 'politicas']`; **sin `desktop: false`**: desde la cuarta vuelta (2026-12-02) el menú de computadora lleva solo las cuatro secciones y `desktopMenu()` arma las tarjetas del mosaico de Tu cuenta (tarea 15b), donde el dibujo pone Escríbenos.
 
-- [ ] **Step 5: Correr, mirar y commit.**
+- [x] **Step 5: Correr, mirar y commit.** (Se miró a 390, 1280, 1024 y 1440, junto a `escribe-cel` y `escribe-pc`; capturas en `tests/e2e/capturas-2f.alumna.ts`.)
 
 Run: `E2E_PORT=3102 P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora escribenos cuenta`, `P exec tsc --noEmit` y `P lint`
 Expected: PASS. Mirar a 390 y 1440 px contra el dibujo.
@@ -6722,13 +6736,22 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 
 **Para Fable:** ya anotado en `..\..\research\diseno-ui-ux\alumna-linea-web-2026-11-28\PENDIENTES-FABLE.md`, sección 4 (commit `5e271cd` en `luma-docs`).
 
+**Tarea 13, Escríbenos (2026-12-06).** Entró en esta tanda con el dibujo de la primera pasada de pantallas compartidas (`esc3` y `esc3pc`, cerrado el 2026-12-02) y lo que decidió el usuario (en la tarea 13). Commits: `7864782` (el plan), `e757495` (servidor y spec 2A) y `3519132` (la pantalla y su renglón). Lo que cambió respecto al plan:
+
+- `StudioContact` suma `donde` (la calle y la ciudad, y el enlace del mapa o una búsqueda de Google Maps con la dirección). `loadEscribenos` ya no recibe `extra`: lee el saldo (`loadSaldo`) y arma «Tu paquete» con `saldoLinea` («Vence el 30 de diciembre y te quedan 7»; Ilimitado, «Ilimitado, vence el …»; sin clases, «Ya no te quedan clases»; sin paquete, no sale). Devuelve también `whatsapp` («Abrir el chat», con el mensaje de «Otra cosa») y `donde`; los números, sin lada (`displayPhone`). «Anotarlo tú misma» dice «En Mis datos…», como el dibujo.
+- El renglón del menú lleva el texto de `cuGrupos` («Te contestamos por WhatsApp», no el del plan) y el ícono `Whats` del dibujo.
+- **Diferencias con el dibujo, a propósito:** (1) el detalle de un tema se parte en dos renglones en vez de cortarse con «…» (`.cf-x .ch` lo corta; DESIGN_RULES §6 dice no cortar): en celular «Si ya pasó el tiempo para hacerlo aquí» ocupa dos renglones; (2) la cabeza es `CuentaCabeza`, como Mis datos y Avisos: en computadora dice «Cuenta · Escríbenos» (el dibujo, anterior a esa cabeza, solo «Escríbenos») y va sin la campana, como las demás páginas de la cuenta; por eso los temas empiezan 28 px más abajo; (3) en celular, los 20 px de lado del armazón (el dibujo, 24) y el círculo de «Regresar» a 18 (16), como el resto de la app; (4) los íconos de los temas son los de la app para lo mismo (`Layers`, `ArrowLeftRight`, `Cross`, `Info`, `Phone`, `MapPin`), no los trazos del dibujo, salvo el de WhatsApp. Lo demás coincide con el CSS medido (tarjetas, 16 y 14 de relleno, círculo de 36, «Quizá ya está aquí», botones de 49, la columna del estudio al píxel).
+- Pruebas: `tests/e2e/escribenos.alumna.ts` (cinco por ancho) y las capturas en `capturas-2f.alumna.ts` (390; 1280, 1024 y 1440).
+- **Revisión aparte (aprobada, 2026-12-06), arreglos en `f03cb16`:** «Tu paquete» con el paquete terminado lleva a Paquetes, como Tu cuenta (`saldoHint`; en lo demás, a Mis clases; `topicHints` recibe `{ detail, href }`); un tema sin nada dentro va sin botón ni flecha; la página se partió en `EscribenosVista` (`src/components/alumna/escribenos/vista.tsx`) para probar sin contacto (`tests/alumna-escribenos-vista.test.tsx`: sin teléfono, dirección ni WhatsApp no salen «¿Prefieres llamar?» ni la columna); pruebas con la fecha exacta y con el paquete en pausa; `Topic` en vez de un `Pick` igual; el `<img>` con su `eslint-disable` como `not-found.tsx`; Escríbenos sale de «las pantallas que no se redibujaron» de la spec 2A. La línea de arriba de «Tu paquete» ya era recta (`rounded-sm` se quitó antes de `3519132`; las capturas de la revisión eran de antes): capturas sacadas de nuevo. Los textos nuevos de «Tu paquete» van en «Para Fable».
+
 ## Pendientes que deja este paquete
 
 **Para el usuario y las dueñas:**
 
 - **Un abogado debe revisar el texto del permiso de salud** antes de la entrega (spec, sección 11). Hoy va el provisional en `textosLegales.permisoSalud`; al cambiarlo, cambiar su versión.
 - Los textos de la web (Términos y Privacidad) hablan de un paquete «Ilimitado» y de reservar «por WhatsApp» (spec, sección 11): se revisan en el ajuste, ya sin despliegue.
-- «Escríbenos: en qué horario contestan» sigue abierta: hoy sale el horario de atención.
+- «Escríbenos: en qué horario contestan» sigue abierta. Desde la tarea 13, Escríbenos no enseña ningún horario (el dibujo final no lo trae); `loadEscribenos` sigue entregando el de atención.
+- **Escríbenos, la foto de la columna** es la fija de la vitrina (`/reservas/estudio-arcos.webp`): cuando la app lea la galería, sale de ahí.
 - **Google ligado tras cambiar el correo** (lectura 6): si una alumna que entraba con Google cambia su correo y después crea otra cuenta con su Gmail de antes usando código, tendría dos cuentas. No es un riesgo; si llega a pasar, el panel une o borra la que sobra.
 
 - **`/instalar` (tarea 15):**
@@ -6750,6 +6773,7 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 
 **Para Fable:**
 
+- **Escríbenos (tarea 13):** el detalle de un tema se parte en dos renglones en vez de cortarse con «…» (`.cf-x .ch` de mas-comp.css; regla «Todo se adapta», DESIGN_RULES §6), y en computadora la cabeza es la de la cuenta, «Cuenta · Escríbenos» sin campana (el dibujo de la tercera vuelta, anterior a esa cabeza, trae solo «Escríbenos» y la campana). Que lo confirme o lo corrija en el dibujo. Además, dos textos nuevos de «Tu paquete» que el dibujo no trae (solo «Vence el 30 de diciembre y te quedan 7»): «Ilimitado, vence el 30 de diciembre» y, sin clases, «Ya no te quedan clases» (este lleva a Paquetes). Y si un tema no trae nada dentro (sin ligas y sin WhatsApp en Datos del estudio), va sin botón ni flecha.
 - **Términos en celular (tarea 14):** el dibujo pone el texto de una sección abierta a 2 px del borde de la tarjeta (`.f2-acs .f2-tx{padding:2px 2px 6px}` en `mas-2f.css:94`, sin el relleno de `.ac-i`). Se construyó con 24 px a los lados (`px-6 pb-5`, como «¿No te aparece…?»), decidido por el usuario el 2026-12-04. Que lo confirme o lo corrija en el dibujo.
 - **Mis datos (tarea 11):** el celular va sin lada, «998 214 5530», como en Tu cuenta (decidido por el usuario el 2026-12-04); el dibujo traía «+52 998 214 5530».
 - **`/instalar` (tarea 15):**
@@ -6765,7 +6789,7 @@ Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 
 **Para el 2f-cierre:**
 
-- «Elegir qué me avisan» (`/cuenta/avisos`) con su renglón. («Pon LÜMA en tu inicio» ya lo trae la tarea 15, escondido con CSS si la app está instalada.)
+- «Elegir qué me avisan» (`/cuenta/avisos`) con su renglón. (Hecho en la tarea 19 del 2e-avisos.) («Pon LÜMA en tu inicio» ya lo trae la tarea 15, escondido con CSS si la app está instalada.)
 - El repaso de fidelidad y las transiciones de vista.
 
 **Para el 3:**

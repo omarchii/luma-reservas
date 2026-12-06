@@ -38,17 +38,29 @@ export function CuentaCabeza({ et, titulo, lead, regresa }: Props) {
         <p className={ET}>
           <span className="lg:hidden">{et}</span>
           <span className="hidden lg:inline">
-            {/* `.et .lnk`: sin mayúsculas ni espacio entre letras, carbón y 500. */}
-            <Link href={regresa.href} className={cn(aTextLink, 'align-middle font-medium tracking-normal normal-case')}>
-              <span>{regresa.nombre}</span>
-            </Link>{' '}
-            · {et}
+            <CuentaMigas et={et} regresa={regresa} />
           </span>
         </p>
         {/* `outline-none`, como los títulos de las hojas: Tu salud le manda el foco (con `tabindex=-1`) después de borrar. */}
         <h1 className="font-heading text-[30px] leading-[1.1] tracking-[-0.025em] outline-none lg:text-[40px]">{titulo}</h1>
         {lead ? <p className="text-[17px] leading-normal text-(--a-txt2)">{lead}</p> : null}
       </div>
+    </>
+  );
+}
+
+/**
+ * «Cuenta · Mis datos» de computadora, dentro de la etiqueta (`ET`) de arriba del título. La primera es `.et .lnk`:
+ * liga de 44 px de alto, sin mayúsculas ni espacio entre letras, carbón y 500. La usan `CuentaCabeza` y la página de
+ * avisos de computadora («Cuenta · Avisos», que lleva la campana al final del renglón del título).
+ */
+export function CuentaMigas({ et, regresa }: Pick<Props, 'et' | 'regresa'>) {
+  return (
+    <>
+      <Link href={regresa.href} className={cn(aTextLink, 'align-middle font-medium tracking-normal normal-case')}>
+        <span>{regresa.nombre}</span>
+      </Link>{' '}
+      · {et}
     </>
   );
 }

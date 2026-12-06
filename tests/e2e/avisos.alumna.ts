@@ -179,3 +179,135 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
   }
 }
+
+// Elegir qué me avisan (tarea 19): la alumna `avisos-elegir-*`, que nadie más cambia (la de arriba solo mira sus ligas).
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Elegir qué me avisan (${ancho})`, () => {
+    test.use({ storageState: sesionAvisos('elegir', ancho) });
+    test.beforeEach(async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho');
+      // El Chromium de las pruebas puede traer los avisos negados (`denied`: `filaApp` daría «bloqueado», sin interruptor).
+      // Como en reservar.alumna.ts: como si nunca se le hubiera preguntado, y si se le pregunta, dice que no.
+      await page.addInitScript(() => {
+        Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+        Notification.requestPermission = async () => 'denied';
+      });
+    });
+
+    test('Tu cuenta › Avisos lleva a elegir; los dos apagados avisan que quedan en la campana', async ({ page }) => {
+      await visit(page, '/cuenta');
+      // Renglón en celular, tarjeta del mosaico en computadora: las dos están en el DOM.
+      await page.getByRole('link', { name: /^Avisos/ }).filter({ visible: true }).click();
+      await expect(page).toHaveURL(/\/cuenta\/avisos$/);
+      // Su cuenta trae «En la app» prendido y este navegador sin permiso: `falta-aqui`, con «Activar aquí».
+      const app = page.getByRole('switch', { name: ancho === 'compu' ? 'En esta computadora' : 'En la app' });
+      const correo = page.getByRole('switch', { name: 'Correo' });
+      await expect(app).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByRole('button', { name: 'Activar aquí' })).toBeVisible();
+      await expect(page.getByText(ancho === 'compu' ? 'En esta computadora todavía no' : 'En este celular todavía no')).toBeVisible();
+      // «Dijo que no» con la cuenta prendida: la cuenta no se apaga (quitaría los avisos de sus otros aparatos); solo
+      // sale cómo activarlo, sin «todavía no · Activar aquí» ni «Bloqueados».
+      await page.getByRole('button', { name: 'Activar aquí' }).click();
+      await expect(page.getByText(/^No se prendieron porque dijiste que no\./)).toBeVisible();
+      await expect(app).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByRole('button', { name: 'Activar aquí' })).toHaveCount(0);
+      await expect(page.getByText('Bloqueados')).toHaveCount(0);
+      await app.click();
+      await expect(app).toHaveAttribute('aria-checked', 'false');
+      await expect(app).toBeEnabled();
+      await correo.click();
+      await expect(correo).toHaveAttribute('aria-checked', 'false');
+      await expect(page.getByRole('status').filter({ hasText: 'Con los dos apagados, tus avisos solo quedan en la campana.' })).toBeVisible();
+      await revisarAccesibilidad(page);
+      await visit(page, '/cuenta/avisos');
+      await expect(correo).toHaveAttribute('aria-checked', 'false');
+      await expect(app).toHaveAttribute('aria-checked', 'false');
+      // Apagado y sin permiso aquí: al prenderlo se pide; dice que no y el interruptor se queda apagado.
+      await expect(page.getByText('Al prenderlo, tu navegador te pide permiso')).toBeVisible();
+      await app.click();
+      await expect(page.getByText(/^No se prendieron porque dijiste que no\./)).toBeVisible();
+      await expect(app).toHaveAttribute('aria-checked', 'false');
+      await expect(page.getByText('Bloqueados')).toHaveCount(0);
+      await correo.click();
+      await expect(correo).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByText('Con los dos apagados')).toHaveCount(0);
+    });
+
+    if (ancho === 'compu') {
+      test('/cuenta/avisos es la misma página que /avisos', async ({ page }) => {
+        for (const ruta of ['/cuenta/avisos', '/avisos']) {
+          await visit(page, ruta);
+          await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+          // «Qué te avisamos» está también en la cabecera de celular (escondida): solo la que se ve.
+          await expect(page.getByText('Qué te avisamos', { exact: true }).filter({ visible: true })).toHaveCount(1);
+          await expect(page.getByRole('switch', { name: 'Correo' })).toBeVisible();
+          await expect(page.getByText('En esta computadora', { exact: true })).toBeVisible();
+          await expect(page.getByRole('switch', { name: 'Recordatorio de tu clase' })).toBeVisible();
+        }
+      });
+    } else {
+      test('celular: «Regresar a Cuenta» y sin la bandeja', async ({ page }) => {
+        await visit(page, '/cuenta/avisos');
+        await expect(page.getByRole('heading', { level: 1, name: 'Qué te avisamos' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Tus avisos' })).toHaveCount(0);
+        await page.getByRole('link', { name: 'Regresar a Cuenta' }).click();
+        await expect(page).toHaveURL(/\/cuenta$/);
+      });
+    }
+
+    test('dos interruptores seguidos: la respuesta del primero no pisa al segundo', async ({ page }) => {
+      await visit(page, '/cuenta/avisos');
+      const lugar = page.getByRole('switch', { name: 'Se liberó un lugar' });
+      const paquete = page.getByRole('switch', { name: 'Tu paquete está por vencer' });
+      await expect(lugar).toHaveAttribute('aria-checked', 'true');
+      await expect(paquete).toHaveAttribute('aria-checked', 'true');
+      // Las dos se detienen: la de «lugar» hasta que ya se tocó «paquete» (así se cruzan); la de «paquete» (Next manda
+      // las acciones en fila: sale después) hasta el final, y luego se corta.
+      let soltarLugar: (() => void) | null = null;
+      let soltar: (() => void) | null = null;
+      await page.route('**/*', async (r) => {
+        const cuerpo = r.request().method() === 'POST' ? (r.request().postData() ?? '') : '';
+        if (cuerpo.includes('"lugar"')) {
+          await new Promise<void>((ok) => (soltarLugar = ok));
+          await r.continue();
+        } else if (cuerpo.includes('"paquete"')) {
+          await new Promise<void>((ok) => (soltar = ok));
+          await r.abort();
+        } else await r.fallback();
+      });
+      await lugar.click();
+      await expect.poll(() => soltarLugar !== null).toBe(true);
+      await paquete.click();
+      await expect(paquete).toHaveAttribute('aria-busy', 'true');
+      (soltarLugar as (() => void) | null)?.();
+      // Ya contestó el de «lugar» (guardado con «paquete» todavía prendido en el servidor): el segundo sigue como se tocó.
+      await expect(lugar).toBeEnabled();
+      await expect(lugar).toHaveAttribute('aria-checked', 'false');
+      await expect(paquete).toHaveAttribute('aria-busy', 'true');
+      await expect(paquete).toHaveAttribute('aria-checked', 'false');
+      await expect.poll(() => soltar !== null).toBe(true);
+      (soltar as (() => void) | null)?.();
+      // El segundo no se guardó: solo él regresa; el primero se queda como quedó.
+      await expect(page.getByRole('status').filter({ hasText: 'No pudimos guardar el cambio. Inténtalo de nuevo.' })).toBeVisible();
+      await expect(paquete).toHaveAttribute('aria-checked', 'true');
+      await expect(lugar).toHaveAttribute('aria-checked', 'false');
+      await page.unroute('**/*');
+      // Como estaba, para la próxima vez.
+      await lugar.click();
+      await expect(lugar).toHaveAttribute('aria-checked', 'true');
+      await expect(lugar).toBeEnabled();
+    });
+
+    test('no se guardó: el interruptor regresa y lo dice', async ({ page }) => {
+      await visit(page, '/cuenta/avisos');
+      const tema = page.getByRole('switch', { name: 'Recordatorio de tu clase' });
+      const antes = await tema.getAttribute('aria-checked');
+      await page.context().setOffline(true);
+      await tema.click();
+      await expect(page.getByRole('status').filter({ hasText: 'No pudimos guardar el cambio. Inténtalo de nuevo.' })).toBeVisible();
+      await expect(tema).toHaveAttribute('aria-checked', antes ?? 'true');
+      await expect(tema).toBeEnabled();
+      await page.context().setOffline(false);
+    });
+  });
+}
