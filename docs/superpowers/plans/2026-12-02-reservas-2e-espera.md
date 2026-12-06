@@ -4413,6 +4413,17 @@ for (const [proyecto, ancho] of ANCHOS) {
 
 - [ ] **Step 6: Revisión final y unir.** Revisión de la rama completa con Opus en high, en agente aparte (contra la spec y este plan). Con el OK del usuario, unir a `reservas-2` en local (`git merge --no-ff reservas-2e-espera` desde `luma\reservas`, rama `reservas-2`) y marcar el avance en la ruta. Si la tarea 12 quedó pendiente, decirlo: el 2e-espera no está completo hasta que se haga. Si ya está y los demás paquetes están unidos, se cumple **C8**.
 
+## Casos de Fable y lo que se decidió (2026-12-05)
+
+Fable (agente aparte, high) escribió 56 casos para romper la lista y sus avisos (`dd78286` a `d59afd8`; informe en `luma-docs`, `researchevisionesable-casos-2e-espera-2026-12-05.md`). Nada de dinero. Lo que decidió el usuario ese día, arreglado con Opus:
+
+- **ROMPE 1, opción b: la oferta no pasa del cierre de la reserva.** `finOferta` (`decide.ts`) corta la vigencia en `startsAt − cierraMinutos`; con la reserva ya cerrada (o sin abrir) `offerFreePlaces` no aparta ni avisa, y `acceptOffer` trata el cierre como vencimiento (por si el estudio subió `cierraMinutos` con una oferta en pie). Cambia la lectura 9.2 del 2a y la nota de la lectura 9 de aquí: ya no hay oferta en pie con la reserva cerrada, así que el horario nunca enseña «Reservas cerradas» con un lugar apartado.
+- **ROMPE 2: «hasta la 1:10 PM».** El aviso (`notices.lugarLiberado`) y la ventana (`oferta.tsx`, con `laOLasEtiqueta`) dicen «la» a la 1. De paso, el lector de pantalla del reloj dice «Te queda 1 minuto» (`relojVozFrase`).
+- **DUDA 1, sí: el reformer apartado sale de uso y no toca nada.** Al vencer, si su reformer no está en uso y no queda otro libre, `expireOffer` la regresa a esperar con su turno, sin «Se acabó el tiempo» (devuelve `false`). Tocar después contesta `sin_lugar` (el final de G18), también en un segundo aparato: ya no sale «Todavía no se libera un lugar para ti.» (lo que dejó la revisión de la 15).
+- **DUDAS 2 y 3, sí: un lugar libre que nadie ofreció.** Paso nuevo del reloj, `lugares` (`offerFreePlacesTick`, entre `ofertas` y `filas`): cada clase futura con fila `esperando` y lugar libre se bloquea y pasa por `ofrecerLugaresLibres`. Por turnos aparta como al cancelar; para todas avisa solo a quien de esa fila nunca recibió «Se liberó un lugar» (así la vuelta de cada minuto no repite). Cubre el reformer que vuelve a estar en uso y a quien se saltaron porque no podía y ya puede (soltó, se le venció, canceló, compró o quitó la pausa), a más tardar al minuto.
+
+Casos: los de Fable cambiados a lo decidido (sin `it.fails` ni `it.todo`) y uno nuevo en Postgres real, la vuelta del reloj contra reservar el mismo lugar desde fuera, en los dos órdenes.
+
 ## Pendientes que deja este paquete
 
 Para Fable: **las siete pantallas quedaron cerradas el 2026-12-02** (`ELECCIONES-2E.md`). Lo que quedó sin dibujo y se resolvió al planear (lecturas 27 a 29): «Otras clases de ese día con lugar» con una clase de otro día, lo que le cuesta tomarlo sin negritas, y el final de G18 (como el de «ya no tenía clase», aprobado por el usuario el 2026-12-03). Se mira en la fidelidad (tarea 13).
@@ -4424,7 +4435,8 @@ Para el 2d:
 
 Para el panel (2B):
 
-- **Los controles de la lista en Políticas** (pedido del usuario el 2026-12-02): «Por turnos hasta N horas antes» (`esperaDejaDeOfrecerMinutos`, de 0 a 12 horas), «Sin turnos: desde que alguien cancela, para todas» (`esperaSinTurnos`), los minutos para tomar el lugar (`esperaMinutosOferta`) y enseñar o no el lugar en la fila (`esperaEnsenaLugar`). Conviene que el panel avise si `cierraMinutos` es mayor que el límite de turnos: una oferta podría quedar en pie después de cerrar la reserva.
+- **Los controles de la lista en Políticas** (pedido del usuario el 2026-12-02): «Por turnos hasta N horas antes» (`esperaDejaDeOfrecerMinutos`, de 0 a 12 horas), «Sin turnos: desde que alguien cancela, para todas» (`esperaSinTurnos`), los minutos para tomar el lugar (`esperaMinutosOferta`) y enseñar o no el lugar en la fila (`esperaEnsenaLugar`). Desde el 2026-12-05 la oferta no pasa del cierre de la reserva (`finOferta`), así que ya no hace falta ese aviso; sí conviene decir que, si `cierraMinutos` es mayor que el límite de turnos, la parte «para todas» no llega a ocurrir.
+- **Al cambiar un reformer de uso** (cuando exista ese control): la vuelta del reloj (`offerFreePlacesTick`) ya ofrece el lugar a más tardar al minuto; si se quiere al instante, llamar `ofrecerLugaresLibres` (o `offerFreePlaces`, que para todas avisa a toda la fila como una cancelación) en cada clase futura con lista, con la clase bloqueada.
 - Ver quién está en la lista de una clase (no hay lectura para el equipo todavía).
 
 Para quien algún día borre avisos viejos de la bandeja (hoy nadie lo hace):
