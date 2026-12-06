@@ -193,7 +193,7 @@ export async function avisoArriba(page: Page) {
 /** Las alumnas del 2d (scripts/e2e-prepare.ts, tareas 12 y 17). Su sesión la guarda mis-clases.alumna.setup.ts. */
 export const auth2d = (nombre: string) => `tests/e2e/.auth/2d-${nombre}.json`;
 /** Una por ancho (`<nombre>-cel` y `<nombre>-compu`). */
-const POR_ANCHO_2D = ['misclases', 'cambia', 'ocupa', 'cambiasigue', 'meta-seguir', 'meta-cerrar', 'meta-escape', 'meta-camino', 'congela'];
+const POR_ANCHO_2D = ['misclases', 'cambia', 'ocupa', 'cambiasigue', 'meta-seguir', 'meta-cerrar', 'meta-escape', 'meta-camino', 'congela', 'avisos'];
 /** Una sola, para los dos anchos. */
 const UNA_2D: string[] = [
   'cambiafuera',

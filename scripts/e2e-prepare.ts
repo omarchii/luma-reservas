@@ -477,6 +477,20 @@ async function main() {
           const r = await requestFreeze(db, alumnaDe(quita), { studentId: quita, packageId, fromDate: desde, toDate: hasta, reason: 'viaje' }, ahora);
           await resolveFreeze(db, sistema, { requestId: r.requestId, accept: true }, ahora);
         }
+        // `avisos-<ancho>`: los casos 24 y 28 de Fable del 2f, repetidos en Mis clases (2026-12-05). Uno de 8 que sirve
+        // hoy, con una solicitud en revisión (días sin clases suyas, más allá del horario: «Retirar solicitud»); uno de 12
+        // dado con fecha fija, en pausa desde hoy («Quitar la pausa»), y dos clases a más de 6 horas (Tu clase, cambiar de
+        // lugar, cancelar y cambiar de clase).
+        for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+          const id = await nueva2d(`avisos-${ancho}@prueba.mx`, 'Sofía');
+          const ocho = await grantPackage(db, sistema, { studentId: id, typeKey: '8' }, ahora);
+          const doce = await grantPackage(db, sistema, { studentId: id, typeKey: '12', startsOn: addDays(hoy, -5) }, ahora);
+          const r = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId: doce, fromDate: hoy, toDate: addDays(hoy, 2), reason: 'viaje' }, ahora);
+          await resolveFreeze(db, sistema, { requestId: r.requestId, accept: true }, ahora);
+          await requestFreeze(db, alumnaDe(id), { studentId: id, packageId: ocho, fromDate: addDays(hoy, 9), toDate: addDays(hoy, 10), reason: 'viaje' }, ahora);
+          await book(db, alumnaDe(id), { studentId: id, classId: await delDia(fechas[2 + i], 'primera') }, ahora);
+          await book(db, alumnaDe(id), { studentId: id, classId: await delDia(fechas[2 + i], 'ultima') }, ahora);
+        }
         const vence = await nueva2d('congela-vence@prueba.mx', 'Sofía');
         const venceEn = finDeMes(addDays(hoy, 2)) ? 3 : 2;
         await grantPackage(db, sistema, { studentId: vence, typeKey: '8', startsOn: addDays(hoy, venceEn - 30) }, ahora);
