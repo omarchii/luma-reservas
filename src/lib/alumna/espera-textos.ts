@@ -60,7 +60,8 @@ export function relojVoz(seg: number): string {
     return `${h === 1 ? '1 hora' : `${h} horas`}${r ? ` ${r === 1 ? '1 minuto' : `${r} minutos`}` : ''}`;
   }
   if (seg >= 60) {
-    const m = Math.ceil(seg / 60);
+    // Hacia arriba, pero sin llegar a 100 (de 5941 a 5999 s), como el renglón de arriba del horario.
+    const m = Math.min(99, Math.ceil(seg / 60));
     return m === 1 ? '1 minuto' : `${m} minutos`;
   }
   return seg === 1 ? '1 segundo' : `${seg} segundos`;

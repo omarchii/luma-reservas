@@ -7,7 +7,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { aButton } from '@/components/alumna/button';
 import type { OfertaVista } from '@/lib/alumna/espera';
 import { useHorarioParam } from '@/components/alumna/horario/params';
-import { claseHref, relojCorto, segundosRestantes } from '@/lib/alumna/espera-textos';
+import { claseHref, relojCorto, relojVozFrase, segundosRestantes } from '@/lib/alumna/espera-textos';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
 import { OfertaVentana, type FinalOferta } from './oferta';
@@ -180,7 +180,7 @@ export function OfertaRenglones({ ofertas, ahora, excluir }: { ofertas: OfertaVi
               <span className="truncate text-sm leading-[1.45] text-(--a-txt2)">
                 {o.day.tag === 'HOY' ? 'Hoy' : o.day.short} {timeLabel(o.time)} con {o.coach.short}
               </span>
-              <span role="timer" className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
+              <span role="timer" aria-label={relojVozFrase(seg)} className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
                 <Clock aria-hidden className="size-3.5 shrink-0" strokeWidth={1.8} />
                 <span>
                   Te quedan <b className="font-semibold tabular-nums">{relojCorto(seg)}</b>

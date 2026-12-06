@@ -24,6 +24,7 @@ import {
   filasMisClases,
   frases,
   relojTexto,
+  relojVozFrase,
   segundosRestantes,
 } from '@/lib/alumna/espera-textos';
 import type { CoachView } from '@/lib/alumna/horario';
@@ -242,7 +243,8 @@ type TarjetaProps = {
 /** «Te quedan 26:41», con el reloj, siempre en tierra (`.av-u.rj`). */
 function Queda({ seg }: { seg: number }) {
   return (
-    <span role="timer" className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
+    // La voz del reloj grande (revisión de G25): con «3 h 56 min» el lector diría las letras sueltas.
+    <span role="timer" aria-label={relojVozFrase(seg)} className="inline-flex items-center gap-[5px] text-sm leading-[1.45] font-medium text-em">
       <Clock aria-hidden className="size-3.5 shrink-0" strokeWidth={1.8} />
       <span>
         Te quedan <b className="font-semibold tabular-nums">{relojTexto(seg)}</b>
