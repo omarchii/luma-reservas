@@ -13,6 +13,7 @@ import { Hora } from '@/components/alumna/hora';
 import { horarioHref, useHorarioParam } from '@/components/alumna/horario/params';
 import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import type { OfertaVista } from '@/lib/alumna/espera';
+import { laOLasEtiqueta } from '@/lib/alumna/fechas';
 import {
   ERROR_ANOTAR,
   ERROR_SALIR,
@@ -214,7 +215,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
         <li className="flex items-start gap-2.5 text-sm leading-[1.4] text-(--a-txt2)">
           <Clock aria-hidden className="mt-px size-[18px] shrink-0 text-ink" strokeWidth={1.6} />
           <span>
-            Te lo guardamos hasta las <b className="font-medium text-ink">{o.oferta.hasta}</b>
+            Te lo guardamos hasta {laOLasEtiqueta(o.oferta.hasta)} <b className="font-medium text-ink">{o.oferta.hasta}</b>
           </span>
         </li>
         {o.oferta.sinClase ? (

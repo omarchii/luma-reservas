@@ -50,6 +50,12 @@ export function relojVoz(seg: number): string {
   return seg === 1 ? '1 segundo' : `${seg} segundos`;
 }
 
+/** Lo que lee el lector de pantalla en el reloj: «Te quedan 27 minutos para tomarlo», «Te queda 1 minuto para tomarlo». */
+export function relojVozFrase(seg: number): string {
+  const voz = relojVoz(seg);
+  return `${voz.startsWith('1 ') ? 'Te queda' : 'Te quedan'} ${voz} para tomarlo`;
+}
+
 /** El renglón de arriba del horario (`tiraE` de mas-2e.js): «27 min», y en el último minuto «45 s». */
 export function relojCorto(seg: number): string {
   return seg >= 60 ? `${Math.ceil(seg / 60)} min` : `${seg} s`;

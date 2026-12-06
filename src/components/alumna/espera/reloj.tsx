@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { POCO_TIEMPO, relojTexto, relojVoz } from '@/lib/alumna/espera-textos';
+import { POCO_TIEMPO, relojTexto, relojVozFrase } from '@/lib/alumna/espera-textos';
 import { cn } from '@/lib/utils';
 
 /**
@@ -34,7 +34,7 @@ export function Reloj({ seg, total }: { seg: number; total: number }) {
   const poco = seg <= POCO_TIEMPO;
   const parte = total > 0 ? Math.min(1, seg / total) : 0;
   return (
-    <span role="timer" aria-label={`Te quedan ${relojVoz(seg)} para tomarlo`} className="relative grid size-[148px] shrink-0 place-items-center rounded-full bg-(--a-card) shadow-[0_8px_28px_rgb(178_102_90/0.14),0_0_0_1px_rgb(44_44_44/0.05)]">
+    <span role="timer" aria-label={relojVozFrase(seg)} className="relative grid size-[148px] shrink-0 place-items-center rounded-full bg-(--a-card) shadow-[0_8px_28px_rgb(178_102_90/0.14),0_0_0_1px_rgb(44_44_44/0.05)]">
       <svg viewBox="0 0 104 104" aria-hidden className="absolute inset-[10px] size-[calc(100%-20px)]">
         <circle cx="52" cy="52" r="46" fill="none" strokeWidth="4.5" className="stroke-ink/12" />
         <circle
