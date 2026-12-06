@@ -6649,17 +6649,19 @@ git commit -m "Alumnas: Tu cuenta rediseñada, con el mosaico en computadora, tu
 
 ### Task 16: README, revisión completa y unir
 
-- [ ] **Step 1: Todo en verde.** Correr `P test`, `P exec tsc --noEmit`, `P lint` y `E2E_PORT=3102 P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora`.
+**Hecha el 2026-12-05.** Trajo `reservas-2` con el 2d (`974308f`; los choques, como dice «Al unir»). tsc, lint sin errores, Vitest 2416 y navegador 271 sin fallos (puerto 3102; las dos pruebas del sábado pasaron). README y spec en `13ada9d`; revisión aparte (Opus, high): lista para unir, sin críticos ni importantes; sus menores M1 y M2 corregidos y M3 anotado en `4c6ab34`. **Unida a `reservas-2` en `a1d9208`** (con el OK del usuario; sin migración, sin subir). Sigue el 2f-cierre: «Elegir qué me avisan» y la fidelidad (C8).
+
+- [x] **Step 1: Todo en verde.** Correr `P test`, `P exec tsc --noEmit`, `P lint` y `E2E_PORT=3102 P exec playwright test --project=alumna-preparar --project=alumna-telefono --project=alumna-computadora`.
 Expected: todo pasa, con la revisión de accesibilidad de cada pantalla nueva.
 
-- [ ] **Step 2: README.** En `README.md`, sección «La app de las alumnas», agregar:
+- [x] **Step 2: README.** En `README.md`, sección «La app de las alumnas», agregar:
   - **Textos legales:** viven en el ajuste `textosLegales` (`src/lib/legal/texts.ts`); `pnpm reservas:cargar` pone los de arranque. Al cambiar un texto, cambiar su versión. El permiso de salud es provisional hasta que lo revise un abogado.
   - **Cambiar el correo:** por código al correo nuevo, desde el servidor; sus rutas de Better Auth siguen en 404.
   - **Salud:** solo `getHealth` la lee; con el permiso retirado no da lesión ni embarazo.
 
-- [ ] **Step 3: La spec.** Las correcciones ya se pasaron en la tarea 10. Si una pantalla cambió algo de lo que dice la spec (con el OK del usuario), anotarlo ahora.
+- [x] **Step 3: La spec.** Las correcciones ya se pasaron en la tarea 10. Si una pantalla cambió algo de lo que dice la spec (con el OK del usuario), anotarlo ahora.
 
-- [ ] **Step 4: Revisión aparte y unir.** Un agente aparte (Opus en high) revisa la rama completa contra este plan. Con todo en verde, unir `reservas-2f` a `reservas-2` en local (con el OK del usuario si la tarea 10 no la unió) y decirle qué sigue: el 2f-cierre («Elegir qué me avisan», con **C7**; la fidelidad, con **C8**). `git log --format=%B main..HEAD | grep -ci claude` debe dar 0. Nada se sube ni va a `main`.
+- [x] **Step 4: Revisión aparte y unir.** Un agente aparte (Opus en high) revisa la rama completa contra este plan. Con todo en verde, unir `reservas-2f` a `reservas-2` en local (con el OK del usuario si la tarea 10 no la unió) y decirle qué sigue: el 2f-cierre («Elegir qué me avisan», con **C7**; la fidelidad, con **C8**). `git log --format=%B main..HEAD | grep -ci claude` debe dar 0. Nada se sube ni va a `main`.
 
 ---
 
