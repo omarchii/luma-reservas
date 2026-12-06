@@ -82,6 +82,9 @@ describe('el reloj', () => {
     // Por debajo de 100 minutos los minutos van hacia arriba, pero no llegan a «100 min».
     expect(relojCorto(5941)).toBe('99 min');
     expect(relojCorto(5999)).toBe('99 min');
+    // Y la voz, igual: «Te quedan 99 minutos», no «100 minutos».
+    expect(relojVoz(5941)).toBe('99 minutos');
+    expect(relojVoz(5999)).toBe('99 minutos');
   });
 });
 
