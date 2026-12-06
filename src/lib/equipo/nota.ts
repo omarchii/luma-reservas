@@ -24,12 +24,17 @@ export async function guardarNota(db: Db, e: Equipo, input: { classId: string; t
   // Como en `lista.ts`: a quien ve la clase se le dice que el estudio la canceló, antes que hablarle de permisos.
   if (c.status !== 'programada') throw new UserFacingError(CANCELADA);
   if (!a.nota) throw new UserFacingError(SIN_PERMISO);
-  // Solo si sigue en pie: si alguien la canceló entre la lectura y aquí, no se escribe nada.
+  // Solo si sigue en pie: si alguien la canceló entre la lectura y aquí, no se escribe nada. Quien la ve solo por ser su
+  // coach (sin «Ver todas las clases»), además, solo si todavía la da: si le cambiaron la coach entre tanto, no escribe.
+  const soloComoCoach = e.permissions.has('clases.ver_todas') ? null : e.coachId;
   const hecho = await db
     .update(classSession)
     .set({ staffNote: note, staffNoteAt: note ? now : null, staffNoteBy: note ? e.id : null })
-    .where(and(eq(classSession.id, c.id), eq(classSession.status, 'programada')))
+    .where(and(eq(classSession.id, c.id), eq(classSession.status, 'programada'), soloComoCoach ? eq(classSession.coachId, soloComoCoach) : undefined))
     .returning({ id: classSession.id });
-  if (hecho.length === 0) throw new UserFacingError(CANCELADA);
+  if (hecho.length === 0) {
+    const [ahora] = soloComoCoach ? await db.select({ status: classSession.status }).from(classSession).where(eq(classSession.id, c.id)) : [];
+    throw new UserFacingError(ahora?.status === 'programada' ? 'Esta clase ya no es tuya.' : CANCELADA);
+  }
   return { note };
 }

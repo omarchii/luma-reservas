@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, like } from 'drizzle-orm';
+import { and, eq, exists, gt, inArray, like } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, studentNotification, waitlistEntry } from '@/db/schema';
 import { HOLDING } from '@/lib/booking/decide';
@@ -17,6 +17,9 @@ const earliest = (a: Date, b: Date) => (a.getTime() <= b.getTime() ? a : b);
  * `espera-movida:<fila>:<ms>`). Si se movió otra vez antes de que saliera, ya diría una hora vieja y no sale.
  */
 const delUltimoMovimiento = (n: Notice, movedAt: Date | null) => movedAt !== null && n.dedupeKey.split(':')[2] === String(movedAt.getTime());
+
+/** La hora del cambio que lleva la clave (`movida:<reserva>:<ms>`, `coach:<reserva>:<ms>`), el `now` del servicio. */
+export const horaDeLaClave = (key: string) => Number(key.split(':')[2]);
 
 async function bookingClass(db: DbOrTx, id: string | undefined) {
   if (!isUuid(id)) return null;
@@ -42,15 +45,45 @@ async function bookingClass(db: DbOrTx, id: string | undefined) {
  * base: así se compara con `moved_at` en la misma escala. Busca con el índice `(student_id, dedupe_key)`.
  */
 async function delUltimoCambioDeCoach(db: DbOrTx, n: Notice, b: { studentId: string; movedAt: Date | null }) {
-  const [, ref, ms] = n.dedupeKey.split(':');
-  const cuando = Number(ms);
+  const [, ref] = n.dedupeKey.split(':');
+  const cuando = horaDeLaClave(n.dedupeKey);
   if (!Number.isFinite(cuando)) return false;
   if (b.movedAt && b.movedAt.getTime() > cuando) return false;
   const suyos = await db
     .select({ key: studentNotification.dedupeKey })
     .from(studentNotification)
     .where(and(eq(studentNotification.studentId, b.studentId), like(studentNotification.dedupeKey, `coach:${ref}:%`)));
-  return suyos.every((x) => Number(x.key.split(':')[2]) <= cuando);
+  return suyos.every((x) => horaDeLaClave(x.key) <= cuando);
+}
+
+/**
+ * «Tu clase cambió de hora» nombra a la coach que tenía la clase al moverla. Si después se cambió la coach, ya diría la
+ * de antes: no sale, y sale «Cambió tu coach», que lleva la hora vigente de la clase (revisión final). Es el orden
+ * contrario de `delUltimoCambioDeCoach`; se compara igual, con la hora que llevan las dos claves.
+ */
+async function coachCambiadaDespues(db: DbOrTx, n: Notice, studentId: string) {
+  const [, ref] = n.dedupeKey.split(':');
+  const cuando = horaDeLaClave(n.dedupeKey);
+  const suyos = await db
+    .select({ key: studentNotification.dedupeKey })
+    .from(studentNotification)
+    .where(and(eq(studentNotification.studentId, studentId), like(studentNotification.dedupeKey, `coach:${ref}:%`)));
+  return suyos.some((x) => horaDeLaClave(x.key) > cuando);
+}
+
+/**
+ * «Reserva confirmada» y el recordatorio dicen la hora de la clase al crearse. Si la clase se movió después, ya dirían
+ * la de antes: no salen (le llega «Tu clase cambió de hora», que va a toda reserva en pie al moverla). Sus claves no
+ * llevan hora; se compara con la de «Tu clase cambió de hora» de esa reserva por `created_at`, las dos de la base.
+ */
+async function movidaDespues(db: DbOrTx, n: Notice, studentId: string) {
+  const [, ref] = n.dedupeKey.split(':');
+  const [despues] = await db
+    .select({ id: studentNotification.id })
+    .from(studentNotification)
+    .where(and(eq(studentNotification.studentId, studentId), like(studentNotification.dedupeKey, `movida:${ref}:%`), gt(studentNotification.createdAt, n.createdAt)))
+    .limit(1);
+  return despues !== undefined;
 }
 
 async function entryClass(db: DbOrTx, id: string | undefined) {
@@ -88,7 +121,7 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
   switch (n.kind) {
     case 'recordatorio': {
       const b = await bookingClass(db, ref);
-      until = b && b.status === 'reservada' && b.classStatus === 'programada' ? b.startsAt : null;
+      until = b && b.status === 'reservada' && b.classStatus === 'programada' && !(await movidaDespues(db, n, b.studentId)) ? b.startsAt : null;
       break;
     }
     case 'reserva_hecha':
@@ -96,10 +129,16 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
     case 'clase_movida':
     case 'coach_cambiada': {
       // «Reserva confirmada» (o «Tu clase cambió de hora») de una reserva que ya canceló confunde: solo si sigue en pie.
-      // «Tu clase cambió de hora», además, solo el del último movimiento.
+      // «Tu clase cambió de hora», además, solo el del último movimiento y si no se cambió la coach después; «Reserva
+      // confirmada», solo si la clase no se movió después.
       const b = await bookingClass(db, ref);
       const vigente = b && b.status === 'reservada' && b.classStatus === 'programada' && (n.kind !== 'clase_movida' || delUltimoMovimiento(n, b.movedAt));
-      until = vigente && (n.kind !== 'coach_cambiada' || (await delUltimoCambioDeCoach(db, n, b))) ? earliest(b.startsAt, maxAge) : null;
+      const sigue =
+        vigente &&
+        (n.kind !== 'coach_cambiada' || (await delUltimoCambioDeCoach(db, n, b))) &&
+        (n.kind !== 'clase_movida' || !(await coachCambiadaDespues(db, n, b.studentId))) &&
+        (n.kind !== 'reserva_hecha' || !(await movidaDespues(db, n, b.studentId)));
+      until = sigue ? earliest(b.startsAt, maxAge) : null;
       break;
     }
     case 'clase_cancelada': {
@@ -112,7 +151,10 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
     case 'lugar_liberado': {
       // Solo el aviso de esta oferta: si volvió a esperar (G18) y se le ofreció otro lugar, el de la oferta anterior ya
       // no sirve (su hora de vencimiento sería otra). La clave lleva la hora en que se ofreció; sin ella (claves de
-      // antes), como siempre.
+      // antes), como siempre. Si la clase se movió después de ofrecerlo, sale igual (revisión final, a propósito): es el
+      // único aviso que le dice que tiene un lugar apartado («Cambió la hora de la clase» dice «Sigues en la lista»), y la
+      // pantalla donde lo toma ya enseña la hora nueva y el tiempo que le queda. Si con la hora nueva la reserva ya cerró,
+      // la oferta vuelve a «esperando» y este aviso deja de salir.
       const e = await entryClass(db, ref);
       const at = n.dedupeKey.split(':')[2];
       until = e && e.status === 'ofrecida' && e.offerExpiresAt && (at === undefined || Number(at) === e.offeredAt?.getTime()) ? e.offerExpiresAt : null;

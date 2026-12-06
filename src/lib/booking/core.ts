@@ -122,6 +122,15 @@ export async function lockClasses(tx: Tx, classIds: string[]): Promise<Map<strin
   return out;
 }
 
+/**
+ * Bloquea la fila de la alumna sin pedir su cuenta activa (`lockStudent` sí la pide): lo usan las operaciones del estudio
+ * o del reloj que tocan a varias alumnas (cancelar una clase, pasar lista, las metas), donde una dada de baja no debe
+ * hacerlas fallar. Va después de las clases, en el orden de siempre.
+ */
+export async function lockStudentRow(tx: Tx, studentId: string) {
+  await tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('no key update');
+}
+
 /** Bloquea a la alumna: así dos operaciones suyas a la vez no gastan la misma clase. Va después de las clases. */
 export async function lockStudent(tx: Tx, studentId: string) {
   const [row] = await tx.select({ id: student.id, active: student.active }).from(student).where(eq(student.id, studentId)).for('no key update');

@@ -9,8 +9,9 @@ import { deliverableUntil } from '@/lib/avisos/vigencia';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
-import { balanceOf } from '@/lib/booking/core';
+import { balanceOf, notifyStudent } from '@/lib/booking/core';
 import { moveBooking } from '@/lib/booking/move';
+import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
@@ -175,6 +176,27 @@ describe('mover una clase', () => {
     expect(await deliverableUntil(db, fila[1], now)).toEqual(at('2026-11-25', '10:00'));
   });
 
+  it('«Reserva confirmada» y el recordatorio que no habían salido cuando se movió la clase ya no salen (dirían la hora de antes); los de después, sí', async () => {
+    const etiqueta = { when: 'Mié 25 nov · 8:00 AM', time: '8:00 AM', coach: 'Gaby' };
+    const deLaAlumna = async (studentId: string, kind: string) => (await db.select().from(studentNotification)).find((n) => n.studentId === studentId && n.kind === kind)!;
+    await notifyStudent(db, llena[0].studentId, notices.recordatorio(llena[0].bookingId, etiqueta, 1, '2026-11-25', '2026-11-24'));
+    const hecha = await deLaAlumna(llena[0].studentId, 'reserva_hecha');
+    const recordatorio = await deLaAlumna(llena[0].studentId, 'recordatorio');
+    expect(await deliverableUntil(db, hecha, NOW)).not.toBeNull();
+    expect(await deliverableUntil(db, recordatorio, NOW)).not.toBeNull();
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    expect(await deliverableUntil(db, hecha, at('2026-11-24', '10:01'))).toBeNull();
+    expect(await deliverableUntil(db, recordatorio, at('2026-11-24', '10:01'))).toBeNull();
+    // Los que se crean después del movimiento ya dicen la hora nueva: sí salen.
+    await notifyStudent(db, llena[1].studentId, notices.recordatorio(llena[1].bookingId, { ...etiqueta, when: 'Mié 25 nov · 9:00 AM', time: '9:00 AM' }, 2, '2026-11-25', '2026-11-24'));
+    expect(await deliverableUntil(db, await deLaAlumna(llena[1].studentId, 'recordatorio'), at('2026-11-24', '10:01'))).toEqual(at('2026-11-25', '09:00'));
+    await cancelBooking(db, alumna(llena[2].studentId), { studentId: llena[2].studentId, bookingId: llena[2].bookingId }, at('2026-11-24', '10:02'));
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at('2026-11-24', '10:03'));
+    expect(await deliverableUntil(db, await deLaAlumna(sofia, 'reserva_hecha'), at('2026-11-24', '10:04'))).not.toBeNull();
+  });
+
   it('no a una hora en que terminaría al día siguiente', async () => {
     await expect(moveClass(db, SISTEMA, { classId: cls, time: '23:30' }, NOW)).rejects.toThrow('A esa hora la clase terminaría al día siguiente. Elige una más temprano.');
     // 23:10 + 50 min = medianoche justa: sí.
@@ -285,6 +307,31 @@ describe('«Cambió tu coach»: solo sale el del último cambio', () => {
     expect(await deliverableUntil(db, n, at('2026-11-24', '10:01'))).toEqual(at('2026-11-25', '08:00'));
     await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:02'));
     expect(await deliverableUntil(db, n, at('2026-11-24', '10:03'))).toBeNull();
+  });
+
+  it('movida y luego cambiada la coach: «Tu clase cambió de hora» ya no sale (nombraría a la de antes); sale «Cambió tu coach», con la hora nueva', async () => {
+    const mary = await nuevaCoach('Mary Tere');
+    await moveClass(db, SISTEMA, { classId: cls, time: '09:00' }, at('2026-11-24', '10:00'));
+    const movidaDe = async () => (await db.select().from(studentNotification)).filter((n) => n.kind === 'clase_movida' && n.studentId === llena[0].studentId);
+    const [movida] = await movidaDe();
+    expect(movida.body).toContain('con Gaby');
+    expect(await deliverableUntil(db, movida, at('2026-11-24', '10:01'))).toEqual(at('2026-11-25', '09:00'));
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, at('2026-11-24', '10:02'));
+    expect(await deliverableUntil(db, movida, at('2026-11-24', '10:03'))).toBeNull();
+    // El de la coach lleva la hora vigente de la clase: la alumna se queda con la hora y la coach correctas.
+    const [coach] = await coachAviso(llena[0].studentId);
+    expect(coach.body).toBe('Mié 25 nov · 9:00 AM: ahora te da la clase Mary Tere.');
+    expect(await deliverableUntil(db, coach, at('2026-11-24', '10:03'))).toEqual(at('2026-11-25', '09:00'));
+    // A quién no le llegó: el de la hora quedó escondido y no se enseña; el de la coach sí.
+    const duena = await makeEquipo(db, 'duena');
+    expect(await entregaDeAvisos(db, duena, { classId: cls, tipo: 'clase_movida' }, at('2026-11-24', '10:03'))).toEqual([]);
+    expect(await entregaDeAvisos(db, duena, { classId: cls, tipo: 'coach_cambiada' }, at('2026-11-24', '10:03'))).toHaveLength(5);
+    // Si después se mueve otra vez, el aviso nuevo de la hora ya nombra a Mary y sí sale.
+    await moveClass(db, SISTEMA, { classId: cls, time: '10:00' }, at('2026-11-24', '10:04'));
+    const nueva = (await movidaDe()).find((n) => n.id !== movida.id)!;
+    expect(nueva.body).toContain('con Mary Tere');
+    expect(await deliverableUntil(db, nueva, at('2026-11-24', '10:05'))).toEqual(at('2026-11-25', '10:00'));
+    expect(await entregaDeAvisos(db, duena, { classId: cls, tipo: 'clase_movida' }, at('2026-11-24', '10:05'))).toHaveLength(5);
   });
 
   it('dos cambios seguidos: solo el último', async () => {

@@ -1,7 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, classSession, teamMember } from '@/db/schema';
+import { auditLog, booking, classSession, studentNotification, teamMember } from '@/db/schema';
+import { closeFinishedClasses } from '@/lib/booking/clock';
+import { pasarLista } from '@/lib/equipo/lista';
 import { DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { acceso } from '@/lib/equipo/acceso';
 import { notices } from '@/lib/booking/notices';
@@ -95,5 +97,88 @@ describe('cancelar y cerrar desde el panel', () => {
   it('un cambio de coach que falla no deja renglón en la bitácora', async () => {
     await expect(cambiarCoach(db, await makeEquipo(db, 'duena'), { classId: cls, coachId: studio.coachId }, NOW)).rejects.toThrow('Ya es su coach.');
     expect(await db.select().from(auditLog)).toHaveLength(0);
+  });
+});
+
+/** Hace fallar cualquier renglón nuevo de la bitácora (la base de prueba es de cada caso). */
+const sinBitacora = () => db.execute(sql`alter table audit_log add constraint sin_bitacora check (false)`);
+
+/** Entre la lectura del servicio y el candado de la clase, otra persona cambia la clase (como en `equipo-lista`). */
+function antesDelCandado(cambio: () => Promise<unknown>) {
+  const original = db.transaction.bind(db);
+  return vi.spyOn(db, 'transaction').mockImplementationOnce((async (fn: Parameters<Db['transaction']>[0]) => {
+    await cambio();
+    return original(fn);
+  }) as Db['transaction']);
+}
+
+describe('la bitácora va en la misma transacción (revisión final, importante 1)', () => {
+  const clase = async () => (await db.select().from(classSession).where(eq(classSession.id, cls)))[0];
+  const enPie = async () => (await db.select().from(booking).where(eq(booking.classId, cls))).filter((b) => b.status === 'reservada').length;
+
+  it('si no se puede escribir la bitácora, cancelar no cancela nada ni avisa', async () => {
+    await sinBitacora();
+    await expect(cancelarClase(db, await makeEquipo(db, 'duena'), { classId: cls }, NOW)).rejects.toThrow();
+    expect((await clase()).status).toBe('programada');
+    expect(await enPie()).toBe(5);
+    expect((await db.select().from(studentNotification)).filter((n) => n.kind === 'clase_cancelada')).toHaveLength(0);
+  });
+
+  it('si no se puede escribir la bitácora, cerrar el día no cierra nada', async () => {
+    const duena = await makeEquipo(db, 'duena');
+    await sinBitacora();
+    await expect(cerrarDia(db, duena, { date: '2026-11-25' }, NOW)).rejects.toThrow();
+    expect((await clase()).status).toBe('programada');
+    expect(await enPie()).toBe(5);
+  });
+
+  it('si no se puede escribir la bitácora, mover no mueve ni avisa', async () => {
+    const duena = await makeEquipo(db, 'duena');
+    await sinBitacora();
+    await expect(moverClase(db, duena, { classId: cls, time: '09:00' }, NOW)).rejects.toThrow();
+    expect(await clase()).toMatchObject({ startsAt: at('2026-11-25', '08:00'), movedAt: null });
+    expect((await db.select().from(studentNotification)).filter((n) => n.kind === 'clase_movida')).toHaveLength(0);
+  });
+
+  it('si no se puede escribir la bitácora, la coach no cambia ni se avisa', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const duena = await makeEquipo(db, 'duena');
+    await sinBitacora();
+    await expect(cambiarCoach(db, duena, { classId: cls, coachId: mary.id }, NOW)).rejects.toThrow();
+    expect((await clase()).coachId).toBe(studio.coachId);
+    expect((await db.select().from(studentNotification)).filter((n) => n.kind === 'coach_cambiada')).toHaveLength(0);
+  });
+
+  it('si no se puede escribir la bitácora, la corrección de la lista no se guarda', async () => {
+    const duena = await makeEquipo(db, 'duena');
+    const [b] = await db.select().from(booking).where(eq(booking.classId, cls));
+    await closeFinishedClasses(db, at('2026-11-25', '09:00'));
+    await sinBitacora();
+    await expect(pasarLista(db, duena, { bookingId: b.id, mark: 'falta' }, at('2026-11-25', '12:00'))).rejects.toThrow();
+    expect((await db.select().from(booking).where(eq(booking.id, b.id)))[0]).toMatchObject({ status: 'tomada', attendance: null });
+  });
+
+  it('«de antes» sale de la clase bloqueada: si otra persona la movió entre la lectura y el candado, dice su hora de entonces', async () => {
+    const duena = await makeEquipo(db, 'duena');
+    const spy = antesDelCandado(() => db.update(classSession).set({ startsAt: at('2026-11-25', '08:30') }).where(eq(classSession.id, cls)));
+    try {
+      await moverClase(db, duena, { classId: cls, time: '09:00' }, NOW);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await db.select().from(auditLog))[0]).toMatchObject({ summary: 'Movió la clase del 25 nov a las 8:30 AM a las 9:00 AM' });
+  });
+
+  it('«de X a Y» de la coach sale de la clase bloqueada: si otra persona la cambió entre la lectura y el candado, nombra a esa', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const [ross] = await db.insert(teamMember).values({ name: 'Ross', role: 'Instructora', kind: 'instructora', sortOrder: 3 }).returning();
+    const duena = await makeEquipo(db, 'duena');
+    const spy = antesDelCandado(() => db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, cls)));
+    try {
+      await cambiarCoach(db, duena, { classId: cls, coachId: ross.id }, NOW);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await db.select().from(auditLog))[0]).toMatchObject({ summary: 'Cambió la coach de la clase del 25 nov a las 8:00 AM (de Mary Tere a Ross)' });
   });
 });

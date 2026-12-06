@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, creditMovement, student } from '@/db/schema';
+import { booking, classSession, creditMovement, student, teamMember } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
 import { fueraDelPaquete, type PackageView } from '@/lib/booking/decide';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
@@ -196,5 +196,39 @@ describe('los mensajes le hablan al equipo de la alumna', () => {
     expect(paraEquipo('No encontramos tu cuenta.')).toBe('No encontramos a esa alumna.');
     expect(paraEquipo(casos[0][1]!)).toBe('Ese día ya tiene su clase del Ilimitado.');
     expect(paraEquipo('Esta clase está llena.')).toBe('Esta clase está llena.');
+  });
+});
+
+describe('solo en las clases que ve (revisión final, importante 2)', () => {
+  const estado = async (id: string) => (await db.select({ s: booking.status }).from(booking).where(eq(booking.id, id)))[0].s;
+
+  it('una coach con «Reservar por una alumna» pero sin «Ver todas las clases» no reserva, ni cambia a, ni cancela desde una clase que no es suya; Recepción sí', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const suya = await makeClass(db, studio, '2026-11-26', '08:00');
+    await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, suya));
+    const coach = await makeEquipo(db, 'coach', { coachId: mary.id, permissions: ['clases.ver_propias', 'reservas.alumnas'] });
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const bea = await makeStudent(db, 'Bea');
+    await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '12' }, NOW);
+    const NO = 'No encontramos esa clase.';
+
+    // Reservar: en la de otra coach no; en la suya sí.
+    await expect(reservarPorAlumna(db, coach, { studentId: ana, classId: cls }, NOW)).rejects.toThrow(NO);
+    expect(await db.select().from(booking)).toEqual([]);
+    const enSuya = await reservarPorAlumna(db, coach, { studentId: ana, classId: suya }, NOW);
+    // Cambiar desde la suya a una que no ve: no, y la reserva sigue donde estaba.
+    await expect(cambiarPorAlumna(db, coach, { studentId: ana, bookingId: enSuya.bookingId, toClassId: cls }, NOW)).rejects.toThrow(NO);
+    expect(await estado(enSuya.bookingId)).toBe('reservada');
+    // Una reserva en una clase que no ve: ni cancelarla ni cambiarla a la suya.
+    const enOtra = await reservarPorAlumna(db, recepcion, { studentId: bea, classId: cls }, NOW);
+    await expect(cancelarPorAlumna(db, coach, { studentId: bea, bookingId: enOtra.bookingId, expected: 'a_tiempo' }, NOW)).rejects.toThrow(NO);
+    await expect(cambiarPorAlumna(db, coach, { studentId: bea, bookingId: enOtra.bookingId, toClassId: suya }, NOW)).rejects.toThrow(NO);
+    expect(await estado(enOtra.bookingId)).toBe('reservada');
+    expect((await db.select().from(booking).where(eq(booking.studentId, bea))).map((b) => b.classId)).toEqual([cls]);
+
+    // Recepción ve todas: cambia a Bea a la clase de Mary y luego la cancela.
+    const cambio = await cambiarPorAlumna(db, recepcion, { studentId: bea, bookingId: enOtra.bookingId, toClassId: suya }, NOW);
+    expect(await estado(enOtra.bookingId)).toBe('cancelada');
+    expect((await cancelarPorAlumna(db, recepcion, { studentId: bea, bookingId: cambio.bookingId, expected: 'a_tiempo' }, NOW)).kind).toBe('a_tiempo');
   });
 });

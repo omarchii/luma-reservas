@@ -7,7 +7,9 @@ import { cancelClass } from '@/lib/booking/class-cancel';
 import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { entregaDeAvisos } from '@/lib/equipo/entrega';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, alumna, at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
+import { grantPackage } from '@/lib/booking/packages';
+import { joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 let db: Db;
@@ -115,5 +117,45 @@ describe('a quién le llegó «Cambió tu coach»', () => {
     await changeClassCoach(db, SISTEMA, { classId: otra, coachId: studio.coachId }, at('2026-11-24', '10:04'));
     const r = await entregaDeAvisos(db, duena, { classId: otra, tipo: 'coach_cambiada' }, at('2026-11-24', '10:05'));
     expect(r.map((x) => x.alumna.id).sort()).toEqual(enOtra.map((x) => x.studentId).sort());
+  });
+});
+
+describe('a quién le llegó «Cambió la hora de la clase» (la fila de espera; revisión final, importante 4)', () => {
+  it('solo a quien sigue en la fila, con los mismos estados que las reservas', async () => {
+    const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    await fillClass(db, otra, NOW);
+    const enFila: { id: string; entryId: string }[] = [];
+    for (const [name, lastName] of [
+      ['Rosa', 'Zamora'],
+      ['Rosa', 'Alcántara'],
+      ['Eva', 'Mendoza'],
+      ['Luz', 'Ortiz'],
+    ]) {
+      const id = await makeStudent(db, name);
+      await db.update(student).set({ lastName }).where(eq(student.id, id));
+      await grantPackage(db, SISTEMA, { studentId: id, typeKey: '12' }, NOW);
+      const { entryId } = await joinWaitlist(db, alumna(id), { studentId: id, classId: otra }, NOW);
+      enFila.push({ id, entryId });
+    }
+    await moveClass(db, SISTEMA, { classId: otra, time: '09:00' }, at('2026-11-24', '10:00'));
+    const [zamora, alcantara, eva, luz] = enFila;
+    await marcar(zamora.id, { deliveredAt: NOW, emailResult: 'apagado', pushResult: 'sin_aparato' });
+    await marcar(alcantara.id, { deliveredAt: NOW, emailResult: 'apagado', pushResult: 'sin_aparato' });
+    await marcar(eva.id, { deliveredAt: NOW, pushResult: 'enviado' });
+    // Luz sale de la fila después del aviso: ya no se le tiene que avisar de otra forma.
+    await leaveWaitlist(db, alumna(luz.id), { studentId: luz.id, entryId: luz.entryId }, at('2026-11-24', '10:05'));
+    const duena = await makeEquipo(db, 'duena');
+    const r = await entregaDeAvisos(db, duena, { classId: otra, tipo: 'espera_movida' }, at('2026-11-24', '10:10'));
+    expect(r.map((x) => [x.alumna.lastName, x.estado])).toEqual([
+      ['Alcántara', 'no_le_llego'],
+      ['Zamora', 'no_le_llego'],
+      ['Mendoza', 'le_llego'],
+    ]);
+    // Las de la clase (reservas) no salen aquí: su aviso es otro.
+    expect(r.every((x) => enFila.some((f) => f.id === x.alumna.id))).toBe(true);
+    // Recepción también lo ve; la coach no.
+    expect(await entregaDeAvisos(db, await makeEquipo(db, 'recepcion'), { classId: otra, tipo: 'espera_movida' }, at('2026-11-24', '10:10'))).toHaveLength(3);
+    const suya = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await expect(entregaDeAvisos(db, suya, { classId: otra, tipo: 'espera_movida' }, at('2026-11-24', '10:10'))).rejects.toThrow('No tienes permiso');
   });
 });

@@ -3,6 +3,7 @@ import type { DbOrTx } from '@/db';
 import { teamMember } from '@/db/schema';
 import type { BookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
+import { UserFacingError } from '@/lib/errors';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
 /** Quien mira o actúa desde el panel: sus permisos (por persona) y la ficha de coach ligada a su cuenta, si tiene. */
@@ -36,7 +37,7 @@ export type Acceso = {
   entrega: boolean;
 };
 
-const MIN = 60_000;
+export const MIN = 60_000;
 const NADA: Acceso = {
   ver: false, esSuya: false, pasarLista: false, corregirLista: false, salud: false, nota: false,
   cancelar: false, mover: false, cambiarCoach: false, reservar: false, entrega: false,
@@ -79,3 +80,9 @@ export function acceso(e: Equipo, c: ClaseParaAcceso, now: Date, rules: Pick<Boo
 
 export const NO_ENCONTRADA = 'No encontramos esa clase.';
 export const SIN_PERMISO = 'No tienes permiso para hacer esto. Pídele acceso a gerencia.';
+
+/** Exige el permiso y devuelve a quien actúa como lo anotan los servicios de reservas (`actorKind: 'equipo'`). */
+export function puede(e: Equipo, permiso: PermissionKey) {
+  if (!e.permissions.has(permiso)) throw new UserFacingError(SIN_PERMISO);
+  return { kind: 'equipo', id: e.id } as const;
+}

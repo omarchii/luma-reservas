@@ -208,6 +208,12 @@ describe('acciones del panel de clases', () => {
     expect(await entregaAction({ classId: cls, tipo: 'clase_cancelada' })).toMatchObject({ ok: false, message: expect.stringContaining('No tienes permiso') });
   });
 
+  it('a quién no le llegó: también el aviso a la fila de espera (`espera_movida`); un tipo que no existe, no', async () => {
+    await entra(await makeMember(db, { role: 'duena' }));
+    expect(await entregaAction({ classId: cls, tipo: 'espera_movida' })).toEqual({ ok: true, data: [] });
+    expect((await entregaAction({ classId: cls, tipo: 'meta' as 'espera_movida' })).ok).toBe(false);
+  });
+
   it('mover una clase: Gerencia la mueve; en «Ver como» no', async () => {
     const gerencia = await makeMember(db, { role: 'duena' });
     await entra(gerencia, await makeMember(db, { role: 'duena' }));

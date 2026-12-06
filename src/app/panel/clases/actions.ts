@@ -7,7 +7,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { isRealDate } from '@/lib/booking/time';
 import { cambiarCoach, cancelarClase, cerrarDia, moverClase } from '@/lib/equipo/clases';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
-import { entregaDeAvisos } from '@/lib/equipo/entrega';
+import { TIPOS_AVISO_CLASE, entregaDeAvisos, type TipoAvisoClase } from '@/lib/equipo/entrega';
 import { pasarLista } from '@/lib/equipo/lista';
 import { guardarNota } from '@/lib/equipo/nota';
 import { buscarAlumnas, cambiarPorAlumna, cancelarPorAlumna, reservarPorAlumna } from '@/lib/equipo/reservas';
@@ -23,7 +23,7 @@ import { entrada, id, idAlumna, motivo, runEquipoAction, runEquipoRead } from '@
 const fecha = z.string().refine(isRealDate);
 const opcionalId = z.union([id, z.literal(''), z.null()]).optional().transform((v) => v || undefined);
 
-const entregaSchema = z.object({ classId: id, tipo: z.enum(['clase_cancelada', 'clase_movida', 'coach_cambiada']) });
+const entregaSchema = z.object({ classId: id, tipo: z.enum(TIPOS_AVISO_CLASE) });
 const listaSchema = z.object({ bookingId: id, mark: z.enum(['llego', 'falta', 'sin_marcar']) });
 // La nota mide su largo en el servicio (después de recortar); aquí solo se frena lo que no es texto o es enorme.
 const notaSchema = z.object({ classId: id, text: z.string().max(4000).optional().default('') });
@@ -48,7 +48,7 @@ export async function diaAction(date: string) {
 export async function claseAction(classId: string) {
   return runEquipoRead(async (e) => claseParaEquipo(db, e, entrada(id, classId), new Date()));
 }
-export async function entregaAction(input: { classId: string; tipo: 'clase_cancelada' | 'clase_movida' | 'coach_cambiada' }) {
+export async function entregaAction(input: { classId: string; tipo: TipoAvisoClase }) {
   return runEquipoRead(async (e) => entregaDeAvisos(db, e, entrada(entregaSchema, input), new Date()));
 }
 export async function buscarAlumnasAction(q: string) {

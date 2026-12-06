@@ -1,13 +1,13 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
-import { auditLog, booking, classSession, creditMovement, setting, studentNotification } from '@/db/schema';
+import { auditLog, booking, classSession, creditMovement, setting, studentNotification, teamMember } from '@/db/schema';
 import { deliverableUntil } from '@/lib/avisos/vigencia';
 import { markAttendance } from '@/lib/booking/attendance';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
-import { moveClass } from '@/lib/booking/class-move';
+import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { balanceOf, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
@@ -16,6 +16,7 @@ import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { pasarLista } from '@/lib/equipo/lista';
+import { studioTime as studioTimeOf } from '@/lib/booking/time';
 import { CONCURRENT_CHANGE } from '@/lib/errors';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { makeEquipo } from '../helpers/equipo';
@@ -284,6 +285,63 @@ describe('el panel con Postgres real', () => {
       expect(await balanceOf(ctx.db, s2.pkg), primero).toBe(12);
       expect(await balanceOf(ctx.db, s3.pkg), primero).toBe(primero === 'cerrar' ? 12 : 11);
       for (const s of alumnas) expect(await invariantesReservas(ctx.db, s.id, NOW4), primero).toEqual([]);
+    }
+  });
+
+  it('mover una clase contra pasar lista, en los dos órdenes: la marca de la hora vieja no se queda, y después le dice desde qué hora', async () => {
+    const casos = [
+      { primero: 'coach', time: '10:00', to: '12:00', now: at('2026-12-05', '09:45') },
+      { primero: 'mover', time: '14:00', to: '16:00', now: at('2026-12-05', '13:45') },
+    ] as const;
+    for (const { primero, time, to, now } of casos) {
+      const s = await withPackage(`Lista movida ${primero}`);
+      const cls = await makeClass(ctx.db, studio, '2026-12-05', time);
+      const bookingId = await reservar(s.id, cls, at('2026-12-04', '10:00'));
+      const marcar = () => pasarLista(ctx.newDb(), coach, { bookingId, mark: 'falta' }, now);
+      const mover = () => moveClass(ctx.newDb(), SISTEMA, { classId: cls, time: to }, now);
+      const r = await overlap<unknown>(holdClass(cls), primero === 'coach' ? [marcar, mover] : [mover, marcar], { inOrder: true });
+      sinTrabarse(r);
+      if (primero === 'coach') {
+        // Marcó a la hora vieja y luego se movió: la lista se borra (se vuelve a pasar a la hora nueva).
+        expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'fulfilled']);
+      } else {
+        // Ya movida más tarde, la lista todavía no abre: se lo dice con la hora (no «No tienes permiso»).
+        expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'rejected']);
+        expect(motivo(r[1]), primero).toBe('Podrás pasar lista desde las 3:30 PM.');
+      }
+      expect(await reservaDe(bookingId), primero).toMatchObject({ status: 'reservada', attendance: null, attendanceAt: null, attendanceBy: null });
+      expect(studioTimeOf((await claseDe(cls)).startsAt), primero).toBe(to);
+      expect(await ctx.db.select().from(auditLog).where(eq(auditLog.entityId, cls)), primero).toEqual([]);
+      expect(await invariantesReservas(ctx.db, s.id, now), primero).toEqual([]);
+    }
+  });
+
+  it('cambiar la coach contra pasar lista, en los dos órdenes: si el cambio va primero, la de antes recibe «Esta clase ya no es tuya.»', async () => {
+    const casos = [
+      { primero: 'coach', time: '10:00', now: at('2026-12-06', '09:45') },
+      { primero: 'cambio', time: '14:00', now: at('2026-12-06', '13:45') },
+    ] as const;
+    for (const { primero, time, now } of casos) {
+      const [nueva] = await ctx.db.insert(teamMember).values({ name: `Nueva ${primero}`, role: 'Instructora', kind: 'instructora', sortOrder: 9 }).returning();
+      const s = await withPackage(`Lista coach ${primero}`);
+      const cls = await makeClass(ctx.db, studio, '2026-12-06', time);
+      const bookingId = await reservar(s.id, cls, at('2026-12-04', '10:00'));
+      const marcar = () => pasarLista(ctx.newDb(), coach, { bookingId, mark: 'llego' }, now);
+      const cambiar = () => changeClassCoach(ctx.newDb(), SISTEMA, { classId: cls, coachId: nueva.id }, now);
+      const r = await overlap<unknown>(holdClass(cls), primero === 'coach' ? [marcar, cambiar] : [cambiar, marcar], { inOrder: true });
+      sinTrabarse(r);
+      expect((await claseDe(cls)).coachId, primero).toBe(nueva.id);
+      if (primero === 'coach') {
+        // Marcó mientras era suya; la lista se queda con el cambio (misma hora) y la nueva coach puede corregirla.
+        expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'fulfilled']);
+        expect(await reservaDe(bookingId), primero).toMatchObject({ status: 'reservada', attendance: 'llego', attendanceBy: coach.id });
+      } else {
+        expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'rejected']);
+        expect(motivo(r[1]), primero).toBe('Esta clase ya no es tuya.');
+        expect(await reservaDe(bookingId), primero).toMatchObject({ status: 'reservada', attendance: null, attendanceBy: null });
+      }
+      expect(await ctx.db.select().from(auditLog).where(eq(auditLog.entityId, cls)), primero).toEqual([]);
+      expect(await invariantesReservas(ctx.db, s.id, now), primero).toEqual([]);
     }
   });
 });

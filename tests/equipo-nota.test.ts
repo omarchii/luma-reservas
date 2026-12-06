@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { eq, inArray } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession } from '@/db/schema';
+import { classSession, teamMember } from '@/db/schema';
 import { deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
@@ -119,6 +119,31 @@ describe('nota de la clase', () => {
     await expect(guardarNota(db, recepcion, { classId: cls, text: 'hola' }, at('2026-11-24', '10:00'))).rejects.toThrow('El estudio canceló esta clase.');
     expect(enMedio.fn).toBeNull(); // sí corrió en medio
     expect(await notaDe(cls)).toMatchObject({ staffNote: null, staffNoteBy: null, staffNoteAt: null });
+  });
+
+  it('si le cambian la coach entre la lectura y la escritura, la de antes no escribe («Esta clase ya no es tuya.»); Recepción sí', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    enMedio.fn = async () => {
+      await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, cls));
+    };
+    await expect(guardarNota(db, coach, { classId: cls, text: 'hola' }, at('2026-11-24', '10:00'))).rejects.toThrow('Esta clase ya no es tuya.');
+    expect(enMedio.fn).toBeNull(); // sí corrió en medio
+    expect(await notaDe(cls)).toMatchObject({ staffNote: null, staffNoteBy: null, staffNoteAt: null });
+    // Quien la ve por «Ver todas las clases» no depende de la coach.
+    const recepcion = await makeEquipo(db, 'recepcion');
+    enMedio.fn = async () => {
+      await db.update(classSession).set({ coachId: studio.coachId }).where(eq(classSession.id, cls));
+    };
+    expect(await guardarNota(db, recepcion, { classId: cls, text: 'hola' }, at('2026-11-24', '10:00'))).toEqual({ note: 'hola' });
+  });
+
+  it('una coach a la que le quitaron la clase y luego la cancelaron: dice que el estudio la canceló', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    enMedio.fn = async () => {
+      await db.update(classSession).set({ status: 'cancelada', cancelledAt: at('2026-11-24', '10:00') }).where(eq(classSession.id, cls));
+    };
+    await expect(guardarNota(db, coach, { classId: cls, text: 'hola' }, at('2026-11-24', '10:00'))).rejects.toThrow('El estudio canceló esta clase.');
   });
 
   it('más de 140 letras no; una coach que no la da, tampoco', async () => {

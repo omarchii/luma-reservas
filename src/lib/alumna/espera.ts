@@ -13,7 +13,7 @@ import { NOT_IN_LIST, NotInListError, SIN_CLASE_PARA_ANOTARSE, TODAVIA_HAY_LUGAR
 import { UserFacingError } from '@/lib/errors';
 import type { PhotoStorage } from '@/lib/photos/storage';
 import { isUuid, parseInput } from '@/lib/validation';
-import { creditFor } from './clase';
+import { CLASE_PARA_ALUMNA, creditFor } from './clase';
 import { SIN_CLASE_AL_TOMAR, YA_TOMADO, duracionTexto } from './espera-textos';
 import { coachViews, dayParts, loadHorario, type ClassView, type CoachView, type DayParts } from './horario';
 import { errorSummary } from './safe-log';
@@ -180,11 +180,7 @@ export async function loadEspera(db: Db, classId: string, studentId: string, now
   } catch (err) {
     console.error('[alumna] no se pudieron vencer las ofertas al abrir la clase:', errorSummary(err));
   }
-  // Columnas elegidas, nunca la fila entera: la nota del equipo de la clase no llega a la alumna (panel, tarea 6).
-  const [cls] = await db
-    .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, durationMinutes: classSession.durationMinutes, coachId: classSession.coachId, status: classSession.status })
-    .from(classSession)
-    .where(eq(classSession.id, classId));
+  const [cls] = await db.select(CLASE_PARA_ALUMNA).from(classSession).where(eq(classSession.id, classId));
   if (!cls) return null;
   const rules = await getBookingRules(db);
   const base: Espera = {

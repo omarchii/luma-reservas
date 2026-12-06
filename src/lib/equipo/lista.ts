@@ -3,14 +3,24 @@ import type { Db } from '@/db';
 import { booking, classSession } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { markAttendance, type Mark } from '@/lib/booking/attendance';
-import { getBookingRules } from '@/lib/booking/rules';
+import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { dayMonth, laHora, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { SIN_PERMISO, acceso, termino, type Equipo } from './acceso';
+import { MIN, SIN_PERMISO, acceso, termino, type Acceso, type ClaseParaAcceso, type Equipo } from './acceso';
 
-const MIN = 60_000;
 export const claseEnTexto = (c: { localDate: string; startsAt: Date }) => `la clase del ${dayMonth(c.localDate)} a ${laHora(studioTime(c.startsAt))}`;
+
+/** Por qué no puede marcar ni corregir esta lista (con la clase como se leyó o ya bloqueada): el mismo texto en las dos. */
+function porQueNo(e: Equipo, c: ClaseParaAcceso, a: Acceso, now: Date, rules: Pick<BookingRules, 'listaAbreMinutos'>): string {
+  if (a.esSuya && e.permissions.has('lista.pasar')) {
+    const abre = new Date(c.startsAt.getTime() - rules.listaAbreMinutos * MIN);
+    if (now < abre) return `Podrás pasar lista desde ${laHora(studioTime(abre))}.`;
+    return 'Esta lista ya solo la corrige Gerencia.';
+  }
+  if (e.permissions.has('lista.corregir') && !termino(c, now)) return 'Podrás corregirla cuando termine la clase.';
+  return SIN_PERMISO;
+}
 
 export async function pasarLista(db: Db, e: Equipo, input: { bookingId: string; mark: Mark }, now: Date) {
   const [row] = isUuid(input.bookingId)
@@ -20,26 +30,27 @@ export async function pasarLista(db: Db, e: Equipo, input: { bookingId: string; 
   const a = row ? acceso(e, row.c, now, rules) : null;
   if (!row || !a?.ver) throw new UserFacingError('No encontramos esa reserva.');
   if (row.c.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
-  if (!a.pasarLista && !a.corregirLista) {
-    const c = row.c;
-    if (a.esSuya && e.permissions.has('lista.pasar')) {
-      const abre = new Date(c.startsAt.getTime() - rules.listaAbreMinutos * MIN);
-      if (now < abre) throw new UserFacingError(`Podrás pasar lista desde ${laHora(studioTime(abre))}.`);
-      throw new UserFacingError('Esta lista ya solo la corrige Gerencia.');
-    }
-    if (e.permissions.has('lista.corregir') && !termino(c, now)) throw new UserFacingError('Podrás corregirla cuando termine la clase.');
-    throw new UserFacingError(SIN_PERMISO);
-  }
+  if (!a.pasarLista && !a.corregirLista) throw new UserFacingError(porQueNo(e, row.c, a, now, rules));
   // Con la clase ya bloqueada se vuelve a mirar el acceso: si entre tanto le cambiaron la coach (tarea 11), la de antes
-  // ya no marca. Gerencia corrigiendo no depende de la coach y sigue igual.
-  const r = await markAttendance(db, { kind: 'equipo', id: e.id }, input, now, (cls) => {
-    const b = acceso(e, cls, now, rules);
-    if (!b.pasarLista && !b.corregirLista) throw new UserFacingError(a.esSuya && !b.esSuya ? 'Esta clase ya no es tuya.' : SIN_PERMISO);
-  });
-  // A la bitácora («Lo último») va toda corrección (decisión 14): la de quien corrige con la clase terminada y la de la
-  // coach cuando el reloj ya la cerró (ya le quitó o le regresó la clase a la alumna). Pasar lista no: es de todos los días.
-  if (r.cambio && (!a.pasarLista || r.cerrada)) {
-    await logAudit(db, { actorId: e.id, action: 'lista.corregir', entity: 'clase', entityId: row.c.id, summary: `Corrigió la lista de ${claseEnTexto(row.c)}` });
-  }
+  // ya no marca; si la movieron más tarde, se le dice desde qué hora. Gerencia corrigiendo no depende de la coach.
+  let b: Acceso = a;
+  const r = await markAttendance(
+    db,
+    { kind: 'equipo', id: e.id },
+    input,
+    now,
+    (cls) => {
+      b = acceso(e, cls, now, rules);
+      if (b.pasarLista || b.corregirLista) return;
+      throw new UserFacingError(a.esSuya && !b.esSuya ? 'Esta clase ya no es tuya.' : porQueNo(e, cls, b, now, rules));
+    },
+    // A la bitácora («Lo último») va toda corrección (decisión 14), en la misma transacción y con la clase bloqueada: la
+    // de quien corrige con la clase terminada y la de la coach cuando el reloj ya la cerró (ya le quitó o le regresó la
+    // clase a la alumna). Pasar lista no: es de todos los días.
+    async (tx, cls, { cerrada }) => {
+      if (b.pasarLista && !cerrada) return;
+      await logAudit(tx, { actorId: e.id, action: 'lista.corregir', entity: 'clase', entityId: cls.id, summary: `Corrigió la lista de ${claseEnTexto(cls)}` });
+    },
+  );
   return { status: r.status, attendance: r.attendance };
 }

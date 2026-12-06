@@ -1,9 +1,9 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking, student } from '@/db/schema';
+import { booking } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import { inBookingTx, lockClass, notifyStudent } from './core';
+import { inBookingTx, lockClass, lockStudentRow, notifyStudent, type ClassRow } from './core';
 import { milestonesReached } from './decide';
 import { notices } from './notices';
 import { getBookingRules, type BookingRules } from './rules';
@@ -17,7 +17,7 @@ export type Mark = 'llego' | 'falta' | 'sin_marcar';
  * cuenta activa, como `cancelClass`: una dada de baja no hace fallar el cierre.
  */
 export async function revisarMetas(tx: Tx, studentId: string, rules: Pick<BookingRules, 'metas'>) {
-  await tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('no key update');
+  await lockStudentRow(tx, studentId);
   const [{ total }] = await tx
     .select({ total: sql<number>`count(*)::int` })
     .from(booking)
@@ -33,14 +33,16 @@ export async function revisarMetas(tx: Tx, studentId: string, rules: Pick<Bookin
  * `attendanceAt` y `attendanceBy` van siempre con `attendance`: se ponen y se quitan juntas (la base no lo exige).
  * Ya cerrada, si la marca no cambia nada (misma marca y mismo estado) no escribe: `cambio` va en falso.
  * `revisar` corre con la clase ya bloqueada: quien llama vuelve a comprobar ahí el acceso (la coach pudo cambiar entre
- * su lectura y el candado, tarea 11) y lanza si ya no puede.
+ * su lectura y el candado, tarea 11) y lanza si ya no puede. `alGuardar` corre en la misma transacción, con la clase
+ * bloqueada, solo si la marca cambió algo: ahí quien llama escribe la bitácora (si falla, no se guarda nada).
  */
 export async function markAttendance(
   db: Db,
   actor: { kind: 'equipo'; id: string },
   input: { bookingId: string; mark: Mark },
   now: Date,
-  revisar?: (cls: Awaited<ReturnType<typeof lockClass>>) => void,
+  revisar?: (cls: ClassRow) => void,
+  alGuardar?: (tx: Tx, cls: ClassRow, r: { cerrada: boolean }) => Promise<void>,
 ) {
   const NO_ESTA = 'No encontramos esa reserva.';
   const [seen] = isUuid(input.bookingId) ? await db.select({ classId: booking.classId, studentId: booking.studentId }).from(booking).where(eq(booking.id, input.bookingId)) : [];
@@ -51,7 +53,7 @@ export async function markAttendance(
     if (cls.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
     revisar?.(cls);
     // Como en cancelClass: se bloquea a la alumna sin pedir su cuenta activa.
-    await tx.select({ id: student.id }).from(student).where(eq(student.id, seen.studentId)).for('no key update');
+    await lockStudentRow(tx, seen.studentId);
     const [b] = await tx.select().from(booking).where(eq(booking.id, input.bookingId)).for('no key update');
     // La reserva se leyó sin candado: si entre tanto se cambió a otra clase, el candado tomado es el de la clase equivocada.
     if (!b || b.classId !== cls.id) throw new UserFacingError(NO_ESTA);
@@ -65,6 +67,7 @@ export async function markAttendance(
       .set({ attendance, attendanceAt: attendance ? now : null, attendanceBy: attendance ? actor.id : null, status, updatedAt: now })
       .where(eq(booking.id, b.id));
     if (b.status !== 'tomada' && status === 'tomada') await revisarMetas(tx, b.studentId, rules);
+    await alGuardar?.(tx, cls, { cerrada });
     // `cerrada`: el reloj ya había cerrado la clase, así que esto cambió el estado de la reserva (va a la bitácora).
     return { status, attendance, cerrada, cambio: true };
   });

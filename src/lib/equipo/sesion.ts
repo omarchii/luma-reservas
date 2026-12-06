@@ -3,12 +3,11 @@ import { db } from '@/db';
 import { toActionError, type ActionResult } from '@/lib/action-result';
 import { UserFacingError } from '@/lib/errors';
 import type { PermissionKey } from '@/lib/permissions/catalog';
+import { SALUD } from '@/lib/permissions/reparto';
 import { requirePanelSession } from '@/lib/session';
 import { STUDENT_ID } from '@/lib/validation';
 import { assertWritable, type PanelSession } from '@/lib/view-as';
 import { comoEquipo, type Equipo } from './acceso';
-
-const SALUD: readonly PermissionKey[] = ['salud.ver_propias', 'salud.ver_todas'];
 
 /**
  * Con qué permisos se lee el panel. En «Ver como» son los de la persona vista (para ver lo que ella ve), salvo lo de

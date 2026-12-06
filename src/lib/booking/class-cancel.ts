@@ -1,8 +1,8 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking, classSession, student, waitlistEntry } from '@/db/schema';
+import { booking, classSession, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
-import { SIN_MARCA, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
+import { SIN_MARCA, addMovement, assertStudio, classLabel, inBookingTx, lockClass, lockClasses, lockStudentRow, notifyStudent, packageOf, type ClassRow, type StudioActor } from './core';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
 import { getBookingRules } from './rules';
@@ -15,15 +15,25 @@ import { isRealDate, studioDate, studioTime } from './time';
  * de Fable, decidido por el usuario el 2026-12-04). A cada alumna que le regresó una clase se le acomoda la fila
  * (regla 1, revisión C2).
  * La pantalla llega en la 2B. Solo el equipo o el sistema: una alumna nunca cancela una clase.
+ * `alGuardar` corre al final, en la misma transacción y con la clase bloqueada (la fila de antes de cancelarla): ahí el
+ * panel escribe la bitácora. Si falla, no se cancela nada.
  */
-export async function cancelClass(db: Db, actor: StudioActor, input: { classId: string; reason?: string }, now: Date): Promise<{ returned: number }> {
+export async function cancelClass(
+  db: Db,
+  actor: StudioActor,
+  input: { classId: string; reason?: string },
+  now: Date,
+  alGuardar?: (tx: Tx, cls: ClassRow) => Promise<void>,
+): Promise<{ returned: number }> {
   assertStudio(actor, 'No encontramos esa clase.');
   return inBookingTx(db, async (tx) => {
     const cls = await lockClass(tx, input.classId);
     if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
     // Ya terminó, aunque el reloj todavía no la haya cerrado. Durante la clase sí se puede.
     if (cls.closedAt || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000) throw new UserFacingError('Esta clase ya terminó.');
-    return cancelClassInTx(tx, actor, cls, input.reason, now);
+    const r = await cancelClassInTx(tx, actor, cls, input.reason, now);
+    await alGuardar?.(tx, cls);
+    return r;
   });
 }
 
@@ -58,7 +68,7 @@ export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow,
   // Se bloquea como `lockStudent`, pero sin pedir la cuenta activa: una dada de baja no hace fallar la cancelación de
   // toda la clase, y su fila queda al día si la vuelven a activar.
   const alumnas = [...new Set([...rows, ...tarde].map((b) => b.studentId))].sort();
-  for (const studentId of alumnas) await tx.select({ id: student.id }).from(student).where(eq(student.id, studentId)).for('no key update');
+  for (const studentId of alumnas) await lockStudentRow(tx, studentId);
   for (const b of rows) {
     await tx.update(booking).set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA }).where(eq(booking.id, b.id));
     await addMovement(tx, actor, { pkg: await packageOf(tx, b.packageId), studentId: b.studentId, delta: 1, reason: 'clase_cancelada', bookingId: b.id });
@@ -97,13 +107,15 @@ const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó o ya no está. Vuelve 
  * Cerrar un día (D-30, «Cerrar este día»): cancela con la regla 10, en una sola transacción, las clases de ese día que
  * aún no empiezan (o las elegidas, que también deben no haber empezado). Las que ya empezaron se quedan («Se cancelan
  * las clases de hoy que aún no empiezan»). Solo días con clases ya creadas (el reloj las crea 14 días antes).
- * Si una clase falla, no se cancela ninguna (todo va en la misma transacción).
+ * Si una clase falla, no se cancela ninguna (todo va en la misma transacción). `alGuardar` corre al final, en esa misma
+ * transacción y con las clases bloqueadas: ahí el panel escribe la bitácora.
  */
 export async function closeDay(
   db: Db,
   actor: StudioActor,
   input: { date: string; classIds?: string[]; reason?: string },
   now: Date,
+  alGuardar?: (tx: Tx, r: { classes: string[]; returned: number }) => Promise<void>,
 ): Promise<{ classes: string[]; returned: number }> {
   assertStudio(actor, 'No encontramos ese día.');
   if (!isRealDate(input.date)) throw new UserFacingError('Revisa la fecha.');
@@ -132,11 +144,13 @@ export async function closeDay(
       .selectDistinct({ id: booking.studentId })
       .from(booking)
       .where(and(inArray(booking.classId, ids), inArray(booking.status, ['reservada', 'cancelada_tarde'])));
-    for (const id of alumnas.map((a) => a.id).sort()) await tx.select({ id: student.id }).from(student).where(eq(student.id, id)).for('no key update');
+    for (const id of alumnas.map((a) => a.id).sort()) await lockStudentRow(tx, id);
     let returned = 0;
     for (const c of classes.values()) returned += (await cancelClassInTx(tx, actor, c, input.reason, now)).returned;
     // Se bloquean y cancelan por id (el orden de los candados); a la pantalla se le dan por hora, como se leen en el día.
     const porHora = [...classes.values()].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()).map((c) => c.id);
-    return { classes: porHora, returned };
+    const r = { classes: porHora, returned };
+    await alGuardar?.(tx, r);
+    return r;
   });
 }

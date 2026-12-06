@@ -223,13 +223,22 @@ export function creditFor(
  * (`takenReformers` no distingue de quién es la oferta). Si era el último lugar, aquí saldría «Esta clase está llena.»,
  * aunque `book` sí se lo daría. El 2e lo resuelve al pintar la oferta.
  */
+/**
+ * Las columnas de la clase que leen las pantallas de la alumna: elegidas, nunca la fila entera, para que la nota del
+ * equipo de la clase (panel, tarea 6) ni otra columna nueva lleguen a ella. La usan `loadClase` y `loadEspera`.
+ */
+export const CLASE_PARA_ALUMNA = {
+  id: classSession.id,
+  localDate: classSession.localDate,
+  startsAt: classSession.startsAt,
+  durationMinutes: classSession.durationMinutes,
+  coachId: classSession.coachId,
+  status: classSession.status,
+};
+
 export async function loadClase(db: DbOrTx, classId: string, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Clase | null> {
   if (!isUuid(classId)) return null;
-  // Columnas elegidas, nunca la fila entera: la nota del equipo de la clase no llega a la alumna (panel, tarea 6).
-  const [cls] = await db
-    .select({ id: classSession.id, localDate: classSession.localDate, startsAt: classSession.startsAt, durationMinutes: classSession.durationMinutes, coachId: classSession.coachId, status: classSession.status })
-    .from(classSession)
-    .where(eq(classSession.id, classId));
+  const [cls] = await db.select(CLASE_PARA_ALUMNA).from(classSession).where(eq(classSession.id, classId));
   if (!cls) return null;
   const rules = await getBookingRules(db);
   const today = studioDate(now);

@@ -1,22 +1,37 @@
 import { and, asc, eq, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
-import { student } from '@/db/schema';
+import { booking, classSession, student } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { CancelChangedError, cancelBooking } from '@/lib/booking/cancel';
 import { moveBooking } from '@/lib/booking/move';
+import { getBookingRules } from '@/lib/booking/rules';
 import { UserFacingError } from '@/lib/errors';
-import { isStudentId } from '@/lib/validation';
-import { SIN_PERMISO, type Equipo } from './acceso';
+import { isStudentId, isUuid } from '@/lib/validation';
+import { NO_ENCONTRADA, acceso, puede as puedeCon, type Equipo } from './acceso';
 
 /**
  * «Reservar por una alumna» (`reservas.alumnas`). El equipo reserva, cambia y cancela con las mismas reglas que la
  * alumna (tope, saldo, Ilimitado, fila, horas para cancelar): los servicios de `booking/` son los mismos y el
- * movimiento queda a nombre de quien lo hizo (`actorKind: 'equipo'`).
+ * movimiento queda a nombre de quien lo hizo (`actorKind: 'equipo'`). Solo en las clases que ve (`acceso().ver`): una
+ * coach con este permiso y sin «Ver todas las clases» reserva, cambia y cancela solo en las suyas.
  */
-const puede = (e: Equipo) => {
-  if (!e.permissions.has('reservas.alumnas')) throw new UserFacingError(SIN_PERMISO);
-  return { kind: 'equipo', id: e.id } as const;
-};
+const puede = (e: Equipo) => puedeCon(e, 'reservas.alumnas');
+
+/**
+ * Que vea esa clase (revisión final): si no, «No encontramos esa clase.» y no se toca nada. Lo de «ya empezó» o «el
+ * estudio la canceló» lo dicen los servicios de reservas con su texto, como a la alumna. Una clase que no existe pasa:
+ * también la rechaza el servicio con el suyo. Lectura sin candado, como las de `clases.ts`: los servicios bloquean.
+ */
+async function laVe(db: DbOrTx, e: Equipo, classId: string, now: Date) {
+  const [c] = isUuid(classId) ? await db.select().from(classSession).where(eq(classSession.id, classId)) : [];
+  if (c && !acceso(e, c, now, await getBookingRules(db)).ver) throw new UserFacingError(NO_ENCONTRADA);
+}
+
+/** La clase de una reserva de esa alumna, si existe (si no, o si es de otra alumna, lo dice el servicio). */
+async function claseDeLaReserva(db: DbOrTx, studentId: string, bookingId: string) {
+  const [b] = isUuid(bookingId) ? await db.select({ classId: booking.classId }).from(booking).where(and(eq(booking.id, bookingId), eq(booking.studentId, studentId))) : [];
+  return b?.classId ?? null;
+}
 
 // Sin acentos ni mayúsculas, sin la extensión `unaccent` (no está en la base y sumarla sería otra migración).
 // Con mayúsculas: con la configuración «C» de la base, `lower()` no baja «Á» (2.ª revisión).
@@ -89,16 +104,29 @@ async function porElEquipo<T>(studentId: string, fn: () => Promise<T>): Promise<
 
 export async function reservarPorAlumna(db: Db, e: Equipo, input: { studentId: string; classId: string; reformerId?: string }, now: Date) {
   const actor = puede(e);
-  return porElEquipo(input.studentId, () => book(db, actor, input, now));
+  return porElEquipo(input.studentId, async () => {
+    await laVe(db, e, input.classId, now);
+    return book(db, actor, input, now);
+  });
 }
 
+/** Tiene que ver las dos: la clase de la reserva y la clase a la que la cambia. */
 export async function cambiarPorAlumna(db: Db, e: Equipo, input: { studentId: string; bookingId: string; toClassId: string; reformerId?: string }, now: Date) {
   const actor = puede(e);
-  return porElEquipo(input.studentId, () => moveBooking(db, actor, input, now));
+  return porElEquipo(input.studentId, async () => {
+    const desde = await claseDeLaReserva(db, input.studentId, input.bookingId);
+    if (desde) await laVe(db, e, desde, now);
+    await laVe(db, e, input.toClassId, now);
+    return moveBooking(db, actor, input, now);
+  });
 }
 
 /** El equipo dice en `expected` lo que le enseñó la pantalla: si fue «a tiempo» y ya es tarde, no cancela (`CancelChangedError`). */
 export async function cancelarPorAlumna(db: Db, e: Equipo, input: { studentId: string; bookingId: string; expected: 'a_tiempo' | 'tarde' }, now: Date) {
   const actor = puede(e);
-  return porElEquipo(input.studentId, () => cancelBooking(db, actor, input, now));
+  return porElEquipo(input.studentId, async () => {
+    const desde = await claseDeLaReserva(db, input.studentId, input.bookingId);
+    if (desde) await laVe(db, e, desde, now);
+    return cancelBooking(db, actor, input, now);
+  });
 }

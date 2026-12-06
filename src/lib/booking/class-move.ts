@@ -1,10 +1,10 @@
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
-import type { Db } from '@/db';
+import type { Db, Tx } from '@/db';
 import { booking, classSession, teamMember, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
 import { coachShortName } from './coach-name';
-import { SIN_MARCA, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, type StudioActor } from './core';
+import { SIN_MARCA, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, type ClassRow, type StudioActor } from './core';
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
 import { getBookingRules } from './rules';
@@ -18,8 +18,16 @@ const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
  * tocar el tope del Ilimitado, las pausas ni la vigencia. La fila de espera también se entera, y una oferta en pie no
  * dura más allá del nuevo cierre (decisión 15). Si la coach ya había pasado lista (se abre antes de empezar), se borra:
  * una falta marcada a la hora vieja no cuenta para la nueva.
+ * `alGuardar` corre al final, en la misma transacción, con la clase bloqueada tal como estaba antes de moverla (su hora
+ * «de antes»): ahí el panel escribe la bitácora. Si falla, no se mueve nada.
  */
-export async function moveClass(db: Db, actor: StudioActor, input: { classId: string; time: string }, now: Date): Promise<{ notified: number }> {
+export async function moveClass(
+  db: Db,
+  actor: StudioActor,
+  input: { classId: string; time: string },
+  now: Date,
+  alGuardar?: (tx: Tx, cls: ClassRow) => Promise<void>,
+): Promise<{ notified: number }> {
   assertStudio(actor, 'No encontramos esa clase.');
   if (!HORA.test(input.time)) throw new UserFacingError('Revisa la hora.');
   return inBookingTx(db, async (tx) => {
@@ -81,6 +89,7 @@ export async function moveClass(db: Db, actor: StudioActor, input: { classId: st
     for (const w of fila) await notifyStudent(tx, w.studentId, notices.esperaMovida(w.id, cls.id, label, now));
     // Si se movió más tarde y la reserva vuelve a estar abierta, los lugares libres los ofrece la vuelta del reloj
     // (`ofrecerLugaresLibres`), como siempre.
+    await alGuardar?.(tx, cls);
     return { notified: rows.length + fila.length };
   });
 }
@@ -90,8 +99,16 @@ export async function moveClass(db: Db, actor: StudioActor, input: { classId: st
  * no cambia. El acceso de la coach (ver la clase, lo de salud, pasar lista) sale de `clases.coach_id` (`acceso`), así que
  * la de antes lo pierde y la nueva lo gana con el mismo cambio. La lista ya marcada se queda: la clase es a la misma hora
  * y la nueva coach puede corregirla mientras siga abierta.
+ * `alGuardar` corre al final, en la misma transacción, con la clase bloqueada tal como estaba antes del cambio (su coach
+ * «de antes»): ahí el panel escribe la bitácora. Si falla, no cambia nada.
  */
-export async function changeClassCoach(db: Db, actor: StudioActor, input: { classId: string; coachId: string }, now: Date): Promise<{ notified: number }> {
+export async function changeClassCoach(
+  db: Db,
+  actor: StudioActor,
+  input: { classId: string; coachId: string },
+  now: Date,
+  alGuardar?: (tx: Tx, cls: ClassRow) => Promise<void>,
+): Promise<{ notified: number }> {
   assertStudio(actor, 'No encontramos esa clase.');
   return inBookingTx(db, async (tx) => {
     const cls = await lockClass(tx, input.classId);
@@ -129,6 +146,7 @@ export async function changeClassCoach(db: Db, actor: StudioActor, input: { clas
       .from(booking)
       .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')));
     for (const b of rows) await notifyStudent(tx, b.studentId, notices.coachCambiada(b.id, label, now));
+    await alGuardar?.(tx, cls);
     return { notified: rows.length };
   });
 }

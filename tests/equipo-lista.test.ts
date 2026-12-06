@@ -127,4 +127,19 @@ describe('pasar lista desde el panel', () => {
     await pasarLista(db, await makeEquipo(db, 'duena'), { bookingId: llena[0].bookingId, mark: 'falta' }, at('2026-11-25', '09:00'));
     expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0].attendance).toBe('falta');
   });
+
+  it('si la movieron más tarde entre que lee y marca, le dice desde qué hora (no «No tienes permiso»)', async () => {
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const original = db.transaction.bind(db);
+    const spy = vi.spyOn(db, 'transaction').mockImplementationOnce((async (fn: Parameters<Db['transaction']>[0]) => {
+      await db.update(classSession).set({ startsAt: at('2026-11-25', '10:00') }).where(eq(classSession.id, cls));
+      return original(fn);
+    }) as Db['transaction']);
+    try {
+      await expect(pasarLista(db, coach, { bookingId: llena[0].bookingId, mark: 'llego' }, at('2026-11-25', '07:45'))).rejects.toThrow('Podrás pasar lista desde las 9:30 AM.');
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0].attendance).toBeNull();
+  });
 });
