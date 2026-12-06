@@ -197,8 +197,8 @@ export function PermissionsCard({
       </div>
 
       {GROUPS.map((g) => (
-        <div key={g.title} role="group" aria-labelledby={`g-${g.title}`}>
-          <h3 id={`g-${g.title}`} className="mt-5.5 mb-0.5 border-t border-border pt-4.5 text-sm leading-tight font-medium tracking-[.14em] text-muted-foreground uppercase">
+        <div key={g.id} role="group" aria-labelledby={`g-${g.id}`}>
+          <h3 id={`g-${g.id}`} className="mt-5.5 mb-0.5 border-t border-border pt-4.5 text-sm leading-tight font-medium tracking-[.14em] text-muted-foreground uppercase">
             {g.title}
           </h3>
           {g.items.map((p, i) => {

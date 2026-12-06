@@ -1,14 +1,17 @@
 import type { PermissionKey } from './catalog';
 
-export type PermissionGroup = { title: string; items: { key: PermissionKey; label: string; description: string }[] };
+/** `id`: sin espacios ni acentos, para el id del título (`aria-labelledby` lee una lista de ids separados por espacio). */
+export type PermissionGroup = { id: string; title: string; items: { key: PermissionKey; label: string; description: string }[] };
 
 /** Los permisos en grupos, con las palabras de la pantalla de una cuenta. Cubren todo el catálogo (lo comprueba tests/permissions-groups.test.ts). */
 export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   {
+    id: 'perfil',
     title: 'Su perfil',
     items: [{ key: 'perfil.proponer', label: 'Proponer cambios a su perfil', description: 'Su foto y su texto. Gerencia los revisa antes de publicarse.' }],
   },
   {
+    id: 'pagina',
     title: 'Tu página',
     items: [
       { key: 'estudio.ver', label: 'Ver los datos del estudio', description: 'Teléfono, dirección y horarios, sin cambiarlos.' },
@@ -20,6 +23,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     ],
   },
   {
+    id: 'accesos',
     title: 'Accesos',
     items: [
       { key: 'perfil.aprobar', label: 'Aprobar lo que proponen las coaches', description: 'Revisar, ajustar, aprobar o regresar solicitudes.' },
@@ -27,6 +31,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     ],
   },
   {
+    id: 'clases',
     title: 'Clases y reservas',
     items: [
       { key: 'clases.ver_todas', label: 'Ver todas las clases', description: 'Las clases de cada día, quién viene y en qué reformer.' },
