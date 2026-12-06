@@ -2600,11 +2600,11 @@ export async function contestarPausaAction(input: { requestId: string; accept: b
 
 ### Tarea 16: Cierre
 
-- [ ] `P test` completo, `P test:pg`, `P exec tsc --noEmit`, `P lint` (0 errores), `P build`.
-- [ ] Navegador, para ver que nada de la alumna se rompió: `$env:E2E_PORT='3105'; P test:e2e`. Comparar contra lo que da `reservas-2` hoy (495 sin fallos el 2026-12-06); un fallo nuevo se arregla antes de seguir.
-- [ ] `git log --format=%B reservas-2..HEAD | grep -ci claude` → 0.
-- [ ] Revisión final de la rama en agente aparte (Opus, high) contra este plan; si el usuario lo aprueba, casos para romper con Fable en agente aparte (permisos, salud y lo que se encima).
-- [ ] Anotar en este plan «Avance de la ejecución» (commits por tarea, lo que cambió, pruebas) y en `luma\RUTA-EJECUCION-2.md` el avance del carril del panel. Actualizar la memoria `luma-permisos` con los doce permisos, sus claves y plantillas (tabla de «Decisiones aprobadas»).
+- [x] `P test` completo, `P test:pg`, `P exec tsc --noEmit`, `P lint` (0 errores), `P build`.
+- [x] Navegador, para ver que nada de la alumna se rompió: `$env:E2E_PORT='3105'; P test:e2e`. Comparar contra lo que da `reservas-2` hoy (495 sin fallos el 2026-12-06); un fallo nuevo se arregla antes de seguir.
+- [x] `git log --format=%B reservas-2..HEAD | grep -ci claude` → 0.
+- [x] Revisión final de la rama en agente aparte (Opus, high) contra este plan; si el usuario lo aprueba, casos para romper con Fable en agente aparte (permisos, salud y lo que se encima). *(Revisión hecha en tres vueltas; Fable espera la respuesta del usuario.)*
+- [x] Anotar en este plan «Avance de la ejecución» (commits por tarea, lo que cambió, pruebas) y en `luma\RUTA-EJECUCION-2.md` el avance del carril del panel. Actualizar la memoria `luma-permisos` con los doce permisos, sus claves y plantillas (tabla de «Decisiones aprobadas»).
 - [ ] **No unir a `reservas-2` ni subir:** decirle al usuario que está listo y esperar su OK. Antes de llegar a `main`: la migración 0021 y el reparto de permisos corren en el despliegue con `pnpm release` (`scripts/release.ts`).
 
 - **Revisión final (2026-12-06)**, de la rama completa en agente aparte (Opus, high): 4 importantes y varios menores, todos arreglados. Cada arreglo trae su prueba, que falló antes de arreglarlo; quitar duplicados no cambia lo que hace (lo cubren las pruebas de siempre).
@@ -2613,6 +2613,31 @@ export async function contestarPausaAction(input: { requestId: string; accept: b
   - **Importante 3, «Tu clase cambió de hora» con la coach de antes.** Primero se escondió ese aviso si después se cambiaba la coach (`6c326fb`), pero la segunda vuelta de la revisión mostró que así la alumna solo recibía «ahora te da la clase …», sin saber que cambió la hora ni que puede cancelar sin costo; el correo «siempre» salía `vencido` y en la bandeja seguía la coach de antes. **Decidido:** se acepta que el aviso de la hora nombre a la coach anterior; sale por su propia regla (el del último movimiento, con la reserva en pie) y «Cambió tu coach», que llega después y ya lleva la hora vigente, lo corrige. «A quién no le llegó» lo cuenta como siempre. A la fila de espera tampoco se le esconde «Cambió la hora de la clase».
   - **Importante 4, la fila de espera en «A quién no le llegó».** `entregaDeAvisos` acepta `espera_movida`: busca por las filas de la clase que siguen en la fila (esperando u ofrecida), con los mismos estados y el mismo orden que las reservas (estado, nombre, apellido). La acción toma los tipos de `TIPOS_AVISO_CLASE`.
   - **Menores.** «Reserva confirmada», «Cambiaste tu reserva» y el recordatorio que no habían salido no salen si la clase se movió después (se compara con `created_at` de «Tu clase cambió de hora», las dos horas de la base); «Se liberó tu lugar» sí sale a propósito (es el único aviso que dice que tiene un lugar apartado y la pantalla donde lo toma ya enseña la hora nueva). La nota de una coach que entra solo por ser la coach exige `coach_id` en el `update` («Esta clase ya no es tuya.»). Pasar lista en una clase movida más tarde da «Podrás pasar lista desde …» también en la segunda revisión. Sin duplicados: `SALUD` (solo en `reparto.ts`), `lockStudentRow` (`core.ts`, mismo SQL y orden), `CLASE_PARA_ALUMNA` (`alumna/clase.ts`), `puede()` y `MIN` (`equipo/acceso.ts`). Dos casos más con Postgres real, en los dos órdenes: `moveClass` contra `pasarLista` y `changeClassCoach` contra `pasarLista`.
+
+## Avance de la ejecución (2026-12-06)
+
+Ejecutado con superpowers:subagent-driven-development (Opus, high); cada tarea revisada en agente aparte (Opus, high) hasta quedar sin hallazgos. Base `3553bea`; último `70bc158`. **Sin unir a `reservas-2` ni subir.**
+
+| Tarea | Commits | Lo que cambió con la revisión |
+|---|---|---|
+| 1 doce permisos | 7516510, ee768d1, c70a39f | grupo «Clases y reservas» en la tarjeta de permisos (`groups.ts`); e2e de usuarios al día |
+| 2 reparto | 922ad18, 0b8a847 | `volverSoporte` quita salud; candado advisory |
+| 3 migración 0021 | d779392 | — |
+| 4 acceso | 0c09d10, be50f91 | `<=` a medianoche |
+| 5 pasar lista | 39aecba, 70b1a74 | candado de metas; `SIN_MARCA` en cancel, class-cancel, move y freeze |
+| 6 nota | 9283138, 1888266 | `[...].length`; cancelada antes que permiso; `where status` |
+| 7 día y clase | f2a3fed, 4f6f408 | salud solo con `acceso.salud`; reformer fuera de uso por clase; `ofertaEnPie(now)` |
+| 8 cancelar y cerrar día | 0f17a02, f3193a3 | `cerrarDia` pide `clases.ver_todas`; prueba pg del orden de alumnas |
+| 9 a quién no le llegó | dacc87b, 0ccf5ca | estado `de_antes`; cualquier canal enviado cuenta |
+| 10 mover clase | 73c2727, 93cbf7e | `movidaDespues` en 4 caminos; 3 avisos; no pasa de medianoche |
+| 11 coach del día | 9ca9565, db018e1, 94b7992 | coach ocupada a esa hora; aviso viejo no sale; «Esta clase ya no es tuya.» |
+| 12 reservar por alumna | 916aa18, d98c3e5, da96594 | mensajes en tercera persona (`paraEquipo`) con red de pruebas |
+| 13 pausas | aacee04, 69ec47d | tope solo al decir «No»; «regresan» cuenta por alumna (error previo) |
+| 14 acciones | c0ec132, 7c81726 | id de alumna de Better Auth (no uuid), `makeStudent` ya lo crea así; `ya_es_tarde`; `MOTIVO_MAX` |
+| 15 Postgres real | 317af48, ee219b1 | 6 casos en dos órdenes; candado de `revisarMetas` probado |
+| 16 cierre | 6c326fb, 4336de1, 70bc158 | ver «Revisión final» arriba |
+
+Pruebas en `70bc158`: Vitest 196 archivos, 2775 pasan (2 fallos esperados, 10 pendientes); `test:pg` 11 archivos, 82; tsc limpio; lint 0 errores (30 avisos de antes); build. Navegador completo con `E2E_PORT=3105`: 495 pasan, 0 fallos, en `ee219b1` y en `4336de1`; tras `70bc158`, avisos y Mis clases 115 pasan, 0 fallos.
 
 ## Revisión propia contra lo pedido
 
