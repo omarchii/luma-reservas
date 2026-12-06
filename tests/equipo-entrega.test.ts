@@ -2,10 +2,11 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { student, studentNotification } from '@/db/schema';
+import { book } from '@/lib/booking/book';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { entregaDeAvisos } from '@/lib/equipo/entrega';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudio, type Filled, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
 let db: Db;
@@ -47,8 +48,39 @@ describe('a quién le llegó el aviso de la clase cancelada', () => {
 
   it('solo los avisos de esta clase y de ese tipo', async () => {
     const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    // Reserva en la otra clase una alumna que ya tiene «cancelada:» de la primera: la clave la deja fuera.
+    await book(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, classId: otra }, NOW);
     expect(await entregaDeAvisos(db, await makeEquipo(db, 'duena'), { classId: otra, tipo: 'clase_cancelada' }, NOW)).toEqual([]);
     expect(await entregaDeAvisos(db, await makeEquipo(db, 'duena'), { classId: cls, tipo: 'coach_cambiada' }, NOW)).toEqual([]);
+  });
+
+  it('dos avisos de la misma alumna y clase: gana el último', async () => {
+    const base = { studentId: llena[0].studentId, kind: 'coach_cambiada', title: 'Cambió tu coach', href: '/mis-clases' };
+    await db.insert(studentNotification).values([
+      { ...base, dedupeKey: `coach:${llena[0].bookingId}:1`, createdAt: at('2026-11-23', '09:00'), deliveredAt: NOW, emailResult: 'enviado', pushResult: 'enviado' },
+      { ...base, dedupeKey: `coach:${llena[0].bookingId}:2`, createdAt: at('2026-11-23', '09:30'), deliveredAt: NOW, emailResult: 'fallo', pushResult: 'fallo' },
+    ]);
+    const r = await entregaDeAvisos(db, await makeEquipo(db, 'duena'), { classId: cls, tipo: 'coach_cambiada' }, NOW);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ estado: 'no_le_llego', correo: 'fallo', app: 'fallo' });
+  });
+
+  it('cómo cuenta cada combinación de canales', async () => {
+    await marcar(llena[0].studentId, { deliveredAt: NOW, emailResult: 'no_hizo_falta', pushResult: 'enviado' });
+    await marcar(llena[1].studentId, { deliveredAt: NOW, emailResult: 'fallo', pushResult: 'enviado' });
+    await marcar(llena[2].studentId, { deliveredAt: NOW, emailResult: 'vencido', pushResult: 'vencido' });
+    // El push ya salió y la vuelta no ha terminado (el correo va en camino): ya le llegó.
+    await marcar(llena[3].studentId, { deliveredAt: null, emailResult: null, pushResult: 'enviado' });
+    const r = await entregaDeAvisos(db, await makeEquipo(db, 'duena'), { classId: cls, tipo: 'clase_cancelada' }, NOW);
+    const de = (i: number) => r.find((x) => x.alumna.id === llena[i].studentId)!.estado;
+    expect([de(0), de(1), de(2), de(3), de(4)]).toEqual(['le_llego', 'le_llego', 'no_le_llego', 'le_llego', 'enviando']);
+  });
+
+  it('dos alumnas con el mismo nombre: las ordena el apellido', async () => {
+    await db.update(student).set({ name: 'Ana', lastName: 'Zeta' }).where(eq(student.id, llena[2].studentId));
+    await db.update(student).set({ name: 'Ana', lastName: 'Alba' }).where(eq(student.id, llena[3].studentId));
+    const r = await entregaDeAvisos(db, await makeEquipo(db, 'duena'), { classId: cls, tipo: 'clase_cancelada' }, NOW);
+    expect(r.map((x) => `${x.alumna.name} ${x.alumna.lastName}`.trim())).toEqual(['Ana Alba', 'Ana Zeta', 'Llena 1', 'Llena 2', 'Llena 5']);
   });
 
   it('Recepción lo ve; una coach no (ni la de la clase)', async () => {

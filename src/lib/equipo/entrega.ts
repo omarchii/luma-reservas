@@ -22,8 +22,9 @@ export type Entrega = {
 const ORDEN: Record<EstadoEntrega, number> = { no_le_llego: 0, enviando: 1, le_llego: 2, de_antes: 3 };
 
 function estadoDe(n: { deliveredAt: Date | null; emailResult: string | null; pushResult: string | null }): EstadoEntrega {
-  if (n.deliveredAt === null) return 'enviando';
+  // Primero lo que ya salió: con el push enviado y el correo aún en camino (vuelta sin terminar), ya le llegó.
   if (n.emailResult === 'enviado' || n.pushResult === 'enviado') return 'le_llego';
+  if (n.deliveredAt === null) return 'enviando';
   if (n.emailResult === null && n.pushResult === null) return 'de_antes';
   return 'no_le_llego';
 }
@@ -53,5 +54,11 @@ export async function entregaDeAvisos(db: DbOrTx, e: Equipo, input: { classId: s
   for (const x of deLaClase) if (!ultimo.has(x.s.id) || ultimo.get(x.s.id)!.n.createdAt < x.n.createdAt) ultimo.set(x.s.id, x);
   return [...ultimo.values()]
     .map(({ n, s }): Entrega => ({ alumna: s, estado: estadoDe(n), correo: n.emailResult, app: n.pushResult }))
-    .sort((x, y) => ORDEN[x.estado] - ORDEN[y.estado] || x.alumna.name.localeCompare(y.alumna.name, 'es'));
+    .sort(
+      (x, y) =>
+        ORDEN[x.estado] - ORDEN[y.estado] ||
+        x.alumna.name.localeCompare(y.alumna.name, 'es') ||
+        x.alumna.lastName.localeCompare(y.alumna.lastName, 'es') ||
+        (x.alumna.id < y.alumna.id ? -1 : x.alumna.id > y.alumna.id ? 1 : 0),
+    );
 }
