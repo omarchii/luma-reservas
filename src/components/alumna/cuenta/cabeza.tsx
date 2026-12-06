@@ -15,7 +15,7 @@ type Props = {
 };
 
 /**
- * La cabeza de una página de la cuenta (`pagF` en mas-2f.js), que es hija de Tu cuenta (D-31, 2026-12-06): sin campana,
+ * La cabeza de una página de la cuenta (`pagF` en mas-2f.js), que es hija de Tu cuenta (D-32, 2026-12-06): sin campana,
  * con la ✕ en su lugar como única salida. Celular: LÜMA y la ✕ (`.cab` de las pestañas: 44 px a 16 de arriba); debajo,
  * la etiqueta a 24 de ella (a 84, como antes con el círculo de «Regresar») y el título con 6 px entre los dos.
  * Computadora: «Cuenta · Mis datos» (la primera, liga de 44 px de alto como `.et .lnk`) y el título de 40 px, con 8, y

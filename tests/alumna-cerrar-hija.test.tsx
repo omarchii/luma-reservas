@@ -5,7 +5,7 @@ import { CuentaCabeza } from '@/components/alumna/cuenta/cabeza';
 import { EscribenosVista } from '@/components/alumna/escribenos/vista';
 import { TOPICS } from '@/lib/alumna/escribenos';
 
-// D-31 (2026-12-06): una página hija que es una vuelta hacia atrás lleva la ✕ en el lugar de la campana, y es su única
+// D-32 (2026-12-06): una página hija que es una vuelta hacia atrás lleva la ✕ en el lugar de la campana, y es su única
 // salida. Las páginas enteras se prueban en el navegador (`tests/e2e/cerrar-hija.alumna.ts`); aquí, la pieza.
 
 /** Las ligas con ese nombre accesible y a dónde llevan. */

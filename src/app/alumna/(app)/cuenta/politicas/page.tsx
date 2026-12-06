@@ -53,7 +53,7 @@ export default async function PoliticasPage({ searchParams }: { searchParams: Pr
   return (
     // La columna derecha va sin nombre: la zona con nombre es la `nav` «En esta página» de dentro (no dos anidadas).
     <AppColumns rail={<IndicePoliticas secciones={secciones} />} railDesktopOnly>
-      {/* Celular: LÜMA y la ✕ que regresa a Tu cuenta, donde va la campana (D-31; `.cab`: 44 px a 16 de arriba y las
+      {/* Celular: LÜMA y la ✕ que regresa a Tu cuenta, donde va la campana (D-32; `.cab`: 44 px a 16 de arriba y las
           pestañas a 84, como antes con el círculo de «Regresar»). */}
       <CabeceraHija madre={{ href: '/cuenta', nombre: 'Cuenta' }} />
       {/* Computadora: «Cuenta · Términos y privacidad» (`.f2-miga`), a 16 px del texto. La liga, de 44 px de alto como

@@ -10,7 +10,7 @@ for (const [proyecto, ancho] of ANCHOS) {
     test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
 
     test('está en las pestañas y en Congelar, y dice cuántos nuevos hay', async ({ page }) => {
-      // Congelar la lleva en los dos anchos (D-31, punto 4). Tu camino y Todas mis clases, no: la ✕ va en su lugar
+      // Congelar la lleva en los dos anchos (D-32, punto 4). Tu camino y Todas mis clases, no: la ✕ va en su lugar
       // (`cerrar-hija.alumna.ts`).
       for (const ruta of ['/', '/mis-clases', '/paquetes', '/cuenta', '/congelar']) {
         await visit(page, ruta);

@@ -216,7 +216,7 @@ export function CaminoVista({ camino, coaches, today }: { camino: Camino; coache
   );
   return (
     <AppColumns rail={rail} railLabel="Lo tuyo" railDesktopOnly>
-      {/* Hija de Mis clases (D-31): sin campana, la ✕ en su lugar regresa a Mis clases. */}
+      {/* Hija de Mis clases (D-32): sin campana, la ✕ en su lugar regresa a Mis clases. */}
       <CabeceraHija madre={{ href: '/mis-clases', nombre: 'Mis clases' }} />
       {/* Celular (`.pag`): 16 px entre bloques; computadora (`.pc-main`): 24. */}
       <div className="flex flex-col gap-4 lg:gap-6">
@@ -229,7 +229,7 @@ export function CaminoVista({ camino, coaches, today }: { camino: Camino; coache
             <h1 className={H1}>{titulo}</h1>
             {desde ? <p className="text-(--a-txt2)">{desde}</p> : null}
           </div>
-          {/* «Ver todas mis clases» y, donde va la campana (`ponCamp` del diseño), la ✕ que regresa a Mis clases (D-31), 16 px entre los dos (`.pc-tit`). */}
+          {/* «Ver todas mis clases» y, donde va la campana (`ponCamp` del diseño), la ✕ que regresa a Mis clases (D-32), 16 px entre los dos (`.pc-tit`). */}
           <div className="hidden shrink-0 lg:flex lg:items-end lg:gap-4">
             {ver(false)}
             <CerrarHija href="/mis-clases" nombre="Mis clases" />

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ALUMNA, auth2d, esComputadora, visit } from './alumna-helpers';
 
-// D-31 (2026-12-06): las páginas principales llevan la campana; una página hija que es una vuelta hacia atrás lleva una
+// D-32 (2026-12-06): las páginas principales llevan la campana; una página hija que es una vuelta hacia atrás lleva una
 // ✕ en el lugar y del tamaño de la campana, que regresa a su madre y es la única salida (sin el círculo de «Regresar»).
 // Congelar se queda con la campana. Se mide contra la campana de una página principal del mismo armazón.
 
@@ -115,6 +115,8 @@ test.describe('las hijas de Mis clases', () => {
       const b = await caja(x);
       expect(b.y + b.h).toBe(titulo.y + titulo.h);
     }
+    // En celular la ✕ es la única salida: la liga «Tu camino» de las migas es solo de computadora.
+    await expect(page.getByRole('main').getByRole('link', { name: 'Tu camino', exact: true })).toBeVisible({ visible: pc });
     await x.click();
     await expect(page).toHaveURL(/\/mis-clases\/camino$/);
     await page.getByRole('link', { name: 'Regresar a Mis clases' }).click();

@@ -12,7 +12,7 @@ export const CIRCULO_CAMPANA =
   'relative grid size-11 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow) outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none';
 
 /**
- * La ✕ de una página hija que es una vuelta hacia atrás (D-31, 2026-12-06): en el lugar y del tamaño de la campana, y
+ * La ✕ de una página hija que es una vuelta hacia atrás (D-32, 2026-12-06): en el lugar y del tamaño de la campana, y
  * es la única salida. Regresa a la página madre con una liga (sin JS). El ícono, como `.ln .ic` del dibujo: 16 px y
  * trazo 2. Al pasar el cursor, arena, como la campana de computadora (`.camp:not(.on):hover`).
  * Celular: la pone `CabeceraHija`. Computadora: cada página, al final del renglón del título (`ponCamp`).

@@ -5,6 +5,7 @@ import { aButton } from '@/components/alumna/button';
 import { EtConLiga, H1 } from '@/components/alumna/cabecera';
 import { TARJETA } from '@/components/alumna/camino/camino-vista';
 import { CabeceraHija, CerrarHija } from '@/components/alumna/cerrar-hija';
+import { ET } from '@/components/alumna/et';
 import { ListaMeses } from '@/components/alumna/camino/lista-meses';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
@@ -26,15 +27,17 @@ export default async function ListaPage() {
   const n = lista.length;
   return (
     <AppColumns>
-      {/* Hija de Tu camino (D-31; regresa ahí, como su liga de arriba): sin campana, la ✕ en su lugar. */}
+      {/* Hija de Tu camino (D-32; regresa ahí, como su liga de arriba): sin campana, la ✕ en su lugar. */}
       <CabeceraHija madre={{ href: '/mis-clases/camino', nombre: 'Tu camino' }} />
       <div className="flex flex-col gap-4 lg:gap-6">
         {/* Computadora: la ✕ al final del renglón del título, donde va la campana (`ponCamp`), abajo con él (`.d2-lis .pc-tit`). */}
         <div className="flex items-end justify-between gap-4">
           <div className="flex flex-col gap-2">
-            <EtConLiga href="/mis-clases/camino" liga="Tu camino">
+            {/* La liga a Tu camino, solo en computadora (las migas); en celular la ✕ es la única salida (D-32), como en Tu camino. */}
+            <EtConLiga href="/mis-clases/camino" liga="Tu camino" className="hidden lg:block">
               Todas mis clases
             </EtConLiga>
+            <p className={cn(ET, 'lg:hidden')}>Todas mis clases</p>
             <h1 className={H1}>{n === 0 ? 'Todas mis clases' : `${n} ${n === 1 ? 'clase tomada' : 'clases tomadas'}`}</h1>
           </div>
           <CerrarHija href="/mis-clases/camino" nombre="Tu camino" className="hidden lg:grid" />
