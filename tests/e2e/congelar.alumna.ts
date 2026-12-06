@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ANCHOS, NUNCA, aireDelError, auth2d, datos17, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Congela tu paquete (2d, tarea 16). `congela-cel` y `congela-compu` (scripts/e2e-prepare.ts): paquete de 8 y una clase el
@@ -12,6 +12,13 @@ const datos = (): Datos => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.
 /** Un día del calendario que se ve (el de celular o el de computadora), por cómo empieza su nombre: «miércoles 2 de diciembre». */
 const dia = (page: Page, nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
 const enviar = (page: Page) => page.getByRole('button', { name: 'Enviar solicitud' });
+
+/** La caja en la página, no en la ventana (`boundingBox`): no cambia si hubo que bajar para tocar algo. */
+async function enPagina(page: Page, l: Locator) {
+  const caja = await l.boundingBox();
+  const { x, y } = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+  return caja && { ...caja, x: caja.x + x, y: caja.y + y };
+}
 
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Congelar (${ancho})`, () => {
@@ -88,9 +95,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       // Computadora: la campana sola en la orilla derecha de la página, fuera de los 920 px del título (`.pc-top`), y no
       // brinca al mandar la solicitud.
       const campana = page.getByRole('button', { name: /^Tus avisos/ });
-      const antes = esComputadora(page) ? await campana.boundingBox() : null;
+      const antes = esComputadora(page) ? await enPagina(page, campana) : null;
       if (antes) {
-        const titulo = await page.getByRole('heading', { level: 1, name: 'Congela tu paquete' }).boundingBox();
+        const titulo = await enPagina(page, page.getByRole('heading', { level: 1, name: 'Congela tu paquete' }));
         expect(antes.x).toBeGreaterThanOrEqual(titulo!.x + 920);
       }
       await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
@@ -98,7 +105,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await dia(page, d.hasta).click();
       await enviar(page).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Solicitud enviada.' })).toBeVisible();
-      if (antes) expect(await campana.boundingBox()).toEqual(antes);
+      if (antes) expect(await enPagina(page, campana)).toEqual(antes);
       await expect(page.getByText('Viaje', { exact: true })).toBeVisible();
       await expect(page.getByText(/^Del /)).toBeVisible();
       await expect(page.getByText(/^Tu paquete vencería el /)).toBeVisible();
@@ -165,6 +172,8 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
     test('se ve con sus datos y su botón', async ({ page }) => {
       await visit(page, '/congelar');
       await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+      // La campana, una sola a la vista en cada estado (la de celular en la cabecera; la de computadora, arriba a la derecha).
+      await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(1);
       if (accion) await expect(page.getByRole('button', { name: accion }).or(page.getByRole('link', { name: accion }))).toBeVisible();
       if (cuenta === 'revision') {
         await expect(page.getByText('Viaje', { exact: true })).toBeVisible();

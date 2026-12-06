@@ -119,6 +119,11 @@ for (const [proyecto, ancho] of ANCHOS) {
         await visit(page, '/avisos');
         await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
         await expect(crece).toHaveCount(0);
+        // Una marca vieja (de una campana que no llegó a abrir la página) y una recarga: tampoco crece.
+        await page.evaluate(() => sessionStorage.setItem('luma-avisos-desde-campana', '1'));
+        await page.reload();
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        await expect(crece).toHaveCount(0);
       });
     });
   }
