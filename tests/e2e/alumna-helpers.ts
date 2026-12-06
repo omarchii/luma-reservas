@@ -72,6 +72,8 @@ const CORREOS_YA: Record<string, string> = Object.fromEntries(
 );
 /** Inés: un lugar liberado y sin clases para ese día (G23). Sus pruebas solo miran: la comparten los dos anchos. */
 export const OFERTA_SIN = 'tests/e2e/.auth/ofertasin.json';
+/** Irene: lo mismo con una frase que parte en dos renglones («Tu paquete vence antes de esta clase.»). Solo computadora. */
+export const OFERTA_VENCE = 'tests/e2e/.auth/ofertavence.json';
 export const CORREOS_2C: Record<string, string> = {
   [NUEVA_CEL]: 'primera-cel@prueba.mx',
   [NUEVA_COMPU]: 'primera-compu@prueba.mx',
@@ -85,6 +87,7 @@ export const CORREOS_2C: Record<string, string> = {
   [OFERTA_COMPU]: 'oferta-compu@prueba.mx',
   ...CORREOS_YA,
   [OFERTA_SIN]: 'ofertasin@prueba.mx',
+  [OFERTA_VENCE]: 'ofertavence@prueba.mx',
 };
 
 /** El 2e-avisos: una sesión por prueba que gasta avisos nuevos (o cambia interruptores) y por ancho. */

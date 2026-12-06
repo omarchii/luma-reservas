@@ -369,7 +369,9 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
             <Queda seg={seg} />
           </span>
         </div>
-        <div className="flex max-w-60 flex-col items-end pr-4">
+        {/* El mismo aire arriba y abajo que la columna de la hora (py-3.5): con el renglón sin clases en dos y el aviso de
+            fallo, esta columna es la más alta y el boleto crece por ella, sin que los botones toquen su orilla. */}
+        <div className="flex max-w-60 flex-col items-end py-3.5 pr-4">
           <div className="flex items-center gap-3.5">
             {tomarBoton(true)}
             {soltando ? (

@@ -31,20 +31,32 @@ function HoraCelda({ time }: { time: string }) {
 }
 
 /*
- * DESIGN_RULES §6 (decisión del 2026-12-05): en computadora el ícono de una celda solo sale si cabe con aire; si no,
- * queda la letra sola, que no baja de 13 px. Se decide por el ancho de la celda (`@container`), que cambia con 6 o 7 días
- * y con el armazón: 83.7 px a 1440 con siete días, 63.1 a 1280, 48.9 a 1024. El umbral es lo que mide la letra a 13 px
- * en esta app (Outfit 500) más la separación, el ícono y al menos 3.5 px de aire de cada lado (más el contorno de 1.5):
- * - «Te espera»: 55.6 + 3 + 14 + 2 × (1.5 + 3.5) = 82.6 → 83 px. Sale a 1440 (83.7 con siete días, 99 con seis); a 1366
- *   (75.4) y menos, solo la letra.
- * - «En lista»: 41.4 + 6 + 14 + 2 × 3.5 = 68.4 → 69 px. Sale a 1366 y 1440; a 1280 (63.1 con siete días) y menos, no.
- * - «Último» con su punto: 38.5 + 6 + 5 + 2 × 3.5 = 56.5 → 57 px. Sale desde 1100 (59.7) y a 1280 y más; a 1024, 1200 y
- *   1215 (48.9 a 53.9), solo la letra.
- * «Tuya» no cambia: su palomita cabe entera en todos (lo más justo, 0.7 px de aire a 1024 con siete días).
+ * DESIGN_RULES §6 (decisiones del 2026-12-05): en computadora el ícono de una celda solo sale si cabe con aire; si no,
+ * queda la letra sola, que no baja de 13 px. Se decide por el ancho de la celda (`@container`), que cambia con el armazón
+ * y con 7 u 6 columnas (el domingo solo lleva columna si tiene clases):
+ *
+ *   pantalla          1024   1100   1200   1215   1280   1366   1425   1440
+ *   celda, 7 columnas 48.9   59.7   51.7   53.9   63.1   75.4   83.7   83.7
+ *   celda, 6 columnas 58.4   71.0   61.7   64.2   75.0   89.3   99.0   99.0
+ *
+ * Medido con 7; con 6, (7 × celda de 7 + 8) / 6: la misma rejilla con una columna y un hueco de 8 px menos. A 1425 (una
+ * pantalla de 1440 en Windows con la barra de desplazamiento clásica) la columna central ya está en su tope, como a 1440.
+ *
+ * El umbral es lo que mide la letra a 13 px en esta app (Outfit 500) más la separación, el ícono y 3 px de aire de cada
+ * lado, más el contorno de 1.5 px cuando la celda lo puede llevar (el de «Te espera», o el de la clase
+ * elegida en la página de la clase y al cambiar de clase, en «En lista» y «Último»; «Tuya» nunca lo lleva):
+ * - «Te espera»: 55.6 + 3 + 14 + 2 × (1.5 + 3) = 81.6 → 82 px. Con 7 columnas, a 1425 y 1440; con 6, a 1366 y más.
+ * - «En lista»: 41.4 + 6 + 14 + 2 × (1.5 + 3) = 70.4 → 71 px. Con 7, a 1366 y más; con 6, a 1280 y más (a 1100 queda en
+ *   la orilla: 71.0).
+ * - «Último» con su punto: 38.5 + 6 + 5 + 2 × (1.5 + 3) = 58.5 → 59 px. Con 7, a 1100, 1280 y más (no a 1024, 1200 ni
+ *   1215); con 6, desde 1100 (no a 1024).
+ * - «Tuya»: 27.5 + 6 + 14 + 2 × 3 = 53.5 → 54 px. Con 7, a 1100, 1280 y más (no a 1024, 1200 ni 1215, 53.9); con 6, en
+ *   todos.
  */
-const ICONO_TE_ESPERA = 'lg:hidden lg:@min-[83px]:block';
-const ICONO_EN_LISTA = 'lg:hidden lg:@min-[69px]:block';
-const PUNTO_ULTIMO = 'lg:hidden lg:@min-[57px]:block';
+const ICONO_TE_ESPERA = 'lg:hidden lg:@min-[82px]:block';
+const ICONO_EN_LISTA = 'lg:hidden lg:@min-[71px]:block';
+const PUNTO_ULTIMO = 'lg:hidden lg:@min-[59px]:block';
+const ICONO_TUYA = 'lg:hidden lg:@min-[54px]:block';
 
 /** La coach de ese turno ese día. Con dos (lectura 8): sus caritas juntas, y «Dos» en celular o sus nombres en computadora. */
 function CoachCelda({ coaches, dimmed }: { coaches: CoachView[]; dimmed: boolean }) {
@@ -107,7 +119,7 @@ function Celda({
   if (c.state === 'mia') {
     return (
       <span className={cn(CELDA, 'bg-em text-background lg:font-medium')}>
-        <Check aria-hidden className="size-4 lg:size-3.5" strokeWidth={2.2} />
+        <Check aria-hidden className={cn('size-4 shrink-0 lg:size-3.5', ICONO_TUYA)} strokeWidth={2.2} />
         <span aria-hidden className="hidden lg:inline">
           Tuya
         </span>

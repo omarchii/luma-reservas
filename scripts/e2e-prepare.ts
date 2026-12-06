@@ -667,24 +667,40 @@ async function main() {
       casos[ancho] = { llena, anotada, tiempo, libre, oferta, noLoQuiero, cambiar, llenaDia };
     }
     // Inés: un lugar liberado y ya sin clases para ese día (G23, el renglón sin clases de Mis clases). Su paquete de 8 está
-    // terminado («Ya no te quedan clases.»); la oferta va directo a la tabla, con el reformer más alto, en la última clase
-    // del horario de prueba (todavía no se abre: ninguna prueba reserva ahí ni la ve en el horario), y dura 4 horas. Sus
-    // pruebas solo miran: la comparten los dos anchos.
+    // terminado («Ya no te quedan clases.»). Irene, lo mismo con una frase que parte en dos renglones («Tu paquete vence
+    // antes de esta clase.»: su paquete de 8 vence pasado mañana); su prueba corta «No lo quiero» antes de llegar (sin
+    // internet), así que no suelta nada. Cada una con su clase propia el último día del horario de prueba, a las 23:31 y
+    // 23:35 (ninguna otra clase usa esas horas; el día todavía no se abre: nadie reserva ahí ni la ve en el horario), con la
+    // oferta directo a la tabla y el reformer más alto apartado, sin llenar la clase; dura 4 horas. Sus pruebas solo miran:
+    // las comparten los dos anchos.
     {
-      const { reformer } = await import('../src/db/schema');
+      const { reformer, studentPackage } = await import('../src/db/schema');
+      const { studioInstant } = await import('../src/lib/booking/time');
+      const [{ ultimoDia }] = await db.select({ ultimoDia: classSession.localDate }).from(classSession).orderBy(desc(classSession.startsAt)).limit(1);
+      const [coachSin] = await db.select({ id: teamMember.id }).from(teamMember).orderBy(asc(teamMember.name)).limit(1);
+      const [alto] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(desc(reformer.number)).limit(1);
+      const ofrecer = async (studentId: string, hora: string) => {
+        const [c] = await db
+          .insert(classSession)
+          .values({ localDate: ultimoDia, startsAt: studioInstant(ultimoDia, hora), durationMinutes: 50, coachId: coachSin.id })
+          .returning({ id: classSession.id });
+        await db.insert(waitlistEntry).values({ classId: c.id, studentId, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) });
+      };
       const ines = otra('ofertasin@prueba.mx', 'Inés');
       await db.insert(student).values(ines);
       const paqueteInes = await grantPackage(db, sistema, { studentId: ines.id, typeKey: '8' }, ahora);
       await db.insert(creditMovement).values({ packageId: paqueteInes, studentId: ines.id, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: sus 8 clases ya tomadas' });
-      const [clase] = await db.select({ id: classSession.id }).from(classSession).orderBy(desc(classSession.startsAt)).limit(1);
-      const [alto] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(desc(reformer.number)).limit(1);
-      await db.insert(waitlistEntry).values({ classId: clase.id, studentId: ines.id, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) });
+      await ofrecer(ines.id, '23:31');
+      const irene = otra('ofertavence@prueba.mx', 'Irene');
+      await db.insert(student).values(irene);
+      const paqueteIrene = await grantPackage(db, sistema, { studentId: irene.id, typeKey: '8' }, ahora);
+      await db.update(studentPackage).set({ expiresOn: addDays(hoy, 2) }).where(eq(studentPackage.id, paqueteIrene));
+      await ofrecer(irene.id, '23:35');
     }
     // «No lo quiero» después de tomarlo en otro aparato (G24): una Yara por prueba y por ancho (`yatomado-<uso>-<ancho>`),
     // para que ninguna dependa de lo que gastó otra. Sus lugares liberados van en clases propias, a las 22 h del último día
     // del horario abierto, a minutos que no usa ninguna otra clase: no dependen de cuántas clases del horario queden libres
-    // (con CAPTURAS no alcanzaban) y ninguna prueba las abre por ser la primera del día. Va después de Inés, que toma la
-    // última clase del horario. Como la de Inés, la oferta va directo a la tabla, con el reformer más alto apartado, sin
+    // (con CAPTURAS no alcanzaban) y ninguna prueba las abre por ser la primera del día. Como la de Inés, la oferta va directo a la tabla, con el reformer más alto apartado, sin
     // llenar la clase. Duran 4 horas y la primera de cada una vence antes (el aviso enseña primero la que vence antes,
     // G10): `aviso` y `yendo` tienen dos, para «1 de 2» y la línea de la siguiente; `clase` y `reloj`, una.
     {
@@ -715,6 +731,28 @@ async function main() {
             if (j === 0) casos[ancho][`${uso}Ya`] = c.id;
           }
         }
+      }
+    }
+    // Un domingo con clase en la semana que se ve: así la semana de computadora siempre va en 7 columnas y la prueba de
+    // «Te espera» mide el caso justo (83.7 px a 1440 contra el umbral de 82). Sin ella, el domingo solo sale si una clase
+    // del 2d cae en domingo. Es una clase propia a las 23:47 (ninguna otra usa esa hora), llena con cinco alumnas propias
+    // (reservas directo a la tabla, como las del 2d): nadie la reserva ni se anota en su lista, y no es de Olga, Elena,
+    // Yara, Inés, Irene ni de los casos de Fable. Va al final, después de las clases que dependen de `fechas`.
+    {
+      const { reformer, booking: reserva } = await import('../src/db/schema');
+      const { studioInstant, weekdayOf } = await import('../src/lib/booking/time');
+      const domingo = addDays(hoy, (6 - weekdayOf(hoy) + 7) % 7);
+      const [coachDom] = await db.select({ id: teamMember.id }).from(teamMember).orderBy(asc(teamMember.name)).limit(1);
+      const [dom] = await db
+        .insert(classSession)
+        .values({ localDate: domingo, startsAt: studioInstant(domingo, '23:47'), durationMinutes: 50, coachId: coachDom.id })
+        .returning({ id: classSession.id });
+      const lugares = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number));
+      for (const [i, lugar] of lugares.entries()) {
+        const a = otra(`domingo${i + 1}@prueba.mx`, 'Domingo');
+        await db.insert(student).values(a);
+        const paquete = await grantPackage(db, sistema, { studentId: a.id, typeKey: '8' }, ahora);
+        await db.insert(reserva).values({ studentId: a.id, classId: dom.id, reformerId: lugar.id, packageId: paquete, status: 'reservada' });
       }
     }
     mkdirSync('tests/e2e/.auth', { recursive: true });

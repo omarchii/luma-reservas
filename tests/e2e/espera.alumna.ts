@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, casos, esComputadora, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
+import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, OFERTA_SIN, OFERTA_VENCE, casos, esComputadora, revisarAccesibilidad, sesionYa, visit } from './alumna-helpers';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
 // salen al abrir la app y taparían a las demás). Los datos los prepara scripts/e2e-prepare.ts; cada acción que cambia la
@@ -53,9 +53,8 @@ const ANCHOS_SEMANA = [1024, 1100, 1200, 1215, 1280, 1366, 1440];
 /**
  * Cada ícono que se ve en una celda de la semana (el de «Te espera», «En lista» y «Tuya», o el punto de «Último»): que
  * no esté aplastado ni el texto cortado, y que de la orilla de la celda a lo primero (el ícono) y de lo último (el fin del
- * texto) a la otra orilla haya al menos 3.5 px, más los 1.5 del contorno de «Te espera». «Tuya» no lleva la regla (su
- * palomita cabe entera en todos los anchos; a 1024 con siete días le quedan 0.7 px): de ella solo se mira que no se
- * aplaste ni se corte. Devuelve lo que no cumple.
+ * texto) a la otra orilla haya al menos 3 px después del contorno, si la celda lo lleva (el de «Te espera» o el de la
+ * clase elegida, 1.5 px). Devuelve lo que no cumple.
  */
 function iconosApretados(semana: Locator) {
   return semana.evaluate((sec) => {
@@ -74,9 +73,39 @@ function iconosApretados(semana: Locator) {
       const lleno = ic.tagName === 'I' ? 5 : 14;
       const borde = getComputedStyle(celda).boxShadow.includes('inset') ? 1.5 : 0;
       const aire = Math.min(i.left - q.left, q.right - t.right) - borde;
-      const minimo = txt.textContent === 'Tuya' ? 0 : 3.5;
-      if (i.width < lleno - 0.1 || aire < minimo - 0.05) mal.push(`«${txt.textContent}» en ${q.width.toFixed(1)} px: ícono de ${i.width.toFixed(1)} de ${lleno}, ${aire.toFixed(1)} px de aire`);
+      if (i.width < lleno - 0.1 || aire < 3 - 0.05) mal.push(`«${txt.textContent}» en ${q.width.toFixed(1)} px: ícono de ${i.width.toFixed(1)} de ${lleno}, ${aire.toFixed(1)} px de aire`);
     }
+    return mal;
+  });
+}
+
+/**
+ * Una celda a todos los anchos, de 40 a 110 px de medio en medio (se le fija el ancho): cada vez que su ícono se ve, que
+ * tenga sus 3 px de aire después del contorno, y que a 110 px sí se vea. Así se prueba el umbral de cada celda también
+ * con los anchos que esta semana de prueba no trae (los de seis columnas) y con el contorno de la clase elegida.
+ */
+function barrido(celda: Locator) {
+  return celda.evaluate((c: HTMLElement) => {
+    const mal: string[] = [];
+    const ic = c.querySelector(':scope > svg, :scope > i')!;
+    const txt = [...c.children].find((x) => x.tagName === 'SPAN' && !x.classList.contains('sr-only') && !x.classList.contains('lg:hidden'))!;
+    for (let w = 40; w <= 110; w += 0.5) {
+      c.style.width = `${w}px`;
+      const se = getComputedStyle(ic).display !== 'none';
+      if (!se) {
+        if (w === 110) mal.push(`«${txt.textContent}» sin ícono a 110 px`);
+        continue;
+      }
+      const q = c.getBoundingClientRect();
+      const i = ic.getBoundingClientRect();
+      const r = document.createRange();
+      r.selectNodeContents(txt);
+      const t = r.getBoundingClientRect();
+      const borde = getComputedStyle(c).boxShadow.includes('inset') ? 1.5 : 0;
+      const aire = Math.min(i.left - q.left, q.right - t.right) - borde;
+      if (aire < 3 - 0.05) mal.push(`«${txt.textContent}» a ${w} px: ${aire.toFixed(2)} px de aire`);
+    }
+    c.style.width = '';
     return mal;
   });
 }
@@ -123,6 +152,19 @@ for (const [proyecto, ancho] of ANCHOS) {
           await expect(celda.getByText('En lista')).toBeVisible();
           expect(await iconosApretados(semana), `a ${width}`).toEqual([]);
         }
+        // Elegida (en la página de la clase lleva el contorno de 1.5 px): «En lista» y «Último», a todos los anchos.
+        await visit(page, `/clase/${casos(ancho).anotada}`);
+        await expect(celda).toHaveCSS('box-shadow', /inset/);
+        expect(await barrido(celda)).toEqual([]);
+        const ultimo = semana.getByRole('link', { name: /último lugar\. Reservar$/ }).first();
+        if (await ultimo.count()) {
+          const href = (await ultimo.getAttribute('href'))!;
+          await visit(page, href);
+          const elegida = semana.locator(`a[href="${href}"]`);
+          await expect(elegida).toHaveCSS('box-shadow', /inset/);
+          expect(await barrido(elegida)).toEqual([]);
+        }
+        await visit(page, '/');
       });
     });
 
@@ -208,16 +250,24 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(ventana(page)).toHaveCount(0);
     });
 
-    // DESIGN_RULES §6 (decisión del 2026-12-05): en la semana de computadora el ícono de «Te espera» sale solo si cabe con
-    // aire en la celda. La semana de prueba trae siete días: la celda mide 83.7 px a 1440 (ícono y letra) y 63.1 a 1280
-    // (solo la letra, que sigue a 13 px).
+    // DESIGN_RULES §6 (decisiones del 2026-12-05): en la semana de computadora el ícono de «Te espera» sale solo si cabe
+    // con 3 px de aire en la celda (umbral de 82 px). La semana de prueba siempre trae siete columnas (scripts/e2e-prepare.ts
+    // pone una clase en el domingo), el caso más justo: la celda mide 83.7 px a 1440 y también a 1425 (1440 en Windows con
+    // la barra de desplazamiento clásica), con ícono y letra; 63.1 a 1280, solo la letra, que sigue a 13 px. Con seis
+    // columnas la celda mide más (99 a 1440, 89.3 a 1366): el barrido de anchos lo cubre.
     test('la semana de computadora: «Te espera» con su ícono a 1440 y solo la letra a 1280', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo la semana de computadora');
       await visit(page, '/');
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       await conLaSemana(page, async (semana) => {
         const celda = semana.locator(`a[href^="/clase/${casos(ancho).oferta}"]`);
+        // Las siete columnas: un día por <b> en la cabecera.
+        await expect(semana.locator('b')).toHaveCount(7);
         await expect(celda.locator('svg')).toBeVisible();
+        expect((await celda.boundingBox())!.width).toBeCloseTo(83.7, 0);
+        await page.setViewportSize({ width: 1425, height: 900 });
+        await expect(celda.locator('svg')).toBeVisible();
+        test.info().annotations.push({ type: 'celda a 1425', description: `${(await celda.boundingBox())!.width.toFixed(2)} px` });
         await page.setViewportSize({ width: 1280, height: 900 });
         await expect(celda.locator('svg')).toBeHidden();
         await expect(celda.getByText('Te espera')).toBeVisible();
@@ -226,6 +276,9 @@ for (const [proyecto, ancho] of ANCHOS) {
           await page.setViewportSize({ width, height: 900 });
           expect(await iconosApretados(semana), `a ${width}`).toEqual([]);
         }
+        expect(await barrido(celda)).toEqual([]);
+        // «Tuya»: la reserva de Olga en `anotada` (su palomita entra en la misma regla).
+        expect(await barrido(semana.locator('span:has(> svg.lucide-check)').first())).toEqual([]);
       });
     });
 
@@ -288,6 +341,53 @@ for (const [proyecto, ancho] of ANCHOS) {
         ] as const) {
           expect(encima(r, await texto(l)), `tapa ${que} a ${width}`).toBe(false);
         }
+      }
+    });
+  });
+
+  // G23 con una frase que parte en dos renglones y el aviso de fallo de «No lo quiero» junto a ella. Irene: la acción se
+  // corta antes de llegar (sin internet), así que no suelta nada. Solo computadora.
+  test.describe(`Se liberó tu lugar, sin clases y dos renglones (${ancho})`, () => {
+    test.use({ storageState: OFERTA_VENCE });
+
+    test('Mis clases: la frase en dos renglones y el aviso de fallo, sin encimarse', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo el boleto de computadora');
+      await visit(page, '/mis-clases');
+      const boleto = page.getByRole('article', { name: /^Se liberó tu lugar/ }).filter({ visible: true });
+      const renglon = boleto.locator('p').filter({ hasText: 'Tu paquete vence antes de esta clase.' });
+      await expect(renglon).toBeVisible();
+      await expect(boleto.getByRole('link', { name: 'Ver paquetes' })).toHaveCount(0);
+      await page.route('**/*', (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] !== undefined ? route.abort('internetdisconnected') : route.fallback()));
+      await boleto.getByRole('button', { name: /^No lo quiero/ }).click();
+      const fallo = boleto.getByRole('alert');
+      await expect(fallo).toHaveText('No pudimos sacarte de la lista. Revisa tu internet e inténtalo otra vez.');
+      const texto = (l: typeof boleto) => l.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const q = r.getBoundingClientRect(); return { x: q.x, y: q.y, width: q.width, height: q.height }; });
+      const encima = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      const dentro = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x >= b.x && a.x + a.width <= b.x + b.width && a.y >= b.y && a.y + a.height <= b.y + b.height;
+      for (const width of [1024, 1100, 1215, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const r = (await renglon.boundingBox())!;
+        const f = (await fallo.boundingBox())!;
+        const b = (await boleto.boundingBox())!;
+        expect(r.height, `dos renglones a ${width}`).toBeGreaterThan(30);
+        expect(dentro(r, b) && dentro(f, b), `dentro del boleto a ${width}`).toBe(true);
+        expect(encima(r, f), `el renglón y el aviso a ${width}`).toBe(false);
+        expect(f.y, `el aviso va debajo a ${width}`).toBeGreaterThanOrEqual(r.y + r.height);
+        // Con el aviso, la columna de los botones es más alta que la de la hora: el boleto crece y los botones no tocan su
+        // orilla de arriba ni el aviso la de abajo (14 px, como la columna de la hora).
+        const tomar = (await boleto.getByRole('button', { name: /^Tomar mi lugar/ }).boundingBox())!;
+        expect(tomar.y - b.y, `aire arriba de los botones a ${width}`).toBeGreaterThanOrEqual(14 - 0.5);
+        expect(b.y + b.height - (f.y + f.height), `aire abajo del aviso a ${width}`).toBeGreaterThanOrEqual(14 - 0.5);
+        for (const [que, l] of [
+          ['la coach', boleto.getByText(/^Con /)],
+          ['el reloj', boleto.getByRole('timer')],
+        ] as const) {
+          expect(encima(r, await texto(l)), `el renglón tapa ${que} a ${width}`).toBe(false);
+          expect(encima(f, await texto(l)), `el aviso tapa ${que} a ${width}`).toBe(false);
+        }
+        // La hora, desde 1100: a 1024 la propia hora se sale 2.7 px de su columna (el boleto ya mide 218.6 px por el
+        // título en cuatro renglones), una decisión pendiente que no es de este renglón.
+        if (width >= 1100) expect(encima(r, await texto(boleto.locator('.font-heading.tabular-nums'))), `el renglón tapa la hora a ${width}`).toBe(false);
       }
     });
   });
