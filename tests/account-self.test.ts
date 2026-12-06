@@ -82,6 +82,11 @@ describe('cuándo entró', () => {
     expect(sessionStartLabel(new Date('2026-11-20T00:12:00Z'), now)).toBe('ayer a las 7:12 p. m.');
     expect(sessionStartLabel(new Date('2026-11-12T18:00:00Z'), now)).toBe('el 12 de noviembre de 2026');
   });
+  it('«a la 1:00», en la mañana y en la tarde', () => {
+    const tarde = new Date('2026-11-20T20:00:00Z'); // 3:00 p. m. en Cancún
+    expect(sessionStartLabel(new Date('2026-11-20T18:05:00Z'), tarde)).toBe('hoy a la 1:05 p. m.');
+    expect(sessionStartLabel(new Date('2026-11-20T06:20:00Z'), tarde)).toBe('hoy a la 1:20 a. m.');
+  });
 });
 
 describe('setEmailOnRequests', () => {

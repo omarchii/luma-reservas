@@ -45,6 +45,9 @@ export function dayLabel(date: Date, now = new Date()): string {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LONG_DATE = new Intl.DateTimeFormat('es-MX', { timeZone: STUDIO_TZ, day: 'numeric', month: 'long', year: 'numeric' });
 
+/** «a las 8:00», pero «a la 1:00»: el artículo de una hora de 24 («13:00», «01:15»). `booking/time.ts` lo vuelve a exportar. */
+export const laOLas = (time: string) => (time.startsWith('13:') || time.startsWith('01:') ? 'la' : 'las');
+
 /** "3:20 p. m." (hora de Cancún). */
 function time12(time: string): string {
   const [h, m] = time.split(':').map(Number);
@@ -87,10 +90,11 @@ export function longDateShort(date: Date, now = new Date()): string {
   return parts(date).y === parts(now).y ? longDate(date).replace(/ de \d{4}$/, '') : longDate(date);
 }
 
-/** Mi cuenta › Sesión: "hoy a las 12:40 p. m." · "ayer a las 7:12 p. m." · "el 12 de noviembre de 2026" (Cancún). */
+/** Mi cuenta › Sesión: "hoy a las 12:40 p. m." · "ayer a la 1:12 p. m." · "el 12 de noviembre de 2026" (Cancún). */
 export function sessionStartLabel(date: Date, now = new Date()): string {
   const days = calendarDays(date, now);
-  if (days <= 0) return `hoy a las ${time12(parts(date).time)}`;
-  if (days === 1) return `ayer a las ${time12(parts(date).time)}`;
+  const { time } = parts(date);
+  if (days <= 0) return `hoy a ${laOLas(time)} ${time12(time)}`;
+  if (days === 1) return `ayer a ${laOLas(time)} ${time12(time)}`;
   return `el ${longDate(date)}`;
 }

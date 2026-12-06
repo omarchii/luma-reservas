@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { setBadge } from '@/components/alumna/avisos/push-cliente';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { authMessage, type AuthError } from '@/lib/alumna/auth-messages';
+import { BORRADOR_PAUSA } from '@/lib/alumna/calendario-pausa';
 
 /** Cierra la sesión de este aparato y regresa al horario sin cuenta. `leaving` mientras espera (para el botón). */
 export function useAlumnaSignOut() {
@@ -26,6 +27,12 @@ export function useAlumnaSignOut() {
     }
     // Sin sesión no hay avisos que contar. El aparato se borra solo en el servidor, con la sesión (lectura 5).
     setBadge(0);
+    // Lo que Congelar recordaba (la nota puede ser de salud) no se queda en el aparato.
+    try {
+      sessionStorage.removeItem(BORRADOR_PAUSA);
+    } catch {
+      // Sin almacenamiento no hay nada guardado.
+    }
     // `replace` y no `push`: con «Atrás» no debe regresar a la pantalla de cuando tenía sesión. Además carga la página completa.
     window.location.replace('/');
   }

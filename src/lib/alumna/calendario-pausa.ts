@@ -2,7 +2,7 @@ import type { FreezeReason } from '@/lib/booking/freeze';
 import { addDays, dayMonth, daysBetween, weekdayOf } from '@/lib/booking/time';
 import type { PaqueteCongelable } from './congelar';
 import { DIAS } from './fechas';
-import { diaMesLargo, regresanTexto, topePausaTexto, vencePausaTexto } from './mis-clases-textos';
+import { MOTIVOS, OTRO_TEXTO, diaMesLargo, regresanTexto, topePausaTexto, vencePausaTexto } from './mis-clases-textos';
 import { pausaPreview, ultimoDiaPosible } from './pausa';
 
 /*
@@ -163,4 +163,40 @@ export function estadoCongelar(p: PaqueteCongelable | null, today: string): Esta
   if (p.pausa?.estado === 'no') return 'no';
   if (p.startsOn > today) return 'fila';
   return 'pedir';
+}
+
+/**
+ * Lo que Congelar recuerda mientras no se manda (D1 de la comparación del 2e-avisos): si toca la campana a medio
+ * formulario y regresa con la ✕, siguen el motivo, la nota y los días. Uno solo, del paquete que estaba pidiendo.
+ */
+/** Dónde se guarda, en `sessionStorage`. Al cerrar sesión se borra (`use-sign-out.ts`): la nota puede ser de salud. */
+export const BORRADOR_PAUSA = 'luma-pausa-borrador';
+
+export type BorradorPausa = { paquete: string; motivo: FreezeReason | null; nota: string; sel: Seleccion };
+
+/**
+ * El borrador guardado (`raw`, ya leído del JSON), si es de este paquete y sigue valiendo; si no, `null`. Los días se
+ * vuelven a tocar con `tocarDia`: si ya no se pueden (pasó el día, cambió el vencimiento o el tope), se queda sin días,
+ * o solo con el primero si el último es el que ya no cabe.
+ */
+export function recuperarBorrador(raw: unknown, paquete: string, lim: Limites): Omit<BorradorPausa, 'paquete'> | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const b = raw as Record<string, unknown>;
+  if (b.paquete !== paquete) return null;
+  const motivo = MOTIVOS.find((m) => m.value === b.motivo)?.value ?? null;
+  const nota = typeof b.nota === 'string' ? b.nota.slice(0, OTRO_TEXTO.max) : '';
+  let sel: Seleccion = null;
+  const s = b.sel as Record<string, unknown> | null | undefined;
+  if (s && typeof s.from === 'string' && s.from >= lim.today) {
+    const primero = tocarDia(null, s.from, lim);
+    if (!primero.alerta && primero.sel) {
+      sel = primero.sel;
+      if (typeof s.to === 'string') {
+        const ultimo = tocarDia(sel, s.to, lim);
+        if (!ultimo.alerta && ultimo.sel?.to === s.to) sel = ultimo.sel;
+      }
+    }
+  }
+  if (!motivo && !nota && !sel) return null;
+  return { motivo, nota, sel };
 }

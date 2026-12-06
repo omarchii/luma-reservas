@@ -139,6 +139,13 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page.getByRole('main').getByRole('region', { name: 'Nuevos' })).toBeVisible();
       await foto(page, 'pagina-nuevos');
       await fotoAbajo(page, 'pagina-nuevos-abajo');
+      if (ancho === 'compu') {
+        // La campana del título conserva su punto mientras la página dice «2 nuevos», y su panel enseña lo mismo.
+        await page.getByRole('button', { name: /^Tus avisos/ }).click();
+        await expect(page.getByRole('dialog', { name: 'Tus avisos' }).getByRole('region', { name: 'Nuevos' })).toBeVisible();
+        await foto(page, 'pagina-nuevos-campana-abierta');
+        await page.keyboard.press('Escape');
+      }
       await visit(page, '/avisos');
       await expect(page.getByRole('main').getByRole('region', { name: 'Ya los viste' })).toBeVisible();
       await foto(page, 'pagina-vistos');
@@ -170,6 +177,19 @@ for (const [proyecto, ancho] of ANCHOS) {
       ]) {
         await visit(page, ruta);
         await foto(page, nombre, true, 'hija-');
+      }
+      if (ancho === 'cel') {
+        // D1: con el motivo y los días elegidos, toca la campana y regresa con la ✕; lo elegido sigue ahí.
+        await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+        const dias = page.locator('button[aria-pressed]:not([disabled]):not([aria-disabled])').filter({ visible: true });
+        await dias.nth(2).click();
+        await dias.nth(6).click();
+        await page.getByRole('link', { name: /^Tus avisos/ }).click();
+        await expect(page).toHaveURL(/\/avisos$/);
+        await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
+        await expect(page).toHaveURL(/\/congelar$/);
+        await expect(page.getByRole('radio', { name: 'Viaje' })).toBeChecked();
+        await foto(page, 'congelar-tras-avisos', true, 'hija-');
       }
       await page.close();
       // Como el dibujo: con clases tomadas («Ver todas mis clases» junto a la campana) y con la pausa aceptada.

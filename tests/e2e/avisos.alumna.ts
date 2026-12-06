@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { ANCHOS, revisarAccesibilidad, sesionAvisos, visit } from './alumna-helpers';
+import { reload } from './helpers';
 
 // Cada ancho con su alumna (scripts/e2e-prepare.ts): abrir la bandeja deja vistos sus avisos, así que las pruebas no
 // dependen del orden ni del otro proyecto.
@@ -74,6 +75,54 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(main.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
       if (ancho === 'cel') await expect(page.getByRole('button', { name: 'Cerrar tus avisos' })).toBeVisible();
       await revisarAccesibilidad(page);
+      if (ancho === 'compu') {
+        // Como el dibujo (`avpc-a`): abrir la página los dejó vistos, pero mientras diga «2 nuevos» la campana del título
+        // conserva su punto, y su panel enseña lo mismo que la página.
+        const campana = page.getByRole('button', { name: /^Tus avisos/ });
+        await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');
+        await expect(campana.locator('i')).toHaveCount(1);
+        await campana.click();
+        const panel = page.getByRole('dialog', { name: 'Tus avisos' });
+        await expect(panel.getByText('2 nuevos')).toBeVisible();
+        await expect(panel.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
+        await page.keyboard.press('Escape');
+        await expect(panel).toHaveCount(0);
+        await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');
+        await expect(campana.locator('i')).toHaveCount(1);
+        // Llega un aviso estando aquí: al volver a la app el número dice 1 (se finge la respuesta de esa acción una vez).
+        // La página vuelve a pedir su bandeja, así que página, campana y panel dicen lo mismo, y la campana ya no regresa a
+        // los 2 de antes (revisión de d098ced). Aquí el servidor no tiene uno nuevo: todo queda visto.
+        // Se finge en el navegador (envolviendo `fetch`): desde Node, `reservas.localhost` no resuelve.
+        await page.evaluate(() => {
+          const original = window.fetch;
+          const fingir = /"ok":true,"data":0\}/;
+          window.fetch = async (...args) => {
+            const res = await original(...args);
+            if (document.documentElement.dataset.fingido || args[1]?.method !== 'POST') return res;
+            const texto = await res.clone().text();
+            if (!fingir.test(texto)) return res;
+            document.documentElement.dataset.fingido = '1';
+            return new Response(texto.replace(fingir, '"ok":true,"data":1}'), { status: res.status, headers: res.headers });
+          };
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await expect(page.locator('html[data-fingido]')).toBeAttached();
+        await expect(main.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
+        await expect(main.getByRole('region', { name: 'Nuevos' })).toHaveCount(0);
+        await expect(campana).toHaveAccessibleName('Tus avisos');
+        await campana.click();
+        await expect(panel.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(panel).toHaveCount(0);
+        await expect(campana).toHaveAccessibleName('Tus avisos');
+        await expect(campana.locator('i')).toHaveCount(0);
+        // Al salir de la página (sin recargar), lo del servidor: ya los vio.
+        await main.getByRole('link', { name: 'Cuenta', exact: true }).click();
+        await expect(page).toHaveURL(/\/cuenta$/);
+        const otra = page.getByRole('button', { name: /^Tus avisos/ }).filter({ visible: true });
+        await expect(otra).toHaveAccessibleName('Tus avisos');
+        await expect(otra.locator('i')).toHaveCount(0);
+      }
       await visit(page, '/avisos');
       await expect(main.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
       // En computadora la campana sigue al final del título; en celular, en su lugar está la ✕.
@@ -112,12 +161,19 @@ for (const [proyecto, ancho] of ANCHOS) {
         await page.goBack();
         await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
         await expect(crece).toHaveCount(0);
-        // Al recargar y al entrar directo, tampoco.
-        await page.reload();
+        // Al recargar y al entrar directo, tampoco (ya hidratada: antes, la clase todavía no podría estar).
+        await reload(page);
         await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
         await expect(crece).toHaveCount(0);
         await visit(page, '/avisos');
         await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        await expect(crece).toHaveCount(0);
+        // Una marca vieja (de una campana que no llegó a abrir la página) y una recarga: tampoco crece.
+        await page.evaluate(() => sessionStorage.setItem('luma-avisos-desde-campana', '1'));
+        await reload(page);
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        // La ✕ ya leyó (y borró) la marca: si la página fuera a crecer por ella, ya habría crecido.
+        await expect.poll(() => page.evaluate(() => sessionStorage.getItem('luma-avisos-desde-campana'))).toBeNull();
         await expect(crece).toHaveCount(0);
       });
     });

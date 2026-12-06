@@ -36,7 +36,7 @@ export type Oferta = {
   reformer: number;
   /** Hasta cuándo, en ISO. El reloj cuenta con esto y con la hora del servidor (lectura 8), no con la del aparato. */
   expiresAt: string;
-  /** «9:30 AM», para «Te lo guardamos hasta las 9:30 AM». */
+  /** «9:30 AM», solo la hora: el artículo («las», «la 1:00») lo pone quien pinta (`laOLasEtiqueta` de `alumna/fechas.ts`), fuera de las negritas. */
   hasta: string;
   /** «Usas 1 clase de tu paquete y te quedan 6» (`ofertaUsa`). */
   usa: string;

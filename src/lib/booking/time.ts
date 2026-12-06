@@ -1,4 +1,4 @@
-import { STUDIO_TZ } from '@/lib/dates';
+import { STUDIO_TZ, laOLas } from '@/lib/dates';
 
 /** La hora del estudio (`STUDIO_TZ`). Cancún no cambia de horario desde 2015: siempre va 5 horas detrás de UTC. */
 const OFFSET = '-05:00';
@@ -71,9 +71,13 @@ export function timeLabel(time: string): string {
 
 /**
  * «a las 8:00 AM», pero «a la 1:00 PM»: el artículo de una hora («13:00», «01:15»). Va con `timeLabel` y vale para
- * pantallas, avisos, correo y push (`src/lib/alumna/fechas.ts` lo vuelve a exportar).
+ * pantallas, avisos, correo y push (`src/lib/alumna/fechas.ts` lo vuelve a exportar). Vive en `src/lib/dates.ts`, que
+ * también lo usa en el panel («a la 1:20 p. m.») y del que este archivo ya depende.
  */
-export const laOLas = (time: string) => (time.startsWith('13:') || time.startsWith('01:') ? 'la' : 'las');
+export { laOLas };
+
+/** «las 8:00 AM», «la 1:00 PM»: la hora con su artículo, para «a las …» y «hasta las …». */
+export const laHora = (time: string) => `${laOLas(time)} ${timeLabel(time)}`;
 
 /** "2026-11-23" → "Lun 23 nov". */
 export function dayLabelShort(date: string): string {

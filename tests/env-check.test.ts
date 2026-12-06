@@ -49,6 +49,11 @@ describe('checkEnv (al arrancar)', () => {
     expect(() => checkEnv({ ...prod, PHOTO_STORAGE: 'local', PHOTO_ALLOW_LOCAL_IN_PRODUCTION: '1' })).not.toThrow();
   });
 
+  it('un proveedor de correo mal escrito no arranca (en producción ni en desarrollo)', () => {
+    expect(() => checkEnv({ ...prod, EMAIL_PROVIDER: 'Resend' })).toThrow('EMAIL_PROVIDER no válido: "Resend"');
+    expect(() => checkEnv({ NODE_ENV: 'development', EMAIL_PROVIDER: 'consola' })).toThrow('EMAIL_PROVIDER no válido: "consola"');
+  });
+
   it('en producción no arranca con el simulador de publicar', () => {
     expect(() => checkEnv({ ...prod, PUBLISH_PROVIDER: 'simulado' })).toThrow('PUBLISH_PROVIDER=simulado no se permite en producción');
   });

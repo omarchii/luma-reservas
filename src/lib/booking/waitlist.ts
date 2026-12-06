@@ -18,7 +18,7 @@ import {
   type BookingActor,
 } from './core';
 import { notices } from './notices';
-import { expireDueOffers, expireOffer, heldReformer, offerFreePlaces, reformerForStudent, settleDueOffers, type EntryRow } from './offers';
+import { expireDueOffers, expireOffer, forgetTimeUp, heldReformer, offerFreePlaces, reformerForStudent, settleDueOffers, type EntryRow } from './offers';
 import { getBookingRules } from './rules';
 
 /** Su lugar en la fila ya no existe (salió, se le acabó el tiempo, ya tomó el lugar) o no es suyo. */
@@ -160,6 +160,8 @@ export async function acceptOffer(db: Db, actor: BookingActor, input: { studentI
       await tx.update(waitlistEntry).set({ status: 'aceptada', updatedAt: now }).where(eq(waitlistEntry.id, entry.id));
       const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now });
       await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
+      // Si antes se le acabó el tiempo en esta clase (y volvió a anotarse), ese aviso ya no va: la clase es suya.
+      await forgetTimeUp(tx, input.studentId, cls.id);
       return { ok: true, booking: result };
     },
     { placeTaken: true },

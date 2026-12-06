@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { student, studentNotification } from '@/db/schema';
 import { errorSummary } from '@/lib/alumna/safe-log';
-import type { EmailMessage } from '@/lib/email/drivers';
+import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
 import { loadEmailFooter, type EmailFooter } from '@/lib/email/footer';
 import { noticeEmail } from '@/lib/email/templates';
 import { devicesFor, forgetEndpoint, markSent } from './aparatos';
@@ -37,7 +37,7 @@ export const RUN_BUDGET_MS = 4 * 60_000;
 
 type NoticeRow = typeof studentNotification.$inferSelect;
 type Outcome = { email: EmailResult; push: PushResult };
-type Run = { db: Db; now: Date; deps: DeliveryDeps; footer: EmailFooter; emailsSent: number };
+type Run = { db: Db; now: Date; deps: DeliveryDeps; footer: EmailFooter; emailsSent: number; clock: () => number; started: number };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Lo que no salió porque ya no servía: lo que se iba a mandar queda «vencido»; lo apagado o lo que no aplica, igual. */
@@ -46,6 +46,12 @@ const expired = (d: Decision): NoticeResult => (d === 'enviar' ? 'vencido' : d);
 const off = (d: Decision): NoticeResult => (d === 'enviar' ? 'apagado' : d);
 /** Solo si la toma sigue siendo de esta vuelta: si otra ya lo retomó (pasaron 10 minutos), no se pisa lo suyo. */
 const ours = (run: Run, n: NoticeRow) => and(eq(studentNotification.id, n.id), eq(studentNotification.claimedAt, run.now));
+/**
+ * La hora de este momento de la vuelta: la de arranque (`now`) más lo que lleva trabajando. Con ella se decide si un
+ * aviso todavía sirve y cuánto vive su push: una vuelta lenta (Resend tardando) no manda lo que venció mientras
+ * trabajaba (caso de Fable del 2e-avisos). La toma y la entrega se siguen anotando con `now`.
+ */
+const nowOf = (run: Run) => new Date(run.now.getTime() + Math.max(0, run.clock() - run.started));
 
 const parseUrl = (value: string, base?: URL): URL | null => {
   try {
@@ -87,8 +93,12 @@ async function claim(db: Db, now: Date): Promise<NoticeRow[]> {
 }
 
 async function sendByEmail(run: Run, to: string, n: NoticeRow): Promise<EmailResult> {
+  if (run.emailsSent > 0 && run.deps.emailGapMs) await sleep(run.deps.emailGapMs);
+  // Lo que tardó el push o la pausa entre correos: si mientras tanto dejó de servir (pasó su hora, reservó, el estudio
+  // canceló la clase), no sale. Se vuelve a preguntar a la base, no solo a la hora. Va fuera del `try`: si la base
+  // falla aquí, el aviso queda tomado y otra vuelta lo retoma (lectura 15), en vez de quedar como `fallo`.
+  if (!(await deliverableUntil(run.db, n, nowOf(run)))) return 'vencido';
   try {
-    if (run.emailsSent > 0 && run.deps.emailGapMs) await sleep(run.deps.emailGapMs);
     const link = appLink(run.deps.origin, n.href);
     if (!link.url) {
       console.error('[avisos] la dirección de la app no es válida: no se arma el correo');
@@ -98,9 +108,13 @@ async function sendByEmail(run: Run, to: string, n: NoticeRow): Promise<EmailRes
     await run.deps.sendEmail({
       to,
       ...noticeEmail({ title: n.title, body: n.body, url: link.url, button: noticeButton(link.path), footer: run.footer, assetsBase: run.deps.assetsBase }),
+      // Fija por aviso y canal: si la base falla después de mandarlo y otra vuelta lo retoma, Resend no lo repite (24 h).
+      idempotencyKey: `aviso-${n.id}-correo`,
     });
     return 'enviado';
   } catch (err) {
+    // La misma llave ya mandó este correo (con otro cuerpo): ya le llegó una vez.
+    if (err instanceof AlreadySentError) return 'enviado';
     // El error del proveedor puede traer el correo de la alumna: solo el tipo.
     console.error('[avisos] no salió un correo de aviso:', errorSummary(err));
     return 'fallo';
@@ -112,7 +126,7 @@ async function sendByPush(run: Run, n: NoticeRow, until: Date): Promise<PushResu
   if (!push) return 'sin_aparato';
   const devices = await devicesFor(run.db, n.studentId, run.now);
   if (devices.length === 0) return 'sin_aparato';
-  const msg = pushMessage({ ...n, href: appLink(run.deps.origin, n.href).path }, until, run.now, await unreadCount(run.db, n.studentId));
+  const msg = pushMessage({ ...n, href: appLink(run.deps.origin, n.href).path }, until, nowOf(run), await unreadCount(run.db, n.studentId));
   // A todos a la vez. Un aparato que truena (red, llave mala) no tumba el aviso ni a los demás aparatos.
   const outcomes = await Promise.all(
     devices.map((d) =>
@@ -153,7 +167,7 @@ async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome | null> {
   if (!s?.active) return { email: had.email ?? off(plan.email), push: had.push ?? off(plan.push) };
   if (plan.email !== 'enviar' && plan.push !== 'enviar') return { email: had.email ?? plan.email, push: had.push ?? plan.push };
   // Antes de armar el push o el correo: lo que ya no sirve no sale por ningún lado (lectura 4).
-  const until = await deliverableUntil(run.db, n, run.now);
+  const until = await deliverableUntil(run.db, n, nowOf(run));
   if (!until) return { email: had.email ?? expired(plan.email), push: had.push ?? expired(plan.push) };
   let push = had.push;
   if (!push) {
@@ -176,14 +190,15 @@ async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome | null> {
  * Nunca lanza por un aviso: solo si falla tomar los pendientes.
  */
 export async function deliverPending(db: Db, now: Date, deps: DeliveryDeps): Promise<number> {
+  // Desde aquí cuenta la vuelta: `now` es esta hora.
+  const clock = deps.clock ?? Date.now;
+  const started = clock();
   // Antes de tomar: si leer el pie fallara, no quedan avisos tomados 10 minutos sin mandar.
   const footer = await loadEmailFooter(db);
   const claimed = await claim(db, now);
   if (claimed.length === 0) return 0;
-  const clock = deps.clock ?? Date.now;
-  const started = clock();
   const budget = deps.budgetMs ?? RUN_BUDGET_MS;
-  const run: Run = { db, now, deps, footer, emailsSent: 0 };
+  const run: Run = { db, now, deps, footer, emailsSent: 0, clock, started };
   let done = 0;
   for (const [i, n] of claimed.entries()) {
     if (clock() - started >= budget) {

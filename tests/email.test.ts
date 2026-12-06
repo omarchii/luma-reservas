@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { emailAssetsBase } from '@/lib/email/assets';
-import { consoleDriver, driverFromEnv, resendDriver } from '@/lib/email/drivers';
+import { AlreadySentError, RESEND_TIMEOUT_MS, consoleDriver, driverFromEnv, resendDriver } from '@/lib/email/drivers';
 import type { EmailFooter } from '@/lib/email/footer';
 import { accountEmail, requestEmail, tokenEmail } from '@/lib/email/templates';
 
@@ -95,6 +95,39 @@ describe('drivers', () => {
     expect(JSON.parse(init.body as string)).toMatchObject({ from: 'LÜMA <no@luma.mx>', to: ['gaby@correo.mx'], subject: 'Hola' });
   });
 
+  it('resend tiene tiempo límite: si su API no responde, corta y avisa (15 s por omisión)', async () => {
+    const colgado = vi.fn(
+      async (_url: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason))),
+    );
+    await expect(resendDriver('k', 'f', colgado as unknown as typeof fetch, 20).send(msg)).rejects.toMatchObject({ name: 'TimeoutError' });
+    expect(RESEND_TIMEOUT_MS).toBe(15_000);
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }));
+    await resendDriver('k', 'f', fetchImpl).send(msg);
+    expect((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('resend manda la llave para no repetir (Idempotency-Key) solo si quien llama la pasa', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }));
+    await resendDriver('k', 'f', fetchImpl).send({ ...msg, idempotencyKey: 'aviso-123-correo' });
+    await resendDriver('k', 'f', fetchImpl).send(msg);
+    const headers = fetchImpl.mock.calls.map((c) => (c as unknown as [string, RequestInit])[1].headers as Record<string, string>);
+    expect(headers[0]['Idempotency-Key']).toBe('aviso-123-correo');
+    expect(headers[1]).not.toHaveProperty('Idempotency-Key');
+    // La llave no va en el cuerpo del correo.
+    expect(JSON.parse((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).not.toHaveProperty('idempotencyKey');
+  });
+
+  it('resend: un 409 invalid_idempotent_request (la misma llave con otro cuerpo) lanza AlreadySentError: ese correo ya salió', async () => {
+    const r409 = (name: string) => vi.fn(async () => new Response(JSON.stringify({ statusCode: 409, name, message: 'x' }), { status: 409 }));
+    const conLlave = { ...msg, idempotencyKey: 'aviso-1-correo' };
+    await expect(resendDriver('k', 'f', r409('invalid_idempotent_request') as unknown as typeof fetch).send(conLlave)).rejects.toBeInstanceOf(AlreadySentError);
+    // Otro 409 (la misma llave todavía en curso) o sin llave: un error cualquiera.
+    await expect(resendDriver('k', 'f', r409('concurrent_idempotent_requests') as unknown as typeof fetch).send(conLlave)).rejects.not.toBeInstanceOf(AlreadySentError);
+    await expect(resendDriver('k', 'f', r409('invalid_idempotent_request') as unknown as typeof fetch).send(msg)).rejects.not.toBeInstanceOf(AlreadySentError);
+    const roto = vi.fn(async () => new Response('no es json', { status: 409 }));
+    await expect(resendDriver('k', 'f', roto as unknown as typeof fetch).send(conLlave)).rejects.toThrow('409');
+  });
+
   it('resend avisa si falla', async () => {
     const fetchImpl = vi.fn(async () => new Response('bad', { status: 422 }));
     await expect(resendDriver('k', 'f', fetchImpl).send(msg)).rejects.toThrow('422');
@@ -108,5 +141,14 @@ describe('drivers', () => {
   it('en producción exige EMAIL_PROVIDER', () => {
     expect(() => driverFromEnv({ NODE_ENV: 'production' })).toThrow('EMAIL_PROVIDER');
     expect(driverFromEnv({ NODE_ENV: 'production', EMAIL_PROVIDER: 'console' })).toBeDefined();
+  });
+
+  it('un valor desconocido no cae en la consola: avisa, en cualquier ambiente', () => {
+    for (const env of [{}, { NODE_ENV: 'production' }]) {
+      expect(() => driverFromEnv({ ...env, EMAIL_PROVIDER: 'Resend' })).toThrow('EMAIL_PROVIDER no válido: "Resend". Usa "resend" o "console".');
+      expect(() => driverFromEnv({ ...env, EMAIL_PROVIDER: 'resend ' })).toThrow('EMAIL_PROVIDER no válido');
+    }
+    // Vacía cuenta como sin poner: en desarrollo, la consola.
+    expect(driverFromEnv({ EMAIL_PROVIDER: '' })).toBeDefined();
   });
 });

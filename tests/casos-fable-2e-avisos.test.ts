@@ -11,12 +11,13 @@ import type { PushSender } from '@/lib/avisos/push';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
-import { sendReminders } from '@/lib/booking/clock';
+import { expireOffers, sendReminders } from '@/lib/booking/clock';
 import { notifyStudent } from '@/lib/booking/core';
 import { moveBooking } from '@/lib/booking/move';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES, bookingRulesSchema } from '@/lib/booking/rules';
+import { settleDueOffers } from '@/lib/booking/offers';
 import { acceptOffer, joinWaitlist, leaveWaitlist } from '@/lib/booking/waitlist';
 import { consoleDriver, driverFromEnv, type EmailMessage } from '@/lib/email/drivers';
 import { SESSION_CLOSED } from '@/lib/messages';
@@ -186,14 +187,93 @@ describe('servidor: la lista de espera, de la operación al aviso', () => {
     expect(await delTipo('reserva_hecha')).toHaveLength(1);
   });
 
-  // FALLA: dos segundos después de reservar le llega al celular «Se acabó el tiempo · Lun 23 nov · 6:00 PM con Gaby»,
-  // de la misma clase que acaba de reservar (y en la campana queda junto a «Reserva confirmada»). `deliverableUntil`
-  // solo mira que la clase siga programada (`src/lib/avisos/vigencia.ts:77-80`); no mira si ella ya tiene lugar ahí.
-  // Debería quedar «vencido»: ya no sirve decirle que se le acabó el tiempo de una clase que ya es suya.
-  it.fails('FALLA: «Se acabó el tiempo» no le llega al celular de una clase que ya reservó', async () => {
+  // Arreglado el 2026-12-05: dos segundos después de reservar le llegaba al celular «Se acabó el tiempo · Lun 23 nov ·
+  // 6:00 PM con Gaby», de la misma clase que acababa de reservar. `deliverableUntil` solo miraba que la clase siguiera
+  // programada; ahora, si ella tiene una reserva en pie en esa clase, el aviso ya no sirve y queda «vencido» (eso lo
+  // prueba `avisos-vigencia`). Aquí, además, la reserva borra el aviso (el caso que sigue).
+  it('«Se acabó el tiempo» no le llega al celular de una clase que ya reservó', async () => {
     await reservaConLaOfertaRecienVencida();
     await entregar(seg(at(LUN, '10:30'), 42));
     expect(pushes.map((p) => p.title)).not.toContain('Se acabó el tiempo');
+  });
+
+  // Arreglado el 2026-12-05 (revisión de los arreglos): además del push, «Se acabó el tiempo» quedaba en la campana junto
+  // a «Reserva confirmada». Si la misma operación vence su oferta y le da el lugar, el aviso ya no se queda.
+  it('si la misma reserva vence su oferta y le da el lugar, en la campana solo queda «Reserva confirmada»', async () => {
+    await reservaConLaOfertaRecienVencida();
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
+    const vista = await abrirBandeja(db, sofia, seg(at(LUN, '10:30'), 41));
+    expect(vista.items.map((i) => i.title)).not.toContain('Se acabó el tiempo');
+    expect(vista.items.map((i) => i.title)).toContain('Reserva confirmada');
+  });
+
+  it('lo mismo si se cambia a esa clase desde otra reserva con la oferta recién vencida', async () => {
+    await conAparato(sofia);
+    const otra = await makeClass(db, studio, '2026-11-25', '08:00');
+    const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: otra }, T0900);
+    const { cls } = await conOferta();
+    await moveBooking(db, alumna(sofia), { studentId: sofia, bookingId, toClassId: cls }, seg(at(LUN, '10:30'), 40));
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
+  });
+
+  it('si otra de la fila se queda con el lugar al vencer su oferta, a ella sí le queda «Se acabó el tiempo» (y no reserva)', async () => {
+    const { cls } = await conOferta();
+    const ana = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, T0900);
+    await joinWaitlist(db, alumna(ana), { studentId: ana, classId: cls }, at(LUN, '10:05'));
+    await expect(book(db, alumna(sofia), { studentId: sofia, classId: cls }, seg(at(LUN, '10:30'), 40))).rejects.toThrow();
+    expect(await delTipo('tiempo_acabado')).toHaveLength(1);
+  });
+
+  // Decidido en la revisión (2026-12-05): cuando una reserva o un cambio la deja con lugar en la clase, se borran sus
+  // «Se acabó el tiempo» de esa clase, sin mirar quién ni cuándo venció la oferta: la clase ya es suya.
+  it('si el reloj ya le venció la oferta y después reserva el lugar libre, «Se acabó el tiempo» también se borra: la clase ya es suya', async () => {
+    const { cls } = await conOferta();
+    await expireOffers(db, at(LUN, '10:31'));
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, at(LUN, '10:35'));
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
+  });
+
+  it('con el reloj y la reserva a la misma hora, se borra igual (no depende de la hora)', async () => {
+    const { cls } = await conOferta();
+    const t = seg(at(LUN, '10:30'), 40);
+    await expireOffers(db, t);
+    expect(await delTipo('tiempo_acabado')).toHaveLength(1);
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, t);
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
+  });
+
+  it('si abre la lista (que vence la oferta) y luego reserva, en la campana solo queda «Reserva confirmada»', async () => {
+    const { cls } = await conOferta();
+    // `loadEspera` (`src/lib/alumna/espera.ts`) vence con `settleDueOffers` al leer, en su propia operación.
+    await settleDueOffers(db, cls, seg(at(LUN, '10:30'), 20));
+    await book(db, alumna(sofia), { studentId: sofia, classId: cls }, seg(at(LUN, '10:30'), 50));
+    const vista = await abrirBandeja(db, sofia, seg(at(LUN, '10:30'), 51));
+    expect(vista.items.map((i) => i.title)).toContain('Reserva confirmada');
+    expect(vista.items.map((i) => i.title)).not.toContain('Se acabó el tiempo');
+  });
+
+  it('si se le acabó el tiempo, vuelve a anotarse y toma el siguiente lugar que se le aparta, «Se acabó el tiempo» de la primera vez se borra', async () => {
+    const { cls, llenas } = await conOferta();
+    await expireOffers(db, at(LUN, '10:31'));
+    // Nadie más esperaba: el lugar quedó libre. Lo reserva otra y Sofía vuelve a la fila.
+    const otra = await makeStudent(db, 'Otra');
+    await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, T0900);
+    await book(db, alumna(otra), { studentId: otra, classId: cls }, at(LUN, '10:32'));
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, at(LUN, '10:33'));
+    await cancelBooking(db, SISTEMA, { studentId: llenas[1].studentId, bookingId: llenas[1].bookingId }, at(LUN, '10:40'));
+    expect(await delTipo('tiempo_acabado')).toHaveLength(1);
+    const r = await acceptOffer(db, alumna(sofia), { studentId: sofia, entryId }, at(LUN, '10:41'));
+    expect(r.ok).toBe(true);
+    expect(await delTipo('tiempo_acabado')).toHaveLength(0);
+  });
+
+  it('el «Se acabó el tiempo» de otra clase no se toca', async () => {
+    await conOferta();
+    await expireOffers(db, at(LUN, '10:31'));
+    const otra = await makeClass(db, studio, '2026-11-25', '08:00');
+    await book(db, alumna(sofia), { studentId: sofia, classId: otra }, at(LUN, '10:35'));
+    expect(await delTipo('tiempo_acabado')).toHaveLength(1);
   });
 
   it('si el estudio cancela la clase con su lugar apartado, no le llega «Se acabó el tiempo» y la bandeja ya no cuenta minutos', async () => {
@@ -252,15 +332,15 @@ describe('servidor: una vuelta lenta', () => {
     expect(pushes.map((p) => p.title)).toEqual(['Se liberó tu lugar']);
   });
 
-  // FALLA: el correo de Ana tarda 3 minutos (Resend lento; la vuelta puede trabajar hasta 4). Cuando le toca al aviso
-  // de Sofía ya son las 10:32 y su oferta venció a las 10:30, pero sale igual: toda la vuelta juzga «¿todavía sirve?»
-  // con la hora en que empezó (`deliverableUntil(run.db, n, run.now)`, `src/lib/avisos/entrega.ts:156`), y el tiempo
-  // de vida del push se cuenta desde ahí. Lo mismo con un recordatorio de una clase que empezó a media vuelta.
-  // Debería quedar «vencido» (lectura 4). Arreglo: para la vigencia, la hora de arranque más lo que lleva la vuelta.
-  it.fails('FALLA: una vuelta lenta no manda «Se liberó tu lugar» de una oferta que venció mientras salían los correos de antes', async () => {
+  // Arreglado el 2026-12-05: el correo de Ana tarda 3 minutos (Resend lento). Cuando le toca al aviso de Sofía ya son
+  // las 10:32 y su oferta venció a las 10:30, y salía igual: toda la vuelta juzgaba «¿todavía sirve?» con la hora en que
+  // empezó. Ahora la vigencia (y el tiempo de vida del push) se cuentan con la hora de arranque más lo que lleva la
+  // vuelta, y queda «vencido» (lectura 4). Además, `resendDriver` corta a los 15 s.
+  it('una vuelta lenta no manda «Se liberó tu lugar» de una oferta que venció mientras salían los correos de antes', async () => {
     await vueltaConUnCorreoDe(180);
     expect(emails).toHaveLength(1);
     expect(pushes.map((p) => p.title)).not.toContain('Se liberó tu lugar');
+    expect((await delTipo('lugar_liberado'))[0]).toMatchObject({ pushResult: 'vencido' });
   });
 });
 
@@ -350,13 +430,14 @@ describe('servidor: el correo, el proveedor y el registro', () => {
     expect((await delTipo('recordatorio'))[0].emailResult).toBe('enviado');
   });
 
-  // FALLA: `EMAIL_PROVIDER=Resend` (con mayúscula), `resend ` (con un espacio) o cualquier otro valor que no sea
-  // `resend` cae, sin decir nada, en el proveedor de consola, también en producción (`src/lib/email/drivers.ts:27-35`):
-  // ningún correo de aviso sale (ni los códigos para entrar), todos quedan «enviado», y el registro del servidor se
-  // llena con el correo de cada alumna y el texto de sus avisos. `checkEnv` no lo detiene. Debería no arrancar, como
-  // ya hace con `PUBLISH_PROVIDER` y `PHOTO_STORAGE` cuando traen un valor desconocido.
-  it.fails('FALLA: en producción, un `EMAIL_PROVIDER` mal escrito no deja arrancar (hoy manda los correos al registro)', () => {
-    expect(() => driverFromEnv({ ...PROD, EMAIL_PROVIDER: 'Resend' })).toThrow();
+  // Arreglado el 2026-12-05: `EMAIL_PROVIDER=Resend` (con mayúscula), `resend ` (con un espacio) o cualquier otro valor
+  // que no fuera `resend` caía, sin decir nada, en el proveedor de consola, también en producción: ningún correo de
+  // aviso salía (ni los códigos para entrar), todos quedaban «enviado» y el registro se llenaba con el correo de cada
+  // alumna. Ahora `driverFromEnv` lanza con un valor desconocido, como `PUBLISH_PROVIDER`, y `checkEnv` no deja arrancar.
+  it('en producción, un `EMAIL_PROVIDER` mal escrito no deja arrancar (antes mandaba los correos al registro)', () => {
+    for (const malo of ['Resend', 'resend ', 'consola']) {
+      expect(() => driverFromEnv({ ...PROD, EMAIL_PROVIDER: malo })).toThrow(`EMAIL_PROVIDER no válido: "${malo}"`);
+    }
   });
 
   it('una vuelta en la que todo falla (el correo, el celular) no deja en el registro su nombre, su correo, su aparato ni el texto del aviso, por ningún nivel', async () => {

@@ -1,5 +1,5 @@
 import { REASON_NOTE_MAX, faltanMenos } from '@/lib/booking/decide';
-import { addDays, dayLabelShort, dayMonth, timeLabel, weekdayOf } from '@/lib/booking/time';
+import { addDays, dayLabelShort, dayMonth, laHora, timeLabel, weekdayOf } from '@/lib/booking/time';
 import type { Pausa } from './congelar';
 import { DIAS, DIAS_TITULO, MESES } from './fechas';
 import type { ReservaEnPausa } from './pausa';
@@ -82,7 +82,7 @@ export function cambioPaqueteTexto(paquete: 'mismo' | 'siguiente' | 'otro'): str
 export function cambioToast(c: { date: string; time: string; reformer: number }, today: string, paquete: 'mismo' | 'siguiente' | 'otro' = 'mismo'): string {
   const cuando = c.date === today ? 'hoy' : c.date === addDays(today, 1) ? 'mañana' : `el ${diaYNumero(c.date)}`;
   const otro = cambioPaqueteTexto(paquete);
-  return `Listo: tu clase ahora es ${cuando} a las ${timeLabel(c.time)}, lugar ${c.reformer}.${otro ? ` ${otro}` : ''}`;
+  return `Listo: tu clase ahora es ${cuando} a ${laHora(c.time)}, lugar ${c.reformer}.${otro ? ` ${otro}` : ''}`;
 }
 
 /** El aviso de abajo al cambiar de lugar. */

@@ -140,6 +140,21 @@ describe('la lista de espera', () => {
     expect(await deliverableUntil(db, aviso('tiempo_acabado', `tiempo:${entryId}`), NOW)).toEqual(at('2026-11-23', '18:00'));
   });
 
+  it('«Se acabó el tiempo» ya no sirve si ella tiene una reserva en pie en esa clase; si la cancela, vuelve a servir', async () => {
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    const llenas = await fillClass(db, cls, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    const tiempo = aviso('tiempo_acabado', `tiempo:${entryId}`);
+    // Su oferta venció y reservó la clase (la misma operación le dio el lugar): el aviso ya no le dice nada.
+    await db.update(waitlistEntry).set({ status: 'vencida' }).where(eq(waitlistEntry.id, entryId));
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, llenas[0].bookingId));
+    const { bookingId } = await book(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    expect(await deliverableUntil(db, tiempo, NOW)).toBeNull();
+    // Las reservas de las demás no cuentan; la suya cancelada, tampoco.
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, bookingId));
+    expect(await deliverableUntil(db, tiempo, NOW)).toEqual(at('2026-11-23', '18:00'));
+  });
+
   it('«Se acabó el tiempo» ya no sirve con la clase pasada o cancelada', async () => {
     const cls = await makeClass(db, studio, '2026-11-23', '18:00');
     await fillClass(db, cls, NOW);

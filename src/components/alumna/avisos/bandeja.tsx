@@ -35,21 +35,44 @@ function Circulo({ icono: Icono }: { icono: LucideIcon }) {
  * La bandeja. `marcar`: quien la ve la deja vista (el número de la campana y del ícono bajan a 0). `corto`: la de la campana.
  * La petición se guarda en un `ref`: en `next dev` React monta dos veces (modo estricto) y una segunda petición ya
  * llegaría vista, sin «Nuevos». Los `ref` sobreviven a ese doble montaje; «Reintentar» la reemplaza.
+ * `onLista`: la lista que llegó (o `null` si no se pudo). `inicial`: la que ya enseña la página (la campana dentro de Tus
+ * avisos de computadora); con ella no se pide nada: el servidor ya los marcó y una lista nueva diría «Ya los viste»
+ * debajo de una página que dice «Nuevos».
  */
-export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; corto?: boolean; onNuevos?: (n: number) => void }) {
+export function Bandeja({
+  marcar,
+  corto = false,
+  onNuevos,
+  onLista,
+  inicial,
+}: {
+  marcar: boolean;
+  corto?: boolean;
+  onNuevos?: (n: number) => void;
+  onLista?: (v: BandejaVista | null) => void;
+  inicial?: BandejaVista;
+}) {
   const { setUnread } = useAvisos();
   const pathname = usePathname();
   const idBase = useId();
-  const [estado, setEstado] = useState<Estado>({ fase: 'cargando', lento: false });
+  // Solo la del primer momento: si la página cambia después, esta bandeja ya está abierta con lo que enseñaba.
+  const [deLaPagina] = useState(inicial);
+  const [estado, setEstado] = useState<Estado>(() => (deLaPagina ? { fase: 'lista', items: deLaPagina.items, nuevos: deLaPagina.nuevos } : { fase: 'cargando', lento: false }));
   const [now, setNow] = useState(() => new Date());
   const [intento, setIntento] = useState(0);
   const pedido = useRef<Promise<ActionResult<BandejaVista>> | null>(null);
   const avisar = useRef(onNuevos);
+  const avisarLista = useRef(onLista);
   useEffect(() => {
     avisar.current = onNuevos;
+    avisarLista.current = onLista;
   });
 
   useEffect(() => {
+    if (deLaPagina && intento === 0) {
+      avisar.current?.(deLaPagina.nuevos);
+      return;
+    }
     let vivo = true;
     pedido.current ??= abrirAvisosAction({ marcar });
     const lento = setTimeout(() => {
@@ -67,15 +90,18 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
         // Sin sesión, «Reintentar» no sirve: se dice que entre de nuevo. Sin la lista, tampoco «N nuevos» (como el dibujo).
         if (!r.ok) {
           avisar.current?.(0);
+          avisarLista.current?.(null);
           return setEstado({ fase: r.message === SESSION_CLOSED ? 'sin-sesion' : 'error' });
         }
         setNow(new Date());
         setEstado({ fase: 'lista', items: r.data.items, nuevos: r.data.nuevos });
         avisar.current?.(r.data.nuevos);
+        avisarLista.current?.(r.data);
       })
       .catch(() => {
         if (!vivo) return;
         avisar.current?.(0);
+        avisarLista.current?.(null);
         setEstado({ fase: 'error' });
       })
       .finally(() => clearTimeout(lento));
@@ -83,7 +109,7 @@ export function Bandeja({ marcar, corto = false, onNuevos }: { marcar: boolean; 
       vivo = false;
       clearTimeout(lento);
     };
-  }, [intento, marcar, setUnread]);
+  }, [deLaPagina, intento, marcar, setUnread]);
 
   const reintentar = () => {
     pedido.current = null;

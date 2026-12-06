@@ -8,6 +8,7 @@ import { Notice } from '@/components/kit/notice';
 import { Sheet } from '@/components/kit/sheet';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { laOLas } from '@/lib/dates';
 import { DAYS, DAYS_SHORT, DEFAULT_TURNOS, addTurno, dayNames, daysLike, minutesOf, panelTime, sameTurnos, timeOptions, type Semana, type Turno } from '@/lib/settings/hours';
 import { cn } from '@/lib/utils';
 
@@ -284,7 +285,7 @@ function TimePick({ label, value, options, disabled, onPick }: { label: string; 
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
         disabled={disabled}
-        aria-label={`${label} a las ${panelTime(value)}`}
+        aria-label={`${label} a ${laOLas(value)} ${panelTime(value)}`}
         className="min-h-10 rounded-full px-2.5 font-medium whitespace-nowrap tabular-nums outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-(--em) aria-expanded:bg-accent aria-expanded:text-accent-foreground"
       >
         {panelTime(value)}

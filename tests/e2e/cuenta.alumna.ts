@@ -59,10 +59,14 @@ test.describe('Cerrar sesión', () => {
     const token = (await page.context().cookies()).find((c) => c.name === 'luma-alumna.session_token');
     expect(token).toBeDefined();
 
+    // Lo que Congelar recordaba (la nota puede ser de salud) no se queda en el aparato al salir.
+    await page.evaluate(() => sessionStorage.setItem('luma-pausa-borrador', '{"paquete":"x","motivo":"otro","nota":"Una lesión","sel":null}'));
+
     // «Cerrar sesión» vive en Tu cuenta, en celular y en computadora (el menú de un lado ya no lo trae).
     await page.getByRole('main').getByRole('button', { name: 'Cerrar sesión' }).click();
     await expect(page).toHaveURL(new RegExp(`${PUERTO}/$`));
     await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('luma-pausa-borrador'))).toBeNull();
 
     await page.context().addCookies([token!]);
     await page.goto('/cuenta');

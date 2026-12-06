@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ANCHOS, NUNCA, aireDelError, auth2d, datos17, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // Congela tu paquete (2d, tarea 16). `congela-cel` y `congela-compu` (scripts/e2e-prepare.ts): paquete de 8 y una clase el
@@ -12,6 +12,13 @@ const datos = (): Datos => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.
 /** Un día del calendario que se ve (el de celular o el de computadora), por cómo empieza su nombre: «miércoles 2 de diciembre». */
 const dia = (page: Page, nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
 const enviar = (page: Page) => page.getByRole('button', { name: 'Enviar solicitud' });
+
+/** La caja en la página, no en la ventana (`boundingBox`): no cambia si hubo que bajar para tocar algo. */
+async function enPagina(page: Page, l: Locator) {
+  const caja = await l.boundingBox();
+  const { x, y } = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
+  return caja && { ...caja, x: caja.x + x, y: caja.y + y };
+}
 
 for (const [proyecto, ancho] of ANCHOS) {
   test.describe(`Congelar (${ancho})`, () => {
@@ -61,6 +68,51 @@ for (const [proyecto, ancho] of ANCHOS) {
 
       await page.getByRole('button', { name: 'Borrar' }).click();
       await expect(page.getByText('Elige las fechas', { exact: true })).toBeVisible();
+    });
+
+    // D1 de la comparación del 2e-avisos: en celular la campana cambia de página. Al volver con la ✕, lo elegido sigue; al
+    // mandarla, se olvida. Deja la cuenta como estaba (retira la solicitud).
+    test('celular: tocar la campana a medio formulario y volver con la ✕ deja lo elegido', async ({ page }, info) => {
+      suAncho(info.project.name);
+      test.skip(ancho !== 'cel', 'En computadora la bandeja se abre encima, sin salir de la página');
+      const d = datos();
+      await visit(page, '/congelar');
+      await page.getByRole('radio', { name: 'Otro' }).check({ force: true });
+      await page.getByLabel('Cuéntanos en pocas palabras').fill('Un viaje de trabajo.');
+      await dia(page, d.desde).click();
+      await dia(page, d.hasta).click();
+      await expect(enviar(page)).toBeEnabled();
+
+      await page.getByRole('link', { name: /^Tus avisos/ }).click();
+      await expect(page).toHaveURL(/\/avisos$/);
+      await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
+      await expect(page).toHaveURL(/\/congelar$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      await expect(page.getByRole('radio', { name: 'Otro' })).toBeChecked();
+      await expect(page.getByLabel('Cuéntanos en pocas palabras')).toHaveValue('Un viaje de trabajo.');
+      await expect(dia(page, d.desde)).toHaveAttribute('aria-pressed', 'true');
+      await expect(dia(page, d.hasta)).toHaveAttribute('aria-pressed', 'true');
+      await expect(enviar(page)).toBeEnabled();
+
+      // Al recargar empieza vacío (como el servidor) y lo guardado se olvida: lo que se recuerda es lo que se ve.
+      await page.reload();
+      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      await expect(page.getByText('Elige un motivo', { exact: true })).toBeVisible();
+      await expect.poll(() => page.evaluate(() => sessionStorage.getItem('luma-pausa-borrador'))).toBeNull();
+
+      // Mandada, ya no hay nada que recordar: al retirarla, el formulario vuelve vacío.
+      await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+      await dia(page, d.desde).click();
+      await dia(page, d.hasta).click();
+      await expect.poll(() => page.evaluate(() => sessionStorage.getItem('luma-pausa-borrador'))).not.toBeNull();
+      await enviar(page).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Solicitud enviada.' })).toBeVisible();
+      await visit(page, '/congelar');
+      await page.getByRole('button', { name: 'Retirar solicitud' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      await expect(page.getByRole('radio', { name: 'Viaje' })).not.toBeChecked();
+      await expect(page.getByText('Elige un motivo', { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => sessionStorage.getItem('luma-pausa-borrador'))).toBeNull();
     });
 
     // Decidido por el usuario el 2026-12-05 (D2 de la comparación de Fable): en celular, sin la barra de abajo; el resumen
@@ -114,9 +166,9 @@ for (const [proyecto, ancho] of ANCHOS) {
       // Computadora: la campana sola en la orilla derecha de la página, fuera de los 920 px del título (`.pc-top`), y no
       // brinca al mandar la solicitud.
       const campana = page.getByRole('button', { name: /^Tus avisos/ });
-      const antes = esComputadora(page) ? await campana.boundingBox() : null;
+      const antes = esComputadora(page) ? await enPagina(page, campana) : null;
       if (antes) {
-        const titulo = await page.getByRole('heading', { level: 1, name: 'Congela tu paquete' }).boundingBox();
+        const titulo = await enPagina(page, page.getByRole('heading', { level: 1, name: 'Congela tu paquete' }));
         expect(antes.x).toBeGreaterThanOrEqual(titulo!.x + 920);
       }
       await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
@@ -124,7 +176,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       await dia(page, d.hasta).click();
       await enviar(page).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Solicitud enviada.' })).toBeVisible();
-      if (antes) expect(await campana.boundingBox()).toEqual(antes);
+      if (antes) expect(await enPagina(page, campana)).toEqual(antes);
       await expect(page.getByText('Viaje', { exact: true })).toBeVisible();
       await expect(page.getByText(/^Del /)).toBeVisible();
       await expect(page.getByText(/^Tu paquete vencería el /)).toBeVisible();
@@ -236,6 +288,8 @@ for (const [cuenta, titulo, accion] of ESTADOS) {
     test('se ve con sus datos y su botón', async ({ page }) => {
       await visit(page, '/congelar');
       await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible();
+      // La campana, una sola a la vista en cada estado (la de celular en la cabecera; la de computadora, arriba a la derecha).
+      await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(1);
       if (accion) await expect(page.getByRole('button', { name: accion }).or(page.getByRole('link', { name: accion }))).toBeVisible();
       if (cuenta === 'revision') {
         await expect(page.getByText('Viaje', { exact: true })).toBeVisible();

@@ -6,7 +6,7 @@ import { weekdayDateLabel } from '@/lib/alumna/fechas';
 import { availablePackage, loadPackages } from '@/lib/booking/core';
 import { pickPackage } from '@/lib/booking/decide';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
-import { addDays, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
+import { addDays, laHora, studioDate, studioTime } from '@/lib/booking/time';
 
 /*
  * Escríbenos (`escribe`, `escribe-tema` y `ayuda` del diseño). Cada tema abre «Quizá ya está aquí» y el WhatsApp del
@@ -43,10 +43,10 @@ function paqueteFrase(p: MessageContext['paquete']): string {
 function claseFrase(startsAt: Date, now: Date): string {
   const day = studioDate(startsAt);
   const today = studioDate(now);
-  const hora = timeLabel(studioTime(startsAt));
-  if (day === today) return `de hoy a las ${hora}`;
-  if (day === addDays(today, 1)) return `de mañana a las ${hora}`;
-  return `del ${weekdayDateLabel(day)} a las ${hora}`;
+  const hora = laHora(studioTime(startsAt));
+  if (day === today) return `de hoy a ${hora}`;
+  if (day === addDays(today, 1)) return `de mañana a ${hora}`;
+  return `del ${weekdayDateLabel(day)} a ${hora}`;
 }
 
 /** El mensaje de WhatsApp de cada tema (lectura 12). Ella lo puede cambiar antes de mandarlo. */
