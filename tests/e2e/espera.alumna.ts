@@ -206,5 +206,20 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(page).toHaveURL(new RegExp(`/clase/${claseYa}$`));
     });
 
+    test('con «Ya tomaste este lugar», al llegar el reloj a cero la ventana se cierra sin «Se acabó el tiempo»', async ({ page, context }, info) => {
+      test.skip(info.project.name !== proyecto, OTRO);
+      await page.clock.install({ time: new Date() });
+      await visit(page, '/');
+      await expect(ventana(page).getByText('Lista de espera', { exact: true })).toBeVisible();
+      await tomarEnOtraPestana(context, casos(ancho).relojYa);
+      await ventana(page).getByRole('button', { name: 'No lo quiero' }).click();
+      await expect(ventana(page).getByText(YA_TOMADO)).toBeVisible();
+      // La oferta dura 4 horas: el reloj del aparato pasa de su hora.
+      await page.clock.fastForward('04:10:00');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.waitForTimeout(1500);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page.getByText('Se acabó el tiempo')).toHaveCount(0);
+    });
   });
 }

@@ -3,7 +3,7 @@
 import { Check, Clock, Info, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useState, useTransition } from 'react';
+import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { anotarmeAction, salirDeListaAction, tomarLugarAction } from '@/app/alumna/_acciones/espera';
 import { AButton, aButton } from '@/components/alumna/button';
 import { AButtonError } from '@/components/alumna/button-error';
@@ -86,13 +86,21 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
   const errorId = useId();
   const horario = horarioHref(o.date, coach);
 
-  // Lectura 24: al llegar a cero con la ventana abierta, su final, y el servidor vence la oferta.
+  // Lectura 24: al llegar a cero con la ventana abierta, su final, y el servidor vence la oferta. Con «Ya tomaste este
+  // lugar» el lugar ya es suyo: no dice «Se acabó el tiempo», se cierra sola y la página se vuelve a pedir (2026-12-05).
+  // Una sola vez: quien la contiene tarda una pintura en quitarla.
+  const cerro = useRef(false);
   useEffect(() => {
-    if (seg === 0 && !final && !pending && !yendo) {
-      setFinal('tiempo');
+    if (seg !== 0 || final || pending || yendo || cerro.current) return;
+    if (yaTomado) {
+      cerro.current = true;
+      onListo();
       router.refresh();
+      return;
     }
-  }, [seg, final, pending, yendo, setFinal, router]);
+    setFinal('tiempo');
+    router.refresh();
+  }, [seg, final, pending, yendo, yaTomado, setFinal, onListo, router]);
 
   function tomar() {
     setError(null);
