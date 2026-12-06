@@ -88,7 +88,7 @@ function barrido(celda: Locator) {
   return celda.evaluate((c: HTMLElement) => {
     const mal: string[] = [];
     const ic = c.querySelector(':scope > svg, :scope > i')!;
-    const txt = [...c.children].find((x) => x.tagName === 'SPAN' && !x.classList.contains('sr-only') && !x.classList.contains('lg:hidden'))!;
+    const txt = [...c.children].find((x) => x.tagName === 'SPAN' && !x.classList.contains('sr-only') && !x.classList.contains('lg:sem-pal:hidden'))!;
     for (let w = 40; w <= 110; w += 0.5) {
       c.style.width = `${w}px`;
       const se = getComputedStyle(ic).display !== 'none';
@@ -149,7 +149,11 @@ for (const [proyecto, ancho] of ANCHOS) {
         await expect(celda.locator('svg')).toBeVisible();
         for (const width of ANCHOS_SEMANA) {
           await page.setViewportSize({ width, height: 900 });
-          await expect(celda.getByText('En lista')).toBeVisible();
+          // D-31: con celdas de menos de 63 px, la forma del celular (solo el ícono y la leyenda abajo); con 63 o más, «En lista».
+          const angosta = (await celda.boundingBox())!.width < 63;
+          if (angosta) await expect(celda.locator('svg')).toBeVisible();
+          await expect(celda.getByText('En lista')).toBeVisible({ visible: !angosta });
+          await expect(semana.getByText('Estás en la lista de espera')).toBeVisible({ visible: angosta });
           expect(await iconosApretados(semana), `a ${width}`).toEqual([]);
         }
         // Elegida (en la página de la clase lleva el contorno de 1.5 px): «En lista» y «Último», a todos los anchos.
@@ -284,6 +288,82 @@ for (const [proyecto, ancho] of ANCHOS) {
       });
     });
 
+    // D-31 (ELECCIONES-2E §11): con celdas de menos de 63 px toda la semana va con la forma del celular (número, raya, punto
+    // y solo el ícono), con su leyenda y la explicación sin su primera frase; con 63 o más, las palabras. La leyenda la
+    // decide el ancho del cuadro y las celdas el suyo: tienen que cambiar juntas en todos los anchos.
+    test('la semana a 1024 y 1200: con celdas angostas, la forma del celular con su leyenda; cambia junto con la leyenda', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo la semana de computadora');
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      await conLaSemana(page, async (semana) => {
+        const celda = semana.locator(`a[href^="/clase/${casos(ancho).oferta}"]`);
+        const tuya = semana.locator('span:has(> svg.lucide-check)').first();
+        for (const width of [1024, 1200]) {
+          await page.setViewportSize({ width, height: 900 });
+          expect((await celda.boundingBox())!.width, `celda a ${width}`).toBeLessThan(63);
+          await expect(celda.locator('svg')).toBeVisible();
+          await expect(celda.getByText('Te espera')).toBeHidden();
+          await expect(tuya.locator('svg')).toBeVisible();
+          await expect(tuya.getByText('Tuya')).toBeHidden();
+          // Ninguna palabra de computadora en las celdas: ni «lugares» ni «Llena».
+          await expect(semana.getByText(/lugares$/).filter({ visible: true })).toHaveCount(0);
+          await expect(semana.getByText('Llena', { exact: true }).filter({ visible: true })).toHaveCount(0);
+          // El número en Young Serif de 16 px.
+          const numero = semana.locator('a span').filter({ hasText: /^\d$/, visible: true }).first();
+          await expect(numero).toHaveCSS('font-size', '16px');
+          await expect(semana.getByText('Tu lugar te espera')).toBeVisible();
+          await expect(semana.getByText(/^El número dice cuántos lugares quedan/)).toBeVisible();
+          await expect(semana.getByText(/^Toca una clase/).filter({ visible: true })).toHaveCount(0);
+          expect(await iconosApretados(semana), `a ${width}`).toEqual([]);
+        }
+        for (const width of ANCHOS_SEMANA) {
+          await page.setViewportSize({ width, height: 900 });
+          const angosta = (await celda.boundingBox())!.width < 63;
+          await expect(celda.getByText('Te espera'), `celda a ${width}`).toBeVisible({ visible: !angosta });
+          await expect(semana.getByText('Tu lugar te espera'), `leyenda a ${width}`).toBeVisible({ visible: angosta });
+          await expect(semana.getByText('Toca una clase llena para anotarte en su lista de espera.'), `nota a ${width}`).toBeVisible({ visible: !angosta });
+        }
+        // Los umbrales del cuadro (globals.css): 64 + n × 71 de ancho interior, 490 con 6 días y 561 con 7. Los datos de
+        // prueba en domingo siempre dan 7 columnas; aquí se fija el ancho interior (contorno 2 + 32 de relleno) y los días.
+        await page.setViewportSize({ width: 1440, height: 900 });
+        for (const [dias, umbral] of [['6', 490], ['7', 561]] as const) {
+          for (const interior of [umbral - 1, umbral]) {
+            await semana.evaluate((s, [d, w]) => { s.dataset.dias = d; s.style.width = `${w + 34}px`; }, [dias, interior] as const);
+            await expect(semana.getByText('Tu lugar te espera'), `${dias} días, ${interior} px`).toBeVisible({ visible: interior < umbral });
+            await expect(celda.getByText('Te espera'), `${dias} días, ${interior} px`).toBeVisible({ visible: interior >= umbral });
+          }
+        }
+        await semana.evaluate((s) => { s.style.width = ''; });
+      });
+    });
+
+    // D-31: el boleto «Se liberó tu lugar» de menos de 580 px lleva «No lo quiero» debajo de «Tomar mi lugar», al centro de
+    // una columna de 172 px a lo más, y conserva su forma y sus 142 px. Con 580 o más, lado a lado.
+    test('Mis clases a 1024 y 1200: «No lo quiero» bajo «Tomar mi lugar»; a 1280 y 1440, lado a lado', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo el boleto de computadora');
+      await visit(page, '/mis-clases');
+      const boleto = page.getByRole('article', { name: /^Se liberó tu lugar/ }).filter({ visible: true }).first();
+      const tomar = boleto.getByRole('button', { name: /^Tomar mi lugar/ });
+      const no = boleto.getByRole('button', { name: /^No lo quiero/ });
+      for (const width of [1024, 1200, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const b = (await boleto.boundingBox())!;
+        const t = (await tomar.boundingBox())!;
+        const n = (await no.boundingBox())!;
+        if (b.width < 580) {
+          expect(n.y, `debajo a ${width}`).toBeGreaterThanOrEqual(t.y + t.height - 0.5);
+          expect(Math.abs(n.x + n.width / 2 - (t.x + t.width / 2)), `al centro a ${width}`).toBeLessThan(1);
+          const columna = (await tomar.locator('xpath=../..').boundingBox())!;
+          expect(columna.width, `columna a ${width}`).toBeLessThanOrEqual(172);
+          // Conserva su alto: el de la columna de la hora con el título en dos renglones (a 1440 cabe en uno y mide 124).
+          expect(b.height, `alto a ${width}`).toBeCloseTo(142, 0);
+        } else {
+          expect(Math.abs(n.y + n.height / 2 - (t.y + t.height / 2)), `lado a lado a ${width}`).toBeLessThan(1);
+          expect(n.x, `a la derecha a ${width}`).toBeGreaterThan(t.x + t.width);
+        }
+      }
+    });
+
     test('«No lo quiero» en la clase la saca de la lista y regresa al horario', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto, OTRO);
       await visit(page, `/clase/${casos(ancho).noLoQuiero}`);
@@ -331,7 +411,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       // La caja justa de un texto (no la de su renglón, que en una columna flex llega a todo lo ancho).
       const texto = (l: typeof boleto) => l.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const q = r.getBoundingClientRect(); return { x: q.x, y: q.y, width: q.width, height: q.height }; });
       const encima = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-      for (const width of [1024, 1100, 1215, 1280, 1440]) {
+      for (const width of [1024, 1100, 1200, 1215, 1280, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         const r = (await renglon.boundingBox())!;
         const b = (await boleto.boundingBox())!;
@@ -366,7 +446,7 @@ for (const [proyecto, ancho] of ANCHOS) {
       const texto = (l: typeof boleto) => l.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const q = r.getBoundingClientRect(); return { x: q.x, y: q.y, width: q.width, height: q.height }; });
       const encima = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
       const dentro = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x >= b.x && a.x + a.width <= b.x + b.width && a.y >= b.y && a.y + a.height <= b.y + b.height;
-      for (const width of [1024, 1100, 1215, 1280, 1440]) {
+      for (const width of [1024, 1100, 1200, 1215, 1280, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         const r = (await renglon.boundingBox())!;
         const f = (await fallo.boundingBox())!;
@@ -417,9 +497,14 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(ventana(page).getByText(/^También se liberó tu lugar/)).toBeVisible();
       await expect(ventana(page).getByRole('button', { name: 'No lo quiero' })).not.toHaveAttribute('data-failed');
       await revisarAccesibilidad(page, '[role="dialog"]');
-      await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      // D-31: con el lugar ya tomado no queda nada que decidir; la ✕ solo se llama «Cerrar».
+      await expect(ventana(page).getByRole('button', { name: 'Cerrar y decidir después' })).toHaveCount(0);
+      await ventana(page).getByRole('button', { name: 'Cerrar', exact: true }).click();
       await expect(ventana(page).getByText('Lista de espera', { exact: true })).toBeVisible();
       await expect(ventana(page).getByText(YA_TOMADO)).toHaveCount(0);
+      // La siguiente es un aviso normal: su ✕ vuelve a ser «Cerrar y decidir después».
+      await expect(ventana(page).getByRole('button', { name: 'Cerrar y decidir después' })).toBeVisible();
+      await expect(ventana(page).getByRole('button', { name: 'Cerrar', exact: true })).toHaveCount(0);
     });
   });
 
