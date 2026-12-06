@@ -12,6 +12,7 @@ import {
   rangoCalendario,
   rangoCorto,
   rangoTexto,
+  recuperarBorrador,
   resumenPausa,
   tocarDia,
 } from '@/lib/alumna/calendario-pausa';
@@ -209,5 +210,28 @@ describe('congelar: el resumen, el botón y el estado', () => {
     expect(estadoCongelar(paq({ ...fila, problema: 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.' }), HOY)).toBe('fila');
     // El día en que empieza ya no está en fila.
     expect(estadoCongelar(paq({ startsOn: HOY }), HOY)).toBe('pedir');
+  });
+});
+
+describe('congelar: lo que recuerda mientras no se manda (D1)', () => {
+  const PAQ = 'paq-1';
+  const b = (o: Record<string, unknown> = {}) => ({ paquete: PAQ, motivo: 'viaje', nota: '', sel: { from: '2026-12-02', to: '2026-12-08' }, ...o });
+  it('el de este paquete regresa tal cual', () => {
+    expect(recuperarBorrador(b(), PAQ, LIM)).toEqual({ motivo: 'viaje', nota: '', sel: { from: '2026-12-02', to: '2026-12-08' } });
+    expect(recuperarBorrador(b({ motivo: 'otro', nota: 'Un viaje de trabajo.', sel: { from: '2026-12-02', to: null } }), PAQ, LIM)).toEqual({ motivo: 'otro', nota: 'Un viaje de trabajo.', sel: { from: '2026-12-02', to: null } });
+  });
+  it('el de otro paquete, roto o vacío no regresa', () => {
+    expect(recuperarBorrador(b(), 'otro-paq', LIM)).toBeNull();
+    expect(recuperarBorrador(null, PAQ, LIM)).toBeNull();
+    expect(recuperarBorrador('viaje', PAQ, LIM)).toBeNull();
+    expect(recuperarBorrador(b({ motivo: null, sel: null }), PAQ, LIM)).toBeNull();
+  });
+  it('lo que ya no vale se cae: un motivo que no existe, días que pasaron, después del tope o del vencimiento', () => {
+    expect(recuperarBorrador(b({ motivo: 'vacaciones' }), PAQ, LIM)).toEqual({ motivo: null, nota: '', sel: { from: '2026-12-02', to: '2026-12-08' } });
+    expect(recuperarBorrador(b({ sel: { from: '2026-11-29', to: '2026-12-02' } }), PAQ, LIM)).toEqual({ motivo: 'viaje', nota: '', sel: null });
+    // El último día se pasa del tope de 15: queda el primero.
+    expect(recuperarBorrador(b({ sel: { from: '2026-12-02', to: '2026-12-17' } }), PAQ, LIM)).toEqual({ motivo: 'viaje', nota: '', sel: { from: '2026-12-02', to: null } });
+    expect(recuperarBorrador(b({ sel: { from: '2026-12-31', to: null } }), PAQ, LIM)).toEqual({ motivo: 'viaje', nota: '', sel: null });
+    expect(recuperarBorrador(b({ nota: 'x'.repeat(200) }), PAQ, LIM)?.nota).toHaveLength(140);
   });
 });

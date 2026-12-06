@@ -178,6 +178,19 @@ for (const [proyecto, ancho] of ANCHOS) {
         await visit(page, ruta);
         await foto(page, nombre, true, 'hija-');
       }
+      if (ancho === 'cel') {
+        // D1: con el motivo y los días elegidos, toca la campana y regresa con la ✕; lo elegido sigue ahí.
+        await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
+        const dias = page.locator('button[aria-pressed]:not([disabled]):not([aria-disabled])').filter({ visible: true });
+        await dias.nth(2).click();
+        await dias.nth(6).click();
+        await page.getByRole('link', { name: /^Tus avisos/ }).click();
+        await expect(page).toHaveURL(/\/avisos$/);
+        await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
+        await expect(page).toHaveURL(/\/congelar$/);
+        await expect(page.getByRole('radio', { name: 'Viaje' })).toBeChecked();
+        await foto(page, 'congelar-tras-avisos', true, 'hija-');
+      }
       await page.close();
       // Como el dibujo: con clases tomadas («Ver todas mis clases» junto a la campana) y con la pausa aceptada.
       const todas = await como(browser, info, 'cap2d-camino-todas@prueba.mx');

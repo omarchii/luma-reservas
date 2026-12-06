@@ -2,7 +2,7 @@
 
 import { ArrowLeftRight, Calendar, Info } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useId, useMemo, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { pedirPausaAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
@@ -10,7 +10,7 @@ import { ET } from '@/components/alumna/et';
 import { A_AREA, ALabel } from '@/components/alumna/field';
 import { ANotice } from '@/components/alumna/notice';
 import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
-import { alertaTexto, faltaTexto, resumenPausa, tocarDia, type Alerta, type Resumen, type Seleccion } from '@/lib/alumna/calendario-pausa';
+import { alertaTexto, faltaTexto, recuperarBorrador, resumenPausa, tocarDia, type Alerta, type BorradorPausa, type Limites, type Resumen, type Seleccion } from '@/lib/alumna/calendario-pausa';
 import type { PaqueteCongelable } from '@/lib/alumna/congelar';
 import { MOTIVOS, OTRO_TEXTO } from '@/lib/alumna/mis-clases-textos';
 import type { FreezeReason } from '@/lib/booking/freeze';
@@ -103,6 +103,36 @@ function ResumenVista({ res }: { res: Resumen }) {
   );
 }
 
+/** Lo elegido mientras no se manda (`recuperarBorrador`): uno solo, del paquete que se está pidiendo. */
+const BORRADOR = 'luma-pausa-borrador';
+
+/**
+ * El borrador de este paquete, si sigue valiendo. El de otro paquete (o uno que ya no vale) se borra. `sessionStorage`
+ * puede fallar (almacenamiento bloqueado): entonces el formulario empieza vacío, como antes.
+ */
+function leerBorrador(paquete: string, lim: Limites): Omit<BorradorPausa, 'paquete'> | null {
+  try {
+    const raw = sessionStorage.getItem(BORRADOR);
+    if (!raw) return null;
+    const b = recuperarBorrador(JSON.parse(raw), paquete, lim);
+    if (!b) sessionStorage.removeItem(BORRADOR);
+    return b;
+  } catch {
+    return null;
+  }
+}
+
+function guardarBorrador(b: BorradorPausa | null) {
+  try {
+    if (b) sessionStorage.setItem(BORRADOR, JSON.stringify(b));
+    else sessionStorage.removeItem(BORRADOR);
+  } catch {
+    // Sin almacenamiento no se recuerda; el formulario sigue funcionando.
+  }
+}
+
+const sinCambios = () => () => {};
+
 const SACUDE: Keyframe[] = [
   { transform: 'translateX(0)' },
   { transform: 'translateX(-5px)', offset: 0.15 },
@@ -120,9 +150,26 @@ const SACUDE: Keyframe[] = [
  */
 export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCongelable; today: string; pausaDiasMax: number; onEnviando: (si: boolean) => void }) {
   const router = useRouter();
-  const [motivo, setMotivo] = useState<FreezeReason | null>(null);
-  const [nota, setNota] = useState('');
-  const [sel, setSel] = useState<Seleccion>(null);
+  const lim = { today, expiresOn: p.expiresOn, diasQuedan: p.diasQuedan };
+  // Recuerda lo elegido (D1): si tocó la campana y regresó con la ✕, la página se vuelve a montar en el navegador y lo
+  // lee antes de pintar. Al hidratar (entrada directa o recarga) empieza vacío, igual que en el servidor: no se descuadra
+  // la hidratación (el patrón de `useDesdeCampana`).
+  const enCliente = useSyncExternalStore(sinCambios, () => true, () => false);
+  const [inicio] = useState(() => (enCliente ? leerBorrador(p.id, lim) : null));
+  const [motivo, setMotivo] = useState<FreezeReason | null>(inicio?.motivo ?? null);
+  const [nota, setNota] = useState(inicio?.nota ?? '');
+  const [sel, setSel] = useState<Seleccion>(inicio?.sel ?? null);
+  // Si empezó vacío por hidratar, lo guardado se olvida: lo que se recuerda es lo que se ve (si no, una recarga lo
+  // escondería y volvería a salir al regresar a la página).
+  const hidrato = useRef(!enCliente);
+  useEffect(() => {
+    if (hidrato.current) guardarBorrador(null);
+  }, []);
+  // Se guarda solo lo que ella cambió: al montar no se escribe.
+  const cambio = useRef(false);
+  useEffect(() => {
+    if (cambio.current) guardarBorrador(motivo || nota || sel ? { paquete: p.id, motivo, nota, sel } : null);
+  }, [motivo, nota, sel, p.id]);
   const [alerta, setAlerta] = useState<Alerta>(null);
   const [falla, setFalla] = useState<{ tipo: 'red' } | { tipo: 'servidor'; texto: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -133,7 +180,6 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
   const notaId = useId();
   const ayudaId = useId();
   const fallaId = useId();
-  const lim = { today, expiresOn: p.expiresOn, diasQuedan: p.diasQuedan };
   const conClase = useMemo(() => new Set(p.reservas.map((r) => r.date)), [p.reservas]);
   const res = resumenPausa(p, sel, today, pausaDiasMax);
   const falta = faltaTexto(motivo, nota, sel, res);
@@ -149,6 +195,7 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
   }
 
   function tocar(d: string) {
+    cambio.current = true;
     const r = tocarDia(sel, d, lim);
     setSel(r.sel);
     setAlerta(r.alerta);
@@ -163,7 +210,11 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
     onEnviando(true);
     startTransition(async () => {
       const r = await pedirPausaAction(datos).catch(() => null);
-      if (r?.ok) return;
+      if (r?.ok) {
+        // Ya se mandó: no hay nada que recordar.
+        cambio.current = false;
+        return guardarBorrador(null);
+      }
       onEnviando(false);
       if (!r) return setFalla({ tipo: 'red' });
       setFalla({ tipo: 'servidor', texto: r.message === GENERIC_ERROR ? FALLA : r.message });
@@ -176,6 +227,7 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
     <ATextLink
       className={aTextLinkFija}
       onClick={() => {
+        cambio.current = true;
         setSel(null);
         setAlerta(null);
       }}
@@ -229,6 +281,7 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
                 value={m.value}
                 checked={motivo === m.value}
                 onChange={() => {
+                  cambio.current = true;
                   setMotivo(m.value);
                   setFalla(null);
                 }}
@@ -245,6 +298,7 @@ export function PausaForm({ p, today, pausaDiasMax, onEnviando }: { p: PaqueteCo
               id={notaId}
               value={nota}
               onChange={(e) => {
+                cambio.current = true;
                 setNota(e.target.value);
                 setFalla(null);
               }}
