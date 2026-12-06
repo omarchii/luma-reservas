@@ -1347,7 +1347,7 @@ Notas: (a) «sin clases» usa el día de cada clase (`c.localDate`) y la misma s
 
 **Files:** Modify `src/lib/booking/class-cancel.ts`; Create `src/lib/equipo/clases.ts`; Modify `tests/booking-class-cancel.test.ts` (sumar); Create `tests/equipo-clases.test.ts`
 
-- [ ] **Paso 1: pruebas que fallan.** En `tests/booking-class-cancel.test.ts`, un `describe('cerrar un día')`:
+- [x] **Paso 1: pruebas que fallan.** En `tests/booking-class-cancel.test.ts`, un `describe('cerrar un día')`:
 
 ```ts
 describe('cerrar un día', () => {
@@ -1427,8 +1427,8 @@ describe('cancelar y cerrar desde el panel', () => {
 });
 ```
 
-- [ ] **Paso 2:** `P test tests/booking-class-cancel.test.ts tests/equipo-clases.test.ts` → fallan.
-- [ ] **Paso 3: el núcleo.** En `class-cancel.ts`: mover el cuerpo de `cancelClass` que va **después** de las dos revisiones (`status !== 'programada'` y «ya terminó») a `export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow, reason: string | undefined, now: Date): Promise<{ returned: number }>`, sin cambiar una línea de su lógica. `cancelClass` queda: `assertStudio`, `inBookingTx` → `lockClass` → las dos revisiones → `return cancelClassInTx(tx, actor, cls, input.reason, now)`. Luego:
+- [x] **Paso 2:** `P test tests/booking-class-cancel.test.ts tests/equipo-clases.test.ts` → fallan.
+- [x] **Paso 3: el núcleo.** En `class-cancel.ts`: mover el cuerpo de `cancelClass` que va **después** de las dos revisiones (`status !== 'programada'` y «ya terminó») a `export async function cancelClassInTx(tx: Tx, actor: StudioActor, cls: ClassRow, reason: string | undefined, now: Date): Promise<{ returned: number }>`, sin cambiar una línea de su lógica. `cancelClass` queda: `assertStudio`, `inBookingTx` → `lockClass` → las dos revisiones → `return cancelClassInTx(tx, actor, cls, input.reason, now)`. Luego:
 
 ```ts
 const CLASE_YA_EMPEZO = 'Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.';
@@ -1467,7 +1467,7 @@ export async function closeDay(db: Db, actor: StudioActor, input: { date: string
 ```
 
 (imports: `gt`, `isRealDate`, `lockClasses`, `type Tx`, `type ClassRow`).
-- [ ] **Paso 4: el permiso.** `src/lib/equipo/clases.ts` (primera parte; la 10 y la 11 suman):
+- [x] **Paso 4: el permiso.** `src/lib/equipo/clases.ts` (primera parte; la 10 y la 11 suman):
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -1509,8 +1509,8 @@ export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classI
 ```
 
 (`paraCambiar` revisa el permiso aparte de `acceso().cancelar`/`mover`/`cambiarCoach` a propósito: así la regla de «ya empezó» o «ya terminó» la dice el núcleo con su texto. `claseEnTexto` devuelve «la clase del 25 nov a las 8:00 AM».)
-- [ ] **Paso 5:** `P test tests/booking-class-cancel.test.ts tests/equipo-clases.test.ts` → pasan; `tsc`; `lint`.
-- [ ] **Paso 6:** commit «Panel: cerrar un día en una sola transacción; cancelar y cerrar con permiso y bitácora».
+- [x] **Paso 5:** `P test tests/booking-class-cancel.test.ts tests/equipo-clases.test.ts` → pasan; `tsc`; `lint`.
+- [x] **Paso 6:** commit «Panel: cerrar un día en una sola transacción; cancelar y cerrar con permiso y bitácora».
 
 ### Tarea 9: A quién no le llegó el aviso
 

@@ -1,0 +1,48 @@
+import { eq } from 'drizzle-orm';
+import type { Db } from '@/db';
+import { classSession } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
+import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
+import { getBookingRules } from '@/lib/booking/rules';
+import { dayMonth } from '@/lib/booking/time';
+import { UserFacingError } from '@/lib/errors';
+import { isUuid } from '@/lib/validation';
+import { NO_ENCONTRADA, SIN_PERMISO, acceso, type Equipo } from './acceso';
+import { claseEnTexto } from './lista';
+
+const equipo = (e: Equipo) => ({ kind: 'equipo', id: e.id }) as const;
+
+/**
+ * La clase, si esta persona la ve y tiene el permiso de esa acción (cada acción, su permiso: decisión 9). El permiso se
+ * revisa aparte de `acceso().cancelar`/`mover`/`cambiarCoach` a propósito: así lo de «ya empezó» o «ya terminó» lo dice
+ * el núcleo con su texto.
+ */
+async function paraCambiar(db: Db, e: Equipo, classId: string, now: Date, permiso: 'clases.cancelar' | 'clases.mover' | 'clases.coach') {
+  const [c] = isUuid(classId) ? await db.select().from(classSession).where(eq(classSession.id, classId)) : [];
+  const a = c ? acceso(e, c, now, await getBookingRules(db)) : null;
+  if (!c || !a?.ver) throw new UserFacingError(NO_ENCONTRADA);
+  if (!e.permissions.has(permiso)) throw new UserFacingError(SIN_PERMISO);
+  return c;
+}
+
+/** Cancelar una clase desde el panel (regla 10), con «Cancelar una clase o cerrar un día» y su renglón en la bitácora. */
+export async function cancelarClase(db: Db, e: Equipo, input: { classId: string; reason?: string }, now: Date) {
+  const c = await paraCambiar(db, e, input.classId, now, 'clases.cancelar');
+  const r = await cancelClass(db, equipo(e), input, now);
+  await logAudit(db, { actorId: e.id, action: 'clase.cancelar', entity: 'clase', entityId: c.id, summary: `Canceló ${claseEnTexto(c)}` });
+  return r;
+}
+
+/** «Cerrar este día» (D-30): con el mismo permiso que cancelar una clase; la bitácora dice cuántas cerró. */
+export async function cerrarDia(db: Db, e: Equipo, input: { date: string; classIds?: string[]; reason?: string }, now: Date) {
+  if (!e.permissions.has('clases.cancelar')) throw new UserFacingError(SIN_PERMISO);
+  const r = await closeDay(db, equipo(e), input, now);
+  await logAudit(db, {
+    actorId: e.id,
+    action: 'dia.cerrar',
+    entity: 'dia',
+    entityId: input.date,
+    summary: `Cerró el día ${dayMonth(input.date)} (${r.classes.length} ${r.classes.length === 1 ? 'clase' : 'clases'})`,
+  });
+  return r;
+}

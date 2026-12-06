@@ -4,7 +4,7 @@ import type { Db, Tx } from '@/db';
 import { booking, classSession, creditMovement, studentNotification, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { cancelClass } from '@/lib/booking/class-cancel';
+import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { expireOffers, runBookingTick } from '@/lib/booking/clock';
 import { NoCreditError, PlaceTakenError, balanceOf } from '@/lib/booking/core';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
@@ -242,5 +242,57 @@ describe('reservas, con Postgres real', () => {
       .from(studentNotification)
       .where(and(eq(studentNotification.studentId, a.id), eq(studentNotification.kind, 'meta')));
     expect(metas).toHaveLength(1);
+  });
+});
+
+describe('cerrar un día, con Postgres real', () => {
+  // Su propio día (las demás pruebas usan del 24 al 29) y con clases elegidas: no toca clases de otras pruebas.
+  const DIA = '2026-11-30';
+
+  it('cerrar un día, cancelar una de sus clases y reservar a la vez: ninguna se traba ni deja nada a medias', async () => {
+    const c1 = await makeClass(ctx.db, studio, DIA, '18:00');
+    const c2 = await makeClass(ctx.db, studio, DIA, '19:00');
+    const c3 = await makeClass(ctx.db, studio, DIA, '20:00');
+    const ambas = await withPackage('Ambas');
+    const otra = await withPackage('Otra');
+    await book(ctx.db, alumna(ambas.id), { studentId: ambas.id, classId: c1 }, NOW);
+    await book(ctx.db, alumna(ambas.id), { studentId: ambas.id, classId: c2 }, NOW);
+    await book(ctx.db, alumna(otra.id), { studentId: otra.id, classId: c2 }, NOW);
+    expect(await balanceOf(ctx.db, ambas.pkg)).toBe(10);
+    const cierra = countedDb();
+    const cancela = countedDb();
+    const reserva = countedDb();
+    const r = await overlap<unknown>(
+      async (tx) => {
+        await holdClass(c1)(tx);
+        await holdClass(c2)(tx);
+        await holdStudent(ambas.id)(tx);
+      },
+      [
+        () => closeDay(cierra.d, SISTEMA, { date: DIA, classIds: [c1, c2] }, NOW),
+        () => cancelClass(cancela.d, SISTEMA, { classId: c2 }, NOW),
+        () => book(reserva.d, alumna(ambas.id), { studentId: ambas.id, classId: c3 }, NOW),
+      ],
+    );
+    // Nadie se trabó: cada una corrió en una sola transacción (un cruce la habría repetido).
+    expect(cierra.tx).toHaveBeenCalledTimes(1);
+    expect(cancela.tx).toHaveBeenCalledTimes(1);
+    expect(reserva.tx).toHaveBeenCalledTimes(1);
+    expect(r[2].status).toBe('fulfilled');
+    const estado = async (id: string) => (await ctx.db.select().from(classSession).where(eq(classSession.id, id)))[0].status;
+    expect(await estado(c2)).toBe('cancelada');
+    if (r[0].status === 'fulfilled') {
+      // El cierre entró primero: cancelar la de las 7 ya no hizo nada.
+      expect((reason(r[1]) as Error).message).toBe('Esta clase ya estaba cancelada.');
+      expect(await estado(c1)).toBe('cancelada');
+      expect(await balanceOf(ctx.db, ambas.pkg)).toBe(11); // regresaron las dos; gastó la de las 8
+    } else {
+      // La cancelación entró primero: el cierre no hizo nada, ni en la de las 6.
+      expect((reason(r[0]) as Error).message).toBe('Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.');
+      expect(r[1].status).toBe('fulfilled');
+      expect(await estado(c1)).toBe('programada');
+      expect(await balanceOf(ctx.db, ambas.pkg)).toBe(10); // regresó la de las 7; gastó la de las 8
+    }
+    expect(await balanceOf(ctx.db, otra.pkg)).toBe(12);
   });
 });

@@ -1,11 +1,11 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { booking, classSession, creditMovement, setting, studentNotification, waitlistEntry } from '@/db/schema';
 import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { cancelClass } from '@/lib/booking/class-cancel';
+import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { NoCreditError, balanceOf } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
@@ -295,5 +295,79 @@ describe('el aviso de una clase que canceló tarde y el estudio canceló (duda 3
     });
     expect(notices.claseCanceladaTarde('b1', '2026-12-03', '08:00', true).body).toBe('El estudio canceló la clase del jueves 3 a las 8:00 AM que cancelaste tarde. Te devolvimos tu día: puedes reservar otra.');
     expect(notices.claseCanceladaTarde('b1', '2026-12-05', '13:00', false).body).toBe('El estudio canceló la clase del sábado 5 a la 1:00 PM que cancelaste tarde. Te devolvimos la clase a tu paquete.');
+  });
+});
+
+describe('cerrar un día', () => {
+  // El `cls` del beforeEach es del 25 a las 18:00: estas pruebas cierran el 26, así esa queda como «otro día».
+  it('cancela en un solo paso las clases de ese día que aún no empiezan', async () => {
+    const ocho = await makeClass(db, studio, '2026-11-26', '08:00');
+    const diez = await makeClass(db, studio, '2026-11-26', '10:00');
+    await fillClass(db, diez, NOW);
+    const r = await closeDay(db, SISTEMA, { date: '2026-11-26', reason: 'Día festivo' }, at('2026-11-26', '09:00'));
+    expect(r).toMatchObject({ classes: [diez], returned: 5 });
+    const estados = await db.select({ id: classSession.id, status: classSession.status }).from(classSession);
+    expect(estados.find((c) => c.id === ocho)!.status).toBe('programada'); // ya empezó: se queda
+    expect(estados.find((c) => c.id === diez)!.status).toBe('cancelada');
+    expect(estados.find((c) => c.id === cls)!.status).toBe('programada'); // otro día
+  });
+
+  it('con clases elegidas, solo esas; si una ya empezó, no cancela ninguna', async () => {
+    const ocho = await makeClass(db, studio, '2026-11-26', '08:00');
+    const diez = await makeClass(db, studio, '2026-11-26', '10:00');
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [ocho, diez] }, at('2026-11-26', '08:30'))).rejects.toThrow('Alguna de esas clases ya empezó o ya no está. Vuelve a abrir el día.');
+    expect((await db.select().from(classSession).where(eq(classSession.id, diez)))[0].status).toBe('programada');
+    const r = await closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [diez] }, at('2026-11-26', '08:30'));
+    expect(r.classes).toEqual([diez]);
+  });
+
+  it('una clase de otro día en la lista no se cancela', async () => {
+    const diez = await makeClass(db, studio, '2026-11-26', '10:00');
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [diez, cls] }, NOW)).rejects.toThrow('Alguna de esas clases ya empezó o ya no está.');
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].status).toBe('programada');
+  });
+
+  it('si falla una clase, no queda nada a medias; luego avisa y regresa la clase a cada alumna de cada clase', async () => {
+    const ocho = await makeClass(db, studio, '2026-11-26', '08:00');
+    const diez = await makeClass(db, studio, '2026-11-26', '10:00');
+    const llena = await fillClass(db, ocho, NOW);
+    // Una alumna con lugar en las dos: se bloquea una vez, antes que todo, y recibe un aviso por clase.
+    const ambas = llena[0].studentId;
+    await book(db, alumna(ambas), { studentId: ambas, classId: diez }, NOW);
+    const sofia = await makeStudent(db, 'Sofía');
+    await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: ocho }, NOW);
+    const real = notices.claseCancelada;
+    let n = 0;
+    const spy = vi.spyOn(notices, 'claseCancelada').mockImplementation((...args) => {
+      if (++n === 6) throw new Error('falla a media cancelación');
+      return real(...args);
+    });
+    try {
+      await expect(closeDay(db, SISTEMA, { date: '2026-11-26' }, NOW)).rejects.toThrow('falla a media cancelación');
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await db.select().from(classSession)).every((c) => c.status === 'programada')).toBe(true);
+    expect((await db.select().from(booking)).every((b) => b.status === 'reservada')).toBe(true);
+    expect((await db.select().from(creditMovement)).filter((m) => m.reason === 'clase_cancelada')).toHaveLength(0);
+    expect(await avisosDe('clase_cancelada')).toHaveLength(0);
+    expect((await db.select().from(waitlistEntry))[0].status).toBe('esperando');
+
+    const r = await closeDay(db, SISTEMA, { date: '2026-11-26', reason: 'Día festivo' }, NOW);
+    expect(r.classes.sort()).toEqual([ocho, diez].sort());
+    expect(r.returned).toBe(6);
+    expect((await db.select().from(booking)).every((b) => b.status === 'cancelada')).toBe(true);
+    expect((await avisosDe('clase_cancelada')).filter((a) => a.studentId === ambas)).toHaveLength(2);
+    expect(await avisosDe('clase_cancelada')).toHaveLength(6);
+    const [paquete] = await db.select().from(booking).where(eq(booking.studentId, ambas));
+    expect(await balanceOf(db, paquete.packageId)).toBe(12);
+    expect((await db.select().from(waitlistEntry))[0].status).toBe('vencida');
+    expect((await db.select().from(classSession).where(eq(classSession.id, diez)))[0].cancelReason).toBe('Día festivo');
+  });
+
+  it('un día pasado o sin clases por cancelar', async () => {
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-22' }, NOW)).rejects.toThrow('Ese día ya pasó.');
+    await expect(closeDay(db, SISTEMA, { date: '2026-11-24' }, NOW)).rejects.toThrow('Ese día ya no tiene clases por cancelar.');
   });
 });
