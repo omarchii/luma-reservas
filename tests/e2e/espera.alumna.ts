@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { ANCHOS, ESPERA_CEL, ESPERA_COMPU, OFERTA_CEL, OFERTA_COMPU, YATOMADO_CEL, YATOMADO_COMPU, casos, esComputadora, revisarAccesibilidad, visit } from './alumna-helpers';
 
 // La lista de espera del 2e-espera (tarea 13). Elena es la de la lista; Olga, la de sus lugares liberados (sus ofertas
@@ -25,6 +25,57 @@ async function tomarEnOtraPestana(context: BrowserContext, classId: string) {
   await ventana(otra).getByRole('button', { name: 'Tomar mi lugar' }).click();
   await expect(otra).toHaveURL(/\/hecha$/);
   await otra.close();
+}
+
+/**
+ * La semana de computadora (DESIGN_RULES §6): `fn` corre con el horario por semana y al final se regresa a «Ver el día»,
+ * porque la vista se guarda (`saveScheduleViewAction`) y las demás pruebas abren por día.
+ */
+async function conLaSemana(page: Page, fn: (semana: Locator) => Promise<void>) {
+  await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
+  try {
+    await fn(page.getByRole('region', { name: 'Las clases de la semana' }));
+  } finally {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['next-action'] !== undefined),
+      page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true }).click(),
+    ]);
+  }
+}
+
+/** Los anchos de la regla nueva en la app de la alumna (1024 a 1440), con los de en medio donde cambia el armazón. */
+const ANCHOS_SEMANA = [1024, 1100, 1200, 1215, 1280, 1366, 1440];
+
+/**
+ * Cada ícono que se ve en una celda de la semana (el de «Te espera», «En lista» y «Tuya», o el punto de «Último»): que
+ * no esté aplastado ni el texto cortado, y que de la orilla de la celda a lo primero (el ícono) y de lo último (el fin del
+ * texto) a la otra orilla haya al menos 3.5 px, más los 1.5 del contorno de «Te espera». «Tuya» no lleva la regla (su
+ * palomita cabe entera en todos los anchos; a 1024 con siete días le quedan 0.7 px): de ella solo se mira que no se
+ * aplaste ni se corte. Devuelve lo que no cumple.
+ */
+function iconosApretados(semana: Locator) {
+  return semana.evaluate((sec) => {
+    const mal: string[] = [];
+    for (const ic of sec.querySelectorAll<Element>('a > svg, span > svg, a > i, span > i')) {
+      if (ic.tagName === 'I' && ic.textContent) continue; // la etiqueta del día («HOY», «LUN»), no un punto
+      const celda = ic.parentElement!;
+      const q = celda.getBoundingClientRect();
+      const i = ic.getBoundingClientRect();
+      if (!i.width || getComputedStyle(ic).display === 'none') continue;
+      const txt = [...celda.children].find((x) => x.tagName === 'SPAN' && getComputedStyle(x).display !== 'none' && !x.classList.contains('sr-only'));
+      if (!txt) continue;
+      const r = document.createRange();
+      r.selectNodeContents(txt);
+      const t = r.getBoundingClientRect();
+      const lleno = ic.tagName === 'I' ? 5 : 14;
+      const borde = getComputedStyle(celda).boxShadow.includes('inset') ? 1.5 : 0;
+      const aire = Math.min(i.left - q.left, q.right - t.right) - borde;
+      const minimo = txt.textContent === 'Tuya' ? 0 : 3.5;
+      if (i.width < lleno - 0.1 || aire < minimo - 0.05) mal.push(`«${txt.textContent}» en ${q.width.toFixed(1)} px: ícono de ${i.width.toFixed(1)} de ${lleno}, ${aire.toFixed(1)} px de aire`);
+    }
+    return mal;
+  });
 }
 
 for (const [proyecto, ancho] of ANCHOS) {
@@ -56,6 +107,20 @@ for (const [proyecto, ancho] of ANCHOS) {
       // En celular la hoja es modal y lo de fuera queda oculto para el lector de pantalla: la marca se mira en computadora.
       if (esComputadora(page)) await expect(page.getByRole('link', { name: /estás en la lista de espera$/ }).filter({ visible: true }).first()).toBeVisible();
       await revisarAccesibilidad(page, SELECTOR_LISTA(page));
+    });
+
+    test('la semana de computadora: «En lista» y lo demás con ícono solo lo llevan si cabe con aire', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo la semana de computadora');
+      await visit(page, '/');
+      await conLaSemana(page, async (semana) => {
+        const celda = semana.locator(`a[href^="/clase/${casos(ancho).anotada}"]`);
+        await expect(celda.locator('svg')).toBeVisible();
+        for (const width of ANCHOS_SEMANA) {
+          await page.setViewportSize({ width, height: 900 });
+          await expect(celda.getByText('En lista')).toBeVisible();
+          expect(await iconosApretados(semana), `a ${width}`).toEqual([]);
+        }
+      });
     });
 
     test('desde el aviso para todas con la clase otra vez llena: «Ese lugar ya lo tomaron.»', async ({ page }, info) => {
@@ -138,6 +203,27 @@ for (const [proyecto, ancho] of ANCHOS) {
       await expect(main.getByText('Lista de espera')).toHaveCount(0);
       await expect(verlo(page)).toHaveCount(0);
       await expect(ventana(page)).toHaveCount(0);
+    });
+
+    // DESIGN_RULES §6 (decisión del 2026-12-05): en la semana de computadora el ícono de «Te espera» sale solo si cabe con
+    // aire en la celda. La semana de prueba trae siete días: la celda mide 83.7 px a 1440 (ícono y letra) y 63.1 a 1280
+    // (solo la letra, que sigue a 13 px).
+    test('la semana de computadora: «Te espera» con su ícono a 1440 y solo la letra a 1280', async ({ page }, info) => {
+      test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo la semana de computadora');
+      await visit(page, '/');
+      for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
+      await conLaSemana(page, async (semana) => {
+        const celda = semana.locator(`a[href^="/clase/${casos(ancho).oferta}"]`);
+        await expect(celda.locator('svg')).toBeVisible();
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await expect(celda.locator('svg')).toBeHidden();
+        await expect(celda.getByText('Te espera')).toBeVisible();
+        await expect(celda.getByText('Te espera')).toHaveCSS('font-size', '13px');
+        for (const width of ANCHOS_SEMANA) {
+          await page.setViewportSize({ width, height: 900 });
+          expect(await iconosApretados(semana), `a ${width}`).toEqual([]);
+        }
+      });
     });
 
     test('«No lo quiero» en la clase la saca de la lista y regresa al horario', async ({ page }, info) => {

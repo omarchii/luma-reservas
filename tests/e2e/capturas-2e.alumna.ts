@@ -123,6 +123,16 @@ async function detenerAcciones(page: Page) {
   };
 }
 
+/** Solo computadora: la misma pantalla a 1024 y a 1440 (`2e-<nombre>-1024.png`), y de vuelta a 1280. */
+async function fotoEnAnchos(page: Page, nombre: string) {
+  if (!esComputadora(page)) return;
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await foto(page, `${nombre}-${width}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
+
 /** Por semana, en la página donde está esa clase. */
 async function irALaSemanaDe(page: Page, classId: string) {
   await page.getByRole('button', { name: 'Ver la semana' }).filter({ visible: true }).click();
@@ -236,6 +246,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       await foto(page, 'horario-dia-oferta');
       await irALaSemanaDe(page, c.oferta);
       await foto(page, 'horario-semana-oferta');
+      // DESIGN_RULES §6: también a 1024 y 1440, donde el ícono de «Te espera» entra o sale según el ancho de la celda.
+      await fotoEnAnchos(page, 'horario-semana-oferta');
       await fotoAlPasar(page, /tu lugar te espera$/, 'semana-te-espera-al-pasar');
       await volverAlDia(page);
 

@@ -13,7 +13,7 @@ import type { Semana, SemanaCol } from './semanas';
 
 /** La primera columna es de las horas: 30 px en celular y 64 en computadora; luego un día por columna. */
 const COLS = 'grid items-center gap-1.5 [grid-template-columns:30px_repeat(var(--n),minmax(0,1fr))] lg:gap-2 lg:[grid-template-columns:64px_repeat(var(--n),minmax(0,1fr))]';
-const CELDA = 'flex h-11 flex-col items-center justify-center gap-[3px] rounded-[12px] font-heading text-base leading-none lg:flex-row lg:gap-1.5 lg:font-sans lg:text-[13px] lg:whitespace-nowrap';
+const CELDA = '@container flex h-11 flex-col items-center justify-center gap-[3px] rounded-[12px] font-heading text-base leading-none lg:flex-row lg:gap-1.5 lg:font-sans lg:text-[13px] lg:whitespace-nowrap';
 
 function HoraCelda({ time }: { time: string }) {
   const [h, m] = time.split(':').map(Number);
@@ -29,6 +29,22 @@ function HoraCelda({ time }: { time: string }) {
     </span>
   );
 }
+
+/*
+ * DESIGN_RULES §6 (decisión del 2026-12-05): en computadora el ícono de una celda solo sale si cabe con aire; si no,
+ * queda la letra sola, que no baja de 13 px. Se decide por el ancho de la celda (`@container`), que cambia con 6 o 7 días
+ * y con el armazón: 83.7 px a 1440 con siete días, 63.1 a 1280, 48.9 a 1024. El umbral es lo que mide la letra a 13 px
+ * en esta app (Outfit 500) más la separación, el ícono y al menos 3.5 px de aire de cada lado (más el contorno de 1.5):
+ * - «Te espera»: 55.6 + 3 + 14 + 2 × (1.5 + 3.5) = 82.6 → 83 px. Sale a 1440 (83.7 con siete días, 99 con seis); a 1366
+ *   (75.4) y menos, solo la letra.
+ * - «En lista»: 41.4 + 6 + 14 + 2 × 3.5 = 68.4 → 69 px. Sale a 1366 y 1440; a 1280 (63.1 con siete días) y menos, no.
+ * - «Último» con su punto: 38.5 + 6 + 5 + 2 × 3.5 = 56.5 → 57 px. Sale desde 1100 (59.7) y a 1280 y más; a 1024, 1200 y
+ *   1215 (48.9 a 53.9), solo la letra.
+ * «Tuya» no cambia: su palomita cabe entera en todos (lo más justo, 0.7 px de aire a 1024 con siete días).
+ */
+const ICONO_TE_ESPERA = 'lg:hidden lg:@min-[83px]:block';
+const ICONO_EN_LISTA = 'lg:hidden lg:@min-[69px]:block';
+const PUNTO_ULTIMO = 'lg:hidden lg:@min-[57px]:block';
 
 /** La coach de ese turno ese día. Con dos (lectura 8): sus caritas juntas, y «Dos» en celular o sus nombres en computadora. */
 function CoachCelda({ coaches, dimmed }: { coaches: CoachView[]; dimmed: boolean }) {
@@ -120,7 +136,11 @@ function Celda({
           selected && !of && 'lg:bg-(--a-card) lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
         )}
       >
-        {of ? <Ticket aria-hidden className="size-4 lg:size-3.5 lg:stroke-2" strokeWidth={1.6} /> : en ? <Users aria-hidden className="size-4 lg:size-3.5 lg:stroke-2" strokeWidth={1.6} /> : null}
+        {of ? (
+          <Ticket aria-hidden className={cn('size-4 shrink-0 lg:size-3.5 lg:stroke-2', ICONO_TE_ESPERA)} strokeWidth={1.6} />
+        ) : en ? (
+          <Users aria-hidden className={cn('size-4 shrink-0 lg:size-3.5 lg:stroke-2', ICONO_EN_LISTA)} strokeWidth={1.6} />
+        ) : null}
         {of || en ? null : (
           <span aria-hidden className="lg:hidden">
             –
@@ -147,7 +167,7 @@ function Celda({
         <span aria-hidden className="lg:hidden">
           {c.free}
         </span>
-        {c.state === 'ultimo' ? <i aria-hidden className="size-[5px] rounded-full bg-em" /> : null}
+        {c.state === 'ultimo' ? <i aria-hidden className={cn('size-[5px] shrink-0 rounded-full bg-em', PUNTO_ULTIMO)} /> : null}
         <span aria-hidden className="hidden lg:inline">
           {c.state === 'ultimo' ? 'Último' : `${c.free} lugares`}
         </span>
