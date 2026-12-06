@@ -13,6 +13,8 @@ const OFFLINE = '/sin-conexion';
 // La letra de los títulos de «Sin conexión»: se guarda junto con la página, porque sin red no se puede pedir.
 const FONT = '${OFFLINE_FONT}';
 const ICON = '/reservas/icono-192.png';
+// El ícono chico de la barra de Android: la Ü sola, transparente (scripts/hacer-badge.ts). iPhone y computadora no lo usan.
+const BADGE = '/reservas/aviso-badge.png';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -59,7 +61,7 @@ self.addEventListener('push', (event) => {
   } catch (e) {
     data = {};
   }
-  const options = { body: data.body || '', icon: ICON, badge: ICON, lang: 'es-MX', data: { href: data.href || '/' } };
+  const options = { body: data.body || '', icon: ICON, badge: BADGE, lang: 'es-MX', data: { href: data.href || '/' } };
   if (data.tag) {
     // La misma etiqueta reemplaza al aviso anterior («Se acabó el tiempo» al «Se liberó tu lugar») y vuelve a sonar.
     options.tag = data.tag;

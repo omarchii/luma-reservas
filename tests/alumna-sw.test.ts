@@ -197,10 +197,16 @@ describe('el aviso que llega (push)', () => {
     expect(sw.shown).toEqual([
       {
         title: 'Tu clase es hoy',
-        options: { body: '6:00 PM con Gaby', icon: '/reservas/icono-192.png', badge: '/reservas/icono-192.png', lang: 'es-MX', data: { href: '/mis-clases' }, tag: 'abc', renotify: true },
+        options: { body: '6:00 PM con Gaby', icon: '/reservas/icono-192.png', badge: '/reservas/aviso-badge.png', lang: 'es-MX', data: { href: '/mis-clases' }, tag: 'abc', renotify: true },
       },
     ]);
     expect(sw.badges).toEqual([3]);
+  });
+
+  it('el ícono del aviso existe: PNG de 96 × 96 con transparencia', async () => {
+    const sharp = (await import('sharp')).default;
+    const meta = await sharp('public/reservas/aviso-badge.png').metadata();
+    expect([meta.format, meta.width, meta.height, meta.hasAlpha]).toEqual(['png', 96, 96, true]);
   });
 
   it('sin avisos sin leer, quita el número', async () => {

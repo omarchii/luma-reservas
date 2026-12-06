@@ -447,6 +447,59 @@
   }
 }
 
+/* El esqueleto de la bandeja (`.f2-sk` y `f2-late` de mas-2f.css): late de .45 a 1 en 1.2 s; quieto si se pide menos movimiento. */
+.a-sk {
+  display: block;
+  flex: none;
+  background: rgb(44 44 44 / 0.09);
+  animation: a-late 1.2s ease-in-out infinite alternate;
+}
+@keyframes a-late {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-sk {
+    animation: none;
+  }
+}
+
+/* La bandeja de la campana crece desde ella (`l-crece` de mas-comp.css y `.av-panel.de-fila` de mas-comp2.css). */
+.a-campana-crece {
+  transform-origin: calc(100% - 22px) -20px;
+  animation: a-campana-crece 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes a-campana-crece {
+  from {
+    transform: scale(0.25);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-campana-crece {
+    animation: none;
+  }
+}
+
+/* Tus avisos en celular crece desde la ✕, donde estaba la campana (`.entra .ln.av-crece .avc-p` de mas-comp.css: `l-crece`,
+   .5 s). El dibujo pone el origen en `calc(100% - 46px) -30px` de su `.pag` (24 px a los lados, la campana en la
+   cabecera); aquí el bloque empieza 44 px abajo del centro de la ✕ y termina 20 px a su derecha. La cabecera no crece.
+   `backwards`, como `.a-pagina`: al terminar no queda `transform` (lo `fixed` de dentro no se descoloca). */
+@media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  .a-avisos-crece {
+    transform-origin: calc(100% - 20px) -44px;
+    animation: a-campana-crece 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+}
+
 /*
  * El 2d (tareas 15 y 16): el número que sube contando (sin JS), el sello que se estampa, las barras de Mes a mes
  * y el texto de la meta lograda. Con «reducir movimiento» todo sale quieto en su valor final.

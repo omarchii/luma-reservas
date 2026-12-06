@@ -113,6 +113,31 @@ describe('los interruptores y la bandeja', () => {
     expect(await acciones.markNoticeReadAction(a.id)).toEqual({ ok: true, data: undefined });
     expect(await acciones.markAllNoticesReadAction()).toEqual({ ok: true, data: 1 });
   });
+
+  it('abrir la bandeja la trae con sus nuevos y, si la está viendo, los deja vistos', async () => {
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'meta', title: 'Uno', href: '/', dedupeKey: 'meta:1' });
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'meta', title: 'Dos', href: '/', dedupeKey: 'meta:10' });
+    expect(await acciones.avisosNuevosAction()).toEqual({ ok: true, data: 2 });
+    const r = await acciones.abrirAvisosAction({ marcar: true });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.nuevos).toBe(2);
+    expect(r.data.items.map((i) => i.read)).toEqual([false, false]);
+    expect(await acciones.avisosNuevosAction()).toEqual({ ok: true, data: 0 });
+  });
+
+  it('sin «marcar: true» (o con algo que no es booleano) solo la trae', async () => {
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'meta', title: 'Uno', href: '/', dedupeKey: 'meta:1' });
+    expect(await acciones.abrirAvisosAction({ marcar: 'sí' })).toMatchObject({ ok: true, data: { nuevos: 1 } });
+    expect(await acciones.abrirAvisosAction(null)).toMatchObject({ ok: true, data: { nuevos: 1 } });
+    expect(await acciones.avisosNuevosAction()).toEqual({ ok: true, data: 1 });
+  });
+
+  it('sin sesión, el error de sesión', async () => {
+    state.alumna = null;
+    expect(await acciones.abrirAvisosAction({ marcar: true })).toEqual({ ok: false, message: 'Tu sesión se cerró. Entra de nuevo.' });
+    expect(await acciones.avisosNuevosAction()).toEqual({ ok: false, message: 'Tu sesión se cerró. Entra de nuevo.' });
+  });
 });
 
 describe('la llave pública', () => {

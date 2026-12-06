@@ -23,6 +23,8 @@ for (const [proyecto, ancho] of ANCHOS) {
       const d = datos();
       await visit(page, '/congelar');
       await expect(page.getByRole('heading', { level: 1, name: 'Congela tu paquete' })).toBeVisible();
+      // La campana, una sola a la vista con el formulario (la de celular en la cabecera; la de computadora sola, arriba a la derecha).
+      await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(1);
       await expect(page.getByText(/^Te quedan 7 clases · vence el /).filter({ visible: true })).toBeVisible();
       await expect(enviar(page)).toBeDisabled();
       await expect(page.getByText('Elige un motivo', { exact: true })).toBeVisible();
@@ -83,11 +85,20 @@ for (const [proyecto, ancho] of ANCHOS) {
       suAncho(info.project.name);
       const d = datos();
       await visit(page, '/congelar');
+      // Computadora: la campana sola en la orilla derecha de la página, fuera de los 920 px del título (`.pc-top`), y no
+      // brinca al mandar la solicitud.
+      const campana = page.getByRole('button', { name: /^Tus avisos/ });
+      const antes = esComputadora(page) ? await campana.boundingBox() : null;
+      if (antes) {
+        const titulo = await page.getByRole('heading', { level: 1, name: 'Congela tu paquete' }).boundingBox();
+        expect(antes.x).toBeGreaterThanOrEqual(titulo!.x + 920);
+      }
       await page.getByRole('radio', { name: 'Viaje' }).check({ force: true });
       await dia(page, d.desde).click();
       await dia(page, d.hasta).click();
       await enviar(page).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Solicitud enviada.' })).toBeVisible();
+      if (antes) expect(await campana.boundingBox()).toEqual(antes);
       await expect(page.getByText('Viaje', { exact: true })).toBeVisible();
       await expect(page.getByText(/^Del /)).toBeVisible();
       await expect(page.getByText(/^Tu paquete vencería el /)).toBeVisible();

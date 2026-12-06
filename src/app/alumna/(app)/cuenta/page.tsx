@@ -1,8 +1,9 @@
 import { ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
+import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { ET } from '@/components/alumna/et';
-import { Marca } from '@/components/alumna/marca';
 import { PaqueteFichas } from '@/components/alumna/cuenta/fichas';
 import { MosaicoMenu } from '@/components/alumna/cuenta/mosaico';
 import { TarjetaCelular } from '@/components/alumna/cuenta/tarjeta-celular';
@@ -51,11 +52,15 @@ export default async function CuentaPage() {
 
   return (
     <AppColumns>
-      <Marca className="lg:hidden" />
-      {/* En celular el título es el nombre de abajo: el h1 queda solo para el lector de pantalla. */}
-      <header className="contents lg:flex lg:flex-col lg:gap-1.5">
-        <p className={cn(ET, 'hidden lg:block')}>Hola, {alumna.name}</p>
-        <h1 className="sr-only font-heading leading-[1.1] tracking-[-0.025em] lg:not-sr-only lg:text-[40px]">Tu cuenta</h1>
+      <CabeceraCel />
+      {/* En celular el título es el nombre de abajo: el h1 queda solo para el lector de pantalla. En computadora, el
+          renglón del título con la campana al final (`ponCamp` del diseño). */}
+      <header className="contents lg:flex lg:flex-row lg:items-end lg:justify-between lg:gap-4">
+        <div className="contents lg:flex lg:flex-col lg:gap-1.5">
+          <p className={cn(ET, 'hidden lg:block')}>Hola, {alumna.name}</p>
+          <h1 className="sr-only font-heading leading-[1.1] tracking-[-0.025em] lg:not-sr-only lg:text-[40px]">Tu cuenta</h1>
+        </div>
+        <CampanaPc />
       </header>
 
       {/* Todo lo de abajo va junto: 22 px entre partes en celular (26 hasta «Cerrar sesión») y 16 en computadora. */}

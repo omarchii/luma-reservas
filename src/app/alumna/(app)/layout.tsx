@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { AvisosProvider } from '@/components/alumna/avisos/avisos-contexto';
 import { PushSync } from '@/components/alumna/avisos/push-sync';
 import { MetaLograda } from '@/components/alumna/camino/meta-lograda';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
@@ -19,7 +20,8 @@ import { pushPublicKey } from '@/lib/avisos/vapid';
 /**
  * Las pantallas de la app, dentro del armazón. Sin cuenta no hay armazón: cada página decide (el horario sin cuenta
  * o mandar a Entrar). Con cuenta y un paso pendiente de la primera vez, primero ese paso.
- * Aquí se pasan los huecos del armazón: `pass` (el saldo, 2c) y `bell` (la campana, 2e).
+ * Aquí se pasa el hueco del armazón `pass` (el saldo, 2c). La campana no va por un hueco: cada página la pone en su
+ * cabecera, y el número de nuevos lo comparte `AvisosProvider` (2e).
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const alumna = await getAlumna();
@@ -42,10 +44,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <RefreshAlumnaSession />
       {/* Pone al día este aparato para los avisos de la app y el número del ícono (2e). */}
       <PushSync publicKey={pushPublicKey()} unread={unread} />
-      <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
-        {children}
-        {meta ? <MetaLograda key={meta.n} meta={meta} coach={metaCoach} /> : null}
-      </AlumnaShell>
+      <AvisosProvider unread={unread}>
+        <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
+          {children}
+          {meta ? <MetaLograda key={meta.n} meta={meta} coach={metaCoach} /> : null}
+        </AlumnaShell>
+      </AvisosProvider>
     </>
   );
 }

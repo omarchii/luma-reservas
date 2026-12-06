@@ -5,9 +5,10 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useAvisoAlVolver } from '@/components/alumna/aviso-al-volver';
 import { AvisoListo, type Aviso } from '@/components/alumna/aviso-listo';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
+import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { ET } from '@/components/alumna/et';
-import { Marca } from '@/components/alumna/marca';
 import { AppColumns } from '@/components/alumna/shell';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { MiClase, MisClases } from '@/lib/alumna/mis-clases';
@@ -75,7 +76,7 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
           </>
         }
       >
-        <Marca className="lg:hidden" />
+        <CabeceraCel />
         {/* Computadora: `.pc-tit`, el renglón chico, el título y «Reservar otra clase» abajo a la derecha. En celular el
             título solo es para el lector de pantalla (como el dibujo) y no ocupa lugar en la columna. */}
         <header className="contents lg:flex lg:items-end lg:justify-between lg:gap-4">
@@ -83,11 +84,16 @@ export function MisClasesVista({ mis, coaches, today, tuClase, quitar, cancelar 
             <p className={cn(ET, 'hidden lg:block')}>Tus reservas y tu paquete</p>
             <h1 className="sr-only font-heading text-[40px] leading-[1.1] tracking-[-0.025em] lg:not-sr-only">Mis clases</h1>
           </div>
-          {reservar ? (
-            <Link href="/" className={cn(aButton({ size: 'sm' }), 'hidden lg:inline-flex')}>
-              Reservar otra clase
-            </Link>
-          ) : null}
+          {/* «Reservar otra clase» y la campana al final (`ponCamp` del diseño), 16 px entre los dos. Solo en computadora:
+              en celular este `header` no ocupa lugar. */}
+          <div className="hidden lg:flex lg:items-end lg:gap-4">
+            {reservar ? (
+              <Link href="/" className={aButton({ size: 'sm' })}>
+                Reservar otra clase
+              </Link>
+            ) : null}
+            <CampanaPc />
+          </div>
         </header>
 
         {/* Celular (`.mis-g`): 16 px entre tarjetas. */}

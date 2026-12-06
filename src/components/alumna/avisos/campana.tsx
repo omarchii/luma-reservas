@@ -1,0 +1,202 @@
+'use client';
+
+import { Bell, X } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
+import { Bandeja } from '@/components/alumna/avisos/bandeja';
+import { aTextLink } from '@/components/alumna/text-link';
+import { cuantosNuevos } from '@/lib/avisos/bandeja-vista';
+import { cn } from '@/lib/utils';
+
+/** `.camp`: 44 px, blanca con la sombra de tarjeta. */
+const REDONDA = 'relative grid size-11 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow) outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none';
+
+/** El punto de nuevos (`.camp .nb.pt`): 8 px en tierra, con un aro del color de la campana. */
+function Punto() {
+  return <i aria-hidden className="absolute top-[7px] right-2 size-2 rounded-full bg-em shadow-[0_0_0_2px_var(--a-card)]" />;
+}
+
+const nombre = (n: number) => (n ? `Tus avisos, ${cuantosNuevos(n)}` : 'Tus avisos');
+
+/** La ✕ de Tus avisos regresa solo si se llegó desde la campana (dentro de LÜMA); si no, a Reservar. */
+const DESDE_CAMPANA = 'luma-avisos-desde-campana';
+
+/**
+ * `sessionStorage` puede fallar (Safari privado viejo, almacenamiento bloqueado): entonces la ✕ lleva a Reservar y Tus
+ * avisos no crece. `ver` la mira sin borrarla; `leer` la borra.
+ */
+function marca(accion: 'poner' | 'ver' | 'leer'): boolean {
+  try {
+    if (accion === 'poner') {
+      sessionStorage.setItem(DESDE_CAMPANA, '1');
+      return true;
+    }
+    const hay = sessionStorage.getItem(DESDE_CAMPANA) === '1';
+    if (hay && accion === 'leer') sessionStorage.removeItem(DESDE_CAMPANA);
+    return hay;
+  } catch {
+    return false;
+  }
+}
+
+const sinCambios = () => () => {};
+
+/**
+ * Celular: si se llegó a Tus avisos tocando la campana (entonces crece desde la ✕, `.av-crece` del dibujo). Se decide
+ * al montar, antes de pintar, y no cambia. Solo mira la marca: la borra `CerrarAvisos` en su efecto, después de
+ * pintar, así que el doble montaje del modo estricto la encuentra las dos veces. Al hidratar (entrada directa o
+ * recarga) siempre es `false`, igual que en el servidor: ahí no hubo campana, y si quedó una marca vieja no se
+ * descuadra la hidratación ni crece tarde.
+ */
+export function useDesdeCampana(): boolean {
+  const enCliente = useSyncExternalStore(sinCambios, () => true, () => false);
+  const [desde] = useState(() => enCliente && marca('ver'));
+  return desde;
+}
+
+/** Celular: la campana de la cabecera lleva a Tus avisos (la bandeja crece desde ella). */
+export function CampanaCel() {
+  const { unread } = useAvisos();
+  return (
+    <Link href="/avisos" aria-label={nombre(unread)} onClick={() => marca('poner')} className={REDONDA}>
+      <Bell aria-hidden className="size-5" strokeWidth={1.6} />
+      {unread ? <Punto /> : null}
+    </Link>
+  );
+}
+
+/**
+ * Celular, en Tus avisos: la ✕ en el lugar de la campana, que regresa a donde estaba **dentro de LÜMA**. `history.length`
+ * no sirve: cuenta lo de toda la pestaña, y si llegó desde su correo la sacaría de la app. Se lee la marca de
+ * `CampanaCel` una vez y se borra (el `if` aguanta el doble efecto del modo estricto).
+ */
+export function CerrarAvisos() {
+  const router = useRouter();
+  const desdeCampana = useRef(false);
+  useEffect(() => {
+    if (marca('leer')) desdeCampana.current = true;
+  }, []);
+  // `circ camp-x`: carbón de 40 px con la ✕ marfil de 16; al pasar el cursor o al tocarla, tierra (`.fxc button.circ`).
+  // Se ve de 40 y se toca en 44 (el `after`, 2 px más por lado).
+  return (
+    <button
+      type="button"
+      aria-label="Cerrar tus avisos"
+      onClick={() => (desdeCampana.current ? router.back() : router.push('/'))}
+      className="relative grid size-10 shrink-0 place-items-center rounded-full bg-ink text-background transition-colors duration-300 after:absolute after:-inset-0.5 after:rounded-full after:content-[''] hover:bg-em-photo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:bg-em-photo motion-reduce:transition-none"
+    >
+      <X aria-hidden className="size-4" strokeWidth={2} />
+    </button>
+  );
+}
+
+/**
+ * Computadora: al final del renglón del título; abre la bandeja sin cambiar de página (`campB` y `panelAv` del diseño,
+ * `.av-panel.de-fila`). Se cierra con la ✕, con Escape (el foco vuelve a la campana) y al tocar fuera.
+ */
+export function CampanaPc({ className }: { className?: string }) {
+  const { unread } = useAvisos();
+  const [abierta, setAbierta] = useState(false);
+  const [nuevos, setNuevos] = useState(0);
+  // Cerrada, el número de la campana; abierta, el del panel (arranca con el de la campana y toma el de la respuesta).
+  const n = abierta ? nuevos : unread;
+  const panelId = useId();
+  const caja = useRef<HTMLDivElement>(null);
+  const boton = useRef<HTMLButtonElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+
+  // Al abrir, el foco va al título del panel: el lector dice dónde está y Tab sigue por la bandeja.
+  useEffect(() => {
+    if (abierta) titulo.current?.focus();
+  }, [abierta]);
+
+  useEffect(() => {
+    if (!abierta) return;
+    const fuera = (e: PointerEvent) => {
+      if (!caja.current?.contains(e.target as Node)) setAbierta(false);
+    };
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAbierta(false);
+        boton.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', fuera);
+    document.addEventListener('keydown', tecla);
+    return () => {
+      document.removeEventListener('pointerdown', fuera);
+      document.removeEventListener('keydown', tecla);
+    };
+  }, [abierta]);
+
+  return (
+    <div ref={caja} className={cn('relative hidden lg:block', className)}>
+      <button
+        ref={boton}
+        type="button"
+        aria-label={nombre(n)}
+        aria-expanded={abierta}
+        aria-controls={abierta ? panelId : undefined}
+        onClick={() => {
+          // «N nuevos» sale desde el primer momento con el número de la campana y luego toma el de la respuesta: así el
+          // título no brinca (hallazgo 21 de la revisión del plan).
+          if (!abierta) setNuevos(unread);
+          setAbierta((a) => !a);
+        }}
+        className={cn(REDONDA, abierta ? 'bg-ink text-background' : 'hover:bg-(--a-sand)')}
+      >
+        <Bell aria-hidden className="size-5" strokeWidth={1.6} />
+        {/* Abierta, el punto y el nombre siguen mientras el panel diga «N nuevos» (`campB` con `.on`); al cerrarla ya no hay nuevos. */}
+        {n ? <Punto /> : null}
+      </button>
+      {abierta ? (
+        <section
+          id={panelId}
+          role="dialog"
+          aria-label="Tus avisos"
+          // Tocar un aviso o una liga de adentro cierra el panel: si lleva a la página donde ya está, igual se nota.
+          onClick={(e) => {
+            if ((e.target as Element).closest('a')) setAbierta(false);
+          }}
+          className="a-campana-crece absolute top-[calc(100%+12px)] right-0 z-30 flex max-h-[calc(100dvh-150px)] w-[400px] flex-col overflow-hidden rounded-[24px] bg-(--a-card) text-left shadow-[0_24px_80px_rgb(44_44_44/0.22),0_0_0_1px_rgb(44_44_44/0.06)]"
+        >
+          {/* `.avp-c`: «Tus avisos» (`t3`, 20 px), «N nuevos» abajo y la ✕ (`.circ.s`: carbón de 36 px). */}
+          <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-1">
+            <div className="flex flex-col gap-0.5">
+              <h2 ref={titulo} tabIndex={-1} className="font-heading text-xl leading-6 outline-none">
+                Tus avisos
+              </h2>
+              {nuevos ? (
+                <span className="text-sm leading-[1.45] text-(--a-txt2)">{cuantosNuevos(nuevos)}</span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              aria-label="Cerrar tus avisos"
+              onClick={() => {
+                setAbierta(false);
+                boton.current?.focus();
+              }}
+              className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-background transition-colors duration-300 hover:bg-em-photo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:bg-em-photo motion-reduce:transition-none"
+            >
+              <X aria-hidden className="size-4" />
+            </button>
+          </div>
+          {/* `.avp-l`: 20 px a los lados y 4 abajo; se desliza si no cabe. */}
+          <div className="flex min-h-0 flex-col overflow-y-auto px-5 pb-1">
+            <Bandeja marcar corto onNuevos={setNuevos} />
+          </div>
+          {/* `.avp-p`: la línea fina y la liga con la campana de 18 px. */}
+          <div className="border-t border-(--a-hair) px-5 pt-1 pb-2">
+            <Link href="/cuenta/avisos" className={cn(aTextLink, '[&_svg]:size-[18px]')}>
+              <Bell aria-hidden strokeWidth={1.5} />
+              <span>Elegir qué me avisan</span>
+            </Link>
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}

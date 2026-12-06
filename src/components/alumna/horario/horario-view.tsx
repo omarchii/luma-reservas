@@ -4,6 +4,7 @@ import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { saveScheduleViewAction } from '@/app/alumna/_acciones/horario';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { DIAS, MESES } from '@/lib/alumna/fechas';
@@ -99,13 +100,16 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
     const mes = `${MESES[m - 1].charAt(0).toUpperCase()}${MESES[m - 1].slice(1)} ${y}`;
     return (
       <div className="flex flex-col gap-3">
-        <div className="flex min-w-0 flex-col gap-2">
-          {/* También en computadora: sin clases no hay rango («4 – 10 DIC»), pero el renglón se queda y el título no brinca. */}
-          <p className={ET}>{mes}</p>
-          <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">
-            <span className="lg:hidden">{`Hoy, ${DIAS[weekdayOf(horario.today)]} ${d}`}</span>
-            <span className="hidden lg:inline">Horario</span>
-          </H>
+        <div className="flex items-end justify-between gap-3 lg:gap-4">
+          <div className="flex min-w-0 flex-col gap-2">
+            {/* También en computadora: sin clases no hay rango («4 – 10 DIC»), pero el renglón se queda y el título no brinca. */}
+            <p className={ET}>{mes}</p>
+            <H className="font-heading text-[27px] leading-[1.1] tracking-[-0.025em]">
+              <span className="lg:hidden">{`Hoy, ${DIAS[weekdayOf(horario.today)]} ${d}`}</span>
+              <span className="hidden lg:inline">Horario</span>
+            </H>
+          </div>
+          {cuenta ? <CampanaPc /> : null}
         </div>
         <div className="flex flex-col items-center gap-3 px-3 pt-10 pb-2 text-center">
           <span aria-hidden className="grid size-11 place-items-center rounded-full bg-(--a-card)">
@@ -154,6 +158,8 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
         <div className={cn('flex shrink-0 items-center gap-3', level === 2 && 'lg:gap-5')}>
           <CoachCaritas coaches={horario.coaches} />
           <ViewToggle value={v} onChange={cambiar} />
+          {/* La campana al final, después de «Por día / Semana» (`ponCamp` del diseño). Sin cuenta no hay avisos. */}
+          {cuenta ? <CampanaPc /> : null}
         </div>
       </div>
     );

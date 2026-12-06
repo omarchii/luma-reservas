@@ -5,9 +5,9 @@ import { errorSummary } from '@/lib/alumna/safe-log';
 import { getAlumna } from '@/lib/alumna/session';
 import type { Alumna } from '@/lib/alumna/student';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure } from '@/lib/errors';
-import { GENERIC_ERROR } from '@/lib/messages';
+import { GENERIC_ERROR, SESSION_CLOSED } from '@/lib/messages';
 
-export const SESSION_CLOSED = 'Tu sesión se cerró. Entra de nuevo.';
+export { SESSION_CLOSED };
 
 type Options = {
   /** También para una alumna que aún no completa sus datos (la acción que los guarda). */

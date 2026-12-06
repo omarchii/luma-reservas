@@ -1,0 +1,125 @@
+import { expect, test } from '@playwright/test';
+import { ANCHOS, revisarAccesibilidad, sesionAvisos, visit } from './alumna-helpers';
+
+// Cada ancho con su alumna (scripts/e2e-prepare.ts): abrir la bandeja deja vistos sus avisos, así que las pruebas no
+// dependen del orden ni del otro proyecto.
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`la campana (${ancho})`, () => {
+    test.use({ storageState: sesionAvisos('campana', ancho) });
+    test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
+
+    test('está en las pestañas y en las hijas de Mis clases, y dice cuántos nuevos hay', async ({ page }) => {
+      // Las hijas: Tu camino, Todas mis clases y Congelar (la llevan en los dos anchos, como el dibujo).
+      for (const ruta of ['/', '/mis-clases', '/paquetes', '/cuenta', '/mis-clases/camino', '/mis-clases/camino/lista', '/congelar']) {
+        await visit(page, ruta);
+        // Una sola a la vista, sin importar el rol: así una del otro ancho visible por error también se nota.
+        await expect(page.locator('[aria-label^="Tus avisos"]').filter({ visible: true })).toHaveCount(1);
+        const campana = page.getByRole(ancho === 'compu' ? 'button' : 'link', { name: /^Tus avisos/ }).filter({ visible: true });
+        await expect(campana).toHaveCount(1);
+        await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');
+      }
+    });
+
+    if (ancho === 'compu') {
+      test('abre la bandeja ahí mismo y la deja vista', async ({ page }) => {
+        await visit(page, '/paquetes');
+        // El nombre cambia al abrirla (ya no hay nuevos): se busca por el principio y el número se revisa aparte.
+        const campana = page.getByRole('button', { name: /^Tus avisos/ });
+        await expect(campana).toHaveAccessibleName('Tus avisos, 2 nuevos');
+        await campana.click();
+        const panel = page.getByRole('dialog', { name: 'Tus avisos' });
+        await expect(panel.getByText('Aceptamos tu pausa')).toBeVisible();
+        await expect(panel.getByText('2 nuevos')).toBeVisible();
+        await expect(panel.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
+        await expect(page).toHaveURL(/\/paquetes$/);
+        await revisarAccesibilidad(page);
+        await page.keyboard.press('Escape');
+        await expect(panel).toHaveCount(0);
+        await expect(campana).toBeFocused();
+        await expect(campana).toHaveAccessibleName('Tus avisos');
+        await campana.click();
+        await expect(panel.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
+        await expect(panel.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
+        // Un aviso que lleva a la página donde ya está (/paquetes) igual cierra el panel.
+        await panel.getByRole('link', { name: /Aceptamos tu pausa/ }).click();
+        await expect(panel).toHaveCount(0);
+        await expect(page).toHaveURL(/\/paquetes$/);
+      });
+
+      test('si no se pudo cargar, «Reintentar»', async ({ page }) => {
+        await visit(page, '/');
+        await page.context().setOffline(true);
+        await page.getByRole('button', { name: /^Tus avisos/ }).click();
+        await expect(page.getByRole('alert').filter({ hasText: 'No pudimos cargar tus avisos.' })).toBeVisible();
+        await page.context().setOffline(false);
+        await page.getByRole('button', { name: 'Reintentar' }).click();
+        await expect(page.getByRole('dialog', { name: 'Tus avisos' }).getByRole('region').first()).toBeVisible();
+      });
+    }
+  });
+}
+
+// Tus avisos (tarea 18): la alumna `avisos-pagina-*`, no la de la campana (esa ya los dejó vistos).
+for (const [proyecto, ancho] of ANCHOS) {
+  test.describe(`Tus avisos (${ancho})`, () => {
+    test.use({ storageState: sesionAvisos('pagina', ancho) });
+    test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
+
+    test('lo nuevo arriba; al volver, ya lo viste; tocar uno abre su pantalla', async ({ page }) => {
+      await visit(page, '/avisos');
+      const main = page.getByRole('main');
+      await expect(main.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+      // «2 nuevos» está dos veces (celular y computadora, una escondida por ancho): solo la que se ve.
+      await expect(main.getByText('2 nuevos').filter({ visible: true })).toHaveCount(1);
+      await expect(main.getByRole('region', { name: 'Nuevos' }).getByRole('link')).toHaveCount(2);
+      if (ancho === 'cel') await expect(page.getByRole('button', { name: 'Cerrar tus avisos' })).toBeVisible();
+      await revisarAccesibilidad(page);
+      await visit(page, '/avisos');
+      await expect(main.getByRole('region', { name: 'Ya los viste' })).toBeVisible();
+      // En computadora la campana sigue al final del título; en celular, en su lugar está la ✕.
+      await expect(page.getByRole(ancho === 'compu' ? 'button' : 'link', { name: 'Tus avisos', exact: true }).filter({ visible: true })).toHaveCount(ancho === 'compu' ? 1 : 0);
+      await main.getByRole('link', { name: /Te quedan 2 clases/ }).click();
+      await expect(page).toHaveURL(/\/paquetes$/);
+    });
+  });
+
+  if (ancho === 'cel') {
+    // Con la alumna `avisos-elegir-cel`: no tiene avisos, así que abrir su bandeja no gasta nada (la de arriba se queda
+    // con sus dos nuevos aunque esta corra antes o se reintente) ni toca sus interruptores (la tarea 19 los usa).
+    test.describe(`Tus avisos, sus ligas (${ancho})`, () => {
+      test.use({ storageState: sesionAvisos('elegir', ancho) });
+      test.beforeEach(({}, info) => test.skip(info.project.name !== proyecto, 'Su cuenta es del otro ancho'));
+
+      test('«Elegir qué me avisan» lleva a elegir; la ✕ sin venir de la campana va a Reservar', async ({ page }) => {
+        await visit(page, '/avisos');
+        await expect(page.getByRole('link', { name: 'Elegir qué me avisan' })).toHaveAttribute('href', '/cuenta/avisos');
+        await page.getByRole('button', { name: 'Cerrar tus avisos' }).click();
+        await expect(page).toHaveURL(/\/$/);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      });
+
+      test('crece desde la ✕ solo si se llegó tocando la campana', async ({ page }) => {
+        const crece = page.locator('.a-avisos-crece');
+        // Desde la campana: crece (en `next dev` también con el doble montaje del modo estricto).
+        await visit(page, '/');
+        await page.getByRole('link', { name: /^Tus avisos/ }).click();
+        await expect(page).toHaveURL(/\/avisos$/);
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        await expect(crece).toHaveCount(1);
+        // Al volver con «atrás» desde otra página: entra quieta.
+        await page.getByRole('link', { name: 'Elegir qué me avisan' }).click();
+        await expect(page).toHaveURL(/\/cuenta\/avisos$/);
+        await page.goBack();
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        await expect(crece).toHaveCount(0);
+        // Al recargar y al entrar directo, tampoco.
+        await page.reload();
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        await expect(crece).toHaveCount(0);
+        await visit(page, '/avisos');
+        await expect(page.getByRole('heading', { level: 1, name: 'Tus avisos' })).toBeVisible();
+        await expect(crece).toHaveCount(0);
+      });
+    });
+  }
+}

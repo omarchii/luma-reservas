@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { CampanaPc } from '@/components/alumna/avisos/campana';
+import { CabeceraCel } from '@/components/alumna/cabecera-cel';
 import { ET } from '@/components/alumna/et';
-import { Marca } from '@/components/alumna/marca';
 import { TuPaqueteBoleto } from '@/components/alumna/paquetes/boleto';
 import { BuenoSaber } from '@/components/alumna/paquetes/bueno-saber';
 import { PaquetesElige } from '@/components/alumna/paquetes/elige';
@@ -54,10 +55,14 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
         </>
       }
     >
-      <Marca className="lg:hidden" />
-      <header className="hidden flex-col gap-1.5 lg:flex">
-        <p className={ET}>Sin contratos, sin permanencia</p>
-        <h1 className="font-heading text-[40px] leading-[1.1] tracking-[-0.025em]">Paquetes</h1>
+      <CabeceraCel />
+      {/* Computadora: el renglón del título, con la campana al final (`ponCamp` del diseño). */}
+      <header className="hidden lg:flex lg:items-end lg:justify-between lg:gap-4">
+        <div className="flex flex-col gap-1.5">
+          <p className={ET}>Sin contratos, sin permanencia</p>
+          <h1 className="font-heading text-[40px] leading-[1.1] tracking-[-0.025em]">Paquetes</h1>
+        </div>
+        <CampanaPc />
       </header>
       <h1 className="sr-only lg:hidden">Paquetes</h1>
       <section aria-label="Tu paquete" className="lg:hidden">
