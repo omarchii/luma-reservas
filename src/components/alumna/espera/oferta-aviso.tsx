@@ -58,17 +58,18 @@ export function recordarCerrada(o: OfertaVista) {
 /**
  * Al cerrar con la ✕ la ventana se va de golpe y el foco caería en la página entera. Si no se abrió otra ventana, va al
  * «Verlo» del renglón que deja esa oferta (en Reservar, también al llegar desde la clase) o, si no hay, al título de la
- * página.
+ * página. Con `directo` (se cerró sola y la oferta ya no existe: su renglón se va con la página que se vuelve a pedir),
+ * al título de una vez, sin buscar el «Verlo».
  */
-export function enfocarTrasCerrar(clave: string) {
+export function enfocarTrasCerrar(clave: string, { directo = false } = {}) {
   let intentos = 0;
   const buscar = () => {
     const activo = document.activeElement;
     if (document.querySelector('[role="dialog"]') || (activo && activo !== document.body)) return;
-    const verlo = document.querySelector<HTMLElement>(`[data-oferta="${CSS.escape(clave)}"] a`);
+    const verlo = directo ? null : document.querySelector<HTMLElement>(`[data-oferta="${CSS.escape(clave)}"] a`);
     if (verlo) return verlo.focus();
     // Hasta 2 s (si va de la clase al horario, llega con la otra página); después, el título.
-    if (++intentos < 40) return void setTimeout(buscar, 50);
+    if (!directo && ++intentos < 40) return void setTimeout(buscar, 50);
     const titulo = document.querySelector<HTMLElement>('main h1, main h2');
     if (!titulo) return;
     if (!titulo.hasAttribute('tabindex')) titulo.setAttribute('tabindex', '-1');
@@ -156,10 +157,11 @@ export function OfertaAviso({ ofertas, ahora }: { ofertas: OfertaVista[]; ahora:
         quitar(o);
         router.refresh();
       }}
-      onListo={() => {
-        // Se cerró sola (el reloj en cero con «Ya tomaste», o `tiempo` al tomar): el foco va a donde lo lleva la ✕.
+      onListo={(como) => {
         quitar(o);
-        enfocarTrasCerrar(claveOferta(o));
+        // «Anotarme otra vez» se va a la clase: la otra página pone su foco. Si se cerró sola y se queda (el reloj en cero
+        // con «Ya tomaste», o `tiempo` al tomar), la oferta ya no existe: el foco va directo al título.
+        if (!como?.navega) enfocarTrasCerrar(claveOferta(o), { directo: true });
       }}
       onYendo={() => setYendo(o)}
       onYaTomado={() => setFija({ como: 'ya_tomado', o })}

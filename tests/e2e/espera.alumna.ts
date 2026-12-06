@@ -251,20 +251,22 @@ for (const [proyecto, ancho] of ANCHOS) {
     });
 
     // DESIGN_RULES §6 (decisiones del 2026-12-05): en la semana de computadora el ícono de «Te espera» sale solo si cabe
-    // con 3 px de aire en la celda (umbral de 82 px). La semana de prueba siempre trae siete columnas (scripts/e2e-prepare.ts
-    // pone una clase en el domingo), el caso más justo: la celda mide 83.7 px a 1440 y también a 1425 (1440 en Windows con
-    // la barra de desplazamiento clásica), con ícono y letra; 63.1 a 1280, solo la letra, que sigue a 13 px. Con seis
-    // columnas la celda mide más (99 a 1440, 89.3 a 1366): el barrido de anchos lo cubre.
+    // con 3 px de aire en la celda (umbral de 82 px). La semana de prueba trae siete columnas (scripts/e2e-prepare.ts pone
+    // una clase el domingo que viene; con CAPTURAS no), el caso más justo: la celda mide 83.7 px a 1440 y también a 1425
+    // (1440 en Windows con la barra de desplazamiento clásica), con ícono y letra; 63.1 a 1280, solo la letra, que sigue a
+    // 13 px. Con seis columnas la celda mide más (99 a 1440, 89.3 a 1366): el barrido de anchos lo cubre.
     test('la semana de computadora: «Te espera» con su ícono a 1440 y solo la letra a 1280', async ({ page }, info) => {
       test.skip(info.project.name !== proyecto || ancho !== 'compu', 'Solo la semana de computadora');
       await visit(page, '/');
       for (let i = 0; i < 2; i++) await ventana(page).getByRole('button', { name: 'Cerrar y decidir después' }).click();
       await conLaSemana(page, async (semana) => {
         const celda = semana.locator(`a[href^="/clase/${casos(ancho).oferta}"]`);
-        // Las siete columnas: un día por <b> en la cabecera.
-        await expect(semana.locator('b')).toHaveCount(7);
         await expect(celda.locator('svg')).toBeVisible();
-        expect((await celda.boundingBox())!.width).toBeCloseTo(83.7, 0);
+        // Las siete columnas (un día por <b> en la cabecera). Con CAPTURAS no hay clase en domingo: van seis.
+        if (!process.env.CAPTURAS) {
+          await expect(semana.locator('b')).toHaveCount(7);
+          expect((await celda.boundingBox())!.width).toBeCloseTo(83.7, 0);
+        }
         await page.setViewportSize({ width: 1425, height: 900 });
         await expect(celda.locator('svg')).toBeVisible();
         test.info().annotations.push({ type: 'celda a 1425', description: `${(await celda.boundingBox())!.width.toFixed(2)} px` });
@@ -463,8 +465,10 @@ for (const [proyecto, ancho] of ANCHOS) {
       await page.clock.fastForward('04:10:00');
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.getByText('Se acabó el tiempo')).toHaveCount(0);
-      // El foco va a donde lo lleva la ✕ (sin su renglón «Verlo», al título de la página), no se queda en la página entera.
-      await expect.poll(() => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)).toBe(true);
+      // El foco va directo al título de la página (la oferta ya no existe: no hay «Verlo»), no se queda en la página entera.
+      const titulo = page.locator('main h1, main h2').first();
+      await expect(titulo).toBeFocused();
+      await expect(titulo).toHaveAttribute('tabindex', '-1');
       await expect(page.getByText('Se acabó el tiempo')).toHaveCount(0);
     });
   });

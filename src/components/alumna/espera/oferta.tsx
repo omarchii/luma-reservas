@@ -60,10 +60,11 @@ type Props = {
   /** Soltó el lugar con «No lo quiero». */
   onSuelta: () => void;
   /**
-   * Ya no hay oferta que enseñar: se anotó otra vez y va a la clase, `tiempo` al tomar, o el reloj llegó a cero con «Ya
-   * tomaste este lugar» (la página se vuelve a pedir). Solo se suelta; quien la contiene decide a dónde va el foco.
+   * Ya no hay oferta que enseñar: se anotó otra vez y va a la clase (`navega`: se va a otra página), `tiempo` al tomar, o
+   * el reloj llegó a cero con «Ya tomaste este lugar» (en esos dos la página se vuelve a pedir y se queda). Solo se
+   * suelta; quien la contiene decide a dónde va el foco.
    */
-  onListo: () => void;
+  onListo: (como?: { navega: boolean }) => void;
   /** Tomó el lugar y va camino a la reserva hecha: quien la contiene la sigue enseñando, cargando (C10). */
   onYendo: () => void;
   /**
@@ -154,7 +155,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
       const r = await anotarmeAction({ classId: o.classId }).catch(() => null);
       if (!r) return setError({ en: 'anotar', texto: ERROR_ANOTAR });
       if (!r.ok) return setError({ en: 'anotar', texto: r.message });
-      onListo();
+      onListo({ navega: true });
       // Con lugar libre, Elegir lugar; si no, «Ya estás en la lista.» (lecturas 21 y 25).
       router.push(claseHref(o.classId, { anotada: r.data.kind === 'anotada', coach }));
     });

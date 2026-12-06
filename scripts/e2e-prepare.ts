@@ -666,6 +666,14 @@ async function main() {
       const [{ llenaDia }] = await db.select({ llenaDia: classSession.localDate }).from(classSession).where(eq(classSession.id, llena));
       casos[ancho] = { llena, anotada, tiempo, libre, oferta, noLoQuiero, cambiar, llenaDia };
     }
+    // La coach del turno de la tarde de ese día (la de su última clase), para que las clases propias de abajo no pongan una
+    // segunda coach en el turno; si ese día no tiene clases, la primera del equipo.
+    const coachDelTurno = async (dia: string) => {
+      const [turno] = await db.select({ id: classSession.coachId }).from(classSession).where(eq(classSession.localDate, dia)).orderBy(desc(classSession.startsAt)).limit(1);
+      if (turno?.id) return turno.id;
+      const [primera] = await db.select({ id: teamMember.id }).from(teamMember).orderBy(asc(teamMember.name)).limit(1);
+      return primera.id;
+    };
     // Inés: un lugar liberado y ya sin clases para ese día (G23, el renglón sin clases de Mis clases). Su paquete de 8 está
     // terminado («Ya no te quedan clases.»). Irene, lo mismo con una frase que parte en dos renglones («Tu paquete vence
     // antes de esta clase.»: su paquete de 8 vence pasado mañana); su prueba corta «No lo quiero» antes de llegar (sin
@@ -677,12 +685,12 @@ async function main() {
       const { reformer, studentPackage } = await import('../src/db/schema');
       const { studioInstant } = await import('../src/lib/booking/time');
       const [{ ultimoDia }] = await db.select({ ultimoDia: classSession.localDate }).from(classSession).orderBy(desc(classSession.startsAt)).limit(1);
-      const [coachSin] = await db.select({ id: teamMember.id }).from(teamMember).orderBy(asc(teamMember.name)).limit(1);
+      const coachSin = await coachDelTurno(ultimoDia);
       const [alto] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(desc(reformer.number)).limit(1);
       const ofrecer = async (studentId: string, hora: string) => {
         const [c] = await db
           .insert(classSession)
-          .values({ localDate: ultimoDia, startsAt: studioInstant(ultimoDia, hora), durationMinutes: 50, coachId: coachSin.id })
+          .values({ localDate: ultimoDia, startsAt: studioInstant(ultimoDia, hora), durationMinutes: 50, coachId: coachSin })
           .returning({ id: classSession.id });
         await db.insert(waitlistEntry).values({ classId: c.id, studentId, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) });
       };
@@ -698,17 +706,19 @@ async function main() {
       await ofrecer(irene.id, '23:35');
     }
     // «No lo quiero» después de tomarlo en otro aparato (G24): una Yara por prueba y por ancho (`yatomado-<uso>-<ancho>`),
-    // para que ninguna dependa de lo que gastó otra. Sus lugares liberados van en clases propias, a las 22 h del último día
-    // del horario abierto, a minutos que no usa ninguna otra clase: no dependen de cuántas clases del horario queden libres
-    // (con CAPTURAS no alcanzaban) y ninguna prueba las abre por ser la primera del día. Como la de Inés, la oferta va directo a la tabla, con el reformer más alto apartado, sin
+    // para que ninguna dependa de lo que gastó otra. Sus lugares liberados van en clases propias, a las 22 h de hoy + 7, el
+    // último día del horario abierto (abreDias 7: se abre por fecha, a toda hora), que cae en la segunda página de la semana
+    // y no ensucia la primera ni «Estos 7 días» (tampoco con CAPTURAS); a minutos que no usa ninguna otra clase y con la
+    // coach del turno: no dependen de cuántas clases del horario queden libres y ninguna prueba las abre por ser la primera
+    // del día. Como la de Inés, la oferta va directo a la tabla, con el reformer más alto apartado, sin
     // llenar la clase. Duran 4 horas y la primera de cada una vence antes (el aviso enseña primero la que vence antes,
     // G10): `aviso` y `yendo` tienen dos, para «1 de 2» y la línea de la siguiente; `clase` y `reloj`, una.
     {
       const { reformer } = await import('../src/db/schema');
       const { studioInstant } = await import('../src/lib/booking/time');
-      const [coachYa] = await db.select({ id: teamMember.id }).from(teamMember).orderBy(asc(teamMember.name)).limit(1);
       const [alto] = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(desc(reformer.number)).limit(1);
-      const diaYa = fechas.filter((f) => f <= addDays(hoy, 6)).at(-1)!;
+      const diaYa = addDays(hoy, 7);
+      const coachYa = await coachDelTurno(diaYa);
       const usosYa = [
         ['aviso', 2],
         ['clase', 1],
@@ -724,7 +734,7 @@ async function main() {
           for (let j = 0; j < n; j++) {
             const [c] = await db
               .insert(classSession)
-              .values({ localDate: diaYa, startsAt: studioInstant(diaYa, `22:${String(minuto).padStart(2, '0')}`), durationMinutes: 50, coachId: coachYa.id })
+              .values({ localDate: diaYa, startsAt: studioInstant(diaYa, `22:${String(minuto).padStart(2, '0')}`), durationMinutes: 50, coachId: coachYa })
               .returning({ id: classSession.id });
             minuto += 2;
             await db.insert(waitlistEntry).values({ classId: c.id, studentId: yara.id, status: 'ofrecida', reformerId: alto.id, offeredAt: ahora, offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000 + j * 60_000) });
@@ -733,19 +743,21 @@ async function main() {
         }
       }
     }
-    // Un domingo con clase en la semana que se ve: así la semana de computadora siempre va en 7 columnas y la prueba de
-    // «Te espera» mide el caso justo (83.7 px a 1440 contra el umbral de 82). Sin ella, el domingo solo sale si una clase
-    // del 2d cae en domingo. Es una clase propia a las 23:47 (ninguna otra usa esa hora), llena con cinco alumnas propias
-    // (reservas directo a la tabla, como las del 2d): nadie la reserva ni se anota en su lista, y no es de Olga, Elena,
-    // Yara, Inés, Irene ni de los casos de Fable. Va al final, después de las clases que dependen de `fechas`.
-    {
+    // El domingo que viene (nunca hoy) con una clase: así la semana de computadora va en 7 columnas (el domingo lleva columna
+    // en todas las páginas si alguno del horario tiene clase) y la prueba de «Te espera» mide el caso justo (83.7 px a 1440
+    // contra el umbral de 82). Sin ella, el domingo solo sale si una clase del 2d cae en domingo. Un domingo cae a hoy + 6 o
+    // menos, en la primera página; en domingo, a hoy + 7 (la segunda, que sigue abierta). Es una clase propia a las 23:47
+    // (ninguna otra usa esa hora), llena con una alumna propia por cada reformer en uso (reservas directo a la tabla, como
+    // las del 2d): nadie la reserva ni se anota en su lista, y no es de Olga, Elena, Yara, Inés, Irene ni de los casos de
+    // Fable. Con CAPTURAS no se crea: las capturas salen como el dibujo (y la prueba de las 7 columnas no corre).
+    if (!process.env.CAPTURAS) {
       const { reformer, booking: reserva } = await import('../src/db/schema');
       const { studioInstant, weekdayOf } = await import('../src/lib/booking/time');
-      const domingo = addDays(hoy, (6 - weekdayOf(hoy) + 7) % 7);
-      const [coachDom] = await db.select({ id: teamMember.id }).from(teamMember).orderBy(asc(teamMember.name)).limit(1);
+      const domingo = addDays(hoy, weekdayOf(hoy) === 6 ? 7 : 6 - weekdayOf(hoy));
+      const coachDom = await coachDelTurno(domingo);
       const [dom] = await db
         .insert(classSession)
-        .values({ localDate: domingo, startsAt: studioInstant(domingo, '23:47'), durationMinutes: 50, coachId: coachDom.id })
+        .values({ localDate: domingo, startsAt: studioInstant(domingo, '23:47'), durationMinutes: 50, coachId: coachDom })
         .returning({ id: classSession.id });
       const lugares = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number));
       for (const [i, lugar] of lugares.entries()) {
