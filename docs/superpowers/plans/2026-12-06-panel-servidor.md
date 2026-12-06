@@ -2222,8 +2222,8 @@ export async function contestarPausa(db: Db, e: Equipo, input: { requestId: stri
 
 **Files:** Create `src/lib/equipo/sesion.ts`; Create `src/app/panel/clases/actions.ts`, `src/app/panel/pausas/actions.ts`; Create `tests/equipo-acciones.test.ts`
 
-- [ ] **Paso 1: leer** `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/revalidatePath.md` (lo pide `AGENTS.md`).
-- [ ] **Paso 2: pruebas que fallan.** `tests/equipo-acciones.test.ts` (la sesión de prueba es la de `tests/account-photo.test.ts`):
+- [x] **Paso 1: leer** `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/revalidatePath.md` (lo pide `AGENTS.md`).
+- [x] **Paso 2: pruebas que fallan.** `tests/equipo-acciones.test.ts` (la sesión de prueba es la de `tests/account-photo.test.ts`):
 
 ```ts
 import { eq } from 'drizzle-orm';
@@ -2347,8 +2347,8 @@ describe('acciones de pausas', () => {
 ```
 
 (Si la solicitud de pausa no se acepta por el paquete sin empezar, el mismo arreglo de la tarea 13. `makeEquipo` liga la ficha y devuelve un `Equipo` con `id`, que es lo único que usa `entra`.)
-- [ ] **Paso 3:** `P test tests/equipo-acciones.test.ts` → falla.
-- [ ] **Paso 4: la sesión del equipo.** `src/lib/equipo/sesion.ts`:
+- [x] **Paso 3:** `P test tests/equipo-acciones.test.ts` → falla.
+- [x] **Paso 4: la sesión del equipo.** `src/lib/equipo/sesion.ts`:
 
 ```ts
 import { db } from '@/db';
@@ -2396,7 +2396,7 @@ export async function runEquipoAction<T>(fn: (e: Equipo) => Promise<T>): Promise
 ```
 
 (Con «Ver como» terminado solo —`viewAsEnded`, `viewed` en null— lee con la cuenta real, igual que `requireMember`, y no guarda: lo frena `assertWritable`.) Una prueba pura de `permisosParaLeer` va en `tests/equipo-acciones.test.ts` o aparte: sin «Ver como», los de la cuenta real; con «Ver como» y `salud.ver_todas` en la real, los de la vista tal cual; sin él, los de la vista sin `salud.*`.
-- [ ] **Paso 5: las acciones de clases.** `src/app/panel/clases/actions.ts`:
+- [x] **Paso 5: las acciones de clases.** `src/app/panel/clases/actions.ts`:
 
 ```ts
 'use server';
@@ -2529,7 +2529,7 @@ export async function cancelarPorAlumnaAction(input: { studentId: string; bookin
 ```
 
 (Sin `export type` ni `strOrNull`: un archivo `'use server'` solo exporta funciones async.)
-- [ ] **Paso 6: las acciones de pausas.** `src/app/panel/pausas/actions.ts`:
+- [x] **Paso 6: las acciones de pausas.** `src/app/panel/pausas/actions.ts`:
 
 ```ts
 'use server';
@@ -2566,8 +2566,18 @@ export async function contestarPausaAction(input: { requestId: string; accept: b
 }
 ```
 
-- [ ] **Paso 7:** `P test tests/equipo-acciones.test.ts tests/action-result-keys.test.ts` → pasan; `tsc`; `lint`; `P build` (que compilan como acciones de servidor).
-- [ ] **Paso 8:** commit «Panel: acciones de servidor de clases y pausas (sin páginas); en "Ver como" lo de salud solo con permiso propio».
+- [x] **Paso 7:** `P test tests/equipo-acciones.test.ts tests/action-result-keys.test.ts` → pasan; `tsc`; `lint`; `P build` (que compilan como acciones de servidor).
+- [x] **Paso 8:** commit «Panel: acciones de servidor de clases y pausas (sin páginas); en "Ver como" lo de salud solo con permiso propio».
+
+  **Hecho (2026-12-06), con lo que pidió la revisión de las tareas anteriores y algunas cosas que el plan no decía:**
+  - **La entrada se valida con zod** (`entrada(schema, raw)` en `sesion.ts`, no con `obj`/`str`): todo id es uuid (`z.guid()`, como `isUuid`) y no llega al servicio si no lo es; cualquier error de forma es «Revisa los datos.», salvo el motivo de cancelar. `buscarAlumnasAction` con algo que no es texto da «Revisa los datos.» (el plan lo dejaba en ''), y recorta a 80 letras, no a 80 unidades de UTF-16. La nota de la clase y la de la pausa llevan un tope de forma de 4000 (su tope real, 140 y 280, lo miden sus servicios con su texto). `reformerId` vacío o null es «sin reformer».
+  - **«Ya es tarde» al cancelar por una alumna:** `CancelChangedError` lleva `code: 'ya_es_tarde'` y `toActionError` pasa el `code` de todo `UserFacingError` (nuevo tipo `ErrorCode` = `'conflict' | 'ya_es_tarde'` en `errors.ts`; `ConflictError` sigue igual). La pantalla recibe `{ ok: false, code: 'ya_es_tarde', message: 'Ya es tarde: si la cancelas, la clase sí se usa de su paquete.' }` y vuelve a preguntar con «tarde».
+  - **Motivo de cancelar una clase o cerrar un día:** hasta 140 letras (`MOTIVO_MAX`, contadas con `[...s]` y sin los espacios de las orillas, que el servicio quita); más largo da «Es muy largo. Usa hasta 140 letras.» con `field: 'reason'`. Vacío o null es sin motivo.
+  - **`closeDay` devuelve las clases por hora de inicio** (las bloquea y cancela por id, como siempre; solo cambia el orden de lo que devuelve). Prueba con ids al revés de la hora en `tests/booking-class-cancel.test.ts`.
+  - **Salud en «Ver como»:** tal como el plan (`permisosParaLeer`); pruebas puras de los tres casos y de que, viendo como una coach, Gerencia no ve las clases que esa coach no da.
+  - **Nota de la clase:** ya se recortaba (`guardarNota`); una de puros espacios borra la nota. Prueba también desde la acción.
+  - **La guardia de «Ver como»** (`tests/write-guard.test.ts`) exigía `runAction` o `runReadAction` en toda acción del panel y fallaba con las nuevas: ahora acepta también `runEquipoAction` y `runEquipoRead`, y una prueba nueva revisa que `runEquipoAction` siga pasando por `assertWritable(s)` y que `runEquipoRead` no guarde (comprobado quitándolo: falla).
+  - `P build` pasa, pero ninguna página importa todavía estas acciones, así que Next no las compila como acciones de servidor; eso lo comprobará el plan de pantallas. Los tipos los revisa `tsc`.
 
 ### Tarea 15: Postgres real y lo que se encima
 

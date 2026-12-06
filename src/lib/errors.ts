@@ -1,7 +1,14 @@
+/**
+ * Lo que la pantalla necesita saber, además del texto: `conflict`, otra persona guardó antes; `ya_es_tarde`, al cancelar
+ * se hizo tarde mientras se preguntaba y hay que volver a preguntar con el texto de tarde.
+ */
+export type ErrorCode = 'conflict' | 'ya_es_tarde';
+
 /** Error cuyo mensaje se puede mostrar tal cual en pantalla (español simple). */
 export class UserFacingError extends Error {
   /** Campo del formulario al que se refiere el error, si lo hay (por ejemplo 'email'). */
   readonly field?: string;
+  declare readonly code?: ErrorCode;
   constructor(message: string, field?: string) {
     super(message);
     this.field = field;

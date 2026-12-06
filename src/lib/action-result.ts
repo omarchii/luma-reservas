@@ -1,15 +1,15 @@
-import { CONCURRENT_CHANGE, ConflictError, UserFacingError, isConcurrencyFailure } from '@/lib/errors';
+import { CONCURRENT_CHANGE, ConflictError, UserFacingError, isConcurrencyFailure, type ErrorCode } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { requireMember, requirePanelSession, type Member } from '@/lib/session';
 import { assertWritable } from '@/lib/view-as';
 
-export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string; code?: 'conflict'; conflictKeys?: string[] };
+export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; message: string; field?: string; code?: ErrorCode; conflictKeys?: string[] };
 
 /** Traduce un error a lo que ve la persona. Lo que no es para mostrar se anota en el servidor. */
 export function toActionError(err: unknown): Extract<ActionResult, { ok: false }> {
   if (err instanceof UserFacingError) {
     const conflict = err instanceof ConflictError;
-    return { ok: false, message: err.message, field: err.field, code: conflict ? 'conflict' : undefined, ...(conflict && err.keys ? { conflictKeys: err.keys } : {}) };
+    return { ok: false, message: err.message, field: err.field, code: err.code, ...(conflict && err.keys ? { conflictKeys: err.keys } : {}) };
   }
   // Interbloqueo o choque de transacciones: no es culpa de nadie, basta con volver a intentar.
   if (isConcurrencyFailure(err)) {

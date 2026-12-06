@@ -34,6 +34,7 @@ const NOT_FOUND = 'No encontramos esa reserva.';
  * `expected`, que para la alumna cuenta como «a tiempo».
  */
 export class CancelChangedError extends UserFacingError {
+  readonly code = 'ya_es_tarde' as const;
   constructor(hours: number) {
     super(`Ya ${faltanMenos(hours).toLowerCase()} para tu clase, así que si la cancelas sí se usa de tu paquete.`);
     this.name = 'CancelChangedError';

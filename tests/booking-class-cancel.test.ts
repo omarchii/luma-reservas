@@ -321,6 +321,17 @@ describe('cerrar un día', () => {
     expect(r.classes).toEqual([diez]);
   });
 
+  it('devuelve las clases por hora de inicio, no por id (revisión de la tarea 14)', async () => {
+    // Ids a propósito al revés de la hora: la de las 19:00 tiene el id menor.
+    const ids = { tarde: '00000000-0000-4000-8000-000000000001', manana: 'ffffffff-ffff-4fff-bfff-ffffffffffff', medio: '80000000-0000-4000-8000-000000000000' };
+    const de = (id: string, time: string) => ({ id, localDate: '2026-11-26', startsAt: at('2026-11-26', time), durationMinutes: 50, coachId: studio.coachId });
+    await db.insert(classSession).values([de(ids.tarde, '19:00'), de(ids.manana, '08:00'), de(ids.medio, '12:00')]);
+    const r = await closeDay(db, SISTEMA, { date: '2026-11-26' }, NOW);
+    expect(r.classes).toEqual([ids.manana, ids.medio, ids.tarde]);
+    const elegidas = await closeDay(db, SISTEMA, { date: '2026-11-25', classIds: [cls] }, NOW);
+    expect(elegidas.classes).toEqual([cls]);
+  });
+
   it('una clase de otro día en la lista no se cancela', async () => {
     const diez = await makeClass(db, studio, '2026-11-26', '10:00');
     await expect(closeDay(db, SISTEMA, { date: '2026-11-26', classIds: [diez, cls] }, NOW)).rejects.toThrow('Alguna de esas clases ya empezó o ya no está.');

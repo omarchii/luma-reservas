@@ -78,7 +78,12 @@ const importsValue = (code: string, mod: string) => imports(code.replace(IMPORT_
 const specifiers = (code: string) => [...code.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g)].map((m) => m[1]);
 /** Las importaciones relativas que llevan fuera de las carpetas de la alumna (así se saltaría la lista de arriba). */
 const leavesAlumna = (rel: string, code: string) => specifiers(code).filter((s) => s.startsWith('.') && !isAlumna(`${posix.join(posix.dirname(rel), s)}/`));
-const TEAM_WRAPPERS = /\b(runAction|runReadAction)\s*\(/;
+/**
+ * Los envoltorios del panel: `runAction`/`runReadAction` y, para las clases y las pausas, `runEquipoAction` (guarda con la
+ * cuenta real, por `assertWritable`) y `runEquipoRead` (solo lee, con `permisosParaLeer`). Abajo se revisa que
+ * `runEquipoAction` siga pasando por `assertWritable`.
+ */
+const TEAM_WRAPPERS = /\b(runAction|runReadAction|runEquipoAction|runEquipoRead)\s*\(/;
 const isUseServerFile = (code: string) => /^['"]use server['"]/m.test(code.trimStart().split('\n')[0] ?? '');
 /** Las rutas que guardan: `export function POST`, `export const POST =` o `export { … as POST }`. */
 const WRITE_HANDLER =
@@ -162,6 +167,21 @@ describe('guardia de escritura en "Ver como"', () => {
         } else expect(TEAM_WRAPPERS.test(a.body), `${rel}: ${a.name} no pasa por runAction ni runReadAction`).toBe(true);
       }
     }
+  });
+
+  it('runEquipoAction guarda solo con la cuenta real (assertWritable) y runEquipoRead no la usa para guardar', () => {
+    const f = all.find((x) => x.rel === 'lib/equipo/sesion.ts');
+    expect(f, 'lib/equipo/sesion.ts no existe').toBeDefined();
+    const cuerpo = (name: string) => {
+      const at = f!.code.indexOf(`export async function ${name}`);
+      expect(at, name).toBeGreaterThanOrEqual(0);
+      // Hasta la llave que cierra la función (la primera al principio de un renglón): sin el comentario de la siguiente.
+      const fin = f!.code.indexOf('\n}', at);
+      expect(fin, name).toBeGreaterThan(at);
+      return f!.code.slice(at, fin);
+    };
+    expect(cuerpo('runEquipoAction')).toMatch(/assertWritable\(s\)/);
+    expect(cuerpo('runEquipoRead')).not.toMatch(/assertWritable|\b(insert|update|delete)\s*\(/);
   });
 
   it('cada acción de ALUMNA_READ existe y no guarda nada', () => {

@@ -135,6 +135,8 @@ export async function closeDay(
     for (const id of alumnas.map((a) => a.id).sort()) await tx.select({ id: student.id }).from(student).where(eq(student.id, id)).for('no key update');
     let returned = 0;
     for (const c of classes.values()) returned += (await cancelClassInTx(tx, actor, c, input.reason, now)).returned;
-    return { classes: [...classes.keys()], returned };
+    // Se bloquean y cancelan por id (el orden de los candados); a la pantalla se le dan por hora, como se leen en el día.
+    const porHora = [...classes.values()].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()).map((c) => c.id);
+    return { classes: porHora, returned };
   });
 }
