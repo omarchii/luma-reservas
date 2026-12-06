@@ -16,7 +16,7 @@ import { PausaForm } from './pausa-form';
 /*
  * Congela tu paquete (`PINTA.cong`, una sola página): el formulario o el estado de su pausa. En celular, la cabecera
  * con el círculo para regresar y 16 px entre piezas (`.pag`); en computadora, sin columna, «Mis clases · Congelar»
- * arriba, 24 px entre piezas (`.pc-main`) y el copo en un círculo blanco de 64 px a la derecha del título (`.d2-cpt`).
+ * arriba, 24 px entre piezas (`.pc-main`), la campana sola en su renglón (`.pc-top`) y el copo en un círculo blanco de 64 px a la derecha del título (`.d2-cpt`).
  */
 export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable | null; today: string; pausaDiasMax: number }) {
   /** Recién mandada: «Solicitud enviada.» en lugar de «en revisión». */
@@ -31,6 +31,11 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
       <CabeceraCelular href="/mis-clases" label="Regresar a Mis clases" />
+      {/* Computadora: la campana sola, arriba en la orilla derecha de la página y fuera de los 920 px (`.ln.pc .pc-top`
+          de mas-comp2.css: `margin:-24px 0 -20px`), en el mismo lugar con el formulario y con los estados. */}
+      <div className="-mt-6 -mb-5 hidden justify-end lg:flex">
+        <CampanaPc />
+      </div>
       {p && conFormulario ? (
         <>
           <div className="flex items-center justify-between gap-6 lg:max-w-[920px]">
@@ -44,25 +49,19 @@ export function CongelarVista({ p, today, pausaDiasMax }: { p: PaqueteCongelable
               </h1>
               <p className="hidden text-(--a-txt2) lg:block">{paqueteLinea(p)}</p>
             </div>
-            {/* El copo y, al final, la campana (`ponCamp` del diseño): 24 px entre los dos y centrados con el título (`.d2-cong .pc-tit`). */}
-            <div className="hidden shrink-0 items-center gap-6 lg:flex">
-              <span aria-hidden className="grid size-16 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow)">
-                <Copo className="size-[30px] text-(--a-copo)" strokeWidth={1.4} />
-              </span>
-              <CampanaPc />
-            </div>
+            {/* El copo solo, al final de los 920 px y centrado con el título (`.d2-cong .pc-tit` y `.d2-cpt`). */}
+            <span aria-hidden className="hidden size-16 shrink-0 place-items-center rounded-full bg-(--a-card) shadow-(--a-card-shadow) lg:grid">
+              <Copo className="size-[30px] text-(--a-copo)" strokeWidth={1.4} />
+            </span>
           </div>
           <PausaForm p={p} today={today} pausaDiasMax={pausaDiasMax} onEnviando={setEnviada} />
         </>
       ) : (
         <>
-          {/* Computadora: «Mis clases · Congelar» y la campana al final del renglón. */}
-          <div className="hidden lg:flex lg:items-center lg:justify-between lg:gap-4">
-            <EtConLiga href="/mis-clases" liga="Mis clases">
-              Congelar
-            </EtConLiga>
-            <CampanaPc />
-          </div>
+          {/* Computadora: «Mis clases · Congelar». */}
+          <EtConLiga href="/mis-clases" liga="Mis clases" className="hidden lg:block">
+            Congelar
+          </EtConLiga>
           <PausaEstado
             estado={estado === 'revision' && enviada ? 'enviada' : (estado as Exclude<typeof estado, 'pedir'>)}
             p={p}
