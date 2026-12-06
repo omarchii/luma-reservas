@@ -1,12 +1,13 @@
 'use client';
 
-import { Check, Clock } from 'lucide-react';
+import { Check, ChevronRight, Clock, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
 import { aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
 import { ATextLink, aTextLinkFija } from '@/components/alumna/text-link';
+import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView, DayView } from '@/lib/alumna/horario';
 import { timeLabel } from '@/lib/booking/time';
 import { cn } from '@/lib/utils';
@@ -26,11 +27,44 @@ function YaPasaron({ turno, className }: { turno: 'manana' | 'tarde'; className?
   );
 }
 
-function Estado({ c, apagada }: { c: ClassView; apagada: boolean }) {
-  const acento = c.state === 'ultimo' || c.state === 'mia';
+function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: boolean }) {
+  const base = 'inline-flex items-center gap-1.5 text-sm leading-5 whitespace-nowrap';
   // La clase apagada baja la foto y la hora, no su estado: ese se queda en carbón al 65 % (llena un poco más oscura).
+  const gris = apagada ? 'text-ink/65 lg:text-ink/70' : 'text-(--a-txt2)';
+  // 2e-espera: sus marcas solo van en una clase llena (lectura 9). Íconos de 14 px con trazo 2 (`.est .ic` del dibujo).
+  if (lista && c.state === 'llena' && c.lista === 'ofrecida') {
+    // G3: en tierra y sin reloj; el reloj va en el renglón de arriba del horario (tarea 11).
+    return (
+      <span className={cn(base, 'font-medium text-em')}>
+        <Ticket aria-hidden className="size-3.5" strokeWidth={2} />
+        Tu lugar te espera
+      </span>
+    );
+  }
+  if (lista && c.state === 'llena' && c.lista === 'esperando') {
+    // G2: en carbón (el color queda para lo que pide actuar).
+    return (
+      <span className={cn(base, 'font-medium text-ink')}>
+        <Users aria-hidden className="size-3.5" strokeWidth={2} />
+        Estás en la lista
+      </span>
+    );
+  }
+  if (lista && c.state === 'llena') {
+    // G1: «Llena» y debajo «Lista de espera ›» (en computadora, el botón de la derecha lo dice). 8 px entre las dos (`.cl-e`).
+    return (
+      <span className="flex flex-col items-end gap-2 lg:items-start lg:gap-0">
+        <span className={cn(base, gris)}>{c.label}</span>
+        <span className={cn(base, 'gap-0.5 font-medium text-ink lg:hidden')}>
+          Lista de espera
+          <ChevronRight aria-hidden className="size-3.5" strokeWidth={2} />
+        </span>
+      </span>
+    );
+  }
+  const acento = c.state === 'ultimo' || c.state === 'mia';
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-sm leading-5 whitespace-nowrap', apagada ? 'text-ink/65 lg:text-ink/70' : 'text-(--a-txt2)', acento && 'font-medium text-em')}>
+    <span className={cn(base, gris, acento && 'font-medium text-em')}>
       {c.state === 'mia' ? <Check aria-hidden className="size-3.5" strokeWidth={2} /> : null}
       {c.state === 'ultimo' ? <i aria-hidden className="size-2 rounded-full bg-em" /> : null}
       {c.label}
@@ -40,12 +74,16 @@ function Estado({ c, apagada }: { c: ClassView; apagada: boolean }) {
 
 /**
  * Una clase. Celular: su tarjeta (`.cl`) con la foto, la hora, «con Mary Tere» y su estado a la derecha.
- * Computadora: un renglón (`.pc-f`) con la hora, la foto, la coach con su estado y «Reservar». Es el mismo
+ * Computadora: un renglón (`.pc-f`) con la hora, la foto, la coach con su estado y «Reservar» (`verbo`: «Elegir» al
+ * cambiar de clase, decidido por el usuario el 2026-12-05; la elegida dice «Elegida»). Es el mismo
  * marcado: en computadora el bloque de la hora se deshace (`lg:contents`) y sus piezas quedan en fila.
  */
-function ClaseRow({ c, coach, href, selected, dimmed }: { c: ClassView; coach: CoachView; href: string; selected: boolean; dimmed: boolean }) {
-  const reservable = (c.state === 'libre' || c.state === 'ultimo') && !dimmed;
-  const apagada = c.state === 'llena' || c.state === 'paso' || c.state === 'cerrada';
+function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista }: { c: ClassView; coach: CoachView; href: string; selected: boolean; dimmed: boolean; verbo: string; lista: boolean }) {
+  // G1: con cuenta, la clase llena se toca y abre su lista (la de su lista también). Las de otra coach no (`dimmed`).
+  const conLista = lista && c.state === 'llena' && !dimmed;
+  const reservable = ((c.state === 'libre' || c.state === 'ultimo') && !dimmed) || conLista;
+  // La llena sin anotar sigue apagada (foto y hora); la de su lista no (`.cl.e2-mia` y `.pc-f.e2-mia` del dibujo).
+  const apagada = (c.state === 'llena' && !(conLista && c.lista)) || c.state === 'paso' || c.state === 'cerrada';
   const body = (
     <>
       <CoachAvatar coach={coach} size="m" className={cn('lg:hidden', apagada && 'opacity-50')} />
@@ -56,14 +94,25 @@ function ClaseRow({ c, coach, href, selected, dimmed }: { c: ClassView; coach: C
       <CoachAvatar coach={coach} size="s" className={cn('hidden lg:grid', apagada && 'opacity-45')} />
       <span className="hidden min-w-0 flex-1 flex-col gap-1.5 lg:flex">
         <b className={cn('truncate font-medium', apagada && 'opacity-45')}>con {coach.short}</b>
-        <Estado c={c} apagada={apagada} />
+        <Estado c={c} apagada={apagada} lista={lista} />
       </span>
       <span className="shrink-0 lg:hidden">
-        <Estado c={c} apagada={apagada} />
+        <Estado c={c} apagada={apagada} lista={lista} />
       </span>
-      {reservable ? (
+      {conLista ? (
+        c.lista === 'ofrecida' ? (
+          <span aria-hidden className={cn(aButton({ variant: 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex')}>
+            Verlo
+          </span>
+        ) : (
+          // «Ver» y «Lista de espera»: letra subrayada, sin contorno (`.e2-lb`).
+          <span aria-hidden className="hidden min-h-11 items-center px-3 text-sm font-medium underline decoration-1 underline-offset-4 lg:inline-flex">
+            {c.lista === 'esperando' ? 'Ver' : 'Lista de espera'}
+          </span>
+        )
+      ) : reservable ? (
         <span aria-hidden className={cn(aButton({ variant: selected ? 'primary' : 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex')}>
-          {selected ? 'Elegida' : 'Reservar'}
+          {selected ? 'Elegida' : verbo}
         </span>
       ) : null}
     </>
@@ -76,10 +125,11 @@ function ClaseRow({ c, coach, href, selected, dimmed }: { c: ClassView; coach: C
     selected && 'lg:-mx-3 lg:rounded-[16px] lg:border-transparent lg:px-3 lg:shadow-[inset_0_0_0_1.5px_var(--ink)] lg:[&+*]:border-transparent',
   );
   if (!reservable) return <div className={cls}>{body}</div>;
+  const voz = conLista ? vozLlena(c.lista) : `${c.label}. ${verbo}`;
   return (
     <Link
       href={href}
-      aria-label={`${timeLabel(c.time)} con ${coach.short}, ${c.label}. Reservar`}
+      aria-label={`${timeLabel(c.time)} con ${coach.short}, ${voz}`}
       className={cn(cls, 'outline-none transition-transform duration-300 ease-(--a-ease) hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ink lg:hover:translate-y-0 motion-reduce:transition-none')}
     >
       {body}
@@ -87,14 +137,26 @@ function ClaseRow({ c, coach, href, selected, dimmed }: { c: ClassView; coach: C
   );
 }
 
-type Props = { day: DayView; coaches: CoachView[]; coach: string | null; href: (classId: string) => string; selectedId?: string; /** Quita el filtro de coach. */ onVerTodas: () => void };
+type Props = {
+  day: DayView;
+  coaches: CoachView[];
+  coach: string | null;
+  href: (classId: string) => string;
+  selectedId?: string;
+  /** «Reservar», o «Elegir» al cambiar de clase (2026-12-05). */
+  verbo?: string;
+  /** Quita el filtro de coach. */
+  onVerTodas: () => void;
+  /** La clase llena se toca y abre su lista de espera, con las marcas de su lista (2e-espera). */
+  lista: boolean;
+};
 
 /**
  * Las clases de un día, por turno (`.turno` y `.pc-l`). Con filtro de coach: en celular solo las suyas (lectura 30),
  * con «Ver todas» a la altura del primer turno; en computadora las demás se atenúan. Un turno que ya pasó completo es un
  * renglón (tarea 23); en celular se cuenta con las que se ven.
  */
-export function DayList({ day, coaches, coach, href, selectedId, onVerTodas }: Props) {
+export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reservar', onVerTodas, lista }: Props) {
   const byId = new Map(coaches.map((c) => [c.id, c]));
   const suyas = (classes: ClassView[]) => (coach ? classes.filter((c) => c.coachId === coach || c.state === 'mia') : classes);
   const turnos = (['manana', 'tarde'] as const).map((t) => ({ t, classes: day.classes.filter((c) => c.turno === t) })).filter((x) => x.classes.length > 0);
@@ -135,7 +197,7 @@ export function DayList({ day, coaches, coach, href, selectedId, onVerTodas }: P
                 {classes.map((c) => {
                   const q = byId.get(c.coachId);
                   if (!q) return null;
-                  return <ClaseRow key={c.id} c={c} coach={q} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} />;
+                  return <ClaseRow key={c.id} c={c} coach={q} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} verbo={verbo} lista={lista} />;
                 })}
               </div>
             )}

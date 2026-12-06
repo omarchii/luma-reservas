@@ -3,10 +3,12 @@ import { redirect } from 'next/navigation';
 import { AvisosProvider } from '@/components/alumna/avisos/avisos-contexto';
 import { PushSync } from '@/components/alumna/avisos/push-sync';
 import { MetaLograda } from '@/components/alumna/camino/meta-lograda';
+import { OfertaAviso } from '@/components/alumna/espera/oferta-aviso';
 import { RefreshAlumnaSession } from '@/components/alumna/refresh-session';
 import { SaldoCard } from '@/components/alumna/saldo-card';
 import { AlumnaShell } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { metaEspera } from '@/lib/alumna/espera-textos';
 import { coachViews } from '@/lib/alumna/horario';
 import { ALUMNA_PATH_HEADER } from '@/lib/alumna/host';
 import { pendingGoal } from '@/lib/alumna/metas';
@@ -16,12 +18,14 @@ import { loadSaldoCardHoy } from '@/lib/alumna/saldo-hoy';
 import { getAlumna } from '@/lib/alumna/session';
 import { unreadCount } from '@/lib/avisos/bandeja';
 import { pushPublicKey } from '@/lib/avisos/vapid';
+import { ofertasDeLaCarga } from './ofertas-de-la-carga';
 
 /**
  * Las pantallas de la app, dentro del armazón. Sin cuenta no hay armazón: cada página decide (el horario sin cuenta
  * o mandar a Entrar). Con cuenta y un paso pendiente de la primera vez, primero ese paso.
  * Aquí se pasa el hueco del armazón `pass` (el saldo, 2c). La campana no va por un hueco: cada página la pone en su
- * cabecera, y el número de nuevos lo comparte `AvisosProvider` (2e).
+ * cabecera, y el número de nuevos lo comparte `AvisosProvider` (2e). Y va el aviso «Se liberó tu lugar» al abrir la app
+ * (2e-espera).
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const alumna = await getAlumna();
@@ -31,12 +35,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const volver = safeReturn((await headers()).get(ALUMNA_PATH_HEADER));
     redirect(volver === '/' ? '/entrar' : `/entrar?volver=${encodeURIComponent(volver)}`);
   }
-  const [saldo, unread] = await Promise.all([loadSaldoCardHoy(alumna.id), unreadCount(db, alumna.id)]);
-  // La meta por celebrar (H12). Corre en todas las pantallas: si falla, la página sale sin la ventana.
-  const meta = await pendingGoal(db, alumna.id).catch((err: unknown) => {
-    console.error('[alumna] no se pudo leer la meta por celebrar:', errorSummary(err));
-    return null;
-  });
+  const now = new Date();
+  const [saldo, unread, ofertas] = await Promise.all([
+    loadSaldoCardHoy(alumna.id),
+    unreadCount(db, alumna.id),
+    // El aviso «Se liberó tu lugar» al abrir la app (lectura 13). Si la lectura falla, la página sale sin el aviso.
+    ofertasDeLaCarga(alumna.id),
+  ]);
+  // La meta por celebrar (H12). Corre en todas las pantallas: si falla, la página sale sin la ventana. Con un lugar
+  // liberado en pie, espera (primero el lugar, después la meta): ni se lee ni se anota como vista.
+  const meta = metaEspera(ofertas, now.getTime())
+    ? null
+    : await pendingGoal(db, alumna.id).catch((err: unknown) => {
+        console.error('[alumna] no se pudo leer la meta por celebrar:', errorSummary(err));
+        return null;
+      });
   const metaCoach = meta?.clase ? ((await coachViews(db, [meta.clase.coachId]).catch(() => []))[0] ?? null) : null;
   return (
     <>
@@ -47,6 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <AvisosProvider unread={unread}>
         <AlumnaShell alumna={{ name: alumna.name, lastName: alumna.lastName }} pass={<SaldoCard texto={saldo} />}>
           {children}
+          <OfertaAviso ofertas={ofertas} ahora={now.toISOString()} />
           {meta ? <MetaLograda key={meta.n} meta={meta} coach={metaCoach} /> : null}
         </AlumnaShell>
       </AvisosProvider>

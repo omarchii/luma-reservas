@@ -2,16 +2,21 @@ import { describe, expect, it } from 'vitest';
 import {
   AVISO_LUGAR,
   claseHref,
+  delDia,
   duracionTexto,
+  filasMisClases,
   frases,
   lineasLista,
   lineasLlena,
+  metaEspera,
   momentoLista,
   pantallaEspera,
+  relojCorto,
   relojTexto,
   relojVoz,
   segundosRestantes,
   tituloLista,
+  vozLlena,
 } from '@/lib/alumna/espera-textos';
 
 describe('los minutos para tomar el lugar, como frase (G21)', () => {
@@ -44,6 +49,9 @@ describe('el reloj', () => {
     expect(relojVoz(60)).toBe('1 minuto');
     expect(relojVoz(45)).toBe('45 segundos');
     expect(relojVoz(1)).toBe('1 segundo');
+    expect(relojCorto(1601)).toBe('27 min');
+    expect(relojCorto(60)).toBe('1 min');
+    expect(relojCorto(45)).toBe('45 s');
   });
 });
 
@@ -108,5 +116,56 @@ describe('la dirección de la clase conserva el filtro de coach (lectura 33)', (
     expect(claseHref('c1', { anotada: true, coach: null })).toBe('/clase/c1?anotada=1');
     expect(claseHref('c1', { coach: 'k9' })).toBe('/clase/c1?coach=k9');
     expect(claseHref('c1', {})).toBe('/clase/c1');
+  });
+});
+
+describe('vozLlena', () => {
+  it('dice si su lugar la espera, si está en la lista o que la clase llena abre la lista', () => {
+    expect(vozLlena('ofrecida')).toBe('tu lugar te espera');
+    expect(vozLlena('esperando')).toBe('estás en la lista de espera');
+    expect(vozLlena(null)).toBe('llena. Abre la lista de espera');
+  });
+});
+
+describe('Mis clases (tarea 12)', () => {
+  it('«de hoy» o «del jueves 3», para los nombres de los botones', () => {
+    expect(delDia('2026-11-30', '2026-11-30')).toBe('de hoy');
+    expect(delDia('2026-12-03', '2026-11-30')).toBe('del jueves 3');
+    expect(delDia('2026-12-01', '2026-11-30')).toBe('del martes 1');
+  });
+
+  it('las que esperan van al bloque; las ofertas, arriba, primero la que vence antes (G14)', () => {
+    const fila = (entryId: string, estado: 'esperando' | 'ofrecida', expiresAt?: string) => ({ entryId, estado, oferta: expiresAt ? { expiresAt } : null });
+    const { esperando, ofertas } = filasMisClases([
+      fila('a', 'esperando'),
+      fila('b', 'ofrecida', '2026-11-30T15:00:00.000Z'),
+      fila('c', 'esperando'),
+      fila('d', 'ofrecida', '2026-11-30T14:00:00.000Z'),
+      // Sin su oferta (no debería pasar): no va arriba ni en el bloque.
+      fila('e', 'ofrecida'),
+    ]);
+    expect(esperando.map((f) => f.entryId)).toEqual(['a', 'c']);
+    expect(ofertas.map((f) => f.entryId)).toEqual(['d', 'b']);
+  });
+
+  it('sin filas, nada', () => {
+    expect(filasMisClases([])).toEqual({ esperando: [], ofertas: [] });
+  });
+});
+
+describe('metaEspera: primero el lugar, después la meta (2026-12-05)', () => {
+  const ahora = Date.parse('2026-12-05T18:00:00Z');
+  const oferta = (expiresAt: string) => ({ oferta: { expiresAt } });
+  it('sin ofertas, la meta sale', () => {
+    expect(metaEspera([], ahora)).toBe(false);
+  });
+  it('con un lugar liberado y su reloj corriendo, la meta espera', () => {
+    expect(metaEspera([oferta('2026-12-05T18:25:00Z')], ahora)).toBe(true);
+  });
+  it('con todas vencidas (o venciendo justo ahora), la meta sale', () => {
+    expect(metaEspera([oferta('2026-12-05T17:59:00Z'), oferta('2026-12-05T18:00:00Z')], ahora)).toBe(false);
+  });
+  it('basta con una en pie entre varias', () => {
+    expect(metaEspera([oferta('2026-12-05T17:00:00Z'), oferta('2026-12-05T18:00:01Z')], ahora)).toBe(true);
   });
 });

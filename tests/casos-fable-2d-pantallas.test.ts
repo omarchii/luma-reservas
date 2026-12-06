@@ -8,7 +8,7 @@ import { loadClase } from '@/lib/alumna/clase';
 import { entendidoPausa, loadCongelar, pedirPausa, quitarPausa, type PaqueteCongelable } from '@/lib/alumna/congelar';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { CANCEL_YA_TARDE, cambioToast, cancelToast } from '@/lib/alumna/mis-clases-textos';
-import { CANCELAR_FALLA, cancelarVista, claseEstado, fallaDelServidor, notaCambia, paquetesVista, pausaAQuitar, vacio } from '@/lib/alumna/mis-clases-vista';
+import { CANCELAR_FALLA, cancelarVista, claseEstado, fallaDelServidor, notaCambia, paquetesVista, pausaAQuitar, reservaFuera, vacio } from '@/lib/alumna/mis-clases-vista';
 import { loadSaldo, saldoTexto } from '@/lib/alumna/saldo';
 import { cancelar as cancelarEnLaApp } from '@/lib/alumna/tu-clase';
 import { loadTuPaquete, saldoCardTexto } from '@/lib/alumna/tu-paquete';
@@ -17,6 +17,7 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { balanceOf } from '@/lib/booking/core';
 import { freezeProblem } from '@/lib/booking/decide';
 import { liftFreeze, requestFreeze, resolveFreeze, withdrawFreeze } from '@/lib/booking/freeze';
+import { listFreezeRequests } from '@/lib/booking/freeze-list';
 import { grantPackage } from '@/lib/booking/packages';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
@@ -39,6 +40,7 @@ let studio: Studio;
 let sofia: string;
 const NOW = at('2026-11-23', '10:00');
 const EL25 = at('2026-11-25', '10:00');
+const EL26 = at('2026-11-26', '10:00');
 
 const clases = new Map<string, string>();
 /** La clase de ese día y hora (una sola por hora: el salón es uno). */
@@ -354,7 +356,7 @@ describe('congelar: fechas en el borde', () => {
     expect(await paquete(a)).toMatchObject({ expiresOn: '2027-01-07', saldo: 12 });
     expect(await estado(x.bookingId)).toBe('cancelada');
     const v = await pantallas(at('2026-12-23', '23:55'));
-    expect(v.tarjetas[0]).toMatchObject({ num: 12, pausa: { estado: 'En pausa', texto: 'Sigue el jueves 7 de enero. Mientras, tus días no corren y no puedes reservar.' }, congelar: false });
+    expect(v.tarjetas[0]).toMatchObject({ num: 12, pausa: { estado: 'En pausa', texto: 'Sigue el jueves 7 de enero. Mientras, tus días no corren.' }, congelar: false });
     expect(v.boleto).toMatchObject({ titulo: 'clases, en pausa', estado: { texto: 'En pausa · sigue el 7 ene' }, acento: null });
     expect(v.tarjeta).toMatchObject({ title: 'clases, en pausa', sub: 'Sigue el 7 ene', copo: true, apagado: true });
   });
@@ -392,7 +394,7 @@ describe('congelar: fechas en el borde', () => {
     await pausar(a, '2026-12-30', '2027-01-03', el10);
     const vispera = await pantallas(at('2026-12-31', '23:50'));
     expect(vispera.today).toBe('2026-12-31');
-    expect(vispera.tarjetas[0]).toMatchObject({ sub: 'de 12 · Vence el 14 ene', pausa: { estado: 'En pausa', texto: 'Sigue el lunes 4 de enero. Mientras, tus días no corren y no puedes reservar.' } });
+    expect(vispera.tarjetas[0]).toMatchObject({ sub: 'de 12 · Vence el 14 ene', pausa: { estado: 'En pausa', texto: 'Sigue el lunes 4 de enero. Mientras, tus días no corren.' } });
     expect(vispera.boleto).toMatchObject({ sub: 'de 12 · vence 14 ene', estado: { texto: 'En pausa · sigue el 4 ene' } });
     const ultimo = await pantallas(at('2027-01-03', '23:50'));
     expect(ultimo.tarjetas[0].pausa?.estado).toBe('En pausa');
@@ -746,12 +748,32 @@ describe('dos paquetes que corren a la vez', () => {
     expect(tarjetas.map((t) => t.despues.map((d) => d.titulo))).toEqual([[], ['Después: Paquete 3 clases']]);
   });
 
-  // DUDA: con dos que corren y otro en fila, el boleto de Paquetes dice «15 · clases te quedan · en 2 paquetes» sin
-  // «Después: …», y el menú, «18 · en 3 paquetes». La spec solo dibuja «Después» con un paquete en uso.
-  it.todo('DUDA: ¿el boleto con varios paquetes a la vez también lleva «Después: …» si hay otro en fila?');
-  // DUDA: con los dos en pausa hoy no puede reservar, pero el boleto y el menú dicen «15 · clases te quedan · en 2
-  // paquetes», sin copo ni «Sigue el…». La spec solo dice la pausa en el boleto con un paquete.
-  it.todo('DUDA: ¿qué dicen el boleto y el menú cuando todos los paquetes que corren están en pausa hoy?');
+  // DECIDIDO (2026-12-05): con dos que corren y otro en fila, el boleto de Paquetes también lleva «Después: …», con el
+  // mismo texto y orden que Mis clases (el que sigue según `followsId`, sin los ya gastados); el menú suma las tres.
+  it('con otro más en fila: el boleto con varios también dice «Después: Paquete 3 clases», como Mis clases', async () => {
+    await dosQueCorren();
+    await dar('3', EL25);
+    const v = await pantallas(EL25);
+    expect(v.boleto).toMatchObject({ big: 15, sub: 'en 2 paquetes', despues: 'Después: Paquete 3 clases' });
+    expect(v.tarjetas.flatMap((t) => t.despues.map((d) => d.titulo))).toEqual([v.boleto.despues]);
+    expect(v.tarjeta).toMatchObject({ big: 18, sub: 'en 3 paquetes' });
+  });
+  // DECIDIDO (2026-12-05): con todos los que corren en pausa hoy, el boleto y el menú dicen la pausa como con un solo
+  // paquete: el número apagado, el copo y «Sigue el…» (el día más próximo en que vuelve a poder usar uno).
+  it('los dos en pausa hoy: el boleto y el menú dicen la pausa, con «Sigue el…» del que vuelve primero', async () => {
+    const { a, b } = await dosQueCorren();
+    await pausar(a, '2026-11-25', '2026-11-28', EL25);
+    await pausar(b, '2026-11-25', '2026-11-30', EL25);
+    const v = await pantallas(EL25);
+    expect(v.boleto).toMatchObject({ big: 15, titulo: 'clases, en pausa', sub: 'en 2 paquetes', apagado: true, estado: { texto: 'En pausa · sigue el 29 nov', href: '/mis-clases' } });
+    expect(v.tarjeta).toEqual({ big: 15, title: 'clases, en pausa', sub: 'Sigue el 29 nov', acento: null, copo: true, apagado: true });
+    // Y de verdad: hoy no reserva; el 29, sí.
+    expect((await loadClase(db, await clase('2026-11-25', '19:00'), sofia, EL25))?.credit).toMatchObject({ kind: 'sin', reason: 'pausa' });
+    expect((await reservar('2026-11-29', EL25)).packageId).toBe(a);
+    // Si solo uno sigue en pausa (el otro la quitó), ya no.
+    const sinPausa = await pantallas(at('2026-11-29', '10:00'));
+    expect(sinPausa.boleto).toMatchObject({ titulo: 'clases te quedan', apagado: false, estado: null });
+  });
 });
 
 describe('cancelar', () => {
@@ -924,9 +946,41 @@ describe('cancelar', () => {
     expect((await reservar('2026-12-07', el2, '08:00')).packageId).toBe(a);
   });
 
-  // DUDA: en pausa y sin clases reservadas, Mis clases dice «No tienes clases reservadas. Cuando termine tu pausa
-  // podrás reservar.», sin botón. Pero ya puede reservar para los días de después de la pausa (el caso de arriba).
-  it.todo('DUDA: en pausa y sin clases, ¿Mis clases ofrece «Ver el horario» para reservar los días de después de la pausa?');
+  // DECIDIDO (2026-12-05): en pausa y sin clases reservadas, Mis clases ofrece «Ver el horario» y dice desde cuándo puede
+  // reservar (ya puede reservar los días de después de la pausa, el caso de arriba).
+  it('en pausa y sin clases: «Puedes reservar desde el domingo 6.» con «Ver el horario», y ese día sí reserva', async () => {
+    const a = await dar('12');
+    await pausar(a, '2026-12-01', '2026-12-05');
+    const el2 = at('2026-12-02', '10:00');
+    const v = await pantallas(el2);
+    expect(v.mis.proximas).toEqual([]);
+    // «Ver el horario» abre en ese día: ya está entre los días abiertos (revisión del 2026-12-05, M1).
+    expect(vacio(v.mis, v.today)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el domingo 6.', icono: 'cal', accion: { label: 'Ver el horario', href: '/?dia=2026-12-06' } });
+    // La misma fecha que el boleto y el menú («Sigue el 6 dic»).
+    expect(v.tarjeta).toMatchObject({ sub: 'Sigue el 6 dic' });
+    expect((await loadClase(db, await clase('2026-12-05'), sofia, el2))?.credit).toMatchObject({ kind: 'sin', reason: 'pausa' });
+    expect((await reservar('2026-12-06', el2)).packageId).toBe(a);
+  });
+
+  // Revisión del 2026-12-05 (M2): en pausa y con otro paquete de fecha de inicio por venir (sin fila) que empieza antes de
+  // que termine la pausa, Mis clases dice la misma fecha que el boleto y el menú: el día en que empieza ese.
+  it('en pausa hasta el 15 y otro paquete que empieza el 10: Mis clases, el boleto y el menú dicen el 10, y ese día reserva', async () => {
+    const a = await dar('12');
+    await pausar(a, '2026-12-01', '2026-12-15');
+    const b = await dar('3', NOW, '2026-12-10');
+    const el2 = at('2026-12-02', '10:00');
+    const v = await pantallas(el2);
+    expect(v.mis.proximas).toEqual([]);
+    // El 10 cae fuera de los días abiertos (el 2 + 7): solo el texto, sin «Ver el horario» ni «Reservar otra clase»
+    // (decidido por el usuario el 2026-12-05, I2 opción a).
+    expect(vacio(v.mis, v.today)).toEqual({ texto: 'No tienes clases reservadas. Puedes reservar desde el jueves 10.', icono: 'cal', accion: null });
+    expect(reservaFuera(v.mis, v.today)).toBe(true);
+    expect(v.boleto).toMatchObject({ estado: { texto: 'En pausa · sigue el 10 dic' } });
+    expect(v.tarjeta).toMatchObject({ sub: 'Sigue el 10 dic' });
+    const el5 = at('2026-12-05', '10:00');
+    expect(vacio((await pantallas(el5)).mis, '2026-12-05').accion).toEqual({ label: 'Ver el horario', href: '/?dia=2026-12-10' });
+    expect((await reservar('2026-12-10', el5)).packageId).toBe(b);
+  });
 
   it('cancela a tiempo su clase del día que vence el paquete: regresa, y Mis clases y el boleto dicen que vence hoy', async () => {
     const a = await dar('12');
@@ -1069,10 +1123,17 @@ describe('la fila en las tarjetas', () => {
     expect(v.tarjetas[0].despues.map((d) => d.titulo)).toEqual(['Después: Paquete 8 clases']);
   });
 
-  // DUDA: a 3 días de vencer y con otro en fila, el boleto de Paquetes dice «de 12 · vence en 3 días» en tierra;
-  // Mis clases no lo dice («Vence el 23 dic», sin reloj) ni llega el aviso, porque sus clases siguen con el otro
-  // (regla 1). La spec solo nombra a Mis clases y al aviso.
-  it.todo('DUDA: con otro paquete en fila, ¿el boleto de Paquetes deja de decir «vence en N días» en tierra, como Mis clases?');
+  // DECIDIDO (2026-12-05): con otro en fila, el boleto de Paquetes tampoco dice «vence en N días» en tierra (sus clases
+  // siguen con el otro, regla 1): dice la fecha, como Mis clases; el menú y Tu cuenta tampoco lo dicen.
+  it('a 3 días de vencer y con otro en fila: ni el boleto, ni el menú, ni Tu cuenta, ni Mis clases dicen «vence en…»', async () => {
+    const a = await dar('12');
+    await dar('3');
+    const v = await pantallas(at('2026-12-20', '10:00'));
+    expect(v.boleto).toMatchObject({ big: 12, sub: 'de 12 · vence 23 dic', acento: null, despues: 'Después: Paquete 3 clases' });
+    expect(v.tarjeta).toMatchObject({ big: 15, sub: 'en 2 paquetes', acento: null });
+    expect(v.cuenta).toEqual({ big: 15, title: 'clases te quedan', sub: 'vence 23 dic' });
+    expect(v.tarjetas[0]).toMatchObject({ id: a, sub: 'de 12 · Vence el 23 dic', urge: null });
+  });
 });
 
 describe('dudas que no son de una pantalla', () => {
@@ -1080,7 +1141,25 @@ describe('dudas que no son de una pantalla', () => {
   // Ya no la ve en ningún lado (Mis clases dice «Tu paquete venció…»), no la puede retirar y el equipo ya no la puede
   // aceptar («Ese paquete ya venció.»), aunque la pidió a tiempo. Va a la sección 11 de la spec.
   it.todo('DUDA: ¿qué pasa con una solicitud de pausa que sigue en revisión cuando el paquete vence?');
-  // DUDA: a un paquete con fecha de inicio que aún no empieza, el servidor sí le acepta una pausa que empiece ese día
-  // (`freezeProblem` solo niega «en fila»), pero Congelar dice «todavía no empieza». Hoy no se puede pedir desde la app.
-  it.todo('DUDA: ¿se puede congelar un paquete con fecha de inicio antes de que empiece?');
+  // DECIDIDO (2026-12-05): un paquete con fecha de inicio que aún no empieza no se congela, como dice Congelar. El
+  // servidor lo niega al pedirla (con el texto de Congelar) y al aceptarla el equipo (por si quedó una de antes).
+  it('un paquete con fecha de inicio que aún no empieza no se congela: ni al pedirla ni al aceptarla; el día que empieza, el equipo ya la acepta', async () => {
+    const a = await dar('12', NOW, '2026-11-26');
+    const NO = 'Tu paquete todavía no empieza: lo puedes congelar cuando empiece.';
+    expect(await mensaje(pedir(a, '2026-11-26', '2026-11-28'))).toBe(NO);
+    expect(await mensaje(pedir(a, '2026-11-30', '2026-12-02'))).toBe(NO);
+    expect(await db.select().from(freezeRequest)).toEqual([]);
+    // Congelar dice lo mismo.
+    const { congelar } = await pantallas(NOW);
+    expect(congelar[0]).toMatchObject({ id: a, problema: NO });
+    expect(estadoCongelar(congelar[0], studioDate(NOW))).toBe('fila');
+    // Una solicitud que quedó de antes: el panel ya avisa que no se puede, y aceptarla no cambia nada.
+    const [vieja] = await db.insert(freezeRequest).values({ packageId: a, studentId: sofia, fromDate: '2026-11-30', toDate: '2026-12-02', reason: 'viaje', createdAt: NOW }).returning({ id: freezeRequest.id });
+    expect((await listFreezeRequests(db, NOW)).map((r) => r.noSePuede)).toEqual(['Ese paquete todavía no empieza.']);
+    expect(await mensaje(resolver(vieja.id, true))).toBe('Ese paquete todavía no empieza.');
+    expect(await paquete(a)).toMatchObject({ startsOn: '2026-11-26', expiresOn: '2026-12-26' });
+    // El día que empieza ya se acepta.
+    expect(await resolver(vieja.id, true, EL26)).toEqual({ status: 'aceptada' });
+    expect(await paquete(a)).toMatchObject({ expiresOn: '2026-12-29' });
+  });
 });

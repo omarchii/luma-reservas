@@ -1,7 +1,7 @@
 import './_env';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync } from 'node:fs';
-import { asc, desc, eq, gte, lte } from 'drizzle-orm';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import sharp from 'sharp';
 
 const URL = 'pglite:./.pglite-e2e';
@@ -278,6 +278,20 @@ async function main() {
         const vence = await cap('vence', '8', [[0, 2]], addDays(hoy, -28));
         await db.insert(creditMovement).values({ packageId: vence.packageId, studentId: vence.id, delta: -5, reason: 'ajuste', actorKind: 'sistema', note: 'Prueba: 5 de sus 8 clases tomadas' });
         await cap('varias', '8', [[0, 2], [1, 2], [2, 0], [3, 0], [4, 2]]);
+        // Decisiones del 2026-12-05 (el boleto de Paquetes con varios a la vez): dos que corren (con fecha fija, sin fila)
+        // y otro en fila detrás («Después: …»); y dos que corren, los dos en pausa hoy (copo y «Sigue el…»).
+        const dos = async (nombre: string) => {
+          const a = await cap(nombre, '8', [], addDays(hoy, -5));
+          const b = await grantPackage(db, sistema, { studentId: a.id, typeKey: '12', startsOn: hoy }, ahora);
+          return { a, b: { id: a.id, packageId: b } };
+        };
+        const dosFila = await dos('dosfila');
+        await grantPackage(db, sistema, { studentId: dosFila.a.id, typeKey: '8' }, ahora);
+        const dosPausa = await dos('dospausa');
+        for (const [x, dias] of [[dosPausa.a, 4], [dosPausa.b, 2]] as const) {
+          const r = await requestFreeze(db, alumnaDe(x.id), { studentId: x.id, packageId: x.packageId, fromDate: hoy, toDate: addDays(hoy, dias), reason: 'viaje' }, ahora);
+          await resolveFreeze(db, sistema, { requestId: r.requestId, accept: true }, ahora);
+        }
         // Cancelar con Ilimitado (tarea 13): una clase a más de 6 horas y otra en unas 2 horas (tarde), a una hora con
         // minutos que no usa ninguna otra clase.
         const cancelaIli = await cap('cancelaili', 'ilimitado', [[4, 1]]);
@@ -443,6 +457,12 @@ async function main() {
         const pkgPausa = await grantPackage(db, sistema, { studentId: enPausa, typeKey: '8' }, ahora);
         const { requestId } = await requestFreeze(db, alumnaDe(enPausa), { studentId: enPausa, packageId: pkgPausa, fromDate: hoy, toDate: addDays(hoy, 4), reason: 'viaje' }, ahora);
         await resolveFreeze(db, sistema, { requestId, accept: true }, ahora);
+        // `congela-lejos` (los dos anchos, solo mira): en pausa desde hoy 15 días; vuelve a reservar más allá de los días
+        // abiertos del horario: Mis clases lo dice sin «Ver el horario» ni «Reservar otra clase» (I2, opción a, 2026-12-05).
+        const lejos = await nueva2d('congela-lejos@prueba.mx', 'Sofía');
+        const pkgLejos = await grantPackage(db, sistema, { studentId: lejos, typeKey: '12' }, ahora);
+        const rLejos = await requestFreeze(db, alumnaDe(lejos), { studentId: lejos, packageId: pkgLejos, fromDate: hoy, toDate: addDays(hoy, 14), reason: 'viaje' }, ahora);
+        await resolveFreeze(db, sistema, { requestId: rLejos.requestId, accept: true }, ahora);
 
         // Solo para las capturas (CAPTURAS=1): la pausa que ya terminó (pedida y aceptada hace 15 días; «Este lo
         // congelaste del…»), una en revisión con «Otro» y el paquete en fila de `cap2d-fila` (`?paquete=`).
@@ -532,6 +552,31 @@ async function main() {
           const r = await requestFreeze(db, alumnaDe(quita), { studentId: quita, packageId, fromDate: desde, toDate: hasta, reason: 'viaje' }, ahora);
           await resolveFreeze(db, sistema, { requestId: r.requestId, accept: true }, ahora);
         }
+        // `avisos-<ancho>`: los casos 24 y 28 de Fable del 2f, repetidos en Mis clases (2026-12-05). Uno de 8 que sirve
+        // hoy, con una solicitud en revisión (días sin clases suyas, más allá del horario: «Retirar solicitud»); uno de 12
+        // dado con fecha fija, en pausa desde hoy («Quitar la pausa»), y dos clases a más de 6 horas (Tu clase, cambiar de
+        // lugar, cancelar y cambiar de clase), propias.
+        for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
+          const id = await nueva2d(`avisos-${ancho}@prueba.mx`, 'Sofía');
+          const ocho = await grantPackage(db, sistema, { studentId: id, typeKey: '8' }, ahora);
+          const doce = await grantPackage(db, sistema, { studentId: id, typeKey: '12', startsOn: addDays(hoy, -5) }, ahora);
+          const r = await requestFreeze(db, alumnaDe(id), { studentId: id, packageId: doce, fromDate: hoy, toDate: addDays(hoy, 2), reason: 'viaje' }, ahora);
+          await resolveFreeze(db, sistema, { requestId: r.requestId, accept: true }, ahora);
+          await requestFreeze(db, alumnaDe(id), { studentId: id, packageId: ocho, fromDate: addDays(hoy, 9), toDate: addDays(hoy, 10), reason: 'viaje' }, ahora);
+          // Dos clases propias, a horas con minutos que no usa ninguna otra y antes de las del horario: así cambiar de
+          // clase toma una de estas y ninguna del horario se llena (una llena no pasa el contraste del 2c). Las mismas dos
+          // horas para las dos, en días distintos: los dos últimos con clases a 6 días o menos (dentro del horario
+          // abierto). Con CAPTURAS no se crean (su prueba se salta): la semana de las capturas sale sin ellas.
+          if (process.env.CAPTURAS) continue;
+          const dia = fechas.filter((f) => f <= addDays(hoy, 6)).at(i === 0 ? -1 : -2)!;
+          for (const hora of ['05:13', '05:29']) {
+            const [c] = await db
+              .insert(classSession)
+              .values({ localDate: dia, startsAt: studioInstant(dia, hora), durationMinutes: 50, coachId: coaches2d[0].id })
+              .returning({ id: classSession.id });
+            await book(db, alumnaDe(id), { studentId: id, classId: c.id }, ahora);
+          }
+        }
         const vence = await nueva2d('congela-vence@prueba.mx', 'Sofía');
         const venceEn = finDeMes(addDays(hoy, 2)) ? 3 : 2;
         await grantPackage(db, sistema, { studentId: vence, typeKey: '8', startsOn: addDays(hoy, venceEn - 30) }, ahora);
@@ -548,6 +593,81 @@ async function main() {
       mkdirSync(FIXTURES, { recursive: true });
       writeFileSync(`${FIXTURES}/datos-2d.json`, JSON.stringify(datos2d, null, 2));
     }
+
+    // El 2e-espera (tarea 13). Por ancho, Elena (la lista) y Olga (sus lugares liberados, que salen al abrir la app).
+    // Va después del 2d y solo toma clases sin ninguna reserva todavía: las del 2c, la de Sofía, las de Mía y, con CAPTURAS,
+    // las de las capturas del 2d ya tienen la suya, y llenarlas con cinco más tumbaría la preparación.
+    const { joinWaitlist } = await import('../src/lib/booking/waitlist');
+    const { cancelBooking } = await import('../src/lib/booking/cancel');
+    const { expireOffers } = await import('../src/lib/booking/clock');
+    const { booking, waitlistEntry } = await import('../src/db/schema');
+    const conReserva = new Set((await db.selectDistinct({ id: booking.classId }).from(booking)).map((r) => r.id));
+    const candidatas: string[] = [];
+    for (const [i, fecha] of fechas.slice(0, 6).entries()) {
+      const delDia = (await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt))).map((r) => r.id);
+      const ultimoLugar2c = i === 2 || i === 3 ? delDia.at(-1) : undefined;
+      candidatas.push(...delDia.slice(1).filter((id) => id !== ultima.id && id !== ultimoLugar2c && !conReserva.has(id)));
+    }
+    if (candidatas.length < 12) throw new Error(`Las pruebas de la lista de espera necesitan 12 clases y hay ${candidatas.length}.`);
+    // Seis llenadoras con 16 clases: reservan varias clases del mismo día (con 12 no alcanza).
+    const llenadoras = Array.from({ length: 6 }, (_, i) => otra(`lista${i + 1}@prueba.mx`, 'Lista'));
+    await db.insert(student).values(llenadoras);
+    for (const l of llenadoras) await grantPackage(db, sistema, { studentId: l.id, typeKey: '16' }, ahora);
+    const reservar = async (classId: string, n: number) => {
+      const out: { studentId: string; bookingId: string }[] = [];
+      for (const l of llenadoras.slice(0, n)) {
+        const b = await book(db, { kind: 'alumna', id: l.id }, { studentId: l.id, classId }, ahora);
+        out.push({ studentId: l.id, bookingId: b.bookingId });
+      }
+      return out;
+    };
+    const anotar = (studentId: string, classId: string) => joinWaitlist(db, { kind: 'alumna', id: studentId }, { studentId, classId }, ahora);
+    const soltarUna = (r: { studentId: string; bookingId: string }) => cancelBooking(db, { kind: 'alumna', id: r.studentId }, r, ahora);
+    // Las ofertas de prueba duran 4 horas, no 30 minutos: la corrida completa puede tardar más (C5).
+    const alargar = (studentId: string, classId: string) =>
+      db
+        .update(waitlistEntry)
+        .set({ offerExpiresAt: new Date(ahora.getTime() + 4 * 60 * 60_000) })
+        .where(and(eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.classId, classId), eq(waitlistEntry.status, 'ofrecida')));
+    const casos: Record<string, Record<string, string>> = {};
+    for (const [k, ancho] of (['cel', 'compu'] as const).entries()) {
+      const elena = otra(`espera-${ancho}@prueba.mx`, 'Elena');
+      const olga = otra(`oferta-${ancho}@prueba.mx`, 'Olga');
+      await db.insert(student).values([elena, olga]);
+      await grantPackage(db, sistema, { studentId: elena.id, typeKey: '12' }, ahora);
+      await grantPackage(db, sistema, { studentId: olga.id, typeKey: '12' }, ahora);
+      const [llena, anotada, tiempo, libre, oferta, noLoQuiero] = candidatas.slice(k * 6, k * 6 + 6);
+      // Llena: Elena se anota en la prueba.
+      await reservar(llena, 5);
+      // Anotada: Elena ya está en la lista. El quinto lugar es de Olga: con esa reserva prueba que en «cambiar de clase»
+      // no hay lista de espera ni el renglón de sus lugares liberados (va a la clase llena de Elena con `llenaDia`).
+      await reservar(anotada, 4);
+      const cambiar = (await book(db, { kind: 'alumna', id: olga.id }, { studentId: olga.id, classId: anotada }, ahora)).bookingId;
+      await anotar(elena.id, anotada);
+      // Se acabó el tiempo: su oferta venció y el lugar pasó a la sexta, que sigue con él apartado (la clase sigue llena).
+      const enTiempo = await reservar(tiempo, 5);
+      const fila = await anotar(elena.id, tiempo);
+      await anotar(llenadoras[5].id, tiempo);
+      await soltarUna(enTiempo[0]);
+      await db.update(waitlistEntry).set({ offerExpiresAt: new Date(ahora.getTime() - 60_000) }).where(eq(waitlistEntry.id, fila.entryId));
+      await expireOffers(db, ahora);
+      await alargar(llenadoras[5].id, tiempo);
+      // Lugar libre estando anotada: tres reservas («2 lugares», no «Último lugar», que busca otra prueba del 2c) y Elena en
+      // la fila, directo a la tabla (anotarse pide la clase llena). Faltan días: va por turnos.
+      await reservar(libre, 3);
+      await db.insert(waitlistEntry).values({ classId: libre, studentId: elena.id, createdAt: ahora, updatedAt: ahora });
+      // Olga: dos lugares liberados por turnos, sola en cada lista: «No lo quiero» y «Tomar mi lugar».
+      for (const classId of [oferta, noLoQuiero]) {
+        const r = await reservar(classId, 5);
+        await anotar(olga.id, classId);
+        await soltarUna(r[0]);
+        await alargar(olga.id, classId);
+      }
+      const [{ llenaDia }] = await db.select({ llenaDia: classSession.localDate }).from(classSession).where(eq(classSession.id, llena));
+      casos[ancho] = { llena, anotada, tiempo, libre, oferta, noLoQuiero, cambiar, llenaDia };
+    }
+    mkdirSync('tests/e2e/.auth', { recursive: true });
+    writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
 
     // Fotos para subir desde el navegador (no van a git).
     mkdirSync(FIXTURES, { recursive: true });

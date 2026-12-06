@@ -20,12 +20,13 @@
   /* El azul del copo (congelar y pausa): `--l-copo` del diseño. */
   --a-copo: #557a96;
   --a-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  /* Lo que ocupa abajo la barra del celular (components/alumna/dock.tsx): el contenido deja ese espacio. */
+  /* Lo que ocupa abajo la barra del celular (components/alumna/dock.tsx): el contenido deja ese espacio. Sin barra, 0. */
   --a-bottom: 0px;
 }
 
+/* Solo mientras la barra está: Congelar y cambiar de clase van sin ella (`conBarra` en lib/alumna/menu.ts). */
 @media (width < 64rem) {
-  :root:has([data-alumna-shell]) {
+  :root:has([data-alumna-dock]) {
     --a-bottom: calc(76px + env(safe-area-inset-bottom));
     /* Los avisos (sonner) flotan arriba de la barra: usan la misma variable que el panel. */
     --bottom-h: calc(76px + env(safe-area-inset-bottom));

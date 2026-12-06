@@ -56,6 +56,11 @@ export const SIN_CLASES_COMPU = 'tests/e2e/.auth/sinclases-compu.json';
 export const NUNCA = 'tests/e2e/.auth/nunca.json';
 /** Solo computadora: su paquete venció con clases sin usar. */
 export const VENCIDA_COMPU = 'tests/e2e/.auth/vencida-compu.json';
+/** Las del 2e-espera: Elena, en la lista de espera; Olga, con sus lugares liberados. Una por ancho. */
+export const ESPERA_CEL = 'tests/e2e/.auth/espera-cel.json';
+export const ESPERA_COMPU = 'tests/e2e/.auth/espera-compu.json';
+export const OFERTA_CEL = 'tests/e2e/.auth/oferta-cel.json';
+export const OFERTA_COMPU = 'tests/e2e/.auth/oferta-compu.json';
 export const CORREOS_2C: Record<string, string> = {
   [NUEVA_CEL]: 'primera-cel@prueba.mx',
   [NUEVA_COMPU]: 'primera-compu@prueba.mx',
@@ -63,6 +68,10 @@ export const CORREOS_2C: Record<string, string> = {
   [SIN_CLASES_COMPU]: 'sinclases-compu@prueba.mx',
   [NUNCA]: 'nunca@prueba.mx',
   [VENCIDA_COMPU]: 'vencida-compu@prueba.mx',
+  [ESPERA_CEL]: 'espera-cel@prueba.mx',
+  [ESPERA_COMPU]: 'espera-compu@prueba.mx',
+  [OFERTA_CEL]: 'oferta-cel@prueba.mx',
+  [OFERTA_COMPU]: 'oferta-compu@prueba.mx',
 };
 
 /** El 2e-avisos: una sesión por prueba que gasta avisos nuevos (o cambia interruptores) y por ancho. */
@@ -200,13 +209,14 @@ export async function avisoArriba(page: Page) {
 /** Las alumnas del 2d (scripts/e2e-prepare.ts, tareas 12 y 17). Su sesión la guarda mis-clases.alumna.setup.ts. */
 export const auth2d = (nombre: string) => `tests/e2e/.auth/2d-${nombre}.json`;
 /** Una por ancho (`<nombre>-cel` y `<nombre>-compu`). */
-const POR_ANCHO_2D = ['misclases', 'cambia', 'ocupa', 'cambiasigue', 'meta-seguir', 'meta-cerrar', 'meta-escape', 'meta-camino', 'congela'];
+const POR_ANCHO_2D = ['misclases', 'cambia', 'ocupa', 'cambiasigue', 'meta-seguir', 'meta-cerrar', 'meta-escape', 'meta-camino', 'congela', 'avisos'];
 /** Una sola, para los dos anchos. */
 const UNA_2D: string[] = [
   'cambiafuera',
   'camino',
   'meta-afuera-compu',
   'congela-pausa',
+  'congela-lejos',
   'congela-revision',
   'congela-aceptada',
   'congela-nosepudo',
@@ -247,3 +257,7 @@ export type Datos17 = {
 };
 /** Se lee al correr (lo escribe el servidor al arrancar), no al cargar el archivo. */
 export const datos17 = (): Datos17 => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).tarea17;
+/** `cambiar` es la reserva de Olga (en `anotada`) y `llenaDia` el día de `llena`: no son clases. */
+export type CasoEspera = 'llena' | 'anotada' | 'tiempo' | 'libre' | 'oferta' | 'noLoQuiero' | 'cambiar' | 'llenaDia';
+/** Las clases que preparó `scripts/e2e-prepare.ts` para cada ancho del 2e-espera (tests/e2e/.auth/espera.json). */
+export const casos = (ancho: 'cel' | 'compu') => (JSON.parse(readFileSync('tests/e2e/.auth/espera.json', 'utf8')) as Record<'cel' | 'compu', Record<CasoEspera, string>>)[ancho];

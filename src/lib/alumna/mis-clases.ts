@@ -8,6 +8,7 @@ import { daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { loadCamino, type Camino } from './camino';
 import { loadPausas, type Pausa } from './congelar';
 import { loadFilas, type MiFila } from './espera';
+import { errorSummary } from './safe-log';
 
 const HOUR = 3_600_000;
 
@@ -82,8 +83,11 @@ export type MisClases = {
   sinPaquete: 'nunca' | 'vencido' | null;
   /** Con `sinPaquete === 'vencido'`, el día que venció el último («Tu paquete venció el 30 de noviembre.»); si no, null. */
   vencio: string | null;
-  /** Lo que piden los textos de la pantalla: la ventana de cancelar (`cancelDialog`, `cancelToast`) y el aviso de vencer. */
-  reglas: Pick<BookingRules, 'cancelarHoras' | 'ilimitadoTardeGastaDia' | 'venceAvisoDias' | 'ilimitadoPorDia'>;
+  /**
+   * Lo que piden los textos de la pantalla: la ventana de cancelar (`cancelDialog`, `cancelToast`), el aviso de vencer y
+   * los días abiertos del horario («Ver el horario» en pausa, `vacio`).
+   */
+  reglas: Pick<BookingRules, 'cancelarHoras' | 'ilimitadoTardeGastaDia' | 'venceAvisoDias' | 'ilimitadoPorDia' | 'abreDias'>;
   camino: Pick<Camino, 'tomadas' | 'desde' | 'ultima' | 'metas' | 'siguiente' | 'faltan' | 'reservadasSemana'>;
 };
 
@@ -180,12 +184,16 @@ export async function loadMisClases(db: DbOrTx, studentId: string, now: Date): P
   const { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana } = await loadCamino(db, studentId, now);
   return {
     proximas,
-    espera: await loadFilas(db, studentId, now),
+    // Si la lista de espera no se puede leer, Mis clases sale igual, sin ella.
+    espera: await loadFilas(db, studentId, now).catch((err: unknown) => {
+      console.error('[alumna] no se pudo leer su lista de espera en Mis clases:', errorSummary(err));
+      return [];
+    }),
     ahora: now.toISOString(),
     paquetes,
     sinPaquete,
     vencio,
-    reglas: { cancelarHoras: rules.cancelarHoras, ilimitadoTardeGastaDia: rules.ilimitadoTardeGastaDia, venceAvisoDias: rules.venceAvisoDias, ilimitadoPorDia: rules.ilimitadoPorDia },
+    reglas: { cancelarHoras: rules.cancelarHoras, ilimitadoTardeGastaDia: rules.ilimitadoTardeGastaDia, venceAvisoDias: rules.venceAvisoDias, ilimitadoPorDia: rules.ilimitadoPorDia, abreDias: rules.abreDias },
     camino: { tomadas, desde, ultima, metas, siguiente, faltan, reservadasSemana },
   };
 }

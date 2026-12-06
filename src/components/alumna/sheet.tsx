@@ -8,11 +8,15 @@ import { cn } from '@/lib/utils';
 
 /**
  * El ancho de la ventana en computadora, como el diseño: 400 (Entrar, código), 440 (Tus datos), 460 (la `.hoja` de
- * siempre de mas-2d: «¿Quitamos la pausa?»), 540 (Tu salud) y 560 (Conócete).
+ * siempre de mas-2d: «¿Quitamos la pausa?»), 540 (Tu salud) y 560 (Conócete). La ventana «Se liberó tu lugar»
+ * (`.ur-win.ur-cen` de mas-comp2.css) es de 440 con 20 × 16 px de aire y 12 entre piezas; sus finales (`.ur-fin`), de
+ * 440 con el aire de la `.hoja` de siempre.
  */
 const SIZE = {
   sm: 'lg:w-[400px] lg:px-[26px] lg:pt-6 lg:pb-5',
   md: 'lg:w-[440px] lg:px-[26px] lg:pt-6 lg:pb-5',
+  oferta: 'lg:w-[440px] lg:gap-3 lg:px-4 lg:py-5',
+  ofertaFin: 'lg:w-[440px] lg:px-9 lg:pt-8 lg:pb-7',
   ventana: 'lg:w-[460px] lg:px-9 lg:pt-8 lg:pb-7',
   /** Tu salud sobre Mis datos (`.hoja.f2-sv` del 2f): 540 con el aire de siempre de la ventana (`.ln.pc .hoja`: 32, 36 y 28). */
   ml: 'lg:w-[540px] lg:px-9 lg:pt-8 lg:pb-7',
@@ -38,6 +42,11 @@ export type ASheetProps = {
   open: boolean;
   /** Al pedir cerrarla (la ✕, Esc, tocar fuera o arrastrarla hacia abajo). Sin esto no se cierra. */
   onClose?: () => void;
+  /**
+   * Sin `onClose`: solo Esc la quita (sin ✕, sin tocar fuera, sin arrastrar). Los finales de «Se liberó tu lugar», que
+   * se ven sin ✕ como el dibujo pero no dejan al teclado sin salida.
+   */
+  onEsc?: () => void;
   size?: ASheetSize;
   /** Solo en celular: si el contenido no cabe, la hoja sube hasta arriba de la pantalla (Conócete). En computadora no cambia. */
   tall?: boolean;
@@ -51,7 +60,7 @@ export type ASheetProps = {
  * La hoja que sube en el celular (`.hoja` de linea.css) y la ventana al centro en computadora (`.ln.pc .hoja`).
  * Todo su contenido se desplaza junto si no cabe. Puede cambiar de contenido sin cerrarse: cada paso pone su encabezado.
  */
-export function ASheet({ open, onClose, size = 'sm', tall = false, finalFocus, children }: ASheetProps) {
+export function ASheet({ open, onClose, onEsc, size = 'sm', tall = false, finalFocus, children }: ASheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Dónde se tocó la manija (null si no se está arrastrando). En una ref: soltar y perder la captura llegan seguidos.
   const start = useRef<number | null>(null);
@@ -84,8 +93,10 @@ export function ASheet({ open, onClose, size = 'sm', tall = false, finalFocus, c
   return (
     <Dialog.Root
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose?.();
+      onOpenChange={(next, details) => {
+        if (next) return;
+        if (onClose) onClose();
+        else if (details.reason === 'escape-key') onEsc?.();
       }}
       onOpenChangeComplete={(o) => {
         if (!o) {
@@ -139,7 +150,9 @@ export function ASheetHeader({
   lead,
   compact = false,
   center = false,
+  centerLg = false,
   icon,
+  closeLabel = 'Cerrar',
   className,
 }: {
   step?: ReactNode;
@@ -149,8 +162,15 @@ export function ASheetHeader({
   compact?: boolean;
   /** Todo al centro, con la ✕ arriba a la derecha (la clase que ya no se puede reservar). */
   center?: boolean;
+  /**
+   * Solo en computadora: el título al centro y la ✕ chica (36 px) en la esquina de la ventana (`.ur-cen .ur-x` de
+   * mas-comp2.css, la ventana «Se liberó tu lugar»). En celular queda como sin `center`.
+   */
+  centerLg?: boolean;
   /** Lo que va arriba del título, al centro (su ícono en círculo). */
   icon?: ReactNode;
+  /** El nombre de la ✕ para el lector de pantalla («Cerrar y decidir después» en «Se liberó tu lugar»). */
+  closeLabel?: string;
   /** Para el renglón de la cabeza: la pregunta de borrar (`.hoja.d2-ca .hoja-c`) va sin aire arriba y con 40 px a los lados. */
   className?: string;
 }) {
@@ -174,10 +194,11 @@ export function ASheetHeader({
       {/* Sin `compact`, el paso va arriba de todo (las hojas de Entrar). Con `compact` va dentro de la columna del título, como
           `.hoja-c` del diseño: así la ✕ queda a la altura de ese renglón y no a la del título. */}
       {compact ? null : step}
-      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center pt-3', className)}>
-        <div className={cn('flex min-w-0 flex-col gap-2', center && 'items-center gap-4 text-center')}>
+      {/* Con `center`, 12 px arriba para la ✕ de la esquina; sin ✕ (los finales de «Se liberó tu lugar»), no. */}
+      <div className={cn('flex items-start justify-between gap-4', center && 'relative justify-center', center && closable && 'pt-3', centerLg && 'lg:justify-center', className)}>
+        <div className={cn('flex min-w-0 flex-col gap-2', center && 'items-center gap-4 text-center', centerLg && 'lg:items-center lg:text-center')}>
           {icon}
-          <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5')}>
+          <div className={cn('flex flex-col gap-2', center && 'items-center gap-1.5', centerLg && 'lg:items-center')}>
             {compact ? step : null}
             <Dialog.Title ref={heading} tabIndex={-1} className={cn('font-heading leading-[1.1] tracking-normal text-ink outline-none', compact ? 'text-[24px] lg:text-[28px]' : 'text-[28px]')}>
               {title}
@@ -187,13 +208,14 @@ export function ASheetHeader({
         </div>
         {closable ? (
           <Dialog.Close
-            aria-label="Cerrar"
+            aria-label={closeLabel}
             className={cn(
               'grid size-11 shrink-0 place-items-center rounded-full bg-ink text-background outline-none transition-colors duration-300 hover:bg-em focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none',
               center && 'absolute top-0 right-0',
+              centerLg && 'lg:absolute lg:top-3.5 lg:right-3.5 lg:size-9',
             )}
           >
-            <X aria-hidden className="size-[18px]" />
+            <X aria-hidden className={cn('size-[18px]', centerLg && 'lg:size-4')} />
           </Dialog.Close>
         ) : null}
       </div>

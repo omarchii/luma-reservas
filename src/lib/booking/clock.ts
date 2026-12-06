@@ -1,12 +1,12 @@
 import { and, eq, gt, gte, inArray, isNull, lt, lte, not, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, classSession, freezeRequest, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
+import { booking, classSession, freezeRequest, reformer, scheduleSlot, student, studentNotification, studentPackage, systemState, waitlistEntry } from '@/db/schema';
 import { readState, writeState } from '@/lib/system-state';
-import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber } from './core';
-import { haySiguiente, milestonesReached, type PackageView } from './decide';
+import { balanceOf, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
+import { bookingWindow, haySiguiente, milestonesReached, type PackageView } from './decide';
 import { acomodarFila } from './fila';
 import { notices } from './notices';
-import { expireDueOffers } from './offers';
+import { expireDueOffers, ofrecerLugaresLibres } from './offers';
 import { getBookingRules, type BookingRules } from './rules';
 import { addDays, studioDate, studioInstant, weekdayOf } from './time';
 
@@ -83,6 +83,39 @@ export async function expireOffers(db: Db, now: Date): Promise<number> {
         const rules = await getBookingRules(tx);
         return expireDueOffers(tx, await lockClass(tx, classId), rules, now);
       }),
+  );
+}
+
+/**
+ * 2b. Los lugares libres de una clase con lista de espera que nadie ofreció (decidido por el usuario el 2026-12-05,
+ * casos de Fable del 2e-espera, DUDAS 2 y 3): un reformer que vuelve a estar en uso, o a quien se saltaron porque no
+ * podía y ya puede. Por turnos se aparta; para todas se avisa a quien no se le había avisado (`ofrecerLugaresLibres`).
+ * Primero mira sin bloquear si la clase tiene lugar; solo entonces la bloquea. Devuelve cuántas ofertas hizo.
+ */
+export async function offerFreePlacesTick(db: Db, now: Date): Promise<number> {
+  const rules = await getBookingRules(db);
+  const waiting = (
+    await db
+      .selectDistinct({ classId: waitlistEntry.classId, startsAt: classSession.startsAt })
+      .from(waitlistEntry)
+      .innerJoin(classSession, eq(classSession.id, waitlistEntry.classId))
+      .where(and(eq(waitlistEntry.status, 'esperando'), eq(classSession.status, 'programada'), gt(classSession.startsAt, now)))
+  ).filter((w) => bookingWindow(w.startsAt, now, rules) === 'abierta');
+  if (waiting.length === 0) return 0;
+  // Una sola lectura de lo ocupado para todas (con las ofertas en pie, como `freeReformers`).
+  const enUso = await db.select({ id: reformer.id }).from(reformer).where(eq(reformer.inUse, true));
+  const ocupados = await takenReformers(
+    db,
+    waiting.map((w) => w.classId),
+  );
+  const conLugar = waiting.filter((w) => enUso.some((r) => !ocupados.get(w.classId)!.has(r.id))).map((w) => w.classId);
+  return eachClass('lugares', conLugar, (classId) =>
+    inBookingTx(db, async (tx) => {
+      const rules = await getBookingRules(tx);
+      const cls = await lockClass(tx, classId);
+      await expireDueOffers(tx, cls, rules, now);
+      return ofrecerLugaresLibres(tx, cls, rules, now);
+    }),
   );
 }
 
@@ -273,6 +306,7 @@ export async function runBookingTick(db: Db, now: Date): Promise<Record<string, 
   const steps: [string, () => Promise<number>][] = [
     ['clases', () => generateSessionsIfDue(db, now)],
     ['ofertas', () => expireOffers(db, now)],
+    ['lugares', () => offerFreePlacesTick(db, now)],
     ['filas', () => closeWaitlists(db, now)],
     ['terminadas', () => closeFinishedClasses(db, now)],
     ['recordatorios', () => sendReminders(db, now)],
