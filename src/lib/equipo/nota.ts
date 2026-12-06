@@ -23,10 +23,11 @@ export async function guardarNota(db: Db, e: Equipo, input: { classId: string; t
   if (!c || !a?.ver) throw new UserFacingError(NO_ENCONTRADA);
   // Como en `lista.ts`: a quien ve la clase se le dice que el estudio la canceló, antes que hablarle de permisos.
   if (c.status !== 'programada') throw new UserFacingError(CANCELADA);
-  if (!a.nota) throw new UserFacingError(SIN_PERMISO);
-  // Solo si sigue en pie: si alguien la canceló entre la lectura y aquí, no se escribe nada. Quien la ve solo por ser su
-  // coach (sin «Ver todas las clases»), además, solo si todavía la da: si le cambiaron la coach entre tanto, no escribe.
-  const soloComoCoach = e.permissions.has('clases.ver_todas') ? null : e.coachId;
+  if (!a.nota) throw new UserFacingError(e.role === 'coach' && !a.esSuya && e.permissions.has('clases.nota') ? 'Esta clase no es tuya.' : SIN_PERMISO);
+  // Solo si sigue en pie: si alguien la canceló entre la lectura y aquí, no se escribe nada. Quien la escribe por ser su
+  // coach (sin «Ver todas las clases», o con rol de coach: decisión del usuario, 2026-12-06), además, solo si todavía la
+  // da: si le cambiaron la coach entre tanto, no escribe.
+  const soloComoCoach = e.role === 'coach' || !e.permissions.has('clases.ver_todas') ? e.coachId : null;
   const hecho = await db
     .update(classSession)
     .set({ staffNote: note, staffNoteAt: note ? now : null, staffNoteBy: note ? e.id : null })

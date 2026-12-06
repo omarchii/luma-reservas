@@ -19,7 +19,7 @@ describe('la ficha de coach ligada a la cuenta', () => {
     const cuenta = await makeMember(db, { role: 'coach' });
     const [f] = await db.insert(teamMember).values({ ...ficha, name: 'José', userId: cuenta.id }).returning();
     expect(await coachIdDe(db, cuenta.id)).toBe(f.id);
-    expect(await comoEquipo(db, cuenta)).toEqual({ id: cuenta.id, name: cuenta.name, permissions: cuenta.permissions, coachId: f.id });
+    expect(await comoEquipo(db, { ...cuenta, role: 'coach' })).toEqual({ id: cuenta.id, name: cuenta.name, permissions: cuenta.permissions, coachId: f.id, role: 'coach' });
   });
 
   it('ficha quitada del equipo: null', async () => {
@@ -27,7 +27,7 @@ describe('la ficha de coach ligada a la cuenta', () => {
     const cuenta = await makeMember(db, { role: 'coach' });
     await db.insert(teamMember).values({ ...ficha, name: 'José', userId: cuenta.id, removedAt: new Date() });
     expect(await coachIdDe(db, cuenta.id)).toBeNull();
-    expect((await comoEquipo(db, cuenta)).coachId).toBeNull();
+    expect((await comoEquipo(db, { ...cuenta, role: 'coach' })).coachId).toBeNull();
   });
 
   it('ficha ligada a otra cuenta: null', async () => {

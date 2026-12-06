@@ -1,11 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, reformer, studentHealth, teamMember, waitlistEntry } from '@/db/schema';
+import { classSession, reformer, setting, studentHealth, teamMember, waitlistEntry } from '@/db/schema';
 import * as healthModule from '@/lib/alumna/health';
 import { book } from '@/lib/booking/book';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
 import { memoryStorage } from '@/lib/photos/storage';
@@ -232,5 +233,31 @@ describe('los lugares de cada clase', () => {
     expect(c.fila.map((f) => [f.alumna.name, f.status])).toEqual([['En pie', 'ofrecida']]);
     const [, n] = await diaParaEquipo(db, await makeEquipo(db, 'recepcion'), '2026-11-25', NOW, { storage });
     expect(n.lugares.filter((l) => l.apartado).map((l) => l.reformer.id)).toEqual([r2.id]);
+  });
+});
+
+describe('salud solo en clases recientes (decisión del usuario, 2026-12-06)', () => {
+  const salud = (c: Awaited<ReturnType<typeof claseParaEquipo>>) => c.lugares.find((l) => l.reserva?.alumna.id === llena[0].studentId)!.reserva!.salud;
+
+  it('la coach la ve hasta 2 días después de la clase; a los 3, la clase sí y la salud no (sin leerla); Gerencia siempre', async () => {
+    await saludDeLaPrimera();
+    const jose = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    expect(salud(await claseParaEquipo(db, jose, ocho, at('2026-11-27', '23:59'), { storage }))).not.toBeNull();
+    const leer = vi.spyOn(healthModule, 'getHealthMany');
+    const tarde = await claseParaEquipo(db, jose, ocho, at('2026-11-28', '00:00'), { storage });
+    expect(tarde.acceso).toMatchObject({ ver: true, salud: false });
+    expect(tarde.lugares.every((l) => !l.reserva || l.reserva.salud === null)).toBe(true);
+    expect(leer).not.toHaveBeenCalled();
+    expect(salud(await claseParaEquipo(db, await makeEquipo(db, 'duena'), ocho, at('2026-12-20', '10:00'), { storage }))).not.toBeNull();
+  });
+
+  it('la ventana cambia con el ajuste', async () => {
+    await saludDeLaPrimera();
+    const jose = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, saludDiasAtras: 0 } });
+    expect(salud(await claseParaEquipo(db, jose, ocho, at('2026-11-25', '23:00'), { storage }))).not.toBeNull();
+    expect(salud(await claseParaEquipo(db, jose, ocho, at('2026-11-26', '08:00'), { storage }))).toBeNull();
+    await db.update(setting).set({ value: { ...DEFAULT_BOOKING_RULES, saludDiasAtras: 10 } });
+    expect(salud(await claseParaEquipo(db, jose, ocho, at('2026-12-05', '08:00'), { storage }))).not.toBeNull();
   });
 });

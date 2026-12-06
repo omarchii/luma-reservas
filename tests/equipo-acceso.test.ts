@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { at } from './helpers/booking';
 import { acceso, termino, type Equipo } from '@/lib/equipo/acceso';
-import type { PermissionKey } from '@/lib/permissions/catalog';
+import type { PermissionKey, RoleKey } from '@/lib/permissions/catalog';
 
-const RULES = { listaAbreMinutos: 30 };
+const RULES = { listaAbreMinutos: 30, saludDiasAtras: 2 };
 const cls = { coachId: 'jose', localDate: '2026-12-09', startsAt: at('2026-12-09', '08:00'), durationMinutes: 50, status: 'programada', closedAt: null };
-const quien = (perms: PermissionKey[], coachId: string | null = null): Equipo => ({ id: 'u', name: 'X', permissions: new Set(perms), coachId });
+const quien = (perms: PermissionKey[], coachId: string | null = null, role: RoleKey | null = null): Equipo => ({ id: 'u', name: 'X', permissions: new Set(perms), coachId, role });
 const GERENCIA = quien(['clases.ver_todas', 'lista.pasar', 'lista.corregir', 'salud.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar', 'clases.cancelar', 'clases.mover', 'clases.coach']);
 const RECEPCION = quien(['clases.ver_todas', 'clases.nota', 'reservas.alumnas', 'pausas.contestar']);
-const JOSE = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'], 'jose');
-const OTRA = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'], 'mary');
+const JOSE = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'], 'jose', 'coach');
+const OTRA = quien(['clases.ver_propias', 'lista.pasar', 'salud.ver_propias', 'clases.nota'], 'mary', 'coach');
 
 describe('acceso a una clase', () => {
   it('la coach ve solo las suyas; Recepción y Gerencia, todas', () => {
@@ -117,8 +117,39 @@ describe('acceso a una clase', () => {
     expect(acceso(recepcion, cls, at('2026-12-09', '08:00'), RULES).pasarLista).toBe(false);
   });
 
-  it('una coach con «Ver todas las clases» escribe la nota en una ajena, pero no ve su salud', () => {
-    const mary = quien(['clases.ver_todas', 'clases.ver_propias', 'clases.nota', 'salud.ver_propias'], 'mary');
-    expect(acceso(mary, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ ver: true, esSuya: false, nota: true, salud: false, pasarLista: false });
+  it('una coach con «Ver todas las clases» ve una ajena, pero no escribe su nota ni ve su salud (decisión del usuario, 2026-12-06)', () => {
+    const mary = quien(['clases.ver_todas', 'clases.ver_propias', 'clases.nota', 'salud.ver_propias'], 'mary', 'coach');
+    expect(acceso(mary, cls, at('2026-12-09', '07:00'), RULES)).toMatchObject({ ver: true, esSuya: false, nota: false, salud: false, pasarLista: false });
+    // En la suya sí.
+    expect(acceso(mary, { ...cls, coachId: 'mary' }, at('2026-12-09', '07:00'), RULES)).toMatchObject({ ver: true, esSuya: true, nota: true });
+  });
+
+  it('la nota: Recepción y Gerencia en cualquiera; una Gerencia que da clases, también en las que no da', () => {
+    const now = at('2026-12-09', '07:00');
+    expect(acceso(quien(['clases.ver_todas', 'clases.nota'], null, 'recepcion'), cls, now, RULES).nota).toBe(true);
+    expect(acceso({ ...GERENCIA, role: 'duena', coachId: 'ross' }, cls, now, RULES).nota).toBe(true);
+  });
+});
+
+describe('salud solo en clases recientes (decisión del usuario, 2026-12-06)', () => {
+  const dia = (n: number) => at(`2026-12-${String(9 + n).padStart(2, '0')}`, '10:00');
+
+  it('la coach la ve hoy, en las que vienen y en las de los últimos 2 días; en una de hace 3, no', () => {
+    expect(acceso(JOSE, cls, at('2026-12-01', '10:00'), RULES).salud).toBe(true); // falta una semana
+    expect(acceso(JOSE, cls, at('2026-12-09', '07:00'), RULES).salud).toBe(true); // hoy
+    expect(acceso(JOSE, cls, dia(1), RULES).salud).toBe(true);
+    expect(acceso(JOSE, cls, at('2026-12-11', '23:59'), RULES).salud).toBe(true); // hace 2 días
+    expect(acceso(JOSE, cls, at('2026-12-12', '00:00'), RULES)).toMatchObject({ ver: true, salud: false }); // hace 3: la clase sí, la salud no
+  });
+
+  it('Gerencia («en todas las clases») no tiene ventana', () => {
+    expect(acceso(GERENCIA, cls, dia(20), RULES).salud).toBe(true);
+  });
+
+  it('la ventana sale del ajuste', () => {
+    expect(acceso(JOSE, cls, dia(1), { ...RULES, saludDiasAtras: 0 }).salud).toBe(false);
+    expect(acceso(JOSE, cls, dia(0), { ...RULES, saludDiasAtras: 0 }).salud).toBe(true);
+    expect(acceso(JOSE, cls, dia(5), { ...RULES, saludDiasAtras: 5 }).salud).toBe(true);
+    expect(acceso(JOSE, cls, dia(6), { ...RULES, saludDiasAtras: 5 }).salud).toBe(false);
   });
 });

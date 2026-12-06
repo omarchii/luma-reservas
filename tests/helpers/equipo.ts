@@ -11,5 +11,5 @@ export async function makeEquipo(db: Db, role: RoleKey, opts: { coachId?: string
   await syncCatalog(db); // la tabla `permission` va vacía en la base de prueba y `user_permission` la exige (2.ª revisión)
   const m = await makeMember(db, { role, permissions: opts.permissions ?? [...DEFAULT_ROLE_TEMPLATES[role]] });
   if (opts.coachId) await db.update(teamMember).set({ userId: m.id }).where(eq(teamMember.id, opts.coachId));
-  return comoEquipo(db, m);
+  return comoEquipo(db, { ...m, role });
 }

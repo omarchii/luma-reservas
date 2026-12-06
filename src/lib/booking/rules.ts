@@ -53,6 +53,11 @@ export const bookingRulesSchema = z.object({
   llegaMinutosAntes: int(0, 60, 10),
   /** La coach puede pasar lista desde estos minutos antes de que empiece la clase (plan del panel, 2026-12-06). */
   listaAbreMinutos: int(0, 240, 30),
+  /**
+   * La coach ve lo de salud de sus clases de hoy en adelante y de las de estos días atrás (decisión del usuario,
+   * 2026-12-06). «Ver lo de salud en todas las clases» no tiene ventana.
+   */
+  saludDiasAtras: int(0, 30, 2),
 });
 
 export type BookingRules = z.output<typeof bookingRulesSchema>;

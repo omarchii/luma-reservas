@@ -5,7 +5,7 @@ import { booking, classSession, studentHealth, teamMember } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { requestFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
-import { studioDate, studioTime } from '@/lib/booking/time';
+import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
 import { loadMember, type Member } from '@/lib/member';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { syncCatalog } from '@/lib/permissions/service';
@@ -122,6 +122,25 @@ describe('acciones del panel de clases', () => {
     expect(saludEn(((await claseAction(cls)) as { data: unknown }).data)).not.toBeNull();
     await entra(await makeMember(db, { role: 'duena' }), coach);
     expect(saludEn(((await claseAction(cls)) as { data: unknown }).data)).not.toBeNull();
+  });
+
+  it('«Ver como» una coach respeta la ventana de salud: la de hace 2 días sí, la de hace 3 no (decisión del usuario, 2026-12-06)', async () => {
+    const hoy = studioDate(new Date());
+    const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    await entra(await makeMember(db, { role: 'duena' }), coach);
+    for (const [atras, esperada] of [
+      [2, true],
+      [3, false],
+    ] as const) {
+      const fecha = addDays(hoy, -atras);
+      const pasada = await makeClass(db, studio, fecha, '18:00');
+      const [b] = await fillClass(db, pasada, studioInstant(addDays(fecha, -1), '10:00'));
+      await db.insert(studentHealth).values({ studentId: b.studentId, hasInjury: true, injury: 'Rodilla', pregnant: false, emergencyName: 'Luis', emergencyPhone: '998 000 0000', consentAt: new Date(), consentVersion: '1' });
+      const r = await claseAction(pasada);
+      expect(r.ok, String(atras)).toBe(true);
+      const lugar = (r.ok ? r.data.lugares : []).find((l) => l.reserva?.alumna.id === b.studentId)!;
+      expect(lugar.reserva!.salud !== null, String(atras)).toBe(esperada);
+    }
   });
 
   it('Recepción viendo como una coach tampoco: «Ver como» pide «Gestionar cuentas», así que ve su propia cuenta', async () => {

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { booking, classSession } from '@/db/schema';
-import { DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
+import { DEFAULT_BOOKING_RULES, bookingRulesSchema } from '@/lib/booking/rules';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio } from './helpers/booking';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
@@ -41,5 +41,13 @@ describe('columnas del panel (migración 0021)', () => {
 
   it('la coach pasa lista desde 30 minutos antes (ajuste nuevo)', () => {
     expect(DEFAULT_BOOKING_RULES.listaAbreMinutos).toBe(30);
+  });
+
+  it('la coach ve lo de salud hasta 2 días atrás (ajuste nuevo, de 0 a 30; decisión del usuario, 2026-12-06)', () => {
+    expect(DEFAULT_BOOKING_RULES.saludDiasAtras).toBe(2);
+    expect(bookingRulesSchema.safeParse({ saludDiasAtras: 0 }).success).toBe(true);
+    expect(bookingRulesSchema.safeParse({ saludDiasAtras: 30 }).success).toBe(true);
+    expect(bookingRulesSchema.safeParse({ saludDiasAtras: 31 }).success).toBe(false);
+    expect(bookingRulesSchema.safeParse({ saludDiasAtras: -1 }).success).toBe(false);
   });
 });

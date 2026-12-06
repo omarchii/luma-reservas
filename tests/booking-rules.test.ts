@@ -24,6 +24,7 @@ describe('reglas de reservas', () => {
       metas: [1, 10, 25, 50, 75, 100],
       llegaMinutosAntes: 10,
       listaAbreMinutos: 30,
+      saludDiasAtras: 2,
     });
   });
 

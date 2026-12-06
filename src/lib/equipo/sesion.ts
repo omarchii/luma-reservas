@@ -28,7 +28,7 @@ export async function runEquipoRead<T>(fn: (e: Equipo) => Promise<T>): Promise<A
   const s = await requirePanelSession();
   try {
     const quien = s.viewed ?? s.real;
-    return { ok: true, data: await fn(await comoEquipo(db, { id: quien.id, name: quien.name, permissions: permisosParaLeer(s) })) };
+    return { ok: true, data: await fn(await comoEquipo(db, { id: quien.id, name: quien.name, permissions: permisosParaLeer(s), role: quien.role })) };
   } catch (err) {
     return toActionError(err);
   }
