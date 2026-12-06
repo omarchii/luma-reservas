@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/session', () => ({ requireMember: vi.fn(), requirePanelSession: vi.fn() }));
@@ -29,16 +30,12 @@ describe('toActionError con «ya es tarde» (revisión de la tarea 14)', () => {
 });
 
 describe('toActionError no manda al registro los parámetros de la consulta (casos de Fable del panel, 17)', () => {
-  it('solo el nombre, el código y el mensaje, sin params, de cada error de la cadena', () => {
+  it('solo el tipo, el código y el SQL sin parámetros', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       const pg = Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), { code: '22021' });
-      const drizzle = Object.assign(new Error('Failed query: update "class_session" set "staff_note" = $1\nparams: Ana embarazada,cuidar abdomen'), {
-        name: 'DrizzleQueryError',
-        query: 'update "class_session" set "staff_note" = $1',
-        params: ['Ana embarazada', 'cuidar abdomen'],
-        cause: pg,
-      });
+      // Uno de verdad: en drizzle-orm 0.45 su `name` es «Error» y solo el constructor dice qué es.
+      const drizzle = new DrizzleQueryError('update "class_session" set "staff_note" = $1', ['Ana embarazada', 'cuidar abdomen'], pg);
       expect(toActionError(drizzle)).toMatchObject({ ok: false });
       const logged = JSON.stringify(log.mock.calls);
       expect(logged).not.toContain('embarazada');
@@ -55,7 +52,7 @@ describe('toActionError no manda al registro los parámetros de la consulta (cas
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       const pg = Object.assign(new Error('invalid input syntax for type uuid: "Ana Pérez 998 123 4567"'), { code: '22P02' });
-      toActionError(Object.assign(new Error('Failed query: select 1'), { name: 'DrizzleQueryError', query: 'select 1', cause: pg }));
+      toActionError(new DrizzleQueryError('select 1', ['Ana Pérez'], pg));
       toActionError('Rodilla operada, Ana Pérez');
       toActionError({ message: 'embarazada', name: 'raro' });
       const logged = JSON.stringify(log.mock.calls);

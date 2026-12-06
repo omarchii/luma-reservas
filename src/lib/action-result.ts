@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { CONCURRENT_CHANGE, ConflictError, UserFacingError, isConcurrencyFailure, type ErrorCode } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
@@ -13,7 +14,8 @@ export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; m
  * texto de una nota o algo de salud, y nunca van al registro del servidor.
  */
 export function errorParaElRegistro(err: unknown): { error: string; sql?: string } {
-  const query = err instanceof Error && err.name === 'DrizzleQueryError' ? (err as { query?: unknown }).query : undefined;
+  // Por la clase: en drizzle-orm 0.45 su `name` es «Error».
+  const query = err instanceof DrizzleQueryError ? err.query : undefined;
   return { error: errorSummary(err), ...(typeof query === 'string' ? { sql: query.slice(0, 500) } : {}) };
 }
 
