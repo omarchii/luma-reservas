@@ -1,9 +1,14 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { eq, inArray } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { classSession } from '@/db/schema';
+import { deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
+import { cancelBooking } from '@/lib/booking/cancel';
+import { cancelClass } from '@/lib/booking/class-cancel';
+import { sendReminders } from '@/lib/booking/clock';
+import type { EmailMessage } from '@/lib/email/drivers';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
 import { loadCamino } from '@/lib/alumna/camino';
 import { loadClase } from '@/lib/alumna/clase';
@@ -21,6 +26,24 @@ import { memoryStorage } from '@/lib/photos/storage';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
+
+vi.mock('server-only', () => ({}));
+
+/** Para meter algo «entre la lectura y la escritura» de guardarNota: corre una vez, después de leer las reglas. */
+const enMedio = vi.hoisted(() => ({ fn: null as null | (() => Promise<void>) }));
+vi.mock('@/lib/booking/rules', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/booking/rules')>();
+  return {
+    ...real,
+    getBookingRules: async (...args: Parameters<typeof real.getBookingRules>) => {
+      const r = await real.getBookingRules(...args);
+      const f = enMedio.fn;
+      enMedio.fn = null;
+      if (f) await f();
+      return r;
+    },
+  };
+});
 
 let db: Db;
 let studio: Studio;
@@ -66,6 +89,38 @@ describe('nota de la clase', () => {
     expect(await guardarNota(db, recepcion, { classId: cls, text: ` ${'x'.repeat(140)} ` }, at('2026-11-24', '10:00'))).toEqual({ note: 'x'.repeat(140) });
   });
 
+  it('cuenta por letras, como la base: 140 emojis pasan y se guardan; 141 no', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const emojis = (n: number) => '\u{1F9D8}'.repeat(n); // una letra para la base, dos unidades para `.length`
+    expect(emojis(140).length).toBe(280);
+    await guardarNota(db, recepcion, { classId: cls, text: emojis(140) }, at('2026-11-24', '10:00'));
+    expect((await notaDe(cls)).staffNote).toBe(emojis(140));
+    await expect(guardarNota(db, recepcion, { classId: cls, text: emojis(141) }, at('2026-11-24', '10:05'))).rejects.toThrow('Es muy larga. Usa hasta 140 letras.');
+    expect((await notaDe(cls)).staffNote).toBe(emojis(140));
+  });
+
+  it('con la clase cancelada, a quien la ve se le dice que el estudio la canceló (antes que lo del permiso)', async () => {
+    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-24', '09:00'));
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await expect(guardarNota(db, recepcion, { classId: cls, text: 'hola' }, at('2026-11-24', '10:00'))).rejects.toThrow('El estudio canceló esta clase.');
+    const soloVe = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas'] });
+    await expect(guardarNota(db, soloVe, { classId: cls, text: 'hola' }, at('2026-11-24', '10:00'))).rejects.toThrow('El estudio canceló esta clase.');
+    // A quien no la ve, sigue sin existir.
+    const otra = await makeEquipo(db, 'coach');
+    await expect(guardarNota(db, otra, { classId: cls, text: 'hola' }, at('2026-11-24', '10:00'))).rejects.toThrow('No encontramos esa clase.');
+    expect((await notaDe(cls)).staffNote).toBeNull();
+  });
+
+  it('si la cancelan entre la lectura y la escritura, no escribe y dice que el estudio la canceló', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    enMedio.fn = async () => {
+      await db.update(classSession).set({ status: 'cancelada', cancelledAt: at('2026-11-24', '10:00') }).where(eq(classSession.id, cls));
+    };
+    await expect(guardarNota(db, recepcion, { classId: cls, text: 'hola' }, at('2026-11-24', '10:00'))).rejects.toThrow('El estudio canceló esta clase.');
+    expect(enMedio.fn).toBeNull(); // sí corrió en medio
+    expect(await notaDe(cls)).toMatchObject({ staffNote: null, staffNoteBy: null, staffNoteAt: null });
+  });
+
   it('más de 140 letras no; una coach que no la da, tampoco', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     await expect(guardarNota(db, recepcion, { classId: cls, text: 'x'.repeat(141) }, at('2026-11-24', '10:00'))).rejects.toThrow('Es muy larga. Usa hasta 140 letras.');
@@ -103,9 +158,53 @@ describe('la nota no sale del panel', () => {
   });
 
   it('ni trae la fila entera de la clase (una columna nueva se colaría sola)', () => {
-    const filaEntera = /select\(\)\s*\.from\(classSession\)|:\s*classSession\s*[,}]/;
+    // `lockClass` y `lockClasses` devuelven la fila entera (son de las operaciones de `booking/`, no de las lecturas).
+    const filaEntera = /select\(\)\s*\.from\(classSession\)|:\s*classSession\s*[,}]|lockClass\(|lockClasses\(|getTableColumns\(classSession\)|query\.classSession/;
     const conFila = deLaAlumna().filter((p) => filaEntera.test(readFileSync(p, 'utf8')));
     expect(conFila).toEqual([]);
+    // Y la que la bloquea no se usa ni de nombre en lo de la alumna ni en los avisos.
+    const conLock = ['app/alumna', 'lib/alumna', 'lib/avisos'].flatMap((d) => archivos(join(raiz, d))).filter((p) => /\blockClass/.test(readFileSync(p, 'utf8')));
+    expect(conLock).toEqual([]);
+  });
+
+  it('con la nota guardada antes, ningún aviso ni correo la trae (reserva, fila, lugar ofrecido, recordatorio, clase cancelada)', async () => {
+    const SECRETA = 'NOTA-SECRETA-de-los-avisos';
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const llena = await makeClass(db, studio, '2026-11-25', '09:00');
+    // La nota va primero: todo aviso de abajo se arma con ella ya en la clase.
+    for (const id of [cls, llena]) await guardarNota(db, recepcion, { classId: id, text: SECRETA }, at('2026-11-23', '09:00'));
+    const ana = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, at('2026-11-23', '10:00'));
+    await book(db, alumna(ana), { studentId: ana, classId: cls }, at('2026-11-23', '10:00'));
+    const [primera] = await fillClass(db, llena, at('2026-11-23', '10:00'));
+    await joinWaitlist(db, alumna(ana), { studentId: ana, classId: llena }, at('2026-11-23', '11:00'));
+    // Se libera un lugar: a Ana se le ofrece.
+    await cancelBooking(db, alumna(primera.studentId), { studentId: primera.studentId, bookingId: primera.bookingId }, at('2026-11-24', '10:00'));
+
+    const emails: EmailMessage[] = [];
+    const deps: DeliveryDeps = {
+      sendEmail: async (m) => {
+        emails.push(m);
+      },
+      push: null,
+      origin: 'https://reservas.lumapilates.mx',
+      assetsBase: 'https://app.lumapilates.mx/correo',
+      clock: () => 0,
+    };
+    // El recordatorio (3 horas antes de las 8:00) y su entrega; luego el estudio cancela las dos clases.
+    expect(await sendReminders(db, at('2026-11-25', '05:30'))).toBeGreaterThan(0);
+    await deliverPending(db, at('2026-11-25', '05:31'), deps);
+    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-11-25', '06:00'));
+    await cancelClass(db, SISTEMA, { classId: llena }, at('2026-11-25', '06:00'));
+    await deliverPending(db, at('2026-11-25', '06:01'), deps);
+
+    const avisos = [...(await listInbox(db, ana)), ...(await listInbox(db, primera.studentId))];
+    const tipos = new Set(avisos.map((a) => a.kind));
+    for (const k of ['reserva_hecha', 'recordatorio', 'clase_cancelada']) expect(tipos).toContain(k);
+    expect(tipos.has('lugar_liberado') || tipos.has('lugar_para_todas')).toBe(true);
+    expect(emails.length).toBeGreaterThan(0);
+    const todo = JSON.stringify([avisos, emails]);
+    expect(todo).not.toContain(SECRETA);
   });
 
   it('con una nota guardada, nada de lo que lee la alumna la trae (Mis clases, la clase, la lista, el horario, la bandeja y más)', async () => {
