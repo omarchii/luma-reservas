@@ -3,7 +3,7 @@ import type { Db } from '@/db';
 import { classSession } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
-import { moveClass } from '@/lib/booking/class-move';
+import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { getBookingRules } from '@/lib/booking/rules';
 import { dayMonth, laHora } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -39,6 +39,14 @@ export async function moverClase(db: Db, e: Equipo, input: { classId: string; ti
   const c = await paraCambiar(db, e, input.classId, now, 'clases.mover');
   const r = await moveClass(db, equipo(e), input, now);
   await logAudit(db, { actorId: e.id, action: 'clase.mover', entity: 'clase', entityId: c.id, summary: `Movió ${claseEnTexto(c)} a ${laHora(input.time)}` });
+  return r;
+}
+
+/** Cambiar la coach de una sola clase (decisión 9), con «Cambiar la coach de un día» y su renglón en la bitácora. */
+export async function cambiarCoach(db: Db, e: Equipo, input: { classId: string; coachId: string }, now: Date) {
+  const c = await paraCambiar(db, e, input.classId, now, 'clases.coach');
+  const r = await changeClassCoach(db, equipo(e), input, now);
+  await logAudit(db, { actorId: e.id, action: 'clase.coach', entity: 'clase', entityId: c.id, summary: `Cambió la coach de ${claseEnTexto(c)}` });
   return r;
 }
 

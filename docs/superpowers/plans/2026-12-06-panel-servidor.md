@@ -1922,7 +1922,7 @@ export async function moverClase(db: Db, e: Equipo, input: { classId: string; ti
 
 **Files:** Modify `src/lib/booking/class-move.ts` (sumar), `src/lib/equipo/clases.ts`; Modify `tests/booking-class-move.test.ts`, `tests/equipo-clases.test.ts`
 
-- [ ] **Paso 1: pruebas que fallan** (en `booking-class-move.test.ts`):
+- [x] **Paso 1: pruebas que fallan** (en `booking-class-move.test.ts`):
 
 ```ts
 describe('cambiar la coach de un día', () => {
@@ -1946,7 +1946,7 @@ describe('cambiar la coach de un día', () => {
 ```
 
 (`classLabel` usa `coachShortName`: «Mary Tere» va completo, `src/lib/booking/coach-name.ts:14`.)
-- [ ] **Paso 2:** fallan. **Paso 3:**
+- [x] **Paso 2:** fallan. **Paso 3:**
 
 ```ts
 /** Cambiar la coach de una sola clase (panel). Avisa a quien tiene lugar; el horario semanal no cambia. */
@@ -1997,7 +1997,9 @@ Y en `tests/equipo-clases.test.ts`:
 ```
 
 (imports `teamMember`, `cambiarCoach`.)
-- [ ] **Paso 4:** pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: cambiar la coach de un día, con aviso».
+- [x] **Paso 4:** pasan; `tsc`; `lint`. **Paso 5:** commit «Panel: cambiar la coach de un día, con aviso».
+
+  **Hecho (2026-12-06), con tres cosas que el plan no decía:** (1) la coach nueva no puede tener otra clase en pie a esa hora («Mary Tere ya da otra clase a esa hora.»; una consulta); (2) la lista ya marcada se queda (la clase es a la misma hora; la nueva coach la corrige mientras siga abierta); (3) si la coach cambia dos veces antes de que salga el primer «Cambió tu coach», el primero también sale y nombra a la coach de en medio (a diferencia de `clase_movida`, no hay columna con la hora del último cambio de coach). Pruebas extra: acceso de la coach de antes y la nueva, la bitácora sin renglón si falla, y «A quién no le llegó» con `coach_cambiada`.
 
 ### Tarea 12: Reservar, cambiar y cancelar por una alumna
 

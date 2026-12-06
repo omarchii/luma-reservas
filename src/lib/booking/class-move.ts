@@ -1,7 +1,9 @@
-import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, classSession, waitlistEntry } from '@/db/schema';
+import { booking, classSession, teamMember, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
+import { isUuid } from '@/lib/validation';
+import { coachShortName } from './coach-name';
 import { SIN_MARCA, assertStudio, classLabel, inBookingTx, lockClass, notifyStudent, type StudioActor } from './core';
 import { notices } from './notices';
 import { expireDueOffers } from './offers';
@@ -80,5 +82,53 @@ export async function moveClass(db: Db, actor: StudioActor, input: { classId: st
     // Si se movió más tarde y la reserva vuelve a estar abierta, los lugares libres los ofrece la vuelta del reloj
     // (`ofrecerLugaresLibres`), como siempre.
     return { notified: rows.length + fila.length };
+  });
+}
+
+/**
+ * Cambiar la coach de una sola clase (panel, tarea 11). Avisa a quien tiene lugar («Cambió tu coach»); el horario semanal
+ * no cambia. El acceso de la coach (ver la clase, lo de salud, pasar lista) sale de `clases.coach_id` (`acceso`), así que
+ * la de antes lo pierde y la nueva lo gana con el mismo cambio. La lista ya marcada se queda: la clase es a la misma hora
+ * y la nueva coach puede corregirla mientras siga abierta.
+ */
+export async function changeClassCoach(db: Db, actor: StudioActor, input: { classId: string; coachId: string }, now: Date): Promise<{ notified: number }> {
+  assertStudio(actor, 'No encontramos esa clase.');
+  return inBookingTx(db, async (tx) => {
+    const cls = await lockClass(tx, input.classId);
+    if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
+    if (now.getTime() >= cls.startsAt.getTime()) throw new UserFacingError('Esta clase ya empezó.');
+    if (cls.coachId === input.coachId) throw new UserFacingError('Ya es su coach.');
+    // Solo fichas de instructora: las fundadoras de la web (barista, nutrióloga) no dan clases. Una fundadora que dé clases
+    // tendría que cambiar su ficha a instructora en Equipo.
+    const [coach] = isUuid(input.coachId)
+      ? await tx
+          .select({ id: teamMember.id, name: teamMember.name })
+          .from(teamMember)
+          .where(and(eq(teamMember.id, input.coachId), isNull(teamMember.removedAt), eq(teamMember.kind, 'instructora')))
+      : [];
+    if (!coach) throw new UserFacingError('No encontramos a esa coach.');
+    // Una coach no da dos clases a la vez (no lo dice el plan; se valida porque cuesta una consulta).
+    const fin = new Date(cls.startsAt.getTime() + cls.durationMinutes * 60_000);
+    const [choca] = await tx
+      .select({ id: classSession.id })
+      .from(classSession)
+      .where(
+        and(
+          eq(classSession.coachId, coach.id),
+          eq(classSession.status, 'programada'),
+          ne(classSession.id, cls.id),
+          sql`${classSession.startsAt} < ${fin.toISOString()}::timestamptz`,
+          sql`${classSession.startsAt} + make_interval(mins => ${classSession.durationMinutes}) > ${cls.startsAt.toISOString()}::timestamptz`,
+        ),
+      );
+    if (choca) throw new UserFacingError(`${coachShortName(coach.name)} ya da otra clase a esa hora.`);
+    await tx.update(classSession).set({ coachId: coach.id }).where(eq(classSession.id, cls.id));
+    const label = await classLabel(tx, { ...cls, coachId: coach.id });
+    const rows = await tx
+      .select({ id: booking.id, studentId: booking.studentId })
+      .from(booking)
+      .where(and(eq(booking.classId, cls.id), eq(booking.status, 'reservada')));
+    for (const b of rows) await notifyStudent(tx, b.studentId, notices.coachCambiada(b.id, label, now));
+    return { notified: rows.length };
   });
 }

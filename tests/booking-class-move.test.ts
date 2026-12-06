@@ -1,14 +1,14 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, setting, studentNotification, waitlistEntry } from '@/db/schema';
+import { booking, classSession, setting, studentNotification, teamMember, waitlistEntry } from '@/db/schema';
 import { loadCambio } from '@/lib/alumna/cambiar-clase';
 import { loadMisClases } from '@/lib/alumna/mis-clases';
 import { claseEstado } from '@/lib/alumna/mis-clases-vista';
 import { deliverableUntil } from '@/lib/avisos/vigencia';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { moveClass } from '@/lib/booking/class-move';
+import { changeClassCoach, moveClass } from '@/lib/booking/class-move';
 import { balanceOf } from '@/lib/booking/core';
 import { moveBooking } from '@/lib/booking/move';
 import { grantPackage } from '@/lib/booking/packages';
@@ -217,5 +217,57 @@ describe('mover una clase', () => {
     expect(antes.status).toBe('ofrecida');
     await moveClass(db, SISTEMA, { classId: tarde, time: '20:00' }, at('2026-11-26', '08:05'));
     expect((await db.select().from(waitlistEntry).where(eq(waitlistEntry.id, entryId)))[0]).toMatchObject({ status: 'ofrecida', offerExpiresAt: antes.offerExpiresAt });
+  });
+});
+
+describe('cambiar la coach de un día', () => {
+  it('cambia solo esa clase y avisa a quien tiene lugar', async () => {
+    const otra = await makeClass(db, studio, '2026-11-26', '08:00');
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, NOW);
+    expect((await db.select().from(classSession).where(eq(classSession.id, cls)))[0].coachId).toBe(mary.id);
+    expect((await db.select().from(classSession).where(eq(classSession.id, otra)))[0].coachId).toBe(studio.coachId);
+    const avisos = (await db.select().from(studentNotification)).filter((n) => n.kind === 'coach_cambiada');
+    expect(avisos).toHaveLength(5);
+    expect(avisos[0].body).toBe('Mié 25 nov · 8:00 AM: ahora te da la clase Mary Tere.'); // `coachShortName`: con dos palabras, completo
+    expect(avisos[0].dedupeKey).toMatch(/^coach:[0-9a-f-]+:\d+$/);
+  });
+
+  it('no a la misma, ni a alguien quitado del equipo, ni a una fundadora que no da clases', async () => {
+    await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: studio.coachId }, NOW)).rejects.toThrow('Ya es su coach.');
+    const [ida] = await db.insert(teamMember).values({ name: 'Ida', role: 'Instructora', kind: 'instructora', sortOrder: 3, removedAt: NOW }).returning();
+    await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: ida.id }, NOW)).rejects.toThrow('No encontramos a esa coach.');
+    const [xime] = await db.insert(teamMember).values({ name: 'Ximena', role: 'Co-Fundadora', kind: 'fundadora', sortOrder: 4 }).returning();
+    await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: xime.id }, NOW)).rejects.toThrow('No encontramos a esa coach.');
+    await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: 'no-es-uuid' }, NOW)).rejects.toThrow('No encontramos a esa coach.');
+  });
+
+  it('no ya empezada ni cancelada, ni a una coach que ya da otra clase a esa hora', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, at('2026-11-25', '08:10'))).rejects.toThrow('Esta clase ya empezó.');
+    const suya = await makeClass(db, studio, '2026-11-25', '08:30');
+    await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, suya));
+    await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, NOW)).rejects.toThrow('Mary Tere ya da otra clase a esa hora.');
+    // Si esa otra clase se canceló, ya no choca.
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, suya));
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, NOW);
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cls));
+    await expect(changeClassCoach(db, SISTEMA, { classId: cls, coachId: studio.coachId }, NOW)).rejects.toThrow('Esta clase ya estaba cancelada.');
+  });
+
+  it('la lista ya marcada se queda: la clase es a la misma hora', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await db.update(booking).set({ attendance: 'llego', attendanceAt: at('2026-11-25', '07:40') }).where(eq(booking.id, llena[0].bookingId));
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, at('2026-11-25', '07:45'));
+    expect((await db.select().from(booking).where(eq(booking.id, llena[0].bookingId)))[0]).toMatchObject({ status: 'reservada', attendance: 'llego' });
+  });
+
+  it('a quién le llegó «Cambió tu coach»: solo las reservas en pie', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await changeClassCoach(db, SISTEMA, { classId: cls, coachId: mary.id }, at('2026-11-24', '10:00'));
+    await cancelBooking(db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId }, at('2026-11-24', '10:01'));
+    const r = await entregaDeAvisos(db, await makeEquipo(db, 'duena'), { classId: cls, tipo: 'coach_cambiada' }, at('2026-11-24', '10:05'));
+    expect(r).toHaveLength(4);
+    expect(r.map((x) => x.alumna.id)).not.toContain(llena[0].studentId);
   });
 });

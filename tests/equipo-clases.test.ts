@@ -1,8 +1,11 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, classSession } from '@/db/schema';
+import { auditLog, classSession, teamMember } from '@/db/schema';
+import { DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
+import { acceso } from '@/lib/equipo/acceso';
 import { notices } from '@/lib/booking/notices';
-import { cancelarClase, cerrarDia, moverClase } from '@/lib/equipo/clases';
+import { cambiarCoach, cancelarClase, cerrarDia, moverClase } from '@/lib/equipo/clases';
 import { createTestDb } from './helpers/db';
 import { at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -67,5 +70,30 @@ describe('cancelar y cerrar desde el panel', () => {
     await expect(moverClase(db, soloCancela, { classId: cls, time: '09:00' }, NOW)).rejects.toThrow('No tienes permiso');
     expect((await moverClase(db, await makeEquipo(db, 'duena'), { classId: cls, time: '09:00' }, NOW)).notified).toBe(5);
     expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.mover', summary: 'Movió la clase del 25 nov a las 8:00 AM a las 9:00 AM' });
+  });
+
+  it('cambiar la coach pide «Cambiar la coach de un día»: con solo ese permiso cambia la coach y no cancela; Recepción no', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    await expect(cambiarCoach(db, await makeEquipo(db, 'recepcion'), { classId: cls, coachId: mary.id }, NOW)).rejects.toThrow('No tienes permiso');
+    const soloCoach = await makeEquipo(db, 'duena', { permissions: ['clases.ver_todas', 'clases.coach'] });
+    await expect(cancelarClase(db, soloCoach, { classId: cls }, NOW)).rejects.toThrow('No tienes permiso');
+    expect((await cambiarCoach(db, soloCoach, { classId: cls, coachId: mary.id }, NOW)).notified).toBe(5);
+    expect((await db.select().from(auditLog))[0]).toMatchObject({ action: 'clase.coach', entityId: cls, summary: 'Cambió la coach de la clase del 25 nov a las 8:00 AM' });
+  });
+
+  it('al cambiar la coach, la de antes deja de ver la clase (y su salud y lista) y la nueva la gana', async () => {
+    const [mary] = await db.insert(teamMember).values({ name: 'Mary Tere', role: 'Instructora', kind: 'instructora', sortOrder: 2 }).returning();
+    const gaby = await makeEquipo(db, 'coach', { coachId: studio.coachId });
+    const nueva = await makeEquipo(db, 'coach', { coachId: mary.id });
+    await cambiarCoach(db, await makeEquipo(db, 'duena'), { classId: cls, coachId: mary.id }, NOW);
+    const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
+    const enLista = at('2026-11-25', '07:45');
+    expect(acceso(gaby, c, enLista, DEFAULT_BOOKING_RULES)).toMatchObject({ ver: false, salud: false, pasarLista: false });
+    expect(acceso(nueva, c, enLista, DEFAULT_BOOKING_RULES)).toMatchObject({ ver: true, esSuya: true, salud: true, pasarLista: true });
+  });
+
+  it('un cambio de coach que falla no deja renglón en la bitácora', async () => {
+    await expect(cambiarCoach(db, await makeEquipo(db, 'duena'), { classId: cls, coachId: studio.coachId }, NOW)).rejects.toThrow('Ya es su coach.');
+    expect(await db.select().from(auditLog)).toHaveLength(0);
   });
 });
