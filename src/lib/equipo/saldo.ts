@@ -190,3 +190,80 @@ export async function ajustarPaquete(
     return { adjustmentId: adj.id, puedeDeshacer: !filaMovida, ...(await resumen(tx, input.studentId, pkg.id, today)) };
   });
 }
+
+/** Cuánto dura «Deshacer» (decisión 7; decidido por el usuario el 2026-12-07, pregunta 4). */
+export const DESHACER_MINUTOS = 15;
+export const CAMBIO_DESPUES = 'Su paquete cambió después (reservó, canceló o hubo otro cambio): ya no se puede deshacer.';
+export const FILA_MOVIDA = 'Ese cambio movió el paquete que esperaba en fila: ya no se puede deshacer.';
+export const CLASE_CANCELADA = 'El estudio canceló esa clase después: ya no se puede deshacer.';
+const NO_CAMBIO = 'No encontramos ese cambio.';
+
+/**
+ * ¿Se puede deshacer este cambio? null si sí; si no, el porqué. Lo usan `deshacerCambio` y la ficha (tarea 12), para no
+ * ofrecer «Deshacer» cuando va a fallar. Sin relojes de por medio: el último por `orden`, el número de movimientos y las
+ * fechas.
+ */
+export async function porQueNoSeDeshace(
+  tx: Tx,
+  a: typeof packageAdjustment.$inferSelect,
+  pkg: { id: string; classes: number | null; expiresOn: string },
+  now: Date,
+): Promise<string | null> {
+  if (a.undoneAt) return 'Eso ya se deshizo.';
+  if (now.getTime() - a.createdAt.getTime() > DESHACER_MINUTOS * 60_000) return 'Ya pasó mucho tiempo para deshacerlo.';
+  if (a.filaMovida) return FILA_MOVIDA;
+  // La reserva devuelta tiene que seguir perdida: si el estudio canceló la clase, la devolución ya hace las veces de su
+  // +1 (tarea 7, Step 5c) y deshacerla le quitaría la clase (revisión en xhigh, 1). Cancelar la clase bloquea a la alumna
+  // antes de tocar la reserva, igual que aquí: o esto ve la reserva ya cancelada, o la cancelación ve la devolución deshecha.
+  if (a.kind === 'devolver' && a.bookingId) {
+    const [b] = await tx.select({ status: booking.status }).from(booking).where(eq(booking.id, a.bookingId));
+    if (!b || (b.status !== 'falta' && b.status !== 'cancelada_tarde')) return CLASE_CANCELADA;
+  }
+  const [ultimo] = await tx
+    .select({ id: packageAdjustment.id })
+    .from(packageAdjustment)
+    .where(and(eq(packageAdjustment.packageId, a.packageId), isNull(packageAdjustment.undoneAt)))
+    .orderBy(desc(packageAdjustment.orden))
+    .limit(1);
+  if (ultimo?.id !== a.id || pkg.expiresOn !== a.expiresAfter) return CAMBIO_DESPUES;
+  if ((await movimientosDe(tx, pkg.id)) !== a.movimientosDespues) return CAMBIO_DESPUES;
+  if (a.expiresBefore < a.expiresAfter) {
+    const ultima = await ultimaClaseDe(tx, pkg.id);
+    if (ultima && ultima > a.expiresBefore) return `Tiene una clase el ${dayMonth(ultima)}, después del vencimiento de antes: ya no se puede deshacer.`;
+  }
+  if (pkg.classes !== null && (await balanceOf(tx, pkg.id)) - a.classesDelta + a.vencidasQuitadas < 0) return CAMBIO_DESPUES;
+  return null;
+}
+
+/**
+ * Deshace una devolución o un ajuste: escribe los movimientos contrarios (como `ajuste`, C9), regresa el vencimiento de
+ * antes y lo marca. Pide el mismo permiso que el cambio (devolver con días: también el de paquete vencido). Solo si nada
+ * cambió después (`porQueNoSeDeshace`).
+ */
+export async function deshacerCambio(db: Db, e: Equipo, input: { studentId: string; adjustmentId: string }, now: Date) {
+  if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
+  if (!isUuid(input.adjustmentId)) throw new UserFacingError(NO_CAMBIO);
+  const today = studioDate(now);
+  return inBookingTx(db, async (tx) => {
+    await bloquear(tx, input.studentId);
+    const [a] = await tx.select().from(packageAdjustment).where(and(eq(packageAdjustment.id, input.adjustmentId), eq(packageAdjustment.studentId, input.studentId)));
+    if (!a) throw new UserFacingError(NO_CAMBIO);
+    const actor = puede(e, a.kind === 'ajustar' ? 'saldo.ajustar' : 'clases.devolver');
+    if (a.kind === 'devolver' && a.expiresAfter !== a.expiresBefore) puede(e, 'clases.devolver_vencido');
+    const [pkg] = await tx.select().from(studentPackage).where(eq(studentPackage.id, a.packageId));
+    const no = await porQueNoSeDeshace(tx, a, pkg, now);
+    if (no) throw new UserFacingError(no);
+    // C9: todo como «ajuste»: la alumna lee «El estudio ajustó tus clases», no que le regresaron una.
+    // El −1 de una devolución deshecha lleva su reserva: la invariante 3 lo cuenta junto con la devolución (tarea 7, Step 3).
+    if (a.classesDelta !== 0) {
+      await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -a.classesDelta, reason: 'ajuste', note: 'Se deshizo', ...(a.bookingId ? { bookingId: a.bookingId } : {}) });
+    }
+    if (a.vencidasQuitadas > 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: a.vencidasQuitadas, reason: 'ajuste', note: 'Se deshizo' });
+    if (a.expiresBefore !== pkg.expiresOn) await tx.update(studentPackage).set({ expiresOn: a.expiresBefore }).where(eq(studentPackage.id, pkg.id));
+    await tx.update(packageAdjustment).set({ undoneAt: now, undoneBy: e.id }).where(eq(packageAdjustment.id, a.id));
+    await acomodarFila(tx, input.studentId, today);
+    const que = a.kind === 'devolver' ? 'la clase que le regresó' : 'el ajuste del paquete';
+    await logAudit(tx, { actorId: e.id, action: 'alumna.deshacer', entity: 'alumna', entityId: input.studentId, summary: `Deshizo ${que} a ${await nombreDe(tx, input.studentId)}` });
+    return resumen(tx, input.studentId, pkg.id, today);
+  });
+}

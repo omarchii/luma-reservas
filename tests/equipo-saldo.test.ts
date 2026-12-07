@@ -10,7 +10,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import * as saldo from '@/lib/equipo/saldo';
 import { createTestDb } from './helpers/db';
-import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { book } from '@/lib/booking/book';
 import { makeEquipo } from './helpers/equipo';
 import { invariantesReservas } from './helpers/invariantes-reservas';
@@ -32,7 +32,8 @@ const red =
   };
 const devolverClase = red(saldo.devolverClase);
 const ajustarPaquete = red(saldo.ajustarPaquete);
-const { QUEDAN_MAX, QUEDAN_FUERA, FECHA_NO_EXISTE } = saldo;
+const deshacerCambio = red(saldo.deshacerCambio);
+const { QUEDAN_MAX, QUEDAN_FUERA, FECHA_NO_EXISTE, DESHACER_MINUTOS, CAMBIO_DESPUES, FILA_MOVIDA, CLASE_CANCELADA } = saldo;
 let revisados = 0;
 afterEach(() => {
   for (const m of mensajes.splice(0)) {
@@ -270,5 +271,105 @@ describe('ajustar lo suyo', () => {
     await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2026-02-30', motivo: 'otro' }, NOW)).rejects.toMatchObject({ message: FECHA_NO_EXISTE, field: 'vence' });
     expect(await balanceOf(db, pkg)).toBe(antes);
     expect(await db.select().from(packageAdjustment)).toEqual([]);
+  });
+});
+
+describe('deshacer', () => {
+  it('deshace una devolución con el paquete vencido: los dos movimientos contrarios, como ajuste; la fecha de antes y la marca; se puede volver a devolver', async () => {
+    const LUEGO = at('2027-01-05', '10:00');
+    const gerencia = await makeEquipo(db, 'duena');
+    const antes = await balanceOf(db, pkg); // 11
+    const { adjustmentId } = await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro', dias: 7 }, LUEGO);
+    expect(await balanceOf(db, pkg)).toBe(1);
+    await deshacerCambio(db, gerencia, { studentId: ana, adjustmentId }, at('2027-01-05', '10:05'));
+    expect(await balanceOf(db, pkg)).toBe(antes);
+    const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, pkg));
+    expect(p.expiresOn).toBe('2026-12-23');
+    const [a] = await db.select().from(packageAdjustment).where(eq(packageAdjustment.id, adjustmentId));
+    expect(a.undoneBy).toBe(gerencia.id);
+    // C9: la devolución queda una sola; lo que la deshace es «ajuste».
+    expect(await db.select().from(creditMovement).where(eq(creditMovement.reason, 'devolucion'))).toHaveLength(1);
+    const deshechos = await db.select().from(creditMovement).where(and(eq(creditMovement.reason, 'ajuste'), eq(creditMovement.note, 'Se deshizo')));
+    expect(deshechos.map((m) => m.delta).sort((x, y) => x - y)).toEqual([-1, 11]);
+    // El −1 conserva la reserva devuelta (revisión en xhigh, 1).
+    expect(deshechos.find((m) => m.delta === -1)?.bookingId).toBe(perdida);
+    await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro', dias: 7 }, at('2027-01-05', '10:06'));
+  });
+  it('no después de 15 minutos, no dos veces, no sin el permiso del cambio; el último cambio se toma por orden, no por hora (B5)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const { adjustmentId } = await devolverClase(db, recepcion, { studentId: ana, bookingId: perdida, motivo: 'otro' }, NOW);
+    const tarde = new Date(NOW.getTime() + (DESHACER_MINUTOS + 1) * 60_000);
+    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId }, tarde)).rejects.toThrow('Ya pasó mucho tiempo para deshacerlo.');
+    const gerencia = await makeEquipo(db, 'duena');
+    const UN_MINUTO = new Date(NOW.getTime() + 60_000);
+    const aj = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 5, motivo: 'correccion' }, UN_MINUTO);
+    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId: aj.adjustmentId }, UN_MINUTO)).rejects.toThrow(SIN_PERMISO);
+    await deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, UN_MINUTO);
+    await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, UN_MINUTO)).rejects.toThrow('Eso ya se deshizo.');
+    // La devolución vuelve a ser el último cambio sin deshacer, pero el paquete tuvo movimientos después.
+    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId }, UN_MINUTO)).rejects.toThrow(CAMBIO_DESPUES);
+  });
+  it('B5: dos cambios con la misma hora; se deshace el último aunque empaten', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro' }, NOW);
+    const aj = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 5, motivo: 'correccion' }, NOW);
+    await deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, NOW);
+    expect(await balanceOf(db, pkg)).toBe(12);
+  });
+  it('B6, caso 1: se alargó solo la fecha y ella reservó entre la fecha de antes y la nueva: no se deshace', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const T = at('2026-12-22', '10:00'); // su paquete vence el 23 dic
+    const aj = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2027-01-06', motivo: 'salud_viaje' }, T);
+    const c = await makeClass(db, studio, '2026-12-26', '08:00'); // entre el vencimiento de antes y el nuevo
+    await book(db, alumna(ana), { studentId: ana, classId: c }, T);
+    await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, T)).rejects.toThrow(CAMBIO_DESPUES);
+    const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, pkg));
+    expect(p.expiresOn).toBe('2027-01-06');
+  });
+  it('B6, caso 2: devolvió con el paquete vencido y ella ya reservó con esa clase: no se deshace', async () => {
+    const LUEGO = at('2027-01-05', '10:00');
+    const gerencia = await makeEquipo(db, 'duena');
+    const { adjustmentId } = await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro', dias: 15 }, LUEGO);
+    const c = await makeClass(db, studio, '2027-01-10', '08:00');
+    await book(db, alumna(ana), { studentId: ana, classId: c }, LUEGO);
+    await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId }, LUEGO)).rejects.toThrow(CAMBIO_DESPUES);
+    expect(await balanceOf(db, pkg)).toBe(0);
+  });
+  it('C7: si el cambio movió la fila, no se deshace', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    const aj = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 0, motivo: 'correccion' }, NOW);
+    expect(aj.puedeDeshacer).toBe(false);
+    await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, NOW)).rejects.toThrow(FILA_MOVIDA);
+  });
+  it('revisión en xhigh, 1: devolvió y el estudio canceló la clase: ya no se deshace', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const hoy = await makeClass(db, studio, '2026-11-26', '08:00');
+    const faltaHoy = (await book(db, SISTEMA, { studentId: ana, classId: hoy }, DIO)).bookingId;
+    await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, faltaHoy));
+    const { adjustmentId } = await devolverClase(db, recepcion, { studentId: ana, bookingId: faltaHoy, motivo: 'otro' }, NOW);
+    await cancelClass(db, SISTEMA, { classId: hoy }, NOW);
+    const saldo = await balanceOf(db, pkg);
+    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId }, NOW)).rejects.toThrow(CLASE_CANCELADA);
+    expect(await balanceOf(db, pkg)).toBe(saldo);
+  });
+  it('revisión en xhigh, 1: deshizo la devolución y luego se canceló la clase: la clase regresa una sola vez', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const hoy = await makeClass(db, studio, '2026-11-26', '08:00');
+    const faltaHoy = (await book(db, SISTEMA, { studentId: ana, classId: hoy }, DIO)).bookingId;
+    await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, faltaHoy));
+    const antes = await balanceOf(db, pkg);
+    const { adjustmentId } = await devolverClase(db, recepcion, { studentId: ana, bookingId: faltaHoy, motivo: 'otro' }, NOW);
+    await deshacerCambio(db, recepcion, { studentId: ana, adjustmentId }, NOW);
+    await cancelClass(db, SISTEMA, { classId: hoy }, NOW);
+    expect(await balanceOf(db, pkg)).toBe(antes + 1);
+    expect(await invariantesReservas(db, ana, NOW)).toEqual([]);
+  });
+  it('no encuentra un cambio de otra alumna ni un id que no es', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const { adjustmentId } = await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro' }, NOW);
+    const bea = await makeStudent(db, 'Bea');
+    await expect(deshacerCambio(db, gerencia, { studentId: bea, adjustmentId }, NOW)).rejects.toThrow('No encontramos ese cambio.');
+    await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: 'x' }, NOW)).rejects.toThrow('No encontramos ese cambio.');
   });
 });
