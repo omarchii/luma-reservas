@@ -155,6 +155,13 @@
       "when": 1796555319120,
       "tag": "0021_panel-servidor",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796677142905,
+      "tag": "0022_panel-alumnas",
+      "breakpoints": true
     }
   ]
 }
