@@ -108,7 +108,10 @@ export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string }
   if (!isUuid(input.ventaId)) throw new UserFacingError('Revisa los datos.');
   const [type] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey));
   if (!type || !type.visible) throw new UserFacingError('Ese paquete ya no se vende.');
-  const pagos: LineaDePago[] = pago.cortesia ? [] : pago.pagos.map((p) => ({ method: p.method, amountCents: p.amountCents }));
+  // En el orden de `PAY_METHODS` (el mismo de `ventaHecha`): la venta repetida se devuelve igual que la primera.
+  const pagos: LineaDePago[] = pago.cortesia
+    ? []
+    : pago.pagos.map((p) => ({ method: p.method, amountCents: p.amountCents })).sort((a, b) => PAY_METHODS.indexOf(a.method) - PAY_METHODS.indexOf(b.method));
   if (!pago.cortesia) {
     if (pago.precioVisto !== type.priceCents) throw new UserFacingError(PRECIO_CAMBIO);
     // El esquema ya lo revisa; el servicio también, por si lo llaman sin pasar por él.
@@ -117,6 +120,10 @@ export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string }
     if (pagos.reduce((s, p) => s + p.amountCents, 0) !== type.priceCents) throw new UserFacingError(PAGOS_NO_SUMAN);
   }
   const pkg = await grantPackageTx(tx, actor, { studentId: input.studentId, typeKey: input.typeKey }, now);
+  // `grantPackageTx` vuelve a leer el paquete ya con la alumna bloqueada: si entre las dos lecturas cambió su precio o se
+  // ocultó, no se cobra distinto de lo que se revisó; la transacción entera se deshace.
+  if (!pkg.visible) throw new UserFacingError('Ese paquete ya no se vende.');
+  if (pkg.priceCents !== type.priceCents) throw new UserFacingError(PRECIO_CAMBIO);
   const totalCents = pago.cortesia ? 0 : type.priceCents;
   await tx.insert(packageSale).values({
     id: input.ventaId, packageId: pkg.id, studentId: input.studentId, totalCents, listPriceCents: type.priceCents,
@@ -171,6 +178,8 @@ export async function venderPaquete(db: Db, e: Equipo, input: { studentId: strin
 /** «Alumna nueva» con «con qué empieza» y «cómo paga» (D-38, 4): todo al último botón, en una transacción. */
 export async function darDeAltaConPaquete(db: Db, e: Equipo, input: { datos: DatosAlumna; paquete: PaqueteAVender }, now: Date): Promise<Venta> {
   puede(e, 'alumnas.alta');
+  // También el permiso de vender, antes de buscar la venta: sin él, el mismo envío no devuelve la que ya existe.
+  puede(e, input.paquete.pago.cortesia ? 'paquetes.cortesia' : 'paquetes.vender');
   // Si el mismo envío llega dos veces, la segunda devuelve la venta (y la alumna) de la primera, sin «Ese correo ya es de otra alumna.».
   // Una alta todavía no tiene id: se compara el correo.
   const esperada = { alumna: { email: input.datos.email }, typeKey: input.paquete.typeKey, pago: input.paquete.pago };
