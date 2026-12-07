@@ -2,7 +2,7 @@
 
 import { Check, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
-import { Fragment, type CSSProperties } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView } from '@/lib/alumna/horario';
@@ -72,24 +72,56 @@ const ICONO_TUYA = 'lg:sem-pal:@max-[54px]:hidden';
 /** El ícono de la celda: 16 px y trazo 1.6 con la forma del celular; 14 y trazo 2 con palabras (`mas-2e.css:56`). */
 const ICONO = 'size-4 shrink-0 lg:sem-pal:size-3.5 lg:sem-pal:stroke-2';
 
-/** La coach de ese turno ese día. Con dos (lectura 8): sus caritas juntas, y «Dos» en celular o sus nombres en computadora. */
+/**
+ * La coach de ese turno ese día. Con dos (lectura 8): sus caritas juntas, y «Dos» en celular o sus nombres en computadora.
+ * G32: «Dos» va con la forma del celular (también en computadora con celdas de menos de 63 px, donde los nombres se
+ * cortaban: «Andre…»); con palabras, los nombres solo si caben enteros en la celda y si no, «Dos» (DESIGN_RULES §6: sin
+ * lugar se quita lo secundario antes que cortar; a 1280 «Andrea y Mary» no cabe ni con 6 días). Lo mide una copia
+ * invisible de los nombres contra el ancho de la celda. El lector oye los nombres a todos los anchos.
+ */
 function CoachCelda({ coaches, dimmed }: { coaches: CoachView[]; dimmed: boolean }) {
+  const celda = useRef<HTMLSpanElement>(null);
+  const medida = useRef<HTMLSpanElement>(null);
+  const [caben, setCaben] = useState(false);
+  const nombres = coaches.slice(0, 2).map((c) => c.first).join(' y ');
+  const dos = coaches.length > 1;
+  useLayoutEffect(() => {
+    const c = celda.current;
+    const m = medida.current;
+    if (!dos || !c || !m) return;
+    const mide = () => setCaben(m.getBoundingClientRect().width <= c.getBoundingClientRect().width);
+    mide();
+    const ro = new ResizeObserver(mide);
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [dos, nombres]);
   if (coaches.length === 0) return <span />;
   return (
-    <span className={cn('flex min-w-0 flex-col items-center gap-0.5', dimmed && 'opacity-[.26]')}>
+    <span ref={celda} className={cn('flex min-w-0 flex-col items-center gap-0.5', dimmed && 'opacity-[.26]')}>
       <span className="flex">
         {coaches.slice(0, 2).map((c, i) => (
           <CoachAvatar key={c.id} coach={c} size="s" className={cn(i > 0 && '-ml-3 shadow-[0_0_0_2px_var(--a-card)]')} />
         ))}
       </span>
-      <small className="max-w-full truncate text-center text-[10px] leading-[1.2] text-(--a-txt2) lg:text-xs lg:leading-normal">
-        {coaches.length === 1 ? (
-          coaches[0].first
-        ) : (
+      <small className="relative max-w-full truncate text-center text-[10px] leading-[1.2] text-(--a-txt2) lg:text-xs lg:leading-normal">
+        {dos ? (
           <>
-            <span className="lg:hidden">Dos</span>
-            <span className="hidden lg:inline">{coaches.slice(0, 2).map((c) => c.first).join(' y ')}</span>
+            <span aria-hidden className={caben ? NUM : undefined}>
+              Dos
+            </span>
+            <span aria-hidden className={caben ? PAL : 'hidden'}>
+              {nombres}
+            </span>
+            {/* La copia que se mide: en una caja de 0 × 0 que la recorta, para no ensanchar nada. */}
+            <span aria-hidden className="invisible absolute top-0 left-0 size-0 overflow-hidden">
+              <span ref={medida} className="absolute w-max whitespace-nowrap">
+                {nombres}
+              </span>
+            </span>
+            <span className="sr-only">{nombres}</span>
           </>
+        ) : (
+          coaches[0].first
         )}
       </small>
     </span>

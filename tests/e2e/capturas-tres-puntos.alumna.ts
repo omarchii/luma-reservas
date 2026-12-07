@@ -59,6 +59,18 @@ test.describe('La semana (Olga: «Te espera» y «Tuya»)', () => {
         await page.setViewportSize({ width, height: 1000 });
         await foto(semana, `semana-olga-${dias}d-${width}`);
       }
+      // G34: la semana en números con el punto gris («Ya pasó» o «Cerrada») y, si hay, un turno con dos coaches («Dos»).
+      // Depende de la hora: la semana trae las clases de hoy que e2e-prepare creó, y las crea desde la hora de arranque;
+      // el cierre por omisión es de 0 minutos. Así, el punto gris solo sale si una clase de hoy empieza durante la corrida.
+      // Sin ninguna, lo avisa y no la toma. Para tomarla: la imagen de `pnpm test:e2e:hora` arrancando a las 7:59:10 de
+      // Cancún (la de las 8:00 ya pasó cuando llega esta prueba), con `-e TRES_PUNTOS=1` y un volumen en /app/fidelidad
+      // (e2e-hora.cjs no pasa TRES_PUNTOS ni saca las capturas).
+      await page.setViewportSize({ width: 1024, height: 1000 });
+      const grises = await semana.locator('.sr-only').filter({ hasText: /ya pasó|reservas cerradas/ }).count();
+      const dos = await semana.locator('small').filter({ hasText: /^Dos/ }).count();
+      console.log(`semana a 1024: ${grises} clases con punto gris, ${dos} turnos con «Dos»`);
+      if (grises) await foto(semana, `semana-gris-${dias}d-1024`);
+      else info.annotations.push({ type: 'sin punto gris', description: 'A esta hora no hay clases pasadas ni cerradas en la semana' });
       // Otra coach: la primera del filtro; las demás quedan apagadas.
       await page.getByRole('group', { name: 'Elegir coach' }).getByRole('button').first().click();
       await expect(page).toHaveURL(/coach=/);
@@ -128,6 +140,25 @@ for (const [caso, estado] of [
   });
 }
 
+// G34: el boleto con fallo solo (Olga, con clases): sin el renglón sin clases. La acción se corta antes de llegar, así que
+// su lugar sigue ofrecido para las demás pruebas.
+test.describe('El boleto de Mis clases (con fallo, con clases)', () => {
+  test.use({ storageState: OFERTA_COMPU });
+  test('a 1024, 1200, 1280 y 1440', async ({ page }, info) => {
+    test.skip(info.project.name !== 'alumna-computadora', 'Computadora');
+    await visit(page, '/mis-clases');
+    await page.route('**/*', (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] !== undefined ? route.abort('internetdisconnected') : route.fallback()));
+    await boleto(page).getByRole('button', { name: /^No lo quiero/ }).click();
+    await expect(boleto(page).getByRole('alert')).toBeVisible();
+    for (const width of ANCHOS_PC) {
+      await page.setViewportSize({ width, height: 1000 });
+      console.log(`boleto con fallo, con clases, a ${width}: ${(await boleto(page).boundingBox())!.height.toFixed(1)} px de alto`);
+      await foto(boleto(page), `boleto-fallo-solo-${width}`);
+    }
+  });
+});
+
+// El de Irene (sin clases para ese día): con el fallo no sale el renglón sin clases (G33).
 test.describe('El boleto de Mis clases (con fallo)', () => {
   test.use({ storageState: OFERTA_VENCE });
   test('a 1024, 1200, 1280 y 1440', async ({ page }, info) => {
@@ -138,6 +169,7 @@ test.describe('El boleto de Mis clases (con fallo)', () => {
     await expect(boleto(page).getByRole('alert')).toBeVisible();
     for (const width of ANCHOS_PC) {
       await page.setViewportSize({ width, height: 1000 });
+      console.log(`boleto con fallo, sin clases, a ${width}: ${(await boleto(page).boundingBox())!.height.toFixed(1)} px de alto`);
       await foto(boleto(page), `boleto-fallo-${width}`);
     }
   });

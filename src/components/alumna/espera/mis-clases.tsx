@@ -296,7 +296,10 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
     });
   }
 
-  const describe = (en: 'tomar' | 'soltar', pc: boolean) => [error?.en === en ? id('error', pc) : null, en === 'tomar' && o.sinClase ? id('sin', pc) : null].filter(Boolean).join(' ') || undefined;
+  // G33: en el boleto de computadora, el renglón sin clases no se pinta mientras está el aviso de fallo; entonces
+  // «Tomar mi lugar» tampoco lo nombra.
+  const sinVisible = (pc: boolean) => o.sinClase && !(pc && error);
+  const describe = (en: 'tomar' | 'soltar', pc: boolean) => [error?.en === en ? id('error', pc) : null, en === 'tomar' && sinVisible(pc) ? id('sin', pc) : null].filter(Boolean).join(' ') || undefined;
   const fallo = (pc: boolean) => (error ? <AButtonError id={id('error', pc)}>{error.texto}</AButtonError> : null);
   const tomarBoton = (pc: boolean) => (
     <AButton
@@ -388,8 +391,10 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
           {/* G23 con la salida B (decisión del 2026-12-05): sin clases para ese día, el renglón va bajo los botones, a 8 px y
               pegado a la derecha, sin «Ver paquetes». Vive dentro de esta columna (240 px con su margen) y parte aquí cuando
               no cabe en uno: nunca se sale hacia la del reloj, y cuando cabe en uno el boleto no crece. */}
-          {/* Con los botones uno sobre otro, el renglón y el aviso van pegados a «No lo quiero», que ya mide 44 px. */}
-          {o.sinClase ? <SinClaseLinea usa={o.usa} paquetes={o.paquetes} liga={false} id={id('sin', true)} className="mt-2 @max-[578px]/bol:mt-0" /> : null}
+          {/* Con los botones uno sobre otro, el renglón y el aviso van pegados a «No lo quiero», que ya mide 44 px.
+              G33 (elegido el 2026-12-06): mientras se ve el aviso de fallo, el renglón sin clases no sale (el boleto con
+              fallo mide unos 205 px bajo 580 y no 245); vuelve cuando el aviso se quita. El celular no cambia. */}
+          {sinVisible(true) ? <SinClaseLinea usa={o.usa} paquetes={o.paquetes} liga={false} id={id('sin', true)} className="mt-2 @max-[578px]/bol:mt-0" /> : null}
           {error ? (
             <AButtonError id={id('error', true)} className="@max-[578px]/bol:mt-0">
               {error.texto}
