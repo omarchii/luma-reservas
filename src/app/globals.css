@@ -123,6 +123,22 @@ html[data-letra="mas-grande"] { font-size: 125%; }
 @custom-variant web-lg (&:where([data-web-lg] *));
 
 /*
+ * La semana de la alumna en computadora (D-31; ELECCIONES-2E §11, `mas-e5.css`): con celdas de menos de 63 px va toda
+ * con la forma del celular (sem-num: número, raya, punto y solo el ícono); con 63 o más, con palabras (sem-pal). Lo decide
+ * el ancho interior del cuadro (`@container/sem` y `data-dias` en week-grid.tsx), no el de la pantalla: la celda mide
+ * (ancho − 64 − 8n) / n, así que 63 px son 64 + n × (63 + 8): 490 con 6 días y 561 con 7. Por eso cambian a la vez las
+ * celdas, la leyenda y la explicación de abajo.
+ */
+@custom-variant sem-num {
+  @container sem (width < 490px) { &:where([data-dias="6"] *) { @slot; } }
+  @container sem (width < 561px) { &:where([data-dias="7"] *) { @slot; } }
+}
+@custom-variant sem-pal {
+  @container sem (width >= 490px) { &:where([data-dias="6"] *) { @slot; } }
+  @container sem (width >= 561px) { &:where([data-dias="7"] *) { @slot; } }
+}
+
+/*
  * Medidas en px: las utilidades de Tailwind (p-4, text-sm, max-w-sm…) se calculan con variables en rem,
  * y el rem del panel crece con data-letra. Dentro de .web-scope esas variables valen lo mismo que en la
  * web con su letra de 16 px, así que el markup conserva las clases del .astro y no crece con el panel.

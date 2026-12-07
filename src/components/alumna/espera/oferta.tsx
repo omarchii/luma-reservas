@@ -225,7 +225,8 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
     <ASheet key="oferta" open onClose={onCerrar} size="oferta">
       {/* Computadora: el reloj arriba del título (`ur-cen`); celular: debajo, con «para tomarlo» (`.ur3-rj`). */}
       <div className="hidden justify-center lg:flex">{reloj}</div>
-      <ASheetHeader compact centerLg closeLabel="Cerrar y decidir después" step={<p className={ET}>{total > 1 ? `Lista de espera · 1 de ${total}` : 'Lista de espera'}</p>} title={<TituloE t={TITULO_OFERTA} />} />
+      {/* D-31 (`e5.js`, `VOZ`): con el lugar ya tomado no queda nada que decidir y la ✕ solo se llama «Cerrar». */}
+      <ASheetHeader compact centerLg closeLabel={yaTomado ? 'Cerrar' : 'Cerrar y decidir después'} step={<p className={ET}>{total > 1 ? `Lista de espera · 1 de ${total}` : 'Lista de espera'}</p>} title={<TituloE t={TITULO_OFERTA} />} />
       <div className="flex flex-col items-center gap-2 lg:hidden">
         {reloj}
         <span className="text-sm leading-[1.45] text-(--a-txt2)">para tomarlo</span>

@@ -2,7 +2,7 @@
 
 import { Check, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
-import { Fragment, type CSSProperties } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView } from '@/lib/alumna/horario';
@@ -13,7 +13,18 @@ import type { Semana, SemanaCol } from './semanas';
 
 /** La primera columna es de las horas: 30 px en celular y 64 en computadora; luego un día por columna. */
 const COLS = 'grid items-center gap-1.5 [grid-template-columns:30px_repeat(var(--n),minmax(0,1fr))] lg:gap-2 lg:[grid-template-columns:64px_repeat(var(--n),minmax(0,1fr))]';
-const CELDA = '@container flex h-11 flex-col items-center justify-center gap-[3px] rounded-[12px] font-heading text-base leading-none lg:flex-row lg:gap-1.5 lg:font-sans lg:text-[13px] lg:whitespace-nowrap';
+/*
+ * D-31 (ELECCIONES-2E §11, `mas-e5.css` `.pcw-c.e5-k`): la celda tiene dos formas. La del celular (número en Young Serif de
+ * 16 px, punto del último debajo, raya de la llena y solo el ícono en tus clases) va en celular y, en computadora, cuando la
+ * celda mide menos de 63 px. Con 63 o más, las palabras. Las clases sin variante son la forma del celular; `lg:sem-pal:`
+ * son las palabras (variante de globals.css, por el ancho del cuadro). Lo que no cambia con el ancho (el contorno de la
+ * elegida, el carbón al pasar el cursor) sigue en `lg:`.
+ */
+const CELDA = '@container flex h-11 flex-col items-center justify-center gap-[3px] rounded-[12px] font-heading text-base leading-none lg:sem-pal:flex-row lg:sem-pal:gap-1.5 lg:sem-pal:font-sans lg:sem-pal:text-[13px] lg:sem-pal:whitespace-nowrap';
+/** Lo que solo lleva la forma del celular: el número, la raya y el punto gris. */
+const NUM = 'lg:sem-pal:hidden';
+/** Las palabras de computadora. */
+const PAL = 'hidden lg:sem-pal:inline';
 
 function HoraCelda({ time }: { time: string }) {
   const [h, m] = time.split(':').map(Number);
@@ -53,29 +64,64 @@ function HoraCelda({ time }: { time: string }) {
  * - «Tuya»: 27.5 + 6 + 14 + 2 × 3 = 53.5 → 54 px. Con 7, a 1100, 1280 y más (no a 1024, 1200 ni 1215, 53.9); con 6, en
  *   todos.
  */
-const ICONO_TE_ESPERA = 'lg:hidden lg:@min-[82px]:block';
-const ICONO_EN_LISTA = 'lg:hidden lg:@min-[71px]:block';
-const PUNTO_ULTIMO = 'lg:hidden lg:@min-[59px]:block';
-const ICONO_TUYA = 'lg:hidden lg:@min-[54px]:block';
+// Con palabras, el ícono se esconde si la celda no llega a su umbral; con la forma del celular, el ícono va siempre.
+const ICONO_TE_ESPERA = 'lg:sem-pal:@max-[82px]:hidden';
+const ICONO_EN_LISTA = 'lg:sem-pal:@max-[71px]:hidden';
+const PUNTO_ULTIMO = 'lg:sem-pal:@max-[59px]:hidden';
+const ICONO_TUYA = 'lg:sem-pal:@max-[54px]:hidden';
+/** El ícono de la celda: 16 px y trazo 1.6 con la forma del celular; 14 y trazo 2 con palabras (`mas-2e.css:56`). */
+const ICONO = 'size-4 shrink-0 lg:sem-pal:size-3.5 lg:sem-pal:stroke-2';
 
-/** La coach de ese turno ese día. Con dos (lectura 8): sus caritas juntas, y «Dos» en celular o sus nombres en computadora. */
+/**
+ * La coach de ese turno ese día. Con dos (lectura 8): sus caritas juntas, y «Dos» en celular o sus nombres en computadora.
+ * G32: «Dos» va con la forma del celular (también en computadora con celdas de menos de 63 px, donde los nombres se
+ * cortaban: «Andre…»); con palabras, los nombres solo si caben enteros en la celda y si no, «Dos» (DESIGN_RULES §6: sin
+ * lugar se quita lo secundario antes que cortar; a 1280 «Andrea y Mary» no cabe ni con 6 días). Lo mide una copia
+ * invisible de los nombres contra el ancho de la celda. El lector oye los nombres a todos los anchos.
+ */
 function CoachCelda({ coaches, dimmed }: { coaches: CoachView[]; dimmed: boolean }) {
+  const celda = useRef<HTMLSpanElement>(null);
+  const medida = useRef<HTMLSpanElement>(null);
+  const [caben, setCaben] = useState(false);
+  const nombres = coaches.slice(0, 2).map((c) => c.first).join(' y ');
+  const dos = coaches.length > 1;
+  useLayoutEffect(() => {
+    const c = celda.current;
+    const m = medida.current;
+    if (!dos || !c || !m) return;
+    const mide = () => setCaben(m.getBoundingClientRect().width <= c.getBoundingClientRect().width);
+    mide();
+    const ro = new ResizeObserver(mide);
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [dos, nombres]);
   if (coaches.length === 0) return <span />;
   return (
-    <span className={cn('flex min-w-0 flex-col items-center gap-0.5', dimmed && 'opacity-[.26]')}>
+    <span ref={celda} className={cn('flex min-w-0 flex-col items-center gap-0.5', dimmed && 'opacity-[.26]')}>
       <span className="flex">
         {coaches.slice(0, 2).map((c, i) => (
           <CoachAvatar key={c.id} coach={c} size="s" className={cn(i > 0 && '-ml-3 shadow-[0_0_0_2px_var(--a-card)]')} />
         ))}
       </span>
-      <small className="max-w-full truncate text-center text-[10px] leading-[1.2] text-(--a-txt2) lg:text-xs lg:leading-normal">
-        {coaches.length === 1 ? (
-          coaches[0].first
-        ) : (
+      <small className="relative max-w-full truncate text-center text-[10px] leading-[1.2] text-(--a-txt2) lg:text-xs lg:leading-normal">
+        {dos ? (
           <>
-            <span className="lg:hidden">Dos</span>
-            <span className="hidden lg:inline">{coaches.slice(0, 2).map((c) => c.first).join(' y ')}</span>
+            <span aria-hidden className={caben ? NUM : undefined}>
+              Dos
+            </span>
+            <span aria-hidden className={caben ? PAL : 'hidden'}>
+              {nombres}
+            </span>
+            {/* La copia que se mide: en una caja de 0 × 0 que la recorta, para no ensanchar nada. */}
+            <span aria-hidden className="invisible absolute top-0 left-0 size-0 overflow-hidden">
+              <span ref={medida} className="absolute w-max whitespace-nowrap">
+                {nombres}
+              </span>
+            </span>
+            <span className="sr-only">{nombres}</span>
           </>
+        ) : (
+          coaches[0].first
         )}
       </small>
     </span>
@@ -107,10 +153,10 @@ function Celda({
     return (
       <span className={cn(CELDA, 'opacity-[.26]')}>
         <span className="sr-only">{`${nombre}, ${c.label.toLowerCase()}, de otra coach`}</span>
-        <span aria-hidden className="lg:hidden">
+        <span aria-hidden className={NUM}>
           {c.free || '–'}
         </span>
-        <span aria-hidden className="hidden lg:inline">
+        <span aria-hidden className={PAL}>
           {c.free ? `${c.free} lugares` : c.label}
         </span>
       </span>
@@ -118,9 +164,9 @@ function Celda({
   }
   if (c.state === 'mia') {
     return (
-      <span className={cn(CELDA, 'bg-em text-background lg:font-medium')}>
-        <Check aria-hidden className={cn('size-4 shrink-0 lg:size-3.5', ICONO_TUYA)} strokeWidth={2.2} />
-        <span aria-hidden className="hidden lg:inline">
+      <span className={cn(CELDA, 'bg-em text-background lg:sem-pal:font-medium')}>
+        <Check aria-hidden className={cn('size-4 shrink-0 lg:sem-pal:size-3.5', ICONO_TUYA)} strokeWidth={2.2} />
+        <span aria-hidden className={PAL}>
           Tuya
         </span>
         <span className="sr-only">{`${nombre}, ${c.label}`}</span>
@@ -142,23 +188,26 @@ function Celda({
           // Al pasar el cursor, «Te espera» y «En lista» van en carbón con letra marfil, como las demás que se tocan
           // (`.ln.pc.fxt button.pcw-c:hover`; la de «Te espera» conserva su contorno en tierra).
           // G27 (`mas-2e.css:58`): en «Te espera» el ícono va a 3 px del texto (no 6), para que la «a» no se corte en la celda.
-          of && 'bg-(--a-card) text-em shadow-[inset_0_0_0_1.5px_var(--em)] lg:gap-[3px] lg:font-medium lg:hover:bg-ink lg:hover:text-background',
-          en && 'bg-background text-ink lg:font-medium lg:hover:bg-ink lg:hover:text-background',
-          !of && !en && 'bg-background text-ink/65 hover:text-ink lg:bg-transparent lg:hover:bg-background',
+          // La llena con palabras va sin fondo; con la forma del celular, sobre marfil (`.e5-k.llena`). La elegida, siempre en
+          // blanco con el contorno carbón (D-31: no se dibujó en la forma del celular; va con el mismo criterio).
+          of && 'bg-(--a-card) text-em shadow-[inset_0_0_0_1.5px_var(--em)] lg:sem-pal:gap-[3px] lg:sem-pal:font-medium lg:hover:bg-ink lg:hover:text-background',
+          en && 'bg-background text-ink lg:sem-pal:font-medium lg:hover:bg-ink lg:hover:text-background',
+          !of && !en && 'bg-background text-ink/65 hover:text-ink lg:hover:bg-background',
+          !of && !en && !selected && 'lg:sem-pal:bg-transparent lg:sem-pal:hover:bg-background',
           selected && !of && 'lg:bg-(--a-card) lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
         )}
       >
         {of ? (
-          <Ticket aria-hidden className={cn('size-4 shrink-0 lg:size-3.5 lg:stroke-2', ICONO_TE_ESPERA)} strokeWidth={1.6} />
+          <Ticket aria-hidden className={cn(ICONO, ICONO_TE_ESPERA)} strokeWidth={1.6} />
         ) : en ? (
-          <Users aria-hidden className={cn('size-4 shrink-0 lg:size-3.5 lg:stroke-2', ICONO_EN_LISTA)} strokeWidth={1.6} />
+          <Users aria-hidden className={cn(ICONO, ICONO_EN_LISTA)} strokeWidth={1.6} />
         ) : null}
         {of || en ? null : (
-          <span aria-hidden className="lg:hidden">
+          <span aria-hidden className={NUM}>
             –
           </span>
         )}
-        <span aria-hidden className="hidden lg:inline">
+        <span aria-hidden className={PAL}>
           {of ? 'Te espera' : en ? 'En lista' : c.label}
         </span>
       </Link>
@@ -172,15 +221,16 @@ function Celda({
         className={cn(
           CELDA,
           'bg-background outline-none transition-colors duration-300 hover:bg-[color-mix(in_srgb,var(--em)_16%,var(--background))] lg:hover:bg-ink lg:hover:text-background focus-visible:ring-2 focus-visible:ring-ink motion-reduce:transition-none',
-          c.state === 'ultimo' && 'lg:font-medium lg:text-em',
+          // «Último» con palabras va en tierra; con la forma del celular, el «1» en carbón y el punto en tierra (`.e5-k.ult`).
+          c.state === 'ultimo' && 'lg:sem-pal:font-medium lg:sem-pal:text-em lg:sem-pal:hover:text-background',
           selected && 'lg:bg-(--a-card) lg:shadow-[inset_0_0_0_1.5px_var(--ink)]',
         )}
       >
-        <span aria-hidden className="lg:hidden">
+        <span aria-hidden className={NUM}>
           {c.free}
         </span>
         {c.state === 'ultimo' ? <i aria-hidden className={cn('size-[5px] shrink-0 rounded-full bg-em', PUNTO_ULTIMO)} /> : null}
-        <span aria-hidden className="hidden lg:inline">
+        <span aria-hidden className={PAL}>
           {c.state === 'ultimo' ? 'Último' : `${c.free} lugares`}
         </span>
       </Link>
@@ -190,8 +240,8 @@ function Celda({
     // Celular: un punto gris, sin número. Computadora: «Ya pasó» y «Cerrada» (`cuadroPc`).
     return (
       <span className={cn(CELDA, 'bg-transparent lg:text-ink/65')}>
-        <i aria-hidden className="size-[5px] rounded-full bg-ink/30 lg:hidden" />
-        <span aria-hidden className="hidden lg:inline">
+        <i aria-hidden className={cn('size-[5px] rounded-full bg-ink/30', NUM)} />
+        <span aria-hidden className={PAL}>
           {c.state === 'paso' ? 'Ya pasó' : 'Cerrada'}
         </span>
         <span className="sr-only">{`${nombre}, ${c.state === 'paso' ? 'ya pasó' : 'reservas cerradas'}`}</span>
@@ -199,11 +249,11 @@ function Celda({
     );
   }
   return (
-    <span className={cn(CELDA, 'bg-background text-ink/35 lg:bg-transparent lg:text-ink/65')}>
-      <span aria-hidden className="lg:hidden">
+    <span className={cn(CELDA, 'bg-background text-ink/35 lg:sem-pal:bg-transparent lg:sem-pal:text-ink/65')}>
+      <span aria-hidden className={NUM}>
         –
       </span>
-      <span aria-hidden className="hidden lg:inline">
+      <span aria-hidden className={PAL}>
         {c.label}
       </span>
       <span className="sr-only">{`${nombre}, ${c.label.toLowerCase()}`}</span>
@@ -244,8 +294,16 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
   ];
   const notaListaCel = lista ? 'La raya es una clase llena: tócala para anotarte en la lista de espera. ' : '';
   const notaListaPc = lista ? 'Toca una clase llena para anotarte en su lista de espera. ' : '';
+  // La explicación de los números: la del celular; en computadora con la forma del celular, sin su primera frase (`NOTA_NUM`).
+  const notaNum = `El número dice cuántos lugares quedan; con punto, es el último. ${notaListaCel}${gris ? 'Con un punto gris, ya pasó o ya cerró. ' : ''}${falta}`.trim();
+  const notaPc = `${notaListaPc}${falta}`.trim();
   return (
-    <section aria-label="Las clases de la semana" className="flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-3 lg:px-4 lg:py-5">
+    // D-31: el cuadro es el contenedor `sem` y lleva su número de días: con eso globals.css decide si van números o palabras.
+    <section
+      aria-label="Las clases de la semana"
+      data-dias={cols.length}
+      className="@container/sem flex flex-col gap-2.5 rounded-[24px] border border-transparent bg-(--a-card) p-3 shadow-(--a-card-shadow) lg:gap-3 lg:px-4 lg:py-5"
+    >
       <div className={COLS} style={style}>
         <span />
         {cols.map((d) => (
@@ -281,27 +339,23 @@ export function WeekGrid({ semana, coaches, coach, href, selectedId, verbo = 'Re
           </div>
         </Fragment>
       ))}
-      <div aria-hidden className="h-px bg-(--a-hair) lg:hidden" />
+      {/* La raya de abajo: siempre con la forma del celular; con palabras, solo si hay nota. */}
+      <div aria-hidden className={cn('h-px bg-(--a-hair)', !notaPc && 'lg:sem-pal:hidden')} />
       {ley.length > 0 ? (
-        // `.e2-ley`: letra de 12 px en carbón, ícono de 14 con trazo 2 y 6 px después de cada renglón.
-        <div className="mb-1.5 flex flex-col gap-1.5 lg:hidden">
+        // `.e2-ley`: letra de 12 px en carbón, ícono de 14 con trazo 2 y 6 px después de cada renglón. En computadora con la
+        // forma del celular (`.e5-ley`): letra de 14, 6 px entre renglones y sin margen al final.
+        <div className="mb-1.5 flex flex-col gap-1.5 lg:mb-0 lg:sem-pal:hidden">
           {ley.map(({ Icon, texto }) => (
-            <p key={texto} className="flex items-center gap-1.5 text-xs leading-[1.4] text-ink">
+            <p key={texto} className="flex items-center gap-1.5 text-xs leading-[1.4] text-ink lg:text-sm">
               <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={2} />
               {texto}
             </p>
           ))}
         </div>
       ) : null}
-      <p className="text-xs leading-[1.4] text-(--a-txt2) lg:hidden">
-        {`Toca una clase para apartar tu lugar. El número dice cuántos lugares quedan; con punto, es el último. ${notaListaCel}${gris ? 'Con un punto gris, ya pasó o ya cerró. ' : ''}${falta}`.trim()}
-      </p>
-      {notaListaPc || falta ? (
-        <>
-          <div aria-hidden className="hidden h-px bg-(--a-hair) lg:block" />
-          <p className="hidden text-sm text-(--a-txt2) lg:block">{`${notaListaPc}${falta}`.trim()}</p>
-        </>
-      ) : null}
+      <p className="text-xs leading-[1.4] text-(--a-txt2) lg:hidden">{`Toca una clase para apartar tu lugar. ${notaNum}`}</p>
+      <p className="hidden text-sm text-(--a-txt2) lg:sem-num:block">{notaNum}</p>
+      {notaPc ? <p className="hidden text-sm text-(--a-txt2) lg:sem-pal:block">{notaPc}</p> : null}
     </section>
   );
 }

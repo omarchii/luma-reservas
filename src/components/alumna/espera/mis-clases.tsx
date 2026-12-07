@@ -296,7 +296,10 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
     });
   }
 
-  const describe = (en: 'tomar' | 'soltar', pc: boolean) => [error?.en === en ? id('error', pc) : null, en === 'tomar' && o.sinClase ? id('sin', pc) : null].filter(Boolean).join(' ') || undefined;
+  // G33: en el boleto de computadora, el renglón sin clases no se pinta mientras está el aviso de fallo; entonces
+  // «Tomar mi lugar» tampoco lo nombra.
+  const sinVisible = (pc: boolean) => o.sinClase && !(pc && error);
+  const describe = (en: 'tomar' | 'soltar', pc: boolean) => [error?.en === en ? id('error', pc) : null, en === 'tomar' && sinVisible(pc) ? id('sin', pc) : null].filter(Boolean).join(' ') || undefined;
   const fallo = (pc: boolean) => (error ? <AButtonError id={id('error', pc)}>{error.texto}</AButtonError> : null);
   const tomarBoton = (pc: boolean) => (
     <AButton
@@ -353,10 +356,13 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
         {fallo(false)}
       </article>
 
-      {/* Computadora (`.mis-b.e2-bo`): un boleto como los de sus reservas, con su reformer apartado en el talón. */}
+      {/* Computadora (`.mis-b.e2-bo`): un boleto como los de sus reservas, con su reformer apartado en el talón.
+          D-31 (`mas-e5.css`, `.e5-bol.e5-ang.e5-B`; `e5.js`, `MIN_BOL`): el boleto es el contenedor `bol`. Con menos de
+          580 px de boleto, «No lo quiero» baja debajo de «Tomar mi lugar», los dos al centro de una columna de 172 px a lo
+          más; el boleto conserva su forma. Con su contorno de 1 px por lado, 580 de boleto son 578 de ancho interior. */}
       <article
         aria-labelledby={id('titulo', true)}
-        className="hidden grid-cols-[minmax(0,1fr)_auto_84px] items-center overflow-hidden rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a-card-shadow) lg:grid"
+        className="@container/bol hidden grid-cols-[minmax(0,1fr)_auto_84px] items-center overflow-hidden rounded-[24px] border border-transparent bg-(--a-card) shadow-(--a-card-shadow) lg:grid"
       >
         <div className="flex min-w-0 items-center gap-3.5 py-3.5 pr-3 pl-[18px]">
           <CoachAvatar coach={coach} size="m" className="rounded-t-full rounded-b-[8px]" />
@@ -371,8 +377,8 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
         </div>
         {/* El mismo aire arriba y abajo que la columna de la hora (py-3.5): con el renglón sin clases en dos y el aviso de
             fallo, esta columna es la más alta y el boleto crece por ella, sin que los botones toquen su orilla. */}
-        <div className="flex max-w-60 flex-col items-end py-3.5 pr-4">
-          <div className="flex items-center gap-3.5">
+        <div className="flex max-w-60 flex-col items-end py-3.5 pr-4 @max-[578px]/bol:max-w-[172px] @max-[578px]/bol:items-center">
+          <div className="flex items-center gap-3.5 @max-[578px]/bol:flex-col @max-[578px]/bol:gap-0">
             {tomarBoton(true)}
             {soltando ? (
               <Saliendo />
@@ -385,8 +391,15 @@ function OfertaTarjeta({ f, coach, today, seg, yendo, onYendo, onNoSePudo, onAvi
           {/* G23 con la salida B (decisión del 2026-12-05): sin clases para ese día, el renglón va bajo los botones, a 8 px y
               pegado a la derecha, sin «Ver paquetes». Vive dentro de esta columna (240 px con su margen) y parte aquí cuando
               no cabe en uno: nunca se sale hacia la del reloj, y cuando cabe en uno el boleto no crece. */}
-          {o.sinClase ? <SinClaseLinea usa={o.usa} paquetes={o.paquetes} liga={false} id={id('sin', true)} className="mt-2" /> : null}
-          {fallo(true)}
+          {/* Con los botones uno sobre otro, el renglón y el aviso van pegados a «No lo quiero», que ya mide 44 px.
+              G33 (elegido el 2026-12-06): mientras se ve el aviso de fallo, el renglón sin clases no sale (el boleto con
+              fallo mide unos 205 px bajo 580 y no 245); vuelve cuando el aviso se quita. El celular no cambia. */}
+          {sinVisible(true) ? <SinClaseLinea usa={o.usa} paquetes={o.paquetes} liga={false} id={id('sin', true)} className="mt-2 @max-[578px]/bol:mt-0" /> : null}
+          {error ? (
+            <AButtonError id={id('error', true)} className="@max-[578px]/bol:mt-0">
+              {error.texto}
+            </AButtonError>
+          ) : null}
         </div>
         <div className="flex flex-col items-center justify-center gap-0.5 self-stretch border-l border-dashed border-ink/28 bg-(--a-sand)">
           <p className="text-[10px] leading-[15px] font-semibold tracking-[.12em] text-(--a-txt2) uppercase">Reformer</p>
