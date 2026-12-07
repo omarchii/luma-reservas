@@ -171,7 +171,7 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
  * (`getHealth` ya los vacía si lo retiró); el contacto de emergencia, aunque lo haya retirado (decisión 7). Si no queda
  * nada que enseñar, no viene. Nada de esto va al registro, a la bitácora ni a un error.
  */
-async function saludDe(db: DbOrTx, ids: string[]): Promise<Map<string, SaludParaEquipo>> {
+export async function saludDe(db: DbOrTx, ids: string[]): Promise<Map<string, SaludParaEquipo>> {
   const out = new Map<string, SaludParaEquipo>();
   for (const [id, h] of await getHealthMany(db, ids)) {
     const conPermiso = h.consentAt !== null;
