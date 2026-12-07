@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, esComputadora, hoyEnCancun, primerDiaDeLaTira, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, elegirDia, esComputadora, hoyEnCancun, primerDiaDeLaTira, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('El horario con cuenta', () => {
   test.use({ storageState: ALUMNA });
@@ -30,7 +30,7 @@ test.describe('El horario con cuenta', () => {
     const boton = page.getByRole('group', { name: 'Días' }).getByRole('button').first();
     await expect(boton).toHaveAccessibleName(primero.nombre);
     await expect(boton).toContainText(primero.texto);
-    await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(1).click();
+    await elegirDia(page, 1);
     await expect(page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first()).toBeVisible();
     if (esComputadora(page)) {
       await expect(page.getByRole('heading', { level: 1, name: 'Horario' })).toBeVisible();
@@ -136,7 +136,7 @@ test.describe('El horario sin cuenta', () => {
       await expect(page.getByText('¿Primera vez en LÜMA?')).toBeVisible();
     } else {
       await expect(page.getByRole('button', { name: 'Elegir coach' })).toBeVisible();
-      await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(1).click();
+      await elegirDia(page, 1);
     }
     await revisarAccesibilidad(page);
     await page.getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();

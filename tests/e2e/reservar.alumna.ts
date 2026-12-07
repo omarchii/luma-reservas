@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, correoDe, escribirCodigo, esComputadora, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, ANCHOS, NUEVA_CEL, NUEVA_COMPU, NUNCA, abrirUnaClase, correoDe, elegirDia, escribirCodigo, esComputadora, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
 
 /** Elegir lugar: la hoja en celular, la columna derecha («Tu reserva») en computadora. */
 const panel = (page: Page) => (esComputadora(page) ? page.getByRole('complementary', { name: 'Tu reserva' }) : page.getByRole('dialog'));
@@ -205,7 +205,7 @@ test.describe('Con un paso pendiente de la primera vez', () => {
   test('Entrar regresa a la clase que abrió', async ({ page }) => {
     // Sin cuenta, toca una clase: Entrar con `volver`.
     await visit(page, '/');
-    if (!esComputadora(page)) await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(1).click();
+    if (!esComputadora(page)) await elegirDia(page, 1);
     await page.getByRole('main').getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(/\/entrar\?volver=%2Fclase%2F/);
     const clase = decodeURIComponent(new URL(page.url()).searchParams.get('volver')!);
