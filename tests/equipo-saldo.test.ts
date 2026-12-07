@@ -365,6 +365,28 @@ describe('deshacer', () => {
     expect(await balanceOf(db, pkg)).toBe(antes + 1);
     expect(await invariantesReservas(db, ana, NOW)).toEqual([]);
   });
+  it('Recepción no deshace una devolución hecha con el paquete vencido: pide «Devolver con el paquete vencido» y no cambia nada', async () => {
+    const LUEGO = at('2027-01-05', '10:00');
+    const gerencia = await makeEquipo(db, 'duena');
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const { adjustmentId } = await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro', dias: 7 }, LUEGO);
+    const movimientos = await db.select().from(creditMovement).where(eq(creditMovement.packageId, pkg));
+    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId }, LUEGO)).rejects.toThrow(SIN_PERMISO);
+    expect(await db.select().from(creditMovement).where(eq(creditMovement.packageId, pkg))).toEqual(movimientos);
+    const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, pkg));
+    expect(p.expiresOn).toBe('2027-01-12');
+    const [a] = await db.select().from(packageAdjustment).where(eq(packageAdjustment.id, adjustmentId));
+    expect(a.undoneAt).toBeNull();
+  });
+  it('sin devolver ni ajustar: sin permiso antes de decir si existe la alumna o el cambio', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const { adjustmentId } = await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro' }, NOW);
+    const coach = await makeEquipo(db, 'coach');
+    const bea = await makeStudent(db, 'Bea');
+    for (const input of [{ studentId: ana, adjustmentId }, { studentId: bea, adjustmentId }, { studentId: 'x', adjustmentId }, { studentId: ana, adjustmentId: 'x' }]) {
+      await expect(deshacerCambio(db, coach, input, NOW)).rejects.toThrow(SIN_PERMISO);
+    }
+  });
   it('no encuentra un cambio de otra alumna ni un id que no es', async () => {
     const gerencia = await makeEquipo(db, 'duena');
     const { adjustmentId } = await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro' }, NOW);

@@ -10,7 +10,7 @@ import { SIN_USAR_VENCIDO } from '@/lib/booking/notas';
 import { addDays, dayMonth, isRealDate, studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
-import { puede, type Equipo } from './acceso';
+import { SIN_PERMISO, puede, type Equipo } from './acceso';
 import { NO_ALUMNA } from './alumna-datos';
 import { nombreDe } from './reservas';
 
@@ -241,6 +241,8 @@ export async function porQueNoSeDeshace(
  * cambió después (`porQueNoSeDeshace`).
  */
 export async function deshacerCambio(db: Db, e: Equipo, input: { studentId: string; adjustmentId: string }, now: Date) {
+  // Sin ninguno de los dos permisos, ni se dice si existe la alumna o el cambio.
+  if (!e.permissions.has('clases.devolver') && !e.permissions.has('saldo.ajustar')) throw new UserFacingError(SIN_PERMISO);
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
   if (!isUuid(input.adjustmentId)) throw new UserFacingError(NO_CAMBIO);
   const today = studioDate(now);
