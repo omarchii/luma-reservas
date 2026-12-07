@@ -26,11 +26,26 @@ import { studioDate } from './time';
 
 export type BookResult = { bookingId: string; reformerId: string; reformerNumber: number; packageId: string };
 
-/** La clase sigue en pie y dentro de su ventana para reservar (regla 3). */
-export function assertBookable(cls: Pick<ClassRow, 'status' | 'startsAt'>, now: Date, rules: BookingRules) {
+/**
+ * La clase sigue en pie y dentro de su ventana para reservar (regla 3). Con `llegada` (el equipo recibe a quien llegó sin
+ * reserva, plan de Alumnas del panel, decisión 3) se puede aunque ya se haya cerrado la reserva o haya empezado, hasta que
+ * termina la clase y mientras el reloj no la haya cerrado (`closedAt`): una reserva en una clase cerrada gastaría una clase
+ * y nunca pasaría a `tomada` ni a `falta`. `closedAt` es opcional en el tipo porque la alumna no lo lee
+ * (`CLASE_PARA_ALUMNA`); la llegada siempre pasa la fila entera de `lockClass`, que lo trae.
+ */
+export function assertBookable(
+  cls: Pick<ClassRow, 'status' | 'startsAt' | 'durationMinutes'> & Partial<Pick<ClassRow, 'closedAt'>>,
+  now: Date,
+  rules: BookingRules,
+  opts: { llegada?: boolean } = {},
+) {
   if (cls.status !== 'programada') throw new UserFacingError('El estudio canceló esta clase.');
   const window = bookingWindow(cls.startsAt, now, rules);
   if (window === 'cerrada') {
+    if (opts.llegada) {
+      if (cls.closedAt || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000) throw new UserFacingError('Esta clase ya terminó.');
+      return;
+    }
     // Con `cierraMinutos` la reserva se cierra un rato antes de que empiece la clase.
     throw new UserFacingError(now.getTime() >= cls.startsAt.getTime() ? 'Esta clase ya empezó.' : 'Ya no se puede reservar esta clase.');
   }
@@ -58,7 +73,7 @@ export async function assertNotBooked(tx: Tx, studentId: string, classId: string
 export async function insertBooking(
   tx: Tx,
   actor: BookingActor,
-  p: { studentId: string; cls: ClassRow; reformer: { id: string; number: number }; pkg: PackageView; reason: 'reserva' | 'cambio'; rules: BookingRules; now: Date },
+  p: { studentId: string; cls: ClassRow; reformer: { id: string; number: number }; pkg: PackageView; reason: 'reserva' | 'cambio'; rules: BookingRules; now: Date; avisar?: boolean },
 ): Promise<BookResult> {
   const [row] = await tx
     .insert(booking)
@@ -69,11 +84,46 @@ export async function insertBooking(
   await acomodarFila(tx, p.studentId, studioDate(p.now));
   // «Te quedan pocas clases» con la suma de todos sus paquetes vigentes (decidido por el usuario el 2026-12-04,
   // `pocasQuedan`); la clave es la de su último paquete, así sale una vez cada vez que baja.
-  if (p.reason === 'reserva') {
+  if (p.reason === 'reserva' && p.avisar !== false) {
     const pocas = pocasQuedan(await loadPackages(tx, p.studentId), studioDate(p.now));
     if (pocas && pocas.quedan <= p.rules.pocasClases) await notifyStudent(tx, p.studentId, notices.pocasClases(pocas.packageId, pocas.quedan));
   }
   return { bookingId: row.id, reformerId: p.reformer.id, reformerNumber: p.reformer.number, packageId: p.pkg.id };
+}
+
+/**
+ * Reservar dentro de una transacción ya abierta (los caminos del panel que guardan todo al final: alta, venta y reserva).
+ * Bloquea la clase y luego a la alumna, como siempre; quien llama y ya bloqueó la clase puede volver a pedirla (mismo
+ * candado). Lo que hace `settleDueOffers` va antes, fuera de la transacción: lo hace quien llama.
+ * Con `avisar: false` no encola «reserva hecha» ni «pocas clases» (quien llegó sin reserva ya está en el estudio; decidido
+ * por el usuario el 2026-12-07, pregunta 7). Los demás usos avisan como siempre.
+ */
+export async function bookTx(
+  tx: Tx,
+  actor: BookingActor,
+  input: { studentId: string; classId: string; reformerId?: string },
+  now: Date,
+  opts: { llegada?: boolean; avisar?: boolean } = {},
+): Promise<BookResult & { cls: ClassRow }> {
+  assertActsFor(actor, input.studentId, 'No encontramos tu cuenta.');
+  const avisar = opts.avisar !== false;
+  const rules = await getBookingRules(tx);
+  const cls = await lockClass(tx, input.classId);
+  // Una oferta vencida no aparta su reformer, aunque el reloj todavía no haya pasado.
+  await expireDueOffers(tx, cls, rules, now);
+  assertBookable(cls, now, rules, { llegada: opts.llegada });
+  await lockStudent(tx, input.studentId);
+  await assertNotBooked(tx, input.studentId, cls.id);
+  const chosen = await reformerForStudent(tx, cls.id, input.studentId, input.reformerId, now);
+  const pkg = await availablePackage(tx, input.studentId, cls.localDate, rules);
+  if (!pkg) throw new NoCreditError();
+  const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now, avisar });
+  if (avisar) await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
+  // Si estaba en la fila de esta clase, sale de ella. Si tenía apartado otro reformer, ese queda libre para la fila;
+  // si reservó el mismo, no se liberó nada (para todas, no se vuelve a avisar).
+  const held = await closeOwnEntries(tx, input.studentId, cls.id, now);
+  if (held) await (held === chosen.id ? retryOffers : offerFreePlaces)(tx, cls, rules, now);
+  return { ...result, cls };
 }
 
 /**
@@ -92,22 +142,7 @@ export async function book(
   return inBookingTx(
     db,
     async (tx) => {
-      const rules = await getBookingRules(tx);
-      const cls = await lockClass(tx, input.classId);
-      // Una oferta vencida no aparta su reformer, aunque el reloj todavía no haya pasado.
-      await expireDueOffers(tx, cls, rules, now);
-      assertBookable(cls, now, rules);
-      await lockStudent(tx, input.studentId);
-      await assertNotBooked(tx, input.studentId, cls.id);
-      const chosen = await reformerForStudent(tx, cls.id, input.studentId, input.reformerId, now);
-      const pkg = await availablePackage(tx, input.studentId, cls.localDate, rules);
-      if (!pkg) throw new NoCreditError();
-      const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now });
-      await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
-      // Si estaba en la fila de esta clase, sale de ella. Si tenía apartado otro reformer, ese queda libre para la fila;
-      // si reservó el mismo, no se liberó nada (para todas, no se vuelve a avisar).
-      const held = await closeOwnEntries(tx, input.studentId, cls.id, now);
-      if (held) await (held === chosen.id ? retryOffers : offerFreePlaces)(tx, cls, rules, now);
+      const { cls, ...result } = await bookTx(tx, actor, input, now);
       await alGuardar?.(tx, { cls, bookingId: result.bookingId });
       return result;
     },

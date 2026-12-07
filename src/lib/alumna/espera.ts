@@ -127,7 +127,7 @@ async function fraseDePausa(db: DbOrTx, studentId: string, date: string, rules: 
   return credit.kind === 'sin' && credit.reason === 'pausa' ? credit.frase : null;
 }
 
-async function porQueNoSeAnota(db: DbOrTx, cls: Pick<ClassRow, 'id' | 'localDate' | 'status' | 'startsAt'>, studentId: string, rules: BookingRules, now: Date): Promise<string | null> {
+async function porQueNoSeAnota(db: DbOrTx, cls: Pick<ClassRow, 'id' | 'localDate' | 'status' | 'startsAt' | 'durationMinutes'>, studentId: string, rules: BookingRules, now: Date): Promise<string | null> {
   try {
     assertBookable(cls, now, rules);
   } catch (err) {
