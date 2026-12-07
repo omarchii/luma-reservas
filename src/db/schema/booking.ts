@@ -394,7 +394,7 @@ export const packageSale = pgTable(
     studentId: text('student_id')
       .notNull()
       .references(() => student.id, { onDelete: 'restrict' }),
-    /** Lo que se cobró (la suma de sus pagos); 0 en cortesía. */
+    /** Lo que se cobró (la suma de sus pagos); 0 en cortesía. Que la suma cuadre lo valida el servicio, no la base. */
     totalCents: integer('total_cents').notNull(),
     /** El precio del paquete ese día: sirve para valorar cortesías y descuentos en el corte. */
     listPriceCents: integer('list_price_cents').notNull(),

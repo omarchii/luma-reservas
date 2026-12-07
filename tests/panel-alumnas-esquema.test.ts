@@ -57,10 +57,17 @@ describe('tablas de Alumnas del panel', () => {
     await expect(db.insert(packageSalePayment).values({ saleId, method: 'efectivo', amountCents: 1, createdAt: NOW })).rejects.toThrow();
     await expect(db.insert(packageSalePayment).values({ saleId, method: 'cheque' as never, amountCents: 1, createdAt: NOW })).rejects.toThrow();
     await expect(db.insert(packageSalePayment).values({ saleId, method: 'transferencia', amountCents: 0, createdAt: NOW })).rejects.toThrow();
-    await expect(db.update(packageSale).set({ totalCents: 1 }).where(eq(packageSale.id, saleId))).rejects.toThrow();
-    await expect(db.delete(packageSale).where(eq(packageSale.id, saleId))).rejects.toThrow();
-    await expect(db.update(packageSalePayment).set({ amountCents: 1 }).where(eq(packageSalePayment.saleId, saleId))).rejects.toThrow();
-    await expect(db.delete(packageSalePayment).where(eq(packageSalePayment.saleId, saleId))).rejects.toThrow();
+    // Drizzle envuelve el error ("Failed query: …"); el texto del disparador viene en `cause`.
+    const blocked = { cause: { message: expect.stringMatching(/no se editan ni se borran/) } };
+    await expect(db.update(packageSale).set({ totalCents: 1 }).where(eq(packageSale.id, saleId))).rejects.toMatchObject(blocked);
+    await expect(db.update(packageSalePayment).set({ amountCents: 1 }).where(eq(packageSalePayment.saleId, saleId))).rejects.toMatchObject(blocked);
+    await expect(db.delete(packageSalePayment).where(eq(packageSalePayment.saleId, saleId))).rejects.toMatchObject(blocked);
+    // Una venta sin pagos (cortesía): su DELETE no choca con la llave de los pagos, solo con el disparador.
+    const regalo = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    const cortesiaId = randomUUID();
+    await db.insert(packageSale).values({ id: cortesiaId, packageId: regalo, studentId: ana, totalCents: 0, listPriceCents: 60000, cortesia: true, createdAt: NOW });
+    await expect(db.delete(packageSale).where(eq(packageSale.id, cortesiaId))).rejects.toMatchObject(blocked);
+    expect(await db.select().from(packageSale)).toHaveLength(2);
     expect(await db.select().from(packageSalePayment)).toHaveLength(2);
   });
 
@@ -84,6 +91,10 @@ describe('tablas de Alumnas del panel', () => {
     expect(b).toMatchObject({ vencidasQuitadas: 0, filaMovida: false });
     await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'otra' as never })).rejects.toThrow();
     await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'ajustar', reason: 'porque si' as never })).rejects.toThrow();
+    // Devolver va siempre con su reserva; ajustar, nunca.
+    const sinCuadrar = { cause: { message: expect.stringMatching(/package_adjustment_booking_check/) } };
+    await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null })).rejects.toMatchObject(sinCuadrar);
+    await expect(db.insert(packageAdjustment).values({ ...fila, kind: 'ajustar', reason: 'correccion' })).rejects.toMatchObject(sinCuadrar);
     // Quitar las que no usó solo pasa al devolver con el paquete vencido.
     await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'ajustar', reason: 'correccion', vencidasQuitadas: 3 })).rejects.toThrow();
     await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'ajustar', reason: 'correccion', movimientosDespues: -1 })).rejects.toThrow();
