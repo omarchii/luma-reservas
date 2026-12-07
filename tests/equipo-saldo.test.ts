@@ -31,6 +31,8 @@ const red =
     }
   };
 const devolverClase = red(saldo.devolverClase);
+const ajustarPaquete = red(saldo.ajustarPaquete);
+const { QUEDAN_MAX, QUEDAN_FUERA, FECHA_NO_EXISTE } = saldo;
 let revisados = 0;
 afterEach(() => {
   for (const m of mensajes.splice(0)) {
@@ -180,5 +182,71 @@ describe('devolver y luego cancelar la clase (revisión en xhigh, 1)', () => {
     await cancelClass(db, SISTEMA, { classId: hoy }, NOW);
     await db.insert(creditMovement).values({ packageId: pkg, studentId: ana, delta: 1, reason: 'clase_cancelada', bookingId: faltaHoy, actorKind: 'sistema' });
     expect((await invariantesReservas(db, ana, NOW)).some((x) => x.startsWith('3:'))).toBe(true);
+  });
+});
+
+describe('ajustar lo suyo', () => {
+  it('Gerencia le deja 9 clases hasta el 30 dic: un movimiento por la diferencia y el porqué', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const antes = await balanceOf(db, pkg); // 11
+    const r = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 9, vence: '2026-12-30', motivo: 'correccion' }, NOW);
+    expect(await balanceOf(db, pkg)).toBe(9);
+    expect(r).toMatchObject({ quedan: 9, vence: '2026-12-30' });
+    const [m] = await db.select().from(creditMovement).where(eq(creditMovement.reason, 'ajuste'));
+    expect(m).toMatchObject({ delta: 9 - antes, note: 'Corrección' });
+    const movimientos = await db.select().from(creditMovement).where(eq(creditMovement.packageId, pkg));
+    const [a] = await db.select().from(packageAdjustment);
+    expect(a).toMatchObject({
+      kind: 'ajustar', reason: 'correccion', classesDelta: 9 - antes, expiresBefore: '2026-12-23', expiresAfter: '2026-12-30', bookingId: null,
+      movimientosDespues: movimientos.length, filaMovida: false, createdAt: NOW,
+    });
+    expect((await db.select().from(auditLog))[0].summary).toBe('Ajustó el paquete de Ana: le dejó 9 clases, hasta el 30 dic · Corrección');
+  });
+  it('solo la fecha: sin movimiento de clases', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2027-01-06', motivo: 'salud_viaje' }, NOW);
+    expect(await db.select().from(creditMovement).where(eq(creditMovement.reason, 'ajuste'))).toEqual([]);
+  });
+  it('no lo deja vencer antes de una clase que ya tiene con ese paquete (C6)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const c = await makeClass(db, studio, '2026-11-30', '08:00'); // dentro de los 7 días en que se abre
+    await book(db, SISTEMA, { studentId: ana, classId: c }, NOW);
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2026-11-28', motivo: 'correccion' }, NOW)).rejects.toMatchObject({
+      message: 'Tiene una clase el 30 nov con ese paquete: no puede vencer antes.', field: 'vence',
+    });
+    await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2026-11-30', motivo: 'correccion' }, NOW);
+  });
+  it('si deja sin clases al que usa y el de la fila empieza hoy, queda anotado que movió la fila (C7)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const fila = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    const r = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 0, motivo: 'correccion' }, NOW);
+    const [a] = await db.select().from(packageAdjustment).where(eq(packageAdjustment.id, r.adjustmentId));
+    expect(a.filaMovida).toBe(true);
+    expect(r.puedeDeshacer).toBe(false);
+    const [f] = await db.select().from(studentPackage).where(eq(studentPackage.id, fila));
+    expect(f.startsOn).toBe('2026-11-26');
+  });
+  it('solo Gerencia; sin cambios; antes de empezar; Ilimitado sin clases; uno en fila no', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await expect(ajustarPaquete(db, recepcion, { studentId: ana, packageId: pkg, quedan: 3, motivo: 'otro' }, NOW)).rejects.toThrow(SIN_PERMISO);
+    const gerencia = await makeEquipo(db, 'duena');
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: await balanceOf(db, pkg), motivo: 'otro' }, NOW)).rejects.toThrow('No cambiaste nada.');
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2026-11-01', motivo: 'otro' }, NOW)).rejects.toThrow('No puede vencer antes de empezar.');
+    const fila = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: fila, quedan: 1, motivo: 'otro' }, NOW)).rejects.toThrow('Ese paquete todavía espera en fila: ajusta el que está usando.');
+    const bea = await makeStudent(db, 'Bea');
+    const ili = await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'ilimitado' }, NOW);
+    await expect(ajustarPaquete(db, gerencia, { studentId: bea, packageId: ili, quedan: 3, motivo: 'otro' }, NOW)).rejects.toThrow('Su paquete es ilimitado: no lleva cuenta de clases.');
+    await expect(ajustarPaquete(db, gerencia, { studentId: bea, packageId: pkg, quedan: 3, motivo: 'otro' }, NOW)).rejects.toThrow('No encontramos ese paquete.');
+  });
+  it('el servicio no deja un número negativo, con decimales o de más, ni una fecha que no existe (revisión en xhigh, 4)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const antes = await balanceOf(db, pkg);
+    for (const quedan of [-3, 2.5, QUEDAN_MAX + 1]) {
+      await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan, motivo: 'otro' }, NOW)).rejects.toMatchObject({ message: QUEDAN_FUERA, field: 'quedan' });
+    }
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2026-02-30', motivo: 'otro' }, NOW)).rejects.toMatchObject({ message: FECHA_NO_EXISTE, field: 'vence' });
+    expect(await balanceOf(db, pkg)).toBe(antes);
+    expect(await db.select().from(packageAdjustment)).toEqual([]);
   });
 });

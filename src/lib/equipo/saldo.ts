@@ -1,12 +1,12 @@
-import { and, count, eq, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking, creditMovement, packageAdjustment, studentPackage, type AdjustReason } from '@/db/schema';
+import { booking, classSession, creditMovement, packageAdjustment, studentPackage, type AdjustReason } from '@/db/schema';
 import { clasesQuedan } from '@/lib/alumna/saldo';
 import { logAudit } from '@/lib/audit';
-import { addMovement, balanceOf, inBookingTx, loadPackages, lockClass, lockStudent } from '@/lib/booking/core';
+import { HOLDING, addMovement, balanceOf, inBookingTx, loadPackages, lockClass, lockStudent } from '@/lib/booking/core';
 import { acomodarFila } from '@/lib/booking/fila';
 import { SIN_USAR_VENCIDO } from '@/lib/booking/notas';
-import { addDays, studioDate } from '@/lib/booking/time';
+import { addDays, dayMonth, isRealDate, studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { puede, type Equipo } from './acceso';
@@ -112,6 +112,78 @@ export async function devolverClase(
     await logAudit(tx, {
       actorId: e.id, action: 'alumna.devolver', entity: 'alumna', entityId: input.studentId,
       summary: `Le regresó a ${await nombreDe(tx, input.studentId)} una clase${dias} · ${MOTIVO_TEXTO[input.motivo]}`,
+    });
+    // `puedeDeshacer`: el aviso «Listo» enseña «Deshacer» solo si es true (C7).
+    return { adjustmentId: adj.id, puedeDeshacer: !filaMovida, ...(await resumen(tx, input.studentId, pkg.id, today)) };
+  });
+}
+
+/** Lo más que se le puede dejar al ajustar (decisión 10). */
+export const QUEDAN_MAX = 200;
+export const QUEDAN_FUERA = `Las clases van de 0 a ${QUEDAN_MAX}.`;
+export const FECHA_NO_EXISTE = 'Esa fecha no existe.';
+
+/** La última clase en pie (reservada, tomada o falta) de ese paquete, o null. El vencimiento no puede quedar antes (invariante 1). */
+async function ultimaClaseDe(tx: Tx, packageId: string): Promise<string | null> {
+  const [u] = await tx
+    .select({ d: classSession.localDate })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(and(eq(booking.packageId, packageId), inArray(booking.status, HOLDING)))
+    .orderBy(desc(classSession.localDate))
+    .limit(1);
+  return u?.d ?? null;
+}
+
+/**
+ * Solo Gerencia (`saldo.ajustar`): cuántas clases le quedan (`quedan`, el número final, no lo que se suma) y el día en que
+ * vence, con su motivo. Un paquete en fila no se ajusta (decidido por el usuario el 2026-12-07, pregunta 8); un Ilimitado
+ * solo cambia su vencimiento. Cambiar solo la fecha no escribe movimiento de clases. El vencimiento no queda antes de una
+ * clase en pie de ese paquete (C6). Si la fila se movió con el cambio, queda anotado y no se deshace (C7).
+ */
+export async function ajustarPaquete(
+  db: Db,
+  e: Equipo,
+  input: { studentId: string; packageId: string; quedan?: number; vence?: string; motivo: (typeof MOTIVOS_AJUSTAR)[number] },
+  now: Date,
+) {
+  const actor = puede(e, 'saldo.ajustar');
+  if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
+  if (!isUuid(input.packageId)) throw new UserFacingError('No encontramos ese paquete.');
+  // El esquema de la acción ya lo revisa; el servicio también, por si lo llaman sin pasar por él (como `venderEnTx`;
+  // revisión en xhigh, 4): un −3 o un 2.5 no llegan a `addMovement`, ni un «2026-02-30» a `expires_on`.
+  if (input.quedan !== undefined && (!Number.isInteger(input.quedan) || input.quedan < 0 || input.quedan > QUEDAN_MAX)) throw new UserFacingError(QUEDAN_FUERA, 'quedan');
+  if (input.vence !== undefined && !isRealDate(input.vence)) throw new UserFacingError(FECHA_NO_EXISTE, 'vence');
+  const today = studioDate(now);
+  return inBookingTx(db, async (tx) => {
+    await bloquear(tx, input.studentId);
+    const [pkg] = await tx.select().from(studentPackage).where(and(eq(studentPackage.id, input.packageId), eq(studentPackage.studentId, input.studentId)));
+    if (!pkg) throw new UserFacingError('No encontramos ese paquete.');
+    if (pkg.followsId !== null && pkg.startsOn > today) throw new UserFacingError('Ese paquete todavía espera en fila: ajusta el que está usando.');
+    if (input.quedan !== undefined && pkg.classes === null) throw new UserFacingError('Su paquete es ilimitado: no lleva cuenta de clases.', 'quedan');
+    const saldo = await balanceOf(tx, pkg.id);
+    const delta = input.quedan === undefined ? 0 : input.quedan - saldo;
+    const expiresAfter = input.vence ?? pkg.expiresOn;
+    if (expiresAfter < pkg.startsOn) throw new UserFacingError('No puede vencer antes de empezar.', 'vence');
+    if (delta === 0 && expiresAfter === pkg.expiresOn) throw new UserFacingError('No cambiaste nada.');
+    if (expiresAfter < pkg.expiresOn) {
+      const ultima = await ultimaClaseDe(tx, pkg.id);
+      if (ultima && ultima > expiresAfter) throw new UserFacingError(`Tiene una clase el ${dayMonth(ultima)} con ese paquete: no puede vencer antes.`, 'vence');
+    }
+    if (delta !== 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta, reason: 'ajuste', note: MOTIVO_TEXTO[input.motivo] });
+    if (expiresAfter !== pkg.expiresOn) await tx.update(studentPackage).set({ expiresOn: expiresAfter }).where(eq(studentPackage.id, pkg.id));
+    const filaMovida = (await acomodarFila(tx, input.studentId, today)) > 0;
+    const [adj] = await tx
+      .insert(packageAdjustment)
+      .values({
+        studentId: input.studentId, packageId: pkg.id, kind: 'ajustar', reason: input.motivo, classesDelta: delta,
+        expiresBefore: pkg.expiresOn, expiresAfter, movimientosDespues: await movimientosDe(tx, pkg.id), filaMovida, createdBy: e.id, createdAt: now,
+      })
+      .returning({ id: packageAdjustment.id });
+    const partes = [delta !== 0 ? `le dejó ${input.quedan} ${input.quedan === 1 ? 'clase' : 'clases'}` : null, expiresAfter !== pkg.expiresOn ? `hasta el ${dayMonth(expiresAfter)}` : null].filter(Boolean);
+    await logAudit(tx, {
+      actorId: e.id, action: 'alumna.ajustar', entity: 'alumna', entityId: input.studentId,
+      summary: `Ajustó el paquete de ${await nombreDe(tx, input.studentId)}: ${partes.join(', ')} · ${MOTIVO_TEXTO[input.motivo]}`,
     });
     // `puedeDeshacer`: el aviso «Listo» enseña «Deshacer» solo si es true (C7).
     return { adjustmentId: adj.id, puedeDeshacer: !filaMovida, ...(await resumen(tx, input.studentId, pkg.id, today)) };
