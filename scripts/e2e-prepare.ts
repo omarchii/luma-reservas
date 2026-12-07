@@ -1,7 +1,7 @@
 import './_env';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, ne } from 'drizzle-orm';
 import sharp from 'sharp';
 
 const URL = 'pglite:./.pglite-e2e';
@@ -785,6 +785,9 @@ async function main() {
     // (ninguna otra usa esa hora), llena con una alumna propia por cada reformer en uso (reservas directo a la tabla, como
     // las del 2d): nadie la reserva ni se anota en su lista, y no es de Olga, Elena, Yara, Inés, Irene ni de los casos de
     // Fable. Con CAPTURAS no se crea: las capturas salen como el dibujo (y la prueba de las 7 columnas no corre).
+    // Si es la única clase de ese domingo (todos los días menos el domingo: en domingo cae en hoy + 7, con las de Yara),
+    // ese día de la tira no tiene nada que reservar: va a `diasSinLugar` de horario.json y `abrirUnaClase` no lo cuenta.
+    const diasSinLugar: string[] = [];
     if (!process.env.CAPTURAS) {
       const { reformer, booking: reserva } = await import('../src/db/schema');
       const { studioInstant, weekdayOf } = await import('../src/lib/booking/time');
@@ -801,6 +804,12 @@ async function main() {
         const paquete = await grantPackage(db, sistema, { studentId: a.id, typeKey: '8' }, ahora);
         await db.insert(reserva).values({ studentId: a.id, classId: dom.id, reformerId: lugar.id, packageId: paquete, status: 'reservada' });
       }
+      const [otraDelDomingo] = await db
+        .select({ id: classSession.id })
+        .from(classSession)
+        .where(and(eq(classSession.localDate, domingo), ne(classSession.id, dom.id)))
+        .limit(1);
+      if (!otraDelDomingo) diasSinLugar.push(domingo);
     }
     mkdirSync('tests/e2e/.auth', { recursive: true });
     writeFileSync('tests/e2e/.auth/espera.json', JSON.stringify(casos));
@@ -808,10 +817,11 @@ async function main() {
     // Los días que tienen clase, ya con todas las de arriba: la tira del horario empieza en el primero desde hoy, que no
     // siempre es hoy (las clases nacen solo hacia adelante; pasada la última del día, o en domingo, empieza mañana).
     // horario.alumna.ts lo lee para saber si el primer botón es «HOY» sin depender de la hora a la que se corre.
+    // `diasSinLugar`: los de la tira en que no hay nada que reservar (arriba); `abrirUnaClase` y `elegirDia` no los cuentan.
     {
       const dias = await db.selectDistinct({ d: classSession.localDate }).from(classSession).where(and(eq(classSession.status, 'programada'), gte(classSession.localDate, hoy))).orderBy(asc(classSession.localDate));
       mkdirSync(FIXTURES, { recursive: true });
-      writeFileSync(`${FIXTURES}/horario.json`, JSON.stringify({ diasConClase: dias.map((r) => r.d) }, null, 2));
+      writeFileSync(`${FIXTURES}/horario.json`, JSON.stringify({ diasConClase: dias.map((r) => r.d), diasSinLugar }, null, 2));
     }
 
     // Fotos para subir desde el navegador (no van a git).

@@ -104,13 +104,30 @@ export const ANCHOS = [
 ] as const;
 
 /**
- * En el horario con cuenta: pasa a «Ver el día», elige el día `dia` de la tira (0 es hoy) y abre la primera
- * clase que se puede reservar. Devuelve la dirección de Elegir lugar.
+ * Toca el día `dia` de la tira (0 es el primero) contando solo los días con algo que reservar: la clase del domingo que
+ * scripts/e2e-prepare.ts llena a propósito puede ser la única de ese día (`diasSinLugar` de horario.json), y según el día
+ * de la semana cae en otro lugar de la tira (en lunes es el séptimo). Espera a que quede elegido: antes de eso la lista
+ * todavía es la del día anterior, y una prueba que busca ahí su clase toca la de otro día o la ve despegarse del DOM.
+ */
+export async function elegirDia(page: Page, dia: number) {
+  const { diasConClase, diasSinLugar } = horarioDePrueba();
+  const hoy = hoyEnCancun();
+  const tira = diasConClase.filter((d) => d >= hoy);
+  const fecha = tira.filter((d) => !diasSinLugar.includes(d))[dia];
+  if (!fecha) throw new Error(`El horario de prueba no tiene ${dia + 1} días con lugar desde ${hoy}.`);
+  const boton = page.getByRole('group', { name: 'Días' }).getByRole('button').nth(tira.indexOf(fecha));
+  await boton.click();
+  await expect(boton).toHaveAttribute('aria-pressed', 'true');
+}
+
+/**
+ * En el horario con cuenta: pasa a «Ver el día», elige el día `dia` de la tira (0 es el primero; ver `elegirDia`) y abre
+ * la primera clase que se puede reservar. Devuelve la dirección de Elegir lugar.
  */
 export async function abrirUnaClase(page: Page, dia = 1) {
   const porDia = page.getByRole('button', { name: 'Ver el día' }).filter({ visible: true });
   if ((await porDia.getAttribute('aria-pressed')) !== 'true') await porDia.click();
-  await page.getByRole('group', { name: 'Días' }).getByRole('button').nth(dia).click();
+  await elegirDia(page, dia);
   // En computadora el menú también tiene un «Reservar»: solo las clases de la página.
   await page.getByRole('main').getByRole('link', { name: /Reservar$/ }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/\/clase\/[0-9a-f-]{36}/);
@@ -273,6 +290,12 @@ export type Datos17 = {
 };
 /** Se lee al correr (lo escribe el servidor al arrancar), no al cargar el archivo. */
 export const datos17 = (): Datos17 => JSON.parse(readFileSync('tests/e2e/fixtures/datos-2d.json', 'utf8')).tarea17;
+/** Los días del horario de prueba (tests/e2e/fixtures/horario.json, que escribe scripts/e2e-prepare.ts). */
+const horarioDePrueba = (): { diasConClase: string[]; diasSinLugar: string[] } => {
+  const h = JSON.parse(readFileSync('tests/e2e/fixtures/horario.json', 'utf8')) as { diasConClase: string[]; diasSinLugar?: string[] };
+  return { diasConClase: h.diasConClase, diasSinLugar: h.diasSinLugar ?? [] };
+};
+
 /** El día de hoy en Cancún, «2026-12-05»: la hora del estudio, no la de la máquina. */
 export const hoyEnCancun = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date());
 
@@ -283,7 +306,7 @@ export const hoyEnCancun = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'A
  * `hoys` son los «hoy» de antes y de después de cargar la página: si la medianoche cae en medio, vale cualquiera.
  */
 export function primerDiaDeLaTira(hoys: string[]): { texto: RegExp; nombre: RegExp } {
-  const { diasConClase } = JSON.parse(readFileSync('tests/e2e/fixtures/horario.json', 'utf8')) as { diasConClase: string[] };
+  const { diasConClase } = horarioDePrueba();
   const formas = [...new Set(hoys)].map((hoy) => {
     const fecha = diasConClase.find((d) => d >= hoy);
     if (!fecha) throw new Error(`El horario de prueba no tiene clases desde ${hoy}.`);
