@@ -58,7 +58,10 @@ describe('grantPackageTx y bookTx en una sola transacción', () => {
         return bookTx(tx, SISTEMA, { studentId: id, classId: c }, NOW, { llegada: true, avisar });
       });
     }
-    expect(await db.select().from(studentNotification).where(eq(studentNotification.studentId, ana))).toEqual([]);
-    expect((await db.select().from(studentNotification).where(eq(studentNotification.studentId, bea))).length).toBeGreaterThan(0);
+    const avisos = async (id: string) =>
+      (await db.select({ kind: studentNotification.kind }).from(studentNotification).where(eq(studentNotification.studentId, id))).map((n) => n.kind).sort();
+    // Quien llegó sin reserva no recibe ninguno de los dos; con el aviso encendido llegan los dos.
+    expect(await avisos(ana)).toEqual([]);
+    expect(await avisos(bea)).toEqual(['pocas_clases', 'reserva_hecha']);
   });
 });
