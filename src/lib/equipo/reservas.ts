@@ -100,10 +100,10 @@ export function paraEquipo(message: string): string {
  */
 
 /** «mié 25 nov · 8:00 AM»: la clase en un renglón de la bitácora. */
-const cuando = (c: Pick<ClassRow, 'localDate' | 'startsAt'>) => `${dayLabelShort(c.localDate).toLowerCase()} · ${timeLabel(studioTime(c.startsAt))}`;
+export const cuando = (c: Pick<ClassRow, 'localDate' | 'startsAt'>) => `${dayLabelShort(c.localDate).toLowerCase()} · ${timeLabel(studioTime(c.startsAt))}`;
 
 /** Nombre y apellido de la alumna, para la bitácora. */
-async function nombreDe(tx: Tx, studentId: string) {
+export async function nombreDe(tx: Tx, studentId: string) {
   const [s] = await tx.select({ name: student.name, lastName: student.lastName }).from(student).where(eq(student.id, studentId));
   return `${s?.name ?? ''} ${s?.lastName ?? ''}`.trim() || 'una alumna';
 }

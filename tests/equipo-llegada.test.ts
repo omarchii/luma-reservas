@@ -1,0 +1,116 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import type { Db } from '@/db';
+import { auditLog, booking, classSession, packageSale, student, studentNotification, studentPackage } from '@/db/schema';
+import { grantPackage } from '@/lib/booking/packages';
+import { NO_ENCONTRADA, SIN_PERMISO } from '@/lib/equipo/acceso';
+import { datosSchema } from '@/lib/equipo/alumna-datos';
+import * as llegada from '@/lib/equipo/llegada';
+import { createTestDb } from './helpers/db';
+import { SISTEMA, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { makeEquipo } from './helpers/equipo';
+
+/** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
+// Red general, como en `equipo-reservas.test.ts`: todo mensaje que sale de `recibirAlumna` se revisa, menos «No tienes permiso…».
+const mensajes: string[] = [];
+const recibirAlumna = async (...a: Parameters<typeof llegada.recibirAlumna>) => {
+  try {
+    return await llegada.recibirAlumna(...a);
+  } catch (err) {
+    if (err instanceof Error && err.message !== SIN_PERMISO) mensajes.push(err.message);
+    throw err;
+  }
+};
+let revisados = 0;
+afterEach(() => {
+  for (const m of mensajes.splice(0)) {
+    revisados++;
+    expect(m).not.toMatch(A_LA_ALUMNA);
+  }
+});
+afterAll(() => {
+  expect(revisados).toBeGreaterThan(5); // la red sí atrapó mensajes
+});
+
+let db: Db;
+let studio: Studio;
+let cls: string;
+const HOY = '2026-11-25';
+const YA_EMPEZO = at(HOY, '08:10');
+/** 12 clases en efectivo, con un `ventaId` nuevo cada vez. */
+const doce = () => ({ ventaId: randomUUID(), typeKey: '12', pago: { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 210000 }] } });
+const LUCIA = datosSchema.parse({ name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' });
+beforeEach(async () => {
+  db = await createTestDb();
+  studio = await makeStudio(db);
+  cls = await makeClass(db, studio, HOY, '08:00');
+});
+
+describe('llegó sin reserva', () => {
+  it('nueva: alta, paquete y lugar en una sola vez, con la clase ya empezada, y sin avisos a la alumna', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const r = await recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO);
+    const [b] = await db.select().from(booking).where(eq(booking.id, r.bookingId));
+    expect(b).toMatchObject({ studentId: r.studentId, status: 'reservada', attendance: null });
+    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect((await db.select().from(auditLog)).map((a) => a.action).sort()).toEqual(['alumna.alta', 'alumna.vender', 'reserva.reservar']);
+    // Pregunta 7: ni «reserva hecha» ni «pocas clases».
+    expect(await db.select().from(studentNotification).where(eq(studentNotification.studentId, r.studentId))).toEqual([]);
+  });
+  it('el doble envío (mismo `ventaId`) devuelve la primera llegada: una alumna, una venta, un paquete y un lugar', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const input = { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true };
+    const [x, y] = await Promise.all([recibirAlumna(db, recepcion, input, YA_EMPEZO), recibirAlumna(db, recepcion, input, YA_EMPEZO)]);
+    expect(y).toMatchObject({ studentId: x.studentId, bookingId: x.bookingId, packageId: x.packageId });
+    expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toHaveLength(1);
+    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(studentPackage)).toHaveLength(1);
+    expect(await db.select().from(booking).where(eq(booking.studentId, x.studentId))).toHaveLength(1);
+  });
+  it('ya es alumna y le quedan clases: solo el lugar; si ya tiene lugar, se lo dice al equipo en tercera persona', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const ana = await makeStudent(db, 'Ana');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, at('2026-11-23', '10:00'));
+    const r = await recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, llegada: true }, YA_EMPEZO);
+    expect(r.studentId).toBe(ana);
+    expect(r.packageId).toBeDefined();
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, llegada: true }, YA_EMPEZO)).rejects.toThrow('Ya tiene lugar en esta clase.');
+  });
+  it('si el lugar ya no está, no se guarda nada: ni la alumna ni la venta', async () => {
+    await fillClass(db, cls, at('2026-11-23', '10:00'));
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow();
+    expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toEqual([]);
+    expect(await db.select().from(packageSale)).toEqual([]);
+  });
+  it('sin paquete y sin clases: «No le quedan clases para este día.»; ya terminó o el reloj ya la cerró: «Esta clase ya terminó.»', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const ana = await makeStudent(db, 'Ana');
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, llegada: true }, YA_EMPEZO)).rejects.toThrow('No le quedan clases para este día.');
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, paquete: doce(), llegada: true }, at(HOY, '09:00'))).rejects.toThrow('Esta clase ya terminó.');
+    // C1: el reloj la cerró entre el `now` de la acción y la transacción.
+    await db.update(classSession).set({ closedAt: at(HOY, '08:05') }).where(eq(classSession.id, cls));
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow('Esta clase ya terminó.');
+    expect(await db.select().from(packageSale)).toEqual([]);
+  });
+  it('llegada solo en una clase de hoy; sin llegada, la ventana de siempre (y con sus avisos)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const ana = await makeStudent(db, 'Ana');
+    const manana = await makeClass(db, studio, '2026-11-26', '08:00');
+    await expect(recibirAlumna(db, recepcion, { classId: manana, alumna: { studentId: ana }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow('Esa clase no es de hoy.');
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, paquete: doce(), llegada: false }, YA_EMPEZO)).rejects.toThrow('Esta clase ya empezó.');
+    const r = await recibirAlumna(db, recepcion, { classId: manana, alumna: { studentId: ana }, paquete: doce(), llegada: false }, YA_EMPEZO);
+    expect(r.bookingId).toBeDefined();
+    expect((await db.select().from(studentNotification).where(eq(studentNotification.studentId, ana))).length).toBeGreaterThan(0);
+  });
+  it('permisos: la coach no; sin «Dar de alta» no hay nueva; una clase que no ve no existe', async () => {
+    const coach = await makeEquipo(db, 'coach');
+    await expect(recibirAlumna(db, coach, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    const soloReservar = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'reservas.alumnas', 'paquetes.vender'] });
+    await expect(recibirAlumna(db, soloReservar, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    const sinVer = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas', 'alumnas.alta', 'paquetes.vender'] });
+    await expect(recibirAlumna(db, sinVer, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow(NO_ENCONTRADA);
+  });
+});
