@@ -4,6 +4,7 @@ import { booking, classSession, creditMovement, packageAdjustment, studentPackag
 import { clasesQuedan } from '@/lib/alumna/saldo';
 import { logAudit } from '@/lib/audit';
 import { HOLDING, addMovement, balanceOf, inBookingTx, loadPackages, lockClass, lockStudent } from '@/lib/booking/core';
+import { enFila } from '@/lib/booking/decide';
 import { acomodarFila } from '@/lib/booking/fila';
 import { SIN_USAR_VENCIDO } from '@/lib/booking/notas';
 import { addDays, dayMonth, isRealDate, studioDate } from '@/lib/booking/time';
@@ -159,7 +160,7 @@ export async function ajustarPaquete(
     await bloquear(tx, input.studentId);
     const [pkg] = await tx.select().from(studentPackage).where(and(eq(studentPackage.id, input.packageId), eq(studentPackage.studentId, input.studentId)));
     if (!pkg) throw new UserFacingError('No encontramos ese paquete.');
-    if (pkg.followsId !== null && pkg.startsOn > today) throw new UserFacingError('Ese paquete todavía espera en fila: ajusta el que está usando.');
+    if (enFila(pkg, today)) throw new UserFacingError('Ese paquete todavía espera en fila: ajusta el que está usando.');
     if (input.quedan !== undefined && pkg.classes === null) throw new UserFacingError('Su paquete es ilimitado: no lleva cuenta de clases.', 'quedan');
     const saldo = await balanceOf(tx, pkg.id);
     const delta = input.quedan === undefined ? 0 : input.quedan - saldo;

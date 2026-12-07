@@ -226,6 +226,28 @@ describe('ajustar lo suyo', () => {
     const [f] = await db.select().from(studentPackage).where(eq(studentPackage.id, fila));
     expect(f.startsOn).toBe('2026-11-26');
   });
+  it('si acorta el vencimiento y el de la fila empieza hoy, también queda anotado que movió la fila (C7)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const fila = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    const r = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2026-11-25', motivo: 'correccion' }, NOW);
+    expect(r.puedeDeshacer).toBe(false);
+    const [a] = await db.select().from(packageAdjustment).where(eq(packageAdjustment.id, r.adjustmentId));
+    expect(a).toMatchObject({ filaMovida: true, classesDelta: 0, expiresAfter: '2026-11-25' });
+    const [f] = await db.select().from(studentPackage).where(eq(studentPackage.id, fila));
+    expect(f.startsOn).toBe('2026-11-26');
+  });
+  it('un Ilimitado solo cambia su vencimiento, sin movimiento de clases', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const bea = await makeStudent(db, 'Bea');
+    const ili = await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'ilimitado' }, NOW);
+    const antes = await db.select().from(creditMovement).where(eq(creditMovement.packageId, ili));
+    const r = await ajustarPaquete(db, gerencia, { studentId: bea, packageId: ili, vence: '2027-01-15', motivo: 'salud_viaje' }, NOW);
+    expect(r.vence).toBe('2027-01-15');
+    expect(await db.select().from(creditMovement).where(eq(creditMovement.packageId, ili))).toEqual(antes);
+    const [a] = await db.select().from(packageAdjustment).where(eq(packageAdjustment.id, r.adjustmentId));
+    expect(a).toMatchObject({ classesDelta: 0, expiresAfter: '2027-01-15', movimientosDespues: antes.length });
+    expect((await db.select().from(auditLog)).map((x) => x.summary)).toContain('Ajustó el paquete de Bea: hasta el 15 ene · Salud o viaje');
+  });
   it('solo Gerencia; sin cambios; antes de empezar; Ilimitado sin clases; uno en fila no', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     await expect(ajustarPaquete(db, recepcion, { studentId: ana, packageId: pkg, quedan: 3, motivo: 'otro' }, NOW)).rejects.toThrow(SIN_PERMISO);
