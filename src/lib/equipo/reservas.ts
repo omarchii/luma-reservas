@@ -43,11 +43,18 @@ const SIN = 'aeiouunaeiouaeiouunaeiou';
 export const plano = (v: SQL) => sql`translate(lower(${v}), ${CON}, ${SIN})`;
 export const planoJs = (v: string) => [...v.toLowerCase()].map((ch) => (CON.includes(ch) ? SIN[CON.indexOf(ch)] : ch)).join('');
 
+/**
+ * Los dígitos con que se busca por teléfono, o '' si el texto no parece teléfono. El teléfono se guarda con espacios y
+ * lada («+52 998 214 5530»): se comparan solo sus dígitos. Con una letra o una «@» es un nombre o un correo
+ * («ana2024@…»), y sus dígitos no deben traer a quien los tenga en el teléfono.
+ */
+export const digitosDeTelefono = (q: string) => (/[\p{L}@]/u.test(q) ? '' : q.replace(/\D/g, ''));
+
 const LIMITE = 20;
 
 /**
  * Alumnas activas cuyo nombre, apellido o correo contiene el texto (sin acentos ni mayúsculas), o cuyo teléfono trae
- * los dígitos del texto (si trae 3 o más). Hasta 20. Solo nombre, apellido, correo y teléfono: nada de salud ni de su cuenta.
+ * los dígitos del texto (si trae 3 o más y ni letras ni «@»). Hasta 20. Solo nombre, apellido, correo y teléfono: nada de salud ni de su cuenta.
  */
 export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string) {
   puede(e);
@@ -56,8 +63,7 @@ export async function buscarAlumnas(db: DbOrTx, e: Equipo, q: string) {
   // `%`, `_` y `\` se buscan tal cual (en Postgres `\` es el escape de `like` por omisión).
   const like = `%${t.replace(/[%_\\]/g, '\\$&')}%`;
   const porTexto = sql`${plano(sql`${student.name} || ' ' || ${student.lastName} || ' ' || ${student.email}`)} like ${like}`;
-  // El teléfono se guarda con espacios y lada («+52 998 214 5530»): se comparan solo sus dígitos.
-  const digitos = q.replace(/\D/g, '');
+  const digitos = digitosDeTelefono(q);
   const porTelefono = digitos.length >= 3 ? sql`regexp_replace(coalesce(${student.phone}, ''), '[^0-9]', '', 'g') like ${`%${digitos}%`}` : null;
   return db
     .select({ id: student.id, name: student.name, lastName: student.lastName, email: student.email, phone: student.phone })

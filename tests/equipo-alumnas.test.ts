@@ -51,4 +51,23 @@ describe('Alumnas, la lista', () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     expect((await buscarAlumnas(db, recepcion, '9982145')).map((x) => x.id)).toEqual([ana]);
   });
+  it('con letras o «@» no busca por los dígitos del teléfono (en la lista ni al reservar)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    // «bea2145@…» trae «2145», que está en el teléfono de Ana: no por eso sale Ana.
+    await db.update(student).set({ email: 'bea2145@prueba.mx' }).where(eq(student.id, bea));
+    expect((await listaAlumnas(db, recepcion, { filtro: 'todas', q: 'bea2145' }, NOW)).alumnas.map((x) => x.id)).toEqual([bea]);
+    expect((await listaAlumnas(db, recepcion, { filtro: 'todas', q: '2145@' }, NOW)).alumnas.map((x) => x.id)).toEqual([bea]);
+    expect((await buscarAlumnas(db, recepcion, 'bea2145')).map((x) => x.id)).toEqual([bea]);
+    expect((await buscarAlumnas(db, recepcion, '2145@')).map((x) => x.id)).toEqual([bea]);
+    // Solo dígitos, espacios o signos de teléfono: sí busca por teléfono.
+    expect((await listaAlumnas(db, recepcion, { filtro: 'todas', q: '+52 998' }, NOW)).alumnas.map((x) => x.id)).toEqual([ana]);
+    expect((await buscarAlumnas(db, recepcion, '(998) 214-5530')).map((x) => x.id)).toEqual([ana]);
+  });
+  it('los paquetes de una alumna no se cruzan con los de otra', async () => {
+    await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '3' }, at('2026-11-20', '10:00'));
+    const r = await listaAlumnas(db, await makeEquipo(db, 'recepcion'), { filtro: 'todas', q: '' }, NOW);
+    expect(r.alumnas.find((x) => x.id === ana)).toMatchObject({ quedan: 11, de: 12, vence: '2026-12-23', sena: null });
+    expect(r.alumnas.find((x) => x.id === bea)).toMatchObject({ quedan: 3, de: 3, vence: '2026-12-20', sena: null, proxima: null });
+    expect(r.cuentas).toEqual({ todas: 2, sin_clases: 0, vencen_pronto: 0, en_pausa: 0, nuevas: 0 });
+  });
 });

@@ -5,7 +5,7 @@ import { saldoResumen } from '@/lib/alumna/saldo';
 import { loadPackagesMany } from '@/lib/booking/core';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { puede, type Equipo } from './acceso';
-import { planoJs } from './reservas';
+import { digitosDeTelefono, planoJs } from './reservas';
 import { filtrosDe, senaDe, ultimoDia, type Filtro, type Sena } from './senas';
 
 export type RenglonAlumna = {
@@ -26,8 +26,9 @@ export type RenglonAlumna = {
 };
 
 /**
- * Alumnas (D-36, 1): las activas, con buscador (nombre, apellido o correo sin acentos; o los dígitos del teléfono) y un
- * filtro; trae la cuenta de cada filtro con la búsqueda aplicada. Lee todas a la vez (cuatro consultas): el estudio tiene
+ * Alumnas (D-36, 1): las activas, con buscador (nombre, apellido o correo sin acentos; o los dígitos del teléfono, si el
+ * texto no trae letras ni «@») y un filtro; trae la cuenta de cada filtro con la búsqueda aplicada. Lee todas a la vez
+ * (cinco consultas: alumnas, paquetes, saldos, pausas y próximas clases): el estudio tiene
  * cientos, no miles. Solo con «Ver las alumnas». Nada de salud ni la nota.
  *
  * El botón «Alumna nueva» no sale de aquí: sale de los permisos de la sesión (`alumnas.alta`), como en el bloque 1.
@@ -41,7 +42,7 @@ export async function listaAlumnas(db: DbOrTx, e: Equipo, input: { filtro: Filtr
     .where(eq(student.active, true))
     .orderBy(asc(student.name), asc(student.lastName), asc(student.id));
   const t = planoJs(input.q.trim());
-  const digitos = input.q.replace(/\D/g, '');
+  const digitos = digitosDeTelefono(input.q);
   const halladas =
     t.length < 2 && digitos.length < 3
       ? todas
