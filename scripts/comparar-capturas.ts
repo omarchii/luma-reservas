@@ -5,6 +5,9 @@
 // la apariencia deben dar 0 píxeles distintos en la alumna y en el panel.
 // Por cada captura distinta deja <diferencias>/<ruta>-diff.png (por omisión, <después>-diff). Sale con 1 si
 // alguna captura cambió, falta o sobra. MAX_PIXELES (0 por omisión) tolera esa cantidad de píxeles distintos.
+// Por omisión es estricto: cualquier diferencia de color cuenta, también en los bordes suavizados de las letras
+// (threshold 0 e includeAA). TOLERANTE=1 vuelve al umbral de pixelmatch (0.1, sin bordes suavizados), que deja pasar
+// cambios chicos de color: solo para mirar, nunca para dar por buena una tarea.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import pixelmatch from 'pixelmatch';
@@ -19,6 +22,7 @@ const A = resolve(antes);
 const B = resolve(despues);
 const SALIDA = resolve(salidaArg ?? `${despues.replace(/[\\/]+$/, '')}-diff`);
 const MAX = Number(process.env.MAX_PIXELES ?? 0);
+const OPCIONES = process.env.TOLERANTE === '1' ? { threshold: 0.1 } : { threshold: 0, includeAA: true };
 
 /** Los .png de `raiz` y sus subcarpetas, con su ruta desde `raiz` (por ejemplo, `390/inicio.png`). */
 function pngs(raiz: string, dir = raiz): string[] {
@@ -51,7 +55,7 @@ for (const ruta of deA.sort()) {
     continue;
   }
   const diff = new PNG({ width: a.width, height: a.height });
-  const n = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0.1 });
+  const n = pixelmatch(a.data, b.data, diff.data, a.width, a.height, OPCIONES);
   if (n > MAX) {
     const destino = join(SALIDA, ruta.replace(/\.png$/, '-diff.png'));
     mkdirSync(dirname(destino), { recursive: true });

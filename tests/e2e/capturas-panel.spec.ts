@@ -66,12 +66,24 @@ async function sinReloj(page: Page) {
   });
 }
 
+/**
+ * «Lo último que pasó» (Inicio): los sucesos del arranque comparten la hora y salen en cualquier orden. Ya sin reloj,
+ * se ordenan por su texto (solo en la captura): la lista sigue en la red, con sus letras y sus líneas.
+ */
+async function ultimoEnOrden(page: Page) {
+  await page.evaluate(() => {
+    for (const ul of document.querySelectorAll('section[aria-labelledby="actividad-t"] ul')) {
+      const filas = [...ul.children].sort((a, b) => (a.textContent ?? '').localeCompare(b.textContent ?? ''));
+      ul.append(...filas);
+    }
+  });
+}
+
 async function foto(page: Page, ancho: Ancho, nombre: string) {
   await quieta(page);
   await sinReloj(page);
-  // «Lo último que pasó» (Inicio): los sucesos del arranque comparten la hora y salen en cualquier orden.
-  const ultimo = page.getByText(/^lo último que pasó$/i).locator('xpath=following::*[self::ol or self::ul][1]');
-  await page.screenshot({ path: `${SALIDA}/${ancho}/${nombre}.png`, fullPage: true, animations: 'disabled', caret: 'hide', mask: [ultimo] });
+  await ultimoEnOrden(page);
+  await page.screenshot({ path: `${SALIDA}/${ancho}/${nombre}.png`, fullPage: true, animations: 'disabled', caret: 'hide' });
 }
 
 /** Cada pantalla del recorrido, a cada ancho del proyecto. `abrir` deja la pantalla lista para la foto. */
