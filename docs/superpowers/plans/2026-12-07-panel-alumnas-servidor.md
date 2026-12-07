@@ -6,9 +6,11 @@
 
 **Architecture:** Igual que el servidor del bloque 1 (`2026-12-06-panel-servidor.md`): las reglas que tocan saldo y reservas viven en `src/lib/booking/` y reciben un `StudioActor`; encima, `src/lib/equipo/` decide quién puede (`puede`, por permiso de la persona), arma las lecturas y escribe la bitácora en la misma transacción; `src/app/panel/alumnas/actions.ts` solo traduce sesión → `Equipo` → servicio → `ActionResult`. Los caminos de varios pasos («Alumna nueva», «Llegó sin reserva», reservar a una alumna sin clases) guardan todo en **una sola transacción** al último botón (D-38, 7): para eso `book` y `grantPackage` se parten en una versión que recibe la transacción (`bookTx`, `grantPackageTx`) sin cambiar lo que hacen.
 
-**Tech Stack:** Next.js 16 (acciones de servidor), Drizzle (PGlite en pruebas, Postgres real en `test:pg`), zod 4, Vitest. Sin dependencias nuevas. **Una migración** (`0022_panel-alumnas`, tarea 2): tres tablas nuevas, sin tocar datos. **El usuario tiene que aprobarla antes de programar.**
+**Tech Stack:** Next.js 16 (acciones de servidor), Drizzle (PGlite en pruebas, Postgres real en `test:pg`), zod 4, Vitest. Sin dependencias nuevas. **Una migración** (`0022_panel-alumnas`, tarea 2): cuatro tablas nuevas (`student_note`, `package_sale`, `package_sale_payment`, `package_adjustment`), ninguna columna en tablas que ya existen, sin tocar datos; las dos de la venta, solo de agregar (disparador como el de `credit_movement`). **El usuario tiene que aprobarla antes de programar.**
 
 **Escrito el 2026-12-07** en la rama `reservas-panel-alumnas` (worktree `luma\.worktrees\r-panel-alumnas`), salida de `reservas-2` en `1e3aa14`. Puerto de navegador: `E2E_PORT=3106`.
+
+**Revisado el 2026-12-07** (`luma\research\revisiones\plan-panel-alumnas-2026-12-07.md`, 7 que bloquean, 15 que conviene arreglar, 15 menores) y con las respuestas del usuario a sus 8 preguntas: lo cambiado está al final, en «Cambios por la revisión del 2026-12-07».
 
 **Fuentes de lo decidido:** `luma\research\diseno-ui-ux\panel-reservas-2026-12-05\ELECCIONES-P2.md` (sobre todo «Quién puede qué», «Lo que decidió Claude y el usuario no objetó» y «Cambios a lo acordado para programar»); D-36, D-37 y D-38 de `luma\DESIGN_DECISIONS.md`; memoria `luma-permisos`; el plan del bloque 1 (`docs/superpowers/plans/2026-12-06-panel-servidor.md`) y su código (`src/lib/equipo/*`, `src/app/panel/clases/actions.ts`).
 
@@ -21,14 +23,14 @@
 | Pieza | Qué decide el servidor | Tarea |
 |---|---|---|
 | Permisos | Nueve permisos nuevos, sus textos, su grupo «Alumnas» en Usuarios y sus plantillas; repartidos una vez a las cuentas que ya existen | 1 |
-| Migración | `student_note`, `package_sale`, `package_adjustment` | 2 |
-| Una sola transacción | `bookTx` y `grantPackageTx`; la ventana de «Llegó sin reserva» | 3 |
-| Alta y datos | Alta por el equipo (nombre, apellido, celular con lada, correo obligatorio), «ese correo ya es de una alumna», corregir nombre, celular y correo | 4 |
-| Vender | Qué paquete y cómo paga (Efectivo, Tarjeta, Transferencia; Cortesía solo con su permiso); queda quién vendió, cuánto y cómo | 5 |
-| Llegó sin reserva | Quién es (o alumna nueva), con qué entra, en qué lugar y cómo paga, todo al final; sirve también para reservarle a una alumna sin clases | 6 |
-| Devolver una clase | Una clase concreta perdida (faltó o canceló tarde), con motivo; con el paquete vencido, darle 7, 15 o 30 días (solo con su permiso) | 7 |
-| Ajustar | Clases que le quedan y día en que vence, con motivo (solo Gerencia) | 8 |
-| Deshacer | Devolver y ajustar, mientras nada cambió después y dentro de 15 minutos | 9 |
+| Migración | `student_note`, `package_sale`, `package_sale_payment`, `package_adjustment` | 2 |
+| Una sola transacción | `bookTx` (con `avisar: false` para la llegada) y `grantPackageTx`; la ventana de «Llegó sin reserva» | 3 |
+| Alta y datos | Alta por el equipo (nombre, apellido, celular con lada y correo, los cuatro obligatorios), «ese correo ya es de una alumna», corregir nombre, celular y correo; el doble envío no crea dos | 4 |
+| Vender | Qué paquete y cómo paga: una o varias formas (Efectivo, Tarjeta, Transferencia) que suman el precio; Cortesía solo con su permiso; queda quién vendió, cuánto, el precio de lista y cada pago; el doble envío no vende dos veces | 5 |
+| Llegó sin reserva | Quién es (o alumna nueva), con qué entra, en qué lugar y cómo paga, todo al final; clase de hoy no cerrada; sin avisos a la alumna; sirve también para reservarle a una alumna sin clases | 6 |
+| Devolver una clase | Una clase concreta perdida (faltó o canceló tarde), con motivo; con el paquete vencido, darle 7, 15 o 30 días (solo con su permiso) y queda con esa sola clase; corregir la lista no la pasa a «tomada» | 7 |
+| Ajustar | Clases que le quedan y día en que vence, con motivo (solo Gerencia); no antes de una clase en pie | 8 |
+| Deshacer | Devolver y ajustar, dentro de 15 minutos y solo si nada cambió después (mismos movimientos, mismo vencimiento, la fila sin mover) | 9 |
 | Nota por alumna | La escriben Gerencia y Recepción; la ve quien ve la clase donde viene; la alumna nunca | 10 |
 | Lista | Buscador (nombre, apellido, correo o teléfono), filtros con su cuenta, una seña por alumna, quedan, vence y su próxima clase | 11 |
 | Ficha | Quién es, su paquete en círculos, los de la fila, sus clases (con «devolver» y «cambiar»), sus datos, lo de salud solo con su permiso, la nota, qué puede hacer quien la ve y qué paquetes se le pueden vender | 12 |
@@ -37,28 +39,30 @@
 | Postgres real | Lo que se encima | 15 |
 | Cierre | Spec 2A (reglas y sección 11), memoria `luma-permisos`, navegador completo | 16 |
 
-**No entra:** las pantallas (esperan a D1 y a su plan); el recibo, el corte del día, devolver dinero y **deshacer una venta** (Caja, 3c; ver decisión 6); cobrar en línea (3); avisos nuevos a la alumna (decisión 9); «Para seguimiento», cumpleaños y nuevas del día (bloque 4); el menú (`NAV_ITEMS`): como en el bloque 1, un renglón sin página da 404, así que «Alumnas» (`/panel/alumnas`, `anyOf: ['alumnas.ver']`) lo suma el plan de pantallas.
+**No entra:** las pantallas (esperan a D1 y a su plan); el recibo, el corte del día, devolver dinero y **deshacer una venta** (Caja, 3c; ver decisión 6); **repartir el monto entre varias formas de pago en la pantalla «¿Cómo paga?»**: se dibujó con una sola forma, así que necesita dibujo de Fable (va al plan de pantallas; el servidor ya lo acepta, decisión 14); cobrar en línea (3); avisos nuevos a la alumna (decisión 9); «Para seguimiento», cumpleaños y nuevas del día (bloque 4); el menú (`NAV_ITEMS`): como en el bloque 1, un renglón sin página da 404, así que «Alumnas» (`/panel/alumnas`, `anyOf: ['alumnas.ver']`) lo suma el plan de pantallas.
 
 **Ya existe y no se toca:** reservar, cambiar y cancelar por una alumna (`src/lib/equipo/reservas.ts`, permiso `reservas.alumnas`). «Cambiarla de clase» de la ficha es `cambiarPorAlumna`; su «Deshacer» es volver a cambiarla. Si con menos de 6 horas el equipo puede cambiarla sin costo es duda para las dueñas (hoy, como a la alumna: no se puede).
 
 ## Decisiones que pide este plan (para aprobar con el plan)
 
-1. **Migración `0022_panel-alumnas`** (tarea 2), tres tablas nuevas, ninguna columna en tablas que ya existen:
-   - `student_note`: la nota del equipo, una por alumna. **Tabla aparte y no columna en `student`** para que ninguna lectura de la alumna (que toma filas enteras de `student`) pueda llevársela.
-   - `package_sale`: una por paquete vendido desde el panel: cuánto, cómo pagó (`efectivo`, `tarjeta`, `transferencia`, `cortesia`) y quién vendió. Es lo que el 3c usará para el corte del día; no trae recibo ni devoluciones.
-   - `package_adjustment`: cada «devolver» y «ajustar» con su motivo, las clases que movió, el vencimiento de antes y el de después, quién y cuándo, y si se deshizo. Con eso «Lo que ha pasado» dice el motivo y «Deshacer» sabe qué regresar. Una sola devolución en pie por reserva (índice único).
+1. **Migración `0022_panel-alumnas`** (tarea 2), cuatro tablas nuevas, ninguna columna en tablas que ya existen:
+   - `student_note`: la nota del equipo, una por alumna, de 1 a 280 letras (CHECK). **Tabla aparte y no columna en `student`** para que ninguna lectura de la alumna (que toma filas enteras de `student`) pueda llevársela.
+   - `package_sale`: una por paquete vendido desde el panel: lo cobrado (`total_cents`), el precio de lista (`list_price_cents`, para valorar cortesías y descuentos en el corte), si fue cortesía (`cortesia = (total = 0)`) y quién vendió. Su `id` lo manda la pantalla (`ventaId`): la misma venta dos veces devuelve la primera. Es lo que el 3c usará para el corte del día; no trae recibo ni devoluciones. **Solo de agregar** (disparador sin UPDATE ni DELETE, como `credit_movement` desde la `0016`).
+   - `package_sale_payment`: cómo se pagó, una línea por forma (`efectivo`, `tarjeta`, `transferencia`; única por venta y forma), con monto positivo. **Solo de agregar.**
+   - `package_adjustment`: cada «devolver» y «ajustar» con su motivo, las clases que movió (y las que quitó del paquete vencido), el vencimiento de antes y el de después, cuántos movimientos tenía el paquete justo después, si movió la fila, quién y cuándo, y si se deshizo; un `orden` que siempre crece. Con eso «Lo que ha pasado» dice el motivo y «Deshacer» sabe qué regresar y si algo cambió. Una sola devolución en pie por reserva (índice único).
 2. **Nueve permisos nuevos** (tabla abajo). Lo de salud en la ficha **no es permiso nuevo**: es «Ver lo de salud en todas las clases» (`salud.ver_todas`), que solo trae Gerencia; cambia su descripción para decir que también es en la ficha.
-3. **«Llegó sin reserva»**: solo en una clase de hoy, desde que se puede reservar hasta que **termina** la clase (aunque ya esté cerrada la reserva para la alumna o haya empezado). Pide «Reservar por una alumna»; si es nueva, también «Dar de alta»; si compra, «Vender un paquete» (o «Cortesía»). No marca «Llegó»: pasar lista sigue siendo de la coach.
-4. **Alta por el equipo**: nombre, apellido, celular y correo, los cuatro obligatorios (el diseño pide el correo; el celular ella lo tendría que dar al entrar). El correo se guarda en minúsculas y sin verificar: lo verifica ella al entrar con su código (prueba en la tarea 4). Fecha de nacimiento, términos y lo de salud los contesta ella al entrar («Tus datos» y «Conócete» le salen igual). Si el correo ya es de otra alumna: «Ese correo ya es de otra alumna.» con `code: 'correo_existe'` y no se guarda nada; la pantalla pide su ficha con `alumnaPorCorreoAction`.
+3. **«Llegó sin reserva»** (decidido por el usuario el 2026-12-07): solo en una clase de hoy que el reloj no haya cerrado, desde que se puede reservar hasta que **termina** la clase (aunque ya esté cerrada la reserva para la alumna o haya empezado). **Sin aviso a la alumna** de «reserva hecha» ni de «pocas clases»: ya está en el estudio (decidido por el usuario el 2026-12-07). Pide «Reservar por una alumna»; si es nueva, también «Dar de alta»; si compra, «Vender un paquete» (o «Cortesía»). No marca «Llegó»: pasar lista sigue siendo de la coach.
+4. **Alta por el equipo**: nombre, apellido, celular y correo, los cuatro obligatorios (decidido por el usuario el 2026-12-07; cambia lo dibujado, que solo exigía el correo: el celular le sirve al mostrador para buscarla y ella lo tendría que dar al entrar). El correo se guarda en minúsculas y sin verificar: lo verifica ella al entrar con su código (prueba en la tarea 4). Fecha de nacimiento, términos y lo de salud los contesta ella al entrar («Tus datos» y «Conócete» le salen igual). Si el correo ya es de otra alumna: «Ese correo ya es de otra alumna.» con `code: 'correo_existe'` y no se guarda nada; la pantalla pide su ficha con `alumnaPorCorreoAction`.
 5. **Corregir el correo** desde el panel cambia con qué correo entra ella. **Se le avisa al correo anterior** con el correo que ya existe («Cambió tu correo de LÜMA»), igual que cuando lo cambia ella. Queda en la bitácora.
-6. **Deshacer una venta no entra en el 2.** Quitar un paquete vendido es devolver dinero (Caja, 3c); además los movimientos no se borran y quitar un paquete tocaría todas las lecturas del saldo. En el 2 el aviso «Listo» de vender sale **sin** «Deshacer». Devolver y ajustar sí se deshacen (decisión 7). *(Cambia D-38 en ese punto; si el usuario lo prefiere, se deja para el plan de pantallas.)*
-7. **Deshacer devolver o ajustar**: dentro de 15 minutos, solo si el paquete sigue como lo dejó el cambio (mismo vencimiento y le alcanzan las clases para regresarlas) y con el mismo permiso que pidió el cambio. Escribe el movimiento contrario; ninguno se borra.
-8. **Devolver**: solo una reserva `falta` o `cancelada_tarde` de un paquete de clases (el Ilimitado no gasta clases). Con el paquete vigente no se dan días. Con el paquete vencido, los días cuentan desde hoy (vence hoy + 7, 15 o 30), y sin «Devolver con el paquete vencido» sale «Su paquete ya venció. Pídele a Gerencia que se la devuelva.».
-9. **Sin avisos nuevos a la alumna**: devolver, ajustar y vender no le mandan aviso; lo ve en Tus movimientos (ya dice «El estudio te regresó una clase» y «El estudio ajustó tus clases»). Va a la sección 11 como duda.
-10. **Ajustar**: el número que se escribe es **cuántas le quedan** (no cuántas se suman); entre 0 y 200. Un paquete en fila no se ajusta (sus fechas las acomoda la fila); un Ilimitado solo cambia su vencimiento. Cambiar solo el vencimiento no escribe movimiento de clases.
+6. **Deshacer una venta no entra en el 2** (decidido por el usuario el 2026-12-07; cambia D-38 en ese punto). Quitar un paquete vendido es devolver dinero (Caja, 3c); además las ventas y los movimientos no se borran y quitar un paquete tocaría todas las lecturas del saldo. En el 2 el aviso «Listo» de vender sale **sin** «Deshacer». Devolver y ajustar sí se deshacen (decisión 7).
+7. **Deshacer devolver o ajustar** (decidido por el usuario el 2026-12-07): dentro de 15 minutos y solo si nada cambió después: es el último cambio sin deshacer del paquete (por `orden`, no por hora), el paquete tiene los mismos movimientos que justo después del cambio (si ella reservó o canceló, ya no), el mismo vencimiento, ninguna clase en pie después del vencimiento de antes, y el cambio no movió la fila (si la movió, el aviso «Listo» no ofrece «Deshacer»). Con el mismo permiso que pidió el cambio. Escribe los movimientos contrarios como `ajuste`; ninguno se borra.
+8. **Devolver**: solo una reserva `falta` o `cancelada_tarde` de un paquete de clases (el Ilimitado no gasta clases). Con el paquete vigente no se dan días. Con el paquete vencido, los días cuentan desde hoy (vence hoy + 7, 15 o 30), **queda exactamente con la clase devuelta**: las que no usó no regresan (D-37, 3; decidido por el usuario el 2026-12-07), y sin «Devolver con el paquete vencido» sale «Su paquete ya venció. Pídele a Gerencia que se la devuelva.». Una clase devuelta no se puede pasar a «tomada» al corregir la lista («Esa clase ya se le devolvió.»).
+9. **Sin avisos nuevos a la alumna**: devolver, ajustar y vender no le mandan aviso; lo ve en Tus movimientos (ya dice «El estudio te regresó una clase» y «El estudio ajustó tus clases»; deshacer se lee como ajuste). Va a la sección 11 como duda.
+10. **Ajustar**: el número que se escribe es **cuántas le quedan** (no cuántas se suman); entre 0 y 200. Un paquete en fila no se ajusta: sus fechas las acomoda la fila (decidido por el usuario el 2026-12-07). Un Ilimitado solo cambia su vencimiento. Cambiar solo el vencimiento no escribe movimiento de clases. El vencimiento no puede quedar antes de una clase en pie de ese paquete.
 11. **Filtros y seña** (D-36; los números los decidió Claude): «Sin clases» = no le queda ninguna clase vigente ni Ilimitado; «Vencen pronto» = lo último que tiene vigente vence en 5 días o menos; «En pausa» = una pausa aceptada cubre hoy; «Nuevas» = se dio de alta hace 30 días o menos. Una sola seña, en este orden: Sin clases, Vence hoy / Vence en N días, En pausa, Nueva. Solo alumnas activas.
 12. **Nota por alumna**: hasta 280 letras (dos renglones de la ficha); vacía la borra. La bitácora dice que la cambió, nunca el texto. La ven, en la lista de la clase, todos los que ven esa clase (Gerencia, Recepción y su coach).
-13. **Vender**: solo paquetes visibles; el precio lo pone el servidor y la pantalla manda el que enseñó (`precioVisto`): si cambió, «El precio de ese paquete cambió. Revísalo antes de cobrar.» y no se guarda. Cortesía guarda $0.
+13. **Vender**: solo paquetes visibles; el precio lo pone el servidor y la pantalla manda el que enseñó (`precioVisto`): si cambió, «El precio de ese paquete cambió. Revísalo antes de cobrar.» y no se guarda. Cortesía guarda $0, sin pagos y con su precio de lista. La pantalla manda un `ventaId` (y un `altaId` en el alta sin paquete): el doble envío devuelve lo que ya se guardó.
+14. **Pagos mixtos** (decidido por el usuario el 2026-12-07): una venta se puede pagar con una, dos o tres formas distintas (efectivo, tarjeta, transferencia), una línea por forma en `package_sale_payment`. La suma tiene que ser exactamente el precio del paquete; si no: «Los pagos no suman el precio del paquete.»; una forma repetida: «Cada forma de pago va una sola vez.». Cortesía: sin pagos. La pantalla «¿Cómo paga?» se dibujó con una sola forma: repartir el monto necesita dibujo de Fable («No entra»).
 
 **Los nueve permisos y sus plantillas de arranque** (Soporte recibe todos; ninguno es de salud):
 
@@ -120,6 +124,12 @@
 | `emailChangedEmail`, `sendEmail`, `emailAssetsBase` y el pie del correo | `src/lib/email/templates.ts:105`; cómo los llama `tellOldEmail` en `src/lib/alumna/email-change.ts:101-105` | `sed -n 95,115p src/lib/alumna/email-change.ts` |
 | `logAudit`, `shownName` | `src/lib/audit.ts:8,31` | — |
 | `isStudentId` | `src/lib/validation.ts:24` | — |
+| `isUuid` | `src/lib/validation.ts:17` | — |
+| `HOLDING` (reexportada), `lockClass`, `balanceOf` | `src/lib/booking/core.ts:13,112,175` | — |
+| `cancelKind`, `movidaDespues` | `src/lib/booking/decide.ts:413,421` | — |
+| `markAttendance` (corregir la lista) | `src/lib/booking/attendance.ts` | `grep -n "export async function markAttendance" src/lib/booking/attendance.ts` |
+| `invariantesReservas` | `tests/helpers/invariantes-reservas.ts:26` | — |
+| El disparador de `credit_movement` (molde de los de la venta) | `drizzle/0016_reservas-2a.sql:191-196` | `grep -n "no_change" drizzle/0016_reservas-2a.sql` |
 | Ayudantes de prueba: `makeStudio` (tipos `muestra` $150, `12` $2,100, `3` $600, `ilimitado` $3,400), `makeStudent`, `makeClass`, `fillClass`, `idDeAlumna`, `at`, `SISTEMA`, `alumna`; `createTestDb`, `makeMember`; `makeEquipo` | `tests/helpers/booking.ts`, `tests/helpers/db.ts`, `tests/helpers/equipo.ts` | `grep -n "^export" tests/helpers/*.ts` |
 | Entrar con código en pruebas: `askCode`, `enter` | `tests/alumna-auth.test.ts:75,80` | — |
 | Postgres real: `startRealPostgres`, `overlapTools`, `holdStudent`, `holdClass`, `reason` | `tests/pg/helpers.ts`, `tests/pg/overlap.ts` | — |
@@ -132,14 +142,17 @@
 |---|---|
 | `src/lib/permissions/catalog.ts`, `groups.ts`, `reparto.ts` (cambian) | Los nueve permisos, su grupo «Alumnas» y su lote de reparto. |
 | `src/lib/system-state.ts`, `scripts/release.ts`, `scripts/seed.ts` (cambian) | La clave del lote y las dos llamadas al reparto. |
-| `src/db/schema/booking.ts` (cambia), `drizzle/0022_panel-alumnas.sql` (nuevo) | Las tres tablas. |
-| `src/lib/booking/book.ts`, `packages.ts` (cambian) | `bookTx`, `grantPackageTx` y la ventana de la llegada. |
+| `src/db/schema/booking.ts` (cambia), `drizzle/0022_panel-alumnas.sql` (nuevo, con los disparadores a mano) | Las cuatro tablas. |
+| `src/lib/booking/book.ts`, `packages.ts` (cambian) | `bookTx` (con `avisar`), `grantPackageTx` y la ventana de la llegada. |
+| `src/lib/alumna/espera.ts` (cambia) | Solo el `Pick` de `porQueNoSeAnota` suma `durationMinutes`. |
+| `src/lib/booking/attendance.ts` (cambia) | Corregir la lista no pasa a «tomada» una clase devuelta. |
+| `tests/helpers/invariantes-reservas.ts` (cambia) | La invariante 3 cuenta devoluciones y ajustes. |
 | `src/lib/booking/core.ts` (cambia) | `loadPackagesMany` (la lista lee todas a la vez); `loadPackages` la usa. |
 | `src/lib/errors.ts` (cambia) | `ErrorCode` suma `'correo_existe'`. |
 | `src/lib/equipo/alumna-datos.ts` (nuevo) | Esquemas de los datos, `crearAlumnaEnTx`, `darDeAlta`, `corregirDatos`, `alumnaPorCorreo`. |
-| `src/lib/equipo/ventas.ts` (nuevo) | Formas de pago, `venderEnTx`, `venderPaquete`. |
+| `src/lib/equipo/ventas.ts` (nuevo) | Formas de pago (una o varias), `venderEnTx`, `ventaHecha`, `unaSolaVez`, `venderPaquete`, `darDeAltaConPaquete`. |
 | `src/lib/equipo/llegada.ts` (nuevo) | `recibirAlumna`: alta, venta y reserva en una transacción. |
-| `src/lib/equipo/saldo.ts` (nuevo) | Motivos, `devolverClase`, `ajustarPaquete`, `deshacerCambio`. |
+| `src/lib/equipo/saldo.ts` (nuevo) | Motivos, `devolverClase`, `ajustarPaquete`, `porQueNoSeDeshace`, `deshacerCambio`. |
 | `src/lib/equipo/nota-alumna.ts` (nuevo) | `guardarNotaAlumna`. |
 | `src/lib/equipo/dia.ts` (cambia) | La nota de cada alumna en la lista de la clase; exporta `saludDe`. |
 | `src/lib/equipo/reservas.ts` (cambia) | `buscarAlumnas` también por teléfono; exporta `planoJs`. |
@@ -163,7 +176,7 @@
 ```ts
 // tests/permissions-alumnas.test.ts
 import { describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { user, userPermission } from '@/db/schema';
 import { DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG, type PermissionKey } from '@/lib/permissions/catalog';
 import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
@@ -206,7 +219,8 @@ describe('permisos de Alumnas', () => {
     expect(await de(c.id)).toEqual([]);
     expect(await de(s.id)).toEqual([...NUEVOS].sort());
     expect(await repartirPermisosNuevos(db, LOTE_ALUMNAS)).toBe(0);
-    expect((await db.select().from(user)).length).toBe(4);
+    // Filtra por las cuatro cuentas creadas: no depende de que createTestDb no siembre ninguna.
+    expect(await db.select({ id: user.id }).from(user).where(inArray(user.id, [g.id, r.id, c.id, s.id]))).toHaveLength(4);
   });
 });
 ```
@@ -322,56 +336,101 @@ git commit -m "Panel: los nueve permisos de Alumnas, su grupo y su reparto a las
 
 **Files:**
 - Modify: `src/db/schema/booking.ts`
-- Create: `drizzle/0022_panel-alumnas.sql` (generada), `drizzle/meta/*` (generados)
+- Create: `drizzle/0022_panel-alumnas.sql` (generada, más los disparadores escritos a mano al final), `drizzle/meta/*` (generados)
 - Test: `tests/panel-alumnas-esquema.test.ts` (nuevo)
+
+Cuatro tablas nuevas, ninguna columna en tablas que ya existen: `student_note`, `package_sale`, `package_sale_payment` y `package_adjustment`. Las dos de la venta son **solo de agregar** (el mismo disparador que `credit_movement` desde la `0016`): el corte del día del 3c las lee tal cual se guardaron.
 
 - [ ] **Step 1: Escribir la prueba que falla**
 
 ```ts
 // tests/panel-alumnas-esquema.test.ts
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { booking, packageAdjustment, packageSale, studentNote } from '@/db/schema';
+import { booking, packageAdjustment, packageSale, packageSalePayment, studentNote } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
+import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudent, makeStudio } from './helpers/booking';
 
 const NOW = at('2026-11-23', '10:00');
 
 describe('tablas de Alumnas del panel', () => {
-  it('una venta por paquete, con forma de pago conocida y precio no negativo', async () => {
+  it('una venta por paquete, con el id que manda la pantalla; cortesía si y solo si el total es $0', async () => {
     const db = await createTestDb();
     await makeStudio(db);
     const ana = await makeStudent(db, 'Ana');
     const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
-    await db.insert(packageSale).values({ packageId: pkg, studentId: ana, priceCents: 210000, method: 'efectivo' });
-    await expect(db.insert(packageSale).values({ packageId: pkg, studentId: ana, priceCents: 1, method: 'efectivo' })).rejects.toThrow();
+    const venta = { id: randomUUID(), packageId: pkg, studentId: ana, totalCents: 210000, listPriceCents: 210000, createdAt: NOW };
+    await db.insert(packageSale).values(venta);
+    // El mismo paquete no se vende dos veces, ni se repite el id de una venta.
+    await expect(db.insert(packageSale).values({ ...venta, id: randomUUID() })).rejects.toThrow();
     const otro = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
-    await expect(db.insert(packageSale).values({ packageId: otro, studentId: ana, priceCents: 1, method: 'cheque' as never })).rejects.toThrow();
-    await expect(db.insert(packageSale).values({ packageId: otro, studentId: ana, priceCents: -1, method: 'efectivo' })).rejects.toThrow();
+    await expect(db.insert(packageSale).values({ ...venta, packageId: otro })).rejects.toThrow();
+    const nueva = { id: randomUUID(), packageId: otro, studentId: ana, listPriceCents: 60000, createdAt: NOW };
+    await expect(db.insert(packageSale).values({ ...nueva, totalCents: -1 })).rejects.toThrow();
+    await expect(db.insert(packageSale).values({ ...nueva, totalCents: 0 })).rejects.toThrow(); // $0 sin ser cortesía
+    await expect(db.insert(packageSale).values({ ...nueva, totalCents: 60000, cortesia: true })).rejects.toThrow(); // cortesía con monto
+    await expect(db.insert(packageSale).values({ ...nueva, totalCents: 0, listPriceCents: -1, cortesia: true })).rejects.toThrow();
+    await db.insert(packageSale).values({ ...nueva, totalCents: 0, cortesia: true });
   });
 
-  it('una sola devolución en pie por reserva; deshecha, se puede devolver otra vez', async () => {
+  it('los pagos: forma conocida, monto positivo, una línea por forma; ventas y pagos no se editan ni se borran', async () => {
     const db = await createTestDb();
+    await makeStudio(db);
+    const ana = await makeStudent(db, 'Ana');
+    const pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    const saleId = randomUUID();
+    await db.insert(packageSale).values({ id: saleId, packageId: pkg, studentId: ana, totalCents: 210000, listPriceCents: 210000, createdAt: NOW });
+    await db.insert(packageSalePayment).values([
+      { saleId, method: 'efectivo', amountCents: 100000, createdAt: NOW },
+      { saleId, method: 'tarjeta', amountCents: 110000, createdAt: NOW },
+    ]);
+    await expect(db.insert(packageSalePayment).values({ saleId, method: 'efectivo', amountCents: 1, createdAt: NOW })).rejects.toThrow();
+    await expect(db.insert(packageSalePayment).values({ saleId, method: 'cheque' as never, amountCents: 1, createdAt: NOW })).rejects.toThrow();
+    await expect(db.insert(packageSalePayment).values({ saleId, method: 'transferencia', amountCents: 0, createdAt: NOW })).rejects.toThrow();
+    await expect(db.update(packageSale).set({ totalCents: 1 }).where(eq(packageSale.id, saleId))).rejects.toThrow();
+    await expect(db.delete(packageSale).where(eq(packageSale.id, saleId))).rejects.toThrow();
+    await expect(db.update(packageSalePayment).set({ amountCents: 1 }).where(eq(packageSalePayment.saleId, saleId))).rejects.toThrow();
+    await expect(db.delete(packageSalePayment).where(eq(packageSalePayment.saleId, saleId))).rejects.toThrow();
+    expect(await db.select().from(packageSalePayment)).toHaveLength(2);
+  });
+
+  it('una sola devolución en pie por reserva; deshecha, se puede devolver otra vez; el orden siempre crece', async () => {
+    const db = await createTestDb();
+    await syncCatalog(db); // `makeMember` reparte permisos: el catálogo tiene que estar (llave foránea a `permission`).
     const studio = await makeStudio(db);
     const cls = await makeClass(db, studio, '2026-11-25', '08:00');
     const [f] = await fillClass(db, cls, NOW);
     const gerencia = await makeMember(db, { role: 'duena' });
     const [{ p: packageId }] = await db.select({ p: booking.packageId }).from(booking).where(eq(booking.id, f.bookingId));
-    const fila = { studentId: f.studentId, packageId, kind: 'devolver' as const, bookingId: f.bookingId, reason: 'se_enfermo' as const, classesDelta: 1, expiresBefore: '2026-12-23', expiresAfter: '2026-12-23', createdBy: gerencia.id };
+    const fila = {
+      studentId: f.studentId, packageId, kind: 'devolver' as const, bookingId: f.bookingId, reason: 'se_enfermo' as const, classesDelta: 1,
+      expiresBefore: '2026-12-23', expiresAfter: '2026-12-23', movimientosDespues: 3, createdBy: gerencia.id, createdAt: NOW,
+    };
     const [a] = await db.insert(packageAdjustment).values(fila).returning();
     await expect(db.insert(packageAdjustment).values(fila)).rejects.toThrow();
-    await db.update(packageAdjustment).set({ undoneAt: new Date(), undoneBy: gerencia.id }).where(eq(packageAdjustment.id, a.id));
-    await db.insert(packageAdjustment).values(fila);
+    await db.update(packageAdjustment).set({ undoneAt: NOW, undoneBy: gerencia.id }).where(eq(packageAdjustment.id, a.id));
+    const [b] = await db.insert(packageAdjustment).values(fila).returning();
+    expect(b.orden).toBeGreaterThan(a.orden);
+    expect(b).toMatchObject({ vencidasQuitadas: 0, filaMovida: false });
     await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'otra' as never })).rejects.toThrow();
     await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'ajustar', reason: 'porque si' as never })).rejects.toThrow();
+    // Quitar las que no usó solo pasa al devolver con el paquete vencido.
+    await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'ajustar', reason: 'correccion', vencidasQuitadas: 3 })).rejects.toThrow();
+    await expect(db.insert(packageAdjustment).values({ ...fila, bookingId: null, kind: 'ajustar', reason: 'correccion', movimientosDespues: -1 })).rejects.toThrow();
   });
 
-  it('una nota por alumna', async () => {
+  it('una nota por alumna, de 1 a 280 letras', async () => {
     const db = await createTestDb();
     const ana = await makeStudent(db, 'Ana');
+    const bea = await makeStudent(db, 'Bea');
     await db.insert(studentNote).values({ studentId: ana, text: 'Prefiere el reformer 3' });
     await expect(db.insert(studentNote).values({ studentId: ana, text: 'otra' })).rejects.toThrow();
+    await expect(db.insert(studentNote).values({ studentId: bea, text: '' })).rejects.toThrow();
+    await expect(db.insert(studentNote).values({ studentId: bea, text: 'a'.repeat(281) })).rejects.toThrow();
+    await db.insert(studentNote).values({ studentId: bea, text: 'a'.repeat(280) });
   });
 });
 ```
@@ -381,33 +440,41 @@ describe('tablas de Alumnas del panel', () => {
 Run: `P test tests/panel-alumnas-esquema.test.ts`
 Expected: FAIL (las tablas no existen).
 
-- [ ] **Step 3: El esquema.** Al final de `src/db/schema/booking.ts`:
+- [ ] **Step 3: El esquema.** En `src/db/schema/booking.ts`, sumar `bigint` al import de `drizzle-orm/pg-core` (renglón 2) y, al final del archivo:
 
 ```ts
 /**
  * La nota del equipo sobre una alumna (panel, D-36): la escriben Gerencia y Recepción y la ve su coach en sus clases.
  * Tabla aparte, no columna de `student`: las lecturas de la alumna toman filas enteras de `student` y así nunca se la llevan.
  */
-export const studentNote = pgTable('student_note', {
-  studentId: text('student_id')
-    .primaryKey()
-    .references(() => student.id, { onDelete: 'cascade' }),
-  text: text('text').notNull(),
-  updatedAt: ts('updated_at').notNull().defaultNow(),
-  updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
-});
+export const studentNote = pgTable(
+  'student_note',
+  {
+    studentId: text('student_id')
+      .primaryKey()
+      .references(() => student.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+  },
+  (t) => [check('student_note_text_check', sql`char_length(${t.text}) between 1 and 280`)],
+);
 
-export const PAY_METHODS = ['efectivo', 'tarjeta', 'transferencia', 'cortesia'] as const;
+/** Las formas de pago del mostrador. La cortesía no es forma de pago: es una venta a $0 sin pagos (`cortesia`). */
+export const PAY_METHODS = ['efectivo', 'tarjeta', 'transferencia'] as const;
 export type PayMethod = (typeof PAY_METHODS)[number];
 
 /**
- * Un paquete vendido en el panel (D-38): cuánto y cómo pagó, y quién lo vendió. El equipo cobra por fuera (terminal,
- * efectivo, transferencia); aquí queda anotado. Cortesía, $0. El recibo, el corte del día y devolver dinero son del 3c.
+ * Un paquete vendido en el panel (D-38): cuánto se cobró, cuánto costaba, si fue cortesía y quién lo vendió. El equipo
+ * cobra por fuera (terminal, efectivo, transferencia); aquí queda anotado. Cómo pagó va en `package_sale_payment` (una o
+ * varias formas: decidido por el usuario el 2026-12-07, pregunta 6). El `id` lo manda la pantalla (`ventaId`): si llega dos
+ * veces, la segunda devuelve la que ya existe. Solo de agregar: un disparador impide editarla o borrarla. El recibo, el
+ * corte del día y devolver dinero son del 3c. `created_at` sin default: lo pone el servicio con su `now`.
  */
 export const packageSale = pgTable(
   'package_sale',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: uuid('id').primaryKey(),
     packageId: uuid('package_id')
       .notNull()
       .unique()
@@ -415,16 +482,40 @@ export const packageSale = pgTable(
     studentId: text('student_id')
       .notNull()
       .references(() => student.id, { onDelete: 'restrict' }),
-    priceCents: integer('price_cents').notNull(),
-    method: text('method', { enum: PAY_METHODS }).notNull(),
+    /** Lo que se cobró (la suma de sus pagos); 0 en cortesía. */
+    totalCents: integer('total_cents').notNull(),
+    /** El precio del paquete ese día: sirve para valorar cortesías y descuentos en el corte. */
+    listPriceCents: integer('list_price_cents').notNull(),
+    cortesia: boolean('cortesia').notNull().default(false),
     soldBy: text('sold_by').references(() => user.id, { onDelete: 'set null' }),
-    createdAt: ts('created_at').notNull().defaultNow(),
+    createdAt: ts('created_at').notNull(),
   },
   (t) => [
     index('package_sale_student_idx').on(t.studentId, t.createdAt),
     index('package_sale_created_idx').on(t.createdAt),
-    check('package_sale_method_check', sql`${t.method} in ('efectivo', 'tarjeta', 'transferencia', 'cortesia')`),
-    check('package_sale_price_check', sql`${t.priceCents} >= 0`),
+    check('package_sale_total_check', sql`${t.totalCents} >= 0`),
+    check('package_sale_list_price_check', sql`${t.listPriceCents} >= 0`),
+    check('package_sale_cortesia_check', sql`${t.cortesia} = (${t.totalCents} = 0)`),
+  ],
+);
+
+/** Cómo se pagó una venta: una línea por forma de pago (efectivo, tarjeta, transferencia). Solo de agregar. */
+export const packageSalePayment = pgTable(
+  'package_sale_payment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    saleId: uuid('sale_id')
+      .notNull()
+      .references(() => packageSale.id, { onDelete: 'restrict' }),
+    method: text('method', { enum: PAY_METHODS }).notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    // Una línea por forma de pago; sirve también de índice por venta.
+    uniqueIndex('package_sale_payment_sale_method_idx').on(t.saleId, t.method),
+    check('package_sale_payment_method_check', sql`${t.method} in ('efectivo', 'tarjeta', 'transferencia')`),
+    check('package_sale_payment_amount_check', sql`${t.amountCents} > 0`),
   ],
 );
 
@@ -434,11 +525,13 @@ export type AdjustReason = (typeof ADJUST_REASONS)[number];
 /**
  * Devolver una clase o ajustar un paquete desde el panel (D-37), con su motivo, lo que movió y quién. Los movimientos de
  * clases siguen en `credit_movement`; esto guarda el porqué y lo que hace falta para deshacer. No se borra: deshacer lo marca.
+ * `orden` crece siempre (identidad): el «último cambio» de un paquete se busca por él, no por la hora, que puede empatar.
  */
 export const packageAdjustment = pgTable(
   'package_adjustment',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    orden: bigint('orden', { mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
     studentId: text('student_id')
       .notNull()
       .references(() => student.id, { onDelete: 'restrict' }),
@@ -452,27 +545,52 @@ export const packageAdjustment = pgTable(
     reason: text('reason', { enum: ADJUST_REASONS }).notNull(),
     /** Cuántas clases movió (+1 al devolver; lo que haga falta al ajustar; 0 si solo cambió el vencimiento). */
     classesDelta: integer('classes_delta').notNull().default(0),
+    /** Al devolver con el paquete vencido: las clases sin usar que se le quitaron antes del +1, para que quede con esa sola. */
+    vencidasQuitadas: integer('vencidas_quitadas').notNull().default(0),
     expiresBefore: date('expires_before').notNull(),
     expiresAfter: date('expires_after').notNull(),
+    /** Cuántos movimientos tenía el paquete justo después del cambio: si hoy tiene otro número, algo pasó y no se deshace. */
+    movimientosDespues: integer('movimientos_despues').notNull(),
+    /** Si `acomodarFila` movió otro paquete con este cambio: entonces no se ofrece deshacer (no regresaría la fila). */
+    filaMovida: boolean('fila_movida').notNull().default(false),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
-    createdAt: ts('created_at').notNull().defaultNow(),
+    createdAt: ts('created_at').notNull(),
     undoneAt: ts('undone_at'),
     undoneBy: text('undone_by').references(() => user.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('package_adjustment_student_idx').on(t.studentId, t.createdAt),
+    index('package_adjustment_package_idx').on(t.packageId, t.createdAt),
+    index('package_adjustment_package_orden_idx').on(t.packageId, t.orden),
     uniqueIndex('package_adjustment_devolver_idx').on(t.bookingId).where(sql`${t.kind} = 'devolver' and ${t.undoneAt} is null`),
     check('package_adjustment_kind_check', sql`${t.kind} in ('devolver', 'ajustar')`),
     check('package_adjustment_reason_check', sql`${t.reason} in ('se_enfermo', 'error_nuestro', 'cortesia', 'otro', 'salud_viaje', 'correccion')`),
     check('package_adjustment_booking_check', sql`(${t.kind} = 'devolver') = (${t.bookingId} is not null)`),
+    check('package_adjustment_vencidas_check', sql`${t.vencidasQuitadas} >= 0 and (${t.kind} = 'devolver' or ${t.vencidasQuitadas} = 0)`),
+    check('package_adjustment_movimientos_check', sql`${t.movimientosDespues} >= 0`),
   ],
 );
 ```
 
-- [ ] **Step 4: Generar la migración**
+- [ ] **Step 4: Generar la migración y sumarle los disparadores**
 
 Run: `P db:generate --name panel-alumnas`
-Expected: `drizzle/0022_panel-alumnas.sql` con tres `CREATE TABLE`, sus índices y llaves, **ningún** `ALTER` ni `DROP` sobre tablas que ya existen. Leerla entera antes de seguir; si trae otra cosa, parar y avisar.
+Expected: `drizzle/0022_panel-alumnas.sql` con cuatro `CREATE TABLE` (con la identidad de `orden`), sus índices, llaves y `CHECK`, **ningún** `ALTER` ni `DROP` sobre tablas que ya existen. Leerla entera antes de seguir; si trae otra cosa, parar y avisar.
+
+Luego, a mano, al final de `drizzle/0022_panel-alumnas.sql` (igual que se hizo con `credit_movement` al final de `0016_reservas-2a.sql`):
+
+```sql
+--> statement-breakpoint
+CREATE FUNCTION package_sale_no_change() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'Las ventas y sus pagos no se editan ni se borran';
+END;
+$$ LANGUAGE plpgsql;--> statement-breakpoint
+CREATE TRIGGER package_sale_no_change BEFORE UPDATE OR DELETE ON "package_sale" FOR EACH ROW EXECUTE FUNCTION package_sale_no_change();--> statement-breakpoint
+CREATE TRIGGER package_sale_payment_no_change BEFORE UPDATE OR DELETE ON "package_sale_payment" FOR EACH ROW EXECUTE FUNCTION package_sale_no_change();
+```
+
+Si al traer `reservas-2` hay que borrar y volver a generar la `0022` (regla de la ruta), estos tres renglones se vuelven a pegar: el generador no los conoce.
 
 - [ ] **Step 5: Correr las pruebas**
 
@@ -484,7 +602,7 @@ Expected: PASS.
 ```bash
 P exec tsc --noEmit; P lint
 git add src/db/schema/booking.ts drizzle tests/panel-alumnas-esquema.test.ts
-git commit -m "Panel: migración 0022 con la nota por alumna, las ventas del panel y las devoluciones y ajustes"
+git commit -m "Panel: migración 0022 con la nota por alumna, las ventas del panel con sus pagos y las devoluciones y ajustes"
 ```
 
 ---
@@ -492,16 +610,18 @@ git commit -m "Panel: migración 0022 con la nota por alumna, las ventas del pan
 ### Tarea 3: Reservar y dar un paquete dentro de una transacción; la ventana de la llegada
 
 **Files:**
-- Modify: `src/lib/booking/book.ts`, `src/lib/booking/packages.ts`
+- Modify: `src/lib/booking/book.ts`, `src/lib/booking/packages.ts`, `src/lib/alumna/espera.ts` (solo el `Pick` de `porQueNoSeAnota`)
 - Test: `tests/booking-llegada.test.ts` (nuevo)
 
-Nada cambia para la alumna ni para el bloque 1: `book` y `grantPackage` quedan como envolturas de las versiones nuevas.
+Nada cambia para la alumna ni para el bloque 1: `book` y `grantPackage` quedan como envolturas de las versiones nuevas, y `bookTx` avisa como siempre salvo que se le pida `avisar: false` (solo «Llegó sin reserva», pregunta 7).
 
 - [ ] **Step 1: Escribir la prueba que falla**
 
 ```ts
 // tests/booking-llegada.test.ts
 import { describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { studentNotification, studentPackage } from '@/db/schema';
 import { DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { assertBookable, bookTx } from '@/lib/booking/book';
 import { grantPackageTx } from '@/lib/booking/packages';
@@ -509,15 +629,20 @@ import { inBookingTx, lockClass } from '@/lib/booking/core';
 import { createTestDb } from './helpers/db';
 import { at, makeClass, makeStudent, makeStudio, SISTEMA } from './helpers/booking';
 
-const cls = { status: 'programada', startsAt: at('2026-11-25', '08:00'), durationMinutes: 50 };
+const cls = { status: 'programada', startsAt: at('2026-11-25', '08:00'), durationMinutes: 50, closedAt: null };
+// La regla de arranque cierra la reserva al empezar (`cierraMinutos: 0`); con 10, a las 7:58 ya está cerrada para la alumna.
+const CIERRA_10 = { ...DEFAULT_BOOKING_RULES, cierraMinutos: 10 };
 
 describe('la ventana de «Llegó sin reserva»', () => {
   it('sin llegada, a las 7:58 ya está cerrada; con llegada se puede hasta que termina la clase', () => {
-    expect(() => assertBookable(cls, at('2026-11-25', '07:58'), DEFAULT_BOOKING_RULES)).toThrow('Ya no se puede reservar esta clase.');
-    expect(() => assertBookable(cls, at('2026-11-25', '07:58'), DEFAULT_BOOKING_RULES, { llegada: true })).not.toThrow();
+    expect(() => assertBookable(cls, at('2026-11-25', '07:58'), CIERRA_10)).toThrow('Ya no se puede reservar esta clase.');
+    expect(() => assertBookable(cls, at('2026-11-25', '07:58'), CIERRA_10, { llegada: true })).not.toThrow();
     expect(() => assertBookable(cls, at('2026-11-25', '08:30'), DEFAULT_BOOKING_RULES, { llegada: true })).not.toThrow();
     expect(() => assertBookable(cls, at('2026-11-25', '08:50'), DEFAULT_BOOKING_RULES, { llegada: true })).toThrow('Esta clase ya terminó.');
     expect(() => assertBookable({ ...cls, status: 'cancelada' }, at('2026-11-25', '07:58'), DEFAULT_BOOKING_RULES, { llegada: true })).toThrow('El estudio canceló esta clase.');
+  });
+  it('una clase que el reloj ya cerró no recibe a nadie, aunque falten minutos (C1)', () => {
+    expect(() => assertBookable({ ...cls, closedAt: at('2026-11-25', '08:20') }, at('2026-11-25', '08:30'), DEFAULT_BOOKING_RULES, { llegada: true })).toThrow('Esta clase ya terminó.');
   });
 });
 
@@ -535,8 +660,26 @@ describe('grantPackageTx y bookTx en una sola transacción', () => {
         return bookTx(tx, SISTEMA, { studentId: ana, classId: c }, NOW, { llegada: true });
       }),
     ).rejects.toThrow('Esta clase ya terminó.');
-    const { studentPackage } = await import('@/db/schema');
     expect(await db.select().from(studentPackage)).toEqual([]);
+  });
+
+  it('con `avisar: false` no se encola ningún aviso (ni «reserva hecha» ni «pocas clases»); sin la opción, sí', async () => {
+    const db = await createTestDb();
+    const studio = await makeStudio(db);
+    const c = await makeClass(db, studio, '2026-11-25', '08:00');
+    const ana = await makeStudent(db, 'Ana');
+    const bea = await makeStudent(db, 'Bea');
+    const NOW = at('2026-11-25', '08:20');
+    for (const [id, avisar] of [[ana, false], [bea, undefined]] as const) {
+      await inBookingTx(db, async (tx) => {
+        await lockClass(tx, c);
+        // 3 clases: al reservar le quedan 2, lo que con la regla de arranque dispararía «pocas clases».
+        await grantPackageTx(tx, SISTEMA, { studentId: id, typeKey: '3' }, NOW);
+        return bookTx(tx, SISTEMA, { studentId: id, classId: c }, NOW, { llegada: true, avisar });
+      });
+    }
+    expect(await db.select().from(studentNotification).where(eq(studentNotification.studentId, ana))).toEqual([]);
+    expect((await db.select().from(studentNotification).where(eq(studentNotification.studentId, bea))).length).toBeGreaterThan(0);
   });
 });
 ```
@@ -552,10 +695,12 @@ Expected: FAIL (`bookTx` y `grantPackageTx` no existen).
 /**
  * La clase sigue en pie y dentro de su ventana para reservar (regla 3). Con `llegada` (el equipo recibe a quien llegó sin
  * reserva, plan de Alumnas del panel, decisión 3) se puede aunque ya se haya cerrado la reserva o haya empezado, hasta que
- * termina la clase.
+ * termina la clase y mientras el reloj no la haya cerrado (`closedAt`): una reserva en una clase cerrada gastaría una clase
+ * y nunca pasaría a `tomada` ni a `falta`. `closedAt` es opcional en el tipo porque la alumna no lo lee
+ * (`CLASE_PARA_ALUMNA`); la llegada siempre pasa la fila entera de `lockClass`, que lo trae.
  */
 export function assertBookable(
-  cls: Pick<ClassRow, 'status' | 'startsAt' | 'durationMinutes'>,
+  cls: Pick<ClassRow, 'status' | 'startsAt' | 'durationMinutes'> & Partial<Pick<ClassRow, 'closedAt'>>,
   now: Date,
   rules: BookingRules,
   opts: { llegada?: boolean } = {},
@@ -564,7 +709,7 @@ export function assertBookable(
   const window = bookingWindow(cls.startsAt, now, rules);
   if (window === 'cerrada') {
     if (opts.llegada) {
-      if (now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000) throw new UserFacingError('Esta clase ya terminó.');
+      if (cls.closedAt || now.getTime() >= cls.startsAt.getTime() + cls.durationMinutes * 60_000) throw new UserFacingError('Esta clase ya terminó.');
       return;
     }
     // Con `cierraMinutos` la reserva se cierra un rato antes de que empiece la clase.
@@ -574,36 +719,50 @@ export function assertBookable(
 }
 ```
 
-Revisar las demás llamadas (`grep -rn "assertBookable(" src`): todas pasan una fila entera de la clase (`ClassRow`), que ya trae `durationMinutes`. Si alguna pasa un objeto armado a mano, sumarle `durationMinutes`.
+Las demás llamadas (`grep -rn "assertBookable(" src`): `book.ts`, `move.ts:80` y `waitlist.ts:69` pasan la fila entera; `clase.ts:261` pasa `CLASE_PARA_ALUMNA`, que ya trae `durationMinutes`. **`porQueNoSeAnota` en `src/lib/alumna/espera.ts:130` declara `cls: Pick<ClassRow, 'id' | 'localDate' | 'status' | 'startsAt'>`**: sumarle `'durationMinutes'` (el objeto que le llega, de `CLASE_PARA_ALUMNA` en `clase.ts:234`, ya lo trae). Sin eso `tsc` falla.
 
-- [ ] **Step 4: `bookTx`.** En el mismo archivo, reemplazar `book` por:
+- [ ] **Step 4: `bookTx`.** En el mismo archivo, `insertBooking` suma la opción de no avisar y `book` se parte:
+
+En `insertBooking`, el tipo de `p` suma `avisar?: boolean` y el aviso de «pocas clases» queda:
+
+```ts
+  if (p.reason === 'reserva' && p.avisar !== false) {
+    const pocas = pocasQuedan(await loadPackages(tx, p.studentId), studioDate(p.now));
+    if (pocas && pocas.quedan <= p.rules.pocasClases) await notifyStudent(tx, p.studentId, notices.pocasClases(pocas.packageId, pocas.quedan));
+  }
+```
+
+(Las demás llamadas a `insertBooking`, en `move.ts:98` y `waitlist.ts:161`, no pasan `avisar` y avisan como hoy.) Luego reemplazar `book` por:
 
 ```ts
 /**
  * Reservar dentro de una transacción ya abierta (los caminos del panel que guardan todo al final: alta, venta y reserva).
  * Bloquea la clase y luego a la alumna, como siempre; quien llama y ya bloqueó la clase puede volver a pedirla (mismo
  * candado). Lo que hace `settleDueOffers` va antes, fuera de la transacción: lo hace quien llama.
+ * Con `avisar: false` no encola «reserva hecha» ni «pocas clases» (quien llegó sin reserva ya está en el estudio; decidido
+ * por el usuario el 2026-12-07, pregunta 7). Los demás usos avisan como siempre.
  */
 export async function bookTx(
   tx: Tx,
   actor: BookingActor,
   input: { studentId: string; classId: string; reformerId?: string },
   now: Date,
-  opts: { llegada?: boolean } = {},
+  opts: { llegada?: boolean; avisar?: boolean } = {},
 ): Promise<BookResult & { cls: ClassRow }> {
   assertActsFor(actor, input.studentId, 'No encontramos tu cuenta.');
+  const avisar = opts.avisar !== false;
   const rules = await getBookingRules(tx);
   const cls = await lockClass(tx, input.classId);
   // Una oferta vencida no aparta su reformer, aunque el reloj todavía no haya pasado.
   await expireDueOffers(tx, cls, rules, now);
-  assertBookable(cls, now, rules, opts);
+  assertBookable(cls, now, rules, { llegada: opts.llegada });
   await lockStudent(tx, input.studentId);
   await assertNotBooked(tx, input.studentId, cls.id);
   const chosen = await reformerForStudent(tx, cls.id, input.studentId, input.reformerId, now);
   const pkg = await availablePackage(tx, input.studentId, cls.localDate, rules);
   if (!pkg) throw new NoCreditError();
-  const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now });
-  await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
+  const result = await insertBooking(tx, actor, { studentId: input.studentId, cls, reformer: chosen, pkg, reason: 'reserva', rules, now, avisar });
+  if (avisar) await notifyStudent(tx, input.studentId, notices.reservaHecha(result.bookingId, await classLabel(tx, cls), chosen.number));
   // Si estaba en la fila de esta clase, sale de ella. Si tenía apartado otro reformer, ese queda libre para la fila;
   // si reservó el mismo, no se liberó nada (para todas, no se vuelve a avisar).
   const held = await closeOwnEntries(tx, input.studentId, cls.id, now);
@@ -664,14 +823,14 @@ El cuerpo de en medio se **mueve tal cual** (es el de hoy, `packages.ts:22-55`):
 
 - [ ] **Step 6: Correr las pruebas de reservas**
 
-Run: `P test tests/booking-llegada.test.ts tests/booking*.test.ts tests/equipo-reservas.test.ts`
+Run: `P test tests/booking-llegada.test.ts tests/booking*.test.ts tests/equipo-reservas.test.ts tests/alumna-espera*.test.ts`
 Expected: PASS (las de antes, sin cambios).
 
 - [ ] **Step 7: tsc, lint y commit**
 
 ```bash
 P exec tsc --noEmit; P lint
-git add src/lib/booking/book.ts src/lib/booking/packages.ts tests/booking-llegada.test.ts
+git add src/lib/booking/book.ts src/lib/booking/packages.ts src/lib/alumna/espera.ts tests/booking-llegada.test.ts
 git commit -m "Panel: reservar y dar un paquete dentro de una transacción ya abierta, y la ventana de quien llegó sin reserva"
 ```
 
@@ -688,12 +847,13 @@ git commit -m "Panel: reservar y dar un paquete dentro de una transacción ya ab
 
 ```ts
 // tests/equipo-alumna-datos.test.ts
+import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { auditLog, student } from '@/db/schema';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
-import { CORREO_EXISTE, alumnaPorCorreo, corregirDatos, darDeAlta, datosSchema, datosCambioSchema } from '@/lib/equipo/alumna-datos';
+import { ALTA_REPETIDA, CORREO_EXISTE, alumnaPorCorreo, corregirDatos, darDeAlta, datosSchema, datosCambioSchema, idDeAlta } from '@/lib/equipo/alumna-datos';
 import { STUDENT_ID } from '@/lib/validation';
 import { createTestDb } from './helpers/db';
 import { at, makeStudent, makeStudio } from './helpers/booking';
@@ -730,19 +890,39 @@ describe('los datos que escribe el equipo', () => {
 });
 
 describe('dar de alta', () => {
-  it('Recepción la da de alta: id como los de Better Auth, sin verificar, sin términos; queda en la bitácora', async () => {
+  it('Recepción la da de alta: id como los de Better Auth, sin verificar, sin términos, con la hora del servicio; queda en la bitácora', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    const { studentId } = await darDeAlta(db, recepcion, { datos: datosSchema.parse(LUCIA) }, NOW);
+    const altaId = randomUUID();
+    const { studentId } = await darDeAlta(db, recepcion, { altaId, datos: datosSchema.parse(LUCIA) }, NOW);
     expect(studentId).toMatch(STUDENT_ID);
+    expect(studentId).toBe(idDeAlta(altaId));
     const [s] = await db.select().from(student).where(eq(student.id, studentId));
     expect(s).toMatchObject({ name: 'Lucía', email: 'lucia@correo.mx', phone: '+52 998 214 5530', emailVerified: false, termsAcceptedAt: null, memberSince: null, active: true });
+    expect(s.createdAt).toEqual(NOW);
+    expect(s.updatedAt).toEqual(NOW);
     const [a] = await db.select().from(auditLog);
     expect(a).toMatchObject({ actorId: recepcion.id, action: 'alumna.alta', entity: 'alumna', entityId: studentId, summary: 'Dio de alta a Lucía Gómez' });
   });
+  it('el doble envío (mismo `altaId`) devuelve la misma alumna y no escribe otra vez', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const altaId = randomUUID();
+    const datos = datosSchema.parse(LUCIA);
+    const [x, y] = await Promise.all([darDeAlta(db, recepcion, { altaId, datos }, NOW), darDeAlta(db, recepcion, { altaId, datos }, NOW)]);
+    expect(y.studentId).toBe(x.studentId);
+    expect(await db.select().from(student)).toHaveLength(1);
+    expect(await db.select().from(auditLog)).toHaveLength(1);
+  });
+  it('el mismo `altaId` con otro correo no devuelve a la alumna que ya existe', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const altaId = randomUUID();
+    await darDeAlta(db, recepcion, { altaId, datos: datosSchema.parse(LUCIA) }, NOW);
+    await expect(darDeAlta(db, recepcion, { altaId, datos: datosSchema.parse({ ...LUCIA, email: 'otra@correo.mx' }) }, NOW)).rejects.toThrow(ALTA_REPETIDA);
+    expect(await db.select().from(student)).toHaveLength(1);
+  });
   it('si el correo ya es de otra alumna, no guarda nada y lo dice con su código', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    await darDeAlta(db, recepcion, { datos: datosSchema.parse(LUCIA) }, NOW);
-    await expect(darDeAlta(db, recepcion, { datos: datosSchema.parse({ ...LUCIA, email: 'LUCIA@correo.mx' }) }, NOW)).rejects.toMatchObject({
+    await darDeAlta(db, recepcion, { altaId: randomUUID(), datos: datosSchema.parse(LUCIA) }, NOW);
+    await expect(darDeAlta(db, recepcion, { altaId: randomUUID(), datos: datosSchema.parse({ ...LUCIA, email: 'LUCIA@correo.mx' }) }, NOW)).rejects.toMatchObject({
       message: CORREO_EXISTE, field: 'email', code: 'correo_existe',
     });
     expect(await db.select().from(student)).toHaveLength(1);
@@ -750,18 +930,20 @@ describe('dar de alta', () => {
   });
   it('la coach no da de alta', async () => {
     const coach = await makeEquipo(db, 'coach');
-    await expect(darDeAlta(db, coach, { datos: datosSchema.parse(LUCIA) }, NOW)).rejects.toThrow(SIN_PERMISO);
+    await expect(darDeAlta(db, coach, { altaId: randomUUID(), datos: datosSchema.parse(LUCIA) }, NOW)).rejects.toThrow(SIN_PERMISO);
   });
 });
 
 describe('corregir sus datos', () => {
-  it('cambia nombre y celular; el correo, en minúsculas y avisándole al de antes', async () => {
+  it('cambia nombre y celular; el correo, en minúsculas, sin verificar y avisándole al de antes', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const ana = await makeStudent(db, 'Ana');
+    await db.update(student).set({ emailVerified: true }).where(eq(student.id, ana));
     const [antes] = await db.select().from(student).where(eq(student.id, ana));
-    await corregirDatos(db, recepcion, { studentId: ana, ...datosCambioSchema.parse({ lastName: 'Ruiz', email: 'ANA@nuevo.mx' }) }, NOW);
+    // Tal cual, sin pasar por el esquema: el servicio también lo limpia.
+    await corregirDatos(db, recepcion, { studentId: ana, lastName: 'Ruiz', email: ' ANA@nuevo.mx ' }, NOW);
     const [s] = await db.select().from(student).where(eq(student.id, ana));
-    expect(s).toMatchObject({ lastName: 'Ruiz', email: 'ana@nuevo.mx' });
+    expect(s).toMatchObject({ lastName: 'Ruiz', email: 'ana@nuevo.mx', emailVerified: false, updatedAt: NOW });
     expect(vi.mocked(sendEmail)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(sendEmail).mock.calls[0][0].to).toBe(antes.email);
     const [a] = await db.select().from(auditLog);
@@ -773,6 +955,7 @@ describe('corregir sus datos', () => {
     const bea = await makeStudent(db, 'Bea');
     const [b] = await db.select().from(student).where(eq(student.id, bea));
     await expect(corregirDatos(db, recepcion, { studentId: ana, email: b.email }, NOW)).rejects.toMatchObject({ code: 'correo_existe' });
+    await expect(corregirDatos(db, recepcion, { studentId: ana, email: ` ${b.email.toUpperCase()} ` }, NOW)).rejects.toMatchObject({ code: 'correo_existe' });
     await expect(corregirDatos(db, recepcion, { studentId: ana }, NOW)).rejects.toThrow('No cambiaste nada.');
     await expect(corregirDatos(db, recepcion, { studentId: 'nadie', name: 'X' }, NOW)).rejects.toThrow('No encontramos a esa alumna.');
     expect(vi.mocked(sendEmail)).not.toHaveBeenCalled();
@@ -855,6 +1038,12 @@ export class CorreoExisteError extends UserFacingError {
 /** Un id como los de Better Auth: 32 letras y números (`STUDENT_ID`). */
 const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 export const nuevoIdAlumna = () => Array.from({ length: 32 }, () => LETRAS[randomInt(LETRAS.length)]).join('');
+/**
+ * El id de la alumna que se da de alta sin paquete sale del `altaId` (uuid) que manda la pantalla, sin guiones: 32 letras y
+ * números, como los de Better Auth. Así, si el mismo alta llega dos veces (doble clic), la segunda encuentra a la alumna por
+ * su id y la devuelve, sin columna nueva en `student` (C3).
+ */
+export const idDeAlta = (altaId: string) => altaId.replaceAll('-', '').toLowerCase();
 
 const nombreCompleto = (d: { name: string; lastName: string }) => `${d.name} ${d.lastName}`.trim();
 
@@ -862,13 +1051,15 @@ const nombreCompleto = (d: { name: string; lastName: string }) => `${d.name} ${d
  * Crea a la alumna dentro de una transacción ya abierta (alta, alta con paquete y «Llegó sin reserva»). Sin verificar
  * su correo: lo verifica ella al entrar con su código. Exige «Dar de alta».
  */
-export async function crearAlumnaEnTx(tx: Tx, e: Equipo, datos: DatosAlumna): Promise<string> {
+export async function crearAlumnaEnTx(tx: Tx, e: Equipo, datos: DatosAlumna, now: Date, id: string = nuevoIdAlumna()): Promise<string> {
   puede(e, 'alumnas.alta');
-  const [ya] = await tx.select({ id: student.id }).from(student).where(eq(student.email, datos.email));
+  // El esquema ya lo limpia; el servicio también, por si lo llaman sin pasar por él (C5).
+  const email = datos.email.trim().toLowerCase();
+  const [ya] = await tx.select({ id: student.id }).from(student).where(eq(student.email, email));
   if (ya) throw new CorreoExisteError();
-  const id = nuevoIdAlumna();
   try {
-    await tx.insert(student).values({ id, ...datos, emailVerified: false });
+    // La hora del servicio, no la de la base: el filtro «Nuevas» y `test:e2e:hora` leen `createdAt` (C2).
+    await tx.insert(student).values({ id, ...datos, email, emailVerified: false, createdAt: now, updatedAt: now });
   } catch (err) {
     // Dos altas con el mismo correo a la vez: la segunda choca con el índice único.
     if (isUniqueViolation(err)) throw new CorreoExisteError();
@@ -878,10 +1069,34 @@ export async function crearAlumnaEnTx(tx: Tx, e: Equipo, datos: DatosAlumna): Pr
   return id;
 }
 
-/** «Alumna nueva» sin paquete («Sin paquete por ahora»). Con paquete, la llama `darDeAltaConPaquete` (tarea 5). */
-export async function darDeAlta(db: Db, e: Equipo, input: { datos: DatosAlumna }, _now: Date): Promise<{ studentId: string }> {
+/**
+ * «Alumna nueva» sin paquete («Sin paquete por ahora»). Con paquete, la llama `darDeAltaConPaquete` (tarea 5). El mismo
+ * `altaId` dos veces devuelve la alumna ya creada, sin volver a escribir (C3). Solo cuenta como el mismo envío si la
+ * alumna con ese id tiene **el mismo correo** (decidido por el usuario el 2026-12-07): si no, `ALTA_REPETIDA` y no se
+ * devuelve nada de ella, para que un id ajeno nunca abra los datos de otra alumna.
+ */
+export const ALTA_REPETIDA = 'No pudimos dar de alta a esta alumna. Vuelve a abrir «Alumna nueva».';
+
+export async function darDeAlta(db: Db, e: Equipo, input: { altaId: string; datos: DatosAlumna }, now: Date): Promise<{ studentId: string }> {
   puede(e, 'alumnas.alta');
-  return inBookingTx(db, async (tx) => ({ studentId: await crearAlumnaEnTx(tx, e, input.datos) }));
+  const id = idDeAlta(input.altaId);
+  if (!isStudentId(id)) throw new UserFacingError('Revisa los datos.');
+  const email = input.datos.email.trim().toLowerCase();
+  /** `true` si ya existe con ese correo (mismo envío); lanza si existe con otro correo; `false` si no existe. */
+  const yaCreada = async () => {
+    const [s] = await db.select({ email: student.email }).from(student).where(eq(student.id, id));
+    if (!s) return false;
+    if (s.email !== email) throw new UserFacingError(ALTA_REPETIDA);
+    return true;
+  };
+  if (await yaCreada()) return { studentId: id };
+  try {
+    return await inBookingTx(db, async (tx) => ({ studentId: await crearAlumnaEnTx(tx, e, input.datos, now, id) }));
+  } catch (err) {
+    // Las dos llegaron a la vez: la segunda choca con el correo (o con el id) de la primera.
+    if (err instanceof CorreoExisteError && (await yaCreada())) return { studentId: id };
+    throw err;
+  }
 }
 
 /** Para «Abrir su ficha» cuando el correo ya existe. Solo alumnas activas; solo con «Ver las alumnas». */
@@ -901,10 +1116,12 @@ const lista = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -
  * Corrige nombre, apellido, celular o correo (`alumnas.datos`). Si cambia el correo, cambia con qué correo entra ella y se
  * le avisa al de antes, como cuando lo cambia ella (decisión 5). El correo sale después de guardar.
  */
-export async function corregirDatos(db: Db, e: Equipo, input: { studentId: string } & Partial<DatosAlumna>, _now: Date): Promise<void> {
+export async function corregirDatos(db: Db, e: Equipo, input: { studentId: string } & Partial<DatosAlumna>, now: Date): Promise<void> {
   puede(e, 'alumnas.datos');
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
   const { studentId, ...cambios } = input;
+  // El esquema ya lo limpia; el servicio también (C5).
+  if (cambios.email !== undefined) cambios.email = cambios.email.trim().toLowerCase();
   const avisar = await inBookingTx(db, async (tx) => {
     const [s] = await tx.select().from(student).where(and(eq(student.id, studentId), eq(student.active, true))).for('no key update');
     if (!s) throw new UserFacingError(NO_ALUMNA);
@@ -915,8 +1132,10 @@ export async function corregirDatos(db: Db, e: Equipo, input: { studentId: strin
       if (otra) throw new CorreoExisteError();
     }
     const set = Object.fromEntries(cambia.map((k) => [k, cambios[k]]));
+    // Correo nuevo, sin verificar: lo verifica ella al entrar con su código (C5). La hora es la del servicio (C2).
+    if (cambia.includes('email')) Object.assign(set, { emailVerified: false });
     try {
-      await tx.update(student).set({ ...set, updatedAt: new Date() }).where(eq(student.id, studentId));
+      await tx.update(student).set({ ...set, updatedAt: now }).where(eq(student.id, studentId));
     } catch (err) {
       if (isUniqueViolation(err)) throw new CorreoExisteError();
       throw err;
@@ -948,19 +1167,19 @@ Es el mismo cuerpo que `tellOldEmail` (`email-change.ts:101`). Si es más limpio
 
 ```ts
   it('una alumna que dio de alta el equipo (sin verificar) entra con su código y queda verificada', async () => {
-    const { student } = await import('@/db/schema');
-    const { eq } = await import('drizzle-orm');
+    // `student` y `eq` ya están importados arriba en este archivo (renglones 5 y 8).
     const { nuevoIdAlumna } = await import('@/lib/equipo/alumna-datos');
     const id = nuevoIdAlumna();
     await db.insert(student).values({ id, name: 'Lucía', lastName: 'Gómez', email: 'lucia@correo.mx', phone: '+52 998 214 5530', emailVerified: false });
     await enter('lucia@correo.mx'); // falla si no entra
     const [s] = await db.select().from(student).where(eq(student.id, id));
     expect(s.emailVerified).toBe(true);
-    expect(await db.select().from(student)).toHaveLength(/* las de antes del caso */ (await db.select().from(student)).length);
+    // No se creó otra alumna con el mismo correo.
+    expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toHaveLength(1);
   });
 ```
 
-Ajustar la última línea a lo que tenga ese `describe` (lo que importa: **no** se creó otra alumna con el mismo correo). Si Better Auth **no** deja entrar o no la marca verificada, parar y avisar: la decisión 4 cambia a guardar `emailVerified: true`.
+Si Better Auth **no** deja entrar o no la marca verificada, parar y avisar: la decisión 4 cambia a guardar `emailVerified: true`.
 
 - [ ] **Step 6: Correr las pruebas**
 
@@ -983,23 +1202,28 @@ git commit -m "Panel: alta de una alumna por el equipo con celular internacional
 - Create: `src/lib/equipo/ventas.ts`
 - Test: `tests/equipo-ventas.test.ts` (nuevo)
 
+Una venta puede pagarse con una, dos o tres formas (efectivo, tarjeta, transferencia), una línea por forma; la suma tiene que ser exactamente el precio del paquete, que pone el servidor (decidido por el usuario el 2026-12-07, pregunta 6). Cortesía: sin pagos, a $0, solo con su permiso. La pantalla manda un `ventaId` (uuid) que se guarda como `package_sale.id`: si la misma venta llega dos veces (doble clic), la segunda devuelve la primera y no crea otro paquete (C3).
+
 - [ ] **Step 1: Escribir la prueba que falla**
 
 ```ts
 // tests/equipo-ventas.test.ts
+import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, creditMovement, packageSale, packageType, student, studentPackage } from '@/db/schema';
+import { auditLog, creditMovement, packageSale, packageSalePayment, packageType, student, studentPackage } from '@/db/schema';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
-import { PRECIO_CAMBIO, darDeAltaConPaquete, venderPaquete } from '@/lib/equipo/ventas';
+import { PAGOS_NO_SUMAN, PAGOS_REPETIDOS, PRECIO_CAMBIO, darDeAltaConPaquete, pagoSchema, venderPaquete } from '@/lib/equipo/ventas';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
 import { grantPackage } from '@/lib/booking/packages';
 import { makeEquipo } from './helpers/equipo';
 
 const NOW = at('2026-11-23', '10:00');
+/** Todo en una sola forma de pago, por el precio que enseñó la pantalla. */
+const en = (method: 'efectivo' | 'tarjeta' | 'transferencia', cents: number) => ({ cortesia: false as const, precioVisto: cents, pagos: [{ method, amountCents: cents }] });
 let db: Db;
 let ana: string;
 beforeEach(async () => {
@@ -1010,55 +1234,95 @@ beforeEach(async () => {
 });
 
 describe('vender un paquete', () => {
-  it('Recepción vende 12 clases en efectivo: el paquete, su venta y la bitácora', async () => {
+  it('Recepción vende 12 clases en efectivo: el paquete, su venta con su pago, la hora del servicio y la bitácora', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    const r = await venderPaquete(db, recepcion, { studentId: ana, typeKey: '12', pago: { forma: 'efectivo', precioVisto: 210000 } }, NOW);
-    expect(r).toMatchObject({ priceCents: 210000, forma: 'efectivo', name: '12 clases', classes: 12 });
+    const ventaId = randomUUID();
+    const r = await venderPaquete(db, recepcion, { studentId: ana, ventaId, typeKey: '12', pago: en('efectivo', 210000) }, NOW);
+    expect(r).toMatchObject({ ventaId, studentId: ana, totalCents: 210000, cortesia: false, pagos: [{ method: 'efectivo', amountCents: 210000 }], name: '12 clases', classes: 12 });
     const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, r.packageId));
     expect(p).toMatchObject({ origin: 'recepcion', createdBy: recepcion.id });
-    expect(await db.select().from(packageSale)).toMatchObject([{ packageId: r.packageId, studentId: ana, priceCents: 210000, method: 'efectivo', soldBy: recepcion.id }]);
+    expect(await db.select().from(packageSale)).toMatchObject([
+      { id: ventaId, packageId: r.packageId, studentId: ana, totalCents: 210000, listPriceCents: 210000, cortesia: false, soldBy: recepcion.id, createdAt: NOW },
+    ]);
+    expect(await db.select().from(packageSalePayment)).toMatchObject([{ saleId: ventaId, method: 'efectivo', amountCents: 210000, createdAt: NOW }]);
     const [a] = await db.select().from(auditLog);
     expect(a).toMatchObject({ action: 'alumna.vender', entity: 'alumna', entityId: ana, summary: 'Le vendió 12 clases a Ana Pérez · $2,100 en efectivo' });
   });
+  it('pago mixto: efectivo y tarjeta, una línea por forma', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const pago = { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 100000 }, { method: 'tarjeta' as const, amountCents: 110000 }] };
+    const r = await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago }, NOW);
+    expect(r.totalCents).toBe(210000);
+    expect((await db.select().from(packageSalePayment)).map((x) => [x.method, x.amountCents]).sort()).toEqual([['efectivo', 100000], ['tarjeta', 110000]]);
+    expect((await db.select().from(auditLog))[0].summary).toBe('Le vendió 12 clases a Ana Pérez · $2,100: $1,000 en efectivo y $1,100 con tarjeta');
+  });
+  it('si los pagos no suman el precio o repiten forma, no guarda nada', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const corto = { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 100000 }, { method: 'tarjeta' as const, amountCents: 100000 }] };
+    await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: corto }, NOW)).rejects.toThrow(PAGOS_NO_SUMAN);
+    const repetido = { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 100000 }, { method: 'efectivo' as const, amountCents: 110000 }] };
+    await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: repetido }, NOW)).rejects.toThrow(PAGOS_REPETIDOS);
+    expect(pagoSchema.safeParse(repetido).success).toBe(false);
+    expect(await db.select().from(studentPackage)).toEqual([]);
+    expect(await db.select().from(packageSale)).toEqual([]);
+  });
   it('si el precio cambió mientras se cobraba, no guarda nada', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    await expect(venderPaquete(db, recepcion, { studentId: ana, typeKey: '12', pago: { forma: 'tarjeta', precioVisto: 200000 } }, NOW)).rejects.toThrow(PRECIO_CAMBIO);
+    await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: en('tarjeta', 200000) }, NOW)).rejects.toThrow(PRECIO_CAMBIO);
     expect(await db.select().from(studentPackage)).toEqual([]);
   });
-  it('cortesía: solo con su permiso, a $0', async () => {
+  it('cortesía: solo con su permiso, a $0, sin pagos y con el precio de lista', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    await expect(venderPaquete(db, recepcion, { studentId: ana, typeKey: '3', pago: { forma: 'cortesia' } }, NOW)).rejects.toThrow(SIN_PERMISO);
+    await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '3', pago: { cortesia: true } }, NOW)).rejects.toThrow(SIN_PERMISO);
     const gerencia = await makeEquipo(db, 'duena');
-    const r = await venderPaquete(db, gerencia, { studentId: ana, typeKey: '3', pago: { forma: 'cortesia' } }, NOW);
-    expect(r.priceCents).toBe(0);
+    const r = await venderPaquete(db, gerencia, { studentId: ana, ventaId: randomUUID(), typeKey: '3', pago: { cortesia: true } }, NOW);
+    expect(r).toMatchObject({ totalCents: 0, cortesia: true, pagos: [] });
+    expect(await db.select().from(packageSale)).toMatchObject([{ totalCents: 0, listPriceCents: 60000, cortesia: true }]);
+    expect(await db.select().from(packageSalePayment)).toEqual([]);
     expect((await db.select().from(auditLog))[0].summary).toBe('Le dio 3 clases de cortesía a Ana Pérez');
+  });
+  it('el doble envío con el mismo `ventaId`: una sola venta y un solo paquete', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const input = { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: en('efectivo', 210000) };
+    const [x, y] = await Promise.all([venderPaquete(db, recepcion, input, NOW), venderPaquete(db, recepcion, input, NOW)]);
+    expect(y.packageId).toBe(x.packageId);
+    const z = await venderPaquete(db, recepcion, input, NOW);
+    expect(z.packageId).toBe(x.packageId);
+    expect(await db.select().from(studentPackage)).toHaveLength(1);
+    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(packageSalePayment)).toHaveLength(1);
   });
   it('sin «Vender un paquete» no vende; un paquete oculto no se vende; la clase muestra, una vez', async () => {
     const coach = await makeEquipo(db, 'coach');
-    await expect(venderPaquete(db, coach, { studentId: ana, typeKey: '12', pago: { forma: 'efectivo', precioVisto: 210000 } }, NOW)).rejects.toThrow(SIN_PERMISO);
+    await expect(venderPaquete(db, coach, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: en('efectivo', 210000) }, NOW)).rejects.toThrow(SIN_PERMISO);
     const recepcion = await makeEquipo(db, 'recepcion');
     await db.update(packageType).set({ visible: false }).where(eq(packageType.key, '3'));
-    await expect(venderPaquete(db, recepcion, { studentId: ana, typeKey: '3', pago: { forma: 'efectivo', precioVisto: 60000 } }, NOW)).rejects.toThrow('Ese paquete ya no se vende.');
-    await venderPaquete(db, recepcion, { studentId: ana, typeKey: 'muestra', pago: { forma: 'efectivo', precioVisto: 15000 } }, NOW);
-    await expect(venderPaquete(db, recepcion, { studentId: ana, typeKey: 'muestra', pago: { forma: 'efectivo', precioVisto: 15000 } }, NOW)).rejects.toThrow('La clase muestra es una sola vez.');
+    await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '3', pago: en('efectivo', 60000) }, NOW)).rejects.toThrow('Ese paquete ya no se vende.');
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: 'muestra', pago: en('efectivo', 15000) }, NOW);
+    await expect(venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: 'muestra', pago: en('efectivo', 15000) }, NOW)).rejects.toThrow('La clase muestra es una sola vez.');
   });
   it('con uno vigente, el nuevo espera en fila', async () => {
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
     const recepcion = await makeEquipo(db, 'recepcion');
-    const r = await venderPaquete(db, recepcion, { studentId: ana, typeKey: '3', pago: { forma: 'transferencia', precioVisto: 60000 } }, NOW);
+    const r = await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '3', pago: en('transferencia', 60000) }, NOW);
     const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, r.packageId));
     expect(p.followsId).not.toBeNull();
   });
 });
 
 describe('alumna nueva con paquete', () => {
-  it('alta y venta juntas; si la venta falla, tampoco queda la alumna', async () => {
+  it('alta y venta juntas; si la venta falla, tampoco queda la alumna; el doble envío no crea otra', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const datos = datosSchema.parse({ name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' });
-    await expect(darDeAltaConPaquete(db, recepcion, { datos, paquete: { typeKey: '12', pago: { forma: 'efectivo', precioVisto: 1 } } }, NOW)).rejects.toThrow(PRECIO_CAMBIO);
+    await expect(darDeAltaConPaquete(db, recepcion, { datos, paquete: { ventaId: randomUUID(), typeKey: '12', pago: en('efectivo', 1) } }, NOW)).rejects.toThrow(PRECIO_CAMBIO);
     expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toEqual([]);
-    const r = await darDeAltaConPaquete(db, recepcion, { datos, paquete: { typeKey: '12', pago: { forma: 'efectivo', precioVisto: 210000 } } }, NOW);
+    const paquete = { ventaId: randomUUID(), typeKey: '12', pago: en('efectivo', 210000) };
+    const r = await darDeAltaConPaquete(db, recepcion, { datos, paquete }, NOW);
     expect(await db.select().from(creditMovement).where(eq(creditMovement.studentId, r.studentId))).toHaveLength(1);
+    // La misma venta otra vez: devuelve la de antes, no dice «Ese correo ya es de otra alumna.».
+    expect((await darDeAltaConPaquete(db, recepcion, { datos, paquete }, NOW)).studentId).toBe(r.studentId);
+    expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toHaveLength(1);
+    expect(await db.select().from(packageSale)).toHaveLength(1);
   });
 });
 ```
@@ -1072,86 +1336,170 @@ Expected: FAIL.
 
 ```ts
 // src/lib/equipo/ventas.ts
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { Db, Tx } from '@/db';
-import { packageSale, packageType, student, type PayMethod } from '@/db/schema';
+import type { Db, DbOrTx, Tx } from '@/db';
+import { PAY_METHODS, packageSale, packageSalePayment, packageType, student, studentPackage, type PayMethod } from '@/db/schema';
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
 import { grantPackageTx } from '@/lib/booking/packages';
 import { UserFacingError } from '@/lib/errors';
-import { isStudentId } from '@/lib/validation';
+import { isStudentId, isUuid } from '@/lib/validation';
 import { puede, type Equipo } from './acceso';
 import { NO_ALUMNA, crearAlumnaEnTx, type DatosAlumna } from './alumna-datos';
 
 /*
  * «Vender paquete» y el paso «¿Cómo paga?» (D-38). El equipo cobra por fuera, como siempre; aquí queda anotado quién
- * vendió, cuánto y cómo (`package_sale`). El precio lo pone el servidor; la pantalla manda el que enseñó (`precioVisto`)
- * para no anotar otro. Cortesía: solo con su permiso, a $0. Recibo, corte del día, devolver dinero y deshacer una venta: 3c.
+ * vendió, cuánto, a qué precio de lista y cómo (`package_sale` y sus líneas en `package_sale_payment`). Se puede pagar con
+ * varias formas a la vez, una línea por forma, y la suma tiene que ser el precio (decidido por el usuario el 2026-12-07,
+ * pregunta 6). El precio lo pone el servidor; la pantalla manda el que enseñó (`precioVisto`) para no anotar otro.
+ * Cortesía: solo con su permiso, a $0 y sin pagos. La pantalla manda `ventaId`: la misma venta dos veces devuelve la
+ * primera (C3). Recibo, corte del día, devolver dinero y deshacer una venta: 3c (decisión 6).
  */
 
-export const FORMAS_DE_PAGO = ['efectivo', 'tarjeta', 'transferencia'] as const;
 /** Cómo lo dice un renglón: «$2,100 en efectivo». */
-export const FORMA_TEXTO: Record<PayMethod, string> = { efectivo: 'en efectivo', tarjeta: 'con tarjeta', transferencia: 'por transferencia', cortesia: 'de cortesía' };
+export const FORMA_TEXTO: Record<PayMethod, string> = { efectivo: 'en efectivo', tarjeta: 'con tarjeta', transferencia: 'por transferencia' };
 
-export const pagoSchema = z.discriminatedUnion('forma', [
-  z.object({ forma: z.enum(FORMAS_DE_PAGO), precioVisto: z.number().int().min(0).max(10_000_000) }),
-  z.object({ forma: z.literal('cortesia') }),
+const unPago = z.object({ method: z.enum(PAY_METHODS, { error: 'Elige cómo paga.' }), amountCents: z.number().int().positive().max(10_000_000) });
+export const pagoSchema = z.discriminatedUnion('cortesia', [
+  z.object({
+    cortesia: z.literal(false),
+    precioVisto: z.number().int().min(0).max(10_000_000),
+    pagos: z
+      .array(unPago)
+      .min(1, 'Elige cómo paga.')
+      .max(PAY_METHODS.length)
+      .refine((ps) => new Set(ps.map((p) => p.method)).size === ps.length, 'Cada forma de pago va una sola vez.'),
+  }),
+  z.object({ cortesia: z.literal(true) }),
 ]);
 export type Pago = z.output<typeof pagoSchema>;
-export const paqueteSchema = z.object({ typeKey: z.string().min(1).max(40), pago: pagoSchema });
+export const paqueteSchema = z.object({ ventaId: z.guid(), typeKey: z.string().min(1).max(40), pago: pagoSchema });
 export type PaqueteAVender = z.output<typeof paqueteSchema>;
 
 export const PRECIO_CAMBIO = 'El precio de ese paquete cambió. Revísalo antes de cobrar.';
+export const PAGOS_NO_SUMAN = 'Los pagos no suman el precio del paquete.';
+export const PAGOS_REPETIDOS = 'Cada forma de pago va una sola vez.';
 
 /** Lo que se lleva, como lo dicen la bitácora y «Lo que ha pasado»: «12 clases»; si no cuenta clases o es la muestra, su nombre. */
 export const loQueSeLleva = (p: { name: string; classes: number | null; isTrial?: boolean }) =>
   p.classes !== null && !p.isTrial ? `${p.classes} ${p.classes === 1 ? 'clase' : 'clases'}` : p.name;
 
-/** Vende dentro de una transacción ya abierta (alta con paquete, «Llegó sin reserva»). La alumna se bloquea en `grantPackageTx`. */
-export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string } & PaqueteAVender, now: Date) {
-  const actor = puede(e, input.pago.forma === 'cortesia' ? 'paquetes.cortesia' : 'paquetes.vender');
+const yLista = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}`);
+type LineaDePago = { method: PayMethod; amountCents: number };
+/** «$2,100 en efectivo» o, con varias formas, «$2,100: $1,000 en efectivo y $1,100 con tarjeta». */
+export const comoPago = (totalCents: number, pagos: LineaDePago[]) =>
+  pagos.length === 1
+    ? `${formatMXN(totalCents)} ${FORMA_TEXTO[pagos[0].method]}`
+    : `${formatMXN(totalCents)}: ${yLista(pagos.map((p) => `${formatMXN(p.amountCents)} ${FORMA_TEXTO[p.method]}`))}`;
+
+export type Venta = {
+  ventaId: string; studentId: string; packageId: string; name: string; classes: number | null;
+  totalCents: number; cortesia: boolean; pagos: LineaDePago[];
+};
+
+/** La venta ya guardada con ese id (doble clic, o la respuesta se perdió), o null. Si es de otra alumna, no se enseña. */
+export async function ventaHecha(db: DbOrTx, ventaId: string, studentId?: string): Promise<Venta | null> {
+  const [v] = await db
+    .select({ s: packageSale, name: studentPackage.name, classes: studentPackage.classes })
+    .from(packageSale)
+    .innerJoin(studentPackage, eq(studentPackage.id, packageSale.packageId))
+    .where(eq(packageSale.id, ventaId));
+  if (!v) return null;
+  if (studentId && v.s.studentId !== studentId) throw new UserFacingError('Revisa los datos.');
+  const pagos = await db
+    .select({ method: packageSalePayment.method, amountCents: packageSalePayment.amountCents })
+    .from(packageSalePayment)
+    .where(eq(packageSalePayment.saleId, ventaId))
+    .orderBy(asc(packageSalePayment.method));
+  return { ventaId, studentId: v.s.studentId, packageId: v.s.packageId, name: v.name, classes: v.classes, totalCents: v.s.totalCents, cortesia: v.s.cortesia, pagos };
+}
+
+/**
+ * Vende dentro de una transacción ya abierta (alta con paquete, «Llegó sin reserva»). **Bloquea a la alumna** (en
+ * `grantPackageTx`): quien la use junto con una clase tiene que bloquear la clase antes, para no invertir el orden de los
+ * candados (clase, luego alumna). No revisa `ventaId` repetido: lo hacen las funciones de afuera, antes y después de la
+ * transacción; si dos llegan a la vez, la segunda choca con la llave de `package_sale` y se deshace entera.
+ */
+export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string } & PaqueteAVender, now: Date): Promise<Venta> {
+  const pago = input.pago;
+  const actor = puede(e, pago.cortesia ? 'paquetes.cortesia' : 'paquetes.vender');
+  if (!isUuid(input.ventaId)) throw new UserFacingError('Revisa los datos.');
   const [type] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey));
   if (!type || !type.visible) throw new UserFacingError('Ese paquete ya no se vende.');
-  if (input.pago.forma !== 'cortesia' && input.pago.precioVisto !== type.priceCents) throw new UserFacingError(PRECIO_CAMBIO);
+  const pagos: LineaDePago[] = pago.cortesia ? [] : pago.pagos.map((p) => ({ method: p.method, amountCents: p.amountCents }));
+  if (!pago.cortesia) {
+    if (pago.precioVisto !== type.priceCents) throw new UserFacingError(PRECIO_CAMBIO);
+    // El esquema ya lo revisa; el servicio también, por si lo llaman sin pasar por él.
+    if (pagos.length === 0 || pagos.length > PAY_METHODS.length || new Set(pagos.map((p) => p.method)).size !== pagos.length) throw new UserFacingError(PAGOS_REPETIDOS);
+    if (pagos.some((p) => !Number.isInteger(p.amountCents) || p.amountCents <= 0)) throw new UserFacingError(PAGOS_NO_SUMAN);
+    if (pagos.reduce((s, p) => s + p.amountCents, 0) !== type.priceCents) throw new UserFacingError(PAGOS_NO_SUMAN);
+  }
   const pkg = await grantPackageTx(tx, actor, { studentId: input.studentId, typeKey: input.typeKey }, now);
-  const priceCents = input.pago.forma === 'cortesia' ? 0 : type.priceCents;
-  await tx.insert(packageSale).values({ packageId: pkg.id, studentId: input.studentId, priceCents, method: input.pago.forma, soldBy: e.id });
+  const totalCents = pago.cortesia ? 0 : type.priceCents;
+  await tx.insert(packageSale).values({
+    id: input.ventaId, packageId: pkg.id, studentId: input.studentId, totalCents, listPriceCents: type.priceCents,
+    cortesia: pago.cortesia, soldBy: e.id, createdAt: now,
+  });
+  if (pagos.length > 0) await tx.insert(packageSalePayment).values(pagos.map((p) => ({ saleId: input.ventaId, ...p, createdAt: now })));
   const [s] = await tx.select({ name: student.name, lastName: student.lastName }).from(student).where(eq(student.id, input.studentId));
   const quien = `${s.name} ${s.lastName}`.trim();
   const que = loQueSeLleva(pkg);
   await logAudit(tx, {
     actorId: e.id, action: 'alumna.vender', entity: 'alumna', entityId: input.studentId,
-    summary: input.pago.forma === 'cortesia' ? `Le dio ${que} de cortesía a ${quien}` : `Le vendió ${que} a ${quien} · ${formatMXN(priceCents)} ${FORMA_TEXTO[input.pago.forma]}`,
+    summary: pago.cortesia ? `Le dio ${que} de cortesía a ${quien}` : `Le vendió ${que} a ${quien} · ${comoPago(totalCents, pagos)}`,
   });
-  return { packageId: pkg.id, name: pkg.name, classes: pkg.classes, priceCents, forma: input.pago.forma };
+  return { ventaId: input.ventaId, studentId: input.studentId, packageId: pkg.id, name: pkg.name, classes: pkg.classes, totalCents, cortesia: pago.cortesia, pagos };
 }
 
-export async function venderPaquete(db: Db, e: Equipo, input: { studentId: string } & PaqueteAVender, now: Date) {
-  puede(e, input.pago.forma === 'cortesia' ? 'paquetes.cortesia' : 'paquetes.vender');
+/**
+ * Corre `hacer` y, si el `ventaId` ya estaba guardado (antes, o porque la otra llegó a la vez y ganó), devuelve esa venta.
+ * La usan las tres entradas que venden: vender, alta con paquete y «Llegó sin reserva».
+ */
+export async function unaSolaVez<T>(db: Db, ventaId: string, studentId: string | undefined, ya: (v: Venta) => Promise<T> | T, hacer: () => Promise<T>): Promise<T> {
+  if (!isUuid(ventaId)) throw new UserFacingError('Revisa los datos.');
+  const previa = await ventaHecha(db, ventaId, studentId);
+  if (previa) return ya(previa);
+  try {
+    return await hacer();
+  } catch (err) {
+    const otra = await ventaHecha(db, ventaId, studentId);
+    if (otra) return ya(otra);
+    throw err;
+  }
+}
+
+export async function venderPaquete(db: Db, e: Equipo, input: { studentId: string } & PaqueteAVender, now: Date): Promise<Venta> {
+  puede(e, input.pago.cortesia ? 'paquetes.cortesia' : 'paquetes.vender');
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
-  return inBookingTx(db, async (tx) => {
-    try {
-      return await venderEnTx(tx, e, input, now);
-    } catch (err) {
-      // `lockStudent` le habla a la alumna («No encontramos tu cuenta.»).
-      if (err instanceof UserFacingError && err.message === 'No encontramos tu cuenta.') throw new UserFacingError(NO_ALUMNA);
-      throw err;
-    }
-  });
+  return unaSolaVez(db, input.ventaId, input.studentId, (v) => v, () =>
+    inBookingTx(db, async (tx) => {
+      try {
+        return await venderEnTx(tx, e, input, now);
+      } catch (err) {
+        // `lockStudent` le habla a la alumna («No encontramos tu cuenta.»).
+        if (err instanceof UserFacingError && err.message === 'No encontramos tu cuenta.') throw new UserFacingError(NO_ALUMNA);
+        throw err;
+      }
+    }),
+  );
 }
 
 /** «Alumna nueva» con «con qué empieza» y «cómo paga» (D-38, 4): todo al último botón, en una transacción. */
-export async function darDeAltaConPaquete(db: Db, e: Equipo, input: { datos: DatosAlumna; paquete: PaqueteAVender }, now: Date) {
+export async function darDeAltaConPaquete(db: Db, e: Equipo, input: { datos: DatosAlumna; paquete: PaqueteAVender }, now: Date): Promise<Venta> {
   puede(e, 'alumnas.alta');
-  return inBookingTx(db, async (tx) => {
-    const studentId = await crearAlumnaEnTx(tx, e, input.datos);
-    const venta = await venderEnTx(tx, e, { studentId, ...input.paquete }, now);
-    return { studentId, ...venta };
-  });
+  // Si el mismo envío llega dos veces, la segunda devuelve la venta (y la alumna) de la primera, sin «Ese correo ya es de otra alumna.».
+  return unaSolaVez(db, input.paquete.ventaId, undefined, (v) => v, () =>
+    inBookingTx(db, async (tx) => {
+      const studentId = await crearAlumnaEnTx(tx, e, input.datos, now);
+      return venderEnTx(tx, e, { studentId, ...input.paquete }, now);
+    }),
+  );
 }
 ```
+
+Un paquete con precio $0 que no sea cortesía no se puede vender (los pagos piden monto positivo y la tabla exige `cortesia = (total = 0)`): hoy ninguno cuesta $0; si el estudio crea uno, se da como cortesía o se le pone precio.
 
 - [ ] **Step 4: Correr las pruebas**
 
@@ -1163,7 +1511,7 @@ Expected: PASS. Si `formatMXN(210000)` no da `$2,100` en el Node de pruebas (ICU
 ```bash
 P exec tsc --noEmit; P lint
 git add src/lib/equipo/ventas.ts tests/equipo-ventas.test.ts
-git commit -m "Panel: vender un paquete con «¿Cómo paga?», cortesía solo con su permiso y alumna nueva con paquete"
+git commit -m "Panel: vender un paquete con «¿Cómo paga?» en una o varias formas, cortesía solo con su permiso y alumna nueva con paquete"
 ```
 
 ---
@@ -1174,16 +1522,17 @@ git commit -m "Panel: vender un paquete con «¿Cómo paga?», cortesía solo co
 - Create: `src/lib/equipo/llegada.ts`
 - Test: `tests/equipo-llegada.test.ts` (nuevo)
 
-Un solo servicio para los dos caminos que terminan en una reserva con venta o alta: «Llegó sin reserva» (`llegada: true`, clase de hoy hasta que termina) y «ya es alumna y no tiene clases» dentro de «Reservar por una alumna» (`llegada: false`, la ventana de siempre).
+Un solo servicio para los dos caminos que terminan en una reserva con venta o alta: «Llegó sin reserva» (`llegada: true`, clase de hoy no cerrada, hasta que termina; decidido por el usuario el 2026-12-07, pregunta 3) y «ya es alumna y no tiene clases» dentro de «Reservar por una alumna» (`llegada: false`, la ventana de siempre). Con `llegada: true` no se le manda a la alumna el aviso de «reserva hecha» ni el de «pocas clases»: ya está en el estudio (decidido por el usuario el 2026-12-07, pregunta 7). Con venta, el `ventaId` hace que el doble envío devuelva la primera llegada (C3).
 
 - [ ] **Step 1: Escribir la prueba que falla**
 
 ```ts
 // tests/equipo-llegada.test.ts
+import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, booking, packageSale, student } from '@/db/schema';
+import { auditLog, booking, classSession, packageSale, student, studentNotification, studentPackage } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
 import { NO_ENCONTRADA, SIN_PERMISO } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
@@ -1197,7 +1546,8 @@ let studio: Studio;
 let cls: string;
 const HOY = '2026-11-25';
 const YA_EMPEZO = at(HOY, '08:10');
-const DOCE = { typeKey: '12', pago: { forma: 'efectivo' as const, precioVisto: 210000 } };
+/** 12 clases en efectivo, con un `ventaId` nuevo cada vez. */
+const doce = () => ({ ventaId: randomUUID(), typeKey: '12', pago: { cortesia: false as const, precioVisto: 210000, pagos: [{ method: 'efectivo' as const, amountCents: 210000 }] } });
 const LUCIA = datosSchema.parse({ name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' });
 beforeEach(async () => {
   db = await createTestDb();
@@ -1206,51 +1556,69 @@ beforeEach(async () => {
 });
 
 describe('llegó sin reserva', () => {
-  it('nueva: alta, paquete y lugar en una sola vez, con la clase ya empezada', async () => {
+  it('nueva: alta, paquete y lugar en una sola vez, con la clase ya empezada, y sin avisos a la alumna', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
-    const r = await recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: DOCE, llegada: true }, YA_EMPEZO);
+    const r = await recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO);
     const [b] = await db.select().from(booking).where(eq(booking.id, r.bookingId));
     expect(b).toMatchObject({ studentId: r.studentId, status: 'reservada', attendance: null });
     expect(await db.select().from(packageSale)).toHaveLength(1);
     expect((await db.select().from(auditLog)).map((a) => a.action).sort()).toEqual(['alumna.alta', 'alumna.vender', 'reserva.reservar']);
+    // Pregunta 7: ni «reserva hecha» ni «pocas clases».
+    expect(await db.select().from(studentNotification).where(eq(studentNotification.studentId, r.studentId))).toEqual([]);
   });
-  it('ya es alumna y le quedan clases: solo el lugar', async () => {
+  it('el doble envío (mismo `ventaId`) devuelve la primera llegada: una alumna, una venta, un paquete y un lugar', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const input = { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true };
+    const [x, y] = await Promise.all([recibirAlumna(db, recepcion, input, YA_EMPEZO), recibirAlumna(db, recepcion, input, YA_EMPEZO)]);
+    expect(y).toMatchObject({ studentId: x.studentId, bookingId: x.bookingId, packageId: x.packageId });
+    expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toHaveLength(1);
+    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(studentPackage)).toHaveLength(1);
+    expect(await db.select().from(booking).where(eq(booking.studentId, x.studentId))).toHaveLength(1);
+  });
+  it('ya es alumna y le quedan clases: solo el lugar; si ya tiene lugar, se lo dice al equipo en tercera persona', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const ana = await makeStudent(db, 'Ana');
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, at('2026-11-23', '10:00'));
     const r = await recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, llegada: true }, YA_EMPEZO);
     expect(r.studentId).toBe(ana);
     expect(r.packageId).toBeDefined();
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, llegada: true }, YA_EMPEZO)).rejects.toThrow('Ya tiene lugar en esta clase.');
   });
   it('si el lugar ya no está, no se guarda nada: ni la alumna ni la venta', async () => {
     await fillClass(db, cls, at('2026-11-23', '10:00'));
     const recepcion = await makeEquipo(db, 'recepcion');
-    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: DOCE, llegada: true }, YA_EMPEZO)).rejects.toThrow();
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow();
     expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toEqual([]);
     expect(await db.select().from(packageSale)).toEqual([]);
   });
-  it('sin paquete y sin clases: «No le quedan clases para este día.»; ya terminó: «Esta clase ya terminó.»', async () => {
+  it('sin paquete y sin clases: «No le quedan clases para este día.»; ya terminó o el reloj ya la cerró: «Esta clase ya terminó.»', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const ana = await makeStudent(db, 'Ana');
     await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, llegada: true }, YA_EMPEZO)).rejects.toThrow('No le quedan clases para este día.');
-    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, paquete: DOCE, llegada: true }, at(HOY, '09:00'))).rejects.toThrow('Esta clase ya terminó.');
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, paquete: doce(), llegada: true }, at(HOY, '09:00'))).rejects.toThrow('Esta clase ya terminó.');
+    // C1: el reloj la cerró entre el `now` de la acción y la transacción.
+    await db.update(classSession).set({ closedAt: at(HOY, '08:05') }).where(eq(classSession.id, cls));
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow('Esta clase ya terminó.');
+    expect(await db.select().from(packageSale)).toEqual([]);
   });
-  it('llegada solo en una clase de hoy; sin llegada, la ventana de siempre', async () => {
+  it('llegada solo en una clase de hoy; sin llegada, la ventana de siempre (y con sus avisos)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const ana = await makeStudent(db, 'Ana');
     const manana = await makeClass(db, studio, '2026-11-26', '08:00');
-    await expect(recibirAlumna(db, recepcion, { classId: manana, alumna: { studentId: ana }, paquete: DOCE, llegada: true }, YA_EMPEZO)).rejects.toThrow('Esa clase no es de hoy.');
-    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, paquete: DOCE, llegada: false }, YA_EMPEZO)).rejects.toThrow('Esta clase ya empezó.');
-    const r = await recibirAlumna(db, recepcion, { classId: manana, alumna: { studentId: ana }, paquete: DOCE, llegada: false }, YA_EMPEZO);
+    await expect(recibirAlumna(db, recepcion, { classId: manana, alumna: { studentId: ana }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow('Esa clase no es de hoy.');
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { studentId: ana }, paquete: doce(), llegada: false }, YA_EMPEZO)).rejects.toThrow('Esta clase ya empezó.');
+    const r = await recibirAlumna(db, recepcion, { classId: manana, alumna: { studentId: ana }, paquete: doce(), llegada: false }, YA_EMPEZO);
     expect(r.bookingId).toBeDefined();
+    expect((await db.select().from(studentNotification).where(eq(studentNotification.studentId, ana))).length).toBeGreaterThan(0);
   });
   it('permisos: la coach no; sin «Dar de alta» no hay nueva; una clase que no ve no existe', async () => {
     const coach = await makeEquipo(db, 'coach');
-    await expect(recibirAlumna(db, coach, { classId: cls, alumna: { nueva: LUCIA }, paquete: DOCE, llegada: true }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    await expect(recibirAlumna(db, coach, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
     const soloReservar = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'reservas.alumnas', 'paquetes.vender'] });
-    await expect(recibirAlumna(db, soloReservar, { classId: cls, alumna: { nueva: LUCIA }, paquete: DOCE, llegada: true }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    await expect(recibirAlumna(db, soloReservar, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
     const sinVer = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas', 'alumnas.alta', 'paquetes.vender'] });
-    await expect(recibirAlumna(db, sinVer, { classId: cls, alumna: { nueva: LUCIA }, paquete: DOCE, llegada: true }, YA_EMPEZO)).rejects.toThrow(NO_ENCONTRADA);
+    await expect(recibirAlumna(db, sinVer, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow(NO_ENCONTRADA);
   });
 });
 ```
@@ -1266,11 +1634,13 @@ Expected: FAIL.
 
 ```ts
 // src/lib/equipo/llegada.ts
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
+import { booking, reformer } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { bookTx } from '@/lib/booking/book';
 import { CancelChangedError } from '@/lib/booking/cancel';
-import { inBookingTx, lockClass } from '@/lib/booking/core';
+import { HOLDING, inBookingTx, lockClass } from '@/lib/booking/core';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
@@ -1279,51 +1649,72 @@ import { isStudentId, isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, acceso, puede, type Equipo } from './acceso';
 import { NO_ALUMNA, crearAlumnaEnTx, type DatosAlumna } from './alumna-datos';
 import { cuando, nombreDe, paraEquipo } from './reservas';
-import { venderEnTx, type PaqueteAVender } from './ventas';
+import { unaSolaVez, venderEnTx, type PaqueteAVender, type Venta } from './ventas';
 
 export type Recibir = {
   classId: string;
   reformerId?: string;
   alumna: { studentId: string } | { nueva: DatosAlumna };
   paquete?: PaqueteAVender;
-  /** «Llegó sin reserva»: clase de hoy, hasta que termina (decisión 3). Sin esto, la ventana de siempre. */
+  /** «Llegó sin reserva»: clase de hoy no cerrada, hasta que termina (decisión 3). Sin esto, la ventana de siempre. */
   llegada: boolean;
 };
+export type Recibida = { studentId: string; bookingId: string; reformerNumber: number; packageId: string; venta: Venta | null };
 
 /**
  * «Llegó sin reserva» (D-38, 6) y reservarle a una alumna sin clases: quién es, con qué entra, en qué lugar y cómo paga,
  * guardado todo al final en una transacción (D-38, 7). Orden de candados: la clase primero, luego la alumna (la regla de
- * siempre). Si algo falla (el lugar se tomó, ya terminó), no queda ni la alumna nueva ni la venta.
+ * siempre; `venderEnTx` bloquea a la alumna). Si algo falla (el lugar se tomó, ya terminó), no queda ni la alumna nueva
+ * ni la venta. Con `llegada`, sin avisos a la alumna (`avisar: false`, pregunta 7). `settleDueOffers` corre antes de
+ * revisar que quien actúa ve la clase, igual que en el bloque 1: solo resuelve ofertas vencidas y no hace daño.
  */
-export async function recibirAlumna(db: Db, e: Equipo, input: Recibir, now: Date) {
+export async function recibirAlumna(db: Db, e: Equipo, input: Recibir, now: Date): Promise<Recibida> {
   const actor = puede(e, 'reservas.alumnas');
   if ('nueva' in input.alumna) puede(e, 'alumnas.alta');
   else if (!isStudentId(input.alumna.studentId)) throw new UserFacingError(NO_ALUMNA);
-  if (input.paquete) puede(e, input.paquete.pago.forma === 'cortesia' ? 'paquetes.cortesia' : 'paquetes.vender');
+  if (input.paquete) puede(e, input.paquete.pago.cortesia ? 'paquetes.cortesia' : 'paquetes.vender');
   if (!isUuid(input.classId)) throw new UserFacingError(NO_ENCONTRADA);
-  await settleDueOffers(db, input.classId, now);
-  try {
-    return await inBookingTx(
-      db,
-      async (tx) => {
-        const cls = await lockClass(tx, input.classId);
-        if (!acceso(e, cls, now, await getBookingRules(tx)).ver) throw new UserFacingError(NO_ENCONTRADA);
-        if (input.llegada && cls.localDate !== studioDate(now)) throw new UserFacingError('Esa clase no es de hoy.');
-        const studentId = 'nueva' in input.alumna ? await crearAlumnaEnTx(tx, e, input.alumna.nueva) : input.alumna.studentId;
-        const venta = input.paquete ? await venderEnTx(tx, e, { studentId, ...input.paquete }, now) : null;
-        const r = await bookTx(tx, actor, { studentId, classId: input.classId, reformerId: input.reformerId }, now, { llegada: input.llegada });
-        const como = input.llegada ? 'Recibió sin reserva a' : 'Reservó a';
-        await logAudit(tx, { actorId: e.id, action: 'reserva.reservar', entity: 'reserva', entityId: r.bookingId, summary: `${como} ${await nombreDe(tx, studentId)} en la clase del ${cuando(r.cls)}` });
-        return { studentId, bookingId: r.bookingId, reformerNumber: r.reformerNumber, packageId: r.packageId, venta };
-      },
-      { placeTaken: true },
-    );
-  } catch (err) {
-    if (err instanceof UserFacingError && !(err instanceof CancelChangedError)) {
-      err.message = err.message === 'No encontramos tu cuenta.' ? NO_ALUMNA : paraEquipo(err.message);
+
+  const recibir = async (): Promise<Recibida> => {
+    await settleDueOffers(db, input.classId, now);
+    try {
+      return await inBookingTx(
+        db,
+        async (tx) => {
+          const cls = await lockClass(tx, input.classId);
+          if (!acceso(e, cls, now, await getBookingRules(tx)).ver) throw new UserFacingError(NO_ENCONTRADA);
+          if (input.llegada && cls.localDate !== studioDate(now)) throw new UserFacingError('Esa clase no es de hoy.');
+          const studentId = 'nueva' in input.alumna ? await crearAlumnaEnTx(tx, e, input.alumna.nueva, now) : input.alumna.studentId;
+          const venta = input.paquete ? await venderEnTx(tx, e, { studentId, ...input.paquete }, now) : null;
+          const r = await bookTx(tx, actor, { studentId, classId: input.classId, reformerId: input.reformerId }, now, { llegada: input.llegada, avisar: !input.llegada });
+          const como = input.llegada ? 'Recibió sin reserva a' : 'Reservó a';
+          await logAudit(tx, { actorId: e.id, action: 'reserva.reservar', entity: 'reserva', entityId: r.bookingId, summary: `${como} ${await nombreDe(tx, studentId)} en la clase del ${cuando(r.cls)}` });
+          return { studentId, bookingId: r.bookingId, reformerNumber: r.reformerNumber, packageId: r.packageId, venta };
+        },
+        { placeTaken: true },
+      );
+    } catch (err) {
+      // `paraEquipo` también cambia «Ya tienes lugar en esta clase.» por «Ya tiene lugar en esta clase.».
+      if (err instanceof UserFacingError && !(err instanceof CancelChangedError)) {
+        err.message = err.message === 'No encontramos tu cuenta.' ? NO_ALUMNA : paraEquipo(err.message);
+      }
+      throw err;
     }
-    throw err;
-  }
+  };
+  if (!input.paquete) return recibir();
+
+  // Con venta: si la misma llegada ya se guardó (doble clic), se devuelve esa, con su lugar en esta clase (C3).
+  const yaRecibida = async (venta: Venta): Promise<Recibida> => {
+    const [b] = await db
+      .select({ id: booking.id, packageId: booking.packageId, n: reformer.number })
+      .from(booking)
+      .innerJoin(reformer, eq(reformer.id, booking.reformerId))
+      .where(and(eq(booking.classId, input.classId), eq(booking.studentId, venta.studentId), inArray(booking.status, HOLDING)));
+    if (!b) throw new UserFacingError('Revisa los datos.');
+    return { studentId: venta.studentId, bookingId: b.id, reformerNumber: b.n, packageId: b.packageId, venta };
+  };
+  const studentId = 'studentId' in input.alumna ? input.alumna.studentId : undefined;
+  return unaSolaVez(db, input.paquete.ventaId, studentId, yaRecibida, recibir);
 }
 ```
 
@@ -1346,7 +1737,11 @@ git commit -m "Panel: llegó sin reserva y reservarle a una alumna sin clases, c
 
 **Files:**
 - Create: `src/lib/equipo/saldo.ts`
+- Create: `src/lib/booking/notas.ts` (la nota `SIN_USAR_VENCIDO`, Step 5b)
+- Modify: `src/lib/booking/attendance.ts` (corregir la lista no pasa a `tomada` una clase ya devuelta, C8), `tests/helpers/invariantes-reservas.ts` (la invariante 3 cuenta devoluciones y ajustes, C10), `src/lib/alumna/movimientos.ts` y `tests/alumna-movimientos.test.ts` (el renglón amable, Step 5b)
 - Test: `tests/equipo-saldo.test.ts` (nuevo; las tareas 8 y 9 le suman casos)
+
+Con el paquete vencido, la alumna queda **exactamente con la clase devuelta** y los días que se le den: las que no usó no regresan (D-37, 3; decidido por el usuario el 2026-12-07, pregunta 5). Para eso, antes del +1 se escribe un `ajuste` de menos lo que le quedaba sin usar.
 
 - [ ] **Step 1: Escribir la prueba que falla**
 
@@ -1355,7 +1750,8 @@ git commit -m "Panel: llegó sin reserva y reservarle a una alumna sin clases, c
 import { beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, booking, creditMovement, packageAdjustment, studentPackage } from '@/db/schema';
+import { auditLog, booking, classSession, creditMovement, packageAdjustment, studentPackage } from '@/db/schema';
+import { markAttendance } from '@/lib/booking/attendance';
 import { balanceOf } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
@@ -1364,12 +1760,14 @@ import { createTestDb } from './helpers/db';
 import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { book } from '@/lib/booking/book';
 import { makeEquipo } from './helpers/equipo';
+import { invariantesReservas } from './helpers/invariantes-reservas';
 
 let db: Db;
 let studio: Studio;
 let ana: string;
 let pkg: string;
 let perdida: string;
+let clasePerdida: string;
 const DIO = at('2026-11-23', '10:00');
 const NOW = at('2026-11-26', '10:00');
 beforeEach(async () => {
@@ -1377,8 +1775,8 @@ beforeEach(async () => {
   studio = await makeStudio(db);
   ana = await makeStudent(db, 'Ana');
   pkg = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, DIO);
-  const c = await makeClass(db, studio, '2026-11-25', '08:00');
-  perdida = (await book(db, SISTEMA, { studentId: ana, classId: c }, DIO)).bookingId;
+  clasePerdida = await makeClass(db, studio, '2026-11-25', '08:00');
+  perdida = (await book(db, SISTEMA, { studentId: ana, classId: clasePerdida }, DIO)).bookingId;
   await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, perdida));
 });
 
@@ -1388,12 +1786,17 @@ describe('devolverle una clase', () => {
     const antes = await balanceOf(db, pkg);
     const r = await devolverClase(db, recepcion, { studentId: ana, bookingId: perdida, motivo: 'se_enfermo' }, NOW);
     expect(await balanceOf(db, pkg)).toBe(antes + 1);
-    expect(r).toMatchObject({ quedan: antes + 1, vence: '2026-12-23' });
+    expect(r).toMatchObject({ quedan: antes + 1, vence: '2026-12-23', puedeDeshacer: true });
     const [m] = await db.select().from(creditMovement).where(eq(creditMovement.reason, 'devolucion'));
     expect(m).toMatchObject({ delta: 1, bookingId: perdida, actorKind: 'equipo', actorId: recepcion.id, note: 'Se enfermó' });
+    const movimientos = await db.select().from(creditMovement).where(eq(creditMovement.packageId, pkg));
     const [a] = await db.select().from(packageAdjustment);
-    expect(a).toMatchObject({ id: r.adjustmentId, kind: 'devolver', reason: 'se_enfermo', classesDelta: 1, expiresBefore: '2026-12-23', expiresAfter: '2026-12-23' });
+    expect(a).toMatchObject({
+      id: r.adjustmentId, kind: 'devolver', reason: 'se_enfermo', classesDelta: 1, vencidasQuitadas: 0, expiresBefore: '2026-12-23', expiresAfter: '2026-12-23',
+      movimientosDespues: movimientos.length, filaMovida: false, createdAt: NOW,
+    });
     expect((await db.select().from(auditLog))[0].summary).toBe('Le regresó a Ana una clase · Se enfermó');
+    expect(await invariantesReservas(db, ana, NOW)).toEqual([]);
   });
   it('no dos veces; no una que no se perdió; no en el Ilimitado; la coach no', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -1404,7 +1807,7 @@ describe('devolverle una clase', () => {
     await expect(devolverClase(db, recepcion, { studentId: ana, bookingId: viva, motivo: 'otro' }, NOW)).rejects.toThrow('Esa clase no se perdió: no hay nada que devolver.');
     await expect(devolverClase(db, await makeEquipo(db, 'coach'), { studentId: ana, bookingId: perdida, motivo: 'otro' }, NOW)).rejects.toThrow(SIN_PERMISO);
   });
-  it('con el paquete vencido: Recepción no; Gerencia le da días desde hoy', async () => {
+  it('con el paquete vencido: Recepción no; Gerencia le da días desde hoy y queda exactamente con esa clase', async () => {
     const LUEGO = at('2027-01-05', '10:00');
     const recepcion = await makeEquipo(db, 'recepcion');
     await expect(devolverClase(db, recepcion, { studentId: ana, bookingId: perdida, motivo: 'error_nuestro', dias: 7 }, LUEGO)).rejects.toThrow(
@@ -1412,15 +1815,32 @@ describe('devolverle una clase', () => {
     );
     const gerencia = await makeEquipo(db, 'duena');
     await expect(devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'error_nuestro' }, LUEGO)).rejects.toMatchObject({ field: 'dias' });
+    expect(await balanceOf(db, pkg)).toBe(11); // 12 menos la que faltó: 11 sin usar
     const r = await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'error_nuestro', dias: 15 }, LUEGO);
     expect(r.vence).toBe('2027-01-20');
     const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, pkg));
     expect(p.expiresOn).toBe('2027-01-20');
+    // B4: las 11 que no usó no regresan; solo la devuelta.
+    expect(await balanceOf(db, pkg)).toBe(1);
+    expect(r.quedan).toBe(1);
+    const [quitadas] = await db.select().from(creditMovement).where(and(eq(creditMovement.packageId, pkg), eq(creditMovement.reason, 'ajuste')));
+    expect(quitadas).toMatchObject({ delta: -11, note: 'Clases sin usar del paquete vencido' });
+    expect((await db.select().from(packageAdjustment))[0]).toMatchObject({ classesDelta: 1, vencidasQuitadas: 11 });
+    // La 5 (vence a lo más su vigencia y sus pausas) no vale cuando el equipo le da días a propósito.
+    expect((await invariantesReservas(db, ana, LUEGO)).filter((x) => !x.startsWith('5:'))).toEqual([]);
   });
   it('con el paquete vigente no se dan días', async () => {
     const gerencia = await makeEquipo(db, 'duena');
     await expect(devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro', dias: 7 }, NOW)).rejects.toThrow('Su paquete sigue vigente: no hace falta darle días.');
     expect(await db.select().from(packageAdjustment).where(and(eq(packageAdjustment.studentId, ana)))).toEqual([]);
+  });
+  it('C8: ya devuelta, corregir la lista no la pasa a «tomada»', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await db.update(classSession).set({ closedAt: at('2026-11-25', '09:00') }).where(eq(classSession.id, clasePerdida));
+    await devolverClase(db, recepcion, { studentId: ana, bookingId: perdida, motivo: 'se_enfermo' }, NOW);
+    await expect(markAttendance(db, { kind: 'equipo', id: recepcion.id }, { bookingId: perdida, mark: 'llego' }, NOW)).rejects.toThrow('Esa clase ya se le devolvió.');
+    const [b] = await db.select().from(booking).where(eq(booking.id, perdida));
+    expect(b.status).toBe('falta');
   });
 });
 ```
@@ -1432,16 +1852,38 @@ describe('devolverle una clase', () => {
 Run: `P test tests/equipo-saldo.test.ts`
 Expected: FAIL.
 
-- [ ] **Step 3: `saldo.ts` (devolver)**
+- [ ] **Step 3: La invariante 3 cuenta devoluciones y ajustes (C10).** En `tests/helpers/invariantes-reservas.ts`, la invariante 3 supone saldo = clases − gastadas; con devolver y ajustar ya no es cierto. Sumar `inArray` al import de `drizzle-orm` y, después de `const sums = …`:
+
+```ts
+  // Devolver y ajustar (panel de Alumnas) mueven el saldo sin reserva de por medio: cuentan aparte.
+  const extras = await db
+    .select({ packageId: creditMovement.packageId, total: sql<number>`coalesce(sum(${creditMovement.delta}), 0)::int` })
+    .from(creditMovement)
+    .where(and(eq(creditMovement.studentId, studentId), inArray(creditMovement.reason, ['devolucion', 'ajuste'])))
+    .groupBy(creditMovement.packageId);
+```
+
+y, en el `else` de clases, cambiar la comparación por:
+
+```ts
+      const extra = extras.find((s) => s.packageId === p.id)?.total ?? 0;
+      if (p.balance !== p.classes - gastadas + extra) out.push(`3: el saldo de ${corto(p.id)} es ${p.balance} y debería ser ${p.classes} - ${gastadas} + ${extra}`);
+```
+
+Correr `P test tests/casos-fable*.test.ts tests/booking*.test.ts`: siguen en verde (sin devoluciones ni ajustes, `extra` es 0).
+
+La invariante 5 (un paquete vence a lo más a su vigencia más sus pausas) tampoco vale cuando el equipo alarga el vencimiento a propósito (devolver con el paquete vencido, ajustar la fecha): no se cambia; las pruebas de esas acciones la filtran (`!x.startsWith('5:')`) y, si los casos de Fable o las de Postgres mezclan estas acciones, hacen lo mismo.
+
+- [ ] **Step 4: `saldo.ts` (devolver)**
 
 ```ts
 // src/lib/equipo/saldo.ts
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, count, eq, isNull } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { booking, packageAdjustment, studentPackage, type AdjustReason } from '@/db/schema';
+import { booking, creditMovement, packageAdjustment, studentPackage, type AdjustReason } from '@/db/schema';
 import { clasesQuedan } from '@/lib/alumna/saldo';
 import { logAudit } from '@/lib/audit';
-import { addMovement, inBookingTx, loadPackages, lockStudent } from '@/lib/booking/core';
+import { addMovement, balanceOf, inBookingTx, loadPackages, lockClass, lockStudent } from '@/lib/booking/core';
 import { acomodarFila } from '@/lib/booking/fila';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -1463,6 +1905,7 @@ export const MOTIVO_TEXTO: Record<AdjustReason, string> = {
 };
 /** Días que se le dan con el paquete vencido (D-37, 3). */
 export const DIAS_VENCIDO = [7, 15, 30] as const;
+export const SIN_USAR_VENCIDO = 'Clases sin usar del paquete vencido';
 
 const NO_CLASE = 'No encontramos esa clase.';
 
@@ -1476,6 +1919,12 @@ async function bloquear(tx: Tx, studentId: string) {
   }
 }
 
+/** Cuántos movimientos tiene el paquete: deshacer compara este número con el de justo después del cambio (B6). */
+export async function movimientosDe(tx: Tx, packageId: string): Promise<number> {
+  const [{ n }] = await tx.select({ n: count() }).from(creditMovement).where(eq(creditMovement.packageId, packageId));
+  return n;
+}
+
 const resumen = async (tx: Tx, studentId: string, packageId: string, today: string) => {
   const pkgs = await loadPackages(tx, studentId);
   return { quedan: clasesQuedan(pkgs, today), vence: pkgs.find((p) => p.id === packageId)!.expiresOn };
@@ -1483,7 +1932,9 @@ const resumen = async (tx: Tx, studentId: string, packageId: string, today: stri
 
 /**
  * Le regresa una clase concreta que perdió (faltó o canceló tarde). Con el paquete vencido, pide `dias` (7, 15 o 30, desde
- * hoy) y «Devolver con el paquete vencido»; sin ese permiso, se lo pide a Gerencia. Nunca sale sola: es para un error.
+ * hoy) y «Devolver con el paquete vencido»; sin ese permiso, se lo pide a Gerencia. Con el paquete vencido queda con esa
+ * sola clase: antes del +1 se le quitan las que no usó (B4). Nunca sale sola: es para un error.
+ * Candados: la clase de esa reserva y luego la alumna, como `markAttendance` (C8): así no se cruza con corregir la lista.
  */
 export async function devolverClase(
   db: Db,
@@ -1495,10 +1946,13 @@ export async function devolverClase(
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
   if (!isUuid(input.bookingId)) throw new UserFacingError(NO_CLASE);
   const today = studioDate(now);
+  const [seen] = await db.select({ classId: booking.classId }).from(booking).where(and(eq(booking.id, input.bookingId), eq(booking.studentId, input.studentId)));
+  if (!seen) throw new UserFacingError(NO_CLASE);
   return inBookingTx(db, async (tx) => {
+    await lockClass(tx, seen.classId);
     await bloquear(tx, input.studentId);
-    const [b] = await tx.select().from(booking).where(and(eq(booking.id, input.bookingId), eq(booking.studentId, input.studentId)));
-    if (!b) throw new UserFacingError(NO_CLASE);
+    const [b] = await tx.select().from(booking).where(and(eq(booking.id, input.bookingId), eq(booking.studentId, input.studentId))).for('no key update');
+    if (!b || b.classId !== seen.classId) throw new UserFacingError(NO_CLASE);
     if (b.status !== 'falta' && b.status !== 'cancelada_tarde') throw new UserFacingError('Esa clase no se perdió: no hay nada que devolver.');
     const [ya] = await tx
       .select({ id: packageAdjustment.id })
@@ -1509,44 +1963,84 @@ export async function devolverClase(
     if (pkg.classes === null) throw new UserFacingError('Su paquete es ilimitado: no hay clase que devolver.');
     const vencido = pkg.expiresOn < today;
     let expiresAfter = pkg.expiresOn;
+    let vencidasQuitadas = 0;
     if (vencido) {
       if (!e.permissions.has('clases.devolver_vencido')) throw new UserFacingError('Su paquete ya venció. Pídele a Gerencia que se la devuelva.');
       if (!input.dias) throw new UserFacingError('Su paquete ya venció: elige cuántos días darle.', 'dias');
       expiresAfter = addDays(today, input.dias);
       await tx.update(studentPackage).set({ expiresOn: expiresAfter }).where(eq(studentPackage.id, pkg.id));
+      // Las que no usó no regresan (decidido por el usuario el 2026-12-07, pregunta 5): queda exactamente con la devuelta.
+      const sinUsar = await balanceOf(tx, pkg.id);
+      if (sinUsar > 0) {
+        await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -sinUsar, reason: 'ajuste', note: SIN_USAR_VENCIDO });
+        vencidasQuitadas = sinUsar;
+      }
     } else if (input.dias) {
       throw new UserFacingError('Su paquete sigue vigente: no hace falta darle días.', 'dias');
     }
     await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: 1, reason: 'devolucion', bookingId: b.id, note: MOTIVO_TEXTO[input.motivo] });
+    const filaMovida = (await acomodarFila(tx, input.studentId, today)) > 0;
     const [adj] = await tx
       .insert(packageAdjustment)
       .values({
-        studentId: input.studentId, packageId: pkg.id, kind: 'devolver', bookingId: b.id, reason: input.motivo, classesDelta: 1,
-        expiresBefore: pkg.expiresOn, expiresAfter, createdBy: e.id, createdAt: now,
+        studentId: input.studentId, packageId: pkg.id, kind: 'devolver', bookingId: b.id, reason: input.motivo, classesDelta: 1, vencidasQuitadas,
+        expiresBefore: pkg.expiresOn, expiresAfter, movimientosDespues: await movimientosDe(tx, pkg.id), filaMovida, createdBy: e.id, createdAt: now,
       })
       .returning({ id: packageAdjustment.id });
-    await acomodarFila(tx, input.studentId, today);
     const dias = vencido ? ` y ${input.dias} días` : '';
     await logAudit(tx, {
       actorId: e.id, action: 'alumna.devolver', entity: 'alumna', entityId: input.studentId,
       summary: `Le regresó a ${await nombreDe(tx, input.studentId)} una clase${dias} · ${MOTIVO_TEXTO[input.motivo]}`,
     });
-    return { adjustmentId: adj.id, ...(await resumen(tx, input.studentId, pkg.id, today)) };
+    // `puedeDeshacer`: el aviso «Listo» enseña «Deshacer» solo si es true (C7).
+    return { adjustmentId: adj.id, puedeDeshacer: !filaMovida, ...(await resumen(tx, input.studentId, pkg.id, today)) };
   });
 }
 ```
 
-- [ ] **Step 4: Correr las pruebas**
+- [ ] **Step 5: Corregir la lista no pasa a «tomada» una clase devuelta (C8).** En `src/lib/booking/attendance.ts`, sumar `isNull` al import de `drizzle-orm` y `packageAdjustment` al de `@/db/schema`; en `markAttendance`, después de calcular `status` y antes del `if (b.attendance === attendance …)`:
 
-Run: `P test tests/equipo-saldo.test.ts`
+```ts
+    // Si el equipo ya le devolvió esta clase (devolver, panel de Alumnas), no puede quedar además como tomada: primero se
+    // deshace la devolución. La devolución bloquea esta misma clase, así que las dos no se cruzan.
+    if (b.status !== 'tomada' && status === 'tomada') {
+      const [devuelta] = await tx
+        .select({ id: packageAdjustment.id })
+        .from(packageAdjustment)
+        .where(and(eq(packageAdjustment.bookingId, b.id), eq(packageAdjustment.kind, 'devolver'), isNull(packageAdjustment.undoneAt)));
+      if (devuelta) throw new UserFacingError('Esa clase ya se le devolvió.');
+    }
+```
+
+- [ ] **Step 5b: «Tus movimientos» dice amable lo de las clases sin usar (decidido por el usuario el 2026-12-07).** El −11 del paquete vencido no debe leerse como «El estudio ajustó tus clases», como si le quitaran algo vigente.
+  - Mover la constante a un archivo neutral, para que la app de la alumna no dependa de `src/lib/equipo`: crear `src/lib/booking/notas.ts` con `export const SIN_USAR_VENCIDO = 'Clases sin usar del paquete vencido';`, y en `saldo.ts` (Step 4) cambiar su `export const SIN_USAR_VENCIDO = …` por `import { SIN_USAR_VENCIDO } from '@/lib/booking/notas';` (con `export { SIN_USAR_VENCIDO };` si alguna prueba lo toma de ahí).
+  - En `src/lib/alumna/movimientos.ts`, importar `SIN_USAR_VENCIDO` y, en el `default:` (el `ajuste`), antes del renglón de siempre:
+
+```ts
+      default:
+        // El equipo le devolvió una clase con el paquete vencido: las que no usó se cierran (B4). Renglón propio y amable.
+        if (m.note === SIN_USAR_VENCIDO) {
+          filas.push({ ...base, icono: 'ajuste', titulo: 'Se cerraron las clases que no usaste', detalle: 'Tu paquete ya había vencido' });
+          break;
+        }
+        // `ajuste`: la nota del equipo no sale (puede ser interna). No es algo que regresó: va en carbón.
+        filas.push({ ...base, icono: 'ajuste', titulo: 'El estudio ajustó tus clases', detalle: 'Lo hizo el estudio' });
+```
+
+  - Prueba en `tests/alumna-movimientos.test.ts` (copiar cómo arma sus casos): con un paquete de 12, una falta y la devolución con el paquete vencido (`devolverClase` con `dias: 15`), los renglones de ese paquete traen «El estudio te regresó una clase» y «Se cerraron las clases que no usaste» (con su −11), y **ninguno** «El estudio ajustó tus clases». Si deshace (tarea 9), el +11 de «Se deshizo» sale como ajuste de siempre.
+  - Agregar `src/lib/booking/notas.ts`, `src/lib/alumna/movimientos.ts` y `tests/alumna-movimientos.test.ts` a los archivos de esta tarea.
+
+- [ ] **Step 6: Correr las pruebas**
+
+Run: `P test tests/equipo-saldo.test.ts tests/booking-attendance.test.ts tests/alumna-movimientos.test.ts tests/casos-fable*.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: tsc, lint y commit**
+- [ ] **Step 7: tsc, lint y commit**
 
 ```bash
 P exec tsc --noEmit; P lint
-git add src/lib/equipo/saldo.ts tests/equipo-saldo.test.ts
-git commit -m "Panel: devolverle una clase perdida con su motivo, y con el paquete vencido darle días (solo Gerencia)"
+git add src/lib/equipo/saldo.ts src/lib/booking/notas.ts src/lib/booking/attendance.ts src/lib/alumna/movimientos.ts tests/helpers/invariantes-reservas.ts tests/equipo-saldo.test.ts tests/alumna-movimientos.test.ts
+git commit -m "Panel: devolverle una clase perdida con su motivo, y con el paquete vencido darle días con esa sola clase (solo Gerencia)"
 ```
 
 ---
@@ -1555,6 +2049,8 @@ git commit -m "Panel: devolverle una clase perdida con su motivo, y con el paque
 
 **Files:**
 - Modify: `src/lib/equipo/saldo.ts`, `tests/equipo-saldo.test.ts`
+
+Un paquete que espera en fila no se ajusta: sus fechas las pone la fila (decidido por el usuario el 2026-12-07, pregunta 8). El vencimiento nuevo no puede quedar antes de una clase en pie de ese paquete (C6). Si el ajuste hace que la fila se mueva (por ejemplo, dejarle 0 hace empezar hoy al de la fila), queda anotado (`filaMovida`) y ese cambio ya no se deshace (C7, tarea 9).
 
 - [ ] **Step 1: Sumar la prueba que falla** (en `tests/equipo-saldo.test.ts`; importar `ajustarPaquete`)
 
@@ -1568,14 +2064,37 @@ describe('ajustar lo suyo', () => {
     expect(r).toMatchObject({ quedan: 9, vence: '2026-12-30' });
     const [m] = await db.select().from(creditMovement).where(eq(creditMovement.reason, 'ajuste'));
     expect(m).toMatchObject({ delta: 9 - antes, note: 'Corrección' });
+    const movimientos = await db.select().from(creditMovement).where(eq(creditMovement.packageId, pkg));
     const [a] = await db.select().from(packageAdjustment);
-    expect(a).toMatchObject({ kind: 'ajustar', reason: 'correccion', classesDelta: 9 - antes, expiresBefore: '2026-12-23', expiresAfter: '2026-12-30', bookingId: null });
+    expect(a).toMatchObject({
+      kind: 'ajustar', reason: 'correccion', classesDelta: 9 - antes, expiresBefore: '2026-12-23', expiresAfter: '2026-12-30', bookingId: null,
+      movimientosDespues: movimientos.length, filaMovida: false, createdAt: NOW,
+    });
     expect((await db.select().from(auditLog))[0].summary).toBe('Ajustó el paquete de Ana: le dejó 9 clases, hasta el 30 dic · Corrección');
   });
   it('solo la fecha: sin movimiento de clases', async () => {
     const gerencia = await makeEquipo(db, 'duena');
     await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2027-01-06', motivo: 'salud_viaje' }, NOW);
     expect(await db.select().from(creditMovement).where(eq(creditMovement.reason, 'ajuste'))).toEqual([]);
+  });
+  it('no lo deja vencer antes de una clase que ya tiene con ese paquete (C6)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const c = await makeClass(db, studio, '2026-11-30', '08:00'); // dentro de los 7 días en que se abre
+    await book(db, SISTEMA, { studentId: ana, classId: c }, NOW);
+    await expect(ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2026-11-28', motivo: 'correccion' }, NOW)).rejects.toMatchObject({
+      message: 'Tiene una clase el 30 nov con ese paquete: no puede vencer antes.', field: 'vence',
+    });
+    await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2026-11-30', motivo: 'correccion' }, NOW);
+  });
+  it('si deja sin clases al que usa y el de la fila empieza hoy, queda anotado que movió la fila (C7)', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const fila = await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    const r = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 0, motivo: 'correccion' }, NOW);
+    const [a] = await db.select().from(packageAdjustment).where(eq(packageAdjustment.id, r.adjustmentId));
+    expect(a.filaMovida).toBe(true);
+    expect(r.puedeDeshacer).toBe(false);
+    const [f] = await db.select().from(studentPackage).where(eq(studentPackage.id, fila));
+    expect(f.startsOn).toBe('2026-11-26');
   });
   it('solo Gerencia; sin cambios; antes de empezar; Ilimitado sin clases; uno en fila no', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
@@ -1598,16 +2117,29 @@ describe('ajustar lo suyo', () => {
 Run: `P test tests/equipo-saldo.test.ts`
 Expected: FAIL (`ajustarPaquete` no existe).
 
-- [ ] **Step 3: `ajustarPaquete`** (en `saldo.ts`; importar `balanceOf` de `@/lib/booking/core` y `dayMonth` de `@/lib/booking/time`)
+- [ ] **Step 3: `ajustarPaquete`** (en `saldo.ts`). Imports que se suman: `desc` e `inArray` a los de `drizzle-orm`; `classSession` a los de `@/db/schema`; `HOLDING` a los de `@/lib/booking/core`; `dayMonth` a los de `@/lib/booking/time`.
 
 ```ts
 /** Lo más que se le puede dejar al ajustar (decisión 10). */
 export const QUEDAN_MAX = 200;
 
+/** La última clase en pie (reservada, tomada o falta) de ese paquete, o null. El vencimiento no puede quedar antes (invariante 1). */
+async function ultimaClaseDe(tx: Tx, packageId: string): Promise<string | null> {
+  const [u] = await tx
+    .select({ d: classSession.localDate })
+    .from(booking)
+    .innerJoin(classSession, eq(classSession.id, booking.classId))
+    .where(and(eq(booking.packageId, packageId), inArray(booking.status, HOLDING)))
+    .orderBy(desc(classSession.localDate))
+    .limit(1);
+  return u?.d ?? null;
+}
+
 /**
  * Solo Gerencia (`saldo.ajustar`): cuántas clases le quedan (`quedan`, el número final, no lo que se suma) y el día en que
- * vence, con su motivo. Un paquete en fila no se ajusta; un Ilimitado solo cambia su vencimiento. Cambiar solo la fecha no
- * escribe movimiento de clases.
+ * vence, con su motivo. Un paquete en fila no se ajusta (decidido por el usuario el 2026-12-07, pregunta 8); un Ilimitado
+ * solo cambia su vencimiento. Cambiar solo la fecha no escribe movimiento de clases. El vencimiento no queda antes de una
+ * clase en pie de ese paquete (C6). Si la fila se movió con el cambio, queda anotado y no se deshace (C7).
  */
 export async function ajustarPaquete(
   db: Db,
@@ -1630,27 +2162,32 @@ export async function ajustarPaquete(
     const expiresAfter = input.vence ?? pkg.expiresOn;
     if (expiresAfter < pkg.startsOn) throw new UserFacingError('No puede vencer antes de empezar.', 'vence');
     if (delta === 0 && expiresAfter === pkg.expiresOn) throw new UserFacingError('No cambiaste nada.');
+    if (expiresAfter < pkg.expiresOn) {
+      const ultima = await ultimaClaseDe(tx, pkg.id);
+      if (ultima && ultima > expiresAfter) throw new UserFacingError(`Tiene una clase el ${dayMonth(ultima)} con ese paquete: no puede vencer antes.`, 'vence');
+    }
     if (delta !== 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta, reason: 'ajuste', note: MOTIVO_TEXTO[input.motivo] });
     if (expiresAfter !== pkg.expiresOn) await tx.update(studentPackage).set({ expiresOn: expiresAfter }).where(eq(studentPackage.id, pkg.id));
+    const filaMovida = (await acomodarFila(tx, input.studentId, today)) > 0;
     const [adj] = await tx
       .insert(packageAdjustment)
       .values({
         studentId: input.studentId, packageId: pkg.id, kind: 'ajustar', reason: input.motivo, classesDelta: delta,
-        expiresBefore: pkg.expiresOn, expiresAfter, createdBy: e.id, createdAt: now,
+        expiresBefore: pkg.expiresOn, expiresAfter, movimientosDespues: await movimientosDe(tx, pkg.id), filaMovida, createdBy: e.id, createdAt: now,
       })
       .returning({ id: packageAdjustment.id });
-    await acomodarFila(tx, input.studentId, today);
     const partes = [delta !== 0 ? `le dejó ${input.quedan} ${input.quedan === 1 ? 'clase' : 'clases'}` : null, expiresAfter !== pkg.expiresOn ? `hasta el ${dayMonth(expiresAfter)}` : null].filter(Boolean);
     await logAudit(tx, {
       actorId: e.id, action: 'alumna.ajustar', entity: 'alumna', entityId: input.studentId,
       summary: `Ajustó el paquete de ${await nombreDe(tx, input.studentId)}: ${partes.join(', ')} · ${MOTIVO_TEXTO[input.motivo]}`,
     });
-    return { adjustmentId: adj.id, ...(await resumen(tx, input.studentId, pkg.id, today)) };
+    // `puedeDeshacer`: el aviso «Listo» enseña «Deshacer» solo si es true (C7).
+    return { adjustmentId: adj.id, puedeDeshacer: !filaMovida, ...(await resumen(tx, input.studentId, pkg.id, today)) };
   });
 }
 ```
 
-Revisar en `src/lib/booking/time.ts` que `dayMonth('2026-12-30')` da «30 dic»; si da otra forma («30 de dic»), ajustar el texto esperado de la prueba a lo que dé.
+`dayMonth('2026-12-30')` da «30 dic» (`time.ts:89`).
 
 - [ ] **Step 4: Correr las pruebas**
 
@@ -1672,58 +2209,128 @@ git commit -m "Panel: ajustar las clases que le quedan y el día en que vence, s
 **Files:**
 - Modify: `src/lib/equipo/saldo.ts`, `tests/equipo-saldo.test.ts`
 
-- [ ] **Step 1: Sumar la prueba que falla** (importar `deshacerCambio`, `DESHACER_MINUTOS`)
+Deshacer dura 15 minutos y solo si nada cambió después (decidido por el usuario el 2026-12-07, pregunta 4). «Nada cambió» se mide sin relojes (los movimientos toman la hora de la base y los cambios la del servicio): el cambio es el último sin deshacer del paquete por `orden` (B5); el paquete tiene los mismos movimientos que justo después del cambio (`movimientosDespues`: si ella reservó, canceló o hubo otro movimiento, ya no, B6); el vencimiento sigue igual; ninguna clase en pie del paquete queda después del vencimiento de antes (B6); y la fila no se movió con el cambio (C7). Deshacer una devolución se escribe como `ajuste` («El estudio ajustó tus clases»), no como `devolucion`, para que la alumna no lea que le regresaron una clase junto a un −1 (C9).
+
+- [ ] **Step 1: Sumar la prueba que falla** (importar `deshacerCambio`, `DESHACER_MINUTOS`, `CAMBIO_DESPUES`, `FILA_MOVIDA`)
 
 ```ts
 describe('deshacer', () => {
-  it('deshace una devolución: el movimiento contrario, la fecha de antes y la marca; se puede volver a devolver', async () => {
+  it('deshace una devolución con el paquete vencido: los dos movimientos contrarios, como ajuste; la fecha de antes y la marca; se puede volver a devolver', async () => {
     const LUEGO = at('2027-01-05', '10:00');
     const gerencia = await makeEquipo(db, 'duena');
-    const antes = await balanceOf(db, pkg);
+    const antes = await balanceOf(db, pkg); // 11
     const { adjustmentId } = await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro', dias: 7 }, LUEGO);
+    expect(await balanceOf(db, pkg)).toBe(1);
     await deshacerCambio(db, gerencia, { studentId: ana, adjustmentId }, at('2027-01-05', '10:05'));
     expect(await balanceOf(db, pkg)).toBe(antes);
     const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, pkg));
     expect(p.expiresOn).toBe('2026-12-23');
     const [a] = await db.select().from(packageAdjustment).where(eq(packageAdjustment.id, adjustmentId));
     expect(a.undoneBy).toBe(gerencia.id);
-    expect(await db.select().from(creditMovement).where(eq(creditMovement.reason, 'devolucion'))).toHaveLength(2);
+    // C9: la devolución queda una sola; lo que la deshace es «ajuste».
+    expect(await db.select().from(creditMovement).where(eq(creditMovement.reason, 'devolucion'))).toHaveLength(1);
+    const deshechos = await db.select().from(creditMovement).where(and(eq(creditMovement.reason, 'ajuste'), eq(creditMovement.note, 'Se deshizo')));
+    expect(deshechos.map((m) => m.delta).sort((x, y) => x - y)).toEqual([-1, 11]);
     await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro', dias: 7 }, at('2027-01-05', '10:06'));
   });
-  it('no después de 15 minutos, no dos veces, no si ya usó la clase, no sin el permiso del cambio', async () => {
+  it('no después de 15 minutos, no dos veces, no sin el permiso del cambio; el último cambio se toma por orden, no por hora (B5)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');
     const { adjustmentId } = await devolverClase(db, recepcion, { studentId: ana, bookingId: perdida, motivo: 'otro' }, NOW);
     const tarde = new Date(NOW.getTime() + (DESHACER_MINUTOS + 1) * 60_000);
     await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId }, tarde)).rejects.toThrow('Ya pasó mucho tiempo para deshacerlo.');
     const gerencia = await makeEquipo(db, 'duena');
-    const aj = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 0, motivo: 'correccion' }, NOW);
-    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId: aj.adjustmentId }, NOW)).rejects.toThrow(SIN_PERMISO);
+    const UN_MINUTO = new Date(NOW.getTime() + 60_000);
+    const aj = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 5, motivo: 'correccion' }, UN_MINUTO);
+    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId: aj.adjustmentId }, UN_MINUTO)).rejects.toThrow(SIN_PERMISO);
+    await deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, UN_MINUTO);
+    await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, UN_MINUTO)).rejects.toThrow('Eso ya se deshizo.');
+    // La devolución vuelve a ser el último cambio sin deshacer, pero el paquete tuvo movimientos después.
+    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId }, UN_MINUTO)).rejects.toThrow(CAMBIO_DESPUES);
+  });
+  it('B5: dos cambios con la misma hora; se deshace el último aunque empaten', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro' }, NOW);
+    const aj = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 5, motivo: 'correccion' }, NOW);
     await deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, NOW);
-    await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, NOW)).rejects.toThrow('Eso ya se deshizo.');
-    // La devolución de arriba: ya usó la clase que se le regresó.
-    const c = await makeClass(db, studio, '2026-11-28', '08:00');
-    await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 1, motivo: 'correccion' }, NOW);
-    await book(db, SISTEMA, { studentId: ana, classId: c }, NOW);
-    await expect(deshacerCambio(db, recepcion, { studentId: ana, adjustmentId }, NOW)).rejects.toThrow('Su paquete cambió después: ya no se puede deshacer.');
+    expect(await balanceOf(db, pkg)).toBe(12);
+  });
+  it('B6, caso 1: se alargó solo la fecha y ella reservó entre la fecha de antes y la nueva: no se deshace', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    const T = at('2026-12-22', '10:00'); // su paquete vence el 23 dic
+    const aj = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, vence: '2027-01-06', motivo: 'salud_viaje' }, T);
+    const c = await makeClass(db, studio, '2026-12-26', '08:00'); // entre el vencimiento de antes y el nuevo
+    await book(db, alumna(ana), { studentId: ana, classId: c }, T);
+    await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, T)).rejects.toThrow(CAMBIO_DESPUES);
+    const [p] = await db.select().from(studentPackage).where(eq(studentPackage.id, pkg));
+    expect(p.expiresOn).toBe('2027-01-06');
+  });
+  it('B6, caso 2: devolvió con el paquete vencido y ella ya reservó con esa clase: no se deshace', async () => {
+    const LUEGO = at('2027-01-05', '10:00');
+    const gerencia = await makeEquipo(db, 'duena');
+    const { adjustmentId } = await devolverClase(db, gerencia, { studentId: ana, bookingId: perdida, motivo: 'otro', dias: 15 }, LUEGO);
+    const c = await makeClass(db, studio, '2027-01-10', '08:00');
+    await book(db, alumna(ana), { studentId: ana, classId: c }, LUEGO);
+    await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId }, LUEGO)).rejects.toThrow(CAMBIO_DESPUES);
+    expect(await balanceOf(db, pkg)).toBe(0);
+  });
+  it('C7: si el cambio movió la fila, no se deshace', async () => {
+    const gerencia = await makeEquipo(db, 'duena');
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    const aj = await ajustarPaquete(db, gerencia, { studentId: ana, packageId: pkg, quedan: 0, motivo: 'correccion' }, NOW);
+    await expect(deshacerCambio(db, gerencia, { studentId: ana, adjustmentId: aj.adjustmentId }, NOW)).rejects.toThrow(FILA_MOVIDA);
   });
 });
 ```
+
+(Sumar `alumna` al import de `./helpers/booking`.)
 
 - [ ] **Step 2: Correrla y ver que falla**
 
 Run: `P test tests/equipo-saldo.test.ts`
 Expected: FAIL.
 
-- [ ] **Step 3: `deshacerCambio`** (en `saldo.ts`; importar `desc` de drizzle si hace falta)
+- [ ] **Step 3: `deshacerCambio`** (en `saldo.ts`; los imports de `desc`, `inArray`, `classSession`, `HOLDING`, `balanceOf` y `dayMonth` ya están desde las tareas 7 y 8; si alguno falta, sumarlo a su import, no «si hace falta»)
 
 ```ts
-/** Cuánto dura «Deshacer» (decisión 7). */
+/** Cuánto dura «Deshacer» (decisión 7; decidido por el usuario el 2026-12-07, pregunta 4). */
 export const DESHACER_MINUTOS = 15;
+export const CAMBIO_DESPUES = 'Su paquete cambió después (reservó, canceló o hubo otro cambio): ya no se puede deshacer.';
+export const FILA_MOVIDA = 'Ese cambio movió el paquete que esperaba en fila: ya no se puede deshacer.';
 
 /**
- * Deshace una devolución o un ajuste: escribe el movimiento contrario, regresa el vencimiento de antes y lo marca. Pide el
- * mismo permiso que el cambio (devolver con días: también el de paquete vencido). Solo si el paquete sigue como lo dejó: el
- * mismo vencimiento y le alcanzan las clases para regresarlas; y solo si es el último cambio del equipo a ese paquete.
+ * ¿Se puede deshacer este cambio? null si sí; si no, el porqué. Lo usan `deshacerCambio` y la ficha (tarea 12), para no
+ * ofrecer «Deshacer» cuando va a fallar. Sin relojes de por medio: el último por `orden`, el número de movimientos y las
+ * fechas.
+ */
+export async function porQueNoSeDeshace(
+  tx: Tx,
+  a: typeof packageAdjustment.$inferSelect,
+  pkg: { id: string; classes: number | null; expiresOn: string },
+  now: Date,
+): Promise<string | null> {
+  if (a.undoneAt) return 'Eso ya se deshizo.';
+  if (now.getTime() - a.createdAt.getTime() > DESHACER_MINUTOS * 60_000) return 'Ya pasó mucho tiempo para deshacerlo.';
+  if (a.filaMovida) return FILA_MOVIDA;
+  const [ultimo] = await tx
+    .select({ id: packageAdjustment.id })
+    .from(packageAdjustment)
+    .where(and(eq(packageAdjustment.packageId, a.packageId), isNull(packageAdjustment.undoneAt)))
+    .orderBy(desc(packageAdjustment.orden))
+    .limit(1);
+  if (ultimo?.id !== a.id || pkg.expiresOn !== a.expiresAfter) return CAMBIO_DESPUES;
+  if ((await movimientosDe(tx, pkg.id)) !== a.movimientosDespues) return CAMBIO_DESPUES;
+  if (a.expiresBefore < a.expiresAfter) {
+    const ultima = await ultimaClaseDe(tx, pkg.id);
+    if (ultima && ultima > a.expiresBefore) return `Tiene una clase el ${dayMonth(ultima)}, después del vencimiento de antes: ya no se puede deshacer.`;
+  }
+  if (pkg.classes !== null && (await balanceOf(tx, pkg.id)) - a.classesDelta + a.vencidasQuitadas < 0) return CAMBIO_DESPUES;
+  return null;
+}
+
+/**
+ * Deshace una devolución o un ajuste: escribe los movimientos contrarios (como `ajuste`, C9), regresa el vencimiento de
+ * antes y lo marca. Pide el mismo permiso que el cambio (devolver con días: también el de paquete vencido). Solo si nada
+ * cambió después (`porQueNoSeDeshace`).
  */
 export async function deshacerCambio(db: Db, e: Equipo, input: { studentId: string; adjustmentId: string }, now: Date) {
   if (!isStudentId(input.studentId)) throw new UserFacingError(NO_ALUMNA);
@@ -1735,22 +2342,12 @@ export async function deshacerCambio(db: Db, e: Equipo, input: { studentId: stri
     if (!a) throw new UserFacingError('No encontramos ese cambio.');
     const actor = puede(e, a.kind === 'ajustar' ? 'saldo.ajustar' : 'clases.devolver');
     if (a.kind === 'devolver' && a.expiresAfter !== a.expiresBefore) puede(e, 'clases.devolver_vencido');
-    if (a.undoneAt) throw new UserFacingError('Eso ya se deshizo.');
-    if (now.getTime() - a.createdAt.getTime() > DESHACER_MINUTOS * 60_000) throw new UserFacingError('Ya pasó mucho tiempo para deshacerlo.');
     const [pkg] = await tx.select().from(studentPackage).where(eq(studentPackage.id, a.packageId));
-    const [ultimo] = await tx
-      .select({ id: packageAdjustment.id })
-      .from(packageAdjustment)
-      .where(and(eq(packageAdjustment.packageId, a.packageId), isNull(packageAdjustment.undoneAt)))
-      .orderBy(desc(packageAdjustment.createdAt))
-      .limit(1);
-    const saldo = await balanceOf(tx, pkg.id);
-    if (pkg.expiresOn !== a.expiresAfter || ultimo?.id !== a.id || (pkg.classes !== null && saldo - a.classesDelta < 0)) {
-      throw new UserFacingError('Su paquete cambió después: ya no se puede deshacer.');
-    }
-    if (a.classesDelta !== 0) {
-      await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -a.classesDelta, reason: a.kind === 'devolver' ? 'devolucion' : 'ajuste', bookingId: a.bookingId ?? undefined, note: 'Se deshizo' });
-    }
+    const no = await porQueNoSeDeshace(tx, a, pkg, now);
+    if (no) throw new UserFacingError(no);
+    // C9: todo como «ajuste»: la alumna lee «El estudio ajustó tus clases», no que le regresaron una.
+    if (a.classesDelta !== 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -a.classesDelta, reason: 'ajuste', note: 'Se deshizo' });
+    if (a.vencidasQuitadas > 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: a.vencidasQuitadas, reason: 'ajuste', note: 'Se deshizo' });
     if (a.expiresBefore !== pkg.expiresOn) await tx.update(studentPackage).set({ expiresOn: a.expiresBefore }).where(eq(studentPackage.id, pkg.id));
     await tx.update(packageAdjustment).set({ undoneAt: now, undoneBy: e.id }).where(eq(packageAdjustment.id, a.id));
     await acomodarFila(tx, input.studentId, today);
@@ -1761,7 +2358,7 @@ export async function deshacerCambio(db: Db, e: Equipo, input: { studentId: stri
 }
 ```
 
-Nota: `createdAt` de `package_adjustment` se escribe con el `now` del servicio (no `defaultNow`), así la ventana de 15 minutos se mide con el mismo reloj que las pruebas. En la segunda prueba, «ya usó la clase» se detecta por «no es el último cambio» (hubo un ajuste después) o por el saldo; las dos dan el mismo texto. Si la prueba no llega a ese texto por el orden de los pasos, ajustar el caso para que la devolución sea lo último y el saldo quede en 0 con una reserva.
+Nota: `createdAt` de `package_adjustment` se escribe con el `now` del servicio (la columna no tiene default), así la ventana de 15 minutos se mide con el mismo reloj que las pruebas. Ninguna regla de «nada cambió» compara la hora de un movimiento con la de un cambio.
 
 - [ ] **Step 4: Correr las pruebas**
 
@@ -1898,15 +2495,16 @@ export async function guardarNotaAlumna(db: Db, e: Equipo, input: { studentId: s
   - En `armar`, después de leer las reservas (`reservas`), leer las notas de esas alumnas:
 
 ```ts
-  const ids = [...new Set(reservas.map((r) => r.s.id))];
+  // `armar` ya tiene un `const ids` (dia.ts:64), por eso este se llama `alumnasIds`.
+  const alumnasIds = [...new Set(reservas.map((r) => r.s.id))];
   const notas = new Map(
-    ids.length > 0
-      ? (await db.select({ id: studentNote.studentId, text: studentNote.text }).from(studentNote).where(inArray(studentNote.studentId, ids))).map((n) => [n.id, n.text])
+    alumnasIds.length > 0
+      ? (await db.select({ id: studentNote.studentId, text: studentNote.text }).from(studentNote).where(inArray(studentNote.studentId, alumnasIds))).map((n) => [n.id, n.text])
       : [],
   );
 ```
 
-  (si ya hay una variable `ids` con otro sentido en `armar`, llamarla `alumnasIds`), y en el objeto `reserva` sumar `notaAlumna: notas.get(r.s.id) ?? null,`. Importar `studentNote`.
+  y en el objeto `reserva` sumar `notaAlumna: notas.get(r.s.id) ?? null,`. Importar `studentNote`.
 
 - [ ] **Step 5: Correr las pruebas**
 
@@ -2157,7 +2755,7 @@ Revisar que `daysBetween(from, to)` da `to - from` en días (`sed -n 55,60p src/
 
 ```ts
 // src/lib/equipo/alumnas.ts
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, student } from '@/db/schema';
 import { saldoResumen } from '@/lib/alumna/saldo';
@@ -2172,6 +2770,8 @@ export type RenglonAlumna = {
   name: string;
   lastName: string;
   phone: string | null;
+  /** Su foto (la de Google, si entró así), o null: el renglón lleva su círculo (`c-av`, p2-linea.js:49) y sin foto va su inicial. */
+  image: string | null;
   sena: Sena | null;
   /** Cuántas le quedan hoy, o 'ilimitado'. */
   quedan: number | 'ilimitado';
@@ -2191,7 +2791,7 @@ export async function listaAlumnas(db: DbOrTx, e: Equipo, input: { filtro: Filtr
   puede(e, 'alumnas.ver');
   const hoy = studioDate(now);
   const todas = await db
-    .select({ id: student.id, name: student.name, lastName: student.lastName, email: student.email, phone: student.phone, createdAt: student.createdAt })
+    .select({ id: student.id, name: student.name, lastName: student.lastName, email: student.email, phone: student.phone, image: student.image, createdAt: student.createdAt })
     .from(student)
     .where(eq(student.active, true))
     .orderBy(asc(student.name), asc(student.lastName), asc(student.id));
@@ -2220,7 +2820,7 @@ export async function listaAlumnas(db: DbOrTx, e: Equipo, input: { filtro: Filtr
     if (input.filtro !== 'todas' && !en.includes(input.filtro)) continue;
     const saldo = saldoResumen(pkgs, hoy);
     alumnas.push({
-      id: s.id, name: s.name, lastName: s.lastName, phone: s.phone,
+      id: s.id, name: s.name, lastName: s.lastName, phone: s.phone, image: s.image,
       sena: senaDe(pkgs, hoy, alta),
       quedan: saldo.kind === 'ilimitado' ? 'ilimitado' : saldo.kind === 'clases' ? saldo.quedan : 0,
       de: saldo.kind === 'clases' ? saldo.de : null,
@@ -2231,6 +2831,8 @@ export async function listaAlumnas(db: DbOrTx, e: Equipo, input: { filtro: Filtr
   return { cuentas, alumnas };
 }
 ```
+
+El botón «Alumna nueva» no sale de la lista: sale de los permisos de la sesión (`alumnas.alta` en `Equipo.permissions`), que la página ya tiene, igual que en el bloque 1.
 
 Si `selectDistinctOn` no está en esta versión de Drizzle (`grep -rn "selectDistinctOn" node_modules/drizzle-orm/pg-core/db.d.ts`), traer todas las reservas en pie futuras ordenadas y quedarse con la primera de cada alumna en JS.
 
@@ -2300,10 +2902,24 @@ describe('la ficha', () => {
     const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
     expect(f.paquete).toMatchObject({ name: '12 clases', classes: 12, quedan: 9, vencido: false });
     expect(f.paquete!.circulos.map((c) => c.estado)).toEqual(['tomada', 'perdida', 'reservada', ...Array(9).fill('queda')]);
-    expect(f.paquete!.circulos[1]).toEqual({ estado: 'perdida', bookingId: perdida });
+    // C15: el círculo de la perdida trae su `puedeDevolver`, aunque la clase quede fuera de las 20 pasadas.
+    expect(f.paquete!.circulos[1]).toEqual({ estado: 'perdida', bookingId: perdida, puedeDevolver: true });
     expect(f.clases.proximas.map((c) => c.bookingId)).toEqual([reservada]);
     expect(f.clases.pasadas.map((c) => [c.bookingId, c.puedeDevolver])).toEqual([[perdida, true], [tomada, false]]);
     expect(f.clases.proximas[0].puedeCambiar).toBe(true);
+  });
+  it('C14: con menos de las horas de cancelar, ya no ofrece «Cambiarla»', async () => {
+    const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, at('2026-11-28', '04:00')); // 4 horas antes; la regla pide 6
+    expect(f.clases.proximas[0].puedeCambiar).toBe(false);
+  });
+  it('C15: vencido, sin círculos «queda» y quedan 0; Ilimitado, quedan null y sin círculos', async () => {
+    const v = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, at('2027-01-05', '10:00'));
+    expect(v.paquete).toMatchObject({ vencido: true, quedan: 0 });
+    expect(v.paquete!.circulos.some((c) => c.estado === 'queda')).toBe(false);
+    const bea = await makeStudent(db, 'Bea');
+    await grantPackage(db, SISTEMA, { studentId: bea, typeKey: 'ilimitado' }, DIO);
+    const i = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), bea, NOW);
+    expect(i.paquete).toMatchObject({ classes: null, quedan: null, circulos: [] });
   });
   it('Recepción: puede vender, devolver y la nota; no ajustar ni cortesía; sin salud', async () => {
     const f = await fichaAlumna(db, await makeEquipo(db, 'recepcion'), ana, NOW);
@@ -2339,12 +2955,14 @@ Expected: FAIL.
 
 ```ts
 // src/lib/equipo/ficha.ts
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, packageAdjustment, packageType, student, studentNote, studentPackage, teamMember, user } from '@/db/schema';
 import { saldoResumen, type Saldo } from '@/lib/alumna/saldo';
 import { shownName } from '@/lib/audit';
 import { loadPackages } from '@/lib/booking/core';
+import { cancelKind, movidaDespues } from '@/lib/booking/decide';
+import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate, studioTime } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { isStudentId } from '@/lib/validation';
@@ -2353,7 +2971,11 @@ import { NO_ALUMNA } from './alumna-datos';
 import { saludDe, type SaludParaEquipo } from './dia';
 import { senaDe, type Sena } from './senas';
 
-export type Circulo = { estado: 'tomada' | 'reservada' | 'perdida'; bookingId: string } | { estado: 'queda' };
+export type Circulo =
+  | { estado: 'tomada' | 'reservada'; bookingId: string }
+  /** La perdida se toca para devolverla: trae aquí si se puede, aunque la clase no esté entre las pasadas que se leen. */
+  | { estado: 'perdida'; bookingId: string; puedeDevolver: boolean }
+  | { estado: 'queda' };
 export type ClaseFicha = {
   bookingId: string; classId: string; localDate: string; time: string; coach: string;
   status: 'reservada' | 'tomada' | 'falta' | 'cancelada_tarde'; devuelta: boolean; puedeDevolver: boolean; puedeCambiar: boolean;
@@ -2362,8 +2984,11 @@ export type Ficha = {
   alumna: { id: string; name: string; lastName: string; email: string; phone: string | null; birthDate: string | null; memberSince: string | null; image: string | null };
   sena: Sena | null;
   saldo: Saldo;
-  /** El paquete que usa (o el último, si ya no tiene vigente: para devolver con el paquete vencido). Ilimitado: sin círculos. */
-  paquete: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; vencido: boolean; quedan: number; circulos: Circulo[] } | null;
+  /**
+   * El paquete que usa (o el último, si ya no tiene vigente: para devolver con el paquete vencido). Ilimitado: sin círculos
+   * y `quedan: null`. Vencido: sin círculos «queda» y `quedan: 0` (las que no usó ya no las puede tomar).
+   */
+  paquete: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string; vencido: boolean; quedan: number | null; circulos: Circulo[] } | null;
   enFila: { id: string; name: string; classes: number | null; startsOn: string; expiresOn: string }[];
   clases: { proximas: ClaseFicha[]; pasadas: ClaseFicha[] };
   /** Solo con «Ver lo de salud en todas las clases» (`salud.ver_todas`); si no, null. */
@@ -2385,6 +3010,7 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
   if (!s) throw new UserFacingError(NO_ALUMNA);
   const hoy = studioDate(now);
   const has = (k: Parameters<Equipo['permissions']['has']>[0]) => e.permissions.has(k);
+  const rules = await getBookingRules(db);
   const pkgs = await loadPackages(db, studentId);
   const nombres = new Map((await db.select({ id: studentPackage.id, name: studentPackage.name }).from(studentPackage).where(eq(studentPackage.studentId, studentId))).map((p) => [p.id, p.name]));
   // El que usa: el vigente con algo que tomar que vence primero y ya empezó; si no hay, el último que empezó.
@@ -2406,33 +3032,41 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
       .map((x) => x.id),
   );
   const perdida = (st: string) => st === 'falta' || st === 'cancelada_tarde';
-  const aClase = (r: (typeof reservas)[number]): ClaseFicha => {
-    const pkg = pkgs.find((p) => p.id === r.b.packageId);
-    const devuelta = devueltas.has(r.b.id);
-    return {
-      bookingId: r.b.id, classId: r.c.id, localDate: r.c.localDate, time: studioTime(r.c.startsAt), coach: r.coach,
-      status: r.b.status as ClaseFicha['status'], devuelta,
-      puedeDevolver: has('clases.devolver') && perdida(r.b.status) && !devuelta && pkg?.classes !== null,
-      puedeCambiar: has('reservas.alumnas') && r.b.status === 'reservada' && r.c.status === 'programada' && now.getTime() < r.c.startsAt.getTime(),
-    };
-  };
+  const puedeDevolverla = (r: (typeof reservas)[number]) =>
+    has('clases.devolver') && perdida(r.b.status) && !devueltas.has(r.b.id) && pkgs.find((p) => p.id === r.b.packageId)?.classes !== null;
+  const aClase = (r: (typeof reservas)[number]): ClaseFicha => ({
+    bookingId: r.b.id, classId: r.c.id, localDate: r.c.localDate, time: studioTime(r.c.startsAt), coach: r.coach,
+    status: r.b.status as ClaseFicha['status'], devuelta: devueltas.has(r.b.id),
+    puedeDevolver: puedeDevolverla(r),
+    // C14: la misma regla de horas que `moveBooking` (move.ts:75): si la rechazaría, la ficha no la ofrece.
+    puedeCambiar:
+      has('reservas.alumnas') && r.b.status === 'reservada' && r.c.status === 'programada' &&
+      cancelKind(r.c.startsAt, now, rules, movidaDespues(r.c, r.b)) === 'a_tiempo',
+  });
   const proximas = reservas.filter((r) => r.b.status === 'reservada' && !termino(r.c, now)).map(aClase);
   const pasadas = reservas.filter((r) => !(r.b.status === 'reservada' && !termino(r.c, now))).reverse().slice(0, PASADAS_MAX).map(aClase);
 
   let paquete: Ficha['paquete'] = null;
   if (enUso) {
     const suyas = reservas.filter((r) => r.b.packageId === enUso.id);
+    const vencido = enUso.expiresOn < hoy;
+    // C15: vencido, las que no usó ya no «le quedan»; el Ilimitado guarda 0 en sus movimientos (core.ts:298): no cuenta clases.
+    const quedan = enUso.classes === null ? null : vencido ? 0 : Math.max(enUso.balance, 0);
     const circulos: Circulo[] =
       enUso.classes === null
         ? []
         : [
             ...suyas.filter((r) => r.b.status === 'tomada' || (perdida(r.b.status) && !devueltas.has(r.b.id)) || r.b.status === 'reservada')
-              .map((r): Circulo => ({ estado: r.b.status === 'tomada' ? 'tomada' : r.b.status === 'reservada' ? 'reservada' : 'perdida', bookingId: r.b.id })),
-            ...Array.from({ length: Math.max(enUso.balance, 0) }, (): Circulo => ({ estado: 'queda' })),
+              .map((r): Circulo =>
+                r.b.status === 'tomada' || r.b.status === 'reservada'
+                  ? { estado: r.b.status === 'tomada' ? 'tomada' : 'reservada', bookingId: r.b.id }
+                  : { estado: 'perdida', bookingId: r.b.id, puedeDevolver: puedeDevolverla(r) },
+              ),
+            ...Array.from({ length: quedan ?? 0 }, (): Circulo => ({ estado: 'queda' })),
           ];
     paquete = {
       id: enUso.id, name: nombres.get(enUso.id)!, classes: enUso.classes, startsOn: enUso.startsOn, expiresOn: enUso.expiresOn,
-      vencido: enUso.expiresOn < hoy, quedan: Math.max(enUso.balance, 0), circulos,
+      vencido, quedan, circulos,
     };
   }
   const enFila = pkgs.filter((p) => p.startsOn > hoy).sort((a, b) => a.startsOn.localeCompare(b.startsOn))
@@ -2470,7 +3104,9 @@ export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now:
 }
 ```
 
-`saludDe(db, ids)` es la lectura que ya respeta el permiso de la alumna (lesión y embarazo solo con su permiso; el contacto de emergencia sí). Si su firma pide otra cosa (revisarla en `dia.ts:164`), llamarla como pida. **`desc` no se usa: quitarlo si lint lo marca.**
+`saludDe(db, ids)` es la lectura que ya respeta el permiso de la alumna (lesión y embarazo solo con su permiso; el contacto de emergencia sí). Si su firma pide otra cosa (revisarla en `dia.ts:164`), llamarla como pida.
+
+«Deshacer» no está en la ficha: sale en el aviso «Listo» justo después de devolver o ajustar, y solo si la respuesta de esa acción trae `puedeDeshacer: true` (tareas 7 y 8: es `false` cuando el cambio movió la fila, C7; el servicio también lo rechaza, tarea 9).
 
 - [ ] **Step 5: Correr las pruebas**
 
@@ -2497,46 +3133,52 @@ git commit -m "Panel: la ficha de una alumna con su paquete en círculos, sus cl
 
 ```ts
 // tests/equipo-historial.test.ts
+import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, student } from '@/db/schema';
+import { booking, creditMovement } from '@/db/schema';
 import { book } from '@/lib/booking/book';
-import { grantPackage } from '@/lib/booking/packages';
 import { historialAlumna } from '@/lib/equipo/historial';
-import { reservarPorAlumna } from '@/lib/equipo/reservas';
+import { cambiarPorAlumna, cuando, reservarPorAlumna } from '@/lib/equipo/reservas';
 import { deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
 import { venderPaquete } from '@/lib/equipo/ventas';
+import { syncCatalog } from '@/lib/permissions/service';
 import { createTestDb, makeMember } from './helpers/db';
-import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 import { comoEquipo } from '@/lib/equipo/acceso';
 import { DEFAULT_ROLE_TEMPLATES } from '@/lib/permissions/catalog';
-import { cuando } from '@/lib/equipo/reservas';
 import { addDays, studioDate, studioInstant } from '@/lib/booking/time';
 
 let db: Db;
 let studio: Studio;
 let ana: string;
 const NOW = at('2026-11-23', '10:00');
+/** Todo en efectivo, por el precio de lista. */
+const efectivo = (cents: number) => ({ cortesia: false as const, precioVisto: cents, pagos: [{ method: 'efectivo' as const, amountCents: cents }] });
 beforeEach(async () => {
   db = await createTestDb();
+  // `makeMember` reparte permisos: el catálogo tiene que estar (llave foránea a `permission`, B7).
+  await syncCatalog(db);
   studio = await makeStudio(db);
   ana = await makeStudent(db, 'Ana');
 });
 
 describe('lo que ha pasado', () => {
-  it('cada cosa con quién la hizo, del más nuevo al más viejo', async () => {
+  it('cada cosa con quién la hizo, del más nuevo al más viejo; cambiar de clase, en un solo renglón', async () => {
     // Reloj real: los movimientos se fechan con la hora de la base y los cambios del equipo con el `now` del servicio.
     const ahora = () => new Date();
     const dia = (n: number) => addDays(studioDate(new Date()), n);
     const m = await makeMember(db, { name: 'Ximena', role: 'recepcion', permissions: [...DEFAULT_ROLE_TEMPLATES.recepcion] });
     const ximena = await comoEquipo(db, { ...m, role: 'recepcion' });
-    await venderPaquete(db, ximena, { studentId: ana, typeKey: '12', pago: { forma: 'efectivo', precioVisto: 210000 } }, ahora());
+    await venderPaquete(db, ximena, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, ahora());
     const c1 = await makeClass(db, studio, dia(2), '08:00');
     const c2 = await makeClass(db, studio, dia(3), '08:00');
+    const c3 = await makeClass(db, studio, dia(4), '08:00');
     const b1 = (await book(db, alumna(ana), { studentId: ana, classId: c1 }, ahora())).bookingId;
-    await reservarPorAlumna(db, ximena, { studentId: ana, classId: c2 }, ahora());
+    const b2 = (await reservarPorAlumna(db, ximena, { studentId: ana, classId: c2 }, ahora())).bookingId;
+    await cambiarPorAlumna(db, ximena, { studentId: ana, bookingId: b2, toClassId: c3 }, ahora());
     await db.update(booking).set({ status: 'falta' }).where(eq(booking.id, b1));
     const d = await devolverClase(db, ximena, { studentId: ana, bookingId: b1, motivo: 'se_enfermo' }, ahora());
     await deshacerCambio(db, ximena, { studentId: ana, adjustmentId: d.adjustmentId }, ahora());
@@ -2545,21 +3187,41 @@ describe('lo que ha pasado', () => {
     expect(h.map((r) => r.texto)).toEqual([
       'Ximena deshizo: le regresó una clase',
       'Ximena le regresó una clase · Se enfermó',
+      `Ximena la cambió de la clase del ${etiqueta(3)} a la del ${etiqueta(4)}`,
       `Ximena le reservó la clase del ${etiqueta(3)}`,
       `Reservó la clase del ${etiqueta(2)}`,
       'Ximena le vendió 12 clases · $2,100 en efectivo',
     ]);
   });
-  it('lo que hizo Soporte sale como «El estudio»; sin «Ver las alumnas» no se lee', async () => {
+  it('acomodar la fila por una pausa (+1 «pausa» y −1 «reserva» en la misma reserva) no inventa un «le reservó» (C11)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, NOW);
+    const c = await makeClass(db, studio, '2026-11-25', '08:00');
+    const r = await book(db, alumna(ana), { studentId: ana, classId: c }, NOW);
+    // Lo que escribe fila.ts:186-187, con la misma hora (misma transacción).
+    const t = at('2026-11-24', '09:00');
+    await db.insert(creditMovement).values([
+      { packageId: r.packageId, studentId: ana, delta: 1, reason: 'pausa', bookingId: r.bookingId, actorKind: 'sistema', createdAt: t },
+      { packageId: r.packageId, studentId: ana, delta: -1, reason: 'reserva', bookingId: r.bookingId, actorKind: 'sistema', createdAt: t },
+    ]);
+    const textos = (await historialAlumna(db, recepcion, ana, NOW)).map((x) => x.texto);
+    expect(textos.filter((x) => x.startsWith('Reservó'))).toHaveLength(1);
+    expect(textos).toContain('Su pausa le regresó una clase');
+  });
+  it('lo que hizo Soporte sale como «El estudio»; un pago mixto dice cuánto con cada forma; sin «Ver las alumnas» no se lee; dada de baja, no se encuentra', async () => {
     const soporte = await comoEquipo(db, { ...(await makeMember(db, { name: 'Dev', role: 'duena', support: true, permissions: [...DEFAULT_ROLE_TEMPLATES.duena] })), role: 'duena' });
-    await venderPaquete(db, soporte, { studentId: ana, typeKey: '3', pago: { forma: 'tarjeta', precioVisto: 60000 } }, NOW);
-    expect((await historialAlumna(db, soporte, ana, NOW))[0].texto).toBe('El estudio le vendió 3 clases · $600 con tarjeta');
+    const pago = { cortesia: false as const, precioVisto: 60000, pagos: [{ method: 'tarjeta' as const, amountCents: 40000 }, { method: 'transferencia' as const, amountCents: 20000 }] };
+    await venderPaquete(db, soporte, { studentId: ana, ventaId: randomUUID(), typeKey: '3', pago }, NOW);
+    expect((await historialAlumna(db, soporte, ana, NOW))[0].texto).toBe('El estudio le vendió 3 clases · $600: $400 con tarjeta y $200 por transferencia');
     await expect(historialAlumna(db, await makeEquipo(db, 'coach'), ana, NOW)).rejects.toThrow();
+    const { student } = await import('@/db/schema');
+    await db.update(student).set({ active: false }).where(eq(student.id, ana));
+    await expect(historialAlumna(db, soporte, ana, NOW)).rejects.toThrow('No encontramos a esa alumna.');
   });
 });
 ```
 
-(`makeMember` acepta `name` y `support`: revisarlo en `tests/helpers/db.ts`. Si dos renglones caen en el mismo milisegundo y el orden sale al revés, desempatar en `historialAlumna` por el orden en que se armó `out`.)
+(`makeMember` acepta `name` y `support`: revisarlo en `tests/helpers/db.ts`.)
 
 - [ ] **Step 2: Correrla y ver que falla**
 
@@ -2570,11 +3232,10 @@ Expected: FAIL.
 
 ```ts
 // src/lib/equipo/historial.ts
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
-import { auditLog, booking, classSession, creditMovement, packageAdjustment, packageSale, studentPackage, user } from '@/db/schema';
-import { formatMXN } from '@/lib/alumna/precios';
+import { auditLog, booking, classSession, creditMovement, packageAdjustment, packageSale, packageSalePayment, student, studentPackage, user } from '@/db/schema';
 import { shownName } from '@/lib/audit';
 import { dayMonth } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
@@ -2583,7 +3244,7 @@ import { puede, type Equipo } from './acceso';
 import { NO_ALUMNA } from './alumna-datos';
 import { cuando } from './reservas';
 import { MOTIVO_TEXTO } from './saldo';
-import { FORMA_TEXTO, loQueSeLleva } from './ventas';
+import { comoPago, loQueSeLleva } from './ventas';
 
 export type RenglonHistorial = { id: string; at: Date; texto: string };
 
@@ -2592,50 +3253,96 @@ export const HISTORIAL_MAX = 60;
 
 /**
  * «Lo que ha pasado» en la ficha (D-36; «Ximena le vendió 12 clases · $2,100 en efectivo»): sus movimientos de clases,
- * cada venta con cuánto y cómo, cada devolución o ajuste con su motivo (y si se deshizo) y su alta por el equipo, con quién
- * lo hizo. Lo de Soporte sale como «El estudio» (`shownName`). Los movimientos de devolver y ajustar salen de
- * `package_adjustment` (con su motivo), no de `credit_movement`. Con «Ver las alumnas».
+ * cada venta con cuánto y cómo (una o varias formas), cada devolución o ajuste con su motivo (y si se deshizo) y su alta por
+ * el equipo, con quién lo hizo. Lo de Soporte y lo del sistema salen como «El estudio» (`shownName`). Los movimientos de
+ * devolver y ajustar salen de `package_adjustment` (con su motivo), no de `credit_movement`. Solo alumnas activas, como la
+ * ficha. Con «Ver las alumnas».
  */
 export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, _now: Date): Promise<RenglonHistorial[]> {
   puede(e, 'alumnas.ver');
   if (!isStudentId(studentId)) throw new UserFacingError(NO_ALUMNA);
+  const [s] = await db.select({ id: student.id }).from(student).where(and(eq(student.id, studentId), eq(student.active, true)));
+  if (!s) throw new UserFacingError(NO_ALUMNA);
   const quien = (n: string | null) => n ?? 'El estudio';
-  const out: RenglonHistorial[] = [];
+  // `k` desempata los renglones con la misma hora (dentro de una transacción la base da la misma a todo): el que se
+  // armó después va arriba. Los de cada fuente se leen en orden (`createdAt` y luego `orden`).
+  const out: (RenglonHistorial & { k: number })[] = [];
+  let k = 0;
+
+  const pagos = new Map<string, { method: 'efectivo' | 'tarjeta' | 'transferencia'; amountCents: number }[]>();
+  for (const p of await db
+    .select({ saleId: packageSalePayment.saleId, method: packageSalePayment.method, amountCents: packageSalePayment.amountCents })
+    .from(packageSalePayment)
+    .innerJoin(packageSale, eq(packageSale.id, packageSalePayment.saleId))
+    .where(eq(packageSale.studentId, studentId))
+    .orderBy(asc(packageSalePayment.method))) {
+    pagos.set(p.saleId, [...(pagos.get(p.saleId) ?? []), { method: p.method, amountCents: p.amountCents }]);
+  }
 
   const movs = await db
-    .select({ m: creditMovement, c: classSession, pkgName: studentPackage.name, pkgClasses: studentPackage.classes, por: shownName, venta: packageSale })
+    .select({ m: creditMovement, c: classSession, bCreated: booking.createdAt, pkgName: studentPackage.name, pkgClasses: studentPackage.classes, por: shownName, venta: packageSale })
     .from(creditMovement)
     .innerJoin(studentPackage, eq(studentPackage.id, creditMovement.packageId))
     .leftJoin(booking, eq(booking.id, creditMovement.bookingId))
     .leftJoin(classSession, eq(classSession.id, booking.classId))
     .leftJoin(user, eq(user.id, creditMovement.actorId))
     .leftJoin(packageSale, and(eq(packageSale.packageId, creditMovement.packageId), eq(creditMovement.reason, 'alta')))
-    .where(and(eq(creditMovement.studentId, studentId), inArray(creditMovement.reason, ['alta', 'reserva', 'cambio', 'cancelacion', 'cancelacion_tarde', 'clase_cancelada', 'pausa'])));
+    .where(and(eq(creditMovement.studentId, studentId), inArray(creditMovement.reason, ['alta', 'reserva', 'cambio', 'cancelacion', 'cancelacion_tarde', 'clase_cancelada', 'pausa'])))
+    .orderBy(asc(creditMovement.createdAt));
+
+  // C11: acomodar la fila por una pausa escribe «pausa» +1 y «reserva» −1 sobre la misma reserva, en la misma transacción
+  // (fila.ts:186-187): ese «reserva» no lo hizo nadie y no sale.
+  const deUnaPausa = new Set(movs.filter((x) => x.m.reason === 'pausa').map((x) => `${x.m.bookingId}|${x.m.createdAt.getTime()}`));
+  // C11: cambiar de clase escribe dos «cambio» en la misma transacción (move.ts:89, la vieja; book.ts:66, la nueva), con la
+  // misma hora de la base: van juntos en un renglón. La vieja es la reserva más antigua del par.
+  const cambios = new Map<number, (typeof movs)[number][]>();
+  for (const x of movs.filter((x) => x.m.reason === 'cambio')) cambios.set(x.m.createdAt.getTime(), [...(cambios.get(x.m.createdAt.getTime()) ?? []), x]);
+
   for (const { m, c, pkgName, pkgClasses, por, venta } of movs) {
+    if (m.reason === 'reserva' && deUnaPausa.has(`${m.bookingId}|${m.createdAt.getTime()}`)) continue;
     const equipo = m.actorKind === 'equipo';
     const clase = c ? ` la clase del ${cuando(c)}` : ' una clase';
     const que = loQueSeLleva({ name: pkgName, classes: pkgClasses });
-    const texto = ((): string => {
-      switch (m.reason) {
-        case 'alta':
-          if (venta?.method === 'cortesia') return `${quien(por)} le dio ${que} de cortesía`;
-          if (venta) return `${quien(por)} le vendió ${que} · ${formatMXN(venta.priceCents)} ${FORMA_TEXTO[venta.method]}`;
-          return `Se le dio ${que}`;
-        case 'reserva':
-          return equipo ? `${quien(por)} le reservó${clase}` : `Reservó${clase}`;
-        case 'cambio':
-          return equipo ? `${quien(por)} la cambió a${clase}` : `Se cambió a${clase}`;
-        case 'cancelacion':
-          return equipo ? `${quien(por)} canceló a tiempo${clase}` : `Canceló a tiempo${clase}`;
-        case 'cancelacion_tarde':
-          return equipo ? `${quien(por)} canceló tarde${clase}` : `Canceló tarde${clase}`;
-        case 'clase_cancelada':
-          return `El estudio canceló${clase}`;
-        default:
-          return 'Su pausa le regresó una clase';
+    let texto: string | null;
+    switch (m.reason) {
+      case 'alta':
+        if (venta?.cortesia) texto = `${quien(por)} le dio ${que} de cortesía`;
+        else if (venta) texto = `${quien(por)} le vendió ${que} · ${comoPago(venta.totalCents, pagos.get(venta.id) ?? [])}`;
+        // Sin venta: lo dio el equipo sin cobro anotado (o el sistema): dice quién (menor 8).
+        else texto = `${equipo ? quien(por) : 'El estudio'} le dio ${que}`;
+        break;
+      case 'reserva':
+        texto = equipo ? `${quien(por)} le reservó${clase}` : `Reservó${clase}`;
+        break;
+      case 'cambio': {
+        const key = m.createdAt.getTime();
+        const par = cambios.get(key);
+        if (par?.length === 2) {
+          cambios.delete(key); // el otro del par ya no sale
+          const [vieja, nueva] = [...par].sort((x, y) => (x.bCreated?.getTime() ?? 0) - (y.bCreated?.getTime() ?? 0));
+          const de = vieja.c ? `la clase del ${cuando(vieja.c)}` : 'una clase';
+          const a = nueva.c ? `la del ${cuando(nueva.c)}` : 'otra';
+          texto = equipo ? `${quien(por)} la cambió de ${de} a ${a}` : `Se cambió de ${de} a ${a}`;
+        } else if (!par) {
+          texto = null; // ya salió con su par
+        } else {
+          texto = equipo ? `${quien(por)} la cambió a${clase}` : `Se cambió a${clase}`;
+        }
+        break;
       }
-    })();
-    out.push({ id: m.id, at: m.createdAt, texto });
+      case 'cancelacion':
+        texto = equipo ? `${quien(por)} canceló a tiempo${clase}` : `Canceló a tiempo${clase}`;
+        break;
+      case 'cancelacion_tarde':
+        texto = equipo ? `${quien(por)} canceló tarde${clase}` : `Canceló tarde${clase}`;
+        break;
+      case 'clase_cancelada':
+        texto = `El estudio canceló${clase}`;
+        break;
+      default:
+        texto = 'Su pausa le regresó una clase';
+    }
+    if (texto) out.push({ id: m.id, at: m.createdAt, texto, k: k++ });
   }
 
   const deshizo = alias(user, 'deshizo');
@@ -2644,7 +3351,8 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
     .from(packageAdjustment)
     .leftJoin(user, eq(user.id, packageAdjustment.createdBy))
     .leftJoin(deshizo, eq(deshizo.id, packageAdjustment.undoneBy))
-    .where(eq(packageAdjustment.studentId, studentId));
+    .where(eq(packageAdjustment.studentId, studentId))
+    .orderBy(asc(packageAdjustment.orden));
   for (const { a, por, porDeshacer, soporteDeshacer } of ajustes) {
     const lo =
       a.kind === 'devolver'
@@ -2652,8 +3360,8 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
         : [a.classesDelta !== 0 ? `ajustó sus clases (${a.classesDelta > 0 ? '+' : ''}${a.classesDelta})` : null, a.expiresAfter !== a.expiresBefore ? `movió su vencimiento al ${dayMonth(a.expiresAfter)}` : null]
             .filter(Boolean)
             .join(' y ');
-    out.push({ id: a.id, at: a.createdAt, texto: `${quien(por)} ${lo} · ${MOTIVO_TEXTO[a.reason]}` });
-    if (a.undoneAt) out.push({ id: `${a.id}-deshecho`, at: a.undoneAt, texto: `${quien(soporteDeshacer ? null : porDeshacer)} deshizo: ${lo}` });
+    out.push({ id: a.id, at: a.createdAt, texto: `${quien(por)} ${lo} · ${MOTIVO_TEXTO[a.reason]}`, k: k++ });
+    if (a.undoneAt) out.push({ id: `${a.id}-deshecho`, at: a.undoneAt, texto: `${quien(soporteDeshacer ? null : porDeshacer)} deshizo: ${lo}`, k: k++ });
   }
 
   const altas = await db
@@ -2661,15 +3369,19 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
     .where(and(eq(auditLog.entity, 'alumna'), eq(auditLog.entityId, studentId), eq(auditLog.action, 'alumna.alta')));
-  for (const a of altas) out.push({ id: a.id, at: a.at, texto: `${quien(a.por)} la dio de alta` });
+  for (const a of altas) out.push({ id: a.id, at: a.at, texto: `${quien(a.por)} la dio de alta`, k: k++ });
 
-  return out.sort((x, y) => y.at.getTime() - x.at.getTime()).slice(0, HISTORIAL_MAX);
+  return out
+    .sort((x, y) => y.at.getTime() - x.at.getTime() || y.k - x.k)
+    .slice(0, HISTORIAL_MAX)
+    .map(({ id, at, texto }) => ({ id, at, texto }));
 }
 ```
 
 Notas para quien programa:
-- En la misma transacción, `now()` es igual para todo: la venta y su alta llevan la misma hora, y el `sort` es estable; si la prueba de orden falla por empates, desempatar por el orden en que se armó `out`.
+- El renglón del cambio: el `Map` `cambios` se vacía al escribir el par, así sale una sola vez. Si el par trae dos paquetes distintos, el texto es el mismo (es de la clase, no del paquete).
 - `shownName` es la expresión de `audit.ts:8` sobre la tabla `user` (sin alias). Por eso «quién deshizo» se arma con el alias y su columna `support` a mano.
+- Empates de hora: `k` sigue el orden de lectura (movimientos por `createdAt`, cambios por `orden`), no la hora de otro reloj (menor 9).
 
 - [ ] **Step 4: Correr las pruebas**
 
@@ -2719,6 +3431,7 @@ vi.mock('@/lib/email', async (orig) => ({ ...(await orig<typeof import('@/lib/em
 
 const A = await import('@/app/panel/alumnas/actions');
 const BAD = { ok: false, message: 'Revisa los datos.' };
+const efectivo = (cents: number) => ({ cortesia: false, precioVisto: cents, pagos: [{ method: 'efectivo', amountCents: cents }] });
 let db: Db;
 let ana: string;
 beforeEach(async () => {
@@ -2736,14 +3449,24 @@ const entra = async (real: { id: string }, viewed?: { id: string }) => {
 };
 
 describe('acciones de Alumnas', () => {
-  it('alta: el error del correo repetido llega con su campo y su código; la ficha se busca por correo', async () => {
+  it('alta: el doble envío devuelve la misma; el correo repetido llega con su campo y su código; la ficha se busca por correo', async () => {
     await entra(await makeMember(db, { role: 'recepcion' }));
     const datos = { name: 'Lucía', lastName: 'Gómez', phone: '9982145530', email: 'lucia@correo.mx' };
-    const r = await A.darDeAltaAction({ datos });
+    const altaId = crypto.randomUUID();
+    const r = await A.darDeAltaAction({ altaId, datos });
     expect(r.ok).toBe(true);
-    expect(await A.darDeAltaAction({ datos })).toEqual({ ok: false, message: 'Ese correo ya es de otra alumna.', field: 'email', code: 'correo_existe' });
+    expect(await A.darDeAltaAction({ altaId, datos })).toEqual(r);
+    expect(await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos })).toEqual({ ok: false, message: 'Ese correo ya es de otra alumna.', field: 'email', code: 'correo_existe' });
     expect(await A.alumnaPorCorreoAction('LUCIA@correo.mx')).toMatchObject({ ok: true, data: { name: 'Lucía' } });
-    expect(await A.darDeAltaAction({ datos: { ...datos, phone: '12' } })).toMatchObject({ ok: false, field: 'datos.phone', message: 'Revisa el celular: le faltan o le sobran números.' });
+    expect(await A.darDeAltaAction({ altaId: crypto.randomUUID(), datos: { ...datos, phone: '12' } })).toMatchObject({ ok: false, field: 'datos.phone', message: 'Revisa el celular: le faltan o le sobran números.' });
+    expect(await A.darDeAltaAction({ datos })).toEqual(BAD); // sin `altaId`
+  });
+  it('llegó sin reserva: el celular mal escrito de una alumna nueva llega a su campo (C12)', async () => {
+    await entra(await makeMember(db, { role: 'recepcion' }));
+    const nueva = { tipo: 'nueva', datos: { name: 'Lucía', lastName: 'Gómez', phone: '12', email: 'lucia@correo.mx' } };
+    const r = await A.recibirAlumnaAction({ classId: crypto.randomUUID(), alumna: nueva, paquete: { ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) }, llegada: true });
+    expect(r).toMatchObject({ ok: false, field: 'alumna.datos.phone', message: 'Revisa el celular: le faltan o le sobran números.' });
+    expect(await A.recibirAlumnaAction({ classId: crypto.randomUUID(), alumna: { tipo: 'otra' }, llegada: true })).toEqual(BAD);
   });
   it('datos que no son de fiar: «Revisa los datos.»', async () => {
     await entra(await makeMember(db, { role: 'duena' }));
@@ -2752,7 +3475,13 @@ describe('acciones de Alumnas', () => {
     expect(await A.devolverClaseAction({ studentId: ana, bookingId: 'x', motivo: 'se_enfermo' })).toEqual(BAD);
     expect(await A.devolverClaseAction({ studentId: ana, bookingId: crypto.randomUUID(), motivo: 'porque' } as never)).toEqual(BAD);
     expect(await A.ajustarPaqueteAction({ studentId: ana, packageId: crypto.randomUUID(), quedan: 201, motivo: 'otro' })).toEqual(BAD);
-    expect(await A.venderPaqueteAction({ studentId: ana, typeKey: '12', pago: { forma: 'cheque', precioVisto: 1 } } as never)).toEqual(BAD);
+    const ventaId = crypto.randomUUID();
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId, typeKey: '12', pago: { cortesia: false, precioVisto: 1, pagos: [{ method: 'cheque', amountCents: 1 }] } })).toEqual(BAD);
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId, typeKey: '12', pago: { cortesia: false, precioVisto: 1, pagos: [] } })).toMatchObject({ ok: false, message: 'Elige cómo paga.' });
+    expect(
+      await A.venderPaqueteAction({ studentId: ana, ventaId, typeKey: '12', pago: { cortesia: false, precioVisto: 2, pagos: [{ method: 'efectivo', amountCents: 1 }, { method: 'efectivo', amountCents: 1 }] } }),
+    ).toMatchObject({ ok: false, message: 'Cada forma de pago va una sola vez.' });
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: 'x', typeKey: '12', pago: efectivo(210000) })).toEqual(BAD);
   });
   it('en «Ver como» no guarda; lo de salud en la ficha solo si la cuenta real lo puede ver', async () => {
     const gerencia = await makeMember(db, { role: 'duena' });
@@ -2769,7 +3498,12 @@ describe('acciones de Alumnas', () => {
     await entra(await makeMember(db, { role: 'recepcion' }));
     expect(await A.corregirDatosAction({ studentId: ana, lastName: 'Ruiz' })).toEqual({ ok: true, data: undefined });
     expect((await db.select().from(student).where(eq(student.id, ana)))[0].lastName).toBe('Ruiz');
-    expect(await A.venderPaqueteAction({ studentId: ana, typeKey: '12', pago: { forma: 'efectivo', precioVisto: 210000 } })).toMatchObject({ ok: true, data: { priceCents: 210000 } });
+    const venta = { studentId: ana, ventaId: crypto.randomUUID(), typeKey: '12', pago: efectivo(210000) };
+    const r = await A.venderPaqueteAction(venta);
+    expect(r).toMatchObject({ ok: true, data: { totalCents: 210000, pagos: [{ method: 'efectivo', amountCents: 210000 }] } });
+    expect(await A.venderPaqueteAction(venta)).toEqual(r); // doble clic: la misma venta
+    const mixto = { cortesia: false, precioVisto: 60000, pagos: [{ method: 'efectivo', amountCents: 10000 }, { method: 'transferencia', amountCents: 50000 }] };
+    expect(await A.venderPaqueteAction({ studentId: ana, ventaId: crypto.randomUUID(), typeKey: '3', pago: mixto })).toMatchObject({ ok: true, data: { totalCents: 60000 } });
   });
 });
 ```
@@ -2809,13 +3543,19 @@ import { darDeAltaConPaquete, paqueteSchema, venderPaquete } from '@/lib/equipo/
 
 const opcionalId = z.union([id, z.literal(''), z.null()]).optional().transform((v) => v || undefined);
 const listaSchema = z.object({ filtro: z.enum(FILTROS), q: texto.max(200).optional().default('') });
-const altaSchema = z.object({ datos: datosSchema, paquete: paqueteSchema.optional() });
+// `altaId` (uuid que genera la pantalla al abrir «Alumna nueva») hace que el doble envío sin paquete devuelva la misma alumna;
+// con paquete, eso lo hace el `ventaId` del paquete (C3).
+const altaSchema = z.object({ altaId: id, datos: datosSchema, paquete: paqueteSchema.optional() });
 const corregirSchema = z.object({ studentId: idAlumna }).and(datosCambioSchema);
 const venderSchema = z.object({ studentId: idAlumna }).and(paqueteSchema);
 const recibirSchema = z.object({
   classId: id,
   reformerId: opcionalId,
-  alumna: z.union([z.object({ studentId: idAlumna }), z.object({ nueva: datosSchema })]),
+  // C12: con `discriminatedUnion`, el error de un campo de la nueva llega con su ruta (`alumna.datos.phone`); con `union`,
+  // zod 4 da `invalid_union` en `['alumna']` y la pantalla no sabría qué marcar. Se traduce a la forma del servicio.
+  alumna: z
+    .discriminatedUnion('tipo', [z.object({ tipo: z.literal('existe'), studentId: idAlumna }), z.object({ tipo: z.literal('nueva'), datos: datosSchema })])
+    .transform((a) => (a.tipo === 'existe' ? { studentId: a.studentId } : { nueva: a.datos })),
   paquete: paqueteSchema.optional(),
   llegada: z.boolean(),
 });
@@ -2860,7 +3600,9 @@ export async function darDeAltaAction(input: unknown) {
   return refrescar(
     await runEquipoAction(async (e) => {
       const v = entrada(altaSchema, input);
-      return v.paquete ? darDeAltaConPaquete(db, e, { datos: v.datos, paquete: v.paquete }, new Date()) : darDeAlta(db, e, { datos: v.datos }, new Date());
+      return v.paquete
+        ? darDeAltaConPaquete(db, e, { datos: v.datos, paquete: v.paquete }, new Date())
+        : darDeAlta(db, e, { altaId: v.altaId, datos: v.datos }, new Date());
     }),
   );
 }
@@ -2888,7 +3630,7 @@ export async function guardarNotaAlumnaAction(input: { studentId: string; text: 
 }
 ```
 
-`entrada` devuelve el campo con su ruta (`datos.phone`): así la pantalla sabe qué campo marcar. Si zod 4 pone otra ruta en `z.object(…).and(…)`, ajustar la prueba a la que dé y anotarlo.
+`entrada` devuelve el campo con su ruta (`datos.phone`, `alumna.datos.phone`, `pago.pagos`): así la pantalla sabe qué campo marcar. Si zod 4 pone otra ruta en `z.object(…).and(…)`, ajustar la prueba a la que dé y anotarlo. La pantalla genera `altaId` y `ventaId` (`crypto.randomUUID()`) una vez al abrir el camino y los manda igual en cada intento.
 
 - [ ] **Step 4: Correr las pruebas**
 
@@ -2910,23 +3652,196 @@ git commit -m "Panel: acciones de servidor de Alumnas (lista, ficha, lo que ha p
 **Files:**
 - Create: `tests/pg/panel-alumnas.pg.test.ts`
 
-Con el mismo arranque que `tests/pg/panel.pg.test.ts` (`startRealPostgres`, `makeStudio`, `makeEquipo`, `overlapTools`, `holdStudent`, `holdClass`, `reason`): cada caso en los dos órdenes con `inOrder`/`overlap` como allá (leer `tests/pg/overlap.ts` para su forma exacta).
+Con el mismo arranque que `tests/pg/panel.pg.test.ts` (`startRealPostgres`, `makeStudio`, `makeEquipo`, `overlapTools`, `holdStudent`, `holdClass`, `reason`). Cada caso dice su `hold` (C13): la otra conexión toma ese candado, las operaciones se forman detrás y, con `inOrder`, Postgres las deja pasar en el orden del arreglo. Cada caso usa sus propios días y alumnas.
 
 - [ ] **Step 1: Escribir los casos**
 
-1. **Dos devoluciones de la misma clase a la vez** (`holdStudent`): una entra, la otra recibe «Esa clase ya se le devolvió.»; el saldo sube 1, no 2; nunca «Algo salió mal».
-2. **Dos altas con el mismo correo a la vez**: una entra; la otra, `CorreoExisteError` (`code: 'correo_existe'`); una sola fila en `student`.
-3. **«Llegó sin reserva» contra una alumna que reserva el último lugar** (`holdClass`), en los dos órdenes: o entra la llegada y la alumna recibe «lugar tomado» o «clase llena», o al revés; si la llegada pierde, **no queda ni la alumna nueva ni la venta**.
-4. **Devolver contra el reloj que cierra la clase** de una reserva `falta` de un paquete vencido: si el reloj va primero, igual; la fecha queda la de la devolución.
-5. **Deshacer contra reservar con la clase devuelta**, en los dos órdenes: o se deshace y la reserva sale «No le quedan clases» (`NoCreditError`), o se reserva y deshacer dice «Su paquete cambió después: ya no se puede deshacer.»; el saldo nunca queda en −1.
-6. **Vender contra ajustar** (dos paquetes de la misma alumna, `holdStudent`): ninguno se traba (`CONCURRENT_CHANGE` no sale) y la fila queda acomodada (el nuevo espera detrás del ajustado).
+```ts
+// tests/pg/panel-alumnas.pg.test.ts
+import { randomUUID } from 'node:crypto';
+import { and, eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Tx } from '@/db';
+import { booking, classSession, packageSale, student, studentPackage } from '@/db/schema';
+import { markAttendance } from '@/lib/booking/attendance';
+import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
+import { balanceOf } from '@/lib/booking/core';
+import { grantPackage } from '@/lib/booking/packages';
+import type { Equipo } from '@/lib/equipo/acceso';
+import { CorreoExisteError, darDeAlta, datosSchema } from '@/lib/equipo/alumna-datos';
+import { recibirAlumna } from '@/lib/equipo/llegada';
+import { CAMBIO_DESPUES, ajustarPaquete, deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
+import { venderPaquete } from '@/lib/equipo/ventas';
+import { CONCURRENT_CHANGE } from '@/lib/errors';
+import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
+import { makeEquipo } from '../helpers/equipo';
+import { invariantesReservas } from '../helpers/invariantes-reservas';
+import { startRealPostgres } from './helpers';
+import { holdClass, holdStudent, overlapTools, reason } from './overlap';
 
-Escribir cada uno con su código completo siguiendo el caso `'cerrar un día contra reservar una de sus clases, en los dos órdenes…'` de `tests/pg/panel.pg.test.ts:164` como molde.
+let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+let studio: Studio;
+let gerencia: Equipo;
+let recepcion: Equipo;
+const NOW = at('2026-11-23', '10:00');
+
+beforeAll(async () => {
+  ctx = await startRealPostgres();
+  studio = await makeStudio(ctx.db);
+  gerencia = await makeEquipo(ctx.db, 'duena');
+  recepcion = await makeEquipo(ctx.db, 'recepcion');
+});
+afterAll(async () => ctx?.stop());
+
+const { overlap } = overlapTools(() => ctx);
+const motivo = (r: PromiseSettledResult<unknown>) => (reason(r) as Error | null)?.message;
+const efectivo = (cents: number) => ({ cortesia: false as const, precioVisto: cents, pagos: [{ method: 'efectivo' as const, amountCents: cents }] });
+/** Las altas no tienen fila de alumna que bloquear todavía: se bloquea la tabla para que los dos `insert` se formen. */
+const holdStudentTable = (tx: Tx) => tx.execute(sql`lock table student in share row exclusive mode`);
+
+async function withPackage(name: string, typeKey = '12', now = NOW) {
+  const id = await makeStudent(ctx.db, name);
+  const pkg = await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey }, now);
+  return { id, pkg };
+}
+/** Una reserva suya que quedó como falta. */
+async function faltaEn(studentId: string, date: string, time: string) {
+  const cls = await makeClass(ctx.db, studio, date, time);
+  const b = (await book(ctx.db, alumna(studentId), { studentId, classId: cls }, NOW)).bookingId;
+  await ctx.db.update(booking).set({ status: 'falta' }).where(eq(booking.id, b));
+  return { cls, b };
+}
+
+describe('Alumnas del panel con Postgres real', () => {
+  it('1. dos devoluciones de la misma clase a la vez: una entra, la otra «Esa clase ya se le devolvió.»; el saldo sube 1', async () => {
+    const s = await withPackage('Devuelta dos veces');
+    const { cls, b } = await faltaEn(s.id, '2026-11-25', '08:00');
+    const antes = await balanceOf(ctx.db, s.pkg);
+    const devolver = () => devolverClase(ctx.newDb(), recepcion, { studentId: s.id, bookingId: b, motivo: 'se_enfermo' }, NOW);
+    const r = await overlap<unknown>(holdClass(cls), [devolver, devolver]);
+    expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(motivo(r.find((x) => x.status === 'rejected')!)).toBe('Esa clase ya se le devolvió.');
+    expect(await balanceOf(ctx.db, s.pkg)).toBe(antes + 1);
+  });
+
+  it('2. dos altas con el mismo correo a la vez: una entra, la otra «Ese correo ya es de otra alumna.»; una sola fila', async () => {
+    const datos = datosSchema.parse({ name: 'Doble', lastName: 'Alta', phone: '9982145531', email: 'doble.alta@correo.mx' });
+    const alta = () => darDeAlta(ctx.newDb(), recepcion, { altaId: randomUUID(), datos }, NOW);
+    const r = await overlap<unknown>(holdStudentTable, [alta, alta]);
+    expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const err = reason(r.find((x) => x.status === 'rejected')!);
+    expect(err).toBeInstanceOf(CorreoExisteError);
+    expect(err).toMatchObject({ code: 'correo_existe' });
+    expect(await ctx.db.select().from(student).where(eq(student.email, 'doble.alta@correo.mx'))).toHaveLength(1);
+  });
+
+  it('3. «Llegó sin reserva» contra una alumna que toma el último lugar, en los dos órdenes; si la llegada pierde, no queda nada', async () => {
+    for (const [primero, date, correo] of [
+      ['llegada', '2026-11-29', 'llega.primero@correo.mx'],
+      ['alumna', '2026-11-30', 'llega.despues@correo.mx'],
+    ] as const) {
+      const cls = await makeClass(ctx.db, studio, date, '08:00');
+      const llena = await fillClass(ctx.db, cls, NOW);
+      await cancelBooking(ctx.db, alumna(llena[0].studentId), { studentId: llena[0].studentId, bookingId: llena[0].bookingId, expected: 'a_tiempo' }, NOW);
+      const otra = await withPackage(`Último lugar ${primero}`);
+      const nueva = datosSchema.parse({ name: 'Llega', lastName: primero, phone: '9982145532', email: correo });
+      const llegar = () =>
+        recibirAlumna(ctx.newDb(), recepcion, { classId: cls, alumna: { nueva }, paquete: { ventaId: randomUUID(), typeKey: '12', pago: efectivo(210000) }, llegada: true }, at(date, '08:10'));
+      const reservar = () => book(ctx.newDb(), alumna(otra.id), { studentId: otra.id, classId: cls }, at(date, '07:00'));
+      const r = await overlap<unknown>(holdClass(cls), primero === 'llegada' ? [llegar, reservar] : [reservar, llegar], { inOrder: true });
+      expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'rejected']);
+      expect(motivo(r[1]), primero).toMatch(/llena|lugar/);
+      const [s] = await ctx.db.select().from(student).where(eq(student.email, correo));
+      if (primero === 'llegada') {
+        expect(s).toBeDefined();
+        expect(await ctx.db.select().from(packageSale).where(eq(packageSale.studentId, s.id))).toHaveLength(1);
+      } else {
+        expect(s, primero).toBeUndefined(); // ni la alumna nueva ni su venta
+      }
+    }
+  });
+
+  it('4. devolver contra corregir la lista de esa misma clase (C8), en los dos órdenes: nunca devuelta y tomada a la vez', async () => {
+    for (const [primero, date] of [
+      ['devolver', '2026-11-24'],
+      ['lista', '2026-11-26'],
+    ] as const) {
+      const s = await withPackage(`Lista ${primero}`);
+      const { cls, b } = await faltaEn(s.id, date, '08:00');
+      await ctx.db.update(classSession).set({ closedAt: at(date, '09:00') }).where(eq(classSession.id, cls));
+      const luego = at(date, '10:00');
+      const devolver = () => devolverClase(ctx.newDb(), recepcion, { studentId: s.id, bookingId: b, motivo: 'error_nuestro' }, luego);
+      const lista = () => markAttendance(ctx.newDb(), { kind: 'equipo', id: gerencia.id }, { bookingId: b, mark: 'llego' }, luego);
+      const r = await overlap<unknown>(holdClass(cls), primero === 'devolver' ? [devolver, lista] : [lista, devolver], { inOrder: true });
+      expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'rejected']);
+      const [bk] = await ctx.db.select().from(booking).where(eq(booking.id, b));
+      if (primero === 'devolver') {
+        expect(motivo(r[1])).toBe('Esa clase ya se le devolvió.');
+        expect(bk.status).toBe('falta');
+        expect(await balanceOf(ctx.db, s.pkg)).toBe(12);
+      } else {
+        expect(motivo(r[1])).toBe('Esa clase no se perdió: no hay nada que devolver.');
+        expect(bk.status).toBe('tomada');
+        expect(await balanceOf(ctx.db, s.pkg)).toBe(11);
+      }
+      expect(await invariantesReservas(ctx.db, s.id, luego), primero).toEqual([]);
+    }
+  });
+
+  it('5. deshacer una devolución contra reservar con esa clase, en los dos órdenes: el saldo nunca queda en −1', async () => {
+    for (const [primero, d1, d2] of [
+      ['deshacer', '2026-11-25', '2026-11-27'],
+      ['reservar', '2026-11-26', '2026-11-28'],
+    ] as const) {
+      const s = await withPackage(`Deshacer ${primero}`);
+      const { b } = await faltaEn(s.id, d1, '10:00');
+      await ajustarPaquete(ctx.db, gerencia, { studentId: s.id, packageId: s.pkg, quedan: 0, motivo: 'correccion' }, NOW);
+      const { adjustmentId } = await devolverClase(ctx.db, gerencia, { studentId: s.id, bookingId: b, motivo: 'otro' }, NOW);
+      expect(await balanceOf(ctx.db, s.pkg)).toBe(1);
+      const c2 = await makeClass(ctx.db, studio, d2, '10:00');
+      const deshacer = () => deshacerCambio(ctx.newDb(), gerencia, { studentId: s.id, adjustmentId }, NOW);
+      const reservar = () => book(ctx.newDb(), alumna(s.id), { studentId: s.id, classId: c2 }, NOW);
+      const r = await overlap<unknown>(holdStudent(s.id), primero === 'deshacer' ? [deshacer, reservar] : [reservar, deshacer], { inOrder: true });
+      expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'rejected']);
+      expect(motivo(r[1])).toBe(primero === 'deshacer' ? 'No te quedan clases para este día.' : CAMBIO_DESPUES);
+      expect(await balanceOf(ctx.db, s.pkg), primero).toBe(0);
+    }
+  });
+
+  it('6. vender contra ajustar a la misma alumna: ninguno se traba y el nuevo espera detrás del ajustado', async () => {
+    const s = await withPackage('Vender y ajustar');
+    const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId: s.id, ventaId: randomUUID(), typeKey: '3', pago: efectivo(60000) }, NOW);
+    const ajustar = () => ajustarPaquete(ctx.newDb(), gerencia, { studentId: s.id, packageId: s.pkg, quedan: 5, motivo: 'correccion' }, NOW);
+    const r = await overlap<unknown>(holdStudent(s.id), [vender, ajustar]);
+    expect(r.map((x) => motivo(x))).not.toContain(CONCURRENT_CHANGE);
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
+    const nuevo = (await ctx.db.select().from(studentPackage).where(and(eq(studentPackage.studentId, s.id)))).find((p) => p.id !== s.pkg)!;
+    expect(nuevo.followsId).toBe(s.pkg);
+    expect(await balanceOf(ctx.db, s.pkg)).toBe(5);
+    expect(await invariantesReservas(ctx.db, s.id, NOW)).toEqual([]);
+  });
+
+  it('7. la misma venta dos veces a la vez (mismo `ventaId`): las dos responden con la misma; un solo paquete y una sola venta (C3)', async () => {
+    const s = await withPackage('Doble clic');
+    const ventaId = randomUUID();
+    const vender = () => venderPaquete(ctx.newDb(), recepcion, { studentId: s.id, ventaId, typeKey: '3', pago: efectivo(60000) }, NOW);
+    const r = await overlap<{ packageId: string }>(holdStudent(s.id), [vender, vender]);
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled']);
+    const [x, y] = r as PromiseFulfilledResult<{ packageId: string }>[];
+    expect(y.value.packageId).toBe(x.value.packageId);
+    expect(await ctx.db.select().from(packageSale).where(eq(packageSale.studentId, s.id))).toHaveLength(1);
+    expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, s.id))).toHaveLength(2); // el de 12 y el vendido
+  });
+});
+```
+
+El caso 4 de la versión anterior («devolver contra el reloj que cierra la clase, con el paquete vencido») no puede pasar: una clase que el reloj cierra hoy no es de un paquete ya vencido. Lo que sí se encima es devolver contra corregir la lista de esa misma clase (C8), y ese es el caso 4.
 
 - [ ] **Step 2: Correrlos**
 
 Run: `P test:pg tests/pg/panel-alumnas.pg.test.ts`
-Expected: PASS. Si uno falla, `superpowers:systematic-debugging` antes de cambiar el servicio.
+Expected: PASS. Si uno falla, `superpowers:systematic-debugging` antes de cambiar el servicio. Si un `overlap` no llega a juntar sus esperas (`Las operaciones no llegaron a esperar el candado`), revisar que el `hold` sea el primer candado que toma cada operación.
 
 - [ ] **Step 3: Toda la batería de Postgres**
 
@@ -2937,7 +3852,7 @@ Expected: PASS.
 
 ```bash
 git add tests/pg/panel-alumnas.pg.test.ts
-git commit -m "Panel: Alumnas con Postgres real (devoluciones, altas y llegadas que se enciman, deshacer contra reservar)"
+git commit -m "Panel: Alumnas con Postgres real (devoluciones, altas, llegadas y ventas que se enciman, devolver contra la lista, deshacer contra reservar)"
 ```
 
 ---
@@ -2947,9 +3862,9 @@ git commit -m "Panel: Alumnas con Postgres real (devoluciones, altas y llegadas 
 **Files:**
 - Modify: `docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md` (reglas y sección 11)
 
-- [ ] **Step 1: La spec.** En la sección donde están las reglas del panel (buscar con `grep -n "panel" docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md | head`), sumar un apartado «Alumnas en el panel (2026-12-07)» con las decisiones 3 a 13 de este plan, una por renglón, en el formato de las de al lado.
+- [ ] **Step 1: La spec.** En la sección donde están las reglas del panel (buscar con `grep -n "panel" docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md | head`), sumar un apartado «Alumnas en el panel (2026-12-07)» con las decisiones 3 a 14 de este plan, una por renglón, en el formato de las de al lado (las que decidió el usuario el 2026-12-07 lo dicen así).
 
-En la **sección 11** (línea 605; la última línea hoy es la 701, antes de `## 12.`), sumar al final un bloque:
+En la **sección 11** («Dudas para las dueñas»), sumar al final, justo antes de `## 12.`, un bloque. Ubicar los dos encabezados con `grep -n "^## 11\.\|^## 12\." docs/superpowers/specs/2026-11-25-reservas-2a-alumna-design.md`, no por número de renglón (otras ramas la cambian):
 
 ```md
 Salieron del bloque 2 del panel (Alumnas, 2026-12-06) y de su servidor (2026-12-07); lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa:
@@ -2959,11 +3874,12 @@ Salieron del bloque 2 del panel (Alumnas, 2026-12-06) y de su servidor (2026-12-
 - **Ajustar:** ¿qué puede ajustar Gerencia y hasta cuánto? (decidido: las clases que le quedan, de 0 a 200, y el día en que vence).
 - **Nota de la alumna:** ¿la coach también la escribe? (dibujado: no; la ve en su clase).
 - **Cambiarla de clase:** ¿el equipo la puede cambiar sin costo con menos de 6 horas? (hoy: no, como a la alumna).
-- **Formas de pago en mostrador:** ¿efectivo, tarjeta en la terminal y transferencia, o hay otra?
+- **Formas de pago en mostrador:** ¿efectivo, tarjeta en la terminal y transferencia, o hay otra? (decidido por el usuario el 2026-12-07: se puede pagar una venta con varias a la vez).
 - **Cortesía:** ¿hay paquetes de cortesía y quién los da? (dibujado: solo Gerencia).
 - **Avisos a la alumna:** ¿le llega un aviso cuando el equipo le vende un paquete, le devuelve una clase o le ajusta el paquete? (decidido: no; lo ve en Tus movimientos).
-- **Deshacer una venta:** ¿quién puede anular una venta hecha por error y cómo se regresa el dinero? (decidido: va con Caja, 3c).
-- **Llegó sin reserva:** ¿hasta cuándo se puede recibir a alguien sin reserva? (decidido: hasta que termina la clase).
+- **Deshacer una venta:** ¿quién puede anular una venta hecha por error y cómo se regresa el dinero? (decidido por el usuario el 2026-12-07: en el 2 no se deshace; va con Caja, 3c).
+- **Llegó sin reserva:** ¿hasta cuándo se puede recibir a alguien sin reserva? (decidido por el usuario el 2026-12-07: hasta que termina la clase, solo en clases de hoy que el reloj no haya cerrado, y sin aviso a la alumna).
+- **Devolver con el paquete vencido:** ¿regresan también las clases que no usó? (decidido por el usuario el 2026-12-07: no; queda exactamente con la clase devuelta y los días que se le den).
 - **«Nuevas» y «Vencen pronto»:** ¿cuántos días cuentan? (decidido: 30 y 5).
 ```
 
@@ -2991,10 +3907,62 @@ git log --format=%B reservas-2..HEAD | grep -ci claude   # debe dar 0
 - **Llegó sin reserva:** tareas 3 (ventana y transacción) y 6.
 - **Devolver una clase:** tarea 7 (y con el paquete vencido); deshacer en la 9.
 - **Ajustar el saldo:** tarea 8; deshacer en la 9.
-- **Vender un paquete:** tarea 5; lo de Caja (recibo, corte, devolver dinero, deshacer una venta) queda para el 3c (decisión 6).
+- **Vender un paquete:** tarea 5, con una o varias formas de pago (decisión 14); lo de Caja (recibo, corte, devolver dinero, deshacer una venta) queda para el 3c (decisión 6).
 - **Nota por alumna:** tarea 10 (y en la lista de la clase).
 - **Corregir sus datos:** tarea 4 (con aviso al correo de antes).
 - **Permisos nuevos y su reparto en `scripts/release.ts`:** tarea 1.
 - **«Ya es alumna y no tiene clases» dentro de reservar por ella:** tarea 6 (`llegada: false`).
 - **Dudas para las dueñas:** tarea 16, sección 11 de la spec 2A.
-- **Migración:** solo la de la tarea 2, que pide el OK del usuario antes de programar.
+- **Migración:** solo la de la tarea 2 (cuatro tablas), que pide el OK del usuario antes de programar.
+
+## Cambios por la revisión del 2026-12-07
+
+Revisión: `luma\research\revisiones\plan-panel-alumnas-2026-12-07.md`. Respuestas del usuario a sus 8 preguntas (2026-12-07): 1 a (vender sin «Deshacer»), 2 a (celular obligatorio), 3 a (hasta que termina, hoy y no cerrada), 4 a (15 minutos, nada cambió después), 5 a (vencido: queda con esa clase), 6 **pagos mixtos desde ya** (tabla de pagos aparte), 7 a (sin avisos al recibirla), 8 a (en fila no se ajusta).
+
+**Bloquean:**
+- B1: la prueba del esquema llama `syncCatalog` antes de `makeMember` (tarea 2).
+- B2: las dos llamadas de las 7:58 usan `{ ...DEFAULT_BOOKING_RULES, cierraMinutos: 10 }` (tarea 3).
+- B3: `porQueNoSeAnota` (`espera.ts:130`) suma `'durationMinutes'` a su `Pick`; `espera.ts` va en los archivos de la tarea 3.
+- B4: con el paquete vencido, un `ajuste` de −saldo («Clases sin usar del paquete vencido») antes del +1, guardado en `vencidas_quitadas`; deshacer regresa los dos; prueba con saldo 1 (tareas 2, 7 y 9).
+- B5: `package_adjustment.orden` (identidad) y el «último cambio» por `orden desc`; prueba con el segundo cambio a NOW + 1 min y otra con la misma hora (tareas 2 y 9).
+- B6: `movimientos_despues` (cuántos movimientos tenía el paquete justo después) y rechazo si hay clases en pie después del vencimiento de antes; pruebas de los dos casos (tareas 2, 7, 8 y 9).
+- B7: `syncCatalog` en el `beforeEach` del historial (tarea 13).
+
+**Conviene arreglar:**
+- C1: la llegada rechaza una clase con `closedAt` («Esta clase ya terminó.»), con prueba (tareas 3 y 6).
+- C2: la venta, sus pagos, el alta (`createdAt`/`updatedAt`) y corregir datos (`updatedAt`) usan el `now` del servicio; las columnas de venta y ajuste no tienen default (tareas 2, 4 y 5).
+- C3: `ventaId` como `package_sale.id` en vender, alta con paquete y llegada (`unaSolaVez`); el alta sin paquete usa `altaId` (uuid sin guiones = id de la alumna), sin columna nueva en `student`; pruebas de doble envío (tareas 4, 5, 6, 14 y 15).
+- C4: `package_sale` y `package_sale_payment` solo de agregar (disparador), `list_price_cents`, `cortesia`, índices de `package_adjustment` por paquete (fecha y `orden`), CHECK de 1 a 280 en la nota (tarea 2).
+- C5: corregir el correo lo deja sin verificar y el servicio lo limpia (minúsculas, sin espacios); también al dar de alta (tarea 4).
+- C6: ajustar no deja el vencimiento antes de una clase en pie del paquete («Tiene una clase el … con ese paquete: no puede vencer antes.») (tarea 8).
+- C7: `fila_movida`; si el cambio movió la fila, `puedeDeshacer: false` y deshacer lo rechaza (tareas 2, 7, 8, 9 y 12).
+- C8: devolver bloquea la clase antes que a la alumna; corregir la lista no pasa a «tomada» una clase devuelta («Esa clase ya se le devolvió.»), con prueba y caso de Postgres (tareas 7 y 15).
+- C9: deshacer una devolución se escribe como `ajuste` (tarea 9).
+- C10: la invariante 3 suma devoluciones y ajustes, paso propio en la tarea 7; la 5 se filtra donde el equipo da días a propósito.
+- C11: cambiar de clase sale en un renglón («la cambió de X a Y») y se salta el `reserva` pegado a un `pausa`, con prueba (tarea 13).
+- C12: `recibirSchema.alumna` con `discriminatedUnion('tipo', …)` y prueba del campo `alumna.datos.phone` (tarea 14).
+- C13: cada caso de Postgres con su código y su `hold` (las altas, `lock table student`); suma el caso de la venta repetida (tarea 15).
+- C14: `puedeCambiar` usa `cancelKind` con la regla de horas (tarea 12).
+- C15: Ilimitado `quedan: null`; vencido sin círculos «queda» y `quedan: 0`; el círculo de la perdida trae su `puedeDevolver` (tarea 12).
+
+**Menores:**
+- 1: la prueba de entrar con código filtra por correo y sin `await import` de lo ya importado (tarea 4).
+- 2: «Ya tienes lugar…» ya lo traduce `paraEquipo` en `recibirAlumna`; se sumó la prueba (tarea 6).
+- 3: `venderEnTx` dice que bloquea a la alumna y que quien la use con una clase bloquea antes la clase (tarea 5).
+- 4: lo resuelve la pregunta 7 (`avisar: false`, tareas 3 y 6).
+- 5: solo nota en `recibirAlumna`: `settleDueOffers` antes de revisar el acceso, como en el bloque 1 (tarea 6).
+- 6: los imports de `saldo.ts` se dicen explícitos (tareas 7, 8 y 9).
+- 7: `alumnasIds` en `armar` (tarea 10).
+- 8: «Se le dio» pasa a «{quién} le dio» / «El estudio le dio» (dice quién) (tarea 13).
+- 9: desempate por orden de lectura (`k`, y los cambios por `orden`) (tarea 13).
+- 10: sin `sql` en `alumnas.ts`; sin `student` ni `SISTEMA` sin usar en la prueba del historial (tareas 11 y 13).
+- 11: `historialAlumna` pide alumna activa, como la ficha (tarea 13).
+- 12: el renglón del dibujo lleva el círculo de la alumna (`c-av`, `p2-linea.js:49`, con su inicial): se suma `image` para que la pantalla ponga su foto si la hay (tarea 11).
+- 13: nota: «Alumna nueva» sale de los permisos de la sesión (tarea 11).
+- 14: la sección 11 de la spec se ubica con grep (tarea 16).
+- 15: la prueba del reparto filtra por los ids creados (tarea 1).
+
+**Además:** la tarea 15 cambia su caso 4 (devolver contra el reloj con el paquete vencido no puede pasar) por devolver contra corregir la lista (C8); la sección 11 marca como decididas por el usuario las dudas de deshacer la venta, la llegada, el vencido y las formas de pago.
+
+
+**Respuestas del usuario a las dos dudas de la corrección (2026-12-07):** (1) el `altaId` repetido solo cuenta como el mismo envío si el correo coincide; si no, `ALTA_REPETIDA` y no se devuelve nada de la otra alumna (tarea 4, con su prueba). (2) Las clases sin usar del paquete vencido salen en «Tus movimientos» con un renglón propio: «Se cerraron las clases que no usaste · Tu paquete ya había vencido» (tarea 7, Step 5b, con su prueba; la nota vive en `src/lib/booking/notas.ts`).
