@@ -15,7 +15,7 @@ import { makeEquipo } from './helpers/equipo';
 const NOW = at('2026-11-23', '10:00');
 
 /** Al equipo no se le habla como a la alumna: ningún texto que le llegue dice «tu», «tus», «tienes» ni «te». */
-const A_LA_ALUMNA = /(tu|tus|tienes|te)/i;
+const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
 // Red general (como en `equipo-reservas.test.ts`): todo mensaje que sale de vender se revisa, salvo «No tienes permiso…».
 const mensajes: string[] = [];
 const red =
