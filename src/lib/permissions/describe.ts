@@ -23,6 +23,15 @@ const PHRASE: Record<PermissionKey, string> = {
   'clases.cancelar': 'cancelar una clase o cerrar un día',
   'clases.mover': 'mover una clase',
   'clases.coach': 'cambiar la coach de un día',
+  'alumnas.ver': 'ver las alumnas',
+  'alumnas.alta': 'dar de alta a una alumna',
+  'alumnas.datos': 'corregir los datos de una alumna',
+  'alumnas.nota': 'escribir la nota de una alumna',
+  'paquetes.vender': 'vender un paquete',
+  'paquetes.cortesia': 'dar un paquete de cortesía',
+  'clases.devolver': 'devolver una clase',
+  'clases.devolver_vencido': 'devolver con el paquete vencido',
+  'saldo.ajustar': 'ajustar clases y vigencia',
 };
 
 /** Lo mismo, corto, para la columna "Qué puede cambiar" de Usuarios. */
@@ -47,6 +56,15 @@ const SHORT: Record<PermissionKey, string> = {
   'clases.cancelar': 'cancelar clases',
   'clases.mover': 'mover clases',
   'clases.coach': 'cambiar la coach',
+  'alumnas.ver': 'las alumnas',
+  'alumnas.alta': 'dar de alta',
+  'alumnas.datos': 'datos de alumnas',
+  'alumnas.nota': 'la nota de una alumna',
+  'paquetes.vender': 'vender paquetes',
+  'paquetes.cortesia': 'cortesías',
+  'clases.devolver': 'devolver clases',
+  'clases.devolver_vencido': 'devolver con el paquete vencido',
+  'saldo.ajustar': 'ajustar clases y vigencia',
 };
 
 /** "Sus clases" va dentro de "todas las clases": quien ve todas no necesita la versión de las suyas. */
