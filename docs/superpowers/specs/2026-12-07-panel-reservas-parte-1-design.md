@@ -600,7 +600,7 @@ En la spec 2A se anota una línea en «El reloj» que remite aquí. El resto lo 
 
 ## 14. Dibujo que falta (para la 3a)
 
-Se suma a la lista de la 3a (lo de producción de la sección 5). Se anota en la §13, §15 y §16 de `PENDIENTES-FABLE.md` al aprobarse la spec.
+Se suma a la lista de la 3a (lo de producción de la sección 5). Está anotado en la sección 17 de `PENDIENTES-FABLE.md` (2026-12-07).
 
 1. «¿Cómo paga?» con varias formas: cómo se reparte el monto.
 2. Abrir una clase y abrir días antes desde el celular; el botón «Abrir una clase» de Clases del día con el cuadro nuevo.
