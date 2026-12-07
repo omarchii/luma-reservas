@@ -7,6 +7,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { NO_ENCONTRADA, SIN_PERMISO } from '@/lib/equipo/acceso';
 import { datosSchema } from '@/lib/equipo/alumna-datos';
 import * as llegada from '@/lib/equipo/llegada';
+import { VENTA_REPETIDA } from '@/lib/equipo/ventas';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -112,5 +113,40 @@ describe('llegó sin reserva', () => {
     await expect(recibirAlumna(db, soloReservar, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
     const sinVer = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas', 'alumnas.alta', 'paquetes.vender'] });
     await expect(recibirAlumna(db, sinVer, { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true }, YA_EMPEZO)).rejects.toThrow(NO_ENCONTRADA);
+  });
+  it('cortesía sin «Dar un paquete de cortesía»: no, y no se guarda nada', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const cortesia = { ventaId: randomUUID(), typeKey: '12', pago: { cortesia: true as const } };
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: cortesia, llegada: true }, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    expect(await db.select().from(student).where(eq(student.email, 'lucia@correo.mx'))).toEqual([]);
+    expect(await db.select().from(packageSale)).toEqual([]);
+  });
+  it('el mismo `ventaId` con otra clase u otro paquete: «No pudimos guardar esta venta…», sin datos de la primera ni nada nuevo', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const tarde = await makeClass(db, studio, HOY, '18:00');
+    const p = doce();
+    const x = await recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: p, llegada: true }, YA_EMPEZO);
+    await expect(recibirAlumna(db, recepcion, { classId: tarde, alumna: { nueva: LUCIA }, paquete: p, llegada: true }, YA_EMPEZO)).rejects.toThrow(VENTA_REPETIDA);
+    const tres = { ventaId: p.ventaId, typeKey: '3', pago: { cortesia: false as const, precioVisto: 60000, pagos: [{ method: 'efectivo' as const, amountCents: 60000 }] } };
+    await expect(recibirAlumna(db, recepcion, { classId: cls, alumna: { nueva: LUCIA }, paquete: tres, llegada: true }, YA_EMPEZO)).rejects.toThrow(VENTA_REPETIDA);
+    // Ya es alumna: la misma venta en otra clase tampoco se devuelve.
+    await expect(recibirAlumna(db, recepcion, { classId: tarde, alumna: { studentId: x.studentId }, paquete: p, llegada: false }, YA_EMPEZO)).rejects.toThrow(VENTA_REPETIDA);
+    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(studentPackage)).toHaveLength(1);
+    expect(await db.select({ classId: booking.classId }).from(booking).where(eq(booking.studentId, x.studentId))).toEqual([{ classId: cls }]);
+  });
+  it('repetir la llegada sin permiso no devuelve la primera: sin ver la clase, «No encontramos esa clase.»; sin los permisos, «No tienes permiso…»', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    const input = { classId: cls, alumna: { nueva: LUCIA }, paquete: doce(), llegada: true };
+    await recibirAlumna(db, recepcion, input, YA_EMPEZO);
+    const sinVer = await makeEquipo(db, 'recepcion', { permissions: ['reservas.alumnas', 'alumnas.alta', 'paquetes.vender'] });
+    await expect(recibirAlumna(db, sinVer, input, YA_EMPEZO)).rejects.toThrow(NO_ENCONTRADA);
+    const sinAlta = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'reservas.alumnas', 'paquetes.vender'] });
+    await expect(recibirAlumna(db, sinAlta, input, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    const sinVender = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'reservas.alumnas', 'alumnas.alta'] });
+    await expect(recibirAlumna(db, sinVender, input, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    await expect(recibirAlumna(db, await makeEquipo(db, 'coach'), input, YA_EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    expect(await db.select().from(packageSale)).toHaveLength(1);
+    expect(await db.select().from(booking)).toHaveLength(1);
   });
 });

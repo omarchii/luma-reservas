@@ -1,7 +1,7 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { PAY_METHODS, packageSale, packageSalePayment, packageType, student, studentPackage, type PayMethod } from '@/db/schema';
+import { PAY_METHODS, booking, packageSale, packageSalePayment, packageType, student, studentPackage, type PayMethod } from '@/db/schema';
 // (packageType y student también se leen en `ventaHecha`, para comparar el paquete y el correo.)
 import { formatMXN } from '@/lib/alumna/precios';
 import { logAudit } from '@/lib/audit';
@@ -64,8 +64,11 @@ export type Venta = {
   totalCents: number; cortesia: boolean; pagos: LineaDePago[];
 };
 
-/** Lo que se espera de la venta repetida: la alumna (o, en un alta, el correo), el paquete y cómo paga. */
-export type VentaEsperada = { alumna: { studentId: string } | { email: string }; typeKey: string; pago: Pago };
+/**
+ * Lo que se espera de la venta repetida: la alumna (o, en un alta, el correo), el paquete y cómo paga. Con `classId`
+ * («Llegó sin reserva»), además, que la venta se guardó junto con una reserva en esa clase (revisión de la tarea 6).
+ */
+export type VentaEsperada = { alumna: { studentId: string } | { email: string }; typeKey: string; pago: Pago; classId?: string };
 const clavePagos = (ps: LineaDePago[]) => ps.map((p) => `${p.method}:${p.amountCents}`).sort().join(',');
 
 /**
@@ -93,6 +96,15 @@ export async function ventaHecha(db: DbOrTx, ventaId: string, esperada: VentaEsp
     v.s.cortesia === esperada.pago.cortesia &&
     clavePagos(pagos) === clavePagos(esperada.pago.cortesia ? [] : esperada.pago.pagos);
   if (!misma) throw new UserFacingError(VENTA_REPETIDA);
+  if (esperada.classId !== undefined) {
+    // La reserva de esa llegada: en esa clase, de esa alumna y guardada en la misma transacción que la venta (misma hora
+    // del servicio). Cualquier estado: si después se canceló, sigue siendo la misma llegada.
+    const [b] = await db
+      .select({ id: booking.id })
+      .from(booking)
+      .where(and(eq(booking.classId, esperada.classId), eq(booking.studentId, v.s.studentId), eq(booking.createdAt, v.s.createdAt)));
+    if (!b) throw new UserFacingError(VENTA_REPETIDA);
+  }
   return { ventaId, studentId: v.s.studentId, packageId: v.s.packageId, name: v.name, classes: v.classes, totalCents: v.s.totalCents, cortesia: v.s.cortesia, pagos };
 }
 

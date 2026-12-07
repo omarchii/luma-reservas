@@ -1,6 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, reformer } from '@/db/schema';
+import { booking, classSession, packageSale, reformer } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { bookTx } from '@/lib/booking/book';
 import { CancelChangedError } from '@/lib/booking/cancel';
@@ -67,18 +67,25 @@ export async function recibirAlumna(db: Db, e: Equipo, input: Recibir, now: Date
   };
   if (!input.paquete) return recibir();
 
-  // Con venta: si la misma llegada ya se guardó (doble clic), se devuelve esa, con su lugar en esta clase (C3).
+  // Con venta: si la misma llegada ya se guardó (doble clic), se devuelve esa, con su lugar en esta clase (C3). Solo si
+  // quien la pide todavía ve la clase (revisión de la tarea 6): si no, como cualquier otra clase que no ve.
   const yaRecibida = async (venta: Venta): Promise<Recibida> => {
+    const [c] = await db.select().from(classSession).where(eq(classSession.id, input.classId));
+    if (!c || !acceso(e, c, now, await getBookingRules(db)).ver) throw new UserFacingError(NO_ENCONTRADA);
     const [b] = await db
       .select({ id: booking.id, packageId: booking.packageId, n: reformer.number })
       .from(booking)
       .innerJoin(reformer, eq(reformer.id, booking.reformerId))
+      // La reserva que se guardó con esa venta (misma hora del servicio), si sigue en pie.
+      .innerJoin(packageSale, and(eq(packageSale.id, venta.ventaId), eq(packageSale.createdAt, booking.createdAt)))
       .where(and(eq(booking.classId, input.classId), eq(booking.studentId, venta.studentId), inArray(booking.status, HOLDING)));
     if (!b) throw new UserFacingError('Revisa los datos.');
     return { studentId: venta.studentId, bookingId: b.id, reformerNumber: b.n, packageId: b.packageId, venta };
   };
-  // Lo que se espera de la venta repetida: su id si ya es alumna; el correo si es nueva (revisión en xhigh, 2).
+  // Lo que se espera de la venta repetida: su id si ya es alumna; el correo si es nueva (revisión en xhigh, 2); y que se
+  // guardó con una reserva en esta clase (revisión de la tarea 6): con otra clase, `VENTA_REPETIDA`.
   const esperada = {
+    classId: input.classId,
     alumna: 'studentId' in input.alumna ? { studentId: input.alumna.studentId } : { email: input.alumna.nueva.email },
     typeKey: input.paquete.typeKey,
     pago: input.paquete.pago,
